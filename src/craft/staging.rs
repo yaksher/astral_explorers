@@ -38,7 +38,8 @@ impl Craft {
         }
         // Reserve the final activation for recovery on a fresh design.
         let recovery = (0..self.logical_len()).any(|i| self.part(i).unwrap().chute());
-        let mut next = usize::from(recovery);
+        let pulse = (0..self.logical_len()).any(|i| self.part(i).unwrap().spec().beam_energy > 0.);
+        let mut next = usize::from(recovery) + usize::from(pulse);
         let mut start = 0;
         for end in 1..=self.stack.len() {
             if end < self.stack.len() && !self.stack[end].part.separator() {
@@ -75,6 +76,8 @@ impl Craft {
             if self.part(index).is_some_and(Part::stageable) {
                 let default = if self.part(index).unwrap().chute() {
                     0
+                } else if self.part(index).unwrap().spec().beam_energy > 0. {
+                    usize::from(recovery)
                 } else {
                     default
                 };

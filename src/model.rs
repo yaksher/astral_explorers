@@ -146,7 +146,12 @@ fn part(g: &mut Canvas, spec: &Spec, w: f32, h: f32) {
     let y = 0.;
     match spec.profile {
         Profile::Module { .. } => {
-            if spec.chute_area > 0. {
+            if spec.beam_energy > 0. {
+                g.fill(rect(-0.5 * w, y, w, h), DARK);
+                g.fill(rect(-0.44 * w, y + 0.14 * h, 0.88 * w, 0.72 * h), JOINT);
+                g.ellipse(0., y + 0.5 * h, w * 0.33, w * 0.33, 0x22ade1ff);
+                g.ellipse(0., y + 0.5 * h, w * 0.21, w * 0.21, 0xdafbffff);
+            } else if spec.chute_area > 0. {
                 shell(g, 0., y, w * 0.42, w, h * 0.62, SHELL);
                 band(g, 0., y + h * 0.28, w * 0.88, h * 0.19, 0xeb5536ff);
                 band(g, 0., y + h * 0.62, w, h * 0.38, DARK);

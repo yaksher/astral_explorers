@@ -1431,6 +1431,7 @@ pub(super) struct Workspace {
     // Writer-side output at first contact. The HUD summary may select
     // just one of several simultaneous pairs and evolve during compression.
     pub(super) starts: Vec<Collision>,
+    pub(super) beam_surfaces: Vec<super::beam::Surface>,
     index: intercept::Index,
     stats: EncounterStats,
     trial: Option<Box<Flight>>,

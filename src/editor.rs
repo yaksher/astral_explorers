@@ -1284,6 +1284,7 @@ fn info(g: &mut Canvas, p: Part, y: f32, atm: f64) {
     let spec = p.spec();
     let equipment = [
         ("Ejection", spec.ejection_energy * 1e-6, "MJ"),
+        ("Heat pulse", spec.beam_energy * 1e-6, "MJ"),
         ("Canopy", spec.chute_area, "m2"),
         ("Full opening", spec.deploy_altitude, "m"),
         ("Min. pressure", spec.min_pressure, "atm"),

@@ -7,8 +7,8 @@ struct Effect {
     packed_float3 direction; float air;
     uint kind, seed;
 };
-enum Burst { Explosion, Fragments, Sparks, Fire, Leak };
-enum Particle { Puff, Flash, Shard, Streak, Mist, Spray };
+enum Burst { Explosion, Fragments, Sparks, Fire, Leak, HeatBeam };
+enum Particle { Puff, Flash, Shard, Streak, Mist, Spray, Ribbon };
 constant float2 burstCorners[6]={float2(-1,-1),float2(1,-1),float2(1,1),
                                  float2(-1,-1),float2(1,1),float2(-1,1)};
 struct EffectRaster {
@@ -43,6 +43,26 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
     // the unused quads before doing any particle or projection math.
     if((e.kind==Fire && i>=5) || (e.kind==Leak && i>=8))
         return {float4(0,0,-1,1),float2(0),float4(0),float2(0),Puff};
+    if(e.kind==HeatBeam){
+        if(i>0)return {float4(0,0,-1,1),float2(0),float4(0),float2(0),Puff};
+        // A single strip with independent endpoint depths. Let the
+        // hardware near plane clip the strip even when the camera passes it.
+        float3 right=readAxis(s,26), up=readAxis(s,29), forward=readAxis(s,23);
+        float3 start=e.center, delta=e.direction;
+        float z=dot(start,forward), dz=dot(delta,forward);
+        float2 a=float2(dot(start,right),dot(start,up));
+        float2 b=float2(dot(delta,right),dot(delta,up));
+        float2 dir=b*z-a*dz;
+        float len=length(dir);
+        float2 side=len>1e-8f?float2(-dir.y,dir.x)/len:float2(1,0);
+        float2 corner=burstCorners[vid%6], size=float2(s[0],s[1]);
+        float t=.5f+.5f*corner.x, depth=z+dz*t;
+        float width=max(e.scale,2.5f*depth/max(1.f,s[34]));
+        float2 xy=a+b*t+side*(corner.y*width);
+        float2 pivot=float2(s[32],s[33])/size*float2(2,-2)+float2(-1,1);
+        return {float4(pivot*depth+xy*(2.f*s[34])/size,.1f,depth),
+                corner,float4(0),float2(0),Ribbon};
+    }
     bool scrape=e.kind==Sparks, fire=e.kind==Explosion;
     uint shape=scrape?Streak:(i<8?Puff:(i==8?Flash:(i<19?Shard:Streak)));
     float t=e.age, r=clamp(e.scale,.18f,4.f);
@@ -161,6 +181,11 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
 
 fragment float4 effectFragment(EffectRaster in [[stage_in]],texture3d<float> noise [[texture(2)]]){
     float2 p=in.uv;
+    if(in.shape==Ribbon){
+        float inner=1.f-smoothstep(0.f,.4f,abs(p.y));
+        float edge=1.f-smoothstep(0.f,1.f,abs(p.y));
+        return float4(.68f,.97f,1.f,.8f)*inner+float4(.02f,.31f,.74f,.12f)*edge;
+    }
     float d=dot(p,p);
     if(in.shape==Puff || in.shape==Mist){
         // Reuse the cloud volume for rolling, scalloped edges. One filtered

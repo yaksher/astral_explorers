@@ -142,7 +142,7 @@ record!(Effect {
     age: f32,         // seconds
     normal: [f32; 3],
     scale: f32,          // part radius or scrape intensity
-    direction: [f32; 3], // preferred spark travel
+    direction: [f32; 3], // preferred spark travel or beam displacement
     air: f32,            // local density relative to sea level
     kind: u32,
     seed: u32
@@ -153,6 +153,7 @@ impl Effect {
     pub const SPARKS: u32 = 2;
     pub const FIRE: u32 = 3;
     pub const LEAK: u32 = 4;
+    pub const BEAM: u32 = 5;
 }
 // A subrange of the shared mesh, its local origin and three axes, and
 // a subrange of the pose array. The two ranges can differ across draws.
@@ -313,7 +314,7 @@ impl RecordedFrame {
         }
         if self.effects.len() > MAX_EFFECTS
             || self.effects.iter().any(|e| {
-                e.kind > Effect::LEAK || e.age < 0. || e.scale <= 0. || !(0.0..=1.).contains(&e.air)
+                e.kind > Effect::BEAM || e.age < 0. || e.scale <= 0. || !(0.0..=1.).contains(&e.air)
             })
         {
             return Err(invalid("invalid effect batch"));

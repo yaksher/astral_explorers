@@ -82,6 +82,30 @@ fn restore(live: &Session) -> Session {
 }
 
 #[test]
+fn t06_beam_replay_in_the_middle_of_a_pulse() {
+    let mut craft = Craft::decode("KSP7 0 AaBa").unwrap();
+    let part = crate::craft::Part::from_code(b'Z'.into()).unwrap();
+    let slot = craft.attach(part, 1, 90, 0, 1).unwrap();
+    // Turn it through the carrier so the recording also has an attached receiver.
+    craft.tilt(slot, [0, 180, 0]).unwrap();
+    let mut live = Session::new(craft, Start::Orbit(Body::Vale)).unwrap();
+    live.command(Command::Stage);
+    for _ in 0..20 {
+        live.tick();
+    }
+    let mut resumed = restore(&live);
+    let f = &resumed.run().sim;
+    assert_eq!(f.beams().count(), 1);
+    assert!(f.part_heat(1).unwrap().kelvin > 289.);
+    for _ in 0..50 {
+        resumed.tick();
+        live.tick();
+    }
+    same(live.run(), resumed.run());
+    assert_eq!(live.run().sim.beams().count(), 0);
+}
+
+#[test]
 fn t06_impactor_round_trip_at_ignition_and_later_stage() {
     let mut craft = Craft::decode("KSP7 0 AaBa").unwrap();
     let slot = craft

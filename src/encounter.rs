@@ -3,6 +3,8 @@
 //! translating frame, including for the contact points. No time sampling
 //! based on object size or speed, and no heap allocation during a query.
 use crate::flight::Vec3;
+#[path = "beam_ray.rs"]
+mod beam_ray;
 #[path = "box_cast.rs"]
 mod box_cast;
 #[path = "displacement.rs"]

@@ -958,7 +958,25 @@ fn generate(
             }
             Profile::Rail => b.radial_decoupler(spec.width, h),
             Profile::Module { radial } => {
-                if spec.chute_area > 0. && radial {
+                if spec.beam_energy > 0. {
+                    let d = spec.mount_depth;
+                    b.block(0., 0.5 * h, -0.1 * d, [2. * r, h, 0.8 * d], STEEL);
+                    b.block(0., 0.5 * h, 0.35 * d, [1.75 * r, 0.72 * h, 0.1 * d], INK);
+                    b.block(
+                        0.,
+                        0.5 * h,
+                        0.425 * d,
+                        [1.28 * r, 0.52 * h, 0.05 * d],
+                        0x22ade1ff,
+                    );
+                    b.block(
+                        0.,
+                        0.5 * h,
+                        0.475 * d,
+                        [0.84 * r, 0.34 * h, 0.05 * d],
+                        0xdafbffff,
+                    );
+                } else if spec.chute_area > 0. && radial {
                     let d = spec.mount_depth;
                     b.block(0., h * 0.5, 0., [2. * r, h, d], IRON);
                     b.block(0., h * 0.48, d * 0.45, [1.84 * r, 0.88 * h, 0.26 * d], HULL);

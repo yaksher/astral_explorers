@@ -1,5 +1,8 @@
 //! Flight in a right-handed Vale inertial frame (SI units).
 //! +Y goes through the launch site at t=0, +X is east there, -Z is north.
+#[path = "beam.rs"]
+mod beam;
+pub use beam::Beam;
 #[path = "recovery.rs"]
 mod recovery;
 pub use recovery::Parachute;
@@ -932,6 +935,7 @@ pub struct Flight {
     crew: Crew,
     bus: electric::Bus,
     recovery: recovery::Recovery,
+    emitters: Vec<beam::Emitter>,
     ground: Ground,
     terrain: Terrain,
     thermal: crate::thermal::Thermal,
@@ -1003,6 +1007,7 @@ vehicle_fields!(
     crew,
     bus,
     recovery,
+    emitters,
     ground,
     terrain,
     thermal,
@@ -1066,6 +1071,7 @@ impl Flight {
             structure,
             bus: electric::Bus::new(&report),
             recovery: recovery::Recovery::new(report.instances()),
+            emitters: Vec::new(),
             layout: report,
             last_break: None,
             parts_lost: 0,
@@ -1161,6 +1167,7 @@ impl Flight {
         self.group(row + 1).count > 0
             || self.layout.routing.can_ignite(row)
             || self.arms_chutes(row)
+            || self.fires_beam(row)
     }
 
     /// Each row describes the vehicle *after* that activation. When the
@@ -1599,6 +1606,7 @@ impl Flight {
         } else if self.ground.on_pad() {
             self.seat_on_pad();
         }
+        self.arm_beams();
         self.refresh_pressure();
     }
     pub fn set_autopilot(&mut self, on: bool) {
@@ -1659,6 +1667,7 @@ impl Flight {
         self.ground.cut(&self.structure, self.stages.len());
         self.after_cut(before, seated, retained);
         self.eject(&cuts);
+        self.arm_beams();
         self.check_control();
         if released.cut_throttle {
             self.throttle = 0.;
@@ -1748,6 +1757,9 @@ impl Flight {
     }
 
     pub(crate) fn physics_limit(&self, formation: bool) -> (f64, &'static str) {
+        if !self.emitters.is_empty() {
+            return (1., "Heat beam");
+        }
         if self.rupturing() {
             return (1., "Tank rupture");
         }
@@ -1797,6 +1809,9 @@ impl Flight {
     }
 
     pub fn time_warp_limit(&self) -> (f64, &'static str) {
+        if !self.emitters.is_empty() {
+            return (1., "Heat beam");
+        }
         if self.rupturing() {
             return (1., "Tank rupture");
         }
@@ -1963,6 +1978,8 @@ impl Flight {
             } else {
                 target
             };
+            let firing = self.ships().any(|s| !s.emitters.is_empty());
+            let end = if firing { self.begin_light(end) } else { end };
             let long = warp_band.is_some() || end - start > CONTROL_DT + 1e-9;
             let alone = self.debris.is_empty() && self.companions.is_empty();
             let leaking = self.begin_leaks();
@@ -1978,6 +1995,9 @@ impl Flight {
                 self.contacts = work;
             }
             let elapsed = self.time - start;
+            if firing {
+                self.end_light();
+            }
             let current = self.rupture_count();
             let opened = current > active;
             if leaking {

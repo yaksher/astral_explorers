@@ -119,6 +119,12 @@ Mount a **Kite** from **Utility** on a tank wall. Aim its red face toward the ta
 
 The Kite itself leaves the ship. A bare 16 kg Kite moves at about 500 m/s relative to a heavy carrier. Extra payload on its outer node travels with it and reduces that speed. The released assembly keeps flying, can hit a target or the carrier and remains in the fleet. A stage dropped before its Kite fires carries the unfired part away.
 
+## Aim a heat pulse
+
+Place a **Lumen** from **Utility** on a tank and point the blue face at the target. It has its own stage by default. A capsule, a tank and one emitter are enough to try it. Start in orbit with **I**, aim and press **Space**. The precharged unit fires once for one second. Time warp returns to 1× while the beam is active.
+
+The beam reaches 500 m. The first exposed part absorbs the heat, including a part of your own craft. A passing stage can shield the target. Losing the mount or disabling the emitter ends the pulse. The game uses the same temperature and failure rules as reentry.
+
 ## Try a design in orbit
 
 Click **Jets** in the bay to load an editable maneuvering vehicle. **Z** restores your previous design. Choose **Orbit** or press **I** on any assembled craft to start prograde in a circular orbit 100 km above Vale. The first staging row fires, including solid boosters and separators. Liquid throttle starts closed, SAS damps rotation and fitted reaction jets are armed.
@@ -459,6 +465,8 @@ isp_curve = [[0, 330], [1, 260]]
 ```
 
 Each key holds pressure in atmospheres and Isp in seconds. Append incoming and outgoing slopes in seconds per atmosphere to specify both tangents. The game interpolates with cubic Hermite curves, estimates missing slopes from neighboring keys and holds the last rating above the final pressure. A single `isp` gives constant performance. With only `isp` and `isp_sea_level`, performance varies linearly between the two. The built-in motors use authored ratings. The importer reads the full `atmosphereCurve` from each supported engine.
+
+On a radial module without a canopy, `beam_energy` sets the thermal energy available over a one-second pulse in joules. Unabsorbed energy escapes. The visual strip follows the line from the positive Z face to the receiver.
 
 On a rail, `ejection_energy` sets the one-use charge in joules. Leave it at zero for passive separation. The simulation reserves 0.25% at each end for structural response and shares the rest across the motion and rotation of all bodies in that activation. Any unused structural credit dissipates.
 

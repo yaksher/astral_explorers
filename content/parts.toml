@@ -315,6 +315,21 @@ label = "Kite"
 title = "Kite impactor"
 kind = "Stage to fire outwards"
 
+[[parts]]
+name = "Radiant"
+code = "Z"
+category = "utility"
+profile = { shape = "module", radial = true }
+height = 0.72
+width = 0.52
+mount_depth = 0.45
+dry = 60
+impact = 38_000
+beam_energy = 180_000_000
+label = "Lumen"
+title = "Lumen heat emitter"
+kind = "Stage for a 1 s pulse"
+
 # Test-only fixtures exercise additional shapes and non-ASCII save codes.
 
 # Match the T-22 envelope and mass for the reversing-spin contact oracle.

@@ -154,6 +154,12 @@ For a closed contact group, record signed available dissipation as kinetic energ
 - A spent, intact or ineligible tank cannot release inventory. A triggered game explosive or eligible damaged tank consumes a finite authored resource once. Use separate, bounded effects for atmospheric pressure, expanding gas or ejecta and stress through connected solids. Ambient pressure vanishes in vacuum. Physical shielding and severed paths change the recipients. Visual effects have no authority.
 - Queue secondary events with parent IDs, delivery time and remaining credit. Deduplicate recipients and stop cycles. Keep substantial fragments tracked. Aggregate or discard cosmetic particles first. If authoritative backlog reaches its budget, slow the simulation and resume in order. Defer plasma.
 
+### Thermal pulse timing
+
+[Lumen](../src/beam.rs) spends a precharged store over a second. During each control interval, extrapolate relative velocity and angular rate from the starting poses. Intersect the beam with deployed, deformed [piece geometry](../src/beam_ray.rs) out to 500 m. An outward offset bounds possible blockers and an inward offset bounds a guaranteed arrival. Subdivide ambiguous spans chronologically. Use the midpoint on intervals shorter than 0.5 µs or after 128 subdivision samples per emitter. An unresolved grazing interval can therefore be approximate.
+
+The earliest change of receiving part or pulse cutoff bounds the shared step. Install power by physical member ID and let the existing thermal trial commit only accepted elapsed time. Clear the temporary sources after advancing. A broken or disconnected emitter loses its remaining charge. A lost receiver can stay opaque and continue to absorb energy. The current exposure calculation includes vehicles and fragments. Facility and terrain shadows remain separate work.
+
 ### Example end-to-end trace
 
 A planned intercept window overlaps a staging time. Advance only to the earlier certified boundary. If staging happens first, retire the old envelope and search both child tracks, including a discarded booster. If an impact comes first, solve it once against the intact structure. A failed rung may change the load path without making two vehicles. Revalidate the pending stage command against the new topology. If no actual contact occurred, leave the original coast untouched. Each outcome can be replayed from the same preceding checkpoint and accepted input stream.

@@ -271,3 +271,10 @@ and contact logs are unchanged. The new ejection behavior requires a
 positive rail charge. The existing designs have none. Run `cargo test
 --frozen --lib t06_impactor` for firing, recoil, midpoint interception and
 recording through ignition and a later activation.
+
+## Lumen catalogue update
+
+Compare with `a6cde5c`. The heat emitter extends the stock catalogue.
+All five recordings differ only in their catalogue stamp and final checksum.
+The 22 contact groups match. Run `cargo test --frozen --lib t06_beam`
+for the active-source cases, including a save and resume during exposure.

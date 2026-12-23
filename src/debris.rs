@@ -87,7 +87,7 @@ pub struct Debris {
     gear: Gear,
     frame: Option<Box<Frame>>,
     loss: Vec<f64>,
-    thermal: crate::thermal::Thermal,
+    pub(super) thermal: crate::thermal::Thermal,
     pub(super) feedback: feedback::History,
     quiet: f64,
 }

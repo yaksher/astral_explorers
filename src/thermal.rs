@@ -48,12 +48,16 @@ pub(crate) struct Thermal {
     cells: Vec<PartHeat>,
     failed: u64,
     quiet: bool,
+    // Absorbed watts by permanent member ID for this visibility interval.
+    // Empty on ordinary flight steps. Trials copy the source, never the dose.
+    light: Vec<(usize, f64)>,
 }
 reuse_clone!(Thermal {
     stacks,
     cells,
     failed,
-    quiet
+    quiet,
+    light
 });
 
 /// Resolve the active network once per aerodynamic evaluation. The
@@ -214,6 +218,7 @@ impl Thermal {
             cells: vec![PartHeat::default(); report.instances().len()],
             failed: 0,
             quiet: true,
+            light: Vec::new(),
         }
     }
 
@@ -235,11 +240,18 @@ impl Thermal {
         ordinal: impl Fn(usize) -> usize,
     ) -> Self {
         let mut cells = Vec::with_capacity(parts.len());
+        let mut light = Vec::new();
         let mut failed = 0;
         while mask != 0 {
             let slot = mask.trailing_zeros() as usize;
             mask &= mask - 1;
-            let cell = self.cells[ordinal(slot)];
+            let id = ordinal(slot);
+            let cell = self.cells[id];
+            for &(member, watts) in &self.light {
+                if member == id {
+                    light.push((cells.len(), watts));
+                }
+            }
             if cell.damage == 1. {
                 failed |= 1 << cells.len();
             }
@@ -252,6 +264,7 @@ impl Thermal {
             cells,
             failed,
             quiet,
+            light,
         }
     }
     pub fn part(&self, row: Option<usize>, slot: usize) -> Option<PartHeat> {
@@ -290,8 +303,16 @@ impl Thermal {
         self.quiet = false;
     }
 
+    pub fn illuminate(&mut self, id: usize, watts: f64) {
+        self.light.push((id, watts));
+    }
+
+    pub fn clear_light(&mut self) {
+        self.light.clear();
+    }
+
     pub fn active(&self) -> bool {
-        !self.quiet
+        !self.quiet || !self.light.is_empty()
     }
 
     pub fn hottest(&self, stages: &[Stage]) -> f64 {
@@ -346,7 +367,7 @@ impl Thermal {
             row,
             next: [0.; MAX_PARTS],
         };
-        if self.quiet && exposure.watts.is_empty() || window.end <= start {
+        if !self.active() && exposure.watts.is_empty() || window.end <= start {
             trial.start = trial.end;
             return trial;
         }
@@ -366,7 +387,12 @@ impl Thermal {
             conduct(kelvin, &inverse, stack.links.iter().copied(), 0.5 * h);
             for (i, p) in stack.stores.iter().enumerate() {
                 let t = kelvin[i];
-                let source = exposure.watts.get(i).copied().unwrap_or(0.);
+                let mut source = exposure.watts.get(i).copied().unwrap_or(0.);
+                for &(id, watts) in &self.light {
+                    if id == p.id {
+                        source += watts;
+                    }
+                }
                 kelvin[i] = exchange(t, source, p.area, convection, inverse[i] * h);
             }
             conduct(kelvin, &inverse, stack.links.iter().rev().copied(), 0.5 * h);
@@ -430,7 +456,7 @@ impl Thermal {
     ) -> u64 {
         let mut at: f64 = 0.;
         let mut failures = 0;
-        while at < dt && (!self.quiet || !watts.is_empty()) {
+        while at < dt && (self.active() || !watts.is_empty()) {
             let trial = self.predict(
                 row,
                 fuel.clone(),
@@ -506,6 +532,7 @@ mod tests {
                     }],
                     failed: 0,
                     quiet: false,
+                    light: Vec::new(),
                 };
                 let (mut reference, mut input, mut worst) = (initial, 0., 0_f64);
                 for &(span, power) in segments {

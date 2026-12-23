@@ -94,7 +94,10 @@ in metres. Sparks (2) carry scrape intensity, a surface normal and the
 direction of travel. A sustained fire (3) emits five puffs around the
 tank center for up to 0.6 s. A leak (4) emits a jet and seven puffs
 along the puncture normal for up to 0.45 s. Both use tank radius in
-metres. Air density ranges from zero to one relative to sea level.
+metres. A heat beam (5) uses the center for its start, direction for
+the displacement to its endpoint in metres and scale for its half width.
+It draws a single strip with independent endpoint depths.
+Air density ranges from zero to one relative to sea level.
 Each seed and age reconstructs up to 32 quads in one instanced draw for
 the entire batch. They test against the scene depth and never write it.
 

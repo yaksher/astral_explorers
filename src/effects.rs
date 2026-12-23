@@ -239,6 +239,31 @@ impl Effects {
             }
         }
         output.reverse();
+        for beam in f
+            .ships()
+            .flat_map(Flight::beams)
+            .take(MAX_EFFECTS - output.len())
+        {
+            let up = f.up();
+            let east = f.east();
+            let south = east.cross(up);
+            let local = |v: Vec3| Vec3::new(v.dot(east), v.dot(up), v.dot(south));
+            let packed = |v: Vec3| [v.x as f32, v.y as f32, v.z as f32];
+            let start = local(beam.start - f.pos) - cam.eye;
+            let delta = local(beam.end - beam.start);
+            if cam.visible(start + delta * 0.5, 0.5 * delta.len() + 0.1, g.w, g.h) {
+                output.push(Effect {
+                    center: packed(start),
+                    direction: packed(delta),
+                    normal: [0.; 3],
+                    age: 0.,
+                    scale: 0.045,
+                    air: 0.,
+                    kind: Effect::BEAM,
+                    seed: 0,
+                });
+            }
+        }
     }
 
     fn burst(&self, cam: &Camera, f: &Flight, e: &Event, w: f32, h: f32) -> Option<Effect> {

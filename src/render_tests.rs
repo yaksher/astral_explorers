@@ -123,6 +123,7 @@ fn t08_effect_expansion_is_bounded_even_with_a_good_checksum() {
     f.effects.resize(MAX_EFFECTS, f.effects[0]);
     f.effects[0].kind = Effect::FIRE;
     f.effects[1].kind = Effect::LEAK;
+    f.effects[2].kind = Effect::BEAM;
     let mut bytes = f.encode().unwrap();
     assert_eq!(RecordedFrame::decode(&bytes).unwrap(), f);
     f.effects.push(f.effects[0]);
@@ -218,7 +219,7 @@ fn t08_bad_ranges_never_reach_a_draw_even_with_a_good_checksum() {
         (3548, (-0.1_f32).to_bits()),
         (3564, 0),
         (3580, 1.1_f32.to_bits()),
-        (3584, 5),
+        (3584, Effect::BEAM + 1),
     ] {
         let mut bad = body.clone();
         bad[offset..offset + 4].copy_from_slice(&word.to_le_bytes());
