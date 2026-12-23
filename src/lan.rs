@@ -20,7 +20,7 @@ const KEEPALIVE: u8 = 6;
 const MAX_HISTORY: usize = 16 * 1024 * 1024;
 
 /// A private reconnect ticket for the lifetime of this game process.
-/// No pilot may select a different ship in a control packet.
+/// A ticket reclaims a station and its fleet, never another pilot's lease.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Ticket([u8; 16]);
 
@@ -44,6 +44,9 @@ struct Writer {
     tickets: Vec<Ticket>,
     history: Vec<u8>,
     event: Vec<u8>,
+    // One outstanding fleet action per desktop. Include its receipt in
+    // each verified clock so a refusal never needs a replay event.
+    receipts: [(u64, bool); PILOTS],
 }
 
 impl Writer {
@@ -78,6 +81,7 @@ impl Writer {
             wire::craft(&mut self.event, &craft, site);
             id
         };
+        self.receipts[id] = (0, false);
         self.commit();
         Ok(id)
     }
@@ -85,7 +89,13 @@ impl Writer {
     fn submit(&mut self, id: usize, order: Order) -> io::Result<()> {
         self.begin(ORDER, id);
         wire::encode(&mut self.event, &order)?;
-        if self.game.submit(id, order) {
+        let sequence = order.sequence;
+        let flight = matches!(order.input, Input::Flight(_) | Input::NextTarget);
+        let accepted = self.game.submit(id, order);
+        if !flight {
+            self.receipts[id] = (sequence, accepted);
+        }
+        if accepted {
             self.commit();
         }
         Ok(())
@@ -143,6 +153,7 @@ impl Host {
             tickets: Vec::new(),
             history: Vec::new(),
             event: Vec::new(),
+            receipts: [(0, false); PILOTS],
         };
         writer.begin(SPAWN, 0);
         wire::craft(&mut writer.event, craft, site);
@@ -164,6 +175,10 @@ impl Host {
 
     pub fn send(&mut self, order: Order) -> io::Result<()> {
         self.writer.submit(0, order)
+    }
+
+    pub fn receipt(&self) -> (u64, bool) {
+        self.writer.receipts[0]
     }
 
     pub fn poll(&mut self, now: Instant) -> io::Result<()> {
@@ -201,14 +216,17 @@ impl Host {
             return Err(io::Error::other("LAN replay limit reached"));
         }
         w.game.advance();
-        let mut clock = [CLOCK; 13];
+        let mut clock = [CLOCK; 22];
         clock[1..9].copy_from_slice(&w.game.tick().to_le_bytes());
-        clock[9..].copy_from_slice(&wire::digest(&w.game).to_le_bytes());
+        clock[9..13].copy_from_slice(&wire::digest(&w.game).to_le_bytes());
         // A failed write is a new boundary event. Do not append it
         // between two peers receiving the same clock/checksum pair.
         let mut lost = 0u8;
         self.peers.retain_mut(|p| {
             let Some(id) = p.pilot else { return true };
+            let (sequence, accepted) = w.receipts[id];
+            clock[13..21].copy_from_slice(&sequence.to_le_bytes());
+            clock[21] = u8::from(accepted);
             if p.link.journal(&w.history, &mut p.cursor, &clock).is_ok() {
                 return true;
             }
@@ -230,6 +248,7 @@ struct Replay {
     // Hold at most one decoded frame while catching up to its boundary.
     pending: Vec<u8>,
     verified: bool,
+    receipt: (u64, bool),
 }
 
 impl Replay {
@@ -254,12 +273,17 @@ impl Replay {
         }
         if kind == CLOCK {
             let expected = u32::from_le_bytes(take(&mut data)?);
-            if !data.is_empty() || wire::digest(self.game.as_ref().unwrap()) != expected {
+            let sequence = u64::from_le_bytes(take(&mut data)?);
+            let [accepted @ 0..=1] = data else {
+                return Err(invalid());
+            };
+            if wire::digest(self.game.as_ref().unwrap()) != expected {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidData,
                     "LAN flight diverged",
                 ));
             }
+            self.receipt = (sequence, *accepted != 0);
             self.verified = true;
         } else {
             self.verified = false;
@@ -329,6 +353,10 @@ impl Guest {
             return None;
         }
         Some((self.replay.game.as_ref()?, self.pilot?))
+    }
+
+    pub fn receipt(&self) -> (u64, bool) {
+        self.replay.receipt
     }
 
     pub fn send(&mut self, order: Order) -> io::Result<()> {

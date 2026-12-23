@@ -4,9 +4,9 @@ use super::*;
 use crate::editor::Connection;
 use astral_explorers::{
     craft::Craft,
-    flight::Flight,
+    flight::{Debris, Flight},
     pilot::multiplayer::{
-        Brief, Input, Order, PILOTS, Request, Stamp,
+        Brief, Input, Order, PILOTS, Request, Ship, Stamp,
         lan::{Guest, Host},
     },
 };
@@ -23,6 +23,8 @@ enum Link {
 struct Snapshot {
     run: Run,
     status: Result<Option<Brief>, &'static str>,
+    ships: Vec<Ship>,
+    receipt: (u64, bool),
 }
 
 impl Link {
@@ -85,14 +87,19 @@ impl physics_worker::Simulation for Link {
     fn publish(&self, view: &mut Self::View) {
         let current = match self {
             Self::Opening(..) => None,
-            Self::Hosting(s) => Some((s.session(), 0)),
-            Self::Joined(c) => c.current(),
+            Self::Hosting(s) => Some((s.session(), 0, s.receipt())),
+            Self::Joined(c) => c.current().map(|(s, id)| (s, id, c.receipt())),
             Self::Closed(why) => {
                 view.status = Err(why);
                 return;
             }
         };
-        view.status = Ok(current.and_then(|(s, id)| s.publish(id, &mut view.run)));
+        view.status = Ok(current.and_then(|(s, id, receipt)| {
+            view.receipt = receipt;
+            view.ships.clear();
+            view.ships.extend(s.ships());
+            s.publish(id, &mut view.run)
+        }));
     }
 }
 
@@ -103,6 +110,8 @@ pub(super) struct Network {
     sequence: u64,
     displayed: Option<Stamp>,
     current: Option<Brief>,
+    ships: Vec<Ship>,
+    pending: Option<(u64, bool)>,
 }
 
 impl Network {
@@ -131,6 +140,7 @@ impl Network {
             Ok(Some(b)) => {
                 self.current = Some(b);
                 std::mem::swap(run, &mut self.view.run);
+                std::mem::swap(&mut self.ships, &mut self.view.ships);
                 true
             }
             // A frame can span TCP reads. Keep the previous verified
@@ -151,6 +161,8 @@ impl Mission {
         let initial = Snapshot {
             run,
             status: Ok(None),
+            ships: Vec::new(),
+            receipt: (0, false),
         };
         let writer = Worker::try_start(&initial, Link::Opening(connection, editor.craft.clone()))
             .map_err(|_| "Could not start the network worker")?;
@@ -161,12 +173,81 @@ impl Mission {
             sequence: 0,
             displayed: None,
             current: None,
+            ships: Vec::new(),
+            pending: None,
         }));
         Ok(mission)
     }
 
     pub(crate) fn brief(&self) -> Option<Brief> {
         self.network.as_ref()?.brief()
+    }
+
+    pub(crate) fn lan_ships(&self) -> &[Ship] {
+        self.network.as_ref().map_or(&[], |n| &n.ships)
+    }
+
+    pub(crate) fn lan_debris(&self) -> &[Debris] {
+        // The renderer appends a passive image of each other hull. Those
+        // are never selectable as debris and cannot be culled.
+        &self.run.sim.debris()[..self.brief().map_or(0, |b| b.fragments)]
+    }
+
+    pub(crate) fn lan_pending(&self) -> bool {
+        self.network.as_ref().is_some_and(|n| n.pending.is_some())
+    }
+
+    pub(crate) fn lan_request(&mut self, input: Input) -> Result<(), &'static str> {
+        if matches!(input, Input::Flight(_) | Input::NextTarget) {
+            return Err("Expected a fleet request");
+        }
+        if self.lan_pending() {
+            return Err("Waiting for the host");
+        }
+        let brief = self.brief().ok_or("No connection to the host")?;
+        let n = self.network.as_mut().unwrap();
+        let fly = matches!(input, Input::Launch(..) | Input::Pilot(_));
+        n.displayed = Some(brief.seen);
+        n.send(input);
+        n.pending = Some((n.sequence, fly));
+        Ok(())
+    }
+
+    /// Keep the verified roster current while editing. A ship change
+    /// becomes visible only on the first confirmed view of the new hull.
+    pub(crate) fn background_lan(&mut self) -> Result<bool, &'static str> {
+        let n = self.network.as_mut().ok_or("No LAN session")?;
+        n.refresh(&mut self.run);
+        let Some(brief) = n.view.status? else {
+            return Ok(false);
+        };
+        let Some((sequence, fly)) = n.pending else {
+            return Ok(false);
+        };
+        let (received, accepted) = n.view.receipt;
+        if received != sequence {
+            return Ok(false);
+        }
+        n.pending = None;
+        if !accepted {
+            return Err(if fly {
+                "Ship or launch site unavailable"
+            } else {
+                "Host declined the fleet change"
+            });
+        }
+        if fly {
+            n.displayed = Some(brief.seen);
+            self.translation_keys = brief.translation_keys;
+            self.set_menu(false);
+            self.view = View::Pilot;
+            self.camera = Default::default();
+            self.chart = Default::default();
+            self.effects = Default::default();
+            self.hud = Default::default();
+            self.burn_vector = None;
+        }
+        Ok(fly)
     }
 
     pub(super) fn connecting(&self, g: &mut Canvas) -> Option<Action> {
@@ -283,7 +364,7 @@ impl Mission {
                 format_args!("P{n} requests warp to MET {time:.1} s"),
             ),
         }
-        let waiting = b.active & !v.agreed;
+        let waiting = b.piloting & !v.agreed;
         struct Waiting(u8);
         impl std::fmt::Display for Waiting {
             fn fmt(&self, fmt: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -305,7 +386,7 @@ impl Mission {
             format_args!(
                 "{} / {} agreed    Waiting for{names}",
                 v.agreed.count_ones(),
-                b.active.count_ones()
+                b.piloting.count_ones()
             ),
         );
         let hint = if waiting & (1 << b.pilot) != 0 {
@@ -379,6 +460,80 @@ mod tests {
                 .any(|t| t.text.contains(label)),
             "missing {label}"
         );
+    }
+
+    fn request(m: &mut Mission, input: Input) -> Result<bool, &'static str> {
+        let until = Instant::now() + Duration::from_secs(5);
+        m.lan_request(input)?;
+        loop {
+            let enter = m.background_lan()?;
+            if !m.lan_pending() {
+                return Ok(enter);
+            }
+            assert!(Instant::now() < until, "fleet request not confirmed");
+            thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    #[test]
+    #[ignore = "opens loopback TCP sockets"]
+    fn t10_desktop_relaunches_keep_the_same_connection_and_resume_a_specific_ship() {
+        let mut c = Connection {
+            address: TcpListener::bind("127.0.0.1:0")
+                .unwrap()
+                .local_addr()
+                .unwrap(),
+            site: Site::Orbit,
+            guest: None,
+        };
+        let mut editor = Editor::default();
+        editor.load_jets();
+        let mut host = Mission::network(&editor, c).unwrap();
+        wait(&mut host, |b| b.active == 1);
+        c.guest = Some(Ticket::new().unwrap());
+        let mut guest = Mission::network(&editor, c).unwrap();
+        wait(&mut guest, |b| b.active == 3);
+        wait(&mut host, |b| b.active == 3);
+        for m in [&mut host, &mut guest] {
+            m.toggle_view();
+            m.set_menu(true);
+            assert_eq!(request(m, Input::Return), Ok(false));
+        }
+        assert!(request(&mut guest, Input::Pilot(0)).is_err());
+        assert!(
+            request(
+                &mut guest,
+                Input::Launch(Box::new(Craft::empty()), Site::Apron)
+            )
+            .is_err()
+        );
+        assert_eq!(guest.brief().unwrap().piloting, 0);
+        for m in [&mut host, &mut guest] {
+            assert_eq!(
+                request(m, Input::Launch(Box::default(), Site::Apron)),
+                Ok(true)
+            );
+            assert!(!m.menu && m.view == View::Pilot);
+            assert_eq!(m.run.sim.status, Status::Pad);
+            assert!(!m.translation_keys);
+        }
+        wait(&mut host, |b| b.piloting == 3);
+        assert_eq!(host.lan_ships().len(), 4);
+        assert_eq!(host.lan_ships().iter().filter(|s| s.active).count(), 2);
+        assert_eq!(host.lan_debris().len(), 0);
+        assert_eq!(request(&mut guest, Input::Return), Ok(false));
+        assert_eq!(request(&mut guest, Input::Delete(3)), Ok(false));
+        assert_eq!(request(&mut guest, Input::Pilot(1)), Ok(true));
+        assert_eq!(guest.run.sim.status, Status::Flying);
+        assert!(guest.translation_keys && guest.run.sim.has_rcs());
+        wait(&mut host, |b| b.piloting == 3 && b.target_ship == Some(1));
+        assert_eq!(host.lan_ships().len(), 3);
+        drop(guest);
+        wait(&mut host, |b| b.active == 1);
+        let mut guest = Mission::network(&editor, c).unwrap();
+        wait(&mut guest, |b| b.active == 3);
+        assert_eq!(guest.lan_ships().len(), 3);
+        assert!(guest.lan_ships()[1].active);
     }
 
     #[test]

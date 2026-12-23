@@ -53,9 +53,10 @@ fn installed_lan_join_checks_the_imported_joint_model() {
     craft.insert(part, 0).unwrap();
     let mut bytes = Vec::new();
     wire::craft(&mut bytes, &craft, Site::Orbit);
-    assert_eq!(&bytes[..4], &2_u32.to_le_bytes());
+    let (model, _) = crate::recording::model_and_catalogue(&craft, &crate::recording::Start::Pad);
+    assert_eq!(&bytes[..4], &model.to_le_bytes());
     assert!(wire::design(&bytes).is_ok());
-    bytes[..4].copy_from_slice(&1_u32.to_le_bytes());
+    bytes[..4].copy_from_slice(&(model - 1).to_le_bytes());
     assert!(wire::design(&bytes).is_err());
 }
 
@@ -69,6 +70,7 @@ fn t10_replay_never_publishes_a_partial_or_diverging_boundary() {
     replay.pending.push(CLOCK);
     replay.pending.extend(80u64.to_le_bytes());
     replay.pending.extend(0u32.to_le_bytes());
+    replay.pending.extend([0; 9]);
     assert!(!replay.apply(&mut 30, Instant::now()).unwrap());
     assert!(replay.game.as_ref().unwrap().tick() <= 30);
     assert!(!replay.verified);
@@ -80,6 +82,37 @@ fn t10_replay_never_publishes_a_partial_or_diverging_boundary() {
         }
     }
     assert!(!replay.verified);
+}
+
+#[test]
+fn t10_fleet_orders_round_trip_and_validate_later_designs() {
+    let session = Session::new(&Craft::default(), Site::Apron).unwrap();
+    for input in [
+        Input::Launch(Box::default(), Site::Orbit),
+        Input::Pilot(7),
+        Input::Delete(8),
+        Input::DeleteDebris(9),
+        Input::Cull {
+            keep: 3,
+            oldest: true,
+        },
+        Input::Return,
+    ] {
+        let mut request = edge(&session, 0, Command::Pause);
+        request.input = input;
+        let mut bytes = Vec::new();
+        wire::encode(&mut bytes, &request).unwrap();
+        let mut encoded = Vec::new();
+        wire::encode(&mut encoded, &wire::decode(&bytes).unwrap()).unwrap();
+        assert_eq!(encoded, bytes);
+        if matches!(request.input, Input::Launch(..)) {
+            bytes[41] ^= 1;
+            assert!(wire::decode(&bytes).is_err());
+            bytes[41] ^= 1;
+        }
+        bytes.push(0);
+        assert!(wire::decode(&bytes).is_err());
+    }
 }
 
 fn sync(host: &mut Host, peers: &mut [Guest], accepted: impl Fn(&Session) -> bool) {

@@ -1,10 +1,10 @@
-//! One host clock and one control lease per ship. A transport supplies the
-//! authenticated connection slot, never a ship number from the input body.
+//! One host clock and at most one live control lease per station. A transport
+//! supplies the connection slot. Only its own ships can receive that lease.
 //! The same accepted events drive headless tests and remote playback.
 use super::{Command, MapAction, Run, Sticks, Warp, WarpMode, WarpStop};
 use crate::{
     craft::Craft,
-    flight::{Flight, Site, Status},
+    flight::{Body, Flight, Site, Status},
 };
 
 #[path = "lan.rs"]
@@ -41,6 +41,34 @@ pub struct Stamp {
 pub enum Input {
     Flight(Command),
     NextTarget,
+    Return,
+    Launch(Box<Craft>, Site),
+    Pilot(usize),
+    Delete(usize),
+    DeleteDebris(usize),
+    Cull { keep: usize, oldest: bool },
+}
+
+/// A serial never refers to another vehicle, even if an earlier slot
+/// was deleted by a different station.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Ship {
+    pub id: usize,
+    pub owner: usize,
+    pub active: bool,
+    pub body: Body,
+    pub status: Status,
+    pub altitude: f64,
+    pub parts: usize,
+    pub age: f64,
+}
+
+struct Vehicle {
+    id: usize,
+    owner: usize,
+    launched: f64,
+    translation_keys: bool,
+    was_flying: bool,
 }
 
 #[derive(Debug)]
@@ -55,8 +83,11 @@ pub struct Brief {
     pub seen: Stamp,
     pub pilot: usize,
     pub active: u8,
+    pub piloting: u8,
+    pub fragments: usize,
     pub translation_keys: bool,
     pub target: Option<usize>,
+    pub target_ship: Option<usize>,
     pub vote: Option<Vote>,
     pub selection: (WarpMode, usize),
     pub rate: f64,
@@ -66,7 +97,7 @@ pub struct Brief {
 #[derive(Default)]
 struct Station {
     ship: usize,
-    translation_keys: bool,
+    in_bay: bool,
     term: u64,
     sequence: u64,
     sticks: Sticks,
@@ -76,6 +107,8 @@ struct Station {
 pub struct Session {
     run: Run,
     seats: Vec<Station>,
+    vehicles: Vec<Vehicle>,
+    next_id: usize,
     active: u8,
     tick: u64,
     round: u64,
@@ -87,6 +120,8 @@ impl Session {
         let mut session = Self {
             run: Run::new(Flight::formation(craft, site)?),
             seats: Vec::with_capacity(PILOTS),
+            vehicles: Vec::new(),
+            next_id: 0,
             active: 0,
             tick: 0,
             round: 0,
@@ -104,6 +139,34 @@ impl Session {
         self.tick
     }
 
+    fn piloting(&self) -> u8 {
+        let mut mask = self.active;
+        for (id, seat) in self.seats.iter().enumerate() {
+            if seat.in_bay {
+                mask &= !(1 << id);
+            }
+        }
+        mask
+    }
+
+    pub fn ships(&self) -> impl Iterator<Item = Ship> + '_ {
+        let piloting = self.piloting();
+        self.world()
+            .ships()
+            .zip(&self.vehicles)
+            .enumerate()
+            .map(move |(i, (ship, record))| Ship {
+                id: record.id,
+                owner: record.owner,
+                active: piloting & (1 << record.owner) != 0 && self.seats[record.owner].ship == i,
+                body: ship.body,
+                status: ship.status,
+                altitude: ship.altitude(),
+                parts: ship.display_group().instances.len(),
+                age: ship.time - record.launched,
+            })
+    }
+
     pub fn brief(&self, pilot: usize) -> Option<Brief> {
         let seat = self.seats.get(pilot)?;
         if self.active & (1 << pilot) == 0 {
@@ -111,7 +174,7 @@ impl Session {
         }
         let ship = self.world().ship(seat.ship)?;
         let selection = self.run.warp_selection();
-        let limit = self.run.limiting_ship(selection.0);
+        let (limit, reason, slot) = self.run.limiting_ship(selection.0);
         Some(Brief {
             pilot,
             seen: Stamp {
@@ -121,12 +184,15 @@ impl Session {
                 round: self.round,
             },
             active: self.active,
-            translation_keys: seat.translation_keys,
+            piloting: self.piloting(),
+            fragments: self.world().debris().len(),
+            translation_keys: self.vehicles[seat.ship].translation_keys,
             target: seat.target,
+            target_ship: seat.target.map(|i| self.vehicles[self.seats[i].ship].id),
             vote: self.vote,
             selection,
             rate: self.run.warp_rate(),
-            limit,
+            limit: (limit, reason, self.vehicles[slot].owner),
         })
     }
 
@@ -152,11 +218,23 @@ impl Session {
         self.next_round();
     }
 
+    fn register(&mut self, owner: usize, ship: usize) {
+        debug_assert_eq!(self.vehicles.len(), ship);
+        self.vehicles.push(Vehicle {
+            id: self.next_id,
+            owner,
+            launched: self.world().time,
+            translation_keys: self.world().ship(ship).unwrap().has_rcs(),
+            was_flying: false,
+        });
+        self.next_id += 1;
+    }
+
     fn enroll(&mut self, ship: usize) -> usize {
         let id = self.seats.len();
+        self.register(id, ship);
         self.seats.push(Station {
             ship,
-            translation_keys: self.world().ship(ship).unwrap().has_rcs(),
             ..Station::default()
         });
         self.rejoin(id);
@@ -164,6 +242,9 @@ impl Session {
     }
 
     pub fn join(&mut self, craft: &Craft, site: Site) -> Result<usize, &'static str> {
+        if self.seats.len() == PILOTS {
+            return Err("No free pilot stations");
+        }
         let ship = self.run.sim.add_ship(craft, site)?;
         Ok(self.enroll(ship))
     }
@@ -176,6 +257,7 @@ impl Session {
             return false;
         }
         seat.term += 1;
+        seat.in_bay = false;
         seat.sequence = 0;
         self.active |= 1 << id;
         self.reset_clock();
@@ -188,11 +270,63 @@ impl Session {
             return false;
         }
         self.active &= !(1 << id);
-        let seat = &mut self.seats[id];
-        seat.sticks = Sticks::default();
-        self.run.sim.ship_mut(seat.ship).unwrap().neutralize();
+        self.release(id);
         // Departure never converts a partial vote to a unanimous one.
         self.reset_clock();
+        true
+    }
+
+    fn release(&mut self, id: usize) {
+        let seat = &mut self.seats[id];
+        seat.sticks = Sticks::default();
+        let ship = self.run.sim.ship_mut(seat.ship).unwrap();
+        ship.neutralize();
+        ship.tracked_ship = None;
+    }
+
+    fn assign(&mut self, id: usize, slot: usize) {
+        self.release(id);
+        let seat = &mut self.seats[id];
+        seat.ship = slot;
+        seat.in_bay = false;
+        seat.term += 1;
+        self.reset_clock();
+        self.targets();
+    }
+
+    fn owned(&self, id: usize, serial: usize) -> Option<usize> {
+        self.vehicles
+            .iter()
+            .position(|v| v.owner == id && v.id == serial)
+    }
+
+    fn delete(&mut self, id: usize, slot: usize) -> bool {
+        // Keep a valid view and reconnect destination at every station.
+        let seat = &self.seats[id];
+        let mut selected = seat.ship;
+        if selected == slot {
+            let Some((i, _)) = self
+                .vehicles
+                .iter()
+                .enumerate()
+                .find(|(i, v)| *i != slot && v.owner == id && seat.in_bay)
+            else {
+                return false;
+            };
+            selected = i;
+        }
+        if self.run.sim.remove_ship(slot).is_err() {
+            return false;
+        }
+        self.vehicles.remove(slot);
+        self.seats[id].ship = selected;
+        for seat in &mut self.seats {
+            if seat.ship > slot {
+                seat.ship -= 1;
+            }
+        }
+        self.reset_clock();
+        self.targets();
         true
     }
 
@@ -204,6 +338,7 @@ impl Session {
             let seat = &self.seats[i];
             let sample = seat
                 .target
+                .filter(|_| !seat.in_bay && self.active & (1 << i) != 0)
                 .map(|t| self.world().ship(self.seats[t].ship).unwrap().sample());
             self.run.sim.ship_mut(seat.ship).unwrap().tracked_ship = sample;
         }
@@ -239,6 +374,7 @@ impl Session {
         // Even after a slow replay, the current lease can still release
         // held axes or brake the clock. A late increase stays invalid.
         let release = match &order.input {
+            Input::Return => true,
             Input::Flight(Command::Sticks(sticks)) => *sticks == Sticks::default(),
             Input::Flight(
                 Command::WarpStep { up: false, .. }
@@ -262,6 +398,52 @@ impl Session {
         let ship_on_pad = self.run.sim.ship(seat.ship).unwrap().status == Status::Pad;
         let (mode, index) = now.selection;
         match order.input {
+            Input::Return => {
+                self.release(id);
+                self.seats[id].in_bay = true;
+                self.seats[id].term += 1;
+                self.reset_clock();
+            }
+            Input::Launch(craft, site) => {
+                let Ok(slot) = self.run.sim.add_ship(&craft, site) else {
+                    return false;
+                };
+                self.register(id, slot);
+                self.assign(id, slot);
+            }
+            Input::Pilot(serial) => {
+                let Some(slot) = self.owned(id, serial) else {
+                    return false;
+                };
+                self.assign(id, slot);
+            }
+            Input::Delete(serial) => {
+                let Some(slot) = self.owned(id, serial) else {
+                    return false;
+                };
+                if !self.delete(id, slot) {
+                    return false;
+                }
+            }
+            Input::DeleteDebris(index) => {
+                // Releases only append. Every removal advances the round
+                // before an old index can be applied to its replacement.
+                if id != 0 || !same_round || self.run.sim.remove_debris(&[index]).is_err() {
+                    return false;
+                }
+                self.reset_clock();
+            }
+            Input::Cull { keep, oldest } => {
+                if id != 0 {
+                    return false;
+                }
+                let indices = crate::recording::cull_indices(self.world().debris(), keep, oldest);
+                if self.run.sim.remove_debris(&indices).is_err() {
+                    return false;
+                }
+                self.reset_clock();
+            }
+            _ if seat.in_bay => return false,
             Input::NextTarget if self.seats.len() > 1 => {
                 let mut next = (self.seats[id].target.unwrap() + 1) % self.seats.len();
                 if next == id {
@@ -364,6 +546,7 @@ impl Session {
     }
 
     fn agree(&mut self, id: usize, request: Request) {
+        let piloting = self.piloting();
         if self.vote.is_none() {
             self.next_round();
             self.vote = Some(Vote {
@@ -377,7 +560,7 @@ impl Session {
             return;
         }
         vote.agreed |= 1 << id;
-        if vote.agreed == self.active {
+        if vote.agreed == piloting {
             let proposer = vote.proposer;
             self.next_round();
             match request {
@@ -392,23 +575,30 @@ impl Session {
     pub fn advance(&mut self) {
         let before = self.run.warp;
         let impacts = self.world().collision_count;
-        let mut flying = [false; PILOTS];
-        for (i, flag) in flying.iter_mut().enumerate().take(self.seats.len()) {
-            *flag = self.world().ship(i).unwrap().status == Status::Flying;
-            if i != 0 && !self.run.paused() {
-                self.control(i, Run::sample_sticks);
+        for (v, ship) in self.vehicles.iter_mut().zip(self.run.sim.ships()) {
+            v.was_flying = ship.status == Status::Flying;
+        }
+        if !self.run.paused() {
+            for i in 0..self.seats.len() {
+                let seat = &self.seats[i];
+                if seat.ship == 0 {
+                    // Run::tick samples the root exactly once. Its owner
+                    // can be any station, or no one after a handoff.
+                    self.run.sticks = seat.sticks;
+                } else if !seat.in_bay && self.active & (1 << i) != 0 {
+                    self.control(i, Run::sample_sticks);
+                }
             }
         }
-        self.run.sticks = self.seats[0].sticks;
-        if self.run.running() || !self.run.paused() && self.seats.len() > 1 {
+        if self.run.running() || !self.run.paused() && self.vehicles.len() > 1 {
             self.run.tick();
         }
         self.run.sticks = Sticks::default();
         self.tick += 1;
         self.targets();
         let mut stop = None;
-        for (s, was_flying) in self.world().ships().zip(flying) {
-            if was_flying && s.status != Status::Flying {
+        for (s, vehicle) in self.world().ships().zip(&self.vehicles) {
+            if vehicle.was_flying && s.status != Status::Flying {
                 stop = Some(if s.status == Status::Crashed {
                     WarpStop::Crashed
                 } else {
@@ -472,6 +662,104 @@ mod tests {
             up: false,
             physics: false,
         }
+    }
+
+    fn issue(s: &mut Session, id: usize, input: Input) -> bool {
+        let mut request = order(s, id, Command::Pause);
+        request.input = input;
+        s.submit(id, request)
+    }
+
+    #[test]
+    fn t10_relaunch_separates_pilot_count_from_ship_slots_and_renews_leases() {
+        let mut s = start(PILOTS);
+        assert!(s.join(&craft(), Site::Orbit).is_err());
+        press(&mut s, 0, Command::Throttle(1.));
+        let mut delayed = order(&s, 0, Command::Throttle(1.));
+        delayed.sequence += 100;
+        assert!(issue(&mut s, 0, Input::Return));
+        assert_eq!(s.world().throttle, 0.);
+        assert_eq!(s.active, 15);
+        assert_eq!(s.piloting(), 14);
+        assert!(!issue(&mut s, 0, Input::Flight(Command::Stage)));
+        for i in 1..PILOTS {
+            press(&mut s, i, period());
+        }
+        assert_eq!(s.brief(1).unwrap().rate, 5.);
+        s.advance();
+        let original = s.world().sample();
+        assert!(!issue(
+            &mut s,
+            0,
+            Input::Launch(Box::new(Craft::empty()), Site::Apron)
+        ));
+        assert_eq!(s.ships().count(), 4);
+        assert!(issue(&mut s, 0, Input::Launch(Box::default(), Site::Apron)));
+        assert_eq!(s.ships().count(), 5);
+        assert_eq!(s.piloting(), 15);
+        assert_eq!(s.brief(0).unwrap().rate, 1.);
+        assert!(!s.brief(0).unwrap().translation_keys);
+        assert!(!s.submit(0, delayed));
+        assert_eq!(s.world().sample(), original);
+        assert_eq!(s.brief(3).unwrap().target_ship, Some(4));
+        assert!(!issue(&mut s, 1, Input::Pilot(0)));
+        assert!(!issue(&mut s, 1, Input::Delete(0)));
+        assert!(!issue(&mut s, 0, Input::Delete(4)));
+        assert!(issue(&mut s, 0, Input::Delete(0)));
+        assert!(!issue(&mut s, 0, Input::Pilot(0)));
+        assert_eq!(s.ships().map(|v| v.id).collect::<Vec<_>>(), [1, 2, 3, 4]);
+        // P2 now owns the root. P1's continuous input belongs on slot 3.
+        press(
+            &mut s,
+            0,
+            Command::Sticks(Sticks {
+                throttle: 1,
+                ..Default::default()
+            }),
+        );
+        s.advance();
+        assert_eq!(s.world().throttle, 0.);
+        assert_eq!(s.world().ship(3).unwrap().throttle, 0.63 / 60.);
+        assert!(issue(&mut s, 1, Input::Return));
+        assert!(issue(
+            &mut s,
+            1,
+            Input::Launch(Box::new(craft()), Site::Orbit)
+        ));
+        assert_eq!(s.ships().last().unwrap().id, 5);
+        assert!(issue(&mut s, 1, Input::Pilot(1)));
+        assert_eq!(s.seats[1].ship, 0);
+        assert!(issue(&mut s, 1, Input::Delete(5)));
+        assert!(issue(&mut s, 1, Input::Return));
+        assert!(!issue(&mut s, 1, Input::Delete(1)));
+    }
+
+    #[test]
+    fn t10_host_removes_real_fragments_without_reusing_a_displayed_index() {
+        let mut s = Session::new(&Craft::default(), Site::Apron).unwrap();
+        s.join(&Craft::default(), Site::Orbit).unwrap();
+        press(&mut s, 0, Command::Stage);
+        s.advance();
+        press(&mut s, 0, Command::Stage);
+        press(&mut s, 1, Command::Stage);
+        let count = s.world().debris().len();
+        assert!(count >= 2);
+        let cull = || Input::Cull {
+            keep: 0,
+            oldest: false,
+        };
+        assert!(!issue(&mut s, 1, Input::DeleteDebris(0)));
+        assert!(!issue(&mut s, 1, cull()));
+        let mut delayed = order(&s, 0, Command::Pause);
+        delayed.sequence += 100;
+        delayed.input = Input::DeleteDebris(0);
+        assert!(issue(&mut s, 0, Input::DeleteDebris(0)));
+        assert!(!s.submit(0, delayed));
+        assert_eq!(s.world().debris().len(), count - 1);
+        assert!(issue(&mut s, 0, cull()));
+        s.advance();
+        assert_eq!(s.ships().count(), 2);
+        assert!(s.world().debris().is_empty());
     }
 
     #[test]

@@ -1,4 +1,4 @@
-//! AEL v1. All integers and KMR scalars are little endian. Every frame
+//! AEL v2. All integers and KMR scalars are little endian. Every frame
 //! starts with a checked u32 payload length. Never allocate a claimed size.
 use super::*;
 use crate::{
@@ -7,7 +7,7 @@ use crate::{
 };
 use std::io::{Read, Write};
 
-pub(super) const TAG: &[u8; 4] = b"AEL\x01";
+pub(super) const TAG: &[u8; 4] = b"AEL\x02";
 pub(super) const MAX_FRAME: usize = Craft::MAX_SAVE_BYTES + 64;
 const CHUNK: usize = 64 * 1024;
 
@@ -162,6 +162,23 @@ pub(super) fn encode(out: &mut Vec<u8>, order: &Order) -> io::Result<()> {
         out.extend(n.to_le_bytes());
     }
     match &order.input {
+        Input::Launch(c, site) => {
+            out.push(249);
+            craft(out, c, *site);
+        }
+        Input::Pilot(id) | Input::Delete(id) | Input::DeleteDebris(id) => {
+            out.push(match order.input {
+                Input::Pilot(_) => 250,
+                Input::Delete(_) => 251,
+                _ => 252,
+            });
+            out.extend((*id as u64).to_le_bytes());
+        }
+        Input::Cull { keep, oldest } => {
+            out.extend([253, u8::from(*oldest)]);
+            out.extend((*keep as u64).to_le_bytes());
+        }
+        Input::Return => out.push(254),
         Input::NextTarget => out.push(255),
         Input::Flight(cmd) => recording::write_input(out, cmd).map_err(io::Error::other)?,
     }
@@ -177,10 +194,25 @@ pub(super) fn decode(mut bytes: &[u8]) -> io::Result<Order> {
         round: number()?,
     };
     let sequence = number()?;
-    let input = if bytes == [255] {
-        Input::NextTarget
-    } else {
-        Input::Flight(recording::read_input(bytes).map_err(|_| invalid())?)
+    let index = |data: &[u8]| -> io::Result<usize> {
+        let n = u64::from_le_bytes(data.try_into().map_err(|_| invalid())?);
+        n.try_into().map_err(|_| invalid())
+    };
+    let input = match bytes {
+        [249, data @ ..] => {
+            let (c, site) = design(data)?;
+            Input::Launch(Box::new(c), site)
+        }
+        [250, data @ ..] => Input::Pilot(index(data)?),
+        [251, data @ ..] => Input::Delete(index(data)?),
+        [252, data @ ..] => Input::DeleteDebris(index(data)?),
+        [253, oldest @ 0..=1, data @ ..] => Input::Cull {
+            keep: index(data)?,
+            oldest: *oldest != 0,
+        },
+        [254] => Input::Return,
+        [255] => Input::NextTarget,
+        _ => Input::Flight(recording::read_input(bytes).map_err(|_| invalid())?),
     };
     Ok(Order {
         seen,
@@ -198,7 +230,14 @@ pub(super) fn digest(s: &Session) -> u32 {
     data.extend(f.collision_count.to_le_bytes());
     data.extend(s.round.to_le_bytes());
     data.extend([s.active, s.vote.map_or(0, |v| v.agreed)]);
-    for ship in f.ships() {
+    for seat in &s.seats {
+        data.extend(seat.ship.to_le_bytes());
+        data.extend(seat.term.to_le_bytes());
+        data.push(u8::from(seat.in_bay));
+    }
+    for (ship, record) in f.ships().zip(&s.vehicles) {
+        data.extend(record.id.to_le_bytes());
+        data.push(record.owner as u8);
         data.extend(ship.topology_revision().to_le_bytes());
         data.extend([ship.body as u8, ship.status as u8]);
         data.extend(ship.mass().to_le_bytes());
@@ -208,6 +247,11 @@ pub(super) fn digest(s: &Session) -> u32 {
                 data.extend(value.to_le_bytes());
             }
         }
+    }
+    data.extend(f.debris().len().to_le_bytes());
+    for part in f.debris() {
+        data.extend(part.mass().to_le_bytes());
+        data.extend(part.born_at().to_le_bytes());
     }
     checksum(&data)
 }
