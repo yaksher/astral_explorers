@@ -850,3 +850,23 @@ Release 101 still ran 1,346 casts in tick 364. Its total CPU rose from 136 to 15
 The standard `--all` and `--scale 60` runs used 12.40 s of CPU and peaked at 4.16 ms on both clocks. `--trace` changed in 92 of the 168 histories against `c4f1fcf`. All 3,424 `--energy` records passed.
 
 The [pressure check](#pressure-through-a-trapped-fragment) matched the 2,756 standard two-booster energy records. Five of 27,496 extended solves ended faster than the 0.025 m/s escalation threshold, all at release 174 unpowered with steering. Tick 772 ended at 0.1433 m/s after 128 passes on 11 rows. No accepted direct correction exceeded 10⁻⁶ m/s. The whole range recorded 25,858 ticks with energy releases and no overspend.
+
+## Reuse a verified short sweep
+
+A slow graze can require [extra probes](../../src/encounter.rs) between the current time and the end of the sweep. If the entire probe interval clears, the next iteration starts from exactly the pose just measured, with the same search direction. Save that pose and distance for one iteration. Repeat the search if the new early exit could change the answer. No state survives the cast.
+
+On the M3 Max, run the release example `wreck_perf --cpu` with 100, 163, 101, 326 and 88 separately. The median of five peak thread times per release over all four configurations, in rotating build order, was as follows.
+
+| Release | At `1787545`, ms | With reuse, ms |
+|---|---:|---:|
+| 100 | 4.257 | 3.694 |
+| 163 | 3.413 | 2.761 |
+| 101 | 5.546 | 5.508 |
+| 326 | 6.576 | 6.601 |
+| 88 | 4.709 | 4.788 |
+
+The gain is concentrated in long skids. At release 100, tick 544 repeated 549 full probes with the same pose and direction. Median aggregate CPU across those 20 histories stayed close, 1.495 s before and 1.490 s after. The two worst pileups remained expensive.
+
+The full `--cpu --range 1 894` sweep ran 3,576 histories in 127.80 s thread CPU against 128.28 s in the two corresponding baseline batches. Two ticks exceeded 5 ms on either clock. At release 101 with thrust and steering, tick 364 took 5.51 ms, with 79 trials and 1,346 shape casts. At 326 with steering and no thrust, tick 730 took 6.79 ms, with 79 trials and 1,688 casts. Instrumentation counted 46 and 24 follow-up contact solves at zero elapsed time respectively. Several involved real high closing speeds after pieces rotated. Changing precision after overlap or extending support through other bodies produced different crash trajectories and slower peaks elsewhere, so both experiments were dropped.
+
+For a state comparison, run both versions with `--trace --range 1 894`. All 3,218,400 tick digests matched, checked in 20-release batches.

@@ -1640,11 +1640,21 @@ fn advance_convex(
     let mut hint = None;
     let mut endpoint = None;
     let mut final_plane = None;
+    let mut sample: Option<(Pair, Gap)> = None;
     for iteration in 0..80 {
-        let pair = pose(t);
         // Translation plus rotational reach bounds closure along any
         // unit normal. Keep the full skin as a margin near a tangent.
-        let gap = pair.gap_until(hint, skin + speed_bound * (end - t));
+        let stop = skin + speed_bound * (end - t);
+        // A short certified chord can land exactly on the previous
+        // probe. Reuse only a complete search which would not have
+        // stopped on this iteration's separating-plane bound.
+        let (pair, gap) = match sample.take() {
+            Some((p, g)) if g.lower <= stop => (p, g),
+            _ => {
+                let p = pose(t);
+                (p, p.gap_until(hint, stop))
+            }
+        };
         hint = Some(gap.normal);
         // A tight link query can bracket its smaller skin at the
         // simplex tolerance. Keep that witness before the lower
@@ -1705,13 +1715,18 @@ fn advance_convex(
                 if iteration >= 20 && step < remaining / 64. {
                     let probe = (start / curvature).sqrt().min(remaining * 0.25);
                     if probe > step * 3. {
-                        let mid = pose(t + probe).gap(Some(n));
+                        let tested = pose(t + probe);
+                        let mid = tested.gap(Some(n));
                         let rate = (mid.normal - n).len() / probe;
                         let bound = accel + 2. * rate * speed;
                         step = step.max(
                             chord_span(start, mid.lower - TOL * 0.01, bound, probe)
                                 .unwrap_or(probe),
                         );
+                        // The probe and next iteration both start from n.
+                        if step == probe {
+                            sample = Some((tested, mid));
+                        }
                     }
                 }
             }
