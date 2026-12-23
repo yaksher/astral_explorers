@@ -1167,7 +1167,7 @@ impl Proxy {
         &'a self,
         other: &'a Self,
         [dt, translation, travel]: [f64; 3],
-        load: impl FnOnce() -> Option<[u32; 2]>,
+        previous: &[Loaded],
         initial: impl FnOnce(Touch) -> Vec3,
     ) -> SweepPlan<'a> {
         if self.swinging || other.swinging {
@@ -1184,8 +1184,10 @@ impl Proxy {
         // Within half the admitted support slop keep a loaded pair in
         // the ordinary manifold. Two adjoining surfaces must not start
         // alternating new impacts as they carry the same sliding load.
-        let features = load();
-        if features == Some([self.feature, other.feature]) {
+        if previous
+            .iter()
+            .any(|p| p.features == [self.feature, other.feature])
+        {
             return SweepPlan::Uniform(sweep);
         }
         let (h, gap) = match sweep.start() {
@@ -1198,7 +1200,9 @@ impl Proxy {
             encounter::Proximity::Apart(_) => return SweepPlan::Curved,
         };
         if gap <= 0.
-            || (features.is_some() && gap <= encounter::GRAZE_GAP && error <= encounter::GRAZE_GAP)
+            || (!previous.is_empty()
+                && gap <= encounter::GRAZE_GAP
+                && error <= encounter::GRAZE_GAP)
         {
             return SweepPlan::Uniform(sweep);
         }
@@ -1791,6 +1795,9 @@ impl Workspace {
             let precessing = turns.iter().any(|s| s.free.is_some());
             let speed = drift.len();
             let sag = speed * dt * 0.25;
+            let first = self.loaded.partition_point(|p| p.ids < ids);
+            let rest = &self.loaded[first..];
+            let previous = &rest[..rest.partition_point(|p| p.ids == ids)];
             for x in &self.solids[self.sweeps[a].solids.clone()] {
                 for y in &self.solids[self.sweeps[b].solids.clone()] {
                     let v = y.path.velocity - x.path.velocity;
@@ -1828,20 +1835,16 @@ impl Workspace {
                         after.vel - before.vel + after.surface(y, h.arm_b)
                             - before.surface(x, h.arm_a)
                     };
-                    let load = || {
-                        self.loaded
-                            .binary_search_by_key(&ids, |p| p.ids)
-                            .ok()
-                            .map(|i| &self.loaded[i])
-                    };
                     let prior = || {
-                        let p = load()?;
-                        (p.features == [x.feature, y.feature]).then_some(p.normal)
+                        previous
+                            .iter()
+                            .find(|p| p.features == [x.feature, y.feature])
+                            .map(|p| p.normal)
                     };
                     let approach = if precessing {
                         SweepPlan::Curved
                     } else {
-                        x.approach(y, [dt, sag, travel], || load().map(|p| p.features), initial)
+                        x.approach(y, [dt, sag, travel], previous, initial)
                     };
                     let mut links = None;
                     let candidate = match approach {
@@ -1900,7 +1903,7 @@ impl Workspace {
                         && links.is_none()
                         && hit.time > 0.
                         && hit.time < dt
-                        && load().is_some()
+                        && !previous.is_empty()
                         && let Some(last) =
                             sliding_support(x.path, y.path, hit, dt, initial(hit), finish)
                     {
@@ -2269,7 +2272,14 @@ impl Workspace {
                 .filter(|c| c.push > 0.)
                 .max_by(|x, y| x.push.total_cmp(&y.push))
             {
-                self.loaded.push(c.into());
+                // A single collision can load several seams on both craft.
+                // Each feature carries one normal, even on a four-point
+                // patch. Recheck its pose and gap before reuse.
+                for face in patch.chunk_by(|a, b| a.features == b.features) {
+                    if let Some(row) = face.iter().find(|p| p.push > 0.) {
+                        self.loaded.push(row.into());
+                    }
+                }
                 // A short handoff can need several ordinary projections
                 // as the face unloads and tilts. Keep the event only while
                 // this very same pair of features carries the load on
@@ -2316,7 +2326,10 @@ impl Workspace {
             world.collision_count += 1;
         }
         if direct != mutual {
-            self.loaded.sort_unstable_by_key(|p| p.ids);
+            // A carried face can be interleaved with the new rows when
+            // they are regrouped by body pair for impulse accounting.
+            self.loaded.sort_unstable_by_key(|p| (p.ids, p.features));
+            self.loaded.dedup_by_key(|p| (p.ids, p.features));
         }
         // Settle each field exactly once, even for multiple simultaneous
         // contacts. A zero-mass terrain proxy has no internal field.
@@ -3275,6 +3288,17 @@ mod tests {
         w.resolve(&mut f, 0.0005, true);
         assert_eq!(w.contacts.len(), all);
         assert!(w.contacts.iter().any(|c| c.features == previous));
+        assert!(w.loaded.len() >= 2);
+        for c in &w.contacts {
+            assert_eq!(
+                w.loaded.iter().filter(|p| p.features == c.features).count(),
+                usize::from(
+                    w.contacts
+                        .iter()
+                        .any(|p| p.features == c.features && p.push > 0.)
+                )
+            );
+        }
         assert_eq!(f.collision_count, 1);
         let (q, k, after) = conserved(&f, origin);
         assert!((p - q).len() < 1e-7 && (l - k).len() < 1e-7 && after <= e);
