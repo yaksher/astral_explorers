@@ -100,6 +100,14 @@ pub struct Mission {
     hud: instruments::Instruments,
 }
 impl Mission {
+    fn pad_start(editor: &Editor) -> Start {
+        if editor.manual_boarding {
+            Start::Boarding
+        } else {
+            Start::Pad
+        }
+    }
+
     #[cfg(test)]
     pub fn new(editor: &Editor) -> Result<Self, &'static str> {
         Self::depart(editor, Departure::Pad, false)
@@ -112,7 +120,7 @@ impl Mission {
     ) -> Result<Self, &'static str> {
         let start = match departure {
             Departure::Boarding => Start::Boarding,
-            Departure::Pad => Start::Pad,
+            Departure::Pad => Self::pad_start(editor),
             Departure::Orbit => Start::Orbit,
             Departure::Splash => Start::Splash,
             Departure::Rendezvous => {
@@ -130,7 +138,7 @@ impl Mission {
             .as_ref()
             .and_then(|s| s.recording().ok())
             .map_or(&editor.craft, |tape| tape.craft());
-        let mut retry = Self::from_design(craft, Start::Boarding, self.worker.is_some())?;
+        let mut retry = Self::from_design(craft, Self::pad_start(editor), self.worker.is_some())?;
         retry.cached = self.cached.clone();
         retry.files.dir.clone_from(&self.files.dir);
         Ok(retry)

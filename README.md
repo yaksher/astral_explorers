@@ -6,7 +6,7 @@
 
 Run `cargo run --release` on macOS with Rust and the Apple command-line development tools. To build a double-clickable application, run `make app` and open `target/Astral Explorers.app`.
 
-**Launch** takes Kestrel to the pad. Hold **W** for about three seconds to walk Jedidiah Yakman along the crew access arm. Press **B** at the hatch. Leave **Pilot** on and press **Space** to ignite. In the 90 km parking orbit, choose **50×** in the upper left for faster coasts. The clock shows the effective rate, which drops automatically for burns and landing. Press **M** to watch the orbit, departure burn and transfer. Choose **Menu → Return to assembly** to return to your design.
+**Launch** or **Enter** takes Kestrel to the pad with Jedidiah Yakman already seated. Leave **Pilot** on and press **Space** to ignite. In the 90 km parking orbit, choose **50×** in the upper left for faster coasts. The clock shows the effective rate, which drops automatically for burns and landing. Press **M** to watch the orbit, departure burn and transfer. Choose **Menu → Return to assembly** to return to your design.
 
 Physics warp is the default in atmosphere, with **1×, 2×, 4×, 8× and 16×**. In vacuum, time warp offers **1×, 5×, 10×, 50×, 100×, 1000×, 10,000× and 100,000×**. Hold **Option** while pressing **.** to increase physics warp in space, including during a burn. **,** decreases the selected mode. Time warp runs at **1×** during thrust or manual steering and ends on atmosphere entry. Active attitude control and terrain proximity can also limit the effective rate.
 
@@ -54,13 +54,13 @@ In flight, time warp slows as the craft descends through the minimum altitudes b
 
 Jedidiah is a purple Yaktoron with three eyes, two antennae and four arms. He plants the knuckles of his stronger lower arms as he walks and uses all four hands on the ladder. Watch his eyes follow steering input and his expression change under acceleration in the side portrait or through Aster’s glass. Press **N** for a closer look and **C** to reset the camera.
 
-- **At the pad**, walk along the generated access arm with **WASD**. **W** goes toward the hatch. Press **B** when the boarding prompt appears. **F** steps back outside.
+- **To board on foot**, check **Manual boarding** below **Launch** in the assembly bay. On Kestrel, hold **W** for about three seconds to walk along the access arm. Press **B** at the hatch. **F** steps back outside even if you started seated.
 - **On Vale or Lune**, press **F** after touchdown. Hold **Ctrl** at the hatch to descend the ladder. Walk with **WASD**, then follow the direction cue back to the ladder and hold **Shift** to climb. Press **B** at the top.
 - **For a spacewalk**, choose **Jets → Orbit** in the bay and press **F** while coasting. Tap **S** to fly away, release it, then press **Space** to match the hatch’s velocity. Tap **W** to return. **A/D** move along the hatch’s left/right axis and **Shift/Ctrl** move up/down. **G** grips or releases the handrail. **B** boards within 0.78 m at up to 2.5 m/s relative speed. Drag to look around and scroll to zoom.
 
 The suit flies as a separate 80 kg spacecraft. The occupied pod includes that mass. The jetpack provides 2 m/s² without a fuel limit. EVA uses 1× speed and switches control to the suit. Exiting in flight cuts guidance and requires a coast outside the atmosphere. Re-enable guidance or SAS after boarding as needed. Use **P** to pause or **Esc** to save and resume a walk.
 
-Jedidiah is the sole pilot. Solo launches and pad resets start him outside the first eligible command pod. Orbit and sea tests start seated. Probe-only craft and bare rigs skip boarding. LAN and paired rendezvous flights keep their pilots seated. The access arm and ladder are generated automatically.
+Manual boarding starts off. Your choice applies to solo pad launches and **Reset to launch pad** until you change it or quit. With it enabled, Jedidiah starts outside the first eligible command pod. Orbit and sea tests start seated. Probe-only craft and bare rigs skip boarding. LAN and paired rendezvous flights keep their pilots seated. The access arm and ladder are generated automatically.
 
 ## Power a spacecraft
 

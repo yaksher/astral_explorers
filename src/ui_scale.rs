@@ -111,23 +111,76 @@ mod tests {
         }
     }
 
+    fn click(game: &mut Game, frame: &mut Frame, title: &str) {
+        game.render(&test_input(), frame);
+        let button = frame.texts[..frame.active_labels]
+            .iter()
+            .skip_while(|t| matches!(game.screen, crate::Screen::Bay) && t.text != "UI")
+            .find(|t| t.text == title)
+            .unwrap();
+        let mut mouse = test_input();
+        mouse.mx = button.x + 0.5 * measure(&button.text, button.size, button.font);
+        mouse.my = button.y + button.size * 0.5;
+        mouse.pressed = true;
+        game.render(&mouse, frame);
+    }
+
+    #[test]
+    fn manual_boarding_is_opt_in_for_launch_enter_and_reset() {
+        use crate::Screen;
+        use astral_explorers::flight::Status;
+        for scale in [UiScale::MIN, UiScale::MAX] {
+            let mut game = Game {
+                ui_scale: scale,
+                ..Game::default()
+            };
+            let mut frame = Frame::default();
+            let mut esc = test_input();
+            esc.hits[27] = 1;
+            let mut enter = test_input();
+            enter.hits[13] = 1;
+
+            click(&mut game, &mut frame, "LAUNCH");
+            assert!(game.mission().run.sim.eva().is_none());
+            let mut ignite = test_input();
+            ignite.hits[32] = 1;
+            game.render(&ignite, &mut frame);
+            assert_eq!(game.mission().run.sim.status, Status::Flying);
+            game.render(&esc, &mut frame);
+            click(&mut game, &mut frame, "RETURN TO ASSEMBLY");
+
+            click(&mut game, &mut frame, "Manual boarding");
+            assert!(matches!(game.screen, Screen::Bay));
+            game.render(&enter, &mut frame);
+            assert!(game.mission().run.sim.eva().is_some());
+            game.render(&esc, &mut frame);
+            click(&mut game, &mut frame, "RESET TO LAUNCH PAD");
+            let mut walk = test_input();
+            walk.keys[b'W' as usize] = 1;
+            game.render(&walk, &mut frame);
+            assert!(game.mission().run.sim.eva().is_some());
+            game.mission().advance(3.2);
+            let mut board = test_input();
+            board.hits[b'B' as usize] = 1;
+            game.render(&board, &mut frame);
+            assert!(game.mission().run.sim.eva().is_none());
+
+            game.render(&esc, &mut frame);
+            click(&mut game, &mut frame, "RETURN TO ASSEMBLY");
+            click(&mut game, &mut frame, "LAUNCH");
+            assert!(game.mission().run.sim.eva().is_some());
+            game.render(&esc, &mut frame);
+            click(&mut game, &mut frame, "RETURN TO ASSEMBLY");
+            click(&mut game, &mut frame, "Manual boarding");
+            game.render(&enter, &mut frame);
+            assert!(game.mission().run.sim.eva().is_none());
+        }
+    }
+
     #[test]
     fn scale_buttons_follow_the_rendered_labels_across_screens() {
         let mut game = Game::default();
         let mut frame = Frame::default();
-        let click = |game: &mut Game, frame: &mut Frame, title: &str| {
-            game.render(&test_input(), frame);
-            let button = frame.texts[..frame.active_labels]
-                .iter()
-                .skip_while(|t| matches!(game.screen, crate::Screen::Bay) && t.text != "UI")
-                .find(|t| t.text == title)
-                .unwrap();
-            let mut mouse = test_input();
-            mouse.mx = button.x + 0.5 * measure(&button.text, button.size, button.font);
-            mouse.my = button.y + button.size * 0.5;
-            mouse.pressed = true;
-            game.render(&mouse, frame);
-        };
         for expected in [90, 80, 70, 70] {
             click(&mut game, &mut frame, "-");
             assert_eq!(game.ui_scale, UiScale(expected));
@@ -144,15 +197,6 @@ mod tests {
         assert_eq!(game.ui_scale, UiScale(100));
         click(&mut game, &mut frame, "-");
         click(&mut game, &mut frame, "RESET TO LAUNCH PAD");
-        // The navball belongs to the vehicle. Board after the reset.
-        let mut walk = test_input();
-        walk.keys[b'W' as usize] = 1;
-        game.render(&walk, &mut frame);
-        assert!(game.mission().run.sim.eva().is_some());
-        game.mission().advance(3.2);
-        let mut board = test_input();
-        board.hits[b'B' as usize] = 1;
-        game.render(&board, &mut frame);
         assert!(game.mission().run.sim.eva().is_none());
         let i = test_input();
         game.render(&i, &mut frame);
