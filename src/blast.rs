@@ -9,6 +9,76 @@ use crate::encounter::Piece;
 const EJECTA: f64 = 7.;
 const PRESSURE: f64 = 16.;
 
+/// Scratch for one common instant. Mass centers can move when a
+/// tank empties, but the physical roster stays fixed until the next cut.
+#[derive(Default)]
+pub(super) struct Batch {
+    seen: bool,
+    neighborhood: Option<Neighborhood>,
+    targets: Vec<Receiver>,
+    screens: Vec<Screen>,
+}
+
+/// Sort centers on the widest axis once. Keep IDs in their original
+/// order for all physical work, including screen tests and reductions.
+struct Neighborhood {
+    axis: usize,
+    keys: Vec<f64>,
+    order: Vec<usize>,
+    pad: f64,
+    nearby: Vec<usize>,
+}
+
+impl Neighborhood {
+    fn new(world: &Flight) -> Self {
+        let n = world.body_count();
+        let axis = intercept::sweep_axis((0..n).map(|i| {
+            let pos = world.ship(i).map_or_else(|| world.piece(i).pos, |s| s.pos);
+            (pos, pos, 1.)
+        }));
+        let mut pad = 0_f64;
+        let keys: Vec<_> = (0..n)
+            .map(|i| {
+                let v = world.collider(i);
+                pad = pad.max(v.hull.radius(v.props.center));
+                intercept::coordinate(v.pos, axis)
+            })
+            .collect();
+        let mut order: Vec<_> = (0..n).collect();
+        order.sort_unstable_by(|&a, &b| keys[a].total_cmp(&keys[b]));
+        Self {
+            axis,
+            keys,
+            order,
+            pad,
+            nearby: Vec::new(),
+        }
+    }
+
+    // A drain can recenter a body. Widen its old interval instead of
+    // resorting, including for inert releases with no outgoing pulse.
+    fn include(&mut self, id: usize, v: &intercraft::View<'_>) {
+        let shift = (intercept::coordinate(v.pos, self.axis) - self.keys[id]).abs();
+        self.pad = self.pad.max(shift + v.hull.radius(v.props.center));
+    }
+
+    fn query(&mut self, pos: Vec3, arm: Vec3, reach: f64) -> Option<&[usize]> {
+        let p = intercept::coordinate(pos, self.axis);
+        let a = intercept::coordinate(arm, self.axis);
+        let delta = |&id: &usize| (self.keys[id] - p) - a;
+        let width = (reach + self.pad) * (1. + 16. * f64::EPSILON);
+        let lo = self.order.partition_point(|id| delta(id) < -width);
+        let hi = self.order.partition_point(|id| delta(id) <= width);
+        if hi - lo > self.order.len() / 2 {
+            return None;
+        }
+        self.nearby.clear();
+        self.nearby.extend_from_slice(&self.order[lo..hi]);
+        self.nearby.sort_unstable();
+        Some(&self.nearby)
+    }
+}
+
 struct Screen {
     id: (usize, usize),
     shape: Piece,
@@ -41,11 +111,31 @@ struct Receiver {
 }
 
 impl Flight {
-    pub(super) fn blast(&mut self, body: usize, slot: usize, kg: f64, sudden: bool) {
-        if kg <= 0. || !kg.is_finite() {
-            return;
-        }
+    #[cfg(test)]
+    fn blast(&mut self, body: usize, slot: usize, kg: f64, sudden: bool) {
+        self.burst(&mut Batch::default(), body, slot, kg, sudden);
+    }
+
+    /// Return the first body that could have another sudden release.
+    pub(super) fn burst(
+        &mut self,
+        batch: &mut Batch,
+        body: usize,
+        slot: usize,
+        kg: f64,
+        sudden: bool,
+    ) -> usize {
         let source = self.collider(body);
+        if let Some(index) = &mut batch.neighborhood {
+            index.include(body, &source);
+        }
+        if kg <= 0. || !kg.is_finite() {
+            return body;
+        }
+        if batch.seen && batch.neighborhood.is_none() && self.body_count() >= 32 {
+            batch.neighborhood = Some(Neighborhood::new(self));
+        }
+        batch.seen = true;
         let (tank, center) = source.hull.member(slot);
         let arm = source.basis.world(center - source.props.center);
         let velocity = source.vel + source.spin.cross(arm);
@@ -64,9 +154,16 @@ impl Flight {
         } else {
             (180., 1.2, tank.spec().fuel.max(kg))
         };
-        let mut targets = Vec::new();
-        let mut screens = Vec::new();
-        for id in 0..self.body_count() {
+        let targets = &mut batch.targets;
+        let screens = &mut batch.screens;
+        targets.clear();
+        screens.clear();
+        let select = batch
+            .neighborhood
+            .as_mut()
+            .and_then(|index| index.query(source.pos, arm, reach));
+        for i in 0..select.map_or(self.body_count(), |ids| ids.len()) {
+            let id = select.map_or(i, |ids| ids[i]);
             if self.ship(id).is_some_and(|s| s.status == Status::Pad) {
                 continue;
             }
@@ -140,7 +237,7 @@ impl Flight {
             }
         }
         let mut total = 0.;
-        for target in &mut targets {
+        for target in targets.iter_mut() {
             let blocked = screens.iter().any(|s| s.blocks(target));
             let falloff = |limit: f64| (1. - (target.range / limit).powi(2)).max(0.).powi(2);
             // Ejecta need line of sight. Only a little of the atmospheric
@@ -154,21 +251,27 @@ impl Flight {
             total += target.share;
         }
         if total <= 0. {
-            return;
+            return body;
         }
 
         // A crowded stack shares one budget. Leave uncovered energy and
         // momentum in the escaping exhaust. Wear measures the severity of
         // the same structural work.
         let scale = kg / total.max(1.);
-        for mut target in targets.into_iter().filter(|t| t.share > 0.) {
+        let mut first = body;
+        for mut target in targets.drain(..).filter(|t| t.share > 0.) {
             let amount = scale * target.share;
             target.hit.impulse = target.hit.impulse * amount;
             target.hit.joules *= amount;
             target.hit.work *= amount;
+            first = first.min(target.body);
             self.deliver(target.body, target.hit);
+            if let Some(index) = &mut batch.neighborhood {
+                index.include(target.body, &self.collider(target.body));
+            }
         }
         self.recheck_supports();
+        first
     }
 }
 

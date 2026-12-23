@@ -3,10 +3,6 @@
 //! Released bodies from every assembly append to the same debris list.
 use super::*;
 
-#[cfg(all(test, target_os = "macos"))]
-#[path = "../examples/common/thread_clock.rs"]
-mod thread_clock;
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Site {
     Apron,

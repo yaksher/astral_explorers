@@ -56,6 +56,9 @@ pub use intercept::EncounterStats;
 mod fleet;
 #[path = "intercraft.rs"]
 mod intercraft;
+#[cfg(all(test, target_os = "macos"))]
+#[path = "../examples/common/thread_clock.rs"]
+mod thread_clock;
 pub use fleet::Site;
 pub use intercraft::Collision;
 #[cfg(test)]

@@ -602,3 +602,31 @@ A clear conic is sampled directly at the accepted time. The two active
 bodies must stay inside their reserved paths on every trial. A possible
 third contact or another collision anywhere in the fleet keeps the ordinary
 substeps and all bodies present. See `cargo test --frozen --lib t04_quiet_coasts`.
+
+## Large groups of tank failures
+
+On macOS, run `cargo test --frozen --release --lib rupture_population -- --ignored --nocapture`.
+Each pair starts with one failed tank. Its neighbor receives enough
+energy to release its own contents at the same instant. The next pair is
+40 m away. Timings cover the entire combustion pass, including shielding,
+damage and feedback, with reset outside the timer. They exclude the
+preceding collision sweep.
+
+Median thread times over 15 runs on an M3 Max follow. For the reference,
+run the same timing test and timer import on `0f1fb18`.
+
+| Tanks | Full search | Indexed | Indexed maximum |
+|---:|---:|---:|---:|
+| 100 | 0.272 ms | 0.077 ms | 0.098 ms |
+| 200 | 1.127 ms | 0.174 ms | 0.189 ms |
+| 500 | 4.533 ms | 0.464 ms | 0.490 ms |
+| 1,000 | 16.449 ms | 0.961 ms | 1.026 ms |
+
+When at least 32 bodies are present, the second release builds a sorted
+list of mass centers on the widest axis. The search widens for any later
+mass shift. It restores roster order before collecting targets and resumes
+the failure search at the earliest affected body. A dense interval still
+uses the full scan. `cargo test --frozen --lib t06_shuffled` compares ordered
+observations, damage, motion, spin and propellants to the full scan in
+air and vacuum with 64 shuffled fragments. This timing does not predict
+the cost when all the tanks can affect one another.

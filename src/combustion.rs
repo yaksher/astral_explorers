@@ -5,31 +5,41 @@ use super::*;
 use crate::craft::routing::combustible;
 
 impl Flight {
-    fn ruptures(&self) -> impl Iterator<Item = (usize, usize, bool, [f64; 3])> + '_ {
+    fn ruptures_from(
+        &self,
+        first: usize,
+    ) -> impl Iterator<Item = (usize, usize, bool, [f64; 3])> + '_ {
         std::iter::once(self)
             .chain(&self.companions)
             .enumerate()
+            .skip(first)
             .flat_map(|(id, ship)| {
                 ship.layout
                     .routing
                     .ruptures(ship.stages.len() - 1)
                     .map(move |(slot, sudden, fuel)| (id, slot, sudden, fuel))
             })
-            .chain(self.debris.iter().enumerate().flat_map(move |(i, d)| {
-                d.ruptures().map(move |(slot, sudden, fuel)| {
-                    (i + 1 + self.companions.len(), slot, sudden, fuel)
-                })
-            }))
+            .chain(
+                self.debris
+                    .iter()
+                    .enumerate()
+                    .skip(first.saturating_sub(self.companions.len() + 1))
+                    .flat_map(move |(i, d)| {
+                        d.ruptures().map(move |(slot, sudden, fuel)| {
+                            (i + 1 + self.companions.len(), slot, sudden, fuel)
+                        })
+                    }),
+            )
     }
 
     pub fn rupturing(&self) -> bool {
-        self.ruptures().next().is_some()
+        self.ruptures_from(0).next().is_some()
     }
 
     /// Remains unchanged by staging and fracture. Before any inventory
     /// is vented a rise means the current solver pass opened a new shell.
     pub(super) fn rupture_count(&self) -> usize {
-        self.ruptures().count()
+        self.ruptures_from(0).count()
     }
 
     fn source(&self, body: usize, slot: usize) -> (Part, Event) {
@@ -70,7 +80,8 @@ impl Flight {
         }
         // One dose per already burning tank. A full shell empties in 1.2 s.
         // Inert leftovers also escape but contribute no impulse or fire.
-        let burning: Vec<_> = self.ruptures().filter(|r| dt > 0. && !r.2).collect();
+        let mut batch = blast::Batch::default();
+        let burning: Vec<_> = self.ruptures_from(0).filter(|r| dt > 0. && !r.2).collect();
         for (body, slot, _, amounts) in burning {
             let (part, e) = self.source(body, slot);
             let mass = amounts.iter().sum::<f64>();
@@ -84,30 +95,43 @@ impl Flight {
                     self.vent(body, slot, rate);
                 }
             }
-            self.blast(body, slot, kg, false);
+            self.burst(&mut batch, body, slot, kg, false);
         }
 
         // Drain before delivery. Even a closed cycle of secondary failures
         // can therefore produce at most one burst per original physical tank.
         // Detached tanks outlive their launch vehicles. The number of
         // pilots no longer gives a bound on the world's inventory.
+        let mut first = 0;
         loop {
-            let next = self.ruptures().find(|r| r.2);
+            let next = self.ruptures_from(first).find(|r| r.2);
             let Some((body, slot, _, amounts)) = next else {
                 break;
             };
-            let (part, mut e) = self.source(body, slot);
-            let removed = self.drain_tank(body, slot, 1.);
-            assert_eq!(removed, amounts, "rupture must empty its physical tank");
-            let kg = combustible(removed);
-            if kg > 0. {
-                e.cue = Cue::Explosion { part, kg };
-                self.feedback.share(&mut self.companions, &[body], e);
-                self.blast(body, slot, kg, true);
-            } else {
-                self.vent(body, slot, removed.iter().sum());
-            }
+            // Only this body or a struck recipient can have opened an
+            // earlier tank. Resume there to preserve strict roster order.
+            first = self.sudden(&mut batch, body, slot, amounts);
         }
+    }
+
+    fn sudden(
+        &mut self,
+        batch: &mut blast::Batch,
+        body: usize,
+        slot: usize,
+        amounts: [f64; 3],
+    ) -> usize {
+        let (part, mut e) = self.source(body, slot);
+        let removed = self.drain_tank(body, slot, 1.);
+        assert_eq!(removed, amounts, "rupture must empty its physical tank");
+        let kg = combustible(removed);
+        if kg > 0. {
+            e.cue = Cue::Explosion { part, kg };
+            self.feedback.share(&mut self.companions, &[body], e);
+        } else {
+            self.vent(body, slot, removed.iter().sum());
+        }
+        self.burst(batch, body, slot, kg, true)
     }
 }
 
@@ -181,6 +205,70 @@ mod tests {
         }
         f.combust(CONTROL_DT);
         assert_eq!(f.events().last(), Some(&last));
+    }
+
+    #[test]
+    fn t06_shuffled_chain_matches_full_search_with_screening() {
+        for height in [100., 100_000.] {
+            let mut f = tank_pairs(32);
+            f.pos = Vec3::Y * (VALE_RADIUS + height);
+            let n = f.debris.len();
+            // Mixed starts, screen distances and later hits to lower IDs.
+            // The widest axis here is independent of roster order.
+            for (i, d) in f.debris.iter_mut().enumerate() {
+                let lane = i / 4;
+                let x = ((i % 4) as f64 - 1.) * 3.;
+                d.pos = f.pos + Vec3::Z * (40. * (1 + lane) as f64) + Vec3::X * x;
+            }
+            for i in 0..n {
+                f.debris.swap(i, (37 * i + 7) % n);
+            }
+            let mut reference = f.clone();
+            loop {
+                let next = reference.ruptures_from(0).find(|r| r.2);
+                let Some((id, slot, _, fuel)) = next else {
+                    break;
+                };
+                // A fresh batch forces a complete search on every release.
+                reference.sudden(&mut blast::Batch::default(), id, slot, fuel);
+            }
+            f.combust(0.);
+            assert_eq!(f.events(), reference.events());
+            for (d, other) in f.debris.iter().zip(&reference.debris) {
+                assert_eq!(d.sample(), other.sample());
+                assert_eq!(d.impact_damage(), other.impact_damage());
+                assert_eq!(d.angular_momentum(), other.angular_momentum());
+                assert_eq!(d.propellants(0), other.propellants(0));
+            }
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    #[ignore = "release timing of simultaneous primary and secondary failures"]
+    fn rupture_population() {
+        for count in [1, 8, 50, 100, 250, 500] {
+            let initial = tank_pairs(count);
+            let mut f = initial.clone();
+            let mut costs = [0; 15];
+            for ns in &mut costs {
+                f.clone_from(&initial);
+                let start = thread_clock::thread_ns();
+                f.combust(0.);
+                *ns = thread_clock::thread_ns() - start;
+                assert_eq!(f.events().last().unwrap().id, 2 * count as u64);
+                assert!(f.debris.iter().all(|d| d.mass() == Part::Tank.spec().dry));
+            }
+            costs.sort_unstable();
+            let drift: f64 = f.debris.iter().map(|d| d.vel.y.abs()).sum();
+            println!(
+                "{} tanks, total speed {:.9} m/s, median {:.4} ms, max {:.4} ms",
+                2 * count,
+                drift,
+                costs[7] as f64 * 1e-6,
+                costs[14] as f64 * 1e-6
+            );
+        }
     }
 
     #[test]
