@@ -1064,23 +1064,36 @@ impl Flight {
             if target == Some(i) {
                 into.target = Some(into.debris.len());
             }
-            let count = ship.display_group().instances.len();
-            let mut piece = Debris::split(
-                ship,
-                ship.airframe.properties(&ship.stages),
-                u64::MAX >> (MAX_PARTS - count),
-            );
-            piece.pos = ship.pos;
-            piece.vel = ship.vel;
-            piece.motion = if ship.status == Status::Pad {
-                Motion::Rest(Parked::new(ship.arc(), ship.attitude.basis))
-            } else {
-                ship.ground
-                    .stationary()
-                    .map_or(Motion::Free(ship.coast), Motion::Rest)
-            };
-            into.debris.push(piece);
+            into.debris.push(ship.passive_image());
         }
+    }
+
+    /// Other ships use the same rendering path as detached assemblies.
+    /// The astronaut has separate geometry and never appears as a ship.
+    pub fn companion_hulls(&self) -> impl Iterator<Item = Debris> + '_ {
+        self.companions
+            .iter()
+            .filter(|ship| !std::ptr::eq(*ship, self.suit().unwrap_or(self)))
+            .map(Self::passive_image)
+    }
+
+    fn passive_image(&self) -> Debris {
+        let count = self.display_group().instances.len();
+        let mut piece = Debris::split(
+            self,
+            self.airframe.properties(&self.stages),
+            u64::MAX >> (MAX_PARTS - count),
+        );
+        piece.pos = self.pos;
+        piece.vel = self.vel;
+        piece.motion = if self.status == Status::Pad {
+            Motion::Rest(Parked::new(self.arc(), self.attitude.basis))
+        } else {
+            self.ground
+                .stationary()
+                .map_or(Motion::Free(self.coast), Motion::Rest)
+        };
+        piece
     }
 
     pub fn debris(&self) -> &[Debris] {

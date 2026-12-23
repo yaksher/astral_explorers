@@ -80,6 +80,7 @@ pub struct Model {
     canopy: std::ops::Range<u32>,
     rig: Option<vehicle::yaktoron::Rig>,
     debris: Vec<DebrisMesh>,
+    peers: Vec<Debris>,
     pub draws: Vec<DebrisDraw>,
     // Pose blocks for the pilot followed by visible fragments. Keep
     // offsets rather than raw pointers as this buffer can grow on release.
@@ -152,14 +153,16 @@ fn append_poses(
 }
 
 impl Model {
-    fn update(
+    fn update<'a>(
         &mut self,
         instances: &[Instance],
         configuration: Configuration,
         damage: &[u8],
         outputs: &[Plume],
-        debris: &[Debris],
+        debris: impl IntoIterator<Item = &'a Debris, IntoIter: Clone>,
     ) {
+        let debris = debris.into_iter();
+        let count = debris.clone().count();
         self.draws.clear();
         self.flex.clear();
         self.active_flex = 0;
@@ -169,11 +172,11 @@ impl Model {
             && self.configuration == configuration
             && self.damage == damage
             && self.outputs == outputs
-            && self.debris.len() == debris.len()
+            && self.debris.len() == count
             && self
                 .debris
                 .iter()
-                .zip(debris)
+                .zip(debris.clone())
                 .all(|(cached, d)| cached.matches(d))
         {
             return;
@@ -197,7 +200,7 @@ impl Model {
         self.mesh.imports.prepare(
             instances
                 .iter()
-                .chain(debris.iter().flat_map(|d| d.instances()))
+                .chain(debris.clone().flat_map(|d| d.instances()))
                 .map(|i| i.part.spec().model.as_ref()),
         );
         vehicle::build(&mut self.mesh, instances, deployed, damage, cockpit);
@@ -218,7 +221,7 @@ impl Model {
         // Keep all released hulls resident, including those outside the
         // frustum. Only their poses and visible draw list change with motion.
         self.active_count = self.mesh.indices.len();
-        self.debris.resize_with(debris.len(), DebrisMesh::default);
+        self.debris.resize_with(count, DebrisMesh::default);
         for (cached, d) in self.debris.iter_mut().zip(debris) {
             cached.instances.clear();
             cached.instances.extend_from_slice(d.instances());
@@ -263,6 +266,9 @@ impl Model {
         } else {
             0
         };
+        let mut peers = std::mem::take(&mut self.peers);
+        peers.clear();
+        peers.extend(f.companion_hulls());
         self.update(
             instances,
             Configuration {
@@ -272,8 +278,9 @@ impl Model {
             },
             f.impact_damage(),
             &outputs[..count],
-            f.debris(),
+            f.debris().iter().chain(&peers),
         );
+        self.peers = peers;
         let poses = f.part_poses();
         debug_assert!(poses.is_empty() || poses.len() == instances.len());
         let (_, count) = append_poses(
@@ -752,7 +759,8 @@ pub fn pilot_scene(
     s[9] = f.body.radius() as f32;
     // Above the limb the eye can be many radii from the craft's vertical.
     let radial = cam.eye + Vec3::Y * (f.body.radius() + altitude);
-    for (cached, d) in g.f.model.debris.iter().zip(f.debris()) {
+    let hulls = f.debris().iter().chain(&g.f.model.peers);
+    for (cached, d) in g.f.model.debris.iter().zip(hulls) {
         let delta = local(d.pos - f.pos) - cam.eye;
         // The longest exhaust extends 8 exit radii past the bell, plus flicker.
         let bound = d.radius() + if cached.exhaust.is_empty() { 0. } else { 7. };
@@ -869,6 +877,23 @@ mod tests {
         let target = Vec3::new(2.17, -11.5, -1.2);
         let hit = origin + direction * (target - origin).dot(camera.forward);
         assert!((hit - target).len() < 1e-5);
+    }
+
+    #[test]
+    fn retained_ships_render_separately_from_real_debris() {
+        let mut f = Flight::try_new(&Craft::default()).unwrap();
+        let craft = Craft::decode(include_str!("../examples/vernier.craft")).unwrap();
+        f.add_ship(&craft, flight::Site::Apron).unwrap();
+        let mut model = Model::default();
+        model.flight(&f.display_group().instances, true, &f);
+        assert_eq!(model.peers.len(), 1);
+        assert_eq!(model.peers[0].sample(), f.ships().nth(1).unwrap().sample());
+        assert_eq!(model.debris.len(), 1);
+        assert!(f.debris().is_empty());
+        f.focus_ship(1).unwrap();
+        f.remove_ship(1).unwrap();
+        model.flight(&f.display_group().instances, true, &f);
+        assert!(model.debris.is_empty() && model.peers.is_empty());
     }
 
     #[test]
