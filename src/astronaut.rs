@@ -389,12 +389,17 @@ impl Flight {
     /// Height available for the deployable ladder below the hatch.
     pub fn ladder_length(&self, hatch: Hatch) -> f64 {
         let radial = hatch.sill - self.body.center(self.time).r;
-        (radial.len()
+        let length = (radial.len()
             - self.body.radius()
             - self
                 .terrain
                 .height(self.body, radial.normalized(), self.time))
-        .max(0.)
+        .max(0.);
+        let Some(feet) = site_feet(self, hatch.sill) else {
+            return length;
+        };
+        let up = self.body.rotation().carry(self.up(), -self.time);
+        suit_descent(feet, up, length)
     }
 
     pub(crate) fn step_suit(&mut self, input: Vec3) {
@@ -453,6 +458,60 @@ pub fn half_height() -> f64 {
     f64::from(Part::suit().spec().height) * 0.5
 }
 
+fn site_feet(f: &Flight, position: Vec3) -> Option<Vec3> {
+    if f.body != Body::Vale {
+        return None;
+    }
+    let local = ground::site_position(position, f.time);
+    (local.len() < crate::terrain::APRON).then_some(local)
+}
+
+// Sweep the upright suit down from the sill or a proposed step, in the
+// pad frame. An initial overlap means the suit cannot fit at this point.
+fn suit_descent(feet: Vec3, up: Vec3, mut distance: f64) -> f64 {
+    use crate::encounter::{Path, Piece, Sweep, sweep};
+    let r = f64::from(Part::suit().spec().width) * 0.5;
+    let suit = Path {
+        piece: Piece::tapered(up * half_height(), up, 2. * half_height(), r, r),
+        center: feet,
+        velocity: up * -1.,
+        spin: Vec3::ZERO,
+    };
+    for &piece in crate::facilities::solids() {
+        let fixed = Path {
+            piece,
+            center: Vec3::ZERO,
+            velocity: Vec3::ZERO,
+            spin: Vec3::ZERO,
+        };
+        match sweep(fixed, suit, distance) {
+            Sweep::Clear => {}
+            Sweep::Hit(hit) => distance = hit.time,
+            Sweep::Unresolved(t) => distance = t,
+        }
+    }
+    distance
+}
+
+// Reject walls and large drops. The supported controller can step over
+// a lip but cannot fall off a roof.
+fn walking_surface(f: &Flight, carried: Vec3, target: Vec3, floor: Vec3) -> Vec3 {
+    let Some(feet) = site_feet(f, target) else {
+        return floor;
+    };
+    const STEP: f64 = 0.25;
+    let above = feet + Vec3::Y * STEP;
+    let depth = (above.y - ground::site_position(floor, f.time).y).max(0.);
+    let drop = suit_descent(above, Vec3::Y, depth);
+    if drop == 0. || drop > STEP * 2. {
+        carried
+    } else if drop < depth {
+        ground::site_world(above - Vec3::Y * drop, f.time)
+    } else {
+        floor
+    }
+}
+
 impl Eva {
     fn place(&self, suit: &mut Flight, up: Vec3, spin: Vec3) {
         let basis = rotation::Basis {
@@ -478,7 +537,6 @@ impl Eva {
         let carried = center.r + f.body.rotation().carry(old, elapsed);
         let delta = carried - hatch.sill;
         let (x, z) = (delta.dot(right), delta.dot(out));
-        let bottom = -f.ladder_length(hatch);
         let step = (right * input.x + out * input.z).normalized() * (1.85 * dt);
         let near = x.hypot(z) <= REACH;
         if near
@@ -495,6 +553,7 @@ impl Eva {
                     + out * (z + step.dot(out)).clamp(0., ARM_LENGTH - 0.35)
             }
             Motion::Climbing => {
+                let bottom = -f.ladder_length(hatch);
                 let height = (delta.dot(up) + input.y * 1.7 * dt).clamp(bottom, 0.);
                 if height <= bottom && input.y < 0. {
                     self.motion = Motion::Walking;
@@ -512,7 +571,9 @@ impl Eva {
                     radial = radial + horizontal.normalized() * (clearance - horizontal.len());
                 }
                 let normal = radial.normalized();
-                center.r + normal * (f.body.radius() + f.terrain.height(f.body, normal, f.time))
+                let floor = center.r
+                    + normal * (f.body.radius() + f.terrain.height(f.body, normal, f.time));
+                walking_surface(f, carried, center.r + radial, floor)
             }
             Motion::Jetpack | Motion::Gripping => unreachable!(),
         };
@@ -532,6 +593,61 @@ impl Eva {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn astronaut_stops_at_the_vab_door_and_can_walk_away() {
+        let mut f = Flight::try_new(&Craft::decode("KSP7 0 AaBaDa").unwrap()).unwrap();
+        f.disembark(false);
+        for _ in 0..220 {
+            f.step_suit(Vec3::Y * -1.);
+        }
+        assert_eq!(f.eva().unwrap().motion, Motion::Walking);
+        for _ in 0..2760 {
+            f.step_suit(Vec3::X * -1.);
+        }
+        for _ in 0..1400 {
+            f.step_suit(Vec3::Z * -1.);
+        }
+        let eva = f.eva().unwrap();
+        let z = eva.feet.z;
+        assert!((-37.11..-37.).contains(&z), "stopped at z = {z}");
+        assert!(!eva.moving);
+        for _ in 0..30 {
+            f.step_suit(Vec3::Z);
+        }
+        assert!(f.eva().unwrap().feet.z > z + 0.9);
+    }
+
+    #[test]
+    fn astronaut_descends_to_the_rotating_vab_roof_and_walks_to_its_edge() {
+        let mut f = Flight::try_new(&Craft::decode("KSP7 0 AaBaDa").unwrap()).unwrap();
+        f.launch();
+        f.set_throttle(0.);
+        f.pos = f.pos + Vec3::new(-85., 45.125, -56.);
+        f.park_on_hardware();
+        f.step(320.);
+        f.disembark(false);
+        for _ in 0..220 {
+            f.step_suit(Vec3::Y * -1.);
+        }
+        let feet = |f: &Flight| ground::site_position(f.eva().unwrap().feet, f.time);
+        assert_eq!(f.eva().unwrap().motion, Motion::Walking);
+        assert!((feet(&f).y - 45.125).abs() < 0.001, "{:?}", feet(&f));
+        for _ in 0..650 {
+            f.step_suit(Vec3::Z);
+        }
+        let p = feet(&f);
+        assert!((-38.0..-37.0).contains(&p.z), "{p:?}");
+        assert!((p.y - 45.125).abs() < 0.001);
+        assert!(!f.eva().unwrap().moving);
+        for _ in 0..540 {
+            f.step_suit(Vec3::Z * -1.);
+        }
+        for _ in 0..220 {
+            f.step_suit(Vec3::Y);
+        }
+        assert!(f.can_board());
+    }
 
     // Measure orbital + intrinsic angular momentum about one fixed origin
     // in a frame moving at the initial bulk velocity. This catches an

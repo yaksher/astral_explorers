@@ -9,6 +9,16 @@ pub enum Site {
     Orbit,
 }
 
+const SPACING: f64 = 80.;
+const APRON_SLOTS_PER_SIDE: usize = (crate::terrain::APRON / SPACING) as usize;
+
+fn offsets(per_side: usize) -> impl Iterator<Item = f64> {
+    std::iter::once(0.).chain((1..=per_side).flat_map(|i| {
+        let east = SPACING * i as f64;
+        [east, -east]
+    }))
+}
+
 impl Flight {
     pub(super) fn body_count(&self) -> usize {
         1 + self.companions.len() + self.debris.len()
@@ -57,8 +67,38 @@ impl Flight {
     /// the ground each launch clamp follows its own longitude on Vale.
     pub fn formation(craft: &Craft, site: Site) -> Result<Self, &'static str> {
         let mut ship = Self::try_new(craft)?;
-        ship.place((site == Site::Orbit).then_some(Body::Vale), 0., false);
+        if site == Site::Orbit {
+            ship.place(Some(Body::Vale), 0., false);
+        } else {
+            ship.set_autopilot(true);
+        }
         Ok(ship)
+    }
+
+    fn blocked_by_building(&self) -> bool {
+        let (hull, center) = self.geometry(self.airframe.properties(&self.stages));
+        !hull
+            .buildings(
+                self.body,
+                self.pos,
+                self.time,
+                self.attitude.basis,
+                center,
+                self.gear,
+            )
+            .is_empty()
+    }
+
+    /// Wide stacks can reach a service arm on the central clamp.
+    pub(super) fn initial_pad(&mut self) -> Result<(), &'static str> {
+        for offset in offsets(APRON_SLOTS_PER_SIDE) {
+            self.ground.longitude = offset / VALE_RADIUS;
+            self.seat_on_pad();
+            if !self.blocked_by_building() {
+                return Ok(());
+            }
+        }
+        Err("Launch site obstructed by a building")
     }
 
     fn place(&mut self, orbit: Option<Body>, offset: f64, boarding: bool) {
@@ -113,16 +153,17 @@ impl Flight {
         let mut template = Self::try_new(craft)?;
         template.terrain.clone_from(&self.terrain);
         template.time = self.time;
-        const SPACING: f64 = 80.;
         let per_side = if orbit.is_some() {
             self.body_count().max(3)
         } else {
-            (crate::terrain::APRON / SPACING) as usize
+            APRON_SLOTS_PER_SIDE
         };
-        for site in 0..=2 * per_side {
-            let offset = site.div_ceil(2) as f64 * if site % 2 == 0 { -SPACING } else { SPACING };
+        for offset in offsets(per_side) {
             let mut next = template.clone();
             next.place(orbit, offset, boarding);
+            if orbit.is_none() && next.blocked_by_building() {
+                continue;
+            }
             let clear = (usize::from(replace)..self.body_count()).all(|a| {
                 let current = self.collider(a);
                 (0..next.body_count()).all(|b| {

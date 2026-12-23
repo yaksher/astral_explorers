@@ -1,0 +1,183 @@
+use super::*;
+
+// Measure against the pad's rotating tangent plane, independently of the
+// contact query. A radial altimeter includes curvature off the pad axis.
+fn at_pad(f: &Flight) -> Vec3 {
+    f.body.rotation().carry(f.pos, -f.time) - Vec3::Y * VALE_RADIUS
+}
+
+#[test]
+fn t07_lander_sleeps_on_the_vab_roof_and_lifts_off_again() {
+    let mut f = Flight::try_new(&Craft::decode("KSP7 0 AaBaDa").unwrap()).unwrap();
+    f.launch();
+    f.set_throttle(0.);
+    f.ground.release();
+    let roof = Vec3::new(-85., 45.125, -56.);
+    let standing = roof + Vec3::Y * f.center_altitude();
+    f.pos = Vec3::Y * VALE_RADIUS + standing + Vec3::Y * 0.05;
+    f.vel = f.body.surface_velocity(f.pos) - Vec3::Y * 0.2;
+    // The building stays at deck level even if the bed below is excavated.
+    f.excavate_below(64., 16.).unwrap();
+    f.step(3.);
+    assert_eq!(f.status, Status::Landed, "at {:?}", at_pad(&f));
+    assert!(f.ground.stationary().is_some());
+    assert!((0.8..1.2).contains(&f.touchdown_speed));
+    assert_eq!(f.impact_damage(), [0; 3]);
+    let parked = at_pad(&f);
+    assert!(
+        (parked - standing).len() < 0.01,
+        "{parked:?} vs {standing:?}"
+    );
+    f.step(120.);
+    assert!((at_pad(&f) - parked).len() < 1e-6);
+    f.set_throttle(1.);
+    f.step(0.5);
+    assert!(f.under_thrust() && !f.grounded());
+    assert!(at_pad(&f).y > parked.y + 0.1);
+}
+
+fn fly_past_vab(z: f64) -> Flight {
+    let mut f = Flight::try_new(&Craft::decode("KSP7 0 Aa").unwrap()).unwrap();
+    f.launch();
+    f.set_throttle(0.);
+    f.ground.release();
+    f.pos = Vec3::new(-53., VALE_RADIUS + 26., z);
+    f.vel = f.body.surface_velocity(f.pos) - Vec3::X * 260.;
+    f.step(0.3);
+    f
+}
+
+#[test]
+fn t07_fast_capsule_hits_the_side_of_the_vab() {
+    let f = fly_past_vab(-56.);
+    // At this height the eastern wall is x = -63. The low annex is clear.
+    let p = at_pad(&f);
+    assert!(p.x > -63. && p.y > 24., "crossed the wall at {p:?}");
+    assert!(f.surface_velocity().x > -130.);
+    assert_eq!(f.impact_damage(), [100]);
+    assert_eq!(f.status, Status::Crashed);
+}
+
+#[test]
+fn t07_fast_capsule_clears_the_vab_doors() {
+    // Same pass just outside the protruding door jambs at z = -36.8.
+    let f = fly_past_vab(-34.5);
+    let p = at_pad(&f);
+    assert!(p.x < -110. && p.y > 24., "stopped short at {p:?}");
+    assert!(f.surface_velocity().x < -200.);
+    assert_eq!(f.impact_damage(), [0]);
+    assert_eq!(f.status, Status::Flying);
+}
+
+#[test]
+fn t07_debris_strikes_the_tank_and_the_launch_tower() {
+    for (x, y) in [(22., 5.), (-11., 14.)] {
+        let mut f = Flight::try_new(&Craft::decode("KSP7 0 Aa").unwrap()).unwrap();
+        let mut piece = Debris::unfired(&f, f.attitude.basis);
+        piece.pos = Vec3::new(x, VALE_RADIUS + y, 0.);
+        piece.vel = piece.body.surface_velocity(piece.pos) - Vec3::Z * 120.;
+        f.debris.push(piece);
+        f.step(0.12);
+        let piece = &f.debris[0];
+        assert_eq!(piece.time, 0.12);
+        assert!(piece.pos.z > -9., "passed through x={x} to {:?}", piece.pos);
+        assert!(piece.vel.z > -60., "x={x}, velocity {:?}", piece.vel);
+        assert_eq!(piece.impact_damage(), [100]);
+    }
+}
+
+#[test]
+fn t07_wide_stack_gets_an_unobstructed_clamp_on_first_and_later_launches() {
+    use crate::craft::stock::Tank;
+    let mut design = Craft::decode("KSP7 0 AaBaBaBaBaBaCaDa").unwrap();
+    // Two opposing lines of tanks, one pointing through the service arms.
+    let mut host = design.attach(Tank, 3, 230, 0, 2).unwrap();
+    for _ in 0..7 {
+        host = design.attach(Tank, host, 0, 0, 1).unwrap();
+    }
+    let mut ship = Flight::try_new(&design).unwrap();
+    assert!((at_pad(&ship).x - 80.).abs() < 0.01, "{:?}", at_pad(&ship));
+    ship.add_ship(&design, Site::Apron).unwrap();
+    assert!((at_pad(&ship.companions[0]).x + 80.).abs() < 0.01);
+}
+
+#[test]
+fn t07_impulse_at_existing_tank_contact_does_not_cross_the_wall() {
+    let mut f = Flight::try_new(&Craft::decode("KSP7 0 Aa").unwrap()).unwrap();
+    f.launch();
+    f.set_throttle(0.);
+    f.ground.release();
+    let width = f64::from(f.display_group().instances[0].part.spec().width);
+    f.pos = Vec3::new(22., VALE_RADIUS + 5., -7. + 0.5 * width);
+    f.vel = f.body.surface_velocity(f.pos) - Vec3::Z * 1600.;
+    let (hull, center) = f.geometry(f.airframe.properties(&f.stages));
+    assert!(
+        !hull
+            .buildings(f.body, f.pos, 0., f.attitude.basis, center, f.gear)
+            .is_empty()
+    );
+    f.step(0.015);
+    assert!(at_pad(&f).z > -9., "crossed the tank at {:?}", at_pad(&f));
+    assert_eq!(f.impact_damage(), [100]);
+}
+
+#[test]
+fn t07_forecast_hits_rotating_tracking_station_between_clear_endpoints() {
+    let mut f = Flight::try_new(&Craft::decode("KSP7 0 Aa").unwrap()).unwrap();
+    f.launch();
+    f.ground.release();
+    let epoch = 3200.;
+    let sample = |t: f64| {
+        let mut arc = f.arc();
+        arc.time = t;
+        arc.local.r = site_world(Vec3::new(55. + 1200. * (t - epoch), 5., -56.), t);
+        arc.local.v =
+            arc.body.surface_velocity(arc.local.r) + arc.body.rotation().carry(Vec3::X * 1200., t);
+        arc
+    };
+    let sweep = f.sweep(f.airframe.properties(&f.stages), None);
+    let (at, event) = sweep
+        .advance(
+            sample(epoch),
+            sample(epoch + 0.05),
+            |t| Ok(sample(t)),
+            &mut None,
+        )
+        .unwrap();
+    assert_eq!(event, Some(Boundary::Ground));
+    // The forecast holds attitude fixed in inertial axes, so the
+    // projection of the capsule onto the office wall changes with time.
+    let east = f
+        .attitude
+        .basis
+        .local(f.body.rotation().carry(Vec3::X, at.time));
+    let extent = sweep
+        .hull
+        .solids()
+        .iter()
+        .map(|solid| {
+            let p = sweep.hull.member_piece(solid, f.gear).support(east);
+            (p - sweep.center).dot(east)
+        })
+        .fold(0., f64::max);
+    let wall = site_position(at.local.r, at.time).x + extent;
+    assert!((wall - 65.5).abs() < 1e-6, "first hit at x = {wall}");
+}
+
+#[test]
+fn facility_bounds_cover_every_piece_at_all_longitudes() {
+    for &piece in crate::facilities::solids() {
+        let (center, _) = piece.bounds();
+        let half = piece.half_extents();
+        for i in 0..8 {
+            let sign = |mask| if i & mask == 0 { 1. } else { -1. };
+            let corner = center + Vec3::new(half.x * sign(1), half.y * sign(2), half.z * sign(4));
+            for t in [0., 2300., 11000.] {
+                assert!(
+                    buildings::nearby(Body::Vale, site_world(corner, t), t, 0.),
+                    "{corner:?}"
+                );
+            }
+        }
+    }
+}

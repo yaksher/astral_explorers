@@ -22,6 +22,7 @@ pub mod control;
 pub mod craft;
 pub mod encounter;
 pub mod epoch;
+pub mod facilities;
 pub mod flight;
 mod inertia;
 pub mod pilot;

@@ -24,7 +24,9 @@ Vesper, Vale, Sienna, Viridian and Azure have atmospheres. Vesper, Vale and Azur
 
 ## Space center and persistent world
 
-The space center sits on Vale's rotating surface. Drag over open ground or right-drag to orbit the view, scroll to zoom and press **C** to recenter. Nearby spacecraft and released stages appear at their flight positions. The buildings are scenery and have no collision shapes.
+The space center sits on Vale's rotating surface. Drag over open ground or right-drag to orbit the view, scroll to zoom and press **C** to recenter. Nearby spacecraft and released stages appear at their flight positions.
+
+The VAB, tracking station, dishes, launch tower and storage tanks are solid. Craft and debris can strike the walls or come to rest on roofs. Impacts can damage your vehicle. Buildings stay intact, and small trim and diagonal tower braces are decorative. A wide design that would overlap a structure starts on a clear clamp farther along the apron.
 
 Click a building or its label. Select **VAB** (**V**) to edit a craft, **Launch Pad** (**L**) to send the current design to the pad, or **Tracking Station** (**T**) to manage the fleet. The **Space Center** button in the VAB keeps your edits. Save your design separately if you want it on the workbench after restarting.
 

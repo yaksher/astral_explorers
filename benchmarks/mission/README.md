@@ -49,6 +49,14 @@ recordings retain their command bytes and all 22 contact groups.
 Kestrel first touches Lune at tick 1,289,096 and settles at 1,289,306,
 54 ticks earlier. The other four tick counts are unchanged.
 
+### Solid space center
+
+Models 7 and 8 add collision surfaces to the space center. Running the
+five flights above with `--record-only` preserved the command streams,
+all 22 contact groups and the landing at tick 1,289,306. The model ID
+and checksum changed in each recording. See the [site impact checks](../../tracker/15.md#solid-space-center)
+for trajectories that deliberately hit buildings.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through

@@ -1101,7 +1101,7 @@ impl Flight {
         for row in 0..flight.stages.len() - 1 {
             flight.stages[row].had_action = flight.has_stage_action(row);
         }
-        flight.seat_on_pad();
+        flight.initial_pad()?;
         flight.refresh_pressure();
         Ok(flight)
     }

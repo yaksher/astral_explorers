@@ -1,7 +1,13 @@
 //! The orbit propagates the center of mass. The surface event belongs to
 //! the lowest actual contact feature, evaluated at that same instant.
+#[path = "ground/buildings.rs"]
+mod buildings;
+#[cfg(test)]
+#[path = "ground/facility_tests.rs"]
+mod facility_tests;
 #[path = "ground/trace.rs"]
 mod trace;
+
 use super::{
     contact::{GroundPatch, Hull},
     *,
@@ -12,6 +18,16 @@ use crate::{
     inertia::Inertia,
 };
 use trace::{Envelope, Reach};
+
+pub(super) fn site_position(pos: Vec3, time: f64) -> Vec3 {
+    Body::Vale.rotation().carry(pos, -time) - Vec3::Y * VALE_RADIUS
+}
+
+pub(super) fn site_world(local: Vec3, time: f64) -> Vec3 {
+    Body::Vale
+        .rotation()
+        .carry(local + Vec3::Y * VALE_RADIUS, time)
+}
 
 #[derive(Debug, Clone, Copy)]
 enum Support {
@@ -286,9 +302,13 @@ impl Arc {
     }
 
     pub(super) fn contact_patch(self, radius: f64, terrain: &Terrain) -> Option<GroundPatch> {
-        self.patch(contact_range(radius), true, terrain)
-            .ok()
-            .map(|p| p.0)
+        let range = if buildings::nearby(self.body, self.local.r, self.time, radius) {
+            // A roof is independent of the height of the edited terrain below it.
+            f64::INFINITY
+        } else {
+            contact_range(radius)
+        };
+        self.patch(range, true, terrain).ok().map(|p| p.0)
     }
 
     // An out-of-range query returns a lower bound without sampling slopes.
@@ -362,9 +382,24 @@ impl<'a> Sweep<'a> {
         }
     }
 
+    pub fn advance(
+        &self,
+        start: Arc,
+        end: Arc,
+        sample: impl Fn(f64) -> Result<Arc, InvalidCoast>,
+        endpoint: &mut Option<Endpoint>,
+    ) -> Result<(Arc, Option<Boundary>), InvalidCoast> {
+        let (end, boundary) = self.terrain_advance(start, end, &sample, endpoint)?;
+        if let Some(event) = self.building_event(start, end, &sample)? {
+            *endpoint = None;
+            return Ok(event);
+        }
+        Ok((end, boundary))
+    }
+
     /// Resolve ground separately: endpoint signs cannot distinguish a
     /// single approach, a brief graze, or a ridge before a deeper hit.
-    pub fn advance(
+    fn terrain_advance(
         &self,
         start: Arc,
         end: Arc,

@@ -989,6 +989,14 @@ impl Hull {
                 )
             },
         );
+        for p in self.buildings(arc.body, arc.local.r, arc.time, basis, center, gear) {
+            accept(
+                p.slot,
+                basis.world(p.arm),
+                basis.world(p.normal),
+                basis.world(p.drive),
+            );
+        }
     }
 
     /// Both State fields are primary-relative. Work in rotating ground
@@ -1029,7 +1037,8 @@ impl Hull {
         // the motor can resume as soon as the load comes off.
         let gear = stroke.with_speed(1.);
         *actuator = gear;
-        if gap > 1e-7 && !self.carrying_load(time - dt, gap) {
+        let buildings = self.buildings(body, local.r, time, basis, props.center, gear);
+        if buildings.is_empty() && gap > 1e-7 && !self.carrying_load(time - dt, gap) {
             // A short loss of contact on an elastic frame must not
             // accelerate the feet away from a descending vehicle.
             if gap < 0.01 {
@@ -1043,11 +1052,20 @@ impl Hull {
             return Contact::default();
         }
         let up = local.r.normalized();
-        let position = if gap < 0. {
+        let mut position = if gap < 0. {
             local.r + (local.r - patch.offset).normalized() * (1e-9 - gap)
         } else {
             local.r
         };
+        // A flat rim can yield several witnesses on the same wall.
+        // Correct only the overlap left by previous projections.
+        for p in &buildings {
+            let normal = basis.world(p.normal);
+            let missing = p.penetration - (position - local.r).dot(normal);
+            if missing > 0. {
+                position = position + normal * (missing + 1e-9);
+            }
+        }
         let origin = basis.local(position - patch.offset) - props.center;
         let mut motion = Motion {
             mode: field.mode(),
@@ -1096,47 +1114,51 @@ impl Hull {
         let ratio = previous.filter(|_| reuse).map_or(0., |last| dt / last.dt);
         let mut count = 0;
         let mut slow = true;
+        let mut add = |arm: Vec3, normal: Vec3, slot: usize, foot: bool, drive: Vec3| {
+            let axis = motion.mode.axis(field.at(slot, arm + props.center));
+            let mut next = motion.point(arm, normal, slot, foot, axis, drive);
+            if gear.moving() && foot {
+                // The return shoes slide outward. A locked foot
+                // would lever the vehicle over on its opposite leg.
+                if returning {
+                    next.grip = 0.15;
+                }
+                *actuator = gear;
+            }
+            let incoming = motion.at(arm, axis) + drive;
+            slow &= incoming.dot(incoming) < 0.25;
+            if let Some(old) = self.points.get_mut(count) {
+                if reuse {
+                    let delta = arm - old.arm;
+                    reuse = old.part == next.part
+                        && old.grip == next.grip
+                        && normal.dot(old.normal) > 0.99999
+                        && delta.dot(delta) < 0.00015_f64.powi(2);
+                    if reuse {
+                        next.push = old.push * ratio;
+                        let t = old.friction - normal * old.friction.dot(normal);
+                        next.friction =
+                            friction(t * ratio, Vec3::ZERO, normal, 0., next.grip * next.push);
+                    }
+                }
+                *old = next;
+            } else {
+                self.points.push(next);
+                reuse = false;
+            }
+            count += 1;
+        };
         self.shape.visit(
             patch.body,
             origin,
             props.center,
             gear,
             &self.poses,
-            |arm, normal, feature, drive| {
-                let axis = motion.mode.axis(field.at(feature.part, arm + props.center));
-                let mut next = motion.point(arm, normal, feature, axis, drive);
-                if gear.moving() && feature.gear.is_some() {
-                    // The return shoes slide outward. A locked foot
-                    // would lever the vehicle over on its opposite leg.
-                    if returning {
-                        next.grip = 0.15;
-                    }
-                    *actuator = gear;
-                }
-                let incoming = motion.at(arm, axis) + drive;
-                slow &= incoming.dot(incoming) < 0.25;
-                if let Some(old) = self.points.get_mut(count) {
-                    if reuse {
-                        let delta = arm - old.arm;
-                        reuse = old.part == next.part
-                            && old.grip == next.grip
-                            && normal.dot(old.normal) > 0.99999
-                            && delta.dot(delta) < 0.00015_f64.powi(2);
-                        if reuse {
-                            next.push = old.push * ratio;
-                            let t = old.friction - normal * old.friction.dot(normal);
-                            next.friction =
-                                friction(t * ratio, Vec3::ZERO, normal, 0., next.grip * next.push);
-                        }
-                    }
-                    *old = next;
-                } else {
-                    self.points.push(next);
-                    reuse = false;
-                }
-                count += 1;
-            },
+            |arm, n, feature, drive| add(arm, n, feature.part, feature.gear.is_some(), drive),
         );
+        for p in &buildings {
+            add(p.arm, p.normal, p.slot, p.leg, p.drive);
+        }
         reuse &= slow && count == self.points.len() && count > 0;
         self.points.truncate(count);
         // Revalidate the entire footprint before applying the first guess.
@@ -1262,6 +1284,7 @@ impl Hull {
                 // support impulse in position and pose. Otherwise even a
                 // perfectly balanced rim creeps downhill each tick.
                 if gap < 0.
+                    && buildings.is_empty()
                     && previous.is_some_and(|p| {
                         p.body == body && p.gear == gear && (time - p.time - dt).abs() < 1e-7
                     })
@@ -1431,8 +1454,15 @@ impl Motion {
         }
     }
 
-    fn point(&self, arm: Vec3, normal: Vec3, feature: &Feature, axis: Vec3, drive: Vec3) -> Point {
-        let foot = feature.gear.is_some();
+    fn point(
+        &self,
+        arm: Vec3,
+        normal: Vec3,
+        part: usize,
+        foot: bool,
+        axis: Vec3,
+        drive: Vec3,
+    ) -> Point {
         let vn = (self.at(arm, axis) + drive).dot(normal);
         let (n, t) = self.compliance(arm, normal, axis);
         let normal_mass = n.recip();
@@ -1441,7 +1471,7 @@ impl Motion {
         Point {
             drive,
             axis,
-            part: feature.part,
+            part,
             arm,
             normal,
             normal_mass,
