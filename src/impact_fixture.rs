@@ -423,6 +423,27 @@ fn t05_residual_compression_respects_clearance_and_spent_restitution() {
 }
 
 #[test]
+fn t05_pressure_can_move_to_another_face_after_the_early_check() {
+    // Alternating light spacers and heavy loads against a fixed wall.
+    // Residual approach falls to 22.64 mm/s after 16 scalar passes but
+    // would rise to 32.28 mm/s by pass 128 as pressure moves left.
+    let mut bodies = [
+        mover(0., 0.),
+        mover(1., -0.04),
+        mover(0.01, -0.02),
+        mover(10., -0.02),
+        mover(0.0001, -0.04),
+    ];
+    let mut rows: [Constraint; 4] = std::array::from_fn(|i| centered(i, i + 1));
+    for c in &mut rows {
+        c.prepare(Vec3::X, &bodies, HARDWARE);
+    }
+    solve(&mut rows, &mut bodies, 0, &mut Vec::new());
+    assert!(bodies.iter().all(|m| m.vel.len() < 1e-7));
+    assert!(rows.iter().all(|c| c.push > 0.));
+}
+
+#[test]
 fn t05_light_spacer_stays_centered_then_leaves_a_released_support() {
     // A trapped spacer with a vibration on the right support. Test a
     // fixed floor and a free support. With inclined normal rows, static

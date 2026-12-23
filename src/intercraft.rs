@@ -1092,8 +1092,13 @@ fn compress<const FREE: bool>(
             clear = false;
         }
         if clear {
-            break;
+            return;
         }
+    }
+    // An almost settled row can close faster again as load moves to
+    // another face. Check the actual final speeds at budget exhaustion.
+    if FREE {
+        contact_block::resolve(rows, motion);
     }
 }
 
