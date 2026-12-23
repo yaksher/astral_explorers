@@ -871,7 +871,7 @@ fn generate(
         let spec = part.spec();
         let r = spec.width * 0.5;
         let h = spec.height;
-        let crush = if destroyed && instance.exposed {
+        let crush = if destroyed && instance.exposed && spec.thrust > 0. {
             part.crush_depth()
         } else {
             0.
@@ -1083,6 +1083,15 @@ fn generate(
             }
         }
         let transform = instance.transform();
+        if destroyed && let Some(scale) = spec.failed_rail_scale() {
+            // Local Z spans the mounting gap, even on a rotated rail.
+            // Transform the normals by the inverse transpose.
+            for v in &mut out.vertices[start..] {
+                v.pos[2] *= scale;
+                v.normal[2] /= scale;
+                v.normal = unit(v.normal);
+            }
+        }
         let severity = f32::from(wear) * 0.01;
         let plume_scale = nozzle.power.sqrt();
         for v in &mut out.vertices[start..] {
@@ -1157,6 +1166,10 @@ mod tests {
             assert!((values.clone().fold(f32::INFINITY, f32::min) - min).abs() < 1e-5);
             assert!((values.fold(f32::NEG_INFINITY, f32::max) - max).abs() < 1e-5);
         }
+        build(&mut mesh, &[latch], false, &[100], None);
+        let x = mesh.vertices.iter().map(|v| v.pos[0]);
+        assert!((x.clone().fold(f32::INFINITY, f32::min) - 1.76).abs() < 1e-5);
+        assert!((x.fold(f32::NEG_INFINITY, f32::max) - 1.98).abs() < 1e-5);
     }
 
     #[test]

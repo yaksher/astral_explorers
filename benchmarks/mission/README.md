@@ -133,6 +133,10 @@ Models 35 and 36 account for [solid cover](../../tracker/44.md#shelter-from-tank
 
 Models 37 and 38 [isolate small residual speeds](../../tracker/20.md#pressure-beside-a-settled-vibrating-part) on an independent group when projecting a hard squeeze. The recordings kept all five input streams and the same 22 contact groups.
 
+### Radial separators after failure
+
+Models 39 and 40 use the [folded rail thickness](../../tracker/21.md#radial-separators-after-failure) on all contact surfaces. Compared with `7e919dc`, all five recordings differ only in model, catalogue stamp and checksum. The 22 contact groups match.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through

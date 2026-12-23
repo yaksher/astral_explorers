@@ -793,6 +793,8 @@ impl Hull {
                     }
                     if solid.bell {
                         solid.piece.crush_base(f64::from(frame.kind.crush_depth()));
+                    } else if let Some(scale) = frame.kind.spec().failed_rail_scale() {
+                        solid.piece.fold_rail(f64::from(scale));
                     }
                 }
                 true
@@ -805,6 +807,10 @@ impl Hull {
                     }
                     if site.bell {
                         site.at = site.at + frame.axis * f64::from(frame.kind.crush_depth());
+                    } else if let Some(scale) = frame.kind.spec().failed_rail_scale() {
+                        let front = frame.right.cross(frame.axis);
+                        let z = (site.at - frame.center).dot(front);
+                        site.at = site.at + front * (z * (f64::from(scale) - 1.));
                     }
                 }
                 true
@@ -1649,6 +1655,59 @@ mod tests {
             props,
             [0.; 3],
         )
+    }
+
+    #[test]
+    fn failed_rail_keeps_its_depth_through_a_rotated_cut() {
+        let mut craft = Craft::empty();
+        craft.insert(Part::Core, 0).unwrap();
+        craft.insert(Part::Main, 1).unwrap();
+        let rail = craft.attach(Part::Radial, 0, 37, 46, 1).unwrap();
+        craft.mount(Part::Booster, rail).unwrap();
+        let mut f = crate::flight::Flight::try_new(&craft).unwrap();
+        f.launch();
+        f.ground.release();
+        let hull = f.ground.hulls.last_mut().unwrap();
+        let check = |h: &Hull, depth: f64| {
+            let slot = h
+                .shape
+                .frames
+                .iter()
+                .position(|x| x.kind == Part::Radial)
+                .unwrap();
+            let frame = &h.shape.frames[slot];
+            let front = frame.right.cross(frame.axis);
+            let solid = h.solids().iter().find(|s| s.slot == slot).unwrap();
+            for n in [front, front * -1.] {
+                let reach = |v: Vec3| (v - frame.center).dot(n);
+                let extent = reach(solid.piece.support(n));
+                let ground = h
+                    .shape
+                    .features
+                    .iter()
+                    .filter(|p| p.part == slot)
+                    .map(|p| reach(p.at))
+                    .fold(f64::NEG_INFINITY, f64::max);
+                assert!((extent - depth * 0.5).abs() < 1e-6);
+                assert!((ground - extent).abs() < 1e-6);
+            }
+            h.id(slot)
+        };
+        let original = hull.clone();
+        let id = check(hull, 0.34);
+        f.ground.loss[id] = 0.99;
+        assert!(hull.apply_damage(&f.ground.loss));
+        check(hull, 0.34);
+        f.ground.loss[id] = 1.;
+        assert!(hull.apply_damage(&f.ground.loss));
+        assert!(!hull.apply_damage(&f.ground.loss));
+        check(hull, 0.22);
+        check(&original, 0.34);
+        let mass = f.mass();
+        assert!(f.stage());
+        let [d] = f.debris() else { panic!("one cut") };
+        check(d.collider().hull, 0.22);
+        assert!((f.mass() + d.mass() - mass).abs() < 1e-9);
     }
 
     #[test]

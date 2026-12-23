@@ -121,6 +121,8 @@ pub struct Spec {
     #[serde(default)]
     pub fins: bool,
     pub category: Option<PartCategory>,
+    /// Metres lost at failure. A motor folds up from the skirt.
+    /// A rail folds across the mounting gap about its mass center.
     #[serde(default)]
     pub crush_depth: f32,
     /// Multiplier on the elastic compliance of this member's shell.
@@ -195,6 +197,15 @@ pub struct Spec {
 }
 
 impl Spec {
+    /// Scale along the part's local Z axis on complete rail failure.
+    pub fn failed_rail_scale(&self) -> Option<f32> {
+        if matches!(self.profile, Profile::Rail) && self.crush_depth > 0. {
+            Some((self.mount_depth - self.crush_depth) / self.mount_depth)
+        } else {
+            None
+        }
+    }
+
     /// Seconds of specific impulse at ambient static pressure in atmospheres.
     /// Older two-rating catalogues have no intermediate keys.
     pub fn isp_at_pressure(&self, atm: f64) -> f64 {
@@ -325,8 +336,12 @@ impl Spec {
             )?;
         } else {
             require(
-                self.thrust == 0. && self.isp == 0. && self.crush_depth == 0.,
-                "thrust, isp and crush_depth require a motor",
+                self.thrust == 0. && self.isp == 0.,
+                "thrust and isp require a motor",
+            )?;
+            require(
+                self.crush_depth == 0. || matches!(self.profile, Rail),
+                "crush_depth requires a motor or rail",
             )?;
         }
         require(
@@ -366,6 +381,12 @@ impl Spec {
                     Module { radial: true } | Rail | Jet | Booster | Tank { .. }
                 ),
                 "mount_depth requires a surface mount",
+            )?;
+        }
+        if matches!(self.profile, Rail) {
+            require(
+                self.crush_depth < self.mount_depth,
+                "crush_depth must leave a positive rail thickness",
             )?;
         }
         require(
@@ -560,6 +581,14 @@ mod tests {
         let rail = parse(r#"shape = "rail""#, "code = 0xFFFF").unwrap();
         assert_eq!(rail.code, u16::MAX);
         assert_eq!(rail.mount_depth, crate::craft::RAIL_DEPTH);
+        assert_eq!(rail.failed_rail_scale(), None);
+        assert!(
+            parse(
+                r#"shape = "rail""#,
+                "code = 1\nmount_depth = 0.2\ncrush_depth = 0.2"
+            )
+            .is_err()
+        );
     }
 
     #[test]

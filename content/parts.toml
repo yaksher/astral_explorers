@@ -153,6 +153,7 @@ face_cd = 0.12
 
 [[parts]]
 name = "Radial"
+crush_depth = 0.12
 flex = 1.0
 code = "1"
 profile = { shape = "rail" }

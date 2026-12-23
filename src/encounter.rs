@@ -210,6 +210,16 @@ impl Piece {
         self.transform(turn)
     }
 
+    /// The outer jaws collapse toward the rail's center. Its material
+    /// stays in the same rigid body and it keeps a finite footprint.
+    pub(crate) fn fold_rail(&mut self, scale: f64) {
+        let Form::Box { half, .. } = &mut self.form else {
+            unreachable!("rail hull is a box")
+        };
+        debug_assert!(scale > 0. && scale <= 1.);
+        half.z *= scale;
+    }
+
     /// The engine skirt folds up from the bottom, leaving its mount fixed.
     pub(crate) fn crush_base(&mut self, depth: f64) {
         let Form::Taper { axis, half, .. } = &mut self.form else {
