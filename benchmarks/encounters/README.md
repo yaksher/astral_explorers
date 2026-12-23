@@ -751,3 +751,22 @@ Run `cargo test --frozen --lib t04_` for the known-load and loaded-cut checks. A
 Compare release `wreck_perf` against `e957e5f` on the M3 Max. Alternate the order of the two binaries on four rounds of `--cpu --scale 60` and `--cpu --all`. The median total thread CPU for 168 histories fell from 15.072 s to 12.510 s. Median CPU improved on 151 histories. The largest single tick on the new build took 4.687 ms CPU and 5.141 ms wall time. Median maximum CPU at release 100 with steering and thrust rose from 4.448 to 4.628 ms. With steering and thrust at 90 it fell from 4.294 to 4.010 ms. The one elapsed step over budget occurred in the six-booster unpowered straight case at tick 496 and used 2.728 ms of thread CPU. The same case peaked at 3.248 ms elapsed across four further scale sweeps.
 
 The change in floating-point evaluation alters late debris motion. `--trace` differed in 167 histories and matched the new build on repetition. `--energy` checked all 3,573 release ticks against their finite budgets. The six-booster straight unpowered history gained 120 hits and two pieces of debris. Its median total rose from 151 to 277 ms while its heaviest CPU tick stayed below 3.3 ms. Applying the direct path to two-part stacks too caused 91 trials on powered steered tick 367 at release 100 instead of 83. Six repeats of that variant took 5.03–5.48 ms on the tick, so pairs retain the existing solver. See the [mission comparison](../mission/README.md#direct-structural-solve-for-ordered-stacks) for the replay model update.
+
+## Repeated short contacts during breakup
+
+The standard samples missed two stalls. Release 98, unpowered with steering, took 287 very short steps on the same edge during tick 134. The surface slid nearly tangentially while the longer predicted chord kept closing. At 119, powered with steering, 153 replays on tick 466 fell short of a projected contact after a ground correction. A normal minimum chord repeatedly put the next forecast across that same correction.
+
+[The shared clock](../../src/intercraft.rs) now tracks the two bodies and the two physical features during the current advance. After three such shortfalls or contact prefixes of at most 1 µs without a new impact, the next trial can grow from twice the accepted prefix below the usual chord floor. A different problem pair or a cut starts a fresh count. This changes step size only. Every pair still goes through the ordinary collision and support tests and no remaining time is discarded by the rule.
+
+Run the release `wreck_perf` example on macOS with `--cpu --range 1 300`. Bounds are inclusive. Compare against `fdd36f5` by passing each tick separately. For the original measurement both builds ran one process per tick over 70–140, 1–69 and 141–300. Of 1,200 histories, seven previously exceeded 5 ms thread CPU and four now do. Total CPU was 73.23 s before and 72.97 s after on the development M3 Max. Hits changed in 64 histories, debris counts in six and final times in nine by at most 8.34 ms. Ordinary craft status changes can still end a step early. All 1,080,000 advances made progress and synchronized every fragment.
+
+Repeat `--cpu 98`, `--cpu 119`, `--cpu 102` and `--cpu 153` on each executable. Reverse their order on alternate rounds. The four-round median total for 16 histories went from 1,335 to 1,320 ms. The rows below give median peak thread CPU for the affected variants.
+
+| Release | Thrust | Steering | Peak tick | Trials before → after | CPU ms before → after |
+|---|---|---|---|---|---|
+| 98 | Off | Yes | 134 | 296 → 44 | 11.096 → 1.173 |
+| 119 | On | Yes | 466 | 321 → 99 | 10.873 → 3.908 |
+| 102 | On | Yes | 364 | 62 → 51 | 5.404 → 4.427 |
+| 153 | Off | No | 722 | 122 → 132 | 6.188 → 6.998 |
+
+At 153 the two runs kept nine fragments but reported 407 and 422 hits. This regression remains open along with releases 101, 257 and 260, which reached 5.72, 9.89 and 5.57 ms in the wide run. The standard `--all` and `--scale 60` samples took 12.43 s total with maxima of 4.835 ms CPU and 4.839 ms elapsed. Twelve of those 168 traces changed. All 3,573 energy records satisfied the existing budget. Rebuilding with the new [model IDs](../mission/README.md#repeated-short-contacts-during-breakup) gave identical standard traces.

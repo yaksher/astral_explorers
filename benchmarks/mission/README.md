@@ -101,6 +101,10 @@ Replay models 19 and 20 use the rotating facility geometry and the current pad s
 
 Models 21 and 22 use [block elimination](../encounters/README.md#direct-structural-solve-for-ordered-stacks) for qualifying straight stacks. All five stock input recordings differ from their predecessors only in the model word and checksum. The two controlled contacts matched byte for byte. All 20 Lune debris groups retained the same body and part pairs in order. The first start moved by less than 0.1 ns, and later contacts by up to 8.513 ms. Kestrel still landed at tick 1,289,306 at 1.500019 m/s with 48.01% fuel. All 80 scheduled replays and 112 restores reproduced the revised reference across 1, 2, 4 and 8 workers.
 
+### Repeated short contacts during breakup
+
+Models 23 and 24 give recurring projection misses and grazing contacts shorter follow-up steps. The timing can change later wreck motion. Against `fdd36f5`, only the model IDs and checksums changed in the five recordings. All 22 contact groups matched exactly. The full run reproduced 80 schedules with 112 pre-event restores. See the [wider release sweep](../encounters/README.md#repeated-short-contacts-during-breakup).
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through

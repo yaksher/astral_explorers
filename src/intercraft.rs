@@ -2798,6 +2798,9 @@ impl Workspace {
             Supported,
         }
         let mut phase = Phase::Free;
+        // Local to this advance. A cut or a new pair starts a fresh run.
+        let mut stalled = None;
+        let mut repeats = 0;
         let mut local_through = if self.reserved.is_some() {
             target
         } else {
@@ -2917,7 +2920,8 @@ impl Workspace {
                 }
             }
             let mut next_phase = Phase::Free;
-            let mut recast_ground = false;
+            let mut grow_from_prefix = false;
+            let mut short_pair = None;
             if self.pairs.is_empty() {
                 if local
                     || !self
@@ -3005,6 +3009,7 @@ impl Workspace {
                                     self.contacts.clear();
                                 } else if world.debris.len() == count {
                                     until = world.time;
+                                    let first = self.contacts.first().map(|c| (c.ids, c.features));
                                     self.contacts.retain(|c| {
                                         let pair = c.ids.map(|id| world.collider(id));
                                         let pushed =
@@ -3014,10 +3019,17 @@ impl Workspace {
                                         if c.reached(pair, projected) {
                                             return true;
                                         }
-                                        recast_ground |= pushed && t < dt / 16.;
+                                        grow_from_prefix |= pushed;
                                         false
                                     });
-                                    recast_ground &= self.contacts.is_empty();
+                                    grow_from_prefix &= self.contacts.is_empty();
+                                    // Repeated misses after support projection, or a
+                                    // grazing edge that keeps consuming only a tiny
+                                    // fraction of the trial. Keep fresh impacts exact.
+                                    if grow_from_prefix || (t <= FLEX_INTERVAL && t < dt / 16.) {
+                                        short_pair = first;
+                                    }
+                                    grow_from_prefix &= t < dt / 16.;
                                 }
                             }
                             if !self.contacts.is_empty() && world.debris.len() == count {
@@ -3057,7 +3069,19 @@ impl Workspace {
             // that change again. Grow from the confirmed prefix instead.
             // All pairs are swept again with the original contact skin.
             const MIN_CHORD: f64 = CONTROL_DT / 96.;
-            limit = if recast_ground && advanced * 2. < MIN_CHORD {
+            if let Some(pair) = short_pair
+                && impacts == world.collision_count
+            {
+                if stalled != Some(pair) {
+                    stalled = Some(pair);
+                    repeats = 0;
+                }
+                repeats += 1;
+                // After two retries on the same features, let this
+                // prefix grow below the usual chord floor as well.
+                grow_from_prefix |= repeats >= 3;
+            }
+            limit = if grow_from_prefix && advanced * 2. < MIN_CHORD {
                 (advanced * 2.).max(FLEX_INTERVAL)
             } else if advanced < SHORT_IMPACT && !self.pairs.is_empty() {
                 (advanced * 4.).max((0.25 * limit).clamp(MIN_CHORD, CONTROL_DT / 12.))
@@ -3070,6 +3094,7 @@ impl Workspace {
                 self.loaded.clear();
             }
             if count != world.debris.len() {
+                stalled = None;
                 continue;
             }
             if world.time < until

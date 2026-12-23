@@ -5,6 +5,7 @@
 //! cargo run --release --example wreck_perf -- --scale 60
 //! On macOS put --cpu first to add per-thread times to each record.
 //! cargo run --release --example wreck_perf -- --cpu --all
+//! cargo run --release --example wreck_perf -- --cpu --range 1 300
 //! cargo run --release --example wreck_perf -- --energy --all
 //! For tick-by-tick comparisons use --trace in place of --cpu.
 #[path = "common/crash_trace.rs"]
@@ -145,7 +146,7 @@ fn replay(craft: &Craft, release: usize, powered: bool, tilt: bool, copies: u8, 
 
 fn main() -> Result<(), &'static str> {
     let mut args = env::args().skip(1).peekable();
-    let usage = "Use [--cpu | --trace | --energy] followed by --all, [TICK] or --scale [TICK], with TICK from 1 through 894";
+    let usage = "Use [--cpu | --trace | --energy] followed by --all or [--scale] [TICK | --range FIRST LAST], with inclusive ticks from 1 through 894";
     let output = if args.next_if(|s| s == "--cpu").is_some() {
         if !cfg!(target_os = "macos") {
             return Err("--cpu needs macOS");
@@ -159,16 +160,28 @@ fn main() -> Result<(), &'static str> {
         Output::Wall
     };
     let scale = args.next_if(|s| s == "--scale").is_some();
+    let tick = |s: &str| {
+        s.parse::<usize>()
+            .ok()
+            .filter(|t| (1..TICKS - 5).contains(t))
+            .ok_or(usage)
+    };
     let selected;
+    let mut range = 0..0;
     let releases = match args.next().as_deref() {
         None => &[60][..],
         Some("--all") if !scale => RELEASES,
-        Some(n) => {
-            let t = n.parse::<usize>().map_err(|_| usage)?;
-            if !(1..TICKS - 5).contains(&t) {
+        Some("--range") => {
+            let first = tick(&args.next().ok_or(usage)?)?;
+            let last = tick(&args.next().ok_or(usage)?)?;
+            if last < first {
                 return Err(usage);
             }
-            selected = [t];
+            range = first..last + 1;
+            &[]
+        }
+        Some(n) => {
+            selected = [tick(n)?];
             &selected
         }
     };
@@ -207,7 +220,7 @@ fn main() -> Result<(), &'static str> {
             Placement::UnderRing(boosters),
             true,
         )?;
-        for &release in releases {
+        for release in releases.iter().copied().chain(range.clone()) {
             for powered in [false, true] {
                 for steer in [false, true] {
                     replay(&craft, release, powered, steer, copies, output);
