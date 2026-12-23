@@ -149,6 +149,10 @@ Models 43 and 44 propagate [pressure through contacts](../../tracker/20.md#press
 
 Models 45 and 46 use swept hull bounds when a nearby coasting ship overlaps the broad phase of a finite contact. A third possible strike still returns control to the impulse solver. Models 43 and 44 have their own save directories. The five recordings keep their commands, times and contact groups. Only the version and checksum bytes changed.
 
+### Tank wall against a rectangular edge
+
+Native 47 and imported 48 use a direct radial witness for contact between a cylinder wall and a box. A different point of contact changes torque and the subsequent path of the debris. The five saved inputs and 22 contact groups agree with models 45 and 46. The version and checksum fields change. Keep the flight slots separate.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through

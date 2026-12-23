@@ -1052,6 +1052,61 @@ impl Pair {
         })
     }
 
+    // Project the box along a cylinder's axis. Its silhouette has at
+    // most three pairs of parallel edges. Find the most exposed edge,
+    // then check the candidate against all three box directions.
+    fn flank(self) -> Option<Gap> {
+        let Form::Box { axes, half } = self.a.form else {
+            return None;
+        };
+        let tube = self.b.cylinder()?;
+        let d = self.delta + self.b.offset - self.a.offset;
+        let u = tube.axis;
+        let h = [half.x, half.y, half.z];
+        let mut score = 0.;
+        let mut best = None;
+        for (i, j, k) in [(0, 1, 2), (1, 2, 0), (2, 0, 1)] {
+            let n = u.cross(axes[i]);
+            let l2 = n.dot(n);
+            let along = n.dot(d);
+            let v = n.dot(axes[j]);
+            let w = n.dot(axes[k]);
+            let free = along.abs() - h[j] * v.abs() - h[k] * w.abs();
+            if free > 0. && l2 > 1e-10 && free * free > score * l2 {
+                let edge = axes[j] * h[j].copysign(along * v) + axes[k] * h[k].copysign(along * w);
+                score = free * free / l2;
+                best = Some((i, edge, n, l2));
+            }
+        }
+        let (i, edge, n, l2) = best?;
+        let t = ((d - edge).dot(n.cross(u)) / l2).clamp(-h[i], h[i]);
+        let point = edge + axes[i] * t;
+        let offset = d - point;
+        let axial = offset.dot(u);
+        let radial = offset - u * axial;
+        let distance = radial.len();
+        let depth = (tube.radius - distance).max(0.);
+        // A sphere of this penetration radius about the box witness
+        // must still fit between the caps. A closer rim can unload first.
+        if distance < 1e-8 || axial.abs() + depth > tube.half {
+            return None;
+        }
+        let normal = radial * distance.recip();
+        let support = h[0] * normal.dot(axes[0]).abs()
+            + h[1] * normal.dot(axes[1]).abs()
+            + h[2] * normal.dot(axes[2]).abs();
+        if support - point.dot(normal) + tube.half * normal.dot(u).abs() > 1e-11 {
+            return None;
+        }
+        let gap = distance - tube.radius;
+        Some(Gap {
+            lower: gap,
+            upper: gap,
+            normal,
+            point: self.a.offset + point + normal * (0.5 * gap),
+        })
+    }
+
     // GJK distance with an explicit interval. The best separating plane
     // supplies a lower bound. The current witnesses give an upper bound.
     // An iteration cap cannot turn an ambiguous overlap into a miss.
@@ -1299,7 +1354,7 @@ impl Pair {
                 }
             }
             (Form::Box { .. }, Form::Taper { .. }) => {
-                if let Some(gap) = self.face() {
+                if let Some(gap) = self.face().or_else(|| self.flank()) {
                     return gap;
                 }
             }
@@ -1309,7 +1364,7 @@ impl Pair {
                     b: self.a,
                     delta: self.delta * -1.,
                 };
-                if let Some(gap) = reverse.face() {
+                if let Some(gap) = reverse.face().or_else(|| reverse.flank()) {
                     return Gap {
                         normal: gap.normal * -1.,
                         point: gap.point + self.delta,
@@ -1846,6 +1901,38 @@ mod tests {
         // Back the rail off 2 µm. The minimum gap is now positive.
         rail.center.x += 2e-6;
         assert!(matches!(sweep(barrel, rail, dt), Sweep::Clear));
+    }
+
+    #[test]
+    fn skew_cylinder_wall_on_an_edge_or_corner() {
+        let h = Vec3::new(0.23, 0.06, 0.28);
+        let u = Vec3::new(0.25, 1., 0.).normalized();
+        let a = Piece::cuboid(Vec3::ZERO, Vec3::X, Vec3::Y, h);
+        let b = Piece::tapered(Vec3::ZERO, u, 2., 1., 1.);
+        let out = u.cross(Vec3::Z).normalized();
+        for (z, normal) in [(0.08, out), (h.z, (out + Vec3::Z * 0.4).normalized())] {
+            let point = Vec3::new(h.x, -h.y, z);
+            for gap in [0.002, -0.001, 0.] {
+                let delta = point + normal * (1. + gap) + u * 0.135;
+                let side = Pair { a, b, delta }.flank().unwrap();
+                assert!((side.lower - gap).abs() < 1e-12 && (side.normal - normal).len() < 1e-12);
+                let midpoint = point + normal * (0.5 * gap);
+                assert!((side.point - midpoint).len() < 1e-12);
+                let rev = Pair {
+                    a: b,
+                    b: a,
+                    delta: delta * -1.,
+                }
+                .gap(None);
+                assert!((rev.upper - gap).abs() < 1e-12);
+                assert!((rev.point + delta - midpoint).len() < 1e-12);
+            }
+            // The same radial overlap no longer proves penetration if
+            // the end of the cylinder has already cleared the fitting.
+            let delta = point + normal * 0.999 + u * 1.5;
+            let rim = Pair { a, b, delta };
+            assert!(rim.flank().is_none() && rim.gap(None).lower > 0.);
+        }
     }
 
     #[test]

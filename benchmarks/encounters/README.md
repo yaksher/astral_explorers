@@ -888,3 +888,45 @@ Build `wreck_perf` in release mode for this revision and `2f594f1`. On M3 Max, a
 Median total CPU for those 32 histories fell from 3.721 to 3.525 s. The standard `--cpu --all` and `--cpu --scale 60` batch went from 12.972 to 12.455 s across 168 histories, with a 4.931 ms peak on each clock. The repeats show why a single run below 5 ms is insufficient.
 
 Across 3,576 histories (`--cpu --range 1 894`), total thread CPU went from 129.28 to 127.07 s. Only tick 602 of release 10 exceeded 5 ms, at 5.008 ms on both clocks. Hit counts, debris counts, simulation time and maximum trials agreed in every history. Compare the binaries with `--trace --range 1 894` in 20-release batches. All 3,218,400 digests matched. The standard sweep’s 3,941 energy rows also matched byte for byte.
+
+## A cylinder rolling against a rectangular fitting
+
+A round tank can touch a box along an edge or at a corner. Those contacts were expensive during a pileup. To measure one distance, the convex solver sometimes ran three simplex searches trying to recover depth and a moment arm after overlap.
+
+[The wall calculation](../../src/encounter.rs) projects the box along the cylinder axis. Its outline has at most three pairs of parallel sides. Pick the most exposed side and clamp the closest point to the edge segment. Check that it supports the box in the radial direction and that the radial line reaches the finite cylinder wall. If the gap is negative, a ball of radius equal to the depth around the box point must fit between both caps. This proves the box cannot leave the cylinder by a shorter translation toward a cap. A separating translation along the radial normal attains the bound. An uncertain witness, a rim, a cone or a degenerate projection keeps the previous solver.
+
+### Geometry checks
+
+`cargo test --frozen --lib skew_cylinder_wall` exercises a tilted cylinder and both contact features in both body orders, including zero gap, a 2 mm miss, a 1 mm overlap and a pair beyond the rim. A separate development check generated 200,000 box and cylinder poses, including axes within 10⁻¹⁶ to 1 rad of parallel. Minimize the squared distance to the clamped box over the finite axis segment by bisecting the sign of its derivative, then subtract the radius. Of 147,634 accepted direct witnesses, 47,271 were inside the cylinder. Both the largest radial distance error and the largest support-plane residual were below 10⁻¹¹ m.
+
+To separate cost per query from the number of impacts, collect the two pieces, relative center, direction hint and stopping distance on entry to `Pair::measure` at `17040aa`. Use the two-booster steered runs at releases 10, 326 and 101 at ticks 602, 739 and 364 respectively, with power except at 326. Add the eight-booster straight powered run from release 60 at tick 210. Replay those same inputs in order without the initial pose cache. Here are median wall times on M3 Max over 21 warm release batches.
+
+| Set | Queries | General solver | With direct wall checks |
+| --- | ---: | ---: | ---: |
+| All | 7,025 | 5.168 ms | 3.213 ms |
+| Box and round profile | 2,511 | 2.507 ms | 0.554 ms |
+| Directly resolved edge and corner cases | 1,910 | 2.076 ms | 0.145 ms |
+
+Among the 583 queries within 50 nm on both builds that changed, the largest depth difference was 0.465 µm and the largest witness displacement was 7.8 mm along the contact. Two upper bounds switched sides of the 50 nm threshold. The old intervals contained both new distances. Small changes in where forces act alter later fracture and motion. Retain separate recording versions for the two solvers.
+
+### Repeated crash timings
+
+Use `wreck_perf` in a release build with `--cpu` followed in turn by `10`, `326`, `116`, `87`, `260` and `--scale 60`. Each block has 44 histories per build and 900 ticks per history. [Paired measurements](flank.csv) use model 0 for `17040aa` and 1 for this change. The order within each of 30 paired blocks was randomized. All times are milliseconds. The p95 and p99 columns are the largest per-history percentiles in a block, and each release column records the largest single-tick physics thread time across its variants. Elapsed peaks include preemption.
+
+Medians across blocks are below. The last column gives the median within-block percentage change and a 95% percentile interval from 10,000 paired block resamples (Python Mersenne Twister, seed 2127).
+
+| Measure | Before (ms) | After (ms) | Change and interval |
+| --- | ---: | ---: | ---: |
+| Total CPU | 4,384.33 | 4,043.61 | −7.72% [−7.79, −7.64] |
+| Highest p95 | 1.318 | 1.002 | −23.43% [−24.38, −23.04] |
+| Highest p99 | 2.620 | 1.856 | −29.45% [−30.40, −28.94] |
+| Release 10 | 4.900 | 0.975 | −80.02% [−80.39, −79.84] |
+| Release 326 | 4.841 | 1.298 | −73.30% [−73.72, −72.94] |
+| Release 60 at all scales | 4.768 | 3.414 | −28.67% [−29.45, −27.82] |
+| Release 116 | 3.750 | 4.467 | +19.98% [+18.89, +20.71] |
+| Release 87 | 3.528 | 4.460 | +26.04% [+24.72, +26.68] |
+| Release 260 | 3.586 | 4.066 | +13.04% [+11.81, +14.81] |
+
+Eleven of the original 1,320 histories exceeded 5 ms CPU and 13 exceeded 5 ms elapsed. No revised run crossed either limit. Across the revised blocks the largest peaks were 4.669 ms CPU and 4.671 ms elapsed. Watch releases 87, 116 and 260 for regressions.
+
+Across `--cpu --all` and `--cpu --scale 60`, thread CPU fell from 12.467 to 11.443 s, with a 4.089 ms peak. Across `--cpu --range 1 894` it fell from 127.07 to 122.81 s. All 3,576 histories advanced through every tick, with synchronized fragment clocks. The largest CPU and elapsed peaks were 4.644 and 4.649 ms, both at release 116, powered with steering, tick 352. Mean debris counts were 3.604 before and 3.603 after. Impact counts changed on 2,428 histories, averaging 60.10 before and 58.11 after. These are end-to-end physics measurements, including the change in crash paths.
