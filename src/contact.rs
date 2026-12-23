@@ -879,6 +879,13 @@ impl Hull {
         self.points.clear();
     }
 
+    // A single trial can include multiple landings. Keep the first
+    // discontinuity for the common clock even if another foot lands
+    // later or the impact changes a contact shape.
+    pub(super) fn begin_motion(&mut self) {
+        self.onset = f64::NEG_INFINITY;
+    }
+
     pub(super) fn onset(&self) -> f64 {
         self.onset
     }
@@ -1342,7 +1349,7 @@ impl Hull {
         // A separating graze must retain the original conic. Publish the
         // projection only when the impulse also invalidates the coast.
         if result.touching {
-            if (time - dt - self.last_push).abs() > 1e-9 {
+            if self.onset == f64::NEG_INFINITY && (time - dt - self.last_push).abs() > 1e-9 {
                 self.onset = time;
             }
             self.last_push = time;

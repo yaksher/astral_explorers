@@ -284,19 +284,7 @@ impl Sweep<'_> {
                 if !block.reaches(moving, pad) {
                     continue;
                 }
-                // Reconfirm a wall support on its own two shapes.
-                // Another face of the craft or a different block must
-                // still get a fresh continuous sweep.
-                if hinge == 0.
-                    && let Some(n) = self
-                        .hull
-                        .building_normal(start.time, contact::BuildingPair::new(id, index))
-                    && let Some((contact, gap)) =
-                        encounter::support(block.path, moving, contact::SKIN)
-                    && axes.world(n).dot(contact.normal) > 0.995
-                    && (gap <= encounter::TOL || pressing(&contact))
-                {
-                    let n = contact.normal;
+                let wall_span = |n: Vec3| {
                     let pose = match self.torque {
                         Some(torque) => self.attitude.pose_at(torque, self.inertia, dt),
                         None => self.attitude.basis,
@@ -314,9 +302,21 @@ impl Sweep<'_> {
                     // by the support solve without retrying at each zero.
                     let delta =
                         finish - origin + (last.support(n * -1.) - initial.support(n * -1.));
-                    let Some(t) =
-                        encounter::chord_span(MAX_INWARD, MAX_INWARD + delta.dot(n), curvature, dt)
-                    else {
+                    encounter::chord_span(MAX_INWARD, MAX_INWARD + delta.dot(n), curvature, dt)
+                };
+                // Reconfirm a wall support on its own two shapes.
+                // Another face of the craft or a different block must
+                // still get a fresh continuous sweep.
+                if hinge == 0.
+                    && let Some(n) = self
+                        .hull
+                        .building_normal(start.time, contact::BuildingPair::new(id, index))
+                    && let Some((contact, gap)) =
+                        encounter::support(block.path, moving, contact::SKIN)
+                    && axes.world(n).dot(contact.normal) > 0.995
+                    && (gap <= encounter::TOL || pressing(&contact))
+                {
+                    let Some(t) = wall_span(contact.normal) else {
                         continue;
                     };
                     if t >= until {
@@ -365,11 +365,22 @@ impl Sweep<'_> {
                         // A fresh impulse can drive an existing support right
                         // through a wall. Keep the step positive and limit
                         // inward travel before applying the reaction.
-                        let closing = -chord.dot(hit.normal) + self.radius * spin + hinge;
+                        let closing = -chord.dot(hit.normal) + reach;
                         if closing * until <= MAX_INWARD {
                             continue;
                         }
-                        (MAX_INWARD / closing, Some(Boundary::Ground))
+                        // Fast rotation can be almost entirely along the
+                        // wall. Only a moving hinge needs the tip speed
+                        // bound when the endpoint supports clear the plane.
+                        let span = if hinge == 0. {
+                            let Some(t) = wall_span(hit.normal) else {
+                                continue;
+                            };
+                            t
+                        } else {
+                            MAX_INWARD / closing
+                        };
+                        (span, Some(Boundary::Ground))
                     }
                     encounter::Sweep::Hit(hit) => (hit.time, Some(Boundary::Ground)),
                     encounter::Sweep::Unresolved(t) => (t, None),

@@ -830,3 +830,23 @@ On the M3 Max, compare release `wreck_perf --cpu --range 1 300` here and at `3f8
 The standard `--all` plus `--scale 60` replay took 12.60 s CPU, up from 12.34 s. Release 90 peaked at 6.02 ms. Of 168 histories, 35 changed and all 3,411 energy records passed.
 
 The [pressure check](#pressure-through-a-trapped-fragment) found one group above threshold in 25,596 extra solves. At release 259 with thrust and steering, tick 807, the residual rose from 0.02410 m/s after 16 passes to 0.02651 m/s after 128. The 2,744 standard two-booster energy records agreed with the instrumented run.
+
+## First ground impulse on the shared clock
+
+A single proposed advance can contain several separate ground impulses. Remember the first on each moving hull and take the earliest across candidate pairs before preparing any intercraft shape casts. Retry the whole group to that epoch. An earlier intercraft collision can cut the approach short. Keep continuous support separate from a fresh impact.
+
+On a building face, use the two endpoint supports and a curvature bound even at a fresh touch. For a stationary hinge this bounds the inward travel of every material point despite changes of closest vertex. A moving gear link still uses a speed bound. In an intermediate build with the new ground order alone, a spinning piece at release 163 forced steps at full tip speed and reached 9.83 ms CPU. The final version took 3.47 ms there. Compare the [floor and wall checks](../../tracker/23.md#first-ground-impulse-on-the-shared-clock).
+
+On the M3 Max, release `wreck_perf --cpu --range 1 300` (1,080,000 advances) against `95e38e3` gave 72.91 → 72.79 s of thread CPU. Treat the small difference in total as noise. One history exceeded 5 ms on either clock, down from three. These are different crash trajectories. Hit counts changed in 502 histories and fragment counts in 39. The intervening [pressure correction](../../tracker/20.md#late-pressure-transfer) affected one of them.
+
+| Powered release with steering | Peak CPU ms before → after | Trials at peak before → after |
+|---|---|---|
+| 88 | 6.264 → 4.771 | 64 → 54 |
+| 90 | 5.829 → 3.720 | 90 → 59 |
+| 101 | 6.907 → 5.54 | 105 → 79 |
+
+Release 101 still ran 1,346 casts in tick 364. Its total CPU rose from 136 to 150 ms. An instrumented pass through that tick found nine retries for the ground and nine for unresolved sweeps.
+
+The standard `--all` and `--scale 60` runs used 12.40 s of CPU and peaked at 4.16 ms on both clocks. `--trace` changed in 92 of the 168 histories against `c4f1fcf`. All 3,424 `--energy` records passed.
+
+The [pressure check](#pressure-through-a-trapped-fragment) matched the 2,756 standard two-booster energy records. Five of 27,496 extended solves ended faster than the 0.025 m/s escalation threshold, all at release 174 unpowered with steering. Tick 772 ended at 0.1433 m/s after 128 passes on 11 rows. No accepted direct correction exceeded 10⁻⁶ m/s. The whole range recorded 25,858 ticks with energy releases and no overspend.

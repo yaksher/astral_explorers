@@ -2088,6 +2088,7 @@ impl Flight {
             self.seat_on_pad();
             return;
         }
+        self.ground.hulls[self.stages.len() - 1].begin_motion();
         let bodies = self.debris.len();
         let burning = self.open_releases();
         if self.ground.stationary().is_some() {

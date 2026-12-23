@@ -66,13 +66,13 @@ fn t07_only_the_loaded_roof_can_carry_a_short_slide() {
             (p.support(down) - sweep.center).dot(down)
         })
         .fold(0., f64::max);
-    let probe = |f: &Flight, speed: f64| {
-        let sweep = f.sweep(f.airframe.properties(&f.stages), None);
+    let probe = |f: &Flight, speed: f64, gap: f64| {
+        let sweep = f.sweep(f.airframe.properties(&f.stages), Some(Vec3::ZERO));
         let sample = |t: f64| {
             let mut a = f.arc();
             a.time = t;
             let v = Vec3::new(10., -speed, 0.);
-            a.local.r = site_world(roof + Vec3::Y * (height + 20e-6) + v * (t - f.time), t);
+            a.local.r = site_world(roof + Vec3::Y * (height + gap) + v * (t - f.time), t);
             a.local.v = a.body.surface_velocity(a.local.r) + a.body.rotation().carry(v, t);
             Ok(a)
         };
@@ -83,12 +83,22 @@ fn t07_only_the_loaded_roof_can_carry_a_short_slide() {
             .unwrap()
             .map(|(a, _)| a.time - start.time)
     };
-    assert_eq!(probe(&f, 0.08), None);
-    let fast = probe(&f, 1600.).unwrap();
+    assert_eq!(probe(&f, 0.08, 20e-6), None);
+    let fast = probe(&f, 1600., 20e-6).unwrap();
     assert!((fast * 1600. - 20e-6).abs() < 1e-6, "{fast}");
     f.ground.hulls[0].invalidate_contact();
-    let fresh = probe(&f, 0.08).unwrap();
+    let fresh = probe(&f, 0.08, 20e-6).unwrap();
     assert!((fresh - 250e-6).abs() < 2e-6, "{fresh}");
+
+    // At a fresh touch, axial rotation sweeps the rim along the roof.
+    // It should neither cut the slow slide short nor hide an inward kick.
+    let basis = f.attitude.basis;
+    let up = f.body.rotation().carry(Vec3::Y, f.time);
+    let inertia = f.airframe.properties(&f.stages).inertia.body;
+    f.attitude.momentum = basis.world(inertia.apply(basis.local(up * 20.)));
+    assert_eq!(probe(&f, 0.08, 0.), None);
+    let strike = probe(&f, 1600., 0.).unwrap();
+    assert!((0.0019..=0.002001).contains(&(strike * 1600.)), "{strike}");
 }
 
 fn fly_past_vab(z: f64) -> Flight {

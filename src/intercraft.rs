@@ -1234,7 +1234,6 @@ struct BodySweep {
     bend: Vec3,
     free: Option<swing::FreeTurn>,
     drift: Vec3,
-    ground: f64,
     projected: bool,
     unloads: bool,
     // Upper bound on the instantaneous displacement of any surface.
@@ -1789,7 +1788,6 @@ impl Workspace {
             bend,
             free,
             flex_jump,
-            ground: new.hull.onset(),
             projected,
             // A static elastic deflection disappears on the first
             // unloaded step, regardless of the length of that step.
@@ -1860,6 +1858,23 @@ impl Workspace {
         supported: bool,
     ) -> Result<f64, f64> {
         self.contacts.clear();
+        // A ground impulse breaks the smooth trajectory assumed by
+        // the sweep. Find the earliest such event across candidate
+        // bodies before paying for any individual shape searches.
+        let mut ground = end.time;
+        for &id in self.pairs.iter().flatten() {
+            let t = match end.ship(id) {
+                Some(ship) if ship.status == Status::Pad => continue,
+                Some(ship) => ship.ground.hulls[ship.stages.len() - 1].onset(),
+                None => end.piece(id).ground_onset(),
+            };
+            if t > start.time {
+                ground = ground.min(t);
+            }
+        }
+        if ground < end.time {
+            return Err(ground - start.time);
+        }
         self.reset_proxies(start);
         let mut earliest = dt;
         let mut unresolved = f64::INFINITY;
@@ -1869,14 +1884,6 @@ impl Workspace {
             let [a, b] = ids;
             self.proxy(a, start, end, dt);
             self.proxy(b, start, end, dt);
-            // A strike on the ground is a velocity discontinuity. Resolve
-            // the approach before testing the rebound against its neighbour.
-            for id in ids {
-                let t = self.sweeps[id].ground;
-                if t > start.time && t < end.time {
-                    return Err(t - start.time);
-                }
-            }
             let av = start.collider(a);
             let bv = start.collider(b);
             let d = bv.pos - av.pos;
@@ -3224,6 +3231,34 @@ mod tests {
         f.pos = lower + Vec3::Y * (d + 0.002);
         f.vel = f.body.surface_velocity(f.pos) - Vec3::Y * 18.;
         f.debris[0].vel = f.body.surface_velocity(lower) - Vec3::Y * 20.;
+
+        // A second pair hits the floor first even though its dense
+        // indices come last. Both pairs must still reach the tick end.
+        let mut both = f.clone();
+        let shift = Vec3::Z * 8.;
+        for (height, speed) in [(0., 20.), (d + 0.002, 18.)] {
+            let mut piece = f.debris[0].clone();
+            piece.pos = lower + shift + Vec3::Y * (height - 0.015);
+            piece.vel = f.body.surface_velocity(piece.pos) - Vec3::Y * speed;
+            both.debris.push(piece);
+        }
+        let mut w = Workspace::default();
+        let span = 0.003;
+        w.candidates(&both, span);
+        assert!(
+            w.pairs.contains(&[0, 1]) && w.pairs.contains(&[2, 3]),
+            "{:?}",
+            w.pairs
+        );
+        let trial = w.trial(&both, span, None);
+        let earlier = trial.collider(2).hull.onset();
+        assert!((0.00049..0.00051).contains(&earlier), "{earlier}");
+        assert!(trial.collider(1).hull.onset() > earlier);
+        assert_eq!(w.first(&both, &trial, span, false), Err(earlier));
+        both.step_to(CONTROL_DT);
+        assert!(both.time == CONTROL_DT && !both.encounters.limited);
+        assert!(both.debris.iter().all(|d| d.time == both.time));
+
         let mut reference = None::<(f64, f64)>;
         for n in [1, 2, 4, 8, 32] {
             let mut g = f.clone();

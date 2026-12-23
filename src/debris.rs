@@ -564,6 +564,10 @@ impl Debris {
         }
     }
 
+    pub(super) fn ground_onset(&self) -> f64 {
+        self.hull.onset()
+    }
+
     pub(super) fn collider(&self) -> intercraft::View<'_> {
         intercraft::View {
             coast: self.coast(),
@@ -776,6 +780,7 @@ impl Debris {
             self.follow_support(target);
             return;
         };
+        self.hull.begin_motion();
         let mut arc = Arc::new(self.body, self.time, self.pos, self.vel, coast);
         let burning = self.open_releases();
         while arc.time < target {
