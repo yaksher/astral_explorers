@@ -2,7 +2,7 @@
 //! time. The contact disk and both frame responses are recomputed from
 //! the last accepted state. Other impacts keep the general patch solver.
 use super::*;
-use crate::craft::structure::{Pad, Port};
+use crate::craft::structure::{Mobility, Pad, Port};
 
 /// The frame sees the same mean force as the trajectory and attitude.
 /// These forces consume neither fuel nor a second residual pulse.
@@ -40,6 +40,7 @@ pub(in crate::flight) struct Compression {
     pub(super) features: [u32; 2],
     normal: Vec3,
     topology: u64,
+    companion: Option<u64>,
     stiffness: f64,
     damper: f64,
     step_limit: f64,
@@ -99,12 +100,18 @@ struct Face {
     drift: f64,
     lateral: Vec3,
     slip: Vec3,
-    wheel: Vec3,
+    wheel: [Vec3; 2],
 }
 
 impl Compression {
+    fn same_pair(&self, world: &Flight) -> bool {
+        world.body_count() == 2
+            && world.topology == self.topology
+            && world.ship(1).map(Flight::topology_revision) == self.companion
+    }
+
     fn face(&self, world: &Flight, h: f64) -> Option<Face> {
-        if world.debris.len() != 1 || world.topology != self.topology {
+        if !self.same_pair(world) {
             return None;
         }
         let views = [world.collider(0), world.collider(1)];
@@ -187,37 +194,47 @@ impl Compression {
             drift,
             lateral,
             slip,
-            wheel: world
-                .attitude
-                .free_wheel(a.props.inertia, world.sas(), world.electricity()),
+            wheel: std::array::from_fn(|i| {
+                world.ship(i).map_or(Vec3::ZERO, |ship| {
+                    ship.attitude
+                        .free_wheel(views[i].props.inertia, ship.sas(), ship.electricity())
+                })
+            }),
         })
     }
 
     fn eligible(&self, world: &Flight) -> bool {
-        world.status == Status::Flying
-            && world.debris.len() == 1
-            && world.main_thrust() == 0.
-            && !world.autopilot
-            && !world.reaction.busy()
-            && world.hold == Hold::Inertial
-            && !world.ground.transmitting
-            && world.debris[0].body == world.body
-            && world.collider(1).thrust == 0.
-            && world.arc().local.r.len() > world.body.clear_radius(1000.) + 1000.
-            && world.topology == self.topology
+        self.same_pair(world)
+            && world.ships().all(|ship| {
+                ship.status == Status::Flying
+                    && ship.body == world.body
+                    && ship.main_thrust() == 0.
+                    && ship.pack_force == Vec3::ZERO
+                    && !ship.autopilot
+                    // Automatic trim remains part of the vehicle step. A
+                    // requested translation or jet manoeuvre ends the pulse.
+                    && !ship.reaction.busy()
+                    && !(ship.rcs() && ship.attitude.axes != Vec3::ZERO)
+                    && ship.hold == Hold::Inertial
+                    && !ship.ground.transmitting
+                    && ship.arc().local.r.len() > ship.body.clear_radius(1000.) + 1000.
+            })
+            && world
+                .debris
+                .first()
+                .is_none_or(|d| d.body == world.body && d.collider().thrust == 0.)
     }
 }
 
 impl Workspace {
     pub(super) fn start_compression(&mut self, world: &mut Flight) -> bool {
-        if !world.companions.is_empty() || self.contacts.len() != 4 {
+        if world.body_count() != 2 || self.contacts.len() != 4 {
             return false;
         }
         let c = &self.contacts[0];
         let closing = -c.before.dot(c.hit.normal);
         if self.interrupted.is_some()
             || c.ids != [0, 1]
-            || world.debris.len() != 1
             || !(0.25..=HARDWARE.cushion).contains(&closing)
             || self
                 .contacts
@@ -232,6 +249,7 @@ impl Workspace {
             features: c.features,
             normal: c.hit.normal,
             topology: world.topology,
+            companion: world.ship(1).map(Flight::topology_revision),
             stiffness: reduced * OMEGA * OMEGA,
             damper: 8. * reduced * OMEGA,
             step_limit: CONTROL_DT / 20.,
@@ -239,7 +257,11 @@ impl Workspace {
             cruise_step: CONTROL_DT / 20.,
             stored: 0.,
         };
-        if !pulse.eligible(world) || world.attitude.axes != Vec3::ZERO {
+        if !pulse.eligible(world)
+            || world
+                .ships()
+                .any(|s| s.attitude.axes != Vec3::ZERO || s.stress.damage >= 1.)
+        {
             return false;
         }
         let Some(face) = pulse.face(world, 0.) else {
@@ -255,16 +277,19 @@ impl Workspace {
         // surface twice before its first elastic wave reaches a tank.
         // Bound the initial rate by the two local point masses, using
         // each member's actual rotation arm and current fill.
-        let [left, right] = face.ports;
-        let row = world.physical_row();
-        let a_inv =
-            world
-                .structure
-                .surface_inverse_mass(row, world.stages[row].loads[left.slot], left);
-        let Some(b_inv) = world.debris[0].surface_inverse_mass(right) else {
-            return false;
-        };
-        pulse.damper = pulse.damper.min(MAX_LOCAL_RATE / (a_inv + b_inv));
+        let mut inverse = 0.;
+        for (i, port) in face.ports.into_iter().enumerate() {
+            inverse += if let Some(ship) = world.ship(i) {
+                let row = ship.physical_row();
+                ship.structure
+                    .surface_inverse_mass(row, ship.stages[row].loads[port.slot], port)
+            } else if let Some(m) = world.piece(i).surface_inverse_mass(port) {
+                m
+            } else {
+                return false;
+            };
+        }
+        pulse.damper = pulse.damper.min(MAX_LOCAL_RATE / inverse);
         // Bound lateral travel per step on offset approaches. The
         // normal and tangential moments can nearly cancel here.
         pulse.cruise_step = (0.000005 / face.slip.len()).min(CONTROL_DT / 20.);
@@ -285,7 +310,11 @@ impl Workspace {
         // A first-touch stop must invalidate both orbital previews even
         // though the velocity change belongs to the following interval.
         world.displace(Vec3::ZERO);
-        world.debris[0].displace(Vec3::ZERO);
+        if let Some(ship) = world.ship_mut(1) {
+            ship.displace(Vec3::ZERO);
+        } else {
+            world.piece_mut(1).displace(Vec3::ZERO);
+        }
         world.last_collision = Some(event);
         self.starts.push(event);
         world.collision_count += 1;
@@ -304,10 +333,31 @@ struct Plan {
     loss: f64,
 }
 
+impl Face {
+    fn response<const N: usize>(
+        &self,
+        world: &Flight,
+        side: usize,
+        ports: [Port; N],
+        h: f64,
+    ) -> Option<Mobility<N>> {
+        if let Some(ship) = world.ship(side) {
+            let row = ship.physical_row();
+            ship.structure.surface_response(
+                row,
+                &ship.stages[row].loads,
+                ports,
+                h,
+                self.wheel[side],
+            )
+        } else {
+            world.piece(side).surface_response(ports, h)
+        }
+    }
+}
+
 impl Compression {
     fn plan(&self, world: &Flight, face: &Face, h: f64) -> Option<Plan> {
-        let row = world.physical_row();
-        let fuel = &world.stages[row].loads;
         // Linearize the depth about this face. A metre at its pressure
         // centre changes the RMS depth by 'scale' metres. Transform
         // stiffness and damping with the square to preserve work.
@@ -319,13 +369,11 @@ impl Compression {
             damping_rate: self.damper * weight / h,
             rise: 0.0005 / face.scale,
         };
-        let pilot = &world.structure;
-        let other = &world.debris[0];
         let speed = face.slip.len();
         let [a, b] = face.ports;
         let (pressure, slide) = if speed < 1e-7 {
-            let left = pilot.surface_response(row, fuel, [a], h, face.wheel)?;
-            let right = other.surface_response([b], h)?;
+            let left = face.response(world, 0, [a], h)?;
+            let right = face.response(world, 1, [b], h)?;
             let [pressure] = left.couple(right, [pad])?;
             (pressure, Vec3::ZERO)
         } else {
@@ -335,11 +383,11 @@ impl Compression {
                 ..a
             };
             let tb = Port {
-                axis: other.collider().basis.local(axis),
+                axis: world.collider(1).basis.local(axis),
                 ..b
             };
-            let left = pilot.surface_response(row, fuel, [a, ta], h, face.wheel)?;
-            let right = other.surface_response([b, tb], h)?;
+            let left = face.response(world, 0, [a, ta], h)?;
+            let right = face.response(world, 1, [b, tb], h)?;
             let (pressure, shear) =
                 left.friction(right, pad, h * face.lateral.dot(axis), HARDWARE.grip)?;
             (pressure, axis * shear)
@@ -399,15 +447,23 @@ impl Workspace {
             };
             let mut trial = self.snapshot(world);
             trial.advance_loaded(VehicleStep::Contact(end, &plan.loads[0]), None);
-            if trial.time != end || trial.topology != world.topology || trial.debris.len() != 1 {
+            if trial.time != end || !pulse.same_pair(&trial) {
                 self.trial = Some(trial);
                 return false;
             }
-            trial.debris[0].step_loaded(end, &trial.terrain, Some(&plan.loads[1]));
-            let accepted = trial.debris[0].time == end
-                && trial.body == world.body
-                && trial.debris[0].body == world.body
-                && trial.status == world.status;
+            // Both pilots integrate their own controls, charge and structural
+            // history. A cut or early stop on either side rolls back both.
+            let complete = if let Some(ship) = trial.ship_mut(1) {
+                ship.advance_loaded(VehicleStep::Contact(end, &plan.loads[1]), None);
+                ship.time == end
+                    && ship.body == world.body
+                    && ship.status == Status::Flying
+                    && ship.debris.is_empty()
+            } else {
+                trial.debris[0].step_loaded(end, &trial.terrain, Some(&plan.loads[1]));
+                trial.debris[0].time == end && trial.debris[0].body == world.body
+            };
+            let accepted = complete && trial.body == world.body && trial.status == world.status;
             let Some(after) = pulse.face(&trial, 0.).filter(|_| accepted) else {
                 self.trial = Some(trial);
                 return false;
@@ -426,6 +482,11 @@ impl Workspace {
                 end = world.time + next;
                 continue;
             };
+            let other_stress = |w: &Flight| {
+                w.ship(1)
+                    .map_or_else(|| w.piece(1).stress().expect("coupled frame"), |s| s.stress)
+            };
+            let other = other_stress(&trial);
             let hit = trial.last_collision.as_mut().unwrap();
             hit.impulse = hit.impulse + plan.loads[1].force * h;
             let internal = |old: Stress, new: Stress| {
@@ -433,10 +494,7 @@ impl Workspace {
             };
             hit.dissipated += plan.loss
                 + internal(world.stress, trial.stress)
-                + internal(
-                    world.debris[0].stress().unwrap(),
-                    trial.debris[0].stress().unwrap(),
-                );
+                + internal(other_stress(world), other);
             if after.gap < 0. || (after.gap < 1e-6 && after.drift < 0.) {
                 trial.compression = Some(Compression {
                     step_limit: next,
@@ -453,7 +511,7 @@ impl Workspace {
                 .stats
                 .coupled_peak_ratio
                 .max(world.stress.utilization)
-                .max(world.debris[0].stress().unwrap().utilization);
+                .max(other.utilization);
             world.commit_piece_cuts();
             return true;
         }
