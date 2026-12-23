@@ -130,7 +130,7 @@ fn point(body: Body, unit: Vec3) -> Surface {
         unit: Vec3,
         surface: Surface,
     }
-    const N: usize = 32;
+    const N: usize = 128;
     thread_local! {
         static SAMPLES: [Cell<Option<Entry>>; N] = const { [const { Cell::new(None) }; N] };
     }
@@ -147,7 +147,11 @@ fn point(body: Body, unit: Vec3) -> Surface {
         {
             return entry.surface;
         }
-        let surface = sample(body, unit, 0.);
+        let surface = if matches!(body.style(), TerrainStyle::Lune) {
+            lune::<true>(unit * body.radius(), unit, 0.)
+        } else {
+            sample(body, unit, 0.)
+        };
         slot.set(Some(Entry {
             body,
             unit,
@@ -161,7 +165,7 @@ pub fn sample(body: Body, unit: Vec3, spacing: f64) -> Surface {
     let p = unit * body.radius();
     match body.style() {
         TerrainStyle::Vale => vale(p, spacing),
-        TerrainStyle::Lune => lune(p, unit, spacing),
+        TerrainStyle::Lune => lune::<false>(p, unit, spacing),
         _ => worlds::sample(body, unit, spacing),
     }
 }
@@ -365,60 +369,150 @@ fn vale(p: Vec3, spacing: f64) -> Surface {
 // Jitter sites in space and project those near the shell onto it. A crater
 // reaches at most 0.34 cells sideways and 0.52 radially. With jitter below
 // 0.28 only the eight corners enclosing the sample can possibly contribute.
+#[derive(Clone, Copy)]
+struct Site {
+    center: Vec3,
+    bits: u32,
+}
+
+#[inline]
+fn sites(q: Vec3, seed: u32, mut visit: impl FnMut(Site)) {
+    let (x, y, z) = (q.x.floor() as i32, q.y.floor() as i32, q.z.floor() as i32);
+    let make = |i, j, k| {
+        let bits = hash(i, j, k, seed);
+        let jitter = |shift: u32| ((bits >> shift) & 255) as f64 * (0.55 / 255.) - 0.275;
+        Site {
+            center: Vec3::new(
+                i as f64 + jitter(0),
+                j as f64 + jitter(8),
+                k as f64 + jitter(16),
+            ),
+            bits,
+        }
+    };
+    // Build all eight centers together before the per-site tests.
+    // The low bit selects Z, preserving the X, Y, Z loop order.
+    let corners: [Site; 8] = std::array::from_fn(|n| {
+        let t = n as i32;
+        make(x + (t >> 2), y + ((t >> 1) & 1), z + (t & 1))
+    });
+    for site in corners {
+        visit(site);
+    }
+}
+
+// Keep the nearby jitter sites per octave. Consecutive ground probes can
+// move and change slope without changing which sites are within reach.
+struct Neighborhood {
+    anchor: Option<Vec3>,
+    nearby: [Site; 8],
+    count: usize,
+}
+
+impl Neighborhood {
+    const EMPTY: Self = Self {
+        anchor: None,
+        nearby: [Site {
+            center: Vec3::ZERO,
+            bits: 0,
+        }; 8],
+        count: 0,
+    };
+
+    fn at(&mut self, q: Vec3, seed: u32) -> &[Site] {
+        if self
+            .anchor
+            .is_none_or(|p| (p - q).dot(p - q) > 0.0625 * 0.0625)
+        {
+            self.anchor = Some(q);
+            self.count = 0;
+            // Any contributor must be within sqrt(0.39) of the probe,
+            // hence within sqrt(0.39) + 1/16 < 0.7 of this anchor. Sites
+            // outside its eight corners are at least 1 - 0.275 away.
+            // This also covers crossing a cell face. Preserve site order.
+            sites(q, seed, |site| {
+                let d = site.center - q;
+                if d.dot(d) <= 0.49 {
+                    self.nearby[self.count] = site;
+                    self.count += 1;
+                }
+            });
+        }
+        &self.nearby[..self.count]
+    }
+}
+
+impl Site {
+    #[inline]
+    fn contribute(self, q: Vec3, up: Vec3, depth: &mut f64, albedo: &mut f64) {
+        let d = self.center - q;
+        if d.dot(d) > 0.39 {
+            return;
+        }
+        let radial = d.dot(up);
+        let r = 0.056 + 0.184 * (((self.bits >> 24) as f64) / 255.).powi(2);
+        let v = d - up * radial;
+        if v.dot(v) >= (1.4 * r).powi(2) {
+            return;
+        }
+        let t = v.len() / r;
+        let bowl = 1. - smooth(0.16, 1., t);
+        let rim = smooth(0.74, 1., t) * (1. - smooth(1., 1.4, t));
+        let strength = 1. - smooth(0.23, 0.52, radial.abs());
+        *depth += r * strength * (0.049 * rim - 0.19 * bowl);
+        *albedo += strength * (0.31 * rim - 0.21 * bowl);
+    }
+}
+
 fn craters(p: Vec3, up: Vec3, scale: f64, seed: u32) -> (f64, f64) {
     let q = p * scale.recip();
-    let (x, y, z) = (q.x.floor() as i32, q.y.floor() as i32, q.z.floor() as i32);
     let mut depth = 0.;
     let mut albedo = 0.;
-    for i in x..=x + 1 {
-        for j in y..=y + 1 {
-            for k in z..=z + 1 {
-                let bits = hash(i, j, k, seed);
-                let jitter = |shift: u32| ((bits >> shift) & 255) as f64 * (0.55 / 255.) - 0.275;
-                let d = Vec3::new(
-                    i as f64 + jitter(0),
-                    j as f64 + jitter(8),
-                    k as f64 + jitter(16),
-                ) - q;
-                if d.dot(d) > 0.39 {
-                    continue;
-                }
-                let radial = d.dot(up);
-                let r = 0.056 + 0.184 * (((bits >> 24) as f64) / 255.).powi(2);
-                let v = d - up * radial;
-                if v.dot(v) >= (1.4 * r).powi(2) {
-                    continue;
-                }
-                let t = v.len() / r;
-                let bowl = 1. - smooth(0.16, 1., t);
-                let rim = smooth(0.74, 1., t) * (1. - smooth(1., 1.4, t));
-                let strength = 1. - smooth(0.23, 0.52, radial.abs());
-                depth += r * strength * (0.049 * rim - 0.19 * bowl);
-                albedo += strength * (0.31 * rim - 0.21 * bowl);
-            }
-        }
-    }
+    sites(q, seed, |site| {
+        site.contribute(q, up, &mut depth, &mut albedo)
+    });
     (depth * scale, albedo)
 }
 
-fn lune(p: Vec3, up: Vec3, spacing: f64) -> Surface {
+fn lune<const LOCAL: bool>(p: Vec3, up: Vec3, spacing: f64) -> Surface {
     let rock = noise(p, 53000., 102) + 0.48 * noise(p, 21000., 9);
     let mut height = 670. + 430. * rock;
     let mut material = 0.51 + 0.27 * rock;
-    for (scale, seed) in [
+    // Fixed octave order gives every seed its own neighborhood. The
+    // renderer can sample distant vertices without disturbing the probes.
+    const BANDS: [(f64, u32); 5] = [
         (59000., 139),
         (14000., 43),
         (3150., 83),
         (675., 67),
         (155., 23),
-    ] {
-        if spacing >= scale * 0.35 {
-            break;
+    ];
+    thread_local! {
+        static LUNAR: std::cell::RefCell<[Neighborhood; BANDS.len()]> =
+            const { std::cell::RefCell::new([const { Neighborhood::EMPTY }; BANDS.len()]) };
+    }
+    if LOCAL {
+        LUNAR.with_borrow_mut(|cells| {
+            for (cell, (scale, seed)) in cells.iter_mut().zip(BANDS) {
+                let q = p * scale.recip();
+                let (mut depth, mut shade) = (0., 0.);
+                for site in cell.at(q, seed) {
+                    site.contribute(q, up, &mut depth, &mut shade);
+                }
+                height += depth * scale;
+                material += shade;
+            }
+        });
+    } else {
+        for (scale, seed) in BANDS {
+            if spacing >= scale * 0.35 {
+                break;
+            }
+            let (h, shade) = craters(p, up, scale, seed);
+            let weight = 1. - smooth(0.0625 * scale, 0.35 * scale, spacing);
+            height += weight * h;
+            material += weight * shade;
         }
-        let (h, shade) = craters(p, up, scale, seed);
-        let weight = 1. - smooth(0.0625 * scale, 0.35 * scale, spacing);
-        height += weight * h;
-        material += weight * shade;
     }
     for (scale, seed) in [(6500., 16), (1450., 57), (330., 114), (85., 31), (21., 19)] {
         if spacing >= scale {
@@ -456,6 +550,28 @@ mod tests {
         }
         let near = (Vec3::Y * Body::Vale.radius() + Vec3::X * 250.).normalized();
         assert_eq!(height(Body::Vale, near, 0.), 0.);
+    }
+
+    #[test]
+    fn lunar_stencils_match_independent_samples_across_cell_faces() {
+        let body = Body::Lune;
+        // Approach from either side of a lattice plane, just inside
+        // and outside the reuse radius of each band.
+        for scale in [155., 675., 3150., 14000., 59000.] {
+            for i in 0..128 {
+                let (y, z) = (i as f64 * 2.39996323).sin_cos();
+                for step in [-0.03, 0.03, 0.04, -0.02, -0.04] {
+                    let up =
+                        Vec3::new(step * scale, y * body.radius(), z * body.radius()).normalized();
+                    let exact = sample(body, up, 0.);
+                    let local = point(body, up);
+                    assert_eq!(
+                        (local.height, local.material),
+                        (exact.height, exact.material)
+                    );
+                }
+            }
+        }
     }
 
     #[test]
