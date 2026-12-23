@@ -1426,9 +1426,21 @@ fn first_contact(
         && prior().is_some_and(|n| n.dot(hit.normal) > 0.995)
         && let Some((first, last)) = encounter::graze(*a, *b, hit.normal, dt, SLOP, true)
         && initial(first).dot(first.normal) >= -CLOSING
-        && end(last).dot(last.normal) > 0.
     {
-        return Cast::Clear;
+        let speed = end(last).dot(last.normal);
+        if speed > 0. {
+            return Cast::Clear;
+        }
+        // A loaded face can open and close repeatedly by fractions of
+        // a micrometre as the normal turns. Its whole chord is inside
+        // the support tolerance. Keep the real gap in the shared solve.
+        if hit.time > 0. && speed >= -CLOSING && last.penetration >= -encounter::GRAZE_GAP {
+            return if until < dt {
+                Cast::Clear
+            } else {
+                Cast::Hit(last)
+            };
+        }
     }
     if hit.time == 0. && initial(hit).dot(hit.normal) >= -CLOSING {
         // Acceleration can drive two touching parts right through

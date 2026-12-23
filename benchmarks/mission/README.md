@@ -165,6 +165,10 @@ Models 51 and 52 separate the shift from burning fuel from the motion of a bendi
 
 Models 53 and 54 require the penetration of a cap against a box to be supported by the other five faces. A long pipe can pass beside a fitting while the end projects inside a distant plane. The five command streams, 23 contact groups and Lune landing tick remain unchanged.
 
+### Sliding contact inside a micrometre gap
+
+Models 55 and 56 carry a verified narrow gap into the endpoint constraint for a slow, loaded slider. Only additional compression from the shared solve can produce a reaction across that gap. The five command streams and 23 contact groups match model 53.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through

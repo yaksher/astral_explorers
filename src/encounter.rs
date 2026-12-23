@@ -1567,6 +1567,13 @@ pub(crate) fn graze(
     if gap <= 0. || alignment < 0.995 {
         return None;
     }
+    // If the face stays loaded, its endpoint constraint may oppose
+    // additional compression but must not stop motion across this gap.
+    let last = Touch {
+        time: dt,
+        penetration: -gap,
+        ..last
+    };
     let speed = (b.velocity - a.velocity).len() + a.piece.reach(a.spin) + b.piece.reach(b.spin);
     let curvature = a.piece.curvature(a.spin) + b.piece.curvature(b.spin);
     let clear = |(n, front): (Vec3, f64), (m, back): (Vec3, f64), h: f64| {
