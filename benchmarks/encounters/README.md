@@ -481,3 +481,17 @@ Build `wreck_perf` in release mode. Alternate the order of both binaries for fiv
 | 120 | 6.279 | 1.406 |
 
 All 168 runs of `--cpu --scale 60` and `--cpu --all` advanced. The slowest tick was 394 at release 90 (5.047 ms). The five targeted repeats ranged from 4.934 to 5.413 ms there. Comparing `--trace` between versions showed changed contact histories in 118 runs. To separate work per step from changes in breakup, an isolated diagnostic cloned the accepted world just before the former peaks at ticks 397, 367 and 407. After two warmups, the median of 15 alternating advances fell from 6.57 to 6.28, 5.45 to 5.01 and 5.99 to 4.93 ms respectively. Further work is needed on those dense starting poses.
+
+## Atmospheric steps during a pileup
+
+A bounce can reverse the range rate to a distant moon. The [boundary search](../../src/flight.rs) previously bisected that turn 36 times, evaluating four force samples each time. The existing atmospheric travel bound encloses every prefix of the step. All child spheres, the outer sphere and any higher warp floor are outside the atmosphere. When both endpoints are in air and the bound stays inside, the ground result is sufficient. A step that could leave the atmosphere still checks for a short exit between endpoints.
+
+Compare release builds at `083d194` and this change on the M3 Max using [the thread CPU procedure](#measuring-crash-ticks). Alternate order for five rounds at 90, 100, 115 and 120, all four input variants each. The median 16-run total fell from 2,019 to 1,806 ms. Every pair improved. The eight cases at 90 and 115 fell from 967 to 866 ms. A separate instrumented pass counted calls to `Burn::proper` per tick.
+
+| Powered release | Boosters | Tick | Force calls before | After |
+|---|---:|---:|---:|---:|
+| 90 steered | 2 | 394 | 9,552 | 5,664 |
+| 100 steered | 2 | 372 | 5,008 | 4,864 |
+| 60 steered | 4 | 829 | 7,756 | 3,580 |
+
+The 90 steered case ran the same 76 trials and 1,711 casts. Its median peak fell from 5.179 to 4.941 ms. Five repeats ranged from 4.934 to 5.043 ms. The full 168-case sweep took 18.44 s of thread CPU, down from 20.36 s. All tick digests matched for `--trace --all` and `--trace --scale 60`. These are CPU times for simulation alone.

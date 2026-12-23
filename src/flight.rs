@@ -447,9 +447,9 @@ struct Burn<'a> {
     flow: f64,
 }
 impl Burn<'_> {
-    /// A bounce can turn upward motion into downward motion on every
-    /// contact tick. Reject an impossible excursion through the top
-    /// before doing a root search with repeated aerodynamic evaluations.
+    /// Bound every prefix of an atmospheric step, including its four
+    /// Runge-Kutta stages. An endpoint check alone could miss a brief
+    /// excursion through the top before the trajectory turns inward.
     fn can_exit(self, body: Body, start: State, dt: f64, radius: f64) -> bool {
         let r = start.r.len();
         let clearance = (body.radius() + body.atmosphere() - r).min(r - 0.5 * body.radius());
@@ -766,6 +766,14 @@ impl<F: Fn(Body, f64) -> State + Copy> Gravity<F> {
         warp_boundary: Option<Shell>,
         can_exit: impl Fn(f64) -> bool,
     ) -> Result<(Arc, Option<Shell>), InvalidCoast> {
+        // Every child sphere lies outside the atmosphere throughout its
+        // orbit, as do the parent boundary and any requested warp floor.
+        // A bounce can reverse the range rate to a distant moon. Avoid
+        // bisecting that turn when no radial boundary can be reached.
+        // Keep the endpoint test for the directional air-edge tolerance.
+        if air && self.in_air(end.local) && !can_exit(end.time - start.time) {
+            return Ok((end, None));
+        }
         let mut boundary = None;
         // Narrow the interval after every crossing so the earliest event wins.
         let boundaries = self
@@ -798,10 +806,7 @@ impl<F: Fn(Body, f64) -> State + Copy> Gravity<F> {
             if same_side {
                 // A brief visit can begin and end between samples. Bracket
                 // the minimum signed gap, then search only its inbound leg.
-                if rate(end) <= RADIAL_DOT_EPS
-                    || rate(start) >= -RADIAL_DOT_EPS
-                    || (kind == Shell::Air && air && !can_exit(end.time - start.time))
-                {
+                if rate(end) <= RADIAL_DOT_EPS || rate(start) >= -RADIAL_DOT_EPS {
                     continue;
                 }
                 let turn = start.crossing(end, sample, |arc| -rate(arc))?;
