@@ -1776,10 +1776,17 @@ fn advance_convex(
         if gap.upper <= skin || (gap.lower <= skin && gap.upper <= TOL) {
             return pair.witness(gap).hit(t, pair.delta);
         }
-        if gap.lower <= 0. {
-            // At a grazing cylinder/box edge numerical stagnation can
-            // straddle zero. Accept a witnessed separation below 1 µm,
-            // still three orders below the smallest guide clearance.
+        const ROUNDING: f64 = TOL * 0.01;
+        let closing = reach - gap.normal.dot(v);
+        if gap.lower <= ROUNDING {
+            // A strictly positive support interval can still certify
+            // clearance if the bodies cannot approach along this plane.
+            if gap.lower > 0. && closing <= 0. {
+                return Sweep::Clear;
+            }
+            // Below the rounding reserve there is no positive safe
+            // step. Use the same witness test on either side of zero.
+            // A gap over 1 µm remains unresolved.
             if gap.upper <= GRAZE_GAP {
                 return pair.witness(gap).hit(t, pair.delta);
             }
@@ -1788,11 +1795,10 @@ fn advance_convex(
         // Keep this separating plane fixed in inertial space. Translation
         // contributes its signed projected speed. Rotation can contribute
         // at most |omega cross r| for each possible support point.
-        let closing = reach - gap.normal.dot(v);
-        if closing <= 0. || closing * (end - t) < gap.lower - TOL * 0.01 {
+        if closing <= 0. || closing * (end - t) < gap.lower - ROUNDING {
             return Sweep::Clear;
         }
-        let start = gap.lower - TOL * 0.01;
+        let start = gap.lower - ROUNDING;
         let mut step = start / closing;
         let remaining = end - t;
         if reach > 0. && step > 0. && step < 0.5 * remaining {
@@ -1800,7 +1806,7 @@ fn advance_convex(
             // to this plane.
             let n = gap.normal;
             let last = endpoint.get_or_insert_with(|| pose(end));
-            let finish = -last.vertex(n).w.dot(n) - TOL * 0.01;
+            let finish = -last.vertex(n).w.dot(n) - ROUNDING;
             let accel = acceleration(n);
             let Some(span) = chord_span(start, finish, accel, remaining) else {
                 return Sweep::Clear;
@@ -1817,7 +1823,7 @@ fn advance_convex(
                 let rate = (final_gap.normal - n).len() / remaining;
                 let curvature = accel + 2. * rate * speed;
                 let Some(span) =
-                    chord_span(start, final_gap.lower - TOL * 0.01, curvature, remaining)
+                    chord_span(start, final_gap.lower - ROUNDING, curvature, remaining)
                 else {
                     return Sweep::Clear;
                 };
@@ -1834,8 +1840,7 @@ fn advance_convex(
                         let rate = (mid.normal - n).len() / probe;
                         let bound = accel + 2. * rate * speed;
                         step = step.max(
-                            chord_span(start, mid.lower - TOL * 0.01, bound, probe)
-                                .unwrap_or(probe),
+                            chord_span(start, mid.lower - ROUNDING, bound, probe).unwrap_or(probe),
                         );
                         // The probe and next iteration both start from n.
                         if step == probe {

@@ -153,6 +153,10 @@ Models 45 and 46 use swept hull bounds when a nearby coasting ship overlaps the 
 
 Native 47 and imported 48 use a direct radial witness for contact between a cylinder wall and a box. A different point of contact changes torque and the subsequent path of the debris. The five saved inputs and 22 contact groups agree with models 45 and 46. The version and checksum fields change. Keep the flight slots separate.
 
+### A positive gap below the rounding reserve
+
+Models 49 and 50 keep the same command streams and 22 recorded contact groups. The convex cast can now finish at a grazing edge whose positive lower distance bound is smaller than the rounding reserve. The playback headers and checksums change.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through
