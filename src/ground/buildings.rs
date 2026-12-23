@@ -22,8 +22,19 @@ fn path(center: Vec3, piece: Piece) -> Path {
     }
 }
 
-static BLOCKS: LazyLock<Vec<Block>> = LazyLock::new(|| {
-    crate::facilities::solids()
+struct Facility {
+    ids: std::ops::Range<usize>,
+    low: Vec3,
+    high: Vec3,
+}
+
+struct Site {
+    blocks: Vec<Block>,
+    groups: [Facility; 4],
+}
+
+static SITE: LazyLock<Site> = LazyLock::new(|| {
+    let blocks: Vec<_> = crate::facilities::solids()
         .iter()
         .map(|&p| {
             let (center, _) = p.bounds();
@@ -32,8 +43,41 @@ static BLOCKS: LazyLock<Vec<Block>> = LazyLock::new(|| {
                 half: p.half_extents(),
             }
         })
-        .collect()
+        .collect();
+    let groups = crate::facilities::groups().map(|ids| {
+        let mut low = blocks[ids.start].path.center;
+        let mut high = low;
+        for b in &blocks[ids.clone()] {
+            let a = b.path.center - b.half;
+            let z = b.path.center + b.half;
+            low = Vec3::new(low.x.min(a.x), low.y.min(a.y), low.z.min(a.z));
+            high = Vec3::new(high.x.max(z.x), high.y.max(z.y), high.z.max(z.z));
+        }
+        Facility { ids, low, high }
+    });
+    Site { blocks, groups }
 });
+
+impl Site {
+    // The ranges preserve the original order, including equal-time hits.
+    // Only open a facility if its box touches the search volume.
+    fn near(&self, p: Vec3, radius: f64) -> impl Iterator<Item = (usize, &Block)> {
+        let r = radius + 1e-9;
+        self.groups
+            .iter()
+            .filter(move |g| {
+                p.x + r >= g.low.x
+                    && p.x - r <= g.high.x
+                    && p.z + r >= g.low.z
+                    && p.z - r <= g.high.z
+                    && p.y + r >= g.low.y
+                    && p.y - r <= g.high.y
+            })
+            .flat_map(|g| g.ids.clone())
+            .map(|i| (i, &self.blocks[i]))
+            .filter(move |(_, b)| b.near(p, radius))
+    }
+}
 
 impl Block {
     fn near(&self, pos: Vec3, radius: f64) -> bool {
@@ -44,8 +88,15 @@ impl Block {
     }
 
     fn reaches(&self, hull: Path, padding: f64) -> bool {
-        let d = hull.center - self.path.center + hull.piece.bounds().0;
-        let size = self.half + hull.piece.half_extents();
+        self.overlaps(
+            hull.center - self.path.center + hull.piece.bounds().0,
+            hull.piece.half_extents(),
+            padding,
+        )
+    }
+
+    fn overlaps(&self, d: Vec3, half: Vec3, padding: f64) -> bool {
+        let size = self.half + half;
         d.x.abs() <= size.x + padding
             && d.y.abs() <= size.y + padding
             && d.z.abs() <= size.z + padding
@@ -54,14 +105,19 @@ impl Block {
 
 // Reject other primaries and high arcs before evaluating spin.
 pub(super) fn nearby(body: Body, p: Vec3, time: f64, radius: f64) -> bool {
+    local_position(body, p, time, radius).is_some()
+}
+
+fn local_position(body: Body, p: Vec3, time: f64, radius: f64) -> Option<Vec3> {
     if body != Body::Vale
         || p.z.abs() > 90. + radius
         || (p.len() - VALE_RADIUS).abs() > 55. + radius
     {
-        return false;
+        return None;
     }
     let local = site_position(p, time);
-    local.x.abs() <= 125. + radius && local.y.abs() <= 55. + radius && local.z <= 5. + radius
+    (local.x.abs() <= 125. + radius && local.y.abs() <= 55. + radius && local.z <= 5. + radius)
+        .then_some(local)
 }
 
 fn fixed_basis(basis: Basis, time: f64) -> Basis {
@@ -102,16 +158,19 @@ impl Hull {
     ) -> Vec<BuildingPoint> {
         let mut out = Vec::new();
         let radius = self.radius(center) + contact::SKIN;
-        if !nearby(body, pos, time, radius) {
+        let Some(local) = local_position(body, pos, time, radius) else {
+            return out;
+        };
+        let mut blocks = SITE.near(local, radius).peekable();
+        if blocks.peek().is_none() {
             return out;
         }
-        let local = site_position(pos, time);
         let axes = fixed_basis(basis, time);
-        for (id, block) in BLOCKS
-            .iter()
-            .enumerate()
-            .filter(|(_, b)| b.near(local, radius))
-        {
+        let (offset, half) = self.enclosure(axes, center);
+        for (id, block) in blocks {
+            if !block.overlaps(local - block.path.center + offset, half, contact::SKIN) {
+                continue;
+            }
             for (index, solid) in self.solids().iter().enumerate() {
                 if solid.leg() && gear == Gear::Missing {
                     continue;
@@ -159,10 +218,13 @@ impl Sweep<'_> {
         let relative = |arc: Arc| arc.local.v - arc.body.surface_velocity(arc.local.r);
         let travel = dt * (relative(start).len().max(relative(end).len()) + 20. * dt);
         let range = self.radius + travel + contact::SKIN;
-        if !nearby(start.body, start.local.r, start.time, range) {
+        let Some(origin) = local_position(start.body, start.local.r, start.time, range) else {
+            return Ok(None);
+        };
+        let mut blocks = SITE.near(origin, range).peekable();
+        if blocks.peek().is_none() {
             return Ok(None);
         }
-        let origin = site_position(start.local.r, start.time);
         let finish = site_position(end.local.r, end.time);
         let chord = (finish - origin) * dt.recip();
         let axes = fixed_basis(self.attitude.basis, start.time);
@@ -195,11 +257,11 @@ impl Sweep<'_> {
         };
         let mut until = dt;
         let mut event = None;
-        for (id, block) in BLOCKS
-            .iter()
-            .enumerate()
-            .filter(|(_, b)| b.near(origin, range))
-        {
+        let (offset, half) = self.hull.enclosure(axes, self.center);
+        for (id, block) in blocks {
+            if !block.overlaps(origin - block.path.center + offset, half, pad) {
+                continue;
+            }
             for (index, solid) in self.hull.solids().iter().enumerate() {
                 if solid.leg() && self.gear == Gear::Missing {
                     continue;

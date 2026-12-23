@@ -541,3 +541,41 @@ The 168 histories took 21.87 s before and 21.38 s after. Repeat with
 contacts changed 16 histories. Six and eight boosters at 60 still
 peaked at 5.55 and 5.99 ms. These are per-tick physics thread timings,
 excluding graphics and other threads.
+
+## Facility and hull bounds at the pad
+
+The solid space center added a scan over site geometry to ground sweeps
+and support queries. At the eight-booster peak a profiling build made 610
+calls to `building_event` and 292 to `buildings` in one tick. Together
+they used about 2.73 ms. The six-booster peak spent about 1.70 ms there.
+A tall stack's sweep sphere reached the launch tower long before any
+part could, so the solver kept transforming the same shapes for each
+nearby wall.
+
+The first cull uses one precomputed box per facility, in the same order
+as its constituent pieces. The next box follows the complete rotated
+vehicle, including the mass offset, deflection allowance and moving feet.
+Only surviving blocks need individual part transforms. The swept test
+expands the whole-vehicle box by the same motion margin as each piece.
+Projected bounds over the full gear stroke are checked by
+`cargo test --frozen --lib hull_box_contains`.
+
+Repeat the [two release sweeps](#sliding-on-a-rotating-building) with
+`65d7ce4` and this revision. The 151,200 `--trace` tick digests were
+identical on an M3 Max. Aggregate thread CPU was 21.38 s and 17.79 s.
+The highest tick after the change was 4.44 ms, in the powered steered
+release at 90. The highest per-history p99 was 3.225 ms.
+
+For a paired check, use `--cpu --scale 60`, then `--cpu` with 90,
+100, 105 and 115 separately. Run both builds for each argument,
+reversing the order each round. Medians over four rounds follow.
+
+| Measurement | Before | After |
+|---|---:|---:|
+| Sum of thread time for 40 histories | 6,669 ms | 5,849 ms |
+| Six boosters, power off, straight, tick 93 | 5.51 ms | 4.01 ms |
+| Eight boosters, power off, steered, tick 247 | 5.85 ms | 3.29 ms |
+
+All four sets of optimized peaks were under 4.57 ms. CPU scheduling,
+system load, new designs and larger debris fields can still affect this
+budget. The checks do not measure presentation latency.

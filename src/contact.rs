@@ -209,6 +209,7 @@ struct Shape {
     features: Vec<Feature>,
     solids: Vec<Solid>,
     coast_extent: f64,
+    half: Vec3,
     gear_stop: std::sync::OnceLock<f64>,
     cells: Vec<(usize, Cell)>,
 }
@@ -563,6 +564,22 @@ impl Hull {
             }
         }
         let midpoint = (low + high) * 0.5;
+        // A tall stack has a very large sweep sphere beside the launch tower.
+        // Bake a second bound about the same point in the vehicle axes.
+        // Crushing a bell or losing a foot can only shrink this enclosure.
+        let mut half = Vec3::ZERO;
+        for solid in &solids {
+            let (c, h) = if solid.leg() {
+                let r = super::gear::SWING_RADIUS;
+                (frames[solid.slot].center, Vec3::new(r, r, r))
+            } else {
+                (solid.piece.bounds().0, solid.piece.half_extents())
+            };
+            let d = c - midpoint;
+            half.x = half.x.max(d.x.abs() + h.x);
+            half.y = half.y.max(d.y.abs() + h.y);
+            half.z = half.z.max(d.z.abs() + h.z);
+        }
         // Include the full sweep about every hinge, even when a moving
         // foot sticks out farther than at either end stop. A sphere at
         // each ring avoids inflating the entire hull's bounding box.
@@ -596,6 +613,7 @@ impl Hull {
                 features,
                 solids,
                 coast_extent,
+                half,
                 gear_stop: std::sync::OnceLock::new(),
                 cells,
             }),
@@ -725,7 +743,7 @@ impl Hull {
             let d = values[p.id];
             self.poses.push(PartPose::new(p.center, d));
             let spec = p.kind.spec();
-            let reach = f64::from(spec.height.max(spec.width)).max(6.);
+            let reach = f64::from(spec.height.max(spec.width).max(spec.mount_depth)).max(6.);
             self.growth = self
                 .growth
                 .max(d.translation.len() + d.rotation.len() * reach);
@@ -825,6 +843,22 @@ impl Hull {
     /// Conservative extent about a moving mass center, for both gear poses.
     pub fn radius(&self, center: Vec3) -> f64 {
         self.extent + self.growth + (self.midpoint - center).len()
+    }
+
+    /// Offset from the current mass center and half extents in the query
+    /// axes. Flex can move a point in any direction, so expand by its
+    /// displacement bound after projecting the rest box.
+    pub fn enclosure(&self, basis: Basis, center: Vec3) -> (Vec3, Vec3) {
+        let size = self.shape.half;
+        let abs = |v: Vec3| Vec3::new(v.x.abs(), v.y.abs(), v.z.abs());
+        let half = abs(basis.right) * size.x
+            + abs(basis.nose) * size.y
+            + abs(basis.right.cross(basis.nose)) * size.z;
+        let r = self.growth + 1e-9;
+        (
+            basis.world(self.midpoint - center),
+            half + Vec3::new(r, r, r),
+        )
     }
 
     pub fn coast_radius(&self, center: Vec3) -> f64 {
@@ -1583,6 +1617,37 @@ mod tests {
             props,
             [0.; 3],
         )
+    }
+
+    #[test]
+    fn hull_box_contains_flexed_solids_through_the_gear_stroke() {
+        let (mut hull, attitude, props, _) = lander();
+        let bend = Deflection {
+            translation: Vec3::new(0.01, -0.05, 0.2),
+            rotation: Vec3::new(-0.1, 0.02, 0.08),
+        };
+        for deflections in [[Deflection::default(); 3], [bend, bend * -1., bend]] {
+            hull.deform(&deflections);
+            for step in 0..=32 {
+                let u = f64::from(step) / 32.;
+                let gear = Gear::Stowed
+                    .reverse()
+                    .after(super::super::gear::SECONDS * u);
+                let basis = attitude.basis.turn(Vec3::new(1., 2., -3.) * u);
+                let (offset, half) = hull.enclosure(basis, props.center);
+                for s in hull.solids() {
+                    let piece = hull
+                        .member_piece(s, gear)
+                        .deformed(hull.pose(s.slot))
+                        .placed(props.center, |v| basis.world(v));
+                    for axis in [Vec3::X, Vec3::Y, Vec3::Z] {
+                        for n in [axis, axis * -1.] {
+                            assert!((piece.support(n) - offset).dot(n) <= half.dot(axis));
+                        }
+                    }
+                }
+            }
+        }
     }
 
     fn planted(planet: Body, props: Properties) -> Vec3 {

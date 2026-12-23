@@ -61,18 +61,29 @@ pub const TANK_OFFSETS: [f32; 3] = [-5., 0., 5.];
 pub const TANK_RADIUS: f32 = 2.;
 pub const TANK_HEIGHT: f32 = 8.8;
 
+struct Site {
+    pieces: Vec<Piece>,
+    groups: [std::ops::Range<usize>; 4],
+}
+
+static SITE: LazyLock<Site> = LazyLock::new(|| {
+    let mut pieces = Vec::new();
+    let groups = [hangar, station, tower, tanks].map(|build| {
+        let start = pieces.len();
+        build(&mut pieces);
+        start..pieces.len()
+    });
+    Site { pieces, groups }
+});
+
 /// Immutable convex pieces, grouped by facility. All offsets are relative
 /// to the same pad origin, including those on the tilted antenna assembly.
 pub fn solids() -> &'static [Piece] {
-    static SITE: LazyLock<Vec<Piece>> = LazyLock::new(|| {
-        let mut pieces = Vec::new();
-        hangar(&mut pieces);
-        station(&mut pieces);
-        tower(&mut pieces);
-        tanks(&mut pieces);
-        pieces
-    });
-    &SITE
+    &SITE.pieces
+}
+
+pub(crate) fn groups() -> [std::ops::Range<usize>; 4] {
+    SITE.groups.clone()
 }
 
 fn point(p: Point) -> Vec3 {
