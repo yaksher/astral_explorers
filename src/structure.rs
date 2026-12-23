@@ -764,6 +764,10 @@ impl Structure {
         self.rates[p.id].at(point - p.center - self.pose[p.id].translation)
     }
 
+    pub(crate) fn angular_rate(&self, row: usize, slot: usize) -> Vec3 {
+        self.rates[self.stacks[row].members[slot].id].rotation
+    }
+
     /// Contact can extract energy from existing vibration. Scaling the
     /// entire internal field preserves its zero bulk momentum constraint.
     pub fn attenuate(&mut self, row: usize, stress: &mut Stress, factor: f64) {

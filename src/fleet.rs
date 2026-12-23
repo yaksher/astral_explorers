@@ -407,6 +407,52 @@ mod tests {
     }
 
     #[test]
+    fn t04_spinning_tanks_share_twist_friction_without_a_sideways_kick() {
+        let tank = Craft::decode("KSP7 0 Ba").unwrap();
+        let mut start = Flight::formation(&tank, Site::Orbit).unwrap();
+        start.add_ship(&tank, Site::Orbit).unwrap();
+        start.set_sas(false);
+        let other = &mut start.companions[0];
+        other.set_sas(false);
+        other.attitude.basis.nose = Vec3::X * -1.;
+        other.attitude.basis.right = Vec3::Y;
+        let span = start.collider(0).reach(Vec3::X) + start.collider(1).reach(Vec3::X * -1.);
+        start.companions[0].pos = start.pos + Vec3::X * (span + 0.001);
+        start.companions[0].vel = start.vel - Vec3::X * 0.5;
+        let inertia = start.collider(0).props.inertia.body.apply(Vec3::Y).y;
+        let initial = 0.01 * inertia;
+        let run = |sign: f64, n: usize| {
+            let mut f = start.clone();
+            f.attitude.momentum = Vec3::X * initial;
+            f.companions[0].attitude.momentum = Vec3::X * (sign * initial);
+            f.time_warp_to(1., 1.);
+            assert!(f.compression.is_some());
+            let touch = f.time;
+            for i in 1..=3 * n {
+                f.step_to(touch + CONTROL_DT * (i as f64 / n as f64));
+            }
+            let hit = f.last_collision.unwrap();
+            let a = f.angular_momentum().x;
+            let b = f.companions[0].angular_momentum().x;
+            assert!(f.compression.is_none() && f.collision_count == 1);
+            assert!((a + b - (1. + sign) * initial).abs() < 1e-8);
+            assert!(hit.impulse.y.abs() + hit.impulse.z.abs() < 1e-5);
+            (a, hit.dissipated)
+        };
+        let (same, base) = run(1., 1);
+        let (after, loss) = run(-1., 1);
+        let (fine, reference) = run(-1., 128);
+        assert!((same - initial).abs() < 1e-8);
+        assert!(after >= 0. && after < 0.01 * initial);
+        // Equal spins leave the normal work alone. Subtract that run to
+        // isolate the energy taken from the two axial degrees of freedom.
+        let spent = (initial * initial - after * after) / inertia;
+        assert!(((loss - base) - spent).abs() < 0.001 * spent);
+        assert!((after - fine).abs() < 0.001 * initial);
+        assert!((loss - reference).abs() < 0.001 * loss);
+    }
+
+    #[test]
     fn t10_two_pilots_share_compression_until_a_command_changes_the_pair() {
         let craft = Craft::decode("KSP7 0 AaEaBaDa").unwrap();
         let mut f = Flight::formation(&craft, Site::Orbit).unwrap();

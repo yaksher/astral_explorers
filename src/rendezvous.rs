@@ -364,6 +364,9 @@ mod tests {
         let mut reference = Flight::formation(&ship, Site::Orbit).unwrap();
         reference.set_sas(false);
         reference.add_ship(&tank, Site::Orbit).unwrap();
+        // Apply combined slip and twist to both targets.
+        f.attitude.momentum = Vec3::X * (0.01 * f.collider(0).props.inertia.body.apply(Vec3::Y).y);
+        reference.attitude.momentum = f.attitude.momentum;
         let target = &mut reference.companions[0];
         target.pos = f.debris[0].pos;
         target.vel = f.debris[0].vel;
@@ -394,6 +397,7 @@ mod tests {
         assert_eq!(reference.collision_count, 1);
         assert_eq!(original.time, event.time);
         assert!((original.impulse - hit.impulse).len() < 1e-5);
+        assert!(spin.x > 0.01 && spin.y < -0.01);
         assert!((spin - other.angular_momentum()).len() < 1e-5);
         assert!((original.dissipated - hit.dissipated).abs() < 1e-5);
         assert!(partial.impulse.x > 0. && hit.impulse.x > partial.impulse.x);

@@ -7,23 +7,25 @@ use crate::craft::structure::{Mobility, Pad, Port};
 /// The frame sees the same mean force as the trajectory and attitude.
 /// These forces consume neither fuel nor a second residual pulse.
 pub(in crate::flight) struct ContactLoad {
-    port: Port,
+    slot: usize,
+    local_arm: Vec3,
     arm: Vec3,
     force: Vec3,
+    couple: Vec3,
 }
 
 impl ContactLoad {
     pub(in crate::flight) fn apply(&self, attitude: &mut Attitude, burn: &mut Burn<'_>) -> Vec3 {
         let force = attitude.basis.local(self.force);
-        let part = &mut attitude.parts[self.port.slot];
+        let part = &mut attitude.parts[self.slot];
         part.force = part.force + force;
-        part.torque = part.torque + self.port.arm.cross(force);
+        part.torque = part.torque + self.local_arm.cross(force) + attitude.basis.local(self.couple);
         let total = burn.direction * burn.force + self.force;
         burn.force = total.len();
         if burn.force > 0. {
             burn.direction = total * burn.force.recip();
         }
-        self.arm.cross(self.force)
+        self.arm.cross(self.force) + self.couple
     }
 }
 
@@ -102,6 +104,9 @@ struct Face {
     drift: f64,
     lateral: Vec3,
     slip: Vec3,
+    spin: f64,
+    twist: f64,
+    lever: f64,
     wheel: [Vec3; 2],
 }
 
@@ -154,6 +159,7 @@ impl Compression {
                 slot,
                 arm: view.props.center + view.basis.local(arms[i]) - view.hull.member(slot).1,
                 axis: view.basis.local(if i == 0 { n * -1. } else { n }),
+                couple: Vec3::ZERO,
             }
         });
         let relative = b.vel - a.vel + b.spin.cross(arms[1]) - a.spin.cross(arms[0]);
@@ -186,6 +192,22 @@ impl Compression {
         }
         let moving = relative + b.internal(y, arms[1]) - a.internal(x, arms[0]);
         let slip = moving - n * moving.dot(n);
+        let spin = (b.spin - a.spin).dot(n);
+        let twist = spin
+            + ports[0].axis.dot(a.field.angular_rate(x))
+            + ports[1].axis.dot(b.field.angular_rate(y));
+        // A uniformly loaded circle has mean radius 2R/3. Only credit
+        // the uniform part of the pressure across a tilted disk. A
+        // partially engaged rim still has the moving point of friction.
+        let tilt = disk.radius * disk.slope.len();
+        let uniform = if tilt <= 1e-12 {
+            1.
+        } else if -disk.gap > tilt {
+            1. + tilt / disk.gap
+        } else {
+            0.
+        };
+        let lever = (2. / 3.) * disk.radius * uniform;
         Some(Face {
             gap,
             scale,
@@ -196,6 +218,9 @@ impl Compression {
             drift,
             lateral,
             slip,
+            spin,
+            twist,
+            lever,
             wheel: std::array::from_fn(|i| {
                 world.ship(i).map_or(Vec3::ZERO, |ship| {
                     ship.attitude
@@ -272,7 +297,7 @@ impl Workspace {
         // A displaced contact patch can set both vehicles spinning.
         // Only gate the initial approach by slip. During compression
         // the disk's overlap, tilt and clearance bound the motion.
-        if face.gap.abs() > 1e-6 || face.drift >= -CLOSING || face.slip.len() > 0.02 {
+        if face.gap.abs() > 1e-6 || face.drift >= -CLOSING || face.slip_speed() > 0.02 {
             return false;
         }
         // The whole-vehicle damping scale can reverse the light
@@ -301,6 +326,7 @@ impl Workspace {
             CONTROL_DT / 20.
         };
         // Limit lateral travel to 5 µm when offset moments nearly cancel.
+        // Turning about the common normal does not move the disk center.
         pulse.cruise_step = (0.000005 / face.slip.len()).min(cap);
         let event = Collision {
             time: world.time,
@@ -343,6 +369,10 @@ struct Plan {
 }
 
 impl Face {
+    fn slip_speed(&self) -> f64 {
+        (self.slip.dot(self.slip) + (self.twist * self.lever).powi(2)).sqrt()
+    }
+
     fn response<const N: usize>(
         &self,
         world: &Flight,
@@ -378,35 +408,43 @@ impl Compression {
             damping_rate: self.damper * weight / h,
             rise: RISE / face.scale,
         };
-        let speed = face.slip.len();
+        let speed = face.slip_speed();
         let [a, b] = face.ports;
-        let (pressure, slide) = if speed < 1e-7 {
+        let (pressure, slide, couple) = if speed < 1e-7 {
             let left = face.response(world, 0, [a], h)?;
             let right = face.response(world, 1, [b], h)?;
             let [pressure] = left.couple(right, [pad])?;
-            (pressure, Vec3::ZERO)
+            (pressure, Vec3::ZERO, Vec3::ZERO)
         } else {
+            // Slide and twist share a single Coulomb limit. The combined
+            // unit direction gives |F|² + (torque/lever)² <= (grip N)².
+            // Project both velocities and scatter the same two loads.
             let axis = face.slip * speed.recip();
+            let moment = face.lever * (face.twist * face.lever / speed);
             let ta = Port {
                 axis: world.attitude.basis.local(axis * -1.),
+                couple: a.axis * moment,
                 ..a
             };
             let tb = Port {
                 axis: world.collider(1).basis.local(axis),
+                couple: b.axis * moment,
                 ..b
             };
             let left = face.response(world, 0, [a, ta], h)?;
             let right = face.response(world, 1, [b, tb], h)?;
-            let (pressure, shear) =
-                left.friction(right, pad, h * face.lateral.dot(axis), HARDWARE.grip)?;
-            (pressure, axis * shear)
+            let bulk = face.lateral.dot(axis) + face.spin * moment;
+            let (pressure, shear) = left.friction(right, pad, h * bulk, HARDWARE.grip)?;
+            (pressure, axis * shear, face.normal * (moment * shear))
         };
         let force = face.normal * pressure.force + slide;
         Some(Plan {
             loads: std::array::from_fn(|i| ContactLoad {
-                port: face.ports[i],
+                slot: face.ports[i].slot,
+                local_arm: face.ports[i].arm,
                 arm: face.arms[i],
                 force: if i == 0 { force * -1. } else { force },
+                couple: if i == 0 { couple * -1. } else { couple },
             }),
             normal_force: pressure.force,
             end: pressure.end * face.scale,

@@ -12,11 +12,17 @@ pub(crate) struct Port {
     pub slot: usize,
     pub arm: Vec3,
     pub axis: Vec3,
+    /// Additional free moment per newton of shear, in body axes (m).
+    pub couple: Vec3,
 }
 
 impl Port {
+    fn project(self, motion: Deflection) -> f64 {
+        motion.at(self.arm).dot(self.axis) + motion.rotation.dot(self.couple)
+    }
+
     fn read(self, field: &[Deflection]) -> f64 {
-        field[self.slot].at(self.arm).dot(self.axis)
+        self.project(field[self.slot])
     }
 
     // For a single loose part the lever is measured from its mass
@@ -31,14 +37,14 @@ impl Port {
     }
 
     pub(crate) fn rigid_inverse_mass(self, props: &Properties) -> f64 {
-        self.rigid_acceleration(props).at(self.arm).dot(self.axis)
+        self.project(self.rigid_acceleration(props))
     }
 
     pub(crate) fn load(self, weight: f64) -> Loads {
         let force = self.axis * weight;
         Loads {
             force,
-            torque: self.arm.cross(force),
+            torque: self.arm.cross(force) + self.couple * weight,
         }
     }
 }
@@ -158,7 +164,7 @@ impl<const N: usize> Mobility<N> {
         let a = ports.map(|p| p.rigid_acceleration(props));
         Self {
             free: [0.; N],
-            per_newton: ports.map(|p| a.map(|x| 0.5 * h * h * x.at(p.arm).dot(p.axis))),
+            per_newton: ports.map(|p| a.map(|x| 0.5 * h * h * p.project(x))),
         }
     }
 

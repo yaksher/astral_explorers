@@ -489,11 +489,13 @@ fn partitioned<const N: usize>(
         slot: 0,
         arm: c.ends.ra,
         axis: c.normal * -1.,
+        couple: Vec3::ZERO,
     });
     let right = patch.map(|c| Port {
         slot: c.ends.b,
         arm: c.ends.rb,
         axis: c.normal,
+        couple: Vec3::ZERO,
     });
     let mut loads = [Loads::default(); 21];
     let l = striker

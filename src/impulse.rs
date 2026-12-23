@@ -29,6 +29,10 @@ impl<'a> Field<'a> {
         self.source
             .map_or(Vec3::ZERO, |(s, row)| s.rate_at(row, slot, point))
     }
+    pub fn angular_rate(self, slot: usize) -> Vec3 {
+        self.source
+            .map_or(Vec3::ZERO, |(s, row)| s.angular_rate(row, slot))
+    }
     pub fn mode(self) -> Mode {
         Mode::new(self.energy)
     }

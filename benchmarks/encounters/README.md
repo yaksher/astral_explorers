@@ -132,6 +132,14 @@ The force acts at the centroid of compression on the inscribed disk. A fully loa
 
 Repeating the 18 approaches with the same local CPU timing gave maximum absolute differences of 0.345% for peak force, 0.555% for peak utilization, 0.155% for impulse and 0.230% for loss. The slowest median tick was 3.965 ms and the slowest single tick 4.188 ms. In the separate 168 crash replays the completion times, debris counts, impact counts and maximum trial counts matched the earlier run. Five release-time cases and three scaling cases had individual ticks above 5 ms. The worst was 11.266 ms. None stalled.
 
+### Twisting contact
+
+Two circular caps can have equal velocities at the pressure center while the material around the rim slides. The contact solver combines sliding speed and relative spin times an effective radius. Friction force and torque share one limit. Both frames and the bulk attitudes receive equal and opposite loads. For uniform pressure the mean radius is 2R/3. Tilt reduces the torque arm in proportion to the part of the pressure supported over the entire disk. A partial rim carries only the force at its moving center of pressure.
+
+Run `cargo test --lib t04_spinning_tanks` with two tanks approaching at 0.5 m/s and turning at 0.01 rad/s. Rotation together leaves each at 23.17425 kg·m²/s. Starting with opposite spins leaves ±0.01147 kg·m²/s at 60 Hz and ±0.01264 at 7,680 Hz. The extra dissipation matches the loss of rotational energy (0.23174246 J). Sideways impulse stays below 0.000001 N·s. The normal impulse is 763.494 N·s in both 60 Hz runs.
+
+Repeating `compression_perf --cpu` across all 18 approaches gave maximum errors of 0.345% for force, 0.555% for utilization, 0.155% for impulse and 0.230% for loss. The largest median peak was 4.027 ms and the slowest tick was 4.114 ms.
+
 ## Folding gear at a second hull
 
 Run `cargo test --locked --lib intercraft::swing`. A four-foot ring swings in formation beside a cylindrical tank. Align the middle of the first shoe with the tank at maximum reach, halfway through a 60 Hz step. The endpoints miss by roughly 0.27 mm before moving the tank inward. Invert the cubic hinge law at the two radial crossings to get independent contact times. The test compares extension and retraction at 60, 120 and 480 Hz, including a tangent and a 10 µm miss.
