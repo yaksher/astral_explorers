@@ -2,7 +2,8 @@
 //! points. Each side stays in its own axes and keeps its own slot indices.
 //! Only the forces in newtons are shared. Recompute after a cut or a
 //! change in the contact Jacobian, time interval or material tangent.
-use super::{Deflection, Loads, MAX_PARTS, Normal, Step, Vec3};
+use super::{Deflection, Loads, MAX_PARTS, Mass, Normal, Step, Vec3};
+use crate::airframe::Properties;
 
 /// Load direction in this assembly's axes. At the same physical point
 /// the other assembly uses the opposite direction in its own axes.
@@ -16,6 +17,21 @@ pub(crate) struct Port {
 impl Port {
     fn read(self, field: &[Deflection]) -> f64 {
         field[self.slot].at(self.arm).dot(self.axis)
+    }
+
+    // For a single loose part the lever is measured from its mass
+    // center. Reuse the current fill and the already inverted inertia.
+    fn rigid_acceleration(self, props: &Properties) -> Deflection {
+        Mass {
+            kg: props.mass,
+            inertia: props.inertia.body,
+            inverse: props.inertia.inverse,
+        }
+        .acceleration(self.load(1.))
+    }
+
+    pub(crate) fn rigid_inverse_mass(self, props: &Properties) -> f64 {
+        self.rigid_acceleration(props).at(self.arm).dot(self.axis)
     }
 
     pub(crate) fn load(self, weight: f64) -> Loads {
@@ -135,6 +151,17 @@ impl Pad {
 }
 
 impl<const N: usize> Mobility<N> {
+    /// A single free part has no seams or internal velocity. Keep the
+    /// rotation and the normal/shear cross terms in the same midpoint
+    /// law as a frame, without allocating a frame or solving a system.
+    pub(crate) fn rigid(props: &Properties, ports: [Port; N], h: f64) -> Self {
+        let a = ports.map(|p| p.rigid_acceleration(props));
+        Self {
+            free: [0.; N],
+            per_newton: ports.map(|p| a.map(|x| 0.5 * h * h * x.at(p.arm).dot(p.axis))),
+        }
+    }
+
     /// Solve F = pressure(g0, g_free + W F), W = ½h² Σ J D⁻¹ Jᵀ.
     /// Each row uses its exact diagonal derivative and the latest other
     /// forces. Check every residual with the same complete force vector

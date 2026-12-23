@@ -350,6 +350,61 @@ mod tests {
     }
 
     #[test]
+    fn t04_a_single_tank_receives_the_finite_load_and_friction_torque() {
+        let tank = Craft::decode("KSP7 0 Ba").unwrap();
+        let ship = Craft::decode("KSP7 0 AaBaDa").unwrap();
+        let mut f = Flight::try_new(&ship).unwrap();
+        f.rendezvous_test(&tank, Approach::Closing).unwrap();
+        f.set_sas(false);
+        let span = f.collider(0).reach(Vec3::X) + f.collider(1).reach(Vec3::X * -1.);
+        f.debris[0].pos = f.pos + Vec3::X * (span + 0.001);
+        f.debris[0].vel = f.vel - Vec3::X * 0.5 + Vec3::Z * 0.006;
+        // Retain the same tank as a second vehicle to get the full
+        // one-member structural response at the same contact.
+        let mut reference = Flight::formation(&ship, Site::Orbit).unwrap();
+        reference.set_sas(false);
+        reference.add_ship(&tank, Site::Orbit).unwrap();
+        let target = &mut reference.companions[0];
+        target.pos = f.debris[0].pos;
+        target.vel = f.debris[0].vel;
+        target.attitude.basis = f.collider(1).basis;
+        target.set_sas(false);
+        f.time_warp_to(1., 1.);
+        reference.time_warp_to(1., 1.);
+        assert!(reference.compression.is_some());
+        let event = f.last_collision.unwrap();
+        assert!(f.compression.is_some());
+        assert_eq!(event.impulse, Vec3::ZERO);
+        let mut free = f.clone();
+        free.compression = None;
+        f.step(0.00025);
+        assert!(f.compression.is_some() && f.encounters.coupled_steps > 0);
+        let partial = f.last_collision.unwrap();
+        f.step_to(event.time + 0.05);
+        let hit = f.last_collision.unwrap();
+        let other = &f.debris[0];
+        assert!(free.unopposed(f.time, None).is_none());
+        let a = (free.vel - f.vel) * f.mass();
+        let b = (other.vel - free.debris[0].vel) * other.mass();
+        reference.step(0.00025);
+        reference.step_to(f.time);
+        let original = reference.last_collision.unwrap();
+        let spin = reference.companions[0].angular_momentum();
+        assert!(reference.compression.is_none());
+        assert_eq!(reference.collision_count, 1);
+        assert_eq!(original.time, event.time);
+        assert!((original.impulse - hit.impulse).len() < 1e-5);
+        assert!((spin - other.angular_momentum()).len() < 1e-5);
+        assert!((original.dissipated - hit.dissipated).abs() < 1e-5);
+        assert!(partial.impulse.x > 0. && hit.impulse.x > partial.impulse.x);
+        assert!(hit.impulse.z < 0. && other.angular_velocity().len() > 1e-5);
+        assert!(other.stress().is_none() && hit.dissipated > 0.);
+        assert!((a - hit.impulse).len() < 1e-4 && (b - hit.impulse).len() < 1e-4);
+        assert!(f.compression.is_none() && f.relative_motion().unwrap().closing < 0.);
+        assert_eq!(f.collision_count, 1);
+    }
+
+    #[test]
     fn t04_live_compression_and_interruption() {
         let target = Craft::decode("KSP7 0 AaBaDa").unwrap();
         let mut f = Flight::try_new(&target).unwrap();

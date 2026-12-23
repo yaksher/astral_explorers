@@ -6,7 +6,11 @@ use super::{contact::Hull, ground::Parked, *};
 mod leak;
 use crate::{
     airframe::{Loads, Properties},
-    craft::{Instance, routing::ReleasedFeed, structure::Release},
+    craft::{
+        Instance,
+        routing::ReleasedFeed,
+        structure::{Mobility, Port, Release},
+    },
 };
 
 #[derive(Debug, Clone, Copy)]
@@ -681,18 +685,32 @@ impl Debris {
         self.step_loaded(target, terrain, None);
     }
 
-    pub(super) fn surface_inverse_mass(&self, port: crate::craft::structure::Port) -> Option<f64> {
-        let frame = self.frame.as_ref()?;
+    fn rigid_port(&self, mut port: Port) -> Port {
+        debug_assert_eq!(self.instances.len(), 1);
+        port.arm = port.arm + (self.hull.member(port.slot).1 - self.props.center);
+        port
+    }
+
+    pub(super) fn surface_inverse_mass(&self, port: Port) -> Option<f64> {
+        let Some(frame) = &self.frame else {
+            return Some(self.rigid_port(port).rigid_inverse_mass(&self.props));
+        };
         let fuel = self.feed.amounts(port.slot)?.into_iter().sum();
         Some(frame.structure.surface_inverse_mass(0, fuel, port))
     }
 
     pub(super) fn surface_response<const N: usize>(
         &self,
-        ports: [crate::craft::structure::Port; N],
+        ports: [Port; N],
         h: f64,
-    ) -> Option<crate::craft::structure::Mobility<N>> {
-        let frame = self.frame.as_ref()?;
+    ) -> Option<Mobility<N>> {
+        let Some(frame) = &self.frame else {
+            return Some(Mobility::rigid(
+                &self.props,
+                ports.map(|p| self.rigid_port(p)),
+                h,
+            ));
+        };
         if frame.transmitting {
             return None;
         }

@@ -492,8 +492,9 @@ impl Workspace {
                 continue;
             };
             let other_stress = |w: &Flight| {
+                // A loose single part has no vibration or joint losses.
                 w.ship(1)
-                    .map_or_else(|| w.piece(1).stress().expect("coupled frame"), |s| s.stress)
+                    .map_or_else(|| w.piece(1).stress().unwrap_or_default(), |s| s.stress)
             };
             let other = other_stress(&trial);
             let hit = trial.last_collision.as_mut().unwrap();
