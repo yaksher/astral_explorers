@@ -770,3 +770,11 @@ Repeat `--cpu 98`, `--cpu 119`, `--cpu 102` and `--cpu 153` on each executable. 
 | 153 | Off | No | 722 | 122 → 132 | 6.188 → 6.998 |
 
 At 153 the two runs kept nine fragments but reported 407 and 422 hits. This regression remains open along with releases 101, 257 and 260, which reached 5.72, 9.89 and 5.57 ms in the wide run. The standard `--all` and `--scale 60` samples took 12.43 s total with maxima of 4.835 ms CPU and 4.839 ms elapsed. Twelve of those 168 traces changed. All 3,573 energy records satisfied the existing budget. Rebuilding with the new [model IDs](../mission/README.md#repeated-short-contacts-during-breakup) gave identical standard traces.
+
+## Deferred convex contact witnesses
+
+A convex distance search compares many candidate faces but needs a contact point only for the winner. [The search](../../src/encounter.rs) keeps the squared distance and the winner’s barycentric weights, then reconstructs the point once in vertex order. Each simplex size has a fixed loop bound. A capture of 22,087 distance queries from ten costly ticks returned identical lower and upper bounds, normals and points down to the last bit.
+
+On the M3 Max, compare release `wreck_perf` builds here and at `6e9e406`. Run `--cpu` separately at 257, 153, 101, 260, 100, 102, 88, 149, 98 and 119, reversing build order on alternating rounds. The four-round median for those 40 histories went from 2,982.4 to 2,973.5 ms thread CPU. Thirty histories improved by median total. The median peak at 257 fell from 9.523 to 9.431 ms. The speedup in a whole crash is small compared with the ~10% reduction in the isolated queries.
+
+The standard `--all` and `--scale 60` runs took 12.33 s CPU with peaks of 4.556 ms CPU and elapsed. The wider `--cpu --range 1 300` took 72.91 s CPU. All 1,200 histories kept the same final time, hits, debris count and maximum trial count. Four exceeded 5 ms on both clocks. The CPU peaks were 9.367 ms at 257, 6.954 ms at 153, 5.697 ms at 101 and 5.501 ms at 260.

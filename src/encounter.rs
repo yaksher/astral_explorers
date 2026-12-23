@@ -827,21 +827,50 @@ impl Gap {
 struct Simplex {
     v: [Vertex; 3],
     len: usize,
-    nearest: Vertex,
+    nearest: Vec3,
+    score: f64, // Squared distance for the next search and the final upper bound.
+    weights: [f64; 2],
 }
 
 impl Simplex {
-    fn push(&mut self, p: Vertex) -> Option<Vertex> {
+    // Only the final feature needs a contact point. Reduction packs the
+    // retained vertices in index order, then p, so the same barycentric
+    // weights and evaluation order reconstruct the witness on A.
+    fn point(&self) -> Vec3 {
+        let [u, v, w] = &self.v;
+        let a = match self.len {
+            0 => return Vec3::ZERO,
+            1 => u.a,
+            2 => u.a + (v.a - u.a) * self.weights[0],
+            3 => u.a + (v.a - u.a) * self.weights[0] + (w.a - u.a) * self.weights[1],
+            _ => unreachable!(),
+        };
+        a - self.nearest * 0.5
+    }
+
+    fn push(&mut self, p: Vertex) -> bool {
         let n = self.len;
         if n == 0 {
             self.v[0] = p;
             self.len = 1;
-            self.nearest = p;
-            return Some(p);
+            self.nearest = p.w;
+            self.score = p.w.dot(p.w);
+            return true;
         }
+        // Specialize the short feature loops for each possible face size.
+        match n {
+            1 => self.reduce::<1>(p),
+            2 => self.reduce::<2>(p),
+            3 => self.reduce::<3>(p),
+            _ => unreachable!(),
+        }
+    }
+
+    #[inline(always)]
+    fn reduce<const N: usize>(&mut self, p: Vertex) -> bool {
         // A tetrahedron containing the origin is a terminal witness.
         // Otherwise the nearest feature still needs at most three points.
-        if n == 3 {
+        if N == 3 {
             let [u, v, w] = self.v;
             let (e, f, g) = (v.w - u.w, w.w - u.w, p.w - u.w);
             let det = e.dot(f.cross(g));
@@ -851,10 +880,14 @@ impl Simplex {
                 let t = rhs.dot(g.cross(e)) / det;
                 let h = rhs.dot(e.cross(f)) / det;
                 if s >= 0. && t >= 0. && h >= 0. && s + t + h <= 1. {
-                    return Some(Vertex {
+                    self.v[0] = Vertex {
                         w: Vec3::ZERO,
                         a: u.a + (v.a - u.a) * s + (w.a - u.a) * t + (p.a - u.a) * h,
-                    });
+                    };
+                    self.len = 1;
+                    self.nearest = Vec3::ZERO;
+                    self.score = 0.;
+                    return true;
                 }
             }
         }
@@ -862,20 +895,22 @@ impl Simplex {
         // convex hull. Only features containing p can improve it. Keep
         // the old witness on ties and visit new features in vertex order.
         let mut closest = self.nearest;
-        let mut score = closest.w.dot(closest.w);
+        let mut score = self.score;
+        let mut weights = [0.; 2];
         let mut keep = None;
-        let mut consider = |mask: u8, q: Vertex| {
-            let d = q.w.dot(q.w);
+        let mut consider = |mask: u8, q: Vec3, a: f64, b: f64| {
+            let d = q.dot(q);
             if d < score {
                 score = d;
                 closest = q;
+                weights = [a, b];
                 keep = Some(mask);
             }
         };
-        for i in 0..n {
+        for i in 0..N {
             let u = self.v[i];
             let f = p.w - u.w;
-            for j in i + 1..n {
+            for j in i + 1..N {
                 let v = self.v[j];
                 let e = v.w - u.w;
                 let normal = e.cross(f);
@@ -885,32 +920,20 @@ impl Simplex {
                 if s > 0. && t > 0. && s + t < area {
                     let s = s / area;
                     let t = t / area;
-                    consider(
-                        (1 << i) | (1 << j),
-                        Vertex {
-                            w: u.w + e * s + f * t,
-                            a: u.a + (v.a - u.a) * s + (p.a - u.a) * t,
-                        },
-                    );
+                    consider((1 << i) | (1 << j), u.w + e * s + f * t, s, t);
                 }
             }
             let denom = f.dot(f);
             let a = -u.w.dot(f);
             if a > 0. && a < denom {
                 let t = a / denom;
-                consider(
-                    1 << i,
-                    Vertex {
-                        w: u.w + f * t,
-                        a: u.a + (p.a - u.a) * t,
-                    },
-                );
+                consider(1 << i, u.w + f * t, t, 0.);
             }
         }
-        consider(0, p);
+        consider(0, p.w, 0., 0.);
         if let Some(mask) = keep {
             let mut to = 0;
-            for i in 0..n {
+            for i in 0..N {
                 if mask & (1 << i) != 0 {
                     self.v[to] = self.v[i];
                     to += 1;
@@ -919,10 +942,12 @@ impl Simplex {
             self.v[to] = p;
             self.len = to + 1;
             self.nearest = closest;
+            self.score = score;
+            self.weights = weights;
         } else {
-            return None;
+            return false;
         }
-        Some(closest)
+        true
     }
 }
 
@@ -1246,7 +1271,6 @@ impl Pair {
         let mut simplex = Simplex::default();
         let mut lower = f64::NEG_INFINITY;
         let mut upper = f64::INFINITY;
-        let mut point = Vec3::ZERO;
         for _ in 0..48 {
             let p = self.vertex(axis);
             let projection = -p.w.dot(axis);
@@ -1259,13 +1283,14 @@ impl Pair {
             }
             // An unchanged simplex gives exactly the same search direction.
             // This vertex has already contributed its supporting plane.
-            let Some(near) = simplex.push(p) else { break };
-            upper = near.w.len();
-            point = near.a - near.w * 0.5;
+            if !simplex.push(p) {
+                break;
+            }
+            upper = simplex.score.sqrt();
             if upper <= TOL || upper - lower <= TOL * 0.02 {
                 break;
             }
-            axis = near.w * (-1. / upper);
+            axis = simplex.nearest * (-1. / upper);
         }
         if upper <= TOL && lower <= 0. {
             // Existing overlaps need a stable face normal even if their
@@ -1304,7 +1329,7 @@ impl Pair {
             lower,
             upper,
             normal,
-            point,
+            point: simplex.point(),
         }
     }
 }
