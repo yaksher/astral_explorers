@@ -63,7 +63,10 @@ impl Terrain {
     }
 
     pub(crate) fn levels(&self, body: Body, up: Vec3, time: f64) -> Levels {
-        let fixed = body.rotation().carry(up, -time);
+        self.fixed_levels(body, body.rotation().carry(up, -time))
+    }
+
+    pub(crate) fn fixed_levels(&self, body: Body, fixed: Vec3) -> Levels {
         if body == Body::Vale && self.flat_apron(fixed, 0.) {
             return Levels {
                 height: 0.,
@@ -81,9 +84,11 @@ impl Terrain {
     // least 0.42 - 300/68000 - sum(HILLS scales)/120000 > 0.22,
     // so the full field also rules out water. Check the entire edited
     // region, including a cut with its center outside the apron.
-    fn flat_apron(&self, fixed: Vec3, guard: f64) -> bool {
+    pub(crate) fn flat_apron(&self, fixed: Vec3, guard: f64) -> bool {
         let d = fixed - Vec3::Y;
-        d.dot(d) < ((APRON - guard) / Body::Vale.radius()).powi(2) && !self.apron_edited()
+        guard < APRON
+            && d.dot(d) < ((APRON - guard) / Body::Vale.radius()).powi(2)
+            && !self.apron_edited()
     }
 
     pub fn survey(&self, body: Body, up: Vec3, time: f64) -> Survey {

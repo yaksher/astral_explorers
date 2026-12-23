@@ -277,7 +277,7 @@ fn contact_range(radius: f64) -> f64 {
 // < 3.2 for relief, plus < 2.1 and < 4.4 for coast and apron blends.
 // On Lune allow eight crater contributions at each of five scales.
 // Separate the ground-height bound from changes in the footprint.
-fn terrain_slope(body: Body) -> f64 {
+pub(super) fn terrain_slope(body: Body) -> f64 {
     match body {
         Body::Vale => 10.,
         _ => 50.,

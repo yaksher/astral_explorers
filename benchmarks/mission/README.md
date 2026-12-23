@@ -105,6 +105,10 @@ Models 21 and 22 use [block elimination](../encounters/README.md#direct-structur
 
 Models 23 and 24 give recurring projection misses and grazing contacts shorter follow-up steps. The timing can change later wreck motion. Against `fdd36f5`, only the model IDs and checksums changed in the five recordings. All 22 contact groups matched exactly. The full run reproduced 80 schedules with 112 pre-event restores. See the [wider release sweep](../encounters/README.md#repeated-short-contacts-during-breakup).
 
+### Terrain shadows for heat pulses
+
+Models 25 and 26 account for terrain visibility during a pulse. The five recordings fit no emitters. Compared with `2bbedea`, their model IDs and checksums changed and all 22 contact groups matched. The [beam checks](../../tracker/44.md#terrain-shadows-for-heat-pulses) cover a timed crossing and a changing landscape.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through

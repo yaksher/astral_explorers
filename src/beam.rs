@@ -4,6 +4,10 @@
 use super::{Body, Flight, Status, Vec3, ground, intercraft::placed};
 use crate::encounter::Piece;
 
+#[path = "beam_ground.rs"]
+mod beam_ground;
+use beam_ground::{Landscape, Shade};
+
 const RANGE: f64 = 500.;
 const DURATION: f64 = 1.;
 
@@ -48,6 +52,7 @@ pub(super) struct Surface {
 struct Cast<'a> {
     ray: Ray,
     surfaces: &'a [Surface],
+    landscape: Option<Landscape<'a>>,
     length: f64,
 }
 
@@ -97,11 +102,21 @@ impl Cast<'_> {
             };
             far = far.min(bound);
         }
-        (
-            first.flatten(),
-            near,
-            first.is_none() || far.is_finite() && far <= next,
-        )
+        let certain = first.is_none() || far.is_finite() && far <= next;
+        let target = first.flatten();
+        // During flight only a possible receiver needs a terrain test.
+        // At the accepted pose also clip beams aimed into empty space.
+        if let Some(field) = &self.landscape
+            && (half == 0. || (certain && target.is_some()))
+        {
+            let end = if half == 0. { near } else { far };
+            match field.cast(t, half, self.ray, (origin, axis), near, end) {
+                Shade::Blocked(depth) => return (None, depth, true),
+                Shade::Uncertain => return (target, near, false),
+                Shade::Clear => {}
+            }
+        }
+        (target, near, certain)
     }
 
     fn change(&self, start: f64, end: f64, window: &mut Window) -> Option<f64> {
@@ -215,7 +230,13 @@ impl Flight {
         })
     }
 
-    fn cast<'a>(&self, source: Target, ray: Ray, dt: f64, out: &'a mut Vec<Surface>) -> Cast<'a> {
+    fn cast<'a>(
+        &'a self,
+        source: Target,
+        ray: Ray,
+        dt: f64,
+        out: &'a mut Vec<Surface>,
+    ) -> Cast<'a> {
         let ship = self.ship(source.body).unwrap();
         let offset = ray.offset.len();
         let turn = ray.spin.len();
@@ -300,6 +321,7 @@ impl Flight {
         Cast {
             ray,
             surfaces: out,
+            landscape: Landscape::new(ship, &self.terrain, ray, dt),
             length: RANGE,
         }
     }
@@ -416,6 +438,7 @@ mod tests {
             let cast = Cast {
                 ray: emitter,
                 surfaces: &surfaces,
+                landscape: None,
                 length: 20.,
             };
             let (hit, dt) = cast.interval(1. - time);
@@ -438,11 +461,113 @@ mod tests {
         let cast = Cast {
             ray: emitter,
             surfaces: &surfaces,
+            landscape: None,
             length: 20.,
         };
         let (hit, t) = cast.interval(1.);
         assert_eq!(hit.unwrap().body, 0);
         assert!((t - 0.1_f64.acos() / std::f64::consts::PI).abs() < 5e-7);
+    }
+
+    #[test]
+    fn t06_beam_terrain_opens_after_excavation() {
+        // Put two vehicles in separate pits. A third cut connects them.
+        let body = Body::Lune;
+        let time = 5200.;
+        let primary = body.center(time);
+        let rotation = body.rotation();
+        let mut f = orbit();
+        f.body = body;
+        f.time = time;
+        f.emitters[0].until = time + DURATION;
+        let mut terrain = crate::terrain::Terrain::default();
+        let up = Vec3::Y * (-1.);
+        let radius = body.radius() + terrain.height(body, up, 0.) - 2.;
+        let site = |x| up * radius + Vec3::X * x;
+        for x in [-24., 24.] {
+            terrain.excavate(body, site(x), 20., 5.).unwrap();
+        }
+        // Align the firing face with the eastward tangent, the stack
+        // with the polar axis. Both sites rotate with the terrain.
+        let original = f.attitude.basis;
+        let side = f.muzzle(f.emitters[0].member).unwrap().0.axis;
+        let carry = |v: Vec3| {
+            rotation.carry(
+                Vec3::new(
+                    v.dot(side),
+                    v.dot(original.nose.cross(side)),
+                    v.dot(original.nose),
+                ),
+                time,
+            )
+        };
+        f.attitude.basis.nose = carry(original.nose);
+        f.attitude.basis.right = carry(original.right);
+        f.set_sas(false);
+        let ray = f.muzzle(f.emitters[0].member).unwrap().0;
+        let place = |s: &mut Flight, local| {
+            s.time = time;
+            s.pos = primary.r + local;
+            s.vel = primary.v + body.surface_velocity(local);
+        };
+        place(&mut f, rotation.carry(site(-24.), time) - ray.offset);
+        let mut probe = Flight::try_new(&Craft::decode("KSP7 0 Pa").unwrap()).unwrap();
+        probe.orbit_test_at(body);
+        place(&mut probe, rotation.carry(site(24.), time));
+        f.companions.push(probe);
+        f.set_terrain(terrain.clone());
+        let mut open = f.clone();
+        terrain.excavate(body, site(0.), 32., 6.).unwrap();
+        open.set_terrain(terrain);
+        for s in [&mut f, &mut open] {
+            s.step(CONTROL_DT);
+        }
+        let beam = f.beams().next().unwrap();
+        let p = beam.end - body.position(f.time);
+        let clearance = p.len() - body.radius() - f.terrain.height(body, p.normalized(), f.time);
+        let clear = open.beams().next().unwrap();
+        assert!((10. ..21.).contains(&(beam.end - beam.start).len()) && clearance.abs() < 0.002);
+        assert!((47. ..48.).contains(&(clear.end - clear.start).len()));
+        assert!(f.companions[0].part_heat(0).unwrap().kelvin <= 288.);
+        assert!(open.companions[0].part_heat(0).unwrap().kelvin > 330.);
+    }
+
+    #[test]
+    fn t06_beam_terrain_crossing_retimes_the_pulse() {
+        // A shared descent brings the front of the receiver behind the
+        // launch plain halfway through this interval. The ground must
+        // truncate the light even though the two shapes move together.
+        let mut f = Flight::try_new(&Craft::decode("KSP7 0 Pa").unwrap()).unwrap();
+        f.launch();
+        let up = (Vec3::Y * Body::Vale.radius() + Vec3::Z * 180.).normalized();
+        let speed = 120.;
+        let height = 20. - 0.625 + 0.5 * CONTROL_DT * speed;
+        f.pos = up * (Body::Vale.radius() + height);
+        f.vel = up * (-speed);
+        let mut b = f.clone();
+        b.pos = f.pos - up * 20.;
+        f.attitude.basis.right = Vec3::X;
+        f.attitude.basis.nose = up.cross(Vec3::X);
+        b.attitude.basis = f.attitude.basis;
+        f.companions.push(b);
+        let ray = Ray {
+            offset: Vec3::ZERO,
+            axis: up * (-1.),
+            spin: Vec3::ZERO,
+        };
+        let mut surfaces = Vec::new();
+        let cast = f.cast(
+            Target { body: 0, member: 0 },
+            ray,
+            CONTROL_DT,
+            &mut surfaces,
+        );
+        let (hit, t) = cast.interval(CONTROL_DT);
+        assert!(hit.is_some());
+        assert!((t - 0.5 * CONTROL_DT).abs() < 5e-7, "time {t}");
+        let (hit, distance, _) = cast.visible(CONTROL_DT, 0.);
+        assert_eq!(hit, None);
+        assert!((distance - (height - speed * CONTROL_DT)).abs() < 1e-7);
     }
 
     #[test]
