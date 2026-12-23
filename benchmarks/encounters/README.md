@@ -451,3 +451,19 @@ In the steered, unpowered release at 90, the sum of moving fragment counts over 
 A point already meeting its normal velocity target with zero accumulated impulse has no friction budget. It can skip both projections for that pass. Each following pass still checks it. Keep the full update for a previously loaded point so it can return the impulse. [Terrain](../../src/contact.rs) selects the rigid calculation once per support solve if the vibration field is absent. [Pairs](../../src/intercraft.rs) can use the rigid projection when neither field is active and the relative drive velocity is zero.
 
 On the expanded planetary catalogue at `43e2cff`, seven alternating M3 Max rounds reduced the median eight-run CPU time from 1,128.7 to 1,095.6 ms. All seven paired totals decreased. Across the full `--trace --all` and `--trace --scale 60` sweep all 151,200 digests were identical. The largest ticks in the steered, powered crashes at 90, 100 and 120 still exceeded 5 ms, as did the unpowered straight four-booster run at 60.
+
+## Unchanged contact simplex
+
+A separating plane contributes its lower bound before the [distance solver](../../src/encounter.rs) tries to improve the closest point. If no feature containing the new vertex improves it, the retained simplex, witness and next search direction are unchanged. Repeating that support query cannot tighten either bound. Stop there and keep the same treatment of ambiguous gaps. Inline the two support functions in this loop.
+
+Run `cargo build --frozen --release --example wreck_perf` on both versions. Alternate their order for three rounds of `--cpu --scale 60`, `--cpu 90`, `--cpu 100` and `--cpu 120`. Each row shows the median of the per-run maximum thread CPU times on M3 Max. The slowest tick for each case stayed the same.
+
+| Release and controls | Boosters | Tick | Before at `3070fd0` (ms) | After (ms) |
+|---|---:|---:|---:|---:|
+| 60, unpowered, straight | 4 | 186 | 5.723 | 4.788 |
+| 60, powered, straight | 8 | 209 | 4.649 | 4.329 |
+| 90, powered, steered | 2 | 398 | 6.057 | 5.757 |
+| 100, powered, steered | 2 | 367 | 5.832 | 5.495 |
+| 120, powered, steered | 2 | 407 | 6.729 | 6.122 |
+
+Median total CPU time for the 36 runs went from 6,582 to 6,483 ms. Two rounds were faster and one slower. The two [trace commands](#measuring-crash-ticks) still match across the full 168 histories.

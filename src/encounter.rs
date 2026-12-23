@@ -361,6 +361,7 @@ impl Piece {
 
     /// Extreme point along a unit direction. Return face centers on a
     /// tie to avoid introducing gratuitous torques at flat interfaces.
+    #[inline(always)]
     pub(crate) fn support(self, d: Vec3) -> Vec3 {
         let edge = |v: f64, half: f64| {
             if v.abs() < 1e-14 {
@@ -691,6 +692,7 @@ impl Pair {
         .hit(first, self.delta + v * first)
     }
 
+    #[inline(always)]
     fn vertex(self, n: Vec3) -> Vertex {
         let a = self.a.support(n);
         Vertex {
@@ -743,13 +745,13 @@ struct Simplex {
 }
 
 impl Simplex {
-    fn push(&mut self, p: Vertex) -> Vertex {
+    fn push(&mut self, p: Vertex) -> Option<Vertex> {
         let n = self.len;
         if n == 0 {
             self.v[0] = p;
             self.len = 1;
             self.nearest = p;
-            return p;
+            return Some(p);
         }
         // A tetrahedron containing the origin is a terminal witness.
         // Otherwise the nearest feature still needs at most three points.
@@ -763,10 +765,10 @@ impl Simplex {
                 let t = rhs.dot(g.cross(e)) / det;
                 let h = rhs.dot(e.cross(f)) / det;
                 if s >= 0. && t >= 0. && h >= 0. && s + t + h <= 1. {
-                    return Vertex {
+                    return Some(Vertex {
                         w: Vec3::ZERO,
                         a: u.a + (v.a - u.a) * s + (w.a - u.a) * t + (p.a - u.a) * h,
-                    };
+                    });
                 }
             }
         }
@@ -831,8 +833,10 @@ impl Simplex {
             self.v[to] = p;
             self.len = to + 1;
             self.nearest = closest;
+        } else {
+            return None;
         }
-        closest
+        Some(closest)
     }
 }
 
@@ -1095,7 +1099,9 @@ impl Pair {
             if lower > stop_above || upper - lower <= TOL * 0.02 {
                 break;
             }
-            let near = simplex.push(p);
+            // An unchanged simplex gives exactly the same search direction.
+            // This vertex has already contributed its supporting plane.
+            let Some(near) = simplex.push(p) else { break };
             upper = near.w.len();
             point = near.a - near.w * 0.5;
             if upper <= TOL || upper - lower <= TOL * 0.02 {
