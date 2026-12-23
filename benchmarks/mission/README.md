@@ -189,6 +189,10 @@ Models 63 and 64 allow a fixed building edge to support a round cap along its cl
 
 Models 65 and 66 transfer impulse along the moving contact line and follow a partly engaged cap as it turns. Oblique rendezvous can exchange spin over a finite pulse. The five recordings retain their original commands and all 57 contact groups.
 
+### Resolving tiny gaps between tilted rims
+
+Models 67 and 68 refine a separating plane when the distance range would stall a near-grazing sweep. The five input streams and 57 recorded contact groups are unchanged. All 80 schedules and 112 restores agreed.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through

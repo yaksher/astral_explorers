@@ -862,6 +862,7 @@ pub enum Sweep {
 
 const CAP_ALIGNMENT: f64 = 1. - 1e-6;
 pub(crate) const TOL: f64 = 5e-8;
+const ROUNDING: f64 = TOL * 0.01;
 pub(crate) const LINK_SKIN: f64 = 2e-9;
 pub(crate) const GRAZE_GAP: f64 = 1e-6;
 
@@ -1406,6 +1407,72 @@ impl Pair {
         })
     }
 
+    // The tangent of each supporting rim spans one direction of
+    // the gap Hessian. Use the local curvature to refine a plane,
+    // accepting only the ordinary upper/lower distance certificate.
+    fn rims(self, mut n: Vec3, mut p: Vertex) -> Option<Gap> {
+        let tangent = |piece: Piece, axis_n: Vec3| {
+            let Form::Taper {
+                axis,
+                half,
+                base,
+                top,
+            } = piece.form
+            else {
+                return None;
+            };
+            let v = axis.cross(axis_n);
+            let len = v.len();
+            let slope = 2. * half * axis_n.dot(axis) + (top - base) * len;
+            if len < 1e-4 || slope.abs() < 1e-8 {
+                return None;
+            }
+            let r = if slope > 0. { top } else { base };
+            if r == 0. {
+                return None;
+            }
+            Some((v * len.recip(), r / len))
+        };
+        for _ in 0..6 {
+            let (a, u) = tangent(self.a, n)?;
+            let (b, v) = tangent(self.b, n * (-1.))?;
+            let y = n.cross(a);
+            let c = b.dot(a);
+            let s = b.dot(y);
+            let gap = -p.w.dot(n);
+            // In the tangent basis (a, y), the derivative of the
+            // projected support is gap I + u a a^T + v b b^T.
+            // Solve against the tangential separation. Neither the
+            // fit nor the choice of rims constitutes a distance proof.
+            let x0 = u + v * c * c + gap;
+            let xy = v * c * s;
+            let y0 = v * s * s + gap;
+            let det = u * v * s * s + gap * (u + v + gap);
+            if x0 <= 0. || det <= 1e-8 * u * v {
+                return None;
+            }
+            let r = -p.w.dot(a);
+            let t = -p.w.dot(y);
+            let delta = (a * (r * y0 - t * xy) + y * (t * x0 - r * xy)) * det.recip();
+            if delta.dot(delta) > 0.01 {
+                return None;
+            }
+            n = (n + delta).normalized();
+            p = self.vertex(n);
+            let lower = -p.w.dot(n);
+            let upper = p.w.len();
+            if lower > 0. && upper - lower <= TOL * 0.02 {
+                return Some(Gap {
+                    lower: lower.min(upper),
+                    upper,
+                    normal: n,
+                    point: p.a - p.w * 0.5,
+                });
+            }
+        }
+        None
+    }
+
     fn interval(self, hint: Option<Vec3>, stop_above: f64) -> Gap {
         if let Form::Sphere(r) = self.a.form {
             let (distance, out) = self.b.nearest(self.a.offset - self.delta);
@@ -1502,6 +1569,16 @@ impl Pair {
                 break;
             }
             axis = simplex.nearest * (-1. / upper);
+        }
+        // Near a grazing rim the simplex can still span zero after
+        // 48 supports, even on a stationary sweep. Refine only a
+        // bracket too wide to prove either safe progress or contact.
+        if lower <= ROUNDING
+            && upper > GRAZE_GAP
+            && lower <= stop_above
+            && let Some(gap) = self.rims(normal, self.vertex(normal))
+        {
+            return gap;
         }
         if upper <= TOL && lower <= 0. {
             // Existing overlaps need a stable face normal even if their
@@ -1880,7 +1957,6 @@ fn advance_convex(
         if gap.upper <= skin || (gap.lower <= skin && gap.upper <= TOL) {
             return pair.witness(gap).hit(t, pair.delta);
         }
-        const ROUNDING: f64 = TOL * 0.01;
         let closing = reach - gap.normal.dot(v);
         if gap.lower <= ROUNDING {
             // A strictly positive support interval can still certify
@@ -2322,6 +2398,54 @@ mod tests {
                 }
                 assert!(points.next().is_none());
             }
+        }
+    }
+
+    #[test]
+    fn tilted_rims_do_not_block_time_in_a_real_gap() {
+        // Release 135, one booster, powered turn. Both 1.7 m rims
+        // meet at an oblique angle. The simplex alone gave an interval
+        // from -91 to +1172 nm on a shrinking sweep.
+        let a = Path {
+            piece: Piece::tapered(
+                Vec3::ZERO,
+                Vec3::new(0.9451808598211932, -0.10595888905562893, 0.3088783839276669),
+                0.800000011920929,
+                1.7000000476837158,
+                1.3250000476837158,
+            ),
+            ..path(0., 0., 1.)
+        };
+        let b = Path {
+            piece: Piece::tapered(
+                Vec3::ZERO,
+                Vec3::new(0.9494881607518971, 0.017653760250415065, 0.3133058846255538),
+                5.800000190734863,
+                1.7000000476837158,
+                1.7000000476837158,
+            ),
+            center: Vec3::new(
+                -3.33649231347772,
+                0.0001033637672662735,
+                -1.0819361142118769,
+            ),
+            ..a
+        };
+        for (x, y) in [(a, b), (b, a)] {
+            let pair = Pair {
+                a: x.piece,
+                b: y.piece,
+                delta: y.center - x.center,
+            };
+            let g = pair.gap(None);
+            assert!((219e-9..221e-9).contains(&g.lower) && g.upper - g.lower < 1.1e-9);
+            assert!(matches!(sweep(x, y, 1e-6), Sweep::Clear));
+            let incoming = Path {
+                velocity: g.normal * (-1.),
+                ..y
+            };
+            let hit = check(sweep(x, incoming, 1e-6), 2.2e-7, 1.);
+            assert!((1.6e-7..2.3e-7).contains(&hit.time));
         }
     }
 
