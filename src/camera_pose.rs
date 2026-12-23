@@ -12,6 +12,7 @@ impl Follow {
             Self::Orbital => 3,
             Self::Chase => 4,
             Self::Locked => 5,
+            Self::Cabin => 6,
         });
     }
     fn read(input: &mut Input<'_>) -> Option<Self> {
@@ -22,6 +23,7 @@ impl Follow {
             Self::Orbital,
             Self::Chase,
             Self::Locked,
+            Self::Cabin,
         ]
         .get(input.byte()? as usize)
         .copied()

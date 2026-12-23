@@ -380,6 +380,10 @@ impl Interval {
 }
 
 impl Routing {
+    pub(crate) fn set_dry_mass(&mut self, id: usize, kg: f64) {
+        self.sites[id].dry = kg;
+    }
+
     pub(super) fn new(c: &Craft, geometry: &[Instance], cut: &[usize], event: &[usize]) -> Self {
         let mut routes = Self::default();
         // Stack decouplers separate feed networks. Every closed radial

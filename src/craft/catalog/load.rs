@@ -149,8 +149,8 @@ impl Catalogue {
     }
 
     fn index(specs: Vec<Spec>, stock_crc: u32, local_crc: u32) -> Result<Self, String> {
-        if specs.len() > u16::MAX as usize {
-            return Err("expected at most 65535 parts".into());
+        if specs.len() >= u16::MAX as usize {
+            return Err("expected at most 65534 parts".into());
         }
         let mut specs = specs
             .into_iter()
@@ -196,6 +196,11 @@ impl Catalogue {
             .into_iter()
             .map(|code| by_code[code].unwrap())
             .collect();
+        // The suit participates in ordinary single-part vehicle physics.
+        // Keep it outside both editor tiles and saved-design lookup.
+        let suit: Spec = toml::from_str(include_str!("../../../content/suit.toml"))
+            .map_err(|e| e.to_string())?;
+        specs.push(suit.checked()?);
         Ok(Self {
             specs: specs.into(),
             by_code: by_code.into(),
@@ -315,7 +320,9 @@ kind = "Structure"
         let first = load().unwrap();
         let expected = dir.canonicalize().unwrap().join("example.thumb");
         assert_eq!(
-            first.specs.last().unwrap().thumbnail.as_ref(),
+            first.specs[first.by_code[65535].unwrap().0.get() as usize - 1]
+                .thumbnail
+                .as_ref(),
             expected.to_str().unwrap()
         );
         for bad in ["../outside.thumb", "/tmp/outside.thumb", "sample.aem"] {

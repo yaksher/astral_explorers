@@ -1,0 +1,13 @@
+# The complete suited Yaktoron. This mass is included in the occupied pod.
+# Internal flight hardware only, never an assembly tile or a KSP7 part.
+name = "Yaktoron"
+code = 65535
+label = "EVA"
+title = "Yaktoron pressure suit"
+kind = "Personal spacecraft"
+profile = { shape = "module" }
+height = 1.36
+width = 0.76
+dry = 80
+impact = 1200
+heat_limit = 420

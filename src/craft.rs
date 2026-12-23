@@ -199,6 +199,13 @@ impl Report {
 }
 
 impl Craft {
+    pub(crate) fn suit() -> Self {
+        Self {
+            stack: vec![Piece::new(Part::suit())],
+            ..Self::empty()
+        }
+    }
+
     pub const fn empty() -> Self {
         Self {
             stack: Vec::new(),

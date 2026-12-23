@@ -88,7 +88,7 @@ impl Flight {
             }
             let s = v.part.spec();
             e.seats += u32::from(s.crew);
-            e.control |= s.crew > 0 && !s.cabin;
+            e.control |= self.crew.pod == Some(id) && self.crew.outside.is_none();
             e.probes += usize::from(s.probe);
             e.idle += s.drain;
             if s.capacity > 0. {

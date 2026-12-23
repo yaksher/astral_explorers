@@ -1,4 +1,4 @@
-//! KFS v4 checks the replayed boundary against the original writer.
+//! KFS v5 checks the replayed boundary against the original writer.
 //! A mismatch rejects the whole restore. No value here is injected into
 //! the simulation. Hidden state (including solver history) comes from KMR.
 use crate::view_bytes::Output;
@@ -241,6 +241,26 @@ pub(super) fn observed(run: &Run) -> Vec<u8> {
                 d.engine_output(i),
             );
         }
+    }
+    // A pilot outside the craft adds a suit and its controller to the boundary.
+    if let Some(eva) = f.eva() {
+        out.0.extend(b"EVA");
+        out.byte(eva.motion as u8);
+        for v in [eva.feet, eva.velocity, eva.facing, eva.thrust] {
+            out.vector(v);
+        }
+        out.number(eva.stride);
+        out.byte(u8::from(eva.moving));
+        let suit = f.suit().unwrap();
+        out.number(suit.mass());
+        dynamics(
+            &mut out,
+            suit.sample(),
+            suit.coast_epoch(),
+            suit.right(),
+            suit.direction(),
+            suit.angular_momentum(),
+        );
     }
     out.0.extend(f.terrain().encode());
     out.0

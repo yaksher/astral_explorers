@@ -681,6 +681,18 @@ reuse_clone!(Structure {
 });
 
 impl Structure {
+    pub(crate) fn set_dry_mass(&mut self, id: usize, kg: f64) {
+        for stack in std::sync::Arc::make_mut(&mut self.stacks) {
+            if let Some(member) = stack.members.iter_mut().find(|m| m.id == id) {
+                member.dry = kg;
+                stack.dry = Moments::default();
+                for member in &stack.members {
+                    stack.dry.add(member, member.dry);
+                }
+            }
+        }
+    }
+
     pub(crate) fn poses(&self) -> &[Deflection] {
         &self.pose
     }

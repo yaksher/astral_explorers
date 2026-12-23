@@ -12,6 +12,8 @@ use astral_explorers::{
 use std::f32::consts::TAU;
 #[path = "canopy.rs"]
 mod canopy;
+#[path = "crew_scene.rs"]
+mod crew_scene;
 #[path = "effects.rs"]
 mod effects;
 pub(crate) use effects::Effects;
@@ -51,6 +53,23 @@ impl DebrisMesh {
     }
 }
 
+#[derive(Default, PartialEq)]
+struct Configuration {
+    deployed: bool,
+    deck: bool,
+    cockpit: Option<usize>,
+}
+
+impl Configuration {
+    fn bay(deployed: bool) -> Self {
+        Self {
+            deployed,
+            deck: true,
+            cockpit: None,
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct Model {
     track: Option<vehicle::rover::Parts>,
@@ -59,6 +78,7 @@ pub struct Model {
     pub opaque_count: usize,
     pub active_count: usize,
     canopy: std::ops::Range<u32>,
+    rig: Option<vehicle::yaktoron::Rig>,
     debris: Vec<DebrisMesh>,
     pub draws: Vec<DebrisDraw>,
     // Pose blocks for the pilot followed by visible fragments. Keep
@@ -70,8 +90,7 @@ pub struct Model {
     damage: Vec<u8>,
     outputs: Vec<Plume>,
     pick_count: usize,
-    deployed: bool,
-    deck: bool,
+    configuration: Configuration,
     last_pick: Option<(Vec3, Vec3, Option<usize>)>,
 }
 /// A hot rigid assembly also needs a per-member table. Use the unused
@@ -136,8 +155,7 @@ impl Model {
     fn update(
         &mut self,
         instances: &[Instance],
-        deployed: bool,
-        deck: bool,
+        configuration: Configuration,
         damage: &[u8],
         outputs: &[Plume],
         debris: &[Debris],
@@ -148,8 +166,7 @@ impl Model {
         if self.track.take().is_none()
             && self.revision != 0
             && self.instances == instances
-            && self.deployed == deployed
-            && self.deck == deck
+            && self.configuration == configuration
             && self.damage == damage
             && self.outputs == outputs
             && self.debris.len() == debris.len()
@@ -167,10 +184,15 @@ impl Model {
         self.damage.extend_from_slice(damage);
         self.outputs.clear();
         self.outputs.extend_from_slice(outputs);
-        self.deployed = deployed;
-        self.deck = deck;
+        let Configuration {
+            deployed,
+            deck,
+            cockpit,
+        } = configuration;
+        self.configuration = configuration;
         self.last_pick = None;
         self.canopy = 0..0;
+        self.rig = None;
         self.revision += 1;
         self.mesh.imports.prepare(
             instances
@@ -178,7 +200,7 @@ impl Model {
                 .chain(debris.iter().flat_map(|d| d.instances()))
                 .map(|i| i.part.spec().model.as_ref()),
         );
-        vehicle::build(&mut self.mesh, instances, deployed, damage);
+        vehicle::build(&mut self.mesh, instances, deployed, damage, cockpit);
         // Pick only physical hardware. The deck and exhaust aren't editable.
         self.pick_count = self.mesh.indices.len();
         if deck {
@@ -243,8 +265,11 @@ impl Model {
         };
         self.update(
             instances,
-            false,
-            deck,
+            Configuration {
+                deployed: false,
+                deck,
+                cockpit: f.pilot_slot(),
+            },
             f.impact_damage(),
             &outputs[..count],
             f.debris(),
@@ -608,7 +633,8 @@ impl BayView {
         gear_down: bool,
     ) -> Camera {
         let cam = self.camera(bay, orbit);
-        g.f.model.update(instances, gear_down, true, &[], &[], &[]);
+        g.f.model
+            .update(instances, Configuration::bay(gear_down), &[], &[], &[]);
         let s = &mut g.f.scene;
         s[42] = self.tip.y as f32;
         put(s, 39, Vec3::new(-0.43, 0.72, 0.62).normalized());
@@ -756,6 +782,7 @@ pub fn pilot_scene(
             pose,
         });
     }
+    crew_scene::draw(&mut g.f.model, &cam, f);
     s[12] = (radial.len() - f.body.radius()).max(0.1) as f32;
     s[10] = f32::from(crate::landscape::terrain_key(f.body));
     s[14..18].copy_from_slice(&f.fin_angles());
@@ -870,6 +897,81 @@ mod tests {
     }
 
     #[test]
+    fn astronaut_walk_animates_four_hands_and_boarding_closes_the_pane() {
+        use astral_explorers::{
+            pilot::{Command, Sticks},
+            recording::Start,
+        };
+
+        let input = crate::platform::test_input();
+        let mut frame = crate::platform::Frame::default();
+        let mut camera = FlightCamera::default();
+        let mut run = Start::Boarding.run(&Craft::default()).unwrap();
+        let mut draw = |f: &Flight, frame: &mut crate::platform::Frame| {
+            let mut g = Canvas::new(frame, &input);
+            pilot(
+                &mut g,
+                rect(0., 77., 1340., 520.),
+                &mut camera,
+                f.display_group(),
+                f,
+            );
+            let model = &frame.model;
+            let rig = model.rig.as_ref().unwrap();
+            let count = |start| model.draws.iter().filter(|d| d.first == start).count();
+            assert_eq!(count(rig.glove.start), 2);
+            assert_eq!(count(rig.knuckle.start), 2);
+            assert_eq!(count(rig.antenna.start), 2);
+            assert_eq!(count(rig.boot.start), 2);
+            assert_eq!(count(rig.bridge.start), usize::from(f.eva().is_some()));
+            assert_eq!(count(rig.pane.start), usize::from(f.eva().is_none()));
+            assert!(
+                model
+                    .draws
+                    .iter()
+                    .all(|d| d.pose.iter().all(|x| x.is_finite())
+                        && (d.first + d.count) as usize <= model.mesh.indices.len())
+            );
+            model
+                .draws
+                .iter()
+                .find(|d| d.first == rig.knuckle.start)
+                .unwrap()
+                .pose
+        };
+        let rest = draw(&run.sim, &mut frame);
+        let revision = frame.model.revision;
+        run.command(Command::Sticks(Sticks {
+            pitch: -1,
+            ..Default::default()
+        }));
+        for _ in 0..12 {
+            run.tick();
+        }
+        assert_ne!(rest, draw(&run.sim, &mut frame));
+        assert_eq!(frame.model.revision, revision);
+        for _ in 0..180 {
+            run.tick();
+        }
+        run.command(Command::Board);
+        assert!(run.sim.eva().is_none());
+        draw(&run.sim, &mut frame);
+        assert_eq!(frame.model.revision, revision);
+        let model = &frame.model;
+        assert_eq!(
+            model.draws.last().unwrap().first,
+            model.rig.as_ref().unwrap().pane.start
+        );
+        assert!(
+            model.mesh.vertices.iter().all(|v| v
+                .pos
+                .iter()
+                .chain(&v.normal)
+                .all(|x| x.is_finite()))
+        );
+    }
+
+    #[test]
     fn released_stage_moves_without_rebuilding_the_hulls() {
         let mut f = Flight::try_new(&Craft::default()).unwrap();
         f.launch();
@@ -891,7 +993,7 @@ mod tests {
         f.set_throttle(1.);
         draw(&f, &mut frame);
         // At the instant of release both meshes still share one origin.
-        let [piece] = frame.model.draws.as_slice() else {
+        let Some(piece) = frame.model.draws.first() else {
             panic!("missing stage")
         };
         assert_eq!(piece.first as usize, frame.model.active_count);
@@ -905,7 +1007,7 @@ mod tests {
         );
         assert_eq!(
             (piece.first + piece.count) as usize,
-            frame.model.mesh.indices.len()
+            frame.model.rig.as_ref().unwrap().body.start as usize
         );
         assert_eq!(piece.pose, frame.scene[56..68]);
         let plumes = &frame.model.debris[0].exhaust;
@@ -1063,16 +1165,22 @@ mod tests {
         let ring = craft.attach(Part::Booster, 0, 90, 0, 2).unwrap();
         let report = craft.check();
         let mut model = Model::default();
-        model.update(report.instances(), false, true, &[], &[], &[]);
+        model.update(report.instances(), Configuration::bay(false), &[], &[], &[]);
         let revision = model.revision;
         for side in [-1., 1.] {
             let origin = Vec3::new(side * 10., -2.9, 0.);
             assert_eq!(model.hit(origin, Vec3::X * -side), Some(ring));
         }
-        model.update(report.instances(), false, true, &[], &[], &[]);
+        model.update(report.instances(), Configuration::bay(false), &[], &[], &[]);
         assert_eq!(model.revision, revision);
         for _ in 0..2 {
-            model.update(report.instances(), false, true, &[0, 100, 0], &[], &[]);
+            model.update(
+                report.instances(),
+                Configuration::bay(false),
+                &[0, 100, 0],
+                &[],
+                &[],
+            );
         }
         assert_eq!(model.revision, revision + 1);
         let mut tail = [f32::INFINITY; 2];
@@ -1084,7 +1192,7 @@ mod tests {
         }
         assert!((tail[0] - tail[1] - Part::Booster.crush_depth()).abs() < 1e-5);
         let bare = craft.removed(ring).unwrap().check();
-        model.update(bare.instances(), false, true, &[], &[], &[]);
+        model.update(bare.instances(), Configuration::bay(false), &[], &[], &[]);
         assert_eq!(model.hit(Vec3::new(10., -2.9, 0.), Vec3::X * -1.), Some(0));
         assert_eq!(model.revision, revision + 2);
     }

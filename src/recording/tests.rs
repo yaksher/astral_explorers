@@ -41,6 +41,8 @@ fn same(a: &Run, b: &Run) {
     assert_eq!(a.hold(), b.hold());
     assert_eq!(a.throttle, b.throttle);
     assert_eq!(a.crew_strain(), b.crew_strain());
+    assert_eq!(a.eva(), b.eva());
+    assert_eq!(a.suit().map(|s| s.sample()), b.suit().map(|s| s.sample()));
     assert_eq!(a.stages().len(), b.stages().len());
     assert_eq!(a.mass(), b.mass());
     assert_eq!(a.collision_count, b.collision_count);
@@ -315,7 +317,7 @@ fn t09_reject_stale_units_corrupt_order_oversized_and_parked_ticks() {
     }
     let start = raw.len() - 4 - tape.edges.len();
     for (at, v, error) in [
-        (3, raw[3] ^ 1, Error::Format),
+        (3, raw[3] - 1, Error::Format),
         (4, b'c', Error::Model),
         (16, 30, Error::Model),
         (20, raw[20] ^ 1, Error::Model),
@@ -404,4 +406,121 @@ fn t09_restore_before_a_command_then_branch_at_the_same_boundary() {
     same(s.run(), a.run());
     same(a.run(), b.run());
     assert_eq!(a.branch().recording(), s.recording());
+}
+
+fn move_pilot(s: &mut Session, pitch: i8, yaw: i8, throttle: i8, ticks: usize) {
+    s.command(Command::Sticks(Sticks {
+        pitch,
+        yaw,
+        throttle,
+        ..Default::default()
+    }));
+    for _ in 0..ticks {
+        s.tick();
+    }
+    s.command(Command::Sticks(Sticks::default()));
+}
+
+#[test]
+fn astronaut_access_arm_climb_walk_and_board_replay() {
+    use crate::flight::astronaut::Motion;
+    let mut s = Session::new(Craft::default(), Start::Boarding).unwrap();
+    assert!(!s.run().sim.has_control());
+    s.command(Command::Board);
+    s.command(Command::Stage);
+    s.command(Command::Throttle(1.));
+    s.command(Command::Select(WarpMode::Physics, 3));
+    assert_eq!(s.run().warp(), Warp::REALTIME);
+    assert_eq!(s.run().sim.throttle, 0.);
+    assert_eq!(s.run().sim.status, crate::flight::Status::Pad);
+    move_pilot(&mut s, -1, 0, 0, 90);
+    assert!(!s.run().sim.can_board());
+    let mut s = restore(&s);
+    move_pilot(&mut s, -1, 0, 0, 110);
+    assert!(s.run().sim.can_board());
+    move_pilot(&mut s, 0, 0, -1, 60);
+    assert_eq!(s.run().sim.eva().unwrap().motion, Motion::Climbing);
+    assert!(!s.run().sim.can_board());
+    let mut s = restore(&s);
+    move_pilot(&mut s, 0, 0, -1, 1500);
+    assert_eq!(s.run().sim.eva().unwrap().motion, Motion::Walking);
+    move_pilot(&mut s, 1, 0, 0, 60);
+    let p = s.run().sim.eva().unwrap().feet;
+    assert!((p.len() - crate::flight::VALE_RADIUS).abs() < 1e-6);
+    move_pilot(&mut s, 0, 0, 1, 60);
+    assert_eq!(s.run().sim.eva().unwrap().motion, Motion::Walking);
+    move_pilot(&mut s, -1, 0, 0, 60);
+    move_pilot(&mut s, 0, 0, 1, 1500);
+    assert_eq!(s.run().sim.time, 0.);
+    assert!(s.run().sim.can_board());
+    s.command(Command::Board);
+    assert!(s.run().sim.eva().is_none() && s.run().sim.has_control());
+    assert!(s.run().sim.autopilot);
+    s.command(Command::Eva);
+    assert!(s.run().sim.can_board());
+    s.command(Command::Board);
+    s.command(Command::Stage);
+    s.tick();
+    assert!(s.run().sim.time > 0.);
+    restore(&s);
+}
+
+#[test]
+fn astronaut_orbit_jetpack_braking_pause_and_return() {
+    let mut s = Session::new(target(), Start::Orbit(Body::Vale)).unwrap();
+    s.command(Command::Select(WarpMode::Time, 4));
+    s.command(Command::Eva);
+    assert!(s.run().sim.can_board());
+    assert_eq!(s.run().warp(), Warp::REALTIME);
+    s.command(Command::Suspend(true));
+    s.command(Command::Board);
+    assert!(!s.run().running());
+    s.command(Command::Suspend(false));
+    let mut reference = s.clone();
+    move_pilot(&mut s, 1, 0, 0, 60);
+    s.command(Command::Board);
+    assert!(s.run().sim.eva().is_some());
+    s.command(Command::BrakeSuit);
+    move_pilot(&mut s, 0, 0, 0, 75);
+    let mut s = restore(&s);
+    let f = &s.run().sim;
+    let hatch = f.hatch().unwrap();
+    let suit = f.eva().unwrap();
+    assert!((suit.feet - hatch.sill).len() > 1.8);
+    assert!((suit.velocity - hatch.velocity).len() < 0.01);
+    move_pilot(&mut s, -1, 0, 0, 60);
+    s.command(Command::BrakeSuit);
+    move_pilot(&mut s, 0, 0, 0, 65);
+    assert!(s.run().sim.can_board());
+    for _ in 0..260 {
+        reference.tick();
+    }
+    assert_eq!(s.run().sim.sample(), reference.run().sim.sample());
+    assert_eq!(s.run().sim.coast_epoch(), reference.run().sim.coast_epoch());
+    s.command(Command::Grip);
+    s.tick();
+    assert_eq!(
+        s.run().sim.eva().unwrap().motion,
+        crate::flight::astronaut::Motion::Gripping
+    );
+    s.command(Command::Grip);
+    assert_eq!(s.run().sim.ships().count(), 2);
+    s.command(Command::Board);
+    assert!(s.run().sim.has_control() && s.run().sim.eva().is_none());
+    assert_eq!(s.run().sim.ships().count(), 1);
+    restore(&s);
+}
+
+#[test]
+fn astronaut_absent_on_uncrewed_rigs() {
+    let mut probe = Session::new(Craft::decode("KSP7 0 PaBaDa").unwrap(), Start::Boarding).unwrap();
+    probe.command(Command::Eva);
+    assert!(probe.run().sim.hatch().is_none() && probe.run().sim.has_control());
+    let mut s = Session::new(Craft::decode("KSP7 0 BaDa").unwrap(), Start::Boarding).unwrap();
+    s.command(Command::Eva);
+    assert!(s.run().sim.eva().is_none());
+    assert!(s.run().sim.hatch().is_none());
+    assert!(s.run().sim.has_control());
+    s.command(Command::Stage);
+    assert!(s.run().running());
 }

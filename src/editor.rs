@@ -98,6 +98,8 @@ pub enum Destination {
 }
 
 pub enum Departure {
+    // Force the walk for a boarding capture, independent of the VAB setting.
+    Boarding,
     Pad,
     Splash,
     Orbit(Body),
@@ -109,6 +111,7 @@ pub struct Editor {
     title: Title,
     library: files::Library,
     dialog: Option<designs::Dialog>,
+    pub(crate) manual_boarding: bool,
     pub report: Report,
     revision: u64,
     welding: Option<weld::Preview>,
@@ -149,6 +152,7 @@ impl Default for Editor {
             title: Title::new("Kestrel"),
             library: files::Library::default(),
             dialog: None,
+            manual_boarding: false,
             welding: None,
             wind: None,
             legs: None,
@@ -796,7 +800,7 @@ impl Editor {
         g.txt(68., 12., 16., WHITE, BOLD, "VEHICLE ASSEMBLY");
         g.txt(69., 34., 12., STEEL, MONO, "BAY  01");
         key(g, network::button(), "LAN    /", false);
-        let launch = rect(g.w - 173., 8., 159., 46.);
+        let launch = rect(g.w - 173., 3., 159., 34.);
         let files = launch.x - 194.;
         let idle = !self.part_window.is_some_and(config::Window::dragging)
             && self.grip.is_none()
@@ -941,7 +945,7 @@ impl Editor {
         let x = launch.x + 29.;
         let y = launch.cy();
         // Silhouette of a rocket lifting off the pad.
-        g.triangle((x, y - 16.), (x - 5., y - 6.), (x + 5., y - 6.), label);
+        g.triangle((x, y - 14.), (x - 5., y - 6.), (x + 5., y - 6.), label);
         g.fill(rect(x - 5., y - 6., 10., 13.), label);
         for d in [-1., 1.] {
             g.triangle(
@@ -952,8 +956,30 @@ impl Editor {
             );
         }
         g.circle(x, y - 3., 2.3, b);
-        g.triangle((x - 3., y + 9.), (x + 3., y + 9.), (x, y + 16.), label);
+        g.triangle((x - 3., y + 9.), (x + 3., y + 9.), (x, y + 14.), label);
         g.txt(x + 19., y - 12., 18., label, BOLD, "LAUNCH");
+
+        let row = rect(launch.x, 39., launch.w, 22.);
+        if idle && g.clicked(row) {
+            self.manual_boarding = !self.manual_boarding;
+        }
+        let color = toolbar_color(g, row, idle);
+        let box_rect = rect(row.x + 10., row.cy() - 6., 12., 12.);
+        g.fill(box_rect, color);
+        g.fill(box_rect.inset(1.), BLACK);
+        if self.manual_boarding {
+            let tick = (box_rect.x + 5., row.cy() + 3.);
+            g.line((box_rect.x + 2., row.cy()), tick, 2., MINT);
+            g.line(tick, (box_rect.x + 10., row.cy() - 3.), 2., MINT);
+        }
+        g.txt(
+            row.x + 30.,
+            row.cy() - 8.,
+            12.,
+            color,
+            BOLD,
+            "Manual boarding",
+        );
         if idle && (clicked || g.hit(b'P')) {
             Some(Destination::Track)
         } else if enabled && (splash || g.hit(b'O')) {

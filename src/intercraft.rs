@@ -173,9 +173,31 @@ pub(super) struct SupportLink {
 
 impl Flight {
     pub(super) fn insert_ship_slot(&mut self, slot: usize) {
+        self.shift_ship_slots(slot, true);
+    }
+
+    /// Retire a free suit without attributing a stale hit or support to the
+    /// first fragment, whose dense ID now occupies the suit's old slot.
+    pub(super) fn remove_ship_slot(&mut self, slot: usize) {
+        self.supports.retain(|s| s.upper != slot && s.lower != slot);
+        self.contacts.starts.retain(|c| !c.bodies.contains(&slot));
+        if self
+            .last_collision
+            .is_some_and(|c| c.bodies.contains(&slot))
+        {
+            self.last_collision = None;
+        }
+        self.shift_ship_slots(slot, false);
+    }
+
+    fn shift_ship_slots(&mut self, slot: usize, insert: bool) {
         let shift = |id: &mut usize| {
             if *id >= slot {
-                *id += 1;
+                if insert {
+                    *id += 1;
+                } else {
+                    *id -= 1;
+                }
             }
         };
         for link in &mut self.supports {

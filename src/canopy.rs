@@ -177,6 +177,10 @@ mod tests {
             f.display_group(),
             f,
         );
+        frame
+            .model
+            .draws
+            .retain(|d| frame.model.canopy.contains(&d.first));
     }
 
     #[test]

@@ -38,7 +38,8 @@ fn t09_flight_record_bounds_and_view_reject_invalid_fields_before_replay() {
     let (mut saved, mut m) = pad();
     let plain = Display::capture(&m);
     let original = encode(&saved, &plain).unwrap();
-    assert_eq!(&original[..4], b"KFS\x04");
+    assert_eq!(&original[..4], b"KFS\x05");
+    assert_eq!(&original[8..12], b"KMR\x04");
     let decoded = decode(&original).unwrap();
     assert_eq!(decoded.expected, state::observed(saved.run()));
     assert_eq!(&decoded.tape, saved.recording().unwrap());
@@ -48,9 +49,11 @@ fn t09_flight_record_bounds_and_view_reject_invalid_fields_before_replay() {
     let mut trailing = original.clone();
     trailing.push(0);
     assert!(decode(&trailing).is_err());
-    let mut bad = original.clone();
-    bad[3] = 3;
-    assert!(decode(&bad).is_err());
+    for version in [4, 6] {
+        let mut bad = original.clone();
+        bad[3] = version;
+        assert!(decode(&bad).is_err());
+    }
     let at_state = 8 + decoded.tape.encode().unwrap().len();
     let at_view = at_state + 4 + decoded.expected.len();
     for offset in [4, at_state, at_view] {
@@ -144,4 +147,43 @@ fn t09_cold_replay_can_stop_midway_and_warm_replay_requires_the_same_tape() {
     let (_, warm, _) = load(&dir, Some(cold.clone()), |_, _| panic!("unexpected replay")).unwrap();
     assert!(Arc::ptr_eq(&warm, &cold));
     fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn astronaut_save_restores_both_flights_and_the_braking_controller() {
+    use astral_explorers::pilot::Sticks;
+    let mut s = Session::new(
+        Craft::decode("KSP7 0 AaBaDa").unwrap(),
+        Start::Orbit(Body::Niveus),
+    )
+    .unwrap();
+    s.command(Command::Eva);
+    s.command(Command::Sticks(Sticks {
+        pitch: 1,
+        ..Default::default()
+    }));
+    for _ in 0..60 {
+        s.tick();
+    }
+    s.command(Command::Sticks(Sticks::default()));
+    s.command(Command::BrakeSuit);
+    s.tick();
+    s.command(Command::Suspend(true));
+    let m = Mission::from_run(s.run().clone());
+    let bytes = encode(&s, &Display::capture(&m)).unwrap();
+    let saved = decode(&bytes).unwrap();
+    let mut replay = saved.tape.resume().unwrap();
+    assert_eq!(replay.run().sim.body, Body::Niveus);
+    assert_eq!(replay.run().sim.suit().unwrap().body, Body::Niveus);
+    assert_eq!(saved.expected, state::observed(replay.run()));
+    for session in [&mut s, &mut replay] {
+        session.command(Command::Suspend(false));
+        for _ in 0..70 {
+            session.tick();
+        }
+    }
+    assert_eq!(state::observed(s.run()), state::observed(replay.run()));
+    assert_eq!(s.run().sim.eva(), replay.run().sim.eva());
+    let f = &s.run().sim;
+    assert!((f.eva().unwrap().velocity - f.hatch().unwrap().velocity).len() < 0.01);
 }

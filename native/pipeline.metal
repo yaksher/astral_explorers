@@ -199,6 +199,7 @@ vertex HullRaster vehicleVertex(uint vid [[vertex_id]], uint layer [[instance_id
         selectAmount=-1.f;
     }
     float material=flame?1.f:(floating?-1.f:(track?-2.f:0.f));
+    if(v.part==0x40000002u)material=.25f; // Yaktoron helmet lamps
     uint page=(v.part & (1u<<24))!=0u ? (v.part>>8)&255u : 0u;
     float4 color=decodeColor(v.color);
     if(page){
@@ -235,6 +236,11 @@ inline float4 shadeHull(HullRaster in,constant float* s,bool course) {
     float3 lighting=ambient+bounce+float3(.83f,.77f,.68f)*diffuse;
     float highlight=pow(saturate(dot(n,normalize(sun+v))),42.f);
     float edge=pow(1.f-saturate(abs(dot(v,n))),3.f);
+    if(in.light.x==.25f) {
+        // Narrow softbox inside the visor. Retain directional and rim light.
+        float fill=.58f+.23f*saturate(dot(n,v));
+        return float4(in.color.rgb*(fill+.32f*lighting)+.08f*highlight+.06f*edge,in.color.a);
+    }
     if(course || in.light.x < -1.5f) {
         // Project the frame and ball on the actual receiving surface.
         // Use the same camera-relative coordinate system as the rigid draws.

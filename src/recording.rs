@@ -1,4 +1,4 @@
-//! KMR v3. Reconstruct a flight from the two designs, launch conditions
+//! KMR v4. Reconstruct a flight from the two designs, launch conditions
 //! and the exact commands consumed by the 60 Hz writer. A tick can span a
 //! fractional stop or a long warp. There is no presentation clock here.
 //!
@@ -16,7 +16,7 @@ mod command;
 #[cfg(test)]
 mod tests;
 
-const TAG: &[u8; 4] = b"KMR\x03";
+const TAG: &[u8; 4] = b"KMR\x04";
 const UNITS: &[u8; 12] = b"m |kg|s |rad";
 const RATE: u32 = 60;
 // Increment both for shared physics or control changes.
@@ -60,6 +60,7 @@ type Result<T> = std::result::Result<T, Error>;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Start {
     Pad,
+    Boarding,
     Orbit(Body),
     Splash,
     Rendezvous(Craft, Approach),
@@ -71,6 +72,7 @@ impl Start {
         sim.set_autopilot(true);
         match self {
             Self::Pad => {}
+            Self::Boarding => sim.disembark(true),
             Self::Orbit(body) => sim.orbit_test_at(*body),
             Self::Splash => sim.drop_offshore(),
             Self::Rendezvous(target, approach) => sim.rendezvous_test(target, *approach)?,
@@ -266,6 +268,7 @@ impl Recording {
         write(&self.craft)?;
         let origin = match &self.start {
             Start::Pad => 0,
+            Start::Boarding => 6,
             Start::Orbit(_) => 1,
             Start::Splash => 2,
             Start::Rendezvous(_, Approach::Formation) => 3,
@@ -314,6 +317,7 @@ impl Recording {
         let other = data.text(MAX_DESIGN)?;
         let start = match data.byte()? {
             0 if other.is_empty() => Start::Pad,
+            6 if other.is_empty() => Start::Boarding,
             1 if other.is_empty() => {
                 Start::Orbit(Body::from_id(data.byte()?).ok_or(Error::Design)?)
             }

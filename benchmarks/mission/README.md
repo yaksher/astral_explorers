@@ -1,7 +1,7 @@
 # Headless mission replay
 
 Run [the five flights](../../examples/mission_replay.rs) from the
-repository root. The output directory receives new [KMR v3](FORMAT.md)
+repository root. The output directory receives new [KMR v4](FORMAT.md)
 recordings. The following commands also compare them with the checked-in
 inputs and compare all contact payloads from the reference run.
 
@@ -34,6 +34,10 @@ The KMR v2 migration at `bde94ef` introduced KSP7 craft entries. Recording
 the same five flights changed only the version byte, the embedded craft
 version tags and the trailing checksums. The command bytes, contact log
 and landing tick matched the KMR v1 run.
+
+KMR v4 combines the planetary catalogue’s orbit starts with optional
+boarding and EVA commands. The five reference flights start seated.
+Their native designs use model 3. Flights with imported parts use model 4.
 
 ## Tank release timing
 

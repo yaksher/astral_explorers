@@ -221,6 +221,10 @@ fn wave_drag(mach: f64) -> f64 {
 }
 
 impl Airframe {
+    pub(crate) fn set_dry_mass(&mut self, row: usize, slot: usize, kg: f64) {
+        self.stacks[row].sites[slot].dry = kg;
+    }
+
     pub fn remove_stage(&mut self, row: usize) {
         self.stacks.remove(row);
     }

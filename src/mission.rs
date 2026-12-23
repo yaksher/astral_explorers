@@ -100,6 +100,14 @@ pub struct Mission {
     hud: instruments::Instruments,
 }
 impl Mission {
+    fn pad_start(editor: &Editor) -> Start {
+        if editor.manual_boarding {
+            Start::Boarding
+        } else {
+            Start::Pad
+        }
+    }
+
     #[cfg(test)]
     pub fn new(editor: &Editor) -> Result<Self, &'static str> {
         Self::depart(editor, Departure::Pad, false)
@@ -111,7 +119,8 @@ impl Mission {
         realtime: bool,
     ) -> Result<Self, &'static str> {
         let start = match departure {
-            Departure::Pad => Start::Pad,
+            Departure::Boarding => Start::Boarding,
+            Departure::Pad => Self::pad_start(editor),
             Departure::Orbit(body) => Start::Orbit(body),
             Departure::Splash => Start::Splash,
             Departure::Rendezvous => {
@@ -129,7 +138,7 @@ impl Mission {
             .as_ref()
             .and_then(|s| s.recording().ok())
             .map_or(&editor.craft, |tape| tape.craft());
-        let mut retry = Self::from_design(craft, Start::Pad, self.worker.is_some())?;
+        let mut retry = Self::from_design(craft, Self::pad_start(editor), self.worker.is_some())?;
         retry.cached = self.cached.clone();
         retry.files.dir.clone_from(&self.files.dir);
         Ok(retry)
@@ -374,7 +383,7 @@ impl Mission {
         if g.hit(27) && !self.menu && self.view == View::Map && self.chart.dismiss_body_menu() {
             return;
         }
-        if g.hit(27) || g.hit(b'B') || !self.translation_keys && g.hit(b'R') {
+        if g.hit(27) || !self.translation_keys && g.hit(b'R') {
             if self.tools.open {
                 self.tools.close();
             } else {
@@ -406,6 +415,22 @@ impl Mission {
         if g.hit(b'P') {
             self.toggle_pause();
             return;
+        }
+        if !self.paused() && self.network.is_none() && self.view == View::Pilot {
+            if g.hit(b'B') && self.run.sim.eva().is_some() {
+                self.command(Command::Board);
+                return;
+            }
+            if g.hit(b'F') && self.run.sim.eva().is_none() {
+                self.command(Command::Eva);
+                return;
+            }
+            if space && self.run.sim.eva().is_some() {
+                self.command(Command::BrakeSuit);
+            }
+            if g.hit(b'G') && self.run.sim.eva().is_some() {
+                self.command(Command::Grip);
+            }
         }
         if space && !self.run.paused && !matches!(self.run.warp(), Warp::Manual(_)) {
             self.space();
@@ -445,7 +470,7 @@ impl Mission {
             self.sticks = input;
             self.command(Command::Sticks(input));
         }
-        if self.paused() || self.run.sim.status == Status::Crashed {
+        if self.paused() || self.run.sim.status == Status::Crashed || self.run.sim.eva().is_some() {
             return;
         }
         if self.network.is_none()
@@ -524,8 +549,18 @@ impl Mission {
             View::Pilot => {
                 g.scene(1, viewport, time);
                 self.chart.dismiss_node_controls();
-                let area = rect(0., 77., g.w, g.h - 330.);
+                let area = if self.run.sim.eva().is_some() {
+                    rect(0., 45., g.w, g.h - 175.)
+                } else {
+                    rect(0., 77., g.w, g.h - 330.)
+                };
                 let cycle = g.hit(b'V') || g.clicked(instruments::camera_key(g.w));
+                if g.hit(b'N')
+                    && self.run.sim.pilot_slot().is_some()
+                    && self.run.sim.eva().is_none()
+                {
+                    self.camera.toggle_cabin();
+                }
                 self.camera.update(g, cycle, self.flight_control_pressed(g));
                 let sim = &self.run.sim;
                 let mut prepare = || spatial::pilot_scene(g, area, &mut self.camera, group, sim);
@@ -536,7 +571,9 @@ impl Mission {
                 };
                 self.effects.listen(&observer, sim);
                 self.effects.draw(g, &observer, sim);
-                self.hud.draw_forces(g, &projection, group, &self.run.sim);
+                if sim.eva().is_none() {
+                    self.hud.draw_forces(g, &projection, group, sim);
+                }
             }
             View::Map => {
                 g.scene(2, viewport, time);

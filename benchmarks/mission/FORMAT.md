@@ -1,4 +1,4 @@
-# KMR v3 flight recordings
+# KMR v4 flight recordings
 
 A recording holds the initial designs and the command stream consumed
 by one 60 Hz [pilot](../../src/pilot.rs). It contains no camera, display
@@ -19,15 +19,18 @@ padding. The whole file is limited to 64 MiB.
 
 | Field | Type | Content |
 |---|---|---|
-| Magic and version | 4 bytes | ASCII KMR followed by byte 3 |
+| Magic and version | 4 bytes | ASCII KMR followed by byte 4 |
 | Units | 12 bytes | ASCII `m \|kg\|s \|rad` |
 | Rate, model | 2 × u32 | 60 Hz. Model 3 for native parts only, model 4 when either vehicle uses imported hardware. Model 4 accounts for the higher yield strengths of imported connections. |
 | Part catalogue | u32 | IEEE CRC-32 of the stock manifest bytes loaded at launch, XOR with the CRC-32 of the local manifest when either vehicle uses imported hardware |
 | Ticks | u32 | Number of running control ticks, at most 5,184,000 |
 | Pilot, target | 2 blobs | UTF-8 KSP7 designs, each at most 512 KiB. Empty target for solo flight |
-| Start | u8 + optional u8 | 0 pad, 1 orbit, 2 splash, 3 formation, 4 closing, 5 impact. Only tag 1 is followed by a [body ID](../../src/system.rs) byte. |
+| Start | u8 + optional u8 | 0 seated pad, 1 orbit, 2 splash, 3 formation, 4 closing, 5 impact, 6 pad with manual boarding. Only tag 1 is followed by a [body ID](../../src/system.rs) byte. |
 | Edges | blob | At most 63 MiB less 64 bytes. See below |
 | Checksum | u32 | IEEE CRC-32 over all preceding bytes |
+
+An orbit start uses the body ID from the world catalogue. The decoder
+rejects unknown IDs. Only starts 3–5 include a target design.
 
 The tick limit covers 24 hours of continuous control at 60 Hz.
 Mission time can advance faster under warp or stop partway through a
@@ -57,6 +60,14 @@ changes use the same inertial axes as the simulation.
 | 20 | Sticks | Seven signed bytes in −1, 0, 1 for pitch, yaw, roll, throttle and translation X, Y, Z |
 | 21 | Terrain | Complete TER v2 blob with its ordered excavations |
 | 22 | Pilot program | u64 expected topology revision and UTF-8 source blob up to 8,192 bytes |
+| 23–26 | Board, exit for EVA, brake suit, grip or release rail | None |
+
+Start 6 places a pilot on the access arm when the design has an eligible
+command pod. The walk uses control ticks while mission time stays at zero.
+During EVA, tag 20 maps yaw to right, pitch to outward and throttle to up.
+The same inputs move a supported suit on the ground or ladder. A free
+suit joins the shared spacecraft simulation and leaves it on grip or
+boarding. Replaying those edges reconstructs both bodies.
 
 Hold selectors 0 through 11 are inertial, stability, maneuver,
 target, anti-target, prograde, retrograde, normal, anti-normal,
@@ -79,6 +90,6 @@ the final tick. A requested step while parked is an error. Read
 Clone a playback to restore a checkpoint in memory. Branching takes
 control with only the consumed prefix. A complete resume replays the
 file from launch and can be cancelled every 64 ticks. Reconstruction
-time therefore depends on the recorded flight. The seven tests cover
-all tags, short and malformed inputs, a control program, fractional
-warp, terrain, cuts, rendezvous, cancellation and branching.
+time therefore depends on the recorded flight. The tests cover all tags,
+short and malformed inputs, a control program, fractional warp, terrain,
+cuts, rendezvous, boarding, EVA, cancellation and branching.

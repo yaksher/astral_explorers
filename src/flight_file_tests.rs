@@ -161,6 +161,7 @@ fn t09_flight_menu_restores_the_map_and_both_launch_designs_from_another_flight(
         for _ in 0..2 {
             m = m.retry(&bay).unwrap();
             assert_eq!(m.run.sim.status, Status::Pad);
+            assert!(m.run.sim.eva().is_none());
             assert_eq!(
                 m.run.sim.display_group().instances.len(),
                 jet.report

@@ -6,6 +6,8 @@ pub use recovery::Parachute;
 #[path = "electric.rs"]
 mod electric;
 pub use electric::Electricity;
+#[path = "astronaut.rs"]
+pub mod astronaut;
 #[path = "atmosphere.rs"]
 mod atmosphere;
 pub use crate::thermal::PartHeat;
@@ -852,14 +854,28 @@ pub enum Hold {
 }
 /// One crew for the retained vehicle. Gameplay tuning uses seconds of
 /// simulated time, including the finite impulse response on touchdown.
-#[derive(Debug, Default, Clone, Copy)]
+#[derive(Debug, Default)]
 struct Crew {
+    // Physical hardware ID, independent of the compact slot after a cut.
+    pod: Option<usize>,
+    outside: Option<astronaut::Eva>,
+    // A gripped suit rides its support. A free one joins the contact group.
+    supported: Option<Box<Flight>>,
     strain: f64,
     blackout: bool,
 }
 
+reuse_clone!(Crew {
+    pod,
+    outside,
+    supported,
+    strain,
+    blackout
+});
+
 impl Crew {
     fn advance(&mut self, g: f64, dt: f64) {
+        let g = if self.outside.is_some() { 0. } else { g };
         if g > SAFE_G {
             // One second at 10 g over the sustained limit fills the meter.
             self.strain = (self.strain + dt * ((g - SAFE_G) * 0.1).powi(2)).min(1.);
@@ -902,6 +918,8 @@ pub struct Flight {
     /// Integrated inertial velocity change from the active craft's engines.
     /// Differences between samples exclude gravity, drag and separation.
     pub thrust_delta_v: Vec3,
+    /// Inertial newtons from the personal jetpack through the suit's centre.
+    pack_force: Vec3,
     crew: Crew,
     bus: electric::Bus,
     recovery: recovery::Recovery,
@@ -972,6 +990,7 @@ vehicle_fields!(
     peak_g,
     load_g,
     thrust_delta_v,
+    pack_force,
     crew,
     bus,
     recovery,
@@ -1012,6 +1031,10 @@ impl Flight {
         let airframe = Airframe::new(&report);
         let has_gear = report.instances().iter().any(|p| p.part.gear());
         let structure = Structure::new(craft, &report);
+        let pod = report.instances().iter().position(|v| {
+            let spec = v.part.spec();
+            spec.crew > 0 && !spec.cabin
+        });
         let mut flight = Self {
             ground: Ground::new(&report, &structure),
             terrain: Terrain::default(),
@@ -1060,7 +1083,11 @@ impl Flight {
             peak_g: 0.,
             load_g: 0.,
             thrust_delta_v: Vec3::ZERO,
-            crew: Crew::default(),
+            pack_force: Vec3::ZERO,
+            crew: Crew {
+                pod,
+                ..Default::default()
+            },
             stress: Stress::default(),
             touchdown_speed: 0.,
             coast: None,
@@ -1629,7 +1656,8 @@ impl Flight {
         // before their internal elastic strain unloads.
         self.update_geometry();
         self.refit_gear();
-        if self.crew.strain > 0.
+        if self.crew.outside.is_none()
+            && self.crew.strain > 0.
             && !self
                 .group(self.stages.len() - 1)
                 .instances
@@ -1819,6 +1847,9 @@ impl Flight {
         s.solid_thrust + (s.thrust - s.solid_thrust) * self.throttle
     }
     fn thrust(&self) -> f64 {
+        if self.pack_force != Vec3::ZERO {
+            return self.pack_force.len();
+        }
         self.reaction
             .delivered()
             .unwrap_or_else(|| self.main_thrust())
@@ -2083,6 +2114,12 @@ impl Flight {
                 air,
                 fluid: self.attitude.fluid_force(),
             };
+            if self.pack_force != Vec3::ZERO && !lost {
+                burn.force = self.pack_force.len();
+                burn.direction = self.pack_force * burn.force.recip();
+                self.attitude.parts[0].force =
+                    self.attitude.parts[0].force + self.attitude.basis.local(self.pack_force);
+            }
             if let Some(load) = contact {
                 torque = torque + load.apply(&mut self.attitude, &mut burn);
             }

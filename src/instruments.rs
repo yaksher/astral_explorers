@@ -7,6 +7,8 @@ use crate::editor::Editor;
 use astral_explorers::flight::{self, Gear, Hold, Reference, Status};
 use direction::radial;
 use std::f32::consts::PI;
+#[path = "instruments/crew.rs"]
+mod crew;
 #[path = "instruments/forces.rs"]
 mod forces;
 #[path = "instruments/jets.rs"]
@@ -222,6 +224,7 @@ impl Mission {
                 Follow::Orbital => "Fixed in space, north up",
                 Follow::Chase => "Follow surface heading",
                 Follow::Locked => "Follow craft pitch, yaw and roll",
+                Follow::Cabin => "Focus on the pilot window",
             };
             g.rounded(rect(r.right() - 244., 100., 244., 24.), 5., NIGHT);
             g.right(r.right() - 10., 104., 13., WHITE, NORMAL, hint);
@@ -1443,6 +1446,7 @@ impl Mission {
             };
         if pilot {
             let top = self.telemetry(g, top);
+            let top = crew::pilot(g, &self.run.sim, top, self.network.is_some());
             self.impact_panel(g, top);
         }
     }
@@ -1673,57 +1677,83 @@ impl Mission {
             panel(g, r);
             screw(g, r.right() - 18., r.y + 20.);
             well(g, rect(r.x + 8., r.y + 35., r.w - 16., r.h - 43.));
-            g.txt(r.x + 18., r.y + 12., 14., WHITE, BOLD, "FLIGHT CONTROLS");
+            let outside = f.eva().is_some();
+            let title = if outside {
+                "ASTRONAUT CONTROLS"
+            } else {
+                "FLIGHT CONTROLS"
+            };
+            g.txt(r.x + 18., r.y + 12., 14., WHITE, BOLD, title);
             let lan = self.network.is_some();
-            for (i, (key, name)) in [
-                ("Space", "Ignite / separate"),
-                ("S Up  W Down", "A/D yaw    Q/E roll"),
-                ("Shift / Ctrl", "Throttle up / down"),
-                ("Z / X", "Full / cut thrust"),
-                ("H / G", "Pilot / gear"),
-                ("T", "Toggle SAS rate damping"),
-                ("R / Y", "RCS / priority if fitted"),
-                ("I K   J L   U O", "Fore / lateral / vertical"),
-                (", / .", "Warp down / up"),
-                ("Option + .", "Physics warp in space"),
-                (
-                    "M / P",
+            let keys: &[(&str, &str)] = if outside {
+                &[
+                    ("W / S", "Toward / away from ship"),
+                    ("A / D", "Move left / right"),
+                    ("B", "Board at the hatch"),
+                    ("F", "Exit after boarding"),
+                    ("Ctrl", "Climb down at the hatch"),
+                    ("Shift", "Climb up at ladder"),
+                    ("Shift / Ctrl", "Jetpack up / down"),
+                    ("Space", "Match hatch velocity"),
+                    ("G", "Grip / release handrail"),
+                    ("Drag / C", "Orbit / reset view"),
+                    ("Scroll", "Zoom"),
+                    ("M / P", "Map / pause"),
+                    ("Esc", "Flight menu / reset"),
+                ]
+            } else {
+                &[
+                    ("Space", "Ignite / separate"),
+                    ("S Up  W Down", "A/D yaw    Q/E roll"),
+                    ("Shift / Ctrl", "Throttle up / down"),
+                    ("Z / X", "Full / cut thrust"),
+                    ("H / G", "Pilot / gear"),
+                    ("T", "Toggle SAS rate damping"),
+                    ("R / Y", "RCS / priority if fitted"),
+                    ("I K   J L   U O", "Fore / lateral / vertical"),
+                    (", / .", "Warp down / up"),
+                    ("Option + .", "Physics warp in space"),
+                    (
+                        "M / P",
+                        if lan {
+                            "Map / return to 1x"
+                        } else {
+                            "Map / pause"
+                        },
+                    ),
+                    (
+                        "Esc",
+                        if lan {
+                            "Flight menu / leave"
+                        } else {
+                            "Flight menu / reset"
+                        },
+                    ),
+                    ("V", "Cycle flight camera"),
+                    ("Drag / C", "Orbit / reset view"),
+                    ("Scroll / N", "Zoom / cabin view"),
+                    ("3 / 4", "Joint loads / air forces"),
                     if lan {
-                        "Map / return to 1x"
+                        ("Speed display", "Change reference")
                     } else {
-                        "Map / pause"
+                        ("F / B", "EVA / board at hatch")
                     },
-                ),
-                (
-                    "Esc",
+                    ("SAS symbols", "Direction hold"),
+                    ("Click path", "Add maneuver in map"),
+                    ("Right-click node", "Shift orbit / delete"),
                     if lan {
-                        "Flight menu / leave"
+                        ("5", "Next ship")
                     } else {
-                        "Flight menu / reset"
+                        ("1 / X", "Slide program / cut")
                     },
-                ),
-                ("V", "Cycle flight camera"),
-                ("Drag / C", "Orbit / reset view"),
-                ("Scroll", "Zoom"),
-                ("3 / 4", "Joint loads / air forces"),
-                ("Speed display", "Change reference"),
-                ("SAS symbols", "Direction hold"),
-                ("Click path", "Add maneuver in map"),
-                ("Right-click node", "Shift orbit / delete"),
-                if lan {
-                    ("5", "Next ship")
-                } else {
-                    ("1 / X", "Slide program / cut")
-                },
-                if lan {
-                    (". / ,", "Agree / decline warp")
-                } else {
-                    ("Drop .pilot / 2", "Select / run or reload")
-                },
-            ]
-            .iter()
-            .enumerate()
-            {
+                    if lan {
+                        (". / ,", "Agree / decline warp")
+                    } else {
+                        ("Drop .pilot / 2", "Select / run or reload")
+                    },
+                ]
+            };
+            for (i, (key, name)) in keys.iter().enumerate() {
                 let y = r.y + 42. + i as f32 * 23.;
                 if i % 2 != 0 {
                     g.fill(rect(r.x + 12., y - 4., r.w - 24., 23.), 0xa8d7e911);
@@ -1733,7 +1763,7 @@ impl Mission {
             }
             return Action::Stay;
         }
-        if !self.paused() && f.status == Status::Landed {
+        if !self.paused() && f.status == Status::Landed && f.eva().is_none() {
             let powered = !f.blacked_out() && f.stages().last().unwrap().available_thrust() > 0.;
             let width = if powered { 426. } else { 278. };
             let r = rect((g.w - width) * 0.5, 88., width, 61.);
@@ -1771,6 +1801,11 @@ impl Mission {
         Action::Stay
     }
     pub(super) fn draw_instruments(&mut self, g: &mut Canvas) -> Action {
+        if self.run.sim.eva().is_some() {
+            crew::outside(g, &self.run.sim, self.paused());
+            self.toolbar(g);
+            return self.overlay(g);
+        }
         let manual = !self.paused() && !self.run.sim.blacked_out() && self.run.sim.has_control();
         let enabled = manual && matches!(self.run.sim.status, Status::Pad | Status::Flying);
         if self.view == View::Pilot {

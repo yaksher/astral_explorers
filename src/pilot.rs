@@ -85,6 +85,10 @@ pub enum Command {
         code: std::sync::Arc<control::program::Program>,
     },
     Sticks(Sticks),
+    Board,
+    Eva,
+    BrakeSuit,
+    Grip,
     Stage,
     CancelWarp,
     ResumeNode,
@@ -230,7 +234,9 @@ impl Run {
     }
 
     pub fn warp_limit(&self, mode: WarpMode) -> (f64, &'static str) {
-        if self.computer.sampling() {
+        if self.sim.eva().is_some() {
+            (1., "Astronaut outside")
+        } else if self.computer.sampling() {
             (1., "Flight program")
         } else {
             let (rate, reason, _) = self.limiting_ship(mode);
@@ -295,6 +301,19 @@ impl Run {
 
     pub fn command(&mut self, command: Command) {
         use Command::*;
+        if self.sim.eva().is_some() {
+            match command {
+                Board if !self.paused() && self.sim.can_board() => {
+                    self.sim.board();
+                    self.sticks = Default::default();
+                    return;
+                }
+                BrakeSuit if !self.paused() => return self.sim.brake_suit(),
+                Grip if !self.paused() => return self.sim.grip(),
+                Sticks(_) | Suspend(_) | Pause | Terrain(_) => {}
+                _ => return,
+            }
+        }
         let parked = self.sim.status == Status::Landed;
         // Direct pilot input takes authority back in FIFO order. Stage
         // releases need the existing valve positions up to the actual cut.
@@ -365,6 +384,15 @@ impl Run {
                     self.sim.translate(Vec3::ZERO);
                 }
             }
+            Eva => {
+                if !self.paused() && self.sim.eva_available() {
+                    self.computer.cancel(&mut self.sim);
+                    self.end_warp(WarpStop::Pilot);
+                    self.sticks = Default::default();
+                    self.sim.disembark(false);
+                }
+            }
+            Board | BrakeSuit | Grip => {}
             _ if self.paused() || !self.sim.has_control() => return,
             Throttle(0.) => {
                 self.cancel_node(WarpStop::Pilot);
@@ -427,6 +455,7 @@ impl Run {
     pub fn running(&self) -> bool {
         !self.paused()
             && (self.sim.status != Status::Pad
+                || self.sim.eva().is_some()
                 || self.sticks.throttle != 0
                 || self.sim.gear().moving())
             && (self.sim.status != Status::Crashed
@@ -469,6 +498,12 @@ impl Run {
             if *ticks == 0 {
                 self.stop = None;
             }
+        }
+        if self.sim.eva().is_some() {
+            let s = self.sticks;
+            self.sim
+                .step_suit(Vec3::new(s.yaw.into(), s.throttle.into(), s.pitch.into()));
+            return false;
         }
         if self.computer.active() && self.sticks != Sticks::default() {
             self.computer.cancel(&mut self.sim);

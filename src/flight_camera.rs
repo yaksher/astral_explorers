@@ -14,6 +14,7 @@ pub(crate) enum Follow {
     Orbital,
     Chase,
     Locked,
+    Cabin,
 }
 impl Follow {
     fn next(self) -> Self {
@@ -22,7 +23,7 @@ impl Follow {
             Self::Free => Self::Orbital,
             Self::Orbital => Self::Chase,
             Self::Chase => Self::Locked,
-            Self::Locked => Self::Auto,
+            Self::Locked | Self::Cabin => Self::Auto,
         }
     }
     fn resolve(self, f: &Flight) -> Self {
@@ -53,6 +54,7 @@ impl Follow {
             Self::Orbital => "ORBITAL",
             Self::Chase => "CHASE",
             Self::Locked => "LOCKED",
+            Self::Cabin => "CABIN",
         }
     }
 }
@@ -189,10 +191,21 @@ impl FlightCamera {
             "orbital" => Follow::Orbital,
             "chase" => Follow::Chase,
             "locked" => Follow::Locked,
-            _ => return Err("Expected auto, free, orbital, chase or locked"),
+            "cabin" => Follow::Cabin,
+            _ => return Err("Expected auto, free, orbital, chase, locked or cabin"),
         };
         self.orbit.zoom = zoom.clamp(1e-6, 3.) as f32;
         Ok(())
+    }
+    pub fn toggle_cabin(&mut self) {
+        self.mode = if self.mode == Follow::Cabin {
+            Follow::Auto
+        } else {
+            Follow::Cabin
+        };
+        self.active = None;
+        self.orbit = Orbit::default();
+        self.look = None;
     }
     pub fn cancel_drag(&mut self) {
         self.orbit.drag = None;
@@ -224,6 +237,10 @@ impl FlightCamera {
         let frame = match mode {
             Follow::Auto => unreachable!(),
             Follow::Free => surface,
+            Follow::Cabin => f.hatch().map_or(surface, |h| Look {
+                back: h.out,
+                right: h.right,
+            }),
             Follow::Pair => Look {
                 back: Vec3::Z,
                 right: Vec3::X,
@@ -322,7 +339,39 @@ impl FlightCamera {
         let tip = f.model_tip_offset();
         let mut target = tip + f.direction() * fit.from_tip;
         let mut near = fit.span * 1.38;
-        if self.mode.resolve(f) == Follow::Pair
+        let mut suit_view = None;
+        if let Some(eva) = f.eva()
+            && let Some(hatch) = f.hatch()
+        {
+            use flight::astronaut::Motion;
+            let (right, back) = if matches!(eva.motion, Motion::Jetpack | Motion::Gripping) {
+                (hatch.right, hatch.out)
+            } else {
+                hatch.surface_axes(f.up())
+            };
+            let arm = eva.motion == Motion::AccessArm;
+            let free = eva.motion == Motion::Jetpack;
+            let delta = hatch.sill - eva.feet;
+            let yaw = if arm {
+                0.87
+            } else if free {
+                0.23
+            } else {
+                0.41
+            };
+            let look = Look { back, right }.orbit(self.orbit.yaw + yaw, self.orbit.elevation);
+            target = eva.feet - f.pos + back.cross(right) * 0.71;
+            if arm {
+                target = target + delta * 0.42;
+            }
+            near = if arm { 5.3 + delta.len() * 0.62 } else { 4.9 };
+            suit_view = Some(look);
+        } else if self.mode == Follow::Cabin
+            && let Some(hatch) = f.hatch()
+        {
+            target = hatch.sill - f.pos + hatch.up * 0.98 - hatch.out * 1.2;
+            near = 3.6;
+        } else if self.mode.resolve(f) == Follow::Pair
             && let Some(other) = f.target()
         {
             let delta = other.pos - f.pos;
@@ -346,8 +395,8 @@ impl FlightCamera {
             near * (30_000_000. / near).powf(zoom.log10() / -6.)
         };
         let primary = f.up() * (f.body.radius() + f.center_altitude());
-        let look = self
-            .follow(f, dt)
+        let look = suit_view
+            .unwrap_or_else(|| self.follow(f, dt))
             .above_ground(primary + target, f, self.distance);
         self.look = Some(look);
         let east = f.east();
@@ -490,7 +539,7 @@ mod tests {
         assert_eq!(camera(&game), original);
         // Recovery shortcuts open the menu without discarding the flight.
         game.mission().run.sim.launch();
-        for (key, label) in [(b'R', "RESET TO LAUNCH PAD"), (b'B', "RETURN TO ASSEMBLY")] {
+        for (key, label) in [(b'R', "RESET TO LAUNCH PAD"), (27, "RETURN TO ASSEMBLY")] {
             let mut input = test_input();
             input.hits[key as usize] = 1;
             game.render(&input, &mut frame);

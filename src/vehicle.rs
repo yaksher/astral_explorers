@@ -7,6 +7,8 @@ mod imported;
 pub(crate) use imported::render_thumbnail;
 #[path = "rover_mesh.rs"]
 pub mod rover;
+#[path = "yaktoron.rs"]
+pub mod yaktoron;
 
 #[derive(Default)]
 pub struct Mesh {
@@ -196,8 +198,8 @@ impl Builder<'_> {
         self.paint(a, r, d + 0.82 * size, d + 0.94 * size, 0.86 * w, GOLD);
     }
 
-    fn capsule(&mut self) {
-        self.lathe(&[
+    fn capsule(&mut self, cockpit: bool) {
+        let shell = [
             (0., 0., BLACK),
             (0., 0.27, STEEL),
             (0., 0.38, IRON),
@@ -218,7 +220,63 @@ impl Builder<'_> {
             (3.16, 1.325, INK),
             (3.25, 1.25, BLACK),
             (3.25, 0., 0),
-        ]);
+        ];
+        if cockpit {
+            // Cut a real opening through the front shell. The tinted pane
+            // follows the occupant in draw order so it cannot occlude him.
+            for pair in shell.windows(2) {
+                let [(d, r, color), (e, t, _)] = [pair[0], pair[1]];
+                let edge = if (1.31..2.66).contains(&d) { 0.82 } else { 0. };
+                self.strip(
+                    (d, r, edge, TAU - 2. * edge, color),
+                    (e, t, edge, TAU - 2. * edge, color),
+                    self.sides,
+                );
+            }
+            self.block(0., 2.04, -0.17, [1.36, 1.35, 0.15], BLACK);
+            self.block(0., 2.41, 0.15, [0.82, 0.55, 0.34], IRON);
+            self.block(0., 2.49, 0.48, [0.76, 0.37, 0.36], INK);
+            self.block(0., 2.32, 0.48, [0.74, 0.061, 0.36], STEEL);
+            for side in [-1., 1.] {
+                self.tube(
+                    at(side * 0.82, 1.31, 0.79),
+                    at(side * 0.82, 2.66, 1.31),
+                    0.045,
+                    STEEL,
+                );
+                self.block(side * 0.57, 2.53, 1.24, [0.055, 0.2, 0.08], GOLD);
+            }
+            // Recessed panels and grips remain in the cabin with the hatch open.
+            for s in [-1., 1.] {
+                self.block(s * 1.12, 1.96, 0.605, [0.32, 0.39, 0.064], IRON);
+                self.block(s * 1.12, 1.95, 0.644, [0.244, 0.218, 0.02], BLACK);
+                for line in 0..3 {
+                    self.block(
+                        s * 1.12,
+                        1.89 + line as f32 * 0.056,
+                        0.659,
+                        [0.151, 0.016, 0.012],
+                        0x75dbcdff,
+                    );
+                }
+                self.tube(
+                    [s * 0.276, -2.31, 0.598],
+                    [s * 0.276, -2.045, 0.677],
+                    0.032,
+                    INK,
+                );
+                self.tube(
+                    [s * 0.276, -2.065, 0.671],
+                    [s * 0.276, -2.043, 0.678],
+                    0.034,
+                    GOLD,
+                );
+            }
+            self.paint(0., 1.316, 2.63, 2.68, 1.64, GOLD);
+            self.block(0., 2.70, 1.43, [1.15, 0.08, 0.34], STEEL);
+        } else {
+            self.lathe(&shell);
+        }
         for i in 0..10 {
             let a = i as f32 * TAU / 10.;
             // Chamfered smoked windows, with a bright sky reflection at the top.
@@ -230,9 +288,11 @@ impl Builder<'_> {
                     5,
                 );
             };
-            pane(self, 1.425, 1.5, 0.34, 0.49, 0xa7e6faff, 0x3884aaff);
-            pane(self, 1.5, 1.86, 0.49, 0.46, 0x3477a1ff, 0x152e49ff);
-            pane(self, 1.86, 1.93, 0.46, 0.32, 0x152e49ff, 0x1a425bff);
+            if !cockpit || (2..=8).contains(&i) {
+                pane(self, 1.425, 1.5, 0.34, 0.49, 0xa7e6faff, 0x3884aaff);
+                pane(self, 1.5, 1.86, 0.49, 0.46, 0x3477a1ff, 0x152e49ff);
+                pane(self, 1.86, 1.93, 0.46, 0.32, 0x152e49ff, 0x1a425bff);
+            }
             self.block(a, 3.015, 1.32, [0.11, 0.24, 0.06], STEEL);
             self.block(a, 0.19, 0.34, [0.085, 0.125, 0.045], STEEL);
         }
@@ -641,19 +701,25 @@ pub struct Plume {
     pub fixed: bool,
 }
 
-pub fn build(out: &mut Mesh, instances: &[Instance], deployed: bool, damage: &[u8]) {
+pub fn build(
+    out: &mut Mesh,
+    instances: &[Instance],
+    deployed: bool,
+    damage: &[u8],
+    cockpit: Option<usize>,
+) {
     out.vertices.clear();
     out.indices.clear();
-    generate(out, instances, deployed, None, damage)
+    generate(out, instances, deployed, None, damage, cockpit)
 }
 
 /// Detached hardware shares the main vertex buffer and its index space.
 /// Its control surfaces stay neutral, independent of the pilot's commands.
 pub fn append_debris(out: &mut Mesh, instances: &[Instance], damage: &[u8], exhaust: &[Plume]) {
     debug_assert!(!out.vertices.is_empty());
-    generate(out, instances, false, None, damage);
+    generate(out, instances, false, None, damage, None);
     if !exhaust.is_empty() {
-        generate(out, instances, false, Some(exhaust), &[]);
+        generate(out, instances, false, Some(exhaust), &[], None);
     }
 }
 
@@ -661,7 +727,7 @@ pub fn exhaust(out: &mut Mesh, instances: &[Instance], outputs: &[Plume]) {
     debug_assert_eq!(instances.len(), outputs.len());
     out.vertices.clear();
     out.indices.clear();
-    generate(out, instances, false, Some(outputs), &[])
+    generate(out, instances, false, Some(outputs), &[], None)
 }
 
 /// One retained, unit-radius canopy for all open packs. Its local +Y axis
@@ -753,6 +819,7 @@ fn generate(
     deployed: bool,
     outputs: Option<&[Plume]>,
     damage: &[u8],
+    cockpit: Option<usize>,
 ) {
     let plume = outputs.is_some();
     let actuated = !plume && out.vertices.is_empty();
@@ -867,7 +934,7 @@ fn generate(
             }
             _ if plume => continue,
             Profile::Engine { .. } => b.shroud(r, h),
-            Profile::Pod => b.capsule(),
+            Profile::Pod => b.capsule(cockpit == Some(slot)),
             Profile::Legs => b.legs(deployed, destroyed),
             Profile::Tank { banded } => b.tank(r, h, banded),
             Profile::Separator => b.stack_decoupler(r, h),
@@ -1034,7 +1101,7 @@ mod tests {
             floating: false,
         };
         let mut mesh = Mesh::default();
-        build(&mut mesh, &[latch], false, &[]);
+        build(&mut mesh, &[latch], false, &[], None);
         assert!(mesh.vertices.iter().all(|v| v.part == 7));
         for (axis, min, max) in [(0, 1.70, 2.04), (1, -5.60, -4.), (2, -0.29, 0.29)] {
             let values = mesh.vertices.iter().map(|v| v.pos[axis]);
@@ -1124,7 +1191,7 @@ mod tests {
             floating: false,
         };
         let mut mesh = Mesh::default();
-        build(&mut mesh, &[atlas], false, &[]);
+        build(&mut mesh, &[atlas], false, &[], None);
         assert!(mesh.indices.iter().all(|&i| i >= 4));
         for hinge in &mesh.vertices[..4] {
             let [dx, dy, dz] = sub(hinge.pos, [0.475, -10.925, -0.25]);
@@ -1138,7 +1205,7 @@ mod tests {
             assert!(v.normal[1].abs() + v.normal[2].abs() < 1e-5);
         }
         atlas.floating = true;
-        build(&mut mesh, &[atlas], false, &[]);
+        build(&mut mesh, &[atlas], false, &[], None);
         assert!(mesh.vertices.iter().all(|v| v.part & (1 << 28) != 0));
         exhaust(&mut mesh, &[atlas], &[FULL]);
         assert!(mesh.vertices.is_empty());

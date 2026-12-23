@@ -7,10 +7,11 @@ Close it with **Esc**. If the pilot was paused or waiting at a maneuver
 node, the ordinary pause or node controls still apply. Closing the menu
 before a load completes cancels that request.
 
-**Reset to launch pad** uses the saved flight's design. **Return to
-assembly** leaves the current bay design available for editing. The
-one flight slot is independent of craft files, ground test exports and
-rover runs. Look in `~/Library/Application Support/Astral Explorers/Flight`.
+Loading restores any walk or spacewalk in progress. **Reset to launch
+pad** uses the saved design and the assembly bay's current **Manual
+boarding** setting. **Return to assembly** leaves the current bay design
+available for editing. The one flight slot is independent of craft files,
+ground test exports and rover runs. Look in `~/Library/Application Support/Astral Explorers/Flight`.
 
 ## What a save contains
 
@@ -22,16 +23,19 @@ update. File I/O, validation, replay and starting a replacement writer
 run on the storage thread. The main thread polls one private receiver
 and replaces the entire mission together at a frame boundary.
 
-- The [KMR v3 recording](FORMAT.md) stores both launch designs, the
-  departure, the complete prefix of control ticks, commands, terrain
-  edits and program source. Replaying this prefix also reconstructs
-  state such as the solver history and a sleeping pilot program.
+- The [KMR v4 recording](FORMAT.md) stores both launch designs, the
+  departure (including the body for an orbit start), the complete prefix
+  of control ticks, commands, terrain edits and program source. Replay
+  also reconstructs the solver history and any sleeping pilot program.
 - The [boundary check](../../src/flight_state.rs) compares the replayed
   craft and debris with the original writer. It includes SI samples,
   attitude, angular momentum, coast epochs, topology, last collision
   and collision count, control state, mass, per-part stores, damage,
-  gear, loads and terrain. It never feeds those readings back as forces
-  or reissues impacts.
+  gear, loads and terrain. While a pilot is outside, the check includes
+  the EVA motion, boot position and velocity, facing, stride, thrust,
+  suit mass and suit dynamics in an `EVA` block before the terrain.
+  Seated runs omit that block. The check never feeds those readings
+  back as forces or reissues impacts.
 - The [display](../../src/flight_save.rs) stores the view, both cameras,
   sampled trail, focus, maneuver nodes and selection, burn cue,
   translation key layout and instrument switches. Forecasts and
@@ -45,10 +49,10 @@ the boundary and decodes the display. A fresh process replays from the
 start and can report progress every 64 control ticks. Cold load time
 therefore depends on flight duration and complexity.
 
-## KFS v4 layout and limits
+## KFS v5 layout and limits
 
 A [KMS v1 slot](../../src/checkpoint.rs) wraps the three bytes `KFS` and
-version byte 4, followed by three length-prefixed blobs in the order
+version byte 5, followed by three length-prefixed blobs in the order
 above. The lengths are little-endian u32. KMR is bounded at 64 MiB and
 24 hours of 60 Hz control ticks. The checked state can occupy at most
 1 MiB. The display can occupy 256 KiB with up to 1,024 trail samples

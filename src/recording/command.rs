@@ -46,6 +46,10 @@ pub(super) fn encode(out: &mut Vec<u8>, cmd: &Command) -> Result<()> {
     }
     match *cmd {
         Stage => out.push(0),
+        Board => out.push(23),
+        Eva => out.push(24),
+        BrakeSuit => out.push(25),
+        Grip => out.push(26),
         CancelWarp => out.push(1),
         ResumeNode => out.push(2),
         Pause => out.push(3),
@@ -99,6 +103,10 @@ pub(super) fn encode(out: &mut Vec<u8>, cmd: &Command) -> Result<()> {
 pub(super) fn decode(r: &mut Reader<'_>) -> Result<Command> {
     let cmd = match r.byte()? {
         0 => Command::Stage,
+        23 => Command::Board,
+        24 => Command::Eva,
+        25 => Command::BrakeSuit,
+        26 => Command::Grip,
         1 => Command::CancelWarp,
         2 => Command::ResumeNode,
         3 => Command::Pause,

@@ -306,7 +306,7 @@ mod tests {
                 floating: false,
             };
             mesh.imports.prepare(std::iter::once(path));
-            build(&mut mesh, &[item], false, &[25]);
+            build(&mut mesh, &[item], false, &[25], None);
             let model = mesh.imports.models[path]
                 .as_ref()
                 .expect("failed to decode mesh");

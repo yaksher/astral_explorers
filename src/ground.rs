@@ -104,6 +104,18 @@ pub(super) fn transmit(
 }
 
 impl Ground {
+    pub(super) fn change_pad_mass(&mut self, site: Vec3, before: f64, delta: f64) {
+        if let Some((_, center)) = &mut self.pad {
+            *center = *center + (site - *center) * (delta / (before + delta));
+        }
+    }
+
+    pub(super) fn shift_anchor(&mut self, local: Vec3) {
+        if let Support::Parked(p) = &mut self.support {
+            p.position = p.position + p.basis.world(local);
+        }
+    }
+
     pub(super) fn stationary(&self) -> Option<Parked> {
         if let Support::Parked(p) = self.support {
             Some(p)
@@ -906,6 +918,10 @@ impl Flight {
                 .lock_fins(r, |i| self.thermal.failed() & (1 << hull.id(i)) != 0);
         }
         self.ground = ground;
+        if self.eva().is_some() && self.pilot_slot().is_some() {
+            // A rebuilt airframe starts with the catalogue's occupied mass.
+            self.pod_mass(false);
+        }
         self.check_control();
         if self.status != Status::Crashed {
             self.status = Status::Flying;

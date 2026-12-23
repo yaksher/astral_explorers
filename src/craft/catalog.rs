@@ -59,6 +59,10 @@ presets! {
 }
 
 impl Part {
+    pub(crate) fn suit() -> Self {
+        Self::at(load::catalogue().specs.len() - 1)
+    }
+
     const fn at(slot: usize) -> Self {
         Self(NonZeroU16::new(slot as u16 + 1).unwrap())
     }

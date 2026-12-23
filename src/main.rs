@@ -253,6 +253,8 @@ fn main() -> Result<(), &'static str> {
                     | "recording"
                     | "saved-flight"
                     | "pad"
+                    | "boarding"
+                    | "eva"
                     | "flight"
                     | "map"
                     | "chute"
@@ -267,7 +269,7 @@ fn main() -> Result<(), &'static str> {
                     | "program"
             ) {
                 return Err(
-                    "Unknown view. Use bay, pad, flight, chute, entry, crash, scrape, splash, orbit, jets, rendezvous, slide, program, track, map, recording, timeline or saved-flight",
+                    "Unknown view. Use bay, pad, boarding, eva, flight, chute, entry, crash, scrape, splash, orbit, jets, rendezvous, slide, program, track, map, recording, timeline or saved-flight",
                 );
             }
             if mode == "bay"
@@ -368,6 +370,11 @@ fn main() -> Result<(), &'static str> {
                     mode.as_str()
                 } {
                     "splash" => Departure::Splash,
+                    "boarding" => Departure::Boarding,
+                    "eva" => {
+                        game.editor.load_jets();
+                        Departure::Orbit(Body::Vale)
+                    }
                     "rendezvous" => {
                         game.editor.load_jets();
                         if let Some(flag @ ("--impact" | "--formation")) =
@@ -398,7 +405,19 @@ fn main() -> Result<(), &'static str> {
                 if mode == "map" {
                     m.view = View::Map
                 }
-                if mode != "pad" {
+                if mode == "boarding" || mode == "eva" {
+                    use astral_explorers::pilot::{Command, Sticks};
+                    let space = mode == "eva";
+                    if space {
+                        m.run.command(Command::Eva);
+                    }
+                    let duration = seconds(args.next(), if space { 1.2 } else { 1.5 })?;
+                    m.run.command(Command::Sticks(Sticks {
+                        pitch: if space { 1 } else { -1 },
+                        ..Default::default()
+                    }));
+                    m.advance(duration);
+                } else if mode != "pad" {
                     if mode == "jets" {
                         m.preview_translation();
                     } else if mode == "slide" {
@@ -469,6 +488,8 @@ fn main() -> Result<(), &'static str> {
                         | "scrape"
                         | "map"
                         | "pad"
+                        | "boarding"
+                        | "eva"
                         | "splash"
                         | "orbit"
                         | "jets"
@@ -627,7 +648,7 @@ fn main() -> Result<(), &'static str> {
         }
         _ => {
             eprintln!(
-                "Usage: astral-explorers [--mission | --replay-frame FRAME.kfr PATH | --capture PATH [bay [--category NAME|--orbits|--welds|--loads|--wind|--jets]|recording FILE [--tick N] [--map] [--save-flight DIR]|saved-flight DIR|timeline FILE TICK TRACE.csv [--map]|pad|flight|entry|crash|scrape|splash|orbit BODY|jets|slide|program FILE|rendezvous [--impact|--formation]|map [--rendezvous [--impact|--formation]]] [SECONDS] [MAP_AZIMUTH TILT ZOOM [X Y [--right-click]] | --camera MODE ZOOM] [--menu] [--ground] [--loads] [--aero] [--node MET PROGRADE NORMAL RADIAL]... [--focus-node | --focus-body BODY|system]]"
+                "Usage: astral-explorers [--mission | --replay-frame FRAME.kfr PATH | --capture PATH [bay [--category NAME|--orbits|--welds|--loads|--wind|--jets]|recording FILE [--tick N] [--map] [--save-flight DIR]|saved-flight DIR|timeline FILE TICK TRACE.csv [--map]|pad|boarding|eva|flight|entry|crash|scrape|splash|orbit BODY|jets|slide|program FILE|rendezvous [--impact|--formation]|map [--rendezvous [--impact|--formation]]] [SECONDS] [MAP_AZIMUTH TILT ZOOM [X Y [--right-click]] | --camera MODE ZOOM] [--menu] [--ground] [--loads] [--aero] [--node MET PROGRADE NORMAL RADIAL]... [--focus-node | --focus-body BODY|system]]"
             );
             std::process::exit(2)
         }

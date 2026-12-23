@@ -337,6 +337,10 @@ impl Session {
                 | Command::Select(..)
                 | Command::ResumeNode
                 | Command::Program { .. }
+                | Command::Board
+                | Command::Eva
+                | Command::BrakeSuit
+                | Command::Grip
                 | Command::Suspend(_)
                 | Command::Terrain(_) => return false,
                 Command::Stage if topology && ship_on_pad => {

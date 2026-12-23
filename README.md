@@ -24,7 +24,7 @@ Vesper, Vale, Sienna, Viridian and Azure have atmospheres. Vesper, Vale and Azur
 
 ## Try the guided lunar flight
 
-**Launch** takes the demonstration vehicle Kestrel to the pad. Leave **Pilot** on and press **Space**. In the 90 km parking orbit, choose **50×** in the upper left for faster coasts. The clock shows the effective rate, which drops automatically for burns and landing. Press **M** to watch the orbit, departure burn and transfer. Choose **Menu → Return to assembly** to return to your design.
+**Launch** or **Enter** takes Kestrel to the pad with Jedidiah Yakman already seated. Leave **Pilot** on and press **Space** to ignite. In the 90 km parking orbit, choose **50×** in the upper left for faster coasts. The clock shows the effective rate, which drops automatically for burns and landing. Press **M** to watch the orbit, departure burn and transfer. Choose **Menu → Return to assembly** to return to your design.
 
 Physics warp is the default in atmosphere, with **1×, 2×, 4×, 8× and 16×**. In vacuum, time warp offers **1×, 5×, 10×, 50×, 100×, 1000×, 10,000× and 100,000×**. Hold **Option** while pressing **.** to increase physics warp in space, including during a burn. **,** decreases the selected mode. Time warp runs at **1×** during thrust or manual steering and ends on atmosphere entry. Active attitude control and terrain proximity can also limit the effective rate.
 
@@ -51,6 +51,7 @@ In flight, time warp slows as the craft descends through the minimum altitudes b
 | Inspect | Right-click a part or staging icon for settings. Drag empty space or right-drag to orbit the camera. Scroll to zoom. Shift-scroll moves up and down the stack in the bay. C or **Reset** restores the north-facing view with east on the right. |
 | Edit | Click a staging icon to select, or pick up a part and press Escape to leave it selected. Up and Down shift a radial mount by 10 cm or move a part to an adjacent node. Q and E rotate a selection or preview by 15°. Delete removes a part and its side attachments. Z and Y undo and redo. |
 | Name, save and load a design | Click the title to edit it. Use **Save**, **Save As** and **Load** on the VAB toolbar. |
+| [Astronaut](#fly-with-jedidiah-yakman) | B boards at the hatch. F exits on the ground or coasting in vacuum. N toggles the cabin view. |
 | Fly manually | H toggles the mission pilot. S pitches up and W pitches down. A/D yaw and Q/E roll about the vehicle axes. Steering cancels automatic pointing except in Stability, which holds your new attitude when you release the keys. |
 | Stabilize | T toggles SAS rate damping. With SAS off, releasing the keys leaves the craft spinning until a torque slows it. Click **DATA** at lower right to show turn rate, drag, fin deflections, temperature, joint load and flight computer hints. Heat, high joint load, damage and fin stalls automatically reveal telemetry. |
 | Set thrust | Shift/Ctrl and the up/down arrows change throttle. I/K also work on craft built without RCS. Drag the THR gauge, use Z for full thrust or X to cut thrust. |
@@ -59,7 +60,7 @@ In flight, time warp slows as the craft descends through the minimum altitudes b
 | Flight camera | Press V or click the camera mode below the top-right toolbar. Drag with either mouse button to orbit, scroll from close-up to planetary distance and press C to reset to Auto. |
 | Navigate | M toggles the orbital map. Drag to orbit the map pivot, scroll to zoom and use C to reset the camera to Self. Comma and period decrease and increase warp. Option-period selects or increases physics warp. |
 | [Save and load a flight](benchmarks/mission/FLIGHT.md) | Open the flight menu with **Esc**, then press **S** to save or **L** to load. Wait for the generation number. After restarting the game, launch any design and open that menu to load. **Esc** cancels a pending load. Reset uses the saved craft. The assembly bay keeps its own design. |
-| Help and recovery | Click ? or press / for controls. P pauses. Escape or **Menu** opens the flight menu. Choose **Reset to launch pad** or **Return to assembly** there. B also opens it, as does R on craft built without RCS. |
+| Help and recovery | Click ? or press / for controls. P pauses. Escape or **Menu** opens the flight menu. Choose **Reset to launch pad** or **Return to assembly** there. R also opens it on craft built without RCS. |
 | Cloud quality | Choose **Menu → Clouds** in flight or on the map. **Balanced** is the default. **Fast** simplifies lighting, **High** resolves fine edges and shadows, and **Off** keeps the atmosphere clear. The choice lasts until you quit. |
 | Ground test | **Esc** then **G** pauses for a 48 m cross-section below the craft. Select a depth and click **Excavate** to cut a 16 m radius, with one level of **Undo** and **Redo**. Cutting the pad exposes the sea. Launch clamps hold until **Space**. **Save Ground** replaces `~/Library/Application Support/Astral Explorers/surface.ter` with the terrain edits for all worlds. Launches start with clean terrain. **Load Ground** restores the edits in the current flight. Press **Esc** twice to resume. |
 | UI scale | Use **UI − / +** in the assembly footer or **UI Scale** in the flight menu. Choose 70% to 120% in steps of 10%. **Default** resets it to 100%. The game remembers the setting across launches. Captures start at 100% unless you set `ASTRAL_EXPLORERS_UI_SCALE`, for example `ASTRAL_EXPLORERS_UI_SCALE=80`. |
@@ -67,11 +68,23 @@ In flight, time warp slows as the craft descends through the minimum altitudes b
 
 **Flight sound** follows actual engine and jet output, airspeed, density and contact. Zooming out fades the sound. You hear your own engines, scrapes and impacts through the hull even in vacuum. Released stages and other vehicles need air at both the source and camera. The thinner end limits the volume. Pause, menus and the orbital map mute flight audio.
 
+## Fly with Jedidiah Yakman
+
+Jedidiah is a purple Yaktoron with three eyes, two antennae and four arms. He plants the knuckles of his stronger lower arms as he walks and uses all four hands on the ladder. Watch his eyes follow steering input and his expression change under acceleration in the side portrait or through Aster’s glass. Press **N** for a closer look and **C** to reset the camera.
+
+- **To board on foot**, check **Manual boarding** below **Launch** in the assembly bay. On Kestrel, hold **W** for about three seconds to walk along the access arm. Press **B** at the hatch. **F** steps back outside even if you started seated.
+- **On Vale or Lune**, press **F** after touchdown. Hold **Ctrl** at the hatch to descend the ladder. Walk with **WASD**, then follow the direction cue back to the ladder and hold **Shift** to climb. Press **B** at the top.
+- **For a spacewalk**, choose **Jets → Orbit** in the bay and press **F** while coasting. Tap **S** to fly away, release it, then press **Space** to match the hatch’s velocity. Tap **W** to return. **A/D** move along the hatch’s left/right axis and **Shift/Ctrl** move up/down. **G** grips or releases the handrail. **B** boards within 0.78 m at up to 2.5 m/s relative speed. Drag to look around and scroll to zoom.
+
+The suit flies as a separate 80 kg spacecraft. The occupied pod includes that mass. The jetpack provides 2 m/s² without a fuel limit. EVA uses 1× speed and switches control to the suit. Exiting in flight cuts guidance and requires a coast outside the atmosphere. Re-enable guidance or SAS after boarding as needed. Use **P** to pause or **Esc** to save and resume a walk.
+
+Manual boarding starts off. Your choice applies to solo pad launches and **Reset to launch pad** until you change it or quit. With it enabled, Jedidiah starts outside the first eligible command pod. Orbit and sea tests start seated. Probe-only craft and bare rigs skip boarding. LAN and paired rendezvous flights keep their pilots seated. The access arm and ladder are generated automatically.
+
 ## Power a spacecraft
 
 In the assembly bay, pick **Relay** from **Pods**. Add a **Cell 500** battery from **Electrical**, a **Gyro** wheel from **Command and Control** and a T-22 from **Fuel Tanks**. Go back to **Electrical** and attach **Helio** panels to the tank wall. Click **Orbit**, switch off SAS with **T** and hold **S** for a brief pulse. The lower right shows stored electric charge (EC), capacity and net EC/s. Hover over a tile in the bay for part ratings.
 
-- **Relay** uses 0.1 EC/s continuously. If the bus goes dead, probe command, steering and liquid throttle shut off. Sunlight can bring control back. A crewed pod keeps command without power. Aster has three nominal seats and the Vista cabin adds four. There is no crew roster. Bare test rigs without any command part retain direct controls.
+- **Relay** uses 0.1 EC/s continuously. If the bus goes dead, probe command, steering and liquid throttle shut off. Sunlight can bring control back. A crewed pod keeps command without power. Aster has three nominal seats and the Vista cabin adds four. Jedidiah occupies one command seat. Bare test rigs without any command part retain direct controls.
 - Wheels provide torque on all three axes without propellant or momentum saturation. Power use follows the largest commanded axis fraction. Aster includes a wheel. A tank alone cannot turn in a vacuum.
 - Helio provides 1.6 EC/s in sunlight. Panels assume perfect tracking and check every planet and moon for eclipses at intervals of at most two simulated seconds. Ember supplies 0.75 EC/s continuously. Pico and Atlas alternators follow delivered thrust.
 - Attached hardware shares charge even across a closed fuel valve. Released or destroyed hardware stops supplying the retained vehicle. Stored energy follows each battery through stage changes.
