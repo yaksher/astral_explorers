@@ -3,6 +3,10 @@
 //! Released bodies from every assembly append to the same debris list.
 use super::*;
 
+#[cfg(all(test, target_os = "macos"))]
+#[path = "../examples/common/thread_clock.rs"]
+mod thread_clock;
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Site {
     Apron,
@@ -522,6 +526,122 @@ mod tests {
         start.companions[0].pos = start.pos + Vec3::X * (span + 0.001);
         start.companions[0].vel = start.vel - Vec3::X * 0.5;
         (start, span)
+    }
+
+    enum Traffic {
+        Clear,
+        Crossing,
+        Loose(usize),
+    }
+
+    fn pressure_traffic(n: usize, traffic: Traffic) -> Flight {
+        let craft = Craft::decode("KSP7 0 Ba").unwrap();
+        let (mut f, span) = approaching_tanks(&craft);
+        let seed = Debris::unfired(&Flight::try_new(&craft).unwrap(), f.attitude.basis);
+        for i in 0..n {
+            let mut d = seed.clone();
+            d.pos = f.pos + Vec3::Z * (500. + 30. * i as f64);
+            d.vel = f.vel;
+            // The two remote tanks hit one another 8 ms into the pulse.
+            if matches!(traffic, Traffic::Crossing) && i == 1 {
+                d.pos = f.debris[0].pos + Vec3::X * (span + 10.);
+                d.vel = f.vel - Vec3::X * 1000.;
+            }
+            f.debris.push(d);
+        }
+        if let Traffic::Loose(i) = traffic {
+            let b = f.companions.pop().unwrap();
+            let mut d = Debris::unfired(&Flight::try_new(&craft).unwrap(), b.attitude.basis);
+            d.pos = b.pos;
+            d.vel = b.vel;
+            f.debris.insert(i, d);
+        }
+        f.time_warp_to(0.1, 1.);
+        assert!(f.compression.is_some());
+        assert_eq!(
+            f.debris
+                .iter()
+                .filter(|d| d.coasts_through(CONTROL_DT))
+                .count(),
+            n
+        );
+        f
+    }
+
+    #[test]
+    fn t04_quiet_coasts_do_not_hide_a_remote_impact_during_compression() {
+        let mut f = pressure_traffic(8, Traffic::Clear);
+        let mut reference = pressure_traffic(0, Traffic::Clear);
+        let mut ordinary = f.debris.clone();
+        f.step(CONTROL_DT);
+        reference.step(CONTROL_DT);
+        assert_eq!(f.encounters.direct, ordinary.len());
+        assert_eq!(f.last_collision, reference.last_collision);
+        for (d, other) in f.debris.iter().zip(&mut ordinary) {
+            other.step_to(f.time, &f.terrain);
+            assert_eq!(d.sample(), other.sample());
+            assert_eq!(d.coast_epoch(), other.coast_epoch());
+        }
+        // The participating debris slot must survive the private solve
+        // and the subsequent handoff to ordinary contacts.
+        let mut loose = pressure_traffic(8, Traffic::Loose(3));
+        let mut alone = pressure_traffic(0, Traffic::Loose(0));
+        for _ in 0..3 {
+            loose.step(CONTROL_DT);
+            alone.step(CONTROL_DT);
+            let mut hit = alone.last_collision.unwrap();
+            hit.bodies = [0, 4];
+            assert_eq!(loose.last_collision, Some(hit));
+            assert_eq!(loose.debris[3].sample(), alone.debris[0].sample());
+        }
+
+        let mut crossing = pressure_traffic(8, Traffic::Crossing);
+        crossing.step(CONTROL_DT);
+        let hit = crossing
+            .collision_starts()
+            .iter()
+            .find(|h| h.bodies == [2, 3])
+            .unwrap();
+        assert!((hit.time - 0.01).abs() < 1e-6);
+        assert!(crossing.encounters.coupled_steps > 0 && !crossing.encounters.limited);
+        assert!(crossing.debris.iter().all(|d| d.time == crossing.time));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    #[ignore = "release timing of the first full contact tick"]
+    fn pressure_population() {
+        for n in [0, 1, 8, 32, 128, 512, 1000] {
+            let initial = pressure_traffic(n, Traffic::Clear);
+            let mut f = initial.clone();
+            let mut costs = [0; 15];
+            for ns in &mut costs {
+                f.clone_from(&initial);
+                let start = thread_clock::thread_ns();
+                f.step(CONTROL_DT);
+                *ns = thread_clock::thread_ns() - start;
+                assert!(f.time == initial.time + CONTROL_DT && !f.encounters.limited);
+                assert!(
+                    f.debris
+                        .iter()
+                        .zip(&initial.debris)
+                        .all(|(d, old)| d.time == f.time && d.coast_epoch() == old.coast_epoch())
+                );
+            }
+            costs.sort_unstable();
+            let w = f.encounters;
+            let hit = f.last_collision.unwrap();
+            println!(
+                "{n} distant, {} coupled steps, {} batches, {} direct, {:.6} Ns, {:.6} J, median {:.4} ms, max {:.4} ms",
+                w.coupled_steps,
+                w.batches,
+                w.direct,
+                hit.impulse.x,
+                hit.dissipated,
+                costs[7] as f64 * 1e-6,
+                costs[14] as f64 * 1e-6
+            );
+        }
     }
 
     #[test]

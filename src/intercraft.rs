@@ -449,6 +449,12 @@ impl Track {
         Self::span(id, pos, vel, radius, dt, view.rest.then_some(view.body))
     }
 
+    fn expand(&mut self, pad: f64) {
+        self.radius += pad;
+        self.left -= pad;
+        self.right += pad;
+    }
+
     fn span(id: usize, pos: Vec3, vel: Vec3, radius: f64, dt: f64, fixed: Option<Body>) -> Self {
         let x = pos.x + vel.x * dt;
         Self {
@@ -1430,6 +1436,7 @@ pub(super) struct Workspace {
     trial: Option<Box<Flight>>,
     spare: Option<Box<Flight>>,
     reserved: Option<PilotPath>,
+    local_piece: Vec<Debris>,
     tracks: Vec<Track>,
     pairs: Vec<[usize; 2]>,
     sweeps: Vec<BodySweep>,

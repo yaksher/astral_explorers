@@ -579,3 +579,26 @@ reversing the order each round. Medians over four rounds follow.
 All four sets of optimized peaks were under 4.57 ms. CPU scheduling,
 system load, new designs and larger debris fields can still affect this
 budget. The checks do not measure presentation latency.
+
+## Quiet coasters during compression
+
+On macOS run `cargo test --release --frozen --lib pressure_population -- --ignored --nocapture`.
+The timer covers one full 1/60 s flight tick during a collision, excluding setup and reset.
+Median thread time over 15 runs on an M3 Max follows. The control disables
+`reserve_coasts` by returning `None` for every fleet.
+
+| Distant detached tanks | Control | With swept clearance |
+|---:|---:|---:|
+| 8 | 0.372 ms | 0.188 ms |
+| 32 | 0.846 ms | 0.182 ms |
+| 128 | 2.231 ms | 0.199 ms |
+| 512 | 7.343 ms | 0.256 ms |
+| 1,000 | 14.435 ms | 0.340 ms |
+
+The pair took the same 39 pressure steps in every case, delivering 733.934166 N·s
+and dissipating 160.942951 J. The slowest optimized tick with 1,000 bystanders
+took 0.371 ms. The broad phase checks all pairs once for the full interval.
+A clear conic is sampled directly at the accepted time. The two active
+bodies must stay inside their reserved paths on every trial. A possible
+third contact or another collision anywhere in the fleet keeps the ordinary
+substeps and all bodies present. See `cargo test --frozen --lib t04_quiet_coasts`.

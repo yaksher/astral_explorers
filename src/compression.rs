@@ -515,6 +515,14 @@ impl Compression {
     }
 }
 
+// A private two-body trial may include one selected piece of debris.
+// Its public slot, the original coast epochs and the roster survive
+// even when the trial stops early.
+struct Reservation {
+    paths: [PilotPath; 2],
+    piece: Option<usize>,
+}
+
 impl Workspace {
     /// Test the whole fleet, including two bystanders approaching one
     /// another. An uncertain third contact belongs to the ordinary solver.
@@ -534,21 +542,150 @@ impl Workspace {
             if pulse.bodies.contains(&track.id) {
                 let pad =
                     h * h * force / world.collider(track.id).props.mass + encounter::SUPPORT_BAND;
-                track.radius += pad;
-                track.left -= pad;
-                track.right += pad;
+                track.expand(pad);
             }
         }
         self.broad_phase(h);
         self.pairs.iter().all(|&ids| ids == pulse.bodies)
     }
 
-    /// Accept one finite interval or discard the trial in full. The
-    /// command clock and any pending release always get the next turn.
+    // Bound the two active trajectories for up to one control tick.
+    // The extra metre only determines when to try this optimization.
+    // Every pressure trial must stay inside the reserved paths.
+    fn reserve_coasts(
+        &mut self,
+        world: &Flight,
+        pulse: &Compression,
+        target: f64,
+    ) -> Option<Reservation> {
+        let dt = target - world.time;
+        let piece = match world.companions.len() {
+            0 => Some(pulse.bodies[1] - 1),
+            1 if pulse.bodies == [0, 1] => None,
+            _ => return None,
+        };
+        if pulse.count < 4
+            || dt <= STEP
+            || dt > CONTROL_DT + 1e-9
+            || world.target.is_some_and(|i| i != 0 || piece != Some(0))
+            || world.rupturing()
+            || !world.supports.is_empty()
+            || world.eva().is_some()
+            || !world
+                .debris
+                .iter()
+                .enumerate()
+                .all(|(i, d)| piece == Some(i) || d.body == pulse.primary && d.coasts_through(dt))
+        {
+            return None;
+        }
+        self.build_tracks(world, dt);
+        // A single moving primary cancels in relative position. Until
+        // the certified horizon, gravity cannot exceed surface gravity.
+        let sag = 0.5 * dt * dt * pulse.primary.mu() / pulse.primary.radius().powi(2);
+        for t in &mut self.tracks {
+            t.expand(if pulse.bodies.contains(&t.id) {
+                1.
+            } else {
+                sag + encounter::SUPPORT_BAND
+            });
+        }
+        let paths = pulse.bodies.map(|i| {
+            let t = &self.tracks[i];
+            debug_assert_eq!(t.id, i);
+            PilotPath {
+                start: world.time,
+                pos: t.pos,
+                vel: t.vel,
+                radius: t.radius,
+            }
+        });
+        self.broad_phase(dt);
+        self.pairs
+            .iter()
+            .all(|&ids| ids == pulse.bodies)
+            .then_some(Reservation { paths, piece })
+    }
+
     pub(super) fn compress(&mut self, world: &mut Flight, pulse: Compression, target: f64) -> bool {
         if !pulse.eligible(world) {
             return false;
         }
+        if let Some(guard) = self.reserve_coasts(world, &pulse, target) {
+            // Remove the quiet tail without cloning it through every trial.
+            // Keep only the two active bodies and their reusable scratch.
+            let mut distant = std::mem::take(&mut world.debris);
+            if let Some(i) = guard.piece {
+                std::mem::swap(&mut self.local_piece, &mut world.debris);
+                world.debris.push(distant.swap_remove(i));
+            }
+            std::mem::swap(&mut self.trial, &mut self.spare);
+            let start = world.time;
+            let mut current = Compression {
+                count: 2,
+                bodies: [0, 1],
+                ..pulse
+            };
+            loop {
+                if !self.interval(world, current, target, Some(&guard.paths)) {
+                    // Retry the unaccepted interval with all bodies visible.
+                    if world.time > start {
+                        world.compression = Some(current);
+                    }
+                    break;
+                }
+                if world.time == target || world.body_count() != 2 || world.rupturing() {
+                    break;
+                }
+                let Some(next) = world.compression else {
+                    break;
+                };
+                if !next.eligible(world) {
+                    break;
+                }
+                current = next;
+                world.compression = None;
+            }
+            std::mem::swap(&mut self.trial, &mut self.spare);
+            if world.time > start {
+                let origin = pulse.primary.center(world.time);
+                for d in &mut distant {
+                    self.stats.direct +=
+                        usize::from(d.finish_coast(world.time, origin, &world.terrain));
+                }
+            }
+            // Undo swap_remove. A just-created fragment must follow all
+            // original slots and must not fly the preceding interval.
+            if let Some(i) = guard.piece {
+                let last = distant.len();
+                distant.push(world.debris.remove(0));
+                distant.swap(i, last);
+                distant.append(&mut world.debris);
+                self.local_piece = std::mem::take(&mut world.debris);
+            } else {
+                distant.append(&mut world.debris);
+            }
+            world.debris = distant;
+            if let Some(next) = &mut world.compression {
+                next.count = pulse.count;
+                next.bodies = pulse.bodies;
+            }
+            if world.time > start {
+                return true;
+            }
+        }
+        self.interval(world, pulse, target, None)
+    }
+
+    /// Accept one finite interval or discard the trial in full. The
+    /// command clock and any pending release always get the next turn.
+    fn interval(
+        &mut self,
+        world: &mut Flight,
+        pulse: Compression,
+        target: f64,
+        guard: Option<&[PilotPath; 2]>,
+    ) -> bool {
         // Resolve the force rise on the surface masses first. After
         // two and twelve local damping times the bonded members dominate.
         // The final interval still fits one 960 Hz material step. Every
@@ -581,7 +718,23 @@ impl Workspace {
             let Some(plan) = pulse.plan(world, &face, h) else {
                 return false;
             };
-            if !self.isolated(world, &pulse, &plan, h) {
+            if let Some(paths) = guard {
+                // Triangle inequality relative to the certified tangent.
+                // Include both actual accumulated drift and this step's
+                // complete free and pressure-driven motion envelope.
+                for (id, path) in paths.iter().enumerate() {
+                    let body = world.collider(id);
+                    let track = Track::new(id, &body, world.time, h);
+                    let delta = body.pos - path.pos - path.vel * (world.time - path.start);
+                    let drift = (body.vel - path.vel).len() * h;
+                    let load = h * h * plan.loads[id].force.len() / body.props.mass;
+                    if delta.len() + drift + track.radius + load + encounter::SUPPORT_BAND
+                        > path.radius
+                    {
+                        return false;
+                    }
+                }
+            } else if !self.isolated(world, &pulse, &plan, h) {
                 return false;
             }
             let mut trial = self.snapshot(world);

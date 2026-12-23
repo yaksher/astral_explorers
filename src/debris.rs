@@ -647,17 +647,40 @@ impl Debris {
         }
     }
 
+    fn direct_coaster(&self) -> bool {
+        self.frame.is_none()
+            && self.feed.thrust == 0.
+            && self.attitude.momentum == Vec3::ZERO
+            && !self.gear.requested()
+            && !self.thermal.active()
+            && !self.parked()
+    }
+
+    /// Only an existing quiet arc may sit out a private contact solve.
+    /// Its normal patched-conic epoch must survive the skipped substeps.
+    pub(super) fn coasts_through(&self, dt: f64) -> bool {
+        self.direct_coaster()
+            && self.coast().is_some()
+            && Arc::new(self.body, self.time, self.pos, self.vel, self.coast())
+                .horizon(self.hull.coast_radius(self.props.center), 0.)
+                >= dt
+    }
+
+    pub(super) fn finish_coast(&mut self, end: f64, origin: State, terrain: &Terrain) -> bool {
+        if self.coast_to(self.coast().expect("reserved coast"), end, origin) {
+            true
+        } else {
+            self.step_to(end, terrain);
+            assert_eq!(self.time, end);
+            false
+        }
+    }
+
     /// The intercept search proved the entire interval is a vacuum
     /// coast on this primary. A quiet rigid part has no other state
     /// requiring substeps. Always sample its original epoch.
     pub(super) fn coast_to(&mut self, path: Coast, target: f64, origin: State) -> bool {
-        if self.frame.is_some()
-            || self.feed.thrust != 0.
-            || self.attitude.momentum != Vec3::ZERO
-            || self.gear.requested()
-            || self.thermal.active()
-            || self.parked()
-        {
+        if !self.direct_coaster() {
             return false;
         }
         let Some(local) = path.at(target) else {
