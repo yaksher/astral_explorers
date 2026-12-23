@@ -531,12 +531,25 @@ impl Compression {
     }
 }
 
-// A private two-body trial may include one selected piece of debris.
-// Its public slot, the original coast epochs and the roster survive
-// even when the trial stops early.
+// A private trial keeps the pressure pair and any pilot still
+// advancing controls. Public slots and epochs survive an early exit.
 struct Reservation {
     paths: [PilotPath; 2],
-    piece: Option<usize>,
+    pilot: Option<PilotPath>,
+    pieces: [Option<usize>; 2],
+}
+
+impl PilotPath {
+    // Triangle inequality relative to the certified tangent. Include
+    // accumulated drift, free motion and the full planned change in speed.
+    fn covers(&self, world: &Flight, id: usize, h: f64, force: f64) -> bool {
+        let body = world.collider(id);
+        let track = Track::new(id, &body, world.time, h);
+        let delta = body.pos - self.pos - self.vel * (world.time - self.start);
+        let drift = (body.vel - self.vel).len() * h;
+        let load = h * h * force / body.props.mass;
+        delta.len() + drift + track.radius + load + encounter::SUPPORT_BAND <= self.radius
+    }
 }
 
 impl Workspace {
@@ -575,23 +588,26 @@ impl Workspace {
         target: f64,
     ) -> Option<Reservation> {
         let dt = target - world.time;
-        let piece = match world.companions.len() {
-            0 if pulse.bodies[0] == 0 => Some(pulse.bodies[1] - 1),
-            1 if pulse.bodies == [0, 1] => None,
+        let pieces = match world.companions.len() {
+            0 => pulse.bodies.map(|id| id.checked_sub(1)),
+            1 if pulse.bodies == [0, 1] => [None; 2],
             _ => return None,
         };
-        if pulse.count < 4
+        let observer = pieces[0].is_some() && self.reserved.is_none();
+        if pulse.count < 4 + usize::from(pieces[0].is_some())
+            || world.status == Status::Pad
+            || world.body != pulse.primary
             || dt <= STEP
             || dt > CONTROL_DT + 1e-9
-            || world.target.is_some_and(|i| i != 0 || piece != Some(0))
+            || world
+                .target
+                .is_some_and(|i| i != 0 || pieces != [None, Some(0)])
             || world.rupturing()
             || !world.supports.is_empty()
             || world.eva().is_some()
-            || !world
-                .debris
-                .iter()
-                .enumerate()
-                .all(|(i, d)| piece == Some(i) || d.body == pulse.primary && d.coasts_through(dt))
+            || !world.debris.iter().enumerate().all(|(i, d)| {
+                pieces.contains(&Some(i)) || d.body == pulse.primary && d.coasts_through(dt)
+            })
         {
             return None;
         }
@@ -600,13 +616,13 @@ impl Workspace {
         // the certified horizon, gravity cannot exceed surface gravity.
         let sag = 0.5 * dt * dt * pulse.primary.mu() / pulse.primary.radius().powi(2);
         for t in &mut self.tracks {
-            t.expand(if pulse.bodies.contains(&t.id) {
+            t.expand(if pulse.bodies.contains(&t.id) || (observer && t.id == 0) {
                 1.
             } else {
                 sag + encounter::SUPPORT_BAND
             });
         }
-        let paths = pulse.bodies.map(|i| {
+        let path = |i: usize| {
             let t = &self.tracks[i];
             debug_assert_eq!(t.id, i);
             PilotPath {
@@ -615,12 +631,18 @@ impl Workspace {
                 vel: t.vel,
                 radius: t.radius,
             }
-        });
+        };
+        let paths = pulse.bodies.map(path);
+        let pilot = observer.then(|| path(0));
         self.broad_phase(dt);
         self.pairs
             .iter()
             .all(|&ids| ids == pulse.bodies)
-            .then_some(Reservation { paths, piece })
+            .then_some(Reservation {
+                paths,
+                pilot,
+                pieces,
+            })
     }
 
     pub(super) fn compress(&mut self, world: &mut Flight, pulse: Compression, target: f64) -> bool {
@@ -629,28 +651,32 @@ impl Workspace {
         }
         if let Some(guard) = self.reserve_coasts(world, &pulse, target) {
             // Remove the quiet tail without cloning it through every trial.
-            // Keep only the two active bodies and their reusable scratch.
+            // Take higher slots first so lower indices remain valid.
             let mut distant = std::mem::take(&mut world.debris);
-            if let Some(i) = guard.piece {
-                std::mem::swap(&mut self.local_piece, &mut world.debris);
+            std::mem::swap(&mut self.local_piece, &mut world.debris);
+            debug_assert!(world.debris.is_empty());
+            for &i in guard.pieces.iter().rev().flatten() {
                 world.debris.push(distant.swap_remove(i));
             }
+            world.debris.reverse();
+            let taken = world.debris.len();
+            let count = world.body_count();
             std::mem::swap(&mut self.trial, &mut self.spare);
             let start = world.time;
             let mut current = Compression {
-                count: 2,
-                bodies: [0, 1],
+                count,
+                bodies: [count - 2, count - 1],
                 ..pulse
             };
             loop {
-                if !self.interval(world, current, target, Some(&guard.paths)) {
+                if !self.interval(world, current, target, Some(&guard)) {
                     // Retry the unaccepted interval with all bodies visible.
                     if world.time > start {
                         world.compression = Some(current);
                     }
                     break;
                 }
-                if world.time == target || world.body_count() != 2 || world.rupturing() {
+                if world.time == target || world.body_count() != count || world.rupturing() {
                     break;
                 }
                 let Some(next) = world.compression else {
@@ -672,15 +698,18 @@ impl Workspace {
             }
             // Undo swap_remove. A just-created fragment must follow all
             // original slots and must not fly the preceding interval.
-            if let Some(i) = guard.piece {
+            for (&i, d) in guard
+                .pieces
+                .iter()
+                .flatten()
+                .zip(world.debris.drain(..taken))
+            {
                 let last = distant.len();
-                distant.push(world.debris.remove(0));
+                distant.push(d);
                 distant.swap(i, last);
-                distant.append(&mut world.debris);
-                self.local_piece = std::mem::take(&mut world.debris);
-            } else {
-                distant.append(&mut world.debris);
             }
+            distant.append(&mut world.debris);
+            self.local_piece = std::mem::take(&mut world.debris);
             world.debris = distant;
             if let Some(next) = &mut world.compression {
                 next.count = pulse.count;
@@ -700,7 +729,7 @@ impl Workspace {
         world: &mut Flight,
         pulse: Compression,
         target: f64,
-        guard: Option<&[PilotPath; 2]>,
+        guard: Option<&Reservation>,
     ) -> bool {
         // Resolve the force rise on the surface masses first. After
         // two and twelve local damping times the bonded members dominate.
@@ -734,19 +763,16 @@ impl Workspace {
             let Some(plan) = pulse.plan(world, &face, h) else {
                 return false;
             };
-            if let Some(paths) = guard {
-                // Triangle inequality relative to the certified tangent.
-                // Include both actual accumulated drift and this step's
-                // complete free and pressure-driven motion envelope.
-                for (id, path) in paths.iter().enumerate() {
-                    let body = world.collider(id);
-                    let track = Track::new(id, &body, world.time, h);
-                    let delta = body.pos - path.pos - path.vel * (world.time - path.start);
-                    let drift = (body.vel - path.vel).len() * h;
-                    let load = h * h * plan.loads[id].force.len() / body.props.mass;
-                    if delta.len() + drift + track.radius + load + encounter::SUPPORT_BAND
-                        > path.radius
-                    {
+            if let Some(guard) = guard {
+                if guard
+                    .pilot
+                    .as_ref()
+                    .is_some_and(|p| !p.covers(world, 0, h, 0.))
+                {
+                    return false;
+                }
+                for (side, path) in guard.paths.iter().enumerate() {
+                    if !path.covers(world, pulse.bodies[side], h, plan.loads[side].force.len()) {
                         return false;
                     }
                 }

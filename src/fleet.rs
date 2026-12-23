@@ -604,6 +604,7 @@ mod tests {
         Clear,
         Crossing,
         Loose(usize),
+        Both([usize; 2]),
     }
 
     fn pressure_traffic(n: usize, traffic: Traffic) -> Flight {
@@ -621,7 +622,13 @@ mod tests {
             }
             f.debris.push(d);
         }
-        if let Traffic::Loose(i) = traffic {
+        if let Traffic::Both([i, j]) = traffic {
+            let mut pair = loose_pair(&craft);
+            f.debris.insert(i, pair.debris.remove(0));
+            f.debris.insert(j, pair.debris.remove(0));
+            pair.debris = f.debris;
+            f = pair;
+        } else if let Traffic::Loose(i) = traffic {
             let b = f.companions.pop().unwrap();
             let mut d = Debris::unfired(&Flight::try_new(&craft).unwrap(), b.attitude.basis);
             d.pos = b.pos;
@@ -667,6 +674,51 @@ mod tests {
             assert_eq!(loose.debris[3].sample(), alone.debris[0].sample());
         }
 
+        // Exercise both interior slots and the two tail slots. The
+        // latter takes each participant directly from the end of the list.
+        for slots in [[3, 7], [8, 9], [0, 9]] {
+            let mut pair = pressure_traffic(8, Traffic::Both(slots));
+            let mut reference = pressure_traffic(0, Traffic::Both([0, 1]));
+            let mut free = pair.debris.clone();
+            for tick in 0..3 {
+                pair.step(CONTROL_DT);
+                reference.step(CONTROL_DT);
+                if tick == 0 {
+                    assert_eq!(pair.encounters.direct, 8);
+                }
+                let mut expected = reference.last_collision.unwrap();
+                expected.bodies = slots.map(|slot| slot + 1);
+                assert_eq!(pair.last_collision, Some(expected));
+                assert_eq!(pair.sample(), reference.sample());
+                for (i, d) in pair.debris.iter().enumerate() {
+                    if let Some(side) = slots.iter().position(|&s| s == i) {
+                        assert_eq!(d.sample(), reference.debris[side].sample());
+                    } else {
+                        free[i].step_to(pair.time, &pair.terrain);
+                        assert_eq!(d.sample(), free[i].sample());
+                        assert_eq!(d.coast_epoch(), free[i].coast_epoch());
+                    }
+                }
+            }
+        }
+
+        // An unrelated pilot can run into a bystander during this pulse.
+        let mut pilot = pressure_traffic(8, Traffic::Both([3, 7]));
+        let start = pilot.time;
+        pilot.attitude.basis = pilot.debris[0].collider().basis;
+        let span = pilot.collider(0).reach(Vec3::X) + pilot.collider(1).reach(Vec3::X * -1.);
+        pilot.pos = pilot.debris[0].pos - Vec3::X * (span + 8.);
+        pilot.vel = pilot.debris[0].vel + Vec3::X * 1000.;
+        pilot.displace(Vec3::ZERO);
+        pilot.step(CONTROL_DT);
+        let first = pilot
+            .collision_starts()
+            .iter()
+            .find(|hit| hit.bodies == [0, 1])
+            .unwrap();
+        assert!((first.time - start - 0.008).abs() < 1e-6);
+        assert!(pilot.encounters.coupled_steps > 0 && !pilot.encounters.limited);
+
         let mut crossing = pressure_traffic(8, Traffic::Crossing);
         crossing.step(CONTROL_DT);
         let hit = crossing
@@ -683,36 +735,42 @@ mod tests {
     #[test]
     #[ignore = "release timing of the first full contact tick"]
     fn pressure_population() {
-        for n in [0, 1, 8, 32, 128, 512, 1000] {
-            let initial = pressure_traffic(n, Traffic::Clear);
-            let mut f = initial.clone();
-            let mut costs = [0; 15];
-            for ns in &mut costs {
-                f.clone_from(&initial);
-                let start = thread_clock::thread_ns();
-                f.step(CONTROL_DT);
-                *ns = thread_clock::thread_ns() - start;
-                assert!(f.time == initial.time + CONTROL_DT && !f.encounters.limited);
-                assert!(
-                    f.debris
-                        .iter()
-                        .zip(&initial.debris)
-                        .all(|(d, old)| d.time == f.time && d.coast_epoch() == old.coast_epoch())
+        for detached in [false, true] {
+            for n in [0, 1, 8, 32, 128, 512, 1000] {
+                let traffic = if detached {
+                    Traffic::Both([n / 3, 2 * n / 3 + 1])
+                } else {
+                    Traffic::Clear
+                };
+                let initial = pressure_traffic(n, traffic);
+                let mut f = initial.clone();
+                let mut costs = [0; 15];
+                for ns in &mut costs {
+                    f.clone_from(&initial);
+                    let start = thread_clock::thread_ns();
+                    f.step(CONTROL_DT);
+                    *ns = thread_clock::thread_ns() - start;
+                    assert!(f.time == initial.time + CONTROL_DT && !f.encounters.limited);
+                    assert!(
+                        f.debris.iter().zip(&initial.debris).all(
+                            |(d, old)| d.time == f.time && d.coast_epoch() == old.coast_epoch()
+                        )
+                    );
+                }
+                costs.sort_unstable();
+                let w = f.encounters;
+                let hit = f.last_collision.unwrap();
+                println!(
+                    "detached={detached}, {n} distant, {} coupled steps, {} batches, {} direct, {:.6} Ns, {:.6} J, median {:.4} ms, max {:.4} ms",
+                    w.coupled_steps,
+                    w.batches,
+                    w.direct,
+                    hit.impulse.x,
+                    hit.dissipated,
+                    costs[7] as f64 * 1e-6,
+                    costs[14] as f64 * 1e-6
                 );
             }
-            costs.sort_unstable();
-            let w = f.encounters;
-            let hit = f.last_collision.unwrap();
-            println!(
-                "{n} distant, {} coupled steps, {} batches, {} direct, {:.6} Ns, {:.6} J, median {:.4} ms, max {:.4} ms",
-                w.coupled_steps,
-                w.batches,
-                w.direct,
-                hit.impulse.x,
-                hit.dissipated,
-                costs[7] as f64 * 1e-6,
-                costs[14] as f64 * 1e-6
-            );
         }
     }
 

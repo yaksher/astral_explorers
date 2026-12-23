@@ -630,3 +630,19 @@ uses the full scan. `cargo test --frozen --lib t06_shuffled` compares ordered
 observations, damage, motion, spin and propellants to the full scan in
 air and vacuum with 64 shuffled fragments. This timing does not predict
 the cost when all the tanks can affect one another.
+
+## Clear coasts around a detached pair
+
+The [pressure benchmark](#quiet-coasters-during-compression) also reports
+`detached=true`. Both tanks are loose. The pilot follows a third orbit.
+A separate path check covers the pilot when its own step has yet to run.
+The 1,000 bystanders in this case surround the two active slots in the
+physical roster.
+
+On an M3 Max the same test on `043853c` took 15.04 ms median over 15
+runs. Reusing one sweep for all 39 pressure steps took 0.275 ms median
+and 0.280 ms maximum. The piloted pair took 0.321 ms median. Both
+reported 733.934166 N·s and 160.942951 J, matching the isolated runs.
+`cargo test --frozen --lib t04_quiet_coasts` also places the pilot on a
+collision course with a bystander at 1 km/s. The impact still occurs
+within 1 µs of the expected time.
