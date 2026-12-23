@@ -270,6 +270,9 @@ pub(super) struct Hull {
     stamp: Option<Stamp>,
     last_push: f64,
     onset: f64,
+    // Inertial change of the tracked point due to fuel leaving during
+    // this sweep. A change of local fitting geometry does not move it.
+    pub(super) fuel_shift: Vec3,
     last_probe: Option<(f64, Recheck)>,
     poses: Vec<PartPose>,
     growth: f64,
@@ -284,6 +287,7 @@ reuse_clone!(Hull {
     stamp,
     last_push,
     onset,
+    fuel_shift,
     last_probe,
     poses,
     growth,
@@ -628,6 +632,7 @@ impl Hull {
             stamp: None,
             last_push: f64::NEG_INFINITY,
             onset: f64::NEG_INFINITY,
+            fuel_shift: Vec3::ZERO,
             last_probe: None,
             poses: Vec::new(),
             growth: 0.,
@@ -890,6 +895,7 @@ impl Hull {
     // later or the impact changes a contact shape.
     pub(super) fn begin_motion(&mut self) {
         self.onset = f64::NEG_INFINITY;
+        self.fuel_shift = Vec3::ZERO;
     }
 
     pub(super) fn onset(&self) -> f64 {

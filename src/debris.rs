@@ -940,7 +940,8 @@ impl Debris {
             if force > 0. {
                 replan = self.feed.consume(start, arc.time);
                 let after = self.airframe.moments(0, self.feed.masses());
-                self.attitude.recenter(&mut arc.local, self.props, after);
+                let shift = self.attitude.recenter(&mut arc.local, self.props, after);
+                self.hull.fuel_shift = self.hull.fuel_shift + shift;
                 self.props = after;
             }
             if burned != 0 {

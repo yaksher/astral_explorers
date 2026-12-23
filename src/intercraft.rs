@@ -1798,10 +1798,18 @@ impl Workspace {
             unloads: !old.hull.poses().is_empty()
                 && new.hull.poses().is_empty()
                 && new.coast.is_some_and(|c| c.epoch == start.time),
-            drift: if projected {
+            // The shape chord above carries all changes of local
+            // origin. Only a fuel change moves the bulk reference
+            // point. Counting a flex correction in the acceleration
+            // would bow the path even as dt tends to zero.
+            drift: if projected || dt == 0. {
                 Vec3::ZERO
             } else {
-                old.vel - velocity
+                let mut travel = new.pos - center;
+                if old.props.mass != new.props.mass {
+                    travel = travel - new.hull.fuel_shift;
+                }
+                old.vel - travel * inv_dt
             },
         };
     }

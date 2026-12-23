@@ -2353,7 +2353,10 @@ impl Flight {
             self.attitude.integrate(torque, props.inertia, elapsed);
             if force > 0. {
                 let after = self.airframe.properties(&self.stages);
-                self.attitude.recenter(&mut arc.local, props, after);
+                let shift = self.attitude.recenter(&mut arc.local, props, after);
+                // A cutoff can prune an ignition row during consume().
+                let hull = &mut self.ground.hulls[self.stages.len() - 1];
+                hull.fuel_shift = hull.fuel_shift + shift;
             }
             // A material displacement about the center of mass changes
             // inertia, never the translational state or angular momentum.

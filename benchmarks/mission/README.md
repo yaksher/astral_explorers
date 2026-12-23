@@ -157,6 +157,10 @@ Native 47 and imported 48 use a direct radial witness for contact between a cyli
 
 Models 49 and 50 keep the same command streams and 22 recorded contact groups. The convex cast can now finish at a grazing edge whose positive lower distance bound is smaller than the rounding reserve. The playback headers and checksums change.
 
+### Bulk acceleration through a flexing origin
+
+Models 51 and 52 separate the shift from burning fuel from the motion of a bending part. The five command streams remain identical. Lune still lands at tick 1,289,306. Compared with model 49 the first 20 Lune groups retain the same body and part pairs within 27 µs of their earlier times. The two fragments numbered 3 and 5 touch once more at 21,464.737631 s, 1.69 ms after their previous contact. The closing and impact groups are unchanged.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through

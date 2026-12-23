@@ -332,11 +332,13 @@ impl Attitude {
 
     /// Fuel leaving during an accepted burn carries its local velocity.
     /// Move the reference to the remaining mass without moving the hull.
-    pub fn recenter(&mut self, state: &mut State, before: Properties, after: Properties) {
+    pub fn recenter(&mut self, state: &mut State, before: Properties, after: Properties) -> Vec3 {
         let shift = after.center - before.center;
-        state.r = state.r + self.basis.world(shift);
+        let displacement = self.basis.world(shift);
+        state.r = state.r + displacement;
         state.v = state.v + self.basis.world(self.omega(before.inertia).cross(shift));
         self.retain_rate(before.inertia, after.inertia);
+        displacement
     }
     pub fn hold_attitude(&mut self) {
         if self.axes != Vec3::ZERO {
