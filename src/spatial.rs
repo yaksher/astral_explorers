@@ -274,7 +274,7 @@ impl Model {
         let mut firing = false;
         let stage = f.stages().last().unwrap();
         let atm = f.pressure_atm();
-        let count = if matches!(f.status, Status::Flying | Status::Crashed) {
+        let count = if f.status != Status::Pad {
             for (slot, (v, plume)) in instances.iter().zip(&mut outputs).enumerate() {
                 if stage.reaction_motor(slot) {
                     plume.power = 1.;

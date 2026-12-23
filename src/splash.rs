@@ -76,6 +76,13 @@ impl Attitude {
         self.water.is_some_and(|w| w.volume * 1000. >= mass)
     }
 
+    /// Require displaced mass within 0.5% of weight, on either side
+    /// of equilibrium. Sinking or rebounding through the water is dynamic.
+    pub(super) fn buoyant_rest(&self, mass: f64) -> bool {
+        self.water
+            .is_some_and(|w| (1000. * w.volume - mass).abs() <= 0.005 * mass)
+    }
+
     pub fn immersion(&self) -> Option<Immersion> {
         self.water.filter(|w| w.volume > 0.)
     }
@@ -298,6 +305,29 @@ mod tests {
     }
 
     #[test]
+    fn t07_floating_tanks_wake_when_their_displacement_changes() {
+        let mut f = offshore(&[Part::Tank], 3., 1.);
+        let mut d = crate::flight::debris::release_whole(&f);
+        d.pos = d.pos + f.up().clockwise() * 40.;
+        d.vel = d.body.surface_velocity(d.pos);
+        f.debris.push(d);
+        for _ in 0..60 {
+            f.step(1.);
+            if f.grounded() && f.debris[0].parked() {
+                break;
+            }
+        }
+        assert_eq!(f.guidance(), "Afloat");
+        assert!(f.grounded() && f.debris[0].parked());
+        f.drain_tank(1, 0, 0.25);
+        assert!(f.grounded() && !f.debris[0].parked());
+        f.drain_tank(0, 0, 0.25);
+        assert!(!f.grounded());
+        f.step(0.1);
+        assert!(f.vertical_speed() > 0.);
+    }
+
+    #[test]
     fn t07_splash_capsule() {
         let mut f = offshore(&[Part::Capsule], 3., 3.);
         let mut map = Forecast::default();
@@ -317,8 +347,13 @@ mod tests {
             f.surface_velocity().len(),
             f.status
         );
-        assert_eq!(f.status, Status::Flying);
+        assert_eq!(f.status, Status::Landed);
         assert_eq!(f.guidance(), "Afloat");
+        assert!(!f.eva_available());
+        let anchor = f.ground.stationary().unwrap();
+        f.step(43_200.);
+        assert_eq!(f.pos, anchor.at(f.body, f.time).0.r);
+        assert_eq!(f.immersion().unwrap().volume, wet.volume);
         let (offset, radius) = f.waterline().unwrap();
         assert!((f.center_altitude() + f.up().dot(offset)).abs() < 1e-7);
         assert!((1.25..1.33).contains(&radius));

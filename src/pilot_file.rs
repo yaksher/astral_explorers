@@ -175,7 +175,7 @@ impl Mission {
         if input.hits[b'2' as usize] != 0
             && !input.pilot_changed
             && !self.paused()
-            && self.run.sim.status == Status::Flying
+            && matches!(self.run.sim.status, Status::Flying | Status::Landed)
             && !self.run.sim.blacked_out()
             && self.sticks == Sticks::default()
             && input.hits[b'X' as usize] == 0

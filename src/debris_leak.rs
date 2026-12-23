@@ -14,6 +14,9 @@ impl Debris {
     }
 
     pub(in crate::flight) fn after_drain(&mut self) {
+        if self.parked() && self.attitude.buoyant_rest(self.props.mass) {
+            self.wake();
+        }
         let after = self.airframe.moments(0, self.feed.masses());
         let mut state = State {
             r: self.pos,

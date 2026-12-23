@@ -58,6 +58,7 @@ pub struct Ship {
     pub active: bool,
     pub body: Body,
     pub status: Status,
+    pub grounded: bool,
     pub altitude: f64,
     pub parts: usize,
     pub age: f64,
@@ -161,6 +162,7 @@ impl Session {
                 active: piloting & (1 << record.owner) != 0 && self.seats[record.owner].ship == i,
                 body: ship.body,
                 status: ship.status,
+                grounded: ship.grounded(),
                 altitude: ship.altitude(),
                 parts: ship.display_group().instances.len(),
                 age: ship.time - record.launched,
@@ -259,6 +261,7 @@ impl Session {
         seat.term += 1;
         seat.in_bay = false;
         seat.sequence = 0;
+        self.run.sim.wake_pilot(seat.ship);
         self.active |= 1 << id;
         self.reset_clock();
         self.targets();
@@ -420,6 +423,7 @@ impl Session {
                     return false;
                 }
                 self.assign(id, slot);
+                self.run.sim.wake_pilot(slot);
             }
             Input::Delete(serial) => {
                 let Some(slot) = self.owned(id, serial) else {
@@ -675,6 +679,40 @@ mod tests {
     }
 
     #[test]
+    fn t10_pilot_selection_and_rejoin_wake_once_then_allow_sleep() {
+        let mut s = start(1);
+        let id = s
+            .join(&Craft::decode("KSP7 0 AaBa").unwrap(), Site::Apron)
+            .unwrap();
+        press(&mut s, id, Command::Stage);
+        let ship = s.run.sim.ship_mut(1).unwrap();
+        ship.set_throttle(0.);
+        let up = ship.up();
+        ship.pos = ship.pos + up * 0.05;
+        ship.vel = ship.body.surface_velocity(ship.pos) - up * 0.3;
+        for reconnect in [false, true] {
+            for _ in 0..120 {
+                s.advance();
+            }
+            let ship = s.world().ship(1).unwrap();
+            assert_eq!(ship.status, Status::Landed);
+            assert_eq!(s.brief(0).unwrap().selection, (WarpMode::Time, 0));
+            let pose = (ship.pos, ship.vel);
+            if reconnect {
+                assert!(s.leave(id));
+                assert!(s.rejoin(id));
+            } else {
+                assert!(issue(&mut s, id, Input::Return));
+                assert!(issue(&mut s, id, Input::Pilot(1)));
+            }
+            let ship = s.world().ship(1).unwrap();
+            assert!(!ship.grounded());
+            assert_eq!(s.brief(0).unwrap().selection, (WarpMode::Physics, 0));
+            assert_eq!((ship.pos, ship.vel), pose);
+        }
+    }
+
+    #[test]
     fn t10_pilot_refuses_a_ship_that_crashed_after_selection() {
         let mut s = start(2);
         assert!(issue(&mut s, 1, Input::Launch(Box::default(), Site::Apron)));
@@ -823,28 +861,33 @@ mod tests {
     }
 
     #[test]
-    fn t10_a_waiting_ship_allows_physics_warp_and_launch_brakes_the_fleet() {
+    fn t10_a_waiting_ship_allows_time_warp_and_launch_brakes_the_fleet() {
         let mut s = Session::new(&craft(), Site::Apron).unwrap();
+        assert_eq!(s.brief(0).unwrap().selection, (WarpMode::Physics, 0));
         s.join(&craft(), Site::Orbit).unwrap();
+        assert_eq!(s.brief(0).unwrap().selection, (WarpMode::Time, 0));
         press(&mut s, 0, period());
         press(&mut s, 1, period());
         s.advance();
-        assert_eq!(s.world().time, 2. / 60.);
+        assert_eq!(s.world().time, 5. / 60.);
         assert_eq!(s.world().ship(1).unwrap().time, s.world().time);
-        assert_eq!(s.brief(1).unwrap().rate, 2.);
+        assert_eq!(s.brief(1).unwrap().rate, 5.);
         press(&mut s, 1, period());
         press(&mut s, 0, Command::Stage);
         assert!(s.vote.is_none());
         assert_eq!(s.run.warp(), Warp::REALTIME);
         assert_eq!(s.run.warp_stop(), Some(WarpStop::Liftoff));
+        assert_eq!(s.brief(1).unwrap().selection, (WarpMode::Physics, 0));
 
         let mut s = start(1);
         s.join(&craft(), Site::Apron).unwrap();
         s.leave(1);
         press(&mut s, 0, period());
-        assert_eq!(s.brief(0).unwrap().rate, 2.);
+        assert_eq!(s.brief(0).unwrap().rate, 5.);
         s.advance();
-        assert!(s.world().ships().all(|f| f.time == 2. / 60.));
+        assert!(s.world().ships().all(|f| f.time == 5. / 60.));
+        press(&mut s, 0, Command::Select(WarpMode::Physics, 1));
+        assert_eq!(s.brief(0).unwrap().rate, 2.);
     }
 
     #[test]

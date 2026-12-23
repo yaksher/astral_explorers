@@ -37,10 +37,17 @@ and landing tick matched the KMR v1 run.
 
 KMR v4 combines the planetary catalogue’s orbit starts with optional
 boarding and EVA commands. The five reference flights start seated.
-Their native designs use model 3. Flights with imported parts use model 4.
+At that revision, native designs used model 3 and flights with imported parts used model 4.
 
 KMR v5 adds fleet edits to that command stream. The five single-launch
 recordings changed only in version and checksum.
+
+### Rest on any hull
+
+Models 5 and 6 use the same rest test for craft and debris. The five
+recordings retain their command bytes and all 22 contact groups.
+Kestrel first touches Lune at tick 1,289,096 and settles at 1,289,306,
+54 ticks earlier. The other four tick counts are unchanged.
 
 ## Tank release timing
 
@@ -145,7 +152,7 @@ into the run. Check that case separately.
 
 | Recording | Tick count | What happens |
 |---|---:|---|
-| [Kestrel](lune.kmr) | 1,289,360 | Launch, release two stages, cross to Lune, brake and land at 1.500 m/s with 48.01% fuel. Peak 4.691 g |
+| [Kestrel](lune.kmr) | 1,289,306 | Launch, release two stages, cross to Lune, brake and land at 1.500 m/s with 48.01% fuel. Peak 4.691 g |
 | [Formation](formation.kmr) | 145 | A co-orbiting unlit target stays clear for over 120 s |
 | [Closing](closing.kmr) | 92 | Contact at 26.608177295 s, closing at 1.006 m/s |
 | [Impact](impact.kmr) | 68 | Contact at 6.107438100 s, closing at 25.005 m/s |

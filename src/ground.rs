@@ -52,6 +52,52 @@ impl Parked {
     }
 }
 
+/// Both velocities are relative to the rotating primary.
+pub(super) fn quiet(velocity: Vec3, spin: Vec3) -> bool {
+    velocity.len() < 0.025 && spin.len() < 0.01
+}
+
+pub(super) fn rest_interval(broad: bool) -> f64 {
+    // A cylinder lying on its side may have only a line of contact.
+    // Require longer uninterrupted rest to distinguish it from tipping.
+    if broad { 0.15 } else { 0.5 }
+}
+
+impl Attitude {
+    /// One sleep test for intact hulls, wrecks and detached parts.
+    /// A free body needs sustained buoyant support to qualify.
+    pub(super) fn settled(
+        &mut self,
+        arc: Arc,
+        props: Properties,
+        dt: f64,
+        elapsed: &mut f64,
+        contact: Option<&contact::Contact>,
+        idle: bool,
+    ) -> bool {
+        let broad = contact.is_some_and(|hit| hit.supported);
+        let supported = match contact {
+            Some(_) => !self.floats(props.mass),
+            None => self.buoyant_rest(props.mass),
+        };
+        if !idle || !supported {
+            *elapsed = 0.;
+            return false;
+        }
+        let relative = arc.local.v - arc.body.surface_velocity(arc.local.r);
+        let spin = self.omega(props.inertia) - self.basis.local(arc.body.rotation().spin());
+        if contact.is_some() && !broad {
+            self.damp_rolling(arc.body, props.inertia, dt);
+        }
+        if !quiet(relative, spin) {
+            *elapsed = 0.;
+            return false;
+        }
+        *elapsed += dt;
+        *elapsed >= rest_interval(broad) && contact.is_none_or(|hit| hit.drive_idle)
+    }
+}
+
 #[derive(Debug)]
 pub(super) struct Ground {
     pub(super) hulls: Vec<Hull>,
@@ -734,8 +780,6 @@ impl Flight {
             if self.status != Status::Crashed {
                 self.status = Status::Flying;
             }
-            self.attitude.axes = Vec3::ZERO;
-            self.hold = Hold::Inertial;
         }
     }
 
@@ -998,14 +1042,31 @@ impl Flight {
         }
     }
 
+    pub(super) fn controls_idle(&self) -> bool {
+        self.thrust() == 0. && self.attitude.axes == Vec3::ZERO && !self.reaction.busy()
+    }
+
+    fn check_rest(&mut self, arc: Arc, props: Properties, dt: f64, hit: Option<&contact::Contact>) {
+        self.ground.touching = hit.is_some();
+        let idle = self.stress.damage < 1.
+            && self.controls_idle()
+            && (hit.is_some() || !self.gear.requested());
+        if self
+            .attitude
+            .settled(arc, props, dt, &mut self.ground.settling, hit, idle)
+        {
+            self.park_on_hardware();
+            self.load_g = self.body.mu() / (arc.local.r.dot(arc.local.r) * G0);
+        }
+    }
+
     pub(super) fn contact_step(&mut self, dt: f64, applied: Vec3) {
         let props = self.airframe.properties(&self.stages);
         let mut arc = self.arc();
         let hull = &mut self.ground.hulls[self.stages.len() - 1];
         let Some(patch) = arc.contact_patch(hull.radius(props.center), &self.terrain) else {
             self.gear = self.gear.after(dt).with_speed(1.);
-            self.ground.touching = false;
-            self.ground.settling = 0.;
+            self.check_rest(arc, props, dt, None);
             return;
         };
         let hit = hull.solve(
@@ -1025,8 +1086,7 @@ impl Flight {
             },
         );
         if !hit.touching {
-            self.ground.touching = false;
-            self.ground.settling = 0.;
+            self.check_rest(arc, props, dt, None);
             return;
         }
         // The reference level of a gas giant or star is a loss boundary.
@@ -1073,29 +1133,7 @@ impl Flight {
             self.apply_wear();
             return;
         }
-        let spin = self.attitude.basis.world(self.angular_velocity()) - self.body.rotation().spin();
-        if self.stress.damage < 1.
-            && hit.supported
-            && !self.attitude.floats(props.mass)
-            && self.surface_velocity().len() < 0.025
-            && spin.len() < 0.01
-            && self.thrust() == 0.
-        {
-            self.ground.settling += dt;
-            // Count quiet time while a leg swings clear of the ground.
-            // Only a stopped (or statically braked) drive can sleep.
-            if hit.drive_idle && self.ground.settling >= 0.15 {
-                if self.status != Status::Crashed {
-                    self.status = Status::Landed;
-                }
-                self.settle(arc);
-                self.vel = self.body.center(self.time).v + self.body.surface_velocity(arc.local.r);
-                self.attitude.match_surface_spin(self.body, props.inertia);
-                self.load_g = self.body.mu() / (arc.local.r.dot(arc.local.r) * G0);
-            }
-        } else {
-            self.ground.settling = 0.;
-        }
+        self.check_rest(arc, props, dt, Some(&hit));
     }
 }
 
@@ -1310,6 +1348,132 @@ mod tests {
         f.vel = f.body.surface_velocity(f.pos) - Vec3::Y * speed;
         f.step(0.005);
         f
+    }
+
+    #[test]
+    fn t07_sideways_hull_and_debris_ride_the_surface_without_contact_trials() {
+        for lost in [false, true] {
+            let tank = Craft::decode("KSP7 0 Ba").unwrap();
+            let mut f = Flight::formation(&tank, Site::Orbit).unwrap();
+            f.set_sas(false);
+            f.pos = Vec3::Y * (VALE_RADIUS + f64::from(Part::Tank.spec().width) * 0.5);
+            f.vel = f.body.surface_velocity(f.pos);
+            let mut piece = debris::release_whole(&f);
+            piece.pos = piece.pos + Vec3::X * 40.;
+            piece.vel = piece.body.surface_velocity(piece.pos);
+            f.debris.push(piece);
+            if lost {
+                f.lose_control();
+            }
+            for _ in 0..180 {
+                f.step(CONTROL_DT);
+                if f.time < rest_interval(false) {
+                    assert!(!f.grounded() && !f.debris[0].parked());
+                }
+            }
+            assert!(
+                f.grounded() && f.debris[0].parked(),
+                "{:?} {:?}",
+                f.status,
+                f.debris[0].parked()
+            );
+            assert_eq!(
+                f.status,
+                if lost {
+                    Status::Crashed
+                } else {
+                    Status::Landed
+                }
+            );
+            let before = [f.pos, f.debris[0].pos];
+            f.step(43_200.);
+            assert_eq!(f.time, f.debris[0].time);
+            assert_eq!(
+                (
+                    f.encounters.trials,
+                    f.encounters.batches,
+                    f.encounters.casts
+                ),
+                (0, 0, 0)
+            );
+            for (start, end) in before.into_iter().zip([f.pos, f.debris[0].pos]) {
+                assert!((f.body.rotation().carry(start, 43_200.) - end).len() < 1e-6);
+            }
+        }
+    }
+
+    #[test]
+    fn t07_retained_fragment_can_finish_falling_while_a_new_launch_waits() {
+        use crate::pilot::Run;
+        let mut f = drop_lander(0.2, false);
+        let mut piece = debris::release_whole(&f);
+        piece.pos = piece.pos + Vec3::Y * 0.05;
+        piece.vel = piece.body.surface_velocity(piece.pos);
+        f.debris.push(piece);
+        f.add_ship(&Craft::default(), Site::Apron).unwrap();
+        f.remove_ship(0).unwrap();
+        let mut run = Run::new(f);
+        assert!(run.running());
+        assert!(!run.sim.debris[0].parked());
+        for _ in 0..180 {
+            run.tick();
+        }
+        assert_eq!(run.sim.status, Status::Pad);
+        assert!(run.sim.debris[0].parked());
+        assert_eq!(run.sim.time, run.sim.debris[0].time);
+    }
+
+    #[test]
+    fn t07_cutoff_on_the_launch_stand_keeps_the_same_controls() {
+        let mut f = Flight::try_new(&Craft::decode("KSP7 0 AaBaDa").unwrap()).unwrap();
+        f.launch();
+        f.set_throttle(0.);
+        f.step(2.);
+        assert_eq!(f.status, Status::Landed);
+        for command in [Hold::Stability, Hold::Prograde] {
+            let mut held = f.clone();
+            held.set_hold(command);
+            assert_eq!(held.status, Status::Flying);
+            assert_eq!(held.hold(), command);
+        }
+        let mut pilot = f.clone();
+        pilot.set_autopilot(true);
+        assert!(pilot.autopilot && !pilot.grounded());
+        let sas = f.sas();
+        f.set_sas(!sas);
+        assert_eq!(f.sas(), !sas);
+        assert!(!f.grounded());
+        f.step(2.);
+        assert!(f.grounded());
+        f.set_throttle(1.);
+        f.step(0.5);
+        assert!(f.under_thrust() && f.altitude() > 0.1);
+    }
+
+    #[test]
+    fn t07_neutral_sticks_leave_sleepers_alone_and_steering_applies_on_first_tick() {
+        use crate::pilot::{Command, Run, Sticks, WarpMode};
+        let mut f = drop_lander(1., false);
+        f.step(3.);
+        assert_eq!(f.status, Status::Landed);
+        let mut run = Run::new(f);
+        run.command(Command::Sticks(Sticks::default()));
+        run.command(Command::Select(WarpMode::Time, 3));
+        run.tick();
+        assert_eq!(run.sim.status, Status::Landed);
+        assert_eq!(run.warp_rate(), 50.);
+        run.command(Command::Sticks(Sticks {
+            roll: 1,
+            ..Default::default()
+        }));
+        run.tick();
+        assert_eq!(run.sim.status, Status::Flying);
+        assert_eq!(run.sim.attitude.axes, Vec3::Y);
+        assert_eq!(run.warp_rate(), 1.);
+        for _ in 0..60 {
+            run.tick();
+            assert!(!run.sim.grounded());
+        }
     }
 
     #[test]

@@ -130,7 +130,11 @@ impl Flight {
         self.reaction.axes
     }
     pub fn set_rcs(&mut self, on: bool) {
-        self.reaction.enabled = on && self.has_control();
+        let enabled = on && self.has_control();
+        if enabled && !self.reaction.enabled {
+            self.wake();
+        }
+        self.reaction.enabled = enabled;
         if !self.reaction.enabled {
             self.reaction.release();
         }

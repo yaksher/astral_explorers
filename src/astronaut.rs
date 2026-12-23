@@ -157,7 +157,8 @@ impl Flight {
             && !self.blacked_out()
             && !self.under_thrust()
             && match self.status {
-                Status::Pad | Status::Landed => true,
+                Status::Pad => true,
+                Status::Landed => !self.attitude.buoyant_rest(self.mass()),
                 Status::Flying => !self.in_atmosphere(),
                 Status::Crashed => false,
             }

@@ -132,7 +132,7 @@ Use the same build and stock part definitions on all Macs on a trusted local net
 | **Comma** | Decline or cancel a request and step down immediately. Any pilot can do this. |
 | **P** | Return to 1×. At a maneuver stop, **P** or **Space** resumes flight for everyone. |
 
-The slowest ship’s physical limit applies to everyone. A ship on Vale’s pad keeps the group on the physics ladder. Launch, joining and leaving reset the clock to 1×. A vote appears in flight, on the map and in the flight menu. Opening the menu releases your held controls while the simulation continues.
+The slowest ship’s physical limit applies to everyone. Only a moving flight in the atmosphere requires physics warp. A ship on the pad or at rest on the surface lets the fleet use time warp when another ship is in space. Launch, joining and leaving reset the clock to 1×. A vote appears in flight, on the map and in the flight menu. Opening the menu releases your held controls while the simulation continues.
 
 **Return to Space Center** releases your controls and keeps the connection open. The shared clock keeps running. Use the pad or choose **Launch** or **Orbit** in the VAB to add a ship in the same session. Use tracking to fly an earlier ship or delete one you own. Each station keeps one ship for reconnection. Only the host can delete or cull shared debris. The four-player limit counts stations, independently of the number of ships.
 
@@ -353,7 +353,9 @@ target/release/astral-explorers --capture target/scrape.png scrape 0.2
 target/release/astral-explorers --capture target/burn.png scrape 1.23
 ```
 
-**After touchdown**, the craft stays fixed to the rotating ground while time and cooling continue. On Vale, physics warp remains available. On Lune, a landed craft can use time warp up to **100,000×**. The **Vehicle damage** panel shows the latest broken mount and up to three damaged parts, including lost thrust and collapsed gear. Press **Shift** or drag the throttle to ease back into flight. Click **Full Thrust** or press **Z** to command full power on surviving engines. **G** changes the landing gear and **Space** advances any remaining stages. These actions resume physics at 1×. A heavy vehicle can burn fuel without lifting off.
+**At rest**, craft and debris stay fixed to the rotating surface. A hull can rest on its side, on other hardware or afloat. Gear is optional. A collision, loss of support or a change to the ground beneath the hull wakes it. A floating tank also wakes when it loses mass. Time, electricity, cooling and leaks continue. A landed ship can use time warp up to **100,000×** when the rest of the fleet allows it.
+
+Choose **Pilot** to resume a parked craft. Steering, thrust, moving the gear or staging resumes physics immediately. **Shift** or a drag on the throttle eases in power. **Z** commands full thrust. A heavy vehicle can burn fuel without lifting off. A pilot program can wait through touchdown and fire the engines later.
 
 **Landing gear.** Press **G** while resting on the engine bell to raise the craft onto its feet. The motor slows under load. **EXT** and **RET** show travel direction and the lamp goes green at full extension. **HOLD** means the motor has stalled under the load. Use thrust to take some weight off the feet or press **G** to reverse. **BLOCK** means another part limits extension. All rings share the command. Press **G** to fold back or separate the obstruction to let the legs continue. The freed part still has to move out of the way. **JAM** indicates damage. On retraction the legs lower the craft toward its hull before folding clear. A slope or unstable load can still tip it. A foot can also push another craft. The four feet share the ring’s torque, so a heavy neighbour slows the drive. Released hardware keeps its last command. Before ignition the launch stand holds the stack upright and lets the legs move freely. Other craft can advance the shared clock while you wait.
 

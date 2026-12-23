@@ -196,7 +196,12 @@ impl Run {
         }
     }
     fn default_warp_mode(&self) -> WarpMode {
-        if self.sim.ships().any(Flight::in_atmosphere) {
+        // Keep the launch controls on the physics ladder while everyone
+        // is clamped. Waiting stacks don't constrain a flight elsewhere.
+        let waiting = self.sim.status == Status::Pad
+            && self.sim.debris().is_empty()
+            && self.sim.companions.iter().all(|s| s.status == Status::Pad);
+        if waiting || self.sim.ships().any(Flight::atmosphere_limits_warp) {
             WarpMode::Physics
         } else {
             WarpMode::Time
@@ -222,7 +227,8 @@ impl Run {
             self.warp = Warp::REALTIME;
         } else if mode == WarpMode::Physics
             || (mode == current_mode && index < current_index)
-            || (!self.sim.under_thrust() && !self.sim.in_atmosphere())
+            || (self.default_warp_mode() == WarpMode::Time
+                && !self.sim.ships().any(Flight::under_thrust))
         {
             self.warp = Warp::Manual(Some((mode, index)));
         }
@@ -276,7 +282,7 @@ impl Run {
     fn map_action(&mut self, action: MapAction) {
         match action {
             MapAction::Warp(time)
-                if self.sim.status == Status::Flying
+                if matches!(self.sim.status, Status::Flying | Status::Landed)
                     && time.is_finite()
                     && time > self.sim.time =>
             {
@@ -467,7 +473,7 @@ impl Run {
             return !self.paused();
         }
         !self.paused()
-            && (self.sim.status != Status::Pad
+            && (!self.sim.waiting_on_pad()
                 || self.sim.eva().is_some()
                 || self.sticks.throttle != 0
                 || self.sim.gear().moving())
@@ -481,6 +487,7 @@ impl Run {
     fn sample_sticks(&mut self) {
         if !self.sim.blacked_out() && self.sim.has_control() {
             let input = self.sticks;
+            let parked = self.sim.status == Status::Landed;
             if input != Sticks::default() {
                 self.cancel_node(WarpStop::Pilot);
             }
@@ -499,6 +506,9 @@ impl Run {
             if input.throttle != 0 {
                 let next = self.sim.throttle + f64::from(input.throttle) * (0.63 / 60.);
                 self.sim.set_throttle(next.clamp(0., 1.));
+            }
+            if parked && self.sim.status == Status::Flying {
+                self.end_warp(WarpStop::Liftoff);
             }
         }
     }
@@ -529,7 +539,7 @@ impl Run {
         } else {
             self.sample_sticks();
         }
-        if self.sim.status == Status::Pad && self.sim.companions.is_empty() {
+        if self.sim.waiting_on_pad() {
             self.sim.step(1. / 60.);
             return false;
         }
@@ -582,7 +592,7 @@ impl Run {
             return true;
         }
         if matches!(self.warp, Warp::Manual(Some((WarpMode::Time, _))))
-            && f.ships().any(Flight::in_atmosphere)
+            && f.ships().any(Flight::atmosphere_limits_warp)
         {
             self.end_warp(WarpStop::Atmosphere);
         }

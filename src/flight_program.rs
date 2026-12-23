@@ -40,6 +40,10 @@ struct Manual {
     sas: bool,
 }
 
+fn available(f: &Flight) -> bool {
+    matches!(f.status, Status::Flying | Status::Landed) && f.has_control() && !f.blacked_out()
+}
+
 impl Instance {
     fn elapsed(&self) -> f64 {
         self.anchor + self.ticks as f64 / 60.
@@ -57,7 +61,7 @@ impl Instance {
                 fault: Fault::Changed,
             });
         }
-        if !f.has_control() || f.blacked_out() || f.status != Status::Flying {
+        if !available(f) {
             return Err(Error {
                 line: 0,
                 fault: Fault::Unavailable,
@@ -134,7 +138,7 @@ impl Computer {
             }
             return;
         }
-        if f.status != Status::Flying || !f.has_control() || f.blacked_out() {
+        if !available(f) {
             self.abort(f, Fault::Unavailable);
             return;
         }
@@ -219,10 +223,7 @@ impl Computer {
         };
         if p.revision != f.topology_revision() {
             self.abort(f, Fault::Changed);
-        } else if f.status == Status::Landed {
-            self.clear(f, true);
-            *self = Self::Finished;
-        } else if f.status != Status::Flying || !f.has_control() || f.blacked_out() {
+        } else if !available(f) {
             self.abort(f, Fault::Unavailable);
         } else {
             return p.sleeping && f.time >= p.boundary();
@@ -248,6 +249,34 @@ mod tests {
             code: Program::compile(text).unwrap().into(),
         });
     }
+    #[test]
+    fn t07_program_can_wait_through_touchdown_and_relaunch() {
+        use crate::flight::Vec3;
+        for start_parked in [false, true] {
+            let mut f = Flight::try_new(&Craft::decode("KSP7 0 AaBaDa").unwrap()).unwrap();
+            f.launch();
+            f.set_throttle(0.);
+            f.pos = f.pos + Vec3::Y * 0.05;
+            f.vel = f.body.surface_velocity(f.pos) - Vec3::Y * 0.2;
+            if start_parked {
+                f.step(2.);
+                assert_eq!(f.status, Status::Landed);
+            }
+            let mut run = Run::new(f);
+            load(&mut run, "wait until 2\nthrottle = 1");
+            for _ in 0..90 {
+                run.tick();
+            }
+            assert!(run.computer().active());
+            assert_eq!(run.sim.status, Status::Landed);
+            for _ in 0..60 {
+                run.tick();
+            }
+            assert_eq!(run.sim.status, Status::Flying);
+            assert!(run.sim.under_thrust() && run.sim.altitude() > 0.1);
+        }
+    }
+
     const DEMO: &str = include_str!("../examples/vernier.craft");
     #[test]
     fn t06_slide_wakes_at_the_same_epoch_then_brakes_under_changed_mass() {

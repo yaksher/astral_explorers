@@ -101,6 +101,10 @@ impl Flight {
             self.companions[body - 1].after_drain(0);
         } else {
             let before = self.airframe.properties(&self.stages);
+            // Floating equilibrium changes when mass is lost.
+            if self.ground.stationary().is_some() && self.attitude.buoyant_rest(before.mass) {
+                self.wake();
+            }
             let on_pad = self.ground.on_pad() && self.grounded();
             for (row, stage) in self.stages.iter_mut().enumerate() {
                 self.layout.routing.update(row, stage);

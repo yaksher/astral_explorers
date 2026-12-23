@@ -10,12 +10,12 @@ before a load completes cancels that request.
 Loading restores the fleet and any walk or spacewalk in progress.
 **Revert to Start** retries from the loaded state. **Revert to VAB**
 leaves the current bay design and the previously parked world intact.
-The manual flight slot lives in `~/Library/Application Support/Astral Explorers/Flight/v6`.
+The manual flight slot lives in `~/Library/Application Support/Astral Explorers/Flight/v6/model5`.
 
 ## Solo world
 
 **Return to Space Center** publishes the current suspended fleet in
-`~/Library/Application Support/Astral Explorers/World`. The game restores
+`~/Library/Application Support/Astral Explorers/World/model5`. The game restores
 this world on startup. A new launch or pilot change runs on a copy.
 Returning to the center commits the copy, including changes to other
 ships. A deletion or cull in the tracking station commits immediately
@@ -162,8 +162,8 @@ compare_flight_checkpoint lune 21662 --camera chase 1.4 --aero
 compare_flight_checkpoint lune 65843 --loads
 compare_flight_checkpoint lune 994604 --map 77 38 4 --node 16600 1 2 3 --focus-node
 compare_flight_checkpoint lune 1287862
-compare_flight_checkpoint lune 1289359 --camera locked 0.8
-compare_flight_checkpoint lune 1289360
+compare_flight_checkpoint lune 1289305 --camera locked 0.8
+compare_flight_checkpoint lune 1289306
 compare_flight_checkpoint formation 145 --map
 compare_flight_checkpoint closing 31
 compare_flight_checkpoint impact 7

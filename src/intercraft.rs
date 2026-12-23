@@ -169,6 +169,7 @@ pub(super) struct SupportLink {
     since: f64,
     last: f64,
     asleep: bool,
+    anchors: Option<[ground::Parked; 2]>,
 }
 
 impl Flight {
@@ -267,28 +268,54 @@ impl Flight {
         }
     }
 
-    fn supported_pair(&mut self, upper: usize, lower: usize) {
+    fn supported_pair(&mut self, upper: usize, lower: usize, broad: bool, quiet: bool) {
         let now = self.time;
-        let mut link = SupportLink {
-            upper,
-            lower,
-            last: now,
-            since: now,
-            asleep: false,
-        };
         if let Some(index) = self.supports.iter().position(|old| old.upper == upper) {
-            let old = self.supports[index];
-            if old.lower == lower && now - old.last <= 0.05 {
-                link.since = old.since;
-                link.asleep = now - old.since >= 0.15;
+            // A rim can rock between two contact points. Its instantaneous
+            // velocity can spike even when neither pose has moved more than
+            // a few millimetres. Bound the entire interval in the rotating
+            // frame, and still require quiet velocities at both endpoints.
+            let old = &self.supports[index];
+            let steady = |anchors: [ground::Parked; 2]| {
+                [upper, lower].into_iter().zip(anchors).all(|(id, anchor)| {
+                    let v = self.collider(id);
+                    let (pose, basis) = anchor.at(v.body, now);
+                    (v.pos - pose.r).len() < 0.005
+                        && (v.basis.nose - basis.nose).len() < 0.004
+                        && (v.basis.right - basis.right).len() < 0.004
+                })
+            };
+            if old.lower == lower
+                && !old.asleep
+                && now - old.last <= 0.05
+                && old.anchors.map_or(broad, |poses| !broad && steady(poses))
+            {
+                let link = &mut self.supports[index];
+                link.last = now;
+                if quiet && now - link.since >= ground::rest_interval(broad) {
+                    link.asleep = true;
+                    self.park_body(lower);
+                    self.park_body(upper);
+                }
+                return;
             }
-            self.supports[index] = link;
-        } else {
-            self.supports.push(link);
+            self.supports.swap_remove(index);
         }
-        if link.asleep {
-            self.park_body(lower);
-            self.park_body(upper);
+        if quiet {
+            let anchors = (!broad).then(|| {
+                [upper, lower].map(|id| {
+                    let v = self.collider(id);
+                    ground::Parked::new(Arc::new(v.body, now, v.pos, v.vel, None), v.basis)
+                })
+            });
+            self.supports.push(SupportLink {
+                upper,
+                lower,
+                last: now,
+                since: now,
+                asleep: false,
+                anchors,
+            });
         }
     }
 }
@@ -1965,8 +1992,8 @@ impl Workspace {
     }
 
     fn settle(&self, world: &mut Flight, mutual: usize) {
-        for &ids in &self.pairs {
-            let [a, b] = ids;
+        for pair in self.contacts[..mutual].chunk_by(|a, b| a.ids == b.ids) {
+            let [a, b] = pair[0].ids;
             let va = world.collider(a);
             let vb = world.collider(b);
             if va.body != vb.body
@@ -1974,43 +2001,51 @@ impl Workspace {
                 || vb.thrust > 0.
                 || va.gear.moving()
                 || vb.gear.moving()
+                || [a, b]
+                    .iter()
+                    .any(|&id| world.ship(id).is_some_and(|s| !s.controls_idle()))
             {
                 continue;
             }
             let primary = va.body.center(world.time);
             let up = (va.pos - primary.r).normalized();
-            let (upper, lower, sign) = if (va.pos - vb.pos).dot(up) > 0. {
-                (a, b, -1.)
+            let (upper, lower, sign, base_at_rest) = if (va.pos - vb.pos).dot(up) > 0. {
+                (a, b, -1., vb.rest)
             } else {
-                (b, a, 1.)
+                (b, a, 1., va.rest)
             };
             let quiet = |v: &View<'_>| {
-                (v.vel - primary.v - v.body.surface_velocity(v.pos - primary.r)).len() < 0.025
-                    && (v.spin - v.body.rotation().spin()).len() < 0.01
+                ground::quiet(
+                    v.vel - primary.v - v.body.surface_velocity(v.pos - primary.r),
+                    v.spin - v.body.rotation().spin(),
+                )
             };
-            if !quiet(&va) || !quiet(&vb) {
+            let quiet = quiet(&va) && quiet(&vb);
+            if !quiet && world.supports.is_empty() {
                 continue;
             }
-            // Require a broad face inside the support polygon. A single
-            // rim or a side scrape must not lock a vehicle to a planet.
-            let patch = |c: &&Constraint| {
-                c.ids == ids && c.hit.penetration >= 0. && sign * c.hit.normal.dot(up) > 0.9999
-            };
-            let footprint = self.contacts[..mutual].iter().filter(patch);
-            let arm = |c: &Constraint| if upper == a { c.hit.arm_a } else { c.hit.arm_b };
-            if footprint.clone().count() < 3
-                || footprint.clone().any(|c| {
-                    let n = up.cross(arm(c));
-                    !footprint.clone().any(|p| n.dot(arm(p)) < -1e-8)
-                })
-            {
-                continue;
-            }
+            // A broad support polygon can sleep quickly. A quiet rim
+            // or curved side must carry the load for longer. In either
+            // case require a real upward contact and a grounded base.
+            let footprint = pair
+                .iter()
+                .filter(|c| c.hit.penetration >= 0. && sign * c.hit.normal.dot(up) > 0.5);
             let bottom = self.contacts[mutual..].iter().filter(|c| c.ids[1] == lower);
-            if bottom.clone().count() < 3 && !world.collider(lower).rest {
+            let floor = bottom.count();
+            if footprint.clone().next().is_none() || (floor == 0 && !base_at_rest) {
                 continue;
             }
-            world.supported_pair(upper, lower);
+            let arm = |c: &Constraint| if upper == a { c.hit.arm_a } else { c.hit.arm_b };
+            let broad = (floor >= 3 || base_at_rest)
+                && footprint.clone().count() >= 3
+                && footprint.clone().all(|c| {
+                    let n = up.cross(arm(c));
+                    sign * c.hit.normal.dot(up) > 0.9999
+                        && footprint.clone().any(|p| n.dot(arm(p)) < -1e-8)
+                });
+            if quiet || !broad {
+                world.supported_pair(upper, lower, broad, quiet);
+            }
         }
     }
 
@@ -2749,7 +2784,7 @@ impl Workspace {
         } else {
             world.time
         };
-        while world.time < target && (world.status != Status::Pad || !world.companions.is_empty()) {
+        while world.time < target {
             // Only accepted common epochs reach this point. Return before
             // another sweep can carry a new source past its neighbours.
             if (world.time != began || world.collision_count != initial_hits)
@@ -2775,6 +2810,20 @@ impl Workspace {
             }
             if !world.supports.is_empty() {
                 world.wake_dependents();
+            }
+            // No relative motion can create a new contact between fixed
+            // poses. Carry each anchor directly to the requested epoch,
+            // without building swept pairs or copying a trial world.
+            if self.reserved.is_none()
+                && world.ships().all(|ship| {
+                    ship.ground.stationary().is_some()
+                        || (ship.status == Status::Pad && !ship.gear.moving())
+                })
+                && world.debris.iter().all(Debris::parked)
+            {
+                world.advance_vehicle(target, warp);
+                assert!(world.advance_pieces(warp, false).is_none());
+                break;
             }
             let start = world.time;
             let count = world.debris.len();
@@ -2995,6 +3044,10 @@ impl Workspace {
 }
 
 #[cfg(test)]
+#[path = "intercraft/sleep.rs"]
+mod sleep;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -3003,21 +3056,23 @@ mod tests {
         let tank = Craft::decode("KSP7 0 Ba").unwrap();
         let mut f = Flight::formation(&tank, Site::Orbit).unwrap();
         f.add_ship(&tank, Site::Orbit).unwrap();
+        let remote = f.add_ship(&tank, Site::Orbit).unwrap();
         f.debris.push(debris::release_whole(&f));
-        for i in 0..3 {
+        for i in [0, 1, 3] {
             f.park_body(i);
         }
-        for upper in [0, 1] {
+        for (upper, lower) in [(0, 1), (1, 3)] {
             f.supports.push(SupportLink {
                 upper,
-                lower: upper + 1,
+                lower,
                 since: 0.,
                 last: 0.,
                 asleep: true,
+                anchors: None,
             });
         }
-        f.focus_ship(1).unwrap();
-        assert!(f.ships().all(Flight::grounded));
+        f.focus_ship(remote).unwrap();
+        assert!(!f.grounded() && f.companions.iter().all(Flight::grounded));
         f.remove_debris(&[0]).unwrap();
         assert!(f.ships().all(|s| !s.grounded()));
         assert!(f.supports.is_empty());

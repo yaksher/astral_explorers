@@ -179,7 +179,7 @@ impl Mission {
             run: Visible::new(run),
             worker: None,
             network: None,
-            files: files::Files::new("Flight/v6"),
+            files: files::Files::new("Flight/v6/model5"),
             cached: None,
             origin: None,
             resumed: false,
@@ -499,7 +499,7 @@ impl Mission {
         }
         if self.network.is_none()
             && g.hit(b'1')
-            && self.run.sim.status == Status::Flying
+            && matches!(self.run.sim.status, Status::Flying | Status::Landed)
             && self.run.sim.has_rcs()
         {
             self.slide_program();

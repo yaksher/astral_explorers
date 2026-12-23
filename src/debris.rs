@@ -954,6 +954,12 @@ impl Debris {
         self.motion = Motion::Free(arc.coast);
     }
 
+    fn check_rest(&mut self, arc: Arc, dt: f64, hit: Option<&contact::Contact>) -> bool {
+        let idle = self.feed.thrust == 0. && (hit.is_some() || !self.gear.requested());
+        self.attitude
+            .settled(arc, self.props, dt, &mut self.quiet, hit, idle)
+    }
+
     /// Apply the same contact geometry and impulses as the active ship.
     /// Even a fully crushed part retains its mass and remaining profile.
     fn contact(
@@ -971,8 +977,7 @@ impl Debris {
             (patch, None)
         } else {
             self.gear = self.gear.after(dt).with_speed(1.);
-            self.quiet = 0.;
-            return false;
+            return self.check_rest(*arc, dt, None);
         };
         let (field, pulses) = if let Some(f) = &mut self.frame {
             (
@@ -999,8 +1004,7 @@ impl Debris {
             },
         );
         if !hit.touching {
-            self.quiet = 0.;
-            return false;
+            return self.check_rest(*arc, dt, None);
         }
         arc.coast = None;
         if let Some(mut sample) = hit.feedback {
@@ -1020,21 +1024,7 @@ impl Debris {
             self.quiet = 0.;
             return false;
         }
-        let speed = (arc.local.v - arc.body.surface_velocity(arc.local.r)).len();
-        let spin = self.attitude.damp_rolling(arc.body, self.props.inertia, dt);
-        // A supported rocket can still burn down to its liftoff mass.
-        if self.feed.thrust > 0.
-            || speed >= 0.025
-            || spin >= 0.01
-            || self.attitude.floats(self.props.mass)
-        {
-            self.quiet = 0.;
-            return false;
-        }
-        // A spent cylinder lying on two rims has a line of support.
-        // Allow it to sleep after a longer interval of uninterrupted rest.
-        self.quiet += dt;
-        hit.drive_idle && self.quiet >= if hit.supported { 0.15 } else { 0.5 }
+        self.check_rest(*arc, dt, Some(&hit))
     }
 
     fn follow_support(&mut self, target: f64) {

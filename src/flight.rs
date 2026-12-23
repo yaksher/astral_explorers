@@ -1396,6 +1396,9 @@ impl Flight {
         {
             return;
         }
+        if self.hold != hold {
+            self.wake();
+        }
         self.autopilot = false;
         self.hold = hold;
         self.attitude.stability = (hold == Hold::Stability).then_some(self.attitude.basis);
@@ -1493,7 +1496,11 @@ impl Flight {
     }
     pub fn set_sas(&mut self, on: bool) {
         self.set_hold(Hold::Inertial);
-        self.attitude.sas = on && self.has_control();
+        let enabled = on && self.has_control();
+        if enabled != self.attitude.sas {
+            self.wake();
+        }
+        self.attitude.sas = enabled;
     }
     pub fn launch(&mut self) {
         if self.status != Status::Pad || !self.has_control() {
@@ -1591,10 +1598,10 @@ impl Flight {
     }
     pub fn set_autopilot(&mut self, on: bool) {
         self.hold = Hold::Inertial;
-        self.autopilot = on
-            && matches!(self.body, Body::Vale | Body::Lune)
-            && self.has_control()
-            && matches!(self.status, Status::Pad | Status::Flying);
+        self.autopilot = on && matches!(self.body, Body::Vale | Body::Lune) && self.has_control();
+        if self.autopilot {
+            self.wake();
+        }
     }
     pub fn set_throttle(&mut self, t: f64) {
         if !t.is_finite() || !self.has_control() {
@@ -1603,10 +1610,8 @@ impl Flight {
         if t > 0. && self.stages.last().unwrap().available_thrust() > 0. {
             self.wake();
         }
-        if matches!(self.status, Status::Pad | Status::Flying) {
-            self.autopilot = false;
-            self.throttle = t.clamp(0., 1.);
-        }
+        self.autopilot = false;
+        self.throttle = t.clamp(0., 1.);
     }
     /// Signed pitch, yaw, and roll control inputs. Zero releases the controls.
     /// With SAS disengaged, releasing a key does not remove angular momentum.
@@ -1619,6 +1624,9 @@ impl Flight {
             roll.clamp(-1., 1.),
             -yaw.clamp(-1., 1.),
         );
+        if axes != Vec3::ZERO {
+            self.wake();
+        }
         if self.hold == Hold::Stability {
             // While steering, suspend the lock. Releasing the last key
             // captures a new inertial attitude, including the pilot's roll.
@@ -1721,6 +1729,10 @@ impl Flight {
         self.arc().in_air()
     }
 
+    pub(crate) fn atmosphere_limits_warp(&self) -> bool {
+        self.status != Status::Pad && self.ground.stationary().is_none() && self.in_atmosphere()
+    }
+
     pub fn under_thrust(&self) -> bool {
         matches!(self.status, Status::Flying | Status::Crashed) && self.thrust() > 0.
     }
@@ -1791,13 +1803,13 @@ impl Flight {
         if self.reaction.busy() {
             return (1., "Reaction controls");
         }
-        if self.in_atmosphere() {
+        if self.atmosphere_limits_warp() {
             return (1., "Inside atmosphere");
         }
         if self.under_thrust() {
             return (1., "Under thrust");
         }
-        if self.status == Status::Landed {
+        if self.status == Status::Pad || self.ground.stationary().is_some() {
             return (TIME_WARP_RATES[TIME_WARP_RATES.len() - 1], "");
         }
         if self.status != Status::Flying {
@@ -1832,6 +1844,7 @@ impl Flight {
     pub fn guidance(&self) -> &'static str {
         match self.status {
             Status::Pad => "On the pad",
+            Status::Landed if self.attitude.buoyant_rest(self.mass()) => "Afloat",
             Status::Landed if self.immersion().is_some() => "Aground",
             Status::Landed => "Touchdown",
             Status::Crashed => "Vehicle lost",
@@ -1896,10 +1909,15 @@ impl Flight {
         &self.contacts.starts
     }
 
+    /// Retained debris can still be falling after its parent is removed.
+    pub(crate) fn waiting_on_pad(&self) -> bool {
+        self.status == Status::Pad && self.companions.is_empty() && self.debris.is_empty()
+    }
+
     /// Until ignition the stack is restrained to the launch deck. Gear
     /// can move the supports without advancing the mission clock.
     pub fn step(&mut self, dt: f64) {
-        if self.status != Status::Pad || !self.companions.is_empty() {
+        if !self.waiting_on_pad() {
             self.step_to(self.time + dt);
         } else if self.gear.moving() && dt.is_finite() && dt > 0. {
             self.gear = self.gear.after(dt);
@@ -1924,10 +1942,7 @@ impl Flight {
     fn advance_to(&mut self, target: f64, warp_band: Option<usize>) {
         self.encounters = EncounterStats::default();
         self.contacts.starts.clear();
-        if !target.is_finite()
-            || target <= self.time
-            || (self.status == Status::Pad && self.companions.is_empty())
-        {
+        if !target.is_finite() || target <= self.time || self.waiting_on_pad() {
             return;
         }
         // Resolve a new rupture where it happened, before the pieces
@@ -2074,8 +2089,11 @@ impl Flight {
             self.airframe
                 .set_mixed_outputs(row, &pulse.outputs, self.reaction.mask());
             let axis = self.airframe.thrust_axis(row);
+            // A firing engine may burn down to liftoff mass on the stand.
+            // Once unpowered, use the same rest test as a returning hull.
             if self.grounded()
                 && !self.gear.moving()
+                && force > 0.
                 && force * axis.y
                     <= mass * (VALE_G - Body::Vale.angular_speed().powi(2) * VALE_RADIUS)
             {
@@ -2309,8 +2327,6 @@ impl Flight {
             }
             if self.status == Status::Landed {
                 self.recovery.collapse();
-                self.throttle = 0.;
-                self.autopilot = false;
             }
             // Preserve the exact first loss epoch for UI, replay and warp.
             // Later ticks continue until the wreck comes to rest.

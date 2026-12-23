@@ -172,9 +172,20 @@ impl Flight {
         swap(self, next);
     }
 
+    /// Reacquiring a parked craft resumes its contact solver once. A ship
+    /// that stays idle can settle again even while a pilot holds the lease.
+    pub(crate) fn wake_pilot(&mut self, index: usize) {
+        let ship = self.ship_mut(index).unwrap();
+        if ship.status == Status::Landed {
+            ship.wake();
+            self.recheck_supports();
+        }
+    }
+
     /// Swap the pilot and the selected companion. All other slots are stable.
     pub fn focus_ship(&mut self, index: usize) -> Result<(), &'static str> {
         if index == 0 {
+            self.wake_pilot(0);
             return Ok(());
         }
         self.check_edit()?;
@@ -194,6 +205,7 @@ impl Flight {
         let mut companions = std::mem::take(&mut self.companions);
         self.exchange_primary(&mut companions[index - 1]);
         self.companions = companions;
+        self.wake_pilot(0);
         Ok(())
     }
 
@@ -261,6 +273,57 @@ impl Flight {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn t07_stationary_hulls_allow_fleet_time_warp_in_either_slot() {
+        use crate::pilot::{Command, Run, WarpMode};
+
+        let craft = Craft::decode("KSP7 0 AaBa").unwrap();
+        for (primary, other, parked) in
+            [(Site::Apron, Site::Orbit, 0), (Site::Orbit, Site::Apron, 1)]
+        {
+            for wreck in [false, true] {
+                let mut f = Flight::formation(&craft, primary).unwrap();
+                f.add_ship(&craft, other).unwrap();
+                let hull = f.ship_mut(parked).unwrap();
+                hull.launch();
+                hull.set_throttle(0.);
+                if wreck {
+                    hull.lose_control();
+                }
+                hull.park_on_hardware();
+                assert!(hull.in_atmosphere());
+                let mut run = Run::new(f);
+                assert_eq!(run.warp_selection(), (WarpMode::Time, 0));
+                run.command(Command::Select(WarpMode::Time, 3));
+                assert_eq!(run.warp_rate(), 50.);
+                assert!(!run.tick());
+                assert!(run.sim.ships().all(|ship| ship.time == 50. / 60.));
+                assert!(run.sim.ship(parked).unwrap().grounded());
+                assert_eq!(run.warp_rate(), 50.);
+            }
+        }
+    }
+
+    #[test]
+    fn t07_pilot_selection_wakes_a_parked_hull_without_an_impulse() {
+        let mut f = Flight::try_new(&Craft::decode("KSP7 0 AaBa").unwrap()).unwrap();
+        f.launch();
+        f.park_on_hardware();
+        let another = f.add_ship(&Craft::default(), Site::Apron).unwrap();
+        let pose = (f.pos, f.vel, f.angular_momentum());
+        f.focus_ship(another).unwrap();
+        assert_eq!(f.status, Status::Pad);
+        assert!(f.companions[0].ground.stationary().is_some());
+        f.focus_ship(1).unwrap();
+        assert!(f.ground.stationary().is_none());
+        assert_eq!((f.pos, f.vel, f.angular_momentum()), pose);
+        f.park_on_hardware();
+        f.focus_ship(0).unwrap();
+        assert!(f.ground.stationary().is_none());
+        assert_eq!((f.pos, f.vel, f.angular_momentum()), pose);
+        assert_eq!(f.companions[0].status, Status::Pad);
+    }
 
     #[test]
     fn persistent_apron_reuses_a_vacated_site_and_rejects_an_occupied_one() {
