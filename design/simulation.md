@@ -162,6 +162,12 @@ For a closed contact group, record signed available dissipation as kinetic energ
 
 The 2.2 MJ stock release uses the same [heat, structure and impulse budgets](../src/blast.rs) as a sudden tank failure. The visual cue uses equivalent game fuel mass. The part keeps its dry mass and neither stores nor draws propellant.
 
+### Shelter from tank failures and charges
+
+Estimate exposure at the nearest face of each part. Other hulls, including vehicles waiting on clamps, use a single sample along the [release ray](../src/blast.rs). Clamped craft stay on the pad without absorbing the release. Test the finite segment against nearby facility solids at the release time. The solid floor also screens the receiver. Use the reference sphere on Vale’s flat launch plain, otherwise sample the edited terrain with 25 cm spacing and skip spans cleared by the local slope bound. Tangencies and details narrower than this spacing can be missed.
+
+Cover stops the direct component. In air the receiver retains 8% of its pressure contribution before the small-dose cutoff and shared energy limit. This is a gameplay approximation. Water adds no shielding and there is no simulation of pressure reflecting from a wall. The connected structure still carries mechanical loads.
+
 ### Thermal pulse timing
 
 [Lumen](../src/beam.rs) spends a precharged store over a second. During each control interval, extrapolate relative velocity and angular rate from the starting poses. Intersect the beam with deployed, deformed [piece geometry](../src/beam_ray.rs) out to 500 m. An outward offset bounds possible blockers and an inward offset bounds a guaranteed arrival. Subdivide ambiguous spans chronologically. Use the midpoint on intervals shorter than 0.5 µs or after 128 subdivision samples per emitter. An unresolved grazing interval can therefore be approximate.

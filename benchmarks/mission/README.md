@@ -125,6 +125,10 @@ Models 31 and 32 [check pressure one last time](../../tracker/20.md#late-pressur
 
 Models 33 and 34 [retry to the first ground impulse](../../tracker/23.md#first-ground-impulse-on-the-shared-clock). Replaying the five original command streams kept all 22 contact groups and their body and part pairs. Seventeen Lune groups changed numerically. The largest time shift was 94.55 µs and the largest positional shift was 5.0 cm. Lune still landed on tick 1,289,306.
 
+### Shelter from tank failures and charges
+
+Models 35 and 36 account for [solid cover](../../tracker/44.md#shelter-from-tank-failures-and-charges) at each release. All five recordings retained their inputs and the same 22 contact groups.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through

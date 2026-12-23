@@ -132,6 +132,115 @@ struct Receiver {
     share: f64,
 }
 
+/// Stationary cover for a short ray at the accepted release epoch.
+/// Keep the origin and all surface samples in the same rotating frame.
+struct Cover<'a> {
+    body: Body,
+    time: f64,
+    terrain: &'a crate::terrain::Terrain,
+    point: Vec3,
+    site: bool,
+    floor: Floor,
+}
+
+enum Floor {
+    Clear,
+    Apron,
+    Relief { gap: f64, fall: f64 },
+}
+
+impl<'a> Cover<'a> {
+    fn new(
+        body: Body,
+        time: f64,
+        terrain: &'a crate::terrain::Terrain,
+        local: Vec3,
+        reach: f64,
+    ) -> Option<Self> {
+        let r = local.len();
+        let radius = body.radius();
+        if !body.is_solid() || r > radius + crate::terrain::MAX_HEIGHT + reach {
+            return None;
+        }
+        let point = body.rotation().carry(local, -time);
+        let site = body == Body::Vale && ground::site_solids(local, time, reach).next().is_some();
+        let up = point * r.recip();
+        // Bound the distance on the reference sphere covered by the
+        // entire burst. Look up the edit cells only once per source.
+        let scale = radius / (r - reach).max(1.);
+        let span = reach * scale;
+        let floor = if body == Body::Vale && terrain.flat_apron(up, span) {
+            if r > radius + reach {
+                Floor::Clear
+            } else {
+                Floor::Apron
+            }
+        } else {
+            let gap = r - radius - terrain.fixed_levels(body, up).floor;
+            // The radial distance can fall by at most one metre per
+            // metre travelled. Add the maximum rise of the terrain.
+            let fall =
+                1. + scale * (ground::terrain_slope(body) + terrain.local_slope(body, up, span));
+            if gap > fall * reach {
+                Floor::Clear
+            } else {
+                Floor::Relief { gap, fall }
+            }
+        };
+        if !site && matches!(floor, Floor::Clear) {
+            return None;
+        }
+        Some(Self {
+            body,
+            time,
+            terrain,
+            point,
+            site,
+            floor,
+        })
+    }
+
+    fn blocks(&self, target: &Receiver) -> bool {
+        let length = target.range;
+        if length == 0. {
+            return false;
+        }
+        let n = self.body.rotation().carry(target.ray, -self.time);
+        let p = self.point;
+        let radius = self.body.radius();
+        if self.site && ground::site_blocks(p - Vec3::Y * radius, n, length) {
+            return true;
+        }
+        // Merely touching the surface at the source must not shadow an
+        // outward ray. Ignore sub-micrometre position noise at a tangent.
+        const TOL: f64 = 1e-6;
+        match self.floor {
+            Floor::Clear => false,
+            Floor::Apron => {
+                let near = p + n * (-p.dot(n)).clamp(0., length);
+                near.dot(near) < (radius - TOL).powi(2)
+            }
+            Floor::Relief { mut gap, fall } => {
+                let mut at = 0.;
+                loop {
+                    if gap < -TOL {
+                        return true;
+                    }
+                    if at >= length || gap >= fall * (length - at) {
+                        return false;
+                    }
+                    // A release spans at most 16 m. Skip provably clear
+                    // intervals and sample close relief every quarter metre.
+                    at = (at + (gap / fall).max(0.25)).min(length);
+                    let pos = p + n * at;
+                    let r = pos.len();
+                    gap = r - radius - self.terrain.fixed_levels(self.body, pos * r.recip()).floor;
+                }
+            }
+        }
+    }
+}
+
 impl Flight {
     #[cfg(test)]
     fn blast(&mut self, body: usize, slot: usize, kg: f64, sudden: bool) {
@@ -196,10 +305,9 @@ impl Flight {
         let (tank, center) = source.hull.member(slot);
         let arm = source.basis.world(center - source.props.center);
         let velocity = source.vel + source.spin.cross(arm);
-        let density = air_density(
-            source.body,
-            (source.pos + arm - source.body.position(self.time)).len() - source.body.radius(),
-        ) / 1.225;
+        let primary = source.body;
+        let local = source.pos + arm - primary.position(self.time);
+        let density = air_density(primary, local.len() - primary.radius()) / 1.225;
         let reach = if density > 0. { PRESSURE } else { EJECTA };
 
         // Game tuning per kg of lost inventory, in J and N·s. Reserve a
@@ -223,9 +331,7 @@ impl Flight {
             .and_then(|index| index.query(source.pos, arm, reach));
         for i in 0..select.map_or(self.body_count(), |ids| ids.len()) {
             let id = select.map_or(i, |ids| ids[i]);
-            if self.ship(id).is_some_and(|s| s.status == Status::Pad) {
-                continue;
-            }
+            let clamped = self.ship(id).is_some_and(|s| s.status == Status::Pad);
             let view = self.collider(id);
             let offset = (view.pos - source.pos) - arm;
             if offset.len() > reach + view.hull.radius(view.props.center) {
@@ -263,7 +369,9 @@ impl Flight {
                         ray = normal * -1.;
                     }
                 }
-                if range >= reach {
+                // Clamped hardware can screen another receiver but takes
+                // no free-flight impulse or damage.
+                if clamped || range >= reach {
                     continue;
                 }
                 let lever = ray * range - offset;
@@ -296,9 +404,14 @@ impl Flight {
             }
         }
         self.encounters.release.released += energy * kg;
+        if targets.is_empty() {
+            return body;
+        }
+        let cover = Cover::new(primary, self.time, &self.terrain, local, reach);
         let mut total = 0.;
         for target in targets.iter_mut() {
-            let blocked = screens.iter().any(|s| s.blocks(target));
+            let blocked = screens.iter().any(|s| s.blocks(target))
+                || cover.as_ref().is_some_and(|c| c.blocks(target));
             let falloff = |limit: f64| (1. - (target.range / limit).powi(2)).max(0.).powi(2);
             // Ejecta need line of sight. Only a little of the atmospheric
             // disturbance wraps around an intervening piece.
@@ -502,6 +615,86 @@ mod tests {
         assert_eq!(response(ATMOSPHERE - 1., 10., false), 0.);
         assert!(response(0., 10., false) > 0. && response(0., 10., false) < air);
         assert_eq!(response(0., 20., false), 0.);
+    }
+
+    #[test]
+    fn t06_release_screened_by_the_rotating_tower_and_lunar_ground() {
+        let strike = |mut f: Flight| {
+            let before = f.debris[0].vel;
+            let clamped = f.companions.first().map(|c| c.vel);
+            f.blast(0, 0, 1000., true);
+            let kick = (f.debris[0].vel - before).len();
+            if let Some(c) = f.companions.first() {
+                assert_eq!(c.status, Status::Pad);
+                assert_eq!(Some(c.vel), clamped);
+                assert_eq!(c.part_heat(0).unwrap().kelvin, PartHeat::default().kelvin);
+            }
+            let ledger = f.encounters.release;
+            assert_eq!(ledger.released, 1000. * BURST_J_PER_KG);
+            assert!(ledger.sink() >= 0.);
+            assert_eq!(ledger.heat > 0., kick > 0.);
+            kick
+        };
+        for epoch in [0., 5200.] {
+            // Pass across the 1.3 m launch tower shaft, or to one
+            // side at the same range. Leave room for both tanks.
+            let beside = |x| {
+                let mut f = pair(5., 5.);
+                f.time = epoch;
+                f.debris[0].time = epoch;
+                f.pos = ground::site_world(Vec3::new(x, 5., -11.5), epoch);
+                f.debris[0].pos = ground::site_world(Vec3::new(x, 5., -6.5), epoch);
+                strike(f)
+            };
+            let open = beside(-6.);
+            let shade = beside(-11.);
+            assert!(
+                shade > 0. && shade < 0.08 * open,
+                "{epoch}: {open}, {shade}"
+            );
+        }
+        let mut waiting = pair(3., 5.);
+        let mut screen = Flight::try_new(&design(&[Part::Tank])).unwrap();
+        screen.pos = waiting.pos + Vec3::Y * 2.5;
+        let clear = strike(waiting.clone());
+        waiting.companions.push(screen);
+        let stopped = strike(waiting);
+        assert!(stopped > 0. && stopped < clear * 0.08);
+
+        let mut f = pair(3., 5.);
+        let time = 5200.;
+        let body = Body::Lune;
+        let mut terrain = crate::terrain::Terrain::default();
+        let up = Vec3::Y * -1.;
+        let r = body.radius() + terrain.height(body, up, 0.) - 0.15;
+        let site = |z| up * r + Vec3::Z * z;
+        let world = |z| body.position(time) + body.rotation().carry(site(z), time);
+        for z in [-2.6, 2.6] {
+            terrain.excavate(body, site(z), 2.25, 0.55).unwrap();
+        }
+        let gap = |z| {
+            site(z).len() - body.radius() - terrain.fixed_levels(body, site(z).normalized()).floor
+        };
+        assert!(
+            gap(-2.6) > 0. && gap(0.) < 0. && gap(2.6) > 0.,
+            "{} {} {}",
+            gap(-2.6),
+            gap(0.),
+            gap(2.6)
+        );
+        f.time = time;
+        f.body = body;
+        f.pos = world(-2.6);
+        f.debris[0].time = time;
+        f.debris[0].body = body;
+        f.debris[0].pos = world(2.6);
+        f.set_terrain(terrain.clone());
+        // Only the ridge lies in the way. No atmospheric energy
+        // reaches across it. A connecting cut opens the same ray.
+        assert_eq!(strike(f.clone()), 0.);
+        terrain.excavate(body, site(0.), 6., 1.45).unwrap();
+        f.set_terrain(terrain);
+        assert!(strike(f) > 0.);
     }
 
     #[test]

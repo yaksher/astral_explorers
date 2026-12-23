@@ -348,6 +348,9 @@ mod tests {
         for i in 1..=count {
             let mut low = seed.clone();
             low.pos = f.pos + Vec3::X * (40. * i as f64);
+            // The long row extends 20 km from the pad. A fixed deck
+            // height would put some pairs inside the surrounding hills.
+            low.pos.y += f.terrain.height(f.body, low.pos.normalized(), f.time);
             let mut high = low.clone();
             high.pos = low.pos + Vec3::Y * 3.;
             high.strike(intercraft::Strike {

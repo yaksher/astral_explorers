@@ -133,6 +133,18 @@ pub(in crate::flight) fn site_solids(
         .map(|(i, _)| crate::facilities::solids()[i])
 }
 
+/// Segment in local deck axes. Its midpoint sphere bounds the full
+/// segment even when the origin is outside the selected building.
+pub(in crate::flight) fn site_blocks(origin: Vec3, n: Vec3, length: f64) -> bool {
+    let half = length * 0.5;
+    SITE.near(origin + n * half, half).any(|(_, block)| {
+        let wall = &block.path;
+        wall.piece
+            .ray_entry(origin - wall.center, n, length, 0.)
+            .is_some()
+    })
+}
+
 fn fixed_basis(basis: Basis, time: f64) -> Basis {
     let rotation = Body::Vale.rotation();
     Basis {
