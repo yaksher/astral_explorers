@@ -12,7 +12,7 @@ AudioQueueRef kl_audio_open(void *state, FillAudio fill, double rate) {
         .mBytesPerFrame = 8, .mChannelsPerFrame = 2, .mBitsPerChannel = 32
     };
     // Serial even when callbacks run on different threads. Only this block
-    // borrows the mixer from open until synchronous disposal on the UI thread.
+    // borrows the mixer from open until synchronous disposal on the device thread.
     dispatch_queue_t serial = dispatch_queue_create("astral.audio", DISPATCH_QUEUE_SERIAL);
     AudioQueueRef queue;
     if (AudioQueueNewOutputWithDispatchQueue(&queue, &format, 0, serial,

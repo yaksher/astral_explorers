@@ -5,7 +5,9 @@ use std::{
     sync::{
         Arc,
         atomic::{AtomicBool, AtomicU64, Ordering},
+        mpsc,
     },
+    thread,
 };
 
 const RATE: usize = 48_000;
@@ -362,39 +364,37 @@ extern "C" fn fill(state: *mut c_void, stereo: *mut [f32; 2], frames: usize) {
     // initialized, float-aligned buffer containing exactly frames stereo pairs.
     // The mixer box stays live and exclusive to that queue until disposal.
     unsafe {
-        (*state.cast::<Mixer>()).fill(std::slice::from_raw_parts_mut(stereo, frames));
+        let output = std::slice::from_raw_parts_mut(stereo, frames);
+        (*state.cast::<Mixer>()).fill(output);
+        // Live launch tests exercise the real device but never play engine noise.
+        #[cfg(test)]
+        output.fill([0.; 2]);
     }
 }
 
 struct Device {
     queue: *mut c_void,
     mixer: *mut Mixer,
-    controls: Arc<Controls>,
 }
 
 impl Device {
-    fn open() -> Option<Self> {
-        let controls = Arc::new(Controls::default());
-        let mixer = Box::into_raw(Box::new(Mixer::new(controls.clone())));
-        // SAFETY: transfer exclusive access to the serial callback. The game
-        // retains only an atomic control endpoint and ownership for disposal.
+    fn open(controls: Arc<Controls>) -> Option<Self> {
+        let mixer = Box::into_raw(Box::new(Mixer::new(controls)));
+        // SAFETY: transfer exclusive access to the serial callback. Only the
+        // atomic controls are shared with the presenter.
         let queue = unsafe { kl_audio_open(mixer.cast(), fill, RATE as f64) };
         if queue.is_null() {
             // SAFETY: a failed open disposes any partial queue synchronously.
             unsafe { drop(Box::from_raw(mixer)) };
             return None;
         }
-        Some(Self {
-            queue,
-            mixer,
-            controls,
-        })
+        Some(Self { queue, mixer })
     }
 }
 
 impl Drop for Device {
     fn drop(&mut self) {
-        // SAFETY: sole owner, always on the presenter outside the audio
+        // SAFETY: sole owner, always on the device thread outside the audio
         // callback. Synchronous disposal retires callbacks before reclamation.
         unsafe {
             kl_audio_close(self.queue);
@@ -403,29 +403,55 @@ impl Drop for Device {
     }
 }
 
+struct Output {
+    controls: Arc<Controls>,
+    // Dropping the game's only sender releases the device, even if the
+    // game exits while AudioToolbox is still opening it.
+    _lifetime: mpsc::Sender<()>,
+}
+
+impl Output {
+    fn start<D>(open: impl FnOnce(Arc<Controls>) -> Option<D> + Send + 'static) -> Self {
+        let controls = Arc::<Controls>::default();
+        let shared = Arc::clone(&controls);
+        let (lifetime, shutdown) = mpsc::channel();
+        if let Err(error) = thread::Builder::new()
+            .name("audio-output".into())
+            .spawn(move || {
+                if let Some(_device) = open(shared) {
+                    let _ = shutdown.recv();
+                } else {
+                    eprintln!("Audio output unavailable, continuing silently.");
+                }
+            })
+        {
+            eprintln!("Could not start audio output ({error}), continuing silently.");
+        }
+        Self {
+            controls,
+            _lifetime: lifetime,
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct Audio {
-    device: Option<Device>,
-    unavailable: bool,
+    output: Option<Output>,
 }
 
 impl Audio {
     pub fn update(&mut self, mix: Mix) {
-        if self.device.is_none() && !self.unavailable && mix != Mix::default() {
-            self.device = Device::open();
-            if self.device.is_none() {
-                self.unavailable = true;
-                eprintln!("Audio output unavailable, continuing silently.");
-            }
-        }
-        if let Some(device) = &self.device {
-            device.controls.update(mix);
-        }
+        // Start once on the first live flight frame, including a silent pad.
+        // Publish directly to the mixer even while the device is starting.
+        let output = self
+            .output
+            .get_or_insert_with(|| Output::start(Device::open));
+        output.controls.update(mix);
     }
 
     pub fn stop(&self) {
-        if let Some(device) = &self.device {
-            device.controls.stop();
+        if let Some(output) = &self.output {
+            output.controls.stop();
         }
     }
 }
@@ -433,18 +459,96 @@ impl Audio {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn ignition_and_mute_do_not_wait_for_output_to_open() {
+        let timeout = Duration::from_secs(2);
+        let (release, wait) = mpsc::channel();
+        let (send, receive) = mpsc::channel();
+        let output = Output::start(move |controls| {
+            // No device or timing threshold needed. The presenter must get
+            // through ignition, pause and relaunch before open can finish.
+            wait.recv_timeout(timeout).unwrap();
+            send.send(Mixer::new(controls)).unwrap();
+            Some(send)
+        });
+        let mut audio = Audio {
+            output: Some(output),
+        };
+        let mut first = Mix::default();
+        first.engine.add(1., 0., true);
+        first.impact.add(1., 0., true);
+        audio.update(first);
+        audio.stop();
+        let mut next = Mix::default();
+        next.jet.add(1., 1., false);
+        audio.update(next);
+        release.send(()).unwrap();
+
+        let mut mixer = receive.recv_timeout(timeout).unwrap();
+        let mut samples = [[0.; 2]; 256];
+        mixer.fill(&mut samples);
+        assert!(samples.iter().all(|s| s[0] == 0.));
+        assert!(samples.iter().any(|s| s[1] != 0.));
+        drop(audio);
+        assert!(matches!(
+            receive.recv_timeout(timeout),
+            Err(mpsc::RecvTimeoutError::Disconnected)
+        ));
+    }
+
+    fn wait_for_callback(audio: &Audio) {
+        let controls = &audio.output.as_ref().unwrap().controls;
+        let start = Instant::now();
+        while controls.updated.load(Ordering::Acquire) {
+            assert!(start.elapsed().as_secs() < 2, "no audio callback");
+            thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    #[test]
+    #[ignore = "times live flight frames with a real output device, sends silence only"]
+    fn macos_launch_frames() {
+        let mut game = crate::Game {
+            realtime: true,
+            ..Default::default()
+        };
+        let mut input = crate::platform::test_input();
+        let mut frame = crate::platform::Frame::default();
+        game.render(&input, &mut frame);
+        for launch in 1..=2 {
+            game.launch();
+            for i in 0..60 {
+                input.hits[b' ' as usize] = u8::from(i == 15);
+                frame.vertices.clear();
+                let start = Instant::now();
+                game.render(&input, &mut frame);
+                let elapsed = start.elapsed();
+                let gain = game.mission().effects.mix.unwrap().engine.gain();
+                if i == 0 {
+                    assert_eq!(gain, 0.);
+                    assert!(game.audio.output.is_some());
+                    eprintln!("Launch {launch} first pad frame {elapsed:?}");
+                }
+                if gain > 0. {
+                    eprintln!("Launch {launch} first powered frame {elapsed:?}");
+                    break;
+                }
+                thread::sleep(Duration::from_millis(16).saturating_sub(elapsed));
+            }
+            assert!(game.mission().effects.mix.unwrap().engine.gain() > 0.);
+            wait_for_callback(&game.audio);
+        }
+    }
 
     #[test]
     #[ignore = "requires an output device, sends silence only"]
     fn macos_output_pulls_stereo_buffers() {
-        let device = Device::open().expect("open the default audio output");
+        let mut audio = Audio::default();
         for _ in 0..4 {
-            device.controls.update(Mix::default());
-            let start = std::time::Instant::now();
-            while device.controls.updated.load(Ordering::Acquire) {
-                assert!(start.elapsed().as_secs() < 2, "no audio callback");
-                std::thread::sleep(std::time::Duration::from_millis(1));
-            }
+            audio.update(Mix::default());
+            wait_for_callback(&audio);
         }
     }
 
