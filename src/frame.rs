@@ -165,11 +165,41 @@ pub(super) struct Stiffness {
     coupling: Vec3,
 }
 
+// On a straight stack the socket arms and force coupling are parallel
+// to Y and both matrix blocks are diagonal. Test exact alignment once
+// per solve. No tilt, twist or lateral degree of freedom is dropped.
+pub(super) fn moment<const AXIAL: bool>(r: Vec3, v: Vec3) -> Vec3 {
+    if AXIAL {
+        Vec3::new(r.y * v.z, 0., -r.y * v.x)
+    } else {
+        r.cross(v)
+    }
+}
+
+pub(super) fn product<const AXIAL: bool>(m: Tensor, v: Vec3) -> Vec3 {
+    if AXIAL {
+        Vec3::new(m.diag.x * v.x, m.diag.y * v.y, m.diag.z * v.z)
+    } else {
+        m.apply(v)
+    }
+}
+
 impl Stiffness {
+    pub fn axial(self) -> bool {
+        self.coupling.x == 0.
+            && self.coupling.z == 0.
+            && self.inverse.axially_symmetric()
+            && self.schur.axially_symmetric()
+    }
+
     pub fn load(self, d: Deflection) -> Loads {
-        let f = self.inverse.apply(d.translation);
-        let torque = self.schur.apply(d.rotation - self.coupling.cross(f));
-        let force = f + self.inverse.apply(self.coupling.cross(torque));
+        self.response::<false>(d)
+    }
+
+    pub fn response<const AXIAL: bool>(self, d: Deflection) -> Loads {
+        let f = product::<AXIAL>(self.inverse, d.translation);
+        let torque = product::<AXIAL>(self.schur, d.rotation - moment::<AXIAL>(self.coupling, f));
+        let force = f + product::<AXIAL>(self.inverse, moment::<AXIAL>(self.coupling, torque));
         Loads { force, torque }
     }
 }

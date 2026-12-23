@@ -30,10 +30,11 @@ impl Port {
     fn rigid_acceleration(self, props: &Properties) -> Deflection {
         Mass {
             kg: props.mass,
+            inv_kg: props.mass.recip(),
             inertia: props.inertia.body,
             inverse: props.inertia.inverse,
         }
-        .acceleration(self.load(1.))
+        .acceleration::<false>(self.load(1.))
     }
 
     pub(crate) fn rigid_inverse_mass(self, props: &Properties) -> f64 {

@@ -677,3 +677,30 @@ diverged from `fc6df51` on the tick of first positive heat deposition.
 temperature independently. It includes off-center hits on 16 receding
 tanks, 100 slow doses, atmospheric and vacuum shielding, overheated
 tanks on both sides of a cut and a hot engine during staging.
+
+## Structural solve for straight stacks
+
+Crash debris often keeps several parts in a straight line. In the release
+probe, 90.7% of spring visits in the scale sweep and stage ticks 90, 100
+and 115 qualified for the straight-stack solve. The criterion applies to
+the whole system being solved. Both lever arms and the force coupling must
+be parallel to local Y, and all the section and mass tensors must be
+exactly axisymmetric. The same six degrees of freedom and iteration limits
+apply to both paths. This removes zero terms from matrix and cross
+products and hoists the reciprocal of each current mass out of the loop.
+
+Run the [crash sweep](../../examples/wreck_perf.rs) with `--cpu --all`
+and `--cpu --scale 60`, then replace `--cpu` with `--trace` and
+`--energy` to compare outcomes against `8887aba`. On an M3 Max the two
+sweeps together went from 17.64 s to 15.24 s thread CPU. Peak CPU and
+elapsed step time both rounded to 4.65 ms. All 151,200 tick digests and
+both release ledgers matched. A separate diagnostic ran both solves for
+each of the 3,326,736 qualifying calls and compared the accelerations and
+convergence flags after identical inputs. There were no mismatches.
+
+For a shorter comparison alternate builds on `--cpu --scale 60`,
+`--cpu 90` and `--cpu 100`. In four pairs with the order reversed
+each round, the median sum for those 32 histories fell from 4.903 s to
+4.361 s (11%). All four pairs improved. The heaviest tick in the powered,
+steered release at 100 still took 4.64 ms at the median. Its cost is
+concentrated in the collision search.

@@ -4,7 +4,10 @@
 //! (M + h/2 (h/2 + τ) Bᵀ K B) a = f - Bᵀ K (B(x + (h/2 + τ)v) - rest).
 //! B evaluates both endpoint twists at their common socket. Apply the
 //! operator by two endpoint scatters per seam, without a dense 6N matrix.
-use super::{Deflection, Joint, Loads, MAX_PARTS, Member, Set, Tensor, Vec3, frame::Stiffness};
+use super::{
+    Deflection, Joint, Loads, MAX_PARTS, Member, Set, Tensor, Vec3,
+    frame::{Stiffness, moment, product},
+};
 use std::mem::MaybeUninit;
 
 #[path = "bridge.rs"]
@@ -13,6 +16,7 @@ pub(super) mod bridge;
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct Mass {
     kg: f64,
+    inv_kg: f64,
     inertia: Tensor,
     inverse: Tensor,
 }
@@ -24,27 +28,28 @@ impl Mass {
         inertia.accumulate(m.own, kg);
         Self {
             kg,
+            inv_kg: kg.recip(),
             inertia,
             inverse: inertia.inverse(),
         }
     }
 
-    fn apply(self, x: Deflection) -> Loads {
+    fn apply<const AXIAL: bool>(self, x: Deflection) -> Loads {
         Loads {
             force: x.translation * self.kg,
-            torque: self.inertia.apply(x.rotation),
+            torque: product::<AXIAL>(self.inertia, x.rotation),
         }
     }
 
-    fn acceleration(self, w: Loads) -> Deflection {
+    fn acceleration<const AXIAL: bool>(self, w: Loads) -> Deflection {
         Deflection {
-            translation: w.force * self.kg.recip(),
-            rotation: self.inverse.apply(w.torque),
+            translation: w.force * self.inv_kg,
+            rotation: product::<AXIAL>(self.inverse, w.torque),
         }
     }
 
     pub fn energy(self, v: Deflection) -> f64 {
-        0.5 * v.work(self.apply(v))
+        0.5 * v.work(self.apply::<false>(v))
     }
 }
 
@@ -64,12 +69,15 @@ impl Ends {
     /// Scatter a socket wrench using the transpose of the very same
     /// operator. Equal and opposite forces act at one point in space.
     pub(super) fn scatter(self, out: &mut [Loads], w: Loads, scale: f64) {
+        self.distribute::<false>(out, w, scale)
+    }
+    fn distribute<const AXIAL: bool>(self, out: &mut [Loads], w: Loads, scale: f64) {
         let f = w.force * scale;
         let m = w.torque * scale;
         out[self.a].force = out[self.a].force - f;
-        out[self.a].torque = out[self.a].torque - m - self.ra.cross(f);
+        out[self.a].torque = out[self.a].torque - m - moment::<AXIAL>(self.ra, f);
         out[self.b].force = out[self.b].force + f;
-        out[self.b].torque = out[self.b].torque + m + self.rb.cross(f);
+        out[self.b].torque = out[self.b].torque + m + moment::<AXIAL>(self.rb, f);
     }
 }
 
@@ -82,6 +90,24 @@ pub(super) struct Spring {
 }
 
 impl Spring {
+    fn axial(&self) -> bool {
+        let along_y = |v: Vec3| v.x == 0. && v.z == 0.;
+        along_y(self.ends.ra) && along_y(self.ends.rb) && self.k.axial()
+    }
+
+    fn displacement<const AXIAL: bool>(&self, p: &[Deflection]) -> Deflection {
+        if !AXIAL {
+            return self.ends.relative(p);
+        }
+        let Ends { a, b, ra, rb } = self.ends;
+        let u = p[a].translation - moment::<true>(ra, p[a].rotation);
+        let v = p[b].translation - moment::<true>(rb, p[b].rotation);
+        Deflection {
+            translation: v - u,
+            rotation: p[b].rotation - p[a].rotation,
+        }
+    }
+
     pub fn elastic(&self, x: &[Deflection], history: &[Set]) -> Deflection {
         self.ends.relative(x) - history[self.id].rest() * self.orientation
     }
@@ -174,7 +200,7 @@ fn init_slice<T: Copy>(
 }
 
 impl Step<'_> {
-    fn multiply<'o>(
+    fn multiply<'o, const AXIAL: bool>(
         &self,
         p: &[Deflection],
         out: &'o mut [MaybeUninit<Loads>],
@@ -182,10 +208,10 @@ impl Step<'_> {
         tangent: &[f64],
     ) -> &'o [Loads] {
         let beta = half * (half + self.damping);
-        let out = init_slice(out, |i| self.masses[i].apply(p[i]));
+        let out = init_slice(out, |i| self.masses[i].apply::<AXIAL>(p[i]));
         for link in self.springs {
-            let load = link.k.load(link.ends.relative(p));
-            link.ends.scatter(out, load, beta);
+            let load = link.k.response::<AXIAL>(link.displacement::<AXIAL>(p));
+            link.ends.distribute::<AXIAL>(out, load, beta);
         }
         for (c, &k) in self.patch.iter().zip(tangent) {
             if k > 0. {
@@ -199,6 +225,25 @@ impl Step<'_> {
     /// until the residual and the contact active set have passed. A failed
     /// trial can be discarded and split without applying any impulse.
     fn solve(&self, half: f64, tangent: &[f64], r: &mut [Loads], a: &mut [Deflection]) -> bool {
+        if self.springs.iter().all(Spring::axial)
+            && self
+                .masses
+                .iter()
+                .all(|m| m.inertia.axially_symmetric() && m.inverse.axially_symmetric())
+        {
+            self.cg::<true>(half, tangent, r, a)
+        } else {
+            self.cg::<false>(half, tangent, r, a)
+        }
+    }
+
+    fn cg<const AXIAL: bool>(
+        &self,
+        half: f64,
+        tangent: &[f64],
+        r: &mut [Loads],
+        a: &mut [Deflection],
+    ) -> bool {
         let n = r.len();
         let mut p = [MaybeUninit::uninit(); MAX_PARTS];
         let mut product = [MaybeUninit::uninit(); MAX_PARTS];
@@ -206,7 +251,7 @@ impl Step<'_> {
         let mut norm = 0.;
         let p = init_slice(&mut p[..n], |i| {
             a[i] = Deflection::default();
-            let v = self.masses[i].acceleration(r[i]);
+            let v = self.masses[i].acceleration::<AXIAL>(r[i]);
             norm += v.work(r[i]);
             v
         });
@@ -215,7 +260,7 @@ impl Step<'_> {
             return norm.is_finite();
         }
         for _ in 0..64 {
-            let product = self.multiply(p, &mut product[..n], half, tangent);
+            let product = self.multiply::<AXIAL>(p, &mut product[..n], half, tangent);
             let mut denom = 0.;
             for i in 0..n {
                 denom += p[i].work(product[i]);
@@ -229,7 +274,7 @@ impl Step<'_> {
                 a[i] = a[i] + p[i] * amount;
                 r[i].force = r[i].force - product[i].force * amount;
                 r[i].torque = r[i].torque - product[i].torque * amount;
-                let v = self.masses[i].acceleration(r[i]);
+                let v = self.masses[i].acceleration::<AXIAL>(r[i]);
                 next += v.work(r[i]);
                 v
             });
@@ -397,7 +442,7 @@ fn bulk(stack: &Stack, masses: &[Mass], relief: &Relief, poses: &[Deflection]) -
     let mut linear = Vec3::ZERO;
     let mut angular = Vec3::ZERO;
     for (i, p) in stack.members.iter().enumerate() {
-        let w = masses[i].apply(poses[i]);
+        let w = masses[i].apply::<false>(poses[i]);
         linear = linear + w.force;
         angular = angular + w.torque + (p.center - relief.center).cross(w.force);
     }
@@ -735,7 +780,7 @@ impl Structure {
     pub(crate) fn surface_inverse_mass(&self, row: usize, fuel: f64, port: bridge::Port) -> f64 {
         let mass = Mass::new(&self.stacks[row].members[port.slot], fuel);
         let unit = port.load(1.);
-        mass.acceleration(unit).work(unit)
+        mass.acceleration::<false>(unit).work(unit)
     }
 
     /// Compliance seen from a moving surface, including rigid
