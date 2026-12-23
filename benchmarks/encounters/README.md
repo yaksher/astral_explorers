@@ -467,3 +467,17 @@ Run `cargo build --frozen --release --example wreck_perf` on both versions. Alte
 | 120, powered, steered | 2 | 407 | 6.729 | 6.122 |
 
 Median total CPU time for the 36 runs went from 6,582 to 6,483 ms. Two rounds were faster and one slower. The two [trace commands](#measuring-crash-ticks) still match across the full 168 histories.
+
+## Separated rim and cap
+
+During the [convex sweep](../../src/encounter.rs), try the circular end of each nonparallel taper. The extreme point of the other shape supplies one witness. If it projects inside the disk with nonnegative separation, the two points attain the plane bound exactly. Otherwise keep the ordinary distance search. An experimental extension to overlapping shapes changed the impulse location, sent a steered pileup to 184 trials in one tick and more than doubled contact groups on the Lune mission. It was discarded.
+
+Build `wreck_perf` in release mode. Alternate the order of both binaries for five rounds at `--cpu 90`, `--cpu 100`, `--cpu 115` and `--cpu 120`. On an M3 Max the 16-run median total went from 2,077 to 2,023 ms. The eight runs at 90 and 115 went from 1,006 to 971 ms. All five paired totals decreased. Individual maxima below are medians in ms, for the powered steered cases.
+
+| Release | At `59e48b6` | With cap projection |
+|---|---:|---:|
+| 90 | 7.073 | 5.125 |
+| 100 | 5.763 | 4.670 |
+| 120 | 6.279 | 1.406 |
+
+All 168 runs of `--cpu --scale 60` and `--cpu --all` advanced. The slowest tick was 394 at release 90 (5.047 ms). The five targeted repeats ranged from 4.934 to 5.413 ms there. Comparing `--trace` between versions showed changed contact histories in 118 runs. To separate work per step from changes in breakup, an isolated diagnostic cloned the accepted world just before the former peaks at ticks 397, 367 and 407. After two warmups, the median of 15 alternating advances fell from 6.57 to 6.28, 5.45 to 5.01 and 5.99 to 4.93 ms respectively. Further work is needed on those dense starting poses.

@@ -351,7 +351,7 @@ impl Piece {
             return None;
         };
         let s = axis.dot(n);
-        if s.abs() < 1. - 1e-6 {
+        if s.abs() < CAP_ALIGNMENT {
             return None;
         }
         let out = axis * 1_f64.copysign(s);
@@ -623,6 +623,7 @@ pub enum Sweep {
     Unresolved(f64),
 }
 
+const CAP_ALIGNMENT: f64 = 1. - 1e-6;
 pub(crate) const TOL: f64 = 5e-8;
 pub(crate) const LINK_SKIN: f64 = 2e-9;
 pub(crate) const GRAZE_GAP: f64 = 1e-6;
@@ -946,26 +947,33 @@ impl Pair {
         {
             return gap;
         }
+        self.cap_gap(gap.normal).unwrap_or(gap)
+    }
+
+    // The extreme point on one part and its projection inside the other
+    // cap attain the plane bound. This works throughout a sweep, even as
+    // the point moves around the rim. Use only one aligned face.
+    fn cap_gap(self, normal: Vec3) -> Option<Gap> {
         // Leave face-to-face patches and rim-to-rim contacts alone.
-        let (center, radius, n, point, side) =
-            match (self.a.cap(gap.normal), self.b.cap(gap.normal * -1.)) {
-                (Some((c, r, n)), None) => (c, r, n, self.delta + self.b.support(n * -1.), 1.),
-                (None, Some((c, r, n))) => (self.delta + c, r, n, self.a.support(n * -1.), -1.),
-                _ => return gap,
-            };
+        let (center, radius, n, point, side) = match (self.a.cap(normal), self.b.cap(normal * -1.))
+        {
+            (Some((c, r, n)), None) => (c, r, n, self.delta + self.b.support(n * -1.), 1.),
+            (None, Some((c, r, n))) => (self.delta + c, r, n, self.a.support(n * -1.), -1.),
+            _ => return None,
+        };
         let arm = point - center;
         let distance = arm.dot(n);
         let radial = arm - n * distance;
         // Only a projection inside the cap certifies a closest pair.
         if distance < 0. || radial.dot(radial) > radius * radius {
-            return gap;
+            return None;
         }
-        Gap {
+        Some(Gap {
             lower: distance,
             upper: distance,
             normal: n * side,
             point: point - n * (0.5 * distance),
-        }
+        })
     }
 
     // A simplex can stall at a tiny gap between nearly aligned
@@ -1051,9 +1059,24 @@ impl Pair {
         }
         let d = self.delta + self.b.offset - self.a.offset;
         match (self.a.form, self.b.form) {
-            (Form::Taper { .. }, Form::Taper { .. }) => {
+            (Form::Taper { axis: a, .. }, Form::Taper { axis: b, .. }) => {
                 if let Some(gap) = self.walls(d) {
                     return gap;
+                }
+                // Try the likely face first. The previous normal changes
+                // the order only. Each plane needs its own witness.
+                if a.dot(b).abs() < CAP_ALIGNMENT {
+                    let n = a * 1_f64.copysign(a.dot(d));
+                    let m = b * 1_f64.copysign(b.dot(d));
+                    let axis = hint.unwrap_or(d);
+                    let (first, second) = if axis.dot(n) > axis.dot(m) {
+                        (n, m)
+                    } else {
+                        (m, n)
+                    };
+                    if let Some(gap) = self.cap_gap(first).or_else(|| self.cap_gap(second)) {
+                        return gap;
+                    }
                 }
             }
             (Form::Box { .. }, Form::Taper { .. }) => {
@@ -1796,9 +1819,41 @@ mod tests {
         for arm in [fwd.arm_a, rev.arm_b] {
             assert!((arm - tip).len() <= TOL, "{arm:?} vs {tip:?}");
         }
+        // During the approach the exact plane gives the full distance
+        // even when a cast could have stopped at any separating plane.
+        let gap = 4e-5;
+        cap.center.x = tip.x + 1. + gap;
+        for (a, b, sign) in [(rim, cap, 1.), (cap, rim, -1.)] {
+            let pair = Pair {
+                a: a.piece,
+                b: b.piece,
+                delta: b.center - a.center,
+            };
+            let bound = pair.gap_until(Some(Vec3::Z), 0.);
+            assert_eq!(bound.normal, Vec3::X * sign);
+            assert!((bound.lower - gap).abs() < 1e-12);
+            assert_eq!(bound.upper, bound.lower);
+            let mid = a.center + bound.point;
+            assert!((mid - (tip + Vec3::X * (0.5 * gap))).len() < 1e-12);
+        }
         // The same plane outside the small end of the cone is clear.
         cap.piece = Piece::tapered(Vec3::ZERO, Vec3::X, 2., 0.25, 1.);
         assert!(matches!(sweep(rim, cap, 0.), Sweep::Clear));
+    }
+
+    #[test]
+    fn tip_beneath_a_flared_cap_can_still_clear_the_wall() {
+        let mut flare = path(0., 0., 1.);
+        flare.piece = Piece::tapered(Vec3::ZERO, Vec3::Y, 0.2, 0.02, 1.);
+        let mut tip = flare;
+        let axis = Vec3::new(1., 0.12, 0.).normalized();
+        tip.piece = Piece::tapered(Vec3::ZERO, axis, 0.5, 0., 0.02);
+        // The tip projects onto the cap 20 mm below its face. At
+        // this height the wall ends at 0.902 m. The tip is outside.
+        tip.center = Vec3::new(0.96, 0.08, 0.) + axis * 0.25;
+        for (a, b) in [(flare, tip), (tip, flare)] {
+            assert!(matches!(sweep(a, b, 0.), Sweep::Clear));
+        }
     }
 
     #[test]
