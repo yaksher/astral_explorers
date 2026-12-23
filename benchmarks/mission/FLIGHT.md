@@ -7,11 +7,27 @@ Close it with **Esc**. If the pilot was paused or waiting at a maneuver
 node, the ordinary pause or node controls still apply. Closing the menu
 before a load completes cancels that request.
 
-Loading restores any walk or spacewalk in progress. **Reset to launch
-pad** uses the saved design and the assembly bay's current **Manual
-boarding** setting. **Return to assembly** leaves the current bay design
-available for editing. The one flight slot is independent of craft files,
-ground test exports and rover runs. Look in `~/Library/Application Support/Astral Explorers/Flight`.
+Loading restores the fleet and any walk or spacewalk in progress.
+**Revert to Start** retries from the loaded state. **Revert to VAB**
+leaves the current bay design and the previously parked world intact.
+The manual flight slot lives in `~/Library/Application Support/Astral Explorers/Flight/v6`.
+
+## Solo world
+
+**Return to Space Center** publishes the current suspended fleet in
+`~/Library/Application Support/Astral Explorers/World`. The game restores
+this world on startup. A new launch or pilot change runs on a copy.
+Returning to the center commits the copy, including changes to other
+ships. A deletion or cull in the tracking station commits immediately
+after confirmation. The storage thread publishes before replacing the
+live world. Failure leaves the previous world and any active flight intact.
+
+Each rotating KMS slot wraps `KMW`, version byte 1 and the KMR v5 input
+recording. **Reset World** publishes an empty generation containing only
+the four-byte header. The manual save, design files, ground exports and
+rover runs stay independent. The world uses the same recording limits
+and cold replay cost as a manual save. Only a manual save includes the
+cockpit and map display settings.
 
 ## What a save contains
 
@@ -23,7 +39,7 @@ update. File I/O, validation, replay and starting a replacement writer
 run on the storage thread. The main thread polls one private receiver
 and replaces the entire mission together at a frame boundary.
 
-- The [KMR v5 recording](FORMAT.md) stores both launch designs, the
+- The [KMR v5 recording](FORMAT.md) stores the initial designs, later fleet edits, the
   departure (including the body for an orbit start), the complete prefix
   of control ticks, commands, terrain edits and program source. Replay
   also reconstructs the solver history and any sleeping pilot program.
@@ -43,8 +59,8 @@ and replaces the entire mission together at a frame boundary.
   instrument histories rebuild. Pointer drags, file requests and debug
   timers do not carry over. Graphics preferences stay with the app.
 
-After a successful save or load, the current mission retains at most one
-immutable session for quick retries. Even a cache hit rereads the
+After a successful save or load, the current mission caches the latest
+manual save in addition to the state used for reverts. Even a cache hit rereads the
 current generation, checks the whole input log for equality, compares
 the boundary and decodes the display. A fresh process replays from the
 start and can report progress every 64 control ticks. Cold load time

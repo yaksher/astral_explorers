@@ -539,7 +539,7 @@ mod tests {
         assert_eq!(camera(&game), original);
         // Recovery shortcuts open the menu without discarding the flight.
         game.mission().run.sim.launch();
-        for (key, label) in [(b'R', "RESET TO LAUNCH PAD"), (27, "RETURN TO ASSEMBLY")] {
+        for (key, label) in [(b'R', "REVERT TO LAUNCH"), (27, "REVERT TO VAB")] {
             let mut input = test_input();
             input.hits[key as usize] = 1;
             game.render(&input, &mut frame);
@@ -552,11 +552,11 @@ mod tests {
                 }
             );
             input.hits.fill(0);
-            input.mx = input.width * 0.5;
             let button = frame.texts[..frame.active_labels]
                 .iter()
                 .find(|t| t.text == label)
                 .unwrap();
+            input.mx = button.x + 10.;
             input.my = button.y + button.size * 0.5;
             input.pressed = true;
             game.render(&input, &mut frame);

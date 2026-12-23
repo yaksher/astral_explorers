@@ -147,14 +147,14 @@ mod tests {
             game.render(&ignite, &mut frame);
             assert_eq!(game.mission().run.sim.status, Status::Flying);
             game.render(&esc, &mut frame);
-            click(&mut game, &mut frame, "RETURN TO ASSEMBLY");
+            click(&mut game, &mut frame, "REVERT TO VAB");
 
             click(&mut game, &mut frame, "Manual boarding");
             assert!(matches!(game.screen, Screen::Bay));
             game.render(&enter, &mut frame);
             assert!(game.mission().run.sim.eva().is_some());
             game.render(&esc, &mut frame);
-            click(&mut game, &mut frame, "RESET TO LAUNCH PAD");
+            click(&mut game, &mut frame, "REVERT TO LAUNCH");
             let mut walk = test_input();
             walk.keys[b'W' as usize] = 1;
             game.render(&walk, &mut frame);
@@ -166,11 +166,11 @@ mod tests {
             assert!(game.mission().run.sim.eva().is_none());
 
             game.render(&esc, &mut frame);
-            click(&mut game, &mut frame, "RETURN TO ASSEMBLY");
+            click(&mut game, &mut frame, "REVERT TO VAB");
             click(&mut game, &mut frame, "LAUNCH");
             assert!(game.mission().run.sim.eva().is_some());
             game.render(&esc, &mut frame);
-            click(&mut game, &mut frame, "RETURN TO ASSEMBLY");
+            click(&mut game, &mut frame, "REVERT TO VAB");
             click(&mut game, &mut frame, "Manual boarding");
             game.render(&enter, &mut frame);
             assert!(game.mission().run.sim.eva().is_none());
@@ -196,7 +196,7 @@ mod tests {
         click(&mut game, &mut frame, "Default");
         assert_eq!(game.ui_scale, UiScale(100));
         click(&mut game, &mut frame, "-");
-        click(&mut game, &mut frame, "RESET TO LAUNCH PAD");
+        click(&mut game, &mut frame, "REVERT TO LAUNCH");
         assert!(game.mission().run.sim.eva().is_none());
         let i = test_input();
         game.render(&i, &mut frame);

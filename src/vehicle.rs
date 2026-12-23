@@ -7,6 +7,8 @@ mod imported;
 pub(crate) use imported::render_thumbnail;
 #[path = "rover_mesh.rs"]
 pub mod rover;
+#[path = "spaceport_mesh.rs"]
+pub(crate) mod spaceport;
 #[path = "yaktoron.rs"]
 pub mod yaktoron;
 

@@ -29,6 +29,9 @@ pub enum Action {
     Stay,
     Revert,
     Retry,
+    Return,
+    ResetWorld,
+    LeaveNetwork,
 }
 pub(crate) use astral_explorers::pilot::MapAction;
 use astral_explorers::pilot::{self, Command, Run, Sticks, Warp, WarpMode};
@@ -48,6 +51,9 @@ use physics_worker::{Visible, Worker};
 mod files;
 #[path = "flight_save.rs"]
 mod save;
+#[path = "world.rs"]
+mod world;
+pub(crate) use world::World;
 
 enum Writer {
     Control(Command),
@@ -83,6 +89,9 @@ pub struct Mission {
     network: Option<Box<network_flight::Network>>,
     files: files::Files,
     cached: Option<std::sync::Arc<Session>>,
+    origin: Option<std::sync::Arc<Session>>,
+    resumed: bool,
+    confirm_reset: bool,
     loader: pilot_file::Loader,
     sticks: Sticks,
     // Fixed at launch. Losing a jet while holding I must never turn
@@ -132,7 +141,12 @@ impl Mission {
     }
 
     pub fn retry(&self, editor: &Editor) -> Result<Self, &'static str> {
-        // A restored flight can have a different design from the bay.
+        if let Some(origin) = &self.origin {
+            let mut retry = Self::from_world(origin.clone(), self.worker.is_some(), self.resumed)?;
+            retry.files.dir.clone_from(&self.files.dir);
+            return Ok(retry);
+        }
+        // A restored practice flight can have a different design from the bay.
         let craft = self
             .cached
             .as_ref()
@@ -165,8 +179,11 @@ impl Mission {
             run: Visible::new(run),
             worker: None,
             network: None,
-            files: files::Files::new("Flight"),
+            files: files::Files::new("Flight/v6"),
             cached: None,
+            origin: None,
+            resumed: false,
+            confirm_reset: false,
             loader: Default::default(),
             sticks: Sticks::default(),
             view: View::Pilot,
@@ -254,6 +271,7 @@ impl Mission {
 
     fn set_menu(&mut self, open: bool) {
         self.menu = open;
+        self.confirm_reset = false;
         if !open {
             self.files.cancel_load();
             self.tools.close();
@@ -350,7 +368,7 @@ impl Mission {
             }
             let b = network.brief().unwrap();
             self.translation_keys = b.translation_keys;
-            if previous.and_then(|p| p.target) != b.target {
+            if previous.and_then(|p| p.target_ship) != b.target_ship {
                 self.chart.change_target();
             }
         } else if let Some(worker) = &mut self.worker {
@@ -380,6 +398,12 @@ impl Mission {
     }
 
     fn keys(&mut self, g: &Canvas) {
+        if self.confirm_reset {
+            if g.hit(27) {
+                self.confirm_reset = false;
+            }
+            return;
+        }
         if g.hit(27) && !self.menu && self.view == View::Map && self.chart.dismiss_body_menu() {
             return;
         }

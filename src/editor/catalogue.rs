@@ -188,7 +188,7 @@ pub(super) fn tile(h: f32, j: usize) -> Rect {
 }
 
 #[derive(Default)]
-pub(super) struct Scroll {
+pub(crate) struct Scroll {
     // Accumulate small trackpad deltas, but always show complete rows.
     row: f32,
     grab: Option<f32>,
@@ -210,7 +210,7 @@ impl Scroll {
             .clamp((row + 1).saturating_sub(visible) as f32, row as f32);
     }
 
-    pub(super) fn scroll_rows(
+    pub(crate) fn scroll_rows(
         &mut self,
         g: &mut Canvas,
         area: Rect,

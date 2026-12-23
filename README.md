@@ -6,7 +6,7 @@
 
 Run `cargo run --release` on macOS with Rust and the Apple command-line development tools. To build a double-clickable application, run `make app` and open `target/Astral Explorers.app`.
 
-For a quick look, select **Jets**, then press **Shift+I** or right-click **Orbit**. Pick a destination to start in a circular orbit with the pilot off. The first stage fires immediately, so check the staging list if you bring your own vehicle. **I** alone keeps the 100 km Vale shortcut.
+For a quick look, open the **VAB**, select **Jets**, then press **Shift+I** or right-click **Orbit**. Pick a destination to start in a circular orbit with the pilot off. The first stage fires immediately, so check the staging list if you bring your own vehicle. **I** alone keeps the 100 km Vale shortcut.
 
 Press **M** for the map and choose **System** to see the planets around Solis. Use **[** and **]** to visit each world in orbital order, or right-click a world and choose **Focus View**. **Show Moons** zooms out to include a planet’s satellites. **C** returns to your craft.
 
@@ -22,9 +22,25 @@ Press **M** for the map and choose **System** to see the planets around Solis. U
 
 Vesper, Vale, Sienna, Viridian and Azure have atmospheres. Vesper, Vale and Azure also have oceans. Viridian and Solis have no solid ground. Descending to their reference radius destroys the craft.
 
+## Space center and persistent world
+
+The space center sits on Vale's rotating surface. Drag over open ground or right-drag to orbit the view, scroll to zoom and press **C** to recenter. Nearby spacecraft and released stages appear at their flight positions. The buildings are scenery and have no collision shapes.
+
+Click a building or its label. Select **VAB** (**V**) to edit a craft, **Launch Pad** (**L**) to send the current design to the pad, or **Tracking Station** (**T**) to manage the fleet. The **Space Center** button in the VAB keeps your edits. Save your design separately if you want it on the workbench after restarting.
+
+**Esc → Return to Space Center** saves the solo world, including other craft, released stages, terrain changes and elapsed time. The next launch joins that world. Time advances for the whole fleet while you fly and stops at the center and in the VAB. The game loads your last saved world on startup. Return to the center before quitting to keep the current flight. Board any astronaut and let an impact finish before returning. Rendezvous, sea drop and the rover track are separate practice runs.
+
+- **Revert to Launch** retries from this launch. On a resumed or loaded flight, **Revert to Start** returns to the point where you took control or loaded the save.
+- **Revert to VAB** discards the current flight's changes, including any new launch. The previous world and your design stay available.
+- **Reset World**, beside **Save Flight** and **Load Flight**, asks for confirmation before clearing the solo world. Saved designs and the manual flight save survive a reset. Loading a manual save replaces the whole fleet when you next return to the center.
+
+In the **Tracking Station**, select a ship and choose **Pilot** to resume it. **Delete** removes the selected object after confirmation. Debris starts hidden. Toggle **Craft** and **Debris** independently, then choose **All**, **Landed** (including the pad and wrecks), **In space** (outside the atmosphere) or **Active** (flying in atmosphere).
+
+**Debris Cleanup** works across all bodies, including hidden rows. Set how many pieces to keep, choose a removal order and confirm the cull. **Smallest** removes assemblies with the fewest parts first, breaking ties by oldest release. **Oldest** removes the earliest releases first, breaking ties by fewest parts. Filtering alone leaves the physics unchanged.
+
 ## Try the guided lunar flight
 
-**Launch** or **Enter** takes Kestrel to the pad with Jedidiah Yakman already seated. Leave **Pilot** on and press **Space** to ignite. In the 90 km parking orbit, choose **50×** in the upper left for faster coasts. The clock shows the effective rate, which drops automatically for burns and landing. Press **M** to watch the orbit, departure burn and transfer. Choose **Menu → Return to assembly** to return to your design.
+In the VAB, **Launch** or **Enter** takes Kestrel to the pad with Jedidiah Yakman already seated. Leave **Pilot** on and press **Space** to ignite. In the 90 km parking orbit, choose **50×** in the upper left for faster coasts. The clock shows the effective rate, which drops automatically for burns and landing. Press **M** to watch the orbit, departure burn and transfer. Choose **Menu → Return to Space Center** to keep Kestrel in the world.
 
 Physics warp is the default in atmosphere, with **1×, 2×, 4×, 8× and 16×**. In vacuum, time warp offers **1×, 5×, 10×, 50×, 100×, 1000×, 10,000× and 100,000×**. Hold **Option** while pressing **.** to increase physics warp in space, including during a burn. **,** decreases the selected mode. Time warp runs at **1×** during thrust or manual steering and ends on atmosphere entry. Active attitude control and terrain proximity can also limit the effective rate.
 
@@ -59,10 +75,10 @@ In flight, time warp slows as the craft descends through the minimum altitudes b
 | Stage and land | Space activates the highest numbered stage. Press again to work down to stage 0. G unfolds or retracts the legs. Free travel takes 2.4 seconds. Press again to reverse mid-stroke. |
 | Flight camera | Press V or click the camera mode below the top-right toolbar. Drag with either mouse button to orbit, scroll from close-up to planetary distance and press C to reset to Auto. |
 | Navigate | M toggles the orbital map. Drag to orbit the map pivot, scroll to zoom and use C to reset the camera to Self. Comma and period decrease and increase warp. Option-period selects or increases physics warp. |
-| [Save and load a flight](benchmarks/mission/FLIGHT.md) | Open the flight menu with **Esc**, then press **S** to save or **L** to load. Wait for the generation number. After restarting the game, launch any design and open that menu to load. **Esc** cancels a pending load. Reset uses the saved craft. The assembly bay keeps its own design. |
-| Help and recovery | Click ? or press / for controls. P pauses. Escape or **Menu** opens the flight menu. Choose **Reset to launch pad** or **Return to assembly** there. R also opens it on craft built without RCS. |
+| [Save and load a flight](benchmarks/mission/FLIGHT.md) | Open the flight menu with **Esc**, then press **S** to save or **L** to load. Wait for the generation number. After restarting the game, launch any design and open that menu to load. **Esc** cancels a pending load. The assembly bay keeps its own design. |
+| Help and recovery | Click ? or press / for controls. P pauses. Escape or **Menu** opens the flight menu. Choose **Revert to Launch**, **Revert to VAB** or **Return to Space Center** there. R also opens it on craft built without RCS. |
 | Cloud quality | Choose **Menu → Clouds** in flight or on the map. **Balanced** is the default. **Fast** simplifies lighting, **High** resolves fine edges and shadows, and **Off** keeps the atmosphere clear. The choice lasts until you quit. |
-| Ground test | **Esc** then **G** pauses for a 48 m cross-section below the craft. Select a depth and click **Excavate** to cut a 16 m radius, with one level of **Undo** and **Redo**. Cutting the pad exposes the sea. Launch clamps hold until **Space**. **Save Ground** replaces `~/Library/Application Support/Astral Explorers/surface.ter` with the terrain edits for all worlds. Launches start with clean terrain. **Load Ground** restores the edits in the current flight. Press **Esc** twice to resume. |
+| Ground test | **Esc** then **G** pauses for a 48 m cross-section below the craft. Select a depth and click **Excavate** to cut a 16 m radius, with one level of **Undo** and **Redo**. Cutting the pad exposes the sea. Launch clamps hold until **Space**. **Save Ground** replaces `~/Library/Application Support/Astral Explorers/surface.ter` with the terrain edits for all worlds. Terrain changes carry over to later launches in the same world. **Load Ground** restores the edits in the current flight. Press **Esc** twice to resume. |
 | UI scale | Use **UI − / +** in the assembly footer or **UI Scale** in the flight menu. Choose 70% to 120% in steps of 10%. **Default** resets it to 100%. The game remembers the setting across launches. Captures start at 100% unless you set `ASTRAL_EXPLORERS_UI_SCALE`, for example `ASTRAL_EXPLORERS_UI_SCALE=80`. |
 | Frame stats | Open the flight menu and click **Debug frame stats** or press **F** there. The setting starts off and lasts until you quit. |
 
@@ -78,7 +94,7 @@ Jedidiah is a purple Yaktoron with three eyes, two antennae and four arms. He pl
 
 The suit flies as a separate 80 kg spacecraft. The occupied pod includes that mass. The jetpack provides 2 m/s² without a fuel limit. EVA uses 1× speed and switches control to the suit. Exiting in flight cuts guidance and requires a coast outside the atmosphere. Re-enable guidance or SAS after boarding as needed. Use **P** to pause or **Esc** to save and resume a walk.
 
-Manual boarding starts off. Your choice applies to solo pad launches and **Reset to launch pad** until you change it or quit. With it enabled, Jedidiah starts outside the first eligible command pod. Orbit and sea tests start seated. Probe-only craft and bare rigs skip boarding. LAN and paired rendezvous flights keep their pilots seated. The access arm and ladder are generated automatically.
+Manual boarding starts off. Your choice applies to solo pad launches until you change it or quit. With manual boarding enabled, Jedidiah starts outside the first eligible command pod. **Revert to Launch** restores the original starting position. Orbit and sea tests start seated. Probe-only craft and bare rigs skip boarding. LAN and paired rendezvous flights keep their pilots seated. The access arm and ladder are generated automatically.
 
 ## Power a spacecraft
 
@@ -112,15 +128,17 @@ Use the same build and stock part definitions on all Macs on a trusted local net
 | Control | Shared clock |
 |---|---|
 | **Period** or **Option-period** | Request the next rate, or agree to the proposal on screen. Option-period requests physics warp in space. |
-| **Clock strip** or **warp to maneuver** | Propose a specific rate or arrival time. The request shows who still needs to agree. The clock speeds up only after every connected pilot agrees. |
+| **Clock strip** or **warp to maneuver** | Propose a specific rate or arrival time. The request shows who still needs to agree. The clock speeds up only after every pilot currently flying agrees. |
 | **Comma** | Decline or cancel a request and step down immediately. Any pilot can do this. |
 | **P** | Return to 1×. At a maneuver stop, **P** or **Space** resumes flight for everyone. |
 
 The slowest ship’s physical limit applies to everyone. A ship on Vale’s pad keeps the group on the physics ladder. Launch, joining and leaving reset the clock to 1×. A vote appears in flight, on the map and in the flight menu. Opening the menu releases your held controls while the simulation continues.
 
-**Leave flight** returns a guest to assembly. Rejoin the same address in the same app to reclaim the original ship. The host keeps it in the world with its controls neutralized. An empty ship still occupies one of the four slots. **End hosted flight** closes the session for everyone. Flight saves, terrain tests and pilot programs are available in solo play.
+**Return to Space Center** releases your controls and keeps the connection open. The shared clock keeps running. Use the pad or choose **Launch** or **Orbit** in the VAB to add a ship in the same session. Use tracking to fly an earlier ship or delete one you own. Each station keeps one ship for reconnection. Only the host can delete or cull shared debris. The four-player limit counts stations, independently of the number of ships.
 
-The [LAN experiment](design/multiplayer.md) uses unencrypted connections and in-memory replay. Keep it on a trusted network. Joining takes longer as the flight grows, and the session ends if its event log reaches 16 MiB. Docking and persistent shared worlds remain future work.
+**Leave flight** disconnects a guest and returns to the space center. Rejoin the same address in the same app to reclaim your ship. The host keeps it in the world with its controls neutralized. **End hosted flight** closes the session for everyone. Flight saves, terrain tests and pilot programs are available in solo play.
+
+The [LAN experiment](design/multiplayer.md) uses unencrypted connections and in-memory replay. Keep it on a trusted network. Joining takes longer as the flight grows, and the session ends if its event log reaches 16 MiB. The LAN world lasts for the hosted session. It stays separate from each Mac’s solo world.
 
 ## Fly a rendezvous
 
@@ -168,7 +186,7 @@ You can also right-click any liquid engine in assembly and set its role. Activat
 
 ## Drop a design into the sea
 
-Press **O** or click **Sea drop** in the assembly bay. Try a single Aster capsule first. The lowest part starts 2.5 m above a calm patch of Vale's ocean. This starts the first stage with the pilot off and liquid throttle at zero. Scheduled solid boosters still light. Use normal flight controls, including **Space** to stage. **Esc → Return to assembly** keeps the design. **Reset to launch pad** returns to the normal launch site.
+Press **O** or click **Sea drop** in the assembly bay. Try a single Aster capsule first. The lowest part starts 2.5 m above a calm patch of Vale's ocean. This starts the first stage with the pilot off and liquid throttle at zero. Scheduled solid boosters still light. Use normal flight controls, including **Space** to stage. **Esc → Revert to VAB** keeps the design. **Revert to Launch** returns to the normal launch site for practice.
 
 The altimeter strip shows displaced water in litres and buoyancy in kilonewtons. **Waterline** shows local depth, the fraction of sealed volume submerged and buoyancy as a percentage of effective weight. Expect about 100% once a floating hull settles. Solid contact is with the seabed. Open nozzles, legs and fins add no displacement. There is no flooding. Run `cargo run -- --capture target/sea-drop.png splash 12` to inspect the capsule test.
 
@@ -186,7 +204,7 @@ Press **Esc** to pause. Choose **Save run** (**S**) and wait for **Run saved**. 
 
 ## Build in the VAB
 
-**Any nonempty design can go to the pad.** Try a tank on its own. A stage with no fuel or no exposed motor stays on the rotating pad. An underpowered motor can burn fuel until the craft becomes light enough to lift off. You can still stage on the pad and press **Z** to throttle up.
+**Try a tank on its own.** Any nonempty design can launch if a clamp is free. A new vehicle uses the first clear site, starting with the central pad and then trying three more on either side. If all seven are blocked, fly or remove a nearby craft or clear debris in tracking. A stage with no fuel or no exposed motor stays on the rotating pad. An underpowered motor can burn fuel until the craft becomes light enough to lift off. You can still stage on the pad and press **Z** to throttle up.
 
 The grid tab shows **All parts**. Hover over a tab on the left to see its name. The tabs follow KSP’s order and hide empty categories. Look for probes in **Pods**, reaction wheels and RCS thrusters in **Command and Control**, landing legs in **Ground** and parachutes and passenger cabins in **Utility**. To capture a tab, run `cargo run --locked -- --capture target/electrical.png bay --category Electrical`.
 
@@ -337,7 +355,7 @@ target/release/astral-explorers --capture target/burn.png scrape 1.23
 
 **After touchdown**, the craft stays fixed to the rotating ground while time and cooling continue. On Vale, physics warp remains available. On Lune, a landed craft can use time warp up to **100,000×**. The **Vehicle damage** panel shows the latest broken mount and up to three damaged parts, including lost thrust and collapsed gear. Press **Shift** or drag the throttle to ease back into flight. Click **Full Thrust** or press **Z** to command full power on surviving engines. **G** changes the landing gear and **Space** advances any remaining stages. These actions resume physics at 1×. A heavy vehicle can burn fuel without lifting off.
 
-**Landing gear.** Press **G** while resting on the engine bell to raise the craft onto its feet. The motor slows under load. **EXT** and **RET** show travel direction and the lamp goes green at full extension. **HOLD** means the motor has stalled under the load. Use thrust to take some weight off the feet or press **G** to reverse. **BLOCK** means another part limits extension. All rings share the command. Press **G** to fold back or separate the obstruction to let the legs continue. The freed part still has to move out of the way. **JAM** indicates damage. On retraction the legs lower the craft toward its hull before folding clear. A slope or unstable load can still tip it. A foot can also push another craft. The four feet share the ring’s torque, so a heavy neighbour slows the drive. Released hardware keeps its last command. Before ignition the launch stand holds the stack upright and lets the legs move freely while mission time stays at zero.
+**Landing gear.** Press **G** while resting on the engine bell to raise the craft onto its feet. The motor slows under load. **EXT** and **RET** show travel direction and the lamp goes green at full extension. **HOLD** means the motor has stalled under the load. Use thrust to take some weight off the feet or press **G** to reverse. **BLOCK** means another part limits extension. All rings share the command. Press **G** to fold back or separate the obstruction to let the legs continue. The freed part still has to move out of the way. **JAM** indicates damage. On retraction the legs lower the craft toward its hull before folding clear. A slope or unstable load can still tip it. A foot can also push another craft. The four feet share the ring’s torque, so a heavy neighbour slows the drive. Released hardware keeps its last command. Before ignition the launch stand holds the stack upright and lets the legs move freely. Other craft can advance the shared clock while you wait.
 
 Vale’s equatorial launch site sits on open plains. Regional rainfall and latitude shape deserts, savannas, plains, forests and tundra. Glaciers cover both poles. Ice over the ocean is visual and leaves the water physics unchanged. Trees are scenery with no collision. Nearby trees use simple meshes. At a distance the renderer selects one of eight baked views for each of four tree types. Farther out, only the canopy color baked into the ground remains.
 

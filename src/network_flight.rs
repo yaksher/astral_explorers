@@ -275,11 +275,11 @@ impl Mission {
             if key(
                 g,
                 rect(r.x + 61., r.y + 134., 320., 42.),
-                "RETURN TO ASSEMBLY    ESC",
+                "RETURN TO SPACE CENTER    ESC",
                 true,
             ) || g.hit(27)
             {
-                Action::Revert
+                Action::LeaveNetwork
             } else {
                 Action::Stay
             },
@@ -591,6 +591,6 @@ mod tests {
             assert!(Instant::now() < deadline);
             thread::sleep(Duration::from_millis(5));
         }
-        shows(&mut guest, "RETURN TO ASSEMBLY");
+        shows(&mut guest, "RETURN TO SPACE CENTER");
     }
 }

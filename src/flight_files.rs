@@ -59,6 +59,15 @@ impl Mission {
         if realtime {
             m.worker = Some(Worker::<Session>::try_start(&m.run, (*saved).clone())?);
         }
+        if saved.recording().is_ok_and(|t| {
+            !matches!(
+                t.start(),
+                super::Start::Rendezvous(..) | super::Start::Splash
+            )
+        }) {
+            m.origin = Some(saved.clone());
+            m.resumed = true;
+        }
         m.cached = Some(saved);
         m.menu = true;
         m.view = display.view;

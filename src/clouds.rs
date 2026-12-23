@@ -121,11 +121,11 @@ mod tests {
         let mut frame = Frame::default();
         game.render(&press(27), &mut frame);
         game.render(&click(&frame, "High"), &mut frame);
-        game.render(&click(&frame, "RESET TO LAUNCH PAD"), &mut frame);
+        game.render(&click(&frame, "REVERT TO LAUNCH"), &mut frame);
         game.render(&test_input(), &mut frame);
         assert_eq!(frame.scene[18], 3.);
         game.render(&press(27), &mut frame);
-        game.render(&click(&frame, "RETURN TO ASSEMBLY"), &mut frame);
+        game.render(&click(&frame, "REVERT TO VAB"), &mut frame);
         assert!(matches!(game.screen, crate::Screen::Bay));
         game.render(&test_input(), &mut frame);
         assert_eq!(frame.scene[18], 0.);

@@ -1,4 +1,5 @@
 //! Astral Explorers • first playable lunar expedition
+mod center;
 mod chart;
 mod checkpoint_jobs;
 mod clouds;
@@ -11,6 +12,7 @@ mod mission_profile;
 mod model;
 mod platform;
 mod sound;
+mod space_center;
 mod spatial;
 mod terrain_quality;
 mod thumbnails;
@@ -28,6 +30,7 @@ use platform::{Frame, Input};
 enum Screen {
     #[default]
     Bay,
+    Center,
     Flight(Box<Mission>),
     Track(Box<drive::Track>),
 }
@@ -35,6 +38,9 @@ enum Screen {
 #[derive(Default)]
 struct Game {
     editor: Editor,
+    center: center::Center,
+    world: mission::World,
+    lan: Option<Box<Mission>>,
     screen: Screen,
     frame_stats: Option<frame_stats::FrameStats>,
     clouds: clouds::CloudQuality,
@@ -54,10 +60,6 @@ impl Game {
     fn launch(&mut self) {
         self.start_flight(Departure::Pad);
     }
-    fn start_flight(&mut self, departure: Departure) {
-        let result = Mission::depart(&self.editor, departure, self.realtime);
-        self.enter_flight(result);
-    }
     fn enter_flight(&mut self, result: Result<Mission, &'static str>) {
         match result {
             Ok(f) => {
@@ -67,10 +69,7 @@ impl Game {
                     self.frame_stats = Some(frame_stats::FrameStats::new());
                 }
             }
-            Err(why) => {
-                self.editor.notify(why);
-                self.screen = Screen::Bay
-            }
+            Err(why) => self.notify(why),
         }
     }
     fn render(&mut self, input: &Input, frame: &mut Frame) {
@@ -80,15 +79,44 @@ impl Game {
             match &mut self.screen {
                 Screen::Flight(mission) => mission.release_controls(),
                 Screen::Track(track) => track.release(),
-                Screen::Bay => {}
+                Screen::Bay | Screen::Center => {}
             }
             frame.active_labels = 0;
             return;
         }
         self.elapsed += input.dt.clamp(0., 0.1);
         frame.terrain_quality = self.terrain_quality;
+        // Acknowledgements can replace the screen or compact the roster.
+        // Never deliver a click or launch retry to the new target.
+        let waiting = self.lan.as_ref().is_some_and(|m| m.lan_pending());
+        let quiet = (waiting || self.world.busy()).then(|| Input {
+            down: false,
+            pressed: false,
+            released: false,
+            right_down: false,
+            right_pressed: false,
+            scroll: 0.,
+            keys: [0; 256],
+            hits: [0; 256],
+            text_edits: [0; 256],
+            ..input.clone()
+        });
+        let input = quiet.as_ref().unwrap_or(input);
+        self.poll_world();
         let mut c = Canvas::scaled(frame, input, self.ui_scale);
-        if let Screen::Flight(mission) = &mut self.screen {
+        if self.world.busy() {
+            c.fill(draw::rect(0., 0., c.w, c.h), draw::INK);
+            c.center(
+                c.w * 0.5,
+                c.h * 0.5 - 10.,
+                18.,
+                draw::WHITE,
+                draw::BOLD,
+                self.world.progress(),
+            );
+        } else if matches!(self.screen, Screen::Center) {
+            self.draw_center(&mut c);
+        } else if let Screen::Flight(mission) = &mut self.screen {
             if let Some(stats) = &mut self.frame_stats {
                 stats.sample(std::time::Instant::now());
             }
@@ -114,6 +142,14 @@ impl Game {
             match action {
                 Action::Stay => {}
                 Action::Revert => self.screen = Screen::Bay,
+                Action::LeaveNetwork => self.home(),
+                Action::Return => self.return_to_center(),
+                Action::ResetWorld => {
+                    self.world.save(None);
+                    if !self.world.persistent {
+                        self.home()
+                    }
+                }
                 Action::Retry => {
                     let result = mission.retry(&self.editor);
                     self.enter_flight(result);
@@ -129,6 +165,7 @@ impl Game {
                 self.editor.notify("Pilot selected  /  Fly then press 2");
             }
             match self.editor.draw(&mut c, self.elapsed) {
+                Some(Destination::Center) => self.home(),
                 Some(Destination::Flight(from)) => self.start_flight(from),
                 Some(Destination::Network(connection)) => {
                     let result = Mission::network(&self.editor, connection);
@@ -141,6 +178,18 @@ impl Game {
                 // Rendezvous setup shares the flight scene and sky.
                 c.f.scene[18] = self.clouds as u8 as f32;
             }
+        }
+        if waiting && self.lan.as_ref().is_some_and(|m| m.lan_pending()) {
+            let r = draw::rect(c.w * 0.5 - 118., 82., 236., 38.);
+            draw::well(&mut c, r);
+            c.center(
+                r.cx(),
+                r.y + 10.,
+                14.,
+                draw::GOLD,
+                draw::BOLD,
+                "Waiting for the host...",
+            );
         }
         if self.realtime {
             if let Screen::Flight(mission) = &self.screen
@@ -192,6 +241,8 @@ fn main() -> Result<(), &'static str> {
     match mode.as_deref() {
         None => {
             game.realtime = true;
+            game.home();
+            game.world.open();
             platform::run("Astral Explorers", 1440, 900, move |i, f| game.render(i, f))
         }
         Some("--mission") => {
@@ -250,6 +301,9 @@ fn main() -> Result<(), &'static str> {
             if !matches!(
                 mode.as_str(),
                 "" | "bay"
+                    | "center"
+                    | "tracking"
+                    | "center-fleet"
                     | "recording"
                     | "saved-flight"
                     | "pad"
@@ -269,7 +323,7 @@ fn main() -> Result<(), &'static str> {
                     | "program"
             ) {
                 return Err(
-                    "Unknown view. Use bay, pad, boarding, eva, flight, chute, entry, crash, scrape, splash, orbit, jets, rendezvous, slide, program, track, map, recording, timeline or saved-flight",
+                    "Unknown view. Use center, center-fleet, tracking, bay, pad, boarding, eva, flight, chute, entry, crash, scrape, splash, orbit, jets, rendezvous, slide, program, track, map, recording, timeline or saved-flight",
                 );
             }
             if mode == "bay"
@@ -334,7 +388,37 @@ fn main() -> Result<(), &'static str> {
                 game.editor.replace(craft);
             }
             let replay = matches!(mode.as_str(), "recording" | "saved-flight");
-            if replay {
+            if matches!(mode.as_str(), "center" | "tracking" | "center-fleet") {
+                game.home();
+                if mode == "center-fleet" {
+                    for _ in 0..3 {
+                        game.launch();
+                        game.mission().capture_menu(true);
+                        game.return_to_center();
+                    }
+                } else if mode == "tracking" {
+                    // Exercise the real station against a local fleet without
+                    // opening the user's world or writing any checkpoints.
+                    game.launch();
+                    let m = game.mission();
+                    m.run.sim.launch();
+                    for _ in 0..80 {
+                        m.advance(0.125);
+                    }
+                    m.run.sim.stage();
+                    m.capture_menu(true);
+                    game.return_to_center();
+                    game.editor.load_jets();
+                    game.start_flight(Departure::Orbit(Body::Azure));
+                    game.mission().capture_menu(true);
+                    game.return_to_center();
+                    game.editor = Editor::default();
+                    game.launch();
+                    game.mission().capture_menu(true);
+                    game.return_to_center();
+                    game.center.open_tracking();
+                }
+            } else if replay {
                 let source = args
                     .next()
                     .ok_or("Expected recording path or saved flight directory")?;
@@ -648,7 +732,7 @@ fn main() -> Result<(), &'static str> {
         }
         _ => {
             eprintln!(
-                "Usage: astral-explorers [--mission | --replay-frame FRAME.kfr PATH | --capture PATH [bay [--category NAME|--orbits|--welds|--loads|--wind|--jets]|recording FILE [--tick N] [--map] [--save-flight DIR]|saved-flight DIR|timeline FILE TICK TRACE.csv [--map]|pad|boarding|eva|flight|entry|crash|scrape|splash|orbit BODY|jets|slide|program FILE|rendezvous [--impact|--formation]|map [--rendezvous [--impact|--formation]]] [SECONDS] [MAP_AZIMUTH TILT ZOOM [X Y [--right-click]] | --camera MODE ZOOM] [--menu] [--ground] [--loads] [--aero] [--node MET PROGRADE NORMAL RADIAL]... [--focus-node | --focus-body BODY|system]]"
+                "Usage: astral-explorers [--mission | --replay-frame FRAME.kfr PATH | --capture PATH [center|center-fleet|tracking|bay [--category NAME|--orbits|--welds|--loads|--wind|--jets]|recording FILE [--tick N] [--map] [--save-flight DIR]|saved-flight DIR|timeline FILE TICK TRACE.csv [--map]|pad|boarding|eva|flight|entry|crash|scrape|splash|orbit BODY|jets|slide|program FILE|rendezvous [--impact|--formation]|map [--rendezvous [--impact|--formation]]] [SECONDS] [MAP_AZIMUTH TILT ZOOM [X Y [--right-click]] | --camera MODE ZOOM] [--menu] [--ground] [--loads] [--aero] [--node MET PROGRADE NORMAL RADIAL]... [--focus-node | --focus-body BODY|system]]"
             );
             std::process::exit(2)
         }

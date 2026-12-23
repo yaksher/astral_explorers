@@ -79,9 +79,21 @@ impl Session {
         &self.vessels
     }
 
+    /// Offscreen sessions can run a manually prepared scenario without
+    /// a tape. Keep its roster, but never persist an unrecorded state.
+    pub fn preview(&self, run: Run) -> Self {
+        Self {
+            vessels: self.vessels.clone(),
+            ..Self::unrecorded(run)
+        }
+    }
+
     pub fn edit(&mut self, edit: Edit) -> std::result::Result<(), &'static str> {
         let mut edge = Vec::new();
         edit.encode(&mut edge).map_err(|_| "Invalid fleet change")?;
+        if matches!(self.log, Err(Error::Unrecorded)) {
+            return edit.apply(&mut self.run, &mut self.vessels);
+        }
         let Ok(log) = &mut self.log else {
             return Err("Flight recording unavailable");
         };

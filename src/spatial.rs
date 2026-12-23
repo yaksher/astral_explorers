@@ -20,6 +20,9 @@ pub(crate) use effects::Effects;
 #[path = "flight_camera.rs"]
 mod flight_camera;
 pub(crate) use flight_camera::{FlightCamera, Follow};
+#[path = "spaceport.rs"]
+mod spaceport;
+pub(crate) use spaceport::SpaceportCamera;
 #[path = "track_view.rs"]
 mod track_view;
 pub(crate) use track_view::TrackCamera;
@@ -53,10 +56,19 @@ impl DebrisMesh {
     }
 }
 
+#[derive(Default, PartialEq, Eq, Clone, Copy)]
+enum SiteView {
+    #[default]
+    None,
+    Overview,
+    Flyby,
+}
+
 #[derive(Default, PartialEq)]
 struct Configuration {
     deployed: bool,
     deck: bool,
+    site: SiteView,
     cockpit: Option<usize>,
 }
 
@@ -65,6 +77,7 @@ impl Configuration {
         Self {
             deployed,
             deck: true,
+            site: SiteView::None,
             cockpit: None,
         }
     }
@@ -77,6 +90,7 @@ pub struct Model {
     plume: Mesh,
     pub opaque_count: usize,
     pub active_count: usize,
+    buildings: std::ops::Range<u32>,
     canopy: std::ops::Range<u32>,
     rig: Option<vehicle::yaktoron::Rig>,
     debris: Vec<DebrisMesh>,
@@ -190,6 +204,7 @@ impl Model {
         let Configuration {
             deployed,
             deck,
+            site,
             cockpit,
         } = configuration;
         self.configuration = configuration;
@@ -209,6 +224,12 @@ impl Model {
         if deck {
             platform(&mut self.mesh);
         }
+        // A surface camera uses the port as its primary model. In flight
+        // the same geometry has an independent, planet-fixed pose.
+        if site == SiteView::Overview {
+            vehicle::spaceport::append(&mut self.mesh);
+            self.pick_count = self.mesh.indices.len();
+        }
         self.opaque_count = self.mesh.indices.len();
         if !outputs.is_empty() {
             vehicle::exhaust(&mut self.plume, instances, outputs);
@@ -221,6 +242,11 @@ impl Model {
         // Keep all released hulls resident, including those outside the
         // frustum. Only their poses and visible draw list change with motion.
         self.active_count = self.mesh.indices.len();
+        let first = self.active_count as u32;
+        if site == SiteView::Flyby {
+            vehicle::spaceport::append(&mut self.mesh);
+        }
+        self.buildings = first..self.mesh.indices.len() as u32;
         self.debris.resize_with(count, DebrisMesh::default);
         for (cached, d) in self.debris.iter_mut().zip(debris) {
             cached.instances.clear();
@@ -243,7 +269,7 @@ impl Model {
     }
     /// Scale each physical nozzle to its available power. A throttle change
     /// alone only changes the frame uniforms, never the retained mesh.
-    fn flight(&mut self, instances: &[Instance], deck: bool, f: &Flight) -> bool {
+    fn flight(&mut self, instances: &[Instance], near_site: bool, f: &Flight) -> bool {
         let mut outputs = [Plume::default(); MAX_PARTS];
         let mut firing = false;
         let stage = f.stages().last().unwrap();
@@ -273,7 +299,12 @@ impl Model {
             instances,
             Configuration {
                 deployed: false,
-                deck,
+                deck: near_site && f.terrain().has_launch_deck(),
+                site: if near_site {
+                    SiteView::Flyby
+                } else {
+                    SiteView::None
+                },
                 cockpit: f.pilot_slot(),
             },
             f.impact_damage(),
@@ -298,6 +329,47 @@ impl Model {
         self.active_flex = count as usize;
         firing
     }
+    fn draw_hulls(
+        &mut self,
+        pieces: &[Debris],
+        origin: Vec3,
+        local: impl Fn(Vec3) -> Vec3 + Copy,
+        cam: &Camera,
+        size: (f32, f32),
+    ) {
+        let hulls = pieces.iter().chain(&self.peers);
+        for (cached, d) in self.debris.iter().zip(hulls) {
+            let delta = local(d.pos - origin) - cam.eye;
+            // The longest exhaust extends 8 exit radii past the bell, plus flicker.
+            let bound = d.radius() + if cached.exhaust.is_empty() { 0. } else { 7. };
+            if !cam.visible(delta, bound, size.0, size.1) {
+                continue;
+            }
+            let [x, y, z] = d.basis().map(local);
+            let c = d.center_of_mass();
+            let mut pose = [0.; 12];
+            put(&mut pose, 0, delta - x * c.x - y * c.y - z * c.z);
+            put(&mut pose, 3, x);
+            put(&mut pose, 6, y);
+            put(&mut pose, 9, z);
+            let (flex_start, flex_count) = append_poses(
+                &mut self.flex,
+                d.part_poses(),
+                d.instances(),
+                d.gear(),
+                |i| d.part_heat(i),
+                |_| None,
+            );
+            self.draws.push(DebrisDraw {
+                first: cached.first,
+                count: cached.count,
+                flex_start,
+                flex_count,
+                pose,
+            });
+        }
+    }
+
     fn hit(&mut self, o: Vec3, d: Vec3) -> Option<usize> {
         if let Some((last, ray, hit)) = self.last_pick
             && last == o
@@ -337,7 +409,12 @@ impl Model {
                 best = distance;
                 // Mask the slot, fin and floating tags. All copies of a part
                 // carry the same logical index for whole-ring edits.
-                hit = Some((v[tri[0] as usize].part & 0xff) as usize);
+                let part = v[tri[0] as usize].part;
+                hit = Some(if part == 1 << 30 {
+                    2
+                } else {
+                    (part & 0xff) as usize
+                });
             }
         }
         self.last_pick = Some((o, d, hit));
@@ -728,12 +805,14 @@ pub fn pilot_scene(
     let (sl, cl) = (f.body.angular_speed() * f.time).sin_cos();
     // The same remote position suppresses both the deck mesh and
     // the terrain shader's cutout for the recessed exhaust trench.
+    let site = local(Vec3::new(sv, cv, 0.) * flight::VALE_RADIUS - f.pos);
     let pad = if f.body == Body::Vale && f.terrain().has_launch_deck() {
-        local(Vec3::new(sv, cv, 0.) * flight::VALE_RADIUS - f.pos)
+        site
     } else {
         Vec3::Y * flight::VALE_RADIUS
     };
-    let firing = g.f.model.flight(&group.instances, pad.len() < 260., f);
+    let near = f.body == Body::Vale && (site - cam.eye).len() < spaceport::RANGE;
+    let firing = g.f.model.flight(&group.instances, near, f);
     canopy::draw(&mut g.f.model, &mut cam, camera, group, f);
     let s = &mut g.f.scene;
     s[8] = altitude as f32;
@@ -759,34 +838,19 @@ pub fn pilot_scene(
     s[9] = f.body.radius() as f32;
     // Above the limb the eye can be many radii from the craft's vertical.
     let radial = cam.eye + Vec3::Y * (f.body.radius() + altitude);
-    let hulls = f.debris().iter().chain(&g.f.model.peers);
-    for (cached, d) in g.f.model.debris.iter().zip(hulls) {
-        let delta = local(d.pos - f.pos) - cam.eye;
-        // The longest exhaust extends 8 exit radii past the bell, plus flicker.
-        let bound = d.radius() + if cached.exhaust.is_empty() { 0. } else { 7. };
-        if !cam.visible(delta, bound, g.w, g.h) {
-            continue;
-        }
-        let [x, y, z] = d.basis().map(local);
-        let c = d.center_of_mass();
+    let model = &mut g.f.model;
+    model.draw_hulls(f.debris(), f.pos, local, &cam, (g.w, g.h));
+    if near && cam.visible(site - cam.eye, 285., g.w, g.h) {
         let mut pose = [0.; 12];
-        put(&mut pose, 0, delta - x * c.x - y * c.y - z * c.z);
-        put(&mut pose, 3, x);
-        put(&mut pose, 6, y);
-        put(&mut pose, 9, z);
-        let (flex_start, flex_count) = append_poses(
-            &mut g.f.model.flex,
-            d.part_poses(),
-            d.instances(),
-            d.gear(),
-            |i| d.part_heat(i),
-            |_| None,
-        );
-        g.f.model.draws.push(DebrisDraw {
-            first: cached.first,
-            count: cached.count,
-            flex_start,
-            flex_count,
+        put(&mut pose, 0, site - cam.eye);
+        put(&mut pose, 3, local(Vec3::new(cv, -sv, 0.)));
+        put(&mut pose, 6, local(Vec3::new(sv, cv, 0.)));
+        put(&mut pose, 9, local(Vec3::Z));
+        model.draws.push(DebrisDraw {
+            first: model.buildings.start,
+            count: model.buildings.len() as u32,
+            flex_start: 0,
+            flex_count: 0,
             pose,
         });
     }

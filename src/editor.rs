@@ -1,6 +1,7 @@
 use crate::{draw::*, model, spatial};
 mod balance;
 mod catalogue;
+pub(crate) use catalogue::Scroll;
 mod config;
 mod designs;
 mod files;
@@ -92,6 +93,7 @@ impl Grip {
 }
 
 pub enum Destination {
+    Center,
     Flight(Departure),
     Network(Connection),
     Track,
@@ -107,6 +109,7 @@ pub enum Departure {
 }
 
 pub struct Editor {
+    pub connected: bool,
     pub craft: Craft,
     title: Title,
     library: files::Library,
@@ -148,6 +151,7 @@ impl Default for Editor {
             view: BayView::assembly(report.size),
             craft,
             report,
+            connected: false,
             revision: 0,
             title: Title::new("Kestrel"),
             library: files::Library::default(),
@@ -181,6 +185,10 @@ impl Default for Editor {
     }
 }
 impl Editor {
+    pub fn design_name(&self) -> &str {
+        &self.title.text
+    }
+
     pub fn notify(&mut self, what: &'static str) {
         self.notice = Some((what, 3.));
     }
@@ -798,8 +806,17 @@ impl Editor {
         g.triangle((43., 13.), (59., 46.), (45., 37.), AMBER);
         g.line((28., 40.), (54., 23.), 2., AMBER);
         g.txt(68., 12., 16., WHITE, BOLD, "VEHICLE ASSEMBLY");
-        g.txt(69., 34., 12., STEEL, MONO, "BAY  01");
-        key(g, network::button(), "LAN    /", false);
+        let center = key(g, rect(63., 32., 91., 25.), "Space Center", false);
+        key(
+            g,
+            network::button(),
+            if self.connected {
+                "LAN  Live"
+            } else {
+                "LAN    /"
+            },
+            self.connected,
+        );
         let launch = rect(g.w - 173., 3., 159., 34.);
         let files = launch.x - 194.;
         let idle = !self.part_window.is_some_and(config::Window::dragging)
@@ -879,7 +896,9 @@ impl Editor {
         if hot && g.i.pressed {
             self.edit_title(false);
         }
-        key(g, rendezvous::button(), "K   Rendezvous", false);
+        if !self.connected {
+            key(g, rendezvous::button(), "K   Rendezvous", false);
+        }
         for j in 0..2 {
             let x = if j == 0 {
                 plate.x - 49.
@@ -913,10 +932,10 @@ impl Editor {
         let button = |i: f32| rect(files - 174. + 57. * i, 11., 54., 40.);
         let visible = self.notice.is_none();
         let enabled = idle && !self.craft.is_empty();
-        let clicked = visible && key(g, button(0.), "P   Track", false);
-        let splash = visible && key(g, button(1.), "O   Sea", false);
+        let clicked = visible && !self.connected && key(g, button(0.), "P   Track", false);
+        let splash = visible && !self.connected && key(g, button(1.), "O   Sea", false);
         let orbit = visible && key(g, button(2.), "I   Orbit", false);
-        let over_orbit = visible && enabled && g.over(button(2.));
+        let over_orbit = visible && enabled && !self.connected && g.over(button(2.));
         if over_orbit {
             orbits::hint(g, button(2.));
         }
@@ -960,6 +979,41 @@ impl Editor {
         g.txt(x + 19., y - 12., 18., label, BOLD, "LAUNCH");
 
         let row = rect(launch.x, 39., launch.w, 22.);
+        if self.connected {
+            g.center(
+                row.cx(),
+                row.cy() - 8.,
+                12.,
+                MINT,
+                BOLD,
+                "Launch in session",
+            );
+        } else {
+            self.boarding_option(g, row, idle);
+        }
+        if idle && center {
+            Some(Destination::Center)
+        } else if !self.connected && idle && (clicked || g.hit(b'P')) {
+            Some(Destination::Track)
+        } else if !self.connected && enabled && (splash || g.hit(b'O')) {
+            Some(Destination::Flight(Departure::Splash))
+        } else if !self.connected
+            && enabled
+            && (g.hit(b'I') && g.i.keys[crate::platform::SHIFT] != 0
+                || over_orbit && g.i.right_pressed)
+        {
+            self.open_orbits();
+            None
+        } else if enabled && (orbit || g.hit(b'I')) {
+            Some(Destination::Flight(Departure::Orbit(Body::Vale)))
+        } else if enabled && (g.clicked(launch) || g.hit(13)) {
+            Some(Destination::Flight(Departure::Pad))
+        } else {
+            None
+        }
+    }
+
+    fn boarding_option(&mut self, g: &mut Canvas, row: Rect, idle: bool) {
         if idle && g.clicked(row) {
             self.manual_boarding = !self.manual_boarding;
         }
@@ -980,23 +1034,6 @@ impl Editor {
             BOLD,
             "Manual boarding",
         );
-        if idle && (clicked || g.hit(b'P')) {
-            Some(Destination::Track)
-        } else if enabled && (splash || g.hit(b'O')) {
-            Some(Destination::Flight(Departure::Splash))
-        } else if enabled
-            && (g.hit(b'I') && g.i.keys[crate::platform::SHIFT] != 0
-                || over_orbit && g.i.right_pressed)
-        {
-            self.open_orbits();
-            None
-        } else if enabled && (orbit || g.hit(b'I')) {
-            Some(Destination::Flight(Departure::Orbit(Body::Vale)))
-        } else if enabled && (g.clicked(launch) || g.hit(13)) {
-            Some(Destination::Flight(Departure::Pad))
-        } else {
-            None
-        }
     }
 
     fn controls(&mut self, g: &mut Canvas) {
@@ -1121,6 +1158,9 @@ impl Editor {
             return self.draw_orbits(g, time, page);
         }
         if ready && self.part_window.is_none() && (g.hit(b'/') || g.clicked(network::button())) {
+            if self.connected {
+                return Some(Destination::Center);
+            }
             if let Err(reason) = self.report.stages() {
                 self.notify(reason);
                 return None;
@@ -1128,7 +1168,11 @@ impl Editor {
             self.network.show();
             return self.draw_network(g, time);
         }
-        if ready && self.part_window.is_none() && (g.hit(b'K') || g.clicked(rendezvous::button())) {
+        if !self.connected
+            && ready
+            && self.part_window.is_none()
+            && (g.hit(b'K') || g.clicked(rendezvous::button()))
+        {
             match self.open_rendezvous() {
                 Ok(()) => return self.draw_rendezvous(g, time, false),
                 Err(error) => self.notify(error),

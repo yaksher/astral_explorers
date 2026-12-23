@@ -1077,7 +1077,8 @@ impl Flight {
             .map(Self::passive_image)
     }
 
-    fn passive_image(&self) -> Debris {
+    /// Read-only rendering proxy, also used by the surface camera.
+    pub fn passive_image(&self) -> Debris {
         let count = self.display_group().instances.len();
         let mut piece = Debris::split(
             self,

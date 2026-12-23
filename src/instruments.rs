@@ -558,6 +558,54 @@ impl Mission {
         if self.tools.open {
             return self.ground_menu(g);
         }
+        if self.confirm_reset {
+            g.fill(rect(0., 0., g.w, g.h), 0x040c15bb);
+            let r = rect(g.w * 0.5 - 230., g.h * 0.5 - 110., 460., 220.);
+            panel(g, r);
+            g.center(r.cx(), r.y + 22., 18., AMBER, BOLD, "RESET WORLD?");
+            g.center(
+                r.cx(),
+                r.y + 64.,
+                14.,
+                WHITE,
+                NORMAL,
+                "Discard this flight and clear all craft, debris,",
+            );
+            g.center(
+                r.cx(),
+                r.y + 86.,
+                14.,
+                WHITE,
+                NORMAL,
+                "terrain edits and elapsed time from the solo world.",
+            );
+            g.center(
+                r.cx(),
+                r.y + 118.,
+                13.,
+                SILVER,
+                NORMAL,
+                "Saved designs and the manual flight save will remain.",
+            );
+            if key(
+                g,
+                rect(r.x + 20., r.y + 156., 202., 44.),
+                "CANCEL    ESC",
+                true,
+            ) {
+                self.confirm_reset = false;
+            }
+            if key(
+                g,
+                rect(r.right() - 222., r.y + 156., 202., 44.),
+                "CONFIRM RESET",
+                false,
+            ) {
+                self.confirm_reset = false;
+                return Action::ResetWorld;
+            }
+            return Action::Stay;
+        }
         let r = rect(g.w * 0.5 - 194., g.h * 0.5 - 306., 388., 612.);
         g.fill(rect(0., 0., g.w, g.h), 0x040c1588);
         panel(g, r);
@@ -604,33 +652,28 @@ impl Mission {
         if key(g, row(47.), "CLOSE MENU    ESC", true) {
             self.set_menu(false);
         } else if let Some(b) = self.brief() {
-            g.center(
-                r.cx(),
-                r.y + 436.,
-                14.,
-                WHITE,
-                BOLD,
-                "Period   Request / agree to warp",
-            );
-            g.center(
-                r.cx(),
-                r.y + 463.,
-                14.,
-                WHITE,
-                BOLD,
-                "Comma   Decline / slow     P   1x",
-            );
             let host = b.pilot == 0;
             g.center(
                 r.cx(),
-                r.y + 506.,
+                r.y + 426.,
+                13.,
+                SILVER,
+                NORMAL,
+                "Period to agree to warp    /    Comma to decline",
+            );
+            if key(g, row(454.), "RETURN TO SPACE CENTER", true) {
+                return Action::Return;
+            }
+            g.center(
+                r.cx(),
+                r.y + 512.,
                 13.,
                 AMBER,
                 NORMAL,
                 if host {
-                    "Leaving ends this flight for everyone."
+                    "Ending the session disconnects all pilots."
                 } else {
-                    "Rejoin from this bay to recover your ship."
+                    "Leave and rejoin to reclaim your ship."
                 },
             );
             if key(
@@ -643,22 +686,57 @@ impl Mission {
                 },
                 false,
             ) {
-                return Action::Revert;
+                return Action::LeaveNetwork;
             }
         } else if key(g, row(419.), "GROUND TEST    G", false) || g.hit(b'G') {
             self.files.cancel_load();
             self.tools.open = true;
-        } else if key(g, row(487.), "RESET TO LAUNCH PAD", false) {
-            return Action::Retry;
-        } else if key(g, row(541.), "RETURN TO ASSEMBLY", false) {
-            return Action::Revert;
+        } else {
+            let half = (slot.w - 8.) * 0.5;
+            let retry = if self.resumed {
+                "REVERT TO START"
+            } else {
+                "REVERT TO LAUNCH"
+            };
+            if key(g, rect(slot.x, r.y + 475., half, 44.), retry, false) {
+                return Action::Retry;
+            }
+            if key(
+                g,
+                rect(slot.right() - half, r.y + 475., half, 44.),
+                "REVERT TO VAB",
+                false,
+            ) {
+                return Action::Revert;
+            }
+            if self.origin.is_none() {
+                g.center(
+                    r.cx(),
+                    r.y + 553.,
+                    13.,
+                    SILVER,
+                    NORMAL,
+                    "Practice flight   /   Solo world unchanged",
+                );
+            } else if self.run.sim.can_edit_fleet() {
+                if key(g, row(541.), "RETURN TO SPACE CENTER", true) && !self.files.notice.busy() {
+                    return Action::Return;
+                }
+            } else {
+                let hint = if self.run.sim.eva().is_some() {
+                    "Board before returning to the space center"
+                } else {
+                    "Finish contact before returning to the center"
+                };
+                g.center(r.cx(), r.y + 553., 13., AMBER, NORMAL, hint);
+            }
         }
         Action::Stay
     }
 
     fn save_menu(&mut self, g: &mut Canvas, slot: Rect) {
         use crate::checkpoint_jobs::Notice;
-        let w = (slot.w - 10.) * 0.5;
+        let w = (slot.w - 10.) / 3.;
         if self.files.notice.busy() {
             well(g, slot);
             if self.files.notice == Notice::Saving {
@@ -680,11 +758,20 @@ impl Mission {
             }
             if key(
                 g,
-                rect(slot.right() - w, slot.y, w, slot.h),
+                rect(slot.x + w + 5., slot.y, w, slot.h),
                 "LOAD FLIGHT   L",
                 false,
             ) {
                 self.load_run();
+            }
+            if key(
+                g,
+                rect(slot.right() - w, slot.y, w, slot.h),
+                "RESET WORLD",
+                false,
+            ) && !self.files.notice.busy()
+            {
+                self.confirm_reset = true;
             }
         }
         let y = slot.bottom() + 9.;
@@ -713,7 +800,7 @@ impl Mission {
                 13.,
                 SILVER,
                 NORMAL,
-                "One saved flight across all designs",
+                "Manual save includes the whole fleet",
             ),
         }
     }

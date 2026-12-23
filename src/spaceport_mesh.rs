@@ -1,0 +1,366 @@
+//! Static scenery in the launch pad's tangent plane. The VAB doors face
+//! south (+Z). The flight deck and the vehicle are separate draws.
+use super::*;
+
+const APRON: u32 = 0x72818aff;
+const GLASS: u32 = 0x235678ff;
+const SKY: u32 = 0x65b4dcff;
+const ORANGE: u32 = 0xef6126ff;
+const RED: u32 = 0xff4242ff;
+
+pub(crate) fn append(mesh: &mut Mesh) {
+    let mut b = Builder {
+        out: mesh,
+        part: 2,
+        origin: [0.; 3],
+        sides: 36,
+    };
+    pad(&mut b);
+    b.part = 1;
+    b.origin = [-85., 0., -56.];
+    hangar(&mut b);
+    b.part = 3;
+    b.origin = [85., 0., -56.];
+    station(&mut b);
+}
+
+impl Builder<'_> {
+    fn slab(&mut self, center: V, size: V, color: u32) {
+        let origin = self.origin;
+        self.origin = add(origin, center);
+        self.block(0., 0., 0., size, color);
+        self.origin = origin;
+    }
+
+    fn ribbon(&mut self, [x, y, z]: V, width: f32, panes: usize) {
+        self.slab([x, y, z], [width, 1.75, 0.3], INK);
+        let pitch = width / panes as f32;
+        for i in 0..panes {
+            let a = x - width * 0.5 + pitch * (i as f32 + 0.5);
+            self.pane([a, y, z + 0.19], pitch - 0.28, 1.32);
+        }
+    }
+
+    fn pane(&mut self, [x, y, z]: V, width: f32, height: f32) {
+        let i = self.out.vertices.len() as u32;
+        for (level, color) in [(-0.5, INK), (0.28, GLASS), (0.5, SKY)] {
+            for side in [-0.5, 0.5] {
+                self.vertex(
+                    [x + side * width, y + level * height, z],
+                    [0., 0., 1.],
+                    color,
+                );
+            }
+        }
+        self.out.indices.extend([
+            i,
+            i + 1,
+            i + 3,
+            i,
+            i + 3,
+            i + 2,
+            i + 2,
+            i + 3,
+            i + 5,
+            i + 2,
+            i + 5,
+            i + 4,
+        ]);
+    }
+
+    fn mast(&mut self, [x, y, z]: V, height: f32) {
+        self.tube([x, y, z], [x, y + height, z], 0.16, INK);
+        self.slab([x, y + height, z], [0.6, 0.65, 0.6], RED);
+    }
+}
+
+fn hangar(b: &mut Builder) {
+    b.slab([0., 22., 0.], [44., 44., 35.], HULL);
+    b.slab([0., 2., 0.], [44.5, 4., 35.5], IRON);
+    b.slab([0., 40.5, 0.], [44.4, 2.1, 35.4], ORANGE);
+    b.slab([0., 44., 0.], [45., 1.1, 36.], INK);
+    b.slab([0., 44.8, 0.], [45.5, 0.65, 36.5], PANEL);
+    for i in -3..=3 {
+        b.slab([5.2 * i as f32, 21.8, -17.55], [0.55, 43.6, 0.7], STEEL);
+    }
+    // Recessed, split high-bay door with roll-up panels.
+    b.slab([0., 18.5, 17.6], [26., 37., 1.25], INK);
+    for s in [-1., 1.] {
+        for i in 0..13 {
+            let y = 1.6 + 2.65 * i as f32;
+            b.slab(
+                [s * 5.65, y, 18.3],
+                [10.9, 2.42, 0.32],
+                if i % 3 == 0 { IRON } else { 0x687f95ff },
+            );
+            b.slab([s * 5.65, y + 1.03, 18.45], [10.9, 0.17, 0.18], STEEL);
+        }
+        b.slab([s * 12.9, 18.7, 18.2], [1.8, 37.4, 2.], PANEL);
+        b.slab([s * 20.9, 21.6, 17.8], [1.5, 43.2, 1.5], STEEL);
+        b.slab([s * 17., 21., 17.65], [4.6, 32., 0.45], INK);
+        for i in 0..10 {
+            b.pane([s * 17., 7. + 3. * i as f32, 18.], 3.8, 2.5);
+        }
+        for i in -3..=3 {
+            b.slab([22. * s, 21.8, 4.7 * i as f32], [0.7, 43.6, 0.55], STEEL);
+        }
+        b.slab([22.5 * s, 28., 0.], [0.6, 16., 16.], PANEL);
+        insignia(b, [22.9 * s, 28., 0.], [0., 0., -s], 2.4);
+        b.slab([s * 9., 45.25, 0.], [6., 0.5, 28.], IRON);
+        for i in -3..=3 {
+            b.slab([s * 9., 45.65, 4. * i as f32], [5.4, 0.3, 3.5], SKY);
+        }
+        let x = 27. * s;
+        b.slab([x, 6., 1.], [12., 12., 25.], PANEL);
+        b.slab([x, 12., 1.], [13., 0.8, 26.], IRON);
+        b.ribbon([x, 9., 13.6], 11., 5);
+        b.slab([x, 2.5, 13.6], [6., 5., 0.5], INK);
+        b.slab([x, 5.2, 14.], [7., 0.4, 1.5], GOLD);
+        for z in [-6., -1., 4.] {
+            b.slab([x, 13., z], [6., 1.4, 3.5], STEEL);
+            for dz in [-0.9, 0., 0.9] {
+                b.slab([x, 13.7, z + dz], [4.7, 0.2, 0.5], IRON);
+            }
+        }
+        b.mast([19. * s, 45., -12.], 4.5);
+    }
+    b.slab([0., 36.8, 18.3], [27., 0.95, 1.8], GOLD);
+    b.slab([0., 40.4, 17.9], [8., 6., 0.8], HULL);
+    insignia(b, [0., 40.4, 18.35], [1., 0., 0.], 1.);
+}
+
+fn insignia(b: &mut Builder, p: V, right: V, k: f32) {
+    let normal = cross(right, [0., 1., 0.]);
+    let point = |x, y| add(add(p, scale(right, x * k)), [0., y * k, 0.]);
+    let i = b.out.vertices.len() as u32;
+    for (x, y) in [
+        (-3., -1.45),
+        (0.9, 2.5),
+        (0., -1.),
+        (0.86, 1.5),
+        (2.9, -1.45),
+        (1.1, -1.),
+    ] {
+        b.vertex(point(x, y), normal, INK);
+    }
+    b.out.indices.extend([i, i + 2, i + 1, i + 3, i + 5, i + 4]);
+    b.face(
+        [
+            point(-2.8, -2.25),
+            point(2.8, -2.25),
+            point(2.8, -1.75),
+            point(-2.8, -1.75),
+        ],
+        GOLD,
+    );
+}
+
+fn station(b: &mut Builder) {
+    b.slab([0., 4.4, 0.], [39., 8.8, 26.], HULL);
+    b.slab([0., 0.75, 0.], [40., 1.5, 27.], IRON);
+    b.slab([0., 8.6, 0.], [40., 0.7, 27.], ORANGE);
+    b.slab([0., 9.2, 0.], [41., 0.65, 28.], STEEL);
+    b.ribbon([0., 6.75, 13.1], 38., 16);
+    for s in [-1., 1.] {
+        b.ribbon([s * 12., 3.4, 13.1], 12., 5);
+        b.slab([s * 19.55, 6.65, 0.], [0.3, 1.7, 25.], GLASS);
+    }
+    b.slab([0., 2.2, 13.2], [6., 4.4, 0.7], INK);
+    b.slab([0., 4.6, 14.5], [10., 0.45, 4.], GOLD);
+    for x in [-4., 4.] {
+        b.slab([x, 2.2, 16.], [0.35, 4.4, 0.35], IRON);
+    }
+    b.lathe(&[
+        (-12., 0., IRON),
+        (-12., 5., STEEL),
+        (-10., 6., INK),
+        (-9., 6., 0),
+    ]);
+    for s in [-1., 1.] {
+        b.tube([4. * s, 11., 0.], [0., 17., 0.], 0.82, HULL);
+        b.tube([0., 11., 4. * s], [0., 17., 0.], 0.82, PANEL);
+    }
+    reflector(b, [0., 19., 0.], 14., [-0.65, 0.69, 0.49], 36);
+    for side in [-1., 1.] {
+        let x = 16.6 * side;
+        b.slab([x, 10., 4.], [4., 1., 4.], IRON);
+        b.tube([x, 10., 4.], [x, 13., 4.], 0.48, STEEL);
+        reflector(b, [x, 13.5, 4.], 3.4, [0.47 * side, 0.63, 0.55], 16);
+        b.mast([side * 18., 9.5, -10.], 6.);
+    }
+}
+
+// Build about the vertical axis at unit radius, including the feed at
+// the focus of y = 0.29 r². Transform the entire assembly in one pass.
+fn reflector(parent: &mut Builder, center: V, radius: f32, direction: V, sides: u32) {
+    let start = parent.out.vertices.len();
+    let mut b = Builder {
+        out: parent.out,
+        origin: [0.; 3],
+        part: parent.part,
+        sides,
+    };
+    let depth = |t: f32| -0.29 * t * t;
+    let focus = [0., 1. / (4. * 0.29), 0.];
+    // Keep the collecting panels below clipping even in full sunlight.
+    // Alternate sectors and shade the centre around the receiver mount.
+    let sector = 2. * TAU / sides as f32;
+    let rings = [
+        INK, 0x63717fff, 0x798b9cff, 0x899bacff, 0x94a5b5ff, 0x9eafbeff, 0xa4b4c4ff, 0xb2c0d1ff,
+    ];
+    for j in 0..7 {
+        let t = j as f32 / 7.;
+        let end = (j + 1) as f32 / 7.;
+        for i in 0..sides / 2 {
+            let a = i as f32 * sector;
+            let tint = if i % 2 == 0 { 0x10101000 } else { 0 };
+            b.strip(
+                (depth(t), t, a, sector, rings[j] - tint),
+                (depth(end), end, a, sector, rings[j + 1] - tint),
+                2,
+            );
+        }
+        b.strip(
+            (depth(end) + 0.025, end, 0., TAU, IRON),
+            (depth(t) + 0.025, t, 0., TAU, STEEL),
+            sides,
+        );
+    }
+    b.lathe(&[
+        (-0.28, 0.97, INK),
+        (-0.305, 0.985, STEEL),
+        (-0.305, 1.01, IRON),
+        (-0.265, 1.01, IRON),
+        (-0.265, 1., 0),
+    ]);
+    b.lathe(&[(0.025, 0.15, STEEL), (0.14, 0.11, INK), (0.14, 0., 0)]);
+    for i in 0..sides / 2 {
+        let a = i as f32 * 2. * TAU / sides as f32;
+        let p = |r, offset| at(a, depth(r) + offset, r);
+        // Radial ribs follow the back of the dish. A straight chord
+        // between hub and rim would jut through its collecting surface.
+        b.tube([0., -0.12, 0.], p(0.57, 0.08), 0.014, INK);
+        b.tube(p(0.57, 0.08), p(1., 0.025), 0.014, INK);
+    }
+    for i in 0..4 {
+        b.tube(
+            at(i as f32 * FRAC_PI_2, depth(0.92), 0.92),
+            focus,
+            0.013,
+            IRON,
+        );
+    }
+    b.lathe(&[
+        (-0.94, 0., GOLD),
+        (-0.94, 0.047, ORANGE),
+        (-0.82, 0.075, INK),
+        (-0.8, 0.075, INK),
+        (-0.8, 0., 0),
+    ]);
+    let y = unit(direction);
+    let x = unit(cross([0., 1., 0.], y));
+    let z = cross(x, y);
+    let rotate = |p: V| add(add(scale(x, p[0]), scale(y, p[1])), scale(z, p[2]));
+    let origin = add(parent.origin, center);
+    for v in &mut b.out.vertices[start..] {
+        v.pos = add(origin, scale(rotate(v.pos), radius));
+        v.normal = rotate(v.normal);
+    }
+}
+
+fn pad(b: &mut Builder) {
+    b.sides = 64;
+    // Leave the apron visible around the collar so the tower and tanks
+    // cast shadows on the same concrete as the rest of the launch site.
+    b.lathe(&[
+        (0., 5.55, IRON),
+        (-0.09, 5.75, APRON),
+        (-0.09, 6.1, GOLD),
+        (-0.09, 6.42, INK),
+        (-0.09, 7.4, IRON),
+        (0., 7.55, 0),
+    ]);
+    for i in 0..28 {
+        let a = i as f32 * TAU / 28.;
+        b.block(
+            a,
+            -0.12,
+            6.9,
+            [0.98, 0.07, 0.47],
+            if i % 2 == 0 { GOLD } else { STEEL },
+        );
+    }
+    b.sides = 24;
+    b.origin = [-11., 0., -9.];
+    b.slab([0., 0.6, 0.], [6., 1.2, 6.], IRON);
+    b.slab([0., 14., 0.], [1.3, 28., 1.3], INK);
+    for x in [-2., 2.] {
+        for z in [-2., 2.] {
+            b.slab([x, 14., z], [0.42, 28., 0.42], ORANGE);
+        }
+    }
+    for i in 0..7 {
+        let y = 4. * i as f32;
+        for s in [-2., 2.] {
+            b.tube([s, y, -2.], [s, y + 4., 2.], 0.18, STEEL);
+            b.tube([s, y, 2.], [s, y + 4., -2.], 0.18, STEEL);
+            b.tube([-2., y, s], [2., y + 4., s], 0.18, PANEL);
+            b.tube([2., y, s], [-2., y + 4., s], 0.18, PANEL);
+        }
+        b.slab([0., y + 4., 0.], [4.9, 0.36, 4.9], IRON);
+    }
+    b.mast([-1., 28., -1.], 4.8);
+    for y in [8., 16., 24.] {
+        b.block(0.87, -y, 4.7, [1.55, 0.85, 6.], ORANGE);
+        b.block(0.87, -y - 0.5, 4.7, [1.72, 0.2, 6.], GOLD);
+        b.tube(at(0.87, -y + 2.5, 2.), at(0.87, -y + 0.35, 5.8), 0.24, IRON);
+    }
+    b.origin = [22., 0., -9.];
+    b.slab([0., 0.33, 0.], [16., 0.66, 6.], IRON);
+    for y in [1.1, 1.95] {
+        b.tube([-9., y, 2.5], [6., y, 2.5], 0.24, STEEL);
+        b.tube([-9., y, 2.5], [-9., 0., 2.5], 0.24, STEEL);
+    }
+    for x in [17., 22., 27.] {
+        b.origin = [x, 0., -9.];
+        b.lathe(&[
+            (-8.8, 0., HULL),
+            (-8.7, 1., PANEL),
+            (-8., 2., HULL),
+            (-6., 2., ORANGE),
+            (-5.3, 2., HULL),
+            (-1., 2., IRON),
+            (-1., 2.2, IRON),
+            (0., 2.2, 0),
+        ]);
+        b.tube([0., 1.95, 2.56], [0., 1.95, 1.65], 0.32, ORANGE);
+        b.tube([0., 1.1, 2.56], [0., 1.1, 1.65], 0.32, IRON);
+    }
+}
+
+#[test]
+fn site_has_three_pickable_facilities_and_keeps_launch_positions_clear() {
+    let mut mesh = Mesh::default();
+    append(&mut mesh);
+    let mut heights = [0_f32; 4];
+    for v in &mesh.vertices {
+        assert!(matches!(v.part, 1..=3));
+        heights[v.part as usize] = heights[v.part as usize].max(v.pos[1]);
+        assert_eq!(v.color & 255, 255);
+        assert!(v.pos.into_iter().all(f32::is_finite));
+        assert!((v.normal.into_iter().map(|x| x * x).sum::<f32>() - 1.).abs() < 1e-4);
+        let [x, y, z] = v.pos;
+        if y > 0.2 {
+            for i in -3..=3 {
+                assert!((x - 80. * i as f32).hypot(z) > 6.);
+            }
+        }
+    }
+    assert!(heights[1] > 45. && heights[2] > 30. && heights[3] > 30.);
+    for &[a, b, c] in mesh.indices.as_chunks::<3>().0 {
+        let [p, q, r] = [a, b, c].map(|i| &mesh.vertices[i as usize]);
+        assert!(p.part == q.part && p.part == r.part);
+        let n = cross(sub(q.pos, p.pos), sub(r.pos, p.pos));
+        assert!(n.into_iter().map(|x| x * x).sum::<f32>() > 1e-12);
+    }
+}

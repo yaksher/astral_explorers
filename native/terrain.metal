@@ -106,22 +106,86 @@ inline float3 detail(float3 soil,float3 p,float3 block,float aa,bool lunar,textu
 inline float stripe(float x,float radius,float width){
     return saturate(min(.5f+(radius-abs(x))/width,2.f*radius/width));
 }
-inline float3 launchSite(float3 soil,float2 p,float2 width,float aa){
+// A projected building sweeps its footprint to the shadow of its roof.
+// Its edge normals are the two axes and the perpendicular to that sweep.
+inline float2 buildingShade(float2 p,float2 extent,float height,float2 slope,float aa){
+    float2 gap=max(abs(p)-extent,0.f);
+    float ambient=1.f/(1.f+.24f*dot(gap,gap));
+    float2 reach=-height*slope;
+    float2 q=p-.5f*reach;
+    float2 edges=abs(q)-extent-.5f*abs(reach);
+    float2 n=float2(-reach.y,reach.x)*rsqrt(max(.0001f,dot(reach,reach)));
+    float border=max(max(edges.x,edges.y),abs(dot(q,n))-dot(extent,abs(n)));
+    float pen=.13f+.55f*aa+.024f*length(gap);
+    return float2(ambient,1.f-smoothstep(-pen,pen,border));
+}
+
+inline float3 centerShade(float2 p,float3 sun,float aa){
+    float2 slope=sun.xz/max(.1f,sun.y);
+    float2 bay=p-float2(-85,-56),station=p-float2(85,-56);
+    float2 shade=buildingShade(bay,float2(22,17.5),45.f,slope,aa);
+    shade=max(shade,buildingShade(bay-float2(-27,1),float2(6,12.5),12.f,slope,aa));
+    shade=max(shade,buildingShade(bay-float2(27,1),float2(6,12.5),12.f,slope,aa));
+    shade=max(shade,buildingShade(station,float2(19.5,13),9.5f,slope,aa));
+    shade=max(shade,buildingShade(p-float2(-11,-9),float2(2),28.f,slope,aa)*float2(.85f,.57f));
+    shade=max(shade,buildingShade(p-float2(22,-9),float2(7,2),8.8f,slope,aa)*.86f);
+    // Approximate the tilted reflector by an oblate ellipsoid. Stretch
+    // along its axis, then test the ray to the sun against a sphere.
+    float3 axis=normalize(float3(-.65f,.69f,.49f));
+    float3 q=float3(station.x,-19.f,station.y)-2.f*axis;
+    q+=axis*(5.f*dot(q,axis));
+    float3 light=normalize(sun+axis*(5.f*dot(sun,axis)));
+    float rim=length(q-light*dot(light,q));
+    shade.y=max(shade.y,1.f-smoothstep(13.1f-aa,14.9f+aa,rim));
+    float direct=shade.y*smoothstep(.01f,.22f,sun.y);
+    return 1.f-(1.f-.35f*shade.x)*(1.f-float3(.53f,.49f,.42f)*direct);
+}
+
+inline float3 launchSite(float3 soil,float2 p,float2 width,float aa,float3 sun,bool buildings,constant float *s){
     float d=length(p);
-    if(d>260.f||aa>=24.f)return soil;
-    float road=stripe(p.x,3.88f,width.x)*span1(p.y,-49.f,260.f,width.y);
-    float crossway=stripe(p.y+49.f,3.88f,width.y);
-    float cover=max(max(band(d,13.7f,aa),road),crossway);
-    if(cover<=0.f)return soil;
+    if(d>295.f||aa>=24.f)return soil;
+    float fade=(1.f-smoothstep(253.f,295.f,d))*(1.f-smoothstep(3.f,12.f,aa));
+    float3 shade=buildings ? centerShade(p,sun,aa)*fade : float3(0);
+    // Additional launch clamps lie 80 m apart on the same flat apron.
+    float site=clamp(round(p.x/80.f),-3.f,3.f);
+    float2 q=p-float2(80.f*site,0);
+    float r=length(q);
+    if(s[42]<0.f){
+        float height=s[74+int(site+3.f)];
+        if(height>0.f){
+            float2 shadow=buildingShade(q,float2(1.52f),height,sun.xz/max(.1f,sun.y),aa);
+            shade=max(shade,float3(.52f*max(shadow.x,shadow.y*smoothstep(.02f,.22f,sun.y))));
+        }
+    }
+    // Access road south of the doors, with a wider approach for the
+    // assembly bay and concrete around the fuel farm and tower.
+    float road=stripe(p.x,3.88f,width.x)*span1(p.y,-25.f,260.f,width.y);
+    road=max(road,stripe(q.x,3.88f,width.x)*span1(p.y,-25.f,0.f,width.y));
+    float crossway=stripe(p.y+25.f,3.88f,width.y);
+    float cover=max(max(band(r,13.7f,aa),road),crossway);
+    float bay=stripe(p.x+85.f,36.f,width.x)*stripe(p.y+56.f,22.f,width.y);
+    float station=stripe(p.x-85.f,23.f,width.x)*stripe(p.y+56.f,17.f,width.y);
+    float tank=stripe(p.x-21.f,11.f,width.x)*stripe(p.y+9.f,5.f,width.y);
+    float tower=stripe(p.x+11.f,4.f,width.x)*stripe(p.y+9.f,4.f,width.y);
+    float entrances=max(stripe(p.x+85.f,11.f,width.x),stripe(p.x-85.f,4.f,width.x));
+    cover=max(cover,max(max(bay,station),max(tank,tower)));
+    cover=max(cover,entrances*span1(p.y,-45.f,-25.f,width.y));
+    if(cover<=0.f)return soil*(1.f-shade);
     float2 joints=abs(fract(p/5.1f+.5f)-.5f)*5.1f;
     float cracks=max(stripe(joints.x,.036f,width.x),stripe(joints.y,.036f,width.y));
     float3 apron=float3(.277f,.309f,.32f)+.052f*(noise2(p*1.07f)-.5f)*(1.f-smoothstep(.24f,.92f,aa));
     apron*=1.f-.25f*cracks*(1.f-smoothstep(.39f,2.f,aa));
-    apron=mix(apron,float3(.887f,.604f,.151f),.81f*stripe(d-10.67f,.19f,aa));
-    float lines=stripe(abs(p.y+49.f)-3.28f,.099f,width.y);
-    lines=max(lines,stripe(p.y+49.f,.094f,width.y)*stripe(repeat1(p.x,5.4f),1.44f,width.x));
+    float circle=stripe(r-10.67f,.19f,aa);
+    if(site!=0.f){
+        apron*=1.f-.46f*band(r,5.63f,aa);
+        circle+=stripe(r-5.5f,.34f,aa);
+    }
+    apron=mix(apron,float3(.96f,.663f,.151f),.88f*circle);
+    float lines=stripe(abs(p.y+25.f)-3.28f,.099f,width.y);
+    lines*=1.f-(p.y< -25.f ? entrances : road);
+    lines=max(lines,stripe(p.y+25.f,.094f,width.y)*stripe(repeat1(p.x,5.4f),1.44f,width.x));
     apron=mix(apron,float3(.8f,.798f,.747f),.71f*lines*(1.f-smoothstep(.7f,2.7f,aa)));
-    return mix(soil,apron,cover*(1.f-smoothstep(120.f,260.f,d))*(1.f-smoothstep(3.f,12.f,aa)));
+    return mix(soil,apron,cover*fade)*(1.f-shade);
 }
 
 // A calm water plane with subpixel-filtered normal detail. The noise
@@ -338,6 +402,7 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
         float3 up=bodyAxes(normalize(local),map?float2(s[47],s[48]):spin);
         soil=orbitalDetail(soil,up,aa/(map?s[49]:s[9]),body,value,ground);
     }
+    bool deck=home && length(readAxis(s,71))<12000.f;
     if(primary && body!=WorldViridian && body!=WorldSolis && distance<250000.f && aa<86.f && (!ocean||value>0.f)){
         // Recover just the integer block of the camera from the full
         // position. Fine grain still uses the precise CPU-reduced origin.
@@ -345,8 +410,13 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
         float3 block=round((bodyAxes(flightBasis(s)*eye,spin)-readAxis(s,84))/512.f);
         soil=detail(soil,fixed,block,aa,!home,ground);
         if(home){
-            float3 pad=offset-bodyAxes(flightBasis(s)*readAxis(s,71),spin);
-            if(abs(pad.y)<100.f)soil=launchSite(soil,pad.xz,width,aa);
+            // A missing launch deck leaves the other facilities in place.
+            float3 siteEye=readAxis(s,84)+block*512.f-float3(0,s[9],0);
+            float3 pad=siteEye+offset;
+            if(abs(pad.y)<100.f){
+                float3 fixedSun=bodyAxes(flightBasis(s)*sun,spin);
+                soil=launchSite(soil,pad.xz,width,aa,fixedSun,length(siteEye)<12000.f,s);
+            }
         }
     }
     if(primary){
@@ -361,7 +431,7 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
             soil=mix(soil,sea,fade*(1.f-ice)*smoothstep(0.f,1.f,-value));
         }
         // Leave the deck and its recessed exhaust trench to the vehicle mesh.
-        if(home && length(readAxis(s,71)+eye)<260.f && length(delta-readAxis(s,71))<4.99f)discard_fragment();
+        if(deck && length(delta-readAxis(s,71))<4.99f)discard_fragment();
         if(s[13]<124.f)soil*=1.f-stackShadow(eye.xz+delta.xz,eye,sun,s[13],s)*(ocean&&value<0.f?.55f:1.f);
     }
     if(body!=WorldSolis && airless){
