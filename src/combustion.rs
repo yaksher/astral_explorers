@@ -89,14 +89,16 @@ impl Flight {
 
         // Drain before delivery. Even a closed cycle of secondary failures
         // can therefore produce at most one burst per original physical tank.
-        // Each launch design contains at most MAX_PARTS members.
-        for _ in 0..(2 + self.companions.len()) * MAX_PARTS {
+        // Detached tanks outlive their launch vehicles. The number of
+        // pilots no longer gives a bound on the world's inventory.
+        loop {
             let next = self.ruptures().find(|r| r.2);
-            let Some((body, slot, _, _)) = next else {
+            let Some((body, slot, _, amounts)) = next else {
                 break;
             };
             let (part, mut e) = self.source(body, slot);
             let removed = self.drain_tank(body, slot, 1.);
+            assert_eq!(removed, amounts, "rupture must empty its physical tank");
             let kg = combustible(removed);
             if kg > 0. {
                 e.cue = Cue::Explosion { part, kg };
@@ -135,6 +137,50 @@ mod tests {
         f.debris[0].pos = f.pos + Vec3::Y * (5. * speed + 2.65);
         f.debris[0].vel = Vec3::ZERO;
         f
+    }
+
+    // Each initially failed tank can open just its intact neighbor. Put
+    // the receiver first so a forward-only scan would miss the return burst.
+    fn tank_pairs(count: usize) -> Flight {
+        let mut f = approach(0.);
+        f.pos = Vec3::Y * (VALE_RADIUS + 100.);
+        let seed = f.debris.pop().unwrap();
+        f.debris.reserve(2 * count);
+        for i in 1..=count {
+            let mut low = seed.clone();
+            low.pos = f.pos + Vec3::X * (40. * i as f64);
+            let mut high = low.clone();
+            high.pos = low.pos + Vec3::Y * 3.;
+            high.strike(intercraft::Strike {
+                slot: 0,
+                arm: Vec3::ZERO,
+                impulse: Vec3::ZERO,
+                joules: 0.,
+                work: Part::Tank.spec().impact * 2.,
+            });
+            f.debris.extend([low, high]);
+        }
+        assert_eq!(f.rupture_count(), count);
+        f
+    }
+
+    #[test]
+    fn t06_simultaneous_tanks_include_earlier_slots_and_spend_each_source_once() {
+        let mut f = tank_pairs(100);
+        let initial = f.time;
+        f.combust(0.);
+        assert_eq!(f.rupture_count(), 0);
+        assert_eq!(f.time, initial);
+        let last = *f.events().last().unwrap();
+        assert_eq!(last.id, 200);
+        assert!(f.events().len() < 200);
+        assert_eq!(last.pos, f.debris[198].pos);
+        assert!(f.debris.iter().all(|d| d.mass() == Part::Tank.spec().dry));
+        for pair in f.debris.chunks_exact(2) {
+            assert!(pair[0].vel.y < 0. && pair[1].vel.y > 0.);
+        }
+        f.combust(CONTROL_DT);
+        assert_eq!(f.events().last(), Some(&last));
     }
 
     #[test]

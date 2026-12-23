@@ -72,6 +72,13 @@ to an isolated pair with other craft present. The five reference flights
 kept the same commands, contact log and landing tick. The new recordings
 differ in the model and checksum.
 
+### Simultaneous tank failures
+
+Models 13 and 14 finish [all sudden failures](../../tracker/44.md#simultaneous-tank-failures)
+at their original instant, including debris left behind by retired craft.
+The five reference flights retained their command bytes, all 22 contact
+groups and the landing tick. Only the model and checksum changed.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through
