@@ -1,4 +1,4 @@
-//! Retained 3D course and an orbit camera in the rotating launch frame.
+//! Retained 3D course and an orbit camera in a separate instance of Vale.
 use super::*;
 use crate::drive::Target;
 use astral_explorers::flight::road::{COURSE, Finish, Pose, Telemetry};
@@ -54,7 +54,9 @@ impl TrackCamera {
         interactive: bool,
     ) {
         let area = crate::draw::rect(0., 0., g.w, g.h);
-        g.scene(1, area, data.time as f32);
+        // Track uses a flight camera, but its pavement is the only site
+        // geometry. Mode 3 excludes the spaceport terrain pass in Metal.
+        g.scene(3, area, data.time as f32);
         if interactive {
             self.orbit.navigate(g, area, false, Self::ZOOM, 0.05);
         } else {
@@ -131,6 +133,7 @@ impl TrackCamera {
         let s = &mut g.f.scene;
         s[8] = deck as f32;
         s[9] = flight::VALE_RADIUS as f32;
+        s[10] = f32::from(crate::landscape::terrain_key(Body::Vale));
         s[12] = (eye.len() - flight::VALE_RADIUS) as f32;
         s[13] = s[12];
         put(s, 14, data.ball.center - cam.eye);
@@ -173,15 +176,20 @@ impl TrackCamera {
 
 impl Model {
     fn course(&mut self, eye: Vec3, data: &Telemetry, peer: Option<&Telemetry>) {
-        let parts = *self.track.get_or_insert_with(|| {
-            self.revision += 1;
-            self.last_pick = None;
-            self.pick_count = 0;
+        if self.track.is_none() {
+            // Invalidate the flight and assembly spans together. Keep the
+            // mesh allocation and advance the host's GPU upload revision.
+            *self = Self {
+                revision: self.revision + 1,
+                mesh: std::mem::take(&mut self.mesh),
+                ..Self::default()
+            };
             let course = vehicle::rover::build(&mut self.mesh);
             self.opaque_count = course.fixed;
             self.active_count = course.fixed;
-            course
-        });
+            self.track = Some(course);
+        }
+        let parts = self.track.unwrap();
         self.flex.clear();
         self.active_flex = 0;
         self.draws.clear();
@@ -223,4 +231,70 @@ impl Model {
         }
         draw(parts.ball, data.ball);
     }
+}
+
+#[test]
+fn track_is_a_separate_scene_between_visits_to_the_space_center() {
+    use crate::{
+        Game, Screen,
+        platform::{Frame, Input, measure, test_input},
+    };
+    let mut game = Game::default();
+    let mut frame = Frame::default();
+    let render = |game: &mut Game, frame: &mut Frame, input: &Input| {
+        frame.vertices.clear();
+        game.render(input, frame);
+    };
+    let click = |game: &mut Game, frame: &mut Frame, label: &str| {
+        let text = frame.texts[..frame.active_labels]
+            .iter()
+            .find(|t| t.text == label)
+            .unwrap_or_else(|| panic!("Missing {label}"));
+        let input = Input {
+            mx: text.x + measure(label, text.size, text.font) * 0.5,
+            my: text.y + text.size * 0.5,
+            pressed: true,
+            ..test_input()
+        };
+        render(game, frame, &input);
+        render(game, frame, &test_input());
+    };
+    // Reuse the same host frame throughout, with a real hull left at the pad.
+    game.launch();
+    game.mission().capture_menu(true);
+    game.return_to_center();
+    render(&mut game, &mut frame, &test_input());
+    assert!(matches!(game.screen, Screen::Center));
+    assert_eq!(frame.scene[2], 1.);
+    assert_eq!(frame.model.peers.len(), 1);
+    let center = frame.model.mesh.indices.len();
+    click(&mut game, &mut frame, "VAB");
+    let assembly = frame.model.mesh.indices.len();
+    let bay_revision = frame.model.revision;
+    click(&mut game, &mut frame, "P   Track");
+    assert!(matches!(game.screen, Screen::Track(_)));
+    assert_eq!(frame.scene[2], 3.);
+    assert!(!frame.terrain.vertices.is_empty());
+    assert!(frame.model.revision > bay_revision);
+    assert!(frame.model.peers.is_empty() && frame.model.buildings.is_empty());
+    assert!(frame.model.flex.is_empty() && frame.model.pick_count == 0);
+    assert_eq!(frame.model.draws.len(), 9);
+    let mut course = Mesh::default();
+    vehicle::rover::build(&mut course);
+    assert_eq!(frame.model.mesh.vertices, course.vertices);
+    assert_eq!(frame.model.mesh.indices, course.indices);
+    let revision = frame.model.revision;
+    let mut escape = test_input();
+    escape.hits[27] = 1;
+    render(&mut game, &mut frame, &escape);
+    assert_eq!(frame.model.revision, revision);
+    click(&mut game, &mut frame, "Return to assembly");
+    assert!(matches!(game.screen, Screen::Bay));
+    assert_eq!(frame.scene[2], 0.);
+    assert!(frame.model.revision > revision && frame.model.track.is_none());
+    assert_eq!(frame.model.mesh.indices.len(), assembly);
+    click(&mut game, &mut frame, "Space Center");
+    assert_eq!(frame.scene[2], 1.);
+    assert_eq!(frame.model.mesh.indices.len(), center);
+    assert_eq!(frame.model.peers.len(), 1);
 }

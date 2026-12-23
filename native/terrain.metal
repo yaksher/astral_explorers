@@ -321,7 +321,7 @@ vertex GroundRaster terrainVertex(uint vid [[vertex_id]],uint tile [[instance_id
                                    constant float *s [[buffer(2)]]) {
     GroundVertex src=vertices[81*tile+vid];
     float3 v=src.view;
-    float3 lens=readAxis(s,s[2]>1.5f?16:32);
+    float3 lens=readAxis(s,chartView(s)?16:32);
     float2 size=float2(s[0],s[1]);
     float2 center=lens.xy/size*float2(2,-2)+float2(-1,1);
     float4 clip=float4(center*v.z+v.xy*(2*lens.z)/size,.1f,v.z);
@@ -338,7 +338,7 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
     bool home=body==WorldVale;
     bool ocean=home||body==WorldVesper||body==WorldAzure;
     bool airless=!ocean && body!=WorldSienna && body!=WorldViridian;
-    bool map=s[2]>1.5f;
+    bool map=chartView(s);
     bool primary=!map && in.key==int(s[10]);
     float3x3 basis=map?chartBasis(s):float3x3(readAxis(s,26),readAxis(s,29),readAxis(s,23));
     float3 delta=basis*in.view;
@@ -402,14 +402,18 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
         float3 up=bodyAxes(normalize(local),map?float2(s[47],s[48]):spin);
         soil=orbitalDetail(soil,up,aa/(map?s[49]:s[9]),body,value,ground);
     }
-    bool deck=home && length(readAxis(s,71))<12000.f;
+    // Only the shared flight world has a launch site. On the test track
+    // slots 71..73 locate the course mesh and its own shadow receivers.
+    bool flight=s[2]==1.f;
+    bool site=flight && home;
+    bool deck=site && length(readAxis(s,71))<12000.f;
     if(primary && body!=WorldViridian && body!=WorldSolis && distance<250000.f && aa<86.f && (!ocean||value>0.f)){
         // Recover just the integer block of the camera from the full
         // position. Fine grain still uses the precise CPU-reduced origin.
         float3 eye=readAxis(s,20)+float3(0,s[8]+s[9],0);
         float3 block=round((bodyAxes(flightBasis(s)*eye,spin)-readAxis(s,84))/512.f);
         soil=detail(soil,fixed,block,aa,!home,ground);
-        if(home){
+        if(site){
             // A missing launch deck leaves the other facilities in place.
             float3 siteEye=readAxis(s,84)+block*512.f-float3(0,s[9],0);
             float3 pad=siteEye+offset;
@@ -432,7 +436,7 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
         }
         // Leave the deck and its recessed exhaust trench to the vehicle mesh.
         if(deck && length(delta-readAxis(s,71))<4.99f)discard_fragment();
-        if(s[13]<124.f)soil*=1.f-stackShadow(eye.xz+delta.xz,eye,sun,s[13],s)*(ocean&&value<0.f?.55f:1.f);
+        if(flight && s[13]<124.f)soil*=1.f-stackShadow(eye.xz+delta.xz,eye,sun,s[13],s)*(ocean&&value<0.f?.55f:1.f);
     }
     if(body!=WorldSolis && airless){
         // Soft fill keeps relief legible on the dark side during approach.

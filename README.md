@@ -192,7 +192,7 @@ The altimeter strip shows displaced water in litres and buoyancy in kilonewtons.
 
 ## Drive the test track
 
-Press **P** or click **Track** in the assembly bay. Your rocket stays on the workbench while you drive an independent 108 kg rover. The center lane has 1 cm and 5 cm steps followed by a loose 14 kg ball. **Esc → Jump ramp** and **Esc → Low grip** start new runs in the two side lanes. Use **Esc → Return to assembly** to go back to your design.
+Press **P** or click **Track** in the assembly bay. The course runs in its own instance of Vale, away from the space center and your fleet. Your rocket stays on the workbench while you drive an independent 108 kg rover. The center lane has 1 cm and 5 cm steps followed by a loose 14 kg ball. **Esc → Jump ramp** and **Esc → Low grip** start new runs in the two side lanes. Use **Esc → Return to assembly** to go back to your design.
 
 Hold **W/S** to drive forward or reverse, **A/D** to steer, or use the arrows. Release to coast. **Space** brakes. **C** toggles a 1 m/s crawl, canceled by braking or taking manual drive. Right-drag to orbit the camera, scroll to zoom and use **F** to recenter. The lower-left instruments report spring travel from the installed position, vertical contact load and slip speed for each wheel. The center display shows forward speed, signed motor power and cumulative work. The test uses rigid, rounded wheel contacts and a box collider for the chassis. The sensor mast and antenna are visual details.
 

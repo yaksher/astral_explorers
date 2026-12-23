@@ -19,16 +19,19 @@ enum World {
     WorldGlace, WorldFlint, WorldUmber, WorldSulfur, WorldNiveus
 };
 inline float3 chartSun(constant float* s){return float3(s[39],s[40],s[41]);}
-inline int airKey(constant float* s){return int(s[s[2]>1.5f?42:11]);}
+// Only the map (2) uses chart uniforms. The proving ground (3) uses
+// the same lens, atmosphere and rotating frame as a flight (1).
+inline bool chartView(constant float* s){return s[2]==2.f;}
+inline int airKey(constant float* s){return int(s[chartView(s)?42:11]);}
 inline int airStyle(constant float* s){return airKey(s)&127;}
 inline float airRadius(constant float* s){
-    return s[2]<1.5f&&airKey(s)==int(s[10])?s[9]:s[38];
+    return !chartView(s)&&airKey(s)==int(s[10])?s[9]:s[38];
 }
 inline float airDepth(constant float* s){
-    return airStyle(s)==WorldVale?airHeight*1000.f:s[s[2]>1.5f?29:19];
+    return airStyle(s)==WorldVale?airHeight*1000.f:s[chartView(s)?29:19];
 }
 inline float3 airCenter(constant float* s){
-    return s[2]<1.5f&&airKey(s)==int(s[10]) ? -float3(s[20],s[21]+s[8]+s[9],s[22])
+    return !chartView(s)&&airKey(s)==int(s[10]) ? -float3(s[20],s[21]+s[8]+s[9],s[22])
                                             : float3(s[35],s[36],s[37]);
 }
 
@@ -91,7 +94,7 @@ kernel void skyView(constant float* s [[buffer(0)]],texture2d<float> table [[tex
     float3 eye=-airCenter(s),ray,sun;
     float3x3 basis;
     float2 spin;
-    if(s[2]<1.5f){
+    if(!chartView(s)){
         basis=flightBasis(s);
         spin=float2(s[52],s[53]);
         ray=flightRay(p,s);
@@ -109,9 +112,9 @@ kernel void skyView(constant float* s [[buffer(0)]],texture2d<float> table [[tex
         spin=float2(sin(s[28]),cos(s[28]));
         sun=transpose(basis)*chartSun(s);
     }
-    float pixel=(s[1]/size.y)/(s[2]<1.5f?s[34]:s[18]);
+    float pixel=(s[1]/size.y)/(chartView(s)?s[18]:s[34]);
     eye*=.001f;
-    bool primary=s[2]<1.5f&&airKey(s)==int(s[10]);
+    bool primary=!chartView(s)&&airKey(s)==int(s[10]);
     float eyeHeight=primary?s[12]*.001f:0.f;
     float radius=.001f*airRadius(s),depth=.001f*airDepth(s);
     AirPath path=airPath(eye,ray,pixel,eyeHeight,radius,depth);
@@ -145,7 +148,7 @@ kernel void skyView(constant float* s [[buffer(0)]],texture2d<float> table [[tex
     float3 fixedRay=bodyAxes(basis*ray,wind.rotation);
     float3 fixedSun=bodyAxes(basis*sun,wind.rotation);
     float origin=dot(eye,ray);
-    int quality=int(s[s[2]<1.5f?18:30]);
+    int quality=int(s[chartView(s)?30:18]);
     CloudLight cloud=marchClouds(fixedPath,fixedRay,fixedSun,pixel,origin,noise,weather,wind.shear,quality);
     float groundLight=cloud.foreground;
     float3 terrain=surfaceExposure(air.a)*air.rgb;

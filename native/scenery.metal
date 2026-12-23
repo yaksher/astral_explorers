@@ -225,7 +225,7 @@ float3 scenery(float2 p,constant float* s,SkyLight air){
    float2 uv=(p-float2(s[3],s[4]))/size;
    float aa=max(.00025f,abs(dfdy(uv.y)));
    if(any(uv<0.f)||any(uv>1.f))return float3(.043f,.056f,.072f);
-   if(s[2]<1.5f){
+   if(!chartView(s)){
        float3 eye=float3(s[20],s[21],s[22]);
        float3 dir=flightRay(p,s);
        float pixel=aa*size.y/s[34];
