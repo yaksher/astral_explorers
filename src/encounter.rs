@@ -1014,9 +1014,9 @@ impl Pair {
     // A round rim resting on a large panel can lose the last
     // micrometre of its GJK lower bound. If the support point projects
     // inside the face, the separating plane and that point certify the
-    // same distance. While the centre is outside the face, retain
-    // the actual rim even as it digs in. A simplex containing the
-    // origin gives a common interior point with a spurious lever arm.
+    // same distance. For overlap, the witness must be at least as
+    // deeply inside the box on the other five sides as on this one.
+    // Then no shorter translation can take it out of the box.
     fn face(self) -> Option<Gap> {
         let Form::Box { axes, half } = self.a.form else {
             return None;
@@ -1036,11 +1036,14 @@ impl Pair {
         let witness = self.delta + self.b.support(n * -1.);
         let p = witness - self.a.offset;
         let gap = p.dot(n) - spans[face];
-        if largest < 0. && gap < -0.0002 {
+        // The far cap of a long pipe can project inside a small
+        // fitting even when the wall clears it completely.
+        let depth = (-gap).max(0.);
+        if depth > spans[face] {
             return None;
         }
         for i in 0..3 {
-            if i != face && p.dot(axes[i]).abs() > spans[i] {
+            if i != face && p.dot(axes[i]).abs() + depth > spans[i] {
                 return None;
             }
         }
@@ -1937,6 +1940,18 @@ mod tests {
             let delta = point + normal * 0.999 + u * 1.5;
             let rim = Pair { a, b, delta };
             assert!(rim.flank().is_none() && rim.gap(None).lower > 0.);
+        }
+
+        // The end of a 15 m pipe projects through a tilted fitting.
+        // Only the wall can touch it. Check either side of contact.
+        let a = Piece::cuboid(Vec3::ZERO, Vec3::X, Vec3::Y, Vec3::new(0.27, 0.345, 0.035));
+        let u = Vec3::new(0.96, 0.28, 0.);
+        let b = Piece::tapered(Vec3::ZERO, u, 15., 0.25, 0.25);
+        let out = Vec3::new(-0.28, 0.96, 0.);
+        for gap in [1e-5, -1e-5] {
+            let delta = Vec3::new(-0.27, 0.345, 0.) + out * (0.25 + gap) + u * 5.25;
+            let side = Pair { a, b, delta }.gap(None);
+            assert!((side.upper - gap).abs() < 1e-12 && (side.normal - out).len() < 1e-12);
         }
     }
 
