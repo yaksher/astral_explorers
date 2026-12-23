@@ -270,7 +270,7 @@ impl Piece {
     /// Delta joins the piece centers. Travel bounds the relative motion
     /// of any points over the entire trial, including the curved path.
     #[inline]
-    pub(crate) fn tapers_separate(self, other: Self, delta: Vec3, travel: f64) -> bool {
+    pub(crate) fn bounds_separate(self, other: Self, delta: Vec3, travel: f64) -> bool {
         let bounds = |p: Self| match p.form {
             Form::Taper {
                 axis,
@@ -280,6 +280,55 @@ impl Piece {
             } => Some((axis, half, base.max(top))),
             _ => None,
         };
+        let box_pair = match (self.form, other.form) {
+            (Form::Box { axes, half }, _) => Some((axes, half, other)),
+            (_, Form::Box { axes, half }) => Some((axes, half, self)),
+            _ => None,
+        };
+        if let Some((axes, half, piece)) = box_pair {
+            let Some((axis, h, radius)) = bounds(piece) else {
+                return false;
+            };
+            // Bound the taper by a cylinder. On each box face normal
+            // its half-width is h |cos| + r |sin|. Accumulate the
+            // projection of the box onto the cylinder axis as well.
+            let margin = travel + SUPPORT_BAND + TOL;
+            let spans = [half.x, half.y, half.z];
+            let mut cap = h + margin;
+            for i in 0..3 {
+                let n = axes[i];
+                let cos = n.dot(axis).abs();
+                let width = spans[i] + h * cos + margin;
+                let excess = delta.dot(n).abs() - width;
+                if excess > 0. {
+                    let cross = n.cross(axis);
+                    if excess * excess > radius * radius * cross.dot(cross) {
+                        return true;
+                    }
+                }
+                cap += spans[i] * cos;
+            }
+            if delta.dot(axis).abs() > cap {
+                return true;
+            }
+            // A skew edge can miss the wall even when all four face
+            // axes overlap. Project on their common perpendicular
+            // without normalizing it. Ignore nearly parallel axes.
+            for (i, j, k) in [(0, 1, 2), (1, 2, 0), (2, 0, 1)] {
+                let n = axes[i].cross(axis);
+                let length2 = n.dot(n);
+                let excess = delta.dot(n).abs()
+                    - spans[j] * n.dot(axes[j]).abs()
+                    - spans[k] * n.dot(axes[k]).abs();
+                if excess > 0.
+                    && length2 > 1e-10
+                    && excess * excess > (radius + margin).powi(2) * length2
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
         let (Some((a, ha, ra)), Some((b, hb, rb))) = (bounds(self), bounds(other)) else {
             return false;
         };
@@ -1953,6 +2002,27 @@ mod tests {
     }
 
     #[test]
+    fn rail_and_turning_booster_keep_the_full_clearance_band() {
+        let rail = Piece::cuboid(Vec3::ZERO, Vec3::X, Vec3::Y, Vec3::new(0.05, 1., 0.05));
+        let axis = (Vec3::X - Vec3::Z).normalized();
+        let booster = Piece::tapered(Vec3::ZERO, axis, 4., 0.5, 0.3);
+        let n = axis.cross(Vec3::Y).normalized();
+        for (direction, gap) in [
+            (Vec3::Y, 1.5),
+            (axis, 2. + 0.05 * 2f64.sqrt()),
+            (n, 0.5 + 0.05 * 2f64.sqrt()),
+        ] {
+            // Face, cap and common perpendicular. A turn or translation
+            // of 2 mm could close the remaining gap in any direction.
+            let offset = direction * (gap + 0.002 + SUPPORT_BAND);
+            for (a, b, d) in [(rail, booster, offset), (booster, rail, offset * -1.)] {
+                assert!(a.bounds_separate(b, d, 0.0019));
+                assert!(!a.bounds_separate(b, d, 0.002));
+            }
+        }
+    }
+
+    #[test]
     fn skew_booster_flanks() {
         // 60.5 nm between two spinning cylinders. Even the summed
         // tip speeds cannot close the gap in this short prefix.
@@ -1974,7 +2044,7 @@ mod tests {
                 ..b
             };
             for (u, v) in [(a, b), (b, a), (a, opposed)] {
-                assert!(!u.piece.tapers_separate(v.piece, v.center - u.center, 0.));
+                assert!(!u.piece.bounds_separate(v.piece, v.center - u.center, 0.));
                 assert!(matches!(sweep(u, v, 1e-9), Sweep::Clear));
             }
             // Translate the same pair through contact at 20 km/s.
@@ -1985,9 +2055,9 @@ mod tests {
             // The shorter prefix misses. Retain the first touch at
             // the edge of the support band, including at tiny angles.
             let d = b.center - a.center;
-            assert!(a.piece.tapers_separate(b.piece, d, 9.99));
+            assert!(a.piece.bounds_separate(b.piece, d, 9.99));
             let edge = 10. + 6.05e-8 - SUPPORT_BAND;
-            assert!(!a.piece.tapers_separate(b.piece, d, edge));
+            assert!(!a.piece.bounds_separate(b.piece, d, edge));
             let h = check(sweep(a, b, 0.001), 0.0005, 20_000.);
             let along = if angle < 1e-5 {
                 (0.84352 - 0.1 * cs) * 0.5
