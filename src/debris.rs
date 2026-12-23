@@ -68,6 +68,7 @@ pub struct Debris {
     pub pos: Vec3,
     pub vel: Vec3,
     pub time: f64,
+    born_at: f64,
     pub body: Body,
     motion: Motion,
     attitude: Attitude,
@@ -89,6 +90,7 @@ reuse_clone!(Debris {
     pos,
     vel,
     time,
+    born_at,
     body,
     motion,
     attitude,
@@ -253,6 +255,7 @@ impl Debris {
             pos,
             vel,
             time: p.time,
+            born_at: p.time,
             body: p.body,
             motion: Motion::Free(None),
             attitude,
@@ -366,10 +369,17 @@ impl Debris {
             others.push(piece);
         }
         let mut survivor = Self::assemble(&p, keep, self.feed.subset(keep));
+        survivor.born_at = self.born_at;
         survivor.feedback = std::mem::take(&mut self.feedback);
         survivor.receive(p.props.center, retained);
         *self = survivor;
         cuts.energy
+    }
+
+    /// World epoch when this assembly separated. A later fracture gives
+    /// new pieces their own epoch while the retained part keeps its age.
+    pub fn born_at(&self) -> f64 {
+        self.born_at
     }
 
     pub fn immersion(&self) -> Option<Immersion> {

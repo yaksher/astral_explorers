@@ -56,59 +56,308 @@ impl Flight {
     /// Equal speeds on a circular orbit keep a formation together. On
     /// the ground each launch clamp follows its own longitude on Vale.
     pub fn formation(craft: &Craft, site: Site) -> Result<Self, &'static str> {
-        Self::placed(craft, site, 0, 0.)
+        let mut ship = Self::try_new(craft)?;
+        ship.place((site == Site::Orbit).then_some(Body::Vale), 0., false);
+        Ok(ship)
     }
 
-    fn placed(craft: &Craft, site: Site, slot: usize, time: f64) -> Result<Self, &'static str> {
-        let offset = *[0., 80., -80., 160.]
-            .get(slot)
-            .ok_or("No free launch site")?;
-        let mut ship = Self::try_new(craft)?;
-        ship.time = time;
-        if site == Site::Orbit {
-            let speed = (VALE_MU / ORBIT_TEST_RADIUS).sqrt();
-            ship.orbit_at((speed * time + offset) / ORBIT_TEST_RADIUS);
+    fn place(&mut self, orbit: Option<Body>, offset: f64, boarding: bool) {
+        if let Some(body) = orbit {
+            self.body = body;
+            let radius = body.radius() + body.test_altitude();
+            let speed = (body.mu() / radius).sqrt();
+            // Start from the orbital test's phase at world epoch zero.
+            let sun = Body::Solis.relative_position(body, 0.);
+            let phase = if body == Body::Vale {
+                0.
+            } else {
+                sun.x.atan2(sun.y)
+            };
+            self.orbit_at(phase + (speed * self.time + offset) / radius);
         } else {
-            ship.ground.longitude = offset / VALE_RADIUS;
-            ship.seat_on_pad();
-            ship.set_autopilot(true);
+            self.ground.longitude = offset / VALE_RADIUS;
+            self.seat_on_pad();
+            self.set_autopilot(true);
+            if boarding {
+                self.disembark(true);
+            }
         }
-        Ok(ship)
     }
 
     pub fn ships(&self) -> impl Iterator<Item = &Flight> {
         std::iter::once(self).chain(&self.companions)
     }
 
-    /// Insert before the fragments at a committed boundary. An existing
-    /// contact pulse or an occupied spawn cannot be interrupted by a join.
-    pub fn add_ship(&mut self, craft: &Craft, site: Site) -> Result<usize, &'static str> {
-        if self.compression.is_some() || self.target.is_some() {
-            return Err("Cannot add a ship during rendezvous");
-        }
-        let slot = 1 + self.companions.len();
-        let next = Self::placed(craft, site, slot, self.time)?;
-        for a in 0..self.body_count() {
-            let current = self.collider(a);
-            for b in 0..next.body_count() {
-                let new = next.collider(b);
-                let reach =
-                    current.hull.radius(current.props.center) + new.hull.radius(new.props.center);
-                if (current.pos - new.pos).len() <= reach + 1. {
-                    return Err("Launch site occupied");
-                }
+    /// The suit and practice target have special slots. Finite contact
+    /// pulses likewise keep both participants until the solver hands off.
+    pub fn can_edit_fleet(&self) -> bool {
+        self.compression.is_none() && self.target.is_none() && self.eva().is_none()
+    }
+
+    fn check_edit(&self) -> Result<(), &'static str> {
+        self.can_edit_fleet()
+            .then_some(())
+            .ok_or("Finish boarding, rendezvous or vehicle contact first")
+    }
+
+    /// Search from the original site outwards so a vacated berth is
+    /// reusable. Check first-stage releases as well as the retained hull.
+    fn launch_site(
+        &self,
+        craft: &Craft,
+        orbit: Option<Body>,
+        boarding: bool,
+        replace: bool,
+    ) -> Result<Self, &'static str> {
+        self.check_edit()?;
+        let mut template = Self::try_new(craft)?;
+        template.terrain.clone_from(&self.terrain);
+        template.time = self.time;
+        const SPACING: f64 = 80.;
+        let per_side = if orbit.is_some() {
+            self.body_count().max(3)
+        } else {
+            (crate::terrain::APRON / SPACING) as usize
+        };
+        for site in 0..=2 * per_side {
+            let offset = site.div_ceil(2) as f64 * if site % 2 == 0 { -SPACING } else { SPACING };
+            let mut next = template.clone();
+            next.place(orbit, offset, boarding);
+            let clear = (usize::from(replace)..self.body_count()).all(|a| {
+                let current = self.collider(a);
+                (0..next.body_count()).all(|b| {
+                    let new = next.collider(b);
+                    let reach = current.hull.radius(current.props.center)
+                        + new.hull.radius(new.props.center);
+                    (current.pos - new.pos).len() > reach + 1.
+                })
+            });
+            if clear {
+                return Ok(next);
             }
         }
+        Err("Launch site occupied")
+    }
+
+    pub fn add_ship(&mut self, craft: &Craft, site: Site) -> Result<usize, &'static str> {
+        self.add_vehicle(craft, (site == Site::Orbit).then_some(Body::Vale), false)
+    }
+
+    /// Insert at a committed boundary, before the shared fragments.
+    pub fn add_vehicle(
+        &mut self,
+        craft: &Craft,
+        orbit: Option<Body>,
+        boarding: bool,
+    ) -> Result<usize, &'static str> {
+        let next = self.launch_site(craft, orbit, boarding, false)?;
+        let slot = 1 + self.companions.len();
         self.insert_ship_slot(slot);
         self.companions.push(next);
         self.gather_releases();
         Ok(slot)
+    }
+
+    /// Only the primary owns the shared solver, impact cursor and releases.
+    /// Leave each ship's own feedback, controls and physical history intact.
+    fn exchange_primary(&mut self, next: &mut Self) {
+        use std::mem::swap;
+        swap(&mut self.contacts, &mut next.contacts);
+        swap(&mut self.manifold, &mut next.manifold);
+        swap(&mut self.supports, &mut next.supports);
+        swap(&mut self.encounters, &mut next.encounters);
+        swap(&mut self.last_collision, &mut next.last_collision);
+        swap(&mut self.collision_count, &mut next.collision_count);
+        swap(&mut self.debris, &mut next.debris);
+        swap(self, next);
+    }
+
+    /// Swap the pilot and the selected companion. All other slots are stable.
+    pub fn focus_ship(&mut self, index: usize) -> Result<(), &'static str> {
+        if index == 0 {
+            return Ok(());
+        }
+        self.check_edit()?;
+        if index > self.companions.len() {
+            return Err("Unknown craft");
+        }
+        self.neutralize();
+        self.remap_bodies(|id| {
+            Some(if id == 0 {
+                index
+            } else if id == index {
+                0
+            } else {
+                id
+            })
+        });
+        let mut companions = std::mem::take(&mut self.companions);
+        self.exchange_primary(&mut companions[index - 1]);
+        self.companions = companions;
+        Ok(())
+    }
+
+    /// Erase one ship, leaving survivors in their original order. Debris
+    /// remains in the world even when its parent ship has been removed.
+    pub fn remove_ship(&mut self, index: usize) -> Result<(), &'static str> {
+        self.check_edit()?;
+        if self.companions.is_empty() || index > self.companions.len() {
+            return Err("Cannot remove this craft");
+        }
+        self.remove_ship_slot(index);
+        if index == 0 {
+            let mut companions = std::mem::take(&mut self.companions);
+            self.exchange_primary(&mut companions.remove(0));
+            self.companions = companions;
+        } else {
+            self.companions.remove(index - 1);
+        }
+        Ok(())
+    }
+
+    /// Start a new vehicle in a world whose final ship was retired. Keep
+    /// the stopped epoch, surface and remaining fragments, ignoring the
+    /// retired hull when deciding if the launch site is clear.
+    pub fn replace_last_ship(
+        &mut self,
+        craft: &Craft,
+        orbit: Option<Body>,
+        boarding: bool,
+    ) -> Result<(), &'static str> {
+        if !self.companions.is_empty() {
+            return Err("Other craft still present");
+        }
+        let mut next = self.launch_site(craft, orbit, boarding, true)?;
+        self.remap_bodies(|id| (id != 0).then_some(id));
+        self.debris.append(&mut next.debris);
+        self.exchange_primary(&mut next);
+        Ok(())
+    }
+
+    /// Indices are relative to debris(), not to the shared collision list.
+    /// Validate the complete batch before remapping any surviving bodies.
+    pub fn remove_debris(&mut self, indices: &[usize]) -> Result<(), &'static str> {
+        if indices.is_empty() {
+            return Ok(());
+        }
+        self.check_edit()?;
+        let first = 1 + self.companions.len();
+        let mut ids: Vec<_> = (0..self.body_count()).map(Some).collect();
+        for &index in indices {
+            if index >= self.debris.len() || ids[first + index].take().is_none() {
+                return Err("Unknown or duplicate debris");
+            }
+        }
+        for (new, slot) in ids.iter_mut().flatten().enumerate() {
+            *slot = new;
+        }
+        self.remap_bodies(|id| ids[id]);
+        let mut keep = ids[first..].iter();
+        self.debris.retain(|_| keep.next().unwrap().is_some());
+        Ok(())
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn persistent_apron_reuses_a_vacated_site_and_rejects_an_occupied_one() {
+        let craft = Craft::default();
+        let mut f = Flight::formation(&craft, Site::Apron).unwrap();
+        for i in 1..7 {
+            assert_eq!(f.add_ship(&craft, Site::Apron), Ok(i));
+        }
+        let samples = |f: &Flight| f.ships().map(Flight::sample).collect::<Vec<_>>();
+        let before = samples(&f);
+        assert!(f.add_ship(&craft, Site::Apron).is_err());
+        assert!(f.remove_ship(7).is_err());
+        assert!(f.focus_ship(7).is_err());
+        assert_eq!(samples(&f), before);
+        f.remove_ship(0).unwrap();
+        assert_eq!(samples(&f), before[1..]);
+        assert_eq!(f.add_ship(&craft, Site::Apron), Ok(6));
+        assert_eq!(samples(&f)[6], before[0]);
+        f.focus_ship(6).unwrap();
+        f.launch();
+        f.step(CONTROL_DT);
+        assert_eq!(f.status, Status::Flying);
+        assert!(f.ships().all(|s| s.time == CONTROL_DT));
+    }
+
+    #[test]
+    fn persistent_vehicles_share_an_epoch_and_ground_across_pilot_changes() {
+        let jets = Craft::decode(include_str!("../examples/vernier.craft")).unwrap();
+        let mut f = Flight::formation(&jets, Site::Orbit).unwrap();
+        f.step_to(12.);
+        f.excavate_below(16., 1.).unwrap();
+        let pilot = f.sample();
+        let added = f.add_vehicle(&jets, Some(Body::Lune), false).unwrap();
+        f.focus_ship(added).unwrap();
+        assert_eq!(f.body, Body::Lune);
+        assert_eq!(f.time, pilot.time);
+        assert_eq!(f.companions[0].sample(), pilot);
+        assert_eq!(f.terrain().revision(), 1);
+        assert!((f.center_altitude() - Body::Lune.test_altitude()).abs() < 1e-6);
+        f.excavate_below(16., 1.).unwrap();
+        let pad = f.add_vehicle(&Craft::default(), None, true).unwrap();
+        f.focus_ship(pad).unwrap();
+        assert!(f.eva().is_some());
+        assert!(f.remove_ship(0).is_err());
+        for _ in 0..190 {
+            f.step_suit(Vec3::Z * -1.);
+        }
+        assert!(f.can_board());
+        f.board();
+        assert_eq!(f.status, Status::Pad);
+        assert!(
+            f.ships()
+                .all(|s| s.time == f.time && s.terrain().revision() == 2)
+        );
+        assert!(f.time > pilot.time + 3.);
+        f.focus_ship(1).unwrap();
+        assert_eq!(f.body, Body::Vale);
+        assert_ne!(f.pos, pilot.pos);
+        f.remove_ship(1).unwrap();
+        assert_eq!(f.companions[0].body, Body::Lune);
+    }
+
+    #[test]
+    fn persistent_releases_outlive_their_parent_and_keep_their_age() {
+        let craft = Craft::default();
+        let mut f = Flight::formation(&craft, Site::Orbit).unwrap();
+        f.step_to(1.);
+        let first = f.time;
+        assert!(f.stage());
+        assert!(!f.debris.is_empty());
+        assert!(f.debris.iter().all(|d| d.born_at() == first));
+        f.step(CONTROL_DT);
+        let count = f.debris.len();
+        let other = f.add_vehicle(&craft, Some(Body::Lune), false).unwrap();
+        f.focus_ship(other).unwrap();
+        f.remove_ship(1).unwrap();
+        let second = f.time;
+        assert!(f.stage());
+        assert!(f.debris.len() > count);
+        let before = f.debris.iter().map(Debris::sample).collect::<Vec<_>>();
+        assert!(f.remove_debris(&[0, before.len()]).is_err());
+        assert!(f.remove_debris(&[0, 0]).is_err());
+        assert_eq!(f.debris.len(), before.len());
+        assert_eq!(f.debris[count].born_at(), second);
+        f.replace_last_ship(&craft, None, false).unwrap();
+        assert_eq!(f.time, second);
+        assert_eq!(
+            f.debris.iter().map(Debris::sample).collect::<Vec<_>>(),
+            before
+        );
+        f.remove_debris(&(0..count).collect::<Vec<_>>()).unwrap();
+        assert_eq!(f.debris[0].sample(), before[count]);
+        assert_eq!(f.debris[0].born_at(), second);
+        f.launch();
+        f.step(CONTROL_DT);
+        assert!(f.time > second && f.debris.iter().all(|p| p.time == f.time));
+    }
 
     #[test]
     fn t10_separate_launches_keep_the_clamps_and_releases_on_one_clock() {
@@ -249,5 +498,11 @@ mod tests {
         assert!(hit.impulse.len() > 0.4 * momentum);
         assert!((a.vel - b.vel).dot(a.pos - b.pos) >= -1e-6);
         assert!(a.debris.is_empty());
+        a.focus_ship(1).unwrap();
+        assert_eq!(a.last_collision.unwrap().bodies, [1, 0]);
+        assert_eq!(a.collision_starts()[0].bodies, [1, 0]);
+        a.remove_ship(0).unwrap();
+        assert!(a.last_collision.is_none() && a.collision_starts().is_empty());
+        assert_eq!(a.collision_count, 1);
     }
 }

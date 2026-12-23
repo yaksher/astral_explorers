@@ -173,43 +173,53 @@ pub(super) struct SupportLink {
 
 impl Flight {
     pub(super) fn insert_ship_slot(&mut self, slot: usize) {
-        self.shift_ship_slots(slot, true);
+        self.remap_bodies(|id| Some(id + usize::from(id >= slot)));
     }
 
     /// Retire a free suit without attributing a stale hit or support to the
     /// first fragment, whose dense ID now occupies the suit's old slot.
     pub(super) fn remove_ship_slot(&mut self, slot: usize) {
-        self.supports.retain(|s| s.upper != slot && s.lower != slot);
-        self.contacts.starts.retain(|c| !c.bodies.contains(&slot));
-        if self
-            .last_collision
-            .is_some_and(|c| c.bodies.contains(&slot))
-        {
-            self.last_collision = None;
-        }
-        self.shift_ship_slots(slot, false);
+        self.remap_bodies(|id| (id != slot).then_some(id - usize::from(id > slot)));
     }
 
-    fn shift_ship_slots(&mut self, slot: usize, insert: bool) {
-        let shift = |id: &mut usize| {
-            if *id >= slot {
-                if insert {
-                    *id += 1;
+    /// Remap before moving any hulls. If the base of a stack is retired,
+    /// wake its load and those above it using the old IDs one last time.
+    pub(super) fn remap_bodies(&mut self, map: impl Fn(usize) -> Option<usize>) {
+        let mut lost_support = false;
+        for i in 0..self.supports.len() {
+            let s = self.supports[i];
+            if s.asleep && map(s.lower).is_none() && map(s.upper).is_some() {
+                if let Some(ship) = self.ship_mut(s.upper) {
+                    ship.wake();
                 } else {
-                    *id -= 1;
+                    self.piece_mut(s.upper).wake();
                 }
+                lost_support = true;
             }
-        };
-        for link in &mut self.supports {
-            shift(&mut link.upper);
-            shift(&mut link.lower);
         }
-        for hit in self
-            .last_collision
-            .iter_mut()
-            .chain(&mut self.contacts.starts)
+        if lost_support {
+            self.wake_dependents();
+        }
+        self.supports.retain_mut(|s| {
+            let (Some(upper), Some(lower)) = (map(s.upper), map(s.lower)) else {
+                return false;
+            };
+            s.upper = upper;
+            s.lower = lower;
+            true
+        });
+        let remap_hit = |hit: &mut Collision| {
+            let [Some(a), Some(b)] = hit.bodies.map(&map) else {
+                return false;
+            };
+            hit.bodies = [a, b];
+            true
+        };
+        self.contacts.starts.retain_mut(remap_hit);
+        if let Some(hit) = &mut self.last_collision
+            && !remap_hit(hit)
         {
-            hit.bodies.iter_mut().for_each(shift);
+            self.last_collision = None;
         }
         self.contacts.index.invalidate();
         self.manifold.clear();
@@ -2987,6 +2997,31 @@ impl Workspace {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn persistent_stack_wakes_when_its_base_is_culled_after_pilot_change() {
+        let tank = Craft::decode("KSP7 0 Ba").unwrap();
+        let mut f = Flight::formation(&tank, Site::Orbit).unwrap();
+        f.add_ship(&tank, Site::Orbit).unwrap();
+        f.debris.push(debris::release_whole(&f));
+        for i in 0..3 {
+            f.park_body(i);
+        }
+        for upper in [0, 1] {
+            f.supports.push(SupportLink {
+                upper,
+                lower: upper + 1,
+                since: 0.,
+                last: 0.,
+                asleep: true,
+            });
+        }
+        f.focus_ship(1).unwrap();
+        assert!(f.ships().all(Flight::grounded));
+        f.remove_debris(&[0]).unwrap();
+        assert!(f.ships().all(|s| !s.grounded()));
+        assert!(f.supports.is_empty());
+    }
 
     #[test]
     fn t05_floor_strike_precedes_a_rebound_into_a_second_tank() {

@@ -634,7 +634,15 @@ impl Flight {
         if self.terrain.same_snapshot(&terrain) {
             return 0;
         }
+        let parked = |f: &Self| {
+            f.ships().filter(|s| s.grounded()).count()
+                + f.debris.iter().filter(|d| d.parked()).count()
+        };
+        let before = parked(self);
         let old = std::mem::replace(&mut self.terrain, terrain);
+        for ship in &mut self.companions {
+            ship.set_terrain(self.terrain.clone());
+        }
         let changes = self.terrain.changes_since(&old);
         let time = self.time;
         let affected = |body: Body, pos: Vec3, radius: f64| {
@@ -646,9 +654,6 @@ impl Flight {
         };
         let (hull, center) = self.geometry(self.airframe.properties(&self.stages));
         let pilot = affected(self.body, self.pos, hull.radius(center));
-        let parked =
-            |f: &Self| usize::from(f.grounded()) + f.debris.iter().filter(|d| d.parked()).count();
-        let before = parked(self);
         let mut dirty = pilot;
         for d in &mut self.debris {
             if affected(d.body, d.pos, d.radius()) {
@@ -668,7 +673,7 @@ impl Flight {
             self.ground.touching = false;
             self.attitude.water = None;
         }
-        if dirty {
+        if dirty || !self.companions.is_empty() {
             self.recheck_supports();
         }
         before - parked(self)
