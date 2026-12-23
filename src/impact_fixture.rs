@@ -423,6 +423,31 @@ fn t05_residual_compression_respects_clearance_and_spent_restitution() {
 }
 
 #[test]
+fn t05_pressure_reaches_the_back_of_a_long_stack() {
+    // One moving column against a wall. Only its front face is closing.
+    // Each correction reveals one more contact carrying the same load.
+    let mut bodies = [mover(1., -0.2); 17];
+    bodies[0] = mover(0., 0.);
+    // A separate pair is already within the scalar solver's tolerance.
+    bodies[15] = mover(1., 0.);
+    bodies[16] = mover(1., -0.00008);
+    let mut rows: [Constraint; 15] = std::array::from_fn(|i| {
+        let a = if i < 14 { i } else { 15 };
+        let mut c = centered(a, a + 1);
+        c.prepare(Vec3::X, &bodies, HARDWARE);
+        c
+    });
+    assert!(contact_block::resolve(&mut rows, &mut bodies));
+    for (i, c) in rows[..14].iter().enumerate() {
+        let load = 0.2 * (14 - i) as f64;
+        assert!((c.push - load).abs() < 1e-10);
+        assert!(bodies[i + 1].vel.len() < 1e-10);
+    }
+    assert_eq!(rows[14].push, 0.);
+    assert_eq!(bodies[16].vel.x, -0.00008);
+}
+
+#[test]
 fn t05_pressure_can_move_to_another_face_after_the_early_check() {
     // Alternating light spacers and heavy loads against a fixed wall.
     // Residual approach falls to 22.64 mm/s after 16 scalar passes but

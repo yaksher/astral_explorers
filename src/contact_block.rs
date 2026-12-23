@@ -3,12 +3,10 @@
 //! between two heavy bodies without having to bounce between them.
 use super::{Constraint, Motion, Vec3};
 
-// Bound both stack scratch and the worst case for a singular system.
-const MAX: usize = 12;
 pub(super) const SETTLED: f64 = 1e-4;
 const SPEED: f64 = 1e-6;
-type Column = [f64; MAX];
-type Matrix = [Column; MAX];
+type Column<const N: usize> = [f64; N];
+type Matrix<const N: usize> = [Column<N>; N];
 
 // Normal velocity of i due to a unit impulse on j. A common body
 // contributes once per shared endpoint, including any free vibration.
@@ -38,7 +36,7 @@ fn response(i: &Constraint, j: &Constraint, motion: &[Motion]) -> f64 {
 
 // Factor the selected principal submatrix in contact order. Singular
 // and nearly redundant faces go back to the scalar projections.
-fn solve(a: &mut Matrix, b: &mut Column, n: usize) -> bool {
+fn solve<const MAX: usize>(a: &mut Matrix<MAX>, b: &mut Column<MAX>, n: usize) -> bool {
     // Symmetric elimination on the upper triangle. Track each original
     // diagonal for a scale-independent pivot threshold.
     let mut diagonal = [0.; MAX];
@@ -109,12 +107,12 @@ fn closing(
 // support. Evaluate rigid work at midpoint velocities. Vibration can
 // be clipped at a stop, so add its actual energy change once per body.
 // Keep separate impacts independent even in the same solver batch.
-fn passive(
+fn passive<const MAX: usize>(
     rows: &[Constraint],
     motion: &[Motion],
     ids: &[usize],
     saved: &[[Motion; 2]],
-    p: &Column,
+    p: &Column<MAX>,
 ) -> bool {
     let mut group = [0usize; MAX];
     let mut work = [0.; MAX];
@@ -157,13 +155,24 @@ pub(super) fn resolve(rows: &mut [Constraint], motion: &mut [Motion]) -> bool {
     let Some(first) = closing(rows, motion, super::CLOSING, &[]) else {
         return false;
     };
+    // Most stacks fit in eight rows. Keep the larger scratch off that
+    // path, but allow a chain of fragments to press on several feet.
+    if rows.len() <= 8 {
+        project::<8>(rows, motion, first)
+    } else {
+        project::<16>(rows, motion, first)
+    }
+}
+
+fn project<const MAX: usize>(rows: &mut [Constraint], motion: &mut [Motion], first: usize) -> bool {
     // A busy scene may have many independent supports. Build a dense
     // matrix only for faces that actually need extra pressure.
     let mut ids = [0usize; MAX];
     ids[0] = first;
     let mut n = 1;
     let mut saved = [[motion[0]; 2]; MAX];
-    'active: for _ in 0..3 * MAX {
+    // Bound the search independently of the size of the scratch.
+    'active: for _ in 0..36 {
         ids[..n].sort_unstable();
         for i in 0..n {
             saved[i] = rows[ids[i]].ids.map(|id| motion[id]);

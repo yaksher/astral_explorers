@@ -177,6 +177,10 @@ Models 57 and 58 include interior turns of a vibrating attachment on a coasting 
 
 Models 59 and 60 use the curved sweep on a short loaded chord that cannot resolve its first instant. This can change later collisions in a breakup. All five recordings kept the same commands and all 57 contact groups matched the previous build.
 
+### Pressure through a longer stack
+
+Models 61 and 62 allow more faces in one group to carry extra pressure. Breakups with a large number of simultaneous contacts can diverge. All five recorded command streams and all 57 contact groups stayed unchanged.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through
