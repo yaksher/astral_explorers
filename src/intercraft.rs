@@ -69,6 +69,25 @@ pub(super) struct View<'a> {
     pub thrust: f64,
 }
 
+// Stable order by solid for the pair search. A different owner means
+// removal of an earlier gear link shifted the dense indices. A crushed
+// bell at the same index needs a fresh contact even on the same owner.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+struct ContactFeature(u32);
+
+impl ContactFeature {
+    fn new(index: usize, slot: usize, crushed: bool) -> Self {
+        const {
+            assert!(crate::craft::MAX_PARTS <= 1 << 15);
+        }
+        assert!(index <= u16::MAX as usize);
+        Self(((index as u32) << 16) | ((slot as u32) << 1) | u32::from(crushed))
+    }
+    fn index(self) -> usize {
+        (self.0 >> 16) as usize
+    }
+}
+
 impl View<'_> {
     fn internal(&self, slot: usize, arm: Vec3) -> Vec3 {
         self.basis.world(
@@ -76,12 +95,12 @@ impl View<'_> {
                 .at(slot, self.props.center + self.basis.local(arm)),
         )
     }
-    fn drive(&self, feature: u32, arm: Vec3) -> Vec3 {
+    fn drive(&self, feature: ContactFeature, arm: Vec3) -> Vec3 {
         if !self.gear.moving() {
             return Vec3::ZERO;
         }
         self.basis.world(self.hull.drive(
-            (feature >> 8) as usize,
+            feature.index(),
             self.props.center + self.basis.local(arm),
             self.gear,
         ))
@@ -91,7 +110,7 @@ impl View<'_> {
         self.surface_at(proxy.slot, proxy.feature, arm)
     }
 
-    fn surface_at(&self, slot: usize, feature: u32, arm: Vec3) -> Vec3 {
+    fn surface_at(&self, slot: usize, feature: ContactFeature, arm: Vec3) -> Vec3 {
         self.spin.cross(arm) + self.internal(slot, arm) + self.drive(feature, arm)
     }
 
@@ -101,16 +120,30 @@ impl View<'_> {
             .solids()
             .iter()
             .enumerate()
-            .filter_map(|(i, _)| self.contact_piece((i as u32) << 8))
+            .filter_map(|(i, s)| self.contact_piece(self.contact_feature(i, s.slot)))
             .map(|(p, _)| p.piece.support(n).dot(n))
             .fold(0., f64::max)
     }
 
+    // Partial wear leaves the profile intact. Every lookup still samples
+    // the current pose and checks whether a leg has disappeared.
+    fn contact_feature(&self, index: usize, slot: usize) -> ContactFeature {
+        ContactFeature::new(index, slot, self.hull.damage[slot] == 100)
+    }
+
+    #[cfg(test)]
+    fn test_piece(&self, index: usize) -> Path {
+        let slot = self.hull.solids()[index].slot;
+        self.contact_piece(self.contact_feature(index, slot))
+            .unwrap()
+            .0
+    }
+
     // Recover one previous support from its current pose. Discard the
-    // hint when a cut, damage or missing leg has changed the feature.
-    fn contact_piece(&self, feature: u32) -> Option<(Path, usize)> {
-        let solid = self.hull.solids().get((feature >> 8) as usize)?;
-        if self.hull.damage[solid.slot] != feature as u8
+    // hint when a cut, failed fitting or missing leg changed the feature.
+    fn contact_piece(&self, feature: ContactFeature) -> Option<(Path, usize)> {
+        let solid = self.hull.solids().get(feature.index())?;
+        if self.contact_feature(feature.index(), solid.slot) != feature
             || (solid.leg() && self.gear == Gear::Missing)
         {
             return None;
@@ -148,7 +181,7 @@ pub(super) fn placed(
 /// Every use has to query the geometry again.
 struct Loaded {
     ids: [usize; 2],
-    features: [u32; 2],
+    features: [ContactFeature; 2],
     normal: Vec3,
 }
 
@@ -503,7 +536,7 @@ const HARDWARE: Material = Material {
 pub(super) struct Constraint {
     ids: [usize; 2],
     slots: [usize; 2],
-    features: [u32; 2],
+    features: [ContactFeature; 2],
     drive: Vec3,
     axes: [Vec3; 2],
     // Casts have nonnegative penetration. For a previous support inside
@@ -525,7 +558,7 @@ impl Constraint {
         Self {
             ids,
             slots,
-            features: [0; 2],
+            features: [ContactFeature::default(); 2],
             drive: Vec3::ZERO,
             axes: [Vec3::ZERO; 2],
             hit,
@@ -1206,7 +1239,7 @@ struct BodySweep {
 struct Proxy {
     path: Path,
     sag: f64,
-    feature: u32,
+    feature: ContactFeature,
     swinging: bool,
     slot: usize,
     center: Vec3,
@@ -1466,7 +1499,7 @@ pub(super) struct Workspace {
     motion: Vec<Motion>,
     frames: Vec<manifold::Frame>,
     motors: gear_load::Motors,
-    interrupted: Option<(f64, [usize; 2], [u32; 2])>,
+    interrupted: Option<(f64, [usize; 2], [ContactFeature; 2])>,
 }
 
 impl std::fmt::Debug for Workspace {
@@ -1738,7 +1771,7 @@ impl Workspace {
                 path,
                 sag,
                 swinging,
-                feature: (index as u32) << 8 | u32::from(old.hull.damage[s.slot]),
+                feature: old.contact_feature(index, s.slot),
                 slot: s.slot,
                 center: offset,
                 radius,
@@ -3452,6 +3485,14 @@ mod tests {
         assert!(w.simultaneous(&f, &f, 0.));
         let old = Loaded::from(&w.contacts[0]);
         let previous = old.features;
+        // This plate still carries the prior load after partial wear.
+        // A failed fitting at the same index must instead be recast.
+        let active = f.stages.len() - 1;
+        let member = f.ground.hulls[active].id(w.contacts[0].slots[0]);
+        let mut wear = [0.; crate::craft::MAX_PARTS];
+        wear[member] = 0.37;
+        assert!(f.ground.hulls[active].apply_damage(&wear));
+        assert!(f.collider(0).contact_piece(previous[0]).is_some());
         let all = w.contacts.len();
         w.contacts.retain(|c| c.features != previous);
         assert!(!w.contacts.is_empty());
@@ -3474,6 +3515,9 @@ mod tests {
         assert_eq!(f.collision_count, 1);
         let (q, k, after) = conserved(&f, origin);
         assert!((p - q).len() < 1e-7 && (l - k).len() < 1e-7 && after <= e);
+        wear[member] = 1.;
+        assert!(f.ground.hulls[active].apply_damage(&wear));
+        assert!(f.collider(0).contact_piece(previous[0]).is_none());
     }
 
     #[test]

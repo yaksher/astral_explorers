@@ -810,3 +810,23 @@ In separate `--cpu --range 1 300` runs, total thread CPU was nearly unchanged at
 | 88 | On | Yes | 4.866 → 5.685 |
 
 The standard `--all` and `--scale 60` runs took 12.34 s thread CPU. Peaks were 4.379 ms CPU and 4.378 ms elapsed. Exactly 54 of 168 histories changed relative to `87db232`. All 3,638 release records passed the energy budget. The 2,743 records for `--all` matched the corresponding diagnostic records exactly.
+
+## Contact identity under wear
+
+Keep the contact on an unchanged profile through partial damage. A failed member or a different owner of the solid index invalidates the hint. The latter matters when a collapsed leg removes several solids and shifts subsequent indices. Each reuse checks the actual poses, separation and alignment. Damage still updates routing, thrust and flight controls.
+
+`cargo test --frozen --lib t05_new_contact_on_the_same_assembly` loads a seam between two tank stacks, applies 37% wear and strikes another seam. Both remain in the solve. Failing the old member invalidates its contact. The [replay comparison](../mission/README.md#contact-identity-under-wear) checks the effect on detached hardware.
+
+On the M3 Max, compare release `wreck_perf --cpu --range 1 300` here and at `3f8e8da`. The measured total changed little, from 72.87 to 72.91 s. Three histories exceeded 5 ms CPU and elapsed, down from four. Debris counts changed in 27 histories and hits in 202. A different loaded patch can change all subsequent impacts.
+
+| Release with steering | Thrust | Peak CPU ms before → after |
+|---|---|---|
+| 87 | On | 8.010 → 4.499 |
+| 88 | On | 5.685 → 6.264 |
+| 90 | On | 4.258 → 5.829 |
+| 101 | On | 7.918 → 6.907 |
+| 260 | Off | 5.686 → 1.392 |
+
+The standard `--all` plus `--scale 60` replay took 12.60 s CPU, up from 12.34 s. Release 90 peaked at 6.02 ms. Of 168 histories, 35 changed and all 3,411 energy records passed.
+
+The [pressure check](#pressure-through-a-trapped-fragment) found one group above threshold in 25,596 extra solves. At release 259 with thrust and steering, tick 807, the residual rose from 0.02410 m/s after 16 passes to 0.02651 m/s after 128. The 2,744 standard two-booster energy records agreed with the instrumented run.

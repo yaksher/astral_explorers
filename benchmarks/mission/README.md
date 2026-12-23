@@ -113,6 +113,10 @@ Models 25 and 26 account for terrain visibility during a pulse. The five recordi
 
 Models 27 and 28 can [resolve persistent compression](../encounters/README.md#pressure-through-a-trapped-fragment) across several bodies. Re-recording with `mission_replay --cpu --record-only` preserved all five input streams and the 22 reference contact groups. Only the model identifier and checksum changed in the recordings.
 
+### Contact identity under wear
+
+Models 29 and 30 [retain a loaded part’s contact](../encounters/README.md#contact-identity-under-wear) through partial wear. The five command streams, all 22 groups and the order of body and part pairs are unchanged. The Lune landing remains at tick 1,289,306. Groups 18–20 involve detached parts and changed in the reference run. The first two have the same timestamps. In group 18 the reported point shifted 0.288 m and the impulse changed from 55.34 to 47.28 N·s. In group 19 it went from 97.14 to 106.70 N·s. Group 20 arrived 8.40 µs earlier with a 4.54 mm shift and an impulse within 0.4 N·s of the previous result.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through

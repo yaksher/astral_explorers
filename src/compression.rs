@@ -42,7 +42,7 @@ const MAX_LOCAL_RATE: f64 = 4000.;
 #[derive(Debug, Clone, Copy)]
 pub(in crate::flight) struct Compression {
     pub(super) bodies: [usize; 2],
-    pub(super) features: [u32; 2],
+    pub(super) features: [ContactFeature; 2],
     normal: Vec3,
     count: usize,
     primary: Body,
@@ -179,8 +179,7 @@ impl Compression {
             }
             let axis = if i == 0 { n } else { n * -1. };
             for (index, solid) in body.hull.solids().iter().enumerate() {
-                if index == (self.features[i] >> 8) as usize
-                    || (solid.leg() && body.gear == Gear::Missing)
+                if index == self.features[i].index() || (solid.leg() && body.gear == Gear::Missing)
                 {
                     continue;
                 }

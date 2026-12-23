@@ -97,7 +97,7 @@ impl<'a> Shape<'a> {
         let mut path = self.proxy.path;
         if self.proxy.swinging && t > 0. {
             let v = self.view;
-            let s = &v.hull.solids()[(self.proxy.feature >> 8) as usize];
+            let s = &v.hull.solids()[self.proxy.feature.index()];
             path.piece = placed(
                 v.hull.member_piece(s, self.gear.after(t)),
                 v.hull.pose(s.slot),
@@ -1009,13 +1009,7 @@ mod tests {
         // 2 m/s, slower than the descending shoe until the motor stops.
         let sole = a.hull.solids().iter().filter(|s| s.leg()).nth(4).unwrap();
         let base = a.hull.member_piece(sole, blocked).support(Vec3::Y * -1.);
-        let top = f
-            .collider(1)
-            .contact_piece(0)
-            .unwrap()
-            .0
-            .piece
-            .support(nose);
+        let top = f.collider(1).test_piece(0).piece.support(nose);
         let contact = f.pos + a.basis.world(base - a.props.center) - top;
         f.debris[0].vel = f.vel - nose * 2.;
         for depth in [0.0001, 0., -0.0001] {
@@ -1061,21 +1055,9 @@ mod tests {
         };
         let apex = y.atan2(x);
         let radial = a.basis.world((Vec3::X + Vec3::Z).normalized());
-        let center = a
-            .contact_piece((sole as u32) << 8)
-            .unwrap()
-            .0
-            .piece
-            .bounds()
-            .0;
+        let center = a.test_piece(sole).piece.bounds().0;
         let at = center + radial * (reach - x) - a.basis.nose * y;
-        let width = 0.23
-            - b.contact_piece(0)
-                .unwrap()
-                .0
-                .piece
-                .support(radial * -1.)
-                .dot(radial);
+        let width = 0.23 - b.test_piece(0).piece.support(radial * -1.).dot(radial);
         origin.debris[0].vel = origin.vel;
         for direction in [1., -1.] {
             let start = when(apex) - direction * 0.5 * CONTROL_DT;

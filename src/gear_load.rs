@@ -251,7 +251,7 @@ mod tests {
         let radial = basis.world((Vec3::X + Vec3::Z).normalized());
         let v = f.collider(0);
         let sole = v.hull.solids().iter().position(|p| p.leg()).unwrap();
-        let shoe = v.contact_piece((sole as u32) << 8).unwrap().0.piece;
+        let shoe = v.test_piece(sole).piece;
         let arm = shoe.bounds().0;
         let width = shoe.support(radial).dot(radial);
         // Leave 1 mm of free travel before the first contact.
@@ -265,9 +265,7 @@ mod tests {
         } else {
             target
                 .collider()
-                .contact_piece(0)
-                .unwrap()
-                .0
+                .test_piece(0)
                 .piece
                 .support(radial * -1.)
                 .dot(radial * -1.)

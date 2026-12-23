@@ -31,7 +31,7 @@ struct Key {
     rest: bool,
     gear: Gear,
     inv_mass: f64,
-    feature: u32,
+    feature: super::ContactFeature,
     id: usize,
     slot: usize,
 }
