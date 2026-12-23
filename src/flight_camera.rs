@@ -146,14 +146,9 @@ struct Framing {
 impl Framing {
     fn fit(size: StackSize, f: &Flight) -> Self {
         let h = f64::from(size.height());
-        let landed = f.status == Status::Landed;
-        let scale = if landed {
-            1.95
-        } else {
-            1.43 + 0.38 * (1. - (-f.center_altitude().max(0.) / 600.).exp())
-        };
+        let scale = 1.43 + 0.38 * (1. - (-f.center_altitude().max(0.) / 600.).exp());
         Self {
-            from_tip: h * 0.5 - f64::from(size.axial) + if landed { 0.84 } else { 0. },
+            from_tip: h * 0.5 - f64::from(size.axial),
             span: h.max(9.) * scale,
         }
     }
@@ -593,6 +588,23 @@ mod tests {
         let rolled = camera.follow(&f, 1.);
         assert!((rolled.right - locked.right).len() > 0.01);
         assert!((rolled.right - f.right()).len() < 1e-10);
+    }
+
+    #[test]
+    fn landing_does_not_reframe_the_vehicle() {
+        let craft = Craft::default();
+        let mut f = Flight::try_new(&craft).unwrap();
+        f.launch();
+        let size = craft.check().size;
+        let mut camera = FlightCamera::default();
+        camera.set_view("auto", 1.4).unwrap();
+        let before = camera.view(AREA, size, &f, 0.);
+        let distance = camera.distance;
+        f.status = Status::Landed;
+        let after = camera.view(AREA, size, &f, 0.1);
+        assert_eq!(camera.distance, distance);
+        assert_eq!(after.eye, before.eye);
+        assert_eq!(after.forward, before.forward);
     }
 
     #[test]

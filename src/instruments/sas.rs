@@ -27,7 +27,7 @@ pub(super) fn controls(
     f: &flight::Flight,
     has_burn: bool,
 ) -> Option<Command> {
-    let live = matches!(f.status, Status::Pad | Status::Flying);
+    let live = f.status != Status::Crashed;
     let mut input = None;
     let left = x - 237.;
     let pair = f.target().map(|_| {

@@ -171,7 +171,6 @@ impl Mission {
     // Only reserve left presses. Right-drag and scroll are dedicated to
     // the camera, and a drag that started in the sky can cross a panel.
     pub(super) fn flight_control_pressed(&self, g: &Canvas) -> bool {
-        let center = g.w * 0.5;
         g.i.pressed
             && (g.over(rect(0., 0., 260., 82.))
                 || g.over(rect(g.w - 264., 0., 264., 52.))
@@ -181,9 +180,7 @@ impl Mission {
                 || g.over(rect(0., g.h - 70., 162., 70.))
                 || self.over_dial(g)
                 || g.over(rect(g.w - 244., g.h - 178., 244., 178.))
-                || self.hud.help && g.over(HELP)
-                || (self.run.sim.status == Status::Landed)
-                    && g.over(rect(center - 230., 88., 460., 118.)))
+                || self.hud.help && g.over(HELP))
     }
 
     fn camera_panel(&self, g: &mut Canvas) {
@@ -429,14 +426,21 @@ impl Mission {
         let top = f.body.atmosphere();
         let is_km = h >= 99_999_999.5;
         let mut digits = (if is_km { h / 1000. } else { h }).round() as u64;
-        g.txt(
-            x + 22.,
-            5.,
-            11.,
-            SILVER,
-            BOLD,
-            format_args!("{}   /   ALT", f.body.name().to_uppercase()),
-        );
+        let body = f.body.name().to_uppercase();
+        if f.status == Status::Landed {
+            g.txt(x + 22., 5., 11., SILVER, BOLD, body);
+            g.rounded(rect(x + 87., 3., 59., 15.), 3., 0x143530ff);
+            g.center(x + 116.5, 4., 11., MINT, BOLD, "LANDED");
+        } else {
+            g.txt(
+                x + 22.,
+                5.,
+                11.,
+                SILVER,
+                BOLD,
+                format_args!("{body}   /   ALT"),
+            );
+        }
         g.right(
             x + 213.,
             4.,
@@ -1025,11 +1029,10 @@ impl Mission {
                 if side < 0. { "THR" } else { "LOAD" },
             );
         }
-        let can_wake = !self.run.paused && !f.blacked_out() && f.status == Status::Landed;
-        if g.clicked(rect(x - 148., y - 74., 45., 148.)) && (enabled || can_wake) {
+        if g.clicked(rect(x - 148., y - 74., 45., 148.)) && enabled {
             self.hud.dragging = true;
         }
-        if self.hud.dragging && (enabled || can_wake) && (g.i.down || g.i.pressed) {
+        if self.hud.dragging && enabled && (g.i.down || g.i.pressed) {
             input = Some(Command::Throttle(
                 0.5 + f64::from(((y - g.my) / 126.).clamp(-1., 1.).asin()) / 1.26,
             ));
@@ -1269,8 +1272,7 @@ impl Mission {
             self.hud.data = !self.hud.data;
         }
         let f = &self.run.sim;
-        let live = matches!(f.status, Status::Pad | Status::Flying);
-        let mode = if !live {
+        let mode = if f.status == Status::Crashed {
             "OFFLINE"
         } else if f.autopilot {
             "PILOT ACTIVE"
@@ -1432,11 +1434,11 @@ impl Mission {
         let bottom = if pilot { g.h - 48. } else { g.h };
         let expanded = self.run.paused
             || pilot && self.hud.data
-            || !matches!(f.status, Status::Pad | Status::Flying)
+            || f.status == Status::Crashed
             || !matches!(self.run.warp(), Warp::Manual(_))
             || f.blacked_out()
             || f.crew_strain() >= 0.005
-            || self.loader.notice.is_some() && f.status == Status::Flying
+            || self.loader.notice.is_some() && matches!(f.status, Status::Flying | Status::Landed)
             || !matches!(self.run.computer(), Computer::Idle);
         let top = if expanded {
             self.readout(g, bottom - 127.);
@@ -1444,7 +1446,12 @@ impl Mission {
         } else {
             let r = rect(g.w - 244., bottom - 38., 252., 38.);
             g.rounded(r, 4., 0x10161def);
-            g.center(r.cx() - 4., r.y + 9., 15., MINT, MONO, f.guidance());
+            let guidance = if f.status == Status::Landed && f.immersion().is_none() {
+                "Manual flight"
+            } else {
+                f.guidance()
+            };
+            g.center(r.cx() - 4., r.y + 9., 15., MINT, MONO, guidance);
             bottom - 40.
         };
         let f = &self.run.sim;
@@ -1562,7 +1569,7 @@ impl Mission {
         if let Some(notice) = self.loader.notice
             && !blackout
             && !self.paused()
-            && f.status == Status::Flying
+            && matches!(f.status, Status::Flying | Status::Landed)
         {
             use super::pilot_file::Notice;
             let (title, text, color) = match notice {
@@ -1663,18 +1670,11 @@ impl Mission {
             e.fault.message()
         } else if self.run.computer().active() {
             "X   Cut program     /     Steer to fly"
-        } else if f.status == Status::Landed {
-            match (f.stages().len() > 1, f.gear() != Gear::Missing) {
-                (true, true) => "Space   Stage     G   Gear",
-                (true, false) => "Space   Stage     , / .   Warp",
-                (false, true) => "Warp   , / .     G   Gear",
-                (false, false) => "Warp   , / .     Esc   Menu",
-            }
         } else if f.status == Status::Crashed {
             "Esc   Flight menu"
         } else if f.status == Status::Pad {
             "SPACE   Ignite"
-        } else if f.grounded() && f.stages().len() > 1 {
+        } else if f.status == Status::Flying && f.grounded() && f.stages().len() > 1 {
             "SPACE   Separate"
         } else if f.autopilot && warp_index < warp_mode.rates().len() - 1 {
             "Warp    ,  slower    .  faster"
@@ -1738,6 +1738,20 @@ impl Mission {
             }
             _ => {}
         }
+        if f.status == Status::Landed && self.hud.data {
+            g.center(
+                x + 122.,
+                y + 101.,
+                11.,
+                SILVER,
+                MONO,
+                format_args!(
+                    "Touchdown {:.2} m/s   Peak {:.2} g",
+                    f.touchdown_speed, f.peak_g
+                ),
+            );
+            return;
+        }
         g.center(
             x + 122.,
             y + 101.,
@@ -1748,9 +1762,9 @@ impl Mission {
                 "Blue diamond    Maneuver direction"
             } else if self.network.is_some() {
                 "5   Next ship      P   1x      X   Cut"
-            } else if f.has_rcs() && f.status == Status::Flying {
+            } else if f.has_rcs() && matches!(f.status, Status::Flying | Status::Landed) {
                 "1   Slide      2   Run file      X   Cut"
-            } else if f.status == Status::Flying {
+            } else if matches!(f.status, Status::Flying | Status::Landed) {
                 "Drop .pilot file    2   Run    X   Cut"
             } else {
                 "Drag  Orbit     Scroll  Zoom     C  Reset"
@@ -1848,42 +1862,6 @@ impl Mission {
                 g.txt(r.x + 16., y, 12., MINT, MONO, key);
                 g.right(r.right() - 16., y, 12., WHITE, NORMAL, name);
             }
-            return Action::Stay;
-        }
-        if !self.paused() && f.status == Status::Landed && f.eva().is_none() {
-            let powered = !f.blacked_out() && f.stages().last().unwrap().available_thrust() > 0.;
-            let width = if powered { 426. } else { 278. };
-            let r = rect((g.w - width) * 0.5, 88., width, 61.);
-            panel(g, r);
-            let x = r.x + 139.;
-            let place = f.body.name();
-            g.center(
-                x,
-                r.y + 8.,
-                17.,
-                MINT,
-                BOLD,
-                format_args!("Touchdown on {place}"),
-            );
-            g.center(
-                x,
-                r.y + 34.,
-                12.,
-                WHITE,
-                MONO,
-                format_args!("{:.2} m/s   /   Peak {:.2} g", f.touchdown_speed, f.peak_g),
-            );
-            if powered
-                && key(
-                    g,
-                    rect(r.right() - 148., r.y + 11., 136., 39.),
-                    "FULL THRUST  Z",
-                    true,
-                )
-            {
-                self.command(Command::Throttle(1.));
-            }
-            return Action::Stay;
         }
         Action::Stay
     }
@@ -1893,8 +1871,7 @@ impl Mission {
             self.toolbar(g);
             return self.overlay(g);
         }
-        let manual = !self.paused() && !self.run.sim.blacked_out() && self.run.sim.has_control();
-        let enabled = manual && matches!(self.run.sim.status, Status::Pad | Status::Flying);
+        let enabled = !self.paused() && !self.run.sim.blacked_out() && self.run.sim.has_control();
         if self.view == View::Pilot {
             let f = &self.run.sim;
             if let Some(w) = f.immersion() {
@@ -1910,15 +1887,14 @@ impl Mission {
         if self.view == View::Pilot {
             target::draw(g, &self.run.sim);
         }
-        let can_wake = manual && self.run.sim.status == Status::Landed;
-        self.landing_instruments(g, enabled || can_wake);
-        self.stages(g, enabled || can_wake);
+        self.landing_instruments(g, enabled);
+        self.stages(g, enabled);
         self.navball(g, enabled);
         self.maneuver(g);
         if self.view == View::Pilot {
             self.camera_panel(g);
             if self.run.sim.has_rcs() {
-                self.jets(g, manual && self.run.sim.status != Status::Crashed);
+                self.jets(g, enabled);
             }
             self.attitude(g);
         }
@@ -2017,6 +1993,93 @@ fn data_switch_hides_routine_telemetry_but_never_joint_warnings() {
     draw(&mut mission, &mut frame, &input);
     assert!(has(&frame, "JOINT") && has(&frame, "85%"));
     assert!(!mission.hud.data);
+}
+
+#[test]
+fn touchdown_keeps_the_dial_live_and_the_view_unobstructed() {
+    use crate::{
+        platform::{Frame, Input, measure, test_input},
+        ui_scale::UiScale,
+    };
+    use astral_explorers::craft::{Craft, Part};
+    let mut craft = Craft::empty();
+    for part in [Part::Capsule, Part::Tank, Part::Engine] {
+        craft.insert(part, craft.stack_len()).unwrap();
+    }
+    let mut f = flight::Flight::try_new(&craft).unwrap();
+    f.launch();
+    f.set_throttle(0.);
+    f.pos = f.pos + flight::Vec3::Y * 0.001;
+    f.vel = f.body.surface_velocity(f.pos) - flight::Vec3::Y;
+    f.step(3.);
+    assert_eq!(f.status, Status::Landed);
+    for view in [View::Pilot, View::Map] {
+        for scale in [UiScale::MIN, UiScale::MAX] {
+            let mission = || {
+                let mut m = Mission::from_run(super::Run::new(f.clone()));
+                m.view = view;
+                m
+            };
+            let input = test_input();
+            let click = |dx: f32, y: f32| Input {
+                mx: input.width * 0.5 + dx * scale.factor(),
+                my: y * scale.factor(),
+                pressed: true,
+                ..test_input()
+            };
+            let mut m = mission();
+            let mut frame = Frame::default();
+            // The former full-thrust button must leave the scene to the camera.
+            let sky = click(135., 118.);
+            let mut g = Canvas::scaled(&mut frame, &sky, scale);
+            assert!(!m.flight_control_pressed(&g));
+            m.draw_instruments(&mut g);
+            assert_eq!(m.run.sim.throttle, 0.);
+            let labels = &g.f.texts[..g.text_count];
+            let badge = labels.iter().find(|t| t.text == "LANDED").unwrap();
+            assert!(badge.y < 8. && badge.size <= 11.);
+            for label in labels
+                .iter()
+                .filter(|t| t.y < 18. * g.scale && t.text != "LANDED")
+            {
+                assert!(
+                    label.x + measure(&label.text, label.size, label.font) <= badge.x
+                        || badge.x + measure(&badge.text, badge.size, badge.font) <= label.x
+                );
+            }
+            assert!(!labels.iter().any(|t| matches!(
+                t.text.as_str(),
+                "FULL THRUST  Z" | "OFFLINE" | "FLIGHT COMPUTER"
+            ) || t.text.starts_with("Touchdown")));
+            if view == View::Pilot {
+                let data = labels.iter().find(|t| t.text == "DATA").unwrap();
+                let input = Input {
+                    mx: data.x + 2.,
+                    my: data.y + 2.,
+                    pressed: true,
+                    ..test_input()
+                };
+                let mut g = Canvas::scaled(&mut frame, &input, scale);
+                m.draw_instruments(&mut g);
+                assert!(
+                    g.f.texts[..g.text_count]
+                        .iter()
+                        .any(|t| t.text.starts_with("Touchdown ") && t.text.contains("Peak"))
+                );
+            }
+            let press = |dx, dy| {
+                let mut m = mission();
+                let input = click(dx, input.height / scale.factor() - 119. + dy);
+                m.draw_instruments(&mut Canvas::scaled(&mut Frame::default(), &input, scale));
+                m
+            };
+            assert_ne!(press(-198., -83.).run.sim.sas(), f.sas());
+            assert_eq!(press(-198., 89.).run.sim.hold(), Hold::Upright);
+            assert!(press(-198., -114.).run.sim.autopilot);
+            assert!(press(-125., -45.).run.sim.throttle > 0.5);
+            assert_ne!(press(0., -115.).run.sim.reference, f.reference);
+        }
+    }
 }
 
 #[test]
