@@ -775,6 +775,64 @@ mod tests {
     }
 
     #[test]
+    fn t04_clear_pass_beside_two_loaded_columns() {
+        let craft = Craft::decode("KSP7 0 BaBaBa").unwrap();
+        let (mut pair, _) = approaching_tanks(&craft);
+        let mut column = Flight::formation(&craft, Site::Orbit).unwrap();
+        column.set_sas(false);
+        let across = (Vec3::Y + Vec3::Z).normalized();
+        let along = (Vec3::Z - Vec3::Y).normalized();
+        let width = pair.collider(0).reach(across) + column.collider(0).reach(across * -1.);
+        // Side by side, the three-tank columns have strongly overlapping
+        // bounding spheres. Move the third along the side of the first.
+        column.pos = pair.pos + across * (width + 0.05) - along * 0.2;
+        column.vel = pair.vel + along * 10.;
+        column.displace(Vec3::ZERO);
+        let mut fleet = pair.clone();
+        fleet.companions.push(column.clone());
+        for f in [&mut pair, &mut fleet] {
+            f.time_warp_to(0.1, 1.);
+            assert_eq!(f.collision_count, 1);
+            assert!(f.compression.is_some(), "{:?}", f.last_collision);
+            assert_eq!(f.last_collision.unwrap().impulse, Vec3::ZERO);
+        }
+        let mut crossing = fleet.clone();
+        for f in [&mut pair, &mut fleet] {
+            f.step(0.04);
+            assert!(!f.encounters.limited && f.compression.is_none());
+            assert_eq!(f.collision_count, 1);
+        }
+        assert_eq!(pair.last_collision, fleet.last_collision);
+        column.step_to(fleet.time);
+        assert_eq!(fleet.companions[1].sample(), column.sample());
+
+        let start = crossing.time;
+        let third = &mut crossing.companions[1];
+        third.vel = third.vel - across * 10.;
+        third.displace(Vec3::ZERO);
+        crossing.step(0.012);
+        let hit = crossing
+            .collision_starts()
+            .iter()
+            .find(|h| h.bodies == [0, 2])
+            .unwrap();
+        // The circular hulls meet when the transverse separation
+        // reaches the sum of their radii. Allow 0.2 mm for flex.
+        let t = hit.time - start;
+        let separation = (width + 0.05 - 10. * t).hypot(10. * (start + t) - 0.2);
+        eprintln!(
+            "T04 pass {} N·s, {} J. Crossing at {t} s, gap {} m after {} steps",
+            fleet.last_collision.unwrap().impulse.len(),
+            fleet.last_collision.unwrap().dissipated,
+            separation - width,
+            crossing.encounters.coupled_steps
+        );
+        assert!(t < 0.01 && (separation - width).abs() < 0.0002 && hit.impulse.len() > 0.);
+        assert!(crossing.encounters.coupled_steps > 0 && !crossing.encounters.limited);
+        assert!(crossing.ships().all(|s| s.time == crossing.time));
+    }
+
+    #[test]
     fn t04_distant_pilot_preserves_a_remote_pulse_and_can_interrupt_it() {
         let craft = Craft::decode("KSP7 0 Ba").unwrap();
         let (mut pair, span) = approaching_tanks(&craft);

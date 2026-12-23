@@ -364,8 +364,22 @@ impl Workspace {
         let Some(plan) = pulse.plan(world, &face, STEP) else {
             return false;
         };
-        if !self.isolated(world, &pulse, &plan, STEP) {
-            return false;
+        match self.neighbours(world, &pulse, &plan, STEP) {
+            Neighbours::Clear => (),
+            Neighbours::Blocked => return false,
+            Neighbours::Check => {
+                let mut trial = self.snapshot(world);
+                let clear = pulse.advance(
+                    &mut trial,
+                    world.time + STEP,
+                    &plan,
+                    self.reserved.is_some(),
+                ) && self.clear_pass(world, &trial, &pulse);
+                self.trial = Some(trial);
+                if !clear {
+                    return false;
+                }
+            }
         }
         // A first-touch stop must invalidate both orbital previews even
         // though the velocity change belongs to the following interval.
@@ -551,15 +565,29 @@ impl PilotPath {
     }
 }
 
+// Bounding spheres are deliberately loose on long vehicles. Keep the
+// second test on the actual unpublished motion, including the load.
+enum Neighbours {
+    Clear,
+    Check,
+    Blocked,
+}
+
 impl Workspace {
     /// Test the whole fleet, including two bystanders approaching one
     /// another. An uncertain third contact belongs to the ordinary solver.
-    fn isolated(&mut self, world: &Flight, pulse: &Compression, plan: &Plan, h: f64) -> bool {
+    fn neighbours(
+        &mut self,
+        world: &Flight,
+        pulse: &Compression,
+        plan: &Plan,
+        h: f64,
+    ) -> Neighbours {
         if pulse.count == 2 {
-            return true;
+            return Neighbours::Clear;
         }
         if !world.supports.is_empty() || world.eva().is_some() {
-            return false;
+            return Neighbours::Blocked;
         }
         self.build_tracks(world, h);
         // Track already encloses all orientations and free acceleration.
@@ -574,7 +602,81 @@ impl Workspace {
             }
         }
         self.broad_phase(h);
-        self.pairs.iter().all(|&ids| ids == pulse.bodies)
+        if self.pairs.iter().all(|&ids| ids == pulse.bodies) {
+            return Neighbours::Clear;
+        }
+        // A reserved pilot has no intermediate poses. Stay on the
+        // ordinary solver near ground, moving gear or a powered turn.
+        for &ids in &self.pairs {
+            if ids == pulse.bodies {
+                continue;
+            }
+            for id in ids {
+                if id == 0 && self.reserved.is_some() {
+                    return Neighbours::Blocked;
+                }
+                let v = world.collider(id);
+                if v.body != pulse.primary
+                    || v.rest
+                    || v.thrust > 0.
+                    || v.gear.moving()
+                    || v.spin.len() * h > 0.12
+                    || (v.pos - v.body.position(world.time)).len()
+                        <= v.body.clear_radius(1000.) + 1000.
+                {
+                    return Neighbours::Blocked;
+                }
+            }
+        }
+        Neighbours::Check
+    }
+
+    // Use the same swept shape bounds as first(). Treat any possible
+    // third contact as a handoff, before either participant advances.
+    // Never overwrite the original contact patch on a rejected trial.
+    fn clear_pass(&mut self, start: &Flight, end: &Flight, pulse: &Compression) -> bool {
+        let dt = end.time - start.time;
+        self.reset_proxies(start);
+        for i in 0..self.pairs.len() {
+            let ids = self.pairs[i];
+            if ids == pulse.bodies {
+                continue;
+            }
+            for id in ids {
+                if start.ship(id).map(Flight::topology_revision)
+                    != end.ship(id).map(Flight::topology_revision)
+                {
+                    return false;
+                }
+                self.proxy(id, start, end, dt);
+                let sweep = &self.sweeps[id];
+                if sweep.unloads || sweep.projected {
+                    return false;
+                }
+            }
+            let [a, b] = ids;
+            let left = &self.sweeps[a];
+            let right = &self.sweeps[b];
+            let d = start.collider(b).pos - start.collider(a).pos;
+            let sag = (right.drift - left.drift).len() * dt * 0.25;
+            let jump = left.flex_jump + right.flex_jump;
+            for x in &self.solids[left.solids.clone()] {
+                for y in &self.solids[right.solids.clone()] {
+                    let delta = d + (y.center - x.center);
+                    let v = y.path.velocity - x.path.velocity;
+                    let error = sag + x.sag + y.sag + jump;
+                    if x.overlaps(y, delta, v, dt, error) {
+                        // Two parallel stacks may be clear on a diagonal
+                        // even if all three world axes overlap.
+                        let travel = (v.len() + x.rotation_speed + y.rotation_speed) * dt + error;
+                        if !x.path.piece.bounds_separate(y.path.piece, delta, travel) {
+                            return false;
+                        }
+                    }
+                }
+            }
+        }
+        true
     }
 
     // Bound the two active trajectories for up to one control tick.
@@ -763,7 +865,7 @@ impl Workspace {
             let Some(plan) = pulse.plan(world, &face, h) else {
                 return false;
             };
-            if let Some(guard) = guard {
+            let check = if let Some(guard) = guard {
                 if guard
                     .pilot
                     .as_ref()
@@ -776,11 +878,18 @@ impl Workspace {
                         return false;
                     }
                 }
-            } else if !self.isolated(world, &pulse, &plan, h) {
-                return false;
-            }
+                false
+            } else {
+                match self.neighbours(world, &pulse, &plan, h) {
+                    Neighbours::Blocked => return false,
+                    Neighbours::Clear => false,
+                    Neighbours::Check => true,
+                }
+            };
             let mut trial = self.snapshot(world);
-            if !pulse.advance(&mut trial, end, &plan, self.reserved.is_some()) {
+            if !pulse.advance(&mut trial, end, &plan, self.reserved.is_some())
+                || check && !self.clear_pass(world, &trial, &pulse)
+            {
                 self.trial = Some(trial);
                 return false;
             }

@@ -145,6 +145,10 @@ Models 41 and 42 refine the [support interval on a wall](../../tracker/23.md#a-s
 
 Models 43 and 44 propagate [pressure through contacts](../../tracker/20.md#pressure-through-touching-passive-parts) which previously carried no load. The command streams and 22 mission contact groups match `fa36ee7`.
 
+### Pressure beside a passing column
+
+Models 45 and 46 use swept hull bounds when a nearby coasting ship overlaps the broad phase of a finite contact. A third possible strike still returns control to the impulse solver. Models 43 and 44 have their own save directories. The five recordings keep their commands, times and contact groups. Only the version and checksum bytes changed.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through
