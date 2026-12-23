@@ -2084,13 +2084,26 @@ impl Workspace {
                         x.approach(y, [dt, sag, travel], previous, initial)
                     };
                     let mut links = None;
+                    let mut curved = || {
+                        links
+                            .insert(swing::Pair::new([x, y], [&av, &bv], end, ids, dt, turns))
+                            .first([dt, earliest], prior, initial, finish)
+                    };
                     let candidate = match approach {
                         SweepPlan::Clear => continue,
-                        SweepPlan::Curved => links
-                            .insert(swing::Pair::new([x, y], [&av, &bv], end, ids, dt, turns))
-                            .first([dt, earliest], prior, initial, finish),
+                        SweepPlan::Curved => curved(),
                         SweepPlan::Uniform(pair) => {
-                            first_contact(&pair, [dt, earliest], slow, prior, initial, finish)
+                            // At a loaded rim the trial chord can be closing
+                            // while the actual surfaces are peeling apart.
+                            // Resolve that pair on the curved path before
+                            // making every body retry a shorter interval.
+                            match first_contact(&pair, [dt, earliest], slow, prior, initial, finish)
+                            {
+                                Cast::Unresolved(0.) if dt < SHORT_IMPACT && prior().is_some() => {
+                                    curved()
+                                }
+                                hit => hit,
+                            }
                         }
                     };
                     let mut hit = match candidate {

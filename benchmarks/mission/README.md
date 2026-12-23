@@ -173,6 +173,10 @@ Models 55 and 56 carry a verified narrow gap into the endpoint constraint for a 
 
 Models 57 and 58 include interior turns of a vibrating attachment on a coasting assembly. The five input streams and both controlled contact groups are unchanged. The two last Lune fragments (3 and 5) now produce 50 contact records instead of 16. The eight preceding fragment records retain their body pairs. Total dissipation across all lunar contacts went from 3,570,885 to 3,569,648 J. The flight settles at tick 1,289,306 with a touchdown speed of 1.500019 m/s and 48.01% fuel.
 
+### Curved retry at a loaded rim
+
+Models 59 and 60 use the curved sweep on a short loaded chord that cannot resolve its first instant. This can change later collisions in a breakup. All five recordings kept the same commands and all 57 contact groups matched the previous build.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through

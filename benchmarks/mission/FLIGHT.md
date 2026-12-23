@@ -10,16 +10,16 @@ before a load completes cancels that request.
 Loading restores the fleet and any walk or spacewalk in progress.
 **Revert to Start** retries from the loaded state. **Revert to VAB**
 leaves the current bay design and the previously parked world intact.
-The manual flight slot lives in `~/Library/Application Support/Astral Explorers/Flight/v6/model57`.
+The manual flight slot lives in `~/Library/Application Support/Astral Explorers/Flight/v6/model59`.
 
-A coasting attachment can strike another body between two clear poses. This build uses separate
+A loaded contact can retry an unresolved chord on the curved path of the two solids. This build uses separate
 flight and world directories for the new physics models. Older saves
 remain in their original directories and cannot be loaded by this build.
 
 ## Solo world
 
 **Return to Space Center** publishes the current suspended fleet in
-`~/Library/Application Support/Astral Explorers/World/model57`. The game restores
+`~/Library/Application Support/Astral Explorers/World/model59`. The game restores
 this world on startup. A new launch or pilot change runs on a copy.
 Returning to the center commits the copy, including changes to other
 ships. A deletion or cull in the tracking station commits immediately
