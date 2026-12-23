@@ -993,21 +993,25 @@ impl Account {
         i
     }
 
-    // Prescribed moving supports participate through *relative* work.
-    // A ground row is private to its moving body, so unrelated impacts
-    // on the same planet cannot subsidize one another.
-    fn settle(rows: &mut [Constraint], motion: &[Motion], accounts: &mut Vec<Self>) {
+    fn connect(rows: &[Constraint], count: usize, accounts: &mut Vec<Self>) {
         accounts.clear();
-        accounts.extend((0..motion.len()).map(|i| Self {
+        accounts.extend((0..count).map(|i| Self {
             parent: i,
             ..Self::default()
         }));
-        for c in rows.iter() {
+        for c in rows {
             let [a, b] = c.ids.map(|i| Self::root(accounts, i));
             if a != b {
                 accounts[a.max(b)].parent = a.min(b);
             }
         }
+    }
+
+    // Prescribed moving supports participate through *relative* work.
+    // A ground row is private to its moving body, so unrelated impacts
+    // on the same planet cannot subsidize one another.
+    fn settle(rows: &mut [Constraint], motion: &[Motion], accounts: &mut Vec<Self>) {
+        Self::connect(rows, motion.len(), accounts);
         for c in rows.iter_mut() {
             let root = Self::root(accounts, c.ids[0]);
             let mid = c.mean_for_work(motion);
@@ -1807,9 +1811,17 @@ impl Workspace {
     // solve. A fresh static cast keeps the wider neighbour band out.
     fn simultaneous(&mut self, start: &Flight, end: &Flight, dt: f64) -> bool {
         self.contacts.clear();
+        self.touching(start, end, dt, 0)
+    }
+
+    // Append the contacts at one pose. The two existing runs of rows
+    // contain the direct casts and surviving supports respectively.
+    // Keep their original impact times and witnesses.
+    fn touching(&mut self, start: &Flight, end: &Flight, dt: f64, direct: usize) -> bool {
+        let known = self.contacts.len();
         // first() already witnessed a closing contact on a positive span.
         // A snapshot needs its own witness at the current pose.
-        let mut closing = dt > 0.;
+        let mut closing = dt > 0. || known != 0;
         for i in 0..self.pairs.len() {
             let ids = self.pairs[i];
             let [a, b] = ids;
@@ -1823,6 +1835,16 @@ impl Workspace {
                         || x.path.piece.bounds_separate(y.path.piece, d, 0.)
                     {
                         continue;
+                    }
+                    if known > 0 {
+                        let key = (ids, [x.feature, y.feature]);
+                        let found = |rows: &[Constraint]| {
+                            rows.binary_search_by_key(&key, |c| (c.ids, c.features))
+                                .is_ok()
+                        };
+                        if found(&self.contacts[..direct]) || found(&self.contacts[direct..known]) {
+                            continue;
+                        }
                     }
                     self.stats.casts += 1;
                     if let Cast::Hit(hit) = encounter::sweep(x.path, y.path, 0.) {
@@ -2189,6 +2211,32 @@ impl Workspace {
                     features: p.features,
                     ..Constraint::new(p.ids, [i, j], point)
                 }));
+        }
+        // The first hit can load a neighbour that was touching but
+        // exerted no pressure. A correction against only the direct
+        // pair would drive it into the next part of a jammed stack.
+        // Include just the touching components reached by this hit.
+        let known = self.contacts.len();
+        self.reset_proxies(world);
+        self.touching(world, world, 0., new);
+        if self.contacts.len() == known {
+            return;
+        }
+        Account::connect(&self.contacts, self.frames.len(), &mut self.accounts);
+        for c in &self.contacts[..new] {
+            self.frames[Account::root(&mut self.accounts, c.ids[0])].involved = true;
+        }
+        self.contacts
+            .retain(|c| self.frames[Account::root(&mut self.accounts, c.ids[0])].involved);
+
+        // A different face of a carried pair can be among the new
+        // witnesses. Keep impulses and events grouped by body pair.
+        if self.contacts[known..].iter().any(|c| {
+            self.contacts[new..known]
+                .binary_search_by_key(&c.ids, |r| r.ids)
+                .is_ok()
+        }) {
+            self.contacts[new..].sort_unstable_by_key(|c| c.ids);
         }
     }
 
@@ -3660,6 +3708,34 @@ mod tests {
                 k = k - (v.pos - r).cross(v.vel * v.props.mass);
             }
             assert!((p - q).len() < 1e-7 && (l - k).len() < 1e-7 && after <= e);
+        }
+        // Only the middle seam carried load previously. A second
+        // stationary tank touches its far side without carrying load.
+        // A separate touching pair must stay out of this solve.
+        let mut chain = f.clone();
+        for i in [-2., 5., 6.] {
+            let mut piece = chain.debris[1].clone();
+            piece.pos = origin + offset * i;
+            chain.debris.push(piece);
+        }
+        let mut recent = Workspace::default();
+        recent.loaded.push(contact.into());
+        recent.stats.trials = 8;
+        recent.candidates(&chain, CONTROL_DT);
+        recent.reset_proxies(&chain);
+        assert!(recent.simultaneous(&chain, &chain, 0.));
+        for pair in [[0, 1], [0, 2], [2, 3], [4, 5]] {
+            assert!(recent.contacts.iter().any(|c| c.ids == pair), "{pair:?}");
+        }
+        recent.contacts.retain(|c| c.ids == [0, 1]);
+        let at_rest = [chain.debris[3].pos, chain.debris[4].pos];
+        let (before, _, energy) = conserved(&chain, origin);
+        recent.resolve(&mut chain, 0.0005, true);
+        let (after, _, remaining) = conserved(&chain, origin);
+        assert!((after - before).len() < 1e-7 && remaining <= energy);
+        assert!(chain.debris[2].vel.x < -0.05);
+        for (body, pos) in chain.debris[3..].iter().zip(at_rest) {
+            assert_eq!((body.pos, body.vel), (pos, Vec3::ZERO));
         }
         w.resolve(&mut f, 0., false);
         assert!(f.debris[1].vel.x < -0.05);

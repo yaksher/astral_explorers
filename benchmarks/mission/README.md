@@ -141,6 +141,10 @@ Models 39 and 40 use the [folded rail thickness](../../tracker/21.md#radial-sepa
 
 Models 41 and 42 refine the [support interval on a wall](../../tracker/23.md#a-spinning-booster-against-the-hangar) during fast rotation. All five command streams and the 22 contact groups match `1f92b12`.
 
+### Pressure through touching passive parts
+
+Models 43 and 44 propagate [pressure through contacts](../../tracker/20.md#pressure-through-touching-passive-parts) which previously carried no load. The command streams and 22 mission contact groups match `fa36ee7`.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through
