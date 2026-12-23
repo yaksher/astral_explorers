@@ -1302,6 +1302,20 @@ impl Structure {
         cuts
     }
 
+    /// Resolve the original fitting in the pre-cut physical layout.
+    /// A passive cut upstream of the launcher must never fire it.
+    pub fn ejector_host(&self, row: usize, slot: usize) -> Option<usize> {
+        let stack = &self.stacks[row];
+        let id = stack.members[slot].id;
+        let joint = stack.joints.iter().find(|j| j.id == id)?;
+        (joint.release == Some((row - 1) as u8) && self.damage[id] < 1. && !self.jammed(row, slot))
+            .then_some(if joint.reversed {
+                joint.child
+            } else {
+                joint.parent
+            })
+    }
+
     pub fn failed_release(&self, row: usize) -> Release {
         let from = &self.stacks[row];
         let mut cuts = Release::partition(from, &self.history, |j| self.damage[j.id] >= 1.);

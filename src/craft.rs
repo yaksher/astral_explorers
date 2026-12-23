@@ -81,7 +81,8 @@ impl Ring {
         self.stack.len() + usize::from(self.rail.is_some())
     }
     fn drops(&self) -> bool {
-        self.rail.is_some() && !self.stack.is_empty()
+        self.rail
+            .is_some_and(|rail| !self.stack.is_empty() || rail.spec().ejection_energy > 0.)
     }
 }
 

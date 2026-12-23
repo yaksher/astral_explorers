@@ -303,6 +303,16 @@ fn part(g: &mut Canvas, spec: &Spec, w: f32, h: f32) {
             band(g, 0., y, top, 0.10, DARK);
             clamp(g, y + h - 0.11, w);
         }
+        Profile::Rail if spec.ejection_energy > 0. => {
+            g.fill(rect(-0.5 * w, y, w, h), JOINT);
+            g.fill(
+                rect(-0.38 * w, y + h * 0.07, w * 0.76, h * 0.86),
+                0xe74b35ff,
+            );
+            for t in [0.18, 0.82] {
+                g.fill(rect(-0.5 * w, y + h * (t - 0.045), w, h * 0.09), SHELL);
+            }
+        }
         Profile::Rail => {
             g.fill(rect(-w * 0.5, y, w, h), DARK);
             g.fill(rect(-0.21, y + 0.40, 0.42, 0.80), JOINT);

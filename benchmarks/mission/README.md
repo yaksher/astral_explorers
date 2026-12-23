@@ -262,3 +262,12 @@ There is no matching CPU sample for that outlier. These runs measure
 simulation only. [Frame timing through recorded flight events](FRAMES.md)
 covers rendering and presentation. Coordinate-invariance tests and a
 parallel solve within one encounter remain separate checks.
+
+## Kite catalogue update
+
+Compare the five recordings with `8f15525`. Only the part catalogue stamp
+(bytes 24–27, zero based) and final checksums changed. Both input schedules
+and contact logs are unchanged. The new ejection behavior requires a
+positive rail charge. The existing designs have none. Run `cargo test
+--frozen --lib t06_impactor` for firing, recoil, midpoint interception and
+recording through ignition and a later activation.

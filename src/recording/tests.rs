@@ -82,6 +82,37 @@ fn restore(live: &Session) -> Session {
 }
 
 #[test]
+fn t06_impactor_round_trip_at_ignition_and_later_stage() {
+    let mut craft = Craft::decode("KSP7 0 AaBa").unwrap();
+    let slot = craft
+        .attach(
+            crate::craft::Part::from_code(b'K'.into()).unwrap(),
+            1,
+            90,
+            0,
+            1,
+        )
+        .unwrap();
+    for row in [0, 1] {
+        let mut live = Session::new(
+            craft.assign_stage(slot, row).unwrap(),
+            Start::Orbit(Body::Vale),
+        )
+        .unwrap();
+        assert_eq!(live.run().sim.debris().len(), row);
+        live.command(Command::Stage);
+        live.tick();
+        let mut copy = restore(&live);
+        copy.command(Command::Stage);
+        copy.tick();
+        let f = &copy.run().sim;
+        assert_eq!(f.debris().len(), 1);
+        assert!((f.debris()[0].vel - f.vel).len() > 400.);
+        restore(&copy);
+    }
+}
+
+#[test]
 fn t09_record_at_the_control_boundary_and_continue_after_a_cut() {
     let mut live = Session::new(Craft::default(), Start::Pad).unwrap();
     live.command(Command::Suspend(true));

@@ -941,6 +941,21 @@ fn generate(
             Profile::Tank { banded } => b.tank(r, h, banded),
             Profile::Separator => b.stack_decoupler(r, h),
             Profile::Adapter { top_width } => b.adapter(top_width * 0.5, r, h),
+            Profile::Rail if spec.ejection_energy > 0. => {
+                // The red face points along the launch axis (+Z).
+                let d = spec.mount_depth;
+                b.block(0., h * 0.5, -0.05 * d, [spec.width, h, d * 0.9], INK);
+                b.block(
+                    0.,
+                    h * 0.5,
+                    0.45 * d,
+                    [spec.width * 0.76, h * 0.86, 0.1 * d],
+                    0xe74b35ff,
+                );
+                for y in [0.18, 0.82] {
+                    b.block(0., h * y, 0., [spec.width, h * 0.09, d], HULL);
+                }
+            }
             Profile::Rail => b.radial_decoupler(spec.width, h),
             Profile::Module { radial } => {
                 if spec.chute_area > 0. && radial {

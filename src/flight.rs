@@ -1574,13 +1574,13 @@ impl Flight {
         let mut origin = None;
         if self.layout.pad.is_some() {
             let center = self.geometry(self.airframe.properties(&self.stages)).1;
-            origin = Some(self.pos - self.attitude.basis.world(center));
             let cuts = self.structure.stage_release(self.stages.len());
             self.release_debris(&cuts, self.airframe.properties(&self.stages));
+            origin = Some((self.pos - self.attitude.basis.world(center), cuts));
         }
         self.refit_gear();
         self.status = Status::Flying;
-        if let Some(origin) = origin {
+        if let Some((origin, cuts)) = origin {
             let after = self.airframe.properties(&self.stages);
             let start = self.pos;
             self.pos = origin + self.attitude.basis.world(after.center);
@@ -1595,6 +1595,7 @@ impl Flight {
                     .world(self.attitude.omega(after.inertia));
                 self.vel = self.vel + spin.cross(self.pos - start);
             }
+            self.eject(&cuts);
         } else if self.ground.on_pad() {
             self.seat_on_pad();
         }
@@ -1657,6 +1658,7 @@ impl Flight {
         self.topology += 1;
         self.ground.cut(&self.structure, self.stages.len());
         self.after_cut(before, seated, retained);
+        self.eject(&cuts);
         self.check_control();
         if released.cut_throttle {
             self.throttle = 0.;

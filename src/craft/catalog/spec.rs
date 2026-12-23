@@ -135,6 +135,9 @@ pub struct Spec {
     pub side_cd: f64,
     #[serde(default)]
     pub chute_area: f64,
+    /// Single-use charge in joules. Only a staged rail can eject its own mass.
+    #[serde(default)]
+    pub ejection_energy: f64,
     #[serde(default)]
     pub deploy_altitude: f64,
     #[serde(default)]
@@ -251,6 +254,7 @@ impl Spec {
             ("wheel_drain", self.wheel_drain),
             ("torque", self.torque),
             ("roll_torque", self.roll_torque),
+            ("ejection_energy", self.ejection_energy),
             ("chute_area", self.chute_area),
             ("deploy_altitude", self.deploy_altitude),
             ("min_pressure", self.min_pressure),
@@ -365,6 +369,10 @@ impl Spec {
             self.chute_area == 0.
                 || self.deploy_altitude > 0. && matches!(self.profile, Module { .. }),
             "chute_area requires a module with positive deploy_altitude",
+        )?;
+        require(
+            self.ejection_energy == 0. || matches!(self.profile, Rail),
+            "ejection_energy requires a rail",
         )?;
         self.stageable = self.chute_area > 0.
             || matches!(
@@ -562,6 +570,7 @@ mod tests {
             ("charge = 3\ncapacity = 2", "charge"),
             ("torque = 10", "wheel_drain"),
             ("chute_area = 1", "deploy_altitude"),
+            ("ejection_energy = 1", "ejection_energy"),
             ("crew = 2\nprobe = true", "probe"),
         ] {
             let error = parse(module, &format!("code = 1\n{extra}")).unwrap_err();

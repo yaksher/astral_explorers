@@ -113,6 +113,12 @@ Open **Utility** and add **Cirrus** above Aster or attach a pair of **Nimbus** p
 
 Run `cargo run --locked -- --capture target/cirrus.png chute 8` for an eight-second view of the 480 m drop test. The trajectory preview holds the current opening fixed.
 
+## Fire an impactor
+
+Mount a **Kite** from **Utility** on a tank wall. Aim its red face toward the target. Use the staging list to choose when to fire. To try it in orbit, build a capsule and tank with one Kite, leave its icon in stage 0 and press **I**. **Space** fires it once. Watch the carrier drift and turn from recoil. Repeat with two opposite mounts on the same stage to cancel that motion.
+
+The Kite itself leaves the ship. A bare 16 kg Kite moves at about 500 m/s relative to a heavy carrier. Extra payload on its outer node travels with it and reduces that speed. The released assembly keeps flying, can hit a target or the carrier and remains in the fleet. A stage dropped before its Kite fires carries the unfired part away.
+
 ## Try a design in orbit
 
 Click **Jets** in the bay to load an editable maneuvering vehicle. **Z** restores your previous design. Choose **Orbit** or press **I** on any assembled craft to start prograde in a circular orbit 100 km above Vale. The first staging row fires, including solid boosters and separators. Liquid throttle starts closed, SAS damps rotation and fitted reaction jets are armed.
@@ -453,6 +459,8 @@ isp_curve = [[0, 330], [1, 260]]
 ```
 
 Each key holds pressure in atmospheres and Isp in seconds. Append incoming and outgoing slopes in seconds per atmosphere to specify both tangents. The game interpolates with cubic Hermite curves, estimates missing slopes from neighboring keys and holds the last rating above the final pressure. A single `isp` gives constant performance. With only `isp` and `isp_sea_level`, performance varies linearly between the two. The built-in motors use authored ratings. The importer reads the full `atmosphereCurve` from each supported engine.
+
+On a rail, `ejection_energy` sets the one-use charge in joules. Leave it at zero for passive separation. The simulation reserves 0.25% at each end for structural response and shares the rest across the motion and rotation of all bodies in that activation. Any unused structural credit dissipates.
 
 Set `flex` to change how far this part's shell deforms under the same force or torque. The value must be finite and positive. All stock parts use the default of `1.0`. With `0.8`, the shell contributes 20% less elastic motion in compression, shear, bending and twist. Width and length still matter. The neighboring part and the fitting contribute their own motion. This setting leaves yield and impact ratings unchanged, although greater travel can reach a deflection limit sooner. The assembly step bakes each part's contribution into its connections.
 

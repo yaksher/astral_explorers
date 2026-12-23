@@ -301,6 +301,20 @@ chute_area = 210
 deploy_altitude = 1000
 min_pressure = 0.04
 
+[[parts]]
+name = "Impactor"
+code = "K"
+category = "utility"
+profile = { shape = "rail" }
+height = 1.2
+width = 0.56
+dry = 16
+impact = 36_000
+ejection_energy = 2_000_000
+label = "Kite"
+title = "Kite impactor"
+kind = "Stage to fire outwards"
+
 # Test-only fixtures exercise additional shapes and non-ASCII save codes.
 
 # Match the T-22 envelope and mass for the reversing-spin contact oracle.
