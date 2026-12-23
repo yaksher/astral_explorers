@@ -2,6 +2,7 @@
 //! uses the full field. A renderer can omit bands smaller than its sample grid.
 use crate::flight::{Body, TerrainStyle, Vec3};
 mod edits;
+mod vale;
 mod worlds;
 pub use edits::{Changes, EditError, Terrain};
 
@@ -73,6 +74,9 @@ impl Terrain {
                 floor: 0.,
             };
         }
+        if body == Body::Vale && self.revision() == 0 {
+            return vale::levels(fixed);
+        }
         let s = self.point(body, fixed);
         Levels {
             height: s.height,
@@ -118,6 +122,9 @@ impl Terrain {
         }
         .normalized();
         let north = up.cross(east);
+        if body == Body::Vale && self.revision() == 0 {
+            return vale::normal(up, ground, time, east, north);
+        }
         let sample = |p: Vec3| self.surface(body, p.normalized(), time).floor(body);
         let slope = |dir| (sample(ground + dir) - sample(ground - dir)) * 0.5;
         (up - east * slope(east) - north * slope(north)).normalized()
@@ -169,7 +176,7 @@ fn point(body: Body, unit: Vec3) -> Surface {
 pub fn sample(body: Body, unit: Vec3, spacing: f64) -> Surface {
     let p = unit * body.radius();
     match body.style() {
-        TerrainStyle::Vale => vale(p, spacing),
+        TerrainStyle::Vale => vale::sample(p, spacing),
         TerrainStyle::Lune => lune::<false>(p, unit, spacing),
         _ => worlds::sample(body, unit, spacing),
     }
@@ -240,10 +247,6 @@ const HILLS: [(f64, f64, u32); 6] = [
     (41., 0.95, 47),
 ];
 
-fn coastline(p: Vec3) -> f64 {
-    noise(p, 215000., 42) + 0.48 * noise(p, 87000., 38) + 0.24 * noise(p, 35000., 91) - 0.14
-}
-
 /// A zero crossing of the noise field is a corner of its absolute
 /// value. Most candidates near a contact are smooth. Refine only
 /// inconclusive bands, keeping the common query on the value path.
@@ -275,7 +278,7 @@ fn corner(p: Vec3, scale: f64, seed: u32, reach: f64, n: f64) -> f64 {
 pub(crate) fn vale_bounds(fixed: Vec3, reach: f64) -> (f64, f64) {
     let p = fixed * Body::Vale.radius();
     let site = (p - Vec3::Y * Body::Vale.radius()).len();
-    let coast = coastline(p);
+    let coast = vale::coastline(p);
     let plain = 0.42 - site / 68000.;
     // The two coast branches differ at a rate below 0.00011/m.
     let mut rate = if (coast - plain).abs() <= 0.00011 * reach {
@@ -336,39 +339,6 @@ pub(crate) fn smooth_stencil(mid: Vec3, travel: f64, floor: Option<f64>) -> bool
     [p, p + east, p - east, p + north, p - north]
         .into_iter()
         .all(|point| vale_bounds(point.normalized(), reach).0 == 0.)
-}
-
-fn vale(p: Vec3, spacing: f64) -> Surface {
-    let site = (p - Vec3::Y * Body::Vale.radius()).len();
-    let mut coast = coastline(p);
-    // Keep the spaceport on a coastal plain with a level concrete apron.
-    coast = coast.max(0.42 - site / 68000.);
-    let mut hills = 0.;
-    for (scale, amplitude, seed) in HILLS {
-        if spacing >= scale {
-            break;
-        }
-        let n = noise(p, scale, seed);
-        let weight = 1. - smooth(0.33 * scale, scale, spacing);
-        coast += weight * n * (scale / 120000.);
-        hills += weight * amplitude * (0.44 - n.abs());
-    }
-    let ridges = 1. - noise(p, 39000., 16).abs();
-    let relief = (440. + hills * 2.1 + 1470. * ridges.powi(4)).max(55.);
-    let land = smooth(0., 0.68, coast);
-    // Blend out into the surrounding hills gradually. The pad is flat,
-    // but a low valley can run all the way to the apron.
-    let plateau = smooth(APRON, 10200. - 3900. * noise(p, 3400., 257), site);
-    let height = (land * relief * plateau).min(MAX_HEIGHT);
-    Surface {
-        height,
-        material: if coast < 0. {
-            coast * 1600.
-        } else {
-            height + 32.
-        },
-        biome: climate(p),
-    }
 }
 
 // Jitter sites in space and project those near the shell onto it. A crater
@@ -658,6 +628,21 @@ mod tests {
                     let s = terrain.surface(b, up, t);
                     let levels = terrain.levels(b, up, t);
                     assert_eq!((levels.height, levels.floor), (s.height, s.floor(b)));
+                }
+            }
+            // Step across a 41 m band edge and across the rotation
+            // seam. The distant edit forces four scalar slope samples.
+            for x in [-451.0000005, -451., -450.9999995, 451., 2312.5, 140115.] {
+                for z in [0., -327.8, 503_000.] {
+                    let y = (b.radius().powi(2) - x * x - z * z).sqrt();
+                    let up = b.rotation().carry(Vec3::new(x, y, z).normalized(), t);
+                    let levels = clean.levels(b, up, t);
+                    assert_eq!(levels, reference.levels(b, up, t));
+                    let ground = up * (b.radius() + levels.floor);
+                    assert_eq!(
+                        clean.normal(b, up, ground, t),
+                        reference.normal(b, up, ground, t)
+                    );
                 }
             }
             let wet = cut.levels(b, b.rotation().carry(at(296.), t), t);

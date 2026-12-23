@@ -870,3 +870,21 @@ The gain is concentrated in long skids. At release 100, tick 544 repeated 549 fu
 The full `--cpu --range 1 894` sweep ran 3,576 histories in 127.80 s thread CPU against 128.28 s in the two corresponding baseline batches. Two ticks exceeded 5 ms on either clock. At release 101 with thrust and steering, tick 364 took 5.51 ms, with 79 trials and 1,346 shape casts. At 326 with steering and no thrust, tick 730 took 6.79 ms, with 79 trials and 1,688 casts. Instrumentation counted 46 and 24 follow-up contact solves at zero elapsed time respectively. Several involved real high closing speeds after pieces rotated. Changing precision after overlap or extending support through other bodies produced different crash trajectories and slower peaks elsewhere, so both experiments were dropped.
 
 For a state comparison, run both versions with `--trace --range 1 894`. All 3,218,400 tick digests matched, checked in 20-release batches.
+
+## Terrain samples under spinning debris
+
+Release 10 with power and steering spends much of tick 602 following rotating parts a few millimetres above the ground beyond Vale’s apron. Timing the ground sweep showed repeated evaluations of the same lattice. Each slope needs four heights. Each height includes eleven noise bands, eight corners per band, plus the material and climate work in a visual sample.
+
+On unedited Vale, evaluate just the floor and height. Share corner values between the four points only where all eleven cells overlap. Leave a micrometre guard on each face. Crossings use ordinary scalar noise. The renderer and the contact path share the relief formula. The physics thread can also reuse the last few exact samples, after comparing their full coordinates and, for a normal, epoch and up vector. No grid rounding, altered collision tolerance or lower level of detail enters physics.
+
+Build `wreck_perf` in release mode for this revision and `2f594f1`. On M3 Max, alternate which binary runs first, five times, with `--cpu 10`, `--cpu 326` and `--cpu --scale 60`. These are the median worst physics thread times in milliseconds per group.
+
+| Release | Before | After | After, min–max |
+| --- | ---: | ---: | ---: |
+| 10 | 7.044 | 5.013 | 4.860–5.125 |
+| 326 | 5.060 | 4.907 | 4.807–4.996 |
+| 60, scale sweep | 4.772 | 4.760 | 4.748–4.904 |
+
+Median total CPU for those 32 histories fell from 3.721 to 3.525 s. The standard `--cpu --all` and `--cpu --scale 60` batch went from 12.972 to 12.455 s across 168 histories, with a 4.931 ms peak on each clock. The repeats show why a single run below 5 ms is insufficient.
+
+Across 3,576 histories (`--cpu --range 1 894`), total thread CPU went from 129.28 to 127.07 s. Only tick 602 of release 10 exceeded 5 ms, at 5.008 ms on both clocks. Hit counts, debris counts, simulation time and maximum trials agreed in every history. Compare the binaries with `--trace --range 1 894` in 20-release batches. All 3,218,400 digests matched. The standard sweep’s 3,941 energy rows also matched byte for byte.
