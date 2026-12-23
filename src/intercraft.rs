@@ -847,6 +847,11 @@ impl Constraint {
         };
 
         let vn = relative(motion).dot(n);
+        // Normal compliance is positive even at a mode limit.
+        // An unloaded, separating row cannot generate friction.
+        if vn >= self.rebound && self.push == 0. && self.slide == Vec3::ZERO {
+            return true;
+        }
         let step = if RIGID {
             (self.rebound - vn) * self.normal_mass
         } else {
@@ -854,9 +859,6 @@ impl Constraint {
         };
         let push = (self.push + step).max(0.);
         let mut dp = push - self.push;
-        if RIGID && push == 0. && self.push == 0. && self.slide == Vec3::ZERO {
-            return true;
-        }
         apply(motion, n * dp);
         let slide = friction(
             self.slide,
@@ -1060,7 +1062,15 @@ fn iterate<const POSITION: bool>(
                 c.push = push;
                 quiet &= change.abs() <= 1e-8 * c.normal_mass;
             } else {
-                quiet &= c.project::<false>(motion);
+                let [a, b] = c.ids;
+                quiet &= if !motion[a].mode.active()
+                    && !motion[b].mode.active()
+                    && c.drive == Vec3::ZERO
+                {
+                    c.project_rigid(motion)
+                } else {
+                    c.project::<false>(motion)
+                };
             }
         }
         if quiet {

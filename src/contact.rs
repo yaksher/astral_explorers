@@ -1409,16 +1409,26 @@ impl Motion {
             }
             self.apply(p.arm, p.axis, p.normal * p.push + p.friction);
         }
+        // The vibration field is fixed for the whole solve. Its
+        // amplitude can saturate, but an absent mode cannot appear.
+        if self.mode.active() {
+            self.iterate_support::<false>(points, speed);
+        } else {
+            self.iterate_support::<true>(points, speed);
+        }
+        self
+    }
+
+    fn iterate_support<const RIGID: bool>(&mut self, points: &mut [Point], speed: f64) {
         for _ in 0..24 {
             let mut quiet = true;
             for p in points.iter_mut() {
-                quiet &= self.project(p, p.drive * speed);
+                quiet &= self.project::<RIGID>(p, p.drive * speed);
             }
             if quiet {
                 break;
             }
         }
-        self
     }
 
     fn point(&self, arm: Vec3, normal: Vec3, feature: &Feature, axis: Vec3, drive: Vec3) -> Point {
@@ -1446,27 +1456,46 @@ impl Motion {
             separating: vn > 1e-7,
         }
     }
-    fn project(&mut self, p: &mut Point, drive: Vec3) -> bool {
-        let normal_speed = (self.at(p.arm, p.axis) + drive).dot(p.normal);
-        let step = normal_step(
-            p.rebound - normal_speed,
-            p.normal_mass,
-            [(self.mode, p.axis.dot(p.normal))],
-        );
+    fn project<const RIGID: bool>(&mut self, p: &mut Point, drive: Vec3) -> bool {
+        let velocity = |m: &Self| {
+            if RIGID {
+                m.vel + m.spin.cross(p.arm) + drive
+            } else {
+                m.at(p.arm, p.axis) + drive
+            }
+        };
+        let apply = |m: &mut Self, impulse| {
+            if RIGID {
+                m.apply_rigid(p.arm, impulse);
+            } else {
+                m.apply(p.arm, p.axis, impulse);
+            }
+        };
+        let error = p.rebound - velocity(self).dot(p.normal);
+        // A free point moving apart has no normal correction or
+        // friction budget. A warm impulse must still be taken back.
+        if error <= 0. && p.push == 0. && p.friction == Vec3::ZERO {
+            return true;
+        }
+        let step = if RIGID {
+            error * p.normal_mass
+        } else {
+            normal_step(error, p.normal_mass, [(self.mode, p.axis.dot(p.normal))])
+        };
         let push = (p.push + step).max(0.);
         let dp = push - p.push;
-        self.apply(p.arm, p.axis, p.normal * dp);
+        apply(self, p.normal * dp);
         p.push = push;
 
         let next = friction(
             p.friction,
-            self.at(p.arm, p.axis) + drive,
+            velocity(self),
             p.normal,
             p.tangent_mass,
             p.grip * push,
         );
         let ds = next - p.friction;
-        self.apply(p.arm, p.axis, ds);
+        apply(self, ds);
         p.friction = next;
         super::impulse::settled(dp, ds, p.normal_mass, p.tangent_mass)
     }

@@ -427,3 +427,27 @@ Run `cargo run --release --locked --example wreck_perf -- --cpu 115` and repeat 
 | 90 | 154 → 65 | 8.17 → 6.36 | 330.78 → 292.62 |
 
 All 168 scenarios in `--trace --all` and `--trace --scale 60` advanced with synchronized debris. Fracture timing changed 87 crash histories. The two peak reductions do not extend to every run. Across all eight variants of releases 90 and 115, median total thread CPU rose from 997.6 to 1,019.2 ms. In particular, the unpowered straight crash at 115 now reports 106 contacts instead of 63. The five mission recordings and all 22 contact groups matched byte for byte.
+
+## Contact cost after fracture
+
+Rebuild `wreck_perf` in release mode. On macOS alternate `--cpu 90` and `--cpu 115` on both versions, reversing executable order each round. Sum `cpu_total_ms` over all eight runs before taking the median. Use `--trace` separately to compare the first differing ticks. For work counts, sum `flight.encounters.casts`, `trials` and the number of unparked pieces after each step in [the replay loop](../../examples/wreck_perf.rs). A cast checks two shapes. Many checks end with a miss.
+
+### Why the total rose
+
+The [final sweep change](#last-sweep-before-fracture) altered five histories. At `c6583e7` and `5f1f40b` the median across five rounds rose from 997.6 to 1,019.2 ms. Three unpowered variants consumed the savings in the two steered, powered crashes. The other three histories matched tick for tick. Changes in per-run medians need not sum to the median of the totals.
+
+| Release and controls | First changed tick | Shape casts before → after | Trials before → after | CPU ms before → after |
+|---|---:|---:|---:|---:|
+| 90, unpowered, straight | 510 | 2,609 → 3,618 | 1,230 → 1,201 | 90.1 → 106.9 |
+| 90, unpowered, steered | 340 | 2,838 → 5,704 | 971 → 1,077 | 100.0 → 130.4 |
+| 115, unpowered, straight | 476 | 3,782 → 4,632 | 981 → 1,217 | 90.4 → 116.9 |
+| 90, powered, steered | 321 | 23,821 → 21,006 | 2,835 → 2,411 | 330.8 → 292.6 |
+| 115, powered, steered | 345 | 8,518 → 7,197 | 1,497 → 1,384 | 143.5 → 130.3 |
+
+In the steered, unpowered release at 90, the sum of moving fragment counts over 900 steps rose from 3,579 to 4,109. Recorded impacts fell from 72 to 65. Instrumenting the period from tick 340 through 899 showed about 27 ms in ground contact and 22 ms in the intercraft velocity solver. In the straight, unpowered release at 115 the corresponding times from tick 476 were 21 and 14 ms. These timings include instrumentation.
+
+### Unloaded and rigid contacts
+
+A point already meeting its normal velocity target with zero accumulated impulse has no friction budget. It can skip both projections for that pass. Each following pass still checks it. Keep the full update for a previously loaded point so it can return the impulse. [Terrain](../../src/contact.rs) selects the rigid calculation once per support solve if the vibration field is absent. [Pairs](../../src/intercraft.rs) can use the rigid projection when neither field is active and the relative drive velocity is zero.
+
+On the expanded planetary catalogue at `43e2cff`, seven alternating M3 Max rounds reduced the median eight-run CPU time from 1,128.7 to 1,095.6 ms. All seven paired totals decreased. Across the full `--trace --all` and `--trace --scale 60` sweep all 151,200 digests were identical. The largest ticks in the steered, powered crashes at 90, 100 and 120 still exceeded 5 ms, as did the unpowered straight four-booster run at 60.
