@@ -270,10 +270,14 @@ pub(super) struct Air<'a> {
 impl Air<'_> {
     /// Force ≤ k (|inertial velocity| + offset)². Allow for the
     /// atmosphere's rotation at the top and for the outer fin strips.
-    pub fn force_bound(self, hull: f64) -> (f64, f64) {
-        let rate = Body::Vale.angular_speed().abs();
-        let offset = rate * (VALE_RADIUS + ATMOSPHERE) + (hull + 3.) * (self.omega.len() + rate);
-        (self.frame.pressure_bound(self.props), offset)
+    pub fn force_bound(self, body: Body, hull: f64) -> (f64, f64) {
+        let rate = body.angular_speed().abs();
+        let offset =
+            rate * (body.radius() + body.atmosphere()) + (hull + 3.) * (self.omega.len() + rate);
+        (
+            self.frame.pressure_bound(self.props) * (air_density(body, 0.) / 1.225),
+            offset,
+        )
     }
 
     pub(super) fn loads(
@@ -282,8 +286,8 @@ impl Air<'_> {
         layer: atmosphere::Layer,
         parts: Option<Readings<'_>>,
     ) -> Loads {
-        let v = self.basis.local(s.v - Body::Vale.surface_velocity(s.r));
-        let omega = self.omega - self.basis.local(Body::Vale.rotation().spin());
+        let v = self.basis.local(s.v - layer.body.surface_velocity(s.r));
+        let omega = self.omega - self.basis.local(layer.body.rotation().spin());
         self.frame.loads(
             self.props,
             self.gear,
@@ -297,8 +301,8 @@ impl Air<'_> {
             parts,
         )
     }
-    pub fn force(self, s: State) -> Vec3 {
-        let Some(layer) = atmosphere::Layer::at(s.r.len() - VALE_RADIUS) else {
+    pub fn force(self, body: Body, s: State) -> Vec3 {
+        let Some(layer) = atmosphere::Layer::at(body, s.r.len() - body.radius()) else {
             return Vec3::ZERO;
         };
         self.basis.world(self.loads(s, layer, None).force)
@@ -427,30 +431,29 @@ impl Attitude {
         self.stalled = 0;
         let state = arc.local;
         let body = arc.body;
-        let mut loads = if body == Body::Vale
-            && let Some(layer) = atmosphere::Layer::at(state.r.len() - VALE_RADIUS)
-        {
-            self.density = layer.density;
-            self.absorbed.fill(0.);
-            air.loads(
-                state,
-                layer,
-                Some(Readings {
-                    entry: Some(crate::airframe::Entry::new(
-                        heat,
-                        air.props,
-                        layer.density,
-                        layer.temperature,
-                    )),
-                    sites: &mut self.parts,
-                    watts: &mut self.absorbed,
-                    stalled: &mut self.stalled,
-                }),
-            )
-        } else {
-            self.density = 0.;
-            Loads::default()
-        };
+        let mut loads =
+            if let Some(layer) = atmosphere::Layer::at(body, state.r.len() - body.radius()) {
+                self.density = layer.density;
+                self.absorbed.fill(0.);
+                air.loads(
+                    state,
+                    layer,
+                    Some(Readings {
+                        entry: Some(crate::airframe::Entry::new(
+                            heat,
+                            air.props,
+                            layer.density,
+                            layer.temperature,
+                        )),
+                        sites: &mut self.parts,
+                        watts: &mut self.absorbed,
+                        stalled: &mut self.stalled,
+                    }),
+                )
+            } else {
+                self.density = 0.;
+                Loads::default()
+            };
         self.water = self.immerse(*arc, hull, terrain, air.props, air.omega, &mut loads);
         self.aero_force = self.basis.world(loads.force);
         let air_force = loads.force - self.water.map_or(Vec3::ZERO, |w| w.force);

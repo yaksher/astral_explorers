@@ -12,6 +12,14 @@ pub(super) use curve::CurvePoint;
 // as zooming from the whole Vale system.
 const MAX_DISTANCE: f64 = 20e12;
 
+fn system_extent() -> f64 {
+    Body::Solis
+        .children()
+        .iter()
+        .map(|b| b.orbit_radius() + b.radius())
+        .fold(0., f64::max)
+}
+
 #[derive(Clone, Copy)]
 struct Framing {
     center: Vec3,
@@ -27,11 +35,7 @@ impl Framing {
         closed: bool,
     ) -> Self {
         let ship = frame.position(flight.sample());
-        let primary = if flight.body == Body::Vale {
-            frame.vale
-        } else {
-            frame.lune
-        };
+        let primary = frame.center(flight.body);
         if focus == Focus::Node
             && let Some(node) = frame.node
         {
@@ -42,8 +46,8 @@ impl Framing {
         }
         if focus == Focus::System {
             return Self {
-                center: frame.vale,
-                radius: LUNE_ORBIT + LUNE_RADIUS,
+                center: frame.center(Body::Solis),
+                radius: system_extent(),
             };
         }
         if focus == Focus::Craft {
@@ -78,17 +82,13 @@ impl Framing {
             lo = Vec3::new(lo.x.min(v.x - r), lo.y.min(v.y - r), lo.z.min(v.z - r));
             hi = Vec3::new(hi.x.max(v.x + r), hi.y.max(v.y + r), hi.z.max(v.z + r));
         };
-        if let Some(entry) = frame.entry {
+        if let Some((entry, soi)) = frame.entry {
             include(primary, flight.body.radius());
-            include(entry, LUNE_SOI);
-        } else if frame.origin.body == Body::Lune {
-            let t = (flight.altitude() / (3. * LUNE_RADIUS))
-                .clamp(0., 1.)
-                .powi(2);
-            include(
-                ship.normalized() * (LUNE_RADIUS * (1. - t)),
-                LUNE_RADIUS * t,
-            );
+            include(entry, soi);
+        } else if flight.body.atmosphere() == 0. {
+            let radius = flight.body.radius();
+            let t = (flight.altitude() / (3. * radius)).clamp(0., 1.).powi(2);
+            include(ship.normalized() * (radius * (1. - t)), radius * t);
         }
         for &position in path {
             include(position, 0.);
@@ -98,11 +98,11 @@ impl Framing {
         for &position in path {
             radius = radius.max((position - center).len());
         }
-        if let Some(entry) = frame.entry {
+        if let Some((entry, soi)) = frame.entry {
             radius = radius
-                .max((entry - center).len() + LUNE_SOI)
+                .max((entry - center).len() + soi)
                 .max((primary - center).len() + flight.body.radius());
-        } else if frame.origin.body == Body::Lune {
+        } else if flight.body.atmosphere() == 0. {
             radius = radius.max((hi - lo).len() * 0.455);
         }
         Self { center, radius }
@@ -228,15 +228,19 @@ impl MapCamera {
         };
         let depth = distance / self.zoom.min(1.);
         let scale = focal * lens / depth;
-        // Escape trajectories can remain resolvable long after the system
-        // has shrunk to a point. Keep those tracks visible and interactive.
-        let overview = LUNE_ORBIT * scale < 20.
-            && std::iter::once(frame.position(f.sample()))
+        // Do not collapse the ship into a body marker if the trajectory
+        // itself remains resolved, even on an interplanetary escape.
+        let compact = |center: Vec3, limit: f64| {
+            std::iter::once(frame.position(f.sample()))
                 .chain(path.iter().copied())
                 .all(|p| {
-                    let v = p - frame.vale;
-                    v.dot(v) * scale * scale < 400.
-                });
+                    let v = p - center;
+                    v.dot(v) * scale * scale < limit * limit
+                })
+        };
+        let overview = system_extent() * scale < 20. && compact(frame.center(Body::Solis), 20.);
+        let show_paths =
+            !overview && (f.body.radius() * scale >= 8. || !compact(frame.center(f.body), 8.));
         Projection {
             origin: frame.origin,
             right,
@@ -249,6 +253,7 @@ impl MapCamera {
             center: (area.cx(), area.cy()),
             scale,
             overview,
+            show_paths,
         }
     }
 }
@@ -265,17 +270,17 @@ pub(super) struct Projection {
     center: Point,
     pub(super) scale: f64,
     overview: bool,
+    pub(super) show_paths: bool,
 }
 impl Projection {
-    /// Individual nodes, the ship and the two bodies would overlap at this
-    /// scale. Draw and hit-test the system as one object.
+    /// Beyond the outermost orbit, draw and hit-test the system as one object.
     pub(super) fn overview(&self) -> bool {
         self.overview
     }
     /// The orbits are now sub-symbol. Measure ranges in the screen-parallel
-    /// plane through Vale. These are ruler ticks, independent of orbital tilt.
-    pub(super) fn draw_overview(&self, g: &mut Canvas, vale: Vec3) -> bool {
-        let v = self.view_point(vale);
+    /// plane through the star. These are ruler ticks, independent of orbital tilt.
+    pub(super) fn draw_overview(&self, g: &mut Canvas, star: Vec3) -> bool {
+        let v = self.view_point(star);
         if v.z < self.near {
             return false;
         }
@@ -316,7 +321,7 @@ impl Projection {
         g.ring(x, y, 11., 1.6, color);
         g.circle(x, y, 5., color);
         g.rounded(rect(x - 50., y + 20., 100., 22.), 4., DARK);
-        g.center(x, y + 23., 13., color, BOLD, "VALE / LUNE");
+        g.center(x, y + 23., 13., color, BOLD, "SOLIS");
         g.clicked(target)
     }
     pub(super) fn view_point(&self, p: Vec3) -> Vec3 {
@@ -344,22 +349,29 @@ impl Projection {
         if g.i.dt > 0. {
             g.f.terrain.stream_map();
         }
-        g.f.terrain.draw_system(
-            flight.terrain(),
-            [self.eye - frame.vale, self.eye - frame.lune],
-            &view,
-        );
+        g.f.terrain
+            .draw_system(
+                flight.terrain(),
+                Body::ALL.map(|body| self.eye - frame.center(body)),
+                &view,
+            )
+            .submit_map(&mut g.f.scene);
         let s = &mut g.f.scene;
-        for (i, c, r) in [(8, frame.vale, VALE_RADIUS), (12, frame.lune, LUNE_RADIUS)] {
-            let v = self.view_point(c);
-            s[i..i + 4].copy_from_slice(&[v.x as f32, v.y as f32, v.z as f32, r as f32]);
+        // Preserve the map's two reference positions for the T30 comparison
+        // between flight and chart frames. Terrain covers the entire system.
+        for (i, body) in [(8, Body::Vale), (12, Body::Lune)] {
+            let v = self.view_point(frame.center(body));
+            s[i..i + 4].copy_from_slice(&[
+                v.x as f32,
+                v.y as f32,
+                v.z as f32,
+                body.radius() as f32,
+            ]);
         }
         s[16..19].copy_from_slice(&[self.center.0, self.center.1, self.focal as f32]);
         for (i, v) in [(19, self.right), (22, self.up), (25, self.forward)] {
             s[i..i + 3].copy_from_slice(&[v.x as f32, v.y as f32, v.z as f32]);
         }
-        s[28] = (Body::Vale.angular_speed() * time).rem_euclid(TAU) as f32;
-        s[29] = (Body::Lune.angular_speed() * time).rem_euclid(TAU) as f32;
     }
     pub(super) fn pick_body(&self, cursor: Point, frame: Reference) -> Option<Body> {
         let ray = Vec3::new(
@@ -370,14 +382,24 @@ impl Projection {
         .normalized();
         let mut nearest = None;
         let mut distance = f64::INFINITY;
-        for body in [Body::Vale, Body::Lune] {
+        let mut marker = None;
+        let mut closest = 10. * 10.;
+        for body in Body::ALL {
             let center = self.view_point(frame.center(body));
             let along = center.dot(ray);
             if along < self.near {
                 continue;
             }
-            // Keep a small target for distant bodies drawn as pinpoints.
-            let radius = body.radius().max(10. * center.z / self.focal);
+            // Resolve overlapping marker targets by cursor distance.
+            // An actual surface in front of the marker takes precedence.
+            let radius = body.radius();
+            if center.z >= self.near && self.resolved(body) {
+                let error = distance_sq(self.screen(center), cursor);
+                if error < closest {
+                    closest = error;
+                    marker = Some(body);
+                }
+            }
             let offset = center - ray * along;
             let chord = radius * radius - offset.dot(offset);
             if chord >= 0. {
@@ -388,7 +410,13 @@ impl Projection {
                 }
             }
         }
-        nearest
+        nearest.or(marker)
+    }
+
+    /// Hide moons that occupy the same few pixels as their parent.
+    pub(super) fn resolved(&self, body: Body) -> bool {
+        body.parent()
+            .is_none_or(|parent| parent == Body::Solis || body.orbit_radius() * self.scale >= 12.)
     }
 
     pub(super) fn screen(&self, v: Vec3) -> Point {
@@ -407,13 +435,13 @@ impl Projection {
     pub(super) fn orbit_segment(
         &self,
         g: &mut Canvas,
-        bodies: &[(Vec3, f64); 2],
+        bodies: &[(Vec3, f64)],
         from: Vec3,
         to: Vec3,
         mut draw: impl FnMut(&mut Canvas, Point, Point, bool),
     ) {
         let delta = to - from;
-        let mut cuts = [1.; 5]; // two tangencies per body and the end
+        let mut cuts = [1.; 2 * Body::ALL.len() + 1]; // two tangencies per body and the end
         let mut n = 0;
         for &(center, radius) in bodies {
             let r2 = radius * radius;
@@ -452,7 +480,7 @@ impl Projection {
     }
 
     /// Limit the sight line to the distance between the eye and the arc.
-    fn occluded(&self, mid: Vec3, bodies: &[(Vec3, f64); 2]) -> bool {
+    pub(super) fn occluded(&self, mid: Vec3, bodies: &[(Vec3, f64)]) -> bool {
         let length2 = mid.dot(mid);
         bodies.iter().any(|&(center, r)| {
             let t = mid.dot(center);
@@ -602,7 +630,7 @@ mod tests {
             let step = scale_length(m.scale);
             assert!((54.0..=135.).contains(&(step * m.scale)));
             assert_eq!(distance_units(step), (2., "Tm"));
-            let p = m.project(frame.vale).unwrap();
+            let p = m.project(frame.center(Body::Vale)).unwrap();
             assert!(area.has(p.0, p.1));
             // A gesture at the limit must immediately move away from it.
             camera.magnify(2.);
@@ -623,7 +651,12 @@ mod tests {
         let m = camera.view(area, Focus::Path, frame, &f, &path, false);
         assert!(m.scale * LUNE_ORBIT < 20.);
         assert!(!m.overview());
-        assert!(distance_sq(m.project(path[0]).unwrap(), m.project(frame.vale).unwrap()) > 400.);
+        assert!(
+            distance_sq(
+                m.project(path[0]).unwrap(),
+                m.project(frame.center(Body::Vale)).unwrap()
+            ) > 400.
+        );
     }
 
     #[test]
@@ -636,8 +669,8 @@ mod tests {
             camera.set_view(0., tilt, 1.);
             let m = camera.view(area, Focus::Body(Body::Vale), frame, &f, &[], false);
             let disks = [
-                (m.view_point(frame.vale), VALE_RADIUS),
-                (m.view_point(frame.lune), LUNE_RADIUS),
+                (m.view_point(frame.center(Body::Vale)), VALE_RADIUS),
+                (m.view_point(frame.center(Body::Lune)), LUNE_RADIUS),
             ];
             let hidden = |p| m.occluded(m.view_point(p), &disks);
             assert!(hidden(Vec3::Z * (far * 690_000.)));
@@ -663,7 +696,7 @@ mod tests {
         f.step(100.);
         let mut path = Vec::new();
         let pins = f.preview_into(&mut path);
-        for focus in [Focus::Path, Focus::System] {
+        for focus in [Focus::Path, Focus::Body(Body::Lune)] {
             let frame = Reference::new(&f, focus);
             let points: Vec<_> = path.iter().map(|&s| frame.position(s)).collect();
             let mut camera = MapCamera::default();
@@ -677,7 +710,7 @@ mod tests {
                     &points,
                     true,
                 );
-                let (x, y) = m.project(frame.lune).unwrap();
+                let (x, y) = m.project(frame.center(Body::Lune)).unwrap();
                 let ray = |s| {
                     let (u, v) = m.project(frame.position(s)).unwrap();
                     (u - x, v - y)

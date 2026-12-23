@@ -1,4 +1,4 @@
-# KFR v4
+# KFR v5
 
 A [recording](../../src/render.rs) describes one complete draw at the point
 where the client hands its geometry to the renderer. It has no pointers,
@@ -15,7 +15,7 @@ cargo run --frozen --release --no-default-features --example frame_info -- targe
 
 All scalars are little endian. Every floating-point value is IEEE binary32
 and must be finite. There is no padding. The first four bytes are ASCII
-`KFR` and a binary version byte (4). The last four bytes hold IEEE CRC-32
+`KFR` and a binary version byte (5). The last four bytes hold IEEE CRC-32
 of all preceding bytes. The fixed header begins at offset 4.
 
 | File offset | Field | Representation |
@@ -55,6 +55,23 @@ value of zero. Hull draws use indexed triangle lists. Each 9 × 9 terrain
 grid uses the same 384 indices. Shapes use triples and glyph quads use six
 vertices. The low seven integer bits of the first member tag count the
 members. Moving landing gear also needs the stroke record after them.
+
+Terrain vertices keep their 32-byte stride. Nonnegative biome values
+encode Vale's climate on a 0–32767 scale, with tree cover in the final
+field. Other surfaces use the negative of a packed terrain key
+and a second palette weight in the cover field. The key has the body ID in
+bits 7–14 and the [terrain style](../../src/system.rs) in bits 0–6. Vale's key is 0. Both cover and palette weights span 0–65535.
+
+Flight and map scenes store the selected atmospheric center relative to
+the camera in slots 35–37 and its radius in 38. Flight uses the local
+east, up and south axes. The map uses camera axes. Slots 39–41 hold the
+unit vector toward Solis in local axes for flight and inertial axes for
+the map. The atmosphere key and depth in metres use 11 and 19 in
+flight, 42 and 29 on the map. Flight slot 10 selects the primary's
+terrain key and slot 69 supplies gravity for effects. Map slots 43–49
+give the largest visible globe's camera-relative center in inertial axes,
+key, sine and cosine of its spin angle, and radius. The road course
+uses 88 and 89 for the second driver's heading.
 
 Bit 24 of a hull vertex's part word selects textured paint. Bits 8–15
 hold a one-based array layer and bits 25–26 give a soot level from 0 to 3.

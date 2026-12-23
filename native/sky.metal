@@ -12,7 +12,59 @@ inline float3 flightRay(float2 p,constant float* s){
 inline float3x3 chartBasis(constant float* s){
     return float3x3(float3(s[19],s[20],s[21]),float3(s[22],s[23],s[24]),float3(s[25],s[26],s[27]));
 }
-inline float3 chartSun(){return normalize(float3(-.62f,.72f,.39f));}
+// TerrainStyle in src/system.rs. Styles are independent of orbital body IDs.
+enum World {
+    WorldVale, WorldLune, WorldSolis, WorldCinder, WorldVesper, WorldFleck,
+    WorldRime, WorldSienna, WorldCrag, WorldShale, WorldViridian, WorldAzure,
+    WorldGlace, WorldFlint, WorldUmber, WorldSulfur, WorldNiveus
+};
+inline float3 chartSun(constant float* s){return float3(s[39],s[40],s[41]);}
+inline int airKey(constant float* s){return int(s[s[2]>1.5f?42:11]);}
+inline int airStyle(constant float* s){return airKey(s)&127;}
+inline float airRadius(constant float* s){
+    return s[2]<1.5f&&airKey(s)==int(s[10])?s[9]:s[38];
+}
+inline float airDepth(constant float* s){
+    return airStyle(s)==WorldVale?airHeight*1000.f:s[s[2]>1.5f?29:19];
+}
+inline float3 airCenter(constant float* s){
+    return s[2]<1.5f&&airKey(s)==int(s[10]) ? -float3(s[20],s[21]+s[8]+s[9],s[22])
+                                            : float3(s[35],s[36],s[37]);
+}
+
+// Single-scattering approximation for worlds without Vale's calibrated
+// Rayleigh and cloud tables. Normalizing density to the shell height
+// preserves the optical depth of each palette at its own radius.
+inline float4 hazeColumn(AirPath path,float3 ray,float3 sun,int body,float radius,float depth){
+    // RGB daylight in display space and vertical optical depth.
+    float4 pigment;
+    switch(body){
+        case WorldSolis: pigment=float4(1.f,.84f,.43f,.15f);break;
+        case WorldVesper: pigment=float4(.79f,.54f,.98f,.62f);break;
+        case WorldSienna: pigment=float4(1.f,.58f,.38f,.09f);break;
+        case WorldViridian: pigment=float4(.66f,.91f,.45f,.46f);break;
+        default: pigment=float4(.38f,.63f,1.f,.26f);break;
+    }
+    float span=path.end-path.start;
+    float bias=clamp((path.start+path.end)/span,-1.f,1.f);
+    float t=path.start;
+    float transmission=1.f;
+    float light=0.f;
+    for(int i=1;i<=12;i++){
+        float x=float(i)/12.f;
+        float next=path.start+span*(x+bias*x*(x-1.f));
+        float3 p=path.closest+.5f*(t+next)*ray;
+        float h=saturate((length(p)-radius)/depth);
+        float column=exp(-10.f*h)*(1.f-h*h)*10.f*(next-t)/depth;
+        float after=transmission*exp(-pigment.a*column);
+        float daylight=body==WorldSolis?1.f:smoothstep(-.14f,.19f,dot(p,sun)/radius);
+        light+=(transmission-after)*(.023f+.977f*daylight);
+        transmission=after;
+        t=next;
+    }
+    float forward=pow(saturate(dot(ray,sun)),12.f);
+    return float4(light*mix(pigment.rgb*pigment.rgb,float3(1.f,.91f,.73f),.51f*forward),transmission);
+}
 
 // Paint is authored in display values. Give the foreground a gentler
 // aerial perspective than the solar exposure used to light the sky.
@@ -36,19 +88,17 @@ kernel void skyView(constant float* s [[buffer(0)]],texture2d<float> table [[tex
                     uint2 gid [[thread_position_in_grid]]){
     float2 size=float2(sky.get_width(),sky.get_height());
     float2 p=(float2(gid)+.5f)*float2(s[0],s[1])/size;
-    float3 eye,ray,sun;
+    float3 eye=-airCenter(s),ray,sun;
     float3x3 basis;
     float2 spin;
     if(s[2]<1.5f){
-        eye=s[10]>.5f ? -float3(s[35],s[36],s[37]) : float3(s[20],s[21]+s[8]+s[9],s[22]);
         basis=flightBasis(s);
         spin=float2(s[52],s[53]);
         ray=flightRay(p,s);
         sun=float3(s[39],s[40],s[41]);
     }else{
-        // The map can move inside Vale, where the terrain mesh is hidden.
-        eye=-float3(s[8],s[9],s[10]);
-        if(length(eye)<=s[11]){
+        // The map can move inside a planet, where the terrain mesh is hidden.
+        if(length(eye)<=airRadius(s)){
             sky.write(float4(0),gid);
             skyCloud.write(float4(1),gid);
             surface.write(float4(0,0,0,1),gid);
@@ -57,16 +107,32 @@ kernel void skyView(constant float* s [[buffer(0)]],texture2d<float> table [[tex
         ray=normalize(float3(p.x-s[16],s[17]-p.y,s[18]));
         basis=chartBasis(s);
         spin=float2(sin(s[28]),cos(s[28]));
-        sun=transpose(basis)*chartSun();
+        sun=transpose(basis)*chartSun(s);
     }
     float pixel=(s[1]/size.y)/(s[2]<1.5f?s[34]:s[18]);
     eye*=.001f;
-    float eyeHeight=s[2]<1.5f&&s[10]<.5f ? s[12]*.001f : 0.f;
-    AirPath path=airPath(eye,ray,pixel,eyeHeight);
+    bool primary=s[2]<1.5f&&airKey(s)==int(s[10]);
+    float eyeHeight=primary?s[12]*.001f:0.f;
+    float radius=.001f*airRadius(s),depth=.001f*airDepth(s);
+    AirPath path=airPath(eye,ray,pixel,eyeHeight,radius,depth);
     if(path.start>=path.end){
         sky.write(float4(0),gid);
         skyCloud.write(float4(1),gid);
         surface.write(float4(0,0,0,1),gid);
+        return;
+    }
+    if(airStyle(s)!=WorldVale){
+        float4 haze=hazeColumn(path,ray,sun,airStyle(s),radius,depth);
+        if(path.skyFraction>0.f&&path.skyFraction<1.f&&path.groundEnd>path.start){
+            AirPath near=path;
+            near.end=near.groundEnd;
+            haze=mix(hazeColumn(near,ray,sun,airStyle(s),radius,depth),haze,path.skyFraction);
+        }
+        sky.write(float4(haze.rgb,0.f),gid);
+        skyCloud.write(float4(haze.a),gid);
+        // Neutral extinction and a dimmer column in front of terrain.
+        float exposure=mix(.45f,.92f,path.skyFraction);
+        surface.write(float4(sqrt(exposure*haze.rgb),haze.a),gid);
         return;
     }
     float4 air=clearAir(path,ray,sun,table);

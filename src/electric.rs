@@ -58,14 +58,19 @@ pub(super) fn authority(spec: &crate::craft::Spec) -> Vec3 {
 }
 
 impl Flight {
-    /// Both reference spheres cast shadows in the same inertial light as the sky.
+    /// Block the segment to the star, ignoring bodies behind either end.
     pub fn sunlit(&self) -> bool {
-        let sun = Vec3::new(-0.62, 0.72, 0.39).normalized();
-        [Body::Vale, Body::Lune].into_iter().all(|body| {
-            let r = self.pos - body.center(self.time).r;
-            let along = r.dot(sun);
-            along >= 0. || r.dot(r) - along * along >= body.radius().powi(2)
-        })
+        let delta = Body::Solis.position(self.time) - self.pos;
+        let distance = delta.len();
+        let sun = delta.normalized();
+        Body::ALL
+            .into_iter()
+            .filter(|&body| body != Body::Solis)
+            .all(|body| {
+                let r = body.position(self.time) - self.pos;
+                let along = r.dot(sun);
+                along <= 0. || along >= distance || r.cross(sun).len() >= body.radius()
+            })
     }
 
     pub(super) fn circuit(&self, outputs: Option<&[f64]>) -> Electricity {

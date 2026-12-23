@@ -2,7 +2,7 @@
 //! Retain the rounding residual of each operation through the final time
 //! subtraction. Even rounding the period once can shift a late periapsis
 //! by metres. Ordinary short arcs stay on the single f64 path.
-use super::{LUNE_ORBIT, State, TAU, VALE_MU, Vec3, guidance};
+use super::{State, TAU, Vec3};
 use crate::epoch::Epoch;
 
 #[derive(Clone, Copy)]
@@ -66,13 +66,13 @@ impl Pair {
     }
 }
 
-pub(super) fn lune_angle(epoch: Epoch) -> Option<f64> {
+pub(super) fn orbit_angle(epoch: Epoch, radius: f64, mu: f64, phase: f64) -> Option<f64> {
     // Rounding the rate before multiplication costs centimetres at 10¹² s.
-    let r = Pair(LUNE_ORBIT, 0.);
-    let rate = Pair(VALE_MU, 0.).over(r.times(r).times(r)).sqrt();
+    let r = Pair(radius, 0.);
+    let rate = Pair(mu, 0.).over(r.times(r).times(r)).sqrt();
     Pair::from_nanos(epoch.nanos_since(Epoch::ZERO))
         .times(rate)
-        .plus(Pair(guidance::PHASE, 0.))
+        .plus(Pair(phase, 0.))
         .reduced(TURN)
 }
 

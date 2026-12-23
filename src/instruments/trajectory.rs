@@ -150,21 +150,28 @@ impl Mission {
         }
         let mut row = y + 110.;
         if let Some(s) = next_body {
-            let label = if s.body == Body::Lune {
-                "LUNE ENTRY"
+            let (body, action) = if f.body.parent() == Some(s.body) {
+                (f.body, "EXIT")
             } else {
-                "LUNE EXIT"
+                (s.body, "ENTRY")
             };
-            event(g, row, label, VIOLET, eta(s));
+            event(
+                g,
+                row,
+                &format!("{} {action}", body.name().to_uppercase()),
+                VIOLET,
+                eta(s),
+            );
             row += 34.;
         }
         if let Some(s) = coast.impact {
-            let label = if s.body == Body::Lune {
-                "LUNE IMPACT"
-            } else {
-                "VALE IMPACT"
-            };
-            event(g, row, label, RED, eta(s));
+            event(
+                g,
+                row,
+                &format!("{} IMPACT", s.body.name().to_uppercase()),
+                RED,
+                eta(s),
+            );
         }
     }
 

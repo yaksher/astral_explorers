@@ -124,7 +124,7 @@ fn t01_brief_lunar_patch_between_clear_endpoints() {
         let start = flyby.at(0.).unwrap();
         f.pos = start.r;
         f.vel = start.v;
-        assert!(f.arc().gap(Shell::Sphere) > 0.5);
+        assert!(f.arc().gap(Shell::Sphere(Body::Lune)) > 0.5);
         assert!((flyby.at(2.).unwrap().r - lune_pos(2.)).len() > LUNE_SOI + 0.5);
         let mut map = Forecast::default();
         f.forecast_into(&mut map, &[]);

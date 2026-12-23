@@ -56,32 +56,25 @@ struct Key {
 
 impl Arc {
     /// Until first entry, gravity is bounded by surface gravity. The
-    /// moving Lune boundary travels at constant speed in the parent
+    /// boundary of each child travels at constant speed in the parent
     /// frame. The same horizon also protects longer quiet steps against
     /// any of the thresholds which would force a warp rate change.
     pub(super) fn horizon(self, hull: f64, warp_floor: f64) -> f64 {
         let speed = self.local.v.len();
         let radius = self.body.radius();
-        let floor = match self.body {
-            Body::Vale => ATMOSPHERE.max(hull + crate::terrain::MAX_HEIGHT),
-            Body::Lune => hull + crate::terrain::MAX_HEIGHT,
-        };
+        let floor = self.body.clear_radius(hull) - radius;
+        let acceleration = (self.body.mu() / radius.powi(2)).max(12.);
         let reach = |gap: f64, v: f64| {
             let distance = (gap - 0.001).max(0.);
             if distance == 0. {
                 0.
             } else {
-                // v t + (12 m/s²) t²/2 = distance, rationalized.
-                2. * distance / (v + (v * v + 24. * distance).sqrt())
+                // v t + a t²/2 = distance, rationalized.
+                2. * distance / (v + (v * v + 2. * acceleration * distance).sqrt())
             }
         };
         let air_or_ground = reach(self.local.r.len() - radius - floor.max(warp_floor), speed);
-        let moon = if self.body == Body::Vale {
-            mean_motion() * LUNE_ORBIT
-        } else {
-            0.
-        };
-        let patch = reach(self.gap(Shell::Sphere), speed + moon);
+        let patch = self.patch_time(reach);
         HORIZON.min(air_or_ground).min(patch)
     }
 }
@@ -123,11 +116,7 @@ impl Key {
     /// World acceleration bound and the smallest possible orbital radius.
     fn bounds(self, start: State, time: f64, dt: f64) -> (f64, Option<f64>) {
         // Includes centripetal acceleration of a moving primary.
-        let primary = if self.body == Body::Lune {
-            VALE_MU / LUNE_ORBIT.powi(2)
-        } else {
-            0.
-        };
+        let primary = self.body.center_acceleration();
         let (local, floor) = match self.path {
             Path::Conic(_) => {
                 // Until the common patch horizon, gravity cannot exceed

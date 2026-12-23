@@ -27,17 +27,7 @@ impl BodyMenu {
     pub fn draw(self, g: &mut Canvas) {
         let r = self.bounds;
         panel(g, r);
-        g.txt(
-            r.x + 12.,
-            r.y + 8.,
-            12.,
-            ORBIT,
-            BOLD,
-            match self.body {
-                Body::Vale => "VALE",
-                Body::Lune => "LUNE",
-            },
-        );
+        g.txt(r.x + 12., r.y + 8., 12., ORBIT, BOLD, world_name(self.body));
         key(g, self.button(), "Focus View", false);
     }
 }
@@ -323,7 +313,8 @@ mod tests {
         let f = Flight::try_new(&Craft::default()).unwrap();
         let mut chart = Chart::default();
         for body in [Body::Vale, Body::Lune] {
-            chart.select_focus(Focus::System);
+            chart.focus_body(Body::Vale);
+            chart.camera.magnify(VALE_RADIUS / LUNE_ORBIT);
             let frame = Reference::new(&f, chart.focus);
             let map = chart
                 .camera
@@ -357,6 +348,7 @@ mod tests {
             assert!(chart.body_menu.is_none());
             draw(&mut chart, &f, test_input());
             chart.camera = MapCamera::default();
+            chart.camera.magnify(VALE_RADIUS / LUNE_ORBIT);
             let output = open(&mut chart);
             let button = output
                 .texts

@@ -49,7 +49,7 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
     float3 center=e.center, n=e.normal;
     float3 a=particleRandom(e.seed,i), b=particleRandom(e.seed,i+32);
     float3 ray=normalize(2.f*a-1.f);
-    float gravity=s[10]>.5f?1.63f:9.81f;
+    float gravity=s[69];
     float3 right=readAxis(s,26), up=readAxis(s,29), forward=readAxis(s,23);
     float2 axis=float2(1,0);
     float width, radius;

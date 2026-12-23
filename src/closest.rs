@@ -88,22 +88,22 @@ fn legs(f: &Forecast, repeat: bool) -> impl Iterator<Item = Leg> + '_ {
         let parameter = h.dot(h) / mu;
         let e = initial.eccentricity(mu).len();
         let mut end = samples.last()?.time;
-        if body == Body::Vale
+        if body.atmosphere() > 0.
             && !f.closed
             && let Some(air) = samples
                 .iter()
-                .find(|s| body.gravity().in_air(State { r: s.pos, v: s.vel }))
+                .find(|s| Arc::new(body, s.time, s.pos, s.vel, None).in_air())
         {
             end = air.time;
             done = true;
         }
         if repeat && f.closed && e < 1. {
             let apo = parameter / (1. - e);
-            if apo + 0.01
-                < match body {
-                    Body::Vale => LUNE_ORBIT - LUNE_SOI,
-                    Body::Lune => LUNE_SOI,
-                }
+            if apo + 0.01 < body.soi()
+                && body
+                    .children()
+                    .iter()
+                    .all(|&b| apo + 0.01 < b.orbit_radius() - b.soi())
             {
                 end = f64::INFINITY;
             }
@@ -148,7 +148,7 @@ fn probe(a: &Leg, b: &Leg, t: f64, left: &mut usize) -> Result<Probe, PassError>
     *left = left.checked_sub(1).ok_or(PassError::SearchLimit)?;
     let mut relative = a.state(t)?.relative_to(b.state(t)?);
     if a.body != b.body {
-        relative = relative.translated_by(a.body.center(t).relative_to(b.body.center(t)));
+        relative = relative.translated_by(a.body.relative_state(b.body, t));
     }
     Ok(Probe {
         time: t,
@@ -283,7 +283,7 @@ fn minimum(
     }
     let mut acceleration = a.coast.mu / a.floor.powi(2) + b.coast.mu / b.floor.powi(2) + 1e-8;
     if a.body != b.body {
-        acceleration += VALE_MU / LUNE_ORBIT.powi(2);
+        acceleration += a.body.center_acceleration() + b.body.center_acceleration();
     }
     let mut q = Search {
         a,

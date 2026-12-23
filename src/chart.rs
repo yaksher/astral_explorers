@@ -13,6 +13,8 @@ mod map_details;
 mod map_pass;
 #[path = "map_track.rs"]
 mod map_track;
+#[path = "map_worlds.rs"]
+mod map_worlds;
 #[path = "node_controls.rs"]
 mod node_controls;
 #[path = "node_geometry.rs"]
@@ -22,10 +24,9 @@ mod planner;
 #[path = "chart_pose.rs"]
 mod pose;
 use crate::{draw::*, mission::MapAction};
-use astral_explorers::flight::{
-    ATMOSPHERE, Body, Flight, LUNE_ORBIT, LUNE_RADIUS, LUNE_SOI, Maneuver, Sample, Status,
-    VALE_RADIUS, Vec3, lune_pos,
-};
+use astral_explorers::flight::{Body, Flight, Maneuver, Sample, Status, Vec3};
+#[cfg(test)]
+use astral_explorers::flight::{LUNE_ORBIT, LUNE_RADIUS, LUNE_SOI, VALE_RADIUS, lune_pos};
 use map_camera::MapCamera;
 use map_track::{Path, Track};
 use planner::Planner;
@@ -37,6 +38,12 @@ const PATCH: Color = 0xc6a0ffff;
 const TRAIL: Color = 0xa1bdd69c;
 const DARK: Color = 0x071019ee;
 type Point = (f32, f32);
+
+fn world_name(body: Body) -> &'static str {
+    use std::sync::OnceLock;
+    static LABELS: OnceLock<[String; Body::ALL.len()]> = OnceLock::new();
+    &LABELS.get_or_init(|| Body::ALL.map(|b| b.name().to_ascii_uppercase()))[body as usize]
+}
 
 // Preserve time shading on both sides of the limb, including faint trails.
 fn orbit_color(color: Color, hidden: bool) -> Color {
@@ -111,9 +118,7 @@ impl Chart {
 
     pub fn record(&mut self, f: &Flight) {
         // A burn or atmospheric drag invalidates even a hidden map's forecast.
-        self.dirty |= f.throttle > 0.
-            || f.status != Status::Flying
-            || (f.body == Body::Vale && f.pos.dot(f.pos) < (VALE_RADIUS + ATMOSPHERE).powi(2));
+        self.dirty |= f.throttle > 0. || f.status != Status::Flying || f.in_atmosphere();
         let now = f.sample();
         if let Some((last, _)) = self.flown.last()
             && last.body == now.body
@@ -184,11 +189,11 @@ impl Chart {
             self.planner.refresh(f, false);
             return prepare();
         }
-        // A long path into Vale's atmosphere costs many drag evaluations.
+        // A long path into an atmosphere costs many drag evaluations.
         // The previous path only guides scheduling. Both predictions are
         // rebuilt from the current snapshot before any result is displayed.
         let overlap = (pilot || self.planner.active())
-            && f.body == Body::Vale
+            && f.body.atmosphere() > 0.
             && self.coast.data.impact.is_some()
             && self.coast.data.samples.len() >= 32;
         let other_work = || {
@@ -250,7 +255,7 @@ impl Chart {
             .track
             .encounters()
             .chain(self.coast.encounters())
-            .find_map(|e| (e.body == Body::Lune).then_some(e.moon));
+            .find_map(|e| (e.body == e.child).then_some((e.center, e.child.soi())));
         let closed = self.coast.data.closed;
         let fit = if first_burn.is_some() {
             &self.planner.track
@@ -280,7 +285,13 @@ impl Chart {
             apsis_hover,
         };
         let action = self.planner.interact(g, flow, &mut self.camera);
-        if !map.overview() && !self.planner.active() && f.status == Status::Flying && !f.grounded()
+        if let Focus::Body(body) = self.focus
+            && !self.planner.active()
+        {
+            self.world_info(g, body);
+        } else if !self.planner.active()
+            && !map.overview()
+            && (!map.show_paths || f.status == Status::Flying && !f.grounded())
         {
             let hint = rect(14., 107., 213., 30.);
             g.rounded(hint, 5., DARK);
@@ -290,7 +301,11 @@ impl Chart {
                 12.,
                 MUTED,
                 NORMAL,
-                "Click a path to add a maneuver",
+                if map.show_paths {
+                    "Click a path to add a maneuver"
+                } else {
+                    "Right-click a world to focus"
+                },
             );
         }
         if frame.node.is_some() && self.planner.active() {
@@ -319,7 +334,7 @@ impl Chart {
         }
         self.panel(g, f, map.scale, projected);
         if f.target().is_some() {
-            if !map.overview() {
+            if map.show_paths {
                 self.passes.markers(
                     g,
                     &map,
@@ -348,30 +363,25 @@ impl Chart {
     ) -> Option<(Sample, Color)> {
         map.submit(g, frame, f);
         if map.overview() {
-            if map.draw_overview(g, frame.vale) {
-                self.select_focus(Focus::System);
+            if map.draw_overview(g, frame.center(Body::Solis)) {
+                self.focus_system();
             }
             return None;
         }
         let first_burn = self.planner.preview_start();
         let here = frame.position(f.sample());
         let ship = map.project(here);
-        let disks = [
-            (map.view_point(frame.vale), VALE_RADIUS),
-            (map.view_point(frame.lune), LUNE_RADIUS),
-        ];
+        let worlds = map_worlds::Worlds::new(map, frame);
+        let disks = worlds.disks();
         let viewport = rect(0., 0., g.w, g.h);
-        if (frame.origin.body == Body::Vale || self.focus == Focus::System)
-            && map.scale * LUNE_ORBIT < g.w as f64 * 6.
-        {
-            let radial = frame.lune - frame.vale;
-            let axes = [map.view_vector(radial), map.view_vector(radial.clockwise())];
-            map.circle(viewport, disks[0].0, axes, None, |from, to| {
-                let fade = (190. - 128. * to.t / std::f64::consts::TAU) as u8;
-                map.orbit_segment(g, &disks, from.p, to.p, |g, a, b, hidden| {
-                    g.line(a, b, 1.15, orbit_color(alpha(0xabc5e8ff, fade), hidden));
-                });
-            });
+        worlds.orbits(g, map, frame.time);
+        if !map.show_paths {
+            self.tags.used.clear();
+            if let Some(menu) = self.body_menu {
+                self.tags.reserve(menu.bounds.inset(-4.));
+            }
+            worlds.markers(g, map, area, &mut self.tags, None, f.body);
+            return None;
         }
         // The future disc and transition outline can differ between plans.
         // Mark a crossing with a diamond. Leave the label space for apsides.
@@ -383,18 +393,25 @@ impl Chart {
                     .filter(|e| first_burn.is_some_and(|burn| e.burns >= burn)),
             )
         };
-        let mut last_moon = None;
+        let mut last = [None; Body::ALL.len()];
         for event in encounters() {
-            if last_moon.is_none_or(|last| (event.moon - last).len() * map.scale > 1.) {
-                map.sphere_outline(g, event.moon, LUNE_SOI, true);
-                if (event.moon - frame.lune).len() * map.scale > 1. {
-                    map.sphere_outline(g, event.moon, LUNE_RADIUS, false);
+            let child = event.child;
+            let previous = &mut last[child as usize];
+            if previous.is_none_or(|p| (event.center - p).len() * map.scale > 1.) {
+                map.sphere_outline(g, event.center, child.soi(), true);
+                if (event.center - frame.center(child)).len() * map.scale > 1. {
+                    map.sphere_outline(g, event.center, child.radius(), false);
                 }
-                last_moon = Some(event.moon);
+                *previous = Some(event.center);
             }
         }
-        if last_moon.is_none() {
-            map.sphere_outline(g, frame.lune, LUNE_SOI, true);
+        for child in Body::ALL {
+            if child.parent() == Some(frame.origin.body)
+                && last[child as usize].is_none()
+                && child.soi() * map.scale > 5.
+            {
+                map.sphere_outline(g, frame.center(child), child.soi(), true);
+            }
         }
         let view = map_track::View {
             map,
@@ -425,7 +442,7 @@ impl Chart {
                     }
                 },
                 |a, b| {
-                    map.orbit_segment(g, &disks, a.p, b.p, |g, u, v, hidden| {
+                    map.orbit_segment(g, disks, a.p, b.p, |g, u, v, hidden| {
                         g.line(u, v, 0.95, orbit_color(TRAIL, hidden));
                     });
                 },
@@ -531,7 +548,7 @@ impl Chart {
         for event in encounters() {
             if let Some(p @ (x, y)) = map.project(event.crossing)
                 && area.has(x, y)
-                && map.radius(event.crossing, LUNE_SOI) > 20.
+                && map.radius(event.crossing, event.child.soi()) > 20.
                 && ship.is_none_or(|q| distance_sq(p, q) > 1024.)
             {
                 let color = if event.burns > 0 { PLAN } else { PATCH };
@@ -550,20 +567,7 @@ impl Chart {
                 );
             }
         }
-        for (c, r, name) in [
-            (frame.vale, VALE_RADIUS, "VALE"),
-            (frame.lune, LUNE_RADIUS, "LUNE"),
-        ] {
-            if let Some(p) = map.project(c) {
-                let radius = map.radius(c, r);
-                if radius < 3. && ship.is_none_or(|s| distance_sq(p, s) > 16. * 16.) {
-                    g.circle(p.0, p.1, 3., MUTED);
-                }
-                if radius < 80. || distance_sq(p, (g.mx, g.my)) < 35. * 35. {
-                    tags.callout(g, area, p, name, WHITE);
-                }
-            }
-        }
+        worlds.markers(g, map, area, tags, ship, f.body);
         self.draw_details(g, f, area, map, hover, !over_node)
     }
 }
@@ -574,10 +578,7 @@ trait Radius {
 }
 impl Radius for Sample {
     fn local(self) -> Vec3 {
-        match self.body {
-            Body::Vale => self.pos,
-            Body::Lune => self.pos - lune_pos(self.time),
-        }
+        self.pos - self.body.position(self.time)
     }
     fn local_radius(self) -> f64 {
         self.local().len()
@@ -589,63 +590,42 @@ impl Radius for Sample {
 #[derive(Clone, Copy, PartialEq)]
 struct Origin {
     body: Body,
-    center: Vec3,
 }
 impl Origin {
     fn position(self, s: Sample) -> Vec3 {
-        match self.body {
-            Body::Vale => s.pos,
-            Body::Lune => self.center + (s.pos - lune_pos(s.time)),
-        }
+        s.pos - self.body.position(s.time)
     }
     fn velocity(self, s: Sample) -> Vec3 {
-        match self.body {
-            Body::Vale => s.vel,
-            Body::Lune => s.vel - astral_explorers::flight::lune_vel(s.time),
-        }
+        s.vel - self.body.velocity(s.time)
     }
     fn center_at(self, body: Body, time: f64) -> Vec3 {
-        match (self.body, body) {
-            (Body::Vale, Body::Lune) => lune_pos(time),
-            (Body::Lune, Body::Vale) => self.center - lune_pos(time),
-            _ => self.center,
-        }
+        body.relative_position(self.body, time)
     }
 }
 
 #[derive(Clone, Copy)]
 struct Reference {
-    vale: Vec3,
-    lune: Vec3,
+    time: f64,
     origin: Origin,
-    entry: Option<Vec3>,
+    entry: Option<(Vec3, f64)>,
     node: Option<Sample>,
 }
 impl Reference {
     fn new(f: &Flight, focus: Focus) -> Self {
         let body = match focus {
             Focus::Body(body) => body,
+            Focus::System => Body::Solis,
             _ => f.body,
         };
-        let now = lune_pos(f.time);
-        let lunar = body == Body::Lune && focus != Focus::System;
-        let lune = if lunar { Vec3::ZERO } else { now };
         Self {
-            vale: if lunar { Vec3::ZERO - now } else { Vec3::ZERO },
-            lune,
-            origin: Origin {
-                body,
-                center: if body == Body::Lune { lune } else { Vec3::ZERO },
-            },
+            time: f.time,
+            origin: Origin { body },
             node: None,
             entry: None,
         }
     }
     fn center(self, body: Body) -> Vec3 {
-        match body {
-            Body::Vale => self.vale,
-            Body::Lune => self.lune,
-        }
+        self.origin.center_at(body, self.time)
     }
     fn position(self, s: Sample) -> Vec3 {
         self.origin.position(s)
@@ -775,28 +755,24 @@ impl Chart {
         scale: f64,
         projected: Option<body_menu::ProjectedOrbit>,
     ) {
+        self.world_selector(g, f.body);
         let r = map_panel(g.w);
         let (x, y) = (r.x + 11., r.y);
-        let (title, label, ink) = if let Some(p) = projected {
-            let title = if p.sample.body == Body::Vale {
-                "VALE PASS"
-            } else {
-                "LUNE PASS"
-            };
-            (
-                title,
-                if p.color == PLAN { "PLAN" } else { "COAST" },
-                p.color,
-            )
-        } else {
-            (
-                "ORBITAL MAP",
-                if f.body == Body::Vale { "VALE" } else { "LUNE" },
-                MUTED,
-            )
-        };
         g.rounded(r, 5., 0x171d22e8);
-        g.txt(x + 5., y + 10., 12., WHITE, BOLD, title);
+        let (label, ink) = if let Some(p) = projected {
+            g.txt(
+                x + 5.,
+                y + 10.,
+                12.,
+                WHITE,
+                BOLD,
+                format_args!("{} PASS", world_name(p.sample.body)),
+            );
+            (if p.color == PLAN { "PLAN" } else { "COAST" }, p.color)
+        } else {
+            g.txt(x + 5., y + 10., 12., WHITE, BOLD, "ORBITAL MAP");
+            (world_name(f.body), MUTED)
+        };
         g.right(x + 164., y + 10., 12., ink, MONO, label);
         for (focus, label, button) in [
             (Focus::Craft, "SELF", rect(x, y + 35., 58., 31.)),

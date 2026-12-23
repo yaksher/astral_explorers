@@ -121,10 +121,7 @@ mod tests {
 
     fn projection() -> Projection {
         Projection {
-            origin: Origin {
-                body: Body::Vale,
-                center: Vec3::ZERO,
-            },
+            origin: Origin { body: Body::Vale },
             right: Vec3::X,
             up: Vec3::Y,
             forward: Vec3::Z,
@@ -135,6 +132,7 @@ mod tests {
             center: (VIEWPORT.cx(), VIEWPORT.cy()),
             scale: 1.,
             overview: false,
+            show_paths: true,
         }
     }
 

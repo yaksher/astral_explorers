@@ -205,7 +205,7 @@ fn contact_range(radius: f64) -> f64 {
 fn terrain_slope(body: Body) -> f64 {
     match body {
         Body::Vale => 10.,
-        Body::Lune => 50.,
+        _ => 50.,
     }
 }
 
@@ -557,7 +557,7 @@ impl<'a> Sweep<'a> {
         cap.max(2.)
     }
 
-    pub fn limit(&self, start: Arc, end: f64) -> f64 {
+    pub fn limit(&self, start: Arc, end: f64, coasting: bool) -> f64 {
         // Only resolve individual sites near the surface. Away from the
         // shell, use a conservative approach time at the current speed.
         let dt = end - start.time;
@@ -567,6 +567,16 @@ impl<'a> Sweep<'a> {
         let shell = start.local.r.len() - start.body.radius() - crate::terrain::MAX_HEIGHT - reach;
         let radial = speed + 20. * dt;
         if shell > 1. + dt * radial {
+            return end;
+        }
+        // A long stellar coast can span days. If even periapsis clears
+        // the contact shell, only the radial event search can shorten it.
+        if coasting
+            && dt > 60.
+            && start
+                .local
+                .periapsis_above(start.body.mu(), start.body.clear_radius(reach + 1.))
+        {
             return end;
         }
         let gap = start.elevation_gap(self.terrain) - reach;
@@ -688,11 +698,7 @@ impl Flight {
         self.attitude.basis = basis;
         self.attitude
             .match_surface_spin(self.body, self.airframe.properties(&self.stages).inertia);
-        let density = if self.body == Body::Vale {
-            air_density(self.center_altitude())
-        } else {
-            0.
-        };
+        let density = air_density(self.body, self.center_altitude());
         let burned = self
             .thermal
             .advance(&self.stages, density, &[], target - self.time);
@@ -1000,6 +1006,14 @@ impl Flight {
         if !hit.touching {
             self.ground.touching = false;
             self.ground.settling = 0.;
+            return;
+        }
+        // The reference level of a gas giant or star is a loss boundary.
+        // Never report a successful touchdown, even under a parachute.
+        if !self.body.is_solid() {
+            self.lose_control();
+            self.throttle = 0.;
+            self.park_on_hardware();
             return;
         }
         if let Some(sample) = hit.feedback {

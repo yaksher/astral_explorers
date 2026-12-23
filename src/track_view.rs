@@ -110,7 +110,6 @@ impl TrackCamera {
         let mut cam = Camera::new(&follow, area, target, data.frame.center, size, 0.);
         cam.center.1 = g.h * 0.515;
         let (a, b) = (Body::Vale.angular_speed() * data.time).sin_cos();
-        let (c, d) = (Body::Lune.angular_speed() * data.time).sin_cos();
         let east = Vec3::new(b, -a, 0.);
         let up = Vec3::new(a, b, 0.);
         let local = |p: Vec3| Vec3::new(p.dot(east), p.dot(up), p.z);
@@ -126,9 +125,9 @@ impl TrackCamera {
             angle: g.f.terrain_quality.radians(),
             time: data.time,
         };
-        let lune = flight::lune_pos(data.time);
+        let eyes = Body::ALL.map(|body| eye - body.position(data.time));
         let terrain = astral_explorers::terrain::Terrain::default();
-        g.f.terrain.draw_system(&terrain, [eye, eye - lune], &view);
+        let sky = g.f.terrain.draw_system(&terrain, eyes, &view);
         let s = &mut g.f.scene;
         s[8] = deck as f32;
         s[9] = flight::VALE_RADIUS as f32;
@@ -155,20 +154,18 @@ impl TrackCamera {
             }
         }
         s[17] = detached as f32;
-        put(s, 35, local(lune - eye));
-        s[38] = flight::LUNE_RADIUS as f32;
-        put(s, 39, local(Vec3::new(-0.62, 0.72, 0.39).normalized()));
         put(s, 43, east);
         put(s, 46, up);
         put(s, 49, Vec3::Z);
-        s[52..56].copy_from_slice(&[a as f32, b as f32, c as f32, d as f32]);
-        put(s, 84, ground_origin(eye, lune, data.time));
+        s[52..54].copy_from_slice(&[a as f32, b as f32]);
+        put(s, 84, ground_origin(eye, Body::Vale, data.time));
         cam.submit(s, data.frame.ahead, data.frame.up, Vec3::ZERO);
+        sky.submit_flight(s, local);
         if let Some(other) = peer {
-            // Flight throttle and editor selection are unused here.
+            // Water and editor selection are unused here.
             put(s, 68, other.frame.center - cam.eye);
-            s[19] = other.frame.ahead.x as f32;
-            s[83] = other.frame.ahead.z as f32;
+            s[88] = other.frame.ahead.x as f32;
+            s[89] = other.frame.ahead.z as f32;
         }
         g.f.model.course(cam.eye, data, peer);
     }

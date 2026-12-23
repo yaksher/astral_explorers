@@ -15,10 +15,30 @@ fn pad() -> (Session, Mission) {
 }
 
 #[test]
+fn t09_moon_orbit_and_planet_focus_round_trip_independently() {
+    let mut s = Session::new(Craft::default(), Start::Orbit(Body::Azure)).unwrap();
+    s.tick();
+    s.command(Command::Suspend(true));
+    let mut flight = Mission::from_run(s.run().clone());
+    flight.view = View::Map;
+    flight.chart.record(&flight.run.sim);
+    flight.chart.focus_body(Body::Viridian);
+    let display = Display::capture(&flight);
+    let bytes = encode(&s, &display).unwrap();
+    let saved = decode(&bytes).unwrap();
+    let resumed = saved.tape.resume_while(|_| true).unwrap();
+    assert_eq!(resumed.run().sim.body, Body::Azure);
+    assert_eq!(state::observed(resumed.run()), saved.expected);
+    flight.chart = saved.display.chart;
+    assert_eq!(Display::capture(&flight), display);
+}
+
+#[test]
 fn t09_flight_record_bounds_and_view_reject_invalid_fields_before_replay() {
     let (mut saved, mut m) = pad();
     let plain = Display::capture(&m);
     let original = encode(&saved, &plain).unwrap();
+    assert_eq!(&original[..4], b"KFS\x04");
     let decoded = decode(&original).unwrap();
     assert_eq!(decoded.expected, state::observed(saved.run()));
     assert_eq!(&decoded.tape, saved.recording().unwrap());
@@ -29,7 +49,7 @@ fn t09_flight_record_bounds_and_view_reject_invalid_fields_before_replay() {
     trailing.push(0);
     assert!(decode(&trailing).is_err());
     let mut bad = original.clone();
-    bad[3] += 1;
+    bad[3] = 3;
     assert!(decode(&bad).is_err());
     let at_state = 8 + decoded.tape.encode().unwrap().len();
     let at_view = at_state + 4 + decoded.expected.len();

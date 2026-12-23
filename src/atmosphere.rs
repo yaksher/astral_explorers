@@ -1,36 +1,45 @@
-//! Vale's still, rotating atmosphere. These are authored game curves.
+//! Still, co-rotating atmospheres. These are authored game curves.
 //! Sampling the environment is independent of vehicle shape and motion.
-use super::{ATMOSPHERE, Body, Flight, VALE_RADIUS, Vec3};
+#[cfg(test)]
+use super::VALE_RADIUS;
+use super::{ATMOSPHERE, Body, Flight, Vec3};
 use crate::{
     airframe::{Loads, Readings},
     craft::MAX_PARTS,
 };
 
-pub(super) fn air_density(height: f64) -> f64 {
-    if height >= ATMOSPHERE {
+pub(super) fn air_density(body: Body, height: f64) -> f64 {
+    let a = body.air();
+    if a.top == 0. || height >= a.top {
         return 0.;
     }
     let h = height.max(0.);
-    1.225 * (-h / 5500.).exp() * (1. - (h / ATMOSPHERE).powi(2)).powi(2)
+    let base = 1.225 * a.pressure * (288. / a.temperature);
+    base * (-h / a.scale).exp() * (1. - (h / a.top).powi(2)).powi(2)
 }
 
 #[derive(Clone, Copy)]
 pub(super) struct Layer {
+    pub body: Body,
     pub density: f64,
     pub temperature: f64,
     sound: f64,
 }
 
 impl Layer {
-    pub fn at(height: f64) -> Option<Self> {
-        let density = air_density(height);
+    pub fn at(body: Body, height: f64) -> Option<Self> {
+        let density = air_density(body, height);
         if density <= 0. {
             return None;
         }
-        let h = height.max(0.);
+        // Stretch the original temperature curve to this atmosphere's
+        // depth while retaining the sea-level pressure calibration.
+        let h = height.max(0.) * (ATMOSPHERE / body.atmosphere());
         let temperature = 288. - 0.006 * h.min(12000.) + 0.0015 * (h - 18000.).clamp(0., 26000.)
             - 0.003 * (h - 44000.).max(0.);
+        let temperature = temperature * (body.air().temperature / 288.);
         Some(Self {
+            body,
             density,
             temperature,
             sound: (1.4 * 287. * temperature).sqrt(),
@@ -84,11 +93,7 @@ pub struct AerodynamicLoad {
 }
 
 pub(super) fn pressure_atm(body: Body, position: Vec3) -> f64 {
-    if body == Body::Vale {
-        Layer::at(position.len() - VALE_RADIUS).map_or(0., Layer::static_pressure_atm)
-    } else {
-        0.
-    }
+    Layer::at(body, position.len() - body.radius()).map_or(0., Layer::static_pressure_atm)
 }
 
 impl Flight {
@@ -98,7 +103,7 @@ impl Flight {
         if self.body == Body::Vale && self.grounded() && self.ground.on_pad() {
             1.
         } else {
-            pressure_atm(self.body, self.pos)
+            pressure_atm(self.body, self.arc().local.r)
         }
     }
 
@@ -117,16 +122,15 @@ impl Flight {
     /// Sample only air forces, in the active group's physical slot order.
     /// The integration scratch also contains thrust and other forces, so
     /// replay the pressure solve on demand against this immutable snapshot.
-    /// Returns no samples on the ground or outside Vale's atmosphere.
+    /// Returns no samples on the ground or in vacuum.
     pub fn aerodynamic_loads(&self) -> impl ExactSizeIterator<Item = AerodynamicLoad> + Clone + '_ {
         let row = self.stages.len() - 1;
         let mut sites = [Loads::default(); MAX_PARTS];
         let mut count = 0;
         let mut along = Vec3::ZERO;
         let state = self.arc().local;
-        if self.body == Body::Vale
-            && !self.grounded()
-            && let Some(layer) = Layer::at(state.r.len() - VALE_RADIUS)
+        if !self.grounded()
+            && let Some(layer) = Layer::at(self.body, state.r.len() - self.body.radius())
         {
             let props = self.airframe.properties(&self.stages);
             let air = self.attitude.air(&self.airframe, props, self.gear);
@@ -163,10 +167,7 @@ impl Flight {
     }
 
     pub fn air_data(&self) -> Option<AirData> {
-        if self.body != Body::Vale {
-            return None;
-        }
-        let layer = Layer::at(self.center_altitude())?;
+        let layer = Layer::at(self.body, self.center_altitude())?;
         let v = self.surface_velocity();
         let speed = v.len();
         let nose = self.attitude.basis.nose;
@@ -205,7 +206,7 @@ mod tests {
         let check = |f: &Flight| {
             let props = f.airframe.properties(&f.stages);
             let air = f.attitude.air(&f.airframe, props, f.gear);
-            let layer = Layer::at(f.center_altitude()).unwrap();
+            let layer = Layer::at(f.body, f.center_altitude()).unwrap();
             let expected = air.loads(f.arc().local, layer, None);
             let v = f.attitude.basis.local(f.surface_velocity()).normalized();
             let loads = f.aerodynamic_loads();
@@ -340,10 +341,10 @@ mod tests {
     fn air_data_tracks_surface_velocity_and_stops_at_the_exosphere() {
         let mut f = Flight::try_new(&Craft::default()).unwrap();
         assert!(f.air_data().unwrap().speed < 1e-7);
-        let sea = Layer::at(0.).unwrap();
+        let sea = Layer::at(Body::Vale, 0.).unwrap();
         assert!(sea.sound > 339. && sea.sound < 341.);
         let h = 12000.;
-        let cold = Layer::at(h).unwrap();
+        let cold = Layer::at(Body::Vale, h).unwrap();
         assert!(cold.sound < sea.sound);
         f.pos = Vec3::Y * (VALE_RADIUS + h);
         f.vel = f.body.surface_velocity(f.pos) + Vec3::X * cold.sound;

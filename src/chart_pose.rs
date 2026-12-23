@@ -2,6 +2,8 @@
 //! occlusion, program hints and independent workers start clean.
 use super::*;
 use crate::view_bytes::{Input, Output};
+// Four focus tags are reserved before the serialized body IDs.
+const _: () = assert!(Body::ALL.len() <= 252);
 impl Chart {
     pub(crate) fn save_pose(&self, out: &mut Output) {
         self.camera.save_pose(out);
@@ -11,8 +13,7 @@ impl Chart {
             Focus::Path => 1,
             Focus::System => 2,
             Focus::Node => 3,
-            Focus::Body(Body::Vale) => 4,
-            Focus::Body(Body::Lune) => 5,
+            Focus::Body(body) => 4 + body as u8,
         });
         out.number(self.spacing);
         out.count(self.flown.len());
@@ -32,9 +33,7 @@ impl Chart {
             1 => Focus::Path,
             2 => Focus::System,
             3 => Focus::Node,
-            4 => Focus::Body(Body::Vale),
-            5 => Focus::Body(Body::Lune),
-            _ => return None,
+            tag => Focus::Body(Body::from_id(tag - 4)?),
         };
         let spacing = input.number(10., 1e23)?;
         let mut chart = Self {

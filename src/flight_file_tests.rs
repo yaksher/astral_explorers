@@ -301,7 +301,7 @@ fn t09_parked_flight_restores_the_fractional_warp_stop() {
     store("warp", |dir| {
         let mut e = Editor::default();
         e.load_jets();
-        let mut m = Mission::depart(&e, Departure::Orbit, true).unwrap();
+        let mut m = Mission::depart(&e, Departure::Orbit(Body::Vale), true).unwrap();
         m.files.dir = Some(dir.into());
         let end = 12.34567;
         m.command(Command::Map(MapAction::Warp(end)));

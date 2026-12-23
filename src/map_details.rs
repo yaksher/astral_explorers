@@ -287,11 +287,7 @@ impl Id {
         };
         let (left, right) = (r.x + 14., r.right() - 14.);
         panel(g, r);
-        let body = if self.body == Body::Vale {
-            "VALE"
-        } else {
-            "LUNE"
-        };
+        let body = world_name(self.body);
         if muted {
             // Pin head and stem beside the title.
             let (x, y) = (left + 4., r.y + 12.);

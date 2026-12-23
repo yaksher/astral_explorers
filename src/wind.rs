@@ -118,7 +118,7 @@ impl Tunnel {
         {
             return Err("Invalid wind test");
         }
-        let layer = Layer::at(w.altitude).ok_or("Outside the atmosphere")?;
+        let layer = Layer::at(super::Body::Vale, w.altitude).ok_or("Outside the atmosphere")?;
         let speed = w.mach / layer.inverse_sound();
         let [along, normal, axis] = w.axes();
         let command = axis * w.control;

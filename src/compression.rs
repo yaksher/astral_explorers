@@ -203,7 +203,7 @@ impl Compression {
             && !world.ground.transmitting
             && world.debris[0].body == world.body
             && world.collider(1).thrust == 0.
-            && world.arc().local.r.len() > world.body.radius() + ATMOSPHERE + 1000.
+            && world.arc().local.r.len() > world.body.clear_radius(1000.) + 1000.
             && world.topology == self.topology
     }
 }

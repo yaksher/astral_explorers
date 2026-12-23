@@ -1,4 +1,4 @@
-//! Version 4 motion records for a known rigid-body scene. The immutable
+//! Version 5 motion records for a known rigid-body scene. The immutable
 //! scene supplies the mass tensors, collision geometry and pair ordering.
 //! Preserve each working origin separately from the local accumulator.
 use super::{Basis, ContactReading, ImpactId, Mechanism, Origin, Vec3, WaterReading};
@@ -30,7 +30,7 @@ use MotionError::*;
 
 // Little endian. The counts fix the record length before any allocation.
 // Header, frame ID and revision, counts, primary, epoch, origin, velocity and impact cursor.
-const TAG: &[u8; 4] = b"KMF\x04";
+const TAG: &[u8; 4] = b"KMF\x05";
 // Fixed-width base units for length, mass, time and angle. Velocity,
 // impulse, energy and spin use the corresponding derived units.
 const UNITS: &[u8] = b"m |kg|s |rad";
@@ -123,10 +123,7 @@ impl Mechanism {
         for field in self.motion_header(key) {
             out.extend_from_slice(&field.to_le_bytes());
         }
-        out.push(match frame.primary {
-            Body::Vale => 0,
-            Body::Lune => 1,
-        });
+        out.push(frame.primary as u8);
         out.extend_from_slice(&frame.epoch.to_bytes());
         vector(&mut out, frame.position)?;
         vector(&mut out, frame.velocity)?;
@@ -185,7 +182,7 @@ impl Mechanism {
             return Err(Format);
         }
         let frame = OrbitalState {
-            primary: if r.flag()? { Body::Lune } else { Body::Vale },
+            primary: Body::from_id(r.take::<1>()?[0]).ok_or(Format)?,
             epoch: Epoch::from_bytes(r.take()?).ok_or(Format)?,
             position: r.vector()?,
             velocity: r.vector()?,
@@ -295,7 +292,7 @@ fn t09_reject_a_bad_frame_without_publishing_a_partial_restore() {
     rig.collide([a, b], [Piece::sphere(Vec3::ZERO, 0.5); 2], 0.5);
     let saved = rig.save_motion(key, frame).unwrap();
     assert_eq!(saved.len(), HEADER + MEMBER * 2 + CONTACT);
-    assert_eq!(&saved[..4], b"KMF\x04");
+    assert_eq!(&saved[..4], b"KMF\x05");
     rig.step(0.01, Vec3::ZERO).unwrap();
     let live = rig.save_motion(key, frame).unwrap();
     assert_ne!(live, saved);
@@ -345,10 +342,15 @@ fn t09_reject_a_bad_frame_without_publishing_a_partial_restore() {
     assert_eq!(rig.save_motion(key, frame).unwrap(), live);
     let loaded = rig.restore_motion(key, &saved).unwrap();
     assert_eq!(rig.save_motion(key, loaded).unwrap(), saved);
+    for primary in Body::ALL {
+        let frame = OrbitalState { primary, ..frame };
+        let bytes = rig.save_motion(key, frame).unwrap();
+        assert_eq!(rig.restore_motion(key, &bytes), Ok(frame));
+    }
 
     rig.connect([a, b], JointKind::Slider, Vec3::ZERO, Vec3::X, 0.);
     assert_eq!(rig.restore_motion(key, &saved), Err(WrongScene));
     let mut old = rig.save_motion(key, frame).unwrap();
-    old[3] = 3;
+    old[3] = 4;
     assert_eq!(rig.restore_motion(key, &old), Err(Format));
 }

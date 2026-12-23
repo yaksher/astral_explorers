@@ -21,10 +21,7 @@ impl Output {
         }
     }
     pub fn body(&mut self, body: Body) {
-        self.byte(match body {
-            Body::Vale => 0,
-            Body::Lune => 1,
-        })
+        self.byte(body as u8)
     }
     pub fn optional<T>(&mut self, value: Option<T>, write: impl FnOnce(&mut Self, T)) {
         self.byte(u8::from(value.is_some()));
@@ -60,11 +57,7 @@ impl Input<'_> {
         ))
     }
     pub fn body(&mut self) -> Option<Body> {
-        match self.byte()? {
-            0 => Some(Body::Vale),
-            1 => Some(Body::Lune),
-            _ => None,
-        }
+        Body::from_id(self.byte()?)
     }
     pub fn optional<T>(&mut self, read: impl FnOnce(&mut Self) -> Option<T>) -> Option<Option<T>> {
         match self.byte()? {

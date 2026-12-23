@@ -38,11 +38,7 @@ impl Follow {
                 return Self::Pair;
             }
         }
-        let floor = if f.body == Body::Vale {
-            flight::ATMOSPHERE
-        } else {
-            0.
-        };
+        let floor = f.body.atmosphere();
         if f.status == Status::Flying && f.orbit().periapsis > floor {
             Self::Orbital
         } else {
@@ -251,9 +247,12 @@ impl FlightCamera {
                 right: f.right(),
             },
         };
-        let horizon = (f.center_altitude() / flight::ATMOSPHERE).clamp(0., 1.);
         let pitch = if mode == Follow::Free && self.mode == Follow::Auto {
-            -0.15 + 0.44 * ease(horizon)
+            let height = match f.body.atmosphere() {
+                0. => flight::ATMOSPHERE,
+                depth => depth,
+            };
+            -0.15 + 0.44 * ease((f.center_altitude() / height).clamp(0., 1.))
         } else {
             0.
         };
@@ -267,9 +266,16 @@ impl FlightCamera {
                 self.orbit.elevation = 0.18;
             } else if self.look.is_some() || mode == Follow::Orbital {
                 // Keep the current bearing when switching reference frames.
-                let prev = self
-                    .look
-                    .unwrap_or_else(|| surface.orbit(self.orbit.yaw, self.orbit.elevation + 0.29));
+                let prev = self.look.unwrap_or_else(|| {
+                    // At the first orbital view keep the limb in frame even
+                    // when the orbit is several radii above a small moon.
+                    let r = f.body.radius();
+                    let limb = (r / (r + f.center_altitude().max(0.))).acos();
+                    surface.orbit(
+                        self.orbit.yaw,
+                        (self.orbit.elevation + 0.29).max(limb - 0.10),
+                    )
+                });
                 let vertical = frame.back.cross(frame.right);
                 self.orbit.yaw = prev.back.dot(frame.right).atan2(prev.back.dot(frame.back));
                 self.orbit.elevation =
@@ -398,6 +404,19 @@ mod tests {
         f.pos = Vec3::Y * 690_000.;
         f.vel = Vec3::X * (flight::VALE_G * flight::VALE_RADIUS.powi(2) / f.pos.len()).sqrt();
         f
+    }
+
+    #[test]
+    fn initial_orbital_camera_shows_the_limb_of_small_moons() {
+        for body in [Body::Fleck, Body::Sulfur, Body::Rime] {
+            let mut f = Flight::try_new(&Craft::default()).unwrap();
+            f.orbit_test_at(body);
+            let mut camera = FlightCamera::default();
+            let look = camera.follow(&f, 0.);
+            let limb = (body.radius() / (body.radius() + f.center_altitude())).asin();
+            let angle = look.back.dot(f.up()).acos();
+            assert!((angle - limb).abs() < 0.12, "{body:?}");
+        }
     }
 
     #[test]

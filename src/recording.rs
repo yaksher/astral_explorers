@@ -1,4 +1,4 @@
-//! KMR v2. Reconstruct a flight from the two designs, launch conditions
+//! KMR v3. Reconstruct a flight from the two designs, launch conditions
 //! and the exact commands consumed by the 60 Hz writer. A tick can span a
 //! fractional stop or a long warp. There is no presentation clock here.
 //!
@@ -7,7 +7,7 @@
 use crate::{
     checkpoint::checksum,
     craft::Craft,
-    flight::{Approach, Flight},
+    flight::{Approach, Body, Flight},
     pilot::{Command, Run},
 };
 use std::{fmt, time::Duration};
@@ -16,13 +16,12 @@ mod command;
 #[cfg(test)]
 mod tests;
 
-const TAG: &[u8; 4] = b"KMR\x02";
+const TAG: &[u8; 4] = b"KMR\x03";
 const UNITS: &[u8; 12] = b"m |kg|s |rad";
 const RATE: u32 = 60;
-// Increment both for shared physics or control changes. Only imported
-// hardware uses the revised attachment strengths in model 2.
-const STOCK_MODEL: u32 = 1;
-const IMPORTED_MODEL: u32 = 2;
+// Increment both for shared physics or control changes.
+const STOCK_MODEL: u32 = 3;
+const IMPORTED_MODEL: u32 = 4;
 const MAX_TICKS: u32 = RATE * 60 * 60 * 24;
 const MAX_DESIGN: usize = Craft::MAX_SAVE_BYTES;
 pub const MAX_BYTES: usize = 64 * 1024 * 1024;
@@ -61,7 +60,7 @@ type Result<T> = std::result::Result<T, Error>;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Start {
     Pad,
-    Orbit,
+    Orbit(Body),
     Splash,
     Rendezvous(Craft, Approach),
 }
@@ -72,7 +71,7 @@ impl Start {
         sim.set_autopilot(true);
         match self {
             Self::Pad => {}
-            Self::Orbit => sim.orbit_test(),
+            Self::Orbit(body) => sim.orbit_test_at(*body),
             Self::Splash => sim.drop_offshore(),
             Self::Rendezvous(target, approach) => sim.rendezvous_test(target, *approach)?,
         }
@@ -267,7 +266,7 @@ impl Recording {
         write(&self.craft)?;
         let origin = match &self.start {
             Start::Pad => 0,
-            Start::Orbit => 1,
+            Start::Orbit(_) => 1,
             Start::Splash => 2,
             Start::Rendezvous(_, Approach::Formation) => 3,
             Start::Rendezvous(_, Approach::Closing) => 4,
@@ -279,6 +278,9 @@ impl Recording {
             bytes(&mut out, &[]);
         }
         out.push(origin);
+        if let Start::Orbit(body) = self.start {
+            out.push(body as u8);
+        }
         bytes(&mut out, &self.edges);
         out.extend(checksum(&out).to_le_bytes());
         Ok(out)
@@ -312,7 +314,9 @@ impl Recording {
         let other = data.text(MAX_DESIGN)?;
         let start = match data.byte()? {
             0 if other.is_empty() => Start::Pad,
-            1 if other.is_empty() => Start::Orbit,
+            1 if other.is_empty() => {
+                Start::Orbit(Body::from_id(data.byte()?).ok_or(Error::Design)?)
+            }
             2 if other.is_empty() => Start::Splash,
             n @ 3..=5 => Start::Rendezvous(
                 Craft::decode(other).map_err(|_| Error::Design)?,

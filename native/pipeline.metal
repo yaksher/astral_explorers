@@ -45,6 +45,14 @@ inline SkyLight sampleSurface(float2 uv,texture2d<float> sky,texture2d<float> su
     return surfaceAir(sky.sample(skyFilter,uv,level(0.f)).a,
                       surface.sample(skyFilter,uv,level(0.f)),distance,eye,hit);
 }
+inline SkyLight sampleHaze(float2 uv,texture2d<float> surface,float distance,float eyeHeight,float depth){
+    float4 column=surface.sample(skyFilter,uv,level(0.f));
+    // Avoid projecting a horizon-length column onto nearby peaks.
+    float scale=.08f*depth;
+    float share=1.f-exp(-distance/max(1.f,scale+eyeHeight*1000.f));
+    share=mix(share,1.f,smoothstep(.05f*depth,.8f*depth,eyeHeight*1000.f));
+    return {column.rgb*column.rgb*share,float3(mix(1.f,column.a,share))};
+}
 fragment float4 bgFragment(Raster in [[stage_in]],constant float* s [[buffer(0)]],
                            texture2d<float> sky [[texture(0)]],texture2d<float> skyCloud [[texture(4)]]) {
     SkyLight air={float3(0),float3(1)};
@@ -234,7 +242,7 @@ inline float4 shadeHull(HullRaster in,constant float* s,bool course) {
         float2 slope=sun.xz/max(sun.y,.12f);
         uint mask=uint(s[17]);
         float shadow=roverShadow(-in.eye-readAxis(s,56),readAxis(s,59).xz,slope,mask);
-        float2 heading=float2(s[19],s[83]);
+        float2 heading=float2(s[88],s[89]);
         if(dot(heading,heading)>0.f)
             shadow=max(shadow,roverShadow(-in.eye-readAxis(s,68),heading,slope,mask>>4));
         if(mask>>8) {

@@ -433,7 +433,8 @@ impl Debris {
         self.feed.pressure_atm
     }
     fn refresh_engines(&mut self) {
-        self.feed.pressure_atm = atmosphere::pressure_atm(self.body, self.pos);
+        self.feed.pressure_atm =
+            atmosphere::pressure_atm(self.body, self.pos - self.body.position(self.time));
         self.plan_engines();
     }
     fn plan_engines(&mut self) {
@@ -1014,11 +1015,10 @@ impl Debris {
         };
         let (world, basis) = parked.at(self.body, target);
         if self.thermal.active() {
-            let density = if self.body == Body::Vale {
-                air_density(self.pos.len() - VALE_RADIUS)
-            } else {
-                0.
-            };
+            let density = air_density(
+                self.body,
+                (self.pos - self.body.position(self.time)).len() - self.body.radius(),
+            );
             let burned =
                 self.thermal
                     .evolve(0, self.feed.masses(), density, &[], target - self.time);

@@ -7,11 +7,12 @@ use std::{collections::HashMap, fmt, sync::Arc};
 const CELL: f64 = 64.;
 const SHORE: f64 = 8.;
 const MAX_CUTS: usize = 16384;
-const HEADER: &[u8; 4] = b"TER\x01";
+const HEADER: &[u8; 4] = b"TER\x02";
 const RECORD: usize = 1 + 5 * size_of::<f64>();
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EditError {
+    NoGround,
     Position,
     Size,
     Capacity,
@@ -21,6 +22,7 @@ pub enum EditError {
 impl fmt::Display for EditError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
+            Self::NoGround => "This body has no solid ground",
             Self::Position => "Expected a finite position on the reference sphere",
             Self::Size => "Use a 2–64 m radius and positive depth up to one quarter of the radius",
             Self::Capacity => "Terrain edit log is full",
@@ -40,6 +42,9 @@ struct Cut {
 
 impl Cut {
     fn validate(self) -> Result<(), EditError> {
+        if !self.body.is_solid() {
+            return Err(EditError::NoGround);
+        }
         let distance = self.center.len();
         if !distance.is_finite() || (distance - self.body.radius()).abs() > 1e-6 {
             return Err(EditError::Position);
@@ -68,12 +73,7 @@ impl Cut {
 
 fn cell(body: Body, p: Vec3) -> [i32; 4] {
     let axis = |x: f64| (x / CELL).floor() as i32;
-    [
-        i32::from(body == Body::Lune),
-        axis(p.x),
-        axis(p.y),
-        axis(p.z),
-    ]
+    [body as i32, axis(p.x), axis(p.y), axis(p.z)]
 }
 
 #[derive(Default, Debug, Clone)]
@@ -86,7 +86,7 @@ struct Bucket {
 struct Journal {
     cuts: Vec<Cut>,
     cells: HashMap<[i32; 4], Bucket>,
-    slope: [f64; 2],
+    slope: [f64; Body::ALL.len()],
     apron: Vec<u16>,
     deck_removed: bool,
 }
@@ -217,9 +217,7 @@ impl Terrain {
     /// Extra slope over this body's natural relief. The global bound
     /// is constant-time. Check only nearby cells for the fine sweep.
     pub(crate) fn slope(&self, body: Body) -> f64 {
-        self.0
-            .as_ref()
-            .map_or(0., |j| j.slope[usize::from(body == Body::Lune)])
+        self.0.as_ref().map_or(0., |j| j.slope[body as usize])
     }
 
     pub(crate) fn local_slope(&self, body: Body, up: Vec3, reach: f64) -> f64 {
@@ -272,21 +270,18 @@ impl Terrain {
             return base;
         }
         let floor = (base.floor(body) - depth).max(-MAX_HEIGHT);
-        match body {
-            Body::Lune => Surface {
+        if body.has_ocean() {
+            let vale_land = body == Body::Vale && floor >= 0.;
+            Surface {
+                height: floor.max(0.),
+                material: if vale_land { floor + 32. } else { floor },
+                ..base
+            }
+        } else {
+            Surface {
                 height: floor,
                 ..base
-            },
-            Body::Vale if floor < 0. => Surface {
-                height: 0.,
-                material: floor,
-                ..base
-            },
-            Body::Vale => Surface {
-                height: floor,
-                material: floor + 32.,
-                ..base
-            },
+            }
         }
     }
 
@@ -331,7 +326,7 @@ impl Terrain {
         data.extend_from_slice(HEADER);
         data.extend_from_slice(&(self.revision() as u32).to_le_bytes());
         for cut in self.cuts() {
-            data.push(u8::from(cut.body == Body::Lune));
+            data.push(cut.body as u8);
             for value in [
                 cut.center.x,
                 cut.center.y,
@@ -362,11 +357,7 @@ impl Terrain {
         let mut journal = Journal::default();
         journal.cuts.reserve_exact(n);
         for record in rest.chunks_exact(RECORD) {
-            let body = match record[0] {
-                0 => Body::Vale,
-                1 => Body::Lune,
-                _ => return Err(EditError::Format),
-            };
+            let body = Body::from_id(record[0]).ok_or(EditError::Format)?;
             let fields = record[1..].as_chunks::<8>().0;
             let [x, y, z, radius, depth] = std::array::from_fn(|i| f64::from_le_bytes(fields[i]));
             let cut = Cut {
@@ -386,6 +377,42 @@ impl Terrain {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn excavations_round_trip_only_on_their_own_solid_world() {
+        let mut terrain = Terrain::default();
+        let up = Vec3::new(1., 2., 3.).normalized();
+        for body in Body::ALL {
+            let edit = terrain.excavate(body, up, 16., 0.125 * (body as u8 + 1) as f64);
+            if body.is_solid() {
+                edit.unwrap();
+            } else {
+                assert_eq!(edit, Err(EditError::NoGround));
+            }
+        }
+        let mut bytes = terrain.encode();
+        let loaded = Terrain::decode(&bytes).unwrap();
+        assert_eq!(loaded.encode(), bytes);
+        for body in Body::ALL {
+            let before = super::super::sample(body, up, 0.).floor(body);
+            let after = loaded.sample(body, up, 0.);
+            if body.is_solid() {
+                let depth = 0.125 * (body as u8 + 1) as f64;
+                assert_eq!(after.floor(body), (before - depth).max(-MAX_HEIGHT));
+                if body.has_ocean() {
+                    assert!(after.height >= 0.);
+                }
+            } else {
+                assert_eq!(before, after.height);
+            }
+        }
+        bytes[8] = u8::MAX;
+        assert!(matches!(Terrain::decode(&bytes), Err(EditError::Format)));
+        bytes[8] = Body::Solis as u8;
+        assert!(matches!(Terrain::decode(&bytes), Err(EditError::NoGround)));
+        bytes[3] = 1;
+        assert!(matches!(Terrain::decode(&bytes), Err(EditError::Format)));
+    }
 
     #[test]
     fn t07_reloaded_cuts_share_seams_and_invalidate_both_branches() {

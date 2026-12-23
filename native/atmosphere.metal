@@ -51,21 +51,22 @@ struct AirPath {
     float3 closest;
     float start, end, skyFraction, groundEnd;
 };
-inline AirPath airPath(float3 eye,float3 ray,float pixel,float eyeHeight){
+inline AirPath airPath(float3 eye,float3 ray,float pixel,float eyeHeight,
+                       float radius=valeRadius,float depth=airHeight){
     float3 closest=cross(ray,cross(eye,ray));
     float side2=dot(closest,closest);
     float origin=dot(ray,eye);
-    float top=valeRadius+airHeight;
+    float top=radius+depth;
     float extent=sqrt(max(0.f,top*top-side2));
     // Close to the surface, subtracting two squared planetary radii
     // makes the ground distance jitter with azimuth. Use the precise
     // camera clearance from the CPU. Keep the impact vector at long range.
-    float delta=eyeHeight>0.f&&eyeHeight<airHeight
-        ? eyeHeight*(2.f*valeRadius+eyeHeight)-origin*origin
-        : side2-valeRadius*valeRadius;
+    float delta=eyeHeight>0.f&&eyeHeight<depth
+        ? eyeHeight*(2.f*radius+eyeHeight)-origin*origin
+        : side2-radius*radius;
     // Only rays looking toward the planet can straddle its limb. Linearize
     // the squared impact distance over the sky texel's angular footprint.
-    float width=-3.f*valeRadius*origin*pixel;
+    float width=-3.f*radius*origin*pixel;
     float sky=origin<0.f&&delta<0.f ? 0.f : 1.f;
     if(abs(delta)<width)sky=smoothstep(-width,width,delta);
     float groundEnd=-sqrt(max(0.f,-delta));

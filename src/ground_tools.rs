@@ -192,7 +192,7 @@ impl Profile {
                 [a, b, (b.0, lower), (a.0, lower)],
                 [0x397264ff, 0x397264ff, 0x163735ff, 0x163735ff],
             );
-            if body == Body::Vale && lo < 0. {
+            if body.has_ocean() && lo < 0. {
                 let sea = y(0.).max(r.y + 33.);
                 g.quad(
                     [(a.0, sea.min(a.1)), (b.0, sea.min(b.1)), b, a],
@@ -261,10 +261,7 @@ impl Mission {
             11.,
             MUTED,
             BOLD,
-            match f.body {
-                Body::Vale => "VALE",
-                Body::Lune => "LUNE",
-            },
+            f.body.name().to_uppercase(),
         );
         g.right(
             r.right() - 18.,

@@ -4,7 +4,7 @@ use super::{Action, CloudQuality, Command, FrameStats, Mission, View, Warp, Warp
 use crate::draw::*;
 #[cfg(test)]
 use crate::editor::Editor;
-use astral_explorers::flight::{self, Body, Gear, Hold, Reference, Status};
+use astral_explorers::flight::{self, Gear, Hold, Reference, Status};
 use direction::radial;
 use std::f32::consts::PI;
 #[path = "instruments/forces.rs"]
@@ -38,12 +38,19 @@ fn warp_message(stop: WarpStop) -> &'static str {
     }
 }
 
-fn water_panel(g: &mut Canvas, wet: flight::Immersion, mass: f64) {
+fn water_panel(g: &mut Canvas, wet: flight::Immersion, mass: f64, body: flight::Body) {
     let y = 107.;
     panel(g, rect(-7., y, 267., 133.));
     screw(g, 17., y + 16.);
     g.txt(31., y + 9., 12., WHITE, BOLD, "WATERLINE");
-    g.right(237., y + 9., 11., BLUE, MONO, "VALE / SEA");
+    g.right(
+        237.,
+        y + 9.,
+        11.,
+        BLUE,
+        MONO,
+        format_args!("{} / SEA", body.name().to_uppercase()),
+    );
     well(g, rect(10., y + 30., 239., 92.));
     let support = wet.volume * 1000. / mass;
     for (i, (label, value, unit)) in [
@@ -416,7 +423,7 @@ impl Mission {
             screw(g, x + dx, 63.);
         }
         let h = f.altitude();
-        let moon = f.body == Body::Lune;
+        let top = f.body.atmosphere();
         let is_km = h >= 99_999_999.5;
         let mut digits = (if is_km { h / 1000. } else { h }).round() as u64;
         g.txt(
@@ -425,11 +432,7 @@ impl Mission {
             11.,
             SILVER,
             BOLD,
-            if moon {
-                "LUNE   /   ALT"
-            } else {
-                "VALE   /   ALT"
-            },
+            format_args!("{}   /   ALT", f.body.name().to_uppercase()),
         );
         g.right(
             x + 213.,
@@ -467,10 +470,10 @@ impl Mission {
             if is_km { "km" } else { "m" },
         );
         g.txt(x + 23., 56., 10., SILVER, MONO, "ATM");
-        let fill = if moon {
+        let fill = if top == 0. {
             0.
         } else {
-            (1. - h / flight::ATMOSPHERE).clamp(0., 1.) as f32
+            (1. - f.center_altitude() / top).clamp(0., 1.) as f32
         };
         bevel(g, rect(x + 47., 57., 169., 13.), 3., NIGHT, 0x526371ff);
         g.fill(rect(x + 49., 59., 165., 9.), NIGHT);
@@ -1736,7 +1739,7 @@ impl Mission {
             let r = rect((g.w - width) * 0.5, 88., width, 61.);
             panel(g, r);
             let x = r.x + 139.;
-            let place = if f.body == Body::Lune { "Lune" } else { "Vale" };
+            let place = f.body.name();
             g.center(
                 x,
                 r.y + 8.,
@@ -1774,7 +1777,7 @@ impl Mission {
             let f = &self.run.sim;
             if let Some(w) = f.immersion() {
                 if !self.hud.help {
-                    water_panel(g, w, f.mass());
+                    water_panel(g, w, f.mass(), f.body);
                 }
             } else if f.status == Status::Flying && !f.grounded() {
                 self.trajectory(g);

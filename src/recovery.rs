@@ -57,15 +57,15 @@ impl Recovery {
         terrain: &Terrain,
         dt: f64,
     ) {
-        if self.0.is_empty() || dt <= 0. || arc.body != Body::Vale {
+        if self.0.is_empty() || dt <= 0. || arc.body.atmosphere() == 0. {
             return;
         }
         let r = arc.local.r;
-        let height = r.len() - VALE_RADIUS;
-        let Some(layer) = atmosphere::Layer::at(height) else {
+        let height = r.len() - arc.body.radius();
+        let Some(layer) = atmosphere::Layer::at(arc.body, height) else {
             return;
         };
-        let velocity = arc.local.v - Body::Vale.surface_velocity(r);
+        let velocity = arc.local.v - arc.body.surface_velocity(r);
         let q = 0.5 * layer.density * velocity.dot(velocity);
         let pressure = layer.density * 287. * layer.temperature / 101325.;
         for (slot, &damage) in hull.damage.iter().enumerate() {

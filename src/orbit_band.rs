@@ -32,14 +32,12 @@ impl Band {
         let guard = 0.002 + 1e-11 * p;
         let near = p / (1. + e) - guard;
         let far = p / (1. - e) + guard;
-        let floor = crate::terrain::MAX_HEIGHT + key.radius;
-        let uninterrupted = match primary {
-            Body::Vale => {
-                near > VALE_RADIUS + floor.max(ATMOSPHERE)
-                    && (far < LUNE_ORBIT - LUNE_SOI || near > LUNE_ORBIT + LUNE_SOI)
-            }
-            Body::Lune => near > LUNE_RADIUS + floor && far < LUNE_SOI,
-        };
+        let uninterrupted = near > primary.clear_radius(key.radius)
+            && far < primary.soi()
+            && primary
+                .children()
+                .iter()
+                .all(|&b| far < b.orbit_radius() - b.soi() || near > b.orbit_radius() + b.soi());
         if !uninterrupted || !(near..=far).contains(&position.len()) {
             return None;
         }

@@ -104,7 +104,7 @@ impl Attitude {
         omega: Vec3,
         total: &mut Loads,
     ) -> Option<Immersion> {
-        if arc.body != Body::Vale {
+        if !arc.body.has_ocean() {
             return None;
         }
         let r = arc.local.r;

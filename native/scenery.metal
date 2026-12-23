@@ -185,16 +185,28 @@ float3 hangar(float3 eye,float3 dir,float pixel,float length){
     return c;
 }
 
-float3 flightSky(float3 dir,float pixel,constant float* s,SkyLight air){
+// The stellar disc is a depth-tested mesh. Measure the surrounding halo in
+// projected stellar radii to keep it attached through the map's zoom range.
+inline float3 corona(float3 dir,constant float* s){
+    float3 center=airCenter(s);
+    if(airStyle(s)!=WorldSolis || dot(dir,center)<=0.f)return 0.f;
+    float edge=max(0.f,length(cross(dir,center))/airRadius(s)-1.f);
+    float glow=.49f*exp(-20.f*edge)+.32f*exp(-3.9f*edge);
+    return float3(1.f,.59f,.24f)*glow;
+}
+
+float3 flightSky(float3 dir,constant float* s,SkyLight air){
     float3 space=0.f;
-    if(s[10]>.5f||s[12]>16200.f){
+    bool inAir=airKey(s)==int(s[10]);
+    float height=inAir?s[12]/airDepth(s):1.f;
+    if(height>.23f){
         float3 view=flightBasis(s)*dir;
         float2 dome=view.xy*rsqrt(1.f+abs(view.z));
-        float intensity=s[10]>.5f?1.28f:1.28f*smoothstep(16200.f,37100.f,s[12]);
+        float intensity=1.28f*smoothstep(.23f,.53f,height);
         space=stars(dome*1360.f+copysign(1521.f,view.z),intensity);
     }
     float d=length(dir-float3(s[39],s[40],s[41]));
-    space+=float3(1.f,.929f,.718f)*(.31f/(1.f+501.f*d*d)+1.f-smoothstep(.015f-pixel,.015f+pixel,d));
+    space+=airStyle(s)==WorldSolis ? corona(dir,s) : float3(1.f,.929f,.718f)*(.31f/(1.f+501.f*d*d));
     return throughAir(space,air);
 }
 
@@ -203,8 +215,9 @@ inline float3 chartSky(float2 p,constant float* s,SkyLight air){
     float3 sky=chartBasis(s)*normalize(float3(view.xy,min(view.z,.9f*s[1])));
     float2 dome=sky.xy*rsqrt(1.f+abs(sky.z));
     float3 space=stars(dome*1360.f+copysign(1521.f,sky.z),1.08f);
-    float range=length(float3(s[8],s[9],s[10]));
-    return throughAir(space,air,smoothstep(0.f,.003f*s[11],range-s[11]));
+    space+=corona(normalize(view),s);
+    float range=length(airCenter(s));
+    return throughAir(space,air,smoothstep(0.f,.003f*airRadius(s),range-airRadius(s)));
 }
 
 float3 scenery(float2 p,constant float* s,SkyLight air){
@@ -217,7 +230,7 @@ float3 scenery(float2 p,constant float* s,SkyLight air){
        float3 dir=flightRay(p,s);
        float pixel=aa*size.y/s[34];
        if(s[2]<.5f)return saturate(hangar(eye,dir,pixel,s[42]));
-       return saturate(flightSky(dir,pixel,s,air));
+       return saturate(flightSky(dir,s,air));
    }
    return chartSky(p,s,air);
 }

@@ -113,10 +113,16 @@ fn powered(t: f64) -> (State, Vec3) {
 
 fn trial(start: Arc, target: f64, burning: bool) -> (Arc, Option<Shell>) {
     let field = Gravity {
+        edge: 1e-7,
         mu: if start.body == Body::Vale { 1. } else { 0.064 },
         air_radius: (start.body == Body::Lune).then_some(0.08),
-        sphere: 0.1,
-        satellite,
+        sphere: |b| if b == Body::Lune { 0.1 } else { f64::INFINITY },
+        children: if start.body == Body::Vale {
+            &[Body::Lune]
+        } else {
+            &[]
+        },
+        satellite: |_, t| satellite(t),
     };
     let air = field.in_air(start.local);
     let sample = field.sampler(start, burning || air, |_, dt| {
@@ -158,14 +164,14 @@ fn cutoff(stop: f64) -> Arc {
 fn t01_manufactured_cutoff_moving_patch_and_entry() {
     let coast = cutoff(1.);
     let (patch, event) = trial(coast, 1.45, false);
-    assert_eq!(event, Some(Shell::Sphere));
+    assert_eq!(event, Some(Shell::Sphere(Body::Lune)));
     assert_eq!(patch.body, Body::Lune);
     assert!(patch.coast.is_none());
     assert!((patch.time - 1.4).abs() <= 1e-6);
     // With a later deadline the unpatched trial has already left the
     // sphere again. It must still stop at the same first entry.
     let (wide, event) = trial(coast, 1.75, false);
-    assert_eq!(event, Some(Shell::Sphere));
+    assert_eq!(event, Some(Shell::Sphere(Body::Lune)));
     assert!((wide.time - patch.time).abs() < 1e-9);
     let (r, tangent) = axes(0.4);
     check_state(

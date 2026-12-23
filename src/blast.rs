@@ -49,7 +49,10 @@ impl Flight {
         let (tank, center) = source.hull.member(slot);
         let arm = source.basis.world(center - source.props.center);
         let velocity = source.vel + source.spin.cross(arm);
-        let density = air_density((source.pos + arm).len() - VALE_RADIUS) / 1.225;
+        let density = air_density(
+            source.body,
+            (source.pos + arm - source.body.position(self.time)).len() - source.body.radius(),
+        ) / 1.225;
         let reach = if density > 0. { PRESSURE } else { EJECTA };
 
         // Game tuning per kg of lost inventory, in J and N·s. Reserve a

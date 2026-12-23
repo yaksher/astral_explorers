@@ -18,6 +18,7 @@ mod stages;
 mod weld;
 mod wind;
 use astral_explorers::craft::{self, Craft, Part, PlacementError, Profile, Report, Source};
+use astral_explorers::flight::Body;
 use placement::{Candidate, Tools};
 use spatial::BayView;
 use std::collections::VecDeque;
@@ -98,7 +99,7 @@ pub enum Destination {
 pub enum Departure {
     Pad,
     Splash,
-    Orbit,
+    Orbit(Body),
     Rendezvous,
 }
 
@@ -952,7 +953,7 @@ impl Editor {
         } else if enabled && (splash || g.hit(b'O')) {
             Some(Destination::Flight(Departure::Splash))
         } else if enabled && (orbit || g.hit(b'I')) {
-            Some(Destination::Flight(Departure::Orbit))
+            Some(Destination::Flight(Departure::Orbit(Body::Vale)))
         } else if enabled && (g.clicked(launch) || g.hit(13)) {
             Some(Destination::Flight(Departure::Pad))
         } else {

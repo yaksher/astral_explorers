@@ -124,7 +124,7 @@ fn t09_record_at_the_control_boundary_and_continue_after_a_cut() {
 
 #[test]
 fn t09_program_state_and_fractional_warp_are_rebuilt_without_the_source_file() {
-    let mut session = Session::new(vernier(), Start::Orbit).unwrap();
+    let mut session = Session::new(vernier(), Start::Orbit(Body::Vale)).unwrap();
     let revision = session.run().sim.topology_revision();
     let text = include_str!("../../examples/vernier.pilot");
     let code = Program::compile(text).unwrap();
@@ -271,10 +271,10 @@ fn installed_catalogue_is_required_only_for_tapes_using_local_hardware() {
     craft.insert(local, 0).unwrap();
     let stock = crate::craft::catalogue_stamp(false);
     assert_eq!(
-        model_and_catalogue(&vernier(), &Start::Orbit),
+        model_and_catalogue(&vernier(), &Start::Orbit(Body::Vale)),
         (STOCK_MODEL, stock)
     );
-    let (model, stamp) = model_and_catalogue(&craft, &Start::Orbit);
+    let (model, stamp) = model_and_catalogue(&craft, &Start::Orbit(Body::Vale));
     assert_eq!(model, IMPORTED_MODEL);
     assert_ne!(stamp, stock);
     assert_eq!(
@@ -284,7 +284,7 @@ fn installed_catalogue_is_required_only_for_tapes_using_local_hardware() {
         ),
         (model, stamp)
     );
-    let session = Session::new(craft, Start::Orbit).unwrap();
+    let session = Session::new(craft, Start::Orbit(Body::Vale)).unwrap();
     let tape = session.recording().unwrap();
     let mut data = tape.encode().unwrap();
     assert_eq!(&Recording::decode(&data).unwrap(), tape);
@@ -303,7 +303,7 @@ fn recheck(mut bytes: Vec<u8>) -> Result<Recording> {
 
 #[test]
 fn t09_reject_stale_units_corrupt_order_oversized_and_parked_ticks() {
-    let mut session = Session::new(vernier(), Start::Orbit).unwrap();
+    let mut session = Session::new(vernier(), Start::Orbit(Body::Vale)).unwrap();
     session.tick();
     session.command(Command::Reference);
     session.tick();
@@ -350,7 +350,7 @@ fn t09_reject_stale_units_corrupt_order_oversized_and_parked_ticks() {
 
 #[test]
 fn cancelling_a_private_resume_keeps_the_original_recording() {
-    let mut live = Session::new(vernier(), Start::Orbit).unwrap();
+    let mut live = Session::new(vernier(), Start::Orbit(Body::Vale)).unwrap();
     for _ in 0..150 {
         live.tick();
     }
@@ -369,7 +369,7 @@ fn cancelling_a_private_resume_keeps_the_original_recording() {
 
 #[test]
 fn t09_restore_before_a_command_then_branch_at_the_same_boundary() {
-    let mut s = Session::new(vernier(), Start::Orbit).unwrap();
+    let mut s = Session::new(vernier(), Start::Orbit(Body::Vale)).unwrap();
     s.command(Command::Throttle(0.));
     for _ in 0..6 {
         s.tick();

@@ -655,13 +655,7 @@ pub fn bay_pose(
 /// Only the body near the eye can resolve metre-scale grain. Reduce its
 /// rotating coordinates before rounding to f32. The shader recovers the
 /// whole 512 m blocks separately for fields that span several kilometres.
-fn ground_origin(eye: Vec3, lune: Vec3, time: f64) -> Vec3 {
-    let lunar_eye = eye - lune;
-    let (body, relative) = if lunar_eye.dot(lunar_eye) < eye.dot(eye) {
-        (Body::Lune, lunar_eye)
-    } else {
-        (Body::Vale, eye)
-    };
+fn ground_origin(relative: Vec3, body: Body, time: f64) -> Vec3 {
     let p = relative.rotated(Vec3::Z, body.angular_speed() * time);
     let wrap = |v: f64| (v + 256.).rem_euclid(512.) - 256.;
     Vec3::new(wrap(p.x), wrap(p.y), wrap(p.z))
@@ -697,25 +691,16 @@ pub fn pilot_scene(
     let nose = local(f.direction());
     let right = local(f.right());
     let altitude = f.center_altitude();
-    let moon = f.body == Body::Lune;
-    let lune = flight::lune_pos(f.time);
-    let (other, radius) = if moon {
-        (Vec3::ZERO, flight::VALE_RADIUS)
-    } else {
-        (lune, flight::LUNE_RADIUS)
-    };
     let (sv, cv) = (Body::Vale.angular_speed() * f.time).sin_cos();
-    let (sl, cl) = (Body::Lune.angular_speed() * f.time).sin_cos();
+    let (sl, cl) = (f.body.angular_speed() * f.time).sin_cos();
     // The same remote position suppresses both the deck mesh and
     // the terrain shader's cutout for the recessed exhaust trench.
-    let pad = if f.terrain().has_launch_deck() {
+    let pad = if f.body == Body::Vale && f.terrain().has_launch_deck() {
         local(Vec3::new(sv, cv, 0.) * flight::VALE_RADIUS - f.pos)
     } else {
         Vec3::Y * flight::VALE_RADIUS
     };
-    let firing =
-        g.f.model
-            .flight(&group.instances, !moon && pad.len() < 260., f);
+    let firing = g.f.model.flight(&group.instances, pad.len() < 260., f);
     canopy::draw(&mut g.f.model, &mut cam, camera, group, f);
     let s = &mut g.f.scene;
     s[8] = altitude as f32;
@@ -733,10 +718,11 @@ pub fn pilot_scene(
         angle: g.f.terrain_quality.radians(),
         time: f.time,
     };
-    let eye = f.pos + inertial(cam.eye);
-    g.f.terrain
-        .draw_system(f.terrain(), [eye, eye - lune], &view);
-    put(s, 84, ground_origin(eye, lune, f.time));
+    // Subtract each body's origin before adding the local camera offset.
+    let offset = inertial(cam.eye);
+    let eyes = Body::ALL.map(|body| (f.pos - body.position(f.time)) + offset);
+    let sky = g.f.terrain.draw_system(f.terrain(), eyes, &view);
+    put(s, 84, ground_origin(eyes[f.body as usize], f.body, f.time));
     s[9] = f.body.radius() as f32;
     // Above the limb the eye can be many radii from the craft's vertical.
     let radial = cam.eye + Vec3::Y * (f.body.radius() + altitude);
@@ -771,11 +757,8 @@ pub fn pilot_scene(
         });
     }
     s[12] = (radial.len() - f.body.radius()).max(0.1) as f32;
-    s[10] = if moon { 1. } else { 0. };
+    s[10] = f32::from(crate::landscape::terrain_key(f.body));
     s[14..18].copy_from_slice(&f.fin_angles());
-    put(s, 35, local(other - f.pos) - cam.eye);
-    s[38] = radius as f32;
-    put(s, 39, local(Vec3::new(-0.62, 0.72, 0.39).normalized()));
     s[42] = height;
     put(s, 43, east);
     put(s, 46, up);
@@ -786,7 +769,9 @@ pub fn pilot_scene(
     s[68] = if firing { 1. } else { 0. };
     s[83] = f.throttle as f32;
     cam.submit(s, right, nose, pad);
-    if !moon && altitude < 2500. {
+    sky.submit_flight(s, local);
+    s[69] = (f.body.mu() / (f.body.radius() + altitude).max(1.).powi(2)) as f32;
+    if f.body.has_ocean() && altitude < 2500. {
         s[87] = f.time.rem_euclid(256.) as f32;
         if let Some((offset, radius)) = f.waterline() {
             let point = local(offset);
@@ -819,17 +804,14 @@ mod tests {
     use astral_explorers::craft::{Craft, Part};
 
     #[test]
-    fn ground_grain_tracks_a_fixed_site_across_camera_wraps_on_both_bodies() {
-        for body in [Body::Vale, Body::Lune] {
+    fn ground_grain_tracks_a_fixed_site_across_camera_wraps_on_all_bodies() {
+        for body in Body::ALL {
             let site = Vec3::new(256.012, body.radius(), -256.034);
             for time in [0., 2400., 2400. + 1. / 60., 22000.] {
-                let lune = flight::lune_pos(time);
-                let center = if body == Body::Vale { Vec3::ZERO } else { lune };
                 for x in [-0.09, 0.09] {
                     let offset = Vec3::new(x, 0.55, -x);
-                    let eye =
-                        center + (site + offset).rotated(Vec3::Z, -body.angular_speed() * time);
-                    let origin = ground_origin(eye, lune, time);
+                    let eye = (site + offset).rotated(Vec3::Z, -body.angular_speed() * time);
+                    let origin = ground_origin(eye, body, time);
                     for (base, delta, exact) in [
                         (origin.x, offset.x, site.x),
                         (origin.y, offset.y, site.y),

@@ -18,7 +18,7 @@ mod ui_scale;
 mod vehicle;
 mod view_bytes;
 
-use astral_explorers::flight::Status;
+use astral_explorers::flight::{Body, Status};
 use draw::Canvas;
 use editor::{Departure, Destination, Editor};
 use mission::{Action, Mission, View, drive};
@@ -260,13 +260,14 @@ fn main() -> Result<(), &'static str> {
                     | "crash"
                     | "scrape"
                     | "splash"
+                    | "orbit"
                     | "jets"
                     | "rendezvous"
                     | "slide"
                     | "program"
             ) {
                 return Err(
-                    "Unknown view. Use bay, pad, flight, chute, entry, crash, scrape, splash, jets, rendezvous, slide, program, track, map, recording, timeline or saved-flight",
+                    "Unknown view. Use bay, pad, flight, chute, entry, crash, scrape, splash, orbit, jets, rendezvous, slide, program, track, map, recording, timeline or saved-flight",
                 );
             }
             if mode == "bay"
@@ -382,7 +383,12 @@ fn main() -> Result<(), &'static str> {
                     }
                     "jets" | "slide" | "program" => {
                         game.editor.load_jets();
-                        Departure::Orbit
+                        Departure::Orbit(Body::Vale)
+                    }
+                    "orbit" => {
+                        game.editor.load_jets();
+                        let name = args.next().ok_or("Missing orbit destination")?;
+                        Departure::Orbit(Body::named(&name).ok_or("Unknown orbit destination")?)
                     }
                     _ => Departure::Pad,
                 };
@@ -399,7 +405,7 @@ fn main() -> Result<(), &'static str> {
                     } else if mode == "program" {
                         let file = args.next().ok_or("Expected a pilot file path")?;
                         m.capture_program(std::path::Path::new(&file));
-                    } else if mode != "splash" {
+                    } else if !matches!(mode.as_str(), "splash" | "orbit") {
                         m.run.sim.launch();
                     }
                     if matches!(mode.as_str(), "entry" | "chute") || drop_test {
@@ -427,7 +433,7 @@ fn main() -> Result<(), &'static str> {
                             "crash" | "scrape" => 0.2,
                             "splash" => 5.,
                             "map" if pair_map => 1.,
-                            "jets" | "rendezvous" => 1.,
+                            "jets" | "rendezvous" | "orbit" => 1.,
                             "slide" | "program" => 6.,
                             _ => 115.,
                         },
@@ -463,6 +469,7 @@ fn main() -> Result<(), &'static str> {
                         | "map"
                         | "pad"
                         | "splash"
+                        | "orbit"
                         | "jets"
                         | "rendezvous"
                         | "slide"
@@ -532,12 +539,14 @@ fn main() -> Result<(), &'static str> {
                         continue;
                     }
                     if flag == "--focus-body" && map {
-                        use astral_explorers::flight::Body;
-                        body_focus = Some(match args.next().as_deref() {
-                            Some("vale") => Body::Vale,
-                            Some("lune") => Body::Lune,
-                            _ => return Err("Expected --focus-body vale or lune"),
-                        });
+                        let name = args.next().ok_or("Missing body name")?;
+                        if name.eq_ignore_ascii_case("system") {
+                            body_focus = None;
+                            game.mission().chart.focus_system();
+                        } else {
+                            body_focus =
+                                Some(Body::named(&name).ok_or("Expected a world name or system")?);
+                        }
                         continue;
                     }
                     if flag != "--node" {
@@ -617,7 +626,7 @@ fn main() -> Result<(), &'static str> {
         }
         _ => {
             eprintln!(
-                "Usage: astral-explorers [--mission | --replay-frame FRAME.kfr PATH | --capture PATH [bay [--category NAME|--welds|--loads|--wind|--jets]|recording FILE [--tick N] [--map] [--save-flight DIR]|saved-flight DIR|timeline FILE TICK TRACE.csv [--map]|pad|flight|entry|crash|scrape|splash|jets|slide|program FILE|rendezvous [--impact|--formation]|map [--rendezvous [--impact|--formation]]] [SECONDS] [MAP_AZIMUTH TILT ZOOM [X Y [--right-click]] | --camera MODE ZOOM] [--menu] [--ground] [--loads] [--aero] [--node MET PROGRADE NORMAL RADIAL]... [--focus-node | --focus-body vale|lune]]"
+                "Usage: astral-explorers [--mission | --replay-frame FRAME.kfr PATH | --capture PATH [bay [--category NAME|--orbits|--welds|--loads|--wind|--jets]|recording FILE [--tick N] [--map] [--save-flight DIR]|saved-flight DIR|timeline FILE TICK TRACE.csv [--map]|pad|flight|entry|crash|scrape|splash|orbit BODY|jets|slide|program FILE|rendezvous [--impact|--formation]|map [--rendezvous [--impact|--formation]]] [SECONDS] [MAP_AZIMUTH TILT ZOOM [X Y [--right-click]] | --camera MODE ZOOM] [--menu] [--ground] [--loads] [--aero] [--node MET PROGRADE NORMAL RADIAL]... [--focus-node | --focus-body BODY|system]]"
             );
             std::process::exit(2)
         }

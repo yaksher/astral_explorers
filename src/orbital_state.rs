@@ -1,6 +1,6 @@
 //! Inertial samples at split epochs. Sampling a conic does not check for
 //! intervening forces, impacts or changes of primary.
-use super::{Body, Flight, State, Vec3, lune_at_angle, mean_motion, phase};
+use super::{Body, Flight, State, Vec3, phase};
 use crate::epoch::Epoch;
 
 /// Position in metres and velocity in m/s in nonrotating, primary-relative axes.
@@ -61,18 +61,8 @@ impl OrbitalState {
 
     /// Change origin and bulk velocity at this instant, keeping inertial axes.
     pub fn in_frame(self, primary: Body) -> Option<Self> {
-        let mut state = self.state();
-        if primary != self.primary {
-            let r = lune_at_angle(phase::lune_angle(self.epoch)?);
-            let moon = State {
-                r,
-                v: r.clockwise() * mean_motion(),
-            };
-            state = match primary {
-                Body::Vale => state.translated_by(moon),
-                Body::Lune => state.relative_to(moon),
-            };
-        }
+        let shift = self.primary.relative_at(primary, self.epoch)?;
+        let state = self.state().translated_by(shift);
         state.sample(primary, self.epoch)
     }
 }

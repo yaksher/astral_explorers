@@ -19,7 +19,7 @@ initial state and a second checkpoint after the first of two strikes. It
 exits with code 76 while holding the writer lock, one unpublished step later.
 The successor opens the [store](../../src/checkpoint.rs) in the temporary
 directory. It checks generation 2 against an independent uninterrupted run.
-The 681-byte KMF v4 payload has a moving origin at 7.5 km/s near 150 Gm,
+The 681-byte KMF v5 payload has a moving origin at 7.5 km/s near 150 Gm,
 epoch 1000000000000.975000000 s and impact cursor 1. Three workers then run
 sequentially using the recovered record.
 

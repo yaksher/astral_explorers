@@ -1,7 +1,8 @@
 //! View-dependent cube-sphere patches. Heights, normals and materials are
 //! cached in the rotating frame. Only camera-relative vertices reach Metal.
 use astral_explorers::{
-    flight::{Body, Vec3},
+    flight::{Body, TerrainStyle, Vec3},
+    render::Scene,
     terrain::{MAX_HEIGHT, Terrain},
 };
 use std::collections::HashMap;
@@ -13,6 +14,13 @@ pub use trees::Tree;
 const N: usize = 8;
 const ROW: usize = N + 1;
 const SPLIT: f64 = 2.65;
+const BODIES: usize = Body::ALL.len();
+// Keep identity separate from the palette so two visible worlds can
+// share one procedural style without sharing local lighting or spin.
+pub(crate) fn terrain_key(body: Body) -> i16 {
+    (i16::from(body as u8) << 7) | i16::from(body.style() as u8)
+}
+
 pub const COUNT: usize = ROW * ROW;
 const _: () = assert!(COUNT == astral_explorers::render::PATCH_VERTICES);
 
@@ -116,12 +124,12 @@ impl Patch {
                 pos,
                 normal: if n.dot(pos) < 0. { n * -1. } else { n },
                 material: s.material,
-                cover: if body == Body::Vale && s.material > 0. {
+                cover: if body.style() == TerrainStyle::Vale && s.material > 0. {
                     trees::cover(pos, s.biome, width / N as f64)
                 } else {
                     0.
                 },
-                biome: if body == Body::Lune { -1. } else { s.biome },
+                biome: s.biome,
             }
         }));
         Self {
@@ -142,17 +150,17 @@ pub struct Instances {
 pub struct Landscape {
     pub trees: Instances,
     pub vertices: Vec<Vertex>,
-    cache: [HashMap<Tile, Patch>; 2],
+    cache: [HashMap<Tile, Patch>; BODIES],
     terrain: Terrain,
     frame: u64,
     map: MapStream,
     // Keep exactly one set of output buffers. begin() takes them out of
     // the public draw list so the bay cannot submit a stale landscape.
     previous: Option<(Vec<Vertex>, Instances)>,
-    complete: Option<([Vec3; 2], View)>,
+    complete: Option<([Vec3; BODIES], View)>,
 }
 
-// Both bodies share the allowance for newly sampled grids.
+// All visible bodies share the allowance for newly sampled grids.
 const MAP_GRIDS: usize = 112;
 #[derive(Default)]
 struct MapStream {
@@ -170,6 +178,108 @@ pub struct View {
     pub angle: f64,
     pub map: bool,
     pub time: f64,
+}
+
+/// The sky pass integrates the atmosphere with the largest apparent size
+/// inside the view. Other globes still have their own shaded terrain mesh.
+pub struct Sky {
+    body: Body,
+    center: Vec3,
+    sun: Vec3,
+    time: f64,
+    surface: (Body, Vec3),
+}
+
+impl Sky {
+    fn new(eyes: &[Vec3; BODIES], view: &View) -> Self {
+        let [right, up, forward] = view.axes;
+        let camera = |v: Vec3| Vec3::new(v.dot(right), v.dot(up), v.dot(forward));
+        let mut body = Body::Vale;
+        let mut largest = 0.;
+        let mut surface = Body::Vale;
+        let mut disc = 0.;
+        for candidate in Body::ALL {
+            let delta = eyes[candidate as usize] * -1.;
+            let r = candidate.radius() + candidate.atmosphere();
+            if !view.in_frustum(delta, r + MAX_HEIGHT) {
+                continue;
+            }
+            let distance = delta.len().max(1.);
+            if view.map && candidate.radius() / distance > disc {
+                disc = candidate.radius() / distance;
+                surface = candidate;
+            }
+            let size = r / distance;
+            if candidate.atmosphere() > 0. && size > largest && view.in_frustum(delta, r) {
+                largest = size;
+                body = candidate;
+            }
+        }
+        let center = eyes[body as usize] * -1.;
+        Self {
+            body,
+            center: if view.map { camera(center) } else { center },
+            sun: (eyes[Body::Solis as usize] * -1.).normalized(),
+            time: view.time,
+            surface: (surface, eyes[surface as usize] * -1.),
+        }
+    }
+
+    pub fn submit_map(self, s: &mut Scene) {
+        let c = self.center;
+        s[35..39].copy_from_slice(&[
+            c.x as f32,
+            c.y as f32,
+            c.z as f32,
+            self.body.radius() as f32,
+        ]);
+        let sun = self.sun;
+        s[39..43].copy_from_slice(&[
+            sun.x as f32,
+            sun.y as f32,
+            sun.z as f32,
+            f32::from(terrain_key(self.body)),
+        ]);
+        s[28] = (self.body.angular_speed() * self.time).rem_euclid(std::f64::consts::TAU) as f32;
+        s[29] = self.body.atmosphere() as f32;
+        // Only the largest resolved globe needs sub-grid detail.
+        let (surface, center) = self.surface;
+        let (a, b) = (surface.angular_speed() * self.time).sin_cos();
+        s[43..50].copy_from_slice(&[
+            center.x as f32,
+            center.y as f32,
+            center.z as f32,
+            f32::from(terrain_key(surface)),
+            a as f32,
+            b as f32,
+            surface.radius() as f32,
+        ]);
+    }
+
+    pub fn submit_flight(self, s: &mut Scene, local: impl Fn(Vec3) -> Vec3) {
+        let c = local(self.center);
+        s[35..39].copy_from_slice(&[
+            c.x as f32,
+            c.y as f32,
+            c.z as f32,
+            self.body.radius() as f32,
+        ]);
+        let sun = local(self.sun);
+        s[39..42].copy_from_slice(&[sun.x as f32, sun.y as f32, sun.z as f32]);
+        s[11] = f32::from(terrain_key(self.body));
+        s[19] = self.body.atmosphere() as f32;
+    }
+}
+
+impl View {
+    fn in_frustum(&self, delta: Vec3, bound: f64) -> bool {
+        let z = delta.dot(self.axes[2]);
+        z > -bound
+            && (0..2).all(|i| {
+                delta.dot(self.axes[i]).abs()
+                    <= (z + bound) * self.size[i] * 0.5 / self.focal + bound
+            })
+    }
 }
 
 struct Observer<'a> {
@@ -201,24 +311,27 @@ impl Landscape {
         self.map.remaining = None;
     }
 
-    /// Geometry depends on both camera-relative body origins, the view
+    /// Geometry depends on camera-relative body origins, the view
     /// and the physical terrain snapshot. A frame can repeat while paused
     /// or when several draws consume one physics publication.
-    pub fn draw_system(&mut self, terrain: &Terrain, eyes: [Vec3; 2], view: &View) {
+    pub fn draw_system(&mut self, terrain: &Terrain, eyes: [Vec3; BODIES], view: &View) -> Sky {
+        let sky = Sky::new(&eyes, view);
         let key = (eyes, *view);
         if self.complete == Some(key)
             && self.terrain.same_snapshot(terrain)
             && let Some(previous) = self.previous.take()
         {
             (self.vertices, self.trees) = previous;
-            return;
+            return sky;
         }
-        self.draw(terrain, Body::Vale, eyes[0], view);
-        self.draw(terrain, Body::Lune, eyes[1], view);
+        for (body, eye) in Body::ALL.into_iter().zip(eyes) {
+            self.draw(terrain, body, eye, view);
+        }
         // A map that ran out of grid work still needs its next refinement.
         if self.map.remaining != Some(0) {
             self.complete = Some(key);
         }
+        sky
     }
 
     fn rebuild(&mut self) {
@@ -247,7 +360,7 @@ impl Landscape {
             return;
         }
         let changed = terrain.changes_since(&self.terrain);
-        for (body, cache) in [Body::Vale, Body::Lune].into_iter().zip(&mut self.cache) {
+        for (body, cache) in Body::ALL.into_iter().zip(&mut self.cache) {
             cache.retain(|&tile, patch| {
                 // Normalization of a cube face is nonexpanding. Include
                 // both corner half-widths and the ghost ring used for
@@ -270,7 +383,10 @@ impl Landscape {
         self.sync(terrain);
         let r = body.radius();
         let range = from_center.len();
-        if range <= 0. || r * view.focal < range {
+        if range <= 0.
+            || r * view.focal < range
+            || !view.in_frustum(from_center * -1., r + MAX_HEIGHT)
+        {
             return;
         }
         let spin = |v: Vec3| v.rotated(Vec3::Z, body.angular_speed() * view.time);
@@ -284,12 +400,8 @@ impl Landscape {
         // Normalize lengths by the radius of the body being viewed.
         let projection = SPLIT * N as f64 * view.angle.tan();
         // Beyond the two tangent lengths even the highest peak is hidden.
-        // Vale's ocean fills depressions, including excavations, to sea level.
-        let inner = if body == Body::Vale {
-            r
-        } else {
-            r - MAX_HEIGHT
-        };
+        // Oceans fill depressions, including excavations, to sea level.
+        let inner = if body.has_ocean() { r } else { r - MAX_HEIGHT };
         let tangent = |radius: f64| (radius * radius - inner * inner).max(0.).sqrt();
         let observer = Observer {
             terrain,
@@ -309,12 +421,7 @@ impl Landscape {
             horizon: tangent(range) + tangent(r + MAX_HEIGHT),
             tan: view.size.map(|s| s * 0.5 / view.focal),
         };
-        // A root covers an entire cube face. Cull the body as a whole
-        // before allocating even those six grids.
-        if !observer.visible(eye * -1., r + MAX_HEIGHT) {
-            return;
-        }
-        let cache = &mut self.cache[usize::from(body == Body::Lune)];
+        let cache = &mut self.cache[body as usize];
         let roots: [Tile; 6] = std::array::from_fn(|face| Tile {
             face: face as u8,
             level: 0,
@@ -327,7 +434,8 @@ impl Landscape {
             u8::MAX
         };
         for tile in roots {
-            let trees = (body == Body::Vale && !view.map).then_some(&mut self.trees);
+            let trees =
+                (body.style() == TerrainStyle::Vale && !view.map).then_some(&mut self.trees);
             observer.visit(
                 cache,
                 self.frame,
@@ -355,7 +463,7 @@ impl Observer<'_> {
         }
         // Keep Lune's largest impact basins even at system scale. Level
         // three has a 6.25 km grid, four samples across the largest bowls.
-        if self.body == Body::Lune {
+        if self.body.style() == TerrainStyle::Lune {
             lod.min(0.8)
         } else {
             lod
@@ -368,12 +476,12 @@ impl Observer<'_> {
         // for silhouettes. Limit its gradient to preserve edge morphs.
         let area = (distance / self.altitude).clamp(1., 6.25);
         let mut lod = distance * (self.projection * area.sqrt()).min(0.65);
-        if self.body == Body::Vale {
+        if self.body.style() == TerrainStyle::Vale {
             // A ridge seen edge-on still spans its full width across the
             // skyline. Limit the grazing penalty to 25% plus 32 m per
             // cell, retaining the cheaper area estimate for fine detail.
             let ridge =
-                1.25 * distance * self.projection + SPLIT * N as f64 * 32. / Body::Vale.radius();
+                1.25 * distance * self.projection + SPLIT * N as f64 * 32. / self.body.radius();
             lod = lod.min(ridge);
         }
         lod
@@ -426,7 +534,7 @@ impl Observer<'_> {
                 let patch = match cache.entry(tile) {
                     std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
                     std::collections::hash_map::Entry::Vacant(e) => {
-                        // Always admit the six roots, even on the second body.
+                        // Always admit the six roots of each visible body.
                         if *remaining == 0 && tile.level > 0 {
                             return tile.level - 1;
                         }
@@ -503,7 +611,7 @@ impl Observer<'_> {
         // Vale's LOD depends only on range, test both ends of the range
         // once and only evaluate individual vertices in transition tiles.
         let mut uniform = None;
-        if self.body == Body::Vale && self.min_facing >= 1. && parent.is_some() {
+        if self.body.style() == TerrainStyle::Vale && self.min_facing >= 1. && parent.is_some() {
             let center = (tile.cube(0.5, 0.5).normalized() - self.lod_eye).len();
             let radius = size * std::f64::consts::FRAC_1_SQRT_2;
             if morph(self.radial_lod(center + radius)) <= 0. {
@@ -517,8 +625,18 @@ impl Observer<'_> {
             view: view(p.pos - self.eye),
             normal: view(p.normal),
             material: p.material as f32,
-            biome: (p.biome * 32767.) as i16,
-            cover: (p.cover * 65535.) as u16,
+            // Vale uses both channels for its climate and tree cover.
+            // Other worlds use a negative terrain key and one blend.
+            biome: if self.body == Body::Vale {
+                (p.biome * 32767.) as i16
+            } else {
+                -terrain_key(self.body)
+            },
+            cover: (if self.body.style() == TerrainStyle::Vale {
+                p.cover
+            } else {
+                p.biome
+            } * 65535.) as u16,
         };
         let per_vertex = |i: usize| {
             let (x, y) = (i % ROW, i / ROW);
@@ -615,6 +733,54 @@ mod tests {
     }
 
     #[test]
+    fn system_views_select_visible_terrain_palettes_and_atmospheres() {
+        let terrain = Terrain::default();
+        let mut view = view();
+        view.time = 23456.;
+        let mut mesh = Landscape::default();
+        for body in Body::ALL {
+            let eye = body.position(view.time) + Vec3::Y * (body.radius() * 3.);
+            let eyes = Body::ALL.map(|b| eye - b.position(view.time));
+            let expected = -terrain_key(body);
+            assert_eq!((-expected >> 7) as u8, body as u8);
+            assert_eq!((-expected & 127) as u8, body.style() as u8);
+            for map in [false, true] {
+                view.map = map;
+                mesh.begin();
+                let sky = mesh.draw_system(&terrain, eyes, &view);
+                let mut scene = [0.; 92];
+                if map {
+                    sky.submit_map(&mut scene);
+                } else {
+                    sky.submit_flight(&mut scene, |p| p);
+                }
+                if body.atmosphere() > 0. {
+                    assert_eq!(
+                        scene[if map { 42 } else { 11 }],
+                        f32::from(terrain_key(body))
+                    );
+                    assert_eq!(scene[38], body.radius() as f32);
+                    assert_eq!(scene[if map { 29 } else { 19 }], body.atmosphere() as f32);
+                    assert_eq!(
+                        scene[if map { 37 } else { 36 }].abs(),
+                        3. * body.radius() as f32
+                    );
+                }
+                let sun = scene[39..42].iter().map(|v| v * v).sum::<f32>();
+                assert!((sun - 1.).abs() < 1e-5);
+                assert!(mesh.cache[body as usize].len() >= 6);
+                assert!(
+                    mesh.vertices.iter().any(|v| v.biome.min(0) == expected),
+                    "{body:?}"
+                );
+                assert!(mesh.vertices.iter().all(|v| v.material.is_finite()
+                    && v.view.iter().chain(&v.normal).all(|f| f.is_finite())));
+                assert!(covers(&mesh.vertices, [0., 0.]), "{body:?}");
+            }
+        }
+    }
+
+    #[test]
     fn streamed_map_covers_lower_edge_and_converges_to_capture() {
         use crate::{
             Game, mission,
@@ -678,10 +844,9 @@ mod tests {
         let base = Terrain::default();
         let mut view = view();
         view.axes = [Vec3::X, Vec3::Y, Vec3::Z * -1.];
-        let mut eyes = [
-            Vec3::new(19., Body::Vale.radius() + 10., -80.),
-            Vec3::Z * 12e6,
-        ];
+        let mut eyes = [Vec3::Z * 1e13; BODIES];
+        eyes[0] = Vec3::new(19., Body::Vale.radius() + 10., -80.);
+        eyes[1] = Vec3::Z * 12e6;
         mesh.begin();
         mesh.draw_system(&base, eyes, &view);
         let storage = (
@@ -714,7 +879,7 @@ mod tests {
                 storage
             );
         }
-        let mut check = |terrain: &Terrain, eyes: [Vec3; 2], view: &View| {
+        let mut check = |terrain: &Terrain, eyes: [Vec3; BODIES], view: &View| {
             let before = mesh.frame;
             mesh.begin();
             mesh.draw_system(terrain, eyes, view);

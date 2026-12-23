@@ -272,12 +272,8 @@ impl Arc {
         let period = (inv_a > 0.).then(|| TAU / (mu * inv_a.powi(3)).sqrt());
         // A periapsis above the atmosphere (or lunar surface) rules out
         // crossing that boundary. Low parking orbits can use longer chords.
-        let floor = match self.body {
-            Body::Vale => VALE_RADIUS + ATMOSPHERE,
-            Body::Lune => LUNE_RADIUS + crate::terrain::MAX_HEIGHT + reach,
-        };
-        let h = state.r.cross(state.v);
-        let clear = h.dot(h) > floor * mu * (1. + state.eccentricity(mu).len());
+        let floor = self.body.clear_radius(reach);
+        let clear = state.periapsis_above(mu, floor);
         (period, clear)
     }
     fn preview_air_step(self, drag: Vec3) -> f64 {
@@ -300,10 +296,10 @@ impl Arc {
         // Limit both the chord length and the gravitational deflection
         // near a slow turning point. Approach boundaries with shorter steps.
         let mut step = (0.033 * r / speed).min(0.08 * r * (r / self.body.mu()).sqrt());
-        let approach = self.gap(Shell::Sphere) / (speed + mean_motion() * LUNE_ORBIT);
+        let approach = self.patch_time(|gap, rate| gap / rate.max(1.));
         step = step.min((0.8 * approach).max(2.));
         if !clear {
-            let gap = if self.body == Body::Vale {
+            let gap = if self.body.atmosphere() > 0. {
                 self.gap(Shell::Air)
             } else {
                 self.ground_bound(0., terrain)
@@ -340,8 +336,9 @@ impl Arc {
             out.samples.push(Sample::from_arc(arc, arc.body));
             let mut apsides = Apsides::default();
             let (period, clear) = arc.preview_shape(sweep.radius);
-            // Bound the displayed path, never the period used by the planner.
-            let span = period.unwrap_or(35_000.).min(7. * 86_400.);
+            // Cap displayed time and work independently. Near escape speed
+            // an initially fast coast may slow almost to rest at the sphere.
+            let span = period.unwrap_or(300_000_000.).min(300_000_000.);
             let node = nodes
                 .get(out.nodes.len())
                 .copied()
@@ -356,7 +353,7 @@ impl Arc {
                 // from the same state. Discard its force at the next step.
                 let mut trial = idle;
                 let step = if air {
-                    let force = idle.air.force(start.local);
+                    let force = idle.air.force(start.body, start.local);
                     trial.fluid = FluidForce::Initial(force);
                     start.preview_air_step(force * idle.mass.recip())
                 } else {
@@ -388,7 +385,7 @@ impl Arc {
                 }
                 if matches!(
                     event,
-                    Some(Boundary::Ground | Boundary::Radial(Shell::Sphere))
+                    Some(Boundary::Ground | Boundary::Radial(Shell::Sphere(_)))
                 ) {
                     break;
                 }
@@ -405,7 +402,7 @@ impl Arc {
             if steps == 0 {
                 break;
             }
-            if event == Some(Boundary::Radial(Shell::Sphere)) {
+            if matches!(event, Some(Boundary::Radial(Shell::Sphere(_)))) {
                 crossings += 1;
                 if crossings >= 4 {
                     break;
@@ -648,7 +645,7 @@ mod tests {
                     while arc.time < point.time {
                         assert_ne!(event, Some(Boundary::Ground));
                         let dt = if arc.in_air() {
-                            let drag = idle.air.force(arc.local) * idle.mass.recip();
+                            let drag = idle.air.force(arc.body, arc.local) * idle.mass.recip();
                             arc.preview_air_step(drag)
                         } else {
                             arc.preview_coast_step(false, f.terrain())

@@ -4,10 +4,9 @@
 use super::*;
 use crate::airframe::Properties;
 
-/// Vale is the only atmosphere. Positions are Vale-inertial metres, including
-/// when the observer or source has crossed into Lune's sphere of influence.
-pub fn relative_density(pos: Vec3) -> f64 {
-    air_density(pos.len() - VALE_RADIUS) / 1.225
+/// Local density in units of Vale sea-level density.
+pub fn relative_density(body: Body, time: f64, pos: Vec3) -> f64 {
+    air_density(body, (pos - body.position(time)).len() - body.radius()) / 1.225
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -417,7 +416,7 @@ mod tests {
         assert_eq!(f.events().len(), 1);
         let event = f.events()[0];
         assert!(event.cockpit && matches!(event.cue, Cue::Impact { .. }));
-        assert_eq!(relative_density(event.pos), 0.);
+        assert_eq!(relative_density(Body::Vale, event.time, event.pos), 0.);
         f.step(CONTROL_DT);
         assert_eq!(f.events(), &[event]);
     }

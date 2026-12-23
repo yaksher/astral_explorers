@@ -76,8 +76,10 @@ Silicon using the normal development profile. Call `drive` with forward
 input for both vehicles. For zero-based samples 166 through 248, steer
 both at −1. From sample 249 return steering to zero and give the
 partner `Input::default()`. Write `road.checkpoint()?` after sample 303.
-The fixture contains one 15,226-byte KTR state, with SHA-256
-`7c39e5900174a0b0f7abe39cef3165e23bdbb3bde3a9c3a5a5e84de4624f1126`.
+The fixture retains the original Vale frame and all its values. Byte 1516
+now marks version 5 of the nested KMF record. The 15,226-byte KTR v1
+file has SHA-256
+`48eb1422212b023d86eb3fe3d1e5440b72ac00db794be17ea0332e9e7c437c2f`.
 Run `rover_stress 24 pair` for full drives from the starting line.
 
 The lead rover drives into a coasting

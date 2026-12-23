@@ -19,6 +19,8 @@ pub(crate) struct Effects {
 }
 
 struct Listener {
+    body: Body,
+    time: f64,
     eye: Vec3,
     right: Vec3,
     air: f64,
@@ -40,7 +42,9 @@ impl Listener {
         Self {
             eye,
             right: inertial(cam.right),
-            air: relative_density(eye),
+            body: f.body,
+            time: f.time,
+            air: relative_density(f.body, f.time, eye),
         }
     }
 
@@ -52,7 +56,12 @@ impl Listener {
         let (gain, pan) = if cockpit {
             (1., 0.18)
         } else {
-            (self.air.min(relative_density(pos)).sqrt(), 0.91)
+            (
+                self.air
+                    .min(relative_density(self.body, self.time, pos))
+                    .sqrt(),
+                0.91,
+            )
         };
         let falloff = (1. + (distance / 38.).powi(2)).sqrt().recip();
         Path {
@@ -106,7 +115,7 @@ fn metallic(f: &Flight, e: &Event, part: Part, other: Option<Part>) -> bool {
     if part.pod() {
         return false;
     }
-    if (e.pos - flight::lune_pos(e.time)).len() < flight::LUNE_SOI {
+    if f.body != Body::Vale {
         return true;
     }
     let up = e.pos.normalized();
@@ -150,8 +159,11 @@ impl Effects {
         );
         if ear.air > 0. {
             for d in f.debris() {
-                let velocity = d.vel - Body::Vale.surface_velocity(d.pos);
-                let pressure = 0.5 * 1.225 * relative_density(d.pos) * velocity.dot(velocity);
+                let velocity = d.vel
+                    - d.body.velocity(d.time)
+                    - d.body.surface_velocity(d.pos - d.body.position(d.time));
+                let pressure =
+                    0.5 * 1.225 * relative_density(d.body, d.time, d.pos) * velocity.dot(velocity);
                 ear.path(d.pos, false).vehicle(
                     mix,
                     d.instances(),
@@ -279,10 +291,7 @@ impl Effects {
         // the fragments. Sparks start on the surface and fall in the shader.
         let mut center = local((e.pos - f.pos) + e.vel * elapsed) - cam.eye;
         if kind != Effect::SPARKS {
-            let gravity = match f.body {
-                Body::Vale => flight::VALE_G,
-                Body::Lune => flight::LUNE_G,
-            } / (1. + f.center_altitude() / f.body.radius()).powi(2);
+            let gravity = f.body.mu() / (f.body.radius() + f.center_altitude()).powi(2);
             center.y -= 0.5 * gravity * age * age;
         }
         let bound = if kind == Effect::SPARKS {
@@ -296,7 +305,7 @@ impl Effects {
             normal: floats(n),
             scale,
             direction: floats(travel),
-            air: relative_density(e.pos) as f32,
+            air: relative_density(f.body, e.time, e.pos) as f32,
             kind,
             seed: (e.id as u32).wrapping_mul(0x85eb_ca6b),
         })
@@ -395,7 +404,9 @@ mod tests {
             Listener {
                 eye,
                 right: Vec3::X,
-                air: relative_density(eye),
+                body: Body::Vale,
+                time: 0.,
+                air: relative_density(Body::Vale, 0., eye),
             }
         };
         let sea = ear(0.);

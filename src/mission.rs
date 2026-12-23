@@ -112,7 +112,7 @@ impl Mission {
     ) -> Result<Self, &'static str> {
         let start = match departure {
             Departure::Pad => Start::Pad,
-            Departure::Orbit => Start::Orbit,
+            Departure::Orbit(body) => Start::Orbit(body),
             Departure::Splash => Start::Splash,
             Departure::Rendezvous => {
                 let (other, approach) = editor.rendezvous_start();
@@ -597,7 +597,7 @@ fn warp_fixture() -> Mission {
 
 #[test]
 fn t30_pilot_and_chart_agree_at_the_same_instant_on_both_bodies() {
-    use astral_explorers::flight::{Body, lune_pos};
+    use astral_explorers::flight::Body;
     let vector =
         |s: &platform::Scene, i: usize| Vec3::new(s[i] as f64, s[i + 1] as f64, s[i + 2] as f64);
     let mut game = crate::Game::default();
@@ -617,10 +617,7 @@ fn t30_pilot_and_chart_agree_at_the_same_instant_on_both_bodies() {
         f.step_to(time);
         assert_eq!((f.time, f.body, f.status), (time, body, Status::Flying));
         let mut reference = f.clone();
-        let local = match body {
-            Body::Vale => reference.pos,
-            Body::Lune => reference.pos - lune_pos(time),
-        };
+        let local = reference.pos - body.position(time);
         let mut draw = |game: &mut crate::Game, key: u8| {
             input.hits.fill(0);
             input.hits[key as usize] = 1;

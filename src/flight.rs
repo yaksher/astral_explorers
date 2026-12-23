@@ -92,24 +92,22 @@ use std::{
     f64::consts::TAU,
     ops::{Add, Mul, Sub},
 };
-pub const VALE_RADIUS: f64 = 600_000.;
+pub const VALE_RADIUS: f64 = Body::Vale.radius();
 pub const VALE_G: f64 = VALE_MU / (VALE_RADIUS * VALE_RADIUS);
-pub const LUNE_RADIUS: f64 = 200_000.;
+pub const LUNE_RADIUS: f64 = Body::Lune.radius();
 pub const LUNE_G: f64 = LUNE_MU / (LUNE_RADIUS * LUNE_RADIUS);
-pub const LUNE_ORBIT: f64 = 12_000_000.;
-pub const LUNE_SOI: f64 = 2_429_559.;
-pub const ATMOSPHERE: f64 = 70_000.;
-// Ignore roundoff in a coast grazing or riding the atmosphere. At the
-// top these bounds correspond to 0.1 µm and < 2 nm/s respectively.
-const AIR_EDGE: f64 = 1e-7;
+pub const LUNE_ORBIT: f64 = Body::Lune.orbit_radius();
+pub const LUNE_SOI: f64 = Body::Lune.soi();
+pub const ATMOSPHERE: f64 = Body::Vale.atmosphere();
+// Ignore radial speed noise on a coast grazing the atmosphere.
 const RADIAL_DOT_EPS: f64 = 1e-3;
 pub const TIME_WARP_RATES: [f64; 8] = [1., 5., 10., 50., 100., 1000., 10_000., 100_000.];
 pub const LAND_VERTICAL: f64 = 6.;
 pub const LAND_HORIZONTAL: f64 = 4.;
 pub const SAFE_G: f64 = 5.5;
 pub const G0: f64 = 9.80665;
-const VALE_MU: f64 = 3.5316e12;
-const LUNE_MU: f64 = 6.5138398e10;
+const VALE_MU: f64 = Body::Vale.mu();
+const LUNE_MU: f64 = Body::Lune.mu();
 const CONTROL_DT: f64 = 1. / 60.;
 const ORBIT_TEST_RADIUS: f64 = VALE_RADIUS + 100_000.;
 
@@ -187,18 +185,15 @@ impl Vec3 {
         }
     }
 }
-fn mean_motion() -> f64 {
-    (VALE_MU / LUNE_ORBIT.powi(3)).sqrt()
-}
+#[path = "system.rs"]
+mod system;
+pub use system::{Body, TerrainStyle};
+
 pub fn lune_pos(time: f64) -> Vec3 {
-    lune_at_angle(guidance::PHASE + time * mean_motion())
-}
-fn lune_at_angle(angle: f64) -> Vec3 {
-    let (x, y) = angle.sin_cos();
-    Vec3 { x, y, z: 0. } * LUNE_ORBIT
+    Body::Lune.position(time)
 }
 pub fn lune_vel(time: f64) -> Vec3 {
-    lune_pos(time).clockwise() * mean_motion()
+    Body::Lune.velocity(time)
 }
 
 /// Clockwise rotation about -Z. Offsets include altitude and are
@@ -218,58 +213,6 @@ impl SurfaceRotation {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Body {
-    Vale,
-    Lune,
-}
-impl Body {
-    fn time_warp_altitudes(self) -> [f64; TIME_WARP_RATES.len()] {
-        // Classic KSP vessel-altitude limits, in metres above the reference radius.
-        match self {
-            Self::Vale => [
-                0., ATMOSPHERE, ATMOSPHERE, ATMOSPHERE, 120_000., 240_000., 480_000., 600_000.,
-            ],
-            Self::Lune => [
-                0., 5000., 5000., 10_000., 25_000., 50_000., 100_000., 200_000.,
-            ],
-        }
-    }
-
-    pub fn radius(self) -> f64 {
-        match self {
-            Self::Vale => VALE_RADIUS,
-            Self::Lune => LUNE_RADIUS,
-        }
-    }
-    pub fn angular_speed(self) -> f64 {
-        match self {
-            Self::Vale => 174.94 / VALE_RADIUS,
-            Self::Lune => mean_motion(),
-        }
-    }
-    pub(crate) fn rotation(self) -> SurfaceRotation {
-        SurfaceRotation(self.angular_speed())
-    }
-    pub fn surface_velocity(self, r: Vec3) -> Vec3 {
-        self.rotation().velocity(r)
-    }
-    fn mu(self) -> f64 {
-        match self {
-            Self::Vale => VALE_MU,
-            Self::Lune => LUNE_MU,
-        }
-    }
-    fn center(self, t: f64) -> State {
-        match self {
-            Self::Vale => State::default(),
-            Self::Lune => State {
-                r: lune_pos(t),
-                v: lune_vel(t),
-            },
-        }
-    }
-}
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Status {
     Pad,
@@ -363,6 +306,10 @@ struct State {
 impl State {
     fn eccentricity(self, mu: f64) -> Vec3 {
         self.v.cross(self.r.cross(self.v)) * (1. / mu) - self.r.normalized()
+    }
+    fn periapsis_above(self, mu: f64, floor: f64) -> bool {
+        let h = self.r.cross(self.v);
+        h.dot(h) > floor * mu * (1. + self.eccentricity(mu).len())
     }
     fn inverse_axis(self, mu: f64) -> f64 {
         2. / self.r.len() - self.v.dot(self.v) / mu
@@ -501,14 +448,14 @@ impl Burn<'_> {
     /// A bounce can turn upward motion into downward motion on every
     /// contact tick. Reject an impossible excursion through the top
     /// before doing a root search with repeated aerodynamic evaluations.
-    fn can_exit(self, start: State, dt: f64, radius: f64) -> bool {
+    fn can_exit(self, body: Body, start: State, dt: f64, radius: f64) -> bool {
         let r = start.r.len();
-        let clearance = (VALE_RADIUS + ATMOSPHERE - r).min(r - 0.5 * VALE_RADIUS);
+        let clearance = (body.radius() + body.atmosphere() - r).min(r - 0.5 * body.radius());
         let inverse_mass = (self.mass - self.flow * dt).max(1.).recip();
         let (k, offset, held) = if let FluidForce::Immersed(force) = self.fluid {
             (0., 0., force.len())
         } else {
-            let (k, offset) = self.air.force_bound(radius);
+            let (k, offset) = self.air.force_bound(body, radius);
             (k, offset, 0.)
         };
         let applied = self.force * self.direction.len() + held;
@@ -522,7 +469,7 @@ impl Burn<'_> {
                 return true;
             }
             let force = applied + k * (bound + offset).powi(2);
-            bound = speed + dt * (4. * VALE_G + force * inverse_mass);
+            bound = speed + dt * (4. * (body.mu() / body.radius().powi(2)) + force * inverse_mass);
         }
         dt * bound >= clearance
     }
@@ -532,10 +479,10 @@ impl Burn<'_> {
             FluidForce::Immersed(force) => force,
             FluidForce::Initial(force) if dt == 0. => {
                 #[cfg(test)]
-                assert_eq!(force, self.air.force(s));
+                assert_eq!(force, self.air.force(body, s));
                 force
             }
-            _ if body == Body::Vale => self.air.force(s),
+            _ if body.atmosphere() > 0. => self.air.force(body, s),
             _ => Vec3::ZERO,
         };
         (self.direction * self.force + drag) * (1. / (self.mass - self.flow * dt).max(1.))
@@ -590,7 +537,7 @@ enum Boundary {
 /// through the simultaneous hull and terrain sweep.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Shell {
-    Sphere,
+    Sphere(Body),
     Air,
     WarpAltitude(f64),
 }
@@ -603,17 +550,24 @@ struct InvalidCoast;
 struct Gravity<F> {
     mu: f64,
     air_radius: Option<f64>,
-    sphere: f64,
+    edge: f64,
+    sphere: fn(Body) -> f64,
+    children: &'static [Body],
     satellite: F,
 }
 
 impl Body {
-    fn gravity(self) -> Gravity<impl Fn(f64) -> State + Copy> {
+    fn clear_radius(self, reach: f64) -> f64 {
+        self.radius() + self.atmosphere().max(crate::terrain::MAX_HEIGHT + reach)
+    }
+    fn gravity(self) -> Gravity<impl Fn(Body, f64) -> State + Copy> {
         Gravity {
             mu: self.mu(),
-            air_radius: (self == Self::Vale).then_some(VALE_RADIUS + ATMOSPHERE),
-            sphere: LUNE_SOI,
-            satellite: |t| Self::Lune.center(t),
+            edge: self.edge_tolerance(),
+            air_radius: (self.atmosphere() > 0.).then_some(self.radius() + self.atmosphere()),
+            sphere: Body::soi,
+            children: self.children(),
+            satellite: Body::orbit,
         }
     }
 }
@@ -631,6 +585,22 @@ impl Arc {
     fn world(self) -> State {
         let c = self.body.center(self.time);
         self.local.translated_by(c)
+    }
+    fn patch_time(self, reach: impl Fn(f64, f64) -> f64) -> f64 {
+        let speed = self.local.v.len();
+        let mut t = if self.body.parent().is_some() {
+            reach(self.body.soi() - self.local.r.len(), speed)
+        } else {
+            f64::INFINITY
+        };
+        for &child in self.body.children() {
+            let gap = self.gap(Shell::Sphere(child));
+            t = t.min(reach(
+                gap,
+                speed + child.mean_motion() * child.orbit_radius(),
+            ));
+        }
+        t
     }
     fn gap(self, event: Shell) -> f64 {
         self.body.gravity().gap(self, event)
@@ -670,14 +640,14 @@ impl Arc {
         } else {
             target
         };
-        let until = sweep.limit(start, until);
+        let until = sweep.limit(start, until, !active);
         let sample = field.sampler(start, active, |s, t| burn.proper(start.body, s, t));
         let (end, ground) = sweep.advance(start, sample(until)?, sample, endpoint)?;
         let warp_boundary = warp_floor
-            .filter(|&floor| start.body != Body::Vale || floor > ATMOSPHERE)
+            .filter(|&floor| floor > start.body.atmosphere())
             .map(Shell::WarpAltitude);
         let (end, radial) = field.radial_step(start, end, sample, air, warp_boundary, |dt| {
-            burn.can_exit(start.local, dt, sweep.radius)
+            burn.can_exit(start.body, start.local, dt, sweep.radius)
         })?;
         // A prefix or radial crossing uses its own pose and terrain.
         if end.time != until || radial.is_some() {
@@ -710,18 +680,18 @@ impl Arc {
     }
 }
 
-impl<F: Fn(f64) -> State + Copy> Gravity<F> {
+impl<F: Fn(Body, f64) -> State + Copy> Gravity<F> {
     fn gap(self, arc: Arc, event: Shell) -> f64 {
         match event {
-            Shell::Sphere => match arc.body {
-                Body::Vale => (arc.local.r - (self.satellite)(arc.time).r).len() - self.sphere,
-                Body::Lune => self.sphere - arc.local.r.len(),
-            },
+            Shell::Sphere(child) if child == arc.body => (self.sphere)(child) - arc.local.r.len(),
+            Shell::Sphere(child) => {
+                (arc.local.r - (self.satellite)(child, arc.time).r).len() - (self.sphere)(child)
+            }
             Shell::Air => arc.local.r.len() - self.air_radius.expect("air boundary"),
             // Commit just inside the slower band so a round trip through
-            // world coordinates cannot put a lunar crossing back on the limit.
+            // world coordinates cannot put a crossing back on the limit.
             Shell::WarpAltitude(altitude) => {
-                arc.local.r.len() - arc.body.radius() - altitude + 1e-6
+                arc.local.r.len() - arc.body.radius() - altitude + self.edge.max(1e-6)
             }
         }
     }
@@ -731,12 +701,12 @@ impl<F: Fn(f64) -> State + Copy> Gravity<F> {
     // outward crossing ends the patch, so the sign reverses.
     fn radial_rate(self, arc: Arc, shell: Shell) -> f64 {
         let State { r, v } = arc.local;
-        match (shell, arc.body) {
-            (Shell::Sphere, Body::Vale) => {
-                let center = (self.satellite)(arc.time);
+        match shell {
+            Shell::Sphere(child) if child == arc.body => -r.dot(v),
+            Shell::Sphere(child) => {
+                let center = (self.satellite)(child, arc.time);
                 (r - center.r).dot(v - center.v)
             }
-            (Shell::Sphere, Body::Lune) => -r.dot(v),
             _ => r.dot(v),
         }
     }
@@ -746,7 +716,7 @@ impl<F: Fn(f64) -> State + Copy> Gravity<F> {
             return false;
         };
         let h = state.r.len() - top;
-        if h.abs() > AIR_EDGE {
+        if h.abs() > self.edge {
             return h < 0.;
         }
         let radial = state.r.dot(state.v);
@@ -795,23 +765,29 @@ impl<F: Fn(f64) -> State + Copy> Gravity<F> {
         can_exit: impl Fn(f64) -> bool,
     ) -> Result<(Arc, Option<Shell>), InvalidCoast> {
         let mut boundary = None;
-        let boundaries = [
-            Some(Shell::Sphere),
-            self.air_radius.map(|_| Shell::Air),
-            warp_boundary,
-        ];
-        for kind in boundaries.into_iter().flatten() {
+        // Narrow the interval after every crossing so the earliest event wins.
+        let boundaries = self
+            .children
+            .iter()
+            .copied()
+            .map(Shell::Sphere)
+            .chain(start.body.parent().map(|_| Shell::Sphere(start.body)))
+            .chain(self.air_radius.map(|_| Shell::Air))
+            .chain(warp_boundary);
+        for kind in boundaries {
             let sign = if kind == Shell::Air && air { -1. } else { 1. };
             let gap = |arc| sign * self.gap(arc, kind);
             let rate = |arc| sign * self.radial_rate(arc, kind);
             let margin = match kind {
-                Shell::Sphere => 32. * f64::EPSILON * self.sphere,
-                Shell::Air => AIR_EDGE,
+                Shell::Sphere(child) => {
+                    32. * f64::EPSILON * child.orbit_radius().max((self.sphere)(child))
+                }
+                Shell::Air => self.edge,
                 Shell::WarpAltitude(_) => 0.,
             };
             let same_side = match kind {
                 Shell::Air => air == self.in_air(end.local),
-                Shell::Sphere => {
+                Shell::Sphere(_) => {
                     let distance = gap(end);
                     distance > 0. || (distance >= -margin && rate(end) >= -RADIAL_DOT_EPS)
                 }
@@ -835,19 +811,14 @@ impl<F: Fn(f64) -> State + Copy> Gravity<F> {
             end = start.crossing(end, sample, gap)?;
             boundary = Some(kind);
         }
-        if boundary == Some(Shell::Sphere) {
-            let center = (self.satellite)(end.time);
-            match start.body {
-                Body::Vale => {
-                    end.body = Body::Lune;
-                    end.local.r = end.local.r - center.r;
-                    end.local.v = end.local.v - center.v;
-                }
-                Body::Lune => {
-                    end.body = Body::Vale;
-                    end.local.r = end.local.r + center.r;
-                    end.local.v = end.local.v + center.v;
-                }
+        if let Some(Shell::Sphere(child)) = boundary {
+            let center = (self.satellite)(child, end.time);
+            if start.body == child {
+                end.body = child.parent().expect("root has no outer sphere");
+                end.local = end.local.translated_by(center);
+            } else {
+                end.body = child;
+                end.local = end.local.relative_to(center);
             }
             end.coast = None;
         }
@@ -1350,8 +1321,8 @@ impl Flight {
         match self.reference {
             Reference::Target if self.target_sample().is_some() => false,
             Reference::Auto | Reference::Target => {
-                if self.body == Body::Vale {
-                    self.center_altitude() > ATMOSPHERE
+                if self.body.atmosphere() > 0. {
+                    self.center_altitude() > self.body.atmosphere()
                 } else {
                     self.altitude() > 10_000.
                 }
@@ -1459,8 +1430,8 @@ impl Flight {
     pub fn stalled_fins(&self) -> u8 {
         if self.has_fins()
             && !self.grounded()
-            && self.body == Body::Vale
-            && self.center_altitude() < ATMOSPHERE
+            && self.body.atmosphere() > 0.
+            && self.center_altitude() < self.body.atmosphere()
         {
             self.attitude.stalled
         } else {
@@ -1506,21 +1477,35 @@ impl Flight {
     /// orbit. The normal first row fires, including cuts and solid charges.
     /// No subsequent position, attitude or orbital corrections are imposed.
     pub fn orbit_test(&mut self) {
+        self.orbit_test_at(Body::Vale);
+    }
+
+    pub fn orbit_test_at(&mut self, body: Body) {
         if self.status != Status::Pad {
             return;
         }
-        self.orbit_at(0.);
+        self.body = body;
+        // Point the entry view toward the illuminated hemisphere.
+        let sun = Body::Solis.relative_position(body, self.time);
+        let angle = if body == Body::Vale {
+            0.
+        } else {
+            sun.x.atan2(sun.y)
+        };
+        self.orbit_at(angle);
     }
 
     fn orbit_at(&mut self, angle: f64) {
         self.set_sas(true);
+        self.set_autopilot(false);
         self.set_throttle(0.);
-        let radius = ORBIT_TEST_RADIUS;
+        let radius = self.body.radius() + self.body.test_altitude();
         let (s, c) = angle.sin_cos();
         let radial = Vec3::new(s, c, 0.);
         let tangent = Vec3::new(c, -s, 0.);
-        self.pos = radial * radius;
-        self.vel = tangent * (VALE_MU / radius).sqrt();
+        let center = self.body.center(self.time);
+        self.pos = center.r + radial * radius;
+        self.vel = center.v + tangent * (self.body.mu() / radius).sqrt();
         self.attitude.basis.nose = tangent;
         self.attitude.basis.right = radial * -1.;
         self.attitude.momentum = Vec3::ZERO;
@@ -1574,8 +1559,10 @@ impl Flight {
     }
     pub fn set_autopilot(&mut self, on: bool) {
         self.hold = Hold::Inertial;
-        self.autopilot =
-            on && self.has_control() && matches!(self.status, Status::Pad | Status::Flying);
+        self.autopilot = on
+            && matches!(self.body, Body::Vale | Body::Lune)
+            && self.has_control()
+            && matches!(self.status, Status::Pad | Status::Flying);
     }
     pub fn set_throttle(&mut self, t: f64) {
         if !t.is_finite() || !self.has_control() {
@@ -1743,7 +1730,7 @@ impl Flight {
         // An uphill trajectory can hit the next rim even while ascending.
         let descending_low = h < 30_000.
             && (arc.local.r.dot(arc.local.v) < 0.
-                || self.body == Body::Lune && h < crate::terrain::MAX_HEIGHT);
+                || self.body.atmosphere() == 0. && h < crate::terrain::MAX_HEIGHT);
         if descending_low {
             if h < 15. {
                 return (1., "Near terrain");
@@ -1792,10 +1779,7 @@ impl Flight {
         // At the air edge the directional test above already decided
         // whether the lower band applies. Avoid changing rate on ulps
         // of radial noise in a circular vacuum orbit.
-        let altitude = match self.body {
-            Body::Vale => self.center_altitude().max(ATMOSPHERE),
-            Body::Lune => self.center_altitude(),
-        };
+        let altitude = self.center_altitude().max(self.body.atmosphere());
         let bands = self.body.time_warp_altitudes();
         let index = bands[1..].partition_point(|&floor| altitude >= floor);
         let rate = TIME_WARP_RATES[index];
@@ -2322,16 +2306,10 @@ impl Flight {
         }
         let a = inverse_a.recip();
         let e = state.eccentricity(mu);
-        let floor = match self.body {
-            Body::Vale => VALE_RADIUS + ATMOSPHERE,
-            Body::Lune => {
-                LUNE_RADIUS
-                    + crate::terrain::MAX_HEIGHT
-                    + self
-                        .sweep(self.airframe.properties(&self.stages), None)
-                        .radius
-            }
-        };
+        let reach = self
+            .sweep(self.airframe.properties(&self.stages), None)
+            .radius;
+        let floor = self.body.clear_radius(reach);
         (a * (1. - e.len()) > floor).then_some((e * -a, a))
     }
     pub fn coast_epoch(&self) -> Option<f64> {

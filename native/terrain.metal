@@ -183,6 +183,60 @@ inline float3 waterLight(float3 pigment,float3 q,float3 p,float3 view,float3 nor
     return mix(sea,float3(.79f,.92f,.97f),saturate(foam));
 }
 
+// Each world has two palette coordinates. Ocean worlds use the first for depth.
+inline float3 minerals(int body,float pigment,float accent){
+    float3 low,high,vein;
+    switch(body){
+        case WorldCinder:
+            low=float3(.29,.14,.08); high=float3(.85,.61,.39); vein=float3(.22,.14,.13); break;
+        case WorldFleck:
+            low=float3(.26,.18,.14); high=float3(.74,.61,.49); vein=float3(.29,.22,.18); break;
+        case WorldRime:
+            low=float3(.15,.42,.38); high=float3(.74,.98,.87); vein=float3(.42,.73,.64); break;
+        case WorldSienna:
+            low=float3(.54,.12,.055); high=float3(.99,.53,.24); vein=float3(.98,.94,.86); break;
+        case WorldCrag:
+            low=float3(.09,.085,.10); high=float3(.38,.36,.37); vein=float3(.54,.49,.46); break;
+        case WorldShale:
+            low=float3(.29,.28,.27); high=float3(.74,.71,.68); vein=float3(.19,.17,.17); break;
+        case WorldViridian:
+            low=float3(.105,.36,.095); high=float3(.76,.93,.43); vein=float3(.90,.96,.70); break;
+        case WorldGlace:
+            low=float3(.27,.49,.70); high=float3(.86,.96,1.); vein=float3(.07,.31,.52); break;
+        case WorldFlint:
+            low=float3(.31,.255,.20); high=float3(.85,.78,.63); vein=float3(.39,.33,.30); break;
+        case WorldUmber:
+            low=float3(.17,.085,.044); high=float3(.57,.35,.18); vein=float3(.84,.65,.45); break;
+        case WorldSulfur:
+            low=float3(.42,.46,.10); high=float3(.99,.87,.30); vein=float3(.88,.46,.10); break;
+        default: // Niveus
+            low=float3(.69,.67,.62); high=float3(.99,.98,.94); vein=float3(.47,.30,.20); break;
+    }
+    return mix(mix(low,high,pigment),vein,accent);
+}
+
+// Mineral streaks and atmospheric filaments below the angular mesh
+// spacing. Sample the resident volume in rotating, seamless coordinates.
+inline float3 orbitalDetail(float3 soil,float3 up,float footprint,int body,
+                            float elevation,texture3d<float> noise){
+    float3 p=up+float(body)*float3(.63f,.91f,.42f);
+    float lod=log2(max(.000001f,footprint)*float(noise.get_width()));
+    float2 base=grainLayer(noise,p*1.37f,lod+.45f);
+    float2 fine=grainLayer(noise,p.yzx*4.83f+.23f*base.xyx,lod+2.3f);
+    float2 speck=grainLayer(noise,p.zxy*13.7f,lod+3.8f);
+    float field=dot(base,float2(.56f,.36f))+dot(fine,float2(.41f,.35f))+.5f*speck.r;
+    if(body==WorldViridian){
+        float latitude=up.z+.012f*base.x+.006f*fine.y;
+        float jet=sin(234.f*latitude+elevation*4.f)*(1.f-smoothstep(.004f,.016f,footprint));
+        return soil*(1.f+.44f*field+.047f*jet);
+    }
+    if(body==WorldSolis)return soil*(1.f+dot(fine,float2(.35f,.54f))+.56f*speck.y);
+    if((body==WorldAzure||body==WorldVesper)&&elevation<0.f){
+        return soil+float3(.009f,.06f,.05f)*field;
+    }
+    return max(0.f,soil*(1.f+.72f*field)+.052f*speck.y);
+}
+
 // Positions and normals arrive in camera space, +Z forward.
 struct GroundVertex {
     packed_float3 view, normal;
@@ -195,6 +249,7 @@ struct GroundRaster {
     float3 view, normal;
     float3 land;
     float2 uv;
+    int key [[flat]];
 };
 
 vertex GroundRaster terrainVertex(uint vid [[vertex_id]],uint tile [[instance_id]],
@@ -206,30 +261,51 @@ vertex GroundRaster terrainVertex(uint vid [[vertex_id]],uint tile [[instance_id
     float2 size=float2(s[0],s[1]);
     float2 center=lens.xy/size*float2(2,-2)+float2(-1,1);
     float4 clip=float4(center*v.z+v.xy*(2*lens.z)/size,.1f,v.z);
-    return {clip,v,src.normal,float3(src.material,float(src.biome)/32767.f,float(src.cover)/65535.f),clip.xy*float2(.5f,-.5f)+.5f*v.z};
+    // Vale uses nonnegative biome values and has terrain key zero.
+    int key=max(0,-int(src.biome));
+    return {clip,v,src.normal,float3(src.material,float(src.biome)/32767.f,float(src.cover)/65535.f),clip.xy*float2(.5f,-.5f)+.5f*v.z,key};
 }
 
 fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [[buffer(0)]],
                                  texture2d<float> sky [[texture(0)]],texture2d<float> surface [[texture(1)]],
                                  texture3d<float> noise [[texture(2)]],texture3d<float> ground [[texture(3)]],
                                  texture2d<float> skyCloud [[texture(4)]]){
-    bool lunar=in.land.y<-.5f;
+    int body=in.key&127;
+    bool home=body==WorldVale;
+    bool ocean=home||body==WorldVesper||body==WorldAzure;
+    bool airless=!ocean && body!=WorldSienna && body!=WorldViridian;
     bool map=s[2]>1.5f;
-    bool primary=!map && lunar==(s[10]>.5f);
+    bool primary=!map && in.key==int(s[10]);
     float3x3 basis=map?chartBasis(s):float3x3(readAxis(s,26),readAxis(s,29),readAxis(s,23));
     float3 delta=basis*in.view;
     float distance=length(delta);
     float3 ray=delta/distance;
-    float3 sun=map?chartSun():readAxis(s,39);
+    float3 sun=map?chartSun(s):readAxis(s,39);
     float3 normal=normalize(basis*in.normal);
-    float3 vale=map?readAxis(s,8):(s[10]>.5f?readAxis(s,35):-float3(s[20],s[21]+s[8]+s[9],s[22]));
     float lit=dot(normal,sun);
     float value=in.land.x;
     float biome=in.land.y;
-    float ice=smoothstep(.865f,.957f,biome);
+    float ice=body==WorldAzure?in.land.z:smoothstep(.865f,.957f,biome);
     float3 soil;
-    if(lunar){
+    if(body==WorldLune){
         soil=float3(.464f,.472f,.498f)*(.45f+value);
+    }else if(body==WorldSolis){
+        // Emissive granules, cooler sunspots and a darkened orange limb.
+        float center=sqrt(saturate(-dot(ray,normal)));
+        soil=mix(float3(1,.38,.045),float3(1,.99,.77),center*(.43f+.57f*value));
+        soil*=1.f-.49f*in.land.z;
+    }else if(!ocean){
+        soil=minerals(body,value,in.land.z);
+    }else if(!home){
+        bool violet=body==WorldVesper;
+        float3 deep=violet?float3(.12,.045,.23):float3(.013,.075,.25);
+        float3 shallow=violet?float3(.46,.22,.61):float3(.067,.59,.76);
+        float3 sea=mix(deep,shallow,smoothstep(-310.f,0.f,value));
+        sea+=float3(.64,.64,.55)*pow(saturate(dot(reflect(ray,normal),sun)),96.f)*saturate(3.f*lit);
+        float3 land=violet?mix(float3(.44,.16,.58),float3(.88,.60,.91),in.land.z)
+                         :mix(float3(.91,.79,.54),float3(.39,.37,.33),smoothstep(0.f,510.f,value));
+        soil=mix(sea,land,saturate(.5f+value/max(1.f,fwidth(value))));
+        soil=mix(soil,float3(.82f,.905f,.97f),ice);
     }else{
         float3 sea=mix(float3(.023f,.103f,.221f),float3(.077f,.389f,.458f),smoothstep(-350.f,0.f,value));
         float glint=pow(saturate(dot(reflect(ray,normal),sun)),96.f);
@@ -250,19 +326,25 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
         soil=mix(sea,land,saturate(.5f+value/coast));
         soil=mix(soil,float3(.82f,.905f,.97f),max(ice,smoothstep(1330.f,1650.f,value)));
     }
-    float2 spin=lunar?float2(s[54],s[55]):float2(s[52],s[53]);
+    float2 spin=home?float2(s[52],s[53]):float2(s[54],s[55]);
     float3 offset=bodyAxes(flightBasis(s)*delta,spin);
     float3 fixed=readAxis(s,84)+offset;
     // Use the pixel footprint before wrapping, clipping or branching.
     float aa=max(.0001f,max(length(dfdx(delta)),length(dfdy(delta))));
     float2 width=max(.0001f,fwidth(offset.xz));
-    if(!map && distance<250000.f && aa<86.f && (lunar||value>0.f)){
+    if(body>WorldLune && (primary || (map && int(s[46])==in.key))){
+        float3 local=map ? delta-readAxis(s,43)
+                         : flightBasis(s)*(delta+readAxis(s,20)+float3(0,s[8]+s[9],0));
+        float3 up=bodyAxes(normalize(local),map?float2(s[47],s[48]):spin);
+        soil=orbitalDetail(soil,up,aa/(map?s[49]:s[9]),body,value,ground);
+    }
+    if(primary && body!=WorldViridian && body!=WorldSolis && distance<250000.f && aa<86.f && (!ocean||value>0.f)){
         // Recover just the integer block of the camera from the full
         // position. Fine grain still uses the precise CPU-reduced origin.
-        float3 eye=primary?readAxis(s,20)+float3(0,s[8]+s[9],0):-readAxis(s,35);
+        float3 eye=readAxis(s,20)+float3(0,s[8]+s[9],0);
         float3 block=round((bodyAxes(flightBasis(s)*eye,spin)-readAxis(s,84))/512.f);
-        soil=detail(soil,fixed,block,aa,lunar,ground);
-        if(!lunar && primary){
+        soil=detail(soil,fixed,block,aa,!home,ground);
+        if(home){
             float3 pad=offset-bodyAxes(flightBasis(s)*readAxis(s,71),spin);
             if(abs(pad.y)<100.f)soil=launchSite(soil,pad.xz,width,aa);
         }
@@ -270,7 +352,7 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
     if(primary){
         float3 eye=readAxis(s,20);
         float height=max(s[8],s[12]);
-        if(!lunar && value<0.f && height<2500.f){
+        if(ocean && value<0.f && height<2500.f){
             float3 horizon=mix(soil,float3(.55f,.72f,.84f),1.f-smoothstep(.01f,.28f,-dot(ray,normal)));
             float3 sea=aa<2.f?waterLight(soil,fixed,eye+delta,ray,normal,aa,sun,basis,s,noise,sky):
                                horizon;
@@ -279,23 +361,26 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
             soil=mix(soil,sea,fade*(1.f-ice)*smoothstep(0.f,1.f,-value));
         }
         // Leave the deck and its recessed exhaust trench to the vehicle mesh.
-        if(!lunar && length(readAxis(s,71)+eye)<260.f && length(delta-readAxis(s,71))<4.99f)discard_fragment();
-        if(s[13]<124.f)soil*=1.f-stackShadow(eye.xz+delta.xz,eye,sun,s[13],s)*(!lunar&&value<0.f?.55f:1.f);
+        if(home && length(readAxis(s,71)+eye)<260.f && length(delta-readAxis(s,71))<4.99f)discard_fragment();
+        if(s[13]<124.f)soil*=1.f-stackShadow(eye.xz+delta.xz,eye,sun,s[13],s)*(ocean&&value<0.f?.55f:1.f);
     }
-    if(lunar){
+    if(body!=WorldSolis && airless){
         // Soft fill keeps relief legible on the dark side during approach.
         float fill=(1.f-smoothstep(1000.f,45000.f,distance))*(1.f-smoothstep(0.f,.6f,lit));
         float slope=dot(normal,normalize(float3(-.7f,.54f,.45f)));
         soil*=.32f+.93f*saturate(lit)+fill*(.27f+.27f*slope);
-    }else{
+    }else if(body!=WorldSolis){
         soil*=.22f+.95f*sqrt(saturate(lit));
     }
-    if(!lunar||length(vale)<distance){
+    float3 center=airCenter(s);
+    bool localAir=in.key==airKey(s);
+    if(localAir||length(center)<distance){
         float2 uv=in.uv/in.view.z;
-        float eyeHeight=map?max(0.f,length(vale)*.001f-valeRadius):s[12]*.001f;
-        float hitHeight=max(0.f,length((map?in.view:delta)-vale)*.001f-valeRadius);
-        SkyLight air=lunar ? sampleSky(uv,sky,skyCloud) :
-            sampleSurface(uv,sky,surface,distance,eyeHeight,hitHeight);
+        float eyeHeight=primary?s[12]*.001f:max(0.f,length(center)-airRadius(s))*.001f;
+        float hitHeight=max(0.f,length((map?in.view:delta)-center)-airRadius(s))*.001f;
+        SkyLight air=!localAir ? sampleSky(uv,sky,skyCloud)
+                    : home ? sampleSurface(uv,sky,surface,distance,eyeHeight,hitHeight)
+                    : sampleHaze(uv,surface,distance,eyeHeight,airDepth(s));
         soil=throughAir(soil,air);
     }
     return float4(soil,1);

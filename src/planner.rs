@@ -172,7 +172,7 @@ impl Planner {
     }
 
     fn marker<'a>(&self, i: usize, map: &'a Projection) -> Option<Marker<'a>> {
-        if map.overview() {
+        if !map.show_paths {
             return None;
         }
         let index = i.checked_sub(self.first)?;
@@ -357,7 +357,7 @@ impl Planner {
             }
         }
         if !captured
-            && !map.overview()
+            && map.show_paths
             && self.menu.is_none()
             && !camera.dragging()
             && g.over(area)

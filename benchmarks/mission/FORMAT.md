@@ -1,4 +1,4 @@
-# KMR v2 flight recordings
+# KMR v3 flight recordings
 
 A recording holds the initial designs and the command stream consumed
 by one 60 Hz [pilot](../../src/pilot.rs). It contains no camera, display
@@ -19,13 +19,13 @@ padding. The whole file is limited to 64 MiB.
 
 | Field | Type | Content |
 |---|---|---|
-| Magic and version | 4 bytes | ASCII KMR followed by byte 2 |
+| Magic and version | 4 bytes | ASCII KMR followed by byte 3 |
 | Units | 12 bytes | ASCII `m \|kg\|s \|rad` |
-| Rate, model | 2 × u32 | 60 Hz. Model 1 for native parts only, model 2 when either vehicle uses imported hardware. Model 2 accounts for the higher yield strengths of imported connections. |
+| Rate, model | 2 × u32 | 60 Hz. Model 3 for native parts only, model 4 when either vehicle uses imported hardware. Model 4 accounts for the higher yield strengths of imported connections. |
 | Part catalogue | u32 | IEEE CRC-32 of the stock manifest bytes loaded at launch, XOR with the CRC-32 of the local manifest when either vehicle uses imported hardware |
 | Ticks | u32 | Number of running control ticks, at most 5,184,000 |
 | Pilot, target | 2 blobs | UTF-8 KSP7 designs, each at most 512 KiB. Empty target for solo flight |
-| Start | u8 | 0 pad, 1 orbit, 2 splash, 3 formation, 4 closing, 5 impact |
+| Start | u8 + optional u8 | 0 pad, 1 orbit, 2 splash, 3 formation, 4 closing, 5 impact. Only tag 1 is followed by a [body ID](../../src/system.rs) byte. |
 | Edges | blob | At most 63 MiB less 64 bytes. See below |
 | Checksum | u32 | IEEE CRC-32 over all preceding bytes |
 
@@ -55,7 +55,7 @@ changes use the same inertial axes as the simulation.
 | 18 | Cycle reference | None |
 | 19 | Throttle | f64 from 0 to 1 inclusive |
 | 20 | Sticks | Seven signed bytes in −1, 0, 1 for pitch, yaw, roll, throttle and translation X, Y, Z |
-| 21 | Terrain | Complete TER v1 blob with its ordered excavations |
+| 21 | Terrain | Complete TER v2 blob with its ordered excavations |
 | 22 | Pilot program | u64 expected topology revision and UTF-8 source blob up to 8,192 bytes |
 
 Hold selectors 0 through 11 are inertial, stability, maneuver,

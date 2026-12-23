@@ -22,7 +22,8 @@ pub(super) struct Pick {
 pub(super) struct Encounter {
     pub patch: usize,
     pub body: Body,
-    pub moon: Vec3,
+    pub child: Body,
+    pub center: Vec3,
     pub crossing: Vec3,
     pub burns: usize,
 }
@@ -46,7 +47,7 @@ impl Track {
         self.points.clear();
         self.origin = None;
     }
-    /// The sphere is centered on Lune at the crossing, in either direction.
+    /// The sphere belongs to the child on both entry and departure.
     pub fn encounters(&self) -> impl Iterator<Item = Encounter> + '_ {
         self.data
             .patches
@@ -56,10 +57,19 @@ impl Track {
                 let old = self.data.samples[pair[0].samples.start].body;
                 let next = &pair[1];
                 let s = self.data.samples[next.samples.start];
-                (old != s.body).then(|| Encounter {
+                if old == s.body {
+                    return None;
+                }
+                let child = if old.parent() == Some(s.body) {
+                    old
+                } else {
+                    s.body
+                };
+                Some(Encounter {
                     patch: i + 1,
                     body: s.body,
-                    moon: self.origin.unwrap().center_at(Body::Lune, s.time),
+                    child,
+                    center: self.origin.unwrap().center_at(child, s.time),
                     crossing: self.points[next.samples.start],
                     burns: next.burns,
                 })
@@ -247,7 +257,7 @@ pub(super) enum Path {
 
 pub(super) struct View<'a> {
     pub map: &'a Projection,
-    pub disks: [(Vec3, f64); 2],
+    pub disks: &'a [(Vec3, f64)],
     pub ship: Sample,
     pub readout: (Color, usize),
 }
@@ -281,7 +291,7 @@ impl View<'_> {
         phase: &mut f32,
     ) {
         self.map
-            .orbit_segment(g, &self.disks, from, to, |g, a, b, hidden| {
+            .orbit_segment(g, self.disks, from, to, |g, a, b, hidden| {
                 let tint = shade(color, progress, hidden);
                 if color == TARGET || color == PLAN {
                     dashed(g, a, b, tint, phase, hidden);
@@ -331,6 +341,33 @@ mod tests {
     use astral_explorers::{craft::Craft, flight::VALE_G};
 
     #[test]
+    fn planetary_and_moon_crossings_follow_the_child_in_both_frames() {
+        for child in [Body::Viridian, Body::Azure] {
+            let parent = child.parent().unwrap();
+            let mut f = Flight::try_new(&Craft::default()).unwrap();
+            f.orbit_test();
+            f.body = parent;
+            f.pos = child.position(f.time) + Vec3::Z * (child.soi() + 1_000.);
+            f.vel = child.velocity(f.time) - Vec3::Z * 1_000.;
+            let mut track = Track::default();
+            track.forecast(&f, &[]);
+            for origin in [parent, child, Body::Solis] {
+                let frame = Reference::new(&f, Focus::Body(origin));
+                track.layout(frame);
+                let event = track.encounters().next().unwrap();
+                assert_eq!((event.body, event.child), (child, child));
+                let i = track.data.patches[event.patch].samples.start;
+                let at = track.data.samples[i].time;
+                assert!((at - 1.).abs() < 0.01);
+                assert_eq!(track.points[i - 1], track.points[i]);
+                let center = child.position(at) - origin.position(at);
+                assert!((center - event.center).len() < 0.001);
+                assert!(((event.crossing - center).len() - child.soi()).abs() < 0.001);
+            }
+        }
+    }
+
+    #[test]
     fn sphere_crossings_preserve_the_displayed_tangent() {
         // Lune overtakes a slower craft. Its velocities relative to Vale
         // and Lune point in opposite directions at both crossings.
@@ -369,14 +406,11 @@ mod tests {
             );
 
             let event = track.encounters().next().unwrap();
-            assert!(((event.crossing - event.moon).len() - LUNE_SOI).abs() < 1e-3);
+            assert!(((event.crossing - event.center).len() - LUNE_SOI).abs() < 1e-3);
             let start = track.data.patches[1].samples.start;
             let time = b.t + 120.;
             let s = track.data.samples[start].coast_at(time).unwrap();
-            let expected = match body {
-                Body::Vale => s.pos,
-                Body::Lune => s.pos - lune_pos(time),
-            };
+            let expected = s.pos - body.position(time);
             let mut input = test_input();
             (input.mx, input.my) = map.project(expected).unwrap();
             let mut output = Frame::default();
@@ -509,7 +543,7 @@ mod tests {
             disks[body] = (Vec3::Z * (radius * 5.), radius);
             let view = View {
                 map: &map,
-                disks,
+                disks: &disks,
                 ship: f.sample(),
                 readout: (ORBIT, 0),
             };

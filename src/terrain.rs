@@ -1,7 +1,8 @@
 //! Topography in rotating body coordinates. The contact query always
 //! uses the full field. A renderer can omit bands smaller than its sample grid.
-use crate::flight::{Body, Vec3};
+use crate::flight::{Body, TerrainStyle, Vec3};
 mod edits;
+mod worlds;
 pub use edits::{Changes, EditError, Terrain};
 
 pub const MAX_HEIGHT: f64 = 3000.;
@@ -10,9 +11,9 @@ pub(crate) const APRON: f64 = 300.;
 #[derive(Clone, Copy, Debug)]
 pub struct Surface {
     pub height: f64,
-    /// Signed elevation before filling the oceans, or lunar rock brightness.
+    /// Signed bed elevation for oceans or the primary palette coordinate.
     pub material: f64,
-    /// Vale's continuous [biome] coordinate, unused on Lune.
+    /// Vale's continuous [biome] coordinate or a second palette coordinate.
     pub biome: f64,
 }
 
@@ -29,7 +30,7 @@ impl Surface {
     /// The visible ocean surface limits the radar and the flight map.
     /// Only the rock beneath it can support a solid contact.
     pub fn floor(self, body: Body) -> f64 {
-        if body == Body::Vale && self.material < 0. {
+        if body.has_ocean() && self.material < 0. {
             self.material
         } else {
             self.height
@@ -158,9 +159,10 @@ fn point(body: Body, unit: Vec3) -> Surface {
 
 pub fn sample(body: Body, unit: Vec3, spacing: f64) -> Surface {
     let p = unit * body.radius();
-    match body {
-        Body::Vale => vale(p, spacing),
-        Body::Lune => lune(p, unit, spacing),
+    match body.style() {
+        TerrainStyle::Vale => vale(p, spacing),
+        TerrainStyle::Lune => lune(p, unit, spacing),
+        _ => worlds::sample(body, unit, spacing),
     }
 }
 
@@ -439,7 +441,7 @@ mod tests {
 
     #[test]
     fn relief_rotates_with_the_body_and_the_pad_stays_level() {
-        for body in [Body::Vale, Body::Lune] {
+        for body in Body::ALL {
             for p in [
                 Vec3::X,
                 Vec3::Y,
@@ -454,6 +456,60 @@ mod tests {
         }
         let near = (Vec3::Y * Body::Vale.radius() + Vec3::X * 250.).normalized();
         assert_eq!(height(Body::Vale, near, 0.), 0.);
+    }
+
+    #[test]
+    fn planetary_relief_is_distinct_bounded_and_shared_with_the_mesh() {
+        let terrain = Terrain::default();
+        let mut profiles = std::collections::HashSet::new();
+        for body in Body::ALL {
+            let mut floor = f64::INFINITY;
+            let mut peak = f64::NEG_INFINITY;
+            let mut darkest = f64::INFINITY;
+            let mut brightest = f64::NEG_INFINITY;
+            let mut wet = 0;
+            let mut flats = 0;
+            let mut profile = [0; 16];
+            for i in 0..2048 {
+                let z = (i as f64 + 0.5) / 1024. - 1.;
+                let (x, y) = (i as f64 * 2.39996323).sin_cos();
+                let r = (1. - z * z).sqrt();
+                let up = Vec3::new(x * r, y * r, z);
+                let s = terrain.mesh_sample(body, up, 1.);
+                let levels = terrain.levels(body, up, 0.);
+                assert_eq!(s.height, levels.height, "{body:?}");
+                assert_eq!(s.floor(body), levels.floor, "{body:?}");
+                assert!(levels.floor.abs() <= MAX_HEIGHT);
+                assert!((0. ..=1.).contains(&s.biome));
+                floor = floor.min(levels.floor);
+                peak = peak.max(s.height);
+                darkest = darkest.min(s.material);
+                brightest = brightest.max(s.material);
+                wet += usize::from(levels.floor < s.height);
+                flats += usize::from(s.height == 0.);
+                if i % 128 == 0 {
+                    profile[i / 128] = levels.floor.round() as i32;
+                }
+            }
+            assert!(brightest - darkest > 0.25, "{body:?}");
+            if body.is_solid() {
+                assert!(peak - floor > 1000., "{body:?}");
+                assert!(
+                    profiles.insert(profile),
+                    "{body:?} duplicates an earlier world"
+                );
+            } else {
+                assert_eq!((floor, peak), (0., 0.));
+            }
+            if body.has_ocean() {
+                assert!((100..1950).contains(&wet), "{body:?} has {wet} wet samples");
+            } else {
+                assert_eq!(wet, 0);
+            }
+            if body == Body::Rime {
+                assert!(flats > 200);
+            }
+        }
     }
 
     #[test]

@@ -1,4 +1,4 @@
-//! KFS v3. The command tape reconstructs the solver and pilot. A second
+//! KFS v4. The command tape reconstructs the solver and pilot. A second
 //! record checks the accepted boundary before a private worker takes over.
 //! KMS supplies the generation, checksum and atomic rotation.
 use super::{Mission, View, instruments::Instruments};
@@ -19,7 +19,7 @@ mod state;
 #[cfg(test)]
 #[path = "flight_save_tests.rs"]
 mod tests;
-const TAG: &[u8; 4] = b"KFS\x03";
+const TAG: &[u8; 4] = b"KFS\x04";
 const LIMIT: usize = recording::MAX_BYTES + 2 * 1024 * 1024;
 const VIEW_LIMIT: usize = 256 * 1024;
 const STATE_LIMIT: usize = 1024 * 1024;

@@ -375,7 +375,7 @@ impl Track {
         let speed = relative.len();
         let reach = (speed + 200.) * dt;
         let near_surface = height < reach + radius + 15_000.;
-        let in_air = view.body == Body::Vale && height < ATMOSPHERE + reach;
+        let in_air = view.body.atmosphere() > 0. && height < view.body.atmosphere() + reach;
         let powered = view.thrust > 0.;
         let accel = 12.
             + if powered {
