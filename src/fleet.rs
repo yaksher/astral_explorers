@@ -524,6 +524,82 @@ mod tests {
         (start, span)
     }
 
+    fn loose_pair(craft: &Craft) -> Flight {
+        let (pair, _) = approaching_tanks(craft);
+        let mut fleet = Flight::formation(craft, Site::Orbit).unwrap();
+        fleet.orbit_at(0.01);
+        for ship in pair.ships() {
+            let mut piece = Debris::unfired(&Flight::try_new(craft).unwrap(), ship.attitude.basis);
+            piece.pos = ship.pos;
+            piece.vel = ship.vel;
+            fleet.debris.push(piece);
+        }
+        fleet
+    }
+
+    #[test]
+    fn t04_detached_tanks_exchange_pressure_without_advancing_the_pilot_twice() {
+        for design in ["KSP7 0 Ba", "KSP7 0 BaBaBa"] {
+            let craft = Craft::decode(design).unwrap();
+            let (mut reference, _) = approaching_tanks(&craft);
+            let mut fleet = loose_pair(&craft);
+            let mut pilots = fleet.clone();
+            pilots.debris.clear();
+            // Ordinary play reserves the clear pilot trajectory. Warp stops
+            // as soon as the two detached surfaces touch.
+            let mut warped = fleet.clone();
+            warped.time_warp_to(0.1, 1.);
+            assert_eq!(warped.collision_count, 1);
+            assert_eq!(warped.last_collision.unwrap().impulse, Vec3::ZERO);
+            assert!(warped.compression.is_some());
+            let touch = warped.time;
+            for i in 1..=3 {
+                let end = CONTROL_DT * i as f64;
+                for f in [&mut reference, &mut fleet, &mut pilots, &mut warped] {
+                    f.step_to(end);
+                    assert_eq!(f.time, end);
+                }
+                assert_eq!(fleet.sample(), pilots.sample());
+                assert!(fleet.debris.iter().all(|d| d.time == end));
+                let hit = fleet.last_collision.unwrap();
+                assert_eq!(hit.bodies, [1, 2]);
+                assert!((hit.time - touch).abs() < 1e-6);
+                if i == 1 {
+                    if craft.count() > 1 {
+                        assert!(
+                            fleet
+                                .debris
+                                .iter()
+                                .all(|d| d.stress().unwrap().vibration_energy > 0.)
+                        );
+                    }
+                    assert!(fleet.compression.is_some() && fleet.encounters.coupled_steps > 0);
+                }
+            }
+            for f in [&fleet, &warped] {
+                assert!(f.compression.is_none() && f.collision_count == 1);
+                let mut expected = reference.last_collision.unwrap();
+                expected.bodies = [1, 2];
+                assert_eq!(f.last_collision, Some(expected));
+            }
+        }
+
+        // A full tick of thrust has already been integrated when the two
+        // pieces meet inside the pilot's reserved interval.
+        let ship = Craft::decode("KSP7 0 AaBaDa").unwrap();
+        let mut powered = Flight::formation(&ship, Site::Orbit).unwrap();
+        powered.orbit_at(0.01);
+        powered.set_throttle(0.25);
+        let mut free = powered.clone();
+        let initial = free.mass();
+        powered.debris = loose_pair(&Craft::decode("KSP7 0 Ba").unwrap()).debris;
+        powered.step(CONTROL_DT);
+        free.step(CONTROL_DT);
+        assert!(free.mass() < initial && powered.encounters.coupled_steps > 0);
+        assert_eq!(powered.sample(), free.sample());
+        assert_eq!(powered.propellants(1), free.propellants(1));
+    }
+
     enum Traffic {
         Clear,
         Crossing,

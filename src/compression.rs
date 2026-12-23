@@ -261,13 +261,13 @@ impl Compression {
 
 impl Workspace {
     pub(super) fn start_compression(&mut self, world: &mut Flight) -> bool {
-        if self.contacts.len() != 4 || self.reserved.is_some() {
+        if self.contacts.len() != 4 {
             return false;
         }
         let c = &self.contacts[0];
         let closing = -c.before.dot(c.hit.normal);
         if self.interrupted.is_some()
-            || world.ship(c.ids[0]).is_none()
+            || (self.reserved.is_some() && c.ids[0] == 0)
             || !(CLOSING..=HARDWARE.cushion).contains(&closing)
             || self
                 .contacts
@@ -277,6 +277,16 @@ impl Workspace {
             return false;
         }
         let [a, b] = c.ids.map(|id| world.collider(id));
+        // With no ship in the pair, neither side has passed the
+        // pilot's free-flight test. Keep atmosphere and terrain on
+        // the general contact path.
+        if world.ship(c.ids[0]).is_none()
+            && [&a, &b].iter().any(|v| {
+                (v.pos - v.body.position(world.time)).len() <= v.body.clear_radius(1000.) + 1000.
+            })
+        {
+            return false;
+        }
         let reduced = (a.props.mass.recip() + b.props.mass.recip()).recip();
         let mut pulse = Compression {
             features: c.features,
@@ -474,7 +484,7 @@ impl Compression {
 impl Compression {
     /// No trial publishes just one side of the load. Uninvolved pilots
     /// still get their control, power, fuel and contact boundaries.
-    fn advance(&self, trial: &mut Flight, end: f64, plan: &Plan) -> bool {
+    fn advance(&self, trial: &mut Flight, end: f64, plan: &Plan, reserved: bool) -> bool {
         let load = |id| {
             self.bodies
                 .iter()
@@ -482,7 +492,13 @@ impl Compression {
                 .map(|i| &plan.loads[i])
         };
         let ships = trial.companions.len() + 1;
-        for id in 0..ships {
+        // advance_apart has already integrated a clear pilot's controls
+        // and motion to the end of the tick. Only move its shared clock.
+        if reserved {
+            debug_assert!(ships == 1 && !self.bodies.contains(&0));
+            trial.time = end;
+        }
+        for id in usize::from(reserved)..ships {
             let ship = trial.ship_mut(id).unwrap();
             let body = ship.body;
             let status = ship.status;
@@ -560,7 +576,7 @@ impl Workspace {
     ) -> Option<Reservation> {
         let dt = target - world.time;
         let piece = match world.companions.len() {
-            0 => Some(pulse.bodies[1] - 1),
+            0 if pulse.bodies[0] == 0 => Some(pulse.bodies[1] - 1),
             1 if pulse.bodies == [0, 1] => None,
             _ => return None,
         };
@@ -738,7 +754,7 @@ impl Workspace {
                 return false;
             }
             let mut trial = self.snapshot(world);
-            if !pulse.advance(&mut trial, end, &plan) {
+            if !pulse.advance(&mut trial, end, &plan, self.reserved.is_some()) {
                 self.trial = Some(trial);
                 return false;
             }

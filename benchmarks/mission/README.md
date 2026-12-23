@@ -79,6 +79,13 @@ at their original instant, including debris left behind by retired craft.
 The five reference flights retained their command bytes, all 22 contact
 groups and the landing tick. Only the model and checksum changed.
 
+### Contact between two detached assemblies
+
+Models 15 and 16 carry the [finite pressure pulse](../../tracker/21.md#contact-between-two-detached-assemblies)
+across two detached bodies. The five reference flights retain their
+command bytes, all 22 contact groups and the landing tick. Only the
+model and checksum changed.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through
