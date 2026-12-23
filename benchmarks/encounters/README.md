@@ -889,6 +889,32 @@ Median total CPU for those 32 histories fell from 3.721 to 3.525 s. The standard
 
 Across 3,576 histories (`--cpu --range 1 894`), total thread CPU went from 129.28 to 127.07 s. Only tick 602 of release 10 exceeded 5 ms, at 5.008 ms on both clocks. Hit counts, debris counts, simulation time and maximum trials agreed in every history. Compare the binaries with `--trace --range 1 894` in 20-release batches. All 3,218,400 digests matched. The standard sweep’s 3,941 energy rows also matched byte for byte.
 
+## Crash timings across booster counts
+
+Build `cargo build --frozen --release --example wreck_perf`. Run the
+same 900 updates at 60 Hz with one, two, three, four, six and eight
+boosters. Each release tick requests all four throttle and steering
+combinations per count.
+
+```sh
+target/release/examples/wreck_perf --cpu --survey --range 521 523 >timings.csv 2>unavailable.log
+```
+
+Omit `--cpu` outside macOS. With a long delay, especially on a single
+off-axis booster, the vehicle may lose control or its last separator
+before the scheduled command. In survey mode each rejected command
+under those conditions goes to standard error as
+`unavailable,stage_tick,powered,steer,boosters,status,stages,control`.
+Only completed histories enter the CSV. Check the exit status first,
+then verify that the two counts add to 24 per release. For a complete
+survey, use 1 through 894 and expect 21,456 requests. Run one release
+per process to isolate failures and repeat the slow cases alone.
+
+A stalled clock, a limited step, inconsistent fragment times or a
+rejected command with control and spare stages still aborts the run.
+For strict command checks or per-tick trace and energy comparisons,
+use `--scale`. The ordinary two-booster runs are unchanged.
+
 ## A cylinder rolling against a rectangular fitting
 
 A round tank can touch a box along an edge or at a corner. Those contacts were expensive during a pileup. To measure one distance, the convex solver sometimes ran three simplex searches trying to recover depth and a moment arm after overlap.
