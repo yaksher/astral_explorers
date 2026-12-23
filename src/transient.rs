@@ -12,6 +12,8 @@ use std::mem::MaybeUninit;
 
 #[path = "bridge.rs"]
 pub(super) mod bridge;
+#[path = "stack_solve.rs"]
+mod stack_solve;
 
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct Mass {
@@ -199,6 +201,11 @@ fn init_slice<T: Copy>(
     unsafe { slots.assume_init_mut() }
 }
 
+// Squared residual in the mass-inverse norm.
+fn tolerance(norm: f64) -> f64 {
+    1e-26_f64.max(norm * 1e-18)
+}
+
 impl Step<'_> {
     fn multiply<'o, const AXIAL: bool>(
         &self,
@@ -231,7 +238,7 @@ impl Step<'_> {
                 .iter()
                 .all(|m| m.inertia.axially_symmetric() && m.inverse.axially_symmetric())
         {
-            self.cg::<true>(half, tangent, r, a)
+            (tangent.is_empty() && self.direct(half, r, a)) || self.cg::<true>(half, tangent, r, a)
         } else {
             self.cg::<false>(half, tangent, r, a)
         }
@@ -255,7 +262,7 @@ impl Step<'_> {
             norm += v.work(r[i]);
             v
         });
-        let tolerance = 1e-26_f64.max(norm * 1e-18);
+        let tolerance = tolerance(norm);
         if norm <= tolerance {
             return norm.is_finite();
         }

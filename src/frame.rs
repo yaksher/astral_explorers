@@ -192,6 +192,11 @@ impl Stiffness {
             && self.schur.axially_symmetric()
     }
 
+    pub fn axial_blocks(self) -> (Vec3, Vec3, f64) {
+        debug_assert!(self.axial());
+        (self.inverse.diag, self.schur.diag, self.coupling.y)
+    }
+
     pub fn load(self, d: Deflection) -> Loads {
         self.response::<false>(d)
     }

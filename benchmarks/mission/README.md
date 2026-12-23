@@ -97,6 +97,10 @@ Only the model and checksum changed.
 
 Replay models 19 and 20 use the rotating facility geometry and the current pad support state when applying heat. Regenerate all five reference recordings with `mission_replay --record-only`. Relative to the preceding stock set only the model word and trailing checksums changed. All 22 contact groups were identical. The pad and hangar examples are in `cargo test --frozen --lib t06_beam_`.
 
+### Direct structural solve for ordered stacks
+
+Models 21 and 22 use [block elimination](../encounters/README.md#direct-structural-solve-for-ordered-stacks) for qualifying straight stacks. All five stock input recordings differ from their predecessors only in the model word and checksum. The two controlled contacts matched byte for byte. All 20 Lune debris groups retained the same body and part pairs in order. The first start moved by less than 0.1 ns, and later contacts by up to 8.513 ms. Kestrel still landed at tick 1,289,306 at 1.500019 m/s with 48.01% fuel. All 80 scheduled replays and 112 restores reproduced the revised reference across 1, 2, 4 and 8 workers.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through
