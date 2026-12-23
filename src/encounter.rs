@@ -240,6 +240,43 @@ impl Piece {
         Self { offset, form }
     }
 
+    /// A taper fits in a cylinder with the larger of its two radii.
+    /// Delta joins the piece centers. Travel bounds the relative motion
+    /// of any points over the entire trial, including the curved path.
+    #[inline]
+    pub(crate) fn tapers_separate(self, other: Self, delta: Vec3, travel: f64) -> bool {
+        let bounds = |p: Self| match p.form {
+            Form::Taper {
+                axis,
+                half,
+                base,
+                top,
+            } => Some((axis, half, base.max(top))),
+            _ => None,
+        };
+        let (Some((a, ha, ra)), Some((b, hb, rb))) = (bounds(self), bounds(other)) else {
+            return false;
+        };
+        let dot = a.dot(b);
+        // Keep the common perpendicular accurate for nearly parallel axes.
+        let n = a.cross(b - a * 1_f64.copysign(dot));
+        let sin = n.len();
+        let cos = dot.abs();
+        // Round outward by the solver's distance tolerance at tangency.
+        let margin = travel + SUPPORT_BAND + TOL;
+        let width = ra + rb + margin;
+        // Test both cap normals and the common perpendicular, then
+        // project onto each transverse plane. The other axis projects
+        // to a segment of half length h sin(theta), padded by its radius.
+        let cross_a = a.cross(delta);
+        let cross_b = b.cross(delta);
+        delta.dot(a).abs() > ha + hb * cos + rb * sin + margin
+            || delta.dot(b).abs() > hb + ha * cos + ra * sin + margin
+            || (sin > 1e-5 && delta.dot(n).abs() > width * sin)
+            || cross_a.dot(cross_a) > (width + hb * sin).powi(2)
+            || cross_b.dot(cross_b) > (width + ha * sin).powi(2)
+    }
+
     fn reach(self, spin: Vec3) -> f64 {
         // A centered sphere cannot close a gap by spinning. For a body
         // of revolution only the angular component tilting its axis counts.
@@ -1855,6 +1892,7 @@ mod tests {
                 ..b
             };
             for (u, v) in [(a, b), (b, a), (a, opposed)] {
+                assert!(!u.piece.tapers_separate(v.piece, v.center - u.center, 0.));
                 assert!(matches!(sweep(u, v, 1e-9), Sweep::Clear));
             }
             // Translate the same pair through contact at 20 km/s.
@@ -1862,6 +1900,12 @@ mod tests {
             b.spin = Vec3::ZERO;
             b.center = b.center + n * 10.;
             b.velocity = n * -20_000.;
+            // The shorter prefix misses. Retain the first touch at
+            // the edge of the support band, including at tiny angles.
+            let d = b.center - a.center;
+            assert!(a.piece.tapers_separate(b.piece, d, 9.99));
+            let edge = 10. + 6.05e-8 - SUPPORT_BAND;
+            assert!(!a.piece.tapers_separate(b.piece, d, edge));
             let h = check(sweep(a, b, 0.001), 0.0005, 20_000.);
             let along = if angle < 1e-5 {
                 (0.84352 - 0.1 * cs) * 0.5

@@ -1751,6 +1751,7 @@ impl Workspace {
                     let d = y.path.center - x.path.center + (y.center - x.center);
                     if d.dot(d) > (x.radius + y.radius).powi(2)
                         || !x.overlaps(y, d, Vec3::ZERO, 0., 0.)
+                        || x.path.piece.tapers_separate(y.path.piece, d, 0.)
                     {
                         continue;
                     }
@@ -1863,6 +1864,9 @@ impl Workspace {
                     }
                     let travel =
                         (v.len() + speed + x.rotation_speed + y.rotation_speed) * dt + turn;
+                    if x.path.piece.tapers_separate(y.path.piece, delta, travel) {
+                        continue;
+                    }
                     let slow = travel < 0.018;
                     self.stats.casts += 1;
                     let initial = |h: Touch| dv + bv.surface(y, h.arm_b) - av.surface(x, h.arm_a);
