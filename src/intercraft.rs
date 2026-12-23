@@ -1083,7 +1083,7 @@ fn compress<const FREE: bool>(
             let n = row.hit.normal;
             // Negative targets let a previous support spend its gap.
             let speed = row.rebound.min(0.) - row.relative(motion).dot(n);
-            if speed <= 1e-4 {
+            if speed <= contact_block::SETTLED {
                 continue;
             }
             let k = row.normal_impulse(motion, speed);

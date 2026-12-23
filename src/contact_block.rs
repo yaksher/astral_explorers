@@ -5,6 +5,7 @@ use super::{Constraint, Motion, Vec3};
 
 // Bound both stack scratch and the worst case for a singular system.
 const MAX: usize = 12;
+pub(super) const SETTLED: f64 = 1e-4;
 const SPEED: f64 = 1e-6;
 type Column = [f64; MAX];
 type Matrix = [Column; MAX];
@@ -75,11 +76,28 @@ fn residual(c: &Constraint, motion: &[Motion]) -> f64 {
 // Recheck all contacts using actual velocities, even those outside
 // the working set. A ground patch can lift another foot just as easily
 // as it can drive one closed. Break ties in the original order.
-fn closing(rows: &[Constraint], motion: &[Motion], mut limit: f64) -> Option<usize> {
+fn closing(
+    rows: &[Constraint],
+    motion: &[Motion],
+    mut limit: f64,
+    active: &[usize],
+) -> Option<usize> {
     let mut worst = None;
     for (i, c) in rows.iter().enumerate() {
         let v = residual(c, motion);
         if v > limit {
+            // Recheck every row touched by a trial impulse at the
+            // tight tolerance. An unrelated pair that already passed
+            // the scalar solve should see no extra pressure. Its
+            // vibration can be at a stop that forbids even a tiny
+            // additional impulse.
+            if v <= SETTLED
+                && !active
+                    .iter()
+                    .any(|&j| rows[j].ids.iter().any(|id| c.ids.contains(id)))
+            {
+                continue;
+            }
             limit = v;
             worst = Some(i);
         }
@@ -136,7 +154,7 @@ pub(super) fn resolve(rows: &mut [Constraint], motion: &mut [Motion]) -> bool {
     if rows.iter().any(|c| c.drive != Vec3::ZERO) {
         return false;
     }
-    let Some(first) = closing(rows, motion, super::CLOSING) else {
+    let Some(first) = closing(rows, motion, super::CLOSING, &[]) else {
         return false;
     };
     // A busy scene may have many independent supports. Build a dense
@@ -202,7 +220,7 @@ pub(super) fn resolve(rows: &mut [Constraint], motion: &mut [Motion]) -> bool {
             {
                 continue;
             }
-            if let Some(j) = closing(rows, motion, SPEED) {
+            if let Some(j) = closing(rows, motion, SPEED, &ids[..n]) {
                 restore(motion);
                 if n == MAX {
                     return false;
@@ -308,6 +326,20 @@ mod tests {
             assert_eq!((a.vel, a.spin), (b.vel, b.spin));
         }
         assert!(rows.iter().all(|c| c.push == 0.));
+        // The same clipped mode now barely closes. An unrelated
+        // stack must settle exactly as it does in isolation.
+        rows[0].axes[0] = Vec3::Y * (SETTLED * 0.5);
+        let (mut reference, mut single) = stack();
+        assert!(resolve(&mut single, &mut reference));
+        assert!(resolve(&mut rows, &mut m));
+        assert!(rows[..3].iter().all(|c| c.push == 0.));
+        assert_eq!(residual(&rows[0], &m), SETTLED * 0.5);
+        for (a, b) in m[4..].iter().zip(reference) {
+            assert_eq!(
+                (a.vel, a.spin, a.mode.factor()),
+                (b.vel, b.spin, b.mode.factor())
+            );
+        }
         // Unload the previous impulse to check the hidden mode sum too.
         m[1].apply(Vec3::ZERO, Vec3::Y, Vec3::Y * (-1000000.5));
         assert_eq!(m[1].mode.factor(), 0.5);
