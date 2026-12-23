@@ -34,7 +34,7 @@ Click a building or its label. Select **VAB** (**V**) to edit a craft, **Launch 
 - **Revert to VAB** discards the current flight's changes, including any new launch. The previous world and your design stay available.
 - **Reset World**, beside **Save Flight** and **Load Flight**, asks for confirmation before clearing the solo world. Saved designs and the manual flight save survive a reset. Loading a manual save replaces the whole fleet when you next return to the center.
 
-In the **Tracking Station**, select a ship and choose **Pilot** to resume it. **Delete** removes the selected object after confirmation. Debris starts hidden. Toggle **Craft** and **Debris** independently, then choose **All**, **Landed** (including the pad and wrecks), **In space** (outside the atmosphere) or **Active** (flying in atmosphere).
+In the **Tracking Station**, select a ship and choose **Pilot** to resume it. **Delete** removes the selected object after confirmation. Debris starts hidden. Toggle **Craft** and **Debris** independently, then choose **All**, **Landed** (including the pad), **In space** (outside the atmosphere) or **Active** (flying in atmosphere). Wrecks follow the same filters as intact craft. You can delete a wreck, but you cannot pilot it.
 
 **Debris Cleanup** works across all bodies, including hidden rows. Set how many pieces to keep, choose a removal order and confirm the cull. **Smallest** removes assemblies with the fewest parts first, breaking ties by oldest release. **Oldest** removes the earliest releases first, breaking ties by fewest parts. Filtering alone leaves the physics unchanged.
 

@@ -1,7 +1,7 @@
 //! Fleet edits are writer events at a suspended control boundary. Ship
 //! indices follow Flight::ships(), with the current cockpit always first.
 use super::*;
-use crate::flight::Debris;
+use crate::flight::{Debris, Status};
 
 const MAX_NAME: usize = 48;
 pub(super) const FIRST_EDIT: u8 = 27;
@@ -238,6 +238,9 @@ impl Edit {
                 run.reset_pilot();
             }
             Self::Pilot(i) if i < vessels.len() => {
+                if sim.ship(i).ok_or("Missing craft")?.status == Status::Crashed {
+                    return Err("Cannot pilot a wreck");
+                }
                 sim.focus_ship(i)?;
                 vessels.swap(0, i);
                 run.reset_pilot();
@@ -267,7 +270,6 @@ impl Edit {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::flight::Status;
 
     #[test]
     fn both_cull_orders_have_stable_secondary_keys_and_exact_limits() {
@@ -289,6 +291,21 @@ mod tests {
             name: name.into(),
         })
         .unwrap();
+    }
+
+    #[test]
+    fn wreck_can_be_deleted_but_not_piloted() {
+        let mut s = Session::new(Craft::default(), Start::Orbit(Body::Vale)).unwrap();
+        s.command(Command::Suspend(true));
+        launch(&mut s, "Replacement", None);
+        s.run.sim.ship_mut(1).unwrap().status = Status::Crashed;
+        let before = s.recording().unwrap().clone();
+        assert_eq!(s.edit(Edit::Pilot(1)), Err("Cannot pilot a wreck"));
+        assert_eq!(s.recording().unwrap(), &before);
+        assert_eq!(s.vessels[0].name, "Replacement");
+        assert_eq!(s.run.sim.ship(1).unwrap().status, Status::Crashed);
+        s.edit(Edit::Delete(1)).unwrap();
+        assert_eq!(s.vessels.len(), 1);
     }
 
     fn reload(s: &Session) -> Session {

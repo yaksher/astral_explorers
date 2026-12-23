@@ -17,11 +17,12 @@ fn fragments(rows: &mut Vec<Row>, pieces: &[Debris], delete: bool) {
         } else {
             Status::Flying
         },
+        grounded: d.parked(),
         body: d.body,
         altitude: (d.pos - d.body.position(d.time)).len() - d.body.radius(),
         parts: d.instances().len(),
         age: d.time - d.born_at(),
-        pilot: false,
+        pilot_access: false,
         delete,
     }));
 }
@@ -47,11 +48,12 @@ impl Game {
                         if v.active { "  (piloted)" } else { "" }
                     ),
                     status: v.status,
+                    grounded: v.grounded,
                     body: v.body,
                     altitude: v.altitude,
                     parts: v.parts,
                     age: v.age,
-                    pilot: mine && v.status != Status::Crashed,
+                    pilot_access: mine,
                     delete: mine && own > 1,
                 });
             }
@@ -67,11 +69,12 @@ impl Game {
                     id: Id::Ship(i),
                     name: v.name.clone(),
                     status: ship.status,
+                    grounded: ship.grounded(),
                     body: ship.body,
                     altitude: ship.altitude(),
                     parts: ship.display_group().instances.len(),
                     age: f.time - v.launched,
-                    pilot: ship.status != Status::Crashed,
+                    pilot_access: true,
                     delete: true,
                 });
             }

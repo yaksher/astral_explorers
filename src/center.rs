@@ -17,11 +17,12 @@ pub struct Row {
     pub id: Id,
     pub name: String,
     pub status: Status,
+    pub grounded: bool,
     pub body: Body,
     pub altitude: f64,
     pub parts: usize,
     pub age: f64,
-    pub pilot: bool,
+    pub pilot_access: bool,
     pub delete: bool,
 }
 
@@ -44,20 +45,25 @@ enum Situation {
 
 impl Row {
     fn situation(&self) -> Situation {
-        match self.status {
-            Status::Pad | Status::Landed | Status::Crashed => Situation::Landed,
-            Status::Flying if self.altitude >= self.body.atmosphere() => Situation::Space,
-            Status::Flying => Situation::Active,
+        // A wreck can stay in orbit or fall for a long time after losing control.
+        if self.grounded {
+            Situation::Landed
+        } else if self.altitude >= self.body.atmosphere() {
+            Situation::Space
+        } else {
+            Situation::Active
         }
     }
 
     fn label(&self) -> (&'static str, Color) {
-        match self.status {
-            Status::Crashed => ("Crashed", RED),
-            Status::Pad => ("On pad", GOLD),
-            Status::Landed => ("Landed", GREEN),
-            Status::Flying if self.situation() == Situation::Space => ("In space", BLUE),
-            Status::Flying => ("Active", GOLD),
+        match (self.status, self.situation()) {
+            (Status::Crashed, Situation::Landed) => ("Landed wreck", RED),
+            (Status::Crashed, Situation::Space) => ("Wreck in space", RED),
+            (Status::Crashed, Situation::Active) => ("Airborne wreck", RED),
+            (Status::Landed, _) => ("Landed", GREEN),
+            (_, Situation::Landed) => ("On pad", GOLD),
+            (_, Situation::Space) => ("In space", BLUE),
+            (_, Situation::Active) => ("Active", GOLD),
         }
     }
 }
@@ -520,7 +526,7 @@ impl Center {
             }
         } else {
             if let Id::Ship(id) = row.id {
-                if row.pilot {
+                if row.pilot_access && row.status != Status::Crashed {
                     if key(g, first, "Pilot", true) {
                         self.clear_selection();
                         return Some(Action::Pilot(id));
@@ -645,12 +651,13 @@ mod tests {
         let row = |id, status, altitude, name: &str| Row {
             id,
             status,
+            grounded: matches!(status, Status::Pad | Status::Landed),
             altitude,
             body: Body::Vale,
             name: name.to_owned(),
             age: 210.,
             parts: 2,
-            pilot: matches!(id, Id::Ship(_)),
+            pilot_access: matches!(id, Id::Ship(_)),
             delete: true,
         };
         [
@@ -732,6 +739,28 @@ mod tests {
             click(&mut center, "Confirm delete"),
             Some(Action::Delete(Id::Debris(0)))
         );
+    }
+
+    #[test]
+    fn wrecks_follow_their_physical_situation_without_regaining_control() {
+        let mut rows = fleet();
+        let mut center = Center::default();
+        center.open_tracking();
+        for (row, situation, label) in [
+            (0, Situation::Landed, "Landed wreck"),
+            (1, Situation::Space, "Wreck in space"),
+            (2, Situation::Active, "Airborne wreck"),
+        ] {
+            rows[row].status = Status::Crashed;
+            center.filters.situation = Some(situation);
+            center.selected = Some(rows[row].id);
+            let (_, frame) = render(&mut center, &rows, &test_input(), UiScale::MAX, None);
+            let shown = |text| frame.texts.iter().any(|t| t.text == text);
+            assert!(shown("SHOWING 1 / 5"));
+            assert!(shown(label));
+            assert!(!shown("Pilot"));
+            assert!(shown("Delete"));
+        }
     }
 
     #[test]
