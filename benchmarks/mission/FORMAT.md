@@ -1,4 +1,4 @@
-# KMR v2 flight recordings
+# KMR v3 flight recordings
 
 A recording holds the initial designs and the command stream consumed
 by one 60 Hz [pilot](../../src/pilot.rs). It contains no camera, display
@@ -19,7 +19,7 @@ padding. The whole file is limited to 64 MiB.
 
 | Field | Type | Content |
 |---|---|---|
-| Magic and version | 4 bytes | ASCII KMR followed by byte 2 |
+| Magic and version | 4 bytes | ASCII KMR followed by byte 3 |
 | Units | 12 bytes | ASCII `m \|kg\|s \|rad` |
 | Rate, model | 2 × u32 | 60 Hz. Model 1 for native parts only, model 2 when either vehicle uses imported hardware. Model 2 accounts for the higher yield strengths of imported connections. |
 | Part catalogue | u32 | IEEE CRC-32 of the stock manifest bytes loaded at launch, XOR with the CRC-32 of the local manifest when either vehicle uses imported hardware |
@@ -82,6 +82,6 @@ the final tick. A requested step while parked is an error. Read
 Clone a playback to restore a checkpoint in memory. Branching takes
 control with only the consumed prefix. A complete resume replays the
 file from launch and can be cancelled every 64 ticks. Reconstruction
-time therefore depends on the recorded flight. The seven tests cover
-all tags, short and malformed inputs, a control program, fractional
-warp, terrain, cuts, rendezvous, cancellation and branching.
+time therefore depends on the recorded flight. The tests cover all tags,
+short and malformed inputs, a control program, fractional warp, terrain,
+cuts, rendezvous, boarding, EVA, cancellation and branching.

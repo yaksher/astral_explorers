@@ -22,7 +22,7 @@ update. File I/O, validation, replay and starting a replacement writer
 run on the storage thread. The main thread polls one private receiver
 and replaces the entire mission together at a frame boundary.
 
-- The [KMR v2 recording](FORMAT.md) stores both launch designs, the
+- The [KMR v3 recording](FORMAT.md) stores both launch designs, the
   departure, the complete prefix of control ticks, commands, terrain
   edits and program source. Replaying this prefix also reconstructs
   state such as the solver history and a sleeping pilot program.
@@ -32,9 +32,9 @@ and replaces the entire mission together at a frame boundary.
   and collision count, control state, mass, per-part stores, damage,
   gear, loads and terrain. While a pilot is outside, the check includes
   the EVA motion, boot position and velocity, facing, stride, thrust,
-  suit mass and suit dynamics before the terrain. Seated runs keep their
-  original layout. The check never feeds those readings back as forces
-  or reissues impacts.
+  suit mass and suit dynamics in an `EVA` block before the terrain.
+  Seated runs omit that block. The check never feeds those readings
+  back as forces or reissues impacts.
 - The [display](../../src/flight_save.rs) stores the view, both cameras,
   sampled trail, focus, maneuver nodes and selection, burn cue,
   translation key layout and instrument switches. Forecasts and
@@ -48,10 +48,10 @@ the boundary and decodes the display. A fresh process replays from the
 start and can report progress every 64 control ticks. Cold load time
 therefore depends on flight duration and complexity.
 
-## KFS v3 layout and limits
+## KFS v4 layout and limits
 
 A [KMS v1 slot](../../src/checkpoint.rs) wraps the four bytes `KFS` and
-version byte 3, followed by three length-prefixed blobs in the order
+version byte 4, followed by three length-prefixed blobs in the order
 above. The lengths are little-endian u32. KMR is bounded at 64 MiB and
 24 hours of 60 Hz control ticks. The checked state can occupy at most
 1 MiB. The display can occupy 256 KiB with up to 1,024 trail samples

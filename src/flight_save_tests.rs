@@ -19,6 +19,8 @@ fn t09_flight_record_bounds_and_view_reject_invalid_fields_before_replay() {
     let (mut saved, mut m) = pad();
     let plain = Display::capture(&m);
     let original = encode(&saved, &plain).unwrap();
+    assert_eq!(&original[..4], b"KFS\x04");
+    assert_eq!(&original[8..12], b"KMR\x03");
     let decoded = decode(&original).unwrap();
     assert_eq!(decoded.expected, state::observed(saved.run()));
     assert_eq!(&decoded.tape, saved.recording().unwrap());
@@ -28,9 +30,11 @@ fn t09_flight_record_bounds_and_view_reject_invalid_fields_before_replay() {
     let mut trailing = original.clone();
     trailing.push(0);
     assert!(decode(&trailing).is_err());
-    let mut bad = original.clone();
-    bad[3] += 1;
-    assert!(decode(&bad).is_err());
+    for version in [3, 5] {
+        let mut bad = original.clone();
+        bad[3] = version;
+        assert!(decode(&bad).is_err());
+    }
     let at_state = 8 + decoded.tape.encode().unwrap().len();
     let at_view = at_state + 4 + decoded.expected.len();
     for offset in [4, at_state, at_view] {
