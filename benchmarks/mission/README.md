@@ -109,6 +109,10 @@ Models 23 and 24 give recurring projection misses and grazing contacts shorter f
 
 Models 25 and 26 account for terrain visibility during a pulse. The five recordings fit no emitters. Compared with `2bbedea`, their model IDs and checksums changed and all 22 contact groups matched. The [beam checks](../../tracker/44.md#terrain-shadows-for-heat-pulses) cover a timed crossing and a changing landscape.
 
+### Pressure through a trapped fragment
+
+Models 27 and 28 can [resolve persistent compression](../encounters/README.md#pressure-through-a-trapped-fragment) across several bodies. Re-recording with `mission_replay --cpu --record-only` preserved all five input streams and the 22 reference contact groups. Only the model identifier and checksum changed in the recordings.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through

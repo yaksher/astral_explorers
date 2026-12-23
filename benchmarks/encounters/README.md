@@ -778,3 +778,35 @@ A convex distance search compares many candidate faces but needs a contact point
 On the M3 Max, compare release `wreck_perf` builds here and at `6e9e406`. Run `--cpu` separately at 257, 153, 101, 260, 100, 102, 88, 149, 98 and 119, reversing build order on alternating rounds. The four-round median for those 40 histories went from 2,982.4 to 2,973.5 ms thread CPU. Thirty histories improved by median total. The median peak at 257 fell from 9.523 to 9.431 ms. The speedup in a whole crash is small compared with the ~10% reduction in the isolated queries.
 
 The standard `--all` and `--scale 60` runs took 12.33 s CPU with peaks of 4.556 ms CPU and elapsed. The wider `--cpu --range 1 300` took 72.91 s CPU. All 1,200 histories kept the same final time, hits, debris count and maximum trial count. Four exceeded 5 ms on both clocks. The CPU peaks were 9.367 ms at 257, 6.954 ms at 153, 5.697 ms at 101 and 5.501 ms at 260.
+
+## Pressure through a trapped fragment
+
+On the M3 Max, run the release `wreck_perf` example with `--cpu 257` at `87db232`. In the unpowered, steered crash at tick 629, one light part was trapped against the ground. Out of 98 attempts to remove residual compression, 89 exhausted 128 extra passes, and 44 still closed faster than 0.025 m/s. The worst closed at 4.105 m/s. Recasting the same parts at tiny intervals contributed to a 9.37 ms tick.
+
+After the usual friction solve and 16 extra normal passes, [the contact solver](../../src/contact_block.rs) can now solve up to 12 loaded normal constraints simultaneously, even among a larger number of supports. It selects the most violated face, adds faces that close under pressure, drops negative pushes and checks all velocities after solving. The work check compares rigid motion at midpoint velocities, adds the change in stored vibration energy once per body and rejects a gain in any connected group. Inactive faces may open. It can refit if vibration reaches a stop. New pushes are nonnegative, leave tangential impulses unchanged and target at most zero normal speed. There is no further bounce. Moving drives, mechanism stops, more than 12 active faces, ill-conditioned systems and rejected results keep the bounded scalar path.
+
+`cargo test --frozen --lib contact_block` presses a 1 kg spacer between two 100,000 kg masses while the next body moves clear. Alternating impulses still left over 3 m/s after 128 passes. The block emptied the spacer’s vibration, matched the common speed from total momentum within 10⁻⁸ m/s and left the opening contact unloaded. A simultaneous unrelated crash could not subsidize a clipped transfer. Rejection restored each motion, including the accumulated vibration impulse.
+
+For a diagnostic run of `--energy --range 1 300`, record the maximum of `min(0, rebound) − relative · normal` across the rows after each call to the extra projection in `velocities`. Exclude independent mechanical stops. Compare the same instrumented build with the call to `contact_block::resolve` disabled and enabled. Hits trigger different later encounters, so the samples count whole runs. On the M3 Max, every step advanced, all debris clocks matched, and all 26,443 release records in the new run passed the energy check.
+
+| Measurement across 1,200 histories | Scalar | With coupled pressure |
+|---|---:|---:|
+| Groups needing extra projection | 28,641 | 25,742 |
+| Extra scalar passes | 2,469,975 | 1,112,646 |
+| Groups exhausting 128 passes | 8,516 | 1,500 |
+| Final approach above 0.025 m/s | 1,733 | 0 |
+
+Of 10,420 groups still over threshold after 16 extra passes, 10,406 accepted a block and 14 continued scalar projection. The highest accepted residual was 0.998 µm/s. No successful block needed more than ten loaded faces. At release 257 tick 629, the worst residual across all 13 groups was 4.42 mm/s. This measures the sampled crashes only. The bounded fallback cannot guarantee convergence for every arrangement.
+
+In separate `--cpu --range 1 300` runs, total thread CPU was nearly unchanged at 72.91 and 72.87 s. Hit counts differed in 284 histories, debris counts in 35 and final times in 46. The solver changes subsequent collision timing. Four histories still exceeded 5 ms on both clocks.
+
+| Release | Thrust | Steering | Peak CPU ms before → after |
+|---|---|---|---|
+| 257 | Off | Yes | 9.367 → 2.571 |
+| 153 | Off | No | 6.954 → 1.063 |
+| 101 | On | Yes | 5.697 → 7.918 |
+| 260 | Off | Yes | 5.501 → 5.686 |
+| 87 | On | Yes | 4.062 → 8.010 |
+| 88 | On | Yes | 4.866 → 5.685 |
+
+The standard `--all` and `--scale 60` runs took 12.34 s thread CPU. Peaks were 4.379 ms CPU and 4.378 ms elapsed. Exactly 54 of 168 histories changed relative to `87db232`. All 3,638 release records passed the energy budget. The 2,743 records for `--all` matched the corresponding diagnostic records exactly.

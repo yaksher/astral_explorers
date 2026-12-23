@@ -16,6 +16,8 @@ use std::ops::Range;
 #[path = "compression.rs"]
 mod compression;
 pub(super) use compression::{Compression, ContactLoad};
+#[path = "contact_block.rs"]
+mod contact_block;
 #[path = "manifold.rs"]
 mod manifold;
 pub(super) use manifold::History;
@@ -1009,7 +1011,7 @@ fn velocities(
             .iter()
             .any(|r| r.rebound.min(0.) - r.relative(motion).dot(r.hit.normal) > CLOSING)
     {
-        finish_compression(rows, motion, |_| true);
+        compress::<true>(rows, motion, |_| true);
     }
 }
 
@@ -1022,12 +1024,27 @@ fn velocities(
 pub(super) fn finish_compression(
     rows: &mut [Constraint],
     motion: &mut [Motion],
+    stops: impl FnMut(&mut [Motion]) -> bool,
+) {
+    // A mechanism has additional unilateral rows in the stop callback.
+    // Only the scalar path can check all of these constraints together.
+    compress::<false>(rows, motion, stops);
+}
+
+fn compress<const FREE: bool>(
+    rows: &mut [Constraint],
+    motion: &mut [Motion],
     mut stops: impl FnMut(&mut [Motion]) -> bool,
 ) {
     // A local pass over the constraints is much cheaper than advancing
     // all vehicles again at the same epoch. Keep a finite bound even
     // for an unsatisfiable set of prescribed drives.
-    for _ in 0..128 {
+    for pass in 0..128 {
+        // Give ordinary contacts another full set of normal passes
+        // first. Only a persistent approach above CLOSING needs a block.
+        if FREE && pass == 16 && contact_block::resolve(rows, motion) {
+            return;
+        }
         let mut clear = stops(motion);
         for row in &mut *rows {
             let n = row.hit.normal;

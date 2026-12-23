@@ -63,13 +63,17 @@ impl Mode {
             Vec3::ZERO
         }
     }
-    fn value(self) -> f64 {
+    pub fn value(self) -> f64 {
         self.raw.clamp(0., self.start)
     }
     /// A rigid projection is exact while this velocity stays at a
     /// limit. Test the full update before changing either contact.
     pub fn unchanged(self, delta: f64) -> bool {
         !self.active() || self.value() == (self.raw + delta).clamp(0., self.start)
+    }
+    /// Local slope of the clipped velocity coordinate.
+    pub fn responds(self) -> bool {
+        self.raw > 0. && self.raw < self.start
     }
     pub fn factor(self) -> f64 {
         if self.raw >= self.start {
