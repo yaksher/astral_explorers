@@ -59,7 +59,28 @@ struct Cylinder {
     radius: f64,
 }
 
+// Include signed zero. The sign of a projection can select the cap.
+type TaperBits = [[u64; 3]; 3];
+
 impl Piece {
+    fn taper_bits(self) -> Option<TaperBits> {
+        let Form::Taper {
+            axis,
+            half,
+            base,
+            top,
+        } = self.form
+        else {
+            return None;
+        };
+        let p = self.offset;
+        Some([
+            [p.x, p.y, p.z].map(f64::to_bits),
+            [axis.x, axis.y, axis.z].map(f64::to_bits),
+            [half, base, top].map(f64::to_bits),
+        ])
+    }
+
     fn cylinder(self) -> Option<Cylinder> {
         match self.form {
             Form::Taper {
@@ -716,6 +737,7 @@ impl Pair {
     }
 }
 
+#[derive(Clone, Copy)]
 struct Gap {
     lower: f64,
     upper: f64,
@@ -893,6 +915,56 @@ impl Pair {
     // Once any support plane excludes the remaining sweep, the exact
     // closest point is immaterial. The witnesses still bracket the gap.
     fn gap_until(self, hint: Option<Vec3>, stop_above: f64) -> Gap {
+        // Resting contacts and discarded trials often start from the
+        // very same two poses, even when the velocities have changed.
+        if hint.is_none()
+            && let Some(a) = self.a.taper_bits()
+            && let Some(b) = self.b.taper_bits()
+        {
+            return self.initial_gap(a, b, stop_above);
+        }
+        self.measure(hint, stop_above)
+    }
+
+    fn initial_gap(self, a: TaperBits, b: TaperBits, stop_above: f64) -> Gap {
+        type Key = ([u64; 3], TaperBits, TaperBits);
+        const BITS: u32 = 5;
+        const N: usize = 1 << BITS;
+        thread_local! {
+            static LAST: std::cell::RefCell<[Option<(Key, Gap)>; N]> =
+                const { std::cell::RefCell::new([None; N]) };
+        }
+        let Vec3 { x, y, z } = self.delta;
+        let d = [x.to_bits(), y.to_bits(), z.to_bits()];
+        // Mix the relative position with the two offsets so adjacent
+        // parts in one stack do not all evict each other.
+        let hash = d[0]
+            ^ d[1].rotate_left(21)
+            ^ d[2].rotate_right(21)
+            ^ a[0][1].rotate_left(30)
+            ^ b[0][1].rotate_right(20);
+        let slot = (hash.wrapping_mul(0x9e37_79b9_7f4a_7c15) >> (64 - BITS)) as usize;
+        LAST.with_borrow_mut(|entries| {
+            let key = (d, a, b);
+            let entry = &mut entries[slot];
+            if let Some((old, gap)) = entry
+                && gap.lower <= stop_above
+                && *old == key
+            {
+                return *gap;
+            }
+            let gap = self.measure(None, stop_above);
+            // The running lower bound only increases. Both searches
+            // take the same path if neither would stop on that bound.
+            // Never retain a partially evaluated distance.
+            if gap.lower <= stop_above {
+                *entry = Some((key, gap));
+            }
+            gap
+        })
+    }
+
+    fn measure(self, hint: Option<Vec3>, stop_above: f64) -> Gap {
         let mut gap = self.interval(hint, stop_above);
         if gap.upper <= TOL && gap.lower <= 0. {
             // Analytic contacts already have a signed depth.
