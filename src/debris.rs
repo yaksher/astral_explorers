@@ -292,7 +292,9 @@ impl Debris {
         // singleton can still rupture before the end of the interval.
         !self.parked()
             && (self.frame.is_some()
-                || self.thermal.active() && self.instances[0].part.spec().fuel > 0.)
+                || self.thermal.active()
+                    && (self.instances[0].part.spec().fuel > 0.
+                        || self.instances[0].part.spec().burst_energy > 0.))
     }
 
     pub(super) fn feed_change(&self) -> f64 {
@@ -300,7 +302,7 @@ impl Debris {
     }
 
     pub(super) fn can_interrupt(&self) -> bool {
-        !self.parked() && (self.frame.is_some() || self.feed.masses().any(|kg| kg > 0.))
+        !self.parked() && (self.frame.is_some() || self.feed.can_rupture())
     }
 
     pub(super) fn static_elastic(&self) -> bool {
@@ -775,7 +777,7 @@ impl Debris {
             return;
         };
         let mut arc = Arc::new(self.body, self.time, self.pos, self.vel, coast);
-        let burning = self.ruptures().count();
+        let burning = self.open_releases();
         while arc.time < target {
             let start = arc.time;
             self.recovery.sync(&self.hull, &mut self.airframe, 0);
@@ -978,7 +980,7 @@ impl Debris {
                 self.hull.probed(start, arc.time);
             }
             let settled = self.contact(&mut arc, dt, terrain, applied, measured);
-            if self.failed() || (arc.time < target && self.ruptures().count() > burning) {
+            if self.failed() || (arc.time < target && self.open_releases() > burning) {
                 break;
             }
             if settled {

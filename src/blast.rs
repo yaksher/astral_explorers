@@ -1,4 +1,4 @@
-//! One accepted tank release, resolved at the common flight epoch. The
+//! One accepted tank or burst charge release, resolved at the common flight epoch. The
 //! inventory owner chooses the mass and schedules any resulting failures.
 use super::{
     intercraft::{self, Strike},
@@ -6,10 +6,11 @@ use super::{
 };
 use crate::encounter::Piece;
 
+pub(super) const BURST_J_PER_KG: f64 = 2200.;
 const EJECTA: f64 = 7.;
 const PRESSURE: f64 = 16.;
 
-/// Joules from all tank releases in the last accepted flight step.
+/// Joules from all tank and charge releases in the last accepted flight step.
 /// Each release uses the inertial frame moving with its source point.
 #[derive(Debug, Default, Clone, Copy, PartialEq)]
 pub struct ReleaseEnergy {
@@ -208,7 +209,7 @@ impl Flight {
         // A slow burn uses the full store for the ceiling so subdividing the
         // same exposure into smaller releases does not amplify its kick.
         let (energy, push, ceiling) = if sudden {
-            (2200., 22_f64, kg)
+            (BURST_J_PER_KG, 22_f64, kg)
         } else {
             (180., 1.2, tank.spec().fuel.max(kg))
         };

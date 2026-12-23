@@ -301,7 +301,8 @@ impl Mission {
             g.center(x, 60., 9., c, MONO, format_args!("{number:.0}{suffix}"));
         }
         let stopped = self.run.warp_stop();
-        if hovered.is_some() || show_limit || stopped.is_some() {
+        let countdown = self.run.sim.charge_remaining();
+        if hovered.is_some() || show_limit || stopped.is_some() || countdown.is_some() {
             let label;
             let reason = if let Some(b) = self.brief() {
                 label = format!("P{}  {reason}", b.limit.2 + 1);
@@ -331,6 +332,15 @@ impl Mission {
                         format_args!("Select {speed:.0}x"),
                     );
                 }
+            } else if let Some(left) = countdown {
+                g.center(
+                    131.,
+                    84.,
+                    12.,
+                    AMBER,
+                    MONO,
+                    format_args!("BURST IN  {left:.2} s"),
+                );
             } else if let Some(stop) = stopped {
                 g.center(131., 84., 12., AMBER, NORMAL, warp_message(stop));
             } else {

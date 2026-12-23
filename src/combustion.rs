@@ -1,14 +1,34 @@
-//! Service failed tanks only after all bodies have reached the same accepted
+//! Service damaged tanks and burst charges only after all bodies have reached the same accepted
 //! epoch. A pulse may open more tanks, but it cannot compact physical slots.
 //! The resource inventory is the sole authority. No reads from effect history.
 use super::*;
-use crate::craft::routing::combustible;
+use crate::craft::routing::{Rupture, combustible};
 
 impl Flight {
-    fn ruptures_from(
-        &self,
-        first: usize,
-    ) -> impl Iterator<Item = (usize, usize, bool, [f64; 3])> + '_ {
+    pub(super) fn stages_charge(&self, row: usize) -> bool {
+        let g = self.group(row);
+        g.instances.iter().enumerate().any(|(slot, v)| {
+            v.part.spec().burst_energy > 0.
+                && g.actions.contains(&v.index)
+                && self.layout.routing.charged(self.ground.hulls[row].id(slot))
+        })
+    }
+
+    // Fire the command on the intact assembly. A simultaneous separation
+    // then takes the running timer with the actual item.
+    pub(super) fn arm_charges(&mut self, row: usize) {
+        for i in 0..self.display_group().instances.len() {
+            let v = self.display_group().instances[i];
+            if v.part.spec().burst_energy > 0. && self.group(row).actions.contains(&v.index) {
+                let id = self.hardware_id(i);
+                self.layout
+                    .routing
+                    .arm(id, (self.time + 1.).max(self.time.next_up()));
+            }
+        }
+    }
+
+    fn ruptures_from(&self, first: usize) -> impl Iterator<Item = (usize, usize, Rupture)> + '_ {
         std::iter::once(self)
             .chain(&self.companions)
             .enumerate()
@@ -17,7 +37,7 @@ impl Flight {
                 ship.layout
                     .routing
                     .ruptures(ship.stages.len() - 1)
-                    .map(move |(slot, sudden, fuel)| (id, slot, sudden, fuel))
+                    .map(move |(slot, event)| (id, slot, event))
             })
             .chain(
                 self.debris
@@ -25,21 +45,56 @@ impl Flight {
                     .enumerate()
                     .skip(first.saturating_sub(self.companions.len() + 1))
                     .flat_map(move |(i, d)| {
-                        d.ruptures().map(move |(slot, sudden, fuel)| {
-                            (i + 1 + self.companions.len(), slot, sudden, fuel)
-                        })
+                        d.ruptures()
+                            .map(move |(slot, event)| (i + 1 + self.companions.len(), slot, event))
                     }),
             )
     }
 
+    pub(super) fn release_reason(&self) -> Option<&'static str> {
+        self.ruptures_from(0)
+            .next()
+            .map(|(_, _, event)| match event {
+                Rupture::Countdown(_) | Rupture::Discharge => "Burst charge",
+                _ => "Tank rupture",
+            })
+    }
+
     pub fn rupturing(&self) -> bool {
-        self.ruptures_from(0).next().is_some()
+        self.release_reason().is_some()
+    }
+
+    // Gather both in one pass, even in a debris field. Counting timers as
+    // open would miss an early discharge and advance past the impact.
+    pub(super) fn release_window(&self) -> (usize, f64) {
+        let mut open = 0;
+        let mut next = f64::INFINITY;
+        for (_, _, event) in self.ruptures_from(0) {
+            match event {
+                Rupture::Countdown(at) => next = next.min(at),
+                _ => open += 1,
+            }
+        }
+        (open, next)
+    }
+
+    pub fn charge_remaining(&self) -> Option<f64> {
+        let (_, at) = self.release_window();
+        at.is_finite().then_some((at - self.time).max(0.))
     }
 
     /// Remains unchanged by staging and fracture. Before any inventory
     /// is vented a rise means the current solver pass opened a new shell.
     pub(super) fn rupture_count(&self) -> usize {
-        self.ruptures_from(0).count()
+        self.ruptures_from(0).filter(|(_, _, e)| e.open()).count()
+    }
+
+    pub(super) fn open_releases(&self) -> usize {
+        self.layout
+            .routing
+            .ruptures(self.stages.len() - 1)
+            .filter(|(_, e)| e.open())
+            .count()
     }
 
     fn source(&self, body: usize, slot: usize) -> (Part, Event) {
@@ -81,8 +136,14 @@ impl Flight {
         // One dose per already burning tank. A full shell empties in 1.2 s.
         // Inert leftovers also escape but contribute no impulse or fire.
         let mut batch = blast::Batch::default();
-        let burning: Vec<_> = self.ruptures_from(0).filter(|r| dt > 0. && !r.2).collect();
-        for (body, slot, _, amounts) in burning {
+        let burning: Vec<_> = self
+            .ruptures_from(0)
+            .filter_map(|(body, slot, r)| match r {
+                Rupture::Gradual(amounts) if dt > 0. => Some((body, slot, amounts)),
+                _ => None,
+            })
+            .collect();
+        for (body, slot, amounts) in burning {
             let (part, e) = self.source(body, slot);
             let mass = amounts.iter().sum::<f64>();
             let rate = part.spec().fuel / 1.2;
@@ -99,19 +160,46 @@ impl Flight {
         }
 
         // Drain before delivery. Even a closed cycle of secondary failures
-        // can therefore produce at most one burst per original physical tank.
+        // can therefore produce at most one burst per original physical item.
         // Detached tanks outlive their launch vehicles. The number of
         // pilots no longer gives a bound on the world's inventory.
         let mut first = 0;
         loop {
-            let next = self.ruptures_from(first).find(|r| r.2);
-            let Some((body, slot, _, amounts)) = next else {
+            let next = self.ruptures_from(first).find(|&(_, _, e)| match e {
+                Rupture::Gradual(_) => false,
+                Rupture::Countdown(at) => self.time >= at,
+                _ => true,
+            });
+            let Some((body, slot, event)) = next else {
                 break;
             };
             // Only this body or a struck recipient can have opened an
             // earlier tank. Resume there to preserve strict roster order.
-            first = self.sudden(&mut batch, body, slot, amounts);
+            first = match event {
+                Rupture::Sudden(amounts) => self.sudden(&mut batch, body, slot, amounts),
+                Rupture::Countdown(_) | Rupture::Discharge => {
+                    self.discharge(&mut batch, body, slot)
+                }
+                Rupture::Gradual(_) => unreachable!(),
+            };
         }
+    }
+
+    fn discharge(&mut self, batch: &mut blast::Batch, body: usize, slot: usize) -> usize {
+        let (part, mut event) = self.source(body, slot);
+        let now = self.time;
+        let energy = if let Some(ship) = self.ship_mut(body) {
+            let id = ship.hardware_id(slot);
+            ship.layout.routing.discharge(id, now)
+        } else {
+            self.piece_mut(body).discharge(slot, now)
+        };
+        // Drive the common pressure and ejecta model with the equivalent
+        // game release. The spent casing keeps its dry mass.
+        let kg = energy / blast::BURST_J_PER_KG;
+        event.cue = Cue::Explosion { part, kg };
+        self.feedback.share(&mut self.companions, &[body], event);
+        self.burst(batch, body, slot, kg, true)
     }
 
     fn sudden(
@@ -138,6 +226,93 @@ impl Flight {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn charge(cut: bool, copies: u8) -> Craft {
+        let mut c = Craft::decode(if cut { "KSP7 0 AaEaBa" } else { "KSP7 0 AaBa" }).unwrap();
+        let tank = if cut { 2 } else { 1 };
+        let mut dry = c.config(tank).unwrap();
+        dry.fuel = 0;
+        dry.oxidizer = 0;
+        c.set_config(tank, dry).unwrap();
+        let x = Part::from_code(b'X'.into()).unwrap();
+        let mount = c.attach(x, tank, 90, 0, copies).unwrap();
+        if cut {
+            c.assign_stage(mount, 1).unwrap()
+        } else {
+            c
+        }
+    }
+
+    fn bursts(f: &Flight) -> impl Iterator<Item = &Event> {
+        f.events()
+            .iter()
+            .filter(|e| matches!(e.cue,Cue::Explosion{part,..} if part.spec().burst_energy>0.))
+    }
+
+    #[test]
+    fn t06_charge_spends_each_copy_once_at_its_exact_deadline() {
+        let mut f = Flight::try_new(&charge(false, 2)).unwrap();
+        f.orbit_test();
+        f.step(0.000123);
+        let end = f.time + 1.;
+        assert!(f.stage());
+        assert_eq!(f.time_warp_limit(), (1., "Burst charge"));
+        assert_eq!(f.rupture_count(), 0);
+        assert_eq!(f.charge_remaining(), Some(1.));
+        f.step_to(end - 0.00031);
+        assert_eq!(bursts(&f).count(), 0);
+        f.step_to(end + 0.001);
+        let release = f.encounters.release;
+        let x = Part::from_code(b'X'.into()).unwrap();
+        assert_eq!(release.released, 2. * x.spec().burst_energy);
+        assert!(release.sink() >= -1e-7);
+        assert!(bursts(&f).all(|e| e.time == end && e.cockpit));
+        assert!(!f.rupturing());
+        f.step(0.02);
+        assert_eq!(bursts(&f).count(), 2);
+    }
+
+    #[test]
+    fn t06_charge_separates_on_the_arming_row() {
+        let mut f = Flight::try_new(&charge(true, 1)).unwrap();
+        f.orbit_test();
+        assert!(f.stage());
+        assert!(matches!(
+            f.ruptures_from(0).next(),
+            Some((1, _, Rupture::Countdown(_)))
+        ));
+        f.step_to(1.01);
+        let e = bursts(&f).next().unwrap();
+        assert!(!e.cockpit);
+        assert_eq!(e.time, 1.);
+        assert_eq!(bursts(&f).count(), 1);
+        assert!(!f.rupturing());
+    }
+
+    #[test]
+    fn t06_charge_failure_preempts_the_deadline() {
+        for staged in [false, true] {
+            let mut f = Flight::try_new(&charge(false, 1)).unwrap();
+            f.orbit_test();
+            if staged {
+                assert!(f.stage());
+            }
+            f.step(0.25);
+            f.strike(intercraft::Strike {
+                slot: 2,
+                arm: Vec3::ZERO,
+                impulse: Vec3::ZERO,
+                joules: 0.,
+                work: 1e6,
+            });
+            assert_eq!(f.rupture_count(), 1);
+            f.combust(0.);
+            assert_eq!(bursts(&f).next().unwrap().time, 0.25);
+            assert!(!f.rupturing());
+            f.step_to(1.01);
+            assert_eq!(bursts(&f).count(), 1);
+        }
+    }
 
     fn tank() -> Craft {
         Craft::decode("KSP7 0 Ba").unwrap()
@@ -225,8 +400,10 @@ mod tests {
             }
             let mut reference = f.clone();
             loop {
-                let next = reference.ruptures_from(0).find(|r| r.2);
-                let Some((id, slot, _, fuel)) = next else {
+                let next = reference
+                    .ruptures_from(0)
+                    .find(|r| matches!(r.2, Rupture::Sudden(_)));
+                let Some((id, slot, Rupture::Sudden(fuel))) = next else {
                     break;
                 };
                 // A fresh batch forces a complete search on every release.

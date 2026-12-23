@@ -602,7 +602,7 @@ impl Workspace {
             || world
                 .target
                 .is_some_and(|i| i != 0 || pieces != [None, Some(0)])
-            || world.rupturing()
+            || world.rupture_count() > 0
             || !world.supports.is_empty()
             || world.eva().is_some()
             || !world.debris.iter().enumerate().all(|(i, d)| {
@@ -676,7 +676,8 @@ impl Workspace {
                     }
                     break;
                 }
-                if world.time == target || world.body_count() != count || world.rupturing() {
+                if world.time == target || world.body_count() != count || world.rupture_count() > 0
+                {
                     break;
                 }
                 let Some(next) = world.compression else {

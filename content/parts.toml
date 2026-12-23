@@ -330,6 +330,21 @@ label = "Lumen"
 title = "Lumen heat emitter"
 kind = "Stage for a 1 s pulse"
 
+[[parts]]
+name = "Burst"
+code = "X"
+category = "utility"
+profile = { shape = "module", radial = true }
+height = 0.64
+width = 0.58
+mount_depth = 0.42
+dry = 45
+impact = 34_000
+burst_energy = 2_200_000
+label = "Pyre"
+title = "Pyre burst charge"
+kind = "Stage / bursts in 1 s"
+
 # Test-only fixtures exercise additional shapes and non-ASCII save codes.
 
 # Match the T-22 envelope and mass for the reversing-spin contact oracle.

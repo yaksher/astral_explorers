@@ -146,7 +146,16 @@ fn part(g: &mut Canvas, spec: &Spec, w: f32, h: f32) {
     let y = 0.;
     match spec.profile {
         Profile::Module { .. } => {
-            if spec.beam_energy > 0. {
+            if spec.burst_energy > 0. {
+                g.fill(rect(-0.5 * w, y, w, h), DARK);
+                for t in [0.2, 0.8] {
+                    g.fill(
+                        rect(-0.445 * w, y + (t - 0.09) * h, 0.89 * w, 0.18 * h),
+                        0xff812eff,
+                    );
+                }
+                g.fill(rect(-0.09 * w, y + 0.385 * h, 0.18 * w, 0.23 * h), SHELL);
+            } else if spec.beam_energy > 0. {
                 g.fill(rect(-0.5 * w, y, w, h), DARK);
                 g.fill(rect(-0.44 * w, y + 0.14 * h, 0.88 * w, 0.72 * h), JOINT);
                 g.ellipse(0., y + 0.5 * h, w * 0.33, w * 0.33, 0x22ade1ff);

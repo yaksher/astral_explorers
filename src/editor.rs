@@ -1285,6 +1285,7 @@ fn info(g: &mut Canvas, p: Part, y: f32, atm: f64) {
     let equipment = [
         ("Ejection", spec.ejection_energy * 1e-6, "MJ"),
         ("Heat pulse", spec.beam_energy * 1e-6, "MJ"),
+        ("Burst", spec.burst_energy * 1e-6, "MJ"),
         ("Canopy", spec.chute_area, "m2"),
         ("Full opening", spec.deploy_altitude, "m"),
         ("Min. pressure", spec.min_pressure, "atm"),
@@ -1359,6 +1360,7 @@ fn info(g: &mut Canvas, p: Part, y: f32, atm: f64) {
                 Profile::Booster if p.spec().solid => "Right-click to switch to liquid",
                 Profile::Booster => "Right-click to switch to solid",
                 Profile::Jet => "Rotate to aim the exhaust",
+                Profile::Module { .. } if spec.burst_energy > 0. => "Stage for a 1 second delay",
                 Profile::Rail if spec.ejection_energy > 0. => "Aim the red face outwards",
                 Profile::Separator | Profile::Rail => "Right-click to set crossfeed",
                 _ => "Right-click a part to configure",

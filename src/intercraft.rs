@@ -2714,7 +2714,7 @@ impl Workspace {
             || next.topology != world.topology
             || next.debris.len() != world.debris.len()
             || next.ground.transmitting
-            || next.rupturing()
+            || next.rupture_count() > 0
         {
             self.trial = Some(next);
             return false;

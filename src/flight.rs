@@ -1168,6 +1168,7 @@ impl Flight {
             || self.layout.routing.can_ignite(row)
             || self.arms_chutes(row)
             || self.fires_beam(row)
+            || self.stages_charge(row)
     }
 
     /// Each row describes the vehicle *after* that activation. When the
@@ -1577,6 +1578,7 @@ impl Flight {
             self.ground.release();
         }
         self.arm_chutes(self.stages.len() - 1);
+        self.arm_charges(self.stages.len() - 1);
         // The first row can release hardware on ignition.
         let mut origin = None;
         if self.layout.pad.is_some() {
@@ -1660,6 +1662,7 @@ impl Flight {
         let seated = self.grounded();
         let before = self.airframe.properties(&self.stages);
         self.arm_chutes(self.stages.len() - 2);
+        self.arm_charges(self.stages.len() - 2);
         let cuts = self.structure.stage_release(self.stages.len() - 1);
         let retained = self.release_debris(&cuts, before);
         let released = self.stages.pop().unwrap();
@@ -1760,8 +1763,8 @@ impl Flight {
         if !self.emitters.is_empty() {
             return (1., "Heat beam");
         }
-        if self.rupturing() {
-            return (1., "Tank rupture");
+        if let Some(reason) = self.release_reason() {
+            return (1., reason);
         }
         if self.compression.is_some() {
             return (1., "Vehicle contact");
@@ -1812,8 +1815,8 @@ impl Flight {
         if !self.emitters.is_empty() {
             return (1., "Heat beam");
         }
-        if self.rupturing() {
-            return (1., "Tank rupture");
+        if let Some(reason) = self.release_reason() {
+            return (1., reason);
         }
         if self.compression.is_some() {
             return (1., "Vehicle contact");
@@ -1994,7 +1997,11 @@ impl Flight {
         // move apart. Only an already burning store accrues elapsed time.
         while self.time < target {
             let start = self.time;
-            let active = self.rupture_count();
+            let (active, deadline) = self.release_window();
+            if deadline <= start {
+                self.combust(0.);
+                continue;
+            }
             let impacts = self.collision_count;
             let status = self.status;
             let end = if active > 0 && target - start > CONTROL_DT + 1e-9 {
@@ -2002,6 +2009,7 @@ impl Flight {
             } else {
                 target
             };
+            let end = end.min(deadline);
             let firing = self.ships().any(|s| !s.emitters.is_empty());
             let end = if firing { self.begin_light(end) } else { end };
             let long = warp_band.is_some() || end - start > CONTROL_DT + 1e-9;
@@ -2027,7 +2035,7 @@ impl Flight {
             if leaking {
                 self.leak(elapsed);
             }
-            if current > 0 {
+            if current > 0 || self.time >= deadline {
                 self.combust(if active > 0 { elapsed } else { 0. });
             }
             let impact = self.collision_count != impacts;
@@ -2081,7 +2089,7 @@ impl Flight {
             return;
         }
         let bodies = self.debris.len();
-        let burning = self.layout.routing.ruptures(self.stages.len() - 1).count();
+        let burning = self.open_releases();
         if self.ground.stationary().is_some() {
             while self.time < target {
                 let e = self.electricity();
@@ -2148,8 +2156,7 @@ impl Flight {
                     <= mass * (VALE_G - Body::Vale.angular_speed().powi(2) * VALE_RADIUS)
             {
                 if self.rest_on_pad(target, &pulse)
-                    && ((!lost && self.status == Status::Crashed)
-                        || self.layout.routing.ruptures(self.stages.len() - 1).count() > burning)
+                    && ((!lost && self.status == Status::Crashed) || self.open_releases() > burning)
                 {
                     break;
                 }
@@ -2391,7 +2398,7 @@ impl Flight {
             if bodies != self.debris.len()
                 || (self.time < target
                     && (burned != 0 || self.ground.transmitting)
-                    && self.layout.routing.ruptures(self.stages.len() - 1).count() > burning)
+                    && self.open_releases() > burning)
                 || matches!(boundary, Some(Boundary::Radial(Shell::WarpAltitude(_))))
                 || warp_band.is_some_and(|band| TIME_WARP_RATES[band] > self.time_warp_limit().0)
             {

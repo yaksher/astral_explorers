@@ -141,6 +141,9 @@ pub struct Spec {
     /// Energy available to one staged pulse in joules.
     #[serde(default)]
     pub beam_energy: f64,
+    /// One delayed release in joules, isolated from the propellant network.
+    #[serde(default)]
+    pub burst_energy: f64,
     #[serde(default)]
     pub deploy_altitude: f64,
     #[serde(default)]
@@ -259,6 +262,7 @@ impl Spec {
             ("roll_torque", self.roll_torque),
             ("ejection_energy", self.ejection_energy),
             ("beam_energy", self.beam_energy),
+            ("burst_energy", self.burst_energy),
             ("chute_area", self.chute_area),
             ("deploy_altitude", self.deploy_altitude),
             ("min_pressure", self.min_pressure),
@@ -383,7 +387,15 @@ impl Spec {
                 || matches!(self.profile, Module { radial: true }) && self.chute_area == 0.,
             "beam_energy requires a radial module without a canopy",
         )?;
-        self.stageable = self.beam_energy > 0.
+        require(
+            self.burst_energy == 0.
+                || matches!(self.profile, Module { radial: true })
+                    && self.chute_area == 0.
+                    && self.beam_energy == 0.,
+            "burst_energy requires a radial module without a canopy or beam",
+        )?;
+        self.stageable = self.burst_energy > 0.
+            || self.beam_energy > 0.
             || self.chute_area > 0.
             || matches!(
                 self.profile,
@@ -582,6 +594,7 @@ mod tests {
             ("chute_area = 1", "deploy_altitude"),
             ("ejection_energy = 1", "ejection_energy"),
             ("beam_energy = 1", "beam_energy"),
+            ("burst_energy = 1", "burst_energy"),
             ("crew = 2\nprobe = true", "probe"),
         ] {
             let error = parse(module, &format!("code = 1\n{extra}")).unwrap_err();

@@ -31,6 +31,8 @@ pub enum Cue {
     Fire {
         part: Part,
     },
+    /// Equivalent combustible mass for the visual effect. A dedicated
+    /// charge has no propellant to remove.
     Explosion {
         part: Part,
         kg: f64,

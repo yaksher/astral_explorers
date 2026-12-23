@@ -125,6 +125,12 @@ Place a **Lumen** from **Utility** on a tank and point the blue face at the targ
 
 The beam reaches 500 m. The first exposed part absorbs the heat, including a part of your own craft. A passing stage, a space center building or a vehicle on launch clamps can shield the target. A waiting craft is protected until ignition. Once a motor is running, the craft can overheat even on the stand. Losing the mount or disabling the emitter ends the pulse. The game uses the same temperature and failure rules as reentry.
 
+## Stage a burst charge
+
+Mount a **Pyre** from **Utility** on the side of a tank. Try a capsule, an empty tank and one Pyre. Leave the charge on stage 0, start in orbit with **I** and press **Space**. The countdown under the warp controls runs for one second of flight time at 1×. Watch the damage readout after the burst.
+
+To release a timed payload, put the charge on the discarded side and assign it to the separator’s stage. The countdown follows the departing piece. Destroying a charged casing triggers it immediately, even before staging. Each unit fires once. Its spent casing stays in the simulation.
+
 ## Try a design in orbit
 
 Click **Jets** in the bay to load an editable maneuvering vehicle. **Z** restores your previous design. Choose **Orbit** or press **I** on any assembled craft to start prograde in a circular orbit 100 km above Vale. The first staging row fires, including solid boosters and separators. Liquid throttle starts closed, SAS damps rotation and fitted reaction jets are armed.

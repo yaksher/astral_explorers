@@ -156,6 +156,12 @@ For a closed contact group, record signed available dissipation as kinetic energ
 - A spent, intact or ineligible tank cannot release inventory. A triggered game explosive or eligible damaged tank consumes a finite authored resource once. Use separate, bounded effects for atmospheric pressure, expanding gas or ejecta and stress through connected solids. Ambient pressure vanishes in vacuum. Physical shielding and severed paths change the recipients. Visual effects have no authority.
 - Queue secondary events with parent IDs, delivery time and remaining credit. Deduplicate recipients and stop cycles. Keep substantial fragments tracked. Aggregate or discard cosmetic particles first. If authoritative backlog reaches its budget, slow the simulation and resume in order. Defer plasma.
 
+### Staged burst charges
+
+[Pyre](../src/combustion.rs) stores one release per physical mount in the [resource inventory](../src/craft/routing.rs). Staging assigns an absolute deadline to each selected copy before any cuts. A countdown limits the common advance to its deadline. Only a failed casing counts as a new open source, so a collision can still interrupt the advance early. Service simultaneous releases in body and member order after all bodies reach the accepted epoch. Close the source before distributing the pulse to prevent cycles.
+
+The 2.2 MJ stock release uses the same [heat, structure and impulse budgets](../src/blast.rs) as a sudden tank failure. The visual cue uses equivalent game fuel mass. The part keeps its dry mass and neither stores nor draws propellant.
+
 ### Thermal pulse timing
 
 [Lumen](../src/beam.rs) spends a precharged store over a second. During each control interval, extrapolate relative velocity and angular rate from the starting poses. Intersect the beam with deployed, deformed [piece geometry](../src/beam_ray.rs) out to 500 m. An outward offset bounds possible blockers and an inward offset bounds a guaranteed arrival. Subdivide ambiguous spans chronologically. Use the midpoint on intervals shorter than 0.5 µs or after 128 subdivision samples per emitter. An unresolved grazing interval can therefore be approximate.

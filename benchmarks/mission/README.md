@@ -286,3 +286,7 @@ Compare with `a6cde5c`. The heat emitter extends the stock catalogue.
 All five recordings differ only in their catalogue stamp and final checksum.
 The 22 contact groups match. Run `cargo test --frozen --lib t06_beam`
 for the active-source cases, including a save and resume during exposure.
+
+## Pyre catalogue update
+
+Compare with `08ef6c2`. The five recordings change only in their catalogue stamp and final checksum. All 22 contact groups match. `cargo test --frozen --lib t06_charge_replay` also restores a new design with a running countdown.

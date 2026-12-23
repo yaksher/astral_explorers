@@ -82,6 +82,30 @@ fn restore(live: &Session) -> Session {
 }
 
 #[test]
+fn t06_charge_replay_keeps_a_running_deadline() {
+    let mut craft = Craft::decode("KSP7 0 AaBa").unwrap();
+    let x = crate::craft::Part::from_code(b'X'.into()).unwrap();
+    craft.attach(x, 1, 90, 0, 1).unwrap();
+    let mut live = Session::new(craft, Start::Orbit(Body::Vale)).unwrap();
+    live.command(Command::Stage);
+    for _ in 0..20 {
+        live.tick();
+    }
+    let mut resumed = restore(&live);
+    assert!(resumed.run().sim.rupturing());
+    for _ in 0..50 {
+        live.tick();
+        resumed.tick();
+    }
+    same(live.run(), resumed.run());
+    let f = &resumed.run().sim;
+    assert!(f.events().iter().any(
+        |e| matches!(e.cue,crate::flight::Cue::Explosion{part,..} if part==x) && e.time == 1.
+    ));
+    assert_eq!(live.run().sim.events(), f.events());
+}
+
+#[test]
 fn t06_beam_replay_in_the_middle_of_a_pulse() {
     let mut craft = Craft::decode("KSP7 0 AaBa").unwrap();
     let part = crate::craft::Part::from_code(b'Z'.into()).unwrap();

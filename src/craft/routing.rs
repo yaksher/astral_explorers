@@ -10,14 +10,35 @@ pub(crate) fn combustible([liquid, oxidizer, solid]: [f64; 3]) -> f64 {
     solid + (liquid / MIX[0]).min(oxidizer / MIX[1])
 }
 
-// Keep the first failure with the physical inventory through cuts. An
-// already venting tank cannot become a fresh burst on a later strike.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Outlet {
+// Keep the first release with the physical inventory. A spent or
+// already venting item cannot become a fresh burst on a later strike.
+// Only a motor needs an ignition row, only a fuse needs a deadline.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Device {
     Open,
+    Motor(usize),
+    Charged,
+    Countdown(f64),
+    Discharging,
     Closed,
     Gradual,
     Sudden,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Rupture {
+    Gradual([f64; 3]),
+    Sudden([f64; 3]),
+    Countdown(f64),
+    Discharge,
+}
+
+impl Rupture {
+    // Breaking an armed casing is a new release even though it was
+    // already registered with the scheduler before the impact.
+    pub(crate) fn open(&self) -> bool {
+        !matches!(self, Self::Countdown(_))
+    }
 }
 
 #[derive(Clone, Debug, Copy)]
@@ -27,7 +48,7 @@ struct Site {
     // Explicit priority first. Within a priority, drain earlier drops first.
     rank: (i8, usize),
     cut: usize,
-    ignition: Option<usize>,
+    device: Device,
     solid: bool,
     role: EngineRole,
     thrust: f64,
@@ -35,7 +56,6 @@ struct Site {
     axis: Vec3,
     loss: u8,
     loaded: bool,
-    outlet: Outlet,
     // Follows this inventory through any cuts during an accepted drift.
     incoming_leak: f64,
 }
@@ -73,14 +93,26 @@ impl Valves<'_> {
 }
 
 impl Site {
+    fn open(&self) -> bool {
+        matches!(self.device, Device::Open | Device::Motor(_))
+    }
     fn isolate(&mut self, sudden: bool) {
-        if self.outlet == Outlet::Open {
-            self.outlet = match (self.loaded, sudden) {
-                (false, _) => Outlet::Closed,
-                (true, true) => Outlet::Sudden,
-                (true, false) => Outlet::Gradual,
-            };
-        }
+        self.device = match self.device {
+            Device::Open | Device::Motor(_) if !self.loaded => Device::Closed,
+            Device::Open | Device::Motor(_) if sudden => Device::Sudden,
+            Device::Open | Device::Motor(_) => Device::Gradual,
+            Device::Charged | Device::Countdown(_) => Device::Discharging,
+            state => state,
+        };
+    }
+
+    fn discharge(&mut self, now: f64) -> f64 {
+        assert!(
+            self.device == Device::Discharging
+                || matches!(self.device,Device::Countdown(t) if now>=t)
+        );
+        self.device = Device::Closed;
+        self.spec.burst_energy
     }
 
     fn damage(&mut self, loss: u8) {
@@ -90,13 +122,15 @@ impl Site {
         self.loss = loss;
     }
 
-    fn rupture(&self, slot: usize, tank: [f64; 3]) -> Option<(usize, bool, [f64; 3])> {
-        let sudden = match self.outlet {
-            Outlet::Gradual => false,
-            Outlet::Sudden => true,
+    fn rupture(&self, slot: usize, tank: [f64; 3]) -> Option<(usize, Rupture)> {
+        let event = match self.device {
+            Device::Gradual if tank != [0.; 3] => Rupture::Gradual(tank),
+            Device::Sudden if tank != [0.; 3] => Rupture::Sudden(tank),
+            Device::Countdown(at) => Rupture::Countdown(at),
+            Device::Discharging => Rupture::Discharge,
             _ => return None,
         };
-        (tank != [0.; 3]).then_some((slot, sudden, tank))
+        Some((slot, event))
     }
 
     fn available(&self, tank: &[f64; 3], circuit: &Circuit) -> f64 {
@@ -108,7 +142,7 @@ impl Site {
     }
 
     fn limit(self, row: usize) -> f64 {
-        if self.outlet != Outlet::Open || self.ignition.is_none_or(|at| at < row) {
+        if !matches!(self.device, Device::Motor(at) if at>=row) {
             0.
         } else {
             self.thrust * (1. - 0.01 * f64::from(self.loss))
@@ -309,11 +343,21 @@ impl ReleasedFeed {
         }
     }
 
-    pub fn ruptures(&self) -> impl Iterator<Item = (usize, bool, [f64; 3])> + '_ {
+    pub fn can_rupture(&self) -> bool {
+        self.lines.iter().any(|p| {
+            p.tank != [0.; 3] || matches!(p.site.device, Device::Charged | Device::Countdown(_))
+        })
+    }
+
+    pub fn ruptures(&self) -> impl Iterator<Item = (usize, Rupture)> + '_ {
         self.lines
             .iter()
             .enumerate()
             .filter_map(|(i, line)| line.site.rupture(i, line.tank))
+    }
+
+    pub fn discharge(&mut self, slot: usize, now: f64) -> f64 {
+        self.lines[slot].site.discharge(now)
     }
 
     pub fn drain(&mut self, slot: usize, fraction: f64) -> [f64; 3] {
@@ -430,7 +474,11 @@ impl Routing {
                 network: networks[id],
                 rank: (config.priority, cut[index]),
                 cut: cut[index],
-                ignition,
+                device: if s.burst_energy > 0. {
+                    Device::Charged
+                } else {
+                    ignition.map_or(Device::Open, Device::Motor)
+                },
                 solid: config.solid,
                 role: config.role,
                 thrust: s.thrust * f64::from(config.limit) * 0.01,
@@ -438,7 +486,6 @@ impl Routing {
                 axis: Vec3::new(x.into(), y.into(), z.into()),
                 loss: 0,
                 incoming_leak: 0.,
-                outlet: Outlet::Open,
                 loaded: amounts.iter().any(|a| *a > 0.),
             });
         }
@@ -486,13 +533,22 @@ impl Routing {
         }
     }
 
-    pub(crate) fn ruptures(
-        &self,
-        row: usize,
-    ) -> impl Iterator<Item = (usize, bool, [f64; 3])> + '_ {
+    pub(crate) fn ruptures(&self, row: usize) -> impl Iterator<Item = (usize, Rupture)> + '_ {
         self.connected(row)
             .enumerate()
             .filter_map(|(slot, (id, site))| site.rupture(slot, self.tanks[id]))
+    }
+
+    pub(crate) fn charged(&self, id: usize) -> bool {
+        self.sites[id].device == Device::Charged
+    }
+    pub(crate) fn arm(&mut self, id: usize, at: f64) {
+        if self.charged(id) {
+            self.sites[id].device = Device::Countdown(at);
+        }
+    }
+    pub(crate) fn discharge(&mut self, id: usize, now: f64) -> f64 {
+        self.sites[id].discharge(now)
     }
 
     /// Use the hull's persistent pad ordinal even after a stack cut.
@@ -521,7 +577,7 @@ impl Routing {
     pub(crate) fn can_ignite(&self, row: usize) -> bool {
         let supplies = Self::supply(self.connected(row).map(|(i, p)| (i, p, &self.tanks[i])));
         self.connected(row).any(|(id, site)| {
-            site.ignition == Some(row)
+            site.device == Device::Motor(row)
                 && site.limit(row) > 0.
                 && site.available(&self.tanks[id], &supplies[site.network]) > EMPTY
         })
@@ -532,10 +588,13 @@ impl Routing {
             if site.cut > row && site.cut != usize::MAX {
                 site.cut -= 1;
             }
-            site.ignition = site
-                .ignition
-                .filter(|&at| at != row)
-                .map(|at| at - usize::from(at > row));
+            if let Device::Motor(at) = site.device {
+                site.device = if at == row {
+                    Device::Open
+                } else {
+                    Device::Motor(at - usize::from(at > row))
+                };
+            }
         }
     }
 
@@ -549,7 +608,9 @@ impl Routing {
                 continue;
             }
             let mut site = *site;
-            site.ignition = site.ignition.filter(|&event| event >= row);
+            if matches!(site.device,Device::Motor(at) if at<row) {
+                site.device = Device::Open;
+            }
             if !site.solid {
                 site.thrust *= valves.get(slot, &site);
                 site.role = EngineRole::Main;
@@ -581,7 +642,7 @@ impl Routing {
     ) -> [Circuit; MAX_PARTS] {
         let mut circuits = [Circuit::default(); MAX_PARTS];
         for (_, p, tank) in connected {
-            if p.outlet != Outlet::Open {
+            if !p.open() {
                 continue;
             }
             for (k, pool) in circuits[p.network].pools.iter_mut().enumerate() {
@@ -682,7 +743,7 @@ impl Routing {
         }
         for (id, p, tank) in connected {
             let circuit = &circuits[p.network];
-            if p.outlet != Outlet::Open || circuit.demand == 0. {
+            if !p.open() || circuit.demand == 0. {
                 continue;
             }
             for (k, pool) in circuit.pools.iter().enumerate() {
@@ -747,7 +808,7 @@ impl Routing {
         for (i, p) in self.sites.iter().enumerate() {
             if p.cut == row && p.loaded {
                 had_tank = true;
-                if p.outlet == Outlet::Open && tanks[i].iter().any(|a| *a > EMPTY) {
+                if p.open() && tanks[i].iter().any(|a| *a > EMPTY) {
                     return false;
                 }
             }
@@ -892,7 +953,11 @@ mod tests {
         assert_eq!(r.pulse(0, 1.).flow, 0.);
         assert_eq!(
             r.ruptures(0).collect::<Vec<_>>(),
-            [(1, true, fuel), (2, false, fuel), (3, false, fuel)]
+            [
+                (1, Rupture::Sudden(fuel)),
+                (2, Rupture::Gradual(fuel)),
+                (3, Rupture::Gradual(fuel))
+            ]
         );
         let released = r.release(0, 0b11110, Valves::direct(1.));
         let mut piece = released.subset(0b1101);
@@ -900,7 +965,10 @@ mod tests {
         assert_eq!(piece.thrust, 0.);
         assert_eq!(piece.drain(1, 1.), fuel);
         assert_eq!(piece.drain(1, 1.), [0.; 3]);
-        assert_eq!(piece.ruptures().collect::<Vec<_>>(), [(0, true, fuel)]);
+        assert_eq!(
+            piece.ruptures().collect::<Vec<_>>(),
+            [(0, Rupture::Sudden(fuel))]
+        );
     }
     #[test]
     fn t06_role_preserves_propellant_and_throttle_identity() {

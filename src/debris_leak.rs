@@ -5,8 +5,18 @@ impl Debris {
         self.feed.incoming_leak(slot)
     }
 
-    pub(in crate::flight) fn ruptures(&self) -> impl Iterator<Item = (usize, bool, [f64; 3])> + '_ {
+    pub(in crate::flight) fn ruptures(
+        &self,
+    ) -> impl Iterator<Item = (usize, crate::craft::routing::Rupture)> + '_ {
         self.feed.ruptures()
+    }
+
+    pub(in crate::flight) fn open_releases(&self) -> usize {
+        self.ruptures().filter(|(_, e)| e.open()).count()
+    }
+
+    pub(in crate::flight) fn discharge(&mut self, slot: usize, now: f64) -> f64 {
+        self.feed.discharge(slot, now)
     }
 
     pub(in crate::flight) fn debit(&mut self, slot: usize, fraction: f64) -> [f64; 3] {

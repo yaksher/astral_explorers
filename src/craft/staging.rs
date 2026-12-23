@@ -38,8 +38,12 @@ impl Craft {
         }
         // Reserve the final activation for recovery on a fresh design.
         let recovery = (0..self.logical_len()).any(|i| self.part(i).unwrap().chute());
-        let pulse = (0..self.logical_len()).any(|i| self.part(i).unwrap().spec().beam_energy > 0.);
-        let mut next = usize::from(recovery) + usize::from(pulse);
+        let has = |matches: fn(&Spec) -> bool| {
+            (0..self.logical_len()).any(|i| matches(self.part(i).unwrap().spec()))
+        };
+        let charge = has(|s| s.burst_energy > 0.);
+        let pulse = has(|s| s.beam_energy > 0.);
+        let mut next = usize::from(recovery) + usize::from(charge) + usize::from(pulse);
         let mut start = 0;
         for end in 1..=self.stack.len() {
             if end < self.stack.len() && !self.stack[end].part.separator() {
@@ -76,8 +80,10 @@ impl Craft {
             if self.part(index).is_some_and(Part::stageable) {
                 let default = if self.part(index).unwrap().chute() {
                     0
-                } else if self.part(index).unwrap().spec().beam_energy > 0. {
+                } else if self.part(index).unwrap().spec().burst_energy > 0. {
                     usize::from(recovery)
+                } else if self.part(index).unwrap().spec().beam_energy > 0. {
+                    usize::from(recovery) + usize::from(charge)
                 } else {
                     default
                 };

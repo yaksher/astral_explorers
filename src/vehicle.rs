@@ -958,7 +958,21 @@ fn generate(
             }
             Profile::Rail => b.radial_decoupler(spec.width, h),
             Profile::Module { radial } => {
-                if spec.beam_energy > 0. {
+                if spec.burst_energy > 0. {
+                    let d = spec.mount_depth;
+                    // Raised orange bars flank the white timer mark.
+                    b.block(0., 0.5 * h, -0.08 * d, [2. * r, h, 0.84 * d], INK);
+                    for y in [0.2, 0.8] {
+                        b.block(
+                            0.,
+                            y * h,
+                            0.42 * d,
+                            [1.78 * r, 0.18 * h, 0.16 * d],
+                            0xff812eff,
+                        );
+                    }
+                    b.block(0., 0.5 * h, 0.42 * d, [0.36 * r, 0.23 * h, 0.16 * d], HULL);
+                } else if spec.beam_energy > 0. {
                     let d = spec.mount_depth;
                     b.block(0., 0.5 * h, -0.1 * d, [2. * r, h, 0.8 * d], STEEL);
                     b.block(0., 0.5 * h, 0.35 * d, [1.75 * r, 0.72 * h, 0.1 * d], INK);
