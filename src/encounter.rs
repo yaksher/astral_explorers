@@ -59,26 +59,50 @@ struct Cylinder {
     radius: f64,
 }
 
-// Include signed zero. The sign of a projection can select the cap.
-type TaperBits = [[u64; 3]; 3];
+// Equal numeric poses with different signed zeros can select different
+// caps. Compare the actual inputs, never enum padding or just the hash.
+fn same_vector(a: Vec3, b: Vec3) -> bool {
+    [a.x, a.y, a.z].map(f64::to_bits) == [b.x, b.y, b.z].map(f64::to_bits)
+}
 
 impl Piece {
-    fn taper_bits(self) -> Option<TaperBits> {
-        let Form::Taper {
-            axis,
-            half,
-            base,
-            top,
-        } = self.form
-        else {
-            return None;
-        };
-        let p = self.offset;
-        Some([
-            [p.x, p.y, p.z].map(f64::to_bits),
-            [axis.x, axis.y, axis.z].map(f64::to_bits),
-            [half, base, top].map(f64::to_bits),
-        ])
+    fn same_pose(self, other: Self) -> bool {
+        same_vector(self.offset, other.offset)
+            && match (self.form, other.form) {
+                (
+                    Form::Taper {
+                        axis,
+                        half,
+                        base,
+                        top,
+                    },
+                    Form::Taper {
+                        axis: x,
+                        half: h,
+                        base: b,
+                        top: t,
+                    },
+                ) => {
+                    same_vector(axis, x)
+                        && [half, base, top].map(f64::to_bits) == [h, b, t].map(f64::to_bits)
+                }
+                (
+                    Form::Box {
+                        axes: [x, y, z],
+                        half,
+                    },
+                    Form::Box {
+                        axes: [a, b, c],
+                        half: d,
+                    },
+                ) => {
+                    same_vector(half, d)
+                        && same_vector(x, a)
+                        && same_vector(y, b)
+                        && same_vector(z, c)
+                }
+                _ => false,
+            }
     }
 
     fn cylinder(self) -> Option<Cylinder> {
@@ -955,20 +979,19 @@ impl Pair {
         // Resting contacts and discarded trials often start from the
         // very same two poses, even when the velocities have changed.
         if hint.is_none()
-            && let Some(a) = self.a.taper_bits()
-            && let Some(b) = self.b.taper_bits()
+            && !matches!(self.a.form, Form::Sphere(_))
+            && !matches!(self.b.form, Form::Sphere(_))
         {
-            return self.initial_gap(a, b, stop_above);
+            return self.initial_gap(stop_above);
         }
         self.measure(hint, stop_above)
     }
 
-    fn initial_gap(self, a: TaperBits, b: TaperBits, stop_above: f64) -> Gap {
-        type Key = ([u64; 3], TaperBits, TaperBits);
-        const BITS: u32 = 5;
+    fn initial_gap(self, stop_above: f64) -> Gap {
+        const BITS: u32 = 6;
         const N: usize = 1 << BITS;
         thread_local! {
-            static LAST: std::cell::RefCell<[Option<(Key, Gap)>; N]> =
+            static LAST: std::cell::RefCell<[Option<(Pair, Gap)>; N]> =
                 const { std::cell::RefCell::new([None; N]) };
         }
         let Vec3 { x, y, z } = self.delta;
@@ -978,15 +1001,16 @@ impl Pair {
         let hash = d[0]
             ^ d[1].rotate_left(21)
             ^ d[2].rotate_right(21)
-            ^ a[0][1].rotate_left(30)
-            ^ b[0][1].rotate_right(20);
+            ^ self.a.offset.y.to_bits().rotate_left(30)
+            ^ self.b.offset.y.to_bits().rotate_right(20);
         let slot = (hash.wrapping_mul(0x9e37_79b9_7f4a_7c15) >> (64 - BITS)) as usize;
         LAST.with_borrow_mut(|entries| {
-            let key = (d, a, b);
             let entry = &mut entries[slot];
             if let Some((old, gap)) = entry
                 && gap.lower <= stop_above
-                && *old == key
+                && same_vector(self.delta, old.delta)
+                && self.a.same_pose(old.a)
+                && self.b.same_pose(old.b)
             {
                 return *gap;
             }
@@ -995,7 +1019,7 @@ impl Pair {
             // take the same path if neither would stop on that bound.
             // Never retain a partially evaluated distance.
             if gap.lower <= stop_above {
-                *entry = Some((key, gap));
+                *entry = Some((self, gap));
             }
             gap
         })
@@ -1749,6 +1773,22 @@ mod tests {
                 );
                 assert_eq!(h.penetration, hit.penetration);
             }
+        }
+        // Warm the same cache slot. Moving just the rim without changing
+        // either center must clear the old contact, in either order.
+        let mut narrow = rail;
+        narrow.piece = Piece::cuboid(Vec3::ZERO, Vec3::X, Vec3::Y, Vec3::new(0.079, h.y, 0.079));
+        for reverse in [false, true] {
+            let cast = |p| {
+                if reverse {
+                    sweep(p, wall, 0.)
+                } else {
+                    sweep(wall, p, 0.)
+                }
+            };
+            check(cast(rail), 0., 0.);
+            assert!(matches!(cast(narrow), Sweep::Clear));
+            check(cast(rail), 0., 0.);
         }
     }
 

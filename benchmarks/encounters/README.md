@@ -704,3 +704,30 @@ each round, the median sum for those 32 histories fell from 4.903 s to
 4.361 s (11%). All four pairs improved. The heaviest tick in the powered,
 steered release at 100 still took 4.64 ms at the median. Its cost is
 concentrated in the collision search.
+
+## Repeated contacts on box faces
+
+A short retry can change the speed without changing the start pose.
+Include boxes in the initial gap cache. Each physics thread keeps 64
+entries. A hit requires the same relative translation, offsets, axes
+and dimensions down to signed zero, without a direction hint. A plane
+that ended the old search early cannot supply a new answer.
+
+Run `wreck_perf --cpu --scale 60` and `wreck_perf --cpu --all` in
+release builds against `072711d`, reversing the build order each round.
+Four pairs on the M3 Max gave the following median thread CPU peaks.
+
+| Release tick | Boosters | Power | Steer | Previous (ms) | With boxes (ms) |
+|---:|---:|:---:|:---:|---:|---:|
+| 60 | 6 | Off | Off | 3.776 | 3.470 |
+| 60 | 8 | On | Off | 3.978 | 3.903 |
+| 90 | 2 | On | On | 4.365 | 4.297 |
+| 100 | 2 | On | On | 4.711 | 4.675 |
+
+The six-booster ranges did not overlap. At 100 the ranges overlapped.
+The new maximum across the four rounds was 4.837 ms CPU and 4.847 ms
+elapsed. Median aggregate CPU over 168 histories moved from 15.465 s
+to 15.439 s. Treat this as a localized gain. The complete `--trace`
+and `--energy` reports were byte-identical. Run
+`cargo test --frozen --lib oblique_box` to change just the dimensions
+of the box in a cached wall contact, in both argument orders.
