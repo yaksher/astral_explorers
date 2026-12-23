@@ -30,6 +30,8 @@ impl ContactLoad {
 // Two axial pads share one relative spring. Set the strength by reduced
 // mass so similar approaches have comparable duration and indentation.
 const OMEGA: f64 = 80.;
+const DAMPING_RATE: f64 = 8. * OMEGA;
+const RISE: f64 = 0.0005;
 pub(super) const STEP: f64 = CONTROL_DT / 64.;
 // The fastest local damping time is 0.25 ms. Large stacks can carry
 // axial waves for much longer than a nominal collision duration.
@@ -235,7 +237,7 @@ impl Workspace {
         let closing = -c.before.dot(c.hit.normal);
         if self.interrupted.is_some()
             || c.ids != [0, 1]
-            || !(0.25..=HARDWARE.cushion).contains(&closing)
+            || !(CLOSING..=HARDWARE.cushion).contains(&closing)
             || self
                 .contacts
                 .iter()
@@ -251,7 +253,7 @@ impl Workspace {
             topology: world.topology,
             companion: world.ship(1).map(Flight::topology_revision),
             stiffness: reduced * OMEGA * OMEGA,
-            damper: 8. * reduced * OMEGA,
+            damper: reduced * DAMPING_RATE,
             step_limit: CONTROL_DT / 20.,
             offset_rate: Vec3::ZERO,
             cruise_step: CONTROL_DT / 20.,
@@ -270,7 +272,7 @@ impl Workspace {
         // A displaced contact patch can set both vehicles spinning.
         // Only gate the initial approach by slip. During compression
         // the disk's overlap, tilt and clearance bound the motion.
-        if face.gap.abs() > 1e-6 || face.drift >= -0.25 || face.slip.len() > 0.02 {
+        if face.gap.abs() > 1e-6 || face.drift >= -CLOSING || face.slip.len() > 0.02 {
             return false;
         }
         // The whole-vehicle damping scale can reverse the light
@@ -290,9 +292,16 @@ impl Workspace {
             };
         }
         pulse.damper = pulse.damper.min(MAX_LOCAL_RATE / inverse);
-        // Bound lateral travel per step on offset approaches. The
-        // normal and tangential moments can nearly cancel here.
-        pulse.cruise_step = (0.000005 / face.slip.len()).min(CONTROL_DT / 20.);
+        // If a nominal damping time carries the faces less than the rise
+        // distance, the pressure can stay nonlinear for the whole pulse.
+        // Resolve the ramp even when there is almost no lateral slip.
+        let cap = if closing < RISE * DAMPING_RATE {
+            CONTROL_DT / 40.
+        } else {
+            CONTROL_DT / 20.
+        };
+        // Limit lateral travel to 5 µm when offset moments nearly cancel.
+        pulse.cruise_step = (0.000005 / face.slip.len()).min(cap);
         let event = Collision {
             time: world.time,
             bodies: c.ids,
@@ -367,7 +376,7 @@ impl Compression {
             drift: face.drift * h,
             stiffness: self.stiffness * weight,
             damping_rate: self.damper * weight / h,
-            rise: 0.0005 / face.scale,
+            rise: RISE / face.scale,
         };
         let speed = face.slip.len();
         let [a, b] = face.ports;

@@ -304,6 +304,52 @@ mod tests {
     }
 
     #[test]
+    fn t04_gentle_approach_stops_at_touch_and_unloads_both_frames() {
+        let craft = Craft::decode("KSP7 0 AaBaDa").unwrap();
+        for speed in [0.03, 0.1, 0.2] {
+            let mut f = Flight::try_new(&craft).unwrap();
+            f.rendezvous_test(&craft, Approach::Closing).unwrap();
+            let span = f.collider(0).reach(Vec3::X) + f.collider(1).reach(Vec3::X * -1.);
+            f.debris[0].pos = f.pos + Vec3::X * (span + 0.2);
+            f.debris[0].vel = f.vel - Vec3::X * speed;
+            f.time_warp_to(10., 10.);
+            let event = f.last_collision.unwrap();
+            assert_eq!(event.impulse, Vec3::ZERO);
+            assert!(f.compression.is_some());
+            assert!((span - f.relative_motion().unwrap().range).abs() < 1e-6);
+            assert_eq!(event.time, f.time);
+            let run = |steps| {
+                let mut pair = f.clone();
+                for i in 1..=3 * steps {
+                    pair.step_to(event.time + i as f64 * (CONTROL_DT / steps as f64));
+                    if i == 1 {
+                        assert!(pair.encounters.coupled_steps > 0);
+                        assert!(
+                            pair.stress.vibration_energy > 0.
+                                && pair.debris[0].stress().unwrap().vibration_energy > 0.
+                        );
+                    }
+                    assert!(!pair.encounters.limited);
+                }
+                assert!(pair.compression.is_none() && pair.relative_motion().unwrap().closing < 0.);
+                assert_eq!(pair.collision_count, 1);
+                let hit = pair.last_collision.unwrap();
+                assert_eq!(hit.time, event.time);
+                assert!(hit.impulse.x > 0. && hit.dissipated > 0.);
+                hit
+            };
+            let a = run(1);
+            let b = run(128);
+            eprintln!(
+                "gentle {} t={} dp {} / {} diss {} / {}",
+                speed, event.time, a.impulse.x, b.impulse.x, a.dissipated, b.dissipated
+            );
+            assert!((a.impulse - b.impulse).len() < 0.001 * b.impulse.len());
+            assert!((a.dissipated - b.dissipated).abs() < 0.005 * b.dissipated);
+        }
+    }
+
+    #[test]
     fn t04_live_compression_and_interruption() {
         let target = Craft::decode("KSP7 0 AaBaDa").unwrap();
         let mut f = Flight::try_new(&target).unwrap();
