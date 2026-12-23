@@ -65,6 +65,13 @@ covers an impact that changes under this rule. The five flights above kept
 all 22 contact groups, command streams and landing tick 1,289,306.
 Only the model and checksum fields changed.
 
+### Compression within a fleet
+
+Models 11 and 12 apply the [finite contact solve](../../tracker/21.md#compression-within-a-fleet)
+to an isolated pair with other craft present. The five reference flights
+kept the same commands, contact log and landing tick. The new recordings
+differ in the model and checksum.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through

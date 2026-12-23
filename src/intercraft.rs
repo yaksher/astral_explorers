@@ -1441,7 +1441,7 @@ pub(super) struct Workspace {
     motion: Vec<Motion>,
     frames: Vec<manifold::Frame>,
     motors: gear_load::Motors,
-    interrupted: Option<(f64, [u32; 2])>,
+    interrupted: Option<(f64, [usize; 2], [u32; 2])>,
 }
 
 impl std::fmt::Debug for Workspace {
@@ -1466,6 +1466,11 @@ impl Clone for Workspace {
 
 impl Workspace {
     fn candidates(&mut self, world: &Flight, dt: f64) {
+        self.build_tracks(world, dt);
+        self.broad_phase(dt);
+    }
+
+    fn build_tracks(&mut self, world: &Flight, dt: f64) {
         self.stats.batches += 1;
         self.tracks.clear();
         self.pairs.clear();
@@ -1484,6 +1489,9 @@ impl Workspace {
             };
             self.tracks.push(track);
         }
+    }
+
+    fn broad_phase(&mut self, dt: f64) {
         let axis = intercept::sweep_axis(
             self.tracks
                 .iter()
@@ -2215,7 +2223,7 @@ impl Workspace {
             }
             c.prepare(delta, &self.motion, HARDWARE);
         }
-        if world.stress.damage < 1. && self.start_compression(world) {
+        if self.start_compression(world) {
             return;
         }
         if self.motors.active() {
@@ -2333,8 +2341,7 @@ impl Workspace {
                 // as the face unloads and tilts. Keep the event only while
                 // this very same pair of features carries the load on
                 // consecutive trials, even below the impact threshold.
-                if self.interrupted == Some((world.time - dt, c.features))
-                    && c.ids == [0, 1]
+                if self.interrupted == Some((world.time - dt, c.ids, c.features))
                     && (dt == 0. || c.hit.penetration > 0.)
                     && let Some(old) = &mut world.last_collision
                     && old.bodies == c.ids
@@ -2343,7 +2350,7 @@ impl Workspace {
                         old.dissipated += p.loss;
                         old.impulse = old.impulse + p.impulse();
                     }
-                    self.interrupted = Some((world.time, c.features));
+                    self.interrupted = Some((world.time, c.ids, c.features));
                     continue;
                 }
             }
@@ -2807,9 +2814,9 @@ impl Workspace {
                 // Releasing the mode at t=0 can still close a new rim
                 // before the end of a whole tick.
                 limit = compression::STEP;
-                self.interrupted = Some((world.time, pulse.features));
+                self.interrupted = Some((world.time, pulse.bodies, pulse.features));
                 local_through = world.time + CONTROL_DT;
-            } else if self.interrupted.is_some_and(|(t, _)| t != world.time) {
+            } else if self.interrupted.is_some_and(|(t, ..)| t != world.time) {
                 self.interrupted = None;
             }
             if !world.supports.is_empty() {

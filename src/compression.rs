@@ -41,10 +41,12 @@ const MAX_LOCAL_RATE: f64 = 4000.;
 
 #[derive(Debug, Clone, Copy)]
 pub(in crate::flight) struct Compression {
+    pub(super) bodies: [usize; 2],
     pub(super) features: [u32; 2],
     normal: Vec3,
-    topology: u64,
-    companion: Option<u64>,
+    count: usize,
+    primary: Body,
+    topology: [Option<u64>; 2],
     stiffness: f64,
     damper: f64,
     step_limit: f64,
@@ -95,6 +97,7 @@ impl encounter::Disk {
 }
 
 struct Face {
+    bodies: [usize; 2],
     gap: f64,
     scale: f64,
     offset: Vec3,
@@ -112,16 +115,18 @@ struct Face {
 
 impl Compression {
     fn same_pair(&self, world: &Flight) -> bool {
-        world.body_count() == 2
-            && world.topology == self.topology
-            && world.ship(1).map(Flight::topology_revision) == self.companion
+        world.body_count() == self.count
+            && self
+                .bodies
+                .map(|id| world.ship(id).map(Flight::topology_revision))
+                == self.topology
     }
 
     fn face(&self, world: &Flight, h: f64) -> Option<Face> {
         if !self.same_pair(world) {
             return None;
         }
-        let views = [world.collider(0), world.collider(1)];
+        let views = self.bodies.map(|id| world.collider(id));
         let [a, b] = &views;
         let (left, x) = a.contact_piece(self.features[0])?;
         let (right, y) = b.contact_piece(self.features[1])?;
@@ -209,6 +214,7 @@ impl Compression {
         };
         let lever = (2. / 3.) * disk.radius * uniform;
         Some(Face {
+            bodies: self.bodies,
             gap,
             scale,
             offset,
@@ -222,7 +228,7 @@ impl Compression {
             twist,
             lever,
             wheel: std::array::from_fn(|i| {
-                world.ship(i).map_or(Vec3::ZERO, |ship| {
+                world.ship(self.bodies[i]).map_or(Vec3::ZERO, |ship| {
                     ship.attitude
                         .free_wheel(views[i].props.inertia, ship.sas(), ship.electricity())
                 })
@@ -232,9 +238,13 @@ impl Compression {
 
     fn eligible(&self, world: &Flight) -> bool {
         self.same_pair(world)
-            && world.ships().all(|ship| {
+            && self.bodies.iter().all(|&id| {
+                let Some(ship) = world.ship(id) else {
+                    let d = world.piece(id);
+                    return d.body == self.primary && d.collider().thrust == 0.;
+                };
                 ship.status == Status::Flying
-                    && ship.body == world.body
+                    && ship.body == self.primary
                     && ship.main_thrust() == 0.
                     && ship.pack_force == Vec3::ZERO
                     && !ship.autopilot
@@ -246,22 +256,18 @@ impl Compression {
                     && !ship.ground.transmitting
                     && ship.arc().local.r.len() > ship.body.clear_radius(1000.) + 1000.
             })
-            && world
-                .debris
-                .first()
-                .is_none_or(|d| d.body == world.body && d.collider().thrust == 0.)
     }
 }
 
 impl Workspace {
     pub(super) fn start_compression(&mut self, world: &mut Flight) -> bool {
-        if world.body_count() != 2 || self.contacts.len() != 4 {
+        if self.contacts.len() != 4 || self.reserved.is_some() {
             return false;
         }
         let c = &self.contacts[0];
         let closing = -c.before.dot(c.hit.normal);
         if self.interrupted.is_some()
-            || c.ids != [0, 1]
+            || world.ship(c.ids[0]).is_none()
             || !(CLOSING..=HARDWARE.cushion).contains(&closing)
             || self
                 .contacts
@@ -275,8 +281,12 @@ impl Workspace {
         let mut pulse = Compression {
             features: c.features,
             normal: c.hit.normal,
-            topology: world.topology,
-            companion: world.ship(1).map(Flight::topology_revision),
+            bodies: c.ids,
+            count: world.body_count(),
+            primary: a.body,
+            topology: c
+                .ids
+                .map(|id| world.ship(id).map(Flight::topology_revision)),
             stiffness: reduced * OMEGA * OMEGA,
             damper: reduced * DAMPING_RATE,
             step_limit: CONTROL_DT / 20.,
@@ -285,9 +295,11 @@ impl Workspace {
             stored: 0.,
         };
         if !pulse.eligible(world)
-            || world
-                .ships()
-                .any(|s| s.attitude.axes != Vec3::ZERO || s.stress.damage >= 1.)
+            || pulse.bodies.iter().any(|&id| {
+                world
+                    .ship(id)
+                    .is_some_and(|s| s.attitude.axes != Vec3::ZERO || s.stress.damage >= 1.)
+            })
         {
             return false;
         }
@@ -306,11 +318,12 @@ impl Workspace {
         // each member's actual rotation arm and current fill.
         let mut inverse = 0.;
         for (i, port) in face.ports.into_iter().enumerate() {
-            inverse += if let Some(ship) = world.ship(i) {
+            let id = pulse.bodies[i];
+            inverse += if let Some(ship) = world.ship(id) {
                 let row = ship.physical_row();
                 ship.structure
                     .surface_inverse_mass(row, ship.stages[row].loads[port.slot], port)
-            } else if let Some(m) = world.piece(i).surface_inverse_mass(port) {
+            } else if let Some(m) = world.piece(id).surface_inverse_mass(port) {
                 m
             } else {
                 return false;
@@ -339,16 +352,20 @@ impl Workspace {
         };
         // Verify at first touch that both assemblies support the linear
         // tangent and have no conflicting wall or pending load.
-        if pulse.plan(world, &face, STEP).is_none() {
+        let Some(plan) = pulse.plan(world, &face, STEP) else {
+            return false;
+        };
+        if !self.isolated(world, &pulse, &plan, STEP) {
             return false;
         }
         // A first-touch stop must invalidate both orbital previews even
         // though the velocity change belongs to the following interval.
-        world.displace(Vec3::ZERO);
-        if let Some(ship) = world.ship_mut(1) {
-            ship.displace(Vec3::ZERO);
-        } else {
-            world.piece_mut(1).displace(Vec3::ZERO);
+        for id in pulse.bodies {
+            if let Some(ship) = world.ship_mut(id) {
+                ship.displace(Vec3::ZERO);
+            } else {
+                world.piece_mut(id).displace(Vec3::ZERO);
+            }
         }
         world.last_collision = Some(event);
         self.starts.push(event);
@@ -380,7 +397,8 @@ impl Face {
         ports: [Port; N],
         h: f64,
     ) -> Option<Mobility<N>> {
-        if let Some(ship) = world.ship(side) {
+        let id = self.bodies[side];
+        if let Some(ship) = world.ship(id) {
             let row = ship.physical_row();
             ship.structure.surface_response(
                 row,
@@ -390,7 +408,7 @@ impl Face {
                 self.wheel[side],
             )
         } else {
-            world.piece(side).surface_response(ports, h)
+            world.piece(id).surface_response(ports, h)
         }
     }
 }
@@ -422,12 +440,12 @@ impl Compression {
             let axis = face.slip * speed.recip();
             let moment = face.lever * (face.twist * face.lever / speed);
             let ta = Port {
-                axis: world.attitude.basis.local(axis * -1.),
+                axis: world.collider(self.bodies[0]).basis.local(axis * -1.),
                 couple: a.axis * moment,
                 ..a
             };
             let tb = Port {
-                axis: world.collider(1).basis.local(axis),
+                axis: world.collider(self.bodies[1]).basis.local(axis),
                 couple: b.axis * moment,
                 ..b
             };
@@ -453,7 +471,78 @@ impl Compression {
     }
 }
 
+impl Compression {
+    /// No trial publishes just one side of the load. Uninvolved pilots
+    /// still get their control, power, fuel and contact boundaries.
+    fn advance(&self, trial: &mut Flight, end: f64, plan: &Plan) -> bool {
+        let load = |id| {
+            self.bodies
+                .iter()
+                .position(|&i| i == id)
+                .map(|i| &plan.loads[i])
+        };
+        let ships = trial.companions.len() + 1;
+        for id in 0..ships {
+            let ship = trial.ship_mut(id).unwrap();
+            let body = ship.body;
+            let status = ship.status;
+            let mut stop = end;
+            let step = match load(id) {
+                Some(l) => VehicleStep::Contact(end, l),
+                None => VehicleStep::Sweep(&mut stop),
+            };
+            ship.advance_loaded(step, None);
+            if ship.time != end
+                || stop != end
+                || ship.body != body
+                || ship.status != status
+                || (id != 0 && !ship.debris.is_empty())
+            {
+                return false;
+            }
+        }
+        if !self.same_pair(trial) {
+            return false;
+        }
+        for (i, d) in trial.debris.iter_mut().enumerate() {
+            let body = d.body;
+            d.step_loaded(end, &trial.terrain, load(ships + i));
+            if d.time != end || d.body != body {
+                return false;
+            }
+        }
+        true
+    }
+}
+
 impl Workspace {
+    /// Test the whole fleet, including two bystanders approaching one
+    /// another. An uncertain third contact belongs to the ordinary solver.
+    fn isolated(&mut self, world: &Flight, pulse: &Compression, plan: &Plan, h: f64) -> bool {
+        if pulse.count == 2 {
+            return true;
+        }
+        if !world.supports.is_empty() || world.eva().is_some() {
+            return false;
+        }
+        self.build_tracks(world, h);
+        // Track already encloses all orientations and free acceleration.
+        // Expand both tangent paths by a full step at the planned change
+        // of velocity before asking if a third hull can reach either.
+        let force = plan.loads[0].force.len();
+        for track in &mut self.tracks {
+            if pulse.bodies.contains(&track.id) {
+                let pad =
+                    h * h * force / world.collider(track.id).props.mass + encounter::SUPPORT_BAND;
+                track.radius += pad;
+                track.left -= pad;
+                track.right += pad;
+            }
+        }
+        self.broad_phase(h);
+        self.pairs.iter().all(|&ids| ids == pulse.bodies)
+    }
+
     /// Accept one finite interval or discard the trial in full. The
     /// command clock and any pending release always get the next turn.
     pub(super) fn compress(&mut self, world: &mut Flight, pulse: Compression, target: f64) -> bool {
@@ -492,26 +581,15 @@ impl Workspace {
             let Some(plan) = pulse.plan(world, &face, h) else {
                 return false;
             };
+            if !self.isolated(world, &pulse, &plan, h) {
+                return false;
+            }
             let mut trial = self.snapshot(world);
-            trial.advance_loaded(VehicleStep::Contact(end, &plan.loads[0]), None);
-            if trial.time != end || !pulse.same_pair(&trial) {
+            if !pulse.advance(&mut trial, end, &plan) {
                 self.trial = Some(trial);
                 return false;
             }
-            // Both pilots integrate their own controls, charge and structural
-            // history. A cut or early stop on either side rolls back both.
-            let complete = if let Some(ship) = trial.ship_mut(1) {
-                ship.advance_loaded(VehicleStep::Contact(end, &plan.loads[1]), None);
-                ship.time == end
-                    && ship.body == world.body
-                    && ship.status == Status::Flying
-                    && ship.debris.is_empty()
-            } else {
-                trial.debris[0].step_loaded(end, &trial.terrain, Some(&plan.loads[1]));
-                trial.debris[0].time == end && trial.debris[0].body == world.body
-            };
-            let accepted = complete && trial.body == world.body && trial.status == world.status;
-            let Some(after) = pulse.face(&trial, 0.).filter(|_| accepted) else {
+            let Some(after) = pulse.face(&trial, 0.) else {
                 self.trial = Some(trial);
                 return false;
             };
@@ -529,20 +607,21 @@ impl Workspace {
                 end = world.time + next;
                 continue;
             };
-            let other_stress = |w: &Flight| {
+            let stresses = |w: &Flight| {
                 // A loose single part has no vibration or joint losses.
-                w.ship(1)
-                    .map_or_else(|| w.piece(1).stress().unwrap_or_default(), |s| s.stress)
+                pulse.bodies.map(|id| {
+                    w.ship(id)
+                        .map_or_else(|| w.piece(id).stress().unwrap_or_default(), |s| s.stress)
+                })
             };
-            let other = other_stress(&trial);
+            let [left, right] = stresses(&trial);
+            let [old_left, old_right] = stresses(world);
             let hit = trial.last_collision.as_mut().unwrap();
             hit.impulse = hit.impulse + plan.loads[1].force * h;
             let internal = |old: Stress, new: Stress| {
                 new.damping_loss + (new.plastic_energy - old.plastic_energy).max(0.)
             };
-            hit.dissipated += plan.loss
-                + internal(world.stress, trial.stress)
-                + internal(other_stress(world), other);
+            hit.dissipated += plan.loss + internal(old_left, left) + internal(old_right, right);
             if after.gap < 0. || (after.gap < 1e-6 && after.drift < 0.) {
                 trial.compression = Some(Compression {
                     step_limit: next,
@@ -558,8 +637,8 @@ impl Workspace {
             self.stats.coupled_peak_ratio = self
                 .stats
                 .coupled_peak_ratio
-                .max(world.stress.utilization)
-                .max(other.utilization);
+                .max(left.utilization)
+                .max(right.utilization);
             world.commit_piece_cuts();
             return true;
         }

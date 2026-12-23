@@ -510,11 +510,9 @@ mod tests {
         assert!(a.ships().all(|s| s.time == CONTROL_DT));
     }
 
-    #[test]
-    fn t04_spinning_tanks_share_twist_friction_without_a_sideways_kick() {
-        let tank = Craft::decode("KSP7 0 Ba").unwrap();
-        let mut start = Flight::formation(&tank, Site::Orbit).unwrap();
-        start.add_ship(&tank, Site::Orbit).unwrap();
+    fn approaching_tanks(tank: &Craft) -> (Flight, f64) {
+        let mut start = Flight::formation(tank, Site::Orbit).unwrap();
+        start.add_ship(tank, Site::Orbit).unwrap();
         start.set_sas(false);
         let other = &mut start.companions[0];
         other.set_sas(false);
@@ -523,6 +521,73 @@ mod tests {
         let span = start.collider(0).reach(Vec3::X) + start.collider(1).reach(Vec3::X * -1.);
         start.companions[0].pos = start.pos + Vec3::X * (span + 0.001);
         start.companions[0].vel = start.vel - Vec3::X * 0.5;
+        (start, span)
+    }
+
+    #[test]
+    fn t04_distant_pilot_preserves_a_remote_pulse_and_can_interrupt_it() {
+        let craft = Craft::decode("KSP7 0 Ba").unwrap();
+        let (mut pair, span) = approaching_tanks(&craft);
+
+        // The same pair now occupies slots 1 and 2. The local pilot
+        // and a detached tank are each on their own clear conic.
+        let mut fleet = Flight::formation(&craft, Site::Orbit).unwrap();
+        fleet.orbit_at(0.01);
+        let mut tank = Debris::unfired(&Flight::try_new(&craft).unwrap(), fleet.attitude.basis);
+        tank.pos = fleet.pos + Vec3::Z * 50.;
+        tank.vel = fleet.vel;
+        fleet.debris.push(tank);
+        let mut free = fleet.clone();
+        let mut left = pair.clone();
+        fleet.companions = std::mem::take(&mut left.companions);
+        fleet.companions.insert(0, left);
+        for f in [&mut pair, &mut fleet] {
+            f.time_warp_to(1., 1.);
+            assert!(f.compression.is_some());
+            assert_eq!(f.last_collision.unwrap().impulse, Vec3::ZERO);
+            f.step(0.00025);
+            assert!(f.compression.is_some() && f.last_collision.unwrap().impulse.x > 0.);
+        }
+        let mut interrupted = fleet.clone();
+        for f in [&mut pair, &mut fleet] {
+            f.step(0.04);
+            assert!(f.compression.is_none() && f.collision_count == 1);
+        }
+        let mut expected = pair.last_collision.unwrap();
+        expected.bodies = [1, 2];
+        assert_eq!(fleet.last_collision, Some(expected));
+        free.step_to(fleet.time);
+        assert_eq!(fleet.sample(), free.sample());
+        assert_eq!(fleet.debris[0].sample(), free.debris[0].sample());
+        assert!(fleet.ships().all(|s| s.time == fleet.time));
+
+        // At the next control boundary a third tank closes 8 m in
+        // 8 ms. The ongoing contact must hand off before this impact.
+        let f = &mut interrupted;
+        let start = f.time;
+        let target = &f.companions[0];
+        f.pos = target.pos - Vec3::X * (span + 8.);
+        f.vel = target.vel + Vec3::X * 1000.;
+        f.attitude.basis = target.attitude.basis;
+        f.displace(Vec3::ZERO);
+        f.step(0.012);
+        let third = f
+            .collision_starts()
+            .iter()
+            .find(|c| c.bodies == [0, 1])
+            .unwrap();
+        assert!((third.time - start - 0.008).abs() < 1e-5);
+        assert_eq!(f.collision_count, 2);
+        assert!(third.impulse.x > 0.);
+        assert!(f.encounters.coupled_steps > 0 && !f.encounters.limited);
+        assert!(f.ships().all(|s| s.time == f.time));
+        assert!(f.debris.iter().all(|d| d.time == f.time));
+    }
+
+    #[test]
+    fn t04_spinning_tanks_share_twist_friction_without_a_sideways_kick() {
+        let tank = Craft::decode("KSP7 0 Ba").unwrap();
+        let (start, _) = approaching_tanks(&tank);
         let inertia = start.collider(0).props.inertia.body.apply(Vec3::Y).y;
         let initial = 0.01 * inertia;
         let run = |sign: f64, n: usize| {
