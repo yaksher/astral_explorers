@@ -647,6 +647,23 @@ impl Debris {
         }
     }
 
+    pub(super) fn absorb_heat(&mut self, slot: usize, joules: f64) {
+        let fuel = self.feed.amounts(slot).unwrap().iter().sum();
+        let burned = self.thermal.deposit(0, slot, fuel, joules);
+        if burned != 0 {
+            self.record_failures(
+                self.time,
+                State {
+                    r: self.pos,
+                    v: self.vel,
+                },
+                burned,
+            );
+            self.feed.isolate(burned);
+            self.refresh_engines();
+        }
+    }
+
     fn direct_coaster(&self) -> bool {
         self.frame.is_none()
             && self.feed.thrust == 0.

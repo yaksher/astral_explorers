@@ -646,3 +646,34 @@ reported 733.934166 N·s and 160.942951 J, matching the isolated runs.
 `cargo test --frozen --lib t04_quiet_coasts` also places the pilot on a
 collision course with a bystander at 1 km/s. The impact still occurs
 within 1 µs of the expected time.
+
+## Heat from tank failures
+
+Use `cargo run --frozen --release --example wreck_perf -- --energy --all` and
+repeat with `--energy --scale 60`. Each row is an accepted tick with a
+release. Power, steering and booster count identify the history.
+All amounts are joules. [ReleaseEnergy](../../src/blast.rs) reports the
+total for the last requested flight step, independently of the effects
+history. Each release uses the velocity of the source material as its
+reference. A negative kinetic change means a recipient lost mechanical
+energy.
+
+- The observed kinetic work includes spin. Delivering impulses in roster
+  order accounts for cross terms on a shared assembly.
+- Each intercepted share allows up to 25% for motion, reserves 50% for
+  the structural solver and deposits 25% in the part. A rigid singleton
+  leaves the structural allowance unused. The wear index describes the
+  severity of this same dose. These are gameplay fractions.
+- The sink is the signed remainder including escaping gas and unused
+  allowance. The structural column ends at the transfer to the transient
+  solver. It is a ceiling on later deformation work.
+
+The two M3 Max sweeps recorded 3,528 release ticks, including the four
+histories repeated at 60. Of these, 468 reduced kinetic energy. The smallest
+sink was 16.7% of a tick's releases. All 122 changed crash traces first
+diverged from `fc6df51` on the tick of first positive heat deposition.
+
+`cargo test --frozen --lib blast::` checks motion, pending work and
+temperature independently. It includes off-center hits on 16 receding
+tanks, 100 slow doses, atmospheric and vacuum shielding, overheated
+tanks on both sides of a cut and a hot engine during staging.

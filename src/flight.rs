@@ -28,6 +28,7 @@ mod feedback;
 pub use feedback::{Cue, Event, relative_density};
 #[path = "blast.rs"]
 mod blast;
+pub use blast::ReleaseEnergy;
 #[path = "combustion.rs"]
 mod combustion;
 #[path = "leak.rs"]

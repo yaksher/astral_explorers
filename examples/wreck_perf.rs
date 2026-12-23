@@ -5,6 +5,7 @@
 //! cargo run --release --example wreck_perf -- --scale 60
 //! On macOS put --cpu first to add per-thread times to each record.
 //! cargo run --release --example wreck_perf -- --cpu --all
+//! cargo run --release --example wreck_perf -- --energy --all
 //! For tick-by-tick comparisons use --trace in place of --cpu.
 #[path = "common/crash_trace.rs"]
 mod crash_trace;
@@ -28,6 +29,7 @@ enum Output {
     Wall,
     Cpu,
     Trace,
+    Energy,
 }
 
 fn replay(craft: &Craft, release: usize, powered: bool, tilt: bool, copies: u8, output: Output) {
@@ -79,6 +81,21 @@ fn replay(craft: &Craft, release: usize, powered: bool, tilt: bool, copies: u8, 
                 && flight.debris().iter().all(|d| d.time == flight.time),
             "release {release} powered {powered} tilt {tilt} tick {i} at {before} s {work:?}"
         );
+        if output == Output::Energy {
+            let e = work.release;
+            if e.released != 0. {
+                assert!(e.sink() >= -1e-9 * e.released, "overspent at {i}: {e:?}");
+                println!(
+                    "{release},{powered},{tilt},{copies},{i},{},{},{},{},{}",
+                    e.released,
+                    e.kinetic,
+                    e.structural,
+                    e.heat,
+                    e.sink()
+                );
+            }
+            continue;
+        }
         if output == Output::Trace {
             println!(
                 "{release},{powered},{tilt},{copies},{i},{:016x}",
@@ -94,7 +111,7 @@ fn replay(craft: &Craft, release: usize, powered: bool, tilt: bool, copies: u8, 
             casts = work.casts;
         }
     }
-    if output == Output::Trace {
+    if matches!(output, Output::Trace | Output::Energy) {
         return;
     }
     let wall_at_cpu_peak = times[thread_worst];
@@ -128,7 +145,7 @@ fn replay(craft: &Craft, release: usize, powered: bool, tilt: bool, copies: u8, 
 
 fn main() -> Result<(), &'static str> {
     let mut args = env::args().skip(1).peekable();
-    let usage = "Use [--cpu | --trace] followed by --all, [TICK] or --scale [TICK], with TICK from 1 through 894";
+    let usage = "Use [--cpu | --trace | --energy] followed by --all, [TICK] or --scale [TICK], with TICK from 1 through 894";
     let output = if args.next_if(|s| s == "--cpu").is_some() {
         if !cfg!(target_os = "macos") {
             return Err("--cpu needs macOS");
@@ -136,6 +153,8 @@ fn main() -> Result<(), &'static str> {
         Output::Cpu
     } else if args.next_if(|s| s == "--trace").is_some() {
         Output::Trace
+    } else if args.next_if(|s| s == "--energy").is_some() {
+        Output::Energy
     } else {
         Output::Wall
     };
@@ -158,6 +177,10 @@ fn main() -> Result<(), &'static str> {
     }
     if output == Output::Trace {
         print!("stage_tick,powered,steer,boosters,tick,digest");
+    } else if output == Output::Energy {
+        print!(
+            "stage_tick,powered,steer,boosters,tick,released_j,kinetic_j,structural_j,heat_j,sink_j"
+        );
     } else {
         print!(
             "stage_tick,powered,steer,elapsed_s,debris,hits,median_ms,p95_ms,p99_ms,max_ms,worst_tick,trials_at_worst,casts_at_worst,max_trials,boosters,initial_parts"

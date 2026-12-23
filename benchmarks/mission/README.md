@@ -86,6 +86,13 @@ across two detached bodies. The five reference flights retain their
 command bytes, all 22 contact groups and the landing tick. Only the
 model and checksum changed.
 
+### Heat from tank failures
+
+Models 17 and 18 send a share of each [tank release](../../tracker/44.md#heat-from-tank-failures)
+to the ordinary part heat stores. The five reference flights retain
+their command bytes, all 22 contact groups and the landing tick.
+Only the model and checksum changed.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through

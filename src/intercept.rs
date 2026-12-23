@@ -33,6 +33,7 @@ pub struct EncounterStats {
     /// in an accepted coupled substep. A quiet endpoint can hide a peak.
     pub coupled_peak_force: f64,
     pub coupled_peak_ratio: f64,
+    pub release: ReleaseEnergy,
     pub casts: usize,
     pub refinements: usize,
     pub warm_starts: usize,

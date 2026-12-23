@@ -262,6 +262,24 @@ impl Thermal {
         };
         self.cells.get(id).copied()
     }
+    /// A discrete dose at the accepted event time. Apply a hard
+    /// temperature limit immediately, with no fictitious soak duration.
+    pub fn deposit(&mut self, row: usize, slot: usize, fuel: f64, joules: f64) -> u64 {
+        debug_assert!(joules.is_finite() && joules >= 0.);
+        let p = self.stacks[row].stores[slot];
+        let cell = &mut self.cells[p.id];
+        let t = cell.kelvin + joules / (p.dry_capacity + fuel * PROPELLANT_HEAT);
+        cell.soak(t, p.limit, 0.);
+        self.quiet &= t - EQUILIBRIUM < 0.001;
+        let bit = 1 << p.id;
+        if cell.damage >= 1. && self.failed & bit == 0 {
+            self.failed |= bit;
+            bit
+        } else {
+            0
+        }
+    }
+
     pub fn failed(&self) -> u64 {
         self.failed
     }
