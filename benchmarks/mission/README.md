@@ -181,6 +181,10 @@ Models 59 and 60 use the curved sweep on a short loaded chord that cannot resolv
 
 Models 61 and 62 allow more faces in one group to carry extra pressure. Breakups with a large number of simultaneous contacts can diverge. All five recorded command streams and all 57 contact groups stayed unchanged.
 
+### A stack separator across a building edge
+
+Models 63 and 64 allow a fixed building edge to support a round cap along its clipped chord. This changes some ground breakups. All five command streams and all 57 contact groups remained identical.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through

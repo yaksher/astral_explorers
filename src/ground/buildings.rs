@@ -207,7 +207,7 @@ impl Hull {
                 let Some((hit, _)) = encounter::support(block.path, moving, contact::SKIN) else {
                     continue;
                 };
-                for p in encounter::patch(block.path, moving, hit) {
+                for p in encounter::wall_patch(block.path, moving, hit) {
                     let arm = axes.local(p.arm_b);
                     out.push(BuildingPoint {
                         pair: contact::BuildingPair::new(id, index),

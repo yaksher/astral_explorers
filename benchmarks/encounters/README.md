@@ -956,3 +956,27 @@ Medians across blocks are below. The last column gives the median within-block p
 Eleven of the original 1,320 histories exceeded 5 ms CPU and 13 exceeded 5 ms elapsed. No revised run crossed either limit. Across the revised blocks the largest peaks were 4.669 ms CPU and 4.671 ms elapsed. Watch releases 87, 116 and 260 for regressions.
 
 Across `--cpu --all` and `--cpu --scale 60`, thread CPU fell from 12.467 to 11.443 s, with a 4.089 ms peak. Across `--cpu --range 1 894` it fell from 127.07 to 122.81 s. All 3,576 histories advanced through every tick, with synchronized fragment clocks. The largest CPU and elapsed peaks were 4.644 and 4.649 ms, both at release 116, powered with steering, tick 352. Mean debris counts were 3.604 before and 3.603 after. Impact counts changed on 2,428 histories, averaging 60.10 before and 58.11 after. These are end-to-end physics measurements, including the change in crash paths.
+
+## Supporting a round end on a building edge
+
+At release 122, unpowered without steering, a 65 kg stack separator gets squeezed between another piece and a building. In tick 545 the contact arm on the building alternated between about −1.30 and +1.30 m. The next support impulse kept appearing inside the interval the shared solver had just tested. A profile of that tick found 493 building impulses across attempted steps, including the later bounces discarded on retry.
+
+The fixed edge can support a moment across the disk. Project it onto the cap plane, intersect the line with the circle and clip to both corners of the box. Use both endpoints only inside the existing 0.18 mm support allowance. A tangent, a tilted cap with one end clear or an independently moving pair keeps the single rim witness. `cargo test --lib an_edge_supports` checks a clipped chord in both orders and a tilt with 0.8 mm clearance at the other end. The shared clock and the first-contact search are unchanged.
+
+### Comparison on the M3 Max
+
+Build `cargo build --release --example wreck_perf` at `5a36d1f` and with the wall change. Run `--cpu --range K K` at 89, 97, 106, 122 and 318 in that order. Alternate builds over eight paired rounds. Each round includes all four power and steering combinations at each release, 20 histories of 900 ticks per build. Times are physics-thread milliseconds.
+
+| Release and controls | Median worst tick before | Median worst tick after | Worst after |
+| --- | ---: | ---: | ---: |
+| 89 powered turn | 4.450 | 4.392 | 4.584 |
+| 97 powered turn | 3.284 | 3.267 | 3.399 |
+| 106 powered turn | 4.368 | 4.388 | 4.622 |
+| 122 coast straight | 17.032 | 4.587 | 4.716 |
+| 318 coast turn | 3.220 | 3.143 | 3.277 |
+
+At 122 the maximum trial count fell from 230 to 41 and the number of impacts from 980 to 609. Median total CPU for that history fell from 312.28 to 297.56 ms. Across all 20 histories the median total fell from 1739.73 to 1717.91 ms. All 160 revised runs stayed within 5 ms CPU and elapsed on every tick.
+
+An experiment that also used edge supports on independently moving shapes changed three additional histories. More later impacts raised their combined median cost by about 92 ms and 318 reached 5.048 ms. The fixed-wall rule retains the original impact and trial counts in those three histories. An independent attempt to truncate debris integration on the first ground impulse still exceeded 12 ms and changed the subsequent contacts. Neither experiment is enabled.
+
+On a separate `--cpu --range 1 894` run with no other benchmark jobs, all 3,576 two-booster histories passed, with 124.545 s total thread CPU. The largest tick was 4.622 ms CPU and 4.622 ms elapsed at release 122, tick 546. The 318 unpowered turn peaked at 3.240 ms CPU. During concurrent build and test work, the same sweep peaked at 4.831 ms CPU and nine histories exceeded 5 ms elapsed. The largest delay was 34.668 ms at 125, tick 889, with 0.110 ms on the physics thread. This measures the headless simulation. Rendering and larger booster counts need their own timing checks.

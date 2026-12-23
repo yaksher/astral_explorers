@@ -604,23 +604,111 @@ impl Path {
     }
 }
 
+// Match the ground solver's allowance for coplanar supports.
+const PATCH_GAP: f64 = 0.00018;
+
 /// A flat contact can support a moment across the common area. An edge
 /// graze or an isolated point must retain its original witness.
 pub(crate) fn patch(a: Path, b: Path, h: Touch) -> impl Iterator<Item = Touch> {
+    patch_points(a, b, h, false)
+}
+
+/// The site supplies a fixed supporting edge. In free flight two
+/// independently turning bodies must retain the first rim witness.
+pub(crate) fn wall_patch(a: Path, b: Path, h: Touch) -> impl Iterator<Item = Touch> {
+    patch_points(a, b, h, true)
+}
+
+fn patch_points(a: Path, b: Path, h: Touch, wall: bool) -> impl Iterator<Item = Touch> {
     let (points, count) = match (a.piece.form, b.piece.form) {
         (Form::Box { .. }, Form::Box { .. }) => box_cast::patch(a, b, h),
-        (Form::Box { .. }, Form::Taper { .. }) => rim_patch(a, b, h, false),
-        (Form::Taper { .. }, Form::Box { .. }) => rim_patch(b, a, h, true),
+        (Form::Box { .. }, Form::Taper { .. }) => rim_patch(a, b, h, false, wall),
+        (Form::Taper { .. }, Form::Box { .. }) => rim_patch(b, a, h, true, wall),
         _ => cap_patch(a, b, h).map(|p| (p, 4)),
     }
     .unwrap_or(([h; 4], 1));
     points.into_iter().take(count)
 }
 
+/// A straight edge against a round end can carry pressure across
+/// the chord of the cap. Clip the projected edge to the real disk
+/// and to both corners. Both ends have to be in contact.
+fn edge_patch(
+    slab: Piece,
+    disk: Piece,
+    delta: Vec3,
+    h: Touch,
+    reverse: bool,
+) -> Option<([Touch; 4], usize)> {
+    let Form::Box { axes, half } = slab.form else {
+        unreachable!()
+    };
+    let n = if reverse { h.normal * -1. } else { h.normal };
+    let (cap, r, out) = disk.cap(n * -1.)?;
+    let widths = [half.x, half.y, half.z];
+    let mut axis = 0;
+    let mut offset = slab.offset;
+    for i in 1..3 {
+        if axes[i].dot(n).abs() < axes[axis].dot(n).abs() {
+            axis = i;
+        }
+    }
+    let t = axes[axis];
+    if t.dot(n).abs() > 0.002 {
+        return None;
+    }
+    for i in 0..3 {
+        if i != axis {
+            offset = offset + axes[i] * widths[i].copysign(axes[i].dot(n));
+        }
+    }
+    // Coordinates in the plane of the disk, measured from the
+    // middle of the box edge.
+    let d = delta + cap - offset;
+    let p = d - out * d.dot(out);
+    let v = t - out * t.dot(out);
+    let inv = 1. / v.dot(v);
+    let mid = p.dot(v) * inv;
+    let miss = p - v * mid;
+    let reach = (r * r - miss.dot(miss)) * inv;
+    if reach <= 0. {
+        return None;
+    }
+    let extent = reach.sqrt();
+    let lo = (mid - extent).max(-widths[axis]);
+    let hi = (mid + extent).min(widths[axis]);
+    if hi - lo < 1e-4 {
+        return None;
+    }
+    let mut pts = [h; 4];
+    for (point, u) in pts.iter_mut().zip([lo, hi]) {
+        let gap = (t * u - d).dot(out);
+        if gap > PATCH_GAP || -gap > h.penetration.max(0.) + PATCH_GAP {
+            return None;
+        }
+        let a = offset + t * u - out * (gap * 0.5);
+        let b = a - delta;
+        let (arm_a, arm_b) = if reverse { (b, a) } else { (a, b) };
+        *point = Touch {
+            arm_a,
+            arm_b,
+            penetration: (-gap).max(0.),
+            ..h
+        };
+    }
+    Some((pts, 2))
+}
+
 /// Both ends of a horizontal cylinder can carry load. When it tips
 /// onto a cap, sample the submerged arc instead. A single point can
 /// pivot straight through the plane when the lowest rim switches.
-fn rim_patch(panel: Path, round: Path, h: Touch, reverse: bool) -> Option<([Touch; 4], usize)> {
+fn rim_patch(
+    panel: Path,
+    round: Path,
+    h: Touch,
+    reverse: bool,
+    wall: bool,
+) -> Option<([Touch; 4], usize)> {
     let slab = panel.piece.rotated(panel.spin, h.time);
     let disk = round.piece.rotated(round.spin, h.time);
     let Form::Box { axes, half: size } = slab.form else {
@@ -636,9 +724,15 @@ fn rim_patch(panel: Path, round: Path, h: Touch, reverse: bool) -> Option<([Touc
         unreachable!()
     };
     let n = if reverse { h.normal * -1. } else { h.normal };
-    let face = axes.iter().position(|v| v.dot(n).abs() > 1. - 1e-12)?;
-    let widths = [size.x, size.y, size.z];
     let delta = round.center - panel.center + (round.velocity - panel.velocity) * h.time;
+    let Some(face) = axes.iter().position(|v| v.dot(n).abs() > 1. - 1e-12) else {
+        return if wall {
+            edge_patch(slab, disk, delta, h, reverse)
+        } else {
+            None
+        };
+    };
+    let widths = [size.x, size.y, size.z];
     let center = delta + disk.offset - slab.offset - n * widths[face];
     let s = axis.dot(n);
     let radial = axis * s - n;
@@ -651,7 +745,7 @@ fn rim_patch(panel: Path, round: Path, h: Touch, reverse: bool) -> Option<([Touc
     let mut count = 0;
     let mut add = |r: Vec3| {
         let gap = r.dot(n);
-        if gap > 0.00018 || (0..3).any(|k| k != face && r.dot(axes[k]).abs() > widths[k]) {
+        if gap > PATCH_GAP || (0..3).any(|k| k != face && r.dot(axes[k]).abs() > widths[k]) {
             return;
         }
         let p = slab.offset + n * widths[face] + r - n * (gap * 0.5);
@@ -702,7 +796,7 @@ pub(crate) fn cap_disk(a: Path, b: Path, h: Touch) -> Option<Disk> {
     let d = gap - n * gap.dot(n);
     let distance = d.len();
     let r = ra.min(rb).min((ra + rb - distance) * 0.5);
-    if r < 1e-4 || (na + nb).len() * (r + distance) > 0.00018 {
+    if r < 1e-4 || (na + nb).len() * (r + distance) > PATCH_GAP {
         return None;
     }
     let along = if distance > 1e-8 {
@@ -728,7 +822,7 @@ pub(crate) fn cap_disk(a: Path, b: Path, h: Touch) -> Option<Disk> {
 /// Leave a tilted rim or an edge graze as a single witness.
 fn cap_patch(a: Path, b: Path, h: Touch) -> Option<[Touch; 4]> {
     let disk = cap_disk(a, b, h)?;
-    if disk.gap > 0.00018 {
+    if disk.gap > PATCH_GAP {
         return None;
     }
     let along = disk.along;
@@ -2193,6 +2287,41 @@ mod tests {
                 "{angle:e} {h:?}"
             );
             assert!((h.normal - n).len() < 1e-6);
+        }
+    }
+
+    #[test]
+    fn an_edge_supports_only_the_portion_inside_the_cap() {
+        let mut box_path = path(0., 0., 1.);
+        box_path.piece = Piece::cuboid(Vec3::ZERO, Vec3::X, Vec3::Y, Vec3::new(0.8, 1., 1.));
+        let corner = Vec3::new(0.8, 1., 1.);
+        let center = corner + Vec3::new(0., -0.8, 0.6) * 0.6;
+        for tilt in [0., 0.001] {
+            let n = Vec3::new(tilt, 0.6, 0.8).normalized();
+            let disk = Path {
+                piece: Piece::tapered(Vec3::ZERO, n, 0.4, 1., 1.),
+                center: center + n * 0.2,
+                ..box_path
+            };
+            for (a, b) in [(box_path, disk), (disk, box_path)] {
+                let h = check(sweep(a, b, 0.), 0., 0.);
+                assert_eq!(patch(a, b, h).count(), 1);
+                let mut points = wall_patch(a, b, h);
+                if tilt != 0. {
+                    // At the near corner the other rim stands 0.8 mm off the edge.
+                    assert_eq!(points.count(), 1);
+                    continue;
+                }
+                // Half the chord extends beyond the corner of the box.
+                for x in [0., 0.8] {
+                    let p = points.next().expect("flat chord endpoint");
+                    let at = Vec3::new(x, 1., 1.);
+                    assert!((a.center + p.arm_a - at).len() < 1e-7);
+                    assert!((b.center + p.arm_b - at).len() < 1e-7);
+                    assert!(p.penetration < 1e-7);
+                }
+                assert!(points.next().is_none());
+            }
         }
     }
 
