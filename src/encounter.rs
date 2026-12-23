@@ -605,7 +605,7 @@ impl Path {
 }
 
 // Match the ground solver's allowance for coplanar supports.
-const PATCH_GAP: f64 = 0.00018;
+pub(crate) const PATCH_GAP: f64 = 0.00018;
 
 /// A flat contact can support a moment across the common area. An edge
 /// graze or an isolated point must retain its original witness.
@@ -786,7 +786,7 @@ pub(crate) struct Disk {
     along: Vec3,
 }
 
-pub(crate) fn cap_disk(a: Path, b: Path, h: Touch) -> Option<Disk> {
+pub(crate) fn cap_disk(a: Path, b: Path, h: Touch, tolerance: f64) -> Option<Disk> {
     let face = |path: Path, n: Vec3| path.piece.rotated(path.spin, h.time).cap(n);
     let (u, ra, na) = face(a, h.normal)?;
     let (v, rb, nb) = face(b, h.normal * -1.)?;
@@ -796,7 +796,7 @@ pub(crate) fn cap_disk(a: Path, b: Path, h: Touch) -> Option<Disk> {
     let d = gap - n * gap.dot(n);
     let distance = d.len();
     let r = ra.min(rb).min((ra + rb - distance) * 0.5);
-    if r < 1e-4 || (na + nb).len() * (r + distance) > PATCH_GAP {
+    if r < 1e-4 || (na + nb).len() * (r + distance) > tolerance {
         return None;
     }
     let along = if distance > 1e-8 {
@@ -821,7 +821,7 @@ pub(crate) fn cap_disk(a: Path, b: Path, h: Touch) -> Option<Disk> {
 /// Inscribe a disk in the overlap and take four opposing contacts.
 /// Leave a tilted rim or an edge graze as a single witness.
 fn cap_patch(a: Path, b: Path, h: Touch) -> Option<[Touch; 4]> {
-    let disk = cap_disk(a, b, h)?;
+    let disk = cap_disk(a, b, h, PATCH_GAP)?;
     if disk.gap > PATCH_GAP {
         return None;
     }

@@ -185,6 +185,10 @@ Models 61 and 62 allow more faces in one group to carry extra pressure. Breakups
 
 Models 63 and 64 allow a fixed building edge to support a round cap along its clipped chord. This changes some ground breakups. All five command streams and all 57 contact groups remained identical.
 
+### Sideways motion during compression
+
+Models 65 and 66 transfer impulse along the moving contact line and follow a partly engaged cap as it turns. Oblique rendezvous can exchange spin over a finite pulse. The five recordings retain their original commands and all 57 contact groups.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through

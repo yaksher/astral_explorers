@@ -409,6 +409,63 @@ mod tests {
     }
 
     #[test]
+    fn t04_sliding_cap_transfers_spin_without_an_extra_couple() {
+        let ship = Craft::decode("KSP7 0 AaBaDa").unwrap();
+        let tank = Craft::decode("KSP7 0 Ba").unwrap();
+        let mut f = Flight::try_new(&ship).unwrap();
+        f.rendezvous_test(&tank, Approach::Closing).unwrap();
+        f.set_sas(false);
+        let span = f.collider(0).reach(Vec3::X) + f.collider(1).reach(Vec3::X * -1.);
+        f.debris[0].pos = f.pos + Vec3::X * (span + 0.001) + Vec3::Y * 0.04;
+        f.debris[0].vel = f.vel - Vec3::X * 1.9 + Vec3::Z * 0.8;
+        let mut glancing = f.clone();
+        glancing.debris[0].vel = glancing.debris[0].vel + Vec3::Z * 0.4;
+        glancing.time_warp_to(1., 1.);
+        assert!(glancing.compression.is_none() && glancing.last_collision.unwrap().impulse.x > 0.);
+        f.time_warp_to(1., 1.);
+        assert!(f.compression.is_some());
+        let mut fine = f.clone();
+        let mut free = f.clone();
+        free.compression = None;
+        let start = f.time;
+        f.step(CONTROL_DT);
+        assert!(f.compression.is_some() && f.debris[0].angular_velocity().len() > 0.02);
+        f.step_to(start + 3. * CONTROL_DT);
+        for i in 1..=768 {
+            fine.step_to(start + i as f64 * (CONTROL_DT / 256.));
+        }
+        let a = f.last_collision.unwrap();
+        let b = fine.last_collision.unwrap();
+        for w in [&f, &fine] {
+            assert_eq!(w.collision_count, 1);
+            assert!(w.compression.is_none() && w.relative_motion().unwrap().closing < 0.);
+        }
+        assert!(a.impulse.z < 0. && -a.impulse.z < 0.45 * a.impulse.x);
+        assert!((a.impulse - b.impulse).len() < 0.001 * b.impulse.len());
+        assert!((a.dissipated - b.dissipated).abs() < 0.001 * b.dissipated);
+        assert!(free.unopposed(f.time, None).is_none());
+        // Compare orbital and intrinsic angular momentum about the pair's
+        // mass centre. The unopposed run includes the same gravity field.
+        let balance = |w: &Flight| {
+            let d = &w.debris[0];
+            let reduced = (w.mass().recip() + d.mass().recip()).recip();
+            let v = d.vel - w.vel;
+            let left = w.angular_momentum();
+            let right = d.angular_momentum();
+            let angular = left + right + (d.pos - w.pos).cross(v) * reduced;
+            let energy = 0.5
+                * (reduced * v.dot(v)
+                    + w.collider(0).spin.dot(left)
+                    + w.collider(1).spin.dot(right));
+            (angular, energy)
+        };
+        let (initial, energy) = balance(&free);
+        let (final_turn, remaining) = balance(&f);
+        assert!((initial - final_turn).len() < 1e-4);
+        assert!((energy - remaining - a.dissipated).abs() < energy * 0.001);
+    }
+
+    #[test]
     fn t04_live_compression_and_interruption() {
         let target = Craft::decode("KSP7 0 AaBaDa").unwrap();
         let mut f = Flight::try_new(&target).unwrap();

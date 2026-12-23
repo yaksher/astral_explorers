@@ -34,6 +34,13 @@ impl ContactLoad {
 const OMEGA: f64 = 80.;
 const DAMPING_RATE: f64 = 8. * OMEGA;
 const RISE: f64 = 0.0005;
+const CRUISE: f64 = CONTROL_DT / 20.;
+// During a pulse the pressure integral can represent partial coverage.
+// Allow up to two millimetres of height change from a tilting cap.
+// First contact still has to produce a flat four-point patch.
+const MAX_RIM_RISE: f64 = 0.002;
+const CLEARANCE: f64 = 0.025;
+const ENTRY_SPIN: f64 = 0.02;
 pub(super) const STEP: f64 = CONTROL_DT / 64.;
 // The fastest local damping time is 0.25 ms. Large stacks can carry
 // axial waves for much longer than a nominal collision duration.
@@ -140,6 +147,7 @@ impl Compression {
                 arm_b: Vec3::ZERO,
                 penetration: 0.,
             },
+            MAX_RIM_RISE,
         )?;
         let n = disk.normal;
         let (center, gap, scale) = disk.pressure_center();
@@ -153,7 +161,12 @@ impl Compression {
         } else {
             center
         };
-        let arms = [arm, arm - (b.pos - a.pos)];
+        // Apply both forces on the same line at mid-step. A sliding
+        // pair changes its centre separation by half a step of relative
+        // motion by then. Contact acceleration is parallel to the force
+        // and contributes no extra moment about the pair.
+        let travel = (b.vel - a.vel) * (0.25 * h);
+        let arms = [arm + travel, arm - (b.pos - a.pos) - travel];
         if disk.radius < 0.05 || disk.gap < -0.015 || n.dot(self.normal) < 0.99999 {
             return None;
         }
@@ -174,7 +187,19 @@ impl Compression {
         // both ends of the substep. The moving frame may include a jet
         // ring or unpowered engines. Never silently omit a second support.
         for (i, body) in views.iter().enumerate() {
-            if body.rest || body.gear.moving() || body.spin.len() > 0.02 {
+            if body.rest || body.gear.moving() {
+                return None;
+            }
+            // Friction can turn the vehicle faster after capture. Limit
+            // tilt over a full cruise interval to the cap tolerance and
+            // leave half the clearance for motion of other fittings.
+            if body.spin.len() > ENTRY_SPIN
+                && (body.spin.cross(n).len() * CRUISE * disk.radius > encounter::PATCH_GAP
+                    || body.spin.len()
+                        * CRUISE
+                        * (arms[i].len() + body.hull.radius(body.props.center))
+                        > CLEARANCE * 0.5)
+            {
                 return None;
             }
             let axis = if i == 0 { n } else { n * -1. };
@@ -189,7 +214,7 @@ impl Compression {
                     body.props.center,
                     body.basis,
                 );
-                if (arms[i] - piece.support(axis)).dot(axis) < 0.025 {
+                if (arms[i] - piece.support(axis)).dot(axis) < CLEARANCE {
                     return None;
                 }
             }
@@ -276,6 +301,9 @@ impl Workspace {
             return false;
         }
         let [a, b] = c.ids.map(|id| world.collider(id));
+        if a.spin.len() > ENTRY_SPIN || b.spin.len() > ENTRY_SPIN {
+            return false;
+        }
         // With no ship in the pair, neither side has passed the
         // pilot's free-flight test. Keep atmosphere and terrain on
         // the general contact path.
@@ -298,9 +326,9 @@ impl Workspace {
                 .map(|id| world.ship(id).map(Flight::topology_revision)),
             stiffness: reduced * OMEGA * OMEGA,
             damper: reduced * DAMPING_RATE,
-            step_limit: CONTROL_DT / 20.,
+            step_limit: CRUISE,
             offset_rate: Vec3::ZERO,
-            cruise_step: CONTROL_DT / 20.,
+            cruise_step: CRUISE,
             stored: 0.,
         };
         if !pulse.eligible(world)
@@ -315,10 +343,11 @@ impl Workspace {
         let Some(face) = pulse.face(world, 0.) else {
             return false;
         };
-        // A displaced contact patch can set both vehicles spinning.
-        // Only gate the initial approach by slip. During compression
-        // the disk's overlap, tilt and clearance bound the motion.
-        if face.gap.abs() > 1e-6 || face.drift >= -CLOSING || face.slip_speed() > 0.02 {
+        // Keep the allowance for gentle rendezvous. For faster approaches
+        // admit slip and twist inside the friction cone. The coupled solve
+        // still limits the actual shear impulse and can keep sliding.
+        let slip_limit = (HARDWARE.grip * -face.drift).max(0.02);
+        if face.gap.abs() > 1e-6 || face.drift >= -CLOSING || face.slip_speed() > slip_limit {
             return false;
         }
         // The whole-vehicle damping scale can reverse the light
@@ -345,11 +374,12 @@ impl Workspace {
         let cap = if closing < RISE * DAMPING_RATE {
             CONTROL_DT / 40.
         } else {
-            CONTROL_DT / 20.
+            CRUISE
         };
-        // Limit lateral travel to 5 µm when offset moments nearly cancel.
-        // Turning about the common normal does not move the disk center.
-        pulse.cruise_step = (0.000005 / face.slip.len()).min(cap);
+        // Aim for 5 µm of lateral travel in a slow approach. At higher
+        // speeds let the measured compression error refine the step. The
+        // contact arms already include the mean lateral motion.
+        pulse.cruise_step = (0.000005 / face.slip.len()).clamp(STEP, cap);
         let event = Collision {
             time: world.time,
             bodies: c.ids,
@@ -928,6 +958,9 @@ impl Workspace {
             hit.dissipated += plan.loss + internal(old_left, left) + internal(old_right, right);
             if after.gap < 0. || (after.gap < 1e-6 && after.drift < 0.) {
                 trial.compression = Some(Compression {
+                    // Track the turning disk. Comparing every later pose
+                    // with the entry normal can release an engaged rim.
+                    normal: after.normal,
                     step_limit: next,
                     offset_rate: (after.offset - face.offset) * h.recip(),
                     stored: 0.5 * pulse.stiffness * after.gap.min(0.).powi(2),
