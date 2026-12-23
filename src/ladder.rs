@@ -241,7 +241,7 @@ fn t03_interior_load_and_rupture_at_actual_travel() {
             Vec3::ZERO,
             &loads(1000. * length),
             &mut [Impact::default(); 2],
-            1. / 960.,
+            (1. / 960.).into(),
             |_, _| {},
         );
         assert!(s.permanent > 0.0001);

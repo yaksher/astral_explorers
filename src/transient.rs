@@ -568,9 +568,11 @@ impl Structure {
         omega: Vec3,
         loads: &[Loads],
         tail: &mut [Impact],
-        dt: f64,
+        interval: super::ResponseInterval<'_>,
         mut cabin: impl FnMut(f64, f64),
     ) -> (Stress, f64) {
+        let super::ResponseInterval { dt, excursion } = interval;
+        let mut bounds = [0_f64; 2];
         let row = stages.len() - 1;
         let stack = &self.stacks[row];
         let fuel = &stages[row].loads;
@@ -600,7 +602,7 @@ impl Structure {
         let mut elapsed = 0.;
         // Resolve local pulses at 960 Hz. If a stiff fitting makes
         // the solve ill-conditioned, retry shorter before committing.
-        let mut step_size = 1. / 960.;
+        let mut step_size = super::RESPONSE_STEP;
         let nominal = (dt / step_size).ceil().max(1.);
         step_size = dt / nominal;
         'substeps: while elapsed < dt {
@@ -714,6 +716,20 @@ impl Structure {
             // the associated impulse. Never store returned work for a
             // later, unrelated impact.
             remaining = (remaining - work.max(0.)) * (1. - decay);
+            // Each midpoint segment is a quadratic Bezier curve.
+            // Its endpoints and its initial tangent control point
+            // bound the entire motion, including interior reversals.
+            if excursion.is_some() {
+                for i in 0..n {
+                    let delta = x[i] - self.pose[stack.members[i].id];
+                    let mid = delta + v[i] * (0.5 * h);
+                    let last = delta + (v[i] + a[i] * (0.5 * h)) * h;
+                    for p in [delta, mid, last] {
+                        bounds[0] = bounds[0].max(p.translation.dot(p.translation));
+                        bounds[1] = bounds[1].max(p.rotation.dot(p.rotation));
+                    }
+                }
+            }
             stress.damping_loss += step.commit(h, x, v, a);
             let mut g = 0_f64;
             for (i, p) in stack.members.iter().enumerate() {
@@ -742,6 +758,10 @@ impl Structure {
                 project(stack, masses, &relief, v, Deflection::default());
                 break;
             }
+        }
+        if let Some(out) = excursion {
+            out[0] += bounds[0].sqrt();
+            out[1] += bounds[1].sqrt();
         }
         stress.pulse_loss = (initial - remaining - stress.pulse_work).max(0.);
         if initial > 0. {

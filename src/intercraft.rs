@@ -89,6 +89,17 @@ impl ContactFeature {
 }
 
 impl View<'_> {
+    // One implicit midpoint step follows its chord plus
+    // t(1-t/dt) times half the initial minus final local rate.
+    // Measure both fields at the same body origin. A static
+    // reprojection of the pose cannot create velocity here.
+    fn flex_curve(&self, end: Field<'_>, slot: usize) -> (Vec3, Vec3) {
+        let p = self.props.center;
+        let drift = self.field.at(slot, p) - end.at(slot, p);
+        let turn = self.field.angular_rate(slot) - end.angular_rate(slot);
+        (self.basis.world(drift) * 0.5, self.basis.world(turn) * 0.5)
+    }
+
     fn internal(&self, slot: usize, arm: Vec3) -> Vec3 {
         self.basis.world(
             self.field
@@ -1242,6 +1253,7 @@ struct BodySweep {
     unloads: bool,
     // Upper bound on the instantaneous displacement of any surface.
     flex_jump: f64,
+    excursion: f64,
 }
 
 struct Proxy {
@@ -1249,6 +1261,7 @@ struct Proxy {
     sag: f64,
     feature: ContactFeature,
     swinging: bool,
+    vibrating: bool,
     slot: usize,
     center: Vec3,
     radius: f64,
@@ -1270,7 +1283,7 @@ impl Proxy {
         previous: &[Loaded],
         initial: impl FnOnce(Touch) -> Vec3,
     ) -> SweepPlan<'a> {
-        if self.swinging || other.swinging {
+        if self.swinging || other.swinging || self.vibrating || other.vibrating {
             return SweepPlan::Curved;
         }
         let mut sweep = UniformSweep::new(&self.path, &other.path);
@@ -1325,9 +1338,28 @@ impl Proxy {
     // Preserve the full neighbour band for resting constraints.
     #[inline]
     fn overlaps(&self, other: &Self, delta: Vec3, drift: Vec3, dt: f64, deviation: f64) -> bool {
-        let half = self.half + other.half;
         let margin =
             (self.rotation_speed + other.rotation_speed) * dt + encounter::SUPPORT_BAND + deviation;
+        self.bounds_overlap(other, delta, drift, dt, margin)
+    }
+
+    // For a pulse spanning multiple material steps use the bulk
+    // chord. The measured motion covers both the fitting and the
+    // shift of the local mass centre. Do not count the fitting's
+    // change of pose a second time as a rotation of the entire body.
+    fn envelope(&self, body: &View<'_>, sweep: &BodySweep, dt: f64) -> (Vec3, f64) {
+        if sweep.excursion == 0. {
+            return (self.path.velocity, self.rotation_speed * dt + self.sag);
+        }
+        let spin = body.spin.len() + 2. * sweep.bend.len();
+        let r = body.hull.radius(body.props.center);
+        let speed = spin * r + if self.swinging { gear::LINK_SPEED } else { 0. };
+        (body.vel - sweep.drift, speed * dt + 2. * sweep.excursion)
+    }
+
+    #[inline]
+    fn bounds_overlap(&self, other: &Self, delta: Vec3, drift: Vec3, dt: f64, margin: f64) -> bool {
+        let half = self.half + other.half;
         delta.x.abs() <= half.x + margin + drift.x.abs() * dt
             && delta.y.abs() <= half.y + margin + drift.y.abs() * dt
             && delta.z.abs() <= half.z + margin + drift.z.abs() * dt
@@ -1689,7 +1721,12 @@ impl Workspace {
         };
         // The bulk turn integrates with the starting inertia. A new
         // elastic pose changes inertia only after that turn is complete.
+        let vibrating = dt > 0.
+            && !projected
+            && new.coast.is_some()
+            && (old.field.mode().active() || new.field.mode().active());
         let free = if coast
+            && !vibrating
             && (static_flex
                 || old.props.inertia == new.props.inertia && old.hull.poses() == new.hull.poses())
         {
@@ -1707,6 +1744,12 @@ impl Workspace {
             Some(swing::FreeTurn::Asymmetric { speed, .. }) => (None, *speed),
             None => (None, bend.len()),
         };
+        let [shift, turn] = if !projected && dt > 0. && !new.rest && new.coast.is_some() {
+            new.hull.excursion
+        } else {
+            [0.; 2]
+        };
+        let mut excursion = shift;
         let mut flex_jump = 0_f64;
         let index = self.solids.len();
         let stroke = if dt > 0. && old.gear.requested() {
@@ -1721,6 +1764,13 @@ impl Workspace {
             let old_pose = old.hull.pose(s.slot);
             let final_pose = new.hull.pose(s.slot);
             let shape = old.hull.member_piece(s, old.gear);
+            if turn > 0. {
+                let (p, r) = shape.bounds();
+                let reach = (old_pose.point(p) - old.hull.member(s.slot).1).len()
+                    + r
+                    + if s.leg() { gear::LINK_SPEED * dt } else { 0. };
+                excursion = excursion.max(shift + reach * turn);
+            }
             let initial = if static_flex {
                 let (p, r) = shape.bounds();
                 let delta = (old_pose.point(p) - old.props.center) - (final_pose.point(p) - origin);
@@ -1785,12 +1835,19 @@ impl Workspace {
             // interior by at most |bend| * dt / 4. Skip the curved
             // path when all points stay within the numerical skin.
             let arm = distance + radius;
-            let sag = deviation * arm * dt * 0.25;
-            let radius = radius + deviation * distance * dt * 0.25;
+            let flex = if vibrating {
+                let (drift, turn) = old.flex_curve(new.field, s.slot);
+                (drift.len() + turn.len() * arm) * dt * 0.25
+            } else {
+                0.
+            };
+            let sag = deviation * arm * dt * 0.25 + flex;
+            let radius = radius + deviation * distance * dt * 0.25 + flex;
             self.solids.push(Proxy {
                 path,
                 sag,
                 swinging,
+                vibrating,
                 feature: old.contact_feature(index, s.slot),
                 slot: s.slot,
                 center: offset,
@@ -1804,6 +1861,7 @@ impl Workspace {
             bend,
             free,
             flex_jump,
+            excursion,
             projected,
             // A static elastic deflection disappears on the first
             // unloaded step, regardless of the length of that step.
@@ -1945,6 +2003,7 @@ impl Workspace {
             {
                 return Err(span);
             }
+            let excursion = self.sweeps[a].excursion + self.sweeps[b].excursion;
             let jump = self.sweeps[a].flex_jump + self.sweeps[b].flex_jump;
             // For constant acceleration the departure from the chord
             // is drift * t * (1 - t/dt), largest at the midpoint.
@@ -1977,6 +2036,23 @@ impl Workspace {
                     // either chord can peak before that hit, so keep
                     // its full bound even on a prefix of the trial.
                     let turn = x.sag + y.sag;
+                    const STEP: f64 = crate::craft::structure::RESPONSE_STEP;
+                    // A grid-aligned end and start + STEP can round to
+                    // adjacent clock values for the same material step.
+                    if excursion > 0. && (start.time + STEP).next_up() < end.time {
+                        let (u, h) = x.envelope(&av, turns[0], dt);
+                        let (w, k) = y.envelope(&bv, turns[1], dt);
+                        let margin = h + k + sag + encounter::SUPPORT_BAND;
+                        // Retry a potential crossing at material cadence.
+                        // An existing touch can absorb motion within its
+                        // normal position tolerance in the support solve.
+                        if x.bounds_overlap(y, delta, w - u, dt, margin)
+                            && (excursion > SLOP
+                                || encounter::support(x.path, y.path, encounter::TOL).is_none())
+                        {
+                            return Err(STEP);
+                        }
+                    }
                     if !x.overlaps(y, delta, v, earliest, sag + turn)
                         || sphere_window(delta, v, x.radius + y.radius + sag, earliest).is_none()
                     {
@@ -3062,7 +3138,7 @@ impl Workspace {
                 }
             } else {
                 let mut max_turn = CONTROL_DT;
-                let mut loaded_gear = false;
+                let mut track_material = false;
                 for &pair in &self.pairs {
                     for id in pair {
                         let view = world.collider(id);
@@ -3072,17 +3148,20 @@ impl Workspace {
                                 until = until.min(change);
                             }
                         }
-                        loaded_gear |= view.gear.under_load() && !view.rest;
+                        track_material |= !view.rest
+                            && (view.gear.under_load()
+                                || view.gear.moving()
+                                || view.field.mode().active() && view.coast.is_some());
                         let rate = view.spin.len();
                         if rate * max_turn > 0.12 {
                             max_turn = 0.12 / rate;
                         }
                     }
                 }
-                if loaded_gear {
-                    // Follow a loaded drive on a shared clock, including
-                    // after a first touch partway through a normal tick.
-                    const STEP: f64 = CONTROL_DT / 16.;
+                if track_material {
+                    // A foot and its frame must use the same clock even
+                    // when the first touch falls partway through a tick.
+                    const STEP: f64 = crate::craft::structure::RESPONSE_STEP;
                     let next = ((start / STEP + 1e-7).floor() + 1.) * STEP;
                     if next > start && next + 1e-9 < until {
                         until = next;

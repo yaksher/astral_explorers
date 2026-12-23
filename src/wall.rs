@@ -400,7 +400,7 @@ mod tests {
                 Vec3::ZERO,
                 &[Loads::default(); 5],
                 &mut tail,
-                1. / 960.,
+                (1. / 960.).into(),
                 |_, _| {},
             );
             let end = s.elastic_energy + s.damping_loss + s.plastic_energy + s.vibration_energy;

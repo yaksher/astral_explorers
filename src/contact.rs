@@ -273,6 +273,7 @@ pub(super) struct Hull {
     // Inertial change of the tracked point due to fuel leaving during
     // this sweep. A change of local fitting geometry does not move it.
     pub(super) fuel_shift: Vec3,
+    pub(super) excursion: [f64; 2],
     last_probe: Option<(f64, Recheck)>,
     poses: Vec<PartPose>,
     growth: f64,
@@ -288,6 +289,7 @@ reuse_clone!(Hull {
     last_push,
     onset,
     fuel_shift,
+    excursion,
     last_probe,
     poses,
     growth,
@@ -633,6 +635,7 @@ impl Hull {
             last_push: f64::NEG_INFINITY,
             onset: f64::NEG_INFINITY,
             fuel_shift: Vec3::ZERO,
+            excursion: [0.; 2],
             last_probe: None,
             poses: Vec::new(),
             growth: 0.,
@@ -896,6 +899,20 @@ impl Hull {
     pub(super) fn begin_motion(&mut self) {
         self.onset = f64::NEG_INFINITY;
         self.fuel_shift = Vec3::ZERO;
+        self.excursion = [0.; 2];
+    }
+
+    pub(super) fn response_interval(
+        &mut self,
+        dt: f64,
+        coast: impl FnOnce() -> bool,
+    ) -> crate::craft::structure::ResponseInterval<'_> {
+        let collect =
+            dt > crate::craft::structure::RESPONSE_STEP && self.damage.len() > 1 && coast();
+        crate::craft::structure::ResponseInterval {
+            dt,
+            excursion: collect.then_some(&mut self.excursion),
+        }
     }
 
     pub(super) fn onset(&self) -> f64 {

@@ -68,6 +68,7 @@ struct Shape<'a> {
     sweep: &'a BodySweep,
     gear: Gear,
     inv_dt: f64,
+    bend: Vec3,
 }
 
 impl<'a> Shape<'a> {
@@ -88,6 +89,7 @@ impl<'a> Shape<'a> {
             proxy,
             view,
             sweep,
+            bend: sweep.bend,
             gear,
             inv_dt: if dt > 0. { dt.recip() } else { 0. },
         }
@@ -116,10 +118,10 @@ impl<'a> Shape<'a> {
             Some(FreeTurn::Asymmetric { extra, .. }) => {
                 let [a, b, c] = *extra;
                 let u = t * self.inv_dt;
-                path.spin = path.spin + (self.sweep.bend + (a + (b + c * u) * u) * u) * (1. - u);
+                path.spin = path.spin + (self.bend + (a + (b + c * u) * u) * u) * (1. - u);
             }
-            None if self.sweep.bend != Vec3::ZERO => {
-                path.spin = path.spin + self.sweep.bend * (1. - t * self.inv_dt);
+            None if self.bend != Vec3::ZERO => {
+                path.spin = path.spin + self.bend * (1. - t * self.inv_dt);
             }
             _ => {}
         }
@@ -146,7 +148,7 @@ impl<'a> Shape<'a> {
             }
             Some(FreeTurn::Asymmetric { speed, accel, .. }) => (spin + speed, *accel),
             None => {
-                let bend = self.sweep.bend.len();
+                let bend = self.bend.len();
                 (spin + bend, 2. * bend * self.inv_dt)
             }
         };
@@ -171,13 +173,25 @@ impl<'a> Pair<'a> {
         dt: f64,
         [u, v]: [&'a BodySweep; 2],
     ) -> Self {
-        Self {
-            shapes: [
-                Shape::new(x, a, end, i, dt, u),
-                Shape::new(y, b, end, j, dt, v),
-            ],
-            drift: v.drift - u.drift,
+        let mut shapes = [
+            Shape::new(x, a, end, i, dt, u),
+            Shape::new(y, b, end, j, dt, v),
+        ];
+        let mut drift = v.drift - u.drift;
+        // Keep the per-fitting rates out of the ordinary proxy array.
+        // Fetch them only for cast candidates with moving material.
+        if x.vibrating || y.vibrating {
+            for (shape, (id, sign)) in shapes.iter_mut().zip([(i, -1.), (j, 1.)]) {
+                if shape.proxy.vibrating {
+                    let (shift, turn) = shape
+                        .view
+                        .flex_curve(end.collider(id).field, shape.proxy.slot);
+                    shape.bend = shape.bend + turn;
+                    drift = drift + shift * sign;
+                }
+            }
         }
+        Self { shapes, drift }
     }
 
     pub(super) fn at(&self, t: f64) -> [Path; 2] {
@@ -766,6 +780,66 @@ mod tests {
                     assert!(w.contacts.is_empty(), "spurious strike at {depth:e}");
                 }
             }
+        }
+    }
+
+    #[test]
+    fn t02_vibrating_stack_can_touch_and_withdraw_within_one_frame_step() {
+        let stack = Craft::decode("KSP7 0 BaBa").unwrap();
+        let tank = Craft::decode("KSP7 0 Ba").unwrap();
+        let gap = |f: &Flight| {
+            f.debris[0].pos.x
+                - f.pos.x
+                - f.collider(0).reach(Vec3::X)
+                - f.collider(1).reach(Vec3::X * -1.)
+        };
+        for detached in [false, true] {
+            let (a, b) = if detached {
+                (&tank, &stack)
+            } else {
+                (&stack, &tank)
+            };
+            let mut f = Flight::try_new(a).unwrap();
+            f.rendezvous_test(b, Approach::Formation).unwrap();
+            f.set_sas(false);
+            if detached {
+                f.debris[0].strike(Strike {
+                    slot: 0,
+                    arm: Vec3::ZERO,
+                    impulse: Vec3::X * -15000.,
+                    joules: 500.,
+                    work: 0.,
+                });
+            } else {
+                f.ground.pending[0].force = Vec3::Y * 15000.;
+                f.ground.pending[0].joules = 500.;
+                f.ground.transmitting = true;
+            }
+            // Give the two stacks the same bulk motion in either role.
+            f.debris[0].vel = f.vel + Vec3::X * 0.022;
+            f.debris[0].pos.x += 210e-6 - gap(&f);
+
+            // Unopposed motion has positive clearance at both ends of
+            // the fifth material step and overlap near its midpoint.
+            let h = crate::craft::structure::RESPONSE_STEP;
+            let mut w = Workspace::default();
+            let mut free = f.clone();
+            for _ in 0..4 {
+                free = *w.trial(&free, free.time + h, None);
+            }
+            assert!(gap(&free) > 1e-6);
+            assert!(gap(&w.trial(&free, free.time + h * 0.5, None)) < -1e-6);
+            assert!(gap(&w.trial(&free, free.time + h, None)) > 1e-6);
+
+            let mut clear = f.clone();
+            clear.debris[0].pos.x += 10e-6;
+            for scene in [&mut f, &mut clear] {
+                scene.step(CONTROL_DT);
+                assert_eq!(scene.time, CONTROL_DT);
+                assert!(!scene.encounters.limited && gap(scene) > 0.);
+            }
+            assert!(f.debris[0].vel.x - f.vel.x > 0.026);
+            assert!((clear.debris[0].vel.x - clear.vel.x - 0.022).abs() < 2e-6);
         }
     }
 

@@ -169,6 +169,10 @@ Models 53 and 54 require the penetration of a cap against a box to be supported 
 
 Models 55 and 56 carry a verified narrow gap into the endpoint constraint for a slow, loaded slider. Only additional compression from the shared solve can produce a reaction across that gap. The five command streams and 23 contact groups match model 53.
 
+### Contact during an internal vibration
+
+Models 57 and 58 include interior turns of a vibrating attachment on a coasting assembly. The five input streams and both controlled contact groups are unchanged. The two last Lune fragments (3 and 5) now produce 50 contact records instead of 16. The eight preceding fragment records retain their body pairs. Total dissipation across all lunar contacts went from 3,570,885 to 3,569,648 J. The flight settles at tick 1,289,306 with a touchdown speed of 1.500019 m/s and 48.01% fuel.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through

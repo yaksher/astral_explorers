@@ -51,7 +51,14 @@ impl Frame {
         self.transmitting || self.structure.vibrating()
     }
 
-    fn advance(&mut self, feed: &ReleasedFeed, omega: Vec3, loads: &mut [Loads], dt: f64) -> f64 {
+    fn advance(
+        &mut self,
+        feed: &ReleasedFeed,
+        omega: Vec3,
+        loads: &mut [Loads],
+        interval: crate::craft::structure::ResponseInterval<'_>,
+    ) -> f64 {
+        let dt = interval.dt;
         let stage = inventory(feed);
         let rows = std::slice::from_ref(&stage);
         if !self.transient() {
@@ -60,7 +67,7 @@ impl Frame {
         }
         let (stress, elapsed) =
             self.structure
-                .respond(rows, omega, loads, &mut self.pending, dt, |_, _| {});
+                .respond(rows, omega, loads, &mut self.pending, interval, |_, _| {});
         self.stress = stress;
         if self.transmitting {
             ground::transmit(&mut self.pending, &mut self.transmitting, loads, elapsed);
@@ -870,7 +877,8 @@ impl Debris {
                     &self.feed,
                     self.attitude.omega(self.props.inertia),
                     &mut self.attitude.parts,
-                    dt,
+                    self.hull
+                        .response_interval(dt, || transient && force == 0. && !old.in_air()),
                 );
                 changed = true;
                 seized = std::mem::take(&mut frame.stress.seized);

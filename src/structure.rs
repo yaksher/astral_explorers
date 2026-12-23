@@ -30,6 +30,24 @@ use wall::Walls;
 pub use wall::{WallBand, WallLoad};
 /// E-folding time of a localized contact impulse in the gameplay shell.
 pub(crate) const PULSE_TIME: f64 = 0.025;
+pub(crate) const RESPONSE_STEP: f64 = 1. / 960.;
+
+/// A free-flight sweep can need the interior of a multi-step pulse.
+/// The two bounds accumulate displacement in metres and turn in radians.
+pub(crate) struct ResponseInterval<'a> {
+    pub dt: f64,
+    pub excursion: Option<&'a mut [f64; 2]>,
+}
+
+#[cfg(test)]
+impl From<f64> for ResponseInterval<'_> {
+    fn from(dt: f64) -> Self {
+        Self {
+            dt,
+            excursion: None,
+        }
+    }
+}
 
 /// Remainder of one or more contact impulses at a single material
 /// member, about its own center. Keep the energy with the source on
@@ -1737,7 +1755,7 @@ mod tests {
                 Vec3::ZERO,
                 &[Loads::default(); 5],
                 &mut pulse,
-                0.003,
+                (0.003).into(),
                 |_, _| {},
             );
             assert_eq!(elapsed, 0.003);
@@ -1780,7 +1798,7 @@ mod tests {
             Vec3::ZERO,
             &loads,
             &mut [Impact::default(); 2],
-            0.015,
+            (0.015).into(),
             |_, _| {},
         );
         assert!(response.elastic_energy + response.vibration_energy < 1e-20);
