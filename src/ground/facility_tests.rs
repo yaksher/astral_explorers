@@ -36,6 +36,61 @@ fn t07_lander_sleeps_on_the_vab_roof_and_lifts_off_again() {
     assert!(at_pad(&f).y > parked.y + 0.1);
 }
 
+#[test]
+fn t07_only_the_loaded_roof_can_carry_a_short_slide() {
+    let mut f = Flight::try_new(&Craft::decode("KSP7 0 Aa").unwrap()).unwrap();
+    f.launch();
+    f.set_throttle(0.);
+    f.ground.release();
+    let roof = Vec3::new(-85., 45.125, -56.);
+    f.pos = site_world(roof + Vec3::Y * f.center_altitude(), 0.);
+    f.vel = f.body.surface_velocity(f.pos) - Vec3::Y * 0.05;
+    f.step(0.005);
+
+    // Restart 20 micrometres off the same roof, moving 10 mm along it
+    // in 1 ms. A fresh approach crosses the plane at about 250 µs.
+    let sweep = f.sweep(f.airframe.properties(&f.stages), None);
+    let down = f
+        .attitude
+        .basis
+        .local(f.body.rotation().carry(Vec3::Y * -1., f.time));
+    let height = sweep
+        .hull
+        .solids()
+        .iter()
+        .map(|s| {
+            let p = sweep
+                .hull
+                .member_piece(s, f.gear)
+                .deformed(sweep.hull.pose(s.slot));
+            (p.support(down) - sweep.center).dot(down)
+        })
+        .fold(0., f64::max);
+    let probe = |f: &Flight, speed: f64| {
+        let sweep = f.sweep(f.airframe.properties(&f.stages), None);
+        let sample = |t: f64| {
+            let mut a = f.arc();
+            a.time = t;
+            let v = Vec3::new(10., -speed, 0.);
+            a.local.r = site_world(roof + Vec3::Y * (height + 20e-6) + v * (t - f.time), t);
+            a.local.v = a.body.surface_velocity(a.local.r) + a.body.rotation().carry(v, t);
+            Ok(a)
+        };
+        let start = sample(f.time).unwrap();
+        let end = sample(f.time + 0.001).unwrap();
+        sweep
+            .building_event(start, end, &sample)
+            .unwrap()
+            .map(|(a, _)| a.time - start.time)
+    };
+    assert_eq!(probe(&f, 0.08), None);
+    let fast = probe(&f, 1600.).unwrap();
+    assert!((fast * 1600. - 20e-6).abs() < 1e-6, "{fast}");
+    f.ground.hulls[0].invalidate_contact();
+    let fresh = probe(&f, 0.08).unwrap();
+    assert!((fresh - 250e-6).abs() < 2e-6, "{fresh}");
+}
+
 fn fly_past_vab(z: f64) -> Flight {
     let mut f = Flight::try_new(&Craft::decode("KSP7 0 Aa").unwrap()).unwrap();
     f.launch();

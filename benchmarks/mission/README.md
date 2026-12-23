@@ -57,6 +57,14 @@ all 22 contact groups and the landing at tick 1,289,306. The model ID
 and checksum changed in each recording. See the [site impact checks](../../tracker/15.md#solid-space-center)
 for trajectories that deliberately hit buildings.
 
+### Sliding on the space center
+
+Models 9 and 10 keep track of the loaded building and vehicle shapes. The
+[sliding contact check](../../tracker/15.md#sliding-on-a-rotating-building)
+covers an impact that changes under this rule. The five flights above kept
+all 22 contact groups, command streams and landing tick 1,289,306.
+Only the model and checksum fields changed.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through

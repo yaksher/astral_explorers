@@ -5,6 +5,9 @@ use crate::encounter::{self, Path, Piece};
 use rotation::Basis;
 use std::sync::LazyLock;
 
+// Maximum extra inward travel before a supporting wall must react.
+const MAX_INWARD: f64 = 0.002;
+
 struct Block {
     path: Path,
     half: Vec3,
@@ -70,6 +73,7 @@ fn fixed_basis(basis: Basis, time: f64) -> Basis {
 }
 
 pub(in crate::flight) struct BuildingPoint {
+    pub pair: contact::BuildingPair,
     pub arm: Vec3,
     pub normal: Vec3,
     pub slot: usize,
@@ -103,7 +107,11 @@ impl Hull {
         }
         let local = site_position(pos, time);
         let axes = fixed_basis(basis, time);
-        for block in BLOCKS.iter().filter(|b| b.near(local, radius)) {
+        for (id, block) in BLOCKS
+            .iter()
+            .enumerate()
+            .filter(|(_, b)| b.near(local, radius))
+        {
             for (index, solid) in self.solids().iter().enumerate() {
                 if solid.leg() && gear == Gear::Missing {
                     continue;
@@ -118,6 +126,7 @@ impl Hull {
                 for p in encounter::patch(block.path, moving, hit) {
                     let arm = axes.local(p.arm_b);
                     out.push(BuildingPoint {
+                        pair: contact::BuildingPair::new(id, index),
                         arm,
                         normal: axes.local(p.normal),
                         slot: solid.slot,
@@ -160,10 +169,10 @@ impl Sweep<'_> {
         let alpha = self
             .torque
             .map_or(0., |t| t.len() * self.inertia.inverse.norm_bound());
-        let spin = start.body.angular_speed()
-            + self
-                .torque
-                .map_or(0., |_| self.attitude.omega(self.inertia).len() + dt * alpha);
+        let omega = self
+            .torque
+            .map_or(Vec3::ZERO, |_| self.attitude.omega(self.inertia));
+        let spin = start.body.angular_speed() + (omega.len() + dt * alpha);
         let hinge = if self.gear.moving() && self.torque.is_some() {
             gear::LINK_SPEED
         } else {
@@ -176,10 +185,22 @@ impl Sweep<'_> {
         let curvature =
             2. * (acceleration + self.radius * (spin * spin + alpha) + hinge * (4. + 2. * spin));
         let pad = travel + dt * reach + contact::SKIN;
+        // A new impulse can drive a briefly unloaded contact into a hard strike.
+        // Recast across any real gap at rebound speed, even on the same face.
+        let pressing = |hit: &encounter::Touch| {
+            let rotation = start.body.rotation();
+            let v = rotation.carry(relative(start), -start.time);
+            let w = axes.world(omega) - rotation.spin();
+            (v + w.cross(hit.arm_b)).dot(hit.normal) >= -contact::HULL_CUSHION
+        };
         let mut until = dt;
         let mut event = None;
-        for block in BLOCKS.iter().filter(|b| b.near(origin, range)) {
-            for solid in self.hull.solids() {
+        for (id, block) in BLOCKS
+            .iter()
+            .enumerate()
+            .filter(|(_, b)| b.near(origin, range))
+        {
+            for (index, solid) in self.hull.solids().iter().enumerate() {
                 if solid.leg() && self.gear == Gear::Missing {
                     continue;
                 }
@@ -187,6 +208,50 @@ impl Sweep<'_> {
                 let moving = path(origin, initial);
                 if !block.reaches(moving, pad) {
                     continue;
+                }
+                // Reconfirm a wall support on its own two shapes.
+                // Another face of the craft or a different block must
+                // still get a fresh continuous sweep.
+                if hinge == 0.
+                    && let Some(n) = self
+                        .hull
+                        .building_normal(start.time, contact::BuildingPair::new(id, index))
+                    && let Some((contact, gap)) =
+                        encounter::support(block.path, moving, contact::SKIN)
+                    && axes.world(n).dot(contact.normal) > 0.995
+                    && (gap <= encounter::TOL || pressing(&contact))
+                {
+                    let n = contact.normal;
+                    let pose = match self.torque {
+                        Some(torque) => self.attitude.pose_at(torque, self.inertia, dt),
+                        None => self.attitude.basis,
+                    };
+                    let last = self.hull.site_piece(
+                        solid,
+                        fixed_basis(pose, end.time),
+                        self.center,
+                        self.gear,
+                    );
+                    // Minimum support at each endpoint bounds every material
+                    // point along this fixed site plane, even if the closest
+                    // vertex changes. Subtract the curvature error between
+                    // them. Tiny gaps on a loaded slide can then be closed
+                    // by the support solve without retrying at each zero.
+                    let delta =
+                        finish - origin + (last.support(n * -1.) - initial.support(n * -1.));
+                    let Some(t) =
+                        encounter::chord_span(MAX_INWARD, MAX_INWARD + delta.dot(n), curvature, dt)
+                    else {
+                        continue;
+                    };
+                    if t >= until {
+                        continue;
+                    }
+                    if start.time + t > start.time {
+                        until = t;
+                        event = Some(Some(Boundary::Ground));
+                        continue;
+                    }
                 }
                 let invalid = std::cell::Cell::new(false);
                 let cast =
@@ -226,10 +291,10 @@ impl Sweep<'_> {
                         // through a wall. Keep the step positive and limit
                         // inward travel before applying the reaction.
                         let closing = -chord.dot(hit.normal) + self.radius * spin + hinge;
-                        if closing * until <= 0.002 {
+                        if closing * until <= MAX_INWARD {
                             continue;
                         }
-                        (0.002 / closing, Some(Boundary::Ground))
+                        (MAX_INWARD / closing, Some(Boundary::Ground))
                     }
                     encounter::Sweep::Hit(hit) => (hit.time, Some(Boundary::Ground)),
                     encounter::Sweep::Unresolved(t) => (t, None),

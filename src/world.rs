@@ -69,7 +69,7 @@ impl Default for World {
     fn default() -> Self {
         Self {
             parked: None,
-            files: Files::new("World/model7"),
+            files: Files::new("World/model9"),
             persistent: false,
         }
     }

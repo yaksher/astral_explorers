@@ -513,3 +513,31 @@ The [contact check](../../src/intercraft.rs) now includes rigid pairs if either 
 For a diagnostic comparison, use the old solver up to each first differing tick in both trace files. Clone the starting flight, then advance one control tick with each version. Alternate order for two warmups and 15 measured pairs with cloning outside the timer. Of 168 runs, 36 changed, including one duplicate across the two files. At all 35 distinct starting states the two versions reached the same time and produced the same fragment count. The summed median cost fell from 37.03 to 32.97 ms on M3 Max. Tick 449 itself went from 6.61 to 3.33 ms and from 562 to 277 casts. Both variants started the first impact 1.735 ms into the tick.
 
 These pileups are sensitive to integration step size. At release 90 tick 398 both versions started the first hit 3.616 ms into the tick. The sum of the hit records went from 3.52 to 3.18 MJ and bulk kinetic energy fell by 4.59 and 4.51 MJ respectively, using surface-relative translation and inertial spin. Hit records cover only intercraft impacts above the reporting threshold. Splitting the tick into 2 through 256 equal advances with `step_to` changed later contact order and loss in both versions. This is a performance and progress check. Energy convergence in sustained multi-body crushing remains open.
+
+## Sliding on a rotating building
+
+On `8c65e86`, the unpowered steered release at 115 reached 236.34 ms of
+physics thread CPU at tick 483. There were only ten intercraft
+casts on that tick. Counting calls to `encounter::articulated`
+inside `building_event` showed 42,553 building casts. A piece sliding on
+the tank platform opened tiny gaps and kept triggering a new impact
+within a fraction of a microsecond. The same pattern occurred at release
+105 and at 60 with one booster.
+
+A previous reaction carries over only on the same hull piece and block,
+at the same epoch, within the 0.18 mm contact skin, with a matching
+normal and no moving hinge. Across a positive gap a new high closing
+speed still requires a cast. For a supported slide, project both endpoints
+onto the wall normal and subtract the curvature bound in `chord_span`.
+Stop to solve pressure before another 2 mm of inward travel, as for
+an exact initial overlap. Tightening this to 0.5 mm cost 10.33 ms at 105.
+
+Run `cargo build --frozen --release --example wreck_perf`, then
+`target/release/examples/wreck_perf` with `--cpu --all` and
+`--cpu --scale 60`. On one M3 Max run, maxima for those three histories
+changed from 236.34, 13.45 and 10.13 ms to 4.24, 3.70 and 0.62 ms.
+The 168 histories took 21.87 s before and 21.38 s after. Repeat with
+`--trace` in place of `--cpu` to compare physical outcomes. Sustained
+contacts changed 16 histories. Six and eight boosters at 60 still
+peaked at 5.55 and 5.99 ms. These are per-tick physics thread timings,
+excluding graphics and other threads.

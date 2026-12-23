@@ -17,6 +17,7 @@ use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, TAU};
 // Include coplanar contacts across a foot, even on the smaller primary.
 pub(super) const SKIN: f64 = 0.00018;
 const FOOT_GRIP: f64 = 0.9;
+pub(super) const HULL_CUSHION: f64 = 2.;
 
 /// The profile solver uses an analytic sphere. Translate its center to match
 /// the height and tangent of the ground under this craft. This resolves a
@@ -849,6 +850,16 @@ impl Hull {
         self.last_push > start || self.onset > start
     }
 
+    pub(super) fn building_normal(&self, time: f64, pair: BuildingPair) -> Option<Vec3> {
+        if self.last_push != time {
+            return None;
+        }
+        self.points
+            .iter()
+            .find(|p| p.building == Some(pair) && (p.push > 0. || !p.separating))
+            .map(|p| p.normal)
+    }
+
     /// Use the manifold margin only to maintain a real, consecutive
     /// contact. Neither a close flyby nor a new shape can claim it.
     pub fn carrying_load(&self, time: f64, gap: f64) -> bool {
@@ -1114,9 +1125,10 @@ impl Hull {
         let ratio = previous.filter(|_| reuse).map_or(0., |last| dt / last.dt);
         let mut count = 0;
         let mut slow = true;
-        let mut add = |arm: Vec3, normal: Vec3, slot: usize, foot: bool, drive: Vec3| {
+        let mut add = |arm: Vec3, normal: Vec3, slot: usize, foot: bool, drive: Vec3, building| {
             let axis = motion.mode.axis(field.at(slot, arm + props.center));
             let mut next = motion.point(arm, normal, slot, foot, axis, drive);
+            next.building = building;
             if gear.moving() && foot {
                 // The return shoes slide outward. A locked foot
                 // would lever the vehicle over on its opposite leg.
@@ -1130,7 +1142,8 @@ impl Hull {
             if let Some(old) = self.points.get_mut(count) {
                 if reuse {
                     let delta = arm - old.arm;
-                    reuse = old.part == next.part
+                    reuse = old.building == next.building
+                        && old.part == next.part
                         && old.grip == next.grip
                         && normal.dot(old.normal) > 0.99999
                         && delta.dot(delta) < 0.00015_f64.powi(2);
@@ -1154,10 +1167,10 @@ impl Hull {
             props.center,
             gear,
             &self.poses,
-            |arm, n, feature, drive| add(arm, n, feature.part, feature.gear.is_some(), drive),
+            |arm, n, feature, drive| add(arm, n, feature.part, feature.gear.is_some(), drive, None),
         );
         for p in &buildings {
-            add(p.arm, p.normal, p.slot, p.leg, p.drive);
+            add(p.arm, p.normal, p.slot, p.leg, p.drive, Some(p.pair));
         }
         reuse &= slow && count == self.points.len() && count > 0;
         self.points.truncate(count);
@@ -1306,8 +1319,26 @@ impl Hull {
     }
 }
 
+// Indices in the immutable site and this hull. Topology changes
+// invalidate the contact manifold before either can be reused.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct BuildingPair {
+    block: u16,
+    solid: u16,
+}
+
+impl BuildingPair {
+    pub(super) fn new(block: usize, solid: usize) -> Self {
+        Self {
+            block: u16::try_from(block).expect("building index"),
+            solid: u16::try_from(solid).expect("vehicle solid index"),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy)]
 struct Point {
+    building: Option<BuildingPair>,
     drive: Vec3,
     axis: Vec3,
     part: usize,
@@ -1467,8 +1498,9 @@ impl Motion {
         let (n, t) = self.compliance(arm, normal, axis);
         let normal_mass = n.recip();
         let tangent_mass = t.recip();
-        let normal_limit = if foot { LAND_VERTICAL } else { 2. };
+        let normal_limit = if foot { LAND_VERTICAL } else { HULL_CUSHION };
         Point {
+            building: None,
             drive,
             axis,
             part,
