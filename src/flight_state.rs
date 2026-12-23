@@ -1,4 +1,4 @@
-//! KFS v5 checks the replayed boundary against the original writer.
+//! KFS v6 checks the replayed boundary against the original writer.
 //! A mismatch rejects the whole restore. No value here is injected into
 //! the simulation. Hidden state (including solver history) comes from KMR.
 use crate::view_bytes::Output;
@@ -207,6 +207,47 @@ pub(super) fn observed(run: &Run) -> Vec<u8> {
             f.engine_output(i),
         );
     }
+    // Companions are independently powered hulls, with their own stores
+    // and reference frames. The extra EVA body is checked below.
+    let peers = if f.eva().is_some() {
+        0
+    } else {
+        f.ships().skip(1).count()
+    };
+    out.count(peers);
+    for ship in f.ships().skip(1).take(peers) {
+        dynamics(
+            &mut out,
+            ship.sample(),
+            ship.coast_epoch(),
+            ship.right(),
+            ship.direction(),
+            ship.angular_momentum(),
+        );
+        out.byte(ship.status as u8);
+        out.0.extend(ship.topology_revision().to_le_bytes());
+        frame(
+            &mut out,
+            ship.gear(),
+            ship.mass(),
+            ship.pending_work(),
+            Some(ship.stress),
+            ship.part_poses(),
+            ship.impact_damage(),
+        );
+        let parts = &ship.display_group().instances;
+        out.count(parts.len());
+        for (i, p) in parts.iter().enumerate() {
+            out.number(ship.part_charge(i));
+            part(
+                &mut out,
+                p.part.spec().code,
+                ship.part_heat(i),
+                ship.propellants(i),
+                ship.engine_output(i),
+            );
+        }
+    }
     out.count(f.debris().len());
     for d in f.debris() {
         let [right, nose, _] = d.basis();
@@ -218,6 +259,7 @@ pub(super) fn observed(run: &Run) -> Vec<u8> {
             nose,
             d.angular_momentum(),
         );
+        out.number(d.born_at());
         out.byte(d.parked() as u8);
         out.byte(u8::from(
             f.target().is_some_and(|other| std::ptr::eq(d, other)),

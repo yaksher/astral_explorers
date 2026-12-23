@@ -162,6 +162,16 @@ impl Run {
             timing: Timing::default(),
         }
     }
+    // Input, programs and a private warp deadline belong to the previous
+    // cockpit. Fleet edits never release the menu suspension themselves.
+    pub(crate) fn reset_pilot(&mut self) {
+        self.computer = Computer::default();
+        self.warp = Warp::REALTIME;
+        self.stop = None;
+        self.paused = false;
+        self.sticks = Sticks::default();
+    }
+
     pub fn warp(&self) -> Warp {
         self.warp
     }
@@ -453,6 +463,9 @@ impl Run {
     }
 
     pub fn running(&self) -> bool {
+        if !self.sim.companions.is_empty() {
+            return !self.paused();
+        }
         !self.paused()
             && (self.sim.status != Status::Pad
                 || self.sim.eva().is_some()

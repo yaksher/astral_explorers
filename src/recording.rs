@@ -1,4 +1,4 @@
-//! KMR v4. Reconstruct a flight from the two designs, launch conditions
+//! KMR v5. Reconstruct a flight from the two designs, launch conditions
 //! and the exact commands consumed by the 60 Hz writer. A tick can span a
 //! fractional stop or a long warp. There is no presentation clock here.
 //!
@@ -13,10 +13,12 @@ use crate::{
 use std::{fmt, time::Duration};
 
 mod command;
+mod world;
+pub use world::{Edit, Vessel, cull_indices};
 #[cfg(test)]
 mod tests;
 
-const TAG: &[u8; 4] = b"KMR\x04";
+const TAG: &[u8; 4] = b"KMR\x05";
 const UNITS: &[u8; 12] = b"m |kg|s |rad";
 const RATE: u32 = 60;
 // Increment both for shared physics or control changes.
@@ -97,6 +99,7 @@ pub struct Recording {
 pub struct Session {
     run: Run,
     log: Result<Recording>,
+    vessels: Vec<Vessel>,
 }
 
 impl Session {
@@ -104,6 +107,7 @@ impl Session {
         let run = start.run(&craft)?;
         Ok(Self {
             run,
+            vessels: vec![Vessel::default()],
             log: Ok(Recording {
                 craft,
                 start,
@@ -122,6 +126,7 @@ impl Session {
         Self {
             run,
             log: Err(Error::Unrecorded),
+            vessels: vec![Vessel::default()],
         }
     }
 
@@ -181,6 +186,9 @@ fn bytes(out: &mut Vec<u8>, data: &[u8]) {
 #[derive(Clone)]
 struct Reader<'a>(&'a [u8]);
 impl<'a> Reader<'a> {
+    fn is_edit(&self) -> bool {
+        self.0.first().is_some_and(|&tag| tag >= world::FIRST_EDIT)
+    }
     fn take(&mut self, n: usize) -> Result<&'a [u8]> {
         let (first, rest) = self.0.split_at_checked(n).ok_or(Error::Format)?;
         self.0 = rest;
@@ -345,7 +353,11 @@ impl Recording {
                 return Err(Error::Order);
             }
             earliest = at;
-            command::decode(&mut r)?;
+            if r.is_edit() {
+                Edit::decode(&mut r)?;
+            } else {
+                command::decode(&mut r)?;
+            }
         }
         Ok(Self {
             craft,
@@ -359,6 +371,7 @@ impl Recording {
         let mut player = Playback {
             run: self.start.run(&self.craft).map_err(|_| Error::Design)?,
             remaining: Reader(&self.edges),
+            vessels: vec![Vessel::default()],
             tape: self,
             next: None,
             tick: 0,
@@ -389,6 +402,7 @@ impl Recording {
         }
         Ok(Session {
             run: player.run,
+            vessels: player.vessels,
             log: Ok(self),
         })
     }
@@ -399,6 +413,7 @@ impl Recording {
 #[derive(Clone)]
 pub struct Playback<'a> {
     run: Run,
+    vessels: Vec<Vessel>,
     remaining: Reader<'a>,
     tape: &'a Recording,
     next: Option<u32>,
@@ -421,6 +436,7 @@ impl Playback<'_> {
         let consumed = read - usize::from(self.next.is_some()) * size_of::<u32>();
         Session {
             run: self.run.clone(),
+            vessels: self.vessels.clone(),
             log: Ok(Recording {
                 craft: self.tape.craft.clone(),
                 start: self.tape.start.clone(),
@@ -438,7 +454,17 @@ impl Playback<'_> {
             if self.next != Some(self.tick) {
                 return Ok(());
             }
-            self.run.command(command::decode(&mut self.remaining)?);
+            if self.remaining.is_edit() {
+                Edit::decode(&mut self.remaining)?
+                    .apply(&mut self.run, &mut self.vessels)
+                    .map_err(|_| Error::Command)?;
+            } else {
+                let cmd = command::decode(&mut self.remaining)?;
+                if self.vessels.is_empty() {
+                    return Err(Error::Command);
+                }
+                self.run.command(cmd);
+            }
             self.next = None;
         }
     }

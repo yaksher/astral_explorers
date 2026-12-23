@@ -1,4 +1,4 @@
-# KMR v4 flight recordings
+# KMR v5 flight recordings
 
 A recording holds the initial designs and the command stream consumed
 by one 60 Hz [pilot](../../src/pilot.rs). It contains no camera, display
@@ -19,7 +19,7 @@ padding. The whole file is limited to 64 MiB.
 
 | Field | Type | Content |
 |---|---|---|
-| Magic and version | 4 bytes | ASCII KMR followed by byte 4 |
+| Magic and version | 4 bytes | ASCII KMR followed by byte 5 |
 | Units | 12 bytes | ASCII `m \|kg\|s \|rad` |
 | Rate, model | 2 × u32 | 60 Hz. Model 3 for native parts only, model 4 when either vehicle uses imported hardware. Model 4 accounts for the higher yield strengths of imported connections. |
 | Part catalogue | u32 | IEEE CRC-32 of the stock manifest bytes loaded at launch, XOR with the CRC-32 of the local manifest when either vehicle uses imported hardware |
@@ -61,6 +61,15 @@ changes use the same inertial axes as the simulation.
 | 21 | Terrain | Complete TER v2 blob with its ordered excavations |
 | 22 | Pilot program | u64 expected topology revision and UTF-8 source blob up to 8,192 bytes |
 | 23–26 | Board, exit for EVA, brake suit, grip or release rail | None |
+| 27 | Name the initial vessel | Printable ASCII title blob, 1–48 bytes |
+| 28 | Launch into the current world | Title blob, KSP7 design blob, u32 model, u32 catalogue stamp, u8 orbit body (255 for pad), boarding flag |
+| 29–31 | Select craft, delete craft, delete debris | u32 index in the corresponding list |
+| 32 | Cull debris | u32 count to keep, oldest-first flag |
+
+Fleet changes after naming require a suspended world. Selection exchanges
+the chosen slot with the first. Deletion keeps the remaining order. An
+empty roster retains terrain, time and debris until the next launch.
+Each new design checks its own catalogue and model before replay.
 
 Start 6 places a pilot on the access arm when the design has an eligible
 command pod. The walk uses control ticks while mission time stays at zero.
