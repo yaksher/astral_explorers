@@ -503,3 +503,13 @@ Compare release builds at `083d194` and this change on the M3 Max using [the thr
 | 60 steered | 4 | 829 | 7,756 | 3,580 |
 
 The 90 steered case ran the same 76 trials and 1,711 casts. Its median peak fell from 5.179 to 4.941 ms. Five repeats ranged from 4.934 to 5.043 ms. The full 168-case sweep took 18.44 s of thread CPU, down from 20.36 s. All tick digests matched for `--trace --all` and `--trace --scale 60`. These are CPU times for simulation alone.
+
+## A projected ground contact that falls short
+
+Run `cargo run --locked --release --example wreck_perf -- --cpu 105` on macOS. On the powered, steered run at `1a0f113`, tick 449 predicted 102 early contacts on two fragments (body IDs 4 and 6). The lower body was still pushing against the surface. Its ground correction at the end of a long trial need not be present at the same rate on a short prefix. Replaying to a predicted contact could still leave a gap. Repeatedly extrapolating across the same change in support drove the tick to 189 trials.
+
+The [contact check](../../src/intercraft.rs) now includes rigid pairs if either the long trial or the replay received a ground correction. If all predicted contacts fail the existing one-micrometre plane check in the first sixteenth of a sweep, and the replay still carries a ground load, allow one shorter chord. Grow it to twice the accepted prefix with a 1 µs minimum when that fits below the normal minimum chord. Sweep all candidates on that chord. No work cap, dropped time or wider collision skin.
+
+For a diagnostic comparison, use the old solver up to each first differing tick in both trace files. Clone the starting flight, then advance one control tick with each version. Alternate order for two warmups and 15 measured pairs with cloning outside the timer. Of 168 runs, 36 changed, including one duplicate across the two files. At all 35 distinct starting states the two versions reached the same time and produced the same fragment count. The summed median cost fell from 37.03 to 32.97 ms on M3 Max. Tick 449 itself went from 6.61 to 3.33 ms and from 562 to 277 casts. Both variants started the first impact 1.735 ms into the tick.
+
+These pileups are sensitive to integration step size. At release 90 tick 398 both versions started the first hit 3.616 ms into the tick. The sum of the hit records went from 3.52 to 3.18 MJ and bulk kinetic energy fell by 4.59 and 4.51 MJ respectively, using surface-relative translation and inertial spin. Hit records cover only intercraft impacts above the reporting threshold. Splitting the tick into 2 through 256 equal advances with `step_to` changed later contact order and loss in both versions. This is a performance and progress check. Energy convergence in sustained multi-body crushing remains open.

@@ -532,13 +532,11 @@ impl Constraint {
         }
     }
 
-    // Flex after an ignition or cut can pull a fitting back sooner
-    // than its interpolated displacement. When the predicted plane
-    // still separates the shapes, recast from this exact time before
-    // spending an impulse. A rigid pair needs no second support query.
-    fn reached(&self, world: &Flight) -> bool {
-        let [a, b] = self.ids.map(|id| world.collider(id));
-        if a.hull.poses().is_empty() && b.hull.poses().is_empty() {
+    // Flex or a ground correction can move a fitting away from the
+    // predicted plane. Recast from the exact pose before spending an
+    // impulse. Ground corrections apply even to two rigid bodies.
+    fn reached(&self, [a, b]: [View<'_>; 2], projected: bool) -> bool {
+        if !projected && a.hull.poses().is_empty() && b.hull.poses().is_empty() {
             return true;
         }
         let [x, y] = self.features;
@@ -1176,6 +1174,7 @@ struct BodySweep {
     free: Option<swing::FreeTurn>,
     drift: Vec3,
     ground: f64,
+    projected: bool,
     unloads: bool,
     // Upper bound on the instantaneous displacement of any surface.
     flex_jump: f64,
@@ -1720,6 +1719,7 @@ impl Workspace {
             free,
             flex_jump,
             ground: new.hull.onset(),
+            projected,
             // A static elastic deflection disappears on the first
             // unloaded step, regardless of the length of that step.
             unloads: !old.hull.poses().is_empty()
@@ -2898,6 +2898,7 @@ impl Workspace {
                 }
             }
             let mut next_phase = Phase::Free;
+            let mut recast_ground = false;
             if self.pairs.is_empty() {
                 if local
                     || !self
@@ -2985,7 +2986,19 @@ impl Workspace {
                                     self.contacts.clear();
                                 } else if world.debris.len() == count {
                                     until = world.time;
-                                    self.contacts.retain(|c| c.reached(world));
+                                    self.contacts.retain(|c| {
+                                        let pair = c.ids.map(|id| world.collider(id));
+                                        let pushed =
+                                            pair.iter().any(|v| v.hull.pushed_since(start));
+                                        let projected = pushed
+                                            || c.ids.iter().any(|&i| self.sweeps[i].projected);
+                                        if c.reached(pair, projected) {
+                                            return true;
+                                        }
+                                        recast_ground |= pushed && t < dt / 16.;
+                                        false
+                                    });
+                                    recast_ground &= self.contacts.is_empty();
                                 }
                             }
                             if !self.contacts.is_empty() && world.debris.len() == count {
@@ -3019,8 +3032,16 @@ impl Workspace {
             // feature may appear to cross thousands of times as the
             // accelerated path peels away from that chord.
             let advanced = world.time - start;
-            limit = if advanced < SHORT_IMPACT && !self.pairs.is_empty() {
-                (advanced * 4.).max((0.25 * limit).clamp(CONTROL_DT / 96., CONTROL_DT / 12.))
+            // A rolling support may change edges halfway along a chord.
+            // If the replay still bears on the ground but misses a very
+            // early predicted hit, even the usual minimum chord can span
+            // that change again. Grow from the confirmed prefix instead.
+            // All pairs are swept again with the original contact skin.
+            const MIN_CHORD: f64 = CONTROL_DT / 96.;
+            limit = if recast_ground && advanced * 2. < MIN_CHORD {
+                (advanced * 2.).max(FLEX_INTERVAL)
+            } else if advanced < SHORT_IMPACT && !self.pairs.is_empty() {
+                (advanced * 4.).max((0.25 * limit).clamp(MIN_CHORD, CONTROL_DT / 12.))
             } else {
                 2.
             };
