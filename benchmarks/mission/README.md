@@ -137,6 +137,10 @@ Models 37 and 38 [isolate small residual speeds](../../tracker/20.md#pressure-be
 
 Models 39 and 40 use the [folded rail thickness](../../tracker/21.md#radial-separators-after-failure) on all contact surfaces. Compared with `7e919dc`, all five recordings differ only in model, catalogue stamp and checksum. The 22 contact groups match.
 
+### A spinning booster against the hangar
+
+Models 41 and 42 refine the [support interval on a wall](../../tracker/23.md#a-spinning-booster-against-the-hangar) during fast rotation. All five command streams and the 22 contact groups match `1f92b12`.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through

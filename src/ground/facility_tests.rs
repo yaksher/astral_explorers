@@ -66,7 +66,7 @@ fn t07_only_the_loaded_roof_can_carry_a_short_slide() {
             (p.support(down) - sweep.center).dot(down)
         })
         .fold(0., f64::max);
-    let probe = |f: &Flight, speed: f64, gap: f64| {
+    let span = |f: &Flight, speed: f64, gap: f64, duration: f64| {
         let sweep = f.sweep(f.airframe.properties(&f.stages), Some(Vec3::ZERO));
         let sample = |t: f64| {
             let mut a = f.arc();
@@ -77,12 +77,13 @@ fn t07_only_the_loaded_roof_can_carry_a_short_slide() {
             Ok(a)
         };
         let start = sample(f.time).unwrap();
-        let end = sample(f.time + 0.001).unwrap();
+        let end = sample(f.time + duration).unwrap();
         sweep
             .building_event(start, end, &sample)
             .unwrap()
             .map(|(a, _)| a.time - start.time)
     };
+    let probe = |f: &Flight, speed, gap| span(f, speed, gap, 0.001);
     assert_eq!(probe(&f, 0.08, 20e-6), None);
     let fast = probe(&f, 1600., 20e-6).unwrap();
     assert!((fast * 1600. - 20e-6).abs() < 1e-6, "{fast}");
@@ -97,6 +98,12 @@ fn t07_only_the_loaded_roof_can_carry_a_short_slide() {
     let inertia = f.airframe.properties(&f.stages).inertia.body;
     f.attitude.momentum = basis.world(inertia.apply(basis.local(up * 20.)));
     assert_eq!(probe(&f, 0.08, 0.), None);
+    // A whole frame of tangential spin used to allow less than 0.1 ms
+    // per step. A shorter chord can certify much more of the slide.
+    let slow = span(&f, 0.08, 0., CONTROL_DT).unwrap_or(CONTROL_DT);
+    assert!(slow > 0.0005, "{slow}");
+    let fast = span(&f, 1600., 0., CONTROL_DT).unwrap();
+    assert!((0.0019..=0.002001).contains(&(fast * 1600.)), "{fast}");
     let strike = probe(&f, 1600., 0.).unwrap();
     assert!((0.0019..=0.002001).contains(&(strike * 1600.)), "{strike}");
 }

@@ -241,7 +241,8 @@ impl Sweep<'_> {
             return Ok(None);
         }
         let relative = |arc: Arc| arc.local.v - arc.body.surface_velocity(arc.local.r);
-        let travel = dt * (relative(start).len().max(relative(end).len()) + 20. * dt);
+        let speed = relative(start).len().max(relative(end).len()) + 20. * dt;
+        let travel = dt * speed;
         let range = self.radius + travel + contact::SKIN;
         let Some(origin) = local_position(start.body, start.local.r, start.time, range) else {
             return Ok(None);
@@ -271,7 +272,7 @@ impl Sweep<'_> {
         let reach = self.radius * spin + hinge + acceleration * dt;
         let curvature =
             2. * (acceleration + self.radius * (spin * spin + alpha) + hinge * (4. + 2. * spin));
-        let pad = travel + dt * reach + contact::SKIN;
+
         // A new impulse can drive a briefly unloaded contact into a hard strike.
         // Recast across any real gap at rebound speed, even on the same face.
         let pressing = |hit: &encounter::Touch| {
@@ -283,7 +284,17 @@ impl Sweep<'_> {
         let mut until = dt;
         let mut event = None;
         let (offset, half) = self.hull.enclosure(axes, self.center);
-        for (id, block) in blocks {
+        // Test a loaded block first so its support interval also limits
+        // the broad phase for the surrounding buildings. This search
+        // only returns an epoch. The manifold still visits the baked
+        // site order and retains every simultaneous witness.
+        let prior = self.hull.first_wall(start.time);
+        for (id, block) in prior
+            .into_iter()
+            .map(|i| (i, &SITE.blocks[i]))
+            .chain(blocks.filter(|(i, _)| Some(*i) != prior))
+        {
+            let pad = speed * until + until * reach + contact::SKIN;
             if !block.overlaps(origin - block.path.center + offset, half, pad) {
                 continue;
             }
@@ -297,24 +308,45 @@ impl Sweep<'_> {
                     continue;
                 }
                 let wall_span = |n: Vec3| {
-                    let pose = match self.torque {
-                        Some(torque) => self.attitude.pose_at(torque, self.inertia, dt),
-                        None => self.attitude.basis,
+                    let chord_limit = |arc: Arc, finish: Vec3| {
+                        let dt = arc.time - start.time;
+                        let pose = match self.torque {
+                            Some(torque) => self.attitude.pose_at(torque, self.inertia, dt),
+                            None => self.attitude.basis,
+                        };
+                        let last = self.hull.site_piece(
+                            solid,
+                            fixed_basis(pose, arc.time),
+                            self.center,
+                            self.gear,
+                        );
+                        // Minimum support at each endpoint bounds every material
+                        // point along this fixed site plane, even if the closest
+                        // vertex changes. Subtract the curvature error between
+                        // them. Tiny gaps on a loaded slide can then be closed
+                        // by the support solve without retrying at each zero.
+                        let delta =
+                            finish - origin + (last.support(n * -1.) - initial.support(n * -1.));
+                        encounter::chord_span(MAX_INWARD, MAX_INWARD + delta.dot(n), curvature, dt)
                     };
-                    let last = self.hull.site_piece(
-                        solid,
-                        fixed_basis(pose, end.time),
-                        self.center,
-                        self.gear,
-                    );
-                    // Minimum support at each endpoint bounds every material
-                    // point along this fixed site plane, even if the closest
-                    // vertex changes. Subtract the curvature error between
-                    // them. Tiny gaps on a loaded slide can then be closed
-                    // by the support solve without retrying at each zero.
-                    let delta =
-                        finish - origin + (last.support(n * -1.) - initial.support(n * -1.));
-                    encounter::chord_span(MAX_INWARD, MAX_INWARD + delta.dot(n), curvature, dt)
+                    let first = chord_limit(end, finish)?;
+                    // On a fast spin the curvature allowance for a full frame can
+                    // swamp the true approach speed. Check the same wall plane
+                    // on a prefix with at most a quarter of the inward allowance
+                    // as chord error. Both certified spans start at this pose.
+                    let h = (2. * MAX_INWARD / curvature).sqrt();
+                    if first < h && h < dt {
+                        let time = start.time + h;
+                        if time > start.time
+                            && time < end.time
+                            && let Ok(mid) = sample(time)
+                        {
+                            let p = site_position(mid.local.r, mid.time);
+                            let refined = chord_limit(mid, p).unwrap_or(mid.time - start.time);
+                            return Some(first.max(refined));
+                        }
+                    }
+                    Some(first)
                 };
                 // Reconfirm a wall support on its own two shapes.
                 // Another face of the craft or a different block must

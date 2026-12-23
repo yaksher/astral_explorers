@@ -902,6 +902,19 @@ impl Hull {
         self.last_push > start || self.onset > start
     }
 
+    /// A hint for sweep order only. The new poses and support plane
+    /// still have to pass the full contact checks.
+    pub(super) fn first_wall(&self, time: f64) -> Option<usize> {
+        if self.last_push != time {
+            return None;
+        }
+        self.points.iter().find_map(|p| {
+            p.building
+                .filter(|_| p.push > 0. || !p.separating)
+                .map(|c| usize::from(c.block))
+        })
+    }
+
     pub(super) fn building_normal(&self, time: f64, pair: BuildingPair) -> Option<Vec3> {
         if self.last_push != time {
             return None;
