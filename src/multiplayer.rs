@@ -415,6 +415,10 @@ impl Session {
                 let Some(slot) = self.owned(id, serial) else {
                     return false;
                 };
+                // The chosen hull may have crashed since the roster was drawn.
+                if self.world().ship(slot).unwrap().status == Status::Crashed {
+                    return false;
+                }
                 self.assign(id, slot);
             }
             Input::Delete(serial) => {
@@ -668,6 +672,22 @@ mod tests {
         let mut request = order(s, id, Command::Pause);
         request.input = input;
         s.submit(id, request)
+    }
+
+    #[test]
+    fn t10_pilot_refuses_a_ship_that_crashed_after_selection() {
+        let mut s = start(2);
+        assert!(issue(&mut s, 1, Input::Launch(Box::default(), Site::Apron)));
+        assert!(issue(&mut s, 1, Input::Return));
+        let mut request = order(&s, 1, Command::Pause);
+        request.input = Input::Pilot(1);
+        let before = s.brief(1).unwrap();
+        s.run.sim.ship_mut(1).unwrap().status = Status::Crashed;
+        assert!(!s.submit(1, request));
+        assert_eq!(s.brief(1).unwrap().seen.lease, before.seen.lease);
+        assert!(s.seats[1].in_bay);
+        assert_eq!(s.seats[1].ship, 2);
+        assert!(issue(&mut s, 1, Input::Pilot(2)));
     }
 
     #[test]
