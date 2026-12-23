@@ -1,10 +1,12 @@
 # Astral Explorers
 
-**Explore seven planets and nine moons.** Build a vehicle in a 3D hangar and fly from Vale. The native macOS app uses Rust, AppKit and Metal. An experimental [LAN flight](#fly-together-on-a-lan) lets two to four pilots bring their own ships.
+**Explore seven planets and nine moons.** Build a vehicle in a 3D hangar and fly from Vale or start in orbit around any planet or moon. The native macOS app uses Rust, AppKit and Metal. An experimental [LAN flight](#fly-together-on-a-lan) lets two to four pilots bring their own ships.
 
 ## Explore the system
 
 Run `cargo run --release` on macOS with Rust and the Apple command-line development tools. To build a double-clickable application, run `make app` and open `target/Astral Explorers.app`.
+
+For a quick look, select **Jets**, then press **Shift+I** or right-click **Orbit**. Pick a destination to start in a circular orbit with the pilot off. The first stage fires immediately, so check the staging list if you bring your own vehicle. **I** alone keeps the 100 km Vale shortcut.
 
 Press **M** for the map and choose **System** to see the planets around Solis. Use **[** and **]** to visit each world in orbital order, or right-click a world and choose **Focus View**. **Show Moons** zooms out to include a planet’s satellites. **C** returns to your craft.
 
@@ -338,7 +340,7 @@ For a 3D snapshot of the suspension course, run `cargo run -- --capture target/r
 
 For a [portable single-frame replay](benchmarks/frame/FORMAT.md), set `ASTRAL_EXPLORERS_RECORD_FRAME=target/scene.kfr` on a capture. Add `ASTRAL_EXPLORERS_PANEL=1` for 3456 × 2234. Recreate the image with `target/release/astral-explorers --replay-frame target/scene.kfr target/replay.png`. The record includes final terrain, poses and UI. Use the same build for image comparisons.
 
-Capture the system with `target/release/astral-explorers --capture target/system.png map 0 --focus-body system`. Substitute a world name for `system` to center it. Use `target/release/astral-explorers --capture target/azure.png orbit azure 1` for a view from orbit.
+Capture the system with `target/release/astral-explorers --capture target/system.png map 0 --focus-body system`. Substitute a world name for `system` to center it. Use `target/release/astral-explorers --capture target/azure.png orbit azure 1` for a view from orbit or `target/release/astral-explorers --capture target/orbits.png bay --orbits` for the destination picker.
 
 Run `cargo run --release -- --mission` to fly without a window. To render a single Metal frame, use `target/release/astral-explorers --capture target/transfer.png map 1500` after a release build. To compare a direct impact with a planned flyby, use `target/release/astral-explorers --capture target/flyby.png map 2000 --node 2400 15 0 0 --focus-body lune`. For a fast atmospheric return use `target/release/astral-explorers --capture target/entry.png entry 52`. This starts a single Aster at 65 km over Vale with 3,600 m/s eastward and 1,250 m/s downward airspeed. The [architecture](ARCHITECTURE.md), [coordinates](design/coordinates.md), [simulation rules](design/simulation.md), [validation plan](design/validation.md) and [work plan](WORK_PLAN.md) describe longer-term targets.
 

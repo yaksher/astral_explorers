@@ -9,6 +9,7 @@ mod floating;
 mod gizmo;
 mod legs;
 mod network;
+mod orbits;
 pub(crate) use network::Connection;
 mod loads;
 use gizmo::Tool;
@@ -115,6 +116,7 @@ pub struct Editor {
     legs: Option<Box<legs::Preview>>,
     rendezvous: rendezvous::Setup,
     network: network::Setup,
+    orbit_page: Option<usize>,
     selected: Option<usize>,
     grip: Option<Grip>,
     part_window: Option<config::Window>,
@@ -152,6 +154,7 @@ impl Default for Editor {
             legs: None,
             rendezvous: rendezvous::Setup::default(),
             network: network::Setup::default(),
+            orbit_page: None,
             selected: None,
             grip: None,
             part_window: None,
@@ -185,6 +188,7 @@ impl Editor {
         self.welding = None;
         self.wind = None;
         self.legs = None;
+        self.orbit_page = None;
         self.loads = None;
     }
     fn changed(&mut self, report: Report, selected: Option<usize>) {
@@ -902,13 +906,16 @@ impl Editor {
                 self.history(j == 0);
             }
         }
-        let start = files - 174.;
-        let test = |g: &mut Canvas, i: f32, label: &str| {
-            self.notice.is_none() && key(g, rect(start + 57. * i, 11., 54., 40.), label, false)
-        };
-        let clicked = test(g, 0., "P   Track");
-        let splash = test(g, 1., "O   Sea");
-        let orbit = test(g, 2., "I   Orbit");
+        let button = |i: f32| rect(files - 174. + 57. * i, 11., 54., 40.);
+        let visible = self.notice.is_none();
+        let enabled = idle && !self.craft.is_empty();
+        let clicked = visible && key(g, button(0.), "P   Track", false);
+        let splash = visible && key(g, button(1.), "O   Sea", false);
+        let orbit = visible && key(g, button(2.), "I   Orbit", false);
+        let over_orbit = visible && enabled && g.over(button(2.));
+        if over_orbit {
+            orbits::hint(g, button(2.));
+        }
         if let Some((text, t)) = self.notice {
             let width = files - plate.right() - 54.;
             let size = 14. * (width / crate::platform::measure(text, 14., BOLD)).min(1.);
@@ -922,7 +929,6 @@ impl Editor {
             );
             self.notice = (t > g.i.dt).then_some((text, t - g.i.dt));
         }
-        let enabled = idle && !self.craft.is_empty();
         let (a, b, label) = if !enabled {
             (0x3c454cff, 0x30373eff, STEEL)
         } else if g.over(launch) {
@@ -952,6 +958,12 @@ impl Editor {
             Some(Destination::Track)
         } else if enabled && (splash || g.hit(b'O')) {
             Some(Destination::Flight(Departure::Splash))
+        } else if enabled
+            && (g.hit(b'I') && g.i.keys[crate::platform::SHIFT] != 0
+                || over_orbit && g.i.right_pressed)
+        {
+            self.open_orbits();
+            None
         } else if enabled && (orbit || g.hit(b'I')) {
             Some(Destination::Flight(Departure::Orbit(Body::Vale)))
         } else if enabled && (g.clicked(launch) || g.hit(13)) {
@@ -1078,6 +1090,9 @@ impl Editor {
         }
         if self.network.open {
             return self.draw_network(g, time);
+        }
+        if let Some(page) = self.orbit_page {
+            return self.draw_orbits(g, time, page);
         }
         if ready && self.part_window.is_none() && (g.hit(b'/') || g.clicked(network::button())) {
             if let Err(reason) = self.report.stages() {

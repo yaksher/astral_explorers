@@ -279,6 +279,7 @@ fn main() -> Result<(), &'static str> {
                         game.editor.capture_category(&name)?;
                     }
                     "--jets" => game.editor.load_jets(),
+                    "--orbits" => game.editor.open_orbits(),
                     "--legs" | "--blocked-legs" => {
                         if option == "--blocked-legs" {
                             let craft = astral_explorers::craft::Craft::decode(include_str!(
@@ -314,7 +315,7 @@ fn main() -> Result<(), &'static str> {
                     }
                     _ => {
                         return Err(
-                            "Expected --category, --welds, --loads, --wind, --jets, --legs, --blocked-legs or --rendezvous",
+                            "Expected --category, --orbits, --welds, --loads, --wind, --jets, --legs, --blocked-legs or --rendezvous",
                         );
                     }
                 }
