@@ -181,17 +181,22 @@ impl Feature {
         if self.radius == 0. {
             return self.at;
         }
-        let p = origin + self.at;
+        self.rim(origin, self.at, frame.axis, || frame.right)
+    }
+
+    #[inline]
+    fn rim(&self, origin: Vec3, at: Vec3, axis: Vec3, fallback: impl FnOnce() -> Vec3) -> Vec3 {
+        let p = origin + at;
         // The double cross removes axial cancellation error before a
         // nearly level ring's tiny projected offset is normalized.
-        let radial = frame.axis.cross(p.cross(frame.axis));
+        let radial = axis.cross(p.cross(axis));
         let len = radial.len();
         let dir = if len < 1e-8 {
-            frame.right
+            fallback()
         } else {
             radial * (-1. / len)
         };
-        self.at + dir * self.radius
+        at + dir * self.radius
     }
 }
 
@@ -928,12 +933,32 @@ impl Hull {
         let origin = basis.local(pos - patch.offset) - center;
         let mut nearest = f64::INFINITY;
         let leg_pose = gear.pose();
+        let mut ring = (usize::MAX, Vec3::ZERO);
         for feature in &self.shape.features {
-            if feature.gear.is_some() && gear == Gear::Missing {
-                continue;
+            let i = feature.part;
+            let mut at = feature.at;
+            if let Some(leg) = feature.gear {
+                if gear == Gear::Missing {
+                    continue;
+                }
+                at = at + leg.shift(self.shape.frames[i], leg_pose);
             }
-            let (feature, frame) = self.shape.posed(feature, &self.poses, leg_pose);
-            let p = origin + feature.nearest(origin, &frame);
+            let pose = self.poses.get(i);
+            if let Some(m) = pose {
+                at = m.point(at);
+            }
+            // A point needs no orientation. Only rotate the common axis once
+            // per part, and its transverse reference on an axial approach.
+            if feature.radius != 0. {
+                let frame = &self.shape.frames[i];
+                if ring.0 != i {
+                    ring = (i, pose.map_or(frame.axis, |m| m.direction(frame.axis)));
+                }
+                at = feature.rim(origin, at, ring.1, || {
+                    pose.map_or(frame.right, |m| m.direction(frame.right))
+                });
+            }
+            let p = origin + at;
             nearest = nearest.min(p.dot(p));
         }
         nearest.sqrt() - patch.body.radius()

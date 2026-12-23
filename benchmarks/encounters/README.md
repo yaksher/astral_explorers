@@ -731,3 +731,11 @@ to 15.439 s. Treat this as a localized gain. The complete `--trace`
 and `--energy` reports were byte-identical. Run
 `cargo test --frozen --lib oblique_box` to change just the dimensions
 of the box in a cached wall contact, in both argument orders.
+
+## Ground clearance on deformed parts
+
+Compare the release `wreck_perf` example to `1f1dc8a` on the same M3 Max. In a scratch build, counting calls across `--scale 60`, `90`, `100` and `115` found 1,660,965 terrain clearance queries. Only 144 used an undeformed hull. Point sites accounted for 18.12 million of 27.12 million visits. The [clearance loop](../../src/contact.rs) now transforms a point without orienting a frame. Consecutive rims on the same part share the transformed axis. Only a nearly axial query needs the fallback direction. The leg shift still precedes the deformation. Every call starts from the current pose, with no storage added to cloned hulls.
+
+Run `--cpu --scale 60`, `--cpu 90` and `--cpu 100` for each build, reversing order on alternate rounds. Across eight rounds the median sum for these 32 histories went from 4,415 to 4,299 ms. The median peak at release 100 with powered steering fell from 4.592 to 4.476 ms, at release 90 from 4.277 to 4.194 ms. The largest single CPU observation on the new build was 4.892 ms.
+
+Run `--all` and `--scale 60` separately with each of `--cpu`, `--trace` and `--energy`. Across all 168 histories, one pass took 15.141 s thread CPU against 15.620 s previously. Maximum CPU and wall times were both 4.426 ms. The traces and energy files matched byte for byte. These are headless measurements, subject to scheduling and clock variation. The number of friction and support iterations was unchanged.
