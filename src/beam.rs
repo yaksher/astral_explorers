@@ -1,7 +1,7 @@
 //! Short, staged thermal pulses. Predict visibility in the emitter's
 //! translating frame. Only the accepted part of a lit interval enters
 //! the ordinary heat balance, including when a contact shortens a step.
-use super::{Flight, Vec3, intercraft::placed};
+use super::{Body, Flight, Status, Vec3, ground, intercraft::placed};
 use crate::encounter::Piece;
 
 const RANGE: f64 = 500.;
@@ -35,7 +35,8 @@ impl Ray {
 }
 
 pub(super) struct Surface {
-    target: Target,
+    // Clamps and static structures stop light without taking damage.
+    target: Option<Target>,
     piece: Piece,
     center: Vec3,
     vel: Vec3,
@@ -97,7 +98,7 @@ impl Cast<'_> {
             far = far.min(bound);
         }
         (
-            first,
+            first.flatten(),
             near,
             first.is_none() || far.is_finite() && far <= next,
         )
@@ -214,11 +215,33 @@ impl Flight {
         })
     }
 
-    fn screens(&self, source: Target, ray: Ray, dt: f64, out: &mut Vec<Surface>) {
+    fn cast<'a>(&self, source: Target, ray: Ray, dt: f64, out: &'a mut Vec<Surface>) -> Cast<'a> {
         let ship = self.ship(source.body).unwrap();
         let offset = ray.offset.len();
         let turn = ray.spin.len();
         out.clear();
+        let mut screen = |target, piece: Piece, center: Vec3, vel: Vec3, spin: Vec3| {
+            let (r, size) = piece.bounds();
+            let arm = r.len() + size;
+            let speed = vel.len();
+            // At an intersection range cannot exceed the distance
+            // between centers plus both arms and relative travel.
+            let range = RANGE.min(center.len() + arm + offset + speed * dt);
+            let rate = speed + turn * (offset + range) + spin.len() * arm;
+            let p = center + r - ray.offset;
+            let along = p.dot(ray.axis).clamp(0., RANGE);
+            let radial = p - ray.axis * along;
+            if radial.dot(radial) <= (size + rate * dt).powi(2) {
+                out.push(Surface {
+                    target,
+                    piece,
+                    center,
+                    vel,
+                    spin,
+                    speed: rate,
+                });
+            }
+        };
         for body in 0..self.body_count() {
             let b = self.collider(body);
             if b.body != ship.body {
@@ -227,13 +250,15 @@ impl Flight {
             let center = b.pos - ship.pos;
             let vel = b.vel - ship.vel;
             let speed = vel.len();
-            let radius = b.hull.radius(b.props.center);
+            // A waiting vehicle can still carry hardware that drops on
+            // ignition. Its model origin belongs to the full pad assembly.
+            let waiting = self.ship(body).filter(|s| s.status == Status::Pad);
+            let origin = waiting.map_or(b.props.center, |s| s.geometry(b.props).1);
+            let radius = b.hull.radius(origin);
             let reach = radius + offset + speed * dt;
             if center.dot(center) > (RANGE + reach).powi(2) {
                 continue;
             }
-            let spin = b.spin.len();
-            let distance = center.len();
             for solid in b.hull.solids() {
                 let slot = solid.slot;
                 let target = Target {
@@ -246,30 +271,36 @@ impl Flight {
                 let piece = placed(
                     b.hull.member_piece(solid, b.gear),
                     b.hull.pose(slot),
-                    b.props.center,
+                    origin,
                     b.basis,
                 );
-                let (r, size) = piece.bounds();
-                let arm = r.len() + size;
-                // At an intersection range cannot exceed the distance
-                // between centers plus both arms and relative travel.
-                let range = RANGE.min(distance + arm + offset + speed * dt);
-                let rate = speed + turn * (offset + range) + spin * arm;
-                let p = center + r - ray.offset;
-                let along = p.dot(ray.axis).clamp(0., RANGE);
-                let radial = p - ray.axis * along;
-                if radial.dot(radial) > (size + rate * dt).powi(2) {
-                    continue;
-                }
-                out.push(Surface {
-                    target,
+                screen(
+                    waiting.is_none().then_some(target),
                     piece,
                     center,
                     vel,
-                    spin: b.spin,
-                    speed: rate,
-                });
+                    b.spin,
+                );
             }
+        }
+        if ship.body == Body::Vale {
+            let deck = ground::site_world(Vec3::ZERO, self.time);
+            let center = deck - ship.pos;
+            let vel = Body::Vale.surface_velocity(deck) - ship.vel;
+            let rotation = Body::Vale.rotation();
+            let spin = rotation.spin();
+            // In deck axes the emitter's center moves by at most the
+            // relative translation plus rotation of its initial arm.
+            let reach = RANGE + offset + (vel.len() + spin.len() * center.len()) * dt;
+            for block in ground::site_solids(ship.pos, self.time, reach) {
+                let piece = block.transform(|p| rotation.carry(p, self.time));
+                screen(None, piece, center, vel, spin);
+            }
+        }
+        Cast {
+            ray,
+            surfaces: out,
+            length: RANGE,
         }
     }
 
@@ -294,15 +325,9 @@ impl Flight {
                     body,
                     member: e.member,
                 };
-                self.screens(source, ray, end - self.time, &mut surfaces);
-                let cast = Cast {
-                    ray,
-                    surfaces: &surfaces,
-                    length: RANGE,
-                };
+                let cast = self.cast(source, ray, end - self.time, &mut surfaces);
                 let (hit, dt) = cast.interval(end - self.time);
                 end = end.min((self.time + dt).max(self.time.next_up()));
-                self.ship_mut(body).unwrap().emitters[i].distance = cast.visible(0.5 * dt, 0.).1;
                 if let Some(target) = hit {
                     if let Some(ship) = self.ship_mut(target.body) {
                         ship.thermal.illuminate(target.member, watts);
@@ -319,23 +344,36 @@ impl Flight {
     }
 
     pub(super) fn end_light(&mut self) {
-        self.finish_pulse();
-        for ship in &mut self.companions {
-            ship.finish_pulse();
+        // The trial may have been shortened by a collision or another
+        // light. Clip the displayed line against the accepted poses.
+        let mut surfaces = std::mem::take(&mut self.contacts.beam_surfaces);
+        for body in 0..=self.companions.len() {
+            let ship = self.ship_mut(body).unwrap();
+            ship.thermal.clear_light();
+            if ship.emitters.is_empty() {
+                continue;
+            }
+            let mut emitters = std::mem::take(&mut ship.emitters);
+            emitters.retain_mut(|e| {
+                if e.until <= self.time {
+                    return false;
+                }
+                let Some((ray, _)) = self.ship(body).unwrap().muzzle(e.member) else {
+                    return false;
+                };
+                let source = Target {
+                    body,
+                    member: e.member,
+                };
+                e.distance = self.cast(source, ray, 0., &mut surfaces).visible(0., 0.).1;
+                true
+            });
+            self.ship_mut(body).unwrap().emitters = emitters;
         }
+        self.contacts.beam_surfaces = surfaces;
         for d in &mut self.debris {
             d.thermal.clear_light();
         }
-    }
-
-    fn finish_pulse(&mut self) {
-        self.thermal.clear_light();
-        if self.emitters.is_empty() {
-            return;
-        }
-        let mut emitters = std::mem::take(&mut self.emitters);
-        emitters.retain(|e| e.until > self.time && self.muzzle(e.member).is_some());
-        self.emitters = emitters;
     }
 }
 
@@ -356,7 +394,7 @@ mod tests {
         };
         let mut surfaces = [
             Surface {
-                target: Target { body: 0, member: 0 },
+                target: Some(Target { body: 0, member: 0 }),
                 piece: Piece::tapered(Vec3::ZERO, Vec3::Y, 1., 1., 1.),
                 center: Vec3::Z * 10.,
                 vel: Vec3::ZERO,
@@ -364,7 +402,7 @@ mod tests {
                 speed: 0.,
             },
             Surface {
-                target: Target { body: 1, member: 0 },
+                target: Some(Target { body: 1, member: 0 }),
                 piece: Piece::cuboid(Vec3::ZERO, Vec3::X, Vec3::Y, Vec3::new(0.1, 1., 0.1)),
                 center: Vec3::Z * 5. - Vec3::X * 0.5,
                 vel: Vec3::X,
@@ -407,6 +445,102 @@ mod tests {
         assert!((t - 0.1_f64.acos() / std::f64::consts::PI).abs() < 5e-7);
     }
 
+    #[test]
+    fn t06_beam_meets_the_rotating_hangar() {
+        use crate::flight::ground::site_world;
+        // Cast across the middle of the hall at two longitudes, then
+        // raise both ends above the roof. The west face is at x = -107.
+        let mut f = Flight::try_new(&Craft::decode("KSP7 0 Pa").unwrap()).unwrap();
+        f.launch();
+        let mut receiver = f.clone();
+        let rotation = Body::Vale.rotation();
+        for time in [0., 5200.] {
+            let ray = Ray {
+                offset: Vec3::ZERO,
+                axis: rotation.carry(Vec3::X, time),
+                spin: rotation.spin(),
+            };
+            for y in [25., 60.] {
+                let set = |s: &mut Flight, x| {
+                    s.time = time;
+                    s.pos = site_world(Vec3::new(x, y, -56.), time);
+                    s.vel = Body::Vale.surface_velocity(s.pos);
+                    s.attitude.basis.right = ray.axis;
+                    s.attitude.basis.nose = rotation.carry(Vec3::Y, time);
+                };
+                set(&mut f, -130.);
+                set(&mut receiver, -40.);
+                f.companions.push(receiver);
+                let mut screens = Vec::new();
+                let cast = f.cast(Target { body: 0, member: 0 }, ray, CONTROL_DT, &mut screens);
+                let (hit, dt) = cast.interval(CONTROL_DT);
+                let distance = cast.visible(0., 0.).1;
+                assert_eq!(dt, CONTROL_DT);
+                if y < 40. {
+                    assert_eq!(hit, None);
+                    assert!((distance - 23.).abs() < 1e-7);
+                } else {
+                    assert_eq!(hit, Some(Target { body: 1, member: 0 }));
+                    assert!((distance - 89.375).abs() < 1e-7);
+                }
+                receiver = f.companions.pop().unwrap();
+            }
+        }
+    }
+
+    #[test]
+    fn t06_beam_heats_a_restrained_burn_after_ignition() {
+        let mut craft = Craft::decode("KSP7 0 AaBa").unwrap();
+        craft
+            .attach(Part::from_code(b'Z'.into()).unwrap(), 1, 90, 0, 1)
+            .unwrap();
+        let mut f = Flight::try_new(&craft).unwrap();
+        f.launch();
+        assert!(f.stage());
+        let (ray, _) = f.muzzle(f.emitters[0].member).unwrap();
+        let receiver = Flight::try_new(&Craft::decode("KSP7 0 PaBaDa").unwrap()).unwrap();
+        let v = receiver.collider(0);
+        let probe = receiver.pos + v.basis.world(v.hull.member(0).1 - v.props.center);
+        f.ground.release();
+        f.pos = probe - ray.offset - ray.axis * 18.;
+        f.vel = Body::Vale.surface_velocity(f.pos);
+        f.companions.push(receiver);
+        let mut waiting = f.clone();
+        waiting.step(CONTROL_DT);
+        assert_eq!(waiting.companions[0].status, Status::Pad);
+        assert_eq!(waiting.companions[0].part_heat(0).unwrap().kelvin, 288.);
+        let at = Body::Vale.rotation().carry(probe, CONTROL_DT);
+        let hit = waiting.beams().next().unwrap().end;
+        assert!(((hit - at).len() - 0.625).abs() < 0.002);
+        let target = &mut f.companions[0];
+        target.set_throttle(0.05);
+        target.launch();
+        let mass = target.mass();
+        let mut hot = f.clone();
+        f.step(CONTROL_DT);
+        let target = &f.companions[0];
+        assert!(target.grounded() && target.mass() < mass);
+        assert!(target.part_heat(0).unwrap().kelvin > 330.);
+
+        // Starting just below the limit puts the loss of control inside
+        // the first interval. The motor can spend only that much fuel.
+        hot.companions[0].thermal.seed(
+            0,
+            crate::thermal::PartHeat {
+                kelvin: 1096.,
+                damage: 0.,
+            },
+        );
+        hot.step(CONTROL_DT);
+        let failed = &hot.companions[0];
+        assert!(failed.overheated(0) && failed.status == Status::Crashed);
+        assert_eq!(failed.time, hot.time);
+        assert!((failed.part_heat(0).unwrap().kelvin - 1100.).abs() < 1e-5);
+        assert!((0.001..0.002).contains(&hot.time));
+        let fuel = (mass - target.mass()) * (hot.time / CONTROL_DT);
+        assert!(((mass - failed.mass()) - fuel).abs() < 1e-9);
+    }
+
     fn orbit() -> Flight {
         let mut craft = Craft::decode("KSP7 0 AaBa").unwrap();
         craft
@@ -430,6 +564,9 @@ mod tests {
         tank.vel = f.vel;
         f.debris.push(tank.clone());
         let mut clear = f.clone();
+        // Approach by one metre. The displayed line should still end
+        // on the tank after the step, not halfway through its travel.
+        clear.debris[0].vel = clear.debris[0].vel - r.axis * 60.;
         tank.pos = f.pos + r.offset + r.axis * 8. - Vec3::Z * (2.5 * 2.65);
         tank.vel = tank.vel + Vec3::Z * (5. * 2.65 / CONTROL_DT);
         f.debris.push(tank);
@@ -437,6 +574,8 @@ mod tests {
         f.step(CONTROL_DT);
         let rise = |ship: &Flight, id: usize| ship.debris[id].part_heat(0).unwrap().kelvin - 288.;
         let full = rise(&clear, 0);
+        let gap = (clear.beams().next().unwrap().end - clear.debris[0].pos).len();
+        assert!((gap - 1.325).abs() < 0.002);
         let behind = rise(&f, 0);
         let screen = rise(&f, 1);
         assert!(full > 0. && (behind / full - 0.8).abs() < 1e-4);

@@ -1907,7 +1907,7 @@ impl Flight {
             Status::Crashed => self.ground.stationary().is_some(),
         }
     }
-    fn rest_on_pad(&mut self, target: f64, pulse: &Pulse) {
+    fn rest_on_pad(&mut self, target: f64, pulse: &Pulse) -> bool {
         let until = if pulse.flow > 0. {
             target.min(self.time + CONTROL_DT.min(pulse.duration))
         } else {
@@ -1915,11 +1915,35 @@ impl Flight {
         };
         let e = self.circuit(Some(&pulse.outputs));
         let until = until.min(self.time + e.limit(until - self.time));
+        // A lit engine can hold a rocket against the stand. Resolve
+        // a heat limit against the same fuel and power as the motor.
+        // Commit the old row before depletion can prune it, then
+        // isolate failed parts only after debiting the accepted burn.
+        let (until, burned) = if self.thermal.active() {
+            let row = self.stages.len() - 1;
+            let trial = self.thermal.predict(
+                row,
+                self.stages[row].loads.iter().copied(),
+                crate::thermal::Exposure {
+                    density: air_density(self.body, self.center_altitude()),
+                    watts: &[],
+                },
+                self.time..until,
+            );
+            (trial.end, self.thermal.commit(trial))
+        } else {
+            (until, 0)
+        };
         self.spend(e, 0., until - self.time);
         self.crew.advance(VALE_G / G0, until - self.time);
         self.consume(pulse, until - self.time);
         self.time = until;
         self.seat_on_pad();
+        if burned != 0 {
+            self.apply_failures(burned);
+            self.record_failures(burned);
+        }
+        burned != 0
     }
     /// One entry for each body pair that began an impact in the latest
     /// advance. Read this on the simulation writer before the next step.
@@ -2123,7 +2147,12 @@ impl Flight {
                 && force * axis.y
                     <= mass * (VALE_G - Body::Vale.angular_speed().powi(2) * VALE_RADIUS)
             {
-                self.rest_on_pad(target, &pulse);
+                if self.rest_on_pad(target, &pulse)
+                    && ((!lost && self.status == Status::Crashed)
+                        || self.layout.routing.ruptures(self.stages.len() - 1).count() > burning)
+                {
+                    break;
+                }
                 continue;
             }
             let props = self.airframe.properties(&self.stages);

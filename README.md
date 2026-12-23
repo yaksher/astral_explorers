@@ -123,7 +123,7 @@ The Kite itself leaves the ship. A bare 16 kg Kite moves at about 500 m/s relati
 
 Place a **Lumen** from **Utility** on a tank and point the blue face at the target. It has its own stage by default. A capsule, a tank and one emitter are enough to try it. Start in orbit with **I**, aim and press **Space**. The precharged unit fires once for one second. Time warp returns to 1× while the beam is active.
 
-The beam reaches 500 m. The first exposed part absorbs the heat, including a part of your own craft. A passing stage can shield the target. Losing the mount or disabling the emitter ends the pulse. The game uses the same temperature and failure rules as reentry.
+The beam reaches 500 m. The first exposed part absorbs the heat, including a part of your own craft. A passing stage, a space center building or a vehicle on launch clamps can shield the target. A waiting craft is protected until ignition. Once a motor is running, the craft can overheat even on the stand. Losing the mount or disabling the emitter ends the pulse. The game uses the same temperature and failure rules as reentry.
 
 ## Try a design in orbit
 

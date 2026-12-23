@@ -120,6 +120,19 @@ fn local_position(body: Body, p: Vec3, time: f64, radius: f64) -> Option<Vec3> {
         .then_some(local)
 }
 
+/// Collision geometry within a sphere about an inertial query point.
+/// Pieces are in Vale's fixed axes with the deck center as their origin.
+pub(in crate::flight) fn site_solids(
+    pos: Vec3,
+    time: f64,
+    radius: f64,
+) -> impl Iterator<Item = Piece> {
+    local_position(Body::Vale, pos, time, radius)
+        .into_iter()
+        .flat_map(move |p| SITE.near(p, radius))
+        .map(|(i, _)| crate::facilities::solids()[i])
+}
+
 fn fixed_basis(basis: Basis, time: f64) -> Basis {
     let rotation = Body::Vale.rotation();
     Basis {

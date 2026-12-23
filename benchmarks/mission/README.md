@@ -93,6 +93,10 @@ to the ordinary part heat stores. The five reference flights retain
 their command bytes, all 22 contact groups and the landing tick.
 Only the model and checksum changed.
 
+### Thermal pulses on the launch apron
+
+Replay models 19 and 20 use the rotating facility geometry and the current pad support state when applying heat. Regenerate all five reference recordings with `mission_replay --record-only`. Relative to the preceding stock set only the model word and trailing checksums changed. All 22 contact groups were identical. The pad and hangar examples are in `cargo test --frozen --lib t06_beam_`.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through
