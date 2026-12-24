@@ -3053,9 +3053,9 @@ mod tests {
         let mut f = Flight::try_new(&craft).unwrap();
         f.launch();
         let mut loads = [crate::airframe::Loads::default(); 5];
-        loads[0].force = Vec3::Y * 1_050_000.;
+        loads[0].force = Vec3::Y * 2_495_000.;
         loads[1].force = loads[0].force * -1.;
-        f.stress = f.structure.update(&f.stages, Vec3::ZERO, &mut loads, 2.7);
+        f.stress = f.structure.update(&f.stages, Vec3::ZERO, &mut loads, 1.);
         let peak = f.stress;
         assert!(
             peak.permanent > 0.005 && peak.damage < 1. && peak.plastic_energy > 0.,

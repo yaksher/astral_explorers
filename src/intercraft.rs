@@ -4509,9 +4509,9 @@ mod tests {
         f.set_sas(false);
 
         // Apply a transverse pulse to one tank. A nearby vehicle
-        // clears both swept walls by 10 cm, but overlaps their bounds.
+        // clears both swept walls by 65 cm, but overlaps their bounds.
         let mut neighbour = debris::release_whole(&other);
-        neighbour.pos = f.pos + Vec3::Y * (f64::from(Part::Tank.spec().width) + 0.1);
+        neighbour.pos = f.pos + Vec3::Y * (f64::from(Part::Tank.spec().width) + 0.65);
         let impulse = Vec3::Z * 500_000.;
         f.strike(Strike {
             slot: 1,
@@ -4551,7 +4551,7 @@ mod tests {
         assert!((p.z - impulse.z).abs() < 1e-3);
 
         // A genuine earlier arrival must discard the proposed cut.
-        f.debris[0].vel.y -= 80.;
+        f.debris[0].vel.y -= 325.;
         f.step_to(solo.time);
         let hit = f
             .collision_starts()

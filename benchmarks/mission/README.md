@@ -309,6 +309,10 @@ Models 123 and 124 use the material point's velocity to classify repeated buildi
 
 Models 125 and 126 apply equal and opposite internal impulses along the same line when a tank bursts against an attached part. Neighboring bodies still receive pressure and ejecta. The five recordings keep all commands, event groups and the landing tick. Only model and checksum fields change.
 
+### Full bore connections in a stack
+
+Models 127 and 128 give ordinary axial connections the same yield load as their surrounding wall. The five command streams and the two fleet contact groups are unchanged. Regenerate `contacts.txt` with `mission_replay`. During the Lune descent the spent stage produces 67 contacts in 57 groups, up from 23 in 21. None touch the pilot. Landing remains at tick 1,289,306.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through

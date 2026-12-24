@@ -26,6 +26,7 @@ fn ladder() -> Stack {
         joints.push(Joint {
             id,
             reversed: false,
+            continuous: false,
             child,
             parent,
             part: Part::Tank,

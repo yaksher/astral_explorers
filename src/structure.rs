@@ -244,6 +244,8 @@ struct Joint {
     // A new spanning tree can reverse this edge. Material memory stays
     // in the original direction, including through a second reversal.
     reversed: bool,
+    // Full-bore stack connections carry load like the adjacent shell.
+    continuous: bool,
     child: usize,
     parent: usize,
     part: Part,
@@ -262,6 +264,16 @@ struct Joint {
 }
 
 impl Joint {
+    // A pressed collar can concertina into the shell. Give normal
+    // travel twice the room of a shear displacement. Tension still
+    // has an independent opening limit at the uncrushed coupling.
+    fn fold_travel(&self, mut d: Deflection) -> Deflection {
+        if self.continuous {
+            d.translation = d.translation - self.normal * (0.5 * self.normal.dot(d.translation));
+        }
+        d
+    }
+
     fn ruptured(&self, travel: Deflection) -> bool {
         let limit = self.limits.fracture;
         if self.mount_crush == 0. {
@@ -272,7 +284,10 @@ impl Joint {
         // from the original parent to the installed part.
         let opening = self.normal.dot(travel.translation);
         let opening = if self.reversed { -opening } else { opening };
-        opening >= limit || self.limits.reached(travel, limit + self.mount_crush)
+        opening >= limit
+            || self
+                .limits
+                .reached(self.fold_travel(travel), limit + self.mount_crush)
     }
 
     fn rest(&self, history: &Set) -> Deflection {
@@ -305,10 +320,8 @@ fn fitting_ratio_squared(normal: Vec3, inv_force: f64, inv_moment: f64, load: Lo
     f.dot(f) + 2. * shear.dot(shear) + 3. * m.dot(m) + bending.dot(bending)
 }
 
-/// Axial yield in newtons for the fitting and adjacent wall. A 3.75 m
-/// KSP stack should carry a 4 MN motor even before inertial relief.
-/// Four times the original strength gives 4.5 MN at that diameter.
-/// Keep the wall/fitting ratio and the independent travel limits.
+/// Axial yield in newtons for a small fitting and the full shell.
+/// A 3.75 m imported collar carries a 4 MN motor before inertial relief.
 fn yield_forces(radius: f64, imported: bool) -> (f64, f64) {
     let strength = if imported { 4. } else { 1. };
     (600_000. * strength * radius, 1.45e6 * strength * radius)
@@ -325,12 +338,24 @@ fn joints(craft: &Craft, report: &Report) -> Vec<Joint> {
         }
     }
     let mut order = Vec::with_capacity(parts.len().saturating_sub(1) + craft.welds.len());
-    let mut attach = |child: usize, parent: usize, normal: Vec3, socket: Vec3, radius: f64| {
+    let mut attach = |child: usize, parent: usize, end: (Vec3, Vec3, f64), axial: bool| {
+        let (normal, socket, radius) = end;
         let part = parts[child].part;
         // The weaker end of a mixed connection sets its rating.
         let imported = part.spec().imported && parts[parent].part.spec().imported;
         let (fitting, wall) = yield_forces(radius, imported);
-        let inv_force = fitting.recip();
+        // Separators and deploying gear still load their mechanisms.
+        // A radial anchor, including one on a side stack, has a smaller
+        // bearing area. The links within the side stack are full bore.
+        let full = |p: Part| !p.separator() && !p.gear();
+        let continuous = axial && full(part) && full(parts[parent].part);
+        let inv_force = if continuous { wall } else { fitting }.recip();
+        let mount_crush = f64::from(part.spec().mount_crush);
+        let mount_crush = if continuous {
+            mount_crush.max(0.06 * radius)
+        } else {
+            mount_crush
+        };
         let normal = normal.normalized();
         let half = |v: Instance| {
             let spec = v.part.spec();
@@ -352,6 +377,7 @@ fn joints(craft: &Craft, report: &Report) -> Vec<Joint> {
         order.push(Joint {
             id: child,
             reversed: false,
+            continuous,
             child,
             parent,
             part,
@@ -366,7 +392,7 @@ fn joints(craft: &Craft, report: &Report) -> Vec<Joint> {
             shell,
             limits,
             wall_scale: wall.powi(-2),
-            mount_crush: f64::from(part.spec().mount_crush),
+            mount_crush,
             inv_force,
             inv_moment: inv_force / radius,
         });
@@ -406,8 +432,7 @@ fn joints(craft: &Craft, report: &Report) -> Vec<Joint> {
             let anchor = start + ring.anchor;
             for child in (start..anchor).chain((anchor + 1..end).rev()) {
                 let parent = if child < anchor { child + 1 } else { child - 1 };
-                let (n, p, r) = axial(child, parent);
-                attach(child, parent, n, p, r);
+                attach(child, parent, axial(child, parent), true);
             }
             // The wall fitting has a smaller effective footprint than the
             // full bore of an axial coupling.
@@ -425,9 +450,12 @@ fn joints(craft: &Craft, report: &Report) -> Vec<Joint> {
                 attach(
                     anchor,
                     first,
-                    vector(rail.direction([0., 0., 1.])),
-                    vector(rail.point(p)),
-                    fitting,
+                    (
+                        vector(rail.direction([0., 0., 1.])),
+                        vector(rail.point(p)),
+                        fitting,
+                    ),
+                    false,
                 );
             }
             let mut angle = f32::from(ring.degrees).to_radians();
@@ -439,25 +467,32 @@ fn joints(craft: &Craft, report: &Report) -> Vec<Joint> {
             attach(
                 wall,
                 parent,
-                vector(host.direction([s, 0., c])),
-                vector(host.point([skin * s, y, skin * c])),
-                if ring.rail.is_some() {
-                    FITTING
-                } else {
-                    fitting
-                },
+                (
+                    vector(host.direction([s, 0., c])),
+                    vector(host.point([skin * s, y, skin * c])),
+                    if ring.rail.is_some() {
+                        FITTING
+                    } else {
+                        fitting
+                    },
+                ),
+                false,
             );
         }
     }
     for child in (1..craft.stack.len()).rev() {
-        let (n, p, r) = axial(child, child - 1);
-        attach(child, child - 1, n, p, r);
+        attach(child, child - 1, axial(child, child - 1), true);
     }
     debug_assert_eq!(base, craft.stack.len());
     if !craft.welds.is_empty() {
         for seam in craft.compiled_welds(parts) {
             let [a, b] = seam.slots;
-            attach(b.into(), a.into(), seam.normal, seam.socket, seam.radius);
+            attach(
+                b.into(),
+                a.into(),
+                (seam.normal, seam.socket, seam.radius),
+                false,
+            );
         }
         for (i, weld) in order.iter_mut().skip(parts.len() - 1).enumerate() {
             weld.id = parts.len() + i;
@@ -1134,24 +1169,25 @@ impl Material<'_> {
                 .ratio_squared(load)
                 .max(j.wall_ratio_squared(load, &stack.members));
             // Under an impact the pose is prescribed. A collapsible
-            // fitting folds rapidly above three times its yield load.
+            // fitting folds at its peak load. A continuous shell can
+            // carry more force and starts folding at twice wall yield.
             // Apply the ordinary overload law to the remaining stress.
-            const FLOW: f64 = 3.;
-            if ratio2 > FLOW * FLOW
+            let flow: f64 = if j.continuous { 2. } else { 3. };
+            if ratio2 > flow * flow
                 && j.mount_crush > 0.
                 && let Some(d) = travel
                 && !j.ruptured(d)
             {
                 let history = &mut self.history[j.id];
                 let elastic = d - j.rest(history);
-                let keep = FLOW / ratio2.sqrt();
+                let keep = flow / ratio2.sqrt();
                 let fold = elastic * (1. - keep);
                 history.seam = history.seam + if j.reversed { fold * -1. } else { fold };
                 // The same linear stiffness maps the new elastic
                 // displacement to keep * load. Integrating their mean
                 // over this fold spends exactly the strain energy lost.
                 history.dissipated += 0.5 * (1. + keep) * fold.work(load);
-                ratio2 = FLOW * FLOW;
+                ratio2 = flow * flow;
             }
             if ratio2 > peak {
                 peak = ratio2;
@@ -1555,8 +1591,21 @@ mod tests {
             translation: Vec3::Y * 0.05,
             ..Default::default()
         };
+        let axial = Loads {
+            force: Vec3::Y * 1e6,
+            ..Default::default()
+        };
+        assert!(
+            (joint.ratio_squared(axial) - joint.wall_ratio_squared(axial, &stack.members)).abs()
+                < 1e-12
+        );
+        let shear = Deflection {
+            translation: Vec3::X * 0.18,
+            ..Default::default()
+        };
+        assert!(joint.ruptured(shear));
         for sign in [1., -1.] {
-            assert!(!joint.ruptured(compression * sign));
+            assert!(!joint.ruptured(compression * (3.6 * sign)));
             assert!(joint.ruptured(compression * -sign));
             joint.reversed = true;
         }
@@ -1912,8 +1961,8 @@ mod tests {
             (coast.utilization, coast.damage, coast.part),
             (0., hot.damage, None)
         );
-        loads[1].force = Vec3::Y * 2_040_000.;
-        loads[0].force = Vec3::Y * -2_040_000.;
+        loads[1].force = Vec3::Y * 4_930_000.;
+        loads[0].force = Vec3::Y * -4_930_000.;
         let mut reload = loads;
         frame.update(&stages, Vec3::ZERO, &mut loads, 0.0175);
         stages.pop();

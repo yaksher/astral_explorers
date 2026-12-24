@@ -92,7 +92,8 @@ impl Joint {
         let damage_time = OVERLOAD_SECONDS / (ratio - 1.).powi(2);
         let mut limits = self.limits;
         limits.fracture += self.mount_crush;
-        let mut rupture = damage_time.min(limits.fracture_time(elastic, rate));
+        let mut rupture = damage_time
+            .min(limits.fracture_time(self.fold_travel(elastic), self.fold_travel(rate)));
         if self.mount_crush > 0. {
             let gap = self.limits.fracture - self.normal.dot(elastic.translation);
             let speed = self.normal.dot(rate.translation);
@@ -134,7 +135,7 @@ mod tests {
     #[test]
     fn fixed_ignition_loads_reach_the_predicted_latch_or_break_first() {
         for (design, expected, seconds) in [
-            ("KSP7 0 AaFaFaFaHa 2,90,0,1,0,0,FaHa", Loss::Break, 1.9312),
+            ("KSP7 0 AaFaFaFaHa 3,90,0,1,0,0,FaHa", Loss::Break, 1.6051),
             (
                 "KSP7 0 AaFaFaFaFaFaFaFaFaFaCaFaHa 11,90,0,6,0,0,Ga",
                 Loss::Jam,
