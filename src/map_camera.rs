@@ -16,6 +16,7 @@ const MAX_DISTANCE: f64 = 600e9;
 const OVERVIEW_DISTANCE: f64 = 20e12;
 const PITCH_LIMIT: f64 = 1.6;
 const MAX_ZOOM: f64 = START_DISTANCE / MIN_DISTANCE;
+const ZOOM_TIME_CONSTANT: f64 = 0.075; // seconds
 const MOUSE_RADIANS: f64 = 0.005;
 
 fn system_extent() -> f64 {
@@ -123,7 +124,7 @@ impl Motion {
             pivot
         };
         // Use wall time, independent of render cadence, pause and time warp.
-        self.distance = distance + (self.distance - distance) * (-10. * dt).exp();
+        self.distance = distance + (self.distance - distance) * (-dt / ZOOM_TIME_CONSTANT).exp();
         if (self.distance - distance).abs() < distance * 1e-7 {
             self.distance = distance;
         }
@@ -823,8 +824,13 @@ mod tests {
                 assert!(range(&view) < distance);
                 distance = range(&view);
             }
-            let expected = 3_600_000. * (0.88 + 0.12 / std::f64::consts::E);
-            assert!((distance - expected).abs() < 0.1);
+            // One notch should travel 73.64% of the way in 100 ms and 98.17% in 300 ms.
+            let progress = |distance: f64| (1. - distance / range(&start)) / 0.12;
+            assert!((progress(distance) - 0.7364).abs() < 0.0001);
+            for _ in 0..fps / 5 {
+                distance = range(&live(&mut camera, dt));
+            }
+            assert!((progress(distance) - 0.9817).abs() < 0.0001);
             let settled = live(&mut camera, 0.);
             assert!((range(&settled) - 3_168_000.).abs() < 1e-6);
             camera.magnify(1e6);
