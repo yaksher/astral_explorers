@@ -13,8 +13,9 @@ use crate::craft::Profile;
 pub struct PartCrush {
     pub axial: f32,
     pub inset: [f32; 2],
-    /// Lost span of each fixed booster fin, in 255 equal increments.
-    pub fins: [u8; 3],
+    /// Lost span in 255 steps per fin. Boosters use the first three
+    /// entries. A thrust frame has four independently folding fins.
+    pub fins: [u8; 4],
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -22,6 +23,10 @@ pub(super) enum Fin {
     Left,
     Middle,
     Right,
+    Control0,
+    Control1,
+    Control2,
+    Control3,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -32,7 +37,35 @@ pub(super) enum Yield {
 }
 
 impl Fin {
-    pub(super) const ALL: [Self; 3] = [Self::Left, Self::Middle, Self::Right];
+    pub(super) const FIXED: [Self; 3] = [Self::Left, Self::Middle, Self::Right];
+    pub(super) const CONTROL: [Self; 4] = [
+        Self::Control0,
+        Self::Control1,
+        Self::Control2,
+        Self::Control3,
+    ];
+
+    fn index(self) -> usize {
+        match self {
+            Self::Left | Self::Control0 => 0,
+            Self::Middle | Self::Control1 => 1,
+            Self::Right | Self::Control2 => 2,
+            Self::Control3 => 3,
+        }
+    }
+
+    fn fixed(self) -> bool {
+        matches!(self, Self::Left | Self::Middle | Self::Right)
+    }
+
+    pub(super) fn shape(self, fold: PartCrush) -> (f32, f32) {
+        let i = self.index();
+        if self.fixed() {
+            (fold.fin_tip(i), fold.fin_setback(i))
+        } else {
+            ((1.75 + PartCrush::control_span(fold.fins[i])) as f32, 0.)
+        }
+    }
 
     pub(super) fn axis(self, frame: Frame) -> Vec3 {
         let (x, z) = self.direction();
@@ -43,6 +76,10 @@ impl Fin {
             Self::Left => -50.,
             Self::Middle => 0.,
             Self::Right => 50.,
+            _ => {
+                use std::f32::consts::{FRAC_PI_2, FRAC_PI_4};
+                return (FRAC_PI_4 + self.index() as f32 * FRAC_PI_2).sin_cos();
+            }
         };
         angle.to_radians().sin_cos()
     }
@@ -57,13 +94,20 @@ impl PartCrush {
     /// Outer radius of the motor rim in metres.
     pub const BOOSTER_BELL: f32 = 0.51;
 
+    /// Leave five centimetres of folded sheet around the hinge bearing.
+    pub const fn control_span(lost: u8) -> f64 {
+        0.8 - Self::CONTROL_STROKE * (lost as f64 / 255.)
+    }
+
+    const CONTROL_STROKE: f64 = 0.75;
+
     /// Follow the shrinking wall along the fin's radius so that it
     /// cannot sweep sideways into a neighbour.
     pub fn fin_setback(self, index: usize) -> f32 {
         if self.inset == [0.; 2] {
             return 0.;
         }
-        let (x, z) = Fin::ALL[index].direction();
+        let (x, z) = Fin::FIXED[index].direction();
         (self.radial() - x * self.inset[0] - z * self.inset[1]).max(0.)
     }
 
@@ -73,7 +117,7 @@ impl PartCrush {
     }
 
     fn remaining(self, fin: Fin) -> f64 {
-        f64::from(255 - self.fins[fin as usize]) / 255.
+        f64::from(255 - self.fins[fin.index()]) / 255.
     }
     pub fn radial(self) -> f32 {
         let [x, z] = self.inset;
@@ -108,7 +152,7 @@ impl Wall {
 
 #[derive(Clone, Copy, Default, Debug)]
 struct Fold {
-    fins: [u8; 3],
+    fins: [u8; 4],
     wall: Wall,
     spent: f64,
     shift: Vec3,
@@ -127,7 +171,7 @@ impl Crush {
             return 0.;
         }
         let unit = frame.fin_work() / 255.;
-        let depth = &mut self.entry(frame.id).fins[fin as usize];
+        let depth = &mut self.entry(frame.id).fins[fin.index()];
         let used = compression.min(f64::from(255 - *depth) * unit);
         // Round damage up but never remove more than the work actually
         // done. All points on the edge draw on the same remaining span.
@@ -299,7 +343,7 @@ impl Frame {
 
     pub(super) fn fold(self, state: &Crush, loss: f64) -> PartCrush {
         PartCrush {
-            fins: state.travel.get(self.id).map_or([0; 3], |v| v.fins),
+            fins: state.travel.get(self.id).map_or([0; 4], |v| v.fins),
             axial: self.depth(state, loss),
             inset: state.wall(self.id).inset(self),
         }
@@ -916,7 +960,27 @@ impl Shape {
         // isolated point the remaining energy sets the normal speed.
         // A patch shares the resulting work after the coupled solve.
         let stroke = (speed * super::super::CONTROL_DT * 0.5).max(0.04);
-        let available = frame.fin_work() * remaining.min(stroke / f64::from(PartCrush::FIN_STROKE));
+        let travel = if fin.fixed() {
+            f64::from(PartCrush::FIN_STROKE)
+        } else {
+            PartCrush::CONTROL_STROKE
+        };
+        if !fin.fixed() {
+            // A control fin sticks out beyond the thrust frame. Once a
+            // stroke puts its tip inside the projected rim, the housing
+            // takes the remaining load. Keep that hit inelastic and let
+            // the fin spend only its share of the work.
+            let axis = poses
+                .get(slot)
+                .map_or(frame.axis, |p| p.direction(frame.axis));
+            let tip = f64::from(fin.shape(self.fold(slot)).0) - stroke;
+            let rim = f64::from(frame.kind.spec().width) * 0.5 * point.normal.cross(axis).len();
+            if travel * remaining <= stroke || -tip * point.normal.dot(radial) <= rim {
+                point.rebound = 0.;
+                return;
+            }
+        }
+        let available = frame.fin_work() * remaining.min(stroke / travel);
         point.rebound = -(speed * speed - 2. * available / point.normal_mass)
             .max(0.)
             .sqrt();

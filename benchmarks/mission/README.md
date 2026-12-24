@@ -269,6 +269,10 @@ Models 103 and 104 complete a normal tick when a burst at the initial epoch remo
 
 Models 105 and 106 let configured fittings fold under brief loads and preserve the original pull-out limit. All five command tapes regenerate with the new model and catalogue checksum. The Lune run lands at tick 1,289,306. Discarded bodies 1 and 2 first meet at 21,464.3804 s. There are 23 [groups of debris contacts](contacts.txt). The two controlled encounters still match model 103.
 
+### Folding control fins
+
+Models 107 and 108 use the new fin strokes and steering authority. KFS v10 retains the fourth stroke in the checkpoint comparison. All five tapes, 25 contact groups, 80 schedules and 92 restores matched. The Lune landing still occurs at tick 1,289,306.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through

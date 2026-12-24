@@ -175,6 +175,7 @@ struct Site {
 #[derive(Debug, Clone, Copy)]
 struct Fins {
     locked: bool,
+    lost: [u8; 4],
     site: usize,
     center: Vec3,
     axis: Vec3,
@@ -190,10 +191,22 @@ impl Fins {
         let b = (right - front) * FRAC_1_SQRT_2;
         Self {
             locked: false,
+            lost: [0; 4],
             site,
             center: center + axis * (1.05 - 0.5 * height),
             axis,
             radial: [a, b, a * -1., b * -1.],
+        }
+    }
+
+    // A crushed bell can disable thrust while the controls still work.
+    // Only a fin folded down to its hinge loses all travel. The remaining
+    // stub still carries passive aerodynamic and thermal loads.
+    fn deflection(&self, i: usize, command: Vec3) -> f64 {
+        if self.lost[i] == u8::MAX {
+            0.
+        } else {
+            Self::angle(self.radial[i], command)
         }
     }
 
@@ -349,7 +362,13 @@ impl Airframe {
         kind: crate::craft::Part,
         fold: crate::flight::PartCrush,
     ) {
-        let site = &mut self.stacks[row].sites[i];
+        let stack = &mut self.stacks[row];
+        if let Some(fins) = &mut stack.fins
+            && fins.site == i
+        {
+            fins.lost = fold.fins;
+        }
+        let site = &mut stack.sites[i];
         let spec = kind.spec();
         let length = f64::from(spec.height) - f64::from(fold.axial);
         site.half = 0.5 * length;
@@ -393,6 +412,7 @@ impl Airframe {
         {
             *fins = Fins {
                 locked: fins.locked,
+                lost: fins.lost,
                 ..Fins::at(i, center, axis, right, height)
             };
         }
@@ -552,7 +572,9 @@ impl Airframe {
     }
 
     pub fn has_fins(&self, props: Properties) -> bool {
-        self.stacks[props.stack].fins.is_some_and(|f| !f.locked)
+        self.stacks[props.stack]
+            .fins
+            .is_some_and(|f| !f.locked && f.lost != [u8::MAX; 4])
     }
     pub fn set_canopy(&mut self, row: usize, slot: usize, area: f64) {
         let stack = &mut self.stacks[row];
@@ -568,7 +590,7 @@ impl Airframe {
             if f.locked {
                 return [0.; 4];
             }
-            f.radial.map(|r| Fins::angle(r, command) as f32)
+            std::array::from_fn(|i| f.deflection(i, command) as f32)
         })
     }
 

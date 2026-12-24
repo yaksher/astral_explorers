@@ -698,7 +698,7 @@ impl Builder<'_> {
 
     // Four all-moving fins around the exposed thrust frame. Each
     // trapezoid spans 0.8 m with a 1.2 m root chord and a 0.8 m tip chord.
-    fn control_fins(&mut self, tail: f32, actuated: bool) {
+    fn control_fins(&mut self, tail: f32, actuated: bool, fold: PartCrush) {
         let part = self.part;
         let hinge = tail - 1.05;
         for station in 0..4 {
@@ -715,10 +715,16 @@ impl Builder<'_> {
                 self.part = part | (1 << 27) | (station << 25);
             }
             let tangent = at(a + FRAC_PI_2, 0., 1.);
-            let section = |span: f32| {
+            let lost = fold.fins[station as usize];
+            let span_ratio = (PartCrush::control_span(lost) / 0.8) as f32;
+            // Buckle the shortened sheet between the fixed root and tip.
+            // Taper the creases near the hinge as the last span collapses.
+            let depth = ((1. - span_ratio) * 0.16).min(0.042).min(0.1 * span_ratio);
+            let section = |span: f32, pleat: f32| {
+                let span = span * span_ratio;
                 let leading = hinge - 0.70 + 0.50 * span;
                 let trailing = hinge + 0.50;
-                let p = |d, w| add(at(a, d, 1.75 + span), scale(tangent, w));
+                let p = |d, w| add(at(a, d, 1.75 + span), scale(tangent, w + pleat));
                 [
                     p(leading, 0.012),
                     p(leading + 0.11, 0.052),
@@ -730,10 +736,10 @@ impl Builder<'_> {
                     p(leading, -0.012),
                 ]
             };
-            let root = section(0.);
+            let root = section(0., 0.);
             let mut inner = root;
-            for (span, paint) in [(0.60, HULL), (0.75, GOLD), (0.80, INK)] {
-                let outer = section(span);
+            let mut panel = |span, pleat, paint| {
+                let outer = section(span, pleat);
                 for j in 0..8 {
                     let k = (j + 1) % 8;
                     let color = match j {
@@ -745,7 +751,15 @@ impl Builder<'_> {
                     self.face([inner[j], outer[j], outer[k], inner[k]], color);
                 }
                 inner = outer;
+            };
+            if lost != 0 {
+                panel(0.15, depth, HULL);
+                panel(0.30, -depth, PANEL);
+                panel(0.45, depth, HULL);
             }
+            panel(0.60, 0., HULL);
+            panel(0.75, 0., GOLD);
+            panel(0.80, 0., INK);
             for j in 0..3 {
                 self.face([root[j], root[j + 1], root[6 - j], root[7 - j]], IRON);
                 self.face([inner[7 - j], inner[6 - j], inner[j + 1], inner[j]], INK);
@@ -1179,7 +1193,7 @@ fn generate(
                 if !plume {
                     b.engine(r);
                     if spec.fins && instance.column == 0 {
-                        b.control_fins(h, actuated);
+                        b.control_fins(h, actuated, fold);
                     }
                 }
                 b.sides = 32;

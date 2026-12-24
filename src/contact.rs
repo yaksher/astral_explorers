@@ -533,7 +533,7 @@ impl Hull {
                     ring(1.47, r);
                     ring(5.68, r);
                     ring(h, PartCrush::BOOSTER_BELL);
-                    for fin in Fin::ALL {
+                    for fin in Fin::FIXED {
                         let (x, z) = fin.direction();
                         let tip = PartCrush::FIN_TIP;
                         solid(wing(x, z, r, tip, 5.75, 0.54), None, false, Some(fin));
@@ -565,11 +565,12 @@ impl Hull {
                             );
                         }
                         if spec.fins && v.column == 0 {
-                            for j in 0..4 {
-                                let (x, z) = (FRAC_PI_4 + j as f32 * FRAC_PI_2).sin_cos();
-                                solid(wing(x, z, r, 2.55, h - 0.95, 0.80), None, false, None);
+                            for fin in Fin::CONTROL {
+                                let (x, z) = fin.direction();
+                                let (tip, _) = fin.shape(PartCrush::default());
+                                solid(wing(x, z, r, tip, h - 0.95, 0.80), None, false, Some(fin));
                                 for d in [h - 1.35, h - 0.55] {
-                                    add([x * 2.55, -d, z * 2.55], 0., None, None);
+                                    add([x * tip, -d, z * tip], 0., None, Some(fin));
                                 }
                             }
                         }
@@ -857,7 +858,10 @@ impl Hull {
                 if !f.tank() {
                     fold.axial = 0.;
                 }
-                if fold.inset != [0.; 2] || fold.axial > 0. {
+                if fold.inset != [0.; 2]
+                    || fold.axial > 0.
+                    || fold.fins != [0; 4] && f.kind.spec().fins
+                {
                     air.reshape(row, i, f.kind, fold);
                     center = center
                         + axis * (0.5 * f64::from(fold.axial))
@@ -909,10 +913,12 @@ impl Hull {
                 let old = shape.folds.get(slot).copied().unwrap_or_default();
                 let frame = shape.frames[slot];
                 let new = frame.fold(crush, loss[frame.id]);
-                let i = fin as usize;
-                let lost = f64::from(old.fin_tip(i)) - f64::from(new.fin_tip(i));
-                let slide = f64::from(new.fin_setback(i)) - f64::from(old.fin_setback(i));
-                (lost, slide)
+                let (before, a) = fin.shape(old);
+                let (after, b) = fin.shape(new);
+                (
+                    f64::from(before) - f64::from(after),
+                    f64::from(b) - f64::from(a),
+                )
             };
             let mut next_cell = 0;
             shape.solids.retain_mut(|solid| {

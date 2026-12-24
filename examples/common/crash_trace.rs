@@ -43,7 +43,7 @@ pub(super) fn digest(f: &Flight) -> u64 {
     f.impact_damage().hash(h);
     for depth in f.part_crush() {
         depth.axial.to_bits().hash(h);
-        if depth.fins != [0; 3] {
+        if depth.fins != [0; 4] {
             depth.fins.hash(h);
         }
         if depth.inset != [0.; 2] {
@@ -71,7 +71,7 @@ pub(super) fn digest(f: &Flight) -> u64 {
         d.impact_damage().hash(h);
         for depth in d.part_crush() {
             depth.axial.to_bits().hash(h);
-            if depth.fins != [0; 3] {
+            if depth.fins != [0; 4] {
                 depth.fins.hash(h);
             }
             if depth.inset != [0.; 2] {

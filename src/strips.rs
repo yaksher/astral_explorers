@@ -2,6 +2,7 @@
 //! in the chord plane with local incidence, including control and spin.
 use super::{Fins, Flow, Loads, Readings, Vec3, wave_drag};
 
+#[derive(Clone, Copy)]
 struct Strip {
     radius: f64,
     ahead: f64,
@@ -10,21 +11,36 @@ struct Strip {
 impl Strip {
     /// Follow the mesh trapezoid. The leading edge sweeps aft 0.4 m
     /// across a 0.8 m span. Use 30% chord as an authored pressure center.
-    const fn at(span: f64) -> Self {
+    const fn at(span: f64, half: f64) -> Self {
         let chord = 1.2 - 0.5 * span;
         Self {
             radius: 1.75 + span,
             ahead: 0.7 - 0.5 * span - 0.3 * chord,
-            area: 0.4 * chord,
+            area: half * chord,
         }
     }
 }
 
 // Two-point Gauss integration is exact for cubics in span. Bake all
 // invariant distances and weights. No runtime tessellation or allocation.
-const HALF: f64 = 0.4;
-const OFFSET: f64 = HALF * 0.5773502691896258;
-const STRIPS: [Strip; 2] = [Strip::at(HALF - OFFSET), Strip::at(HALF + OFFSET)];
+const fn strips(lost: u8) -> [Strip; 2] {
+    let half = 0.5 * crate::flight::PartCrush::control_span(lost);
+    let offset = half * 0.5773502691896258;
+    [
+        Strip::at(half - offset, half),
+        Strip::at(half + offset, half),
+    ]
+}
+
+static STRIPS: [[Strip; 2]; 256] = {
+    let mut table = [strips(0); 256];
+    let mut i = 1;
+    while i < table.len() {
+        table[i] = strips(i as u8);
+        i += 1;
+    }
+    table
+};
 const PROFILE_DRAG: f64 = 0.014;
 
 /// A bounded game polar in sine space. Attached flow reaches a smooth
@@ -66,11 +82,11 @@ impl Fins {
     ) {
         let hinge = self.center - center;
         for (i, r) in self.radial.into_iter().enumerate() {
-            let (s, c) = Self::angle(r, flow.fins).sin_cos();
+            let (s, c) = self.deflection(i, flow.fins).sin_cos();
             let tangent = r.cross(self.axis);
             let chord = self.axis * c + tangent * s;
             let normal = tangent * c - self.axis * s;
-            for strip in &STRIPS {
+            for strip in &STRIPS[self.lost[i] as usize] {
                 let arm = hinge + r * strip.radius + chord * strip.ahead;
                 let v = flow.velocity + flow.omega.cross(arm);
                 let along = v.dot(chord);
@@ -142,7 +158,7 @@ mod tests {
         let fins = stack.fins.unwrap();
         let r = fins.radial[0];
         let tangent = r.cross(fins.axis);
-        assert!((STRIPS.iter().map(|s| s.area).sum::<f64>() - 0.8).abs() < 1e-12);
+        assert!((STRIPS[0].iter().map(|s| s.area).sum::<f64>() - 0.8).abs() < 1e-12);
         for mach in [0.3, 0.8, 1., 1.2, 2., 5.] {
             let mut peak = 0.;
             let mut angle = 0;

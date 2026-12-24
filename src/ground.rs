@@ -1733,25 +1733,75 @@ mod tests {
 
     #[test]
     fn broadside_landing_folds_the_mounts_before_the_stack_tears() {
-        for speed in [16., 25.] {
+        // A 45-degree roll puts one fin straight down. At zero
+        // roll the impact is shared by two tips and the engine rim.
+        for (angle, speed) in [(45_f64, 9.), (45., 16.), (0., 16.), (0., 25.)] {
             let mut f = stacked_lander();
             f.set_throttle(0.);
             f.set_sas(false);
-            f.attitude.basis = f.attitude.basis.turn(Vec3::X * std::f64::consts::FRAC_PI_2);
+            f.attitude.basis = f
+                .attitude
+                .basis
+                .turn(Vec3::Y * angle.to_radians())
+                .turn(Vec3::X * std::f64::consts::FRAC_PI_2);
             f.attitude.momentum = Vec3::ZERO;
             f.pos = f.pos + Vec3::Y * (0.001 - f.altitude());
             f.vel = f.body.surface_velocity(f.pos) - Vec3::Y * speed;
-            for _ in 0..90 {
+            let roll = |f: &Flight| {
+                f.airframe
+                    .loads(
+                        f.airframe.properties(&f.stages),
+                        Gear::Stowed,
+                        crate::airframe::Flow {
+                            inverse_sound: 1. / 340.,
+                            density: 1.,
+                            velocity: Vec3::Y * 100.,
+                            omega: Vec3::ZERO,
+                            fins: Vec3::Y,
+                        },
+                        None,
+                    )
+                    .torque
+                    .y
+            };
+            let full = roll(&f);
+            let thrust = f.stages()[1].available_thrust();
+            f.step(CONTROL_DT);
+            if speed == 9. {
+                assert!(matches!(f.part_crush()[7].fins, [0, 0, 0, 1..=254]));
+            }
+            for _ in 1..90 {
                 f.step(CONTROL_DT);
             }
-            if speed == 16. {
-                assert!(f.debris().is_empty() && f.parts_lost == 0);
-                assert!(f.stress.permanent > 0.04 && f.stress.plastic_energy > 0.);
-                assert!(f.part_crush()[6].radial() > 0.25);
-                assert_eq!(f.stages()[1].available_thrust(), 0.);
-                assert!(f.has_control());
-            } else {
+            if speed == 25. {
                 assert!(f.parts_lost > 0 && !f.debris().is_empty());
+                assert!(
+                    f.debris()
+                        .iter()
+                        .flat_map(|d| d.part_crush())
+                        .any(|s| s.fins[3] > 0)
+                );
+                continue;
+            }
+            assert!(f.debris().is_empty() && f.parts_lost == 0 && f.has_control());
+            if speed == 9. {
+                assert_eq!(f.part_crush()[7].fins, [0, 0, 0, 255]);
+                assert!((0.73..0.81).contains(&(roll(&f) / full)));
+                assert_eq!(f.status, Status::Landed);
+                continue;
+            }
+            assert!(f.stress.permanent > 0.04 && f.stress.plastic_energy > 0.);
+            if angle == 0. {
+                assert_eq!(f.part_crush()[7].fins, [255, 0, 0, 255]);
+                assert!(f.part_crush()[6].radial() > 0.16);
+                assert!((0.4..0.6).contains(&(roll(&f) / full)));
+                assert!((0.01..thrust).contains(&f.stages()[1].available_thrust()));
+            } else {
+                assert_eq!(f.stages()[1].available_thrust(), 0.);
+                let angles = f
+                    .airframe
+                    .fin_angles(f.airframe.properties(&f.stages), Vec3::Y);
+                assert!(angles[..3].iter().all(|a| *a != 0.) && angles[3] == 0.);
             }
         }
     }
@@ -1808,7 +1858,7 @@ mod tests {
             .enumerate()
             .find(|(_, fold)| fold.fins[1] > 0)
             .unwrap();
-        assert!(matches!(first.fins, [0, 1..=254, 0]));
+        assert!(matches!(first.fins, [0, 1..=254, 0, 0]));
         assert!(f.altitude() >= -1e-6 && f.vertical_speed() < -1.);
         assert_eq!(f.impact_damage()[slot], 0);
         for _ in 0..5 {
@@ -1844,7 +1894,9 @@ mod tests {
         f.attitude.momentum = Vec3::ZERO;
         f.pos = f.pos + Vec3::Y * 10.;
         f.pos = f.pos + Vec3::Y * (0.001 - f.altitude());
-        f.vel = f.body.surface_velocity(f.pos) - Vec3::Y * 9.;
+        // The two fins take the first blow. Strike hard enough to reach
+        // the tank while the separator and both engines stay attached.
+        f.vel = f.body.surface_velocity(f.pos) - Vec3::Y * 14.;
         let before = f.clone();
         f.step(0.42);
         assert!(f.debris().is_empty() && !f.rupturing());
