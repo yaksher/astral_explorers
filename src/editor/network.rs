@@ -24,6 +24,7 @@ pub(super) struct Setup {
     join: bool,
     orbit: bool,
     local: String,
+    local_auto: bool,
     remote: String,
     // Least recently used first. In-memory only, keyed by the exact endpoint.
     tickets: Vec<(SocketAddr, Ticket)>,
@@ -34,8 +35,17 @@ impl Setup {
     pub fn show(&mut self) {
         self.open = true;
         self.error = None;
-        if self.local.is_empty() {
-            self.local = crate::platform::lan_address().to_string();
+        self.refresh_suggestion(crate::platform::lan_address);
+    }
+
+    fn refresh_suggestion(&mut self, detect: impl FnOnce() -> Ipv4Addr) {
+        // The last automatically suggested address may have disappeared
+        // since the user last opened this panel (e.g. after changing Wi-Fi).
+        // Preserve a manually entered address, and never change the guest
+        // target or any cached ticket.
+        if self.local.is_empty() || self.local_auto {
+            self.local = detect().to_string();
+            self.local_auto = true;
         }
     }
 
@@ -150,9 +160,15 @@ impl Editor {
             false,
         ) {
             address.clear();
+            if !setup.join {
+                setup.local_auto = false;
+            }
             setup.error = None;
         }
         for &k in &g.i.address_edits {
+            if !setup.join && matches!(k, 1 | 2 | 8 | 127 | b'0'..=b'9' | b'.') {
+                setup.local_auto = false;
+            }
             match k {
                 0 => break,
                 1 => address.clear(),
@@ -417,4 +433,65 @@ fn t10_lan_paste_replaces_field_and_rejects_bad_addresses() {
         panic!("expected a valid complete pasted address");
     };
     assert_eq!(c.address, SocketAddr::from(([192, 168, 100, 123], PORT)));
+}
+
+#[test]
+fn t10_lan_host_suggestion_refresh_preserves_manual_addresses_and_guest_tickets() {
+    let mut setup = Setup {
+        join: true,
+        remote: "127.0.0.9".into(),
+        ..Setup::default()
+    };
+    let first = setup.connection().unwrap();
+    let original = Ipv4Addr::new(192, 168, 1, 10);
+    let moved = Ipv4Addr::new(10, 10, 0, 12);
+    setup.refresh_suggestion(|| original);
+    assert_eq!(setup.local, original.to_string());
+    setup.refresh_suggestion(|| moved);
+    assert_eq!(setup.local, moved.to_string());
+    // The old interface has vanished and no private interface remains.
+    setup.refresh_suggestion(|| Ipv4Addr::LOCALHOST);
+    assert_eq!(setup.local, Ipv4Addr::LOCALHOST.to_string());
+    // Reopening after joining another network detects its new address.
+    setup.refresh_suggestion(|| moved);
+
+    setup.join = false;
+    assert_eq!(
+        setup.connection().unwrap().address,
+        SocketAddr::from((moved, PORT))
+    );
+    setup.local = "127.0.0.1".into();
+    setup.local_auto = false;
+    setup.refresh_suggestion(|| panic!("manual address should not be replaced"));
+    assert_eq!(
+        setup.connection().unwrap().address,
+        SocketAddr::from(([127, 0, 0, 1], PORT))
+    );
+
+    setup.local.clear();
+    setup.refresh_suggestion(|| original);
+    assert_eq!(setup.local, original.to_string());
+    setup.join = true;
+    let again = setup.connection().unwrap();
+    assert_eq!(again.address, first.address);
+    assert!(again.guest == first.guest);
+}
+
+#[test]
+fn t10_lan_editing_the_suggested_host_disables_auto_refresh() {
+    use crate::platform::{Frame, test_input};
+    let mut editor = Editor::default();
+    editor.network.open = true;
+    let address = Ipv4Addr::new(192, 168, 1, 1);
+    editor.network.refresh_suggestion(|| address);
+    // Even editing the field back to its original value is an explicit
+    // selection now, as opposed to leaving the automatic value alone.
+    let mut input = test_input();
+    input.address_edits[..2].copy_from_slice(b"\x081");
+    editor.draw(&mut Canvas::new(&mut Frame::default(), &input), 0.);
+    assert_eq!(editor.network.local, address.to_string());
+    assert!(!editor.network.local_auto);
+    editor
+        .network
+        .refresh_suggestion(|| panic!("manual host selection must persist"));
 }
