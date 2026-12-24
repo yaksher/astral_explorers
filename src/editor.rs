@@ -131,7 +131,7 @@ pub struct Editor {
     legs: Option<Box<legs::Preview>>,
     rendezvous: rendezvous::Setup,
     network: network::Setup,
-    orbit_page: Option<usize>,
+    orbit_selection: Option<usize>,
     selected: Option<usize>,
     grip: Option<Grip>,
     part_window: Option<config::Window>,
@@ -183,7 +183,7 @@ impl Editor {
             legs: None,
             rendezvous: rendezvous::Setup::default(),
             network: network::Setup::default(),
-            orbit_page: None,
+            orbit_selection: None,
             selected: None,
             grip: None,
             part_window: None,
@@ -234,7 +234,7 @@ impl Editor {
         self.struts = None;
         self.wind = None;
         self.legs = None;
-        self.orbit_page = None;
+        self.orbit_selection = None;
         self.loads = None;
     }
     fn changed(&mut self, report: Report, selected: Option<usize>) {
@@ -1252,8 +1252,8 @@ impl Editor {
         if self.network.open {
             return self.draw_network(g, time);
         }
-        if let Some(page) = self.orbit_page {
-            return self.draw_orbits(g, time, page);
+        if let Some(selected) = self.orbit_selection {
+            return self.draw_orbits(g, time, selected);
         }
         if find_shortcut(g)
             && ready

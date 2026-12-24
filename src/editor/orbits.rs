@@ -15,9 +15,9 @@ pub(super) fn hint(g: &mut Canvas, button: Rect) {
     );
 }
 
-fn destination(g: &mut Canvas, row: Rect, body: Body) -> bool {
+fn destination(g: &mut Canvas, row: Rect, body: Body, selected: bool) -> bool {
     let planet = body.parent() == Some(Body::Solis);
-    let clicked = key(g, row, "", false);
+    let clicked = key(g, row, "", selected);
     let x = row.x + if planet { 20. } else { 42. };
     let y = row.cy();
     let [r, green, b] = body.color().map(|c| (c * 255.).round() as u8);
@@ -29,7 +29,13 @@ fn destination(g: &mut Canvas, row: Rect, body: Body) -> bool {
     let radius = if planet { 8. } else { 5. };
     g.circle(x, y, radius, mix(color, BLACK, 0.36));
     g.circle(x - 0.16 * radius, y - 0.16 * radius, 0.8 * radius, color);
-    let ink = if g.over(row) { GOLD } else { WHITE };
+    let ink = if g.over(row) {
+        GOLD
+    } else if selected {
+        MINT
+    } else {
+        WHITE
+    };
     g.txt(
         x + 17.,
         y - 8.,
@@ -64,14 +70,14 @@ fn destination(g: &mut Canvas, row: Rect, body: Body) -> bool {
 
 impl Editor {
     pub(crate) fn open_orbits(&mut self) {
-        self.orbit_page = Some(0);
+        self.orbit_selection = Some(0);
     }
 
     pub(super) fn draw_orbits(
         &mut self,
         g: &mut Canvas,
         time: f32,
-        page: usize,
+        selected: usize,
     ) -> Option<Destination> {
         let bay = rect(0., TOP, g.w, g.h - TOP - FOOT);
         g.scene(0, bay, time);
@@ -94,7 +100,10 @@ impl Editor {
         let available = bay.h - 130.;
         let rows = ((available / 29.) as usize).clamp(1, worlds.len());
         let pages = worlds.len().div_ceil(rows);
-        let page = page.min(pages - 1);
+        let step = isize::from(g.i.hits[crate::platform::DOWN] != 0)
+            - isize::from(g.i.hits[crate::platform::UP] != 0);
+        let mut selected = selected.saturating_add_signed(step).min(worlds.len() - 1);
+        let mut page = selected / rows;
         let pitch = (available / rows as f32).min(35.);
         let h = 104. + pitch * rows as f32;
         let r = rect(g.w - 418., bay.cy() - 0.5 * h, 390., h);
@@ -108,7 +117,7 @@ impl Editor {
             13.,
             WHITE,
             NORMAL,
-            "Click to enter orbit. The first stage fires immediately.",
+            "Up/Down, Enter or click. First stage fires immediately.",
         );
         let back = key(
             g,
@@ -118,8 +127,12 @@ impl Editor {
         );
         if pages > 1 {
             let y = r.y + 9.;
-            if key(g, rect(x + 144., y, 32., 32.), "<", false) || g.hit(b'[') {
-                self.orbit_page = Some((page + pages - 1) % pages);
+            let prev = key(g, rect(x + 144., y, 32., 32.), "<", false) || g.hit(b'[');
+            let next = key(g, rect(x + 221., y, 32., 32.), ">", false) || g.hit(b']');
+            if prev != next {
+                let row = selected % rows;
+                page = (page + if prev { pages - 1 } else { 1 }) % pages;
+                selected = (page * rows + row).min(worlds.len() - 1);
             }
             g.center(
                 x + 198.,
@@ -129,18 +142,20 @@ impl Editor {
                 MONO,
                 format_args!("{}/{}", page + 1, pages),
             );
-            if key(g, rect(x + 221., y, 32., 32.), ">", false) || g.hit(b']') {
-                self.orbit_page = Some((page + 1) % pages);
-            }
         }
         let top = r.y + 71.;
         g.txt(x, top, 11., STEEL, BOLD, "DESTINATION");
         g.right(right - 105., top, 11., STEEL, BOLD, "ATMOSPHERE");
         g.right(right - 14., top, 11., STEEL, BOLD, "ORBIT");
         if back || g.hit(27) {
-            self.orbit_page = None;
+            self.orbit_selection = None;
             return None;
         }
+        if g.hit(13) {
+            self.orbit_selection = None;
+            return Some(Destination::Flight(Departure::Orbit(worlds[selected])));
+        }
+        self.orbit_selection = Some(selected);
         for (i, &body) in worlds.iter().skip(page * rows).take(rows).enumerate() {
             let row = rect(
                 r.x + 14.,
@@ -148,8 +163,8 @@ impl Editor {
                 r.w - 28.,
                 pitch - 2.,
             );
-            if destination(g, row, body) {
-                self.orbit_page = None;
+            if destination(g, row, body, page * rows + i == selected) {
+                self.orbit_selection = None;
                 return Some(Destination::Flight(Departure::Orbit(body)));
             }
         }
@@ -192,7 +207,7 @@ fn orbit_shortcuts_and_world_rows_preserve_the_assembly() {
     let mut escape = test_input();
     escape.hits[27] = 1;
     assert!(draw(escape).0.is_none());
-    assert!(editor.orbit_page.is_none());
+    assert!(editor.orbit_selection.is_none());
 
     key.keys[SHIFT] = 1;
     for &body in &Body::ORBIT_ORDER[1..] {
@@ -202,7 +217,7 @@ fn orbit_shortcuts_and_world_rows_preserve_the_assembly() {
                 .draw(&mut Canvas::new(&mut output, &key), 0.)
                 .is_none()
         );
-        assert_eq!(editor.orbit_page, Some(0));
+        assert_eq!(editor.orbit_selection, Some(0));
         let click = loop {
             let mut frame = Frame::default();
             editor.draw(&mut Canvas::new(&mut frame, &test_input()), 0.);
@@ -218,7 +233,7 @@ fn orbit_shortcuts_and_world_rows_preserve_the_assembly() {
             let mut next = test_input();
             next.hits[b']' as usize] = 1;
             editor.draw(&mut Canvas::new(&mut frame, &next), 0.);
-            assert_ne!(editor.orbit_page, Some(0), "missing {body:?}");
+            assert_ne!(editor.orbit_selection, Some(0), "missing {body:?}");
         };
         let Some(Destination::Flight(start)) =
             editor.draw(&mut Canvas::new(&mut Frame::default(), &click), 0.)
@@ -230,7 +245,74 @@ fn orbit_shortcuts_and_world_rows_preserve_the_assembly() {
         assert_eq!(flight.body, body);
         let radius = (flight.pos - body.position(flight.time)).len();
         assert!((radius - body.radius() - body.test_altitude()).abs() < 0.001);
-        assert!(editor.orbit_page.is_none());
+        assert!(editor.orbit_selection.is_none());
         assert_eq!(editor.craft.encode(), design);
     }
+}
+
+#[test]
+fn keyboard_orbit_highlight_crosses_pages_resizes_and_clamps() {
+    use crate::platform::{DOWN, Frame, Input, SHIFT, UP, test_input};
+    let mut e = Editor::default();
+    e.load_jets();
+    let original = e.craft.clone();
+    let history = e.undo.len();
+    let worlds = &Body::ORBIT_ORDER[1..];
+    let draw = |e: &mut Editor, input: Input| {
+        let mut f = Frame::default();
+        let action = e.draw(&mut Canvas::new(&mut f, &input), 0.);
+        (action, f)
+    };
+    let mut start = test_input();
+    start.keys[SHIFT] = 1;
+    start.hits[b'I' as usize] = 1;
+    assert!(draw(&mut e, start).0.is_none());
+    let short = |key: usize| {
+        let mut input = test_input();
+        input.height = 160.;
+        input.hits[key] = 1;
+        input
+    };
+    let first = draw(&mut e, short(UP));
+    assert!(first.0.is_none());
+    assert_eq!(e.orbit_selection, Some(0));
+    for _ in 1..worlds.len() + 2 {
+        assert!(draw(&mut e, short(DOWN)).0.is_none());
+    }
+    assert_eq!(e.orbit_selection, Some(worlds.len() - 1));
+    let (_, frame) = draw(&mut e, short(0));
+    assert!(
+        frame
+            .texts
+            .iter()
+            .any(|t| t.text == worlds.last().unwrap().name() && t.color == MINT)
+    );
+    let (_, frame) = draw(&mut e, test_input()); // resized to all rows
+    assert!(
+        frame
+            .texts
+            .iter()
+            .any(|t| t.text == worlds.last().unwrap().name() && t.color == MINT)
+    );
+    assert!(!frame.texts.iter().any(|t| t.text == Body::Solis.name()));
+    let mut enter = test_input();
+    enter.hits[13] = 1;
+    assert!(
+        matches!(draw(&mut e,enter.clone()).0,Some(Destination::Flight(Departure::Orbit(b))) if b==*worlds.last().unwrap())
+    );
+    e.open_orbits();
+    assert!(
+        matches!(draw(&mut e,enter).0,Some(Destination::Flight(Departure::Orbit(b))) if b==worlds[0])
+    );
+    e.open_orbits();
+    draw(&mut e, short(b']' as usize));
+    assert_ne!(e.orbit_selection, Some(0));
+    draw(&mut e, short(b'[' as usize));
+    assert_eq!(e.orbit_selection, Some(0));
+    let mut escape = test_input();
+    escape.hits[27] = 1;
+    assert!(draw(&mut e, escape).0.is_none());
+    assert!(e.orbit_selection.is_none());
+    assert_eq!(e.craft, original);
+    assert_eq!(e.undo.len(), history);
 }
