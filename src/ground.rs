@@ -468,7 +468,8 @@ impl<'a> Sweep<'a> {
         }
         if b < 0.
             && self.torque.is_some()
-            && let Some(check) = self.hull.rechecking(start.time, a)
+            && a <= contact::SKIN
+            && let Some(check) = self.hull.rechecking(start.time)
         {
             // A flexing member withdrew from a predicted contact. A
             // single retry usually suffices. Bound loss of clearance by

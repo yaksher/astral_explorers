@@ -1111,14 +1111,17 @@ impl Hull {
         })
     }
 
-    pub(super) fn building_normal(&self, time: f64, pair: BuildingPair) -> Option<Vec3> {
-        if self.last_push != time {
+    pub(super) fn building_support(&self, time: f64, pair: BuildingPair) -> Option<(Vec3, bool)> {
+        let loaded = self.last_push == time;
+        // A flexible member can pull away during the advance to a predicted
+        // hit. Only two consecutive probes may keep that unloaded witness.
+        if !loaded && self.rechecking(time) != Some(Recheck::Repeated) {
             return None;
         }
         self.points
             .iter()
-            .find(|p| p.building == Some(pair) && (p.push > 0. || !p.separating))
-            .map(|p| p.normal)
+            .find(|p| p.building == Some(pair) && (!loaded || p.push > 0. || !p.separating))
+            .map(|p| (p.normal, loaded))
     }
 
     pub fn recent_rigid_support(&self, time: f64) -> bool {
@@ -1166,9 +1169,9 @@ impl Hull {
         self.last_probe = Some((time, kind));
     }
 
-    pub fn rechecking(&self, time: f64, gap: f64) -> Option<Recheck> {
+    pub fn rechecking(&self, time: f64) -> Option<Recheck> {
         let (at, kind) = self.last_probe?;
-        (gap <= SKIN && time == at && !self.poses.is_empty()).then_some(kind)
+        (time == at && !self.poses.is_empty()).then_some(kind)
     }
 
     // Folding moves the mass centre within the assembly. A neighbouring

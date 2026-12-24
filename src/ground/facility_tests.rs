@@ -87,6 +87,26 @@ fn t07_only_the_loaded_roof_can_carry_a_short_slide() {
     assert_eq!(probe(&f, 0.08, 20e-6), None);
     let fast = probe(&f, 1600., 20e-6).unwrap();
     assert!((fast * 1600. - 20e-6).abs() < 1e-6, "{fast}");
+    // A flexible member can withdraw twice before the predicted hit.
+    // Bound the retry by a skin, but still recast a fast return exactly.
+    let mut retry = f.clone();
+    retry.ground.hulls[0].deform(&[Deflection {
+        translation: Vec3::X * 1e-7,
+        ..Default::default()
+    }]);
+    retry.time += 0.001;
+    let t = retry.time;
+    retry.ground.hulls[0].probed(t - 0.0002, t - 0.0001);
+    retry.ground.hulls[0].probed(t - 0.0001, t);
+    let check = probe(&retry, 0.6, 20e-6).unwrap();
+    let overlap = check * 0.6 - 20e-6;
+    assert!(
+        (0.75 * contact::SKIN..=contact::SKIN).contains(&overlap),
+        "{overlap}"
+    );
+    let fast = probe(&retry, 1600., 20e-6).unwrap();
+    assert!((fast * 1600. - 20e-6).abs() < 1e-6, "{fast}");
+
     f.ground.hulls[0].invalidate_contact();
     let fresh = probe(&f, 0.08, 20e-6).unwrap();
     assert!((fresh - 250e-6).abs() < 2e-6, "{fresh}");

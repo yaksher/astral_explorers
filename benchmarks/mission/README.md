@@ -285,6 +285,10 @@ Models 111 and 112 fold the specific fin struck by another craft or fragment. On
 
 Models 113 and 114 transfer load to the casing when a fixed fin cannot fold by another contact skin. The five command streams, 23 contact groups and Lune landing tick 1,289,306 matched model 111 across 80 schedules and 96 pre-event restores.
 
+### When a flexible part withdraws from a wall
+
+Models 115 and 116 limit retries when a flexible part withdraws from a building contact. The changed advances can move later impacts. The stream layout is unchanged.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through

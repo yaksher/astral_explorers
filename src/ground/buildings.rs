@@ -26,8 +26,8 @@ fn path(center: Vec3, piece: Piece) -> Path {
 /// far end then moves through the original tangent in empty space.
 fn support_span(
     wall: Path,
-    from: Path,
-    to: Path,
+    [from, to]: [Path; 2],
+    room: f64,
     n: Vec3,
     dt: f64,
     curvature: f64,
@@ -37,7 +37,7 @@ fn support_span(
     // endpoint bounds every material point, even across a rim switch.
     let chord = to.center - from.center;
     let delta = chord + (to.piece.support(n * -1.) - from.piece.support(n * -1.));
-    let fixed = encounter::chord_span(MAX_INWARD, MAX_INWARD + delta.dot(n), curvature, dt)?;
+    let fixed = encounter::chord_span(room, room + delta.dot(n), curvature, dt)?;
     if 2. * fixed >= dt {
         return Some(fixed);
     }
@@ -46,7 +46,7 @@ fn support_span(
     // Its shortest length is at the midpoint. Scale the allowable
     // overlap down accordingly before testing the unnormalised chord.
     let (m, end) = wall.support_plane(to, n);
-    let room = (MAX_INWARD - 1e-9) * 0.5 * (n + m).len();
+    let room = (room - 1e-9) * 0.5 * (n + m).len();
     let start = room - wall.overlap(from, n);
     if room <= 0. || start <= 0. {
         return Some(fixed);
@@ -347,7 +347,7 @@ impl Sweep<'_> {
                 if !block.reaches(moving, pad) {
                     continue;
                 }
-                let wall_span = |n: Vec3| {
+                let wall_span = |n: Vec3, room: f64| {
                     let chord_limit = |arc: Arc, finish: Vec3| {
                         let dt = arc.time - start.time;
                         let pose = match self.torque {
@@ -362,8 +362,8 @@ impl Sweep<'_> {
                         );
                         support_span(
                             block.path,
-                            moving,
-                            path(finish, last),
+                            [moving, path(finish, last)],
+                            room,
                             n,
                             dt,
                             curvature,
@@ -375,7 +375,7 @@ impl Sweep<'_> {
                     // swamp the true approach speed. Check the same wall plane
                     // on a prefix with at most a quarter of the inward allowance
                     // as chord error. Both certified spans start at this pose.
-                    let h = (2. * MAX_INWARD / curvature).sqrt();
+                    let h = (2. * room / curvature).sqrt();
                     if first < h && h < dt {
                         let time = start.time + h;
                         if time > start.time
@@ -393,16 +393,24 @@ impl Sweep<'_> {
                 // Another face of the craft or a different block must
                 // still get a fresh continuous sweep.
                 if hinge == 0.
-                    && let Some(n) = self
+                    && let Some((n, loaded)) = self
                         .hull
-                        .building_normal(start.time, contact::BuildingPair::new(id, index))
+                        .building_support(start.time, contact::BuildingPair::new(id, index))
+                    && (loaded || self.torque.is_some())
                     && let Some((contact, gap)) =
                         encounter::support(block.path, moving, contact::SKIN)
                     && axes.world(n).dot(contact.normal) > 0.995
                     && (gap <= encounter::TOL || pressing(&contact))
                 {
-                    let Some(t) = wall_span(contact.normal) else {
-                        continue;
+                    // Limit an unloaded retry to one skin of inward allowance
+                    // and one structural step. The solve tests the actual end
+                    // pose before applying any impulse.
+                    let t = if loaded {
+                        wall_span(contact.normal, MAX_INWARD).unwrap_or(dt)
+                    } else {
+                        wall_span(contact.normal, contact::SKIN)
+                            .unwrap_or(dt)
+                            .min(crate::craft::structure::RESPONSE_STEP)
                     };
                     if t >= until {
                         continue;
@@ -458,7 +466,7 @@ impl Sweep<'_> {
                         // wall. Only a moving hinge needs the tip speed
                         // bound when the endpoint supports clear the plane.
                         let span = if hinge == 0. {
-                            let Some(t) = wall_span(hit.normal) else {
+                            let Some(t) = wall_span(hit.normal, MAX_INWARD) else {
                                 continue;
                             };
                             t
@@ -496,7 +504,9 @@ fn t07_overhanging_arm_rotates_past_a_wall_edge() {
     );
     arm.spin = Vec3::Z * -4.;
     let dt = 0.002;
-    let span = |p: Path| support_span(block, p, p.at(dt), Vec3::Y, dt, 132., 16.5).unwrap_or(dt);
+    let span = |p: Path| {
+        support_span(block, [p, p.at(dt)], MAX_INWARD, Vec3::Y, dt, 132., 16.5).unwrap_or(dt)
+    };
     // The free end passes 32 mm below the roof plane. At the
     // edge itself the whole arm remains in the clear.
     assert!(block.overlap(arm.at(dt), Vec3::Y) > 0.03);
