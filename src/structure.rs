@@ -18,7 +18,7 @@ mod transient;
 pub(crate) use transient::bridge::{Mobility, Pad, Port};
 #[path = "wall.rs"]
 mod wall;
-use super::{Craft, Instance, MAX_PARTS, Part, Report};
+use super::{Craft, Instance, MAX_PARTS, Part, Profile, Report};
 use crate::{
     airframe::Loads,
     flight::{Stage, Vec3},
@@ -200,6 +200,8 @@ struct Member {
     center: Vec3,
     dry: f64,
     own: Tensor,
+    inv_force: f64,
+    inv_moment: f64,
     pod: bool,
 }
 
@@ -208,12 +210,21 @@ impl Member {
         let spec = v.part.spec();
         let pose = v.transform();
         let radius = f64::from(spec.width) * 0.5;
+        // The wall station lies between the end fittings. Bake its
+        // section independently of any smaller neighbour or radial lug.
+        let bore = match spec.profile {
+            Profile::Adapter { top_width } => 0.5 * (f64::from(top_width) * 0.5 + radius),
+            _ => radius,
+        };
+        let inv_force = yield_forces(bore, spec.imported).1.recip();
         let axis = vector(pose.direction([0., 1., 0.])).normalized();
         Self {
             id,
             center: vector(pose.center()),
             dry: spec.dry,
-            pod: v.part.spec().crew > 0,
+            inv_force,
+            inv_moment: inv_force / bore,
+            pod: spec.crew > 0,
             own: Tensor::cylinder(axis, radius, spec.height.into()),
         }
     }
@@ -303,21 +314,45 @@ impl Joint {
         let rest = history.rest();
         if self.reversed { rest * -1. } else { rest }
     }
-    /// Shell reserve includes the lever arm from each end fitting to
-    /// the adjacent member center. A long unsupported tank can yield
-    /// between fittings even if the seam itself is still elastic.
-    fn wall_ratio_squared(&self, load: Loads, members: &[Member]) -> f64 {
-        let a = load.torque + (self.socket - members[self.parent].center).cross(load.force);
-        let b = load.torque + (self.socket - members[self.child].center).cross(load.force);
-        let m = a.dot(a).max(b.dot(b)) / self.limits.lever.powi(2);
-        (load.force.dot(load.force) + 2. * m) * self.wall_scale
+    // Evaluate the cut and both adjacent walls together. Force is
+    // common to all three stations. The local moment and bore change.
+    fn sections_squared(&self, load: Loads, members: &[Member]) -> [f64; 3] {
+        let a = &members[self.parent];
+        let b = &members[self.child];
+        let ma = load.torque + (self.socket - a.center).cross(load.force);
+        let mb = load.torque + (self.socket - b.center).cross(load.force);
+        let force2 = load.force.dot(load.force);
+        if self.continuous {
+            // Mean squared bending stress around a thin tube is
+            // proportional to 2 M²/r². Count transverse and torsional
+            // shear at triple weight, including across a full collar.
+            let shear = self.normal.cross(load.force);
+            let direct = force2 + 2. * shear.dot(shear);
+            let section = |moment: Vec3, inv_force: f64, inv_moment: f64| {
+                let twist = self.normal.dot(moment);
+                let bending = 2. * moment.dot(moment) + twist * twist;
+                direct * inv_force.powi(2) + bending * inv_moment.powi(2)
+            };
+            [
+                section(load.torque, self.inv_force, self.inv_moment),
+                section(ma, a.inv_force, a.inv_moment),
+                section(mb, b.inv_force, b.inv_moment),
+            ]
+        } else {
+            // A small fitting loads local patches around its footprint.
+            let patch =
+                |m: Vec3| (force2 + 2. * (m.dot(m) / self.limits.lever.powi(2))) * self.wall_scale;
+            [
+                fitting_ratio_squared(self.normal, self.inv_force, self.inv_moment, load),
+                patch(ma),
+                patch(mb),
+            ]
+        }
     }
 
-    // Thin circular section approximation. Axial strength scales with
-    // circumference, bending strength with the second power of radius.
-    // These are gameplay strengths, not material test data.
-    fn ratio_squared(&self, load: Loads) -> f64 {
-        fitting_ratio_squared(self.normal, self.inv_force, self.inv_moment, load)
+    fn ratios_squared(&self, load: Loads, members: &[Member]) -> [f64; 2] {
+        let [seam, a, b] = self.sections_squared(load, members);
+        [seam, a.max(b)]
     }
 }
 
@@ -417,7 +452,20 @@ fn joints(craft: &Craft, report: &Report) -> Vec<Joint> {
         } else {
             (0., 1.)
         };
-        let radius = f64::from(spec.width.min(parts[child].part.spec().width)) * 0.5;
+        // The same adapter can be installed on either side of the
+        // anchor of a radial column. Match the bores at the actual cut.
+        let (upper, lower) = if child > parent {
+            (parent, child)
+        } else {
+            (child, parent)
+        };
+        let bottom = parts[upper].part.spec().width;
+        let lower = parts[lower].part.spec();
+        let top = match lower.profile {
+            Profile::Adapter { top_width } => top_width,
+            _ => lower.width,
+        };
+        let radius = f64::from(bottom.min(top)) * 0.5;
         let pose = p.transform();
         (
             vector(pose.direction([0., outward, 0.])),
@@ -800,6 +848,7 @@ impl Structure {
             } else {
                 Actuator::Margin((j.limits.jam - j.limits.travel(rest)).max(0.))
             };
+            let [fitting_ratio, wall_ratio] = j.ratios_squared(load, &stack.members).map(f64::sqrt);
             AttachmentLoad {
                 slots,
                 weld: j.id >= self.pose.len(),
@@ -807,8 +856,8 @@ impl Structure {
                 normal: j.normal,
                 force: load.force,
                 torque: load.torque,
-                fitting_ratio: j.ratio_squared(load).sqrt(),
-                wall_ratio: j.wall_ratio_squared(load, &stack.members).sqrt(),
+                fitting_ratio,
+                wall_ratio,
                 actuator,
                 damage: self.damage[j.id],
             }
@@ -1174,9 +1223,8 @@ impl Material<'_> {
         for (i, j) in stack.joints.iter().enumerate() {
             let (load, travel) = sample(i, self.history);
             self.increments[j.id] = 0.;
-            let mut ratio2 = j
-                .ratio_squared(load)
-                .max(j.wall_ratio_squared(load, &stack.members));
+            let [fitting, wall] = j.ratios_squared(load, &stack.members);
+            let mut ratio2 = fitting.max(wall);
             // Under an impact the pose is prescribed. A collapsible
             // fitting folds at its peak load. A continuous shell can
             // carry more force and starts folding at twice wall yield.
@@ -1233,10 +1281,7 @@ impl Material<'_> {
                 }
                 let wall = j.shell.displacement(load);
                 let elastic = j.flexibility.displacement(load);
-                let ratios = [
-                    j.ratio_squared(load).sqrt(),
-                    j.wall_ratio_squared(load, &stack.members).sqrt(),
-                ];
+                let ratios = j.ratios_squared(load, &stack.members).map(f64::sqrt);
                 let history = &mut self.history[j.id];
                 history.advance(
                     load,
@@ -1469,12 +1514,14 @@ impl Structure {
             }
             (j, load)
         };
-        let [a, b] = load.slots;
-        let bending = |slot: usize| {
-            let moment = load.torque + (j.socket - stack.members[slot].center).cross(load.force);
-            moment.dot(moment)
-        };
-        let slot = if bending(a) >= bending(b) { a } else { b };
+        let [_, a, b] = j.sections_squared(
+            Loads {
+                force: load.force,
+                torque: load.torque,
+            },
+            &stack.members,
+        );
+        let slot = if a >= b { j.parent } else { j.child };
         let member = stack.members[slot];
         let tank = parts[slot];
         let spec = tank.part.spec();
@@ -1511,7 +1558,8 @@ impl Structure {
             let m = stack.members[i];
             self.pose[m.id].shifted(j.socket - m.center)
         };
-        let pose = at(b) - at(a);
+        let [parent, child] = load.slots;
+        let pose = at(child) - at(parent);
         let h = &mut self.history[j.id];
         h.seam = pose;
         h.wall = Deflection::default();
@@ -1695,6 +1743,33 @@ mod tests {
     }
 
     #[test]
+    fn t03_bending_follows_the_local_bore_across_an_adapter() {
+        let mut craft = Craft::empty();
+        for part in [Part::Core, Part::Adapter, Part::Core] {
+            craft.insert(part, craft.stack_len()).unwrap();
+        }
+        let frame = Structure::new(&craft, &craft.check());
+        let stack = &frame.stacks[0];
+        let seam = |i| stack.joints.iter().find(|j| j.child == i).unwrap();
+        let narrow = seam(1);
+        let wide = seam(2);
+        let moment = Loads {
+            torque: Vec3::X * 1e6,
+            ..Default::default()
+        };
+        // With a pure couple both sides carry the same moment.
+        // The centre of the taper must fall between the two seams.
+        let [top, first, middle] = narrow.sections_squared(moment, &stack.members);
+        let [bottom, taper, last] = wide.sections_squared(moment, &stack.members);
+        assert!(top > middle && middle > bottom);
+        assert_eq!(middle, taper);
+        assert_eq!(first, bottom);
+        assert_eq!(last, bottom);
+        let ratio = f64::from(Part::Core.spec().width) / f64::from(Part::Tank.spec().width);
+        assert!((top / bottom - ratio.powi(4)).abs() < 1e-10);
+    }
+
+    #[test]
     fn t03_sleeve_shortens_under_pressure_and_tears_in_tension() {
         let mut craft = Craft::empty();
         craft.insert(Part::Core, 0).unwrap();
@@ -1712,10 +1787,8 @@ mod tests {
             force: Vec3::Y * 1e6,
             ..Default::default()
         };
-        assert!(
-            (joint.ratio_squared(axial) - joint.wall_ratio_squared(axial, &stack.members)).abs()
-                < 1e-12
-        );
+        let [seam, wall] = joint.ratios_squared(axial, &stack.members);
+        assert_eq!(seam, wall);
         let shear = Deflection {
             translation: Vec3::X * 0.18,
             ..Default::default()

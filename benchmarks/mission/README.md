@@ -356,6 +356,10 @@ Models 145 and 146 remove elastic return when either colliding skin has failed. 
 
 Models 149 and 150 end the encounter sweep at a new ground impulse. A trial no longer flies through subsequent bounces before comparing the first strike with the other bodies. All 34 contact groups in the mission suite still match.
 
+### Comparing the seam and the wall at their own diameters
+
+Models 151 and 152 evaluate continuous stack connections and adjacent walls with the same stress law. A taper uses its own bore at each station. The reference Lune flight retained its touchdown and completed with 30 contacts between released pieces.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through

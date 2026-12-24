@@ -15,6 +15,8 @@ fn ladder() -> Stack {
                 center: Vec3::new(0., (id % 2) as f64 - 0.5, z),
                 dry: 2.,
                 own,
+                inv_force: 0.,
+                inv_moment: 0.,
                 pod: false,
             }
         })
