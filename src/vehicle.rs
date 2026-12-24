@@ -23,7 +23,6 @@ pub struct Mesh {
 pub use astral_explorers::render::HullVertex as Vertex;
 
 const HULL: u32 = 0xebece6ff;
-// Bits 0..7 hold the logical pick ID, including parked assemblies.
 // On moving leg vertices 8..15 give the distance back to the pivot.
 const STRUT: u32 = 1 << 22;
 const SOLE: u32 = 1 << 23;
@@ -111,6 +110,10 @@ impl Builder<'_> {
             normal,
             color,
             part: self.part,
+            // Non-vehicle meshes use the builder's tag as their pick ID.
+            // The vehicle transform below sets both IDs per instance.
+            logical: self.part,
+            slot: 0,
         });
     }
 
@@ -1324,7 +1327,9 @@ fn generate(
                 pos: pivot,
                 normal: transform.direction(at(angle, 0., 1.)),
                 color: 0,
-                part: engine.index as u32,
+                part: 0,
+                logical: engine.index as u32,
+                slot: 0,
             });
         }
     }
@@ -1343,11 +1348,7 @@ fn generate(
         let mut b = Builder {
             out,
             origin: [0.; 3],
-            // Bits 16..21 select the physical transform. Symmetric parts
-            // can flex differently while sharing one logical editor id.
-            part: instance.index as u32
-                | ((slot as u32 & 63) << 16)
-                | (u32::from(plume) << 31)
+            part: (u32::from(plume) << 31)
                 | (u32::from(nozzle.fixed) << 29)
                 | (u32::from(instance.floating) << 28),
             sides: 48,
@@ -1638,6 +1639,8 @@ fn generate(
         let severity = f32::from(wear) * 0.01;
         let plume_scale = nozzle.power.sqrt();
         for v in &mut out.vertices[start..] {
+            v.logical = instance.index as u32;
+            v.slot = slot as u32;
             // For emissive geometry, store the axial displacement from the
             // exit plane instead of a normal. Throttle scales this vector.
             if plume {
@@ -1734,7 +1737,7 @@ mod tests {
         };
         let mut mesh = Mesh::default();
         build(&mut mesh, &[latch], false, &[], &[], None);
-        assert!(mesh.vertices.iter().all(|v| v.part == 7));
+        assert!(mesh.vertices.iter().all(|v| v.logical == 7));
         for (axis, min, max) in [(0, 1.70, 2.04), (1, -5.60, -4.), (2, -0.29, 0.29)] {
             let values = mesh.vertices.iter().map(|v| v.pos[axis]);
             assert!((values.clone().fold(f32::INFINITY, f32::min) - min).abs() < 1e-5);
@@ -1776,13 +1779,13 @@ mod tests {
         assert!(
             mesh.vertices
                 .iter()
-                .all(|v| v.part & !0x003f_0000 != (1 << 31 | 2))
+                .all(|v| v.part != 1 << 31 || v.logical != 2)
         );
         for (id, depth) in [(0, 13.05), (1, 9.86)] {
             let mut plume = mesh
                 .vertices
                 .iter()
-                .filter(|v| v.part & !0x003f_0000 == (1 << 31 | id));
+                .filter(|v| v.part == 1 << 31 && v.logical == id);
             assert!(plume.clone().any(|v| (v.pos[1] + depth).abs() < 1e-5));
             assert!(plume.all(|v| (v.pos[1] - v.normal[1] + depth).abs() < 1e-5));
         }

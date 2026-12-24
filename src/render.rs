@@ -1,4 +1,4 @@
-//! API-independent draw data and single-frame capture (KFR v5).
+//! API-independent draw data and single-frame capture (KFR v6).
 //! Coordinates and shader bindings are described in benchmarks/frame/FORMAT.md.
 //! No native handles, persistent buffer addresses, clocks or simulation state.
 use std::{
@@ -7,7 +7,7 @@ use std::{
     path::Path,
 };
 
-const TAG: &[u8; 4] = b"KFR\x05";
+const TAG: &[u8; 4] = b"KFR\x06";
 const LIMIT: usize = 128 << 20;
 pub const ALBEDO_BYTES: usize = 512 * 512 * 4;
 pub const THUMBNAIL_BYTES: usize = 128 * 128 * 4;
@@ -119,7 +119,9 @@ record!(HullVertex {
     pos: [f32; 3],
     normal: [f32; 3],
     color: u32,
-    part: u32
+    part: u32,    // material, animation and surface flags
+    logical: u32, // assembly selection, shared by symmetry copies
+    slot: u32,    // pose and flight inspection, unique within the draw
 });
 record!(GroundVertex {
     view: [f32; 3],
@@ -327,6 +329,15 @@ impl RecordedFrame {
         if total > 24_000_000 {
             return Err(invalid("too many drawn indices"));
         }
+        let total_poses = u64::from(h.active_flex)
+            + self
+                .draws
+                .iter()
+                .map(|d| u64::from(d.flex_count))
+                .sum::<u64>();
+        if total_poses > 24_000_000 {
+            return Err(invalid("too many drawn poses"));
+        }
         self.validate_draw(0, h.active_count, 0, h.active_flex)?;
         for draw in &self.draws {
             self.validate_draw(draw.first, draw.count, draw.flex_start, draw.flex_count)?;
@@ -344,18 +355,23 @@ impl RecordedFrame {
             .poses
             .get(range(start, len))
             .ok_or_else(|| invalid("draw outside pose table"))?;
-        if !count.is_multiple_of(3)
-            || len > 65
-            || poses.iter().any(|p| !(0.0..32834.).contains(&p[7]))
-        {
-            return Err(invalid("invalid draw size or pose tag"));
+        if !count.is_multiple_of(3) {
+            return Err(invalid("invalid draw size"));
         }
-        let members = poses.first().map_or(0, |p| p[7] as usize & 127);
-        if members > 64 || !(members..=members + 1).contains(&poses.len()) {
-            return Err(invalid("invalid member count"));
-        }
-        // The hull shader can also read unindexed fin pivots, the
-        // bearing vertex pair and a final gear stroke after all members.
+        // A nonempty pose block starts with the shared gear stroke and
+        // number of physical members. Every other word is a member pose.
+        let members = if let Some((header, members)) = poses.split_first() {
+            if header[7] != members.len() as f32
+                || members.is_empty()
+                || members.iter().any(|p| !(0.0..257.).contains(&p[7]))
+            {
+                return Err(invalid("invalid member count or pose tag"));
+            }
+            members
+        } else {
+            poses
+        };
+        // The hull shader can also read unindexed fin pivots and bearings.
         for &index in indices {
             let i = index as usize;
             let part = self.vertices[i].part;
@@ -365,11 +381,11 @@ impl RecordedFrame {
             {
                 return Err(invalid("fin pivot outside mesh"));
             }
-            let slot = (part as usize >> 16) & 63;
-            if part & (1 << 22) != 0 && slot < members && poses[slot][7] >= 128. {
+            let slot = self.vertices[i].slot as usize;
+            if part & (1 << 22) != 0 && slot < members.len() && members[slot][7] >= 1. {
                 let offset = (part as usize >> 8) & 255;
-                if offset > i || i - offset + 1 >= self.vertices.len() || poses.len() <= members {
-                    return Err(invalid("missing gear pivot or stroke"));
+                if offset > i || i - offset + 1 >= self.vertices.len() {
+                    return Err(invalid("missing gear pivot"));
                 }
             }
         }

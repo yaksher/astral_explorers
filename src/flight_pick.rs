@@ -7,10 +7,6 @@ fn vector([x, y, z]: [f32; 3]) -> Vec3 {
     Vec3::new(x.into(), y.into(), z.into())
 }
 
-fn slot(tag: u32) -> usize {
-    ((tag >> 16) & 63) as usize
-}
-
 impl Camera {
     /// Use the model-space projection from pilot_scene. Apply the same
     /// hinge motion and structural flex as vehicleVertex in pipeline.metal.
@@ -50,9 +46,9 @@ impl Camera {
                             + axis * (axis.dot(delta) * (1. - leg.cos));
                     }
                 }
-                model.member_point(v.part, p)
+                model.member_point(v.slot as usize, p)
             })
-            .map(slot)
+            .map(|v| v.slot as usize)
     }
 
     /// A pinned readout may still need to know which edge of the screen

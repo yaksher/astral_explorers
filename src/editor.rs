@@ -32,7 +32,8 @@ const FOOT: f32 = 44.;
 const DIAL_HEIGHT: f32 = 97.;
 // Reserved mesh ID shared with vehicleVertex. Attached and parked IDs
 // together occupy only 0..128, leaving this outside the pickable range.
-const BLOCKED: usize = 254;
+// A blocked preview is outside both the attached and detached ID ranges.
+const BLOCKED: usize = u32::MAX as usize;
 const STEEL: Color = 0xa6b3beff;
 const AMBER: Color = 0xffb440ff;
 const MINT: Color = 0x9df4adff;
@@ -1775,7 +1776,7 @@ mod tests {
                     .mesh
                     .vertices
                     .iter()
-                    .any(|v| v.part & (1 << 28) != 0 && (v.part & 255) as usize == draft.index)
+                    .any(|v| v.part & (1 << 28) != 0 && v.logical as usize == draft.index)
             );
             assert!(
                 !frame
@@ -2302,7 +2303,7 @@ mod tests {
                     .mesh
                     .vertices
                     .iter()
-                    .any(|v| v.part & 255 == BLOCKED as u32)
+                    .any(|v| v.logical == BLOCKED as u32)
             );
             assert!(e.grip.is_some());
             assert_eq!(e.craft, c);
@@ -2316,7 +2317,7 @@ mod tests {
                 .mesh
                 .vertices
                 .iter()
-                .any(|v| v.part & 255 == BLOCKED as u32)
+                .any(|v| v.logical == BLOCKED as u32)
         );
         place(&mut e, at, false, true);
         assert_eq!(e.craft.count(), 2);

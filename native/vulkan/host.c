@@ -488,7 +488,12 @@ static bool render(Renderer *r,SDL_GPUCommandBuffer *cmd,const Packet *p,const I
         if(hull)SDL_DrawGPUIndexedPrimitives(pass,(Uint32)hull,1,0,0,0);
         if(p->scene[2]==0&&p->scene[74]>0){
             unsigned hover=(unsigned)p->scene[74];size_t first=hull,end=0;
-            for(size_t i=0;i+2<hull;i+=3)if((p->model[p->indices[i]].part&0xf00000ffu)==hover-1){if(first==hull)first=i;end=i+3;}
+            for(size_t i=0;i+2<hull;i+=3){
+                const HullVertex *v=&p->model[p->indices[i]];
+                if((v->part&0xf0000000u)||v->logical!=hover-1)continue;
+                if(first==hull)first=i;
+                end=i+3;
+            }
             if(end)SDL_DrawGPUIndexedPrimitives(pass,(Uint32)(end-first),13,(Uint32)first,0,1);
         }
         if(hull<p->activeCount){PIPE(COURSE);FRAG_SCENE();VERT_SCENE(p->scene);SDL_BindGPUVertexStorageBuffers(pass,0,vbuf,2);SDL_PushGPUVertexUniformData(cmd,1,base,sizeof(base));SDL_DrawGPUIndexedPrimitives(pass,(Uint32)(p->activeCount-hull),1,(Uint32)hull,0,0);}

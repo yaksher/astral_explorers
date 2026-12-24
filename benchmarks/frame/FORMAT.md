@@ -1,4 +1,4 @@
-# KFR v5
+# KFR v6
 
 A [recording](../../src/render.rs) describes one complete draw at the point
 where the client hands its geometry to the renderer. It has no pointers,
@@ -15,7 +15,7 @@ cargo run --frozen --release --no-default-features --example frame_info -- targe
 
 All scalars are little endian. Every floating-point value is IEEE binary32
 and must be finite. There is no padding. The first four bytes are ASCII
-`KFR` and a binary version byte (5). The last four bytes hold IEEE CRC-32
+`KFR` and a binary version byte (6). The last four bytes hold IEEE CRC-32
 of all preceding bytes. The fixed header begins at offset 4.
 
 | File offset | Field | Representation |
@@ -35,10 +35,10 @@ Colors are packed u32, red in bits 24–31 and alpha in bits 0–7.
 |---|---:|---|
 | Shapes | 12 | x, y, color |
 | Glyphs | 20 | x, y, u, v, color |
-| Hull vertices | 32 | local position (3), normal (3), color, u32 part and movement flags |
+| Hull vertices | 40 | local position (3), normal (3), color, u32 flags, u32 logical part ID, u32 physical slot |
 | Indices | 4 | u32 vertex index |
 | Subdraws | 64 | u32 first index and count, origin (3), axis columns (9), u32 first pose and count |
-| Member poses | 32 | quaternion xyzw, translation (3), member count and effects tag |
+| Member poses | 32 | block header, then one quaternion xyzw, translation (3) and effects tag per member |
 | Terrain | 32 | view position (3), normal (3), material, signed i16 biome and u16 cover |
 | Trees | 32 | view position (3), up (3), height, u32 style |
 | Tree sprites | 32 | same layout as trees |
@@ -53,8 +53,12 @@ layout extent before UI scaling. Local axes are right-handed. Projection
 uses camera-relative offsets, +Z forward and reversed depth with a clear
 value of zero. Hull draws use indexed triangle lists. Each 9 × 9 terrain
 grid uses the same 384 indices. Shapes use triples and glyph quads use six
-vertices. The low seven integer bits of the first member tag count the
-members. Moving landing gear also needs the stroke record after them.
+vertices. Each nonempty pose block starts with eight floats. The first
+four encode the landing gear stroke, the next three are reserved and the
+last counts the physical members that follow. The integer part of each
+member tag encodes jet power or the gear motion flag. Its fraction
+encodes glow and burning. Symmetry copies share one logical part ID but
+use distinct physical slots into the block.
 
 Terrain vertices keep their 32-byte stride. Nonnegative biome values
 encode Vale's climate on a 0–32767 scale, with tree cover in the final
@@ -73,7 +77,7 @@ give the largest visible globe's camera-relative center in inertial axes,
 key, sine and cosine of its spin angle, and radius. The road course
 uses 88 and 89 for the second driver's heading.
 
-Bit 24 of a hull vertex's part word selects textured paint. Bits 8–15
+Bit 24 of a hull vertex's flags word selects textured paint. Bits 8–15
 hold a one-based array layer and bits 25–26 give a soot level from 0 to 3.
 On these vertices the color word stores signed 16-bit U and V coordinates
 in its low and high halves, respectively, at 1,024 steps per repeat.

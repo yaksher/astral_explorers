@@ -292,11 +292,11 @@ fn assembly_wind_controls_keep_the_edited_craft_and_sample_the_visible_stage() {
     assert_eq!(frame.model.active_flex, 0);
     let check_controls = |p: &Preview, frame: &Frame| {
         let neutral = astral_explorers::flight::PartPose::IDENTITY;
-        assert_eq!(frame.model.active_flex, p.instances.len());
+        assert_eq!(frame.model.active_flex, p.instances.len() + 1);
         assert_eq!(p.tunnel.control_surfaces().count(), 4);
         for c in p.tunnel.control_surfaces() {
             assert!(p.instances[c.slot].part.spec().control_surface && c.angle.abs() > 0.01);
-            assert_eq!(frame.model.flex[c.slot], c.pose(neutral).packed());
+            assert_eq!(frame.model.flex[1 + c.slot], c.pose(neutral).packed());
         }
     };
     let y = TOP + (test_input().height - TOP - FOOT - HEIGHT) * 0.5;

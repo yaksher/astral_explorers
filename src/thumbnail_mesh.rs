@@ -153,6 +153,8 @@ fn fallback_fits_the_mesh_and_depth_tests_wrapped_texture_samples() {
                 normal: [0., 0., 1.],
                 color: (3 << 16) | 0xffff, // (-0.5, 1.5) in texels
                 part,
+                logical: 0,
+                slot: 0,
             });
         }
     }

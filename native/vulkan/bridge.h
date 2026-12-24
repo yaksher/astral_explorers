@@ -24,9 +24,9 @@ typedef struct {
 } DebrisDraw;
 typedef struct {
     float position[3],normal[3];
-    uint32_t color,part;
+    uint32_t color,part,logical,slot;
 } HullVertex;
-_Static_assert(sizeof(HullVertex)==32 && offsetof(HullVertex,part)==28,"Hull layout mismatch");
+_Static_assert(sizeof(HullVertex)==40 && offsetof(HullVertex,part)==28 && offsetof(HullVertex,logical)==32 && offsetof(HullVertex,slot)==36,"Hull layout mismatch");
 typedef struct {
     float center[3],age,normal[3],scale,direction[3],air;
     uint32_t kind,seed;

@@ -59,9 +59,9 @@ typedef struct {
 } DebrisDraw;
 typedef struct {
     float position[3],normal[3];
-    uint32_t color,part;
+    uint32_t color,part,logical,slot;
 } HullVertex;
-_Static_assert(sizeof(HullVertex)==32 && offsetof(HullVertex,part)==28,"Hull layout mismatch");
+_Static_assert(sizeof(HullVertex)==40 && offsetof(HullVertex,part)==28 && offsetof(HullVertex,logical)==32 && offsetof(HullVertex,slot)==36,"Hull layout mismatch");
 typedef struct {
     float center[3],age,normal[3],scale,direction[3],air;
     uint32_t kind,seed;
@@ -632,7 +632,14 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
     size_t bytes=p.shapeCount*12, split=(bytes+255)&~(size_t)255, total=split+20*p.letterCount;
     size_t terrainOffset=(total+255)&~(size_t)255, terrainBytes=p.patchCount*81*32;
     size_t treeOffset=terrainOffset+terrainBytes, spriteOffset=treeOffset+p.treeCount*32;
-    total=spriteOffset+p.spriteCount*32;
+    // The shared pose table can outgrow Metal's 4 KiB immediate data limit.
+    // Keep it in the same retired frame buffer as the terrain and UI.
+    size_t flexOffset=spriteOffset+p.spriteCount*32, flexCount=p.flexCount;
+    for(size_t j=0;j<p.debrisCount;j++){
+        const DebrisDraw *d=&p.debris[j];
+        if(d->flexCount)flexCount=MAX(flexCount,(size_t)d->flexStart+d->flexCount);
+    }
+    total=flexOffset+flexCount*sizeof(*p.flex);
     int idx=_next;_next=(idx+1)%3;
     dispatch_semaphore_t available=_slots[idx];
     // The CPU may replace or write only a buffer whose prior reader has retired.
@@ -649,6 +656,7 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
     if(terrainBytes)memcpy((char*)buf.contents+terrainOffset,p.terrain,terrainBytes);
     if(p.treeCount)memcpy((char*)buf.contents+treeOffset,p.trees,p.treeCount*32);
     if(p.spriteCount)memcpy((char*)buf.contents+spriteOffset,p.sprites,p.spriteCount*32);
+    if(flexCount)memcpy((char*)buf.contents+flexOffset,p.flex,flexCount*sizeof(*p.flex));
     BOOL outside=p.scene[2]!=0;
     if(outside&&![self encodeSky:cmd target:pass.colorAttachments[0].texture packet:&p]){
         dispatch_semaphore_signal(available);return NO;
@@ -690,11 +698,9 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
         [enc setDepthStencilState:_depth];
         [enc setFragmentTexture:_albedo atIndex:5];
         [enc setVertexBuffer:_model offset:0 atIndex:0];
-        // Eight floats per slot plus one optional 32-byte leg pose. Copied
-        // while the Rust presentation buffer still belongs to this frame.
         static const float straight[8]={0};
         if(p.flexCount){
-            [enc setVertexBytes:p.flex length:p.flexCount*sizeof(*p.flex) atIndex:3];
+            [enc setVertexBuffer:buf offset:flexOffset atIndex:3];
         }else{
             [enc setVertexBytes:straight length:sizeof(straight) atIndex:3];
         }
@@ -713,8 +719,8 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
                 _stageHover=hover;
                 size_t first=hull,end=0;
                 for(size_t i=0;i+2<hull;i+=3){
-                    uint32_t part=p.model[p.indices[i]].part;
-                    if((part&0xf00000ffu)!=hover-1)continue;
+                    const HullVertex *v=&p.model[p.indices[i]];
+                    if((v->part&0xf0000000u)||v->logical!=hover-1)continue;
                     if(first==hull)first=i;
                     end=i+3;
                 }
@@ -733,8 +739,7 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
                            indexBuffer:_indices indexBufferOffset:sizeof(uint32_t)*hull];
             [enc setRenderPipelineState:_shaders->_pipelines[3]];
         }
-        // setVertexBytes copies each pose immediately. Keep the original
-        // camera uniforms intact for the navball and subsequent passes.
+        // Keep the original camera uniforms intact for subsequent passes.
         if(p.debrisCount){
             bool bent=p.flexCount!=0;
             float scene[92];
@@ -743,7 +748,7 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
             for(size_t j=0;j<p.debrisCount;j++){
                 const DebrisDraw *d=&p.debris[j];
                 if(d->flexCount){
-                    [enc setVertexBytes:p.flex+d->flexStart length:d->flexCount*sizeof(*p.flex) atIndex:3];
+                    [enc setVertexBuffer:buf offset:flexOffset+d->flexStart*sizeof(*p.flex) atIndex:3];
                 }else if(bent){
                     [enc setVertexBytes:straight length:sizeof(straight) atIndex:3];
                 }

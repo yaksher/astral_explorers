@@ -3,7 +3,7 @@
 #import <Foundation/Foundation.h>
 #import <Metal/Metal.h>
 
-enum { Side=64, Pixels=Side*Side, Count=65537, Width=256, Stride=112, Row=64 };
+enum { Side=64, Pixels=Side*Side, Count=65537, Width=256, Stride=128, Row=64 };
 static const unsigned char Guard=0xa5;
 
 static void require(BOOL ok, const char *what) {
