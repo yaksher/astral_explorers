@@ -1563,6 +1563,66 @@ mod tests {
     }
 
     #[test]
+    fn t07_terrain_rolling_hull_and_debris_slow_to_rest() {
+        let tank = Craft::decode("KSP7 0 Ba").unwrap();
+        let mut f = Flight::formation(&tank, Site::Orbit).unwrap();
+        f.set_sas(false);
+        let radius = f64::from(Part::Tank.spec().width) * 0.5;
+        f.pos = Vec3::Y * (VALE_RADIUS + radius);
+        // Start in pure roll. The bottom rim is stationary relative to Vale.
+        let speed = 2.;
+        let velocity = Vec3::Z * speed;
+        f.vel = f.body.surface_velocity(f.pos) + velocity;
+        let basis = f.attitude.basis;
+        let inertia = f.airframe.properties(&f.stages).inertia;
+        let spin = f.body.rotation().spin() + f.direction() * (speed / radius);
+        f.attitude.momentum = basis.world(inertia.body.apply(basis.local(spin)));
+        let mut piece = debris::release_whole(&f);
+        piece.pos = piece.pos + Vec3::X * 40.;
+        piece.vel = f.body.surface_velocity(piece.pos) + velocity;
+        f.debris.push(piece);
+        for _ in 0..60 {
+            f.step(CONTROL_DT);
+        }
+        let piece = &f.debris[0];
+        let speeds = [
+            f.surface_velocity().z,
+            (piece.vel - piece.body.surface_velocity(piece.pos)).z,
+        ];
+        eprintln!("hull and debris after 1 s {speeds:?} m/s");
+        for speed in speeds {
+            assert!((0.8..1.2).contains(&speed), "{speed} m/s");
+        }
+        for _ in 60..210 {
+            f.step(CONTROL_DT);
+            assert!(f.surface_velocity().z > -1e-5);
+        }
+        eprintln!("roll distances {} m and {} m", f.pos.z, f.debris[0].pos.z);
+        assert!(f.grounded() && f.debris[0].parked());
+        assert!(f.pos.z < 2.5 && f.debris[0].pos.z < 2.5);
+    }
+
+    #[test]
+    fn t07_terrain_rolling_wheels_coast_with_brakes_released() {
+        let craft = Craft::decode(include_str!("../examples/survey-plane.craft")).unwrap();
+        let mut f = Flight::runway(&craft).unwrap();
+        f.vel = f.vel + f.direction() * 10.;
+        f.set_throttle(0.001); // Keep the automatic brakes off with minimal thrust.
+        for _ in 0..120 {
+            f.step(CONTROL_DT);
+        }
+        let speed = f.horizontal_speed();
+        eprintln!("unbraked aircraft after 2 s {speed} m/s");
+        assert!((8.9..9.3).contains(&speed), "{speed} m/s");
+        f.set_throttle(0.);
+        for _ in 0..150 {
+            f.step(CONTROL_DT);
+        }
+        assert_eq!(f.status, Status::Landed);
+        assert!(f.impact_damage().iter().all(|&damage| damage == 0));
+    }
+
+    #[test]
     fn t07_sideways_hull_and_debris_ride_the_surface_without_contact_trials() {
         for lost in [false, true] {
             let tank = Craft::decode("KSP7 0 Ba").unwrap();

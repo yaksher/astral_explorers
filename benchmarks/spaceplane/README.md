@@ -113,15 +113,14 @@ cargo run --release --frozen -- --capture target/survey-hop.png recording benchm
 Two independent traces open the center's **H** hangar, press **Enter** for the
 runway, apply **Z** throttle, and rotate after 62 m/s with ordinary pitch keys.
 They never write a velocity, position, angle or contact. The linked mirror wing
-pair survives the design round trip. The departure trace clears 1 m after 268 m
-of travel, then stays above it for 120 consecutive ticks, climbing to 12.96 m at
-84.19 m/s; cutting throttle stops fuel consumption. The separate short hop reaches
-2.34 m clearance, descends back to the strip at T+9.100 s (tangent-frame X=156.03,
-Z=64.56 m; centerline Z=65 m; horizontal speed 63.85 m/s), then rolls beyond the
-pavement and stops on terrain at T+25.017 s. All twelve parts are present and
-undamaged, fuel fraction 0.98007. This is not a full circuit or a stop wholly
-within the 480 m strip. The replay file provides the same short hop via the
-public capture command without touching the player's world.
+pair survives the design round trip. In model 161 the departure trace clears 1 m
+after 271 m of travel, then stays above it for 120 consecutive ticks, climbing to
+12.98 m at 84.18 m/s. Cutting throttle stops fuel consumption. The separate short
+hop reaches 2.36 m clearance, descends back to the strip at T+9.200 s at
+65.74 m/s (tangent-frame X=158.57 m, Z=65.08 m, centerline Z=65 m), then rolls
+beyond the pavement and stops on terrain at T+25.083 s. All twelve parts remain
+undamaged with a fuel fraction of 0.97980. The replay file provides the same
+short hop via the public capture command without touching the player's world.
 
 ## Production CPU and Vulkan window diagnostics
 
