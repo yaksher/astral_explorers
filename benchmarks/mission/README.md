@@ -421,6 +421,10 @@ Models 177 and 178 use the revised [part ratings](../../content/parts.toml). Wit
 
 Models 179 and 180 limit inward speed during end-on collapse against a building to the wall sweep allowance per material step. The first impulse transfers the excess momentum and the paid stroke continues over subsequent steps. This changes the trajectory at a loaded wall. The recording and flight layouts are unchanged.
 
+### Progressive collapse between vehicles
+
+Models 181 and 182 let impacted shells continue folding after the impulse. A pressure pulse reaches the structure immediately. End crush then travels through the stack, and a lateral hit pushes the casing inward over time. Before accepting the stroke the solver checks the energy needed to spin both the first crease and the fully folded shape at fixed angular momentum. The impact ledger uses the spin change at contact.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through

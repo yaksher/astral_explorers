@@ -4110,8 +4110,18 @@ mod tests {
                 assert!(f.angular_momentum().len() > 1. && f.pending_work() > spec.impact);
             }
             f.step(CONTROL_DT);
-            assert_eq!(f.part_crush(), [dent]);
-            assert_eq!(f.debris[0].part_crush(), [other]);
+            let second = f.part_crush()[0];
+            if offset == 0. {
+                assert_eq!(second, dent);
+                assert_eq!(f.debris[0].part_crush(), [other]);
+            } else {
+                assert!(second.radial() > dent.radial());
+                assert_eq!(f.debris[0].part_crush()[0].inset[0], -second.inset[0]);
+                f.step_to(hit.time + 0.1);
+                let final_dent = f.part_crush()[0].radial();
+                assert!(final_dent > second.radial());
+                assert!(conserved(&f, ship.pos).2 < e);
+            }
         }
     }
 
@@ -4140,25 +4150,83 @@ mod tests {
             assert!((e - after - event.dissipated).abs() < 1e-3);
             let fold = f.part_crush()[0];
             let depth = fold.axial;
-            assert!(depth > 0.05 * spec.crush_depth && depth <= spec.crush_depth);
+            assert!(depth > 0. && depth < 0.1 * spec.crush_depth);
             assert_eq!(f.debris[0].part_crush(), [fold]);
             let shorten = free.collider(0).reach(up * -1.) - f.collider(0).reach(up * -1.);
             assert!((shorten - 0.5 * f64::from(depth)).abs() < 1e-6);
             if offset == 0. {
                 let share = 0.5 * event.dissipated;
                 let absorbed = share - f.pending_work();
+                let pressure = 3. * spec.impact / f64::from(spec.crush_depth);
+                let through = (pressure * crate::craft::structure::RESPONSE_STEP
+                    / event.impulse.len())
+                .powi(2);
+                let available = share * (1. - (HARDWARE.cushion / event.closing_speed).powi(2));
                 assert!(
-                    (absorbed - share * (1. - (HARDWARE.cushion / event.closing_speed).powi(2)))
-                        .abs()
-                        < 1e-5
+                    (absorbed - available * (1. - through)).abs() < 1e-5,
+                    "{absorbed} {through} {available}"
                 );
             }
-            if depth == spec.crush_depth {
+            if speed == 250. {
                 assert!(f.pending_work() > spec.impact);
             }
             f.step(CONTROL_DT);
-            assert_eq!(f.part_crush(), [fold]);
-            assert_eq!(f.debris[0].part_crush(), [fold]);
+            let second = f.part_crush()[0].axial;
+            assert!(second > depth);
+            f.step_to(event.time + 0.1);
+            let last = f.part_crush()[0].axial;
+            assert_eq!(last, f.debris[0].part_crush()[0].axial);
+            if speed == 250. {
+                assert!(last > second && last > spec.crush_depth);
+            }
+            assert!(conserved(&f, ship.pos).2 < e);
+        }
+    }
+
+    #[test]
+    fn t05_capsule_creases_continue_after_the_collision_clock_stops() {
+        let mut f = Flight::try_new(&Craft::decode("KSP7 0 Aa").unwrap()).unwrap();
+        f.launch();
+        f.set_sas(false);
+        f.ground.release();
+        f.attitude.momentum = Vec3::ZERO;
+        f.pos = Vec3::Y * 1_265_000.;
+        let axis = f.attitude.basis.nose;
+        for d in [axis, axis * (-1.), f.attitude.basis.right] {
+            let mut pair = f.clone();
+            let mut other = f.clone();
+            if d.dot(axis).abs() > 0.5 {
+                other.attitude.basis = other.attitude.basis.turn(Vec3::Z * std::f64::consts::PI);
+            }
+            pair.vel = d * 80.;
+            other.vel = d * -80.;
+            let spacing = pair.collider(0).reach(d) + other.collider(0).reach(d * (-1.));
+            other.pos = f.pos + d * (spacing + 0.04);
+            pair.debris.push(debris::release_whole(&other));
+            pair.time_warp_to(1., 1000.);
+            let t = pair.last_collision.unwrap().time;
+            assert_eq!(pair.time, t);
+            let measure = |s: &Flight| {
+                let x = s.part_crush()[0];
+                if d.dot(axis).abs() > 0.5 {
+                    x.axial
+                } else {
+                    x.radial()
+                }
+            };
+            let first = measure(&pair);
+            pair.step_to(t + 0.01);
+            let mid = measure(&pair);
+            pair.step_to(t + 0.10);
+            let last = measure(&pair);
+            let other = pair.debris[0].part_crush()[0];
+            if d.dot(axis).abs() > 0.5 {
+                assert!(last > Part::Capsule.spec().crush_depth);
+                assert_eq!(last, other.axial);
+            } else {
+                assert_eq!(last, other.radial());
+            }
+            assert!(first > 0. && first < mid && mid < last);
         }
     }
 

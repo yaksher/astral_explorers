@@ -174,6 +174,7 @@ impl Stroke {
         let left = (limit - self.paid).max(0.) * capacity;
         let used = work.min(left);
         if used > 0. {
+            let first = self.paid == 0.;
             if !self.pending() {
                 self.delay = front.delay;
             }
@@ -186,6 +187,14 @@ impl Stroke {
                 self.spent = self.paid;
             } else {
                 self.rate = self.rate.max(front.speed / length);
+                // The impulsive solve has no elapsed time. Start just
+                // the first loaded rim during that short pressure pulse.
+                if first && front.strike && self.delay == 0. {
+                    self.spent = self.paid.min((front.dt * self.rate).min(0.1));
+                    if !self.pending() {
+                        self.rate = 0.;
+                    }
+                }
             }
         }
         if self.pending() {
@@ -225,6 +234,7 @@ struct Front {
     delay: f64,
     dt: f64,
     inv_mass: f64,
+    strike: bool,
 }
 impl Front {
     fn ground(speed: f64, dt: f64, inv_mass: f64) -> Self {
@@ -233,6 +243,27 @@ impl Front {
             delay: 0.,
             dt,
             inv_mass,
+            strike: false,
+        }
+    }
+    fn strike(load: &EndLoad, mass: f64) -> Self {
+        Self {
+            strike: true,
+            ..Self::ground(
+                load.speed(),
+                crate::craft::structure::RESPONSE_STEP,
+                mass.recip(),
+            )
+        }
+    }
+    fn wall(load: &EndLoad, frame: Frame) -> Self {
+        let speed = load
+            .speed()
+            .max(super::HULL_CUSHION)
+            .min(wall_rate(f64::from(frame.wall_travel())));
+        Self {
+            speed,
+            ..Self::default()
         }
     }
 }
@@ -407,7 +438,8 @@ impl Crush {
         hull.shape
             .frames
             .iter()
-            .map(|p| p.work(self.used(p.id)))
+            // The impulse has already paid for travel still in progress.
+            .map(|p| p.work(self.paid(p.id)))
             .sum()
     }
 
@@ -699,6 +731,7 @@ pub(in crate::flight) struct Blow {
 #[derive(Default)]
 pub(in crate::flight) struct FoldTrial {
     proposed: Crush,
+    terminal: Crush,
     absorbed: Vec<(usize, Impact)>,
 }
 
@@ -801,6 +834,12 @@ impl EndLoad {
         amount
     }
 
+    // Twice the work divided by the impulse estimates the speed
+    // lost at the contact, including the spin of an off-center rim.
+    fn speed(&self) -> f64 {
+        2. * self.amount / self.pulse.force.dot(self.axis).max(1e-9)
+    }
+
     // The pulse already includes the full contact impulse. Remove only
     // the axial part dissipated in the column. Opposite moments at the
     // lip cancel before a finite reservoir can run out.
@@ -852,6 +891,7 @@ impl EndLoad {
         // on its mount. Once the stroke ends the whole load passes on.
         if left > 0.
             && folding
+            && !front.strike
             && front.speed > 0.
             && hull.column(slot).any(|p| p.tank() && state.whole(p.id))
         {
@@ -1323,12 +1363,7 @@ impl Hull {
             let dent = side.and_then(|(load, wall)| {
                 let mut front = Front::default();
                 if !matches!(frame.kind.spec().profile, Profile::Booster) {
-                    // Include angular motion of the struck rim. Twice the work
-                    // per unit impulse gives the incoming speed at a stop.
-                    let approach = 2. * load.amount / load.pulse.force.dot(load.axis).max(1e-9);
-                    front.speed = approach
-                        .max(super::HULL_CUSHION)
-                        .min(wall_rate(f64::from(frame.wall_travel())));
+                    front = Front::wall(&load, frame);
                     if wall.stroke.paid == 0. {
                         front.delay = (dt - 0.5 * super::super::CONTROL_DT).max(0.);
                     }
@@ -1400,7 +1435,7 @@ impl Hull {
         rows: &mut [Blow],
         trial: &mut FoldTrial,
         mut target: HitTarget<'_>,
-        fuel: impl Iterator<Item = f64>,
+        fuel: impl Iterator<Item = f64> + Clone,
     ) -> Option<Slots> {
         let mut changed = false;
         for hit in rows.iter_mut() {
@@ -1490,9 +1525,11 @@ impl Hull {
                 trial.proposed.travel.clone_from(&state.travel);
                 trial.proposed.forming.clone_from(&state.forming);
             }
-            let column = end.absorbed(self, slot, 1., &mut trial.proposed, Front::default());
+            let front = Front::strike(&end, props.mass);
+            let column = end.absorbed(self, slot, 1., &mut trial.proposed, front);
             let wall = side.and_then(|(load, wall)| {
-                load.dent(frame, wall, 1., &mut trial.proposed, Front::default())
+                let front = Front::wall(&load, frame);
+                load.dent(frame, wall, 1., &mut trial.proposed, front)
             });
             // A simultaneous end strike and side strike have separate
             // travel limits. Only charge a witness for its own fold.
@@ -1511,36 +1548,57 @@ impl Hull {
         if budget <= 0. {
             return changed.then(Slots::new);
         }
-        let ruptured = trial.proposed.displace(&self.shape);
-        // Shortening under an unchanged angular momentum can spin up
-        // a wreck. Only accept travel the impact can pay for. Charge
-        // the contributing contact rows in proportion to work spent.
+        // Check before committing travel or debiting the pulse.
+        // The first crease alone can be affordable even when
+        // the spin at the end of the paid stroke would be impossible.
         let momentum = basis.local(attitude.momentum);
-        let inertia = air.folded_inertia(props, fuel, |i| {
-            let frame = self.shape.frames[i];
-            let axis = self.pose(i).direction(frame.axis);
-            let fold = frame.fold(&trial.proposed);
-            let depth = if fold.section != ShellSection::Whole || frame.tank() || frame.nose {
-                f64::from(fold.axial) + fold.cut_depth(frame.kind)
-            } else {
-                0.
-            };
-            let prior = self.shape.shifts.get(i).copied().unwrap_or_default();
-            let shift = trial.proposed.shift(frame.id) - prior;
-            let center = self.pose(i).point(frame.center)
-                + shift
-                + self.pose(i).direction(fold.center_offset(frame));
-            let spec = frame.kind.spec();
-            (
-                center,
-                axis,
-                f64::from(spec.width - 2. * fold.radial()),
-                f64::from(spec.height) - depth,
-            )
-        });
-        let spin = 0.5
-            * momentum.dot(inertia.inverse.apply(momentum) - props.inertia.inverse.apply(momentum));
-        if spin > budget {
+        let spin_delta = |folds: &Crush| {
+            if momentum == Vec3::ZERO {
+                return 0.;
+            }
+            let inertia = air.folded_inertia(props, fuel.clone(), |i| {
+                let frame = self.shape.frames[i];
+                let axis = self.pose(i).direction(frame.axis);
+                let fold = frame.fold(folds);
+                let depth = if fold.section != ShellSection::Whole || frame.tank() || frame.nose {
+                    f64::from(fold.axial) + fold.cut_depth(frame.kind)
+                } else {
+                    0.
+                };
+                let prior = self.shape.shifts.get(i).copied().unwrap_or_default();
+                let shift = folds.shift(frame.id) - prior;
+                let center = self.pose(i).point(frame.center)
+                    + shift
+                    + self.pose(i).direction(fold.center_offset(frame));
+                let spec = frame.kind.spec();
+                (
+                    center,
+                    axis,
+                    f64::from(spec.width - 2. * fold.radial()),
+                    f64::from(spec.height) - depth,
+                )
+            });
+            0.5 * momentum
+                .dot(inertia.inverse.apply(momentum) - props.inertia.inverse.apply(momentum))
+        };
+        let at_end = if momentum != Vec3::ZERO && trial.proposed.forming() {
+            let end = &mut trial.terminal;
+            end.travel.clone_from(&trial.proposed.travel);
+            for id in trial.proposed.forming.iter() {
+                let part = &mut end.travel[id];
+                part.axial.spent = part.axial.paid;
+                part.wall.stroke.spent = part.wall.stroke.paid;
+            }
+            end.displace(&self.shape);
+            spin_delta(end)
+        } else {
+            0.
+        };
+        let ruptured = trial.proposed.displace(&self.shape);
+        // The event records the actual energy change at this instant.
+        // Subsequent shortening draws on the work already committed.
+        let spin = spin_delta(&trial.proposed);
+        if at_end > budget || spin > budget {
             for p in rows {
                 p.spin_cost = 0.;
             }
