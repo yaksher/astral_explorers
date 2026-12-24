@@ -270,7 +270,7 @@ impl Scroll {
 
 // Wrap longer names at a space when possible. The tooltip still shows
 // the full part title, including for imported hardware.
-fn part_icon(g: &mut Canvas, b: Rect, p: Part, color: Color) {
+fn part_icon(g: &mut Canvas, b: Rect, p: Part, color: Color, hot: bool, time: f32) {
     let label: &str = &p.spec().label;
     let width = b.w - 5.;
     let measure = |s: &str| crate::platform::measure(s, 11., BOLD);
@@ -287,7 +287,20 @@ fn part_icon(g: &mut Canvas, b: Rect, p: Part, color: Color) {
     } else {
         space - 2.
     };
-    model::icon(g, p, b.cx(), b.y + space * 0.5 + 2., size.min(b.w - 18.));
+    let size = size.min(b.w - 18.);
+    let x = b.cx();
+    let y = b.y + space * 0.5 + 2.;
+    if !g.f.thumbnails.push_preview(
+        p,
+        (x - size * 0.5) * g.scale,
+        (y - size * 0.5) * g.scale,
+        size * g.scale,
+        g.f.vertices.len(),
+        hot,
+        time,
+    ) {
+        model::icon(g, p, x, y, size);
+    }
     let mut line = |s: &str, y| {
         let size = 11. * (width / measure(s)).min(1.);
         g.center(b.cx(), y - size * 0.6, size, color, BOLD, s);
@@ -329,7 +342,12 @@ impl Editor {
         Ok(())
     }
 
-    pub(super) fn catalogue(&mut self, g: &mut Canvas, parts: &[Part]) -> Option<(Part, f32)> {
+    pub(super) fn catalogue(
+        &mut self,
+        g: &mut Canvas,
+        parts: &[Part],
+        time: f32,
+    ) -> Option<(Part, f32)> {
         let r = bounds(g.h);
         let holding = self.grip.is_some();
         g.gradient(r, 0x40484fff, 0x272e34ff);
@@ -424,7 +442,7 @@ impl Editor {
                 if hot { 0x34404aff } else { 0x14191eff },
                 0x293138ff,
             );
-            part_icon(g, b, p, color);
+            part_icon(g, b, p, color, hot, time);
             if hot && g.i.pressed {
                 picked = Some(p);
             }
@@ -517,7 +535,7 @@ mod tests {
 
     fn draw_list(e: &mut Editor, parts: &[Part], input: &Input) -> Option<Part> {
         let mut frame = Frame::default();
-        e.catalogue(&mut Canvas::new(&mut frame, input), parts)
+        e.catalogue(&mut Canvas::new(&mut frame, input), parts, 0.)
             .map(|(part, _)| part)
     }
 
@@ -685,7 +703,7 @@ mod tests {
                 ..test_input()
             };
             let mut frame = Frame::default();
-            editor.catalogue(&mut Canvas::new(&mut frame, &input), &parts);
+            editor.catalogue(&mut Canvas::new(&mut frame, &input), &parts, 0.);
             assert_eq!(editor.category.name(), name);
             let title = frame.texts.iter().find(|t| t.text == name).unwrap();
             assert!(title.x + crate::platform::measure(name, title.size, BOLD) < LEFT - 65.);
@@ -724,6 +742,86 @@ mod tests {
                     .count(),
                 1
             );
+        }
+    }
+    fn preview_frame(e: &mut Editor, f: &mut Frame, input: &Input, time: f32) {
+        f.vertices.clear();
+        f.texts.clear();
+        f.thumbnails.begin();
+        assert!(e.draw(&mut Canvas::new(f, input), time).is_none());
+        f.thumbnails.finish();
+    }
+
+    #[test]
+    fn only_the_hovered_catalogue_tile_rotates_and_resets_on_exit() {
+        use astral_explorers::render::THUMBNAIL_BYTES;
+        for mut e in [Editor::default(), Editor::plane_bench()] {
+            let mut frame = Frame::default();
+            let mut input = test_input();
+            let original = e.craft.clone();
+            preview_frame(&mut e, &mut frame, &input, 0.);
+            let original_pages = frame.thumbnails.pixels.clone();
+            let revision = frame.thumbnails.revision;
+            let first = frame.thumbnails.draws[0];
+            let bytes = first.page as usize * THUMBNAIL_BYTES;
+            let b = tile(input.height, 0);
+            assert!(first.x >= b.x && first.x + first.size <= b.right());
+            input.mx = b.cx();
+            input.my = b.cy();
+            preview_frame(&mut e, &mut frame, &input, 1.);
+            assert_eq!(frame.thumbnails.pixels, original_pages);
+            assert_eq!(frame.thumbnails.revision, revision);
+            preview_frame(&mut e, &mut frame, &input, 2.);
+            let moving = &frame.thumbnails.pixels;
+            assert_ne!(
+                &moving[bytes..bytes + THUMBNAIL_BYTES],
+                &original_pages[bytes..bytes + THUMBNAIL_BYTES]
+            );
+            assert_eq!(&moving[..bytes], &original_pages[..bytes]);
+            assert_eq!(
+                &moving[bytes + THUMBNAIL_BYTES..],
+                &original_pages[bytes + THUMBNAIL_BYTES..]
+            );
+            let revision = frame.thumbnails.revision;
+            preview_frame(&mut e, &mut frame, &input, 2.01);
+            assert_eq!(frame.thumbnails.revision, revision);
+            input.mx = 0.;
+            input.my = 0.;
+            preview_frame(&mut e, &mut frame, &input, 2.1);
+            assert_eq!(frame.thumbnails.pixels, original_pages);
+            assert_eq!(e.craft, original);
+        }
+    }
+
+    #[test]
+    #[ignore = "CPU timing diagnostic; run in isolation"]
+    fn catalogue_preview_cpu_cost() {
+        use std::time::Instant;
+        let mut e = Editor::default();
+        let mut f = Frame::default();
+        let mut i = test_input();
+        let start = Instant::now();
+        preview_frame(&mut e, &mut f, &i, 0.);
+        eprintln!(
+            "cold catalogue {:?}, {} pages",
+            start.elapsed(),
+            f.thumbnails.draws.len()
+        );
+        for hovered in [false, true] {
+            if hovered {
+                let b = tile(i.height, 0);
+                i.mx = b.cx();
+                i.my = b.cy();
+                preview_frame(&mut e, &mut f, &i, 10.);
+            }
+            let mut times = vec![];
+            for k in 1..=60 {
+                let start = Instant::now();
+                preview_frame(&mut e, &mut f, &i, 10. + k as f32 * 0.051);
+                times.push(start.elapsed().as_micros());
+            }
+            times.sort_unstable();
+            eprintln!("hover={hovered}: p50={}us p95={}us", times[30], times[56]);
         }
     }
 }
