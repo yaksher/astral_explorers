@@ -930,6 +930,58 @@ mod tests {
     }
 
     #[test]
+    fn t08_mixed_direction_arrays_follow_live_patch_cache() {
+        fn count(mesh: &Landscape) -> usize {
+            mesh.cache
+                .iter()
+                .flat_map(|m| m.values())
+                .filter(|p| p.directions.get().is_some())
+                .count()
+        }
+        let terrain = Terrain::default();
+        let body = Body::Vale;
+        let mut mesh = Landscape::default();
+        let mut near = view();
+        near.axes = [Vec3::X, Vec3::Y, Vec3::Z * -1.];
+        let mut eyes = [Vec3::Z * 1e14; BODIES];
+        eyes[body as usize] = Vec3::new(19., body.radius() + 20., -80.);
+        mesh.begin();
+        mesh.draw_system(&terrain, eyes, &near);
+        let before = count(&mesh);
+        assert!(before > 0 && mesh.cache[body as usize].len() > 1200);
+        let old_tiles: Vec<_> = mesh.cache[body as usize]
+            .iter()
+            .filter(|(_, p)| p.directions.get().is_some())
+            .map(|(&t, _)| t)
+            .collect();
+        assert_eq!(old_tiles.len(), before);
+        for _ in 0..4 {
+            mesh.begin();
+            mesh.draw_system(&terrain, eyes, &near);
+            assert_eq!(count(&mesh), before);
+        }
+
+        // An offscreen view admits no grids. Flight cache retention is
+        // one frame, so the second distinct empty view evicts old grids.
+        eyes[body as usize] = Vec3::Z * 1e14;
+        for i in 1..=2 {
+            near.time = i as f64;
+            mesh.begin();
+            mesh.draw_system(&terrain, eyes, &near);
+        }
+        assert_eq!(count(&mesh), 0);
+        assert!(
+            old_tiles
+                .iter()
+                .all(|t| !mesh.cache[body as usize].contains_key(t))
+        );
+        eprintln!(
+            "peak {before} mixed direction arrays: {} bytes",
+            before * size_of::<[Vec3; COUNT]>()
+        );
+    }
+
+    #[test]
     fn t08_same_snapshot_reuses_both_bodies_until_any_input_changes() {
         let mut mesh = Landscape::default();
         let mut reference = Landscape::default();
