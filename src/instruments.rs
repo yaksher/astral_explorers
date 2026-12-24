@@ -1508,6 +1508,12 @@ impl Mission {
         let f = &self.run.sim;
         let pilot = self.view == View::Pilot;
         let bottom = if pilot { crew::pilot_top(g.h, f) } else { g.h };
+        let file = g.i.pilot_file().filter(|_| {
+            self.network.is_none()
+                && !self.paused()
+                && matches!(f.status, Status::Flying | Status::Landed)
+                && !f.blacked_out()
+        });
         let expanded = self.run.paused
             || pilot && self.hud.data
             || f.status == Status::Crashed
@@ -1527,10 +1533,29 @@ impl Mission {
             } else {
                 f.guidance()
             };
-            g.center(r.cx() - 4., r.y + 9., 15., MINT, MONO, guidance);
+            let center = if file.is_some() {
+                r.x + 80.
+            } else {
+                r.cx() - 4.
+            };
+            g.center(center, r.y + 9., 15., MINT, MONO, guidance);
             bottom - 40.
         };
         let f = &self.run.sim;
+        if let Some(path) = file {
+            let run = if expanded {
+                rect(g.w - 111., top + 5., 74., 23.)
+            } else {
+                rect(g.w - 84., top + 6., 74., 30.)
+            };
+            if key(g, run, "RUN FILE", false)
+                && !g.i.pilot_changed
+                && !g.hit(b'X')
+                && self.sticks == Default::default()
+            {
+                self.loader.start(path, f.topology_revision());
+            }
+        }
         let e = f.electricity();
         let top = if let Some(p) = (0..f.display_group().instances.len())
             .filter_map(|i| f.parachute(i))
@@ -1650,16 +1675,6 @@ impl Mission {
             && matches!(f.status, Status::Flying | Status::Landed)
         {
             use super::pilot_file::Notice;
-            let (title, text, color) = match notice {
-                Notice::Reading => ("Loading pilot", "X   Cancel request", MINT),
-                Notice::Selected => ("File selected", "2   Run selected file", MINT),
-                Notice::Busy => ("Loader busy", "Wait for the previous read", AMBER),
-                Notice::Drop => ("Select a pilot", "Drop one .pilot file here", AMBER),
-                Notice::File => ("Load failed", "Could not read this file", RED),
-                Notice::Invalid(e) => ("File rejected", e.fault.message(), RED),
-            };
-            g.center(x + 122., y + 40., 16., color, MONO, title);
-            g.center(x + 122., y + 79., 12., WHITE, BOLD, text);
             let continuing = if self.run.computer().active() {
                 "PROGRAM LIVE"
             } else if f.autopilot {
@@ -1667,6 +1682,15 @@ impl Mission {
             } else {
                 "MANUAL"
             };
+            let (title, text, color) = match notice {
+                Notice::Reading => ("Loading pilot", "X   Cancel request", MINT),
+                Notice::Selected => ("File selected", continuing, MINT),
+                Notice::Busy => ("Loader busy", "Wait for the previous read", AMBER),
+                Notice::File => ("Load failed", "Could not read this file", RED),
+                Notice::Invalid(e) => ("File rejected", e.fault.message(), RED),
+            };
+            g.center(x + 122., y + 40., 16., color, MONO, title);
+            g.center(x + 122., y + 79., 12., WHITE, BOLD, text);
             if let Notice::Invalid(e) = notice
                 && e.line != 0
             {
@@ -1743,11 +1767,11 @@ impl Mission {
         } else if matches!(self.run.warp(), Warp::ToNode(_)) {
             "SPACE   Cancel warp"
         } else if blackout {
-            "X   Emergency engine cutoff"
+            "Emergency cutoff available"
         } else if let Computer::Failed(e) = self.run.computer() {
             e.fault.message()
         } else if self.run.computer().active() {
-            "X   Cut program     /     Steer to fly"
+            "Steer to take control"
         } else if f.status == Status::Crashed {
             "Esc   Flight menu"
         } else if f.status == Status::Pad {
@@ -1830,26 +1854,21 @@ impl Mission {
             );
             return;
         }
-        g.center(
-            x + 122.,
-            y + 101.,
-            11.,
-            SILVER,
-            NORMAL,
-            if self.run.warp() == Warp::AtNode {
-                "Blue diamond    Maneuver direction"
-            } else if self.network.is_some() {
-                "5   Next ship      P   1x      X   Cut"
-            } else if f.has_rcs() && matches!(f.status, Status::Flying | Status::Landed) {
-                "1   Slide      2   Run file      X   Cut"
-            } else if matches!(f.status, Status::Flying | Status::Landed) {
-                "Drop .pilot file    2   Run    X   Cut"
-            } else if self.view == View::Map {
-                "Drag  Orbit     Scroll  Zoom"
-            } else {
-                "Drag  Orbit     Scroll  Zoom     C  Reset"
-            },
-        );
+        let footer = if self.run.warp() == Warp::AtNode {
+            "Blue diamond    Maneuver direction"
+        } else if self.network.is_some() {
+            "5   Next ship      P   1x"
+        } else if matches!(f.status, Status::Flying | Status::Landed) {
+            if !f.has_rcs() {
+                return;
+            }
+            "1   Slide"
+        } else if self.view == View::Map {
+            "Drag  Orbit     Scroll  Zoom"
+        } else {
+            "Drag  Orbit     Scroll  Zoom     C  Reset"
+        };
+        g.center(x + 122., y + 101., 11., SILVER, NORMAL, footer);
     }
     fn overlay(&mut self, g: &mut Canvas) -> Action {
         let f = &self.run.sim;
@@ -1971,7 +1990,7 @@ impl Mission {
                     if lan {
                         (". / ,", "Agree / decline warp")
                     } else {
-                        ("Drop .pilot / 2", "Select / run or reload")
+                        ("Run File", "Run selected program")
                     },
                 ]
             };
@@ -2076,6 +2095,48 @@ fn t06_contact_stop_survives_publication_hover_and_camera_changes() {
     m.run.tick();
     snapshot.clone_from(&m.run);
     assert_eq!(snapshot.warp_stop(), None);
+}
+
+#[test]
+fn flight_computer_keeps_slide_and_cut_without_file_prompts() {
+    use crate::platform::{Frame, test_input};
+    for jets in [false, true] {
+        let mut editor = Editor::default();
+        if jets {
+            editor.load_jets();
+        }
+        let mut m = Mission::new(&editor).unwrap();
+        m.run.sim.orbit_test();
+        m.hud.data = true;
+        let mut frame = Frame::default();
+        let mut input = test_input();
+        input.hits[b'2' as usize] = 1;
+        m.pilot_files(&input);
+        assert!(m.loader.notice.is_none());
+        let mut g = Canvas::new(&mut frame, &input);
+        m.status_panel(&mut g);
+        let labels = &g.f.texts[..g.text_count];
+        assert!(labels.iter().any(|t| t.text == "FLIGHT COMPUTER"));
+        assert_eq!(labels.iter().any(|t| t.text == "1   Slide"), jets);
+        assert!(!labels.iter().any(|t| {
+            let text = t.text.to_ascii_lowercase();
+            text.contains("file") || text.contains("cut")
+        }));
+        if jets {
+            input.hits.fill(0);
+            input.hits[b'1' as usize] = 1;
+            m.keys(&Canvas::new(&mut frame, &input));
+            assert!(m.run.computer().active());
+        } else {
+            m.command(Command::Throttle(1.));
+            assert_eq!(m.run.sim.throttle, 1.);
+        }
+        input.hits.fill(0);
+        input.hits[b'X' as usize] = 1;
+        m.keys(&Canvas::new(&mut frame, &input));
+        assert_eq!(m.run.sim.throttle, 0.);
+        assert!(!m.run.computer().active());
+    }
 }
 
 #[test]

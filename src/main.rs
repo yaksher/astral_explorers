@@ -162,7 +162,7 @@ impl Game {
             c.f.scene[18] = self.clouds as u8 as f32;
         } else {
             if input.pilot_changed {
-                self.editor.notify("Pilot selected  /  Fly then press 2");
+                self.editor.notify("File selected  /  Run File in flight");
             }
             match self.editor.draw(&mut c, self.elapsed) {
                 Some(Destination::Center) => self.home(),

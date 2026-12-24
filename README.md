@@ -191,9 +191,9 @@ Choose **Jets → Orbit**, then press **1**. The [slide program](examples/vernie
 
 **X** cuts the program and throttle. Steering, throttle, pilot, SAS and RCS commands also take over. Successful completion restores the earlier SAS and RCS switches. A failed program clears its controls and reports the fault. A staging cut or broken connection invalidates its control of the remaining craft. Engines already released keep their physical settings.
 
-Drag one `.pilot` file from Finder onto the game window. Press **2** during flight to run it. Edit and save the file, then press **2** again to restart it with a fresh clock and memory. A rejected file leaves your current controller running. **X** also cancels a pending load.
+Drag one `.pilot` file from Finder onto the game window to select it. In solo flight, release the controls and click **Run File** on the flight computer. After editing and saving the file, click **Run File** again to restart it with a fresh clock and memory. A rejected file leaves your current controller running. **X** also cancels a pending load.
 
-Try [Settle](examples/settle.pilot) on the Vernier. With SAS off, turn for a moment, let go and press **2** to brake the spin using jets. To test a file on a fresh orbital craft from the command line, run `cargo run -- --capture target/pilot.png program examples/vernier.pilot 6`.
+Try [Settle](examples/settle.pilot) on the Vernier. With SAS off, turn for a moment, let go and click **Run File** to brake the spin using jets. To test a file on a fresh orbital craft from the command line, run `cargo run -- --capture target/pilot.png program examples/vernier.pilot 6`.
 
 See [Flight programs](design/pilot.md) for command meanings and limits. For a repeatable test run `cargo run -- --capture target/slide.png slide 6`.
 

@@ -1,12 +1,9 @@
 //! File selection is presentation state. The writer receives immutable
 //! bytecode only after the user asks for a run, the entire source validates
 //! and no later manual input has withdrawn that request.
-use super::{Command, Mission, Sticks};
+use super::{Command, Mission};
 use crate::platform::Input;
-use astral_explorers::{
-    control::program::{Error, Fault, Program, SOURCE_LIMIT},
-    flight::Status,
-};
+use astral_explorers::control::program::{Error, Fault, Program, SOURCE_LIMIT};
 use std::{
     fs::File,
     io::Read,
@@ -18,7 +15,6 @@ use std::{
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Notice {
     Selected,
-    Drop,
     Reading,
     File,
     Invalid(Error),
@@ -82,6 +78,7 @@ impl Loader {
         if matches!(
             command,
             Stage
+                | Eva
                 | Program { .. }
                 | Map(super::MapAction::Warp(_))
                 | Throttle(_)
@@ -98,11 +95,7 @@ impl Loader {
         }
     }
 
-    fn start(&mut self, path: Option<&Path>, revision: u64) {
-        let Some(path) = path else {
-            self.show(Notice::Drop, 6.);
-            return;
-        };
+    pub(super) fn start(&mut self, path: &Path, revision: u64) {
         if self.task.is_some() {
             self.show(Notice::Busy, 3.);
             return;
@@ -172,24 +165,16 @@ impl Mission {
         if let Some(command) = self.loader.poll(input) {
             self.command(command);
         }
-        if input.hits[b'2' as usize] != 0
-            && !input.pilot_changed
-            && !self.paused()
-            && matches!(self.run.sim.status, Status::Flying | Status::Landed)
-            && !self.run.sim.blacked_out()
-            && self.sticks == Sticks::default()
-            && input.hits[b'X' as usize] == 0
-        {
-            self.loader
-                .start(input.pilot_file(), self.run.sim.topology_revision());
-        }
     }
 }
 
 #[test]
 fn dropped_file_needs_run_and_can_be_replaced_or_cancelled_in_flight() {
-    use super::{Editor, pilot::Computer};
-    use crate::platform::test_input;
+    use super::{Editor, Sticks, pilot::Computer};
+    use crate::{
+        draw::Canvas,
+        platform::{Frame, test_input},
+    };
     use std::time::{Duration, Instant};
     let mut e = Editor::default();
     e.load_jets();
@@ -205,18 +190,37 @@ fn dropped_file_needs_run_and_can_be_replaced_or_cancelled_in_flight() {
     }));
     m.advance(0.35);
     m.command(Command::Sticks(Sticks::default()));
+    let draw = |m: &mut Mission, input: &Input| {
+        let mut frame = Frame::default();
+        let mut g = Canvas::new(&mut frame, input);
+        m.draw(&mut g, 0., &mut None, &mut Default::default());
+        g.f.active_labels = g.text_count;
+        frame
+    };
     let mut input = test_input();
+    input.dt = 0.;
     let path = b"examples/settle.pilot";
     input.pilot_path[..path.len()].copy_from_slice(path);
     input.pilot_changed = true;
-    m.pilot_files(&input);
+    draw(&mut m, &input);
     assert!(matches!(m.loader.notice, Some(Notice::Selected)));
     assert!(!m.run.computer().active() && m.loader.task.is_none());
     input.pilot_changed = false;
+    let mut hit = input.clone();
+    hit.hits[b'2' as usize] = 1;
+    draw(&mut m, &hit);
+    assert!(m.loader.task.is_none());
     let press = |m: &mut Mission| {
-        let mut hit = input.clone();
-        hit.hits[b'2' as usize] = 1;
-        m.pilot_files(&hit);
+        let frame = draw(m, &input);
+        let button = frame.texts[..frame.active_labels]
+            .iter()
+            .find(|t| t.text == "RUN FILE")
+            .unwrap();
+        let mut click = input.clone();
+        click.mx = button.x + 4.;
+        click.my = button.y + 4.;
+        click.pressed = true;
+        draw(m, &click);
         assert!(m.loader.task.is_some());
     };
     let finish = |m: &mut Mission| {
@@ -228,14 +232,22 @@ fn dropped_file_needs_run_and_can_be_replaced_or_cancelled_in_flight() {
         }
     };
     press(&mut m);
-    m.command(Command::Throttle(0.));
+    let mut cut = input.clone();
+    cut.hits[b'X' as usize] = 1;
+    draw(&mut m, &cut);
     finish(&mut m);
     assert!(!m.run.computer().active());
     press(&mut m);
     finish(&mut m);
     assert!(m.run.computer().active());
+    draw(&mut m, &cut);
+    assert!(!m.run.computer().active());
+    assert_eq!(m.run.sim.throttle, 0.);
+    press(&mut m);
+    finish(&mut m);
+    assert!(m.run.computer().active());
     m.loader.start(
-        Some(Path::new("examples/vernier.craft")),
+        Path::new("examples/vernier.craft"),
         m.run.sim.topology_revision(),
     );
     finish(&mut m);
