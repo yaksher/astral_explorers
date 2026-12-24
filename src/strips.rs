@@ -55,6 +55,7 @@ fn polar(sine: f64, mach: f64, wave: f64) -> (f64, f64) {
 }
 
 impl Fins {
+    #[inline(always)]
     pub(super) fn resolve(
         &self,
         flow: Flow,

@@ -280,6 +280,7 @@ impl Air<'_> {
         )
     }
 
+    #[inline(always)]
     pub(super) fn loads(
         self,
         s: State,

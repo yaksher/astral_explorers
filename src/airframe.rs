@@ -598,6 +598,10 @@ impl Airframe {
     /// Resolve axial pressure and transverse flow independently. Each
     /// component must remove energy in the local moving-air frame.
     /// No node or geometry lookups are needed in the integration loop.
+    ///
+    /// Inlining through the shoulder and fin loops lets force-only
+    /// trajectory samples discard moments, heat and member writes.
+    #[inline(always)]
     pub fn loads(
         &self,
         props: Properties,
@@ -635,32 +639,33 @@ impl Airframe {
             if site.gear && gear != Gear::Missing {
                 pressure = pressure + v * (1.25 * speed * gear.fraction());
             }
-            let (force, moment) =
-                if let Some(shade) = exposure::shadow(stack, i, cross, cross_speed, along) {
-                    let area = 1. - shade.fraction;
-                    let fore = pressure * (-half_rho * wave);
-                    if area < 1e-10 {
-                        (fore, Vec3::ZERO)
-                    } else {
-                        // The open rectangle has the opposite first moment
-                        // to the shielded portion. Sample spin at its center.
-                        let offset = shade.centroid * (-shade.fraction / area);
-                        let local = v + omega.cross(offset);
-                        let side = local - site.axis * local.dot(site.axis);
-                        let load = side
-                            * (-half_rho
-                                * site.side
-                                * area
-                                * side.len()
-                                * wave_drag(local.len() * inverse_sound));
-                        (fore + load, offset.cross(load))
-                    }
+            let (force, moment) = if !stack.sides.is_empty()
+                && let Some(shade) = exposure::shadow(stack, i, cross, cross_speed, along)
+            {
+                let area = 1. - shade.fraction;
+                let fore = pressure * (-half_rho * wave);
+                if area < 1e-10 {
+                    (fore, Vec3::ZERO)
                 } else {
-                    (
-                        (pressure + cross * (site.side * cross_speed)) * (-half_rho * wave),
-                        Vec3::ZERO,
-                    )
-                };
+                    // The open rectangle has the opposite first moment
+                    // to the shielded portion. Sample spin at its center.
+                    let offset = shade.centroid * (-shade.fraction / area);
+                    let local = v + omega.cross(offset);
+                    let side = local - site.axis * local.dot(site.axis);
+                    let load = side
+                        * (-half_rho
+                            * site.side
+                            * area
+                            * side.len()
+                            * wave_drag(local.len() * inverse_sound));
+                    (fore + load, offset.cross(load))
+                }
+            } else {
+                (
+                    (pressure + cross * (site.side * cross_speed)) * (-half_rho * wave),
+                    Vec3::ZERO,
+                )
+            };
             // The line pulls against the local airflow. Fabric drag is
             // independent of body shielding and does not heat the pack.
             let canopy = v * (-half_rho * speed * site.canopy);

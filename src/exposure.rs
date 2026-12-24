@@ -46,6 +46,7 @@ pub(super) struct Shoulder {
 }
 
 impl Shoulder {
+    #[inline(always)]
     pub fn apply(
         &self,
         site: &Site,
