@@ -31,6 +31,7 @@ use map_camera::MapCamera;
 use map_track::{Path, Track};
 use planner::Planner;
 
+const MAP_VERTICAL_INSET: f32 = 350.;
 const TARGET: Color = 0xe2a4ffff;
 const PLAN: Color = 0xffbf47ff;
 const ORBIT: Color = 0x54efffff;
@@ -61,7 +62,8 @@ enum Focus {
     Path,
     Body(Body),
     System,
-    Node,
+    Node(usize),
+    Target,
 }
 
 pub struct Chart {
@@ -69,6 +71,7 @@ pub struct Chart {
     planner: Planner,
     pins: Vec<apsis_ui::Pair>,
     details: Vec<map_details::Pin>,
+    pressed_pin: Option<(Point, map_details::Id)>,
     tags: Tags,
     focus: Focus,
     body_menu: Option<body_menu::BodyMenu>,
@@ -93,6 +96,7 @@ impl Default for Chart {
             planner: Planner::default(),
             pins: Vec::new(),
             details: Vec::new(),
+            pressed_pin: None,
             tags: Tags::default(),
             focus: Focus::Craft,
             body_menu: None,
@@ -148,9 +152,12 @@ impl Chart {
         self.planner.target
     }
     pub(crate) fn add_node(&mut self, node: Maneuver) {
+        let before = self.planner.selection();
         self.planner.insert(node);
+        self.keep_node_focus(before);
     }
     fn select_focus(&mut self, focus: Focus) {
+        self.pressed_pin = None;
         self.focus = focus;
         self.body_menu = None;
         self.camera.release_focus();
@@ -162,7 +169,9 @@ impl Chart {
         self.body_menu = None;
     }
     pub(crate) fn focus_node(&mut self) {
-        self.select_focus(Focus::Node);
+        if let Some((index, _)) = self.planner.selected() {
+            self.select_focus(Focus::Node(index));
+        }
     }
     pub(crate) fn refresh(&mut self, f: &Flight) {
         self.refresh_during(f, false, || ());
@@ -211,22 +220,30 @@ impl Chart {
         result
     }
     pub fn draw(&mut self, g: &mut Canvas, f: &Flight, warping: bool) -> MapAction {
-        let area = rect(210., 105., g.w - 415., g.h - 350.);
+        let area = rect(210., 105., g.w - 415., g.h - MAP_VERTICAL_INSET);
         if g.hit(b'C') {
             self.camera = MapCamera::default();
             self.follow_craft();
         }
         self.refresh(f);
+        self.focus_keys(g, f);
+        self.drag_from_pin(g);
+        self.camera.orbit(g.i);
         let first_burn = self.planner.preview_start();
-        let node = self.planner.focus();
-        if self.focus == Focus::Node && node.is_none() {
-            self.select_focus(Focus::Craft);
-        }
-        // Inspect the whole encounter relative to the selected node's body.
-        let reference = match (self.focus, node) {
-            (Focus::Node, Some(s)) => Focus::Body(s.body),
-            _ => self.focus,
+        let node = match self.focus {
+            Focus::Node(i) => self.planner.focus(i),
+            _ => self.planner.focus(self.planner.selection().1),
         };
+        // Keep the pass in the focused object's own nonrotating frame.
+        let reference = match self.focus {
+            Focus::Node(_) => node.map(|s| Focus::Body(s.body)),
+            Focus::Target => f.target().map(|t| Focus::Body(t.body)),
+            focus => Some(focus),
+        }
+        .unwrap_or_else(|| {
+            self.follow_craft();
+            Focus::Craft
+        });
         let mut frame = Reference::new(f, reference);
         frame.node = node;
         self.coast.layout(frame);
@@ -263,15 +280,16 @@ impl Chart {
             &self.coast
         };
         let start = fit.data.samples.partition_point(|s| s.time <= f.time);
-        let map = self.camera.view(
+        let map = self.camera.project(
             area,
             self.focus,
             frame,
             f,
-            &fit.points[start..],
-            closed && first_burn.is_none(),
+            (&fit.points[start..], closed && first_burn.is_none()),
+            g.i.dt,
         );
         let cursor = (g.mx, g.my);
+        let picked = self.double_click(g, area, &map, frame, f);
         let focus_body = self.body_input(g, area, &map, frame);
         let projected = self.projected_orbit();
         let apsis_hover = self.plot(g, f, area, frame, &map, projected);
@@ -284,7 +302,9 @@ impl Chart {
             warping,
             apsis_hover,
         };
+        let before = self.planner.selection();
         let action = self.planner.interact(g, flow, &mut self.camera);
+        self.keep_node_focus(before);
         if let Focus::Body(body) = self.focus
             && !self.planner.active()
         {
@@ -309,7 +329,7 @@ impl Chart {
             );
         }
         if frame.node.is_some() && self.planner.active() {
-            let active = self.focus == Focus::Node;
+            let active = matches!(self.focus, Focus::Node(_));
             if key(
                 g,
                 planner::FOCUS_BUTTON,
@@ -329,7 +349,9 @@ impl Chart {
             }
         }
         (g.mx, g.my) = cursor;
-        if let Some(body) = focus_body {
+        if let Some(focus) = picked {
+            self.track(focus, f);
+        } else if let Some(body) = focus_body {
             self.focus_body(body);
         }
         self.panel(g, f, map.scale, projected);

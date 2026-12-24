@@ -1,16 +1,22 @@
 //! A perspective orbit camera. Fit in *world* coordinates so dragging never
 //! changes the pivot or magnification. Keep all large distances in f64.
 use super::*;
+use crate::platform;
 use crate::view_bytes::{Input, Output};
-use std::f64::consts::{PI, TAU};
+use std::f64::consts::{FRAC_PI_2, PI, TAU};
 #[path = "map_curve.rs"]
 mod curve;
 pub(super) use curve::CurvePoint;
 
-// A 20 Tm eye distance shows roughly 18 Tm in the chart's vertical span.
-// Clamp the *distance*, so zooming from a tiny ascent arc gets the same reach
-// as zooming from the whole Vale system.
-const MAX_DISTANCE: f64 = 20e12;
+// KSP 1.12.5 flight map ranges converted from scaled space to metres.
+// The fitted chart views also allow the extended Solis range rings.
+const START_DISTANCE: f64 = 3.6e6;
+const MIN_DISTANCE: f64 = 60e3;
+const MAX_DISTANCE: f64 = 600e9;
+const OVERVIEW_DISTANCE: f64 = 20e12;
+const PITCH_LIMIT: f64 = 1.6;
+const MAX_ZOOM: f64 = START_DISTANCE / MIN_DISTANCE;
+const MOUSE_RADIANS: f64 = 0.005;
 
 fn system_extent() -> f64 {
     Body::Solis
@@ -36,30 +42,10 @@ impl Framing {
     ) -> Self {
         let ship = frame.position(flight.sample());
         let primary = frame.center(flight.body);
-        if focus == Focus::Node
-            && let Some(node) = frame.node
-        {
-            return Self {
-                center: frame.center(node.body),
-                radius: 1.7 * node.local_radius().max(500.),
-            };
-        }
         if focus == Focus::System {
             return Self {
                 center: frame.center(Body::Solis),
                 radius: system_extent(),
-            };
-        }
-        if focus == Focus::Craft {
-            return Self {
-                center: ship,
-                radius: 1.65 * flight.body.radius(),
-            };
-        }
-        if let Focus::Body(body) = focus {
-            return Self {
-                center: frame.center(body),
-                radius: body.radius() * 1.25,
             };
         }
         if path.is_empty() {
@@ -109,6 +95,41 @@ impl Framing {
     }
 }
 
+// Subtract the new target once on a focus change. Only the residual
+// displacement eases out, so even a warped orbit tracks without lag.
+struct Motion {
+    focus: Focus,
+    origin: Origin,
+    pivot: Vec3,
+    offset: Vec3,
+    elapsed: f64,
+    distance: f64,
+}
+
+impl Motion {
+    fn advance(&mut self, focus: Focus, frame: Reference, pivot: Vec3, distance: f64, dt: f64) {
+        if self.focus != focus {
+            self.offset = self.pivot + frame.center(self.origin.body) - pivot;
+            self.elapsed = 0.;
+            self.focus = focus;
+        }
+        self.origin = frame.origin;
+        self.elapsed += dt;
+        // Critically damped step with a 100 ms smoothing time.
+        let t = 20. * self.elapsed;
+        self.pivot = if t < 26. {
+            pivot + self.offset * ((1. + t) * (-t).exp())
+        } else {
+            pivot
+        };
+        // Use wall time, independent of render cadence, pause and time warp.
+        self.distance = distance + (self.distance - distance) * (-10. * dt).exp();
+        if (self.distance - distance).abs() < distance * 1e-7 {
+            self.distance = distance;
+        }
+    }
+}
+
 pub(crate) struct MapCamera {
     angle: f64,
     tilt: f64,
@@ -118,26 +139,30 @@ pub(crate) struct MapCamera {
     last: Option<Framing>,
     editing: bool,
     body: Body,
+    motion: Option<Motion>,
 }
 impl Default for MapCamera {
     fn default() -> Self {
         Self {
             angle: 0.,
-            tilt: 0.36,
+            // Prograde north is -Z. Pitch is elevation above the XY plane.
+            tilt: FRAC_PI_2 + 0.5,
             zoom: 1.,
             drag: None,
             fixed: None,
             last: None,
             editing: false,
             body: Body::Vale,
+            motion: None,
         }
     }
 }
 impl MapCamera {
     pub(crate) fn set_view(&mut self, angle: f64, tilt: f64, zoom: f64) {
         self.angle = angle.to_radians().rem_euclid(TAU);
-        self.tilt = tilt.clamp(0., 180.).to_radians();
-        self.zoom = zoom.clamp(0., 48.);
+        self.tilt = tilt.to_radians().clamp(0., PI);
+        self.zoom = zoom.clamp(0., MAX_ZOOM);
+        self.motion = None;
     }
     pub(super) fn release_focus(&mut self) {
         self.fixed = None;
@@ -145,9 +170,40 @@ impl MapCamera {
         self.zoom = 1.;
         self.drag = None;
     }
-    pub(super) fn magnify(&mut self, factor: f64) {
-        self.zoom = (self.zoom * factor).clamp(0., 48.);
+    /// Target cycling carries the current range between unrelated frames.
+    /// A new vessel gets at least half its bound orbit's semi-major axis.
+    pub(super) fn track(&mut self, focus: Focus, f: &Flight) {
+        let mut distance = self.motion.as_ref().map_or(START_DISTANCE, |m| m.distance);
+        if focus == Focus::Craft || focus == Focus::Target {
+            let sample = if focus == Focus::Target {
+                f.target().unwrap().sample()
+            } else {
+                f.sample()
+            };
+            let orbit = sample.orbit();
+            if let Some(apo) = orbit.apoapsis {
+                distance = distance.max((apo + orbit.periapsis + 2. * sample.body.radius()) * 0.25);
+            }
+        }
+        self.zoom =
+            (Self::object_range(focus) / distance.clamp(MIN_DISTANCE, MAX_DISTANCE)).min(MAX_ZOOM);
     }
+
+    fn object_range(focus: Focus) -> f64 {
+        // Focus View fits 1.25 radii in the chart at the standard layout.
+        match focus {
+            Focus::Body(body) => 4.5 * body.radius(),
+            _ => START_DISTANCE,
+        }
+    }
+
+    pub(super) fn magnify(&mut self, factor: f64) {
+        self.zoom = (self.zoom * factor).clamp(0., MAX_ZOOM);
+    }
+    pub(super) fn start_right_drag(&mut self, start: Point) {
+        self.drag = Some((start, true));
+    }
+
     pub(super) fn dragging(&self) -> bool {
         self.drag.is_some()
     }
@@ -155,27 +211,52 @@ impl MapCamera {
         self.drag = None;
         self.editing = false;
     }
-    pub(super) fn navigate(&mut self, g: &Canvas, area: Rect, captured: bool) {
-        let i = g.i;
-        self.editing = captured && i.down;
-        if g.over(area) && !captured {
-            self.magnify((i.scroll as f64 * 0.108).clamp(-1.5, 1.5).exp());
-            if i.pressed || i.right_pressed {
-                self.drag = Some(((g.mx, g.my), i.right_pressed));
-            }
+    /// Advance an owned drag before projecting this frame. Use AppKit
+    /// points, independent of UI scale and of the cursor masks used by HUDs.
+    pub(super) fn orbit(&mut self, i: &platform::Input) {
+        let held = |k: usize| f64::from(i.keys[k] != 0);
+        let dt = f64::from(i.dt);
+        let mut yaw = (held(platform::LEFT) - held(platform::RIGHT)) * dt;
+        let mut pitch = (held(platform::UP) - held(platform::DOWN)) * dt;
+        let zoom = f64::from(i.keys[b'=' as usize] != 0 || i.keys[b'+' as usize] != 0)
+            - held(b'-' as usize);
+        if zoom != 0. {
+            self.magnify(1.048_f64.powf(60. * dt * zoom));
         }
         if let Some(((x, y), right)) = self.drag {
-            if if right { i.right_down } else { i.down } {
-                let speed = 3.2 / area.h as f64;
-                self.angle = (self.angle + f64::from(g.mx - x) * speed).rem_euclid(TAU);
-                self.tilt = (self.tilt + f64::from(g.my - y) * speed).clamp(0., PI);
-                self.drag = Some(((g.mx, g.my), right));
+            let held = if right { i.right_down } else { i.down };
+            if held && !i.right_pressed && !i.pressed {
+                yaw += f64::from(i.mx - x) * MOUSE_RADIANS;
+                pitch += f64::from(i.my - y) * MOUSE_RADIANS;
+                self.drag = Some(((i.mx, i.my), right));
             } else {
                 self.drag = None;
             }
         }
+        self.angle = (self.angle + yaw).rem_euclid(TAU);
+        self.tilt = (self.tilt + pitch).clamp(FRAC_PI_2 - PITCH_LIMIT, FRAC_PI_2 + PITCH_LIMIT);
     }
 
+    /// Wait for the planner to claim handle and editor gestures before
+    /// starting a drag or consuming the wheel.
+    pub(super) fn navigate(&mut self, g: &Canvas, area: Rect, captured: bool) {
+        let i = g.i;
+        self.editing = captured && i.down;
+        let viewport = rect(0., 0., g.w, g.h);
+        if !captured && g.over(viewport) {
+            if i.scroll != 0. {
+                // Compound wheel notches so batching trackpad events cannot
+                // reverse the zoom or make the camera overshoot its pivot.
+                let step: f64 = if i.scroll > 0. { 0.88 } else { 1.12 };
+                self.magnify(step.powf(-f64::from(i.scroll).abs().min(120.)));
+            }
+            if (i.pressed && i.down && g.over(area)) || (i.right_pressed && i.right_down) {
+                self.drag = Some(((i.mx, i.my), i.right_pressed));
+            }
+        }
+    }
+
+    #[cfg(test)]
     pub(super) fn view(
         &mut self,
         area: Rect,
@@ -185,49 +266,105 @@ impl MapCamera {
         path: &[Vec3],
         closed: bool,
     ) -> Projection {
+        self.project(area, focus, frame, f, (path, closed), 0.)
+    }
+
+    pub(super) fn project(
+        &mut self,
+        area: Rect,
+        focus: Focus,
+        frame: Reference,
+        f: &Flight,
+        (path, closed): (&[Vec3], bool),
+        dt: f32,
+    ) -> Projection {
         if self.body != f.body {
             self.body = f.body;
-            if !matches!(focus, Focus::System | Focus::Body(_)) && self.last.is_some() {
+            if focus == Focus::Path && self.last.is_some() {
                 self.release_focus();
             }
         }
-        // Lock a fitted path while the pilot inspects or edits it. A tracked
-        // object always supplies a fresh pivot, including during a burn.
-        let tracking = matches!(focus, Focus::Craft | Focus::Body(_));
-        let framing = if tracking {
-            Framing::measure(focus, frame, f, path, closed)
-        } else {
-            self.fixed
-                .or(if self.editing { self.last } else { None })
-                .unwrap_or_else(|| Framing::measure(focus, frame, f, path, closed))
+        // A 60 degree vertical field of view over the full window. The
+        // optical axis stays in the clear space between the instruments.
+        let focal = f64::from(area.h + MAP_VERTICAL_INSET) * 3_f64.sqrt() * 0.5;
+        let (mut target, base) = match focus {
+            Focus::Path | Focus::System => {
+                // Lock a fitted path while the pilot inspects or edits it.
+                let fit = self
+                    .fixed
+                    .or(if self.editing { self.last } else { None })
+                    .unwrap_or_else(|| Framing::measure(focus, frame, f, path, closed));
+                self.last = Some(fit);
+                if self.drag.is_some() || self.zoom != 1. {
+                    self.fixed = Some(fit);
+                }
+                let half = 0.5 * f64::from((area.w - 92.).min(area.h - 70.));
+                let base = fit.radius * (focal / half).hypot(1.);
+                self.zoom = self.zoom.max((base / OVERVIEW_DISTANCE).min(1.));
+                (fit.center, base)
+            }
+            _ => {
+                // Object focus always supplies a fresh pivot, even during a burn.
+                let base = Self::object_range(focus);
+                let (center, minimum) = match focus {
+                    Focus::Craft => (frame.position(f.sample()), MIN_DISTANCE),
+                    Focus::Target => (frame.position(f.target().unwrap().sample()), MIN_DISTANCE),
+                    Focus::Node(_) => (frame.position(frame.node.unwrap()), MIN_DISTANCE),
+                    Focus::Body(b) => (frame.center(b), MIN_DISTANCE.max(2. * b.radius())),
+                    _ => unreachable!(),
+                };
+                self.zoom = self.zoom.clamp(base / MAX_DISTANCE, base / minimum);
+                (center, base)
+            }
         };
-        self.last = Some(framing);
-        let focal = 1.13 * f64::from(area.h);
-        let half = 0.5 * f64::from((area.w - 92.).min(area.h - 70.));
-        let distance = framing.radius * (focal / half).hypot(1.);
-        self.zoom = self.zoom.max((distance / MAX_DISTANCE).min(1.));
-        if !tracking && focus != Focus::Node && (self.drag.is_some() || self.zoom != 1.) {
-            self.fixed = Some(framing);
-        }
+        let distance = base / self.zoom;
         let (a, b) = self.angle.sin_cos();
         let (s, c) = self.tilt.sin_cos();
         let right = Vec3::new(b, a, 0.);
         let up = Vec3::new(-a * c, b * c, -s);
         let forward = up.cross(right);
-        // Zoom out by dollying. Magnify locally with the lens so a large
-        // zoom cannot drive the eye through the primary at the pivot.
-        let lens = self.zoom.max(1.);
-        let target = if focus == Focus::Node
-            && let Some(node) = frame.node
-        {
-            framing.center + (frame.position(node) - framing.center) * (1. - 1. / lens)
-        } else if focus == Focus::Path && lens > 1. {
-            framing.center + (frame.position(f.sample()) - framing.center) * (1. - 1. / lens)
+        // A fitted trajectory zooms into the craft while keeping its
+        // plotting plane. Every object focus orbits its exact position.
+        let lens = if focus == Focus::Path {
+            self.zoom.max(1.)
         } else {
-            framing.center
+            1.
         };
-        let depth = distance / self.zoom.min(1.);
-        let scale = focal * lens / depth;
+        if lens > 1. {
+            target = target + (frame.position(f.sample()) - target) * (1. - 1. / lens);
+        }
+        let mut depth = distance;
+        if dt > 0. {
+            let motion = self.motion.get_or_insert(Motion {
+                focus,
+                origin: frame.origin,
+                pivot: target,
+                offset: Vec3::ZERO,
+                elapsed: 0.,
+                distance,
+            });
+            motion.advance(focus, frame, target, distance, f64::from(dt));
+            target = motion.pivot;
+            depth = motion.distance;
+        } else {
+            self.motion = None;
+        }
+        // Never dive through a planet when orbiting a low craft. If the
+        // eye would be underground, finish the requested zoom optically.
+        let mut eye_range = depth * lens;
+        let body = frame.origin.body;
+        let surface = body.radius() + astral_explorers::terrain::MAX_HEIGHT;
+        let eye = target - forward * eye_range;
+        if eye.dot(eye) < surface * surface {
+            let along = target.dot(forward);
+            let transverse = target - forward * along;
+            eye_range = along
+                + (surface * surface - transverse.dot(transverse))
+                    .max(0.)
+                    .sqrt();
+        }
+        let lens = eye_range / depth;
+        let scale = focal / depth;
         // Do not collapse the ship into a body marker if the trajectory
         // itself remains resolved, even on an interplanetary escape.
         let compact = |center: Vec3, limit: f64| {
@@ -246,7 +383,7 @@ impl MapCamera {
             right,
             up,
             forward,
-            eye: target - forward * depth,
+            eye: target - forward * eye_range,
             near: depth * 0.0001,
             focal: focal * lens,
             lens,
@@ -342,7 +479,7 @@ impl Projection {
             ],
             focal: self.focal,
             map: true,
-            angle: g.f.terrain_quality.radians() / self.lens,
+            angle: g.f.terrain_quality.radians() / self.lens.min(MAX_ZOOM),
             time,
         };
         // A one-shot capture has no later frame to finish streaming.
@@ -579,8 +716,8 @@ impl MapCamera {
     }
     pub(super) fn load_pose(input: &mut Input<'_>) -> Option<Self> {
         let angle = input.number(0., TAU)?;
-        let tilt = input.number(0., PI)?;
-        let zoom = input.number(0., 48.)?;
+        let tilt = input.number(FRAC_PI_2 - PITCH_LIMIT, FRAC_PI_2 + PITCH_LIMIT)?;
+        let zoom = input.number(0., MAX_ZOOM)?;
         let body = input.body()?;
         let fixed = input.optional(|v| {
             Some(Framing {
@@ -608,6 +745,130 @@ mod tests {
         flight::{LUNE_G, lune_vel},
     };
 
+    const AREA: Rect = rect(210., 105., 925., 500.);
+
+    #[test]
+    fn map_drag_and_arrows_share_axes_at_any_ui_scale() {
+        let mut out = platform::Frame::default();
+        for scale in [crate::ui_scale::UiScale::MIN, crate::ui_scale::UiScale::MAX] {
+            let mut input = platform::test_input();
+            input.mx = 50.; // Open space left of the path-picking area.
+            input.my = 340.;
+            input.right_pressed = true;
+            input.right_down = true;
+            let mut camera = MapCamera::default();
+            camera.navigate(&Canvas::scaled(&mut out, &input, scale), AREA, false);
+            input.right_pressed = false;
+            input.mx += 100.;
+            input.my -= 60.;
+            camera.orbit(&input);
+            assert!((camera.angle - 0.5).abs() < 1e-12);
+            assert!((camera.tilt - FRAC_PI_2 - 0.2).abs() < 1e-12);
+            input.right_down = false;
+            input.mx += 100.;
+            camera.orbit(&input);
+            assert!(!camera.dragging());
+            assert!((camera.angle - 0.5).abs() < 1e-12);
+        }
+        for fps in [30, 120] {
+            let mut input = platform::test_input();
+            input.dt = 1. / fps as f32;
+            input.keys[platform::LEFT] = 1;
+            input.keys[platform::DOWN] = 1;
+            let mut camera = MapCamera::default();
+            for _ in 0..fps {
+                camera.orbit(&input);
+            }
+            assert!((camera.angle - 1.).abs() < 1e-6);
+            assert!((camera.tilt - FRAC_PI_2 + 0.5).abs() < 1e-6);
+            input.keys.fill(0);
+            input.keys[platform::RIGHT] = 1;
+            input.keys[platform::UP] = 1;
+            for _ in 0..3 * fps {
+                camera.orbit(&input);
+            }
+            assert!((camera.angle - (TAU - 2.)).abs() < 1e-6);
+            assert_eq!(camera.tilt, FRAC_PI_2 + 1.6);
+            assert_eq!(camera.zoom, 1.);
+        }
+    }
+
+    #[test]
+    fn wheel_dollies_without_changing_field_of_view_or_overshooting() {
+        let f = Flight::try_new(&Craft::default()).unwrap();
+        let frame = Reference::new(&f, Focus::Craft);
+        let live = |camera: &mut MapCamera, dt| {
+            camera.project(AREA, Focus::Craft, frame, &f, (&[], false), dt)
+        };
+        let range = |m: &Projection| m.view_point(frame.position(f.sample())).z;
+        let mut out = platform::Frame::default();
+        let mut input = platform::test_input();
+        input.mx = AREA.cx();
+        input.my = AREA.cy();
+        input.scroll = 1.;
+        let g = Canvas::new(&mut out, &input);
+        for fps in [30, 120] {
+            let mut camera = MapCamera::default();
+            let dt = 1. / fps as f32;
+            let start = live(&mut camera, dt);
+            assert!((start.focal - 850. * 3_f64.sqrt() / 2.).abs() < 1e-9);
+            assert!((range(&start) - 3_600_000.).abs() < 1e-6);
+            camera.navigate(&g, AREA, true);
+            assert_eq!(camera.zoom, 1.);
+            camera.navigate(&g, AREA, false);
+            let mut distance = range(&start);
+            for _ in 0..fps / 10 {
+                let view = live(&mut camera, dt);
+                assert_eq!(view.focal, start.focal);
+                assert!(range(&view) < distance);
+                distance = range(&view);
+            }
+            let expected = 3_600_000. * (0.88 + 0.12 / std::f64::consts::E);
+            assert!((distance - expected).abs() < 0.1);
+            let settled = live(&mut camera, 0.);
+            assert!((range(&settled) - 3_168_000.).abs() < 1e-6);
+            camera.magnify(1e6);
+            assert!((range(&live(&mut camera, 0.)) - 60_000.).abs() < 1e-6);
+        }
+        let focus = Focus::Body(Body::Vale);
+        let mut camera = MapCamera::default();
+        camera.magnify(1e6);
+        let m = camera.view(AREA, focus, frame, &f, &[], false);
+        assert!((m.eye.len() - 2. * VALE_RADIUS).abs() < 1e-6);
+        camera.magnify(0.5);
+        let m = camera.view(AREA, focus, frame, &f, &[], false);
+        assert!((m.eye.len() - 4. * VALE_RADIUS).abs() < 1e-6);
+    }
+
+    #[test]
+    fn focus_transition_uses_one_origin_and_tracks_after_settling() {
+        let mut f = Flight::try_new(&Craft::default()).unwrap();
+        f.orbit_test();
+        let mut camera = MapCamera::default();
+        let live = |camera: &mut MapCamera, focus, f: &Flight, dt| {
+            camera.project(AREA, focus, Reference::new(f, focus), f, (&[], false), dt)
+        };
+        live(&mut camera, Focus::Craft, &f, 0.1);
+        let focus = Focus::Body(Body::Lune);
+        camera.track(focus, &f);
+        let m = live(&mut camera, focus, &f, 0.1);
+        let pivot = m.eye + m.forward * 3_600_000.;
+        let expected = (f.pos - lune_pos(f.time)) * (3. * (-2_f64).exp());
+        assert!((pivot - expected).len() < 1.);
+        for _ in 0..16 {
+            live(&mut camera, focus, &f, 0.1);
+        }
+        let m = live(&mut camera, focus, &f, 0.1);
+        assert_eq!(m.project(Vec3::ZERO), Some((AREA.cx(), AREA.cy())));
+        camera.track(Focus::Craft, &f);
+        for _ in 0..16 {
+            live(&mut camera, Focus::Craft, &f, 0.1);
+        }
+        f.step(90.);
+        let m = live(&mut camera, Focus::Craft, &f, 0.1);
+        assert_eq!(m.project(f.pos), Some((AREA.cx(), AREA.cy())));
+    }
+
     #[test]
     fn solar_scale_from_local_and_system_framing() {
         let f = Flight::try_new(&Craft::default()).unwrap();
@@ -624,12 +885,16 @@ mod tests {
             let mut camera = MapCamera::default();
             camera.set_view(31., 68., 0.);
             let m = camera.view(area, focus, frame, &f, &arc, false);
-            assert!(m.overview());
-            let height = f64::from(area.h) / m.scale;
-            assert!((17e12..18e12).contains(&height));
+            let fitted = matches!(focus, Focus::Path | Focus::System);
+            assert_eq!(m.overview(), fitted);
+            let distance = m.focal / m.scale;
+            assert!((distance - if fitted { 20e12 } else { 600e9 }).abs() < 0.01);
             let step = scale_length(m.scale);
             assert!((54.0..=135.).contains(&(step * m.scale)));
-            assert_eq!(distance_units(step), (2., "Tm"));
+            assert_eq!(
+                distance_units(step),
+                if fitted { (2., "Tm") } else { (100., "Gm") }
+            );
             let p = m.project(frame.center(Body::Vale)).unwrap();
             assert!(area.has(p.0, p.1));
             // A gesture at the limit must immediately move away from it.

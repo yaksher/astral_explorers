@@ -452,12 +452,12 @@ mod tests {
         // the close-up of the burn. Both patches must meet at the node.
         let input = test_input();
         let mut output = Frame::default();
-        for focus in [Focus::Path, Focus::Node, Focus::Path] {
+        for focus in [Focus::Path, Focus::Node(1), Focus::Path] {
             chart.select_focus(focus);
             chart.draw(&mut Canvas::new(&mut output, &input), &f, false);
             let track = &chart.planner.track;
             let origin = track.origin.unwrap();
-            let local = focus == Focus::Node;
+            let local = focus == Focus::Node(1);
             let expected = if local { peri.local() } else { peri.pos };
             let i = track.data.patches[3].samples.start;
             assert!((track.points[i] - expected).len() < 1e-3);

@@ -1,4 +1,4 @@
-//! KFS v10 checks the replayed boundary against the original writer.
+//! KFS v11 checks the replayed boundary against the original writer.
 //! A mismatch rejects the whole restore. No value here is injected into
 //! the simulation. Hidden state (including solver history) comes from KMR.
 use crate::view_bytes::Output;

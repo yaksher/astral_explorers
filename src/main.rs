@@ -609,6 +609,7 @@ fn main() -> Result<(), &'static str> {
                     game.mission().view == View::Map
                 };
                 let mut body_focus = None;
+                let mut node_focus = false;
                 let mut map_view = None;
                 if map && let Some(angle) = args.next_if(|s| !s.starts_with("--")) {
                     let angle = number(angle)?;
@@ -663,10 +664,11 @@ fn main() -> Result<(), &'static str> {
                     }
                     if flag == "--focus-node" && map {
                         body_focus = None;
-                        game.mission().chart.focus_node();
+                        node_focus = true;
                         continue;
                     }
                     if flag == "--focus-body" && map {
+                        node_focus = false;
                         let name = args.next().ok_or("Missing body name")?;
                         if name.eq_ignore_ascii_case("system") {
                             body_focus = None;
@@ -697,7 +699,9 @@ fn main() -> Result<(), &'static str> {
                     }
                     flight.chart.add_node(node);
                 }
-                if let Some(body) = body_focus {
+                if node_focus {
+                    game.mission().chart.focus_node();
+                } else if let Some(body) = body_focus {
                     let m = game.mission();
                     m.chart.refresh(&m.run.sim);
                     m.chart.focus_body(body);

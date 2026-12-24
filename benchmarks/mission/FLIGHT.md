@@ -10,7 +10,7 @@ before a load completes cancels that request.
 Loading restores the fleet and any walk or spacewalk in progress.
 **Revert to Start** retries from the loaded state. **Revert to VAB**
 leaves the current bay design and the previously parked world intact.
-The manual flight slot lives in `~/Library/Application Support/Astral Explorers/Flight/v10/model127`.
+The manual flight slot lives in `~/Library/Application Support/Astral Explorers/Flight/v11/model127`.
 
 Close turning rims can advance along short, verified arcs. This build uses separate
 flight and world directories for the new physics models. Older saves
@@ -51,7 +51,7 @@ and replaces the entire mission together at a frame boundary.
   craft and debris with the original writer. It includes SI samples,
   attitude, angular momentum, coast epochs, topology, last collision
   and collision count, control state, mass, per-part stores, damage,
-  gear, loads and terrain. KFS v10 checks axial shortening, both local components of each shell
+  gear, loads and terrain. KFS v11 checks axial shortening, both local components of each shell
   offset and four fin strokes per folded profile. A booster uses three of the four bytes. It also checks the dynamics, parts and
   stores of other vessels and the release epoch of each debris body. While a pilot is outside, the check includes
   the EVA motion, boot position and velocity, facing, stride, thrust,
@@ -71,16 +71,16 @@ the boundary and decodes the display. A fresh process replays from the
 start and can report progress every 64 control ticks. Cold load time
 therefore depends on flight duration and complexity.
 
-## KFS v10 layout and limits
+## KFS v11 layout and limits
 
 A [KMS v1 slot](../../src/checkpoint.rs) wraps the three bytes `KFS` and
-version byte 10, followed by three length-prefixed blobs in the order
+version byte 11, followed by three length-prefixed blobs in the order
 above. The lengths are little-endian u32. KMR is bounded at 64 MiB and
 24 hours of 60 Hz control ticks. The checked state can occupy at most
 1 MiB. The display can occupy 256 KiB with up to 1,024 trail samples
 and 4,096 maneuver nodes. Integers use fixed widths and floating point
 values are little-endian f64. The state blob begins with mission seconds. It checks retained battery charges and parachute state against the replay.
-The flight, camera and trail store one [body ID](../../src/system.rs) per primary. Map focus values 0–3 select Self, Trajectory, System and Node. Values 4 and up select a body by its ID plus four. The loader rejects unknown IDs.
+The flight, camera and trail store one [body ID](../../src/system.rs) per primary. Map focus values 0–3 select Self, Trajectory, System and Node. Node includes a zero-based u32 index independent of the selected burn. Value 4 follows the current target vessel. Values 5 and up select a body by its ID plus five. The camera stores the requested angles and zoom. A restored camera starts settled. The loader rejects unknown IDs.
 A recording limit stops further saves without stopping play.
 
 The files `0.kms` and `1.kms` alternate. A short write or failed

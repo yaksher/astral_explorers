@@ -60,6 +60,39 @@ enum Writer {
     Checkpoint(files::Reply),
 }
 
+// In map view a Shift press can start either a throttle hold or a
+// camera shortcut. Never replay a tap after the key has been released.
+#[derive(Default)]
+enum Shift {
+    #[default]
+    Released,
+    Waiting(f32),
+    Throttle,
+    Modifier,
+}
+
+impl Shift {
+    fn throttle(&mut self, g: &Canvas, map: bool) -> bool {
+        if g.i.keys[platform::SHIFT] == 0 {
+            *self = Self::Released;
+            return false;
+        }
+        if map && [b'\t', b'=', b'+', b'-', b'`'].iter().any(|&k| g.hit(k)) {
+            *self = Self::Modifier;
+        } else if g.i.hits[platform::SHIFT] != 0 {
+            // Release and re-press can land in the same render interval.
+            *self = Self::Released;
+        }
+        *self = match *self {
+            Self::Modifier => Self::Modifier,
+            Self::Released if map => Self::Waiting(0.),
+            Self::Waiting(t) if map && t + g.i.dt < 0.15 => Self::Waiting(t + g.i.dt),
+            _ => Self::Throttle,
+        };
+        matches!(self, Self::Throttle)
+    }
+}
+
 impl physics_worker::Simulation for Session {
     type Command = Writer;
     type View = Run;
@@ -94,6 +127,7 @@ pub struct Mission {
     confirm_reset: bool,
     loader: pilot_file::Loader,
     sticks: Sticks,
+    shift: Shift,
     // Fixed at launch. Losing a jet while holding I must never turn
     // a translation command into main throttle.
     translation_keys: bool,
@@ -179,13 +213,14 @@ impl Mission {
             run: Visible::new(run),
             worker: None,
             network: None,
-            files: files::Files::new("Flight/v10/model127"),
+            files: files::Files::new("Flight/v11/model127"),
             cached: None,
             origin: None,
             resumed: false,
             confirm_reset: false,
             loader: Default::default(),
             sticks: Sticks::default(),
+            shift: Shift::default(),
             view: View::Pilot,
             menu: false,
             tools: Default::default(),
@@ -260,6 +295,7 @@ impl Mission {
     }
 
     pub fn release_controls(&mut self) {
+        self.shift = Shift::default();
         if self.sticks != Sticks::default() {
             self.sticks = Sticks::default();
             self.command(Command::Sticks(self.sticks));
@@ -319,11 +355,11 @@ impl Mission {
         self.view = match self.view {
             View::Map => {
                 self.chart.camera.cancel_drag();
+                self.chart.dismiss_node_controls();
                 View::Pilot
             }
             View::Pilot => {
                 self.camera.cancel_drag();
-                self.chart.follow_craft();
                 View::Map
             }
         };
@@ -448,6 +484,7 @@ impl Mission {
         if g.hit(b'M') {
             self.toggle_view();
         }
+        let shift_throttle = self.shift.throttle(g, self.view == View::Map);
         let space = g.hit(b' ') || g.hit(13);
         if g.hit(b'P') {
             self.toggle_pause();
@@ -478,10 +515,11 @@ impl Mission {
             self.next_ship();
         }
         let axis = |positive: bool, negative: bool| i8::from(positive) - i8::from(negative);
+        let arrow = |key: usize| self.view == View::Pilot && g.i.keys[key] != 0;
         let input = Sticks {
             yaw: axis(
-                g.held(b'D') || g.i.keys[platform::RIGHT] != 0,
-                g.held(b'A') || g.i.keys[platform::LEFT] != 0,
+                g.held(b'D') || arrow(platform::RIGHT),
+                g.held(b'A') || arrow(platform::LEFT),
             ),
             pitch: axis(g.held(b'S'), g.held(b'W')),
             roll: axis(g.held(b'E'), g.held(b'Q')),
@@ -495,11 +533,9 @@ impl Mission {
                 [0; 3]
             },
             throttle: axis(
-                !self.translation_keys && g.held(b'I')
-                    || g.i.keys[platform::UP] != 0
-                    || g.i.keys[platform::SHIFT] != 0,
+                !self.translation_keys && g.held(b'I') || arrow(platform::UP) || shift_throttle,
                 !self.translation_keys && g.held(b'K')
-                    || g.i.keys[platform::DOWN] != 0
+                    || arrow(platform::DOWN)
                     || g.i.keys[platform::CONTROL] != 0,
             ),
         };
@@ -769,6 +805,63 @@ fn t30_pilot_and_chart_agree_at_the_same_instant_on_both_bodies() {
         reference.step(1. / 60.);
         check(sim, &reference);
     }
+}
+
+#[test]
+fn map_camera_keys_do_not_steer_throttle_or_cancel_warp() {
+    let mut m = warp_fixture();
+    m.map_action(MapAction::Warp(m.run.sim.time + 60.));
+    let mut frame = platform::Frame::default();
+    let mut input = platform::test_input();
+    let mut keys = |m: &mut Mission, held: usize, edge: Option<u8>| {
+        input.keys.fill(0);
+        if held != 0 {
+            input.keys[held] = 1;
+        }
+        input.hits.fill(0);
+        if let Some(k) = edge {
+            input.hits[k as usize] = 1;
+            input.hits[platform::SHIFT_TAB] = u8::from(k == b'\t');
+        }
+        m.keys(&Canvas::new(&mut frame, &input));
+        m.sticks
+    };
+    assert_eq!(keys(&mut m, platform::UP, Some(b'M')), Sticks::default());
+    for arrow in [platform::LEFT, platform::RIGHT, platform::DOWN] {
+        assert_eq!(keys(&mut m, arrow, None), Sticks::default());
+    }
+    // Shift precedes Tab by a few frames and outlives it.
+    for i in 0..24 {
+        let tab = (i == 5).then_some(b'\t');
+        assert_eq!(keys(&mut m, platform::SHIFT, tab), Sticks::default());
+    }
+    assert!(matches!(m.run.warp(), Warp::ToNode(_)));
+    keys(&mut m, 0, None);
+    for _ in 0..12 {
+        keys(&mut m, platform::SHIFT, None);
+    }
+    assert_eq!(m.sticks.throttle, 1);
+    assert_eq!(keys(&mut m, 0, None), Sticks::default());
+    assert_eq!(keys(&mut m, platform::RIGHT, Some(b'M')).yaw, 1);
+    assert_eq!(keys(&mut m, platform::UP, None).throttle, 1);
+    assert_eq!(keys(&mut m, platform::SHIFT, None).throttle, 1);
+}
+
+#[test]
+fn reopening_map_preserves_focus_and_camera_pose() {
+    let mut m = Mission::new(&Editor::default()).unwrap();
+    m.toggle_view();
+    m.chart.focus_body(astral_explorers::flight::Body::Lune);
+    m.chart.camera.set_view(22., 81., 3.);
+    let pose = |m: &Mission| {
+        let mut bytes = crate::view_bytes::Output::default();
+        m.chart.save_pose(&mut bytes);
+        bytes.0
+    };
+    let before = pose(&m);
+    m.toggle_view();
+    m.toggle_view();
+    assert_eq!(pose(&m), before);
 }
 
 #[test]

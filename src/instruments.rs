@@ -1855,14 +1855,40 @@ impl Mission {
             screw(g, r.right() - 18., r.y + 20.);
             well(g, rect(r.x + 8., r.y + 35., r.w - 16., r.h - 43.));
             let outside = f.eva().is_some();
-            let title = if outside {
+            let title = if self.view == View::Map {
+                "MAP CONTROLS"
+            } else if outside {
                 "ASTRONAUT CONTROLS"
             } else {
                 "FLIGHT CONTROLS"
             };
             g.txt(r.x + 18., r.y + 12., 14., WHITE, BOLD, title);
             let lan = self.network.is_some();
-            let keys: &[(&str, &str)] = if outside {
+            let keys: &[(&str, &str)] = if self.view == View::Map {
+                &[
+                    ("Right-drag", "Orbit the focus"),
+                    ("Arrow keys", "Orbit the focus"),
+                    ("Scroll / + / -", "Zoom"),
+                    ("Double-click", "Focus an object"),
+                    ("Tab / Shift-Tab", "Next / previous focus"),
+                    ("Backtick", "Follow your craft"),
+                    ("C", "Reset view"),
+                    ("Self", "Center your craft"),
+                    ("Trajectory", "Fit the flight path"),
+                    ("System", "Fit all planets"),
+                    ("[ / ]", "Previous / next world"),
+                    ("Right-click world", "Open Focus View"),
+                    ("Click path", "Add maneuver"),
+                    ("N", "Focus node / return"),
+                    ("Right-click node", "Shift orbit / delete"),
+                    ("Right-click path", "Pin readout"),
+                    (", / .", "Warp down / up"),
+                    ("Option + .", "Physics warp in space"),
+                    ("M", "Return to flight"),
+                    ("P", if lan { "Return to 1x" } else { "Pause" }),
+                    ("Esc", "Flight menu"),
+                ]
+            } else if outside {
                 &[
                     ("W / S", "Toward / away from ship"),
                     ("A / D", "Move left / right"),

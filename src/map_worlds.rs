@@ -110,6 +110,82 @@ impl Worlds {
 }
 
 impl Chart {
+    pub(super) fn track(&mut self, focus: Focus, f: &Flight) {
+        self.select_focus(focus);
+        self.camera.track(focus, f);
+    }
+
+    // Cycle only reachable burns. Looking at a different node must not
+    // change the selected burn, SAS direction or scheduled warp stop.
+    pub(super) fn focus_keys(&mut self, g: &Canvas, f: &Flight) {
+        if g.hit(b'`') {
+            self.track(Focus::Craft, f);
+        } else if g.hit(b'\t') {
+            let reverse =
+                g.i.hits[crate::platform::SHIFT_TAB] != 0 || g.i.keys[crate::platform::SHIFT] != 0;
+            let targets = std::iter::once(Focus::Craft)
+                .chain(self.planner.reachable().map(Focus::Node))
+                .chain(f.target().map(|_| Focus::Target))
+                .chain(Body::ORBIT_ORDER.into_iter().map(Focus::Body));
+            let current = match self.focus {
+                Focus::Path => Focus::Craft,
+                Focus::System => Focus::Body(Body::Solis),
+                focus => focus,
+            };
+            let mut previous = targets.clone().next_back().unwrap();
+            let mut next = Focus::Craft;
+            for focus in targets {
+                if reverse && focus == current {
+                    next = previous;
+                    break;
+                }
+                if !reverse && previous == current {
+                    next = focus;
+                    break;
+                }
+                previous = focus;
+            }
+            self.track(next, f);
+        }
+    }
+
+    pub(super) fn double_click(
+        &self,
+        g: &mut Canvas,
+        area: Rect,
+        map: &Projection,
+        frame: Reference,
+        f: &Flight,
+    ) -> Option<Focus> {
+        if !g.i.pressed
+            || g.i.hits[crate::platform::DOUBLE_CLICK] == 0
+            || !g.over(area)
+            || map.overview()
+            || self.body_menu.is_some()
+            || self.planner.active()
+                && (g.over(node_controls::PANEL) || g.over(planner::FOCUS_BUTTON))
+        {
+            return None;
+        }
+        let cursor = (g.mx, g.my);
+        let near = |s| {
+            map.project(frame.position(s))
+                .is_some_and(|p| distance_sq(p, cursor) <= 144.)
+        };
+        let focus = if let Some(i) = self.planner.pressed_node(g, area, map) {
+            Focus::Node(i)
+        } else if map.show_paths && near(f.sample()) {
+            Focus::Craft
+        } else if map.show_paths && f.target().is_some_and(|t| near(t.sample())) {
+            Focus::Target
+        } else {
+            Focus::Body(map.pick_body(cursor, frame)?)
+        };
+        // The same press can't also create a maneuver underneath the target.
+        (g.mx, g.my) = (-1000., -1000.);
+        Some(focus)
+    }
+
     pub(crate) fn focus_system(&mut self) {
         self.select_focus(Focus::System);
     }
@@ -313,5 +389,107 @@ mod tests {
             assert!(restored.focus == chart.focus && data.0.is_empty());
             assert_eq!(restored.flown, chart.flown);
         }
+    }
+
+    #[test]
+    fn map_buttons_still_fit_after_orbiting_and_double_clicking() {
+        let mut f = Flight::try_new(&Craft::default()).unwrap();
+        f.orbit_test();
+        let initial = f.sample();
+        let mut chart = Chart::default();
+        let mut frame = Frame::default();
+        let mut draw = |chart: &mut Chart, input: crate::platform::Input| {
+            let mut g = Canvas::new(&mut frame, &input);
+            chart.draw(&mut g, &f, false);
+            g.f.scene
+        };
+        let mut input = test_input();
+        input.keys[crate::platform::LEFT] = 1;
+        input.dt = 0.1;
+        let tilted = draw(&mut chart, input);
+        assert!((tilted[20] - 0.1_f32.sin()).abs() < 1e-6);
+        let click = |x, y| crate::platform::Input {
+            mx: x,
+            my: y,
+            pressed: true,
+            down: true,
+            ..test_input()
+        };
+        let panel = map_panel(test_input().width);
+        draw(&mut chart, click(panel.x + 134., panel.y + 50.));
+        assert!(chart.focus == Focus::Path);
+        let settled = crate::platform::Input {
+            dt: 0.,
+            ..test_input()
+        };
+        draw(&mut chart, settled.clone());
+        draw(&mut chart, click(panel.x + 37., panel.y + 50.));
+        assert!(chart.focus == Focus::Craft);
+        draw(&mut chart, click(test_input().width - 218., 72.));
+        assert!(chart.focus == Focus::System);
+        let scene = draw(&mut chart, settled.clone());
+        // Vale's coordinates are in the same camera space sent to Metal.
+        let x = scene[16] + scene[18] * scene[8] / scene[10];
+        let y = scene[17] - scene[18] * scene[9] / scene[10];
+        let mut twice = click(x, y);
+        twice.hits[crate::platform::DOUBLE_CLICK] = 1;
+        draw(&mut chart, twice);
+        assert!(chart.focus == Focus::Body(Body::Vale));
+        assert!(chart.selected_node().is_none());
+        let mut reset = test_input();
+        reset.hits[b'`' as usize] = 1;
+        draw(&mut chart, reset);
+        assert!(chart.focus == Focus::Craft);
+        assert_eq!(f.sample(), initial);
+    }
+
+    #[test]
+    fn tab_focus_is_independent_of_burn_selection_and_round_trips() {
+        let mut f = Flight::try_new(&Craft::default()).unwrap();
+        f.orbit_test();
+        let mut chart = Chart::default();
+        for time in [150., 350.] {
+            chart.add_node(Maneuver {
+                time,
+                prograde: 2.,
+                ..Default::default()
+            });
+        }
+        chart.refresh(&f);
+        let selected = chart.selected_node();
+        let cue = chart.target();
+        let tab = |chart: &mut Chart, reverse| {
+            let mut input = test_input();
+            input.hits[b'\t' as usize] = 1;
+            input.hits[crate::platform::SHIFT_TAB] = u8::from(reverse);
+            chart.focus_keys(&Canvas::new(&mut Frame::default(), &input), &f);
+        };
+        tab(&mut chart, false);
+        assert!(chart.focus == Focus::Node(0));
+        let mut bytes = Output::default();
+        chart.save_pose(&mut bytes);
+        let mut restored = Chart::load_pose(&mut Input(&bytes.0), f.time).unwrap();
+        restored.refresh(&f);
+        assert!(restored.focus == chart.focus);
+        assert_eq!(restored.selected_node(), selected);
+        tab(&mut restored, false);
+        assert!(restored.focus == Focus::Node(1));
+        tab(&mut restored, false);
+        assert!(restored.focus == Focus::Body(Body::Solis));
+        tab(&mut restored, true);
+        assert!(restored.focus == Focus::Node(1));
+        assert_eq!(restored.target(), cue);
+        restored.add_node(Maneuver {
+            time: 50.,
+            ..Default::default()
+        });
+        assert!(restored.focus == Focus::Node(2));
+        restored.remove_selected_node(&f);
+        assert!(restored.focus == Focus::Node(1));
+        tab(&mut restored, true);
+        tab(&mut restored, true);
+        assert!(restored.focus == Focus::Craft);
+        tab(&mut restored, true);
+        assert!(restored.focus == Focus::Body(*Body::ORBIT_ORDER.last().unwrap()));
     }
 }

@@ -221,7 +221,15 @@ mod tests {
         assert_eq!(peri.body, Body::Lune);
         assert!(encounter_radius(&chart.coast, Body::Lune).is_none());
         chart.focus_body(Body::Lune);
-        let pass = draw(&mut chart, &f, test_input());
+        // Finish the focus transition before testing the settled pass.
+        let pass = draw(
+            &mut chart,
+            &f,
+            Input {
+                dt: 0.,
+                ..test_input()
+            },
+        );
         for text in ["LUNE PASS", "PLAN", "152.90 km", "ENTRY"] {
             assert!(pass.texts.iter().any(|t| t.text == text), "{text}");
         }

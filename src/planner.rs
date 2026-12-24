@@ -70,11 +70,28 @@ impl Planner {
 
 impl Chart {
     pub(crate) fn remove_selected_node(&mut self, f: &Flight) {
+        let before = self.planner.selection();
         self.planner.remove_selected();
+        self.keep_node_focus(before);
         self.planner.refresh(f, false);
     }
+    /// Inserting or removing an earlier burn shifts the focused node's index.
+    pub(super) fn keep_node_focus(&mut self, (count, selected): (usize, usize)) {
+        let Focus::Node(i) = self.focus else { return };
+        if self.planner.nodes.len() < count {
+            if i == selected {
+                self.follow_craft();
+            } else if selected < i {
+                self.focus = Focus::Node(i - 1);
+            }
+        } else if self.planner.nodes.len() > count && self.planner.selected <= i {
+            self.focus = Focus::Node(i + 1);
+        }
+    }
+
     pub(crate) fn dismiss_node_controls(&mut self) {
         self.body_menu = None;
+        self.pressed_pin = None;
         self.planner.reset_interaction();
     }
 }
@@ -84,8 +101,16 @@ impl Planner {
         Some((self.selected, *self.nodes.get(self.selected)?))
     }
 
-    pub fn focus(&self) -> Option<Sample> {
-        let i = self.selected.checked_sub(self.first)?;
+    pub fn selection(&self) -> (usize, usize) {
+        (self.nodes.len(), self.selected)
+    }
+
+    pub fn reachable(&self) -> std::ops::Range<usize> {
+        self.first..self.first + self.track.data.nodes.len()
+    }
+
+    pub fn focus(&self, index: usize) -> Option<Sample> {
+        let i = index.checked_sub(self.first)?;
         Some(self.track.data.nodes.get(i)?.sample)
     }
     pub fn active(&self) -> bool {
@@ -360,6 +385,12 @@ impl Planner {
             && map.show_paths
             && self.menu.is_none()
             && !camera.dragging()
+            // The first click of a double-click on a vessel should not
+            // add a zero-delta-v maneuver on the path beneath its marker.
+            && !(g.i.pressed && std::iter::once(f.sample())
+                .chain(f.target().map(|t| t.sample()))
+                .filter_map(|s| map.project(frame.position(s)))
+                .any(|p| distance_sq(p, cursor) <= 144.))
             && g.over(area)
             && apsis_hover.is_none_or(|(_, color)| color != TARGET)
             && f.status == Status::Flying

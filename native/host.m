@@ -191,10 +191,15 @@ typedef struct {
 -(void)requestFrame;
 -(void)trackSubmission:(id<MTLCommandBuffer>)command;
 @end
-enum { OptionPeriod = 134, OptionClick = 135 }; // Input.hits index shared with platform.rs.
+// Input.hits indices shared with platform.rs.
+enum { OptionPeriod = 134, OptionClick = 135, ShiftTab = 136, DoubleClick = 137 };
 static unsigned keyIndex(NSEvent *e){
     switch(e.keyCode){
         case 123:return 128; case 124:return 129; case 126:return 130; case 125:return 131;
+        case 48:return '\t'; // Shift+Tab can otherwise produce a backtab.
+        // Keep the same key index if Shift is released before the zoom key.
+        case 24:return '='; case 27:return '-';
+        case 50:return '`';
         case 51:return 8; case 117:return 127;case 36:case 76:return 13;case 53:return 27;
     }
     NSString *s=e.charactersIgnoringModifiers;
@@ -315,12 +320,15 @@ static void textEdit(Input *input,NSEvent *e,unsigned k){
         }
         // The modifier can be released before the next render callback.
         if(k=='.')_controls->hits[OptionPeriod]=(e.modifierFlags&NSEventModifierFlagOption)!=0;
+        if(k=='\t')_controls->hits[ShiftTab]=(e.modifierFlags&NSEventModifierFlagShift)!=0;
     }
     _controls->keys[k]=1;}
 -(void)keyUp:(NSEvent*)e{if(_controls)_controls->keys[keyIndex(e)]=0;}
 -(void)flagsChanged:(NSEvent*)e{
     if(!_controls)return;
-    _controls->keys[132]=(e.modifierFlags&NSEventModifierFlagShift)!=0;
+    BOOL shift=(e.modifierFlags&NSEventModifierFlagShift)!=0;
+    if(shift && !_controls->keys[132])_controls->hits[132]=1;
+    _controls->keys[132]=shift;
     _controls->keys[133]=(e.modifierFlags&NSEventModifierFlagControl)!=0;
 }
 -(void)mouseDown:(NSEvent*)e{
@@ -328,6 +336,7 @@ static void textEdit(Input *input,NSEvent *e,unsigned k){
     NSPoint mouse=[self convertPoint:e.locationInWindow fromView:nil];
     _controls->x=mouse.x;_controls->y=self.bounds.size.height-mouse.y;
     _controls->down=true;_controls->pressed=true;
+    _controls->hits[DoubleClick]=e.clickCount==2;
     // flagsChanged: may run again before the next render callback.
     _controls->hits[OptionClick]=(e.modifierFlags&NSEventModifierFlagOption)!=0;
     _controls->pressControl=(e.modifierFlags&NSEventModifierFlagControl)!=0;
@@ -337,7 +346,12 @@ static void textEdit(Input *input,NSEvent *e,unsigned k){
     _controls->down=false;
     _controls->released=true;
 }
--(void)rightMouseDown:(NSEvent*)e{if(_controls){_controls->rightDown=true;_controls->rightPressed=true;}}
+-(void)rightMouseDown:(NSEvent*)e{
+    if(!_controls)return;
+    NSPoint mouse=[self convertPoint:e.locationInWindow fromView:nil];
+    _controls->x=mouse.x;_controls->y=self.bounds.size.height-mouse.y;
+    _controls->rightDown=true;_controls->rightPressed=true;
+}
 -(void)rightMouseUp:(NSEvent*)e{if(_controls)_controls->rightDown=false;}
 -(void)scrollWheel:(NSEvent*)e{if(_controls)_controls->scroll+=e.scrollingDeltaY*(e.hasPreciseScrollingDeltas?0.12:1.);}
 @end
@@ -857,9 +871,9 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
         _last=now;
         if(pass && drawable && view.bounds.size.width>0 && view.bounds.size.height>0){
             input.w=view.bounds.size.width; input.h=view.bounds.size.height;
-            // A left press belongs to its event location, even if the cursor
+            // A press belongs to its event location, even if the cursor
             // moves before the next frame. Keep polling for hover and drag.
-            if(!input.pressed){
+            if(!input.pressed && !input.rightPressed){
                 NSPoint mouse=[view convertPoint:view.window.mouseLocationOutsideOfEventStream fromView:nil];
                 input.x=mouse.x;input.y=input.h-mouse.y;
             }

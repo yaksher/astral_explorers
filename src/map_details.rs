@@ -23,6 +23,14 @@ pub(super) struct Pin {
     bounds: Option<Rect>,
 }
 
+fn toggle(pins: &mut Vec<Pin>, id: Id) {
+    if let Some(i) = pins.iter().position(|pin| pin.id == id) {
+        pins.remove(i);
+    } else {
+        pins.push(Pin { id, bounds: None });
+    }
+}
+
 impl Id {
     pub fn apsis(path: Path, body: Body, patch: usize, i: usize) -> Self {
         Self {
@@ -136,6 +144,20 @@ impl Chart {
         })
     }
 
+    // Show right-click feedback immediately, but let the same gesture
+    // turn into a camera drag even if it began exactly on the orbit.
+    pub(super) fn drag_from_pin(&mut self, g: &Canvas) {
+        if !g.i.right_down || g.i.right_pressed {
+            self.pressed_pin = None;
+        } else if let Some((start, id)) = self.pressed_pin
+            && distance_sq(start, (g.i.mx, g.i.my)) > 16.
+        {
+            toggle(&mut self.details, id);
+            self.pressed_pin = None;
+            self.camera.start_right_drag(start);
+        }
+    }
+
     pub(super) fn draw_details(
         &mut self,
         g: &mut Canvas,
@@ -168,10 +190,9 @@ impl Chart {
                 hover = self.point_under_cursor(g, f, map);
             }
             if let Some(id) = hover {
-                if let Some(i) = pins.iter().position(|pin| pin.id == id) {
-                    pins.remove(i);
-                } else {
-                    pins.push(Pin { id, bounds: None });
+                toggle(&mut pins, id);
+                if g.over(area) && g.i.right_down {
+                    self.pressed_pin = Some(((g.i.mx, g.i.my), id));
                 }
                 self.body_menu = None;
             }
@@ -393,6 +414,30 @@ mod tests {
         draw(&mut chart, &f, p, true);
         assert!(chart.details.is_empty());
         assert!(!chart.camera.dragging() && chart.body_menu.is_none());
+        assert!(!chart.planner.active());
+    }
+
+    #[test]
+    fn right_drag_can_start_on_a_trajectory_without_leaving_a_pin() {
+        let mut f = Flight::try_new(&Craft::default()).unwrap();
+        f.orbit_test();
+        let mut chart = Chart::default();
+        chart.focus_body(Body::Vale);
+        draw(&mut chart, &f, (0., 0.), false);
+        let frame = Reference::new(&f, chart.focus);
+        let area = rect(210., 105., 925., 500.);
+        let map = chart.camera.view(area, chart.focus, frame, &f, &[], false);
+        let p = map
+            .project(chart.coast.points[chart.coast.points.len() / 4])
+            .unwrap();
+        draw(&mut chart, &f, p, true);
+        assert_eq!(chart.details.len(), 1);
+        let mut input = test_input();
+        input.mx = p.0 + 12.;
+        input.my = p.1;
+        input.right_down = true;
+        chart.draw(&mut Canvas::new(&mut Frame::default(), &input), &f, false);
+        assert!(chart.details.is_empty() && chart.camera.dragging());
         assert!(!chart.planner.active());
     }
 
