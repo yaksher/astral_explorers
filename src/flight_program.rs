@@ -253,7 +253,7 @@ mod tests {
     fn t07_program_can_wait_through_touchdown_and_relaunch() {
         use crate::flight::Vec3;
         for start_parked in [false, true] {
-            let mut f = Flight::try_new(&Craft::decode("KSP7 0 AaBaDa").unwrap()).unwrap();
+            let mut f = Flight::try_new(&Craft::decode("KSP7 0 AaIaFaHa").unwrap()).unwrap();
             f.launch();
             f.set_throttle(0.);
             f.pos = f.pos + Vec3::Y * 0.05;
@@ -282,6 +282,8 @@ mod tests {
     fn t06_slide_wakes_at_the_same_epoch_then_brakes_under_changed_mass() {
         let trial = |warp: bool| {
             let mut run = orbit(DEMO);
+            // Isolate the program's demand from attitude hold corrections after stop.
+            run.sim.set_sas(false);
             let mut coast = run.sim.clone();
             load(&mut run, include_str!("../examples/vernier.pilot"));
             run.tick();
@@ -330,7 +332,8 @@ mod tests {
             let cost = coast.mass() - run.sim.mass();
             eprintln!("warp={warp} shift {shift:?} dv {dv:.8} cost {cost:.6} peak {peak:.8}");
             assert!((shift.dot(coast.right()) - 2.).abs() < 1e-3 && dv < 0.001);
-            assert!((3.1..3.3).contains(&cost));
+            let ideal = coast.mass() * (1. - (-2. / (260. * crate::flight::G0)).exp());
+            assert!((cost - ideal).abs() < 0.01);
             (shift, dv, cost)
         };
         assert_eq!(trial(false), trial(true));
@@ -385,7 +388,7 @@ mod tests {
         let revision = run.sim.topology_revision();
         load(&mut run, "throttle = 0.6");
         run.tick();
-        assert_eq!(run.sim.engine_output(3), 39_000.);
+        assert_eq!(run.sim.engine_output(3), 36_000.);
         run.command(Command::Stage);
         assert!(matches!(
             run.computer,
@@ -395,7 +398,7 @@ mod tests {
             })
         ));
         assert_eq!(run.sim.throttle, 0.);
-        assert_eq!(run.sim.debris()[0].engine_output(2), 39_000.);
+        assert_eq!(run.sim.debris()[0].engine_output(2), 36_000.);
         run.command(Command::Program {
             revision,
             code: Program::compile("throttle = 1").unwrap().into(),

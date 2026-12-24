@@ -21,7 +21,7 @@ python3 benchmarks/mission/frames.py target/confirm.csv.gz --run "$bin" \
 ```
 
 Live runs center the two stage separations, the switch to Lune in both
-views and the first debris contact on their [checkpoint ticks](checkpoint_images.py).
+views and the start of the descent burn on their [checkpoint ticks](checkpoint_images.py).
 When regenerating the tapes, copy those ticks from the [mission replay log](README.md)
 into `CASES`. The driver checks each transition against the live timeline.
 It reads each recording's length to capture the last 360 ticks on Lune

@@ -21,6 +21,7 @@ struct Step {
     body: Body,
     status: Status,
     stages: usize,
+    thrust: bool,
     parts: usize,
     debris: usize,
     revision: u64,
@@ -59,6 +60,7 @@ fn publish(
         body: f.body,
         status: f.status,
         stages: f.stages().len(),
+        thrust: f.under_thrust(),
         parts: f.display_group().instances.len(),
         debris: f.debris().len(),
         revision: f.topology_revision(),
@@ -73,18 +75,19 @@ fn trace(writer: impl Write, steps: &[Step]) -> io::Result<()> {
     let mut out = BufWriter::new(writer);
     writeln!(
         out,
-        "frame,tick,seconds,body,status,stages,parts,debris,revision,contacts,starts,step_ns,step_cpu_ns"
+        "frame,tick,seconds,body,status,stages,thrust,parts,debris,revision,contacts,starts,step_ns,step_cpu_ns"
     )?;
     for (index, s) in steps.iter().enumerate() {
         writeln!(
             out,
-            "{},{},{:.17},{:?},{:?},{},{},{},{},{},{},{},{}",
+            "{},{},{:.17},{:?},{:?},{},{},{},{},{},{},{},{},{}",
             index as i32 - WARMUP as i32,
             s.tick,
             s.seconds,
             s.body,
             s.status,
             s.stages,
+            s.thrust,
             s.parts,
             s.debris,
             s.revision,
@@ -195,6 +198,7 @@ mod tests {
             assert_eq!(s.tick, reference.tick());
             assert_eq!(s.starts, f.collision_starts().len());
             assert_eq!(s.contacts, f.collision_count);
+            assert_eq!(s.thrust, f.under_thrust());
             assert_eq!(visible.last_collision, f.last_collision);
             rows.push(s);
         }

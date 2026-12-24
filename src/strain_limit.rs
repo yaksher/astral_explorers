@@ -135,14 +135,10 @@ mod tests {
     #[test]
     fn fixed_ignition_loads_reach_the_predicted_latch_or_break_first() {
         for (design, expected, seconds) in [
-            ("KSP7 0 AaFaFaFaHa 3,90,0,1,0,0,FaHa", Loss::Break, 14.6770),
+            ("KSP7 0 AaFaFaFaHa 3,90,0,1,0,0,FaHa", Loss::Break, 0.420465),
             // Two boosters overload the 1.25 m gear ring slowly enough
             // for its actuator to jam before the mount ruptures.
-            (
-                "KSP7 0 AaFaFaFaFaFaFaFaFaFaCaFaHa 11,90,0,2,0,0,Ga",
-                Loss::Jam,
-                1.38085,
-            ),
+            ("KSP7 0 AaFaCaFaHa 3,90,0,2,0,0,Ga", Loss::Jam, 4.053665),
         ] {
             let craft = Craft::decode(design).unwrap();
             let preview = craft.ignition_loads();

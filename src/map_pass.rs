@@ -258,7 +258,7 @@ fn rendezvous_passes_follow_node_edits_and_expire_on_contact() {
     chart.camera.set_view(60., 35., 4.);
     assert_eq!(draw(&mut chart, &f).0, revisions);
     let planned = chart.passes.planned.as_ref().unwrap().result.unwrap();
-    assert!((planned.range - 17.898).abs() < 0.001, "{planned:?}");
+    assert!((planned.range - 17.832).abs() < 0.001, "{planned:?}");
     chart.add_node(Maneuver {
         time: 10.,
         normal: -1.,

@@ -196,7 +196,9 @@ mod tests {
         .unwrap();
         let report = c.check();
         let p = mass_center(&report).unwrap();
-        assert!((p.x - 800. / 16040.).abs() < 1e-7);
+        let motor = Part::Main.spec().dry;
+        let dry = motor + Part::Core.spec().dry;
+        assert!((p.x - motor / (dry + Part::Core.spec().fuel)).abs() < 1e-7);
         let (center, axis) = thrust_line(&report).unwrap();
         assert!((center.x - 1.).abs() < 1e-7);
         assert!((axis + Vec3::X).len() < 1e-6);
@@ -212,7 +214,7 @@ mod tests {
             )
             .unwrap();
         let empty = drained.check();
-        assert!((mass_center(&empty).unwrap().x - 800. / 1540.).abs() < 1e-7);
+        assert!((mass_center(&empty).unwrap().x - motor / dry).abs() < 1e-7);
         assert!(thrust_line(&empty).is_none());
         let (copy, _) = c.duplicated(0, [100, 350, 500]).unwrap();
         assert_eq!(mass_center(&copy.check()), Some(p));

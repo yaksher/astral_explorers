@@ -122,6 +122,16 @@ impl Default for Craft {
             .attach(SpringRail, 6, 90, Core.spec().wall_offset_cm, 2)
             .unwrap();
         let booster = craft.mount(Booster, rail).unwrap();
+        // Limit the solids to keep the rails intact during Kestrel's pitch-over.
+        craft
+            .set_config(
+                booster,
+                Config {
+                    limit: 80,
+                    ..Config::for_part(Booster)
+                },
+            )
+            .unwrap();
         craft.attach(SteeringFin, 6, 45, 165, 4).unwrap();
         craft.attach(Fin, booster, 0, 120, 2).unwrap();
         craft

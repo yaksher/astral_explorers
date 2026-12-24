@@ -529,6 +529,7 @@ mod tests {
     fn ground_slam_consumes_the_charge_once_and_pushes_a_nearby_body() {
         let mut f = Flight::try_new(&tank()).unwrap();
         let pad = f.pos;
+        let charge = Part::Tank.spec().fuel;
         f.rendezvous_test(&tank(), Approach::Formation).unwrap();
         f.attitude.basis.nose = Vec3::Y;
         f.attitude.basis.right = Vec3::X;
@@ -551,10 +552,8 @@ mod tests {
         assert_eq!(f.propellants(0), Some([0.; 3]));
         assert!(f.debris[0].vel.x > VALE_RADIUS * f.body.angular_speed() + 0.1);
         assert!(f.debris[0].impact_damage()[0] > 0);
-        assert!(
-            f.events().iter().any(|e| e.cockpit
-                && matches!(e.cue, Cue::Explosion { kg, .. } if (kg-2200.).abs()<1e-6))
-        );
+        assert!(f.events().iter().any(|e| e.cockpit
+            && matches!(e.cue, Cue::Explosion { kg, .. } if (kg - charge).abs() < 1e-6)));
         f.step(CONTROL_DT);
         assert_eq!(
             f.events()

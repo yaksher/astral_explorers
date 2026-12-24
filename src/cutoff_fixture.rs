@@ -2,11 +2,11 @@
 use super::*;
 use crate::craft::Config;
 
-// A T-22 at 1% fuel and 2% oxidizer feeds one Pico. The first 22 kg can
-// burn. Another 12.1 kg of oxidizer stays aboard.
-const WET: f64 = 440. + 520. + 22. + 12.1;
-const EXHAUST: f64 = 330. * 9.80665;
-const FLOW: f64 = 65_000. / EXHAUST;
+// A T-22 at 1% fuel and 2% oxidizer feeds one Pico. The first 20 kg can
+// burn. Another 11 kg of oxidizer stays aboard.
+const WET: f64 = 250. + 500. + 20. + 11.;
+const EXHAUST: f64 = 345. * 9.80665;
+const FLOW: f64 = 60_000. / EXHAUST;
 
 // Independent kick-drift-kick reference. Integrate gravity with short
 // steps and add the rocket equation impulse for each half step. Relative
@@ -21,7 +21,7 @@ fn reference(mut s: State, duration: f64, flow: f64) -> State {
         let i = f64::from(i);
         let (a, b, c) = (mass(i), mass(i + 0.5), mass(i + 1.));
         s.v = s.v + gravity(s.r) * (0.5 * h) + impulse(a, b);
-        s.r = s.r + s.v * h + Vec3::X * (520. * 1.25 * (a.recip() - c.recip()));
+        s.r = s.r + s.v * h + Vec3::X * (500. * 1.25 * (a.recip() - c.recip()));
         s.v = s.v + gravity(s.r) * (0.5 * h) + impulse(b, c);
     }
     s
@@ -49,7 +49,7 @@ fn t01_live_cutoff_uses_actual_exhaustion_or_interruption() {
             },
         )
         .unwrap();
-    for duration in [22. / FLOW, 0.373] {
+    for duration in [20. / FLOW, 0.373] {
         let mut f = Flight::try_new(&craft).unwrap();
         f.orbit_test();
         f.step_to(2.);
@@ -57,7 +57,7 @@ fn t01_live_cutoff_uses_actual_exhaustion_or_interruption() {
         let cutoff = f.time + duration;
         let expected = reference(f.arc().local, duration, FLOW);
         f.set_throttle(1.);
-        if duration < 22. / FLOW {
+        if duration < 20. / FLOW {
             f.step_to(cutoff);
             assert!(f.under_thrust() && f.coast_epoch().is_none());
             f.set_throttle(0.);
@@ -71,8 +71,8 @@ fn t01_live_cutoff_uses_actual_exhaustion_or_interruption() {
         assert!((coast.epoch - cutoff).abs() <= 1e-6);
         assert!((f.mass() - (WET - FLOW * duration)).abs() < 1e-9);
         let [fuel, oxidizer, _] = f.propellants(0).unwrap();
-        assert!((fuel - (22. - FLOW * duration) * 0.45).abs() < 1e-9);
-        assert!((oxidizer - (24.2 - FLOW * duration * 0.55)).abs() < 1e-9);
+        assert!((fuel - (20. - FLOW * duration) * 0.45).abs() < 1e-9);
+        assert!((oxidizer - (22. - FLOW * duration * 0.55)).abs() < 1e-9);
         check_state(coast.epoch, coast.initial, expected);
         check_state(
             f.time,

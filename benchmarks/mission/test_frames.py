@@ -27,7 +27,7 @@ class FrameArchive(unittest.TestCase):
             ("stage1", {"stages": "3"}, {"stages": "2"}),
             ("stage2", {"stages": "2"}, {"stages": "1"}),
             ("entry", {"body": "Vale"}, {"body": "Lune"}),
-            ("descent", {"contacts": "0", "starts": "0"}, {"starts": "8"}),
+            ("descent", {"thrust": "false"}, {"thrust": "true"}),
         ]:
             _, start, count = WINDOWS[case]
             before["tick"] = after["tick"] = str(start + count // 2)

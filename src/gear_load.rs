@@ -232,7 +232,12 @@ mod tests {
 
     fn pushing(opposed: bool) -> (Flight, Vec3) {
         let pilot = Craft::decode("KSP7 0 AaBaBaBaBaCaBaBaBaBa").unwrap();
-        let tank = Craft::decode("KSP7 0 Fa").unwrap();
+        let mut tank = Craft::decode("KSP7 0 Fa").unwrap();
+        // Keep the reaction mass near 15 t for the driven contact.
+        let mut fill = tank.config(0).unwrap();
+        fill.fuel = 80;
+        fill.oxidizer = 80;
+        tank.set_config(0, fill).unwrap();
         let mut f = Flight::try_new(&pilot).unwrap();
         f.gear = Gear::Stowed.reverse().after(0.85);
         let mut other = if opposed {

@@ -155,7 +155,10 @@ mod tests {
     #[test]
     fn defaults_and_invalid_settings() {
         let mut c = Craft::default();
-        assert_eq!(c.config(9).unwrap().amounts(Booster), [0., 0., 4500.]);
+        assert_eq!(
+            c.config(9).unwrap().amounts(Booster),
+            [0., 0., Booster.spec().fuel]
+        );
         assert!(!c.config(8).unwrap().crossfeed);
         assert!(!c.config(4).unwrap().crossfeed);
         for (i, config) in [

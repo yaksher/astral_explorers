@@ -1015,6 +1015,13 @@ impl Routing {
     }
 }
 
+/// Independent mass-flow reference for the rocket equation at any pressure.
+#[cfg(test)]
+pub(super) fn rated_flow(part: Part) -> f64 {
+    let motor = part.spec();
+    motor.thrust / (motor.isp * G0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1137,7 +1144,7 @@ mod tests {
         for (i, _) in boosters {
             let tank = f.part_supply(i).unwrap();
             assert!(tank.solid && tank.supplied);
-            assert_eq!(tank.amounts, [0., 0., 4500.]);
+            assert_eq!(tank.amounts, [0., 0., Booster.spec().fuel]);
         }
         assert!(f.part_supply(parts.len()).is_none());
         let mass = |f: &Flight| {
@@ -1156,12 +1163,19 @@ mod tests {
 
     #[test]
     fn static_pressure_changes_thrust_and_delta_v_but_not_propellant_flow() {
-        let c = stack(&[Capsule, Tank, Engine]);
+        // The vacuum engine can lift a lightly fuelled test stack at sea level.
+        let mut c = stack(&[Tank, Engine]);
+        set(&mut c, 0, |s| {
+            s.fuel = 20;
+            s.oxidizer = 20;
+        });
+        let fuel = 0.2 * Tank.spec().fuel;
+        let engine = Engine.spec();
         let report = c.check();
-        let mass_ratio = report.mass / (report.mass - Tank.spec().fuel);
-        for (atm, isp) in [(0., 330.), (0.5, 295.), (1., 260.)] {
+        let mass_ratio = report.mass / (report.mass - fuel);
+        for (atm, isp) in [(0., 345.), (0.5, 215.), (1., 85.)] {
             let r = report.at_pressure(atm);
-            let thrust = 65_000. * isp / 330.;
+            let thrust = engine.thrust * isp / engine.isp;
             close(r.dv, isp * G0 * mass_ratio.ln());
             close(r.groups[0].dv, r.dv);
             close(r.groups[0].stage.thrust, thrust);
@@ -1169,22 +1183,22 @@ mod tests {
         }
         let mut pad = launch(&c);
         let mut space = vacuum(&c);
-        close(pad.stages()[0].thrust, 65_000. * 260. / 330.);
-        close(space.stages()[0].thrust, 65_000.);
+        close(pad.stages()[0].thrust, engine.thrust * 85. / engine.isp);
+        close(space.stages()[0].thrust, engine.thrust);
         let dt = 0.25;
-        let used = dt * 65_000. / (330. * G0);
-        let dv = 260. * G0 * (report.mass / (report.mass - used)).ln();
+        let used = dt * rated_flow(Engine);
+        let dv = 85. * G0 * (report.mass / (report.mass - used)).ln();
         close(pad.burn_time(dv).unwrap(), dt);
         pad.step(dt);
         space.step(dt);
         close(pad.mass(), report.mass - used);
         close(space.mass(), pad.mass());
         assert!(pad.pressure_atm() < 1. && pad.pressure_atm() > 0.);
-        let isp = 330. - 70. * pad.pressure_atm();
-        close(pad.stages()[0].thrust, 65_000. * isp / 330.);
+        let isp = 345. - 260. * pad.pressure_atm();
+        close(pad.stages()[0].thrust, engine.thrust * isp / engine.isp);
         close(
             pad.delta_v(),
-            isp * G0 * (pad.mass() / (report.mass - Tank.spec().fuel)).ln(),
+            isp * G0 * (pad.mass() / (report.mass - fuel)).ln(),
         );
     }
 
@@ -1256,8 +1270,8 @@ mod tests {
             .assign_stage(7, 2)
             .unwrap();
         set(&mut c, 6, |s| {
-            s.fuel = 1;
-            s.oxidizer = 1;
+            s.fuel = 2;
+            s.oxidizer = 2;
         });
         set(&mut c, 8, |s| {
             s.solid = false;
@@ -1286,15 +1300,23 @@ mod tests {
         let initial = f.delta_v();
         let dt = 2.;
         let before = f.mass();
-        let used = 90. + 360000. * dt / (335. * G0);
-        let dv = 335. * G0 * (before / (before - used)).ln();
+        // Different exhaust velocities require one interval for the three
+        // motors together and a second for the surviving core.
+        let core = rated_flow(Main);
+        let combined = core + 2. * rated_flow(Booster);
+        let burnout = 0.01 * Booster.spec().fuel / rated_flow(Booster);
+        assert!(burnout < dt);
+        let mid = before - combined * burnout;
+        let after = mid - core * (dt - burnout);
+        let exhaust = (Main.spec().thrust + 2. * Booster.spec().thrust) / combined;
+        let dv = exhaust * (before / mid).ln() + Main.spec().isp * G0 * (mid / after).ln();
         close(f.burn_time(dv).unwrap(), dt);
         assert!(f.burn_time(initial).is_none());
         close(f.mass(), before);
         f.step(dt);
-        close(f.mass(), before - used);
+        close(f.mass(), after);
         close(initial - f.delta_v(), dv);
-        close(f.stages()[1].thrust, 360000.);
+        close(f.stages()[1].thrust, Main.spec().thrust);
     }
 
     #[test]
@@ -1305,13 +1327,14 @@ mod tests {
         close(c.check().dv, normal);
         set(&mut c, 9, |s| {
             s.limit = 50;
-            s.fuel = 1
+            s.fuel = 2
         });
         let mut f = launch(&c);
         let core = f.propellants(6);
         f.set_throttle(0.);
         f.step(1.);
-        let left = 45. - 65000. / (335. * G0);
+        let left = 0.02 * Booster.spec().fuel - 0.5 * rated_flow(Booster);
+        assert!(left > 0.);
         for slot in [9, 11] {
             close(f.propellants(slot).unwrap()[2], left);
             close(
@@ -1339,7 +1362,7 @@ mod tests {
             s.oxidizer = 1;
         });
         set(&mut c, 7, |s| s.limit = 80);
-        set(&mut c, 8, |s| s.fuel = 1);
+        set(&mut c, 8, |s| s.fuel = 3);
         let mut f = launch(&c);
         f.pos = Vec3::Y * 690_000.;
         f.vel = Vec3::X * 2260.;
@@ -1353,25 +1376,33 @@ mod tests {
         f.pos.z += 30.;
         let lower = &f.debris()[0];
         close(lower.mass() + f.mass(), start_mass);
-        close(lower.engine_output(3), 144_000.);
+        let thrust = 0.8 * 0.5 * Main.spec().thrust;
+        let charge = 0.03 * Booster.spec().fuel;
+        let core_fuel = 0.01 * Core.spec().fuel;
+        let core_flow = 0.8 * 0.5 * rated_flow(Main);
+        let flow = core_flow + 2. * rated_flow(Booster);
+        let wet = core_fuel + 2. * charge;
+        close(lower.engine_output(3), thrust);
         let initial_v = lower.vel;
-        let ve = 335. * G0;
-        let dry = lower.mass() - (235. - 404_000. * 0.25 / ve);
+        let dry = lower.mass() - (wet - flow * 0.25);
         f.set_throttle(1.);
         f.step_to(1.);
         let lower = &f.debris()[0];
-        close(lower.engine_output(4), 130_000.);
-        close(lower.engine_output(5), 130_000.);
-        close(lower.propellants(4).unwrap()[2], 45. - 130_000. / ve);
-        close(lower.mass(), dry + 235. - 404_000. / ve);
+        close(lower.engine_output(4), Booster.spec().thrust);
+        close(lower.engine_output(5), Booster.spec().thrust);
+        close(
+            lower.propellants(4).unwrap()[2],
+            charge - rated_flow(Booster),
+        );
+        close(lower.mass(), dry + wet - flow);
         assert!(lower.vel.y > initial_v.y + 50.);
         f.set_throttle(0.);
         f.step_to(1.5);
         let lower = &f.debris()[0];
-        close(lower.engine_output(3), 144_000.);
+        close(lower.engine_output(3), thrust);
         close(lower.engine_output(4), 0.);
         close(lower.engine_output(5), 0.);
-        close(lower.mass(), dry + 145. - 144_000. * 1.5 / ve);
+        close(lower.mass(), dry + core_fuel - core_flow * 1.5);
         f.step_to(40.);
         let lower = &f.debris()[0];
         close(lower.engine_output(3), 0.);
@@ -1381,8 +1412,17 @@ mod tests {
 
     #[test]
     fn supported_lower_stage_burns_down_to_liftoff_mass() {
-        let mut f = launch(&stack(&[Capsule, Tank, Engine, Split, Core, Main]));
-        let throttle = 151_200. / Main.spec().thrust_at_pressure(1.);
+        let mut c = stack(&[Tank, Engine, Split, Core, Main]);
+        set(&mut c, 0, |s| {
+            s.fuel = 20;
+            s.oxidizer = 20;
+        });
+        let mut f = launch(&c);
+        // Aim for weight equal to thrust after twelve seconds of burning
+        // on the pad. The lighter upper stage can depart sooner.
+        let lower_wet = Split.spec().dry + Core.spec().dry + Core.spec().fuel + Main.spec().dry;
+        let throttle =
+            lower_wet / (Main.spec().thrust_at_pressure(1.) / VALE_G + 12. * rated_flow(Main));
         f.set_throttle(throttle);
         assert!(f.stage());
         let wet = f.debris()[0].mass();
@@ -1390,7 +1430,7 @@ mod tests {
         let lower = &f.debris()[0];
         assert!(lower.pos.len() - crate::flight::VALE_RADIUS < 6.);
         assert!(!lower.parked());
-        close(lower.mass(), wet - throttle * 360_000. * 5. / (335. * G0));
+        close(lower.mass(), wet - throttle * rated_flow(Main) * 5.);
         // The upper load would keep the lower stage pinned. Fly the
         // upper stage off, then let the booster reach liftoff mass.
         let height = f64::from(Split.spec().height + Core.spec().height + Main.spec().height);
@@ -1414,7 +1454,7 @@ mod tests {
         assert!(stranded + 1000. < c.check().dv);
         let mut f = launch(&late);
         f.step(1.);
-        assert_eq!(f.propellants(9), Some([0., 0., 4500.]));
+        assert_eq!(f.propellants(9), Some([0., 0., Booster.spec().fuel]));
         let retained = f.propellants(6);
         assert!(f.stage());
         assert_eq!(f.propellants(6), retained);
@@ -1425,7 +1465,7 @@ mod tests {
                 .all(|v| !v.part.booster())
         );
         for d in f.debris() {
-            assert_eq!(d.propellants(1), Some([0., 0., 4500.]));
+            assert_eq!(d.propellants(1), Some([0., 0., Booster.spec().fuel]));
             assert_eq!(d.engine_output(1), 0.);
         }
         set(&mut late, 9, |s| s.solid = false);
@@ -1436,9 +1476,12 @@ mod tests {
         let core = f.propellants(6);
         f.step(1.);
         assert_eq!(f.propellants(6), core);
-        let used = 360000. / (335. * G0);
+        let used = rated_flow(Main);
         for slot in [9, 11] {
-            close(f.stages()[2].propellant_mass(slot), 4500. - used / 2.);
+            close(
+                f.stages()[2].propellant_mass(slot),
+                Booster.spec().fuel - used / 2.,
+            );
         }
     }
     #[test]
@@ -1455,28 +1498,29 @@ mod tests {
         let open = c.check();
         assert!(open.groups[1].dv > 0.);
         assert_eq!(open.groups[0].dv, 0.);
-        close(open.dv, 330. * G0 * (wet / (wet - 2200.)).ln());
+        let tank = Tank.spec().fuel;
+        close(open.dv, Engine.spec().isp * G0 * (wet / (wet - tank)).ln());
         let mut f = launch(&c);
         f.step(1.);
-        let drawn = 65000. / (330. * G0);
+        let drawn = rated_flow(Engine);
         close(f.mass(), wet - drawn);
-        close(f.propellants(0).unwrap()[0], 990.);
-        close(f.propellants(0).unwrap()[1], 1210. - 0.55 * drawn);
-        close(f.propellants(3).unwrap()[0], 990. - 0.45 * drawn);
+        close(f.propellants(0).unwrap()[0], 0.45 * tank);
+        close(f.propellants(0).unwrap()[1], 0.55 * (tank - drawn));
+        close(f.propellants(3).unwrap()[0], 0.45 * (tank - drawn));
         assert!(f.stage());
-        close(f.stages()[0].fuel, 2200. - drawn);
+        close(f.stages()[0].fuel, tank - drawn);
         // The lower stage has plenty of liquid fuel but lost its
         // only oxidizer source at separation.
         close(f.debris()[0].engine_output(2), 0.);
         close(
             f.debris()[0].propellants(1).unwrap()[0],
-            990. - 0.45 * drawn,
+            0.45 * (tank - drawn),
         );
         close(
             f.delta_v(),
             Engine.spec().isp_at_pressure(f.pressure_atm())
                 * G0
-                * (f.mass() / (f.mass() - 2200. + drawn)).ln(),
+                * (f.mass() / (f.mass() - tank + drawn)).ln(),
         );
     }
     #[test]
@@ -1489,28 +1533,31 @@ mod tests {
         set(&mut c, a, |s| s.crossfeed = true);
         set(&mut c, first, |s| s.priority = -1);
         set(&mut c, 0, |s| {
-            s.fuel = 1;
-            s.oxidizer = 1
+            s.fuel = 2;
+            s.oxidizer = 2
         });
         let mut f = vacuum(&c);
         let wet = f.mass();
         let before = f.delta_v();
         f.step(1.);
-        close(f.stages()[1].propellant_mass(3), 2200.);
+        close(f.stages()[1].propellant_mass(3), Tank.spec().fuel);
         f.step(2.);
-        let used = 3. * 360000. / (335. * G0);
+        let used = 3. * rated_flow(Main);
         close(f.mass(), wet - used);
         close(f.stages()[1].propellant_mass(0), 0.);
         for slot in [3, 5] {
             close(
                 f.stages()[1].propellant_mass(slot),
-                2200. - (used - 145.) / 2.,
+                Tank.spec().fuel - (used - 0.02 * Core.spec().fuel) / 2.,
             );
         }
         for slot in [7, 9] {
-            close(f.stages()[1].propellant_mass(slot), 2200.);
+            close(f.stages()[1].propellant_mass(slot), Tank.spec().fuel);
         }
-        close(before - f.delta_v(), 335. * G0 * (wet / f.mass()).ln());
+        close(
+            before - f.delta_v(),
+            Main.spec().isp * G0 * (wet / f.mass()).ln(),
+        );
         assert!(f.stage());
         close(f.delta_v(), 0.);
     }

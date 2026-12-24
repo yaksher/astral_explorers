@@ -163,7 +163,8 @@ fn survey_plane_short_hop_touchdown_and_rollout() {
         let target = if touch.is_some() {
             2.46
         } else if cutoff.is_some() {
-            -3.
+            // Hold the nose just above level through touchdown.
+            2.
         } else {
             6.
         };
@@ -177,7 +178,7 @@ fn survey_plane_short_hop_touchdown_and_rollout() {
         } else {
             None
         };
-        let cut = cutoff.is_none() && h >= 0.6;
+        let cut = cutoff.is_none() && h >= 0.2;
         if cut {
             cutoff = Some(s.fuel_fraction());
         }

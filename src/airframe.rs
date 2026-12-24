@@ -857,7 +857,7 @@ mod tests {
         let report = c.check();
         let a = Airframe::new(&report);
         let p = a.properties(&report.stages().unwrap());
-        assert!((a.thrust_torque(p, 1.).z - 15240. / 16040.).abs() < 1e-9);
+        assert!((a.thrust_torque(p, 1.).z - 18_000. / 21_000.).abs() < 1e-9);
         assert!(a.stacks[0].shoulders.iter().any(|s| s.slot == 1));
         pose.rotation[2] = 90;
         c.set_pose(1, pose).unwrap();

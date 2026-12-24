@@ -2597,7 +2597,9 @@ mod tests {
         f.set_throttle(0.5);
         f.step(0.5);
         let delivered = f.thrust_delta_v;
-        let expected = 335. * G0 * (mass / f.mass()).ln();
+        // Combine thrust and mass flow across the three firing engines.
+        let exhaust = 1_250_000. * G0 / (650_000. / 320. + 600_000. / 210.);
+        let expected = exhaust * (mass / f.mass()).ln();
         assert!(expected > 1.);
         assert!(
             (delivered - nose * expected).len() < 0.01,
@@ -2619,14 +2621,14 @@ mod tests {
             .unwrap();
         let report = craft.check();
         assert_eq!(report.groups.len(), 3);
-        assert_eq!(report.groups[2].stage.thrust, 620000.);
-        assert_eq!(report.groups[1].stage.thrust, 360000.);
+        assert_eq!(report.groups[2].stage.thrust, 1_250_000.);
+        assert_eq!(report.groups[1].stage.thrust, 650_000.);
         assert!(report.groups[1].instances.iter().all(|v| v.column == 0));
         let mut f = Flight::try_new(&craft).unwrap();
         f.launch();
         f.set_throttle(0.8);
         f.step(1.);
-        let remaining = 14500. - 288000. / (335. * G0);
+        let remaining = 16_000. - 0.8 * 650_000. / (320. * G0);
         let core = |f: &Flight| 0.8 * Part::Main.spec().thrust_at_pressure(f.pressure_atm());
         let boosters = 2. * Part::Booster.spec().thrust_at_pressure(f.pressure_atm());
         assert!((f.thrust() - core(&f) - boosters).abs() < 1e-7);
@@ -2646,13 +2648,13 @@ mod tests {
         }
         assert!((f.mass() + released - mass).abs() < 1e-8);
         assert_eq!(f.throttle, 0.8);
-        assert!((f.mass() - (5700. + remaining)).abs() < 1e-8);
+        assert!((f.mass() - (8890. + remaining)).abs() < 1e-8);
         assert!((f.stages()[1].fuel - remaining).abs() < 1e-8);
         assert!((f.thrust() - core(&f)).abs() < 1e-7);
         f.step(1.);
-        assert!(f.stages()[1].fuel < 14500.);
+        assert!(f.stages()[1].fuel < 16_000.);
         assert!(f.stage());
-        assert_eq!(f.mass(), 4000.);
+        assert_eq!(f.mass(), 3750.);
         assert_eq!(f.throttle, 0.);
     }
     #[test]
@@ -2972,7 +2974,7 @@ mod tests {
         f.launch();
         f.set_throttle(0.);
         let mut heat = [0.; 10];
-        heat[8..].fill(9.6e9);
+        heat[8..].fill(20e9);
         let burned = f.thermal.advance(&f.stages, 0., &heat, 1.);
         f.apply_failures(&burned);
         assert!(f.overheated(8) && f.overheated(9));
@@ -3227,7 +3229,7 @@ mod tests {
         assert_eq!(f.throttle, 0.7);
         assert!(f.stage());
         assert_eq!(f.throttle, 0.);
-        assert_eq!(f.mass(), 4000.);
+        assert_eq!(f.mass(), 3750.);
         assert!(!f.stage());
     }
     #[test]
@@ -3581,7 +3583,7 @@ mod tests {
             assert!((v - planet.velocity(r)).len() < 1e-8);
         }
         let mut craft = Craft::empty();
-        for part in [Part::Capsule, Part::Tank, Part::Engine] {
+        for part in [Part::Capsule, Part::Adapter, Part::Core, Part::Main] {
             craft.insert(part, craft.stack_len()).unwrap();
         }
         let mut f = Flight::try_new(&craft).unwrap();

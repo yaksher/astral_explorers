@@ -21,7 +21,7 @@ padding. The whole file is limited to 64 MiB.
 |---|---|---|
 | Magic and version | 4 bytes | ASCII KMR followed by byte 6 |
 | Units | 12 bytes | ASCII `m \|kg\|s \|rad` |
-| Rate, model | 2 × u32 | 60 Hz. Model 175 for native parts only, model 176 when either vehicle uses imported hardware. Model 176 also accounts for the higher yield strengths of imported connections. |
+| Rate, model | 2 × u32 | 60 Hz. Model 177 for native parts only, model 178 when either vehicle uses imported hardware. Model 178 also accounts for the higher yield strengths of imported connections. |
 | Part catalogue | u32 | IEEE CRC-32 of the stock manifest bytes loaded at launch, XOR with the CRC-32 of the local manifest when either vehicle uses imported hardware |
 | Ticks | u32 | Number of running control ticks, at most 5,184,000 |
 | Pilot, target | 2 blobs | UTF-8 craft designs (KSP7 radial, KSP8 with mirror groups, KSP9 with struts, KSP10 with configurable wings), each at most 512 KiB. Empty target for solo flight |

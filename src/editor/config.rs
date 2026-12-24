@@ -673,12 +673,14 @@ mod tests {
         };
         drag(&mut e, bar.cx(), true, false);
         assert_eq!(e.craft.config(1).unwrap().fuel, 50);
-        assert_eq!(e.report.mass, mass - 495.);
+        assert_eq!(e.report.mass, mass - Tank.spec().fuel * 0.45 * 0.5);
         assert!(e.undo.is_empty());
         drag(&mut e, bar.x + 12., false, false);
         let f = drag(&mut e, 40., false, true);
         assert_eq!(e.craft.config(1).unwrap().fuel, 0);
-        assert!(f.texts.iter().any(|t| t.text == "1650 kg"));
+        let remaining = Tank.spec().dry + Tank.spec().fuel * 0.55;
+        let label = format!("{remaining:.0} kg");
+        assert!(f.texts.iter().any(|t| t.text == label));
         assert_eq!(e.undo.len(), 1);
         hit(&mut e, b'Z');
         assert_eq!(e.craft, initial);
@@ -713,7 +715,8 @@ mod tests {
             },
         );
         assert!(f.texts.iter().any(|t| t.text.contains("switch to liquid")));
-        assert!(e.craft.config(booster).unwrap().solid);
+        let original = e.craft.config(booster).unwrap();
+        assert!(original.solid);
         let panel = open(&mut e, booster);
         let f = click(&mut e, toggle(panel, false));
         assert!(f.texts.iter().any(|t| t.text.contains("LINKED")));
@@ -739,7 +742,7 @@ mod tests {
         assert_eq!(e.craft.config(booster).unwrap().role, EngineRole::Reaction);
         click(&mut e, role_key(extended, 2));
         click(&mut e, toggle(panel, true));
-        assert_eq!(e.craft.config(booster), Some(Config::for_part(Booster)));
+        assert_eq!(e.craft.config(booster), Some(original));
         hit(&mut e, b'Z');
         let liquid = e.craft.config(booster).unwrap();
         assert_eq!(liquid.priority, 1);
@@ -751,7 +754,7 @@ mod tests {
         assert_eq!(e.craft.copies(booster), 1);
         let panel = open(&mut e, booster);
         click(&mut e, reset(panel));
-        assert!(e.craft.config(booster).unwrap().solid);
+        assert_eq!(e.craft.config(booster), Some(Config::for_part(Booster)));
         let other = e
             .report
             .instances()

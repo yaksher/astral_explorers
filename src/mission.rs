@@ -1017,7 +1017,7 @@ fn orbit_test_from_the_bay_keeps_the_edited_vehicle_and_pilot_controls() {
     input.keys[b'L' as usize] = 1;
     game.render(&input, &mut frame);
     let sim = &game.mission().run.sim;
-    assert!((sim.rcs_allocation().unwrap().flow - 1.61).abs() < 0.01);
+    assert!((sim.rcs_allocation().unwrap().flow - 1.894).abs() < 0.01);
     assert_eq!(sim.engine_output(2), 0.);
     assert_eq!(frame.scene[68], 1.);
     assert!(

@@ -411,7 +411,9 @@ mod tests {
     #[test]
     fn t04_sliding_cap_transfers_spin_without_an_extra_couple() {
         let ship = Craft::decode("KSP7 0 AaBaDa").unwrap();
-        let tank = Craft::decode("KSP7 0 Ba").unwrap();
+        // Keep the 2,640 kg reference target so the sliding cap stays
+        // in the finite compression solver until unloading.
+        let tank = Craft::decode("KSP7 0 ~FF03a").unwrap();
         let mut f = Flight::try_new(&ship).unwrap();
         f.rendezvous_test(&tank, Approach::Closing).unwrap();
         f.set_sas(false);

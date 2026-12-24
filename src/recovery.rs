@@ -216,7 +216,19 @@ mod tests {
                 f.vertical_speed(),
                 f.time
             );
-            assert!(f.touchdown_speed < 6.);
+            // One central pack and two side packs have the same deployed
+            // area, but the second pack adds weight to the descent.
+            let area = if slot == 0 {
+                Part::Parachute.spec().chute_area
+            } else {
+                2. * Part::SideChute.spec().chute_area
+            };
+            let terminal = (2. * f.mass() * VALE_G / (1.225 * area)).sqrt();
+            assert!(
+                f.touchdown_speed < 7. && (f.touchdown_speed - terminal).abs() < 0.2,
+                "{parts} touched down at {} m/s, expected {terminal}",
+                f.touchdown_speed
+            );
             assert!(f.parachute(slot).unwrap().spent);
             assert_eq!(f.chute_opening(slot), 0.);
         }

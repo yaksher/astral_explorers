@@ -8,7 +8,7 @@ fn at_pad(f: &Flight) -> Vec3 {
 
 #[test]
 fn t07_lander_sleeps_on_the_vab_roof_and_lifts_off_again() {
-    let mut f = Flight::try_new(&Craft::decode("KSP7 0 AaBaDa").unwrap()).unwrap();
+    let mut f = Flight::try_new(&Craft::decode("KSP7 0 AaFaHa").unwrap()).unwrap();
     f.launch();
     f.set_throttle(0.);
     f.ground.release();

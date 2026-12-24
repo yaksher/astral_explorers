@@ -237,7 +237,7 @@ mod tests {
         assert!(f.begin_leaks());
         f.leak(15.);
         assert_eq!(f.propellants(1), Some(wet.map(|v| 0.75 * v)));
-        assert!((mass - f.mass() - 550.).abs() < 1e-8);
+        assert!((mass - f.mass() - 0.25 * Part::Tank.spec().fuel).abs() < 1e-8);
         assert!((tip(&f).0 - pos).len() < 1e-8);
         assert!((tip(&f).1 - vel).len() < 1e-8);
         assert!(f.coast_epoch().is_none());
@@ -337,7 +337,7 @@ mod tests {
         f.step(15.);
         let rotated = f.body.rotation().carry(tip, f.time);
         assert!((f.pos + f.model_tip_offset() - rotated).len() < 1e-7);
-        assert!((mass - f.mass() - 1100.).abs() < 1e-8);
+        assert!((mass - f.mass() - 0.5 * Part::Tank.spec().fuel).abs() < 1e-8);
         assert!(f.grounded() && f.vel == f.body.surface_velocity(f.pos));
     }
 

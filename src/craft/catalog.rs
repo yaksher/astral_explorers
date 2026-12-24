@@ -353,7 +353,7 @@ mod tests {
         assert_eq!(craft.encode(), text);
         assert_eq!(Craft::decode(text), Ok(craft.clone()));
         let report = craft.check();
-        assert_eq!(report.mass, 3. * 1350. + 520. + 2. * 25.);
+        assert_eq!(report.mass, 3. * 1350. + Engine.spec().dry + 2. * 25.);
         assert_eq!(report.instances()[2].part, TestRail);
         assert_eq!(report.instances()[2].depth, 0.375);
         assert_eq!(report.groups[0].instances.len(), 2);
@@ -380,7 +380,7 @@ mod tests {
         assert_eq!(flight.propellants(0), core);
         assert!(flight.stages()[1].propellant_mass(3) < 1100.);
         assert!(flight.stage());
-        assert_eq!(flight.mass(), 1350. + 520.);
+        assert_eq!(flight.mass(), 1350. + Engine.spec().dry);
         assert_eq!(flight.propellants(3), None);
     }
 }

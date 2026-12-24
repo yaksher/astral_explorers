@@ -437,12 +437,12 @@ mod tests {
                 ..click
             },
         );
-        assert!(has(&pad, "Solid fuel") && has(&pad, "4500.0 / 4500 kg"));
+        assert!(has(&pad, "Solid fuel") && has(&pad, "6150.0 / 6150 kg"));
         assert_eq!(pad.scene[70], 10.);
         m.run.sim.launch();
         m.advance(1.);
         let flying = render(&mut m, test_input());
-        assert!(has(&flying, "FIRING") && !has(&flying, "4500.0 / 4500 kg"));
+        assert!(has(&flying, "FIRING") && !has(&flying, "6150.0 / 6150 kg"));
         assert_eq!(flying.scene[70], 10.);
         let mut escape = test_input();
         escape.hits[27] = 1;

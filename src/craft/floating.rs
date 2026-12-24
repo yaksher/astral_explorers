@@ -792,7 +792,12 @@ mod tests {
         assert_eq!(parked.count() + parked.floating_count(), c.count());
         assert_eq!(parked.floating_count(), 11);
         let report = parked.check();
-        assert_eq!(report.mass, 4960.);
+        let attached = [Capsule, Tank, Gear, Engine, Split, Adapter, Main];
+        let wet = attached
+            .iter()
+            .map(|p| p.spec().dry + p.spec().fuel)
+            .sum::<f64>();
+        assert_eq!(report.mass, wet);
         assert!(report.instances().iter().all(|v| !v.floating));
         let group = parked.floating_instances(0.);
         assert_eq!(group.len(), 11);

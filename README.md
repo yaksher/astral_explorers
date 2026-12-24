@@ -230,7 +230,7 @@ See [Flight programs](design/pilot.md) for command meanings and limits. For a re
 
 ## Fly with reaction control
 
-Place a **Vernier** on a tank or press `-` for automatic placement. Each 4 kN jet points its exhaust outward and defaults to RCS. Aim with **Rotate**. A local X rotation of +90° gives forward thrust and −90° reverse. Fit pairs fore and aft of the mass center to translate without turning. A radial decoupler must have crossfeed enabled for a jet on the rail to use the tank. The [Vernier example](examples/vernier.craft) has 16 jets around a T-22.
+Place a **Vernier** on a tank or press `-` for automatic placement. Each 12 kN jet (vacuum rating) points its exhaust outward and defaults to RCS. Aim with **Rotate**. A local X rotation of +90° gives forward thrust and −90° reverse. Fit pairs fore and aft of the mass center to translate without turning. A radial decoupler must have crossfeed enabled for a jet on the rail to use the tank. The [Vernier example](examples/vernier.craft) has 16 jets around a T-22.
 
 You can also right-click any liquid engine in assembly and set its role. Activate its stage and arm **RCS**. Translation commands up to 1 m/s² along each vehicle axis. **Attitude first** minimizes moment error before movement error. A single side jet may stay shut if firing it would cause a spin. **Move first** accepts that spin to reach the requested acceleration. SAS and the steering keys can also use the jets. The main throttle still controls **Shared** engines when RCS is off.
 
@@ -270,15 +270,27 @@ Click the pencil beside the craft title and type a name. **Enter** applies it an
 
 In the VAB, **Demo** restores Kestrel. To rebuild it, choose **New**, **Auto** and **2×** symmetry. Place Aster, then stack the T-22, gear, Pico, stack decoupler, adaptor, T-145 and Atlas underneath. The upper stack and side boosters are 1.25 m across. The T-145 and Atlas are 2.5 m across. The 1.133 m adaptor has two 12 cm collars and a 55° slope measured from horizontal. With the booster nozzles level with Atlas, Kestrel stands 11.58 m tall.
 
-1. Place a pair of **Spring radial decouplers** on opposite sides of the T-145. Click a blue socket with a solid booster to mount both motors.
+1. Place a pair of **Spring radial decouplers** on opposite sides of the T-145. Click a blue socket with a solid booster to mount both motors. Right-click either booster and set the thrust limiter to **80%** to keep the rails intact during the turn.
 2. Choose **Aerodynamics** and place a **Fin** low on the outward face of a booster. The opposite booster gets a matching fin.
 3. Switch to **4×** symmetry. Place a **Steering fin** low on the T-145, 45° around from a booster. All four steering fins stay with the core when the boosters drop.
 
 In manual flight, **Space** ignites the Atlas and both solids in stage 02. Press it again at solid burnout for stage 01. The springs push both boosters and their fins clear while the Atlas keeps burning. Stage 00 separates the core and activates the Pico. The mission pilot handles both releases automatically.
 
+Kestrel weighs **40,336 kg** on the pad. Its fully fueled lander weighs **3,750 kg**. The T-22 carries 2,000 kg of propellant, like an FL-T400, and the T-145 carries 16,000 kg, like a Rockomax X200-32. Both totals include oxidizer. Each solid booster carries 6,150 kg of solid propellant.
+
+| Motor | KSP counterpart | Dry mass | Thrust at 1 atm / vacuum | Isp at 1 atm / vacuum |
+|---|---|---:|---:|---:|
+| Pico | Terrier | 500 kg | 14.8 / 60 kN | 85 / 345 s |
+| Atlas | Skipper | 3,000 kg | 568.8 / 650 kN | 280 / 320 s |
+| Side booster | Thumper | 1,500 kg | 250 / 300 kN | 175 / 210 s |
+| Vernier | Vernor | 80 kg | 6.5 / 12 kN | 140 / 260 s |
+| Breeze | Wheesley | 1,500 kg | 120 / 0 kN | 10,500 s in air |
+
+These are full-power ratings. At sea level the Pico cannot lift the fueled lander on Vale. Use it in space and for the Lune descent. Kestrel's 80% limiter gives each booster 200 kN at sea level and stretches the burn to about 53 s. Newly placed boosters default to 100%.
+
 - **Stack nodes.** Click anywhere in the work area to suspend the first stack part there. The stack grows from that position. Use **C** to frame it again. Launch places the completed vehicle on the pad. Pick up another part and click a green socket. Hold **Ctrl** to reveal gold insertion points for tanks, landing gear, stack decouplers and adaptors. Click a gold marker while holding Ctrl to insert there. Engines fit below a stack and can be shrouded by a decoupler or adaptor.
 - **Move the craft.** In Place mode, click the first part you placed, move the pointer, then click again to set the whole craft down. **Esc** cancels. Use **T** on that part to move along one axis, or **Ctrl-click** in Place mode to detach the part itself. Parked parts stay put. The bay position and first-part selection last for this editing session. Loaded designs start with the top part selected as the root.
-- **Plane hangar.** The camera opens side-on, nose left and dorsal side up. The lower ruler measures length along the fuselage. Orbit to inspect from above or behind, then press **C** to reframe. The hangar opens with **Survey Plane**, mirror symmetry and sea-level estimates. **Demo** restores that aircraft. Select **Runway** or press **Enter** to deploy eastbound at idle in the solo world. The VAB still opens with Kestrel and radial symmetry. Each keeps its own workbench and undo history while the game runs. Use a named save to transfer a design between them.
+- **Plane hangar.** The camera opens side-on, nose left and dorsal side up. The lower ruler measures length along the fuselage. Orbit to inspect from above or behind, then press **C** to reframe. The hangar opens with **Survey Plane**, mirror symmetry and sea-level estimates. Each fuselage holds 4,000 kg of liquid fuel. Survey loads 60% forward and leaves the aft tank empty to balance the 1,500 kg turbofan. **Demo** restores that aircraft. Select **Runway** or press **Enter** to deploy eastbound at idle in the solo world. The VAB still opens with Kestrel and radial symmetry. Each keeps its own workbench and undo history while the game runs. Use a named save to transfer a design between them.
 - **Radial placement.** Click a hull wall to attach a side part. On tapered or rounded walls, the mount follows the local slope. Try a pair of Nimbus chutes high on the Aster pod, then move them lower. Use Rotate to adjust their angle relative to the wall. You can also attach to a tank or booster already mounted on the side. Outboard mounts inherit the parent group’s symmetry, one per host at the same local angle. The mint preview shows every copy, along with the proposed mass, thrust and stages. A translucent red preview means the hulls overlap. Clicking leaves the part in hand. Move it or change symmetry and try again. A side tank has its own top and bottom nodes. Add an engine to one copy and the others receive matching engines. Select any copy to edit the group. The yellow wheel shows one slice per copy. You can change the count while holding a part. The smaller dial shows a hexagon when snapping is on and a circle for free placement. Removing a mount removes its attached stack in the same undo step.
 - **Weld (V).** Build a stack of T-22 tanks, mount another T-22 on a side wall and extend both stacks. The first pair already shares a fitting. Press **V** for a numbered preview of the other neighboring walls. Click a marker or list row to change one physical pair. The first preview selects all eligible pairs. Later previews keep your choices. Use **Clear all** to remove existing welds. **Enter** commits the whole set in one undo step. **Esc** cancels. Right-drag to orbit. Red marks protect separation planes. Moving panels out of alignment or parking them removes the affected welds. To see a four-seam example, run `cargo run -- --capture target/weld-preview.png bay --welds`.
 - **Strut (L).** Click a fixed surface on one part, then a point on another at least 10 cm away. Right-drag to orbit between clicks. Place each symmetry copy separately, up to 64 struts per craft. **Esc** cancels the first point, **Z** undoes an edit, **Y** redoes it and **Done** returns to assembly. Click the **×** halfway along a strut to remove it. Moving a part carries its anchors along. Parking or deleting it removes its struts.
@@ -539,12 +551,12 @@ impact = 175_000
 heat_limit = 850
 ```
 
-For a motor, set `thrust` in newtons and `isp` in seconds at vacuum. Add pressure keys in ascending order. The first key must match the vacuum rating. For example, the following values give 65 kN in vacuum and about 51.2 kN at sea level.
+For a motor, set `thrust` in newtons and `isp` in seconds at vacuum. Add pressure keys in ascending order. The first key must match the vacuum rating. Pico delivers 60 kN in vacuum and about 14.8 kN at sea level. Its separate slopes at 1 atm keep both segments linear.
 
 ```toml
-thrust = 65000
-isp = 330
-isp_curve = [[0, 330], [1, 260]]
+thrust = 60_000
+isp = 345
+isp_curve = [[0, 345], [1, 85, -260, -42.4995], [3, 0.001]]
 ```
 
 Each key holds pressure in atmospheres and Isp in seconds. Append incoming and outgoing slopes in seconds per atmosphere to specify both tangents. The game interpolates with cubic Hermite curves, estimates missing slopes from neighboring keys and holds the last rating above the final pressure. A single `isp` gives constant performance. With only `isp` and `isp_sea_level`, performance varies linearly between the two. The built-in motors use authored ratings. The importer reads the full `atmosphereCurve` from each supported engine.

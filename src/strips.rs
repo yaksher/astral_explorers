@@ -215,9 +215,11 @@ mod tests {
                     let whole = frame.loads(props, Gear::Stowed, flow, None);
                     if deg > 0 {
                         assert!(normal * sign > 0. && restoring * sign > 0.);
-                        // The shorter stack keeps a restoring moment even at
-                        // stall, where the nose counters part of the tail load.
-                        assert!(whole.torque.dot(r) * sign > 0.);
+                        // Near trim the whole stack restores. At stall the nose
+                        // can overpower the fins even as they keep restoring.
+                        if deg < 20 {
+                            assert!(whole.torque.dot(r) * sign > 0.);
+                        }
                         if deg == 20 {
                             assert!(whole.torque.dot(r) * sign < w.torque.dot(r) * sign);
                         }

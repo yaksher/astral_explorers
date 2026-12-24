@@ -426,7 +426,7 @@ mod tests {
                     );
                     assert!(
                         cost < if !turn {
-                            1.612
+                            f.mass() / (260. * G0) + 0.002
                         } else if axis == Vec3::Y {
                             1.55
                         } else {
@@ -465,15 +465,15 @@ mod tests {
         f.step(0.1);
         let full = f.rcs_allocation().unwrap();
         assert_eq!(f.coast_epoch(), None);
-        assert_eq!(f.engine_output(3), 65_000.);
-        assert!((full.residual.force.y + 17_500.).abs() < 1e-7);
+        assert_eq!(f.engine_output(3), 60_000.);
+        assert!((full.residual.force.y + 20_000.).abs() < 1e-7);
         f.set_rcs_supply(Some(12.)).unwrap();
         f.step(0.1);
         let capped = f.rcs_allocation().unwrap();
-        let expected = 12. * 330. * G0;
+        let expected = 12. * 345. * G0;
         assert!((capped.achieved.force.y - expected).abs() < 1e-7);
         assert!((f.engine_output(3) - expected).abs() < 1e-7);
-        assert!((mass - f.mass() - 0.1 * (65_000. / (330. * G0) + 12.)).abs() < 1e-7);
+        assert!((mass - f.mass() - 0.1 * (60_000. / (345. * G0) + 12.)).abs() < 1e-7);
         assert!(f.stage());
         assert!(f.rcs_allocation().is_none() && !f.reaction.busy());
         let d = &f.debris()[0];
@@ -507,7 +507,7 @@ mod tests {
         f.step(0.01);
         assert!((f.engine_output(2) - initial).abs() < 1e-8);
         assert!(f.under_thrust() && f.time_warp_limit().0 == 1.);
-        let expected = f.time + f.propellants(1).unwrap().iter().sum::<f64>() * 330. * G0 / 65_000.;
+        let expected = f.time + f.propellants(1).unwrap().iter().sum::<f64>() * 345. * G0 / 60_000.;
         f.request_rcs(Some(Wrench {
             force: Vec3::Y * 100_000.,
             torque: Vec3::ZERO,

@@ -50,7 +50,7 @@ def check_event(case, rows):
     elif case in ("entry", "map"):
         found = rows[i - 1]["body"] == "Vale" and rows[i]["body"] == "Lune"
     elif case == "descent":
-        found = rows[i - 1]["contacts"] == "0" and int(rows[i]["starts"]) > 0
+        found = rows[i - 1]["thrust"] == "false" and rows[i]["thrust"] == "true"
     else:
         return
     if not found:
@@ -97,7 +97,7 @@ def run(args):
                 serial, record = collect(args.run, folder, case, "serial")
                 paced, presented = collect(args.run, folder, case, "paced")
                 for a, b in zip(serial, paced, strict=True):
-                    for field in CLOCK:
+                    for field in (*CLOCK, "thrust"):
                         if a[field] != b[field]:
                             raise ValueError(f"{case} {a['frame']} {field} differs")
                 if record != presented:

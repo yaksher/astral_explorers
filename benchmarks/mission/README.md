@@ -406,6 +406,10 @@ Models 173 and 174 let a nose or exposed floor load the cabin. A glancing ground
 
 Models 175 and 176 use [leading-edge flow](../air/README.md#sweep-across-the-sound-barrier) for mounted wings and fins. Regenerating all five tapes put the second separation at tick 65,840, the Lune crossing at 993,154 and the first debris contact at 1,286,157. The landing moved seven ticks later. The [Survey hop](../spaceplane/README.md) was also regenerated.
 
+### Stock propulsion and mass
+
+Models 177 and 178 use the revised [part ratings](../../content/parts.toml). With the solids limited to 80%, Kestrel releases the boosters at tick 3,167 and the core at 63,783. It enters Lune's sphere at 1,038,783. The released hardware makes no mutual contact on this flight. The [descent window](FRAMES.md) now checks the first braking pulse at tick 1,322,135. The [Survey hop](../spaceplane/README.md) uses the new forward fuel load.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through
@@ -509,11 +513,11 @@ into the run. Check that case separately.
 
 | Recording | Tick count | What happens |
 |---|---:|---|
-| [Kestrel](lune.kmr) | 1,287,912 | Launch, release two stages, cross to Lune, brake and land at 1.501 m/s with 48.01% fuel. Peak 4.691 g |
+| [Kestrel](lune.kmr) | 1,333,884 | Launch, release two stages, cross to Lune, brake and land at 1.511 m/s with 25.23% fuel. Peak 4.691 g |
 | [Formation](formation.kmr) | 145 | A co-orbiting unlit target stays clear for over 120 s |
-| [Closing](closing.kmr) | 91 | Contact at 25.626950639 s, closing at 1.005 m/s |
-| [Impact](impact.kmr) | 68 | Contact at 6.067217298 s, closing at 25.005 m/s |
-| [Avoidance](avoid.kmr) | 234 | Same closing course for 19 ticks. Start the right jets at the 20th boundary, release after 1.5 s, then coast past the target. Minimum sampled center distance 10.724 m |
+| [Closing](closing.kmr) | 91 | Contact at 25.627265122 s, closing at 1.005 m/s |
+| [Impact](impact.kmr) | 68 | Contact at 6.067218008 s, closing at 25.005 m/s |
+| [Avoidance](avoid.kmr) | 234 | Same closing course for 19 ticks. Start the right jets at the 20th boundary, release after 1.5 s, then coast past the target. Minimum sampled center distance 10.647 m |
 
 The program records inputs on the writer, reads the files back and checks
 byte-for-byte re-encoding. Each replay consumes 60 Hz ticks in batches
@@ -527,12 +531,10 @@ time, coast epoch, orientation, momentum, gear, mass, throttle, translation,
 warp, stop reason, wear, inventories, heat, debris motion, impact records,
 cut energy, pending work, touchdown and peak load. The 60 Hz replays also
 restore a private playback copy immediately before each change and advance
-it across the boundary. All 80 runs and 88 restores matched for model 175.
+it across the boundary. All 80 runs and 84 restores matched for model 177.
 
 [Contact groups](contacts.txt) start with the index of the first accepted
-pair. Equal accepted times share one record. There are six pair starts
-at six distinct instants between pieces of released hardware during
-Kestrel's final descent. Two other groups cover the slow and fast hits.
+pair. Equal accepted times share one record. The two groups cover the slow and fast hits.
 A finite contact begins with zero impulse. Later compression can update
 its impulse without a new onset. This log observes the solver and never
 re-applies its impulses.

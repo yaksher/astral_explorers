@@ -685,6 +685,46 @@ mod tests {
     }
 
     #[test]
+    fn stock_propellant_loads_and_pressure_ratings() {
+        use crate::craft::Part;
+
+        for (part, dry, fuel) in [
+            (Part::Tank, 250., 2000.),
+            (Part::Core, 2000., 16_000.),
+            (Part::Booster, 1500., 6150.),
+            (Part::Fuselage, 570., 4000.),
+        ] {
+            assert_eq!((part.spec().dry, part.spec().fuel), (dry, fuel));
+        }
+        for (part, dry, thrust, vacuum, sea, end) in [
+            (Part::Engine, 500., 60_000., 345., 85., 3.),
+            (Part::Main, 3000., 650_000., 320., 280., 6.),
+            (Part::Booster, 1500., 300_000., 210., 175., 6.),
+            (Part::Jet, 80., 12_000., 260., 140., 5.),
+        ] {
+            let motor = part.spec();
+            assert_eq!((motor.dry, motor.thrust_at_pressure(0.)), (dry, thrust));
+            assert_eq!(motor.isp_at_pressure(0.), vacuum);
+            assert_eq!(motor.isp_at_pressure(1.), sea);
+            assert_eq!(motor.isp_at_pressure(end), 0.001);
+            // Check between keys too. The steep Pico curve must stay
+            // positive and monotone, with the same mass flow at any pressure.
+            let mut previous = vacuum;
+            for i in 1..=120 {
+                let atm = f64::from(i) / 20.;
+                let isp = motor.isp_at_pressure(atm);
+                assert!(isp > 0. && isp <= previous, "{part:?} at {atm} atm");
+                assert!((motor.thrust_at_pressure(atm) / isp - thrust / vacuum).abs() < 1e-9);
+                previous = isp;
+            }
+        }
+        let fan = Part::Turbofan.spec();
+        assert_eq!((fan.dry, fan.isp_at_pressure(1.)), (1500., 10_500.));
+        assert_eq!(fan.thrust_at_pressure(1.), 120_000.);
+        assert_eq!(fan.thrust_at_pressure(0.), 0.);
+    }
+
+    #[test]
     fn codes_defaults_and_derived_values() {
         let part = parse(
             r#"shape = "module""#,

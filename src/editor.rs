@@ -2308,7 +2308,7 @@ mod tests {
     #[test]
     fn insert_above_the_main_engine_and_retrofit_existing_boosters() {
         let mut e = Editor::with_design(direct_mount_rocket(), "Retrofit", false);
-        assert_eq!(e.report.mass, 30000.);
+        let initial = e.report.mass;
         let seam = camera(&e).socket(e.report.instances()[7].depth);
         grab(&mut e, Tank);
         place(&mut e, seam, true, true);
@@ -2325,7 +2325,7 @@ mod tests {
         place(&mut e, at, true, true);
         assert_eq!(e.report.groups.len(), 3);
         assert_eq!(e.report.groups[2].count, 4);
-        assert_eq!(e.report.mass, 30090.);
+        assert_eq!(e.report.mass, initial + 2. * Radial.spec().dry);
         keypress(&mut e, b'Z', false);
         assert_eq!(e.craft, direct_mount_rocket());
     }
@@ -2384,7 +2384,7 @@ mod tests {
         grab(&mut e, Engine);
         place(&mut e, at, false, true);
         assert_eq!(e.craft.count(), 13);
-        assert_eq!(e.report.groups[1].stage.thrust, 260000.);
+        assert_eq!(e.report.groups[1].stage.thrust, 4. * Engine.spec().thrust);
         grab(&mut e, Tank);
         place(&mut e, at, true, true);
         assert_eq!(e.craft.stack_len(), 1);

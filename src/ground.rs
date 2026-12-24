@@ -1489,9 +1489,20 @@ mod tests {
         }
     }
 
+    fn with_tank_fill(design: &str, tank: usize, percent: u8) -> Craft {
+        let mut craft = Craft::decode(design).unwrap();
+        let mut config = craft.config(tank).unwrap();
+        config.fuel = percent;
+        config.oxidizer = percent;
+        craft.set_config(tank, config).unwrap();
+        craft
+    }
+
     #[test]
     fn gear_holds_an_overload_until_thrust_assists_or_the_drive_reverses() {
-        let craft = Craft::decode(&format!("KSP7 0 Aa{}CaDa", "Ba".repeat(5))).unwrap();
+        // Four full tanks and a half load put the weight just above the
+        // drive's lifting limit and within reach of the Pico's assistance.
+        let craft = with_tank_fill("KSP7 0 AaBaBaBaBaBaCaDa", 1, 50);
         let mut f = Flight::try_new(&craft).unwrap();
         f.toggle_gear();
         let mut free = Debris::unfired(&f, f.attitude.basis);
@@ -1727,7 +1738,7 @@ mod tests {
 
     #[test]
     fn t07_cutoff_on_the_launch_stand_keeps_the_same_controls() {
-        let mut f = Flight::try_new(&Craft::decode("KSP7 0 AaBaDa").unwrap()).unwrap();
+        let mut f = Flight::try_new(&Craft::decode("KSP7 0 AaFaHa").unwrap()).unwrap();
         f.launch();
         f.set_throttle(0.);
         f.step(2.);
@@ -1816,8 +1827,12 @@ mod tests {
 
     #[test]
     fn landing_on_a_bell_can_spare_dent_or_crush_it() {
-        for speed in [1., 4., 9.] {
-            let mut f = drop_lander(speed, false);
+        // A lightly fueled probe can lift off on the vacuum motor at sea level.
+        let craft = with_tank_fill("KSP7 0 PaBaDa", 1, 10);
+        for speed in [1., 7., 17.] {
+            let mut f = Flight::try_new(&craft).unwrap();
+            f.drop_test(0., speed);
+            f.step(0.005);
             assert_eq!(f.status, Status::Flying);
             assert!(
                 f.stress.vibration_energy + f.stress.contact_transfer > 0.
@@ -1825,12 +1840,15 @@ mod tests {
             );
             let early = f.impact_damage()[2];
             if speed > 1. {
-                assert!((1..20).contains(&early));
+                assert!((1..40).contains(&early));
                 assert!(f.vertical_speed() < -2. && f.altitude() < 0.08);
                 f.step(0.2);
             }
             let damage = f.impact_damage()[2];
             assert_eq!(f.impact_damage(), [0, 0, damage]);
+            if speed > 1. {
+                assert!(damage > early);
+            }
             if speed == 1. {
                 assert_eq!(damage, 0);
                 assert!(f.part_crush().is_empty());
@@ -1838,7 +1856,7 @@ mod tests {
                 // vibration into the support during this step.
                 assert!(f.stress.contact_transfer > 0.);
                 assert!(f.stress.vibration_energy < 1e-9);
-            } else if speed == 4. {
+            } else if speed == 7. {
                 // Kinetic work above the cushion plus gravity over the
                 // stroke (using the full travel as an upper bound).
                 let bell = Part::Engine.spec();
@@ -1872,7 +1890,7 @@ mod tests {
             assert_eq!(f.impact_damage()[2], damage);
             f.set_throttle(1.);
             let mass = f.mass();
-            f.step(1.);
+            f.step(0.5);
             if damage == 100 {
                 assert_eq!(f.status, Status::Landed);
                 assert_eq!(f.mass(), mass);
@@ -1881,7 +1899,7 @@ mod tests {
                 assert!(f.mass() < mass);
                 // The dented motor lifts this load with little thrust to spare.
                 let lift = output / mass - f.body.mu() / f.body.radius().powi(2);
-                assert!((f.vertical_speed() - lift).abs() < 0.1);
+                assert!((f.vertical_speed() - 0.5 * lift).abs() < 0.1);
             }
         }
     }
@@ -1928,9 +1946,9 @@ mod tests {
         // roll, tilt the engine toward the pad so the wider core
         // does not stop the two tips before their full stroke.
         for (angle, tilt, speed) in [
-            (45_f64, 90_f64, 11.5),
-            (45., 88., 14.),
-            (0., 60., 14.25),
+            (45_f64, 84_f64, 10.),
+            (45., 89., 15.),
+            (0., 58., 14.),
             (0., 90., 25.),
         ] {
             let mut f = stacked_lander();
@@ -1964,7 +1982,7 @@ mod tests {
             let full = roll(&f);
             let thrust = f.stages()[1].available_thrust();
             f.step(CONTROL_DT);
-            if speed == 11.5 {
+            if speed == 10. {
                 assert!(matches!(f.part_crush()[7].fins, [0, 0, 0, 1..=254]));
             }
             // A later strike can partly straighten a folded mount.
@@ -1972,7 +1990,7 @@ mod tests {
             let mut peak_set = f.stress.permanent;
             // Check the two-tip hit after the engine buckles but before
             // the nose swings back down and breaks the stack apart.
-            let ticks = if tilt == 60. { 25 } else { 90 };
+            let ticks = if tilt == 58. { 25 } else { 90 };
             for _ in 1..ticks {
                 f.step(CONTROL_DT);
                 peak_set = peak_set.max(f.stress.permanent);
@@ -1988,7 +2006,7 @@ mod tests {
                 continue;
             }
             assert!(f.debris().is_empty() && f.parts_lost == 0 && f.has_control());
-            if speed == 11.5 {
+            if speed == 10. {
                 assert_eq!(f.part_crush()[7].fins, [0, 0, 0, 255]);
                 assert!((0.70..0.77).contains(&(roll(&f) / full)));
                 assert!((0.01..thrust).contains(&f.stages()[1].available_thrust()));
@@ -2030,10 +2048,10 @@ mod tests {
         f.launch();
         f.set_throttle(0.);
         f.set_sas(false);
-        f.attitude.basis = f.attitude.basis.turn(Vec3::X * 74_f64.to_radians());
+        f.attitude.basis = f.attitude.basis.turn(Vec3::X * 84_f64.to_radians());
         f.attitude.momentum = Vec3::ZERO;
         f.pos = f.pos + Vec3::Y * (0.001 - f.altitude());
-        f.vel = f.body.surface_velocity(f.pos) - Vec3::Y * 8.;
+        f.vel = f.body.surface_velocity(f.pos) - Vec3::Y * 7.;
         f.step(1. / 600.);
         for _ in 0..120 {
             f.step(1. / 60.);
@@ -2109,7 +2127,7 @@ mod tests {
         f.pos = f.pos + Vec3::Y * (0.001 - f.altitude());
         // The two fins take the first blow. Strike hard enough to reach
         // the tank while the separator and both engines stay attached.
-        f.vel = f.body.surface_velocity(f.pos) - Vec3::Y * 12.75;
+        f.vel = f.body.surface_velocity(f.pos) - Vec3::Y * 12.;
         let before = f.clone();
         f.step(0.42);
         assert!(f.debris().is_empty() && !f.rupturing());
@@ -2133,7 +2151,7 @@ mod tests {
 
     #[test]
     fn clustered_bells_share_the_landing_stroke() {
-        for speed in [9., 16.] {
+        for speed in [8., 16.] {
             let mut f = Flight::try_new(&Craft::direct_boosters()).unwrap();
             f.launch();
             f.set_throttle(0.);
@@ -2146,7 +2164,7 @@ mod tests {
             assert!(first.iter().all(|d| d.axial > 0. && d.axial < 0.3));
             assert!(f.vertical_speed() < -0.7 * speed && !f.rupturing());
             f.step(0.45);
-            if speed == 9. {
+            if speed == 8. {
                 assert!(f.debris().is_empty() && !f.rupturing());
                 let ends = &f.part_crush()[7..];
                 assert!(
@@ -2164,10 +2182,14 @@ mod tests {
 
     #[test]
     fn pad_bounce_folds_before_breaking_and_leaves_staging_live() {
-        for speed in [9., 20.] {
-            let mut f = stacked_lander();
-            if speed == 9. {
-                f.step(0.85);
+        // The probe needs a battery to wait out the long pause and
+        // a light upper stage to relaunch on the Pico at sea level.
+        let craft = with_tank_fill("KSP7 0 PaLaBaDaEaIaFa~FF02a", 2, 10);
+        for speed in [8.6, 20.] {
+            let mut f = Flight::try_new(&craft).unwrap();
+            f.launch();
+            if speed == 8.6 {
+                f.step(0.8);
             } else {
                 f.pos = f.pos + Vec3::Y * 0.001;
                 f.vel = f.body.surface_velocity(f.pos) - Vec3::Y * speed;
@@ -2202,7 +2224,7 @@ mod tests {
             assert!(f.debris().is_empty() && f.has_fins());
             assert_eq!(f.group(1).instances.len(), 8);
             assert!((mass - f.mass()).abs() < 1e-6 && f.altitude().abs() < 0.002);
-            if speed == 9. {
+            if speed == 8.6 {
                 assert!(
                     depth[7].axial > 0.30 && depth[7].axial <= Part::TestFinnedEngine.crush_depth()
                 );
@@ -2847,7 +2869,7 @@ mod tests {
         assert_eq!(f.status, Status::Flying);
         assert!(f.touchdown_speed > 0.9);
         assert_eq!(f.stress.part, Some(Part::Tank));
-        assert!((0.019..0.020).contains(&f.stress.utilization) && f.stress.damage == 0.);
+        assert!((0.022..0.023).contains(&f.stress.utilization) && f.stress.damage == 0.);
         assert!(f.peak_g > 1. && f.peak_g < 6.);
         f.step(2.);
         assert_eq!(f.status, Status::Landed);

@@ -2444,7 +2444,7 @@ mod tests {
             at
         };
         let before = outlet(f.collider(0).hull);
-        f.drop_test(std::f64::consts::FRAC_PI_2, 40.);
+        f.drop_test(std::f64::consts::FRAC_PI_2, 34.);
         let width = Part::Tank.spec().width;
         let mut prior = [0.; 3];
         for tick in 1..=6 {

@@ -698,7 +698,7 @@ mod tests {
     }
 
     fn off_center_thrust_reversal(fraction: f64, depth: f64) {
-        let target = Craft::decode("KSP7 0 Ba").unwrap();
+        let target = Craft::decode("KSP7 0 ~FF03a").unwrap();
         let rocket = Craft::decode("KSP7 0 BaDa").unwrap();
         let mut launch = Flight::try_new(&rocket).unwrap();
         launch

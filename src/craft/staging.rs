@@ -195,14 +195,27 @@ impl Craft {
 
 #[cfg(test)]
 mod tests {
+    use super::routing::rated_flow;
     use super::*;
     use crate::flight::Flight;
+
+    fn wet(parts: &[Part]) -> f64 {
+        parts.iter().map(|p| p.spec().dry + p.spec().fuel).sum()
+    }
 
     #[test]
     fn kestrel_fins_are_editable_and_follow_their_hosts_at_booster_cutoff() {
         let mut craft = Craft::default();
         assert_eq!(craft.stage_rows(), [vec![3, 4], vec![8], vec![7, 9]]);
-        assert_eq!(craft.check().mass, 30_136.);
+        let stack = wet(&[Capsule, Tank, Gear, Engine, Split, Adapter, Core, Main]);
+        let sides = 2. * wet(&[SpringRail, Booster, Fin]) + 4. * SteeringFin.spec().dry;
+        let report = craft.check();
+        assert_eq!(report.mass, stack + sides);
+        assert_eq!(craft.config(9).unwrap().limit, 80);
+        assert_eq!(
+            report.groups[2].stage.thrust,
+            Main.spec().thrust + 2. * 0.8 * Booster.spec().thrust
+        );
         for (index, preset) in [(10, SteeringFin), (11, Fin)] {
             assert_eq!(craft.part(index), Some(Part::Wing));
             assert_eq!(craft.config(index).unwrap().wing.unwrap().preset, preset);
@@ -295,41 +308,43 @@ mod tests {
             2
         );
         let mut f = Flight::try_new(&craft).unwrap();
-        assert_eq!(f.mass(), 35_820.);
+        let dry = Core.spec().dry + Main.spec().dry;
+        let side = Radial.spec().dry + Booster.spec().dry;
+        assert_eq!(f.mass(), wet(&[Core, Main]) + 4. * wet(&[Radial, Booster]));
         f.launch();
         let thrust = |f: &Flight, n: f64| {
             Main.spec().thrust_at_pressure(f.pressure_atm())
                 + n * Booster.spec().thrust_at_pressure(f.pressure_atm())
         };
         assert!((f.stages()[2].thrust - thrust(&f, 4.)).abs() < 1e-7);
-        let core = |t: f64| 14500. - t * 360000. / (335. * G0);
-        let motor = |t: f64| 4500. - t * 130000. / (335. * G0);
-        f.step(34.);
+        let core = |t: f64| Core.spec().fuel - t * rated_flow(Main);
+        let motor = |t: f64| Booster.spec().fuel - t * rated_flow(Booster);
+        f.step(12.);
         for slot in [3, 5, 7, 9] {
-            assert!((f.propellants(slot).unwrap()[2] - motor(34.)).abs() < 1e-8);
+            assert!((f.propellants(slot).unwrap()[2] - motor(12.)).abs() < 1e-8);
         }
-        assert!((f.mass() - (3320. + core(34.) + 4. * motor(34.))).abs() < 1e-7);
+        assert!((f.mass() - (dry + 4. * side + core(12.) + 4. * motor(12.))).abs() < 1e-7);
         assert!(f.stage());
         assert_eq!(f.throttle, 1.);
-        assert!((f.mass() - (2430. + core(34.) + 2. * motor(34.))).abs() < 1e-7);
+        assert!((f.mass() - (dry + 2. * side + core(12.) + 2. * motor(12.))).abs() < 1e-7);
         assert!((f.stages()[1].thrust - thrust(&f, 2.)).abs() < 1e-7);
         // A released rail can graze the core. Account for its leak
         // separately from both the burn and the staged inventory.
         let mut vented = 0.;
-        for tick in 1..=48 * 60 {
+        for tick in 1..=18 * 60 {
             let start = f.time;
             let rate = f.leak_rate(0, 0);
-            f.step_to(34. + f64::from(tick) / 60.);
+            f.step_to(12. + f64::from(tick) / 60.);
             vented += rate * (f.time - start);
         }
-        assert_eq!(f.time, 82.);
+        assert_eq!(f.time, 30.);
         for slot in [3, 5] {
-            assert!((f.propellants(slot).unwrap()[2] - motor(82.)).abs() < 1e-8);
+            assert!((f.propellants(slot).unwrap()[2] - motor(30.)).abs() < 1e-8);
         }
         assert!(f.stage());
         assert_eq!(f.throttle, 1.);
-        assert!((f.mass() - (1540. + core(82.) - vented)).abs() < 1e-7);
-        assert!((f.stages()[0].fuel - (core(82.) - vented)).abs() < 1e-7);
+        assert!((f.mass() - (dry + core(30.) - vented)).abs() < 1e-7);
+        assert!((f.stages()[0].fuel - (core(30.) - vented)).abs() < 1e-7);
         assert_eq!(f.stages()[0].thrust, thrust(&f, 0.));
     }
 
@@ -346,9 +361,18 @@ mod tests {
         let report = craft.check();
         assert_eq!(craft.stage_rows(), [vec![3, 4], vec![8], vec![], vec![7]]);
         assert_eq!(report.groups[2].dv, 0.);
-        assert_eq!(report.groups[3].stage.fuel, 14500.);
-        assert_eq!(report.groups[1].stage.fuel, 23500.);
-        assert!((report.dv - demo.check().dv).abs() < 1e-9);
+        let core_fuel = Core.spec().fuel;
+        let charge = 2. * Booster.spec().fuel;
+        assert!((report.groups[3].stage.fuel - core_fuel).abs() < 1e-9);
+        assert!((report.groups[1].stage.fuel - core_fuel - charge).abs() < 1e-9);
+        // The core has higher vacuum Isp. Burning it first leaves
+        // the less efficient solids to accelerate the lighter stack.
+        let dry = report.mass - core_fuel - charge;
+        let delayed = Main.spec().isp * G0 * (report.mass / (dry + charge)).ln()
+            + Booster.spec().isp * G0 * ((dry + charge) / dry).ln()
+            + report.groups[0].dv;
+        assert!((report.dv - delayed).abs() < 1e-9);
+        assert!(demo.check().dv > delayed);
         let mut f = Flight::try_new(&craft).unwrap();
         f.launch();
         f.step(1.);
@@ -359,9 +383,9 @@ mod tests {
         // Empty rows do not change the forecast. Lighting the solids
         // early does at sea level, where their Isp differs from the core.
         let all = core + 2. * Booster.spec().thrust_at_pressure(atm);
-        let mixed_flow = 620_000. / (335. * G0);
-        let burnout = before.0 - 9000. * 620. / 260.;
-        let dry = report.mass - 23500.;
+        let solid_flow = 2. * rated_flow(Booster);
+        let mixed_flow = rated_flow(Main) + solid_flow;
+        let burnout = before.0 - charge * mixed_flow / solid_flow;
         let simultaneous = all / mixed_flow * (before.0 / burnout).ln()
             + Main.spec().isp_at_pressure(atm) * G0 * (burnout / dry).ln()
             + report.at_pressure(atm).groups[0].dv;
@@ -377,7 +401,7 @@ mod tests {
             assert!((f.delta_v() - dv).abs() < 1e-8);
         }
         assert!(f.stage());
-        assert_eq!(f.mass(), 4_000.);
+        assert_eq!(f.mass(), wet(&[Capsule, Tank, Gear, Engine]));
         assert_eq!(f.throttle, 1.);
         assert_eq!(
             f.stages()[0].thrust,
@@ -410,7 +434,12 @@ mod tests {
 
     #[test]
     fn first_row_cut_happens_on_launch_and_discarded_engines_cannot_fire() {
-        let craft = Craft::default().assign_stage(4, 2).unwrap();
+        // Use a sea-level motor on the upper stage so it can lift off alone.
+        let craft = Craft::decode("KSP7 0 AaBaCaHaEaIaFaHa 6,90,115,2,d,0,Ga")
+            .unwrap()
+            .assign_stage(4, 2)
+            .unwrap();
+        let upper = wet(&[Capsule, Tank, Gear, Main]);
         let report = craft.check();
         assert_eq!(report.instances().len(), craft.count());
         assert_eq!(report.groups[2].instances.len(), 4);
@@ -420,14 +449,14 @@ mod tests {
         f.launch();
         f.step(1.);
         assert!(f.grounded());
-        assert_eq!(f.mass(), 4_000.);
+        assert_eq!(f.mass(), upper);
         // The radial release row is inert after the early stack cut.
         assert!(f.stage());
         assert!(!f.under_thrust());
-        assert_eq!(f.mass(), 4_000.);
+        assert_eq!(f.mass(), upper);
         assert!(f.stage());
         f.step(1.);
-        assert!(f.mass() < 4_000.);
+        assert!(f.mass() < upper);
         assert!(!f.grounded());
     }
 }

@@ -1021,8 +1021,11 @@ mod tests {
         let a = root(&initial);
         let b = root(&advanced);
         assert!((b.depth - a.depth - Tank.spec().height).abs() < 1e-5);
-        assert_eq!(advanced.groups[1].stage.thrust, 620000.);
-        assert_eq!(advanced.groups[0].stage.thrust, 65000.);
+        assert_eq!(
+            advanced.groups[1].stage.thrust,
+            Main.spec().thrust + 2. * Booster.spec().thrust
+        );
+        assert_eq!(advanced.groups[0].stage.thrust, Engine.spec().thrust);
         assert_eq!(c.removed(2).unwrap(), Craft::direct_boosters());
         assert!(c.placed(New(Radial), UnderRing(b.index), false).is_err());
         let rack = c.attach(Radial, 7, 0, 0, 2).unwrap();

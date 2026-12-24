@@ -165,7 +165,9 @@ fn sas_switch_above_the_dial_buttons_works_in_both_views() {
 #[test]
 fn maneuver_follows_the_selected_burn_and_falls_back_when_removed() {
     use crate::platform::{Frame, Input, test_input};
-    let editor = Editor::default();
+    // Use throttleable side motors so orbit insertion starts a coast.
+    let mut editor = Editor::default();
+    editor.craft.set_config(9, Default::default()).unwrap();
     let mut m = Mission::new(&editor).unwrap();
     m.run.sim.orbit_test();
     m.chart.add_node(flight::Maneuver {

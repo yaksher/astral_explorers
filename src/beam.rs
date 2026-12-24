@@ -405,6 +405,13 @@ mod tests {
         flight::{CONTROL_DT, Debris},
     };
 
+    // Free heating rate before losses to radiation, air and neighbouring parts.
+    fn probe_heating_rate() -> f64 {
+        let emitter = Part::from_code(b'Z'.into()).unwrap();
+        let capacity = Part::Probe.spec().dry * 850.;
+        emitter.spec().beam_energy / (DURATION * capacity)
+    }
+
     #[test]
     fn t06_moving_shade_crosses_between_observations() {
         let emitter = Ray {
@@ -527,7 +534,11 @@ mod tests {
         assert!((10. ..21.).contains(&(beam.end - beam.start).len()) && clearance.abs() < 0.002);
         assert!((47. ..48.).contains(&(clear.end - clear.start).len()));
         assert!(f.companions[0].part_heat(0).unwrap().kelvin <= 288.);
-        assert!(open.companions[0].part_heat(0).unwrap().kelvin > 330.);
+        let rise = open.companions[0].part_heat(0).unwrap().kelvin - 288.;
+        assert!(
+            (rise - probe_heating_rate() * CONTROL_DT).abs() < 0.1,
+            "{rise}"
+        );
     }
 
     #[test]
@@ -643,7 +654,11 @@ mod tests {
         f.step(CONTROL_DT);
         let target = &f.companions[0];
         assert!(target.grounded() && target.mass() < mass);
-        assert!(target.part_heat(0).unwrap().kelvin > 330.);
+        let rise = target.part_heat(0).unwrap().kelvin - 288.;
+        assert!(
+            (rise - probe_heating_rate() * CONTROL_DT).abs() < 0.1,
+            "{rise}"
+        );
 
         // Starting just below the limit puts the loss of control inside
         // the first interval. The motor can spend only that much fuel.
@@ -754,7 +769,8 @@ mod tests {
         control.step_to(DURATION + 0.05);
         // The first call stops at loss of the other pilot. The wreck
         // keeps its temperature and can absorb the rest of the pulse.
-        assert!((0.28..0.30).contains(&control.time));
+        let ideal = (Part::Probe.spec().heat_limit - 288.) / probe_heating_rate();
+        assert!((control.time - ideal).abs() < 0.001, "{}", control.time);
         assert!(control.companions[0].overheated(0) && !control.companions[0].has_control());
         control.step_to(DURATION + 0.05);
         assert!(control.emitters.is_empty() && control.time == DURATION + 0.05);
