@@ -2059,6 +2059,32 @@ impl Workspace {
         closing
     }
 
+    // Cutting a trial back to an impact can move the same ground
+    // root slightly earlier on the shorter chord. Refine a tight
+    // sequence on that piece alone. Only the next time limit leaves
+    // this routine. The complete trial still runs before acceptance.
+    fn refine_ground(&self, world: &Flight, trial: &mut Flight, mut time: f64) -> f64 {
+        if let Some(&id) = self
+            .pairs
+            .iter()
+            .flatten()
+            .find(|&&id| id > world.companions.len() && trial.piece(id).ground_onset() == time)
+        {
+            let from = world.piece(id);
+            let probe = trial.piece_mut(id);
+            for _ in 0..12 {
+                probe.clone_from(from);
+                probe.step_to(time, &world.terrain);
+                let onset = probe.ground_onset();
+                if onset <= world.time || onset >= time || time - onset > FLEX_INTERVAL {
+                    break;
+                }
+                time = onset;
+            }
+        }
+        time - world.time
+    }
+
     // Keep only the earliest simultaneous set. A resting or separating
     // contact at t=0 may need a constraint at the end (for example, a
     // motor lifting a loose stage), but must not consume the whole step.
@@ -3450,8 +3476,12 @@ impl Workspace {
                             // the clock can represent a strictly shorter step.
                             let retry = start + shorter;
                             let progress = retry > start && retry < trial.time;
+                            limit = if progress && trial.time - retry <= FLEX_INTERVAL {
+                                self.refine_ground(world, &mut trial, retry)
+                            } else {
+                                shorter
+                            };
                             self.trial = Some(trial);
-                            limit = shorter;
                             if !progress {
                                 self.stats.limited = true;
                                 break;

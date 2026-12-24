@@ -344,6 +344,10 @@ Models 139 and 140 let a continuous inline tank tear where its bending load exce
 
 Models 141 and 142 preserve the deformed frame when venting or rupturing a tank. The Lune trip lands on tick 1,289,301 at 1.500019 m/s with 48.0116% fuel. The first four collision groups still match. Subsequent Lune debris now makes 60 contacts in total, one more than before. No group involves the pilot in this mission. The closing and impact groups are unchanged. Regenerate `contacts.txt` and the five model IDs and checksums.
 
+### Refining the first ground hit on a detached stage
+
+Models 143 and 144 refine a close ground deadline on the affected fragment before recasting the full trial. All 151,200 ticks in the standard and scale crash runs matched the preceding model, as did the mission contact log.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through
