@@ -348,6 +348,10 @@ Models 141 and 142 preserve the deformed frame when venting or rupturing a tank.
 
 Models 143 and 144 refine a close ground deadline on the affected fragment before recasting the full trial. All 151,200 ticks in the standard and scale crash runs matched the preceding model, as did the mission contact log.
 
+### Absorbing impacts on failed hardware
+
+Models 145 and 146 remove elastic return when either colliding skin has failed. This also applies to ground and wall impacts, including simultaneous contact. The Lune replay now has 37 contacts between detached pieces and the same 1.500019 m/s landing. Two independent recordings agreed on all 34 contact groups across the five tapes.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through

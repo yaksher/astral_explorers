@@ -130,6 +130,10 @@ impl ContactFeature {
     fn index(self) -> usize {
         usize::from(self.index)
     }
+
+    fn crushed(self) -> bool {
+        self.owner & 1 != 0
+    }
 }
 
 impl View<'_> {
@@ -733,6 +737,10 @@ impl Constraint {
             } else {
                 closing.min(vn)
             }
+        } else if self.features.iter().copied().any(ContactFeature::crushed) {
+            // Failed skins stop crushing at zero normal speed.
+            // Keep slide, spin and momentum exchange in the solve.
+            0.
         } else {
             ((self.closing() - material.cushion) * material.restitution)
                 .clamp(0., material.max_return)
@@ -2611,6 +2619,10 @@ impl Workspace {
                         });
                     }
                     self.contacts.push(Constraint {
+                        features: [
+                            ContactFeature::default(),
+                            ContactFeature::new(0, slot, view.hull.damage[slot] == 100, None),
+                        ],
                         drive,
                         ..Constraint::new(
                             [ground, id],
@@ -4275,6 +4287,37 @@ mod tests {
         f.step_to(f.time);
         assert!(f.collision_starts().is_empty());
         assert_eq!(f.collision_count, 2);
+    }
+
+    #[test]
+    fn t05_a_failed_skin_transfers_momentum_without_springing_back() {
+        for failed in [false, true] {
+            let mut f = dry_tank();
+            f.vel = Vec3::ZERO;
+            let origin = f.pos;
+            let mut other = debris::release_whole(&f);
+            other.pos = origin + Vec3::X * f64::from(Part::Tank.spec().width);
+            other.vel = Vec3::X * -8.;
+            f.debris.push(other);
+            if failed {
+                f.ground.loss[0] = 1.;
+                assert!(f.ground.hulls[0].apply_damage(&f.ground.loss));
+            }
+            let (momentum, _, energy) = conserved(&f, origin);
+            let mut w = Workspace::default();
+            w.candidates(&f, CONTROL_DT);
+            w.reset_proxies(&f);
+            assert!(w.simultaneous(&f, &f, 0.));
+            w.resolve(&mut f, CONTROL_DT, false);
+            let (after, _, remaining) = conserved(&f, origin);
+            assert!((after - momentum).len() < 1e-7 && remaining < energy);
+            let separation = f.debris[0].vel.x - f.vel.x;
+            if failed {
+                assert!(separation.abs() < 1e-4, "{separation}");
+            } else {
+                assert!(separation > 0.5, "{separation}");
+            }
+        }
     }
 
     #[test]

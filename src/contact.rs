@@ -1558,6 +1558,9 @@ impl Hull {
                 let axis = motion.mode.axis(field.at(slot, arm + props.center));
                 let mut next = motion.point(arm, normal, slot, foot, axis, drive);
                 next.building = building;
+                if self.damage[slot] == 100 {
+                    next.rebound = 0.;
+                }
                 if let Some(fin) = fin {
                     self.shape
                         .yield_fin(&self.poses, &mut next, fin, &motion, crush);
