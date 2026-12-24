@@ -65,7 +65,8 @@ uint64_t kl_resident_bytes(void) {
 #endif
 }
 enum { BG,SHAPE,FONT,VEHICLE,NAV,TERRAIN,TREE,BILLBOARD,COURSE,EFFECT,THUMBNAIL,PIPE_COUNT };
-enum { AIR,NOISE,GROUND,WEATHER,TREES,SKY,SURFACE_LIGHT,SKY_CLOUD,ATLAS,ALBEDO,THUMBS,TEX_COUNT };
+enum { AIR,NOISE,GROUND,TREES,WEATHER,CIRRUS,SKY,SURFACE_LIGHT,SKY_CLOUD,ATLAS,ALBEDO,THUMBS,TEX_COUNT };
+enum { LAST_BAKE=WEATHER+SKY_HAS_CIRRUS, SKY_SAMPLERS=3+SKY_HAS_CIRRUS };
 enum { SHAPES,LETTERS,MODEL,INDEX,TERRAIN_BUF,TREE_BUF,SPRITES,EFFECTS,GRID,FLEX,STRAIGHT,BUF_COUNT };
 typedef struct {
     SDL_GPUDevice *gpu;
@@ -283,25 +284,38 @@ static bool setup(Renderer *r){
     r->tex[GROUND]=texture(r,SDL_GPU_TEXTURETYPE_3D,SDL_GPU_TEXTUREFORMAT_R32G32B32A32_FLOAT,SDL_GPU_TEXTUREUSAGE_SAMPLER,96,96,96,7);
     r->tex[WEATHER]=field(r,SDL_GPU_TEXTURETYPE_CUBE,256,256,6,9);
     r->tex[TREES]=field(r,SDL_GPU_TEXTURETYPE_2D,512,384,1,4);
-    for(int i=AIR;i<=TREES;i++)if(!r->tex[i])return fail("create baked field");
-    SDL_GPUComputePipeline *bakes[5]={COMPUTE(bakeAir,0,1,0,8,8,1),COMPUTE(bakeClouds,0,1,0,4,4,4),COMPUTE(bakeGround,0,1,0,4,4,4),COMPUTE(bakeWeather,0,1,1,8,8,1),COMPUTE(bakeTrees,0,1,0,8,8,1)};
-    r->sky_compute=COMPUTE(skyView,3,3,1,8,8,1);
+    if(SKY_HAS_CIRRUS)r->tex[CIRRUS]=field(r,SDL_GPU_TEXTURETYPE_CUBE,512,512,6,10);
+    for(int i=AIR;i<=LAST_BAKE;i++)if(!r->tex[i])return fail("create baked field");
+    SDL_GPUComputePipeline *bakes[LAST_BAKE+1]={
+        [AIR]=COMPUTE(bakeAir,0,1,0,8,8,1),
+        [NOISE]=COMPUTE(bakeClouds,0,1,0,4,4,4),
+        [GROUND]=COMPUTE(bakeGround,0,1,0,4,4,4),
+        [TREES]=COMPUTE(bakeTrees,0,1,0,8,8,1),
+        [WEATHER]=COMPUTE(bakeWeather,0,1,1,8,8,1),
+#if SKY_HAS_CIRRUS
+        [CIRRUS]=COMPUTE(bakeCirrus,0,1,1,8,8,1),
+#endif
+    };
+    r->sky_compute=COMPUTE(skyView,SKY_SAMPLERS,3,1,8,8,1);
     SDL_GPUComputePipeline *mip=COMPUTE(mipmap,1,1,1,4,4,4);
     bool ok=r->sky_compute!=NULL&&mip!=NULL;
-    for(int i=0;i<5;i++)ok=ok&&bakes[i]!=NULL;
+    for(int i=AIR;i<=LAST_BAKE;i++)ok=ok&&bakes[i]!=NULL;
     if(ok){
         SDL_GPUCommandBuffer *cmd=SDL_AcquireGPUCommandBuffer(r->gpu);
         if(!cmd)ok=false;
         else {
             bake(cmd,bakes[AIR],r->tex[AIR],0,32,16,1);
             ok=bake_volume(r,cmd,bakes[NOISE],mip,r->tex[NOISE])&&bake_volume(r,cmd,bakes[GROUND],mip,r->tex[GROUND]);
-            for(uint32_t i=0;i<6;i++){
-                uint32_t face[4]={i,0,0,0};
-                SDL_PushGPUComputeUniformData(cmd,0,face,sizeof(face));
-                bake(cmd,bakes[WEATHER],r->tex[WEATHER],i,32,32,1);
+            for(int cube=WEATHER;cube<=LAST_BAKE;cube++){
+                uint32_t groups=cube==WEATHER?32:64;
+                for(uint32_t i=0;i<6;i++){
+                    uint32_t face[4]={i,0,0,0};
+                    SDL_PushGPUComputeUniformData(cmd,0,face,sizeof(face));
+                    bake(cmd,bakes[cube],r->tex[cube],i,groups,groups,1);
+                }
             }
             bake(cmd,bakes[TREES],r->tex[TREES],0,64,48,1);
-            for(int i=WEATHER;i<=TREES;i++)SDL_GenerateMipmapsForGPUTexture(cmd,r->tex[i]);
+            for(int i=TREES;i<=LAST_BAKE;i++)SDL_GenerateMipmapsForGPUTexture(cmd,r->tex[i]);
             ok=ok&&font(r,cmd);
             uint16_t grid[8*8*6];
             for(int y=0;y<8;y++)for(int x=0;x<8;x++){
@@ -317,7 +331,7 @@ static bool setup(Renderer *r){
             else SDL_CancelGPUCommandBuffer(cmd);
         }
     }
-    for(int i=0;i<5;i++)if(bakes[i])SDL_ReleaseGPUComputePipeline(r->gpu,bakes[i]);
+    for(int i=AIR;i<=LAST_BAKE;i++)if(bakes[i])SDL_ReleaseGPUComputePipeline(r->gpu,bakes[i]);
     if(mip)SDL_ReleaseGPUComputePipeline(r->gpu,mip);
     return ok||fail("bake startup fields/font");
 }
@@ -343,9 +357,10 @@ static bool sky(Renderer *r,SDL_GPUCommandBuffer *cmd,const Packet *p) {
     }
     if(!r->force_sky&&r->sky_valid&&!memcmp(r->last_sky_scene,p->scene,7*sizeof(float))&&!memcmp(r->last_sky_scene+8,p->scene+8,84*sizeof(float)))return true;
     SDL_GPUStorageTextureReadWriteBinding outputs[3]={{.texture=r->tex[SKY],.cycle=true},{.texture=r->tex[SURFACE_LIGHT],.cycle=true},{.texture=r->tex[SKY_CLOUD],.cycle=true}};
-    SDL_GPUTextureSamplerBinding sources[3]={{r->tex[AIR],r->clamp},{r->tex[NOISE],r->repeat},{r->tex[WEATHER],r->clamp}};
+    SDL_GPUTextureSamplerBinding sources[]={{r->tex[AIR],r->clamp},{r->tex[NOISE],r->repeat},
+        {r->tex[WEATHER],r->clamp},{r->tex[CIRRUS],r->clamp}};
     SDL_GPUComputePass *pass=SDL_BeginGPUComputePass(cmd,outputs,3,NULL,0);
-    SDL_BindGPUComputePipeline(pass,r->sky_compute);SDL_BindGPUComputeSamplers(pass,0,sources,3);
+    SDL_BindGPUComputePipeline(pass,r->sky_compute);SDL_BindGPUComputeSamplers(pass,0,sources,SKY_SAMPLERS);
     SDL_PushGPUComputeUniformData(cmd,0,p->scene,sizeof(p->scene));
     SDL_DispatchGPUCompute(pass,(w+7)/8,(h+7)/8,1);SDL_EndGPUComputePass(pass);
     memcpy(r->last_sky_scene,p->scene,sizeof(p->scene));r->sky_valid=true;return true;
