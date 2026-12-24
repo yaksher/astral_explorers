@@ -10,8 +10,8 @@ pub(crate) fn combustible([liquid, oxidizer, solid]: [f64; 3]) -> f64 {
     solid + (liquid / MIX[0]).min(oxidizer / MIX[1])
 }
 
-// Keep the first release with the physical inventory. A spent or
-// already venting item cannot become a fresh burst on a later strike.
+// Keep release state with the physical inventory. A collapsed vessel
+// can expel a remaining charge. A spent one cannot explode again.
 // Only a motor needs an ignition row, only a fuse needs a deadline.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Device {
@@ -104,6 +104,17 @@ impl Site {
             Device::Charged | Device::Countdown(_) => Device::Discharging,
             state => state,
         };
+    }
+
+    // A collapsed tank can expel what is left after an earlier leak
+    // or slow burn. The normal rupture pass checks the actual mixture
+    // and drains the same inventory, including on a detached stage.
+    fn crush(&mut self) {
+        if self.device == Device::Gradual {
+            self.device = Device::Sudden;
+        } else {
+            self.isolate(true);
+        }
     }
 
     fn discharge(&mut self, now: f64) -> f64 {
@@ -392,6 +403,13 @@ impl ReleasedFeed {
         }
     }
 
+    pub fn crush(&mut self, mut ids: u64) {
+        while ids != 0 {
+            self.lines[ids.trailing_zeros() as usize].site.crush();
+            ids &= ids - 1;
+        }
+    }
+
     pub fn can_rupture(&self) -> bool {
         self.lines.iter().any(|p| {
             p.tank != [0.; 3] || matches!(p.site.device, Device::Charged | Device::Countdown(_))
@@ -583,6 +601,13 @@ impl Routing {
     pub(crate) fn isolate(&mut self, mut ids: u64) {
         while ids != 0 {
             self.sites[ids.trailing_zeros() as usize].isolate(false);
+            ids &= ids - 1;
+        }
+    }
+
+    pub(crate) fn crush(&mut self, mut ids: u64) {
+        while ids != 0 {
+            self.sites[ids.trailing_zeros() as usize].crush();
             ids &= ids - 1;
         }
     }

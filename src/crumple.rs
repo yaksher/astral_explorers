@@ -153,19 +153,26 @@ impl Stroke {
         self.spent < self.paid
     }
 
-    fn load(&mut self, work: f64, capacity: f64, length: f64, front: &mut Front) -> f64 {
-        let left = (1. - self.paid) * capacity;
+    fn load(
+        &mut self,
+        work: f64,
+        capacity: f64,
+        length: f64,
+        limit: f64,
+        front: &mut Front,
+    ) -> f64 {
+        let left = (limit - self.paid).max(0.) * capacity;
         let used = work.min(left);
         if used > 0. {
             if !self.pending() {
                 self.delay = front.delay;
             }
             self.paid = if used == left {
-                1.
+                limit
             } else {
-                (self.paid + used / capacity).min(1.)
+                (self.paid + used / capacity).min(limit)
             };
-            if front.speed == 0. {
+            if front.speed == 0. && self.rate == 0. {
                 self.spent = self.paid;
             } else {
                 self.rate = self.rate.max(front.speed / length);
@@ -201,6 +208,8 @@ impl Stroke {
 // the first impulse, without moving the crush front faster than this.
 const FOLD_SPEED: f64 = 26.;
 const DENSIFICATION: f64 = 135.;
+// Fraction of the plateau force after the tank loses pressure.
+const EMPTY_WALL: f64 = 1. / 3.;
 
 #[derive(Default)]
 struct Front {
@@ -370,7 +379,10 @@ impl Crush {
             if frame.tank() {
                 let delta = f64::from(frame.depth(self)) - shape.depth(i);
                 offset = offset + frame.axis * delta;
-                if delta > 0. && self.used(frame.id) == 1. {
+                if delta > 0.
+                    && self.used(frame.id) >= 1.
+                    && shape.depth(i) < f64::from(frame.kind.crush_depth())
+                {
                     ruptured |= 1_u64 << frame.id;
                 }
             }
@@ -383,7 +395,7 @@ impl Crush {
         hull.shape
             .frames
             .iter()
-            .map(|p| self.used(p.id) * p.capacity())
+            .map(|p| p.work(self.used(p.id)))
             .sum()
     }
 
@@ -435,18 +447,27 @@ impl Crush {
         if !self.whole(id) {
             return 0.;
         }
-        let spent = self.entry(id).axial.load(
-            available,
-            frame.capacity(),
-            f64::from(frame.kind.crush_depth()),
-            front,
-        );
+        let length = f64::from(frame.kind.crush_depth());
+        let capacity = frame.capacity();
+        let stroke = &mut self.entry(id).axial;
+        let mut spent = stroke.load(available, capacity, length, 1., front);
+        if available > spent && front.speed > 0. && frame.tank() {
+            spent += stroke.load(
+                available - spent,
+                capacity * EMPTY_WALL,
+                length,
+                frame.limit(),
+                front,
+            );
+        }
         self.mark(id);
         spent
     }
 }
 
 impl Hull {
+    // A changed shape returns the physical IDs of vessels which
+    // crossed their pressure limit in this interval.
     pub(in crate::flight) fn advance_folds(
         &mut self,
         state: &mut Crush,
@@ -454,9 +475,9 @@ impl Hull {
         dt: f64,
         time: f64,
         center: Vec3,
-    ) -> bool {
+    ) -> Option<u64> {
         if !state.forming() || dt <= 0. {
-            return false;
+            return None;
         }
         let mut changed = false;
         let mut active = state.forming;
@@ -473,9 +494,11 @@ impl Hull {
                 self.onset = time;
             }
             self.fold_center = Some(center);
-            Self::rupture_folds(state.displace(&self.shape), loss);
+            let tanks = state.displace(&self.shape);
+            Self::rupture_folds(tanks, loss);
+            return Some(tanks);
         }
-        changed
+        None
     }
 }
 
@@ -560,6 +583,23 @@ impl Frame {
         spec.crush_depth > 0.
             && spec.model.is_empty()
             && (self.wall() || (self.exposed && spec.thrust > 0.))
+    }
+
+    // The first stroke folds a pressurized wall between two rigid
+    // collars. Once it ruptures the unpressurized skin offers less
+    // resistance. Keep at least a quarter of the tank for the packed
+    // material and the two collars. Units are nominal crush strokes.
+    fn limit(self) -> f64 {
+        let spec = self.kind.spec();
+        if self.tank() && spec.crush_depth > 0. {
+            (0.75 * f64::from(spec.height) / f64::from(spec.crush_depth)).min(2.5)
+        } else {
+            1.
+        }
+    }
+
+    fn work(self, depth: f64) -> f64 {
+        self.capacity() * (depth.min(1.) + (depth - 1.).max(0.) * EMPTY_WALL)
     }
 
     fn capacity(self) -> f64 {
@@ -740,16 +780,23 @@ impl EndLoad {
         }
         let mut column = hull
             .column(slot)
-            .filter(|p| state.whole(p.id) && state.used(p.id) < 1.);
+            .filter(|p| state.whole(p.id) && state.used(p.id) < p.limit());
         let first = *column.next()?;
         if front.speed > 0. {
             // The backing structure feels the first blow. Bound the impulse
             // carried through the yielding wall by the crush force E/L over
             // this contact interval. At equal velocity the struck skin can
             // supply at most its share of the stack's kinetic energy.
-            let pressure = first.capacity() / f64::from(first.kind.crush_depth());
+            let pressure = first.capacity() / f64::from(first.kind.crush_depth())
+                * if state.used(first.id) >= 1. {
+                    EMPTY_WALL
+                } else {
+                    1.
+                };
             let momentum = pressure * front.dt;
-            let share = (first.kind.spec().dry * front.inv_mass).min(0.25);
+            let spec = first.kind.spec();
+            let skin = spec.dry * f64::from(spec.crush_depth / spec.height);
+            let share = (skin * front.inv_mass).min(0.25);
             let sent = (momentum * momentum / self.pulse.force.dot(self.pulse.force)).min(share);
             work *= 1. - sent;
         }
@@ -789,6 +836,7 @@ impl EndLoad {
             self.amount * scale,
             capacity,
             f64::from(frame.wall_travel()),
+            1.,
             &mut front,
         );
         // Only the normal component is buffered by a yielding
@@ -838,24 +886,32 @@ impl Hull {
         self.pose(slot).translated(shift(old) - shift(self))
     }
 
-    // An integrated motor rates axial wear against its full collapse work.
-    // Keep the original wear for glancing hits, friction and blocked ends.
+    // A grounded tank ruptures as its wall reaches the failure stroke.
+    // The triggering axial work must not also destroy it on the first
+    // impulse. Shear and impacts on blocked ends still arrive at once.
     pub(super) fn rated_work(
         &self,
         slot: usize,
         site: Vec3,
         normal: Vec3,
         (work, compression): (f64, f64),
+        ground: Option<&Crush>,
     ) -> f64 {
         let frame = self.shape.frames[slot];
-        if compression > 0.
-            && frame.exposed
-            && matches!(frame.kind.spec().profile, Profile::Booster)
-            && frame.shell()
-        {
+        let yielding =
+            frame.tank() && frame.loaded_end() && ground.is_some_and(|s| s.whole(frame.id));
+        let motor = frame.exposed && matches!(frame.kind.spec().profile, Profile::Booster);
+        if compression > 0. && (yielding || motor) && frame.shell() {
             let end = EndLoad::new(self, slot);
             let axial = compression * end.facing(site - end.origin, normal).min(1.).powi(2);
-            work - axial * (1. - 1. / BOOSTER_END)
+            if yielding {
+                // A tangent plane on round terrain tilts adjacent rim
+                // normals slightly. Do not turn that roundoff into a 1% leak.
+                let shear = work - axial;
+                if shear <= 1e-9 * work { 0. } else { shear }
+            } else {
+                work - axial * (1. - 1. / BOOSTER_END)
+            }
         } else {
             work
         }
@@ -969,12 +1025,29 @@ impl Hull {
         } else {
             speed.min(FOLD_SPEED) * dt
         };
+        // A release can force another solve at exactly the same time.
+        // A zero interval supplies no additional stroke and must not turn
+        // the yielding stack back into a rigid stop.
+        if stroke <= 1e-9
+            && state.paid(frame.id) > 0.
+            && self
+                .column(first_slot)
+                .any(|f| state.whole(f.id) && state.used(f.id) < f.limit())
+        {
+            for p in &mut self.points {
+                if p.part == first_slot && p.normal.dot(axis) >= parallel && p.drive == Vec3::ZERO {
+                    p.rebound = motion.at(p.arm, p.axis).dot(p.normal).min(0.);
+                }
+            }
+            return false;
+        }
         let mut total = 0.;
         let mut shares = [0.; crate::craft::MAX_PARTS];
         let mut multiple = false;
         let mut shortest = f64::INFINITY;
         let mut bottomed = false;
         let mut full = 0.;
+        let mut fresh = 0.;
         // A rim split across several surfaces can appear in more than
         // one group. Fall back to rigid support instead of counting it twice.
         for group in self.points.chunk_by(|a, b| a.part == b.part) {
@@ -1002,10 +1075,18 @@ impl Hull {
                 if !state.whole(f.id) {
                     continue;
                 }
-                distance += length * (1. - state.used(f.id));
-                full += f.capacity() * (1. - state.used(f.id));
-                let step = (stroke / length).min(1. - state.used(f.id));
-                work += step * f.capacity();
+                let used = state.used(f.id);
+                let limit = f.limit();
+                distance += length * (limit - used);
+                // Distribute load by all the material in this stroke,
+                // but only debit energy for length the first blow did
+                // not already cover.
+                let paid = f.work(state.paid(f.id));
+                full += f.work(limit) - paid;
+                let step = (stroke / length).min(limit - used);
+                let end = f.work(used + step);
+                work += end - f.work(used);
+                fresh += (end - paid).max(0.);
                 stroke -= step * length;
             }
             shortest = shortest.min(distance);
@@ -1017,10 +1098,10 @@ impl Hull {
             shares[slot] = work / group.len() as f64;
             total += work;
         }
-        let remaining = speed * speed - 2. * total * motion.inv_mass;
+        let remaining = speed * speed - 2. * fresh * motion.inv_mass;
         let target = if !bottomed && remaining > super::HULL_CUSHION.powi(2) {
             let end_speed = if speed * speed > 2. * full * motion.inv_mass
-                && (state.paid(frame.id) == 1. || speed > FOLD_SPEED)
+                && (state.paid(frame.id) >= 1. || speed > FOLD_SPEED)
             {
                 (2. * DENSIFICATION * shortest).sqrt()
             } else {
@@ -1185,7 +1266,7 @@ impl Hull {
         trial: &mut FoldTrial,
         mut target: HitTarget<'_>,
         fuel: impl Iterator<Item = f64>,
-    ) -> bool {
+    ) -> Option<u64> {
         let mut changed = false;
         for hit in rows.iter_mut() {
             if let Some(fin) = hit.fin
@@ -1218,6 +1299,7 @@ impl Hull {
                             props.center + basis.local(p.arm),
                             basis.local(p.normal),
                             p.wear,
+                            None,
                         )
                     })
                     .sum();
@@ -1292,7 +1374,7 @@ impl Hull {
             }
         }
         if budget <= 0. {
-            return changed;
+            return changed.then_some(0);
         }
         let ruptured = trial.proposed.displace(&self.shape);
         // Shortening under an unchanged angular momentum can spin up
@@ -1327,7 +1409,7 @@ impl Hull {
             for p in rows {
                 p.spin_cost = 0.;
             }
-            return changed;
+            return changed.then_some(0);
         }
         for p in rows {
             p.spin_cost *= spin / budget;
@@ -1341,7 +1423,7 @@ impl Hull {
                 tail.torque = tail.torque - used.torque;
             }
         }
-        true
+        Some(ruptured)
     }
 }
 

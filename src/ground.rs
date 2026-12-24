@@ -1193,7 +1193,7 @@ impl Flight {
         let props = self.airframe.properties(&self.stages);
         let row = self.physical_row();
         let g = &mut self.ground;
-        if g.hulls[row].receive(
+        if let Some(ruptured) = g.hulls[row].receive(
             rows,
             trial,
             contact::HitTarget {
@@ -1206,6 +1206,7 @@ impl Flight {
             },
             self.stages[row].loads.iter().copied(),
         ) {
+            self.layout.routing.crush(ruptured);
             self.apply_wear();
         }
     }
@@ -1262,13 +1263,17 @@ impl Flight {
                 self.gear = self.gear.after(dt).with_speed(1.);
                 None
             };
-        let folded = hull.advance_folds(
+        let change = hull.advance_folds(
             &mut self.ground.crush,
             &mut self.ground.loss,
             dt,
             arc.time,
             props.center,
         );
+        if let Some(ruptured) = change {
+            self.layout.routing.crush(ruptured);
+        }
+        let folded = change.is_some();
         let Some((patch, hit)) = contact else {
             if folded {
                 self.apply_wear();
@@ -2208,13 +2213,9 @@ mod tests {
 
     #[test]
     fn t03_crushing_both_tanks_spends_their_contents_once() {
-        for nose in [true, false] {
+        for (nose, speed) in [(true, 32.), (false, 45.), (true, 200.)] {
             let mut f = Flight::try_new(&inline_lander()).unwrap();
-            if nose {
-                f.nose_test();
-            } else {
-                f.drop_test(0., 45.);
-            }
+            f.drop_test(if nose { std::f64::consts::PI } else { 0. }, speed);
             let before = f.clone();
             let dry = f.mass() - Part::Tank.spec().fuel - Part::Core.spec().fuel;
             // The airframe takes a load immediately. The foot stays seated
@@ -2235,8 +2236,14 @@ mod tests {
                 }
                 rise = rise.max(f.vertical_speed());
                 let now = far_height(&f);
+                assert!(
+                    (now - last).abs() < 0.55 && f.altitude() < 0.01,
+                    "{speed} m/s tick {tick} {} {}",
+                    now - last,
+                    f.altitude()
+                );
                 if tick <= 3 {
-                    assert!((0.15..0.55).contains(&(last - now)) && f.altitude() < 0.01);
+                    assert!(last - now > 0.15);
                     assert!(f.vertical_speed() < -5. && f.vertical_speed() > -30.);
                     assert!(f.part_crush()[1].axial == 0. && f.mass() == before.mass());
                 }
@@ -2258,7 +2265,11 @@ mod tests {
             assert!((f.mass() - dry).abs() < 1e-6);
             assert_eq!(blasts, 2);
             for (i, kind) in [(1, Part::Tank), (6, Part::Core)] {
-                assert_eq!(f.part_crush()[i].axial, kind.crush_depth());
+                let fraction = f.part_crush()[i].axial / kind.spec().height;
+                assert!((0.4..=0.75).contains(&fraction));
+                if speed == 200. {
+                    assert!(fraction > 0.65);
+                }
                 assert_eq!(f.propellants(i), Some([0.; 3]));
             }
             if nose {

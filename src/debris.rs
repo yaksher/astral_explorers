@@ -716,7 +716,7 @@ impl Debris {
             .frame
             .as_mut()
             .map_or(&mut [][..], |f| f.pending.as_mut_slice());
-        if !self.hull.receive(
+        let Some(ruptured) = self.hull.receive(
             rows,
             trial,
             contact::HitTarget {
@@ -728,9 +728,10 @@ impl Debris {
                 pulses: pending,
             },
             self.feed.masses(),
-        ) {
+        ) else {
             return false;
-        }
+        };
+        self.feed.crush(ruptured);
         self.apply_wear(
             self.time,
             State {
@@ -1154,13 +1155,17 @@ impl Debris {
             self.gear = self.gear.after(dt).with_speed(1.);
             None
         };
-        let folded = self.hull.advance_folds(
+        let change = self.hull.advance_folds(
             &mut self.crush,
             &mut self.loss,
             dt,
             arc.time,
             self.props.center,
         );
+        if let Some(ruptured) = change {
+            self.feed.crush(ruptured);
+        }
+        let folded = change.is_some();
         let Some((patch, hit)) = contact else {
             if folded {
                 self.apply_wear(arc.time, arc.world());

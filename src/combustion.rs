@@ -537,10 +537,17 @@ mod tests {
         f.debris[0].pos = f.pos + Vec3::X * 5. + Vec3::Y * 1.;
         f.debris[0].vel = f.body.surface_velocity(f.debris[0].pos);
         let mut replay = f.clone();
-        f.step(CONTROL_DT);
-        replay.step(CONTROL_DT);
-        assert_eq!(f.events(), replay.events());
-        assert_eq!(f.vel, replay.vel);
+        for tick in 1..=4 {
+            let time = f64::from(tick) * CONTROL_DT;
+            f.step_to(time);
+            replay.step_to(time);
+            assert_eq!(f.events(), replay.events());
+            assert_eq!(f.vel, replay.vel);
+            if tick == 1 {
+                assert!(f.propellants(0).unwrap()[0] > 0.);
+                assert_eq!(f.debris[0].impact_damage()[0], 0);
+            }
+        }
         assert_eq!(f.propellants(0), Some([0.; 3]));
         assert!(f.debris[0].vel.x > VALE_RADIUS * f.body.angular_speed() + 0.1);
         assert!(f.debris[0].impact_damage()[0] > 0);
@@ -556,6 +563,53 @@ mod tests {
                 .count(),
             1
         );
+    }
+
+    #[test]
+    fn t06_a_collapsing_end_spends_only_the_remaining_mixture() {
+        let mut loaded = Flight::try_new(&tank()).unwrap();
+        loaded.launch();
+        loaded.set_throttle(0.);
+        loaded.pos = loaded.pos + Vec3::Y * (0.001 - loaded.altitude());
+        loaded.vel = loaded.body.surface_velocity(loaded.pos) - Vec3::Y * 48.;
+        for leaking in [true, false] {
+            let mut f = loaded.clone();
+            if leaking {
+                damage(&mut f, 0.98);
+                damage(&mut f, 0.03);
+                assert!(f.rupturing());
+            }
+            let initial = combustible(f.propellants(0).unwrap());
+            let blast = |f: &Flight| {
+                f.events()
+                    .iter()
+                    .filter_map(|e| {
+                        if let Cue::Explosion { kg, .. } = e.cue {
+                            Some(kg)
+                        } else {
+                            None
+                        }
+                    })
+                    .sum::<f64>()
+            };
+            f.step_to(CONTROL_DT);
+            if f.time < CONTROL_DT {
+                f.step_to(CONTROL_DT);
+            }
+            assert_eq!(blast(&f), 0.);
+            assert!(f.part_crush()[0].axial < Part::Tank.crush_depth());
+            for tick in 2..=20 {
+                f.step_to(f64::from(tick) * CONTROL_DT);
+            }
+            let kg = blast(&f);
+            assert!(kg > 0. && kg <= initial);
+            assert_eq!(kg < initial, leaking, "{kg} {initial}");
+            assert!(f.part_crush()[0].axial > Part::Tank.crush_depth());
+            assert_eq!(f.mass(), Part::Tank.spec().dry);
+            assert!(!f.rupturing());
+            f.step(0.5);
+            assert_eq!(blast(&f), kg);
+        }
     }
 
     #[test]
