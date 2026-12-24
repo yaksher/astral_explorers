@@ -48,10 +48,13 @@ impl Link {
         eprintln!("LAN flight ended ({e})");
         *self = Self::Closed(match e.kind() {
             io::ErrorKind::AddrInUse => "Another flight is using this address.",
-            io::ErrorKind::AddrNotAvailable => "Choose this Mac's LAN address to host.",
+            io::ErrorKind::AddrNotAvailable => {
+                "Host address unavailable. Choose a local LAN address."
+            }
             io::ErrorKind::ConnectionRefused => "No flight is listening at this address.",
             io::ErrorKind::InvalidData => "Flight mismatch. Check the build and part catalogue.",
             io::ErrorKind::TimedOut => "No response from the host.",
+            io::ErrorKind::ConnectionReset => "Connection reset. Check the LAN and rejoin.",
             io::ErrorKind::PermissionDenied => "Check local network access for Astral Explorers.",
             _ => "Connection closed. Check the host and free ship slots.",
         });
@@ -592,5 +595,43 @@ mod tests {
             thread::sleep(Duration::from_millis(5));
         }
         shows(&mut guest, "RETURN TO SPACE CENTER");
+    }
+}
+
+#[test]
+fn t10_lan_failure_messages_distinguish_error_kinds() {
+    use io::ErrorKind::*;
+    for (kind, expected) in [
+        (AddrInUse, "Another flight is using this address."),
+        (
+            AddrNotAvailable,
+            "Host address unavailable. Choose a local LAN address.",
+        ),
+        (ConnectionRefused, "No flight is listening at this address."),
+        (TimedOut, "No response from the host."),
+        (
+            ConnectionReset,
+            "Connection reset. Check the LAN and rejoin.",
+        ),
+        (
+            InvalidData,
+            "Flight mismatch. Check the build and part catalogue.",
+        ),
+        (
+            PermissionDenied,
+            "Check local network access for Astral Explorers.",
+        ),
+        (
+            Other,
+            "Connection closed. Check the host and free ship slots.",
+        ),
+        (
+            BrokenPipe,
+            "Connection closed. Check the host and free ship slots.",
+        ),
+    ] {
+        let mut link = Link::Closed("prior message");
+        link.fail(io::Error::from(kind));
+        assert!(matches!(link, Link::Closed(message) if message == expected));
     }
 }
