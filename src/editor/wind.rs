@@ -268,6 +268,7 @@ fn assembly_wind_controls_keep_the_edited_craft_and_sample_the_visible_stage() {
     let original = editor.craft.encode();
     let mut frame = Frame::default();
     let run = |e: &mut Editor, f: &mut Frame, i: &Input| {
+        f.texts.clear();
         assert!(e.draw(&mut Canvas::new(f, i), 0.).is_none());
     };
     let click = |x, y| Input {
@@ -303,6 +304,53 @@ fn assembly_wind_controls_keep_the_edited_craft_and_sample_the_visible_stage() {
     assert!(editor.wind.as_ref().unwrap().current.watts > 0.);
     run(&mut editor, &mut frame, &click(258., y + 366.));
     check_controls(editor.wind.as_ref().unwrap(), &frame);
+    let (slot, initial) = {
+        let p = editor.wind.as_mut().unwrap();
+        let c = p.tunnel.control_surfaces().next().unwrap();
+        p.pinned = Some(c.slot);
+        (c.slot, c.angle)
+    };
+    let check_angle = |f: &Frame, angle: f64| {
+        assert!(f.texts.iter().any(|t| t.text == "Hinge angle"));
+        assert!(
+            f.texts
+                .iter()
+                .any(|t| t.text == format!("{:+.1} deg", angle.to_degrees()))
+        );
+    };
+    run(&mut editor, &mut frame, &test_input());
+    check_angle(&frame, initial);
+    run(&mut editor, &mut frame, &click(38., y + 366.));
+    let p = editor.wind.as_ref().unwrap();
+    let reversed = p
+        .tunnel
+        .control_surfaces()
+        .find(|c| c.slot == slot)
+        .unwrap()
+        .angle;
+    assert!(reversed * initial < 0.);
+    check_angle(&frame, reversed);
+    let fixed = p
+        .instances
+        .iter()
+        .position(|v| {
+            let s = v.part.spec();
+            s.wing_area > 0. && !s.control_surface
+        })
+        .expect("a fixed wing on the fixture");
+    editor.wind.as_mut().unwrap().pinned = Some(fixed);
+    run(&mut editor, &mut frame, &test_input());
+    assert!(frame.texts.iter().any(|t| t.text == "Hinge angle"));
+    assert!(frame.texts.iter().any(|t| t.text == "Fixed"));
+    assert!(
+        !frame
+            .texts
+            .iter()
+            .any(|t| t.text == format!("{:+.1} deg", reversed.to_degrees()))
+    );
+    editor.wind.as_mut().unwrap().pinned = Some(slot);
+    run(&mut editor, &mut frame, &click(258., y + 366.));
+    check_angle(&frame, initial);
     let plot_x = test_input().width - PAD - WIDTH + 64.;
     run(&mut editor, &mut frame, &click(plot_x, y + 278.));
     let p = editor.wind.as_ref().unwrap();
@@ -311,10 +359,13 @@ fn assembly_wind_controls_keep_the_edited_craft_and_sample_the_visible_stage() {
     run(&mut editor, &mut frame, &keypress(b'['));
     let core = editor.wind.as_ref().unwrap();
     assert!(core.current.mass < mass && !core.instances.iter().any(|v| v.part.booster()));
+    assert!(core.pinned.is_none());
     check_controls(core, &frame);
     run(&mut editor, &mut frame, &keypress(b'['));
     let stage = editor.wind.as_ref().unwrap();
     assert!(!stage.current.has_panels && !stage.current.has_fins);
+    assert!(stage.pinned.is_none());
+    assert!(!frame.texts.iter().any(|t| t.text == "Hinge angle"));
     assert_eq!(frame.model.active_flex, 0);
     assert_eq!(frame.scene[14..18], [0.; 4]);
     let drag = stage.current.drag;

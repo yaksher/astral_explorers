@@ -124,9 +124,25 @@ impl Preview {
         .into_iter()
         .enumerate()
         {
-            let line = y + 63. + i as f32 * 27.;
+            let line = y + 63. + i as f32 * 22.;
             g.txt(x, line, 13., STEEL, NORMAL, title);
             quantity(g, end, line, val, unit, color);
+        }
+        if instance.part.spec().wing_area > 0. {
+            let line = y + 151.;
+            g.txt(x, line, 13., STEEL, NORMAL, "Hinge angle");
+            if let Some(control) = self.tunnel.control_surfaces().find(|c| c.slot == slot) {
+                g.right(
+                    end,
+                    line,
+                    15.,
+                    MINT,
+                    MONO,
+                    format_args!("{:+.1} deg", control.angle.to_degrees()),
+                );
+            } else {
+                g.right(end, line, 15., STEEL, MONO, "Fixed");
+            }
         }
         g.fill(rect(x, y + 173., end - x, 1.), 0x47565fff);
         g.center(
