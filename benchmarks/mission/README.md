@@ -374,6 +374,14 @@ Models 157 and 158 can carry pressure across two adjacent bands on the same revo
 
 Models 159 and 160 allow a native radius adaptor to tear through the wall between its collars. The five scheduled missions and six contacts reproduce the previous recordings after restamping.
 
+### Rolling resistance on terrain
+
+Models 161 and 162 increase [rolling resistance](../../tracker/15.md#rolling-resistance-on-terrain) for round hulls and fixed wheels. Only the model and checksum changed in the five mission recordings. All six contact groups matched model 159.
+
+### Progressive ground collapse
+
+Models 163 and 164 apply the contact impulse immediately and advance axial deformation through elapsed physics time, including on detached stacks. An engine can fail while its nozzle retains its actual shape. The five reference flights retain their inputs and all six recorded contacts. The Survey Plane short hop also uses this model.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through

@@ -3708,7 +3708,7 @@ mod tests {
 
         let tank = Craft::decode("KSP7 0 Ba").unwrap();
         let (end, swept) = impact(&tank, 18., 0.);
-        assert!(end.part_crush()[0].axial > 0.1);
+        assert!(end.part_crush()[0].axial > 0. && end.part_crush()[0].axial <= (18. * dt) as f32);
         let after = end.collider(0).test_piece(0);
         let tip = |p: Path| p.center.y + p.piece.support(Vec3::Y).y;
         // Centre of mass is continuous. The moving tip jumps only as
