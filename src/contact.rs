@@ -1177,6 +1177,43 @@ impl Hull {
                 .contains(&(time - self.last_push))
     }
 
+    pub fn rolling_rim(
+        &self,
+        (a, from, x): (GroundPatch, Vec3, Basis),
+        (b, to, y): (GroundPatch, Vec3, Basis),
+        center: Vec3,
+        gear: Gear,
+        band: f64,
+        sag: f64,
+    ) -> bool {
+        let start = x.local(from - a.offset) - center;
+        let end = y.local(to - b.offset) - center;
+        let r = a.body.radius();
+        let mut found = false;
+        for f in &self.shape.features {
+            if f.gear.is_some() && gear == Gear::Missing {
+                continue;
+            }
+            let (f, frame) = self.shape.posed(f, &self.poses, gear.pose());
+            let first = start + f.nearest(start, &frame);
+            let last = end + f.nearest(end, &frame);
+            // A lower bound on the clearance of the entire feature
+            // even when the nearest material point changes.
+            if first.dot(first).min(last.dot(last)) > (r + sag + band).powi(2) {
+                continue;
+            }
+            if found
+                || f.radius <= 0.
+                || first.dot(frame.axis).abs().max(last.dot(frame.axis).abs()) > 0.7 * r
+                || (first.len() - r).abs().max((last.len() - r).abs()) > band
+            {
+                return false;
+            }
+            found = true;
+        }
+        found
+    }
+
     pub fn gentle_return(
         &self,
         (a, from, x): (GroundPatch, Vec3, Basis),

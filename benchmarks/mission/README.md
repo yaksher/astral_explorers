@@ -325,6 +325,10 @@ Models 131 and 132 constrain the shift that resolves a vehicle overlap by the re
 
 Models 133 and 134 resolve changes of support face across the short elastic transition when two withdrawing surfaces remain compressed. Models 131 and 132 can stall in that state.
 
+### Support on one spinning rim
+
+Models 135 and 136 keep a single rolling rim in the support solve over a brief unload when its clearance stays within a micron at both ends and halfway. A second possible contact still forces a full search.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through

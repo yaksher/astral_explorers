@@ -438,12 +438,18 @@ impl<'a> Sweep<'a> {
             return Ok((end, (b < 0.).then_some(Boundary::Ground)));
         }
         let (envelope, stencil) = self.envelope(start, end, a.min(b.abs()) < contact::SKIN);
-        // A rolling rim can unload for microseconds and return inside
-        // the response tolerance. Keep a slow return in the endpoint
-        // solve for at most one structural step. Never join across a
-        // clear endpoint, water entry or a driven foot.
-        if a <= contact::RESPONSE_GAP
-            && b < 0.
+        // A rim may unload briefly between two support impulses. New
+        // arrivals, driven feet and water entry always need a sweep.
+        let band = (0.05 * dt).min(1e-6);
+        let sag = dt * (0.5 * envelope.rate + 0.125 * dt * envelope.curvature);
+        let rolling = a <= band
+            && b.abs() <= band
+            && envelope.rate == 0.
+            && sag > 16. * band
+            && sag + band < contact::SKIN;
+        let room = (0.1 * dt).min(contact::SKIN * 0.25) - 4. * sag;
+        let gentle = a <= contact::RESPONSE_GAP && b < 0. && a - b < room;
+        if (rolling || gentle)
             && dt <= crate::craft::structure::RESPONSE_STEP
             && self.torque.is_some()
             && !self.gear.requested()
@@ -453,24 +459,33 @@ impl<'a> Sweep<'a> {
                 bed: Some(bed),
                 ..
             }) = *endpoint
+            && let Ok((first, true)) =
+                start.patch(range, self.attitude.water.is_some(), self.terrain)
         {
+            let from = (first, start.local.r, self.attitude.basis);
+            let to = (bed, end.local.r, basis);
             // The lower chord bounds total loss of clearance over
-            // every prefix. Check each returning witness as well so
-            // a different rim cannot land fast behind a slow one.
-            let room = (0.1 * dt).min(contact::SKIN * 0.25)
-                - dt * (2. * envelope.rate + 0.5 * envelope.curvature * dt);
-            if a - b < room
-                && let Ok((first, true)) =
-                    start.patch(range, self.attitude.water.is_some(), self.terrain)
-                && self.hull.gentle_return(
-                    (first, start.local.r, self.attitude.basis),
-                    (bed, end.local.r, basis),
-                    self.center,
-                    self.gear,
-                    room,
-                )
+            // every prefix. Check the actual returning material points.
+            if gentle
+                && self
+                    .hull
+                    .gentle_return(from, to, self.center, self.gear, room)
             {
                 return Ok((end, Some(Boundary::Ground)));
+            }
+            // Rotation about the axis changes which point on a ring is
+            // lowest without moving the ring itself. When the generic
+            // bound dwarfs the gap, keep a single side-on rim in support
+            // if it stays within a micron at both ends and halfway.
+            if rolling
+                && self
+                    .hull
+                    .rolling_rim(from, to, self.center, self.gear, band, sag)
+            {
+                let mid = sample(start.time + 0.5 * dt)?;
+                if self.gap(mid, mid.time - start.time).abs() <= band {
+                    return Ok((end, (b < 0.).then_some(Boundary::Ground)));
+                }
             }
         }
         if b < 0.
@@ -2192,6 +2207,18 @@ mod tests {
         f.attitude.basis = basis;
         f.attitude.momentum = basis.world(props.inertia.body.apply(basis.local(turn)));
         assert!(!trial(&f, 0.01, 1e-5));
+        // A side-on tank can spin quickly about its symmetry axis
+        // without driving the entire rim into the bed. Only the slow
+        // return of an already supported ring should join the endpoint.
+        let basis = basis.turn(turn * 1.3);
+        f.attitude.basis = basis;
+        f.attitude.momentum = basis.world(props.inertia.body.apply(Vec3::Y * 80.));
+        // The longer arc of the faster spin exceeds the skin allowance.
+        assert!(!trial(&f, 0.001, 1e-5));
+        f.attitude.momentum = basis.world(props.inertia.body.apply(Vec3::Y * 45.));
+        assert!(trial(&f, 0.001, 1e-5));
+        assert!(!trial(&f, 1., 1e-5));
+        assert!(!trial(&f, 0.001, CONTROL_DT));
     }
 
     #[test]
