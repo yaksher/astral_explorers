@@ -249,6 +249,14 @@ fn main() -> Result<(), &'static str> {
             game.world.open();
             platform::run("Astral Explorers", 1440, 900, move |i, f| game.render(i, f))
         }
+        #[cfg(feature = "civilian-profile")]
+        Some("--profile-civilian") => {
+            let case = args.next();
+            if args.next().is_some() {
+                return Err("Expected a single diagnostic scenario");
+            }
+            platform::civilian_cpu_profile::run(case.as_deref().unwrap_or("all"))?;
+        }
         Some("--mission") => {
             let seconds = seconds(args.next(), 60_000.)?;
             game.launch();
