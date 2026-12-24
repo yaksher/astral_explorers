@@ -301,6 +301,10 @@ Models 119 and 120 solve an oblique rim against a tapered wall from the two supp
 
 Models 121 and 122 align the planetary reference plane with Vale’s equator and Lune’s orbit. Solar illumination and interplanetary encounters use the new geometry. All five command streams, the contact log and the landing tick match model 119.
 
+### Retreating flexible parts beside walls
+
+Models 123 and 124 use the material point's velocity to classify repeated building contacts on a flexing frame. All five flights replay with unchanged controls, event groups and landing tick. Only the model and checksum differ.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through

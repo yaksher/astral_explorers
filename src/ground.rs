@@ -355,6 +355,7 @@ pub(super) struct Sweep<'a> {
     inertia: Inertia,
     torque: Option<Vec3>,
     pub radius: f64,
+    field: impulse::Field<'a>,
 }
 
 /// The nonsmooth terrain term can be removed from a shorter
@@ -383,7 +384,13 @@ impl<'a> Sweep<'a> {
             inertia,
             torque,
             radius: hull.radius(center),
+            field: impulse::Field::default(),
         }
+    }
+
+    pub(super) fn with_field(mut self, field: impulse::Field<'a>) -> Self {
+        self.field = field;
+        self
     }
 
     pub fn advance(
@@ -929,6 +936,11 @@ impl Flight {
             props.inertia,
             torque,
         )
+        .with_field(impulse::Field::new(
+            &self.structure,
+            self.stages.len() - 1,
+            &self.stress,
+        ))
     }
 
     /// World displacement from the propagated mass center to the model origin.

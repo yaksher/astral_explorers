@@ -588,6 +588,14 @@ impl Debris {
         self.hull.onset()
     }
 
+    fn contact_field(&self) -> impulse::Field<'_> {
+        self.frame
+            .as_deref()
+            .filter(|_| !self.parked())
+            .map(|f| impulse::Field::new(&f.structure, 0, &f.stress))
+            .unwrap_or_default()
+    }
+
     pub(super) fn collider(&self) -> intercraft::View<'_> {
         intercraft::View {
             coast: self.coast(),
@@ -597,12 +605,7 @@ impl Debris {
                 None
             },
             hull: &self.hull,
-            field: self
-                .frame
-                .as_ref()
-                .filter(|_| !self.parked())
-                .map(|f| impulse::Field::new(&f.structure, 0, &f.stress))
-                .unwrap_or_default(),
+            field: self.contact_field(),
             basis: self.attitude.basis,
             props: self.props,
             spin: self.attitude.basis.world(self.angular_velocity()),
@@ -876,7 +879,8 @@ impl Debris {
                 self.gear,
                 self.props.inertia,
                 Some(torque),
-            );
+            )
+            .with_field(self.contact_field());
             let old = arc;
             let transient =
                 contact.is_some() || self.frame.as_deref().is_some_and(Frame::transient);

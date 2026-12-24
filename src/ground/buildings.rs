@@ -315,11 +315,21 @@ impl Sweep<'_> {
 
         // A new impulse can drive a briefly unloaded contact into a hard strike.
         // Recast across any real gap at rebound speed, even on the same face.
-        let pressing = |hit: &encounter::Touch| {
+        let allowance = |hit: &encounter::Touch, slot| {
             let rotation = start.body.rotation();
             let v = rotation.carry(relative(start), -start.time);
             let w = axes.world(omega) - rotation.spin();
-            (v + w.cross(hit.arm_b)).dot(hit.normal) >= -contact::HULL_CUSHION
+            let withdrawal = self
+                .field
+                .at(slot, axes.local(hit.arm_b) + self.center)
+                .dot(axes.local(hit.normal));
+            let normal = (v + w.cross(hit.arm_b)).dot(hit.normal) + withdrawal;
+            // Ignore less than a centimetre per second of chatter.
+            (normal >= -contact::HULL_CUSHION).then_some(if withdrawal > 0.01 {
+                MAX_INWARD
+            } else {
+                contact::SKIN
+            })
         };
         let mut until = dt;
         let mut event = None;
@@ -403,15 +413,20 @@ impl Sweep<'_> {
                     // A flex retry is for a gap. An unloaded body that already
                     // overlaps the wall may be moving back out of it. Give
                     // that contact the regular starting-overlap treatment.
-                    && if gap <= encounter::TOL { loaded } else { pressing(&contact) }
+                    && let Some(room) = if gap <= encounter::TOL {
+                        loaded.then_some(MAX_INWARD)
+                    } else {
+                        allowance(&contact, solid.slot)
+                    }
                 {
-                    // Limit an unloaded retry to one skin of inward allowance
-                    // and one structural step. The solve tests the actual end
-                    // pose before applying any impulse.
+                    // A retreating skin can cancel several m/s of bulk
+                    // motion. Keep the ordinary two millimetre limit in
+                    // that case. Unloaded retries also stop at the next
+                    // structural step. No impulse is carried over.
                     let t = if loaded {
                         wall_span(contact.normal, MAX_INWARD).unwrap_or(dt)
                     } else {
-                        wall_span(contact.normal, contact::SKIN)
+                        wall_span(contact.normal, room)
                             .unwrap_or(dt)
                             .min(crate::craft::structure::RESPONSE_STEP)
                     };
@@ -478,7 +493,30 @@ impl Sweep<'_> {
                         };
                         (span, Some(Boundary::Ground))
                     }
-                    encounter::Sweep::Hit(hit) => (hit.time, Some(Boundary::Ground)),
+                    encounter::Sweep::Hit(hit) => {
+                        // Two withdrawn hits can leave a gap just beyond
+                        // the manifold skin. The rigid time of arrival then
+                        // repeats while the actual material point backs
+                        // away. Verify the two current shapes and contact
+                        // plane before allowing one bounded response step.
+                        let step = crate::craft::structure::RESPONSE_STEP;
+                        let mut t = hit.time;
+                        if t < step
+                            && hinge == 0.
+                            && self.torque.is_some()
+                            && self.hull.rechecking(start.time) == Some(contact::Recheck::Repeated)
+                            && self.field.mode().active()
+                            && let Some((now, gap)) =
+                                encounter::support(block.path, moving, MAX_INWARD)
+                            && gap > encounter::TOL
+                            && now.normal.dot(hit.normal) > 0.995
+                            && allowance(&now, solid.slot) == Some(MAX_INWARD)
+                        {
+                            let span = wall_span(now.normal, gap + MAX_INWARD).unwrap_or(dt);
+                            t = t.max(span.min(step).min(until));
+                        }
+                        (t, Some(Boundary::Ground))
+                    }
                     encounter::Sweep::Unresolved(t) => (t, None),
                 };
                 if start.time + t > start.time && t <= until {
