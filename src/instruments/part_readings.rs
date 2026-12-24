@@ -268,18 +268,8 @@ impl Readings {
             };
             self.line("Steering fins", label, color);
         }
-        if let Some(crush) = f.part_crush().get(i) {
-            if crush.section != flight::ShellSection::Whole {
-                self.line("Tank wall", "Torn", RED);
-            }
-            let lost = crush.fins.iter().filter(|&&x| x > 0).count();
-            if lost > 0 {
-                self.line("Bent fins", lost, AMBER);
-            }
-            let depth = crush.axial.max(crush.radial() * 2.);
-            if depth > 0. {
-                self.line("Crush", format_args!("{:.1} mm", depth * 1000.), AMBER);
-            }
+        if let Some(&crush) = f.part_crush().get(i) {
+            self.deformation(crush, s.height);
         }
         self.line("Mass", format_args!("{:.1} kg", supply.mass), WHITE);
         self.line(
@@ -323,4 +313,75 @@ impl Readings {
         }
         self.rows.truncate(self.used);
     }
+
+    fn deformation(&mut self, crush: flight::PartCrush, height: f32) {
+        use flight::ShellSection;
+        match crush.section {
+            ShellSection::Whole => {}
+            ShellSection::Fore => {
+                self.line("Torn shell", "Fore half", RED);
+            }
+            ShellSection::Aft => {
+                self.line("Torn shell", "Aft half", RED);
+            }
+        }
+        let lost = crush.fins.iter().filter(|&&x| x > 0).count();
+        if lost > 0 {
+            self.line("Bent fins", lost, AMBER);
+        }
+        for (label, metres) in [
+            ("Axial shortening", crush.shortening(height)),
+            ("Width loss", 2. * crush.radial()),
+        ] {
+            if metres > 0. {
+                self.line(label, format_args!("{:.1} mm", 1000. * metres), AMBER);
+            }
+        }
+    }
+}
+
+#[test]
+fn part_readout_separates_shortening_from_dents_and_clears_on_selection() {
+    use astral_explorers::craft::{Craft, Part};
+    use flight::{PartCrush, ShellSection};
+
+    let mut data = Readings::default();
+    let mut fold = PartCrush {
+        inset: [0.03, -0.04],
+        ..PartCrush::default()
+    };
+    data.deformation(fold, Part::Capsule.spec().height);
+    assert_eq!(data.used, 1);
+    assert_eq!(data.rows[0].label, "Width loss");
+    assert_eq!(data.rows[0].value, "100.0 mm");
+
+    data.used = 0;
+    fold.axial = 0.125;
+    data.deformation(fold, Part::Capsule.spec().height);
+    assert_eq!(data.rows[0].value, "125.0 mm");
+    assert_eq!(data.rows[1].value, "100.0 mm");
+
+    let height = Part::Adapter.spec().height;
+    for (section, half) in [
+        (ShellSection::Fore, "Fore half"),
+        (ShellSection::Aft, "Aft half"),
+    ] {
+        data.used = 0;
+        data.deformation(
+            PartCrush {
+                section,
+                ..PartCrush::default()
+            },
+            height,
+        );
+        assert_eq!(data.rows[0].value, half);
+        assert_eq!(data.rows[1].label, "Axial shortening");
+        assert_eq!(data.rows[1].value, format!("{:.1} mm", height * 500.));
+    }
+    data.refresh(&Flight::try_new(&Craft::default()).unwrap(), 0);
+    assert!(
+        data.rows
+            .iter()
+            .all(|r| !matches!(r.label, "Torn shell" | "Axial shortening" | "Width loss"))
+    );
 }
