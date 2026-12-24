@@ -1294,14 +1294,15 @@ impl Mission {
         panel(g, rect(x, y, 252., h));
         lamp(g, x + 19., y + 15., AMBER);
         g.txt(x + 34., y + 9., 11., WHITE, BOLD, "VEHICLE DAMAGE");
-        if let Some(part) = f.last_break {
+        if let Some(failure) = f.last_break {
+            use flight::Fracture;
+            let (part, color, text) = match failure {
+                Fracture::Seam(p) => (p, AMBER, "SEAM LOST"),
+                Fracture::Detached(p) => (p, RED, "DETACHED"),
+                Fracture::Torn(p) => (p, RED, "WALL TORN"),
+            };
             well(g, rect(x + 11., y + 26., 222., 23.));
             g.txt(x + 19., y + 30., 12., WHITE, NORMAL, &part.spec().title);
-            let (color, text) = if f.supported_break {
-                (AMBER, "SEAM LOST")
-            } else {
-                (RED, "DETACHED")
-            };
             g.right(x + 224., y + 30., 12., color, MONO, text);
         }
         if lost > 1 {
@@ -1340,12 +1341,13 @@ impl Mission {
             if f.overheated(slot) {
                 g.right(x + 224., top + 4., 12., RED, MONO, "BURNED OUT");
             } else if loss == 100 {
-                let result = if spec.thrust > 0. {
-                    "OFFLINE"
-                } else if part.gear() {
-                    "COLLAPSED"
-                } else {
-                    "CRUSHED"
+                use flight::TankSection;
+                let result = match f.part_crush().get(slot).map(|fold| fold.section) {
+                    Some(TankSection::Fore) => "FORE HALF",
+                    Some(TankSection::Aft) => "AFT HALF",
+                    _ if spec.thrust > 0. => "OFFLINE",
+                    _ if part.gear() => "COLLAPSED",
+                    _ => "CRUSHED",
                 };
                 g.right(x + 224., top + 4., 12., RED, MONO, result);
             } else if f.jammed(slot) {

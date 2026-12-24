@@ -63,10 +63,12 @@ impl Camera {
         let fold = f.part_crush().get(slot).copied().unwrap_or_default();
         let spec = part.part.spec();
         let half = 0.5 * (spec.height - fold.axial);
-        let depth = if matches!(spec.profile, astral_explorers::craft::Profile::Pod) {
-            fold.axial + half
-        } else {
-            half
+        use astral_explorers::flight::TankSection;
+        let depth = match fold.section {
+            TankSection::Fore => half * 0.5,
+            TankSection::Aft => half * 1.5,
+            TankSection::Whole if part.part.pod() => fold.axial + half,
+            TankSection::Whole => half,
         };
         let p = vector(part.point([fold.inset[0], -depth, fold.inset[1]]));
         let p = f.part_poses().get(slot).map_or(p, |pose| pose.point(p));

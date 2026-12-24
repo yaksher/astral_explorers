@@ -23,7 +23,7 @@ mod closest;
 pub use closest::{ClosestPass, PassError};
 #[path = "contact.rs"]
 mod contact;
-pub use contact::PartCrush;
+pub use contact::{PartCrush, TankSection};
 #[cfg(test)]
 #[path = "cutoff_fixture.rs"]
 mod cutoff_fixture;
@@ -231,6 +231,13 @@ pub enum Status {
     Flying,
     Landed,
     Crashed,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Fracture {
+    Seam(Part),
+    Detached(Part),
+    Torn(Part),
 }
 
 #[path = "gear.rs"]
@@ -946,12 +953,10 @@ pub struct Flight {
     pub stress: Stress,
     pub touchdown_speed: f64,
     layout: Report,
-    /// Most recently broken mount and total parts shed by failures.
-    pub last_break: Option<Part>,
+    /// Most recent structural failure and count of whole parts lost.
+    pub last_break: Option<Fracture>,
     pub parts_lost: usize,
     topology: u64,
-    /// True if the most recent attachment failure had a surviving load path.
-    pub supported_break: bool,
     /// Joules dissipated at opened seams throughout the flight.
     pub cut_energy: f64,
     // During a fleet step, additional piloted hulls precede all fragments.
@@ -1021,7 +1026,6 @@ vehicle_fields!(
     last_break,
     parts_lost,
     topology,
-    supported_break,
     cut_energy,
     target,
     tracked_ship,
@@ -1079,7 +1083,6 @@ impl Flight {
             last_break: None,
             parts_lost: 0,
             topology: 0,
-            supported_break: false,
             cut_energy: 0.,
             companions: Vec::new(),
             debris: Vec::new(),
@@ -1548,6 +1551,11 @@ impl Flight {
     /// of fin tips one millimetre above the deck, then use ordinary flight.
     pub fn broadside_test(&mut self) {
         self.drop_test(TAU * 0.25, 16.);
+    }
+
+    /// A harder broadside strike through the tank section.
+    pub fn tear_test(&mut self) {
+        self.drop_test(TAU * 0.25, 25.);
     }
 
     /// Turn the stack nose down with the cap just clear of the deck.

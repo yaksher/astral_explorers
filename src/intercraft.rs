@@ -2230,16 +2230,21 @@ impl Workspace {
                     };
                     let mut hit = match candidate {
                         Cast::Clear => continue,
-                        // A pair already pressed together can switch bearing
-                        // faces when the material load is sampled. The pose
-                        // change persists at arbitrarily small dt. Resolve
-                        // that transition once on the new bearing face.
+                        // Sampling the load can change the bearing face
+                        // even as dt tends to zero. Include a moving flex
+                        // response when the initial penetration exceeds
+                        // the whole sweep, so there can be no intervening
+                        // separation and fresh impact. Keep testing other
+                        // features for earlier arrivals.
                         Cast::Unresolved(0.)
-                            if (jump > 0. || one.projected || two.projected)
-                                && transition().is_none()
+                            if transition().is_none()
                                 && let Some((first, gap)) =
                                     encounter::support(x.path, y.path, 0.)
                                 && gap < -encounter::TOL
+                                && (jump > 0.
+                                    || one.projected
+                                    || two.projected
+                                    || gap < -travel)
                                 && initial(first).dot(first.normal) >= -CLOSING =>
                         {
                             let [u, w] = match &links {
@@ -4572,6 +4577,7 @@ mod tests {
         f.orbit_test();
         f.set_sas(false);
 
+        f.attitude.momentum = Vec3::Z * 1_000.;
         // Apply a transverse pulse to one tank. A nearby vehicle
         // clears both swept walls by 65 cm, but overlaps their bounds.
         let mut neighbour = debris::release_whole(&other);
@@ -4584,10 +4590,46 @@ mod tests {
             joules: 0.5 * impulse.dot(impulse) / f.mass(),
             work: 0.,
         });
+        // First locate the failing sample. Match its endpoint in all
+        // three runs, even if it falls between control updates.
+        let mut end = CONTROL_DT;
+        f.clone().advance_loaded(VehicleStep::Sweep(&mut end), None);
         let mut solo = f.clone();
-        solo.advance_vehicle(CONTROL_DT, None);
-        assert_eq!(solo.parts_lost, 1);
-        // The same split on a guest must transfer its free tank
+        solo.advance_loaded(VehicleStep::Sweep(&mut end), None);
+        assert!(solo.stress.damage >= 1.);
+        let (origin, vel, spin) = (solo.pos, solo.vel, solo.angular_momentum());
+        solo.break_attachments();
+        // The load peaks in the second tank. Its fore half stays
+        // attached. Check momentum before either new leak can fire.
+        use super::super::TankSection;
+        assert_eq!(solo.debris.len(), 1);
+        let free = &solo.debris[0];
+        assert_eq!(solo.part_crush()[1].section, TankSection::Fore);
+        assert_eq!(free.part_crush()[0].section, TankSection::Aft);
+        assert_eq!(solo.mass() + free.mass(), f.mass());
+        assert_eq!(free.mass(), 0.25 * f.mass());
+        let p = solo.vel * solo.mass() + free.vel * free.mass();
+        assert!((p.z - impulse.z).abs() < 1e-3);
+        let carried = |r: Vec3, v: Vec3, m: f64| (r - origin).cross((v - vel) * m);
+        let after = solo.angular_momentum()
+            + free.angular_momentum()
+            + carried(solo.pos, solo.vel, solo.mass())
+            + carried(free.pos, free.vel, free.mass());
+        assert!((after - spin).len() < 1e-6);
+        assert!((p - vel * f.mass()).len() < 1e-6);
+        solo.combust(0.);
+        assert_eq!(solo.debris[0].mass(), 0.5 * Part::Tank.spec().dry);
+        assert_eq!(
+            solo.mass() + solo.debris[0].mass(),
+            f.mass() - Part::Tank.spec().fuel
+        );
+        // Emptying a ruptured tank leaves half the original dry heat
+        // capacity in each ragged section.
+        let before = solo.part_heat(1).unwrap().kelvin;
+        solo.thermal
+            .deposit(0, 1, 0., 0.5 * Part::Tank.spec().dry * 850.);
+        assert!((solo.part_heat(1).unwrap().kelvin - before - 1.).abs() < 1e-8);
+        // The same split on a guest must transfer its free section
         // exactly once to the common list.
         other.pos = neighbour.pos;
         other.companions.push(f.clone());
@@ -4610,9 +4652,7 @@ mod tests {
         );
         assert_eq!(near.cut_energy, solo.cut_energy);
         assert_eq!(near.debris[1].vel, solo.debris[0].vel);
-        let released = &near.debris[1];
-        let p = near.vel * near.mass() + released.vel * released.mass();
-        assert!((p.z - impulse.z).abs() < 1e-3);
+        assert_eq!(near.debris[1].mass(), solo.debris[0].mass());
 
         // A genuine earlier arrival must discard the proposed cut.
         f.debris[0].vel.y -= 325.;

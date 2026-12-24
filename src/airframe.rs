@@ -385,7 +385,11 @@ impl Airframe {
         }
         let site = &mut stack.sites[i];
         let spec = kind.spec();
-        let length = f64::from(spec.height) - f64::from(fold.axial);
+        let mut length = f64::from(spec.height) - f64::from(fold.axial);
+        if fold.section != crate::flight::TankSection::Whole {
+            site.dry = 0.5 * spec.dry;
+            length *= 0.5;
+        }
         site.half = 0.5 * length;
         site.radius = 0.5 * spec.width - fold.radial();
         let r = f64::from(site.radius);

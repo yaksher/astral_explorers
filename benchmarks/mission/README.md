@@ -336,6 +336,10 @@ Models 135 and 136 keep a single rolling rim in the support solve over a brief u
 
 Models 137 and 138 allow manual physics warp down to the surface and through impacts. Regenerating the five recordings changed only the model and checksum. The contact log matched and Kestrel settled on Lune at tick 1,289,301.
 
+### Tearing a tank across its wall
+
+Models 139 and 140 let a continuous inline tank tear where its bending load exceeds that at the joint. Both sections keep their share of mass and contact geometry. KFS v13 checks the retained side. The five tapes and the contact log replay unchanged apart from model IDs and checksums.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through

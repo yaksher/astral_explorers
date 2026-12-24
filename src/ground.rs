@@ -1027,7 +1027,6 @@ impl Flight {
         for (slot, _, id) in self.structure.attachments(row) {
             pending[id] = self.ground.pending[slot];
         }
-        self.last_break = self.stress.part;
         self.feedback.fractures(
             self.time,
             State {
@@ -1039,17 +1038,37 @@ impl Flight {
             true,
             self.structure.reactions(row),
         );
-        let cuts = self.structure.failed_release(row);
+        let mut cuts = self.structure.failed_release(row);
+        self.last_break = if let Some(t) =
+            self.structure
+                .split_wall(row, &mut cuts, &self.layout.groups[row].instances, |id| {
+                    self.ground.crush.whole(id)
+                }) {
+            self.ground.crush.divide(t.id, t.fore);
+            self.ground.loss[t.id] = 1.;
+            self.layout.routing.divide(t.id);
+            self.stages[row].loads[t.slot] *= 0.5;
+            self.ground.pending[t.slot].halve();
+            pending[t.id] = self.ground.pending[t.slot];
+            Some(Fracture::Torn(
+                self.layout.groups[row].instances[t.slot].part,
+            ))
+        } else if cuts.components().is_empty() {
+            self.stress.part.map(Fracture::Seam)
+        } else {
+            self.stress.part.map(Fracture::Detached)
+        };
         self.structure.cut_feeds(&mut self.layout, row);
         let retained = self.release_debris(&cuts, before);
         let lost = self.structure.detach_failed(&mut self.layout, row, &cuts);
-        self.supported_break = lost == 0;
         self.parts_lost += lost;
 
         // Rebuild only on an actual fracture. Preserve the surviving
         // thermal history, impact wear, fuel inventory and unspent pulse.
-        self.thermal.rebuild(&self.layout, &self.structure);
-        if self.supported_break {
+        self.thermal.rebuild(&self.layout, &self.structure, |id| {
+            self.ground.crush.whole(id)
+        });
+        if cuts.components().is_empty() {
             for (i, stage) in self.stages.iter_mut().enumerate() {
                 self.layout.routing.update(i, stage);
                 self.airframe.set_outputs(i, &stage.outputs);

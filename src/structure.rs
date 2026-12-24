@@ -246,6 +246,7 @@ struct Joint {
     reversed: bool,
     // Full-bore stack connections carry load like the adjacent shell.
     continuous: bool,
+    reseated: bool,
     child: usize,
     parent: usize,
     part: Part,
@@ -288,6 +289,14 @@ impl Joint {
             || self
                 .limits
                 .reached(self.fold_travel(travel), limit + self.mount_crush)
+    }
+
+    fn opened(&self, travel: Deflection, state: &Set) -> bool {
+        self.ruptured(if self.reseated {
+            travel - self.rest(state)
+        } else {
+            travel
+        })
     }
 
     fn rest(&self, history: &Set) -> Deflection {
@@ -378,6 +387,7 @@ fn joints(craft: &Craft, report: &Report) -> Vec<Joint> {
             id: child,
             reversed: false,
             continuous,
+            reseated: false,
             child,
             parent,
             part,
@@ -678,7 +688,7 @@ impl Stack {
             // Static loads prescribe forces. Recover total travel after
             // plastic flow and redistribution around redundant links.
             // A pre-bent member can reach its stop below yield.
-            if j.ruptured(relative) {
+            if j.opened(relative, state) {
                 damage[j.id] = 1.;
                 if stress.damage < 1. {
                     stress.damage = 1.;
@@ -1175,7 +1185,7 @@ impl Material<'_> {
             if ratio2 > flow * flow
                 && j.mount_crush > 0.
                 && let Some(d) = travel
-                && !j.ruptured(d)
+                && !j.opened(d, &self.history[j.id])
             {
                 let history = &mut self.history[j.id];
                 let elastic = d - j.rest(history);
@@ -1207,7 +1217,7 @@ impl Material<'_> {
             }
             // A transient prescribes actual pose. Moving the rest
             // length changes the elastic share, never that pose.
-            if travel.is_some_and(|d| j.ruptured(d)) {
+            if travel.is_some_and(|d| j.opened(d, &self.history[j.id])) {
                 self.damage[j.id] = 1.;
             }
         }
@@ -1299,12 +1309,28 @@ impl Structure {
     }
 }
 
+pub(crate) struct Tear {
+    pub slot: usize,
+    pub id: usize,
+    pub fore: bool,
+}
+
+impl Impact {
+    pub fn halve(&mut self) {
+        self.force = self.force * 0.5;
+        self.torque = self.torque * 0.5;
+        self.joules *= 0.5;
+    }
+}
+
 /// One mask per released rigid component in pre-cut physical slot order.
 /// Keep the union in permanent pad IDs for pruning future stage layouts.
 pub(crate) struct Release {
     masks: [u64; MAX_PARTS],
     count: u8,
     lost: u64,
+    /// A member divided between the retained and outgoing components.
+    pub shared: u64,
     /// Current energy stored on the edges that opened. A cut removes
     /// this energy once, without applying a second separation impulse.
     pub energy: f64,
@@ -1320,6 +1346,7 @@ impl Release {
             masks: [0; MAX_PARTS],
             count: 0,
             lost: 0,
+            shared: 0,
             energy: 0.,
         };
         // Connectivity is undirected. Remove *all* opening seams first,
@@ -1410,6 +1437,97 @@ impl Structure {
         let mut cuts = Release::partition(from, &self.history, |j| self.damage[j.id] >= 1.);
         cuts.energy += from.unseat(&self.pose, cuts.components());
         cuts
+    }
+
+    /// An axial seam and the adjacent wall are competing failure
+    /// sections of the same beam. If a wall fails first, give both
+    /// components a share of that member and keep its end fitting.
+    pub fn split_wall(
+        &mut self,
+        row: usize,
+        cuts: &mut Release,
+        parts: &[Instance],
+        whole: impl Fn(usize) -> bool,
+    ) -> Option<Tear> {
+        if cuts.count != 1 {
+            return None;
+        }
+        let stack = &self.stacks[row];
+        let (j, load) = {
+            let mut failures = stack
+                .joints
+                .iter()
+                .zip(self.reactions(row))
+                .filter(|(_, load)| load.damage >= 1.);
+            let (&j, load) = failures.next()?;
+            if !j.continuous
+                || load.weld
+                || load.wall_ratio <= load.fitting_ratio
+                || failures.next().is_some()
+            {
+                return None;
+            }
+            (j, load)
+        };
+        let [a, b] = load.slots;
+        let bending = |slot: usize| {
+            let moment = load.torque + (j.socket - stack.members[slot].center).cross(load.force);
+            moment.dot(moment)
+        };
+        let slot = if bending(a) >= bending(b) { a } else { b };
+        let member = stack.members[slot];
+        let tank = parts[slot];
+        let spec = tank.part.spec();
+        if !tank.part.tank()
+            || !spec.model.is_empty()
+            || spec.crush_depth <= 0.
+            || !whole(member.id)
+        {
+            return None;
+        }
+        let axis = vector(tank.transform().direction([0., 1., 0.])).normalized();
+        let toward = (j.socket - member.center).dot(axis);
+        // A second attachment on this side would have to cross the
+        // partition too. Never duplicate its feed or bypass a weld.
+        if toward.abs() < 0.25 * f64::from(spec.height)
+            || stack.joints.iter().any(|k| {
+                k.id != j.id
+                    && (k.child == slot || k.parent == slot)
+                    && (k.socket - member.center).dot(axis) * toward >= 0.
+            })
+        {
+            return None;
+        }
+        let bit = 1u64 << slot;
+        let fore = (cuts.masks[0] & bit != 0) == (toward > 0.);
+        cuts.masks[0] |= bit;
+        cuts.shared = bit;
+        cuts.lost &= !(1 << member.id);
+
+        // The material across the original socket is still continuous.
+        // Seat it at this pose and spend its old spring energy in the
+        // tear, so the same deformation cannot break it on the next tick.
+        let at = |i: usize| {
+            let m = stack.members[i];
+            self.pose[m.id].shifted(j.socket - m.center)
+        };
+        let pose = at(b) - at(a);
+        let h = &mut self.history[j.id];
+        h.seam = pose;
+        h.wall = Deflection::default();
+        h.elastic = 0.;
+        self.damage[j.id] = 0.;
+        for stack in std::sync::Arc::make_mut(&mut self.stacks) {
+            if let Some(seam) = stack.joints.iter_mut().find(|k| k.id == j.id) {
+                seam.reseated = true;
+            }
+        }
+        self.set_dry_mass(member.id, 0.5 * member.dry);
+        Some(Tear {
+            slot,
+            id: member.id,
+            fore,
+        })
     }
 
     /// A failed mount may still be held by extra seams. Split fuel

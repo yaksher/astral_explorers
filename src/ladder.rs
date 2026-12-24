@@ -27,6 +27,7 @@ fn ladder() -> Stack {
             id,
             reversed: false,
             continuous: false,
+            reseated: false,
             child,
             parent,
             part: Part::Tank,

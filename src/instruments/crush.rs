@@ -30,7 +30,8 @@ impl Overlays {
             if *fold == flight::PartCrush::default() {
                 continue;
             }
-            let depth = fold.axial.max(2. * fold.radial());
+            let height = group.instances[i].part.spec().height;
+            let depth = fold.shortening(height).max(2. * fold.radial());
             if mask == 0 || depth > largest {
                 largest = depth;
                 worst = i;
@@ -102,7 +103,11 @@ impl Overlays {
         }
         well(g, rect(x - 4., y + 33., 240., 39.));
         for (dx, heading, depth) in [
-            (32., "SHORTER", fold.axial),
+            (
+                32.,
+                "SHORTER",
+                fold.shortening(group.instances[slot].part.spec().height),
+            ),
             (111., "NARROWER", 2. * fold.radial()),
         ] {
             g.center(x + dx, y + 36., 10., SILVER, BOLD, heading);
@@ -122,6 +127,11 @@ impl Overlays {
             }
         }
         let cx = x + 194.;
+        if fold.section != flight::TankSection::Whole {
+            g.center(cx, y + 36., 10., SILVER, BOLD, "WALL");
+            g.center(cx, y + 51., 13., RED, BOLD, "TORN");
+            return;
+        }
         let heading = if folded > 0 && bent > 0 {
             "FOLD / BEND"
         } else {

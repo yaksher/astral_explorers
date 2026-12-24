@@ -1,7 +1,7 @@
 //! Retained, local-space vehicle mesh. All dimensions are in metres.
 use astral_explorers::craft::{Instance, Profile};
-use astral_explorers::flight::PartCrush;
 use astral_explorers::flight::gear::{FOLDED_DEPTH, FOLDED_RADIUS, HINGE_DEPTH, HINGE_RADIUS};
+use astral_explorers::flight::{PartCrush, TankSection};
 use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, PI, TAU};
 #[path = "imported_mesh.rs"]
 mod imported;
@@ -519,11 +519,101 @@ impl Builder<'_> {
         }
     }
 
+    // A torn tank retains one end fitting. Both halves use the same
+    // jagged profile in tank coordinates, including on detached bodies.
+    fn torn_tank(&mut self, r: f32, h: f32, fore: bool, banded: bool) {
+        let mid = 0.5 * h;
+        let sign = if fore { 1. } else { -1. };
+        let end = if fore { 0. } else { h };
+        let shoulder = end + sign * 0.32 * mid;
+        let lip = mid - sign * 0.3 * mid;
+        if fore {
+            self.lathe(&[
+                (0., 0., IRON),
+                (0., r - 0.07, STEEL),
+                (0.08, r, IRON),
+                (0.15, r, PANEL),
+                (0.25, r, GOLD),
+                (shoulder, r, HULL),
+                (lip, r, 0),
+            ]);
+        } else {
+            self.lathe(&[
+                (lip, r, PANEL),
+                (shoulder, r, if banded { INK } else { IRON }),
+                (h - 0.22, r, STEEL),
+                (h - 0.12, r, IRON),
+                (h - 0.05, r, INK),
+                (h, r - 0.05, INK),
+                (h, 0., 0),
+            ]);
+        }
+        // Fold a narrow rim back into the exposed shell. The dark
+        // bulkhead behind it obscures the inside of the intact collar.
+        let sides = self.sides;
+        let column = |i: u32| {
+            let a = TAU * i as f32 / sides as f32;
+            let (wave, side) = (a * 3. + r).sin_cos();
+            let (tear, kink) = (a * 9. - r + 1.6 * wave).sin_cos();
+            let buckle = (a * 2. - 1.1).sin();
+            let d = mid + mid * (0.054 * wave + 0.036 * tear + 0.043 * buckle);
+            let edge = r * (0.86 + 0.075 * side + 0.065 * kink);
+            [
+                at(a, lip, r),
+                at(
+                    a,
+                    mid - sign * mid * (0.20 + 0.045 * kink),
+                    r * (0.91 - 0.07 * wave),
+                ),
+                at(a, d, edge),
+                at(a, d - sign * 0.02, edge - 0.055),
+                at(a, mid - sign * mid * 0.34, r * 0.68),
+                at(a, mid - sign * mid * 0.37, r * 0.60),
+            ]
+        };
+        let mut left = column(0);
+        for i in 1..=sides {
+            let right = column(i % sides);
+            for (j, color) in [PANEL, STEEL, HULL, IRON, INK].into_iter().enumerate() {
+                let mut panel = [left[j], left[j + 1], right[j + 1], right[j]];
+                if !fore {
+                    panel.reverse();
+                }
+                self.face(panel, color);
+            }
+            left = right;
+        }
+        let d = mid - sign * mid * 0.37;
+        self.lathe(&[
+            (d, if fore { r * 0.60 } else { 0. }, BLACK),
+            (d, if fore { 0. } else { r * 0.60 }, 0),
+        ]);
+        for a in [-0.96, PI - 0.96] {
+            self.tube(
+                at(a, end + sign * 0.2, r + 0.04),
+                at(a, lip, r + 0.04),
+                0.045,
+                STEEL,
+            );
+            self.tube(
+                at(a, lip, r + 0.04),
+                at(a + 0.11 * sign, mid - 0.1 * sign, r + 0.035),
+                0.042,
+                IRON,
+            );
+            self.block(a, shoulder, r + 0.04, [0.155, 0.10, 0.117], IRON);
+        }
+    }
+
     fn tank(&mut self, r: f32, h: f32, banded: bool, fold: PartCrush) {
         let crush = fold.axial;
         let inset = fold.radial();
         self.origin = [fold.inset[0], 0., fold.inset[1]];
         let r = r - inset;
+        if fold.section != TankSection::Whole {
+            self.torn_tank(r, h, fold.section == TankSection::Fore, banded);
+            return;
+        }
         let inward = if inset > 0. {
             fold.inset.map(|x| x / inset)
         } else {

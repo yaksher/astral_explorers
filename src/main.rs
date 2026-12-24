@@ -316,6 +316,7 @@ fn main() -> Result<(), &'static str> {
                     | "crash"
                     | "crumple"
                     | "broadside"
+                    | "tear"
                     | "nose"
                     | "scrape"
                     | "splash"
@@ -326,7 +327,7 @@ fn main() -> Result<(), &'static str> {
                     | "program"
             ) {
                 return Err(
-                    "Unknown view. Use center, center-fleet, tracking, bay, pad, boarding, eva, flight, chute, entry, crash, crumple, broadside, nose, scrape, splash, orbit, jets, rendezvous, slide, program, track, map, recording, timeline or saved-flight",
+                    "Unknown view. Use center, center-fleet, tracking, bay, pad, boarding, eva, flight, chute, entry, crash, crumple, broadside, tear, nose, scrape, splash, orbit, jets, rendezvous, slide, program, track, map, recording, timeline or saved-flight",
                 );
             }
             if mode == "bay"
@@ -381,11 +382,11 @@ fn main() -> Result<(), &'static str> {
             }
             let drop_test = matches!(
                 mode.as_str(),
-                "crash" | "crumple" | "broadside" | "nose" | "scrape"
+                "crash" | "crumple" | "broadside" | "tear" | "nose" | "scrape"
             );
             if drop_test || matches!(mode.as_str(), "chute" | "entry" | "splash") {
                 let craft = astral_explorers::craft::Craft::decode(
-                    if matches!(mode.as_str(), "crumple" | "broadside" | "nose") {
+                    if matches!(mode.as_str(), "crumple" | "broadside" | "tear" | "nose") {
                         "KSP7 0 AaBaCaDaEaIaFaHa"
                     } else if drop_test {
                         "KSP7 0 AaBa"
@@ -519,12 +520,18 @@ fn main() -> Result<(), &'static str> {
                     } else if mode == "program" {
                         let file = args.next().ok_or("Expected a pilot file path")?;
                         m.capture_program(std::path::Path::new(&file));
-                    } else if !matches!(mode.as_str(), "splash" | "orbit" | "broadside" | "nose") {
+                    } else if !matches!(
+                        mode.as_str(),
+                        "splash" | "orbit" | "broadside" | "tear" | "nose"
+                    ) {
                         m.run.sim.launch();
                     }
                     if mode == "nose" {
                         m.run.sim.nose_test();
                         m.camera.set_view("auto", 1.15)?;
+                    } else if mode == "tear" {
+                        m.run.sim.tear_test();
+                        m.camera.set_view("auto", 1.85)?;
                     } else if mode == "broadside" {
                         m.run.sim.broadside_test();
                         m.camera.set_view("auto", 1.86)?;
@@ -554,6 +561,7 @@ fn main() -> Result<(), &'static str> {
                             "crash" | "scrape" => 0.2,
                             "crumple" => 0.35,
                             "broadside" => 10.,
+                            "tear" => 0.5,
                             "nose" => 0.22,
                             "splash" => 5.,
                             "map" if pair_map => 1.,
@@ -591,6 +599,7 @@ fn main() -> Result<(), &'static str> {
                         | "crash"
                         | "crumple"
                         | "broadside"
+                        | "tear"
                         | "nose"
                         | "scrape"
                         | "map"
@@ -771,7 +780,7 @@ fn main() -> Result<(), &'static str> {
         }
         _ => {
             eprintln!(
-                "Usage: astral-explorers [--mission | --replay-frame FRAME.kfr PATH | --capture PATH [center|center-fleet|tracking|bay [--category NAME|--orbits|--welds|--loads|--wind|--jets]|recording FILE [--tick N] [--map] [--save-flight DIR]|saved-flight DIR|timeline FILE TICK TRACE.csv [--map]|pad|boarding|eva|flight|entry|crash|crumple|broadside|nose|scrape|splash|orbit BODY|jets|slide|program FILE|rendezvous [--impact|--formation]|map [--rendezvous [--impact|--formation]]] [SECONDS] [MAP_AZIMUTH TILT ZOOM [X Y [--right-click]] | --camera MODE ZOOM] [--right-click X Y] [--menu] [--ground] [--loads] [--aero] [--node MET PROGRADE NORMAL RADIAL]... [--focus-node | --focus-body BODY|system]]"
+                "Usage: astral-explorers [--mission | --replay-frame FRAME.kfr PATH | --capture PATH [center|center-fleet|tracking|bay [--category NAME|--orbits|--welds|--loads|--wind|--jets]|recording FILE [--tick N] [--map] [--save-flight DIR]|saved-flight DIR|timeline FILE TICK TRACE.csv [--map]|pad|boarding|eva|flight|entry|crash|crumple|broadside|tear|nose|scrape|splash|orbit BODY|jets|slide|program FILE|rendezvous [--impact|--formation]|map [--rendezvous [--impact|--formation]]] [SECONDS] [MAP_AZIMUTH TILT ZOOM [X Y [--right-click]] | --camera MODE ZOOM] [--right-click X Y] [--menu] [--ground] [--loads] [--aero] [--node MET PROGRADE NORMAL RADIAL]... [--focus-node | --focus-body BODY|system]]"
             );
             std::process::exit(2)
         }

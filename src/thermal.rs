@@ -157,7 +157,12 @@ impl PartHeat {
 }
 
 impl Network {
-    fn bake(parts: &[Instance], structure: Option<&Structure>, row: usize) -> Self {
+    fn bake(
+        parts: &[Instance],
+        structure: Option<&Structure>,
+        row: usize,
+        whole: impl Fn(usize) -> bool,
+    ) -> Self {
         // The central root always has ordinal zero. After a cut into
         // debris the new structure numbers its members in compact order.
         let mut ids = [0; MAX_PARTS];
@@ -181,10 +186,12 @@ impl Network {
             let width = f64::from(spec.width);
             let top = i == 0 || parts[i - 1].column != v.column;
             let ends = u8::from(top) + u8::from(v.exposed);
-            let area = PI * width * (f64::from(spec.height) + f64::from(ends) * width * 0.25);
+            let share = if whole(ids[i]) { 1. } else { 0.5 };
+            let area =
+                PI * width * (share * f64::from(spec.height) + f64::from(ends) * width * 0.25);
             stores.push(Store {
                 id: ids[i],
-                dry_capacity: spec.dry * 850.,
+                dry_capacity: share * spec.dry * 850.,
                 area,
                 limit: spec.heat_limit,
             });
@@ -201,20 +208,24 @@ impl Thermal {
         }
     }
 
-    fn networks(report: &Report, structure: &Structure) -> std::sync::Arc<Vec<Network>> {
+    fn networks(
+        report: &Report,
+        structure: &Structure,
+        whole: impl Fn(usize) -> bool,
+    ) -> std::sync::Arc<Vec<Network>> {
         std::sync::Arc::new(
             report
                 .groups
                 .iter()
                 .enumerate()
-                .map(|(r, g)| Network::bake(&g.instances, Some(structure), r))
+                .map(|(r, g)| Network::bake(&g.instances, Some(structure), r, &whole))
                 .collect(),
         )
     }
 
     pub fn new(report: &Report, structure: &Structure) -> Self {
         Self {
-            stacks: Self::networks(report, structure),
+            stacks: Self::networks(report, structure, |_| true),
             cells: vec![PartHeat::default(); report.instances().len()],
             failed: 0,
             quiet: true,
@@ -222,8 +233,13 @@ impl Thermal {
         }
     }
 
-    pub fn rebuild(&mut self, report: &Report, structure: &Structure) {
-        self.stacks = Self::networks(report, structure);
+    pub fn rebuild(
+        &mut self,
+        report: &Report,
+        structure: &Structure,
+        whole: impl Fn(usize) -> bool,
+    ) {
+        self.stacks = Self::networks(report, structure, whole);
     }
 
     pub fn remove_stage(&mut self, row: usize) {
@@ -238,6 +254,7 @@ impl Thermal {
         structure: Option<&Structure>,
         mut mask: u64,
         ordinal: impl Fn(usize) -> usize,
+        whole: impl Fn(usize) -> bool,
     ) -> Self {
         let mut cells = Vec::with_capacity(parts.len());
         let mut light = Vec::new();
@@ -260,7 +277,7 @@ impl Thermal {
         debug_assert_eq!(cells.len(), parts.len());
         let quiet = cells.iter().all(|p| (p.kelvin - EQUILIBRIUM).abs() < 0.001);
         Self {
-            stacks: std::sync::Arc::new(vec![Network::bake(parts, structure, 0)]),
+            stacks: std::sync::Arc::new(vec![Network::bake(parts, structure, 0, whole)]),
             cells,
             failed,
             quiet,

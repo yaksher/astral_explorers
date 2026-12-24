@@ -149,7 +149,7 @@ struct Parent<'a> {
 impl Debris {
     // Mask bits refer to the physical slots *before* the cut. A logical
     // part index alone would merge copies on different radial columns.
-    fn split(f: &Flight, mut before: Properties, mask: u64) -> Self {
+    fn split(f: &Flight, mut before: Properties, mask: u64, shared: u64) -> Self {
         let row = f.physical_row();
         let (parent, center) = f.geometry(before);
         let (instances, source) = if f.status == Status::Pad {
@@ -181,21 +181,21 @@ impl Debris {
             pos: f.pos,
             vel: f.vel,
         };
-        Self::assemble(&parent, mask, feed)
+        Self::assemble(&parent, mask, feed, shared)
     }
 
     /// Build one intact, unfired assembly in a free inertial pose.
     pub(super) fn unfired(f: &Flight, basis: rotation::Basis) -> Self {
         debug_assert_eq!(f.status, Status::Pad);
         let mask = u64::MAX >> (MAX_PARTS - f.layout.instances().len());
-        let mut piece = Self::split(f, f.airframe.properties(&f.stages), mask);
+        let mut piece = Self::split(f, f.airframe.properties(&f.stages), mask, 0);
         piece.attitude.basis = basis;
         piece.attitude.momentum = Vec3::ZERO;
         debug_assert_eq!(piece.feed.thrust, 0.);
         piece
     }
 
-    fn assemble(p: &Parent<'_>, mask: u64, feed: ReleasedFeed) -> Self {
+    fn assemble(p: &Parent<'_>, mask: u64, feed: ReleasedFeed, shared: u64) -> Self {
         let count = mask.count_ones() as usize;
         let mut instances = Vec::with_capacity(count);
         let mut loss = Vec::with_capacity(count);
@@ -217,7 +217,7 @@ impl Debris {
         }
         let mut airframe = Airframe::fragment(&instances);
         let mut hull = Hull::new(&instances);
-        let crush = p.crush.fragment(p.hull, mask);
+        let crush = p.crush.fragment(p.hull, mask, shared);
         let frame = (count > 1).then(|| {
             let mut structure = p.structure.component(p.row, mask);
             for (slot, parent, id) in structure.attachments(0) {
@@ -268,6 +268,7 @@ impl Debris {
             frame.as_ref().map(|f| &f.structure),
             mask,
             |i| p.hull.id(i),
+            |id| crush.whole(id),
         );
         let mut piece = Self {
             thermal,
@@ -342,8 +343,8 @@ impl Debris {
     // Keep the first member's stable body ID. Append the other connected
     // components only after *all* bodies have reached the same epoch.
     fn fracture(&mut self, others: &mut Vec<Debris>) -> f64 {
-        let frame = self.frame.as_ref().unwrap();
-        let cuts = frame.structure.failed_release(0);
+        let frame = self.frame.as_mut().unwrap();
+        let mut cuts = frame.structure.failed_release(0);
         self.feedback.fractures(
             self.time,
             State {
@@ -355,6 +356,15 @@ impl Debris {
             false,
             frame.structure.reactions(0),
         );
+        if let Some(t) = frame
+            .structure
+            .split_wall(0, &mut cuts, &self.instances, |id| self.crush.whole(id))
+        {
+            self.crush.divide(t.id, t.fore);
+            self.loss[t.id] = 1.;
+            self.feed.divide(t.slot);
+            frame.pending[t.slot].halve();
+        }
         if let Some(paths) = frame.structure.feed_paths(0) {
             self.feed.restrict(paths);
         }
@@ -384,7 +394,7 @@ impl Debris {
         others.reserve(cuts.components().len());
         for &mask in cuts.components() {
             keep &= !mask;
-            let mut piece = Self::assemble(&p, mask, self.feed.subset(mask));
+            let mut piece = Self::assemble(&p, mask, self.feed.subset(mask), cuts.shared);
             let extra = frame
                 .structure
                 .carried(0, &inventory.loads, p.props.center, mask);
@@ -393,7 +403,8 @@ impl Debris {
             retained.angular = retained.angular - extra.angular;
             others.push(piece);
         }
-        let mut survivor = Self::assemble(&p, keep, self.feed.subset(keep));
+        keep |= cuts.shared;
+        let mut survivor = Self::assemble(&p, keep, self.feed.subset(keep), 0);
         survivor.born_at = self.born_at;
         survivor.feedback = std::mem::take(&mut self.feedback);
         survivor.receive(p.props.center, retained);
@@ -1227,6 +1238,7 @@ impl Flight {
             self,
             self.airframe.properties(&self.stages),
             u64::MAX >> (MAX_PARTS - count),
+            0,
         );
         piece.pos = self.pos;
         piece.vel = self.vel;
@@ -1303,7 +1315,7 @@ impl Flight {
         self.debris.reserve(cuts.components().len());
         let mut retained = Momentum::default();
         for &mask in cuts.components() {
-            let mut piece = Debris::split(self, before, mask);
+            let mut piece = Debris::split(self, before, mask, cuts.shared);
             if self.structure.vibrating() && !self.grounded() {
                 let row = self.stages.len() - 1;
                 let extra =
@@ -1324,7 +1336,7 @@ impl Flight {
 #[cfg(test)]
 pub(super) fn release_whole(f: &Flight) -> Debris {
     let mask = (1 << f.layout.instances().len()) - 1;
-    Debris::split(f, f.airframe.properties(&f.stages), mask)
+    Debris::split(f, f.airframe.properties(&f.stages), mask, 0)
 }
 
 #[test]

@@ -16,9 +16,9 @@ use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, TAU};
 
 #[path = "crumple.rs"]
 mod crumple;
-pub use crumple::PartCrush;
 use crumple::Yield;
 pub(super) use crumple::{Blow, Crush, Fin, FoldTrial, HitTarget};
+pub use crumple::{PartCrush, TankSection};
 
 // Include coplanar contacts across a foot, even on the smaller primary.
 pub(super) const SKIN: f64 = 0.00018;
@@ -896,6 +896,7 @@ impl Hull {
                 }
                 if fold.inset != [0.; 2]
                     || fold.axial > 0.
+                    || fold.section != TankSection::Whole
                     || fold.fins != [0; 4] && f.kind.spec().fins
                 {
                     air.reshape(row, i, f.kind, fold);
@@ -941,7 +942,20 @@ impl Hull {
                         f64::from(frame.kind.spec().width * 0.5 - new.radial()),
                     )
                 });
-                (depth, side)
+                // Rebuilds start from the full shell. An existing section
+                // may dent again but never shortens axially a second time.
+                let (tip, base) = if old.section == new.section {
+                    (0., depth)
+                } else {
+                    debug_assert_eq!(old.section, TankSection::Whole);
+                    let trim = new.cut_depth(frame.kind);
+                    if new.section == TankSection::Fore {
+                        (0., depth + trim)
+                    } else {
+                        (trim, depth)
+                    }
+                };
+                (tip, base, side)
             };
             let retract = |slot: usize, fin: Fin| {
                 let old = shape.folds.get(slot).copied().unwrap_or_default();
@@ -961,7 +975,10 @@ impl Hull {
                     let (lost, slide) = retract(solid.slot, fin);
                     solid.piece.fold_fin(lost, slide);
                 } else if folded && (solid.end != End::Fixed || frame.wall()) {
-                    let (amount, side) = delta(solid.slot, frame);
+                    let (tip, amount, side) = delta(solid.slot, frame);
+                    if tip > 0. {
+                        solid.piece.crush_cap(tip, 0.);
+                    }
                     let shorten = amount > 0. && solid.end != End::Fixed;
                     if shorten {
                         match solid.end {
@@ -979,7 +996,7 @@ impl Hull {
                             solid.piece.narrow(shift, radius);
                         }
                     }
-                    if solid.end != End::Bell && (shorten || side.is_some()) {
+                    if solid.end != End::Bell && (shorten || tip > 0. || side.is_some()) {
                         // Sealed sections and cells are baked in the same
                         // order. Update every taper, skipping open bells.
                         while shape.cells[next_cell].0 < solid.slot {
@@ -1007,7 +1024,10 @@ impl Hull {
                     let (lost, slide) = retract(site.part, fin);
                     site.at = site.at - fin.axis(frame) * (lost + slide);
                 } else if folded && (site.moving_end || frame.wall()) {
-                    let (depth, side) = delta(site.part, frame);
+                    let (tip, depth, side) = delta(site.part, frame);
+                    if tip > 0. && !site.moving_end {
+                        site.at = site.at - frame.axis * tip;
+                    }
                     if site.moving_end {
                         site.at = site.at + frame.end_axis() * depth;
                         if frame.nose {
@@ -2110,7 +2130,7 @@ mod tests {
         assert_eq!(fold, end.fold(&single, 0.));
         assert!(matches!(fold.fins, [0, 0, 0, 60..=68]));
 
-        let mut piece = many.fragment(&hull, 1 << 1);
+        let mut piece = many.fragment(&hull, 1 << 1, 0);
         let cut = Frame { id: 0, ..end };
         let (work, changed) = piece.bend_fin(cut, fin, capacity);
         assert!(changed && (work / capacity - 0.75).abs() < 1e-12);

@@ -115,6 +115,16 @@ impl Site {
         self.spec.burst_energy
     }
 
+    // Each half retains exactly half the fuel until the ordinary
+    // rupture pass consumes or vents it. Never feed another engine.
+    fn divide(&mut self, tank: &mut [f64; 3]) {
+        self.dry *= 0.5;
+        for kg in tank {
+            *kg *= 0.5;
+        }
+        self.damage(100);
+    }
+
     fn damage(&mut self, loss: u8) {
         if loss == 100 {
             self.isolate(self.loss < 35);
@@ -320,6 +330,11 @@ impl ReleasedFeed {
         &mut self.lines[slot].site.incoming_leak
     }
 
+    pub fn divide(&mut self, slot: usize) {
+        let line = &mut self.lines[slot];
+        line.site.divide(&mut line.tank);
+    }
+
     pub fn subset(&self, mut slots: u64) -> Self {
         let mut lines = Vec::with_capacity(slots.count_ones() as usize);
         while slots != 0 {
@@ -442,6 +457,10 @@ impl Interval {
 }
 
 impl Routing {
+    pub(crate) fn divide(&mut self, id: usize) {
+        self.sites[id].divide(&mut self.tanks[id]);
+    }
+
     pub(crate) fn set_dry_mass(&mut self, id: usize, kg: f64) {
         self.sites[id].dry = kg;
     }
