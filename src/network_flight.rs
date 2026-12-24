@@ -290,7 +290,7 @@ impl Mission {
     }
 
     pub(super) fn lan_panel(g: &Canvas) -> Rect {
-        rect(265., 4., (g.w * 0.5 - 440.).min(160.), 74.)
+        rect(265., 4., (g.w * 0.5 - 440.).min(160.), 92.)
     }
 
     pub(super) fn next_ship(&mut self) {
@@ -319,7 +319,7 @@ impl Mission {
             MONO,
             format_args!("{} ONLINE", b.active.count_ones()),
         );
-        if let Some(id) = b.target {
+        if let (Some(id), Some(ship)) = (b.target, b.target_ship) {
             if key(
                 g,
                 rect(r.x + 5., r.y + 40., r.w - 10., 28.),
@@ -328,6 +328,22 @@ impl Mission {
             ) {
                 self.next_ship();
             }
+            let bit = 1 << id;
+            let (status, color) = if b.active & bit == 0 {
+                ("OFFLINE", MUTED)
+            } else if b.piloting & bit == 0 {
+                ("IN BAY", GOLD)
+            } else {
+                ("PILOTING", BLUE)
+            };
+            g.center(
+                r.cx(),
+                r.y + 73.,
+                11.,
+                color,
+                BOLD,
+                format_args!("Ship {}   {status}", ship + 1),
+            );
         } else {
             g.center(r.cx(), r.y + 48., 11., GOLD, BOLD, "HOSTING");
         }
@@ -537,6 +553,71 @@ mod tests {
         wait(&mut guest, |b| b.active == 3);
         assert_eq!(guest.lan_ships().len(), 3);
         assert!(guest.lan_ships()[1].active);
+    }
+
+    #[test]
+    #[ignore = "opens loopback TCP sockets"]
+    fn t10_desktop_target_ship_and_station_status_follow_the_live_session() {
+        let address = TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap();
+        let editor = Editor::default();
+        let mut c = Connection {
+            address,
+            site: Site::Orbit,
+            guest: None,
+        };
+        let mut host = Mission::network(&editor, c).unwrap();
+        wait(&mut host, |b| b.active == 1);
+        shows(&mut host, "HOSTING");
+
+        c.guest = Some(Ticket::new().unwrap());
+        let mut guest = Mission::network(&editor, c).unwrap();
+        wait(&mut guest, |b| b.active == 3);
+        wait(&mut host, |b| b.target_ship == Some(1) && b.piloting == 3);
+        shows(&mut host, "TGT  P2");
+        shows(&mut host, "Ship 2   PILOTING");
+
+        guest.set_menu(true);
+        assert_eq!(request(&mut guest, Input::Return), Ok(false));
+        wait(&mut host, |b| b.active == 3 && b.piloting == 1);
+        shows(&mut host, "Ship 2   IN BAY");
+        assert_eq!(
+            request(&mut guest, Input::Launch(Box::default(), Site::Apron)),
+            Ok(true)
+        );
+        wait(&mut host, |b| b.target_ship == Some(2) && b.piloting == 3);
+        shows(&mut host, "Ship 3   PILOTING");
+
+        drop(guest);
+        wait(&mut host, |b| b.active == 1);
+        shows(&mut host, "TGT  P2");
+        shows(&mut host, "Ship 3   OFFLINE");
+        let mut guest = Mission::network(&editor, c).unwrap();
+        wait(&mut guest, |b| b.active == 3);
+        wait(&mut host, |b| b.target_ship == Some(2) && b.piloting == 3);
+        shows(&mut host, "Ship 3   PILOTING");
+
+        // Key 5 still cycles to the next pilot, with the station's actual
+        // ship serial (not its pilot ID or the old target ship number).
+        c.guest = Some(Ticket::new().unwrap());
+        let mut third = Mission::network(&editor, c).unwrap();
+        wait(&mut third, |b| b.active == 7);
+        wait(&mut host, |b| b.active == 7);
+        let mut input = platform::test_input();
+        input.hits[b'5' as usize] = 1;
+        let mut frame = platform::Frame::default();
+        let mut canvas = Canvas::new(&mut frame, &input);
+        assert!(matches!(
+            host.draw(&mut canvas, 0., &mut None, &mut CloudQuality::default()),
+            Action::Stay
+        ));
+        wait(&mut host, |b| {
+            b.target == Some(2) && b.target_ship == Some(3)
+        });
+        shows(&mut host, "TGT  P3");
+        shows(&mut host, "Ship 4   PILOTING");
     }
 
     #[test]
