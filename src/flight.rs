@@ -2012,6 +2012,11 @@ impl Flight {
         &self.contacts.starts
     }
 
+    /// Whether a coupled vehicle contact is still accumulating impulse.
+    pub fn compression_active(&self) -> bool {
+        self.compression.is_some()
+    }
+
     /// Retained debris can still be falling after its parent is removed.
     pub(crate) fn waiting_on_pad(&self) -> bool {
         self.status == Status::Pad && self.companions.is_empty() && self.debris.is_empty()

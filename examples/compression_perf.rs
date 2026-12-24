@@ -77,7 +77,7 @@ fn replay(f: &mut Flight, samples: usize, now: impl Fn() -> u64) -> Run {
         result.steps += work.coupled_steps;
         result.force = result.force.max(work.coupled_peak_force);
         result.ratio = result.ratio.max(work.coupled_peak_ratio);
-        if f.physics_warp_limit().0 > 1. {
+        if !f.compression_active() {
             let hit = f.last_collision.unwrap();
             assert_eq!(hit.time, touch);
             assert!(result.steps > 0 && f.relative_motion().unwrap().closing < 0.);
@@ -91,6 +91,19 @@ fn replay(f: &mut Flight, samples: usize, now: impl Fn() -> u64) -> Run {
 
 fn stack(n: usize) -> Craft {
     Craft::decode(&format!("KSP7 0 Aa{}Da", "Ba".repeat(n - 2))).unwrap()
+}
+
+#[test]
+fn replay_waits_for_rebound_during_physics_warp() {
+    let craft = stack(3);
+    let mut f = Flight::try_new(&craft).unwrap();
+    f.rendezvous_test(&craft, Approach::Closing).unwrap();
+    f.pos.x += 23.;
+    f.time_warp_to(100., 10.);
+    assert!(f.compression_active());
+    let run = replay(&mut f, 512, || 0);
+    assert!(!f.compression_active());
+    assert!(run.steps > 1 && run.impulse > 0.);
 }
 
 fn main() -> Result<(), &'static str> {
@@ -144,6 +157,7 @@ fn main() -> Result<(), &'static str> {
                     pilot.count(),
                     target.count()
                 );
+                assert!(scene.compression_active());
                 let mut f = scene.clone();
                 let reference = replay(&mut f, 512, || 0);
                 f.clone_from(&scene);
