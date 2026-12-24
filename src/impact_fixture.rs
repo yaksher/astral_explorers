@@ -269,6 +269,43 @@ fn t05_two_impacts_in_one_step_keep_the_remaining_time() {
     }
 }
 
+#[test]
+fn t05_cart_patch_order() {
+    for cached in [[0., 0.], [0.75, 0.1], [1.2, 0.1]] {
+        for reverse in [false, true] {
+            let mut motion = [mover(0.5, 1.), mover(0.5, 0.)];
+            let mut rows = [centered(0, 1), centered(0, 1)];
+            for ((c, y), push) in rows.iter_mut().zip([-0.25, 0.25]).zip(cached) {
+                c.hit.arm_a.y = y;
+                c.hit.arm_b.y = y;
+                c.prepare(Vec3::X, &motion, HARDWARE);
+                c.push = push;
+            }
+            if reverse {
+                rows.reverse();
+            }
+            for c in &rows {
+                c.apply(&mut motion, c.impulse());
+            }
+            solve(&mut rows, &mut motion, 16, &mut Vec::new());
+            let label = format!("cached={cached:?}, reverse={reverse}");
+            for m in motion {
+                assert!((m.vel - Vec3::X * 0.5).len() < 1e-12, "{label}");
+            }
+            let momentum = (motion[0].vel + motion[1].vel) * 2.;
+            assert!((momentum - Vec3::X * 2.).len() < 1e-12, "{label}");
+            assert!(
+                (rows.iter().map(|r| r.push).sum::<f64>() - 1.).abs() < 1e-12,
+                "{label}"
+            );
+            assert!(
+                (rows.iter().map(|r| r.loss).sum::<f64>() - 0.5).abs() < 1e-12,
+                "{label}"
+            );
+        }
+    }
+}
+
 fn centered(a: usize, b: usize) -> Constraint {
     Constraint::new(
         [a, b],
