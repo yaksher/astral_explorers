@@ -2277,6 +2277,7 @@ impl Flight {
                 .map(|index| old.body.time_warp_altitudes()[index])
                 .filter(|&altitude| altitude > 0.);
             let cap = if transient
+                || self.ground.crush.forming()
                 || self.gear.requested()
                 || torque != Vec3::ZERO
                 || force > 0.

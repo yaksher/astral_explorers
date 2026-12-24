@@ -584,13 +584,13 @@ mod tests {
     #[test]
     fn inspect_each_crushed_part_of_the_parked_stack() {
         let mut editor = Editor::default();
-        // Keep the crushed bell and the dented tank on one body. Burning
-        // radial boosters can pull the second dent away from the pilot.
+        // A nose strike compresses two attached parts. The failed engine
+        // at the other end has no axial load and no entry in this panel.
         editor.replace(astral_explorers::craft::Craft::decode("KSP7 0 AaBaDa").unwrap());
         let mut m = Mission::new(&editor).unwrap();
         m.show_loads();
         m.show_aero();
-        m.run.sim.broadside_test();
+        m.run.sim.nose_test();
         assert!(!has(&render(&mut m, test_input()), "NARROWER"));
         for _ in 0..600 {
             m.advance(1. / 60.);
@@ -598,7 +598,15 @@ mod tests {
         m.run.paused = true;
         let now = m.run.sim.time;
         let settled = render(&mut m, test_input());
-        assert!(has(&settled, "Pico") && has(&settled, "550 mm"));
+        let folds = m.run.sim.part_crush();
+        assert_eq!(folds[2].axial, 0.);
+        let mut parts = [("Aster", folds[0].axial), ("T-22", folds[1].axial)];
+        parts.sort_by(|a, b| b.1.total_cmp(&a.1));
+        assert!(parts[1].1 > 0. && parts[0].1 > parts[1].1);
+        let [(first_part, large), (next_part, small)] = parts;
+        let large = format!("{:.0} mm", large * 1000.);
+        let small = format!("{:.0} mm", small * 1000.);
+        assert!(has(&settled, first_part) && has(&settled, &large));
         let next = settled.texts[..settled.active_labels]
             .iter()
             .find(|t| t.text == "NEXT")
@@ -610,9 +618,9 @@ mod tests {
             ..test_input()
         };
         let tank = render(&mut m, click.clone());
-        assert!(has(&tank, "T-22") && has(&tank, "460 mm"));
+        assert!(has(&tank, next_part) && has(&tank, &small));
         let first = render(&mut m, click);
-        assert!(has(&first, "550 mm") && !has(&first, "460 mm"));
+        assert!(has(&first, &large) && !has(&first, &small));
         assert_eq!(m.run.sim.time, now);
     }
 
