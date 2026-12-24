@@ -4,7 +4,7 @@
 use super::*;
 use crate::pilot::WarpBudget;
 use std::{
-    io::{self, Read},
+    io,
     net::{SocketAddr, TcpListener, TcpStream},
     time::{Duration, Instant},
 };
@@ -29,7 +29,30 @@ pub struct Ticket([u8; 16]);
 impl Ticket {
     pub fn new() -> io::Result<Self> {
         let mut bytes = [0; 16];
-        std::fs::File::open("/dev/urandom")?.read_exact(&mut bytes)?;
+        #[cfg(not(windows))]
+        {
+            use std::io::Read;
+            std::fs::File::open("/dev/urandom")?.read_exact(&mut bytes)?;
+        }
+        #[cfg(windows)]
+        {
+            use windows_sys::Win32::Security::Cryptography::{
+                BCRYPT_USE_SYSTEM_PREFERRED_RNG, BCryptGenRandom,
+            };
+            // SAFETY: the system provider takes a null handle and the buffer
+            // is writable for exactly the requested 16 bytes.
+            let status = unsafe {
+                BCryptGenRandom(
+                    std::ptr::null_mut(),
+                    bytes.as_mut_ptr(),
+                    bytes.len() as u32,
+                    BCRYPT_USE_SYSTEM_PREFERRED_RNG,
+                )
+            };
+            if status < 0 {
+                return Err(io::Error::other(format!("BCryptGenRandom: {status:#x}")));
+            }
+        }
         Ok(Self(bytes))
     }
 }

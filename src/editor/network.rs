@@ -122,7 +122,7 @@ impl Editor {
             if setup.join {
                 "HOST IPv4 ADDRESS"
             } else {
-                "THIS MAC'S IPv4 ADDRESS"
+                "LOCAL IPv4 ADDRESS"
             },
         );
         g.right(
@@ -170,7 +170,7 @@ impl Editor {
         let hint = if setup.join {
             "Use the address on the host's flight menu."
         } else if address.starts_with("127.") {
-            "Loopback only. Use a LAN address for other Macs."
+            "Loopback only. Use a LAN address for other pilots."
         } else {
             "Share this address with the other pilots."
         };
@@ -271,6 +271,13 @@ fn t10_lan_setup_preserves_the_edited_stack_and_reconnect_ticket() {
     press(b'/', &[]);
     press(8, &[8]);
     assert!(press(13, &[]).is_none());
+    press(b'P', b"8");
+    let Some(Destination::Network(other_host)) = press(13, &[]) else {
+        panic!("expected a connection for a different host")
+    };
+    assert_eq!(other_host.address, SocketAddr::from(([127, 0, 0, 8], PORT)));
+    assert!(other_host.guest.is_some() && other_host.guest != first.guest);
+    press(b'/', &[]);
     press(27, &[]);
     assert!(!e.network.open);
     assert_eq!(e.craft.encode(), original);

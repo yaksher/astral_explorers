@@ -11,6 +11,7 @@ dependencies = [
  "same-file",
  "serde",
  "toml",
+ "windows-sys",
 ]
 
 [[package]]
