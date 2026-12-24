@@ -11,6 +11,9 @@ use crate::{
 pub use flight_program::Computer;
 use std::time::Duration;
 
+/// Fraction of full throttle per second of manual input.
+pub const THROTTLE_RATE: f64 = 0.63;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WarpMode {
     Physics,
@@ -504,7 +507,7 @@ impl Run {
                 }
             }
             if input.throttle != 0 {
-                let next = self.sim.throttle + f64::from(input.throttle) * (0.63 / 60.);
+                let next = self.sim.throttle + f64::from(input.throttle) * (THROTTLE_RATE / 60.);
                 self.sim.set_throttle(next.clamp(0., 1.));
             }
             if parked && self.sim.status == Status::Flying {

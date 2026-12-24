@@ -72,7 +72,7 @@ In flight, time warp slows as the craft descends through the minimum altitudes b
 | [Astronaut](#fly-with-jedidiah-yakman) | B boards at the hatch. F exits on the ground or coasting in vacuum. N toggles the cabin view. |
 | Fly manually | H toggles the mission pilot. S pitches up and W pitches down. A/D yaw and Q/E roll about the vehicle axes. Steering cancels automatic pointing except in Stability, which holds your new attitude when you release the keys. |
 | Stabilize | T toggles SAS rate damping. With SAS off, releasing the keys leaves the craft spinning until a torque slows it. Click **DATA** at lower right to show turn rate, drag, fin deflections, temperature, joint load and flight computer hints. Heat, high joint load, damage and fin stalls automatically reveal telemetry. |
-| Set thrust | Use Shift/Ctrl to change throttle, or the up/down arrows in flight view. I/K also work on craft built without RCS. Drag the THR gauge, use Z for full thrust or X to cut thrust. |
+| Set thrust | Use Shift to raise throttle and Ctrl to lower it in flight or map view. The up/down arrows also work in flight view. I/K also work on craft built without RCS. Drag the THR gauge, use Z for full thrust or X to cut thrust. |
 | Translate | On craft built with reaction or shared motors, R arms RCS. Hold I/K to move toward the nose/tail, J/L left/right or U/O along the local +Z/−Z axis. Y changes priority. |
 | Stage and land | Space activates the highest numbered stage. Press again to work down to stage 0. G unfolds or retracts the legs. Free travel takes 2.4 seconds. Press again to reverse mid-stroke. |
 | Flight camera | Press V or click the camera mode below the top-right toolbar. Drag with either mouse button to orbit, scroll from close-up to planetary distance and press C to reset to Auto. |
@@ -325,7 +325,7 @@ In **Focus View**, the map panel shows the first future pass at the selected bod
 
 Hover **Ap** or **Pe** on any patch to read altitude and time to passage. Hover a map row to highlight the matching point if the path reaches it. A gold line joins a pair when its orbit has a fixed apsidal line in the selected frame. Perspective preserves this line even when the distances look unequal. Circular orbits have no unique apsidal direction. A patch ending at a burn, impact or gravity transition only shows the extrema reached on that segment.
 
-Right-drag or hold the **arrow keys** to orbit the current focus. You can also left-drag open space. Use the scroll wheel or hold **+** or **−** to zoom. These controls work while paused. On the map the arrows operate only the camera. Hold **Shift** for throttle up, allowing a brief delay for keyboard shortcuts.
+Right-drag or hold the **arrow keys** to orbit the current focus. You can also left-drag open space. Use the scroll wheel or hold **+** or **−** to zoom. These controls work while paused. On the map the arrows operate only the camera. Use **Shift** to raise throttle and **Ctrl** to lower it. A quick Shift tap takes effect on release. The map waits 0.1 seconds for a shortcut such as **Shift+Tab** before applying a held Shift press.
 
 Double-click a world, ship marker or maneuver node to center it. **Tab** cycles through your craft, reachable maneuver nodes, the target craft if present, and the worlds in orbital order. **Shift+Tab** goes back. Cycling past another node keeps the selected burn and steering cue. **Backtick** returns to your ship without resetting the viewing angles. Select **Self** to center your craft or **Trajectory** to fit its flight path.
 

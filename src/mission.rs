@@ -60,8 +60,6 @@ enum Writer {
     Checkpoint(files::Reply),
 }
 
-// In map view a Shift press can start either a throttle hold or a
-// camera shortcut. Never replay a tap after the key has been released.
 #[derive(Default)]
 enum Shift {
     #[default]
@@ -69,28 +67,6 @@ enum Shift {
     Waiting(f32),
     Throttle,
     Modifier,
-}
-
-impl Shift {
-    fn throttle(&mut self, g: &Canvas, map: bool) -> bool {
-        if g.i.keys[platform::SHIFT] == 0 {
-            *self = Self::Released;
-            return false;
-        }
-        if map && [b'\t', b'=', b'+', b'-', b'`'].iter().any(|&k| g.hit(k)) {
-            *self = Self::Modifier;
-        } else if g.i.hits[platform::SHIFT] != 0 {
-            // Release and re-press can land in the same render interval.
-            *self = Self::Released;
-        }
-        *self = match *self {
-            Self::Modifier => Self::Modifier,
-            Self::Released if map => Self::Waiting(0.),
-            Self::Waiting(t) if map && t + g.i.dt < 0.15 => Self::Waiting(t + g.i.dt),
-            _ => Self::Throttle,
-        };
-        matches!(self, Self::Throttle)
-    }
 }
 
 impl physics_worker::Simulation for Session {
@@ -307,6 +283,7 @@ impl Mission {
     }
 
     fn set_menu(&mut self, open: bool) {
+        self.shift = Shift::default();
         self.menu = open;
         self.confirm_reset = false;
         if !open {
@@ -324,6 +301,7 @@ impl Mission {
         self.menu || self.run.paused()
     }
     fn toggle_pause(&mut self) {
+        self.shift = Shift::default();
         self.command(Command::Pause);
     }
     fn warp_selection(&self) -> (WarpMode, usize) {
@@ -436,6 +414,60 @@ impl Mission {
         }
     }
 
+    // Shift also starts map shortcuts. Count the time spent waiting for
+    // a chord so short trims and longer holds use the same throttle rate.
+    fn throttle_keys(&mut self, g: &Canvas) -> (bool, bool) {
+        let up = g.i.keys[platform::SHIFT] != 0;
+        let down = g.i.keys[platform::CONTROL] != 0;
+        if self.view != View::Map || self.paused() || self.run.sim.eva().is_some() {
+            self.shift = if up { Shift::Throttle } else { Shift::Released };
+            return (up, down);
+        }
+
+        let pressed = g.i.hits[platform::SHIFT] != 0;
+        if pressed {
+            self.shift = Shift::Released;
+        }
+        // A shortcut or explicit throttle command takes precedence until
+        // Shift is released. In particular, a pending tap must not undo X.
+        let reserved = g.hit(b'X')
+            || g.hit(b'Z')
+            || [b'\t', b'=', b'+', b'-', b'`']
+                .iter()
+                .any(|&k| g.hit(k) || g.held(k));
+        // A complete tap can arrive between draws. Use one physics tick
+        // when the press was too short to measure.
+        let tick = 1. / 60.;
+        let mut trim_seconds = 0.;
+        self.shift = match self.shift {
+            _ if reserved => Shift::Modifier,
+            Shift::Modifier => Shift::Modifier,
+            _ if down => Shift::Throttle,
+            Shift::Waiting(t) if !up || t + g.i.dt >= 0.1 => {
+                trim_seconds = (t + g.i.dt).max(tick);
+                Shift::Throttle
+            }
+            Shift::Waiting(t) => Shift::Waiting(t + g.i.dt),
+            Shift::Released if up => Shift::Waiting(0.),
+            Shift::Released if pressed => {
+                trim_seconds = tick;
+                Shift::Released
+            }
+            _ => Shift::Throttle,
+        };
+        if !up {
+            self.shift = Shift::Released;
+            if !down && g.i.hits[platform::CONTROL] != 0 {
+                trim_seconds -= tick;
+            }
+        }
+        if trim_seconds != 0. {
+            let throttle = self.run.sim.throttle + f64::from(trim_seconds) * pilot::THROTTLE_RATE;
+            self.command(Command::Throttle(throttle.clamp(0., 1.)));
+        }
+        (up && matches!(self.shift, Shift::Throttle), down)
+    }
+
     fn keys(&mut self, g: &Canvas) {
         if self.confirm_reset {
             if g.hit(27) {
@@ -484,7 +516,6 @@ impl Mission {
         if g.hit(b'M') {
             self.toggle_view();
         }
-        let shift_throttle = self.shift.throttle(g, self.view == View::Map);
         let space = g.hit(b' ') || g.hit(13);
         if g.hit(b'P') {
             self.toggle_pause();
@@ -514,6 +545,7 @@ impl Mission {
         if g.hit(b'5') {
             self.next_ship();
         }
+        let (throttle_up, throttle_down) = self.throttle_keys(g);
         let axis = |positive: bool, negative: bool| i8::from(positive) - i8::from(negative);
         let arrow = |key: usize| self.view == View::Pilot && g.i.keys[key] != 0;
         let input = Sticks {
@@ -533,10 +565,8 @@ impl Mission {
                 [0; 3]
             },
             throttle: axis(
-                !self.translation_keys && g.held(b'I') || arrow(platform::UP) || shift_throttle,
-                !self.translation_keys && g.held(b'K')
-                    || arrow(platform::DOWN)
-                    || g.i.keys[platform::CONTROL] != 0,
+                !self.translation_keys && g.held(b'I') || arrow(platform::UP) || throttle_up,
+                !self.translation_keys && g.held(b'K') || arrow(platform::DOWN) || throttle_down,
             ),
         };
         if input != self.sticks {
@@ -835,8 +865,14 @@ fn map_camera_keys_do_not_steer_throttle_or_cancel_warp() {
         let tab = (i == 5).then_some(b'\t');
         assert_eq!(keys(&mut m, platform::SHIFT, tab), Sticks::default());
     }
-    assert!(matches!(m.run.warp(), Warp::ToNode(_)));
     keys(&mut m, 0, None);
+    for key in [b'=', b'+', b'-', b'`'] {
+        keys(&mut m, platform::SHIFT, None);
+        keys(&mut m, platform::SHIFT, Some(key));
+        keys(&mut m, 0, None);
+    }
+    assert!(matches!(m.run.warp(), Warp::ToNode(_)));
+    assert_eq!(m.run.sim.throttle, 0.);
     for _ in 0..12 {
         keys(&mut m, platform::SHIFT, None);
     }
@@ -845,6 +881,63 @@ fn map_camera_keys_do_not_steer_throttle_or_cancel_warp() {
     assert_eq!(keys(&mut m, platform::RIGHT, Some(b'M')).yaw, 1);
     assert_eq!(keys(&mut m, platform::UP, None).throttle, 1);
     assert_eq!(keys(&mut m, platform::SHIFT, None).throttle, 1);
+}
+
+#[test]
+fn map_throttle_taps_and_holds_change_engine_power_without_changing_view() {
+    let mut m = warp_fixture();
+    m.toggle_view();
+    let mut frame = platform::Frame::default();
+    let mut step = |m: &mut Mission, up: bool, down: bool, hit: Option<usize>| {
+        let mut input = platform::test_input();
+        input.keys[platform::SHIFT] = up.into();
+        input.keys[platform::CONTROL] = down.into();
+        if let Some(key) = hit {
+            input.hits[key] = 1;
+        }
+        m.keys(&Canvas::new(&mut frame, &input));
+        m.advance(1. / 60.);
+        assert!(m.view == View::Map);
+        m.run.sim.throttle
+    };
+    // A short trim must survive the window for Shift+Tab.
+    for _ in 0..3 {
+        step(&mut m, true, false, None);
+    }
+    let up = step(&mut m, false, false, None);
+    assert!((up - 0.0315).abs() < 1e-6, "short Shift press gave {up}");
+    for _ in 0..3 {
+        step(&mut m, false, true, None);
+    }
+    assert!(step(&mut m, false, false, None) < 1e-6);
+
+    // The native host can report a complete tap between two draws.
+    assert!(step(&mut m, false, false, Some(platform::SHIFT)) > 0.);
+    assert!(step(&mut m, false, false, Some(platform::CONTROL)) < 1e-6);
+    for _ in 0..30 {
+        step(&mut m, true, false, None);
+    }
+    let power = step(&mut m, false, false, None);
+    assert!((power - 0.315).abs() < 1e-6, "held Shift gave {power}");
+    assert!(m.run.sim.under_thrust());
+    assert_eq!(step(&mut m, true, true, None), power);
+    assert_eq!(step(&mut m, false, false, None), power);
+    assert!(step(&mut m, false, true, None) < power);
+    let hold = step(&mut m, false, false, None);
+    assert_eq!(step(&mut m, false, false, None), hold);
+    assert_eq!(m.sticks, Sticks::default());
+
+    // A pending tap must not fire after cutoff, pause, or focus loss.
+    step(&mut m, true, false, None);
+    step(&mut m, true, false, Some(b'X' as usize));
+    assert_eq!(step(&mut m, false, false, None), 0.);
+    step(&mut m, true, false, None);
+    m.toggle_pause();
+    m.toggle_pause();
+    assert_eq!(step(&mut m, false, false, None), 0.);
+    step(&mut m, true, false, None);
+    m.release_controls();
+    assert_eq!(step(&mut m, false, false, None), 0.);
 }
 
 #[test]

@@ -329,7 +329,9 @@ static void textEdit(Input *input,NSEvent *e,unsigned k){
     BOOL shift=(e.modifierFlags&NSEventModifierFlagShift)!=0;
     if(shift && !_controls->keys[132])_controls->hits[132]=1;
     _controls->keys[132]=shift;
-    _controls->keys[133]=(e.modifierFlags&NSEventModifierFlagControl)!=0;
+    BOOL control=(e.modifierFlags&NSEventModifierFlagControl)!=0;
+    if(control && !_controls->keys[133])_controls->hits[133]=1;
+    _controls->keys[133]=control;
 }
 -(void)mouseDown:(NSEvent*)e{
     if(!_controls)return;

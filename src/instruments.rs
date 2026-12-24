@@ -1866,8 +1866,15 @@ impl Mission {
             let lan = self.network.is_some();
             let keys: &[(&str, &str)] = if self.view == View::Map {
                 &[
-                    ("Right-drag", "Orbit the focus"),
-                    ("Arrow keys", "Orbit the focus"),
+                    ("Drag / arrows", "Orbit the focus"),
+                    (
+                        "Shift / Ctrl",
+                        if outside {
+                            "Jetpack up / down"
+                        } else {
+                            "Throttle up / down"
+                        },
+                    ),
                     ("Scroll / + / -", "Zoom"),
                     ("Double-click", "Focus an object"),
                     ("Tab / Shift-Tab", "Next / previous focus"),
