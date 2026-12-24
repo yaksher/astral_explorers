@@ -2013,10 +2013,11 @@ fn advance_convex(
                 // dominate the true closing speed on a sliding face.
                 // Use a shorter chord with error on the scale of the
                 // gap, then apply the same proof to that interval.
-                let span = |probe: f64, mid: Gap| {
+                let span = |probe: f64, mid: Gap, margin: f64| {
                     let rate = (mid.normal - n).len() / probe;
                     let bound = accel + 2. * rate * speed;
-                    chord_span(start, mid.lower - ROUNDING, bound, probe).unwrap_or(probe)
+                    chord_span(start - margin, mid.lower - ROUNDING - margin, bound, probe)
+                        .unwrap_or(probe)
                 };
                 // Two turning rims can slide past one another a fraction
                 // of a micron apart. Try their local curvature before
@@ -2040,10 +2041,34 @@ fn advance_convex(
                         if p.w.dot(p.w) < 0.01_f64.powi(2)
                             && let Some(mid) = tested.rims(n, p)
                         {
-                            step = step.max(span(probe, mid));
+                            step = step.max(span(probe, mid, 0.));
                             if step == probe {
                                 sample = Some((tested, mid));
                             }
+                        }
+                    }
+                }
+                // A pair of flat caps can stay very close while rotating
+                // together. A distant chord bound then permits only tiny
+                // steps. With equal endpoint gaps g, a chord of duration
+                // sqrt(6g / curvature) spends 3g/4 on curvature error.
+                // Use that to pick a probe only. Recheck the measured turn
+                // and require a full span outside the skin before jumping.
+                if sample.is_none()
+                    && (tracking || (iteration >= 4 && gap.upper <= 6. * GRAZE_GAP))
+                    && step < remaining / 16.
+                    && start > skin
+                    && final_gap.lower > skin + ROUNDING
+                {
+                    let probe = (6. * (start - skin) / curvature)
+                        .sqrt()
+                        .min(remaining * 0.5);
+                    if probe > step * 2. {
+                        let tested = pose(t + probe);
+                        let mid = tested.gap(Some(n));
+                        if mid.lower > skin + ROUNDING && span(probe, mid, skin) == probe {
+                            step = probe;
+                            sample = Some((tested, mid));
                         }
                     }
                 }
@@ -2052,7 +2077,7 @@ fn advance_convex(
                     if probe > step * 3. {
                         let tested = pose(t + probe);
                         let mid = tested.gap(Some(n));
-                        step = step.max(span(probe, mid));
+                        step = step.max(span(probe, mid, 0.));
                         // The probe and next iteration both start from n.
                         if step == probe {
                             sample = Some((tested, mid));
@@ -2430,6 +2455,36 @@ mod tests {
                 assert!(points.next().is_none());
             }
         }
+    }
+
+    #[test]
+    fn co_rotating_caps_resolve_a_thin_seam() {
+        // The cylinder and its neighbour turn together. Their adjacent
+        // caps overlap radially but have a known axial gap throughout.
+        let a = Piece::tapered(Vec3::ZERO, Vec3::Y, 4.21, 0.71, 0.71);
+        let b = Piece::tapered(Vec3::ZERO, Vec3::Y, 1.18, 0.51, 0.71);
+        let spin = Vec3::Z * 2.1;
+        let dt = 0.008;
+        let cast = |dip: f64| {
+            // The measured gap is g(t) = 200 nm - dip * u * (1 - u).
+            // Bound both rims, motion of the centre line and g''.
+            articulated(Vec3::ZERO, dt, 14., 32., LINK_SKIN, |t| {
+                let u = t / dt;
+                let gap = 200e-9 - dip * u * (1. - u);
+                let separation = Vec3::Z * 1.419 - Vec3::Y * (2.695 + gap);
+                (
+                    [a.rotated(spin, t), b.rotated(spin, t)],
+                    separation.rotated(Vec3::Z, 2.1 * t),
+                )
+            })
+        };
+        assert!(matches!(cast(0.), Sweep::Clear));
+        let Sweep::Hit(hit) = cast(1e-6) else {
+            panic!("missed the brief contact between two clear endpoints");
+        };
+        let u = hit.time / dt;
+        let gap = 200e-9 - 1e-6 * u * (1. - u);
+        assert!(u < 0.5 && gap.abs() <= TOL, "{hit:?}");
     }
 
     #[test]

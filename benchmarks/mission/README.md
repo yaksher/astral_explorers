@@ -221,6 +221,10 @@ Models 79 and 80 advance loaded hulls on a turning facility contact plane where 
 
 Models 81 and 82 allow parallel shell ends to share a collapse stroke and distinguish axial from lateral booster wear. All five input streams and 57 contact groups matched over 80 schedules and 112 pre-event restores.
 
+### Short chords between turning rims
+
+Models 83 and 84 probe shorter intervals between close turning pieces before retrying the fleet. All five input streams and 57 contact groups matched over 80 schedules and 112 pre-event restores.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through
