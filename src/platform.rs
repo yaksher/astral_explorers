@@ -507,17 +507,14 @@ fn same_file(a: impl AsRef<std::path::Path>, b: impl AsRef<std::path::Path>) -> 
     if a == b {
         return true;
     }
-    if let (Some(a), Some(b)) = (prospective_path(a, 64), prospective_path(b, 64)) {
-        if a == b {
-            return true;
-        }
-        #[cfg(windows)]
-        if a.as_os_str()
-            .as_encoded_bytes()
-            .eq_ignore_ascii_case(b.as_os_str().as_encoded_bytes())
-        {
-            return true;
-        }
+    if let (Some(a), Some(b)) = (prospective_path(a, 64), prospective_path(b, 64))
+        && (a == b
+            || cfg!(windows)
+                && a.as_os_str()
+                    .as_encoded_bytes()
+                    .eq_ignore_ascii_case(b.as_os_str().as_encoded_bytes()))
+    {
+        return true;
     }
     #[cfg(unix)]
     {
