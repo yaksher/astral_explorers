@@ -74,8 +74,8 @@ static BOOL probeDraw(ShaderSet *set,id<MTLDevice> device,id<MTLCommandQueue> qu
     float s[92]={[0]=32,[1]=32,[2]=1,[25]=1,[26]=1,[30]=1,[32]=16,[33]=16,[34]=16,
                  [40]=1,[58]=1,[59]=1,[63]=1,[67]=1};
     const HullVertex hull[]={
-        {{.25,-.25,1},{0,0,-1},0x227799ff,0},{{1.75,-.25,1},{0,0,-1},0x227799ff,0},
-        {{.25,-1.75,1},{0,0,-1},0x227799ff,0}
+        {{.25,-.25,1},{0,0,-1},0x227799ff,0,0,0},{{1.75,-.25,1},{0,0,-1},0x227799ff,0,0,0},
+        {{.25,-1.75,1},{0,0,-1},0x227799ff,0,0,0}
     };
     const float straight[8]={0};
     [enc setRenderPipelineState:set->_pipelines[3]];

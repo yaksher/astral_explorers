@@ -88,7 +88,7 @@ fragment float4 thumbnailFragment(ThumbnailRaster in [[stage_in]],texture2d_arra
 
 // Positions are model-local metres. Both camera and craft translations are
 // rebased before conversion to float on the CPU.
-struct HullVertex { packed_float3 pos, normal; uint color, part; };
+struct HullVertex { packed_float3 pos, normal; uint color, part; uint logical, slot; };
 struct HullRaster {
     float4 position [[position]];
     float3 normal;
@@ -108,9 +108,9 @@ float3 memberRotate(float3 v,float4 q) {
 vertex HullRaster vehicleVertex(uint vid [[vertex_id]], uint layer [[instance_id]],
                                 device const HullVertex *vertices [[buffer(0)]],
                                 constant float *s [[buffer(2)]],
-                                constant MemberPose *members [[buffer(3)]]) {
+                                device const MemberPose *members [[buffer(3)]]) {
     HullVertex v=vertices[vid];
-    if(layer && (v.part&255u)+1u!=uint(s[74]))
+    if(layer && v.logical+1u!=uint(s[74]))
         return {float4(0,0,-1,1),float3(0),float3(0),float4(0),float4(0),0u};
     float3 p=v.pos, n=v.normal;
     bool flame=(v.part & 0x80000000u)!=0u;
@@ -129,15 +129,16 @@ vertex HullRaster vehicleVertex(uint vid [[vertex_id]], uint layer [[instance_id
         p=pivot+rotateFin(p-pivot,axis,sn,cs);
         n=rotateFin(n,axis,sn,cs);
     }
-    uint slot=(v.part>>16)&63u;
-    uint count=uint(members[0].shift.w)&127u;
+    // The shared stroke and count precede this draw's member poses.
+    uint slot=v.slot;
+    uint count=uint(members[0].shift.w);
     bool hasPose=!deck && slot<count;
     // Rotate the leg about its bearing before flexing the whole mount.
     // The level foot follows the ankle's translation only.
-    if((v.part & (1u<<22))!=0u && hasPose && members[slot].shift.w>=128.f) {
+    if((v.part & (1u<<22))!=0u && hasPose && members[slot+1u].shift.w>=1.f) {
         uint hinge=vid-((v.part>>8)&255u);
         float3 radial=vertices[hinge].normal, up=vertices[hinge+1].normal;
-        float4 leg=members[count].rotation;
+        float4 leg=members[0].rotation;
         if((v.part & (1u<<23))!=0u) {
             p+=radial*leg.z+up*leg.w;
         } else {
@@ -151,17 +152,17 @@ vertex HullRaster vehicleVertex(uint vid [[vertex_id]], uint layer [[instance_id
         // Main motors use s[83]. For jets the pose holds 1 + 255*sqrt(power).
         // Solids and released engines carry their own power (bit 29). Collapse
         // inactive triangles completely to avoid glowing disks at the exits.
-        uint jet=hasPose ? (uint(members[slot].shift.w)>>7) : 0u;
+        uint jet=hasPose ? uint(members[slot+1u].shift.w) : 0u;
         float extent=jet!=0u ? float(jet-1u)*(1.f/255.f)
                             : ((v.part & 0x20000000u)!=0u ? 1.f : sqrt(s[83]));
         p=extent>0.f ? p+n*(flicker*extent-1.f) : float3(0.f);
     }
     float2 heat=float2(0.f);
     if(hasPose) {
-        MemberPose m=members[slot];
+        MemberPose m=members[slot+1u];
         p=memberRotate(p,m.rotation)+m.shift.xyz;
         n=memberRotate(n,m.rotation);
-        // Count and jet length live above the fractional thermal data.
+        // Jet length lives above the fractional thermal data.
         float code=fract(m.shift.w);
         heat.y=step(.5f,code);
         heat.x=saturate((code-.5f*heat.y)/.45f);
@@ -189,14 +190,14 @@ vertex HullRaster vehicleVertex(uint vid [[vertex_id]], uint layer [[instance_id
         float4 color=fill ? float4(.015f,.38f,1.f,.52f) : float4(.32f,.88f,1.f,1.f);
         return {clip,normal,-delta,color,float4(1,0,0,0),0u};
     }
-    uint part=v.part & 255u;
+    uint part=v.logical;
     float selectAmount=s[2]!=0.f ? 0.f : (float(part)==s[11]) ? .56f :
                        (float(part)==s[69]) ? .42f : (float(part)==s[70] ? .18f : 0.f);
     // The inspector selects a single physical slot, including a ring copy.
     if(s[2]==1.f && !deck && !flame && s[70]==float(slot+1u)) selectAmount=.27f;
     // The VAB appends blocked hardware after the opaque craft. Reserve a
     // band of reversed depth for it so even coincident faces stay visible.
-    if(s[2]==0.f && part==254u) {
+    if(s[2]==0.f && part==0xffffffffu) {
         clip.z=.45f*depth+.5f*clip.z;
         selectAmount=-1.f;
     }

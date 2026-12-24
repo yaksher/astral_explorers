@@ -6,7 +6,7 @@ use crate::{
     vehicle::{self, Mesh, Plume, Vertex},
 };
 use astral_explorers::{
-    craft::{Group, Instance, MAX_PARTS, StackSize},
+    craft::{Group, Instance, StackSize},
     flight::{self, Body, Debris, Flight, Gear, PartCrush, Status, Vec3},
 };
 use std::f32::consts::TAU;
@@ -113,17 +113,15 @@ pub struct Model {
     damage: Vec<u8>,
     folds: Vec<PartCrush>,
     outputs: Vec<Plume>,
+    pending_outputs: Vec<Plume>,
     pick_count: usize,
     configuration: Configuration,
     last_pick: Option<(Vec3, Vec3, Option<usize>)>,
 }
-/// A hot rigid assembly also needs a per-member table. Use the unused
-/// fraction of shift.w for incandescence [0, .45] and a .5 burn flag.
-/// The low seven integer bits of slot zero hold the member count (<=64).
-/// The remaining integer bits hold 0 for normal power or 1..256 for a
-/// jet's exhaust length. A gear ring uses 1 to select the stroke record
-/// after the actual members. At most 32832 leaves eight fractional bits
-/// for glow and keeps the original 32-byte stride.
+/// A pose block starts with the shared leg stroke and member count.
+/// The remaining records store a quaternion, translation and effects tag.
+/// The integer tag is zero for normal power, 1..256 for jet length or 1 for
+/// moving landing gear. The fraction holds incandescence and a .5 burn flag.
 fn append_poses(
     buffer: &mut Vec<[f32; 8]>,
     poses: &[flight::PartPose],
@@ -135,16 +133,16 @@ fn append_poses(
     let first = buffer.len();
     let count = instances.len();
     let shifted = matches!(gear, Gear::Travel(_) | Gear::Deployed);
-    debug_assert!(count <= MAX_PARTS && (poses.is_empty() || poses.len() == count));
+    debug_assert!(poses.is_empty() || poses.len() == count);
     let encoded = |slot: usize| {
         let cell = read(slot).expect("visible member has no heat store");
         let glow = ((cell.kelvin as f32 - 650.) / 1200.).clamp(0., 1.);
         let power = if shifted && instances[slot].part.gear() {
-            128.
+            1.
         } else {
             jet(slot).map_or(0., |fraction| {
                 let length = (fraction.clamp(0., 1.).sqrt() * 255.).round();
-                (1. + length) * 128.
+                1. + length
             })
         };
         power + 0.45 * glow + if cell.damage >= 1. { 0.5 } else { 0. }
@@ -152,26 +150,24 @@ fn append_poses(
     if poses.is_empty() && (0..count).all(|i| encoded(i) == 0.) {
         return (first as u32, 0);
     }
+    let mut header = [0.; 8];
+    header[7] = count as f32;
+    if shifted {
+        use flight::gear::{FOLDED_DEPTH, FOLDED_RADIUS};
+        let leg = gear.pose();
+        header[..4].copy_from_slice(&[
+            leg.sin as f32,
+            leg.cos as f32,
+            (leg.radius - FOLDED_RADIUS) as f32,
+            (FOLDED_DEPTH - leg.depth) as f32,
+        ]);
+    }
+    buffer.push(header);
     buffer.extend((0..count).map(|i| {
         let mut floats = poses.get(i).unwrap_or(&flight::PartPose::IDENTITY).packed();
         floats[7] = encoded(i);
         floats
     }));
-    buffer[first][7] += count as f32;
-    if shifted {
-        use flight::gear::{FOLDED_DEPTH, FOLDED_RADIUS};
-        let leg = gear.pose();
-        buffer.push([
-            leg.sin as f32,
-            leg.cos as f32,
-            (leg.radius - FOLDED_RADIUS) as f32,
-            (FOLDED_DEPTH - leg.depth) as f32,
-            0.,
-            0.,
-            0.,
-            0.,
-        ]);
-    }
     (first as u32, (buffer.len() - first) as u32)
 }
 
@@ -286,11 +282,13 @@ impl Model {
     /// Scale each physical nozzle to its available power. A throttle change
     /// alone only changes the frame uniforms, never the retained mesh.
     fn flight(&mut self, instances: &[Instance], near_site: bool, f: &Flight) -> bool {
-        let mut outputs = [Plume::default(); MAX_PARTS];
+        let mut outputs = std::mem::take(&mut self.pending_outputs);
+        outputs.clear();
         let mut firing = false;
         let stage = f.stages().last().unwrap();
         let atm = f.pressure_atm();
         let count = if f.status != Status::Pad {
+            outputs.resize(instances.len(), Plume::default());
             for (slot, (v, plume)) in instances.iter().zip(&mut outputs).enumerate() {
                 if stage.reaction_motor(slot) {
                     plume.power = 1.;
@@ -330,6 +328,7 @@ impl Model {
             &outputs[..count],
             f.debris().iter().chain(&peers),
         );
+        self.pending_outputs = outputs;
         self.peers = peers;
         let poses = f.part_poses();
         debug_assert!(poses.is_empty() || poses.len() == instances.len());
@@ -365,26 +364,26 @@ impl Model {
         for control in controls.filter(|c| c.angle != 0.) {
             if self.active_flex == 0 {
                 // A cold, rigid vehicle or a wind preview has no pose table.
-                self.active_flex = self.instances.len();
+                self.active_flex = self.instances.len() + 1;
                 self.flex
                     .resize(self.active_flex, flight::PartPose::IDENTITY.packed());
-                self.flex[0][7] = self.active_flex as f32;
+                self.flex[0] = [0.; 8];
+                self.flex[0][7] = self.instances.len() as f32;
             }
             let base = mounts
                 .get(control.slot)
                 .copied()
                 .unwrap_or(flight::PartPose::IDENTITY);
-            self.flex[control.slot][..7].copy_from_slice(&control.pose(base).packed()[..7]);
+            self.flex[1 + control.slot][..7].copy_from_slice(&control.pose(base).packed()[..7]);
         }
     }
 
     // Match memberRotate and shift in vehicleVertex, including panel motion.
-    fn member_point(&self, tag: u32, p: Vec3) -> Vec3 {
-        let slot = ((tag >> 16) & 63) as usize;
-        if slot >= self.active_flex {
+    fn member_point(&self, slot: usize, p: Vec3) -> Vec3 {
+        if 1 + slot >= self.active_flex {
             return p;
         }
-        let [x, y, z, w, dx, dy, dz, _] = self.flex[slot];
+        let [x, y, z, w, dx, dy, dz, _] = self.flex[1 + slot];
         let u = Vec3::new(x.into(), y.into(), z.into());
         let offset = Vec3::new(dx.into(), dy.into(), dz.into());
         p + u.cross(u.cross(p) + p * f64::from(w)) * 2. + offset
@@ -442,21 +441,15 @@ impl Model {
         let tag = self.nearest_tag(o, d, |i| {
             let v = &self.mesh.vertices[i as usize];
             let [x, y, z] = v.pos;
-            self.member_point(v.part, Vec3::new(x.into(), y.into(), z.into()))
+            self.member_point(v.slot as usize, Vec3::new(x.into(), y.into(), z.into()))
         });
         // The VAB edits all copies of a logical part together.
-        let hit = tag.map(|part| {
-            if part == 1 << 30 {
-                2
-            } else {
-                (part & 0xff) as usize
-            }
-        });
+        let hit = tag.map(|v| v.logical as usize);
         self.last_pick = (self.active_flex == 0).then_some((o, d, hit));
         hit
     }
 
-    fn nearest_tag(&self, o: Vec3, d: Vec3, point: impl Fn(u32) -> Vec3) -> Option<u32> {
+    fn nearest_tag(&self, o: Vec3, d: Vec3, point: impl Fn(u32) -> Vec3) -> Option<&Vertex> {
         let mut best = f64::INFINITY;
         let mut hit = None;
         // Two-sided Möller–Trumbore. Keep the nearest positive intersection.
@@ -482,7 +475,7 @@ impl Model {
             let distance = c.dot(q) / det;
             if distance > 0.1 && distance < best {
                 best = distance;
-                hit = Some(self.mesh.vertices[tri[0] as usize].part);
+                hit = Some(&self.mesh.vertices[tri[0] as usize]);
             }
         }
         hit
@@ -504,6 +497,8 @@ fn platform(mesh: &mut Mesh) {
                         normal,
                         color,
                         part: 1 << 30,
+                        logical: 2,
+                        slot: 0,
                     });
                 }
             }
@@ -1098,14 +1093,15 @@ mod tests {
         let revision = model.revision;
         f.step(52.);
         model.flight(&f.group(0).instances, false, &f);
-        assert_eq!(model.active_flex, 1);
+        assert_eq!(model.active_flex, 2);
         assert!(f.part_poses().is_empty());
         assert_eq!(model.revision, revision);
-        let code = model.flex[0][7];
-        assert_eq!(code.floor(), 1.);
+        assert_eq!(model.flex[0][7], 1.);
+        let code = model.flex[1][7];
+        assert_eq!(code.floor(), 0.);
         assert!((0.2..0.45).contains(&code.fract()));
         assert_eq!(
-            &model.flex[0][..7],
+            &model.flex[1][..7],
             &flight::PartPose::IDENTITY.packed()[..7]
         );
     }
@@ -1215,10 +1211,10 @@ mod tests {
         assert_eq!(piece.first as usize, frame.model.active_count);
         let first = piece.flex_start as usize;
         assert_eq!(first, frame.model.active_flex);
-        assert_eq!(piece.flex_count, 6);
+        assert_eq!(piece.flex_count, 7);
         assert_eq!(frame.model.flex[first][7], 6.);
         assert_eq!(
-            frame.model.flex[first + 3],
+            frame.model.flex[first + 1 + 3],
             f.debris()[0].part_poses()[3].packed()
         );
         assert_eq!(
@@ -1262,9 +1258,9 @@ mod tests {
         model.flight(&f.group(row).instances, true, &f);
         assert_eq!(revision, model.revision);
         assert_eq!(model.active_flex, 6);
-        assert_eq!(model.flex[0][7] as u32 & 127, 5);
-        assert_eq!(model.flex[4][7] as u32 >> 7, 1);
-        assert!(model.flex[5][2] > 2.);
+        assert_eq!(model.flex[0][7] as u32, 5);
+        assert_eq!(model.flex[5][7] as u32, 1);
+        assert!(model.flex[0][2] > 2.);
         f.orbit_test();
         let half = f.gear();
         assert!(f.stage());
@@ -1301,7 +1297,7 @@ mod tests {
             f.step(1. / 60.);
             assert_eq!(model.flight(&f.group(0).instances, false, &f), axis > 0.);
             assert_eq!(model.revision, revision);
-            let code = model.flex[2][7] as u32 >> 7;
+            let code = model.flex[3][7] as u32;
             *out = code - 1;
         }
         assert!(lengths[0] > 0 && lengths[1].abs_diff(2 * lengths[0]) <= 1);
@@ -1342,7 +1338,7 @@ mod tests {
                 .plume
                 .vertices
                 .iter()
-                .all(|v| v.part == 1 << 31 | 1 << 16 | 1)
+                .all(|v| v.part == 1 << 31 && v.slot == 1 && v.logical == 1)
         );
         f.set_throttle(0.5);
         assert!(model.flight(report.instances(), true, &f));
@@ -1370,7 +1366,7 @@ mod tests {
         };
         let booster = members[left].index as u32;
         assert_eq!(before[0][7] as usize, members.len());
-        assert_ne!(before[left], before[right]);
+        assert_ne!(before[1 + left], before[1 + right]);
         f.step(2.);
         model.flight(&f.group(parts(&f)).instances, false, &f);
         assert_eq!(model.revision, old);
@@ -1379,9 +1375,42 @@ mod tests {
             .mesh
             .vertices
             .iter()
-            .filter(|v| v.part & 255 == booster)
-            .fold(0_u64, |mask, v| mask | 1 << ((v.part >> 16) & 63));
-        assert_eq!(both, (1 << left) | (1 << right));
+            .filter(|v| v.logical == booster)
+            .map(|v| v.slot as usize)
+            .collect::<std::collections::BTreeSet<_>>();
+        assert_eq!(both, [left, right].into_iter().collect());
+    }
+
+    #[test]
+    fn large_assembly_picks_full_ids_and_moves_only_the_addressed_copy() {
+        let report = Craft::decode("KSP7 0 Ba").unwrap().check();
+        let mut parts = vec![report.instances()[0]; 258];
+        for (slot, part) in parts.iter_mut().enumerate() {
+            part.x = slot as f32 * 4.;
+            part.index = slot.min(256);
+        }
+        let mut model = Model::default();
+        model.update(&parts, Configuration::bay(false), &[], &[], &[], &[]);
+        let point = |i: usize| Vec3::new(f64::from(parts[i].x), -1., 8.);
+        let ray = Vec3::Z * -1.;
+        for slot in [0, 64, 128, 254, 255, 256, 257] {
+            assert_eq!(model.hit(point(slot), ray), Some(parts[slot].index));
+        }
+        let (_, count) = append_poses(
+            &mut model.flex,
+            &[],
+            &parts,
+            Gear::Missing,
+            |_| Some(flight::PartHeat::default()),
+            |i| (i == 257).then_some(1.),
+        );
+        model.active_flex = count as usize;
+        assert_eq!(model.flex[0][7], 258.);
+        assert_eq!(model.flex[258][7], 256.);
+        model.flex[258][4] = 4.;
+        assert_eq!(model.hit(point(257), ray), None);
+        assert_eq!(model.hit(point(257) + Vec3::X * 4., ray), Some(256));
+        assert_eq!(model.hit(point(1), ray), Some(1));
     }
 
     #[test]
@@ -1430,7 +1459,7 @@ mod tests {
         assert_eq!(model.revision, revision + 1);
         let mut tail = [f32::INFINITY; 2];
         for v in &model.mesh.vertices {
-            if v.part & !0x003f_0000 == ring as u32 {
+            if v.logical == ring as u32 {
                 let i = usize::from(v.pos[0] < 0.);
                 tail[i] = tail[i].min(v.pos[1]);
             }

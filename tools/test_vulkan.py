@@ -21,12 +21,12 @@ def fixture(path):
     s[39:42]=[0.,0.,-1.]
     s[59:68]=[1.,0.,0.,0.,1.,0.,0.,0.,1.]
     s[11]=s[69]=s[70]=-1.
-    header=b"KFR\x05"+struct.pack("<IIffQII92f",64,64,64.,64.,1,6,0,*s)
+    header=b"KFR\x06"+struct.pack("<IIffQII92f",64,64,64.,64.,1,6,0,*s)
     # A near red triangle is submitted first, then a farther blue one.
     # Both occupy the same central region. The far triangle also extends
     # further to the left. A green HUD quad must cover both at the center.
     def tri(coords,z,color):
-        return b"".join(struct.pack("<6fII",(x-32)*z/32,(32-y)*z/32,z,0.,0.,-1.,color,0)
+        return b"".join(struct.pack("<6f4I",(x-32)*z/32,(32-y)*z/32,z,0.,0.,-1.,color,0,0,0)
                         for x,y in coords)
     near=tri([(20,16),(44,16),(32,48)],2.,0xff0000ff)
     far=tri([(10,10),(54,10),(32,60)],4.,0x0000ffff)

@@ -16,6 +16,8 @@ const STRIDE: usize = 16 * 4;
 #[repr(C)]
 struct Instance {
     hull: vehicle::Vertex,
+    // Metal aligns the matrix that follows to 16 bytes.
+    padding: [u32; 2],
     // Contiguous columns, with different row and column increments.
     basis: [[f32; 4]; 4],
     tags: [u32; 4],
@@ -29,7 +31,10 @@ fn instance(i: u32) -> Instance {
             normal: [a + 10., a * 3., a + 15.],
             color: 0xd234_0000 ^ i,
             part: 0x10ab_0000 + i,
+            logical: i + 341,
+            slot: i * 7,
         },
+        padding: [0; 2],
         basis: std::array::from_fn(|column| {
             std::array::from_fn(|row| a + (column * 21 + row * 5) as f32)
         }),
@@ -62,8 +67,8 @@ fn validate_compute(bytes: &[u8], swapped: bool) {
             dot + 75,
             dot + 150,
             dot + 225,
-            !i,
-            i.rotate_left(17),
+            !i ^ (i + 341),
+            i.rotate_left(17) ^ (i * 7),
             i.wrapping_mul(0x9e37_79b9),
             i ^ 0x5a5a_5a5a,
         ];
@@ -261,6 +266,8 @@ fn t08_metal_centimeter_motion_near_lune() {
         }
         bytes.extend(v.color.to_ne_bytes());
         bytes.extend(v.part.to_ne_bytes());
+        bytes.extend(v.logical.to_ne_bytes());
+        bytes.extend(v.slot.to_ne_bytes());
     }
     for i in indices {
         bytes.extend(i.to_ne_bytes());
@@ -335,7 +342,7 @@ fn t08_metal_draw_and_layout() {
     );
     let records: Vec<_> = (0..COUNT as u32).map(instance).collect();
     const {
-        assert!(size_of::<Instance>() == 112);
+        assert!(size_of::<Instance>() == 128);
         assert!(size_of::<Vertex>() == 12);
     }
     // SAFETY: repr(C) records consist entirely of initialized 4-byte

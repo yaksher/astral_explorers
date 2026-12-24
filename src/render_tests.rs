@@ -10,13 +10,16 @@ fn frame() -> RecordedFrame {
             normal: [0., 1., 0.],
             color: 0x7be6_e2ff,
             part: 0,
+            logical: 650,
+            slot: 0,
         };
         4
     ];
     vertices[0].part = 1 << 22;
     let mut poses = vec![[0.; 8]; 2];
-    poses[0][7] = 129.25; // One member, deployed gear and some heat.
-    poses[1][1] = 1.;
+    poses[0][7] = 1.; // One member, deployed gear and some heat.
+    poses[0][1] = 1.;
+    poses[1][7] = 1.25;
     let tree = Tree {
         view: [1., 2., 3.],
         up: [0., 1., 0.],
@@ -97,24 +100,42 @@ fn seal(mut bytes: Vec<u8>) -> Vec<u8> {
 fn t08_record_matches_fixed_byte_offsets_and_retains_float_bits() {
     let original = frame();
     let bytes = original.encode().unwrap();
-    assert_eq!(bytes.len(), 3608);
-    assert_eq!(&bytes[..4], b"KFR\x05");
+    assert_eq!(bytes.len(), 3640);
+    assert_eq!(&bytes[..4], b"KFR\x06");
     assert_eq!(&bytes[4..8], &2880_u32.to_le_bytes());
     assert_eq!(&bytes[20..28], &[16, 50, 84, 118, 152, 186, 220, 254]);
     assert_eq!(&bytes[404..408], &[3, 0, 0, 0]);
     assert_eq!(&bytes[416..420], &[0xab, 0x56, 0x34, 0x12]);
     assert_eq!(&bytes[576..580], &[0, 0, 0, 128]);
-    assert_eq!(&bytes[732..736], &[3, 0, 0, 0]);
-    assert_eq!(&bytes[828..832], &129.25_f32.to_le_bytes());
-    assert_eq!(&bytes[896..900], &[1, 128, 137, 255]);
-    assert_eq!(&bytes[3528..3532], &[33, 0, 0, 0]);
-    assert_eq!(&bytes[3532..3536], &[1, 0, 0, 0]);
-    assert_eq!(&bytes[3548..3552], &0.18f32.to_le_bytes());
-    assert_eq!(&bytes[3584..3588], &[2, 0, 0, 0]);
-    assert_eq!(&bytes[3588..3592], &[0xa3, 0x5c, 0x98, 0x75]);
+    assert_eq!(&bytes[764..768], &[3, 0, 0, 0]);
+    assert_eq!(&bytes[604..608], &650_u32.to_le_bytes());
+    assert_eq!(&bytes[860..864], &1_f32.to_le_bytes());
+    assert_eq!(&bytes[892..896], &1.25_f32.to_le_bytes());
+    assert_eq!(&bytes[928..932], &[1, 128, 137, 255]);
+    assert_eq!(&bytes[3560..3564], &[33, 0, 0, 0]);
+    assert_eq!(&bytes[3564..3568], &[1, 0, 0, 0]);
+    assert_eq!(&bytes[3580..3584], &0.18f32.to_le_bytes());
+    assert_eq!(&bytes[3616..3620], &[2, 0, 0, 0]);
+    assert_eq!(&bytes[3620..3624], &[0xa3, 0x5c, 0x98, 0x75]);
     let decoded = RecordedFrame::decode(&bytes).unwrap();
     assert_eq!(decoded, original);
     assert_eq!(decoded.encode().unwrap(), bytes);
+}
+
+#[test]
+fn wide_part_ids_and_large_pose_blocks_survive_capture_and_replay() {
+    let mut f = frame();
+    f.header.active_flex = 514;
+    f.poses.resize(514, [0.; 8]);
+    f.poses[0][7] = 513.;
+    f.vertices[0].slot = 512;
+    f.poses[513][7] = 1.75;
+    let bytes = f.encode().unwrap();
+    assert_eq!(RecordedFrame::decode(&bytes).unwrap(), f);
+    // A bad hinge on member 512 must not be mistaken for a cold slot zero.
+    f.poses[1][7] = 0.;
+    f.vertices[0].part |= 1 << 8;
+    assert!(f.encode().is_err());
 }
 
 #[test]
@@ -129,8 +150,8 @@ fn t08_effect_expansion_is_bounded_even_with_a_good_checksum() {
     f.effects.push(f.effects[0]);
     assert!(f.encode().is_err());
     bytes.truncate(bytes.len() - 4);
-    bytes[3532..3536].copy_from_slice(&(MAX_EFFECTS as u32 + 1).to_le_bytes());
-    bytes.splice(3592..3592, bytes[3536..3592].to_vec());
+    bytes[3564..3568].copy_from_slice(&(MAX_EFFECTS as u32 + 1).to_le_bytes());
+    bytes.splice(3624..3624, bytes[3568..3624].to_vec());
     assert!(RecordedFrame::decode(&seal(bytes)).is_err());
 }
 
@@ -165,13 +186,13 @@ fn t08_thumbnails_preserve_page_sharing_and_shape_order() {
     let mut bytes = f.encode().unwrap();
     assert_eq!(RecordedFrame::decode(&bytes).unwrap(), f);
     bytes.truncate(bytes.len() - 4);
-    // Two 20-byte draws from offset 3600. Change one field and recompute the CRC.
+    // Two 20-byte draws from offset 3632. Change one field and recompute the CRC.
     for (offset, word) in [
-        (3600, f32::NAN.to_bits()),
-        (3608, 0),
-        (3612, 1), // splits a triangle
-        (3616, 1), // missing page
-        (3632, 6), // beyond the final vertex
+        (3632, f32::NAN.to_bits()),
+        (3640, 0),
+        (3644, 1), // splits a triangle
+        (3648, 1), // missing page
+        (3664, 6), // beyond the final vertex
     ] {
         let mut bad = bytes.clone();
         bad[offset..offset + 4].copy_from_slice(&word.to_le_bytes());
@@ -207,19 +228,20 @@ fn t08_bad_ranges_never_reach_a_draw_even_with_a_good_checksum() {
         (444, u32::MAX),
         (568, u32::MAX),
         (600, (1 << 22) | (1 << 8)), // bearing before the first vertex
-        (704, 4),
-        (732, 5),
         (736, 4),
-        (788, 3),
-        (792, 1),
-        (828, 193_f32.to_bits()),
-        (864, 82),
-        (868, f32::INFINITY.to_bits()),
-        (3532, 2),
-        (3548, (-0.1_f32).to_bits()),
-        (3564, 0),
-        (3580, 1.1_f32.to_bits()),
-        (3584, Effect::BEAM + 1),
+        (764, 5),
+        (768, 4),
+        (820, 3),
+        (824, 1),
+        (860, 193_f32.to_bits()),
+        (892, 257_f32.to_bits()),
+        (896, 82),
+        (900, f32::INFINITY.to_bits()),
+        (3564, 2),
+        (3580, (-0.1_f32).to_bits()),
+        (3596, 0),
+        (3612, 1.1_f32.to_bits()),
+        (3616, Effect::BEAM + 1),
     ] {
         let mut bad = body.clone();
         bad[offset..offset + 4].copy_from_slice(&word.to_le_bytes());
@@ -233,7 +255,7 @@ fn t08_bad_ranges_never_reach_a_draw_even_with_a_good_checksum() {
     bad[416] ^= 1;
     assert!(RecordedFrame::decode(&bad).is_err());
     for n in [
-        0, 4, 401, 402, 403, 404, 405, 420, 570, 599, 730, 802, 1300, 3460, 3531,
+        0, 4, 401, 402, 403, 404, 405, 420, 570, 599, 762, 834, 1332, 3492, 3563,
     ] {
         assert!(RecordedFrame::decode(&seal(body[..n].to_vec())).is_err());
     }

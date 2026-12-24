@@ -102,14 +102,14 @@ Oriented edges and barycentric weights at pixel centers predict all four
 channels to within one level. Viewport depth must match exactly at every
 pixel. No edge crosses a sample center.
 
-The test sends 65,537 distinct 112-byte records containing the real Rust
+The test sends 65,537 distinct 128-byte records containing the real Rust
 vehicle vertex, a column-major matrix and four integer tags. The input
 starts 256 bytes into its buffer and output starts 512 bytes in. There
 are 257 workgroups of 256 threads. The last group has one valid thread.
 The GPU reverses the order after record zero, multiplies by a fixed vector
 and writes 16 words per record. All words must match. Both ends of both
-buffers have guard bytes. A second dispatch swaps the color and part
-ID on every input after record zero while preserving stride.
+buffers have guard bytes. A second dispatch swaps the color and flags
+words on every input after record zero while preserving stride.
 
 On the Apple M3 Max with Metal API validation enabled, both dispatches
 preserved every guard. All correct records passed and all 65,536 swapped

@@ -146,7 +146,7 @@ SAMPLERS="\n".join("SamplerState sampler_"+s+";" for s in sampler_names)
 DECODE={
  "Shape":("shapes","Shape r={asfloat(shapes.Load2(i*12)),shapes.Load(i*12+8)};return r;"),
  "Letter":("letters","Letter r={asfloat(letters.Load2(i*20)),asfloat(letters.Load2(i*20+8)),letters.Load(i*20+16)};return r;"),
- "HullVertex":("vertices","HullVertex r={asfloat(vertices.Load3(i*32)),asfloat(vertices.Load3(i*32+12)),vertices.Load(i*32+24),vertices.Load(i*32+28)};return r;"),
+ "HullVertex":("vertices","HullVertex r={asfloat(vertices.Load3(i*40)),asfloat(vertices.Load3(i*40+12)),vertices.Load(i*40+24),vertices.Load(i*40+28),vertices.Load(i*40+32),vertices.Load(i*40+36)};return r;"),
  "GroundVertex":("vertices","uint bc=vertices.Load(i*32+28); GroundVertex r={asfloat(vertices.Load3(i*32)),asfloat(vertices.Load3(i*32+12)),asfloat(vertices.Load(i*32+24)),int(bc<<16)>>16,int(bc>>16)};return r;"),
  "Tree":("trees","Tree r={asfloat(trees.Load3(i*32)),asfloat(trees.Load3(i*32+12)),asfloat(trees.Load(i*32+24)),trees.Load(i*32+28)};return r;"),
  "Effect":("bursts","Effect r={asfloat(bursts.Load3(i*56)),asfloat(bursts.Load(i*56+12)),asfloat(bursts.Load3(i*56+16)),asfloat(bursts.Load(i*56+28)),asfloat(bursts.Load3(i*56+32)),asfloat(bursts.Load(i*56+44)),bursts.Load(i*56+48),bursts.Load(i*56+52)};return r;"),

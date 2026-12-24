@@ -56,7 +56,7 @@ static void prepare(Renderer *r,NSUInteger width,BOOL five,uint64_t revision){
         int index=(five?0:3)+j;
         float z=five?2:4;
         float x=(five?8:88)+(j==1?40:0),y=48+(j==2?40:0);
-        frame->hull[index]=(HullVertex){{x*z/128,-y*z/128,z},{0,0,-1},0xf78b23ff,0};
+        frame->hull[index]=(HullVertex){{x*z/128,-y*z/128,z},{0,0,-1},0xf78b23ff,0,0,0};
         frame->indices[j]=index;
         frame->hud[j]=(HudVertex){x,y,five?0x214395ff:0x749b23ff};
     }
@@ -237,6 +237,25 @@ static void skyChanges(Renderer *r,Packet *p,MTLRenderPassDescriptor *a){
     require([night isEqual:readColor(b)],"cached and fresh sky agree");
 }
 
+// Use the last physical transform of a pose table larger than the
+// immediate-data limit. A truncated slot or count moves the entire triangle.
+static void largePoseTable(Renderer *r,Fixture *frame,MTLRenderPassDescriptor *pass){
+    prepare(r,224,YES,r->_revision+1);
+    enum { Members=513 };
+    float poses[Members+1][8]={0};
+    poses[0][7]=Members;
+    poses[Members][3]=1;
+    poses[Members][4]=1;
+    frame->data.flex=poses;
+    frame->data.flexCount=Members+1;
+    for(int i=0;i<3;i++){
+        frame->hull[i].slot=Members-1;
+        frame->hull[i].position[0]-=1;
+    }
+    require([r render:pass drawable:nil queued:NULL],"large pose table");
+    check(pass,YES);
+}
+
 // Two flat-colour maps. Only the second is green in the lower left.
 // A tiled UV of (-.75,.75) must resolve that quadrant on both MSAA paths.
 static void diffuseLayers(Renderer *r,Fixture *frame,MTLRenderPassDescriptor *pass){
@@ -337,6 +356,7 @@ static void exercise(id<MTLDevice> dev,NSString *code,NSUInteger samples){
     }
     skyChanges(r,&frame.data,c);
     bursts(r,&frame.data,c);
+    largePoseTable(r,&frame,c);
     diffuseLayers(r,&frame,c);
     thumbnailLayers(r,&frame,c);
     fprintf(stderr,"%lux MSAA: 5 then 1 in flight, 6 allocation failures, 6 ring reuses, sky, effect and texture checks passed\n",samples);

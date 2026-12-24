@@ -93,6 +93,8 @@ impl Model {
                     uv(f(6)) | uv(f(7)) << 16
                 },
                 part: layer,
+                logical: 0,
+                slot: 0,
             });
         }
         let indices: Vec<_> = triangles.chunks_exact(4).map(word).collect();
@@ -315,7 +317,7 @@ mod tests {
             assert!(
                 mesh.vertices
                     .iter()
-                    .all(|v| v.part & 255 == 5 && v.pos.into_iter().all(f32::is_finite))
+                    .all(|v| v.logical == 5 && v.pos.into_iter().all(f32::is_finite))
             );
             maps.extend(model.maps.iter().cloned());
             models += 1;
