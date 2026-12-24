@@ -291,6 +291,50 @@ fn t02_controlled_fleet_schedules_and_path_change() {
     }
 }
 
+#[test]
+fn t02_remote_fleet() {
+    let (mut original, expected) = controlled_crossing(2, 32.);
+    let mut forward = original.clone();
+    forward.companions.clear();
+    let reverse = original.companions.pop().unwrap();
+    let bystander = original.companions.pop().unwrap();
+    // Keep the controlling pilot in a separate circular shell. Only
+    // two independently controlled companions can meet.
+    let radius = R + 3500.;
+    original.pos = Vec3::Y * radius;
+    original.vel = Vec3::Z * (VALE_MU / radius).sqrt();
+    original.displace(Vec3::ZERO);
+    for (guests, pair) in [
+        (
+            [forward.clone(), reverse.clone(), bystander.clone()],
+            [1, 2],
+        ),
+        ([bystander, reverse, forward], [2, 3]),
+    ] {
+        for stride in [1, 20, 3840] {
+            let mut f = original.clone();
+            f.companions = guests.to_vec();
+            for end in (stride..=3840).step_by(stride) {
+                f.time_warp_to(end as f64 / 60., 1.);
+                assert!(!f.encounters.limited, "pair={pair:?} stride={stride}");
+                if f.collision_count > 0 {
+                    break;
+                }
+                assert_eq!(f.time, end as f64 / 60.);
+            }
+            assert_eq!(f.collision_count, 1, "pair={pair:?} stride={stride}");
+            let hit = f.last_collision.unwrap();
+            assert_eq!(hit.bodies, pair);
+            assert!(
+                (hit.time - expected).abs() < 5e-8,
+                "pair={pair:?} stride={stride} expected {expected:.12}, {hit:?}"
+            );
+            assert_eq!(hit.time, f.time);
+            assert!(f.ships().all(|s| s.time == f.time));
+        }
+    }
+}
+
 fn formation(n: usize, spacing: f64) -> Flight {
     let mut f = fleet(n, true, true);
     let speed = (VALE_MU / R).sqrt();
