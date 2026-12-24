@@ -94,11 +94,71 @@ def debt(costs):
     return peak, current
 
 
-def report(path):
+TIMING = ("step_ns", "step_cpu_ns", "callback_ms", "submit_ms", "gpu_ms",
+          "ready_ms", "end_to_end_ms", "gpu_end_ms", "presented_ms", "interval_ms",
+          "callback_cpu_ms", "submit_cpu_ms")
+DISCRETE = ("stages", "parts", "debris", "revision", "contacts", "starts",
+            "patches", "in_flight", "hitch")
+
+
+def validate(path):
+    """Validate the historical series before reporting any statistics."""
     scenes = {}
-    with gzip.open(path, "rt") as f:
-        for row in csv.DictReader(f):
-            scenes.setdefault((row["case"], row["mode"]), []).append(row)
+    with gzip.open(path, "rt", newline="") as f:
+        reader = csv.DictReader(f)
+        required = {"case", "mode", "frame", *CLOCK, *TIMING, *DISCRETE}
+        if not required <= set(reader.fieldnames or ()):
+            raise ValueError(f"Missing frame fields: {required - set(reader.fieldnames or ())}")
+        for row in reader:
+            case, mode = row["case"], row["mode"]
+            if case not in WINDOWS or mode not in ("serial", "paced"):
+                raise ValueError(f"{case} {mode} frame {row['frame']}: invalid case or mode")
+            rows = scenes.setdefault((case, mode), [])
+            index = len(rows)
+            def bad(field, reason):
+                raise ValueError(f"{case} {mode} frame {index} {field}: {reason}")
+            _, start, count = WINDOWS[case]
+            if row["frame"] != str(index) or index >= count:
+                bad("frame", f"expected contiguous frame {index}, got {row['frame']}")
+            if row["tick"] != str(start + index + 1):
+                bad("tick", f"expected {start + index + 1}, got {row['tick']}")
+            for field in (*TIMING, "seconds"):
+                try:
+                    value = float(row[field])
+                except (TypeError, ValueError):
+                    bad(field, "invalid number")
+                if not math.isfinite(value) or value < 0:
+                    bad(field, "expected finite nonnegative value")
+            for field in DISCRETE:
+                try:
+                    value = int(row[field])
+                except (TypeError, ValueError):
+                    bad(field, "invalid integer")
+                if value < 0:
+                    bad(field, "negative count")
+            for field in ("body", "status"):
+                if not row[field]:
+                    bad(field, "missing value")
+            if None in row:
+                bad("row", "unexpected column")
+            rows.append(row)
+    if not scenes:
+        raise ValueError("Empty frame archive")
+    for case in dict.fromkeys(c for c, _ in scenes):
+        _, _, count = WINDOWS[case]
+        for mode in ("serial", "paced"):
+            if len(scenes.get((case, mode), [])) != count:
+                n = len(scenes.get((case, mode), []))
+                raise ValueError(f"{case} {mode} frame {n} frame: incomplete series (expected {count})")
+        for serial, paced in zip(scenes[case, "serial"], scenes[case, "paced"]):
+            for field in CLOCK:
+                if serial[field] != paced[field]:
+                    raise ValueError(f"{case} paced frame {paced['frame']} {field}: differs from serial")
+    return scenes
+
+
+def report(path):
+    scenes = validate(path)
     for (case, mode), rows in scenes.items():
         paced = mode == "paced"
 
