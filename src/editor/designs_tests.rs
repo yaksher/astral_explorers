@@ -211,3 +211,52 @@ fn catalogue_find_filters_clickable_parts_without_editing_a_design() {
         assert!(e.undo.is_empty());
     }
 }
+
+#[test]
+fn cancelling_rename_restores_the_exact_browse_page_and_selection() {
+    in_library("rename-cancel", |e| {
+        let original = e.craft.clone();
+        for i in 10..24 {
+            e.library
+                .save(&format!("Test {i}"), &Craft::empty(), false)
+                .unwrap();
+        }
+        click(e, "Load");
+        draw(
+            e,
+            Input {
+                mx: 670.,
+                my: 425.,
+                scroll: -4.,
+                ..test_input()
+            },
+        );
+        click(e, "Test 18");
+        let before = draw(e, test_input());
+        let rows = |f: &Frame| {
+            f.texts
+                .iter()
+                .filter(|t| t.text.starts_with("Test ") || t.text == "9 / 14")
+                .map(|t| (t.text.clone(), t.color, t.y))
+                .collect::<Vec<_>>()
+        };
+        assert!(before.texts.iter().any(|t| t.text == "9 / 14"));
+        for escape in [true, false] {
+            click(e, "Rename");
+            let mut input = test_input();
+            input.text_edits[0..4].copy_from_slice(b"oops");
+            draw(e, input);
+            if escape {
+                hit(e, 27);
+            } else {
+                click(e, "Cancel");
+            }
+            assert_eq!(rows(&draw(e, test_input())), rows(&before));
+            assert_eq!(e.library.names().unwrap().len(), 14);
+            assert_eq!(e.craft, original);
+        }
+        hit(e, 13);
+        assert_eq!(e.title.text, "Test 18");
+        assert!(e.craft.is_empty());
+    });
+}

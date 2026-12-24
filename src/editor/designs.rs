@@ -36,7 +36,7 @@ enum Purpose {
     FindParts,
     Title,
     SaveAs,
-    Rename(String),
+    Rename(List),
 }
 
 pub(super) struct Field {
@@ -142,6 +142,12 @@ impl Editor {
         Ok(())
     }
 
+    fn cancel_field(&mut self, f: Field) {
+        if let Purpose::Rename(list) = f.purpose {
+            self.dialog = Some(Dialog::Browse(list));
+        }
+    }
+
     pub(super) fn draw_dialog(&mut self, g: &mut Canvas, time: f32) {
         let bay = rect(0., TOP, g.w, g.h - TOP - FOOT);
         g.scene(0, bay, time);
@@ -167,6 +173,9 @@ impl Editor {
         // editing must never also pick a part, stage, or launch the craft.
         let dialog = self.dialog.take().unwrap();
         if g.hit(27) {
+            if let Dialog::Edit(f) = dialog {
+                self.cancel_field(f);
+            }
             return;
         }
         match dialog {
@@ -213,9 +222,7 @@ impl Editor {
                     error.unwrap_or(hint),
                 );
                 if key(g, button(r, 1), "Cancel", false) {
-                    if matches!(f.purpose, Purpose::Rename(_)) {
-                        self.browse();
-                    }
+                    self.cancel_field(f);
                     return;
                 }
                 if matches!(f.purpose, Purpose::FindParts) && key(g, button(r, 2), "Clear", false) {
@@ -237,8 +244,9 @@ impl Editor {
                             }
                         }
                         Purpose::SaveAs => self.write_design(name, false),
-                        Purpose::Rename(old) => {
-                            if let Err(reason) = self.rename_file(old, name) {
+                        Purpose::Rename(list) => {
+                            if let Err(reason) = self.rename_file(&list.names[list.selected], name)
+                            {
                                 f.error = Some(reason);
                                 self.dialog = Some(Dialog::Edit(f));
                             }
@@ -275,10 +283,8 @@ impl Editor {
                 }
                 if let Some(name) = list.names.get(list.selected) {
                     if key(g, button(r, 1), "Rename", false) {
-                        self.dialog = Some(Dialog::Edit(Field::new(
-                            Purpose::Rename(name.clone()),
-                            name,
-                        )));
+                        let name = name.clone();
+                        self.dialog = Some(Dialog::Edit(Field::new(Purpose::Rename(list), &name)));
                         return;
                     }
                     if key(g, button(r, 0), "Load", true) || g.hit(13) {
