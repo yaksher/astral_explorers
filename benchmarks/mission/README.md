@@ -289,6 +289,10 @@ Models 113 and 114 transfer load to the casing when a fixed fin cannot fold by a
 
 Models 115 and 116 limit retries when a flexible part withdraws from a building contact. The changed advances can move later impacts. The stream layout is unchanged.
 
+### Limit withdrawal retries to open wall gaps
+
+Models 117 and 118 give already overlapping wall contacts their regular starting-overlap response. Only positive gaps use the tighter withdrawal probe.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through

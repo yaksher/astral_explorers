@@ -104,6 +104,10 @@ fn t07_only_the_loaded_roof_can_carry_a_short_slide() {
         (0.75 * contact::SKIN..=contact::SKIN).contains(&overlap),
         "{overlap}"
     );
+    // With no gap to cross the normal contact solve can take this
+    // whole millisecond. Repeating the skin limit could take 1,200
+    // retries on a long rotating assembly already through a wall.
+    assert_eq!(probe(&retry, 0.6, -0.0001), None);
     let fast = probe(&retry, 1600., 20e-6).unwrap();
     assert!((fast * 1600. - 20e-6).abs() < 1e-6, "{fast}");
 

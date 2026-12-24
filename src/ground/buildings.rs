@@ -400,7 +400,10 @@ impl Sweep<'_> {
                     && let Some((contact, gap)) =
                         encounter::support(block.path, moving, contact::SKIN)
                     && axes.world(n).dot(contact.normal) > 0.995
-                    && (gap <= encounter::TOL || pressing(&contact))
+                    // A flex retry is for a gap. An unloaded body that already
+                    // overlaps the wall may be moving back out of it. Give
+                    // that contact the regular starting-overlap treatment.
+                    && if gap <= encounter::TOL { loaded } else { pressing(&contact) }
                 {
                     // Limit an unloaded retry to one skin of inward allowance
                     // and one structural step. The solve tests the actual end
