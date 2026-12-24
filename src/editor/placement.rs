@@ -380,6 +380,56 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "requires a locally converted ASTRAL_KSP_PARTS catalogue"]
+    fn installed_chute_picks_and_seats_on_a_pod_and_both_halves_of_a_sphere() {
+        // Project independent measurements of the Mk1 and Stayputnik.
+        // The Mk2-R plate should touch the wall and face along its normal.
+        let chute = Part::from_code(23004).unwrap();
+        for (code, offset, radius, up) in [
+            (44322, 0, 0.47, 0.29),
+            (37771, -22, 0.39, 0.47),
+            (37771, 22, 0.38, -0.51),
+        ] {
+            let host = Part::from_code(code).unwrap();
+            let mut craft = Craft::empty();
+            craft.insert(host, 0).unwrap();
+            let report = craft.check();
+            let mut orbit = spatial::Orbit::bay();
+            orbit.elevation = 0.;
+            let camera = BayView::assembly(report.size).camera(rect(0., 64., 1440., 790.), &orbit);
+            let y = -0.5 * host.spec().height - f32::from(offset) * 0.01;
+            let cursor = project(&camera, [0., y, radius]);
+            let tools = Tools {
+                snap: false,
+                ..Tools::default()
+            };
+            let ((miss, _), target) = wall(&camera, cursor, report.instances()[0], tools).unwrap();
+            assert_eq!(miss, 0.);
+            assert_eq!(
+                target,
+                Placement::Surface {
+                    host: 0,
+                    degrees: 0,
+                    offset,
+                    copies: 2
+                }
+            );
+            let (preview, _) = craft
+                .preview_placement(Source::New(chute), target, false, 0, [0; 3])
+                .unwrap();
+            let report = preview.check();
+            let mounted = report.instances()[1];
+            let [_, back_y, back_z] = mounted.point([
+                0.,
+                -chute.spec().height * 0.5,
+                -chute.spec().mount_depth * 0.5,
+            ]);
+            assert!((back_y - y).abs() < 1e-5 && (back_z - radius).abs() < 0.01);
+            assert!((mounted.direction([0., 0., 1.])[1] - up).abs() < 0.055);
+        }
+    }
+
+    #[test]
     fn wall_hit_is_local_to_the_translated_and_rotated_tank() {
         let mut craft = Craft::decode("KSP7 0 Fb").unwrap();
         let pose = astral_explorers::craft::Pose {

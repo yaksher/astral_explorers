@@ -56,6 +56,10 @@ def bake_model(game_data, cfg, part, fields, radial, output, read_model):
         fields["mount_depth"] = dimension(model.depth)
     else:
         fields["width"] = dimension(model.width)
+    shape = fields["profile"]["shape"]
+    if shape in ("tank", "booster") or (shape == "module" and not radial):
+        if profile := model.wall_profile(fields["height"], fields["width"], booster=shape == "booster"):
+            fields["wall_profile"] = profile
     # Running sessions keep using their original files until exit. Give a
     # changed mesh a different name, just as textures have content-based IDs.
     mesh = output / "models" / f"{fields['code']}.aem"

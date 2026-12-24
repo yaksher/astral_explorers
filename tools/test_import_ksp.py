@@ -1,5 +1,6 @@
 """Synthetic ConfigNode and catalogue checks. No installed game is required."""
 
+from math import cos, pi, sin, sqrt, tau
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import tomllib
@@ -10,6 +11,7 @@ from PIL import Image
 from import_ksp import bake_model, record, run
 from ksp.catalogue import definition, isp_ratings, Unsupported
 from ksp.config import parse
+from ksp.mesh import Model
 
 
 def part(body, category="Pods"):
@@ -210,11 +212,73 @@ class ConfigTests(unittest.TestCase):
             definition(part(PROBE + "MODULE { name = ModuleResourceHarvester }", "Utility"), {})
 
 
+class WallProfileTests(unittest.TestCase):
+    def shell(self, rings, offset=0):
+        # A translated mesh with stack axis +Y, measured from its top node.
+        model = Model()
+        for depth, radius in rings:
+            start = len(model.vertices)
+            for i in range(24):
+                angle = tau * i / 24
+                p = (4 + radius * cos(angle) + offset * depth, 3 - depth, 6 + radius * sin(angle))
+                model.vertices.append((p, (0, 1, 0), (0, 0), 0))
+                if start:
+                    a, b = start + i, start + (i + 1) % 24
+                    model.indices.extend((a - 24, a, b, a - 24, b, b - 24))
+        model.finish(part(PROBE), False, 1)
+        return model
+
+    def test_taper_uses_node_frame_and_keeps_overall_width(self):
+        node = part(PROBE)
+        fields, radial, _ = definition(node, {})
+        model = self.shell([(0, 0.25), (2, 1)])
+        with TemporaryDirectory() as temporary:
+            output = Path(temporary)
+            (output / "models").mkdir()
+            bake_model(None, None, node, fields, radial, output, lambda *a, **kw: model)
+        result, = tomllib.loads(record(fields))["parts"]
+        self.assertEqual(result["width"], 2)
+        top, bottom = result["wall_profile"]
+        self.assertEqual([top[0], bottom[0]], [0, result["height"]])
+        self.assertAlmostEqual(top[1], 0.25, places=3)
+        self.assertAlmostEqual(bottom[1], 1, places=3)
+
+    def test_hemisphere_and_sphere_follow_curvature(self):
+        for extent in (pi / 2, pi):
+            angles = (extent * i / 128 for i in range(129))
+            model = self.shell([(1 - cos(a), sin(a)) for a in angles])
+            knots = model.wall_profile(model.height, model.width)
+            self.assertTrue(all(a[0] < b[0] for a, b in zip(knots, knots[1:])))
+            self.assertTrue(all(0 <= r <= model.width / 2 for _, r in knots))
+            for i in range(101):
+                depth = model.height * i / 100
+                (a, r), (b, s) = next((a, b) for a, b in zip(knots, knots[1:])
+                                      if a[0] <= depth <= b[0])
+                actual = r + (s - r) * (depth - a) / (b - a)
+                self.assertAlmostEqual(actual, sqrt(depth * (2 - depth)), delta=0.01)
+
+    def test_nozzle_does_not_change_cylindrical_booster_body(self):
+        model = self.shell([(0, 1), (2, 1), (2.2, 0.4), (2.5, 0.75)])
+        self.assertIsNone(model.wall_profile(model.height, model.width, booster=True))
+        wide_bell = self.shell([(0, 0.8), (2, 0.8), (2.2, 0.4), (2.5, 1)])
+        profile = wide_bell.wall_profile(wide_bell.height, wide_bell.width, booster=True)
+        self.assertEqual(profile, [(0, 0.8), (2.5, 0.8)])
+
+    def test_cylinder_and_off_axis_cone_use_envelope(self):
+        cylinder = self.shell([(0, 0.8), (0.1, 1), (1.9, 1), (2, 0.8)])
+        tilted = self.shell([(0, 0.25), (2, 1)], offset=0.5)
+        for model in (cylinder, tilted):
+            self.assertIsNone(model.wall_profile(model.height, model.width))
+
+
 class SampleModel:
     span, height, depth, width = 0.5, 0.2, 1.5, 1.5
 
     def __init__(self, data=b"fixture"):
         self.data = data
+
+    def wall_profile(self, height, width, *, booster=False):
+        return None
 
     def write(self, destination):
         destination.write_bytes(self.data)

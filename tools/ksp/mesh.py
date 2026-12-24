@@ -1,8 +1,9 @@
 """Flatten local KSP models into one centered, Y-up AEM1 mesh per part."""
 
 from dataclasses import dataclass, field
-from math import cos, hypot, isfinite, radians, sin
+from math import cos, hypot, isfinite, pi, radians, sin, tau
 from pathlib import Path
+from statistics import median
 from struct import Struct, pack
 from zlib import crc32
 
@@ -120,6 +121,45 @@ def _texture(directory, source):
     return number
 
 
+def _wall_section(points, faces, y, directions):
+    # Intersect the model with a horizontal plane. Keep the outermost hit
+    # along each ray so internal meshes and hollow shells give the same wall.
+    radii = [0.0] * len(directions)
+    indices = iter(faces)
+    for ia, ib, ic in zip(indices, indices, indices, strict=True):
+        a, b, c = points[ia], points[ib], points[ic]
+        if not min(a[1], b[1], c[1]) <= y < max(a[1], b[1], c[1]):
+            continue
+        ends = []
+        for p, q in ((a, b), (b, c), (c, a)):
+            if (p[1] <= y) != (q[1] <= y):
+                t = (y - p[1]) / (q[1] - p[1])
+                ends.append((p[0] + t * (q[0] - p[0]), p[2] + t * (q[2] - p[2])))
+        (x, z), (u, v) = ends
+        for i, (dx, dz) in enumerate(directions):
+            det = dx * (v - z) - dz * (u - x)
+            if abs(det) < 1e-12:
+                continue
+            t = (x * dz - z * dx) / det
+            if -1e-6 <= t <= 1 + 1e-6:
+                radii[i] = max(radii[i], (x * v - z * u) / det)
+    return sorted(radii)
+
+
+def _wall_knots(samples, tolerance):
+    # Split at the greatest radial interpolation error. This works for both
+    # convex and concave profiles and reduces straight walls to two points.
+    (top, start), (bottom, end) = samples[0], samples[-1]
+    slope = (end - start) / (bottom - top)
+    errors = ((abs(r - start - slope * (depth - top)), i)
+              for i, (depth, r) in enumerate(samples[1:-1], 1))
+    error, split = max(errors, default=(0, 0))
+    if error <= tolerance:
+        return [samples[0], samples[-1]]
+    return (_wall_knots(samples[:split + 1], tolerance)[:-1]
+            + _wall_knots(samples[split:], tolerance))
+
+
 @dataclass
 class Model:
     vertices: list = field(default_factory=list)
@@ -155,6 +195,40 @@ class Model:
                 lo = y
         self.center = self.center[0], (lo + hi) / 2, self.center[2]
         self.height = hi - lo
+
+    def wall_profile(self, height, width, *, booster=False):
+        """Measure a surface of revolution in the model's attachment frame."""
+        points = [tuple(v - o for v, o in zip(p, self.center)) for p, *_ in self.vertices]
+        directions = [(cos(tau * i / 24), sin(tau * i / 24)) for i in range(24)]
+        depths, radii = [], []
+        irregular = 0
+        for i in range(65):
+            # Cosine spacing resolves round tips and shoulders. Sample just
+            # inside the end caps to avoid intersecting coplanar triangles.
+            fraction = (1 - cos(pi * i / 64)) / 2
+            y = height * (0.5 - min(0.99999, max(0.00001, fraction)))
+            row = _wall_section(points, self.indices, y, directions)
+            # Ignore hatches and isolated protrusions. Open sections and
+            # strongly asymmetric bodies are poorly represented by circles.
+            if row[11] <= 0:
+                return None
+            if row[-4] - row[3] > width * 0.075:
+                irregular += 1
+                if irregular > 12:
+                    return None
+            depths.append(round(height * fraction, 6))
+            radii.append(min(width / 2, round(median(row), 6)))
+        # Remove isolated ridges without changing monotone segments.
+        radii[1:-1] = [median(triple) for triple in zip(radii, radii[1:], radii[2:])]
+        # Classify the body independently of end flanges and booster nozzles.
+        # The range across the body also detects symmetric curved tanks.
+        body = radii[10:40] if booster else radii[10:-10]
+        if max(body) - min(body) < width * 0.02:
+            radius = median(body)
+            if booster and radius < width * 0.475:
+                return [(0.0, radius), (height, radius)]
+            return None
+        return _wall_knots(list(zip(depths, radii)), width * 0.0025)
 
     def write(self, destination: Path):
         vertex = Struct("<8fI")
