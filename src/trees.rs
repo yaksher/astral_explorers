@@ -267,4 +267,69 @@ mod tests {
         grove.emit(&observer, &mut near, &mut far);
         assert!(near.is_empty() && far.is_empty());
     }
+
+    #[test]
+    fn tree_heading_wraps_at_the_sprite_transition() {
+        let terrain = Terrain::default();
+        let pos = Vec3::Y * Body::Vale.radius();
+        let grove = Grove(vec![Root {
+            pos,
+            height: 10.,
+            kind: 3,
+            yaw: 255,
+            tint: 173,
+        }]);
+        let mut observer = Observer {
+            terrain: &terrain,
+            body: Body::Vale,
+            axes: [Vec3::X, Vec3::Y, Vec3::Z * -1.],
+            eye: pos,
+            lod_eye: Vec3::Y,
+            projection: 0.,
+            min_facing: 1.,
+            altitude: 0.,
+            horizon: 5000.,
+            tan: [1.; 2],
+            angle: 0.01,
+        };
+        // At this fixed root up is +Y and east is +X. Eight equispaced
+        // camera bearings starting at +Z add 32 heading codes per
+        // eighth turn; use literal expected bits across the 255/0 seam.
+        let bearings = [
+            (Vec3::Z, 255),
+            (Vec3::Z + Vec3::X, 31),
+            (Vec3::X, 63),
+            (Vec3::X - Vec3::Z, 95),
+            (Vec3::Z * -1., 127),
+            ((Vec3::Z + Vec3::X) * -1., 159),
+            (Vec3::X * -1., 191),
+            (Vec3::Z - Vec3::X, 223),
+            (Vec3::Z, 255),
+        ];
+        let mut near = Vec::new();
+        let mut far = Vec::new();
+        for (bearing, expected_heading) in bearings {
+            let bearing = bearing.normalized();
+            observer.axes = [Vec3::Y.cross(bearing), Vec3::Y, bearing * -1.];
+            // height=10 and angle=.01 give the mesh cutoff at 100 m.
+            // Bracket it tightly from both directions at every bearing.
+            for (distance, mesh) in [(99., true), (101., false), (99., true)] {
+                observer.eye = pos + bearing * distance;
+                grove.emit(&observer, &mut near, &mut far);
+                assert_eq!(near.len(), usize::from(mesh));
+                assert_eq!(far.len(), usize::from(!mesh));
+                let tree = if mesh {
+                    near.pop().unwrap()
+                } else {
+                    far.pop().unwrap()
+                };
+                assert_eq!(tree.height, 10.);
+                assert_eq!(tree.style & 3, 3);
+                assert_eq!((tree.style >> 2) & 255, expected_heading);
+                assert_eq!((tree.style >> 10) & 255, 173);
+                assert_eq!(tree.style >> 18, 255);
+            }
+        }
+        assert_eq!(grove.0[0].yaw, 255);
+    }
 }
