@@ -195,6 +195,18 @@ impl View<'_> {
         )
     }
 
+    fn adjacent(&self, current: ContactFeature, old: ContactFeature) -> bool {
+        if current.owner != old.owner || current.index.abs_diff(old.index) != 1 {
+            return false;
+        }
+        let solids = self.hull.solids();
+        let i = current.index().min(old.index());
+        let Some([a, b]) = solids.get(i..i + 2) else {
+            return false;
+        };
+        a.slot == b.slot && !a.leg() && !b.leg() && a.piece.joins_below(&b.piece)
+    }
+
     #[cfg(test)]
     fn test_piece(&self, index: usize) -> Path {
         let slot = self.hull.solids()[index].slot;
@@ -1520,7 +1532,7 @@ fn first_contact(
         .dot(hit.normal);
     // A load can turn the local normal fast enough for its initial
     // chord to close while the actual face slides away. Only a recent
-    // pressure on these very shapes can qualify. Keep a fast approach,
+    // pressure on these faces or an adjoining ring can qualify. Keep a fast approach,
     // another face or any unresolved depth on the normal impact path.
     if hit.time < dt
         && dt < SHORT_IMPACT
@@ -2234,6 +2246,16 @@ impl Workspace {
                             .find(|p| p.features == [x.feature, y.feature])
                             .map(|p| p.normal)
                     };
+                    // A sustained contact can straddle two bands as the load moves
+                    // along a shell. Only one side may change its band here.
+                    let adjoining = || {
+                        previous.iter().find_map(|p| {
+                            let [left, right] = p.features;
+                            ((left == x.feature && bv.adjacent(y.feature, right))
+                                || (right == y.feature && av.adjacent(x.feature, left)))
+                            .then_some(p.normal)
+                        })
+                    };
                     let approach = if precessing {
                         SweepPlan::Curved
                     } else {
@@ -2253,7 +2275,8 @@ impl Workspace {
                             // while the actual surfaces are peeling apart.
                             // Resolve that pair on the curved path before
                             // making every body retry a shorter interval.
-                            match first_contact(&pair, [dt, earliest], slow, prior, initial, finish)
+                            let skin = || prior().or_else(adjoining);
+                            match first_contact(&pair, [dt, earliest], slow, skin, initial, finish)
                             {
                                 Cast::Unresolved(0.) if dt < SHORT_IMPACT && prior().is_some() => {
                                     curved()
@@ -4148,6 +4171,19 @@ mod tests {
 
     #[test]
     fn t05_only_a_loaded_slider_can_defer_a_shallow_second_touch() {
+        // Adjacent bands of one booster meet at a rim. A band across
+        // the mount or two rings away cannot inherit the old pressure.
+        let mut craft = Craft::empty();
+        craft.insert(Part::Tank, 0).unwrap();
+        craft.attach(Part::Booster, 0, 90, 0, 1).unwrap();
+        let ship = Flight::try_new(&craft).unwrap();
+        let view = ship.collider(0);
+        let feature = |i: usize| view.contact_feature(i, view.hull.solids()[i].slot);
+        assert!(view.adjacent(feature(1), feature(2)));
+        assert!(view.adjacent(feature(2), feature(1)));
+        assert!(!view.adjacent(feature(0), feature(1)));
+        assert!(!view.adjacent(feature(1), feature(3)));
+
         // Glance through a fraction of a micrometre and slide clear.
         // A fresh pair, another face and a faster approach still hit.
         let a = Path {

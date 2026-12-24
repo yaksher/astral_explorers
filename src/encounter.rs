@@ -107,6 +107,33 @@ impl Piece {
             }
     }
 
+    // Neighbouring bands of the same revolved shell share one rim.
+    // Compare in the baked part frame. The centres came through f32
+    // placement, whereas the shared radius came from the same ring.
+    pub(crate) fn joins_below(&self, next: &Self) -> bool {
+        let Form::Taper {
+            axis, half, base, ..
+        } = self.form
+        else {
+            return false;
+        };
+        let Form::Taper {
+            axis: lower,
+            half: depth,
+            top,
+            ..
+        } = next.form
+        else {
+            return false;
+        };
+        if base != top || axis != lower {
+            return false;
+        }
+        let gap = self.offset - next.offset - axis * (half + depth);
+        // Allow 10 micrometres of centre rounding at assembly scale.
+        gap.dot(gap) < 1e-10
+    }
+
     fn cylinder(self) -> Option<Cylinder> {
         match self.form {
             Form::Taper {

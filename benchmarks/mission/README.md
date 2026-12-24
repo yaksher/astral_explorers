@@ -366,6 +366,10 @@ Models 153 and 154 remove integral fins from stock engines and boosters. Kestrel
 
 Models 155 and 156 reduce the unfinished translational impulse and work at each draining tank in proportion to the retained mass. The Lune mission keeps the same landing and contact counts. Contact impulses in the Lune descent have changed.
 
+### Sharing a sliding load across the rim of a shell
+
+Models 157 and 158 can carry pressure across two adjacent bands on the same revolved shell during a short slide. Five mission tracks and all six recorded collisions agree with 155 after changing the model stamps.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through
