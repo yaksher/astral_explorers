@@ -4716,11 +4716,11 @@ mod tests {
         solo.break_attachments();
         // The load peaks in the second tank. Its fore half stays
         // attached. Check momentum before either new leak can fire.
-        use super::super::TankSection;
+        use super::super::ShellSection;
         assert_eq!(solo.debris.len(), 1);
         let free = &solo.debris[0];
-        assert_eq!(solo.part_crush()[1].section, TankSection::Fore);
-        assert_eq!(free.part_crush()[0].section, TankSection::Aft);
+        assert_eq!(solo.part_crush()[1].section, ShellSection::Fore);
+        assert_eq!(free.part_crush()[0].section, ShellSection::Aft);
         assert_eq!(solo.mass() + free.mass(), f.mass());
         assert_eq!(free.mass(), 0.25 * f.mass());
         let p = solo.vel * solo.mass() + free.vel * free.mass();

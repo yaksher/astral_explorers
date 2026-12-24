@@ -127,7 +127,7 @@ impl Overlays {
             }
         }
         let cx = x + 194.;
-        if fold.section != flight::TankSection::Whole {
+        if fold.section != flight::ShellSection::Whole {
             g.center(cx, y + 36., 10., SILVER, BOLD, "WALL");
             g.center(cx, y + 51., 13., RED, BOLD, "TORN");
             return;

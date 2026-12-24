@@ -311,13 +311,17 @@ impl Piece {
     }
 
     /// The engine skirt folds up from the bottom, leaving its mount fixed.
-    pub(crate) fn crush_base(&mut self, depth: f64) {
-        let Form::Taper { axis, half, .. } = &mut self.form else {
+    pub(crate) fn crush_base(&mut self, depth: f64, shrink: f64) {
+        let Form::Taper {
+            axis, half, base, ..
+        } = &mut self.form
+        else {
             unreachable!("bell is a tapered extrusion")
         };
         let shift = 0.5 * depth;
         assert!(shift < *half);
         *half -= shift;
+        *base -= shrink;
         self.offset = self.offset + *axis * shift;
     }
 

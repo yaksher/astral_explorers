@@ -370,6 +370,10 @@ Models 155 and 156 reduce the unfinished translational impulse and work at each 
 
 Models 157 and 158 can carry pressure across two adjacent bands on the same revolved shell during a short slide. Five mission tracks and all six recorded collisions agree with 155 after changing the model stamps.
 
+### Tearing through a tapered adaptor
+
+Models 159 and 160 allow a native radius adaptor to tear through the wall between its collars. The five scheduled missions and six contacts reproduce the previous recordings after restamping.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through

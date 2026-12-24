@@ -1360,10 +1360,10 @@ impl Mission {
             if f.overheated(slot) {
                 g.right(x + 224., top + 4., 12., RED, MONO, "BURNED OUT");
             } else if loss == 100 {
-                use flight::TankSection;
+                use flight::ShellSection;
                 let result = match f.part_crush().get(slot).map(|fold| fold.section) {
-                    Some(TankSection::Fore) => "FORE HALF",
-                    Some(TankSection::Aft) => "AFT HALF",
+                    Some(ShellSection::Fore) => "FORE HALF",
+                    Some(ShellSection::Aft) => "AFT HALF",
                     _ if spec.thrust > 0. => "OFFLINE",
                     _ if part.gear() => "COLLAPSED",
                     _ => "CRUSHED",

@@ -6,17 +6,17 @@ use super::{Attitude, Frame, Hull, Shape, Vec3};
 use crate::airframe::{Airframe, Properties};
 use crate::craft::{Profile, Spec};
 
-/// The remaining material after an inline tank tears across its middle.
+/// The remaining material after an inline shell tears across its middle.
 /// Both short sections keep their original collar and share the cut plane.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum TankSection {
+pub enum ShellSection {
     #[default]
     Whole,
     Fore,
     Aft,
 }
 
-impl TankSection {
+impl ShellSection {
     pub(super) fn half(self, height: f64) -> f64 {
         if self == Self::Whole {
             0.
@@ -28,7 +28,7 @@ impl TankSection {
         match self {
             Self::Fore => Self::Aft,
             Self::Aft => Self::Fore,
-            Self::Whole => unreachable!("only a divided tank has another half"),
+            Self::Whole => unreachable!("only a divided shell has another half"),
         }
     }
 }
@@ -39,7 +39,7 @@ impl TankSection {
 #[derive(Clone, Copy, Default, Debug, PartialEq)]
 pub struct PartCrush {
     pub axial: f32,
-    pub section: TankSection,
+    pub section: ShellSection,
     pub inset: [f32; 2],
     /// Lost span on each thrust-frame fin from 0 (straight) to 255 (fully folded).
     pub fins: [u8; 4],
@@ -119,11 +119,11 @@ impl PartCrush {
     }
     pub(super) fn center_offset(self, frame: Frame) -> Vec3 {
         let side = self.offset(frame);
-        if frame.tank() || frame.nose {
+        if self.section != ShellSection::Whole || frame.tank() || frame.nose {
             let cut = match self.section {
-                TankSection::Whole => 0.,
-                TankSection::Fore => self.cut_depth(frame.kind),
-                TankSection::Aft => -self.cut_depth(frame.kind),
+                ShellSection::Whole => 0.,
+                ShellSection::Fore => self.cut_depth(frame.kind),
+                ShellSection::Aft => -self.cut_depth(frame.kind),
             };
             side + frame.end_axis() * (0.5 * (f64::from(self.axial) + cut))
         } else {
@@ -166,7 +166,7 @@ impl Wall {
 
 #[derive(Clone, Copy, Default, Debug)]
 struct Fold {
-    section: TankSection,
+    section: ShellSection,
     fins: [f64; 4],
     wall: Wall,
     spent: f64,
@@ -210,15 +210,15 @@ impl Crush {
     pub(in crate::flight) fn whole(&self, id: usize) -> bool {
         self.travel
             .get(id)
-            .is_none_or(|f| f.section == TankSection::Whole)
+            .is_none_or(|f| f.section == ShellSection::Whole)
     }
 
     pub(in crate::flight) fn divide(&mut self, id: usize, fore: bool) {
         debug_assert!(self.whole(id));
         self.entry(id).section = if fore {
-            TankSection::Fore
+            ShellSection::Fore
         } else {
-            TankSection::Aft
+            ShellSection::Aft
         };
     }
 
@@ -436,7 +436,7 @@ impl Frame {
             section: state
                 .travel
                 .get(self.id)
-                .map_or(TankSection::Whole, |f| f.section),
+                .map_or(ShellSection::Whole, |f| f.section),
             axial: self.depth(state, loss),
             inset: state.wall(self.id).inset(self),
         }
@@ -1073,7 +1073,7 @@ impl Hull {
             let frame = self.shape.frames[i];
             let axis = self.pose(i).direction(frame.axis);
             let fold = frame.fold(&trial.proposed, 0.);
-            let depth = if frame.tank() || frame.nose {
+            let depth = if fold.section != ShellSection::Whole || frame.tank() || frame.nose {
                 f64::from(fold.axial) + fold.cut_depth(frame.kind)
             } else {
                 0.

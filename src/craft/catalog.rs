@@ -124,6 +124,17 @@ impl Part {
     pub fn tank(self) -> bool {
         matches!(self.spec().profile, Tank { .. })
     }
+    /// Native continuous shells for which both sides of a transverse
+    /// tear can keep their own collar, material and collision volume.
+    pub(crate) fn can_tear(self) -> bool {
+        let spec = self.spec();
+        spec.model.is_empty()
+            && match spec.profile {
+                Tank { .. } => spec.crush_depth > 0.,
+                Adapter { .. } => true,
+                _ => false,
+            }
+    }
     pub fn rail(self) -> bool {
         matches!(self.spec().profile, Rail)
     }

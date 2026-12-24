@@ -75,10 +75,10 @@ fn measure_drop(layout: &str, craft: &Craft, angle: f64, speed: f64) {
         axial = axial.max(parts(&ship).map(|p| p.axial).sum());
     }
     let fore = parts(&ship)
-        .filter(|p| p.section == TankSection::Fore)
+        .filter(|p| p.section == ShellSection::Fore)
         .count();
     let aft = parts(&ship)
-        .filter(|p| p.section == TankSection::Aft)
+        .filter(|p| p.section == ShellSection::Aft)
         .count();
     assert_eq!(fore, aft, "a torn section went missing");
     let bodies = 1 + ship.debris().len();

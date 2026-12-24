@@ -1,7 +1,7 @@
 //! Retained, local-space vehicle mesh. All dimensions are in metres.
 use astral_explorers::craft::{Instance, Profile};
 use astral_explorers::flight::gear::{FOLDED_DEPTH, FOLDED_RADIUS, HINGE_DEPTH, HINGE_RADIUS};
-use astral_explorers::flight::{PartCrush, TankSection};
+use astral_explorers::flight::{PartCrush, ShellSection};
 use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, PI, TAU};
 #[path = "imported_mesh.rs"]
 mod imported;
@@ -548,46 +548,7 @@ impl Builder<'_> {
                 (h, 0., 0),
             ]);
         }
-        // Fold a narrow rim back into the exposed shell. The dark
-        // bulkhead behind it obscures the inside of the intact collar.
-        let sides = self.sides;
-        let column = |i: u32| {
-            let a = TAU * i as f32 / sides as f32;
-            let (wave, side) = (a * 3. + r).sin_cos();
-            let (tear, kink) = (a * 9. - r + 1.6 * wave).sin_cos();
-            let buckle = (a * 2. - 1.1).sin();
-            let d = mid + mid * (0.054 * wave + 0.036 * tear + 0.043 * buckle);
-            let edge = r * (0.86 + 0.075 * side + 0.065 * kink);
-            [
-                at(a, lip, r),
-                at(
-                    a,
-                    mid - sign * mid * (0.20 + 0.045 * kink),
-                    r * (0.91 - 0.07 * wave),
-                ),
-                at(a, d, edge),
-                at(a, d - sign * 0.02, edge - 0.055),
-                at(a, mid - sign * mid * 0.34, r * 0.68),
-                at(a, mid - sign * mid * 0.37, r * 0.60),
-            ]
-        };
-        let mut left = column(0);
-        for i in 1..=sides {
-            let right = column(i % sides);
-            for (j, color) in [PANEL, STEEL, HULL, IRON, INK].into_iter().enumerate() {
-                let mut panel = [left[j], left[j + 1], right[j + 1], right[j]];
-                if !fore {
-                    panel.reverse();
-                }
-                self.face(panel, color);
-            }
-            left = right;
-        }
-        let d = mid - sign * mid * 0.37;
-        self.lathe(&[
-            (d, if fore { r * 0.60 } else { 0. }, BLACK),
-            (d, if fore { 0. } else { r * 0.60 }, 0),
-        ]);
+        self.torn_edge([lip, r], [mid, r], fore);
         for a in [-0.96, PI - 0.96] {
             self.tube(
                 at(a, end + sign * 0.2, r + 0.04),
@@ -605,13 +566,60 @@ impl Builder<'_> {
         }
     }
 
+    fn torn_edge(&mut self, [lip, lip_radius]: [f32; 2], [mid, r]: [f32; 2], fore: bool) {
+        let sign = if fore { 1. } else { -1. };
+        let band = (lip - mid).abs();
+        // Fold a narrow rim back into the exposed shell. The dark
+        // bulkhead behind it obscures the inside of the intact collar.
+        let sides = self.sides;
+        let column = |i: u32| {
+            let a = TAU * i as f32 / sides as f32;
+            let (wave, side) = (a * 3. + r).sin_cos();
+            let (tear, kink) = (a * 9. - r + 1.6 * wave).sin_cos();
+            let buckle = (a * 2. - 1.1).sin();
+            // Both halves share the cut. Keep a visible jagged edge
+            // even when the entire ribbed shell is less than a metre tall.
+            let d = mid + band * (0.2 * wave + 0.22 * tear + 0.13 * buckle);
+            let edge = r * (0.91 + 0.082 * side + 0.075 * kink);
+            [
+                at(a, lip, lip_radius),
+                at(
+                    a,
+                    mid - sign * band * (0.68 + 0.10 * kink),
+                    r * (0.94 - 0.07 * wave),
+                ),
+                at(a, d, edge),
+                at(a, d - sign * 0.02, edge - 0.055),
+                at(a, mid - sign * band * 1.07, r * 0.68),
+                at(a, mid - sign * band * 1.14, r * 0.60),
+            ]
+        };
+        let mut left = column(0);
+        for i in 1..=sides {
+            let right = column(i % sides);
+            for (j, color) in [PANEL, STEEL, HULL, IRON, INK].into_iter().enumerate() {
+                let mut panel = [left[j], left[j + 1], right[j + 1], right[j]];
+                if !fore {
+                    panel.reverse();
+                }
+                self.face(panel, color);
+            }
+            left = right;
+        }
+        let d = mid - sign * band * 1.14;
+        self.lathe(&[
+            (d, if fore { r * 0.60 } else { 0. }, BLACK),
+            (d, if fore { 0. } else { r * 0.60 }, 0),
+        ]);
+    }
+
     fn tank(&mut self, r: f32, h: f32, banded: bool, fold: PartCrush) {
         let crush = fold.axial;
         let inset = fold.radial();
         self.origin = [fold.inset[0], 0., fold.inset[1]];
         let r = r - inset;
-        if fold.section != TankSection::Whole {
-            self.torn_tank(r, h, fold.section == TankSection::Fore, banded);
+        if fold.section != ShellSection::Whole {
+            self.torn_tank(r, h, fold.section == ShellSection::Fore, banded);
             return;
         }
         let inward = if inset > 0. {
@@ -795,7 +803,51 @@ impl Builder<'_> {
         }
     }
 
-    fn adapter(&mut self, top: f32, r: f32, h: f32) {
+    fn adapter(&mut self, top: f32, r: f32, h: f32, section: ShellSection) {
+        if section != ShellSection::Whole {
+            let fore = section == ShellSection::Fore;
+            let mid = 0.5 * h;
+            let sign = if fore { 1. } else { -1. };
+            let (end, collar) = if fore { (0., top) } else { (h, r) };
+            let lip = mid - sign * 0.62 * mid;
+            let radius = top + (r - top) * (lip / h);
+            let shoulder = end + sign * h * 0.12;
+            if fore {
+                self.lathe(&[
+                    (end, 0., IRON),
+                    (end, collar, STEEL),
+                    (shoulder, collar, HULL),
+                    (lip, radius, 0),
+                ]);
+            } else {
+                self.lathe(&[
+                    (lip, radius, PANEL),
+                    (shoulder, collar, STEEL),
+                    (end, collar, IRON),
+                    (end, 0., 0),
+                ]);
+            }
+            let cut = 0.5 * (top + r);
+            self.torn_edge([lip, radius], [mid, cut], fore);
+            // The original stiffeners end in short bent tabs at the tear.
+            for i in 0..16 {
+                let a = i as f32 * TAU / 16.;
+                self.tube(at(a, shoulder, collar), at(a, lip, radius), 0.034, STEEL);
+                let kink = (a * 5. + cut).sin();
+                let split = (a * 7. + kink).sin();
+                self.tube(
+                    at(a, lip, radius),
+                    at(
+                        a + sign * 0.085 * kink,
+                        mid + (0.34 * split - sign * 0.04) * mid,
+                        cut * (1.0 + 0.09 * kink),
+                    ),
+                    0.028,
+                    IRON,
+                );
+            }
+            return;
+        }
         self.lathe(&[
             (0., 0., IRON),
             (0., top, STEEL),
@@ -1416,7 +1468,7 @@ fn generate(
             Profile::Legs => b.legs(deployed, destroyed),
             Profile::Tank { banded } => b.tank(r, rim, banded, fold),
             Profile::Separator => b.stack_decoupler(r, h),
-            Profile::Adapter { top_width } => b.adapter(top_width * 0.5, r, h),
+            Profile::Adapter { top_width } => b.adapter(top_width * 0.5, r, h, fold.section),
             Profile::Rail if spec.ejection_energy > 0. => {
                 // The red face points along the launch axis (+Z).
                 let d = spec.mount_depth;

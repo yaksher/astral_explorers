@@ -262,7 +262,7 @@ impl Readings {
             self.line("Steering fins", label, color);
         }
         if let Some(crush) = f.part_crush().get(i) {
-            if crush.section != flight::TankSection::Whole {
+            if crush.section != flight::ShellSection::Whole {
                 self.line("Tank wall", "Torn", RED);
             }
             let lost = crush.fins.iter().filter(|&&x| x > 0).count();

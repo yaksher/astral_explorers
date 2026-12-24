@@ -438,7 +438,7 @@ impl Airframe {
         let site = &mut stack.sites[i];
         let spec = kind.spec();
         let mut length = f64::from(spec.height) - f64::from(fold.axial);
-        if fold.section != crate::flight::TankSection::Whole {
+        if fold.section != crate::flight::ShellSection::Whole {
             site.dry = 0.5 * spec.dry;
             length *= 0.5;
         }

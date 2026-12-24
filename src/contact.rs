@@ -9,7 +9,7 @@ use super::{
 };
 use crate::{
     airframe::{Loads, Properties},
-    craft::{Instance, Part},
+    craft::{Instance, Part, Profile},
     encounter::{Piece, displacement::Cell},
 };
 use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, TAU};
@@ -18,7 +18,7 @@ use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, TAU};
 mod crumple;
 use crumple::Yield;
 pub(super) use crumple::{Blow, Crush, Fin, FoldTrial, HitTarget};
-pub use crumple::{PartCrush, TankSection};
+pub use crumple::{PartCrush, ShellSection};
 
 // Include coplanar contacts across a foot, even on the smaller primary.
 pub(super) const SKIN: f64 = 0.00018;
@@ -244,7 +244,7 @@ impl Feature {
 enum End {
     Fixed,
     Bell,
-    Tank,
+    Shell,
     Nose,
 }
 
@@ -430,7 +430,6 @@ impl Solid {
 
 impl Hull {
     pub fn new(instances: &[Instance]) -> Self {
-        use crate::craft::Profile;
         let mut frames = Vec::with_capacity(instances.len());
         let mut features = Vec::with_capacity(instances.len() * 4);
         let mut solids = Vec::with_capacity(instances.len() * 2);
@@ -512,8 +511,8 @@ impl Hull {
                         End::Bell
                     } else if nose && d == 0. {
                         End::Nose
-                    } else if frame.tank() {
-                        End::Tank
+                    } else if frame.kind.can_tear() {
+                        End::Shell
                     } else {
                         End::Fixed
                     };
@@ -936,7 +935,7 @@ impl Hull {
                 }
                 if fold.inset != [0.; 2]
                     || fold.axial > 0.
-                    || fold.section != TankSection::Whole
+                    || fold.section != ShellSection::Whole
                     || fold.fins != [0; 4] && f.kind.spec().fins
                 {
                     air.reshape(row, i, f.kind, fold);
@@ -987,15 +986,24 @@ impl Hull {
                 let (tip, base) = if old.section == new.section {
                     (0., depth)
                 } else {
-                    debug_assert_eq!(old.section, TankSection::Whole);
+                    debug_assert_eq!(old.section, ShellSection::Whole);
                     let trim = new.cut_depth(frame.kind);
-                    if new.section == TankSection::Fore {
+                    if new.section == ShellSection::Fore {
                         (0., depth + trim)
                     } else {
                         (trim, depth)
                     }
                 };
-                (tip, base, side)
+                // Trimming a cone moves the rim along its slope. Both
+                // portions must meet at the same radius halfway down.
+                let slope = if old.section != new.section
+                    && let Profile::Adapter { top_width } = frame.kind.spec().profile
+                {
+                    0.25 * (f64::from(frame.kind.spec().width) - f64::from(top_width))
+                } else {
+                    0.
+                };
+                (tip, base, side, slope)
             };
             let retract = |slot: usize, fin: Fin| {
                 let old = shape.folds.get(slot).copied().unwrap_or_default();
@@ -1009,9 +1017,9 @@ impl Hull {
                 if let Some(fin) = solid.fin {
                     solid.piece.fold_fin(retract(solid.slot, fin));
                 } else if folded && (solid.end != End::Fixed || frame.wall()) {
-                    let (tip, amount, side) = delta(solid.slot, frame);
+                    let (tip, amount, side, slope) = delta(solid.slot, frame);
                     if tip > 0. {
-                        solid.piece.crush_cap(tip, 0.);
+                        solid.piece.crush_cap(tip, slope);
                     }
                     let shorten = amount > 0. && solid.end != End::Fixed;
                     if shorten {
@@ -1019,7 +1027,7 @@ impl Hull {
                             End::Nose => solid
                                 .piece
                                 .crush_cap(amount, amount * f64::from(PartCrush::CAP_SLOPE)),
-                            End::Tank | End::Bell => solid.piece.crush_base(amount),
+                            End::Shell | End::Bell => solid.piece.crush_base(amount, slope),
                             End::Fixed => unreachable!(),
                         }
                     }
@@ -1056,13 +1064,17 @@ impl Hull {
                 let frame = shape.frames[site.part];
                 if let Some(fin) = site.fin {
                     site.at = site.at - fin.axis(frame) * retract(site.part, fin);
-                } else if folded && (site.moving_end || frame.wall()) {
-                    let (tip, depth, side) = delta(site.part, frame);
+                } else if folded && (site.moving_end || frame.wall() || frame.kind.can_tear()) {
+                    let (tip, depth, side, slope) = delta(site.part, frame);
                     if tip > 0. && !site.moving_end {
                         site.at = site.at - frame.axis * tip;
+                        site.radius += slope;
                     }
                     if site.moving_end {
                         site.at = site.at + frame.end_axis() * depth;
+                        if depth > 0. {
+                            site.radius -= slope;
+                        }
                         if frame.nose {
                             site.radius += depth * f64::from(PartCrush::CAP_SLOPE);
                         }
@@ -2218,6 +2230,66 @@ mod tests {
         let mounted = Hull::new(craft.check().instances());
         assert!(mounted.shape.solids.iter().any(|s| s.slot == panel));
         assert_eq!(craft.removed(panel).unwrap().count(), 2);
+    }
+
+    #[test]
+    fn t05_torn_adapter_retains_both_collars_and_one_volume() {
+        let design = Craft::decode("KSP7 0 AaBaCaDaEaIaFaHa").unwrap();
+        let mut f = crate::flight::Flight::try_new(&design).unwrap();
+        let volume = |h: &Hull| {
+            h.cells()
+                .iter()
+                .find(|(slot, _)| h.member(*slot).0 == Part::Adapter)
+                .unwrap()
+                .1
+                .volume()
+        };
+        let before = volume(f.collider(0).hull);
+        let mass = f.mass();
+        f.broadside_test();
+        for _ in 0..24 {
+            f.step(1. / 60.);
+        }
+        let [aft] = f.debris() else {
+            panic!("expected a single transverse tear")
+        };
+        // The lower tank leaks after the hit. Account for its discharge.
+        let vented = Part::Core.spec().fuel - aft.propellants(1).unwrap().iter().sum::<f64>();
+        assert!((f.mass() + aft.mass() + vented - mass).abs() < 1e-8);
+        let spec = Part::Adapter.spec();
+        let Profile::Adapter { top_width } = spec.profile else {
+            unreachable!()
+        };
+        let cut = 0.25 * (f64::from(spec.width) + f64::from(top_width));
+        let mut after = 0.;
+        for (body, section, radius) in [
+            (0, ShellSection::Fore, top_width),
+            (1, ShellSection::Aft, spec.width),
+        ] {
+            let h = f.collider(body).hull;
+            let solid = h
+                .solids()
+                .iter()
+                .find(|s| h.member(s.slot).0 == Part::Adapter)
+                .unwrap();
+            assert_eq!(h.folds()[solid.slot].section, section);
+            let frame = h.shape.frames[solid.slot];
+            let mut rings = 0;
+            for rim in h.shape.features.iter().filter(|v| v.part == solid.slot) {
+                let intact = rim.moving_end == (section == ShellSection::Aft);
+                let expected = if intact { 0.5 * f64::from(radius) } else { cut };
+                assert!((rim.radius - expected).abs() < 1e-8);
+                // Both ground rings must sit on the swept solid.
+                let sign = if rim.moving_end { -1. } else { 1. };
+                let dir = (frame.axis * sign + frame.right * 0.5).normalized();
+                let edge = solid.piece.support(dir);
+                assert!((edge - (rim.at + frame.right * expected)).len() < 1e-6);
+                rings += 1;
+            }
+            assert_eq!(rings, 2);
+            after += volume(h);
+        }
+        assert!((after - before).abs() < 1e-8);
     }
 
     #[test]

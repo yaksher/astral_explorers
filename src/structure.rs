@@ -1534,16 +1534,12 @@ impl Structure {
         );
         let slot = if a >= b { j.parent } else { j.child };
         let member = stack.members[slot];
-        let tank = parts[slot];
-        let spec = tank.part.spec();
-        if !tank.part.tank()
-            || !spec.model.is_empty()
-            || spec.crush_depth <= 0.
-            || !whole(member.id)
-        {
+        let shell = parts[slot];
+        if !shell.part.can_tear() || !whole(member.id) {
             return None;
         }
-        let axis = vector(tank.transform().direction([0., 1., 0.])).normalized();
+        let spec = shell.part.spec();
+        let axis = vector(shell.transform().direction([0., 1., 0.])).normalized();
         let toward = (j.socket - member.center).dot(axis);
         // A second attachment on this side would have to cross the
         // partition too. Never duplicate its feed or bypass a weld.
