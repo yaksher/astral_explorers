@@ -145,6 +145,17 @@ cargo build --frozen --release --no-default-features --example track_restart
 target/release/examples/track_restart target/release/astral-explorers 100 >target/track-restarts.csv
 ```
 
+Summarize the resulting CSV offline, including a one-restart run:
+
+```sh
+python3 benchmarks/restart/summary.py target/track-restarts.csv
+```
+
+The parser requires contiguous restart IDs beginning at 1, nonnegative
+readiness no later than process exit, positive sampled resident bytes and
+literal boolean exact flags. Its peak is the largest reported completion
+sample, not process-lifetime peak RSS.
+
 The first process saves and renders the paired course at 8.6 s. The
 supervisor drives a second course directly, releasing each pilot on wheel
 loss. It requires the entire KTR record to match. It publishes a same-width
