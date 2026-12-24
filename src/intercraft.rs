@@ -1357,6 +1357,10 @@ enum SweepPlan<'a> {
     Uniform(UniformSweep<'a>),
 }
 
+// Repeated close approaches amortize a second projection test in
+// dense groups. Small groups seldom reuse enough planes to pay for it.
+const DENSE_PAIRS: usize = 10;
+
 impl Proxy {
     fn approach<'a>(
         &'a self,
@@ -2055,7 +2059,14 @@ impl Workspace {
                             continue;
                         }
                     }
+                    // Charge the search before consulting a hint.
+                    // Warp budgets must be independent of warm caches.
                     self.stats.casts += 1;
+                    if self.pairs.len() >= DENSE_PAIRS
+                        && x.path.piece.prior_clear(&y.path.piece, d, Vec3::ZERO, 0.)
+                    {
+                        continue;
+                    }
                     if let Cast::Hit(hit) = encounter::sweep(x.path, y.path, 0.) {
                         if !closing {
                             let va = start.collider(a);
@@ -2231,7 +2242,18 @@ impl Workspace {
                         continue;
                     }
                     let slow = travel < 0.018;
+                    // Count even a cast cleared by a cached direction.
                     self.stats.casts += 1;
+                    if self.pairs.len() >= DENSE_PAIRS
+                        && x.path.piece.prior_clear(
+                            &y.path.piece,
+                            delta,
+                            v * dt,
+                            (x.rotation_speed + y.rotation_speed) * dt + sag + turn,
+                        )
+                    {
+                        continue;
+                    }
                     let initial = |h: Touch| dv + bv.surface(y, h.arm_b) - av.surface(x, h.arm_a);
                     let finish = |h: Touch| {
                         let after = end.collider(b);

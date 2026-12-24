@@ -31,6 +31,25 @@ pub fn sphere_window(offset: Vec3, velocity: Vec3, radius: f64, duration: f64) -
     (first <= last).then_some([first, last])
 }
 
+// Nearby poses in a wreck often separate on the same plane. Keep
+// directions only. Aliasing, a cold worker, or an unrelated earlier
+// encounter can change the guess. Each rejection needs a fresh proof.
+const DIRECTION_BITS: u32 = 10;
+const DIRECTIONS: usize = 1 << DIRECTION_BITS;
+thread_local! {
+    static NORMALS: [std::cell::Cell<Vec3>; DIRECTIONS] =
+        const { [const { std::cell::Cell::new(Vec3::ZERO) }; DIRECTIONS] };
+}
+
+#[inline]
+fn direction_slot(d: Vec3) -> usize {
+    // Keep nine mantissa bits. Around the sizes of stock parts this
+    // groups offsets into roughly 6–12 cm bins, on either side of zero.
+    let q = |x: f64| (x + 64.).to_bits() >> 43;
+    ((q(d.x) ^ q(d.y).rotate_left(19) ^ q(d.z).rotate_left(39)).wrapping_mul(0x9e3779b97f4a7c15)
+        >> (64 - DIRECTION_BITS)) as usize
+}
+
 /// A convex piece in its initial orientation. Axis Y runs from base to
 /// top. Offsets are relative to the mass center, in metres.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -379,6 +398,40 @@ impl Piece {
             },
         };
         Self { offset, form }
+    }
+
+    #[inline]
+    fn projection(&self, n: Vec3) -> f64 {
+        match self.form {
+            Form::Box {
+                axes: [x, y, z],
+                half: h,
+            } => h.x * n.dot(x).abs() + h.y * n.dot(y).abs() + h.z * n.dot(z).abs(),
+            Form::Taper {
+                axis,
+                half,
+                base,
+                top,
+            } => {
+                let s = n.dot(axis) * half;
+                let r = n.cross(axis).len();
+                (base * r - s).max(top * r + s)
+            }
+            Form::Sphere(r) => r * n.len(),
+        }
+    }
+
+    /// Project both endpoint centers on the same axis. Travel bounds
+    /// rotation and departure from the chord, in metres. An arbitrary
+    /// direction works because the margin scales with its length.
+    pub(crate) fn prior_clear(&self, other: &Self, delta: Vec3, drift: Vec3, travel: f64) -> bool {
+        let n = NORMALS.with(|entries| entries[direction_slot(delta)].get());
+        let d = delta.dot(n) + drift.dot(n).min(0.);
+        if d <= 0. {
+            return false;
+        }
+        let gap = d - self.projection(n) - other.projection(n * -1.);
+        gap > 0. && gap * gap > (travel + SUPPORT_BAND + TOL).powi(2) * n.dot(n)
     }
 
     /// A taper fits in a cylinder with the larger of its two radii.
@@ -1359,6 +1412,10 @@ impl Pair {
                 return *gap;
             }
             let gap = self.measure(None, stop_above);
+            if gap.lower > SUPPORT_BAND {
+                let d = self.delta + self.b.offset - self.a.offset;
+                NORMALS.with(|entries| entries[direction_slot(d)].set(gap.normal));
+            }
             // The running lower bound only increases. Both searches
             // take the same path if neither would stop on that bound.
             // Never retain a partially evaluated distance.
@@ -2627,6 +2684,13 @@ mod tests {
             for (a, b, d) in [(rail, booster, offset), (booster, rail, offset * -1.)] {
                 assert!(a.bounds_separate(b, d, 0.0019));
                 assert!(!a.bounds_separate(b, d, 0.002));
+                // Exercise a warm, non-unit hint in both orientations.
+                let toward = d.normalized();
+                NORMALS.with(|table| table[direction_slot(d)].set(toward * 0.75));
+                let drift = toward * -0.001;
+                assert!(a.prior_clear(&b, d, drift, 0.0009));
+                assert!(!a.prior_clear(&b, d, drift, 0.001));
+                assert!(!a.prior_clear(&b, d, drift * 2., 0.));
             }
         }
     }
