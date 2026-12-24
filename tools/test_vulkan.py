@@ -66,6 +66,12 @@ def main():
             raise AssertionError("Expected a Vulkan build. On macOS build with --features vulkan.")
         if success and not argv and "Presented 3 Vulkan smoke frames" not in err:
             raise AssertionError("Vulkan window closed before presenting three frames")
+        if success and extra and extra.get("ASTRAL_EXPLORERS_VULKAN_WINDOW_TIMINGS"):
+            rows=[line.split(",")[1:] for line in err.splitlines() if line.startswith("window_ns,")]
+            assert len(rows)==int(extra["ASTRAL_EXPLORERS_VULKAN_SMOKE_FRAMES"]),err
+            for i,row in enumerate(rows):
+                frame,w,h,scene,total,acquire,cb,enc,sub=map(int,row)
+                assert frame==i and min(w,h)>0 and total>=acquire+cb+enc+sub,row
         print(err.strip())
         return result.stdout
     record=out/"depth.kfr";fixture(record)
@@ -90,6 +96,8 @@ def main():
         run("--capture",png,*scene,extra={"ASTRAL_EXPLORERS_RECORD_FRAME":str(kfr)})
         run("--replay-frame",kfr,replay,extra={"ASTRAL_EXPLORERS_VERIFY_REPLAY":"2"})
         assert png.read_bytes()==replay.read_bytes(),name
-    if args.window:run(extra={"ASTRAL_EXPLORERS_VULKAN_SMOKE_FRAMES":"3"})
+    if args.window:
+        run(extra={"ASTRAL_EXPLORERS_VULKAN_SMOKE_FRAMES":"3",
+                   "ASTRAL_EXPLORERS_VULKAN_WINDOW_TIMINGS":"1"})
     print("Vulkan depth/HUD, same-file/invalid record guards, stock bay/flight/map/track capture and repeat replay checks passed.")
 if __name__=="__main__":main()

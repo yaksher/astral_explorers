@@ -139,3 +139,19 @@ cold work and result printing. For steady-state packet decisions prefer the
 post-warmup CPU and wall distributions. No CPU row includes rendering on a device.
 
 Read the [matched production timings and sampled paths](hotpaths/README.md).
+For the Vulkan **window** (not KFR readback), set both of these for a
+bounded trace; measurements are buffered until exit to avoid per-frame I/O:
+
+```sh
+ASTRAL_EXPLORERS_VULKAN_SMOKE_FRAMES=28 ASTRAL_EXPLORERS_VULKAN_WINDOW_TIMINGS=1 \
+    target/release/astral-explorers 2>window.log
+```
+
+Each `window_ns` row gives zero-based submission, drawable pixels W/H, scene ID,
+then **host wall nanoseconds**: successful loop from poll through submit;
+command-buffer plus swapchain acquisition; Rust callback; command encoding
+including blit and input reset; final submission. Residual includes event handling
+and render-target setup. The loop measures only iterations with a drawable;
+skipped/minimized loops are not included. Swapchain backpressure can fall in
+acquire or submit. No GPU timestamps, scanout events or physical presentation
+intervals are measured. Never use this trace as a standalone display FPS claim.

@@ -99,3 +99,27 @@ fresh processes with `ASTRAL_EXPLORERS_RECORD_FRAME`. Full KFRs and 4×
 llvmpipe PNGs are byte-identical across A/B; KFR SHA-256 respectively
 `57ccb93c2a09be34b1e39a0ac850737928509deee2f2f23e619443b268a19354` and
 `fc43e5e842b2a79d94109030d112761d4a9cd42fac04449f6584efd12895877f`.
+
+### Software Vulkan backpressure, not hardware FPS
+
+The actual no-argument game entry ran two fresh 28-frame space-center windows
+at 1440×900, 4× MSAA, on SDL 3.2.10's offscreen video driver, Vulkan Mesa
+25.0.7 llvmpipe (LLVM 19.1.7, CPU device). This deliberately constrained
+diagnostic pinned the process to one logical CPU, set `LP_NUM_THREADS=1`,
+and used an isolated game-data directory. [All window rows](window.csv);
+discarding the first four per process leaves 48. Host-wall p50 / p95:
+
+| Successful loop / segment | ms |
+|---|---:|
+| Whole loop through submission | 2435.29 / 4156.72 |
+| Command buffer + swapchain acquire | 0.058 / 0.291 |
+| Rust callback | 0.032 / 0.079 |
+| Encode + blit | 1.203 / 2.380 |
+| SDL final submission | 2433.56 / 4155.35 |
+
+This identifies **where this software configuration blocked the host**:
+`SDL_SubmitGPUCommandBuffer`, not the game callback or swapchain acquire.
+It does not measure how much time a particular shader took, actual scanout,
+or the cause of historical [Metal landing stalls](../../mission/FRAMES.md).
+Repeat on a real GPU/display with fences, GPU timestamps and presentation
+feedback before choosing a rendering optimization on hardware.

@@ -602,8 +602,17 @@ static bool window_loop(Renderer *r,void *ctx,Callback cb,Surface *s){
     Input in={0};bool running=true,ok=true;uint64_t last=SDL_GetTicksNS();
     unsigned long frames=0,limit=0;const char *smoke=getenv("ASTRAL_EXPLORERS_VULKAN_SMOKE_FRAMES");
     if(smoke){char *end;limit=strtoul(smoke,&end,10);if(*end||!limit)return false;}
+    // Optional, bounded host-wall trace. Do not synchronize the GPU or print
+    // inside the measured window. Submission is not a physical presentation.
+    struct WindowTime { uint64_t loop,acquire,callback,encode,submit; uint32_t w,h; int scene; };
+    struct WindowTime *times=NULL;
+    if(getenv("ASTRAL_EXPLORERS_VULKAN_WINDOW_TIMINGS")){
+        if(!limit||limit>36000){fprintf(stderr,"Window timings require 1..36000 Vulkan smoke frames\n");return false;}
+        times=calloc(limit,sizeof(*times));if(!times)return false;
+    }
     SDL_StartTextInput(r->window);
     while(running&&ok){
+        uint64_t begin=times?SDL_GetTicksNS():0;
         SDL_Event e;
         while(SDL_PollEvent(&e)){
             switch(e.type){
@@ -650,13 +659,19 @@ static bool window_loop(Renderer *r,void *ctx,Callback cb,Surface *s){
         in.w=(float)w;in.h=(float)h;
         uint64_t now=SDL_GetTicksNS();in.dt=fminf((float)(now-last)*1e-9f,.1f);last=now;
         if(!in.pressed&&!in.rightPressed)SDL_GetMouseState(&in.x,&in.y);
+        uint64_t acquire_start=times?SDL_GetTicksNS():0;
         SDL_GPUCommandBuffer *cmd=SDL_AcquireGPUCommandBuffer(r->gpu);
         if(!cmd){ok=false;break;}
         SDL_GPUTexture *swap=NULL;uint32_t pw=0,ph=0;
         if(!SDL_WaitAndAcquireGPUSwapchainTexture(cmd,r->window,&swap,&pw,&ph)){SDL_CancelGPUCommandBuffer(cmd);ok=false;break;}
         if(!swap){SDL_SubmitGPUCommandBuffer(cmd);SDL_Delay(10);continue;}
         Packet p={0};
-        ok=targets(r,pw,ph)&&cb(ctx,&in,&p,r->adv)&&render(r,cmd,&p,&in);
+        uint64_t acquired=times?SDL_GetTicksNS():0;
+        ok=targets(r,pw,ph);
+        uint64_t cb_start=times?SDL_GetTicksNS():0;
+        ok=ok&&cb(ctx,&in,&p,r->adv);
+        uint64_t cb_done=times?SDL_GetTicksNS():0;
+        ok=ok&&render(r,cmd,&p,&in);
         reset_edges(&in);
         if(ok){
             SDL_GPUBlitInfo blit={.source={.texture=r->color,.w=pw,.h=ph},.destination={.texture=swap,.w=pw,.h=ph},.load_op=SDL_GPU_LOADOP_DONT_CARE,.filter=SDL_GPU_FILTER_NEAREST};
@@ -664,11 +679,22 @@ static bool window_loop(Renderer *r,void *ctx,Callback cb,Surface *s){
         }
         // Once acquired, the swapchain belongs to this command; submit even
         // on a failed callback so SDL can retire and release it correctly.
+        uint64_t encoded=times?SDL_GetTicksNS():0;
         ok=SDL_SubmitGPUCommandBuffer(cmd)&&ok;
+        if(times&&ok){
+            uint64_t end=SDL_GetTicksNS();
+            times[frames]=(struct WindowTime){end-begin,acquired-acquire_start,cb_done-cb_start,encoded-cb_done,end-encoded,pw,ph,(int)p.scene[2]};
+        }
         s->width=pw;s->height=ph;s->pointsWide=w;s->pointsHigh=h;
         if(limit&&++frames>=limit){fprintf(stderr,"Presented %lu Vulkan smoke frames\n",frames);running=false;}
     }
-    SDL_StopTextInput(r->window);return ok;
+    if(times&&ok)for(unsigned long i=0;i<frames;i++){
+        struct WindowTime t=times[i];
+        fprintf(stderr,"window_ns,%lu,%u,%u,%d,%llu,%llu,%llu,%llu,%llu\n",i,t.w,t.h,t.scene,
+            (unsigned long long)t.loop,(unsigned long long)t.acquire,(unsigned long long)t.callback,
+            (unsigned long long)t.encode,(unsigned long long)t.submit);
+    }
+    free(times);SDL_StopTextInput(r->window);return ok;
 }
 bool kl_run(void *ctx,Callback cb,const char *title,Surface *s,uint32_t mode,const char *unused_shader){
     (void)unused_shader;
