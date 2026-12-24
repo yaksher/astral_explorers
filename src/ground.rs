@@ -316,19 +316,41 @@ impl Arc {
         } else {
             contact_range(radius)
         };
-        self.patch(range, true, terrain).ok().map(|p| p.0)
+        Location::from(self)
+            .patch(range, true, terrain)
+            .ok()
+            .map(|p| p.0)
     }
+}
 
+// Ground clearance depends only on position, epoch and orientation.
+// A search probe carries no velocity and cannot be committed as an arc.
+#[derive(Clone, Copy)]
+pub(super) struct Location {
+    pub body: Body,
+    pub time: f64,
+    pub r: Vec3,
+}
+impl From<Arc> for Location {
+    fn from(a: Arc) -> Self {
+        Self {
+            body: a.body,
+            time: a.time,
+            r: a.local.r,
+        }
+    }
+}
+impl Location {
     // An out-of-range query returns a lower bound without sampling slopes.
     // Use the ocean for initial entry and for the map. During water
     // integration a second crossing can occur at the underlying rock.
     fn patch(self, range: f64, solid: bool, terrain: &Terrain) -> Result<(GroundPatch, bool), f64> {
-        let altitude = self.local.r.len() - self.body.radius();
+        let altitude = self.r.len() - self.body.radius();
         let bound = altitude - crate::terrain::MAX_HEIGHT;
         if bound > range {
             return Err(bound);
         }
-        let surface = terrain.levels(self.body, self.local.r.normalized(), self.time);
+        let surface = terrain.levels(self.body, self.r.normalized(), self.time);
         let floor = surface.floor;
         let h = altitude - if solid { floor } else { surface.height };
         if h > range {
@@ -397,14 +419,32 @@ impl<'a> Sweep<'a> {
         self
     }
 
-    pub fn advance(
+    #[cfg(test)]
+    fn advance(
         &self,
         start: Arc,
         end: Arc,
         sample: impl Fn(f64) -> Result<Arc, InvalidCoast>,
         endpoint: &mut Option<Endpoint>,
     ) -> Result<(Arc, Option<Boundary>), InvalidCoast> {
-        let (end, boundary) = self.terrain_advance(start, end, &sample, endpoint)?;
+        self.advance_path(
+            start,
+            end,
+            &sample,
+            |t| sample(t).map(|a| a.local.r),
+            endpoint,
+        )
+    }
+
+    pub fn advance_path(
+        &self,
+        start: Arc,
+        end: Arc,
+        sample: impl Fn(f64) -> Result<Arc, InvalidCoast>,
+        position: impl Fn(f64) -> Result<Vec3, InvalidCoast>,
+        endpoint: &mut Option<Endpoint>,
+    ) -> Result<(Arc, Option<Boundary>), InvalidCoast> {
+        let (end, boundary) = self.terrain_advance(start, end, &sample, position, endpoint)?;
         if let Some(event) = self.building_event(start, end, &sample)? {
             *endpoint = None;
             return Ok(event);
@@ -419,6 +459,7 @@ impl<'a> Sweep<'a> {
         start: Arc,
         end: Arc,
         sample: impl Fn(f64) -> Result<Arc, InvalidCoast>,
+        position: impl Fn(f64) -> Result<Vec3, InvalidCoast>,
         endpoint: &mut Option<Endpoint>,
     ) -> Result<(Arc, Option<Boundary>), InvalidCoast> {
         let dt = end.time - start.time;
@@ -432,7 +473,7 @@ impl<'a> Sweep<'a> {
             return Ok((end, None));
         }
         let a = self.gap(start, 0.);
-        let b = self.measure(end, dt, endpoint);
+        let b = self.measure(end.into(), dt, endpoint);
         // A prefix returned by the ground search may end close to
         // first touch. A positive gap above its 1 nm resolution still
         // needs a sweep even inside the response tolerance.
@@ -464,7 +505,7 @@ impl<'a> Sweep<'a> {
                 ..
             }) = *endpoint
             && let Ok((first, true)) =
-                start.patch(range, self.attitude.water.is_some(), self.terrain)
+                Location::from(start).patch(range, self.attitude.water.is_some(), self.terrain)
         {
             let from = (first, start.local.r, self.attitude.basis);
             let to = (bed, end.local.r, basis);
@@ -538,12 +579,16 @@ impl<'a> Sweep<'a> {
             }
         }
         let event = envelope.search((start.time, a), (end.time, b), |time, half, bound| {
-            let arc = sample(time)?;
-            let gap = self.gap(arc, time - start.time);
+            let arc = Location {
+                body: start.body,
+                time,
+                r: position(time)?,
+            };
+            let gap = self.measure(arc, time - start.time, &mut None);
             if let Some(s) = &stencil
                 && bound.rate > s.other_rate
             {
-                let up = arc.local.r.normalized();
+                let up = arc.r.normalized();
                 let fixed = arc.body.rotation().carry(up, -time);
                 let floor = self.terrain.levels(arc.body, up, time).floor;
                 let travel = s.speed * half;
@@ -658,10 +703,10 @@ impl<'a> Sweep<'a> {
     }
 
     pub fn gap(&self, arc: Arc, dt: f64) -> f64 {
-        self.measure(arc, dt, &mut None)
+        self.measure(arc.into(), dt, &mut None)
     }
 
-    fn measure(&self, arc: Arc, dt: f64, endpoint: &mut Option<Endpoint>) -> f64 {
+    fn measure(&self, arc: Location, dt: f64, endpoint: &mut Option<Endpoint>) -> f64 {
         let range = contact_range(self.radius);
         let solid = self.torque.is_some() && self.attitude.water.is_some();
         let (patch, bed) = match arc.patch(range, solid, self.terrain) {
@@ -677,9 +722,7 @@ impl<'a> Sweep<'a> {
         } else {
             self.gear
         };
-        let gap = self
-            .hull
-            .clearance(patch, arc.local.r, basis, self.center, gear);
+        let gap = self.hull.clearance(patch, arc.r, basis, self.center, gear);
         *endpoint = Some(Endpoint {
             basis,
             bed: bed.then_some(patch),
@@ -986,7 +1029,7 @@ impl Flight {
         if h > contact_range(hull.radius(center)) || surface.floor < elevation {
             (clearance(GroundPatch::level(self.body)) - elevation).max(0.)
         } else {
-            clearance(GroundPatch::at(arc, h, &self.terrain)).max(0.)
+            clearance(GroundPatch::at(arc.into(), h, &self.terrain)).max(0.)
         }
     }
 

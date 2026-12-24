@@ -49,10 +49,14 @@ impl GroundPatch {
         }
     }
 
-    pub fn at(arc: super::Arc, clearance: f64, terrain: &crate::terrain::Terrain) -> Self {
+    pub fn at(
+        arc: super::ground::Location,
+        clearance: f64,
+        terrain: &crate::terrain::Terrain,
+    ) -> Self {
         let body = arc.body;
-        let up = arc.local.r.normalized();
-        let ground = arc.local.r - up * clearance;
+        let up = arc.r.normalized();
+        let ground = arc.r - up * clearance;
         let normal = terrain.normal(body, up, ground, arc.time);
         Self {
             body,

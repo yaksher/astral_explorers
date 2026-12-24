@@ -517,8 +517,21 @@ impl Burn<'_> {
 
 impl State {
     fn integrate(self, mu: f64, dt: f64, proper: impl Fn(State, f64) -> Vec3) -> State {
+        let (r, velocity) = self.rk4(mu, dt, proper);
+        State { r, v: velocity() }
+    }
+
+    // RK4's last force contributes only to velocity. A trial location
+    // inside a clearance search needs the same three earlier stages
+    // as the accepted path, but need not evaluate the last air load.
+    fn rk4(
+        self,
+        mu: f64,
+        dt: f64,
+        proper: impl Fn(State, f64) -> Vec3,
+    ) -> (Vec3, impl FnOnce() -> Vec3) {
         let start = self;
-        let acceleration = |s: State, t: f64| s.r * (-mu / s.r.len().powi(3)) + proper(s, t);
+        let acceleration = move |s: State, t: f64| s.r * (-mu / s.r.len().powi(3)) + proper(s, t);
         let h = dt * 0.5;
         let a = acceleration(start, 0.);
         let b = State {
@@ -535,11 +548,11 @@ impl State {
             r: start.r + c.v * dt,
             v: start.v + ac * dt,
         };
-        let ad = acceleration(d, dt);
-        State {
-            r: start.r + (start.v + (b.v + c.v) * 2. + d.v) * (dt / 6.),
-            v: start.v + (a + (ab + ac) * 2. + ad) * (dt / 6.),
-        }
+        let r = start.r + (start.v + (b.v + c.v) * 2. + d.v) * (dt / 6.);
+        (r, move || {
+            let ad = acceleration(d, dt);
+            start.v + (a + (ab + ac) * 2. + ad) * (dt / 6.)
+        })
     }
 }
 
@@ -664,8 +677,17 @@ impl Arc {
             target
         };
         let until = sweep.limit(start, until, !active);
-        let sample = field.sampler(start, active, |s, t| burn.proper(start.body, s, t));
-        let (end, ground) = sweep.advance(start, sample(until)?, sample, endpoint)?;
+        let proper = |s, t| burn.proper(start.body, s, t);
+        let sample = field.sampler(start, active, proper);
+        let position = |time| {
+            if active {
+                Ok(start.local.rk4(field.mu, time - start.time, proper).0)
+            } else {
+                sample(time).map(|arc| arc.local.r)
+            }
+        };
+        let (end, ground) =
+            sweep.advance_path(start, sample(until)?, sample, position, endpoint)?;
         let warp_boundary = warp_floor
             .filter(|&floor| floor > start.body.atmosphere())
             .map(Shell::WarpAltitude);

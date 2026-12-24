@@ -134,7 +134,7 @@ impl Attitude {
         let bottom = if h - bed > 2. * radius + 1. {
             None
         } else {
-            let (normal, gap) = GroundPatch::at(arc, h - bed, terrain).tangent(r);
+            let (normal, gap) = GroundPatch::at(arc.into(), h - bed, terrain).tangent(r);
             // A dry, level launch apron is also at the reference radius.
             if bed == 0. && (normal - up).dot(normal - up) < 1e-18 {
                 return None;
