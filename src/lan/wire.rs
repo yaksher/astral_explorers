@@ -17,6 +17,7 @@ pub(super) struct Link {
     consumed: usize,
     outgoing: Vec<u8>,
     sent: usize,
+    journal_pending: bool,
     last: Instant,
 }
 
@@ -30,6 +31,7 @@ impl Link {
             consumed: 0,
             outgoing: Vec::new(),
             sent: 0,
+            journal_pending: false,
             last: Instant::now(),
         })
     }
@@ -83,15 +85,24 @@ impl Link {
     // after the whole prefix is privately queued. A blocked socket keeps
     // one chunk, never a growing trail of stale clock anchors.
     pub fn journal(&mut self, log: &[u8], cursor: &mut usize, pulse: &[u8]) -> io::Result<()> {
-        if self.sent == 0 && self.outgoing.len() < CHUNK {
+        self.stage_journal(log, cursor, pulse)?;
+        self.flush()
+    }
+
+    fn stage_journal(&mut self, log: &[u8], cursor: &mut usize, pulse: &[u8]) -> io::Result<()> {
+        // sent == 0 alone also describes a fully stalled socket. Track
+        // whether a journal prefix is already staged separately, so an
+        // initial welcome can still be coalesced with the first chunk.
+        if !self.journal_pending && self.sent == 0 && self.outgoing.len() < CHUNK {
             let end = log.len().min(*cursor + CHUNK);
             self.outgoing.extend_from_slice(&log[*cursor..end]);
             *cursor = end;
             if end == log.len() {
                 self.queue(pulse)?;
             }
+            self.journal_pending = true;
         }
-        self.flush()
+        Ok(())
     }
 
     pub fn flush(&mut self) -> io::Result<()> {
@@ -107,6 +118,7 @@ impl Link {
         if self.sent == self.outgoing.len() {
             self.sent = 0;
             self.outgoing.clear();
+            self.journal_pending = false;
         }
         Ok(())
     }
@@ -256,4 +268,65 @@ pub(super) fn digest(s: &Session) -> u32 {
         data.extend(part.born_at().to_le_bytes());
     }
     checksum(&data)
+}
+
+#[test]
+#[ignore = "opens a loopback TCP socket"]
+fn t10_stalled_journal_does_not_accumulate_stale_clocks() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let socket = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+    let (peer, _) = listener.accept().unwrap();
+    let mut link = Link::new(socket).unwrap();
+    let mut log = Vec::new();
+    frame(&mut log, b"first");
+    let mut cursor = 0;
+    // The initial welcome remains coalesced with the first journal chunk
+    // so joining still delivers a verified clock on the accepting poll.
+    link.queue(b"welcome").unwrap();
+    link.stage_journal(&log, &mut cursor, b"clock 1").unwrap();
+    let pending = link.outgoing.clone();
+    let mut expected = Vec::new();
+    frame(&mut expected, b"welcome");
+    expected.extend_from_slice(&log);
+    frame(&mut expected, b"clock 1");
+    assert_eq!(pending, expected);
+    let initial_cursor = log.len();
+    assert_eq!(cursor, initial_cursor);
+
+    // Model WouldBlock before the first byte, leaving sent at zero and
+    // the exact framed journal/clock queued for a retry.
+    for _ in 0..64 {
+        link.stage_journal(&log, &mut cursor, b"clock 2").unwrap();
+        assert_eq!(link.outgoing, pending);
+    }
+    frame(&mut log, b"second");
+    link.stage_journal(&log, &mut cursor, b"clock 3").unwrap();
+    assert_eq!(link.outgoing, pending);
+    assert_eq!(cursor, initial_cursor);
+
+    // Also exercise a partially sent prefix: the queued bytes and
+    // cursor cannot change until the remainder is sent.
+    link.socket.write_all(&pending[..1]).unwrap();
+    link.sent = 1;
+    link.stage_journal(&log, &mut cursor, b"clock 3b").unwrap();
+    assert_eq!(link.outgoing, pending);
+    assert_eq!(cursor, initial_cursor);
+
+    // Exercise the real socket flush and verify the old chunk exactly,
+    // then queue the newly appended journal and the newest clock.
+    peer.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+    let mut peer = peer;
+    let mut received = vec![0; pending.len()];
+    link.flush().unwrap();
+    peer.read_exact(&mut received).unwrap();
+    assert_eq!(received, pending);
+    assert!(link.outgoing.is_empty());
+    let previous = cursor;
+    link.journal(&log, &mut cursor, b"clock 4").unwrap();
+    assert_eq!(cursor, log.len());
+    let mut expected = log[previous..].to_vec();
+    frame(&mut expected, b"clock 4");
+    let mut received = vec![0; expected.len()];
+    peer.read_exact(&mut received).unwrap();
+    assert_eq!(received, expected);
 }
