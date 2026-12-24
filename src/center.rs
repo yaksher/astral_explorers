@@ -21,6 +21,7 @@ pub struct Row {
     pub body: Body,
     pub altitude: f64,
     pub parts: usize,
+    pub debris_mass: Option<f64>,
     pub age: f64,
     pub pilot_access: bool,
     pub delete: bool,
@@ -507,6 +508,17 @@ impl Center {
                 format_args!("{}h {:02}m {:02}s", age / 3600, age / 60 % 60, age % 60),
             );
         }
+        if let Some(mass) = row.debris_mass {
+            g.txt(r.x, r.y + 123., 14., MUTED, NORMAL, "Mass");
+            g.right(
+                r.right(),
+                r.y + 123.,
+                14.,
+                WHITE,
+                MONO,
+                format_args!("{mass:.1} kg"),
+            );
+        }
         let action = Action::Delete(row.id);
         let first = rect(r.x, r.bottom() - 42., 164., 42.);
         let second = rect(first.right() + 12., first.y, 164., 42.);
@@ -659,6 +671,7 @@ mod tests {
             name: name.to_owned(),
             age: 210.,
             parts: 2,
+            debris_mass: matches!(id, Id::Debris(_)).then_some(100.),
             pilot_access: matches!(id, Id::Ship(_)),
             delete: true,
         };

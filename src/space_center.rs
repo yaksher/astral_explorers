@@ -21,6 +21,7 @@ fn fragments(rows: &mut Vec<Row>, pieces: &[Debris], delete: bool) {
         body: d.body,
         altitude: (d.pos - d.body.position(d.time)).len() - d.body.radius(),
         parts: d.instances().len(),
+        debris_mass: Some(d.mass()),
         age: d.time - d.born_at(),
         pilot_access: false,
         delete,
@@ -52,6 +53,7 @@ impl Game {
                     body: v.body,
                     altitude: v.altitude,
                     parts: v.parts,
+                    debris_mass: None,
                     age: v.age,
                     pilot_access: mine,
                     delete: mine && own > 1,
@@ -73,6 +75,7 @@ impl Game {
                     body: ship.body,
                     altitude: ship.altitude(),
                     parts: ship.display_group().instances.len(),
+                    debris_mass: None,
                     age: f.time - v.launched,
                     pilot_access: true,
                     delete: true,
@@ -319,5 +322,86 @@ fn hangar_enter_and_runway_button_roll_out_in_new_and_parked_worlds() {
         assert_eq!(ship.throttle, 0.);
         assert!(ship.direction().dot(ship.east()) > 0.999);
         assert!(ship.direction().dot(ship.up()).abs() < 0.001);
+    }
+}
+
+#[cfg(test)]
+mod debris_mass_tests {
+    use super::*;
+    use crate::center::Center;
+    use crate::platform::{Frame, Input, test_input};
+    use astral_explorers::{craft::Craft, flight::Flight};
+
+    #[test]
+    fn tracking_debris_mass_follows_equal_size_fragments_and_deletion() {
+        // Two actual released stages with identical part count and different
+        // tanks; both solo and LAN rows use the same fragments() adapter.
+        let mut pieces: Vec<_> = ["Ba", "Fa"]
+            .into_iter()
+            .map(|tank| {
+                let craft = Craft::decode(&format!(
+                    "KSP7 1 AaEa{tank}Da;1,0,0,0,0,0,0,0;3,0,0,0,0,0,0,0"
+                ))
+                .unwrap();
+                let mut flight = Flight::try_new(&craft).unwrap();
+                flight.orbit_test();
+                flight.debris()[0].clone()
+            })
+            .collect();
+        assert_eq!(pieces[0].instances().len(), pieces[1].instances().len());
+        let masses = pieces
+            .iter()
+            .map(|d| format!("{:.1} kg", d.mass()))
+            .collect::<Vec<_>>();
+        assert_ne!(masses[0], masses[1]);
+        let mut rows = vec![];
+        fragments(&mut rows, &pieces, true);
+        assert_eq!(rows[0].debris_mass, Some(pieces[0].mass()));
+        assert_eq!(rows[1].debris_mass, Some(pieces[1].mass()));
+        let draw = |c: &mut Center, rows: &[Row], input: Input, lan| {
+            let mut f = Frame::default();
+            let action = c.draw(&mut Canvas::new(&mut f, &input), "Kestrel", rows, lan, None);
+            (action, f)
+        };
+        let click = |c: &mut Center, rows: &[Row], label: &str, lan| {
+            let (_, f) = draw(c, rows, test_input(), lan);
+            let t = f.texts.iter().find(|t| t.text == label).unwrap();
+            draw(
+                c,
+                rows,
+                Input {
+                    mx: t.x + 2.,
+                    my: t.y + 3.,
+                    pressed: true,
+                    ..test_input()
+                },
+                lan,
+            )
+        };
+        let has = |f: &Frame, label: &str| f.texts.iter().any(|t| t.text == label);
+        let mut c = Center::default();
+        c.open_tracking();
+        click(&mut c, &rows, "Debris", None);
+        let (_, f) = click(&mut c, &rows, "Debris 1", None);
+        assert!(has(&f, &masses[0]) && !has(&f, &masses[1]));
+        let (_, f) = click(&mut c, &rows, "Debris 2", None);
+        assert!(has(&f, &masses[1]) && !has(&f, &masses[0]));
+        click(&mut c, &rows, "Debris 1", None);
+        click(&mut c, &rows, "Delete", None);
+        assert_eq!(
+            click(&mut c, &rows, "Confirm delete", None).0,
+            Some(Choice::Delete(Id::Debris(0)))
+        );
+        pieces.remove(0);
+        rows.clear();
+        fragments(&mut rows, &pieces, true);
+        let (_, f) = draw(&mut c, &rows, test_input(), None);
+        assert!(!has(&f, &masses[0]) && !has(&f, &masses[1]));
+        let (_, f) = click(&mut c, &rows, "Debris 1", None);
+        assert!(has(&f, &masses[1]) && !has(&f, &masses[0]));
+        rows.clear();
+        fragments(&mut rows, &pieces, false);
+        let (_, f) = draw(&mut c, &rows, test_input(), Some(1));
+        assert!(has(&f, &masses[1]) && !has(&f, "Delete"));
     }
 }
