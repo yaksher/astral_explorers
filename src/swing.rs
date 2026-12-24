@@ -697,6 +697,118 @@ mod tests {
         }
     }
 
+    fn off_center_thrust_reversal(fraction: f64, depth: f64) {
+        let target = Craft::decode("KSP7 0 Ba").unwrap();
+        let rocket = Craft::decode("KSP7 0 BaDa").unwrap();
+        let mut launch = Flight::try_new(&rocket).unwrap();
+        launch
+            .rendezvous_test(&target, Approach::Formation)
+            .unwrap();
+        launch.set_sas(false);
+        launch.set_throttle(1.);
+        let dt = CONTROL_DT;
+        launch.step_to(dt);
+        let span = |g: &Flight| g.collider(0).reach(Vec3::X * -1.) + g.collider(1).reach(Vec3::X);
+        let a = Part::Engine.spec().thrust / launch.mass();
+        let closest = fraction * dt;
+        let mut f = launch.clone();
+        let gap0 = 0.5 * a * closest * closest - depth;
+        let offset = f.pos - Vec3::X * (span(&f) + gap0) - f.debris[0].pos;
+        f.debris[0].displace(offset);
+        f.debris[0].vel = f.vel + Vec3::X * (a * closest);
+        let end = f.time + dt;
+        let mut w = Workspace::default();
+        let trial = w.trial(&f, end, None);
+        let gap = |g: &Flight| (g.pos - g.debris[0].pos).x - span(g);
+        assert!(
+            gap(&f) > 0. && gap(&trial) > 0.,
+            "fraction={fraction} depth={depth}"
+        );
+        w.candidates(&f, dt);
+        let first = w.first(&f, &trial, dt, false);
+        if depth > 0. {
+            let expected = closest - (2. * depth / a).sqrt();
+            let actual = first.expect("missed off-center hit");
+            assert!(
+                (actual - expected).abs() < 1e-6,
+                "fraction={fraction} expected={expected} actual={actual}"
+            );
+        } else {
+            assert!(
+                first == Ok(dt) && w.contacts.is_empty(),
+                "near miss became contact: {first:?}, fraction={fraction}"
+            );
+        }
+        let mut reference = None::<f64>;
+        let mut response_mismatches = Vec::new();
+        for count in [1, 2, 8, 32] {
+            let mut g = f.clone();
+            let mut arrival = None;
+            for i in 1..=count {
+                let t = f.time + dt * f64::from(i) / f64::from(count);
+                if arrival.is_none() {
+                    let span = t - g.time;
+                    let shadow = w.trial(&g, t, None);
+                    w.candidates(&g, span);
+                    let hit = w.first(&g, &shadow, span, false).unwrap();
+                    if !w.contacts.is_empty() {
+                        arrival = Some(g.time - f.time + hit);
+                    }
+                }
+                g.step_to(t);
+                assert!(g.time == t && !g.encounters.limited);
+            }
+            if depth > 0. {
+                let expected = closest - (2. * depth / a).sqrt();
+                let at = arrival.expect("first hit missing under subdivided schedule");
+                assert!(
+                    (at - expected).abs() < 1e-6,
+                    "fraction={fraction} n={count} expected={expected} actual={at}"
+                );
+            } else {
+                assert_eq!(arrival, None);
+            }
+            let kick = (trial.debris[0].vel - g.debris[0].vel).x;
+            assert!(
+                if depth > 0. {
+                    kick > 0.01
+                } else {
+                    kick.abs() < 1e-6
+                },
+                "fraction={fraction} depth={depth} n={count} kick={kick}"
+            );
+            let expected_kick = *reference.get_or_insert(kick);
+            if (kick - expected_kick).abs() >= 1e-6 {
+                response_mismatches.push((count, kick, expected_kick));
+            }
+        }
+        assert!(
+            response_mismatches.is_empty(),
+            "fraction={fraction} depth={depth}: (steps, kick, one-step kick) {response_mismatches:?}"
+        );
+    }
+
+    #[test]
+    fn t02_off_center_quarter_hit() {
+        off_center_thrust_reversal(0.25, 0.00004);
+    }
+
+    #[test]
+    fn t02_off_center_quarter_miss() {
+        off_center_thrust_reversal(0.25, -0.00004);
+    }
+
+    #[test]
+    #[ignore = "known 3/4-tick response inconsistency; tracker 11-E1"]
+    fn t02_off_center_three_quarter_hit() {
+        off_center_thrust_reversal(0.75, 0.00004);
+    }
+
+    #[test]
+    fn t02_off_center_three_quarter_miss() {
+        off_center_thrust_reversal(0.75, -0.00004);
+    }
+
     // Twin tanks meet a flat cap at the maximum reach of the outer
     // rim. Choose the midpoint angular velocity in the span of the
     // rim vector and plane normal, making the normal speed zero.
