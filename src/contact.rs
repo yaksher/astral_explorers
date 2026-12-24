@@ -2031,6 +2031,38 @@ mod tests {
     }
 
     #[test]
+    fn last_fraction_of_a_booster_fin_passes_load_to_the_stub() {
+        let hull = Hull::new(&Craft::default().check().groups.last().unwrap().instances);
+        let (slot, &motor) = hull
+            .shape
+            .frames
+            .iter()
+            .enumerate()
+            .find(|(_, f)| f.kind == Part::Booster)
+            .unwrap();
+        let fin = Fin::Left;
+        let normal = fin.axis(motor) * -1.;
+        let impact = Motion {
+            vel: normal * -40.,
+            inv_mass: 1. / 1700.,
+            ..Motion::default()
+        };
+        let response = |state: &Crush| {
+            let mut p = impact.point(Vec3::ZERO, normal, slot, false, Vec3::ZERO, Vec3::ZERO);
+            hull.shape.yield_fin(&[], &mut p, fin, &impact, state);
+            (p.yielding, p.rebound)
+        };
+        let mut state = Crush::default();
+        assert!(response(&state).1 < 0.);
+        let capacity = motor.fin_work();
+        state.bend_fin(motor, fin, capacity - 0.005);
+        let (load, speed) = response(&state);
+        assert!(matches!(load, Yield::Rigid) && speed >= 0.);
+        let (spent, _) = state.bend_fin(motor, fin, capacity);
+        assert!((spent - 0.005).abs() < 1e-8);
+    }
+
+    #[test]
     fn failed_rail_keeps_its_depth_through_a_rotated_cut() {
         let mut craft = Craft::empty();
         craft.insert(Part::Core, 0).unwrap();

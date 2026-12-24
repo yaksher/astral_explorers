@@ -1027,6 +1027,13 @@ impl Shape {
         if remaining <= 0. || speed <= super::HULL_CUSHION {
             return;
         }
+        // A fixed fin with less travel left than the contact skin can no
+        // longer clear a loaded surface. Its rigid stub bears on the case.
+        // A negative target here lets the tip keep moving into the wall
+        // for thousands of tiny searches as the remaining work tends to zero.
+        if fin.fixed() && remaining * f64::from(PartCrush::FIN_STROKE) <= super::SKIN {
+            return;
+        }
         let radial = fin.axis(frame);
         let radial = poses.get(slot).map_or(radial, |p| p.direction(radial));
         if point.normal.dot(radial) > -0.25 {

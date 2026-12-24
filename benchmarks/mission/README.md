@@ -281,6 +281,10 @@ Models 109 and 110 accumulate fractional fin work and update the booster case in
 
 Models 111 and 112 fold the specific fin struck by another craft or fragment. Only the model word and final checksum changed in the five input recordings. The 23 reference contact groups and Lune landing tick 1,289,306 matched across 80 schedules and 96 pre-event restores.
 
+### When a folding fin reaches the casing
+
+Models 113 and 114 transfer load to the casing when a fixed fin cannot fold by another contact skin. The five command streams, 23 contact groups and Lune landing tick 1,289,306 matched model 111 across 80 schedules and 96 pre-event restores.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through
