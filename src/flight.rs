@@ -2423,6 +2423,15 @@ impl Flight {
             if self.status == Status::Landed {
                 self.recovery.collapse();
             }
+            // A ground impulse ends this approach. Do not integrate the
+            // rebound or slide just to discard it in the common sweep.
+            // Fuel exhaustion above can remove the previous ignition row.
+            if let Some(end) = &mut sweep_end
+                && self.ground.hulls[self.stages.len() - 1].onset() == self.time
+            {
+                **end = self.time;
+                break;
+            }
             // Preserve the exact first loss epoch for UI, replay and warp.
             // Later ticks continue until the wreck comes to rest.
             if (!lost && self.status == Status::Crashed) || self.ground.stationary().is_some() {

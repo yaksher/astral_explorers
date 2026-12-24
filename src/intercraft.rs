@@ -3795,6 +3795,12 @@ mod tests {
         f.debris[0].pos = f.pos + Vec3::Y * (d + 0.002);
         std::mem::swap(&mut f.vel, &mut f.debris[0].vel);
         assert!((1e-9..2e-9).contains(&f.altitude()));
+        let mut end = CONTROL_DT;
+        let approach = w.trial_until(&f, VehicleStep::Sweep(&mut end), None);
+        assert!((0.0..1e-10).contains(&end) && end > 0.);
+        assert_eq!(approach.ground.hulls[0].onset(), end);
+        assert_eq!(approach.time, end);
+        assert_eq!(approach.debris[0].time, end);
         f.step_to(CONTROL_DT);
         assert!(f.time == CONTROL_DT && !f.encounters.limited);
         let hit = f.collision_starts().first().expect("missing rebound");

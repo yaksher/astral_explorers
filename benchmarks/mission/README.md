@@ -352,6 +352,10 @@ Models 143 and 144 refine a close ground deadline on the affected fragment befor
 
 Models 145 and 146 remove elastic return when either colliding skin has failed. This also applies to ground and wall impacts, including simultaneous contact. The Lune replay now has 37 contacts between detached pieces and the same 1.500019 m/s landing. Two independent recordings agreed on all 34 contact groups across the five tapes.
 
+### Stopping an approach at the first ground impulse
+
+Models 149 and 150 end the encounter sweep at a new ground impulse. A trial no longer flies through subsequent bounces before comparing the first strike with the other bodies. All 34 contact groups in the mission suite still match.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through
