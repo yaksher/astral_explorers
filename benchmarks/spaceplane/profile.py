@@ -25,8 +25,10 @@ def profile(args):
     def add(phase, case, scope, block, i, cpu, wall):
         traces.append((phase, case, scope, block, i, cpu, wall))
     for b in range(args.blocks):
-        p = run("cargo","test","--release","--frozen","--bin","astral-explorers",
-                "civilian_workloads","--","--ignored","--nocapture", env=env)
+        cmd = ([args.cpu_bin.resolve()] if args.cpu_bin else
+               ["cargo","run","--release","--frozen","--features","civilian-profile",
+                "--bin","astral-explorers","--"])
+        p = run(*cmd,"--profile-civilian", env=env)
         finish = []
         count = {}
         for row in csv.reader(p.stdout.splitlines()):
@@ -38,14 +40,16 @@ def profile(args):
             assert int(i) == count.get((case,scope),0)
             count[case,scope] = int(i)+1
             add("CPU",case,scope,b,int(i),int(c),int(w))
-        assert len(count) == 6 and set(count.values()) == {360} and len(finish) == 2
+        assert len(count) == 9 and set(count.values()) == {360} and len(finish) == 3
+        states = {row[1]: row[2:] for row in finish}
+        assert states["ascent"] == states["ascent-map"], "map changed the stock trajectory"
         assert ends is None or finish == ends, "CPU end states differ across blocks"
         ends = finish
     (args.out/"end-states.csv").write_text("\n".join(",".join(x) for x in ends)+"\n")
     if args.vulkan:
         exe = args.vulkan.resolve()
         with TemporaryDirectory() as d:
-            scenarios = {"bay":["bay"],"flight":["flight","1"],"track":["track","8.6","pair"]}
+            scenarios = {"bay":["bay"],"flight":["flight","1"],"map":["map","1"],"track":["track","8.6","pair"]}
             for case, scene in scenarios.items():
                 kfr, png = (Path(d)/(case+ext) for ext in (".kfr",".png"))
                 run(exe,"--capture",png,*scene,env={**env,"ASTRAL_EXPLORERS_RECORD_FRAME":str(kfr),"ASTRAL_EXPLORERS_VULKAN_MSAA":"4"})
@@ -76,6 +80,7 @@ def profile(args):
 
 if __name__ == "__main__":
     p=argparse.ArgumentParser(description=__doc__);p.add_argument("out",type=Path)
+    p.add_argument("--cpu-bin",type=Path,help="prebuilt non-test release binary with civilian-profile")
     p.add_argument("--vulkan",type=Path,help="release binary (build first)")
     p.add_argument("--blocks",type=int,default=3);p.add_argument("--replays",type=int,default=8)
     args=p.parse_args()

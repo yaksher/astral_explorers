@@ -10,7 +10,8 @@ python3 benchmarks/spaceplane/profile.py target/profile-1 --vulkan target/releas
 python3 benchmarks/spaceplane/profile.py target/profile-cpu
 ```
 
-Use a fresh output directory. The driver runs three fresh release test processes. In each
+Use a fresh output directory. The driver runs three fresh non-test release processes with the opt-in
+`civilian-profile` feature. No test-only exhaustive terrain oracle runs. In each
 case the first 30 frames/ticks are excluded and the next 360 are retained individually.
 See `samples.csv.gz` for the raw thread-CPU and monotonic-wall nanoseconds;
 `end-states.csv` verifies the trajectory repeats across processes. CPU measures:
@@ -23,10 +24,11 @@ See `samples.csv.gz` for the raw thread-CPU and monotonic-wall nanoseconds;
 * **Ascent:** use the stock launch, Stage command and 390 actual 60 Hz control ticks.
   Time the authoritative tick, publication of the complete run, and the frame packet
   separately. The presentation sees the published boundary and cannot step it again.
+* **Ascent map:** repeats the same ticks through the flight map and checks that the final state matches the pilot view.
 * **Ground:** apply forward pedal to the stock solo rover on the step course for 390
   ticks. This is contact plus suspension and steering; it is not aircraft wheel physics.
 
-For Vulkan, create one 1440×900 4×MSAA stock capture per scenario (bay, flight at
+For Vulkan, create one 1440×900 4×MSAA stock capture per scenario (bay, flight and map at
 1 s, paired rover at 8.6 s). Each fresh replay process first warms up twice and then
 times eight **identical** frames including readback. The driver reorders scenes between
 blocks and checks capture/replay PNG equality; the native backend compares all
@@ -61,7 +63,9 @@ as traversal, not just how many quadtree nodes were reached. Start by measuring
 how often consecutive frames recompute LOD and re-emit unchanged data; reducing
 terrain quality is not an equivalent-work optimization.
 
-Reproduce the two sampling targets separately. Use the release test executable
+Reproduce the **historical** two sampling targets separately. The test build
+also evaluates an exhaustive terrain correctness oracle inside `visit` for uniform
+tiles. Its 89.5% is **not** a production CPU share. Use the release test executable
 path Cargo prints for your build, and fresh experiment directories:
 ```sh
 gprofng collect app -p 1 -o mission.er target/release/astral-explorers --mission
@@ -118,3 +122,37 @@ pavement and stops on terrain at T+25.017 s. All twelve parts are present and
 undamaged, fuel fraction 0.98007. This is not a full circuit or a stop wholly
 within the 480 m strip. The replay file provides the same short hop via the
 public capture command without touching the player's world.
+
+## Production CPU and Vulkan window diagnostics
+
+```sh
+cargo build --release --frozen --features civilian-profile --bin astral-explorers
+# Sampling profiler can run one case without mixing it with the others.
+target/release/astral-explorers --profile-civilian ascent  # also: map, bay, rover, all
+python3 benchmarks/spaceplane/profile.py target/current --cpu-bin target/release/astral-explorers
+```
+
+The probe uses stock content, constant test font advances and the production
+simulation and render callback. Starts include cold cache generation; distribution
+rows discard the first 30 ticks. Sampling profiles of an entire process also see
+cold work and result printing. For steady-state packet decisions prefer the
+post-warmup CPU and wall distributions. No CPU row includes rendering on a device.
+
+Read the [matched production timings and sampled paths](hotpaths/README.md).
+
+For the Vulkan **window** (not KFR readback), set both of these for a
+bounded trace; measurements are buffered until exit to avoid per-frame I/O:
+
+```sh
+ASTRAL_EXPLORERS_VULKAN_SMOKE_FRAMES=28 ASTRAL_EXPLORERS_VULKAN_WINDOW_TIMINGS=1 \
+    target/release/astral-explorers 2>window.log
+```
+
+Each `window_ns` row gives zero-based submission, drawable pixels W/H, scene ID,
+then **host wall nanoseconds**: successful loop from poll through submit;
+command-buffer plus swapchain acquisition; Rust callback; command encoding
+including blit and input reset; final submission. Residual includes event handling
+and render-target setup. The loop measures only iterations with a drawable;
+skipped/minimized loops are not included. Swapchain backpressure can fall in
+acquire or submit. No GPU timestamps, scanout events or physical presentation
+intervals are measured. Never use this trace as a standalone display FPS claim.

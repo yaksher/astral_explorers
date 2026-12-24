@@ -627,8 +627,8 @@ pub fn replay(source: &str, out: &str) -> Result<(), &'static str> {
         .ok_or("Failed to render recorded frame")
 }
 
-/// Input fixture for exercising the UI without a window or CoreText.
-#[cfg(test)]
+/// Input fixture for exercising the UI without a window or native font metrics.
+#[cfg(any(test, feature = "civilian-profile"))]
 pub(crate) fn test_input() -> Input {
     ADVANCE.get_or_init(|| [24.; 384]);
     Input {
@@ -716,9 +716,9 @@ pub(crate) fn data_dir() -> Option<std::path::PathBuf> {
     }
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "civilian-profile"))]
 #[path = "../benchmarks/spaceplane/cpu.rs"]
-mod civilian_cpu_profile;
+pub(crate) mod civilian_cpu_profile;
 
 #[cfg(test)]
 #[path = "../benchmarks/spaceplane/acceptance.rs"]

@@ -1,0 +1,52 @@
+ascent 2259
+1396 astral_explorers::landscape::Observer::visit
+151 astral_explorers::landscape::Observer::visible_tile
+135 astral_explorers::terrain::noise
+74 astral_explorers::flight::rotation::Air::force
+52 astral_explorers::flight::Arc::advance_probed
+46 <std::hash::random::DefaultHasher as core::hash::Hasher>::write
+44 <external or no symbol>
+35 core::hash::BuildHasher::hash_one
+29 astral_explorers::encounter::Pair::interval
+26 astral_explorers::encounter::Piece::deformed
+18 astral_explorers::terrain::sample
+16 astral_explorers::flight::contact::Hull::clearance
+map 435
+67 astral_explorers::flight::rotation::Air::force
+39 astral_explorers::flight::Arc::advance_probed
+36 astral_explorers::landscape::Observer::visit
+34 astral_explorers::flight::contact::Hull::clearance
+33 astral_explorers::encounter::Pair::interval
+21 <external or no symbol>
+18 astral_explorers::encounter::Piece::deformed
+14 astral_explorers::flight::ground::buildings::<impl astral_explorers::flight::contact::Hull>::site_piece
+12 astral_explorers::landscape::Observer::visible_tile
+12 astral_explorers::mission::instruments::skin::bezel
+9 astral_explorers::draw::Canvas::quad
+8 astral_explorers::encounter::Pair::face
+rover 116
+40 astral_explorers::flight::mechanism::joint_row::Row::solve
+17 astral_explorers::flight::intercraft::Constraint::project::{{closure}}
+12 <external or no symbol>
+10 astral_explorers::flight::intercraft::Constraint::project_rigid
+9 astral_explorers::flight::mechanism::Mechanism::step
+5 astral_explorers::flight::mechanism::guide::Contacts::scan
+4 astral_explorers::flight::mechanism::Mechanism::solve
+3 astral_explorers::flight::mechanism::joint_row::Row::new
+2 astral_explorers::flight::intercraft::Constraint::mean_for_work
+2 astral_explorers::flight::mechanism::Joint::measure
+2 astral_explorers::flight::mechanism::Rigid::angular_momentum
+1 astral_explorers::flight::rotation::Basis::turn
+bay 68
+24 astral_explorers::draw::Canvas::quad
+9 astral_explorers::model::clamp
+8 astral_explorers::platform::civilian_cpu_profile::bay
+4 astral_explorers::model::band
+3 core::fmt::write
+3 astral_explorers::draw::bevel
+3 astral_explorers::draw::Canvas::triangle
+3 <external or no symbol>
+2 astral_explorers::editor::wind::Preview::draw
+2 astral_explorers::draw::Canvas::arc
+1 <core::num::bignum::Big32x40>::mul_pow2
+1 astral_explorers::draw::Canvas::rounded

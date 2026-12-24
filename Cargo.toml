@@ -11,6 +11,7 @@ publish = false
 default = ["desktop"]
 desktop = []
 dev-shaders = ["desktop"]
+civilian-profile = ["desktop"]
 vulkan = ["desktop"]
 
 [dependencies]
