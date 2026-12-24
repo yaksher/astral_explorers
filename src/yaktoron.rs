@@ -26,6 +26,7 @@ pub struct Rig {
     pub bridge: Span,
     pub ladder: Span,
     pub rail: Span,
+    pub step: Span,
     pub pane: Span,
 }
 
@@ -451,14 +452,18 @@ pub fn build(out: &mut Mesh, inset: f32) -> Rig {
                 b.tube([x, -1., 5.09], [x, 0., 6.36], 0.05, STEEL);
             }
         }),
+        step: part(|b| {
+            // Unit depth, stretched from the top rung back to the pod.
+            b.block(0., 0.034, -0.5, [0.76, 0.068, 1.], STEEL);
+            for x in [-0.32, 0.32] {
+                b.tube([x, -0.04, 0.], [x, -0.04, -1.], 0.04, IRON);
+            }
+        }),
         rail: part(|b| {
             for x in [-0.32, 0.32] {
-                b.tube([x, 0.035, -0.26], [x, 1.03, -0.26], 0.022, GOLD);
-                b.tube([x, 1.013, -0.884], [x * 2.23, 1.013, -1.092], 0.024, STEEL);
-                for (y, z) in [(0.045, -0.5), (1.013, -0.884)] {
-                    b.tube([x, y, -0.26], [x, y, z], 0.024, STEEL);
-                    b.oval([x, y, -0.26], [0.035; 3], SEAL);
-                }
+                b.tube([x, 0., -0.26], [x, 1.03, -0.26], 0.022, GOLD);
+                b.tube([x, 0., -0.26], [x, 0.12, -0.26], 0.042, STEEL);
+                b.oval([x, 1.03, -0.26], [0.035; 3], SEAL);
             }
         }),
         ladder: part(|b| {
@@ -471,6 +476,7 @@ pub fn build(out: &mut Mesh, inset: f32) -> Rig {
             }
         }),
         pane: piece(out, |b| {
+            let inset = inset / Spec::POD_SCALE;
             b.strip(
                 (2.16, 1.127 - inset, -0.82, 1.64, INK),
                 (2.66, 1.31 - inset, -0.82, 1.64, IRON),

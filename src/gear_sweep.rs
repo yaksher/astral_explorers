@@ -1,7 +1,9 @@
 //! Assembly-time travel of all gear rings in one stage layout.
 //! Use the same convex members and relative hinge motion as flight.
 //! A symmetry copy has its own slot even when it shares an edit ID.
-use super::{Gear, LINK_ACCELERATION, LINK_SPEED, SECONDS, SWING_RADIUS};
+use super::{
+    FOLDED_RADIUS, Gear, LINK_ACCELERATION, LINK_SPEED, SECONDS, SOLE_RADIUS, SWING_RADIUS,
+};
 use crate::{
     craft::Group,
     encounter::{self, Sweep},
@@ -88,10 +90,10 @@ pub(super) fn trace(hull: &Hull) -> Travel {
                 }
                 // All four links on each ring share one angle. At
                 // that angle every point lies between the hinge and
-                // pin heights, within the 0.39 m shoe radius. Even
+                // pin heights, within the 0.195 m shoe radius. Even
                 // with 0.26 degrees of tilt the combined axial span
-                // is < 3.03 + 2 * 0.39 + 4.51 * 0.0046 < 3.9 m.
-                if axis.dot(other) > 0.99999 && d.dot(axis).abs() > 3.9 {
+                // is < 1.515 + 2 * 0.195 + 2.26 * 0.0046 < 1.92 m.
+                if axis.dot(other) > 0.99999 && d.dot(axis).abs() > 1.92 {
                     continue;
                 }
             } else {
@@ -100,10 +102,11 @@ pub(super) fn trace(hull: &Hull) -> Travel {
                 if d.dot(d) > (radius + SWING_RADIUS).powi(2) {
                     continue;
                 }
-                // The pin never comes closer to the axis than
-                // 1.57 m. Its shoe extends 0.23 m inwards. The inner
-                // edge of the strut stays beyond 1.47 - 0.08 m.
-                if (b.piece.support(radial) - origin).dot(radial) < 1.33 {
+                // The stowed shoe is the innermost moving feature.
+                // Its 0.115 m half-width leaves 45 mm to the tank.
+                if (b.piece.support(radial) - origin).dot(radial)
+                    < FOLDED_RADIUS - SOLE_RADIUS - 0.01
+                {
                     continue;
                 }
             }
@@ -162,15 +165,15 @@ fn pair(hull: &Hull, a: &Solid, b: &Solid, until: f64) -> Option<Travel> {
 #[test]
 fn t02_tank_in_the_middle_of_the_swing_clears_after_staging() {
     use crate::craft::{Craft, Pose};
-    // A tank on a radial separator. The closest wall is 3.465 m
+    // A tank on a radial separator. The closest wall is 1.765 m
     // from the axis. Both the stowed shoe and the deployed shoe
-    // (outer edge at 3.18 m) clear it. The sweep reaches the top face.
-    let mut c = Craft::decode("KSP7 0 AaCaBaDa 2,45,0,1,1,0,Ba").unwrap();
+    // (outer edge at 1.59 m) clear it. The sweep reaches the top face.
+    let mut c = Craft::decode("KSP7 0 AaCaBaDa 2,45,30,1,1,0,Ba").unwrap();
     let moved = |z| Pose {
-        offset: [0, 0, z],
+        offset: [0, 30, z],
         ..Pose::default()
     };
-    c.set_pose(5, moved(180)).unwrap();
+    c.set_pose(5, moved(80)).unwrap();
     let r = c.check();
     let read = |g: &Group| Clearance::check(g).unwrap().travel;
     let Travel::Contact {
@@ -182,9 +185,9 @@ fn t02_tank_in_the_middle_of_the_swing_clears_after_staging() {
         panic!("missed the top of the tank")
     };
     assert_eq!(slots, [1, 5]);
-    assert!((seconds - 1.41085231).abs() < 1e-6);
-    assert!((point.y + 3.9).abs() < 1e-6);
-    assert!((Gear::preview(seconds).pose().depth + 0.14 - 0.65).abs() < 1e-6);
+    assert!((seconds - 1.42142147).abs() < 1e-6);
+    assert!((point.y + 1.95).abs() < 1e-6);
+    assert!((Gear::preview(seconds).pose().depth + 0.07 - 0.35).abs() < 1e-6);
     assert!(matches!(read(&r.groups[0]), Travel::Clear));
     c.set_pose(5, moved(310)).unwrap();
     assert!(matches!(read(&c.check().groups[1]), Travel::Clear));
@@ -198,7 +201,7 @@ fn gear_blocked_by_the_side_stage_can_reverse_and_push_it_away_after_release() {
     f.toggle_gear();
     f.step(3.);
     let stop = f.gear();
-    let fraction = Gear::preview(1.41085231).fraction();
+    let fraction = Gear::preview(1.42142147).fraction();
     assert!((stop.fraction() - fraction).abs() < 1e-6);
     assert!(stop.blocked() && !stop.requested() && !f.gear_jammed());
     assert_eq!(stop.pose().rate, 0.);

@@ -268,7 +268,7 @@ Click the pencil beside the craft title and type a name. **Enter** applies it an
 - **Save As** gives the copy a new name and makes it the active design. Changing the title and saving also leaves the original file in place. Confirm **Replace** to overwrite a different design.
 - **Load** opens the list. Scroll, drag the scrollbar or use the arrow keys. Choose **Load** or press **Enter** to open the selection. **Rename** changes the selected file’s name on disk. Loading an invalid design leaves your work intact.
 
-In the VAB, **Demo** restores Kestrel. To rebuild it, choose **New**, **Auto** and **2×** symmetry. Place Aster, then stack the T-22, gear, Pico, stack decoupler, adaptor, T-145 and Atlas underneath. The fixed adaptor widens the stack from 2.65 to 3.40 m.
+In the VAB, **Demo** restores Kestrel. To rebuild it, choose **New**, **Auto** and **2×** symmetry. Place Aster, then stack the T-22, gear, Pico, stack decoupler, adaptor, T-145 and Atlas underneath. The upper stack and side boosters are 1.25 m across. The T-145 and Atlas are 2.5 m across. The 1.133 m adaptor has two 12 cm collars and a 55° slope measured from horizontal. With the booster nozzles level with Atlas, Kestrel stands 11.58 m tall.
 
 1. Place a pair of **Spring radial decouplers** on opposite sides of the T-145. Click a blue socket with a solid booster to mount both motors.
 2. Choose **Aerodynamics** and place a **Fin** low on the outward face of a booster. The opposite booster gets a matching fin.
@@ -307,7 +307,7 @@ Press **H** or click **Legs** to unfold the gear on the current assembly. **[** 
 
 The preview pauses at first contact. **Show limit** returns to that position. **Edit part** selects the obstruction with the Translate tool. **Esc** returns to the bay. This check uses the unloaded shape, leaves the design alone and never blocks a launch. Flight uses the same limit and checks it again after staging, breakage or a change of contact geometry. Flexing in flight can change the actual gap.
 
-For a repeatable example use [this lander with a side tank](examples/gear-fit.craft). The feet stop 1.41 s into a 2.4 s stroke. Switch to stage 00 to see them clear the tank after separation. To render the contact, run `cargo run -- --capture target/legs.png bay --blocked-legs 2.4`.
+For a repeatable example use [this lander with a side tank](examples/gear-fit.craft). The feet stop 1.42 s into a 2.4 s stroke. Switch to stage 00 to see them clear the tank after separation. To render the contact, run `cargo run -- --capture target/legs.png bay --blocked-legs 2.4`.
 
 ## Compare aerodynamic loads
 
@@ -527,8 +527,8 @@ Add a `[[parts]]` record in [content/parts.toml](content/parts.toml) and restart
 name = "ShortTank"
 code = "T"
 profile = { shape = "tank" }
-height = 2.0
-width = 2.65
+height = 0.85
+width = 1.25
 flex = 0.8
 label = "T-11"
 title = "T-11 tank"
@@ -553,13 +553,13 @@ On a radial module without a canopy, `beam_energy` sets the thermal energy avail
 
 On a rail, `ejection_energy` sets the one-use charge in joules. Leave it at zero for passive separation. The simulation reserves 0.25% at each end for structural response and shares the rest across the motion and rotation of all bodies in that activation. Any unused structural credit dissipates.
 
-Set `crush_depth` in metres for the available shell travel. The native pod permits up to 1.5 m at its nose. A tank must retain over half its length.
+Set `crush_depth` in metres for the available shell travel. The native pod permits up to 0.75 m at its nose. A tank must retain over half its length.
 
 Set `mount_crush` in metres for extra travel in a part’s primary fitting. This value defaults to zero and cannot exceed a quarter of the smaller of the part’s width and height. An ordinary inline coupling has at least 6% of its radius in folding travel and carries the same axial load as the adjoining shell. It starts folding at twice the yield load under a short impact and tolerates twice as much travel in compression as in shear. Separators, deploying gear and radial mounts use the smaller fitting rating and start folding at three times yield when configured. Pull-out and extra welds have their own limits.
 
 Set `flex` to change how far this part's shell deforms under the same force or torque. The value must be finite and positive. The default is `1.0`. Stock lifting panels use `0.01` to represent a spar inside the thin profile. With `0.8`, the shell contributes 20% less elastic motion in compression, shear, bending and twist. Width and length still matter. The neighboring part and the fitting contribute their own motion. This setting leaves yield and impact ratings unchanged, although greater travel can reach a deflection limit sooner. The assembly step bakes each part's contribution into its connections.
 
-Use a unique name starting with an uppercase ASCII letter and a permanent code. A quoted ASCII character uses its byte value, so `"1"` is code 49. You can also use an integer from 0 to 65535. Never reuse a retired code. Codes `0xFE`, `0xFF`, `0xFF01` and `0xFF02` belong to the `[[test_parts]]` fixtures. Order controls the assembly tiles. The picker shows three parts per row and scrolls when the list exceeds the available height. Reordering preserves saved designs.
+Use a unique name starting with an uppercase ASCII letter and a permanent code. A quoted ASCII character uses its byte value, so `"1"` is code 49. You can also use an integer from 0 to 65535. Never reuse a retired code. Codes `0xFE`, `0xFF`, `0xFF01`, `0xFF02` and `0xFF03` belong to the `[[test_parts]]` fixtures. Order controls the assembly tiles. The picker shows three parts per row and scrolls when the list exceeds the available height. Reordering preserves saved designs.
 
 By default the assembly bay groups a part by its primary function. To choose a tab explicitly, set `category = "electrical"` or use one of `pods`, `fuel_tanks`, `engines`, `control`, `structural`, `coupling`, `aerodynamics`, `ground` or `utility`. This setting only affects the picker.
 

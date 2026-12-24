@@ -333,7 +333,7 @@ mod tests {
         f.rendezvous_test(&tank(), Approach::Formation).unwrap();
         f.pos = Vec3::Y * 1_265_000.;
         f.vel = Vec3::Y * speed;
-        f.debris[0].pos = f.pos + Vec3::Y * (5. * speed + 2.65);
+        f.debris[0].pos = f.pos + Vec3::Y * (5. * speed + f64::from(Part::Tank.spec().width));
         f.debris[0].vel = Vec3::ZERO;
         f
     }
@@ -352,7 +352,7 @@ mod tests {
             // height would put some pairs inside the surrounding hills.
             low.pos.y += f.terrain.height(f.body, low.pos.normalized(), f.time);
             let mut high = low.clone();
-            high.pos = low.pos + Vec3::Y * 3.;
+            high.pos = low.pos + Vec3::Y * (f64::from(Part::Tank.spec().width) + 0.35);
             high.strike(intercraft::Strike {
                 slot: 0,
                 arm: Vec3::ZERO,
@@ -395,7 +395,7 @@ mod tests {
             // The widest axis here is independent of roster order.
             for (i, d) in f.debris.iter_mut().enumerate() {
                 let lane = i / 4;
-                let x = ((i % 4) as f64 - 1.) * 3.;
+                let x = ((i % 4) as f64 - 1.) * (f64::from(Part::Tank.spec().height) + 0.35);
                 d.pos = f.pos + Vec3::Z * (40. * (1 + lane) as f64) + Vec3::X * x;
             }
             for i in 0..n {
@@ -644,7 +644,7 @@ mod tests {
         let mut f = Flight::try_new(&tank()).unwrap();
         f.rendezvous_test(&tank(), Approach::Formation).unwrap();
         f.pos = Vec3::Y * (VALE_RADIUS + 100.);
-        f.debris[0].pos = f.pos + Vec3::Y * 3.;
+        f.debris[0].pos = f.pos + Vec3::Y * (f64::from(Part::Tank.spec().width) + 0.35);
         damage(&mut f, 2.);
         let mut clean = f.clone();
         clean.feedback = Default::default();

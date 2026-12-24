@@ -39,25 +39,35 @@ enum Drive {
 
 /// Dimensions are relative to the top face of a gear ring. Depth
 /// increases down the stack. The hinge depth makes both endpoints
-/// equidistant from the bearing, at (1.57, -2.82) and (2.95, 2.85).
-pub const HINGE_RADIUS: f64 = 1.47;
-pub const HINGE_DEPTH: f64 = 0.20727513227513245;
-pub const FOLDED_RADIUS: f64 = 1.57;
-pub const FOLDED_DEPTH: f64 = -2.82;
+/// equidistant from the bearing. The pins and feet keep the same
+/// stroke relative to the 1.25 m ring from stowed to deployed.
+pub const HINGE_RADIUS: f64 = 0.735;
+pub const HINGE_DEPTH: f64 = 0.10363756613756622;
+pub const FOLDED_RADIUS: f64 = HINGE_RADIUS + 0.05;
+pub const FOLDED_DEPTH: f64 = -1.41;
+pub const DEPLOYED_RADIUS: f64 = HINGE_RADIUS + 0.74;
+pub const DEPLOYED_DEPTH: f64 = 1.425;
+/// Half extents along the leg radius, stack axis and tangent.
+pub(super) const SOLE_RADIUS: f64 = 0.115;
+pub(super) const SOLE_HEIGHT: f64 = 0.03;
+pub(super) const SOLE_WIDTH: f64 = 0.14;
+pub(super) const SOLE_DROP: f64 = 0.04;
+pub const FOOT_DEPTH: f64 = DEPLOYED_DEPTH + SOLE_DROP + SOLE_HEIGHT;
 pub(super) const ARC: f64 = 2.5980619943843464;
 /// Unloaded travel time in either direction.
 pub const SECONDS: f64 = 2.4;
 
-// The 3.03 m pin path and the strut corners fit inside 3.1 m.
+// The 1.515 m pin path and the strut corners fit inside 1.55 m.
 // Peak angular speed is 1.625 rad/s and acceleration is 2.71 rad/s².
 // The parallelogram translates the sole without turning it.
-pub(super) const LINK_SPEED: f64 = 5.1;
-pub(super) const LINK_ACCELERATION: f64 = 17.;
-// Ring centre to bearing 1.475 m, link 3.030 m, sole corner 0.389 m.
-pub(super) const SWING_RADIUS: f64 = 4.90;
+pub(super) const LINK_SPEED: f64 = 2.55;
+pub(super) const LINK_ACCELERATION: f64 = 8.5;
+/// Bounds the complete linkage about the ring centre at any angle.
+/// Ring centre to bearing 0.739 m, link 1.515 m, sole corner 0.195 m.
+pub const SWING_RADIUS: f64 = 2.46;
 // Total driving torque of a four-foot ring. A loaded brake can hold
 // more than this, and impact damage can still crush the hardware.
-pub(super) const TORQUE: f64 = 440_000.;
+pub(super) const TORQUE: f64 = 220_000.;
 
 /// Axial and radial motion of the ankle pin. All four feet on a ring
 /// have the same position and speed in their own hinge plane.
@@ -152,7 +162,7 @@ impl Gear {
             return self;
         }
         let p = self.pose();
-        let travel = (2.85 - p.depth).max(0.);
+        let travel = (DEPLOYED_DEPTH - p.depth).max(0.);
         let limit = if self.extending() {
             1.25_f64.min((1.2 * gravity * travel).sqrt())
         } else {

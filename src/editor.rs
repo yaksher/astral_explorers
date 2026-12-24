@@ -1562,7 +1562,7 @@ mod tests {
 
     pub(super) fn direct_mount_rocket() -> Craft {
         // Two boosters on the T-145 wall, ready to retrofit with rails.
-        Craft::decode("KSP7 0 AaBaCaDaEaIaFaHa 6,90,152,2,0,0,Ga").unwrap()
+        Craft::decode("KSP7 0 AaBaCaDaEaIaFaHa 6,90,115,2,0,0,Ga").unwrap()
     }
 
     fn draw(e: &mut Editor, input: Input) -> Frame {
@@ -1580,6 +1580,12 @@ mod tests {
         let i = test_input();
         e.view
             .camera(rect(0., TOP, i.width, i.height - TOP - FOOT), &e.orbit)
+    }
+    fn core_wall(e: &Editor, degrees: f32, offset: f32) -> (f32, f32) {
+        let (s, c) = degrees.to_radians().sin_cos();
+        let radius = Core.spec().width * 0.5;
+        let depth = Core.spec().height * 0.5 + offset;
+        camera(e).project(radius * s, depth, radius * c)
     }
     #[test]
     fn bay_opens_and_resets_facing_north() {
@@ -1624,8 +1630,7 @@ mod tests {
             c.project(0., 3., 1.).1 < c.project(0., 3., 0.).1,
             "dorsal up"
         );
-        let a = -60f32.to_radians();
-        let at = c.project(1.7 * a.sin(), 3.53, 1.7 * a.cos());
+        let at = core_wall(&e, -60., 0.63);
         let before = e.craft.clone();
         let count = e.undo.len();
         grab(&mut e, Radial);
@@ -1769,7 +1774,7 @@ mod tests {
         let mut e = Editor::with_design(craft, "Pair", true);
         keypress(&mut e, b'L', false);
         let camera = camera(&e);
-        let picks = [camera.socket(1.5), camera.socket(5.)];
+        let picks = [0.5, 1.5].map(|t| camera.socket(t * Tank.spec().height));
         for at in picks {
             place(&mut e, at, false, true);
         }
@@ -2123,7 +2128,7 @@ mod tests {
     #[test]
     fn placement_waits_for_a_second_press_even_after_releasing_on_a_node() {
         let mut e = Editor::default();
-        let at = camera(&e).socket(7.35);
+        let at = camera(&e).socket(e.report.instances()[3].depth);
         grab(&mut e, Split);
         let mut release = Input {
             mx: at.0,
@@ -2273,7 +2278,7 @@ mod tests {
         let mut e = Editor::default();
         let count = e.craft.count();
         let stages = e.report.groups.len();
-        let at = camera(&e).socket(7.35); // between gear and Pico
+        let at = camera(&e).socket(e.report.instances()[3].depth); // between gear and Pico
         grab(&mut e, Split);
         let preview = place(&mut e, at, true, false);
         assert_eq!(preview.scene[11], 3.);
@@ -2339,8 +2344,7 @@ mod tests {
             assert_eq!(e.undo.len(), history);
         }
         assert!(!e.tools.snap);
-        let a = 32f32.to_radians();
-        let at = camera(&e).project(1.7 * a.sin(), 3.53, 1.7 * a.cos());
+        let at = core_wall(&e, 32., 0.63);
         place(&mut e, at, false, true);
         assert_eq!(e.craft.copies(1), 4);
         assert_eq!(e.craft.degrees(1), 32);
@@ -2354,15 +2358,15 @@ mod tests {
         keypress(&mut e, b'X', false);
         keypress(&mut e, b'X', false);
         e.orbit.yaw = 0.83;
-        let a = 47f32.to_radians();
-        let at = camera(&e).project(1.7 * a.sin(), 3.53, 1.7 * a.cos());
+        let at = core_wall(&e, 47., 0.63);
         grab(&mut e, Radial);
         place(&mut e, at, false, true);
         let rail = e.selected.unwrap();
         assert_eq!(e.craft.copies(rail), 4);
         assert_eq!(e.craft.degrees(rail), 45);
         let v = e.report.instances()[1];
-        assert!((v.depth - 2.7).abs() < 1e-5);
+        let depth = (Core.spec().height - Radial.spec().height) * 0.5 + 0.60;
+        assert!((v.depth - depth).abs() < 1e-5);
         let at = camera(&e).project(v.x, v.depth + 0.8, v.z);
         keypress(&mut e, b'X', false); // Attachments inherit the rail symmetry.
         grab(&mut e, Tank);
@@ -2473,8 +2477,7 @@ mod tests {
     fn mode_toggle_free_angle_and_escape_cancel() {
         let mut e = Editor::default();
         start_with(&mut e, Core);
-        let a = 32f32.to_radians();
-        let at = camera(&e).project(1.7 * a.sin(), 2.64, 1.7 * a.cos());
+        let at = core_wall(&e, 32., -0.26);
         keypress(&mut e, b'R', false);
         grab(&mut e, Tank);
         place(&mut e, at, false, true);
@@ -2504,7 +2507,8 @@ mod tests {
         place(&mut e, bottom, false, true);
         assert_eq!(e.craft.count(), 3);
         assert!(e.grip.is_some());
-        assert!((v.depth + Tank.spec().height * 0.5 - 2.64).abs() < 1e-5);
+        let depth = (Core.spec().height - Tank.spec().height) * 0.5 - 0.26;
+        assert!((v.depth - depth).abs() < 1e-5);
     }
 
     #[test]
@@ -2643,6 +2647,8 @@ mod tests {
             selected: Some(1),
             ..Editor::default()
         };
+        // Keep the ring inside the range drawn at its nominal 28 px/m.
+        e.orbit.zoom = 0.75;
         keypress(&mut e, b'T', false);
         let cam = camera(&e);
         let part = e.report.instances()[1];

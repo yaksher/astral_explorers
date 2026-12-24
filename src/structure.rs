@@ -1855,8 +1855,10 @@ mod tests {
         let r = f64::from(tank.width) / 2.;
         // Use the assembled f32 center measured from the two-metre seam.
         let span = -f64::from(report.instances()[1].center()[1]) - 2.;
-        let angle =
-            torque * (1.5 / 825e6 + span * f64::from(tank.flex) / (825e6 * r.powi(3)) + 2. / 1.8e9);
+        let angle = torque
+            * (1.5 / 825e6
+                + span * f64::from(tank.flex) / (825e6 * r.powi(3))
+                + 2. / (1.8e9 * r.min(1.).powi(3)));
         let turn =
             frame.deflection(0, 1).unwrap().rotation - frame.deflection(0, 0).unwrap().rotation;
         assert!((turn.z - angle).abs() < 1e-12);
@@ -2030,7 +2032,7 @@ mod tests {
             let face = vector(rail.point([0., -0.8, RAIL_DEPTH * 0.5]));
             assert!((face - vector(chute.point([0., -0.36, -0.175]))).len() < 1e-5);
             assert!((joint.normal - vector(chute.direction([0., 0., 1.]))).len() < 1e-5);
-            assert!(joint.normal.y > 0.35);
+            assert!(joint.normal.y > 0.33);
         }
     }
 
@@ -2244,8 +2246,8 @@ mod tests {
             (coast.utilization, coast.damage, coast.part),
             (0., hot.damage, None)
         );
-        loads[1].force = Vec3::Y * 4_930_000.;
-        loads[0].force = Vec3::Y * -4_930_000.;
+        loads[1].force = Vec3::Y * 3_625_000.;
+        loads[0].force = Vec3::Y * -3_625_000.;
         let mut reload = loads;
         frame.update(&stages, Vec3::ZERO, &mut loads, 0.0175);
         stages.pop();

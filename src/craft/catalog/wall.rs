@@ -22,9 +22,55 @@ impl Wall {
     }
 }
 
+// Scale the authored silhouettes once for picking, contact and rendering.
+// Keep the final station exactly at the bottom socket.
+const fn resize<const N: usize>(
+    mut rings: [[f32; 2]; N],
+    scale: f32,
+    height: f32,
+) -> [[f32; 2]; N] {
+    let end = rings[N - 1][0];
+    let mut i = 0;
+    while i < N {
+        rings[i][0] = if rings[i][0] == end {
+            height
+        } else {
+            rings[i][0] * (height / end)
+        };
+        rings[i][1] *= scale;
+        i += 1;
+    }
+    rings
+}
+
 impl Spec {
+    /// Straight bands at the two ends of a procedural stack adapter.
+    pub const ADAPTER_COLLAR: f32 = 0.12;
+
+    pub fn adapter_radius(&self, depth: f32) -> f32 {
+        let Profile::Adapter { top_width } = self.profile else {
+            unreachable!("adapter radius requested on another profile")
+        };
+        let t = (depth - Self::ADAPTER_COLLAR) / (self.height - 2. * Self::ADAPTER_COLLAR);
+        0.5 * (top_width + (self.width - top_width) * t.clamp(0., 1.))
+    }
+
+    /// Depth of the fixed casing above each procedural engine bell.
+    pub const fn engine_shoulder(cluster: bool) -> f32 {
+        if cluster { 0.375 } else { 0.25 }
+    }
+    pub const JET_SHOULDER: f32 = 0.10;
+
+    /// Integral Atlas fin roots sit 5 cm outside the 2.5 m thrust frame.
+    pub const FIN_ROOT: f64 = 1.30;
+    pub const FIN_HEIGHT_SCALE: f64 = 1.50 / 2.05;
+    pub const POD_HEIGHT_SCALE: f32 = 1.60 / 3.25;
+    pub const BOOSTER_HEIGHT_SCALE: f32 = 5.00 / 6.86;
+    pub const POD_SCALE: f32 = 1.25 / 2.65;
+    pub const BOOSTER_SCALE: f32 = 1.25 / 1.42;
+
     /// The procedural pod mesh also draws the two top discs and base cap.
-    pub const POD_SHELL: [[f32; 2]; 20] = [
+    pub const POD_TEMPLATE: [[f32; 2]; 20] = [
         [0., 0.],
         [0., 0.27],
         [0., 0.38],
@@ -46,6 +92,21 @@ impl Spec {
         [3.25, 1.25],
         [3.25, 0.],
     ];
+    pub const POD_SHELL: [[f32; 2]; 20] = resize(Self::POD_TEMPLATE, Self::POD_SCALE, 1.60);
+
+    pub const BOOSTER_TEMPLATE: [[f32; 2]; 9] = [
+        [0., 0.],
+        [0.09, 0.113],
+        [0.26, 0.215],
+        [1.21, 0.68],
+        [1.47, 0.71],
+        [5.68, 0.71],
+        [5.94, 0.58],
+        [6., 0.58],
+        [6.86, 0.51],
+    ];
+    pub const BOOSTER_SHELL: [[f32; 2]; 9] =
+        resize(Self::BOOSTER_TEMPLATE, Self::BOOSTER_SCALE, 5.00);
 
     pub(super) fn prepare_wall(&mut self) -> Result<(), &'static str> {
         let (h, r) = (self.height, self.width * 0.5);
@@ -55,19 +116,14 @@ impl Spec {
                 Pod => Self::POD_SHELL[2..19].into(),
                 Adapter { top_width } => {
                     let top = top_width * 0.5;
-                    Box::new([[0., top], [0.11, top], [h - 0.13, r], [h, r]])
+                    Box::new([
+                        [0., top],
+                        [Self::ADAPTER_COLLAR, top],
+                        [h - Self::ADAPTER_COLLAR, r],
+                        [h, r],
+                    ])
                 }
-                Booster => Box::new([
-                    [0., 0.],
-                    [0.09, 0.113],
-                    [0.26, 0.215],
-                    [1.21, 0.68],
-                    [1.47, r],
-                    [5.68, r],
-                    [5.94, 0.58],
-                    [6., 0.58],
-                    [h, 0.51],
-                ]),
+                Booster => Box::new(Self::BOOSTER_SHELL),
                 Module { radial: false } if self.chute_area > 0. => Box::new([
                     [0., 0.35 * r],
                     [0.22 * h, 0.78 * r],

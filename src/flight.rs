@@ -3170,7 +3170,7 @@ mod tests {
         let mut f = Flight::try_new(&craft).unwrap();
         f.launch();
         let mut loads = [crate::airframe::Loads::default(); 5];
-        loads[0].force = Vec3::Y * 2_495_000.;
+        loads[0].force = Vec3::Y * 1_175_000.;
         loads[1].force = loads[0].force * -1.;
         f.stress = f.structure.update(&f.stages, Vec3::ZERO, &mut loads, 1.);
         let peak = f.stress.clone();
@@ -3211,7 +3211,7 @@ mod tests {
     #[test]
     fn manual_cut_restart_and_stage() {
         let mut f = throttleable();
-        f.steer(0.12, 0.08, 0.05);
+        f.steer(0.04, 0.025, 0.015);
         f.launch();
         f.step(5.);
         assert!(f.direction().dot(f.right()).abs() < 1e-12);

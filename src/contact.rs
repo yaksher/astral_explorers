@@ -3,13 +3,16 @@
 //! Only the current contact set needs planetary precision.
 use super::{
     Attitude, Body, Deflection, Gear, LAND_HORIZONTAL, LAND_VERTICAL, PartPose, State, Vec3,
-    gear::{HINGE_DEPTH, HINGE_RADIUS, LegPose},
+    gear::{
+        DEPLOYED_DEPTH, DEPLOYED_RADIUS, FOOT_DEPTH, HINGE_DEPTH, HINGE_RADIUS, LegPose, SOLE_DROP,
+        SOLE_HEIGHT, SOLE_RADIUS, SOLE_WIDTH,
+    },
     impulse::{Field, Motion, friction, normal_step},
     rotation::Basis,
 };
 use crate::{
     airframe::{Loads, Properties},
-    craft::{Instance, Part, Profile},
+    craft::{Instance, Part, Profile, Spec},
     encounter::{Piece, displacement::Cell},
 };
 use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, TAU};
@@ -163,7 +166,8 @@ impl Leg {
         (x + z) * std::f64::consts::FRAC_1_SQRT_2
     }
     fn shift(self, frame: Frame, pose: LegPose) -> Vec3 {
-        self.radial(frame) * (pose.radius - 2.95) - frame.axis * (pose.depth - 2.85)
+        self.radial(frame) * (pose.radius - DEPLOYED_RADIUS)
+            - frame.axis * (pose.depth - DEPLOYED_DEPTH)
     }
     fn speed(self, frame: Frame, pose: LegPose) -> Vec3 {
         self.radial(frame) * pose.radial_speed - frame.axis * pose.descent
@@ -188,10 +192,10 @@ impl Link {
     fn piece(self, frame: Frame, pose: LegPose) -> Piece {
         match self {
             Self::Sole(leg) => Piece::cuboid(
-                leg.pin(frame, pose) - frame.axis * 0.08,
+                leg.pin(frame, pose) - frame.axis * SOLE_DROP,
                 leg.radial(frame),
                 frame.axis,
-                Vec3::new(0.23, 0.06, 0.28),
+                Vec3::new(SOLE_RADIUS, SOLE_HEIGHT, SOLE_WIDTH),
             ),
             Self::Strut(leg) => {
                 let root = leg.hinge(frame);
@@ -201,7 +205,7 @@ impl Link {
                     (root + pin) * 0.5,
                     frame.axis.cross(leg.radial(frame)),
                     rod,
-                    Vec3::new(0.08, rod.len() * 0.5, 0.08),
+                    Vec3::new(0.04, rod.len() * 0.5, 0.04),
                 )
             }
         }
@@ -372,6 +376,35 @@ fn vec3([x, y, z]: [f32; 3]) -> Vec3 {
 }
 
 impl Shape {
+    /// The two collars and intervening taper are baked in depth order.
+    /// Keep one collar and half the taper, with a new rim on the cut.
+    fn cut_adapter(&mut self, slot: usize, section: ShellSection) {
+        let frame = self.frames[slot];
+        let spec = frame.kind.spec();
+        let fore = section == ShellSection::Fore;
+        let half = 0.5 * f64::from(spec.height - Spec::ADAPTER_COLLAR - Spec::ADAPTER_COLLAR);
+        let radius = f64::from(spec.adapter_radius(spec.height * 0.5));
+        let drop = if fore { 2 } else { 0 };
+        let i = self.solids.partition_point(|s| s.slot < slot);
+        let taper = &mut self.solids[i + 1].piece;
+        if fore {
+            taper.crush_base(half, 0.5 * f64::from(spec.width) - radius);
+        } else {
+            taper.crush_cap(half, radius - f64::from(spec.adapter_radius(0.)));
+        }
+        let j = self.cells.partition_point(|&(s, _)| s < slot);
+        self.cells[j + 1].1 = Cell::new(*taper).unwrap();
+        self.cells.remove(j + drop);
+        self.solids.remove(i + drop);
+
+        let k = self.features.partition_point(|f| f.part < slot);
+        self.features.remove(k + if fore { 3 } else { 0 });
+        let rim = &mut self.features[k + drop];
+        rim.at = frame.center;
+        rim.radius = radius;
+        rim.moving_end = fore;
+    }
+
     fn posed(&self, f: &Feature, poses: &[PartPose], leg_pose: LegPose) -> (Feature, Frame) {
         let mut frame = self.frames[f.part];
         let mut site = *f;
@@ -560,33 +593,37 @@ impl Hull {
                 }
                 Profile::Jet if spec.model.is_empty() => {
                     ring(0., r);
-                    ring(0.2, r);
-                    ring(h, 0.164);
+                    ring(Spec::JET_SHOULDER, r);
+                    ring(h, 0.082);
                 }
                 Profile::Booster if spec.model.is_empty() => {
                     ring(0., 0.);
                     ring(PartCrush::NOSE.0, PartCrush::NOSE.1);
-                    ring(1.21, 0.68);
-                    ring(1.47, r);
-                    ring(5.68, r);
+                    let [shoulder, radius] = Spec::BOOSTER_SHELL[3];
+                    ring(shoulder, radius);
+                    ring(Spec::BOOSTER_SHELL[4][0], r);
+                    ring(Spec::BOOSTER_SHELL[5][0], r);
                     ring(h, PartCrush::BOOSTER_BELL);
                 }
                 Profile::Engine { cluster } if v.exposed && spec.model.is_empty() => {
                     ring(0., r);
-                    ring(0.51, r);
+                    let shoulder = Spec::engine_shoulder(cluster);
+                    ring(shoulder, r);
                     if !cluster {
-                        ring(h, 0.78);
+                        ring(h, PartCrush::PICO_BELL);
                     } else {
                         for i in 0..3 {
                             let (x, z) = (i as f32 * TAU / 3.).sin_cos();
-                            add([x * 0.795, -h, z * 0.795], 0.48, None, None);
+                            let x = x * PartCrush::ATLAS_OFFSET;
+                            let z = z * PartCrush::ATLAS_OFFSET;
+                            add([x, -h, z], PartCrush::ATLAS_BELL, None, None);
                             solid(
                                 Piece::tapered(
-                                    at(x * 0.795, (0.51 + h) * 0.5, z * 0.795),
+                                    at(x, (shoulder + h) * 0.5, z),
                                     axis,
-                                    f64::from(h - 0.51),
-                                    0.48,
-                                    0.26,
+                                    f64::from(h - shoulder),
+                                    PartCrush::ATLAS_BELL.into(),
+                                    0.19,
                                 ),
                                 None,
                                 End::Bell,
@@ -597,13 +634,21 @@ impl Hull {
                             for fin in Fin::CONTROL {
                                 let (x, z) = fin.direction();
                                 let tip = fin.tip(PartCrush::default());
+                                let scale = Spec::FIN_HEIGHT_SCALE as f32;
                                 solid(
-                                    wing(x, z, r, tip, h - 0.95, 0.80),
+                                    wing(
+                                        x,
+                                        z,
+                                        r,
+                                        tip,
+                                        h - 0.95 * scale,
+                                        0.80 * Spec::FIN_HEIGHT_SCALE,
+                                    ),
                                     None,
                                     End::Fixed,
                                     Some(fin),
                                 );
-                                for d in [h - 1.35, h - 0.55] {
+                                for d in [h - 1.35 * scale, h - 0.55 * scale] {
                                     add([x * tip, -d, z * tip], 0., None, Some(fin));
                                 }
                             }
@@ -734,14 +779,23 @@ impl Hull {
                         let (x, z) = (FRAC_PI_4 + j as f32 * FRAC_PI_2).sin_cos();
                         // The local sites are baked at full extension.
                         // Move them as one level foot, even on a tilted ring.
-                        for a in [-0.28, 0.28] {
-                            for b in [2.95 - 0.23, 2.95 + 0.23] {
-                                for y in [-2.99, -2.87] {
+                        for a in [-SOLE_WIDTH as f32, SOLE_WIDTH as f32] {
+                            for b in [DEPLOYED_RADIUS - SOLE_RADIUS, DEPLOYED_RADIUS + SOLE_RADIUS]
+                            {
+                                let b = b as f32;
+                                for y in [-FOOT_DEPTH, -FOOT_DEPTH + 2. * SOLE_HEIGHT] {
+                                    let y = y as f32;
                                     add([x * b + z * a, y, z * b - x * a], 0., Some(leg), None);
                                 }
                             }
                         }
-                        add([2.95 * x, -2.76, 2.95 * z], 0., Some(leg), None);
+                        let radius = DEPLOYED_RADIUS as f32;
+                        add(
+                            [radius * x, 0.045 - DEPLOYED_DEPTH as f32, radius * z],
+                            0.,
+                            Some(leg),
+                            None,
+                        );
                         for link in [Link::Sole(leg), Link::Strut(leg)] {
                             solid(
                                 link.piece(frame, Gear::Deployed.pose()),
@@ -754,6 +808,8 @@ impl Hull {
                 }
                 Profile::Adapter { top_width } => {
                     ring(0., top_width * 0.5);
+                    ring(Spec::ADAPTER_COLLAR, top_width * 0.5);
+                    ring(h - Spec::ADAPTER_COLLAR, r);
                     ring(h, r);
                 }
                 Profile::Engine { .. }
@@ -1031,6 +1087,15 @@ impl Hull {
         if failed || folded {
             let shape = std::sync::Arc::make_mut(&mut self.shape);
             shape.gear_stop.take();
+            for slot in 0..shape.frames.len() {
+                let frame = shape.frames[slot];
+                if matches!(frame.kind.spec().profile, Profile::Adapter { .. }) {
+                    let section = frame.fold(crush).section;
+                    if section != shape.fold(slot).section {
+                        shape.cut_adapter(slot, section);
+                    }
+                }
+            }
             let delta = |slot: usize, frame: Frame| {
                 let old = shape.folds.get(slot).copied().unwrap_or_default();
                 let new = frame.fold(crush);
@@ -1044,7 +1109,7 @@ impl Hull {
                 });
                 // Rebuilds start from the full shell. An existing section
                 // may dent again but never shortens axially a second time.
-                let (tip, base) = if old.section == new.section {
+                let (tip, base) = if old.section == new.section || !frame.tank() {
                     (0., depth)
                 } else {
                     debug_assert_eq!(old.section, ShellSection::Whole);
@@ -1055,16 +1120,7 @@ impl Hull {
                         (trim, depth)
                     }
                 };
-                // Trimming a cone moves the rim along its slope. Both
-                // portions must meet at the same radius halfway down.
-                let slope = if old.section != new.section
-                    && let Profile::Adapter { top_width } = frame.kind.spec().profile
-                {
-                    0.25 * (f64::from(frame.kind.spec().width) - f64::from(top_width))
-                } else {
-                    0.
-                };
-                (tip, base, side, slope)
+                (tip, base, side)
             };
             let retract = |slot: usize, fin: Fin| {
                 let old = shape.folds.get(slot).copied().unwrap_or_default();
@@ -1078,9 +1134,9 @@ impl Hull {
                 if let Some(fin) = solid.fin {
                     solid.piece.fold_fin(retract(solid.slot, fin));
                 } else if folded && (solid.end != End::Fixed || frame.wall()) {
-                    let (tip, amount, side, slope) = delta(solid.slot, frame);
+                    let (tip, amount, side) = delta(solid.slot, frame);
                     if tip > 0. {
-                        solid.piece.crush_cap(tip, slope);
+                        solid.piece.crush_cap(tip, 0.);
                     }
                     let shorten = amount > 0. && solid.end != End::Fixed;
                     if shorten {
@@ -1088,7 +1144,7 @@ impl Hull {
                             End::Nose => solid
                                 .piece
                                 .crush_cap(amount, amount * f64::from(PartCrush::CAP_SLOPE)),
-                            End::Shell | End::Bell => solid.piece.crush_base(amount, slope),
+                            End::Shell | End::Bell => solid.piece.crush_base(amount, 0.),
                             End::Fixed => unreachable!(),
                         }
                     }
@@ -1126,16 +1182,12 @@ impl Hull {
                 if let Some(fin) = site.fin {
                     site.at = site.at - fin.axis(frame) * retract(site.part, fin);
                 } else if folded && (site.moving_end || frame.wall() || frame.kind.can_tear()) {
-                    let (tip, depth, side, slope) = delta(site.part, frame);
+                    let (tip, depth, side) = delta(site.part, frame);
                     if tip > 0. && !site.moving_end {
                         site.at = site.at - frame.axis * tip;
-                        site.radius += slope;
                     }
                     if site.moving_end {
                         site.at = site.at + frame.end_axis() * depth;
-                        if depth > 0. {
-                            site.radius -= slope;
-                        }
                         if frame.nose {
                             site.radius += depth * f64::from(PartCrush::CAP_SLOPE);
                         }
@@ -2354,10 +2406,9 @@ mod tests {
         let volume = |h: &Hull| {
             h.cells()
                 .iter()
-                .find(|(slot, _)| h.member(*slot).0 == Part::Adapter)
-                .unwrap()
-                .1
-                .volume()
+                .filter(|(slot, _)| h.member(*slot).0 == Part::Adapter)
+                .map(|(_, cell)| cell.volume())
+                .sum::<f64>()
         };
         let before = volume(f.collider(0).hull);
         let mass = f.mass();
@@ -2377,31 +2428,45 @@ mod tests {
         };
         let cut = 0.25 * (f64::from(spec.width) + f64::from(top_width));
         let mut after = 0.;
-        for (body, section, radius) in [
-            (0, ShellSection::Fore, top_width),
-            (1, ShellSection::Aft, spec.width),
+        let mid = spec.height * 0.5;
+        let collar = Spec::ADAPTER_COLLAR;
+        for (body, section, depths) in [
+            (0, ShellSection::Fore, [0., collar, mid]),
+            (
+                1,
+                ShellSection::Aft,
+                [mid, spec.height - collar, spec.height],
+            ),
         ] {
             let h = f.collider(body).hull;
-            let solid = h
+            let solids: Vec<_> = h
                 .solids()
                 .iter()
-                .find(|s| h.member(s.slot).0 == Part::Adapter)
-                .unwrap();
-            assert_eq!(h.folds()[solid.slot].section, section);
-            let frame = h.shape.frames[solid.slot];
-            let mut rings = 0;
-            for rim in h.shape.features.iter().filter(|v| v.part == solid.slot) {
-                let intact = rim.moving_end == (section == ShellSection::Aft);
-                let expected = if intact { 0.5 * f64::from(radius) } else { cut };
+                .filter(|s| h.member(s.slot).0 == Part::Adapter)
+                .collect();
+            assert_eq!(solids.len(), 2);
+            let slot = solids[0].slot;
+            assert_eq!(h.folds()[slot].section, section);
+            let frame = h.shape.frames[slot];
+            let rings: Vec<_> = h.shape.features.iter().filter(|v| v.part == slot).collect();
+            assert_eq!(rings.len(), 3);
+            for (rim, depth) in rings.iter().zip(depths) {
+                let expected = if depth == mid {
+                    cut
+                } else {
+                    f64::from(spec.adapter_radius(depth))
+                };
                 assert!((rim.radius - expected).abs() < 1e-8);
-                // Both ground rings must sit on the swept solid.
-                let sign = if rim.moving_end { -1. } else { 1. };
-                let dir = (frame.axis * sign + frame.right * 0.5).normalized();
-                let edge = solid.piece.support(dir);
-                assert!((edge - (rim.at + frame.right * expected)).len() < 1e-6);
-                rings += 1;
+                assert!((rim.at - frame.center - frame.axis * f64::from(mid - depth)).len() < 1e-6);
             }
-            assert_eq!(rings, 2);
+            // The shoulder belongs to both the collar and the tapered solid.
+            for (solid, pair) in solids.iter().zip(rings.windows(2)) {
+                for (rim, sign) in pair.iter().zip([1., -1.]) {
+                    let dir = (frame.axis * sign + frame.right * 0.5).normalized();
+                    let edge = solid.piece.support(dir);
+                    assert!((edge - (rim.at + frame.right * rim.radius)).len() < 1e-6);
+                }
+            }
             after += volume(h);
         }
         assert!((after - before).abs() < 1e-8);
@@ -2494,8 +2559,11 @@ mod tests {
     fn planted(planet: Body, props: Properties) -> Vec3 {
         // The inner corners touch first. Placing the feet on the plane
         // at the centerline would leave every corner several µm aloft.
-        let y = (planet.radius().powi(2) - 2.72_f64.powi(2) - 0.28_f64.powi(2)).sqrt();
-        Vec3::Y * (y + f64::from(3.45_f32 + 2.99) + props.center.y)
+        let y = (planet.radius().powi(2)
+            - (DEPLOYED_RADIUS - SOLE_RADIUS).powi(2)
+            - SOLE_WIDTH.powi(2))
+        .sqrt();
+        Vec3::Y * (y + f64::from(Part::Tank.spec().height + FOOT_DEPTH as f32) + props.center.y)
     }
 
     #[test]
@@ -2688,7 +2756,7 @@ mod tests {
         let basis = attitude.basis;
         let initial = Vec3::Y * planet.radius();
         let gap = |gear| hull.clearance(patch, initial, basis, props.center, gear);
-        assert!(gap(Gear::Deployed) < gap(Gear::Stowed) - 0.7);
+        assert!(gap(Gear::Deployed) < gap(Gear::Stowed) - 0.45);
         let r = initial - Vec3::Y * (gap(Gear::Deployed) + 0.001);
         let mut state = State {
             r,

@@ -825,12 +825,14 @@ mod tests {
                     assert_eq!((a.x, a.z), (-b.x, -b.z));
                 }
             }
+            let radius = 0.5 * (Core.spec().width + Booster.spec().width) + 0.01;
+            let depth = 0.5 * (Core.spec().height - Booster.spec().height) - 0.35;
             for (i, v) in boosters.iter().enumerate() {
                 let a = 23f32.to_radians() + std::f32::consts::TAU * i as f32 / f32::from(copies);
                 assert_eq!(v.index, handle);
-                assert!((v.x - 2.42 * a.sin()).abs() < 1e-5);
-                assert!((v.z - 2.42 * a.cos()).abs() < 1e-5);
-                assert!((v.depth + 0.88).abs() < 1e-5);
+                assert!((v.x - radius * a.sin()).abs() < 1e-5);
+                assert!((v.z - radius * a.cos()).abs() < 1e-5);
+                assert!((v.depth - depth).abs() < 1e-5);
             }
             let before = c.clone();
             assert!(c.attach(Booster, 0, 23, -35, 1).is_err());
@@ -897,9 +899,9 @@ mod tests {
             );
         };
         for (offset, radius, slope) in [
-            (-59, 0.675_602, 0.205 / 0.54),
-            (0, 0.914_167, 0.25 / 0.66),
-            (73, 1.18, 0.23 / 0.61),
+            (-29, 0.318_848, 0.363_737),
+            (0, 0.431_211, 0.362_931),
+            (36, 0.556_826, 0.361_265),
         ] {
             let target = Surface {
                 host: 0,
@@ -915,7 +917,7 @@ mod tests {
             for parts in [&preview.layout()[..], flight.instances()] {
                 for (v, angle) in parts[1..].iter().zip([32_f32, 212.]) {
                     let (s, z) = angle.to_radians().sin_cos();
-                    let y = -1.625 - f32::from(offset) * 0.01;
+                    let y = -0.5 * Capsule.spec().height - f32::from(offset) * 0.01;
                     let wall = parts[0].point([s * radius, y, z * radius]);
                     let q = 1_f32.hypot(slope).recip();
                     let normal = parts[0].direction([s * q, slope * q, z * q]);
@@ -929,7 +931,7 @@ mod tests {
             ));
         }
         assert_eq!(
-            c.attach(Part::SideChute, 0, 0, -145, 8),
+            c.attach(Part::SideChute, 0, 0, -70, 8),
             Err("Parts overlap")
         );
     }

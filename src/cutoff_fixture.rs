@@ -10,7 +10,7 @@ const FLOW: f64 = 65_000. / EXHAUST;
 
 // Independent kick-drift-kick reference. Integrate gravity with short
 // steps and add the rocket equation impulse for each half step. Relative
-// to the tank center the dry engine sits 2.55 m aft. As propellant leaves,
+// to the tank center the dry engine sits 1.25 m aft. As propellant leaves,
 // the center shifts aft without imparting any velocity to a nonspinning hull.
 fn reference(mut s: State, duration: f64, flow: f64) -> State {
     let gravity = |r: Vec3| r * (-3.5316e12 / r.len().powi(3));
@@ -21,7 +21,7 @@ fn reference(mut s: State, duration: f64, flow: f64) -> State {
         let i = f64::from(i);
         let (a, b, c) = (mass(i), mass(i + 0.5), mass(i + 1.));
         s.v = s.v + gravity(s.r) * (0.5 * h) + impulse(a, b);
-        s.r = s.r + s.v * h + Vec3::X * (520. * 2.55 * (a.recip() - c.recip()));
+        s.r = s.r + s.v * h + Vec3::X * (520. * 1.25 * (a.recip() - c.recip()));
         s.v = s.v + gravity(s.r) * (0.5 * h) + impulse(b, c);
     }
     s

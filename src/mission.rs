@@ -1098,7 +1098,13 @@ fn rcs_flight_deck_releases_keys_and_never_maps_a_held_jet_to_throttle() {
 fn warp_keys_follow_atmosphere_and_option_with_distinct_ladders() {
     use astral_explorers::flight::{ATMOSPHERE, VALE_G, VALE_RADIUS, Vec3};
 
-    let mut mission = warp_fixture();
+    // Start with one ship so detached stages cannot interrupt the warp.
+    let mut mission = Mission::from_design(
+        &astral_explorers::craft::Craft::decode("KSP7 0 AaBaDa").unwrap(),
+        Start::Orbit(astral_explorers::flight::Body::Vale),
+        false,
+    )
+    .unwrap();
     // Invalidate the parking coast before prescribing a new orbit.
     mission.run.sim.set_throttle(1.);
     mission.run.sim.step(1. / 60.);

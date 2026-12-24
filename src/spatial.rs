@@ -1175,7 +1175,7 @@ mod tests {
 
     #[test]
     fn strut_mesh_follows_a_released_stage_in_its_own_slot_order() {
-        let craft = Craft::decode("KSP7 0 AaBaCaDaEaIaFaHa 6,90,152,2,0,0,Ga").unwrap();
+        let craft = Craft::decode("KSP7 0 AaBaCaDaEaIaFaHa 6,90,115,2,0,0,Ga").unwrap();
         let report = craft.check();
         let points = [6, 8].map(|i| {
             let p = report.instances()[i];
@@ -1329,7 +1329,7 @@ mod tests {
     #[test]
     fn released_stage_moves_without_rebuilding_the_hulls() {
         // Drop the burning liquid and solid motors as one assembly.
-        let craft = Craft::decode("KSP7 0 AaBaCaDaEaIaFaHa 6,90,152,2,0,0,Ga").unwrap();
+        let craft = Craft::decode("KSP7 0 AaBaCaDaEaIaFaHa 6,90,115,2,0,0,Ga").unwrap();
         let mut f = Flight::try_new(&craft).unwrap();
         f.launch();
         f.set_throttle(0.4);
@@ -1405,7 +1405,9 @@ mod tests {
         assert_eq!(model.active_flex, 6);
         assert_eq!(model.flex[0][7] as u32, 5);
         assert_eq!(model.flex[5][7] as u32, 1);
-        assert!(model.flex[0][2] > 2.);
+        let extension = f.gear().pose().radius - flight::gear::FOLDED_RADIUS;
+        assert!(extension > 0.);
+        assert_eq!(model.flex[0][2], extension as f32);
         f.orbit_test();
         let half = f.gear();
         assert!(f.stage());

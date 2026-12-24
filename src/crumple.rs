@@ -73,7 +73,7 @@ impl Fin {
     }
 
     pub(super) fn tip(self, fold: PartCrush) -> f32 {
-        (1.75 + PartCrush::control_span(fold.fins[self.index()])) as f32
+        (Spec::FIN_ROOT + PartCrush::control_span(fold.fins[self.index()])) as f32
     }
 
     pub(super) fn axis(self, frame: Frame) -> Vec3 {
@@ -93,9 +93,14 @@ impl PartCrush {
     pub(crate) const POD_SHOULDER: f32 = Spec::POD_SHELL[14][0];
     pub const CAP_SLOPE: f32 = (Spec::POD_SHELL[14][1] - Self::POD_TIP) / Self::POD_SHOULDER;
     /// Depth and radius in metres at the narrowest ring behind the booster tip.
-    pub const NOSE: (f32, f32) = (0.26, 0.215);
-    /// Outer radius of the motor rim in metres.
-    pub const BOOSTER_BELL: f32 = 0.51;
+    pub const NOSE: (f32, f32) = (Spec::BOOSTER_SHELL[2][0], Spec::BOOSTER_SHELL[2][1]);
+    /// Outer radii of the stock motor rims and Atlas nozzle spacing in metres.
+    pub const BOOSTER_BELL: f32 = Spec::BOOSTER_SHELL[8][1];
+    pub const PICO_BELL: f32 = 0.37;
+    pub const ATLAS_BELL: f32 = 0.35;
+    pub const ATLAS_OFFSET: f32 = 0.585;
+    /// Integral fins pivot 5 cm outside the 2.5 m engine housing.
+    pub const CONTROL_ROOT: f32 = Spec::FIN_ROOT as f32;
 
     /// Leave five centimetres of folded sheet around the hinge bearing.
     pub const fn control_span(lost: u8) -> f64 {

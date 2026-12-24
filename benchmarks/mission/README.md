@@ -390,6 +390,10 @@ Models 165 and 166 keep a pressure vessel's original travel to rupture and allow
 
 Models 167 and 168 store the wing geometry and movement setting in KSP10 designs. [Sweep and taper](../air/README.md#configurable-wing-planforms) change the loads on Kestrel's fins. Regenerating the five tapes gives two contacts between discarded parts during descent. Kestrel lands on Lune at tick 1,288,104 at 1.504598 m/s with 48.0442% fuel. All 80 scheduled runs and 84 pre-event restores agreed.
 
+### Stock part scale
+
+Models 169 and 170 use the [new stack diameters and lengths](../../tracker/13.md#stock-part-scale). The narrower vernier craft starts closer to its target. The stock mission and the Survey short hop use the 55° adaptor.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through
@@ -493,11 +497,11 @@ into the run. Check that case separately.
 
 | Recording | Tick count | What happens |
 |---|---:|---|
-| [Kestrel](lune.kmr) | 1,288,104 | Launch, release two stages, cross to Lune, brake and land at 1.505 m/s with 48.04% fuel. Peak 4.691 g |
+| [Kestrel](lune.kmr) | 1,287,905 | Launch, release two stages, cross to Lune, brake and land at 1.502 m/s with 48.01% fuel. Peak 4.691 g |
 | [Formation](formation.kmr) | 145 | A co-orbiting unlit target stays clear for over 120 s |
-| [Closing](closing.kmr) | 92 | Contact at 26.608177295 s, closing at 1.006 m/s |
-| [Impact](impact.kmr) | 68 | Contact at 6.107438100 s, closing at 25.005 m/s |
-| [Avoidance](avoid.kmr) | 234 | Same closing course for 19 ticks. Start the right jets at the 20th boundary, release after 1.5 s, then coast past the target. Minimum sampled center distance 15.535 m |
+| [Closing](closing.kmr) | 91 | Contact at 25.626950639 s, closing at 1.005 m/s |
+| [Impact](impact.kmr) | 68 | Contact at 6.067217298 s, closing at 25.005 m/s |
+| [Avoidance](avoid.kmr) | 234 | Same closing course for 19 ticks. Start the right jets at the 20th boundary, release after 1.5 s, then coast past the target. Minimum sampled center distance 10.724 m |
 
 The program records inputs on the writer, reads the files back and checks
 byte-for-byte re-encoding. Each replay consumes 60 Hz ticks in batches
@@ -511,11 +515,11 @@ time, coast epoch, orientation, momentum, gear, mass, throttle, translation,
 warp, stop reason, wear, inventories, heat, debris motion, impact records,
 cut energy, pending work, touchdown and peak load. The 60 Hz replays also
 restore a private playback copy immediately before each change and advance
-it across the boundary. All 80 runs and 84 restores matched for model 167.
+it across the boundary. All 80 runs and 84 restores matched for model 169.
 
 [Contact groups](contacts.txt) start with the index of the first accepted
-pair. Equal accepted times share one record. There are two pair starts
-at two distinct instants between pieces of released hardware during
+pair. Equal accepted times share one record. There are eight pair starts
+at eight distinct instants between pieces of released hardware during
 Kestrel's final descent. Two other groups cover the slow and fast hits.
 A finite contact begins with zero impulse. Later compression can update
 its impulse without a new onset. This log observes the solver and never

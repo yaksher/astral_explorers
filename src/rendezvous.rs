@@ -239,12 +239,12 @@ mod tests {
         let target = Craft::decode("KSP7 0 AaBaDa").unwrap();
         let mut scene = Flight::try_new(&ship).unwrap();
         scene.rendezvous_test(&target, Approach::Closing).unwrap();
-        // Over the full approach the caps drift a quarter metre apart.
+        // Over the full approach the caps drift about 6 cm apart.
         // The resulting moment calls for wheel torque during compression.
-        scene.vel.x -= 0.5;
+        scene.vel.x -= 0.35;
         scene.time_warp_to(100., 10.);
         assert!(scene.sas() && scene.compression.is_some());
-        assert!((scene.debris[0].pos.y - scene.pos.y).abs() > 0.2);
+        assert!((scene.debris[0].pos.y - scene.pos.y).abs() > 0.06);
         let run = |n| {
             let mut f = scene.clone();
             for i in 1..=3 * n {
@@ -416,7 +416,7 @@ mod tests {
         f.rendezvous_test(&tank, Approach::Closing).unwrap();
         f.set_sas(false);
         let span = f.collider(0).reach(Vec3::X) + f.collider(1).reach(Vec3::X * -1.);
-        f.debris[0].pos = f.pos + Vec3::X * (span + 0.001) + Vec3::Y * 0.04;
+        f.debris[0].pos = f.pos + Vec3::X * (span + 0.001) + Vec3::Y * 0.02;
         f.debris[0].vel = f.vel - Vec3::X * 1.9 + Vec3::Z * 0.8;
         let mut glancing = f.clone();
         glancing.debris[0].vel = glancing.debris[0].vel + Vec3::Z * 0.4;
@@ -584,8 +584,8 @@ mod tests {
             f.rendezvous_test(&target, mode).unwrap();
             let relative = (f.vel - f.target().unwrap().vel).len();
             let motion = f.relative_motion().unwrap();
-            assert_eq!(motion.closing, relative);
-            assert_eq!(motion.drift, 0.);
+            assert!((motion.closing - relative).abs() < 1e-12);
+            assert!(motion.drift < 1e-12);
             assert!(
                 motion
                     .bearing

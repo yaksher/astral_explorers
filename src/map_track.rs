@@ -672,9 +672,9 @@ mod tests {
         assert!((f.target().unwrap().pos - predicted.pos).len() < 1e-7);
         // Refill the two caches immediately before impact. Neither
         // forecast would expire from elapsed time alone.
-        f.time_warp_to(26., 10.);
+        f.time_warp_to(24., 10.);
         assert!(draw(&mut chart, &f));
-        assert_eq!(chart.partner.data.samples[0].time, 26.);
+        assert_eq!(chart.partner.data.samples[0].time, 24.);
         f.time_warp_to(50., 10.);
         assert_eq!(f.last_collision.unwrap().time, f.time);
         assert!(draw(&mut chart, &f));

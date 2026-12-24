@@ -12,10 +12,11 @@ impl Strip {
     /// Follow the mesh trapezoid. The leading edge sweeps aft 0.4 m
     /// across a 0.8 m span. Use 30% chord as an authored pressure center.
     const fn at(span: f64, half: f64) -> Self {
-        let chord = 1.2 - 0.5 * span;
+        let scale = crate::craft::Spec::FIN_HEIGHT_SCALE;
+        let chord = (1.2 - 0.5 * span) * scale;
         Self {
-            radius: 1.75 + span,
-            ahead: 0.7 - 0.5 * span - 0.3 * chord,
+            radius: crate::craft::Spec::FIN_ROOT + span,
+            ahead: (0.7 - 0.5 * span) * scale - 0.3 * chord,
             area: half * chord,
         }
     }
@@ -162,7 +163,8 @@ mod tests {
         let fins = stack.fins.unwrap();
         let r = fins.radial[0];
         let tangent = r.cross(fins.axis);
-        assert!((STRIPS[0].iter().map(|s| s.area).sum::<f64>() - 0.8).abs() < 1e-12);
+        let area = 0.8 * crate::craft::Spec::FIN_HEIGHT_SCALE;
+        assert!((STRIPS[0].iter().map(|s| s.area).sum::<f64>() - area).abs() < 1e-12);
         for mach in [0.3, 0.8, 1., 1.2, 2., 5.] {
             let mut peak = 0.;
             let mut angle = 0;
@@ -207,20 +209,17 @@ mod tests {
                         watts[fins.site] > 0.
                             && (watts[fins.site] + w.force.dot(velocity)).abs() < 1e-11 * q * speed
                     );
-                    let normal = -w.force.dot(tangent) / (1.6 * q);
-                    let drag = -w.force.dot(velocity) / (1.6 * q * speed);
-                    let restoring = w.torque.dot(r) / (1.6 * q);
+                    let normal = -w.force.dot(tangent) / (2. * area * q);
+                    let drag = -w.force.dot(velocity) / (2. * area * q * speed);
+                    let restoring = w.torque.dot(r) / (2. * area * q);
                     let whole = frame.loads(props, Gear::Stowed, flow, None);
                     if deg > 0 {
                         assert!(normal * sign > 0. && restoring * sign > 0.);
-                        // This wet rocket must be stable at small incidence.
-                        // Farther out the forward fuselage can overpower a
-                        // stalled tail even though its own moment restores.
-                        if deg <= 8 {
-                            assert!(whole.torque.dot(r) * sign > 0.);
-                        }
+                        // The shorter stack keeps a restoring moment even at
+                        // stall, where the nose counters part of the tail load.
+                        assert!(whole.torque.dot(r) * sign > 0.);
                         if deg == 20 {
-                            assert!(whole.torque.dot(r) * sign < 0.);
+                            assert!(whole.torque.dot(r) * sign < w.torque.dot(r) * sign);
                         }
                     }
                     samples[i] = (normal, drag, restoring, whole.torque.dot(r) / q, stalled);

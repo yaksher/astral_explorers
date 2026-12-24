@@ -1078,7 +1078,8 @@ mod tests {
 
     #[test]
     fn turbofan_and_rocket_share_a_liquid_pool_but_only_rocket_draws_oxidizer() {
-        let mut craft = Craft::decode("KSP7 0 AaBaja 1,90,0,1,0,0,Ga").unwrap();
+        // Seat the booster on the adapter's wide collar so it clears the turbofan.
+        let mut craft = Craft::decode("KSP7 0 AaBaIaja 2,90,50,1,0,0,Ga").unwrap();
         craft
             .set_config(
                 1,
@@ -1089,9 +1090,10 @@ mod tests {
             )
             .unwrap();
         // Two active recipes, with all LF in the T-22 and all oxidizer in the booster.
+        let booster = 4;
         craft
             .set_config(
-                3,
+                booster,
                 Config {
                     fuel: 0,
                     solid: false,
@@ -1106,11 +1108,11 @@ mod tests {
         let rr = Booster.spec().thrust / (Booster.spec().isp * G0);
         close(p.flow, jr + rr);
         close(p.rates[1][0], jr + rr * MIX[0]);
-        close(p.rates[3][1], rr * MIX[1]);
+        close(p.rates[booster][1], rr * MIX[1]);
         close(p.usable, routing.tanks[1][0] / MIX[0]);
         routing.consume(&p, p.duration);
         assert_eq!(routing.tanks[1], [0.; 3]);
-        assert!(routing.tanks[3][1] > 0.);
+        assert!(routing.tanks[booster][1] > 0.);
         let dry = routing.pulse(0, 1.);
         assert_eq!((dry.thrust, dry.flow), (0., 0.));
     }
@@ -1391,7 +1393,8 @@ mod tests {
         close(lower.mass(), wet - throttle * 360_000. * 5. / (335. * G0));
         // The upper load would keep the lower stage pinned. Fly the
         // upper stage off, then let the booster reach liftoff mass.
-        assert!((f.altitude() - 8.25).abs() < 0.002);
+        let height = f64::from(Split.spec().height + Core.spec().height + Main.spec().height);
+        assert!((f.altitude() - height).abs() < 0.002);
         f.set_throttle(1.);
         f.step(25.);
         let lower = &f.debris()[0];

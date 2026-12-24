@@ -467,7 +467,7 @@ mod tests {
 
     #[test]
     fn t05_turning_caps_only_clear_when_the_whole_motion_is_shallow() {
-        let tank = Craft::decode("KSP7 0 Ba").unwrap();
+        let tank = Craft::decode("KSP7 0 ~FF03a").unwrap();
         let mut f = Flight::try_new(&tank).unwrap();
         f.rendezvous_test(&tank, Approach::Formation).unwrap();
         let mut w = Workspace::default();
@@ -482,7 +482,7 @@ mod tests {
         let dt = CONTROL_DT;
         let turn = 0.006;
         let span = x.piece.support(Vec3::X).x - y.piece.support(Vec3::X * -1.).x;
-        // Two initially flush T-22 caps rotate together. The second
+        // Two initially flush reference caps rotate together. The second
         // centre follows the initial tangent. Along the turning normal
         // their gap is span * (cos(theta) + theta sin(theta) - 1).
         x.center = Vec3::ZERO;
@@ -816,9 +816,9 @@ mod tests {
     // rim. Choose the midpoint angular velocity in the span of the
     // rim vector and plane normal, making the normal speed zero.
     fn twin_tanks(axial: f64, across: f64) -> (Flight, Vec3) {
-        let tank = Craft::decode("KSP7 0 Ba").unwrap();
+        let tank = Craft::decode("KSP7 0 ~FF03a").unwrap();
         let mut pair = tank.clone();
-        pair.attach(Part::Tank, 0, 90, 0, 1).unwrap();
+        pair.attach(Part::ReferenceTank, 0, 90, 0, 1).unwrap();
         let mut f = Flight::try_new(&pair).unwrap();
         f.rendezvous_test(&tank, Approach::Formation).unwrap();
         f.set_sas(false);
@@ -832,7 +832,7 @@ mod tests {
             right: Vec3::new(n.x, y.x, z.x),
             nose: Vec3::new(n.y, y.y, z.y),
         };
-        let spec = Part::Tank.spec();
+        let spec = Part::ReferenceTank.spec();
         let h = f64::from(spec.height) * 0.5;
         let r = f64::from(spec.width) * 0.5;
         let tip = Vec3::new(offset, h, 0.) + Vec3::new(n.x, 0., n.z).normalized() * r;
@@ -900,8 +900,8 @@ mod tests {
 
     #[test]
     fn t02_vibrating_stack_can_touch_and_withdraw_within_one_frame_step() {
-        let stack = Craft::decode("KSP7 0 BaBa").unwrap();
-        let tank = Craft::decode("KSP7 0 Ba").unwrap();
+        let stack = Craft::decode("KSP7 0 ~FF03a~FF03a").unwrap();
+        let tank = Craft::decode("KSP7 0 ~FF03a").unwrap();
         let gap = |f: &Flight| {
             f.debris[0].pos.x
                 - f.pos.x
@@ -977,7 +977,7 @@ mod tests {
             for depth in [1e-5, 1e-7, -1e-7] {
                 let mut pair = f.clone();
                 pair.debris[0].pos.x -= clearance + depth;
-                let mut single = Flight::try_new(&Craft::decode("KSP7 0 Ba").unwrap()).unwrap();
+                let mut single = Flight::try_new(&Craft::decode("KSP7 0 ~FF03a").unwrap()).unwrap();
                 single.orbit_test();
                 single.set_sas(false);
                 single.attitude.basis = pair.collider(1).basis;
@@ -1033,7 +1033,7 @@ mod tests {
 
     #[test]
     fn t02_precession_grazes_a_second_tank() {
-        let tank = Craft::decode("KSP7 0 Ba").unwrap();
+        let tank = Craft::decode("KSP7 0 ~FF03a").unwrap();
         let mut f = Flight::try_new(&tank).unwrap();
         f.rendezvous_test(&tank, Approach::Formation).unwrap();
         f.set_sas(false);
@@ -1046,7 +1046,7 @@ mod tests {
             right: Vec3::new(s, c, 0.),
         };
         f.attitude.momentum = Vec3::Z * (f.collider(0).props.inertia.body.diag.x * rate);
-        let spec = Part::Tank.spec();
+        let spec = Part::ReferenceTank.spec();
         let h = f64::from(spec.height) * 0.5;
         let r = f64::from(spec.width) * 0.5;
         // The first tank's axis precesses about +Z. At its largest
@@ -1122,7 +1122,7 @@ mod tests {
         let torque = 35_000.;
         let inertia = f.collider(0).props.inertia.body.diag.x;
         let a = torque / inertia;
-        let spec = Part::Tank.spec();
+        let spec = Part::ReferenceTank.spec();
         let r = f64::from(spec.width) * 0.5;
         let h = f64::from(spec.height) * 0.5;
         let tip = |t: f64| {
@@ -1195,22 +1195,22 @@ mod tests {
         let a = f.collider(0);
         let nose = a.basis.nose;
         // Use the foot opposite the side tank. The target retreats at
-        // 2 m/s, slower than the descending shoe until the motor stops.
+        // 1 m/s, slower than the descending shoe until the motor stops.
         let sole = a.hull.solids().iter().filter(|s| s.leg()).nth(4).unwrap();
         let base = a.hull.member_piece(sole, blocked).support(Vec3::Y * -1.);
         let top = f.collider(1).test_piece(0).piece.support(nose);
         let contact = f.pos + a.basis.world(base - a.props.center) - top;
-        f.debris[0].vel = f.vel - nose * 2.;
+        f.debris[0].vel = f.vel - nose;
         for depth in [0.0001, 0., -0.0001] {
-            f.debris[0].pos = contact + nose * (2. * stop + depth);
+            f.debris[0].pos = contact + nose * (stop + depth);
             let mut w = Workspace::default();
             let trial = w.trial(&f, dt, None);
             w.candidates(&f, dt);
             let at = w.first(&f, &trial, dt, false).unwrap();
             if depth > 0. {
-                assert!(!w.contacts.is_empty() && (stop - 0.00005..stop).contains(&at));
+                assert!(!w.contacts.is_empty() && (stop - 0.0001..stop).contains(&at));
                 let approach = f.gear.after(at).pose().depth - blocked.pose().depth;
-                assert!((approach + depth + 2. * (stop - at)).abs() < 1e-6);
+                assert!((approach + depth + (stop - at)).abs() < 1e-6);
             } else {
                 assert!(w.contacts.is_empty());
             }
@@ -1246,7 +1246,7 @@ mod tests {
         let radial = a.basis.world((Vec3::X + Vec3::Z).normalized());
         let center = a.test_piece(sole).piece.bounds().0;
         let at = center + radial * (reach - x) - a.basis.nose * y;
-        let width = 0.23 - b.test_piece(0).piece.support(radial * -1.).dot(radial);
+        let width = gear::SOLE_RADIUS - b.test_piece(0).piece.support(radial * -1.).dot(radial);
         origin.debris[0].vel = origin.vel;
         for direction in [1., -1.] {
             let start = when(apex) - direction * 0.5 * CONTROL_DT;
@@ -1300,8 +1300,8 @@ mod tests {
         origin.debris[0].vel = origin.vel;
         for depth in [0.00010_f64, 0.00001, 0., -0.00001] {
             let expected = when(apex - (1. - depth.max(0.) / (2. * reach)).acos()) - start;
-            origin.debris[0].pos =
-                origin.pos + radial * (2. * (gear::HINGE_RADIUS + reach + 0.23) - depth);
+            origin.debris[0].pos = origin.pos
+                + radial * (2. * (gear::HINGE_RADIUS + reach + gear::SOLE_RADIUS) - depth);
             let mut w = Workspace::default();
             let trial = w.trial(&origin, CONTROL_DT, None);
             w.candidates(&origin, CONTROL_DT);

@@ -12,7 +12,7 @@ fn drop_survey() {
         ("long", "KSP7 0 AaBaBaBaDa"),
         ("dense", "KSP7 0 AaBaBaBaBaBaBaBaDa"),
         ("big", "KSP7 0 AaBaIaFaFaHa"),
-        ("twins", "KSP7 0 AaBaCaDaEaIaFaHa 6,90,152,2,0,0,Ga"),
+        ("twins", "KSP7 0 AaBaCaDaEaIaFaHa 6,90,115,2,0,0,Ga"),
     ] {
         let craft = Craft::decode(plan).unwrap();
         // Zero points the capsule at the ground. 90 is broadside.

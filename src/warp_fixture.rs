@@ -312,7 +312,7 @@ fn t02_formation_with_a_shallow_inclined_crossing() {
     let (tilt, flat) = 0.035_f64.sin_cos();
     let width = f64::from(Part::Tank.spec().width);
     let caps = 0.5 * (f64::from(Part::Tank.spec().height) + f64::from(Part::Split.spec().height));
-    for excess in [-0.001, 0.001] {
+    for excess in [-0.0005, 0.0005] {
         let mut f = fleet(1, true, true);
         let circle = |r: f64, side: Vec3, dt: f64| {
             let speed = (VALE_MU / r).sqrt();

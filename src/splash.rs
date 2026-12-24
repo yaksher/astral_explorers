@@ -229,6 +229,15 @@ mod tests {
         let mut craft = Craft::empty();
         for &p in parts {
             craft.insert(p, craft.stack_len()).unwrap();
+            // A full T-22 is denser than water. Use a half-load for the buoyancy tests.
+            if p == Part::Tank {
+                let fill = crate::craft::Config {
+                    fuel: 50,
+                    oxidizer: 50,
+                    ..Default::default()
+                };
+                craft.set_config(craft.stack_len() - 1, fill).unwrap();
+            }
         }
         let mut f = Flight::try_new(&craft).unwrap();
         f.drop_offshore();
@@ -253,7 +262,8 @@ mod tests {
         // response to the water. Both use the same live advancing clock.
         stage.pos = stage.pos + up.clockwise() * 40.;
         stage.vel = stage.body.surface_velocity(stage.pos) - up;
-        f.step(3.);
+        // Let the released stage resurface after its first plunge.
+        f.step(8.);
         let stage = &f.debris()[0];
         let wet = stage.immersion().unwrap();
         eprintln!(
@@ -279,7 +289,7 @@ mod tests {
                 dry = mid;
             }
         }
-        f.pos = deep * (VALE_RADIUS + 1.8);
+        f.pos = deep * (VALE_RADIUS + f64::from(Part::Capsule.spec().height) * 0.5 + 0.175);
         f.vel = Body::Vale.surface_velocity(f.pos);
         f.attitude.basis.nose = deep;
         f.attitude.basis.right = deep.clockwise();
@@ -335,10 +345,19 @@ mod tests {
         assert!(map.impact.is_some());
         let mut min = 1e6_f64;
         let mut peak = 0_f64;
-        for _ in 0..20 * 60 {
+        let mut widest = 0_f64;
+        for _ in 0..60 * 60 {
             f.step(1. / 60.);
             min = min.min(f.center_altitude());
             peak = peak.max(f.load_g);
+            // The circular surface shader applies only while the pod is upright.
+            if let Some((offset, radius)) = f.waterline() {
+                assert!((f.center_altitude() + f.up().dot(offset)).abs() < 1e-7);
+                widest = widest.max(radius);
+            }
+            if f.grounded() {
+                break;
+            }
         }
         let wet = f.immersion().unwrap();
         eprintln!(
@@ -356,8 +375,10 @@ mod tests {
         assert_eq!(f.immersion().unwrap().volume, wet.volume);
         let (offset, radius) = f.waterline().unwrap();
         assert!((f.center_altitude() + f.up().dot(offset)).abs() < 1e-7);
-        assert!((1.25..1.33).contains(&radius));
-        assert!(min < 1.3 && peak > 1. && peak < 10.);
+        assert!(radius > 0. && radius < widest);
+        let rim = f64::from(Part::Capsule.spec().width) * 0.5;
+        assert!((0.95 * rim..=rim).contains(&widest));
+        assert!(min < rim && peak > 1. && peak < 10.);
         assert!(f.impact_damage().iter().all(|&d| d == 0));
         assert!(f.altitude() == 0. && f.touchdown_speed == 0.);
         assert!(f.surface_velocity().len() < 0.005);

@@ -3735,7 +3735,7 @@ mod tests {
     #[test]
     fn t05_floor_strike_precedes_a_rebound_into_a_second_tank() {
         // Keep the rebound isolated from a fuel pulse at floor impact.
-        let mut tank = Craft::decode("KSP7 0 Ba").unwrap();
+        let mut tank = Craft::decode("KSP7 0 ~FF03a").unwrap();
         tank.set_config(
             0,
             crate::craft::Config {
@@ -3751,7 +3751,7 @@ mod tests {
         // Two horizontal tanks above the apron start 2 mm apart
         // and moving away from each other. The lower tank takes
         // damage before bouncing back into the upper tank.
-        let d = f64::from(Part::Tank.spec().width);
+        let d = f64::from(Part::ReferenceTank.spec().width);
         let floor = f.body.radius() + f.terrain.height(f.body, Vec3::Y, f.time);
         let lower = Vec3::Y * (floor + 0.5 * d + 0.025);
         f.debris[0].pos = lower;
@@ -4050,7 +4050,7 @@ mod tests {
         let ship = dry_tank();
         let right = ship.attitude.basis.right;
         let spec = Part::Tank.spec();
-        for (speed, offset) in [(1., 0.), (20., 0.), (60., 2.)] {
+        for (speed, offset) in [(1., 0.), (20., 0.), (90., 1.)] {
             let mut f = ship.clone();
             f.vel = right * speed;
             let mut other = ship.clone();
@@ -4100,7 +4100,7 @@ mod tests {
         let spec = Part::Tank.spec();
         // The offset strike spins up both shortened tanks. The last
         // strike spends all available travel and has to pass work on.
-        for (speed, offset) in [(20., 0.), (60., 2.), (250., 2.5)] {
+        for (speed, offset) in [(20., 0.), (60., 1.), (250., 1.2)] {
             let mut f = ship.clone();
             f.vel = up * -speed;
             let mut other = ship.clone();
@@ -4118,7 +4118,7 @@ mod tests {
             assert!((e - after - event.dissipated).abs() < 1e-3);
             let fold = f.part_crush()[0];
             let depth = fold.axial;
-            assert!(depth > 0.05 && depth <= spec.crush_depth);
+            assert!(depth > 0.05 * spec.crush_depth && depth <= spec.crush_depth);
             assert_eq!(f.debris[0].part_crush(), [fold]);
             let shorten = free.collider(0).reach(up * -1.) - f.collider(0).reach(up * -1.);
             assert!((shorten - 0.5 * f64::from(depth)).abs() < 1e-6);
@@ -4150,7 +4150,7 @@ mod tests {
         f.time_warp_to(20., 1000.);
         let event = f.last_collision.expect("missed a 20 km/s crossing");
         assert_eq!(f.time, event.time);
-        assert!((f.time - (100. - 2.65) / 20_000.).abs() < 1e-8);
+        assert!((f.time - (100. - f64::from(Part::Tank.spec().width)) / 20_000.).abs() < 1e-8);
         assert_eq!(event.parts, [Part::Tank; 2]);
         assert!((event.closing_speed - 20_000.).abs() < 1e-4);
         assert!(before.unopposed(f.time, None).is_none());
@@ -4638,7 +4638,7 @@ mod tests {
         // toward the pilot. Neither original trajectory intersects it.
         let side = 0.46_f64;
         let n = Vec3::new(0., side, (1. - side * side).sqrt());
-        for range in [1000., 9.] {
+        for range in [1000., 6.] {
             let mut f = pilot.clone();
             let mut b = debris::release_whole(&source);
             b.pos = f.pos - (n + Vec3::Y * 0.3).normalized() * range;
@@ -4836,8 +4836,8 @@ mod tests {
         assert!((0.2..0.206).contains(&f.time));
         // Two nearby but separated parallel coasters must not lock up the
         // worker even if the requested interval spans 100,000x warp.
-        let mut close = crossing(4.);
-        close.debris[0].pos = close.pos + Vec3::Z * 4.;
+        let mut close = crossing(2.);
+        close.debris[0].pos = close.pos + Vec3::Z * 2.;
         close.debris[0].vel = close.vel;
         close.set_sas(false);
         let mut steady = close.clone();
@@ -4862,9 +4862,9 @@ mod tests {
 
         // A faster turn reaches a neighbouring tank on the first
         // quarter-turn. The centres alone still follow the same tracks.
-        let mut turning = crossing(2.9);
+        let mut turning = crossing(1.4);
         turning.set_sas(false);
-        turning.debris[0].pos = turning.pos + Vec3::Z * 2.9;
+        turning.debris[0].pos = turning.pos + Vec3::Z * 1.4;
         turning.debris[0].vel = turning.vel;
         turning.time_warp_to(0.1, 1000.);
         assert_eq!(turning.encounters.hull_gaps, 1);

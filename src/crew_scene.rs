@@ -1,6 +1,7 @@
 //! Rigid draws use the same camera-relative transform as a released hull.
 //! Build the rig once per mesh generation and draw the glass last.
 use super::*;
+use astral_explorers::craft::Spec;
 use flight::astronaut::{Expression, Motion};
 use std::ops::Range;
 
@@ -88,16 +89,22 @@ pub(super) fn draw(model: &mut Model, cam: &Camera, f: &Flight) {
     });
     let draws = &mut model.draws;
     let pos = Vec3::new;
-    let window = sill.at(pos(
-        0.,
-        f64::from(pod.spec().height * 0.84),
-        -f64::from(pod.spec().width * 0.5 + 0.49 - inset),
-    ));
+    // The window and seated pilot share the pod template. The exterior
+    // suit and ladder keep their own dimensions when the hatch extends.
+    let sx = f64::from(Spec::POD_SCALE);
+    let sy = f64::from(Spec::POD_HEIGHT_SCALE);
+    let window = sill
+        .at(pos(
+            0.,
+            f64::from(pod.spec().height * 0.84),
+            -f64::from(pod.spec().width * 0.5 - inset) - hatch.stand_off,
+        ))
+        .scaled(sx, sy, sx);
     if outside.is_none() && sill.origin.len() > 450. {
         window.draw(draws, &rig.pane);
         return;
     }
-    let mut stance = sill.at(pos(0., -0.105, -1.42));
+    let mut stance = window.at(pos(0., -2.835, 0.395));
     let mut phase = 0.;
     let mut walking = false;
     let mut climbing = false;
@@ -111,11 +118,15 @@ pub(super) fn draw(model: &mut Model, cam: &Camera, f: &Flight) {
             y: Vec3::Y,
             z: local(out),
         };
-        if matches!(f.status, Status::Pad | Status::Landed) {
-            rail.draw(draws, &rig.rail);
+        let access = if matches!(f.status, Status::Pad | Status::Landed) {
+            rail
         } else {
-            sill.draw(draws, &rig.rail);
-        }
+            sill
+        };
+        access.draw(draws, &rig.rail);
+        access
+            .scaled(1., 1., hatch.stand_off + 0.125)
+            .draw(draws, &rig.step);
         if f.status == Status::Pad {
             rail.draw(draws, &rig.bridge);
             let height = (f.ladder_length(hatch) - 0.17).max(0.);
@@ -243,15 +254,15 @@ pub(super) fn draw(model: &mut Model, cam: &Camera, f: &Flight) {
         } else {
             0.
         };
-    head.x = head.x.rotated(head.y, angle);
-    head.z = head.z.rotated(head.y, angle);
+    head.x = head.x.rotated(head.y.normalized(), angle);
+    head.z = head.z.rotated(head.y.normalized(), angle);
     head.draw(draws, &rig.helmet);
     for side in [-1., 1.] {
         let mut stem = head.at(pos(side * 0.155, 0.276, 0.117));
         let tilt =
             -side * (if walking { phase.cos() * 0.17 } else { 0. } + (f.load_g * 0.04).min(0.56));
-        stem.x = stem.x.rotated(head.z, tilt);
-        stem.y = stem.y.rotated(head.z, tilt);
+        stem.x = stem.x.rotated(head.z.normalized(), tilt);
+        stem.y = stem.y.rotated(head.z.normalized(), tilt);
         stem.scaled(side, 1., 1.).draw(draws, &rig.antenna);
     }
     if face.blink {

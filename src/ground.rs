@@ -589,10 +589,8 @@ impl<'a> Sweep<'a> {
                     + (travel + self.radius * spin).powi(2) / body.radius()),
         };
         if self.gear.moving() && self.torque.is_some() {
-            // Maximum hinge speed 1.63 rad/s, angular acceleration
-            // 2.71 rad/s² and a 3.03 m link. Include the cross term
-            // between bulk attitude and the leg's own motion.
-            envelope.curvature += 20. + 11. * spin;
+            // Include the cross term between bulk attitude and the leg's own motion.
+            envelope.curvature += gear::LINK_ACCELERATION + 2. * gear::LINK_SPEED * spin;
             if self.gear.obstruction_time() < dt {
                 // The motor can stop against the airframe while it
                 // still has speed. A smooth chord alone cannot bound it.
@@ -1468,11 +1466,11 @@ mod tests {
                 assert!(f.center_altitude() - old < 0.1);
                 peak = peak.max(f.surface_velocity().dot(f.up()));
             }
-            assert!(peak > 1.);
+            assert!(peak > 0.5, "{body:?}: {peak}");
             assert_eq!(f.gear(), Gear::Deployed);
             f.step(12.);
             assert_eq!(f.status, Status::Landed);
-            assert!((f.center_altitude() - h - 0.69).abs() < 0.02);
+            assert!((f.center_altitude() - h - 0.345).abs() < 0.02);
             assert_eq!(f.impact_damage(), &[0; 4]);
             f.toggle_gear();
             f.step(0.25);
@@ -1528,7 +1526,7 @@ mod tests {
         f.step(4.);
         assert!(f.thrust() < 0.5 * f.mass() * G0);
         assert_eq!(f.gear(), Gear::Deployed);
-        assert!((f.center_altitude() - base - 0.69).abs() < 0.005);
+        assert!((f.center_altitude() - base - 0.345).abs() < 0.005);
         assert!(f.impact_damage().iter().all(|&d| d == 0));
     }
 
@@ -1893,7 +1891,7 @@ mod tests {
         let mut f = drop_lander(14., true);
         assert_eq!(f.gear(), Gear::Missing);
         assert_eq!(f.impact_damage(), [0, 0, 100, 0]);
-        assert!(f.altitude() > 0.6);
+        assert!(f.altitude() > 0.30);
         f.step(3.);
         assert_eq!(f.status, Status::Landed, "{:?}", f.stress);
         assert!(f.altitude() < 0.001 && f.impact_damage()[3] > 0);
@@ -1927,8 +1925,14 @@ mod tests {
     #[test]
     fn broadside_landing_folds_the_mounts_before_the_stack_tears() {
         // A 45-degree roll puts one fin straight down. At zero
-        // roll the impact is shared by two tips and the engine rim.
-        for (angle, speed) in [(45_f64, 9.), (45., 16.), (0., 16.), (0., 25.)] {
+        // roll, tilt the engine toward the pad so the wider core
+        // does not stop the two tips before their full stroke.
+        for (angle, tilt, speed) in [
+            (45_f64, 90_f64, 11.5),
+            (45., 88., 14.),
+            (0., 60., 14.25),
+            (0., 90., 25.),
+        ] {
             let mut f = stacked_lander();
             f.set_throttle(0.);
             f.set_sas(false);
@@ -1936,7 +1940,7 @@ mod tests {
                 .attitude
                 .basis
                 .turn(Vec3::Y * angle.to_radians())
-                .turn(Vec3::X * std::f64::consts::FRAC_PI_2);
+                .turn(Vec3::X * tilt.to_radians());
             f.attitude.momentum = Vec3::ZERO;
             f.pos = f.pos + Vec3::Y * (0.001 - f.altitude());
             f.vel = f.body.surface_velocity(f.pos) - Vec3::Y * speed;
@@ -1960,13 +1964,16 @@ mod tests {
             let full = roll(&f);
             let thrust = f.stages()[1].available_thrust();
             f.step(CONTROL_DT);
-            if speed == 9. {
+            if speed == 11.5 {
                 assert!(matches!(f.part_crush()[7].fins, [0, 0, 0, 1..=254]));
             }
             // A later strike can partly straighten a folded mount.
             // Track the largest plastic set separately from what remains.
             let mut peak_set = f.stress.permanent;
-            for _ in 1..90 {
+            // Check the two-tip hit after the engine buckles but before
+            // the nose swings back down and breaks the stack apart.
+            let ticks = if tilt == 60. { 25 } else { 90 };
+            for _ in 1..ticks {
                 f.step(CONTROL_DT);
                 peak_set = peak_set.max(f.stress.permanent);
             }
@@ -1981,26 +1988,30 @@ mod tests {
                 continue;
             }
             assert!(f.debris().is_empty() && f.parts_lost == 0 && f.has_control());
-            if speed == 9. {
+            if speed == 11.5 {
                 assert_eq!(f.part_crush()[7].fins, [0, 0, 0, 255]);
-                assert!((0.73..0.81).contains(&(roll(&f) / full)));
+                assert!((0.70..0.77).contains(&(roll(&f) / full)));
+                assert!((0.01..thrust).contains(&f.stages()[1].available_thrust()));
                 assert_eq!(f.status, Status::Landed);
                 continue;
             }
             assert!(
-                peak_set > 0.025 && f.stress.permanent > 0. && f.stress.plastic_energy > 0.,
+                peak_set > 0.015 && f.stress.permanent > 0. && f.stress.plastic_energy > 0.,
                 "{speed} m/s at {angle}° roll, peak set {peak_set} m, final set {} m, plastic work {} J",
                 f.stress.permanent,
                 f.stress.plastic_energy
             );
+            assert_eq!(f.stages()[1].available_thrust(), 0.);
             if angle == 0. {
                 assert_eq!(f.part_crush()[7].fins, [255, 0, 0, 255]);
                 assert_eq!(f.fin_condition().unwrap().folded, f.part_crush()[7].fins);
                 assert!(f.part_crush()[6].radial() > 0.16);
-                assert!((0.4..0.6).contains(&(roll(&f) / full)));
-                assert!((0.01..thrust).contains(&f.stages()[1].available_thrust()));
+                assert!((0.42..0.5).contains(&(roll(&f) / full)));
+                for _ in ticks..90 {
+                    f.step(CONTROL_DT);
+                }
+                assert!(f.parts_lost > 0 && !f.debris().is_empty());
             } else {
-                assert_eq!(f.stages()[1].available_thrust(), 0.);
                 let angles = f.airframe.fin_angles(f.stages.len() - 1, Vec3::Y);
                 assert!(angles[..3].iter().all(|a| *a != 0.) && angles[3] == 0.);
             }
@@ -2012,15 +2023,17 @@ mod tests {
         // After a glancing hit on the lower booster, the pod swings
         // down onto the pad. The impulse used to tear off the adapter.
         let mut craft = inline_lander();
-        craft.attach(Part::Booster, 6, 90, 152, 4).unwrap();
+        craft
+            .attach(Part::Booster, 6, 90, Part::Core.spec().wall_offset_cm, 4)
+            .unwrap();
         let mut f = Flight::try_new(&craft).unwrap();
         f.launch();
         f.set_throttle(0.);
         f.set_sas(false);
-        f.attitude.basis = f.attitude.basis.turn(Vec3::X * 70_f64.to_radians());
+        f.attitude.basis = f.attitude.basis.turn(Vec3::X * 74_f64.to_radians());
         f.attitude.momentum = Vec3::ZERO;
         f.pos = f.pos + Vec3::Y * (0.001 - f.altitude());
-        f.vel = f.body.surface_velocity(f.pos) - Vec3::Y * 4.;
+        f.vel = f.body.surface_velocity(f.pos) - Vec3::Y * 8.;
         f.step(1. / 600.);
         for _ in 0..120 {
             f.step(1. / 60.);
@@ -2030,16 +2043,24 @@ mod tests {
         assert!((1..100).contains(&f.impact_damage()[0]));
         assert_eq!(f.parts_lost, 1);
         assert_eq!(f.stages.len(), 2);
-        let sill = f.hatch().unwrap().sill;
+        // Releasing the wider core changes the ladder's stand-off,
+        // but the hatch on the pod must stay in the same place.
+        let sill = |f: &Flight| {
+            let hatch = f.hatch().unwrap();
+            hatch.sill - hatch.out * hatch.stand_off
+        };
+        let before = sill(&f);
         assert!(f.stage());
-        assert!((f.hatch().unwrap().sill - sill).len() < 0.001);
+        assert!((sill(&f) - before).len() < 0.001);
         assert_eq!(f.part_crush()[0], dent);
     }
 
     #[test]
     fn bare_booster_casing_dents_and_keeps_running_after_staging() {
         let mut craft = inline_lander();
-        craft.attach(Part::Booster, 6, 90, 152, 4).unwrap();
+        craft
+            .attach(Part::Booster, 6, 90, Part::Core.spec().wall_offset_cm, 4)
+            .unwrap();
         let mut f = Flight::try_new(&craft).unwrap();
         f.launch();
         f.set_throttle(0.);
@@ -2047,7 +2068,7 @@ mod tests {
         f.attitude.basis = f.attitude.basis.turn(Vec3::X * (TAU * 0.25));
         f.attitude.momentum = Vec3::ZERO;
         f.pos = f.pos + Vec3::Y * (0.001 - f.altitude());
-        f.vel = f.body.surface_velocity(f.pos) - Vec3::Y * 4.;
+        f.vel = f.body.surface_velocity(f.pos) - Vec3::Y * 5.;
 
         // The casing itself takes the first hit.
         f.step(CONTROL_DT);
@@ -2082,13 +2103,13 @@ mod tests {
         let mut f = stacked_lander();
         f.set_throttle(0.);
         f.set_sas(false);
-        f.attitude.basis = f.attitude.basis.turn(Vec3::X * (TAU * 0.25));
+        f.attitude.basis = f.attitude.basis.turn(Vec3::X * 80_f64.to_radians());
         f.attitude.momentum = Vec3::ZERO;
         f.pos = f.pos + Vec3::Y * 10.;
         f.pos = f.pos + Vec3::Y * (0.001 - f.altitude());
         // The two fins take the first blow. Strike hard enough to reach
         // the tank while the separator and both engines stay attached.
-        f.vel = f.body.surface_velocity(f.pos) - Vec3::Y * 14.;
+        f.vel = f.body.surface_velocity(f.pos) - Vec3::Y * 12.75;
         let before = f.clone();
         f.step(0.42);
         assert!(f.debris().is_empty() && !f.rupturing());
@@ -2096,7 +2117,7 @@ mod tests {
         let dent = f.part_crush()[6];
         let r = dent.radial();
         assert_eq!(dent.axial, 0.);
-        assert!((0.09..0.13).contains(&r) && dent.inset[1] < -0.09);
+        assert!((0.21..0.24).contains(&r) && dent.inset[1] < -0.21);
         assert!(f.stage());
         let [stage] = f.debris() else {
             panic!("expected a single connected stage")
@@ -2128,7 +2149,10 @@ mod tests {
             if speed == 9. {
                 assert!(f.debris().is_empty() && !f.rupturing());
                 let ends = &f.part_crush()[7..];
-                assert!(ends.iter().all(|d| (0.30..0.4).contains(&d.axial)));
+                assert!(
+                    ends.iter().all(|d| (0.20..0.30).contains(&d.axial)),
+                    "{ends:?}"
+                );
                 assert!((ends[1].axial - ends[2].axial).abs() < 0.01);
                 assert!(f.vertical_speed().abs() < 0.2);
             } else {
@@ -2180,12 +2204,12 @@ mod tests {
             assert!((mass - f.mass()).abs() < 1e-6 && f.altitude().abs() < 0.002);
             if speed == 9. {
                 assert!(
-                    depth[7].axial > 0.4 && depth[7].axial <= Part::TestFinnedEngine.crush_depth()
+                    depth[7].axial > 0.30 && depth[7].axial <= Part::TestFinnedEngine.crush_depth()
                 );
                 assert_eq!(depth[6].axial, 0.);
             } else {
                 assert_eq!(depth[7].axial, Part::TestFinnedEngine.crush_depth());
-                assert!(depth[6].axial > 1. && depth[6].axial < Part::Core.crush_depth());
+                assert!(depth[6].axial > 0.72 && depth[6].axial < Part::Core.crush_depth());
                 assert_eq!(f.stages()[1].available_thrust(), 0.);
             }
             f.step(1.);
@@ -2245,7 +2269,10 @@ mod tests {
                 if tick <= 3 {
                     assert!(last - now > 0.15);
                     assert!(f.vertical_speed() < -5. && f.vertical_speed() > -30.);
-                    assert!(f.part_crush()[1].axial == 0. && f.mass() == before.mass());
+                    // The 0.65 m pod can bottom out during the second tick.
+                    if tick == 1 {
+                        assert!(f.part_crush()[1].axial == 0. && f.mass() == before.mass());
+                    }
                 }
                 last = now;
                 let count = f
@@ -2355,7 +2382,7 @@ mod tests {
     #[test]
     fn t07_a_brief_unload_keeps_only_a_gentle_return_in_support() {
         let mut craft = Craft::empty();
-        craft.insert(Part::Tank, 0).unwrap();
+        craft.insert(Part::ReferenceTank, 0).unwrap();
         let mut f = Flight::try_new(&craft).unwrap();
         f.ground.release();
         let props = f.airframe.properties(&f.stages);
@@ -2440,7 +2467,7 @@ mod tests {
     #[test]
     fn t07_crossing_a_crease_on_one_slope_sample() {
         let mut craft = Craft::empty();
-        craft.insert(Part::Tank, 0).unwrap();
+        craft.insert(Part::ReferenceTank, 0).unwrap();
         let mut f = Flight::try_new(&craft).unwrap();
         f.launch();
         let sweep = f.sweep(f.airframe.properties(&f.stages), None);
@@ -2599,8 +2626,8 @@ mod tests {
         // This 4 m chord skims a local crest. Both endpoints clear the
         // surface, but only the second trajectory clears the middle.
         let mut craft = Craft::empty();
-        craft.insert(Part::Tank, 0).unwrap();
-        let radius = f64::from(Part::Tank.spec().width) * 0.5;
+        craft.insert(Part::ReferenceTank, 0).unwrap();
+        let radius = f64::from(Part::ReferenceTank.spec().width) * 0.5;
         let h = crate::terrain::height(Body::Lune, Vec3::Y, 0.);
         for (offset, expected) in [(0.49, Status::Crashed), (0.55, Status::Flying)] {
             let mut f = Flight::try_new(&craft).unwrap();
@@ -2787,7 +2814,7 @@ mod tests {
         assert_eq!(f.status, Status::Flying);
         assert!(f.touchdown_speed > 0.9);
         assert_eq!(f.stress.part, Some(Part::Tank));
-        assert!((0.009..0.010).contains(&f.stress.utilization) && f.stress.damage == 0.);
+        assert!((0.019..0.020).contains(&f.stress.utilization) && f.stress.damage == 0.);
         assert!(f.peak_g > 1. && f.peak_g < 6.);
         f.step(2.);
         assert_eq!(f.status, Status::Landed);

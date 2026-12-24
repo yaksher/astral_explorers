@@ -349,8 +349,8 @@ mod tests {
     #[test]
     fn a_blocked_joint_does_not_park_and_a_catalogue_drop_discards() {
         let mut e = Editor::default();
-        let pod = camera(&e).socket(2.1);
-        let occupied = camera(&e).socket(7.35);
+        let pod = camera(&e).socket(Part::Capsule.spec().height * 0.5);
+        let occupied = camera(&e).socket(e.report.instances()[3].depth);
         move_part(&mut e, pod, occupied, true);
         assert_eq!(e.craft, Craft::default());
         assert!(e.undo.is_empty());
@@ -391,7 +391,7 @@ mod tests {
     fn a_parked_single_rail_can_retrofit_a_pair_via_ctrl() {
         let mut c = crate::editor::tests::direct_mount_rocket();
         let rail = c.attach(Part::Radial, 6, 0, 0, 1).unwrap();
-        let (parked, id) = c.parked(rail, [-900, 740, 250], 0).unwrap();
+        let (parked, id) = c.parked(rail, [-600, 1150, 250], 0).unwrap();
         let mut e = Editor::default();
         e.replace(parked);
         let project = |v: &Instance| {

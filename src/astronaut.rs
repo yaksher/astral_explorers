@@ -52,6 +52,8 @@ pub struct Hatch {
     pub slot: usize,
     /// Outside the sill, at boot height. +Z points out of the hatch.
     pub sill: Vec3,
+    /// Distance from the cabin wall to the boots, clear of wider stages below.
+    pub stand_off: f64,
     pub velocity: Vec3,
     pub right: Vec3,
     pub up: Vec3,
@@ -125,15 +127,24 @@ impl Flight {
         let world = |v| self.attitude.basis.world(v);
         let axis = |dir| world(pose.direction(vector(mount.direction(dir))));
         let fold = self.part_crush().get(slot).copied().unwrap_or_default();
+        let width = self
+            .display_group()
+            .instances
+            .iter()
+            .filter(|part| part.column == pod.column)
+            .map(|part| part.part.spec().width)
+            .fold(spec.width, f32::max);
+        let stand_off = 0.49 + (width - spec.width) * 0.5;
         let foot = mount.point([
             fold.inset[0],
             -spec.height * 0.84,
-            fold.inset[1] + (spec.width * 0.5 + 0.49 - fold.radial()),
+            fold.inset[1] + (spec.width * 0.5 + stand_off - fold.radial()),
         ]);
         let offset = self.model_tip_offset() + world(pose.point(vector(foot)));
         Some(Hatch {
             slot,
             sill: self.pos + offset,
+            stand_off: stand_off.into(),
             velocity: self.vel + world(self.angular_velocity()).cross(offset),
             right: axis([1., 0., 0.]),
             up: axis([0., 1., 0.]),
@@ -571,7 +582,9 @@ impl Eva {
                 let mut radial = carried + step - center.r;
                 // Leave room for the boots around the base of the stack.
                 let horizontal = radial - up * radial.dot(up);
-                let clearance = 1.58;
+                let pod = f.display_group().instances[hatch.slot].part;
+                let radius = f64::from(pod.spec().width + Part::suit().spec().width) * 0.5;
+                let clearance = radius + hatch.stand_off - 0.49;
                 if horizontal.len() < clearance {
                     radial = radial + horizontal.normalized() * (clearance - horizontal.len());
                 }
@@ -638,6 +651,7 @@ mod tests {
         let feet = |f: &Flight| ground::site_position(f.eva().unwrap().feet, f.time);
         assert_eq!(f.eva().unwrap().motion, Motion::Walking);
         assert!((feet(&f).y - 45.125).abs() < 0.001, "{:?}", feet(&f));
+        let ladder_z = feet(&f).z;
         for _ in 0..650 {
             f.step_suit(Vec3::Z);
         }
@@ -645,7 +659,10 @@ mod tests {
         assert!((-38.0..-37.0).contains(&p.z), "{p:?}");
         assert!((p.y - 45.125).abs() < 0.001);
         assert!(!f.eva().unwrap().moving);
-        for _ in 0..540 {
+        for _ in 0..650 {
+            if feet(&f).z <= ladder_z + 0.03 {
+                break;
+            }
             f.step_suit(Vec3::Z * -1.);
         }
         for _ in 0..220 {

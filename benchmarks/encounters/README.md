@@ -1,5 +1,7 @@
 # Encounter benchmark
 
+Model 169 uses the [resized T-22](../../tracker/13.md#stock-part-scale) for stock flight checks. Tests that compare against independently integrated contact times use a 2.65 m diameter, 3.45 m long reference cylinder (`0xFF03`) or its wheel-equipped counterpart (`0xFF01`). Earlier timings below describe the builds measured.
+
 Run the release timing probe without a display.
 
 ```sh
@@ -38,7 +40,7 @@ The formation row of `warp_population` places the same bodies 10 m apart along o
 
 For conics sharing one primary until the common horizon, the maximum difference in accelerations scales with the distance between the two paths. The [bound](../../src/intercept.rs) includes a curvature allowance between endpoints. Apply it relative to the pilot only when this tightens every sweep. A second bound applies to each surviving pair. The world still advances on its original conics.
 
-`cargo test --locked --lib t02_formation -- --nocapture` puts a separator on a slightly larger orbit inclined by 0.035 radians. At ±32 s from closest approach, both radial Y gaps exceed the tank diameter. The paths with 1 mm of transverse overlap at closest approach touch on the flat ends at 31.9607262668 s. Moving the outer orbit 2 mm farther out leaves the whole interval clear.
+`cargo test --locked --lib t02_formation -- --nocapture` puts a separator on a slightly larger orbit inclined by 0.035 radians. At ±32 s from closest approach, both radial Y gaps exceed the tank diameter. The paths with 0.5 mm of transverse overlap at closest approach touch on the flat ends at 31.9806181649 s. Moving the outer orbit 1 mm farther out leaves the whole interval clear.
 
 ## When the bounding spheres overlap
 
@@ -46,7 +48,7 @@ The tight row reduces spacing to 4 m. All 1,000 adjacent pairs have overlapping 
 
 At `8617ab8` the 1,001-body tight row took 418 µs for the first tick and 637 µs for 64 s at 1,000×, medians of seven independent runs on the same machine. Of 2,280 pairs overlapping the sweep axis, 1,000 needed hull projections and none needed a detailed cast.
 
-Run `cargo test --locked --lib warp_reuses_only -- --nocapture` to check reuse. Two steady tanks starting 4 m apart advance 1,600 s. Changing only angular momentum invalidates the gap on the next seek. The 2.9 m case starts rotating one tank at 1 rad/s after 0.1 s. At impact the transverse centre separation must equal half the height times sin(angle) plus half the diameter times (1 + cos(angle)) within 10 µm. The observed impact was at 0.25471916 s, within 1 µm.
+Run `cargo test --locked --lib warp_reuses_only -- --nocapture` to check reuse. Two steady tanks starting 2 m apart advance 1,600 s. Changing only angular momentum invalidates the gap on the next seek. The 1.4 m case starts rotating one tank at 1 rad/s after 0.1 s. At impact the transverse centre separation must equal half the height times sin(angle) plus half the diameter times (1 + cos(angle)) within 10 µm. The observed impact was at 0.25471916 s, within 1 µm.
 
 ## Repeated advances
 
@@ -160,7 +162,7 @@ In the separate 168 staging and crash replays, the elapsed simulation time, debr
 
 ### Motor load on a second vehicle
 
-Run `cargo test --locked --lib intercraft::gear_load`. Two parallel vehicles have no initial relative velocity. One has a capsule and four tanks on either side of its gear ring. The other has nine tanks. The foot starts 1 mm away, 0.85 s into extension. The test compares the first 1.042 ms with free motion and follows the push for 200 ms at 60 and 3,840 Hz. In the second case two identical rings push against each other and one reverses under load.
+Run `cargo test --locked --lib intercraft::gear_load`. Two parallel vehicles have no initial relative velocity. One has a capsule and four tanks on either side of its gear ring. The other has one T-145. The foot starts 1 mm away, 0.85 s into extension. The test compares the first 1.042 ms with free motion and follows the push for 200 ms at 60 and 3,840 Hz. In the second case two identical rings push against each other and one reverses under load.
 
 At first touch the shoe matches an opening hull or brakes against an incoming one. Only the subsequent loaded interval can spend motor torque. Sum the angular impulse from all contacts on a ring, including friction. Linked feet run at the most loaded ring's speed. Two driven links pushing directly against each other share a speed reduction. Solve trial speeds from the same incoming motion and charge wear and energy once. A briefly unloaded joint can close a gap within the existing 0.12 mm support tolerance. During a loaded encounter use a 960 Hz clock within the main update.
 
@@ -172,7 +174,7 @@ The two tests exercise free vehicles. The ground solve still handles the normal 
 
 Run `cargo test --locked --lib t02_reversing_spin` and `cargo test --locked --lib t02_moving_sole`.
 
-Two parallel T-22 tanks coast at 100 km. The pilot starts with the angular impulse of 35 kN·m applied for 1/120 s and holds the opposite torque for 1/60 s. The start and end axes coincide. For angular acceleration magnitude *a* and duration *D* the intervening angle is *a t (D − t) / 2*. The advancing rim adds *h sin θ + r (cos θ − 1)* to its reach, with half height *h* and radius *r*. The peak is 0.554924 mm. Both endpoint poses miss the target by 0.454924 mm.
+Two parallel reference cylinders coast at 100 km. The pilot starts with the angular impulse of 35 kN·m applied for 1/120 s and holds the opposite torque for 1/60 s. The start and end axes coincide. For angular acceleration magnitude *a* and duration *D* the intervening angle is *a t (D − t) / 2*. The advancing rim adds *h sin θ + r (cos θ − 1)* to its reach, with half height *h* and radius *r*. The peak is 0.554924 mm. Both endpoint poses miss the target by 0.454924 mm.
 
 At `bcb1a6d` the 60 Hz step rejected this pair before a detailed cast. The [curved sweep](../../src/swing.rs) found it at 4.795572 ms. Separation speed was 0.01836119 m/s at 60 Hz and 0.01836120 m/s at 1,920 Hz. A tangent and a 0.1 mm miss gave less than 1 µm/s relative speed. Two opposed shoes swinging through their widest point had 0.017 µs and 0.135 µs timing errors at 0.1 and 0.01 mm overlap.
 
@@ -225,7 +227,7 @@ On M3 Max, 151,200 tick digests matched `e560803`. The comparison also passed on
 
 ## Ground contact before a rebound
 
-Run `cargo test --locked --lib t05_floor_strike`. Two horizontal T-22 tanks start 2 mm apart. The lower one falls 25 mm to the apron at 20 m/s. Its neighbour is falling at 18 m/s, so the tanks are initially moving apart. The lower tank takes damage at 1.24973 ms and bounces into the second. A development build that discarded the impact time after damage predicted contact at 2.37938 ms.
+Run `cargo test --locked --lib t05_floor_strike`. Two horizontal reference cylinders start 2 mm apart. The lower one falls 25 mm to the apron at 20 m/s. Its neighbour is falling at 18 m/s, so the tanks are initially moving apart. The lower tank takes damage at 1.24973 ms and bounces into the second. A development build that discarded the impact time after damage predicted contact at 2.37938 ms.
 
 The [ground solver](../../src/contact.rs) keeps the time it began pushing even if damage clears its contact data. When a trial straddles that time for a candidate body, [the pair search](../../src/intercraft.rs) retries the common interval up to that instant, then sweeps the rebound. A terrain projection also ends the smooth angular prediction. At 1, 2, 4, 8 and 32 subdivisions of a 60 Hz tick the first mutual hit was at 1.48032 ms with 19.51224 m/s closing speed. The spread was under 3 ns.
 
@@ -243,7 +245,7 @@ The [five flight replays](../mission/README.md) keep all nine contact groups and
 
 ## Rotating supports in a crash
 
-Run `cargo test --locked --lib t05_turning_caps`. Two flush T-22 end caps turn together by 0.006 radians in one tick. The second centre follows its initial tangent. For initial spacing *L* the gap along the turning normal is *L (cos θ + θ sin θ − 1)*. The final gap is about 62 µm even though both caps project more than a centimetre across their original plane. Add a 20 mm/s approach decelerating to an equal retreat. Both endpoints stay the same, but the midpoint overlaps by about 68 µm. The first sweep clears. The second still requires a shorter step.
+Run `cargo test --locked --lib t05_turning_caps`. Two flush reference cylinder end caps turn together by 0.006 radians in one tick. The second centre follows its initial tangent. For initial spacing *L* the gap along the turning normal is *L (cos θ + θ sin θ − 1)*. The final gap is about 62 µm even though both caps project more than a centimetre across their original plane. Add a 20 mm/s approach decelerating to an equal retreat. Both endpoints stay the same, but the midpoint overlaps by about 68 µm. The first sweep clears. The second still requires a shorter step.
 
 [Accelerating contacts](../../src/swing.rs) first use the original fixed plane. When the final faces have separated, the solver can interpolate close normals. Given bounds *V* and *A* on the relative point speed and acceleration, the curvature of each projected point separation is at most *A + 2 V |n₁ − n₀| / Δt*. Scale the permitted depth by the minimum length of the interpolated normal. Each span needs a lower bound over the entire interval. Up to seven extra poses can supply planes. An unclear result or an intervening motor stop still requires refinement. The support allowance remains 0.05 mm beyond the starting depth.
 
@@ -290,7 +292,7 @@ Four paired passes alternating execution order gave the following medians. Some 
 
 Run `cargo test --locked --lib t02_precession_grazes`. The [coast rotation](../orbit/README.md#free-precession) also applies between contact endpoints. If the trial stays in free motion with constant angular momentum, inertia and fitting poses, transform each piece by the roll and precession at query time. For precession vector *p* and initial roll *r*, the inertial angular velocity is *p + Rₚ(t) r*. Its magnitude and the angular acceleration magnitude *|p × r|* are constant. Use these in the bounds for the entire piece and any moving linkage. A projected ground pose disqualifies this path.
 
-A T-22 turns past a second tank's flat end. Its nose projection toward the other cap is *x = 0.6 cos(4.5 (t − D/2))* in a 60 Hz interval of length *D*. With half-length *h* and radius *r* the farthest point reaches *h x + r √(1 − x²)*. The test inverts this expression and cancels the leading differential gravity term at the midpoint. It checks a single call at 50× warp and two, eight and 32 ordinary steps. Both endpoints are clear.
+A reference cylinder turns past a second tank's flat end. Its nose projection toward the other cap is *x = 0.6 cos(4.5 (t − D/2))* in a 60 Hz interval of length *D*. With half-length *h* and radius *r* the farthest point reaches *h x + r √(1 − x²)*. The test inverts this expression and cancels the leading differential gravity term at the midpoint. It checks a single call at 50× warp and two, eight and 32 ordinary steps. Both endpoints are clear.
 
 With the previous approximation at `0042087`, the nominal tangent gave the neighbour about 0.30 mm/s in a diagnostic with equal initial velocities. A 1 µm overlap registered about 5.8 µs early. With [two-axis casts](../../src/swing.rs) and a 1 nm skin on this trajectory, the largest time error for 0.1–100 µm overlaps in the corrected fixture was 0.54 µs. Tangency and the 0.1 and 1 µm misses left the target undisturbed. At 100 µm the final speed change still differed by about 1.4% with 32 steps. Contact point accuracy on the second cap is a separate check.
 
@@ -394,7 +396,7 @@ On the M3 Max, six alternating pairs of release runs compared the 24 scale cases
 
 ## Tumbling twin tanks
 
-Run `cargo test --locked --lib t02_tumbling_tanks`. Two T-22s mounted side by side give three distinct moments of inertia. Hold the assembly rigid and fix the centres to isolate angular motion. At mid-tick the outer tank's rim touches the flat cap of a third tank with zero normal speed. Both endpoints are clear by at least 0.39 mm.
+Run `cargo test --locked --lib t02_tumbling_tanks`. Two reference cylinders mounted side by side give three distinct moments of inertia. Hold the assembly rigid and fix the centres to isolate angular motion. At mid-tick the outer tank's rim touches the flat cap of a third tank with zero normal speed. Both endpoints are clear by at least 0.39 mm.
 
 The [sweep](../../src/swing.rs) fits a fifth-degree rotation vector once per coasting assembly. Its initial spin, angular acceleration and derivative of acceleration come from the body equations. The final attitude and spin close the curve. Bounding the derivatives of each power of normalized time gives tip speed and acceleration bounds shared by all parts. A symmetric assembly retains its two exact rotations.
 

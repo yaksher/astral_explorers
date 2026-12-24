@@ -371,11 +371,11 @@ mod tests {
             snap: false,
             ..Tools::default()
         };
-        // Known points on three different strips of the Aster shell.
+        // Known points on three different strips of the authored Aster shell.
         for (depth, radius, degrees, offset) in [
-            (1.035, 0.675_602, 37, -59),
-            (1.625, 0.914_167, 322, 0),
-            (2.355, 1.18, 23, 73),
+            (0.51, 0.318_848, 37, -29),
+            (0.80, 0.431_211, 322, 0),
+            (1.16, 0.556_826, 23, 36),
         ] {
             let (s, c) = f32::from(degrees).to_radians().sin_cos();
             let point = host.point([s * radius, -depth, c * radius]);
@@ -398,9 +398,10 @@ mod tests {
         let report = Craft::decode("KSP7 0 Aa").unwrap().check();
         let mut orbit = spatial::Orbit::bay();
         orbit.elevation = 0.;
+        orbit.zoom = 1.5;
         let camera = BayView::assembly(report.size).camera(rect(0., 64., 1440., 790.), &orbit);
         let host = report.instances()[0];
-        let (x, y) = project(&camera, host.point([0.675_602, -1.035, 0.]));
+        let (x, y) = project(&camera, host.point([0.318_848, -0.51, 0.]));
         let pick = |dx| wall(&camera, (x + dx, y), host, Tools::default());
         let (exact, _) = pick(-5.).unwrap();
         let (near, _) = pick(12.).unwrap();
@@ -472,7 +473,8 @@ mod tests {
         let camera = BayView::assembly(report.size)
             .camera(rect(0., 64., 1440., 790.), &spatial::Orbit::bay());
         let host = report.instances()[0];
-        let hit = host.point([0., -3.53, 1.7]);
+        let spec = host.part.spec();
+        let hit = host.point([0., -0.5 * spec.height - 0.63, 0.5 * spec.width]);
         let cursor = project(&camera, hit);
         let tools = Tools {
             snap: false,

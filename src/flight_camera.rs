@@ -446,8 +446,19 @@ impl FlightCamera {
         } else if self.mode == Follow::Cabin
             && let Some(hatch) = f.hatch()
         {
-            target = hatch.sill - f.pos + hatch.up * 0.98 - hatch.out * 1.2;
-            near = 3.6;
+            use astral_explorers::craft::Spec;
+            let pod = f.display_group().instances[hatch.slot].part;
+            let (sx, sy) = if pod.pod() {
+                (
+                    f64::from(Spec::POD_SCALE),
+                    f64::from(Spec::POD_HEIGHT_SCALE),
+                )
+            } else {
+                (1., 1.)
+            };
+            target = hatch.sill - f.pos + hatch.up * (0.98 * sy)
+                - hatch.out * (hatch.stand_off + 0.71 * sx);
+            near = 3.6 * sy;
         } else if self.mode.resolve(f) == Follow::Pair
             && let Some(other) = f.target()
         {
@@ -529,7 +540,11 @@ mod tests {
     const AREA: Rect = rect(0., 77., 1340., 520.);
 
     fn parking() -> Flight {
-        let mut f = Flight::try_new(&Craft::default()).unwrap();
+        park(&Craft::default())
+    }
+
+    fn park(craft: &Craft) -> Flight {
+        let mut f = Flight::try_new(craft).unwrap();
         f.launch();
         f.set_throttle(0.);
         f.pos = Vec3::Y * 690_000.;
@@ -763,9 +778,10 @@ mod tests {
 
     #[test]
     fn cut_preserves_tip_on_screen_then_pans_and_zooms_to_survivor() {
-        let mut f = parking();
-        assert!(f.stage()); // Drop the side motors before testing the axial cut.
-        let report = Craft::default().check();
+        // A second core puts the lower stack beyond the minimum 30 m framing range.
+        let craft = Craft::decode("KSP7 0 AaBaCaDaEaIaFaFaHa").unwrap();
+        let mut f = park(&craft);
+        let report = craft.check();
         let size = |ship: &Flight| report.groups[ship.stages().len() - 1].size;
         let mut camera = FlightCamera::default();
         let before = camera.view(AREA, size(&f), &f, 0.);

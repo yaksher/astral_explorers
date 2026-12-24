@@ -122,8 +122,8 @@ impl Default for Craft {
             .attach(SpringRail, 6, 90, Core.spec().wall_offset_cm, 2)
             .unwrap();
         let booster = craft.mount(Booster, rail).unwrap();
-        craft.attach(SteeringFin, 6, 45, 230, 4).unwrap();
-        craft.attach(Fin, booster, 0, 165, 2).unwrap();
+        craft.attach(SteeringFin, 6, 45, 165, 4).unwrap();
+        craft.attach(Fin, booster, 0, 120, 2).unwrap();
         craft
     }
 }
@@ -132,7 +132,7 @@ impl Default for Craft {
 impl Craft {
     /// Two-stage fixture for tests that require unseparated side motors.
     pub(crate) fn direct_boosters() -> Self {
-        Self::decode("KSP7 0 AaBaCaDaEaIaFaHa 6,90,152,2,0,0,Ga").unwrap()
+        Self::decode("KSP7 0 AaBaCaDaEaIaFaHa 6,90,115,2,0,0,Ga").unwrap()
     }
 }
 

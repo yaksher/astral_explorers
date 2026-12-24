@@ -135,18 +135,20 @@ mod tests {
     #[test]
     fn fixed_ignition_loads_reach_the_predicted_latch_or_break_first() {
         for (design, expected, seconds) in [
-            ("KSP7 0 AaFaFaFaHa 3,90,0,1,0,0,FaHa", Loss::Break, 1.6051),
+            ("KSP7 0 AaFaFaFaHa 3,90,0,1,0,0,FaHa", Loss::Break, 14.6770),
+            // Two boosters overload the 1.25 m gear ring slowly enough
+            // for its actuator to jam before the mount ruptures.
             (
-                "KSP7 0 AaFaFaFaFaFaFaFaFaFaCaFaHa 11,90,0,6,0,0,Ga",
+                "KSP7 0 AaFaFaFaFaFaFaFaFaFaCaFaHa 11,90,0,2,0,0,Ga",
                 Loss::Jam,
-                9.2225,
+                1.38085,
             ),
         ] {
             let craft = Craft::decode(design).unwrap();
             let preview = craft.ignition_loads();
             let first = preview.first.unwrap();
             assert_eq!(first.loss, expected);
-            assert!((first.seconds - seconds).abs() < 0.0001);
+            assert!((first.seconds - seconds).abs() < 0.0001, "{first:?}");
             let report = craft.check();
             let mut frame = Structure::new(&craft, &report);
             let group = report.groups.last().unwrap();

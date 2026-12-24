@@ -5,7 +5,7 @@ use astral_explorers::{
     craft::{Group, Instance, StackSize},
     flight::{
         Gear, Vec3,
-        gear::{Clearance, SECONDS, Travel},
+        gear::{Clearance, FOOT_DEPTH, SECONDS, SWING_RADIUS, Travel},
     },
 };
 
@@ -183,7 +183,12 @@ impl Preview {
                 // camera height or refit the view as the feet move.
                 let axis = v.direction([0., 1., 0.]);
                 let tilt = axis[0].hypot(axis[2]);
-                let below = 2.67 * axis[1].abs() + 4.8 * tilt;
+                let deployed = FOOT_DEPTH as f32 - 0.5 * v.part.spec().height;
+                let below = if axis[1] < 0. {
+                    SWING_RADIUS as f32
+                } else {
+                    deployed * axis[1] + SWING_RADIUS as f32 * tilt
+                };
                 self.size.axial = self.size.axial.max(-v.center()[1] + below);
             }
         }
@@ -587,7 +592,7 @@ fn inspect_gear_until_contact_reverse_and_edit_the_blocker() {
     for _ in 0..16 {
         press(&mut e, &mut f, 0);
     }
-    assert!((time(&e) - 1.41085231).abs() < 1e-6);
+    assert!((time(&e) - 1.42142147).abs() < 1e-6);
     let Travel::Contact {
         seconds: blocked_at,
         slots: blocker,

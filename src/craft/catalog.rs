@@ -64,6 +64,7 @@ presets! {
     Fuselage = b'f' as u16,
     RunwayWheel = b'g' as u16,
     #[cfg(test)] TestFinnedEngine = 0xFF02,
+    #[cfg(test)] ReferenceTank = 0xFF03,
     #[cfg(test)] SpinTank = 0xFF01,
     #[cfg(test)] TestTank = 0xFE,
     #[cfg(test)] TestRail = 0xFF,
@@ -228,6 +229,41 @@ mod tests {
         assert!(wire.contains("wa[r:80:120:80:0:true]"));
         assert!(wire.contains("wa[i:65:110:38:0:false]"));
         assert_eq!(Craft::decode(&wire), Ok(craft));
+    }
+
+    #[test]
+    fn kestrel_uses_two_stack_sizes_and_level_motor_bells() {
+        use Part as P;
+        for (part, width, length) in [
+            (P::Capsule, 1.25, 1.60),
+            (P::Tank, 1.25, 1.70),
+            (P::Gear, 1.25, 0.35),
+            (P::Engine, 1.25, 0.80),
+            (P::Split, 1.25, 0.20),
+            (P::Adapter, 2.50, 1.1325925),
+            (P::Core, 2.50, 4.30),
+            (P::Main, 2.50, 1.50),
+            (P::Booster, 1.25, 5.00),
+        ] {
+            let spec = part.spec();
+            assert_eq!((spec.width, spec.height), (width, length), "{part:?}");
+        }
+        assert!(matches!(
+            P::Adapter.spec().profile,
+            super::Profile::Adapter { top_width: 1.25 }
+        ));
+        let taper = P::Adapter.spec().wall_at(0);
+        assert!((1_f32.atan2(taper.slope).to_degrees() - 55.).abs() < 1e-4);
+        let report = Craft::default().check();
+        let motors: Vec<_> = report
+            .instances()
+            .iter()
+            .filter(|v| v.part == P::Main || v.part == P::Booster)
+            .collect();
+        assert_eq!(motors.len(), 3);
+        for motor in motors {
+            assert!((motor.depth + motor.part.spec().height - 11.582_593).abs() < 1e-5);
+        }
     }
 
     #[test]

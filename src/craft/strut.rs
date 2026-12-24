@@ -190,8 +190,9 @@ mod tests {
     fn strut_feet_follow_only_their_parts_across_edits_and_saves() {
         let mut c = Craft::decode("KSP8 0 BaBaDa 0,90,0,m2,0,0,BaBa|1,4").unwrap();
         let layout = c.layout();
-        let a = vector(layout[1].point([0., -1.25, 1.325]));
-        let b = vector(layout[6].point([0., -2., 1.325]));
+        let radius = Part::Tank.spec().width * 0.5;
+        let a = vector(layout[1].point([0., -1.25, radius]));
+        let b = vector(layout[6].point([0., -0.5, radius]));
         c = c.with_strut([6, 1], [b, a]).unwrap();
         assert!(c.encode().starts_with("KSP9 "));
         assert_eq!(Craft::decode(&c.encode()).unwrap(), c);
@@ -211,7 +212,7 @@ mod tests {
         let layout = c.layout();
         let [p, q] = c.struts()[0].points(&layout);
         assert!((p - a).len() < 1e-5);
-        assert!((q - vector(layout[6].point([0., -2., 1.325]))).len() < 1e-5);
+        assert!((q - vector(layout[6].point([0., -0.5, radius]))).len() < 1e-5);
         assert!((q - b).len() > 0.1);
         c.insert(Part::Capsule, 0).unwrap();
         assert_eq!(c.struts()[0].slots, [2, 7]);

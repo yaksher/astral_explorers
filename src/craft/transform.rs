@@ -310,16 +310,24 @@ mod tests {
             .filter(|v| v.index == ring)
             .collect();
         assert_eq!(boosters.len(), 2);
+        let booster = Part::Booster.spec();
+        let radius = 0.5 * booster.width;
+        let reach = 0.5 * Part::Core.spec().width + 0.01 + radius + 1.25;
+        let depth = 0.5 * Part::Core.spec().height - 0.30;
         for (v, sign) in boosters.iter().zip([1., -1.]) {
-            near(v.center(), [sign * 3.67, -2.60, -sign * 0.75]);
+            near(v.center(), [sign * reach, -depth, -sign * 0.75]);
             near(v.direction([0., 1., 0.]), [sign, 0., 0.]);
-            near(v.point([0.; 3]), [sign * 7.10, -2.60, -sign * 0.75]);
+            near(
+                v.point([0.; 3]),
+                [sign * (reach + 0.5 * booster.height), -depth, -sign * 0.75],
+            );
             near(
                 v.local_offset([sign * 1.25, 0.30, -sign * 0.75]),
                 [0.75, 0.30, 1.25],
             );
             let (top, bottom) = v.depth_bounds();
-            assert!((top - 1.89).abs() < 1e-5 && (bottom - 3.31).abs() < 1e-5);
+            assert!((top - (depth - radius)).abs() < 1e-5);
+            assert!((bottom - (depth + radius)).abs() < 1e-5);
         }
     }
 
@@ -376,9 +384,16 @@ mod tests {
                 unreachable!()
             };
             let socket = rail.point([0., -0.8, RAIL_DEPTH * 0.5]);
-            near(socket, tank.point([0., -1.725, -1.325]));
-            near(pod.point([0., -3.25, 0.]), tank.point([0.; 3]));
-            near(tank.point([0., -3.45, 0.]), engine.point([0.; 3]));
+            let spec = tank.part.spec();
+            near(
+                socket,
+                tank.point([0., -0.5 * spec.height, -0.5 * spec.width]),
+            );
+            near(
+                pod.point([0., -pod.part.spec().height, 0.]),
+                tank.point([0.; 3]),
+            );
+            near(tank.point([0., -spec.height, 0.]), engine.point([0.; 3]));
             let drag = [0.7, -0.3, 0.4];
             near(engine.mount_direction(engine.local_offset(drag)), drag);
         }

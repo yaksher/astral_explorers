@@ -2204,11 +2204,16 @@ fn data_switch_hides_routine_telemetry_but_never_joint_warnings() {
     let mut editor = Editor::default();
     editor.replace(astral_explorers::craft::Craft::decode("KSP7 0 AaBaCaDaEaIaFaHa").unwrap());
     let mut mission = Mission::new(&editor).unwrap();
-    mission.run.sim.broadside_test();
-    for _ in 0..600 {
+    let f = &mut mission.run.sim;
+    f.launch();
+    f.set_throttle(0.);
+    f.pos = f.pos + flight::Vec3::Y * 0.001;
+    f.vel = f.body.surface_velocity(f.pos) - flight::Vec3::Y;
+    for _ in 0..180 {
         mission.advance(1. / 60.);
     }
     assert_eq!(mission.run.sim.status, Status::Landed);
+    mission.hud.data = true;
     draw(&mut mission, &mut frame, &input);
     assert!(has(&frame, "NOT FITTED"));
     assert!(!has(&frame, "STALL"));

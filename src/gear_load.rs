@@ -232,7 +232,7 @@ mod tests {
 
     fn pushing(opposed: bool) -> (Flight, Vec3) {
         let pilot = Craft::decode("KSP7 0 AaBaBaBaBaCaBaBaBaBa").unwrap();
-        let tank = Craft::decode("KSP7 0 BaBaBaBaBaBaBaBaBa").unwrap();
+        let tank = Craft::decode("KSP7 0 Fa").unwrap();
         let mut f = Flight::try_new(&pilot).unwrap();
         f.gear = Gear::Stowed.reverse().after(0.85);
         let mut other = if opposed {
@@ -307,7 +307,10 @@ mod tests {
         };
         let speed = run(initial.clone(), 60);
         let fine = run(initial, 3840);
-        assert!(speed > 2. && (speed - fine).abs() < 0.01 * fine);
+        assert!(
+            speed > 1. && (speed - fine).abs() < 0.01 * fine,
+            "{speed}, {fine}"
+        );
     }
 
     #[test]

@@ -1,7 +1,7 @@
 //! Retained, local-space vehicle mesh. All dimensions are in metres.
-use astral_explorers::craft::{Instance, Profile};
-use astral_explorers::flight::gear::{FOLDED_DEPTH, FOLDED_RADIUS, HINGE_DEPTH, HINGE_RADIUS};
-use astral_explorers::flight::{PartCrush, ShellSection, Vec3};
+use astral_explorers::craft::{Instance, Profile, Spec};
+use astral_explorers::flight::gear::{HINGE_DEPTH, HINGE_RADIUS};
+use astral_explorers::flight::{Gear, PartCrush, ShellSection, Vec3};
 use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, PI, TAU};
 #[path = "imported_mesh.rs"]
 mod imported;
@@ -332,10 +332,25 @@ impl Builder<'_> {
         self.paint(a, r, d + 0.82 * size, d + 0.94 * size, 0.86 * w, GOLD);
     }
 
-    fn capsule(&mut self, cockpit: bool, fold: PartCrush) {
+    // Detail stations live in the same coordinates as the profile templates.
+    // Apply the inverse transpose to normals when the aspect ratio changes.
+    fn resize(&mut self, start: usize, radial: f32, axial: f32) {
+        for v in &mut self.out.vertices[start..] {
+            let [x, y, z] = v.pos;
+            v.pos = [x * radial, y * axial, z * radial];
+            let [x, y, z] = v.normal;
+            v.normal = unit([x * axial, y * radial, z * axial]);
+        }
+    }
+
+    fn capsule(&mut self, cockpit: bool, mut fold: PartCrush) {
+        let start = self.out.vertices.len();
+        let (sx, sy) = (Spec::POD_SCALE, Spec::POD_HEIGHT_SCALE);
+        fold.axial /= sy;
+        fold.inset = fold.inset.map(|x| x / sx);
         let inset = fold.radial();
         self.origin = [fold.inset[0], 0., fold.inset[1]];
-        let shell = &astral_explorers::craft::Spec::POD_SHELL;
+        let shell = &Spec::POD_TEMPLATE;
         let colors = [
             BLACK, STEEL, IRON, INK, IRON, STEEL, INK, GOLD, HULL, IRON, INK, STEEL, HULL, PANEL,
             INK, GOLD, IRON, INK, BLACK,
@@ -355,7 +370,7 @@ impl Builder<'_> {
                 13
             }];
             seam = end;
-            let lip = PartCrush::POD_TIP + depth * PartCrush::CAP_SLOPE - inset;
+            let lip = (PartCrush::POD_TIP + depth * sy * PartCrush::CAP_SLOPE) / sx - inset;
             let sink = (0.18 * depth).min(0.09);
             self.lathe(&[
                 (depth + sink, 0., BLACK),
@@ -491,6 +506,7 @@ impl Builder<'_> {
                 STEEL,
             );
         }
+        self.resize(start, sx, sy);
     }
 
     // One column per azimuth, with independent faces across each fold.
@@ -814,37 +830,39 @@ impl Builder<'_> {
         }
     }
 
-    fn legs(&mut self, deployed: bool, destroyed: bool) {
+    fn legs(&mut self, r: f32, h: f32, deployed: bool, destroyed: bool) {
         self.lathe(&[
             (0., 0., INK),
-            (0., 1.26, STEEL),
-            (0.08, 1.325, IRON),
-            (0.22, 1.325, GOLD),
-            (0.37, 1.325, INK),
-            (0.57, 1.325, STEEL),
-            (0.65, 1.26, IRON),
-            (0.65, 0., 0),
+            (0., r - 0.022, STEEL),
+            (0.12 * h, r, IRON),
+            (0.34 * h, r, GOLD),
+            (0.57 * h, r, INK),
+            (0.88 * h, r, STEEL),
+            (h, r - 0.022, IRON),
+            (h, 0., 0),
         ]);
         if destroyed {
             return;
         }
-        let (d, r) = if deployed {
-            (2.85, 2.95)
+        let pose = if deployed {
+            Gear::Deployed
         } else {
-            (FOLDED_DEPTH as f32, FOLDED_RADIUS as f32)
-        };
+            Gear::Stowed
+        }
+        .pose();
+        let (d, reach) = (pose.depth as f32, pose.radius as f32);
         for j in 0..4 {
             let a = FRAC_PI_4 + j as f32 * FRAC_PI_2;
-            let foot = at(a, d, r);
+            let foot = at(a, d, reach);
             let mount = at(a, HINGE_DEPTH as f32, HINGE_RADIUS as f32);
-            let bearing = |sign| add(mount, scale(at(a + FRAC_PI_2, 0., 0.414), sign));
+            let bearing = |sign| add(mount, scale(at(a + FRAC_PI_2, 0., 0.207), sign));
             let brace = add(scale(foot, 0.64), scale(mount, 0.36));
-            self.block(a, 0.31, 1.365, [0.49, 0.54, 0.29], STEEL);
+            self.block(a, 0.155, r + 0.06, [0.245, 0.27, 0.145], STEEL);
             for dir in [-1., 1.] {
-                let b = a + dir * 0.31;
-                self.block(b, 0.33, 1.35, [0.19, 0.33, 0.18], INK);
+                let b = a + dir * 0.275;
+                self.block(b, 0.165, r + 0.065, [0.095, 0.165, 0.15], INK);
             }
-            self.tube(bearing(-1.), bearing(1.), 0.076, IRON);
+            self.tube(bearing(-1.), bearing(1.), 0.038, IRON);
             // Two unindexed records locate the hinge and its plane after
             // the editor transform. Relative addressing also works on a
             // released stage drawn from the middle of the shared mesh.
@@ -852,19 +870,19 @@ impl Builder<'_> {
             self.vertex(mount, at(a, 0., 1.), 0);
             self.vertex(mount, [0., 1., 0.], 0);
             for dir in [-1., 1.] {
-                self.tube(bearing(dir), brace, 0.055, IRON);
+                self.tube(bearing(dir), brace, 0.0275, IRON);
             }
-            self.tube(mount, foot, 0.089, STEEL);
-            self.tube(mount, brace, 0.132, GOLD);
+            self.tube(mount, foot, 0.0445, STEEL);
+            self.tube(mount, brace, 0.066, GOLD);
             self.tube(
                 add(scale(foot, 0.59), scale(mount, 0.41)),
                 brace,
-                0.144,
+                0.072,
                 INK,
             );
             let sole = self.out.vertices.len() - pivot;
-            self.block(a, d, r, [0.27, 0.18, 0.27], IRON);
-            self.block(a, d + 0.08, r, [0.56, 0.12, 0.46], INK);
+            self.block(a, d, reach, [0.135, 0.09, 0.135], IRON);
+            self.block(a, d + 0.04, reach, [0.28, 0.06, 0.23], INK);
             let leg = &mut self.out.vertices[pivot..];
             assert!(leg.len() <= 256 && self.part & 0xff00 == 0);
             for (offset, v) in leg.iter_mut().enumerate().skip(2) {
@@ -879,37 +897,41 @@ impl Builder<'_> {
     fn stack_decoupler(&mut self, r: f32, h: f32) {
         self.lathe(&[
             (0., 0., INK),
-            (0., r - 0.04, STEEL),
-            (0.04, r, BLACK),
-            (0.09, r, GOLD),
-            (h - 0.09, r, BLACK),
-            (h - 0.04, r, STEEL),
-            (h, r - 0.04, INK),
+            (0., r - 0.02, STEEL),
+            (0.10 * h, r, BLACK),
+            (0.225 * h, r, GOLD),
+            (0.775 * h, r, BLACK),
+            (0.9 * h, r, STEEL),
+            (h, r - 0.02, INK),
             (h, 0., 0),
         ]);
         for i in 0..24 {
             let a = i as f32 * TAU / 24.;
             self.strip(
-                (0.09, r + 0.006, a, 0.125, INK),
-                (h - 0.09, r + 0.006, a - 0.10, 0.125, INK),
+                (0.225 * h, r + 0.006, a, 0.125, INK),
+                (0.775 * h, r + 0.006, a - 0.10, 0.125, INK),
                 2,
             );
             if i % 4 == 0 {
-                self.block(a, h * 0.5, r, [0.11, 0.32, 0.09], IRON);
-                self.block(a, h * 0.5, r + 0.046, [0.08, 0.11, 0.04], STEEL);
+                self.block(a, h * 0.5, r, [0.055, 0.8 * h, 0.045], IRON);
+                self.block(a, h * 0.5, r + 0.023, [0.04, 0.275 * h, 0.02], STEEL);
             }
         }
     }
 
-    fn adapter(&mut self, top: f32, r: f32, h: f32, section: ShellSection) {
+    fn adapter(&mut self, spec: &Spec, section: ShellSection) {
+        let h = spec.height;
+        let top = spec.adapter_radius(0.);
+        let r = spec.width * 0.5;
+        let band = Spec::ADAPTER_COLLAR;
         if section != ShellSection::Whole {
             let fore = section == ShellSection::Fore;
             let mid = 0.5 * h;
             let sign = if fore { 1. } else { -1. };
             let (end, collar) = if fore { (0., top) } else { (h, r) };
             let lip = mid - sign * 0.62 * mid;
-            let radius = top + (r - top) * (lip / h);
-            let shoulder = end + sign * h * 0.12;
+            let radius = spec.adapter_radius(lip);
+            let shoulder = end + sign * band;
             if fore {
                 self.lathe(&[
                     (end, 0., IRON),
@@ -950,8 +972,8 @@ impl Builder<'_> {
             (0., 0., IRON),
             (0., top, STEEL),
             (0.07, top, IRON),
-            (0.11, top, HULL),
-            (h - 0.13, r, PANEL),
+            (band, top, HULL),
+            (h - band, r, PANEL),
             (h - 0.08, r, STEEL),
             (h - 0.03, r, INK),
             (h, r, IRON),
@@ -959,7 +981,7 @@ impl Builder<'_> {
         ]);
         for i in 0..16 {
             let a = i as f32 * TAU / 16.;
-            self.tube(at(a, 0.11, top), at(a, h - 0.13, r), 0.034, STEEL);
+            self.tube(at(a, band, top), at(a, h - band, r), 0.034, STEEL);
         }
     }
 
@@ -1002,35 +1024,51 @@ impl Builder<'_> {
         }
     }
 
-    fn engine(&mut self, r: f32) {
+    fn engine(&mut self, r: f32, h: f32) {
+        let k = h / 0.51;
         self.lathe(&[
             (0., 0., INK),
             (0., r, IRON),
-            (0.12, r, GOLD),
-            (0.19, r, INK),
-            (0.29, r, STEEL),
-            (0.46, r - 0.17, IRON),
-            (0.51, r - 0.17, BLACK),
-            (0.51, 0., 0),
+            (0.12 * k, r, GOLD),
+            (0.19 * k, r, INK),
+            (0.29 * k, r, STEEL),
+            (0.46 * k, r - 0.17 * k, IRON),
+            (h, r - 0.17 * k, BLACK),
+            (h, 0., 0),
         ]);
-        for k in 0..16 {
-            let a = k as f32 * TAU / 16.;
-            self.block(a, 0.22, r - 0.019, [0.17, 0.35, 0.14], STEEL);
+        for i in 0..16 {
+            let a = i as f32 * TAU / 16.;
+            self.block(
+                a,
+                0.22 * k,
+                r - 0.019 * k,
+                [0.17 * k, 0.35 * k, 0.14 * k],
+                STEEL,
+            );
         }
     }
 
     // Four all-moving fins around the exposed thrust frame. Each
-    // trapezoid spans 0.8 m with a 1.2 m root chord and a 0.8 m tip chord.
+    // trapezoid spans 0.8 m with chord scaled to the engine length.
     fn control_fins(&mut self, tail: f32, actuated: bool, fold: PartCrush) {
         let part = self.part;
-        let hinge = tail - 1.05;
+        let k = Spec::FIN_HEIGHT_SCALE as f32;
+        let hinge = tail - 1.05 * k;
+        let root_radius = PartCrush::CONTROL_ROOT;
         for station in 0..4 {
             let a = FRAC_PI_4 + station as f32 * FRAC_PI_2;
             // The actuator and bearing stay fixed to the engine casting.
-            self.block(a, hinge - 0.35, 1.54, [0.19, 0.84, 0.22], IRON);
-            self.block(a, hinge, 1.59, [0.32, 0.31, 0.22], INK);
-            self.tube(at(a, hinge, 1.68), at(a, hinge, 1.80), 0.074, STEEL);
-            self.tube(at(a, hinge, 1.70), at(a, hinge, 1.73), 0.11, GOLD);
+            self.block(
+                a,
+                hinge - 0.35 * k,
+                root_radius - 0.21,
+                [0.19, 0.84 * k, 0.22],
+                IRON,
+            );
+            self.block(a, hinge, root_radius - 0.16, [0.32, 0.31 * k, 0.22], INK);
+            let pin = |distance| at(a, hinge, root_radius + distance);
+            self.tube(pin(-0.07), pin(0.05), 0.074, STEEL);
+            self.tube(pin(-0.05), pin(-0.02), 0.11, GOLD);
 
             // Bits 25..27 select the actuator in vehicleVertex. The mesh
             // remains in its neutral pose until Metal applies the flight angle.
@@ -1045,17 +1083,17 @@ impl Builder<'_> {
             let depth = ((1. - span_ratio) * 0.16).min(0.042).min(0.1 * span_ratio);
             let section = |span: f32, pleat: f32| {
                 let span = span * span_ratio;
-                let leading = hinge - 0.70 + 0.50 * span;
-                let trailing = hinge + 0.50;
-                let p = |d, w| add(at(a, d, 1.75 + span), scale(tangent, w + pleat));
+                let leading = hinge + (-0.70 + 0.50 * span) * k;
+                let trailing = hinge + 0.50 * k;
+                let p = |d, w| add(at(a, d, root_radius + span), scale(tangent, w + pleat));
                 [
                     p(leading, 0.012),
-                    p(leading + 0.11, 0.052),
-                    p(trailing - 0.16, 0.052),
+                    p(leading + 0.11 * k, 0.052),
+                    p(trailing - 0.16 * k, 0.052),
                     p(trailing, 0.009),
                     p(trailing, -0.009),
-                    p(trailing - 0.16, -0.052),
-                    p(leading + 0.11, -0.052),
+                    p(trailing - 0.16 * k, -0.052),
+                    p(leading + 0.11 * k, -0.052),
                     p(leading, -0.012),
                 ]
             };
@@ -1210,32 +1248,38 @@ impl Builder<'_> {
             self.tube(
                 at(a + 0.42, 0., r * 1.03),
                 at(a, 0.12 * h, r * 0.64),
-                0.04,
+                r * 0.095,
                 IRON,
             );
             self.tube(
                 at(a, 0.07 * h, r * 0.68),
                 at(a, 0.44 * h, r * 0.58),
-                0.033,
+                r * 0.08,
                 COPPER,
             );
         }
     }
 
-    fn booster(&mut self, fold: PartCrush) {
+    fn booster(&mut self, mut fold: PartCrush) {
+        let start = self.out.vertices.len();
+        let (sx, sy) = (Spec::BOOSTER_SCALE, Spec::BOOSTER_HEIGHT_SCALE);
+        let origin = self.origin;
+        self.origin = scale(origin, 1. / sx);
+        fold.inset = fold.inset.map(|x| x / sx);
         let inset = fold.radial();
-        let r = 0.71 - inset;
-        let (nose, neck) = PartCrush::NOSE;
+        let shell = Spec::BOOSTER_TEMPLATE;
+        let r = shell[4][1] - inset;
+        let [nose, neck] = shell[2];
         let tip = nose * (inset / neck);
         self.lathe(&[
             (tip, 0., INK),
             (
                 tip + 0.09 * (1. - inset / neck),
-                0.113 * (1. - inset / neck),
+                shell[1][1] * (1. - inset / neck),
                 IRON,
             ),
             (nose, neck - inset, HULL),
-            (1.21, 0.68 - inset, PANEL),
+            (1.21, shell[3][1] - inset, PANEL),
             (1.47, r, IRON),
             (1.57, r, GOLD),
             (2.09, r, INK),
@@ -1248,17 +1292,19 @@ impl Builder<'_> {
             for sign in [-1., 1.] {
                 self.pennant(sign * FRAC_PI_2, r, 2.78, 0.63);
             }
-            self.band(3.98, 4.01, 0.714, STEEL);
+            self.band(3.98, 4.01, r + 0.004, STEEL);
         }
         self.lathe(&[
             (5.05, r, INK),
             (5.41, r, PANEL),
             (5.68, r, STEEL),
-            (5.94, 0.58 - inset, IRON),
-            (6., 0.58 - inset, INK),
+            (5.94, shell[6][1] - inset, IRON),
+            (6., shell[7][1] - inset, INK),
             (6., 0., 0),
         ]);
-        self.block(PI, 3.43, 0.69 - inset, [0.48, 1.5, 0.08], IRON);
+        self.block(PI, 3.43, r - 0.02, [0.42, 1.5, 0.08], IRON);
+        self.resize(start, sx, sy);
+        self.origin = origin;
     }
 
     fn plume(&mut self, r: f32, h: f32) {
@@ -1498,7 +1544,11 @@ fn generate(
             .find(|v| v.exposed && v.column == 0 && !v.floating && v.part.spec().fins)
     {
         let transform = engine.transform();
-        let pivot = transform.point([0., 1.05 - engine.part.spec().height, 0.]);
+        let pivot = transform.point([
+            0.,
+            1.05 * Spec::FIN_HEIGHT_SCALE as f32 - engine.part.spec().height,
+            0.,
+        ]);
         for station in 0..4 {
             let angle = FRAC_PI_4 + station as f32 * FRAC_PI_2;
             out.vertices.push(Vertex {
@@ -1557,19 +1607,20 @@ fn generate(
             }
             Profile::Jet => {
                 b.sides = 16;
+                let shoulder = Spec::JET_SHOULDER;
                 if !plume {
                     b.lathe(&[
                         (0., 0., IRON),
                         (0., r, INK),
-                        (0.045, r, STEEL),
-                        (0.052, r - 0.012, HULL),
-                        (0.125, r - 0.012, COPPER),
-                        (0.166, r - 0.012, INK),
-                        (0.2, 0.205, STEEL),
-                        (0.2, 0., 0),
+                        (0.225 * shoulder, r, STEEL),
+                        (0.26 * shoulder, r * 0.954, HULL),
+                        (0.625 * shoulder, r * 0.954, COPPER),
+                        (0.83 * shoulder, r * 0.954, INK),
+                        (shoulder, r * 0.79, STEEL),
+                        (shoulder, 0., 0),
                     ]);
                 }
-                b.nozzle([0., -rim, 0.], rim - 0.2, 0.164, plume, crush);
+                b.nozzle([0., -rim, 0.], rim - shoulder, r * 0.63, plume, crush);
             }
             Profile::Booster => {
                 b.sides = 32;
@@ -1579,7 +1630,7 @@ fn generate(
                 }
                 b.nozzle(
                     [0., -rim, 0.],
-                    0.90 - crush,
+                    rim - Spec::BOOSTER_SHELL[7][0],
                     PartCrush::BOOSTER_BELL - fold.radial(),
                     plume,
                     crush,
@@ -1616,8 +1667,9 @@ fn generate(
                 }
             }
             Profile::Engine { cluster } if instance.exposed => {
+                let shoulder = Spec::engine_shoulder(cluster);
                 if !plume {
-                    b.engine(r);
+                    b.engine(r, shoulder);
                     if spec.fins && instance.column == 0 {
                         b.control_fins(h, actuated, fold);
                     }
@@ -1626,26 +1678,32 @@ fn generate(
                 if cluster {
                     for i in 0..3 {
                         b.nozzle(
-                            at(i as f32 * TAU / 3., rim, 0.795),
-                            rim - 0.48,
-                            0.48,
+                            at(i as f32 * TAU / 3., rim, PartCrush::ATLAS_OFFSET),
+                            rim - shoulder,
+                            PartCrush::ATLAS_BELL,
                             plume,
                             crush,
                         );
                     }
                 } else {
-                    b.nozzle([0., -rim, 0.], rim - 0.48, 0.78, plume, crush);
+                    b.nozzle(
+                        [0., -rim, 0.],
+                        rim - shoulder,
+                        PartCrush::PICO_BELL,
+                        plume,
+                        crush,
+                    );
                 }
             }
             _ if plume => continue,
             Profile::Engine { .. } => b.shroud(r, h),
             Profile::Pod => b.capsule(cockpit == Some(slot), fold),
-            Profile::Legs => b.legs(deployed, destroyed),
+            Profile::Legs => b.legs(r, h, deployed, destroyed),
             Profile::Tank { banded } => {
                 b.tank(r, rim, banded, fold, 2.399963 * instance.index as f32)
             }
             Profile::Separator => b.stack_decoupler(r, h),
-            Profile::Adapter { top_width } => b.adapter(top_width * 0.5, r, h, fold.section),
+            Profile::Adapter { .. } => b.adapter(spec, fold.section),
             Profile::Rail if spec.ejection_energy > 0. => {
                 // The red face points along the launch axis (+Z).
                 let d = spec.mount_depth;
@@ -1867,6 +1925,54 @@ mod tests {
     };
 
     #[test]
+    fn stock_shells_reach_their_sockets_and_motor_rims() {
+        use astral_explorers::craft::{Craft, Part};
+        let template = Craft::default().check().instances()[0];
+        let mut mesh = Mesh::default();
+        for part in [
+            Part::Capsule,
+            Part::Tank,
+            Part::Gear,
+            Engine,
+            Part::Split,
+            Part::Adapter,
+            Part::Core,
+            Main,
+            Booster,
+            Part::Jet,
+        ] {
+            let instance = Instance {
+                part,
+                exposed: true,
+                ..template
+            };
+            // Inspect the gear ring alone, without the articulated outriggers.
+            let wear = if part == Part::Gear { 100 } else { 0 };
+            build(&mut mesh, &[instance], false, &[wear], &[], None);
+            let spec = part.spec();
+            let depths = mesh.vertices.iter().map(|v| -v.pos[1]);
+            let top = depths.clone().fold(f32::INFINITY, f32::min);
+            let bottom = depths.fold(f32::NEG_INFINITY, f32::max);
+            assert!(top.abs() < 1e-5, "{part:?} top {top}");
+            assert!(
+                (bottom - spec.height).abs() < 1e-5,
+                "{part:?} bottom {bottom}"
+            );
+            assert!(
+                mesh.vertices
+                    .iter()
+                    .all(|v| v.normal.into_iter().all(f32::is_finite))
+            );
+            assert!(
+                mesh.vertices
+                    .iter()
+                    .any(|v| (v.pos[0].hypot(v.pos[2]) - spec.width * 0.5).abs() < 1e-5),
+                "{part:?}"
+            );
+        }
+    }
+
+    #[test]
     fn short_tanks_keep_trim_between_their_sockets() {
         for (banded, height, axial) in [
             (false, 2., 0.),
@@ -1916,8 +2022,11 @@ mod tests {
             sides: 32,
         }
         .booster(PartCrush::default());
-        let tail = mesh.vertices.iter().filter(|v| v.pos[1] < -4.2);
-        assert!(tail.clone().any(|v| v.pos[1] <= -5.68));
+        let tail = mesh
+            .vertices
+            .iter()
+            .filter(|v| v.pos[1] < -4.2 * Spec::BOOSTER_HEIGHT_SCALE);
+        assert!(tail.clone().any(|v| v.pos[1] <= -Spec::BOOSTER_SHELL[5][0]));
         let radius = Booster.spec().width * 0.5;
         for v in tail {
             assert!(v.pos[0].hypot(v.pos[2]) <= radius + 1e-5);
@@ -2037,7 +2146,10 @@ mod tests {
                 .iter()
                 .all(|v| v.part != 1 << 31 || v.logical != 2)
         );
-        for (id, depth) in [(0, 13.05), (1, 9.86)] {
+        for (id, depth) in [
+            (0, 11. + Main.spec().height),
+            (1, 3. + Booster.spec().height),
+        ] {
             let mut plume = mesh
                 .vertices
                 .iter()
@@ -2078,10 +2190,10 @@ mod tests {
         let mut length = 0_f32;
         for v in &mesh.vertices {
             assert_ne!(v.part & (1 << 29), 0);
-            assert!((v.pos[1] - v.normal[1] + 16.86).abs() < 1e-5);
+            assert!((v.pos[1] - v.normal[1] + 10. + Booster.spec().height).abs() < 1e-5);
             length = length.max(-v.normal[1]);
         }
-        assert!((length - 8. * 0.51 * 0.5).abs() < 1e-5);
+        assert!((length - 8. * PartCrush::BOOSTER_BELL * 0.5).abs() < 1e-5);
     }
 
     #[test]
@@ -2111,7 +2223,7 @@ mod tests {
         exhaust(&mut mesh, &[atlas], &[FULL], &[]);
         assert!(mesh.vertices.iter().any(|v| v.normal[0] > 1.));
         for v in &mesh.vertices {
-            assert!((v.pos[0] - v.normal[0] - 1.525).abs() < 1e-5);
+            assert!((v.pos[0] - v.normal[0] - (0.5 + Main.spec().height * 0.5)).abs() < 1e-5);
             assert!(v.normal[1].abs() + v.normal[2].abs() < 1e-5);
         }
         atlas.floating = true;

@@ -187,8 +187,9 @@ mod tests {
         let parts = &f.display_group().instances;
         g.f.model.flight(parts, true, &f);
         let revision = g.f.model.revision;
-        let d = 2.95 * std::f32::consts::FRAC_1_SQRT_2;
-        let p = vector(parts[4].point([d, -2.85, d]));
+        let pose = Gear::Deployed.pose();
+        let d = pose.radius as f32 * std::f32::consts::FRAC_1_SQRT_2;
+        let p = vector(parts[4].point([d, -pose.depth as f32, d]));
         (g.mx, g.my) = camera.screen(camera.view_point(p));
         assert_eq!(camera.pick_flight(&g, &f), None);
         f.toggle_gear();

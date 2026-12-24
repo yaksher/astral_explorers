@@ -642,16 +642,14 @@ mod tests {
         for stage in &mut stages {
             stage.loads.fill(0.);
         }
-        // Prescribe the conductance independently of the f32 hull diameter.
-        let link = &mut std::sync::Arc::make_mut(&mut heat.stacks)[1].links[0];
-        assert!((link.2 - 238.5).abs() < 1e-4);
-        link.2 = 238.5;
+        let conductance = 90. * f64::from(Part::Split.spec().width);
+        assert_eq!(heat.stacks[1].links[0].2, conductance);
         heat.cells[0].kelvin = 400.;
         heat.cells[1].kelvin = 300.;
         heat.quiet = false;
         heat.advance(&stages, 0., &[], 10.);
         let (a, b) = (heat.cells[0].kelvin, heat.cells[1].kelvin);
-        let expected = 100. * (-2_f64 * 238.5 * 10. / 200_000.).exp();
+        let expected = 100. * (-2_f64 * conductance * 10. / 200_000.).exp();
         assert!((a + b - 700.).abs() < 1e-10);
         assert!((a - b - expected).abs() < 1e-10);
         stages.pop();

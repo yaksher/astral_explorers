@@ -485,7 +485,7 @@ mod tests {
                 changed.at[0].time, changed.range
             );
             assert_eq!(changed.patches, [1, 0]);
-            assert!(changed.range > if mode == Approach::Closing { 20. } else { 1. });
+            assert!(changed.range > if mode == Approach::Closing { 17. } else { 1. });
             assert_eq!(f.time, 0.);
             let late = Maneuver {
                 time: second.samples.last().unwrap().time + 100.,

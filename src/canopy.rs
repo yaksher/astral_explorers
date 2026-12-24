@@ -223,7 +223,7 @@ mod tests {
         };
         assert_eq!(a.first, b.first);
         assert_eq!(a.count, b.count);
-        assert!((a.pose[0] - b.pose[0]).abs() > 2.);
+        assert!((a.pose[0] - b.pose[0]).abs() > Part::Capsule.spec().width);
         assert!(a.pose[6] * b.pose[6] < 0.);
     }
 }

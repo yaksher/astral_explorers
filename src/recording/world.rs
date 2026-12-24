@@ -353,7 +353,7 @@ mod tests {
         assert_eq!(sim.throttle, 0.);
         assert!(sim.direction().dot(crate::flight::Vec3::X) > 0.999);
         assert!(sim.altitude() < 0.005 && sim.surface_velocity().len() < 1e-6);
-        let fuel = sim.propellants(1).unwrap()[0] + sim.propellants(2).unwrap()[0];
+        let fuel = sim.propellants(2).unwrap()[0] + sim.propellants(3).unwrap()[0];
         s.command(Command::Throttle(1.));
         for _ in 0..120 {
             s.tick();
@@ -367,9 +367,9 @@ mod tests {
             sim.status
         );
         assert_eq!(sim.impact_damage().iter().copied().max(), Some(0));
-        assert!(sim.propellants(1).unwrap()[0] + sim.propellants(2).unwrap()[0] < fuel);
-        assert_eq!(sim.propellants(1).unwrap()[1], 0.);
+        assert!(sim.propellants(2).unwrap()[0] + sim.propellants(3).unwrap()[0] < fuel);
         assert_eq!(sim.propellants(2).unwrap()[1], 0.);
+        assert_eq!(sim.propellants(3).unwrap()[1], 0.);
         reload(&s);
         let mut world = Session::new(Craft::default(), Start::Pad).unwrap();
         world.command(Command::Suspend(true));

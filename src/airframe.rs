@@ -245,7 +245,7 @@ impl Fins {
             locked: false,
             lost: [0; 4],
             site,
-            center: center + axis * (1.05 - 0.5 * height),
+            center: center + axis * (1.05 * crate::craft::Spec::FIN_HEIGHT_SCALE - 0.5 * height),
             axis,
             radial: [a, b, a * -1., b * -1.],
         }
@@ -964,8 +964,8 @@ mod tests {
             let mut stages = report.stages().unwrap();
             let p = a.properties(&stages);
             let moment = a.thrust_torque(p, 1.);
-            let expected =
-                frontal + f64::from(count) * PI * (0.82 * 0.29f64.powi(2) + 0.12 * 0.71f64.powi(2));
+            let expected = frontal
+                + f64::from(count) * PI * (0.82 * 0.29f64.powi(2) + 0.12 * 0.625f64.powi(2));
             assert!((drag(&a, p) - expected).abs() < 1e-6);
             assert!(a.fin_condition(p.stack).is_none() && !a.has_panels(p.stack));
             assert_eq!(a.thrust_torque(p, 0.), Vec3::ZERO);
@@ -1025,12 +1025,12 @@ mod tests {
         let mut c = Craft::direct_boosters();
         let fore = drag(&c, Vec3::Y, false);
         let side = drag(&c, Vec3::X, false);
-        assert!((1.4..1.8).contains(&fore));
+        assert!((0.90..0.93).contains(&fore));
         c.insert(Part::Tank, 1).unwrap();
         assert_eq!(fore, drag(&c, Vec3::Y, false));
         assert!(drag(&c, Vec3::X, false) > side);
         assert!(drag(&c, Vec3::Y, true) < fore);
-        assert!(drag(&c, Vec3::Y * -1., true) > fore);
+        assert!(drag(&c, Vec3::Y * -1., true) > drag(&c, Vec3::Y, true));
         c.insert(Part::Core, 1).unwrap();
         assert!(drag(&c, Vec3::Y, false) > fore);
     }

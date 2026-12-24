@@ -690,15 +690,16 @@ mod tests {
         // Approach by one metre. The displayed line should still end
         // on the tank after the step, not halfway through its travel.
         clear.debris[0].vel = clear.debris[0].vel - r.axis * 60.;
-        tank.pos = f.pos + r.offset + r.axis * 8. - Vec3::Z * (2.5 * 2.65);
-        tank.vel = tank.vel + Vec3::Z * (5. * 2.65 / CONTROL_DT);
+        let width = f64::from(Part::Tank.spec().width);
+        tank.pos = f.pos + r.offset + r.axis * 8. - Vec3::Z * (2.5 * width);
+        tank.vel = tank.vel + Vec3::Z * (5. * width / CONTROL_DT);
         f.debris.push(tank);
         clear.step(CONTROL_DT);
         f.step(CONTROL_DT);
         let rise = |ship: &Flight, id: usize| ship.debris[id].part_heat(0).unwrap().kelvin - 288.;
         let full = rise(&clear, 0);
         let gap = (clear.beams().next().unwrap().end - clear.debris[0].pos).len();
-        assert!((gap - 1.325).abs() < 0.002);
+        assert!((gap - width * 0.5).abs() < 0.002);
         let behind = rise(&f, 0);
         let screen = rise(&f, 1);
         assert!(full > 0. && (behind / full - 0.8).abs() < 1e-4);
@@ -725,7 +726,7 @@ mod tests {
         d.pos = f.pos + Vec3::Z * 50.;
         d.vel = f.vel;
         f.debris.push(d.clone());
-        d.pos = d.pos + Vec3::Y * 3.;
+        d.pos = d.pos + Vec3::Y * (f64::from(Part::Tank.spec().width) + 0.35);
         d.vel = d.vel - Vec3::Y * 40.;
         f.debris.push(d);
         f.time_warp_to(CONTROL_DT, 1.);

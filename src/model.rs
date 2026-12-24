@@ -114,9 +114,10 @@ fn leg_pair(g: &mut Canvas, y: f32) {
     }
 }
 fn booster(g: &mut Canvas, y: f32) {
-    shell(g, 0., y, 0.11, 0.55, 0.44, JOINT);
-    shell(g, 0., y + 0.44, 0.55, 1.42, 1.06, SHELL);
-    band(g, 0., y + 1.47, 1.43, 4.16, SHELL);
+    let k = Spec::BOOSTER_SCALE / Spec::BOOSTER_HEIGHT_SCALE;
+    shell(g, 0., y, 0.11 * k, 0.55 * k, 0.44, JOINT);
+    shell(g, 0., y + 0.44, 0.55 * k, 1.42 * k, 1.06, SHELL);
+    band(g, 0., y + 1.47, 1.43 * k, 4.16, SHELL);
     for (dy, h, c) in [
         (1.47, 0.1, DARK),
         (1.6, 0.42, PAINT),
@@ -125,11 +126,11 @@ fn booster(g: &mut Canvas, y: f32) {
         (5.05, 0.41, JOINT),
         (5.55, 0.18, DARK),
     ] {
-        band(g, 0., y + dy, 1.45, h, c);
+        band(g, 0., y + dy, 1.45 * k, h, c);
     }
     logo(g, 0., y + 3.1, 0.69, JOINT);
-    shell(g, 0., y + 5.68, 1.43, 1.12, 0.36, STEEL);
-    bell(g, 0., y + 6., 1.02, 0.86);
+    shell(g, 0., y + 5.68, 1.43 * k, 1.12 * k, 0.36, STEEL);
+    bell(g, 0., y + 6., 1.02 * k, 0.86);
 }
 fn part(g: &mut Canvas, spec: &Spec, w: f32, h: f32) {
     let y = 0.;
@@ -319,12 +320,13 @@ fn part(g: &mut Canvas, spec: &Spec, w: f32, h: f32) {
             g.ellipse(0., y, w * 0.45, 0.10, DARK);
         }
         Profile::Adapter { top_width: top } => {
-            shell(g, 0., y + 0.08, top, w, h - 0.17, SHELL);
+            let collar = Spec::ADAPTER_COLLAR;
+            shell(g, 0., y + collar, top, w, h - 2. * collar, SHELL);
             for i in -3..=3 {
                 let t = i as f32 * 0.145;
-                g.line((top * t, y + 0.08), (w * t, y + h - 0.09), 0.06, STEEL);
+                g.line((top * t, y + collar), (w * t, y + h - collar), 0.06, STEEL);
             }
-            band(g, 0., y, top, 0.10, DARK);
+            band(g, 0., y, top, collar, DARK);
             clamp(g, y + h - 0.11, w);
         }
         Profile::Rail if spec.ejection_energy > 0. => {
@@ -380,16 +382,22 @@ pub fn icon(g: &mut Canvas, p: Part, x: f32, y: f32, size: f32) {
     {
         return;
     }
-    // Fit the drawing itself. Imported hulls can be smaller than the
-    // fittings on a glyph, and every booster uses one fixed silhouette.
+    // Fixed glyphs are authored in template units. Give them the new
+    // silhouette and fit their fittings as well as the main shell.
     let (w, h) = (spec.width, spec.height);
     let (w, h) = match spec.profile {
-        Profile::Booster => (1.45, 6.86),
-        Profile::Engine { .. } => (w.max(1.6), h.max(1.25)),
+        Profile::Pod => (2.65, 3.25),
+        Profile::Legs => (2.5, 0.70),
+        Profile::Booster => (
+            1.45 * Spec::BOOSTER_SCALE / Spec::BOOSTER_HEIGHT_SCALE,
+            6.86,
+        ),
+        Profile::Engine { cluster: true } => (3.4, 2.05),
+        Profile::Engine { cluster: false } => (2.65, h * 2.65 / w),
         Profile::Jet => (w.max(0.52), h.max(0.52)),
         Profile::Rail => (w.max(0.44), h.max(1.2)),
         Profile::Tank { .. } => (w, h.max(0.5)),
-        Profile::Separator => (w.max(1.5), h.max(0.32)),
+        Profile::Separator => (2.5, 0.40),
         Profile::Module { .. } if spec.wing_area > 0. => (spec.mount_depth, h),
         Profile::Module { .. } => (w.max(h * 0.2), h.max(w * 0.2)),
         _ => (w, h),
@@ -401,7 +409,7 @@ pub fn icon(g: &mut Canvas, p: Part, x: f32, y: f32, size: f32) {
     };
     let min_size = match spec.profile {
         Profile::Jet => 0.72,
-        Profile::Rail => 1.8,
+        Profile::Rail | Profile::Tank { banded: false } => 1.8,
         Profile::Module { .. } if spec.wing_area > 0. || !spec.model.is_empty() => 0.4,
         _ => 2.92,
     };

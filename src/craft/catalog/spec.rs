@@ -396,10 +396,13 @@ impl Spec {
             )?;
             let base = if local {
                 0.
-            } else if matches!(self.profile, Jet) {
-                0.2
             } else {
-                0.51
+                match self.profile {
+                    Jet => Self::JET_SHOULDER,
+                    Booster => Self::BOOSTER_SHELL[7][0],
+                    Engine { cluster } => Self::engine_shoulder(cluster),
+                    _ => unreachable!(),
+                }
             };
             require(
                 self.crush_depth < self.height - base,
@@ -415,7 +418,7 @@ impl Spec {
                     || matches!(self.profile, Rail)
                     || (matches!(self.profile, Pod)
                         && self.model.is_empty()
-                        && self.crush_depth <= 1.5)
+                        && self.crush_depth <= 0.75)
                     || (matches!(self.profile, Tank { .. })
                         && self.crush_depth < self.height * 0.5),
                 "invalid crush_depth for this profile",
@@ -533,32 +536,33 @@ impl Spec {
 
         match self.profile {
             Module { .. } if h > 650. => Err("module height exceeds 650 m"),
-            Pod if h != 3.25 || w != 2.65 => Err("pod requires height 3.25 m and width 2.65 m"),
-            Legs if h != 0.65 || w != 2.65 => Err("legs require height 0.65 m and width 2.65 m"),
-            Booster if h != 6.86 || w != 1.42 => {
-                Err("booster requires height 6.86 m and width 1.42 m")
+            Pod if h != 1.60 || w != 1.25 => Err("pod requires height 1.60 m and width 1.25 m"),
+            Legs if h != 0.35 || w != 1.25 => Err("legs require height 0.35 m and width 1.25 m"),
+            Booster if h != 5.00 || w != 1.25 => {
+                Err("booster requires height 5.00 m and width 1.25 m")
             }
-            Booster if self.crush_depth >= 0.90 => Err("booster crush_depth must be below 0.9 m"),
             Tank { .. } if !(0.5..=650.).contains(&h) || w <= 0.14 => {
                 Err("tank requires height 0.5–650 m and width above 0.14 m")
             }
             Tank { .. } if f32::from(self.wall_offset_cm).abs() > h * 50. - 5. => {
                 Err("wall_offset_cm must leave 5 cm at both ends of the tank")
             }
-            Engine { cluster: true } if w < 2.55 => Err("cluster width must be at least 2.55 m"),
-            Engine { .. } if w < 1.56 => Err("engine width must be at least 1.56 m"),
-            Engine { .. } if self.fins && (h < 1.82 || w != 3.4) => {
-                Err("fins require height at least 1.82 m and width 3.4 m")
+            Engine { cluster: true } if w < 2.5 => Err("cluster width must be at least 2.5 m"),
+            Engine { .. } if w < 1.25 => Err("engine width must be at least 1.25 m"),
+            Engine { .. } if self.fins && (h < 1.50 || w != 2.5) => {
+                Err("fins require height at least 1.50 m and width 2.5 m")
             }
-            Separator if h < 0.32 || w <= 0.08 => {
-                Err("separator requires height at least 0.32 m and width above 0.08 m")
+            Separator if h < 0.20 || w <= 0.08 => {
+                Err("separator requires height at least 0.20 m and width above 0.08 m")
             }
-            Adapter { .. } if h <= 0.24 => Err("adapter height must exceed 0.24 m"),
+            Adapter { .. } if h <= 2. * Self::ADAPTER_COLLAR => {
+                Err("adapter height must exceed 0.24 m")
+            }
             Adapter { top_width } if !top_width.is_finite() || top_width <= 0. || top_width > w => {
                 Err("profile.top_width must be finite, positive and no larger than width")
             }
             Rail if h < 1. || w < 0.44 => Err("rail requires at least 1 m height and 0.44 m width"),
-            Jet if h != 0.52 || w != 0.52 => Err("jet requires height and width of 0.52 m"),
+            Jet if h != 0.26 || w != 0.26 => Err("jet requires height and width of 0.26 m"),
             _ => Ok(()),
         }
     }

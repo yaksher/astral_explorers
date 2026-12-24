@@ -1,6 +1,6 @@
 use super::*;
 
-fn horizontal_tanks(craft_above: bool, gap: f64) -> Flight {
+fn horizontal_tanks(craft_above: bool, gap: f64, axis: Vec3) -> Flight {
     let mut tank = Craft::decode("KSP7 0 Ba").unwrap();
     tank.set_config(
         0,
@@ -13,6 +13,10 @@ fn horizontal_tanks(craft_above: bool, gap: f64) -> Flight {
     .unwrap();
     let mut world = Flight::formation(&tank, Site::Orbit).unwrap();
     world.set_sas(false);
+    world.attitude.basis.nose = axis;
+    world
+        .attitude
+        .match_surface_spin(world.body, world.airframe.properties(&world.stages).inertia);
     let mut piece = debris::release_whole(&world);
     let diameter = f64::from(Part::Tank.spec().width);
     let floor = Vec3::Y * (VALE_RADIUS + diameter * 0.5);
@@ -30,38 +34,43 @@ fn horizontal_tanks(craft_above: bool, gap: f64) -> Flight {
 
 #[test]
 fn narrow_hulls_at_rest_on_another_vehicle_can_sleep() {
-    for craft_above in [true, false] {
-        let mut f = horizontal_tanks(craft_above, 0.);
-        for _ in 0..240 {
-            f.step(CONTROL_DT);
-            assert!(!f.encounters.limited);
-            if f.time < ground::rest_interval(false) {
+    // Parallel to the spin axis, line support settles at the control rate.
+    // East-west the shorter tanks can rock end to end at 60 Hz. Resolve
+    // that case at 480 Hz and check the same sleep and wake transitions.
+    for (axis, steps) in [(Vec3::Z, 1), (Vec3::X, 8)] {
+        for craft_above in [true, false] {
+            let mut f = horizontal_tanks(craft_above, 0., axis);
+            for _ in 0..240 * steps {
+                f.step(CONTROL_DT / f64::from(steps));
+                assert!(!f.encounters.limited);
+                if f.time < ground::rest_interval(false) {
+                    assert!(!f.grounded() && !f.debris[0].parked());
+                }
+            }
+            assert!(
+                f.grounded() && f.debris[0].parked(),
+                "craft above = {craft_above}, axis = {axis:?}"
+            );
+            assert!(f.supports.iter().any(|s| s.asleep));
+            let before = [f.pos, f.debris[0].pos];
+            f.step(180.);
+            for (old, new) in before.into_iter().zip([f.pos, f.debris[0].pos]) {
+                assert!((f.body.rotation().carry(old, 180.) - new).len() < 1e-6);
+            }
+            if craft_above {
+                f.remove_debris(&[0]).unwrap();
+                assert!(!f.grounded());
+            } else {
+                f.focus_ship(0).unwrap();
                 assert!(!f.grounded() && !f.debris[0].parked());
             }
-        }
-        assert!(
-            f.grounded() && f.debris[0].parked(),
-            "craft above = {craft_above}"
-        );
-        assert!(f.supports.iter().any(|s| s.asleep));
-        let before = [f.pos, f.debris[0].pos];
-        f.step(180.);
-        for (old, new) in before.into_iter().zip([f.pos, f.debris[0].pos]) {
-            assert!((f.body.rotation().carry(old, 180.) - new).len() < 1e-6);
-        }
-        if craft_above {
-            f.remove_debris(&[0]).unwrap();
-            assert!(!f.grounded());
-        } else {
-            f.focus_ship(0).unwrap();
-            assert!(!f.grounded() && !f.debris[0].parked());
         }
     }
 }
 
 #[test]
 fn a_slow_slide_across_a_narrow_support_is_not_rest() {
-    let mut f = horizontal_tanks(true, 0.);
+    let mut f = horizontal_tanks(true, 0., Vec3::Z);
     let top = f.pos;
     let bottom = f.debris[0].pos;
     let drift = Vec3::X * 0.02;
@@ -79,7 +88,7 @@ fn a_slow_slide_across_a_narrow_support_is_not_rest() {
 #[test]
 fn falling_vehicle_wakes_a_parked_hull_in_either_role() {
     for craft_above in [true, false] {
-        let mut f = horizontal_tanks(craft_above, 0.02);
+        let mut f = horizontal_tanks(craft_above, 0.02, Vec3::Z);
         let bottom = usize::from(craft_above);
         f.park_body(bottom);
         if craft_above {
