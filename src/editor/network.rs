@@ -1,10 +1,11 @@
-//! The assembly bay owns the design and the reconnect ticket. Entering
+//! The assembly bay owns the design and reconnect tickets. Entering
 //! this panel does not open a socket or modify the undo history.
 use super::*;
 use astral_explorers::{flight::Site, pilot::multiplayer::lan::Ticket};
 use std::net::{Ipv4Addr, SocketAddr};
 
 const PORT: u16 = 47655;
+const RECENT_HOSTS: usize = 8;
 
 pub(super) fn button() -> Rect {
     rect(155., 32., 84., 25.)
@@ -24,7 +25,8 @@ pub(super) struct Setup {
     orbit: bool,
     local: String,
     remote: String,
-    ticket: Option<(SocketAddr, Ticket)>,
+    // Least recently used first. In-memory only, keyed by the exact endpoint.
+    tickets: Vec<(SocketAddr, Ticket)>,
     error: Option<&'static str>,
 }
 
@@ -47,11 +49,17 @@ impl Setup {
         }
         let address = SocketAddr::from((ip, PORT));
         let guest = if self.join {
-            if self.ticket.is_none_or(|(addr, _)| addr != address) {
-                let ticket = Ticket::new().map_err(|_| "Could not create a reconnect ticket")?;
-                self.ticket = Some((address, ticket));
-            }
-            self.ticket.map(|(_, t)| t)
+            let ticket = if let Some(index) = self.tickets.iter().position(|(a, _)| *a == address) {
+                self.tickets.remove(index).1
+            } else {
+                let new = Ticket::new().map_err(|_| "Could not create a reconnect ticket")?;
+                if self.tickets.len() == RECENT_HOSTS {
+                    self.tickets.remove(0);
+                }
+                new
+            };
+            self.tickets.push((address, ticket));
+            Some(ticket)
         } else {
             None
         };
@@ -277,8 +285,96 @@ fn t10_lan_setup_preserves_the_edited_stack_and_reconnect_ticket() {
     };
     assert_eq!(other_host.address, SocketAddr::from(([127, 0, 0, 8], PORT)));
     assert!(other_host.guest.is_some() && other_host.guest != first.guest);
+    // A second connection attempt need not succeed. Returning to the
+    // original address still uses the ticket that reclaimed its station.
+    press(b'/', &[]);
+    press(b'P', b"\x089");
+    let Some(Destination::Network(back)) = press(13, &[]) else {
+        panic!("expected to rejoin the first host")
+    };
+    assert_eq!(back.address, first.address);
+    assert!(back.guest == first.guest);
     press(b'/', &[]);
     press(27, &[]);
     assert!(!e.network.open);
     assert_eq!(e.craft.encode(), original);
+}
+
+#[test]
+fn t10_lan_ticket_cache_is_bounded_and_refreshes_the_used_host() {
+    let mut setup = Setup {
+        join: true,
+        ..Setup::default()
+    };
+    let mut connect = |n: usize| {
+        setup.remote = format!("127.0.0.{n}");
+        setup.connection().unwrap().guest.unwrap()
+    };
+    let first = connect(1);
+    let second = connect(2);
+    for n in 3..=RECENT_HOSTS {
+        connect(n);
+    }
+    assert!(connect(1) == first);
+    connect(RECENT_HOSTS + 1);
+    assert!(connect(1) == first);
+    assert!(connect(2) != second);
+    assert_eq!(setup.tickets.len(), RECENT_HOSTS);
+
+    // Hosting is not a guest connection and cannot change cached tickets.
+    setup.join = false;
+    setup.local = "127.0.0.1".into();
+    let before = setup.tickets.clone();
+    assert!(setup.connection().unwrap().guest.is_none());
+    assert!(setup.tickets == before);
+}
+
+#[test]
+#[ignore = "opens a loopback TCP socket"]
+fn t10_lan_rejoin_after_trying_another_address() {
+    use astral_explorers::pilot::multiplayer::lan::{Guest, Host};
+    use std::time::{Duration, Instant};
+
+    let craft = Craft::default();
+    // Use an ephemeral port for this test so the desktop game and other
+    // test processes can keep using the normal LAN port.
+    let mut host = Host::bind("127.0.0.1:0".parse().unwrap(), &craft, Site::Orbit).unwrap();
+    let addr = host.address().unwrap();
+    let mut setup = Setup {
+        join: true,
+        orbit: true,
+        remote: "127.0.0.1".into(),
+        ..Setup::default()
+    };
+    let join = |ticket| Guest::connect(addr, ticket, &craft, Site::Orbit).unwrap();
+    let pump = |host: &mut Host, guest: &mut Guest| {
+        let start = Instant::now();
+        loop {
+            let now = Instant::now();
+            host.poll(now).unwrap();
+            guest.poll(now).unwrap();
+            if let Some((game, pilot)) = guest.current() {
+                assert_eq!(pilot, 1);
+                assert_eq!(game.world().ships().count(), 2);
+                break;
+            }
+            assert!(start.elapsed() < Duration::from_secs(5));
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    };
+    let first = setup.connection().unwrap();
+    let mut guest = join(first.guest.unwrap());
+    pump(&mut host, &mut guest);
+    drop(guest);
+    // Process the disconnection before reconnecting, as the host would
+    // during the wait for the guest to issue another Join.
+    for _ in 0..10 {
+        host.poll(Instant::now()).unwrap();
+    }
+    setup.remote = "127.0.0.2".into();
+    assert!(setup.connection().unwrap().guest != first.guest);
+    setup.remote = "127.0.0.1".into();
+    let mut guest = join(setup.connection().unwrap().guest.unwrap());
+    pump(&mut host, &mut guest);
+    assert_eq!(host.session().world().ships().count(), 2);
 }

@@ -34,7 +34,7 @@ This initial same-build implementation replays the prefix from launch to join or
 
 ## Desktop flight
 
-[Assembly](../src/editor/network.rs) owns the editable craft and a ticket for the last host address. Opening setup reads local interfaces. Only pressing Host or Join starts a [flight worker](../src/network_flight.rs). The worker owns the connection, control queue and solver. It stays live through a local menu, assembly and tracking, and polls sockets at maneuver stops. The display keeps the last verified state during a partial read. An input arriving with a new frame carries the stamp of the frame visible when the key was pressed.
+[Assembly](../src/editor/network.rs) owns the editable craft and process-local tickets for the eight most recently attempted host addresses. Opening setup reads local interfaces. Only pressing Host or Join starts a [flight worker](../src/network_flight.rs). The worker owns the connection, control queue and solver. It stays live through a local menu, assembly and tracking, and polls sockets at maneuver stops. The display keeps the last verified state during a partial read. An input arriving with a new frame carries the stamp of the frame visible when the key was pressed.
 
 A [pilot view](../src/debris.rs) copies one vehicle, the common releases and a passive image of each other ship into the existing rendezvous renderer. This gives the map the usual immediate-cutoff forecast. Target selection also updates the real pilot’s tracking reference. The display cannot advance the clock, substitute a design or save a local fork of the session. A fresh assignment keeps the original key layout even if the pilot reopens the bay with a different design.
 
