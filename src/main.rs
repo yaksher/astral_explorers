@@ -671,6 +671,10 @@ fn main() -> Result<(), &'static str> {
                         right_click = true;
                         continue;
                     }
+                    if flag == "--rotating-frame" && map {
+                        game.mission().chart.set_rotating_frame(true);
+                        continue;
+                    }
                     if flag == "--focus-node" && map {
                         body_focus = None;
                         node_focus = true;

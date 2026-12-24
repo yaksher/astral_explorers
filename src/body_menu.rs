@@ -308,7 +308,14 @@ mod tests {
             let path = &chart.coast;
             let i = path.data.patches[pass.patch].samples.start;
             assert!((path.points[i] - pass.sample.local()).len() < 1e-6);
-            assert_eq!(path.points[i - 1], path.points[i]);
+            let incoming = path.data.samples[i - 1];
+            let expected = if from == Body::Vale {
+                // The parent arc ends relative to Vale's current center.
+                incoming.local() + Body::Vale.relative_position(to, f.time)
+            } else {
+                pass.sample.local()
+            };
+            assert!((path.points[i - 1] - expected).len() < 1e-6);
             if to == Body::Lune {
                 assert_eq!(pass.impact, Some(path.data.impact.unwrap().time));
                 assert!(ui.texts.iter().any(|t| t.text == "IMPACT"));

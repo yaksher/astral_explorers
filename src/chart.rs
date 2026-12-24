@@ -1,4 +1,4 @@
-//! Perspective chart. Samples and markers use the same camera and reference frame.
+//! Perspective chart. Samples, tangents and markers share the same display transform.
 #[path = "apsis_ui.rs"]
 mod apsis_ui;
 #[path = "body_menu.rs"]
@@ -9,6 +9,8 @@ mod forecast_worker;
 mod map_camera;
 #[path = "map_details.rs"]
 mod map_details;
+#[path = "map_frame.rs"]
+mod map_frame;
 #[path = "map_pass.rs"]
 mod map_pass;
 #[path = "map_track.rs"]
@@ -28,6 +30,7 @@ use astral_explorers::flight::{Body, Flight, Maneuver, Sample, Status, Vec3};
 #[cfg(test)]
 use astral_explorers::flight::{LUNE_ORBIT, LUNE_RADIUS, LUNE_SOI, VALE_RADIUS, lune_pos};
 use map_camera::MapCamera;
+use map_frame::Origin;
 use map_track::{Path, Track};
 use planner::Planner;
 
@@ -74,6 +77,7 @@ pub struct Chart {
     pressed_pin: Option<(Point, map_details::Id)>,
     tags: Tags,
     focus: Focus,
+    rotate_parent: bool,
     body_menu: Option<body_menu::BodyMenu>,
     // A common epoch between recorded states allows exact interpolation
     // even after the history has been thinned or the clock was warped.
@@ -99,6 +103,7 @@ impl Default for Chart {
             pressed_pin: None,
             tags: Tags::default(),
             focus: Focus::Craft,
+            rotate_parent: false,
             body_menu: None,
             flown: Vec::with_capacity(1024),
             spacing: 10.,
@@ -168,6 +173,9 @@ impl Chart {
         }
         self.body_menu = None;
     }
+    pub(crate) fn set_rotating_frame(&mut self, rotating: bool) {
+        self.rotate_parent = rotating;
+    }
     pub(crate) fn focus_node(&mut self) {
         if let Some((index, _)) = self.planner.selected() {
             self.select_focus(Focus::Node(index));
@@ -234,7 +242,7 @@ impl Chart {
             Focus::Node(i) => self.planner.focus(i),
             _ => self.planner.focus(self.planner.selection().1),
         };
-        // Keep the pass in the focused object's own nonrotating frame.
+        // The focused object's primary supplies the map origin and orbital plane.
         let reference = match self.focus {
             Focus::Node(_) => node.map(|s| Focus::Body(s.body)),
             Focus::Target => f.target().map(|t| Focus::Body(t.body)),
@@ -245,6 +253,9 @@ impl Chart {
             Focus::Craft
         });
         let mut frame = Reference::new(f, reference);
+        if self.rotate_parent {
+            frame.origin = frame.origin.rotating();
+        }
         frame.node = node;
         self.coast.layout(frame);
         if let Some(t) = f.target() {
@@ -273,7 +284,7 @@ impl Chart {
             .encounters()
             .chain(self.coast.encounters())
             .find_map(|e| (e.body == e.child).then_some((e.center, e.child.soi())));
-        let closed = self.coast.data.closed;
+        let closed = self.coast.data.closed && frame.origin.stationary(f.body);
         let fit = if first_burn.is_some() {
             &self.planner.track
         } else {
@@ -396,7 +407,7 @@ impl Chart {
         let worlds = map_worlds::Worlds::new(map, frame);
         let disks = worlds.disks();
         let viewport = rect(0., 0., g.w, g.h);
-        worlds.orbits(g, map, frame.time);
+        worlds.orbits(g, map, frame.origin.time);
         if !map.show_paths {
             self.tags.used.clear();
             if let Some(menu) = self.body_menu {
@@ -432,6 +443,7 @@ impl Chart {
             readout: projected.map_or((ORBIT, 0), |p| (p.color, p.patch)),
         };
         let mut last = map.sample(view.ship);
+        let mut anchor = map.origin.anchor(view.ship.body);
         let mut epoch = f.coast_epoch();
         for &(s, previous_epoch) in self.flown.iter().rev() {
             let previous = map.sample(s);
@@ -440,6 +452,15 @@ impl Chart {
                     && last.p.z >= map.near
                     && distance_sq(map.screen(previous.p), map.screen(last.p)) < 2.)
             {
+                continue;
+            }
+            // The two sides of a parent-frame change may be far apart.
+            // Never draw a fictitious chord across the gap in the trail.
+            let previous_anchor = map.origin.anchor(s.body);
+            if anchor != previous_anchor {
+                anchor = previous_anchor;
+                last = previous;
+                epoch = previous_epoch;
                 continue;
             }
             let coasting = epoch.is_some() && epoch == previous_epoch;
@@ -516,6 +537,7 @@ impl Chart {
                 .coast
                 .points
                 .get(i)
+                .filter(|_| self.coast.data.samples[i].body == f.body)
                 .and_then(|&s| map.project(s))
                 .or_else(|| map.project(here + f.direction() * (25. / map.scale)))
                 .unwrap_or(p);
@@ -597,27 +619,8 @@ impl Radius for Sample {
     }
 }
 
-/// All tracks share one nonrotating frame, even when gravity changes.
-/// The origin body stays at its map center at every sample's epoch.
-#[derive(Clone, Copy, PartialEq)]
-struct Origin {
-    body: Body,
-}
-impl Origin {
-    fn position(self, s: Sample) -> Vec3 {
-        s.pos - self.body.position(s.time)
-    }
-    fn velocity(self, s: Sample) -> Vec3 {
-        s.vel - self.body.velocity(s.time)
-    }
-    fn center_at(self, body: Body, time: f64) -> Vec3 {
-        body.relative_position(self.body, time)
-    }
-}
-
 #[derive(Clone, Copy)]
 struct Reference {
-    time: f64,
     origin: Origin,
     entry: Option<(Vec3, f64)>,
     node: Option<Sample>,
@@ -630,14 +633,13 @@ impl Reference {
             _ => f.body,
         };
         Self {
-            time: f.time,
-            origin: Origin { body },
+            origin: Origin::new(body, f.time),
             node: None,
             entry: None,
         }
     }
     fn center(self, body: Body) -> Vec3 {
-        self.origin.center_at(body, self.time)
+        body.relative_position(self.origin.body, self.origin.time)
     }
     fn position(self, s: Sample) -> Vec3 {
         self.origin.position(s)
@@ -751,7 +753,7 @@ impl Tags {
 }
 
 fn map_panel(width: f32) -> Rect {
-    rect(width - 205., 100., 191., 327.)
+    rect(width - 205., 100., 191., 384.)
 }
 
 fn apsis_row(width: f32, i: usize) -> Rect {
@@ -896,12 +898,19 @@ impl Chart {
             self.follow_craft();
             self.camera = MapCamera::default();
         }
+        let mode = if self.rotate_parent {
+            "ROTATING FRAME"
+        } else {
+            "PARENT ORBITS"
+        };
+        if key(g, rect(x, y + 319., 169., 29.), mode, self.rotate_parent) {
+            self.rotate_parent = !self.rotate_parent;
+        }
         // The perspective ruler measures distance in the plane of the pivot.
         let length = scale_length(scale);
         let width = (length * scale) as f32;
         let center = r.cx();
-        let y = r.bottom() + 45.;
-        g.rounded(rect(x, y - 29., 169., 41.), 6., DARK);
+        let y = r.bottom() - 12.;
         for edge in [center - width * 0.5, center + width * 0.5] {
             g.line((edge, y - 5.), (edge, y + 4.), 1.6, WHITE);
         }
@@ -914,7 +923,7 @@ impl Chart {
         let (value, unit) = distance_units(length);
         g.center(
             center,
-            y - 24.,
+            y - 21.,
             13.,
             WHITE,
             MONO,

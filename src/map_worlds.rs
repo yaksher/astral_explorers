@@ -444,6 +444,49 @@ mod tests {
     }
 
     #[test]
+    fn parent_orbit_switch_keeps_the_focused_moon_and_selected_burn() {
+        use crate::ui_scale::UiScale;
+
+        let mut f = Flight::try_new(&Craft::default()).unwrap();
+        f.orbit_test();
+        for scale in [UiScale::MIN, UiScale::MAX] {
+            let mut chart = Chart::default();
+            chart.add_node(Maneuver {
+                time: 150.,
+                prograde: 2.,
+                ..Default::default()
+            });
+            chart.refresh(&f);
+            chart.focus_body(Body::Lune);
+            let selected = chart.selected_node().unwrap();
+            let mut frame = Frame::default();
+            let mut input = test_input();
+            let panel = map_panel(input.width / scale.factor());
+            input.mx = panel.cx() * scale.factor();
+            input.my = (panel.y + 333.) * scale.factor();
+            assert!(!chart.rotate_parent);
+            for (rotating, label) in [(true, "ROTATING FRAME"), (false, "PARENT ORBITS")] {
+                input.pressed = true;
+                input.down = true;
+                chart.draw(&mut Canvas::scaled(&mut frame, &input, scale), &f, false);
+                input.pressed = false;
+                input.down = false;
+                let mut g = Canvas::scaled(&mut frame, &input, scale);
+                chart.draw(&mut g, &f, false);
+                assert!(g.f.texts[..g.text_count].iter().any(|t| t.text == label));
+                assert_eq!(chart.rotate_parent, rotating);
+                assert!(chart.focus == Focus::Body(Body::Lune));
+                assert_eq!(chart.selected_node(), Some(selected));
+                let end = chart.coast.data.samples.last().unwrap();
+                let fixed = end.pos - lune_pos(f.time);
+                let displayed = *chart.coast.points.last().unwrap();
+                assert_eq!((displayed - fixed).len() > 1., rotating);
+                assert!(((displayed + lune_pos(f.time)).len() - end.local_radius()).abs() < 1e-5);
+            }
+        }
+    }
+
+    #[test]
     fn tab_focus_is_independent_of_burn_selection_and_round_trips() {
         let mut f = Flight::try_new(&Craft::default()).unwrap();
         f.orbit_test();

@@ -1,4 +1,4 @@
-//! One cached forecast in the map's shared frame. Adjacent patches keep
+//! One cached forecast in the selected map view. Adjacent patches keep
 //! separate endpoints so interpolation never spans a change of force or impulse.
 use super::*;
 use astral_explorers::flight::Forecast;
@@ -76,10 +76,19 @@ impl Track {
             })
     }
     pub fn layout(&mut self, frame: Reference) {
-        if self.origin == Some(frame.origin) {
+        // A cached forecast can span many frames. Parent centers and orbital
+        // rotation follow the display epoch, even when no new solve is needed.
+        let origin = frame.origin;
+        if let Some(old) = self.origin.replace(origin)
+            && (old == origin
+                || old.body == origin.body
+                    && self.data.patches.iter().all(|p| {
+                        let body = self.data.samples[p.samples.start].body;
+                        !old.time_dependent(body) && !origin.time_dependent(body)
+                    }))
+        {
             return;
         }
-        self.origin = Some(frame.origin);
         self.points.clear();
         self.points
             .extend(self.data.samples.iter().map(|&s| frame.position(s)));
@@ -148,7 +157,7 @@ impl Track {
         for pair in samples[first..].windows(2) {
             arc(pair[0], pair[1], 0.);
         }
-        if self.data.closed && first > 0 && samples[0].body == map.origin.body {
+        if self.data.closed && first > 0 && map.origin.stationary(samples[0].body) {
             // The forecast can be several seconds old. Wrap its elapsed
             // prefix into the next revolution instead of drawing a straight
             // line from the cached endpoint back to the moving ship.
@@ -218,7 +227,9 @@ impl Track {
             // keeping the next segment bright and the distant end legible.
             let first = self.data.samples[patch.samples.start].time;
             let start = first.max(view.ship.time);
-            let stationary = self.data.samples[patch.samples.start].body == map.origin.body;
+            let stationary = map
+                .origin
+                .stationary(self.data.samples[patch.samples.start].body);
             let closed = self.data.closed && stationary;
             let end = self.data.samples[patch.samples.end - 1].time;
             let span = (end - if closed { first } else { start }).max(1e-6);
@@ -359,7 +370,13 @@ mod tests {
                 let i = track.data.patches[event.patch].samples.start;
                 let at = track.data.samples[i].time;
                 assert!((at - 1.).abs() < 0.01);
-                assert_eq!(track.points[i - 1], track.points[i]);
+                if origin == child {
+                    let expected = track.data.samples[i - 1].local() + frame.center(parent);
+                    assert!((track.points[i - 1] - expected).len() < 0.001);
+                    assert!((track.points[i - 1] - track.points[i]).len() > 100.);
+                } else {
+                    assert_eq!(track.points[i - 1], track.points[i]);
+                }
                 let center = child.position(at) - origin.position(at);
                 assert!((center - event.center).len() < 0.001);
                 assert!(((event.crossing - center).len() - child.soi()).abs() < 0.001);
@@ -368,7 +385,7 @@ mod tests {
     }
 
     #[test]
-    fn sphere_crossings_preserve_the_displayed_tangent() {
+    fn connected_frames_preserve_crossing_positions_tangents_and_picks() {
         // Lune overtakes a slower craft. Its velocities relative to Vale
         // and Lune point in opposite directions at both crossings.
         let v = astral_explorers::flight::lune_vel(0.);
@@ -381,52 +398,98 @@ mod tests {
             f.vel = v * 0.5;
             let mut track = Track::default();
             track.forecast(&f, &[]);
-            let frame = Reference::new(&f, Focus::Craft);
-            track.layout(frame);
-            let area = rect(210., 105., 925., 500.);
-            let mut camera = MapCamera::default();
-            camera.set_view(15., 25., 16.);
-            let map = camera.view(area, Focus::Craft, frame, &f, &track.points, false);
-            let viewport = rect(0., 0., 1340., 850.);
-            let mut before = None;
-            let mut after = None;
-            track.trace(&map, viewport, 0, f.sample(), |_, b| before = Some(b));
-            track.trace(&map, viewport, 1, f.sample(), |a, _| {
-                after.get_or_insert(a);
-            });
-            let (a, b) = (before.unwrap(), after.unwrap());
-            assert_eq!(a.t, b.t);
-            assert!((a.p - b.p).len() < 1e-6);
-            assert!(
-                (a.v - b.v).len() < 1e-6,
-                "{body:?} at {} s: {:?} -> {:?}",
-                a.t,
-                a.v,
-                b.v
-            );
+            for origin in [
+                Origin::new(Body::Vale, f.time),
+                Origin::new(Body::Lune, f.time).rotating(),
+            ] {
+                let mut frame = Reference::new(&f, Focus::Craft);
+                frame.origin = origin;
+                track.layout(frame);
+                let area = rect(210., 105., 925., 500.);
+                let mut camera = MapCamera::default();
+                camera.set_view(15., 25., 16.);
+                let map = camera.view(area, Focus::Craft, frame, &f, &track.points, false);
+                let viewport = rect(0., 0., 1340., 850.);
+                let mut before = None;
+                let mut after = None;
+                track.trace(&map, viewport, 0, f.sample(), |_, b| before = Some(b));
+                track.trace(&map, viewport, 1, f.sample(), |a, _| {
+                    after.get_or_insert(a);
+                });
+                let (a, b) = (before.unwrap(), after.unwrap());
+                assert_eq!(a.t, b.t);
+                assert!((a.p - b.p).len() < 1e-6);
+                assert!(
+                    (a.v - b.v).len() < 1e-6,
+                    "{body:?} at {} s: {:?} -> {:?}",
+                    a.t,
+                    a.v,
+                    b.v
+                );
 
-            let event = track.encounters().next().unwrap();
-            assert!(((event.crossing - event.center).len() - LUNE_SOI).abs() < 1e-3);
-            let start = track.data.patches[1].samples.start;
-            let time = b.t + 120.;
-            let s = track.data.samples[start].coast_at(time).unwrap();
-            let expected = s.pos - body.position(time);
-            let mut input = test_input();
-            (input.mx, input.my) = map.project(expected).unwrap();
-            let mut output = Frame::default();
-            let g = Canvas::new(&mut output, &input);
-            let pick = track.pick(&map, &g, &f, 0).unwrap();
-            assert!(pick.distance_sq.sqrt() < 0.08);
-            assert!(
-                (pick.time - time).abs() < 0.1,
-                "{body:?} picked {}",
-                pick.time
-            );
+                let event = track.encounters().next().unwrap();
+                assert!(((event.crossing - event.center).len() - LUNE_SOI).abs() < 1e-3);
+                let start = track.data.patches[1].samples.start;
+                let time = b.t + 120.;
+                let s = track.data.samples[start].coast_at(time).unwrap();
+                let expected = if origin.body == Body::Vale {
+                    s.pos
+                } else {
+                    (s.pos - lune_pos(time))
+                        .rotated(Vec3::Z, std::f64::consts::TAU * time / Body::Lune.period())
+                };
+                let mut input = test_input();
+                (input.mx, input.my) = map.project(expected).unwrap();
+                let mut output = Frame::default();
+                let g = Canvas::new(&mut output, &input);
+                let pick = track.pick(&map, &g, &f, 0).unwrap();
+                assert!(pick.distance_sq.sqrt() < 0.08);
+                assert!(
+                    (pick.time - time).abs() < 0.1,
+                    "{body:?} picked {}",
+                    pick.time
+                );
+            }
         }
     }
 
     #[test]
-    fn planned_lunar_capture_changes_velocity_only_at_the_burn() {
+    fn cached_transfer_follows_the_current_parent_and_switches_without_refitting() {
+        let mut f = Flight::try_new(&Craft::default()).unwrap();
+        f.orbit_test();
+        let mut track = Track::default();
+        track.forecast(
+            &f,
+            &[Maneuver {
+                time: 930.,
+                prograde: 850.,
+                ..Default::default()
+            }],
+        );
+        let index = track.data.patches[2].samples.start;
+        let arrival = track.data.samples[index];
+        assert_eq!(arrival.body, Body::Lune);
+        let mut frame = Reference::new(&f, Focus::Body(Body::Lune));
+        for now in [0., 30.] {
+            frame.origin = Origin::new(Body::Lune, now);
+            track.layout(frame);
+            let parent_end = arrival.pos - lune_pos(now);
+            assert!((track.points[index - 1] - parent_end).len() < 1e-6);
+            assert!((track.points[index] - arrival.local()).len() < 1e-6);
+            assert!((track.points[index] - track.points[index - 1]).len() > 1e6);
+        }
+        let fixed = frame.origin;
+        frame.origin = fixed.rotating();
+        track.layout(frame);
+        assert_eq!(track.points[index - 1], track.points[index]);
+        assert!((track.points[index].len() - LUNE_SOI).abs() < 0.001);
+        frame.origin = fixed;
+        track.layout(frame);
+        assert!((track.points[index - 1] - arrival.pos + lune_pos(30.)).len() < 1e-6);
+    }
+
+    #[test]
+    fn planned_lunar_capture_preserves_the_local_burn_in_both_views() {
         let mut f = Flight::try_new(&Craft::default()).unwrap();
         f.launch();
         f.set_throttle(0.);
@@ -464,7 +527,12 @@ mod tests {
             assert_eq!(track.points[i - 1], track.points[i]);
             let velocity = |j: usize| origin.velocity(track.data.samples[j]);
             let entry = track.data.patches[2].samples.start;
-            assert_eq!(velocity(entry - 1), velocity(entry));
+            let motion = if local {
+                astral_explorers::flight::lune_vel(track.data.samples[entry].time)
+            } else {
+                Vec3::ZERO
+            };
+            assert!((velocity(entry - 1) - velocity(entry) - motion).len() < 1e-6);
             assert!(((velocity(i) - velocity(i - 1)).len() - 230.).abs() < 1e-6);
             assert!(chart.pins.iter().any(|pair| {
                 pair.color == PLAN

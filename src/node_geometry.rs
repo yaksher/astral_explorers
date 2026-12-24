@@ -78,7 +78,9 @@ impl<'a> Marker<'a> {
         let scale = map.view_scale(view.z);
         let unit = (scale / map.scale).clamp(0.78, 1.12) / scale;
         let hub = Ball::new(map, view, unit * if selected { 15. } else { 10. });
-        let mut axes = [state.prograde, state.normal, state.radial].map(|v| map.view_vector(v));
+        // Burn vectors rotate with the plotted node. An impulse has no frame drift.
+        let mut axes = [state.prograde, state.normal, state.radial]
+            .map(|v| map.view_vector(map.origin.direction(v, state.sample.time)));
         if selected {
             spread(view, &mut axes);
         }

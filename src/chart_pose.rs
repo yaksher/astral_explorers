@@ -6,6 +6,7 @@ use crate::view_bytes::{Input, Output};
 const _: () = assert!(Body::ALL.len() <= 251);
 impl Chart {
     pub(crate) fn save_pose(&self, out: &mut Output) {
+        out.byte(u8::from(self.rotate_parent));
         self.camera.save_pose(out);
         self.planner.save_plan(out);
         out.byte(match self.focus {
@@ -30,6 +31,11 @@ impl Chart {
         }
     }
     pub(crate) fn load_pose(input: &mut Input<'_>, now: f64) -> Option<Self> {
+        let rotate_parent = match input.byte()? {
+            0 => false,
+            1 => true,
+            _ => return None,
+        };
         let camera = MapCamera::load_pose(input)?;
         let planner = Planner::load_plan(input)?;
         let focus = match input.byte()? {
@@ -45,6 +51,7 @@ impl Chart {
             camera,
             planner,
             focus,
+            rotate_parent,
             spacing,
             ..Self::default()
         };
@@ -66,5 +73,25 @@ impl Chart {
             ));
         }
         Some(chart)
+    }
+}
+
+#[test]
+fn map_pose_preserves_parent_frame_and_rejects_unknown_modes() {
+    for rotate_parent in [false, true] {
+        let chart = Chart {
+            focus: Focus::Body(Body::Lune),
+            rotate_parent,
+            ..Chart::default()
+        };
+        let mut bytes = Output::default();
+        chart.save_pose(&mut bytes);
+        let mut input = Input(&bytes.0);
+        let restored = Chart::load_pose(&mut input, 0.).unwrap();
+        assert!(input.0.is_empty() && restored.focus == chart.focus);
+        assert_eq!(restored.rotate_parent, rotate_parent);
+
+        bytes.0[0] = 2;
+        assert!(Chart::load_pose(&mut Input(&bytes.0), 0.).is_none());
     }
 }
