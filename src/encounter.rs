@@ -1943,6 +1943,7 @@ fn advance_convex(
         // A short certified chord can land exactly on the previous
         // probe. Reuse only a complete search which would not have
         // stopped on this iteration's separating-plane bound.
+        let tracking = sample.is_some();
         let (pair, gap) = match sample.take() {
             Some((p, g)) if g.lower <= stop => (p, g),
             _ => {
@@ -2012,16 +2013,46 @@ fn advance_convex(
                 // dominate the true closing speed on a sliding face.
                 // Use a shorter chord with error on the scale of the
                 // gap, then apply the same proof to that interval.
-                if iteration >= 20 && step < remaining / 64. {
+                let span = |probe: f64, mid: Gap| {
+                    let rate = (mid.normal - n).len() / probe;
+                    let bound = accel + 2. * rate * speed;
+                    chord_span(start, mid.lower - ROUNDING, bound, probe).unwrap_or(probe)
+                };
+                // Two turning rims can slide past one another a fraction
+                // of a micron apart. Try their local curvature before
+                // paying for dozens of full simplex searches. At twice
+                // sqrt(gap / curvature) the maximum chord error at the
+                // estimated curvature is half the starting gap. Always
+                // check the actual rate and the measured endpoint.
+                if (tracking
+                    || (iteration >= 2 && step < remaining / 32. && gap.upper <= 6. * GRAZE_GAP))
+                    && matches!(
+                        (pair.a.form, pair.b.form),
+                        (Form::Taper { .. }, Form::Taper { .. })
+                    )
+                {
+                    let probe = (4. * start / curvature).sqrt().min(remaining);
+                    if probe > step {
+                        let tested = pose((t + probe).min(end));
+                        let p = tested.vertex(n);
+                        // A jump across a face is a poor seed. A failed
+                        // fit leaves the original sweep unchanged.
+                        if p.w.dot(p.w) < 0.01_f64.powi(2)
+                            && let Some(mid) = tested.rims(n, p)
+                        {
+                            step = step.max(span(probe, mid));
+                            if step == probe {
+                                sample = Some((tested, mid));
+                            }
+                        }
+                    }
+                }
+                if sample.is_none() && iteration >= 20 && step < remaining / 64. {
                     let probe = (start / curvature).sqrt().min(remaining * 0.25);
                     if probe > step * 3. {
                         let tested = pose(t + probe);
                         let mid = tested.gap(Some(n));
-                        let rate = (mid.normal - n).len() / probe;
-                        let bound = accel + 2. * rate * speed;
-                        step = step.max(
-                            chord_span(start, mid.lower - ROUNDING, bound, probe).unwrap_or(probe),
-                        );
+                        step = step.max(span(probe, mid));
                         // The probe and next iteration both start from n.
                         if step == probe {
                             sample = Some((tested, mid));
@@ -2399,6 +2430,33 @@ mod tests {
                 assert!(points.next().is_none());
             }
         }
+    }
+
+    #[test]
+    fn co_rotating_rims_keep_a_real_gap_and_detect_closure() {
+        // The +X extreme of each oblique cylinder is exactly at
+        // sqrt(1/2) m. Turn both bodies and the centre line together.
+        // The distance is therefore 200 nm - approach * t.
+        let a = Piece::tapered(Vec3::ZERO, Vec3::X + Vec3::Y, 1., 0.5, 0.5);
+        let b = Piece::tapered(Vec3::ZERO, Vec3::X + Vec3::Z, 1., 0.5, 0.5);
+        let spin = Vec3::Z * 4.;
+        let cast = |approach: f64| {
+            // Upper bounds include both rims, the centre line and
+            // the small velocity along the rotating normal.
+            articulated(Vec3::ZERO, 0.004, 12., 48., LINK_SKIN, |t| {
+                let x = std::f64::consts::SQRT_2 + 200e-9 - approach * t;
+                (
+                    [a.rotated(spin, t), b.rotated(spin, t)],
+                    Vec3::X.rotated(Vec3::Z, 4. * t) * x,
+                )
+            })
+        };
+        let clear = cast(0.);
+        assert!(matches!(clear, Sweep::Clear), "{clear:?}");
+        let Sweep::Hit(hit) = cast(0.0002) else {
+            panic!("missed the closing rims")
+        };
+        assert!((0.00075..=0.001001).contains(&hit.time), "{hit:?}");
     }
 
     #[test]

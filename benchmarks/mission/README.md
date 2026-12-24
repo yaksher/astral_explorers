@@ -193,6 +193,10 @@ Models 65 and 66 transfer impulse along the moving contact line and follow a par
 
 Models 67 and 68 refine a separating plane when the distance range would stall a near-grazing sweep. The five input streams and 57 recorded contact groups are unchanged. All 80 schedules and 112 restores agreed.
 
+### Sweeping two turning rims
+
+Models 69 and 70 use the curvature of two rims to place a short intermediate probe during a slow sweep. The five recorded command streams and 57 contact groups were unchanged. All 80 schedules and 112 pre-event restores agreed.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through

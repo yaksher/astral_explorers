@@ -980,3 +980,25 @@ At 122 the maximum trial count fell from 230 to 41 and the number of impacts fro
 An experiment that also used edge supports on independently moving shapes changed three additional histories. More later impacts raised their combined median cost by about 92 ms and 318 reached 5.048 ms. The fixed-wall rule retains the original impact and trial counts in those three histories. An independent attempt to truncate debris integration on the first ground impulse still exceeded 12 ms and changed the subsequent contacts. Neither experiment is enabled.
 
 On a separate `--cpu --range 1 894` run with no other benchmark jobs, all 3,576 two-booster histories passed, with 124.545 s total thread CPU. The largest tick was 4.622 ms CPU and 4.622 ms elapsed at release 122, tick 546. The 318 unpowered turn peaked at 3.240 ms CPU. During concurrent build and test work, the same sweep peaked at 4.831 ms CPU and nine histories exceeded 5 ms elapsed. The largest delay was 34.668 ms at 125, tick 889, with 0.110 ms on the physics thread. This measures the headless simulation. Rendering and larger booster counts need their own timing checks.
+
+## Sweeping two turning rims
+
+At release 331 a pair of tilted booster rims counted for most of the CPU cost. A distant endpoint bounded rotation over almost 7 ms. At the start of that sweep the gap was only 147 nm and one safe step was 0.26 µs. A nearer plane costs two extra support points per iteration of the rim fit. It still needs the ordinary distance certificate and a curvature bound over the intervening arc. The fit is optional. Contacts across an edge or between nearly parallel rims can still need the general search.
+
+For each row run `cargo run --release --frozen --example wreck_perf -- --cpu --survey TICK` and select eight boosters, unpowered, straight. Six alternated runs against `c6f6979` on an M3 Max gave these peak thread CPU times in ms. The last column is the worst elapsed tick after the change.
+
+| Release | Median before | Median after | Max after | Elapsed |
+| --- | ---: | ---: | ---: | ---: |
+| 334 | 20.440 | 2.935 | 3.069 | 3.065 |
+| 509 | 17.533 | 3.642 | 4.121 | 4.121 |
+| 331 | 13.496 | 3.589 | 3.699 | 3.698 |
+| 297 | 11.590 | 5.954 | 6.561 | 6.582 |
+| 668 | 6.233 | 3.533 | 3.874 | 3.906 |
+
+The timed sample used a local filter on the example's outer loop, outside each replay. It also included the following histories, listed as release ticks by booster count and controls.
+
+- Powered turn, one booster at 135, two at 85 and 97, four at 66, six at 80 and 373, eight at 105, 117 and 162.
+- Unpowered straight, two at 122, three at 74, six at 173 and eight at 339.
+- Unpowered turn, two at 318 and four at 204.
+
+Total CPU improved in all six pairs. The median sum for 20 histories fell from 3395.0 to 3333.1 ms. A broader shortcut also changed ordinary contacts. It put a two-booster run above 8 ms. This version keeps the old path when the two rims cannot provide matching witnesses. The larger survey still includes expensive ground, building and multi-contact retries.
