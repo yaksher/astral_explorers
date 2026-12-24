@@ -3,6 +3,8 @@
 use super::*;
 #[path = "aero.rs"]
 mod aero;
+#[path = "crush.rs"]
+mod crush;
 use crate::{draw::handle::Perspective, spatial::Camera};
 use astral_explorers::{
     craft::Group,
@@ -21,6 +23,7 @@ pub(super) struct Overlays {
     pub(super) loads: bool,
     pub(super) aero: bool,
     history: History,
+    inspected: Option<(u64, usize)>,
 }
 
 impl Mission {
@@ -52,7 +55,12 @@ impl Instruments {
         let r = switches(g.h, f);
         let height = if self.forces.loads { GRAPH_HEIGHT } else { 0. }
             + if self.forces.aero { aero::HEIGHT } else { 0. };
-        !self.help && (g.over(r) || g.over(rect(0., r.y - height, WIDTH, height)))
+        !self.help
+            && (g.over(r)
+                || g.over(rect(0., r.y - height, WIDTH, height))
+                || self.forces.loads
+                    && !f.part_crush().is_empty()
+                    && g.over(crush::panel(r.y - height)))
     }
 
     pub(in crate::mission) fn draw_forces(
@@ -74,6 +82,7 @@ impl Instruments {
         if g.clicked(loads) || g.hit(b'3') {
             self.forces.loads = !self.forces.loads;
             self.forces.history.0.clear();
+            self.forces.inspected = None;
         }
         // At planet scale, leave the camera's craft locator legible.
         let pixels = f64::from(group.size.height()) * cam.view_scale(cam.view_point(Vec3::ZERO).z);
@@ -89,6 +98,8 @@ impl Instruments {
         if self.forces.loads {
             let panel = rect(-5., r.y - GRAPH_HEIGHT, WIDTH + 5., GRAPH_HEIGHT - 3.);
             self.forces.history.graph(g, view, group, f, panel);
+            let top = panel.y - if self.forces.aero { aero::HEIGHT } else { 0. };
+            self.forces.crush(g, view, group, f, crush::panel(top));
         }
         g.rounded(r, 4., BACK);
         key(g, loads, "LOADS   3", self.forces.loads);
@@ -495,6 +506,39 @@ mod tests {
         let mut input = test_input();
         input.hits[b'3' as usize] = 1;
         assert!(!has(&render(&mut m, input), "JOINT LOADS"));
+    }
+
+    #[test]
+    fn inspect_each_crushed_part_of_the_parked_stack() {
+        let mut editor = Editor::default();
+        editor.replace(astral_explorers::craft::Craft::decode("KSP7 0 AaBaCaDaEaIaFaHa").unwrap());
+        let mut m = Mission::new(&editor).unwrap();
+        m.show_loads();
+        m.show_aero();
+        m.run.sim.broadside_test();
+        assert!(!has(&render(&mut m, test_input()), "NARROWER"));
+        for _ in 0..600 {
+            m.advance(1. / 60.);
+        }
+        m.run.paused = true;
+        let now = m.run.sim.time;
+        let settled = render(&mut m, test_input());
+        assert!(has(&settled, "T-145") && has(&settled, "409 mm"));
+        let next = settled.texts[..settled.active_labels]
+            .iter()
+            .find(|t| t.text == "NEXT")
+            .unwrap();
+        let click = Input {
+            mx: next.x + 4.,
+            my: next.y + 4.,
+            pressed: true,
+            ..test_input()
+        };
+        let fins = render(&mut m, click.clone());
+        assert!(has(&fins, "Atlas") && has(&fins, "2 FOLDED"));
+        let first = render(&mut m, click);
+        assert!(has(&first, "409 mm") && !has(&first, "2 FOLDED"));
+        assert_eq!(m.run.sim.time, now);
     }
 
     #[test]
