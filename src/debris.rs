@@ -1134,6 +1134,14 @@ impl Debris {
         }
         if hit.damaged {
             self.apply_wear(arc.time, arc.world());
+            arc.local.r = arc.local.r
+                + self.hull.support_fold(
+                    patch,
+                    arc,
+                    self.attitude.basis,
+                    self.props.center,
+                    self.gear,
+                );
             self.quiet = 0.;
             return false;
         }

@@ -2,7 +2,7 @@
 //! the lowest actual contact feature, evaluated at that same instant.
 #[path = "ground/buildings.rs"]
 mod buildings;
-pub(super) use buildings::{site_blocks, site_solids};
+pub(super) use buildings::{BuildingPoint, site_blocks, site_solids};
 #[cfg(test)]
 #[path = "ground/facility_tests.rs"]
 mod facility_tests;
@@ -1241,9 +1241,11 @@ impl Flight {
         self.vel = world.v;
         self.coast = None;
         if hit.damaged {
-            // The impulse belongs to the pre-impact shape. Resolve any
-            // newly exposed support on the next tick, with no extra kick.
             self.apply_wear();
+            let center = self.airframe.properties(&self.stages).center;
+            let hull = &mut self.ground.hulls[self.stages.len() - 1];
+            self.pos =
+                self.pos + hull.support_fold(patch, &arc, self.attitude.basis, center, self.gear);
             return;
         }
         self.check_rest(arc, props, dt, Some(&hit));

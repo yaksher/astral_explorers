@@ -57,6 +57,30 @@ impl GroundPatch {
         let r = center - self.offset;
         (r.normalized(), r.len() - self.body.radius())
     }
+
+    fn project(
+        self,
+        pos: Vec3,
+        basis: Basis,
+        gap: f64,
+        buildings: &[super::ground::BuildingPoint],
+    ) -> Vec3 {
+        let mut position = if gap < 0. {
+            pos + (pos - self.offset).normalized() * (1e-9 - gap)
+        } else {
+            pos
+        };
+        // A flat rim can yield several witnesses on the same wall.
+        // Correct only the overlap left by previous projections.
+        for p in buildings {
+            let normal = basis.world(p.normal);
+            let missing = p.penetration - (position - pos).dot(normal);
+            if missing > 0. {
+                position = position + normal * (missing + 1e-9);
+            }
+        }
+        position
+    }
 }
 
 #[derive(Debug, Default)]
@@ -1092,6 +1116,31 @@ impl Hull {
         (gap <= SKIN && time == at && !self.poses.is_empty()).then_some(kind)
     }
 
+    // Folding moves the mass centre within the assembly. A neighbouring
+    // fitting can then lie below the pad even when the struck wall is
+    // separating. Remove that overlap at the fold, without another impulse.
+    pub(super) fn support_fold(
+        &mut self,
+        patch: GroundPatch,
+        arc: &super::Arc,
+        basis: Basis,
+        center: Vec3,
+        gear: Gear,
+    ) -> Vec3 {
+        let Some(approach) = self.fold_center else {
+            return Vec3::ZERO;
+        };
+        let pos = arc.local.r;
+        let gap = self.clearance(patch, pos, basis, center, gear);
+        let walls = self.buildings(arc.body, pos, arc.time, basis, center, gear);
+        let shift = patch.project(pos, basis, gap, &walls) - pos;
+        // The sweep ends on the undented hull. Exclude this change of
+        // reference from the approach chord. The folded pose gets its
+        // own simultaneous-contact check at the same epoch.
+        self.fold_center = Some(approach + basis.local(shift));
+        shift
+    }
+
     pub fn clearance(
         &self,
         patch: GroundPatch,
@@ -1293,20 +1342,7 @@ impl Hull {
             return Contact::default();
         }
         let up = local.r.normalized();
-        let mut position = if gap < 0. {
-            local.r + (local.r - patch.offset).normalized() * (1e-9 - gap)
-        } else {
-            local.r
-        };
-        // A flat rim can yield several witnesses on the same wall.
-        // Correct only the overlap left by previous projections.
-        for p in &buildings {
-            let normal = basis.world(p.normal);
-            let missing = p.penetration - (position - local.r).dot(normal);
-            if missing > 0. {
-                position = position + normal * (missing + 1e-9);
-            }
-        }
+        let position = patch.project(local.r, basis, gap, &buildings);
         let origin = basis.local(position - patch.offset) - props.center;
         let mut motion = Motion {
             mode: field.mode(),

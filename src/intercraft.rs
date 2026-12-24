@@ -3461,34 +3461,52 @@ mod tests {
 
     #[test]
     fn t05_a_tank_folds_at_touchdown() {
-        let tank = Craft::decode("KSP7 0 Ba").unwrap();
-        let mut start = Flight::try_new(&tank).unwrap();
-        start.launch();
-        start.set_throttle(0.);
         let dt = 0.001;
-        let speed = 18.;
-        start.pos = start.pos + Vec3::Y * (dt * speed - start.altitude());
-        start.vel = start.body.surface_velocity(start.pos) - Vec3::Y * speed;
-        let mut end = start.clone();
-        end.time += dt;
-        end.pos = end.pos - Vec3::Y * (speed * dt + 1e-8);
-        end.contact_step(dt, Vec3::ZERO);
+        let impact = |craft: &Craft, speed: f64, angle: f64| {
+            let mut start = Flight::try_new(craft).unwrap();
+            start.launch();
+            start.set_throttle(0.);
+            start.attitude.basis = start.attitude.basis.turn(Vec3::X * angle);
+            start.pos = start.pos + Vec3::Y * (dt * speed - start.altitude());
+            start.vel = start.body.surface_velocity(start.pos) - Vec3::Y * speed;
+            let mut end = start.clone();
+            end.time += dt;
+            end.pos = end.pos - Vec3::Y * (speed * dt + 1e-8);
+            end.contact_step(dt, Vec3::ZERO);
+            let mut w = Workspace::default();
+            w.reset_proxies(&start);
+            w.proxy(0, &start, &end, dt);
+            let swept = w.solids[0].path;
+            let drop = swept.at(dt).center.y - swept.center.y;
+            assert!((drop + speed * dt).abs() < 1e-6, "{drop}");
+            (end, swept.at(dt))
+        };
+
+        let tank = Craft::decode("KSP7 0 Ba").unwrap();
+        let (end, swept) = impact(&tank, 18., 0.);
         assert!(end.part_crush()[0].axial > 0.1);
-        let mut w = Workspace::default();
-        w.reset_proxies(&start);
-        w.proxy(0, &start, &end, dt);
-        let swept = w.solids[0].path;
-        let drop = swept.at(dt).center.y - swept.center.y;
-        assert!((drop + speed * dt).abs() < 1e-6, "{drop}");
         let after = end.collider(0).test_piece(0);
         let tip = |p: Path| p.center.y + p.piece.support(Vec3::Y).y;
         // Centre of mass is continuous. The moving tip jumps only as
         // the shell shortens, by half the new crush depth for a lone tank.
-        let jump = tip(swept.at(dt)) - tip(after);
+        let jump = tip(swept) - tip(after);
         assert!((jump - 0.5 * f64::from(end.part_crush()[0].axial)).abs() < 1e-6);
+        let mut w = Workspace::default();
         w.reset_proxies(&end);
         w.proxy(0, &end, &end, 0.);
         assert_eq!(tip(w.solids[0].path), tip(after));
+
+        // The adapter is as wide as the uncrushed tank. As the tank
+        // caves in sideways the adapter must stay above the ground,
+        // without changing the swept approach to the impact.
+        let mut stack = Craft::empty();
+        for part in [Part::Adapter, Part::Core] {
+            stack.insert(part, stack.stack_len()).unwrap();
+        }
+        let (end, swept) = impact(&stack, 12., std::f64::consts::FRAC_PI_2);
+        assert!(end.part_crush()[1].radial() > 0.05);
+        assert!(end.pos.y - swept.center.y > 0.01);
+        assert!(end.altitude().abs() < 1e-6);
     }
 
     #[test]

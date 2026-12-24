@@ -233,6 +233,10 @@ Models 85 and 86 retain side dents when crumpled tanks separate. The five missio
 
 Models 87 and 88 accept a shallow rim overlap when a converged witness lies inside the opposite solid. The five reference recordings change only in the model word and checksum. All 80 schedules, 112 pre-event restores and 57 contact groups agree.
 
+### Ground clearance immediately after a fold
+
+Models 89 and 90 restore ground and building clearance immediately when a bearing shell folds. Only the model and checksum fields change in the five recordings. All 80 schedules, 112 pre-event restores and 57 contact groups agree.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through
