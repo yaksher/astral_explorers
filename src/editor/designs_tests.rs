@@ -346,3 +346,50 @@ fn catalogue_find_keyboard_shortcut_is_separate_from_snap_and_held_parts() {
         assert!(e.undo.is_empty());
     }
 }
+
+#[test]
+fn double_click_loads_only_the_clicked_saved_craft_row() {
+    in_library("double-load", |e| {
+        let original = e.craft.clone();
+        for i in 10..22 {
+            e.library
+                .save(&format!("Test {i}"), &Craft::empty(), false)
+                .unwrap();
+        }
+        click(e, "Load");
+        let twice = |x, y| {
+            let mut input = Input {
+                mx: x,
+                my: y,
+                pressed: true,
+                ..test_input()
+            };
+            input.hits[DOUBLE_CLICK] = 1;
+            input
+        };
+        // Double-clicking the scrollbar is scrolling, never loading.
+        draw(e, twice(923., 506.));
+        assert!(matches!(e.dialog, Some(Dialog::Browse(_))));
+        assert_eq!(e.craft, original);
+        // The list's narrow left margin is not a craft row.
+        draw(e, twice(411., 320.));
+        assert!(matches!(e.dialog, Some(Dialog::Browse(_))));
+        assert_eq!(e.craft, original);
+        click(e, "Test 16");
+        assert!(matches!(e.dialog, Some(Dialog::Browse(_))));
+        // A stale double-click edge without a pointer press cannot load.
+        let mut input = twice(0., 0.);
+        input.pressed = false;
+        draw(e, input);
+        assert_eq!(e.craft, original);
+        let frame = draw(e, test_input());
+        let row = frame.texts.iter().find(|t| t.text == "Test 19").unwrap();
+        draw(e, twice(row.x + 2., row.y + 4.));
+        assert!(e.dialog.is_none());
+        assert_eq!(e.title.text, "Test 19");
+        assert!(e.craft.is_empty());
+        e.history(true);
+        assert_eq!(e.craft, original);
+        assert_eq!(e.title.text, "Kestrel");
+    });
+}

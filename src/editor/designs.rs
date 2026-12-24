@@ -1,7 +1,7 @@
 //! VAB titles are filenames. Changing a design's title in the bay never
 //! moves a file. Only an explicit rename in the load list does that.
 use super::*;
-use crate::platform::{DOWN, LEFT, RIGHT, SHIFT, UP, measure};
+use crate::platform::{DOUBLE_CLICK, DOWN, LEFT, RIGHT, SHIFT, UP, measure};
 use files::SaveError;
 
 #[derive(Clone)]
@@ -277,7 +277,7 @@ impl Editor {
             }
             Dialog::Browse(mut list) => {
                 let r = window(g, "Load craft", 506.);
-                list.draw(g, r);
+                let double_click = list.draw(g, r);
                 if key(g, button(r, 2), "Cancel", false) {
                     return;
                 }
@@ -287,7 +287,7 @@ impl Editor {
                         self.dialog = Some(Dialog::Edit(Field::new(Purpose::Rename(list), &name)));
                         return;
                     }
-                    if key(g, button(r, 0), "Load", true) || g.hit(13) {
+                    if key(g, button(r, 0), "Load", true) || g.hit(13) || double_click {
                         match self.library.load(name) {
                             Ok(craft) => {
                                 self.replace(craft);
@@ -435,7 +435,7 @@ impl List {
         self.error = None;
     }
 
-    fn draw(&mut self, g: &mut Canvas, r: Rect) {
+    fn draw(&mut self, g: &mut Canvas, r: Rect) -> bool {
         let list = rect(r.x + 20., r.y + 68., r.w - 40., 42. * ROWS as f32);
         well(g, list);
         if self.names.is_empty() {
@@ -448,7 +448,7 @@ impl List {
                 NORMAL,
                 "Use Save or Save As in the assembly bay.",
             );
-            return;
+            return false;
         }
         let step = isize::from(g.i.hits[DOWN] != 0) - isize::from(g.i.hits[UP] != 0);
         if g.i.hits[LEFT] != 0 {
@@ -472,6 +472,7 @@ impl List {
         if self.selected != visible {
             self.select(visible);
         }
+        let mut activate = false;
         for row in 0..ROWS.min(self.names.len()) {
             let i = first + row;
             let slot = rect(
@@ -482,6 +483,7 @@ impl List {
             );
             if g.clicked(slot) {
                 self.select(i);
+                activate = g.i.hits[DOUBLE_CLICK] != 0;
             }
             let selected = i == self.selected;
             if selected || g.over(slot) {
@@ -502,12 +504,20 @@ impl List {
         );
         let (color, hint) = match self.error {
             Some(error) => (AMBER, error),
-            None => (
-                STEEL,
-                "Up/Down: select   Shift: page   Left/Right: ends   Enter: load",
-            ),
+            None => {
+                g.txt(
+                    list.x,
+                    list.bottom() + 5.,
+                    13.,
+                    STEEL,
+                    NORMAL,
+                    "Up/Down: select   Shift: page   Left/Right: ends",
+                );
+                (STEEL, "Double-click or Enter to load the selected craft")
+            }
         };
-        g.txt(list.x, list.bottom() + 12., 13., color, NORMAL, hint);
+        g.txt(list.x, list.bottom() + 22., 13., color, NORMAL, hint);
+        activate
     }
 }
 
