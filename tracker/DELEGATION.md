@@ -1,25 +1,23 @@
 # Tracker tasks by Astra model
 
-**6.2 Astra has 20 Easy assignments.** Two cover the outstanding checks for 04 and 12. The other 18 are independent pieces of the 13 Hard tasks owned by **6.3 Astra**. Each link opens the queue with the scope and acceptance checks.
+**18 of 20 Easy assignments are complete.** Native Vulkan qualification is ready for 6.2 Astra on suitable hardware. The [three-quarter-tick collision response](11.md#off-center-steady-thrust-reversal) needs a 6.3 Astra investigation before 6.2 can finish the last regression. Each link below opens the task queue and its acceptance checks.
 
 ## Easy · 6.2 Astra
 
-For a first parallel batch, start **20-E1**, **23-E1**, **31-E1** and **50-E1**. They cover collision timing, profiling, assembly and LAN setup in separate files. Keep **51-E1** and **51-E2** sequential since both touch the terrain cache tests.
-
 | Task | Assignment |
 |---|---|
-| [04 · Desktop host](04.md#queue) | Native Vulkan qualification on Windows and discrete GPU hardware |
-| [12 · Intercept search and warp](12.md#queue) | Add controlled ships to the T02 warp tests |
+| [04 · Desktop host](04.md#queue) | Next · Native Vulkan qualification on Windows and discrete GPU hardware |
+| [12 · Intercept search and warp](12.md#queue) | Done · Controlled ships in the T02 warp tests |
 
 Find available assignments from the repository root with `git grep -E '^- \*\*Next\*\* · \*\*Easy\*\*' -- 'tracker/*.md'`. Mark the chosen entry **Active** in its task file. If a test exposes a solver or platform bug, preserve the failing case for 6.3. Keep the [validation criteria](../design/validation.md) unchanged.
 
 ## Hard · 6.3 Astra
 
-The middle column lists the Easy assignments split out for 6.2. Completing one closes that queue entry. The parent keeps its current status until its full [exit check](../WORK_PLAN.md) passes.
+The middle column lists the Easy assignments split out for 6.2. All are complete except the blocked 11-E1 probe. Completing one closes that queue entry. The parent keeps its current status until its full [exit check](../WORK_PLAN.md) passes.
 
 | Parent task | Easy · 6.2 Astra | Hard · 6.3 Astra |
 |---|---|---|
-| [11 · Swept collisions](11.md#queue) | `11-E1` Off-center thrust reversal | Bound motion under vibration and changing acceleration. Distinguish brief hits from tangencies. |
+| [11 · Swept collisions](11.md#queue) | Blocked · `11-E1` Off-center thrust reversal | Resolve the change in impulse across subdivisions. Bound motion under vibration and changing acceleration. Distinguish brief hits from tangencies. |
 | [13 · Parts and welds](13.md#queue) | `13-E1` Wind tunnel hinge angles | Keep generated geometry, moving collision shapes, welds and stage clearances consistent. |
 | [14 · Structural failure](14.md#queue) | `14-E1` Recent joint load peak | Track crushing, rupture and momentum through an impact. Evaluate separate equipment limits if needed. |
 | [20 · Contact response](20.md#queue) | `20-E1` Two impacts at step boundaries | Maintain changing contact patches without repeated impulses or missed secondary hits. |
