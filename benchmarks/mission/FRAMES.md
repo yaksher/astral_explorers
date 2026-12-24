@@ -20,9 +20,12 @@ python3 benchmarks/mission/frames.py target/confirm.csv.gz --run "$bin" \
   --case launch --case ascent --case descent --case landing --case map
 ```
 
-Live runs center the two stage separations at ticks 6,824 and 65,892,
-the switch to Lune at 993,144 in both views, and first debris contact
-at 1,286,150. The last 360 frames end at touchdown on tick 1,288,094.
+Live runs center the two stage separations, the switch to Lune in both
+views and the first debris contact on their [checkpoint ticks](checkpoint_images.py).
+When regenerating the tapes, copy those ticks from the [mission replay log](README.md)
+into `CASES`. The driver checks each transition against the live timeline.
+It reads each recording's length to capture the last 360 ticks on Lune
+and all ticks of each orbital encounter.
 The archived runs below used an earlier flight. The driver checks that
 both display modes and every case in one file use the same schedule.
 
@@ -50,7 +53,7 @@ completed tick before measured frame zero. Set `ASTRAL_EXPLORERS_PROFILE`
 to the number of measured frames. The [timeline](../../src/mission_profile.rs)
 replays the prefix before timing, then spends the 30 warmup frames on
 the preceding 30 ticks. Shorter prefixes hold the initial shot for the
-extra warmup frames. This keeps the impacts on ticks 8 and 32 in view.
+extra warmup frames. This keeps both early impacts in view.
 
 Each measured frame advances one recorded 60 Hz control tick, including
 its warp commands, irrespective of the display interval. The step timer

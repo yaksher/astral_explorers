@@ -7,6 +7,13 @@ import os
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
+from checkpoint_images import case_settings, recording_ticks
+
+
+def lunar_window(event):
+    _, tick, _ = case_settings("lune-" + event)
+    return "lune", tick - 180, 360
+
 
 # The starting tick is the last completed step before measured frame 0.
 # Each measured frame advances once, including during long time warp.
@@ -14,26 +21,40 @@ WINDOWS = {
     "launch": ("lune", 0, 360),
     "ascent": ("lune", 2670, 360),
     "atmosphere": ("lune", 17670, 360),
-    "stage1": ("lune", 6824 - 180, 360),
-    "stage2": ("lune", 65892 - 180, 360),
-    "entry": ("lune", 993144 - 180, 360),
-    "descent": ("lune", 1286150 - 180, 360),
-    "landing": ("lune", 1288094 - 360, 360),
-    "map": ("lune", 993144 - 180, 360),
-    "formation": ("formation", 0, 145),
-    "closing": ("closing", 0, 92),
-    "impact": ("impact", 0, 68),
-    "avoid": ("avoid", 0, 234),
+    "stage1": lunar_window("stage1"),
+    "stage2": lunar_window("stage2"),
+    "entry": lunar_window("map"),
+    "descent": lunar_window("descent"),
+    "landing": ("lune", case_settings("lune-end")[1] - 360, 360),
+    "map": lunar_window("map"),
+    **{name: (name, 0, recording_ticks(Path(__file__).with_name(name + ".kmr")))
+       for name in ("formation", "closing", "impact", "avoid")},
 }
-# The two published timing archives used an earlier Kestrel recording.
+# The two published timing archives used earlier recordings.
 # Choose one schedule for the entire input, including both display modes.
 ARCHIVE_STARTS = {
     "stage1": 21322, "stage2": 65538, "entry": 994124,
     "descent": 1287352, "landing": 1288876, "map": 994124,
 }
+ARCHIVE_COUNTS = {"formation": 145, "closing": 92, "impact": 68, "avoid": 234}
 PERIOD = 1000 / 60
 CLOCK = ["tick", "seconds", "body", "status", "stages", "parts", "debris",
          "revision", "contacts", "starts", "patches"]
+
+
+def check_event(case, rows):
+    # Frame zero advances the first tick, so frame 179 reaches the event.
+    i = len(rows) // 2 - 1
+    if case in ("stage1", "stage2"):
+        found = int(rows[i - 1]["stages"]) == int(rows[i]["stages"]) + 1
+    elif case in ("entry", "map"):
+        found = rows[i - 1]["body"] == "Vale" and rows[i]["body"] == "Lune"
+    elif case == "descent":
+        found = rows[i - 1]["contacts"] == "0" and int(rows[i]["starts"]) > 0
+    else:
+        return
+    if not found:
+        raise ValueError(f"{case}: expected event at tick {rows[i]['tick']}")
 
 
 def collect(binary, folder, case, mode):
@@ -63,6 +84,7 @@ def collect(binary, folder, case, mode):
         if not 0 <= float(t["step_ns"]) * 1e-6 <= float(f["callback_ms"]) + 1e-6:
             raise ValueError("Control work must be included in the callback")
         rows.append(dict(case=case, mode=mode, **t) | f)
+    check_event(case, rows)
     return rows, record.read_bytes()
 
 
@@ -125,12 +147,12 @@ def validate(path):
             def bad(field, reason):
                 raise ValueError(f"{case} {mode} frame {index} {field}: {reason}")
             _, start, count = WINDOWS[case]
-            if case in ARCHIVE_STARTS:
+            if case in ARCHIVE_STARTS and start != ARCHIVE_STARTS[case]:
                 if archived is None:
                     archived = row["tick"] == str(ARCHIVE_STARTS[case] + 1)
                 if archived:
                     start = ARCHIVE_STARTS[case]
-            if row["frame"] != str(index) or index >= count:
+            if row["frame"] != str(index) or index >= max(count, ARCHIVE_COUNTS.get(case, 0)):
                 bad("frame", f"expected contiguous frame {index}, got {row['frame']}")
             if row["tick"] != str(start + index + 1):
                 bad("tick", f"expected {start + index + 1}, got {row['tick']}")
@@ -158,6 +180,8 @@ def validate(path):
         raise ValueError("Empty frame archive")
     for case in dict.fromkeys(c for c, _ in scenes):
         _, _, count = WINDOWS[case]
+        if archived:
+            count = ARCHIVE_COUNTS.get(case, count)
         for mode in ("serial", "paced"):
             if len(scenes.get((case, mode), [])) != count:
                 n = len(scenes.get((case, mode), []))

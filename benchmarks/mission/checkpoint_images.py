@@ -8,22 +8,22 @@ from tempfile import TemporaryDirectory
 import zlib
 
 HERE = Path(__file__).resolve().parent
-# The final two lunar checks are relative to the current recorded end,
-# rather than obsolete absolute landing ticks from another model revision.
+# None selects the final tick, negative values count back from it.
+# Refresh the event ticks from mission_replay when recording new flights.
 CASES = {
     "lune-start": ("lune", 0, []),
     "lune-stage1": ("lune", 6824, ["--camera", "chase", "1.4", "--aero"]),
-    "lune-stage2": ("lune", 65892, ["--loads"]),
-    "lune-map": ("lune", 993144, ["--map", "77", "38", "4", "--node", "16600", "1", "2", "3", "--focus-node"]),
-    "lune-descent": ("lune", 1286150, []),
+    "lune-stage2": ("lune", 65832, ["--loads"]),
+    "lune-map": ("lune", 993156, ["--map", "77", "38", "4", "--node", "16600", "1", "2", "3", "--focus-node"]),
+    "lune-descent": ("lune", 1286161, []),
     "lune-before-end": ("lune", -1, ["--camera", "locked", "0.8"]),
-    "lune-end": ("lune", 0, []),  # special-cased to final tick
-    "formation": ("formation", 145, ["--map"]),
-    "closing": ("closing", 31, []),
+    "lune-end": ("lune", None, []),
+    "formation": ("formation", None, ["--map"]),
+    "closing": ("closing", 30, []),
     "impact-start": ("impact", 7, []),
-    "impact-end": ("impact", 68, []),
+    "impact-end": ("impact", None, []),
     "avoid-map": ("avoid", 19, ["--map", "43", "39", "2", "--node", "50", "35", "-8", "4"]),
-    "avoid-end": ("avoid", 234, []),
+    "avoid-end": ("avoid", None, []),
 }
 
 
@@ -44,7 +44,7 @@ def case_settings(name):
     tape, tick, options = CASES[name]
     path = HERE / (tape + ".kmr")
     last = recording_ticks(path)
-    if name == "lune-end":
+    if tick is None:
         tick = last
     elif tick < 0:
         tick = last + tick
