@@ -1,4 +1,4 @@
-//! Irreversible shortening of an axial stack. The rigid impulse has
+//! Irreversible folding of tank walls and exposed ends. The rigid impulse has
 //! already changed bulk motion. Only the high-frequency load passed to
 //! the frame can be attenuated by plastic work here.
 use super::super::Impact;
@@ -6,8 +6,52 @@ use super::{Attitude, Frame, Hull, Shape, Vec3};
 use crate::airframe::{Airframe, Properties};
 use crate::craft::Profile;
 
+/// Permanent shell travel in metres, in physical instance order.
+/// A lateral collapse moves the centre of both tank rings toward the
+/// interior in the local X/Z plane. The far wall stays put.
+#[derive(Clone, Copy, Default, Debug, PartialEq)]
+pub struct PartCrush {
+    pub axial: f32,
+    pub inset: [f32; 2],
+}
+
+impl PartCrush {
+    pub fn radial(self) -> f32 {
+        let [x, z] = self.inset;
+        (x * x + z * z).sqrt()
+    }
+
+    pub(super) fn offset(self, frame: Frame) -> Vec3 {
+        let [x, z] = self.inset;
+        frame.right * f64::from(x) + frame.right.cross(frame.axis) * f64::from(z)
+    }
+}
+
+#[derive(Clone, Copy, Default, Debug)]
+struct Wall {
+    // Keep the first inward normal. Later compression can deepen the
+    // same dent but must never grow a wall through a neighbouring part.
+    inward: [f32; 2],
+    spent: f64,
+}
+
+impl Wall {
+    fn inset(self, frame: Frame) -> [f32; 2] {
+        if self.spent == 0. {
+            return [0.; 2];
+        }
+        let spec = frame.kind.spec();
+        // One fifth of the width at most. The radius loses half the
+        // travel and the centre moves by the other half.
+        let stroke = (0.5 * spec.crush_depth).min(0.2 * spec.width);
+        let amount = stroke * (self.spent * 128.).floor() as f32 / 256.;
+        self.inward.map(|x| amount * x)
+    }
+}
+
 #[derive(Clone, Copy, Default, Debug)]
 struct Fold {
+    wall: Wall,
     spent: f64,
     shift: Vec3,
 }
@@ -26,6 +70,10 @@ impl Crush {
 
     pub(super) fn shift(&self, id: usize) -> Vec3 {
         self.travel.get(id).map_or(Vec3::ZERO, |v| v.shift)
+    }
+
+    fn wall(&self, id: usize) -> Wall {
+        self.travel.get(id).map_or(Wall::default(), |v| v.wall)
     }
 
     fn entry(&mut self, id: usize) -> &mut Fold {
@@ -125,6 +173,13 @@ impl Frame {
             }
     }
 
+    pub(super) fn fold(self, state: &Crush, loss: f64) -> PartCrush {
+        PartCrush {
+            axial: self.depth(state, loss),
+            inset: state.wall(self.id).inset(self),
+        }
+    }
+
     pub(super) fn depth(self, state: &Crush, loss: f64) -> f32 {
         // A single wear event can hit many points on one rim. Keep full
         // precision for work, quantise only the shared visible envelope.
@@ -195,6 +250,35 @@ impl EndLoad {
         }
     }
 
+    fn transverse(hull: &Hull, slot: usize, normal: Vec3, wall: Wall) -> (Self, Wall) {
+        let frame = hull.shape.frames[slot];
+        let pose = hull.pose(slot);
+        let direction = if wall.spent > 0. {
+            wall
+        } else {
+            let x = normal.dot(pose.direction(frame.right));
+            let z = normal.dot(pose.direction(frame.right.cross(frame.axis)));
+            let scale = (x * x + z * z).sqrt().recip();
+            Wall {
+                inward: [(x * scale) as f32, (z * scale) as f32],
+                spent: 0.,
+            }
+        };
+        let [x, z] = direction.inward;
+        let axis = (frame.right * f64::from(x) + frame.right.cross(frame.axis) * f64::from(z))
+            .normalized();
+        (
+            Self {
+                origin: pose.point(frame.center),
+                axis: pose.direction(axis),
+                lip: f64::from(2. * hull.shape.fold(slot).radial() - 0.5 * frame.kind.spec().width),
+                amount: 0.,
+                pulse: Impact::default(),
+            },
+            direction,
+        )
+    }
+
     fn facing(&self, offset: Vec3, normal: Vec3) -> f64 {
         let facing = normal.dot(self.axis);
         if facing < 0.75 || offset.dot(self.axis) > self.lip + 0.02 {
@@ -233,7 +317,10 @@ impl EndLoad {
                 break;
             }
         }
-        let spent = self.amount * scale - left;
+        self.relieved(self.amount * scale - left, scale)
+    }
+
+    fn relieved(&self, spent: f64, scale: f64) -> Option<Impact> {
         if spent <= 0. {
             return None;
         }
@@ -247,8 +334,8 @@ impl EndLoad {
 }
 
 impl Hull {
-    pub(in crate::flight) fn folds(&self) -> &[f32] {
-        &self.shape.depths
+    pub(in crate::flight) fn folds(&self) -> &[PartCrush] {
+        &self.shape.folds
     }
 
     pub(in crate::flight) fn fold_center_since(&self, from: f64) -> Option<Vec3> {
@@ -396,14 +483,32 @@ impl Hull {
         while loaded != 0 {
             let slot = loaded.trailing_zeros() as usize;
             loaded &= loaded - 1;
+            let frame = self.shape.frames[slot];
             let mut load = EndLoad::new(self, slot);
+            let mut side = None;
             for p in self.points.iter().filter(|p| p.part == slot && p.push > 0.) {
                 let (_, normal) = p.damaging_work(before, after);
                 let mid = (before.at(p.arm, p.axis) + after.work_end(p.arm, p.axis)) * 0.5;
                 let work = (-(p.normal * p.push + p.friction).dot(mid)).max(0.);
-                load.add(center + p.arm, p.normal, p.push, normal, work);
+                if frame.tank() && normal > 0. && p.normal.dot(load.axis).abs() < 0.45 {
+                    let (wall, _) = side.get_or_insert_with(|| {
+                        EndLoad::transverse(self, slot, p.normal, state.wall(frame.id))
+                    });
+                    wall.add(center + p.arm, p.normal, p.push, normal, work);
+                } else if frame.exposed {
+                    load.add(center + p.arm, p.normal, p.push, normal, work);
+                }
             }
-            if let Some(used) = load.absorbed(self, slot, scale, state) {
+            let end = load.absorbed(self, slot, scale, state);
+            let dent = side.and_then(|(load, mut wall)| {
+                let capacity = frame.kind.spec().impact;
+                let spent = (load.amount * scale).min((1. - wall.spent) * capacity);
+                let used = load.relieved(spent, scale)?;
+                wall.spent = (wall.spent + spent / capacity).min(1.);
+                state.entry(frame.id).wall = wall;
+                Some(used)
+            });
+            for used in end.into_iter().chain(dent) {
                 changed = true;
                 loads[slot].force = loads[slot].force - used.force;
                 loads[slot].torque = loads[slot].torque - used.torque;
@@ -509,12 +614,16 @@ impl Hull {
             };
             let prior = self.shape.shifts.get(i).copied().unwrap_or_default();
             let shift = trial.proposed.shift(frame.id) - prior;
-            let center = self.pose(i).point(frame.center) + shift + axis * (0.5 * depth);
+            let fold = self.shape.fold(i);
+            let center = self.pose(i).point(frame.center)
+                + shift
+                + axis * (0.5 * depth)
+                + self.pose(i).direction(fold.offset(frame));
             let spec = frame.kind.spec();
             (
                 center,
                 axis,
-                f64::from(spec.width),
+                f64::from(spec.width - 2. * fold.radial()),
                 f64::from(spec.height) - depth,
             )
         });
@@ -542,15 +651,19 @@ impl Hull {
 }
 
 impl Shape {
+    pub(super) fn fold(&self, slot: usize) -> PartCrush {
+        self.folds.get(slot).copied().unwrap_or_default()
+    }
+
     pub(super) fn depth(&self, slot: usize) -> f64 {
-        f64::from(self.depths.get(slot).copied().unwrap_or(0.))
+        f64::from(self.fold(slot).axial)
     }
 
     pub(super) fn shorten(&mut self, state: &Crush, loss: &[f64]) {
-        self.depths.clear();
+        self.folds.clear();
         self.shifts.clear();
-        self.depths
-            .extend(self.frames.iter().map(|f| f.depth(state, loss[f.id])));
+        self.folds
+            .extend(self.frames.iter().map(|f| f.fold(state, loss[f.id])));
         if self.frames.iter().any(|f| state.shift(f.id) != Vec3::ZERO) {
             self.shifts
                 .extend(self.frames.iter().map(|f| state.shift(f.id)));

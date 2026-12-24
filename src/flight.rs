@@ -21,6 +21,7 @@ mod closest;
 pub use closest::{ClosestPass, PassError};
 #[path = "contact.rs"]
 mod contact;
+pub use contact::PartCrush;
 #[cfg(test)]
 #[path = "cutoff_fixture.rs"]
 mod cutoff_fixture;

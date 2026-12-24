@@ -14,6 +14,15 @@ pub(super) struct Face {
     cd: f64,
 }
 impl Face {
+    fn live(self, site: &Site) -> Self {
+        let radius = f64::from(site.radius);
+        if self.radius == radius {
+            self
+        } else {
+            Self::new(self.slot, radius, self.cd)
+        }
+    }
+
     pub fn new(slot: usize, radius: f64, cd: f64) -> Self {
         Self {
             slot,
@@ -86,6 +95,8 @@ impl Seam {
         let Self(a, b) = *self;
         let x = &sites[a.slot];
         let y = &sites[b.slot];
+        let a = a.live(x);
+        let b = b.live(y);
         let delta = (y.center - x.center) + x.axis * x.half + y.axis * y.half;
         let turn = y.axis - x.axis;
         let r = a.radius.min(b.radius);
@@ -258,6 +269,7 @@ pub(super) fn shadow(
         return None;
     }
     let p = &sites[i];
+    let radius = f64::from(p.radius);
     let wind = cross * speed.recip();
     let across = p.axis.cross(wind);
     let slope = along / speed;
@@ -267,8 +279,8 @@ pub(super) fn shadow(
             mask &= mask - 1;
             let delta = sites[j].center - p.center;
             let depth = wind.dot(delta);
-            let other = sides[j];
-            let width = target.radius + other.radius;
+            let other = f64::from(sites[j].radius);
+            let width = radius + other;
             if depth <= 0. || depth >= 3. * width {
                 continue;
             }
@@ -291,7 +303,7 @@ pub(super) fn shadow(
             let opacity = wake * alignment * alignment;
             if opacity > 0. {
                 return Some(wake::Patch {
-                    x: interval(x, other.radius, target.radius),
+                    x: interval(x, other, radius),
                     y: interval(height, sites[j].half, p.half),
                     opacity,
                 });
@@ -304,7 +316,7 @@ pub(super) fn shadow(
         return None;
     }
     Some(Shadow {
-        fraction: (shadow.area / (4. * p.half * target.radius)).min(1.),
+        fraction: (shadow.area / (4. * p.half * radius)).min(1.),
         centroid: (across * shadow.x + p.axis * shadow.y) * shadow.area.recip(),
     })
 }
@@ -366,7 +378,7 @@ mod tests {
         }
         assert_eq!(a.stacks[0].unbounded, 0);
         let offset = a.stacks[0].sites[1].center + Vec3::Y;
-        a.reposition(0, 1, Part::TestTank, offset, Vec3::Y, Vec3::X);
+        a.reposition(0, 1, offset, Vec3::Y, Vec3::X);
         a.refresh_exposure(0);
         assert_eq!(a.stacks[0].unbounded, 0b10);
         let (loads, watts) = sample(&a, Vec3::X);
@@ -432,14 +444,7 @@ mod tests {
             parts[1].x = x;
             parts[1].depth = depth;
             let rebuilt = Airframe::fragment(&parts);
-            changed.reposition(
-                0,
-                1,
-                Part::TestTank,
-                rebuilt.stacks[0].sites[1].center,
-                Vec3::Y,
-                Vec3::X,
-            );
+            changed.reposition(0, 1, rebuilt.stacks[0].sites[1].center, Vec3::Y, Vec3::X);
             changed.refresh_exposure(0);
             // Returning inside the original allowance reuses the table.
             assert_eq!(changed.stacks[0].unbounded, if x == 20. { 0 } else { 2 });
@@ -508,7 +513,6 @@ mod tests {
                 changed.reposition(
                     0,
                     i,
-                    parts[i].part,
                     vector(pose.center()),
                     vector(pose.direction([0., 1., 0.])),
                     vector(pose.direction([1., 0., 0.])),
@@ -600,14 +604,7 @@ mod tests {
             (0., -1., 0.),
             (0., 0., PI),
         ] {
-            a.reposition(
-                0,
-                1,
-                Part::TestTank,
-                original + Vec3::new(x, y, 0.),
-                Vec3::Y,
-                Vec3::X,
-            );
+            a.reposition(0, 1, original + Vec3::new(x, y, 0.), Vec3::Y, Vec3::X);
             a.refresh_exposure(0);
             let p = a.properties(&stages);
             for forward in [true, false] {

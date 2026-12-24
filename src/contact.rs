@@ -16,6 +16,7 @@ use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, TAU};
 
 #[path = "crumple.rs"]
 mod crumple;
+pub use crumple::PartCrush;
 pub(super) use crumple::{Blow, Crush, FoldTrial, HitTarget};
 
 // Include coplanar contacts across a foot, even on the smaller primary.
@@ -219,7 +220,7 @@ pub(super) struct Solid {
 
 #[derive(Debug, Clone)]
 struct Shape {
-    depths: Vec<f32>,
+    folds: Vec<PartCrush>,
     shifts: Vec<Vec3>,
     frames: Vec<Frame>,
     features: Vec<Feature>,
@@ -642,7 +643,7 @@ impl Hull {
         Self {
             damage: vec![0; frames.len()],
             shape: std::sync::Arc::new(Shape {
-                depths: Vec::new(),
+                folds: Vec::new(),
                 shifts: Vec::new(),
                 frames,
                 features,
@@ -808,18 +809,17 @@ impl Hull {
         for (i, f) in self.shape.frames.iter().enumerate() {
             let motion = self.pose(i);
             let axis = motion.direction(f.axis);
-            let depth = if f.tank() { self.shape.depth(i) } else { 0. };
-            if depth > 0. {
-                air.shorten(row, i, f.kind, depth);
+            let mut center = motion.point(f.center);
+            if f.tank() && !self.shape.folds.is_empty() {
+                let fold = self.shape.fold(i);
+                if fold != PartCrush::default() {
+                    air.reshape(row, i, f.kind, fold);
+                    center = center
+                        + axis * (0.5 * f64::from(fold.axial))
+                        + motion.direction(fold.offset(*f));
+                }
             }
-            air.reposition(
-                row,
-                i,
-                f.kind,
-                motion.point(f.center) + axis * (depth * 0.5),
-                axis,
-                motion.direction(f.right),
-            );
+            air.reposition(row, i, center, axis, motion.direction(f.right));
         }
         air.refresh_exposure(row);
     }
@@ -840,8 +840,7 @@ impl Hull {
             let current = percent(loss[frame.id]);
             changed |= current != old;
             failed |= current == 100 && old < 100;
-            folded |= frame.depth(crush, loss[frame.id])
-                != self.shape.depths.get(slot).copied().unwrap_or_default()
+            folded |= frame.fold(crush, loss[frame.id]) != self.shape.fold(slot)
                 || crush.shift(frame.id)
                     != self.shape.shifts.get(slot).copied().unwrap_or_default();
         }
@@ -849,23 +848,34 @@ impl Hull {
             let shape = std::sync::Arc::make_mut(&mut self.shape);
             shape.gear_stop.take();
             let delta = |slot: usize, frame: Frame| {
-                f64::from(frame.depth(crush, loss[frame.id]))
-                    - f64::from(shape.depths.get(slot).copied().unwrap_or_default())
+                let old = shape.folds.get(slot).copied().unwrap_or_default();
+                let new = frame.fold(crush, loss[frame.id]);
+                let depth = f64::from(new.axial) - f64::from(old.axial);
+                let side = (old.inset != new.inset).then(|| {
+                    (
+                        new.offset(frame) - old.offset(frame),
+                        f64::from(frame.kind.spec().width * 0.5 - new.radial()),
+                    )
+                });
+                (depth, side)
             };
             shape.solids.retain_mut(|solid| {
                 let frame = shape.frames[solid.slot];
                 if folded && (solid.bell || frame.tank()) {
-                    let amount = delta(solid.slot, frame);
+                    let (amount, side) = delta(solid.slot, frame);
                     if amount > 0. {
                         solid.piece.crush_base(amount);
-                        if frame.tank() {
-                            let cell = shape
-                                .cells
-                                .iter_mut()
-                                .find(|(i, _)| *i == solid.slot)
-                                .unwrap();
-                            cell.1 = Cell::new(solid.piece).unwrap();
-                        }
+                    }
+                    if let Some((shift, radius)) = side {
+                        solid.piece.narrow(shift, radius);
+                    }
+                    if frame.tank() && (amount > 0. || side.is_some()) {
+                        let cell = shape
+                            .cells
+                            .iter_mut()
+                            .find(|(i, _)| *i == solid.slot)
+                            .unwrap();
+                        cell.1 = Cell::new(solid.piece).unwrap();
                     }
                 }
                 if self.damage[solid.slot] < 100 && loss[frame.id] >= 1. {
@@ -880,8 +890,15 @@ impl Hull {
             });
             shape.features.retain_mut(|site| {
                 let frame = shape.frames[site.part];
-                if folded && site.base {
-                    site.at = site.at + frame.axis * delta(site.part, frame);
+                if folded && (site.base || frame.tank()) {
+                    let (depth, side) = delta(site.part, frame);
+                    if site.base {
+                        site.at = site.at + frame.axis * depth;
+                    }
+                    if let Some((shift, radius)) = side {
+                        site.at = site.at + shift;
+                        site.radius = radius;
+                    }
                 }
                 if self.damage[site.part] < 100 && loss[frame.id] >= 1. {
                     if site.gear.is_some() {
@@ -1465,7 +1482,7 @@ impl Hull {
                 pulse.joules += (-impulse.dot(mid)).max(0.) * scale;
             }
             let damage = &mut loss[frame.id];
-            if point.push > 0. && (*damage < 1. || frame.exposed) {
+            if point.push > 0. && (*damage < 1. || frame.exposed || frame.tank()) {
                 let (work, normal) = point.damaging_work(&before, &motion);
                 if work > 0. && scale > 0. {
                     let work = self.rated_work(
@@ -1476,7 +1493,7 @@ impl Hull {
                     );
                     *damage = (*damage + work * scale / frame.kind.spec().impact).min(1.);
                     result.damaged |= percent(*damage) != self.damage[point.part];
-                    if normal > 0. && frame.exposed && frame.shell() {
+                    if normal > 0. && frame.shell() {
                         loaded |= 1_u64 << point.part;
                     }
                 }

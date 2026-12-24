@@ -10,7 +10,7 @@ before a load completes cancels that request.
 Loading restores the fleet and any walk or spacewalk in progress.
 **Revert to Start** retries from the loaded state. **Revert to VAB**
 leaves the current bay design and the previously parked world intact.
-The manual flight slot lives in `~/Library/Application Support/Astral Explorers/Flight/v7/model83`.
+The manual flight slot lives in `~/Library/Application Support/Astral Explorers/Flight/v8/model85`.
 
 Close turning rims can advance along short, verified arcs. This build uses separate
 flight and world directories for the new physics models. Older saves
@@ -19,7 +19,7 @@ remain in their original directories and cannot be loaded by this build.
 ## Solo world
 
 **Return to Space Center** publishes the current suspended fleet in
-`~/Library/Application Support/Astral Explorers/World/model83`. The game restores
+`~/Library/Application Support/Astral Explorers/World/model85`. The game restores
 this world on startup. A new launch or pilot change runs on a copy.
 Returning to the center commits the copy, including changes to other
 ships. A deletion or cull in the tracking station commits immediately
@@ -51,8 +51,8 @@ and replaces the entire mission together at a frame boundary.
   craft and debris with the original writer. It includes SI samples,
   attitude, angular momentum, coast epochs, topology, last collision
   and collision count, control state, mass, per-part stores, damage,
-  gear, loads and terrain. KFS v7 includes the permanent crush depth of
-  each folded part. It also checks the dynamics, parts and
+  gear, loads and terrain. KFS v8 checks axial shortening and both local components of
+  each tank wall offset. It also checks the dynamics, parts and
   stores of other vessels and the release epoch of each debris body. While a pilot is outside, the check includes
   the EVA motion, boot position and velocity, facing, stride, thrust,
   suit mass and suit dynamics in an `EVA` block before the terrain.
@@ -71,10 +71,10 @@ the boundary and decodes the display. A fresh process replays from the
 start and can report progress every 64 control ticks. Cold load time
 therefore depends on flight duration and complexity.
 
-## KFS v7 layout and limits
+## KFS v8 layout and limits
 
 A [KMS v1 slot](../../src/checkpoint.rs) wraps the three bytes `KFS` and
-version byte 7, followed by three length-prefixed blobs in the order
+version byte 8, followed by three length-prefixed blobs in the order
 above. The lengths are little-endian u32. KMR is bounded at 64 MiB and
 24 hours of 60 Hz control ticks. The checked state can occupy at most
 1 MiB. The display can occupy 256 KiB with up to 1,024 trail samples

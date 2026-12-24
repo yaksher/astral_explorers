@@ -166,6 +166,7 @@ struct Site {
     aft: f64,
     side: f64,
     transfer: f64,
+    radius: f32,
     gear: bool,
     canopy: f64,
     thrust_share: f64,
@@ -298,6 +299,7 @@ impl Airframe {
                     aft: BASE_DRAG * disk,
                     side: spec.side_cd * height * radius * 2.,
                     transfer: 0.021 / radius.sqrt(),
+                    radius: spec.width * 0.5,
                     gear,
                     canopy: 0.,
                     thrust_share: 0.,
@@ -340,12 +342,25 @@ impl Airframe {
     /// A tank retains its contents unless breached. Use the folded length
     /// for mass distribution and projected area. Baked wake search bounds
     /// use the longer, intact envelope and remain conservative.
-    pub(crate) fn shorten(&mut self, row: usize, i: usize, kind: crate::craft::Part, depth: f64) {
+    pub(crate) fn reshape(
+        &mut self,
+        row: usize,
+        i: usize,
+        kind: crate::craft::Part,
+        fold: crate::flight::PartCrush,
+    ) {
         let site = &mut self.stacks[row].sites[i];
         let spec = kind.spec();
-        let length = f64::from(spec.height) - depth;
+        let length = f64::from(spec.height) - f64::from(fold.axial);
         site.half = 0.5 * length;
-        site.side = spec.side_cd * length * f64::from(spec.width);
+        site.radius = 0.5 * spec.width - fold.radial();
+        let r = f64::from(site.radius);
+        if fold.inset != [0.; 2] {
+            site.fore = PI * r * r * spec.face_cd;
+            site.aft = BASE_DRAG * PI * r * r;
+            site.transfer = 0.021 / r.sqrt();
+        }
+        site.side = spec.side_cd * length * (2. * r);
     }
 
     /// Update the full moving pose before refreshing either side of a
@@ -354,17 +369,15 @@ impl Airframe {
         &mut self,
         row: usize,
         i: usize,
-        kind: crate::craft::Part,
         center: Vec3,
         axis: Vec3,
         right: Vec3,
     ) {
         let stack = &mut self.stacks[row];
-        let spec = kind.spec();
         let site = &mut stack.sites[i];
         let height = 2. * site.half;
         let axis = axis.normalized();
-        site.tensor = site_tensor(center, axis, f64::from(spec.width), height);
+        site.tensor = site_tensor(center, axis, 2. * f64::from(site.radius), height);
         site.center = center;
         site.axis = axis;
         if let Some(side) = stack.sides.get(i) {

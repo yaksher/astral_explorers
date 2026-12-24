@@ -225,6 +225,10 @@ Models 81 and 82 allow parallel shell ends to share a collapse stroke and distin
 
 Models 83 and 84 probe shorter intervals between close turning pieces before retrying the fleet. All five input streams and 57 contact groups matched over 80 schedules and 112 pre-event restores.
 
+### Tank walls on the ground
+
+Models 85 and 86 retain side dents when crumpled tanks separate. The five mission input streams and 57 contact groups matched over 80 schedules and 112 restores. KFS v8 includes both transverse offsets.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through

@@ -418,7 +418,7 @@ impl Debris {
     pub fn part_poses(&self) -> &[PartPose] {
         self.hull.poses()
     }
-    pub fn crush_depths(&self) -> &[f32] {
+    pub fn part_crush(&self) -> &[PartCrush] {
         self.hull.folds()
     }
     pub fn impact_damage(&self) -> &[u8] {

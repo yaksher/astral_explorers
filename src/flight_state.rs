@@ -1,9 +1,9 @@
-//! KFS v7 checks the replayed boundary against the original writer.
+//! KFS v8 checks the replayed boundary against the original writer.
 //! A mismatch rejects the whole restore. No value here is injected into
 //! the simulation. Hidden state (including solver history) comes from KMR.
 use crate::view_bytes::Output;
 use astral_explorers::{
-    flight::{Gear, PartHeat, PartPose, Sample, Stress, Vec3},
+    flight::{Gear, PartCrush, PartHeat, PartPose, Sample, Stress, Vec3},
     pilot::{Computer, Run, Warp},
 };
 
@@ -30,7 +30,7 @@ fn frame(
     work: f64,
     stress: Option<Stress>,
     poses: &[PartPose],
-    (damage, folds): (&[u8], &[f32]),
+    (damage, folds): (&[u8], &[PartCrush]),
 ) {
     out.number(mass);
     out.number(work);
@@ -78,8 +78,11 @@ fn frame(
     out.count(damage.len());
     out.0.extend(damage);
     out.count(folds.len());
-    for &metres in folds {
-        out.number(f64::from(metres));
+    for fold in folds {
+        out.number(f64::from(fold.axial));
+        for x in fold.inset {
+            out.number(f64::from(x));
+        }
     }
 }
 
@@ -192,7 +195,7 @@ pub(super) fn observed(run: &Run) -> Vec<u8> {
         f.pending_work(),
         Some(f.stress),
         f.part_poses(),
-        (f.impact_damage(), f.crush_depths()),
+        (f.impact_damage(), f.part_crush()),
     );
     let active = &f.display_group().instances;
     out.count(active.len());
@@ -237,7 +240,7 @@ pub(super) fn observed(run: &Run) -> Vec<u8> {
             ship.pending_work(),
             Some(ship.stress),
             ship.part_poses(),
-            (ship.impact_damage(), ship.crush_depths()),
+            (ship.impact_damage(), ship.part_crush()),
         );
         let parts = &ship.display_group().instances;
         out.count(parts.len());
@@ -275,7 +278,7 @@ pub(super) fn observed(run: &Run) -> Vec<u8> {
             d.pending_work(),
             d.stress(),
             d.part_poses(),
-            (d.impact_damage(), d.crush_depths()),
+            (d.impact_damage(), d.part_crush()),
         );
         out.count(d.instances().len());
         for (i, p) in d.instances().iter().enumerate() {

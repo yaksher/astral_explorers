@@ -7,7 +7,7 @@ use crate::{
 };
 use astral_explorers::{
     craft::{Group, Instance, MAX_PARTS, StackSize},
-    flight::{self, Body, Debris, Flight, Gear, Status, Vec3},
+    flight::{self, Body, Debris, Flight, Gear, PartCrush, Status, Vec3},
 };
 use std::f32::consts::TAU;
 #[path = "canopy.rs"]
@@ -33,7 +33,7 @@ pub use astral_explorers::render::Draw as DebrisDraw;
 struct DebrisMesh {
     instances: Vec<Instance>,
     damage: Vec<u8>,
-    folds: Vec<f32>,
+    folds: Vec<PartCrush>,
     exhaust: Vec<Plume>,
     first: u32,
     count: u32,
@@ -53,7 +53,7 @@ impl DebrisMesh {
     fn matches(&self, d: &Debris) -> bool {
         self.instances == d.instances()
             && self.damage == d.impact_damage()
-            && self.folds == d.crush_depths()
+            && self.folds == d.part_crush()
             && (self.exhaust.is_empty() || self.exhaust.iter().copied().eq(Self::plumes(d)))
     }
 }
@@ -105,7 +105,7 @@ pub struct Model {
     pub revision: u64,
     instances: Vec<Instance>,
     damage: Vec<u8>,
-    folds: Vec<f32>,
+    folds: Vec<PartCrush>,
     outputs: Vec<Plume>,
     pick_count: usize,
     configuration: Configuration,
@@ -175,7 +175,7 @@ impl Model {
         instances: &[Instance],
         configuration: Configuration,
         damage: &[u8],
-        folds: &[f32],
+        folds: &[PartCrush],
         outputs: &[Plume],
         debris: impl IntoIterator<Item = &'a Debris, IntoIter: Clone>,
     ) {
@@ -261,7 +261,7 @@ impl Model {
             cached.damage.clear();
             cached.damage.extend_from_slice(d.impact_damage());
             cached.folds.clear();
-            cached.folds.extend_from_slice(d.crush_depths());
+            cached.folds.extend_from_slice(d.part_crush());
             cached.exhaust.clear();
             if d.instances().iter().any(|v| v.firing) {
                 cached.exhaust.extend(DebrisMesh::plumes(d));
@@ -271,7 +271,7 @@ impl Model {
                 &mut self.mesh,
                 d.instances(),
                 d.impact_damage(),
-                d.crush_depths(),
+                d.part_crush(),
                 &cached.exhaust,
             );
             cached.count = self.mesh.indices.len() as u32 - cached.first;
@@ -318,7 +318,7 @@ impl Model {
                 cockpit: f.pilot_slot(),
             },
             f.impact_damage(),
-            f.crush_depths(),
+            f.part_crush(),
             &outputs[..count],
             f.debris().iter().chain(&peers),
         );

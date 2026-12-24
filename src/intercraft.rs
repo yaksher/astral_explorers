@@ -3473,7 +3473,7 @@ mod tests {
         end.time += dt;
         end.pos = end.pos - Vec3::Y * (speed * dt + 1e-8);
         end.contact_step(dt, Vec3::ZERO);
-        assert!(end.crush_depths()[0] > 0.1);
+        assert!(end.part_crush()[0].axial > 0.1);
         let mut w = Workspace::default();
         w.reset_proxies(&start);
         w.proxy(0, &start, &end, dt);
@@ -3485,7 +3485,7 @@ mod tests {
         // Centre of mass is continuous. The moving tip jumps only as
         // the shell shortens, by half the new crush depth for a lone tank.
         let jump = tip(swept.at(dt)) - tip(after);
-        assert!((jump - 0.5 * f64::from(end.crush_depths()[0])).abs() < 1e-6);
+        assert!((jump - 0.5 * f64::from(end.part_crush()[0].axial)).abs() < 1e-6);
         w.reset_proxies(&end);
         w.proxy(0, &end, &end, 0.);
         assert_eq!(tip(w.solids[0].path), tip(after));
@@ -3561,9 +3561,10 @@ mod tests {
                 }
             }
             let (at, speed) = first.expect("missing rebound");
-            // The floor is reached at about 1.25 ms. The 4.5 mm gap
-            // then closes at roughly 19.5 m/s.
-            assert!((0.00147..0.00149).contains(&at) && (19.4..19.6).contains(&speed));
+            // At 1.25 ms the dry tank has lost 36/128 of its 475 mm
+            // side stroke. About its mass centre, its radius decreases
+            // by 66.8 mm. This and the 4.5 mm gap close at 19.5 m/s.
+            assert!((0.004895..0.004915).contains(&at) && (19.4..19.6).contains(&speed));
             let (t, v) = *reference.get_or_insert((at, speed));
             assert!((at - t).abs() < 1e-6 && (speed - v).abs() < 1e-5);
         }
@@ -3578,7 +3579,8 @@ mod tests {
         f.step_to(CONTROL_DT);
         assert!(f.time == CONTROL_DT && !f.encounters.limited);
         let hit = f.collision_starts().first().expect("missing rebound");
-        assert!((0.000102..0.000103).contains(&hit.time));
+        // The same radius change leaves 68.8 mm to close here.
+        assert!((0.003528..0.003529).contains(&hit.time));
         assert!((19.4..19.6).contains(&hit.closing_speed));
     }
 
@@ -3746,9 +3748,10 @@ mod tests {
             let (q, k, after) = conserved(&f, ship.pos);
             assert!((p - q).len() < 1e-6 && (l - k).len() < 1e-5);
             assert!((e - after - event.dissipated).abs() < 1e-3);
-            let depth = f.crush_depths()[0];
+            let fold = f.part_crush()[0];
+            let depth = fold.axial;
             assert!(depth > 0.05 && depth <= spec.crush_depth);
-            assert_eq!(f.debris[0].crush_depths(), [depth]);
+            assert_eq!(f.debris[0].part_crush(), [fold]);
             let shorten = free.collider(0).reach(up * -1.) - f.collider(0).reach(up * -1.);
             assert!((shorten - 0.5 * f64::from(depth)).abs() < 1e-6);
             if offset == 0. {
@@ -3764,8 +3767,8 @@ mod tests {
                 assert!(f.pending_work() > spec.impact);
             }
             f.step(CONTROL_DT);
-            assert_eq!(f.crush_depths(), [depth]);
-            assert_eq!(f.debris[0].crush_depths(), [depth]);
+            assert_eq!(f.part_crush(), [fold]);
+            assert_eq!(f.debris[0].part_crush(), [fold]);
         }
     }
 
@@ -3791,7 +3794,7 @@ mod tests {
         assert_eq!(f.impact_damage(), [100]);
         assert_eq!(f.debris[0].impact_damage(), [0, 100]);
         // This strike is across the side walls, away from both lips.
-        assert!(f.crush_depths().is_empty() && f.debris[0].crush_depths().is_empty());
+        assert!(f.part_crush().is_empty() && f.debris[0].part_crush().is_empty());
         f.step(CONTROL_DT);
         assert!(f.time > event.time && f.debris[0].time == f.time);
     }

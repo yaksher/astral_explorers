@@ -220,6 +220,18 @@ impl Piece {
         half.z *= scale;
     }
 
+    // A crushed tank uses an inset circular section shared with its
+    // ground rings. The half-length and both socket stations stay fixed.
+    pub(crate) fn narrow(&mut self, shift: Vec3, radius: f64) {
+        let Form::Taper { base, top, .. } = &mut self.form else {
+            unreachable!("tank wall is a circular extrusion")
+        };
+        debug_assert!(radius > 0. && radius <= *base && *base == *top);
+        *base = radius;
+        *top = radius;
+        self.offset = self.offset + shift;
+    }
+
     /// The engine skirt folds up from the bottom, leaving its mount fixed.
     pub(crate) fn crush_base(&mut self, depth: f64) {
         let Form::Taper { axis, half, .. } = &mut self.form else {

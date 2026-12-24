@@ -1,5 +1,6 @@
 //! Retained, local-space vehicle mesh. All dimensions are in metres.
 use astral_explorers::craft::{Instance, Profile};
+use astral_explorers::flight::PartCrush;
 use astral_explorers::flight::gear::{FOLDED_DEPTH, FOLDED_RADIUS, HINGE_DEPTH, HINGE_RADIUS};
 use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, PI, TAU};
 #[path = "imported_mesh.rs"]
@@ -345,7 +346,60 @@ impl Builder<'_> {
         }
     }
 
-    fn tank(&mut self, r: f32, h: f32, banded: bool, crush: f32) {
+    // The rigid contact envelope goes through both collars. Dent the
+    // intervening skin inward only, keeping the shaded creases local
+    // to the struck side. Match the untouched rings at both ends.
+    fn dented_wall(&mut self, top: f32, bottom: f32, r: f32, inward: [f32; 2], depth: f32) {
+        let layers = 6;
+        let sides = self.sides;
+        let point = |i: u32, j: u32| {
+            let angle = TAU * i as f32 / sides as f32;
+            let (x, z) = angle.sin_cos();
+            let facing = (0.55 - 0.6 * (x * inward[0] + z * inward[1])).clamp(0., 1.);
+            let t = j as f32 / layers as f32;
+            let mut d = top + (bottom - top) * t;
+            let mut radius = r;
+            if j != 0 && j != layers {
+                let (k, l) = (angle * 5. + j as f32 * 1.73).sin_cos();
+                let pinch = if j % 2 == 1 {
+                    0.72 + 0.28 * k
+                } else {
+                    0.12 * (1. + l)
+                };
+                radius -= depth * pinch * facing * facing;
+                d += (bottom - top) * 0.045 * l * facing;
+            }
+            ([x * radius, -d, z * radius], facing)
+        };
+        for i in 0..self.sides {
+            let (mut a, facing) = point(i, 0);
+            let mut b = point(i + 1, 0).0;
+            for j in 1..=layers {
+                let c = point(i, j).0;
+                let d = point(i + 1, j).0;
+                let paint = if j % 2 == 1 { PANEL } else { HULL };
+                let color = crate::draw::mix(HULL, paint, facing);
+                self.face([a, c, d, b], color);
+                a = c;
+                b = d;
+            }
+        }
+    }
+
+    fn tank(&mut self, r: f32, h: f32, banded: bool, fold: PartCrush) {
+        let crush = fold.axial;
+        let inset = fold.radial();
+        self.origin = [fold.inset[0], 0., fold.inset[1]];
+        let r = r - inset;
+        let inward = if inset > 0. {
+            fold.inset.map(|x| x / inset)
+        } else {
+            [0.; 2]
+        };
+        let hit = |a: f32| {
+            let (s, c) = a.sin_cos();
+            inset > 0. && s * inward[0] + c * inward[1] < 0.55
+        };
         // Compress end fittings on short tanks so the two collars never cross.
         let (height, collar, base, mark, size) = if banded {
             (5.8, 1.15, 1.16, 2.45, 1.18)
@@ -364,8 +418,18 @@ impl Builder<'_> {
             (0.30 * k, r, GOLD),
             (shoulder, r, INK),
             (shoulder + 0.095 * k, r, HULL),
-            (plain, r, 0),
         ]);
+        if inset > 0. {
+            self.dented_wall(
+                shoulder + 0.095 * k,
+                plain,
+                r,
+                inward,
+                (1.2 * inset).min(0.25 * r),
+            );
+        } else {
+            self.band(shoulder + 0.095 * k, plain, r, HULL);
+        }
         if plain < foot {
             self.folds((plain, r), (foot, r), crush, PANEL, STEEL);
         }
@@ -380,24 +444,33 @@ impl Builder<'_> {
         ]);
         for i in 0..16 {
             let a = i as f32 * TAU / 16.;
-            self.paint(a, r + 0.008, shoulder + 0.095 * k, plain, 0.009, PANEL);
+            if !hit(a) {
+                self.paint(a, r + 0.008, shoulder + 0.095 * k, plain, 0.009, PANEL);
+            }
             if banded && i % 2 == 0 {
                 self.paint(a + PI / 16., r + 0.011, foot, h - 0.34 * k, PI / 8., INK);
             }
             self.block(a, h - 0.135 * k, r, [0.10, 0.16 * k, 0.05], STEEL);
         }
         for d in [shoulder + 0.30 * k, plain - 0.22 * k] {
-            self.band(d, d + 0.025 * k, r + 0.005, STEEL);
+            if inset <= 0. {
+                self.band(d, d + 0.025 * k, r + 0.005, STEEL);
+            }
         }
         for a in [0., PI] {
-            if k * (mark + size) < plain {
+            if k * (mark + size) < plain && !hit(a) {
                 self.pennant(a, r, k * mark, (k * size).min(r));
             }
-            for j in 0..4 {
-                let d = plain - (0.65 - j as f32 * 0.085) * k;
-                self.paint(a + 0.61, r + 0.01, d, d + 0.042 * k, 0.23, IRON);
+            if !hit(a + 0.61) {
+                for j in 0..4 {
+                    let d = plain - (0.65 - j as f32 * 0.085) * k;
+                    self.paint(a + 0.61, r + 0.01, d, d + 0.042 * k, 0.23, IRON);
+                }
             }
             let a = a - 0.96;
+            if hit(a) {
+                continue;
+            }
             self.tube(
                 at(a, 0.44 * k, r + 0.04),
                 at(a, h - 0.38 * k, r + 0.04),
@@ -777,7 +850,7 @@ pub fn build(
     instances: &[Instance],
     deployed: bool,
     damage: &[u8],
-    folds: &[f32],
+    folds: &[PartCrush],
     cockpit: Option<usize>,
 ) {
     out.vertices.clear();
@@ -791,7 +864,7 @@ pub fn append_debris(
     out: &mut Mesh,
     instances: &[Instance],
     damage: &[u8],
-    folds: &[f32],
+    folds: &[PartCrush],
     exhaust: &[Plume],
 ) {
     debug_assert!(!out.vertices.is_empty());
@@ -801,7 +874,7 @@ pub fn append_debris(
     }
 }
 
-pub fn exhaust(out: &mut Mesh, instances: &[Instance], outputs: &[Plume], folds: &[f32]) {
+pub fn exhaust(out: &mut Mesh, instances: &[Instance], outputs: &[Plume], folds: &[PartCrush]) {
     debug_assert_eq!(instances.len(), outputs.len());
     out.vertices.clear();
     out.indices.clear();
@@ -897,7 +970,7 @@ fn generate(
     deployed: bool,
     outputs: Option<&[Plume]>,
     damage: &[u8],
-    folds: &[f32],
+    folds: &[PartCrush],
     cockpit: Option<usize>,
 ) {
     let plume = outputs.is_some();
@@ -949,10 +1022,11 @@ fn generate(
         let spec = part.spec();
         let r = spec.width * 0.5;
         let h = spec.height;
+        let fold = folds.get(slot).copied().unwrap_or_default();
         let crush = if destroyed && instance.exposed && spec.thrust > 0. {
             part.crush_depth()
         } else {
-            folds.get(slot).copied().unwrap_or_default()
+            fold.axial
         };
         let rim = h - crush;
         match spec.profile {
@@ -1022,7 +1096,7 @@ fn generate(
             Profile::Engine { .. } => b.shroud(r, h),
             Profile::Pod => b.capsule(cockpit == Some(slot)),
             Profile::Legs => b.legs(deployed, destroyed),
-            Profile::Tank { banded } => b.tank(r, rim, banded, crush),
+            Profile::Tank { banded } => b.tank(r, rim, banded, fold),
             Profile::Separator => b.stack_decoupler(r, h),
             Profile::Adapter { top_width } => b.adapter(top_width * 0.5, r, h),
             Profile::Rail if spec.ejection_energy > 0. => {
@@ -1217,7 +1291,7 @@ mod tests {
                 part: 0,
                 sides: 48,
             }
-            .tank(1., 2., banded, 0.);
+            .tank(1., 2., banded, PartCrush::default());
             assert!(!mesh.indices.is_empty());
             for v in mesh.vertices {
                 assert!((-2.0..=0.).contains(&v.pos[1]));
@@ -1297,10 +1371,13 @@ mod tests {
             assert!(plume.all(|v| (v.pos[1] - v.normal[1] + depth).abs() < 1e-5));
         }
         // A partly crushed motor can still fire from its actual lip.
-        let dent = [Main.crush_depth() * 0.5];
+        let dent = [PartCrush {
+            axial: Main.crush_depth() * 0.5,
+            ..PartCrush::default()
+        }];
         let engine = [motor(0, Main, 0., true)];
         exhaust(&mut mesh, &engine, &[FULL], &dent);
-        let lip = Main.spec().height - dent[0];
+        let lip = Main.spec().height - dent[0].axial;
         assert!(
             mesh.vertices
                 .iter()
