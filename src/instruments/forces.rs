@@ -81,7 +81,7 @@ impl Instruments {
         }
         if g.clicked(loads) || g.hit(b'3') {
             self.forces.loads = !self.forces.loads;
-            self.forces.history.0.clear();
+            self.forces.history = History::default();
             self.forces.inspected = None;
         }
         // At planet scale, leave the camera's craft locator legible.
@@ -176,37 +176,84 @@ fn connection(
 // Ten buckets per second keep brief spikes visible and bound storage at
 // every refresh rate. Bucket by mission time so pausing freezes the plot.
 #[derive(Default)]
-struct History(VecDeque<(u64, f64)>);
+struct History {
+    samples: VecDeque<(u64, f64)>,
+    last_time: Option<f64>,
+}
 impl History {
     const SPAN: u64 = 120;
     fn sample(&mut self, time: f64, value: f64) {
+        // A restored flight may move back even inside one plot bucket.
+        // Never retain load samples from that abandoned future.
+        if self.last_time.is_some_and(|last| time < last) {
+            self.samples.clear();
+        }
+        self.last_time = Some(time);
         let t = (time * 10.).floor() as u64;
         while self
-            .0
+            .samples
             .front()
             .is_some_and(|&(old, _)| t.saturating_sub(old) >= Self::SPAN)
         {
-            self.0.pop_front();
+            self.samples.pop_front();
         }
-        if let Some((last, peak)) = self.0.back_mut()
+        if let Some((last, peak)) = self.samples.back_mut()
             && *last == t
         {
             *peak = peak.max(value);
         } else {
-            self.0.push_back((t, value));
+            self.samples.push_back((t, value));
+        }
+    }
+
+    fn peak(&self) -> f64 {
+        self.samples
+            .iter()
+            .map(|&(_, value)| value)
+            .fold(0., f64::max)
+    }
+
+    fn readout(&self, g: &mut Canvas, x: f32, y: f32, end: f32, current: f64, over: usize) {
+        g.txt(x, y, 12., WHITE, BOLD, "JOINT LOADS");
+        g.right(
+            end,
+            y,
+            12.,
+            color(current),
+            MONO,
+            format_args!("NOW {:.1}%", current * 100.),
+        );
+        let recent = self.peak();
+        g.txt(
+            x,
+            y + 17.,
+            11.,
+            color(recent),
+            MONO,
+            format_args!("12 s peak {:.1}%", recent * 100.),
+        );
+        if over > 0 {
+            g.right(
+                end,
+                y + 17.,
+                10.,
+                RED,
+                BOLD,
+                format_args!("{over} OVER YIELD"),
+            );
         }
     }
 
     fn plot(&self, g: &mut Canvas, r: Rect) {
-        let Some(&(now, _)) = self.0.back() else {
+        let Some(&(now, _)) = self.samples.back() else {
             return;
         };
         well(g, r);
-        let scale = self.0.iter().map(|&(_, v)| v).fold(1.2_f64, f64::max);
+        let scale = self.samples.iter().map(|&(_, v)| v).fold(1.2_f64, f64::max);
         let dy = (r.h - 5.) / scale as f32;
         let base = r.bottom() - 2.;
         let w = (r.w - 4.) / Self::SPAN as f32;
-        for &(t, v) in &self.0 {
+        for &(t, v) in &self.samples {
             let x = r.right() - 2. - (1 + now - t) as f32 * w;
             let h = (v as f32 * dy).max(1.);
             g.fill(rect(x, base - h, w, h), color(v));
@@ -288,22 +335,10 @@ impl History {
         }
         g.rounded(panel, 5., BACK);
         let (x, y, end) = (13., panel.y + 9., panel.right() - 12.);
-        g.txt(x, y, 12., WHITE, BOLD, "JOINT LOADS");
-        if over > 0 {
-            g.right(end, y, 12., RED, BOLD, format_args!("{over} OVER YIELD"));
-        } else {
-            g.right(
-                end,
-                y,
-                12.,
-                color(peak),
-                MONO,
-                format_args!("PEAK {:.1}%", 100. * peak),
-            );
-        }
-        self.plot(g, rect(x, y + 22., end - x - 50., 38.));
-        g.right(end, y + 22., 10., RED, MONO, "100%");
-        g.right(end, y + 45., 11., MUTED, MONO, "12 s");
+        self.readout(g, x, y, end, peak, over);
+        self.plot(g, rect(x, y + 33., end - x - 50., 27.));
+        g.right(end, y + 33., 10., RED, MONO, "100%");
+        g.right(end, y + 49., 11., MUTED, MONO, "12 s");
         if let Some((i, wall, _)) = bearing {
             let [a, b] = wall.slots.map(|i| &group.instances[i].part.spec().label);
             g.txt(
@@ -450,14 +485,47 @@ mod tests {
         }
         h.sample(11.91, 1.385);
         h.sample(11.99, 0.2);
-        assert_eq!(h.0.back(), Some(&(119, 1.385)));
+        assert_eq!(h.samples.back(), Some(&(119, 1.385)));
         let mut frame = Frame::default();
         let r = rect(20., 30., 180., 40.);
         h.plot(&mut Canvas::new(&mut frame, &test_input()), r);
         assert!(frame.vertices.iter().any(|v| v.color == RED));
         assert!(frame.vertices.iter().all(|v| r.inset(-1.).has(v.x, v.y)));
-        h.sample(24., 0.);
-        assert_eq!(h.0.len(), 1);
+        let read = |h: &History, current, over| {
+            let mut frame = Frame::default();
+            h.readout(
+                &mut Canvas::new(&mut frame, &test_input()),
+                13.,
+                9.,
+                244.,
+                current,
+                over,
+            );
+            frame.texts.into_iter().map(|t| t.text).collect::<Vec<_>>()
+        };
+        assert!(read(&h, 0.2, 0).contains(&"NOW 20.0%".to_owned()));
+        assert!(read(&h, 0.2, 0).contains(&"12 s peak 138.5%".to_owned()));
+        assert!(read(&h, 1.385, 1).contains(&"1 OVER YIELD".to_owned()));
+        // Multiple paused renders have exactly the same mission time.
+        let before = h.samples.clone();
+        for _ in 0..100 {
+            h.sample(11.99, 0.2);
+        }
+        assert_eq!(h.samples, before);
+        assert_eq!(h.peak(), 1.385);
+        h.sample(24., 0.2);
+        assert_eq!(h.samples.len(), 1);
+        assert_eq!(h.peak(), 0.2);
+        assert!(read(&h, 0.2, 0).contains(&"12 s peak 20.0%".to_owned()));
+        // Both an intra-bucket rewind and a large rewind discard future peaks.
+        h.sample(24.08, 1.385);
+        h.sample(24.01, 0.2);
+        assert_eq!(h.peak(), 0.2);
+        h.sample(27., 1.385);
+        h.sample(4., 0.2);
+        assert_eq!(h.samples.len(), 1);
+        assert_eq!(h.peak(), 0.2);
+        h.plot(&mut Canvas::new(&mut Frame::default(), &test_input()), r);
         assert_eq!(color(0.75), AMBER);
         assert_eq!(color(1.), RED);
     }
@@ -492,6 +560,11 @@ mod tests {
                 .fold(0., f64::max);
             assert!(has(&frame, "Fitting") && has(&frame, "Wall"));
             assert!(has(&frame, &format!("{:.1}%", 100. * peak)));
+            assert!(has(&frame, &format!("NOW {:.1}%", 100. * peak)));
+            assert!(has(
+                &frame,
+                &format!("12 s peak {:.1}%", 100. * m.hud.forces.history.peak())
+            ));
             assert!(
                 frame
                     .vertices

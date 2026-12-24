@@ -49,6 +49,7 @@ pub(super) struct Field {
 
 pub(super) struct List {
     names: Vec<String>,
+    prefix: String,
     scroll: catalogue::Scroll,
     selected: usize,
     error: Option<&'static str>,
@@ -92,6 +93,7 @@ impl Editor {
                 scroll.show_row(selected, ROWS);
                 self.dialog = Some(Dialog::Browse(List {
                     names,
+                    prefix: String::new(),
                     scroll,
                     selected,
                     error: None,
@@ -281,7 +283,11 @@ impl Editor {
                 if key(g, button(r, 2), "Cancel", false) {
                     return;
                 }
-                if let Some(name) = list.names.get(list.selected) {
+                if let Some(name) = list
+                    .names
+                    .get(list.selected)
+                    .filter(|name| list.matches(name))
+                {
                     if key(g, button(r, 1), "Rename", false) {
                         let name = name.clone();
                         self.dialog = Some(Dialog::Edit(Field::new(Purpose::Rename(list), &name)));
@@ -429,7 +435,37 @@ impl Field {
 }
 
 impl List {
+    fn matches(&self, name: &str) -> bool {
+        name.get(..self.prefix.len())
+            .is_some_and(|start| start.eq_ignore_ascii_case(&self.prefix))
+    }
+
+    fn type_prefix(&mut self, edits: &[u8]) {
+        let mut changed = false;
+        for &b in edits {
+            match b {
+                0 | 13 | 27 => break,
+                8 => changed |= self.prefix.pop().is_some(),
+                32..=126 if self.prefix.len() < files::MAX_NAME_CHARS => {
+                    self.prefix.push(char::from(b));
+                    changed = true;
+                }
+                _ => {}
+            }
+        }
+        if changed {
+            self.error = None;
+            if !self.prefix.is_empty()
+                && let Some(i) = self.names.iter().position(|n| self.matches(n))
+            {
+                self.selected = i;
+                self.scroll.show_row(i, ROWS);
+            }
+        }
+    }
+
     fn select(&mut self, i: usize) {
+        self.prefix.clear();
         self.selected = i.min(self.names.len().saturating_sub(1));
         self.scroll.show_row(self.selected, ROWS);
         self.error = None;
@@ -464,6 +500,7 @@ impl List {
                 self.select(self.selected.saturating_add_signed(step));
             }
         }
+        self.type_prefix(&g.i.text_edits);
         let track = rect(list.right() - 14., list.y + 3., 13., list.h - 6.);
         let first = self
             .scroll
@@ -513,7 +550,26 @@ impl List {
                     NORMAL,
                     "Up/Down: select   Shift: page   Left/Right: ends",
                 );
-                (STEEL, "Double-click or Enter to load the selected craft")
+                if self.prefix.is_empty() {
+                    (STEEL, "Type a name  /  Double-click or Enter to load")
+                } else {
+                    let matched = self.matches(&self.names[self.selected]);
+                    let hint = format!(
+                        "{}{}  /  Backspace",
+                        if matched { "Find: " } else { "No match: " },
+                        self.prefix
+                    );
+                    let size = (13. * list.w / measure(&hint, 13., NORMAL)).min(13.);
+                    g.txt(
+                        list.x,
+                        list.bottom() + 22.,
+                        size,
+                        if matched { MINT } else { AMBER },
+                        NORMAL,
+                        hint,
+                    );
+                    return activate;
+                }
             }
         };
         g.txt(list.x, list.bottom() + 22., 13., color, NORMAL, hint);
