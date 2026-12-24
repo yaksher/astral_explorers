@@ -4,6 +4,9 @@
 mod buildings;
 pub(super) use buildings::{BuildingPoint, site_blocks, site_solids};
 #[cfg(test)]
+#[path = "ground/drops.rs"]
+mod drops;
+#[cfg(test)]
 #[path = "ground/facility_tests.rs"]
 mod facility_tests;
 #[path = "ground/trace.rs"]

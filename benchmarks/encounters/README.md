@@ -76,6 +76,12 @@ In `warp_sustained`, 240 ordinary calls per scene sampled 240,000 quiet bodies d
 
 `cargo test --locked --lib t02_mixed -- --nocapture` compares three released parts with ordinary advancement to 1,600 s. One is quiet, a second spins and a third cools from 800 K to 308.57 K. The positions, velocities, epochs, momenta, gear and thermal cells must match exactly. Compare body axes within 1e-9. A 100 s request that reaches an altitude limit after 0.4994494 s must leave the other body at precisely the same early endpoint.
 
+## Unpowered crash survey
+
+Run `cargo test --frozen --lib drop_survey -- --ignored --nocapture` and filter output for lines starting with `drop,`. Add `--release` before `--lib` for timing comparisons. The [fixture](../../src/ground/drops.rs) starts six loaded designs 1 mm above the pad with no ignition or automatic stabilization. Zero degrees is nose down, 90 is broadside and 180 is tail down. Nine angles and eleven speeds give 594 one-second drops.
+
+Count bodies and paired wall tears at one second. Each fore section must have an aft section. The largest summed axial travel and upward speed of the wreck are sampled at 60 Hz. Speed is weighted by remaining mass, including every detached assembly and excluding discharged fuel. Divide it by impact speed to compare rebound across designs. Release energy is cumulative. Peak time is wall time for the slowest tick and includes retries.
+
 ## Measuring crash ticks
 
 Run [wreck_perf](../../examples/wreck_perf.rs) in release mode. Each row times 900 calls to `Flight::step` at 60 Hz. The four combinations vary power after staging and steering during release. Every tick checks that time advances, all debris stays synchronized and the encounter limit stays clear.
