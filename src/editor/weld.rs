@@ -64,6 +64,21 @@ impl Preview {
         }
     }
 
+    fn pending(&self) -> (usize, usize) {
+        self.rows.iter().fold((0, 0), |(add, remove), row| {
+            (
+                add + usize::from(row.selected && !row.site.installed),
+                remove + usize::from(!row.selected && row.site.installed),
+            )
+        })
+    }
+
+    fn reset(&mut self) {
+        for row in &mut self.rows {
+            row.selected = row.site.installed && !row.site.blocked;
+        }
+    }
+
     fn edit(self, c: &Craft, revision: u64) -> Result<Craft, &'static str> {
         if self.revision != revision {
             return Err("Weld preview expired");
@@ -131,7 +146,7 @@ impl Preview {
         let h = if count == 0 {
             204.
         } else {
-            166. + count.min(PAGE) as f32 * 39.
+            190. + count.min(PAGE) as f32 * 39.
         };
         let r = rect(x, y, WIDTH, h);
         panel(g, r);
@@ -182,26 +197,29 @@ impl Preview {
             }
             return;
         }
-        if key(g, rect(x + 11., y + 42., 121., 32.), "Select all", false) {
+        if key(g, rect(x + 11., y + 42., 81., 32.), "Select all", false) {
             for row in &mut self.rows {
                 row.selected = !row.site.blocked;
             }
         }
-        if key(g, rect(x + 138., y + 42., 121., 32.), "Clear all", false) {
+        if key(g, rect(x + 95., y + 42., 80., 32.), "Clear all", false) {
             for row in &mut self.rows {
                 row.selected = false;
             }
         }
+        if key(g, rect(x + 178., y + 42., 81., 32.), "Reset", false) {
+            self.reset();
+        }
         let blocked = self.rows.iter().filter(|r| r.site.blocked).count();
         let start = self.page * PAGE;
         let mut focus = over_marker;
-        g.center(x + 29., y + 87., 11., STEEL, MONO, "ID");
-        g.center(x + 91., y + 87., 11., STEEL, MONO, "PARTS");
-        g.right(r.right() - 26., y + 87., 11., STEEL, MONO, "ACTION");
+        g.center(x + 29., y + 111., 11., STEEL, MONO, "ID");
+        g.center(x + 91., y + 111., 11., STEEL, MONO, "PARTS");
+        g.right(r.right() - 26., y + 111., 11., STEEL, MONO, "ACTION");
         for (i, row) in self.rows.iter_mut().enumerate().skip(start).take(PAGE) {
             let tile = rect(
                 x + 11.,
-                y + 107. + (i - start) as f32 * 39.,
+                y + 131. + (i - start) as f32 * 39.,
                 WIDTH - 22.,
                 36.,
             );
@@ -244,6 +262,15 @@ impl Preview {
                 row.status(),
             );
         }
+        let (add, remove) = self.pending();
+        g.center(
+            r.cx(),
+            y + 83.,
+            12.,
+            WHITE,
+            MONO,
+            format_args!("Pending: +{add}  -{remove}"),
+        );
         self.markers(g, c, focus, work);
         let line = r.bottom() - 45.;
         if blocked > 0 {
@@ -422,5 +449,96 @@ mod tests {
         draw(&mut editor, hit(b'V'));
         draw(&mut editor, hit(27));
         assert_eq!(editor.craft, welded);
+    }
+    #[test]
+    fn reset_pending_welds_on_every_page_and_never_adds_history() {
+        let tanks = "Ba".repeat(8);
+        let base = Craft::decode(&format!("KSP7 0 {tanks}Da 0,90,0,2,0,0,{tanks}")).unwrap();
+        let sites = base.weld_sites();
+        assert!(sites.len() > PAGE);
+        for craft in [base.clone(), base.with_welds(vec![sites[0].slots]).unwrap()] {
+            let mut editor = Editor::default();
+            editor.replace(craft.clone());
+            let history = editor.undo.len();
+            let draw = |e: &mut Editor, input: Input| {
+                let mut f = Frame::default();
+                assert!(e.draw(&mut Canvas::new(&mut f, &input), 0.).is_none());
+                f
+            };
+            let click = |e: &mut Editor, label: &str| {
+                let f = draw(e, test_input());
+                let t = f.texts.iter().find(|t| t.text == label).unwrap();
+                draw(
+                    e,
+                    Input {
+                        mx: t.x + 3.,
+                        my: t.y + 3.,
+                        pressed: true,
+                        ..test_input()
+                    },
+                )
+            };
+            let assert_pending = |e: &mut Editor, add, remove| {
+                assert_eq!(e.welding.as_ref().unwrap().pending(), (add, remove));
+                assert!(
+                    draw(e, test_input())
+                        .texts
+                        .iter()
+                        .any(|t| t.text == format!("Pending: +{add}  -{remove}"))
+                );
+            };
+            editor.open_welds();
+            click(&mut editor, "Reset");
+            let row = click(&mut editor, "01");
+            let expected = if craft.welds().is_empty() {
+                "Pending: +1  -0"
+            } else {
+                "Pending: +0  -1"
+            };
+            assert!(row.texts.iter().any(|t| t.text == expected));
+            click(&mut editor, "Reset");
+            click(&mut editor, ">");
+            assert_eq!(editor.welding.as_ref().unwrap().page, 1);
+            click(&mut editor, "Select all");
+            assert_pending(
+                &mut editor,
+                sites.iter().filter(|s| !s.blocked).count() - craft.welds().len(),
+                0,
+            );
+            click(&mut editor, "Reset");
+            assert_pending(&mut editor, 0, 0);
+            assert_eq!(editor.welding.as_ref().unwrap().page, 1);
+            click(&mut editor, "Clear all");
+            assert_pending(&mut editor, 0, craft.welds().len());
+            click(&mut editor, "Reset");
+            assert_pending(&mut editor, 0, 0);
+            let mut input = test_input();
+            input.hits[13] = 1;
+            draw(&mut editor, input);
+            assert!(editor.welding.is_none());
+            assert_eq!(editor.craft, craft);
+            assert_eq!(editor.undo.len(), history);
+        }
+
+        let mut editor = Editor::default();
+        editor.replace(Craft::decode("KSP7 0 BaEaBaDa 0,90,0,1,0,0,BaBa").unwrap());
+        editor.open_welds();
+        let mut f = Frame::default();
+        for (x, y) in [
+            (test_input().width - WIDTH - 12. + 50., TOP + 14. + 58.), // Select all
+            (test_input().width - WIDTH - 12. + 60., TOP + 14. + 145.), // blocked row
+            (test_input().width - WIDTH - 12. + 220., TOP + 14. + 58.), // Reset
+        ] {
+            let input = Input {
+                mx: x,
+                my: y,
+                pressed: true,
+                ..test_input()
+            };
+            assert!(editor.draw(&mut Canvas::new(&mut f, &input), 0.).is_none());
+            let preview = editor.welding.as_ref().unwrap();
+            assert!(preview.rows.iter().all(|r| r.site.blocked && !r.selected));
+            assert_eq!(preview.pending(), (0, 0));
+        }
     }
 }
