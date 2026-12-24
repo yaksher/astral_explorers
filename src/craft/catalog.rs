@@ -7,8 +7,10 @@ use std::num::NonZeroU16;
 pub struct Part(NonZeroU16);
 
 mod spec;
+mod wall;
 use Profile::*;
 pub use spec::{PartCategory, Profile, Spec};
+pub(crate) use wall::Wall;
 mod load;
 pub(crate) use load::catalogue_stamp;
 pub use load::{load_parts, parts};
@@ -154,11 +156,12 @@ impl Part {
             || ((self.booster() || self.jet()) && !self.spec().model.is_empty())
     }
     pub fn radial_host(self) -> bool {
-        self.spec().height >= 0.1
-            && (self.tank()
-                || self.booster()
-                || self.pod()
-                || matches!(self.spec().profile, Module { radial: false }))
+        let spec = self.spec();
+        spec.height >= 0.1
+            && matches!(
+                spec.profile,
+                Tank { .. } | Booster | Pod | Adapter { .. } | Module { radial: false }
+            )
     }
     pub fn surface(self) -> bool {
         self.radial_module() || matches!(self.spec().profile, Tank { .. } | Booster | Jet | Rail)

@@ -288,8 +288,9 @@ impl Craft {
         for ring in &self.rings {
             let origin = out[self.host_slot(ring, 0)];
             let spec = origin.part.spec();
-            let center = origin.depth + spec.height * 0.5 + f32::from(ring.offset) * 0.01;
-            let skin = spec.width * 0.5;
+            let wall = spec.wall_at(ring.offset);
+            let center = origin.depth + wall.depth;
+            let skin = wall.radius;
             let start = if let Some(p) = self.stack.get(ring.host) {
                 (15. * f64::from(p.turn) + f64::from(ring.degrees)).to_radians()
             } else {
@@ -329,7 +330,7 @@ impl Craft {
                         mount: None,
                         floating: false,
                     };
-                    rail.follow(host);
+                    rail.follow_wall(host, wall, angle);
                     out.push(rail);
                     parent = rail;
                 }
@@ -338,7 +339,14 @@ impl Craft {
                 }
                 column += 1;
                 let root = ring.stack[ring.anchor].part.spec();
-                let gap = ring.rail.map_or(0.01, |part| part.spec().mount_depth);
+                // Preserve the small assembly gap on full-width barrels.
+                // A profiled back plate pivots at the wall itself.
+                let clearance = if wall.slope == 0. && skin == spec.width * 0.5 {
+                    0.01
+                } else {
+                    0.
+                };
+                let gap = ring.rail.map_or(clearance, |part| part.spec().mount_depth);
                 let radius = skin + gap + ring.stack[ring.anchor].part.wall_depth() * 0.5;
                 let mut top = center
                     - root.height * 0.5
@@ -364,7 +372,13 @@ impl Craft {
                     });
                     top += p.part.spec().height;
                 }
-                transform::mount_column(&mut out[start..], ring.anchor, parent);
+                let anchor = &mut out[start + ring.anchor];
+                if ring.rail.is_some() {
+                    anchor.follow(parent);
+                } else {
+                    anchor.follow_wall(host, wall, angle);
+                }
+                transform::mount_column(&mut out[start..], ring.anchor);
             }
             first += ring.len();
         }

@@ -188,7 +188,7 @@ impl Craft {
 
     pub(super) fn validate(&self) -> Edit<()> {
         self.validate_attachments()?;
-        Self::clearance(&self.layout())
+        self.clearance(&self.layout())
     }
 
     pub(super) fn validate_attachments(&self) -> Edit<()> {
@@ -214,7 +214,7 @@ impl Craft {
             first += r.len();
             let parent = self.part(r.host).ok_or("Missing radial parent")?;
             if !parent.radial_host() {
-                return Err("Attach to a tank or booster wall");
+                return Err("Attach to a hull wall");
             }
             if r.degrees >= 360
                 || !SYMMETRY.contains(&r.copies)
@@ -278,10 +278,29 @@ impl Craft {
         }
     }
 
-    fn clearance(layout: &[Instance]) -> Edit<()> {
+    fn clearance(&self, layout: &[Instance]) -> Edit<()> {
+        // At a profiled socket the back plate is tangent by construction.
+        // The host's maximum diameter would report penetration here. Exempt
+        // only this physical pair, never siblings or a different host copy.
+        let mut seated = [None; MAX_PARTS];
+        let mut first = self.stack.len();
+        for ring in &self.rings {
+            for copy in 0..ring.copies {
+                let host = self.host_slot(ring, copy);
+                if !layout[host].part.spec().wall_profile.is_empty() {
+                    if ring.rail.is_some() {
+                        seated[first] = Some(host);
+                    }
+                    if !ring.stack.is_empty() {
+                        seated[first + usize::from(ring.rail.is_some()) + ring.anchor] = Some(host);
+                    }
+                }
+                first += ring.len();
+            }
+        }
         // Decorative fins and folded gear remain outside this clearance check.
         for (i, a) in layout.iter().enumerate() {
-            for b in &layout[..i] {
+            for (j, b) in layout[..i].iter().enumerate() {
                 let limits = |v: &Instance| {
                     if v.part.jet() {
                         let mid = (v.depth + v.bottom()) * 0.5;
@@ -293,7 +312,11 @@ impl Craft {
                 };
                 let (at, ab) = limits(a);
                 let (bt, bb) = limits(b);
-                if a.column == b.column || at >= bb - 0.001 || bt >= ab - 0.001 {
+                if seated[i] == Some(j)
+                    || a.column == b.column
+                    || at >= bb - 0.001
+                    || bt >= ab - 0.001
+                {
                     continue;
                 }
                 if Self::overlap(a, b) {
@@ -378,7 +401,7 @@ impl Craft {
         let (mut next, selected, held) = self.placement_draft(source, target, ctrl, turns)?;
         next.tilt(selected, tilt)?;
         let mut layout = next.layout();
-        if Self::clearance(&layout).is_err() {
+        if next.clearance(&layout).is_err() {
             layout.retain(|v| held & (1 << v.index) != 0);
             return Err(PlacementError::Overlap(layout));
         }
@@ -812,6 +835,63 @@ mod tests {
         assert_eq!(ghost[3].part, Booster);
         assert_eq!(draft.reattach(id, target, false, 0), Err("Parts overlap"));
         assert_eq!(draft.discard_floating(id).unwrap(), c);
+    }
+
+    #[test]
+    fn side_chutes_seat_and_rotate_against_the_local_wall_in_preview_and_flight() {
+        let mut c = Craft::empty();
+        c.insert(Capsule, 0).unwrap();
+        c.rotate(0, false).unwrap();
+        c.set_pose(
+            0,
+            Pose {
+                offset: [26, -18, 55],
+                rotation: [7, 13, -18],
+            },
+        )
+        .unwrap();
+        let close = |a: [f32; 3], b: [f32; 3]| {
+            assert!(
+                a.iter().zip(b).all(|(x, y)| (x - y).abs() < 1e-5),
+                "{a:?} vs {b:?}"
+            );
+        };
+        for (offset, radius, slope) in [
+            (-59, 0.675_602, 0.205 / 0.54),
+            (0, 0.914_167, 0.25 / 0.66),
+            (73, 1.18, 0.23 / 0.61),
+        ] {
+            let target = Surface {
+                host: 0,
+                degrees: 32,
+                offset,
+                copies: 2,
+            };
+            let (preview, _) = c
+                .preview_placement(New(Part::SideChute), target, false, 0, [0; 3])
+                .unwrap();
+            let saved = Craft::decode(&preview.encode()).unwrap();
+            let flight = saved.check();
+            for parts in [&preview.layout()[..], flight.instances()] {
+                for (v, angle) in parts[1..].iter().zip([32_f32, 212.]) {
+                    let (s, z) = angle.to_radians().sin_cos();
+                    let y = -1.625 - f32::from(offset) * 0.01;
+                    let wall = parts[0].point([s * radius, y, z * radius]);
+                    let q = 1_f32.hypot(slope).recip();
+                    let normal = parts[0].direction([s * q, slope * q, z * q]);
+                    close(v.point([0., -0.36, -0.175]), wall);
+                    close(v.direction([0., 0., 1.]), normal);
+                }
+            }
+            assert!(matches!(
+                preview.preview_placement(New(Part::SideChute), target, false, 0, [0; 3]),
+                Err(PlacementError::Overlap(_))
+            ));
+        }
+        assert_eq!(
+            c.attach(Part::SideChute, 0, 0, -145, 8),
+            Err("Parts overlap")
+        );
     }
 
     #[test]

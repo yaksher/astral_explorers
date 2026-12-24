@@ -164,6 +164,9 @@ pub struct Spec {
     /// Local Z span in metres. The jet socket rotates this axis along the stack.
     #[serde(default)]
     pub mount_depth: f32,
+    /// [depth from top, radius] pairs in metres. Empty means a cylinder.
+    #[serde(default)]
+    pub wall_profile: Box<[[f32; 2]]>,
     /// Stored charge and capacity in EC, rates in EC/s, wheel authority in N m.
     #[serde(default)]
     pub charge: f64,
@@ -436,6 +439,7 @@ impl Spec {
                 Engine { .. } | Booster | Jet | Rail | Separator
             );
         self.check_dimensions()
+            .and_then(|_| self.prepare_wall())
             .map_err(|reason| format!("{}: {reason}", self.name))?;
         Ok(self)
     }
@@ -521,6 +525,47 @@ mod tests {
         toml::from_str::<Spec>(&input)
             .map_err(|e| e.to_string())?
             .checked()
+    }
+
+    #[test]
+    fn wall_samples_follow_a_hemisphere_and_reject_bad_strips() {
+        // A half-metre dome followed by a straight skirt.
+        let mut samples = (0..=90)
+            .map(|degrees| {
+                let a = (degrees as f32).to_radians();
+                format!("[{}, {}]", 0.5 * (1. - a.cos()), 0.5 * a.sin())
+            })
+            .collect::<Vec<_>>();
+        samples.push("[1, 0.5]".into());
+        let profile = |points: &str| {
+            parse(
+                r#"shape = "module""#,
+                &format!("code = 1\nwall_profile = [{points}]"),
+            )
+        };
+        let dome = profile(&samples.join(",")).unwrap();
+        for dy in [5, 17, 27, 40, 45] {
+            let wall = dome.wall_at(-dy);
+            let up = f32::from(dy) * 0.02;
+            let out = (1. - up * up).sqrt();
+            let [_, tangent, normal] = wall.axes(0., 1.);
+            assert!((wall.radius - 0.5 * out).abs() < 0.0001);
+            assert!((normal[1] - up).abs() < 0.01 && (normal[2] - out).abs() < 0.01);
+            assert!((tangent[1] * normal[1] + tangent[2] * normal[2]).abs() < 1e-6);
+        }
+        for points in [
+            "[0,0]",
+            "[0,0],[0,0.2],[1,0.5]",
+            "[0,0],[0.9,0.5]",
+            "[0.1,0],[1,0.5]",
+            "[0,0],[1,0.8]",
+            "[0,nan],[1,0.5]",
+        ] {
+            assert!(
+                profile(points).unwrap_err().contains("wall_profile"),
+                "{points}"
+            );
+        }
     }
 
     #[test]

@@ -102,8 +102,7 @@ fn yaw([x, y, z]: V, (s, c): (f32, f32)) -> V {
 }
 
 /// Propagate each pose away from the side attachment in both directions.
-pub(super) fn mount_column(parts: &mut [Instance], anchor: usize, parent: Instance) {
-    parts[anchor].follow(parent);
+pub(super) fn mount_column(parts: &mut [Instance], anchor: usize) {
     let mut from = parts[anchor];
     for child in parts[..anchor].iter_mut().rev() {
         child.follow(from);
@@ -117,6 +116,26 @@ pub(super) fn mount_column(parts: &mut [Instance], anchor: usize, parent: Instan
 }
 
 impl Instance {
+    /// Roll the mount onto the tangent plane about its back face. The nominal
+    /// layout stays in socket coordinates for clearance and descendant offsets.
+    pub(super) fn follow_wall(&mut self, parent: Instance, wall: super::catalog::Wall, angle: f32) {
+        if wall.slope == 0. {
+            self.follow(parent);
+            return;
+        }
+        let shape = parent.transform();
+        let (s, c) = (angle - parent.angle).sin_cos();
+        let frame = wall.axes(s, c).map(|axis| shape.direction(axis));
+        let socket = shape.point(wall.point(s, c));
+        let half = 0.5 * self.part.wall_depth();
+        let center = [self.x, -self.depth - 0.5 * self.part.spec().height, self.z];
+        let turn = (self.angle - angle).sin_cos();
+        self.mount = Some(Mount {
+            axes: UNIT.map(|axis| rotate(frame, yaw(axis, turn))),
+            shift: std::array::from_fn(|i| socket[i] + half * frame[2][i] - center[i]),
+        });
+    }
+
     /// Keep the existing relative joint when the parent is edited.
     pub(super) fn follow(&mut self, parent: Instance) {
         if parent.mount.is_none() && parent.pose == Pose::default() {

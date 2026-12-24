@@ -425,8 +425,7 @@ fn joints(craft: &Craft, report: &Report) -> Vec<Joint> {
             let parent = craft.host_slot(ring, copy);
             let host = parts[parent].transform();
             let spec = parts[parent].part.spec();
-            let skin = spec.width * 0.5;
-            let y = -0.5 * spec.height - f32::from(ring.offset) * 0.01;
+            let surface = spec.wall_at(ring.offset);
             let start = first + usize::from(ring.rail.is_some());
             let end = first + ring.len();
             let anchor = start + ring.anchor;
@@ -468,8 +467,8 @@ fn joints(craft: &Craft, report: &Report) -> Vec<Joint> {
                 wall,
                 parent,
                 (
-                    vector(host.direction([s, 0., c])),
-                    vector(host.point([skin * s, y, skin * c])),
+                    vector(host.direction(surface.axes(s, c)[2])),
+                    vector(host.point(surface.point(s, c))),
                     if ring.rail.is_some() {
                         FITTING
                     } else {
@@ -1800,6 +1799,29 @@ mod tests {
         assert_eq!(cuts.components(), &[0b11000]);
         assert_eq!(frame.detach_failed(&mut report, 0, &cuts), 2);
         assert_eq!(report.instances().len(), 3);
+    }
+
+    #[test]
+    fn wall_joints_and_mounted_hardware_follow_a_sloped_rail() {
+        let mut craft = Craft::empty();
+        craft.insert(Part::Capsule, 0).unwrap();
+        let rail = craft.attach(Part::Radial, 0, 90, 0, 2).unwrap();
+        craft.mount(Part::SideChute, rail).unwrap();
+        let report = craft.check();
+        let parts = report.instances();
+        let order = joints(&craft, &report);
+        for slot in [1, 3] {
+            let joint = order.iter().find(|j| j.child == slot).unwrap();
+            let rail = parts[slot];
+            let chute = parts[slot + 1];
+            assert!(
+                (joint.socket - vector(rail.point([0., -0.8, -RAIL_DEPTH * 0.5]))).len() < 1e-5
+            );
+            let face = vector(rail.point([0., -0.8, RAIL_DEPTH * 0.5]));
+            assert!((face - vector(chute.point([0., -0.36, -0.175]))).len() < 1e-5);
+            assert!((joint.normal - vector(chute.direction([0., 0., 1.]))).len() < 1e-5);
+            assert!(joint.normal.y > 0.35);
+        }
     }
 
     #[test]

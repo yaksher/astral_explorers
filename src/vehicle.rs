@@ -204,32 +204,15 @@ impl Builder<'_> {
     fn capsule(&mut self, cockpit: bool, fold: PartCrush) {
         let inset = fold.radial();
         self.origin = [fold.inset[0], 0., fold.inset[1]];
-        let shell = [
-            (0., 0., BLACK),
-            (0., 0.27, STEEL),
-            (0., 0.38, IRON),
-            (0.09, 0.38, INK),
-            (0.11, 0.34, IRON),
-            (0.27, 0.34, STEEL),
-            (0.31, 0.45, INK),
-            (0.54, 0.49, GOLD),
-            (0.77, 0.575, HULL),
-            (1.31, 0.78, IRON),
-            (1.35, 0.81, INK),
-            (2.01, 1.06, STEEL),
-            (2.05, 1.065, HULL),
-            (2.66, 1.295, PANEL),
-            (2.79, 1.325, INK),
-            (2.89, 1.325, GOLD),
-            (3.06, 1.325, IRON),
-            (3.16, 1.325, INK),
-            (3.25, 1.25, BLACK),
-            (3.25, 0., 0),
+        let shell = &astral_explorers::craft::Spec::POD_SHELL;
+        let colors = [
+            BLACK, STEEL, IRON, INK, IRON, STEEL, INK, GOLD, HULL, IRON, INK, STEEL, HULL, PANEL,
+            INK, GOLD, IRON, INK, BLACK,
         ];
         // Cut the opening before drawing the cockpit. The window and
         // pilot use the same offset from the sill as the inner fittings.
-        for pair in shell.windows(2) {
-            let [(d, r, color), (e, t, _)] = [pair[0], pair[1]];
+        for (pair, color) in shell.windows(2).zip(colors) {
+            let [[d, r], [e, t]] = [pair[0], pair[1]];
             if inset > 0. && (2.79..3.16).contains(&d) {
                 if d == 2.79 {
                     self.creased_wall(

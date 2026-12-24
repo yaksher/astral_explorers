@@ -46,19 +46,21 @@ fn project(camera: &Camera, [x, y, z]: [f32; 3]) -> (f32, f32) {
     camera.project(x, -y, z)
 }
 
-// Front intersection of the cursor ray with the finite cylinder. Allow
-// a small screen-space margin so the edge is easy to hit side-on.
+// Rank by screen miss first, then camera depth. A nearby silhouette
+// must never steal the cursor from a part that the ray actually hits.
+type WallRank = (f32, f64);
+
 fn wall(
     camera: &Camera,
     cursor: (f32, f32),
-    tank: Instance,
+    host: Instance,
     tools: Tools,
-) -> Option<(f64, Placement)> {
+) -> Option<(WallRank, Placement)> {
     use astral_explorers::flight::Vec3;
     let (origin, ray) = camera.ray(cursor.0, cursor.1);
-    // Rotate the ray into the actual tank frame. The ray parameter stays
+    // Rotate the ray into the actual host frame. The ray parameter stays
     // in camera metres for comparison with other candidate surfaces.
-    let shape = tank.transform();
+    let shape = host.transform();
     let vec3 = |[x, y, z]: [f32; 3]| Vec3::new(f64::from(x), f64::from(y), f64::from(z));
     let local = |v: Vec3| {
         let dot = |axis| v.dot(vec3(shape.direction(axis)));
@@ -66,29 +68,59 @@ fn wall(
     };
     let o = local(origin - vec3(shape.point([0.; 3])));
     let d = local(ray);
-    let spec = tank.part.spec();
-    let r = f64::from(spec.width) * 0.5;
-    let a = d.x * d.x + d.z * d.z;
-    if a < 1e-10 {
-        return None;
+    let spec = host.part.spec();
+    let cylinder = [[0., spec.width * 0.5], [spec.height, spec.width * 0.5]];
+    let profile = if spec.wall_profile.is_empty() {
+        &cylinder[..]
+    } else {
+        &spec.wall_profile[..]
+    };
+    let mut best = None;
+    for pair in profile.windows(2) {
+        let [top, r] = pair[0].map(f64::from);
+        let [bottom, end] = pair[1].map(f64::from);
+        // Along the ray, radius = radius_at_eye + rate * t. Solve
+        // x² + z² = radius² for the front (entering) intersection.
+        let slope = (end - r) / (bottom - top);
+        let radius_at_eye = r + slope * (-o.y - top);
+        let rate = -slope * d.y;
+        let a = d.x * d.x + d.z * d.z - rate * rate;
+        let b = o.x * d.x + o.z * d.z - radius_at_eye * rate;
+        let c = o.x * o.x + o.z * o.z - radius_at_eye * radius_at_eye;
+        let disc = b * b - a * c;
+        let t = if disc < 0. {
+            // Near miss. Test the closest approach in screen pixels below.
+            -b / a
+        } else if b < 0. {
+            // Stable even for rays parallel to the slope (a = 0).
+            c / (disc.sqrt() - b)
+        } else if a != 0. {
+            (-b - disc.sqrt()) / a
+        } else {
+            continue;
+        };
+        let hit = o + d * t;
+        if t <= 0. || !(top..=bottom).contains(&-hit.y) {
+            continue;
+        }
+        let depth = -hit.y as f32;
+        let angle = hit.x.atan2(hit.z) as f32;
+        let mut miss = 0.;
+        if disc < 0. {
+            let radius = (radius_at_eye + rate * t) as f32;
+            let (s, cos) = angle.sin_cos();
+            let (x, y) = project(camera, shape.point([s * radius, -depth, cos * radius]));
+            miss = (cursor.0 - x).hypot(cursor.1 - y);
+            if miss > 15. {
+                continue;
+            }
+        }
+        let rank = (miss, t);
+        if best.is_none_or(|(prior, _, _)| rank < prior) {
+            best = Some((rank, depth, angle));
+        }
     }
-    let b = o.x * d.x + o.z * d.z;
-    let c = o.x * o.x + o.z * o.z - r * r;
-    let t = (-b - (b * b - a * c).max(0.).sqrt()) / a;
-    if t <= 0. {
-        return None;
-    }
-    let hit = o + d * t;
-    let depth = -hit.y as f32;
-    if depth < 0. || depth > spec.height {
-        return None;
-    }
-    let angle = hit.x.atan2(hit.z) as f32;
-    let (s, cos) = angle.sin_cos();
-    let (x, y) = project(camera, shape.point([s * r as f32, -depth, cos * r as f32]));
-    if (cursor.0 - x).hypot(cursor.1 - y) > 15. {
-        return None;
-    }
+    let (rank, depth, angle) = best?;
     let angle_step = if tools.snap { 15. } else { 1. };
     let degrees = ((angle.to_degrees() / angle_step).round() * angle_step).rem_euclid(360.) as u16;
     let half = spec.height * 50.;
@@ -96,9 +128,9 @@ fn wall(
     let position = ((depth * 100. - half) / step).round() * step;
     let offset = position.clamp(5. - half, half - 5.) as i16;
     Some((
-        t,
+        rank,
         Placement::Surface {
-            host: tank.index,
+            host: host.index,
             degrees,
             offset,
             copies: tools.copies,
@@ -199,10 +231,10 @@ impl Editor {
             }
             if radial
                 && v.part.radial_host()
-                && let Some((t, point)) = wall(camera, cursor, v, self.tools)
-                && surface.is_none_or(|(closest, _)| t < closest)
+                && let Some((rank, point)) = wall(camera, cursor, v, self.tools)
+                && surface.is_none_or(|(closest, _)| rank < closest)
             {
-                surface = Some((t, point));
+                surface = Some((rank, point));
             }
         }
         let target = if craft.is_empty() {
@@ -228,7 +260,7 @@ impl Editor {
         } else {
             return Err(PlacementError::Invalid(match (nodes, radial) {
                 (true, true) => "Aim at a node or hull wall",
-                (false, true) if p.rail() => "Aim at a tank or booster wall",
+                (false, true) if p.rail() => "Aim at a hull wall",
                 (false, true) => "Aim at a hull wall or blue rail",
                 _ if p.inline() && !ctrl => "Aim at a free node or hold Ctrl to insert",
                 _ => "Aim at a compatible node",
@@ -291,6 +323,61 @@ impl Editor {
 mod tests {
     use super::*;
     use astral_explorers::craft::RAIL_DEPTH;
+
+    #[test]
+    fn wall_hit_follows_the_transformed_capsule_taper() {
+        let mut craft = Craft::decode("KSP7 0 Aa").unwrap();
+        let pose = astral_explorers::craft::Pose {
+            offset: [120, 35, -70],
+            rotation: [-8, 5, 18],
+        };
+        craft.set_pose(0, pose).unwrap();
+        let report = craft.check();
+        let camera = BayView::assembly(report.size)
+            .camera(rect(0., 64., 1440., 790.), &spatial::Orbit::bay());
+        let host = report.instances()[0];
+        let tools = Tools {
+            snap: false,
+            ..Tools::default()
+        };
+        // Known points on three different strips of the Aster shell.
+        for (depth, radius, degrees, offset) in [
+            (1.035, 0.675_602, 37, -59),
+            (1.625, 0.914_167, 322, 0),
+            (2.355, 1.18, 23, 73),
+        ] {
+            let (s, c) = f32::from(degrees).to_radians().sin_cos();
+            let point = host.point([s * radius, -depth, c * radius]);
+            let (rank, target) = wall(&camera, project(&camera, point), host, tools).unwrap();
+            assert_eq!(rank.0, 0.);
+            assert_eq!(
+                target,
+                Placement::Surface {
+                    host: 0,
+                    degrees,
+                    offset,
+                    copies: 2,
+                }
+            );
+        }
+    }
+
+    #[test]
+    fn wall_margin_starts_at_the_tapered_silhouette() {
+        let report = Craft::decode("KSP7 0 Aa").unwrap().check();
+        let mut orbit = spatial::Orbit::bay();
+        orbit.elevation = 0.;
+        let camera = BayView::assembly(report.size).camera(rect(0., 64., 1440., 790.), &orbit);
+        let host = report.instances()[0];
+        let (x, y) = project(&camera, host.point([0.675_602, -1.035, 0.]));
+        let pick = |dx| wall(&camera, (x + dx, y), host, Tools::default());
+        let (exact, _) = pick(-5.).unwrap();
+        let (near, _) = pick(12.).unwrap();
+        assert_eq!(exact.0, 0.);
+        assert!(exact < near);
+        // Still inside the bounding cylinder, but outside the 15 px margin.
+        assert!(pick(18.).is_none());
+    }
 
     #[test]
     fn wall_hit_is_local_to_the_translated_and_rotated_tank() {
