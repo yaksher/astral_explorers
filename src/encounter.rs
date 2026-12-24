@@ -1360,6 +1360,27 @@ impl Pair {
         })
     }
 
+    // A shallow rim intrusion can leave the simplex on both sides
+    // of zero. Test the extreme point of B against A's nearer cap.
+    // If that cap is its nearest face, a ball of the penetration
+    // radius around the point fits inside A. Translating B out along
+    // the cap normal by that much also separates the two solids.
+    fn rim_in_cap(self) -> Option<Gap> {
+        let Form::Taper { axis, .. } = self.a.form else {
+            return None;
+        };
+        let d = self.delta + self.b.offset - self.a.offset;
+        let normal = axis * 1_f64.copysign(axis.dot(d));
+        let point = self.delta + self.b.support(normal * -1.);
+        let (depth, face) = self.a.nearest(point);
+        (depth <= 0. && face == normal).then_some(Gap {
+            lower: depth,
+            upper: depth,
+            normal,
+            point: point - normal * (0.5 * depth),
+        })
+    }
+
     // A simplex can stall at a tiny gap between nearly aligned
     // booster walls even on a vanishingly short interval.
     fn walls(self, d: Vec3) -> Option<Gap> {
@@ -1601,12 +1622,25 @@ impl Pair {
         // Near a grazing rim the simplex can still span zero after
         // 48 supports, even on a stationary sweep. Refine only a
         // bracket too wide to prove either safe progress or contact.
-        if lower <= ROUNDING
-            && upper > GRAZE_GAP
-            && lower <= stop_above
-            && let Some(gap) = self.rims(normal, self.vertex(normal))
-        {
-            return gap;
+        if lower <= ROUNDING && upper > GRAZE_GAP && lower <= stop_above {
+            if let Some(gap) = self
+                .rims(normal, self.vertex(normal))
+                .or_else(|| self.rim_in_cap())
+            {
+                return gap;
+            }
+            let reverse = Self {
+                a: self.b,
+                b: self.a,
+                delta: self.delta * -1.,
+            };
+            if let Some(gap) = reverse.rim_in_cap() {
+                return Gap {
+                    normal: gap.normal * -1.,
+                    point: gap.point + self.delta,
+                    ..gap
+                };
+            }
         }
         if upper <= TOL && lower <= 0. {
             // Existing overlaps need a stable face normal even if their
@@ -2587,6 +2621,42 @@ mod tests {
             };
             let hit = check(sweep(x, incoming, 1e-6), 2.2e-7, 1.);
             assert!((1.6e-7..2.3e-7).contains(&hit.time));
+        }
+    }
+
+    #[test]
+    fn a_rim_just_inside_a_cap_has_a_signed_depth() {
+        // Release 176, one booster under power. A tiny tilt picked
+        // opposite rims until the clock could no longer subdivide.
+        let a = Path {
+            piece: Piece::tapered(
+                Vec3::ZERO,
+                Vec3::new(-0.983678633706869, -0.093250635598138, 0.153885231744736),
+                0.800000011920929,
+                1.700000047683716,
+                1.325000047683716,
+            ),
+            ..path(0., 0., 1.)
+        };
+        let b = Path {
+            piece: Piece::tapered(
+                Vec3::ZERO,
+                Vec3::new(-0.988291839394961, 0.006034475852826, 0.15245597819209),
+                5.709765814244747,
+                1.684062600135803,
+                1.684062600135803,
+            ),
+            center: Vec3::new(3.380401417612802, 0.01129650475923, -0.530822143403048),
+            ..a
+        };
+        for (x, y) in [(a, b), (b, a)] {
+            let h = check(sweep(x, y, 1e-6), 0., 0.);
+            assert!((184e-9..185e-9).contains(&h.penetration), "{h:?}");
+            let clear = Path {
+                center: y.center + h.normal * 4e-7,
+                ..y
+            };
+            assert!(matches!(sweep(x, clear, 1e-6), Sweep::Clear));
         }
     }
 

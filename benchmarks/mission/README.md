@@ -237,6 +237,10 @@ Models 87 and 88 accept a shallow rim overlap when a converged witness lies insi
 
 Models 89 and 90 restore ground and building clearance immediately when a bearing shell folds. Only the model and checksum fields change in the five recordings. All 80 schedules, 112 pre-event restores and 57 contact groups agree.
 
+### Rim inside a cap
+
+Models 91 and 92 recognize the nearest face of a rim just inside another component when the distance simplex still spans zero. All five command streams and 57 contact groups replay unchanged.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through
