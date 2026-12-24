@@ -178,6 +178,52 @@ mod tests {
     }
 
     #[test]
+    fn crew_buttons_toggle_the_cabin_and_require_a_live_flight_for_eva() {
+        use crate::spatial::Follow;
+        for ui_scale in [UiScale::MIN, UiScale::MAX] {
+            let mut game = Game {
+                ui_scale,
+                ..Game::default()
+            };
+            let mut frame = Frame::default();
+            game.launch();
+            for key in [b'F', b'N'] {
+                let mut input = test_input();
+                input.hits[key as usize] = 1;
+                game.render(&input, &mut frame);
+            }
+            assert!(game.mission().run.sim.eva().is_none());
+            assert_eq!(game.mission().camera.mode, Follow::Auto);
+            click(&mut game, &mut frame, "CABIN");
+            assert_eq!(game.mission().camera.mode, Follow::Cabin);
+            click(&mut game, &mut frame, "DATA");
+            click(&mut game, &mut frame, "PAUSE");
+            click(&mut game, &mut frame, "CABIN");
+            assert_eq!(game.mission().camera.mode, Follow::Auto);
+            click(&mut game, &mut frame, "EVA");
+            assert!(game.mission().run.sim.eva().is_none());
+            click(&mut game, &mut frame, "PLAY");
+            click(&mut game, &mut frame, "EVA");
+            assert!(game.mission().run.sim.eva().is_some());
+            let mut board = test_input();
+            board.hits[b'B' as usize] = 1;
+            game.render(&board, &mut frame);
+            assert!(game.mission().run.sim.eva().is_none());
+
+            game.editor.load_jets();
+            game.start_flight(crate::Departure::Orbit(
+                astral_explorers::flight::Body::Vale,
+            ));
+            game.mission().run.sim.set_throttle(1.);
+            click(&mut game, &mut frame, "EVA");
+            assert!(game.mission().run.sim.eva().is_none());
+            game.mission().run.sim.set_throttle(0.);
+            click(&mut game, &mut frame, "EVA");
+            assert!(game.mission().run.sim.eva().is_some());
+        }
+    }
+
+    #[test]
     fn scale_buttons_follow_the_rendered_labels_across_screens() {
         let mut game = Game::default();
         let mut frame = Frame::default();

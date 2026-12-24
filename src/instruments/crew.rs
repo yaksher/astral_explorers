@@ -108,11 +108,18 @@ fn portrait(g: &mut Canvas, cx: f32, cy: f32, face: Face) {
     g.arc((x, y + 2.), 26., 3.81, 4.19, 2.5, 0xeeffff85);
 }
 
-pub(super) fn pilot(g: &mut Canvas, f: &Flight, bottom: f32, lan: bool) -> f32 {
-    if f.pilot_slot().is_none() || f.eva().is_some() {
-        return bottom;
+// Keep the controls in place when telemetry or warnings expand above them.
+pub(super) fn pilot_top(height: f32, f: &Flight) -> f32 {
+    let bottom = height - 48.;
+    if f.pilot_slot().is_some() && f.eva().is_none() {
+        bottom - 102.
+    } else {
+        bottom
     }
-    let top = bottom - 102.;
+}
+
+pub(super) fn pilot(g: &mut Canvas, mission: &mut Mission, top: f32) {
+    let f = &mission.run.sim;
     let x = g.w - 244.;
     panel(g, rect(x, top, 252., 100.));
     well(g, rect(x + 9., top + 8., 95., 84.));
@@ -133,10 +140,25 @@ pub(super) fn pilot(g: &mut Canvas, f: &Flight, bottom: f32, lan: bool) -> f32 {
         format_args!("{:.1} g", f.load_g),
     );
     g.txt(x + 114., top + 30., 14., WHITE, BOLD, PILOT);
-    g.txt(x + 114., top + 54., 11., BLUE, MONO, "N   Cabin view");
+    let lan = mission.network.is_some();
+    let cabin = rect(x + 114., top + 51., if lan { 120. } else { 66. }, 30.);
+    if key(
+        g,
+        cabin,
+        "CABIN",
+        mission.camera.mode == crate::spatial::Follow::Cabin,
+    ) {
+        mission.camera.toggle_cabin();
+    }
     if !lan {
-        let (hint, color) = if f.eva_available() {
-            ("F   EVA", MINT)
+        let eva = rect(x + 185., cabin.y, 49., cabin.h);
+        let (hint, color) = if mission.paused() {
+            ("EVA paused", SILVER)
+        } else if f.eva_available() {
+            if key(g, eva, "EVA", false) {
+                mission.command(Command::Eva);
+            }
+            return;
         } else if f.blacked_out() {
             ("Blackout", RED)
         } else if f.under_thrust() {
@@ -146,9 +168,10 @@ pub(super) fn pilot(g: &mut Canvas, f: &Flight, bottom: f32, lan: bool) -> f32 {
         } else {
             ("EVA unavailable", SILVER)
         };
-        g.txt(x + 114., top + 73., 11., color, MONO, hint);
+        well(g, eva);
+        g.center(eva.cx(), eva.cy() - 7.5, 12., MUTED, BOLD, "EVA");
+        g.center(x + 174., top + 82., 11., color, MONO, hint);
     }
-    top
 }
 
 pub(super) fn outside(g: &mut Canvas, f: &Flight, paused: bool) {

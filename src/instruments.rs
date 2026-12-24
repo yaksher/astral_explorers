@@ -275,7 +275,7 @@ impl Mission {
             || self.run.sim.has_rcs() && g.over(jets::bounds(g.w))
             || g.over(rect(0., g.h - 70., 162., 70.))
             || self.over_dial(g)
-            || g.over(rect(g.w - 244., g.h - 178., 244., 178.))
+            || g.mx >= g.w - 244. && g.my >= crew::pilot_top(g.h, &self.run.sim) - 130.
             || self.hud.help && g.over(HELP)
     }
 
@@ -1507,7 +1507,7 @@ impl Mission {
         use super::pilot::Computer;
         let f = &self.run.sim;
         let pilot = self.view == View::Pilot;
-        let bottom = if pilot { g.h - 48. } else { g.h };
+        let bottom = if pilot { crew::pilot_top(g.h, f) } else { g.h };
         let expanded = self.run.paused
             || pilot && self.hud.data
             || f.status == Status::Crashed
@@ -1616,8 +1616,10 @@ impl Mission {
             };
         if pilot {
             let top = self.telemetry(g, top);
-            let top = crew::pilot(g, &self.run.sim, top, self.network.is_some());
             self.impact_panel(g, top);
+            if f.pilot_slot().is_some() {
+                crew::pilot(g, self, bottom);
+            }
         }
     }
 
@@ -1902,7 +1904,6 @@ impl Mission {
                     ("W / S", "Toward / away from ship"),
                     ("A / D", "Move left / right"),
                     ("B", "Board at the hatch"),
-                    ("F", "Exit after boarding"),
                     ("Ctrl", "Climb down at the hatch"),
                     ("Shift", "Climb up at ladder"),
                     ("Shift / Ctrl", "Jetpack up / down"),
@@ -1942,14 +1943,21 @@ impl Mission {
                             "Flight menu / reset"
                         },
                     ),
-                    ("V", "Cycle flight camera"),
-                    ("Drag / C", "Orbit / reset view"),
-                    ("Scroll / N", "Zoom / cabin view"),
+                    ("V / C", "Cycle / reset camera"),
+                    ("Drag / scroll", "Orbit / zoom"),
+                    (
+                        "Pilot portrait",
+                        if lan {
+                            "Cabin view"
+                        } else {
+                            "Cabin view / EVA"
+                        },
+                    ),
                     ("3 / 4", "Joint loads / air forces"),
                     if lan {
                         ("Speed display", "Change reference")
                     } else {
-                        ("F / B", "EVA / board at hatch")
+                        ("B", "Board at the hatch")
                     },
                     ("SAS symbols", "Direction hold"),
                     ("Click path", "Add maneuver in map"),

@@ -522,10 +522,6 @@ impl Mission {
                 self.command(Command::Board);
                 return;
             }
-            if g.hit(b'F') && self.run.sim.eva().is_none() {
-                self.command(Command::Eva);
-                return;
-            }
             if space && self.run.sim.eva().is_some() {
                 self.command(Command::BrakeSuit);
             }
@@ -654,12 +650,6 @@ impl Mission {
                     rect(0., 77., g.w, g.h - 330.)
                 };
                 let cycle = g.hit(b'V') || g.clicked(instruments::camera_key(g.w));
-                if g.hit(b'N')
-                    && self.run.sim.pilot_slot().is_some()
-                    && self.run.sim.eva().is_none()
-                {
-                    self.camera.toggle_cabin();
-                }
                 let inspect = !self.hud.help
                     && self.run.sim.eva().is_none()
                     && self.camera.mode != spatial::Follow::Cabin;
