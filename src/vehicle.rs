@@ -1356,11 +1356,7 @@ fn generate(
         let r = spec.width * 0.5;
         let h = spec.height;
         let fold = folds.get(slot).copied().unwrap_or_default();
-        let crush = if destroyed && instance.exposed && spec.thrust > 0. {
-            part.crush_depth()
-        } else {
-            fold.axial
-        };
+        let crush = fold.axial;
         let rim = h - crush;
         match spec.profile {
             _ if !spec.model.is_empty() && !plume => {
