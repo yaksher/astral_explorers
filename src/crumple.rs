@@ -51,6 +51,7 @@ impl Fin {
 impl PartCrush {
     pub const FIN_TIP: f32 = 1.4;
     const FIN_STROKE: f32 = 0.65;
+    pub(crate) const POD_BASE: f32 = 1.25;
     /// Depth and radius in metres at the narrowest ring behind the booster tip.
     pub const NOSE: (f32, f32) = (0.26, 0.215);
     /// Outer radius of the motor rim in metres.
@@ -218,8 +219,15 @@ impl Crush {
 // can press in a long strip of the casing. The short nozzle can
 // absorb less before the mount takes over.
 const BOOSTER_END: f64 = 1.5;
-const BOOSTER_SIDE: f64 = 5.;
 const SIDE_COS: f64 = 0.45;
+
+struct Casing {
+    // Smallest radius that can load the side, nominal travel in
+    // metres, and available work in units of the impact rating.
+    lip: f32,
+    travel: f32,
+    rating: f64,
+}
 
 impl Frame {
     // One sheet yields over most of its span before the stiff stub
@@ -231,26 +239,46 @@ impl Frame {
         matches!(self.kind.spec().profile, Profile::Tank { .. })
     }
 
-    pub(super) fn casing(self) -> bool {
+    // The capsule's reinforced shoulder can give way on a side
+    // strike. Keep the hatch, end plate and axial column rigid.
+    fn casing(self) -> Option<Casing> {
         let spec = self.kind.spec();
-        matches!(spec.profile, Profile::Booster) && spec.model.is_empty()
+        if !spec.model.is_empty() {
+            return None;
+        }
+        match spec.profile {
+            Profile::Pod => Some(Casing {
+                lip: PartCrush::POD_BASE,
+                travel: 0.20,
+                rating: 2.00,
+            }),
+            Profile::Booster if spec.crush_depth > 0. => Some(Casing {
+                lip: PartCrush::BOOSTER_BELL,
+                // Keep the smallest nonzero nose ring inside the taper.
+                travel: (0.25 * spec.width).min(spec.crush_depth).min(0.4),
+                rating: 5.,
+            }),
+            _ => None,
+        }
     }
 
     pub(super) fn wall(self) -> bool {
-        self.tank() || self.casing()
+        self.tank() || self.casing().is_some()
     }
 
     fn wall_travel(self) -> f32 {
         let spec = self.kind.spec();
-        if self.casing() {
-            // Keep the smallest nonzero nose ring inside the taper.
-            (0.25 * spec.width).min(spec.crush_depth).min(0.4)
-        } else {
-            (0.5 * spec.crush_depth).min(0.2 * spec.width)
-        }
+        self.casing().map_or_else(
+            || (0.5 * spec.crush_depth).min(0.2 * spec.width),
+            |s| s.travel,
+        )
     }
 
-    pub(super) fn shell(self) -> bool {
+    pub(super) fn yields_on_ground(self) -> bool {
+        self.shell() || self.casing().is_some()
+    }
+
+    fn shell(self) -> bool {
         let spec = self.kind.spec();
         spec.crush_depth > 0.
             && spec.model.is_empty()
@@ -368,15 +396,13 @@ impl EndLoad {
             Self {
                 origin: pose.point(frame.center),
                 axis: pose.direction(axis),
-                // The nozzle rim can push on a booster side even though
-                // it is narrower than the central cylinder.
+                // The shoulder and rim can load the same wall even
+                // when their diameters differ.
                 lip: f64::from(
                     2. * hull.shape.fold(slot).radial()
-                        - if frame.casing() {
-                            PartCrush::BOOSTER_BELL
-                        } else {
-                            0.5 * frame.kind.spec().width
-                        },
+                        - frame
+                            .casing()
+                            .map_or(0.5 * frame.kind.spec().width, |s| s.lip),
                 ),
                 amount: 0.,
                 pulse: Impact::default(),
@@ -482,14 +508,17 @@ impl Hull {
         }
     }
 
-    // The pressure case starts folding only under a direct blow to
+    // A casing starts folding only under a direct blow to
     // its side. An existing crease can continue down to rolling speed,
     // but only on its original face and while stroke remains.
     pub(super) fn yield_casings(&mut self, motion: &super::Motion, center: Vec3, state: &Crush) {
         for i in 0..self.points.len() {
             let point = &self.points[i];
             let frame = self.shape.frames[point.part];
-            if !frame.casing() || !frame.shell() || !matches!(point.yielding, Yield::Rigid) {
+            let Some(casing) = frame.casing() else {
+                continue;
+            };
+            if !matches!(point.yielding, Yield::Rigid) {
                 continue;
             }
             let wall = state.wall(frame.id);
@@ -515,15 +544,26 @@ impl Hull {
                 continue;
             }
             let stroke = (speed * super::super::CONTROL_DT * 0.5).max(0.04);
-            let fraction = (stroke / f64::from(frame.wall_travel())).min(1. - wall.spent);
-            let available = frame.kind.spec().impact * BOOSTER_SIDE * fraction;
+            let travel = f64::from(casing.travel);
+            let remaining = 1. - wall.spent;
             let point = &mut self.points[i];
-            point.rebound = -(speed * speed - 2. * available / point.normal_mass)
-                .max(0.)
-                .sqrt();
+            // If a strike would pass through the remaining wall within
+            // one material step, the backing must take the residual
+            // impulse now. Otherwise the receding surface will be swept
+            // again after it folds.
+            point.rebound = if speed * crate::craft::structure::RESPONSE_STEP >= travel * remaining
+            {
+                0.
+            } else {
+                let fraction = (stroke / travel).min(remaining);
+                let available = frame.kind.spec().impact * casing.rating * fraction;
+                -(speed * speed - 2. * available / point.normal_mass)
+                    .max(0.)
+                    .sqrt()
+            };
             // Count the full compression while the skin moves. Only
             // direct loading earns the larger wear allowance.
-            point.yielding = Yield::Casing(facing.min(1.).powi(2) * (1. - 1. / BOOSTER_SIDE));
+            point.yielding = Yield::Casing(facing.min(1.).powi(2) * (1. - 1. / casing.rating));
             point.cushion = 0.;
             point.grip = 0.1;
         }
@@ -654,19 +694,19 @@ impl Hull {
                         EndLoad::transverse(self, slot, p.normal, state.wall(frame.id))
                     });
                     wall.add(center + p.arm, p.normal, p.push, normal, work);
-                } else if frame.exposed {
+                } else if frame.exposed && frame.shell() {
                     load.add(center + p.arm, p.normal, p.push, normal, work);
                 }
             }
             let end = load.absorbed(self, slot, scale, state);
             let dent = side.and_then(|(load, mut wall)| {
-                let capacity =
-                    frame.kind.spec().impact * if frame.casing() { BOOSTER_SIDE } else { 1. };
+                let casing = frame.casing();
+                let capacity = frame.kind.spec().impact * casing.as_ref().map_or(1., |s| s.rating);
                 let spent = (load.amount * scale).min((1. - wall.spent) * capacity);
                 // Only the normal component is buffered by a yielding
                 // casing. Its tangential load has already reached the
                 // mount. Debit the actual work once across all points.
-                let budget = if frame.casing() {
+                let budget = if casing.is_some() {
                     load.amount
                 } else {
                     load.pulse.joules

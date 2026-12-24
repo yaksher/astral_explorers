@@ -270,8 +270,8 @@ impl Builder<'_> {
     }
 }
 
-pub fn build(out: &mut Mesh) -> Rig {
-    let mut part = |make: fn(&mut Builder<'_>)| {
+pub fn build(out: &mut Mesh, inset: f32) -> Rig {
+    fn piece(out: &mut Mesh, make: impl FnOnce(&mut Builder<'_>)) -> Span {
         let start = out.indices.len() as u32;
         make(&mut Builder {
             out,
@@ -280,7 +280,8 @@ pub fn build(out: &mut Mesh) -> Rig {
             sides: 20,
         });
         start..out.indices.len() as u32
-    };
+    }
+    let mut part = |make: fn(&mut Builder<'_>)| piece(out, make);
     Rig {
         body: part(|b| b.suit()),
         helmet: part(|b| b.helmet()),
@@ -469,18 +470,18 @@ pub fn build(out: &mut Mesh) -> Rig {
                 b.tube([-0.32, y, -0.26], [0.32, y, -0.26], 0.035, STEEL);
             }
         }),
-        pane: part(|b| {
+        pane: piece(out, |b| {
             b.strip(
-                (2.16, 1.127, -0.82, 1.64, INK),
-                (2.66, 1.31, -0.82, 1.64, IRON),
+                (2.16, 1.127 - inset, -0.82, 1.64, INK),
+                (2.66, 1.31 - inset, -0.82, 1.64, IRON),
                 18,
             );
-            b.block(0., 2.44, 1.259, [0.31, 0.049, 0.063], GOLD);
+            b.block(0., 2.44, 1.259 - inset, [0.31, 0.049, 0.063], GOLD);
             for (a, bottom, c, d) in [
                 (1.31, 1.39, 0xb6f4ff88, 0x83dfff39),
                 (1.39, 2.16, 0x72dbff32, 0x2a92bb47),
             ] {
-                let edge = |y, color| (y, 0.796 + (y - 1.31) * 0.39, -0.82, 1.64, color);
+                let edge = |y, color| (y, 0.796 + (y - 1.31) * 0.39 - inset, -0.82, 1.64, color);
                 b.strip(edge(a, c), edge(bottom, d), 24);
             }
         }),

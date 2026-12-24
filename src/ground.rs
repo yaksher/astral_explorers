@@ -1732,6 +1732,35 @@ mod tests {
     }
 
     #[test]
+    fn returning_pod_folds_its_shoulder_and_keeps_the_stack() {
+        // After a glancing hit on the lower booster, the pod swings
+        // down onto the pad. The impulse used to tear off the adapter.
+        let mut craft = Craft::default().removed(8).unwrap();
+        craft.attach(Part::Booster, 6, 90, 152, 4).unwrap();
+        let mut f = Flight::try_new(&craft).unwrap();
+        f.launch();
+        f.set_throttle(0.);
+        f.set_sas(false);
+        f.attitude.basis = f.attitude.basis.turn(Vec3::X * 70_f64.to_radians());
+        f.attitude.momentum = Vec3::ZERO;
+        f.pos = f.pos + Vec3::Y * (0.001 - f.altitude());
+        f.vel = f.body.surface_velocity(f.pos) - Vec3::Y * 4.;
+        f.step(1. / 600.);
+        for _ in 0..120 {
+            f.step(1. / 60.);
+        }
+        let dent = f.part_crush()[0];
+        assert!(dent.radial() > 0.02 && dent.axial == 0.);
+        assert!((1..100).contains(&f.impact_damage()[0]));
+        assert_eq!(f.parts_lost, 1);
+        assert_eq!(f.stages.len(), 2);
+        let sill = f.hatch().unwrap().sill;
+        assert!(f.stage());
+        assert!((f.hatch().unwrap().sill - sill).len() < 0.001);
+        assert_eq!(f.part_crush()[0], dent);
+    }
+
+    #[test]
     fn booster_fin_folds_then_casing_dents_on_the_running_motor() {
         let mut craft = Craft::default().removed(8).unwrap();
         craft.attach(Part::Booster, 6, 90, 152, 4).unwrap();

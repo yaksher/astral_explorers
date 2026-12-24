@@ -253,6 +253,10 @@ Models 95 and 96 use a shorter trial after two small advances without a new impa
 
 Models 97 and 98 let ground strikes dent the [side of a booster](../../tracker/14.md#booster-casing-dents). The five command streams, first three contact groups, both controlled collisions and Lune landing at tick 1,289,306 are unchanged from 73bbbaa. Later collisions among discarded stages changed. The contact reference now contains 29 Lune groups and two controlled ones.
 
+### Capsule shoulder
+
+Models 99 and 100 let a [capsule shoulder](../../tracker/14.md#capsule-shoulder) buckle on a side impact and limit how far a fast strike can pass through a yielding shell. Compared with d3a2475 all five recordings keep their command bytes, all 31 contact groups and the same touchdown tick.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through

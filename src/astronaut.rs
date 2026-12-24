@@ -124,7 +124,12 @@ impl Flight {
         let vector = |[x, y, z]: [f32; 3]| Vec3::new(x.into(), y.into(), z.into());
         let world = |v| self.attitude.basis.world(v);
         let axis = |dir| world(pose.direction(vector(mount.direction(dir))));
-        let foot = mount.point([0., -spec.height * 0.84, spec.width * 0.5 + 0.49]);
+        let fold = self.part_crush().get(slot).copied().unwrap_or_default();
+        let foot = mount.point([
+            fold.inset[0],
+            -spec.height * 0.84,
+            fold.inset[1] + (spec.width * 0.5 + 0.49 - fold.radial()),
+        ]);
         let offset = self.model_tip_offset() + world(pose.point(vector(foot)));
         Some(Hatch {
             slot,

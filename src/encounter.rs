@@ -243,7 +243,7 @@ impl Piece {
         self.offset = self.offset + shift;
     }
 
-    /// Move a booster section inward while keeping its far wall in
+    /// Move a casing section inward while keeping its far wall in
     /// place. A pointed tip retreats along the original cone so its
     /// new apex stays inside the old solid.
     pub(crate) fn inset_section(&mut self, shift: Vec3, shrink: f64) {
@@ -254,7 +254,7 @@ impl Piece {
             top,
         } = &mut self.form
         else {
-            unreachable!("a motor casing consists of tapered sections")
+            unreachable!("a casing consists of tapered sections")
         };
         debug_assert!(shrink >= 0. && shrink < *base);
         self.offset = self.offset + shift;

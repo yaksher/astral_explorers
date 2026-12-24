@@ -81,16 +81,17 @@ pub(super) fn draw(model: &mut Model, cam: &Camera, f: &Flight) {
     if outside.is_none() && !pod.pod() {
         return;
     }
+    let inset = f.part_crush().get(hatch.slot).map_or(0., |c| c.radial());
     let rig = model.rig.get_or_insert_with(|| {
         model.revision += 1;
-        vehicle::yaktoron::build(&mut model.mesh)
+        vehicle::yaktoron::build(&mut model.mesh, inset)
     });
     let draws = &mut model.draws;
     let pos = Vec3::new;
     let window = sill.at(pos(
         0.,
         f64::from(pod.spec().height * 0.84),
-        -f64::from(pod.spec().width * 0.5 + 0.49),
+        -f64::from(pod.spec().width * 0.5 + 0.49 - inset),
     ));
     if outside.is_none() && sill.origin.len() > 450. {
         window.draw(draws, &rig.pane);

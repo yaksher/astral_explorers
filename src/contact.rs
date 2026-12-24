@@ -515,7 +515,7 @@ impl Hull {
                 Profile::Pod => {
                     ring(0., 0.38);
                     ring(2.79, r);
-                    ring(h, 1.25);
+                    ring(h, PartCrush::POD_BASE);
                 }
                 Profile::Jet if spec.model.is_empty() => {
                     ring(0., r);
@@ -923,7 +923,7 @@ impl Hull {
                         solid.piece.crush_base(amount);
                     }
                     if let Some((shift, shrink, radius)) = side {
-                        if frame.casing() {
+                        if !frame.tank() {
                             solid.piece.inset_section(shift, shrink);
                         } else {
                             solid.piece.narrow(shift, radius);
@@ -1631,7 +1631,10 @@ impl Hull {
                     };
                     *damage = (*damage + work * scale / frame.kind.spec().impact).min(1.);
                     result.damaged |= percent(*damage) != self.damage[point.part];
-                    if normal > 0. && frame.shell() && !matches!(point.yielding, Yield::Fin(_)) {
+                    if normal > 0.
+                        && frame.yields_on_ground()
+                        && !matches!(point.yielding, Yield::Fin(_))
+                    {
                         loaded |= 1_u64 << point.part;
                     }
                 }

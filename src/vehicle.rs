@@ -201,7 +201,9 @@ impl Builder<'_> {
         self.paint(a, r, d + 0.82 * size, d + 0.94 * size, 0.86 * w, GOLD);
     }
 
-    fn capsule(&mut self, cockpit: bool) {
+    fn capsule(&mut self, cockpit: bool, fold: PartCrush) {
+        let inset = fold.radial();
+        self.origin = [fold.inset[0], 0., fold.inset[1]];
         let shell = [
             (0., 0., BLACK),
             (0., 0.27, STEEL),
@@ -224,31 +226,51 @@ impl Builder<'_> {
             (3.25, 1.25, BLACK),
             (3.25, 0., 0),
         ];
-        if cockpit {
-            // Cut a real opening through the front shell. The tinted pane
-            // follows the occupant in draw order so it cannot occlude him.
-            for pair in shell.windows(2) {
-                let [(d, r, color), (e, t, _)] = [pair[0], pair[1]];
-                let edge = if (1.31..2.66).contains(&d) { 0.82 } else { 0. };
-                self.strip(
-                    (d, r, edge, TAU - 2. * edge, color),
-                    (e, t, edge, TAU - 2. * edge, color),
-                    self.sides,
-                );
+        // Cut the opening before drawing the cockpit. The window and
+        // pilot use the same offset from the sill as the inner fittings.
+        for pair in shell.windows(2) {
+            let [(d, r, color), (e, t, _)] = [pair[0], pair[1]];
+            if inset > 0. && (2.79..3.16).contains(&d) {
+                if d == 2.79 {
+                    self.creased_wall(
+                        d,
+                        3.16,
+                        r - inset,
+                        fold.inset.map(|x| x / inset),
+                        inset,
+                        [INK, INK, GOLD, GOLD, IRON, IRON],
+                    );
+                }
+                continue;
             }
+            let edge = if cockpit && (1.31..2.66).contains(&d) {
+                0.82
+            } else {
+                0.
+            };
+            self.strip(
+                (d, (r - inset).max(0.), edge, TAU - 2. * edge, color),
+                (e, (t - inset).max(0.), edge, TAU - 2. * edge, color),
+                self.sides,
+            );
+        }
+        if cockpit {
+            self.origin[2] -= inset;
             self.block(0., 2.04, -0.17, [1.36, 1.35, 0.15], BLACK);
             self.block(0., 2.41, 0.15, [0.82, 0.55, 0.34], IRON);
             self.block(0., 2.49, 0.48, [0.76, 0.37, 0.36], INK);
             self.block(0., 2.32, 0.48, [0.74, 0.061, 0.36], STEEL);
+            self.origin[2] = fold.inset[1];
             for side in [-1., 1.] {
                 self.tube(
-                    at(side * 0.82, 1.31, 0.79),
-                    at(side * 0.82, 2.66, 1.31),
+                    at(side * 0.82, 1.31, 0.79 - inset),
+                    at(side * 0.82, 2.66, 1.31 - inset),
                     0.045,
                     STEEL,
                 );
-                self.block(side * 0.57, 2.53, 1.24, [0.055, 0.2, 0.08], GOLD);
+                self.block(side * 0.57, 2.53, 1.24 - inset, [0.055, 0.2, 0.08], GOLD);
             }
+            self.origin[2] -= inset;
             // Recessed panels and grips remain in the cabin with the hatch open.
             for s in [-1., 1.] {
                 self.block(s * 1.12, 1.96, 0.605, [0.32, 0.39, 0.064], IRON);
@@ -275,16 +297,15 @@ impl Builder<'_> {
                     GOLD,
                 );
             }
-            self.paint(0., 1.316, 2.63, 2.68, 1.64, GOLD);
-            self.block(0., 2.70, 1.43, [1.15, 0.08, 0.34], STEEL);
-        } else {
-            self.lathe(&shell);
+            self.origin[2] = fold.inset[1];
+            self.paint(0., 1.316 - inset, 2.63, 2.68, 1.64, GOLD);
+            self.block(0., 2.70, 1.43 - inset, [1.15, 0.08, 0.34], STEEL);
         }
         for i in 0..10 {
             let a = i as f32 * TAU / 10.;
             // Chamfered smoked windows, with a bright sky reflection at the top.
             let pane = |b: &mut Self, top: f32, bot: f32, w: f32, v: f32, c: u32, h: u32| {
-                let r = |d: f32| 0.826 + (d - 1.35) * (0.25 / 0.66);
+                let r = |d: f32| 0.826 + (d - 1.35) * (0.25 / 0.66) - inset;
                 b.strip(
                     (top, r(top), a - w * 0.5, w, c),
                     (bot, r(bot), a - v * 0.5, v, h),
@@ -296,13 +317,28 @@ impl Builder<'_> {
                 pane(self, 1.5, 1.86, 0.49, 0.46, 0x3477a1ff, 0x152e49ff);
                 pane(self, 1.86, 1.93, 0.46, 0.32, 0x152e49ff, 0x1a425bff);
             }
-            self.block(a, 3.015, 1.32, [0.11, 0.24, 0.06], STEEL);
-            self.block(a, 0.19, 0.34, [0.085, 0.125, 0.045], STEEL);
+            if inset == 0. || {
+                let (s, c) = a.sin_cos();
+                s * fold.inset[0] + c * fold.inset[1] > 0.55 * inset
+            } {
+                self.block(a, 3.015, 1.32 - inset, [0.11, 0.24, 0.06], STEEL);
+            }
+            self.block(a, 0.19, 0.34 - inset, [0.085, 0.125, 0.045], STEEL);
         }
         for i in 0..4 {
             let a = i as f32 * FRAC_PI_2 + FRAC_PI_4;
-            self.tube(at(a, 0.79, 0.58), at(a, 1.305, 0.78), 0.014, STEEL);
-            self.tube(at(a, 2.07, 1.08), at(a, 2.67, 1.30), 0.014, STEEL);
+            self.tube(
+                at(a, 0.79, 0.58 - inset),
+                at(a, 1.305, 0.78 - inset),
+                0.014,
+                STEEL,
+            );
+            self.tube(
+                at(a, 2.07, 1.08 - inset),
+                at(a, 2.67, 1.30 - inset),
+                0.014,
+                STEEL,
+            );
         }
     }
 
@@ -350,7 +386,19 @@ impl Builder<'_> {
     // intervening skin inward only, keeping the shaded creases local
     // to the struck side. Match the untouched rings at both ends.
     fn dented_wall(&mut self, top: f32, bottom: f32, r: f32, inward: [f32; 2], depth: f32) {
-        let layers = 6;
+        self.creased_wall(top, bottom, r, inward, depth, [HULL; 6]);
+    }
+
+    fn creased_wall(
+        &mut self,
+        top: f32,
+        bottom: f32,
+        r: f32,
+        inward: [f32; 2],
+        depth: f32,
+        bands: [u32; 6],
+    ) {
+        let layers = bands.len() as u32;
         let sides = self.sides;
         let point = |i: u32, j: u32| {
             let angle = TAU * i as f32 / sides as f32;
@@ -377,8 +425,12 @@ impl Builder<'_> {
             for j in 1..=layers {
                 let c = point(i, j).0;
                 let d = point(i + 1, j).0;
-                let paint = if j % 2 == 1 { PANEL } else { HULL };
-                let color = crate::draw::mix(HULL, paint, facing);
+                let paint = bands[j as usize - 1];
+                let color = if j % 2 == 1 {
+                    crate::draw::mix(paint, PANEL, facing)
+                } else {
+                    paint
+                };
                 self.face([a, c, d, b], color);
                 a = c;
                 b = d;
@@ -1147,7 +1199,7 @@ fn generate(
             }
             _ if plume => continue,
             Profile::Engine { .. } => b.shroud(r, h),
-            Profile::Pod => b.capsule(cockpit == Some(slot)),
+            Profile::Pod => b.capsule(cockpit == Some(slot), fold),
             Profile::Legs => b.legs(deployed, destroyed),
             Profile::Tank { banded } => b.tank(r, rim, banded, fold),
             Profile::Separator => b.stack_decoupler(r, h),
