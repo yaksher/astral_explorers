@@ -99,6 +99,10 @@ impl Point {
 
 struct Patch {
     used: u64,
+    // Reference-sphere directions do not depend on the eye, terrain height
+    // or morph level. Only mixed leaves ever need their complete grid.
+    center: Vec3,
+    directions: std::cell::OnceCell<Box<[Vec3; COUNT]>>,
     points: Box<[Point; COUNT]>,
     grove: Option<trees::Grove>,
 }
@@ -134,6 +138,8 @@ impl Patch {
         }));
         Self {
             used: 0,
+            center: tile.cube(0.5, 0.5).normalized(),
+            directions: Default::default(),
             points,
             grove: None,
         }
@@ -449,10 +455,9 @@ impl Landscape {
 }
 
 impl Observer<'_> {
-    fn lod(&self, cube: Vec3) -> f64 {
+    fn lod(&self, n: Vec3) -> f64 {
         // Angular span is proportional to interval / eye distance. Use
         // the same reference surface at every level, even at a face seam.
-        let n = cube.normalized();
         let distance = (n - self.lod_eye).len();
         let mut lod = self.radial_lod(distance);
         if self.min_facing < 1. {
@@ -508,9 +513,9 @@ impl Observer<'_> {
         self.visible(mid - self.eye, 1.1 * self.body.radius() * tile.size())
     }
 
-    fn splits(&self, tile: Tile) -> bool {
+    fn splits(&self, tile: Tile, center: Vec3) -> bool {
         let size = tile.size();
-        self.body.radius() * size > N as f64 * 1.5 && self.lod(tile.cube(0.5, 0.5)) < SPLIT * size
+        self.body.radius() * size > N as f64 * 1.5 && self.lod(center) < SPLIT * size
     }
 
     // Only expose complete levels. Falling back on a per-tile basis would
@@ -548,7 +553,7 @@ impl Observer<'_> {
                     }
                 };
                 patch.used = frame;
-                if self.splits(tile) {
+                if self.splits(tile, patch.center) {
                     stream.next.extend(tile.children());
                 }
             }
@@ -589,7 +594,7 @@ impl Observer<'_> {
             }
         }
 
-        if tile.level < max_level && self.splits(tile) {
+        if tile.level < max_level && self.splits(tile, patch.center) {
             for child in tile.children() {
                 self.visit(cache, frame, child, max_level, out, trees.as_deref_mut());
             }
@@ -607,19 +612,32 @@ impl Observer<'_> {
         // (2.65 + .71), its children fully collapsed (2*(2.65 - .71)).
         let morph = |lod: f64| (lod / size - 3.36) / 0.52;
 
-        // Normalizing the cube face cannot increase distances. When
-        // Vale's LOD depends only on range, test both ends of the range
-        // once and only evaluate individual vertices in transition tiles.
-        let mut uniform = None;
-        if self.body.style() == TerrainStyle::Vale && self.min_facing >= 1. && parent.is_some() {
-            let center = (tile.cube(0.5, 0.5).normalized() - self.lod_eye).len();
-            let radius = size * std::f64::consts::FRAC_1_SQRT_2;
-            if morph(self.radial_lod(center + radius)) <= 0. {
-                uniform = Some(0.);
-            } else if morph(self.radial_lod((center - radius).max(0.))) >= 1. {
-                uniform = Some(1.);
+        let uniform = parent.and_then(|_| {
+            let d = (patch.center - self.lod_eye).len();
+            // Normalizing the cube is nonexpanding on its face. Bound all
+            // vertex distances; round the envelope outward near thresholds.
+            let radius = size * std::f64::consts::FRAC_1_SQRT_2 + 16. * f64::EPSILON * (1. + d);
+            let hi = d + radius;
+            let lo = (d - radius).max(0.);
+            let cap = if self.body.style() == TerrainStyle::Lune {
+                0.8
+            } else {
+                f64::INFINITY
+            };
+            let mut upper = self.radial_lod(hi);
+            if self.min_facing < 1. {
+                // The map-facing term is nonnegative and bounded above by
+                // its value at the minimum permitted facing and far range.
+                upper = upper.max(hi * (self.projection / self.min_facing.sqrt()).min(0.65));
             }
-        }
+            if morph(upper.min(cap)) <= 0. {
+                Some(0.)
+            } else if morph(self.radial_lod(lo).min(cap)) >= 1. {
+                Some(1.)
+            } else {
+                None
+            }
+        });
         let view = |v: Vec3| self.axes.map(|axis| v.dot(axis) as f32);
         let vertex = |p: Point| Vertex {
             view: view(p.pos - self.eye),
@@ -638,10 +656,9 @@ impl Observer<'_> {
                 p.biome
             } * 65535.) as u16,
         };
-        let per_vertex = |i: usize| {
-            let (x, y) = (i % ROW, i / ROW);
-            let cube = tile.cube(x as f64 / N as f64, y as f64 / N as f64);
-            morph(self.lod(cube))
+        let direction = |i: usize| {
+            tile.cube((i % ROW) as f64 / N as f64, (i / ROW) as f64 / N as f64)
+                .normalized()
         };
         out.reserve(COUNT);
         if let Some(parent) = parent.filter(|_| uniform != Some(0.)) {
@@ -660,8 +677,11 @@ impl Observer<'_> {
                     }
                 }
             } else {
+                let dirs = patch
+                    .directions
+                    .get_or_init(|| Box::new(std::array::from_fn(direction)));
                 out.extend(patch.points.iter().enumerate().map(|(i, &point)| {
-                    let t = per_vertex(i);
+                    let t = morph(self.lod(dirs[i]));
                     if t > 0. {
                         let idx = offset + (i / ROW / 2) * ROW + i % ROW / 2;
                         vertex(point.blend(parent.points[idx], t))
@@ -677,7 +697,7 @@ impl Observer<'_> {
         if let Some(t) = uniform {
             let parent = parent.unwrap();
             for (i, emitted) in out[out.len() - COUNT..].iter().enumerate() {
-                assert_eq!(t, per_vertex(i).clamp(0., 1.));
+                assert_eq!(t, morph(self.lod(direction(i))).clamp(0., 1.));
                 let point = patch.points[i];
                 let idx = offset + (i / ROW / 2) * ROW + i % ROW / 2;
                 let expected = if t > 0. {
