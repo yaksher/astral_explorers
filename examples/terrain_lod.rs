@@ -112,5 +112,8 @@ fn main() {
         );
     }
 }
-#[cfg(test)]
-fn main() {}
+
+// The test harness omits Landscape, but the desktop build still links host.o.
+// Keep the library's native framework dependencies in this target on macOS.
+#[cfg(all(test, metal_host))]
+use astral_explorers as _;
