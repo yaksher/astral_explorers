@@ -296,6 +296,17 @@ impl Piece {
         *base -= shrink;
     }
 
+    /// The largest centred disc still inside a dented engine mount
+    /// loses its radius by the full travel of the struck wall. The bell
+    /// itself remains coaxial and its outlet keeps its original diameter.
+    pub(crate) fn trim_throat(&mut self, travel: f64) {
+        let Form::Taper { top, .. } = &mut self.form else {
+            unreachable!("engine bell is a tapered extrusion")
+        };
+        debug_assert!(travel >= 0. && travel < *top);
+        *top -= travel;
+    }
+
     /// Trim the narrow end of a pod, preserving the taper and shoulder.
     pub(crate) fn crush_cap(&mut self, depth: f64, growth: f64) {
         let Form::Taper {

@@ -1329,7 +1329,7 @@ impl Flight {
                     self.attitude.basis,
                     center,
                     self.gear,
-                    folded && hit.seated,
+                    hit.seated,
                 );
             return;
         }

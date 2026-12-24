@@ -244,6 +244,9 @@ impl Builder<'_> {
     fn strip(&mut self, top: (f32, f32, f32, f32, u32), bottom: (f32, f32, f32, f32, u32), n: u32) {
         let (d, r, a, w, c) = top;
         let (e, t, b, v, h) = bottom;
+        if r == t && e == d {
+            return;
+        }
         let [_, ny, nr] = unit([0., t - r, e - d]);
         for k in 0..=n {
             let u = k as f32 / n as f32;
@@ -330,6 +333,57 @@ impl Builder<'_> {
             5,
         );
         self.paint(a, r, d + 0.82 * size, d + 0.94 * size, 0.86 * w, GOLD);
+    }
+
+    // Buckle the struck face and its fittings together. Work in the
+    // displaced shell's coordinates so the smooth far side and central
+    // hub stay put. Fade at the end rings, which carry the contact load.
+    fn pressed_skin(&mut self, start: usize, fold: PartCrush, height: f32) {
+        let inset = fold.radial();
+        if inset == 0. {
+            return;
+        }
+        let [u, w] = fold.inset.map(|x| x / inset);
+        let inv = height.recip();
+        let severity = (inset * 5.).min(1.);
+        for v in &mut self.out.vertices[start..] {
+            let [x, y, z] = sub(v.pos, self.origin);
+            let r2 = x * x + z * z;
+            if r2 < 0.04 {
+                continue;
+            }
+            let r = r2.sqrt();
+            let side = (x * u + z * w) / r;
+            let hit = (0.70 - 0.78 * side).clamp(0., 1.);
+            if hit == 0. {
+                continue;
+            }
+            let t = (-y * inv).clamp(0., 1.);
+            let across = (z * u - x * w) / r;
+            let shear = (across * 6.2 + side * 7.8).sin();
+            let (wave, slope) = (t * 14. + 4.1 * across + 1.76 * shear).sin_cos();
+            let gain = 4. * t * (1. - t) * hit;
+            let valley = 1. - wave.abs();
+            let pinch = gain * inset.min(0.36 * r) * (0.13 + 1.26 * valley);
+            // An oblique crease shears the ribs as well as indenting the
+            // side. The short mount leaves very little room at either rim.
+            v.pos[1] += gain * (0.70 * inset).min(0.17 * height) * shear;
+            let shift = pinch / r;
+            v.pos[0] -= x * shift;
+            v.pos[2] -= z * shift;
+            let normal = v.normal;
+            let tilt = gain * (inset * inv * 16.).min(1.7) * slope * wave.signum();
+            v.normal = unit([
+                normal[0],
+                normal[1] + tilt * (normal[0] * x + normal[2] * z) / r,
+                normal[2],
+            ]);
+            v.color = crate::draw::mix(
+                v.color,
+                0x312827ff,
+                severity * gain * (0.10 + 0.76 * valley),
+            );
+        }
     }
 
     // Detail stations live in the same coordinates as the profile templates.
@@ -1669,7 +1723,10 @@ fn generate(
             Profile::Engine { cluster } if instance.exposed => {
                 let shoulder = Spec::engine_shoulder(cluster);
                 if !plume {
-                    b.engine(r, shoulder);
+                    b.origin = [fold.inset[0], 0., fold.inset[1]];
+                    b.engine(r - fold.radial(), shoulder);
+                    b.pressed_skin(start, fold, shoulder);
+                    b.origin = [0.; 3];
                     if spec.fins && instance.column == 0 {
                         b.control_fins(h, actuated, fold);
                     }
@@ -1696,8 +1753,16 @@ fn generate(
                 }
             }
             _ if plume => continue,
-            Profile::Engine { .. } => b.shroud(r, h),
-            Profile::Pod => b.capsule(cockpit == Some(slot), fold),
+            Profile::Engine { .. } => {
+                b.origin = [fold.inset[0], 0., fold.inset[1]];
+                b.shroud(r - fold.radial(), h);
+                b.pressed_skin(start, fold, h);
+            }
+            Profile::Pod => {
+                b.capsule(cockpit == Some(slot), fold);
+                b.origin = [fold.inset[0], 0., fold.inset[1]];
+                b.pressed_skin(start, fold, h);
+            }
             Profile::Legs => b.legs(r, h, deployed, destroyed),
             Profile::Tank { banded } => {
                 b.tank(r, rim, banded, fold, 2.399963 * instance.index as f32)

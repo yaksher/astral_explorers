@@ -123,6 +123,11 @@ impl PartCrush {
             .half(f64::from(kind.spec().height) - f64::from(self.axial))
     }
     pub(super) fn center_offset(self, frame: Frame) -> Vec3 {
+        // The thrust frame's outer web can cave in around a fixed block.
+        // Leave the engine mass and nozzle on the original thrust line.
+        if matches!(frame.kind.spec().profile, Profile::Engine { .. }) {
+            return Vec3::ZERO;
+        }
         let side = self.offset(frame);
         if self.section != ShellSection::Whole || frame.tank() || frame.nose {
             let cut = match self.section {
@@ -336,6 +341,10 @@ impl Crush {
         self.travel.get(id).map_or(Vec3::ZERO, |v| v.shift)
     }
 
+    pub(super) fn wall_forming(&self, id: usize) -> bool {
+        self.travel.get(id).is_some_and(|v| v.wall.stroke.pending())
+    }
+
     fn wall(&self, id: usize) -> Wall {
         self.travel.get(id).map_or(Wall::default(), |v| v.wall)
     }
@@ -503,6 +512,13 @@ impl Hull {
 // absorb less before the mount takes over.
 const BOOSTER_END: f64 = 1.5;
 const SIDE_COS: f64 = 0.45;
+// Shorter transverse travel than an end crush, in metres per second.
+const WALL_SPEED: f64 = 7.;
+
+fn wall_rate(travel: f64) -> f64 {
+    // Leave time for the crease to propagate on smaller hardware too.
+    (travel / (4. * super::super::CONTROL_DT)).min(WALL_SPEED)
+}
 
 struct Casing {
     // Smallest radius that can load the side, nominal travel in
@@ -531,10 +547,22 @@ impl Frame {
         }
         match spec.profile {
             Profile::Pod => Some(Casing {
-                lip: PartCrush::POD_BASE,
-                travel: 0.20,
+                // A direct blow can reach the tapered cabin above the
+                // shoulder. Leave a core at the nose even at full travel.
+                lip: PartCrush::POD_TIP,
+                travel: 0.20 * spec.width,
                 rating: 2.00,
             }),
+            Profile::Engine { cluster } if !spec.airbreathing && spec.crush_depth > 0. => {
+                Some(Casing {
+                    // Only the cylindrical thrust frame carries a side load.
+                    // Its short stiff web takes about 2.5 times the force of
+                    // a tank of the same diameter before it buckles.
+                    lip: 0.5 * spec.width,
+                    travel: 0.11 * spec.width,
+                    rating: if cluster { 2. } else { 4. },
+                })
+            }
             Profile::Booster if spec.crush_depth > 0. => Some(Casing {
                 lip: PartCrush::BOOSTER_BELL,
                 // Keep the smallest nonzero nose ring inside the taper.
@@ -828,13 +856,11 @@ impl EndLoad {
     ) -> Option<Impact> {
         let casing = frame.casing();
         let capacity = frame.kind.spec().impact * casing.as_ref().map_or(1., |s| s.rating);
-        let spent = wall.stroke.load(
-            self.amount * scale,
-            capacity,
-            f64::from(frame.wall_travel()),
-            1.,
-            &mut front,
-        );
+        let length = f64::from(frame.wall_travel());
+        let first = wall.stroke.paid == 0.;
+        let spent = wall
+            .stroke
+            .load(self.amount * scale, capacity, length, 1., &mut front);
         // Only the normal component is buffered by a yielding
         // casing. Its tangential load has already reached the
         // mount. Debit the actual work once across all points.
@@ -844,6 +870,19 @@ impl EndLoad {
             self.pulse.joules
         };
         let used = self.relieved(spent, scale * budget)?;
+        if first && wall.stroke.pending() {
+            // The first crease can close under the impact impulse itself.
+            // A deeper indentation has to propagate across the section.
+            let lip = if frame.tank() {
+                0.30 * length
+            } else {
+                (0.15 * length).min(0.04)
+            };
+            wall.stroke.spent = wall.stroke.paid.min(lip / length);
+            if !wall.stroke.pending() {
+                wall.stroke.rate = 0.;
+            }
+        }
         state.entry(frame.id).wall = wall;
         state.mark(frame.id);
         Some(used)
@@ -913,10 +952,60 @@ impl Hull {
         }
     }
 
+    // A rigid rim must not kick a flush tank clear of the load, or
+    // vice versa. Give the coplanar footprint one normal velocity.
+    // Two independent casings can yield at their own rates. A rigid
+    // neighbour takes the load immediately. If all the supports can
+    // fold, the centre can follow at half the wall's closing speed.
+    fn brace_walls(&mut self, motion: &super::Motion, state: &Crush) -> Option<Vec3> {
+        let first = self.points.first()?.part;
+        if self.points.iter().all(|p| p.part == first) {
+            return None;
+        }
+        let n = self.points.iter().find_map(|p| {
+            let f = self.shape.frames[p.part];
+            (f.wall()
+                && matches!(p.yielding, Yield::Rigid)
+                && p.drive == Vec3::ZERO
+                && -motion.at(p.arm, p.axis).dot(p.normal) > super::HULL_CUSHION
+                && p.normal.dot(self.pose(p.part).direction(f.axis)).abs() < SIDE_COS)
+                .then_some(p.normal)
+        })?;
+        let supports = |p: &super::Point| {
+            p.normal.dot(n) > 0.995 && matches!(p.yielding, Yield::Rigid) && p.drive == Vec3::ZERO
+        };
+        let mut closing = 0.5 * WALL_SPEED;
+        let mut braced = false;
+        for p in &self.points {
+            if !supports(p) {
+                closing = 0.;
+                continue;
+            }
+            let f = self.shape.frames[p.part];
+            braced |= f.casing().is_none();
+            if !f.wall()
+                || state.wall(f.id).stroke.paid >= 1.
+                || p.normal.dot(self.pose(p.part).direction(f.axis)).abs() >= SIDE_COS
+            {
+                closing = 0.;
+            }
+            // Never drive a separating or lightly loaded support inward.
+            let speed = -motion.at(p.arm, p.axis).dot(p.normal);
+            closing = closing.min((speed - WALL_SPEED).max(0.));
+        }
+        for p in &mut self.points {
+            if supports(p) {
+                p.rebound = if braced { -closing } else { 0. };
+            }
+        }
+        braced.then_some(n)
+    }
+
     // A casing starts folding only under a direct blow to
     // its side. An existing crease can continue down to rolling speed,
     // but only on its original face and while stroke remains.
     pub(super) fn yield_casings(&mut self, motion: &super::Motion, center: Vec3, state: &Crush) {
+        let braced = self.brace_walls(motion, state);
         for i in 0..self.points.len() {
             let point = &self.points[i];
             let frame = self.shape.frames[point.part];
@@ -956,8 +1045,11 @@ impl Hull {
             // one material step, the backing must take the residual
             // impulse now. Otherwise the receding surface will be swept
             // again after it folds.
-            point.rebound = if speed * crate::craft::structure::RESPONSE_STEP >= travel * remaining
+            point.rebound = if let Some(n) = braced
+                && point.normal.dot(n) > 0.995
             {
+                point.rebound
+            } else if speed * crate::craft::structure::RESPONSE_STEP >= travel * remaining {
                 0.
             } else {
                 let fraction = (stroke / travel).min(remaining);
@@ -965,6 +1057,11 @@ impl Hull {
                 -(speed * speed - 2. * available / point.normal_mass)
                     .max(0.)
                     .sqrt()
+                    .min(if matches!(frame.kind.spec().profile, Profile::Booster) {
+                        f64::INFINITY
+                    } else {
+                        wall_rate(travel)
+                    })
             };
             // Count the full compression while the skin moves. Only
             // direct loading earns the larger wear allowance.
@@ -1190,7 +1287,18 @@ impl Hull {
             front.delay = (dt - contact).max(0.);
             let end = load.absorbed(self, slot, scale, state, front);
             let dent = side.and_then(|(load, wall)| {
-                let front = Front::default();
+                let mut front = Front::default();
+                if !matches!(frame.kind.spec().profile, Profile::Booster) {
+                    // Include angular motion of the struck rim. Twice the work
+                    // per unit impulse gives the incoming speed at a stop.
+                    let approach = 2. * load.amount / load.pulse.force.dot(load.axis).max(1e-9);
+                    front.speed = approach
+                        .max(super::HULL_CUSHION)
+                        .min(wall_rate(f64::from(frame.wall_travel())));
+                    if wall.stroke.paid == 0. {
+                        front.delay = (dt - 0.5 * super::super::CONTROL_DT).max(0.);
+                    }
+                }
                 load.dent(frame, wall, scale, state, front)
             });
             for used in end.into_iter().chain(dent) {

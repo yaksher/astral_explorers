@@ -1149,10 +1149,18 @@ impl Hull {
                         }
                     }
                     if let Some((shift, shrink, radius)) = side {
-                        if !frame.tank() {
-                            solid.piece.inset_section(shift, shrink);
-                        } else {
+                        if solid.end == End::Bell
+                            && let Profile::Engine { cluster } = frame.kind.spec().profile
+                        {
+                            // Bell exits and thrust lines stay fixed. Only the
+                            // single bell shares a wide rim with its mount.
+                            if !cluster {
+                                solid.piece.trim_throat(shrink * 2.);
+                            }
+                        } else if frame.tank() {
                             solid.piece.narrow(shift, radius);
+                        } else {
+                            solid.piece.inset_section(shift, shrink);
                         }
                     }
                     if solid.end != End::Bell && (shorten || tip > 0. || side.is_some()) {
@@ -1192,7 +1200,12 @@ impl Hull {
                             site.radius += depth * f64::from(PartCrush::CAP_SLOPE);
                         }
                     }
-                    if let Some((shift, shrink, radius)) = side {
+                    let outlet = site.moving_end
+                        && frame.exposed
+                        && matches!(frame.kind.spec().profile, Profile::Engine { .. });
+                    if let Some((shift, shrink, radius)) = side
+                        && !outlet
+                    {
                         site.at = site.at + shift;
                         if frame.tank() {
                             site.radius = radius;
@@ -1974,6 +1987,16 @@ impl Hull {
                 pulses,
                 &mut attitude.parts,
             );
+        if !result.seated && buildings.is_empty() && gap <= SKIN && (crushed || crush.forming()) {
+            // While a dent is closing, keep a load-bearing patch seated.
+            // A separating rim or a true rebound must remain free to lift.
+            result.seated = self.points.iter().any(|p| {
+                p.push > 0.
+                    && !p.separating
+                    && crush.wall_forming(self.id(p.part))
+                    && motion.at(p.arm, p.axis).dot(p.normal) <= 0.01
+            });
+        }
         if crushed || bent {
             result.damaged = true;
             if self.onset == f64::NEG_INFINITY {
@@ -2397,6 +2420,61 @@ mod tests {
         let mounted = Hull::new(craft.check().instances());
         assert!(mounted.shape.solids.iter().any(|s| s.slot == panel));
         assert_eq!(craft.removed(panel).unwrap().count(), 2);
+    }
+
+    #[test]
+    fn t05_side_collapse_reaches_the_cabin_and_mount_but_leaves_the_bell_centred() {
+        let design = Craft::decode("KSP7 0 AaBaDa").unwrap();
+        let mut f = crate::flight::Flight::try_new(&design).unwrap();
+        let outlet = |h: &Hull| {
+            let axis = h.shape.frames[2].axis;
+            let bell = h
+                .solids()
+                .iter()
+                .find(|s| s.slot == 2 && s.end == End::Bell)
+                .unwrap();
+            let at = bell.piece.support(axis * -1.);
+            let lip = h
+                .shape
+                .features
+                .iter()
+                .find(|p| p.part == 2 && p.moving_end)
+                .unwrap();
+            assert!((at - lip.at).len() < 1e-6);
+            at
+        };
+        let before = outlet(f.collider(0).hull);
+        f.drop_test(std::f64::consts::FRAC_PI_2, 40.);
+        let width = Part::Tank.spec().width;
+        let mut prior = [0.; 3];
+        for tick in 1..=6 {
+            let t = f64::from(tick) / 60.;
+            f.step_to(t);
+            if f.time < t {
+                f.step_to(t);
+            }
+            let crush = f.part_crush();
+            // The tank can kick the wreck clear as it bursts. It
+            // should remain together and settle back on the pad.
+            assert!(f.debris().is_empty() && f.altitude().abs() < 0.1);
+            assert!(f.vertical_speed() < 0.5);
+            let depths = [0, 1, 2].map(|i| 2. * crush[i].radial() / width);
+            for (now, last) in depths.into_iter().zip(prior) {
+                assert!(now >= last && now - last < 0.12);
+                if tick <= 3 {
+                    assert!(now > last);
+                }
+            }
+            prior = depths;
+            let h = f.collider(0).hull;
+            assert!((outlet(h) - before).len() < 1e-6);
+            let (mount, axis) = f.airframe.nozzle(0, 2);
+            assert!((h.pose(2).point(before) - mount).cross(axis).len() < 1e-6);
+        }
+        f.step_to(1.);
+        assert!(f.altitude().abs() < 0.01 && f.vertical_speed().abs() < 0.01);
+        let [pod, tank, mount] = prior;
+        assert!(pod > 0.17 && tank > 0.17 && (0.09..0.12).contains(&mount));
     }
 
     #[test]

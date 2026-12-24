@@ -394,6 +394,10 @@ Models 167 and 168 store the wing geometry and movement setting in KSP10 designs
 
 Models 169 and 170 use the [new stack diameters and lengths](../../tracker/13.md#stock-part-scale). The narrower vernier craft starts closer to its target. The stock mission and the Survey short hop use the 55° adaptor.
 
+### Side collapse of pods and liquid engine mounts
+
+Models 171 and 172 share broadside ground loads across flush shell contacts. Pods can fold along their taper. The cylindrical engine mount deforms around the bell. Ground dents beyond the initial crease develop over time. Check the cabin, tank and engine together with `cargo test --lib t05_side_collapse`. Five Lune debris contact times changed. A second run reproduced all ten contact groups and all five input files.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through

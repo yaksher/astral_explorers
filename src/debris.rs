@@ -1193,7 +1193,7 @@ impl Debris {
                     self.attitude.basis,
                     self.props.center,
                     self.gear,
-                    folded && hit.seated,
+                    hit.seated,
                 );
             self.quiet = 0.;
             return false;
