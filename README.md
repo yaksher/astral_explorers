@@ -93,6 +93,7 @@ In flight, time warp slows as the craft descends through the minimum altitudes b
 | Action | Controls |
 |---|---|
 | Build | Click a tile or a part on the vehicle to pick it up. A grey 3D ghost follows the pointer. Click a node or wall to attach, or clear space to park. Hold Ctrl on the second click to insert at an occupied joint. Escape cancels. |
+| Find a part | Click **Find** above the parts grid in either hangar. Enter any part of the full or short name, then press Enter. Choose a category to narrow the matches; **Find → Clear** restores all parts. |
 | Placement | R cycles Auto, Nodes and Surface for tanks. Click the yellow wheel at the bottom left or press X to cycle through 1×, 2×, 3×, 4×, 6× and 8× radial symmetry. Right-click or press Shift-X to go back. Click **Radial**/**Mirror** beneath the yellow wheel or press Tab to switch symmetry families. Mirror mode alternates 1× and a reflected pair. Click the smaller dial or press F to toggle 15° angle and 10 cm position snapping. |
 | Weld | V opens the seam preview. Toggle individual markers or select the batch. Enter applies, Esc cancels. |
 | Inspect | Right-click a part or staging icon for settings. Drag empty space or right-drag to orbit the camera. Scroll to zoom. Shift-scroll moves up and down the stack in the bay. C or **Reset** restores the north-facing view with east on the right. |

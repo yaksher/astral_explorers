@@ -33,6 +33,7 @@ pub(super) enum Dialog {
 }
 
 enum Purpose {
+    FindParts,
     Title,
     SaveAs,
     Rename(String),
@@ -62,6 +63,13 @@ impl Editor {
             self.title.text = name.into();
         }
         self.title.saved = saved;
+    }
+
+    pub(super) fn find_parts(&mut self) {
+        self.dialog = Some(Dialog::Edit(Field::new(
+            Purpose::FindParts,
+            &self.part_query,
+        )));
     }
 
     pub(super) fn edit_title(&mut self, save_as: bool) {
@@ -141,7 +149,18 @@ impl Editor {
             .draw_assembly(g, bay, &self.orbit, &self.craft, &self.report);
         g.fill(bay, 0x02080e90);
         rails(g);
-        g.txt(26., 20., 17., WHITE, BOLD, "VEHICLE ASSEMBLY");
+        g.txt(
+            26.,
+            20.,
+            17.,
+            WHITE,
+            BOLD,
+            if self.is_hangar() {
+                "PLANE HANGAR"
+            } else {
+                "VEHICLE ASSEMBLY"
+            },
+        );
         g.right(g.w - 26., 22., 14., STEEL, BOLD, &self.title.text);
         g.center(g.w * 0.5, g.h - 30., 12., STEEL, MONO, "ESC   Cancel");
         // Dispatch before the bay shortcuts. A click or Enter used to finish
@@ -153,6 +172,11 @@ impl Editor {
         match dialog {
             Dialog::Edit(mut f) => {
                 let (heading, action, hint) = match f.purpose {
+                    Purpose::FindParts => (
+                        "Find parts",
+                        "Find",
+                        "Search all categories by full or short part name.",
+                    ),
                     Purpose::Title => (
                         "Craft name",
                         "Apply",
@@ -173,7 +197,13 @@ impl Editor {
                 let input = rect(r.x + 20., r.y + 66., r.w - 40., 44.);
                 f.input(g, input);
                 let name = f.text.trim();
-                let error = f.error.or_else(|| files::validate(name).err());
+                let error = f.error.or_else(|| {
+                    if matches!(f.purpose, Purpose::FindParts) {
+                        None
+                    } else {
+                        files::validate(name).err()
+                    }
+                });
                 g.txt(
                     input.x,
                     input.bottom() + 10.,
@@ -188,9 +218,19 @@ impl Editor {
                     }
                     return;
                 }
+                if matches!(f.purpose, Purpose::FindParts) && key(g, button(r, 2), "Clear", false) {
+                    self.filter_parts("").expect("empty search");
+                    return;
+                }
                 let accept = key(g, button(r, 0), action, error.is_none());
                 if (accept || g.hit(13)) && error.is_none() {
                     match &f.purpose {
+                        Purpose::FindParts => {
+                            if let Err(reason) = self.filter_parts(name) {
+                                f.error = Some(reason);
+                                self.dialog = Some(Dialog::Edit(f));
+                            }
+                        }
                         Purpose::Title => {
                             if name != self.title.text {
                                 self.set_title(name, false);

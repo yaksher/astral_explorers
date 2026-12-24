@@ -167,3 +167,47 @@ fn the_browser_reaches_saved_craft_beyond_the_first_page() {
         assert!(e.craft.is_empty());
     });
 }
+
+#[test]
+fn catalogue_find_filters_clickable_parts_without_editing_a_design() {
+    use astral_explorers::craft::stock::Capsule;
+    for mut e in [Editor::default(), Editor::plane_bench()] {
+        let original = e.craft.clone();
+        let title = e.title.text.clone();
+        e.capture_category("Electrical").unwrap();
+        click(&mut e, "Find");
+        enter(&mut e, "sTeR Po");
+        let frame = draw(&mut e, test_input());
+        assert!(frame.texts.iter().any(|t| t.text == "All parts"));
+        assert!(frame.texts.iter().any(|t| t.text == "01"));
+        assert!(frame.texts.iter().any(|t| t.text == "Aster"));
+        assert!(frame.texts.iter().all(|t| t.text != "T-22"));
+        click(&mut e, "Aster");
+        assert!(matches!(e.grip.as_ref().map(|g| g.source), Some(Source::New(p)) if p == Capsule));
+        click(&mut e, "Find *");
+        assert!(e.grip.is_some() && e.dialog.is_none());
+        hit(&mut e, 27);
+        click(&mut e, "Find *");
+        enter(&mut e, "not-a-stock-part");
+        assert!(
+            draw(&mut e, test_input())
+                .texts
+                .iter()
+                .any(|t| t.text == "No matching parts")
+        );
+        click(&mut e, "Find *");
+        hit(&mut e, 27);
+        assert_eq!(e.part_query, "not-a-stock-part");
+        click(&mut e, "Find *");
+        click(&mut e, "Clear");
+        assert!(
+            draw(&mut e, test_input())
+                .texts
+                .iter()
+                .any(|t| t.text == "T-22")
+        );
+        assert_eq!(e.title.text, title);
+        assert_eq!(e.craft, original);
+        assert!(e.undo.is_empty());
+    }
+}

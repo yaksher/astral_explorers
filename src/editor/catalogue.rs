@@ -296,7 +296,27 @@ fn part_icon(g: &mut Canvas, b: Rect, p: Part, color: Color) {
     }
 }
 
+fn matches_name(part: Part, query: &str) -> bool {
+    let matches = |name: &str| {
+        name.as_bytes()
+            .windows(query.len())
+            .any(|s| s.eq_ignore_ascii_case(query.as_bytes()))
+    };
+    query.is_empty() || matches(&part.spec().title) || matches(&part.spec().label)
+}
+
 impl Editor {
+    pub(crate) fn filter_parts(&mut self, query: &str) -> Result<(), &'static str> {
+        let query = query.trim();
+        if query.len() > files::MAX_NAME_CHARS || !query.bytes().all(|b| (32..=126).contains(&b)) {
+            return Err("Use at most 48 printable ASCII characters for the part search");
+        }
+        self.part_query = query.to_owned();
+        self.category = Category::All;
+        self.catalogue_scroll = Scroll::default();
+        Ok(())
+    }
+
     pub(crate) fn capture_category(&mut self, name: &str) -> Result<(), &'static str> {
         self.category = Category::tabs(craft::parts())
             .find(|tab| tab.name().eq_ignore_ascii_case(name))
@@ -344,15 +364,26 @@ impl Editor {
         }
 
         let category = self.category;
-        let parts = parts.iter().copied().filter(move |&p| category.includes(p));
+        let query = self.part_query.as_str();
+        let parts = parts
+            .iter()
+            .copied()
+            .filter(move |&p| category.includes(p) && matches_name(p, query));
         let count = parts.clone().count();
         let first = self.catalogue_scroll.update(g, count);
         let head = rect(0., TOP, LEFT, 43.);
         g.gradient(head, 0x47525aff, 0x343a40ff);
         g.fill(rect(0., head.bottom(), LEFT, 1.), BLACK);
         let badge = rect(LEFT - 65., head.y + 9., 54., 25.);
+        let find = rect(badge.x - 55., badge.y, 50., badge.h);
+        let find_clicked = key(
+            g,
+            find,
+            if query.is_empty() { "Find" } else { "Find *" },
+            !query.is_empty(),
+        );
         let name = self.category.name();
-        let size = 16. * ((badge.x - 22.) / crate::platform::measure(name, 16., BOLD)).min(1.);
+        let size = 16. * ((find.x - 22.) / crate::platform::measure(name, 16., BOLD)).min(1.);
         g.txt(14., head.cy() - size * 0.65, size, WHITE, BOLD, name);
         well(g, badge);
         g.center(
@@ -367,10 +398,9 @@ impl Editor {
         // The scrollbar is outside the drop-to-delete area, even on a quick
         // click that begins and ends in a single frame.
         let picker = rect(47., r.y, r.w - 61., r.h);
-        let discard = holding && g.over(picker) && self.catalogue_scroll.grab.is_none();
-        if discard && g.i.pressed {
-            self.discard_held();
-        }
+        let discard =
+            holding && !g.over(find) && g.over(picker) && self.catalogue_scroll.grab.is_none();
+        let mut picked = None;
         let mut tooltip = None;
         for (j, p) in parts.skip(first).take(rows(g.h) * COLUMNS).enumerate() {
             let b = tile(g.h, j);
@@ -392,35 +422,74 @@ impl Editor {
             );
             part_icon(g, b, p, color);
             if hot && g.i.pressed {
-                self.tools.tool = Tool::Place;
-                match self.craft.loose_part(p) {
-                    Ok((craft, id)) => {
-                        self.grip = Some(Grip::new(Source::New(p), craft, id, self.view))
-                    }
-                    Err(reason) => self.notify(reason),
-                }
+                picked = Some(p);
             }
-            if hot && self.grip.is_none() {
+            if hot && picked.is_none() {
                 tooltip = Some((p, b.y));
+            }
+        }
+        if count == 0 && !query.is_empty() {
+            g.txt(
+                52.,
+                TOP + TOP_INSET + 10.,
+                14.,
+                WHITE,
+                BOLD,
+                "No matching parts",
+            );
+            g.txt(
+                52.,
+                TOP + TOP_INSET + 33.,
+                12.,
+                STEEL,
+                NORMAL,
+                "Use Find to change the filter.",
+            );
+        }
+        if discard && g.i.pressed {
+            self.discard_held();
+        }
+        if let Some(p) = picked {
+            self.tools.tool = Tool::Place;
+            match self.craft.loose_part(p) {
+                Ok((craft, id)) => {
+                    self.grip = Some(Grip::new(Source::New(p), craft, id, self.view))
+                }
+                Err(reason) => self.notify(reason),
             }
         }
         let help = rect(0., r.bottom() - HELP, LEFT, HELP);
         g.fill(help, if discard { 0x584027ff } else { 0x1c2126ff });
-        let label = hint
+        let search_hint = if g.over(find) {
+            Some(if holding {
+                "Place or cancel the held part first"
+            } else {
+                "Find parts by name"
+            })
+        } else {
+            None
+        };
+        let filter = &self.part_query;
+        let label = search_hint
+            .or(hint)
             .or_else(|| self.balance.hint(g, &self.report))
             .unwrap_or_else(|| match self.grip.as_ref().map(|g| g.source) {
                 Some(Source::Existing(_)) => "Click here to delete",
                 Some(Source::New(_)) => "Click here to cancel",
+                None if !filter.is_empty() => filter,
                 None => "Click to pick up",
             });
         g.center(
             help.cx(),
             help.y + 7.,
-            12.,
+            (12. * (help.w - 14.) / crate::platform::measure(label, 12., BOLD)).min(12.),
             if discard { AMBER } else { STEEL },
             BOLD,
             label,
         );
+        if find_clicked && !holding {
+            self.find_parts();
+        }
         tooltip
     }
 }
@@ -446,6 +515,38 @@ mod tests {
         let mut frame = Frame::default();
         e.catalogue(&mut Canvas::new(&mut frame, input), parts)
             .map(|(part, _)| part)
+    }
+
+    #[test]
+    fn find_matches_short_names_and_preserves_catalogue_order_within_a_category() {
+        use astral_explorers::craft::stock::Split;
+        let parts = [Core, Split, Tank];
+        let mut editor = Editor::default();
+        editor.filter_parts("  DEC.  ").unwrap();
+        let b = tile(test_input().height, 0);
+        let input = Input {
+            mx: b.cx(),
+            my: b.cy(),
+            ..test_input()
+        };
+        assert_eq!(draw_list(&mut editor, &parts, &input), Some(Split));
+        editor.filter_parts("tank").unwrap();
+        assert_eq!(draw_list(&mut editor, &parts, &input), Some(Core));
+        let next = tile(input.height, 1);
+        assert_eq!(
+            draw_list(
+                &mut editor,
+                &parts,
+                &Input {
+                    mx: next.cx(),
+                    ..input
+                }
+            ),
+            Some(Tank)
+        );
+        editor.capture_category("Electrical").unwrap();
+        assert_eq!(draw_list(&mut editor, &parts, &input), None);
+        assert_eq!(editor.part_query, "tank");
     }
 
     #[test]
