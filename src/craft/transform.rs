@@ -147,8 +147,8 @@ impl Instance {
         let (s, c) = (angle - parent.angle).sin_cos();
         let frame = wall.axes(s, c).map(|axis| shape.direction(axis));
         let socket = shape.point(wall.point(s, c));
-        let half = 0.5 * self.part.wall_depth();
-        let center = [self.x, -self.depth - 0.5 * self.part.spec().height, self.z];
+        let half = 0.5 * self.wall_depth();
+        let center = [self.x, -self.depth - 0.5 * self.height(), self.z];
         let turn = (self.angle - angle).sin_cos();
         self.mount = Some(Mount {
             axes: UNIT.map(|axis| rotate(frame, yaw(axis, turn))),
@@ -163,7 +163,7 @@ impl Instance {
         }
         let shape = parent.transform();
         // Measure the inherited shift at the center used by the rotate tool.
-        let center_depth = self.depth + self.part.spec().height * 0.5;
+        let center_depth = self.depth + self.height() * 0.5;
         let local = yaw(
             [
                 self.x - parent.x,
@@ -219,7 +219,7 @@ impl Instance {
         };
         let moved = rotate(mount.axes, self.pose.offset.map(|cm| f32::from(cm) * 0.01));
         let [dx, dy, dz] = std::array::from_fn(|i| mount.shift[i] + moved[i]);
-        let half = self.part.spec().height * 0.5;
+        let half = self.height() * 0.5;
         let center = [self.x + dx, -self.depth + dy - half, self.z + dz];
         let top = [
             center[0] + axes[1][0] * half,
@@ -245,6 +245,21 @@ impl Instance {
     /// tail. Use the projected cylinder, or a box for the radial decoupler.
     pub fn depth_bounds(self) -> (f32, f32) {
         let spec = self.part.spec();
+        if let Some(wing) = self.wing {
+            let t = self.transform();
+            let [x, y, z] = t.axes.map(|axis| axis[1]);
+            let mid = -t.center[1];
+            let half_span = 0.5 * z * self.wall_depth();
+            let root = mid + half_span;
+            let tip = mid - half_span + y * wing.sweep_offset() as f32;
+            let root_half = y.abs() * self.height() * 0.5;
+            let tip_half = y.abs() * wing.tip() as f32 * 0.5;
+            let skin = x.abs() * self.width() * 0.5;
+            return (
+                (root - root_half).min(tip - tip_half) - skin,
+                (root + root_half).max(tip + tip_half) + skin,
+            );
+        }
         if !self.part.jet()
             && self.mount.is_none()
             && self.pose.rotation[0] == 0

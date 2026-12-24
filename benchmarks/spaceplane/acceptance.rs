@@ -33,7 +33,7 @@ fn survey_plane_player_departure() {
     let layout = r.instances();
     let wing: Vec<_> = layout
         .iter()
-        .filter(|p| p.part == Part::SurveyWing)
+        .filter(|p| p.wing.is_some_and(|w| w.preset == Part::SurveyWing))
         .collect();
     assert_eq!(wing.len(), 2);
     assert!(plane.mirror_group(wing[0].index) && wing[0].index == wing[1].index);

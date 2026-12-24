@@ -106,7 +106,7 @@ impl Editor {
                 .preview_strut(self.report.instances(), [a, b], [p, q])
                 .map(|_| None),
             (_, _, Some((slot, _))) => {
-                Strut::check_host(self.report.instances()[slot].part).map(|()| None)
+                Strut::check_host(self.report.instances()[slot]).map(|()| None)
             }
             _ => Ok(None),
         };

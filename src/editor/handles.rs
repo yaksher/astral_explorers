@@ -519,7 +519,7 @@ mod tests {
         let cam = camera(&report, 0., 0., 1.);
         let mut part = report.instances()[1];
         // Seat the pivot precisely on the optical axis.
-        part.depth = (report.size.axial - part.part.spec().height) * 0.5;
+        part.depth = (report.size.axial - part.height()) * 0.5;
         let tool = Handles::new(&cam, part, Tool::Translate, None).unwrap();
         let cursor = cam.screen(tool.origin);
         let hit = tool.pick(&cam, cursor).unwrap();

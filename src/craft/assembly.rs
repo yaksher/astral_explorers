@@ -266,7 +266,7 @@ impl Craft {
             let (s, c) = v.angle.sin_cos();
             [(c * dx - s * dz).abs(), (s * dx + c * dz).abs()]
         };
-        let half = |v: &Instance| [v.part.spec().width * 0.5, v.part.wall_depth() * 0.5];
+        let half = |v: &Instance| [v.width() * 0.5, v.wall_depth() * 0.5];
         match (a.part.wall_box(), b.part.wall_box()) {
             (false, false) => dx.hypot(dz) + GAP < half(a)[0] + half(b)[0],
             (true, true) => {
@@ -289,7 +289,7 @@ impl Craft {
         }
     }
 
-    fn clearance(&self, layout: &[Instance]) -> Edit<()> {
+    pub(super) fn clearance(&self, layout: &[Instance]) -> Edit<()> {
         if self.rings.is_empty() {
             return Ok(());
         }
@@ -318,7 +318,11 @@ impl Craft {
             .iter()
             .enumerate()
             .map(|(i, v)| {
-                if v.part.jet() {
+                if let Some(wing) = v.wing {
+                    let mid = v.depth + v.height() * 0.5;
+                    let (fore, aft) = wing.limits();
+                    (mid + fore, mid + aft, i)
+                } else if v.part.jet() {
                     let mid = (v.depth + v.bottom()) * 0.5;
                     let half = v.part.spec().mount_depth * 0.5;
                     (mid - half, mid + half, i)

@@ -149,7 +149,7 @@ fn part(g: &mut Canvas, spec: &Spec, w: f32, h: f32) {
             g.quad(strip(0.82, 0.93), [PAINT; 4]);
             g.quad(strip(0.93, 1.), [DARK; 4]);
             if spec.control_surface {
-                let y = h * 0.5 - spec.wing_pressure_offset() as f32;
+                let y = h * 0.25;
                 g.line((-0.5 * w, y), (0.32 * w, y), 0.085 * h, JOINT);
                 g.circle(-0.4 * w, y, 0.13 * h, DARK);
                 g.circle(-0.4 * w, y, 0.08 * h, PAINT);

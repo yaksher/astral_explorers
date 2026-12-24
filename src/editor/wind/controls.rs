@@ -102,9 +102,10 @@ impl Preview {
                 self.wind.incidence = alpha.to_radians();
             }
         }
-        let actuators = group.instances.iter().any(|v| {
-            v.part.spec().control_surface || (v.exposed && v.column == 0 && v.part.spec().fins)
-        });
+        let actuators = group
+            .instances
+            .iter()
+            .any(|v| v.movable_panel() || (v.exposed && v.column == 0 && v.part.spec().fins));
         let gear = group.instances.iter().any(|v| v.part.gear());
         if !gear {
             self.wind.gear_down = false;

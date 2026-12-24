@@ -33,6 +33,7 @@ pub struct Config {
     pub limit: u8,
     pub priority: i8,
     pub role: EngineRole,
+    pub wing: Option<Wing>,
 }
 
 impl Default for Config {
@@ -45,6 +46,7 @@ impl Default for Config {
             limit: 100,
             priority: 0,
             role: EngineRole::Main,
+            wing: None,
         }
     }
 }
@@ -55,6 +57,7 @@ impl Config {
     pub fn for_part(part: Part) -> Self {
         Self {
             solid: part.spec().solid,
+            wing: Wing::for_preset(part),
             role: if part.jet() {
                 EngineRole::Reaction
             } else {
@@ -65,6 +68,11 @@ impl Config {
     }
     fn valid(self, part: Part) -> bool {
         let s = part.spec();
+        if self.wing.is_some() != (part == Part::Wing)
+            || self.wing.is_some_and(|wing| !wing.valid())
+        {
+            return false;
+        }
         self.fuel <= 100
             && self.oxidizer <= 100
             && (!s.liquid_only || self.oxidizer == 100)
@@ -122,7 +130,20 @@ impl Craft {
             Rail(b) => &mut self.rings[b].rail_config,
             Side(b, i) => &mut self.rings[b].stack[i].config,
         };
-        *dst = config;
+        let old = std::mem::replace(dst, config);
+        if config.wing.is_some() {
+            let layout = self.layout();
+            if let Err(e) = self
+                .clearance(&layout)
+                .and_then(|_| self.struts.iter().try_for_each(|s| s.validate(&layout)))
+            {
+                let Side(b, i) = self.locate(index).unwrap() else {
+                    unreachable!()
+                };
+                self.rings[b].stack[i].config = old;
+                return Err(e);
+            }
+        }
         Ok(())
     }
 }

@@ -56,8 +56,7 @@ impl Camera {
     pub fn part_anchor(&self, f: &Flight, slot: usize) -> Option<(f32, f32)> {
         let part = f.display_group().instances.get(slot)?;
         let fold = f.part_crush().get(slot).copied().unwrap_or_default();
-        let spec = part.part.spec();
-        let half = 0.5 * (spec.height - fold.axial);
+        let half = 0.5 * (part.height() - fold.axial);
         use astral_explorers::flight::ShellSection;
         let depth = match fold.section {
             ShellSection::Fore => half * 0.5,
@@ -71,7 +70,7 @@ impl Camera {
             .get(slot)
             .copied()
             .unwrap_or(flight::PartPose::IDENTITY);
-        if spec.control_surface
+        if part.movable_panel()
             && let Some(c) = f.control_surfaces().find(|c| c.slot == slot)
         {
             pose = c.pose(pose);
@@ -135,7 +134,7 @@ mod tests {
 
     #[test]
     fn steering_moves_the_elevon_into_the_ray_without_remeshing() {
-        let craft = Craft::decode("KSP7 0 AaBaBaDa 2,0,100,1,0,0,ea").unwrap();
+        let craft = Craft::decode("KSP10 0 AaBaBaDa 2,0,50,1,0,0,wa[e:240:100:67:0:true]").unwrap();
         let mut f = Flight::try_new(&craft).unwrap();
         f.orbit_test();
         f.set_sas(false);

@@ -1091,14 +1091,17 @@ impl Builder<'_> {
         }
     }
 
-    fn lifting_panel(&mut self, spec: &astral_explorers::craft::Spec) {
-        let h = spec.height;
-        let r = spec.width * 0.5;
-        let span = spec.mount_depth;
-        let tip = spec.wing_tip_chord();
+    fn lifting_panel(&mut self, wing: astral_explorers::craft::Wing) {
+        let h = wing.root() as f32;
+        let r = wing.width() as f32 * 0.5;
+        let span = wing.span() as f32;
+        let tip = wing.tip() as f32;
+        let sweep = wing.sweep_offset() as f32;
         let section = |t: f32| {
-            let chord = h + t * (tip - h);
-            let p = |x: f32, y: f32| [x * r, -0.5 * h + y * chord, (t - 0.5) * span];
+            let chord = (1. - t) * h + t * tip;
+            let half = r * (chord / h).min(1.);
+            let center = -0.5 * h - t * sweep;
+            let p = |x: f32, y: f32| [x * half, center + y * chord, (t - 0.5) * span];
             [
                 p(-0.22, 0.5),
                 p(-1., 0.38),
@@ -1110,7 +1113,7 @@ impl Builder<'_> {
                 p(0.22, 0.5),
             ]
         };
-        let skin = if spec.control_surface { PANEL } else { HULL };
+        let skin = if wing.movable { PANEL } else { HULL };
         let root = section(0.);
         let mut a = root;
         for (t, paint) in [(0.09, IRON), (0.82, skin), (0.93, GOLD), (1., INK)] {
@@ -1119,25 +1122,38 @@ impl Builder<'_> {
                 let k = (j + 1) % 8;
                 let color = match j {
                     0 | 6 => STEEL,
-                    2 | 4 if spec.control_surface => IRON,
+                    2 | 4 if wing.movable => IRON,
                     3 | 7 => INK,
                     _ => paint,
                 };
-                self.face([a[j], a[k], b[k], b[j]], color);
+                if t == 1. && tip == 0. {
+                    // Every edge ends at one apex, with no collapsed quad or cap.
+                    let i = self.out.vertices.len() as u32;
+                    let n = unit(cross(sub(a[k], a[j]), sub(b[0], a[j])));
+                    for p in [a[j], a[k], b[0]] {
+                        self.vertex(p, n, color);
+                    }
+                    self.out.indices.extend_from_slice(&[i, i + 1, i + 2]);
+                } else {
+                    self.face([a[j], a[k], b[k], b[j]], color);
+                }
             }
             a = b;
         }
         for j in 0..3 {
             self.face([root[j], root[7 - j], root[6 - j], root[j + 1]], IRON);
-            self.face([a[j], a[j + 1], a[6 - j], a[7 - j]], INK);
+            if tip > 0. {
+                self.face([a[j], a[j + 1], a[6 - j], a[7 - j]], INK);
+            }
         }
-        if spec.control_surface {
-            // Bridge the mounting clearance with the spanwise bearing.
-            // Its axis passes through both pressure stations.
-            let hinge = -0.5 * h + spec.wing_pressure_offset() as f32;
+        if wing.movable {
+            // Keep the quarter-chord bearing inside even a highly swept root.
+            let hinge = -0.25 * h;
+            let hub = r.min(0.14 * h);
+            let reach = 0.09 * span / (1. + sweep.abs() / h);
             let at = |z| [0., hinge, z - 0.5 * span];
-            self.tube(at(-0.01), at(0.09 * span), r * 0.9, STEEL);
-            self.tube(at(0.), at(0.06 * span), r * 1.15, GOLD);
+            self.tube(at(-0.01), at(reach), hub * 0.9, STEEL);
+            self.tube(at(0.), at(reach * 0.67), hub * 1.15, GOLD);
         } else {
             // Seat the fixed spar across the 1 cm socket clearance.
             self.block(0., 0.5 * h, -0.5 * span, [2.2 * r, 0.6 * h, 0.03], STEEL);
@@ -1646,7 +1662,9 @@ fn generate(
                 }
             }
             Profile::Rail => b.radial_decoupler(spec.width, h),
-            Profile::Module { .. } if spec.wing_area > 0. => b.lifting_panel(spec),
+            Profile::Module { .. } if instance.wing.is_some() => {
+                b.lifting_panel(instance.wing.unwrap())
+            }
             Profile::Module { .. } if spec.runway_wheel => {
                 let d = spec.mount_depth;
                 let wheel = 0.5 * h;
@@ -1911,6 +1929,7 @@ mod tests {
         let latch = Instance {
             index: 7,
             part: Radial,
+            wing: None,
             x: 1.87,
             z: 0.,
             depth: 4.,
@@ -1937,10 +1956,60 @@ mod tests {
     }
 
     #[test]
+    fn swept_wings_reach_the_configured_tip_without_collapsed_faces() {
+        use astral_explorers::craft::{Part, Wing};
+        for (sweep_deg, root_cm, tip_cm, movable) in [
+            (60, 20, 0, true),
+            (-30, 120, 1, false),
+            (15, 120, 280, true),
+        ] {
+            let wing = Wing {
+                span_cm: 350,
+                root_cm,
+                tip_cm,
+                sweep_deg,
+                movable,
+                ..Wing::for_preset(Part::Wing).unwrap()
+            };
+            let mut mesh = Mesh::default();
+            Builder {
+                out: &mut mesh,
+                origin: [0.; 3],
+                part: 0,
+                sides: 48,
+            }
+            .lifting_panel(wing);
+            let mut fore = f32::NEG_INFINITY;
+            let mut aft = f32::INFINITY;
+            let (min, max) = wing.limits();
+            for v in &mesh.vertices {
+                assert!(v.normal.into_iter().all(f32::is_finite));
+                let depth = -v.pos[1] - 0.5 * wing.root() as f32;
+                assert!((min - 1e-5..=max + 1e-5).contains(&depth));
+                if v.pos[2] == 0.5 * wing.span() as f32 {
+                    fore = fore.max(v.pos[1]);
+                    aft = aft.min(v.pos[1]);
+                    if tip_cm == 0 {
+                        assert_eq!(v.pos[0], 0.);
+                    }
+                }
+            }
+            let center = -0.5 * wing.root() as f32 - wing.sweep_offset() as f32;
+            assert!((fore - center - 0.5 * wing.tip() as f32).abs() < 1e-5);
+            assert!((aft - center + 0.5 * wing.tip() as f32).abs() < 1e-5);
+            for &[i, j, k] in mesh.indices.as_chunks::<3>().0 {
+                let [a, b, c] = [i, j, k].map(|i| mesh.vertices[i as usize].pos);
+                assert_ne!(cross(sub(b, a), sub(c, a)), [0.; 3]);
+            }
+        }
+    }
+
+    #[test]
     fn only_firing_motors_emit_and_each_plume_starts_at_its_nozzle() {
         let motor = |index, part, depth, firing| Instance {
             index,
             part,
+            wing: None,
             depth,
             firing,
             x: 0.,
@@ -2020,6 +2089,7 @@ mod tests {
         let mut atlas = Instance {
             index: 3,
             part: Main,
+            wing: None,
             depth: 10.,
             x: 0.,
             z: 0.,

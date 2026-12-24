@@ -24,6 +24,10 @@ pub(super) struct Floating {
 }
 
 impl Floating {
+    pub(super) fn has_wings(&self) -> bool {
+        self.local.has_wings()
+    }
+
     fn mounted(&self) -> bool {
         self.root >= self.local.stack.len()
     }
@@ -79,7 +83,7 @@ impl Floating {
         let mut layout = self.local.layout();
         let origin = layout[self.root];
         let [x, y, z] = self.position.map(|v| v as f32 * 0.01);
-        let center = origin.depth + origin.part.spec().height * 0.5;
+        let center = origin.depth + origin.height() * 0.5;
         let skip = self.first();
         // Selection and the transform gizmo use the first representative.
         // Side-mounted tanks can have other nodes above their attachment.
@@ -586,6 +590,25 @@ mod tests {
             let p = Craft::decode(&p.encode()).unwrap();
             assert_eq!(p.reattach(id, target, false, 0).unwrap(), (c.clone(), i));
         }
+    }
+
+    #[test]
+    fn parked_wings_keep_their_edited_chord_and_center() {
+        let craft = Craft::decode("KSP10 0 Fa 0,90,0,2,0,0,wa[i:377:173:0:-31:true]").unwrap();
+        let (parked, id) = craft.parked(1, [0, 345, 0], 0).unwrap();
+        let design = parked.encode();
+        assert!(design.starts_with("KSP10 "));
+        let loaded = Craft::decode(&design).unwrap();
+        assert_eq!(loaded, parked);
+        let wing = loaded.floating_instances(0.)[0];
+        assert!((wing.center()[1] - 3.45).abs() < 1e-5);
+        let wall = Surface {
+            host: 0,
+            degrees: 90,
+            offset: 0,
+            copies: 2,
+        };
+        assert_eq!(loaded.reattach(id, wall, false, 0).unwrap(), (craft, 1));
     }
 
     #[test]

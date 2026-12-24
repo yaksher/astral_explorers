@@ -303,7 +303,7 @@ fn assembly_wind_controls_keep_the_edited_craft_and_sample_the_visible_stage() {
         assert_eq!(frame.model.active_flex, p.instances.len() + 1);
         assert_eq!(p.tunnel.control_surfaces().count(), 4);
         for c in p.tunnel.control_surfaces() {
-            assert!(p.instances[c.slot].part.spec().control_surface && c.angle.abs() > 0.01);
+            assert!(p.instances[c.slot].movable_panel() && c.angle.abs() > 0.01);
             assert_eq!(frame.model.flex[1 + c.slot], c.pose(neutral).packed());
         }
     };
@@ -341,10 +341,7 @@ fn assembly_wind_controls_keep_the_edited_craft_and_sample_the_visible_stage() {
     let fixed = p
         .instances
         .iter()
-        .position(|v| {
-            let s = v.part.spec();
-            s.wing_area > 0. && !s.control_surface
-        })
+        .position(|v| v.wing.is_some_and(|w| !w.movable))
         .expect("a fixed wing on the fixture");
     editor.wind.as_mut().unwrap().pinned = Some(fixed);
     run(&mut editor, &mut frame, &test_input());

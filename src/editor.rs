@@ -785,7 +785,8 @@ impl Editor {
             MONO,
             format_args!(
                 "{:.0} kg",
-                (p.spec().dry + config.mass(p)) * f64::from(copies)
+                (config.wing.map_or(p.spec().dry, |w| w.dry()) + config.mass(p))
+                    * f64::from(copies)
             ),
         );
         if key(
@@ -1648,7 +1649,10 @@ mod tests {
         use astral_explorers::craft::stock::{RunwayWheel, SurveyWing};
         let e = Editor::plane_bench();
         let v = e.report.instances();
-        let wings: Vec<_> = v.iter().filter(|v| v.part == SurveyWing).collect();
+        let wings: Vec<_> = v
+            .iter()
+            .filter(|v| v.wing.is_some_and(|w| w.preset == SurveyWing))
+            .collect();
         assert_eq!(wings.len(), 2);
         assert_eq!(wings[0].index, wings[1].index);
         for w in wings {
@@ -1864,7 +1868,16 @@ mod tests {
         for &part in craft::parts() {
             let frame = grab(&mut e, part);
             let draft = e.lifted().unwrap();
-            assert_eq!(draft.craft.floating_part(draft.index), Some(part));
+            let expected = if part.spec().wing_area > 0. {
+                Part::Wing
+            } else {
+                part
+            };
+            assert_eq!(draft.craft.floating_part(draft.index), Some(expected));
+            assert_eq!(
+                draft.craft.config(draft.index),
+                Some(craft::Config::for_part(part))
+            );
             assert_eq!(draft.craft.floating_count(), 1);
             assert_eq!(frame.scene[70], draft.index as f32);
             assert!(
@@ -2221,14 +2234,19 @@ mod tests {
                 .report
                 .instances()
                 .iter()
-                .find(|v| v.part == part)
+                .find(|v| v.wing.is_some_and(|w| w.preset == part))
                 .unwrap();
             let [x, y, z] = fin.center();
             let at = camera(&e).project(x, -y, z);
             place(&mut e, at, false, true);
             assert_eq!(e.selected, Some(fin.index));
             place(&mut e, (65., TOP + 90.), false, true);
-            assert!(!e.report.instances().iter().any(|v| v.part == part));
+            assert!(
+                !e.report
+                    .instances()
+                    .iter()
+                    .any(|v| v.wing.is_some_and(|w| w.preset == part))
+            );
 
             // The wall is one centimetre inboard of the root.
             let s = part.spec();
@@ -2242,7 +2260,10 @@ mod tests {
             let at = camera(&e).project(x, -y, z);
             grab(&mut e, part);
             place(&mut e, at, false, true);
-            assert_eq!(e.craft.part(e.selected.unwrap()), Some(part));
+            assert_eq!(
+                e.craft.config(e.selected.unwrap()).unwrap(),
+                astral_explorers::craft::Config::for_part(part)
+            );
         }
         assert_eq!(e.craft, original);
     }

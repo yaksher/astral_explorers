@@ -171,7 +171,7 @@ impl Network {
             for (a, b, id) in frame.attachments(row) {
                 ids[a] = id;
                 let conductance = if parts[a].column == parts[b].column {
-                    90. * f64::from(parts[a].part.spec().width.min(parts[b].part.spec().width))
+                    90. * f64::from(parts[a].width().min(parts[b].width()))
                 } else {
                     50.
                 };
@@ -183,15 +183,17 @@ impl Network {
         let mut stores = Vec::with_capacity(parts.len());
         for (i, v) in parts.iter().enumerate() {
             let spec = v.part.spec();
-            let width = f64::from(spec.width);
+            let width = f64::from(v.width());
             let top = i == 0 || parts[i - 1].column != v.column;
             let ends = u8::from(top) + u8::from(v.exposed);
             let share = if whole(ids[i]) { 1. } else { 0.5 };
-            let area =
-                PI * width * (share * f64::from(spec.height) + f64::from(ends) * width * 0.25);
+            let area = v.wing.map_or_else(
+                || PI * width * (share * f64::from(spec.height) + f64::from(ends) * width * 0.25),
+                |w| 2. * w.area(),
+            );
             stores.push(Store {
                 id: ids[i],
-                dry_capacity: share * spec.dry * 850.,
+                dry_capacity: share * v.dry() * 850.,
                 area,
                 limit: spec.heat_limit,
             });

@@ -311,7 +311,11 @@ For a repeatable example use [this lander with a side tank](examples/gear-fit.cr
 
 ## Compare aerodynamic loads
 
-In **Aerodynamics**, choose a rectangular **Scout**, tapered **Swift** or long **Survey** wing. **Fin** and **Keel** are fixed stabilizers. **Steering fin**, **Canard**, **Elevon** and **Stabilator** respond to pitch, yaw and roll according to where you mount them. Hover over a tile to compare span, area and dry mass.
+All nine **Aerodynamics** tiles place the same adjustable wing. **Scout** starts rectangular, **Swift** tapered and **Survey** long. **Fin** and **Keel** start fixed. **Steering fin**, **Canard**, **Elevon** and **Stabilator** start movable and respond to pitch, yaw and roll according to their mounting position.
+
+Right-click a panel or select **Configure**. Change **Span** (0.25–12 m), **Root chord** at the base (0.20–6 m), **Tip chord** (0–6 m) and **Sweep** (−60° to +60°). Sweep follows the line joining the midpoints of the two chords. Positive angles move the tip aft. Use equal chords and zero sweep for a rectangle, or take the tip chord to zero for a triangle. Switch between **Fixed** and **Movable** on any preset.
+
+Linked copies change together. Area and dry mass are shown per panel. Each preset keeps its original thickness and mass per square metre. **Reset** restores the starting preset. Wing designs now use KSP10 and older designs with wings must be rebuilt. See the [planform model](benchmarks/air/README.md#configurable-wing-planforms) for the effect on lift, drag and torque.
 
 Press **N** or click **Wind** beside the balance controls. The wind tunnel uses the current craft and the same cold-skin forces and heat input as flight. Switch stage layouts with **[** and **]**. Pick **Ascent**, **Sonic** or **Entry**, or drag a slider and scroll over it for fine changes. **G** tests the endpoints of the landing gear stroke.
 

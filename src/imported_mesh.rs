@@ -296,6 +296,7 @@ mod tests {
             let item = Instance {
                 index: 5,
                 part,
+                wing: None,
                 x: 2.,
                 z: 1.,
                 depth: 3.,

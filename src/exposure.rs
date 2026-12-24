@@ -192,17 +192,14 @@ impl Side {
         let mut sides: Vec<_> = parts
             .iter()
             .zip(sites)
-            .map(|(p, site)| {
-                let spec = p.part.spec();
-                Self {
-                    radius: 0.5 * f64::from(spec.width),
-                    half: 0.5 * f64::from(spec.height),
-                    nearby: Slots::new(),
-                    other_columns: Slots::new(),
-                    clear_slope2: f64::MAX,
-                    center: site.center,
-                    axis: site.axis,
-                }
+            .map(|(p, site)| Self {
+                radius: 0.5 * f64::from(p.width()),
+                half: 0.5 * f64::from(p.height()),
+                nearby: Slots::new(),
+                other_columns: Slots::new(),
+                clear_slope2: f64::MAX,
+                center: site.center,
+                axis: site.axis,
             })
             .collect();
         for (i, a) in sites.iter().enumerate() {

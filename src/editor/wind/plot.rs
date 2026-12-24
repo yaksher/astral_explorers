@@ -100,7 +100,18 @@ impl Preview {
             self.pinned = Some((slot + 1) % self.instances.len());
         }
         let instance = self.instances[slot];
-        g.txt(x, y + 30., 16., WHITE, BOLD, &instance.part.spec().label);
+        g.txt(
+            x,
+            y + 30.,
+            16.,
+            WHITE,
+            BOLD,
+            &instance
+                .wing
+                .map_or(instance.part, |w| w.preset)
+                .spec()
+                .label,
+        );
         g.right(
             end,
             y + 31.,
@@ -128,7 +139,7 @@ impl Preview {
             g.txt(x, line, 13., STEEL, NORMAL, title);
             quantity(g, end, line, val, unit, color);
         }
-        if instance.part.spec().wing_area > 0. {
+        if instance.wing.is_some() {
             let line = y + 151.;
             g.txt(x, line, 13., STEEL, NORMAL, "Hinge angle");
             if let Some(control) = self.tunnel.control_surfaces().find(|c| c.slot == slot) {

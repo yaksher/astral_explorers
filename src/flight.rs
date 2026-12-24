@@ -1518,7 +1518,7 @@ impl Flight {
                 g.instances
                     .iter()
                     .enumerate()
-                    .filter(|(_, p)| p.part.spec().control_surface)
+                    .filter(|(_, p)| p.movable_panel())
                     .map(|(slot, p)| ControlSurface::on_pad(slot, p))
             }))
     }

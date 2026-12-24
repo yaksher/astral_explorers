@@ -224,7 +224,7 @@ impl Member {
     fn bake(id: usize, v: Instance) -> Self {
         let spec = v.part.spec();
         let pose = v.transform();
-        let radius = f64::from(spec.width) * 0.5;
+        let radius = f64::from(v.width()) * 0.5;
         // The wall station lies between the end fittings. Bake its
         // section independently of any smaller neighbour or radial lug.
         let bore = match spec.profile {
@@ -236,11 +236,11 @@ impl Member {
         Self {
             id,
             center: vector(pose.center()),
-            dry: spec.dry,
+            dry: v.dry(),
             inv_force,
             inv_moment: inv_force / bore,
             pod: spec.crew > 0,
-            own: Tensor::cylinder(axis, radius, spec.height.into()),
+            own: Tensor::cylinder(axis, radius, v.height().into()),
         }
     }
 }
@@ -446,7 +446,7 @@ fn joints(craft: &Craft, report: &Report) -> Vec<Joint> {
             let spec = v.part.spec();
             Compliance::beam(
                 socket - vector(v.center()),
-                Section::shell(f64::from(spec.width) * 0.5, spec.flex),
+                Section::shell(f64::from(v.width()) * 0.5, spec.flex),
             )
         };
         // The opposite wrench on the child is subtracted at the same

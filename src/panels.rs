@@ -2,7 +2,7 @@
 //! +Z points outboard and +X is the local normal. Integral engine fins
 //! use the independently calibrated short-fin law in strips.rs.
 use super::{ControlSurface, Flow, Loads, Readings, Vec3, wave_drag};
-use crate::craft::Spec;
+use crate::craft::Wing;
 use std::f64::consts::PI;
 
 /// One aggregate bit. The low nibble is reserved for integral engine fins.
@@ -17,14 +17,22 @@ struct Polar {
 }
 
 impl Polar {
-    fn new(area: f64, semi_span: f64) -> Self {
+    fn new(wing: Wing) -> Self {
         // The nominal mirror pair excludes the fuselage gap. This is a panel
         // property, not a search for neighboring panels or a downwash solve.
-        let ar = (2. * semi_span * semi_span / area).clamp(0.5, 30.);
-        let e = 0.8;
+        let span = wing.span();
+        let ar = (2. * span * span / wing.area()).clamp(0.5, 30.);
+        // Authored game polar. Keep the unswept Survey's 2:3 tip/root
+        // taper at e=0.8. Penalize unequal span loading quadratically away
+        // from there, including reverse taper. Sweep reduces both the
+        // section slope and span efficiency by the mid-chord cosine.
+        let taper = (wing.root() - wing.tip()) / (wing.root() + wing.tip());
+        let cosine = span / span.hypot(wing.sweep_offset());
+        let e = 0.8 * (1. - 0.35 * (taper - 0.2).powi(2)) * cosine;
         let induced = 1. / (PI * e * ar);
+        let section = 2. * PI * cosine;
         Self {
-            slope: 2. * PI / (1. + 2. * PI * induced),
+            slope: section / (1. + section * induced),
             induced,
         }
     }
@@ -51,6 +59,13 @@ impl Polar {
 }
 
 #[derive(Debug, Clone, Copy)]
+struct Strip {
+    /// Fraction of the root-to-tip pressure line relative to its centroid.
+    offset: f64,
+    area: f64,
+}
+
+#[derive(Debug, Clone, Copy)]
 pub(super) struct Panel {
     pub site: usize,
     pub movable: bool,
@@ -59,28 +74,42 @@ pub(super) struct Panel {
     polar: Polar,
     chord: Vec3,
     normal: Vec3,
-    ahead: f64,
-    half_spacing: f64,
-    /// Pressure offset and Gaussian station displacement in body coordinates.
+    span: f64,
+    hinge: f64,
+    setback: f64,
+    centroid: f64,
+    strips: [Strip; 2],
+    /// Neutral pressure centroid and root-to-tip quarter-chord vector.
     pressure: Vec3,
-    strip: Vec3,
+    line: Vec3,
 }
 
 impl Panel {
-    pub fn new(site: usize, spec: &Spec, chord: Vec3, normal: Vec3) -> Self {
-        let semi_span = f64::from(spec.mount_depth);
+    pub fn new(site: usize, wing: Wing, chord: Vec3, normal: Vec3) -> Self {
+        let (root, tip, span) = (wing.root(), wing.tip(), wing.span());
+        // For a linear chord, two-point Gauss integration is exact for
+        // area and its first two moments. Each station gets its own chord.
+        let centroid = (root + 2. * tip) / (3. * (root + tip));
+        let half_step = 0.5 / 3f64.sqrt();
+        let strips = [0.5 - half_step, 0.5 + half_step].map(|u| Strip {
+            offset: u - centroid,
+            area: 0.5 * span * (root + (tip - root) * u),
+        });
         let mut panel = Self {
             site,
-            area: spec.wing_area,
-            movable: spec.control_surface,
+            area: wing.area(),
+            movable: wing.movable,
             locked: false,
-            polar: Polar::new(spec.wing_area, semi_span),
-            ahead: spec.wing_pressure_offset(),
-            half_spacing: semi_span / (2. * 3f64.sqrt()),
+            polar: Polar::new(wing),
+            span,
+            hinge: 0.25 * root,
+            setback: wing.sweep_offset() + 0.25 * (root - tip),
+            centroid,
+            strips,
             chord: Vec3::ZERO,
             normal: Vec3::ZERO,
             pressure: Vec3::ZERO,
-            strip: Vec3::ZERO,
+            line: Vec3::ZERO,
         };
         panel.reorient(chord, normal);
         panel
@@ -91,8 +120,9 @@ impl Panel {
         let span = normal.cross(chord).normalized();
         self.chord = chord;
         self.normal = chord.cross(span);
-        self.pressure = chord * self.ahead;
-        self.strip = span * self.half_spacing;
+        self.line = span * self.span - chord * self.setback;
+        let root = chord * self.hinge - span * (0.5 * self.span);
+        self.pressure = root + self.line * self.centroid;
     }
 
     /// Signed rotation around the outboard span (+Z). Positive incidence
@@ -114,8 +144,8 @@ impl Panel {
             slot: self.site,
             angle: self.angle(site - center + self.pressure, command),
             locked: self.locked,
-            pivot: site + self.pressure,
-            span: self.strip.normalized(),
+            pivot: site + self.chord * self.hinge,
+            span: self.normal.cross(self.chord).normalized(),
         }
     }
 
@@ -128,14 +158,20 @@ impl Panel {
     ) {
         let middle = member + self.pressure;
         let angle = self.angle(middle, flow.fins);
-        let (chord, normal) = if angle != 0. {
+        let (chord, normal, middle, line) = if angle != 0. {
             let (s, c) = angle.sin_cos();
+            let chord = self.chord * c - self.normal * s;
+            // Rotate every pressure point with the blade about the fixed
+            // spanwise bearing. Only the chordwise tip setback has to turn.
+            let delta = (self.chord - chord) * self.setback;
             (
-                self.chord * c - self.normal * s,
+                chord,
                 self.normal * c + self.chord * s,
+                middle + delta * self.centroid,
+                self.line + delta,
             )
         } else {
-            (self.chord, self.normal)
+            (self.chord, self.normal, middle, self.line)
         };
         let mut sample = |arm: Vec3, velocity: Vec3, area: f64| {
             let u = velocity.dot(chord);
@@ -164,14 +200,18 @@ impl Panel {
             }
         };
         if flow.omega == Vec3::ZERO {
-            // Uniform flow over the span: both station forces are identical
-            // and their opposite couples cancel exactly at the midpoint.
+            // Uniform pressure integrates to one force at the weighted centroid.
             sample(middle, flow.velocity, self.area);
         } else {
             let v = flow.velocity + flow.omega.cross(middle);
-            let delta = flow.omega.cross(self.strip);
-            sample(middle - self.strip, v - delta, self.area * 0.5);
-            sample(middle + self.strip, v + delta, self.area * 0.5);
+            let delta = flow.omega.cross(line);
+            for strip in self.strips {
+                sample(
+                    middle + line * strip.offset,
+                    v + delta * strip.offset,
+                    strip.area,
+                );
+            }
         }
     }
 }
@@ -180,15 +220,167 @@ impl Panel {
 mod tests {
     use super::*;
     use crate::{
-        airframe::{Airframe, Readings},
-        craft::Craft,
+        airframe::{Airframe, Readings, vector},
+        craft::{Craft, Part},
         flight::{
-            Gear,
+            Gear, PartPose,
             wind::{Tunnel, Wind},
         },
     };
 
     const FIXTURE: &str = include_str!("../benchmarks/air/panels.craft");
+
+    const RECTANGLE: Wing = Wing {
+        preset: Part::Wing,
+        span_cm: 600,
+        root_cm: 200,
+        tip_cm: 200,
+        sweep_deg: 0,
+        movable: false,
+    };
+    const TRIANGLE: Wing = Wing {
+        root_cm: 400,
+        tip_cm: 0,
+        ..RECTANGLE
+    };
+
+    #[test]
+    fn t07_equal_area_planforms_change_lift_drag_and_pressure_center() {
+        let (s, c) = 6_f64.to_radians().sin_cos();
+        let along = Vec3::Y * c - Vec3::X * s;
+        let up = Vec3::X * c + Vec3::Y * s;
+        let sample = |wing: Wing, center: Vec3| {
+            let panel = Panel::new(0, wing, Vec3::Y, Vec3::X);
+            assert_eq!(panel.area, 12.);
+            let mut load = Loads::default();
+            panel.resolve(
+                Flow {
+                    density: 1.,
+                    velocity: along * 80.,
+                    inverse_sound: 1. / 340.,
+                    omega: Vec3::ZERO,
+                    fins: Vec3::ZERO,
+                },
+                Vec3::ZERO,
+                &mut load,
+                None,
+            );
+            assert!((center.cross(load.force) - load.torque).len() < 1e-9);
+            (load.force.dot(up), -load.force.dot(along))
+        };
+        let (lift, drag) = sample(RECTANGLE, Vec3::Y * 0.5);
+        // A triangle carries its force one third of the span from the
+        // root, where the local quarter chord is 2/3 m ahead of midchord.
+        let center = Vec3::new(0., 2. / 3., -1.);
+        let (taper_lift, taper_drag) = sample(TRIANGLE, center);
+        assert!(lift > 1.04 * taper_lift && taper_drag > 1.02 * drag);
+        for sweep_deg in [-45, 45] {
+            let swept = Wing {
+                sweep_deg,
+                ..TRIANGLE
+            };
+            let shift = f64::from(sweep_deg.signum()) * 2.;
+            let (l, d) = sample(swept, center - Vec3::Y * shift);
+            assert!(l > 0. && l < 0.8 * taper_lift);
+            assert!(d > 0. && d < taper_drag);
+        }
+    }
+
+    #[test]
+    fn t07_edited_swept_control_moves_pressure_with_the_visible_blade() {
+        let mut craft = Craft::empty();
+        craft.insert(Part::Core, 0).unwrap();
+        let slot = craft.attach(Part::Fin, 0, 0, 0, 1).unwrap();
+        let mut config = craft.config(slot).unwrap();
+        let wing = Wing {
+            preset: Part::Fin,
+            movable: true,
+            sweep_deg: 45,
+            ..TRIANGLE
+        };
+        config.wing = Some(wing);
+        craft.set_config(slot, config).unwrap();
+        let report = craft.check();
+        let mut tunnel = Tunnel::new(&report).unwrap();
+        let sample = tunnel
+            .sample(
+                0,
+                Wind {
+                    mach: 0.18,
+                    altitude: 0.,
+                    control: 1.,
+                    ..Wind::default()
+                },
+            )
+            .unwrap();
+        assert!((sample.mass - report.mass).abs() < 1e-9);
+        let control = tunnel.control_surfaces().next().unwrap();
+        assert_eq!(control.slot, slot);
+        assert!(control.angle.abs() > 0.01);
+        let instance = report.instances()[slot];
+        let mount = vector(instance.center());
+        let hinge = mount + Vec3::Y;
+        assert_eq!(ControlSurface::on_pad(slot, &instance).pivot, hinge);
+        let pose = control.pose(PartPose::IDENTITY);
+        assert!((pose.point(hinge) - hinge).len() < 1e-12);
+
+        // The triangle's centroid is two metres aft of its unswept
+        // quarter-chord centroid. Rotate that point as the renderer does.
+        let center = pose.point(mount + Vec3::new(0., -4. / 3., -1.)) - mount;
+        let site = tunnel.sites().nth(slot).unwrap();
+        // At zero incidence the mount's only load is axial face pressure.
+        let face = PI * (0.5 * wing.width()).powi(2) * instance.part.spec().face_cd;
+        let force = site.force + Vec3::Y * (face * sample.pressure);
+        assert!(force.x.abs() > 1.);
+        assert!((center.cross(force) - site.couple).len() < 1e-8);
+    }
+
+    #[test]
+    fn t07_tapered_spin_integrates_the_chord_weighted_drag() {
+        // A spin about X gives V_y = 60 - 2z = 66 - 12u at span fraction u.
+        // The area weighting of the triangle is 2(1-u). Its first two
+        // moments are 1/3 and 1/6, so mean V_y² is known independently.
+        let panel = Panel::new(0, TRIANGLE, Vec3::Y, Vec3::X);
+        let mut load = Loads::default();
+        panel.resolve(
+            Flow {
+                density: 1.,
+                velocity: Vec3::Y * 60.,
+                inverse_sound: 1. / 340.,
+                omega: Vec3::X * 2.,
+                fins: Vec3::ZERO,
+            },
+            Vec3::ZERO,
+            &mut load,
+            None,
+        );
+        let speed_sq = 66. * 66. - 2. * 66. * 12. / 3. + 12. * 12. / 6.;
+        let drag = 0.5 * 12. * 0.014 * speed_sq;
+        assert!((load.force + Vec3::Y * drag).len() < 1e-10);
+        assert!(load.torque.x < 0.);
+    }
+
+    #[test]
+    fn t07_extreme_panel_shapes_stay_inside_the_pressure_bound() {
+        for (span_cm, root_cm, tip_cm) in [(25, 600, 0), (25, 20, 600), (1200, 20, 0)] {
+            for sweep_deg in [-60, 0, 60] {
+                let polar = Polar::new(Wing {
+                    span_cm,
+                    root_cm,
+                    tip_cm,
+                    sweep_deg,
+                    ..RECTANGLE
+                });
+                for mach in [0.3, 0.8, 1.05, 1.2, 2., 5., 100.] {
+                    for deg in -180..=180 {
+                        let (s, c) = f64::from(deg).to_radians().sin_cos();
+                        let (cl, cd, _) = polar.coefficients(s, c, mach);
+                        assert!(cd > 0. && cl.hypot(cd) < 2.5);
+                    }
+                }
+            }
+        }
+    }
 
     #[test]
     fn t07_survey_panel_wind_sweep_and_reference() {
@@ -235,7 +427,7 @@ mod tests {
                 .iter()
                 .zip(tunnel.sites())
                 .enumerate()
-                .filter(|(_, (i, _))| i.part.spec().wing_area == 10.)
+                .filter(|(_, (i, _))| i.wing.is_some_and(|w| w.area() == 10.))
                 .map(|(slot, (_, load))| load.force - bracket[slot].force)
                 .collect();
             assert_eq!(pair.len(), 2);
@@ -367,19 +559,15 @@ mod tests {
         let mut f = crate::flight::Flight::try_new(&c).unwrap();
         assert_eq!(f.control_surfaces().count(), 4);
         assert!(f.control_surfaces().all(|control| {
-            control.angle == 0.
-                && f.display_group().instances[control.slot]
-                    .part
-                    .spec()
-                    .control_surface
+            control.angle == 0. && f.display_group().instances[control.slot].movable_panel()
         }));
         f.launch();
         assert_eq!(f.control_surfaces().count(), 0);
     }
 
     #[test]
-    fn t07_survey_control_pose_follows_flex_and_the_pressure_line() {
-        use crate::flight::{Deflection, PartPose};
+    fn t07_survey_control_pose_follows_flex_and_the_root_hinge() {
+        use crate::flight::Deflection;
         let report = Craft::decode(FIXTURE).unwrap().check();
         let mut frame = Airframe::new(&report);
         let props = frame.properties(&report.stages().unwrap());
@@ -407,8 +595,11 @@ mod tests {
             .unwrap();
         let moving = surface.pose(mount);
         // The entire bearing line must remain in place during deflection.
-        for at in [-1., 1.] {
-            let p = site + panel.pressure + panel.strip * at;
+        let wing = report.instances()[panel.site].wing.unwrap();
+        for at in [-0.5, 0.5] {
+            let p = site
+                + panel.chord * (0.25 * wing.root())
+                + panel.normal.cross(panel.chord) * (wing.span() * at);
             assert!((moving.point(p) - mount.point(p)).len() < 1e-12);
         }
         // Positive pitch turns the chord towards the commanded torque.
@@ -426,16 +617,17 @@ mod tests {
         let stack = &frame.stacks[props.stack];
         for p in &stack.panels {
             let member = stack.sites[p.site].center - props.center;
-            let middle = member + p.pressure;
-            // Spin about the panel's span through its pressure center. Both
-            // Gaussian points still travel at exactly the same airspeed: an
-            // independent physical input to the uncollapsed two-station path.
-            let spin = p.strip.normalized() * 0.75;
             for mach in [0.18, 0.8, 1.05, 3.] {
                 for degrees in [-170_f64, -32., -16., -4., 0., 7., 16., 28., 80., 150.] {
                     let (s, c) = degrees.to_radians().sin_cos();
                     let v = (p.chord * c + p.normal * s) * (340. * mach);
                     for fins in [Vec3::ZERO, Vec3::X, Vec3::Y * -0.6] {
+                        // Spin about the actual deflected quarter-chord line.
+                        // Both stations then see identical velocity, providing
+                        // an independent input to the two-station solve.
+                        let pose = p.control(member, Vec3::ZERO, fins).pose(PartPose::IDENTITY);
+                        let middle = pose.point(member + p.pressure);
+                        let spin = pose.direction(p.line).normalized() * 0.75;
                         let run = |velocity, omega| {
                             let mut total = Loads::default();
                             let mut sites = vec![Loads::default(); report.instances().len()];

@@ -1,7 +1,9 @@
 //! A strut closes a structural loop between two physical part copies.
 //! Store its feet in each part's own frame so moving a branch changes the
 //! rest length without sliding either foot along the hull.
-use super::{Craft, Instance, Part, Profile};
+#[cfg(test)]
+use super::Part;
+use super::{Craft, Instance, Profile};
 use crate::flight::Vec3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -22,8 +24,8 @@ impl Strut {
     pub const COMPRESSION: f64 = 200_000.;
     pub const TENSION: f64 = 2_000_000.;
 
-    pub fn check_host(part: Part) -> Result<(), &'static str> {
-        if part.rail() || part.spec().control_surface {
+    pub fn check_host(instance: Instance) -> Result<(), &'static str> {
+        if instance.part.rail() || instance.movable_panel() {
             return Err("Choose a fixed part, away from rails and moving panels");
         }
         Ok(())
@@ -50,8 +52,21 @@ impl Strut {
             return Err("Choose two different parts");
         }
         for (slot, anchor) in self.slots.into_iter().zip(self.anchors) {
-            let part = parts.get(slot).ok_or("Missing strut host")?.part;
-            Self::check_host(part)?;
+            let instance = *parts.get(slot).ok_or("Missing strut host")?;
+            Self::check_host(instance)?;
+            if let Some(w) = instance.wing {
+                let [x, y, z] = anchor.map(|v| f64::from(v) / 1000.);
+                let t = (z / w.span() + 0.5).clamp(0., 1.);
+                let chord = w.root() + t * (w.tip() - w.root());
+                if x.abs() > 0.5 * w.width() + 0.01
+                    || z.abs() > 0.5 * w.span() + 0.02
+                    || (y + t * w.sweep_offset()).abs() > 0.5 * chord + 0.01
+                {
+                    return Err("Strut foot outside the wing");
+                }
+                continue;
+            }
+            let part = instance.part;
             // The editor picks the actual triangles. Bound imported/saved
             // feet by the part envelope, allowing for trim and collars.
             let spec = part.spec();
@@ -150,6 +165,26 @@ mod tests {
         pilot::Command,
         recording::{Recording, Session, Start},
     };
+
+    #[test]
+    fn wing_edits_cannot_move_a_strut_foot_off_the_panel() {
+        let design = "KSP10 0 BaBaDa 0,90,0,m2,0,0,wa[w:500:240:160:0:false]";
+        let mut craft = Craft::decode(design).unwrap();
+        let layout = craft.layout();
+        // Anchor at mid-span. Sweeping the tip aft by five metres would
+        // put this foot ahead of the leading edge.
+        let points = [1, 3].map(|i| vector(layout[i].center()));
+        craft = craft.with_strut([1, 3], points).unwrap();
+        let before = craft.clone();
+        for (sweep_deg, movable) in [(45, false), (0, true)] {
+            let mut config = craft.config(3).unwrap();
+            let w = config.wing.as_mut().unwrap();
+            w.movable = movable;
+            w.sweep_deg = sweep_deg;
+            assert!(craft.set_config(3, config).is_err());
+            assert_eq!(craft, before);
+        }
+    }
 
     #[test]
     fn strut_feet_follow_only_their_parts_across_edits_and_saves() {

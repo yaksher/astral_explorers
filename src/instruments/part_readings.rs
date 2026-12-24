@@ -43,7 +43,7 @@ impl Readings {
     pub fn refresh(&mut self, f: &Flight, i: usize) {
         self.used = 0;
         let v = f.display_group().instances[i];
-        let s = v.part.spec();
+        let s = v.wing.map_or(v.part, |wing| wing.preset).spec();
         let supply = f.part_supply(i).unwrap();
         let heat = f.part_heat(i).unwrap_or_default();
         let impact = f.impact_damage().get(i).copied().unwrap_or(0);
@@ -229,10 +229,17 @@ impl Readings {
         {
             self.line("Stage", row, SILVER);
         }
-        if s.wing_area > 0. {
-            self.line("Panel area", format_args!("{:.2} m^2", s.wing_area), SILVER);
+        if let Some(wing) = v.wing {
+            self.line("Panel area", format_args!("{:.2} m^2", wing.area()), SILVER);
+            self.line("Span", format_args!("{:.2} m", wing.span()), SILVER);
+            self.line("Sweep", format_args!("{:+} deg", wing.sweep_deg), SILVER);
+            self.line(
+                "Root / tip",
+                format_args!("{:.2} / {:.2} m", wing.root(), wing.tip()),
+                SILVER,
+            );
         }
-        if s.control_surface
+        if v.movable_panel()
             && let Some(panel) = f.control_surfaces().find(|c| c.slot == i)
         {
             if panel.locked {

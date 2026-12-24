@@ -149,10 +149,9 @@ impl Craft {
             let tail = layer[..self.stack.len()].partition_point(|&at| at <= row) - 1;
             let mut instances = Vec::with_capacity(geometry.len());
             for mut v in geometry.iter().copied().filter(|v| layer[v.index] <= row) {
-                let s = v.part.spec();
                 if layer[v.index] == row {
                     count += 1;
-                    report.mass += s.dry + self.config(v.index).unwrap().mass(v.part);
+                    report.mass += v.dry() + self.config(v.index).unwrap().mass(v.part);
                     let (top, bottom) = v.depth_bounds();
                     report.size.axial = report.size.axial.max(bottom);
                     report.size.overhang = report.size.overhang.max(-top);
@@ -204,8 +203,10 @@ mod tests {
         let mut craft = Craft::default();
         assert_eq!(craft.stage_rows(), [vec![3, 4], vec![8], vec![7, 9]]);
         assert_eq!(craft.check().mass, 30_136.);
-        assert_eq!(craft.part(10), Some(SteeringFin));
-        assert_eq!(craft.part(11), Some(Fin));
+        for (index, preset) in [(10, SteeringFin), (11, Fin)] {
+            assert_eq!(craft.part(index), Some(Part::Wing));
+            assert_eq!(craft.config(index).unwrap().wing.unwrap().preset, preset);
+        }
         let bare = craft.removed(11).unwrap().removed(10).unwrap();
         assert_eq!(bare.count(), craft.count() - 6);
         assert_eq!(bare.stage_rows(), craft.stage_rows());
@@ -227,12 +228,13 @@ mod tests {
             let parts = side.instances();
             assert_eq!(parts.len(), 3);
             assert!(parts[0].part.rail() && parts[0].part.spec().ejection_energy > 0.);
-            assert_eq!([parts[1].part, parts[2].part], [Booster, Fin]);
+            assert_eq!([parts[1].part, parts[2].part], [Booster, Part::Wing]);
+            assert_eq!(parts[2].wing.unwrap().preset, Fin);
             assert_eq!(side.propellants(1), Some([0.; 3]));
         }
         let core = &flight.display_group().instances;
-        assert_eq!(core.iter().filter(|v| v.part == SteeringFin).count(), 4);
-        assert!(core.iter().all(|v| v.part != Fin));
+        assert_eq!(core.iter().filter(|v| v.movable_panel()).count(), 4);
+        assert!(core.iter().all(|v| v.wing.is_none_or(|w| w.preset != Fin)));
     }
 
     #[test]

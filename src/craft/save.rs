@@ -7,6 +7,8 @@
 //! side stack. A dash denotes an empty stack. KSP8 adds mirror groups.
 //! KSP9 appends @ and a list of struts, each with two physical slots
 //! and two part-local XYZ anchors in millimetres.
+//! KSP10 stores every wing as w, its turn, then
+//! `[preset:span_cm:root_cm:tip_cm:sweep_deg:movable]`.
 use super::*;
 use std::fmt::Write;
 use std::str::FromStr;
@@ -49,10 +51,43 @@ fn write_stack(text: &mut String, stack: &[Piece]) {
     for piece in stack {
         write_code(text, piece.part);
         text.push((b'a' + piece.turn) as char);
+        if let Some(wing) = piece.config.wing {
+            text.push('[');
+            write_code(text, wing.preset);
+            write!(
+                text,
+                ":{}:{}:{}:{}:{}]",
+                wing.span_cm, wing.root_cm, wing.tip_cm, wing.sweep_deg, wing.movable
+            )
+            .unwrap();
+        }
     }
 }
 
-fn read_stack(field: Option<&str>) -> Result<Vec<Piece>, &'static str> {
+fn read_wing(bytes: &mut &[u8]) -> Result<Wing, &'static str> {
+    *bytes = bytes.strip_prefix(b"[").ok_or(INVALID)?;
+    let preset = read_code(bytes)?;
+    let values = bytes.strip_prefix(b":").ok_or(INVALID)?;
+    let end = values.iter().position(|&b| b == b']').ok_or(INVALID)?;
+    let mut fields = std::str::from_utf8(&values[..end])
+        .map_err(|_| INVALID)?
+        .split(':');
+    let wing = Wing {
+        preset,
+        span_cm: number(fields.next())?,
+        root_cm: number(fields.next())?,
+        tip_cm: number(fields.next())?,
+        sweep_deg: number(fields.next())?,
+        movable: number(fields.next())?,
+    };
+    if fields.next().is_some() || !wing.valid() {
+        return Err("Invalid wing settings");
+    }
+    *bytes = &values[end + 1..];
+    Ok(wing)
+}
+
+fn read_stack(field: Option<&str>, allow_wings: bool) -> Result<Vec<Piece>, &'static str> {
     let data = match field {
         None | Some("") => return Err(INVALID),
         Some("-") => return Ok(Vec::new()),
@@ -72,6 +107,12 @@ fn read_stack(field: Option<&str>) -> Result<Vec<Piece>, &'static str> {
             return Err("Invalid part rotation");
         }
         bytes = rest;
+        if piece.part == Part::Wing {
+            if !allow_wings || part != Part::Wing {
+                return Err(INVALID);
+            }
+            piece.config.wing = Some(read_wing(&mut bytes)?);
+        }
         stack.push(piece);
     }
     Ok(stack)
@@ -96,11 +137,22 @@ impl Craft {
     }
     fn custom_config(&self, i: usize) -> Option<Config> {
         let config = self.config(i)?;
-        (config != Config::for_part(self.part(i)?)).then_some(config)
+        // Geometry is already stored with the part in its stack.
+        (config.wing.is_none() && config != Config::for_part(self.part(i)?)).then_some(config)
+    }
+
+    pub(super) fn has_wings(&self) -> bool {
+        self.stack
+            .iter()
+            .chain(self.rings.iter().flat_map(|r| &r.stack))
+            .any(|p| p.config.wing.is_some())
+            || self.floating.iter().any(Floating::has_wings)
     }
 
     pub(super) fn encode_attached(&self) -> String {
-        let version = if !self.struts.is_empty() {
+        let version = if self.has_wings() {
+            "KSP10"
+        } else if !self.struts.is_empty() {
             "KSP9"
         } else if self.rings.iter().any(|r| r.mirror) {
             "KSP8"
@@ -195,6 +247,9 @@ impl Craft {
                 let (base, list) = data.split_once('@').ok_or(INVALID)?;
                 (base, Some(list))
             }
+            "KSP10" => data
+                .split_once('@')
+                .map_or((data, None), |(base, list)| (base, Some(list))),
             _ => return Err("Unknown design version"),
         };
         let (data, welds) = data
@@ -202,7 +257,7 @@ impl Craft {
             .map_or((data, None), |(base, list)| (base, Some(list)));
         let (count, records) = data.split_once(' ').ok_or(INVALID)?;
         let mut records = records.split(';');
-        let mut craft = Self::read_design(records.next().ok_or(INVALID)?, version != "KSP7")?;
+        let mut craft = Self::read_design(records.next().ok_or(INVALID)?, version)?;
         craft.stage_count = number(Some(count))?;
         let mut seen = vec![false; craft.logical_len()];
         for record in records {
@@ -224,6 +279,7 @@ impl Craft {
                 craft.set_config(
                     i,
                     Config {
+                        wing: None,
                         crossfeed: number(Some(feed))?,
                         solid: number(fields.next())?,
                         fuel: number(fields.next())?,
@@ -273,10 +329,11 @@ impl Craft {
         Ok(craft)
     }
 
-    fn read_design(data: &str, allow_mirror: bool) -> Result<Self, &'static str> {
+    fn read_design(data: &str, version: &str) -> Result<Self, &'static str> {
         let mut records = data.split(' ');
+        let allow_wings = version == "KSP10";
         let mut craft = Self {
-            stack: read_stack(records.next())?,
+            stack: read_stack(records.next(), allow_wings)?,
             ..Self::empty()
         };
         for record in records {
@@ -286,7 +343,7 @@ impl Craft {
             let offset = number(fields.next())?;
             let field = fields.next().ok_or(INVALID)?;
             let mirror = field.starts_with('m');
-            if mirror && !allow_mirror {
+            if mirror && version == "KSP7" {
                 return Err(INVALID);
             }
             let copies = number(Some(field.strip_prefix('m').unwrap_or(field)))?;
@@ -306,7 +363,7 @@ impl Craft {
                 None => return Err(INVALID),
             };
             let anchor = number(fields.next())?;
-            let stack = read_stack(fields.next())?;
+            let stack = read_stack(fields.next(), allow_wings)?;
             if fields.next().is_some() || rail.is_none() && stack.is_empty() {
                 return Err(INVALID);
             }
@@ -341,6 +398,78 @@ mod tests {
         for c in [Craft::default(), Craft::empty(), craft] {
             assert_eq!(Craft::decode(&c.encode()), Ok(c));
         }
+    }
+
+    #[test]
+    fn wing_presets_share_one_part_code_and_retain_their_settings() {
+        for &preset in parts().iter().filter(|p| p.spec().wing_area > 0.) {
+            let mut craft = Craft::decode("KSP7 0 Fa").unwrap();
+            let id = craft.attach(preset, 0, 90, 0, 2).unwrap();
+            assert_eq!(craft.part(id), Some(Part::Wing));
+            assert_eq!(craft.config(id).unwrap().wing, Wing::for_preset(preset));
+            let design = craft.encode();
+            assert!(
+                design.starts_with("KSP10 0 Fa 0,90,0,2,0,0,wa["),
+                "{design}"
+            );
+            assert_eq!(Craft::decode(&design), Ok(craft));
+        }
+    }
+
+    #[test]
+    fn custom_mirrored_wings_with_pose_and_struts_round_trip() {
+        let design = "KSP10 0 BaBaDa 0,90,0,m2,0,0,wa[e:377:173:0:-31:false];3,-1,0,0,0,0,0,4@0,1,0,0,0,0,0,0";
+        let craft = Craft::decode(design).unwrap();
+        let wing = Wing {
+            preset: stock::Elevon,
+            span_cm: 377,
+            root_cm: 173,
+            tip_cm: 0,
+            sweep_deg: -31,
+            movable: false,
+        };
+        let parts = craft.layout();
+        assert_eq!(parts.len(), 5);
+        assert_eq!(parts[3].wing, Some(wing));
+        assert_eq!(parts[4].wing, Some(wing));
+        assert_eq!(craft.encode(), design);
+    }
+
+    #[test]
+    fn wing_examples_use_canonical_geometry() {
+        for design in [
+            include_str!("../../examples/survey-plane.craft"),
+            include_str!("../../benchmarks/air/panels.craft"),
+            include_str!("../../benchmarks/air/panel-stress.craft"),
+        ] {
+            let craft = Craft::decode(design).unwrap();
+            assert_eq!(craft.encode(), design.trim_end());
+            for wing in craft.layout().iter().filter_map(|v| v.wing) {
+                assert_eq!(Some(wing), Wing::for_preset(wing.preset));
+            }
+        }
+    }
+
+    #[test]
+    fn reject_incomplete_or_invalid_wing_records() {
+        for stack in [
+            "wa",
+            "ea[e:240:100:67:0:true]",
+            "wa[A:240:100:67:0:true]",
+            "wa[e:24:100:67:0:true]",
+            "wa[e:240:601:67:0:true]",
+            "wa[e:240:100:601:0:true]",
+            "wa[e:240:100:67:-61:true]",
+            "wa[e:240:100:67:0:yes]",
+            "wa[e:240:100:67:0]",
+            "wa[e:240:100:67:0:true",
+            "wa[e:240:100:67:0:true:0]",
+        ] {
+            let design = format!("KSP10 0 Fa 0,90,0,2,0,0,{stack}");
+            assert!(Craft::decode(&design).is_err(), "{design}");
+        }
+        assert!(Craft::decode("KSP7 0 Fa 0,90,0,2,0,0,wa").is_err());
+        assert!(Craft::decode("KSP8 0 Fa 0,90,0,m2,0,0,wa[e:240:100:67:0:true]").is_err());
     }
 
     #[test]

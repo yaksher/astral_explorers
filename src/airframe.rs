@@ -177,8 +177,8 @@ struct Site {
     thrust_share: f64,
 }
 
-/// One all-moving panel in the current assembly frame. The two pressure
-/// samples lie on its hinge, including after the mounting spar flexes.
+/// One all-moving panel in the current assembly frame. Its hinge runs
+/// outboard from the root quarter-chord, including after the spar flexes.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ControlSurface {
     pub slot: usize,
@@ -198,7 +198,7 @@ impl ControlSurface {
             locked: false,
             pivot: vector(pose.center())
                 + vector(pose.direction([0., 1., 0.])).normalized()
-                    * part.part.spec().wing_pressure_offset(),
+                    * (0.25 * part.wing.expect("control surface has a wing").root()),
             span: vector(pose.direction([0., 0., 1.])).normalized(),
         }
     }
@@ -341,8 +341,8 @@ impl Airframe {
             for (i, instance) in group.iter().enumerate() {
                 let part = instance.part;
                 let spec = part.spec();
-                let radius = f64::from(spec.width) * 0.5;
-                let height = f64::from(spec.height);
+                let radius = f64::from(instance.width()) * 0.5;
+                let height = f64::from(instance.height());
                 let pose = instance.transform();
                 let p = vector(pose.center());
                 let axis = vector(pose.direction([0., 1., 0.])).normalized();
@@ -359,28 +359,28 @@ impl Airframe {
                 sites.push(Site {
                     center: p,
                     axis,
-                    dry: spec.dry,
+                    dry: instance.dry(),
                     half: 0.5 * height,
                     tensor,
                     fore: disk * spec.face_cd,
                     aft: BASE_DRAG * disk,
                     side: spec.side_cd * height * radius * 2.,
                     transfer: 0.021 / radius.sqrt(),
-                    radius: spec.width * 0.5,
+                    radius: instance.width() * 0.5,
                     gear,
                     canopy: 0.,
                     thrust_share: 0.,
                 });
-                if spec.wing_area > 0. {
+                if let Some(wing) = instance.wing {
                     panels.push(Panel::new(
                         i,
-                        spec,
+                        wing,
                         axis,
                         vector(pose.direction([1., 0., 0.])),
                     ));
                     // sqrt(Cl² + Cd²) < 2.5 for this bounded game polar.
                     // At Vale sea level rho/2 < 1; other bodies rescale this bound.
-                    panel_bound += 2.5 * spec.wing_area;
+                    panel_bound += 2.5 * wing.area();
                 }
                 if spec.fins && instance.column == 0 && instance.exposed {
                     let right = vector(pose.direction([1., 0., 0.]));

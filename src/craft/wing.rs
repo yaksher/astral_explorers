@@ -1,0 +1,98 @@
+//! Dimensions travel with the placed panel. Catalogue entries only provide
+//! starting geometry, skin thickness and the mass of that size of panel.
+use super::{Instance, Part};
+use std::ops::RangeInclusive;
+
+/// Chords and span in centimetres. Positive sweep moves the tip mid-chord
+/// aft. The root stays at the original wall socket through every edit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Wing {
+    pub preset: Part,
+    pub span_cm: u16,
+    pub root_cm: u16,
+    pub tip_cm: u16,
+    pub sweep_deg: i16,
+    pub movable: bool,
+}
+
+impl Wing {
+    pub const SPAN_CM: RangeInclusive<i32> = 25..=1200;
+    pub const ROOT_CM: RangeInclusive<i32> = 20..=600;
+    pub const TIP_CM: RangeInclusive<i32> = 0..=600;
+    pub const SWEEP_DEG: RangeInclusive<i32> = -60..=60;
+
+    pub fn for_preset(preset: Part) -> Option<Self> {
+        let s = preset.spec();
+        (s.wing_area > 0.).then(|| Self {
+            preset,
+            span_cm: (100. * s.mount_depth).round() as u16,
+            root_cm: (100. * s.height).round() as u16,
+            tip_cm: (100. * s.wing_tip_chord()).round() as u16,
+            sweep_deg: 0,
+            movable: s.control_surface,
+        })
+    }
+
+    pub fn valid(self) -> bool {
+        self.preset.spec().wing_area > 0.
+            && Self::SPAN_CM.contains(&self.span_cm.into())
+            && Self::ROOT_CM.contains(&self.root_cm.into())
+            && Self::TIP_CM.contains(&self.tip_cm.into())
+            && Self::SWEEP_DEG.contains(&self.sweep_deg.into())
+    }
+
+    pub fn span(self) -> f64 {
+        f64::from(self.span_cm) / 100.
+    }
+    pub fn root(self) -> f64 {
+        f64::from(self.root_cm) / 100.
+    }
+    pub fn tip(self) -> f64 {
+        f64::from(self.tip_cm) / 100.
+    }
+    pub fn sweep_offset(self) -> f64 {
+        self.span() * f64::from(self.sweep_deg).to_radians().tan()
+    }
+    pub fn area(self) -> f64 {
+        self.span() * (self.root() + self.tip()) * 0.5
+    }
+    pub fn width(self) -> f64 {
+        f64::from(self.preset.spec().width)
+    }
+    pub fn dry(self) -> f64 {
+        // Keep the preset's areal density, including the rounding of its
+        // nominal tip chord to the editor's centimetre grid.
+        let original = Self::for_preset(self.preset).unwrap();
+        self.preset.spec().dry * (self.area() / original.area())
+    }
+
+    /// Axial offsets aft of the socket at the leading and trailing extremes.
+    pub fn limits(self) -> (f32, f32) {
+        let tip = self.sweep_offset();
+        (
+            (-0.5 * self.root()).min(tip - 0.5 * self.tip()) as f32,
+            (0.5 * self.root()).max(tip + 0.5 * self.tip()) as f32,
+        )
+    }
+}
+
+impl Instance {
+    pub fn height(self) -> f32 {
+        self.wing
+            .map_or_else(|| self.part.spec().height, |w| w.root() as f32)
+    }
+    pub fn width(self) -> f32 {
+        self.wing
+            .map_or_else(|| self.part.spec().width, |w| w.width() as f32)
+    }
+    pub fn wall_depth(self) -> f32 {
+        self.wing
+            .map_or_else(|| self.part.wall_depth(), |w| w.span() as f32)
+    }
+    pub fn dry(self) -> f64 {
+        self.wing.map_or_else(|| self.part.spec().dry, Wing::dry)
+    }
+    pub fn movable_panel(self) -> bool {
+        self.wing.is_some_and(|w| w.movable)
+    }
+}

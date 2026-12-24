@@ -1,10 +1,14 @@
 //! The part window edits one logical part, including its symmetry copies.
 //! A slider previews the live report, but records only one undo on release.
 use super::*;
-use astral_explorers::craft::{Config, EngineRole};
+use astral_explorers::craft::{Config, EngineRole, Wing};
+
+fn preset(part: Part, config: Config) -> Part {
+    config.wing.map_or(part, |wing| wing.preset)
+}
 
 pub(super) fn title(part: Part, config: Config) -> &'static str {
-    let spec = part.spec();
+    let spec = preset(part, config).spec();
     spec.booster_titles
         .as_ref()
         .map_or(&spec.title, |names| &names[usize::from(config.solid)])
@@ -23,12 +27,12 @@ pub(super) fn fitted_title(
     if crate::platform::measure(name, size, font) <= width {
         name
     } else {
-        &part.spec().label
+        &preset(part, config).spec().label
     }
 }
 
 pub(super) fn editable(part: Part) -> bool {
-    part.tank() || (part.stageable() && !part.chute())
+    part.tank() || (part.stageable() && !part.chute()) || part.spec().wing_area > 0.
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -37,11 +41,18 @@ enum Field {
     Oxidizer,
     Priority,
     Limit,
+    Span,
+    RootChord,
+    TipChord,
+    Sweep,
 }
 use Field::*;
 
 impl Field {
     fn fields(part: Part, config: Config) -> &'static [Self] {
+        if config.wing.is_some() {
+            return &[Span, RootChord, TipChord, Sweep];
+        }
         match part.spec().profile {
             Profile::Booster if part.spec().fuel == 0. => &[Limit],
             Profile::Booster if config.solid => &[Fuel, Limit],
@@ -58,13 +69,22 @@ impl Field {
             Oxidizer => c.oxidizer.into(),
             Priority => c.priority.into(),
             Limit => c.limit.into(),
+            Span => c.wing.unwrap().span_cm.into(),
+            RootChord => c.wing.unwrap().root_cm.into(),
+            TipChord => c.wing.unwrap().tip_cm.into(),
+            Sweep => c.wing.unwrap().sweep_deg.into(),
         }
     }
     fn range(self) -> (i32, i32) {
-        match self {
-            Priority => (-10, 10),
-            _ => (0, 100),
-        }
+        let bounds = match self {
+            Priority => -10..=10,
+            Span => Wing::SPAN_CM,
+            RootChord => Wing::ROOT_CM,
+            TipChord => Wing::TIP_CM,
+            Sweep => Wing::SWEEP_DEG,
+            _ => 0..=100,
+        };
+        (*bounds.start(), *bounds.end())
     }
     fn set(self, c: &mut Config, value: i32) {
         let (lo, hi) = self.range();
@@ -74,6 +94,10 @@ impl Field {
             Oxidizer => c.oxidizer = value as u8,
             Priority => c.priority = value as i8,
             Limit => c.limit = value as u8,
+            Span => c.wing.as_mut().unwrap().span_cm = value as u16,
+            RootChord => c.wing.as_mut().unwrap().root_cm = value as u16,
+            TipChord => c.wing.as_mut().unwrap().tip_cm = value as u16,
+            Sweep => c.wing.as_mut().unwrap().sweep_deg = value as i16,
         }
     }
 }
@@ -150,6 +174,7 @@ impl Window {
 
 fn rows_top(part: Part) -> f32 {
     match part.spec().profile {
+        Profile::Module { .. } if part.spec().wing_area > 0. => 118.,
         Profile::Booster if part.spec().booster_titles.is_some() => 118.,
         Profile::Separator | Profile::Rail => 114.,
         _ => 78.,
@@ -235,7 +260,7 @@ impl Editor {
         let mut next = current;
         if g.i.pressed && !window.dragging() {
             if editable(part) && g.clicked(reset(r)) {
-                next = Config::for_part(part);
+                next = Config::for_part(preset(part, current));
             }
             if liquid_motor(part, current) {
                 for (i, (role, _)) in ROLES.into_iter().enumerate() {
@@ -246,6 +271,10 @@ impl Editor {
             }
             for enabled in [false, true] {
                 if g.clicked(toggle(r, enabled)) {
+                    if let Some(wing) = &mut next.wing {
+                        wing.movable = enabled;
+                        continue;
+                    }
                     match part.spec().profile {
                         Profile::Booster if part.spec().booster_titles.is_some() => {
                             next.solid = enabled;
@@ -288,11 +317,15 @@ impl Editor {
         }
         if next != current {
             if let Err(e) = self.craft.set_config(i, next) {
+                // A wider panel can run into a neighbour. Keep the last
+                // valid preview and finish its undo even on a blocked drop.
+                next = current;
                 self.notify(e);
-                return captured;
+            } else {
+                self.invalidate_preview();
+                self.report = self.craft.check();
+                self.notice = None;
             }
-            self.invalidate_preview();
-            self.report = self.craft.check();
         }
         if !window.dragging() && next != start {
             let mut previous = self.craft.clone();
@@ -300,7 +333,9 @@ impl Editor {
                 .set_config(i, start)
                 .expect("previous part configuration");
             self.remember(previous);
-            self.notice = None;
+            if next.wing != start.wing {
+                self.view = self.view.fit(self.report.size, self.is_hangar());
+            }
         }
         if !cancel {
             self.part_window = Some(window);
@@ -341,7 +376,7 @@ impl Editor {
         } else {
             "ATTACHED"
         };
-        let kg = part.spec().dry + config.mass(part);
+        let kg = config.wing.map_or(part.spec().dry, Wing::dry) + config.mass(part);
         let unit = if copies > 1 { "kg each" } else { "kg" };
         g.txt(
             x + 6.,
@@ -375,6 +410,10 @@ impl Editor {
             );
             return;
         }
+        if let Some(wing) = config.wing {
+            key(g, toggle(r, false), "Fixed", !wing.movable);
+            key(g, toggle(r, true), "Movable", wing.movable);
+        }
         match part.spec().profile {
             Profile::Booster if part.spec().booster_titles.is_some() => {
                 key(g, toggle(r, false), "Liquid", !config.solid);
@@ -397,6 +436,19 @@ impl Editor {
                 key(g, role_key(r, i), label, role == config.role);
             }
         }
+        key(g, reset(r), "Reset", false);
+        if let Some(wing) = config.wing {
+            let unit = if copies > 1 { "m^2 each" } else { "m^2" };
+            g.txt(
+                x,
+                r.bottom() - 33.,
+                12.,
+                STEEL,
+                BOLD,
+                format_args!("Area {:.2} {unit}", wing.area()),
+            );
+            return;
+        }
         let note = match part.spec().profile {
             Profile::Booster if config.solid => "Fixed burn until empty",
             Profile::Booster | Profile::Jet | Profile::Engine { .. } => match config.role {
@@ -410,7 +462,6 @@ impl Editor {
             _ => "Maximum thrust in flight",
         };
         g.txt(x, r.bottom() - 33., 12., STEEL, BOLD, note);
-        key(g, reset(r), "Reset", false);
     }
 }
 
@@ -428,11 +479,23 @@ impl Field {
                 part.spec().thrust_at_pressure(atm) * f64::from(c.limit) / 100000.,
             ),
             Priority => ("Drain priority", STEEL, 0.),
+            Span => ("Span", MINT, c.wing.unwrap().span()),
+            RootChord => ("Root chord", MINT, c.wing.unwrap().root()),
+            TipChord => ("Tip chord", MINT, c.wing.unwrap().tip()),
+            Sweep => ("Sweep", BLUE, 0.),
         };
         let y = bar.y - 20.;
         let right = bar.right() + 39.;
         g.txt(bar.x - 38., y, 13., WHITE, BOLD, name);
-        if matches!(self, Priority) {
+        if matches!(self, Span | RootChord | TipChord) {
+            g.right(right, y, 13., color, MONO, format_args!("{amount:.2} m"));
+        } else if matches!(self, Sweep) {
+            let direction = if value < 0 { "Forward" } else { "Aft" };
+            if value != 0 {
+                g.right(right - 66., y, 12., STEEL, NORMAL, direction);
+            }
+            g.right(right, y, 13., color, MONO, format_args!("{value} deg"));
+        } else if matches!(self, Priority) {
             let hint = if part.booster() {
                 "High first"
             } else {
@@ -696,6 +759,90 @@ mod tests {
             .find(|v| v.part == Booster && v.index != booster)
             .unwrap();
         assert_eq!(e.craft.config(other.index).unwrap(), liquid);
+    }
+
+    fn linked_wings() -> (Editor, usize, Rect) {
+        let mut craft = Craft::empty();
+        craft.insert(Part::Core, 0).unwrap();
+        let index = craft.attach(Part::Elevon, 0, 90, -100, 2).unwrap();
+        craft.attach(Part::Fin, 0, 90, 100, 2).unwrap();
+        let mut e = Editor::with_design(craft, "Wing test", false);
+        let panel = open(&mut e, index);
+        (e, index, panel)
+    }
+
+    #[test]
+    fn wing_sliders_update_linked_panels_and_reset_to_their_preset() {
+        let (mut e, i, panel) = linked_wings();
+        let initial = e.craft.clone();
+        let mass = e.report.mass;
+        let preset = Wing::for_preset(Part::Elevon).unwrap();
+        let row = |n| track(panel, Part::Wing, n);
+        click(&mut e, step_key(row(0), true));
+        click(&mut e, step_key(row(1), false));
+        click(&mut e, rect(row(2).x - 1., row(2).y, 2., row(2).h));
+        click(&mut e, step_key(row(3), false));
+        let f = click(&mut e, toggle(panel, false));
+        let wing = Wing {
+            span_cm: preset.span_cm + 1,
+            root_cm: preset.root_cm - 1,
+            tip_cm: 0,
+            sweep_deg: -1,
+            movable: false,
+            ..preset
+        };
+        let mut copies = e.report.instances().iter().filter(|v| v.index == i);
+        assert_eq!(copies.clone().count(), 2);
+        assert!(copies.all(|v| v.wing == Some(wing)));
+        assert!((e.report.mass - mass - 2. * (wing.dry() - preset.dry())).abs() < 1e-6);
+        for text in [
+            format!("Area {:.2} m^2 each", wing.area()),
+            format!("{:.1} kg each", wing.dry()),
+            "-1 deg".into(),
+        ] {
+            assert!(f.texts.iter().any(|t| t.text == text), "{text}");
+        }
+        click(&mut e, toggle(panel, true));
+        assert!(e.craft.config(i).unwrap().wing.unwrap().movable);
+        click(&mut e, reset(panel));
+        assert_eq!(e.craft, initial);
+        hit(&mut e, b'Z');
+        assert_eq!(e.craft.config(i).unwrap().wing.unwrap().tip_cm, 0);
+    }
+
+    #[test]
+    fn blocked_wing_drag_keeps_last_valid_chord_and_one_undo() {
+        let (mut e, i, panel) = linked_wings();
+        let initial = e.craft.clone();
+        let bar = track(panel, Part::Wing, 1);
+        let drag = |e: &mut Editor, t, pressed, released| {
+            draw(
+                e,
+                Input {
+                    mx: bar.x + bar.w * t,
+                    my: bar.cy(),
+                    pressed,
+                    released,
+                    down: !released,
+                    ..test_input()
+                },
+            )
+        };
+        drag(&mut e, 0.2, true, false);
+        let valid = e.craft.clone();
+        assert_ne!(valid, initial);
+        // The longest chord would cut through the aft pair of fins.
+        drag(&mut e, 1., false, false);
+        assert!(e.part_window.unwrap().dragging());
+        assert!(e.undo.is_empty());
+        drag(&mut e, 1., false, true);
+        assert!(!e.part_window.unwrap().dragging());
+        assert_eq!(e.craft, valid);
+        assert_eq!(e.undo.len(), 1);
+        assert_eq!(e.notice.unwrap().0, "Parts overlap");
+        hit(&mut e, b'Z');
+        assert_eq!(e.craft, initial);
+        assert_eq!(e.craft.config(i), Some(Config::for_part(Part::Elevon)));
     }
 
     #[test]

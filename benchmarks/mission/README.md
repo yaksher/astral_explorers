@@ -386,6 +386,10 @@ Models 163 and 164 apply the contact impulse immediately and advance axial defor
 
 Models 165 and 166 keep a pressure vessel's original travel to rupture and allow the wall to fold further at reduced resistance. A tank that already leaked or burned can expel its remaining mixture when crushed. A zero-time contact recheck leaves a moving fold in progress.
 
+### Configurable wing planforms
+
+Models 167 and 168 store the wing geometry and movement setting in KSP10 designs. [Sweep and taper](../air/README.md#configurable-wing-planforms) change the loads on Kestrel's fins. Regenerating the five tapes gives two contacts between discarded parts during descent. Kestrel lands on Lune at tick 1,288,104 at 1.504598 m/s with 48.0442% fuel. All 80 scheduled runs and 84 pre-event restores agreed.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through
@@ -489,7 +493,7 @@ into the run. Check that case separately.
 
 | Recording | Tick count | What happens |
 |---|---:|---|
-| [Kestrel](lune.kmr) | 1,288,094 | Launch, release two stages, cross to Lune, brake and land at 1.505 m/s with 48.05% fuel. Peak 4.691 g |
+| [Kestrel](lune.kmr) | 1,288,104 | Launch, release two stages, cross to Lune, brake and land at 1.505 m/s with 48.04% fuel. Peak 4.691 g |
 | [Formation](formation.kmr) | 145 | A co-orbiting unlit target stays clear for over 120 s |
 | [Closing](closing.kmr) | 92 | Contact at 26.608177295 s, closing at 1.006 m/s |
 | [Impact](impact.kmr) | 68 | Contact at 6.107438100 s, closing at 25.005 m/s |
@@ -507,11 +511,11 @@ time, coast epoch, orientation, momentum, gear, mass, throttle, translation,
 warp, stop reason, wear, inventories, heat, debris motion, impact records,
 cut energy, pending work, touchdown and peak load. The 60 Hz replays also
 restore a private playback copy immediately before each change and advance
-it across the boundary. All 80 runs and 88 restores matched for model 153.
+it across the boundary. All 80 runs and 84 restores matched for model 167.
 
 [Contact groups](contacts.txt) start with the index of the first accepted
-pair. Equal accepted times share one record. There are four pair starts
-at four distinct instants between pieces of released hardware during
+pair. Equal accepted times share one record. There are two pair starts
+at two distinct instants between pieces of released hardware during
 Kestrel's final descent. Two other groups cover the slow and fast hits.
 A finite contact begins with zero impulse. Later compression can update
 its impulse without a new onset. This log observes the solver and never

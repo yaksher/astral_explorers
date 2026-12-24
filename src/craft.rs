@@ -19,10 +19,12 @@ pub(crate) mod structure;
 mod strut;
 mod transform;
 mod weld;
+mod wing;
 use floating::Floating;
 pub use strut::Strut;
 pub use transform::{Mount, Pose};
 pub use weld::WeldSite;
+pub use wing::Wing;
 pub const MAX_STAGES: usize = 32;
 use crate::flight::{G0, Stage, VALE_G};
 pub use assembly::{Placement, PlacementError, Source};
@@ -50,13 +52,18 @@ struct Piece {
 }
 impl Piece {
     fn new(part: Part) -> Self {
+        let config = Config::for_part(part);
         Self {
-            part,
+            part: if config.wing.is_some() {
+                Part::Wing
+            } else {
+                part
+            },
             previous_slots: weld::CopySlots::default(),
             turn: 0,
             pose: Pose::default(),
             stage: None,
-            config: Config::for_part(part),
+            config,
         }
     }
     fn angle(self) -> f32 {
@@ -133,6 +140,7 @@ impl Craft {
 pub struct Instance {
     pub index: usize,
     pub part: Part,
+    pub wing: Option<Wing>,
     pub x: f32,
     pub z: f32,
     pub depth: f32,
@@ -146,7 +154,7 @@ pub struct Instance {
 }
 impl Instance {
     pub fn bottom(self) -> f32 {
-        self.depth + self.part.spec().height
+        self.depth + self.height()
     }
 }
 
@@ -277,6 +285,7 @@ impl Craft {
             out.push(Instance {
                 index,
                 part: p.part,
+                wing: p.config.wing,
                 x: 0.,
                 z: 0.,
                 depth,
@@ -344,6 +353,7 @@ impl Craft {
                     let mut rail = Instance {
                         index: first,
                         part,
+                        wing: None,
                         x: host.x + s * radius,
                         z: host.z + c * radius,
                         depth: center - part.spec().height * 0.5,
@@ -363,7 +373,7 @@ impl Craft {
                     continue;
                 }
                 column += 1;
-                let root = ring.stack[ring.anchor].part.spec();
+                let root = ring.stack[ring.anchor];
                 // Preserve the small assembly gap on full-width barrels.
                 // A profiled back plate pivots at the wall itself.
                 let clearance = if wall.slope == 0. && skin == spec.width * 0.5 {
@@ -372,9 +382,17 @@ impl Craft {
                     0.
                 };
                 let gap = ring.rail.map_or(clearance, |part| part.spec().mount_depth);
-                let radius = skin + gap + ring.stack[ring.anchor].part.wall_depth() * 0.5;
+                let span = root
+                    .config
+                    .wing
+                    .map_or_else(|| root.part.wall_depth(), |w| w.span() as f32);
+                let height = root
+                    .config
+                    .wing
+                    .map_or_else(|| root.part.spec().height, |w| w.root() as f32);
+                let radius = skin + gap + span * 0.5;
                 let mut top = center
-                    - root.height * 0.5
+                    - height * 0.5
                     - ring.stack[..ring.anchor]
                         .iter()
                         .map(|p| p.part.spec().height)
@@ -384,6 +402,7 @@ impl Craft {
                     out.push(Instance {
                         index: first + usize::from(ring.rail.is_some()) + i,
                         part: p.part,
+                        wing: p.config.wing,
                         x: host.x + s * radius,
                         z: host.z + c * radius,
                         depth: top,
@@ -406,7 +425,7 @@ impl Craft {
                 // Use the same opposite vectors for the surface normals as
                 // for the sockets. Recomputing sin/cos of the rounded angle
                 // introduces an asymmetric lift and moment near stall.
-                if anchor.part.spec().wing_area > 0. && anchor.mount.is_none() {
+                if anchor.wing.is_some() && anchor.mount.is_none() {
                     anchor.mount = Some(Mount::radial((s, c)));
                 }
                 transform::mount_column(&mut out[start..], ring.anchor);

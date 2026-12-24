@@ -70,6 +70,10 @@ presets! {
 }
 
 impl Part {
+    /// All wing picker entries instantiate this one hardware type.
+    #[allow(non_upper_case_globals)]
+    pub const Wing: Self = Self::SurveyWing;
+
     pub(crate) fn suit() -> Self {
         Self::at(load::catalogue().specs.len() - 1)
     }
@@ -218,11 +222,12 @@ mod tests {
         for &part in parts() {
             assert_eq!(Part::from_code(part.spec().code), Some(part));
         }
-        // The stock wire codes predate the catalogue. Tile order may change.
-        assert_eq!(
-            Craft::default().encode(),
-            "KSP7 0 AaBaCaDaEaIaFaHa 6,90,152,2,d,0,Ga 6,45,230,4,0,0,ra 9,0,165,2,0,0,ia"
-        );
+        let craft = Craft::default();
+        let wire = craft.encode();
+        assert!(wire.starts_with("KSP10 "));
+        assert!(wire.contains("wa[r:80:120:80:0:true]"));
+        assert!(wire.contains("wa[i:65:110:38:0:false]"));
+        assert_eq!(Craft::decode(&wire), Ok(craft));
     }
 
     #[test]
@@ -238,6 +243,8 @@ mod tests {
             );
             let mut craft = Craft::decode("KSP7 0 AaFaHa").unwrap();
             craft.attach(part, 1, 90, 0, 2).unwrap();
+            assert_eq!(craft.part(3), Some(Part::Wing));
+            assert_eq!(craft.config(3).unwrap().wing.unwrap().preset, part);
             let restored = Craft::decode(&craft.encode()).unwrap();
             assert_eq!(craft, restored);
             let f = Flight::try_new(&restored).unwrap();

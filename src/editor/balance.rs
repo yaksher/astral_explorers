@@ -22,8 +22,7 @@ fn mass_center(report: &Report) -> Option<Vec3> {
     let mut sum = Vec3::ZERO;
     let group = report.pad.as_ref().or_else(|| report.groups.last())?;
     for (slot, part) in group.instances.iter().enumerate() {
-        let spec = part.part.spec();
-        sum = sum + vector(part.center()) * (spec.dry + group.stage.propellant_mass(slot));
+        sum = sum + vector(part.center()) * (part.dry() + group.stage.propellant_mass(slot));
     }
     Some(sum * report.mass.recip())
 }

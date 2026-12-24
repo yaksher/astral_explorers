@@ -143,6 +143,7 @@ struct Frame {
     axis: Vec3,
     right: Vec3,
     kind: Part,
+    reach: f64,
     id: usize,
 }
 
@@ -445,8 +446,8 @@ impl Hull {
         let mut capacity = 0;
         for (part, v) in instances.iter().enumerate() {
             let spec = v.part.spec();
-            let h = spec.height;
-            let r = spec.width * 0.5;
+            let h = v.height();
+            let r = v.width() * 0.5;
             // Every point of the profile shares this transform and bell state.
             let pose = v.transform();
             let exposed_bell = v.exposed && spec.thrust > 0.;
@@ -459,6 +460,18 @@ impl Hull {
                 nose,
                 host: None,
                 kind: v.part,
+                reach: v
+                    .wing
+                    .map_or_else(
+                        || f64::from(spec.height.max(spec.width).max(spec.mount_depth)),
+                        |w| {
+                            let (a, b) = w.limits();
+                            f64::from(a.abs().max(b))
+                                .hypot(w.span() * 0.5)
+                                .hypot(w.width() * 0.5)
+                        },
+                    )
+                    .max(6.),
                 id: part,
                 center: vec3(pose.center()),
                 axis: vec3(pose.direction([0., 1., 0.])).normalized(),
@@ -595,6 +608,52 @@ impl Hull {
                                 }
                             }
                         }
+                    }
+                }
+                Profile::Module { .. } if v.wing.is_some() => {
+                    let w = v.wing.unwrap();
+                    let span = w.span() as f32;
+                    let sweep = w.sweep_offset() as f32;
+                    let tip = w.tip() as f32;
+                    let edges = |t: f32| {
+                        let mid = 0.5 * h + sweep * t;
+                        let half = 0.5 * (h + (tip - h) * t);
+                        (mid - half, mid + half)
+                    };
+                    // Ground support uses the actual trapezoid corners. For
+                    // intercraft sweeps, cover the neutral planform with
+                    // adjacent boxes instead of filling its empty corners.
+                    for t in [0., 1.] {
+                        let (a, b) = edges(t);
+                        for x in [-r, r] {
+                            add([x, -a, (t - 0.5) * span], 0., None, None);
+                            if b != a {
+                                add([x, -b, (t - 0.5) * span], 0., None, None);
+                            }
+                        }
+                    }
+                    let strips = if tip == h && sweep == 0. { 1 } else { 6 };
+                    let width = span / strips as f32;
+                    for i in 0..strips {
+                        let (a, b) = edges(i as f32 / strips as f32);
+                        let (c, d) = edges((i + 1) as f32 / strips as f32);
+                        let (fore, aft) = (a.min(c), b.max(d));
+                        let z = (i as f32 + 0.5) * width - 0.5 * span;
+                        solid(
+                            Piece::cuboid(
+                                at(0., (fore + aft) * 0.5, z),
+                                frame.right,
+                                axis,
+                                Vec3::new(
+                                    r.into(),
+                                    ((aft - fore) * 0.5).into(),
+                                    (width * 0.5).into(),
+                                ),
+                            ),
+                            None,
+                            End::Fixed,
+                            None,
+                        );
                     }
                 }
                 Profile::Module { .. } if spec.runway_wheel => {
@@ -917,11 +976,9 @@ impl Hull {
                 d.translation = d.translation + *offset;
             }
             self.poses.push(PartPose::new(p.center, d));
-            let spec = p.kind.spec();
-            let reach = f64::from(spec.height.max(spec.width).max(spec.mount_depth)).max(6.);
             self.growth = self
                 .growth
-                .max(d.translation.len() + d.rotation.len() * reach);
+                .max(d.translation.len() + d.rotation.len() * p.reach);
         }
         true
     }

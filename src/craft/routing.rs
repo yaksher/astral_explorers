@@ -540,7 +540,7 @@ impl Routing {
             let amounts = config.amounts(v.part);
             routes.tanks[id] = amounts;
             routes.sites.push(Site {
-                dry: s.dry,
+                dry: v.dry(),
                 network: networks[id],
                 rank: (config.priority, cut[index]),
                 cut: cut[index],

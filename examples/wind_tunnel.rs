@@ -26,11 +26,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let tail = group
             .instances
             .iter()
-            .any(|p| (p.part.spec().fins && p.exposed) || p.part.spec().control_surface);
+            .any(|p| (p.part.spec().fins && p.exposed) || p.movable_panel());
         // Keep the legacy Kestrel sweep unchanged. A survey plane needs the
         // vertical incidence plane to load its horizontal wings (and the
         // lateral plane for the dorsal tail).
-        let rolls: &[f64] = if group.instances.iter().any(|p| p.part.spec().wing_area > 0.) {
+        let rolls: &[f64] = if group.instances.iter().any(|p| p.wing.is_some()) {
             &[0., 90.]
         } else {
             &[0.]

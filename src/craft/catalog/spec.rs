@@ -1,4 +1,5 @@
 //! Runtime part records. Decode and validate these once before publishing the catalogue.
+use crate::craft::Wing;
 use serde::{Deserialize, Deserializer, de};
 
 /// The assembly tab can differ from a part's physical role. For example,
@@ -221,14 +222,7 @@ impl Spec {
     /// Tip chord of a trapezoidal lifting panel, in metres. Its root chord
     /// is the part height and its outboard span is the mounting depth.
     pub fn wing_tip_chord(&self) -> f32 {
-        (2. * self.wing_area as f32 / self.mount_depth - self.height)
-            .max(0.05)
-            .min(self.height)
-    }
-
-    /// Pressure line and hinge, a quarter of the mean chord ahead of center.
-    pub fn wing_pressure_offset(&self) -> f64 {
-        0.25 * self.wing_area / f64::from(self.mount_depth)
+        (2. * self.wing_area as f32 / self.mount_depth - self.height).max(0.)
     }
 
     /// Scale along the part's local Z axis on complete rail failure.
@@ -352,7 +346,11 @@ impl Spec {
                 && self.wing_area >= 0.
                 && (self.wing_area == 0.
                     || radial
-                        && self.wing_area <= f64::from(self.height) * f64::from(self.mount_depth)),
+                        && Wing::SPAN_CM.contains(&((100. * self.mount_depth).round() as i32))
+                        && Wing::ROOT_CM.contains(&((100. * self.height).round() as i32))
+                        && self.wing_area + 1e-6
+                            >= 0.5 * f64::from(self.height) * f64::from(self.mount_depth)
+                        && Wing::TIP_CM.contains(&((100. * self.wing_tip_chord()).round() as i32))),
             "invalid radial wing area",
         )?;
         require(
