@@ -9,7 +9,6 @@ use super::*;
 use std::fmt::Write;
 use std::str::FromStr;
 
-const LIMIT: &str = "Design exceeds part limit";
 const INVALID: &str = "Invalid attachment record";
 
 // Preserve the historical letters and "1" rail. Escaping other codes keeps
@@ -51,13 +50,15 @@ fn write_stack(text: &mut String, stack: &[Piece]) {
     }
 }
 
-fn read_stack(data: &str, limit: usize) -> Result<Vec<Piece>, &'static str> {
-    let mut stack = Vec::with_capacity(limit.min(data.len() / 2));
+fn read_stack(field: Option<&str>) -> Result<Vec<Piece>, &'static str> {
+    let data = match field {
+        None | Some("") => return Err(INVALID),
+        Some("-") => return Ok(Vec::new()),
+        Some(s) => s,
+    };
+    let mut stack = Vec::with_capacity(data.len() / 2);
     let mut bytes = data.as_bytes();
     while !bytes.is_empty() {
-        if stack.len() == limit {
-            return Err(LIMIT);
-        }
         let part = read_code(&mut bytes)?;
         if part.rail() {
             return Err(INVALID);
@@ -79,9 +80,9 @@ fn number<T: FromStr>(field: Option<&str>) -> Result<T, &'static str> {
 }
 
 impl Craft {
-    // Each parked group can store a full hidden attachment path. Reserve
-    // space for poses and settings on every piece of each such path.
-    pub const MAX_SAVE_BYTES: usize = MAX_PARTS * MAX_PARTS * 128;
+    /// Bound untrusted files and network messages by their serialized size.
+    /// Symmetry and detached groups do not have a separate part budget.
+    pub const MAX_SAVE_BYTES: usize = 512 * 1024;
 
     pub fn encode(&self) -> String {
         let mut text = self.encode_attached();
@@ -187,11 +188,11 @@ impl Craft {
         let mut records = records.split(';');
         let mut craft = Self::read_design(records.next().ok_or(INVALID)?, version == "KSP8")?;
         craft.stage_count = number(Some(count))?;
-        let mut seen = [false; MAX_PARTS];
+        let mut seen = vec![false; craft.logical_len()];
         for record in records {
             let mut fields = record.split(',');
             let i: usize = number(fields.next())?;
-            if i >= craft.logical_len() || seen[i] {
+            if i >= seen.len() || seen[i] {
                 return Err(INVALID);
             }
             seen[i] = true;
@@ -240,26 +241,9 @@ impl Craft {
     }
 
     fn read_design(data: &str, allow_mirror: bool) -> Result<Self, &'static str> {
-        // Bound physical part counts before allocating each stack. Empty
-        // rails still consume one part for every symmetry copy.
-        let mut remaining = MAX_PARTS;
-        let mut pieces = |field: Option<&str>, copies: u8, rail: bool| {
-            let data = match field {
-                None | Some("") => return Err(INVALID),
-                Some("-") => "",
-                Some(s) => s,
-            };
-            let copies = usize::from(copies);
-            let limit = (remaining / copies)
-                .checked_sub(usize::from(rail))
-                .ok_or(LIMIT)?;
-            let stack = read_stack(data, limit)?;
-            remaining -= (stack.len() + usize::from(rail)) * copies;
-            Ok(stack)
-        };
         let mut records = data.split(' ');
         let mut craft = Self {
-            stack: pieces(records.next(), 1, false)?,
+            stack: read_stack(records.next())?,
             ..Self::empty()
         };
         for record in records {
@@ -289,7 +273,7 @@ impl Craft {
                 None => return Err(INVALID),
             };
             let anchor = number(fields.next())?;
-            let stack = pieces(fields.next(), copies, rail.is_some())?;
+            let stack = read_stack(fields.next())?;
             if fields.next().is_some() || rail.is_none() && stack.is_empty() {
                 return Err(INVALID);
             }
@@ -356,12 +340,13 @@ mod tests {
     }
 
     #[test]
-    fn limits_cover_file_bytes_and_symmetry_expansion() {
+    fn file_size_limit_is_independent_of_part_count() {
         let oversized = format!("KSP7 0 -{}", "\n".repeat(Craft::MAX_SAVE_BYTES));
         assert!(Craft::decode(&oversized).is_err());
-        let max = format!("KSP7 0 {}", "Ba".repeat(MAX_PARTS));
-        assert_eq!(Craft::decode(&max).unwrap().count(), MAX_PARTS);
-        let excess = format!("KSP7 0 Fa 0,0,0,8,1,0,{}", "Ba".repeat(MAX_PARTS / 8 - 1));
-        assert_eq!(Craft::decode(&excess), Err(LIMIT));
+        let design = format!("KSP7 0 Fa 0,0,0,4,1,0,{}Da", "Ba".repeat(68));
+        let craft = Craft::decode(&design).unwrap();
+        assert_eq!(craft.count(), 281);
+        assert_eq!(craft.logical_len(), 71);
+        assert_eq!(craft.encode(), design);
     }
 }

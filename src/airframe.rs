@@ -1,7 +1,7 @@
 //! Baked part geometry with live per-instance mass and thrust.
 //! Positions are in body axes (+Y toward the nose), measured from the tip.
 use crate::{
-    craft::{Instance, MAX_PARTS, Report},
+    craft::{Instance, Report, Slots},
     flight::{Gear, PartPose, Stage, Vec3},
     inertia::{Inertia, Tensor},
 };
@@ -126,10 +126,10 @@ struct Stack {
     shoulders: Vec<Shoulder>,
     sides: std::sync::Arc<[Side]>,
     // Sites outside the pose allowance used by the wake table.
-    unbounded: u64,
+    unbounded: Slots,
     thrust_moment: Vec3,
     thrust_axis: Vec3,
-    reaction_mask: u64,
+    reaction_mask: Slots,
     steering_share: f64,
     has_gear: bool,
     fins: Option<Fins>,
@@ -332,7 +332,7 @@ impl Airframe {
             let mut sites = Vec::<Site>::with_capacity(group.len());
             // Column numbers are assigned once for the full vehicle. A cut
             // may leave gaps, but no column can lack a part before launch.
-            let mut previous = [None; MAX_PARTS];
+            let mut previous = vec![None; group.iter().map(|p| p.column + 1).max().unwrap_or(0)];
             let mut seams = Vec::with_capacity(group.len().saturating_sub(1));
             let mut fins = None;
             let mut panels = Vec::new();
@@ -403,13 +403,13 @@ impl Airframe {
             frame.stacks.push(Stack {
                 pressure_bound,
                 sides: Side::bake(&sites, group),
-                unbounded: 0,
+                unbounded: Slots::new(),
                 sites,
                 seams: seams.into(),
                 shoulders,
                 thrust_moment: Vec3::ZERO,
                 thrust_axis: Vec3::ZERO,
-                reaction_mask: 0,
+                reaction_mask: Slots::new(),
                 steering_share: 1.,
                 fins,
                 panels,
@@ -474,11 +474,10 @@ impl Airframe {
             stack.panels[index].reorient(axis, right);
         }
         if let Some(side) = stack.sides.get(i) {
-            let bit = 1 << i;
             if side.current(site) {
-                stack.unbounded &= !bit;
+                stack.unbounded.remove(i);
             } else {
-                stack.unbounded |= bit;
+                stack.unbounded.insert(i);
             }
         }
         if let Some(fins) = &mut stack.fins
@@ -574,19 +573,14 @@ impl Airframe {
     /// Actual nozzle forces, in the same physical order as the stage's loads.
     /// Keep moments per newton so a partial integration step can scale the
     /// bulk and member forces together without changing their distribution.
-    pub fn set_outputs(&mut self, row: usize, outputs: &[f64; MAX_PARTS]) {
-        self.set_mixed_outputs(row, outputs, 0);
+    pub fn set_outputs(&mut self, row: usize, outputs: &[f64]) {
+        self.set_mixed_outputs(row, outputs, &Slots::new());
     }
     pub fn nozzle(&self, row: usize, slot: usize) -> (Vec3, Vec3) {
         let port = &self.stacks[row].sites[slot];
         (port.center, port.axis)
     }
-    pub fn set_mixed_outputs(
-        &mut self,
-        row: usize,
-        outputs: &[f64; MAX_PARTS],
-        reaction_mask: u64,
-    ) {
+    pub fn set_mixed_outputs(&mut self, row: usize, outputs: &[f64], reaction_mask: &Slots) {
         let stack = &mut self.stacks[row];
         let thrust: f64 = outputs[..stack.sites.len()].iter().sum();
         let scale = if thrust > 0. { thrust.recip() } else { 0. };
@@ -601,15 +595,15 @@ impl Airframe {
         }
         stack.thrust_axis = axis * scale;
         stack.thrust_moment = moment * scale;
-        stack.reaction_mask = reaction_mask;
-        stack.steering_share = if reaction_mask == 0 {
+        stack.reaction_mask.clone_from(reaction_mask);
+        stack.steering_share = if reaction_mask.is_empty() {
             1.
         } else {
             stack
                 .sites
                 .iter()
                 .enumerate()
-                .filter(|(i, _)| reaction_mask & (1 << i) == 0)
+                .filter(|(i, _)| !reaction_mask.contains(*i))
                 .map(|(_, site)| site.thrust_share)
                 .sum()
         };
@@ -711,7 +705,7 @@ impl Airframe {
             for (i, (part, site)) in parts.iter_mut().zip(&stack.sites).enumerate() {
                 if site.thrust_share > 0. {
                     part.force = part.force + site.axis * (force * site.thrust_share);
-                    if stack.reaction_mask & (1 << i) == 0 {
+                    if !stack.reaction_mask.contains(i) {
                         part.torque = part.torque + steering * site.thrust_share;
                     }
                 }
@@ -932,7 +926,7 @@ mod tests {
         assert!((members[2].force.y - pulse.thrust).abs() < 1e-8);
         assert!((members[1].torque.z - 1.).abs() < 1e-10);
         assert!((members[2].torque.z - 4.).abs() < 1e-10);
-        frame.set_outputs(0, &[0.; MAX_PARTS]);
+        frame.set_outputs(0, &vec![0.; frame.stacks[0].sites.len()]);
         assert_eq!(frame.thrust_torque(p, 1.), Vec3::ZERO);
     }
 

@@ -92,11 +92,11 @@ fn t04_redundant_cut_and_two_loaded_couplers() {
     assert_eq!(cuts.components(), &[0xffc00]);
     assert_eq!(cuts.lost, 0xffc00);
     assert!((cuts.energy - 0.05).abs() < 1e-12);
-    for slots in [cuts.lost, !cuts.lost] {
+    for lost in [true, false] {
         let count = stack
             .joints
             .iter()
-            .filter(|j| slots & (1 << j.child) != 0 && slots & (1 << j.parent) != 0)
+            .filter(|j| cuts.lost.contains(j.child) == lost && cuts.lost.contains(j.parent) == lost)
             .count();
         assert_eq!(count, 13);
     }
@@ -105,7 +105,8 @@ fn t04_redundant_cut_and_two_loaded_couplers() {
 #[test]
 fn all_six_reactions_balance_on_every_cube_after_redundant_cuts() {
     let mut frame = Structure::from_stacks(vec![ladder()], 20, 29);
-    let stages = [Stage::new(false, false)];
+    let mut stages = [Stage::new(false, false)];
+    stages[0].resize(20);
     let mut applied = [Loads::default(); 20];
     applied[19].force = Vec3::new(17., -12., 3.);
     applied[1].torque = Vec3::new(-2., 4., 6.);
@@ -208,7 +209,8 @@ fn t03_interior_load_and_rupture_at_actual_travel() {
         }
     });
     let mut frame = Structure::from_stacks(vec![Stack::bake(rig.members, seams.to_vec())], 2, 3);
-    let stages = [Stage::new(false, false)];
+    let mut stages = [Stage::new(false, false)];
+    stages[0].resize(2);
     let loads = |force: f64| {
         [-force, force].map(|q| Loads {
             force: Vec3::Y * q,
@@ -226,7 +228,7 @@ fn t03_interior_load_and_rupture_at_actual_travel() {
     }
     // Lose the redundant attachment. The survivor now carries q in full.
     frame.damage[2] = 1.;
-    let single = frame.component(0, 3);
+    let single = frame.component(0, &Slots::all(2));
     let mut bent = single.clone();
     bent.history[1].seam.translation = Vec3::Y * 0.011;
     bent.history[1].dissipated = 0.11;
@@ -269,10 +271,10 @@ fn t03_pulse_work_matches_time_integration_and_rejects_rigid_motion() {
     let stack = ladder();
     let pair = Stack::bake(stack.members[..2].to_vec(), vec![stack.joints[18]]);
     let mut frame = Structure::from_stacks(vec![pair], 2, 2);
-    let mut input = [Loads::default(); MAX_PARTS];
+    let mut input = [Loads::default(); 2];
     input[0].force = Vec3::Y * 2.;
     input[1].force = Vec3::Y * 2.;
-    let fuel = [0.; MAX_PARTS];
+    let fuel = [0.; 2];
     assert_eq!(frame.pulse_work(0, &fuel, &mut input), Some(0.));
     input[0].force = Vec3::Y * 2.;
     let predicted = frame.pulse_work(0, &fuel, &mut input).unwrap();

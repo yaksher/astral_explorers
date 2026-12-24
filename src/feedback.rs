@@ -212,7 +212,7 @@ pub(super) struct Assembly<'a> {
     pub props: Properties,
     pub attitude: &'a Attitude,
     pub loss: &'a [f64],
-    pub failed: u64,
+    pub failed: &'a Slots,
     pub time: f64,
     pub state: State,
     pub cockpit: bool,
@@ -221,12 +221,11 @@ pub(super) struct Assembly<'a> {
 impl Assembly<'_> {
     /// Read the old hull before applying wear, or the fresh thermal edge.
     /// Physical ordinals survive stage cuts, unlike the display slots.
-    pub fn failures(&self, history: &mut History, burned: u64) {
+    pub fn failures(&self, history: &mut History, burned: &Slots) {
         for (slot, &wear) in self.hull.damage.iter().enumerate() {
             let id = self.hull.id(slot);
-            let bit = 1_u64 << id;
-            let crushed = self.loss[id] >= 1. && self.failed & bit == 0;
-            if wear == 100 || (!crushed && burned & bit == 0) {
+            let crushed = self.loss[id] >= 1. && !self.failed.contains(id);
+            if wear == 100 || (!crushed && !burned.contains(id)) {
                 continue;
             }
             let (part, center) = self.hull.member(slot);
@@ -252,7 +251,7 @@ impl Flight {
         &self.feedback.events
     }
 
-    pub(super) fn record_failures(&mut self, burned: u64) {
+    pub(super) fn record_failures(&mut self, burned: &Slots) {
         let row = self.stages.len() - 1;
         Assembly {
             hull: &self.ground.hulls[row],

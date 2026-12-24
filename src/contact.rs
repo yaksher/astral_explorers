@@ -135,10 +135,10 @@ pub(super) struct Surface<'a> {
 
 #[derive(Debug, Clone, Copy)]
 struct Frame {
-    column: u8,
+    column: usize,
     exposed: bool,
     nose: bool,
-    host: Option<u8>,
+    host: Option<usize>,
     center: Vec3,
     axis: Vec3,
     right: Vec3,
@@ -454,7 +454,7 @@ impl Hull {
                 && spec.crush_depth > 0.
                 && spec.model.is_empty();
             frames.push(Frame {
-                column: v.column.try_into().unwrap(),
+                column: v.column,
                 exposed: v.exposed,
                 nose,
                 host: None,
@@ -784,7 +784,7 @@ impl Hull {
         if shape.frames[slot].column != shape.frames[parent].column
             && shape.frames[slot].host.is_none()
         {
-            shape.frames[slot].host = Some(parent.try_into().unwrap());
+            shape.frames[slot].host = Some(parent);
         }
         shape.frames[slot].id = id;
     }
@@ -1121,11 +1121,11 @@ impl Hull {
         changed || folded
     }
 
-    pub fn destroyed(&self, failed: u64) -> bool {
+    pub fn destroyed(&self, failed: &crate::craft::Slots) -> bool {
         let mut pod_lost = false;
         let mut surviving = false;
         for (frame, &damage) in self.shape.frames.iter().zip(&self.damage) {
-            let working = damage < 100 && failed & (1 << frame.id) == 0;
+            let working = damage < 100 && !failed.contains(frame.id);
             if frame.kind.command() {
                 if working {
                     return false;
@@ -1697,7 +1697,7 @@ impl Hull {
                 p.leg,
                 p.drive,
                 Some(p.pair),
-                self.shape.solids[p.pair.solid as usize].fin,
+                self.shape.solids[p.pair.solid].fin,
                 0.,
             );
         }
@@ -1766,7 +1766,7 @@ impl Hull {
         }
         let scale = budget.scale();
         let mut strongest = 0.;
-        let mut loaded = 0;
+        let mut loaded = crate::craft::Slots::new();
         let mut bent = false;
         let mut sample = None;
         for point in &self.points {
@@ -1840,7 +1840,7 @@ impl Hull {
                         && frame.yields_on_ground()
                         && !matches!(point.yielding, Yield::Fin(_))
                     {
-                        loaded |= 1_u64 << point.part;
+                        loaded.insert(point.part);
                     }
                 }
             }
@@ -1854,7 +1854,7 @@ impl Hull {
             total.force = total.force + impulse;
             total.torque = total.torque + point.arm.cross(impulse);
         }
-        let crushed = loaded != 0
+        let crushed = !loaded.is_empty()
             && self.crush_ground(
                 loaded,
                 props.center,
@@ -1958,14 +1958,14 @@ impl Hull {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct BuildingPair {
     block: u16,
-    solid: u16,
+    solid: usize,
 }
 
 impl BuildingPair {
     pub(super) fn new(block: usize, solid: usize) -> Self {
         Self {
             block: u16::try_from(block).expect("building index"),
-            solid: u16::try_from(solid).expect("vehicle solid index"),
+            solid,
         }
     }
 }
@@ -2263,7 +2263,11 @@ mod tests {
         assert_eq!(fold, end.fold(&single));
         assert!(matches!(fold.fins, [0, 0, 0, 60..=68]));
 
-        let mut piece = many.fragment(&hull, 1 << 1, 0);
+        let mut piece = many.fragment(
+            &hull,
+            &crate::craft::Slots::one(1),
+            &crate::craft::Slots::new(),
+        );
         let cut = Frame { id: 0, ..end };
         let (work, changed) = piece.bend_fin(cut, fin, capacity);
         assert!(changed && (work / capacity - 0.75).abs() < 1e-12);

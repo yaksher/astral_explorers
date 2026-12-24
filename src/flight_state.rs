@@ -28,7 +28,7 @@ fn frame(
     gear: Gear,
     mass: f64,
     work: f64,
-    stress: Option<Stress>,
+    stress: Option<&Stress>,
     poses: &[PartPose],
     (damage, folds): (&[u8], &[PartCrush]),
 ) {
@@ -195,7 +195,7 @@ pub(super) fn observed(run: &Run) -> Vec<u8> {
         f.gear(),
         f.mass(),
         f.pending_work(),
-        Some(f.stress),
+        Some(&f.stress),
         f.part_poses(),
         (f.impact_damage(), f.part_crush()),
     );
@@ -240,7 +240,7 @@ pub(super) fn observed(run: &Run) -> Vec<u8> {
             ship.gear(),
             ship.mass(),
             ship.pending_work(),
-            Some(ship.stress),
+            Some(&ship.stress),
             ship.part_poses(),
             (ship.impact_damage(), ship.part_crush()),
         );
@@ -278,7 +278,7 @@ pub(super) fn observed(run: &Run) -> Vec<u8> {
             d.gear(),
             d.mass(),
             d.pending_work(),
-            d.stress(),
+            d.stress().as_ref(),
             d.part_poses(),
             (d.impact_damage(), d.part_crush()),
         );

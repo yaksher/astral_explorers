@@ -128,7 +128,7 @@ impl Joint {
 mod tests {
     use super::*;
     use crate::{
-        craft::{Craft, MAX_PARTS, structure::Structure},
+        craft::{Craft, structure::Structure},
         flight::Vec3,
     };
 
@@ -150,14 +150,16 @@ mod tests {
             let report = craft.check();
             let mut frame = Structure::new(&craft, &report);
             let group = report.groups.last().unwrap();
-            let loads = std::array::from_fn::<_, MAX_PARTS, _>(|i| Loads {
-                force: Vec3::Y * group.stage.engine_output(i, 1.),
-                ..Loads::default()
-            });
+            let loads: Vec<_> = (0..group.instances.len())
+                .map(|i| Loads {
+                    force: Vec3::Y * group.stage.engine_output(i, 1.),
+                    ..Loads::default()
+                })
+                .collect();
             // These two assemblies have upright motors, no loops and
             // no closing wall contacts. Hold fuel and attitude fixed.
             for step in 0..2 {
-                let mut input = loads;
+                let mut input = loads.clone();
                 let t = if step == 0 {
                     first.seconds - 1e-5
                 } else {
@@ -179,7 +181,7 @@ mod tests {
                 );
                 assert_eq!(latch, step == 1 && expected == Loss::Jam);
                 assert_eq!(broken, step == 1 && expected == Loss::Break);
-                assert_eq!(stress.seized != 0, latch);
+                assert_eq!(!stress.seized.is_empty(), latch);
                 assert_eq!(stress.damage == 1., broken);
             }
         }

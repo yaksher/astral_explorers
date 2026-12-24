@@ -108,27 +108,23 @@ pub(super) struct View<'a> {
 // Index comes first so derived ordering still follows the pair search.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 struct ContactFeature {
-    index: u16,
-    owner: u8,
+    index: usize,
+    owner: usize,
     fin: Option<contact::Fin>,
 }
 
 impl ContactFeature {
     fn new(index: usize, slot: usize, crushed: bool, fin: Option<contact::Fin>) -> Self {
-        const {
-            assert!(crate::craft::MAX_PARTS <= 1 << 7);
-            assert!(size_of::<ContactFeature>() == 4);
-        }
         Self {
-            index: index.try_into().expect("too many collision solids"),
+            index,
             // A crushed bell at the same slot needs a fresh contact.
-            owner: ((slot as u8) << 1) | u8::from(crushed),
+            owner: (slot << 1) | usize::from(crushed),
             fin,
         }
     }
 
     fn index(self) -> usize {
-        usize::from(self.index)
+        self.index
     }
 
     fn crushed(self) -> bool {
@@ -474,8 +470,11 @@ impl Flight {
     fn pulse_share(&mut self, patch: &[Constraint]) -> f64 {
         let mut work = [0.; 2];
         for (side, id) in patch[0].ids.into_iter().enumerate() {
-            let mut loads = [crate::airframe::Loads::default(); MAX_PARTS];
             let view = self.collider(id);
+            let mut loads = crate::scratch::Scratch::new(
+                view.hull.damage.len(),
+                crate::airframe::Loads::default(),
+            );
             let sign = if side == 0 { -1. } else { 1. };
             for c in patch {
                 let slot = c.slots[side];
@@ -4266,7 +4265,7 @@ mod tests {
         // A failed fitting at the same index must instead be recast.
         let active = f.stages.len() - 1;
         let member = f.ground.hulls[active].id(w.contacts[0].slots[0]);
-        let mut wear = [0.; crate::craft::MAX_PARTS];
+        let mut wear = vec![0.; f.ground.loss.len()];
         wear[member] = 0.37;
         assert!(f.ground.hulls[active].apply_damage(&wear));
         assert!(f.collider(0).contact_piece(previous[0]).is_some());

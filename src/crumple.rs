@@ -4,7 +4,7 @@
 use super::super::Impact;
 use super::{Attitude, Frame, Hull, Shape, Vec3};
 use crate::airframe::{Airframe, Properties};
-use crate::craft::{Profile, Spec};
+use crate::craft::{Profile, Slots, Spec};
 
 /// The remaining material after an inline shell tears across its middle.
 /// Both short sections keep their original collar and share the cut plane.
@@ -270,7 +270,7 @@ pub(in crate::flight) struct Crush {
     // Fraction of travel spent, keyed by the original physical ID.
     // Undamaged ships and loose fittings have no extra allocation.
     travel: Vec<Fold>,
-    forming: u64,
+    forming: Slots,
 }
 
 // Render, sweep and fly the same profile. A crease is 13–15 mm across,
@@ -311,7 +311,7 @@ impl Crush {
         let fold = self.entry(id);
         fold.axial.paid = fold.axial.spent;
         fold.wall.stroke.paid = fold.wall.stroke.spent;
-        self.forming &= !(1_u64 << id);
+        self.forming.remove(id);
         self.entry(id).section = if fore {
             ShellSection::Fore
         } else {
@@ -347,8 +347,8 @@ impl Crush {
     // displacement. Radial fittings follow their attachment along the skin.
     // Return the physical IDs of newly exhausted tanks. Only an
     // accepted deformation can rupture them and release their contents.
-    fn displace(&mut self, shape: &Shape) -> u64 {
-        let mut ruptured = 0;
+    fn displace(&mut self, shape: &Shape) -> Slots {
+        let mut ruptured = Slots::new();
         let mut offset = Vec3::ZERO;
         for (i, frame) in shape.frames.iter().enumerate() {
             if i == 0 || shape.frames[i - 1].column != frame.column {
@@ -356,7 +356,7 @@ impl Crush {
                 if let Some((anchor, parent)) = shape.frames[i..]
                     .iter()
                     .take_while(|a| a.column == frame.column)
-                    .find_map(|a| a.host.map(|j| (a, j as usize)))
+                    .find_map(|a| a.host.map(|j| (a, j)))
                     && parent < i
                 {
                     let host = shape.frames[parent];
@@ -383,7 +383,7 @@ impl Crush {
                     && self.used(frame.id) >= 1.
                     && shape.depth(i) < f64::from(frame.kind.crush_depth())
                 {
-                    ruptured |= 1_u64 << frame.id;
+                    ruptured.insert(frame.id);
                 }
             }
         }
@@ -399,46 +399,40 @@ impl Crush {
             .sum()
     }
 
-    pub(in crate::flight) fn fragment(&self, hull: &Hull, mut mask: u64, shared: u64) -> Self {
+    pub(in crate::flight) fn fragment(&self, hull: &Hull, mask: &Slots, shared: &Slots) -> Self {
         if self.travel.is_empty() {
             return Self::default();
         }
-        let mut forming = 0;
-        let mut travel = Vec::with_capacity(mask.count_ones() as usize);
-        while mask != 0 {
-            let slot = mask.trailing_zeros() as usize;
+        let mut forming = Slots::new();
+        let mut travel = Vec::with_capacity(mask.len());
+        for slot in mask.iter() {
             let mut fold = self.travel.get(hull.id(slot)).copied().unwrap_or_default();
-            if shared & (1 << slot) != 0 {
+            if shared.contains(slot) {
                 fold.section = fold.section.other();
             }
-            if self.forming & (1_u64 << hull.id(slot)) != 0 {
-                forming |= 1_u64 << travel.len();
+            if self.forming.contains(hull.id(slot)) {
+                forming.insert(travel.len());
             }
             travel.push(fold);
-            mask &= mask - 1;
         }
         Self { travel, forming }
     }
 
     pub(in crate::flight) fn forming(&self) -> bool {
-        self.forming != 0
+        !self.forming.is_empty()
     }
 
     pub(in crate::flight) fn retain(&mut self, hull: &Hull) {
         if self.forming() {
-            self.forming &= hull
-                .shape
-                .frames
-                .iter()
-                .fold(0_u64, |mask, f| mask | (1_u64 << f.id));
+            self.forming &= &hull.shape.frames.iter().map(|f| f.id).collect::<Slots>();
         }
     }
 
     fn mark(&mut self, id: usize) {
         if self.travel[id].axial.pending() || self.travel[id].wall.stroke.pending() {
-            self.forming |= 1_u64 << id;
+            self.forming.insert(id);
         } else {
-            self.forming &= !(1_u64 << id);
+            self.forming.remove(id);
         }
     }
 
@@ -475,15 +469,12 @@ impl Hull {
         dt: f64,
         time: f64,
         center: Vec3,
-    ) -> Option<u64> {
+    ) -> Option<Slots> {
         if !state.forming() || dt <= 0. {
             return None;
         }
         let mut changed = false;
-        let mut active = state.forming;
-        while active != 0 {
-            let id = active.trailing_zeros() as usize;
-            active &= active - 1;
+        for id in state.forming.clone().iter() {
             let fold = &mut state.travel[id];
             changed |= fold.axial.advance(dt);
             changed |= fold.wall.stroke.advance(dt);
@@ -495,7 +486,7 @@ impl Hull {
             }
             self.fold_center = Some(center);
             let tanks = state.displace(&self.shape);
-            Self::rupture_folds(tanks, loss);
+            Self::rupture_folds(&tanks, loss);
             return Some(tanks);
         }
         None
@@ -1042,7 +1033,7 @@ impl Hull {
             return false;
         }
         let mut total = 0.;
-        let mut shares = [0.; crate::craft::MAX_PARTS];
+        let mut shares = crate::scratch::Scratch::new(self.shape.frames.len(), 0.);
         let mut multiple = false;
         let mut shortest = f64::INFINITY;
         let mut bottomed = false;
@@ -1147,7 +1138,7 @@ impl Hull {
     #[allow(clippy::too_many_arguments)]
     pub(super) fn crush_ground(
         &self,
-        mut loaded: u64,
+        loaded: Slots,
         center: Vec3,
         (before, after): (&super::Motion, &super::Motion),
         scale: f64,
@@ -1157,9 +1148,7 @@ impl Hull {
         loads: &mut [super::Loads],
     ) -> bool {
         let mut changed = false;
-        while loaded != 0 {
-            let slot = loaded.trailing_zeros() as usize;
-            loaded &= loaded - 1;
+        for slot in loaded.iter() {
             let frame = self.shape.frames[slot];
             let mut load = EndLoad::new(self, slot);
             let mut side = None;
@@ -1211,10 +1200,9 @@ impl Hull {
         changed
     }
 
-    fn rupture_folds(mut tanks: u64, loss: &mut [f64]) {
-        while tanks != 0 {
-            loss[tanks.trailing_zeros() as usize] = 1.;
-            tanks &= tanks - 1;
+    fn rupture_folds(tanks: &Slots, loss: &mut [f64]) {
+        for tank in tanks.iter() {
+            loss[tank] = 1.;
         }
     }
 
@@ -1266,7 +1254,7 @@ impl Hull {
         trial: &mut FoldTrial,
         mut target: HitTarget<'_>,
         fuel: impl Iterator<Item = f64>,
-    ) -> Option<u64> {
+    ) -> Option<Slots> {
         let mut changed = false;
         for hit in rows.iter_mut() {
             if let Some(fin) = hit.fin
@@ -1353,7 +1341,7 @@ impl Hull {
             }
             if trial.absorbed.is_empty() {
                 trial.proposed.travel.clone_from(&state.travel);
-                trial.proposed.forming = state.forming;
+                trial.proposed.forming.clone_from(&state.forming);
             }
             let column = end.absorbed(self, slot, 1., &mut trial.proposed, Front::default());
             let wall = side.and_then(|(load, wall)| {
@@ -1374,7 +1362,7 @@ impl Hull {
             }
         }
         if budget <= 0. {
-            return changed.then_some(0);
+            return changed.then(Slots::new);
         }
         let ruptured = trial.proposed.displace(&self.shape);
         // Shortening under an unchanged angular momentum can spin up
@@ -1409,13 +1397,13 @@ impl Hull {
             for p in rows {
                 p.spin_cost = 0.;
             }
-            return changed.then_some(0);
+            return changed.then(Slots::new);
         }
         for p in rows {
             p.spin_cost *= spin / budget;
         }
         std::mem::swap(state, &mut trial.proposed);
-        Self::rupture_folds(ruptured, loss);
+        Self::rupture_folds(&ruptured, loss);
         for &(slot, used) in &trial.absorbed {
             if let Some(tail) = pulses.get_mut(slot) {
                 tail.joules = (tail.joules - used.joules).max(0.);

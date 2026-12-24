@@ -105,7 +105,7 @@ impl Flight {
 
     pub fn pilot_slot(&self) -> Option<usize> {
         let id = self.crew.pod?;
-        if self.ground.loss[id] >= 1. || self.thermal.failed() & (1 << id) != 0 {
+        if self.ground.loss[id] >= 1. || self.thermal.failed().contains(id) {
             return None;
         }
         (0..self.display_group().instances.len()).find(|&slot| self.hardware_id(slot) == id)

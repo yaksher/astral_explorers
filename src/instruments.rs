@@ -1343,15 +1343,15 @@ impl Mission {
                 format_args!("+{} more", count - 3),
             );
         }
-        let mut shown = 0_u64;
+        let mut shown = astral_explorers::craft::Slots::new();
         for row in 0..count.min(3) {
             let (slot, &loss) = damage
                 .iter()
                 .enumerate()
-                .filter(|(i, _)| shown & (1 << i) == 0)
+                .filter(|(i, _)| !shown.contains(*i))
                 .max_by_key(|&(i, &loss)| (f.overheated(i), f.jammed(i), loss))
                 .unwrap();
-            shown |= 1 << slot;
+            shown.insert(slot);
             let part = parts[slot].part;
             let spec = part.spec();
             let top = y + 26. + offset + 24. * row as f32;
@@ -1475,7 +1475,7 @@ impl Mission {
             g.fill(rect(x + 12., y - 29., 220. * heat as f32, 3.), RED);
         }
 
-        let stress = f.stress;
+        let stress = &f.stress;
         let c = if stress.utilization >= 1. {
             RED
         } else if stress.utilization >= 0.8 {

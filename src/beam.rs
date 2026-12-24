@@ -189,9 +189,7 @@ impl Flight {
         let group = self.display_group();
         let slot = (0..group.instances.len()).find(|&s| self.hardware_id(s) == id)?;
         let body = self.collider(0);
-        if body.hull.damage[slot] >= 100
-            || self.thermal.failed() & (1 << id) != 0
-            || self.jammed(slot)
+        if body.hull.damage[slot] >= 100 || self.thermal.failed().contains(id) || self.jammed(slot)
         {
             return None;
         }
@@ -745,7 +743,7 @@ mod tests {
             .thermal
             .deposit(broken.stages.len() - 1, member, 0., 250e6);
         assert_ne!(killed, 0);
-        broken.apply_failures(killed);
+        broken.apply_failures(&killed);
         let before = broken.companions[0].part_heat(0).unwrap().kelvin;
         broken.step(0.01);
         assert!(

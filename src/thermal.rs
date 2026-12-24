@@ -1,7 +1,7 @@
 //! One well-mixed heat store per physical instance. A cut changes the
 //! exchange network, never the temperature of a surviving part.
 use crate::{
-    craft::{Instance, MAX_PARTS, Report, structure::Structure},
+    craft::{Instance, Report, Slots, structure::Structure},
     flight::Stage,
 };
 use std::f64::consts::PI;
@@ -46,7 +46,7 @@ impl Default for PartHeat {
 pub(crate) struct Thermal {
     stacks: std::sync::Arc<Vec<Network>>,
     cells: Vec<PartHeat>,
-    failed: u64,
+    failed: Slots,
     quiet: bool,
     // Absorbed watts by permanent member ID for this visibility interval.
     // Empty on ordinary flight steps. Trials copy the source, never the dose.
@@ -165,7 +165,7 @@ impl Network {
     ) -> Self {
         // The central root always has ordinal zero. After a cut into
         // debris the new structure numbers its members in compact order.
-        let mut ids = [0; MAX_PARTS];
+        let mut ids = vec![0; parts.len()];
         let mut links = Vec::with_capacity(parts.len() - 1);
         if let Some(frame) = structure {
             for (a, b, id) in frame.attachments(row) {
@@ -227,7 +227,7 @@ impl Thermal {
         Self {
             stacks: Self::networks(report, structure, |_| true),
             cells: vec![PartHeat::default(); report.instances().len()],
-            failed: 0,
+            failed: Slots::new(),
             quiet: true,
             light: Vec::new(),
         }
@@ -252,16 +252,14 @@ impl Thermal {
         &self,
         parts: &[Instance],
         structure: Option<&Structure>,
-        mut mask: u64,
+        mask: &Slots,
         ordinal: impl Fn(usize) -> usize,
         whole: impl Fn(usize) -> bool,
     ) -> Self {
         let mut cells = Vec::with_capacity(parts.len());
         let mut light = Vec::new();
-        let mut failed = 0;
-        while mask != 0 {
-            let slot = mask.trailing_zeros() as usize;
-            mask &= mask - 1;
+        let mut failed = Slots::new();
+        for slot in mask.iter() {
             let id = ordinal(slot);
             let cell = self.cells[id];
             for &(member, watts) in &self.light {
@@ -270,7 +268,7 @@ impl Thermal {
                 }
             }
             if cell.damage == 1. {
-                failed |= 1 << cells.len();
+                failed.insert(cells.len());
             }
             cells.push(cell);
         }
@@ -294,24 +292,22 @@ impl Thermal {
     }
     /// A discrete dose at the accepted event time. Apply a hard
     /// temperature limit immediately, with no fictitious soak duration.
-    pub fn deposit(&mut self, row: usize, slot: usize, fuel: f64, joules: f64) -> u64 {
+    pub fn deposit(&mut self, row: usize, slot: usize, fuel: f64, joules: f64) -> Slots {
         debug_assert!(joules.is_finite() && joules >= 0.);
         let p = self.stacks[row].stores[slot];
         let cell = &mut self.cells[p.id];
         let t = cell.kelvin + joules / (p.dry_capacity + fuel * PROPELLANT_HEAT);
         cell.soak(t, p.limit, 0.);
         self.quiet &= t - EQUILIBRIUM < 0.001;
-        let bit = 1 << p.id;
-        if cell.damage >= 1. && self.failed & bit == 0 {
-            self.failed |= bit;
-            bit
+        if cell.damage >= 1. && self.failed.insert(p.id) {
+            Slots::one(p.id)
         } else {
-            0
+            Slots::new()
         }
     }
 
-    pub fn failed(&self) -> u64 {
-        self.failed
+    pub fn failed(&self) -> &Slots {
+        &self.failed
     }
 
     #[cfg(test)]
@@ -364,7 +360,7 @@ pub(crate) struct Trial {
     pub end: f64,
     start: f64,
     row: usize,
-    next: [f64; MAX_PARTS],
+    next: crate::scratch::Scratch<f64>,
 }
 
 impl Thermal {
@@ -382,7 +378,7 @@ impl Thermal {
             start,
             end: window.end,
             row,
-            next: [0.; MAX_PARTS],
+            next: crate::scratch::Scratch::new(self.stacks[row].stores.len(), 0.),
         };
         if !self.active() && exposure.watts.is_empty() || window.end <= start {
             trial.start = trial.end;
@@ -391,12 +387,12 @@ impl Thermal {
         let stack = &self.stacks[row];
         let n = stack.stores.len();
         debug_assert!(exposure.watts.is_empty() || exposure.watts.len() >= n);
-        let mut inverse = [0.; MAX_PARTS];
+        let mut inverse = crate::scratch::Scratch::new(n, 0.);
         for (i, (p, mass)) in stack.stores.iter().zip(fuel).enumerate() {
             inverse[i] = (p.dry_capacity + mass * PROPELLANT_HEAT).recip();
         }
         let convection = 18. * (exposure.density / 1.225).sqrt();
-        let evaluate = |end: f64, kelvin: &mut [f64; MAX_PARTS]| {
+        let evaluate = |end: f64, kelvin: &mut [f64]| {
             let h = end - start;
             for (t, p) in kelvin.iter_mut().zip(&stack.stores) {
                 *t = self.cells[p.id].kelvin;
@@ -443,23 +439,23 @@ impl Thermal {
         trial
     }
 
-    pub fn commit(&mut self, trial: Trial) -> u64 {
+    pub fn commit(&mut self, trial: Trial) -> Slots {
         let h = trial.end - trial.start;
         if h <= 0. {
-            return 0;
+            return Slots::new();
         }
-        let previous = self.failed;
+        let mut newly_failed = Slots::new();
         let mut peak = EQUILIBRIUM;
-        for (p, &next) in self.stacks[trial.row].stores.iter().zip(&trial.next) {
+        for (p, &next) in self.stacks[trial.row].stores.iter().zip(trial.next.iter()) {
             let cell = &mut self.cells[p.id];
             cell.soak(next, p.limit, h);
-            if cell.damage >= 1. {
-                self.failed |= 1 << p.id;
+            if cell.damage >= 1. && self.failed.insert(p.id) {
+                newly_failed.insert(p.id);
             }
             peak = peak.max(next);
         }
         self.quiet = peak - EQUILIBRIUM < 0.001;
-        self.failed & !previous
+        newly_failed
     }
 
     /// Fixed pose and fuel, including supported bodies during high warp.
@@ -470,9 +466,9 @@ impl Thermal {
         density: f64,
         watts: &[f64],
         dt: f64,
-    ) -> u64 {
+    ) -> Slots {
         let mut at: f64 = 0.;
-        let mut failures = 0;
+        let mut failures = Slots::new();
         while at < dt && (self.active() || !watts.is_empty()) {
             let trial = self.predict(
                 row,
@@ -481,12 +477,12 @@ impl Thermal {
                 at..dt.min(at + 2.),
             );
             at = trial.end;
-            failures |= self.commit(trial);
+            failures |= &self.commit(trial);
         }
         failures
     }
 
-    pub fn advance(&mut self, stages: &[Stage], density: f64, watts: &[f64], dt: f64) -> u64 {
+    pub fn advance(&mut self, stages: &[Stage], density: f64, watts: &[f64], dt: f64) -> Slots {
         let row = stages.len() - 1;
         self.evolve(row, stages[row].loads.iter().copied(), density, watts, dt)
     }
@@ -547,7 +543,7 @@ mod tests {
                         kelvin: initial,
                         damage: 0.,
                     }],
-                    failed: 0,
+                    failed: Slots::new(),
                     quiet: false,
                     light: Vec::new(),
                 };
@@ -703,7 +699,7 @@ mod tests {
         let report = craft.check();
         let stages = report.stages().unwrap();
         let mut heat = Thermal::new(&report, &Structure::new(&craft, &report));
-        let mut power = [0.; MAX_PARTS];
+        let mut power = vec![0.; report.instances().len()];
         power[8] = 8.8e9;
         heat.advance(&stages, 1., &power, 1.);
         let hot = heat.hottest(&stages);

@@ -183,8 +183,8 @@ mod tests {
                         omega: Vec3::ZERO,
                         fins: Vec3::ZERO,
                     };
-                    let mut parts = [Loads::default(); crate::craft::MAX_PARTS];
-                    let mut watts = [0.; crate::craft::MAX_PARTS];
+                    let mut parts = vec![Loads::default(); stack.sites.len()];
+                    let mut watts = vec![0.; stack.sites.len()];
                     let mut stalled = 0;
                     let mut w = Loads::default();
                     let member = stack.sites[fins.site].center - props.center;

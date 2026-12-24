@@ -5,9 +5,10 @@
 //! B evaluates both endpoint twists at their common socket. Apply the
 //! operator by two endpoint scatters per seam, without a dense 6N matrix.
 use super::{
-    Deflection, Joint, Loads, MAX_PARTS, Member, Set, Tensor, Vec3,
+    Deflection, Joint, Loads, Member, Set, Tensor, Vec3,
     frame::{Stiffness, moment, product},
 };
+use crate::scratch::Scratch;
 use std::mem::MaybeUninit;
 
 #[path = "bridge.rs"]
@@ -186,7 +187,7 @@ pub(super) struct Step<'a> {
 }
 
 // A broken stage often leaves only two or three active parts.
-// Initialize just their entries in each fixed-capacity stack buffer.
+// Initialize just the live entries, even when scratch space stays inline.
 #[inline]
 fn init_slice<T: Copy>(
     slots: &mut [MaybeUninit<T>],
@@ -252,11 +253,11 @@ impl Step<'_> {
         a: &mut [Deflection],
     ) -> bool {
         let n = r.len();
-        let mut p = [MaybeUninit::uninit(); MAX_PARTS];
-        let mut product = [MaybeUninit::uninit(); MAX_PARTS];
-        let mut z = [MaybeUninit::uninit(); MAX_PARTS];
+        let mut p = Scratch::new(n, MaybeUninit::uninit());
+        let mut product = Scratch::new(n, MaybeUninit::uninit());
+        let mut z = Scratch::new(n, MaybeUninit::uninit());
         let mut norm = 0.;
-        let p = init_slice(&mut p[..n], |i| {
+        let p = init_slice(&mut p, |i| {
             a[i] = Deflection::default();
             let v = self.masses[i].acceleration::<AXIAL>(r[i]);
             norm += v.work(r[i]);
@@ -267,7 +268,7 @@ impl Step<'_> {
             return norm.is_finite();
         }
         for _ in 0..64 {
-            let product = self.multiply::<AXIAL>(p, &mut product[..n], half, tangent);
+            let product = self.multiply::<AXIAL>(p, &mut product, half, tangent);
             let mut denom = 0.;
             for i in 0..n {
                 denom += p[i].work(product[i]);
@@ -277,7 +278,7 @@ impl Step<'_> {
             }
             let amount = norm / denom;
             let mut next = 0.;
-            let z = init_slice(&mut z[..n], |i| {
+            let z = init_slice(&mut z, |i| {
                 a[i] = a[i] + p[i] * amount;
                 r[i].force = r[i].force - product[i].force * amount;
                 r[i].torque = r[i].torque - product[i].torque * amount;
@@ -314,9 +315,9 @@ impl Step<'_> {
     ) -> bool {
         let n = self.masses.len();
         let half = 0.5 * h;
-        let mut sample = [MaybeUninit::uninit(); MAX_PARTS];
-        let mut rhs = [MaybeUninit::uninit(); MAX_PARTS];
-        let sample = init_slice(&mut sample[..n], |i| x[i] + v[i] * (half + self.damping));
+        let mut sample = Scratch::new(n, MaybeUninit::uninit());
+        let mut rhs = Scratch::new(n, MaybeUninit::uninit());
+        let sample = init_slice(&mut sample, |i| x[i] + v[i] * (half + self.damping));
         let count = self.patch.len();
         let (source, tangent) = scratch[..2 * count].split_at_mut(count);
         for (i, c) in self.patch.iter().enumerate() {
@@ -324,7 +325,7 @@ impl Step<'_> {
             (source[i], tangent[i]) = c.mean(start, start + h * c.distance(v));
         }
         for _ in 0..8 {
-            let rhs = rhs[..n].write_copy_of_slice(&f[..n]);
+            let rhs = rhs.write_copy_of_slice(&f[..n]);
             for link in self.springs {
                 let load = link.k.load(link.elastic(sample, self.history));
                 link.ends.scatter(rhs, load, -1.);
@@ -391,8 +392,8 @@ impl Step<'_> {
         a: &[Deflection],
     ) -> f64 {
         let mut loss = 0.;
-        let mut midpoint = [MaybeUninit::uninit(); MAX_PARTS];
-        let midpoint = init_slice(&mut midpoint[..self.masses.len()], |i| {
+        let mut midpoint = Scratch::new(self.masses.len(), MaybeUninit::uninit());
+        let midpoint = init_slice(&mut midpoint, |i| {
             let mid = v[i] + a[i] * (0.5 * h);
             x[i] = x[i] + mid * h;
             v[i] = v[i] + a[i] * h;
@@ -481,8 +482,9 @@ impl Structure {
         let stack = &self.stacks[row];
         let fuel = &stages[row].loads;
         let relief = stack.balance(fuel, Vec3::ZERO, &mut []);
-        let mut masses = [Mass::default(); MAX_PARTS];
-        let mut x = [Deflection::default(); MAX_PARTS];
+        let n = stack.members.len();
+        let mut masses = Scratch::new(n, Mass::default());
+        let mut x = Scratch::new(n, Deflection::default());
         for (i, p) in stack.members.iter().enumerate() {
             masses[i] = Mass::new(p, fuel[i]);
             x[i] = self.pose[p.id];
@@ -507,12 +509,7 @@ impl Structure {
     /// Only the split of a finite work allowance depends on this estimate.
     /// The live solve still follows each gap, rate, yield and fracture.
     #[inline(never)]
-    pub fn pulse_work(
-        &mut self,
-        row: usize,
-        fuel: &[f64; MAX_PARTS],
-        source: &mut [Loads; MAX_PARTS],
-    ) -> Option<f64> {
+    pub fn pulse_work(&mut self, row: usize, fuel: &[f64], source: &mut [Loads]) -> Option<f64> {
         let stack = &self.stacks[row];
         let n = stack.members.len();
         if n <= 1 {
@@ -520,14 +517,14 @@ impl Structure {
         }
         let source = &mut source[..n];
         stack.balance(fuel, Vec3::ZERO, source);
-        let mut masses = [Mass::default(); MAX_PARTS];
-        let mut dv = [Deflection::default(); MAX_PARTS];
-        let mut rhs = [Loads::default(); MAX_PARTS];
+        let mut masses = Scratch::new(n, Mass::default());
+        let mut dv = Scratch::new(n, Deflection::default());
+        let mut rhs = Scratch::new(n, Loads::default());
         for (i, m) in stack.members.iter().enumerate() {
             masses[i] = Mass::new(m, fuel[i]);
         }
         let step = Step {
-            masses: &masses[..n],
+            masses: &masses,
             springs: &stack.springs,
             history: &self.history,
             damping: DAMPING,
@@ -546,8 +543,8 @@ impl Structure {
                 };
             }
         }
-        rhs[..n].copy_from_slice(source);
-        if !step.solve(PULSE_TIME, tangent, &mut rhs[..n], &mut dv) {
+        rhs.copy_from_slice(source);
+        if !step.solve(PULSE_TIME, tangent, &mut rhs, &mut dv) {
             return None;
         }
         let work = 0.5 * dv.iter().zip(source).map(|(v, j)| v.work(*j)).sum::<f64>();
@@ -580,17 +577,17 @@ impl Structure {
         let tail = &mut tail[..n];
         let initial = tail.iter().map(|p| p.joules).sum::<f64>();
         let mut remaining = initial;
-        let mut masses = [MaybeUninit::uninit(); MAX_PARTS];
-        let mut x = [MaybeUninit::uninit(); MAX_PARTS];
-        let mut v = [MaybeUninit::uninit(); MAX_PARTS];
-        let mut a = [MaybeUninit::uninit(); MAX_PARTS];
-        let mut force = [MaybeUninit::uninit(); MAX_PARTS];
+        let mut masses = Scratch::new(n, MaybeUninit::uninit());
+        let mut x = Scratch::new(n, MaybeUninit::uninit());
+        let mut v = Scratch::new(n, MaybeUninit::uninit());
+        let mut a = Scratch::new(n, MaybeUninit::uninit());
+        let mut force = Scratch::new(n, MaybeUninit::uninit());
         self.rates.resize(self.pose.len(), Deflection::default());
-        let masses = init_slice(&mut masses[..n], |i| Mass::new(&stack.members[i], fuel[i]));
-        let x = init_slice(&mut x[..n], |i| self.pose[stack.members[i].id]);
-        let v = init_slice(&mut v[..n], |i| self.rates[stack.members[i].id]);
-        let a = init_slice(&mut a[..n], |_| Deflection::default());
-        let force = init_slice(&mut force[..n], |_| Loads::default());
+        let masses = init_slice(&mut masses, |i| Mass::new(&stack.members[i], fuel[i]));
+        let x = init_slice(&mut x, |i| self.pose[stack.members[i].id]);
+        let v = init_slice(&mut v, |i| self.rates[stack.members[i].id]);
+        let a = init_slice(&mut a, |_| Deflection::default());
+        let force = init_slice(&mut force, |_| Loads::default());
         let (increments, wall) = self.scratch.split_at_mut(self.damage.len());
         let mut state = Material {
             history: &mut self.history,
@@ -645,7 +642,7 @@ impl Structure {
                 // impulse that actually stopped the component.
                 force.copy_from_slice(&loads[..n]);
                 stack.balance(fuel, omega, force);
-                let mut base = [Deflection::default(); MAX_PARTS];
+                let mut base = Scratch::new(n, Deflection::default());
                 if !step.acceleration(h, x, v, force, &mut base, wall) {
                     assert!(h > 1e-9, "invalid unforced frame response");
                     step_size = h * 0.5;
@@ -687,7 +684,7 @@ impl Structure {
                         if work <= remaining {
                             interval.0 = scale;
                             accepted = work;
-                            base[..n].copy_from_slice(a);
+                            base.copy_from_slice(a);
                         } else {
                             interval.1 = scale;
                         }
@@ -706,7 +703,7 @@ impl Structure {
                         };
                     }
                     if work > remaining {
-                        a.copy_from_slice(&base[..n]);
+                        a.copy_from_slice(&base);
                         work = accepted;
                     }
                 }
@@ -753,7 +750,7 @@ impl Structure {
             if dt - elapsed <= dt * 1e-12 {
                 elapsed = dt;
             }
-            if stress.damage >= 1. || stress.seized != 0 || elapsed == dt {
+            if stress.damage >= 1. || !stress.seized.is_empty() || elapsed == dt {
                 project(stack, masses, &relief, x, self.reference);
                 project(stack, masses, &relief, v, Deflection::default());
                 break;
@@ -817,16 +814,16 @@ impl Structure {
     pub(crate) fn surface_response<const N: usize>(
         &self,
         row: usize,
-        fuel: &[f64; MAX_PARTS],
+        fuel: &[f64],
         ports: [bridge::Port; N],
         h: f64,
         wheel: Vec3,
     ) -> Option<bridge::Mobility<N>> {
         let stack = &self.stacks[row];
         let n = stack.members.len();
-        let mut masses = [Mass::default(); MAX_PARTS];
-        let mut x = [Deflection::default(); MAX_PARTS];
-        let mut v = [Deflection::default(); MAX_PARTS];
+        let mut masses = Scratch::new(n, Mass::default());
+        let mut x = Scratch::new(n, Deflection::default());
+        let mut v = Scratch::new(n, Deflection::default());
         for (slot, p) in stack.members.iter().enumerate() {
             masses[slot] = Mass::new(p, fuel[slot]);
             x[slot] = self.pose[p.id];
@@ -835,13 +832,13 @@ impl Structure {
             }
         }
         let step = Step {
-            masses: &masses[..n],
+            masses: &masses,
             springs: &stack.springs,
             history: &self.history,
             damping: DAMPING,
             patch: &stack.walls.rows,
         };
-        let mut loads = [Loads::default(); MAX_PARTS];
+        let mut loads = Scratch::new(n, Loads::default());
         loads[0].torque = wheel;
         step.mobility(h, ports, &x, &v, &loads)
     }

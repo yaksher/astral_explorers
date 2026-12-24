@@ -7,6 +7,10 @@ type Edit<T> = Result<T, &'static str>;
 const INVALID: &str = "Invalid floating assembly";
 const MISSING: &str = "Missing floating part";
 
+// Keep parked IDs stable when parts are attached. Bit 23 separates the
+// namespaces while keeping the selection ID exact in the renderer's f32.
+const FLOATING_BASE: usize = 1 << 23;
+
 /// A detached column uses the same attachment rules and codec as a rocket.
 /// A detached branch keeps one copy of the path back to its central tank
 /// as a local frame. That path and any rail left on the rocket are hidden.
@@ -92,7 +96,7 @@ impl Floating {
 
 impl Craft {
     fn floating_slot(&self, index: usize) -> Edit<usize> {
-        let slot = index.checked_sub(MAX_PARTS).ok_or(MISSING)?;
+        let slot = index.checked_sub(FLOATING_BASE).ok_or(MISSING)?;
         (slot < self.floating.len()).then_some(slot).ok_or(MISSING)
     }
 
@@ -184,7 +188,7 @@ impl Craft {
     pub fn floating_instances(&self, axial: f32) -> Vec<Instance> {
         let mut out = Vec::with_capacity(self.floating_count());
         for (i, f) in self.floating.iter().enumerate() {
-            f.instances(MAX_PARTS + i, axial, &mut out);
+            f.instances(FLOATING_BASE + i, axial, &mut out);
         }
         out
     }
@@ -197,7 +201,7 @@ impl Craft {
 
     /// Copy every descendant of an already copied set of pieces. Hosts come
     /// before their children, so each new ring extends the same index map.
-    pub(super) fn copy_branches(&mut self, original: &Craft, map: &mut [Option<usize>; MAX_PARTS]) {
+    pub(super) fn copy_branches(&mut self, original: &Craft, map: &mut [Option<usize>]) {
         let mut old = original.stack.len();
         let mut new = self.logical_len();
         for r in &original.rings {
@@ -228,26 +232,38 @@ impl Craft {
         }
     }
 
-    // Keep the original attachment frame even on non-axial hosts such as
-    // boosters. Parents precede children and the depth is bounded by MAX_PARTS.
-    fn copy_mount(&mut self, original: &Craft, b: usize) -> usize {
-        let r = &original.rings[b];
-        let host = match original.locate(r.host) {
-            Some(Center(i)) => {
-                self.stack.push(original.stack[i]);
+    // Walk to the root iteratively. The path can be as deep as the design.
+    // Keep the original local frame even on non-axial hosts such as boosters.
+    fn copy_mount(&mut self, original: &Craft, mut branch: usize) -> usize {
+        let mut path = Vec::new();
+        loop {
+            path.push(branch);
+            match original.locate(original.rings[branch].host) {
+                Some(Center(i)) => {
+                    self.stack.push(original.stack[i]);
+                    break;
+                }
+                Some(Side(parent, _)) => branch = parent,
+                _ => unreachable!("validated mount"),
+            }
+        }
+        let mut first = 0;
+        let mut parent_first = 0;
+        for b in path.into_iter().rev() {
+            let r = &original.rings[b];
+            let host = if first == 0 {
                 0
-            }
-            Some(Side(parent, _)) => {
-                self.copy_mount(original, parent) + (r.host - original.first(parent))
-            }
-            _ => unreachable!("validated mount"),
-        };
-        let first = self.logical_len();
-        self.rings.push(Ring {
-            host,
-            copies: 1,
-            ..r.clone()
-        });
+            } else {
+                first + (r.host - parent_first)
+            };
+            first = self.logical_len();
+            parent_first = original.first(b);
+            self.rings.push(Ring {
+                host,
+                copies: 1,
+                ..r.clone()
+            });
+        }
         first
     }
 
@@ -290,7 +306,7 @@ impl Craft {
             local,
             root,
         };
-        let mut map = [None; MAX_PARTS];
+        let mut map = vec![None; self.logical_len()];
         for i in detached.first()..detached.local.logical_len() {
             map[index + i - root] = Some(i);
         }
@@ -330,7 +346,7 @@ impl Craft {
 
     fn with_floating(&self, group: Floating) -> Edit<(Self, usize)> {
         let mut next = self.clone();
-        let id = MAX_PARTS + next.floating.len();
+        let id = FLOATING_BASE + next.floating.len();
         next.floating.push(group);
         next.validate()?;
         Ok((next, id))
@@ -364,7 +380,7 @@ impl Craft {
             next.floating.push(f);
             (next, i)
         };
-        let id = MAX_PARTS + i;
+        let id = FLOATING_BASE + i;
         next.turn_floating(id, turns)?;
         next.position_floating(id, position)?;
         next.validate()?;
@@ -399,7 +415,7 @@ impl Craft {
         target: Placement,
         ctrl: bool,
         turns: u8,
-    ) -> Edit<(Self, usize, u64)> {
+    ) -> Edit<(Self, usize, Slots)> {
         let mut base = self.clone();
         let f = base.floating.remove(self.floating_slot(index)?);
         let first = f.first();
@@ -462,17 +478,14 @@ impl Craft {
             }
             id + root
         };
-        let mut map = [None; MAX_PARTS];
+        let mut map = vec![None; local.logical_len()];
         for j in 0..stack.len() + usize::from(part.rail()) {
             map[first + j] = Some(id + j);
         }
         next.copy_branches(&local, &mut map);
         next.validate_attachments()?;
         next.finish_geometry_edit();
-        let held = map
-            .into_iter()
-            .flatten()
-            .fold(0u64, |bits, i| bits | (1 << i));
+        let held = map.into_iter().flatten().collect();
         Ok((next, selected, held))
     }
 
@@ -503,7 +516,6 @@ impl Craft {
     }
 
     pub(super) fn decode_floating(&mut self, text: &str) -> Edit<()> {
-        let mut remaining = MAX_PARTS.checked_sub(self.count()).ok_or(INVALID)?;
         for line in text.lines() {
             let mut fields = line.splitn(6, ',');
             let mut field = || fields.next().ok_or(INVALID);
@@ -518,7 +530,6 @@ impl Craft {
                 local: Craft::decode_attached(field()?)?,
             };
             f.validate()?;
-            remaining = remaining.checked_sub(f.count()).ok_or(INVALID)?;
             self.floating.push(f);
         }
         Ok(())
@@ -581,14 +592,15 @@ mod tests {
         let mut c = Craft::empty();
         c.insert(Core, 0).unwrap();
         let mut host = 0;
-        for _ in 1..MAX_PARTS {
+        const DEPTH: usize = 70;
+        for _ in 1..DEPTH {
             host = c.attach(Booster, host, 0, 0, 1).unwrap();
         }
         // Each detached tip carries a hidden copy of its original host path.
-        for i in (1..MAX_PARTS).rev() {
+        for i in (1..DEPTH).rev() {
             c = c.parked(i, [0; 3], 0).unwrap().0;
         }
-        assert_eq!(c.floating_count(), MAX_PARTS - 1);
+        assert_eq!(c.floating_count(), DEPTH - 1);
         let save = c.encode();
         assert!(save.len() <= Craft::MAX_SAVE_BYTES);
         assert_eq!(Craft::decode(&save), Ok(c));
@@ -728,15 +740,24 @@ mod tests {
     }
 
     #[test]
-    fn duplicates_share_the_limit_and_validate_positions() {
-        let c = Craft::decode(&format!("KSP7 0 {}", "Ba".repeat(MAX_PARTS / 2))).unwrap();
+    fn duplicate_and_park_large_stacks_without_aliasing_live_parts() {
+        let c = Craft::decode(&format!("KSP7 0 {}", "Ba".repeat(260))).unwrap();
         assert!(c.duplicated(usize::MAX, [0; 3]).is_err());
         assert!(c.duplicated(0, [i32::MIN; 3]).is_err());
         let (p, id) = c.duplicated(0, [500, 500, 500]).unwrap();
-        assert_eq!(p.count() + p.floating_count(), MAX_PARTS);
-        assert!(p.duplicated(0, [0; 3]).is_err());
-        assert!(p.duplicated(id, [0; 3]).is_err());
-        assert_eq!(Craft::decode(&p.encode()), Ok(p));
+        assert_eq!(p.count() + p.floating_count(), 520);
+        let (p, second) = p.duplicated(id, [0; 3]).unwrap();
+        assert_eq!(p.floating_count(), 520);
+        assert_eq!(Craft::decode(&p.encode()), Ok(p.clone()));
+        let target = Node {
+            index: 259,
+            top: false,
+        };
+        let (attached, root) = p.reattach(second, target, false, 0).unwrap();
+        assert_eq!(root, 260);
+        assert_eq!(attached.count(), 520);
+        assert!(attached.is_floating(id));
+        assert_eq!(attached.floating_count(), 260);
     }
 
     #[test]
@@ -871,7 +892,7 @@ mod tests {
     }
 
     #[test]
-    fn detached_records_require_a_valid_root_and_share_the_part_limit() {
+    fn detached_records_require_a_valid_root_even_with_large_symmetry_groups() {
         for line in [
             "1,2,3,1,0,KSP7 0 -",
             "1,2,3,1,9,KSP7 0 Fa",
@@ -880,7 +901,9 @@ mod tests {
         ] {
             assert!(Craft::decode(&format!("KSP7 0 -\n{line}")).is_err());
         }
-        let too_many = format!("KSP7 0 Aa{}", "\n1,2,3,8,0,KSP7 0 Ba".repeat(8));
-        assert!(Craft::decode(&too_many).is_err());
+        let design = format!("KSP7 0 Aa{}", "\n1,2,3,8,0,KSP7 0 Ba".repeat(8));
+        let craft = Craft::decode(&design).unwrap();
+        assert_eq!(craft.count() + craft.floating_count(), 65);
+        assert_eq!(craft.encode(), design);
     }
 }

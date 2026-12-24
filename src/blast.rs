@@ -290,8 +290,8 @@ impl Flight {
                 .thermal
                 .deposit(row, slot, ship.stages[row].loads[slot], heat);
             if burned != 0 {
-                ship.apply_failures(burned);
-                ship.record_failures(burned);
+                ship.apply_failures(&burned);
+                ship.record_failures(&burned);
             }
         } else {
             let piece = self.piece_mut(id);

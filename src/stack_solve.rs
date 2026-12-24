@@ -2,7 +2,7 @@
 //! longitudinal direction the midpoint operator separates into stretch
 //! and twist. The two transverse planes have the same 2 by 2 blocks,
 //! acting on (x, rotation.z) and (z, -rotation.x) respectively.
-use super::{Deflection, Loads, MAX_PARTS, Mass, MaybeUninit, Spring, Step, Vec3};
+use super::{Deflection, Loads, Mass, MaybeUninit, Scratch, Spring, Step, Vec3};
 
 #[derive(Default, Clone, Copy)]
 struct Block {
@@ -129,8 +129,8 @@ impl Step<'_> {
             return false;
         }
         let beta = half * (half + self.damping);
-        let mut scratch = [MaybeUninit::uninit(); MAX_PARTS];
-        let gain = super::init_slice(&mut scratch[..n], |_| Block::default());
+        let mut scratch = Scratch::new(n, MaybeUninit::uninit());
+        let gain = super::init_slice(&mut scratch, |_| Block::default());
         let mut diag = Block::diagonal(self.masses[n - 1]);
         let mut rhs = r[n - 1];
         // For each parent p and child i, eliminate
@@ -179,8 +179,8 @@ impl Step<'_> {
         // Check the unmodified socket operator at the same mass-weighted
         // tolerance as the iterative path. This also guards ill-conditioned
         // mass ratios and very stiff or very short members.
-        let mut tmp = [MaybeUninit::uninit(); MAX_PARTS];
-        let actual = self.multiply::<true>(&a[..n], &mut tmp[..n], half, &[]);
+        let mut tmp = Scratch::new(n, MaybeUninit::uninit());
+        let actual = self.multiply::<true>(&a[..n], &mut tmp, half, &[]);
         let mut norm = 0.;
         let mut residual = 0.;
         for i in 0..n {
@@ -204,9 +204,9 @@ impl Step<'_> {
 #[cfg(test)]
 #[test]
 fn t04_recover_all_motion_on_straight_stacks() {
-    use super::{DAMPING, Structure};
+    use super::{DAMPING, Scratch, Structure};
     use crate::craft::Craft;
-    for n in [3, 8, MAX_PARTS] {
+    for n in [3, 8, 64, 257] {
         let craft = Craft::decode(&format!("KSP7 0 Aa{}Da", "Ba".repeat(n - 2))).unwrap();
         let frame = Structure::new(&craft, &craft.check());
         let stack = &frame.stacks[0];
@@ -243,10 +243,10 @@ fn t04_recover_all_motion_on_straight_stacks() {
                 }
             })
             .collect();
-        let mut product = [MaybeUninit::uninit(); MAX_PARTS];
+        let mut product = Scratch::new(n, MaybeUninit::uninit());
         let mut solved = vec![Deflection::default(); n];
         for half in [5e-6, 0.5 / 960., 0.5 / 60.] {
-            let load = step.multiply::<false>(&solution, &mut product[..n], half, &[]);
+            let load = step.multiply::<false>(&solution, &mut product, half, &[]);
             assert!(step.direct(half, load, &mut solved));
             for (&actual, &expected) in solved.iter().zip(&solution) {
                 let error = actual - expected;

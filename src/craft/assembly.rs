@@ -115,7 +115,7 @@ impl Craft {
     // Run before erasing a logical interval. Remove all its descendant
     // mounts and compact surviving references across the resulting holes.
     pub(super) fn trim_radial(&mut self, removed: std::ops::Range<usize>) {
-        let mut gone = [false; MAX_PARTS];
+        let mut gone = vec![false; self.logical_len()];
         gone[removed].fill(true);
         let mut first = self.stack.len();
         self.rings.retain_mut(|r| {
@@ -204,9 +204,6 @@ impl Craft {
     }
 
     pub(super) fn validate_attachments(&self) -> Edit<()> {
-        if self.count() + self.floating_count() > MAX_PARTS {
-            return Err("Part limit reached");
-        }
         self.validate_floating()?;
         self.validate_sequence()?;
         let check_stack = |stack: &[Piece]| {
@@ -293,10 +290,13 @@ impl Craft {
     }
 
     fn clearance(&self, layout: &[Instance]) -> Edit<()> {
+        if self.rings.is_empty() {
+            return Ok(());
+        }
         // At a profiled socket the back plate is tangent by construction.
         // The host's maximum diameter would report penetration here. Exempt
         // only this physical pair, never siblings or a different host copy.
-        let mut seated = [None; MAX_PARTS];
+        let mut seated = vec![None; layout.len()];
         let mut first = self.stack.len();
         for ring in &self.rings {
             for copy in 0..ring.copies {
@@ -312,28 +312,35 @@ impl Craft {
                 first += ring.len();
             }
         }
-        // Integral engine fins and folded gear remain outside this clearance check.
-        for (i, a) in layout.iter().enumerate() {
-            for (j, b) in layout[..i].iter().enumerate() {
-                let limits = |v: &Instance| {
-                    if v.part.jet() {
-                        let mid = (v.depth + v.bottom()) * 0.5;
-                        let half = v.part.spec().mount_depth * 0.5;
-                        (mid - half, mid + half)
-                    } else {
-                        (v.depth, v.bottom())
-                    }
-                };
-                let (at, ab) = limits(a);
-                let (bt, bb) = limits(b);
-                if seated[i] == Some(j)
-                    || a.column == b.column
-                    || at >= bb - 0.001
-                    || bt >= ab - 0.001
+        // Sort by axial extent so long parallel stacks compare only parts
+        // that share a height. Integral engine fins and folded gear are excluded.
+        let mut spans: Vec<_> = layout
+            .iter()
+            .enumerate()
+            .map(|(i, v)| {
+                if v.part.jet() {
+                    let mid = (v.depth + v.bottom()) * 0.5;
+                    let half = v.part.spec().mount_depth * 0.5;
+                    (mid - half, mid + half, i)
+                } else {
+                    (v.depth, v.bottom(), i)
+                }
+            })
+            .collect();
+        spans.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
+        for (k, &(top, bottom, i)) in spans.iter().enumerate() {
+            for &(start, end, j) in &spans[k + 1..] {
+                if start >= bottom - 0.001 {
+                    break;
+                }
+                if top >= end - 0.001
+                    || layout[i].column == layout[j].column
+                    || seated[i] == Some(j)
+                    || seated[j] == Some(i)
                 {
                     continue;
                 }
-                if Self::overlap(a, b) {
+                if Self::overlap(&layout[i], &layout[j]) {
                     return Err("Parts overlap");
                 }
             }
@@ -416,7 +423,7 @@ impl Craft {
         next.tilt(selected, tilt)?;
         let mut layout = next.layout();
         if next.clearance(&layout).is_err() {
-            layout.retain(|v| held & (1 << v.index) != 0);
+            layout.retain(|v| held.contains(v.index));
             return Err(PlacementError::Overlap(layout));
         }
         Ok((next, selected))
@@ -431,7 +438,7 @@ impl Craft {
         target: Placement,
         ctrl: bool,
         turns: u8,
-    ) -> Edit<(Self, usize, u64)> {
+    ) -> Edit<(Self, usize, Slots)> {
         if let Source::Existing(i) = source
             && self.is_floating(i)
         {
@@ -605,7 +612,7 @@ impl Craft {
         }
         next.validate_attachments()?;
         next.finish_geometry_edit();
-        Ok((next, selected, 1 << selected))
+        Ok((next, selected, Slots::one(selected)))
     }
 
     /// Programmatic construction by explicit stack index.
@@ -840,13 +847,14 @@ mod tests {
 
     #[test]
     fn overlap_keeps_only_the_held_subtree_and_all_its_copies_for_rendering() {
-        let mut c = Craft::empty();
-        c.insert(Core, 0).unwrap();
-        let side = c.attach(Tank, 0, 90, 0, 2).unwrap();
+        // The held logical IDs lie above both the old mask and byte boundaries.
+        let host = 259;
+        let mut c = Craft::decode(&format!("KSP7 0 {}Fa", "Ba".repeat(host))).unwrap();
+        let side = c.attach(Tank, host, 90, 0, 2).unwrap();
         c.attach(Booster, side, 0, 0, 2).unwrap();
         let (draft, id) = c.duplicated(side, [0; 3]).unwrap();
         let target = Surface {
-            host: 0,
+            host,
             degrees: 90,
             offset: 0,
             copies: 2,

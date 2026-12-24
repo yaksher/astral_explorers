@@ -91,7 +91,7 @@ pub use crate::craft::structure::{
 use crate::{
     airframe::Airframe,
     craft::{
-        Craft, Group, MAX_PARTS, Part, Report,
+        Craft, Group, Part, Report, Slots,
         routing::Pulse,
         structure::{Impact, Momentum, Structure},
     },
@@ -243,7 +243,7 @@ pub enum Fracture {
 #[path = "gear.rs"]
 pub mod gear;
 pub use gear::Gear;
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct Stage {
     /// A deliberate pause in the original sequence still takes one press.
     had_action: bool,
@@ -256,10 +256,10 @@ pub struct Stage {
     pub(crate) capacity: f64,
     // Physical slots in Group.instances order. Each symmetry copy has
     // its own inventory, thrust rating and potential impact damage.
-    pub(crate) loads: [f64; MAX_PARTS],
-    pub(crate) outputs: [f64; MAX_PARTS],
-    pub(crate) solid_mask: u64,
-    pub(crate) reaction_mask: u64,
+    pub(crate) loads: Vec<f64>,
+    pub(crate) outputs: Vec<f64>,
+    pub(crate) solid_mask: Slots,
+    pub(crate) reaction_mask: Slots,
     pub(crate) solid_thrust: f64,
     pub(crate) solid_vertical: f64,
     pub(crate) cut_throttle: bool,
@@ -274,10 +274,10 @@ impl Stage {
             had_action: false,
             radial,
             cut_throttle,
-            loads: [0.; MAX_PARTS],
-            outputs: [0.; MAX_PARTS],
-            solid_mask: 0,
-            reaction_mask: 0,
+            loads: Vec::new(),
+            outputs: Vec::new(),
+            solid_mask: Slots::new(),
+            reaction_mask: Slots::new(),
             dry: 0.,
             fuel: 0.,
             capacity: 0.,
@@ -288,18 +288,22 @@ impl Stage {
             axis: Vec3::ZERO,
         }
     }
+    pub(crate) fn resize(&mut self, n: usize) {
+        self.loads.resize(n, 0.);
+        self.outputs.resize(n, 0.);
+    }
     pub fn propellant_mass(&self, slot: usize) -> f64 {
         self.loads.get(slot).copied().unwrap_or_default()
     }
     /// Installed shared or reaction-only nozzle, including dry and idle
     /// motors. The renderer can retain the bell mesh between commands.
     pub fn reaction_motor(&self, slot: usize) -> bool {
-        slot < MAX_PARTS && self.reaction_mask & (1 << slot) != 0
+        self.reaction_mask.contains(slot)
     }
     pub fn engine_output(&self, slot: usize, throttle: f64) -> f64 {
         self.outputs.get(slot).map_or(0., |force| {
             force
-                * if self.solid_mask & (1 << slot) != 0 {
+                * if self.solid_mask.contains(slot) {
                     1.
                 } else {
                     throttle
@@ -1044,9 +1048,6 @@ vehicle_fields!(
 );
 impl Flight {
     pub fn try_new(craft: &Craft) -> Result<Self, &'static str> {
-        if craft.count() > MAX_PARTS {
-            return Err("Design exceeds part limit");
-        }
         let report = craft.check();
         let stages = report.stages()?;
         let airframe = Airframe::new(&report);
@@ -1226,19 +1227,19 @@ impl Flight {
     pub fn gear(&self) -> Gear {
         self.gear
     }
-    fn apply_failures(&mut self, burned: u64) {
-        if burned != 0 {
+    fn apply_failures(&mut self, burned: &Slots) {
+        if !burned.is_empty() {
             self.layout.routing.isolate(burned);
             self.check_control();
         }
-        if self.stress.seized != 0 || burned != 0 {
+        if self.stress.seized != 0 || !burned.is_empty() {
             self.layout
                 .routing
-                .seize(std::mem::take(&mut self.stress.seized));
+                .seize(&std::mem::take(&mut self.stress.seized));
             for (i, stage) in self.stages.iter_mut().enumerate() {
                 self.layout.routing.update(i, stage);
                 self.airframe.set_outputs(i, &stage.outputs);
-                if burned != 0 {
+                if !burned.is_empty() {
                     self.airframe.lock_fins(i, |slot| {
                         self.thermal.part(Some(i), slot).unwrap().damage == 1.
                     });
@@ -1250,12 +1251,13 @@ impl Flight {
     }
 
     pub fn overheated(&self, slot: usize) -> bool {
-        self.thermal.failed() != 0 && self.part_heat(slot).is_some_and(|cell| cell.damage == 1.)
+        !self.thermal.failed().is_empty()
+            && self.part_heat(slot).is_some_and(|cell| cell.damage == 1.)
     }
 
     pub fn jammed(&self, slot: usize) -> bool {
         self.structure.jammed(self.stages.len() - 1, slot)
-            && self.stages.last().unwrap().solid_mask & (1 << slot) == 0
+            && !self.stages.last().unwrap().solid_mask.contains(slot)
     }
 
     pub fn gear_jammed(&self) -> bool {
@@ -1990,18 +1992,18 @@ impl Flight {
             );
             (trial.end, self.thermal.commit(trial))
         } else {
-            (until, 0)
+            (until, Slots::new())
         };
         self.spend(e, 0., until - self.time);
         self.crew.advance(VALE_G / G0, until - self.time);
         self.consume(pulse, until - self.time);
         self.time = until;
         self.seat_on_pad();
-        if burned != 0 {
-            self.apply_failures(burned);
-            self.record_failures(burned);
+        if !burned.is_empty() {
+            self.apply_failures(&burned);
+            self.record_failures(&burned);
         }
-        burned != 0
+        !burned.is_empty()
     }
     /// One entry for each body pair that began an impact in the latest
     /// advance. Read this on the simulation writer before the next step.
@@ -2254,7 +2256,7 @@ impl Flight {
                 assisted,
             );
             self.attitude
-                .apply_wheels(e, &self.ground.hulls[row], self.thermal.failed());
+                .apply_wheels(&e, &self.ground.hulls[row], self.thermal.failed());
             // Contact loads may modify the integrator's combined force.
             let direction = self.attitude.basis.world(axis);
             let mut burn = Burn {
@@ -2399,7 +2401,7 @@ impl Flight {
                 let dv = force / pulse.flow * (used / (mass - used)).ln_1p();
                 self.thrust_delta_v = self.thrust_delta_v + direction * dv;
             }
-            self.apply_failures(burned);
+            self.apply_failures(&burned);
             if self.gear.requested() && self.gear_jammed() {
                 self.gear.jam();
             }
@@ -2440,8 +2442,8 @@ impl Flight {
             self.vel = world.v;
             self.body = arc.body;
             self.coast = arc.coast;
-            if burned != 0 {
-                self.record_failures(burned);
+            if !burned.is_empty() {
+                self.record_failures(&burned);
             }
             // Solve simultaneous arrivals against the intact shape,
             // then release the failed load path without firing a stage.
@@ -2478,7 +2480,7 @@ impl Flight {
             }
             if bodies != self.debris.len()
                 || (self.time < target
-                    && (burned != 0 || self.ground.transmitting)
+                    && (!burned.is_empty() || self.ground.transmitting)
                     && self.open_releases() > burning)
                 || matches!(boundary, Some(Boundary::Radial(Shell::WarpAltitude(_))))
                 || warp_band.is_some_and(|band| TIME_WARP_RATES[band] > self.time_warp_limit().0)
@@ -2681,6 +2683,80 @@ mod tests {
         assert!((p + q).len() < 1e-7);
         assert!((intrinsic + orbital - l).len() < 1e-6);
         assert!((translation - rotation_lost).abs() < 1e-7);
+    }
+
+    #[test]
+    fn radial_pairs_across_slot_64_stage_independently() {
+        // Slot 63 is a rail, slot 64 is its booster. The second pair must
+        // retain physical IDs and fuel when it moves into those slots.
+        let mut craft = Craft::decode(&format!("KSP7 0 Aa{}FaHa", "La".repeat(60))).unwrap();
+        let first = craft.attach(Part::Radial, 61, 0, 0, 2).unwrap();
+        craft.mount(Part::Booster, first).unwrap();
+        let later = craft.attach(Part::Radial, 61, 90, 0, 2).unwrap();
+        craft.mount(Part::Booster, later).unwrap();
+        let craft = craft
+            .insert_stage(1)
+            .unwrap()
+            .assign_stage(first, 1)
+            .unwrap();
+        let mut f = Flight::try_new(&Craft::decode(&craft.encode()).unwrap()).unwrap();
+        f.orbit_test();
+        f.set_throttle(0.);
+        let charge = f.propellants(68).unwrap()[2];
+        f.step(CONTROL_DT);
+        let remaining = f.propellants(68).unwrap()[2];
+        assert!(0. < remaining && remaining < charge);
+        assert!(f.stage());
+        assert_eq!(f.debris().len(), 2);
+        assert_eq!(f.part_id(64), Some(68));
+        assert_eq!(f.propellants(64).unwrap()[2], remaining);
+        assert_eq!(f.debris()[0].propellants(1).unwrap()[2], remaining);
+        assert!(f.stages.last().unwrap().engine_output(64, 0.) > 0.);
+        assert!(f.stage());
+        assert_eq!(f.debris().len(), 4);
+        assert_eq!(f.display_group().instances.len(), 63);
+    }
+
+    #[test]
+    fn large_craft_keeps_fuel_heat_and_controls_across_high_slot_cuts() {
+        // The final battery, both motors and both tanks are beyond slot 255.
+        let design = format!("KSP7 0 Aa{}BaDaEaBaDa", "La".repeat(256));
+        let craft = Craft::decode(&design).unwrap();
+        assert_eq!(craft.count(), 262);
+        let report = craft.check();
+        assert!(report.dv.is_finite() && report.dv > 0.);
+        let mut f = Flight::try_new(&craft).unwrap();
+        assert_eq!(f.part_id(261), Some(261));
+        assert_eq!(f.passive_image().instances().len(), 262);
+        f.orbit_test();
+        let upper = f.propellants(257).unwrap();
+        let lower = f.propellants(260).unwrap();
+        let stage = f.stages.last().unwrap();
+        assert!(stage.engine_output(261, 1.) > 0.);
+        assert_eq!(stage.engine_output(258, 1.), 0.);
+        let before = f.electricity().capacity;
+        let mut heat = vec![0.; 262];
+        heat[256] = 9.6e9;
+        let burned = f.thermal.advance(&f.stages, 0., &heat, 1.);
+        assert_eq!(burned, Slots::one(256));
+        f.apply_failures(&burned);
+        assert!(!f.overheated(0) && f.overheated(256));
+        assert_eq!(
+            f.electricity().capacity,
+            before - Part::Battery.spec().capacity
+        );
+        f.set_throttle(1.);
+        f.step(CONTROL_DT);
+        assert!(f.propellants(260).unwrap()[0] < lower[0]);
+        assert_eq!(f.propellants(257), Some(upper));
+        let mass = f.mass();
+        assert!(f.stage());
+        assert_eq!(f.display_group().instances.len(), 259);
+        assert_eq!(f.debris()[0].instances().len(), 3);
+        assert!((f.mass() + f.debris()[0].mass() - mass).abs() < 1e-6);
+        assert!(f.stages[0].engine_output(258, 1.) > 0.);
+        assert_eq!(f.part_id(258), Some(258));
+        assert!(f.overheated(256));
     }
 
     #[test]
@@ -2893,7 +2969,7 @@ mod tests {
         let mut heat = [0.; 10];
         heat[8..].fill(9.6e9);
         let burned = f.thermal.advance(&f.stages, 0., &heat, 1.);
-        f.apply_failures(burned);
+        f.apply_failures(&burned);
         assert!(f.overheated(8) && f.overheated(9));
         assert_eq!(f.stages().len(), 3);
         assert!(f.group(1).actions.is_empty());
@@ -2942,7 +3018,7 @@ mod tests {
         let mut heat = [0.; 10];
         heat[1] = 9.6e9;
         let burned = f.thermal.advance(&f.stages, 0., &heat, 1.);
-        f.apply_failures(burned);
+        f.apply_failures(&burned);
         assert_eq!(f.stages().len(), 2);
         assert_eq!(f.group(0).actions, [4]);
         let atm = f.pressure_atm();
@@ -2967,7 +3043,7 @@ mod tests {
         let mass = f.mass();
         let fuel = f.propellants(1).unwrap();
         let burned = f.thermal.advance(&f.stages, 0., &[0., 9.6e9, 0., 0.], 1.);
-        f.apply_failures(burned);
+        f.apply_failures(&burned);
         assert!(f.overheated(1) && !f.overheated(2));
         assert_eq!(mass, f.mass());
         f.set_throttle(0.5);
@@ -2986,7 +3062,7 @@ mod tests {
         );
         assert!(f.impact_damage()[0] > 0 && f.impact_damage()[2] > 0);
         let burned = f.thermal.advance(&f.stages, 0., &[1.6e9, 0., 0., 0.], 1.);
-        f.apply_failures(burned);
+        f.apply_failures(&burned);
         assert!(f.overheated(0) && f.status == Status::Crashed);
         let start = f.time;
         f.step(0.2);
@@ -3006,7 +3082,7 @@ mod tests {
         let burned = f
             .thermal
             .advance(&f.stages, 0., &[0., 80e6, 0., 160e6, 1.04e9], 1.);
-        f.apply_failures(burned);
+        f.apply_failures(&burned);
         assert!(!f.has_fins() && f.overheated(4));
         assert!(f.fin_condition().unwrap().locked);
         assert!(!f.under_thrust() && f.status == Status::Flying);
@@ -3044,9 +3120,9 @@ mod tests {
         let props = f.airframe.properties(&f.stages);
         let old = (f.pos, f.vel, f.angular_momentum());
         let spin = f.attitude.basis.world(f.angular_velocity());
-        let motion = f
-            .structure
-            .carried(1, &f.stages[1].loads, props.center, 0b11100);
+        let motion =
+            f.structure
+                .carried(1, &f.stages[1].loads, props.center, &Slots::from(0b11100));
         let expected = f.attitude.basis.world(motion.linear);
         assert!(expected.len() > 0.1);
         assert!(f.stress.vibration_energy > 0.);
@@ -3092,12 +3168,12 @@ mod tests {
         loads[0].force = Vec3::Y * 2_495_000.;
         loads[1].force = loads[0].force * -1.;
         f.stress = f.structure.update(&f.stages, Vec3::ZERO, &mut loads, 1.);
-        let peak = f.stress;
+        let peak = f.stress.clone();
         assert!(
             peak.permanent > 0.005 && peak.damage < 1. && peak.plastic_energy > 0.,
             "{peak:?}"
         );
-        f.apply_failures(0);
+        f.apply_failures(&Slots::new());
         assert!(f.jammed(1) && !f.jammed(4));
         let latch = |f: &Flight| {
             f.attachment_loads()

@@ -168,13 +168,13 @@ impl Inspector {
             return;
         }
         // A structural failure can compact slots without changing the stage.
-        let mut slots = [None; astral_explorers::craft::MAX_PARTS];
+        let mut slots = std::collections::HashMap::new();
         for i in 0..f.display_group().instances.len() {
             if let Some(id) = f.part_id(i) {
-                slots[id] = Some(i);
+                slots.insert(id, i);
             }
         }
-        self.windows.retain(|w| slots[w.id].is_some());
+        self.windows.retain(|w| slots.contains_key(&w.id));
         let active = self
             .windows
             .iter()
@@ -183,7 +183,7 @@ impl Inspector {
         for i in 0..self.windows.len() {
             let (other, rest) = self.windows.split_at_mut(i);
             let w = &mut rest[0];
-            let slot = slots[w.id].unwrap();
+            let slot = slots[&w.id];
             w.data.refresh(f, slot);
             let height = 68.
                 + w.data
