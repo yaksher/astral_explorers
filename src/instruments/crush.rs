@@ -21,7 +21,7 @@ impl Overlays {
         panel: Rect,
     ) {
         let folds = f.part_crush();
-        let mut mask = 0_u64;
+        let mut mask = astral_explorers::craft::Slots::new();
         let mut largest = 0.;
         let mut worst = 0;
         let mut hover = None;
@@ -32,11 +32,11 @@ impl Overlays {
             }
             let height = group.instances[i].part.spec().height;
             let depth = fold.shortening(height).max(2. * fold.radial());
-            if mask == 0 || depth > largest {
+            if mask.is_empty() || depth > largest {
                 largest = depth;
                 worst = i;
             }
-            mask |= 1 << i;
+            mask.insert(i);
             if let Some((x, y)) = cam.and_then(|cam| cam.part_anchor(f, i)) {
                 g.circle(x, y, 6., NIGHT);
                 g.fill(rect(x - 3., y - 3., 6., 6.), AMBER);
@@ -47,20 +47,23 @@ impl Overlays {
                 }
             }
         }
-        if mask == 0 {
+        if mask.is_empty() {
             self.inspected = None;
             return;
         }
         let mut slot = self
             .inspected
-            .filter(|(revision, i)| *revision == f.topology_revision() && mask & (1 << i) != 0)
+            .filter(|(revision, i)| *revision == f.topology_revision() && mask.contains(*i))
             .map(|(_, i)| i)
             .unwrap_or(worst);
         let (x, y) = (panel.x + 12., panel.y);
         g.rounded(panel, 4., BACK);
-        if mask.count_ones() > 1 && key(g, rect(x + 181., y + 6., 52., 23.), "NEXT", false) {
-            let following = mask & ((u64::MAX << slot) << 1);
-            slot = if following == 0 { mask } else { following }.trailing_zeros() as usize;
+        if mask.len() > 1 && key(g, rect(x + 181., y + 6., 52., 23.), "NEXT", false) {
+            slot = mask
+                .iter()
+                .find(|&i| i > slot)
+                .or_else(|| mask.first())
+                .unwrap();
             self.inspected = Some((f.topology_revision(), slot));
         }
         let slot = hover.unwrap_or(slot);

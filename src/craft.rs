@@ -10,6 +10,9 @@ pub mod graph;
 pub(crate) mod routing;
 mod save;
 mod sequence;
+#[path = "slots.rs"]
+mod slots;
+pub use slots::Slots;
 mod staging;
 #[path = "structure.rs"]
 pub(crate) mod structure;

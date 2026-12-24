@@ -28,5 +28,6 @@ mod inertia;
 pub mod pilot;
 pub mod recording;
 pub mod render;
+mod scratch;
 pub mod terrain;
 mod thermal;
