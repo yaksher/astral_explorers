@@ -465,10 +465,59 @@ const SHADER: &str = concat!(
 #[cfg(not(metal_host))]
 const SHADER: &str = "";
 
+// Resolve what can be resolved before an output is created. Comparing
+// metadata alone misses a future slot reached through a symlinked parent.
+fn prospective_path(path: &std::path::Path, depth: usize) -> Option<std::path::PathBuf> {
+    if depth == 0 {
+        return None;
+    }
+    if let Ok(resolved) = path.canonicalize() {
+        return Some(resolved);
+    }
+    if let Ok(target) = std::fs::read_link(path) {
+        let target = if target.is_absolute() {
+            target
+        } else {
+            path.parent()?.join(target)
+        };
+        return prospective_path(&target, depth - 1);
+    }
+    // If a future directory contains a parent step, resolve its prefix
+    // first rather than assuming the unresolved lexical path is unique.
+    if matches!(
+        path.components().next_back(),
+        Some(std::path::Component::ParentDir)
+    ) {
+        let mut parent = prospective_path(path.parent()?, depth - 1)?;
+        parent.pop();
+        return Some(parent);
+    }
+    let name = path.file_name()?;
+    let parent = path.parent()?;
+    let parent = if parent.as_os_str().is_empty() {
+        std::path::Path::new(".")
+    } else {
+        parent
+    };
+    Some(prospective_path(parent, depth - 1)?.join(name))
+}
+
 fn same_file(a: impl AsRef<std::path::Path>, b: impl AsRef<std::path::Path>) -> bool {
     let (a, b) = (a.as_ref(), b.as_ref());
     if a == b {
         return true;
+    }
+    if let (Some(a), Some(b)) = (prospective_path(a, 64), prospective_path(b, 64)) {
+        if a == b {
+            return true;
+        }
+        #[cfg(windows)]
+        if a.as_os_str()
+            .as_encoded_bytes()
+            .eq_ignore_ascii_case(b.as_os_str().as_encoded_bytes())
+        {
+            return true;
+        }
     }
     #[cfg(unix)]
     {
@@ -674,3 +723,25 @@ mod civilian_cpu_profile;
 #[cfg(test)]
 #[path = "../benchmarks/spaceplane/acceptance.rs"]
 mod survey_acceptance;
+
+#[test]
+fn future_capture_output_aliases_are_recognized() {
+    use std::fs;
+    let root = std::env::temp_dir().join(format!("astral-capture-paths-{}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let run = root.join("run");
+    fs::create_dir(&run).unwrap();
+    let slot = run.join("future/1.kms");
+    assert!(same_file(&slot, root.join("run/../run/future/1.kms")));
+    assert!(same_file(&slot, run.join("future/../future/1.kms")));
+    assert!(!same_file(&slot, run.join("future/0.kms")));
+    assert!(!slot.exists());
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(&run, root.join("alias")).unwrap();
+        assert!(same_file(&slot, root.join("alias/future/1.kms")));
+        std::os::unix::fs::symlink("run/future/1.kms", root.join("dangling")).unwrap();
+        assert!(same_file(&slot, root.join("dangling")));
+    }
+    fs::remove_dir_all(root).unwrap();
+}
