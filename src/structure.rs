@@ -18,7 +18,8 @@ mod transient;
 pub(crate) use transient::bridge::{Mobility, Pad, Port};
 #[path = "wall.rs"]
 mod wall;
-use super::{Craft, Instance, MAX_PARTS, Part, Profile, Report};
+use super::{Craft, Instance, Part, Profile, Report, Slots};
+use crate::scratch::Scratch;
 use crate::{
     airframe::Loads,
     flight::{Stage, Vec3},
@@ -120,7 +121,7 @@ impl Craft {
             return IgnitionLoads::default();
         };
         let mut frame = Structure::from_groups(self, &report, std::iter::once(group));
-        let mut loads = [Loads::default(); MAX_PARTS];
+        let mut loads = vec![Loads::default(); group.instances.len()];
         for (i, v) in group.instances.iter().enumerate() {
             let output = group.stage.engine_output(i, 1.);
             if output > 0. {
@@ -154,7 +155,7 @@ impl Craft {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct Stress {
     /// Largest combined section load, relative to first yield.
     pub utilization: f64,
@@ -181,7 +182,7 @@ pub struct Stress {
     /// Cumulative work irreversibly spent on the retained connections.
     pub plastic_energy: f64,
     /// Newly seized actuators addressed by persistent pad ordinal.
-    pub(crate) seized: u64,
+    pub(crate) seized: Slots,
     /// Worst irreversible damage on a retained attachment, 1 at failure.
     pub damage: f64,
     /// Outboard part at the most loaded attachment. Failure takes priority.
@@ -263,7 +264,7 @@ struct Joint {
     part: Part,
     // Activation of this exact separator, even if an upstream separator
     // would normally drop the whole branch on an earlier keypress.
-    release: Option<u8>,
+    release: Option<usize>,
     socket: Vec3,
     normal: Vec3,
     inv_force: f64,
@@ -375,10 +376,10 @@ fn yield_forces(radius: f64, imported: bool) -> (f64, f64) {
 /// from the mounted part. Every symmetry copy has its own host-side cut.
 fn joints(craft: &Craft, report: &Report) -> Vec<Joint> {
     let parts = report.instances();
-    let mut activation = [None; MAX_PARTS];
+    let mut activation = vec![None; parts.len()];
     for (row, group) in report.groups.iter().enumerate() {
         for &index in &group.actions {
-            activation[index] = Some(row as u8);
+            activation[index] = Some(row);
         }
     }
     let mut order = Vec::with_capacity(parts.len().saturating_sub(1) + craft.welds.len());
@@ -544,12 +545,7 @@ fn joints(craft: &Craft, report: &Report) -> Vec<Joint> {
     if !craft.welds.is_empty() {
         for seam in craft.compiled_welds(parts) {
             let [a, b] = seam.slots;
-            attach(
-                b.into(),
-                a.into(),
-                (seam.normal, seam.socket, seam.radius),
-                false,
-            );
+            attach(b, a, (seam.normal, seam.socket, seam.radius), false);
         }
         for (i, weld) in order.iter_mut().skip(parts.len() - 1).enumerate() {
             weld.id = parts.len() + i;
@@ -603,15 +599,15 @@ impl Stack {
     /// Select and orient a spanning tree only when the graph changes.
     /// The placement tree remains untouched in the assembly editor.
     fn reconnect(&mut self) {
-        let mut owned = 1_u64;
+        let mut owned = Slots::one(0);
         let mut next = 0;
         let count = self.members.len() - 1;
         while next < count {
             let start = next;
             for i in start..self.joints.len() {
                 let j = &mut self.joints[i];
-                let a = owned & (1 << j.child) != 0;
-                let b = owned & (1 << j.parent) != 0;
+                let a = owned.contains(j.child);
+                let b = owned.contains(j.parent);
                 if a == b {
                     continue;
                 }
@@ -619,7 +615,7 @@ impl Stack {
                     std::mem::swap(&mut j.child, &mut j.parent);
                     j.reversed = !j.reversed;
                 }
-                owned |= 1 << j.child;
+                owned.insert(j.child);
                 self.joints.swap(next, i);
                 next += 1;
             }
@@ -670,7 +666,7 @@ impl Stack {
     // Subtract the free rigid acceleration from each applied wrench.
     // Keeping products of inertia here is important for an offset load:
     // the residuals must sum to zero in both force and moment.
-    fn balance(&self, propellant: &[f64; MAX_PARTS], omega: Vec3, loads: &mut [Loads]) -> Relief {
+    fn balance(&self, propellant: &[f64], omega: Vec3, loads: &mut [Loads]) -> Relief {
         let mut moments = self.dry;
         for (p, &kg) in self.members.iter().zip(propellant) {
             if kg > 0. {
@@ -717,7 +713,7 @@ impl Stack {
     fn flex(
         &self,
         relief: Relief,
-        fuel: &[f64; MAX_PARTS],
+        fuel: &[f64],
         reactions: (&[Loads], &[f64]),
         (pose, reference): (&mut [Deflection], Deflection),
         (history, damage): (&mut [Set], &mut [f64]),
@@ -791,7 +787,7 @@ pub(crate) struct Structure {
     rates: Vec<Deflection>,
     quiet: f64,
     history: Vec<Set>,
-    jammed: u64,
+    jammed: Slots,
 }
 
 reuse_clone!(Structure {
@@ -843,7 +839,7 @@ impl Structure {
             let load = spring.k.load(b - a - rest);
             let actuator = if !j.actuator() {
                 Actuator::Passive
-            } else if self.jammed & (1 << j.id) != 0 {
+            } else if self.jammed.contains(j.id) {
                 Actuator::Jammed
             } else {
                 Actuator::Margin((j.limits.jam - j.limits.travel(rest)).max(0.))
@@ -923,11 +919,11 @@ impl Structure {
     }
 
     pub fn jammed(&self, row: usize, slot: usize) -> bool {
-        self.jammed != 0
+        !self.jammed.is_empty()
             && self.stacks[row]
                 .members
                 .get(slot)
-                .is_some_and(|m| self.jammed & (1 << m.id) != 0)
+                .is_some_and(|m| self.jammed.contains(m.id))
     }
 
     /// Instantaneous cuts leave surviving material points in place.
@@ -969,7 +965,7 @@ impl Structure {
             .iter()
             .any(|j| self.history[j.id].dissipated > 0.)
         {
-            let mut loads = [Loads::default(); MAX_PARTS];
+            let mut loads = Scratch::new(stack.members.len(), Loads::default());
             let fuel = &stages[row].loads;
             let relief = stack.balance(fuel, Vec3::ZERO, &mut loads);
             let (q, wall) = self.scratch.split_at_mut(6 * stack.links().1.len());
@@ -1010,7 +1006,7 @@ impl Structure {
         let order = joints(craft, report);
         let stacks = groups
             .map(|group| {
-                let mut slots = [None; MAX_PARTS];
+                let mut slots = vec![None; pad.len()];
                 let mut members = Vec::with_capacity(group.instances.len());
                 for (id, p) in pad.iter().enumerate() {
                     // A cut filters the original layout without reordering it.
@@ -1056,21 +1052,21 @@ impl Structure {
             rates: Vec::new(),
             quiet: 0.,
             history: vec![Set::default(); links],
-            jammed: 0,
+            jammed: Slots::new(),
         }
     }
 
     /// Rebuild one connected component in physical slot order. Only a
     /// cut pays for remapping the fit and weld IDs and factoring the new
     /// loops. A released body has no editor rows or future stage actions.
-    pub fn component(&self, row: usize, mask: u64) -> Self {
+    pub fn component(&self, row: usize, mask: &Slots) -> Self {
         let old = &self.stacks[row];
-        let n = mask.count_ones() as usize;
-        let mut slots = [usize::MAX; MAX_PARTS];
+        let n = mask.len();
+        let mut slots = vec![usize::MAX; old.members.len()];
         let mut members = Vec::with_capacity(n);
         let mut dry = Moments::default();
         for (i, m) in old.members.iter().enumerate() {
-            if mask & (1 << i) != 0 {
+            if mask.contains(i) {
                 slots[i] = members.len();
                 dry.add(m, m.dry);
                 members.push(Member { id: slots[i], ..*m });
@@ -1125,8 +1121,8 @@ impl Structure {
                 if self.vibrating() {
                     new.rates[dest] = self.rates[p.id];
                 }
-                if self.jammed & (1 << p.id) != 0 {
-                    new.jammed |= 1 << dest;
+                if self.jammed.contains(p.id) {
+                    new.jammed.insert(dest);
                 }
             }
         }
@@ -1205,7 +1201,7 @@ impl Structure {
 struct Material<'a> {
     history: &'a mut [Set],
     damage: &'a mut [f64],
-    jammed: &'a mut u64,
+    jammed: &'a mut Slots,
     increments: &'a mut [f64],
 }
 
@@ -1293,12 +1289,11 @@ impl Material<'_> {
                 );
                 let rest = history.rest();
                 if j.actuator()
-                    && *self.jammed & (1_u64 << j.id) == 0
+                    && !self.jammed.contains(j.id)
                     && j.limits.reached(rest, j.limits.jam)
                 {
-                    let flag = 1_u64 << j.id;
-                    *self.jammed |= flag;
-                    stress.seized |= flag;
+                    self.jammed.insert(j.id);
+                    stress.seized.insert(j.id);
                 }
             }
             if *damage >= 1. - 1e-12 {
@@ -1325,22 +1320,14 @@ pub(crate) struct Momentum {
 }
 
 impl Structure {
-    pub fn carried(
-        &self,
-        row: usize,
-        fuel: &[f64; MAX_PARTS],
-        center: Vec3,
-        mut mask: u64,
-    ) -> Momentum {
+    pub fn carried(&self, row: usize, fuel: &[f64], center: Vec3, mask: &Slots) -> Momentum {
         let mut part = Momentum::default();
         if self.rates.is_empty() {
             return part;
         }
         // Sum the actual deformed positions and the rotated inertia of
         // each cylinder, even when a single tank has left its column.
-        while mask != 0 {
-            let slot = mask.trailing_zeros() as usize;
-            mask &= mask - 1;
+        for slot in mask.iter() {
             let m = &self.stacks[row].members[slot];
             let kg = m.dry + fuel[slot];
             let v = self.rates[m.id];
@@ -1382,64 +1369,55 @@ impl Impact {
 /// One mask per released rigid component in pre-cut physical slot order.
 /// Keep the union in permanent pad IDs for pruning future stage layouts.
 pub(crate) struct Release {
-    masks: [u64; MAX_PARTS],
-    count: u8,
-    lost: u64,
+    masks: Vec<Slots>,
+    lost: Slots,
     /// A member divided between the retained and outgoing components.
-    pub shared: u64,
+    pub shared: Slots,
     /// Current energy stored on the edges that opened. A cut removes
     /// this energy once, without applying a second separation impulse.
     pub energy: f64,
 }
 
 impl Release {
-    pub fn components(&self) -> &[u64] {
-        &self.masks[..usize::from(self.count)]
+    pub fn components(&self) -> &[Slots] {
+        &self.masks
     }
 
     fn partition(stack: &Stack, history: &[Set], opens: impl Fn(&Joint) -> bool) -> Self {
         let mut release = Self {
-            masks: [0; MAX_PARTS],
-            count: 0,
-            lost: 0,
-            shared: 0,
+            masks: Vec::new(),
+            lost: Slots::new(),
+            shared: Slots::new(),
             energy: 0.,
         };
         // Connectivity is undirected. Remove *all* opening seams first,
         // so two breaks on one still-supported member cannot give it two
         // owners. Walk in ascending physical slot order for stable IDs.
-        let mut edges = [0_u64; MAX_PARTS];
+        let n = stack.members.len();
+        let mut parents: Vec<_> = (0..n).collect();
         for j in &stack.joints {
             if opens(j) {
                 release.energy += history[j.id].elastic;
             } else {
-                edges[j.parent] |= 1 << j.child;
-                edges[j.child] |= 1 << j.parent;
+                let a = super::graph::root(&mut parents, j.parent);
+                let b = super::graph::root(&mut parents, j.child);
+                parents[a.max(b)] = a.min(b);
             }
         }
-        let mut remaining = u64::MAX >> (MAX_PARTS - stack.members.len());
-        while remaining != 0 {
-            let mut todo = remaining & remaining.wrapping_neg();
-            let mut found = todo;
-            while todo != 0 {
-                let i = todo.trailing_zeros() as usize;
-                todo &= todo - 1;
-                todo |= edges[i] & !found;
-                found |= edges[i];
-            }
-            remaining &= !found;
-            // Slot zero stays with the pilot. A redundant cut can leave
-            // the entire craft here even though the seam is now gone.
-            if found & 1 != 0 {
+        // Each root is the lowest slot in its component, hence the first
+        // slot we visit. Slot zero and all its neighbours stay with the pilot.
+        let mut index = Scratch::new(n, 0);
+        for (slot, member) in stack.members.iter().enumerate() {
+            let root = super::graph::root(&mut parents, slot);
+            if root == 0 {
                 continue;
             }
-            release.masks[usize::from(release.count)] = found;
-            release.count += 1;
-            while found != 0 {
-                let slot = found.trailing_zeros() as usize;
-                found &= found - 1;
-                release.lost |= 1 << stack.members[slot].id;
+            if root == slot {
+                index[root] = release.masks.len();
+                release.masks.push(Slots::new());
             }
+            release.masks[index[root]].insert(slot);
+            release.lost.insert(member.id);
         }
         release
     }
@@ -1453,8 +1431,8 @@ impl Structure {
             for joint in &mut stack.joints {
                 joint.release = joint
                     .release
-                    .filter(|&at| at != row as u8)
-                    .map(|at| at - u8::from(at > row as u8));
+                    .filter(|&at| at != row)
+                    .map(|at| at - usize::from(at > row));
             }
         }
     }
@@ -1464,11 +1442,10 @@ impl Structure {
     pub fn stage_release(&self, row: usize) -> Release {
         assert!(row > 0);
         let from = &self.stacks[row];
-        let mut cuts =
-            Release::partition(from, &self.history, |j| j.release == Some((row - 1) as u8));
+        let mut cuts = Release::partition(from, &self.history, |j| j.release == Some(row - 1));
         cuts.energy += from.unseat(&self.pose, cuts.components());
         debug_assert_eq!(
-            cuts.lost.count_ones() as usize,
+            cuts.lost.len(),
             from.members.len() - self.stacks[row - 1].members.len()
         );
         cuts
@@ -1480,7 +1457,7 @@ impl Structure {
         let stack = &self.stacks[row];
         let id = stack.members[slot].id;
         let joint = stack.joints.iter().find(|j| j.id == id)?;
-        (joint.release == Some((row - 1) as u8) && self.damage[id] < 1. && !self.jammed(row, slot))
+        (joint.release == Some(row - 1) && self.damage[id] < 1. && !self.jammed(row, slot))
             .then_some(if joint.reversed {
                 joint.child
             } else {
@@ -1505,7 +1482,7 @@ impl Structure {
         parts: &[Instance],
         whole: impl Fn(usize) -> bool,
     ) -> Option<Tear> {
-        if cuts.count != 1 {
+        if cuts.masks.len() != 1 {
             return None;
         }
         let stack = &self.stacks[row];
@@ -1552,11 +1529,10 @@ impl Structure {
         {
             return None;
         }
-        let bit = 1u64 << slot;
-        let fore = (cuts.masks[0] & bit != 0) == (toward > 0.);
-        cuts.masks[0] |= bit;
-        cuts.shared = bit;
-        cuts.lost &= !(1 << member.id);
+        let fore = cuts.masks[0].contains(slot) == (toward > 0.);
+        cuts.masks[0].insert(slot);
+        cuts.shared.insert(slot);
+        cuts.lost.remove(member.id);
 
         // The material across the original socket is still continuous.
         // Seat it at this pose and spend its old spring energy in the
@@ -1612,7 +1588,7 @@ impl Structure {
     /// Compact each reachable stage after the outgoing bodies have been
     /// reconstructed. The root has no attachment and always survives.
     pub fn detach_failed(&mut self, report: &mut Report, row: usize, cuts: &Release) -> usize {
-        let lost = cuts.lost;
+        let lost = &cuts.lost;
         report.routing.detach(lost);
         report.pad = None;
         let groups = std::sync::Arc::make_mut(&mut report.groups);
@@ -1621,42 +1597,37 @@ impl Structure {
         stacks.truncate(row + 1);
         let mut previous = 0;
         for (stack, group) in stacks.iter_mut().zip(groups) {
-            let mut removed = 0_u64;
-            for (i, member) in stack.members.iter().enumerate() {
-                if lost & (1 << member.id) != 0 {
-                    removed |= 1 << i;
-                }
-            }
-            let mut next = [0; MAX_PARTS];
+            let mut next = vec![None; stack.members.len()];
             let mut slot = 0;
             let mut kept = 0;
             group.instances.retain(|_| {
-                let keep = removed & (1 << slot) == 0;
-                next[slot] = kept;
-                kept += usize::from(keep);
+                let keep = !lost.contains(stack.members[slot].id);
+                if keep {
+                    next[slot] = Some(kept);
+                    kept += 1;
+                }
                 slot += 1;
                 keep
             });
             group.count = kept - previous;
             previous = kept;
             group.size = Default::default();
-            let mut columns = 0_u64;
+            let mut columns = Slots::new();
             for v in group.instances.iter_mut().rev() {
                 let (top, bottom) = v.depth_bounds();
                 group.size.axial = group.size.axial.max(bottom);
                 group.size.overhang = group.size.overhang.max(-top);
-                v.exposed = columns & (1 << v.column) == 0;
-                columns |= 1 << v.column;
+                v.exposed = columns.insert(v.column);
             }
             stack.joints.retain_mut(|j| {
-                if self.damage[j.id] >= 1. || removed & ((1 << j.parent) | (1 << j.child)) != 0 {
+                let (Some(parent), Some(child)) = (next[j.parent], next[j.child]) else {
                     return false;
-                }
-                j.child = next[j.child];
-                j.parent = next[j.parent];
-                true
+                };
+                j.child = child;
+                j.parent = parent;
+                self.damage[j.id] < 1.
             });
-            stack.members.retain(|m| lost & (1 << m.id) == 0);
+            stack.members.retain(|m| !lost.contains(m.id));
             stack.walls = Walls::from_parts(&group.instances);
             stack.reconnect();
             stack.dry = Moments::default();
@@ -1668,7 +1639,7 @@ impl Structure {
             Self::workspace(stacks, self.damage.len(), self.pose.len()),
             0.,
         );
-        lost.count_ones() as usize
+        lost.len()
     }
 
     /// Stage-local child, stage-local parent and persistent *member*
@@ -1962,17 +1933,17 @@ mod tests {
                 continue;
             }
             let path = frame.alternate_path(0, i).unwrap();
-            let mut odd = 0u64;
+            let mut odd = Slots::new();
             let mut links = 0;
             for edge in path {
                 assert!(!edge.slots.iter().all(|slot| load.slots.contains(slot)));
                 for slot in edge.slots {
-                    odd ^= 1 << slot;
+                    odd.toggle(slot);
                 }
                 links += 1;
             }
             assert_eq!(links, 3);
-            assert_eq!(odd, (1 << load.slots[0]) | (1 << load.slots[1]));
+            assert_eq!(odd, load.slots.into_iter().collect::<Slots>());
             redundant += 1;
         }
         assert_eq!(redundant, 4);
@@ -2056,14 +2027,63 @@ mod tests {
     }
 
     #[test]
+    fn large_frame_partitions_preserve_high_slots_and_independent_actuators() {
+        let craft = Craft::decode(&format!("KSP7 0 {}", "Ba".repeat(258))).unwrap();
+        let mut report = craft.check();
+        let mut frame = Structure::new(&craft, &report);
+        let mut loads = vec![Loads::default(); 258];
+        loads[257].force = Vec3::Y;
+        let stress = frame.update(&report.stages().unwrap(), Vec3::ZERO, &mut loads, 0.);
+        assert!(stress.utilization > 0. && stress.damage == 0.);
+        frame.jammed.insert(257);
+        frame.damage[65] = 1.;
+        let cuts = frame.failed_release(0);
+        assert_eq!(cuts.components(), &[(65..258).collect::<Slots>()]);
+        let tail = frame.component(0, &cuts.components()[0]);
+        assert!(tail.jammed(0, 192));
+        assert!(!tail.jammed(0, 0));
+        assert_eq!(frame.detach_failed(&mut report, 0, &cuts), 193);
+        assert_eq!(report.instances().len(), 65);
+        assert!(!frame.jammed(0, 1));
+        assert!(report.instances()[64].exposed);
+
+        // A simultaneous loss of all seams needs one distinct component
+        // per released member, even with more than 255 releases.
+        let mut whole = Structure::new(&craft, &craft.check());
+        whole.damage.fill(1.);
+        let cuts = whole.failed_release(0);
+        assert_eq!(cuts.components().len(), 257);
+        for (i, slots) in cuts.components().iter().enumerate() {
+            assert_eq!(slots, &Slots::one(i + 1));
+        }
+    }
+
+    #[test]
+    fn bypass_can_cross_more_than_one_word_of_tree_edges() {
+        let stack = "Ba".repeat(68);
+        let craft = Craft::decode(&format!("KSP7 0 {stack} 0,90,0,1,0,0,{stack}|67,135")).unwrap();
+        let report = craft.check();
+        let mut frame = Structure::new(&craft, &report);
+        // The last weld closes a loop around both columns of 68 tanks.
+        assert_eq!(frame.alternate_path(0, 135).unwrap().count(), 135);
+        assert_eq!(frame.alternate_path(0, 128).unwrap().count(), 135);
+        frame.damage[68] = 1.;
+        assert!(frame.failed_release(0).components().is_empty());
+        frame.damage[136] = 1.;
+        assert_eq!(
+            frame.failed_release(0).components(),
+            &[(68..136).collect::<Slots>()]
+        );
+    }
+
+    #[test]
     fn nested_cuts_split_physical_copies_before_and_after_compaction() {
         // Both rails and the stack separator fire together. Move this
         // same event to first ignition to exercise the optional pad tree.
         let craft = Craft::default().assign_stage(4, 1).unwrap();
         let pad = craft.remove_stage(2).unwrap();
         let launch = Structure::new(&pad, &pad.check()).stage_release(2);
-        let mut masks = launch.components().to_vec();
-        masks.sort_unstable();
+        let masks = launch.components();
         // The four steering fins belong to the core. Each fixed fin leaves
         // with its own booster, even if the rail also breaks at the motor.
         let core = 0xf0 | (0xf << 12);

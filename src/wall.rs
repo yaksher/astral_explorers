@@ -3,7 +3,7 @@
 //! span. This uses the same small-displacement kinematics as the frame.
 //! A contact never connects components or opens a propellant route.
 use super::{
-    Deflection, Instance, Loads, MAX_PARTS, Set, Stack, Stress, Structure, Vec3,
+    Deflection, Instance, Loads, Scratch, Set, Slots, Stack, Stress, Structure, Vec3,
     transient::{Ends, Normal},
 };
 use crate::craft::weld::Panel;
@@ -86,7 +86,7 @@ impl Walls {
 
     /// Only remap the cold cylinder data. Surviving walls may now be
     /// free to press together after a redundant weld has failed.
-    pub fn remap(&self, slots: &[usize; MAX_PARTS]) -> Self {
+    pub fn remap(&self, slots: &[usize]) -> Self {
         Self {
             panels: self
                 .panels
@@ -106,19 +106,21 @@ impl Walls {
         if self.panels.len() < 2 {
             return;
         }
-        let mut linked = [0_u64; MAX_PARTS];
-        for j in &stack.joints {
-            linked[j.child] |= 1 << j.parent;
-            linked[j.parent] |= 1 << j.child;
-        }
+        // Avoid an adjacency matrix for a long stack with few links.
+        let mut linked: Vec<_> = stack
+            .joints
+            .iter()
+            .map(|j| (j.child.min(j.parent), j.child.max(j.parent)))
+            .collect();
+        linked.sort_unstable();
         for (slot, &(a, p)) in self.panels.iter().enumerate() {
             for &(b, q) in &self.panels[slot + 1..] {
-                if linked[a] & (1 << b) != 0 {
-                    continue;
-                }
                 let Some(span) = p.overlap(q) else {
                     continue;
                 };
+                if linked.binary_search(&(a, b)).is_ok() {
+                    continue;
+                }
                 // Split the bearing stiffness between two end bands.
                 // A metre of common tank wall takes 200 kN per mm.
                 let stiffness = 2e8 * span.half;
@@ -150,11 +152,11 @@ impl Walls {
         let size = stack.joints.iter().map(|j| j.id + 1).max().unwrap_or(0);
         let history = vec![Set::default(); size];
         let mut welds = vec![0.; 6 * stack.links().1.len()];
-        let mut motion = [Deflection::default(); MAX_PARTS];
-        let mut loads = [Loads::default(); MAX_PARTS];
+        let mut motion = vec![Deflection::default(); stack.members.len()];
+        let mut loads = vec![Loads::default(); stack.members.len()];
         self.compliance.reserve_exact(n * n);
         for (i, source) in self.rows.iter().enumerate() {
-            loads[..stack.members.len()].fill(Loads::default());
+            loads.fill(Loads::default());
             source.ends.scatter(
                 &mut loads,
                 Loads {
@@ -219,11 +221,13 @@ impl Stack {
     /// A pressure shared by two pieces remains internal only if both
     /// pieces stay in the same connected component. On separation the
     /// external solver takes over at their current poses with no kick.
-    pub(super) fn unseat(&self, pose: &[Deflection], masks: &[u64]) -> f64 {
+    pub(super) fn unseat(&self, pose: &[Deflection], masks: &[Slots]) -> f64 {
         let mut lost = 0.;
         for row in &self.walls.rows {
-            let pair = (1 << row.ends.a) | (1 << row.ends.b);
-            if masks.iter().any(|&m| (m & pair).count_ones() == 1) {
+            if masks
+                .iter()
+                .any(|m| m.contains(row.ends.a) != m.contains(row.ends.b))
+            {
                 lost += self.bearing(row, pose).1;
             }
         }
@@ -244,7 +248,7 @@ impl Stack {
         let walls = &self.walls;
         let n = walls.rows.len();
         let (force, gap) = scratch[..2 * n].split_at_mut(n);
-        let mut motion = [Deflection::default(); MAX_PARTS];
+        let mut motion = Scratch::new(self.members.len(), Deflection::default());
         self.relative_poses(loads, history, &mut motion);
         let mut closed = false;
         for (r, d) in walls.rows.iter().zip(&mut *gap) {
@@ -296,7 +300,7 @@ impl Stack {
         if !extra.is_empty() {
             self.closure.apply(tree, loads, q, 1.);
         }
-        let mut delta = [Loads::default(); MAX_PARTS];
+        let mut delta = Scratch::new(self.members.len(), Loads::default());
         for (r, &p) in self.walls.rows.iter().zip(force) {
             if p > 0. {
                 r.ends.scatter(
@@ -426,7 +430,7 @@ mod tests {
         assert!(
             (cut.energy - frame.history[3].elastic - 0.5 * pressure * pressure / k).abs() < 1e-9
         );
-        let branch = frame.component(0, cut.components()[0]);
+        let branch = frame.component(0, &cut.components()[0]);
         assert!(branch.stacks[0].walls.rows.is_empty());
         frame.detach_failed(&mut report, 0, &cut);
         assert!(frame.stacks[0].walls.rows.is_empty());

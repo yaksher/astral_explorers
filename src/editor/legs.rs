@@ -572,6 +572,14 @@ fn inspect_gear_until_contact_reverse_and_edit_the_blocker() {
         press(&mut e, &mut f, 0);
     }
     assert!((time(&e) - 1.41085231).abs() < 1e-6);
+    let Travel::Contact {
+        seconds: blocked_at,
+        slots: blocker,
+        ..
+    } = e.legs.as_ref().unwrap().check.unwrap().travel
+    else {
+        panic!("fixture must have a certified contact")
+    };
     assert_eq!(rev, f.model.revision);
     assert_eq!(f.model.active_flex, 7);
     press(&mut e, &mut f, b'G');
@@ -603,4 +611,41 @@ fn inspect_gear_until_contact_reverse_and_edit_the_blocker() {
     assert_eq!(e.selected, Some(5));
     assert_eq!(original, e.craft.encode());
     assert!(e.undo.is_empty());
+
+    // Delete exactly the part selected by Edit blocker, then reopen the
+    // real preview and let its free-travel animation run to completion.
+    press(&mut e, &mut f, 127);
+    assert_ne!(original, e.craft.encode());
+    assert_eq!(e.undo.len(), 1);
+    press(&mut e, &mut f, b'H');
+    assert!(matches!(
+        e.legs.as_ref().unwrap().check.unwrap().travel,
+        Travel::Clear
+    ));
+    for _ in 0..25 {
+        press(&mut e, &mut f, 0);
+    }
+    assert_eq!(time(&e), SECONDS);
+    press(&mut e, &mut f, 27);
+    assert_eq!(e.undo.len(), 1);
+    press(&mut e, &mut f, b'Z');
+    assert_eq!(original, e.craft.encode());
+    assert!(e.undo.is_empty());
+    assert_eq!(e.redo.len(), 1);
+    press(&mut e, &mut f, b'H');
+    let Travel::Contact { seconds, slots, .. } = e.legs.as_ref().unwrap().check.unwrap().travel
+    else {
+        panic!("undo must recover the original certified contact")
+    };
+    assert_eq!(seconds, blocked_at);
+    assert_eq!(slots, blocker);
+    for _ in 0..16 {
+        press(&mut e, &mut f, 0);
+    }
+    assert_eq!(time(&e), blocked_at);
+    click(&mut e, &mut f, 219., top + 282.);
+    assert_eq!(e.selected, Some(5));
+    assert!(e.legs.is_none() && e.undo.is_empty());
+    assert_eq!(e.redo.len(), 1);
+    assert_eq!(original, e.craft.encode());
 }

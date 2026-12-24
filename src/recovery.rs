@@ -26,19 +26,16 @@ impl Recovery {
         )
     }
 
-    pub fn fragment(&self, hull: &contact::Hull, mut mask: u64) -> Self {
+    pub fn fragment(&self, hull: &contact::Hull, mask: &Slots) -> Self {
         if self.0.is_empty() {
             return Self::default();
         }
         let mut next = Self::default();
-        let mut slot = 0;
-        while mask != 0 {
-            let id = hull.id(mask.trailing_zeros() as usize);
+        for (slot, old) in mask.iter().enumerate() {
+            let id = hull.id(old);
             if let Some(p) = self.get(id) {
                 next.0.push((slot, p));
             }
-            mask &= mask - 1;
-            slot += 1;
         }
         next
     }
@@ -52,7 +49,7 @@ impl Recovery {
     pub fn advance(
         &mut self,
         hull: &contact::Hull,
-        failed: u64,
+        failed: &Slots,
         arc: Arc,
         terrain: &Terrain,
         dt: f64,
@@ -77,7 +74,7 @@ impl Recovery {
                 continue;
             }
             let s = hull.member(slot).0.spec();
-            if damage >= 100 || failed & (1 << id) != 0 || (p.opening > 0. && q > 24000.) {
+            if damage >= 100 || failed.contains(id) || (p.opening > 0. && q > 24000.) {
                 p.spent = true;
                 p.opening = 0.;
                 continue;

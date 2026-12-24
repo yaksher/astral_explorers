@@ -1,7 +1,6 @@
 use super::*;
 use crate::{
     control::program::Program,
-    craft::MAX_PARTS,
     flight::{Body, Hold, Vec3},
     pilot::{Computer, MapAction, Sticks, Warp, WarpMode},
     terrain::Terrain,
@@ -50,7 +49,11 @@ fn same(a: &Run, b: &Run) {
     assert_eq!(a.pending_work(), b.pending_work());
     assert_eq!(a.cut_energy, b.cut_energy);
     assert_eq!(a.terrain().encode(), b.terrain().encode());
-    for i in 0..MAX_PARTS {
+    assert_eq!(
+        a.display_group().instances.len(),
+        b.display_group().instances.len()
+    );
+    for i in 0..a.display_group().instances.len() {
         assert_eq!(a.part_heat(i), b.part_heat(i));
         assert_eq!(a.propellants(i), b.propellants(i));
     }

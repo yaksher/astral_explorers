@@ -22,10 +22,9 @@ pub(super) struct Pick {
 pub(super) struct Encounter {
     pub patch: usize,
     pub from: Body,
-    pub body: Body,
+    pub sample: Sample,
     pub child: Body,
     pub center: Vec3,
-    pub crossing: Vec3,
     pub burns: usize,
 }
 
@@ -69,10 +68,9 @@ impl Track {
                 Some(Encounter {
                     patch: i + 1,
                     from: old,
-                    body: s.body,
+                    sample: s,
                     child,
                     center: self.origin.unwrap().center_at(child, s.time),
-                    crossing: self.points[next.samples.start],
                     burns: next.burns,
                 })
             })
@@ -394,7 +392,7 @@ mod tests {
                 let frame = Reference::new(&f, Focus::Body(origin));
                 track.layout(frame);
                 let event = track.encounters().next().unwrap();
-                assert_eq!((event.body, event.child), (child, child));
+                assert_eq!((event.sample.body, event.child), (child, child));
                 let i = track.data.patches[event.patch].samples.start;
                 let at = track.data.samples[i].time;
                 assert!((at - 1.).abs() < 0.01);
@@ -407,7 +405,9 @@ mod tests {
                 }
                 let center = child.position(at) - origin.position(at);
                 assert!((center - event.center).len() < 0.001);
-                assert!(((event.crossing - center).len() - child.soi()).abs() < 0.001);
+                assert!(
+                    ((frame.position(event.sample) - center).len() - child.soi()).abs() < 0.001
+                );
             }
         }
     }
@@ -456,7 +456,9 @@ mod tests {
                 );
 
                 let event = track.encounters().next().unwrap();
-                assert!(((event.crossing - event.center).len() - LUNE_SOI).abs() < 1e-3);
+                assert!(
+                    ((frame.position(event.sample) - event.center).len() - LUNE_SOI).abs() < 1e-3
+                );
                 let start = track.data.patches[1].samples.start;
                 let time = b.t + 120.;
                 let s = track.data.samples[start].coast_at(time).unwrap();

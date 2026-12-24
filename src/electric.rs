@@ -2,7 +2,7 @@
 //! Each battery keeps its original physical ID through cuts and fractures.
 use super::*;
 
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct Electricity {
     pub charge: f64,
     pub capacity: f64,
@@ -15,7 +15,7 @@ pub struct Electricity {
     pub wheels: Vec3,
     idle: f64,
     wheel_cost: f64,
-    batteries: u64,
+    batteries: Slots,
     panels: bool,
 }
 
@@ -42,13 +42,13 @@ impl Bus {
 
 impl Electricity {
     // Avionics take precedence. Bound wheel draw for a whole control interval.
-    pub fn wheel_scale(self) -> f64 {
+    pub fn wheel_scale(&self) -> f64 {
         if !self.control || self.wheel_cost == 0. {
             return 0.;
         }
         ((self.charge / CONTROL_DT + self.generation - self.idle) / self.wheel_cost).clamp(0., 1.)
     }
-    pub fn limit(self, dt: f64) -> f64 {
+    pub fn limit(&self, dt: f64) -> f64 {
         if self.panels { dt.min(2.) } else { dt }
     }
 }
@@ -83,7 +83,7 @@ impl Flight {
         let failed = self.thermal.failed();
         for (slot, v) in self.display_group().instances.iter().enumerate() {
             let id = self.hardware_id(slot);
-            if self.ground.loss[id] >= 1. || failed & (1 << id) != 0 {
+            if self.ground.loss[id] >= 1. || failed.contains(id) {
                 continue;
             }
             let s = v.part.spec();
@@ -92,7 +92,7 @@ impl Flight {
             e.probes += usize::from(s.probe);
             e.idle += s.drain;
             if s.capacity > 0. {
-                e.batteries |= 1 << id;
+                e.batteries.insert(id);
                 e.capacity += s.capacity;
                 e.charge += self.bus.charge[id];
             }
@@ -148,14 +148,14 @@ impl Flight {
 }
 impl Attitude {
     // Put each couple on the member that actually carries the wheel.
-    pub(super) fn apply_wheels(&mut self, e: Electricity, hull: &contact::Hull, failed: u64) {
+    pub(super) fn apply_wheels(&mut self, e: &Electricity, hull: &contact::Hull, failed: &Slots) {
         if self.wheel_limit == Vec3::ZERO || self.wheel_fraction == 0. {
             return;
         }
         let u = self.wheel_axes * e.wheel_scale();
         for (i, &damage) in hull.damage.iter().enumerate() {
             let s = hull.member(i).0.spec();
-            if s.torque > 0. && damage < 100 && failed & (1 << hull.id(i)) == 0 {
+            if s.torque > 0. && damage < 100 && !failed.contains(hull.id(i)) {
                 let part = &mut self.parts[i];
                 part.torque =
                     part.torque + Vec3::new(s.torque * u.x, s.roll_torque * u.y, s.torque * u.z);
@@ -190,7 +190,7 @@ impl Flight {
             .enumerate()
         {
             let id = self.hardware_id(slot);
-            if e.batteries & (1 << id) == 0 {
+            if !e.batteries.contains(id) {
                 continue;
             }
             let capacity = v.part.spec().capacity;

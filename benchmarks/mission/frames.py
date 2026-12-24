@@ -14,16 +14,22 @@ WINDOWS = {
     "launch": ("lune", 0, 360),
     "ascent": ("lune", 2670, 360),
     "atmosphere": ("lune", 17670, 360),
-    "stage1": ("lune", 21322, 360),
-    "stage2": ("lune", 65538, 360),
-    "entry": ("lune", 994124, 360),
-    "descent": ("lune", 1287352, 360),
-    "landing": ("lune", 1288876, 360),
-    "map": ("lune", 994124, 360),
+    "stage1": ("lune", 6824 - 180, 360),
+    "stage2": ("lune", 65892 - 180, 360),
+    "entry": ("lune", 993144 - 180, 360),
+    "descent": ("lune", 1286150 - 180, 360),
+    "landing": ("lune", 1288094 - 360, 360),
+    "map": ("lune", 993144 - 180, 360),
     "formation": ("formation", 0, 145),
     "closing": ("closing", 0, 92),
     "impact": ("impact", 0, 68),
     "avoid": ("avoid", 0, 234),
+}
+# The two published timing archives used an earlier Kestrel recording.
+# Choose one schedule for the entire input, including both display modes.
+ARCHIVE_STARTS = {
+    "stage1": 21322, "stage2": 65538, "entry": 994124,
+    "descent": 1287352, "landing": 1288876, "map": 994124,
 }
 PERIOD = 1000 / 60
 CLOCK = ["tick", "seconds", "body", "status", "stages", "parts", "debris",
@@ -94,11 +100,77 @@ def debt(costs):
     return peak, current
 
 
-def report(path):
+TIMING = ("step_ns", "step_cpu_ns", "callback_ms", "submit_ms", "gpu_ms",
+          "ready_ms", "end_to_end_ms", "gpu_end_ms", "presented_ms", "interval_ms",
+          "callback_cpu_ms", "submit_cpu_ms")
+DISCRETE = ("stages", "parts", "debris", "revision", "contacts", "starts",
+            "patches", "in_flight", "hitch")
+
+
+def validate(path):
+    """Validate a current or archived series before reporting any statistics."""
     scenes = {}
-    with gzip.open(path, "rt") as f:
-        for row in csv.DictReader(f):
-            scenes.setdefault((row["case"], row["mode"]), []).append(row)
+    archived = None
+    with gzip.open(path, "rt", newline="") as f:
+        reader = csv.DictReader(f)
+        required = {"case", "mode", "frame", *CLOCK, *TIMING, *DISCRETE}
+        if not required <= set(reader.fieldnames or ()):
+            raise ValueError(f"Missing frame fields: {required - set(reader.fieldnames or ())}")
+        for row in reader:
+            case, mode = row["case"], row["mode"]
+            if case not in WINDOWS or mode not in ("serial", "paced"):
+                raise ValueError(f"{case} {mode} frame {row['frame']}: invalid case or mode")
+            rows = scenes.setdefault((case, mode), [])
+            index = len(rows)
+            def bad(field, reason):
+                raise ValueError(f"{case} {mode} frame {index} {field}: {reason}")
+            _, start, count = WINDOWS[case]
+            if case in ARCHIVE_STARTS:
+                if archived is None:
+                    archived = row["tick"] == str(ARCHIVE_STARTS[case] + 1)
+                if archived:
+                    start = ARCHIVE_STARTS[case]
+            if row["frame"] != str(index) or index >= count:
+                bad("frame", f"expected contiguous frame {index}, got {row['frame']}")
+            if row["tick"] != str(start + index + 1):
+                bad("tick", f"expected {start + index + 1}, got {row['tick']}")
+            for field in (*TIMING, "seconds"):
+                try:
+                    value = float(row[field])
+                except (TypeError, ValueError):
+                    bad(field, "invalid number")
+                if not math.isfinite(value) or value < 0:
+                    bad(field, "expected finite nonnegative value")
+            for field in DISCRETE:
+                try:
+                    value = int(row[field])
+                except (TypeError, ValueError):
+                    bad(field, "invalid integer")
+                if value < 0:
+                    bad(field, "negative count")
+            for field in ("body", "status"):
+                if not row[field]:
+                    bad(field, "missing value")
+            if None in row:
+                bad("row", "unexpected column")
+            rows.append(row)
+    if not scenes:
+        raise ValueError("Empty frame archive")
+    for case in dict.fromkeys(c for c, _ in scenes):
+        _, _, count = WINDOWS[case]
+        for mode in ("serial", "paced"):
+            if len(scenes.get((case, mode), [])) != count:
+                n = len(scenes.get((case, mode), []))
+                raise ValueError(f"{case} {mode} frame {n} frame: incomplete series (expected {count})")
+        for serial, paced in zip(scenes[case, "serial"], scenes[case, "paced"]):
+            for field in CLOCK:
+                if serial[field] != paced[field]:
+                    raise ValueError(f"{case} paced frame {paced['frame']} {field}: differs from serial")
+    return scenes
+
+
+def report(path):
+    scenes = validate(path)
     for (case, mode), rows in scenes.items():
         paced = mode == "paced"
 

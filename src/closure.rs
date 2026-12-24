@@ -4,7 +4,8 @@
 //! Compatibility gives (C_extra + Dᵀ C_tree D) q = Dᵀ u_tree - rest_extra.
 //! The small dense factor depends only on rest geometry and material.
 //! Changing fuel, spin or plastic offsets changes only the right hand side.
-use super::{Deflection, Joint, Loads, MAX_PARTS, Set, Vec3, factor::Factor};
+use super::{Deflection, Joint, Loads, Set, Vec3, factor::Factor};
+use crate::scratch::Scratch;
 
 #[derive(Clone, Copy, Debug)]
 struct Leg {
@@ -31,41 +32,35 @@ pub(super) struct Closure {
     factor: Factor,
 }
 
-/// Each extra attachment closes one path in the spanning tree. Only
-/// the tree needs to fit in a word, regardless of the number of welds.
+/// Each extra attachment closes one path in the spanning tree.
+/// Keep only the tree edges on that path in ascending index order.
 #[derive(Clone, Debug, Default)]
 pub(super) struct Cycles {
     tree: usize,
-    paths: Vec<u64>,
+    paths: Vec<Vec<usize>>,
 }
 
 impl Cycles {
     /// A tree edge can be bypassed iff some extra link crosses its
     /// cut. Prefer the shortest such fundamental cycle for display.
     /// Return its other connections as a set, in stable index order.
-    pub fn bypass(&self, index: usize) -> Option<impl Iterator<Item = usize> + use<>> {
-        let (mut path, extra) = if index < self.tree {
-            let bit = 1 << index;
-            let (i, &mask) = self
+    pub fn bypass(&self, index: usize) -> Option<impl Iterator<Item = usize> + '_> {
+        let (path, extra) = if index < self.tree {
+            let (i, path) = self
                 .paths
                 .iter()
                 .enumerate()
-                .filter(|&(_, &m)| m & bit != 0)
-                .min_by_key(|&(_, &m)| m.count_ones())?;
-            (mask ^ bit, Some(self.tree + i))
+                .filter(|(_, path)| path.binary_search(&index).is_ok())
+                .min_by_key(|(_, path)| path.len())?;
+            (path, Some(self.tree + i))
         } else {
-            (*self.paths.get(index - self.tree)?, None)
+            (self.paths.get(index - self.tree)?, None)
         };
         Some(
-            std::iter::from_fn(move || {
-                if path == 0 {
-                    return None;
-                }
-                let i = path.trailing_zeros() as usize;
-                path &= path - 1;
-                Some(i)
-            })
-            .chain(extra),
+            path.iter()
+                .copied()
+                .filter(move |&i| i != index)
+                .chain(extra),
         )
     }
 }
@@ -88,37 +83,37 @@ impl Closure {
         if extra.is_empty() {
             return Self::default();
         }
-        let mut descendants = [0_u64; MAX_PARTS];
-        for j in tree {
-            descendants[j.child] |= 1 << j.child;
-            descendants[j.parent] |= descendants[j.child];
-        }
+        // Carry a unit from one weld endpoint to the other. In the
+        // leaves-first sweep the two signs cancel at their common ancestor,
+        // leaving exactly the tree edges traversed by this weld.
+        let mut flow = vec![0i8; tree.len() + 1];
         let mut shape = Self::default();
         shape.cycles.tree = tree.len();
         shape.cycles.paths.reserve_exact(extra.len());
         for link in extra {
             shape.offsets.push(shape.legs.len());
-            let mut mask = 0;
+            let mut path = Vec::new();
+            flow[link.child] = 1;
+            flow[link.parent] = -1;
             for (index, j) in tree.iter().enumerate() {
-                let subtree = descendants[j.child];
-                let a = subtree & (1 << link.child) != 0;
-                let b = subtree & (1 << link.parent) != 0;
-                if a != b {
-                    mask |= 1 << index;
+                let sign = std::mem::take(&mut flow[j.child]);
+                if sign != 0 {
+                    flow[j.parent] += sign;
+                    path.push(index);
                     shape.legs.push(Leg {
                         index,
                         arm: link.socket - j.socket,
-                        sign: if a { 1. } else { -1. },
+                        sign: f64::from(sign),
                     });
                 }
             }
-            shape.cycles.paths.push(mask);
+            shape.cycles.paths.push(path);
         }
         shape.offsets.push(shape.legs.len());
 
         // Probe a unit load once per row. Reciprocity lets us store
         // just the lower triangle, including bending/twist coupling.
-        let mut twist = [Deflection::default(); MAX_PARTS];
+        let mut twist = vec![Deflection::default(); tree.len()];
         let mut local = Deflection::default();
         shape.factor = Factor::bake(6 * extra.len(), |r, c| {
             let source = r / 6;
@@ -127,7 +122,7 @@ impl Closure {
                 let mut unit = [0.; 6];
                 unit[r % 6] = 1.;
                 let w = packed(&unit);
-                twist[..tree.len()].fill(Deflection::default());
+                twist.fill(Deflection::default());
                 for leg in shape.path(source) {
                     twist[leg.index] = tree[leg.index].flexibility.displacement(leg.back(w));
                 }
@@ -177,7 +172,7 @@ impl Closure {
         history: &[Set],
         q: &mut [f64],
     ) {
-        let mut twist = [Deflection::default(); MAX_PARTS];
+        let mut twist = Scratch::new(tree.len(), Deflection::default());
         for (d, j) in twist.iter_mut().zip(tree) {
             *d = j.flexibility.displacement(loads[j.child]) + j.rest(&history[j.id]);
         }

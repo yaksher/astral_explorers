@@ -1,0 +1,99 @@
+"""Compare fresh-process recording and restored-flight KFR/PNG pairs."""
+import argparse
+import os
+from pathlib import Path
+import struct
+import subprocess
+from tempfile import TemporaryDirectory
+import zlib
+
+HERE = Path(__file__).resolve().parent
+# The final two lunar checks are relative to the current recorded end,
+# rather than obsolete absolute landing ticks from another model revision.
+CASES = {
+    "lune-start": ("lune", 0, []),
+    "lune-stage1": ("lune", 6824, ["--camera", "chase", "1.4", "--aero"]),
+    "lune-stage2": ("lune", 65892, ["--loads"]),
+    "lune-map": ("lune", 993144, ["--map", "77", "38", "4", "--node", "16600", "1", "2", "3", "--focus-node"]),
+    "lune-descent": ("lune", 1286150, []),
+    "lune-before-end": ("lune", -1, ["--camera", "locked", "0.8"]),
+    "lune-end": ("lune", 0, []),  # special-cased to final tick
+    "formation": ("formation", 145, ["--map"]),
+    "closing": ("closing", 31, []),
+    "impact-start": ("impact", 7, []),
+    "impact-end": ("impact", 68, []),
+    "avoid-map": ("avoid", 19, ["--map", "43", "39", "2", "--node", "50", "35", "-8", "4"]),
+    "avoid-end": ("avoid", 234, []),
+}
+
+
+def recording_ticks(path):
+    data = path.read_bytes()
+    if len(data) < 36 or data[:16] != b"KMR\x06m |kg|s |rad":
+        raise ValueError(f"{path}: expected KMR v6 with SI units")
+    if zlib.crc32(data[:-4]) != struct.unpack_from("<I", data, len(data)-4)[0]:
+        raise ValueError(f"{path}: checksum mismatch")
+    rate, = struct.unpack_from("<I", data, 16)
+    ticks, = struct.unpack_from("<I", data, 28)
+    if rate != 60 or ticks > 5_184_000:
+        raise ValueError(f"{path}: invalid rate/tick bound")
+    return ticks
+
+
+def case_settings(name):
+    tape, tick, options = CASES[name]
+    path = HERE / (tape + ".kmr")
+    last = recording_ticks(path)
+    if name == "lune-end":
+        tick = last
+    elif tick < 0:
+        tick = last + tick
+    if not 0 <= tick <= last:
+        raise ValueError(f"{name}: tick {tick} outside {path.name} (0..{last})")
+    return path, tick, options
+
+
+def compare(case, original, restored):
+    for path in (original, restored):
+        if not path.is_file():
+            raise ValueError(f"{case}: missing output {path.name}")
+    if original.read_bytes() != restored.read_bytes():
+        raise ValueError(f"{case}: {original.name} differs from {restored.name}")
+
+
+def run(binary, names):
+    env = {k: v for k, v in os.environ.items() if not k.startswith("ASTRAL_EXPLORERS_")}
+    # Default resolution is the portable capture size; preserve explicit
+    # panel/MSAA overrides so hardware runs may choose the original target.
+    for key in ("ASTRAL_EXPLORERS_PANEL", "ASTRAL_EXPLORERS_VULKAN_MSAA"):
+        if key in os.environ:
+            env[key] = os.environ[key]
+    settings = {name: case_settings(name) for name in names}
+    with TemporaryDirectory(prefix="checkpoint-images-") as tmp:
+        root = Path(tmp)
+        # No live user save or preference can affect a capture.
+        env["XDG_DATA_HOME"] = str(root / "data")
+        for name, (path, tick, options) in settings.items():
+            folder = root / name
+            folder.mkdir()
+            checkpoint = folder / "save"
+            for variant, args in (
+                ("original", ["recording", path, "--tick", str(tick), *options, "--save-flight", checkpoint]),
+                ("restored", ["saved-flight", checkpoint]),
+            ):
+                cmd = [binary, "--capture", folder / (variant + ".png"), *args]
+                result = subprocess.run(cmd, env={**env, "ASTRAL_EXPLORERS_RECORD_FRAME": str(folder / (variant + ".kfr"))},
+                                        capture_output=True, text=True)
+                if result.returncode:
+                    raise RuntimeError(f"{name}: {variant} capture failed (tick {tick})\n{result.stderr}")
+            for ext in (".kfr", ".png"):
+                compare(name, folder / ("original" + ext), folder / ("restored" + ext))
+            print(f"{name}: {path.name} tick {tick}, KFR and PNG match", flush=True)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("binary", type=Path)
+    parser.add_argument("--case", choices=CASES, action="append")
+    args = parser.parse_args()
+    run(args.binary.resolve(), list(dict.fromkeys(args.case or CASES)))

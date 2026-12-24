@@ -188,7 +188,7 @@ impl Editor {
         let mut target = None;
         let mut surface = None;
         let cursor = (g.mx, g.my);
-        let mut seen = [false; craft::MAX_PARTS];
+        let mut seen = vec![false; craft.logical_len()];
         for &v in report.instances() {
             let mirrored_host = seen[v.index] && craft.mirror_group(v.index);
             seen[v.index] = true;

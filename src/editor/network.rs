@@ -49,6 +49,29 @@ impl Setup {
         }
     }
 
+    fn select_recent(&mut self, older: bool) {
+        if !self.join || self.tickets.is_empty() {
+            return;
+        }
+        let len = self.tickets.len();
+        let current = self.remote.parse::<Ipv4Addr>().ok().and_then(|ip| {
+            self.tickets
+                .iter()
+                .position(|(address, _)| *address == SocketAddr::from((ip, PORT)))
+        });
+        // From a manually entered address, Previous starts at the most
+        // recent attempted host, Next at the oldest. Cycle without
+        // changing the LRU order or acquiring any ticket until Join.
+        let index = match (older, current) {
+            (true, Some(i)) => (i + len - 1) % len,
+            (false, Some(i)) => (i + 1) % len,
+            (true, None) => len - 1,
+            (false, None) => 0,
+        };
+        self.remote = self.tickets[index].0.ip().to_string();
+        self.error = None;
+    }
+
     fn connection(&mut self) -> Result<Connection, &'static str> {
         let text = if self.join { &self.remote } else { &self.local };
         let ip = text
@@ -109,7 +132,7 @@ impl Editor {
                 self.report.mass / 1000.
             ),
         );
-        let r = rect(34., g.h * 0.5 - 234., 384., 468.);
+        let r = rect(34., g.h * 0.5 - 254., 384., 508.);
         panel(g, r);
         let x = r.x + 20.;
         let y = r.y;
@@ -126,6 +149,20 @@ impl Editor {
         }
         key(g, pair(0., 56.), "HOST    H", !setup.join);
         key(g, pair(1., 56.), "JOIN    J", setup.join);
+        if setup.join {
+            if setup.tickets.is_empty() {
+                g.center(r.cx(), y + 214., 12., DIM, NORMAL, "No recent addresses");
+            } else {
+                for (i, older, label) in
+                    [(0., true, "PREVIOUS ADDRESS"), (1., false, "NEXT ADDRESS")]
+                {
+                    let button = rect(x + i * 176., y + 204., 168., 30.);
+                    if key(g, button, label, false) {
+                        setup.select_recent(older);
+                    }
+                }
+            }
+        }
         let address = if setup.join {
             &mut setup.remote
         } else {
@@ -217,18 +254,18 @@ impl Editor {
             "Share this address with the other pilots."
         };
         g.txt(x, y + 185., 13., WHITE, NORMAL, hint);
-        g.txt(x, y + 224., 12., STEEL, BOLD, "START YOUR SHIP");
-        if g.clicked(pair(0., 245.)) || g.hit(b'P') {
+        g.txt(x, y + 264., 12., STEEL, BOLD, "START YOUR SHIP");
+        if g.clicked(pair(0., 285.)) || g.hit(b'P') {
             setup.orbit = false;
         }
-        if g.clicked(pair(1., 245.)) || g.hit(b'I') {
+        if g.clicked(pair(1., 285.)) || g.hit(b'I') {
             setup.orbit = true;
         }
-        key(g, pair(0., 245.), "VALE PAD    P", !setup.orbit);
-        key(g, pair(1., 245.), "ORBIT    I", setup.orbit);
+        key(g, pair(0., 285.), "VALE PAD    P", !setup.orbit);
+        key(g, pair(1., 285.), "ORBIT    I", setup.orbit);
         g.txt(
             x,
-            y + 295.,
+            y + 335.,
             13.,
             WHITE,
             NORMAL,
@@ -240,7 +277,7 @@ impl Editor {
         );
         g.txt(
             x,
-            y + 329.,
+            y + 369.,
             13.,
             STEEL,
             NORMAL,
@@ -248,20 +285,20 @@ impl Editor {
         );
         g.txt(
             x,
-            y + 349.,
+            y + 389.,
             13.,
             STEEL,
             NORMAL,
             "Everyone must agree to speed up the clock.",
         );
         if let Some(message) = setup.error {
-            g.txt(x, y + 377., 13., AMBER, BOLD, message);
+            g.txt(x, y + 417., 13., AMBER, BOLD, message);
         }
-        if key(g, pair(0., 410.), "BACK    ESC", false) || g.hit(27) {
+        if key(g, pair(0., 450.), "BACK    ESC", false) || g.hit(27) {
             setup.open = false;
         } else if key(
             g,
-            pair(1., 410.),
+            pair(1., 450.),
             if setup.join {
                 "JOIN    ENTER"
             } else {
@@ -407,7 +444,8 @@ fn t10_lan_rejoin_after_trying_another_address() {
     }
     setup.remote = "127.0.0.2".into();
     assert!(setup.connection().unwrap().guest != first.guest);
-    setup.remote = "127.0.0.1".into();
+    setup.select_recent(true);
+    assert_eq!(setup.remote, "127.0.0.1");
     let mut guest = join(setup.connection().unwrap().guest.unwrap());
     pump(&mut host, &mut guest);
     assert_eq!(host.session().world().ships().count(), 2);
@@ -494,4 +532,101 @@ fn t10_lan_editing_the_suggested_host_disables_auto_refresh() {
     editor
         .network
         .refresh_suggestion(|| panic!("manual host selection must persist"));
+}
+
+#[test]
+fn t10_lan_recent_address_selection_does_not_reorder_until_join() {
+    let mut setup = Setup {
+        join: true,
+        local: "127.0.0.1".into(),
+        remote: "192.168.0.5".into(),
+        ..Setup::default()
+    };
+    setup.select_recent(true);
+    setup.select_recent(false);
+    assert_eq!(setup.remote, "192.168.0.5");
+    setup.remote = "127.0.0.2".into();
+    let first = setup.connection().unwrap();
+    setup.remote.clear();
+    setup.select_recent(false);
+    assert_eq!(setup.remote, "127.0.0.2");
+    setup.select_recent(true);
+    assert_eq!(setup.remote, "127.0.0.2");
+    for i in 3..=9 {
+        setup.remote = format!("127.0.0.{i}");
+        setup.connection().unwrap();
+    }
+    let before = setup.tickets.clone();
+    assert_eq!(before.len(), RECENT_HOSTS);
+    setup.remote.clear();
+    setup.select_recent(true);
+    assert_eq!(setup.remote, "127.0.0.9");
+    for i in (2..9).rev() {
+        setup.select_recent(true);
+        assert_eq!(setup.remote, format!("127.0.0.{i}"));
+    }
+    setup.select_recent(true);
+    assert_eq!(setup.remote, "127.0.0.9");
+    setup.select_recent(false);
+    assert_eq!(setup.remote, "127.0.0.2");
+    assert!(setup.tickets == before);
+    setup.join = false;
+    setup.select_recent(true);
+    assert_eq!(setup.local, "127.0.0.1");
+    assert!(setup.tickets == before);
+    setup.join = true;
+    let selected = setup.connection().unwrap();
+    assert!(selected.guest == first.guest);
+    assert_eq!(setup.tickets.last().unwrap().0, first.address);
+}
+
+#[test]
+fn t10_lan_recent_address_buttons_cancel_without_connecting() {
+    use crate::platform::{Frame, Input, measure, test_input};
+    let mut e = Editor::default();
+    e.network.open = true;
+    e.network.join = true;
+    e.network.local = "127.0.0.1".into();
+    e.network.remote = "127.0.0.2".into();
+    let first = e.network.connection().unwrap();
+    e.network.remote = "127.0.0.3".into();
+    e.network.connection().unwrap();
+    let before = e.network.tickets.clone();
+
+    let click = |e: &mut Editor, label: &str| {
+        let mut frame = Frame::default();
+        assert!(
+            e.draw(&mut Canvas::new(&mut frame, &test_input()), 0.)
+                .is_none()
+        );
+        let item = frame.texts.iter().find(|t| t.text == label).unwrap();
+        let input = Input {
+            mx: item.x + measure(&item.text, item.size, item.font) * 0.5,
+            my: item.y + item.size * 0.5,
+            pressed: true,
+            ..test_input()
+        };
+        assert!(
+            e.draw(&mut Canvas::new(&mut Frame::default(), &input), 0.)
+                .is_none()
+        );
+    };
+    click(&mut e, "PREVIOUS ADDRESS");
+    assert_eq!(e.network.remote, "127.0.0.2");
+    click(&mut e, "NEXT ADDRESS");
+    click(&mut e, "PREVIOUS ADDRESS");
+    click(&mut e, "BACK    ESC");
+    assert!(!e.network.open);
+    assert!(e.network.tickets == before);
+    assert_eq!(e.network.local, "127.0.0.1");
+    e.network.show();
+    let mut input = test_input();
+    input.hits[13] = 1;
+    let Some(Destination::Network(selected)) =
+        e.draw(&mut Canvas::new(&mut Frame::default(), &input), 0.)
+    else {
+        panic!("expected explicit Join")
+    };
+    assert_eq!(selected.address, first.address);
+    assert!(selected.guest == first.guest);
 }

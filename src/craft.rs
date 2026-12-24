@@ -35,12 +35,11 @@ use stock::{
 };
 
 pub const SYMMETRY: [u8; 6] = [1, 2, 3, 4, 6, 8];
-pub const MAX_PARTS: usize = 64;
 pub const RAIL_DEPTH: f32 = 0.34;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Piece {
-    // Nonzero only in the private clone during an assembly edit.
-    previous_slots: u64,
+    // Populated only on the private clone during an edit of a welded craft.
+    previous_slots: weld::CopySlots,
     part: Part,
     turn: u8,
     pose: Pose,
@@ -51,7 +50,7 @@ impl Piece {
     fn new(part: Part) -> Self {
         Self {
             part,
-            previous_slots: 0,
+            previous_slots: weld::CopySlots::default(),
             turn: 0,
             pose: Pose::default(),
             stage: None,
@@ -98,7 +97,7 @@ pub struct Craft {
     rings: Vec<Ring>,
     stage_count: u8,
     floating: Vec<Floating>,
-    welds: Vec<[u8; 2]>,
+    welds: Vec<[usize; 2]>,
 }
 impl Default for Craft {
     fn default() -> Self {
@@ -196,7 +195,7 @@ impl Report {
         if self.groups.is_empty() {
             return Err("The bay is empty");
         }
-        Ok(self.groups.iter().map(|g| g.stage).collect())
+        Ok(self.groups.iter().map(|g| g.stage.clone()).collect())
     }
     pub fn twr(&self) -> f64 {
         self.groups.last().map_or(0., |g| g.twr)

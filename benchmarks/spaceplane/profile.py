@@ -17,6 +17,50 @@ def run(*cmd, env):
     return p
 
 
+CPU_PAIRS = {(case, scope) for case in ("ascent", "ascent-map")
+             for scope in ("physics", "publish", "packet")} | {
+                 ("bay", "packet"), ("bay-wind", "packet"), ("rover", "physics")}
+END_CASES = {"ascent", "ascent-map", "rover"}
+SAMPLES = 360
+
+
+def cpu_rows(stdout):
+    """Return validated samples and canonical finite end records."""
+    samples, ends = [], {}
+    count = dict.fromkeys(CPU_PAIRS, 0)
+    for row in csv.reader(stdout.splitlines()):
+        if not row:
+            continue
+        if row[0] == "sample":
+            if len(row) != 6:
+                raise ValueError(f"Malformed CPU sample: {row}")
+            _, case, scope, i, c, w = row
+            key = (case, scope)
+            if key not in count:
+                raise ValueError(f"Unexpected CPU scope {case} {scope}")
+            i, c, w = map(int, (i, c, w))
+            if i != count[key] or i >= SAMPLES:
+                raise ValueError(f"{case} {scope}: expected sample {count[key]}, got {i}")
+            if min(c, w) < 0:
+                raise ValueError(f"{case} {scope} sample {i}: negative time")
+            count[key] += 1
+            samples.append((case, scope, i, c, w))
+        elif row[0] == "end":
+            if len(row) != 5 or row[1] not in END_CASES or row[1] in ends:
+                raise ValueError(f"Unexpected or duplicate end record: {row}")
+            if not all(math.isfinite(float(v)) for v in row[2:]):
+                raise ValueError(f"{row[1]}: nonfinite end record")
+            ends[row[1]] = row
+    for key, n in sorted(count.items()):
+        if n != SAMPLES:
+            raise ValueError(f"{' '.join(key)}: expected {SAMPLES} rows, got {n}")
+    if set(ends) != END_CASES:
+        raise ValueError(f"Missing end records: {END_CASES - ends.keys()}")
+    if ends["ascent"][2:] != ends["ascent-map"][2:]:
+        raise ValueError("Map changed the stock trajectory")
+    return samples, [ends[case] for case in ("ascent", "ascent-map", "rover")]
+
+
 def profile(args):
     env = {k:v for k,v in os.environ.items() if not k.startswith("ASTRAL_EXPLORERS_")}
     args.out.mkdir(parents=True, exist_ok=False)
@@ -29,21 +73,11 @@ def profile(args):
                ["cargo","run","--release","--frozen","--features","civilian-profile",
                 "--bin","astral-explorers","--"])
         p = run(*cmd,"--profile-civilian", env=env)
-        finish = []
-        count = {}
-        for row in csv.reader(p.stdout.splitlines()):
-            if row[:1] == ["end"]:
-                finish.append(row)
-            if row[:1] != ["sample"]:
-                continue
-            _,case,scope,i,c,w=row
-            assert int(i) == count.get((case,scope),0)
-            count[case,scope] = int(i)+1
-            add("CPU",case,scope,b,int(i),int(c),int(w))
-        assert len(count) == 9 and set(count.values()) == {360} and len(finish) == 3
-        states = {row[1]: row[2:] for row in finish}
-        assert states["ascent"] == states["ascent-map"], "map changed the stock trajectory"
-        assert ends is None or finish == ends, "CPU end states differ across blocks"
+        samples, finish = cpu_rows(p.stdout)
+        if ends is not None and finish != ends:
+            raise ValueError("CPU end states differ across blocks")
+        for case,scope,i,c,w in samples:
+            add("CPU",case,scope,b,i,c,w)
         ends = finish
     (args.out/"end-states.csv").write_text("\n".join(",".join(x) for x in ends)+"\n")
     if args.vulkan:

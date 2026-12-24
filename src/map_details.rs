@@ -21,13 +21,18 @@ pub(super) struct Id {
 pub(super) struct Pin {
     id: Id,
     bounds: Option<Rect>,
+    incoming: bool,
 }
 
 fn toggle(pins: &mut Vec<Pin>, id: Id) {
     if let Some(i) = pins.iter().position(|pin| pin.id == id) {
         pins.remove(i);
     } else {
-        pins.push(Pin { id, bounds: None });
+        pins.push(Pin {
+            id,
+            bounds: None,
+            incoming: false,
+        });
     }
 }
 
@@ -51,10 +56,33 @@ impl Id {
     pub fn crossing(path: Path, event: &map_track::Encounter) -> Self {
         Self {
             path,
-            body: event.body,
+            body: event.sample.body,
             patch: event.patch,
             kind: Kind::Crossing { from: event.from },
         }
+    }
+    /// The same crossing has one physical state but may have two display
+    /// positions. Keep a single marker wherever the two symbols would overlap.
+    pub fn marker_points(
+        self,
+        map: &Projection,
+        s: Sample,
+        visible: impl Fn(Vec3, Point) -> bool,
+    ) -> [Option<Point>; 2] {
+        let project = |s| {
+            let v = map.origin.position(s);
+            map.project(v).filter(|&p| visible(v, p))
+        };
+        let first = project(s);
+        let other = match self.kind {
+            Kind::Crossing { from } if map.origin.anchor(from) != map.origin.anchor(s.body) => {
+                project(Sample { body: from, ..s }).filter(|&p| {
+                    first.is_none_or(|q| distance_sq(p, q) >= (2. * CROSSING_RADIUS).powi(2))
+                })
+            }
+            _ => None,
+        };
+        [first, other]
     }
     pub fn color(self, origin: Body) -> Color {
         match self.kind {
@@ -175,11 +203,13 @@ impl Chart {
                 .find(|pin| {
                     (right && pin.bounds.is_some_and(|r| g.over(r)))
                         || (g.over(area)
-                            && pin
-                                .id
-                                .sample(self, f)
-                                .and_then(|s| map.project(map.origin.position(s)))
-                                .is_some_and(|p| distance_sq(p, (g.mx, g.my)) <= 100.))
+                            && pin.id.sample(self, f).is_some_and(|s| {
+                                pin.id
+                                    .marker_points(map, s, |_, _| true)
+                                    .into_iter()
+                                    .flatten()
+                                    .any(|p| distance_sq(p, (g.mx, g.my)) <= 100.)
+                            }))
                 })
                 .map(|pin| pin.id);
         }
@@ -196,48 +226,66 @@ impl Chart {
             }
         }
         let mut snap = None;
-        let mut draw = |id: Id, pinned: bool| -> Option<Rect> {
+        let screen = rect(0., 0., g.w, g.h);
+        let ship = map.project(map.origin.position(f.sample()));
+        let mut draw = |id: Id, pin: Option<&mut Pin>| -> Option<Rect> {
             let s = id.sample(self, f)?;
-            let p = map.project(map.origin.position(s))?;
             let hot = Some(id) == hover;
-            if !hot && !rect(0., 0., g.w, g.h).has(p.0, p.1) {
-                return None;
-            }
+            let points = id.marker_points(map, s, |_, p| match id.kind {
+                Kind::Crossing { .. } => area.has(p.0, p.1),
+                _ => hot || screen.has(p.0, p.1),
+            });
+            let mut incoming = pin.as_ref().is_some_and(|p| p.incoming);
+            let pinned = pin.is_some();
             if hot {
+                if let Some(p) = points[1] {
+                    let cursor = (g.mx, g.my);
+                    incoming =
+                        points[0].is_none_or(|q| distance_sq(cursor, p) < distance_sq(cursor, q));
+                    if let Some(pin) = pin {
+                        pin.incoming = incoming;
+                    }
+                }
                 snap = Some((s, id.path));
             }
+            let [first, other] = points;
+            let p = if incoming {
+                other.or(first)
+            } else {
+                first.or(other)
+            }?;
             let row = match id.kind {
                 Kind::Apsis(i) if hot && g.over(apsis_row(g.w, i)) => Some(apsis_row(g.w, i)),
                 _ => None,
             };
-            let near = map
-                .project(map.origin.position(f.sample()))
-                .is_some_and(|ship| distance_sq(ship, p) < 324.);
-            g.ring(
-                p.0,
-                p.1,
-                if near {
+            for point in points.into_iter().flatten() {
+                let radius = if ship.is_some_and(|ship| distance_sq(ship, point) < 324.) {
                     21.
                 } else if matches!(id.kind, Kind::Crossing { .. }) {
                     14.
                 } else {
                     10.
-                },
-                1.45,
-                if hot { WHITE } else { MUTED },
-            );
+                };
+                g.ring(
+                    point.0,
+                    point.1,
+                    radius,
+                    1.45,
+                    if hot { WHITE } else { MUTED },
+                );
+            }
             let r = place(&self.tags, area, p, row, matches!(id.kind, Kind::Point(_)));
             self.tags.reserve(r.inset(-4.));
             id.card(g, r, s, f.time, pinned, map.origin.body);
             Some(r)
         };
         for pin in &mut pins {
-            pin.bounds = draw(pin.id, true);
+            pin.bounds = draw(pin.id, Some(pin));
         }
         if let Some(id) = hover
             && !pins.iter().any(|pin| pin.id == id)
         {
-            draw(id, false);
+            draw(id, None);
         }
         if right && hover.is_some() {
             // This press belongs to the detail, not the camera or editor.
@@ -380,8 +428,7 @@ mod tests {
             .collect()
     }
 
-    #[test]
-    fn flyby_markers_identify_the_crossed_moon_and_keep_planned_picks() {
+    fn flyby() -> (Flight, Chart) {
         let mut f = Flight::try_new(&Craft::default()).unwrap();
         f.orbit_test();
         f.pos = Vec3::Y * 690_000.;
@@ -392,6 +439,65 @@ mod tests {
             prograde: 850.,
             ..Default::default()
         });
+        (f, chart)
+    }
+
+    #[test]
+    fn split_flyby_markers_share_one_event_on_both_sides_of_each_gap() {
+        let (f, mut chart) = flyby();
+        chart.focus_body(Body::Lune);
+        chart.camera.set_view(0., 0., 0.033);
+        let away = (0., 0.);
+        let area = rect(210., 105., 925., 500.);
+        for rotating in [false, true] {
+            chart.set_rotating_frame(rotating);
+            draw(&mut chart, &f, away, false);
+            let mut frame = Reference::new(&f, chart.focus);
+            if rotating {
+                frame.origin = frame.origin.rotating();
+            }
+            let map = chart.camera.view(area, chart.focus, frame, &f, &[], false);
+            let events: Vec<_> = chart.planner.track.encounters().take(2).collect();
+            assert_eq!(events.len(), 2);
+            for (event, title) in events.iter().zip(["ENCOUNTER", "ESCAPE"]) {
+                let id = Id::crossing(Path::Planned(1), event);
+                let track = &chart.planner.track;
+                let start = track.data.patches[event.patch].samples.start;
+                let a = map.project(track.points[start - 1]).unwrap();
+                let b = map.project(track.points[start]).unwrap();
+                let markers = id.marker_points(&map, event.sample, |_, _| true);
+                if rotating {
+                    assert_eq!(a, b);
+                    assert_eq!(markers, [Some(b), None]);
+                    continue;
+                }
+                assert_eq!(markers, [Some(b), Some(a)]);
+                assert_eq!(
+                    id.marker_points(&map, event.sample, |_, p| p != b),
+                    [None, Some(a)]
+                );
+                for p in [a, b] {
+                    let texts = draw(&mut chart, &f, p, false);
+                    assert!(
+                        texts.contains(&(title.into(), WHITE)),
+                        "{title} at {p:?} ({a:?} and {b:?})"
+                    );
+                    assert!(texts.contains(&("2229.559 km".into(), PLAN)));
+                }
+                draw(&mut chart, &f, a, true);
+                assert_eq!(chart.details.len(), 1);
+                assert!(chart.details[0].incoming);
+                let texts = draw(&mut chart, &f, b, false);
+                assert_eq!(texts.iter().filter(|(s, _)| s == title).count(), 1);
+                draw(&mut chart, &f, b, true);
+                assert!(chart.details.is_empty());
+            }
+        }
+    }
+
+    #[test]
+    fn flyby_markers_identify_the_crossed_moon_and_keep_planned_picks() {
+        let (f, mut chart) = flyby();
         chart.focus_body(Body::Vale);
         chart.camera.set_view(0., 0., 0.05);
         let mut out = Frame::default();
@@ -419,7 +525,7 @@ mod tests {
         let exit = crossings.next().unwrap();
         drop(crossings);
         for (event, title, color) in [(entry, "ENCOUNTER", PLAN), (exit, "ESCAPE", CHILD)] {
-            let point = map.project(event.crossing).unwrap();
+            let point = map.project(frame.position(event.sample)).unwrap();
             let texts = draw(&mut chart, &f, point, false);
             assert!(
                 texts.contains(&(title.into(), WHITE)),

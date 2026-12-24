@@ -57,37 +57,124 @@ fn at(a: f32, d: f32, r: f32) -> V {
     [s * r, -d, c * r]
 }
 
+// Both halves of a joint sample the same wrinkle at their common plane.
+// Carry it a short way into either shell, including its bands, clamps and
+// pipework. The deformation dies off before the next socket. A cut and a
+// custom offset must never sprout a connection to an unrelated neighbour.
+#[derive(Clone, Copy)]
+struct Collar {
+    inv_radius: f32,
+    phase: (f32, f32),
+    strength: f32,
+}
+
+impl Collar {
+    fn joint(instances: &[Instance], folds: &[PartCrush], lower: usize) -> Option<Self> {
+        if lower == 0 || lower >= instances.len() || folds.is_empty() {
+            return None;
+        }
+        let (a, b) = (instances[lower - 1], instances[lower]);
+        let (p, q) = (folds[lower - 1], folds[lower]);
+        if a.column != b.column
+            || p.section != ShellSection::Whole
+            || q.section != ShellSection::Whole
+        {
+            return None;
+        }
+        let (s, t) = (a.part.spec(), b.part.spec());
+        let amount = |fold: PartCrush, profile: Profile| {
+            if matches!(profile, Profile::Tank { .. }) {
+                fold.axial
+            } else {
+                0.
+            }
+        };
+        let crush = amount(p, s.profile).max(amount(q, t.profile));
+        if crush == 0. || !s.model.is_empty() || !t.model.is_empty() || a.floating || b.floating {
+            return None;
+        }
+        let (above, below) = (a.transform(), b.transform());
+        let close = |v: V| v.iter().all(|x| x.abs() < 1e-4);
+        if !close(sub(above.point([0., -s.height, 0.]), below.point([0.; 3])))
+            || !close(sub(
+                above.direction([1., 0., 0.]),
+                below.direction([1., 0., 0.]),
+            ))
+            || !close(sub(
+                above.direction([0., 1., 0.]),
+                below.direction([0., 1., 0.]),
+            ))
+        {
+            return None;
+        }
+        let radius = s.width.min(t.width) * 0.5;
+        Some(Self {
+            inv_radius: radius.recip(),
+            phase: (2.399963 * b.index as f32).sin_cos(),
+            strength: (crush / radius).min(1.),
+        })
+    }
+
+    fn press(self, v: &mut Vertex, distance: f32, reach: f32) {
+        if distance.abs() >= reach || v.part & (SOLE | STRUT | imported::TEXTURED) != 0 {
+            return;
+        }
+        let [x, _, z] = v.pos;
+        let u = x * self.inv_radius;
+        let w = z * self.inv_radius;
+        let r2 = u * u + w * w;
+        if r2 > 1.44 {
+            return;
+        }
+        let (s, c) = self.phase;
+        // Low angular harmonics keep the same profile regardless of radial
+        // tessellation. Fade the displacement smoothly along the surface.
+        let lobe = c * (u * u - w * w) + s * (2. * u * w);
+        let fold = (u * (3. * w * w - u * u) * s + w * (w * w - 3. * u * u) * c).abs();
+        let t = (distance / reach).abs();
+        let radial = ((1.44 - r2) / 0.29).min(1.);
+        let k = self.strength * radial * (1. - t * t * (3. - 2. * t));
+        let crease = (0.32 + 0.39 * lobe + 0.5 * fold).clamp(0., 1.);
+        let pinch = 1. - 0.125 * crease * k;
+        v.pos[0] *= pinch;
+        v.pos[2] *= pinch;
+        v.pos[1] += k * (0.045 * lobe + 0.06 * (c * u - s * w));
+        v.color = crate::draw::mix(v.color, 0x342c29ff, k * (0.12 + 0.56 * crease));
+    }
+}
+
 // A folded shell and its service lines share these stations. Only the
 // inside of the collision envelope wrinkles. Keep both collars circular.
 struct Buckle {
     start: (f32, f32),
     end: (f32, f32),
-    layers: usize,
     depth: f32,
+    phase: f32,
 }
 
 impl Buckle {
+    const LAYERS: usize = 6;
     fn column(&self, a: f32) -> [V; 7] {
         let (top, r) = self.start;
         let (bottom, s) = self.end;
         let mut out = [[0.; 3]; 7];
         out[0] = at(a, top, r);
-        out[self.layers] = at(a, bottom, s);
-        let pitch = (bottom - top) / self.layers as f32;
+        out[Self::LAYERS] = at(a, bottom, s);
+        let pitch = (bottom - top) / Self::LAYERS as f32;
         // Alternate the direction of collapse. Lateral dents on each
         // ridge interrupt the deep, oblique valleys between ridges.
         let (x, z) = a.sin_cos();
-        let phase = 2.7 * s;
+        let phase = self.phase;
         let (bias, bend) = (a + phase).sin_cos();
-        for (j, point) in out.iter_mut().enumerate().take(self.layers).skip(1) {
+        for (j, point) in out.iter_mut().enumerate().take(Self::LAYERS).skip(1) {
             let n = j as f32;
-            let t = n / self.layers as f32;
-            let (wave, lobe) = (3. * a + phase + n * 2.27 + 0.75 * bias).sin_cos();
+            let t = n / Self::LAYERS as f32;
+            let (wave, lobe) = (3. * a + phase + n * 0.73 + 0.75 * bias).sin_cos();
             let (crease, flank) = (7. * a - phase - n * 1.79).sin_cos();
-            let slide = 0.22 * wave + 0.14 * crease + 1.8 * bend * t * (1. - t);
+            let slide = 0.29 * wave + 0.13 * crease + 2.05 * bend * t * (1. - t);
             let d = top + pitch * (n + slide);
-            let valley = if j % 2 == 1 { 0.53 } else { 0.08 };
-            let pinch = (valley + 0.42 * lobe + 0.21 * flank + 0.13 * bias).clamp(0., 1.);
+            let valley = if j % 2 == 1 { 0.69 } else { 0.05 };
+            let pinch = (valley + 0.25 * lobe + 0.16 * flank + 0.13 * bias).clamp(0., 1.);
             let envelope = r + (s - r) * ((d - top) / (bottom - top));
             let radius = envelope * (1. - self.depth * pinch);
             *point = [x * radius, -d, z * radius];
@@ -275,7 +362,7 @@ impl Builder<'_> {
                 (depth, lip * 0.92, IRON),
                 (depth, lip, INK),
             ]);
-            self.folds((depth, lip), (end, outer - inset), depth, HULL, IRON);
+            self.folds((depth, lip), (end, outer - inset), depth, HULL, IRON, 1.17);
         }
         let cockpit = cockpit && seam <= 1.31;
         // Cut the opening before drawing the cockpit. The window and
@@ -412,20 +499,21 @@ impl Builder<'_> {
         crush: f32,
         shell: u32,
         ridge: u32,
+        phase: f32,
     ) -> Buckle {
         let severity = crush / end.1;
         let skin = Buckle {
             start,
             end,
-            layers: (1. + (2.4 * severity).floor()).min(3.) as usize * 2,
-            depth: (severity * 1.05).min(0.4),
+            depth: (severity * 0.60).min(0.225),
+            phase,
         };
         let mut left = skin.column(0.);
         for k in 1..=self.sides {
             let right = skin.column(TAU * k as f32 / self.sides as f32);
-            for j in 0..skin.layers {
+            for j in 0..Buckle::LAYERS {
                 let relief =
-                    (right[j][1] - right[j + 1][1]) * skin.layers as f32 / (end.0 - start.0);
+                    (right[j][1] - right[j + 1][1]) * Buckle::LAYERS as f32 / (end.0 - start.0);
                 let shadow = (1.2 - relief).clamp(0., 1.) * skin.depth;
                 let tint = crate::draw::mix(if j % 2 == 0 { shell } else { STEEL }, ridge, shadow);
                 self.face([left[j], left[j + 1], right[j + 1], right[j]], tint);
@@ -497,10 +585,10 @@ impl Builder<'_> {
         let mut path = [[0.; 3]; 9];
         let offset = at(a, 0., 0.04);
         path[0] = top;
-        for (j, point) in skin.column(a).into_iter().take(skin.layers + 1).enumerate() {
+        for (j, point) in skin.column(a).into_iter().enumerate() {
             path[j + 1] = add(point, offset);
         }
-        let last = skin.layers + 2;
+        let last = Buckle::LAYERS + 2;
         path[last] = bottom;
         let u = at(a + FRAC_PI_2, 0., 1.);
         for j in 0..=last {
@@ -616,7 +704,7 @@ impl Builder<'_> {
         ]);
     }
 
-    fn tank(&mut self, r: f32, h: f32, banded: bool, fold: PartCrush) {
+    fn tank(&mut self, r: f32, h: f32, banded: bool, fold: PartCrush, phase: f32) {
         let crush = fold.axial;
         let inset = fold.radial();
         self.origin = [fold.inset[0], 0., fold.inset[1]];
@@ -641,9 +729,11 @@ impl Builder<'_> {
             (3.45, 0.56, 0.61, 1.31, 0.62)
         };
         let k = (h / height).min(1.);
-        let shoulder = k * collar;
-        let foot = h - k * base;
-        let plain = foot - (crush * 1.8).min((foot - shoulder - 0.095 * k) * 0.78);
+        let crushed = (crush / r).min(1.);
+        let shoulder = k * (collar - (collar - 0.35) * crushed);
+        let foot = h - k * (base - (base - 0.405) * crushed);
+        let plain =
+            foot - (crush * 1.8).min((foot - shoulder - 0.095 * k) * (0.78 + 0.12 * crushed));
         self.lathe(&[
             (0., 0., IRON),
             (0., r - 0.07, STEEL),
@@ -664,7 +754,8 @@ impl Builder<'_> {
         } else {
             self.band(shoulder + 0.095 * k, plain, r, HULL);
         }
-        let skin = (plain < foot).then(|| self.folds((plain, r), (foot, r), crush, PANEL, IRON));
+        let skin =
+            (plain < foot).then(|| self.folds((plain, r), (foot, r), crush, HULL, IRON, phase));
         self.lathe(&[
             (foot, r, if banded { PANEL } else { INK }),
             (h - 0.34 * k, r, PANEL),
@@ -685,7 +776,7 @@ impl Builder<'_> {
             self.block(a, h - 0.135 * k, r, [0.10, 0.16 * k, 0.05], STEEL);
         }
         for d in [shoulder + 0.30 * k, plain - 0.22 * k] {
-            if inset <= 0. {
+            if inset <= 0. && d > shoulder && d + 0.025 * k < plain {
                 self.band(d, d + 0.025 * k, r + 0.005, STEEL);
             }
         }
@@ -696,7 +787,9 @@ impl Builder<'_> {
             if !hit(a + 0.61) {
                 for j in 0..4 {
                     let d = plain - (0.65 - j as f32 * 0.085) * k;
-                    self.paint(a + 0.61, r + 0.01, d, d + 0.042 * k, 0.23, IRON);
+                    if d > shoulder {
+                        self.paint(a + 0.61, r + 0.01, d, d + 0.042 * k, 0.23, IRON);
+                    }
                 }
             }
             let a = a - 0.96;
@@ -1060,7 +1153,14 @@ impl Builder<'_> {
             (0.42 * h, r * 0.57, IRON),
         ]);
         if crush > 0. {
-            self.folds((0.42 * h, r * 0.57), (0.95 * h, r), crush, IRON, STEEL);
+            self.folds(
+                (0.42 * h, r * 0.57),
+                (0.95 * h, r),
+                crush,
+                IRON,
+                STEEL,
+                2.7 * r,
+            );
         } else {
             self.lathe(&[
                 (0.42 * h, r * 0.57, IRON),
@@ -1463,7 +1563,9 @@ fn generate(
             Profile::Engine { .. } => b.shroud(r, h),
             Profile::Pod => b.capsule(cockpit == Some(slot), fold),
             Profile::Legs => b.legs(deployed, destroyed),
-            Profile::Tank { banded } => b.tank(r, rim, banded, fold),
+            Profile::Tank { banded } => {
+                b.tank(r, rim, banded, fold, 2.399963 * instance.index as f32)
+            }
             Profile::Separator => b.stack_decoupler(r, h),
             Profile::Adapter { top_width } => b.adapter(top_width * 0.5, r, h, fold.section),
             Profile::Rail if spec.ejection_energy > 0. => {
@@ -1626,6 +1728,21 @@ fn generate(
                 }
             }
         }
+        if !plume && !folds.is_empty() {
+            let base = if matches!(spec.profile, Profile::Pod) {
+                h
+            } else {
+                rim
+            };
+            let reach = (0.40 * base).min(0.46);
+            for (lower, d) in [(slot, 0.), (slot + 1, base)] {
+                if let Some(seam) = Collar::joint(instances, folds, lower) {
+                    for vertex in &mut out.vertices[start..] {
+                        seam.press(vertex, -vertex.pos[1] - d, reach);
+                    }
+                }
+            }
+        }
         let transform = instance.transform();
         if destroyed && let Some(scale) = spec.failed_rail_scale() {
             // Local Z spans the mounting gap, even on a rotated rail.
@@ -1671,7 +1788,14 @@ mod tests {
 
     #[test]
     fn short_tanks_keep_trim_between_their_sockets() {
-        for (banded, axial) in [(false, 0.), (true, 0.), (false, 0.95), (true, 1.65)] {
+        for (banded, height, axial) in [
+            (false, 2., 0.),
+            (true, 2., 0.),
+            (false, 2., 0.95),
+            (true, 2., 1.65),
+            (false, 1.075, 2.375),
+            (true, 1.675, 4.125),
+        ] {
             let mut mesh = Mesh::default();
             Builder {
                 out: &mut mesh,
@@ -1681,12 +1805,13 @@ mod tests {
             }
             .tank(
                 1.,
-                2.,
+                height,
                 banded,
                 PartCrush {
                     axial,
                     ..PartCrush::default()
                 },
+                0.,
             );
             assert!(!mesh.indices.is_empty());
             assert!(
@@ -1695,7 +1820,7 @@ mod tests {
                     .all(|&i| (i as usize) < mesh.vertices.len())
             );
             for v in mesh.vertices {
-                assert!((-2.0..=0.).contains(&v.pos[1]));
+                assert!((-height..=0.).contains(&v.pos[1]));
                 assert!(v.normal.into_iter().all(f32::is_finite));
             }
         }

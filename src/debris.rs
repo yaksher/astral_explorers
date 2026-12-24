@@ -40,9 +40,7 @@ reuse_clone!(Frame {
 
 fn inventory(feed: &ReleasedFeed) -> Stage {
     let mut stage = Stage::new(false, false);
-    for (slot, kg) in stage.loads.iter_mut().zip(feed.masses()) {
-        *slot = kg;
-    }
+    stage.loads.extend(feed.masses());
     stage
 }
 
@@ -149,7 +147,7 @@ struct Parent<'a> {
 impl Debris {
     // Mask bits refer to the physical slots *before* the cut. A logical
     // part index alone would merge copies on different radial columns.
-    fn split(f: &Flight, mut before: Properties, mask: u64, shared: u64) -> Self {
+    fn split(f: &Flight, mut before: Properties, mask: &Slots, shared: &Slots) -> Self {
         let row = f.physical_row();
         let (parent, center) = f.geometry(before);
         let (instances, source) = if f.status == Status::Pad {
@@ -187,33 +185,29 @@ impl Debris {
     /// Build one intact, unfired assembly in a free inertial pose.
     pub(super) fn unfired(f: &Flight, basis: rotation::Basis) -> Self {
         debug_assert_eq!(f.status, Status::Pad);
-        let mask = u64::MAX >> (MAX_PARTS - f.layout.instances().len());
-        let mut piece = Self::split(f, f.airframe.properties(&f.stages), mask, 0);
+        let mask = Slots::all(f.layout.instances().len());
+        let mut piece = Self::split(f, f.airframe.properties(&f.stages), &mask, &Slots::new());
         piece.attitude.basis = basis;
         piece.attitude.momentum = Vec3::ZERO;
         debug_assert_eq!(piece.feed.thrust, 0.);
         piece
     }
 
-    fn assemble(p: &Parent<'_>, mask: u64, feed: ReleasedFeed, shared: u64) -> Self {
-        let count = mask.count_ones() as usize;
+    fn assemble(p: &Parent<'_>, mask: &Slots, feed: ReleasedFeed, shared: &Slots) -> Self {
+        let count = mask.len();
         let mut instances = Vec::with_capacity(count);
         let mut loss = Vec::with_capacity(count);
         let mut pending = Vec::with_capacity(if count > 1 { count } else { 0 });
-        let mut slots = mask;
-        while slots != 0 {
-            let i = slots.trailing_zeros() as usize;
-            slots &= slots - 1;
+        for i in mask.iter() {
             if count > 1 {
                 pending.push(p.pending[i]);
             }
             loss.push(p.loss[p.hull.id(i)]);
             instances.push(p.instances[i]);
         }
-        let mut columns = 0_u64;
+        let mut columns = Slots::new();
         for v in instances.iter_mut().rev() {
-            v.exposed = columns & (1 << v.column) == 0;
-            columns |= 1 << v.column;
+            v.exposed = columns.insert(v.column);
         }
         let mut airframe = Airframe::fragment(&instances);
         let mut hull = Hull::new(&instances);
@@ -235,7 +229,7 @@ impl Debris {
         let changed = if let Some(f) = &frame {
             hull.deform(f.structure.poses())
         } else {
-            hull.deform(&[p.structure.poses()[p.hull.id(mask.trailing_zeros() as usize)]])
+            hull.deform(&[p.structure.poses()[p.hull.id(mask.first().unwrap())]])
         };
         if changed {
             hull.update_sites(&mut airframe, 0);
@@ -389,13 +383,13 @@ impl Debris {
             pos: self.pos,
             vel: self.vel,
         };
-        let mut keep = u64::MAX >> (MAX_PARTS - self.instances.len());
+        let mut keep = Slots::all(self.instances.len());
         let mut retained = Momentum::default();
         let inventory = inventory(&self.feed);
         others.reserve(cuts.components().len());
-        for &mask in cuts.components() {
-            keep &= !mask;
-            let mut piece = Self::assemble(&p, mask, self.feed.subset(mask), cuts.shared);
+        for mask in cuts.components() {
+            keep -= mask;
+            let mut piece = Self::assemble(&p, mask, self.feed.subset(mask), &cuts.shared);
             let extra = frame
                 .structure
                 .carried(0, &inventory.loads, p.props.center, mask);
@@ -404,8 +398,8 @@ impl Debris {
             retained.angular = retained.angular - extra.angular;
             others.push(piece);
         }
-        keep |= cuts.shared;
-        let mut survivor = Self::assemble(&p, keep, self.feed.subset(keep), 0);
+        keep |= &cuts.shared;
+        let mut survivor = Self::assemble(&p, &keep, self.feed.subset(&keep), &Slots::new());
         survivor.born_at = self.born_at;
         survivor.feedback = std::mem::take(&mut self.feedback);
         survivor.receive(p.props.center, retained);
@@ -439,7 +433,7 @@ impl Debris {
     pub fn part_heat(&self, slot: usize) -> Option<PartHeat> {
         self.thermal.part(Some(0), slot)
     }
-    pub(super) fn pulse_work(&mut self, source: &mut [Loads; MAX_PARTS]) -> Option<f64> {
+    pub(super) fn pulse_work(&mut self, source: &mut [Loads]) -> Option<f64> {
         let Some(frame) = self.frame.as_deref_mut() else {
             return Some(0.);
         };
@@ -458,7 +452,7 @@ impl Debris {
             .map_or(0., |f| f.pending.iter().map(|p| p.joules).sum())
     }
     pub fn stress(&self) -> Option<Stress> {
-        self.frame.as_ref().map(|f| f.stress)
+        self.frame.as_ref().map(|f| f.stress.clone())
     }
     pub fn attachment_loads(&self) -> impl Iterator<Item = AttachmentLoad> + '_ {
         self.frame.iter().flat_map(|f| f.structure.reactions(0))
@@ -634,7 +628,7 @@ impl Debris {
         }
     }
 
-    fn record_failures(&mut self, time: f64, state: State, burned: u64) {
+    fn record_failures(&mut self, time: f64, state: State, burned: &Slots) {
         feedback::Assembly {
             hull: &self.hull,
             props: self.props,
@@ -649,7 +643,7 @@ impl Debris {
     }
 
     fn apply_wear(&mut self, time: f64, state: State) {
-        self.record_failures(time, state, 0);
+        self.record_failures(time, state, &Slots::new());
         self.hull.apply_wear(&self.loss, &self.crush);
         if !self.hull.folds().is_empty() {
             if let Some(f) = &self.frame {
@@ -752,9 +746,9 @@ impl Debris {
                     r: self.pos,
                     v: self.vel,
                 },
-                burned,
+                &burned,
             );
-            self.feed.isolate(burned);
+            self.feed.isolate(&burned);
             self.refresh_engines();
         }
     }
@@ -947,7 +941,7 @@ impl Debris {
             // Compute loads at the same mass and pose used by the bulk
             // step. A fracture may shorten it before any charge is spent.
             let mut changed = false;
-            let mut seized = 0;
+            let mut seized = Slots::new();
             if dt > 0.
                 && let Some(frame) = &mut self.frame
                 && (transient
@@ -1039,8 +1033,8 @@ impl Debris {
                 self.props = after;
             }
             if burned != 0 {
-                self.record_failures(arc.time, arc.world(), burned);
-                self.feed.isolate(burned);
+                self.record_failures(arc.time, arc.world(), &burned);
+                self.feed.isolate(&burned);
                 replan = true;
             }
             if changed
@@ -1051,7 +1045,7 @@ impl Debris {
                 self.hull.update_sites(&mut self.airframe, 0);
                 self.props = self.airframe.moments(0, self.feed.masses());
                 if force > 0. && !replan && seized == 0 {
-                    let mut outputs = [0.; MAX_PARTS];
+                    let mut outputs = crate::scratch::Scratch::new(self.instances.len(), 0.);
                     for (i, v) in outputs[..self.instances.len()].iter_mut().enumerate() {
                         *v = self.feed.output(i);
                     }
@@ -1059,7 +1053,7 @@ impl Debris {
                 }
             }
             if seized != 0 {
-                self.feed.seize(seized);
+                self.feed.seize(&seized);
             }
             // A detached solid or open valve travels through its own air
             // column. Re-evaluate after the accepted step, never a trial.
@@ -1162,10 +1156,10 @@ impl Debris {
             arc.time,
             self.props.center,
         );
+        let folded = change.is_some();
         if let Some(ruptured) = change {
             self.feed.crush(ruptured);
         }
-        let folded = change.is_some();
         let Some((patch, hit)) = contact else {
             if folded {
                 self.apply_wear(arc.time, arc.world());
@@ -1218,8 +1212,8 @@ impl Debris {
                 self.thermal
                     .evolve(0, self.feed.masses(), density, &[], target - self.time);
             if burned != 0 {
-                self.record_failures(target, world, burned);
-                self.feed.isolate(burned);
+                self.record_failures(target, world, &burned);
+                self.feed.isolate(&burned);
                 self.refresh_engines();
             }
         }
@@ -1268,8 +1262,8 @@ impl Flight {
         let mut piece = Debris::split(
             self,
             self.airframe.properties(&self.stages),
-            u64::MAX >> (MAX_PARTS - count),
-            0,
+            &Slots::all(count),
+            &Slots::new(),
         );
         piece.pos = self.pos;
         piece.vel = self.vel;
@@ -1345,8 +1339,8 @@ impl Flight {
         self.cut_energy += cuts.energy;
         self.debris.reserve(cuts.components().len());
         let mut retained = Momentum::default();
-        for &mask in cuts.components() {
-            let mut piece = Debris::split(self, before, mask, cuts.shared);
+        for mask in cuts.components() {
+            let mut piece = Debris::split(self, before, mask, &cuts.shared);
             if self.structure.vibrating() && !self.grounded() {
                 let row = self.stages.len() - 1;
                 let extra =
@@ -1366,8 +1360,8 @@ impl Flight {
 
 #[cfg(test)]
 pub(super) fn release_whole(f: &Flight) -> Debris {
-    let mask = (1 << f.layout.instances().len()) - 1;
-    Debris::split(f, f.airframe.properties(&f.stages), mask, 0)
+    let mask = Slots::all(f.layout.instances().len());
+    Debris::split(f, f.airframe.properties(&f.stages), &mask, &Slots::new())
 }
 
 #[test]

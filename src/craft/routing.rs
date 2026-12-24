@@ -1,10 +1,10 @@
 //! The pad ordinal identifies one physical part for the entire flight.
 //! A cut filters those ordinals without ever copying fuel between tanks.
 use super::{config::MIX, *};
-use crate::flight::Vec3;
+use crate::{flight::Vec3, scratch::Scratch};
 
 const EMPTY: f64 = 1e-8;
-type Tanks = [[f64; 3]; MAX_PARTS];
+type Tanks = Vec<[f64; 3]>;
 
 pub(crate) fn combustible([liquid, oxidizer, solid]: [f64; 3]) -> f64 {
     solid + (liquid / MIX[0]).min(oxidizer / MIX[1])
@@ -209,7 +209,7 @@ impl Default for Routing {
         Self {
             sites: Vec::new(),
             pressure_atm: 0.,
-            tanks: [[0.; 3]; MAX_PARTS],
+            tanks: Vec::new(),
         }
     }
 }
@@ -254,8 +254,8 @@ impl Circuit {
 /// A burn is valid only until the first source changes. Never debit trial
 /// steps taken by the trajectory or impact solver.
 pub(crate) struct Pulse {
-    rates: Tanks,
-    pub outputs: [f64; MAX_PARTS],
+    rates: Scratch<[f64; 3]>,
+    pub outputs: Scratch<f64>,
     pub thrust: f64,
     pub flow: f64,
     pub axis: Vec3,
@@ -264,7 +264,7 @@ pub(crate) struct Pulse {
 }
 impl Pulse {
     fn debit(&self, tanks: &mut Tanks, dt: f64) {
-        for (tank, rates) in tanks.iter_mut().zip(&self.rates) {
+        for (tank, rates) in tanks.iter_mut().zip(self.rates.iter()) {
             draw(tank, rates, dt);
         }
     }
@@ -333,8 +333,8 @@ fn circuits(
     count: usize,
     network: impl Fn(usize) -> usize,
     paths: impl Iterator<Item = (usize, usize)>,
-) -> [usize; MAX_PARTS] {
-    let mut groups: [usize; MAX_PARTS] = std::array::from_fn(|i| i);
+) -> Vec<usize> {
+    let mut groups: Vec<_> = (0..count).collect();
     for (a, b) in paths {
         if network(a) != network(b) {
             continue;
@@ -342,7 +342,7 @@ fn circuits(
         let x = groups[a];
         let y = groups[b];
         if x != y {
-            for group in &mut groups[..count] {
+            for group in &mut groups {
                 if *group == y {
                     *group = x;
                 }
@@ -362,11 +362,10 @@ impl ReleasedFeed {
         line.site.divide(&mut line.tank);
     }
 
-    pub fn subset(&self, mut slots: u64) -> Self {
-        let mut lines = Vec::with_capacity(slots.count_ones() as usize);
-        while slots != 0 {
-            lines.push(self.lines[slots.trailing_zeros() as usize]);
-            slots &= slots - 1;
+    pub fn subset(&self, slots: &Slots) -> Self {
+        let mut lines = Vec::with_capacity(slots.len());
+        for slot in slots.iter() {
+            lines.push(self.lines[slot]);
         }
         Self {
             lines,
@@ -384,29 +383,24 @@ impl ReleasedFeed {
         }
     }
 
-    pub fn seize(&mut self, mut ids: u64) {
-        while ids != 0 {
-            let site = &mut self.lines[ids.trailing_zeros() as usize].site;
+    pub fn seize(&mut self, ids: &Slots) {
+        for id in ids.iter() {
+            let site = &mut self.lines[id].site;
             if !site.solid {
                 site.thrust = 0.;
             }
-            ids &= ids - 1;
         }
     }
 
-    pub fn isolate(&mut self, mut ids: u64) {
-        while ids != 0 {
-            self.lines[ids.trailing_zeros() as usize]
-                .site
-                .isolate(false);
-            ids &= ids - 1;
+    pub fn isolate(&mut self, ids: &Slots) {
+        for id in ids.iter() {
+            self.lines[id].site.isolate(false);
         }
     }
 
-    pub fn crush(&mut self, mut ids: u64) {
-        while ids != 0 {
-            self.lines[ids.trailing_zeros() as usize].site.crush();
-            ids &= ids - 1;
+    pub fn crush(&mut self, ids: Slots) {
+        for id in ids.iter() {
+            self.lines[id].site.crush();
         }
     }
 
@@ -432,7 +426,7 @@ impl ReleasedFeed {
         drain(&mut line.tank, fraction, line.site.dry)
     }
 
-    pub fn plan(&mut self, damage: &[u8]) -> [f64; MAX_PARTS] {
+    pub fn plan(&mut self, damage: &[u8]) -> Scratch<f64> {
         debug_assert_eq!(damage.len(), self.lines.len());
         for (line, &loss) in self.lines.iter_mut().zip(damage) {
             line.site.damage(loss);
@@ -501,7 +495,11 @@ impl Routing {
     }
 
     pub(super) fn new(c: &Craft, geometry: &[Instance], cut: &[usize], event: &[usize]) -> Self {
-        let mut routes = Self::default();
+        let mut routes = Self {
+            tanks: vec![[0.; 3]; geometry.len()],
+            sites: Vec::with_capacity(geometry.len()),
+            ..Self::default()
+        };
         // Stack decouplers separate feed networks. Every closed radial
         // decoupler gives its own *physical* side column a private network.
         let mut networks = Vec::with_capacity(geometry.len());
@@ -566,9 +564,9 @@ impl Routing {
 
     /// Leave inventories indexed by their original pad IDs. A severed
     /// branch can never become available again, even on a later ignition.
-    pub(crate) fn detach(&mut self, lost: u64) {
+    pub(crate) fn detach(&mut self, lost: &Slots) {
         for (id, site) in self.sites.iter_mut().enumerate() {
-            if lost & (1 << id) != 0 {
+            if lost.contains(id) {
                 site.cut = usize::MAX;
             }
         }
@@ -586,29 +584,26 @@ impl Routing {
 
     /// A buckled liquid-engine feed jams shut. A lit solid has no
     /// corresponding valve and keeps its remaining charge and thrust.
-    pub(crate) fn seize(&mut self, mut ids: u64) {
-        while ids != 0 {
-            let site = &mut self.sites[ids.trailing_zeros() as usize];
+    pub(crate) fn seize(&mut self, ids: &Slots) {
+        for id in ids.iter() {
+            let site = &mut self.sites[id];
             if !site.solid {
                 site.thrust = 0.;
             }
-            ids &= ids - 1;
         }
     }
 
     /// Disable a burned motor or close a tank's outlet immediately. Any
     /// remaining charge belongs solely to its rupture until drained.
-    pub(crate) fn isolate(&mut self, mut ids: u64) {
-        while ids != 0 {
-            self.sites[ids.trailing_zeros() as usize].isolate(false);
-            ids &= ids - 1;
+    pub(crate) fn isolate(&mut self, ids: &Slots) {
+        for id in ids.iter() {
+            self.sites[id].isolate(false);
         }
     }
 
-    pub(crate) fn crush(&mut self, mut ids: u64) {
-        while ids != 0 {
-            self.sites[ids.trailing_zeros() as usize].crush();
-            ids &= ids - 1;
+    pub(crate) fn crush(&mut self, ids: Slots) {
+        for id in ids.iter() {
+            self.sites[id].crush();
         }
     }
 
@@ -680,10 +675,10 @@ impl Routing {
     /// Capture the engine commands before the next row ignites or the
     /// pilot throttle changes. Each result has its own supplies even
     /// where a severed crossfeed used to connect them.
-    pub(crate) fn release(&self, row: usize, slots: u64, valves: Valves<'_>) -> ReleasedFeed {
-        let mut lines = Vec::with_capacity(slots.count_ones() as usize);
+    pub(crate) fn release(&self, row: usize, slots: &Slots, valves: Valves<'_>) -> ReleasedFeed {
+        let mut lines = Vec::with_capacity(slots.len());
         for (slot, (id, site)) in self.connected(row).enumerate() {
-            if slots & (1 << slot) == 0 {
+            if !slots.contains(slot) {
                 continue;
             }
             let mut site = *site;
@@ -701,7 +696,7 @@ impl Routing {
                 output: 0.,
             });
         }
-        debug_assert_eq!(lines.len(), slots.count_ones() as usize);
+        debug_assert_eq!(lines.len(), slots.len());
         ReleasedFeed {
             lines,
             pressure_atm: self.pressure_atm,
@@ -717,9 +712,15 @@ impl Routing {
     }
 
     fn supply<'a>(
-        connected: impl Iterator<Item = (usize, &'a Site, &'a [f64; 3])>,
-    ) -> [Circuit; MAX_PARTS] {
-        let mut circuits = [Circuit::default(); MAX_PARTS];
+        connected: impl Iterator<Item = (usize, &'a Site, &'a [f64; 3])> + Clone,
+    ) -> Scratch<Circuit> {
+        // A stage or detached feed may still reference sparse pad network IDs.
+        let count = connected
+            .clone()
+            .map(|(_, p, _)| p.network + 1)
+            .max()
+            .unwrap_or(0);
+        let mut circuits = Scratch::new(count, Circuit::default());
         for (_, p, tank) in connected {
             if !p.open() {
                 continue;
@@ -778,9 +779,16 @@ impl Routing {
         connected: impl Iterator<Item = (usize, &'a Site, &'a [f64; 3])> + Clone,
     ) -> Pulse {
         let mut circuits = Self::supply(connected.clone());
+        // Rates debit original inventories, outputs use compact stage order.
+        let mut inventory = 0;
+        let mut count = 0;
+        for (id, _, _) in connected.clone() {
+            inventory = inventory.max(id + 1);
+            count += 1;
+        }
         let mut burn = Pulse {
-            rates: [[0.; 3]; MAX_PARTS],
-            outputs: [0.; MAX_PARTS],
+            rates: Scratch::new(inventory, [0.; 3]),
+            outputs: Scratch::new(count, 0.),
             thrust: 0.,
             flow: 0.,
             axis: Vec3::ZERO,
@@ -902,24 +910,25 @@ impl Routing {
     pub(crate) fn update(&self, row: usize, stage: &mut Stage) {
         let burn = self.pulse(row, 1.);
         let mut mass = 0.;
-        stage.solid_mask = 0;
-        stage.reaction_mask = 0;
+        stage.resize(burn.outputs.len());
+        stage.solid_mask.clear();
+        stage.reaction_mask.clear();
         stage.solid_thrust = 0.;
         stage.solid_vertical = 0.;
         for (i, (id, p)) in self.connected(row).enumerate() {
             let loaded = self.tanks[id].iter().sum::<f64>();
             stage.loads[i] = loaded;
             if p.role.reaction() {
-                stage.reaction_mask |= 1 << i;
+                stage.reaction_mask.insert(i);
             }
             if p.solid {
-                stage.solid_mask |= 1 << i;
+                stage.solid_mask.insert(i);
                 stage.solid_thrust += burn.outputs[i];
                 stage.solid_vertical += burn.outputs[i] * p.axis.y;
             }
             mass += p.dry + loaded;
         }
-        stage.outputs = burn.outputs;
+        stage.outputs.copy_from_slice(&burn.outputs);
         stage.fuel = burn.usable;
         stage.dry = mass - stage.fuel;
         stage.thrust = burn.thrust;
@@ -973,7 +982,7 @@ impl Routing {
     /// Fly an ideal full-power sequence on a scratch inventory. Actual
     /// staging is manual and can interrupt any of these intervals early.
     pub(crate) fn forecast(&self, count: usize, atm: f64) -> Vec<f64> {
-        let mut tanks = self.tanks;
+        let mut tanks = self.tanks.clone();
         let mut result = vec![0.; count];
         for row in (0..count).rev() {
             while !self.spent_drop(row, &tanks)
@@ -990,7 +999,7 @@ impl Routing {
         if !dv.is_finite() || dv < 0. {
             return None;
         }
-        let mut tanks = self.tanks;
+        let mut tanks = self.tanks.clone();
         let mut elapsed = 0.;
         while dv > 0. {
             let interval = self.next_interval(row, &mut tanks, atm)?;
@@ -1188,9 +1197,9 @@ mod tests {
         let fuel = r.amounts(0, 1).unwrap();
         r.apply_damage(0, &[0, 34, 35, 0, 0]);
         assert!(r.ruptures(0).next().is_none() && r.pulse(0, 1.).flow > 0.);
-        r.isolate(1 << 3);
+        r.isolate(&Slots::one(3));
         r.apply_damage(0, &[0, 100, 100, 100, 0]);
-        r.isolate(1 << 1);
+        r.isolate(&Slots::one(1));
         assert_eq!(r.pulse(0, 1.).flow, 0.);
         assert_eq!(
             r.ruptures(0).collect::<Vec<_>>(),
@@ -1200,8 +1209,8 @@ mod tests {
                 (3, Rupture::Gradual(fuel))
             ]
         );
-        let released = r.release(0, 0b11110, Valves::direct(1.));
-        let mut piece = released.subset(0b1101);
+        let released = r.release(0, &Slots::from(0b11110), Valves::direct(1.));
+        let mut piece = released.subset(&Slots::from(0b1101));
         piece.plan(&[100, 100, 0]);
         assert_eq!(piece.thrust, 0.);
         let vent = piece.drain(1, 1.);

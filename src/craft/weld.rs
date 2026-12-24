@@ -1,9 +1,23 @@
 //! Extra seams connect physical instances, independently of placement,
 //! staging commands and fuel circuits. All geometry tests are cold-path.
-use super::{Craft, Instance, MAX_PARTS, Piece};
+use super::{Craft, Instance, Piece};
 use crate::flight::Vec3;
 
-type Pair = [u8; 2];
+type Pair = [usize; 2];
+
+// Physical copies of one piece occur at a fixed stride in the layout.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct CopySlots {
+    first: usize,
+    stride: usize,
+    count: u8,
+}
+
+impl CopySlots {
+    fn iter(self) -> impl Iterator<Item = usize> {
+        (0..usize::from(self.count)).map(move |i| self.first + i * self.stride)
+    }
+}
 
 #[derive(Clone, Copy, Debug)]
 pub struct WeldSite {
@@ -62,7 +76,7 @@ impl Panel {
     }
 
     fn seam(self, side: Self, slots: Pair) -> Option<WeldSite> {
-        if side.direct_parent == Some(slots[0] as usize) {
+        if side.direct_parent == Some(slots[0]) {
             return None;
         }
         let span = self.overlap(side)?;
@@ -110,13 +124,13 @@ impl Panel {
     }
 }
 
-struct Panels([Option<Panel>; MAX_PARTS]);
+struct Panels(Vec<Option<Panel>>);
 
 impl Panels {
     fn new(craft: &Craft, parts: &[Instance]) -> Self {
-        let mut panels = Self([None; MAX_PARTS]);
+        let mut panels = Self(vec![None; parts.len()]);
         // A booster can host another tank, but has no weld panel itself.
-        let mut barriers = [0; MAX_PARTS];
+        let mut barriers = vec![0; parts.len()];
         let mut barrier = 0;
         for (slot, v) in parts.iter().copied().take(craft.stack.len()).enumerate() {
             if v.part.separator() {
@@ -152,10 +166,10 @@ impl Panels {
     }
 
     fn seam(&self, [a, b]: Pair) -> Option<WeldSite> {
-        if a >= b || b as usize >= MAX_PARTS {
+        if a >= b || b >= self.0.len() {
             return None;
         }
-        self.0[a as usize]?.seam(self.0[b as usize]?, [a, b])
+        self.0[a]?.seam(self.0[b]?, [a, b])
     }
 }
 
@@ -168,8 +182,8 @@ impl Craft {
         let parts = self.layout();
         let panels = Panels::new(self, &parts);
         let mut options = Vec::new();
-        for a in 0..parts.len() as u8 {
-            for b in a + 1..parts.len() as u8 {
+        for a in 0..parts.len() {
+            for b in a + 1..parts.len() {
                 if let Some(mut site) = panels.seam([a, b]) {
                     site.installed = self.welds.binary_search(&site.slots).is_ok();
                     options.push(site);
@@ -179,7 +193,7 @@ impl Craft {
         options
     }
 
-    pub fn welds(&self) -> &[[u8; 2]] {
+    pub fn welds(&self) -> &[Pair] {
         &self.welds
     }
 
@@ -214,19 +228,29 @@ impl Craft {
     // The edit clone carries its pre-edit physical addresses until the
     // operation is accepted. New parts have no old slots. A removed part
     // can never pass a weld on to a different part reusing its index.
-    fn visit_pieces(&mut self, mut visit: impl FnMut(&mut Piece, u64)) {
-        for (i, p) in self.stack.iter_mut().enumerate() {
-            visit(p, 1 << i);
+    fn visit_pieces(&mut self, mut visit: impl FnMut(&mut Piece, CopySlots)) {
+        for (first, p) in self.stack.iter_mut().enumerate() {
+            visit(
+                p,
+                CopySlots {
+                    first,
+                    stride: 1,
+                    count: 1,
+                },
+            );
         }
         let mut first = self.stack.len();
         for r in &mut self.rings {
             let stride = r.len();
-            let mut copies = 0;
-            for k in 0..usize::from(r.copies) {
-                copies |= 1_u64 << (first + k * stride);
-            }
             for (i, p) in r.stack.iter_mut().enumerate() {
-                visit(p, copies << (usize::from(r.rail.is_some()) + i));
+                visit(
+                    p,
+                    CopySlots {
+                        first: first + usize::from(r.rail.is_some()) + i,
+                        stride,
+                        count: r.copies,
+                    },
+                );
             }
             first += usize::from(r.copies) * stride;
         }
@@ -242,18 +266,21 @@ impl Craft {
         if self.welds.is_empty() {
             return;
         }
-        let mut map = [u8::MAX; MAX_PARTS];
-        self.visit_pieces(|p, mut new| {
-            let mut old = std::mem::take(&mut p.previous_slots);
-            while old != 0 && new != 0 {
-                map[old.trailing_zeros() as usize] = new.trailing_zeros() as u8;
-                old &= old - 1;
-                new &= new - 1;
+        // Weld pairs are sorted internally. Only old slots through the last
+        // welded endpoint need a mapping, even if a tall stack was removed.
+        let last = self.welds.iter().map(|pair| pair[1]).max().unwrap();
+        let mut map = vec![usize::MAX; last + 1];
+        self.visit_pieces(|p, new| {
+            let old = std::mem::take(&mut p.previous_slots);
+            for (from, to) in old.iter().zip(new.iter()) {
+                if from <= last {
+                    map[from] = to;
+                }
             }
         });
         let panels = Panels::new(self, &self.layout());
         self.welds.retain_mut(|pair| {
-            *pair = pair.map(|old| map[old as usize]);
+            *pair = pair.map(|old| map[old]);
             pair.sort_unstable();
             panels.seam(*pair).is_some_and(|w| !w.blocked)
         });
@@ -274,15 +301,10 @@ impl super::Ring {
     /// members keep their angle and their own physical attachment IDs.
     pub(super) fn keep_weld_group(&mut self, group: u8, groups: u8) {
         for p in &mut self.stack {
-            let mut slots = std::mem::take(&mut p.previous_slots);
-            let mut i = 0;
-            while slots != 0 {
-                if i % groups == group {
-                    p.previous_slots |= slots & slots.wrapping_neg();
-                }
-                slots &= slots - 1;
-                i += 1;
-            }
+            let slots = &mut p.previous_slots;
+            slots.first += usize::from(group) * slots.stride;
+            slots.stride *= usize::from(groups);
+            slots.count /= groups;
         }
     }
 }
@@ -315,6 +337,21 @@ mod tests {
         let singles = split.split_ring(3).unwrap().0;
         assert_eq!(singles.welds(), [[1, 6], [1, 10]]);
         assert_eq!(Craft::decode(&singles.encode()).unwrap(), singles);
+    }
+
+    #[test]
+    fn welds_above_byte_and_word_boundaries_follow_insertions_and_removals() {
+        let design = format!("KSP7 0 {}Da 256,90,0,2,0,0,BaBa", "Ba".repeat(258));
+        let mut craft = Craft::decode(&design).unwrap();
+        let sites = craft.weld_sites();
+        let pairs: Vec<_> = sites.iter().map(|s| s.slots).collect();
+        assert_eq!(pairs, [[257, 260], [257, 262]]);
+        craft = craft.with_welds(pairs).unwrap();
+        craft.insert(Part::Capsule, 0).unwrap();
+        assert_eq!(craft.welds(), [[258, 261], [258, 263]]);
+        let loaded = Craft::decode(&craft.encode()).unwrap();
+        assert_eq!(loaded, craft);
+        assert!(loaded.removed(258).unwrap().welds().is_empty());
     }
 
     #[test]

@@ -1,7 +1,7 @@
 //! Axial face exposure for two neighbours in one column. Precompute
 //! the adjacency and radii. Only off-center exposed shoulders need extra
 //! force sites. A sealed stack keeps the common one-site-per-part path.
-use super::{Flow, Loads, Readings, Site, Vec3, wave_drag};
+use super::{Flow, Loads, Readings, Site, Slots, Vec3, wave_drag};
 use std::f64::consts::PI;
 
 pub(super) const BASE_DRAG: f64 = 0.73;
@@ -150,12 +150,12 @@ impl Seam {
 
 /// Candidate blockers for a side projected onto the plane across the
 /// crossflow. Keep this table immutable across simulation snapshots.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub(super) struct Side {
     radius: f64,
     half: f64,
-    nearby: u64,
-    other_columns: u64,
+    nearby: Slots,
+    other_columns: Slots,
     clear_slope2: f64,
     center: Vec3,
     axis: Vec3,
@@ -176,7 +176,7 @@ impl Side {
     /// past the axial extent. Reserve motion on both centers and the
     /// receiving axis. Revert to direct queries outside those bounds.
     fn include(&mut self, j: usize, d: Vec3, half: f64, width: f64) {
-        self.nearby |= 1 << j;
+        self.nearby.insert(j);
         let margin = 2. * Self::SHIFT + d.len() * Self::TURN + 1e-6;
         let r = (self.axis.cross(d).len() - margin).max(0.);
         let height = self.axis.dot(d).abs() + half + margin;
@@ -197,8 +197,8 @@ impl Side {
                 Self {
                     radius: 0.5 * f64::from(spec.width),
                     half: 0.5 * f64::from(spec.height),
-                    nearby: 0,
-                    other_columns: 0,
+                    nearby: Slots::new(),
+                    other_columns: Slots::new(),
                     clear_slope2: f64::MAX,
                     center: site.center,
                     axis: site.axis,
@@ -212,8 +212,8 @@ impl Side {
                 }
                 let half = sides[i].half + sides[j].half;
                 let width = sides[i].radius + sides[j].radius;
-                sides[i].other_columns |= 1 << j;
-                sides[j].other_columns |= 1 << i;
+                sides[i].other_columns.insert(j);
+                sides[j].other_columns.insert(i);
                 // Either center may move inside the cached bounds.
                 let reach = half + 3.2 * width + 2. * Self::SHIFT;
                 let d = a.center - b.center;
@@ -255,18 +255,18 @@ pub(super) fn shadow(
     // A cached distance or incidence rejection is valid only while
     // BOTH ends of the pair are within their bake allowances. Always
     // include moved blockers, even ones absent from the original list.
-    let moved = stack.unbounded;
-    let mut mask = if moved & (1 << i) != 0 {
-        target.other_columns
+    let moved = &stack.unbounded;
+    let mask = if moved.contains(i) {
+        target.other_columns.clone()
     } else {
-        let extra = target.other_columns & moved;
-        if speed * speed < target.clear_slope2 * along * along {
-            extra
-        } else {
-            target.nearby | extra
+        let mut extra = moved.clone();
+        extra &= &target.other_columns;
+        if speed * speed >= target.clear_slope2 * along * along {
+            extra |= &target.nearby;
         }
+        extra
     };
-    if mask == 0 || speed <= 1e-8 * along.abs() {
+    if mask.is_empty() || speed <= 1e-8 * along.abs() {
         return None;
     }
     let p = &sites[i];
@@ -274,10 +274,9 @@ pub(super) fn shadow(
     let wind = cross * speed.recip();
     let across = p.axis.cross(wind);
     let slope = along / speed;
+    let mut blockers = mask.iter();
     let patches = std::iter::from_fn(|| {
-        while mask != 0 {
-            let j = mask.trailing_zeros() as usize;
-            mask &= mask - 1;
+        for j in blockers.by_ref() {
             let delta = sites[j].center - p.center;
             let depth = wind.dot(delta);
             let other = f64::from(sites[j].radius);
@@ -407,7 +406,7 @@ mod tests {
         let fast = Airframe::new(&report);
         let p = fast.properties(&report.stages().unwrap());
         let mut direct = fast.clone();
-        direct.stacks[p.stack].unbounded = u64::MAX;
+        direct.stacks[p.stack].unbounded = Slots::all(direct.stacks[p.stack].sites.len());
         for i in 0..360 {
             let angle = (i as f64).to_radians();
             let (s, c) = angle.sin_cos();
@@ -497,7 +496,6 @@ mod tests {
     #[test]
     fn t07_flexed_stack_matches_rebuild_and_unculled_forces() {
         use crate::airframe::{Entry, vector};
-        use crate::craft::MAX_PARTS;
         let report = Craft::default().check();
         let launch = report.groups.last().unwrap();
         let original = &launch.instances;
@@ -530,7 +528,7 @@ mod tests {
             );
             let rebuilt = Airframe::fragment(&parts);
             let mut direct = rebuilt.clone();
-            direct.stacks[0].unbounded = u64::MAX;
+            direct.stacks[0].unbounded = Slots::all(parts.len());
             for mach in [0.3, 0.8, 1., 1.2, 2., 5.] {
                 for deg in (-20..=20).step_by(2) {
                     let (s, c) = (deg as f64).to_radians().sin_cos();
@@ -544,8 +542,8 @@ mod tests {
                     for gear in [Gear::Stowed, Gear::Deployed] {
                         let sample = |frame: &Airframe| {
                             let p = frame.moments(0, launch.stage.loads.iter().copied());
-                            let mut sites = [Loads::default(); MAX_PARTS];
-                            let mut watts = [0.; MAX_PARTS];
+                            let mut sites = vec![Loads::default(); parts.len()];
+                            let mut watts = vec![0.; parts.len()];
                             let mut stalled = 0;
                             let w = frame.loads(
                                 p,
@@ -561,7 +559,10 @@ mod tests {
                             (
                                 w.force,
                                 w.torque,
-                                sites.map(|l| (l.force, l.torque)),
+                                sites
+                                    .into_iter()
+                                    .map(|l| (l.force, l.torque))
+                                    .collect::<Vec<_>>(),
                                 watts,
                                 stalled,
                             )

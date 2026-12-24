@@ -8,15 +8,15 @@ use super::{
 // Slot numbers in each piece follow the ascending set bits of its mask.
 // The host may itself have left the pilot on this same activation.
 fn receiver(cuts: &Release, first: usize, host: usize) -> (usize, usize) {
-    let bit = 1_u64 << host;
-    let mut retained = u64::MAX;
-    for (i, &mask) in cuts.components().iter().enumerate() {
-        if mask & bit != 0 {
-            return (first + i, (mask & (bit - 1)).count_ones() as usize);
+    let mut retained = host;
+    for (i, mask) in cuts.components().iter().enumerate() {
+        let below = mask.iter().take_while(|&slot| slot < host).count();
+        if mask.contains(host) {
+            return (first + i, below);
         }
-        retained &= !mask;
+        retained -= below;
     }
-    (0, (retained & (bit - 1)).count_ones() as usize)
+    (0, retained)
 }
 
 fn inverse_mass(body: &View<'_>, arm: Vec3, axis: Vec3) -> f64 {
@@ -34,19 +34,13 @@ impl Flight {
         let first = self.body_count() - cuts.components().len();
         let mut shots = Vec::new();
         let mut kinetic = 0.;
-        for (i, &mask) in cuts.components().iter().enumerate() {
+        for (i, mask) in cuts.components().iter().enumerate() {
             let id = first + i;
-            let mut bits = mask;
-            for slot in 0..mask.count_ones() as usize {
-                let old = bits.trailing_zeros() as usize;
-                bits &= bits - 1;
+            for (slot, old) in mask.iter().enumerate() {
                 let piece = self.piece(id);
                 let member = piece.instances[slot];
                 let energy = member.part.spec().ejection_energy;
-                if energy == 0.
-                    || piece.loss[slot] >= 1.
-                    || piece.thermal.failed() & (1 << slot) != 0
-                {
+                if energy == 0. || piece.loss[slot] >= 1. || piece.thermal.failed().contains(slot) {
                     continue;
                 }
                 let Some(host) = self.structure.ejector_host(self.stages.len(), old) else {
@@ -101,7 +95,7 @@ impl Flight {
     /// work so opposite shots cancel at their shared mounting points.
     fn fire(&mut self, first: usize, shots: Vec<[(usize, Strike); 2]>, kinetic: f64) {
         use crate::airframe::Loads;
-        let mut loads = [Loads::default(); super::MAX_PARTS];
+        let mut loads = vec![Loads::default(); self.body_count() - first + 1];
         for (id, hit) in shots.iter().flatten() {
             let index = if *id == 0 { 0 } else { id - first + 1 };
             let load = &mut loads[index];

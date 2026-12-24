@@ -122,7 +122,7 @@ impl Attitude {
 pub(super) struct Ground {
     pub(super) hulls: Vec<Hull>,
     // Fractions remain unquantized, including through a stage cut.
-    pub(super) loss: [f64; MAX_PARTS],
+    pub(super) loss: Vec<f64>,
     pub(super) crush: contact::Crush,
     pub(super) longitude: f64,
     last_touch: f64,
@@ -215,7 +215,7 @@ impl Ground {
         // A cut can move a surviving booster into a discarded one's slot.
         // Recover the unspent pulse by physical identity. Slot zero is
         // always the root, and moments are already about each part center.
-        let mut by_id = [Impact::default(); MAX_PARTS];
+        let mut by_id = crate::scratch::Scratch::new(self.loss.len(), Impact::default());
         for (slot, _, id) in structure.attachments(old_row) {
             by_id[id] = self.pending[slot];
         }
@@ -259,7 +259,7 @@ impl Ground {
                     hull
                 })
                 .collect(),
-            loss: [0.; MAX_PARTS],
+            loss: vec![0.; report.instances().len()],
             crush: Default::default(),
             longitude: 0.,
             last_touch: f64::NEG_INFINITY,
@@ -876,9 +876,9 @@ impl Flight {
             .thermal
             .advance(&self.stages, density, &[], target - self.time);
         self.time = target;
-        self.apply_failures(burned);
+        self.apply_failures(&burned);
         if burned != 0 {
-            self.record_failures(burned);
+            self.record_failures(&burned);
         }
     }
 
@@ -1026,7 +1026,7 @@ impl Flight {
         self.topology += 1;
         let row = self.stages.len() - 1;
         let before = self.airframe.properties(&self.stages);
-        let mut pending = [Impact::default(); MAX_PARTS];
+        let mut pending = crate::scratch::Scratch::new(self.ground.loss.len(), Impact::default());
         pending[0] = self.ground.pending[0];
         for (slot, _, id) in self.structure.attachments(row) {
             pending[id] = self.ground.pending[slot];
@@ -1084,7 +1084,7 @@ impl Flight {
         self.airframe = crate::airframe::Airframe::new(&self.layout);
         let mut ground = Ground::new(&self.layout, &self.structure);
         ground.support = Support::Free;
-        ground.loss = self.ground.loss;
+        ground.loss = std::mem::take(&mut self.ground.loss);
         ground.crush = std::mem::take(&mut self.ground.crush);
         ground.crush.retain(&ground.hulls[row]);
         ground.last_touch = self.ground.last_touch;
@@ -1100,7 +1100,7 @@ impl Flight {
             hull.apply_wear(&ground.loss, &ground.crush);
             self.airframe.apply_damage(r, stage, &hull.damage);
             self.airframe
-                .lock_fins(r, |i| self.thermal.failed() & (1 << hull.id(i)) != 0);
+                .lock_fins(r, |i| self.thermal.failed().contains(hull.id(i)));
         }
         self.ground = ground;
         if self.eva().is_some() && self.pilot_slot().is_some() {
@@ -1118,7 +1118,7 @@ impl Flight {
     }
 
     fn apply_wear(&mut self) {
-        self.record_failures(0);
+        self.record_failures(&Slots::new());
         self.manifold.clear();
         for (row, stage) in self.stages.iter_mut().enumerate() {
             let hull = &mut self.ground.hulls[row];
@@ -1270,10 +1270,10 @@ impl Flight {
             arc.time,
             props.center,
         );
+        let folded = change.is_some();
         if let Some(ruptured) = change {
             self.layout.routing.crush(ruptured);
         }
-        let folded = change.is_some();
         let Some((patch, hit)) = contact else {
             if folded {
                 self.apply_wear();

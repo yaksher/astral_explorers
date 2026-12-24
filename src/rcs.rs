@@ -1,6 +1,6 @@
 //! Reaction control. User fractions are in vehicle axes. The allocator
 //! runs after staging and before scheduling any propellant debit.
-use super::{Flight, Pulse, Status, Vec3};
+use super::{Flight, Pulse, Slots, Status, Vec3};
 use crate::{
     control::{Allocation, Jet, Mixer, Priority, Wrench},
     craft::routing::Valves,
@@ -30,7 +30,7 @@ pub(super) struct Reaction {
     axes: Vec3,
     request: Option<Wrench>,
     supply: Option<f64>,
-    mask: u64,
+    mask: Slots,
     last: Option<Allocation>,
     fractions: Vec<f64>,
     outputs: Vec<f64>,
@@ -54,7 +54,7 @@ reuse_clone!(Reaction {
 
 impl Reaction {
     fn invalidate(&mut self) {
-        self.mask = 0;
+        self.mask.clear();
         self.last = None;
         self.fractions.clear();
         self.outputs.clear();
@@ -66,8 +66,8 @@ impl Reaction {
     pub fn delivered(&self) -> Option<f64> {
         self.last.map(|_| self.delivered)
     }
-    pub fn mask(&self) -> u64 {
-        self.mask
+    pub fn mask(&self) -> &Slots {
+        &self.mask
     }
 
     pub fn release(&mut self) {
@@ -209,7 +209,7 @@ impl Flight {
         })
     }
     pub fn jet_controlled(&self, slot: usize) -> bool {
-        slot < u64::BITS as usize && self.reaction.mask & (1 << slot) != 0
+        self.reaction.mask.contains(slot)
     }
 
     pub(super) fn valves(&self) -> Valves<'_> {
@@ -281,7 +281,7 @@ impl Flight {
             if shared {
                 demand.force = demand.force + axis * (limit * self.throttle);
             }
-            r.mask |= 1 << slot;
+            r.mask.insert(slot);
             w.ports.push((slot, limit));
             w.jets
                 .push(Jet::new(point - props.center, axis, limit, cost));
@@ -290,7 +290,7 @@ impl Flight {
         // contributes its throttle request above and has no fixed output.
         for i in 0..count {
             let fixed = stage.engine_output(i, self.throttle);
-            if fixed > 0. && r.mask & (1 << i) == 0 {
+            if fixed > 0. && !r.mask.contains(i) {
                 let (p, axis) = self.airframe.nozzle(row, i);
                 demand.torque = demand.torque - (p - props.center).cross(axis * fixed);
             }

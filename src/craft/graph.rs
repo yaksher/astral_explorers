@@ -1,6 +1,5 @@
 //! Cold-path attachment edits. Readers keep an immutable revision while a
 //! worker prepares a replacement. Only the graph owner can publish.
-//! This storage is independent of the flight solver's 64-bit masks.
 use super::{Craft, structure::Structure};
 use std::sync::{
     Arc,
@@ -107,7 +106,7 @@ fn valid(m: Member) -> bool {
     m.mass.is_finite() && m.mass > 0. && (0.0..=1.0).contains(&m.damage)
 }
 
-fn root(parents: &mut [usize], mut i: usize) -> usize {
+pub(super) fn root(parents: &mut [usize], mut i: usize) -> usize {
     while parents[i] != i {
         parents[i] = parents[parents[i]];
         i = parents[i];

@@ -160,7 +160,7 @@ impl Craft {
         }
         let root = self.first(b);
         for copy in 1..groups {
-            let mut map = [None; MAX_PARTS];
+            let mut map = vec![None; source.logical_len()];
             let first = next.logical_len();
             for i in 0..original.len() {
                 map[root + i] = Some(first + i);

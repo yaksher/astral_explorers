@@ -20,6 +20,12 @@ python3 benchmarks/mission/frames.py target/confirm.csv.gz --run "$bin" \
   --case launch --case ascent --case descent --case landing --case map
 ```
 
+Live runs center the two stage separations at ticks 6,824 and 65,892,
+the switch to Lune at 993,144 in both views, and first debris contact
+at 1,286,150. The last 360 frames end at touchdown on tick 1,288,094.
+The archived runs below used an earlier flight. The driver checks that
+both display modes and every case in one file use the same schedule.
+
 Read the [first pass](frames.csv.gz) and [repeat](confirm.csv.gz)
 without opening a window or compiling the game.
 

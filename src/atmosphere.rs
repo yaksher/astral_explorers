@@ -3,10 +3,7 @@
 #[cfg(test)]
 use super::VALE_RADIUS;
 use super::{ATMOSPHERE, Body, Flight, Vec3};
-use crate::{
-    airframe::{Loads, Readings},
-    craft::MAX_PARTS,
-};
+use crate::airframe::{Loads, Readings};
 
 pub(super) fn air_density(body: Body, height: f64) -> f64 {
     let a = body.air();
@@ -125,13 +122,14 @@ impl Flight {
     /// Returns no samples on the ground or in vacuum.
     pub fn aerodynamic_loads(&self) -> impl ExactSizeIterator<Item = AerodynamicLoad> + Clone + '_ {
         let row = self.stages.len() - 1;
-        let mut sites = [Loads::default(); MAX_PARTS];
+        let mut sites = Vec::new();
         let mut count = 0;
         let mut along = Vec3::ZERO;
         let state = self.arc().local;
         if !self.grounded()
             && let Some(layer) = Layer::at(self.body, state.r.len() - self.body.radius())
         {
+            sites.resize(self.group(row).instances.len(), Loads::default());
             let props = self.airframe.properties(&self.stages);
             let air = self.attitude.air(&self.airframe, props, self.gear);
             air.loads(
@@ -140,7 +138,7 @@ impl Flight {
                 Some(Readings {
                     entry: None,
                     sites: &mut sites,
-                    watts: &mut [0.; MAX_PARTS],
+                    watts: &mut crate::scratch::Scratch::new(self.group(row).instances.len(), 0.),
                     stalled: &mut 0,
                 }),
             );

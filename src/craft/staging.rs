@@ -31,8 +31,8 @@ impl Craft {
     /// Row zero fires last. Infer rows from attachment points for an untouched
     /// design and for new hardware in a previously edited sequence.
     pub fn stage_rows(&self) -> Vec<Vec<usize>> {
-        let mut inferred = [0usize; MAX_PARTS];
-        let mut drops = [false; MAX_PARTS];
+        let mut inferred = vec![0usize; self.logical_len()];
+        let mut drops = vec![false; self.stack.len()];
         for ring in self.rings.iter().filter(|r| r.drops()) {
             drops[self.central_host(ring)] = true;
         }
@@ -76,7 +76,7 @@ impl Craft {
             next
         };
         let mut rows = vec![Vec::new(); count];
-        for (index, &default) in inferred.iter().enumerate().take(self.logical_len()) {
+        for (index, &default) in inferred.iter().enumerate() {
             if self.part(index).is_some_and(Part::stageable) {
                 let default = if self.part(index).unwrap().chute() {
                     0
@@ -100,7 +100,7 @@ impl Craft {
             return report;
         }
         let rows = self.stage_rows();
-        let mut event = [0; MAX_PARTS];
+        let mut event = vec![0; self.logical_len()];
         for (row, actions) in rows.iter().enumerate() {
             for &index in actions {
                 event[index] = row;
@@ -109,7 +109,7 @@ impl Craft {
         // A layer is the last row on which an attached part is present.
         // Layer 0 survives the entire sequence. An upstream cut wins over
         // any later actions on an already discarded branch.
-        let mut layer = [0; MAX_PARTS];
+        let mut layer = vec![0; event.len()];
         for i in 1..self.stack.len() {
             layer[i] = layer[i - 1];
             if self.stack[i].part.separator() {
@@ -140,7 +140,7 @@ impl Craft {
             let mut parts = Vec::new();
             let mut count = 0;
             let mut stack_cut = false;
-            for (i, &at) in layer.iter().enumerate().take(self.logical_len()) {
+            for (i, &at) in layer.iter().enumerate() {
                 if at == row {
                     parts.push(i);
                     stack_cut |= i < self.stack.len();
@@ -166,7 +166,7 @@ impl Craft {
                 Stage::new(!stack_cut && count > 0, !self.custom_staging() && stack_cut);
             report.routing.update(row, &mut stage);
             stage.capacity = stage.fuel;
-            for (v, output) in instances.iter_mut().zip(stage.outputs) {
+            for (v, &output) in instances.iter_mut().zip(&stage.outputs) {
                 v.firing = output > 0.;
             }
             let group = Group {
@@ -175,9 +175,9 @@ impl Craft {
                 parts,
                 count,
                 instances,
-                stage,
                 dv: 0.,
                 twr: stage.available_thrust() * stage.axis.y / (report.mass * VALE_G),
+                stage,
             };
             if row == n {
                 report.pad = Some(group);

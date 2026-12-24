@@ -181,7 +181,7 @@ mod tests {
     use super::*;
     use crate::{
         airframe::{Airframe, Readings},
-        craft::{Craft, MAX_PARTS},
+        craft::Craft,
         flight::{
             Gear,
             wind::{Tunnel, Wind},
@@ -212,7 +212,7 @@ mod tests {
             let [along, lift, _] = w.axes();
             assert!(r.has_panels && !r.has_fins);
             // Use the fixed 10 m² panels only; exclude fuselage, engine and controls.
-            let mut bracket = [Loads::default(); MAX_PARTS];
+            let mut bracket = vec![Loads::default(); report.instances().len()];
             mounts.loads(
                 props,
                 Gear::Stowed,
@@ -226,7 +226,7 @@ mod tests {
                 Some(Readings {
                     entry: None,
                     sites: &mut bracket,
-                    watts: &mut [0.; MAX_PARTS],
+                    watts: &mut vec![0.; report.instances().len()],
                     stalled: &mut 0,
                 }),
             );
@@ -277,8 +277,8 @@ mod tests {
             fins: Vec3::ZERO,
         };
         let read = |frame: &Airframe, flow: Flow| {
-            let mut sites = [Loads::default(); MAX_PARTS];
-            let mut watts = [0.; MAX_PARTS];
+            let mut sites = vec![Loads::default(); report.instances().len()];
+            let mut watts = vec![0.; report.instances().len()];
             let mut stalled = 0;
             let total = frame.loads(
                 props,
@@ -438,8 +438,8 @@ mod tests {
                     for fins in [Vec3::ZERO, Vec3::X, Vec3::Y * -0.6] {
                         let run = |velocity, omega| {
                             let mut total = Loads::default();
-                            let mut sites = [Loads::default(); MAX_PARTS];
-                            let mut watts = [0.; MAX_PARTS];
+                            let mut sites = vec![Loads::default(); report.instances().len()];
+                            let mut watts = vec![0.; report.instances().len()];
                             let mut stalled = 0;
                             let flow = Flow {
                                 velocity,
@@ -505,8 +505,8 @@ mod tests {
                 omega,
                 fins: Vec3::X * 0.4,
             };
-            let mut sites = [Loads::default(); MAX_PARTS];
-            let mut watts = [0.; MAX_PARTS];
+            let mut sites = vec![Loads::default(); report.instances().len()];
+            let mut watts = vec![0.; report.instances().len()];
             let mut stalled = 0;
             let total = frame.loads(
                 props,

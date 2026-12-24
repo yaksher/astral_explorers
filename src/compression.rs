@@ -944,18 +944,20 @@ impl Workspace {
             let stresses = |w: &Flight| {
                 // A loose single part has no vibration or joint losses.
                 pulse.bodies.map(|id| {
-                    w.ship(id)
-                        .map_or_else(|| w.piece(id).stress().unwrap_or_default(), |s| s.stress)
+                    w.ship(id).map_or_else(
+                        || w.piece(id).stress().unwrap_or_default(),
+                        |s| s.stress.clone(),
+                    )
                 })
             };
             let [left, right] = stresses(&trial);
             let [old_left, old_right] = stresses(world);
             let hit = trial.last_collision.as_mut().unwrap();
             hit.impulse = hit.impulse + plan.loads[1].force * h;
-            let internal = |old: Stress, new: Stress| {
+            let internal = |old: Stress, new: &Stress| {
                 new.damping_loss + (new.plastic_energy - old.plastic_energy).max(0.)
             };
-            hit.dissipated += plan.loss + internal(old_left, left) + internal(old_right, right);
+            hit.dissipated += plan.loss + internal(old_left, &left) + internal(old_right, &right);
             if after.gap < 0. || (after.gap < 1e-6 && after.drift < 0.) {
                 trial.compression = Some(Compression {
                     // Track the turning disk. Comparing every later pose

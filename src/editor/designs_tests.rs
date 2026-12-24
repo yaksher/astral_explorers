@@ -393,3 +393,70 @@ fn double_click_loads_only_the_clicked_saved_craft_row() {
         assert_eq!(e.title.text, "Kestrel");
     });
 }
+
+#[test]
+fn typing_a_saved_design_prefix_selects_without_loading() {
+    in_library("prefix", |e| {
+        let original = e.craft.clone();
+        let type_text = |e: &mut Editor, bytes: &[u8]| {
+            let mut input = test_input();
+            input.text_edits[..bytes.len()].copy_from_slice(bytes);
+            draw(e, input)
+        };
+        click(e, "Load");
+        type_text(e, b"ze");
+        hit(e, 13);
+        assert!(matches!(e.dialog, Some(Dialog::Browse(_))));
+        assert_eq!(e.craft, original);
+        hit(e, 27);
+        for i in 10..24 {
+            e.library
+                .save(&format!("Test {i}"), &Craft::empty(), false)
+                .unwrap();
+        }
+        e.library.save("Zephyr", &Craft::empty(), false).unwrap();
+        click(e, "Load");
+        type_text(e, b"zE");
+        let frame = draw(e, test_input());
+        assert!(
+            frame
+                .texts
+                .iter()
+                .any(|t| t.text == "Zephyr" && t.color == MINT)
+        );
+        assert!(frame.texts.iter().all(|t| t.text != "Test 10"));
+        assert_eq!(e.craft, original);
+        type_text(e, b"x");
+        assert!(
+            draw(e, test_input())
+                .texts
+                .iter()
+                .any(|t| t.text.starts_with("No match: zEx"))
+        );
+        hit(e, 13);
+        assert!(matches!(e.dialog, Some(Dialog::Browse(_))));
+        assert_eq!(e.craft, original);
+        type_text(e, b"");
+        assert!(
+            draw(e, test_input())
+                .texts
+                .iter()
+                .any(|t| t.text.starts_with("Find: zE"))
+        );
+        click(e, "Rename");
+        type_text(e, b"changed");
+        hit(e, 27);
+        let frame = draw(e, test_input());
+        assert!(frame.texts.iter().any(|t| t.text.starts_with("Find: zE")));
+        assert!(
+            frame
+                .texts
+                .iter()
+                .any(|t| t.text == "Zephyr" && t.color == MINT)
+        );
+        assert_eq!(e.library.names().unwrap().last().unwrap(), "Zephyr");
+        hit(e, 13);
+        assert_eq!(e.title.text, "Zephyr");
+        assert!(e.craft.is_empty());
+    });
+}
