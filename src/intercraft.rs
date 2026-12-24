@@ -2449,13 +2449,18 @@ impl Workspace {
     }
 
     fn resolve(&mut self, world: &mut Flight, dt: f64, sustained: bool) {
-        self.motion.clear();
-        self.frames.clear();
-        for id in 0..world.body_count() {
-            let view = world.collider(id);
-            self.motion.push(Motion::new(&view));
-            self.frames.push(manifold::Frame::new(&view));
+        // Only involvement flags are live until the contact island
+        // is known. Body indices can change across cuts. Never reuse
+        // a previous pose or inverse inertia for a participating row.
+        let count = world.body_count();
+        self.frames.truncate(count);
+        for frame in &mut self.frames {
+            frame.involved = false;
         }
+        for id in self.frames.len()..count {
+            self.frames.push(manifold::Frame::new(&world.collider(id)));
+        }
+        self.motion.resize_with(count, Motion::default);
         let direct = self.contacts.len();
         for c in &self.contacts {
             for id in c.ids {
@@ -2478,12 +2483,14 @@ impl Workspace {
             // event accounting and split corrections see the whole pair.
             self.contacts.sort_unstable_by_key(|c| c.ids);
         }
-        let count = self.motion.len();
         for id in 0..count {
             if !self.frames[id].involved {
                 continue;
             }
             let view = world.collider(id);
+            self.motion[id] = Motion::new(&view);
+            self.frames[id] = manifold::Frame::new(&view);
+            self.frames[id].involved = true;
             let body = view.body;
             let origin = body.center(world.time);
             let arc = Arc::new(body, world.time, view.pos, view.vel, None);
@@ -2728,6 +2735,9 @@ impl Workspace {
         // Settle each field exactly once, even for multiple simultaneous
         // contacts. A zero-mass terrain proxy has no internal field.
         for (id, body) in self.motion[..count].iter().enumerate() {
+            if !self.frames[id].involved {
+                continue;
+            }
             let factor = body.mode.factor();
             if factor < 1. {
                 if let Some(ship) = world.ship_mut(id) {

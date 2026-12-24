@@ -139,7 +139,7 @@ pub(super) fn normal_step<const N: usize>(
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 pub(super) struct Motion {
     pub mode: Mode,
     pub vel: Vec3,
