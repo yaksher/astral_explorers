@@ -52,13 +52,7 @@ pub(crate) struct Files<T> {
 
 impl<T: Send + 'static> Files<T> {
     pub fn new(family: &'static str) -> Self {
-        let dir = std::env::var_os("HOME")
-            .filter(|v| !v.is_empty())
-            .map(|home| {
-                PathBuf::from(home)
-                    .join("Library/Application Support/Astral Explorers")
-                    .join(family)
-            });
+        let dir = crate::platform::data_dir().map(|p| p.join(family));
         Self {
             dir,
             family,

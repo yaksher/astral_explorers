@@ -50,14 +50,22 @@ pub struct Input {
 }
 impl Input {
     pub fn pilot_file(&self) -> Option<&std::path::Path> {
-        use std::{ffi::CStr, os::unix::ffi::OsStrExt};
+        use std::ffi::CStr;
         if self.pilot_path[0] == 0 {
             return None;
         }
         let path = CStr::from_bytes_until_nul(&self.pilot_path).ok()?;
-        Some(std::path::Path::new(std::ffi::OsStr::from_bytes(
-            path.to_bytes(),
-        )))
+        #[cfg(unix)]
+        {
+            use std::os::unix::ffi::OsStrExt;
+            Some(std::path::Path::new(std::ffi::OsStr::from_bytes(
+                path.to_bytes(),
+            )))
+        }
+        #[cfg(windows)]
+        {
+            Some(std::path::Path::new(path.to_str().ok()?))
+        }
     }
 }
 pub struct Text {
@@ -428,10 +436,11 @@ extern "C" fn callback<F: FnMut(&Input, &mut Frame)>(
         }
     }
 }
-#[cfg(test)]
+#[cfg(all(test, target_os = "macos"))]
 #[path = "metal_contract.rs"]
 mod metal_contract;
 
+#[cfg(target_os = "macos")]
 const SHADER: &str = concat!(
     include_str!("../native/atmosphere.metal"),
     "\n",
@@ -452,11 +461,23 @@ const SHADER: &str = concat!(
     include_str!("../native/effects.metal")
 );
 
+#[cfg(not(target_os = "macos"))]
+const SHADER: &str = "";
+
 fn same_file(a: impl AsRef<std::path::Path>, b: impl AsRef<std::path::Path>) -> bool {
-    use std::os::unix::fs::MetadataExt;
     let (a, b) = (a.as_ref(), b.as_ref());
-    a == b
-        || matches!((a.metadata(), b.metadata()), (Ok(l),Ok(r)) if l.dev() == r.dev() && l.ino() == r.ino())
+    if a == b {
+        return true;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        matches!((a.metadata(), b.metadata()), (Ok(l),Ok(r)) if l.dev() == r.dev() && l.ino() == r.ino())
+    }
+    #[cfg(windows)]
+    {
+        same_file::is_same_file(a, b).unwrap_or(false)
+    }
 }
 
 pub(crate) fn protect_capture_input(file: &std::path::Path, png: &str) -> Result<(), &'static str> {
@@ -527,7 +548,7 @@ pub fn run<F: FnMut(&Input, &mut Frame)>(title: &str, w: u32, h: u32, draw: F) {
             Output::Window,
             Host::new(Some(draw))
         ),
-        "Metal window initialization failed"
+        "Desktop window initialization failed"
     )
 }
 pub fn screenshot<F: FnMut(&Input, &mut Frame)>(path: &str, w: u32, h: u32, draw: F) -> bool {
@@ -618,4 +639,29 @@ fn t08_replay_reuses_the_final_arrays_without_game_or_font_callbacks() {
     let after = replay.into_record(surface);
     assert!(after == record);
     assert!(after.encode().unwrap() == bytes);
+}
+
+/// Native writable application data directory. macOS retains its existing path.
+pub(crate) fn data_dir() -> Option<std::path::PathBuf> {
+    use std::path::PathBuf;
+    let env_path = |name| {
+        std::env::var_os(name)
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+    };
+    #[cfg(target_os = "macos")]
+    {
+        env_path("HOME").map(|p| p.join("Library/Application Support/Astral Explorers"))
+    }
+    #[cfg(target_os = "linux")]
+    {
+        env_path("XDG_DATA_HOME")
+            .filter(|p| p.is_absolute())
+            .or_else(|| env_path("HOME").map(|p| p.join(".local/share")))
+            .map(|p| p.join("astral-explorers"))
+    }
+    #[cfg(target_os = "windows")]
+    {
+        env_path("LOCALAPPDATA").map(|p| p.join("Astral Explorers"))
+    }
 }

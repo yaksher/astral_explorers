@@ -6,7 +6,7 @@ Use the [task index](tracker/README.md) to find current work, completed slices, 
 
 **Current priority.** Preserve [the single-craft mission](README.md) as an end-to-end regression. Decouple physics from rendering and uncap interactive rendering. Next implement basic intercraft interaction, then full intracraft physics, then improved aerodynamics and heating. Continue down the remaining feature list in dependency order. Update the [affected task files](tracker/README.md#record-progress) as you work. Measure representative workloads throughout, keep hot data contiguous and leave room for SIMD.
 
-**Platform scope.** Use Rust and Cargo throughout. Metal on macOS is the only renderer for M0–M6. Keep the simulation headless and replayable frame descriptions independent of the graphics API. Vulkan work is deferred.
+**Platform scope.** Use Rust and Cargo throughout. The original macOS renderer uses Metal; Linux and Windows use the SDL3 Vulkan adapter added in task 04. Keep the simulation headless and replayable frame descriptions independent of the graphics API. Qualify both backends independently.
 
 **Expanded prototype backlog.** M0–M6 below retain the research-driven plan for later work. Some foundations overlap the first playable route. Their larger exit checks apply to the expanded prototype. Do not gate single-craft play on the encounter solver, structural graph or networking.
 

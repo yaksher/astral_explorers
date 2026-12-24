@@ -1,0 +1,83 @@
+# Vulkan desktop adapter
+
+The Rust presenter and KFR v5 contract are shared with Metal. The C adapter
+uses SDL3's GPU API with the driver name `vulkan` and SPIR-V as the only
+accepted shader format. It does not create or modify simulation state.
+
+## Rendering
+
+`tools/vulkan_shaders.py` translates the existing Metal shader algorithms
+into HLSL and invokes glslang at build time. All 27 original compute/vertex/
+fragment entry points and the additional volume mipmap compute shader are
+embedded in the executable. Metal still builds its original sources using
+the Apple host; no Vulkan libraries or shader tools are needed for macOS or
+headless builds.
+
+The translator is a deliberately narrow source transformation for the
+repository's current shader language subset, not a general MSL compiler.
+It handles the stage resource annotations, packed packet reads, aggregate
+returns, matrix orientation, sampling and storage writes. SDL_GPU reserves
+sets 0/1 for vertex resources/uniforms and 2/3 for fragment resources/uniforms;
+compute uses sets 0/1/2 for sampled inputs, storage outputs and uniforms.
+The stage descriptors are declared by `host.c`. ByteAddressBuffers preserve
+the Rust vertex and pose strides without requiring scalar block layout.
+The generator writes reviewable HLSL and SPIR-V in Cargo's OUT_DIR.
+
+The Vulkan host retains mesh/index and texture-page revisions, copies Rust
+packet slices before returning from each draw, and lets SDL retire cycled
+resources after their last GPU use. It follows the Metal scene order:
+terrain/trees, reverse-depth sky, craft and subdraws, effects, navball,
+interleaved thumbnail/HUD shapes and glyphs. The sky is generated at a
+reduced resolution and cached against the same scene words as Metal; replay
+forces fresh sky computation. Startup computes atmospheric/ground/cloud/
+tree/weather fields. SDL 3.2's 3D mip builder is avoided with separate
+one-level compute outputs and explicit depth-correct volume copies; 2D
+and cube mipmaps use SDL's builder.
+
+MSAA is 4x if the selected adapter supports both color and depth formats,
+otherwise 1x. SDL 3.2 does not expose Metal's alpha-to-coverage/alpha-to-one
+combination, so billboard edges use alpha blending in both modes. Computed
+fields use RGBA32 float storage for portable Vulkan image binding; Metal uses
+narrower types. Font rasterization uses FreeType and platform fonts rather
+than CoreText. These differences mean cross-backend PNGs are not expected
+to be bit-identical. A KFR includes glyph UVs but not the producing atlas;
+compare identical font configurations for reliable image comparison.
+
+Known gaps: Windows executable cross-build is not Windows runtime
+qualification; actual hardware presentation, resizing/focus/minimization,
+audio devices, LAN between different systems and performance budgets
+need native-host checks. Vulkan live shader reload and the existing Metal
+frame profiler are not implemented. SDL's 3.2 shader generator and RGB
+format choices have not been benchmarked against the original Metal
+resource sizes. MSVC build instructions are supplied but cross-checked
+only with Windows GNU so far.
+
+## Reproduce
+
+Build from the project root as described in the main README. For Linux
+software Vulkan on a machine without a display, set
+`SDL_VIDEODRIVER=offscreen`, select Mesa lavapipe if needed, and install
+Khronos validation layers. On a Linux or Windows display machine omit
+the offscreen driver setting.
+
+```sh
+cargo build --locked
+python3 tools/test_vulkan.py target/debug/astral-explorers --window
+cargo test --locked --bin astral-explorers
+cargo test --locked --no-default-features --lib
+```
+
+On Windows append `.exe` to the executable path and use `python` if
+`python3` is unavailable. The Vulkan test constructs a tiny independent
+KFR for reversed depth and HUD ordering, guards against file overwrite
+through a hard link or a bad record, and compares real stock bay,
+flight, map and paired-track captures to two fresh-process replay frames. The
+optional window smoke test exercises three actual swapchain submissions
+and exits without requiring a click. It is not physical display validation
+when running under SDL's offscreen driver.
+
+Set `ASTRAL_EXPLORERS_VULKAN_DEBUG=1` to request SDL and Vulkan validation.
+The test script requests it automatically and fails on Vulkan validation
+errors. `ASTRAL_EXPLORERS_VULKAN_MSAA=1` forces 1x. Existing KFR
+capture/replay, full panel captures, repeat checks, raw BGRA and
+first-frame RSS reporting work through their original CLI options.

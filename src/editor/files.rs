@@ -40,11 +40,7 @@ pub(super) struct Library(Option<PathBuf>);
 
 impl Default for Library {
     fn default() -> Self {
-        Self(
-            std::env::var_os("HOME").map(|home| {
-                PathBuf::from(home).join("Library/Application Support/Astral Explorers")
-            }),
-        )
+        Self(crate::platform::data_dir())
     }
 }
 
@@ -237,11 +233,15 @@ mod tests {
             fs::write(dir.join("ui.settings"), "1 100").unwrap();
             fs::write(dir.join("Test.craft.tmp"), "partial").unwrap();
             fs::create_dir(dir.join("Folder.craft")).unwrap();
+            #[cfg(unix)]
             std::os::unix::fs::symlink("ui.settings", dir.join("Link.craft")).unwrap();
             assert!(lib.names().unwrap().is_empty());
             assert!(lib.load("Link").is_err());
-            assert!(lib.save("Link", &c, true).is_err());
-            assert!(lib.rename("Link", "Other").is_err());
+            #[cfg(unix)]
+            {
+                assert!(lib.save("Link", &c, true).is_err());
+                assert!(lib.rename("Link", "Other").is_err());
+            }
             fs::write(dir.join("Old.craft"), "unknown").unwrap();
             assert!(lib.load("Old").is_err());
             fs::write(

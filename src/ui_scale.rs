@@ -27,8 +27,9 @@ impl UiScale {
     }
 
     fn path() -> io::Result<PathBuf> {
-        let home = std::env::var_os("HOME").ok_or_else(|| io::Error::other("No home folder"))?;
-        Ok(PathBuf::from(home).join("Library/Application Support/Astral Explorers/ui.settings"))
+        crate::platform::data_dir()
+            .map(|p| p.join("ui.settings"))
+            .ok_or_else(|| io::Error::other("No application data folder"))
     }
 
     fn decode(s: &str) -> Option<Self> {

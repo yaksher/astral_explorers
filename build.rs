@@ -3,10 +3,16 @@ use std::{env, path::PathBuf, process::Command};
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
-    if env::var_os("CARGO_FEATURE_DESKTOP").is_none()
-        || env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("macos")
-    {
+    if env::var_os("CARGO_FEATURE_DESKTOP").is_none() {
         return;
+    }
+    match env::var("CARGO_CFG_TARGET_OS").as_deref() {
+        Ok("macos") => {}
+        Ok("linux") | Ok("windows") => {
+            build_vulkan(&out);
+            return;
+        }
+        _ => panic!("Desktop host supported on macOS, Linux and Windows"),
     }
     for file in [
         "host.m",
@@ -55,4 +61,98 @@ fn main() {
         println!("cargo:rustc-link-lib=framework={name}");
     }
     println!("cargo:rustc-link-lib=objc");
+}
+
+fn build_vulkan(out: &std::path::Path) {
+    for source in [
+        "atmosphere",
+        "clouds",
+        "sky",
+        "scenery",
+        "navball",
+        "pipeline",
+        "terrain",
+        "trees",
+        "effects",
+    ] {
+        println!("cargo:rerun-if-changed=native/{source}.metal");
+    }
+    for file in ["host.c", "audio.c", "bridge.h", "mipmap.hlsl"] {
+        println!("cargo:rerun-if-changed=native/vulkan/{file}");
+    }
+    println!("cargo:rerun-if-changed=tools/vulkan_shaders.py");
+    for name in [
+        "ASTRAL_DEPS_ROOT",
+        "ASTRAL_DEPS_LIBDIR",
+        "ASTRAL_GLSLANG",
+        "ASTRAL_PYTHON",
+    ] {
+        println!("cargo:rerun-if-env-changed={name}");
+    }
+    let windows = env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows");
+    let python = env::var_os("ASTRAL_PYTHON").unwrap_or_else(|| {
+        if windows {
+            "python".into()
+        } else {
+            "python3".into()
+        }
+    });
+    let glslang = env::var_os("ASTRAL_GLSLANG").unwrap_or_else(|| "glslangValidator".into());
+    let generated = out.join("vulkan");
+    let ok = Command::new(python)
+        .arg("tools/vulkan_shaders.py")
+        .arg(&generated)
+        .arg(glslang)
+        .status()
+        .expect("Python 3 is required to compile the Vulkan shaders");
+    assert!(
+        ok.success(),
+        "Vulkan shader compilation failed (install glslangValidator)"
+    );
+    let mut cc = cc::Build::new();
+    cc.files(["native/vulkan/host.c", "native/vulkan/audio.c"])
+        .include(&generated)
+        .flag_if_supported("-std=c11");
+    if windows && cc.get_compiler().is_like_msvc() {
+        cc.flag("/std:c11");
+    }
+    if !windows {
+        cc.define("_DEFAULT_SOURCE", None);
+    }
+    let prefix = env::var_os("ASTRAL_DEPS_ROOT").map(PathBuf::from);
+    if let Some(prefix) = prefix {
+        cc.include(prefix.join("include"))
+            .include(prefix.join("include/freetype2"))
+            .include(prefix.join("include/libpng16"));
+        let libdir = env::var_os("ASTRAL_DEPS_LIBDIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| prefix.join("lib"));
+        println!("cargo:rustc-link-search=native={}", libdir.display());
+        for name in if windows && env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
+            ["SDL3", "freetype", "libpng16"]
+        } else {
+            ["SDL3", "freetype", "png16"]
+        } {
+            println!("cargo:rustc-link-lib=dylib={name}");
+        }
+    } else if windows {
+        panic!("Set ASTRAL_DEPS_ROOT to the matching vcpkg installed/x64-windows directory");
+    } else {
+        for name in ["sdl3", "freetype2", "libpng"] {
+            let dep = pkg_config::Config::new()
+                .probe(name)
+                .unwrap_or_else(|e| panic!("{name} development files required: {e}"));
+            for path in dep.include_paths {
+                cc.include(path);
+            }
+        }
+    }
+    if windows {
+        for name in ["iphlpapi", "ws2_32", "psapi"] {
+            println!("cargo:rustc-link-lib={name}");
+        }
+    } else {
+        println!("cargo:rustc-link-lib=m");
+    }
+    cc.compile("astral_vulkan");
 }

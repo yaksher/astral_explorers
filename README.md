@@ -1,10 +1,37 @@
 # Astral Explorers
 
-**Explore seven planets and nine moons.** Build a vehicle in a 3D hangar and fly from Vale or start in orbit around any planet or moon. The native macOS app uses Rust, AppKit and Metal. An experimental [LAN flight](#fly-together-on-a-lan) lets two to four pilots bring their own ships.
+**Explore seven planets and nine moons.** Build a vehicle in a 3D hangar and fly from Vale or start in orbit around any planet or moon. The desktop app uses Rust, AppKit and Metal on macOS, and SDL3 with Vulkan on Linux and Windows. An experimental [LAN flight](#fly-together-on-a-lan) lets two to four pilots bring their own ships.
 
 ## Explore the system
 
-Run `cargo run --release` on macOS with Rust and the Apple command-line development tools. To build a double-clickable application, run `make app` and open `target/Astral Explorers.app`.
+Run `cargo run --release --locked` from the checkout on macOS, Linux or Windows. Install the desktop build dependencies below first.
+
+- **macOS:** Rust 1.95 and the Apple command-line development tools. To build a double-clickable application, run `make app` and open `target/Astral Explorers.app`.
+- **Linux:** Rust 1.95, C compiler, SDL 3.2+, FreeType, libpng, Python 3, glslang and a Vulkan driver. On Debian 13 / Ubuntu with SDL3 packages:
+
+  ```sh
+  sudo apt install build-essential pkg-config libsdl3-dev libfreetype-dev libpng-dev python3 glslang-tools fonts-dejavu-core fonts-dejavu-mono mesa-vulkan-drivers
+  cargo run --release --locked
+  ```
+
+  For NVIDIA use the installed vendor Vulkan driver instead of selecting Mesa's software driver. On distributions without SDL3 development packages, install SDL3 3.2 or newer using the distribution's supported method. The renderer explicitly selects Vulkan; no OpenGL or D3D fallback is used.
+
+- **Windows (MSVC):** Install Rust 1.95, Visual Studio Build Tools with the C++ desktop workload, Python 3 and the Vulkan SDK (or a standalone `glslangValidator.exe`), and a Vulkan-capable display driver. In PowerShell, with [vcpkg](https://github.com/microsoft/vcpkg) set up:
+
+  ```powershell
+  vcpkg install sdl3:x64-windows freetype:x64-windows libpng:x64-windows
+  $env:ASTRAL_DEPS_ROOT = "C:\vcpkg\installed\x64-windows" # adjust to your installation
+  $env:PATH = "$env:ASTRAL_DEPS_ROOT\bin;$env:PATH"
+  cargo run --release --locked
+  ```
+
+  For MinGW/MSYS2 use the Rust `x86_64-pc-windows-gnu` toolchain, the corresponding SDL3, FreeType and libpng packages and compiler in PATH, and set `ASTRAL_DEPS_ROOT` to the MinGW prefix (for example `C:\msys64\mingw64`). Windows GNU builds are cross-compiled in the port verification; the Windows desktop and MSVC build still need native execution checks.
+
+Build overrides: `ASTRAL_PYTHON` and `ASTRAL_GLSLANG` select the Python and glslang executable; `ASTRAL_DEPS_ROOT` and optional `ASTRAL_DEPS_LIBDIR` select a nonstandard native SDK prefix/library directory. Leave them unset on ordinary Linux installs. A Linux or Windows release executable needs the platform shared libraries at runtime but does not invoke Python or the shader compiler.
+
+The Vulkan renderer uses the same shader algorithms and frame packets as Metal. It compiles Vulkan SPIR-V from the shared shader sources at build time, supports offscreen `--capture` and `--replay-frame`, and defaults to 4x MSAA where supported (`ASTRAL_EXPLORERS_VULKAN_MSAA=1` requests one sample). Linux defaults to DejaVu Sans / DejaVu Sans Bold / DejaVu Sans Mono; Windows uses Segoe UI / Segoe UI Bold / Consolas. Override individual font paths with `ASTRAL_FONT_REGULAR`, `ASTRAL_FONT_BOLD` and `ASTRAL_FONT_MONO`. Saves use `$XDG_DATA_HOME/astral-explorers` (or `~/.local/share/astral-explorers`) on Linux, `%LOCALAPPDATA%\Astral Explorers` on Windows, and the existing Application Support folder on macOS.
+
+See [the Vulkan host notes](native/vulkan/README.md) for shader bindings, test commands and remaining qualification gaps.
 
 For a quick look, open the **VAB**, select **Jets**, then press **Shift+I** or right-click **Orbit**. Pick a destination to start in a circular orbit with the pilot off. The first stage fires immediately, so check the staging list if you bring your own vehicle. **I** alone keeps the 100 km Vale shortcut.
 
@@ -418,19 +445,19 @@ For a [portable single-frame replay](benchmarks/frame/FORMAT.md), set `ASTRAL_EX
 
 Capture the system with `target/release/astral-explorers --capture target/system.png map 0 --focus-body system`. Substitute a world name for `system` to center it. Use `target/release/astral-explorers --capture target/azure.png orbit azure 1` for a view from orbit or `target/release/astral-explorers --capture target/orbits.png bay --orbits` for the destination picker.
 
-Run `cargo run --release -- --mission` to fly without a window. To render a single Metal frame, use `target/release/astral-explorers --capture target/transfer.png map 1500` after a release build. To compare a direct impact with a planned flyby, use `target/release/astral-explorers --capture target/flyby.png map 2000 --node 2400 15 0 0 --focus-body lune`. To compare both transfer views, use `map 2000 0 0 0.038 --node 2400 15 0 0 --focus-body lune` and repeat with `--rotating-frame`. For a fast atmospheric return use `target/release/astral-explorers --capture target/entry.png entry 52`. This starts a single Aster at 65 km over Vale with 3,600 m/s eastward and 1,250 m/s downward airspeed. The [architecture](ARCHITECTURE.md), [coordinates](design/coordinates.md), [simulation rules](design/simulation.md), [validation plan](design/validation.md) and [work plan](WORK_PLAN.md) describe longer-term targets.
+Run `cargo run --release -- --mission` to fly without a window. To render a single desktop frame, use `target/release/astral-explorers --capture target/transfer.png map 1500` after a release build. To compare a direct impact with a planned flyby, use `target/release/astral-explorers --capture target/flyby.png map 2000 --node 2400 15 0 0 --focus-body lune`. To compare both transfer views, use `map 2000 0 0 0.038 --node 2400 15 0 0 --focus-body lune` and repeat with `--rotating-frame`. For a fast atmospheric return use `target/release/astral-explorers --capture target/entry.png entry 52`. This starts a single Aster at 65 km over Vale with 3,600 m/s eastward and 1,250 m/s downward airspeed. The [architecture](ARCHITECTURE.md), [coordinates](design/coordinates.md), [simulation rules](design/simulation.md), [validation plan](design/validation.md) and [work plan](WORK_PLAN.md) describe longer-term targets.
 
 ## Run the offline simulation check
 
 `make headless` runs the library tests and flies [Kestrel](examples/headless.rs) from Vale to Lune in both debug and release builds. The pilot starts on the pad and receives 60 steps per second at 1×. The check requires touchdown below 2 m/s with fuel remaining and identical stage, primary and landing reports from both profiles.
 
-Use Rust and Cargo 1.95.0 with the dependencies from `Cargo.lock` already cached. On a new machine, run `cargo fetch --locked` while connected. The [Makefile](Makefile) checks the exact installed tool versions before running Cargo with `--frozen --no-default-features`. This skips the desktop executable, Objective-C host and graphics frameworks. The regular app build keeps its default features.
+Use Rust and Cargo 1.95.0 with the dependencies from `Cargo.lock` already cached. On a new machine, run `cargo fetch --locked` while connected. The [Makefile](Makefile) checks the exact installed tool versions before running Cargo with `--frozen --no-default-features`. This skips the desktop executable and all native graphics dependencies. The regular app build keeps its default features.
 
 Read `target/headless/manifest.txt` for the source revision, toolchain, input checksums and mission results. Use `CARGO_TARGET_DIR=target/fresh make headless` with an empty directory for a clean build. To run only the scene, use `cargo run --frozen --no-default-features --release --example headless`.
 
 The [restart check](benchmarks/restart/README.md) also runs under `make headless`. It tests incompatible units and a worker capacity failure, then compares a fresh process with 20 uninterrupted steps of a rigid scene. See `target/headless/restart.txt` for the saved epoch, impact cursor and recovery time.
 
-The [mission replay](benchmarks/mission/README.md) checks a guided landing, formation flight, two impacts and an avoidance burn. Run `cargo run --frozen --release --no-default-features --example mission_replay -- target/mission` to record and replay all five cases across four display schedules and one to eight workers. Add `--cpu` on macOS to write per-tick elapsed and thread CPU times.
+The [mission replay](benchmarks/mission/README.md) checks a guided landing, formation flight, two impacts and an avoidance burn. Run `cargo run --frozen --release --no-default-features --example mission_replay -- target/mission` to record and replay all five cases across four display schedules and one to eight workers. Add `--cpu` on macOS, Linux or Windows to write per-tick elapsed and thread CPU times.
 
 ## Edit Metal shaders during play
 
@@ -540,7 +567,7 @@ Design a ridiculous vehicle, understand why it flies or falls apart, change it, 
 - Consider baking work at asset import, part customization and assembly time. A custom part should cost the same to simulate as an equivalent standard one. When caching, define dependencies, dirty regions, invalidation on damage or changes and a correct fallback during rebuilds. Keep live quantities such as fuel mass, actuator state and immersion separate.
 - Measure latency distributions, throughput, memory, build and rebake costs in representative scenes. Scale with active work. Use data-oriented layout, SIMD, parallel batches, sleeping and GPU compute where end-to-end measurements justify them. Count synchronization, transfers, competing graphics load and bad frames.
 - Use [frame-relative positions](design/coordinates.md). Keep craft origins, bulk velocities and orbital calculations in CPU `f64`. Use `f32` for local part positions, relative velocities and routine contact and structural work. Refine sensitive results on the CPU. Send only local or camera-relative `f32` coordinates to the GPU.
-- Build the MVP with native Metal on macOS. Keep the frame data independent of Metal so a native Vulkan renderer can be added later. Aim for distinctive terrain, atmospheric scattering from ground to space, and beautiful orbital vistas. Budget frame time for them. Investigate GPU culling, caching, levels of detail and platform-specific techniques. Keep authoritative terrain and collision queries independent of visual detail.
+- The original MVP uses native Metal on macOS; a Vulkan renderer now consumes the same frame data on Linux and Windows. Aim for distinctive terrain, atmospheric scattering from ground to space, and beautiful orbital vistas. Budget frame time for them. Investigate GPU culling, caching, levels of detail and platform-specific techniques. Keep authoritative terrain and collision queries independent of visual detail.
 
 ## Simulation goals
 
@@ -563,7 +590,7 @@ Design a ridiculous vehicle, understand why it flies or falls apart, change it, 
 
 The guided mission is now the baseline regression. Current priorities are independent simulation and uncapped rendering, basic intercraft interaction, full intracraft physics, then aerodynamics and heating. Use the [task index](tracker/README.md) to find queued work, progress and verification results by work-plan ID. For example, [task 32](tracker/32.md) covers pilot controls, trajectories and warp. Record progress in the affected task files so independent updates can merge cleanly.
 
-1. Target **60 fps at the MacBook Pro's native resolution**. The reference M3 Max panel reports 3456 × 2234. Budget 5 ms for physics per displayed frame at 1×. Exercise a 500-part player craft, ten nearby 50-part craft and 1,000 distant coasters. Stress at 2,000 active parts. Qualify the prototype on Metal. Vulkan is outside the MVP.
+1. Target **60 fps at the MacBook Pro's native resolution**. The reference M3 Max panel reports 3456 × 2234. Budget 5 ms for physics per displayed frame at 1×. Exercise a 500-part player craft, ten nearby 50-part craft and 1,000 distant coasters. Stress at 2,000 active parts. Qualify the prototype on Metal; Vulkan has independent cross-platform qualification and performance checks.
 2. Tracked craft and substantial debris remain eligible for collision offscreen and under warp. The intercept solver decides whether fixed tracks can plausibly meet. Refine only possible encounters. Slow or stop warp before an unresolved encounter. Cosmetic fragments can be dropped.
 3. Use moving primaries and directional sphere-of-influence changes. Preserve vacuum coasts without decay. Keep attitude and spin active as needed. Defer multi-body gravity, tides and Lagrange regions.
 4. High warp on clear coasts or stable ground, limited acceleration in powered or atmospheric flight and automatic slowdown near interactions. Start with two to four pilots sharing a timeline and private forecasts. Defer independently committed timelines.

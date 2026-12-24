@@ -1,0 +1,634 @@
+// Linux/Windows desktop adapter. The Rust presentation packet is identical to
+// Metal. SDL_GPU is pinned to Vulkan and only SPIR-V is provided.
+#define SDL_MAIN_HANDLED
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_main.h>
+#include <ft2build.h>
+#include FT_FREETYPE_H
+#include <png.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <math.h>
+#include <limits.h>
+#include "bridge.h"
+#include "shader_bytes.h"
+
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <winsock2.h>
+#include <windows.h>
+#include <iphlpapi.h>
+#include <psapi.h>
+#else
+#include <ifaddrs.h>
+#include <net/if.h>
+#include <arpa/inet.h>
+#include <unistd.h>
+#endif
+
+uint32_t kl_lan_address(void) {
+#ifdef _WIN32
+    ULONG n=0;
+    GetAdaptersAddresses(AF_INET,GAA_FLAG_SKIP_ANYCAST|GAA_FLAG_SKIP_MULTICAST|GAA_FLAG_SKIP_DNS_SERVER,NULL,NULL,&n);
+    IP_ADAPTER_ADDRESSES *list=malloc(n);
+    if(!list)return 0;
+    uint32_t addr=0;
+    if(GetAdaptersAddresses(AF_INET,GAA_FLAG_SKIP_ANYCAST|GAA_FLAG_SKIP_MULTICAST|GAA_FLAG_SKIP_DNS_SERVER,NULL,list,&n)==NO_ERROR)
+        for(IP_ADAPTER_ADDRESSES *a=list;a&&!addr;a=a->Next) {
+            if(a->OperStatus!=IfOperStatusUp||a->IfType==IF_TYPE_SOFTWARE_LOOPBACK)continue;
+            for(IP_ADAPTER_UNICAST_ADDRESS *u=a->FirstUnicastAddress;u;u=u->Next)
+                if(u->Address.lpSockaddr->sa_family==AF_INET){addr=ntohl(((struct sockaddr_in*)u->Address.lpSockaddr)->sin_addr.s_addr);break;}
+        }
+    free(list);return addr;
+#else
+    struct ifaddrs *list=NULL;
+    if(getifaddrs(&list)!=0)return 0;
+    uint32_t addr=0;
+    for(struct ifaddrs *a=list;a;a=a->ifa_next)
+        if(a->ifa_addr&&a->ifa_addr->sa_family==AF_INET&&(a->ifa_flags&IFF_UP)&&!(a->ifa_flags&IFF_LOOPBACK)){
+            addr=ntohl(((struct sockaddr_in*)a->ifa_addr)->sin_addr.s_addr);break;
+        }
+    freeifaddrs(list);return addr;
+#endif
+}
+uint64_t kl_resident_bytes(void) {
+#ifdef _WIN32
+    PROCESS_MEMORY_COUNTERS p={0};
+    return GetProcessMemoryInfo(GetCurrentProcess(),&p,sizeof(p))?p.WorkingSetSize:0;
+#else
+    FILE *f=fopen("/proc/self/statm","r");
+    unsigned long total=0,rss=0;
+    if(!f)return 0;
+    int ok=fscanf(f,"%lu %lu",&total,&rss);fclose(f);
+    return ok==2?(uint64_t)rss*(uint64_t)sysconf(_SC_PAGESIZE):0;
+#endif
+}
+enum { BG,SHAPE,FONT,VEHICLE,NAV,TERRAIN,TREE,BILLBOARD,COURSE,EFFECT,THUMBNAIL,PIPE_COUNT };
+enum { AIR,NOISE,GROUND,WEATHER,TREES,SKY,SURFACE_LIGHT,SKY_CLOUD,ATLAS,ALBEDO,THUMBS,TEX_COUNT };
+enum { SHAPES,LETTERS,MODEL,INDEX,TERRAIN_BUF,TREE_BUF,SPRITES,EFFECTS,GRID,FLEX,STRAIGHT,BUF_COUNT };
+typedef struct {
+    SDL_GPUDevice *gpu;
+    SDL_Window *window;
+    SDL_GPUGraphicsPipeline *pipelines[PIPE_COUNT];
+    SDL_GPUComputePipeline *sky_compute;
+    SDL_GPUTexture *tex[TEX_COUNT],*color,*msaa,*depth;
+    SDL_GPUSampleCount samples;
+    SDL_GPUSampler *clamp,*repeat;
+    SDL_GPUBuffer *buf[BUF_COUNT];
+    size_t capacity[BUF_COUNT];
+    uint64_t model_revision,albedo_revision,thumbnail_revision;
+    bool model_ready,albedo_ready,thumbnail_ready,sky_valid,force_sky;
+    float last_sky_scene[92];
+    uint32_t width,height,sky_w,sky_h;
+    float adv[384];
+} Renderer;
+
+static bool fail(const char *what){fprintf(stderr,"Vulkan: %s: %s\n",what,SDL_GetError());return false;}
+static SDL_GPUTexture *texture(Renderer *r,SDL_GPUTextureType type,SDL_GPUTextureFormat fmt,SDL_GPUTextureUsageFlags usage,uint32_t w,uint32_t h,uint32_t layers,uint32_t mips) {
+    SDL_GPUTextureCreateInfo ci={.type=type,.format=fmt,.usage=usage,.width=w,.height=h,.layer_count_or_depth=layers,.num_levels=mips,.sample_count=SDL_GPU_SAMPLECOUNT_1};
+    return SDL_CreateGPUTexture(r->gpu,&ci);
+}
+static SDL_GPUTexture *field(Renderer *r,SDL_GPUTextureType type,uint32_t w,uint32_t h,uint32_t layers,uint32_t mips) {
+    return texture(r,type,SDL_GPU_TEXTUREFORMAT_R32G32B32A32_FLOAT,SDL_GPU_TEXTUREUSAGE_SAMPLER|SDL_GPU_TEXTUREUSAGE_COMPUTE_STORAGE_WRITE|(mips>1?SDL_GPU_TEXTUREUSAGE_COLOR_TARGET:0),w,h,layers,mips);
+}
+static void release_texture(Renderer *r,SDL_GPUTexture **t){if(*t){SDL_ReleaseGPUTexture(r->gpu,*t);*t=NULL;}}
+static SDL_GPUTransferBuffer *transfer(Renderer *r,SDL_GPUTransferBufferUsage usage,size_t bytes) {
+    if(!bytes||bytes>UINT32_MAX)return NULL;
+    SDL_GPUTransferBufferCreateInfo ci={.usage=usage,.size=(Uint32)bytes};
+    return SDL_CreateGPUTransferBuffer(r->gpu,&ci);
+}
+static SDL_GPUBuffer *upload(Renderer *r,SDL_GPUCopyPass *pass,SDL_GPUBuffer **dst,size_t *cap,const void *src,size_t bytes,SDL_GPUBufferUsageFlags usage) {
+    if(!bytes)return *dst;
+    if(bytes>UINT32_MAX)return NULL;
+    if(*cap<bytes){
+        size_t newcap=bytes;
+        if(bytes<UINT32_MAX/2)newcap=bytes+bytes/2;
+        SDL_GPUBufferCreateInfo ci={.size=(Uint32)newcap,.usage=usage};
+        SDL_GPUBuffer *newbuf=SDL_CreateGPUBuffer(r->gpu,&ci);
+        if(!newbuf)return NULL;
+        if(*dst)SDL_ReleaseGPUBuffer(r->gpu,*dst);
+        *dst=newbuf;*cap=newcap;
+    }
+    SDL_GPUTransferBuffer *st=transfer(r,SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD,bytes);
+    if(!st)return NULL;
+    void *p=SDL_MapGPUTransferBuffer(r->gpu,st,false);
+    if(!p){SDL_ReleaseGPUTransferBuffer(r->gpu,st);return NULL;}
+    memcpy(p,src,bytes);SDL_UnmapGPUTransferBuffer(r->gpu,st);
+    SDL_GPUTransferBufferLocation from={.transfer_buffer=st};
+    SDL_GPUBufferRegion to={.buffer=*dst,.size=(Uint32)bytes};
+    SDL_UploadToGPUBuffer(pass,&from,&to,true);
+    SDL_ReleaseGPUTransferBuffer(r->gpu,st);
+    return *dst;
+}
+static bool upload_texture(Renderer *r,SDL_GPUCommandBuffer *cmd,SDL_GPUTexture *t,const void *src,uint32_t w,uint32_t h,uint32_t layers,uint32_t bpp){
+    size_t stride=(size_t)w*h*bpp,bytes=stride*layers;
+    SDL_GPUTransferBuffer *st=transfer(r,SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD,bytes);
+    if(!st)return false;
+    void *p=SDL_MapGPUTransferBuffer(r->gpu,st,false);
+    if(!p){SDL_ReleaseGPUTransferBuffer(r->gpu,st);return false;}
+    memcpy(p,src,bytes);SDL_UnmapGPUTransferBuffer(r->gpu,st);
+    SDL_GPUCopyPass *pass=SDL_BeginGPUCopyPass(cmd);
+    for(uint32_t i=0;i<layers;++i){
+        SDL_GPUTextureTransferInfo from={.transfer_buffer=st,.offset=(Uint32)(stride*i),.pixels_per_row=w,.rows_per_layer=h};
+        SDL_GPUTextureRegion to={.texture=t,.layer=i,.w=w,.h=h,.d=1};
+        SDL_UploadToGPUTexture(pass,&from,&to,false);
+    }
+    SDL_EndGPUCopyPass(pass);SDL_ReleaseGPUTransferBuffer(r->gpu,st);return true;
+}
+static SDL_GPUShader *shader(Renderer *r,const uint32_t *code,size_t size,SDL_GPUShaderStage stage,uint32_t samplers,uint32_t buffers,uint32_t uniforms) {
+    SDL_GPUShaderCreateInfo ci={.code_size=size,.code=(const Uint8*)code,.entrypoint="main",.format=SDL_GPU_SHADERFORMAT_SPIRV,.stage=stage,.num_samplers=samplers,.num_storage_buffers=buffers,.num_uniform_buffers=uniforms};
+    return SDL_CreateGPUShader(r->gpu,&ci);
+}
+#define VS(x,b,u) shader(r,x##_spv,sizeof(x##_spv),SDL_GPU_SHADERSTAGE_VERTEX,0,b,u)
+#define FS(x,t,u) shader(r,x##_spv,sizeof(x##_spv),SDL_GPU_SHADERSTAGE_FRAGMENT,t,0,u)
+static bool pipeline(Renderer *r,int id,SDL_GPUShader *v,SDL_GPUShader *f) {
+    bool ok=false;
+    if(v&&f){
+        bool blend=id==SHAPE||id==FONT||id==VEHICLE||id==NAV||id==BILLBOARD||id==EFFECT||id==THUMBNAIL;
+        bool premultiply=id==EFFECT||id==THUMBNAIL;
+        bool overlay=id==SHAPE||id==FONT||id==NAV||id==THUMBNAIL;
+        SDL_GPUColorTargetDescription color={.format=SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM,.blend_state={
+            .src_color_blendfactor=premultiply?SDL_GPU_BLENDFACTOR_ONE:SDL_GPU_BLENDFACTOR_SRC_ALPHA,
+            .dst_color_blendfactor=SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA,.color_blend_op=SDL_GPU_BLENDOP_ADD,
+            .src_alpha_blendfactor=SDL_GPU_BLENDFACTOR_ONE,.dst_alpha_blendfactor=SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA,.alpha_blend_op=SDL_GPU_BLENDOP_ADD,.enable_blend=blend}};
+        SDL_GPUGraphicsPipelineCreateInfo ci={.vertex_shader=v,.fragment_shader=f,
+            .primitive_type=(id==NAV||id==THUMBNAIL)?SDL_GPU_PRIMITIVETYPE_TRIANGLESTRIP:SDL_GPU_PRIMITIVETYPE_TRIANGLELIST,
+            .rasterizer_state={.fill_mode=SDL_GPU_FILLMODE_FILL,.cull_mode=SDL_GPU_CULLMODE_NONE,.enable_depth_clip=true},
+            .multisample_state={.sample_count=r->samples},
+            .depth_stencil_state={.compare_op=id==BG?SDL_GPU_COMPAREOP_EQUAL:SDL_GPU_COMPAREOP_GREATER,
+              .enable_depth_test=!overlay,.enable_depth_write=!overlay&&id!=BG&&id!=EFFECT},
+            .target_info={.color_target_descriptions=&color,.num_color_targets=1,.depth_stencil_format=SDL_GPU_TEXTUREFORMAT_D32_FLOAT,.has_depth_stencil_target=true}};
+        ok=(r->pipelines[id]=SDL_CreateGPUGraphicsPipeline(r->gpu,&ci))!=NULL;
+    }
+    if(v)SDL_ReleaseGPUShader(r->gpu,v);
+    if(f)SDL_ReleaseGPUShader(r->gpu,f);
+    if(!ok)fprintf(stderr,"Vulkan pipeline %d: %s\n",id,SDL_GetError());
+    return ok;
+}
+static SDL_GPUComputePipeline *compute(Renderer *r,const uint32_t *code,size_t bytes,uint32_t samplers,uint32_t rw,uint32_t uniforms,uint32_t x,uint32_t y,uint32_t z){
+    SDL_GPUComputePipelineCreateInfo ci={.code_size=bytes,.code=(const Uint8*)code,.entrypoint="main",.format=SDL_GPU_SHADERFORMAT_SPIRV,
+       .num_samplers=samplers,.num_readwrite_storage_textures=rw,.num_uniform_buffers=uniforms,.threadcount_x=x,.threadcount_y=y,.threadcount_z=z};
+    return SDL_CreateGPUComputePipeline(r->gpu,&ci);
+}
+#define COMPUTE(x,t,rw,u,a,b,c) compute(r,x##_spv,sizeof(x##_spv),t,rw,u,a,b,c)
+static void bake(SDL_GPUCommandBuffer *cmd,SDL_GPUComputePipeline *p,SDL_GPUTexture *t,uint32_t layer,uint32_t gx,uint32_t gy,uint32_t gz){
+    SDL_GPUStorageTextureReadWriteBinding binding={.texture=t,.layer=layer};
+    SDL_GPUComputePass *pass=SDL_BeginGPUComputePass(cmd,&binding,1,NULL,0);
+    SDL_BindGPUComputePipeline(pass,p);SDL_DispatchGPUCompute(pass,gx,gy,gz);SDL_EndGPUComputePass(pass);
+}
+// SDL 3.2's built-in 3D mipmap path may create illegal 2D views and
+// blit with the base depth at smaller mip levels. Keep every storage
+// texture one mip deep and make each volume copy's extent explicit.
+static bool bake_volume(Renderer *r,SDL_GPUCommandBuffer *cmd,SDL_GPUComputePipeline *base,SDL_GPUComputePipeline *mip,SDL_GPUTexture *volume){
+    SDL_GPUTexture *previous=field(r,SDL_GPU_TEXTURETYPE_3D,96,96,96,1);
+    if(!previous)return false;
+    bake(cmd,base,previous,0,24,24,24);
+    uint32_t side=96;
+    for(uint32_t level=0;level<7;level++){
+        SDL_GPUCopyPass *copy=SDL_BeginGPUCopyPass(cmd);
+        SDL_GPUTextureLocation from={.texture=previous},to={.texture=volume,.mip_level=level};
+        SDL_CopyGPUTextureToTexture(copy,&from,&to,side,side,side,false);
+        SDL_EndGPUCopyPass(copy);
+        if(level==6)break;
+        side=side>1?side/2:1;
+        SDL_GPUTexture *next=field(r,SDL_GPU_TEXTURETYPE_3D,side,side,side,1);
+        if(!next){SDL_ReleaseGPUTexture(r->gpu,previous);return false;}
+        SDL_GPUStorageTextureReadWriteBinding dest={.texture=next};
+        SDL_GPUTextureSamplerBinding source={.texture=previous,.sampler=r->clamp};
+        SDL_GPUComputePass *pass=SDL_BeginGPUComputePass(cmd,&dest,1,NULL,0);
+        SDL_BindGPUComputePipeline(pass,mip);SDL_BindGPUComputeSamplers(pass,0,&source,1);
+        uint32_t size[4]={side,side,side,0};SDL_PushGPUComputeUniformData(cmd,0,size,sizeof(size));
+        SDL_DispatchGPUCompute(pass,(side+3)/4,(side+3)/4,(side+3)/4);SDL_EndGPUComputePass(pass);
+        SDL_ReleaseGPUTexture(r->gpu,previous);previous=next;
+    }
+    SDL_ReleaseGPUTexture(r->gpu,previous);return true;
+}
+static SDL_GPUSampler *sampler(Renderer *r,bool repeating) {
+    SDL_GPUSamplerAddressMode a=repeating?SDL_GPU_SAMPLERADDRESSMODE_REPEAT:SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
+    SDL_GPUSamplerCreateInfo ci={.min_filter=SDL_GPU_FILTER_LINEAR,.mag_filter=SDL_GPU_FILTER_LINEAR,.mipmap_mode=SDL_GPU_SAMPLERMIPMAPMODE_LINEAR,.address_mode_u=a,.address_mode_v=a,.address_mode_w=a,.max_lod=16};
+    return SDL_CreateGPUSampler(r->gpu,&ci);
+}
+static const char *font_path(int i,char *buffer,size_t n) {
+    const char *env=getenv(i==0?"ASTRAL_FONT_REGULAR":i==1?"ASTRAL_FONT_BOLD":"ASTRAL_FONT_MONO");
+    if(env)return env;
+#ifdef _WIN32
+    const char *windir=getenv("WINDIR");if(!windir)windir="C:\\Windows";
+    snprintf(buffer,n,"%s/Fonts/%s",windir,i==0?"segoeui.ttf":i==1?"segoeuib.ttf":"consola.ttf");
+    return buffer;
+#else
+    (void)buffer;(void)n;
+    return i==0?"/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf":i==1?"/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf":"/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf";
+#endif
+}
+static bool font(Renderer *r,SDL_GPUCommandBuffer *cmd) {
+    enum { W=1024,H=1728 };
+    uint8_t *pixels=calloc(W,H);
+    FT_Library lib;FT_Face face;bool ok=false;
+    if(!pixels)return false;
+    if(FT_Init_FreeType(&lib))goto done;
+    for(int f=0;f<3;f++){
+        char path[1024];const char *name=font_path(f,path,sizeof(path));
+        if(FT_New_Face(lib,name,0,&face)){fprintf(stderr,"Could not open font %s; set ASTRAL_FONT_*\n",name);goto finish;}
+        FT_Set_Pixel_Sizes(face,0,48);
+        for(int c=32;c<127;c++){
+            unsigned i=f*128+c;
+            if(FT_Load_Char(face,c,FT_LOAD_RENDER))continue;
+            FT_GlyphSlot g=face->glyph;
+            r->adv[i]=g->advance.x/64.f;
+            int x0=(i%16)*64+6+g->bitmap_left;
+            int y0=(i/16)*72+6+(face->size->metrics.ascender>>6)-g->bitmap_top;
+            for(unsigned y=0;y<g->bitmap.rows;y++)
+                for(unsigned x=0;x<g->bitmap.width;x++){
+                    int X=x0+(int)x,Y=y0+(int)y;
+                    if(X>=(int)(i%16)*64&&X<(int)(i%16+1)*64&&Y>=(int)(i/16)*72&&Y<(int)(i/16+1)*72)
+                        pixels[Y*W+X]=g->bitmap.buffer[g->bitmap.pitch*(int)y+x];
+                }
+        }
+        FT_Done_Face(face);
+    }
+    r->tex[ATLAS]=texture(r,SDL_GPU_TEXTURETYPE_2D,SDL_GPU_TEXTUREFORMAT_R8_UNORM,SDL_GPU_TEXTUREUSAGE_SAMPLER,W,H,1,1);
+    ok=r->tex[ATLAS]&&upload_texture(r,cmd,r->tex[ATLAS],pixels,W,H,1,1);
+finish:FT_Done_FreeType(lib);
+done:free(pixels);return ok;
+}
+static bool setup(Renderer *r){
+    r->gpu=SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV,getenv("ASTRAL_EXPLORERS_VULKAN_DEBUG")!=NULL,"vulkan");
+    if(!r->gpu)return fail("create GPU device");
+    if(strcmp(SDL_GetGPUDeviceDriver(r->gpu),"vulkan"))return fail("not Vulkan");
+    fprintf(stderr,"SDL GPU driver: %s\n",SDL_GetGPUDeviceDriver(r->gpu));
+    const char *samples=getenv("ASTRAL_EXPLORERS_VULKAN_MSAA");
+    r->samples=SDL_GPU_SAMPLECOUNT_1;
+    if(samples&&strcmp(samples,"1")&&strcmp(samples,"4")){fprintf(stderr,"ASTRAL_EXPLORERS_VULKAN_MSAA expects 1 or 4\n");return false;}
+    if((!samples||!strcmp(samples,"4"))&&
+       SDL_GPUTextureSupportsSampleCount(r->gpu,SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM,SDL_GPU_SAMPLECOUNT_4)&&
+       SDL_GPUTextureSupportsSampleCount(r->gpu,SDL_GPU_TEXTUREFORMAT_D32_FLOAT,SDL_GPU_SAMPLECOUNT_4))r->samples=SDL_GPU_SAMPLECOUNT_4;
+    fprintf(stderr,"Vulkan MSAA: %d\n",r->samples==SDL_GPU_SAMPLECOUNT_4?4:1);
+    if(r->window&&!SDL_ClaimWindowForGPUDevice(r->gpu,r->window))return fail("claim window");
+    r->clamp=sampler(r,false);r->repeat=sampler(r,true);
+    if(!r->clamp||!r->repeat)return fail("samplers");
+    if(!pipeline(r,BG,VS(bgVertex,0,0),FS(bgFragment,2,1))||
+       !pipeline(r,SHAPE,VS(shapeVertex,1,1),FS(shapeFragment,0,0))||
+       !pipeline(r,FONT,VS(fontVertex,1,1),FS(fontFragment,1,0))||
+       !pipeline(r,VEHICLE,VS(vehicleVertex,2,2),FS(vehicleFragment,1,1))||
+       !pipeline(r,NAV,VS(navVertex,0,1),FS(navFragment,0,1))||
+       !pipeline(r,TERRAIN,VS(terrainVertex,1,1),FS(terrainFragment,5,1))||
+       !pipeline(r,TREE,VS(treeVertex,1,1),FS(treeFragment,2,1))||
+       !pipeline(r,BILLBOARD,VS(billboardVertex,1,1),FS(billboardFragment,3,1))||
+       !pipeline(r,COURSE,VS(vehicleVertex,2,2),FS(courseFragment,0,1))||
+       !pipeline(r,EFFECT,VS(effectVertex,1,1),FS(effectFragment,1,0))||
+       !pipeline(r,THUMBNAIL,VS(thumbnailVertex,0,2),FS(thumbnailFragment,1,0)))return false;
+    r->tex[AIR]=field(r,SDL_GPU_TEXTURETYPE_2D,256,128,1,1);
+    r->tex[NOISE]=texture(r,SDL_GPU_TEXTURETYPE_3D,SDL_GPU_TEXTUREFORMAT_R32G32B32A32_FLOAT,SDL_GPU_TEXTUREUSAGE_SAMPLER,96,96,96,7);
+    r->tex[GROUND]=texture(r,SDL_GPU_TEXTURETYPE_3D,SDL_GPU_TEXTUREFORMAT_R32G32B32A32_FLOAT,SDL_GPU_TEXTUREUSAGE_SAMPLER,96,96,96,7);
+    r->tex[WEATHER]=field(r,SDL_GPU_TEXTURETYPE_CUBE,256,256,6,9);
+    r->tex[TREES]=field(r,SDL_GPU_TEXTURETYPE_2D,512,384,1,4);
+    for(int i=AIR;i<=TREES;i++)if(!r->tex[i])return fail("create baked field");
+    SDL_GPUComputePipeline *bakes[5]={COMPUTE(bakeAir,0,1,0,8,8,1),COMPUTE(bakeClouds,0,1,0,4,4,4),COMPUTE(bakeGround,0,1,0,4,4,4),COMPUTE(bakeWeather,0,1,1,8,8,1),COMPUTE(bakeTrees,0,1,0,8,8,1)};
+    r->sky_compute=COMPUTE(skyView,3,3,1,8,8,1);
+    SDL_GPUComputePipeline *mip=COMPUTE(mipmap,1,1,1,4,4,4);
+    bool ok=r->sky_compute!=NULL&&mip!=NULL;
+    for(int i=0;i<5;i++)ok=ok&&bakes[i]!=NULL;
+    if(ok){
+        SDL_GPUCommandBuffer *cmd=SDL_AcquireGPUCommandBuffer(r->gpu);
+        if(!cmd)ok=false;
+        else {
+            bake(cmd,bakes[AIR],r->tex[AIR],0,32,16,1);
+            ok=bake_volume(r,cmd,bakes[NOISE],mip,r->tex[NOISE])&&bake_volume(r,cmd,bakes[GROUND],mip,r->tex[GROUND]);
+            for(uint32_t i=0;i<6;i++){
+                uint32_t face[4]={i,0,0,0};
+                SDL_PushGPUComputeUniformData(cmd,0,face,sizeof(face));
+                bake(cmd,bakes[WEATHER],r->tex[WEATHER],i,32,32,1);
+            }
+            bake(cmd,bakes[TREES],r->tex[TREES],0,64,48,1);
+            for(int i=WEATHER;i<=TREES;i++)SDL_GenerateMipmapsForGPUTexture(cmd,r->tex[i]);
+            ok=ok&&font(r,cmd);
+            uint16_t grid[8*8*6];
+            for(int y=0;y<8;y++)for(int x=0;x<8;x++){
+                int i=(y*8+x)*6,a=y*9+x;
+                grid[i]=a;grid[i+1]=a+1;grid[i+2]=a+10;grid[i+3]=a;grid[i+4]=a+10;grid[i+5]=a+9;
+            }
+            SDL_GPUCopyPass *pass=SDL_BeginGPUCopyPass(cmd);
+            ok=ok&&upload(r,pass,&r->buf[GRID],&r->capacity[GRID],grid,sizeof(grid),SDL_GPU_BUFFERUSAGE_INDEX);
+            const float straight[8]={0};
+            ok=ok&&upload(r,pass,&r->buf[STRAIGHT],&r->capacity[STRAIGHT],straight,sizeof(straight),SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ);
+            SDL_EndGPUCopyPass(pass);
+            if(ok)ok=SDL_SubmitGPUCommandBuffer(cmd)&&SDL_WaitForGPUIdle(r->gpu);
+            else SDL_CancelGPUCommandBuffer(cmd);
+        }
+    }
+    for(int i=0;i<5;i++)if(bakes[i])SDL_ReleaseGPUComputePipeline(r->gpu,bakes[i]);
+    if(mip)SDL_ReleaseGPUComputePipeline(r->gpu,mip);
+    return ok||fail("bake startup fields/font");
+}
+static bool targets(Renderer *r,uint32_t w,uint32_t h){
+    if(r->width==w&&r->height==h)return true;
+    release_texture(r,&r->color);release_texture(r,&r->msaa);release_texture(r,&r->depth);
+    r->color=texture(r,SDL_GPU_TEXTURETYPE_2D,SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM,SDL_GPU_TEXTUREUSAGE_COLOR_TARGET|SDL_GPU_TEXTUREUSAGE_SAMPLER,w,h,1,1);
+    SDL_GPUTextureCreateInfo desc={.type=SDL_GPU_TEXTURETYPE_2D,.format=SDL_GPU_TEXTUREFORMAT_D32_FLOAT,.usage=SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET,.width=w,.height=h,.layer_count_or_depth=1,.num_levels=1,.sample_count=r->samples};
+    r->depth=SDL_CreateGPUTexture(r->gpu,&desc);
+    if(r->samples!=SDL_GPU_SAMPLECOUNT_1){
+        desc.format=SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM;desc.usage=SDL_GPU_TEXTUREUSAGE_COLOR_TARGET;
+        r->msaa=SDL_CreateGPUTexture(r->gpu,&desc);
+        if(!r->msaa)return fail("multisample target");
+    }
+    if(!r->color||!r->depth)return fail("frame targets");
+    r->width=w;r->height=h;return true;
+}
+static bool sky(Renderer *r,SDL_GPUCommandBuffer *cmd,const Packet *p) {
+    float f=fminf(.5f,1152.f/fmaxf(r->width,r->height));uint32_t w=(uint32_t)ceilf(r->width*f),h=(uint32_t)ceilf(r->height*f);
+    if(r->sky_w!=w||r->sky_h!=h){
+        for(int i=SKY;i<=SKY_CLOUD;i++){release_texture(r,&r->tex[i]);r->tex[i]=field(r,SDL_GPU_TEXTURETYPE_2D,w,h,1,1);if(!r->tex[i])return false;}
+        r->sky_w=w;r->sky_h=h;r->sky_valid=false;
+    }
+    if(!r->force_sky&&r->sky_valid&&!memcmp(r->last_sky_scene,p->scene,7*sizeof(float))&&!memcmp(r->last_sky_scene+8,p->scene+8,84*sizeof(float)))return true;
+    SDL_GPUStorageTextureReadWriteBinding outputs[3]={{.texture=r->tex[SKY],.cycle=true},{.texture=r->tex[SURFACE_LIGHT],.cycle=true},{.texture=r->tex[SKY_CLOUD],.cycle=true}};
+    SDL_GPUTextureSamplerBinding sources[3]={{r->tex[AIR],r->clamp},{r->tex[NOISE],r->repeat},{r->tex[WEATHER],r->clamp}};
+    SDL_GPUComputePass *pass=SDL_BeginGPUComputePass(cmd,outputs,3,NULL,0);
+    SDL_BindGPUComputePipeline(pass,r->sky_compute);SDL_BindGPUComputeSamplers(pass,0,sources,3);
+    SDL_PushGPUComputeUniformData(cmd,0,p->scene,sizeof(p->scene));
+    SDL_DispatchGPUCompute(pass,(w+7)/8,(h+7)/8,1);SDL_EndGPUComputePass(pass);
+    memcpy(r->last_sky_scene,p->scene,sizeof(p->scene));r->sky_valid=true;return true;
+}
+static bool pages(Renderer *r,SDL_GPUCommandBuffer *cmd,int slot,const uint8_t *src,size_t count,uint32_t edge){
+    release_texture(r,&r->tex[slot]);
+    uint32_t n=(uint32_t)(count?count:1),mips=edge==512?10:8;
+    if(count>UINT32_MAX)return false;
+    r->tex[slot]=texture(r,SDL_GPU_TEXTURETYPE_2D_ARRAY,SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM,SDL_GPU_TEXTUREUSAGE_SAMPLER|SDL_GPU_TEXTUREUSAGE_COLOR_TARGET,edge,edge,n,mips);
+    if(!r->tex[slot])return false;
+    uint8_t *blank=NULL;
+    if(!count){blank=calloc((size_t)edge*edge,4);src=blank;if(!blank)return false;}
+    bool ok=upload_texture(r,cmd,r->tex[slot],src,edge,edge,n,4);
+    free(blank);
+    if(ok)SDL_GenerateMipmapsForGPUTexture(cmd,r->tex[slot]);
+    return ok;
+}
+static void bindtex(Renderer *r,SDL_GPURenderPass *pass,SDL_GPUTexture *const *t,const bool *repeat,int n){
+    SDL_GPUTextureSamplerBinding b[5];
+    for(int i=0;i<n;i++){b[i].texture=t[i];b[i].sampler=repeat&&repeat[i]?r->repeat:r->clamp;}
+    SDL_BindGPUFragmentSamplers(pass,0,b,n);
+}
+static void bindbuf(SDL_GPURenderPass *pass,SDL_GPUBuffer *buf){SDL_BindGPUVertexStorageBuffers(pass,0,&buf,1);}
+static bool render(Renderer *r,SDL_GPUCommandBuffer *cmd,const Packet *p,const Input *input){
+    bool outside=p->scene[2]!=0,show=p->scene[34]>0&&p->activeCount>0;
+    if(show&&(!r->albedo_ready||p->albedoRevision!=r->albedo_revision)){
+        if(!pages(r,cmd,ALBEDO,p->albedo,p->albedoCount,512))return fail("albedo");
+        r->albedo_ready=true;r->albedo_revision=p->albedoRevision;
+    }
+    if(p->thumbnailCount&&(!r->thumbnail_ready||p->thumbnailRevision!=r->thumbnail_revision)){
+        if(!pages(r,cmd,THUMBS,p->thumbnailPixels,p->thumbnailPages,128))return fail("thumbnails");
+        r->thumbnail_ready=true;r->thumbnail_revision=p->thumbnailRevision;
+    }
+    SDL_GPUCopyPass *copy=SDL_BeginGPUCopyPass(cmd);
+    bool ok=true;
+#define UP(slot,data,n,elem,use) do{if((n)&&!upload(r,copy,&r->buf[slot],&r->capacity[slot],data,(size_t)(n)*(elem),use))ok=false;}while(0)
+#define STORE SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ
+    UP(SHAPES,p->shapes,p->shapeCount,12,STORE);UP(LETTERS,p->letters,p->letterCount,20,STORE);
+    UP(TERRAIN_BUF,p->terrain,p->patchCount,81*32,STORE);UP(TREE_BUF,p->trees,p->treeCount,32,STORE);
+    UP(SPRITES,p->sprites,p->spriteCount,32,STORE);UP(EFFECTS,p->effects,p->effectCount,sizeof(Effect),STORE);
+    if(show&&(!r->model_ready||r->model_revision!=p->revision)){
+        UP(MODEL,p->model,p->modelCount,sizeof(HullVertex),STORE);UP(INDEX,p->indices,p->indexCount,4,SDL_GPU_BUFFERUSAGE_INDEX);
+        r->model_ready=ok;r->model_revision=p->revision;
+    }
+    // One contiguous pose upload covers the main model and all subdraws;
+    // a second small immutable buffer represents the straight/no-pose case.
+    size_t flex=p->flexCount;
+    if(show)for(size_t i=0;i<p->debrisCount;i++){
+        const DebrisDraw *d=&p->debris[i];
+        if(d->flexCount&&(size_t)d->flexStart+d->flexCount>flex)flex=(size_t)d->flexStart+d->flexCount;
+    }
+    if(show){UP(FLEX,p->flex,flex,32,STORE);}
+    SDL_EndGPUCopyPass(copy);
+    if(!ok)return false;
+    if(outside&&!sky(r,cmd,p))return false;
+    SDL_GPUColorTargetInfo color={.texture=r->msaa?r->msaa:r->color,.clear_color={0,0,0,1},.load_op=SDL_GPU_LOADOP_CLEAR,.store_op=r->msaa?SDL_GPU_STOREOP_RESOLVE:SDL_GPU_STOREOP_STORE,.resolve_texture=r->msaa?r->color:NULL,.cycle=true,.cycle_resolve_texture=r->msaa!=NULL};
+    SDL_GPUDepthStencilTargetInfo depth={.texture=r->depth,.clear_depth=0,.load_op=SDL_GPU_LOADOP_CLEAR,.store_op=SDL_GPU_STOREOP_DONT_CARE,.stencil_load_op=SDL_GPU_LOADOP_DONT_CARE,.stencil_store_op=SDL_GPU_STOREOP_DONT_CARE,.cycle=true};
+    SDL_GPURenderPass *pass=SDL_BeginGPURenderPass(cmd,&color,1,&depth);
+    SDL_GPUTexture *sky_tex=outside?r->tex[SKY]:r->tex[AIR],*light=outside?r->tex[SURFACE_LIGHT]:r->tex[AIR],*cloud=outside?r->tex[SKY_CLOUD]:r->tex[AIR];
+#define PIPE(id) SDL_BindGPUGraphicsPipeline(pass,r->pipelines[id])
+#define FRAG_SCENE() SDL_PushGPUFragmentUniformData(cmd,0,p->scene,sizeof(p->scene))
+#define VERT_SCENE(sc) SDL_PushGPUVertexUniformData(cmd,0,sc,sizeof(p->scene))
+#define DRAW(n,instances,first) SDL_DrawGPUPrimitives(pass,(Uint32)(n),(Uint32)(instances),(Uint32)(first),0)
+    if(p->patchCount){
+        PIPE(TERRAIN);FRAG_SCENE();VERT_SCENE(p->scene);
+        SDL_GPUTexture *t[]={sky_tex,light,r->tex[NOISE],r->tex[GROUND],cloud};bool rep[]={false,false,true,true,false};
+        bindtex(r,pass,t,rep,5);bindbuf(pass,r->buf[TERRAIN_BUF]);
+        SDL_GPUBufferBinding grid={.buffer=r->buf[GRID]};SDL_BindGPUIndexBuffer(pass,&grid,SDL_GPU_INDEXELEMENTSIZE_16BIT);
+        SDL_DrawGPUIndexedPrimitives(pass,8*8*6,(Uint32)p->patchCount,0,0,0);
+        if(p->treeCount){PIPE(TREE);FRAG_SCENE();VERT_SCENE(p->scene);bindtex(r,pass,t,NULL,2);bindbuf(pass,r->buf[TREE_BUF]);DRAW(144,p->treeCount,0);}
+        if(p->spriteCount){PIPE(BILLBOARD);FRAG_SCENE();VERT_SCENE(p->scene);SDL_GPUTexture *tt[]={sky_tex,light,r->tex[TREES]};bindtex(r,pass,tt,NULL,3);bindbuf(pass,r->buf[SPRITES]);DRAW(6,p->spriteCount,0);}
+    }
+    PIPE(BG);FRAG_SCENE();SDL_GPUTexture *bg[]={sky_tex,cloud};bindtex(r,pass,bg,NULL,2);DRAW(3,1,0);
+    if(show){
+        PIPE(VEHICLE);FRAG_SCENE();VERT_SCENE(p->scene);
+        SDL_GPUTexture *albedo[]={r->tex[ALBEDO]};bool repeat[]={true};bindtex(r,pass,albedo,repeat,1);
+        SDL_GPUBuffer *vbuf[]={r->buf[MODEL],r->buf[p->flexCount?FLEX:STRAIGHT]};SDL_BindGPUVertexStorageBuffers(pass,0,vbuf,2);
+        uint32_t base[4]={0};SDL_PushGPUVertexUniformData(cmd,1,base,sizeof(base));
+        SDL_GPUBufferBinding index={.buffer=r->buf[INDEX]};SDL_BindGPUIndexBuffer(pass,&index,SDL_GPU_INDEXELEMENTSIZE_32BIT);
+        size_t hull=p->activeCount;
+        while(hull>=3){
+            const uint32_t *tri=p->indices+hull-3;
+            if(p->model[tri[0]].part!=0x40000001u||p->model[tri[1]].part!=0x40000001u||p->model[tri[2]].part!=0x40000001u)break;
+            hull-=3;
+        }
+        if(hull)SDL_DrawGPUIndexedPrimitives(pass,(Uint32)hull,1,0,0,0);
+        if(p->scene[2]==0&&p->scene[74]>0){
+            unsigned hover=(unsigned)p->scene[74];size_t first=hull,end=0;
+            for(size_t i=0;i+2<hull;i+=3)if((p->model[p->indices[i]].part&0xf00000ffu)==hover-1){if(first==hull)first=i;end=i+3;}
+            if(end)SDL_DrawGPUIndexedPrimitives(pass,(Uint32)(end-first),13,(Uint32)first,0,1);
+        }
+        if(hull<p->activeCount){PIPE(COURSE);FRAG_SCENE();VERT_SCENE(p->scene);SDL_BindGPUVertexStorageBuffers(pass,0,vbuf,2);SDL_PushGPUVertexUniformData(cmd,1,base,sizeof(base));SDL_DrawGPUIndexedPrimitives(pass,(Uint32)(p->activeCount-hull),1,(Uint32)hull,0,0);}
+        if(p->debrisCount){
+            PIPE(VEHICLE);FRAG_SCENE();bindtex(r,pass,albedo,repeat,1);float scene[92];memcpy(scene,p->scene,sizeof(scene));scene[70]=-1;
+            for(size_t i=0;i<p->debrisCount;i++){
+                const DebrisDraw *d=&p->debris[i];vbuf[1]=r->buf[d->flexCount?FLEX:STRAIGHT];SDL_BindGPUVertexStorageBuffers(pass,0,vbuf,2);
+                base[0]=d->flexCount?d->flexStart:0;SDL_PushGPUVertexUniformData(cmd,1,base,sizeof(base));
+                memcpy(scene+56,d->pose,sizeof(d->pose));VERT_SCENE(scene);
+                SDL_DrawGPUIndexedPrimitives(pass,d->count,1,d->first,0,0);
+            }
+        }
+    }
+    if(p->effectCount){PIPE(EFFECT);VERT_SCENE(p->scene);bindbuf(pass,r->buf[EFFECTS]);SDL_GPUTexture *t[]={r->tex[NOISE]};bool rep[]={true};bindtex(r,pass,t,rep,1);DRAW(32*6,p->effectCount,0);}
+    if(p->scene[82]>0){PIPE(NAV);VERT_SCENE(p->scene);FRAG_SCENE();DRAW(4,1,0);}
+    float size[4]={input->w,input->h,0,0};
+    size_t first=0;
+    for(size_t i=0;i<=p->thumbnailCount;i++){
+        size_t end=i==p->thumbnailCount?p->shapeCount:p->thumbnails[i].before;
+        if(end>first){PIPE(SHAPE);SDL_PushGPUVertexUniformData(cmd,0,size,sizeof(size));bindbuf(pass,r->buf[SHAPES]);DRAW(end-first,1,first);}
+        if(i==p->thumbnailCount)break;
+        PIPE(THUMBNAIL);uint32_t icon[8]={0};memcpy(icon,&p->thumbnails[i],sizeof(Thumbnail));
+        SDL_PushGPUVertexUniformData(cmd,0,icon,sizeof(icon));SDL_PushGPUVertexUniformData(cmd,1,size,sizeof(size));
+        SDL_GPUTexture *t[]={r->tex[THUMBS]};bindtex(r,pass,t,NULL,1);DRAW(4,1,0);first=end;
+    }
+    if(p->letterCount){PIPE(FONT);SDL_PushGPUVertexUniformData(cmd,0,size,sizeof(size));bindbuf(pass,r->buf[LETTERS]);SDL_GPUTexture *t[]={r->tex[ATLAS]};bindtex(r,pass,t,NULL,1);DRAW(p->letterCount,1,0);}
+    SDL_EndGPURenderPass(pass);
+    return ok;
+}
+
+static bool png_save(const char *path,const uint8_t *pixels,uint32_t w,uint32_t h){
+    png_image im={0};im.version=PNG_IMAGE_VERSION;im.width=w;im.height=h;im.format=PNG_FORMAT_BGRA;
+    png_alloc_size_t size=0;
+    if(!png_image_write_to_memory(&im,NULL,&size,0,pixels,0,NULL)){fprintf(stderr,"PNG: %s\n",im.message);return false;}
+    void *bytes=malloc(size);if(!bytes)return false;
+    bool ok=png_image_write_to_memory(&im,bytes,&size,0,pixels,0,NULL)!=0;
+    if(ok){SDL_IOStream *file=SDL_IOFromFile(path,"wb");if(!file)ok=false;else{ok=SDL_WriteIO(file,bytes,size)==size;ok=SDL_CloseIO(file)&&ok;}}
+    free(bytes);return ok;
+}
+static bool capture(Renderer *r,void *ctx,Callback cb,const char *path,Surface *s,uint32_t mode){
+    const char *repeat=getenv("ASTRAL_EXPLORERS_VERIFY_REPLAY");long n=1;
+    if(repeat){char *tail;n=strtol(repeat,&tail,10);if(mode!=ReplayOutput||*tail||n<2||n>36000){fprintf(stderr,"Invalid replay repetition count\n");return false;}}
+    const char *panel=getenv("ASTRAL_EXPLORERS_PANEL");
+    if(mode==CaptureOutput&&panel&&!strcmp(panel,"1"))*s=(Surface){3456,2234,1728,1117};
+    if(!s->width||!s->height||s->width>8192||s->height>8192||!targets(r,s->width,s->height))return false;
+    size_t bytes=(size_t)s->width*s->height*4;
+    SDL_GPUTransferBuffer *read=transfer(r,SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD,bytes);
+    uint8_t *first=malloc(bytes);bool ok=read&&first;
+    Input input={.w=s->pointsWide,.h=s->pointsHigh,.x=-1,.y=-1};
+    for(long i=0;i<n&&ok;i++){
+        Packet p={0};if(!cb(ctx,&input,&p,r->adv)){ok=false;break;}
+        SDL_GPUCommandBuffer *cmd=SDL_AcquireGPUCommandBuffer(r->gpu);
+        if(!cmd){ok=false;break;}
+        if(!render(r,cmd,&p,&input)){SDL_CancelGPUCommandBuffer(cmd);ok=false;break;}
+        SDL_GPUCopyPass *copy=SDL_BeginGPUCopyPass(cmd);
+        SDL_GPUTextureRegion from={.texture=r->color,.w=s->width,.h=s->height,.d=1};
+        SDL_GPUTextureTransferInfo to={.transfer_buffer=read,.pixels_per_row=s->width,.rows_per_layer=s->height};
+        SDL_DownloadFromGPUTexture(copy,&from,&to);SDL_EndGPUCopyPass(copy);
+        SDL_GPUFence *fence=SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);
+        if(!fence){ok=false;break;}
+        ok=SDL_WaitForGPUFences(r->gpu,true,&fence,1);SDL_ReleaseGPUFence(r->gpu,fence);
+        if(!ok)break;
+        const void *pixels=SDL_MapGPUTransferBuffer(r->gpu,read,false);
+        if(!pixels){ok=false;break;}
+        if(i==0)memcpy(first,pixels,bytes);
+        else if(memcmp(first,pixels,bytes)){fprintf(stderr,"Vulkan replay differs at repetition %ld\n",i);ok=false;}
+        SDL_UnmapGPUTransferBuffer(r->gpu,read);
+    }
+    if(ok){
+        if(n>1)fprintf(stderr,"%ld identical Vulkan replay frames\n",n);
+        const char *report=getenv("ASTRAL_EXPLORERS_FIRST_FRAME");
+        if(report){fprintf(stderr,"ASTRAL_EXPLORERS_FIRST_FRAME %llu\n",(unsigned long long)kl_resident_bytes());if(!strcmp(report,"bgra"))ok=fwrite(first,1,bytes,stdout)==bytes&&!fflush(stdout);}
+        if(ok)ok=png_save(path,first,s->width,s->height);
+    }
+    if(read)SDL_ReleaseGPUTransferBuffer(r->gpu,read);
+    free(first);return ok;
+}
+
+static unsigned key(SDL_Keycode k) {
+    switch(k){
+        case SDLK_LEFT:return 128;case SDLK_RIGHT:return 129;case SDLK_UP:return 130;case SDLK_DOWN:return 131;
+        case SDLK_LSHIFT:case SDLK_RSHIFT:return 132;case SDLK_LCTRL:case SDLK_RCTRL:return 133;
+        case SDLK_BACKSPACE:return 8;case SDLK_DELETE:return 127;case SDLK_RETURN:case SDLK_KP_ENTER:return 13;case SDLK_ESCAPE:return 27;
+        case SDLK_TAB:return 9;
+        default:if(k>='a'&&k<='z')k-=32;return k>0&&k<128?(unsigned)k:0;
+    }
+}
+static void append(uint8_t *dst,size_t cap,const char *s,size_t n){
+    size_t used=0;while(used<cap&&dst[used])used++;
+    if(n<=cap-used)memcpy(dst+used,s,n);
+}
+static void edit(Input *in,unsigned k){uint8_t c=(uint8_t)k;append(in->textEdits,sizeof(in->textEdits),(char*)&c,1);}
+static void reset_edges(Input *in){
+    memset(in->hits,0,sizeof(in->hits));memset(in->textEdits,0,sizeof(in->textEdits));memset(in->addressEdits,0,sizeof(in->addressEdits));
+    in->pilotChanged=false;in->pressed=false;in->released=false;in->rightPressed=false;in->scroll=0;
+}
+static bool window_loop(Renderer *r,void *ctx,Callback cb,Surface *s){
+    Input in={0};bool running=true,ok=true;uint64_t last=SDL_GetTicksNS();
+    unsigned long frames=0,limit=0;const char *smoke=getenv("ASTRAL_EXPLORERS_VULKAN_SMOKE_FRAMES");
+    if(smoke){char *end;limit=strtoul(smoke,&end,10);if(*end||!limit)return false;}
+    SDL_StartTextInput(r->window);
+    while(running&&ok){
+        SDL_Event e;
+        while(SDL_PollEvent(&e)){
+            switch(e.type){
+                case SDL_EVENT_QUIT:case SDL_EVENT_WINDOW_CLOSE_REQUESTED:running=false;break;
+                case SDL_EVENT_WINDOW_FOCUS_LOST:{
+                    memset(in.keys,0,sizeof(in.keys));reset_edges(&in);in.down=false;in.rightDown=false;in.pressControl=false;
+                    Input release={.focusLost=true};Packet unused={0};ok=cb(ctx,&release,&unused,r->adv);break;}
+                case SDL_EVENT_KEY_DOWN:case SDL_EVENT_KEY_UP:{
+                    unsigned k=key(e.key.key);bool down=e.type==SDL_EVENT_KEY_DOWN;
+                    if(k&&down){
+                        if(!in.keys[k]){
+                            in.hits[k]=1;
+                            if(k=='.')in.hits[134]=(e.key.mod&SDL_KMOD_ALT)!=0;
+                            if(k==9)in.hits[136]=(e.key.mod&SDL_KMOD_SHIFT)!=0;
+                            if((k>='0'&&k<='9')||k=='.'||k==8||k==127){uint8_t c=k;append(in.addressEdits,sizeof(in.addressEdits),(char*)&c,1);}
+                        }
+                        if((e.key.mod&(SDL_KMOD_CTRL|SDL_KMOD_GUI))&&k=='A')edit(&in,1);
+                        else if(!(e.key.mod&(SDL_KMOD_CTRL|SDL_KMOD_GUI))){
+                            if(k==128)edit(&in,2);else if(k==129)edit(&in,6);else if(k==8||k==13||k==27||k==127)edit(&in,k);
+                        }
+                    }
+                    if(k)in.keys[k]=down;
+                    in.keys[132]=(e.key.mod&SDL_KMOD_SHIFT)!=0;in.keys[133]=(e.key.mod&SDL_KMOD_CTRL)!=0;
+                    break;}
+                case SDL_EVENT_TEXT_INPUT:append(in.textEdits,sizeof(in.textEdits),e.text.text,strlen(e.text.text));break;
+                case SDL_EVENT_MOUSE_BUTTON_DOWN:case SDL_EVENT_MOUSE_BUTTON_UP:{
+                    bool down=e.type==SDL_EVENT_MOUSE_BUTTON_DOWN;
+                    if(down){in.x=e.button.x;in.y=e.button.y;}
+                    if(e.button.button==SDL_BUTTON_LEFT){in.down=down;if(down){in.pressed=true;in.hits[137]=e.button.clicks==2;SDL_Keymod mod=SDL_GetModState();in.hits[135]=(mod&SDL_KMOD_ALT)!=0;in.pressControl=(mod&SDL_KMOD_CTRL)!=0;}else in.released=true;}
+                    if(e.button.button==SDL_BUTTON_RIGHT){in.rightDown=down;if(down)in.rightPressed=true;}
+                    break;}
+                case SDL_EVENT_MOUSE_WHEEL:in.scroll+=e.wheel.y*(e.wheel.direction==SDL_MOUSEWHEEL_FLIPPED?-1.f:1.f);break;
+                case SDL_EVENT_DROP_FILE:if(e.drop.data){
+                    size_t len=strlen(e.drop.data);
+                    if(len<sizeof(in.pilotPath)&&len>=6&&!SDL_strcasecmp(e.drop.data+len-6,".pilot")){memcpy(in.pilotPath,e.drop.data,len+1);in.pilotChanged=true;}
+                    break;}
+                    break;
+                default:break;
+            }
+        }
+        if(!running||!ok)break;
+        int w,h;SDL_GetWindowSize(r->window,&w,&h);
+        if(w<=0||h<=0||(SDL_GetWindowFlags(r->window)&SDL_WINDOW_MINIMIZED)){SDL_Delay(30);continue;}
+        in.w=(float)w;in.h=(float)h;
+        uint64_t now=SDL_GetTicksNS();in.dt=fminf((float)(now-last)*1e-9f,.1f);last=now;
+        if(!in.pressed&&!in.rightPressed)SDL_GetMouseState(&in.x,&in.y);
+        SDL_GPUCommandBuffer *cmd=SDL_AcquireGPUCommandBuffer(r->gpu);
+        if(!cmd){ok=false;break;}
+        SDL_GPUTexture *swap=NULL;uint32_t pw=0,ph=0;
+        if(!SDL_WaitAndAcquireGPUSwapchainTexture(cmd,r->window,&swap,&pw,&ph)){SDL_CancelGPUCommandBuffer(cmd);ok=false;break;}
+        if(!swap){SDL_SubmitGPUCommandBuffer(cmd);SDL_Delay(10);continue;}
+        Packet p={0};
+        ok=targets(r,pw,ph)&&cb(ctx,&in,&p,r->adv)&&render(r,cmd,&p,&in);
+        reset_edges(&in);
+        if(ok){
+            SDL_GPUBlitInfo blit={.source={.texture=r->color,.w=pw,.h=ph},.destination={.texture=swap,.w=pw,.h=ph},.load_op=SDL_GPU_LOADOP_DONT_CARE,.filter=SDL_GPU_FILTER_NEAREST};
+            SDL_BlitGPUTexture(cmd,&blit);
+        }
+        // Once acquired, the swapchain belongs to this command; submit even
+        // on a failed callback so SDL can retire and release it correctly.
+        ok=SDL_SubmitGPUCommandBuffer(cmd)&&ok;
+        s->width=pw;s->height=ph;s->pointsWide=w;s->pointsHigh=h;
+        if(limit&&++frames>=limit){fprintf(stderr,"Presented %lu Vulkan smoke frames\n",frames);running=false;}
+    }
+    SDL_StopTextInput(r->window);return ok;
+}
+bool kl_run(void *ctx,Callback cb,const char *title,Surface *s,uint32_t mode,const char *unused_shader){
+    (void)unused_shader;
+    if(getenv("ASTRAL_EXPLORERS_PROFILE")){fprintf(stderr,"Metal frame profiler is not supported by the Vulkan backend yet\n");return false;}
+    SDL_SetMainReady();
+    if(!SDL_Init(SDL_INIT_VIDEO))return fail("SDL video");
+    Renderer r={0};r.force_sky=mode==ReplayOutput;bool ok=false;
+    if(mode==WindowOutput){
+        r.window=SDL_CreateWindow(title,s->width,s->height,SDL_WINDOW_RESIZABLE|SDL_WINDOW_HIGH_PIXEL_DENSITY);
+        if(!r.window){fail("window");goto done;}
+        SDL_SetWindowMinimumSize(r.window,1050,680);
+    }
+    if(!setup(&r))goto done;
+    ok=mode==WindowOutput?window_loop(&r,ctx,cb,s):capture(&r,ctx,cb,title,s,mode);
+done:
+    if(r.gpu){
+        SDL_WaitForGPUIdle(r.gpu);
+        for(int i=0;i<PIPE_COUNT;i++)if(r.pipelines[i])SDL_ReleaseGPUGraphicsPipeline(r.gpu,r.pipelines[i]);
+        if(r.sky_compute)SDL_ReleaseGPUComputePipeline(r.gpu,r.sky_compute);
+        for(int i=0;i<TEX_COUNT;i++)release_texture(&r,&r.tex[i]);
+        release_texture(&r,&r.color);release_texture(&r,&r.msaa);release_texture(&r,&r.depth);
+        for(int i=0;i<BUF_COUNT;i++)if(r.buf[i])SDL_ReleaseGPUBuffer(r.gpu,r.buf[i]);
+        if(r.clamp)SDL_ReleaseGPUSampler(r.gpu,r.clamp);
+        if(r.repeat)SDL_ReleaseGPUSampler(r.gpu,r.repeat);
+        if(r.window)SDL_ReleaseWindowFromGPUDevice(r.gpu,r.window);
+        SDL_DestroyGPUDevice(r.gpu);
+    }
+    if(r.window)SDL_DestroyWindow(r.window);
+    SDL_QuitSubSystem(SDL_INIT_VIDEO);return ok;
+}

@@ -3,9 +3,9 @@
 **Decision record 3 · 21 December 2026**  
 [Requirements](README.md) · [Positions](design/coordinates.md) · [Simulation rules](design/simulation.md) · [Acceptance tests](design/validation.md) · [Implementation plan](WORK_PLAN.md)
 
-The **Rust** sandbox supports assembly, launch and free flight around seven planets and nine moons. The macOS client uses Metal and shares flight physics with the headless runtime. The original guided Vale-to-Lune flight remains a regression check. See [Explore the system](README.md#explore-the-system) for controls.
+The **Rust** sandbox supports assembly, launch and free flight around seven planets and nine moons. The macOS client uses Metal, while Linux and Windows use SDL3 Vulkan; both share flight physics with the headless runtime. The original guided Vale-to-Lune flight remains a regression check. See [Explore the system](README.md#explore-the-system) for controls.
 
-The remaining sections describe the expanded prototype design. The implementation includes an intercept index, coupled contact response, development-time Metal replacement and a [private LAN flight](README.md#fly-together-on-a-lan) in the macOS app. The full fleet workload, physical rebakes and production networking remain future work.
+The remaining sections describe the expanded prototype design. The implementation includes an intercept index, coupled contact response, development-time Metal replacement and a [private LAN flight](README.md#fly-together-on-a-lan) in the desktop app. The full fleet workload, physical rebakes and production networking remain future work.
 
 The first complete prototype targets **60 fps at the MacBook Pro panel's full 3456 × 2234 resolution** while a large craft is active. The reference Mac reports an M3 Max. The [frame benchmark](benchmarks/frame/README.md) measures a subset of the target workload.
 
@@ -108,9 +108,9 @@ Keep a single-thread reference. Add a bounded persistent pool, fixed logical blo
 
 | Use | Initial choice | Limit |
 |---|---|---|
-| Platform | SDL3 for input, window and native surface creation | No ownership of simulation time. Keep platform code behind a narrow adapter. |
-| Graphics | `objc2-metal` and the Apple layer bindings inside the macOS renderer | Isolate unsafe code, native objects and queue completion. No Vulkan SDK or second rendering API in the MVP build. |
-| Shaders | Handwritten Metal Shading Language (MSL) | Specify buffer offsets, vertex formats, binding roles and conventions in testable data. No mandatory runtime compiler in release. |
+| Platform | AppKit on macOS; SDL3 on Linux and Windows for input, window and native surface creation | No ownership of simulation time. Keep platform code behind a narrow adapter. |
+| Graphics | Metal and MetalKit on macOS; SDL3 GPU explicitly selecting Vulkan on Linux and Windows | Isolate unsafe code, native objects and queue completion. The Vulkan backend requires no Vulkan SDK at runtime; it loads precompiled SPIR-V through SDL3. |
+| Shaders | Shared Metal Shading Language algorithms, translated to HLSL and SPIR-V for Vulkan | Specify buffer offsets, vertex formats, binding roles and conventions in testable data. No mandatory runtime compiler in release. |
 | Runtime math, scheduling, content, controls | Owned baseline using Rust standard facilities, analytic shapes and compact command programs | CSPICE and the independent 256-bit orbit solver are offline references. Eigen is an optional comparison for a suitable matrix class. Jolt is a scoped comparator for shape queries or local contact. |
 | Tools and networking | Cargo tests, owned traces and timers, in-process simulated links. Private LAN tests use standard TCP. The first production candidate is GameNetworkingSockets behind a message interface. | Require full T10 before adopting a production transport. Consider cgltf for offline import, Tracy for diagnosis and a debug-only UI library only when a specific need appears. Defer Lua, a second scheduler and general engines. |
 

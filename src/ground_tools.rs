@@ -20,8 +20,9 @@ const AMBER: Color = 0xffc262ff;
 type Finished = Result<Option<Terrain>, &'static str>;
 
 fn file() -> Result<PathBuf, &'static str> {
-    let home = std::env::var_os("HOME").ok_or("Save folder unavailable")?;
-    Ok(PathBuf::from(home).join("Library/Application Support/Astral Explorers/surface.ter"))
+    crate::platform::data_dir()
+        .map(|p| p.join("surface.ter"))
+        .ok_or("Save folder unavailable")
 }
 
 fn write(path: &Path, terrain: &Terrain) -> std::io::Result<()> {
