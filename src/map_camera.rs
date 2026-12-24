@@ -8,14 +8,16 @@ use std::f64::consts::{FRAC_PI_2, PI, TAU};
 mod curve;
 pub(super) use curve::CurvePoint;
 
-// KSP 1.12.5 flight map ranges converted from scaled space to metres.
-// The fitted chart views also allow the extended Solis range rings.
+// KSP 1.12.5 flight map ranges in metres, extended for close craft
+// inspection and the fitted chart's outer Solis range rings.
 const START_DISTANCE: f64 = 3.6e6;
+const MIN_CRAFT_DISTANCE: f64 = 20e3;
 const MIN_DISTANCE: f64 = 60e3;
 const MAX_DISTANCE: f64 = 600e9;
 const OVERVIEW_DISTANCE: f64 = 20e12;
 const PITCH_LIMIT: f64 = 1.6;
-const MAX_ZOOM: f64 = START_DISTANCE / MIN_DISTANCE;
+const MAX_ZOOM: f64 = START_DISTANCE / MIN_CRAFT_DISTANCE;
+const MAX_FIT_ZOOM: f64 = START_DISTANCE / MIN_DISTANCE;
 const ZOOM_TIME_CONSTANT: f64 = 0.075; // seconds
 const MOUSE_RADIANS: f64 = 0.005;
 
@@ -186,15 +188,18 @@ impl MapCamera {
                 distance = distance.max((apo + orbit.periapsis + 2. * sample.body.radius()) * 0.25);
             }
         }
-        self.zoom =
-            (Self::object_range(focus) / distance.clamp(MIN_DISTANCE, MAX_DISTANCE)).min(MAX_ZOOM);
+        let (base, minimum) = Self::object_range(focus);
+        self.zoom = base / distance.clamp(minimum, MAX_DISTANCE);
     }
 
-    fn object_range(focus: Focus) -> f64 {
-        // Focus View fits 1.25 radii in the chart at the standard layout.
+    /// Starting and closest ranges for a tracked object, in metres.
+    fn object_range(focus: Focus) -> (f64, f64) {
         match focus {
-            Focus::Body(body) => 4.5 * body.radius(),
-            _ => START_DISTANCE,
+            Focus::Craft | Focus::Target => (START_DISTANCE, MIN_CRAFT_DISTANCE),
+            Focus::Node(_) => (START_DISTANCE, MIN_DISTANCE),
+            // Focus View fits 1.25 radii in the chart at the standard layout.
+            Focus::Body(b) => (4.5 * b.radius(), MIN_DISTANCE.max(2. * b.radius())),
+            Focus::Path | Focus::System => unreachable!(),
         }
     }
 
@@ -301,17 +306,19 @@ impl MapCamera {
                 }
                 let half = 0.5 * f64::from((area.w - 92.).min(area.h - 70.));
                 let base = fit.radius * (focal / half).hypot(1.);
-                self.zoom = self.zoom.max((base / OVERVIEW_DISTANCE).min(1.));
+                self.zoom = self
+                    .zoom
+                    .clamp((base / OVERVIEW_DISTANCE).min(1.), MAX_FIT_ZOOM);
                 (fit.center, base)
             }
             _ => {
                 // Object focus always supplies a fresh pivot, even during a burn.
-                let base = Self::object_range(focus);
-                let (center, minimum) = match focus {
-                    Focus::Craft => (frame.position(f.sample()), MIN_DISTANCE),
-                    Focus::Target => (frame.position(f.target().unwrap().sample()), MIN_DISTANCE),
-                    Focus::Node(_) => (frame.position(frame.node.unwrap()), MIN_DISTANCE),
-                    Focus::Body(b) => (frame.center(b), MIN_DISTANCE.max(2. * b.radius())),
+                let (base, minimum) = Self::object_range(focus);
+                let center = match focus {
+                    Focus::Craft => frame.position(f.sample()),
+                    Focus::Target => frame.position(f.target().unwrap().sample()),
+                    Focus::Node(_) => frame.position(frame.node.unwrap()),
+                    Focus::Body(b) => frame.center(b),
                     _ => unreachable!(),
                 };
                 self.zoom = self.zoom.clamp(base / MAX_DISTANCE, base / minimum);
@@ -480,7 +487,7 @@ impl Projection {
             ],
             focal: self.focal,
             map: true,
-            angle: g.f.terrain_quality.radians() / self.lens.min(MAX_ZOOM),
+            angle: g.f.terrain_quality.radians() / self.lens.min(MAX_FIT_ZOOM),
             time,
         };
         // A one-shot capture has no later frame to finish streaming.
@@ -834,7 +841,7 @@ mod tests {
             let settled = live(&mut camera, 0.);
             assert!((range(&settled) - 3_168_000.).abs() < 1e-6);
             camera.magnify(1e6);
-            assert!((range(&live(&mut camera, 0.)) - 60_000.).abs() < 1e-6);
+            assert!((range(&live(&mut camera, 0.)) - 20_000.).abs() < 1e-6);
         }
         let focus = Focus::Body(Body::Vale);
         let mut camera = MapCamera::default();
@@ -844,6 +851,35 @@ mod tests {
         camera.magnify(0.5);
         let m = camera.view(AREA, focus, frame, &f, &[], false);
         assert!((m.eye.len() - 4. * VALE_RADIUS).abs() < 1e-6);
+    }
+
+    #[test]
+    fn only_craft_focus_allows_close_zoom() {
+        use astral_explorers::flight::Approach;
+        let mut f = Flight::try_new(&Craft::default()).unwrap();
+        f.rendezvous_test(&Craft::default(), Approach::Closing)
+            .unwrap();
+        for (focus, limit) in [
+            (Focus::Craft, 180.),
+            (Focus::Target, 180.),
+            (Focus::Node(0), 60.),
+            (Focus::Path, 60.),
+            (Focus::System, 60.),
+        ] {
+            let mut frame = Reference::new(&f, focus);
+            frame.node = Some(f.sample());
+            let mut camera = MapCamera::default();
+            let base = camera.view(AREA, focus, frame, &f, &[], false).scale;
+            camera.magnify(1e6);
+            let close = camera.view(AREA, focus, frame, &f, &[], false);
+            assert!((close.scale / base - limit).abs() < 1e-9);
+            let mut saved = Output::default();
+            camera.save_pose(&mut saved);
+            let mut restored = MapCamera::load_pose(&mut Input(&saved.0)).unwrap();
+            restored.magnify(0.5);
+            let wider = restored.view(AREA, focus, frame, &f, &[], false);
+            assert!((wider.scale / close.scale - 0.5).abs() < 1e-9);
+        }
     }
 
     #[test]
