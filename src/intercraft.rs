@@ -1245,6 +1245,8 @@ fn center_wedges(pair: &mut [Constraint]) {
 /// Keep it per body so shared gravity cancels before the pair bounds.
 #[derive(Default, Clone)]
 struct BodySweep {
+    origin: Vec3,
+    extent: Vec3,
     solids: Range<usize>,
     bend: Vec3,
     free: Option<swing::FreeTurn>,
@@ -1255,6 +1257,17 @@ struct BodySweep {
     // Upper bound on the instantaneous displacement of any surface.
     flex_jump: f64,
     excursion: f64,
+}
+
+impl BodySweep {
+    // Combine the same start-centred intervals used by Proxy::overlaps.
+    // Keep centres separate from offsets for precision far from the origin.
+    #[inline]
+    fn outside(&self, other: &Self) -> bool {
+        let d = other.origin - self.origin;
+        let h = self.extent + other.extent;
+        d.x.abs() > h.x || d.y.abs() > h.y || d.z.abs() > h.z
+    }
 }
 
 struct Proxy {
@@ -1646,10 +1659,14 @@ impl Workspace {
         self.sweeps.resize(world.body_count(), BodySweep::default());
     }
 
+    #[inline]
     fn proxy(&mut self, id: usize, start: &Flight, end: &Flight, dt: f64) {
-        if !self.sweeps[id].solids.is_empty() {
-            return;
+        if self.sweeps[id].solids.is_empty() {
+            self.build_proxy(id, start, end, dt);
         }
+    }
+
+    fn build_proxy(&mut self, id: usize, start: &Flight, end: &Flight, dt: f64) {
         let old = start.collider(id);
         let new = end.collider(id);
         let projected = new.hull.pushed_since(start.time);
@@ -1759,6 +1776,7 @@ impl Workspace {
         let mut excursion = shift;
         let mut flex_jump = 0_f64;
         let index = self.solids.len();
+        let mut extent = Vec3::ZERO;
         let stroke = if dt > 0. && old.gear.requested() {
             old.gear.through(new.gear, dt)
         } else {
@@ -1854,6 +1872,15 @@ impl Workspace {
             };
             let sag = deviation * arm * dt * 0.25 + flex;
             let radius = radius + deviation * distance * dt * 0.25 + flex;
+            let half = piece.half_extents();
+            let rotation_speed = speed + radius * angular_speed;
+            // Triangle inequality bounds relative translation by the sum
+            // of the two absolute spans. Keep the full turn and arc error.
+            let margin = rotation_speed * dt + sag;
+            let cover = |s: f64, x: f64, h: f64, v: f64| s.max(x.abs() + h + v.abs() * dt + margin);
+            extent.x = cover(extent.x, offset.x, half.x, path.velocity.x);
+            extent.y = cover(extent.y, offset.y, half.y, path.velocity.y);
+            extent.z = cover(extent.z, offset.z, half.z, path.velocity.z);
             self.solids.push(Proxy {
                 path,
                 sag,
@@ -1863,11 +1890,13 @@ impl Workspace {
                 slot: s.slot,
                 center: offset,
                 radius,
-                half: piece.half_extents(),
-                rotation_speed: speed + radius * angular_speed,
+                half,
+                rotation_speed,
             });
         }
         self.sweeps[id] = BodySweep {
+            origin: center,
+            extent,
             solids: index..self.solids.len(),
             bend,
             free,
@@ -1894,6 +1923,11 @@ impl Workspace {
                 old.vel - travel * inv_dt
             },
         };
+        let sweep = &mut self.sweeps[id];
+        // The individual drift bounds also enclose their difference.
+        // Keep the full support band on each side for roundoff.
+        let pad = 0.25 * dt * sweep.drift.len() + encounter::SUPPORT_BAND + flex_jump;
+        sweep.extent = extent + Vec3::new(pad, pad, pad);
     }
 
     // If an impact is already happening, separating rows touching the
@@ -1931,6 +1965,9 @@ impl Workspace {
             let [a, b] = ids;
             self.proxy(a, start, end, dt);
             self.proxy(b, start, end, dt);
+            if self.sweeps[a].outside(&self.sweeps[b]) {
+                continue;
+            }
             for x in &self.solids[self.sweeps[a].solids.clone()] {
                 for y in &self.solids[self.sweeps[b].solids.clone()] {
                     let d = y.path.center - x.path.center + (y.center - x.center);
@@ -2010,6 +2047,16 @@ impl Workspace {
             let [a, b] = ids;
             self.proxy(a, start, end, dt);
             self.proxy(b, start, end, dt);
+            // Unloading can split the step immediately. A pulse spanning
+            // material steps needs the wider shape envelope below.
+            let one = &self.sweeps[a];
+            let two = &self.sweeps[b];
+            if !(one.unloads || two.unloads)
+                && one.excursion + two.excursion == 0.
+                && one.outside(two)
+            {
+                continue;
+            }
             let av = start.collider(a);
             let bv = start.collider(b);
             let d = bv.pos - av.pos;
