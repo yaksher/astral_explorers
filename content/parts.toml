@@ -3,6 +3,8 @@
 # temperature in K, impact work in J and wall placement in cm.
 # crush_depth is the available permanent travel in metres. Tanks buckle
 # along the stack. Engine bells shorten from the rim and rails fold inward.
+# Optional mount_crush adds folding travel to the installed fitting, in
+# metres. It does not extend the limit for pulling the fitting apart.
 # Optional flex multiplies elastic compliance. Higher values flex more.
 # It defaults to 1.0 and must be finite and positive.
 
@@ -44,6 +46,7 @@ heat_limit = 850.0
 
 [[parts]]
 name = "Gear"
+mount_crush = 0.08
 code = "C"
 profile = { shape = "legs" }
 height = 0.65
@@ -56,6 +59,7 @@ kind = "Deployable / stack"
 
 [[parts]]
 name = "Engine"
+mount_crush = 0.1
 alternator = 0.6
 code = "D"
 profile = { shape = "engine" }
@@ -74,6 +78,7 @@ heat_limit = 1450.0
 
 [[parts]]
 name = "Split"
+mount_crush = 0.07
 code = "E"
 profile = { shape = "separator" }
 height = 0.40
@@ -86,6 +91,7 @@ kind = "Stage break / straight"
 
 [[parts]]
 name = "Core"
+mount_crush = 0.1
 flex = 1.0
 code = "F"
 profile = { shape = "tank", banded = true }
@@ -103,6 +109,7 @@ heat_limit = 850.0
 
 [[parts]]
 name = "Booster"
+mount_crush = 0.08
 code = "G"
 profile = { shape = "booster" }
 solid = true
@@ -125,6 +132,7 @@ side_cd = 0.48
 
 [[parts]]
 name = "Main"
+mount_crush = 0.12
 alternator = 2.0
 code = "H"
 profile = { shape = "engine", cluster = true }
@@ -144,6 +152,7 @@ heat_limit = 1450.0
 
 [[parts]]
 name = "Adapter"
+mount_crush = 0.1
 code = "I"
 profile = { shape = "adapter", top_width = 2.65 }
 height = 0.8
@@ -157,6 +166,7 @@ face_cd = 0.12
 
 [[parts]]
 name = "Radial"
+mount_crush = 0.055
 crush_depth = 0.12
 flex = 1.0
 code = "1"

@@ -90,7 +90,18 @@ impl Joint {
         );
         let rate = plastic.rest();
         let damage_time = OVERLOAD_SECONDS / (ratio - 1.).powi(2);
-        let rupture = damage_time.min(self.limits.fracture_time(elastic, rate));
+        let mut limits = self.limits;
+        limits.fracture += self.mount_crush;
+        let mut rupture = damage_time.min(limits.fracture_time(elastic, rate));
+        if self.mount_crush > 0. {
+            let gap = self.limits.fracture - self.normal.dot(elastic.translation);
+            let speed = self.normal.dot(rate.translation);
+            if gap <= 0. {
+                rupture = 0.;
+            } else if speed > 0. {
+                rupture = rupture.min(gap / speed);
+            }
+        }
         if self.actuator() {
             let speed = self.limits.travel(rate);
             if speed > 0. {

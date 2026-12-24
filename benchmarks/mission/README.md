@@ -265,6 +265,10 @@ Models 101 and 102 let the side wall of a tank, motor or pod absorb work in a co
 
 Models 103 and 104 complete a normal tick when a burst at the initial epoch removes control. Warp still stops at the impact. All five command tapes regenerate exactly. The contacts are unchanged from model 101.
 
+### Collapsible fittings
+
+Models 105 and 106 let configured fittings fold under brief loads and preserve the original pull-out limit. All five command tapes regenerate with the new model and catalogue checksum. The Lune run lands at tick 1,289,306. Discarded bodies 1 and 2 first meet at 21,464.3804 s. There are 23 [groups of debris contacts](contacts.txt). The two controlled encounters still match model 103.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through

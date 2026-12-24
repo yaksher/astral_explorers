@@ -126,6 +126,10 @@ pub struct Spec {
     /// A tank can buckle axially toward its upper collar.
     #[serde(default)]
     pub crush_depth: f32,
+    /// Extra compression, shear and bending travel at the installed
+    /// fitting, in metres. Additional welds have no folding sleeve.
+    #[serde(default)]
+    pub mount_crush: f32,
     /// Multiplier on the elastic compliance of this member's shell.
     #[serde(default = "default_flex")]
     pub flex: f32,
@@ -262,6 +266,7 @@ impl Spec {
             ("thrust", self.thrust),
             ("isp", self.isp),
             ("crush_depth", self.crush_depth.into()),
+            ("mount_crush", self.mount_crush.into()),
             ("mount_depth", self.mount_depth.into()),
             ("charge", self.charge),
             ("capacity", self.capacity),
@@ -286,6 +291,10 @@ impl Spec {
                 ));
             }
         }
+        require(
+            self.mount_crush <= 0.25 * self.width.min(self.height),
+            "mount_crush exceeds a quarter of the part's smaller dimension",
+        )?;
         require(
             self.heat_limit.is_finite() && self.heat_limit > 288.,
             "heat_limit must be finite and above 288 K",

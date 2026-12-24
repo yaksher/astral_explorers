@@ -1732,6 +1732,31 @@ mod tests {
     }
 
     #[test]
+    fn broadside_landing_folds_the_mounts_before_the_stack_tears() {
+        for speed in [16., 25.] {
+            let mut f = stacked_lander();
+            f.set_throttle(0.);
+            f.set_sas(false);
+            f.attitude.basis = f.attitude.basis.turn(Vec3::X * std::f64::consts::FRAC_PI_2);
+            f.attitude.momentum = Vec3::ZERO;
+            f.pos = f.pos + Vec3::Y * (0.001 - f.altitude());
+            f.vel = f.body.surface_velocity(f.pos) - Vec3::Y * speed;
+            for _ in 0..90 {
+                f.step(CONTROL_DT);
+            }
+            if speed == 16. {
+                assert!(f.debris().is_empty() && f.parts_lost == 0);
+                assert!(f.stress.permanent > 0.04 && f.stress.plastic_energy > 0.);
+                assert!(f.part_crush()[6].radial() > 0.25);
+                assert_eq!(f.stages()[1].available_thrust(), 0.);
+                assert!(f.has_control());
+            } else {
+                assert!(f.parts_lost > 0 && !f.debris().is_empty());
+            }
+        }
+    }
+
+    #[test]
     fn returning_pod_folds_its_shoulder_and_keeps_the_stack() {
         // After a glancing hit on the lower booster, the pod swings
         // down onto the pad. The impulse used to tear off the adapter.

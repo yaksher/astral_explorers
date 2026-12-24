@@ -258,11 +258,21 @@ struct Joint {
     shell: Compliance,
     limits: Limits,
     wall_scale: f64,
+    mount_crush: f64,
 }
 
 impl Joint {
     fn ruptured(&self, travel: Deflection) -> bool {
-        self.limits.reached(travel, self.limits.fracture)
+        let limit = self.limits.fracture;
+        if self.mount_crush == 0. {
+            return self.limits.reached(travel, limit);
+        }
+        // A folding sleeve can slide, buckle or bend. Its bolts still
+        // pull out at the original extension. The normal always points
+        // from the original parent to the installed part.
+        let opening = self.normal.dot(travel.translation);
+        let opening = if self.reversed { -opening } else { opening };
+        opening >= limit || self.limits.reached(travel, limit + self.mount_crush)
     }
 
     fn rest(&self, history: &Set) -> Deflection {
@@ -356,6 +366,7 @@ fn joints(craft: &Craft, report: &Report) -> Vec<Joint> {
             shell,
             limits,
             wall_scale: wall.powi(-2),
+            mount_crush: f64::from(part.spec().mount_crush),
             inv_force,
             inv_moment: inv_force / radius,
         });
@@ -365,11 +376,15 @@ fn joints(craft: &Craft, report: &Report) -> Vec<Joint> {
     let axial = |child: usize, parent: usize| {
         let p = parts[parent];
         let spec = p.part.spec();
-        let y = if child > parent { -spec.height } else { 0. };
+        let (y, outward) = if child > parent {
+            (-spec.height, -1.)
+        } else {
+            (0., 1.)
+        };
         let radius = f64::from(spec.width.min(parts[child].part.spec().width)) * 0.5;
         let pose = p.transform();
         (
-            vector(pose.direction([0., 1., 0.])),
+            vector(pose.direction([0., outward, 0.])),
             vector(pose.point([0., y, 0.])),
             radius,
         )
@@ -446,6 +461,7 @@ fn joints(craft: &Craft, report: &Report) -> Vec<Joint> {
         }
         for (i, weld) in order.iter_mut().skip(parts.len() - 1).enumerate() {
             weld.id = parts.len() + i;
+            weld.mount_crush = 0.;
         }
     }
     debug_assert_eq!(order.len() + 1, parts.len() + craft.welds.len());
@@ -1114,9 +1130,29 @@ impl Material<'_> {
         for (i, j) in stack.joints.iter().enumerate() {
             let (load, travel) = sample(i, self.history);
             self.increments[j.id] = 0.;
-            let ratio2 = j
+            let mut ratio2 = j
                 .ratio_squared(load)
                 .max(j.wall_ratio_squared(load, &stack.members));
+            // Under an impact the pose is prescribed. A collapsible
+            // fitting folds rapidly above three times its yield load.
+            // Apply the ordinary overload law to the remaining stress.
+            const FLOW: f64 = 3.;
+            if ratio2 > FLOW * FLOW
+                && j.mount_crush > 0.
+                && let Some(d) = travel
+                && !j.ruptured(d)
+            {
+                let history = &mut self.history[j.id];
+                let elastic = d - j.rest(history);
+                let keep = FLOW / ratio2.sqrt();
+                let fold = elastic * (1. - keep);
+                history.seam = history.seam + if j.reversed { fold * -1. } else { fold };
+                // The same linear stiffness maps the new elastic
+                // displacement to keep * load. Integrating their mean
+                // over this fold spends exactly the strain energy lost.
+                history.dissipated += 0.5 * (1. + keep) * fold.work(load);
+                ratio2 = FLOW * FLOW;
+            }
             if ratio2 > peak {
                 peak = ratio2;
                 if peak > previous {
@@ -1503,6 +1539,44 @@ mod tests {
         }
         assert!(flight.jammed(7));
         assert!(!flight.under_thrust());
+    }
+
+    #[test]
+    fn t03_sleeve_shortens_under_pressure_and_tears_in_tension() {
+        let mut craft = Craft::empty();
+        craft.insert(Part::Core, 0).unwrap();
+        craft.insert(Part::Main, 1).unwrap();
+        let report = craft.check();
+        let stages = report.stages().unwrap();
+        let mut frame = Structure::new(&craft, &report);
+        let stack = &frame.stacks[0];
+        let mut joint = stack.joints[0];
+        let compression = Deflection {
+            translation: Vec3::Y * 0.05,
+            ..Default::default()
+        };
+        for sign in [1., -1.] {
+            assert!(!joint.ruptured(compression * sign));
+            assert!(joint.ruptured(compression * -sign));
+            joint.reversed = true;
+        }
+        // Release five centimetres of stored compression without any
+        // further external work. The fold must account for the energy.
+        let start = 0.5 * compression.work(stack.springs[0].k.load(compression));
+        frame.pose[1] = compression;
+        let (s, _) = frame.respond(
+            &stages,
+            Vec3::ZERO,
+            &[Loads::default(); 2],
+            &mut [Impact::default(); 2],
+            RESPONSE_STEP.into(),
+            |_, _| {},
+        );
+        let end = s.elastic_energy + s.vibration_energy + s.damping_loss + s.plastic_energy;
+        assert!(
+            s.damage < 1. && s.plastic_energy > 0. && (end - start).abs() < 1e-6,
+            "{s:?} {start} {end}"
+        );
     }
 
     #[test]

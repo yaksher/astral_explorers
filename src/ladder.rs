@@ -42,6 +42,7 @@ fn ladder() -> Stack {
                 fracture: f64::INFINITY,
             },
             wall_scale: 0.,
+            mount_crush: 0.,
         });
     };
     for i in (2..20).rev() {
