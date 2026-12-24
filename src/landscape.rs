@@ -858,6 +858,78 @@ mod tests {
     }
 
     #[test]
+    fn t08_stream_interrupted_by_camera_cut_and_terrain_edits() {
+        let base = Terrain::default();
+        let body = Body::Lune;
+        let up = (Vec3::X + Vec3::Y).normalized();
+        let right = up.cross(Vec3::Z).normalized();
+        let mut near = view();
+        near.map = true;
+        near.axes = [right, right.cross(up), up * -1.];
+        let mut eyes = [Vec3::Z * 1e14; BODIES];
+        eyes[body as usize] = up * (body.radius() + base.height(body, up, 0.) + 20.);
+        let mut far = near;
+        far.axes = [Vec3::Y, Vec3::Z, Vec3::X];
+        let mut far_eyes = eyes;
+        far_eyes[body as usize] = Vec3::X * -15_000_000.;
+        let mut edited = base.clone();
+        edited.excavate(body, up, 16., 0.5).unwrap();
+
+        let stream = |mesh: &mut Landscape, terrain, positions, view| {
+            mesh.begin();
+            mesh.stream_map();
+            mesh.draw_system(terrain, positions, view);
+        };
+        let mut original = Landscape::default();
+        original.begin();
+        original.draw_system(&base, eyes, &near);
+        for (before, terrain) in [(&base, &base), (&base, &edited), (&edited, &base)] {
+            let mut live = Landscape::default();
+            let mut cold = Landscape::default();
+            cold.begin();
+            cold.draw_system(terrain, eyes, &near);
+            let total = cold.cache[body as usize].len();
+            assert!(total > MAP_GRIDS);
+            assert_eq!(
+                cold.vertices == original.vertices,
+                terrain.same_snapshot(&base)
+            );
+
+            // Interrupt the first budget-limited near view; the far view
+            // can also publish the changed or restored terrain snapshot.
+            stream(&mut live, before, eyes, &near);
+            assert_eq!(live.map.remaining, Some(0));
+            assert!(live.complete.is_none());
+            assert_ne!(live.vertices, cold.vertices);
+            stream(&mut live, terrain, far_eyes, &far);
+            let matches = |m: &Landscape| {
+                m.vertices == cold.vertices
+                    && m.trees.models == cold.trees.models
+                    && m.trees.sprites == cold.trees.sprites
+            };
+            let bound = total.div_ceil(MAP_GRIDS) + 2;
+            let mut converged = false;
+            for frame in 1..=bound {
+                stream(&mut live, terrain, eyes, &near);
+                if matches(&live) && live.complete == Some((eyes, near)) {
+                    eprintln!(
+                        "map cut edit_before={} edit_after={}: {frame}/{bound} frames, {total} grids",
+                        !before.same_snapshot(&base),
+                        !terrain.same_snapshot(&base)
+                    );
+                    converged = true;
+                    break;
+                }
+            }
+            assert!(converged, "did not converge within {bound} frames");
+            let frame = live.frame;
+            stream(&mut live, terrain, eyes, &near);
+            assert_eq!(live.frame, frame);
+            assert!(matches(&live));
+        }
+    }
+
+    #[test]
     fn t08_same_snapshot_reuses_both_bodies_until_any_input_changes() {
         let mut mesh = Landscape::default();
         let mut reference = Landscape::default();
