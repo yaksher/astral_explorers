@@ -200,6 +200,97 @@ fn t02_fleet_warp_schedules_share_the_same_first_hit() {
     }
 }
 
+// Coasting, controllable civilian tanks, not released debris. The two
+// equal-radius counter-orbits have a closed-form first contact as in crossing().
+fn controlled_crossing(n: usize, meeting: f64) -> (Flight, f64) {
+    let craft = Craft::decode("KSP7 0 Ba").unwrap();
+    let (orientation, _, _) = crossing(1, true, Body::Vale, meeting);
+    let mut pilot = Flight::formation(&craft, fleet::Site::Orbit).unwrap();
+    pilot.set_sas(false);
+    pilot.attitude.basis = orientation.attitude.basis;
+    pilot.pos = Vec3::Y * R;
+    let speed = (VALE_MU / R).sqrt();
+    pilot.vel = Vec3::Z * speed;
+    pilot.displace(Vec3::ZERO);
+    let seed = pilot.clone();
+    for i in 1..=n {
+        let mut guest = seed.clone();
+        let radius = if i == n { R } else { R + 1750. * i as f64 };
+        let phase = if i == n {
+            2. * speed / R * meeting
+        } else {
+            i as f64 * 0.618
+        };
+        let (s, c) = phase.sin_cos();
+        guest.pos = (Vec3::Z * s + Vec3::Y * c) * radius;
+        guest.vel =
+            (Vec3::Z * c - Vec3::Y * s) * (VALE_MU / radius).sqrt() * if i == n { -1. } else { 1. };
+        guest.displace(Vec3::ZERO);
+        pilot.companions.push(guest);
+    }
+    let width = f64::from(Part::Tank.spec().width);
+    (pilot, meeting - (width / (2. * R)).asin() * R / speed)
+}
+
+#[test]
+fn t02_controlled_fleet_schedules_and_path_change() {
+    for n in [1, 3, 8] {
+        let (original, expected) = controlled_crossing(n, 32.);
+        for stride in [1, 20, 3840] {
+            let mut f = original.clone();
+            for end in (stride..=3840).step_by(stride) {
+                f.time_warp_to(end as f64 / 60., 1.);
+                assert!(!f.encounters.limited);
+                if f.collision_count > 0 {
+                    break;
+                }
+                assert_eq!(f.time, end as f64 / 60.);
+            }
+            assert_eq!(f.collision_count, 1);
+            let hit = f.last_collision.unwrap();
+            assert_eq!(hit.bodies, [0, n]);
+            assert!(
+                (hit.time - expected).abs() < 5e-8,
+                "n={n} stride={stride}: {hit:?}, expected {expected:.12}"
+            );
+            assert!(f.ships().all(|s| s.time == f.time));
+        }
+
+        // Cache a clear prefix for a later crossing. Change only the last
+        // ship at the committed epoch to an earlier counter-orbit crossing.
+        let (mut f, _) = controlled_crossing(n, 96.);
+        f.time_warp_to(8., 1.);
+        assert_eq!(f.time, 8.);
+        assert_eq!(f.collision_count, 0);
+        f.time_warp_to(12., 1.);
+        assert_eq!(f.time, 12.);
+        assert!(
+            f.encounters.cache_hits > 0,
+            "clearance was not reused for n={n}"
+        );
+        let (mut changed, expected) = controlled_crossing(n, 24.);
+        changed.time_warp_to(12., 1.);
+        let other = &changed.companions[n - 1];
+        let guest = &mut f.companions[n - 1];
+        guest.displace(other.pos - guest.pos);
+        guest.vel = other.vel;
+        f.time_warp_to(64., 1.);
+        assert!(
+            f.encounters.invalidations > 0,
+            "changed path did not invalidate the warm clearance for n={n}"
+        );
+        let hit = f
+            .last_collision
+            .expect("changed path was incorrectly cached clear");
+        assert_eq!(hit.bodies, [0, n]);
+        assert!(
+            (hit.time - expected).abs() < 5e-8,
+            "{hit:?}, expected {expected:.12}"
+        );
+        assert!(!f.encounters.limited && f.ships().all(|s| s.time == f.time));
+    }
+}
+
 fn formation(n: usize, spacing: f64) -> Flight {
     let mut f = fleet(n, true, true);
     let speed = (VALE_MU / R).sqrt();

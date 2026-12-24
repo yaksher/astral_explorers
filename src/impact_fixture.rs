@@ -206,14 +206,29 @@ fn t05_two_impacts_in_one_step_keep_the_remaining_time() {
             Vec3::X * x,
         )
     });
-    for step in [0.2, CONTROL_DT] {
+    let mut schedules = vec![
+        vec![0.2],
+        (1..=12)
+            .map(|i| (f64::from(i) * CONTROL_DT).min(0.2))
+            .collect(),
+    ];
+    for offset in [-0.5e-6, 0., 0.5e-6] {
+        schedules.push(vec![
+            0.011,
+            0.069 + offset,
+            0.103,
+            0.159 + offset,
+            0.181,
+            0.2,
+        ]);
+    }
+    for schedule in schedules {
         let mut body = fixed(Piece::sphere(Vec3::ZERO, 0.05), Vec3::X * 0.26);
         let mut motion = [mover(1., 10.), mover(0., 0.)];
         let mut accounts = Vec::new();
         let mut t = 0.;
         let mut events = 0;
-        while t < 0.2 {
-            let end = (t + step).min(0.2);
+        for &end in &schedule {
             while t < end {
                 body.velocity = motion[0].vel;
                 let mut first = None;
@@ -232,6 +247,10 @@ fn t05_two_impacts_in_one_step_keep_the_remaining_time() {
                 body.center = body.center + body.velocity * dt;
                 if let Some((hit, wall)) = first {
                     t += dt;
+                    assert!(
+                        events < 2,
+                        "extra impact at {t:.9} s, schedule {schedule:?}"
+                    );
                     let (time, impulse) = [(0.069, 20.), (0.159, -20.)][events];
                     let mut rows = [Constraint::new([0, 1], [0, 0], hit)];
                     rows[0].prepare(wall.center - body.center, &motion, ELASTIC);
@@ -245,7 +264,7 @@ fn t05_two_impacts_in_one_step_keep_the_remaining_time() {
                 }
             }
         }
-        assert_eq!(events, 2);
+        assert_eq!(events, 2, "schedule {schedule:?}");
         assert!((body.center.x - 0.46).abs() < 1e-4 && (motion[0].vel.x - 10.).abs() < 1e-9);
     }
 }
