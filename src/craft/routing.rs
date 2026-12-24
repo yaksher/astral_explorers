@@ -1071,7 +1071,7 @@ mod tests {
 
     #[test]
     fn displayed_parts_keep_independent_stores_across_the_first_cut() {
-        let craft = Craft::default().assign_stage(4, 1).unwrap();
+        let craft = Craft::default().assign_stage(4, 2).unwrap();
         let mut f = Flight::try_new(&craft).unwrap();
         let parts = &f.display_group().instances;
         let boosters: Vec<_> = parts
@@ -1201,7 +1201,7 @@ mod tests {
 
     #[test]
     fn stage_loss_at_shared_tank_cutoff_includes_reaction_only_ignitions() {
-        let mut c = Craft::default()
+        let mut c = Craft::direct_boosters()
             .insert_stage(2)
             .unwrap()
             .assign_stage(7, 2)
@@ -1231,7 +1231,7 @@ mod tests {
 
     #[test]
     fn maneuver_timing_matches_flight_through_solid_burnout() {
-        let mut c = Craft::default();
+        let mut c = Craft::direct_boosters();
         set(&mut c, 8, |s| s.fuel = 1);
         let mut f = vacuum(&c);
         let initial = f.delta_v();
@@ -1250,9 +1250,7 @@ mod tests {
 
     #[test]
     fn solid_boosters_ignore_throttle_crossfeed_and_other_motors() {
-        let (mut c, _) = Craft::default()
-            .placed(Source::New(Radial), Placement::UnderRing(8), true)
-            .unwrap();
+        let mut c = Craft::default();
         let normal = c.check().dv;
         set(&mut c, 8, |s| s.crossfeed = true);
         close(c.check().dv, normal);
@@ -1286,7 +1284,7 @@ mod tests {
     }
     #[test]
     fn powered_release_keeps_separate_cutoffs_and_coasts_after_burnout() {
-        let mut c = Craft::default();
+        let mut c = Craft::direct_boosters();
         set(&mut c, 6, |s| {
             s.fuel = 1;
             s.oxidizer = 1;
@@ -1360,9 +1358,7 @@ mod tests {
 
     #[test]
     fn lighting_on_the_release_row_strands_the_booster_charge() {
-        let (c, _) = Craft::default()
-            .placed(Source::New(Radial), Placement::UnderRing(8), true)
-            .unwrap();
+        let c = Craft::default();
         let mut late = c.assign_stage(9, 1).unwrap();
         let stranded = late.check().dv;
         assert!(stranded + 1000. < c.check().dv);
@@ -1372,7 +1368,12 @@ mod tests {
         let retained = f.propellants(6);
         assert!(f.stage());
         assert_eq!(f.propellants(6), retained);
-        assert_eq!(f.propellants(9), None);
+        assert!(
+            f.display_group()
+                .instances
+                .iter()
+                .all(|v| !v.part.booster())
+        );
         for d in f.debris() {
             assert_eq!(d.propellants(1), Some([0., 0., 4500.]));
             assert_eq!(d.engine_output(1), 0.);

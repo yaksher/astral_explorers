@@ -266,7 +266,8 @@ fn main() -> Result<(), &'static str> {
         None => &[2],
     };
     for &copies in ring {
-        let mut core = Craft::default().removed(8)?;
+        // Preserve the bare, eight-part reference stack at every ring size.
+        let mut core = Craft::decode("KSP7 0 AaBaCaDaEaIaFaHa")?;
         let boosters = core.attach(
             Part::Booster,
             6,

@@ -341,7 +341,7 @@ mod tests {
         }
         assert!(m.run.sim.time >= held);
         assert_eq!(m.run.sim.status, Status::Flying);
-        assert_eq!(m.run.sim.stages().len(), 1);
+        assert_eq!(m.run.sim.stages().len(), 2);
         assert!(m.run.sim.debris().iter().all(|d| d.time == m.run.sim.time));
         // Disconnect wakes an idle worker.
         drop(m);

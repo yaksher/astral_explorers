@@ -1,7 +1,7 @@
 //! Frozen assembly flow test. One bake for all stage geometries. Every
 //! sample uses the flight pressure, strip, exposure and cold skin laws.
 use super::{ATMOSPHERE, Gear, Group, Report, Vec3, atmosphere::Layer};
-use crate::airframe::{Airframe, Entry, Flow, Loads, Readings};
+use crate::airframe::{Airframe, ControlSurface, Entry, Flow, Loads, Readings};
 use std::sync::Arc;
 
 /// Angles in radians. Positive incidence pitches the nose from +Y
@@ -61,9 +61,9 @@ pub struct Reading {
     pub moment: Vec3,
     /// Absorbed heat rate at initial skin temperature, in watts.
     pub watts: f64,
-    /// Low nibble: Atlas fins; bit 4: one or more separate wing panels.
+    /// Low nibble for integral engine fins, bit 4 for separate wing panels.
     pub stalled: u8,
-    /// Four Atlas hinges, independent of separate wing panels.
+    /// Four integral engine hinges, independent of separate wing panels.
     pub has_fins: bool,
     pub has_panels: bool,
     pub fins: [f32; 4],
@@ -82,6 +82,7 @@ pub struct Tunnel {
     groups: Arc<Vec<Group>>,
     loads: Vec<Loads>,
     watts: Vec<f64>,
+    sampled: Option<(usize, Vec3, Vec3)>,
 }
 
 impl Tunnel {
@@ -95,6 +96,7 @@ impl Tunnel {
             groups: Arc::clone(&report.groups),
             loads: Vec::with_capacity(n),
             watts: Vec::with_capacity(n),
+            sampled: None,
         })
     }
 
@@ -106,6 +108,13 @@ impl Tunnel {
             couple: l.torque,
             watts,
         })
+    }
+
+    /// Evaluate hinge poses only when displaying a sample, outside sweeps.
+    pub fn control_surfaces(&self) -> impl Iterator<Item = ControlSurface> + '_ {
+        self.sampled
+            .into_iter()
+            .flat_map(|(row, center, command)| self.frame.control_surfaces(row, center, command))
     }
 
     /// No flight step, engine plume, spin or evolving temperature. Row
@@ -156,6 +165,7 @@ impl Tunnel {
                 stalled: &mut stalled,
             }),
         );
+        self.sampled = Some((row, props.center, command));
         Ok(Reading {
             center: props.center,
             mass: props.mass,
@@ -229,7 +239,8 @@ fn t07_frozen_wind_sweep() {
                         max_parity = max_parity.max(parity);
                         assert!(parity < 1e-8, "{row} {w:?} {parity}");
                         if row == launch && deg == 0 && control != 0. {
-                            assert!(control * a.pitch > 0. && a.fins.iter().any(|&a| a.abs() > 0.));
+                            assert!(control * a.pitch > 0.);
+                            assert!(tunnel.control_surfaces().any(|c| c.angle.abs() > 0.));
                         }
                         if row == launch && deg == 2 && control == 0. {
                             assert!(a.pitch < 0., "{row} {w:?} {}", a.pitch);

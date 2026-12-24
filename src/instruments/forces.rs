@@ -511,7 +511,10 @@ mod tests {
     #[test]
     fn inspect_each_crushed_part_of_the_parked_stack() {
         let mut editor = Editor::default();
-        editor.replace(astral_explorers::craft::Craft::decode("KSP7 0 AaBaCaDaEaIaFaHa").unwrap());
+        editor.replace(
+            astral_explorers::craft::Craft::decode("KSP7 0 AaBaCaDaEaIaFaHa 6,90,152,2,0,0,Ga")
+                .unwrap(),
+        );
         let mut m = Mission::new(&editor).unwrap();
         m.show_loads();
         m.show_aero();
@@ -523,7 +526,7 @@ mod tests {
         m.run.paused = true;
         let now = m.run.sim.time;
         let settled = render(&mut m, test_input());
-        assert!(has(&settled, "T-145") && has(&settled, "409 mm"));
+        assert!(has(&settled, "Aster") && has(&settled, "58 mm"));
         let next = settled.texts[..settled.active_labels]
             .iter()
             .find(|t| t.text == "NEXT")
@@ -534,10 +537,10 @@ mod tests {
             pressed: true,
             ..test_input()
         };
-        let fins = render(&mut m, click.clone());
-        assert!(has(&fins, "Atlas") && has(&fins, "2 FOLDED"));
+        let tank = render(&mut m, click.clone());
+        assert!(has(&tank, "T-22") && has(&tank, "7 mm"));
         let first = render(&mut m, click);
-        assert!(has(&first, "409 mm") && !has(&first, "2 FOLDED"));
+        assert!(has(&first, "58 mm") && !has(&first, "7 mm"));
         assert_eq!(m.run.sim.time, now);
     }
 

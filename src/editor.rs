@@ -1394,12 +1394,17 @@ fn info(g: &mut Canvas, p: Part, y: f32, atm: f64) {
         g.right(r.right() - 16., yy, 13., MINT, MONO, value);
     };
     line(0, "Dry mass", format_args!("{:.0} kg", spec.dry));
-    line(1, "Fuel", format_args!("{:.0} kg", spec.fuel));
-    line(
-        2,
-        if p.rail() { "Width" } else { "Diameter" },
-        format_args!("{:.2} m", spec.width),
-    );
+    if spec.wing_area > 0. {
+        line(1, "Panel area", format_args!("{:.2} m^2", spec.wing_area));
+        line(2, "Span", format_args!("{:.2} m", spec.mount_depth));
+    } else {
+        line(1, "Fuel", format_args!("{:.0} kg", spec.fuel));
+        line(
+            2,
+            if p.rail() { "Width" } else { "Diameter" },
+            format_args!("{:.2} m", spec.width),
+        );
+    }
     if spec.thrust > 0. {
         line(
             3,
@@ -1513,6 +1518,11 @@ mod tests {
     use super::*;
     use crate::platform::{self, Frame, Input, test_input};
     use astral_explorers::craft::stock::{Booster, Core, Engine, Radial, Split, Tank};
+
+    pub(super) fn direct_mount_rocket() -> Craft {
+        // Two boosters on the T-145 wall, ready to retrofit with rails.
+        Craft::decode("KSP7 0 AaBaCaDaEaIaFaHa 6,90,152,2,0,0,Ga").unwrap()
+    }
 
     fn draw(e: &mut Editor, input: Input) -> Frame {
         let mut frame = Frame::default();
@@ -2006,6 +2016,8 @@ mod tests {
     fn option_click_carries_a_copy_with_all_descendants_and_one_undo() {
         let mut e = Editor::default();
         let original = e.craft.clone();
+        // The copy starts at the core and includes Atlas and all side mounts.
+        let descendants = original.count() - 6;
         let v = e.report.instances()[6];
         let (mx, my) = camera(&e).socket((v.depth + v.bottom()) * 0.5);
         let pick = |e: &mut Editor| {
@@ -2019,7 +2031,7 @@ mod tests {
             input.hits[platform::OPTION_CLICK] = 1;
             draw(e, input);
             let copy = e.lifted().unwrap();
-            assert_eq!(copy.craft.floating_count(), 4);
+            assert_eq!(copy.craft.floating_count(), descendants);
             assert_eq!(copy.report.mass, e.report.mass);
             assert_eq!(e.craft, original);
             assert!(e.undo.is_empty());
@@ -2031,7 +2043,7 @@ mod tests {
         assert!(e.grip.is_none());
         pick(&mut e);
         place(&mut e, (937., 315.), false, true);
-        assert_eq!(e.craft.floating_count(), 4);
+        assert_eq!(e.craft.floating_count(), descendants);
         assert_eq!(e.craft.count(), original.count());
         assert_eq!(e.undo.len(), 1);
         e.history(true);
@@ -2042,18 +2054,19 @@ mod tests {
     fn hovering_the_catalogue_keeps_the_entire_pair_lifted_until_click_or_escape() {
         let mut e = Editor::default();
         let cam = camera(&e);
-        let [x, y, z] = e
+        let booster = e
             .report
             .instances()
             .iter()
             .find(|v| v.part == Booster)
-            .unwrap()
-            .center();
+            .unwrap();
+        let id = booster.index;
+        let [x, y, z] = booster.center();
         let at = cam.project(x, -y, z);
         let tile = (65., TOP + 90.);
         for cancel in [true, false] {
             place(&mut e, at, false, true);
-            assert_eq!(e.selected, Some(8));
+            assert_eq!(e.selected, Some(id));
             for _ in 0..2 {
                 let mut frame = place(&mut e, tile, false, false);
                 let input = Input {
@@ -2072,7 +2085,7 @@ mod tests {
                 assert!(e.undo.is_empty());
             } else {
                 place(&mut e, tile, false, true);
-                assert_eq!(e.craft, Craft::default().removed(8).unwrap());
+                assert_eq!(e.craft, Craft::default().removed(id).unwrap());
                 assert_eq!(e.undo.len(), 1);
                 e.history(true);
                 assert_eq!(e.craft, Craft::default());
@@ -2082,8 +2095,47 @@ mod tests {
     }
 
     #[test]
+    fn kestrel_fins_can_be_removed_and_refitted_from_the_catalogue() {
+        let mut e = Editor::default();
+        let original = e.craft.clone();
+        let mut sockets = Vec::new();
+        for (part, yaw) in [(Part::Fin, 0.7), (Part::SteeringFin, 0.)] {
+            e.orbit.yaw = yaw;
+            let fin = *e
+                .report
+                .instances()
+                .iter()
+                .find(|v| v.part == part)
+                .unwrap();
+            let [x, y, z] = fin.center();
+            let at = camera(&e).project(x, -y, z);
+            place(&mut e, at, false, true);
+            assert_eq!(e.selected, Some(fin.index));
+            place(&mut e, (65., TOP + 90.), false, true);
+            assert!(!e.report.instances().iter().any(|v| v.part == part));
+
+            // The wall is one centimetre inboard of the root.
+            let s = part.spec();
+            let wall = fin.point([0., -0.5 * s.height, -0.5 * s.mount_depth - 0.01]);
+            sockets.push((part, yaw, wall, original.copies(fin.index)));
+        }
+        keypress(&mut e, b'F', false); // place to the centimetre
+        for (part, yaw, [x, y, z], copies) in sockets.into_iter().rev() {
+            e.orbit.yaw = yaw;
+            e.tools.grab_ring(copies, false);
+            let at = camera(&e).project(x, -y, z);
+            grab(&mut e, part);
+            place(&mut e, at, false, true);
+            assert_eq!(e.craft.part(e.selected.unwrap()), Some(part));
+        }
+        assert_eq!(e.craft, original);
+    }
+
+    #[test]
     fn ctrl_is_sampled_at_click_and_an_invalid_drop_leaves_history_intact() {
         let mut e = Editor::default();
+        let count = e.craft.count();
+        let stages = e.report.groups.len();
         let at = camera(&e).socket(7.35); // between gear and Pico
         grab(&mut e, Split);
         let preview = place(&mut e, at, true, false);
@@ -2098,22 +2150,22 @@ mod tests {
         assert_eq!(place(&mut e, at, false, false).scene[11], -1.);
         place(&mut e, at, true, true);
         assert_eq!(e.craft.part(3), Some(Split));
-        assert_eq!(e.report.groups.len(), 3);
+        assert_eq!(e.report.groups.len(), stages + 1);
         keypress(&mut e, b'Z', false);
         assert_eq!(e.craft, Craft::default());
         grab(&mut e, Engine);
         place(&mut e, at, true, true);
         assert_eq!(e.craft, Craft::default());
         keypress(&mut e, b'Y', false);
-        assert_eq!(e.report.groups.len(), 3);
+        assert_eq!(e.report.groups.len(), stages + 1);
         grab(&mut e, Tank);
         place(&mut e, (360., 420.), false, true);
-        assert_eq!(e.craft.count(), 11);
+        assert_eq!(e.craft.count(), count + 1);
     }
 
     #[test]
     fn insert_above_the_main_engine_and_retrofit_existing_boosters() {
-        let mut e = Editor::default();
+        let mut e = Editor::with_design(direct_mount_rocket(), "Retrofit", false);
         assert_eq!(e.report.mass, 30000.);
         let seam = camera(&e).socket(e.report.instances()[7].depth);
         grab(&mut e, Tank);
@@ -2133,7 +2185,7 @@ mod tests {
         assert_eq!(e.report.groups[2].count, 4);
         assert_eq!(e.report.mass, 30090.);
         keypress(&mut e, b'Z', false);
-        assert_eq!(e.craft, Craft::default());
+        assert_eq!(e.craft, direct_mount_rocket());
     }
 
     #[test]
@@ -2398,27 +2450,27 @@ mod tests {
                 },
             );
         };
-        press(&mut e, 1300., 637.); // + under row zero
-        assert_eq!(e.report.groups.len(), 3);
-        assert!(e.report.groups[1].actions.is_empty());
+        press(&mut e, 1300., 637.); // + below booster release
+        assert_eq!(e.report.groups.len(), 4);
+        assert!(e.report.groups[2].actions.is_empty());
         press(&mut e, 1160., 711.); // Atlas
         drag(&mut e, (1200., 640.), false, false);
-        assert!(e.report.groups[1].actions.is_empty());
+        assert!(e.report.groups[2].actions.is_empty());
         drag(&mut e, (1200., 640.), false, true);
-        assert_eq!(e.report.groups[1].actions, [7]);
+        assert_eq!(e.report.groups[2].actions, [7]);
         assert_eq!(e.selected, Some(7));
         press(&mut e, 1125., 637.);
         drag(&mut e, (1200., 710.), false, true);
-        assert_eq!(e.report.groups[2].actions, [7]);
+        assert_eq!(e.report.groups[3].actions, [7]);
         press(&mut e, 1160., 711.);
         keypress(&mut e, 27, false);
         drag(&mut e, (1200., 640.), false, true);
-        assert_eq!(e.report.groups[2].actions, [7]);
-        press(&mut e, 1300., 667.); // merge row one
-        assert_eq!(e.report.groups.len(), 2);
-        keypress(&mut e, b'Z', false);
+        assert_eq!(e.report.groups[3].actions, [7]);
+        press(&mut e, 1300., 667.); // merge row two
         assert_eq!(e.report.groups.len(), 3);
-        press(&mut e, 1244., 521.); // reset automatic staging
+        keypress(&mut e, b'Z', false);
+        assert_eq!(e.report.groups.len(), 4);
+        press(&mut e, 1244., 447.); // reset automatic staging
         assert_eq!(e.craft, Craft::default());
     }
 
@@ -2552,9 +2604,10 @@ mod tests {
             selected: Some(6),
             ..Editor::default()
         };
+        let mass = e.report.mass;
         keypress(&mut e, b'D', true);
-        assert_eq!(e.craft.floating_count(), 4);
-        assert_eq!(e.report.mass, 30000.);
+        assert_eq!(e.craft.floating_count(), e.craft.count() - 6);
+        assert_eq!(e.report.mass, mass);
         let i = e.selected.unwrap();
         assert!(e.craft.is_floating(i));
         let part = e.focus_part(&e.craft, &e.report, i).unwrap();

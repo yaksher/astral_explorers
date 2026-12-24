@@ -554,14 +554,6 @@ impl Hull {
                     ring(1.47, r);
                     ring(5.68, r);
                     ring(h, PartCrush::BOOSTER_BELL);
-                    for fin in Fin::FIXED {
-                        let (x, z) = fin.direction();
-                        let tip = PartCrush::FIN_TIP;
-                        solid(wing(x, z, r, tip, 5.75, 0.54), None, End::Fixed, Some(fin));
-                        for d in [5.48, 6.02] {
-                            add([x * tip, -d, z * tip], 0., None, Some(fin));
-                        }
-                    }
                 }
                 Profile::Engine { cluster } if v.exposed && spec.model.is_empty() => {
                     ring(0., r);
@@ -588,7 +580,7 @@ impl Hull {
                         if spec.fins && v.column == 0 {
                             for fin in Fin::CONTROL {
                                 let (x, z) = fin.direction();
-                                let (tip, _) = fin.shape(PartCrush::default());
+                                let tip = fin.tip(PartCrush::default());
                                 solid(
                                     wing(x, z, r, tip, h - 0.95, 0.80),
                                     None,
@@ -1009,19 +1001,13 @@ impl Hull {
                 let old = shape.folds.get(slot).copied().unwrap_or_default();
                 let frame = shape.frames[slot];
                 let new = frame.fold(crush, loss[frame.id]);
-                let (before, a) = fin.shape(old);
-                let (after, b) = fin.shape(new);
-                (
-                    f64::from(before) - f64::from(after),
-                    f64::from(b) - f64::from(a),
-                )
+                f64::from(fin.tip(old)) - f64::from(fin.tip(new))
             };
             let mut next_cell = 0;
             shape.solids.retain_mut(|solid| {
                 let frame = shape.frames[solid.slot];
                 if let Some(fin) = solid.fin {
-                    let (lost, slide) = retract(solid.slot, fin);
-                    solid.piece.fold_fin(lost, slide);
+                    solid.piece.fold_fin(retract(solid.slot, fin));
                 } else if folded && (solid.end != End::Fixed || frame.wall()) {
                     let (tip, amount, side) = delta(solid.slot, frame);
                     if tip > 0. {
@@ -1069,8 +1055,7 @@ impl Hull {
             shape.features.retain_mut(|site| {
                 let frame = shape.frames[site.part];
                 if let Some(fin) = site.fin {
-                    let (lost, slide) = retract(site.part, fin);
-                    site.at = site.at - fin.axis(frame) * (lost + slide);
+                    site.at = site.at - fin.axis(frame) * retract(site.part, fin);
                 } else if folded && (site.moving_end || frame.wall()) {
                     let (tip, depth, side) = delta(site.part, frame);
                     if tip > 0. && !site.moving_end {
@@ -2221,35 +2206,18 @@ mod tests {
     }
 
     #[test]
-    fn last_fraction_of_a_booster_fin_passes_load_to_the_stub() {
-        let hull = Hull::new(&Craft::default().check().groups.last().unwrap().instances);
-        let (slot, &motor) = hull
-            .shape
-            .frames
-            .iter()
-            .enumerate()
-            .find(|(_, f)| f.kind == Part::Booster)
-            .unwrap();
-        let fin = Fin::Left;
-        let normal = fin.axis(motor) * -1.;
-        let impact = Motion {
-            vel: normal * -40.,
-            inv_mass: 1. / 1700.,
-            ..Motion::default()
-        };
-        let response = |state: &Crush| {
-            let mut p = impact.point(Vec3::ZERO, normal, slot, false, Vec3::ZERO, Vec3::ZERO);
-            hull.shape.yield_fin(&[], &mut p, fin, &impact, state);
-            (p.yielding, p.rebound)
-        };
-        let mut state = Crush::default();
-        assert!(response(&state).1 < 0.);
-        let capacity = motor.fin_work();
-        state.bend_fin(motor, fin, capacity - 0.005);
-        let (load, speed) = response(&state);
-        assert!(matches!(load, Yield::Rigid) && speed >= 0.);
-        let (spent, _) = state.bend_fin(motor, fin, capacity);
-        assert!((spent - 0.005).abs() < 1e-8);
+    fn bare_booster_has_no_fin_contacts_and_accepts_a_separate_surface() {
+        let mut craft = Craft::empty();
+        craft.insert(Part::Core, 0).unwrap();
+        let motor = craft.attach(Part::Booster, 0, 90, 0, 1).unwrap();
+        let hull = Hull::new(craft.check().instances());
+        assert!(hull.shape.solids.iter().all(|s| s.fin.is_none()));
+        assert!(hull.shape.features.iter().all(|f| f.fin.is_none()));
+
+        let panel = craft.attach(Part::Elevon, motor, 0, 150, 1).unwrap();
+        let mounted = Hull::new(craft.check().instances());
+        assert!(mounted.shape.solids.iter().any(|s| s.slot == panel));
+        assert_eq!(craft.removed(panel).unwrap().count(), 2);
     }
 
     #[test]

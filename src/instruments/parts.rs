@@ -376,7 +376,7 @@ mod tests {
     #[test]
     fn click_opens_on_release_and_updates_during_burn_but_drag_orbits() {
         let mut m = Mission::new(&Editor::default()).unwrap();
-        let click = inspect(&m, 8);
+        let click = inspect(&m, 9);
         let mut held = Input {
             right_down: true,
             ..click.clone()
@@ -395,7 +395,7 @@ mod tests {
         assert!(m.hud.parts.windows.is_empty());
 
         let mut m = Mission::new(&Editor::default()).unwrap();
-        let click = inspect(&m, 8);
+        let click = inspect(&m, 9);
         render(
             &mut m,
             Input {
@@ -411,12 +411,12 @@ mod tests {
             },
         );
         assert!(has(&pad, "Solid fuel") && has(&pad, "4500.0 / 4500 kg"));
-        assert_eq!(pad.scene[70], 9.);
+        assert_eq!(pad.scene[70], 10.);
         m.run.sim.launch();
         m.advance(1.);
         let flying = render(&mut m, test_input());
         assert!(has(&flying, "FIRING") && !has(&flying, "4500.0 / 4500 kg"));
-        assert_eq!(flying.scene[70], 9.);
+        assert_eq!(flying.scene[70], 10.);
         let mut escape = test_input();
         escape.hits[27] = 1;
         render(&mut m, escape);
@@ -428,11 +428,11 @@ mod tests {
         let mut editor = Editor::default();
         editor.replace(
             astral_explorers::craft::Craft::default()
-                .assign_stage(4, 1)
+                .assign_stage(8, 2)
                 .unwrap(),
         );
         let mut m = Mission::new(&editor).unwrap();
-        for slot in [8, 0] {
+        for slot in [9, 0] {
             let click = inspect(&m, slot);
             render(&mut m, click);
             let r = m.hud.parts.windows.last().unwrap().bounds;

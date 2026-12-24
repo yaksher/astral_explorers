@@ -352,7 +352,7 @@ mod tests {
     #[test]
     fn both_views_share_the_measured_burn_through_cutoff_and_node_time() {
         let mut editor = Editor::default();
-        editor.craft.set_config(8, Default::default()).unwrap();
+        editor.craft.set_config(9, Default::default()).unwrap();
         let mut m = Mission::new(&editor).unwrap();
         m.run.sim.orbit_test();
         m.run.sim.set_throttle(0.);

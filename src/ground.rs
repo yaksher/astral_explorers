@@ -1314,7 +1314,7 @@ mod tests {
 
     #[test]
     fn stage_loss_waits_for_the_last_booster_and_preserves_the_next_cut() {
-        let craft = Craft::default()
+        let craft = Craft::direct_boosters()
             .insert_stage(2)
             .unwrap()
             .assign_stage(7, 2)
@@ -1351,7 +1351,7 @@ mod tests {
 
     #[test]
     fn stage_loss_keeps_a_scheduled_cut_even_with_a_dead_engine() {
-        let mut f = Flight::try_new(&Craft::default()).unwrap();
+        let mut f = Flight::try_new(&Craft::direct_boosters()).unwrap();
         f.launch();
         f.ground.loss[3] = 1.;
         f.apply_wear();
@@ -1364,7 +1364,7 @@ mod tests {
     #[test]
     fn sliding_boosters_keep_advancing_with_or_without_a_working_separator() {
         use crate::craft::{Placement, Source};
-        let (craft, _) = Craft::default()
+        let (craft, _) = Craft::direct_boosters()
             .placed(Source::New(Part::Radial), Placement::UnderRing(8), true)
             .unwrap();
         for failed in [false, true] {
@@ -1819,7 +1819,7 @@ mod tests {
             Part::Split,
             Part::Adapter,
             Part::Core,
-            Part::Main,
+            Part::TestFinnedEngine,
         ] {
             craft.insert(part, craft.stack_len()).unwrap();
         }
@@ -1919,7 +1919,7 @@ mod tests {
     fn returning_pod_folds_its_shoulder_and_keeps_the_stack() {
         // After a glancing hit on the lower booster, the pod swings
         // down onto the pad. The impulse used to tear off the adapter.
-        let mut craft = Craft::default().removed(8).unwrap();
+        let mut craft = inline_lander();
         craft.attach(Part::Booster, 6, 90, 152, 4).unwrap();
         let mut f = Flight::try_new(&craft).unwrap();
         f.launch();
@@ -1945,8 +1945,8 @@ mod tests {
     }
 
     #[test]
-    fn booster_fin_folds_then_casing_dents_on_the_running_motor() {
-        let mut craft = Craft::default().removed(8).unwrap();
+    fn bare_booster_casing_dents_and_keeps_running_after_staging() {
+        let mut craft = inline_lander();
         craft.attach(Part::Booster, 6, 90, 152, 4).unwrap();
         let mut f = Flight::try_new(&craft).unwrap();
         f.launch();
@@ -1957,33 +1957,24 @@ mod tests {
         f.pos = f.pos + Vec3::Y * (0.001 - f.altitude());
         f.vel = f.body.surface_velocity(f.pos) - Vec3::Y * 4.;
 
-        let dt = 1. / 60.;
-        for _ in 0..4 {
-            f.step(dt);
-        }
+        // The casing itself takes the first hit.
+        f.step(CONTROL_DT);
         let (slot, &first) = f
             .part_crush()
             .iter()
             .enumerate()
-            .find(|(_, fold)| fold.fins[1] > 0)
+            .skip(craft.stack_len())
+            .find(|(_, fold)| fold.radial() > 0.)
             .unwrap();
-        assert!(matches!(first.fins, [0, 1..=254, 0, 0]));
-        assert!(f.altitude() >= -1e-6 && f.vertical_speed() < -1.);
-        assert_eq!(f.impact_damage()[slot], 0);
-        for _ in 0..5 {
-            f.step(dt);
-        }
-        let next = f.part_crush()[slot];
-        assert!(next.fins[1] > first.fins[1] && next.fins[0] > 0 && next.fins[2] > 0);
-        assert_eq!(next.radial(), 0.);
-
-        for _ in 0..20 {
-            f.step(dt);
+        assert_eq!(first.fins, [0; 4]);
+        for _ in 1..29 {
+            f.step(CONTROL_DT);
         }
         let dent = f.part_crush()[slot];
+        assert!(dent.radial() > first.radial());
+        assert_eq!(dent.fins, [0; 4]);
         assert_eq!(dent.axial, 0.);
         assert!((0.03..0.12).contains(&dent.radial()));
-        assert!(dent.fins[1] >= next.fins[1]);
         assert!((1..100).contains(&f.impact_damage()[slot]));
         assert!(f.debris().is_empty() && !f.rupturing());
         assert!(f.stage());
@@ -2030,7 +2021,7 @@ mod tests {
     #[test]
     fn clustered_bells_share_the_landing_stroke() {
         for speed in [9., 16.] {
-            let mut f = Flight::try_new(&Craft::default()).unwrap();
+            let mut f = Flight::try_new(&Craft::direct_boosters()).unwrap();
             f.launch();
             f.set_throttle(0.);
             f.set_sas(false);
@@ -2096,10 +2087,12 @@ mod tests {
             assert_eq!(f.group(1).instances.len(), 8);
             assert!((mass - f.mass()).abs() < 1e-6 && f.altitude().abs() < 0.002);
             if speed == 9. {
-                assert!(depth[7].axial > 0.4 && depth[7].axial <= Part::Main.crush_depth());
+                assert!(
+                    depth[7].axial > 0.4 && depth[7].axial <= Part::TestFinnedEngine.crush_depth()
+                );
                 assert_eq!(depth[6].axial, 0.);
             } else {
-                assert_eq!(depth[7].axial, Part::Main.crush_depth());
+                assert_eq!(depth[7].axial, Part::TestFinnedEngine.crush_depth());
                 assert!(depth[6].axial > 1. && depth[6].axial < Part::Core.crush_depth());
                 assert_eq!(f.stages()[1].available_thrust(), 0.);
             }

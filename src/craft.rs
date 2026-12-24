@@ -27,7 +27,9 @@ pub(crate) use catalog::catalogue_stamp;
 pub use catalog::{Part, PartCategory, Profile, Spec, load_parts, parts, stock};
 #[cfg(test)]
 use stock::Radial;
-use stock::{Adapter, Booster, Capsule, Core, Engine, Gear, Main, Split, Tank};
+use stock::{
+    Adapter, Booster, Capsule, Core, Engine, Fin, Gear, Main, Split, SpringRail, SteeringFin, Tank,
+};
 
 pub const SYMMETRY: [u8; 6] = [1, 2, 3, 4, 6, 8];
 pub const MAX_PARTS: usize = 64;
@@ -97,25 +99,28 @@ pub struct Craft {
 }
 impl Default for Craft {
     fn default() -> Self {
-        Self {
+        let mut craft = Self {
             stack: [Capsule, Tank, Gear, Engine, Split, Adapter, Core, Main]
                 .map(Piece::new)
                 .to_vec(),
-            rings: vec![Ring {
-                host: 6,
-                degrees: 90,
-                offset: Core.spec().wall_offset_cm,
-                copies: 2,
-                mirror: false,
-                rail: None,
-                rail_pose: Pose::default(),
-                rail_stage: None,
-                rail_config: Config::default(),
-                anchor: 0,
-                stack: vec![Piece::new(Booster)],
-            }],
             ..Self::empty()
-        }
+        };
+        // Keep the bells level. Only the outboard fins leave with the solids.
+        let rail = craft
+            .attach(SpringRail, 6, 90, Core.spec().wall_offset_cm, 2)
+            .unwrap();
+        let booster = craft.mount(Booster, rail).unwrap();
+        craft.attach(SteeringFin, 6, 45, 230, 4).unwrap();
+        craft.attach(Fin, booster, 0, 165, 2).unwrap();
+        craft
+    }
+}
+
+#[cfg(test)]
+impl Craft {
+    /// Two-stage fixture for tests that require unseparated side motors.
+    pub(crate) fn direct_boosters() -> Self {
+        Self::decode("KSP7 0 AaBaCaDaEaIaFaHa 6,90,152,2,0,0,Ga").unwrap()
     }
 }
 
@@ -391,6 +396,12 @@ impl Craft {
                     anchor.follow(parent);
                 } else {
                     anchor.follow_wall(host, wall, angle);
+                }
+                // Use the same opposite vectors for the surface normals as
+                // for the sockets. Recomputing sin/cos of the rounded angle
+                // introduces an asymmetric lift and moment near stall.
+                if anchor.part.spec().wing_area > 0. && anchor.mount.is_none() {
+                    anchor.mount = Some(Mount::radial((s, c)));
                 }
                 transform::mount_column(&mut out[start..], ring.anchor);
             }

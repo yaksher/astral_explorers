@@ -2,7 +2,7 @@
 //! Positions are in body axes (+Y toward the nose), measured from the tip.
 use crate::{
     craft::{Instance, MAX_PARTS, Report},
-    flight::{Gear, Stage, Vec3},
+    flight::{Gear, PartPose, Stage, Vec3},
     inertia::{Inertia, Tensor},
 };
 use std::f64::consts::{FRAC_1_SQRT_2, PI};
@@ -177,6 +177,38 @@ struct Site {
     thrust_share: f64,
 }
 
+/// One all-moving panel in the current assembly frame. The two pressure
+/// samples lie on its hinge, including after the mounting spar flexes.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ControlSurface {
+    pub slot: usize,
+    /// Radians about the panel's local outboard axis (+Z).
+    pub angle: f64,
+    pub locked: bool,
+    pivot: Vec3,
+    span: Vec3,
+}
+
+impl ControlSurface {
+    pub(crate) fn on_pad(slot: usize, part: &Instance) -> Self {
+        let pose = part.transform();
+        Self {
+            slot,
+            angle: 0.,
+            locked: false,
+            pivot: vector(pose.center())
+                + vector(pose.direction([0., 1., 0.])).normalized()
+                    * part.part.spec().wing_pressure_offset(),
+            span: vector(pose.direction([0., 0., 1.])).normalized(),
+        }
+    }
+
+    /// Compose the hinge motion with the structural pose for this copy.
+    pub fn pose(self, mount: PartPose) -> PartPose {
+        mount.rotated_about(self.pivot, self.span, self.angle)
+    }
+}
+
 /// Condition of the four steering fins in deflection order. A folded
 /// stub still carries passive loads. A locked servo cannot steer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -342,9 +374,7 @@ impl Airframe {
                 if spec.wing_area > 0. {
                     panels.push(Panel::new(
                         i,
-                        spec.wing_area,
-                        f64::from(spec.mount_depth),
-                        spec.control_surface,
+                        spec,
                         axis,
                         vector(pose.direction([1., 0., 0.])),
                     ));
@@ -623,6 +653,20 @@ impl Airframe {
 
     pub fn has_panels(&self, row: usize) -> bool {
         !self.stacks[row].panels.is_empty()
+    }
+
+    pub fn control_surfaces(
+        &self,
+        row: usize,
+        center: Vec3,
+        command: Vec3,
+    ) -> impl Iterator<Item = ControlSurface> + '_ {
+        let stack = &self.stacks[row];
+        stack
+            .panels
+            .iter()
+            .filter(|p| p.movable)
+            .map(move |p| p.control(stack.sites[p.site].center, center, command))
     }
 
     pub fn fin_condition(&self, row: usize) -> Option<FinCondition> {
@@ -925,7 +969,7 @@ mod tests {
             let expected =
                 frontal + f64::from(count) * PI * (0.82 * 0.29f64.powi(2) + 0.12 * 0.71f64.powi(2));
             assert!((drag(&a, p) - expected).abs() < 1e-6);
-            assert!(a.fin_condition(p.stack).unwrap().can_steer());
+            assert!(a.fin_condition(p.stack).is_none() && !a.has_panels(p.stack));
             assert_eq!(a.thrust_torque(p, 0.), Vec3::ZERO);
             // Exhaust only the boosters. Main tank fuel stays aboard.
             let group = report.groups.last().unwrap();
@@ -980,7 +1024,7 @@ mod tests {
             .force
             .dot(direction)
         };
-        let mut c = Craft::default();
+        let mut c = Craft::direct_boosters();
         let fore = drag(&c, Vec3::Y, false);
         let side = drag(&c, Vec3::X, false);
         assert!((1.4..1.8).contains(&fore));
@@ -1094,9 +1138,9 @@ mod tests {
     }
 
     #[test]
-    fn atlas_controls_follow_dynamic_pressure_and_stage() {
+    fn steering_fins_follow_dynamic_pressure_and_their_host_stage() {
         let mut c = Craft::default();
-        c.rotate(7, false).unwrap();
+        c.rotate(10, false).unwrap();
         let report = c.check();
         let mut stages = report.stages().unwrap();
         let a = Airframe::new(&report);
@@ -1122,6 +1166,9 @@ mod tests {
             assert_eq!(torque(p, 0.5, command).dot(command), 0.5 * moment);
             assert_eq!(torque(p, 0., command), Vec3::ZERO);
         }
+        stages.pop();
+        let core = a.properties(&stages);
+        assert!(torque(core, 1., Vec3::X).x > 0.);
         stages.pop();
         let separated = a.properties(&stages);
         assert!(separated.inertia.body.diag.x < p.inertia.body.diag.x);

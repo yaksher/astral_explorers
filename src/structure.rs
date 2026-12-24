@@ -2050,17 +2050,19 @@ mod tests {
 
     #[test]
     fn nested_cuts_split_physical_copies_before_and_after_compaction() {
-        let (craft, _) = Craft::default()
-            .placed(Source::New(Part::Radial), Placement::UnderRing(8), true)
-            .unwrap();
         // Both rails and the stack separator fire together. Move this
         // same event to first ignition to exercise the optional pad tree.
-        let craft = craft.assign_stage(4, 1).unwrap();
+        let craft = Craft::default().assign_stage(4, 1).unwrap();
         let pad = craft.remove_stage(2).unwrap();
         let launch = Structure::new(&pad, &pad.check()).stage_release(2);
         let mut masks = launch.components().to_vec();
         masks.sort_unstable();
-        assert_eq!(masks, [0xf0, 0x300, 0xc00]);
+        // The four steering fins belong to the core. Each fixed fin leaves
+        // with its own booster, even if the rail also breaks at the motor.
+        let core = 0xf0 | (0xf << 12);
+        let first = 0x300 | (1 << 16);
+        let second = 0xc00 | (1 << 17);
+        assert_eq!(masks, [core, first, second]);
 
         let mut report = craft.check();
         let mut frame = Structure::new(&craft, &report);
@@ -2068,12 +2070,12 @@ mod tests {
         frame.damage[8] = 1.;
         frame.damage[9] = 1.;
         let cuts = frame.failed_release(2);
-        assert_eq!(cuts.components(), [1 << 8, 1 << 9]);
-        assert_eq!(frame.detach_failed(&mut report, 2, &cuts), 2);
+        assert_eq!(cuts.components(), [1 << 8, (1 << 9) | (1 << 16)]);
+        assert_eq!(frame.detach_failed(&mut report, 2, &cuts), 3);
         // The second pair now occupies slots 8 and 9, keeping IDs 10 and 11.
         let stage = frame.stage_release(2);
-        assert_eq!(stage.components(), [0xf0, 0x300]);
-        assert_eq!(stage.lost, 0xcf0);
+        assert_eq!(stage.components(), [0xf0 | (0xf << 10), 0x300 | (1 << 14)]);
+        assert_eq!(stage.lost, core | second);
     }
 
     #[test]

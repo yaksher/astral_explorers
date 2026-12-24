@@ -200,6 +200,42 @@ mod tests {
     use crate::flight::Flight;
 
     #[test]
+    fn kestrel_fins_are_editable_and_follow_their_hosts_at_booster_cutoff() {
+        let mut craft = Craft::default();
+        assert_eq!(craft.stage_rows(), [vec![3, 4], vec![8], vec![7, 9]]);
+        assert_eq!(craft.check().mass, 30_136.);
+        assert_eq!(craft.part(10), Some(SteeringFin));
+        assert_eq!(craft.part(11), Some(Fin));
+        let bare = craft.removed(11).unwrap().removed(10).unwrap();
+        assert_eq!(bare.count(), craft.count() - 6);
+        assert_eq!(bare.stage_rows(), craft.stage_rows());
+
+        // Shorten the solid burn so the pilot reaches the first cut in two seconds.
+        let mut solid = craft.config(9).unwrap();
+        solid.fuel = 1;
+        craft.set_config(9, solid).unwrap();
+        let mut flight = Flight::try_new(&craft).unwrap();
+        flight.set_autopilot(true);
+        flight.launch();
+        flight.step(2.);
+        assert_eq!(flight.stages().len(), 2);
+        assert!(flight.under_thrust());
+        assert_eq!(flight.collision_count, 0);
+        assert_eq!(flight.leak_rate(0, 6), 0.);
+        assert_eq!(flight.debris().len(), 2);
+        for side in flight.debris() {
+            let parts = side.instances();
+            assert_eq!(parts.len(), 3);
+            assert!(parts[0].part.rail() && parts[0].part.spec().ejection_energy > 0.);
+            assert_eq!([parts[1].part, parts[2].part], [Booster, Fin]);
+            assert_eq!(side.propellants(1), Some([0.; 3]));
+        }
+        let core = &flight.display_group().instances;
+        assert_eq!(core.iter().filter(|v| v.part == SteeringFin).count(), 4);
+        assert!(core.iter().all(|v| v.part != Fin));
+    }
+
+    #[test]
     fn nested_rails_infer_ignition_and_drop_in_their_host_section() {
         let mut craft = Craft::empty();
         for p in [Tank, Engine, Split, Core, Main] {
@@ -297,7 +333,7 @@ mod tests {
 
     #[test]
     fn ignition_and_empty_events_never_refill_or_double_count_the_same_tanks() {
-        let demo = Craft::default();
+        let demo = Craft::direct_boosters();
         let craft = demo
             .insert_stage(2)
             .unwrap()
@@ -350,37 +386,42 @@ mod tests {
     #[test]
     fn unpowered_first_rows_wait_on_the_pad_and_keep_launch_throttle() {
         let craft = Craft::default()
-            .insert_stage(2)
+            .insert_stage(3)
             .unwrap()
-            .insert_stage(2)
+            .insert_stage(3)
             .unwrap();
         let mut f = Flight::try_new(&craft).unwrap();
+        let pad_mass = f.mass();
         f.set_autopilot(true);
         f.launch();
-        for count in [4, 3] {
+        for count in [5, 4] {
             f.step(1.);
             assert!(f.grounded() && !f.autopilot);
-            assert_eq!(f.mass(), 30_000.);
+            assert_eq!(f.mass(), pad_mass);
             assert_eq!(f.stages().len(), count);
             assert!(f.stage());
         }
         f.step(1.);
         assert!(!f.grounded());
-        assert!(f.mass() < 30_000.);
+        assert!(f.mass() < pad_mass);
     }
 
     #[test]
     fn first_row_cut_happens_on_launch_and_discarded_engines_cannot_fire() {
-        let craft = Craft::default().assign_stage(4, 1).unwrap();
+        let craft = Craft::default().assign_stage(4, 2).unwrap();
         let report = craft.check();
         assert_eq!(report.instances().len(), craft.count());
-        assert_eq!(report.groups[1].instances.len(), 4);
-        assert_eq!(report.groups[1].stage.thrust, 0.);
+        assert_eq!(report.groups[2].instances.len(), 4);
+        assert_eq!(report.groups[2].stage.thrust, 0.);
         let mut f = Flight::try_new(&craft).unwrap();
-        assert_eq!(f.mass(), 30_000.);
+        assert_eq!(f.mass(), report.mass);
         f.launch();
         f.step(1.);
         assert!(f.grounded());
+        assert_eq!(f.mass(), 4_000.);
+        // The radial release row is inert after the early stack cut.
+        assert!(f.stage());
+        assert!(!f.under_thrust());
         assert_eq!(f.mass(), 4_000.);
         assert!(f.stage());
         f.step(1.);

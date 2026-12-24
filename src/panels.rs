@@ -1,10 +1,11 @@
 //! Physically mounted, symmetric game wing panels. +Y follows the chord,
-//! +Z points outboard and +X is the local normal. Only these parts get the
-//! extra force; the Atlas keeps its independently calibrated short-fin law.
-use super::{Flow, Loads, Readings, Vec3, wave_drag};
+//! +Z points outboard and +X is the local normal. Integral engine fins
+//! use the independently calibrated short-fin law in strips.rs.
+use super::{ControlSurface, Flow, Loads, Readings, Vec3, wave_drag};
+use crate::craft::Spec;
 use std::f64::consts::PI;
 
-/// One aggregate bit. The low nibble is reserved for the four Atlas stations.
+/// One aggregate bit. The low nibble is reserved for integral engine fins.
 pub(super) const PANEL_STALL: u8 = 1 << 4;
 
 // Authored symmetric polar. Work in sine space to avoid atan2 in each strip.
@@ -66,23 +67,15 @@ pub(super) struct Panel {
 }
 
 impl Panel {
-    pub fn new(
-        site: usize,
-        area: f64,
-        semi_span: f64,
-        movable: bool,
-        chord: Vec3,
-        normal: Vec3,
-    ) -> Self {
+    pub fn new(site: usize, spec: &Spec, chord: Vec3, normal: Vec3) -> Self {
+        let semi_span = f64::from(spec.mount_depth);
         let mut panel = Self {
             site,
-            area,
-            movable,
+            area: spec.wing_area,
+            movable: spec.control_surface,
             locked: false,
-            polar: Polar::new(area, semi_span),
-            // The visual center is at midchord. Place pressure 1/4 of
-            // the equivalent mean chord ahead of it.
-            ahead: 0.25 * area / semi_span,
+            polar: Polar::new(spec.wing_area, semi_span),
+            ahead: spec.wing_pressure_offset(),
             half_spacing: semi_span / (2. * 3f64.sqrt()),
             chord: Vec3::ZERO,
             normal: Vec3::ZERO,
@@ -102,6 +95,30 @@ impl Panel {
         self.strip = span * self.half_spacing;
     }
 
+    /// Signed rotation around the outboard span (+Z). Positive incidence
+    /// turns the chord (+Y) toward the normal (+X), a negative rotation.
+    fn angle(&self, middle: Vec3, command: Vec3) -> f64 {
+        if !self.movable || self.locked || command == Vec3::ZERO {
+            return 0.;
+        }
+        // Mix by the actual moment in the assembly frame. Opposite sides
+        // pitch together and roll against each other. An ineffective axis
+        // fades out near the center of mass.
+        let axis = middle.cross(self.normal);
+        let request = (command.dot(axis) / axis.len().max(0.25)).clamp(-1., 1.);
+        -request * super::MAX_THROW
+    }
+
+    pub fn control(&self, site: Vec3, center: Vec3, command: Vec3) -> ControlSurface {
+        ControlSurface {
+            slot: self.site,
+            angle: self.angle(site - center + self.pressure, command),
+            locked: self.locked,
+            pivot: site + self.pressure,
+            span: self.strip.normalized(),
+        }
+    }
+
     pub fn resolve(
         &self,
         flow: Flow,
@@ -110,16 +127,12 @@ impl Panel {
         mut parts: Option<&mut Readings<'_>>,
     ) {
         let middle = member + self.pressure;
-        let (chord, normal) = if self.movable && !self.locked && flow.fins != Vec3::ZERO {
-            // Mix pitch/roll/yaw by the actual moment in the assembly frame.
-            // Opposite sides therefore deflect together for pitch and against
-            // each other for roll. Near the COM an ineffective axis fades out.
-            let axis = middle.cross(self.normal);
-            let request = (flow.fins.dot(axis) / axis.len().max(0.25)).clamp(-1., 1.);
-            let (s, c) = (request * super::MAX_THROW).sin_cos();
+        let angle = self.angle(middle, flow.fins);
+        let (chord, normal) = if angle != 0. {
+            let (s, c) = angle.sin_cos();
             (
-                self.chord * c + self.normal * s,
-                self.normal * c - self.chord * s,
+                self.chord * c - self.normal * s,
+                self.normal * c + self.chord * s,
             )
         } else {
             (self.chord, self.normal)
@@ -340,6 +353,69 @@ mod tests {
         assert_eq!(failed[tails[0]].force, sites[tails[0]].force);
         assert_eq!(failed[tails[1]].force, pitched[tails[1]].force);
         assert!(failed[tails[0]].force.y < 0.);
+        let controls = frame
+            .control_surfaces(props.stack, props.center, Vec3::X)
+            .collect::<Vec<_>>();
+        assert_eq!(controls.len(), 2);
+        assert!(controls[0].locked && controls[0].angle == 0.);
+        assert!(!controls[1].locked && controls[1].angle.abs() > 0.01);
+    }
+
+    #[test]
+    fn t07_first_row_cut_removes_pad_controls() {
+        let c = Craft::default().assign_stage(4, 2).unwrap();
+        let mut f = crate::flight::Flight::try_new(&c).unwrap();
+        assert_eq!(f.control_surfaces().count(), 4);
+        assert!(f.control_surfaces().all(|control| {
+            control.angle == 0.
+                && f.display_group().instances[control.slot]
+                    .part
+                    .spec()
+                    .control_surface
+        }));
+        f.launch();
+        assert_eq!(f.control_surfaces().count(), 0);
+    }
+
+    #[test]
+    fn t07_survey_control_pose_follows_flex_and_the_pressure_line() {
+        use crate::flight::{Deflection, PartPose};
+        let report = Craft::decode(FIXTURE).unwrap().check();
+        let mut frame = Airframe::new(&report);
+        let props = frame.properties(&report.stages().unwrap());
+        let row = props.stack;
+        let panel = *frame.stacks[row].panels.iter().find(|p| p.movable).unwrap();
+        let site = frame.stacks[row].sites[panel.site].center;
+        let mount = PartPose::new(
+            site,
+            Deflection {
+                translation: Vec3::new(0.01, -0.08, 0.025),
+                rotation: Vec3::new(-0.14, 0.1, 0.05),
+            },
+        );
+        frame.reposition(
+            row,
+            panel.site,
+            mount.point(site),
+            mount.direction(panel.chord),
+            mount.direction(panel.normal),
+        );
+        let command = Vec3::new(0.8, -0.2, 0.);
+        let surface = frame
+            .control_surfaces(row, props.center, command)
+            .next()
+            .unwrap();
+        let moving = surface.pose(mount);
+        // The entire bearing line must remain in place during deflection.
+        for at in [-1., 1.] {
+            let p = site + panel.pressure + panel.strip * at;
+            assert!((moving.point(p) - mount.point(p)).len() < 1e-12);
+        }
+        // Positive pitch turns the chord towards the commanded torque.
+        let arm = mount.point(site + panel.pressure) - props.center;
+        let delta = moving.direction(panel.chord) - mount.direction(panel.chord);
+        assert!(arm.cross(delta).dot(command) > 0.01);
+        assert!((moving.direction(panel.chord).len() - 1.).abs() < 1e-12);
     }
 
     #[test]

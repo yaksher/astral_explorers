@@ -210,15 +210,15 @@ impl Piece {
         self.transform(turn)
     }
 
-    /// The casing carries the root inward. Folding also shortens the span.
-    pub(crate) fn fold_fin(&mut self, travel: f64, setback: f64) {
+    /// Fold the outer edge inward while the root stays on its bearing.
+    pub(crate) fn fold_fin(&mut self, travel: f64) {
         let Form::Box { axes, half } = &mut self.form else {
             unreachable!("fin support is a box")
         };
         let d = 0.5 * travel;
         debug_assert!(d >= 0. && d < half.x);
         half.x -= d;
-        self.offset = self.offset - axes[0] * (d + setback);
+        self.offset = self.offset - axes[0] * d;
     }
 
     /// The outer jaws collapse toward the rail's center. Its material

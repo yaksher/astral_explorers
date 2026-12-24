@@ -13,7 +13,7 @@ pub use electric::Electricity;
 pub mod astronaut;
 #[path = "atmosphere.rs"]
 mod atmosphere;
-pub use crate::airframe::FinCondition;
+pub use crate::airframe::{ControlSurface, FinCondition};
 pub use crate::craft::routing::PartSupply;
 pub use crate::thermal::PartHeat;
 use atmosphere::air_density;
@@ -1488,7 +1488,34 @@ impl Flight {
     pub fn angular_momentum(&self) -> Vec3 {
         self.attitude.momentum
     }
-    /// The active thrust frame only. Fixed booster fins do not steer.
+    /// Physical slots and live hinge angles of the attached control panels.
+    pub fn control_surfaces(&self) -> impl Iterator<Item = ControlSurface> + '_ {
+        let row = self.stages.len() - 1;
+        let command = self.attitude.fins;
+        let center = if command != Vec3::ZERO && self.airframe.has_panels(row) {
+            self.airframe.properties(&self.stages).center
+        } else {
+            Vec3::ZERO
+        };
+        // A first-activation cut can change every physical slot. On the
+        // pad those parts are still present with the controls at rest.
+        let pad = self
+            .layout
+            .pad
+            .as_ref()
+            .filter(|_| self.status == Status::Pad);
+        self.airframe
+            .control_surfaces(row, center, command)
+            .take_while(move |_| pad.is_none())
+            .chain(pad.into_iter().flat_map(|g| {
+                g.instances
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, p)| p.part.spec().control_surface)
+                    .map(|(slot, p)| ControlSurface::on_pad(slot, p))
+            }))
+    }
+    /// The active thrust frame only.
     pub fn fin_condition(&self) -> Option<FinCondition> {
         self.airframe.fin_condition(self.stages.len() - 1)
     }
@@ -1547,8 +1574,7 @@ impl Flight {
         self.ignite();
     }
 
-    /// Drop the stock liquid stack onto its side. Place the lowest pair
-    /// of fin tips one millimetre above the deck, then use ordinary flight.
+    /// Drop the stock liquid stack onto its side from 1 mm above the deck.
     pub fn broadside_test(&mut self) {
         self.drop_test(TAU * 0.25, 16.);
     }
@@ -2535,7 +2561,7 @@ mod tests {
 
     fn throttleable() -> Flight {
         let mut c = Craft::default();
-        c.set_config(8, crate::craft::Config::default()).unwrap();
+        c.set_config(9, crate::craft::Config::default()).unwrap();
         Flight::try_new(&c).unwrap()
     }
     #[test]
@@ -2567,7 +2593,8 @@ mod tests {
     #[test]
     fn radial_release_preserves_the_live_core_before_a_stack_cut() {
         use crate::craft::{Part, Placement, Source};
-        let (craft, _) = Craft::default()
+        // Passive rails isolate momentum transfer from spring ejection.
+        let (craft, _) = Craft::direct_boosters()
             .placed(Source::New(Part::Radial), Placement::UnderRing(8), true)
             .unwrap();
         let report = craft.check();
@@ -2835,7 +2862,7 @@ mod tests {
 
     #[test]
     fn stage_loss_removes_consecutive_ignitions_but_keeps_a_planned_pause() {
-        let (craft, _) = Craft::default().split_ring(8).unwrap();
+        let (craft, _) = Craft::direct_boosters().split_ring(8).unwrap();
         let craft = craft
             .insert_stage(2)
             .unwrap()
@@ -2866,7 +2893,7 @@ mod tests {
 
     #[test]
     fn stage_loss_drops_a_separator_torn_off_before_its_turn() {
-        let craft = Craft::default()
+        let craft = Craft::direct_boosters()
             .insert_stage(1)
             .unwrap()
             .assign_stage(4, 1)
@@ -2892,7 +2919,7 @@ mod tests {
 
     #[test]
     fn stage_loss_remaps_a_cut_above_a_starved_final_ignition() {
-        let craft = Craft::default()
+        let craft = Craft::direct_boosters()
             .insert_stage(1)
             .unwrap()
             .assign_stage(4, 1)
@@ -2955,7 +2982,8 @@ mod tests {
 
     #[test]
     fn hot_stage_keeps_its_own_damage_and_cools_separately() {
-        let c = Craft::decode("KSP7 0 BaDaEaFaHa").unwrap();
+        let mut c = Craft::decode("KSP7 0 BaDaEaFa").unwrap();
+        c.insert(Part::TestFinnedEngine, 4).unwrap();
         let mut f = Flight::try_new(&c).unwrap();
         f.launch();
         f.ground.release();
@@ -3102,6 +3130,8 @@ mod tests {
         f.step(1.);
         assert!(f.mass() < mass);
         assert!(f.stage());
+        assert_eq!(f.throttle, 0.7);
+        assert!(f.stage());
         assert_eq!(f.throttle, 0.);
         assert_eq!(f.mass(), 4000.);
         assert!(!f.stage());
@@ -3189,7 +3219,13 @@ mod tests {
 
     #[test]
     fn torque_free_spin_and_damped_recovery() {
-        let mut f = throttleable();
+        // The spring rails intentionally impart an impulse. Exercise the
+        // free-spin continuity check with a passive stack separator.
+        let mut craft = Craft::direct_boosters();
+        craft
+            .set_config(8, crate::craft::Config::default())
+            .unwrap();
+        let mut f = Flight::try_new(&craft).unwrap();
         f.launch();
         f.set_throttle(0.);
         let radius = 1_210_000.;

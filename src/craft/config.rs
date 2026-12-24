@@ -134,7 +134,8 @@ mod tests {
     #[test]
     fn defaults_and_invalid_settings() {
         let mut c = Craft::default();
-        assert_eq!(c.config(8).unwrap().amounts(Booster), [0., 0., 4500.]);
+        assert_eq!(c.config(9).unwrap().amounts(Booster), [0., 0., 4500.]);
+        assert!(!c.config(8).unwrap().crossfeed);
         assert!(!c.config(4).unwrap().crossfeed);
         for (i, config) in [
             (
@@ -145,7 +146,7 @@ mod tests {
                 },
             ),
             (
-                8,
+                9,
                 Config {
                     limit: 101,
                     ..Config::default()
@@ -180,9 +181,8 @@ mod tests {
 
     #[test]
     fn per_part_settings_survive_parking_saving_and_remounting() {
-        let (mut c, rail) = Craft::default()
-            .placed(Source::New(Radial), Placement::UnderRing(8), true)
-            .unwrap();
+        let mut c = Craft::default();
+        let rail = 8;
         let liquid = Config {
             fuel: 23,
             oxidizer: 45,

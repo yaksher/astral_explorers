@@ -592,6 +592,7 @@ mod tests {
     fn tank_drag_updates_live_has_one_undo_and_can_cancel() {
         let mut e = Editor::default();
         let initial = e.craft.clone();
+        let mass = e.report.mass;
         let panel = open(&mut e, 1);
         let bar = track(panel, Tank, 0);
         let drag = |e: &mut Editor, x, pressed, released| {
@@ -609,7 +610,7 @@ mod tests {
         };
         drag(&mut e, bar.cx(), true, false);
         assert_eq!(e.craft.config(1).unwrap().fuel, 50);
-        assert_eq!(e.report.mass, 29505.);
+        assert_eq!(e.report.mass, mass - 495.);
         assert!(e.undo.is_empty());
         drag(&mut e, bar.x + 12., false, false);
         let f = drag(&mut e, 40., false, true);
@@ -623,7 +624,7 @@ mod tests {
         drag(&mut e, bar.cx(), true, false);
         hit(&mut e, 27);
         assert_eq!(e.craft, initial);
-        assert_eq!(e.report.mass, 30000.);
+        assert_eq!(e.report.mass, mass);
         assert!(e.undo.is_empty());
         hit(&mut e, b'Y');
         assert_eq!(e.craft.config(1).unwrap().fuel, 0);
@@ -632,6 +633,13 @@ mod tests {
     #[test]
     fn default_srb_can_switch_to_liquid_and_unlink_its_controls() {
         let mut e = Editor::default();
+        let booster = e
+            .report
+            .instances()
+            .iter()
+            .find(|v| v.part == Booster)
+            .unwrap()
+            .index;
         let b = catalogue::tile(test_input().height, 6);
         let f = draw(
             &mut e,
@@ -642,20 +650,20 @@ mod tests {
             },
         );
         assert!(f.texts.iter().any(|t| t.text.contains("switch to liquid")));
-        assert!(e.craft.config(8).unwrap().solid);
-        let panel = open(&mut e, 8);
+        assert!(e.craft.config(booster).unwrap().solid);
+        let panel = open(&mut e, booster);
         let f = click(&mut e, toggle(panel, false));
         assert!(f.texts.iter().any(|t| t.text.contains("LINKED")));
-        assert!(!e.craft.config(8).unwrap().solid);
+        assert!(!e.craft.config(booster).unwrap().solid);
         click(&mut e, step_key(track(panel, Booster, 1), false));
         click(&mut e, step_key(track(panel, Booster, 2), true));
-        assert_eq!(e.craft.config(8).unwrap().oxidizer, 99);
-        assert_eq!(e.craft.config(8).unwrap().priority, 1);
+        assert_eq!(e.craft.config(booster).unwrap().oxidizer, 99);
+        assert_eq!(e.craft.config(booster).unwrap().priority, 1);
         let window = e.part_window.unwrap();
         let extended = window.bounds(
             &Canvas::new(&mut Frame::default(), &test_input()),
             Booster,
-            e.craft.config(8).unwrap(),
+            e.craft.config(booster).unwrap(),
         );
         assert_eq!(extended.y, panel.y);
         let preview = click(&mut e, role_key(extended, 1));
@@ -665,29 +673,35 @@ mod tests {
                 .iter()
                 .any(|t| t.text.contains("Reaction control only"))
         );
-        assert_eq!(e.craft.config(8).unwrap().role, EngineRole::Reaction);
+        assert_eq!(e.craft.config(booster).unwrap().role, EngineRole::Reaction);
         click(&mut e, role_key(extended, 2));
         click(&mut e, toggle(panel, true));
-        assert_eq!(e.craft.config(8), Some(Config::for_part(Booster)));
+        assert_eq!(e.craft.config(booster), Some(Config::for_part(Booster)));
         hit(&mut e, b'Z');
-        let liquid = e.craft.config(8).unwrap();
+        let liquid = e.craft.config(booster).unwrap();
         assert_eq!(liquid.priority, 1);
         assert_eq!(liquid.oxidizer, 99);
         assert_eq!(liquid.role, EngineRole::Shared);
-        open(&mut e, 8);
+        open(&mut e, booster);
         click(&mut e, rect(1220., 232., 60., 20.));
         assert!(e.part_window.is_none());
-        assert_eq!(e.craft.copies(8), 1);
-        let panel = open(&mut e, 8);
+        assert_eq!(e.craft.copies(booster), 1);
+        let panel = open(&mut e, booster);
         click(&mut e, reset(panel));
-        assert!(e.craft.config(8).unwrap().solid);
-        assert_eq!(e.craft.config(9).unwrap(), liquid);
+        assert!(e.craft.config(booster).unwrap().solid);
+        let other = e
+            .report
+            .instances()
+            .iter()
+            .find(|v| v.part == Booster && v.index != booster)
+            .unwrap();
+        assert_eq!(e.craft.config(other.index).unwrap(), liquid);
     }
 
     #[test]
     fn parked_settings_are_restored_when_reattached() {
         let mut e = Editor::default();
-        let (c, id) = e.craft.parked(8, [850, 820, 50], 0).unwrap();
+        let (c, id) = e.craft.parked(9, [850, 820, 50], 0).unwrap();
         e.replace(c);
         let mass = e.report.mass;
         let panel = open(&mut e, id);
@@ -695,15 +709,10 @@ mod tests {
         assert!(f.texts.iter().any(|t| t.text.contains("PARKED")));
         assert_eq!(e.craft.config(id).unwrap().limit, 50);
         assert_eq!(e.report.mass, mass);
-        let target = Placement::Surface {
-            host: 6,
-            degrees: 90,
-            offset: 152,
-            copies: 2,
-        };
+        let target = Placement::Rail(8);
         e.apply(e.craft.reattach(id, target, false, 0));
         assert!(e.part_window.is_none());
-        assert_eq!(e.craft.config(8).unwrap().limit, 50);
+        assert_eq!(e.craft.config(9).unwrap().limit, 50);
     }
 
     #[test]
@@ -713,7 +722,7 @@ mod tests {
             &mut e,
             Input {
                 mx: 1190.,
-                my: 634.,
+                my: 560.,
                 right_pressed: true,
                 ..test_input()
             },

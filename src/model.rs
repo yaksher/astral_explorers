@@ -130,21 +130,31 @@ fn booster(g: &mut Canvas, y: f32) {
     logo(g, 0., y + 3.1, 0.69, JOINT);
     shell(g, 0., y + 5.68, 1.43, 1.12, 0.36, STEEL);
     bell(g, 0., y + 6., 1.02, 0.86);
-    for s in [-1., 1.] {
-        g.quad(
-            [
-                (0.59 * s, y + 4.04),
-                (1.07 * s, y + 5.48),
-                (1.07 * s, y + 6.02),
-                (0.59 * s, y + 5.74),
-            ],
-            [DARK, STEEL, DARK, JOINT],
-        );
-    }
 }
 fn part(g: &mut Canvas, spec: &Spec, w: f32, h: f32) {
     let y = 0.;
     match spec.profile {
+        Profile::Module { .. } if spec.wing_area > 0. => {
+            // Look down on the planform. The root is on the left, and
+            // a contrasting bearing marks an all-moving panel.
+            let taper = (h - spec.wing_tip_chord()) * 0.5;
+            let edge = |t: f32| ((t - 0.5) * w, t * taper);
+            let strip = |a, b| {
+                let (x, u) = edge(a);
+                let (z, v) = edge(b);
+                [(x, u), (z, v), (z, h - v), (x, h - u)]
+            };
+            g.quad(strip(0., 1.), [SHELL, STEEL, DARK, STEEL]);
+            g.quad(strip(0., 0.09), [DARK, STEEL, DARK, JOINT]);
+            g.quad(strip(0.82, 0.93), [PAINT; 4]);
+            g.quad(strip(0.93, 1.), [DARK; 4]);
+            if spec.control_surface {
+                let y = h * 0.5 - spec.wing_pressure_offset() as f32;
+                g.line((-0.5 * w, y), (0.32 * w, y), 0.085 * h, JOINT);
+                g.circle(-0.4 * w, y, 0.13 * h, DARK);
+                g.circle(-0.4 * w, y, 0.08 * h, PAINT);
+            }
+        }
         Profile::Module { .. } => {
             if spec.burst_energy > 0. {
                 g.fill(rect(-0.5 * w, y, w, h), DARK);
@@ -374,12 +384,13 @@ pub fn icon(g: &mut Canvas, p: Part, x: f32, y: f32, size: f32) {
     // fittings on a glyph, and every booster uses one fixed silhouette.
     let (w, h) = (spec.width, spec.height);
     let (w, h) = match spec.profile {
-        Profile::Booster => (2.14, 6.86),
+        Profile::Booster => (1.45, 6.86),
         Profile::Engine { .. } => (w.max(1.6), h.max(1.25)),
         Profile::Jet => (w.max(0.52), h.max(0.52)),
         Profile::Rail => (w.max(0.44), h.max(1.2)),
         Profile::Tank { .. } => (w, h.max(0.5)),
         Profile::Separator => (w.max(1.5), h.max(0.32)),
+        Profile::Module { .. } if spec.wing_area > 0. => (spec.mount_depth, h),
         Profile::Module { .. } => (w.max(h * 0.2), h.max(w * 0.2)),
         _ => (w, h),
     };
@@ -391,7 +402,7 @@ pub fn icon(g: &mut Canvas, p: Part, x: f32, y: f32, size: f32) {
     let min_size = match spec.profile {
         Profile::Jet => 0.72,
         Profile::Rail => 1.8,
-        Profile::Module { .. } if !spec.model.is_empty() => 0.4,
+        Profile::Module { .. } if spec.wing_area > 0. || !spec.model.is_empty() => 0.4,
         _ => 2.92,
     };
     let scale = size / width.max(bottom - top).max(min_size);

@@ -322,27 +322,28 @@ impl Editor {
 fn stage_hover_tracks_the_icon_and_clears_without_editing_the_vehicle() {
     use crate::platform::{Frame, test_input};
     let mut e = Editor {
-        selected: Some(8),
+        selected: Some(9),
         ..Editor::default()
     };
-    assert_eq!(e.craft.copies(8), 2);
+    assert_eq!(e.craft.copies(9), 2);
     let mut frame = Frame::default();
     let mut input = test_input();
     e.draw(&mut Canvas::new(&mut frame, &input), 0.);
     let revision = frame.model.revision;
-    // Linked boosters, then the stack separator, then away from the rack.
+    // Linked boosters, their rails, the stack separator, then away from the rack.
     for (mx, my, index) in [
-        (1196., 713., Some(8)),
-        (1196., 639., Some(4)),
+        (1196., 713., Some(9)),
+        (1162., 639., Some(8)),
+        (1196., 565., Some(4)),
         (300., 350., None),
     ] {
         input.mx = mx;
         input.my = my;
         e.draw(&mut Canvas::new(&mut frame, &input), 0.);
         assert_eq!(frame.scene[74], index.map_or(0., |i| (i + 1) as f32));
-        assert_eq!(frame.scene[69], if index == Some(8) { -1. } else { 8. });
+        assert_eq!(frame.scene[69], if index == Some(9) { -1. } else { 9. });
         assert_eq!(frame.model.revision, revision);
-        assert_eq!(e.selected, Some(8));
+        assert_eq!(e.selected, Some(9));
         assert!(e.undo.is_empty());
     }
 }

@@ -610,6 +610,7 @@ mod tests {
     #[test]
     fn cut_preserves_tip_on_screen_then_pans_and_zooms_to_survivor() {
         let mut f = parking();
+        assert!(f.stage()); // Drop the side motors before testing the axial cut.
         let report = Craft::default().check();
         let size = |ship: &Flight| report.groups[ship.stages().len() - 1].size;
         let mut camera = FlightCamera::default();

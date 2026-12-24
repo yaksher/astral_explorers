@@ -1148,7 +1148,9 @@ mod tests {
 
     #[test]
     fn released_stage_moves_without_rebuilding_the_hulls() {
-        let mut f = Flight::try_new(&Craft::default()).unwrap();
+        // Drop the burning liquid and solid motors as one assembly.
+        let craft = Craft::decode("KSP7 0 AaBaCaDaEaIaFaHa 6,90,152,2,0,0,Ga").unwrap();
+        let mut f = Flight::try_new(&craft).unwrap();
         f.launch();
         f.set_throttle(0.4);
         f.pos = Vec3::Y * 690_000.;
@@ -1318,8 +1320,18 @@ mod tests {
         model.flight(&f.group(parts(&f)).instances, false, &f);
         let old = model.revision;
         let before = model.flex.clone();
-        assert_eq!(before[0][7] as usize, 10);
-        assert_ne!(before[8], before[9]);
+        let members = &f.display_group().instances;
+        let [left, right] = members
+            .iter()
+            .enumerate()
+            .filter_map(|(i, v)| v.part.booster().then_some(i))
+            .collect::<Vec<_>>()[..]
+        else {
+            panic!("expected twin boosters")
+        };
+        let booster = members[left].index as u32;
+        assert_eq!(before[0][7] as usize, members.len());
+        assert_ne!(before[left], before[right]);
         f.step(2.);
         model.flight(&f.group(parts(&f)).instances, false, &f);
         assert_eq!(model.revision, old);
@@ -1328,9 +1340,9 @@ mod tests {
             .mesh
             .vertices
             .iter()
-            .filter(|v| v.part & 0xffff == 8)
+            .filter(|v| v.part & 255 == booster)
             .fold(0_u64, |mask, v| mask | 1 << ((v.part >> 16) & 63));
-        assert_eq!(both, (1 << 8) | (1 << 9));
+        assert_eq!(both, (1 << left) | (1 << right));
     }
 
     #[test]

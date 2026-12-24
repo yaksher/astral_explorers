@@ -660,12 +660,12 @@ mod tests {
         )
         .unwrap();
         // The separator alone could be removed. Copying it still includes
-        // the adapter, core, engine and both boosters below it.
+        // the adapter, core, engine, both rails, boosters and all six fins.
         assert!(c.removed(4).is_ok());
         let (p, id) = c.duplicated(4, [300, 980, -75]).unwrap();
         assert_eq!(p.part(id), Some(Split));
-        assert_eq!(p.floating_count(), 6);
-        assert_eq!(p.floating_instances(0.).len(), 6);
+        assert_eq!(p.floating_count(), 14);
+        assert_eq!(p.floating_instances(0.).len(), 14);
         assert_eq!(p.check().mass, c.check().mass);
         assert_eq!(p.stage_rows(), c.stage_rows());
         assert_eq!(p.discard_floating(id).unwrap(), c);
@@ -677,11 +677,15 @@ mod tests {
         let (built, first) = p.placed(Existing(id), dock, false).unwrap();
         assert_eq!(first, 8);
         assert_eq!(&built.stack[first..], &c.stack[4..]);
-        assert_eq!(built.rings[0], c.rings[0]);
-        let mut copied = c.rings[0].clone();
-        copied.host = first + 2;
-        assert_eq!(built.rings[1], copied);
-        assert_eq!(built.count(), c.count() + 6);
+        // Each set of booster fins follows its own rebased side mount.
+        let mut expected = c.rings.clone();
+        expected[2].host = built.first(0) + 1;
+        assert_eq!(built.rings[..3], expected);
+        expected[0].host = first + 2;
+        expected[1].host = first + 2;
+        expected[2].host = built.first(3) + 1;
+        assert_eq!(built.rings[3..], expected);
+        assert_eq!(built.count(), c.count() + 14);
         assert_eq!(built.floating_count(), 0);
     }
 
@@ -741,12 +745,12 @@ mod tests {
         let (parked, i) = c.parked(6, [720, 430, -90], 0).unwrap();
         assert_eq!(parked.part(i), Some(Core));
         assert_eq!(parked.count() + parked.floating_count(), c.count());
-        assert_eq!(parked.floating_count(), 3);
+        assert_eq!(parked.floating_count(), 11);
         let report = parked.check();
         assert_eq!(report.mass, 4960.);
         assert!(report.instances().iter().all(|v| !v.floating));
         let group = parked.floating_instances(0.);
-        assert_eq!(group.len(), 3);
+        assert_eq!(group.len(), 11);
         assert!(group.iter().all(|v| v.index == i && v.floating));
         assert!((group[0].center()[1] - 4.30).abs() < 1e-5);
         let (parked, j) = parked.parked(i, [375, 983, 150], 0).unwrap();
@@ -839,7 +843,7 @@ mod tests {
 
     #[test]
     fn parked_engine_follows_row_edits_through_save_and_reattachment() {
-        let c = Craft::default().insert_stage(2).unwrap();
+        let c = Craft::default().insert_stage(3).unwrap();
         let (p, id) = c.parked(7, [430, 760, 20], 0).unwrap();
         let restore = |parked: Craft| {
             let loaded = Craft::decode(&parked.encode()).unwrap();
@@ -861,7 +865,7 @@ mod tests {
         assert_eq!(restore(p.auto_staging()), c.auto_staging());
         let reset = p.swap_stages(1, 2).unwrap().auto_staging();
         assert_eq!(
-            restore(reset.insert_stage(2).unwrap()).stage_rows(),
+            restore(reset.insert_stage(3).unwrap()).stage_rows(),
             c.stage_rows()
         );
     }

@@ -312,7 +312,7 @@ impl Craft {
                 first += ring.len();
             }
         }
-        // Decorative fins and folded gear remain outside this clearance check.
+        // Integral engine fins and folded gear remain outside this clearance check.
         for (i, a) in layout.iter().enumerate() {
             for (j, b) in layout[..i].iter().enumerate() {
                 let limits = |v: &Instance| {
@@ -795,7 +795,8 @@ mod tests {
         );
         assert!(fixed.nudge(0, false, false).is_err());
         assert!(fixed.nudge(0, false, true).is_ok());
-        assert_eq!(Craft::default().removed(4).unwrap().check().groups.len(), 1);
+        // Removing the stack separator leaves the radial release intact.
+        assert_eq!(Craft::default().removed(4).unwrap().check().groups.len(), 2);
     }
 
     #[test]
@@ -998,7 +999,7 @@ mod tests {
 
     #[test]
     fn shifting_the_parent_keeps_its_children_and_stage() {
-        let mut c = Craft::default();
+        let mut c = Craft::direct_boosters();
         let initial = c.check();
         c.insert(Tank, 2).unwrap();
         let advanced = c.check();
@@ -1008,7 +1009,7 @@ mod tests {
         assert!((b.depth - a.depth - Tank.spec().height).abs() < 1e-5);
         assert_eq!(advanced.groups[1].stage.thrust, 620000.);
         assert_eq!(advanced.groups[0].stage.thrust, 65000.);
-        assert_eq!(c.removed(2).unwrap(), Craft::default());
+        assert_eq!(c.removed(2).unwrap(), Craft::direct_boosters());
         assert!(c.placed(New(Radial), UnderRing(b.index), false).is_err());
         let rack = c.attach(Radial, 7, 0, 0, 2).unwrap();
         let (moved, booster) = c

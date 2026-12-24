@@ -1,4 +1,4 @@
-//! Two spanwise stations on each all-moving Atlas fin. Resolve pressure
+//! Two spanwise stations on each integral engine fin. Resolve pressure
 //! in the chord plane with local incidence, including control and spin.
 use super::{Fins, Flow, Loads, Readings, Vec3, wave_drag};
 
@@ -151,7 +151,11 @@ mod tests {
 
     #[test]
     fn t07_mirrored_fins_peak_and_recover_through_stall() {
-        let report = Craft::default().check();
+        let mut craft = Craft::direct_boosters().removed(7).unwrap();
+        craft
+            .insert(crate::craft::Part::TestFinnedEngine, 7)
+            .unwrap();
+        let report = craft.check();
         let frame = Airframe::new(&report);
         let props = frame.properties(&report.stages().unwrap());
         let stack = &frame.stacks[props.stack];

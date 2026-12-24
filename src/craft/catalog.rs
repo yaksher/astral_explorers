@@ -55,11 +55,15 @@ presets! {
     Generator = b'N' as u16,
     Parachute = b'R' as u16,
     SideChute = b'U' as u16,
+    SpringRail = b'd' as u16,
+    Fin = b'i' as u16,
+    SteeringFin = b'r' as u16,
     SurveyWing = b'w' as u16,
     Elevon = b'e' as u16,
     Turbofan = b'j' as u16,
     Fuselage = b'f' as u16,
     RunwayWheel = b'g' as u16,
+    #[cfg(test)] TestFinnedEngine = 0xFF02,
     #[cfg(test)] SpinTank = 0xFF01,
     #[cfg(test)] TestTank = 0xFE,
     #[cfg(test)] TestRail = 0xFF,
@@ -206,8 +210,29 @@ mod tests {
         // The stock wire codes predate the catalogue. Tile order may change.
         assert_eq!(
             Craft::default().encode(),
-            "KSP7 0 AaBaCaDaEaIaFaHa 6,90,152,2,0,0,Ga"
+            "KSP7 0 AaBaCaDaEaIaFaHa 6,90,152,2,d,0,Ga 6,45,230,4,0,0,ra 9,0,165,2,0,0,ia"
         );
+    }
+
+    #[test]
+    fn stock_panels_mount_in_pairs_and_keep_their_area_and_controls() {
+        for code in b"wskitrcea" {
+            let part = Part::from_code(u16::from(*code)).unwrap();
+            let spec = part.spec();
+            let area = 0.5 * (spec.height + spec.wing_tip_chord()) * spec.mount_depth;
+            assert!(
+                (f64::from(area) - spec.wing_area).abs() < 1e-5,
+                "{}",
+                spec.title
+            );
+            let mut craft = Craft::decode("KSP7 0 AaFaHa").unwrap();
+            craft.attach(part, 1, 90, 0, 2).unwrap();
+            let restored = Craft::decode(&craft.encode()).unwrap();
+            assert_eq!(craft, restored);
+            let f = Flight::try_new(&restored).unwrap();
+            let count = if b"rcea".contains(code) { 2 } else { 0 };
+            assert_eq!(f.control_surfaces().count(), count, "{}", spec.title);
+        }
     }
 
     #[test]

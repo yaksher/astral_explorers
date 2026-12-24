@@ -360,6 +360,8 @@ Models 149 and 150 end the encounter sweep at a new ground impulse. A trial no l
 
 Models 151 and 152 evaluate continuous stack connections and adjacent walls with the same stress law. A taper uses its own bore at each station. The reference Lune flight retained its touchdown and completed with 30 contacts between released pieces.
 
+Models 153 and 154 remove integral fins from stock engines and boosters. Kestrel carries six mounted fins and two spring radial decouplers. The solids separate at tick 6,824 and the core at tick 65,892. Regenerate the five recordings and contact log together.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through
@@ -463,7 +465,7 @@ into the run. Check that case separately.
 
 | Recording | Tick count | What happens |
 |---|---:|---|
-| [Kestrel](lune.kmr) | 1,289,306 | Launch, release two stages, cross to Lune, brake and land at 1.500 m/s with 48.01% fuel. Peak 4.691 g |
+| [Kestrel](lune.kmr) | 1,288,094 | Launch, release two stages, cross to Lune, brake and land at 1.505 m/s with 48.05% fuel. Peak 4.691 g |
 | [Formation](formation.kmr) | 145 | A co-orbiting unlit target stays clear for over 120 s |
 | [Closing](closing.kmr) | 92 | Contact at 26.608177295 s, closing at 1.006 m/s |
 | [Impact](impact.kmr) | 68 | Contact at 6.107438100 s, closing at 25.005 m/s |
@@ -481,11 +483,11 @@ time, coast epoch, orientation, momentum, gear, mass, throttle, translation,
 warp, stop reason, wear, inventories, heat, debris motion, impact records,
 cut energy, pending work, touchdown and peak load. The 60 Hz replays also
 restore a private playback copy immediately before each change and advance
-it across the boundary. All 80 runs and 112 restores matched.
+it across the boundary. All 80 runs and 88 restores matched for model 153.
 
 [Contact groups](contacts.txt) start with the index of the first accepted
-pair. Equal accepted times share one record. There are 23 pair starts
-at 20 distinct instants between pieces of released hardware during
+pair. Equal accepted times share one record. There are four pair starts
+at four distinct instants between pieces of released hardware during
 Kestrel's final descent. Two other groups cover the slow and fast hits.
 A finite contact begins with zero impulse. Later compression can update
 its impulse without a new onset. This log observes the solver and never

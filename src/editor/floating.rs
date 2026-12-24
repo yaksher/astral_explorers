@@ -308,7 +308,7 @@ mod tests {
         move_part(&mut e, start, drop, false);
         let i = e.selected.unwrap();
         assert_eq!(e.craft.floating_part(i), Some(Part::Core));
-        assert_eq!(e.craft.floating_count(), 3);
+        assert_eq!(e.craft.floating_count(), c.count() - e.craft.count());
         assert_eq!(e.report.mass, 4960.);
         // After a camera orbit a child still selects the whole parked group.
         e.orbit.yaw = 0.;
@@ -385,7 +385,7 @@ mod tests {
 
     #[test]
     fn a_parked_single_rail_can_retrofit_a_pair_via_ctrl() {
-        let mut c = Craft::default();
+        let mut c = crate::editor::tests::direct_mount_rocket();
         let rail = c.attach(Part::Radial, 6, 0, 0, 1).unwrap();
         let (parked, id) = c.parked(rail, [-900, 740, 250], 0).unwrap();
         let mut e = Editor::default();

@@ -941,6 +941,59 @@ impl Builder<'_> {
         }
     }
 
+    fn lifting_panel(&mut self, spec: &astral_explorers::craft::Spec) {
+        let h = spec.height;
+        let r = spec.width * 0.5;
+        let span = spec.mount_depth;
+        let tip = spec.wing_tip_chord();
+        let section = |t: f32| {
+            let chord = h + t * (tip - h);
+            let p = |x: f32, y: f32| [x * r, -0.5 * h + y * chord, (t - 0.5) * span];
+            [
+                p(-0.22, 0.5),
+                p(-1., 0.38),
+                p(-1., -0.3),
+                p(-0.12, -0.5),
+                p(0.12, -0.5),
+                p(1., -0.3),
+                p(1., 0.38),
+                p(0.22, 0.5),
+            ]
+        };
+        let skin = if spec.control_surface { PANEL } else { HULL };
+        let root = section(0.);
+        let mut a = root;
+        for (t, paint) in [(0.09, IRON), (0.82, skin), (0.93, GOLD), (1., INK)] {
+            let b = section(t);
+            for j in 0..8 {
+                let k = (j + 1) % 8;
+                let color = match j {
+                    0 | 6 => STEEL,
+                    2 | 4 if spec.control_surface => IRON,
+                    3 | 7 => INK,
+                    _ => paint,
+                };
+                self.face([a[j], a[k], b[k], b[j]], color);
+            }
+            a = b;
+        }
+        for j in 0..3 {
+            self.face([root[j], root[7 - j], root[6 - j], root[j + 1]], IRON);
+            self.face([a[j], a[j + 1], a[6 - j], a[7 - j]], INK);
+        }
+        if spec.control_surface {
+            // Bridge the mounting clearance with the spanwise bearing.
+            // Its axis passes through both pressure stations.
+            let hinge = -0.5 * h + spec.wing_pressure_offset() as f32;
+            let at = |z| [0., hinge, z - 0.5 * span];
+            self.tube(at(-0.01), at(0.09 * span), r * 0.9, STEEL);
+            self.tube(at(0.), at(0.06 * span), r * 1.15, GOLD);
+        } else {
+            // Seat the fixed spar across the 1 cm socket clearance.
+            self.block(0., 0.5 * h, -0.5 * span, [2.2 * r, 0.6 * h, 0.03], STEEL);
+        }
+    }
+
     fn bell(&mut self, h: f32, r: f32, crush: f32) {
         self.lathe(&[
             (0., 0., IRON),
@@ -996,54 +1049,6 @@ impl Builder<'_> {
         }
     }
 
-    fn fin(&mut self, a: f32, tip: f32) {
-        let tangent = at(a + FRAC_PI_2, 0., 1.);
-        let lost = PartCrush::FIN_TIP - tip;
-        // A fresh fin is one panel. Crease both faces of a shortened
-        // sheet between the original root and the collision edge.
-        let panels = if lost > 0. { 6 } else { 1 };
-        let section = |i| {
-            let t = i as f32 / panels as f32;
-            let depth = (lost * 0.22).min(0.028);
-            let offset = if i == 0 || i == panels {
-                0.
-            } else if i % 2 == 0 {
-                depth
-            } else {
-                -depth
-            };
-            let width = 0.04 - depth * 0.75;
-            let left = scale(tangent, offset - width);
-            let right = scale(tangent, offset + width);
-            let leading = at(a, 4.04 + 1.44 * t, 0.66 + (tip - 0.66) * t);
-            let trailing = at(a, 5.74 + 0.28 * t, 0.56 + (tip - 0.56) * t);
-            [
-                add(leading, left),
-                add(trailing, left),
-                add(trailing, right),
-                add(leading, right),
-            ]
-        };
-        let mut inner = section(0);
-        self.face([inner[0], inner[3], inner[2], inner[1]], STEEL);
-        for i in 1..=panels {
-            let outer = section(i);
-            for j in 0..4 {
-                let k = (j + 1) % 4;
-                let color = if j % 2 == 1 {
-                    STEEL
-                } else if i % 2 == 0 {
-                    INK
-                } else {
-                    IRON
-                };
-                self.face([inner[j], inner[k], outer[k], outer[j]], color);
-            }
-            inner = outer;
-        }
-        self.face(inner, GOLD);
-    }
-
     fn booster(&mut self, fold: PartCrush) {
         let inset = fold.radial();
         let r = 0.71 - inset;
@@ -1081,15 +1086,6 @@ impl Builder<'_> {
             (6., 0., 0),
         ]);
         self.block(PI, 3.43, 0.69 - inset, [0.48, 1.5, 0.08], IRON);
-        // Each mounting line follows its own radius from the original
-        // motor axis. The bell and exhaust keep the new casing centre.
-        let center = self.origin;
-        for (index, angle) in [-50_f32, 0., 50.].into_iter().enumerate() {
-            let a = angle.to_radians();
-            self.origin = at(a, 0., -fold.fin_setback(index));
-            self.fin(a, fold.fin_tip(index));
-        }
-        self.origin = center;
     }
 
     fn plume(&mut self, r: f32, h: f32) {
@@ -1437,25 +1433,7 @@ fn generate(
                 }
             }
             Profile::Rail => b.radial_decoupler(spec.width, h),
-            Profile::Module { .. } if spec.wing_area > 0. => {
-                // A simple symmetric tapered planform. The catalogue area
-                // equals the trapezoid shown from above.
-                let span = spec.mount_depth;
-                let tip = (2. * spec.wing_area as f32 / span - h).clamp(0.05, h);
-                let corners =
-                    |x, z, chord| [[x, (-h + chord) * 0.5, z], [x, (-h - chord) * 0.5, z]];
-                let [a, b0] = corners(-r, -span * 0.5, h);
-                let [c, d] = corners(-r, span * 0.5, tip);
-                let [e, f] = corners(r, -span * 0.5, h);
-                let [g, i] = corners(r, span * 0.5, tip);
-                let skin = if spec.control_surface { PANEL } else { HULL };
-                b.face([a, b0, d, c], skin);
-                b.face([e, g, i, f], skin);
-                b.face([a, c, g, e], STEEL);
-                b.face([b0, f, i, d], IRON);
-                b.face([c, d, i, g], GOLD);
-                b.face([a, e, f, b0], IRON);
-            }
+            Profile::Module { .. } if spec.wing_area > 0. => b.lifting_panel(spec),
             Profile::Module { .. } if spec.runway_wheel => {
                 let d = spec.mount_depth;
                 let wheel = 0.5 * h;
@@ -1673,6 +1651,24 @@ mod tests {
     }
 
     #[test]
+    fn bare_booster_tail_fits_the_casing() {
+        let mut mesh = Mesh::default();
+        Builder {
+            out: &mut mesh,
+            origin: [0.; 3],
+            part: 0,
+            sides: 32,
+        }
+        .booster(PartCrush::default());
+        let tail = mesh.vertices.iter().filter(|v| v.pos[1] < -4.2);
+        assert!(tail.clone().any(|v| v.pos[1] <= -5.68));
+        let radius = Booster.spec().width * 0.5;
+        for v in tail {
+            assert!(v.pos[0].hypot(v.pos[2]) <= radius + 1e-5);
+        }
+    }
+
+    #[test]
     fn rotated_latch_spans_the_gap_and_follows_its_pick_id() {
         let latch = Instance {
             index: 7,
@@ -1782,7 +1778,7 @@ mod tests {
     }
 
     #[test]
-    fn canted_atlas_moves_hinges_and_scales_exhaust_along_its_axis() {
+    fn canted_atlas_has_no_integral_fins_and_scales_exhaust_along_its_axis() {
         let mut atlas = Instance {
             index: 3,
             part: Main,
@@ -1802,12 +1798,8 @@ mod tests {
         };
         let mut mesh = Mesh::default();
         build(&mut mesh, &[atlas], false, &[], &[], None);
-        assert!(mesh.indices.iter().all(|&i| i >= 4));
-        for hinge in &mesh.vertices[..4] {
-            let [dx, dy, dz] = sub(hinge.pos, [0.475, -10.925, -0.25]);
-            assert!(dx.abs() + dy.abs() + dz.abs() < 1e-5);
-            assert!(hinge.normal[0].abs() < 1e-5);
-        }
+        assert!(mesh.indices.contains(&0));
+        assert!(mesh.vertices.iter().all(|v| v.part & (1 << 27) == 0));
         exhaust(&mut mesh, &[atlas], &[FULL], &[]);
         assert!(mesh.vertices.iter().any(|v| v.normal[0] > 1.));
         for v in &mesh.vertices {

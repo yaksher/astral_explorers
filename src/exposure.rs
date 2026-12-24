@@ -502,7 +502,7 @@ mod tests {
         let launch = report.groups.last().unwrap();
         let original = &launch.instances;
         let mut changed = Airframe::fragment(original);
-        let tail = changed.stacks[0].fins.unwrap().site;
+        let tail = changed.stacks[0].panels[0].site;
         let side = original.iter().position(|p| p.column != 0).unwrap();
         for tilt in [1, -4, 0] {
             let mut parts = original.clone();

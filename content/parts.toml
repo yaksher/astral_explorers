@@ -137,7 +137,6 @@ mount_crush = 0.12
 alternator = 2.0
 code = "H"
 profile = { shape = "engine", cluster = true }
-fins = true
 height = 2.05
 width = 3.4
 label = "Atlas"
@@ -179,6 +178,21 @@ impact = 90_000.0
 label = "Radial dec."
 title = "Radial decoupler"
 kind = "Drop rail / tank surface"
+
+[[parts]]
+name = "SpringRail"
+code = "d"
+profile = { shape = "rail" }
+height = 1.6
+width = 0.58
+dry = 45.0
+impact = 90_000.0
+mount_crush = 0.055
+crush_depth = 0.12
+ejection_energy = 2_000
+label = "Spring dec."
+title = "Spring radial decoupler"
+kind = "Outward push / tank surface"
 
 [[parts]]
 name = "Jet"
@@ -406,8 +420,106 @@ wing_area = 10.0
 dry = 64
 label = "Survey wing"
 title = "Survey wing panel"
-kind = "Fixed lifting surface / side mount"
+kind = "Fixed wing / side mount"
 impact = 85000
+
+[[parts]]
+name = "ScoutWing"
+flex = 0.01
+code = "s"
+category = "aerodynamics"
+profile = { shape = "module", radial = true }
+height = 1.6
+width = 0.14
+mount_depth = 2.5
+wing_area = 4.0
+dry = 28
+label = "Scout wing"
+title = "Scout rectangular wing"
+kind = "Fixed wing / side mount"
+impact = 48000
+
+[[parts]]
+name = "SwiftWing"
+flex = 0.01
+code = "k"
+category = "aerodynamics"
+profile = { shape = "module", radial = true }
+height = 3.6
+width = 0.22
+mount_depth = 3.5
+wing_area = 7.0
+dry = 48
+label = "Swift wing"
+title = "Swift tapered wing"
+kind = "Fixed wing / side mount"
+impact = 72000
+
+[[parts]]
+name = "Fin"
+flex = 0.01
+code = "i"
+category = "aerodynamics"
+profile = { shape = "module", radial = true }
+height = 1.1
+width = 0.095
+mount_depth = 0.65
+wing_area = 0.48
+dry = 5
+label = "Fin"
+title = "Booster stabilizing fin"
+kind = "Fixed fin / side mount"
+impact = 22000
+
+[[parts]]
+name = "Keel"
+flex = 0.01
+code = "t"
+category = "aerodynamics"
+profile = { shape = "module", radial = true }
+height = 2.0
+width = 0.15
+mount_depth = 1.35
+wing_area = 1.62
+dry = 14
+label = "Keel"
+title = "Keel tail fin"
+kind = "Fixed fin / side mount"
+impact = 35000
+
+[[parts]]
+name = "SteeringFin"
+flex = 0.01
+code = "r"
+category = "aerodynamics"
+profile = { shape = "module", radial = true }
+height = 1.2
+width = 0.12
+mount_depth = 0.8
+wing_area = 0.8
+control_surface = true
+dry = 9
+label = "Steering fin"
+title = "Steering fin"
+kind = "All-moving fin / side mount"
+impact = 30000
+
+[[parts]]
+name = "Canard"
+flex = 0.01
+code = "c"
+category = "aerodynamics"
+profile = { shape = "module", radial = true }
+height = 0.85
+width = 0.11
+mount_depth = 1.5
+wing_area = 0.9
+control_surface = true
+dry = 10
+label = "Canard"
+title = "Canard foreplane"
+kind = "All-moving canard / side mount"
+impact = 25000
 
 [[parts]]
 name = "Elevon"
@@ -423,8 +535,25 @@ control_surface = true
 dry = 18
 label = "Elevon"
 title = "Survey control surface"
-kind = "Movable lifting surface / side mount"
+kind = "All-moving elevon / side mount"
 impact = 36000
+
+[[parts]]
+name = "Stabilator"
+flex = 0.01
+code = "a"
+category = "aerodynamics"
+profile = { shape = "module", radial = true }
+height = 1.5
+width = 0.16
+mount_depth = 3.0
+wing_area = 3.6
+control_surface = true
+dry = 32
+label = "Stabilator"
+title = "Stabilator tailplane"
+kind = "All-moving tailplane / side mount"
+impact = 51000
 
 [[parts]]
 name = "RunwayWheel"
@@ -444,6 +573,27 @@ kind = "Rolling undercarriage / surface"
 impact = 100000
 
 # Test-only fixtures exercise additional shapes and non-ASCII save codes.
+
+# Integrated short-fin strip, servo and crush fixture.
+[[test_parts]]
+name = "TestFinnedEngine"
+mount_crush = 0.12
+alternator = 2.0
+code = 0xFF02
+profile = { shape = "engine", cluster = true }
+fins = true
+height = 2.05
+width = 3.4
+label = "Finned test"
+title = "Integral fin fixture"
+kind = "Lift / top node"
+dry = 800.0
+thrust = 360_000.0
+isp = 335.0
+isp_curve = [[0, 335], [1, 310]]
+crush_depth = 0.55
+impact = 850_000.0
+heat_limit = 1450.0
 
 # Match the T-22 envelope and mass for the reversing-spin contact oracle.
 [[test_parts]]

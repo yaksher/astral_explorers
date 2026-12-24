@@ -104,8 +104,16 @@ mod tests {
         let parts = &f.display_group().instances;
         g.f.model.flight(parts, true, &f);
         let mut camera = side_view();
-        assert_eq!(parts[8].index, parts[9].index);
-        for i in [0, 1, 6, 8, 9] {
+        let [a, b] = parts
+            .iter()
+            .enumerate()
+            .filter_map(|(i, v)| v.part.booster().then_some(i))
+            .collect::<Vec<_>>()[..]
+        else {
+            panic!("expected twin boosters")
+        };
+        assert_eq!(parts[a].index, parts[b].index);
+        for i in [0, 1, 6, a, b] {
             (g.mx, g.my) = camera.part_anchor(&f, i).unwrap();
             assert_eq!(camera.pick_flight(&g, &f), Some(i));
         }
@@ -114,7 +122,7 @@ mod tests {
         camera.forward = Vec3::X * -1.;
         camera.right = Vec3::Z * -1.;
         (g.mx, g.my) = camera.part_anchor(&f, 6).unwrap();
-        let near = if parts[8].x > parts[9].x { 8 } else { 9 };
+        let near = if parts[a].x > parts[b].x { a } else { b };
         assert_eq!(camera.pick_flight(&g, &f), Some(near));
         (g.mx, g.my) = (5., 5.);
         assert_eq!(camera.pick_flight(&g, &f), None);

@@ -81,6 +81,15 @@ pub struct Mount {
     shift: V,
 }
 
+impl Mount {
+    pub(super) fn radial(angle: (f32, f32)) -> Self {
+        Self {
+            axes: UNIT.map(|v| yaw(v, angle)),
+            shift: [0.; 3],
+        }
+    }
+}
+
 fn rotate(axes: [V; 3], [x, y, z]: V) -> V {
     std::array::from_fn(|i| axes[0][i] * x + axes[1][i] * y + axes[2][i] * z)
 }
@@ -187,13 +196,9 @@ impl Instance {
     }
 
     pub fn transform(self) -> PartTransform {
-        let mount = self.mount.unwrap_or_else(|| {
-            let angle = self.angle.sin_cos();
-            Mount {
-                axes: UNIT.map(|v| yaw(v, angle)),
-                shift: [0.; 3],
-            }
-        });
+        let mount = self
+            .mount
+            .unwrap_or_else(|| Mount::radial(self.angle.sin_cos()));
         let [(sx, cx), (sy, cy), (sz, cz)] = self
             .pose
             .rotation

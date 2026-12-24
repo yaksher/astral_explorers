@@ -304,7 +304,7 @@ mod tests {
 
     #[test]
     fn an_incoming_leak_stays_with_its_store_across_a_cut() {
-        let mut f = Flight::try_new(&Craft::default()).unwrap();
+        let mut f = Flight::try_new(&Craft::direct_boosters()).unwrap();
         f.orbit_test();
         let slot = f
             .display_group()
@@ -332,7 +332,7 @@ mod tests {
 
     #[test]
     fn a_punctured_drop_loses_liquids_and_cuts_its_own_engine_only() {
-        let mut f = Flight::try_new(&Craft::default()).unwrap();
+        let mut f = Flight::try_new(&Craft::direct_boosters()).unwrap();
         f.orbit_test();
         f.set_throttle(0.6);
         assert!(f.stage());

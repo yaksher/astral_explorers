@@ -286,20 +286,30 @@ fn assembly_wind_controls_keep_the_edited_craft_and_sample_the_visible_stage() {
     let first = editor.wind.as_ref().unwrap();
     let mass = first.current.mass;
     let model = frame.model.revision;
-    assert!(first.current.has_fins);
+    assert!(first.current.has_panels && !first.current.has_fins);
+    let check_controls = |p: &Preview| {
+        assert_eq!(p.tunnel.control_surfaces().count(), 4);
+        for c in p.tunnel.control_surfaces() {
+            assert!(p.instances[c.slot].part.spec().control_surface && c.angle.abs() > 0.01);
+        }
+    };
     let y = TOP + (test_input().height - TOP - FOOT - HEIGHT) * 0.5;
     run(&mut editor, &mut frame, &click(245., y + 66.));
     assert!(editor.wind.as_ref().unwrap().current.watts > 0.);
     run(&mut editor, &mut frame, &click(258., y + 366.));
-    assert!(frame.scene[14..18].iter().any(|&x| x != 0.));
+    check_controls(editor.wind.as_ref().unwrap());
     let plot_x = test_input().width - PAD - WIDTH + 64.;
     run(&mut editor, &mut frame, &click(plot_x, y + 278.));
     let p = editor.wind.as_ref().unwrap();
     assert!(p.wind.incidence < -0.49 && p.current.stalled != 0);
     assert_eq!(model, frame.model.revision);
     run(&mut editor, &mut frame, &keypress(b'['));
+    let core = editor.wind.as_ref().unwrap();
+    assert!(core.current.mass < mass && !core.instances.iter().any(|v| v.part.booster()));
+    check_controls(core);
+    run(&mut editor, &mut frame, &keypress(b'['));
     let stage = editor.wind.as_ref().unwrap();
-    assert!(stage.current.mass < mass && !stage.current.has_fins);
+    assert!(!stage.current.has_panels && !stage.current.has_fins);
     assert_eq!(frame.scene[14..18], [0.; 4]);
     let drag = stage.current.drag;
     run(&mut editor, &mut frame, &keypress(b'G'));

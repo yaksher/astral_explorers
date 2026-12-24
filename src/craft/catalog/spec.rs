@@ -218,6 +218,19 @@ pub struct Spec {
 }
 
 impl Spec {
+    /// Tip chord of a trapezoidal lifting panel, in metres. Its root chord
+    /// is the part height and its outboard span is the mounting depth.
+    pub fn wing_tip_chord(&self) -> f32 {
+        (2. * self.wing_area as f32 / self.mount_depth - self.height)
+            .max(0.05)
+            .min(self.height)
+    }
+
+    /// Pressure line and hinge, a quarter of the mean chord ahead of center.
+    pub fn wing_pressure_offset(&self) -> f64 {
+        0.25 * self.wing_area / f64::from(self.mount_depth)
+    }
+
     /// Scale along the part's local Z axis on complete rail failure.
     pub fn failed_rail_scale(&self) -> Option<f32> {
         if matches!(self.profile, Profile::Rail) && self.crush_depth > 0. {

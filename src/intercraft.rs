@@ -3958,7 +3958,7 @@ mod tests {
     #[test]
     fn t05_fin_hits_spend_span_before_loading_the_motor() {
         let mut craft = Craft::empty();
-        craft.insert(Part::Main, 0).unwrap();
+        craft.insert(Part::TestFinnedEngine, 0).unwrap();
         let mut ship = Flight::try_new(&craft).unwrap();
         ship.launch();
         ship.set_throttle(0.);
@@ -4017,7 +4017,7 @@ mod tests {
             } else {
                 assert_eq!(depth, 255);
                 assert!(f.impact_damage()[0] > 0);
-                let capacity = Part::Main.spec().impact * 0.5;
+                let capacity = Part::TestFinnedEngine.spec().impact * 0.5;
                 assert!((share - f.pending_work() - capacity).abs() < 1e-5);
             }
         }

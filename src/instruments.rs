@@ -2192,8 +2192,8 @@ fn data_switch_hides_routine_telemetry_but_never_joint_warnings() {
     }
     assert_eq!(mission.run.sim.status, Status::Landed);
     draw(&mut mission, &mut frame, &input);
-    assert!(has(&frame, "2/4 LIVE"));
-    assert!(!has(&frame, "STALL") && !has(&frame, "NOT FITTED"));
+    assert!(has(&frame, "NOT FITTED"));
+    assert!(!has(&frame, "STALL"));
 }
 
 #[test]

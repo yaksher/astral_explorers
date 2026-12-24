@@ -765,7 +765,7 @@ fn t30_pilot_and_chart_agree_at_the_same_instant_on_both_bodies() {
         (45.25, Body::Vale),
         (540.375, Body::Vale),
         (20_999.625, Body::Lune),
-        (21_474.75, Body::Lune),
+        (21_460.75, Body::Lune),
     ] {
         let f = &mut game.mission().run.sim;
         f.step_to(time);
@@ -1232,7 +1232,7 @@ fn t01_display_cadence_does_not_move_cutoff() {
     let mut bay = Editor::default();
     // Replace the solid charge so a throttle cut stops every motor.
     bay.craft
-        .set_config(8, astral_explorers::craft::Config::default())
+        .set_config(9, astral_explorers::craft::Config::default())
         .unwrap();
     let replay = |hz| {
         let mut mission = Mission::new(&bay).unwrap();
