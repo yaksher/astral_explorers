@@ -35,7 +35,7 @@ pub(super) fn union(mut patches: impl Iterator<Item = Patch>) -> Option<Integral
     total.add(a);
     if let Some(b) = patches.next() {
         if let Some(c) = patches.next() {
-            return Some(sweep([a, b, c].into_iter().chain(patches)));
+            return Some(sweep([a, b, c], patches));
         }
         total.add(b);
         let overlap = |a: [f64; 2], b: [f64; 2]| [a[0].max(b[0]), a[1].min(b[1])];
@@ -52,9 +52,79 @@ pub(super) fn union(mut patches: impl Iterator<Item = Patch>) -> Option<Integral
     (total.area > 0.).then_some(total)
 }
 
-// Only three or more overlapping wakes need an edge sweep.
+// Three to eight simultaneous wakes dominate the repeated trajectory
+// samples in a collapsing stack. Keep their edges and active sets local.
+const INLINE: usize = 8;
+
 #[inline(never)]
-fn sweep(patches: impl Iterator<Item = Patch>) -> Integral {
+fn sweep([a, b, c]: [Patch; 3], mut patches: impl Iterator<Item = Patch>) -> Integral {
+    let Some(d) = patches.next() else {
+        return small(&mut [a, b, c]);
+    };
+    let mut list = [a; INLINE];
+    list[1] = b;
+    list[2] = c;
+    list[3] = d;
+    for i in 4..INLINE {
+        let Some(p) = patches.next() else {
+            return small(&mut list[..i]);
+        };
+        list[i] = p;
+    }
+    let Some(next) = patches.next() else {
+        return small(&mut list);
+    };
+    large(list.into_iter().chain([next]).chain(patches))
+}
+
+// Each open strip carries the set of rectangles covering it. At a
+// crossing the lowest common bit is the most opaque active wake.
+// Visit even adjacent cells with equal opacity in the same x/y order
+// as the general sweep to preserve the force and moment sums exactly.
+#[inline(always)]
+fn small(list: &mut [Patch]) -> Integral {
+    list.sort_unstable_by(|a, b| b.opacity.total_cmp(&a.opacity));
+    let strips = |axis: fn(&Patch) -> [f64; 2]| {
+        let mut edges = [(0., 0u8); 2 * INLINE];
+        for (i, p) in list.iter().enumerate() {
+            let [lo, hi] = axis(p);
+            edges[2 * i] = (lo, 1 << i);
+            edges[2 * i + 1] = (hi, 1 << i);
+        }
+        let used = &mut edges[..list.len() * 2];
+        used.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
+        let mut on = 0;
+        for e in used {
+            on ^= e.1;
+            e.1 = on;
+        }
+        edges
+    };
+    let xs = strips(|p| p.x);
+    let ys = strips(|p| p.y);
+    let n = list.len() * 2;
+    let mut result = Integral::default();
+    for pair in xs[..n].windows(2) {
+        let (x, seen) = pair[0];
+        if seen == 0 || x == pair[1].0 {
+            continue;
+        }
+        for row in ys[..n].windows(2) {
+            let (y, other) = row[0];
+            let mask = seen & other;
+            if mask != 0 && y < row[1].0 {
+                result.add(Patch {
+                    x: [x, pair[1].0],
+                    y: [y, row[1].0],
+                    opacity: list[mask.trailing_zeros() as usize].opacity,
+                });
+            }
+        }
+    }
+    result
+}
+
+fn large(patches: impl Iterator<Item = Patch>) -> Integral {
     let mut list: Vec<_> = patches.collect();
     let count = list.len();
     list.sort_unstable_by(|a, b| b.opacity.total_cmp(&a.opacity));
@@ -135,6 +205,8 @@ mod tests {
             (&[a, b][..], 0.5),
             (&[a, b, c][..], 0.),
             (&[c, b, a, b, c][..], 0.),
+            (&[c, b, a, b, c, a, b, c][..], 0.),
+            (&[c, b, a, b, c, a, b, c, a][..], 0.),
         ] {
             let result = union(set.iter().copied()).unwrap();
             let mut expected = [0.; 3];
