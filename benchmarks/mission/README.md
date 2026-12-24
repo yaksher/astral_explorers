@@ -213,6 +213,10 @@ Models 75 and 76 allow very short returns to a loaded rim within the ground resp
 
 Models 77 and 78 apply axial deformation at shared encounters and account for the change in spin energy. All five input streams and 57 contact groups are unchanged. All 80 schedules and 112 pre-event restores agreed.
 
+### Rolling past a facility edge
+
+Models 79 and 80 advance loaded hulls on a turning facility contact plane where the inward motion fits the existing tolerance. The five input streams and 57 contact groups are unchanged. All 80 schedules and 112 pre-event restores agreed.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through

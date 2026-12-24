@@ -22,6 +22,46 @@ fn path(center: Vec3, piece: Piece) -> Path {
     }
 }
 
+/// A supported arm can roll across the edge of a shorter wall. Its
+/// far end then moves through the original tangent in empty space.
+fn support_span(
+    wall: Path,
+    from: Path,
+    to: Path,
+    n: Vec3,
+    dt: f64,
+    curvature: f64,
+    tip_speed: f64,
+) -> Option<f64> {
+    // First try the cheap stationary plane. The minimum at each
+    // endpoint bounds every material point, even across a rim switch.
+    let chord = to.center - from.center;
+    let delta = chord + (to.piece.support(n * -1.) - from.piece.support(n * -1.));
+    let fixed = encounter::chord_span(MAX_INWARD, MAX_INWARD + delta.dot(n), curvature, dt)?;
+    if 2. * fixed >= dt {
+        return Some(fixed);
+    }
+
+    // For a moving plane interpolate the two unit normals linearly.
+    // Its shortest length is at the midpoint. Scale the allowable
+    // overlap down accordingly before testing the unnormalised chord.
+    let (m, end) = wall.support_plane(to, n);
+    let room = (MAX_INWARD - 1e-9) * 0.5 * (n + m).len();
+    let start = room - wall.overlap(from, n);
+    if room <= 0. || start <= 0. {
+        return Some(fixed);
+    }
+
+    // At fraction u the projection of any material chord on the
+    // turning normal differs from the chord of its projections by
+    // -u(1-u) times displacement dot (m-n). The wall is stationary.
+    // Add that worst case to the usual curvature error, then take
+    // the longer of the two independently certified prefixes.
+    let travel = chord.len() + tip_speed * dt;
+    let bound = curvature + 2. * travel * (m - n).len() / (dt * dt);
+    encounter::chord_span(start, room + end, bound, dt).map(|t| fixed.max(t))
+}
+
 struct Facility {
     ids: std::ops::Range<usize>,
     low: Vec3,
@@ -320,14 +360,15 @@ impl Sweep<'_> {
                             self.center,
                             self.gear,
                         );
-                        // Minimum support at each endpoint bounds every material
-                        // point along this fixed site plane, even if the closest
-                        // vertex changes. Subtract the curvature error between
-                        // them. Tiny gaps on a loaded slide can then be closed
-                        // by the support solve without retrying at each zero.
-                        let delta =
-                            finish - origin + (last.support(n * -1.) - initial.support(n * -1.));
-                        encounter::chord_span(MAX_INWARD, MAX_INWARD + delta.dot(n), curvature, dt)
+                        support_span(
+                            block.path,
+                            moving,
+                            path(finish, last),
+                            n,
+                            dt,
+                            curvature,
+                            self.radius * spin,
+                        )
                     };
                     let first = chord_limit(end, finish)?;
                     // On a fast spin the curvature allowance for a full frame can
@@ -440,4 +481,30 @@ impl Sweep<'_> {
             Some(boundary) => Ok(Some((sample(start.time + until)?, boundary))),
         }
     }
+}
+
+#[test]
+fn t07_overhanging_arm_rotates_past_a_wall_edge() {
+    let block = path(
+        Vec3::new(-1., -1., 0.),
+        Piece::cuboid(Vec3::ZERO, Vec3::X, Vec3::Y, Vec3::new(1., 1., 1.)),
+    );
+    let half = Vec3::new(2., 0.25, 0.25);
+    let mut arm = path(
+        Vec3::Y * 2e-5,
+        Piece::cuboid(Vec3::new(2., 0.25, 0.), Vec3::X, Vec3::Y, half),
+    );
+    arm.spin = Vec3::Z * -4.;
+    let dt = 0.002;
+    let span = |p: Path| support_span(block, p, p.at(dt), Vec3::Y, dt, 132., 16.5).unwrap_or(dt);
+    // The free end passes 32 mm below the roof plane. At the
+    // edge itself the whole arm remains in the clear.
+    assert!(block.overlap(arm.at(dt), Vec3::Y) > 0.03);
+    assert_eq!(span(arm), dt);
+    // Move a metre of the arm over the roof. The first 2 mm at
+    // the edge must now trigger a reaction, even on the same turn.
+    arm.center.x = -1.;
+    let t = span(arm);
+    assert!(t > 0. && t < dt);
+    assert!((4. * t).tan() - arm.center.y <= MAX_INWARD);
 }
