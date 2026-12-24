@@ -1,7 +1,7 @@
 //! Fixed-input frame profiles. A serial control tick and a real display
 //! snapshot are charged to every measured drawable. Collect timings in memory
 //! and write the trace only after the last Metal submission.
-use super::{Game, Mission, Screen, View, platform};
+use super::{Game, Mission, Screen, View, platform, thread_clock::thread_ns};
 use astral_explorers::{
     flight::{Body, Status},
     recording::Playback,
@@ -12,10 +12,6 @@ use std::{
     path::Path,
     time::Instant,
 };
-
-#[path = "../examples/common/thread_clock.rs"]
-mod thread_clock;
-use thread_clock::thread_ns;
 
 // Keep negative frame numbers for the host's unmeasured warmup.
 const WARMUP: usize = 30;

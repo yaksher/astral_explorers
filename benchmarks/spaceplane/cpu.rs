@@ -1,7 +1,7 @@
 //! Opt-in diagnostic. Transport is split at the actual immutable frame packet:
 //! these CPU measurements do not include a graphics API call or presentation.
 use super::{Frame, Host, Input, test_input};
-use crate::Game;
+use crate::{Game, thread_clock::thread_ns};
 use astral_explorers::{
     flight::{
         Status,
@@ -10,9 +10,6 @@ use astral_explorers::{
     recording::Session,
 };
 use std::{cell::RefCell, hint::black_box, time::Instant};
-#[path = "../../examples/common/thread_clock.rs"]
-mod thread_clock;
-use thread_clock::thread_ns;
 
 const WARM: usize = 30;
 const SAMPLES: usize = 360;

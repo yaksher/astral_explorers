@@ -15,6 +15,8 @@ mod sound;
 mod space_center;
 mod spatial;
 mod terrain_quality;
+#[path = "../examples/common/thread_clock.rs"]
+mod thread_clock;
 mod thumbnails;
 mod ui_scale;
 mod vehicle;
