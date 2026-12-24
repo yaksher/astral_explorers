@@ -612,8 +612,8 @@ impl Mission {
             return action;
         }
         self.keys(g);
-        // A click on Close must reach the menu the pilot actually saw,
-        // even if the file worker just finished a replacement.
+        // A click on Close or Cancel must reach the menu the pilot
+        // actually saw, even if the worker just finished a replacement.
         if !g.i.pressed || self.files.notice != crate::checkpoint_jobs::Notice::Loading {
             self.poll_files();
         }

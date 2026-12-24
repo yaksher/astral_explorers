@@ -314,6 +314,71 @@ fn t09_flight_cancel_errors_cache_keys_and_torn_generation() {
 }
 
 #[test]
+fn t09_cancel_load_stays_paused_and_discards_late_replacement() {
+    store("cancel-paused", |dir| {
+        let mut m = Mission::depart(&Editor::default(), Departure::Pad, true).unwrap();
+        m.files.dir = Some(dir.into());
+        m.set_menu(true);
+        m.save_run();
+        complete(&mut m, Notice::Saved(1));
+
+        // Saving keeps the progress message, but never offers Cancel.
+        let send = m.files.delayed_result(Notice::Saving);
+        let saving = draw(&mut m, &test_input());
+        assert!(
+            saving.texts[..saving.active_labels]
+                .iter()
+                .any(|t| t.text == "SAVING FLIGHT")
+        );
+        assert!(
+            !saving.texts[..saving.active_labels]
+                .iter()
+                .any(|t| t.text == "CANCEL LOAD")
+        );
+        assert!(send.send(Ok(Change::Saved(1, writer(&m)))).is_ok());
+        complete(&mut m, Notice::Saved(1));
+
+        // The saved pad flight is now different from the paused live flight.
+        m.set_menu(false);
+        m.command(Command::Stage);
+        wait(&mut m, |m| m.run.sim.time > 0.);
+        m.set_menu(true);
+        wait(&mut m, |m| m.run.suspended);
+        let live = writer(&m);
+        let before = m.run.sim.sample();
+        let (generation, saved, _) = save::load(dir, None, |_, _| true).unwrap();
+        assert_ne!(live.recording(), saved.recording());
+        // Exercise both orderings of completion and the click. In the
+        // same frame the click must still reach the displayed Cancel button.
+        for already_sent in [false, true] {
+            let (_, saved, display) = save::load(dir, None, |_, _| true).unwrap();
+            let replacement = Mission::restored(saved, display, false).unwrap();
+            let result = Ok(Change::Replace(generation, Box::new(replacement)));
+            let send = m.files.delayed_result(Notice::Loading);
+            let menu = draw(&mut m, &test_input());
+            let cancel = click(&menu, "CANCEL LOAD");
+            if already_sent {
+                assert!(send.send(result).is_ok());
+                draw(&mut m, &cancel);
+            } else {
+                draw(&mut m, &cancel);
+                assert!(send.send(result).is_err());
+            }
+            assert!(m.menu && m.run.suspended);
+            assert_eq!(m.files.notice, Notice::Ready);
+            assert_eq!(m.run.sim.sample(), before);
+            assert_eq!(writer(&m).recording(), live.recording());
+        }
+        let menu = draw(&mut m, &test_input());
+        draw(&mut m, &click(&menu, "LOAD FLIGHT"));
+        complete(&mut m, Notice::Loaded(1));
+        assert!(m.menu && m.run.suspended);
+        assert_eq!(writer(&m).recording(), saved.recording());
+        assert_eq!(m.run.sim.status, Status::Pad);
+    });
+}
+
+#[test]
 fn t09_parked_flight_restores_the_fractional_warp_stop() {
     store("warp", |dir| {
         let mut e = Editor::default();

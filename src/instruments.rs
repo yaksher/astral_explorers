@@ -873,14 +873,18 @@ impl Mission {
                 g.center(slot.cx(), slot.y + 14., 14., AMBER, BOLD, "SAVING FLIGHT");
             } else {
                 let percent = self.files.percent();
+                let cancel = rect(slot.right() - w, slot.y, w, slot.h);
                 g.center(
-                    slot.cx(),
+                    (slot.x + cancel.x) * 0.5,
                     slot.y + 14.,
                     14.,
                     AMBER,
                     BOLD,
                     format_args!("LOADING FLIGHT   {percent}%"),
                 );
+                if key(g, cancel, "CANCEL LOAD", false) {
+                    self.files.cancel_load();
+                }
             }
         } else {
             if key(g, rect(slot.x, slot.y, w, slot.h), "SAVE FLIGHT", false) {
@@ -923,7 +927,7 @@ impl Mission {
                 format_args!("Flight loaded   #{n}"),
             ),
             Notice::Error(message) => g.center(slot.cx(), y, 13., AMBER, BOLD, message),
-            Notice::Loading => g.center(slot.cx(), y, 13., SILVER, NORMAL, "Close menu to cancel"),
+            Notice::Loading => g.center(slot.cx(), y, 13., SILVER, NORMAL, "Cancel to stay paused"),
             _ => g.center(
                 slot.cx(),
                 y,

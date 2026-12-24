@@ -106,6 +106,17 @@ impl<T: Send + 'static> Files<T> {
         }
     }
 
+    // Let UI tests deliver a result at a precise point without relying
+    // on the machine's disk or thread scheduling latency.
+    #[cfg(test)]
+    pub fn delayed_result(&mut self, action: Notice) -> mpsc::SyncSender<io::Result<T>> {
+        let (send, receive) = mpsc::sync_channel(1);
+        self.notice = action;
+        self.pending = Some(receive);
+        self.progress = Some(Arc::new(AtomicU32::new(0)));
+        send
+    }
+
     pub fn cancel_load(&mut self) {
         // A load abandoned by the player cannot publish into a later
         // pause or the next run. A save may finish during play.
