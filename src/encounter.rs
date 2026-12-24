@@ -1472,15 +1472,31 @@ impl Pair {
             n = (n + delta).normalized();
             p = self.vertex(n);
             let lower = -p.w.dot(n);
-            let upper = p.w.len();
-            if lower > 0. && upper - lower <= TOL * 0.02 {
-                return Some(Gap {
-                    lower: lower.min(upper),
-                    upper,
-                    normal: n,
-                    point: p.a - p.w * 0.5,
-                });
-            }
+            let upper = if lower > 0. {
+                let distance = p.w.len();
+                if distance - lower > TOL * 0.02 {
+                    continue;
+                }
+                distance
+            } else {
+                // Nearly parallel caps can overlap at the rims while
+                // the simplex still spans both signs. Require tangential
+                // convergence and a point inside the opposite solid.
+                // A negative plane gap by itself proves no such contact.
+                let residual = p.w + n * lower;
+                if residual.dot(residual) > (TOL * 0.02).powi(2)
+                    || (self.a.nearest(p.a - p.w).0 > 0. && self.b.nearest(p.a - self.delta).0 > 0.)
+                {
+                    continue;
+                }
+                0.
+            };
+            return Some(Gap {
+                lower: lower.min(upper),
+                upper,
+                normal: n,
+                point: p.a - p.w * 0.5,
+            });
         }
         None
     }
@@ -2571,6 +2587,42 @@ mod tests {
             };
             let hit = check(sweep(x, incoming, 1e-6), 2.2e-7, 1.);
             assert!((1.6e-7..2.3e-7).contains(&hit.time));
+        }
+    }
+
+    #[test]
+    fn shallow_rim_overlap_cannot_block_the_next_sweep() {
+        // Release 342, one booster coasting straight. A and B have
+        // nearly aligned end caps. Neither face covers the other rim.
+        let a = Path {
+            piece: Piece::tapered(
+                Vec3::ZERO,
+                Vec3::new(-0.986417230533, 0.003889948233, -0.164213019004),
+                4.15000021458,
+                1.61500000954,
+                1.61500000954,
+            ),
+            ..path(0., 0., 1.)
+        };
+        let b = Path {
+            piece: Piece::tapered(
+                Vec3::ZERO,
+                Vec3::new(-0.985410206908, -0.044446673816, -0.164290040198),
+                0.80000001192,
+                1.70000004768,
+                1.32500004768,
+            ),
+            center: Vec3::new(-2.517133298601, 0.073698284664, -0.447362375999),
+            ..a
+        };
+        for (x, y) in [(a, b), (b, a)] {
+            let h = check(sweep(x, y, 1e-6), 0., 0.);
+            assert!((0.99e-6..1.01e-6).contains(&h.penetration), "{h:?}");
+            let clear = Path {
+                center: y.center + h.normal * 2e-6,
+                ..y
+            };
+            assert!(matches!(sweep(x, clear, 1e-6), Sweep::Clear));
         }
     }
 
