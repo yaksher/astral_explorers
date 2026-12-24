@@ -778,7 +778,10 @@ mod tests {
                 "fraction={fraction} depth={depth} n={count} kick={kick}"
             );
             let expected_kick = *reference.get_or_insert(kick);
-            if (kick - expected_kick).abs() >= 1e-6 {
+            if !kick.is_finite()
+                || !expected_kick.is_finite()
+                || (kick - expected_kick).abs() >= 1e-6
+            {
                 response_mismatches.push((count, kick, expected_kick));
             }
         }
