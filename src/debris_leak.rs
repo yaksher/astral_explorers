@@ -20,7 +20,11 @@ impl Debris {
     }
 
     pub(in crate::flight) fn debit(&mut self, slot: usize, fraction: f64) -> [f64; 3] {
-        self.feed.drain(slot, fraction)
+        let vent = self.feed.drain(slot, fraction);
+        if let Some(frame) = &mut self.frame {
+            frame.stress.pulse_loss += frame.pending[slot].vent(vent.retained);
+        }
+        vent.removed
     }
 
     pub(in crate::flight) fn after_drain(&mut self) {

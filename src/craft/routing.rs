@@ -272,10 +272,21 @@ fn draw(tank: &mut [f64; 3], rates: &[f64; 3], dt: f64) {
 
 /// Unlike engine draw, a breach can lose either liquid without its
 /// counterpart. Return actual mass lost, including final traces.
-fn drain(tank: &mut [f64; 3], fraction: f64) -> [f64; 3] {
+/// Material leaving a shell takes its share of the local impulse
+/// that has yet to reach the frame. Use the actual draw, including
+/// cutoffs, and the dry mass of this particular section.
+pub(crate) struct Vent {
+    pub removed: [f64; 3],
+    pub retained: f64,
+}
+
+fn drain(tank: &mut [f64; 3], fraction: f64, dry: f64) -> Vent {
     let before = *tank;
     draw(tank, &before, fraction.clamp(0., 1.));
-    std::array::from_fn(|i| before[i] - tank[i])
+    Vent {
+        removed: std::array::from_fn(|i| before[i] - tank[i]),
+        retained: (dry + tank.iter().sum::<f64>()) / (dry + before.iter().sum::<f64>()),
+    }
 }
 
 /// Keep only the physical slots in this body, with draw rates valid
@@ -398,8 +409,9 @@ impl ReleasedFeed {
         self.lines[slot].site.discharge(now)
     }
 
-    pub fn drain(&mut self, slot: usize, fraction: f64) -> [f64; 3] {
-        drain(&mut self.lines[slot].tank, fraction)
+    pub fn drain(&mut self, slot: usize, fraction: f64) -> Vent {
+        let line = &mut self.lines[slot];
+        drain(&mut line.tank, fraction, line.site.dry)
     }
 
     pub fn plan(&mut self, damage: &[u8]) -> [f64; MAX_PARTS] {
@@ -598,8 +610,8 @@ impl Routing {
         &mut self.sites[id].incoming_leak
     }
 
-    pub(crate) fn drain(&mut self, id: usize, fraction: f64) -> [f64; 3] {
-        drain(&mut self.tanks[id], fraction)
+    pub(crate) fn drain(&mut self, id: usize, fraction: f64) -> Vent {
+        drain(&mut self.tanks[id], fraction, self.sites[id].dry)
     }
 
     pub(crate) fn apply_damage(&mut self, row: usize, damage: &[u8]) {
@@ -1167,8 +1179,9 @@ mod tests {
         let mut piece = released.subset(0b1101);
         piece.plan(&[100, 100, 0]);
         assert_eq!(piece.thrust, 0.);
-        assert_eq!(piece.drain(1, 1.), fuel);
-        assert_eq!(piece.drain(1, 1.), [0.; 3]);
+        let vent = piece.drain(1, 1.);
+        assert_eq!(vent.removed, fuel);
+        assert_eq!(piece.drain(1, 1.).removed, [0.; 3]);
         assert_eq!(
             piece.ruptures().collect::<Vec<_>>(),
             [(0, Rupture::Sudden(fuel))]

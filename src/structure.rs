@@ -1361,6 +1361,17 @@ pub(crate) struct Tear {
 }
 
 impl Impact {
+    // The escaping contents carry their share of the translational
+    // pulse at the tank centre. The local couple loads the shell. It
+    // can still bend, but only within the remaining work allowance.
+    pub fn vent(&mut self, retained: f64) -> f64 {
+        debug_assert!((0. ..=1.).contains(&retained));
+        let before = self.joules;
+        self.force = self.force * retained;
+        self.joules *= retained;
+        before - self.joules
+    }
+
     pub fn halve(&mut self) {
         self.force = self.force * 0.5;
         self.torque = self.torque * 0.5;

@@ -86,7 +86,9 @@ impl Flight {
         if body <= self.companions.len() {
             let ship = self.ship_mut(body).unwrap();
             let id = ship.ground.hulls[ship.stages.len() - 1].id(slot);
-            ship.layout.routing.drain(id, fraction)
+            let vent = ship.layout.routing.drain(id, fraction);
+            ship.stress.pulse_loss += ship.ground.pending[slot].vent(vent.retained);
+            vent.removed
         } else {
             self.piece_mut(body).debit(slot, fraction)
         }
@@ -242,6 +244,43 @@ mod tests {
         assert_eq!(f.thrust_delta_v, Vec3::ZERO);
         assert_eq!(f.drain_tank(0, 1, 1.), wet.map(|v| 0.75 * v));
         assert!(f.delta_v() == 0. && !f.leaking());
+    }
+
+    #[test]
+    fn a_rupture_carries_away_the_same_load_on_a_ship_and_a_loose_stage() {
+        let mut f = lander();
+        f.orbit_test();
+        let slot = 1;
+        f.strike(intercraft::Strike {
+            slot,
+            arm: Vec3::X,
+            impulse: Vec3::Z * 8_000.,
+            joules: 10_000.,
+            work: 0.,
+        });
+        let initial = f.ground.pending[slot];
+        let dry = f.display_group().instances[slot].part.spec().dry;
+        let mass = dry + f.propellants(slot).unwrap().iter().sum::<f64>();
+        f.debris.push(debris::release_whole(&f));
+        // A partial leak followed by complete rupture must debit the
+        // same budget as an immediate rupture on the detached copy.
+        f.drain_tank(0, slot, 0.25);
+        f.drain_tank(0, slot, 1.);
+        f.drain_tank(1, slot, 1.);
+        let retained = dry / mass;
+        let p = f.ground.pending[slot];
+        assert!((p.force - initial.force * retained).len() < 1e-9);
+        assert!(p.torque == initial.torque && p.torque != Vec3::ZERO);
+        for (available, loss) in [
+            (f.pending_work(), f.stress.pulse_loss),
+            (
+                f.debris[0].pending_work(),
+                f.debris[0].stress().unwrap().pulse_loss,
+            ),
+        ] {
+            assert!((available - initial.joules * retained).abs() < 1e-9);
+            assert!((available + loss - initial.joules).abs() < 1e-9);
+        }
     }
 
     #[test]

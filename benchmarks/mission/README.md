@@ -362,6 +362,10 @@ Models 151 and 152 evaluate continuous stack connections and adjacent walls with
 
 Models 153 and 154 remove integral fins from stock engines and boosters. Kestrel carries six mounted fins and two spring radial decouplers. The solids separate at tick 6,824 and the core at tick 65,892. Regenerate the five recordings and contact log together.
 
+### Letting vented fuel carry away its share of a pending impact
+
+Models 155 and 156 reduce the unfinished translational impulse and work at each draining tank in proportion to the retained mass. The Lune mission keeps the same landing and contact counts. Contact impulses in the Lune descent have changed.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through
