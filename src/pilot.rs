@@ -4,12 +4,14 @@
 mod flight_program;
 #[path = "multiplayer.rs"]
 pub mod multiplayer;
+mod warp_budget;
 use crate::{
     control,
     flight::{Flight, Hold, Status, TIME_WARP_RATES, Vec3},
 };
 pub use flight_program::Computer;
 use std::time::Duration;
+pub(crate) use warp_budget::WarpBudget;
 
 /// Fraction of full throttle per second of manual input.
 pub const THROTTLE_RATE: f64 = 0.63;
@@ -67,6 +69,7 @@ pub enum WarpStop {
     Program,
     Pilot,
     Cancelled,
+    PhysicsLoad,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
@@ -111,6 +114,8 @@ pub enum Command {
         physics: bool,
     },
     Select(WarpMode, usize),
+    /// A live writer decision, replayed at the same completed tick.
+    ReducePhysics(usize),
     Map(MapAction),
     Gear,
     Sas,
@@ -245,6 +250,14 @@ impl Run {
             self.warp = Warp::Manual(Some((mode, index)));
         }
     }
+    fn reduce_physics_warp(&mut self, index: usize) -> bool {
+        if self.warp.manual_physics().is_none_or(|i| index >= i) {
+            return false;
+        }
+        self.select_warp(WarpMode::Physics, index);
+        self.stop = Some((WarpStop::PhysicsLoad, 4 * 60));
+        true
+    }
     fn limiting_ship(&self, mode: WarpMode) -> (f64, &'static str, usize) {
         let formation = !self.sim.companions.is_empty();
         self.sim
@@ -372,6 +385,9 @@ impl Run {
             ResumeNode => {}
             CancelWarp => self.end_warp(WarpStop::Cancelled),
             Select(mode, index) => self.select_warp(mode, index),
+            ReducePhysics(index) => {
+                self.reduce_physics_warp(index);
+            }
             WarpStep { up, physics } => {
                 let (selected, index) = self.warp_selection();
                 if !matches!(self.warp, Warp::Manual(_)) {

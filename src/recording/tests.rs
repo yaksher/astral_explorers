@@ -81,6 +81,93 @@ fn restore(live: &Session) -> Session {
     resumed
 }
 
+fn timed_tick(session: &mut Session, millis: u64) {
+    assert!(!session.tick());
+    session.account_step(Duration::from_millis(millis));
+}
+
+#[test]
+fn physics_warp_ignores_two_hitches_and_replays_sustained_reductions() {
+    use crate::pilot::WarpStop;
+    for (millis, expected) in [(25, 8.), (50, 4.), (90, 2.), (150, 1.)] {
+        let mut live = Session::new(vernier(), Start::Orbit(Body::Vale)).unwrap();
+        live.command(Command::Select(WarpMode::Physics, 4));
+        for _ in 0..11 {
+            timed_tick(&mut live, millis);
+            assert_eq!(live.run().warp_rate(), 16.);
+        }
+        timed_tick(&mut live, millis);
+        assert_eq!(live.run().warp_rate(), expected);
+        assert_eq!(live.run().warp_stop(), Some(WarpStop::PhysicsLoad));
+        let mut replay = restore(&live);
+        let start = replay.run().sim.time;
+        for i in 0..24 {
+            timed_tick(&mut live, if (10..12).contains(&i) { 1000 } else { 14 });
+            replay.tick();
+            assert_eq!(live.run().warp_rate(), expected);
+        }
+        assert!((live.run().sim.time - start - 24. * expected / 60.).abs() < 1e-9);
+        same(live.run(), replay.run());
+        live.command(Command::Select(WarpMode::Physics, 4));
+        assert_eq!(live.run().warp_rate(), 16.);
+        assert_eq!(live.run().warp_stop(), None);
+    }
+}
+
+#[test]
+fn physics_warp_uses_fresh_samples_after_pause_rate_changes_and_restore() {
+    let mut live = Session::new(vernier(), Start::Orbit(Body::Vale)).unwrap();
+    live.command(Command::Select(WarpMode::Time, 3));
+    for _ in 0..15 {
+        timed_tick(&mut live, 100);
+    }
+    assert_eq!(live.run().warp_rate(), 50.);
+    live.command(Command::Select(WarpMode::Physics, 4));
+    for _ in 0..10 {
+        timed_tick(&mut live, 50);
+    }
+    live.command(Command::Pause);
+    live.command(Command::Pause);
+    for _ in 0..10 {
+        timed_tick(&mut live, 50);
+    }
+    assert_eq!(live.run().warp_rate(), 16.);
+    for mut session in [live.checkpoint().unwrap(), restore(&live)] {
+        for _ in 0..10 {
+            timed_tick(&mut session, 50);
+        }
+        assert_eq!(session.run().warp_rate(), 16.);
+        session.command(Command::Select(WarpMode::Physics, 3));
+        for _ in 0..12 {
+            timed_tick(&mut session, 10);
+        }
+        assert_eq!(session.run().warp_rate(), 8.);
+        for _ in 0..12 {
+            timed_tick(&mut session, 20);
+        }
+        assert_eq!(session.run().warp_rate(), 4.);
+    }
+}
+
+#[test]
+fn physics_warp_does_not_charge_gear_motion_or_on_time_ticks_to_overload() {
+    let mut live = Session::new(Craft::default(), Start::Pad).unwrap();
+    live.command(Command::Stage);
+    live.command(Command::Gear);
+    live.command(Command::Select(WarpMode::Physics, 4));
+    for _ in 0..15 {
+        assert_eq!(live.run().warp_rate(), 1.);
+        timed_tick(&mut live, 100);
+    }
+    assert_eq!(live.run().warp_selection(), (WarpMode::Physics, 4));
+    for _ in 0..160 {
+        live.tick();
+        live.account_step(Duration::from_secs_f64(1. / 60.));
+    }
+    assert_eq!(live.run().warp_rate(), 16.);
+    assert_eq!(live.run().warp_stop(), None);
+}
+
 #[test]
 fn t06_charge_replay_keeps_a_running_deadline() {
     let mut craft = Craft::decode("KSP7 0 AaBa").unwrap();
@@ -323,11 +410,16 @@ fn all_commands_have_bounded_unambiguous_records() {
                 .unwrap()
                 .into(),
         },
+        Board,
+        Eva,
+        BrakeSuit,
+        Grip,
+        ReducePhysics(2),
     ];
-    for (tag, cmd) in commands.iter().enumerate() {
+    for (tag, cmd) in (0..=26).chain([33]).zip(&commands) {
         let mut raw = Vec::new();
         command::encode(&mut raw, cmd).unwrap();
-        assert_eq!(raw[0] as usize, tag);
+        assert_eq!(raw[0], tag);
         for count in 0..raw.len() {
             assert!(command::decode(&mut Reader(&raw[..count])).is_err());
         }
@@ -338,6 +430,9 @@ fn all_commands_have_bounded_unambiguous_records() {
         command::encode(&mut again, &recovered).unwrap();
         assert_eq!(again, raw);
     }
+    assert!(command::decode(&mut Reader(&[33, 4])).is_err());
+    assert!(write_input(&mut Vec::new(), &ReducePhysics(1)).is_err());
+    assert!(read_input(&[33, 1]).is_err());
 }
 
 #[test]

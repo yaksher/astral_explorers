@@ -2,6 +2,7 @@
 //! while parked. Every socket is nonblocking after the initial connection.
 //! No network operation or replay step runs on the render thread.
 use super::*;
+use crate::pilot::WarpBudget;
 use std::{
     io::{self, Read},
     net::{SocketAddr, TcpListener, TcpStream},
@@ -17,6 +18,7 @@ const LEAVE: u8 = 3;
 const ORDER: u8 = 4;
 const CLOCK: u8 = 5;
 const KEEPALIVE: u8 = 6;
+const WARP_REDUCTION: u8 = 7;
 const MAX_HISTORY: usize = 16 * 1024 * 1024;
 
 /// A private reconnect ticket for the lifetime of this game process.
@@ -41,6 +43,7 @@ struct Peer {
 
 struct Writer {
     game: Session,
+    warp_budget: WarpBudget,
     tickets: Vec<Ticket>,
     history: Vec<u8>,
     event: Vec<u8>,
@@ -50,6 +53,33 @@ struct Writer {
 }
 
 impl Writer {
+    fn new(craft: &Craft, site: Site) -> io::Result<Self> {
+        let mut writer = Self {
+            game: Session::new(craft, site).map_err(io::Error::other)?,
+            warp_budget: WarpBudget::default(),
+            tickets: Vec::new(),
+            history: Vec::new(),
+            event: Vec::new(),
+            receipts: [(0, false); PILOTS],
+        };
+        writer.begin(SPAWN, 0);
+        wire::craft(&mut writer.event, craft, site);
+        writer.commit();
+        Ok(writer)
+    }
+
+    // Log the decision at the completed tick, before its clock is sent.
+    // Guests replay this boundary without timing their own catch-up work.
+    fn observe_physics(&mut self, elapsed: Duration) {
+        if let Some(index) = self.warp_budget.observe(&self.game.run, elapsed)
+            && self.game.reduce_physics_warp(index)
+        {
+            self.begin(WARP_REDUCTION, 0);
+            self.event.push(index as u8);
+            self.commit();
+        }
+    }
+
     fn begin(&mut self, kind: u8, id: usize) {
         self.event.clear();
         self.event.push(kind);
@@ -145,19 +175,9 @@ pub struct Host {
 
 impl Host {
     pub fn bind(address: SocketAddr, craft: &Craft, site: Site) -> io::Result<Self> {
-        let game = Session::new(craft, site).map_err(io::Error::other)?;
+        let writer = Writer::new(craft, site)?;
         let listener = TcpListener::bind(address)?;
         listener.set_nonblocking(true)?;
-        let mut writer = Writer {
-            game,
-            tickets: Vec::new(),
-            history: Vec::new(),
-            event: Vec::new(),
-            receipts: [(0, false); PILOTS],
-        };
-        writer.begin(SPAWN, 0);
-        wire::craft(&mut writer.event, craft, site);
-        writer.commit();
         Ok(Self {
             listener,
             writer,
@@ -215,7 +235,9 @@ impl Host {
         if w.history.len() > MAX_HISTORY {
             return Err(io::Error::other("LAN replay limit reached"));
         }
+        let started = Instant::now();
         w.game.advance();
+        w.observe_physics(started.elapsed());
         let mut clock = [CLOCK; 22];
         clock[1..9].copy_from_slice(&w.game.tick().to_le_bytes());
         clock[9..13].copy_from_slice(&wire::digest(&w.game).to_le_bytes());
@@ -307,6 +329,9 @@ impl Replay {
                     RETURN if data.is_empty() => s.rejoin(id),
                     LEAVE if data.is_empty() => s.leave(id),
                     ORDER => s.submit(id, wire::decode(data)?),
+                    WARP_REDUCTION if id == 0 && data.len() == 1 => {
+                        s.reduce_physics_warp(usize::from(data[0]))
+                    }
                     _ => false,
                 };
                 if !accepted {

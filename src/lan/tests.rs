@@ -85,6 +85,49 @@ fn t10_replay_never_publishes_a_partial_or_diverging_boundary() {
 }
 
 #[test]
+fn t10_replay_applies_host_physics_warp_reduction_at_the_same_tick() {
+    let craft = Craft::decode("KSP7 0 AaBaDa").unwrap();
+    let mut host = Writer::new(&craft, Site::Orbit).unwrap();
+    let mut hello = TAG.to_vec();
+    hello.extend([1; 16]);
+    wire::craft(&mut hello, &craft, Site::Orbit);
+    host.join(&hello).unwrap();
+    // Fly at 8× with a 16× proposal still awaiting the guest's vote.
+    for (id, index) in [(0, 3), (1, 3), (0, 4)] {
+        let request = edge(&host.game, id, Command::Select(WarpMode::Physics, index));
+        host.submit(id, request).unwrap();
+    }
+    assert_eq!(host.game.brief(1).unwrap().rate, 8.);
+    assert!(host.game.vote.is_some());
+    for _ in 0..60 {
+        host.game.advance();
+        host.observe_physics(Duration::from_millis(50));
+        if host.event[0] == WARP_REDUCTION {
+            break;
+        }
+    }
+    assert_eq!(host.event[0], WARP_REDUCTION);
+    assert_eq!(host.game.brief(1).unwrap().rate, 2.);
+    assert!(host.game.vote.is_none());
+    assert_eq!(host.game.seats[0].sequence, 2);
+
+    let mut replay = Replay::default();
+    let mut log = host.history.as_slice();
+    while !log.is_empty() {
+        let len = u32::from_le_bytes(take(&mut log).unwrap()) as usize;
+        replay.pending.extend_from_slice(&log[..len]);
+        log = &log[len..];
+        while !replay.apply(&mut 30, Instant::now()).unwrap() {}
+    }
+    let guest = replay.game.as_mut().unwrap();
+    assert_eq!(guest.brief(1), host.game.brief(1));
+    assert_eq!(wire::digest(guest), wire::digest(&host.game));
+    guest.advance();
+    host.game.advance();
+    assert_eq!(wire::digest(guest), wire::digest(&host.game));
+}
+
+#[test]
 fn t10_fleet_orders_round_trip_and_validate_later_designs() {
     let session = Session::new(&Craft::default(), Site::Apron).unwrap();
     for input in [

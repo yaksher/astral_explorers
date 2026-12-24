@@ -1,4 +1,4 @@
-//! KMR v5. Reconstruct a flight from the two designs, launch conditions
+//! KMR v6. Reconstruct a flight from the two designs, launch conditions
 //! and the exact commands consumed by the 60 Hz writer. A tick can span a
 //! fractional stop or a long warp. There is no presentation clock here.
 //!
@@ -8,7 +8,7 @@ use crate::{
     checkpoint::checksum,
     craft::Craft,
     flight::{Approach, Body, Flight},
-    pilot::{Command, Run},
+    pilot::{Command, Run, WarpBudget},
 };
 use std::{fmt, time::Duration};
 
@@ -18,7 +18,7 @@ pub use world::{Edit, Vessel, cull_indices};
 #[cfg(test)]
 mod tests;
 
-const TAG: &[u8; 4] = b"KMR\x05";
+const TAG: &[u8; 4] = b"KMR\x06";
 const UNITS: &[u8; 12] = b"m |kg|s |rad";
 const RATE: u32 = 60;
 // Increment both for shared physics or control changes.
@@ -98,6 +98,7 @@ pub struct Recording {
 #[derive(Clone)]
 pub struct Session {
     run: Run,
+    warp_budget: WarpBudget,
     log: Result<Recording>,
     vessels: Vec<Vessel>,
 }
@@ -107,6 +108,7 @@ impl Session {
         let run = start.run(&craft)?;
         Ok(Self {
             run,
+            warp_budget: WarpBudget::default(),
             vessels: vec![Vessel::default()],
             log: Ok(Recording {
                 craft,
@@ -125,6 +127,7 @@ impl Session {
     pub fn unrecorded(run: Run) -> Self {
         Self {
             run,
+            warp_budget: WarpBudget::default(),
             log: Err(Error::Unrecorded),
             vessels: vec![Vessel::default()],
         }
@@ -136,6 +139,7 @@ impl Session {
         self.recording()?;
         let mut saved = self.clone();
         saved.run.timing = Default::default();
+        saved.warp_budget = WarpBudget::default();
         Ok(saved)
     }
 
@@ -151,7 +155,11 @@ impl Session {
         {
             self.log = Err(error);
         }
+        let before = self.run.warp();
         self.run.command(cmd);
+        if self.run.paused() || self.run.warp() != before {
+            self.warp_budget = WarpBudget::default();
+        }
     }
 
     /// Advance one running step. A true return value tells a real-time
@@ -171,10 +179,13 @@ impl Session {
     }
 
     /// The live writer accounts for elapsed work outside the simulation.
-    /// Wall timing never goes into a recording or restored control clock.
+    /// Only rate decisions enter the log, never the timing samples.
     pub fn account_step(&mut self, elapsed: Duration) {
         self.run.timing.steps += 1;
         self.run.timing.elapsed += elapsed;
+        if let Some(index) = self.warp_budget.observe(&self.run, elapsed) {
+            self.command(Command::ReducePhysics(index));
+        }
     }
 }
 
@@ -187,7 +198,7 @@ fn bytes(out: &mut Vec<u8>, data: &[u8]) {
 struct Reader<'a>(&'a [u8]);
 impl<'a> Reader<'a> {
     fn is_edit(&self) -> bool {
-        self.0.first().is_some_and(|&tag| tag >= world::FIRST_EDIT)
+        matches!(self.0.first(), Some(world::FIRST_EDIT..=world::LAST_EDIT))
     }
     fn take(&mut self, n: usize) -> Result<&'a [u8]> {
         let (first, rest) = self.0.split_at_checked(n).ok_or(Error::Format)?;
@@ -402,6 +413,7 @@ impl Recording {
         }
         Ok(Session {
             run: player.run,
+            warp_budget: WarpBudget::default(),
             vessels: player.vessels,
             log: Ok(self),
         })
@@ -436,6 +448,7 @@ impl Playback<'_> {
         let consumed = read - usize::from(self.next.is_some()) * size_of::<u32>();
         Session {
             run: self.run.clone(),
+            warp_budget: WarpBudget::default(),
             vessels: self.vessels.clone(),
             log: Ok(Recording {
                 craft: self.tape.craft.clone(),
@@ -492,7 +505,10 @@ impl Playback<'_> {
 pub(crate) fn write_input(out: &mut Vec<u8>, cmd: &Command) -> Result<()> {
     if matches!(
         cmd,
-        Command::Terrain(_) | Command::Program { .. } | Command::Suspend(_)
+        Command::Terrain(_)
+            | Command::Program { .. }
+            | Command::Suspend(_)
+            | Command::ReducePhysics(_)
     ) {
         return Err(Error::Command);
     }

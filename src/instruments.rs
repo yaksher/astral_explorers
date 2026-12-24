@@ -39,6 +39,7 @@ fn warp_message(stop: WarpStop) -> &'static str {
         WarpStop::Program => "Warp stopped   /   Flight program",
         WarpStop::Pilot => "Warp stopped   /   Pilot input",
         WarpStop::Cancelled => "Warp canceled",
+        WarpStop::PhysicsLoad => "Warp reduced   /   Physics load",
     }
 }
 

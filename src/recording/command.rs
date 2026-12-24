@@ -32,6 +32,7 @@ fn valid(cmd: &Command) -> bool {
     match cmd {
         Command::Sticks(s) => axes(*s).iter().all(|v| (-1..=1).contains(v)),
         Command::Select(mode, index) => *index < mode.rates().len(),
+        Command::ReducePhysics(index) => *index < WarpMode::Physics.rates().len() - 1,
         Command::Map(MapAction::Warp(time)) => time.is_finite() && *time >= 0.,
         Command::Throttle(value) => (0.0..=1.).contains(value),
         Command::ManeuverTarget(Some(v)) => v.dot(*v).is_finite(),
@@ -56,6 +57,7 @@ pub(super) fn encode(out: &mut Vec<u8>, cmd: &Command) -> Result<()> {
         Suspend(on) => out.extend([4, on as u8]),
         WarpStep { up, physics } => out.extend([5, up as u8, physics as u8]),
         Select(mode, i) => out.extend([6, u8::from(mode == WarpMode::Time), i as u8]),
+        ReducePhysics(i) => out.extend([33, i as u8]),
         Map(MapAction::None) => out.push(7),
         Map(MapAction::Warp(time)) => {
             out.push(8);
@@ -107,6 +109,7 @@ pub(super) fn decode(r: &mut Reader<'_>) -> Result<Command> {
         24 => Command::Eva,
         25 => Command::BrakeSuit,
         26 => Command::Grip,
+        33 => Command::ReducePhysics(r.byte()? as usize),
         1 => Command::CancelWarp,
         2 => Command::ResumeNode,
         3 => Command::Pause,

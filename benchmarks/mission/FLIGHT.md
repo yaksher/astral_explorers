@@ -26,7 +26,7 @@ ships. A deletion or cull in the tracking station commits immediately
 after confirmation. The storage thread publishes before replacing the
 live world. Failure leaves the previous world and any active flight intact.
 
-Each rotating KMS slot wraps `KMW`, version byte 1 and the KMR v5 input
+Each rotating KMS slot wraps `KMW`, version byte 1 and the KMR v6 input
 recording. **Reset World** publishes an empty generation containing only
 the four-byte header. The manual save, design files, ground exports and
 rover runs stay independent. The world uses the same recording limits
@@ -43,7 +43,7 @@ update. File I/O, validation, replay and starting a replacement writer
 run on the storage thread. The main thread polls one private receiver
 and replaces the entire mission together at a frame boundary.
 
-- The [KMR v5 recording](FORMAT.md) stores the initial designs, later fleet edits, the
+- The [KMR v6 recording](FORMAT.md) stores the initial designs, later fleet edits, the
   departure (including the body for an orbit start), the complete prefix
   of control ticks, commands, terrain edits and program source. Replay
   also reconstructs the solver history and any sleeping pilot program.

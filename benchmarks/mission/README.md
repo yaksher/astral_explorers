@@ -1,7 +1,7 @@
 # Headless mission replay
 
 Run [the five flights](../../examples/mission_replay.rs) from the
-repository root. The output directory receives new [KMR v5](FORMAT.md)
+repository root. The output directory receives new [KMR v6](FORMAT.md)
 recordings. The following commands also compare them with the checked-in
 inputs and compare all contact payloads from the reference run.
 
@@ -41,6 +41,9 @@ At that revision, native designs used model 3 and flights with imported parts us
 
 KMR v5 adds fleet edits to that command stream. The five single-launch
 recordings changed only in version and checksum.
+
+KMR v6 records automatic reductions of manual physics warp. These five
+flights use explicit ticks, so only their version and checksum changed.
 
 ### Rest on any hull
 

@@ -5,6 +5,7 @@ use crate::flight::{Debris, Status};
 
 const MAX_NAME: usize = 48;
 pub(super) const FIRST_EDIT: u8 = 27;
+pub(super) const LAST_EDIT: u8 = 32;
 
 #[derive(Clone, Debug)]
 pub struct Vessel {
@@ -154,7 +155,7 @@ impl Edit {
             Self::Delete(i) => index(out, 30, *i)?,
             Self::DeleteDebris(i) => index(out, 31, *i)?,
             Self::Cull { keep, oldest } => {
-                index(out, 32, *keep)?;
+                index(out, LAST_EDIT, *keep)?;
                 out.push(u8::from(*oldest));
             }
         }
@@ -193,7 +194,7 @@ impl Edit {
             29 => Self::Pilot(r.count()? as usize),
             30 => Self::Delete(r.count()? as usize),
             31 => Self::DeleteDebris(r.count()? as usize),
-            32 => Self::Cull {
+            LAST_EDIT => Self::Cull {
                 keep: r.count()? as usize,
                 oldest: r.flag()?,
             },

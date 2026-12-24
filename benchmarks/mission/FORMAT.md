@@ -1,4 +1,4 @@
-# KMR v5 flight recordings
+# KMR v6 flight recordings
 
 A recording holds the initial designs and the command stream consumed
 by one 60 Hz [pilot](../../src/pilot.rs). It contains no camera, display
@@ -19,7 +19,7 @@ padding. The whole file is limited to 64 MiB.
 
 | Field | Type | Content |
 |---|---|---|
-| Magic and version | 4 bytes | ASCII KMR followed by byte 5 |
+| Magic and version | 4 bytes | ASCII KMR followed by byte 6 |
 | Units | 12 bytes | ASCII `m \|kg\|s \|rad` |
 | Rate, model | 2 × u32 | 60 Hz. Model 137 for native parts only, model 138 when either vehicle uses imported hardware. Model 138 also accounts for the higher yield strengths of imported connections. |
 | Part catalogue | u32 | IEEE CRC-32 of the stock manifest bytes loaded at launch, XOR with the CRC-32 of the local manifest when either vehicle uses imported hardware |
@@ -65,6 +65,11 @@ changes use the same inertial axes as the simulation.
 | 28 | Launch into the current world | Title blob, KSP7 design blob, u32 model, u32 catalogue stamp, u8 orbit body (255 for pad), boarding flag |
 | 29–31 | Select craft, delete craft, delete debris | u32 index in the corresponding list |
 | 32 | Cull debris | u32 count to keep, oldest-first flag |
+| 33 | Reduce manual physics warp due to load | u8 index from 0 to 3 on the physics ladder |
+
+The live writer records tag 33 at the completed tick. It can only lower a
+manual physics selection. During playback the same edge sets the rate
+and shows the reason without measuring the replay machine's performance.
 
 Fleet changes after naming require a suspended world. Selection exchanges
 the chosen slot with the first. Deletion keeps the remaining order. An

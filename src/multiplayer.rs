@@ -220,6 +220,14 @@ impl Session {
         self.next_round();
     }
 
+    fn reduce_physics_warp(&mut self, index: usize) -> bool {
+        if !self.run.reduce_physics_warp(index) {
+            return false;
+        }
+        self.next_round();
+        true
+    }
+
     fn register(&mut self, owner: usize, ship: usize) {
         debug_assert_eq!(self.vehicles.len(), ship);
         self.vehicles.push(Vehicle {
@@ -525,6 +533,7 @@ impl Session {
                 Command::Map(_)
                 | Command::WarpStep { .. }
                 | Command::Select(..)
+                | Command::ReducePhysics(_)
                 | Command::ResumeNode
                 | Command::Program { .. }
                 | Command::Board

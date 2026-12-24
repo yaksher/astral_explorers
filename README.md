@@ -46,6 +46,8 @@ In the VAB, **Launch** or **Enter** takes Kestrel to the pad with Jedidiah Yakma
 
 Physics warp is the default in atmosphere, with **1×, 2×, 4×, 8× and 16×**. In vacuum, time warp offers **1×, 5×, 10×, 50×, 100×, 1000×, 10,000× and 100,000×**. Hold **Option** while pressing **.** to increase physics warp in space, including during a burn. **,** decreases the selected mode. Time warp runs at **1×** during thrust or manual steering and ends on atmosphere entry. Active attitude control and altitude can also limit time warp. Physics warp stays available down to the surface and continues through touchdown, crashes and vehicle contact.
 
+If physics consistently takes longer than 1/60 second per tick, the game selects the highest rate it estimates it can sustain. **Warp reduced / Physics load** appears below the clock. One or two slow ticks won't lower the rate. You can select a higher rate again when the scene settles. In LAN flight the host measures physics load and applies any reduction to everyone.
+
 If warp stops, look below the clock in flight or on the map. The reason stays there for four seconds of active play or until you select another rate. **Vehicle contact** means two bodies touched. **Encounter limit** means the simulation reached the end of the interval it could check safely. Hover over a rate to see whether you can select it now.
 
 In flight, time warp slows as the craft descends through the minimum altitudes below. Vale and Lune use the classic KSP1 altitude bands, measured above the current primary body's reference radius. [KSP1 warp altitude tables](https://gaming.stackexchange.com/questions/263528/what-are-the-minimum-altitudes-for-each-warp-level/263625)

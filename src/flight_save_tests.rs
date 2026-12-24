@@ -39,7 +39,7 @@ fn t09_flight_record_bounds_and_view_reject_invalid_fields_before_replay() {
     let plain = Display::capture(&m);
     let original = encode(&saved, &plain).unwrap();
     assert_eq!(&original[..4], b"KFS\x0c");
-    assert_eq!(&original[8..12], b"KMR\x05");
+    assert_eq!(&original[8..12], b"KMR\x06");
     let decoded = decode(&original).unwrap();
     assert_eq!(decoded.expected, state::observed(saved.run()));
     assert_eq!(&decoded.tape, saved.recording().unwrap());

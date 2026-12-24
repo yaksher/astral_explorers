@@ -1,4 +1,4 @@
-//! AEL v2. All integers and KMR scalars are little endian. Every frame
+//! AEL v3. All integers and KMR scalars are little endian. Every frame
 //! starts with a checked u32 payload length. Never allocate a claimed size.
 use super::*;
 use crate::{
@@ -7,7 +7,7 @@ use crate::{
 };
 use std::io::{Read, Write};
 
-pub(super) const TAG: &[u8; 4] = b"AEL\x02";
+pub(super) const TAG: &[u8; 4] = b"AEL\x03";
 pub(super) const MAX_FRAME: usize = Craft::MAX_SAVE_BYTES + 64;
 const CHUNK: usize = 64 * 1024;
 
@@ -229,6 +229,8 @@ pub(super) fn digest(s: &Session) -> u32 {
     data.extend(f.time.to_le_bytes());
     data.extend(f.collision_count.to_le_bytes());
     data.extend(s.round.to_le_bytes());
+    let (mode, index) = s.run.warp_selection();
+    data.extend([u8::from(mode == WarpMode::Time), index as u8]);
     data.extend([s.active, s.vote.map_or(0, |v| v.agreed)]);
     for seat in &s.seats {
         data.extend(seat.ship.to_le_bytes());
