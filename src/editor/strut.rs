@@ -52,8 +52,10 @@ impl Editor {
     ) -> Option<usize> {
         let mut closest = 11.;
         let mut focus = None;
-        for (i, strut) in self.craft.struts().iter().enumerate() {
-            let [a, b] = strut.points(self.report.instances());
+        // The visible tube joins the raised sockets. Keep its highlight
+        // and removal target centered on that tube at every zoom level.
+        for i in 0..g.f.model.strut_shafts.len() {
+            let [a, b] = g.f.model.strut_shafts[i];
             if c.view_point(a).z < 0.1 || c.view_point(b).z < 0.1 {
                 continue;
             }

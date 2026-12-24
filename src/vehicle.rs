@@ -1486,65 +1486,9 @@ pub fn build(
     generate(out, instances, deployed, None, damage, folds, cockpit)
 }
 
-pub type Brace = ([usize; 2], [Vec3; 2]);
-
-/// Each ferrule and its end of the tube follow the same physical member.
-/// The shaft spans the two rings even as the vehicle flexes. A strut has
-/// no logical part to highlight or pick in the ordinary placement tool.
-pub fn append_struts(out: &mut Mesh, struts: &[Brace]) {
-    let mut b = Builder {
-        out,
-        origin: [0.; 3],
-        part: 0,
-        sides: 10,
-    };
-    for &(slots, [a, z]) in struts {
-        let tag = slots.map(|slot| slot as u32);
-        let vector = |p: Vec3| [p.x as f32, p.y as f32, p.z as f32];
-        let axis = vector((z - a).normalized());
-        let reference = if axis[0].abs() < 0.9 {
-            [1., 0., 0.]
-        } else {
-            [0., 0., 1.]
-        };
-        let u = unit(cross(axis, reference));
-        let v = cross(u, axis);
-        let length = (z - a).len() as f32;
-        let size = (length / 0.6).min(1.);
-        for (point, sign, id) in [(a, 1., tag[0]), (z, -1., tag[1])] {
-            let first = b.out.vertices.len();
-            b.lathe(&[
-                (-0.035, 0., INK),
-                (-0.035, 0.132, IRON),
-                (0.024, 0.132, STEEL),
-                (0.048, 0.112, INK),
-                (0.048, 0.085, IRON),
-                (0.102, 0.085, GOLD),
-                (0.154, 0.085, PANEL),
-                (0.177, 0.063, INK),
-                (0.177, 0.046, 0),
-            ]);
-            for vertex in &mut b.out.vertices[first..] {
-                vertex.slot = id;
-            }
-            if id == tag[0] {
-                let shaft = b.out.vertices.len();
-                b.band(0.177, length / size - 0.177, 0.046, PANEL);
-                for pair in b.out.vertices[shaft..].chunks_exact_mut(2) {
-                    pair[0].slot = tag[0];
-                    pair[1].slot = tag[1];
-                }
-            }
-            let orient =
-                |[x, y, z]: V| add(add(scale(v, sign * x), scale(axis, -sign * y)), scale(u, z));
-            for vertex in &mut b.out.vertices[first..] {
-                vertex.logical = 1 << 30;
-                vertex.pos = add(vector(point), scale(orient(vertex.pos), size));
-                vertex.normal = orient(vertex.normal);
-            }
-        }
-    }
-}
+#[path = "strut_mesh.rs"]
+mod strut;
+pub use strut::{Brace, append_strut};
 
 /// Detached hardware shares the main vertex buffer and its index space.
 /// Its control surfaces stay neutral, independent of the pilot's commands.
@@ -1554,9 +1498,15 @@ pub fn append_debris(
     damage: &[u8],
     folds: &[PartCrush],
     exhaust: &[Plume],
+    struts: &[Brace],
 ) {
     debug_assert!(!out.vertices.is_empty());
+    let first = out.indices.len();
     generate(out, instances, false, None, damage, folds, None);
+    let hull = first..out.indices.len();
+    for &brace in struts {
+        append_strut(out, hull.clone(), brace);
+    }
     if !exhaust.is_empty() {
         generate(out, instances, false, Some(exhaust), &[], folds, None);
     }

@@ -113,6 +113,7 @@ pub struct Model {
     pub revision: u64,
     instances: Vec<Instance>,
     struts: Vec<Brace>,
+    pub strut_shafts: Vec<[Vec3; 2]>,
     damage: Vec<u8>,
     folds: Vec<PartCrush>,
     outputs: Vec<Plume>,
@@ -237,7 +238,14 @@ impl Model {
         vehicle::build(&mut self.mesh, instances, deployed, damage, folds, cockpit);
         // Pick only the hardware underneath links, deck and exhaust.
         self.pick_count = self.mesh.indices.len();
-        vehicle::append_struts(&mut self.mesh, &self.struts);
+        self.strut_shafts.clear();
+        for &brace in &self.struts {
+            self.strut_shafts.push(vehicle::append_strut(
+                &mut self.mesh,
+                0..self.pick_count,
+                brace,
+            ));
+        }
         if deck {
             platform(&mut self.mesh);
         }
@@ -285,8 +293,8 @@ impl Model {
                 d.impact_damage(),
                 d.part_crush(),
                 &cached.exhaust,
+                &cached.struts,
             );
-            vehicle::append_struts(&mut self.mesh, &cached.struts);
             cached.count = self.mesh.indices.len() as u32 - cached.first;
         }
     }
@@ -1188,11 +1196,28 @@ mod tests {
         f.launch();
         model.flight(&f.display_group().instances, false, &f);
         assert_eq!(model.struts[0].0, [6, 8]);
+        let normals = |model: &Model| {
+            model
+                .mesh
+                .vertices
+                .iter()
+                .filter(|v| v.logical == 1 << 30)
+                .map(|v| v.normal)
+                .collect::<Vec<_>>()
+        };
+        let attached = normals(&model);
         assert!(f.stage());
         model.flight(&f.display_group().instances, false, &f);
         assert!(model.struts.is_empty());
         let lower = &model.debris[0];
         assert_eq!(lower.struts[0].0, [2, 4]);
+        // A slot can now refer to a different part on the active vehicle.
+        // Rebuilding the detached strut must leave its fittings unchanged.
+        let released = normals(&model);
+        assert_eq!(attached.len(), released.len());
+        for (a, b) in attached.iter().zip(released) {
+            assert!(a.iter().zip(b).all(|(x, y)| (x - y).abs() < 1e-4));
+        }
         let triangles =
             &model.mesh.indices[lower.first as usize..(lower.first + lower.count) as usize];
         assert!(triangles.chunks_exact(3).any(|tri| {
