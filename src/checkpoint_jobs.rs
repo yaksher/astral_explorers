@@ -74,6 +74,9 @@ impl<T: Send + 'static> Files<T> {
             io::ErrorKind::NotFound => "No saved run found",
             io::ErrorKind::InvalidData => "Damaged or incompatible save",
             io::ErrorKind::WouldBlock => "Save in use by another session",
+            io::ErrorKind::PermissionDenied => "Permission denied. Check save folder access.",
+            io::ErrorKind::ReadOnlyFilesystem => "Read-only storage. Use a writable save folder.",
+            io::ErrorKind::StorageFull => "Storage full. Free space for saves.",
             _ if self.notice == Notice::Saving => "Could not save this run",
             _ => "Could not load the saved run",
         });
@@ -136,5 +139,39 @@ impl<T: Send + 'static> Files<T> {
         self.pending = None;
         self.progress = None;
         Some(result)
+    }
+}
+
+#[test]
+fn t09_storage_failure_guidance_is_distinct_and_does_not_include_paths() {
+    use io::ErrorKind::*;
+    for action in [Notice::Saving, Notice::Loading] {
+        let mut files = Files::<()>::new("test");
+        for (kind, message) in [
+            (NotFound, "No saved run found"),
+            (InvalidData, "Damaged or incompatible save"),
+            (WouldBlock, "Save in use by another session"),
+            (
+                PermissionDenied,
+                "Permission denied. Check save folder access.",
+            ),
+            (
+                ReadOnlyFilesystem,
+                "Read-only storage. Use a writable save folder.",
+            ),
+            (StorageFull, "Storage full. Free space for saves."),
+            (
+                Other,
+                if action == Notice::Saving {
+                    "Could not save this run"
+                } else {
+                    "Could not load the saved run"
+                },
+            ),
+        ] {
+            files.notice = action;
+            files.fail(io::Error::new(kind, "synthetic OS details /example/path"));
+            assert_eq!(files.notice, Notice::Error(message));
+        }
     }
 }
