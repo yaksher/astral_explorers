@@ -7,6 +7,8 @@ use std::sync::LazyLock;
 
 // Maximum extra inward travel before a supporting wall must react.
 const MAX_INWARD: f64 = 0.002;
+pub(in crate::flight) const WALL_SPEED_LIMIT: f64 =
+    MAX_INWARD / crate::craft::structure::RESPONSE_STEP;
 
 struct Block {
     path: Path,

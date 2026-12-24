@@ -132,6 +132,29 @@ fn t07_only_the_loaded_roof_can_carry_a_short_slide() {
     assert!((0.0019..=0.002001).contains(&(strike * 1600.)), "{strike}");
 }
 
+#[test]
+fn t07_crumpling_capsule_transfers_momentum_to_the_roof() {
+    let mut f = Flight::try_new(&Craft::decode("KSP7 0 Aa").unwrap()).unwrap();
+    f.launch();
+    f.set_throttle(0.);
+    f.ground.release();
+    let roof = Vec3::new(-85., 45.125, -56.);
+    f.pos = site_world(roof + Vec3::Y * (f.center_altitude() + 0.001), 0.);
+    f.vel = f.body.surface_velocity(f.pos) - Vec3::Y * 65.;
+    // The first pulse must keep the rim within the wall's sweep
+    // allowance. The shell can still spend that work over later ticks.
+    f.step(CONTROL_DT);
+    let speed = -f.surface_velocity().y;
+    assert!((0. ..=WALL_SPEED_LIMIT + 1e-5).contains(&speed), "{speed}");
+    assert!(at_pad(&f).y > roof.y);
+    f.step_to(0.01);
+    let early = f.part_crush()[0].axial;
+    assert!(early > 0. && early < 0.5);
+    f.step_to(0.05);
+    assert!(f.part_crush()[0].axial > 0.9);
+    assert!(at_pad(&f).y > roof.y);
+}
+
 fn fly_past_vab(z: f64) -> Flight {
     let mut f = Flight::try_new(&Craft::decode("KSP7 0 Aa").unwrap()).unwrap();
     f.launch();

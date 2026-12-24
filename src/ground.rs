@@ -2,7 +2,7 @@
 //! the lowest actual contact feature, evaluated at that same instant.
 #[path = "ground/buildings.rs"]
 mod buildings;
-pub(super) use buildings::{BuildingPoint, site_blocks, site_solids};
+pub(super) use buildings::{BuildingPoint, WALL_SPEED_LIMIT, site_blocks, site_solids};
 #[cfg(test)]
 #[path = "ground/drops.rs"]
 mod drops;

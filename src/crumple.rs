@@ -1218,6 +1218,14 @@ impl Hull {
         } else {
             0.
         };
+        // On a building the next sweep only allows 2 mm of inward
+        // travel. Transfer enough momentum now to stay inside that
+        // allowance for a material step. The shell keeps folding.
+        let target = if self.points.iter().any(|p| p.building.is_some()) {
+            target.max(-super::super::ground::WALL_SPEED_LIMIT)
+        } else {
+            target
+        };
         // A neutral first guess divides the impulse by work, then by
         // witnesses on each rim. The coupled solve can shift that load
         // for a tilted or unbalanced assembly.

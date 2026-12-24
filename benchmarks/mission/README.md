@@ -410,6 +410,10 @@ Models 175 and 176 use [leading-edge flow](../air/README.md#sweep-across-the-sou
 
 Models 177 and 178 use the revised [part ratings](../../content/parts.toml). With the solids limited to 80%, Kestrel releases the boosters at tick 3,167 and the core at 63,783. It enters Lune's sphere at 1,038,783. The released hardware makes no mutual contact on this flight. The [descent window](FRAMES.md) now checks the first braking pulse at tick 1,322,135. The [Survey hop](../spaceplane/README.md) uses the new forward fuel load.
 
+### Crushing against buildings
+
+Models 179 and 180 limit inward speed during end-on collapse against a building to the wall sweep allowance per material step. The first impulse transfers the excess momentum and the paid stroke continues over subsequent steps. This changes the trajectory at a loaded wall. The recording and flight layouts are unchanged.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through
