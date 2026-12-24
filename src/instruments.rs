@@ -44,27 +44,43 @@ fn warp_message(stop: WarpStop) -> &'static str {
 }
 
 fn fin_readout(g: &mut Canvas, f: &flight::Flight, x: f32, y: f32) {
-    let Some(fins) = f.fin_condition() else {
-        g.right(x + 224., y + 91., 11., DIM, MONO, "NOT FITTED");
-        return;
-    };
+    let fins = f.fin_condition();
+    let mask = f.stalled_fins();
+    let integral = fins.into_iter().flat_map(|state| {
+        f.fin_angles()
+            .into_iter()
+            .enumerate()
+            .map(move |(i, angle)| (angle, state.folded[i], state.locked, mask & (1 << i) != 0))
+    });
+    let panels = f
+        .control_surfaces()
+        .map(|c| (c.angle as f32, 0, c.locked, false));
 
     // The tapes keep their full angle range until a hinge is lost.
     // The amber edge underneath measures span loss, not control input.
     let mut peak = 0_f32;
     let mut live = 0;
-    let mut stalled = false;
+    let mut stalled = f.panels_stalled();
     let mut hover = None;
-    let mask = f.stalled_fins();
-    for (i, angle) in f.fin_angles().into_iter().enumerate() {
+    let mut count = 0;
+    for (i, (angle, lost, locked, fin_stall)) in integral.chain(panels).enumerate() {
+        count += 1;
+        let full = lost == u8::MAX;
+        if !full && !locked {
+            live += 1;
+            peak = peak.max(angle.abs());
+            stalled |= fin_stall;
+        }
+        // Only four tapes fit. The summary covers every attached control.
+        if i >= 4 {
+            continue;
+        }
         let cx = x + 75. + i as f32 * 21.;
         let cy = y + 98.;
-        let lost = fins.folded[i];
-        let full = lost == u8::MAX;
         if lost > 0 && rect(cx - 10., cy - 8., 20., 16.).has(g.mx, g.my) {
             hover = Some(lost);
         }
-        if full || fins.locked {
+        if full || locked {
             g.fill(rect(cx - 8., cy - 5., 16., 10.), alpha(RED, 32));
             g.line((cx - 5., cy + 5.), (cx + 5., cy - 5.), 2., RED);
             if full {
@@ -72,11 +88,8 @@ fn fin_readout(g: &mut Canvas, f: &flight::Flight, x: f32, y: f32) {
             }
             continue;
         }
-        live += 1;
-        peak = peak.max(angle.abs());
         let needle = (angle / (PI / 12.)).clamp(-1., 1.) * 7.;
-        if mask & (1 << i) != 0 {
-            stalled = true;
+        if fin_stall {
             g.fill(rect(cx - 8., cy - 5., 16., 10.), RED);
             g.fill(rect(cx + needle - 1.5, cy - 5., 3., 10.), WHITE);
         } else {
@@ -104,22 +117,24 @@ fn fin_readout(g: &mut Canvas, f: &flight::Flight, x: f32, y: f32) {
             BOLD,
             format_args!("{percent}% FOLD"),
         );
-    } else if fins.folded == [u8::MAX; 4] {
+    } else if count == 0 && !stalled {
+        g.right(right, y + 91., 11., DIM, MONO, "NOT FITTED");
+    } else if count == 4 && fins.is_some_and(|state| state.folded == [u8::MAX; 4]) {
         g.right(right, y + 90., 13., RED, BOLD, "FOLDED");
-    } else if fins.locked {
+    } else if live == 0 && count > 0 {
         g.right(right, y + 90., 13., RED, BOLD, "LOCKED");
     } else if stalled {
         g.right(right, y + 90., 13., RED, BOLD, "STALL");
-    } else if live < 4 {
+    } else if live < count {
         g.right(
             right,
             y + 90.,
-            13.,
+            11.,
             AMBER,
             BOLD,
-            format_args!("{live}/4 LIVE"),
+            format_args!("{live}/{count} LIVE"),
         );
-    } else if fins.folded != [0; 4] {
+    } else if fins.is_some_and(|state| state.folded != [0; 4]) {
         g.right(right, y + 90., 13., AMBER, BOLD, "BENT");
     } else {
         g.right(
@@ -1422,6 +1437,7 @@ impl Mission {
             && f.stress.utilization < 0.8
             && f.stress.damage == 0.
             && f.stalled_fins() == 0
+            && !f.panels_stalled()
             && !f
                 .fin_condition()
                 .is_some_and(|f| f.locked || f.folded != [0; 4])
@@ -2175,6 +2191,8 @@ fn data_switch_hides_routine_telemetry_but_never_joint_warnings() {
         draw(&mut mission, &mut frame, &input);
         assert_eq!(has(&frame, "FLIGHT COMPUTER"), show);
         assert_eq!(has(&frame, "TURN RATE"), show);
+        assert_eq!(has(&frame, "0.0 deg"), show);
+        assert!(!has(&frame, "NOT FITTED"));
         assert_eq!(has(&frame, "JOINT"), show);
     }
     input.pressed = false;

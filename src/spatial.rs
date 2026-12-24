@@ -351,8 +351,45 @@ impl Model {
             },
         );
         self.active_flex = count as usize;
+        self.deflect(poses, f.control_surfaces());
         firing
     }
+
+    /// A control panel is a separate member. Override just its transform,
+    /// preserving the heat, gear and thrust codes in the same frame packet.
+    pub fn deflect(
+        &mut self,
+        mounts: &[flight::PartPose],
+        controls: impl Iterator<Item = flight::ControlSurface>,
+    ) {
+        for control in controls.filter(|c| c.angle != 0.) {
+            if self.active_flex == 0 {
+                // A cold, rigid vehicle or a wind preview has no pose table.
+                self.active_flex = self.instances.len();
+                self.flex
+                    .resize(self.active_flex, flight::PartPose::IDENTITY.packed());
+                self.flex[0][7] = self.active_flex as f32;
+            }
+            let base = mounts
+                .get(control.slot)
+                .copied()
+                .unwrap_or(flight::PartPose::IDENTITY);
+            self.flex[control.slot][..7].copy_from_slice(&control.pose(base).packed()[..7]);
+        }
+    }
+
+    // Match memberRotate and shift in vehicleVertex, including panel motion.
+    fn member_point(&self, tag: u32, p: Vec3) -> Vec3 {
+        let slot = ((tag >> 16) & 63) as usize;
+        if slot >= self.active_flex {
+            return p;
+        }
+        let [x, y, z, w, dx, dy, dz, _] = self.flex[slot];
+        let u = Vec3::new(x.into(), y.into(), z.into());
+        let offset = Vec3::new(dx.into(), dy.into(), dz.into());
+        p + u.cross(u.cross(p) + p * f64::from(w)) * 2. + offset
+    }
+
     fn draw_hulls(
         &mut self,
         pieces: &[Debris],
@@ -395,15 +432,17 @@ impl Model {
     }
 
     fn hit(&mut self, o: Vec3, d: Vec3) -> Option<usize> {
-        if let Some((last, ray, hit)) = self.last_pick
+        if self.active_flex == 0
+            && let Some((last, ray, hit)) = self.last_pick
             && last == o
             && ray == d
         {
             return hit;
         }
         let tag = self.nearest_tag(o, d, |i| {
-            let [x, y, z] = self.mesh.vertices[i as usize].pos;
-            Vec3::new(x as f64, y as f64, z as f64)
+            let v = &self.mesh.vertices[i as usize];
+            let [x, y, z] = v.pos;
+            self.member_point(v.part, Vec3::new(x.into(), y.into(), z.into()))
         });
         // The VAB edits all copies of a logical part together.
         let hit = tag.map(|part| {
@@ -413,7 +452,7 @@ impl Model {
                 (part & 0xff) as usize
             }
         });
-        self.last_pick = Some((o, d, hit));
+        self.last_pick = (self.active_flex == 0).then_some((o, d, hit));
         hit
     }
 

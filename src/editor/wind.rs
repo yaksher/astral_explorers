@@ -229,6 +229,7 @@ impl Preview {
             self.wind.gear_down,
         );
         g.f.scene[14..18].copy_from_slice(&self.current.fins);
+        g.f.model.deflect(&[], self.tunnel.control_surfaces());
         let site = self.view(g, &camera, work, time, open);
         self.summary(g, left);
         self.results(g, right, site);
@@ -287,17 +288,21 @@ fn assembly_wind_controls_keep_the_edited_craft_and_sample_the_visible_stage() {
     let mass = first.current.mass;
     let model = frame.model.revision;
     assert!(first.current.has_panels && !first.current.has_fins);
-    let check_controls = |p: &Preview| {
+    assert_eq!(frame.model.active_flex, 0);
+    let check_controls = |p: &Preview, frame: &Frame| {
+        let neutral = astral_explorers::flight::PartPose::IDENTITY;
+        assert_eq!(frame.model.active_flex, p.instances.len());
         assert_eq!(p.tunnel.control_surfaces().count(), 4);
         for c in p.tunnel.control_surfaces() {
             assert!(p.instances[c.slot].part.spec().control_surface && c.angle.abs() > 0.01);
+            assert_eq!(frame.model.flex[c.slot], c.pose(neutral).packed());
         }
     };
     let y = TOP + (test_input().height - TOP - FOOT - HEIGHT) * 0.5;
     run(&mut editor, &mut frame, &click(245., y + 66.));
     assert!(editor.wind.as_ref().unwrap().current.watts > 0.);
     run(&mut editor, &mut frame, &click(258., y + 366.));
-    check_controls(editor.wind.as_ref().unwrap());
+    check_controls(editor.wind.as_ref().unwrap(), &frame);
     let plot_x = test_input().width - PAD - WIDTH + 64.;
     run(&mut editor, &mut frame, &click(plot_x, y + 278.));
     let p = editor.wind.as_ref().unwrap();
@@ -306,10 +311,11 @@ fn assembly_wind_controls_keep_the_edited_craft_and_sample_the_visible_stage() {
     run(&mut editor, &mut frame, &keypress(b'['));
     let core = editor.wind.as_ref().unwrap();
     assert!(core.current.mass < mass && !core.instances.iter().any(|v| v.part.booster()));
-    check_controls(core);
+    check_controls(core, &frame);
     run(&mut editor, &mut frame, &keypress(b'['));
     let stage = editor.wind.as_ref().unwrap();
     assert!(!stage.current.has_panels && !stage.current.has_fins);
+    assert_eq!(frame.model.active_flex, 0);
     assert_eq!(frame.scene[14..18], [0.; 4]);
     let drag = stage.current.drag;
     run(&mut editor, &mut frame, &keypress(b'G'));

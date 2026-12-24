@@ -294,10 +294,10 @@ fn t07_frozen_wind_matches_live_sites_across_staging() {
     f.set_throttle(0.);
     let mut worst = 0_f64;
     for row in (0..f.stages.len()).rev() {
-        for gear_down in [false, true] {
+        for (gear_down, degrees) in [(false, 8_f64), (true, 8.), (false, 36.)] {
             let w = Wind {
                 mach: 2.,
-                incidence: 8_f64.to_radians(),
+                incidence: degrees.to_radians(),
                 control: 0.5,
                 gear_down,
                 ..Wind::default()
@@ -330,6 +330,7 @@ fn t07_frozen_wind_matches_live_sites_across_staging() {
             assert!((sample.moment - f.attitude.basis.local(moment)).len() < 1e-6);
             assert_eq!(sample.fins, f.fin_angles());
             assert_eq!(sample.stalled, f.attitude.stalled);
+            assert_eq!(f.panels_stalled(), degrees == 36. && sample.has_panels);
             for (i, p) in tunnel.sites().enumerate() {
                 let live = f.attitude.parts[i];
                 worst = worst

@@ -311,6 +311,10 @@ In **Aerodynamics**, choose a rectangular **Scout**, tapered **Swift** or long *
 
 Press **N** or click **Wind** beside the balance controls. The wind tunnel uses the current craft and the same cold-skin forces and heat input as flight. Switch stage layouts with **[** and **]**. Pick **Ascent**, **Sonic** or **Entry**, or drag a slider and scroll over it for fine changes. **G** tests the endpoints of the landing gear stroke.
 
+On Kestrel, zoom in near the Atlas and drag **Pitch command** through zero. The four steering fins pivot around their root bearings. The outer booster fins stay fixed. Press **[** once to see the core after booster release and again to see the lander.
+
+In flight, right-click a control surface to see its signed deflection. **DATA** shows the first four control angles and the largest deflection across all working controls. **STALL** appears automatically when a wing or fin stalls.
+
 Select a measurement in **Air Loads** to plot it for angles from −30° to +30°. Drag the graph to sample an angle. Red shading marks predicted fin stall. **Part forces** draws a vector at each physical part. **Heating** scales the markers by heat input. Click a copy to pin it, use the arrows to cycle through all parts, and click **x** to clear the pin. Right-drag to orbit. **N** or **Esc** returns to assembly without changing the craft.
 
 The display assumes steady flow over the undeformed shape, a 288 K skin and a uniform fraction of the selected stage's starting propellant. The moving streaks show air direction only. The graph describes the game model. It does not establish real-world aerodynamic or thermal accuracy. Use `target/release/astral-explorers --capture target/tunnel.png bay --wind` for a still frame.

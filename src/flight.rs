@@ -1536,6 +1536,13 @@ impl Flight {
             0
         }
     }
+    /// The wing model reports one stall flag across fixed and movable panels.
+    pub fn panels_stalled(&self) -> bool {
+        self.airframe
+            .panels_stalled(self.stages.len() - 1, self.attitude.stalled)
+            && !self.grounded()
+            && self.in_atmosphere()
+    }
     pub fn has_fins(&self) -> bool {
         self.fin_condition().is_some_and(FinCondition::can_steer)
     }

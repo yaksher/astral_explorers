@@ -229,6 +229,22 @@ impl Readings {
         {
             self.line("Stage", row, SILVER);
         }
+        if s.wing_area > 0. {
+            self.line("Panel area", format_args!("{:.2} m^2", s.wing_area), SILVER);
+        }
+        if s.control_surface
+            && let Some(panel) = f.control_surfaces().find(|c| c.slot == i)
+        {
+            if panel.locked {
+                self.line("Deflection", "Locked", RED);
+            } else {
+                self.line(
+                    "Deflection",
+                    format_args!("{:+.1} deg", panel.angle.to_degrees()),
+                    MINT,
+                );
+            }
+        }
         if s.fins
             && v.column == 0
             && v.exposed

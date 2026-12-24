@@ -18,7 +18,6 @@ impl Camera {
         let model = &g.f.model;
         let vertices = &model.mesh.vertices;
         let (origin, ray) = self.ray(g.mx, g.my);
-        let poses = f.part_poses();
         let fins = f.fin_angles();
         let leg = f.gear().pose();
         model
@@ -51,7 +50,7 @@ impl Camera {
                             + axis * (axis.dot(delta) * (1. - leg.cos));
                     }
                 }
-                poses.get(slot(v.part)).map_or(p, |pose| pose.point(p))
+                model.member_point(v.part, p)
             })
             .map(slot)
     }
@@ -71,7 +70,17 @@ impl Camera {
             TankSection::Whole => half,
         };
         let p = vector(part.point([fold.inset[0], -depth, fold.inset[1]]));
-        let p = f.part_poses().get(slot).map_or(p, |pose| pose.point(p));
+        let mut pose = f
+            .part_poses()
+            .get(slot)
+            .copied()
+            .unwrap_or(flight::PartPose::IDENTITY);
+        if spec.control_surface
+            && let Some(c) = f.control_surfaces().find(|c| c.slot == slot)
+        {
+            pose = c.pose(pose);
+        }
+        let p = pose.point(p);
         let view = self.view_point(p);
         (view.z >= 0.1).then(|| self.screen(view))
     }
@@ -126,6 +135,41 @@ mod tests {
         assert_eq!(camera.pick_flight(&g, &f), Some(near));
         (g.mx, g.my) = (5., 5.);
         assert_eq!(camera.pick_flight(&g, &f), None);
+    }
+
+    #[test]
+    fn steering_moves_the_elevon_into_the_ray_without_remeshing() {
+        let craft = Craft::decode("KSP7 0 AaBaBaDa 2,0,100,1,0,0,ea").unwrap();
+        let mut f = Flight::try_new(&craft).unwrap();
+        f.orbit_test();
+        f.set_sas(false);
+        let mut frame = Frame::default();
+        let input = test_input();
+        let mut g = Canvas::new(&mut frame, &input);
+        let camera = side_view();
+        let parts = &f.display_group().instances;
+        g.f.model.flight(parts, false, &f);
+        let revision = g.f.model.revision;
+        let slot = f.control_surfaces().next().unwrap().slot;
+        let trailing = vector(parts[slot].point([0., -0.84, 0.]));
+        f.steer(0., 1., 0.);
+        f.step(1. / 60.);
+        g.f.model.flight(&f.display_group().instances, false, &f);
+        let c = f.control_surfaces().next().unwrap();
+        assert!(c.angle.abs() > 0.1);
+        let mount = f
+            .part_poses()
+            .get(slot)
+            .copied()
+            .unwrap_or(flight::PartPose::IDENTITY);
+        (g.mx, g.my) = camera.screen(camera.view_point(c.pose(mount).point(trailing)));
+        assert_eq!(camera.pick_flight(&g, &f), Some(slot));
+        f.steer(0., 0., 0.);
+        f.step(1. / 60.);
+        g.f.model.flight(&f.display_group().instances, false, &f);
+        assert_eq!(f.control_surfaces().next().unwrap().angle, 0.);
+        assert_ne!(camera.pick_flight(&g, &f), Some(slot));
+        assert_eq!(g.f.model.revision, revision);
     }
 
     #[test]

@@ -374,6 +374,36 @@ mod tests {
     }
 
     #[test]
+    fn part_readout_tracks_the_selected_hinge_and_omits_it_on_fixed_fins() {
+        let mut f = Flight::try_new(&astral_explorers::craft::Craft::default()).unwrap();
+        f.orbit_test();
+        f.set_sas(false);
+        let mut data = Readings::default();
+        for pitch in [-1., 1.] {
+            f.steer(pitch, 0., 0.);
+            f.step(1. / 60.);
+            for c in f.control_surfaces() {
+                assert!(c.angle.abs() > 0.01);
+                data.refresh(&f, c.slot);
+                let angle = data.rows.iter().find(|r| r.label == "Deflection").unwrap();
+                assert_eq!(angle.value, format!("{:+.1} deg", c.angle.to_degrees()));
+            }
+        }
+        let fixed = f
+            .display_group()
+            .instances
+            .iter()
+            .position(|v| {
+                let s = v.part.spec();
+                s.wing_area > 0. && !s.control_surface
+            })
+            .unwrap();
+        data.refresh(&f, fixed);
+        assert!(data.rows.iter().any(|r| r.label == "Panel area"));
+        assert!(!data.rows.iter().any(|r| r.label == "Deflection"));
+    }
+
+    #[test]
     fn click_opens_on_release_and_updates_during_burn_but_drag_orbits() {
         let mut m = Mission::new(&Editor::default()).unwrap();
         let click = inspect(&m, 9);

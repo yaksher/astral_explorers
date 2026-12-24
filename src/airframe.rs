@@ -655,6 +655,10 @@ impl Airframe {
         !self.stacks[row].panels.is_empty()
     }
 
+    pub fn panels_stalled(&self, row: usize, stalled: u8) -> bool {
+        stalled & panels::PANEL_STALL != 0 && self.has_panels(row)
+    }
+
     pub fn control_surfaces(
         &self,
         row: usize,
