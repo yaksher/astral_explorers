@@ -113,13 +113,13 @@ cargo run --release --frozen -- --capture target/survey-hop.png recording benchm
 Two independent traces open the center's **H** hangar, press **Enter** for the
 runway, apply **Z** throttle, and rotate after 62 m/s with ordinary pitch keys.
 They never write a velocity, position, angle or contact. The linked mirror wing
-pair survives the design round trip. In model 169 the 55° adaptor joins Aster to
+pair survives the design round trip. In model 175 the 55° adaptor joins Aster to
 the 2.5 m fuselage. The departure trace clears 1 m after 281 m of travel, then
 stays above it for 120 consecutive ticks, climbing to 12.34 m at 84.60 m/s.
 Cutting throttle stops fuel consumption. The separate short hop reaches 2.28 m
 clearance, descends back to the strip at T+9.400 s at 66.65 m/s (tangent-frame
 X=165.66 m, Z=64.84 m, centerline Z=65 m), then rolls beyond the pavement
-and stops on terrain at T+25.350 s. All thirteen parts remain undamaged
+and stops on terrain at T+25.425 s. All thirteen parts remain undamaged
 with a fuel fraction of 0.97906. The replay file provides the same
 short hop via the public capture command without touching the player's world.
 

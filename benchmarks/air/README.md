@@ -88,6 +88,40 @@ For root chord `r`, tip chord `t` and panel span `b`, area is `S = b(r+t)/2`. Th
 
 The [panel polar](../../src/panels.rs) assumes a mirror pair with `AR = 2b²/S` limited to 0.5–30. With `k = (r−t)/(r+t)` and `c = cos(mid-chord sweep)`, the game uses span efficiency `e = 0.8(1−0.35(k−0.2)²)c` and section slope `a = 2πc`. The finite-wing slope is `a/(1+a/(πe AR))` and induced drag coefficient is `CL²/(πe AR)`. These choices preserve the unswept Survey calibration. They approximate taper and sweep with one symmetric airfoil and omit interaction between panels.
 
+### Sweep across the sound barrier
+
+The shared [panel model](../../src/panels.rs) uses the actual leading edge. For mid-chord sweep `Λ`, the tip of the leading edge sits `b tan Λ + (r−t)/2` aft of the root leading edge. The direction, effective thickness ratio and vortex strength are computed when the panel is built.
+
+- **Compressibility.** At each pressure station, project the flow perpendicular to the leading edge. With leading-edge angle `L` and Mach components `u` along the chord, `v` outboard and `w` normal to the panel, `Mn² = (u cos L + v sin L)² + w²`. The slope correction uses `Mn`. Sideslip, flex, deflection and spin all affect this projection. [Jones's swept-wing analysis](https://ntrs.nasa.gov/citations/19760011995) motivates using normal velocity.
+- **Wave drag.** The edge meets the Mach cone at `Mn = 1`. Smoothstep over 0.65–1.05 gives a bounded shock strength. Multiply it by `1 / (1 + max(0, M−1.05)²)` for supersonic decay, where `M` uses the local chord-normal flow. The result lowers stall onset and adds drag scaled by `(2 τ cos L cos α)²`. Here `τ` is panel thickness divided by mean chord, capped at 0.15. A swept panel can still develop wave drag as speed increases.
+- **Vortex lift.** Aft sweep above 30° and taper increase the vortex strength smoothly. Full strength takes a leading-edge sine of 0.9 and taper parameter `k` of at least 2/3. A [Polhamus-style normal force](https://ntrs.nasa.gov/api/citations/20100024997/downloads/20100024997.pdf#page=5) proportional to `sin² α` adds lift and drag. The maximum multiplier is 2.8. Vortices delay stall by up to 0.19 in sine space, weaken as shock strength rises and fade into separated flow. Reverse flow gets no vortex increment.
+
+These game curves approximate a thin symmetric section. The speed thresholds, drag scale, stall delay and breakdown blend are tuning choices. They omit airfoil-specific shock position, unsteady vortex breakdown, interference and trim from thrust.
+
+#### Trimmed Survey comparison
+
+Run `cargo run --release --locked --no-default-features --example wing_comparison` for the [reference CSV](wing-comparison.csv). Append `-- 0.85 26400` to choose a Mach number and lift in newtons. The stock airframe, wing mounts and controls are unchanged between shapes. Each main panel spans 5 m, covers 7 m² and weighs 44.8 kg. The rectangular chord is 1.4 m. All triangles go from 2.8 m to a point. Their 0°, 23° and 45° mid-chord sweeps give leading edges of about 16°, 35° and 52°.
+
+At 10 km over Vale, roll the incidence plane 90°, retract the gear and keep full fuel. Solve for the first rising lift crossing in ±20° and adjust pitch control to zero the whole craft's aerodynamic pitch moment. The targets are 8 kN at Mach 0.3 and 26.4 kN at higher speeds. This is a frozen force comparison. Thrust and weight need not balance. A blank marks a case with no attached trim found within those limits. Use `wind_tunnel` for the wider fixed-angle sweep including stall, heat, Mach 5 and Reynolds number per metre.
+
+Whole-aircraft drag in newtons, rounded to the nearest newton.
+
+| Mach | Rectangle | Triangle | Triangle 23° | Triangle 45° |
+|---:|---:|---:|---:|---:|
+| 0.30 | 1,129 | 1,194 | 1,324 | — |
+| 0.80 | 9,469 | 8,976 | 8,105 | 8,949 |
+| 1.05 | 27,087 | 26,275 | 21,497 | 18,777 |
+| 1.20 | 34,711 | 33,924 | 30,442 | 24,322 |
+| 2.00 | 67,820 | 66,598 | 62,208 | 57,378 |
+
+At Mach 0.8 the 23° triangle saves 14.4% relative to the rectangle. The same comparison on `596513b` gave 7,429 N and 7,162 N, respectively. The revised model charges more wave drag to both shapes at that speed. At Mach 2 the 45° triangle saves 15.4% relative to the new rectangle. Changing speed also changes dynamic pressure, so compare shapes within each row.
+
+For a separate high-angle check, `cargo test --locked --lib t07_delta_vortices -- --nocapture` compares one 6 m panel with a 4 m root, pointed tip and 60° mid-chord sweep at Mach 0.3 and 24°. Its lift coefficient is 1.043 with the vortex term and delayed stall, compared to 0.425 with both disabled.
+
+#### Panel performance through Mach 5
+
+Build `cargo build --release --locked --no-default-features --example panel_perf` here and on `596513b` with the same [benchmark](../../examples/panel_perf.rs) copied in. Run `python3 benchmarks/air/compare_panels.py BEFORE AFTER 6` with the two executable paths. The [six interleaved runs per build](wing-speed-cpu.csv) cycle eight Mach numbers from 0.18 through 5. Median process CPU per frozen sample rose from 1.295 to 1.345 µs on Kestrel, 0.706 to 0.739 µs on Survey and 3.509 to 3.814 µs on the 56-panel stress case. Other builds and replay jobs shared the machine, so CPU time is the more stable measure here. Each sample includes all part forces and heat readings. These timings cover the shared aerodynamic solve, excluding the trim search and rendering.
+
 ### Matched CPU cost
 
 Compare the part-catalogue-only parent (`a5da35c`: the **same craft**, but panel fittings have only their ordinary mount drag) with the full panel solver (`1ccca74`). Copy `examples/panel_perf.rs` unchanged into that parent. In each checkout build with `cargo build --release --locked --no-default-features --example panel_perf`; from the newer checkout run:
