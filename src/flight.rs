@@ -2904,11 +2904,18 @@ mod tests {
                 let velocity = f.surface_velocity();
                 f.step_to(t);
                 let watts = f.attitude.absorbed[0];
-                let work = -f.attitude.aero_force.dot(velocity);
-                assert!(
-                    watts >= 0. && watts <= work * 0.400_000_1 + 1e-5,
-                    "{watts} {work}"
-                );
+                if f.ground.hulls[0].pushed_since(previous) {
+                    // The last drag sample may follow a ground impulse
+                    // and point along the velocity from before the step.
+                    // This hot cabin is past the end of entry heating.
+                    assert_eq!(watts, 0.);
+                } else {
+                    let work = -f.attitude.aero_force.dot(velocity);
+                    assert!(
+                        watts >= 0. && watts <= work * 0.400_000_1 + 1e-5,
+                        "{watts} {work}"
+                    );
+                }
                 energy += watts * (f.time - previous);
                 peak = peak.max(f.hottest_kelvin());
                 peak_watts = peak_watts.max(watts);

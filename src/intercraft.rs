@@ -4223,6 +4223,9 @@ mod tests {
             if d.dot(axis).abs() > 0.5 {
                 assert!(last > Part::Capsule.spec().crush_depth);
                 assert_eq!(last, other.axial);
+                let fold = pair.part_crush()[0];
+                assert_eq!(fold.pod_floor, other.pod_floor);
+                assert_eq!(fold.pod_floor > 0, d.dot(axis) < 0.);
             } else {
                 assert_eq!(last, other.radial());
             }

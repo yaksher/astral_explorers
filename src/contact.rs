@@ -1124,7 +1124,15 @@ impl Hull {
                         (trim, depth)
                     }
                 };
-                (tip, base, side)
+                let growth = if frame.nose && depth > 0. {
+                    let stroke = frame.kind.crush_depth();
+                    let nose =
+                        f64::from(new.nose_depth(stroke)) - f64::from(old.nose_depth(stroke));
+                    nose * f64::from(PartCrush::CAP_SLOPE)
+                } else {
+                    0.
+                };
+                (tip, base, side, growth)
             };
             let retract = |slot: usize, fin: Fin| {
                 let old = shape.folds.get(slot).copied().unwrap_or_default();
@@ -1138,16 +1146,14 @@ impl Hull {
                 if let Some(fin) = solid.fin {
                     solid.piece.fold_fin(retract(solid.slot, fin));
                 } else if folded && (solid.end != End::Fixed || frame.wall()) {
-                    let (tip, amount, side) = delta(solid.slot, frame);
+                    let (tip, amount, side, growth) = delta(solid.slot, frame);
                     if tip > 0. {
                         solid.piece.crush_cap(tip, 0.);
                     }
                     let shorten = amount > 0. && solid.end != End::Fixed;
                     if shorten {
                         match solid.end {
-                            End::Nose => solid
-                                .piece
-                                .crush_cap(amount, amount * f64::from(PartCrush::CAP_SLOPE)),
+                            End::Nose => solid.piece.crush_cap(amount, growth),
                             End::Shell | End::Bell => solid.piece.crush_base(amount, 0.),
                             End::Fixed => unreachable!(),
                         }
@@ -1194,15 +1200,13 @@ impl Hull {
                 if let Some(fin) = site.fin {
                     site.at = site.at - fin.axis(frame) * retract(site.part, fin);
                 } else if folded && (site.moving_end || frame.wall() || frame.kind.can_tear()) {
-                    let (tip, depth, side) = delta(site.part, frame);
+                    let (tip, depth, side, growth) = delta(site.part, frame);
                     if tip > 0. && !site.moving_end {
                         site.at = site.at - frame.axis * tip;
                     }
                     if site.moving_end {
                         site.at = site.at + frame.end_axis() * depth;
-                        if frame.nose {
-                            site.radius += depth * f64::from(PartCrush::CAP_SLOPE);
-                        }
+                        site.radius += growth;
                     }
                     let outlet = site.moving_end
                         && frame.exposed

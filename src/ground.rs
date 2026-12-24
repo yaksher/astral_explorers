@@ -2325,7 +2325,38 @@ mod tests {
             let fold = f.part_crush()[0];
             assert!(first.axial > 0. && first.axial < fold.axial);
             assert!(fold.axial > Part::Capsule.crush_depth() && fold.radial() == 0.);
+            let nose = fold.nose_depth(Part::Capsule.crush_depth());
+            assert_eq!(nose, if angle == 0. { 0. } else { fold.axial });
+            assert_eq!(first.pod_floor > 0, angle == 0.);
+            let cap = f.ground.hulls[0].solids()[0].piece;
+            let rim = cap.support((Vec3::Y + Vec3::X * 0.001).normalized());
+            let radius = PartCrush::POD_TIP + nose * PartCrush::CAP_SLOPE;
+            assert!((rim.x - f64::from(radius)).abs() < 1e-6, "{rim:?} {radius}");
             assert!(f.altitude().abs() < 0.01 && f.vertical_speed().abs() < 0.01);
+        }
+        // Reverse a partly folded cabin and hit the other end. The
+        // original creases cannot open or draw down a new work budget.
+        for angle in [0., 180.] {
+            let (_, mut f) = drop(angle, 25.);
+            let first = f.part_crush()[0];
+            f.status = Status::Flying;
+            f.ground.release();
+            f.attitude.basis = f.attitude.basis.turn(Vec3::Z * std::f64::consts::PI);
+            f.attitude.momentum = Vec3::ZERO;
+            let props = f.airframe.properties(&f.stages);
+            let gap = f.sweep(props, Some(Vec3::ZERO)).gap(f.arc(), 0.);
+            f.pos = f.pos + Vec3::Y * (0.001 - gap);
+            f.vel = f.body.surface_velocity(f.pos) - Vec3::Y * 25.;
+            f.step_to(2.);
+            let last = f.part_crush()[0];
+            let stroke = Part::Capsule.crush_depth();
+            assert!(last.axial > first.axial && last.axial <= 1.5 * stroke);
+            assert!(last.pod_floor > 0 && last.nose_depth(stroke) > 0.);
+            if angle == 0. {
+                assert_eq!(last.pod_floor, first.pod_floor);
+            } else {
+                assert_eq!(last.nose_depth(stroke), first.axial);
+            }
         }
         for angle in [45., 135.] {
             let (first, _) = drop(angle, 40.);

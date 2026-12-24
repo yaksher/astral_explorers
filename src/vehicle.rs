@@ -185,6 +185,16 @@ impl Buckle {
     }
 }
 
+/// Height of the surviving cone relative to its uncompressed profile.
+/// Shared by the pod mesh, transparent pane and crew seat.
+pub(crate) fn cabin_scale(fold: PartCrush, stroke: f32) -> f32 {
+    if fold.pod_floor == 0 {
+        return 1.;
+    }
+    let shoulder = Spec::POD_SHELL[14][0];
+    (shoulder - fold.axial) / (shoulder - fold.nose_depth(stroke))
+}
+
 struct Builder<'a> {
     out: &'a mut Mesh,
     origin: V,
@@ -397,10 +407,11 @@ impl Builder<'_> {
         }
     }
 
-    fn capsule(&mut self, cockpit: bool, mut fold: PartCrush) {
+    fn capsule(&mut self, cockpit: bool, mut fold: PartCrush, stroke: f32) {
         let start = self.out.vertices.len();
         let (sx, sy) = (Spec::POD_SCALE, Spec::POD_HEIGHT_SCALE);
-        fold.axial /= sy;
+        let nose = fold.nose_depth(stroke);
+        let floor = (fold.axial - nose) / sy;
         fold.inset = fold.inset.map(|x| x / sx);
         let inset = fold.radial();
         self.origin = [fold.inset[0], 0., fold.inset[1]];
@@ -412,7 +423,7 @@ impl Builder<'_> {
         // The cap and its upper panels collapse towards the shoulder.
         // Keep the undisturbed rings fixed to the lower docking collar.
         let mut seam = 0.;
-        let depth = fold.axial;
+        let depth = nose / sy;
         if depth > 0. {
             let [end, outer] = shell[if depth < 0.2 {
                 7
@@ -443,14 +454,32 @@ impl Builder<'_> {
             if d < seam {
                 continue;
             }
-            if inset > 0. && (2.79..3.16).contains(&d) {
+            if floor > 0. && !cockpit && seam <= 2.05 && (2.05..2.79).contains(&d) {
+                if d == 2.05 {
+                    self.folds(
+                        (d, r - inset),
+                        (2.79, shell[14][1] - inset),
+                        floor,
+                        HULL,
+                        IRON,
+                        3.49,
+                    );
+                }
+                continue;
+            }
+            if (inset > 0. || floor > 0.) && (2.79..3.16).contains(&d) {
                 if d == 2.79 {
+                    let inward = if inset > 0. {
+                        fold.inset.map(|x| x / inset)
+                    } else {
+                        [0.; 2]
+                    };
                     self.creased_wall(
                         d,
                         3.16,
                         r - inset,
-                        fold.inset.map(|x| x / inset),
-                        inset,
+                        inward,
+                        (inset + floor * 0.65).min(0.6),
                         [INK, INK, GOLD, GOLD, IRON, IRON],
                     );
                 }
@@ -530,10 +559,12 @@ impl Builder<'_> {
                 pane(self, 1.5, 1.86, 0.49, 0.46, 0x3477a1ff, 0x152e49ff);
                 pane(self, 1.86, 1.93, 0.46, 0.32, 0x152e49ff, 0x1a425bff);
             }
-            if inset == 0. || {
-                let (s, c) = a.sin_cos();
-                s * fold.inset[0] + c * fold.inset[1] > 0.55 * inset
-            } {
+            if floor == 0.
+                && (inset == 0. || {
+                    let (s, c) = a.sin_cos();
+                    s * fold.inset[0] + c * fold.inset[1] > 0.55 * inset
+                })
+            {
                 self.block(a, 3.015, 1.32 - inset, [0.11, 0.24, 0.06], STEEL);
             }
             if depth == 0. {
@@ -550,7 +581,7 @@ impl Builder<'_> {
                     STEEL,
                 );
             }
-            if seam > 2.07 {
+            if seam > 2.07 || floor > 0. {
                 continue;
             }
             self.tube(
@@ -560,7 +591,50 @@ impl Builder<'_> {
                 STEEL,
             );
         }
+        if floor > 0. {
+            self.cabin_floor(start, depth, cabin_scale(fold, stroke), cockpit);
+        }
         self.resize(start, sx, sy);
+    }
+
+    // Keep the base fixed and move the tip by the actual floor travel.
+    // The side panels bow in between those rings. Using the original
+    // station and azimuth for every fitting keeps the windows attached.
+    fn cabin_floor(&mut self, start: usize, tip: f32, scale: f32, cockpit: bool) {
+        let shoulder = Spec::POD_TEMPLATE[14][0];
+        let span = shoulder - tip;
+        let travel = span * (1. - scale);
+        let load = (travel / 1.8).min(1.);
+        for v in &mut self.out.vertices[start..] {
+            let [x, y, z] = sub(v.pos, self.origin);
+            let t = (-y - tip) / span;
+            if !(0.0..1.0).contains(&t) {
+                continue;
+            }
+            v.pos[1] = -shoulder + (shoulder + y) * scale;
+            let [nx, ny, nz] = v.normal;
+            let r = (x * x + z * z).sqrt();
+            // The open hatch follows the same taper as its separate
+            // glass panel. Keep the frame straight while it still works.
+            if r < 0.1 || (cockpit && z > 0.55 * r) {
+                v.normal = unit([nx * scale, ny, nz * scale]);
+                continue;
+            }
+            let (u, w) = (x / r, z / r);
+            // Unequal lobes in the cone drive adjacent ribs in opposite
+            // directions. Pin both joining rings and deepen the sill.
+            let flank = 1.32 * u * w + 0.34 * w * (w * w - 3. * u * u);
+            let (wave, slope) = (4.9 * u - 2.6 * w + 4. * flank + 7.5 * t).sin_cos();
+            let gain = 4. * t * (1. - t) * load;
+            let crease = 1. - wave.abs();
+            let pinch = gain * (0.04 + 0.14 * crease);
+            v.pos[0] -= x * pinch;
+            v.pos[2] -= z * pinch;
+            v.pos[1] -= gain * (span - travel) * (0.085 + 0.088 * flank + 0.048 * wave);
+            let tilt = gain * (0.95 * slope * wave.signum() + 0.25 * flank);
+            v.normal = unit([nx * scale, ny + tilt * (nx * u + nz * w), nz * scale]);
+            v.color = crate::draw::mix(v.color, 0x261e1aff, gain * crease * 0.56);
+        }
     }
 
     // One column per azimuth, with independent faces across each fold.
@@ -1759,7 +1833,7 @@ fn generate(
                 b.pressed_skin(start, fold, h);
             }
             Profile::Pod => {
-                b.capsule(cockpit == Some(slot), fold);
+                b.capsule(cockpit == Some(slot), fold, spec.crush_depth);
                 b.origin = [fold.inset[0], 0., fold.inset[1]];
                 b.pressed_skin(start, fold, h);
             }

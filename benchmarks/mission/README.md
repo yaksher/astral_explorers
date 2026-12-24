@@ -425,6 +425,10 @@ Models 179 and 180 limit inward speed during end-on collapse against a building 
 
 Models 181 and 182 let impacted shells continue folding after the impulse. A pressure pulse reaches the structure immediately. End crush then travels through the stack, and a lateral hit pushes the casing inward over time. Before accepting the stroke the solver checks the energy needed to spin both the first crease and the fully folded shape at fixed angular momentum. The impact ledger uses the spin change at contact.
 
+### Keep capsule damage on the struck end
+
+Models 183 and 184 track the part of a capsule’s shortening that came from a floor strike. Both ends use the same crush limit. A floor strike shortens the cone while preserving the narrow top. Only the part of the stroke from a nose hit widens the cap, including when that pod hits another vehicle.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through

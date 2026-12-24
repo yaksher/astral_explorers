@@ -39,6 +39,8 @@ impl ShellSection {
 #[derive(Clone, Copy, Default, Debug, PartialEq)]
 pub struct PartCrush {
     pub axial: f32,
+    /// Portion of axial travel taken up at a pod's floor, in 1/128 strokes.
+    pub pod_floor: u8,
     pub section: ShellSection,
     pub inset: [f32; 2],
     /// Lost span on each thrust-frame fin from 0 (straight) to 255 (fully folded).
@@ -112,6 +114,18 @@ impl PartCrush {
     pub fn radial(self) -> f32 {
         let [x, z] = self.inset;
         (x * x + z * z).sqrt()
+    }
+
+    /// A floor hit moves the entire cap towards the shoulder without
+    /// widening its rim. Only the crushed nose increases the tip radius.
+    pub fn nose_depth(self, stroke: f32) -> f32 {
+        if self.pod_floor == 0 {
+            return self.axial;
+        }
+        // Subtract in whole steps so the nose does not change by an
+        // ulp when only the other end is moving.
+        let total = (self.axial * 128. / stroke).round();
+        (total - f32::from(self.pod_floor)) * (stroke / 128.)
     }
 
     pub fn shortening(self, height: f32) -> f32 {
@@ -301,7 +315,22 @@ struct Fold {
     fins: [f64; 4],
     wall: Wall,
     axial: Stroke,
+    // Both ends share the continuous axial work budget. Only split
+    // the resulting geometric steps, at most 1.5 * 128 for a pod.
+    floor_paid: u8,
+    floor_spent: u8,
     shift: Vec3,
+}
+
+impl Fold {
+    fn advance_floor(&mut self, prior: f64) {
+        if self.floor_spent < self.floor_paid {
+            // Fill the loaded floor first if both ends are still
+            // yielding. A second strike cannot move existing creases.
+            let added = (self.axial.spent * 128.) as u8 - (prior * 128.) as u8;
+            self.floor_spent = (self.floor_spent + added).min(self.floor_paid);
+        }
+    }
 }
 
 #[derive(Clone, Default, Debug)]
@@ -480,14 +509,16 @@ impl Crush {
         }
     }
 
-    fn take(&mut self, frame: Frame, available: f64, front: &mut Front) -> f64 {
+    fn take(&mut self, frame: Frame, available: f64, front: &mut Front, floor: bool) -> f64 {
         let id = frame.id;
         if !self.whole(id) {
             return 0.;
         }
         let length = f64::from(frame.kind.crush_depth());
         let capacity = frame.capacity();
-        let stroke = &mut self.entry(id).axial;
+        let fold = self.entry(id);
+        let stroke = &mut fold.axial;
+        let before = *stroke;
         let mut spent = stroke.load(available, capacity, length, 1., front);
         if available > spent && front.speed > 0. && (frame.tank() || frame.nose) {
             spent += stroke.load(
@@ -497,6 +528,11 @@ impl Crush {
                 frame.limit(),
                 front,
             );
+        }
+        if floor {
+            debug_assert!(frame.nose);
+            fold.floor_paid += (stroke.paid * 128.) as u8 - (before.paid * 128.) as u8;
+            fold.advance_floor(before.spent);
         }
         self.mark(id);
         spent
@@ -520,7 +556,11 @@ impl Hull {
         let mut changed = false;
         for id in state.forming.clone().iter() {
             let fold = &mut state.travel[id];
-            changed |= fold.axial.advance(dt);
+            let prior = fold.axial.spent;
+            if fold.axial.advance(dt) {
+                fold.advance_floor(prior);
+                changed = true;
+            }
             changed |= fold.wall.stroke.advance(dt);
             state.mark(id);
         }
@@ -690,6 +730,7 @@ impl Frame {
                 .get(self.id)
                 .map_or(ShellSection::Whole, |f| f.section),
             axial: self.depth(state),
+            pod_floor: state.travel.get(self.id).map_or(0, |f| f.floor_spent),
             inset: state.wall(self.id).inset(self),
         }
     }
@@ -745,6 +786,7 @@ pub(in crate::flight) struct HitTarget<'a> {
 }
 
 struct EndLoad {
+    floor: bool,
     origin: Vec3,
     axis: Vec3,
     lip: f64,
@@ -765,6 +807,7 @@ impl EndLoad {
         let recessed = if floor { 0. } else { hull.shape.depth(slot) };
         Self {
             origin: pose.point(frame.center),
+            floor,
             axis: if floor { axis * -1. } else { axis },
             min_cos: if frame.nose { SIDE_COS } else { 0.75 },
             lip: recessed - 0.5 * f64::from(frame.kind.spec().height),
@@ -794,6 +837,7 @@ impl EndLoad {
             Self {
                 origin: pose.point(frame.center),
                 axis: pose.direction(axis),
+                floor: false,
                 // The shoulder and rim can load the same wall even
                 // when their diameters differ.
                 min_cos: if frame.nose { SIDE_COS } else { 0.75 },
@@ -880,7 +924,7 @@ impl EndLoad {
         let mut left = work;
         let mut folding = false;
         for site in hull.column(slot) {
-            left -= state.take(*site, left, &mut front);
+            left -= state.take(*site, left, &mut front, self.floor && site.nose);
             folding |= state.used(site.id) < state.paid(site.id);
             if left <= 0. {
                 break;
@@ -1587,6 +1631,7 @@ impl Hull {
             for id in trial.proposed.forming.iter() {
                 let part = &mut end.travel[id];
                 part.axial.spent = part.axial.paid;
+                part.floor_spent = part.floor_paid;
                 part.wall.stroke.spent = part.wall.stroke.paid;
             }
             end.displace(&self.shape);

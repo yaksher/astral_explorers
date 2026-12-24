@@ -82,7 +82,8 @@ pub(super) fn draw(model: &mut Model, cam: &Camera, f: &Flight) {
     if outside.is_none() && !pod.pod() {
         return;
     }
-    let inset = f.part_crush().get(hatch.slot).map_or(0., |c| c.radial());
+    let fold = f.part_crush().get(hatch.slot).copied().unwrap_or_default();
+    let inset = fold.radial();
     let rig = model.rig.get_or_insert_with(|| {
         model.revision += 1;
         vehicle::yaktoron::build(&mut model.mesh, inset)
@@ -93,18 +94,26 @@ pub(super) fn draw(model: &mut Model, cam: &Camera, f: &Flight) {
     // suit and ladder keep their own dimensions when the hatch extends.
     let sx = f64::from(Spec::POD_SCALE);
     let sy = f64::from(Spec::POD_HEIGHT_SCALE);
-    let window = sill
+    let cabin = sill
         .at(pos(
             0.,
             f64::from(pod.spec().height * 0.84),
             -f64::from(pod.spec().width * 0.5 - inset) - hatch.stand_off,
         ))
         .scaled(sx, sy, sx);
+    let scale = f64::from(vehicle::cabin_scale(fold, pod.spec().crush_depth));
+    let shoulder = f64::from(Spec::POD_TEMPLATE[14][0]);
+    let window = cabin
+        .at(pos(0., -shoulder * (1. - scale), 0.))
+        .scaled(1., scale, 1.);
     if outside.is_none() && sill.origin.len() > 450. {
         window.draw(draws, &rig.pane);
         return;
     }
-    let mut stance = window.at(pos(0., -2.835, 0.395));
+    // Lower the seat with the header. Keep the pilot and EVA rig at
+    // their usual proportions even when the opening has shortened.
+    let drop = (shoulder - 1.31) * (1. - scale);
+    let mut stance = cabin.at(pos(0., -2.835 - drop, 0.395));
     let mut phase = 0.;
     let mut walking = false;
     let mut climbing = false;

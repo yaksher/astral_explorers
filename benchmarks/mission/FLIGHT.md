@@ -10,9 +10,9 @@ before a load completes cancels that request.
 Loading restores the fleet and any walk or spacewalk in progress.
 **Revert to Start** retries from the loaded state. **Revert to VAB**
 leaves the current bay design and the previously parked world intact.
-The manual flight slot lives in `~/Library/Application Support/Astral Explorers/Flight/v14/model181`.
+The manual flight slot lives in `~/Library/Application Support/Astral Explorers/Flight/v15/model183`.
 
-KFS v14 adds the flight camera lens, pan, zoom motion and follow frame.
+KFS v15 adds the part of capsule shortening caused by a floor impact.
 It uses a new manual flight directory. Older flight saves remain in their
 original directories and cannot be loaded by this build. The solo world
 format is unchanged.
@@ -20,7 +20,7 @@ format is unchanged.
 ## Solo world
 
 **Return to Space Center** publishes the current suspended fleet in
-`~/Library/Application Support/Astral Explorers/World/model181`. The game restores
+`~/Library/Application Support/Astral Explorers/World/model183`. The game restores
 this world on startup. A new launch or pilot change runs on a copy.
 Returning to the center commits the copy, including changes to other
 ships. A deletion or cull in the tracking station commits immediately
@@ -52,8 +52,9 @@ and replaces the entire mission together at a frame boundary.
   craft and debris with the original writer. It includes SI samples,
   attitude, angular momentum, coast epochs, topology, last collision
   and collision count, control state, mass, per-part stores, damage,
-  gear, loads and terrain. KFS v14 checks axial shortening, both local components of each shell
-  offset, four fin strokes and one section byte per folded profile.
+  gear, loads and terrain. KFS v15 checks axial shortening, both local components of each shell
+  offset, four fin strokes, the section byte and a floor byte per folded profile.
+  The floor byte counts 1/128 strokes at the base of a capsule. Other parts use zero.
   The section byte is 0 for a whole part, 1 for a fore half and 2 for an aft half. A booster uses three of the four bytes. It also checks the dynamics, parts and
   stores of other vessels and the release epoch of each debris body. While a pilot is outside, the check includes
   the EVA motion, boot position and velocity, facing, stride, thrust,
@@ -73,10 +74,10 @@ the boundary and decodes the display. A fresh process replays from the
 start and can report progress every 64 control ticks. Cold load time
 therefore depends on flight duration and complexity.
 
-## KFS v14 layout and limits
+## KFS v15 layout and limits
 
 A [KMS v1 slot](../../src/checkpoint.rs) wraps the three bytes `KFS` and
-version byte 14, followed by three length-prefixed blobs in the order
+version byte 15, followed by three length-prefixed blobs in the order
 above. The lengths are little-endian u32. KMR is bounded at 64 MiB and
 24 hours of 60 Hz control ticks. The checked state can occupy at most
 1 MiB. The display can occupy 256 KiB with up to 1,024 trail samples
