@@ -2919,6 +2919,7 @@ impl Workspace {
     /// or strain. This keeps a loose spacer from being pushed through
     /// one neighbour when correcting penetration into the other.
     fn separate(&mut self, world: &mut Flight, mutual: usize) {
+        const MAX_SHIFT: f64 = 0.1;
         if !self.contacts[..mutual]
             .iter()
             .any(|c| c.hit.penetration > SLOP)
@@ -2940,7 +2941,7 @@ impl Workspace {
             row.rebound = if depth < 0. {
                 depth
             } else {
-                (depth - SLOP).clamp(0., 0.1)
+                (depth - SLOP).clamp(0., MAX_SHIFT)
             };
             row.push = 0.;
         }
@@ -2949,51 +2950,53 @@ impl Workspace {
                 center_wedges(pair);
             }
         }
-        // A spacer need not touch the ground yet. The correction can
-        // spend its remaining clearance, but pushing it through the pad
-        // would produce an instantaneous jump in the next trial sweep.
+        // A loose spacer can be clear of a wall before the split but
+        // pressed through it afterwards. Constrain translation by each
+        // available gap. The velocity solve has already handled contact.
         let real = self.contacts.len();
         let fixed = world.body_count();
         for id in 0..fixed {
-            if self.contacts[mutual..real].iter().any(|c| c.ids[1] == id)
-                || !self.contacts[..mutual].iter().any(|c| c.ids.contains(&id))
-            {
+            if !self.frames[id].involved {
                 continue;
             }
             let view = world.collider(id);
             let arc = Arc::new(view.body, world.time, view.pos, view.vel, None);
             let center = view.props.center;
-            let Some(patch) = arc.contact_patch(view.hull.radius(center), &world.terrain) else {
-                continue;
+            let supported = self.contacts[mutual..real].iter().any(|c| c.ids[1] == id);
+            let mut limit = |normal: Vec3, gap: f64| {
+                if self.motion.len() == fixed {
+                    self.motion.push(Motion {
+                        inv_mass: 0.,
+                        ..self.motion[0]
+                    });
+                }
+                let mut floor = Constraint::new(
+                    [fixed, id],
+                    [0; 2],
+                    Touch {
+                        time: 0.,
+                        normal,
+                        arm_a: Vec3::ZERO,
+                        arm_b: Vec3::ZERO,
+                        penetration: 0.,
+                    },
+                );
+                floor.normal_mass = self.motion[id].inv_mass.recip();
+                floor.rebound = (-gap).min(MAX_SHIFT);
+                self.contacts.push(floor);
             };
-            let gap = view
-                .hull
-                .clearance(patch, arc.local.r, view.basis, center, view.gear);
-            if gap >= 0.1 {
-                continue;
+            if !supported
+                && let Some(patch) = arc.contact_patch(view.hull.radius(center), &world.terrain)
+            {
+                let gap = view
+                    .hull
+                    .clearance(patch, arc.local.r, view.basis, center, view.gear);
+                if gap < MAX_SHIFT {
+                    limit(patch.tangent(arc.local.r).0, gap);
+                }
             }
-            // Every terrain proxy is immovable in this solve. Reuse
-            // the first one, or add it if neither body touched down.
-            if self.motion.len() == fixed {
-                self.motion.push(Motion {
-                    inv_mass: 0.,
-                    ..self.motion[0]
-                });
-            }
-            let mut floor = Constraint::new(
-                [fixed, id],
-                [0; 2],
-                Touch {
-                    time: 0.,
-                    normal: patch.tangent(arc.local.r).0,
-                    arm_a: Vec3::ZERO,
-                    arm_b: Vec3::ZERO,
-                    penetration: 0.,
-                },
-            );
-            floor.normal_mass = self.motion[id].inv_mass.recip();
-            floor.rebound = (-gap).min(0.1);
-            self.contacts.push(floor);
+            view.hull
+                .wall_limits(arc, view.basis, center, view.gear, MAX_SHIFT, limit);
         }
         iterate::<true>(&mut self.contacts, &mut self.motion, 12, &mut self.accounts);
         // These clearance limits are neither impacts nor load-bearing feet.
@@ -3003,8 +3006,8 @@ impl Workspace {
             if d <= 1e-22 {
                 continue;
             }
-            let shift = if d > 0.01 {
-                m.vel * (0.1 / d.sqrt())
+            let shift = if d > MAX_SHIFT * MAX_SHIFT {
+                m.vel * (MAX_SHIFT / d.sqrt())
             } else {
                 m.vel
             };
@@ -4208,6 +4211,38 @@ mod tests {
         f.step_to(f.time);
         assert!(f.collision_starts().is_empty());
         assert_eq!(f.collision_count, 2);
+    }
+
+    #[test]
+    fn t05_separating_tanks_respects_a_nearby_stationary_wall() {
+        let tank = Craft::decode("KSP7 0 Ba").unwrap();
+        let mut f = Flight::try_new(&tank).unwrap();
+        f.launch();
+        f.ground.release();
+        f.attitude.momentum = Vec3::ZERO;
+        let width = f64::from(Part::Tank.spec().width);
+        // The tank farm ends at z = -7 m. A free split would move each
+        // tank 4 cm, but only 1 cm is available behind the first shell.
+        let wall = -7. + 0.5 * width;
+        f.pos = Vec3::new(22., VALE_RADIUS + 5., wall + 0.01);
+        f.vel = f.body.surface_velocity(f.pos);
+        let mut other = debris::release_whole(&f);
+        other.pos = f.pos + Vec3::Z * (width - 0.08);
+        other.vel = f.vel - Vec3::Z * 0.5;
+        f.debris.push(other);
+        let mut w = Workspace::default();
+        w.candidates(&f, CONTROL_DT);
+        w.reset_proxies(&f);
+        assert!(w.simultaneous(&f, &f, 0.));
+        assert!(w.contacts.iter().all(|c| c.ids == [0, 1]));
+        w.resolve(&mut f, CONTROL_DT, true);
+        let gap = f.pos.z - wall;
+        let between = f.debris[0].pos.z - f.pos.z - width;
+        assert!((-1e-8..SLOP).contains(&gap), "{gap} {between}");
+        assert!(between >= -2. * SLOP, "{gap} {between}");
+        // No wall impulse or damage until actual contact.
+        assert!((f.vel.z + f.debris[0].vel.z + 0.5).abs() < 1e-9);
+        assert_eq!(f.impact_damage(), [0]);
     }
 
     #[test]

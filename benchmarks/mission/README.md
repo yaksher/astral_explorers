@@ -317,6 +317,10 @@ Models 127 and 128 give ordinary axial connections the same yield load as their 
 
 Models 129 and 130 let a pod absorb nose-first work and a tank rupture at the end of its stroke. The catalogue checksum changes. Regenerate all five tapes and `contacts.txt` with `mission_replay`. With the new radial seats in 648a7af, both model 127 and model 129 land at tick 1,289,301 and report 52 contact groups. Compared on that same geometry, only the impact pair’s dissipated work changes, by 0.000011 J. All command edges and contact times match.
 
+### Clearance against launch site walls
+
+Models 131 and 132 constrain the shift that resolves a vehicle overlap by the remaining gap to nearby site walls and roofs. Velocity, wear and heat still depend on real contact.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through

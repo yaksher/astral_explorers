@@ -210,6 +210,71 @@ impl Hull {
             .placed(center, |v| basis.world(v))
     }
 
+    // A velocity constraint needs the whole footprint. A translation
+    // limit needs only the separating plane, including small clear gaps.
+    fn site_pairs(
+        &self,
+        (body, pos, time): (Body, Vec3, f64),
+        basis: Basis,
+        center: Vec3,
+        gear: Gear,
+        margin: f64,
+        mut visit: impl FnMut(usize, usize, Basis, Path, Path),
+    ) {
+        let radius = self.radius(center) + margin;
+        let Some(local) = local_position(body, pos, time, radius) else {
+            return;
+        };
+        let mut blocks = SITE.near(local, radius).peekable();
+        if blocks.peek().is_none() {
+            return;
+        }
+        let axes = fixed_basis(basis, time);
+        let (offset, half) = self.enclosure(axes, center);
+        for (id, block) in blocks {
+            if !block.overlaps(local - block.path.center + offset, half, margin) {
+                continue;
+            }
+            for (index, solid) in self.solids().iter().enumerate() {
+                if solid.leg() && gear == Gear::Missing {
+                    continue;
+                }
+                let moving = path(local, self.site_piece(solid, axes, center, gear));
+                if !block.reaches(moving, margin) {
+                    continue;
+                }
+                visit(id, index, axes, block.path, moving);
+            }
+        }
+    }
+
+    pub(in crate::flight) fn wall_limits(
+        &self,
+        arc: Arc,
+        basis: Basis,
+        center: Vec3,
+        gear: Gear,
+        margin: f64,
+        mut limit: impl FnMut(Vec3, f64),
+    ) {
+        self.site_pairs(
+            (arc.body, arc.local.r, arc.time),
+            basis,
+            center,
+            gear,
+            margin,
+            |_, _, axes, wall, moving| {
+                // The existing footprint already constrains every wall
+                // inside the contact skin. Append only the clear ones.
+                if let Some((hit, gap)) = encounter::support(wall, moving, margin)
+                    && gap > contact::SKIN
+                {
+                    limit(basis.world(axes.local(hit.normal)), gap);
+                }
+            },
+        );
+    }
+
     /// A second craft can also load this hull against a building.
     /// Keep all flat-face witnesses for roof landings.
     pub(in crate::flight) fn buildings(
@@ -222,32 +287,18 @@ impl Hull {
         gear: Gear,
     ) -> Vec<BuildingPoint> {
         let mut out = Vec::new();
-        let radius = self.radius(center) + contact::SKIN;
-        let Some(local) = local_position(body, pos, time, radius) else {
-            return out;
-        };
-        let mut blocks = SITE.near(local, radius).peekable();
-        if blocks.peek().is_none() {
-            return out;
-        }
-        let axes = fixed_basis(basis, time);
-        let (offset, half) = self.enclosure(axes, center);
-        for (id, block) in blocks {
-            if !block.overlaps(local - block.path.center + offset, half, contact::SKIN) {
-                continue;
-            }
-            for (index, solid) in self.solids().iter().enumerate() {
-                if solid.leg() && gear == Gear::Missing {
-                    continue;
-                }
-                let moving = path(local, self.site_piece(solid, axes, center, gear));
-                if !block.reaches(moving, contact::SKIN) {
-                    continue;
-                }
-                let Some((hit, _)) = encounter::support(block.path, moving, contact::SKIN) else {
-                    continue;
+        self.site_pairs(
+            (body, pos, time),
+            basis,
+            center,
+            gear,
+            contact::SKIN,
+            |id, index, axes, wall, moving| {
+                let Some((hit, _)) = encounter::support(wall, moving, contact::SKIN) else {
+                    return;
                 };
-                for p in encounter::wall_patch(block.path, moving, hit) {
+                let solid = &self.solids()[index];
+                for p in encounter::wall_patch(wall, moving, hit) {
                     let arm = axes.local(p.arm_b);
                     out.push(BuildingPoint {
                         pair: contact::BuildingPair::new(id, index),
@@ -259,8 +310,8 @@ impl Hull {
                         penetration: p.penetration,
                     });
                 }
-            }
-        }
+            },
+        );
         out
     }
 }
