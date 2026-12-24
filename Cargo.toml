@@ -19,6 +19,7 @@ toml = { version = "1.1.3", default-features = false, features = ["std", "parse"
 
 [target.'cfg(windows)'.dependencies]
 same-file = "1"
+windows-sys = { version = "0.61", features = ["Win32_Security_Cryptography"] }
 
 [build-dependencies]
 cc = "1"

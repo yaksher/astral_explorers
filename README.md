@@ -170,10 +170,10 @@ On the Vernier, hold **L** to translate right, watch **FIRING** and check the ta
 
 ## Fly together on a LAN
 
-Use the same build and stock part definitions on all Macs on a trusted local network. If any ship uses [imported parts](#import-ksp-parts-locally), every pilot needs the same imported catalogue. Everyone builds a ship in their own assembly bay. For an easy first meeting, choose **Jets** on each Mac, then use **Orbit** in the LAN panel. The ships start 80 m apart in formation. Press **V** to change camera and **5** to cycle the target for relative speed, steering and map forecasts.
+Use the same build and stock part definitions on all computers on a trusted local network. If any ship uses [imported parts](#import-ksp-parts-locally), every pilot needs the same imported catalogue. Everyone builds a ship in their own assembly bay. For an easy first meeting, choose **Jets** in each assembly bay, then use **Orbit** in the LAN panel. The ships start 80 m apart in formation. Press **V** to change camera and **5** to cycle the target for relative speed, steering and map forecasts.
 
-1. On one Mac, click **LAN** in the upper left or press **/**. Select **Host**. Check that the suggested IPv4 address belongs to the shared network. Use **Clear** to type a different address. Choose **Vale Pad** or **Orbit** for your ship and press **Enter**.
-2. Share the address from **Esc → Flight menu**. Each other pilot opens **LAN**, selects **Join**, types that address, chooses a start for their own design and presses **Enter**. Allow local network access if macOS asks. The host listens on TCP port **47655**. Use **127.0.0.1** only for separate instances on one Mac.
+1. On the host computer, click **LAN** in the upper left or press **/**. Select **Host**. Check that the suggested IPv4 address belongs to the shared network. An untouched suggestion refreshes when you reopen this panel. Use **Clear** to type a different address. Choose **Vale Pad** or **Orbit** for your ship and press **Enter**.
+2. Share the address from **Esc → Flight menu**. Each other pilot opens **LAN**, selects **Join**, types that address (or uses Ctrl+V to paste the complete IPv4 address on Linux or Windows), chooses a start for their own design and presses **Enter**. Allow local network access if macOS asks. The host listens on TCP port **47655**. Use **127.0.0.1** only for separate instances on the same computer.
 3. The host is **P1**. Each guest flies a separate vehicle. From the pad, launch with **Space** when ready. Orbit starts at 100 km with the first staging row already fired. Use **M** for your private map. All ships and released stages share one clock and can collide.
 
 | Control | Shared clock |
@@ -187,9 +187,9 @@ The slowest ship’s physical limit applies to everyone. Only a moving flight in
 
 **Return to Space Center** releases your controls and keeps the connection open. The shared clock keeps running. Use the pad or choose **Launch** or **Orbit** in the VAB to add a ship in the same session. Use tracking to fly an earlier ship or delete one you own. Each station keeps one ship for reconnection. Only the host can delete or cull shared debris. The four-player limit counts stations, independently of the number of ships.
 
-**Leave flight** disconnects a guest and returns to the space center. Rejoin the same address in the same app to reclaim your ship. The host keeps it in the world with its controls neutralized. **End hosted flight** closes the session for everyone. Flight saves, terrain tests and pilot programs are available in solo play.
+**Leave flight** disconnects a guest and returns to the space center. Rejoin the same address in the same app to reclaim your ship. The app remembers tickets for the eight most recently attempted host addresses until it closes. The host keeps it in the world with its controls neutralized. **End hosted flight** closes the session for everyone. Flight saves, terrain tests and pilot programs are available in solo play.
 
-The [LAN experiment](design/multiplayer.md) uses unencrypted connections and in-memory replay. Keep it on a trusted network. Joining takes longer as the flight grows, and the session ends if its event log reaches 16 MiB. The LAN world lasts for the hosted session. It stays separate from each Mac’s solo world.
+The [LAN experiment](design/multiplayer.md) uses unencrypted connections and in-memory replay. Keep it on a trusted network. Joining takes longer as the flight grows, and the session ends if its event log reaches 16 MiB. The LAN world lasts for the hosted session. It stays separate from each pilot’s solo world.
 
 ## Fly a rendezvous
 

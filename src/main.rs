@@ -748,6 +748,9 @@ fn main() -> Result<(), &'static str> {
                     let dir = std::path::Path::new(&dir);
                     Mission::protect_slots(dir, &path)?;
                     game.mission().publish_capture(dir)?;
+                    // The slot may not have existed before publication.
+                    // Recheck actual file identity before rendering.
+                    Mission::protect_slots(dir, &path)?;
                 }
                 if replay || menu {
                     game.mission().capture_menu(menu);

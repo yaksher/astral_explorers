@@ -150,7 +150,7 @@ pub(super) fn load(
     mut progress: impl FnMut(u32, u32) -> bool,
 ) -> io::Result<(u64, Arc<Session>, Display)> {
     let (generation, bytes) =
-        CheckpointStore::open(dir)?.restore(LIMIT, |bytes| Ok(bytes.to_vec()))?;
+        CheckpointStore::open_existing(dir)?.restore(LIMIT, |bytes| Ok(bytes.to_vec()))?;
     let Saved {
         tape,
         expected,

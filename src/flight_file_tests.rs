@@ -241,6 +241,22 @@ fn t09_save_follows_suspension_and_carries_terrain_debris_and_the_next_input() {
 }
 
 #[test]
+fn t09_capture_reports_missing_busy_and_damaged_saves() {
+    store("capture-errors", |parent| {
+        let dir = parent.join("missing");
+        let load_error = || Mission::capture_saved(&dir).err().unwrap();
+        assert_eq!(load_error(), "No saved flight found");
+        assert!(!dir.exists());
+
+        let lock = CheckpointStore::open(&dir).unwrap();
+        assert_eq!(load_error(), "Save in use by another session");
+        drop(lock);
+        fs::write(dir.join("1.kms"), b"KMS").unwrap();
+        assert_eq!(load_error(), "Damaged or incompatible flight save");
+    });
+}
+
+#[test]
 fn t09_flight_cancel_errors_cache_keys_and_torn_generation() {
     store("failure", |dir| {
         let mut m = Mission::depart(&Editor::default(), Departure::Pad, true).unwrap();

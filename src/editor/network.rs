@@ -1,10 +1,11 @@
-//! The assembly bay owns the design and the reconnect ticket. Entering
+//! The assembly bay owns the design and reconnect tickets. Entering
 //! this panel does not open a socket or modify the undo history.
 use super::*;
 use astral_explorers::{flight::Site, pilot::multiplayer::lan::Ticket};
 use std::net::{Ipv4Addr, SocketAddr};
 
 const PORT: u16 = 47655;
+const RECENT_HOSTS: usize = 8;
 
 pub(super) fn button() -> Rect {
     rect(155., 32., 84., 25.)
@@ -23,8 +24,10 @@ pub(super) struct Setup {
     join: bool,
     orbit: bool,
     local: String,
+    local_auto: bool,
     remote: String,
-    ticket: Option<(SocketAddr, Ticket)>,
+    // Least recently used first. In-memory only, keyed by the exact endpoint.
+    tickets: Vec<(SocketAddr, Ticket)>,
     error: Option<&'static str>,
 }
 
@@ -32,8 +35,17 @@ impl Setup {
     pub fn show(&mut self) {
         self.open = true;
         self.error = None;
-        if self.local.is_empty() {
-            self.local = crate::platform::lan_address().to_string();
+        self.refresh_suggestion(crate::platform::lan_address);
+    }
+
+    fn refresh_suggestion(&mut self, detect: impl FnOnce() -> Ipv4Addr) {
+        // The last automatically suggested address may have disappeared
+        // since the user last opened this panel (e.g. after changing Wi-Fi).
+        // Preserve a manually entered address, and never change the guest
+        // target or any cached ticket.
+        if self.local.is_empty() || self.local_auto {
+            self.local = detect().to_string();
+            self.local_auto = true;
         }
     }
 
@@ -47,11 +59,17 @@ impl Setup {
         }
         let address = SocketAddr::from((ip, PORT));
         let guest = if self.join {
-            if self.ticket.is_none_or(|(addr, _)| addr != address) {
-                let ticket = Ticket::new().map_err(|_| "Could not create a reconnect ticket")?;
-                self.ticket = Some((address, ticket));
-            }
-            self.ticket.map(|(_, t)| t)
+            let ticket = if let Some(index) = self.tickets.iter().position(|(a, _)| *a == address) {
+                self.tickets.remove(index).1
+            } else {
+                let new = Ticket::new().map_err(|_| "Could not create a reconnect ticket")?;
+                if self.tickets.len() == RECENT_HOSTS {
+                    self.tickets.remove(0);
+                }
+                new
+            };
+            self.tickets.push((address, ticket));
+            Some(ticket)
         } else {
             None
         };
@@ -122,7 +140,7 @@ impl Editor {
             if setup.join {
                 "HOST IPv4 ADDRESS"
             } else {
-                "THIS MAC'S IPv4 ADDRESS"
+                "LOCAL IPv4 ADDRESS"
             },
         );
         g.right(
@@ -142,15 +160,39 @@ impl Editor {
             false,
         ) {
             address.clear();
+            if !setup.join {
+                setup.local_auto = false;
+            }
             setup.error = None;
         }
         for &k in &g.i.address_edits {
+            if !setup.join && matches!(k, 1 | 2 | 8 | 127 | b'0'..=b'9' | b'.') {
+                setup.local_auto = false;
+            }
             match k {
                 0 => break,
+                1 => address.clear(),
+                2 => {
+                    address.clear();
+                    setup.error = Some("Enter a complete IPv4 address");
+                    break;
+                }
                 8 | 127 => {
                     address.pop();
                 }
                 b'0'..=b'9' | b'.' if address.len() < 15 => address.push(k as char),
+                b'0'..=b'9' | b'.' => {
+                    // SDL emits whole text events; a partial address can
+                    // otherwise silently refer to a different computer.
+                    #[cfg(not(metal_host))]
+                    {
+                        address.clear();
+                        setup.error = Some("Enter a complete IPv4 address");
+                        break;
+                    }
+                    #[cfg(metal_host)]
+                    continue;
+                }
                 _ => continue,
             }
             setup.error = None;
@@ -170,7 +212,7 @@ impl Editor {
         let hint = if setup.join {
             "Use the address on the host's flight menu."
         } else if address.starts_with("127.") {
-            "Loopback only. Use a LAN address for other Macs."
+            "Loopback only. Use a LAN address for other pilots."
         } else {
             "Share this address with the other pilots."
         };
@@ -271,7 +313,185 @@ fn t10_lan_setup_preserves_the_edited_stack_and_reconnect_ticket() {
     press(b'/', &[]);
     press(8, &[8]);
     assert!(press(13, &[]).is_none());
+    press(b'P', b"8");
+    let Some(Destination::Network(other_host)) = press(13, &[]) else {
+        panic!("expected a connection for a different host")
+    };
+    assert_eq!(other_host.address, SocketAddr::from(([127, 0, 0, 8], PORT)));
+    assert!(other_host.guest.is_some() && other_host.guest != first.guest);
+    // A second connection attempt need not succeed. Returning to the
+    // original address still uses the ticket that reclaimed its station.
+    press(b'/', &[]);
+    press(b'P', b"\x089");
+    let Some(Destination::Network(back)) = press(13, &[]) else {
+        panic!("expected to rejoin the first host")
+    };
+    assert_eq!(back.address, first.address);
+    assert!(back.guest == first.guest);
+    press(b'/', &[]);
     press(27, &[]);
     assert!(!e.network.open);
     assert_eq!(e.craft.encode(), original);
+}
+
+#[test]
+fn t10_lan_ticket_cache_is_bounded_and_refreshes_the_used_host() {
+    let mut setup = Setup {
+        join: true,
+        ..Setup::default()
+    };
+    let mut connect = |n: usize| {
+        setup.remote = format!("127.0.0.{n}");
+        setup.connection().unwrap().guest.unwrap()
+    };
+    let first = connect(1);
+    let second = connect(2);
+    for n in 3..=RECENT_HOSTS {
+        connect(n);
+    }
+    assert!(connect(1) == first);
+    connect(RECENT_HOSTS + 1);
+    assert!(connect(1) == first);
+    assert!(connect(2) != second);
+    assert_eq!(setup.tickets.len(), RECENT_HOSTS);
+
+    // Hosting is not a guest connection and cannot change cached tickets.
+    setup.join = false;
+    setup.local = "127.0.0.1".into();
+    let before = setup.tickets.clone();
+    assert!(setup.connection().unwrap().guest.is_none());
+    assert!(setup.tickets == before);
+}
+
+#[test]
+#[ignore = "opens a loopback TCP socket"]
+fn t10_lan_rejoin_after_trying_another_address() {
+    use astral_explorers::pilot::multiplayer::lan::{Guest, Host};
+    use std::time::{Duration, Instant};
+
+    let craft = Craft::default();
+    // Use an ephemeral port for this test so the desktop game and other
+    // test processes can keep using the normal LAN port.
+    let mut host = Host::bind("127.0.0.1:0".parse().unwrap(), &craft, Site::Orbit).unwrap();
+    let addr = host.address().unwrap();
+    let mut setup = Setup {
+        join: true,
+        orbit: true,
+        remote: "127.0.0.1".into(),
+        ..Setup::default()
+    };
+    let join = |ticket| Guest::connect(addr, ticket, &craft, Site::Orbit).unwrap();
+    let pump = |host: &mut Host, guest: &mut Guest| {
+        let start = Instant::now();
+        loop {
+            let now = Instant::now();
+            host.poll(now).unwrap();
+            guest.poll(now).unwrap();
+            if let Some((game, pilot)) = guest.current() {
+                assert_eq!(pilot, 1);
+                assert_eq!(game.world().ships().count(), 2);
+                break;
+            }
+            assert!(start.elapsed() < Duration::from_secs(5));
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    };
+    let first = setup.connection().unwrap();
+    let mut guest = join(first.guest.unwrap());
+    pump(&mut host, &mut guest);
+    drop(guest);
+    // Process the disconnection before reconnecting, as the host would
+    // during the wait for the guest to issue another Join.
+    for _ in 0..10 {
+        host.poll(Instant::now()).unwrap();
+    }
+    setup.remote = "127.0.0.2".into();
+    assert!(setup.connection().unwrap().guest != first.guest);
+    setup.remote = "127.0.0.1".into();
+    let mut guest = join(setup.connection().unwrap().guest.unwrap());
+    pump(&mut host, &mut guest);
+    assert_eq!(host.session().world().ships().count(), 2);
+}
+
+#[test]
+fn t10_lan_paste_replaces_field_and_rejects_bad_addresses() {
+    use crate::platform::{Frame, test_input};
+    let mut editor = Editor::default();
+    let mut press = |key: u8, edits: &[u8]| {
+        let mut input = test_input();
+        input.hits[key as usize] = 1;
+        input.address_edits[..edits.len()].copy_from_slice(edits);
+        editor.draw(&mut Canvas::new(&mut Frame::default(), &input), 0.)
+    };
+    press(b'/', &[]);
+    press(b'J', b"127.0.0.1");
+    assert!(press(13, b"\x02").is_none()); // rejected clipboard data
+    assert!(press(13, b"\x01255.255.255.255").is_none());
+    assert!(press(13, b"\x01127.0.0.999").is_none());
+    assert!(press(13, b"\x01127.0.0.").is_none());
+    let Some(Destination::Network(c)) = press(13, b"\x01192.168.100.123") else {
+        panic!("expected a valid complete pasted address");
+    };
+    assert_eq!(c.address, SocketAddr::from(([192, 168, 100, 123], PORT)));
+}
+
+#[test]
+fn t10_lan_host_suggestion_refresh_preserves_manual_addresses_and_guest_tickets() {
+    let mut setup = Setup {
+        join: true,
+        remote: "127.0.0.9".into(),
+        ..Setup::default()
+    };
+    let first = setup.connection().unwrap();
+    let original = Ipv4Addr::new(192, 168, 1, 10);
+    let moved = Ipv4Addr::new(10, 10, 0, 12);
+    setup.refresh_suggestion(|| original);
+    assert_eq!(setup.local, original.to_string());
+    setup.refresh_suggestion(|| moved);
+    assert_eq!(setup.local, moved.to_string());
+    // The old interface has vanished and no private interface remains.
+    setup.refresh_suggestion(|| Ipv4Addr::LOCALHOST);
+    assert_eq!(setup.local, Ipv4Addr::LOCALHOST.to_string());
+    // Reopening after joining another network detects its new address.
+    setup.refresh_suggestion(|| moved);
+
+    setup.join = false;
+    assert_eq!(
+        setup.connection().unwrap().address,
+        SocketAddr::from((moved, PORT))
+    );
+    setup.local = "127.0.0.1".into();
+    setup.local_auto = false;
+    setup.refresh_suggestion(|| panic!("manual address should not be replaced"));
+    assert_eq!(
+        setup.connection().unwrap().address,
+        SocketAddr::from(([127, 0, 0, 1], PORT))
+    );
+
+    setup.local.clear();
+    setup.refresh_suggestion(|| original);
+    assert_eq!(setup.local, original.to_string());
+    setup.join = true;
+    let again = setup.connection().unwrap();
+    assert_eq!(again.address, first.address);
+    assert!(again.guest == first.guest);
+}
+
+#[test]
+fn t10_lan_editing_the_suggested_host_disables_auto_refresh() {
+    use crate::platform::{Frame, test_input};
+    let mut editor = Editor::default();
+    editor.network.open = true;
+    let address = Ipv4Addr::new(192, 168, 1, 1);
+    editor.network.refresh_suggestion(|| address);
+    // Even editing the field back to its original value is an explicit
+    // selection now, as opposed to leaving the automatic value alone.
+    let mut input = test_input();
+    input.address_edits[..2].copy_from_slice(b"\x081");
+    editor.draw(&mut Canvas::new(&mut Frame::default(), &input), 0.);
+    assert_eq!(editor.network.local, address.to_string());
+    assert!(!editor.network.local_auto);
+    editor
+        .network
+        .refresh_suggestion(|| panic!("manual host selection must persist"));
 }

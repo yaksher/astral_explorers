@@ -12,6 +12,7 @@
 #include <math.h>
 #include <limits.h>
 #include "bridge.h"
+#include "address_input.h"
 #include "shader_bytes.h"
 
 #ifdef _WIN32
@@ -593,6 +594,11 @@ static void append(uint8_t *dst,size_t cap,const char *s,size_t n){
     size_t used=0;while(used<cap&&dst[used])used++;
     if(n<=cap-used)memcpy(dst+used,s,n);
 }
+static void address_paste(Input *in){
+    char *text=SDL_GetClipboardText();
+    address_replace(in,text);
+    SDL_free(text);
+}
 static void edit(Input *in,unsigned k){uint8_t c=(uint8_t)k;append(in->textEdits,sizeof(in->textEdits),(char*)&c,1);}
 static void reset_edges(Input *in){
     memset(in->hits,0,sizeof(in->hits));memset(in->textEdits,0,sizeof(in->textEdits));memset(in->addressEdits,0,sizeof(in->addressEdits));
@@ -618,7 +624,8 @@ static bool window_loop(Renderer *r,void *ctx,Callback cb,Surface *s){
                             in.hits[k]=1;
                             if(k=='.')in.hits[134]=(e.key.mod&SDL_KMOD_ALT)!=0;
                             if(k==9)in.hits[136]=(e.key.mod&SDL_KMOD_SHIFT)!=0;
-                            if((k>='0'&&k<='9')||k=='.'||k==8||k==127){uint8_t c=k;append(in.addressEdits,sizeof(in.addressEdits),(char*)&c,1);}
+                            if(!(e.key.mod&(SDL_KMOD_CTRL|SDL_KMOD_GUI))&&(k==8||k==127)){uint8_t c=k;append(in.addressEdits,sizeof(in.addressEdits),(char*)&c,1);}
+                            if((e.key.mod&(SDL_KMOD_CTRL|SDL_KMOD_GUI))&&k=='V')address_paste(&in);
                         }
                         if((e.key.mod&(SDL_KMOD_CTRL|SDL_KMOD_GUI))&&k=='A')edit(&in,1);
                         else if(!(e.key.mod&(SDL_KMOD_CTRL|SDL_KMOD_GUI))){
@@ -628,7 +635,9 @@ static bool window_loop(Renderer *r,void *ctx,Callback cb,Surface *s){
                     if(k)in.keys[k]=down;
                     in.keys[132]=(e.key.mod&SDL_KMOD_SHIFT)!=0;in.keys[133]=(e.key.mod&SDL_KMOD_CTRL)!=0;
                     break;}
-                case SDL_EVENT_TEXT_INPUT:append(in.textEdits,sizeof(in.textEdits),e.text.text,strlen(e.text.text));break;
+                case SDL_EVENT_TEXT_INPUT:
+                    append(in.textEdits,sizeof(in.textEdits),e.text.text,strlen(e.text.text));
+                    address_text(&in,e.text.text);break;
                 case SDL_EVENT_MOUSE_BUTTON_DOWN:case SDL_EVENT_MOUSE_BUTTON_UP:{
                     bool down=e.type==SDL_EVENT_MOUSE_BUTTON_DOWN;
                     if(down){in.x=e.button.x;in.y=e.button.y;}

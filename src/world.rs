@@ -44,7 +44,7 @@ fn publish(dir: &Path, session: Parked) -> io::Result<Parked> {
     Ok(session)
 }
 fn load(dir: &Path, progress: crate::checkpoint_jobs::Progress) -> io::Result<Parked> {
-    let tape = match CheckpointStore::open(dir)?.restore(LIMIT, decode) {
+    let tape = match CheckpointStore::open_existing(dir).and_then(|s| s.restore(LIMIT, decode)) {
         Ok((_, Some(tape))) => tape,
         Ok((_, None)) => return Ok(None),
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),

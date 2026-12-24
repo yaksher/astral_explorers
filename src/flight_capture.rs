@@ -57,7 +57,12 @@ impl Mission {
 
     pub(crate) fn capture_saved(dir: &Path) -> Result<Self, &'static str> {
         let (generation, saved, view) =
-            save::load(dir, None, |_, _| true).map_err(|_| "Cannot restore flight")?;
+            save::load(dir, None, |_, _| true).map_err(|e| match e.kind() {
+                io::ErrorKind::NotFound => "No saved flight found",
+                io::ErrorKind::WouldBlock => "Save in use by another session",
+                io::ErrorKind::InvalidData => "Damaged or incompatible flight save",
+                _ => "Cannot restore flight",
+            })?;
         let mut m = Self::restored(saved, view, false).map_err(|_| "Cannot display flight")?;
         m.files.notice = Notice::Loaded(generation);
         Ok(m)
