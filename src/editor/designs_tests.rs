@@ -1,5 +1,5 @@
 use super::*;
-use crate::platform::{Frame, Input, SHIFT, test_input};
+use crate::platform::{CONTROL, Frame, Input, SHIFT, test_input};
 
 fn draw(e: &mut Editor, input: Input) -> Frame {
     let mut frame = Frame::default();
@@ -165,5 +165,231 @@ fn the_browser_reaches_saved_craft_beyond_the_first_page() {
         click(e, "Load");
         assert_eq!(e.title.text, "Test 21");
         assert!(e.craft.is_empty());
+    });
+}
+
+#[test]
+fn catalogue_find_filters_clickable_parts_without_editing_a_design() {
+    use astral_explorers::craft::stock::Capsule;
+    for mut e in [Editor::default(), Editor::plane_bench()] {
+        let original = e.craft.clone();
+        let title = e.title.text.clone();
+        e.capture_category("Electrical").unwrap();
+        click(&mut e, "Find");
+        enter(&mut e, "sTeR Po");
+        let frame = draw(&mut e, test_input());
+        assert!(frame.texts.iter().any(|t| t.text == "All parts"));
+        assert!(frame.texts.iter().any(|t| t.text == "01"));
+        assert!(frame.texts.iter().any(|t| t.text == "Aster"));
+        assert!(frame.texts.iter().all(|t| t.text != "T-22"));
+        click(&mut e, "Aster");
+        assert!(matches!(e.grip.as_ref().map(|g| g.source), Some(Source::New(p)) if p == Capsule));
+        click(&mut e, "Find *");
+        assert!(e.grip.is_some() && e.dialog.is_none());
+        hit(&mut e, 27);
+        click(&mut e, "Find *");
+        enter(&mut e, "not-a-stock-part");
+        assert!(
+            draw(&mut e, test_input())
+                .texts
+                .iter()
+                .any(|t| t.text == "No matching parts")
+        );
+        click(&mut e, "Find *");
+        hit(&mut e, 27);
+        assert_eq!(e.part_query, "not-a-stock-part");
+        click(&mut e, "Find *");
+        click(&mut e, "Clear");
+        assert!(
+            draw(&mut e, test_input())
+                .texts
+                .iter()
+                .any(|t| t.text == "T-22")
+        );
+        assert_eq!(e.title.text, title);
+        assert_eq!(e.craft, original);
+        assert!(e.undo.is_empty());
+    }
+}
+
+#[test]
+fn cancelling_rename_restores_the_exact_browse_page_and_selection() {
+    in_library("rename-cancel", |e| {
+        let original = e.craft.clone();
+        for i in 10..24 {
+            e.library
+                .save(&format!("Test {i}"), &Craft::empty(), false)
+                .unwrap();
+        }
+        click(e, "Load");
+        draw(
+            e,
+            Input {
+                mx: 670.,
+                my: 425.,
+                scroll: -4.,
+                ..test_input()
+            },
+        );
+        click(e, "Test 18");
+        let before = draw(e, test_input());
+        let rows = |f: &Frame| {
+            f.texts
+                .iter()
+                .filter(|t| t.text.starts_with("Test ") || t.text == "9 / 14")
+                .map(|t| (t.text.clone(), t.color, t.y))
+                .collect::<Vec<_>>()
+        };
+        assert!(before.texts.iter().any(|t| t.text == "9 / 14"));
+        for escape in [true, false] {
+            click(e, "Rename");
+            let mut input = test_input();
+            input.text_edits[0..4].copy_from_slice(b"oops");
+            draw(e, input);
+            if escape {
+                hit(e, 27);
+            } else {
+                click(e, "Cancel");
+            }
+            assert_eq!(rows(&draw(e, test_input())), rows(&before));
+            assert_eq!(e.library.names().unwrap().len(), 14);
+            assert_eq!(e.craft, original);
+        }
+        hit(e, 13);
+        assert_eq!(e.title.text, "Test 18");
+        assert!(e.craft.is_empty());
+    });
+}
+
+#[test]
+fn browser_modifier_arrows_move_pages_and_endpoints() {
+    in_library("browse-keys", |e| {
+        for i in 10..33 {
+            e.library
+                .save(&format!("Test {i}"), &Craft::empty(), false)
+                .unwrap();
+        }
+        click(e, "Load");
+        click(e, "Test 12");
+        let key = |e: &mut Editor, arrow, modifier| {
+            let mut input = test_input();
+            input.hits[arrow] = 1;
+            input.keys[modifier] = 1;
+            draw(e, input)
+        };
+        let check = |f: &Frame, first: usize, last: usize, selected: usize| {
+            let expected = (first..=last)
+                .map(|n| format!("Test {n}"))
+                .collect::<Vec<_>>();
+            let visible = f
+                .texts
+                .iter()
+                .filter(|t| t.text.starts_with("Test "))
+                .collect::<Vec<_>>();
+            assert_eq!(
+                visible.iter().map(|t| t.text.clone()).collect::<Vec<_>>(),
+                expected
+            );
+            assert_eq!(
+                visible
+                    .iter()
+                    .filter(|t| t.color == MINT)
+                    .map(|t| t.text.clone())
+                    .collect::<Vec<_>>(),
+                [format!("Test {selected}")]
+            );
+        };
+        check(&key(e, DOWN, SHIFT), 18, 25, 20);
+        check(&key(e, DOWN, SHIFT), 25, 32, 28);
+        check(&key(e, DOWN, SHIFT), 25, 32, 32);
+        check(&key(e, UP, SHIFT), 17, 24, 24);
+        check(&key(e, RIGHT, SHIFT), 25, 32, 32);
+        check(&key(e, LEFT, SHIFT), 10, 17, 10);
+        hit(e, DOWN);
+        hit(e, 13);
+        assert_eq!(e.title.text, "Test 11");
+        assert!(e.craft.is_empty());
+    });
+}
+
+#[test]
+fn catalogue_find_keyboard_shortcut_is_separate_from_snap_and_held_parts() {
+    for mut e in [Editor::default(), Editor::plane_bench()] {
+        let original = e.craft.clone();
+        let snap = e.tools.snap;
+        let mut input = test_input();
+        input.hits[b'F' as usize] = 1;
+        input.keys[CONTROL] = 1;
+        let frame = draw(&mut e, input.clone());
+        assert!(frame.texts.iter().any(|t| t.text == "Find parts"));
+        assert_eq!(e.tools.snap, snap);
+        enter(&mut e, "tank");
+        assert_eq!(e.part_query, "tank");
+        assert_eq!(e.craft, original);
+        hit(&mut e, b'F' as usize);
+        assert_eq!(e.tools.snap, !snap);
+        click(&mut e, "T-22");
+        assert!(e.grip.is_some());
+        draw(&mut e, input.clone());
+        assert!(e.grip.is_some() && e.dialog.is_none());
+        assert_eq!(e.tools.snap, !snap);
+        hit(&mut e, 27);
+        // The modifier may have been released between the key events and the
+        // frame; its down edge still distinguishes the shortcut.
+        input.keys[CONTROL] = 0;
+        input.hits[CONTROL] = 1;
+        draw(&mut e, input);
+        assert!(matches!(e.dialog, Some(Dialog::Edit(_))));
+        hit(&mut e, 27);
+        assert_eq!(e.part_query, "tank");
+        assert_eq!(e.craft, original);
+        assert!(e.undo.is_empty());
+    }
+}
+
+#[test]
+fn double_click_loads_only_the_clicked_saved_craft_row() {
+    in_library("double-load", |e| {
+        let original = e.craft.clone();
+        for i in 10..22 {
+            e.library
+                .save(&format!("Test {i}"), &Craft::empty(), false)
+                .unwrap();
+        }
+        click(e, "Load");
+        let twice = |x, y| {
+            let mut input = Input {
+                mx: x,
+                my: y,
+                pressed: true,
+                ..test_input()
+            };
+            input.hits[DOUBLE_CLICK] = 1;
+            input
+        };
+        // Double-clicking the scrollbar is scrolling, never loading.
+        draw(e, twice(923., 506.));
+        assert!(matches!(e.dialog, Some(Dialog::Browse(_))));
+        assert_eq!(e.craft, original);
+        // The list's narrow left margin is not a craft row.
+        draw(e, twice(411., 320.));
+        assert!(matches!(e.dialog, Some(Dialog::Browse(_))));
+        assert_eq!(e.craft, original);
+        click(e, "Test 16");
+        assert!(matches!(e.dialog, Some(Dialog::Browse(_))));
+        // A stale double-click edge without a pointer press cannot load.
+        let mut input = twice(0., 0.);
+        input.pressed = false;
+        draw(e, input);
+        assert_eq!(e.craft, original);
+        let frame = draw(e, test_input());
+        let row = frame.texts.iter().find(|t| t.text == "Test 19").unwrap();
+        draw(e, twice(row.x + 2., row.y + 4.));
+        assert!(e.dialog.is_none());
+        assert_eq!(e.title.text, "Test 19");
+        assert!(e.craft.is_empty());
+        e.history(true);
+        assert_eq!(e.craft, original);
+        assert_eq!(e.title.text, "Kestrel");
     });
 }

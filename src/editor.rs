@@ -59,6 +59,11 @@ fn toolbar_color(g: &mut Canvas, r: Rect, enabled: bool) -> Color {
     }
 }
 
+fn find_shortcut(g: &Canvas) -> bool {
+    g.hit(b'F')
+        && (g.i.keys[crate::platform::CONTROL] != 0 || g.i.hits[crate::platform::CONTROL] != 0)
+}
+
 fn control(g: &Canvas) -> bool {
     if g.i.pressed {
         g.i.press_control
@@ -136,6 +141,7 @@ pub struct Editor {
     handle: Option<gizmo::Drag>,
     copy: usize,
     category: catalogue::Category,
+    part_query: String,
     catalogue_scroll: catalogue::Scroll,
     estimates: stages::Estimates,
     stage_scroll: usize,
@@ -185,6 +191,7 @@ impl Editor {
             handle: None,
             copy: 0,
             category: catalogue::Category::All,
+            part_query: String::new(),
             catalogue_scroll: catalogue::Scroll::default(),
             estimates,
             stage_scroll: 0,
@@ -264,6 +271,7 @@ impl Editor {
     pub(crate) fn replace(&mut self, c: Craft) {
         self.orbit = spatial::Orbit::assembly(self.is_hangar());
         self.category = catalogue::Category::All;
+        self.part_query.clear();
         self.catalogue_scroll = catalogue::Scroll::default();
         let report = c.check();
         let view = BayView::assembly(report.size);
@@ -1231,6 +1239,16 @@ impl Editor {
         }
         if let Some(page) = self.orbit_page {
             return self.draw_orbits(g, time, page);
+        }
+        if find_shortcut(g)
+            && ready
+            && !g.i.down
+            && !g.i.pressed
+            && !self.part_window.is_some_and(config::Window::dragging)
+        {
+            self.find_parts();
+            self.draw_dialog(g, time);
+            return None;
         }
         if ready && self.part_window.is_none() && (g.hit(b'/') || g.clicked(network::button())) {
             if self.connected {

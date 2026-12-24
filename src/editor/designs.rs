@@ -1,7 +1,7 @@
 //! VAB titles are filenames. Changing a design's title in the bay never
 //! moves a file. Only an explicit rename in the load list does that.
 use super::*;
-use crate::platform::{DOWN, UP, measure};
+use crate::platform::{DOUBLE_CLICK, DOWN, LEFT, RIGHT, SHIFT, UP, measure};
 use files::SaveError;
 
 #[derive(Clone)]
@@ -33,9 +33,10 @@ pub(super) enum Dialog {
 }
 
 enum Purpose {
+    FindParts,
     Title,
     SaveAs,
-    Rename(String),
+    Rename(List),
 }
 
 pub(super) struct Field {
@@ -62,6 +63,13 @@ impl Editor {
             self.title.text = name.into();
         }
         self.title.saved = saved;
+    }
+
+    pub(super) fn find_parts(&mut self) {
+        self.dialog = Some(Dialog::Edit(Field::new(
+            Purpose::FindParts,
+            &self.part_query,
+        )));
     }
 
     pub(super) fn edit_title(&mut self, save_as: bool) {
@@ -134,6 +142,12 @@ impl Editor {
         Ok(())
     }
 
+    fn cancel_field(&mut self, f: Field) {
+        if let Purpose::Rename(list) = f.purpose {
+            self.dialog = Some(Dialog::Browse(list));
+        }
+    }
+
     pub(super) fn draw_dialog(&mut self, g: &mut Canvas, time: f32) {
         let bay = rect(0., TOP, g.w, g.h - TOP - FOOT);
         g.scene(0, bay, time);
@@ -141,18 +155,37 @@ impl Editor {
             .draw_assembly(g, bay, &self.orbit, &self.craft, &self.report);
         g.fill(bay, 0x02080e90);
         rails(g);
-        g.txt(26., 20., 17., WHITE, BOLD, "VEHICLE ASSEMBLY");
+        g.txt(
+            26.,
+            20.,
+            17.,
+            WHITE,
+            BOLD,
+            if self.is_hangar() {
+                "PLANE HANGAR"
+            } else {
+                "VEHICLE ASSEMBLY"
+            },
+        );
         g.right(g.w - 26., 22., 14., STEEL, BOLD, &self.title.text);
         g.center(g.w * 0.5, g.h - 30., 12., STEEL, MONO, "ESC   Cancel");
         // Dispatch before the bay shortcuts. A click or Enter used to finish
         // editing must never also pick a part, stage, or launch the craft.
         let dialog = self.dialog.take().unwrap();
         if g.hit(27) {
+            if let Dialog::Edit(f) = dialog {
+                self.cancel_field(f);
+            }
             return;
         }
         match dialog {
             Dialog::Edit(mut f) => {
                 let (heading, action, hint) = match f.purpose {
+                    Purpose::FindParts => (
+                        "Find parts",
+                        "Find",
+                        "Search all categories by full or short part name.",
+                    ),
                     Purpose::Title => (
                         "Craft name",
                         "Apply",
@@ -173,7 +206,13 @@ impl Editor {
                 let input = rect(r.x + 20., r.y + 66., r.w - 40., 44.);
                 f.input(g, input);
                 let name = f.text.trim();
-                let error = f.error.or_else(|| files::validate(name).err());
+                let error = f.error.or_else(|| {
+                    if matches!(f.purpose, Purpose::FindParts) {
+                        None
+                    } else {
+                        files::validate(name).err()
+                    }
+                });
                 g.txt(
                     input.x,
                     input.bottom() + 10.,
@@ -183,22 +222,31 @@ impl Editor {
                     error.unwrap_or(hint),
                 );
                 if key(g, button(r, 1), "Cancel", false) {
-                    if matches!(f.purpose, Purpose::Rename(_)) {
-                        self.browse();
-                    }
+                    self.cancel_field(f);
+                    return;
+                }
+                if matches!(f.purpose, Purpose::FindParts) && key(g, button(r, 2), "Clear", false) {
+                    self.filter_parts("").expect("empty search");
                     return;
                 }
                 let accept = key(g, button(r, 0), action, error.is_none());
                 if (accept || g.hit(13)) && error.is_none() {
                     match &f.purpose {
+                        Purpose::FindParts => {
+                            if let Err(reason) = self.filter_parts(name) {
+                                f.error = Some(reason);
+                                self.dialog = Some(Dialog::Edit(f));
+                            }
+                        }
                         Purpose::Title => {
                             if name != self.title.text {
                                 self.set_title(name, false);
                             }
                         }
                         Purpose::SaveAs => self.write_design(name, false),
-                        Purpose::Rename(old) => {
-                            if let Err(reason) = self.rename_file(old, name) {
+                        Purpose::Rename(list) => {
+                            if let Err(reason) = self.rename_file(&list.names[list.selected], name)
+                            {
                                 f.error = Some(reason);
                                 self.dialog = Some(Dialog::Edit(f));
                             }
@@ -229,19 +277,17 @@ impl Editor {
             }
             Dialog::Browse(mut list) => {
                 let r = window(g, "Load craft", 506.);
-                list.draw(g, r);
+                let double_click = list.draw(g, r);
                 if key(g, button(r, 2), "Cancel", false) {
                     return;
                 }
                 if let Some(name) = list.names.get(list.selected) {
                     if key(g, button(r, 1), "Rename", false) {
-                        self.dialog = Some(Dialog::Edit(Field::new(
-                            Purpose::Rename(name.clone()),
-                            name,
-                        )));
+                        let name = name.clone();
+                        self.dialog = Some(Dialog::Edit(Field::new(Purpose::Rename(list), &name)));
                         return;
                     }
-                    if key(g, button(r, 0), "Load", true) || g.hit(13) {
+                    if key(g, button(r, 0), "Load", true) || g.hit(13) || double_click {
                         match self.library.load(name) {
                             Ok(craft) => {
                                 self.replace(craft);
@@ -389,7 +435,7 @@ impl List {
         self.error = None;
     }
 
-    fn draw(&mut self, g: &mut Canvas, r: Rect) {
+    fn draw(&mut self, g: &mut Canvas, r: Rect) -> bool {
         let list = rect(r.x + 20., r.y + 68., r.w - 40., 42. * ROWS as f32);
         well(g, list);
         if self.names.is_empty() {
@@ -402,13 +448,21 @@ impl List {
                 NORMAL,
                 "Use Save or Save As in the assembly bay.",
             );
-            return;
+            return false;
         }
-        if g.i.hits[UP] != 0 {
-            self.select(self.selected.saturating_sub(1));
-        }
-        if g.i.hits[DOWN] != 0 {
-            self.select(self.selected + 1);
+        let step = isize::from(g.i.hits[DOWN] != 0) - isize::from(g.i.hits[UP] != 0);
+        if g.i.hits[LEFT] != 0 {
+            self.select(0);
+        } else if g.i.hits[RIGHT] != 0 {
+            self.select(self.names.len() - 1);
+        } else if step != 0 {
+            if g.i.keys[SHIFT] != 0 {
+                let delta = step * ROWS as isize;
+                self.scroll.move_rows(delta, self.names.len(), ROWS);
+                self.select(self.selected.saturating_add_signed(delta));
+            } else {
+                self.select(self.selected.saturating_add_signed(step));
+            }
         }
         let track = rect(list.right() - 14., list.y + 3., 13., list.h - 6.);
         let first = self
@@ -418,6 +472,7 @@ impl List {
         if self.selected != visible {
             self.select(visible);
         }
+        let mut activate = false;
         for row in 0..ROWS.min(self.names.len()) {
             let i = first + row;
             let slot = rect(
@@ -428,6 +483,7 @@ impl List {
             );
             if g.clicked(slot) {
                 self.select(i);
+                activate = g.i.hits[DOUBLE_CLICK] != 0;
             }
             let selected = i == self.selected;
             if selected || g.over(slot) {
@@ -448,12 +504,20 @@ impl List {
         );
         let (color, hint) = match self.error {
             Some(error) => (AMBER, error),
-            None => (
-                STEEL,
-                "Select a craft with the mouse or arrow keys. Enter loads it.",
-            ),
+            None => {
+                g.txt(
+                    list.x,
+                    list.bottom() + 5.,
+                    13.,
+                    STEEL,
+                    NORMAL,
+                    "Up/Down: select   Shift: page   Left/Right: ends",
+                );
+                (STEEL, "Double-click or Enter to load the selected craft")
+            }
         };
-        g.txt(list.x, list.bottom() + 12., 13., color, NORMAL, hint);
+        g.txt(list.x, list.bottom() + 22., 13., color, NORMAL, hint);
+        activate
     }
 }
 
