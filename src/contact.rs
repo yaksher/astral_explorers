@@ -1831,6 +1831,7 @@ impl Hull {
                             props.center + point.arm,
                             point.normal,
                             (work, normal),
+                            Some(crush),
                         ),
                     };
                     *damage = (*damage + work * scale / frame.kind.spec().impact).min(1.);

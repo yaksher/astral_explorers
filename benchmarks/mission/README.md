@@ -382,6 +382,10 @@ Models 161 and 162 increase [rolling resistance](../../tracker/15.md#rolling-res
 
 Models 163 and 164 apply the contact impulse immediately and advance axial deformation through elapsed physics time, including on detached stacks. An engine can fail while its nozzle retains its actual shape. The five reference flights retain their inputs and all six recorded contacts. The Survey Plane short hop also uses this model.
 
+### Compaction after tank rupture
+
+Models 165 and 166 keep a pressure vessel's original travel to rupture and allow the wall to fold further at reduced resistance. A tank that already leaked or burned can expel its remaining mixture when crushed. A zero-time contact recheck leaves a moving fold in progress.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through
