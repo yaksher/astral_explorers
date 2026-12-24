@@ -269,6 +269,20 @@ impl Piece {
         *base -= shrink;
     }
 
+    /// Trim the narrow end of a pod, preserving the taper and shoulder.
+    pub(crate) fn crush_cap(&mut self, depth: f64, growth: f64) {
+        let Form::Taper {
+            axis, half, top, ..
+        } = &mut self.form
+        else {
+            unreachable!()
+        };
+        assert!(depth < 2. * *half);
+        *half -= depth * 0.5;
+        *top += growth;
+        self.offset = self.offset - *axis * (0.5 * depth);
+    }
+
     /// The engine skirt folds up from the bottom, leaving its mount fixed.
     pub(crate) fn crush_base(&mut self, depth: f64) {
         let Form::Taper { axis, half, .. } = &mut self.form else {

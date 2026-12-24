@@ -4,7 +4,7 @@
 use super::super::Impact;
 use super::{Attitude, Frame, Hull, Shape, Vec3};
 use crate::airframe::{Airframe, Properties};
-use crate::craft::Profile;
+use crate::craft::{Profile, Spec};
 
 /// Permanent shell travel in metres, in physical instance order.
 /// A lateral collapse moves the centre of the shell rings toward the
@@ -88,7 +88,11 @@ impl Fin {
 impl PartCrush {
     pub const FIN_TIP: f32 = 1.4;
     const FIN_STROKE: f32 = 0.65;
-    pub(crate) const POD_BASE: f32 = 1.25;
+    pub(crate) const POD_BASE: f32 = Spec::POD_SHELL[18][1];
+    /// Radius at the nose and depth to the shoulder of the native pod.
+    pub const POD_TIP: f32 = Spec::POD_SHELL[2][1];
+    pub(crate) const POD_SHOULDER: f32 = Spec::POD_SHELL[14][0];
+    pub const CAP_SLOPE: f32 = (Spec::POD_SHELL[14][1] - Self::POD_TIP) / Self::POD_SHOULDER;
     /// Depth and radius in metres at the narrowest ring behind the booster tip.
     pub const NOSE: (f32, f32) = (0.26, 0.215);
     /// Outer radius of the motor rim in metres.
@@ -119,6 +123,15 @@ impl PartCrush {
     pub fn radial(self) -> f32 {
         let [x, z] = self.inset;
         (x * x + z * z).sqrt()
+    }
+
+    pub(super) fn center_offset(self, frame: Frame) -> Vec3 {
+        let side = self.offset(frame);
+        if frame.tank() || frame.nose {
+            side + frame.end_axis() * (0.5 * f64::from(self.axial))
+        } else {
+            side
+        }
     }
 
     pub(super) fn offset(self, frame: Frame) -> Vec3 {
@@ -218,7 +231,10 @@ impl Crush {
     // Permanently move the lower collar and its descendants. Store offsets
     // by physical ID so a cut through the column cannot undo an earlier
     // displacement. Radial fittings follow their attachment along the skin.
-    fn displace(&mut self, shape: &Shape) {
+    // Return the physical IDs of newly exhausted tanks. Only an
+    // accepted deformation can rupture them and release their contents.
+    fn displace(&mut self, shape: &Shape) -> u64 {
+        let mut ruptured = 0;
         let mut offset = Vec3::ZERO;
         for (i, frame) in shape.frames.iter().enumerate() {
             if i == 0 || shape.frames[i - 1].column != frame.column {
@@ -249,8 +265,21 @@ impl Crush {
             if frame.tank() {
                 let delta = f64::from(frame.depth(self, 0.)) - shape.depth(i);
                 offset = offset + frame.axis * delta;
+                if delta > 0. && self.used(frame.id) == 1. {
+                    ruptured |= 1_u64 << frame.id;
+                }
             }
         }
+        ruptured
+    }
+
+    #[cfg(test)]
+    pub(in crate::flight) fn axial_work(&self, hull: &Hull) -> f64 {
+        hull.shape
+            .frames
+            .iter()
+            .map(|p| self.used(p.id) * p.capacity())
+            .sum()
     }
 
     pub(in crate::flight) fn fragment(&self, hull: &Hull, mut mask: u64) -> Self {
@@ -268,11 +297,16 @@ impl Crush {
 
     fn take(&mut self, id: usize, capacity: f64, available: f64) -> f64 {
         let old = self.used(id);
-        let spent = available.min((1. - old) * capacity);
+        let left = (1. - old) * capacity;
+        let spent = available.min(left);
         if spent <= 0. {
             return 0.;
         }
-        self.entry(id).spent = (old + spent / capacity).min(1.);
+        self.entry(id).spent = if spent == left {
+            1.
+        } else {
+            (old + spent / capacity).min(1.)
+        };
         spent
     }
 }
@@ -301,8 +335,8 @@ impl Frame {
         matches!(self.kind.spec().profile, Profile::Tank { .. })
     }
 
-    // The capsule's reinforced shoulder can give way on a side
-    // strike. Keep the hatch, end plate and axial column rigid.
+    // A side strike can dent the reinforced shoulder independently
+    // of the travel used by an axial blow.
     fn casing(self) -> Option<Casing> {
         let spec = self.kind.spec();
         if !spec.model.is_empty() {
@@ -322,6 +356,19 @@ impl Frame {
             }),
             _ => None,
         }
+    }
+
+    // A pod collapses into the stack from above. A tank or bell
+    // shortens from below. In both cases the opposite ring stays fixed.
+    pub(super) fn end_axis(self) -> Vec3 {
+        if self.nose {
+            self.axis * -1.
+        } else {
+            self.axis
+        }
+    }
+    fn loaded_end(self) -> bool {
+        self.nose || (self.exposed && self.shell())
     }
 
     pub(super) fn wall(self) -> bool {
@@ -354,6 +401,7 @@ impl Frame {
         spec.impact
             * match spec.profile {
                 Profile::Tank { .. } => 3.,
+                Profile::Pod => 2.,
                 Profile::Booster => BOOSTER_END,
                 _ => 1.,
             }
@@ -424,6 +472,7 @@ struct EndLoad {
     origin: Vec3,
     axis: Vec3,
     lip: f64,
+    min_cos: f64,
     amount: f64,
     pulse: Impact,
 }
@@ -434,7 +483,8 @@ impl EndLoad {
         let pose = hull.pose(slot);
         Self {
             origin: pose.point(frame.center),
-            axis: pose.direction(frame.axis),
+            axis: pose.direction(frame.end_axis()),
+            min_cos: if frame.nose { SIDE_COS } else { 0.75 },
             lip: hull.shape.depth(slot) - 0.5 * f64::from(frame.kind.spec().height),
             amount: 0.,
             pulse: Impact::default(),
@@ -464,6 +514,7 @@ impl EndLoad {
                 axis: pose.direction(axis),
                 // The shoulder and rim can load the same wall even
                 // when their diameters differ.
+                min_cos: 0.75,
                 lip: f64::from(
                     2. * hull.shape.fold(slot).radial()
                         - frame
@@ -479,7 +530,7 @@ impl EndLoad {
 
     fn facing(&self, offset: Vec3, normal: Vec3) -> f64 {
         let facing = normal.dot(self.axis);
-        if facing < 0.75 || offset.dot(self.axis) > self.lip + 0.02 {
+        if facing < self.min_cos || offset.dot(self.axis) > self.lip + 0.02 {
             0.
         } else {
             facing
@@ -665,11 +716,27 @@ impl Hull {
         let Some(first) = self.points.first() else {
             return false;
         };
-        let axis = self
-            .pose(first.part)
-            .direction(self.shape.frames[first.part].axis);
+        let first_slot = first.part;
+        let frame = self.shape.frames[first_slot];
+        let axis = self.pose(first_slot).direction(frame.end_axis());
         let speed = -motion.vel.dot(axis);
-        if speed <= super::HULL_CUSHION || first.normal.dot(axis) < 0.995 {
+        // The narrow cap can crush even when the rocket is tilted.
+        let parallel = if frame.nose { 0.9 } else { 0.995 };
+        if speed <= super::HULL_CUSHION {
+            return false;
+        }
+        if frame.loaded_end() {
+            // No spring-back from a crushed end, including the final
+            // stroke where too little travel remains for another step.
+            for p in &mut self.points {
+                if p.part == first_slot
+                    && p.normal.dot(axis) >= if frame.nose { SIDE_COS } else { parallel }
+                {
+                    p.rebound = p.rebound.min(0.);
+                }
+            }
+        }
+        if self.points[0].normal.dot(axis) < parallel {
             return false;
         }
         let stroke = (speed * super::super::CONTROL_DT * 0.5).max(0.04);
@@ -681,14 +748,14 @@ impl Hull {
         for group in self.points.chunk_by(|a, b| a.part == b.part) {
             let slot = group[0].part;
             let frame = self.shape.frames[slot];
-            if !frame.exposed || !frame.shell() || shares[slot] != 0. {
+            if !frame.loaded_end() || shares[slot] != 0. {
                 return false;
             }
             let end = EndLoad::new(self, slot);
             if end.axis.dot(axis) < 0.995
                 || group.iter().any(|p| {
                     p.drive != Vec3::ZERO
-                        || p.normal.dot(end.axis) < 0.995
+                        || p.normal.dot(end.axis) < parallel
                         || (center + p.arm - end.origin).dot(end.axis) > end.lip + 0.02
                         || (speed + motion.at(p.arm, p.axis).dot(p.normal)).abs() > 0.15 * speed
                 })
@@ -709,7 +776,7 @@ impl Hull {
             if work <= 0. || stroke > 1e-9 {
                 return false;
             }
-            multiple |= slot != first.part;
+            multiple |= slot != first_slot;
             shares[slot] = work / group.len() as f64;
             total += work;
         }
@@ -735,12 +802,20 @@ impl Hull {
 
     fn column(&self, slot: usize) -> impl Iterator<Item = &Frame> {
         let end = self.shape.frames[slot];
-        self.shape.frames[..=slot]
-            .iter()
-            .rev()
+        // Walk inward, stopping at a change of column or direction.
+        // The far end cannot fold through the rest of the stack.
+        let frames = &self.shape.frames;
+        let count = if end.nose {
+            frames.len() - slot
+        } else {
+            slot + 1
+        };
+        (0..count)
+            .map(move |i| &frames[if end.nose { slot + i } else { slot - i }])
             .take_while(move |site| site.column == end.column && site.axis.dot(end.axis) >= 0.98)
             .filter(move |site| {
-                site.shell() && (site.tank() || (site.exposed && self.damage[slot] < 100))
+                site.shell()
+                    && (site.tank() || (site.id == end.id && (end.nose || self.damage[slot] < 100)))
             })
     }
 
@@ -755,6 +830,7 @@ impl Hull {
         (before, after): (&super::Motion, &super::Motion),
         scale: f64,
         state: &mut Crush,
+        loss: &mut [f64],
         pulses: &mut [super::super::Impact],
         loads: &mut [super::Loads],
     ) -> bool {
@@ -778,7 +854,7 @@ impl Hull {
                         EndLoad::transverse(self, slot, p.normal, state.wall(frame.id))
                     });
                     wall.add(center + p.arm, p.normal, p.push, normal, work);
-                } else if frame.exposed && frame.shell() {
+                } else if frame.loaded_end() {
                     load.add(center + p.arm, p.normal, p.push, normal, work);
                 }
             }
@@ -794,9 +870,16 @@ impl Hull {
             }
         }
         if changed {
-            state.displace(&self.shape);
+            Self::rupture_folds(state.displace(&self.shape), loss);
         }
         changed
+    }
+
+    fn rupture_folds(mut tanks: u64, loss: &mut [f64]) {
+        while tanks != 0 {
+            loss[tanks.trailing_zeros() as usize] = 1.;
+            tanks &= tanks - 1;
+        }
     }
 
     // Fins carry no separate inertia. Commit their strokes before the
@@ -888,7 +971,7 @@ impl Hull {
                     changed = true;
                 }
             }
-            if !(frame.exposed && frame.shell() || frame.wall()) {
+            if !(frame.loaded_end() || frame.wall()) {
                 continue;
             }
             let mut end = EndLoad::new(self, slot);
@@ -911,7 +994,7 @@ impl Hull {
                             EndLoad::transverse(self, slot, normal, state.wall(frame.id))
                         })
                         .0
-                } else if frame.exposed && frame.shell() {
+                } else if frame.loaded_end() {
                     &mut end
                 } else {
                     continue;
@@ -954,7 +1037,7 @@ impl Hull {
         if budget <= 0. {
             return changed;
         }
-        trial.proposed.displace(&self.shape);
+        let ruptured = trial.proposed.displace(&self.shape);
         // Shortening under an unchanged angular momentum can spin up
         // a wreck. Only accept travel the impact can pay for. Charge
         // the contributing contact rows in proportion to work spent.
@@ -962,18 +1045,17 @@ impl Hull {
         let inertia = air.folded_inertia(props, fuel, |i| {
             let frame = self.shape.frames[i];
             let axis = self.pose(i).direction(frame.axis);
-            let depth = if frame.tank() {
-                f64::from(frame.depth(&trial.proposed, 0.))
+            let fold = frame.fold(&trial.proposed, 0.);
+            let depth = if frame.tank() || frame.nose {
+                f64::from(fold.axial)
             } else {
                 0.
             };
             let prior = self.shape.shifts.get(i).copied().unwrap_or_default();
             let shift = trial.proposed.shift(frame.id) - prior;
-            let fold = frame.fold(&trial.proposed, 0.);
             let center = self.pose(i).point(frame.center)
                 + shift
-                + axis * (0.5 * depth)
-                + self.pose(i).direction(fold.offset(frame));
+                + self.pose(i).direction(fold.center_offset(frame));
             let spec = frame.kind.spec();
             (
                 center,
@@ -994,6 +1076,7 @@ impl Hull {
             p.spin_cost *= spin / budget;
         }
         std::mem::swap(state, &mut trial.proposed);
+        Self::rupture_folds(ruptured, loss);
         for &(slot, used) in &trial.absorbed {
             if let Some(tail) = pulses.get_mut(slot) {
                 tail.joules = (tail.joules - used.joules).max(0.);

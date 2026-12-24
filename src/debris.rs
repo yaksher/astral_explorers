@@ -436,6 +436,10 @@ impl Debris {
             .pulse_work(0, &inventory(&self.feed).loads, source)
     }
 
+    #[cfg(test)]
+    pub(super) fn axial_work(&self) -> f64 {
+        self.crush.axial_work(&self.hull)
+    }
     pub fn pending_work(&self) -> f64 {
         self.frame
             .as_ref()

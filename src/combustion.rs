@@ -99,7 +99,7 @@ impl Flight {
 
     fn source(&self, body: usize, slot: usize) -> (Part, Event) {
         let view = self.collider(body);
-        let (part, center) = view.hull.member(slot);
+        let (part, center) = view.hull.release_site(slot);
         let arm = view.basis.world(center - view.props.center);
         (
             part,

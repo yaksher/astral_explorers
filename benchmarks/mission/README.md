@@ -313,6 +313,10 @@ Models 125 and 126 apply equal and opposite internal impulses along the same lin
 
 Models 127 and 128 give ordinary axial connections the same yield load as their surrounding wall. The five command streams and the two fleet contact groups are unchanged. Regenerate `contacts.txt` with `mission_replay`. During the Lune descent the spent stage produces 67 contacts in 57 groups, up from 23 in 21. None touch the pilot. Landing remains at tick 1,289,306.
 
+### Nose collapse and crushed fuel tanks
+
+Models 129 and 130 let a pod absorb nose-first work and a tank rupture at the end of its stroke. The catalogue checksum changes. Regenerate all five tapes and `contacts.txt` with `mission_replay`. With the new radial seats in 648a7af, both model 127 and model 129 land at tick 1,289,301 and report 52 contact groups. Compared on that same geometry, only the impact pair’s dissipated work changes, by 0.000011 J. All command edges and contact times match.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through

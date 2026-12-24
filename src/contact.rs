@@ -131,6 +131,7 @@ pub(super) struct Surface<'a> {
 struct Frame {
     column: u8,
     exposed: bool,
+    nose: bool,
     host: Option<u8>,
     center: Vec3,
     axis: Vec3,
@@ -206,7 +207,7 @@ struct Feature {
     radius: f64,
     part: usize,
     gear: Option<Leg>,
-    base: bool,
+    moving_end: bool,
     fin: Option<Fin>,
 }
 
@@ -236,12 +237,21 @@ impl Feature {
     }
 }
 
+/// Which end of this tapered section can move under an axial load.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum End {
+    Fixed,
+    Bell,
+    Tank,
+    Nose,
+}
+
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Solid {
     pub slot: usize,
     pub piece: Piece,
     gear: Option<Link>,
-    bell: bool,
+    end: End,
     pub fin: Option<Fin>,
 }
 
@@ -435,9 +445,13 @@ impl Hull {
             // Every point of the profile shares this transform and bell state.
             let pose = v.transform();
             let exposed_bell = v.exposed && spec.thrust > 0.;
+            let nose = matches!(spec.profile, Profile::Pod)
+                && spec.crush_depth > 0.
+                && spec.model.is_empty();
             frames.push(Frame {
                 column: v.column.try_into().unwrap(),
                 exposed: v.exposed,
+                nose,
                 host: None,
                 kind: v.part,
                 id: part,
@@ -460,7 +474,7 @@ impl Hull {
                     radius,
                     part,
                     gear,
-                    base: local[1] == -h,
+                    moving_end: local[1] == if nose { 0. } else { -h },
                     fin,
                 });
             };
@@ -469,12 +483,12 @@ impl Hull {
             let frame = frames[part];
             let axis = frame.axis;
             let at = |x: f32, depth: f32, z: f32| vec3(pose.point([x, -depth, z]));
-            let mut solid = |piece, gear, bell, fin| {
+            let mut solid = |piece, gear, end, fin| {
                 solids.push(Solid {
                     slot: part,
                     piece,
                     gear,
-                    bell,
+                    end,
                     fin,
                 })
             };
@@ -492,7 +506,16 @@ impl Hull {
                         top,
                     );
                     let bell = exposed_bell && depth == h;
-                    solid(piece, None, bell, None);
+                    let end = if bell {
+                        End::Bell
+                    } else if nose && d == 0. {
+                        End::Nose
+                    } else if frame.tank() {
+                        End::Tank
+                    } else {
+                        End::Fixed
+                    };
+                    solid(piece, None, end, None);
                     // Only the sealed core displaces water. Open bells,
                     // fins, guide rails and individual feet stay permeable.
                     if !bell {
@@ -513,8 +536,8 @@ impl Hull {
             };
             match spec.profile {
                 Profile::Pod => {
-                    ring(0., 0.38);
-                    ring(2.79, r);
+                    ring(0., PartCrush::POD_TIP);
+                    ring(PartCrush::POD_SHOULDER, r);
                     ring(h, PartCrush::POD_BASE);
                 }
                 Profile::Jet if spec.model.is_empty() => {
@@ -532,7 +555,7 @@ impl Hull {
                     for fin in Fin::FIXED {
                         let (x, z) = fin.direction();
                         let tip = PartCrush::FIN_TIP;
-                        solid(wing(x, z, r, tip, 5.75, 0.54), None, false, Some(fin));
+                        solid(wing(x, z, r, tip, 5.75, 0.54), None, End::Fixed, Some(fin));
                         for d in [5.48, 6.02] {
                             add([x * tip, -d, z * tip], 0., None, Some(fin));
                         }
@@ -556,7 +579,7 @@ impl Hull {
                                     0.26,
                                 ),
                                 None,
-                                true,
+                                End::Bell,
                                 None,
                             );
                         }
@@ -564,7 +587,12 @@ impl Hull {
                             for fin in Fin::CONTROL {
                                 let (x, z) = fin.direction();
                                 let (tip, _) = fin.shape(PartCrush::default());
-                                solid(wing(x, z, r, tip, h - 0.95, 0.80), None, false, Some(fin));
+                                solid(
+                                    wing(x, z, r, tip, h - 0.95, 0.80),
+                                    None,
+                                    End::Fixed,
+                                    Some(fin),
+                                );
                                 for d in [h - 1.35, h - 0.55] {
                                     add([x * tip, -d, z * tip], 0., None, Some(fin));
                                 }
@@ -585,7 +613,7 @@ impl Hull {
                             Vec3::new(r.into(), (h * 0.5).into(), (depth * 0.5).into()),
                         ),
                         None,
-                        false,
+                        End::Fixed,
                         None,
                     );
                     for x in [-r, r] {
@@ -616,7 +644,7 @@ impl Hull {
                             solid(
                                 link.piece(frame, Gear::Deployed.pose()),
                                 Some(link),
-                                false,
+                                End::Fixed,
                                 None,
                             );
                         }
@@ -805,6 +833,18 @@ impl Hull {
         (frame.kind, self.pose(slot).point(frame.center))
     }
 
+    /// A vent or explosion originates in the surviving shell. Structural
+    /// wrenches still use the original member reference in `member`.
+    pub fn release_site(&self, slot: usize) -> (Part, Vec3) {
+        let frame = self.shape.frames[slot];
+        let fold = self.shape.fold(slot);
+        let pose = self.pose(slot);
+        (
+            frame.kind,
+            pose.point(frame.center) + pose.direction(fold.center_offset(frame)),
+        )
+    }
+
     pub fn member_right(&self, slot: usize) -> Vec3 {
         self.pose(slot).direction(self.shape.frames[slot].right)
     }
@@ -851,7 +891,7 @@ impl Hull {
             if !self.shape.folds.is_empty() {
                 let mut fold = self.shape.fold(i);
                 // A folded nozzle leaves the motor mass in its casing.
-                if !f.tank() {
+                if !f.tank() && !f.nose {
                     fold.axial = 0.;
                 }
                 if fold.inset != [0.; 2]
@@ -859,9 +899,7 @@ impl Hull {
                     || fold.fins != [0; 4] && f.kind.spec().fins
                 {
                     air.reshape(row, i, f.kind, fold);
-                    center = center
-                        + axis * (0.5 * f64::from(fold.axial))
-                        + motion.direction(fold.offset(*f));
+                    center = center + motion.direction(fold.center_offset(*f));
                 }
             }
             air.reposition(row, i, center, axis, motion.direction(f.right));
@@ -922,11 +960,17 @@ impl Hull {
                 if let Some(fin) = solid.fin {
                     let (lost, slide) = retract(solid.slot, fin);
                     solid.piece.fold_fin(lost, slide);
-                } else if folded && (solid.bell || frame.wall()) {
+                } else if folded && (solid.end != End::Fixed || frame.wall()) {
                     let (amount, side) = delta(solid.slot, frame);
-                    let shorten = amount > 0. && (solid.bell || frame.tank());
+                    let shorten = amount > 0. && solid.end != End::Fixed;
                     if shorten {
-                        solid.piece.crush_base(amount);
+                        match solid.end {
+                            End::Nose => solid
+                                .piece
+                                .crush_cap(amount, amount * f64::from(PartCrush::CAP_SLOPE)),
+                            End::Tank | End::Bell => solid.piece.crush_base(amount),
+                            End::Fixed => unreachable!(),
+                        }
                     }
                     if let Some((shift, shrink, radius)) = side {
                         if !frame.tank() {
@@ -935,7 +979,7 @@ impl Hull {
                             solid.piece.narrow(shift, radius);
                         }
                     }
-                    if !solid.bell && (shorten || side.is_some()) {
+                    if solid.end != End::Bell && (shorten || side.is_some()) {
                         // Sealed sections and cells are baked in the same
                         // order. Update every taper, skipping open bells.
                         while shape.cells[next_cell].0 < solid.slot {
@@ -962,10 +1006,13 @@ impl Hull {
                 if let Some(fin) = site.fin {
                     let (lost, slide) = retract(site.part, fin);
                     site.at = site.at - fin.axis(frame) * (lost + slide);
-                } else if folded && (site.base || frame.wall()) {
+                } else if folded && (site.moving_end || frame.wall()) {
                     let (depth, side) = delta(site.part, frame);
-                    if site.base {
-                        site.at = site.at + frame.axis * depth;
+                    if site.moving_end {
+                        site.at = site.at + frame.end_axis() * depth;
+                        if frame.nose {
+                            site.radius += depth * f64::from(PartCrush::CAP_SLOPE);
+                        }
                     }
                     if let Some((shift, shrink, radius)) = side {
                         site.at = site.at + shift;
@@ -1666,6 +1713,7 @@ impl Hull {
                 (&before, &motion),
                 scale,
                 crush,
+                loss,
                 pulses,
                 &mut attitude.parts,
             );

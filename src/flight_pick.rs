@@ -61,8 +61,14 @@ impl Camera {
     pub fn part_anchor(&self, f: &Flight, slot: usize) -> Option<(f32, f32)> {
         let part = f.display_group().instances.get(slot)?;
         let fold = f.part_crush().get(slot).copied().unwrap_or_default();
-        let half = 0.5 * (part.part.spec().height - fold.axial);
-        let p = vector(part.point([fold.inset[0], -half, fold.inset[1]]));
+        let spec = part.part.spec();
+        let half = 0.5 * (spec.height - fold.axial);
+        let depth = if matches!(spec.profile, astral_explorers::craft::Profile::Pod) {
+            fold.axial + half
+        } else {
+            half
+        };
+        let p = vector(part.point([fold.inset[0], -depth, fold.inset[1]]));
         let p = f.part_poses().get(slot).map_or(p, |pose| pose.point(p));
         let view = self.view_point(p);
         (view.z >= 0.1).then(|| self.screen(view))

@@ -322,7 +322,7 @@ impl Flight {
             batch.neighborhood = Some(Neighborhood::new(self));
         }
         batch.seen = true;
-        let (tank, center) = source.hull.member(slot);
+        let (tank, center) = source.hull.release_site(slot);
         let arm = source.basis.world(center - source.props.center);
         let velocity = source.vel + source.spin.cross(arm);
         let primary = source.body;

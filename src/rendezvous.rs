@@ -583,10 +583,21 @@ mod tests {
                 f.time, f.last_collision, f.encounters
             );
             let hit = f.last_collision.unwrap();
-            let available = [f.pending_work(), f.target().unwrap().pending_work()];
-            eprintln!("pulse budget {available:?} of {} J", hit.dissipated);
-            assert!((available.iter().sum::<f64>() - hit.dissipated).abs() < 1e-8);
+            let folds = [
+                f.ground.crush.axial_work(f.collider(0).hull),
+                f.target().unwrap().axial_work(),
+            ];
+            let available = [
+                f.pending_work() + folds[0],
+                f.target().unwrap().pending_work() + folds[1],
+            ];
+            // A direct hit spends most work folding both noses. Shortening
+            // also changes the tiny spin energy of this head-on fixture.
+            let error = (available.iter().sum::<f64>() - hit.dissipated).abs();
+            assert!(error <= 1e-10 * hit.dissipated, "{error} J");
             if mode == Approach::Impact {
+                assert!(folds.iter().all(|&w| w > 0.));
+                assert!(folds.iter().sum::<f64>() > 0.9 * hit.dissipated);
                 assert!(available[0].min(available[1]) > 0.);
                 assert!((available[0] - available[1]).abs() > 0.01 * hit.dissipated);
             } else {

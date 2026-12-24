@@ -355,9 +355,12 @@ impl Spec {
             require(
                 self.crush_depth == 0.
                     || matches!(self.profile, Rail)
+                    || (matches!(self.profile, Pod)
+                        && self.model.is_empty()
+                        && self.crush_depth <= 1.5)
                     || (matches!(self.profile, Tank { .. })
                         && self.crush_depth < self.height * 0.5),
-                "crush_depth requires a motor, rail or tank with over half its height remaining",
+                "invalid crush_depth for this profile",
             )?;
         }
         require(

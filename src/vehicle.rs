@@ -209,10 +209,40 @@ impl Builder<'_> {
             BLACK, STEEL, IRON, INK, IRON, STEEL, INK, GOLD, HULL, IRON, INK, STEEL, HULL, PANEL,
             INK, GOLD, IRON, INK, BLACK,
         ];
+        // The cap and its upper panels collapse towards the shoulder.
+        // Keep the undisturbed rings fixed to the lower docking collar.
+        let mut seam = 0.;
+        let depth = fold.axial;
+        if depth > 0. {
+            let [end, outer] = shell[if depth < 0.2 {
+                7
+            } else if depth < 0.7 {
+                9
+            } else if depth < 1.12 {
+                12
+            } else {
+                13
+            }];
+            seam = end;
+            let lip = PartCrush::POD_TIP + depth * PartCrush::CAP_SLOPE - inset;
+            let sink = (0.18 * depth).min(0.09);
+            self.lathe(&[
+                (depth + sink, 0., BLACK),
+                (depth + sink, 0.42 * lip, IRON),
+                (depth + sink * 0.4, 0.62 * lip, STEEL),
+                (depth, lip * 0.92, IRON),
+                (depth, lip, INK),
+            ]);
+            self.folds((depth, lip), (end, outer - inset), depth, HULL, IRON);
+        }
+        let cockpit = cockpit && seam <= 1.31;
         // Cut the opening before drawing the cockpit. The window and
         // pilot use the same offset from the sill as the inner fittings.
         for (pair, color) in shell.windows(2).zip(colors) {
             let [[d, r], [e, t]] = [pair[0], pair[1]];
+            if d < seam {
+                continue;
+            }
             if inset > 0. && (2.79..3.16).contains(&d) {
                 if d == 2.79 {
                     self.creased_wall(
@@ -295,7 +325,7 @@ impl Builder<'_> {
                     5,
                 );
             };
-            if !cockpit || (2..=8).contains(&i) {
+            if seam <= 1.31 && (!cockpit || (2..=8).contains(&i)) {
                 pane(self, 1.425, 1.5, 0.34, 0.49, 0xa7e6faff, 0x3884aaff);
                 pane(self, 1.5, 1.86, 0.49, 0.46, 0x3477a1ff, 0x152e49ff);
                 pane(self, 1.86, 1.93, 0.46, 0.32, 0x152e49ff, 0x1a425bff);
@@ -306,16 +336,23 @@ impl Builder<'_> {
             } {
                 self.block(a, 3.015, 1.32 - inset, [0.11, 0.24, 0.06], STEEL);
             }
-            self.block(a, 0.19, 0.34 - inset, [0.085, 0.125, 0.045], STEEL);
+            if depth == 0. {
+                self.block(a, 0.19, 0.34 - inset, [0.085, 0.125, 0.045], STEEL);
+            }
         }
         for i in 0..4 {
             let a = i as f32 * FRAC_PI_2 + FRAC_PI_4;
-            self.tube(
-                at(a, 0.79, 0.58 - inset),
-                at(a, 1.305, 0.78 - inset),
-                0.014,
-                STEEL,
-            );
+            if seam < 0.79 {
+                self.tube(
+                    at(a, 0.79, 0.58 - inset),
+                    at(a, 1.305, 0.78 - inset),
+                    0.014,
+                    STEEL,
+                );
+            }
+            if seam > 2.07 {
+                continue;
+            }
             self.tube(
                 at(a, 2.07, 1.08 - inset),
                 at(a, 2.67, 1.30 - inset),

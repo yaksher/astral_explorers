@@ -10,6 +10,7 @@
 
 [[parts]]
 name = "Capsule"
+crush_depth = 1.36
 crew = 3
 capacity = 250
 charge = 250

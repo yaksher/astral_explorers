@@ -1728,7 +1728,7 @@ mod tests {
         assert!(f.touchdown_speed > 13.9);
     }
 
-    fn stacked_lander() -> Flight {
+    fn inline_lander() -> Craft {
         // Short liquid-engine hop, without the demo's solid boosters.
         let mut craft = Craft::empty();
         for part in [
@@ -1743,7 +1743,11 @@ mod tests {
         ] {
             craft.insert(part, craft.stack_len()).unwrap();
         }
-        let mut f = Flight::try_new(&craft).unwrap();
+        craft
+    }
+
+    fn stacked_lander() -> Flight {
+        let mut f = Flight::try_new(&inline_lander()).unwrap();
         f.launch();
         f
     }
@@ -1964,7 +1968,7 @@ mod tests {
 
     #[test]
     fn pad_bounce_folds_before_breaking_and_leaves_staging_live() {
-        for speed in [9., 20., 45.] {
+        for speed in [9., 20.] {
             let mut f = stacked_lander();
             if speed == 9. {
                 f.step(0.85);
@@ -1996,84 +2000,87 @@ mod tests {
             assert_eq!(visible.part_crush(), f.part_crush());
             assert_eq!(f.status, Status::Landed);
             assert!((f.touchdown_speed - speed).abs() < 0.1);
-            let broken = speed == 45.;
             let depth = f.part_crush();
-            if broken {
-                assert_eq!((f.last_break, f.parts_lost), (Some(Part::Main), 1));
-                assert_eq!(depth[6].axial, Part::Core.crush_depth());
-                assert_eq!(depth[1].axial, Part::Tank.crush_depth());
-                assert!(!f.has_fins());
-                assert_eq!(f.stages()[1].available_thrust(), 0.);
-                let [bell] = f.debris() else {
-                    panic!("expected the broken engine")
-                };
-                assert_eq!(bell.instances()[0].part, Part::Main);
-                assert_eq!(bell.impact_damage(), [100]);
-                assert_eq!(bell.part_crush()[0].axial, Part::Main.crush_depth());
-                // A damaged tank vents both liquids, with no extra mass lost at the cut.
-                let before = fuel.unwrap();
-                let after = f.propellants(6).unwrap();
-                let vented = before[0] - after[0] + before[1] - after[1];
-                assert_eq!(vented > 0., f.leak_rate(0, 6) > 0.);
-                assert!((bell.mass() + f.mass() + vented - mass).abs() < 1e-6);
-                // The shortened engine now supports the tank above the surface.
-                assert!((f.altitude() - 1.5).abs() < 0.002);
+            assert_eq!((f.last_break, f.parts_lost), (None, 0));
+            assert_eq!(f.propellants(6), fuel);
+            assert!(f.debris().is_empty() && f.has_fins());
+            assert_eq!(f.group(1).instances.len(), 8);
+            assert!((mass - f.mass()).abs() < 1e-6 && f.altitude().abs() < 0.002);
+            if speed == 9. {
+                assert!(depth[7].axial > 0.4 && depth[7].axial <= Part::Main.crush_depth());
+                assert_eq!(depth[6].axial, 0.);
             } else {
-                assert_eq!((f.last_break, f.parts_lost), (None, 0));
-                assert_eq!(f.propellants(6), fuel);
-                assert!(f.debris().is_empty() && f.has_fins());
-                assert_eq!(f.group(1).instances.len(), 8);
-                assert!((mass - f.mass()).abs() < 1e-6 && f.altitude().abs() < 0.002);
-                if speed == 9. {
-                    assert!(depth[7].axial > 0.4 && depth[7].axial <= Part::Main.crush_depth());
-                    assert_eq!(depth[6].axial, 0.);
-                } else {
-                    assert_eq!(depth[7].axial, Part::Main.crush_depth());
-                    assert!(depth[6].axial > 1. && depth[6].axial < Part::Core.crush_depth());
-                    assert_eq!(f.stages()[1].available_thrust(), 0.);
-                }
+                assert_eq!(depth[7].axial, Part::Main.crush_depth());
+                assert!(depth[6].axial > 1. && depth[6].axial < Part::Core.crush_depth());
+                assert_eq!(f.stages()[1].available_thrust(), 0.);
             }
             f.step(1.);
             visible.step(1.);
             assert_eq!(visible.pos, f.pos);
             assert_eq!(visible.part_crush(), f.part_crush());
-            let position = f.debris().first().map(|d| d.pos);
+            let position = f.pos;
             f.step(1024.);
-            if let Some(position) = position {
-                let expected = position.rotated(Vec3::Z, -Body::Vale.angular_speed() * 1024.);
-                assert!((f.debris()[0].pos - expected).len() < 1e-6);
-                assert_eq!(visible.debris()[0].pos, position);
-            }
+            let expected = position.rotated(Vec3::Z, -Body::Vale.angular_speed() * 1024.);
+            assert!((f.pos - expected).len() < 1e-6);
+            assert_eq!(visible.pos, position);
             let folds = f.part_crush()[4..].to_vec();
             assert!(f.stage());
-            assert_eq!(f.debris().len(), 1 + usize::from(broken));
+            assert_eq!(f.debris().len(), 1);
             let dropped = f.debris().last().unwrap();
             assert_eq!(dropped.instances().len(), folds.len());
             assert_eq!(dropped.part_crush(), folds);
             assert_eq!(f.impact_damage(), [0; 4]);
             f.set_throttle(1.);
             f.step(0.5);
-            // The hardest impact also jams both upper-stage mechanisms.
-            // The release still works. Only the operable engine climbs.
-            assert_eq!(f.jammed(2), broken);
-            assert_eq!(f.jammed(3), broken);
-            assert_eq!(f.status, Status::Flying);
-            if broken {
-                // With no thrust it falls back onto the wreck and wakes
-                // both pieces. All three must eventually come to rest.
-                assert!(f.vertical_speed() < 0.);
-                assert!(f.debris().iter().all(|d| d.time == f.time));
-                for _ in 0..20 {
-                    f.step(1.);
-                    if f.status == Status::Landed {
-                        break;
-                    }
-                }
-                assert_eq!(f.status, Status::Landed);
-            } else {
-                assert!(f.vertical_speed() > 0.);
-            }
+            assert!(f.status == Status::Flying && f.vertical_speed() > 0.);
             assert!(f.debris().iter().all(|d| d.time == f.time && d.parked()));
+        }
+    }
+
+    #[test]
+    fn t03_crushing_both_tanks_spends_their_contents_once() {
+        for nose in [true, false] {
+            let mut f = Flight::try_new(&inline_lander()).unwrap();
+            if nose {
+                f.nose_test();
+            } else {
+                f.drop_test(0., 45.);
+            }
+            let before = f.clone();
+            let dry = f.mass() - Part::Tank.spec().fuel - Part::Core.spec().fuel;
+            let mut rise = 0_f64;
+            for tick in 1..=60 {
+                f.step_to(f64::from(tick) / 60.);
+                rise = rise.max(f.vertical_speed());
+            }
+            // The capsule can be lost while the wreck still simulates.
+            assert_eq!(f.status, Status::Crashed);
+            assert_eq!(f.time, 1.);
+            assert!(before.part_crush().is_empty());
+            assert_eq!(f.parts_lost, 0);
+            assert!(f.debris().is_empty());
+            assert!((f.mass() - dry).abs() < 1e-6);
+            assert_eq!(
+                f.events()
+                    .iter()
+                    .filter(|e| matches!(e.cue, Cue::Explosion { .. }))
+                    .count(),
+                2
+            );
+            for (i, kind) in [(1, Part::Tank), (6, Part::Core)] {
+                assert_eq!(f.part_crush()[i].axial, kind.crush_depth());
+                assert_eq!(f.propellants(i), Some([0.; 3]));
+            }
+            if nose {
+                assert_eq!(f.part_crush()[0].axial, Part::Capsule.crush_depth());
+            }
+            assert!(
+                rise < 0.5 && f.altitude().abs() < 0.01,
+                "{rise} {}",
+                f.altitude()
+            );
+            f.step(1.);
+            assert!((f.mass() - dry).abs() < 1e-6 && f.time > 1.);
         }
     }
 

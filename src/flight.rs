@@ -1547,6 +1547,16 @@ impl Flight {
     /// Drop the stock liquid stack onto its side. Place the lowest pair
     /// of fin tips one millimetre above the deck, then use ordinary flight.
     pub fn broadside_test(&mut self) {
+        self.drop_test(TAU * 0.25, 16.);
+    }
+
+    /// Turn the stack nose down with the cap just clear of the deck.
+    /// Use the same control and contact path as a live flight.
+    pub fn nose_test(&mut self) {
+        self.drop_test(TAU * 0.5, 32.);
+    }
+
+    fn drop_test(&mut self, angle: f64, speed: f64) {
         if self.status != Status::Pad || !self.has_control() {
             return;
         }
@@ -1554,10 +1564,12 @@ impl Flight {
         self.launch();
         self.set_throttle(0.);
         self.set_sas(false);
-        self.attitude.basis = self.attitude.basis.turn(Vec3::Z * (TAU * 0.25));
+        self.attitude.basis = self.attitude.basis.turn(Vec3::Z * angle);
         self.attitude.momentum = Vec3::ZERO;
-        self.pos = self.pos + Vec3::Y * (0.001 - self.altitude());
-        self.vel = self.body.surface_velocity(self.pos) - Vec3::Y * 16.;
+        let props = self.airframe.properties(&self.stages);
+        let gap = self.sweep(props, Some(Vec3::ZERO)).gap(self.arc(), 0.);
+        self.pos = self.pos + Vec3::Y * (0.001 - gap);
+        self.vel = self.body.surface_velocity(self.pos) - Vec3::Y * speed;
     }
 
     /// Start the assembled vehicle prograde in a 100 km circular test

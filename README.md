@@ -366,6 +366,8 @@ The altimeter measures clearance to the lowest part or foot. The map propagates 
 
 A hard landing can buckle a rocket while leaving it in one piece. A straight engine-first hit can flatten the bell and then fold the tanks above it. The stack gets shorter as it slows down. Engine mounts and interstage fittings can also buckle or bend sideways. A crumpled engine can stay attached with its thrust disabled. A hard pull can still tear off the mount. Legs can collapse independently. On its side, a rocket can fold a fin against the ground. A shorter fin produces less lift. A fin crushed down to the hinge stops steering. Try `--capture landing.png crumple 0.05 --camera auto 1.22` for a 20 m/s impact. Use 0 and 0.35 seconds to compare the intact and settled rocket.
 
+For a nose-first crash, run `cargo run --release --frozen -- --capture target/nose.png nose 0.12`. The capsule hits at 32 m/s. Its nose flattens and the tanks below it fold in sequence. A tank that runs out of travel ruptures. The contents determine whether it flashes, vents or simply stays crushed. Compare `nose 0` with `nose 1.6` for the intact stack and settled wreck. Add `--loads` to inspect permanent shortening.
+
 For a side impact, run `cargo run --release --frozen -- --capture target/broadside.png broadside`. The eight-part stack hits the pad sideways at 16 m/s. Compare `broadside 0`, `broadside 0.10` and `broadside 10` to see the two lower fins fold and the tank wall buckle. Omit the time for the ten-second view. Add `--camera auto 1.4` for a wider shot.
 
 On the flight panel, a red cross marks a folded fin, a slash marks a locked servo and a solid red tape shows a stall. An amber line below a tape shows a partial fold. Hover a bent or folded fin to see the percentage of its folding travel used.
@@ -489,7 +491,9 @@ On a radial module without a canopy, `beam_energy` sets the thermal energy avail
 
 On a rail, `ejection_energy` sets the one-use charge in joules. Leave it at zero for passive separation. The simulation reserves 0.25% at each end for structural response and shares the rest across the motion and rotation of all bodies in that activation. Any unused structural credit dissipates.
 
-Set `mount_crush` in metres to give the part’s primary fitting extra travel in compression, shear and bending. For example, `mount_crush = 0.08` allows 8 cm beyond the ordinary fracture limit. A short hit above three times the yield load can fold the fitting permanently. The setting leaves its pull-out limit and additional welds unchanged. It defaults to zero and cannot exceed a quarter of the smaller of the part's width and height.
+Set `crush_depth` in metres for the available shell travel. The native pod permits up to 1.5 m at its nose. A tank must retain over half its length.
+
+Set `mount_crush` in metres for extra travel in a part’s primary fitting. This value defaults to zero and cannot exceed a quarter of the smaller of the part’s width and height. An ordinary inline coupling has at least 6% of its radius in folding travel and carries the same axial load as the adjoining shell. It starts folding at twice the yield load under a short impact and tolerates twice as much travel in compression as in shear. Separators, deploying gear and radial mounts use the smaller fitting rating and start folding at three times yield when configured. Pull-out and extra welds have their own limits.
 
 Set `flex` to change how far this part's shell deforms under the same force or torque. The value must be finite and positive. All stock parts use the default of `1.0`. With `0.8`, the shell contributes 20% less elastic motion in compression, shear, bending and twist. Width and length still matter. The neighboring part and the fitting contribute their own motion. This setting leaves yield and impact ratings unchanged, although greater travel can reach a deflection limit sooner. The assembly step bakes each part's contribution into its connections.
 
