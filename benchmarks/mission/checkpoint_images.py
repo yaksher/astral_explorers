@@ -12,10 +12,10 @@ HERE = Path(__file__).resolve().parent
 # rather than obsolete absolute landing ticks from another model revision.
 CASES = {
     "lune-start": ("lune", 0, []),
-    "lune-stage1": ("lune", 21662, ["--camera", "chase", "1.4", "--aero"]),
-    "lune-stage2": ("lune", 65843, ["--loads"]),
-    "lune-map": ("lune", 994604, ["--map", "77", "38", "4", "--node", "16600", "1", "2", "3", "--focus-node"]),
-    "lune-descent": ("lune", 1287862, []),
+    "lune-stage1": ("lune", 6824, ["--camera", "chase", "1.4", "--aero"]),
+    "lune-stage2": ("lune", 65892, ["--loads"]),
+    "lune-map": ("lune", 993144, ["--map", "77", "38", "4", "--node", "16600", "1", "2", "3", "--focus-node"]),
+    "lune-descent": ("lune", 1286150, []),
     "lune-before-end": ("lune", -1, ["--camera", "locked", "0.8"]),
     "lune-end": ("lune", 0, []),  # special-cased to final tick
     "formation": ("formation", 145, ["--map"]),

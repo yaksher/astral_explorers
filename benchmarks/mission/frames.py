@@ -14,16 +14,22 @@ WINDOWS = {
     "launch": ("lune", 0, 360),
     "ascent": ("lune", 2670, 360),
     "atmosphere": ("lune", 17670, 360),
-    "stage1": ("lune", 21322, 360),
-    "stage2": ("lune", 65538, 360),
-    "entry": ("lune", 994124, 360),
-    "descent": ("lune", 1287352, 360),
-    "landing": ("lune", 1288876, 360),
-    "map": ("lune", 994124, 360),
+    "stage1": ("lune", 6824 - 180, 360),
+    "stage2": ("lune", 65892 - 180, 360),
+    "entry": ("lune", 993144 - 180, 360),
+    "descent": ("lune", 1286150 - 180, 360),
+    "landing": ("lune", 1288094 - 360, 360),
+    "map": ("lune", 993144 - 180, 360),
     "formation": ("formation", 0, 145),
     "closing": ("closing", 0, 92),
     "impact": ("impact", 0, 68),
     "avoid": ("avoid", 0, 234),
+}
+# The two published timing archives used an earlier Kestrel recording.
+# Choose one schedule for the entire input, including both display modes.
+ARCHIVE_STARTS = {
+    "stage1": 21322, "stage2": 65538, "entry": 994124,
+    "descent": 1287352, "landing": 1288876, "map": 994124,
 }
 PERIOD = 1000 / 60
 CLOCK = ["tick", "seconds", "body", "status", "stages", "parts", "debris",
@@ -102,8 +108,9 @@ DISCRETE = ("stages", "parts", "debris", "revision", "contacts", "starts",
 
 
 def validate(path):
-    """Validate the historical series before reporting any statistics."""
+    """Validate a current or archived series before reporting any statistics."""
     scenes = {}
+    archived = None
     with gzip.open(path, "rt", newline="") as f:
         reader = csv.DictReader(f)
         required = {"case", "mode", "frame", *CLOCK, *TIMING, *DISCRETE}
@@ -118,6 +125,11 @@ def validate(path):
             def bad(field, reason):
                 raise ValueError(f"{case} {mode} frame {index} {field}: {reason}")
             _, start, count = WINDOWS[case]
+            if case in ARCHIVE_STARTS:
+                if archived is None:
+                    archived = row["tick"] == str(ARCHIVE_STARTS[case] + 1)
+                if archived:
+                    start = ARCHIVE_STARTS[case]
             if row["frame"] != str(index) or index >= count:
                 bad("frame", f"expected contiguous frame {index}, got {row['frame']}")
             if row["tick"] != str(start + index + 1):
