@@ -16,7 +16,7 @@ use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, TAU};
 
 #[path = "crumple.rs"]
 mod crumple;
-pub(super) use crumple::Crush;
+pub(super) use crumple::{Blow, Crush, FoldTrial, HitTarget};
 
 // Include coplanar contacts across a foot, even on the smaller primary.
 pub(super) const SKIN: f64 = 0.00018;

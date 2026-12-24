@@ -682,6 +682,40 @@ impl Debris {
         }
     }
 
+    pub(super) fn receive_blows(
+        &mut self,
+        rows: &mut [contact::Blow],
+        trial: &mut contact::FoldTrial,
+    ) -> bool {
+        let pending = self
+            .frame
+            .as_mut()
+            .map_or(&mut [][..], |f| f.pending.as_mut_slice());
+        if !self.hull.receive(
+            rows,
+            trial,
+            contact::HitTarget {
+                attitude: &self.attitude,
+                air: &self.airframe,
+                props: self.props,
+                loss: &mut self.loss,
+                state: &mut self.crush,
+                pulses: pending,
+            },
+            self.feed.masses(),
+        ) {
+            return false;
+        }
+        self.apply_wear(
+            self.time,
+            State {
+                r: self.pos,
+                v: self.vel,
+            },
+        );
+        true
+    }
+
     pub(super) fn absorb_heat(&mut self, slot: usize, joules: f64) {
         let fuel = self.feed.amounts(slot).unwrap().iter().sum();
         let burned = self.thermal.deposit(0, slot, fuel, joules);

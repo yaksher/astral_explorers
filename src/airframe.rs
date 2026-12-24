@@ -147,6 +147,12 @@ reuse_clone!(Stack {
     fins,
 });
 
+fn site_tensor(center: Vec3, axis: Vec3, width: f64, height: f64) -> Tensor {
+    let mut tensor = Tensor::cylinder(axis, width * 0.5, height);
+    tensor.accumulate(Tensor::shift(center), 1.);
+    tensor
+}
+
 #[derive(Debug, Clone, Copy)]
 struct Site {
     center: Vec3,
@@ -358,9 +364,7 @@ impl Airframe {
         let site = &mut stack.sites[i];
         let height = 2. * site.half;
         let axis = axis.normalized();
-        let mut tensor = Tensor::cylinder(axis, f64::from(spec.width) * 0.5, height);
-        tensor.accumulate(Tensor::shift(center), 1.);
-        site.tensor = tensor;
+        site.tensor = site_tensor(center, axis, f64::from(spec.width), height);
         site.center = center;
         site.axis = axis;
         if let Some(side) = stack.sides.get(i) {
@@ -395,14 +399,42 @@ impl Airframe {
     }
 
     pub fn moments(&self, stack: usize, fuel: impl Iterator<Item = f64>) -> Properties {
+        self.moments_at(stack, fuel, |_, site| (site.center, site.tensor))
+    }
+
+    // Evaluate a proposed collapse before committing a single site.
+    pub(crate) fn folded_inertia(
+        &self,
+        props: Properties,
+        fuel: impl Iterator<Item = f64>,
+        pose: impl Fn(usize) -> (Vec3, Vec3, f64, f64),
+    ) -> Inertia {
+        self.moments_at(props.stack, fuel, |i, _| {
+            let (center, axis, width, height) = pose(i);
+            (
+                center,
+                site_tensor(center, axis.normalized(), width, height),
+            )
+        })
+        .inertia
+    }
+
+    #[inline]
+    fn moments_at(
+        &self,
+        stack: usize,
+        fuel: impl Iterator<Item = f64>,
+        pose: impl Fn(usize, &Site) -> (Vec3, Tensor),
+    ) -> Properties {
         let mut mass = 0.;
         let mut first = Vec3::ZERO;
         let mut tensor = Tensor::default();
-        for (site, load) in self.stacks[stack].sites.iter().zip(fuel) {
+        for (i, (site, load)) in self.stacks[stack].sites.iter().zip(fuel).enumerate() {
             let kg = site.dry + load;
+            let (center, at) = pose(i, site);
             mass += kg;
-            first = first + site.center * kg;
-            tensor.accumulate(site.tensor, kg);
+            first = first + center * kg;
+            tensor.accumulate(at, kg);
         }
         let center = first * mass.recip();
         tensor.accumulate(Tensor::shift(center), -mass);

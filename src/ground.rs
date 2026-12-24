@@ -1129,6 +1129,31 @@ impl Flight {
         }
     }
 
+    pub(super) fn receive_blows(
+        &mut self,
+        rows: &mut [contact::Blow],
+        trial: &mut contact::FoldTrial,
+    ) {
+        let props = self.airframe.properties(&self.stages);
+        let row = self.physical_row();
+        let g = &mut self.ground;
+        if g.hulls[row].receive(
+            rows,
+            trial,
+            contact::HitTarget {
+                attitude: &self.attitude,
+                air: &self.airframe,
+                props,
+                loss: &mut g.loss,
+                state: &mut g.crush,
+                pulses: &mut g.pending,
+            },
+            self.stages[row].loads.iter().copied(),
+        ) {
+            self.apply_wear();
+        }
+    }
+
     pub(super) fn controls_idle(&self) -> bool {
         self.thrust() == 0. && self.attitude.axes == Vec3::ZERO && !self.reaction.busy()
     }

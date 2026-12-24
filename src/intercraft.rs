@@ -1547,6 +1547,8 @@ pub(super) struct Workspace {
     has_fold: bool,
     solids: Vec<Proxy>,
     contacts: Vec<Constraint>,
+    blows: Vec<contact::Blow>,
+    folding: contact::FoldTrial,
     // Sorted body pairs that exerted pressure at this instant.
     loaded: Vec<Loaded>,
     accounts: Vec<Account>,
@@ -2583,6 +2585,7 @@ impl Workspace {
                 .manifold
                 .store(&self.contacts, &self.frames, &self.motion, world.time, dt);
         }
+        self.transmit(world, count);
         // All rows from one body pair are contiguous. Keep a single
         // event with the full impulse and loss. The strongest point
         // identifies the contact position and the participating parts.
@@ -2651,6 +2654,17 @@ impl Workspace {
             self.loaded.sort_unstable_by_key(|p| (p.ids, p.features));
             self.loaded.dedup_by_key(|p| (p.ids, p.features));
         }
+        // Moving the witnesses again at the very same instant can
+        // recreate closing velocity on a rapidly rotating piece.
+        if dt > 0. {
+            self.separate(world, mutual);
+        }
+        self.settle(world, mutual);
+    }
+
+    // Transfer momentum first. A change in inertia at fixed angular
+    // momentum also adjusts the loss reported by each collision.
+    fn transmit(&mut self, world: &mut Flight, count: usize) {
         // Settle each field exactly once, even for multiple simultaneous
         // contacts. A zero-mass terrain proxy has no internal field.
         for (id, body) in self.motion[..count].iter().enumerate() {
@@ -2664,6 +2678,7 @@ impl Workspace {
                 }
             }
         }
+        let mut first_row = 0;
         for patch in self.contacts.chunk_by(|a, b| a.ids == b.ids) {
             if let Some(sample) = Constraint::feedback(patch, world, &self.motion) {
                 world.feedback.contact(sample);
@@ -2683,7 +2698,9 @@ impl Workspace {
             } else {
                 0.5
             };
-            for c in patch {
+            let start = first_row;
+            first_row += patch.len();
+            for (offset, c) in patch.iter().enumerate() {
                 let [a, b] = c.ids;
                 let [x, y] = c.slots;
                 let n = c.hit.normal;
@@ -2718,6 +2735,34 @@ impl Workspace {
                 // dissipated. No damage for quiet support or a tangent.
                 let work = 0.5 * c.loss.min(normal_loss + slide_loss);
                 let first = c.loss * share;
+                if work > 0. && impulse != Vec3::ZERO {
+                    let normal = c.loss.min(normal_loss);
+                    let axial = normal * share;
+                    self.blows.push(contact::Blow {
+                        body: a,
+                        row: start + offset,
+                        spin_cost: 0.,
+                        slot: x,
+                        arm: c.hit.arm_a,
+                        normal: n * -1.,
+                        push: c.push,
+                        wear: work,
+                        normal_work: axial,
+                        joules: first,
+                    });
+                    self.blows.push(contact::Blow {
+                        body: b,
+                        row: start + offset,
+                        spin_cost: 0.,
+                        slot: y,
+                        arm: c.hit.arm_b,
+                        normal: n,
+                        push: c.push,
+                        wear: work,
+                        normal_work: normal - axial,
+                        joules: c.loss - first,
+                    });
+                }
                 world.deliver(
                     a,
                     Strike {
@@ -2725,7 +2770,7 @@ impl Workspace {
                         arm: c.hit.arm_a,
                         impulse: impulse * -1.,
                         joules: first,
-                        work,
+                        work: 0.,
                     },
                 );
                 world.deliver(
@@ -2735,17 +2780,29 @@ impl Workspace {
                         arm: c.hit.arm_b,
                         impulse,
                         joules: c.loss - first,
-                        work,
+                        work: 0.,
                     },
                 );
             }
         }
-        // Moving the witnesses again at the very same instant can
-        // recreate closing velocity on a rapidly rotating piece.
-        if dt > 0. {
-            self.separate(world, mutual);
+        // Every bulk impulse used the original contact arms. Only now
+        // can a collapsed collar change the mass centre or the footprint.
+        if !self.blows.is_empty() {
+            self.blows.sort_unstable_by_key(|b| (b.body, b.slot, b.row));
+            for rows in self.blows.chunk_by_mut(|a, b| a.body == b.body) {
+                let id = rows[0].body;
+                if let Some(ship) = world.ship_mut(id) {
+                    ship.receive_blows(rows, &mut self.folding);
+                } else if world.piece_mut(id).receive_blows(rows, &mut self.folding) {
+                    world.manifold.clear();
+                }
+                for paid in rows {
+                    let loss = &mut self.contacts[paid.row].loss;
+                    *loss = (*loss - paid.spin_cost).max(0.);
+                }
+            }
+            self.blows.clear();
         }
-        self.settle(world, mutual);
     }
 
     /// Split position correction. Recycle the velocity rows once all
@@ -3650,6 +3707,69 @@ mod tests {
     }
 
     #[test]
+    fn t05_opposing_tank_ends_share_the_crush_work() {
+        let mut tank = Craft::empty();
+        tank.insert(Part::Tank, 0).unwrap();
+        // A dry tank has no escaping fuel or secondary blast.
+        tank.set_config(
+            0,
+            crate::craft::Config {
+                fuel: 0,
+                oxidizer: 0,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let mut ship = Flight::try_new(&tank).unwrap();
+        ship.launch();
+        ship.set_sas(false);
+        ship.ground.release();
+        ship.attitude.momentum = Vec3::ZERO;
+        ship.pos = Vec3::Y * 1_265_000.;
+        let up = ship.attitude.basis.nose;
+        let spec = Part::Tank.spec();
+        // The offset strike spins up both shortened tanks. The last
+        // strike spends all available travel and has to pass work on.
+        for (speed, offset) in [(20., 0.), (60., 2.), (250., 2.5)] {
+            let mut f = ship.clone();
+            f.vel = up * -speed;
+            let mut other = ship.clone();
+            other.attitude.basis = other.attitude.basis.turn(Vec3::Z * std::f64::consts::PI);
+            other.vel = up * speed;
+            other.pos = ship.pos + Vec3::X * offset - up * (f64::from(spec.height) + 0.04);
+            f.debris.push(debris::release_whole(&other));
+            let mut free = f.clone();
+            f.time_warp_to(1., 1000.);
+            let event = f.last_collision.unwrap();
+            assert!(free.unopposed(f.time, None).is_none());
+            let (p, l, e) = conserved(&free, ship.pos);
+            let (q, k, after) = conserved(&f, ship.pos);
+            assert!((p - q).len() < 1e-6 && (l - k).len() < 1e-5);
+            assert!((e - after - event.dissipated).abs() < 1e-3);
+            let depth = f.crush_depths()[0];
+            assert!(depth > 0.05 && depth <= spec.crush_depth);
+            assert_eq!(f.debris[0].crush_depths(), [depth]);
+            let shorten = free.collider(0).reach(up * -1.) - f.collider(0).reach(up * -1.);
+            assert!((shorten - 0.5 * f64::from(depth)).abs() < 1e-6);
+            if offset == 0. {
+                let share = 0.5 * event.dissipated;
+                let absorbed = share - f.pending_work();
+                assert!(
+                    (absorbed - share * (1. - (HARDWARE.cushion / event.closing_speed).powi(2)))
+                        .abs()
+                        < 1e-5
+                );
+            }
+            if depth == spec.crush_depth {
+                assert!(f.pending_work() > spec.impact);
+            }
+            f.step(CONTROL_DT);
+            assert_eq!(f.crush_depths(), [depth]);
+            assert_eq!(f.debris[0].crush_depths(), [depth]);
+        }
+    }
+
+    #[test]
     fn warp_stops_on_a_fast_off_center_hit_and_preserves_the_momentum_budget() {
         // Use dry tanks for a closed system. The fueled crossing below
         // exports mass and momentum in two distinct bursts.
@@ -3670,6 +3790,8 @@ mod tests {
         assert!(f.angular_momentum().len() > 1.);
         assert_eq!(f.impact_damage(), [100]);
         assert_eq!(f.debris[0].impact_damage(), [0, 100]);
+        // This strike is across the side walls, away from both lips.
+        assert!(f.crush_depths().is_empty() && f.debris[0].crush_depths().is_empty());
         f.step(CONTROL_DT);
         assert!(f.time > event.time && f.debris[0].time == f.time);
     }

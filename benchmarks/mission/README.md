@@ -209,6 +209,10 @@ Models 73 and 74 keep the mass centre and elastic motion continuous over the app
 
 Models 75 and 76 allow very short returns to a loaded rim within the ground response tolerance. All five input streams and 57 contact groups are unchanged. All 80 schedules and 112 pre-event restores agreed.
 
+### Crush work between hulls
+
+Models 77 and 78 apply axial deformation at shared encounters and account for the change in spin energy. All five input streams and 57 contact groups are unchanged. All 80 schedules and 112 pre-event restores agreed.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through

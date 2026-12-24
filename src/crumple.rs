@@ -1,7 +1,9 @@
 //! Irreversible shortening of an axial stack. The rigid impulse has
 //! already changed bulk motion. Only the high-frequency load passed to
 //! the frame can be attenuated by plastic work here.
-use super::{Frame, Hull, Shape, Vec3};
+use super::super::Impact;
+use super::{Attitude, Frame, Hull, Shape, Vec3};
+use crate::airframe::{Airframe, Properties};
 use crate::craft::Profile;
 
 #[derive(Clone, Copy, Default, Debug)]
@@ -127,6 +129,102 @@ impl Frame {
     }
 }
 
+// Cold path only. Keep all the arms and reactions in their original
+// world frame until every impulse at this instant has been delivered.
+// A new mass distribution must never change the next point on a rim.
+pub(in crate::flight) struct Blow {
+    pub row: usize,
+    // The row's share of axial work during collection, converted to
+    // the actual change in rotational energy when the fold commits.
+    pub spin_cost: f64,
+    pub body: usize,
+    pub slot: usize,
+    pub arm: Vec3,
+    pub normal: Vec3,
+    pub push: f64,
+    pub wear: f64,
+    pub normal_work: f64,
+    pub joules: f64,
+}
+
+#[derive(Default)]
+pub(in crate::flight) struct FoldTrial {
+    proposed: Crush,
+    absorbed: Vec<(usize, Impact)>,
+}
+
+pub(in crate::flight) struct HitTarget<'a> {
+    pub attitude: &'a Attitude,
+    pub air: &'a Airframe,
+    pub props: Properties,
+    pub loss: &'a mut [f64],
+    pub state: &'a mut Crush,
+    pub pulses: &'a mut [Impact],
+}
+
+struct EndLoad {
+    origin: Vec3,
+    axis: Vec3,
+    lip: f64,
+    amount: f64,
+    pulse: Impact,
+}
+
+impl EndLoad {
+    fn new(hull: &Hull, slot: usize) -> Self {
+        let frame = hull.shape.frames[slot];
+        let pose = hull.pose(slot);
+        Self {
+            origin: pose.point(frame.center),
+            axis: pose.direction(frame.axis),
+            lip: hull.shape.depth(slot) - 0.5 * f64::from(frame.kind.spec().height),
+            amount: 0.,
+            pulse: Impact::default(),
+        }
+    }
+
+    fn add(&mut self, site: Vec3, normal: Vec3, push: f64, axial: f64, work: f64) -> f64 {
+        let offset = site - self.origin;
+        let facing = normal.dot(self.axis);
+        if facing < 0.75 || offset.dot(self.axis) > self.lip + 0.02 {
+            return 0.;
+        }
+        let amount = axial.min(work) * facing.min(1.).powi(2);
+        self.amount += amount;
+        self.pulse.joules += work;
+        let force = self.axis * (facing * push);
+        self.pulse.force = self.pulse.force + force;
+        self.pulse.torque = self.pulse.torque + offset.cross(force);
+        amount
+    }
+
+    // The pulse already includes the full contact impulse. Remove only
+    // the axial part dissipated in the column. Opposite moments at the
+    // lip cancel before a finite reservoir can run out.
+    fn absorbed(self, hull: &Hull, slot: usize, scale: f64, state: &mut Crush) -> Option<Impact> {
+        let mut left = self.amount * scale;
+        if left <= 0. {
+            return None;
+        }
+        for site in hull.column(slot) {
+            left -= state.take(site.id, site.capacity(), left);
+            if left <= 0. {
+                break;
+            }
+        }
+        let spent = self.amount * scale - left;
+        if spent <= 0. {
+            return None;
+        }
+        let damp = 1. - (1. - spent / (self.pulse.joules * scale)).max(0.).sqrt();
+        Some(Impact {
+            force: self.pulse.force * damp,
+            torque: self.pulse.torque * damp,
+            joules: spent,
+        })
+    }
+}
+
 impl Hull {
     pub(in crate::flight) fn folds(&self) -> &[f32] {
         &self.shape.depths
@@ -229,39 +327,19 @@ impl Hull {
         while loaded != 0 {
             let slot = loaded.trailing_zeros() as usize;
             loaded &= loaded - 1;
-            let frame = self.shape.frames[slot];
-            let pose = self.pose(slot);
-            let axis = pose.direction(frame.axis);
-            let origin = pose.point(frame.center);
-            let lip = self.shape.depth(slot) - 0.5 * f64::from(frame.kind.spec().height);
-            let mut amount = 0.;
-            let mut budget = 0.;
-            let mut load = super::Loads::default();
+            let mut load = EndLoad::new(self, slot);
             for p in self.points.iter().filter(|p| p.part == slot && p.push > 0.) {
-                let offset = center + p.arm - origin;
-                let facing = p.normal.dot(axis);
-                if facing < 0.75 || offset.dot(axis) > lip + 0.02 {
-                    continue;
-                }
                 let (_, normal) = p.damaging_work(before, after);
                 let mid = (before.at(p.arm, p.axis) + after.work_end(p.arm, p.axis)) * 0.5;
                 let work = (-(p.normal * p.push + p.friction).dot(mid)).max(0.);
-                amount += normal.min(work) * facing.min(1.).powi(2);
-                budget += work;
-                let force = axis * (facing * p.push);
-                load.force = load.force + force;
-                load.torque = load.torque + offset.cross(force);
+                load.add(center + p.arm, p.normal, p.push, normal, work);
             }
-            if amount > 0. {
-                let spent = self.absorb(slot, amount * scale, state);
-                if spent > 0. {
-                    changed = true;
-                    let damp = 1. - (1. - spent / (budget * scale)).max(0.).sqrt();
-                    loads[slot].force = loads[slot].force - load.force * damp;
-                    loads[slot].torque = loads[slot].torque - load.torque * damp;
-                    if let Some(pulse) = pulses.get_mut(slot) {
-                        pulse.joules = (pulse.joules - spent).max(0.);
-                    }
+            if let Some(used) = load.absorbed(self, slot, scale, state) {
+                changed = true;
+                loads[slot].force = loads[slot].force - used.force;
+                loads[slot].torque = loads[slot].torque - used.torque;
+                if let Some(pulse) = pulses.get_mut(slot) {
+                    pulse.joules = (pulse.joules - used.joules).max(0.);
                 }
             }
         }
@@ -271,16 +349,116 @@ impl Hull {
         changed
     }
 
-    // Material behind the point of impact folds only after the free end bottoms out.
-    fn absorb(&self, slot: usize, budget: f64, state: &mut Crush) -> f64 {
-        let mut left = budget;
-        for site in self.column(slot) {
-            left -= state.take(site.id, site.capacity(), left);
-            if left <= 0. {
-                break;
+    // Keep component wear separate from the finite work assigned by
+    // the coupled solver. Wear can rate both sides of a failed fitting.
+    // Only each body's share of normal work can pay for its own folds.
+    pub(in crate::flight) fn receive(
+        &self,
+        rows: &mut [Blow],
+        trial: &mut FoldTrial,
+        target: HitTarget<'_>,
+        fuel: impl Iterator<Item = f64>,
+    ) -> bool {
+        let HitTarget {
+            attitude,
+            air,
+            props,
+            loss,
+            state,
+            pulses,
+        } = target;
+        let basis = attitude.basis;
+        let mut changed = false;
+        trial.absorbed.clear();
+        let mut budget = 0.;
+        for patch in rows.chunk_by_mut(|a, b| a.slot == b.slot) {
+            let slot = patch[0].slot;
+            let frame = self.shape.frames[slot];
+            let damage = &mut loss[frame.id];
+            if *damage < 1. {
+                let work: f64 = patch.iter().map(|p| p.wear).sum();
+                *damage = (*damage + work / frame.kind.spec().impact).min(1.);
+                changed = true;
+            }
+            if !frame.exposed || !frame.shell() {
+                continue;
+            }
+            let mut load = EndLoad::new(self, slot);
+            for p in &mut *patch {
+                p.spin_cost = load.add(
+                    props.center + basis.local(p.arm),
+                    basis.local(p.normal),
+                    p.push,
+                    p.normal_work,
+                    p.joules,
+                );
+            }
+            let work = load.amount;
+            if work <= 0. {
+                continue;
+            }
+            if trial.absorbed.is_empty() {
+                trial.proposed.travel.clone_from(&state.travel);
+            }
+            let spent = match load.absorbed(self, slot, 1., &mut trial.proposed) {
+                Some(used) => {
+                    budget += used.joules;
+                    trial.absorbed.push((slot, used));
+                    used.joules
+                }
+                None => 0.,
+            };
+            for p in patch {
+                p.spin_cost *= spent / work;
             }
         }
-        budget - left
+        if budget <= 0. {
+            return changed;
+        }
+        trial.proposed.displace(&self.shape);
+        // Shortening under an unchanged angular momentum can spin up
+        // a wreck. Only accept travel the impact can pay for. Charge
+        // the contributing contact rows in proportion to work spent.
+        let momentum = basis.local(attitude.momentum);
+        let inertia = air.folded_inertia(props, fuel, |i| {
+            let frame = self.shape.frames[i];
+            let axis = self.pose(i).direction(frame.axis);
+            let depth = if frame.tank() {
+                f64::from(frame.depth(&trial.proposed, 0.))
+            } else {
+                0.
+            };
+            let prior = self.shape.shifts.get(i).copied().unwrap_or_default();
+            let shift = trial.proposed.shift(frame.id) - prior;
+            let center = self.pose(i).point(frame.center) + shift + axis * (0.5 * depth);
+            let spec = frame.kind.spec();
+            (
+                center,
+                axis,
+                f64::from(spec.width),
+                f64::from(spec.height) - depth,
+            )
+        });
+        let spin = 0.5
+            * momentum.dot(inertia.inverse.apply(momentum) - props.inertia.inverse.apply(momentum));
+        if spin > budget {
+            for p in rows {
+                p.spin_cost = 0.;
+            }
+            return changed;
+        }
+        for p in rows {
+            p.spin_cost *= spin / budget;
+        }
+        std::mem::swap(state, &mut trial.proposed);
+        for &(slot, used) in &trial.absorbed {
+            if let Some(tail) = pulses.get_mut(slot) {
+                tail.joules = (tail.joules - used.joules).max(0.);
+                tail.force = tail.force - used.force;
+                tail.torque = tail.torque - used.torque;
+            }
+        }
+        true
     }
 }
 
