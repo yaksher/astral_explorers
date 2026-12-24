@@ -42,6 +42,7 @@ pub struct Input {
     pub focus_lost: bool,
     pub pilot_changed: bool,
     pub pilot_path: [u8; 1024],
+    /// Ordered address edits: 1 replaces the field, 2 rejects a paste/overflow.
     pub address_edits: [u8; 16],
     /// Ordered UTF-8 edits this frame, zero-padded. Control bytes are
     /// select all (1), left/right (2/6), backspace (8), return (13),

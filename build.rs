@@ -84,6 +84,7 @@ fn build_vulkan(out: &std::path::Path) {
         "host.c",
         "audio.c",
         "bridge.h",
+        "address_input.h",
         "mipmap.hlsl",
         "volume.hlsl",
     ] {

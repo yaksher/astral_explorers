@@ -155,10 +155,28 @@ impl Editor {
         for &k in &g.i.address_edits {
             match k {
                 0 => break,
+                1 => address.clear(),
+                2 => {
+                    address.clear();
+                    setup.error = Some("Enter a complete IPv4 address");
+                    break;
+                }
                 8 | 127 => {
                     address.pop();
                 }
                 b'0'..=b'9' | b'.' if address.len() < 15 => address.push(k as char),
+                b'0'..=b'9' | b'.' => {
+                    // SDL emits whole text events; a partial address can
+                    // otherwise silently refer to a different computer.
+                    #[cfg(not(metal_host))]
+                    {
+                        address.clear();
+                        setup.error = Some("Enter a complete IPv4 address");
+                        break;
+                    }
+                    #[cfg(metal_host)]
+                    continue;
+                }
                 _ => continue,
             }
             setup.error = None;
@@ -377,4 +395,26 @@ fn t10_lan_rejoin_after_trying_another_address() {
     let mut guest = join(setup.connection().unwrap().guest.unwrap());
     pump(&mut host, &mut guest);
     assert_eq!(host.session().world().ships().count(), 2);
+}
+
+#[test]
+fn t10_lan_paste_replaces_field_and_rejects_bad_addresses() {
+    use crate::platform::{Frame, test_input};
+    let mut editor = Editor::default();
+    let mut press = |key: u8, edits: &[u8]| {
+        let mut input = test_input();
+        input.hits[key as usize] = 1;
+        input.address_edits[..edits.len()].copy_from_slice(edits);
+        editor.draw(&mut Canvas::new(&mut Frame::default(), &input), 0.)
+    };
+    press(b'/', &[]);
+    press(b'J', b"127.0.0.1");
+    assert!(press(13, b"\x02").is_none()); // rejected clipboard data
+    assert!(press(13, b"\x01255.255.255.255").is_none());
+    assert!(press(13, b"\x01127.0.0.999").is_none());
+    assert!(press(13, b"\x01127.0.0.").is_none());
+    let Some(Destination::Network(c)) = press(13, b"\x01192.168.100.123") else {
+        panic!("expected a valid complete pasted address");
+    };
+    assert_eq!(c.address, SocketAddr::from(([192, 168, 100, 123], PORT)));
 }
