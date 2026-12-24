@@ -16,9 +16,9 @@ use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, TAU};
 
 #[path = "crumple.rs"]
 mod crumple;
-use crumple::Fin;
 pub use crumple::PartCrush;
 pub(super) use crumple::{Blow, Crush, FoldTrial, HitTarget};
+use crumple::{Fin, Yield};
 
 // Include coplanar contacts across a foot, even on the smaller primary.
 pub(super) const SKIN: f64 = 0.00018;
@@ -524,11 +524,11 @@ impl Hull {
                 }
                 Profile::Booster if spec.model.is_empty() => {
                     ring(0., 0.);
-                    ring(0.26, 0.215);
+                    ring(PartCrush::NOSE.0, PartCrush::NOSE.1);
                     ring(1.21, 0.68);
                     ring(1.47, r);
                     ring(5.68, r);
-                    ring(h, 0.51);
+                    ring(h, PartCrush::BOOSTER_BELL);
                     for fin in Fin::ALL {
                         let (x, z) = fin.direction();
                         let tip = PartCrush::FIN_TIP;
@@ -847,9 +847,13 @@ impl Hull {
             let motion = self.pose(i);
             let axis = motion.direction(f.axis);
             let mut center = motion.point(f.center);
-            if f.tank() && !self.shape.folds.is_empty() {
-                let fold = self.shape.fold(i);
-                if fold != PartCrush::default() {
+            if !self.shape.folds.is_empty() {
+                let mut fold = self.shape.fold(i);
+                // A folded nozzle leaves the motor mass in its casing.
+                if !f.tank() {
+                    fold.axial = 0.;
+                }
+                if fold.inset != [0.; 2] || fold.axial > 0. {
                     air.reshape(row, i, f.kind, fold);
                     center = center
                         + axis * (0.5 * f64::from(fold.axial))
@@ -891,6 +895,7 @@ impl Hull {
                 let side = (old.inset != new.inset).then(|| {
                     (
                         new.offset(frame) - old.offset(frame),
+                        f64::from(new.radial()) - f64::from(old.radial()),
                         f64::from(frame.kind.spec().width * 0.5 - new.radial()),
                     )
                 });
@@ -900,27 +905,40 @@ impl Hull {
                 let old = shape.folds.get(slot).copied().unwrap_or_default();
                 let frame = shape.frames[slot];
                 let new = frame.fold(crush, loss[frame.id]);
-                f64::from(old.fin_tip(fin as usize)) - f64::from(new.fin_tip(fin as usize))
+                let i = fin as usize;
+                let lost = f64::from(old.fin_tip(i)) - f64::from(new.fin_tip(i));
+                let slide = f64::from(new.fin_setback(i)) - f64::from(old.fin_setback(i));
+                (lost, slide)
             };
+            let mut next_cell = 0;
             shape.solids.retain_mut(|solid| {
                 let frame = shape.frames[solid.slot];
                 if let Some(fin) = solid.fin {
-                    solid.piece.fold_fin(retract(solid.slot, fin));
-                } else if folded && (solid.bell || frame.tank()) {
+                    let (lost, slide) = retract(solid.slot, fin);
+                    solid.piece.fold_fin(lost, slide);
+                } else if folded && (solid.bell || frame.wall()) {
                     let (amount, side) = delta(solid.slot, frame);
-                    if amount > 0. {
+                    let shorten = amount > 0. && (solid.bell || frame.tank());
+                    if shorten {
                         solid.piece.crush_base(amount);
                     }
-                    if let Some((shift, radius)) = side {
-                        solid.piece.narrow(shift, radius);
+                    if let Some((shift, shrink, radius)) = side {
+                        if frame.casing() {
+                            solid.piece.inset_section(shift, shrink);
+                        } else {
+                            solid.piece.narrow(shift, radius);
+                        }
                     }
-                    if frame.tank() && (amount > 0. || side.is_some()) {
-                        let cell = shape
-                            .cells
-                            .iter_mut()
-                            .find(|(i, _)| *i == solid.slot)
-                            .unwrap();
+                    if !solid.bell && (shorten || side.is_some()) {
+                        // Sealed sections and cells are baked in the same
+                        // order. Update every taper, skipping open bells.
+                        while shape.cells[next_cell].0 < solid.slot {
+                            next_cell += 1;
+                        }
+                        let cell = &mut shape.cells[next_cell];
+                        debug_assert_eq!(cell.0, solid.slot);
                         cell.1 = Cell::new(solid.piece).unwrap();
+                        next_cell += 1;
                     }
                 }
                 if self.damage[solid.slot] < 100 && loss[frame.id] >= 1. {
@@ -936,15 +954,23 @@ impl Hull {
             shape.features.retain_mut(|site| {
                 let frame = shape.frames[site.part];
                 if let Some(fin) = site.fin {
-                    site.at = site.at - fin.axis(frame) * retract(site.part, fin);
-                } else if folded && (site.base || frame.tank()) {
+                    let (lost, slide) = retract(site.part, fin);
+                    site.at = site.at - fin.axis(frame) * (lost + slide);
+                } else if folded && (site.base || frame.wall()) {
                     let (depth, side) = delta(site.part, frame);
                     if site.base {
                         site.at = site.at + frame.axis * depth;
                     }
-                    if let Some((shift, radius)) = side {
+                    if let Some((shift, shrink, radius)) = side {
                         site.at = site.at + shift;
-                        site.radius = radius;
+                        if frame.tank() {
+                            site.radius = radius;
+                        } else if site.radius > 0. {
+                            site.radius -= shrink;
+                        } else {
+                            let (h, r) = PartCrush::NOSE;
+                            site.at = site.at - frame.axis * (shrink * f64::from(h) / f64::from(r));
+                        }
                     }
                 }
                 if self.damage[site.part] < 100 && loss[frame.id] >= 1. {
@@ -1488,6 +1514,9 @@ impl Hull {
         // Revalidate the entire footprint before applying the first guess.
         // Cold starts spread support over the rim to avoid a spin bias.
         let before = motion;
+        if !slow {
+            self.yield_casings(&before, props.center, crush);
+        }
         let seeded = !slow && self.yield_ends(&before, props.center, crush);
         let brake = loaded && self.points.iter().any(|p| p.drive != Vec3::ZERO);
         let mut drive_scale = 1.;
@@ -1566,11 +1595,9 @@ impl Hull {
             let mid = (incoming + motion.work_end(point.arm, point.axis)) * 0.5;
             let mut energy = (-impulse.dot(mid)).max(0.) * scale;
             let damage = &mut loss[frame.id];
-            if point.push > 0.
-                && (*damage < 1. || frame.exposed || frame.tank() || point.fin.is_some())
-            {
+            if point.push > 0. && (*damage < 1. || frame.exposed || frame.wall()) {
                 let (mut work, mut normal) = point.damaging_work(&before, &motion);
-                if let Some(fin) = point.fin
+                if let Yield::Fin(fin) = point.yielding
                     && normal > 0.
                     && scale > 0.
                 {
@@ -1593,15 +1620,18 @@ impl Hull {
                     }
                 }
                 if work > 0. && scale > 0. {
-                    let work = self.rated_work(
-                        point.part,
-                        props.center + point.arm,
-                        point.normal,
-                        (work, normal),
-                    );
+                    let work = match point.yielding {
+                        Yield::Casing(discount) => work - normal * discount,
+                        _ => self.rated_work(
+                            point.part,
+                            props.center + point.arm,
+                            point.normal,
+                            (work, normal),
+                        ),
+                    };
                     *damage = (*damage + work * scale / frame.kind.spec().impact).min(1.);
                     result.damaged |= percent(*damage) != self.damage[point.part];
-                    if normal > 0. && frame.shell() && point.fin.is_none() {
+                    if normal > 0. && frame.shell() && !matches!(point.yielding, Yield::Fin(_)) {
                         loaded |= 1_u64 << point.part;
                     }
                 }
@@ -1707,7 +1737,7 @@ impl BuildingPair {
 
 #[derive(Debug, Clone, Copy)]
 struct Point {
-    fin: Option<Fin>,
+    yielding: Yield,
     building: Option<BuildingPair>,
     drive: Vec3,
     axis: Vec3,
@@ -1878,7 +1908,7 @@ impl Motion {
         let normal_limit = if foot { LAND_VERTICAL } else { HULL_CUSHION };
         Point {
             building: None,
-            fin: None,
+            yielding: Yield::Rigid,
             drive,
             axis,
             part,

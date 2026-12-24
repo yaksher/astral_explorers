@@ -249,6 +249,10 @@ Models 93 and 94 fold fixed booster fins inward on ground strikes. KFS v9 checks
 
 Models 95 and 96 use a shorter trial after two small advances without a new impact or cut. All five command streams and eight contact groups remain unchanged.
 
+### Booster casing dents
+
+Models 97 and 98 let ground strikes dent the [side of a booster](../../tracker/14.md#booster-casing-dents). The five command streams, first three contact groups, both controlled collisions and Lune landing at tick 1,289,306 are unchanged from 73bbbaa. Later collisions among discarded stages changed. The contact reference now contains 29 Lune groups and two controlled ones.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through

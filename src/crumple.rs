@@ -1,4 +1,4 @@
-//! Irreversible folding of tank walls and exposed ends. The rigid impulse has
+//! Irreversible folding of shells, fins and exposed ends. The rigid impulse has
 //! already changed bulk motion. Only the high-frequency load passed to
 //! the frame can be attenuated by plastic work here.
 use super::super::Impact;
@@ -7,7 +7,7 @@ use crate::airframe::{Airframe, Properties};
 use crate::craft::Profile;
 
 /// Permanent shell travel in metres, in physical instance order.
-/// A lateral collapse moves the centre of both tank rings toward the
+/// A lateral collapse moves the centre of the shell rings toward the
 /// interior in the local X/Z plane. The far wall stays put.
 #[derive(Clone, Copy, Default, Debug, PartialEq)]
 pub struct PartCrush {
@@ -22,6 +22,13 @@ pub(super) enum Fin {
     Left,
     Middle,
     Right,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(super) enum Yield {
+    Rigid,
+    Fin(Fin),
+    Casing(f64),
 }
 
 impl Fin {
@@ -44,6 +51,20 @@ impl Fin {
 impl PartCrush {
     pub const FIN_TIP: f32 = 1.4;
     const FIN_STROKE: f32 = 0.65;
+    /// Depth and radius in metres at the narrowest ring behind the booster tip.
+    pub const NOSE: (f32, f32) = (0.26, 0.215);
+    /// Outer radius of the motor rim in metres.
+    pub const BOOSTER_BELL: f32 = 0.51;
+
+    /// Follow the shrinking wall along the fin's radius so that it
+    /// cannot sweep sideways into a neighbour.
+    pub fn fin_setback(self, index: usize) -> f32 {
+        if self.inset == [0.; 2] {
+            return 0.;
+        }
+        let (x, z) = Fin::ALL[index].direction();
+        (self.radial() - x * self.inset[0] - z * self.inset[1]).max(0.)
+    }
 
     /// The last four centimetres form a stiff stub above the motor skin.
     pub fn fin_tip(self, index: usize) -> f32 {
@@ -77,10 +98,8 @@ impl Wall {
         if self.spent == 0. {
             return [0.; 2];
         }
-        let spec = frame.kind.spec();
-        // One fifth of the width at most. The radius loses half the
-        // travel and the centre moves by the other half.
-        let stroke = (0.5 * spec.crush_depth).min(0.2 * spec.width);
+        // The radius loses half the travel. The centre moves by the other half.
+        let stroke = frame.wall_travel();
         let amount = stroke * (self.spent * 128.).floor() as f32 / 256.;
         self.inward.map(|x| amount * x)
     }
@@ -195,9 +214,12 @@ impl Crush {
     }
 }
 
-// The integrated motor's pressure casing backs the nozzle. Give its
-// loaded end more work per metre, without hardening the thin sidewall.
+// Work in units of the part's impact rating. A broadside strike
+// can press in a long strip of the casing. The short nozzle can
+// absorb less before the mount takes over.
 const BOOSTER_END: f64 = 1.5;
+const BOOSTER_SIDE: f64 = 5.;
+const SIDE_COS: f64 = 0.45;
 
 impl Frame {
     // One sheet yields over most of its span before the stiff stub
@@ -209,11 +231,30 @@ impl Frame {
         matches!(self.kind.spec().profile, Profile::Tank { .. })
     }
 
+    pub(super) fn casing(self) -> bool {
+        let spec = self.kind.spec();
+        matches!(spec.profile, Profile::Booster) && spec.model.is_empty()
+    }
+
+    pub(super) fn wall(self) -> bool {
+        self.tank() || self.casing()
+    }
+
+    fn wall_travel(self) -> f32 {
+        let spec = self.kind.spec();
+        if self.casing() {
+            // Keep the smallest nonzero nose ring inside the taper.
+            (0.25 * spec.width).min(spec.crush_depth).min(0.4)
+        } else {
+            (0.5 * spec.crush_depth).min(0.2 * spec.width)
+        }
+    }
+
     pub(super) fn shell(self) -> bool {
         let spec = self.kind.spec();
         spec.crush_depth > 0.
             && spec.model.is_empty()
-            && (self.tank() || (self.exposed && spec.thrust > 0.))
+            && (self.wall() || (self.exposed && spec.thrust > 0.))
     }
 
     fn capacity(self) -> f64 {
@@ -327,7 +368,16 @@ impl EndLoad {
             Self {
                 origin: pose.point(frame.center),
                 axis: pose.direction(axis),
-                lip: f64::from(2. * hull.shape.fold(slot).radial() - 0.5 * frame.kind.spec().width),
+                // The nozzle rim can push on a booster side even though
+                // it is narrower than the central cylinder.
+                lip: f64::from(
+                    2. * hull.shape.fold(slot).radial()
+                        - if frame.casing() {
+                            PartCrush::BOOSTER_BELL
+                        } else {
+                            0.5 * frame.kind.spec().width
+                        },
+                ),
                 amount: 0.,
                 pulse: Impact::default(),
             },
@@ -373,14 +423,14 @@ impl EndLoad {
                 break;
             }
         }
-        self.relieved(self.amount * scale - left, scale)
+        self.relieved(self.amount * scale - left, self.pulse.joules * scale)
     }
 
-    fn relieved(&self, spent: f64, scale: f64) -> Option<Impact> {
+    fn relieved(&self, spent: f64, budget: f64) -> Option<Impact> {
         if spent <= 0. {
             return None;
         }
-        let damp = 1. - (1. - spent / (self.pulse.joules * scale)).max(0.).sqrt();
+        let damp = 1. - (1. - spent / budget).max(0.).sqrt();
         Some(Impact {
             force: self.pulse.force * damp,
             torque: self.pulse.torque * damp,
@@ -429,6 +479,53 @@ impl Hull {
             work - axial * (1. - 1. / BOOSTER_END)
         } else {
             work
+        }
+    }
+
+    // The pressure case starts folding only under a direct blow to
+    // its side. An existing crease can continue down to rolling speed,
+    // but only on its original face and while stroke remains.
+    pub(super) fn yield_casings(&mut self, motion: &super::Motion, center: Vec3, state: &Crush) {
+        for i in 0..self.points.len() {
+            let point = &self.points[i];
+            let frame = self.shape.frames[point.part];
+            if !frame.casing() || !frame.shell() || !matches!(point.yielding, Yield::Rigid) {
+                continue;
+            }
+            let wall = state.wall(frame.id);
+            let speed = -motion.at(point.arm, point.axis).dot(point.normal);
+            let threshold = if wall.spent > 0. {
+                0.1
+            } else {
+                super::HULL_CUSHION
+            };
+            if speed <= threshold
+                || wall.spent >= 1.
+                || point
+                    .normal
+                    .dot(self.pose(point.part).direction(frame.axis))
+                    .abs()
+                    >= SIDE_COS
+            {
+                continue;
+            }
+            let (side, _) = EndLoad::transverse(self, point.part, point.normal, wall);
+            let facing = side.facing(center + point.arm - side.origin, point.normal);
+            if facing == 0. {
+                continue;
+            }
+            let stroke = (speed * super::super::CONTROL_DT * 0.5).max(0.04);
+            let fraction = (stroke / f64::from(frame.wall_travel())).min(1. - wall.spent);
+            let available = frame.kind.spec().impact * BOOSTER_SIDE * fraction;
+            let point = &mut self.points[i];
+            point.rebound = -(speed * speed - 2. * available / point.normal_mass)
+                .max(0.)
+                .sqrt();
+            // Count the full compression while the skin moves. Only
+            // direct loading earns the larger wear allowance.
+            point.yielding = Yield::Casing(facing.min(1.).powi(2) * (1. - 1. / BOOSTER_SIDE));
+            point.cushion = 0.;
+            point.grip = 0.1;
         }
     }
 
@@ -518,7 +615,9 @@ impl Hull {
             .iter()
             .rev()
             .take_while(move |site| site.column == end.column && site.axis.dot(end.axis) >= 0.98)
-            .filter(move |site| site.shell() && (site.tank() || self.damage[slot] < 100))
+            .filter(move |site| {
+                site.shell() && (site.tank() || (site.exposed && self.damage[slot] < 100))
+            })
     }
 
     // Group coplanar supports before drawing down a finite reservoir.
@@ -545,12 +644,12 @@ impl Hull {
             for p in self
                 .points
                 .iter()
-                .filter(|p| p.part == slot && p.push > 0. && p.fin.is_none())
+                .filter(|p| p.part == slot && p.push > 0. && !matches!(p.yielding, Yield::Fin(_)))
             {
                 let (_, normal) = p.damaging_work(before, after);
                 let mid = (before.at(p.arm, p.axis) + after.work_end(p.arm, p.axis)) * 0.5;
                 let work = (-(p.normal * p.push + p.friction).dot(mid)).max(0.);
-                if frame.tank() && normal > 0. && p.normal.dot(load.axis).abs() < 0.45 {
+                if frame.wall() && normal > 0. && p.normal.dot(load.axis).abs() < SIDE_COS {
                     let (wall, _) = side.get_or_insert_with(|| {
                         EndLoad::transverse(self, slot, p.normal, state.wall(frame.id))
                     });
@@ -561,9 +660,18 @@ impl Hull {
             }
             let end = load.absorbed(self, slot, scale, state);
             let dent = side.and_then(|(load, mut wall)| {
-                let capacity = frame.kind.spec().impact;
+                let capacity =
+                    frame.kind.spec().impact * if frame.casing() { BOOSTER_SIDE } else { 1. };
                 let spent = (load.amount * scale).min((1. - wall.spent) * capacity);
-                let used = load.relieved(spent, scale)?;
+                // Only the normal component is buffered by a yielding
+                // casing. Its tangential load has already reached the
+                // mount. Debit the actual work once across all points.
+                let budget = if frame.casing() {
+                    load.amount
+                } else {
+                    load.pulse.joules
+                };
+                let used = load.relieved(spent, scale * budget)?;
                 wall.spent = (wall.spent + spent / capacity).min(1.);
                 state.entry(frame.id).wall = wall;
                 Some(used)
@@ -732,7 +840,7 @@ impl Shape {
         if point.normal.dot(radial) > -0.25 {
             return;
         }
-        point.fin = Some(fin);
+        point.yielding = Yield::Fin(fin);
         // Use the same stroke cadence as a collapsing bell. For an
         // isolated point the remaining energy sets the normal speed.
         // A patch shares the resulting work after the coupled solve.

@@ -1732,7 +1732,7 @@ mod tests {
     }
 
     #[test]
-    fn booster_fin_folds_before_the_motor_takes_a_side_hit() {
+    fn booster_fin_folds_then_casing_dents_on_the_running_motor() {
         let mut craft = Craft::default().removed(8).unwrap();
         craft.attach(Part::Booster, 6, 90, 152, 4).unwrap();
         let mut f = Flight::try_new(&craft).unwrap();
@@ -1762,12 +1762,22 @@ mod tests {
         }
         let next = f.part_crush()[slot];
         assert!(next.fins[1] > first.fins[1] && next.fins[0] > 0 && next.fins[2] > 0);
+        assert_eq!(next.radial(), 0.);
+
+        for _ in 0..20 {
+            f.step(dt);
+        }
+        let dent = f.part_crush()[slot];
+        assert_eq!(dent.axial, 0.);
+        assert!((0.03..0.12).contains(&dent.radial()));
+        assert!(dent.fins[1] >= next.fins[1]);
+        assert!((1..100).contains(&f.impact_damage()[slot]));
         assert!(f.debris().is_empty() && !f.rupturing());
         assert!(f.stage());
         let [d] = f.debris() else {
             panic!("expected the four boosters to remain on the released stage")
         };
-        let i = d.part_crush().iter().position(|&p| p == next).unwrap();
+        let i = d.part_crush().iter().position(|&p| p == dent).unwrap();
         assert!(d.engine_output(i) > 0.);
     }
 

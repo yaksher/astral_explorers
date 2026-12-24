@@ -210,15 +210,15 @@ impl Piece {
         self.transform(turn)
     }
 
-    /// Move only the outer edge of a fin towards its fixed root.
-    pub(crate) fn fold_fin(&mut self, travel: f64) {
+    /// The casing carries the root inward. Folding also shortens the span.
+    pub(crate) fn fold_fin(&mut self, travel: f64, setback: f64) {
         let Form::Box { axes, half } = &mut self.form else {
             unreachable!("fin support is a box")
         };
         let d = 0.5 * travel;
         debug_assert!(d >= 0. && d < half.x);
         half.x -= d;
-        self.offset = self.offset - axes[0] * d;
+        self.offset = self.offset - axes[0] * (d + setback);
     }
 
     /// The outer jaws collapse toward the rail's center. Its material
@@ -241,6 +241,32 @@ impl Piece {
         *base = radius;
         *top = radius;
         self.offset = self.offset + shift;
+    }
+
+    /// Move a booster section inward while keeping its far wall in
+    /// place. A pointed tip retreats along the original cone so its
+    /// new apex stays inside the old solid.
+    pub(crate) fn inset_section(&mut self, shift: Vec3, shrink: f64) {
+        let Form::Taper {
+            axis,
+            half,
+            base,
+            top,
+        } = &mut self.form
+        else {
+            unreachable!("a motor casing consists of tapered sections")
+        };
+        debug_assert!(shrink >= 0. && shrink < *base);
+        self.offset = self.offset + shift;
+        if *top == 0. {
+            let step = *half * shrink / *base;
+            *half -= step;
+            self.offset = self.offset - *axis * step;
+        } else {
+            debug_assert!(shrink < *top);
+            *top -= shrink;
+        }
+        *base -= shrink;
     }
 
     /// The engine skirt folds up from the bottom, leaving its mount fixed.

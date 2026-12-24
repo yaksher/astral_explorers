@@ -806,31 +806,51 @@ impl Builder<'_> {
     }
 
     fn booster(&mut self, fold: PartCrush) {
+        let inset = fold.radial();
+        let r = 0.71 - inset;
+        let (nose, neck) = PartCrush::NOSE;
+        let tip = nose * (inset / neck);
         self.lathe(&[
-            (0., 0., INK),
-            (0.09, 0.113, IRON),
-            (0.26, 0.215, HULL),
-            (1.21, 0.68, PANEL),
-            (1.47, 0.71, IRON),
-            (1.57, 0.71, GOLD),
-            (2.09, 0.71, INK),
-            (2.21, 0.71, HULL),
-            (5.05, 0.71, INK),
-            (5.41, 0.71, PANEL),
-            (5.68, 0.71, STEEL),
-            (5.94, 0.58, IRON),
-            (6., 0.58, INK),
+            (tip, 0., INK),
+            (
+                tip + 0.09 * (1. - inset / neck),
+                0.113 * (1. - inset / neck),
+                IRON,
+            ),
+            (nose, neck - inset, HULL),
+            (1.21, 0.68 - inset, PANEL),
+            (1.47, r, IRON),
+            (1.57, r, GOLD),
+            (2.09, r, INK),
+            (2.21, r, HULL),
+        ]);
+        if inset > 0. {
+            self.dented_wall(2.21, 5.05, r, fold.inset.map(|x| x / inset), inset * 1.2);
+        } else {
+            self.band(2.21, 5.05, r, HULL);
+            for sign in [-1., 1.] {
+                self.pennant(sign * FRAC_PI_2, r, 2.78, 0.63);
+            }
+            self.band(3.98, 4.01, 0.714, STEEL);
+        }
+        self.lathe(&[
+            (5.05, r, INK),
+            (5.41, r, PANEL),
+            (5.68, r, STEEL),
+            (5.94, 0.58 - inset, IRON),
+            (6., 0.58 - inset, INK),
             (6., 0., 0),
         ]);
-        for sign in [-1., 1.] {
-            self.pennant(sign * FRAC_PI_2, 0.71, 2.78, 0.63);
-        }
-        // The collision profile uses the same left, middle and right order.
+        self.block(PI, 3.43, 0.69 - inset, [0.48, 1.5, 0.08], IRON);
+        // Each mounting line follows its own radius from the original
+        // motor axis. The bell and exhaust keep the new casing centre.
+        let center = self.origin;
         for (index, angle) in [-50_f32, 0., 50.].into_iter().enumerate() {
-            self.fin(angle.to_radians(), fold.fin_tip(index));
+            let a = angle.to_radians();
+            self.origin = at(a, 0., -fold.fin_setback(index));
+            self.fin(a, fold.fin_tip(index));
         }
-        self.block(PI, 3.43, 0.69, [0.48, 1.5, 0.08], IRON);
-        self.band(3.98, 4.01, 0.714, STEEL);
+        self.origin = center;
     }
 
     fn plume(&mut self, r: f32, h: f32) {
@@ -1091,10 +1111,17 @@ fn generate(
             }
             Profile::Booster => {
                 b.sides = 32;
+                b.origin = [fold.inset[0], 0., fold.inset[1]];
                 if !plume {
                     b.booster(fold);
                 }
-                b.nozzle([0., -rim, 0.], 0.90 - crush, 0.51, plume, crush);
+                b.nozzle(
+                    [0., -rim, 0.],
+                    0.90 - crush,
+                    PartCrush::BOOSTER_BELL - fold.radial(),
+                    plume,
+                    crush,
+                );
             }
             Profile::Engine { cluster } if instance.exposed => {
                 if !plume {
