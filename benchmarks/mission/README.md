@@ -273,6 +273,10 @@ Models 105 and 106 let configured fittings fold under brief loads and preserve t
 
 Models 107 and 108 use the new fin strokes and steering authority. KFS v10 retains the fourth stroke in the checkpoint comparison. All five tapes, 25 contact groups, 80 schedules and 92 restores matched. The Lune landing still occurs at tick 1,289,306.
 
+### Repeated folding under pressure
+
+Models 109 and 110 accumulate fractional fin work and update the booster case in wider bands. All five input streams match model 107. During the Lune descent the first 11 debris groups agree. The remaining sequence between bodies 2 and 4 has ten groups instead of twelve. Both controlled collisions match byte for byte. All 80 schedules and 96 pre-event restores reproduced the 23 groups. Touchdown remains at tick 1,289,306.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through

@@ -13,8 +13,8 @@ use crate::craft::Profile;
 pub struct PartCrush {
     pub axial: f32,
     pub inset: [f32; 2],
-    /// Lost span in 255 steps per fin. Boosters use the first three
-    /// entries. A thrust frame has four independently folding fins.
+    /// Lost span from 0 (straight) to 255 (fully folded). A booster
+    /// uses the first three entries and a thrust frame uses all four.
     pub fins: [u8; 4],
 }
 
@@ -116,9 +116,6 @@ impl PartCrush {
         Self::FIN_TIP - Self::FIN_STROKE * (f32::from(self.fins[index]) / 255.)
     }
 
-    fn remaining(self, fin: Fin) -> f64 {
-        f64::from(255 - self.fins[fin.index()]) / 255.
-    }
     pub fn radial(self) -> f32 {
         let [x, z] = self.inset;
         (x * x + z * z).sqrt()
@@ -145,14 +142,21 @@ impl Wall {
         }
         // The radius loses half the travel. The centre moves by the other half.
         let stroke = frame.wall_travel();
-        let amount = stroke * (self.spent * 128.).floor() as f32 / 256.;
+        // A light booster squeezed against the pad creases in roughly
+        // centimetre bands. Keep the finer resolution of tank and pod rims.
+        let steps = if matches!(frame.kind.spec().profile, Profile::Booster) {
+            32.
+        } else {
+            128.
+        };
+        let amount = stroke * (self.spent * steps).floor() as f32 / (2. * steps as f32);
         self.inward.map(|x| amount * x)
     }
 }
 
 #[derive(Clone, Copy, Default, Debug)]
 struct Fold {
-    fins: [u8; 4],
+    fins: [f64; 4],
     wall: Wall,
     spent: f64,
     shift: Vec3,
@@ -165,19 +169,33 @@ pub(in crate::flight) struct Crush {
     travel: Vec<Fold>,
 }
 
+// Render, sweep and fly the same profile. A crease is 13–15 mm across,
+// encoded in five units of span. Only the profile is quantized. Rounding
+// up each hit separately made a light scrape consume the whole fin.
+fn fin_depth(fraction: f64) -> u8 {
+    5 * (fraction * 51.).round() as u8
+}
+
 impl Crush {
-    pub(super) fn bend_fin(&mut self, frame: Frame, fin: Fin, compression: f64) -> f64 {
+    // Both corners and subsequent hits draw from one finite reservoir.
+    // Absorb small hits even when the contact hull stays unchanged.
+    pub(super) fn bend_fin(&mut self, frame: Frame, fin: Fin, compression: f64) -> (f64, bool) {
         if compression <= 0. {
-            return 0.;
+            return (0., false);
         }
-        let unit = frame.fin_work() / 255.;
+        let work = frame.fin_work();
         let depth = &mut self.entry(frame.id).fins[fin.index()];
-        let used = compression.min(f64::from(255 - *depth) * unit);
-        // Round damage up but never remove more than the work actually
-        // done. All points on the edge draw on the same remaining span.
-        *depth = depth.saturating_add((used / unit).ceil() as u8);
-        used
+        let before = fin_depth(*depth);
+        let rest = (1. - *depth) * work;
+        let used = compression.min(rest);
+        *depth = if used == rest {
+            1.
+        } else {
+            (*depth + used / work).min(1.)
+        };
+        (used, before != fin_depth(*depth))
     }
+
     fn used(&self, id: usize) -> f64 {
         self.travel.get(id).map_or(0., |v| v.spent)
     }
@@ -276,7 +294,7 @@ struct Casing {
 impl Frame {
     // One sheet yields over most of its span before the stiff stub
     // bears against the motor. Share one budget across its two corners.
-    fn fin_work(self) -> f64 {
+    pub(super) fn fin_work(self) -> f64 {
         self.kind.spec().impact * 0.5
     }
     pub(super) fn tank(self) -> bool {
@@ -343,7 +361,10 @@ impl Frame {
 
     pub(super) fn fold(self, state: &Crush, loss: f64) -> PartCrush {
         PartCrush {
-            fins: state.travel.get(self.id).map_or([0; 4], |v| v.fins),
+            fins: state
+                .travel
+                .get(self.id)
+                .map_or([0; 4], |v| v.fins.map(fin_depth)),
             axial: self.depth(state, loss),
             inset: state.wall(self.id).inset(self),
         }
@@ -942,11 +963,16 @@ impl Shape {
         point: &mut super::Point,
         fin: Fin,
         motion: &super::Motion,
+        crush: &Crush,
     ) {
         let slot = point.part;
         let frame = self.frames[slot];
         let speed = -motion.at(point.arm, point.axis).dot(point.normal);
-        let remaining = self.fold(slot).remaining(fin);
+        let remaining = 1.
+            - crush
+                .travel
+                .get(frame.id)
+                .map_or(0., |v| v.fins[fin.index()]);
         if remaining <= 0. || speed <= super::HULL_CUSHION {
             return;
         }

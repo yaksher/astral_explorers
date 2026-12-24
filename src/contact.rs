@@ -1456,7 +1456,8 @@ impl Hull {
                 let mut next = motion.point(arm, normal, slot, foot, axis, drive);
                 next.building = building;
                 if let Some(fin) = fin {
-                    self.shape.yield_fin(&self.poses, &mut next, fin, &motion);
+                    self.shape
+                        .yield_fin(&self.poses, &mut next, fin, &motion, crush);
                 }
                 if gear.moving() && foot {
                     // The return shoes slide outward. A locked foot
@@ -1612,9 +1613,9 @@ impl Hull {
                     && scale > 0.
                 {
                     let compression = normal * scale;
-                    let used = crush.bend_fin(*frame, fin, compression);
+                    let (used, changed) = crush.bend_fin(*frame, fin, compression);
                     if used > 0. {
-                        bent = true;
+                        bent |= changed;
                         energy = (energy - used).max(0.);
                         // Fully absorbed compression leaves no rounding
                         // residue to register as damage to a fresh motor.
@@ -2004,6 +2005,33 @@ mod tests {
             props,
             [0.; 3],
         )
+    }
+
+    #[test]
+    fn repeated_blows_spend_one_fin_budget_across_a_cut() {
+        let mut craft = Craft::empty();
+        craft.insert(Part::Core, 0).unwrap();
+        craft.insert(Part::Main, 1).unwrap();
+        let hull = Hull::new(&craft.check().groups[0].instances);
+        let end = hull.shape.frames[1];
+        let fin = Fin::Control3;
+        let capacity = end.fin_work();
+        let mut single = Crush::default();
+        let mut many = Crush::default();
+        single.bend_fin(end, fin, capacity / 4.);
+        for _ in 0..512 {
+            many.bend_fin(end, fin, capacity / 2048.);
+        }
+        let fold = end.fold(&many, 0.);
+        assert_eq!(fold, end.fold(&single, 0.));
+        assert!(matches!(fold.fins, [0, 0, 0, 60..=68]));
+
+        let mut piece = many.fragment(&hull, 1 << 1);
+        let cut = Frame { id: 0, ..end };
+        let (work, changed) = piece.bend_fin(cut, fin, capacity);
+        assert!(changed && (work / capacity - 0.75).abs() < 1e-12);
+        assert_eq!(cut.fold(&piece, 0.).fins, [0, 0, 0, 255]);
+        assert_eq!(piece.bend_fin(cut, fin, capacity), (0., false));
     }
 
     #[test]
