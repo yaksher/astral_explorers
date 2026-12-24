@@ -15,6 +15,13 @@ done
 grep 'ContactGroup' target/mission/run.log | cmp benchmarks/mission/contacts.txt -
 ```
 
+Check the regenerated guided flight's five event ticks against the
+current checkpoint and frame-window definitions, without rendering:
+
+```sh
+python3 benchmarks/mission/replay_events.py target/mission/run.log
+```
+
 Omit `--cpu` outside macOS. Add `--record-only` for timing the five
 flights without the multi-worker replay. No window or graphics device
 is needed. Use the same build for exact comparisons. A physics change
