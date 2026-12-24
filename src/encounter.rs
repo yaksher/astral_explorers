@@ -1559,6 +1559,98 @@ impl Pair {
         None
     }
 
+    // On a conical side the unit normal n = s*a + c*r has fixed
+    // axial component s. Rotate the radial direction r until the
+    // opposite rim's support point projects onto this generator.
+    // This includes cylinders (s = 0). Failure leaves the general
+    // convex search and its original direction untouched.
+    fn wall_rim(wall: &Piece, rim: &Piece, d: Vec3, hint: Option<Vec3>) -> Option<Gap> {
+        let Form::Taper {
+            axis: a,
+            half: h,
+            base: bottom,
+            top: upper,
+        } = wall.form
+        else {
+            return None;
+        };
+        let Form::Taper {
+            axis: b,
+            half,
+            base,
+            top,
+        } = rim.form
+        else {
+            return None;
+        };
+        let slope = (bottom - upper) * 0.5;
+        let radius = (bottom + upper) * 0.5;
+        let inv = (h * h + slope * slope).sqrt().recip();
+        let s = slope * inv;
+        let c = h * inv;
+        let seed = hint.filter(|n| (n.dot(a) - s).abs() < 0.12).unwrap_or(d);
+        let mut r = a.cross(seed.cross(a));
+        let norm = r.dot(r);
+        if norm < 1e-12 {
+            return None;
+        }
+        r = r * norm.sqrt().recip();
+        for _ in 0..5 {
+            let tangent = a.cross(r);
+            let n = a * s + r * c;
+            let k = n.dot(b);
+            // Cross first. Subtraction in 1 - k² can move a nearly
+            // axial rim witness outside the solver's rounding reserve.
+            let transverse = b.cross(n);
+            let w = transverse.dot(transverse);
+            if w < 1e-6 {
+                return None;
+            }
+            let projected = w.sqrt();
+            // A tie exposes the entire opposite wall, not a unique rim.
+            let end = (top - base) * projected - 2. * half * k;
+            if end.abs() < 1e-12 {
+                return None;
+            }
+            let (z, size) = if end > 0. { (half, top) } else { (-half, base) };
+            let scale = size / projected;
+            let arm = d + b * (z + k * scale);
+            // The rim point is arm - scale*n. Its component along the
+            // tangent is the remaining mismatch between the witnesses.
+            let residual = tangent.dot(arm);
+            if residual.abs() <= ROUNDING * 0.02 {
+                let point = d + b * z - transverse.cross(b) * scale;
+                let axial = a.dot(point);
+                let gap = n.dot(point) - radius * c;
+                if (axial - s * gap).abs() > h {
+                    return None;
+                }
+                // For an overlap, the ball of radius -gap about the rim
+                // point must fit inside the wall and between both caps.
+                // Otherwise a different direction might separate sooner.
+                if gap < 0. && (axial.abs() - gap > h || r.dot(point) <= 0.) {
+                    return None;
+                }
+                return Some(Gap {
+                    lower: gap,
+                    upper: gap,
+                    normal: n,
+                    point: wall.offset + point - n * (0.5 * gap),
+                });
+            }
+            // Newton step in azimuth. Differentiating the tangent gives
+            // -r and differentiating k / sqrt(1-k*k) gives c*(t.b)/w^1.5.
+            let bt = b.dot(tangent);
+            let curvature = arm.dot(r) - scale * c * bt * bt / w;
+            if curvature <= 1e-9 || residual.abs() > curvature {
+                return None;
+            }
+            let turn = residual / curvature;
+            r = (r + tangent * turn) * (1. + turn * turn).sqrt().recip();
+        }
+        None
+    }
+
     fn interval(self, hint: Option<Vec3>, stop_above: f64) -> Gap {
         if let Form::Sphere(r) = self.a.form {
             let (distance, out) = self.b.nearest(self.a.offset - self.delta);
@@ -1601,6 +1693,18 @@ impl Pair {
                     if let Some(gap) = self.cap_gap(first).or_else(|| self.cap_gap(second)) {
                         return gap;
                     }
+                }
+                if let Some(gap) = Self::wall_rim(&self.a, &self.b, d, hint) {
+                    return gap;
+                }
+                if let Some(gap) =
+                    Self::wall_rim(&self.b, &self.a, d * (-1.), hint.map(|v| v * (-1.)))
+                {
+                    return Gap {
+                        normal: gap.normal * -1.,
+                        point: gap.point + self.delta,
+                        ..gap
+                    };
                 }
             }
             (Form::Box { .. }, Form::Taper { .. }) => {
@@ -2658,6 +2762,43 @@ mod tests {
             };
             let hit = check(sweep(x, incoming, 1e-6), 2.2e-7, 1.);
             assert!((1.6e-7..2.3e-7).contains(&hit.time));
+        }
+    }
+
+    #[test]
+    fn tilted_rim_meets_the_middle_of_a_tapered_wall() {
+        // The wall runs from radius 2 to 1 over four metres. Construct
+        // a rim tangent to its midpoint and approach along the normal.
+        let n = Vec3::new(4., 1., 0.).normalized();
+        let point = Vec3::X * 1.5;
+        let b = Vec3::new(0.3, 0.9, 0.4).normalized();
+        let edge = (b * b.dot(n) - n).normalized() * 0.5 - b * 0.3;
+        let a = Path {
+            piece: Piece::tapered(Vec3::ZERO, Vec3::Y, 4., 2., 1.),
+            ..path(0., 0., 1.)
+        };
+        let at = |gap: f64| Path {
+            piece: Piece::tapered(Vec3::ZERO, b, 0.6, 0.5, 0.3),
+            center: point - edge + n * gap,
+            velocity: n * (-20_000.),
+            ..a
+        };
+        for reverse in [false, true] {
+            let order = |v| if reverse { (v, a) } else { (a, v) };
+            let (x, y) = order(at(2.));
+            let hit = check(sweep(x, y, 0.001), 0.0001, 20_000.);
+            let (arm, normal) = if reverse {
+                (hit.arm_b, hit.normal * (-1.))
+            } else {
+                (hit.arm_a, hit.normal)
+            };
+            assert!(
+                (arm - point).len() < 1e-7 && (normal - n).len() < 1e-8,
+                "{hit:?}"
+            );
+            let (x, y) = order(at(-0.0002));
+            let h = check(sweep(x, y, 0.), 0., 0.);
+            assert!((h.penetration - 0.0002).abs() < 1e-9, "{h:?}");
         }
     }
 

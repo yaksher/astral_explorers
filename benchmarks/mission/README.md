@@ -293,6 +293,10 @@ Models 115 and 116 limit retries when a flexible part withdraws from a building 
 
 Models 117 and 118 give already overlapping wall contacts their regular starting-overlap response. Only positive gaps use the tighter withdrawal probe.
 
+### Oblique rim against a tapered shell
+
+Models 119 and 120 solve an oblique rim against a tapered wall from the two support points. The five recordings retain the same commands. Regenerate the contact reference with `mission_replay`. The same 25 contacts occupy 23 groups. In the Lune flight the largest timing change from model 117 is 0.575 µs. Landing remains at tick 1,289,306.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through
