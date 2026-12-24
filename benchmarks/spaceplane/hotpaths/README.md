@@ -49,3 +49,53 @@ expected speedups. Investigate propagate's repeated world advances and
 snapshots in the [existing encounter benchmarks](../../encounters/README.md),
 using exact replay state as a guard. That is a different performance problem
 from drawing terrain in the first seconds of pilot flight.
+
+### Where the candidate now spends CPU
+
+Five fresh candidate processes per scenario, [exclusive main-thread symbol
+counts](self-symbols.txt); each includes startup, cold frames, the fixed workload
+and result printing. Sampling and timed runs were separate. Optimized Rust
+can fold inlined routines into their caller. Counts locate work, not isolated
+causal speedups:
+
+* **Pilot:** `landscape::Observer::visit` is still 1,396/2,259 self hits.
+  Separate stack sampling (eight fresh processes; `gprofng collect app -p 1`)
+  put 106/133 hits inside `pilot_scene → Landscape::draw_system → visit`,
+  82 self. Instrument output transform/packing versus residual mixed-leaf
+  morph and child traversal separately before changing the geometry.
+* **Map:** `rotation::Air::force` 67/435, `Arc::advance_probed` 39,
+  terrain visit 36, `Hull::clearance` 34, `Pair::interval` 33. Eight small
+  stack samples put 12/27 hits under `Arc::forecast`. Profile the chart's
+  forecast refresh schedule and atmospheric force/clearance evaluations with
+  exactly the same predicted path, not just the rendering triangles.
+* **Ground:** in 116 samples, `joint_row::Row::solve` got 40;
+  constraint projection and its rigid path, 17 and 10. Probe a heavier rover
+  contact scenario before optimizing this: the ordinary tick is only 0.12 ms.
+* **Editor:** 24/68 in `draw::Canvas::quad`, nine in `model::clamp`
+  (includes cold setup). Do not prioritize these over multi-millisecond
+  pilot callbacks or claim they explain slow edits; no wing was edited here.
+
+For a coarse exclusive cross-check on Linux x86-64, the optional sampler
+below captures the interrupted PC at a nominal 0.481 ms of *main-thread CPU*.
+Actual signal delivery is coarser and OS-dependent. It uses SIGUSR2 only
+inside the selected profiling process; don't combine with other signal
+profilers. Use the exact same unstripped executable when resolving symbols.
+
+```sh
+d=benchmarks/spaceplane/hotpaths; out="$PWD/target/pc-run"; mkdir "$out"
+cc -O2 -std=gnu11 -shared -fPIC "$d/pc.c" -lrt -ldl -o "$out/pc.so"
+exe="$PWD/target/release/astral-explorers" # --features civilian-profile
+for scene in ascent map rover bay; do
+  for i in 1 2 3 4 5; do
+    env PC_LOG="$out/$scene$i.pc" LD_PRELOAD="$out/pc.so" \
+        "$exe" --profile-civilian "$scene" >/dev/null
+  done
+done
+python3 "$d/pc_summary.py" "$exe" "$out"
+```
+
+Independently captured the one-second stock `flight` and `map` views in
+fresh processes with `ASTRAL_EXPLORERS_RECORD_FRAME`. Full KFRs and 4×
+llvmpipe PNGs are byte-identical across A/B; KFR SHA-256 respectively
+`57ccb93c2a09be34b1e39a0ac850737928509deee2f2f23e619443b268a19354` and
+`fc43e5e842b2a79d94109030d112761d4a9cd42fac04449f6584efd12895877f`.
