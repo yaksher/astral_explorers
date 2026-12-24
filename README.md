@@ -361,6 +361,8 @@ A hard landing can buckle a rocket while leaving it in one piece. A straight eng
 
 For a side impact, run `cargo run --release --frozen -- --capture target/broadside.png broadside`. The eight-part stack hits the pad sideways at 16 m/s. Compare `broadside 0`, `broadside 0.10` and `broadside 10` to see the two lower fins fold and the tank wall buckle. Omit the time for the ten-second view. Add `--camera auto 1.4` for a wider shot.
 
+On the flight panel, a red cross marks a folded fin, a slash marks a locked servo and a solid red tape shows a stall. An amber line below a tape shows a partial fold. Hover a bent or folded fin to see the percentage of its folding travel used.
+
 A damaged engine loses thrust in proportion to the damage. At 100% it stops firing. Each physical copy has its own condition, which persists through staging. Damaged hardware retains its dry mass until a mount breaks or the stage separates. Loss of the last command pod, total destruction or thermal failure disables pilot controls. The camera keeps following the remaining hardware. Running engines keep their command until they lose fuel or function, and the wreck can collide, break up and settle. Reset is always manual.
 
 **Leaking tanks** lose liquid fuel and oxidizer in their remaining proportions. The leak rate rises with the square of the greater of impact or heat damage. At 50% damage a full tank drains in a minute. A solid charge stays in place until rupture. This also applies to released stages.

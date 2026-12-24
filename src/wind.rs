@@ -166,8 +166,8 @@ impl Tunnel {
             moment: total.torque,
             watts: self.watts.iter().sum(),
             stalled,
-            has_fins: self.frame.has_fins(props),
-            fins: self.frame.fin_angles(props, command),
+            has_fins: self.frame.fin_condition(row).is_some_and(|f| f.can_steer()),
+            fins: self.frame.fin_angles(row, command),
         })
     }
 }

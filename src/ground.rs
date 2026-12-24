@@ -1794,14 +1794,13 @@ mod tests {
             assert!(f.stress.permanent > 0.04 && f.stress.plastic_energy > 0.);
             if angle == 0. {
                 assert_eq!(f.part_crush()[7].fins, [255, 0, 0, 255]);
+                assert_eq!(f.fin_condition().unwrap().folded, f.part_crush()[7].fins);
                 assert!(f.part_crush()[6].radial() > 0.16);
                 assert!((0.4..0.6).contains(&(roll(&f) / full)));
                 assert!((0.01..thrust).contains(&f.stages()[1].available_thrust()));
             } else {
                 assert_eq!(f.stages()[1].available_thrust(), 0.);
-                let angles = f
-                    .airframe
-                    .fin_angles(f.airframe.properties(&f.stages), Vec3::Y);
+                let angles = f.airframe.fin_angles(f.stages.len() - 1, Vec3::Y);
                 assert!(angles[..3].iter().all(|a| *a != 0.) && angles[3] == 0.);
             }
         }

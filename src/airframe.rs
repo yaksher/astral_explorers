@@ -172,6 +172,21 @@ struct Site {
     thrust_share: f64,
 }
 
+/// Condition of the four steering fins in deflection order. A folded
+/// stub still carries passive loads. A locked servo cannot steer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FinCondition {
+    /// Lost span in the same units as PartCrush::fins.
+    pub folded: [u8; 4],
+    pub locked: bool,
+}
+
+impl FinCondition {
+    pub fn can_steer(self) -> bool {
+        !self.locked && self.folded != [u8::MAX; 4]
+    }
+}
+
 #[derive(Debug, Clone, Copy)]
 struct Fins {
     locked: bool,
@@ -571,10 +586,11 @@ impl Airframe {
         }
     }
 
-    pub fn has_fins(&self, props: Properties) -> bool {
-        self.stacks[props.stack]
-            .fins
-            .is_some_and(|f| !f.locked && f.lost != [u8::MAX; 4])
+    pub fn fin_condition(&self, row: usize) -> Option<FinCondition> {
+        self.stacks[row].fins.as_ref().map(|f| FinCondition {
+            folded: f.lost,
+            locked: f.locked,
+        })
     }
     pub fn set_canopy(&mut self, row: usize, slot: usize, area: f64) {
         let stack = &mut self.stacks[row];
@@ -585,8 +601,8 @@ impl Airframe {
     pub fn pressure_bound(&self, props: Properties) -> f64 {
         self.stacks[props.stack].pressure_bound
     }
-    pub fn fin_angles(&self, props: Properties, command: Vec3) -> [f32; 4] {
-        self.stacks[props.stack].fins.as_ref().map_or([0.; 4], |f| {
+    pub fn fin_angles(&self, row: usize, command: Vec3) -> [f32; 4] {
+        self.stacks[row].fins.as_ref().map_or([0.; 4], |f| {
             if f.locked {
                 return [0.; 4];
             }
@@ -862,7 +878,7 @@ mod tests {
             let expected =
                 frontal + f64::from(count) * PI * (0.82 * 0.29f64.powi(2) + 0.12 * 0.71f64.powi(2));
             assert!((drag(&a, p) - expected).abs() < 1e-6);
-            assert!(a.has_fins(p));
+            assert!(a.fin_condition(p.stack).unwrap().can_steer());
             assert_eq!(a.thrust_torque(p, 0.), Vec3::ZERO);
             // Exhaust only the boosters. Main tank fuel stays aboard.
             let group = report.groups.last().unwrap();

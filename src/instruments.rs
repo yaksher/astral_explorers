@@ -40,6 +40,96 @@ fn warp_message(stop: WarpStop) -> &'static str {
     }
 }
 
+fn fin_readout(g: &mut Canvas, f: &flight::Flight, x: f32, y: f32) {
+    let Some(fins) = f.fin_condition() else {
+        g.right(x + 224., y + 91., 11., DIM, MONO, "NOT FITTED");
+        return;
+    };
+
+    // The tapes keep their full angle range until a hinge is lost.
+    // The amber edge underneath measures span loss, not control input.
+    let mut peak = 0_f32;
+    let mut live = 0;
+    let mut stalled = false;
+    let mut hover = None;
+    let mask = f.stalled_fins();
+    for (i, angle) in f.fin_angles().into_iter().enumerate() {
+        let cx = x + 75. + i as f32 * 21.;
+        let cy = y + 98.;
+        let lost = fins.folded[i];
+        let full = lost == u8::MAX;
+        if lost > 0 && rect(cx - 10., cy - 8., 20., 16.).has(g.mx, g.my) {
+            hover = Some(lost);
+        }
+        if full || fins.locked {
+            g.fill(rect(cx - 8., cy - 5., 16., 10.), alpha(RED, 32));
+            g.line((cx - 5., cy + 5.), (cx + 5., cy - 5.), 2., RED);
+            if full {
+                g.line((cx - 5., cy - 5.), (cx + 5., cy + 5.), 2., RED);
+            }
+            continue;
+        }
+        live += 1;
+        peak = peak.max(angle.abs());
+        let needle = (angle / (PI / 12.)).clamp(-1., 1.) * 7.;
+        if mask & (1 << i) != 0 {
+            stalled = true;
+            g.fill(rect(cx - 8., cy - 5., 16., 10.), RED);
+            g.fill(rect(cx + needle - 1.5, cy - 5., 3., 10.), WHITE);
+        } else {
+            g.fill(rect(cx - 7., cy - 2., 14., 4.), METAL);
+            g.fill(rect(cx - 0.5, cy - 4., 1., 8.), SILVER);
+            g.fill(rect(cx + needle - 1.5, cy - 5., 3., 10.), AMBER);
+        }
+        if lost > 0 {
+            let width = (16. * f32::from(lost) / 255.).max(1.);
+            g.fill(rect(cx - 8., cy + 6., width, 2.), AMBER);
+        }
+    }
+    let right = x + 224.;
+    if let Some(lost) = hover {
+        let percent = if lost == u8::MAX {
+            100
+        } else {
+            ((100 * u16::from(lost) + 127) / 255).clamp(1, 99)
+        };
+        g.right(
+            right,
+            y + 90.,
+            12.,
+            AMBER,
+            BOLD,
+            format_args!("{percent}% FOLD"),
+        );
+    } else if fins.folded == [u8::MAX; 4] {
+        g.right(right, y + 90., 13., RED, BOLD, "FOLDED");
+    } else if fins.locked {
+        g.right(right, y + 90., 13., RED, BOLD, "LOCKED");
+    } else if stalled {
+        g.right(right, y + 90., 13., RED, BOLD, "STALL");
+    } else if live < 4 {
+        g.right(
+            right,
+            y + 90.,
+            13.,
+            AMBER,
+            BOLD,
+            format_args!("{live}/4 LIVE"),
+        );
+    } else if fins.folded != [0; 4] {
+        g.right(right, y + 90., 13., AMBER, BOLD, "BENT");
+    } else {
+        g.right(
+            right,
+            y + 89.,
+            14.,
+            MINT,
+            MONO,
+            format_args!("{:.1} deg", peak.to_degrees()),
+        );
+    }
+}
+
 fn water_panel(g: &mut Canvas, wet: flight::Immersion, mass: f64, body: flight::Body) {
     let y = 107.;
     panel(g, rect(-7., y, 267., 133.));
@@ -1297,7 +1387,7 @@ impl Mission {
     }
 
     // Normal telemetry stays tucked away until requested. Heat, structural
-    // load and stalls can reveal it independently of the pilot's preference.
+    // load, stalls and damaged fins can reveal it independently of the pilot's preference.
     fn telemetry(&self, g: &mut Canvas, bottom: f32) -> f32 {
         let f = &self.run.sim;
         let mut heat = 0.0_f64;
@@ -1319,6 +1409,9 @@ impl Mission {
             && f.stress.utilization < 0.8
             && f.stress.damage == 0.
             && f.stalled_fins() == 0
+            && !f
+                .fin_condition()
+                .is_some_and(|f| f.locked || f.folded != [0; 4])
         {
             return bottom;
         }
@@ -1400,40 +1493,7 @@ impl Mission {
             MONO,
             format_args!("{:.2} kN", f.drag() * 0.001),
         );
-        if f.has_fins() {
-            // Four centered tapes show signed throw; the number is the
-            // largest deflection, even when opposing surfaces cancel.
-            let mut peak = 0_f32;
-            let stalled = f.stalled_fins();
-            for (i, angle) in f.fin_angles().into_iter().enumerate() {
-                let cx = x + 75. + i as f32 * 21.;
-                let cy = y + 98.;
-                peak = peak.max(angle.abs());
-                let needle = (angle / (PI / 12.)).clamp(-1., 1.) * 7.;
-                g.fill(rect(cx - 7., cy - 2., 14., 4.), METAL);
-                g.fill(rect(cx - 0.5, cy - 4., 1., 8.), SILVER);
-                if stalled & (1 << i) != 0 {
-                    g.fill(rect(cx - 8., cy - 5., 16., 10.), RED);
-                    g.fill(rect(cx + needle - 1.5, cy - 5., 3., 10.), WHITE);
-                } else {
-                    g.fill(rect(cx + needle - 1.5, cy - 5., 3., 10.), AMBER);
-                }
-            }
-            if stalled != 0 {
-                g.right(x + 224., y + 90., 13., RED, BOLD, "STALL");
-            } else {
-                g.right(
-                    x + 224.,
-                    y + 89.,
-                    14.,
-                    MINT,
-                    MONO,
-                    format_args!("{:.1} deg", peak.to_degrees()),
-                );
-            }
-        } else {
-            g.right(x + 224., y + 91., 11., DIM, MONO, "NOT FITTED");
-        }
+        fin_readout(g, f, x, y);
         top - 2.
     }
 
@@ -2003,6 +2063,18 @@ fn data_switch_hides_routine_telemetry_but_never_joint_warnings() {
     draw(&mut mission, &mut frame, &input);
     assert!(has(&frame, "JOINT") && has(&frame, "85%"));
     assert!(!mission.hud.data);
+
+    let mut editor = Editor::default();
+    editor.replace(astral_explorers::craft::Craft::decode("KSP7 0 AaBaCaDaEaIaFaHa").unwrap());
+    let mut mission = Mission::new(&editor).unwrap();
+    mission.run.sim.broadside_test();
+    for _ in 0..600 {
+        mission.advance(1. / 60.);
+    }
+    assert_eq!(mission.run.sim.status, Status::Landed);
+    draw(&mut mission, &mut frame, &input);
+    assert!(has(&frame, "2/4 LIVE"));
+    assert!(!has(&frame, "STALL") && !has(&frame, "NOT FITTED"));
 }
 
 #[test]

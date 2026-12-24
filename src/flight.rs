@@ -13,6 +13,7 @@ pub use electric::Electricity;
 pub mod astronaut;
 #[path = "atmosphere.rs"]
 mod atmosphere;
+pub use crate::airframe::FinCondition;
 pub use crate::thermal::PartHeat;
 use atmosphere::air_density;
 pub use atmosphere::{AerodynamicLoad, AirData};
@@ -1469,9 +1470,13 @@ impl Flight {
     pub fn angular_momentum(&self) -> Vec3 {
         self.attitude.momentum
     }
+    /// The active thrust frame only. Fixed booster fins do not steer.
+    pub fn fin_condition(&self) -> Option<FinCondition> {
+        self.airframe.fin_condition(self.stages.len() - 1)
+    }
     pub fn fin_angles(&self) -> [f32; 4] {
         self.airframe
-            .fin_angles(self.airframe.properties(&self.stages), self.attitude.fins)
+            .fin_angles(self.stages.len() - 1, self.attitude.fins)
     }
     /// One bit per fin in fin_angles order. At least one spanwise
     /// station exceeded its pressure peak during the last active tick.
@@ -1487,8 +1492,7 @@ impl Flight {
         }
     }
     pub fn has_fins(&self) -> bool {
-        self.airframe
-            .has_fins(self.airframe.properties(&self.stages))
+        self.fin_condition().is_some_and(FinCondition::can_steer)
     }
     /// Live stores use the same slots as impact damage and rendering.
     pub fn part_heat(&self, slot: usize) -> Option<PartHeat> {
@@ -2953,6 +2957,7 @@ mod tests {
             .advance(&f.stages, 0., &[0., 80e6, 0., 160e6, 1.04e9], 1.);
         f.apply_failures(burned);
         assert!(!f.has_fins() && f.overheated(4));
+        assert!(f.fin_condition().unwrap().locked);
         assert!(!f.under_thrust() && f.status == Status::Flying);
         let old: [PartHeat; 5] = std::array::from_fn(|i| f.part_heat(i).unwrap());
         assert_eq!(old[4].damage, 1.);
