@@ -86,6 +86,8 @@ cargo run --locked --release --example wreck_perf -- --cpu --scale 60
 cargo run --locked --release --example wreck_perf -- --cpu 100
 ```
 
+To repeat one row from a survey, use the release tick, booster count (1, 2, 3, 4, 6 or 8), throttle after release (`powered` or `cut`) and steering input (`turn` or `straight`). For example, replay the powered eight-booster turn released at tick 103 with `cargo run --locked --release --example wreck_perf -- --cpu --case 103 8 powered turn`. Substitute `--trace` or `--energy` for `--cpu` to compare tick digests or energy accounting. If no controllable stage remains at release, the individual replay exits with an error. Use `--survey` to keep measuring the other cases in a sweep.
+
 On macOS, putting `--cpu` first adds calling-thread time, the work counters at the most CPU-intensive tick and both clocks at each peak. Omit it for the 16-column wall-time report on any host. The CPU clock brackets the wall clock, so small samples can report slightly more CPU time. A large elapsed spike with little thread time warrants checking scheduling and blocking before changing the solver. These measurements exclude the renderer, worker handoff and staging command itself.
 
 Local M3 Max sample with the simulation at `7bc29f0`. The p95 column is the median of the individual runs’ p95 values. A run counts once in the final column if any tick exceeds the 5 ms physics target.

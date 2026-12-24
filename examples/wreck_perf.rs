@@ -3,6 +3,7 @@
 //! cargo run --release --example wreck_perf -- 60
 //! cargo run --release --example wreck_perf -- --all
 //! cargo run --release --example wreck_perf -- --scale 60
+//! cargo run --release --example wreck_perf -- --case 103 8 powered turn
 //! Use --survey instead of --scale to log lost staging opportunities
 //! on stderr and keep measuring the remaining configurations.
 //! On macOS put --cpu first to add per-thread times to each record.
@@ -43,7 +44,7 @@ fn replay(
     copies: u8,
     output: Output,
     survey: bool,
-) {
+) -> Result<(), &'static str> {
     let cpu = output == Output::Cpu;
     let mut flight = Flight::try_new(craft).unwrap();
     flight.launch();
@@ -63,7 +64,7 @@ fn replay(
                 // A long delay can put the rocket on the ground before
                 // the command. Never report a partial flight as a sample.
                 assert!(
-                    survey && (!flight.has_control() || flight.stages().len() < 2),
+                    !flight.has_control() || flight.stages().len() < 2,
                     "stage failed at {release} with {copies} boosters, powered {powered}, steer {tilt}"
                 );
                 eprintln!(
@@ -72,7 +73,11 @@ fn replay(
                     flight.stages().len(),
                     flight.has_control()
                 );
-                return;
+                return if survey {
+                    Ok(())
+                } else {
+                    Err("No controllable stage remained at the requested tick")
+                };
             }
             if !powered {
                 flight.set_throttle(0.);
@@ -137,7 +142,7 @@ fn replay(
         }
     }
     if matches!(output, Output::Trace | Output::Energy) {
-        return;
+        return Ok(());
     }
     let wall_at_cpu_peak = times[thread_worst];
     times.sort_unstable_by(f64::total_cmp);
@@ -166,11 +171,12 @@ fn replay(
         );
     }
     println!();
+    Ok(())
 }
 
 fn main() -> Result<(), &'static str> {
     let mut args = env::args().skip(1).peekable();
-    let usage = "Use [--cpu | --trace | --energy] followed by --all or [--scale | --survey] [TICK | --range FIRST LAST], with inclusive ticks from 1 through 894";
+    let usage = "Use [--cpu | --trace | --energy] followed by --all, [--scale | --survey] [TICK | --range FIRST LAST] or --case TICK BOOSTERS (powered|cut) (turn|straight), with inclusive ticks from 1 through 894";
     let output = if args.next_if(|s| s == "--cpu").is_some() {
         if !cfg!(target_os = "macos") {
             return Err("--cpu needs macOS");
@@ -194,11 +200,32 @@ fn main() -> Result<(), &'static str> {
             .filter(|t| (1..TICKS - 5).contains(t))
             .ok_or(usage)
     };
+    let mut case = None;
     let selected;
     let mut range = 0..0;
     let releases = match args.next().as_deref() {
         None => &[60][..],
         Some("--all") if !scale => RELEASES,
+        Some("--case") if !scale => {
+            selected = [tick(&args.next().ok_or(usage)?)?];
+            let copies = args
+                .next()
+                .and_then(|v| v.parse::<u8>().ok())
+                .filter(|n| SYMMETRY.contains(n))
+                .ok_or(usage)?;
+            let powered = match args.next().as_deref() {
+                Some("powered") => true,
+                Some("cut") => false,
+                _ => return Err(usage),
+            };
+            let turn = match args.next().as_deref() {
+                Some("turn") => true,
+                Some("straight") => false,
+                _ => return Err(usage),
+            };
+            case = Some((copies, powered, turn));
+            &selected
+        }
         Some("--range") => {
             let first = tick(&args.next().ok_or(usage)?)?;
             let last = tick(&args.next().ok_or(usage)?)?;
@@ -233,7 +260,11 @@ fn main() -> Result<(), &'static str> {
         );
     }
     println!();
-    let ring: &[u8] = if scale { &SYMMETRY } else { &[2] };
+    let ring: &[u8] = match &case {
+        Some((copies, ..)) => std::slice::from_ref(copies),
+        None if scale => &SYMMETRY,
+        None => &[2],
+    };
     for &copies in ring {
         let mut core = Craft::default().removed(8)?;
         let boosters = core.attach(
@@ -251,7 +282,9 @@ fn main() -> Result<(), &'static str> {
         for release in releases.iter().copied().chain(range.clone()) {
             for powered in [false, true] {
                 for steer in [false, true] {
-                    replay(&craft, release, powered, steer, copies, output, survey);
+                    if case.is_none_or(|c| c == (copies, powered, steer)) {
+                        replay(&craft, release, powered, steer, copies, output, survey)?;
+                    }
                 }
             }
         }
