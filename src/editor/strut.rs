@@ -75,6 +75,46 @@ impl Editor {
         g.line(a, b, 5., BLACK);
         g.line(a, b, 2., RED);
         remove_button(g, mid, RED);
+        let strut = &self.craft.struts()[i];
+        let [from, to] = strut.points(self.report.instances());
+        let w = 250.;
+        let left = if mid.0 + 15. + w <= g.w - 8. {
+            mid.0 + 15.
+        } else {
+            mid.0 - 15. - w
+        };
+        let box_rect = rect(
+            left.clamp(8., g.w - w - 8.),
+            (mid.1 - 42.).clamp(TOP + 8., g.h - FOOT - 84.),
+            w,
+            76.,
+        );
+        panel(g, box_rect);
+        for (j, slot) in strut.slots.into_iter().enumerate() {
+            let name = format!(
+                "#{:02} {}",
+                slot + 1,
+                self.report.instances()[slot].part.spec().label
+            );
+            let size =
+                (13. * (box_rect.w - 24.) / crate::platform::measure(&name, 13., BOLD)).min(13.);
+            g.txt(
+                box_rect.x + 12.,
+                box_rect.y + 8. + 20. * j as f32,
+                size,
+                WHITE,
+                BOLD,
+                name,
+            );
+        }
+        g.txt(
+            box_rect.x + 12.,
+            box_rect.y + 50.,
+            13.,
+            MINT,
+            MONO,
+            format_args!("Length {:.2} m", (to - from).len()),
+        );
         Some(i)
     }
 
@@ -220,5 +260,114 @@ impl Editor {
             }
         }
         self.struts = Some(plan);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::platform::{Frame, Input, test_input};
+    use astral_explorers::craft::stock::{Booster, Core};
+
+    #[test]
+    fn hovering_two_physical_struts_follows_camera_removal_and_undo() {
+        let mut e = Editor::default();
+        let parts = e.report.instances();
+        let core = parts.iter().position(|v| v.part == Core).unwrap();
+        let boosters: Vec<_> = parts
+            .iter()
+            .enumerate()
+            .filter(|(_, v)| v.part == Booster)
+            .map(|(i, _)| i)
+            .collect();
+        assert_eq!(boosters.len(), 2);
+        let center = |i: usize| {
+            let [x, y, z] = parts[i].center();
+            Vec3::new(x.into(), y.into(), z.into())
+        };
+        let mut craft = e.craft.clone();
+        for booster in boosters {
+            craft = craft
+                .with_strut([core, booster], [center(core), center(booster)])
+                .unwrap();
+        }
+        e.replace(craft.clone());
+        e.open_struts();
+        let mid = |e: &Editor, i: usize| {
+            let [a, b] = e.craft.struts()[i].points(e.report.instances());
+            let input = test_input();
+            let camera = e.view.camera(
+                rect(0., TOP, input.width, input.height - TOP - FOOT),
+                &e.orbit,
+            );
+            project(&camera, (a + b) * 0.5)
+        };
+        let draw = |e: &mut Editor, input: Input| {
+            let mut frame = Frame::default();
+            assert!(e.draw(&mut Canvas::new(&mut frame, &input), 0.).is_none());
+            frame
+        };
+        let hover = |e: &mut Editor, i: usize| {
+            let (mx, my) = mid(e, i);
+            let strut = e.craft.struts()[i];
+            let labels = strut.slots.map(|s| {
+                format!(
+                    "#{:02} {}",
+                    s + 1,
+                    e.report.instances()[s].part.spec().label
+                )
+            });
+            let [a, b] = strut.points(e.report.instances());
+            let length = format!("Length {:.2} m", (b - a).len());
+            let f = draw(
+                e,
+                Input {
+                    mx,
+                    my,
+                    ..test_input()
+                },
+            );
+            for label in labels.into_iter().chain([length]) {
+                assert!(f.texts.iter().any(|t| t.text == label), "missing {label}");
+            }
+        };
+        // Choose a camera that separates the symmetric midpoint markers.
+        let mut separated = false;
+        for i in 0..16 {
+            e.orbit.yaw = i as f64 * 0.35;
+            let (a, b) = (mid(&e, 0), mid(&e, 1));
+            if (a.0 - b.0).hypot(a.1 - b.1) > 24. {
+                separated = true;
+                break;
+            }
+        }
+        assert!(separated);
+        let history = e.undo.len();
+        hover(&mut e, 0);
+        hover(&mut e, 1);
+        e.orbit.yaw += 0.12;
+        hover(&mut e, 1);
+        let f = draw(&mut e, test_input());
+        assert!(!f.texts.iter().any(|t| t.text.starts_with("Length ")));
+        assert_eq!(e.craft, craft);
+        assert_eq!(e.undo.len(), history);
+        let (mx, my) = mid(&e, 1);
+        draw(
+            &mut e,
+            Input {
+                mx,
+                my,
+                pressed: true,
+                ..test_input()
+            },
+        );
+        assert_eq!(e.craft.struts().len(), 1);
+        assert_eq!(e.undo.len(), history + 1);
+        let mut input = test_input();
+        input.hits[b'Z' as usize] = 1;
+        draw(&mut e, input);
+        assert_eq!(e.craft, craft);
+        assert_eq!(e.undo.len(), history);
+        hover(&mut e, 1);
     }
 }
