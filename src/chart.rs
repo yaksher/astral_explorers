@@ -35,6 +35,7 @@ use map_track::{Path, Track};
 use planner::Planner;
 
 const MAP_VERTICAL_INSET: f32 = 350.;
+const CROSSING_RADIUS: f32 = 11.5;
 const TARGET: Color = 0xe2a4ffff;
 const PLAN: Color = 0xffbf47ff;
 const ORBIT: Color = 0x54efffff;
@@ -280,7 +281,7 @@ impl Chart {
             .track
             .encounters()
             .chain(self.coast.encounters())
-            .find_map(|e| (e.body == e.child).then_some((e.center, e.child.soi())));
+            .find_map(|e| (e.sample.body == e.child).then_some((e.center, e.child.soi())));
         let closed = self.coast.data.closed && frame.origin.stationary(f.body);
         let fit = if first_burn.is_some() {
             &self.planner.track
@@ -541,15 +542,25 @@ impl Chart {
             spacecraft(g, p, heading);
         }
         let crossings = || {
-            encounters().filter_map(|event| {
-                let (x, y) = map.project(event.crossing)?;
-                (area.has(x, y)
-                    && map.radius(event.crossing, event.child.soi()) > 10.
-                    && ship.is_none_or(|q| distance_sq((x, y), q) > 26. * 26.))
-                .then_some(((x, y), event))
+            encounters().flat_map(|event| {
+                let path = if event.burns > 0 {
+                    Path::Planned(first_burn.unwrap())
+                } else {
+                    Path::Pilot
+                };
+                let id = map_details::Id::crossing(path, &event);
+                let entering = event.sample.body == event.child;
+                id.marker_points(map, event.sample, |v, p| {
+                    area.has(p.0, p.1)
+                        && map.radius(v, event.child.soi()) > 10.
+                        && ship.is_none_or(|q| distance_sq(p, q) > 26. * 26.)
+                })
+                .into_iter()
+                .flatten()
+                .map(move |p| (p, id, entering))
             })
         };
-        for ((x, y), _) in crossings() {
+        for ((x, y), _, _) in crossings() {
             tags.reserve(rect(x - 13., y - 13., 26., 26.));
         }
         let mut hover = apsis_ui::markers(g, area, tags, &self.pins, ship, !over_node);
@@ -588,17 +599,11 @@ impl Chart {
                 }
             }
         }
-        for (p, event) in crossings() {
-            let path = if event.burns > 0 {
-                Path::Planned(first_burn.unwrap())
-            } else {
-                Path::Pilot
-            };
-            let id = map_details::Id::crossing(path, &event);
+        for (p, id, entering) in crossings() {
             if !over_node && distance_sq(p, (g.mx, g.my)) <= 14. * 14. {
                 hover = Some(id);
             }
-            crossing_marker(g, p, event.body == event.child, id.color(map.origin.body));
+            crossing_marker(g, p, entering, id.color(map.origin.body));
         }
         worlds.markers(g, map, area, tags, ship, f.body);
         self.draw_details(g, f, area, map, hover, !over_node)
@@ -679,7 +684,7 @@ fn target_marker(g: &mut Canvas, tags: &mut Tags, area: Rect, ship: Option<Point
 /// The arrow crosses a gap in the ring, pointing inward on encounter.
 fn crossing_marker(g: &mut Canvas, (x, y): Point, entering: bool, color: Color) {
     use std::f32::consts::{FRAC_PI_4, TAU};
-    g.circle(x, y, 11.5, DARK);
+    g.circle(x, y, CROSSING_RADIUS, DARK);
     g.arc(
         (x, y),
         8.5,
