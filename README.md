@@ -335,7 +335,7 @@ Planning changes neither fuel nor velocity. The preview applies instantaneous ve
 
 ## Scale and simulation
 
-The [world catalog](src/system.rs) uses original names and terrain with radii, atmospheric limits and sea-level pressures based on the [KSP body data](https://wikiwiki.jp/ksp/%E5%A4%A9%E4%BD%93). The planets and moons move on inclined circular orbits. Air density and temperature use approximate profiles. Volumetric clouds are specific to Vale.
+The [world catalog](src/system.rs) uses original names and terrain with radii, atmospheric limits and sea-level pressures based on the [KSP body data](https://wikiwiki.jp/ksp/%E5%A4%A9%E4%BD%93). The planets and moons move on circular orbits. Vale’s equator and Lune’s orbit lie in the same plane as Vale’s orbit around Solis. An eastward equatorial launch follows that plane. Air density and temperature use approximate profiles. Volumetric clouds are specific to Vale.
 
 Vale has a 600 km radius, a 70 km atmosphere and 174.94 m/s equatorial rotation. Lune has a 200 km radius, a circular orbit 12,000 km from Vale’s center and a 2,430 km sphere of influence. These physical scales follow the [reference body data](https://wikiwiki.jp/ksp/%E5%A4%A9%E4%BD%93), [rotation speed](https://forum.kerbalspaceprogram.com/topic/147393-launch-azimuth-or-how-to-tilt-your-orbit-if-youre-so-inclined/) and [encounter radius](https://forum.kerbalspaceprogram.com/topic/203248-sphere-of-influence/). The game has its own vehicle designs, scenery and interface.
 

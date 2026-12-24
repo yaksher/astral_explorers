@@ -99,14 +99,13 @@ macro_rules! system {
 }
 
 // Orbit = distance (Mm), sphere of influence (km), phase and tilt (rad).
-// Spin is rad/s, zero locks to the orbital rate. The solar plane preserves
-// Vale's launch lighting and Lune keeps its exact mission ephemeris.
+// Inclinations use the common XY plane of Vale's equator and solar orbit.
+// Positive spin is prograde about -Z in rad/s. Zero locks to the orbital rate.
 const HOME_RADIUS_KM: f64 = 600.;
-const SOLAR: f64 = 0.49642275;
 #[rustfmt::skip]
 system! {
     Vale {
-        parent: Some(Solis), orbit: orbit(13_599.840, 84_159., 2.493, SOLAR), spin: 174.94 / (1000. * HOME_RADIUS_KM),
+        parent: Some(Solis), orbit: orbit(13_599.840, 84_159., 2.493, 0.), spin: 174.94 / (1000. * HOME_RADIUS_KM),
         radius_km: HOME_RADIUS_KM, mu: 3.5316e12, air: air(70., 1., 5500., 288.),
         surface: Ocean, style: TerrainStyle::Vale, seed: 1000, color: [ 84,171,238],
         warp_km: [0.,0.,0.,120.,240.,480.,600.],
@@ -124,13 +123,13 @@ system! {
         warp_km: [600.,600.,1000.,2000.,4000.,8000.,16000.],
     }
     Cinder {
-        parent: Some(Solis), orbit: orbit(5263.14, 9646., 0.7, SOLAR + 0.12), spin: TAU / 1210000.,
+        parent: Some(Solis), orbit: orbit(5263.14, 9646., 0.7, 0.12), spin: TAU / 1210000.,
         radius_km: 250., mu: 1.6860938e11, air: VACUUM,
         surface: Rock, style: TerrainStyle::Cinder, seed: 1300, color: [186,128, 90],
         warp_km: [10.,10.,30.,50.,100.,200.,300.],
     }
     Vesper {
-        parent: Some(Solis), orbit: orbit(9832.685, 85_109., 4.65, SOLAR + 0.037), spin: TAU / 80500.,
+        parent: Some(Solis), orbit: orbit(9832.685, 85_109., 4.65, 0.037), spin: TAU / 80500.,
         radius_km: 700., mu: 8.1717302e12, air: air(90.,5.,7300.,408.),
         surface: Ocean, style: TerrainStyle::Vesper, seed: 1400, color: [201,131,236],
         warp_km: [0.,0.,0.,120.,240.,480.,600.],
@@ -148,7 +147,7 @@ system! {
         warp_km: [3.,3.,6.,12.,24.,48.,60.],
     }
     Sienna {
-        parent: Some(Solis), orbit: orbit(20_726.155, 47_922., 3.4, SOLAR), spin: TAU / 65517.86,
+        parent: Some(Solis), orbit: orbit(20_726.155, 47_922., 3.4, 0.), spin: TAU / 65517.86,
         radius_km: 320., mu: 3.0136321e11, air: air(50.,0.066667,4100.,233.),
         surface: Rock, style: TerrainStyle::Sienna, seed: 1700, color: [226,109, 69],
         warp_km: [50.,50.,60.,100.,300.,600.,800.],
@@ -160,13 +159,13 @@ system! {
         warp_km: [5.,5.,10.,25.,50.,100.,200.],
     }
     Shale {
-        parent: Some(Solis), orbit: orbit(40_839.348, 32_833., 5.67, SOLAR + 0.087), spin: TAU / 34800.,
+        parent: Some(Solis), orbit: orbit(40_839.348, 32_833., 5.67, 0.087), spin: TAU / 34800.,
         radius_km: 138., mu: 2.1484489e10, air: VACUUM,
         surface: Rock, style: TerrainStyle::Shale, seed: 1900, color: [173,168,159],
         warp_km: [10.,10.,30.,50.,100.,200.,300.],
     }
     Viridian {
-        parent: Some(Solis), orbit: orbit(68_773.56, 2_455_985., 1.38, SOLAR + 0.023), spin: TAU / 36000.,
+        parent: Some(Solis), orbit: orbit(68_773.56, 2_455_985., 1.38, 0.023), spin: TAU / 36000.,
         radius_km: 6000., mu: 2.82528e14, air: air(200.,15.,16000.,200.),
         surface: Gas, style: TerrainStyle::Viridian, seed: 2000, color: [134,213, 82],
         warp_km: [200.,200.,200.,200.,300.,600.,1200.],
@@ -202,7 +201,7 @@ system! {
         warp_km: [5.,5.,5.,8.,12.,30.,90.],
     }
     Niveus {
-        parent: Some(Solis), orbit: orbit(90_118.82, 119_083., 3.87, SOLAR + 0.107), spin: TAU / 19460.,
+        parent: Some(Solis), orbit: orbit(90_118.82, 119_083., 3.87, 0.107), spin: TAU / 19460.,
         radius_km: 210., mu: 7.4410815e10, air: VACUUM,
         surface: Rock, style: TerrainStyle::Niveus, seed: 2600, color: [223,224,225],
         warp_km: [4.,4.,20.,30.,40.,70.,150.],
@@ -494,6 +493,21 @@ mod tests {
             f.step_to(35.);
             assert_eq!((f.status, f.body), (Status::Flying, b));
             assert!((f.center_altitude() - h).abs() < 0.001);
+        }
+    }
+
+    #[test]
+    fn vale_equator_and_lune_follow_the_planetary_plane_prograde() {
+        let equator = Vec3::Y * Vale.radius();
+        let pole = equator.cross(Vale.surface_velocity(equator)).normalized();
+        // Sienna is a second zero-inclination planet. Check the actual
+        // ephemerides, including velocity at a quarter turn from launch.
+        for body in [Vale, Lune, Sienna] {
+            for fraction in [0., 0.25, 0.5, 0.75] {
+                let state = body.orbit(body.period() * fraction);
+                let normal = state.r.cross(state.v).normalized();
+                assert!((normal - pole).len() < 1e-12, "{body:?} {normal:?}");
+            }
         }
     }
 

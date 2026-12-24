@@ -297,6 +297,10 @@ Models 117 and 118 give already overlapping wall contacts their regular starting
 
 Models 119 and 120 solve an oblique rim against a tapered wall from the two support points. The five recordings retain the same commands. Regenerate the contact reference with `mission_replay`. The same 25 contacts occupy 23 groups. In the Lune flight the largest timing change from model 117 is 0.575 µs. Landing remains at tick 1,289,306.
 
+### Vale’s equatorial plane
+
+Models 121 and 122 align the planetary reference plane with Vale’s equator and Lune’s orbit. Solar illumination and interplanetary encounters use the new geometry. All five command streams, the contact log and the landing tick match model 119.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through
