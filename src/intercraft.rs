@@ -2230,6 +2230,35 @@ impl Workspace {
                     };
                     let mut hit = match candidate {
                         Cast::Clear => continue,
+                        // A pair already pressed together can switch bearing
+                        // faces when the material load is sampled. The pose
+                        // change persists at arbitrarily small dt. Resolve
+                        // that transition once on the new bearing face.
+                        Cast::Unresolved(0.)
+                            if (jump > 0. || one.projected || two.projected)
+                                && transition().is_none()
+                                && let Some((first, gap)) =
+                                    encounter::support(x.path, y.path, 0.)
+                                && gap < -encounter::TOL
+                                && initial(first).dot(first.normal) >= -CLOSING =>
+                        {
+                            let [u, w] = match &links {
+                                Some(moving) => moving.at(dt),
+                                None => [x.path.at(dt), y.path.at(dt)],
+                            };
+                            if let Some((last, gap)) = encounter::support(u, w, 0.)
+                                && gap < -SLOP
+                                && last.normal.dot(first.normal) > 0.
+                            {
+                                if earliest < dt {
+                                    continue;
+                                }
+                                Touch { time: dt, ..last }
+                            } else {
+                                unresolved = 0.;
+                                continue;
+                            }
+                        }
                         Cast::Unresolved(t) => {
                             unresolved = unresolved.min(t);
                             continue;

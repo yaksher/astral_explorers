@@ -321,6 +321,10 @@ Models 129 and 130 let a pod absorb nose-first work and a tank rupture at the en
 
 Models 131 and 132 constrain the shift that resolves a vehicle overlap by the remaining gap to nearby site walls and roofs. Velocity, wear and heat still depend on real contact.
 
+### Bearing changes during an existing overlap
+
+Models 133 and 134 resolve changes of support face across the short elastic transition when two withdrawing surfaces remain compressed. Models 131 and 132 can stall in that state.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through
