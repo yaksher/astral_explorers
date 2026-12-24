@@ -17,7 +17,14 @@ def load(stream):
     for row in reader:
         if None in row or any(v is None for v in row.values()):
             raise ValueError(f"malformed row at line {reader.line_num}")
-        key = tuple(int(row[k]) for k in KEY)
+        def flag(k):
+            value = row[k]
+            if value not in ("false", "true"):
+                raise ValueError(f"invalid {k}: {value}")
+            return value == "true"
+
+        key = (int(row["stage_tick"]), flag("powered"), flag("steer"),
+               int(row["boosters"]), int(row["tick"]))
         if key in rows:
             raise ValueError(f"duplicate release {key}")
         values = tuple(float(row[k]) for k in ENERGY)
