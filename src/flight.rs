@@ -1525,6 +1525,22 @@ impl Flight {
         self.ignite();
     }
 
+    /// Drop the stock liquid stack onto its side. Place the lowest pair
+    /// of fin tips one millimetre above the deck, then use ordinary flight.
+    pub fn broadside_test(&mut self) {
+        if self.status != Status::Pad || !self.has_control() {
+            return;
+        }
+        self.set_autopilot(false);
+        self.launch();
+        self.set_throttle(0.);
+        self.set_sas(false);
+        self.attitude.basis = self.attitude.basis.turn(Vec3::Z * (TAU * 0.25));
+        self.attitude.momentum = Vec3::ZERO;
+        self.pos = self.pos + Vec3::Y * (0.001 - self.altitude());
+        self.vel = self.body.surface_velocity(self.pos) - Vec3::Y * 16.;
+    }
+
     /// Start the assembled vehicle prograde in a 100 km circular test
     /// orbit. The normal first row fires, including cuts and solid charges.
     /// No subsequent position, attitude or orbital corrections are imposed.
