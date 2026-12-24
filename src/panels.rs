@@ -1,12 +1,20 @@
 //! Physically mounted, symmetric game wing panels. +Y follows the chord,
 //! +Z points outboard and +X is the local normal. Integral engine fins
 //! use the independently calibrated short-fin law in strips.rs.
-use super::{ControlSurface, Flow, Loads, Readings, Vec3, wave_drag};
+use super::{ControlSurface, Flow, Loads, Readings, Vec3};
 use crate::craft::Wing;
 use std::f64::consts::PI;
 
 /// One aggregate bit. The low nibble is reserved for integral engine fins.
 pub(super) const PANEL_STALL: u8 = 1 << 4;
+
+/// Shared with the conservative force estimate used by flight stepping.
+pub(super) const MAX_COEFFICIENT: f64 = 2.5;
+
+fn smooth(t: f64) -> f64 {
+    let t = t.clamp(0., 1.);
+    t * t * (3. - 2. * t)
+}
 
 // Authored symmetric polar. Work in sine space to avoid atan2 in each strip.
 // Reverse flow mirrors the symmetric plate. It is not a measured tail-first polar.
@@ -14,6 +22,10 @@ pub(super) const PANEL_STALL: u8 = 1 << 4;
 struct Polar {
     slope: f64,
     induced: f64,
+    edge_cos: f64,
+    edge_sin: f64,
+    wave_peak: f64,
+    vortex: f64,
 }
 
 impl Polar {
@@ -21,39 +33,85 @@ impl Polar {
         // The nominal mirror pair excludes the fuselage gap. This is a panel
         // property, not a search for neighboring panels or a downwash solve.
         let span = wing.span();
+        let sweep = wing.sweep_offset();
         let ar = (2. * span * span / wing.area()).clamp(0.5, 30.);
         // Authored game polar. Keep the unswept Survey's 2:3 tip/root
         // taper at e=0.8. Penalize unequal span loading quadratically away
         // from there, including reverse taper. Sweep reduces both the
         // section slope and span efficiency by the mid-chord cosine.
         let taper = (wing.root() - wing.tip()) / (wing.root() + wing.tip());
-        let cosine = span / span.hypot(wing.sweep_offset());
+        let cosine = span / span.hypot(sweep);
         let e = 0.8 * (1. - 0.35 * (taper - 0.2).powi(2)) * cosine;
         let induced = 1. / (PI * e * ar);
         let section = 2. * PI * cosine;
+        // The slider sweeps the mid-chord. The leading edge also recedes
+        // as chord decreases. Keep the sign for sideslip and forward sweep.
+        let setback = sweep + 0.5 * (wing.root() - wing.tip());
+        let length = span.hypot(setback);
+        let edge_cos = span / length;
+        let edge_sin = setback / length;
+        // Bound the effective thickness ratio for very short custom chords.
+        // Thin-section wave drag scales with its square. Only aft-swept,
+        // tapered edges build a coherent pair of leading-edge vortices.
+        let thickness = (wing.width() * span / wing.area()).min(0.15);
         Self {
             slope: section / (1. + section * induced),
             induced,
+            edge_cos,
+            edge_sin,
+            wave_peak: (2. * thickness * edge_cos).powi(2),
+            vortex: smooth((edge_sin - 0.5) * 2.5) * smooth(1.5 * taper),
         }
     }
 
-    fn coefficients(self, sine: f64, cosine: f64, mach: f64) -> (f64, f64, bool) {
+    fn coefficients(self, sine: f64, cosine: f64, mach: f64, span_mach: f64) -> (f64, f64, bool) {
         let x = sine.abs().min(1.);
-        let wave = wave_drag(mach);
-        let stall = 0.27564 - 0.16 * (wave - 1.);
-        let slope = self.slope / (1. + 0.12 * (mach - 0.7).clamp(0., 4.));
+        // Project local flow perpendicular to the actual leading edge.
+        // Mach one in this plane is the Mach-cone crossing. Smooth through
+        // it, avoiding the thin-airfoil singularity. Below 0.65 the
+        // low-speed polar needs neither a square root nor Mach correction.
+        let across = mach * cosine * self.edge_cos + span_mach * self.edge_sin;
+        let normal_sq = across * across + (mach * sine).powi(2);
+        let (slope, shock, wave) = if normal_sq <= 0.65 * 0.65 {
+            (self.slope, 0., 0.)
+        } else {
+            let normal = normal_sq.sqrt();
+            let shock = smooth((normal - 0.65) * 2.5);
+            let slope = self.slope / (1. + 0.12 * (normal - 0.7).clamp(0., 4.));
+            // Broad transonic peak and a decaying supersonic tail.
+            let wave = shock / (1. + (mach - 1.05).max(0.).powi(2));
+            (slope, shock, wave)
+        };
+        let vortex = if cosine > 0. {
+            self.vortex * (1. - shock)
+        } else {
+            0.
+        };
+        let stall = 0.27564 - 0.0576 * wave + 0.19 * vortex;
         let stalled = x > stall;
         let (attached_or_plate, separation) = if !stalled {
             let z = x / stall;
             (slope * x * (1. - z * z / 3.), 0.)
         } else {
-            let t = ((x - stall) / 0.15).min(1.);
-            let mix = t * t * (3. - 2. * t);
+            let mix = smooth((x - stall) / 0.15);
             let peak = (2. / 3.) * slope * stall;
-            (peak + mix * (1.15 * x * cosine.abs() - peak), mix)
+            (peak * (1. - mix) + mix * (1.15 * x * cosine.abs()), mix)
         };
-        let cl = attached_or_plate.copysign(sine * cosine);
-        let cd = 0.014 * wave + self.induced * cl * cl + separation * 1.15 * x * x;
+        // Polhamus-style vortex increment acts normal to the panel. Its
+        // projection adds both lift and drag. Shed it into the plate law
+        // through the same stall blend as the potential-flow component.
+        let extra = 2.8 * vortex * x * x * (1. - separation);
+        let cl = (attached_or_plate + extra * cosine.abs()).copysign(sine * cosine);
+        let cd = 0.014
+            + self.wave_peak * wave * cosine * cosine
+            + self.induced * attached_or_plate * attached_or_plate
+            + separation * 1.15 * x * x
+            + extra * x;
+        let magnitude_sq = cl * cl + cd * cd;
+        if magnitude_sq > MAX_COEFFICIENT * MAX_COEFFICIENT {
+            let scale = MAX_COEFFICIENT / magnitude_sq.sqrt();
+            return (cl * scale, cd * scale, stalled);
+        }
         (cl, cd, stalled)
     }
 }
@@ -74,6 +132,7 @@ pub(super) struct Panel {
     polar: Polar,
     chord: Vec3,
     normal: Vec3,
+    span_axis: Vec3,
     span: f64,
     hinge: f64,
     setback: f64,
@@ -108,6 +167,7 @@ impl Panel {
             strips,
             chord: Vec3::ZERO,
             normal: Vec3::ZERO,
+            span_axis: Vec3::ZERO,
             pressure: Vec3::ZERO,
             line: Vec3::ZERO,
         };
@@ -118,6 +178,7 @@ impl Panel {
     pub fn reorient(&mut self, chord: Vec3, normal: Vec3) {
         // Fresh authored transforms and live flex use the same basis.
         let span = normal.cross(chord).normalized();
+        self.span_axis = span;
         self.chord = chord;
         self.normal = chord.cross(span);
         self.line = span * self.span - chord * self.setback;
@@ -145,7 +206,7 @@ impl Panel {
             angle: self.angle(site - center + self.pressure, command),
             locked: self.locked,
             pivot: site + self.chord * self.hinge,
-            span: self.normal.cross(self.chord).normalized(),
+            span: self.span_axis,
         }
     }
 
@@ -181,9 +242,13 @@ impl Panel {
                 return;
             }
             let speed = v2.sqrt();
-            let (cl, cd, stalled) =
-                self.polar
-                    .coefficients(-w / speed, u / speed, speed * flow.inverse_sound);
+            let inv_speed = speed.recip();
+            let (cl, cd, stalled) = self.polar.coefficients(
+                -w * inv_speed,
+                u * inv_speed,
+                speed * flow.inverse_sound,
+                velocity.dot(self.span_axis) * flow.inverse_sound,
+            );
             // Lift direction (-w,u) is orthogonal to the local projected flow;
             // drag (-u,-w) is antiparallel. Neither adds mechanical power.
             let q_over_v = 0.5 * flow.density * area * speed;
@@ -361,6 +426,79 @@ mod tests {
     }
 
     #[test]
+    fn t07_swept_leading_edge_delays_wave_drag_and_tracks_sideslip() {
+        let straight = Polar::new(RECTANGLE);
+        let swept = Polar::new(Wing {
+            sweep_deg: 60,
+            ..RECTANGLE
+        });
+        let triangle = Polar::new(TRIANGLE);
+        // Zero mid-chord sweep still sets a triangle's leading edge
+        // back by half the root chord at the tip.
+        assert!((triangle.edge_cos - 6. / 40_f64.sqrt()).abs() < 1e-12);
+        let drag = |p: Polar, mach, slip| p.coefficients(0., 1., mach, slip).1;
+        let base = drag(straight, 0.3, 0.);
+        assert_eq!(drag(swept, 1.2, 0.), base);
+        assert!(drag(straight, 0.8, 0.) > base);
+        assert!(drag(straight, 1.05, 0.) > drag(triangle, 1.05, 0.));
+        // A 60 degree edge meets the Mach cone at M=2. The wing
+        // develops wave drag through that crossing, then it tails off.
+        let sonic_edge = drag(swept, 2., 0.);
+        assert!(sonic_edge > drag(swept, 5., 0.));
+        assert!(sonic_edge < drag(straight, 2., 0.));
+        assert!(sonic_edge > base);
+        for mach in [1.3, 2., 2.1] {
+            let jump = drag(swept, mach + 1e-7, 0.) - drag(swept, mach - 1e-7, 0.);
+            assert!(jump.abs() < 1e-7);
+        }
+        let forward = Polar::new(Wing {
+            sweep_deg: -60,
+            ..RECTANGLE
+        });
+        assert!(drag(swept, 1.2, 0.5) > drag(swept, 1.2, -0.5));
+        assert_eq!(drag(swept, 1.2, 0.5), drag(forward, 1.2, -0.5));
+    }
+
+    #[test]
+    fn t07_delta_vortices_add_lift_and_drag_then_break_down() {
+        let delta = Polar::new(Wing {
+            sweep_deg: 60,
+            ..TRIANGLE
+        });
+        let no_vortex = Polar {
+            vortex: 0.,
+            ..delta
+        };
+        let sample = |p: Polar, deg: f64, mach| {
+            let (s, c) = deg.to_radians().sin_cos();
+            p.coefficients(s, c, mach, 0.)
+        };
+        assert_eq!(Polar::new(TRIANGLE).vortex, 0.);
+        assert_eq!(
+            Polar::new(Wing {
+                sweep_deg: -60,
+                ..TRIANGLE
+            })
+            .vortex,
+            0.
+        );
+        let (lift, drag, stalled) = sample(delta, 24., 0.3);
+        let (baseline, _, separated) = sample(no_vortex, 24., 0.3);
+        assert!(!stalled && separated && lift > 1.5 * baseline);
+        assert_eq!(sample(delta, -24., 0.3), (-lift, drag, false));
+        // At 12 degrees both have attached flow and the extra normal
+        // force costs drag. At broadside and in reverse it disappears.
+        let attached = sample(no_vortex, 12., 0.3);
+        let vortex = sample(delta, 12., 0.3);
+        assert!(vortex.0 > attached.0 && vortex.1 > attached.1);
+        for (angle, mach) in [(42., 0.3), (90., 0.3), (156., 0.3), (24., 3.)] {
+            assert_eq!(sample(delta, angle, mach), sample(no_vortex, angle, mach));
+        }
+        assert!(sample(delta, 42., 0.3).0 < lift);
+        eprintln!("M0.3 24 deg delta CL={lift:.5} CD={drag:.5} without vortices CL={baseline:.5}");
+    }
+
+    #[test]
     fn t07_extreme_panel_shapes_stay_inside_the_pressure_bound() {
         for (span_cm, root_cm, tip_cm) in [(25, 600, 0), (25, 20, 600), (1200, 20, 0)] {
             for sweep_deg in [-60, 0, 60] {
@@ -371,11 +509,13 @@ mod tests {
                     sweep_deg,
                     ..RECTANGLE
                 });
-                for mach in [0.3, 0.8, 1.05, 1.2, 2., 5., 100.] {
+                for mach in [0., 0.3, 0.65, 0.8, 1., 1.05, 1.2, 2., 5., 100.] {
                     for deg in -180..=180 {
                         let (s, c) = f64::from(deg).to_radians().sin_cos();
-                        let (cl, cd, _) = polar.coefficients(s, c, mach);
-                        assert!(cd > 0. && cl.hypot(cd) < 2.5);
+                        for slip in [-mach, 0., mach] {
+                            let (cl, cd, _) = polar.coefficients(s, c, mach, slip);
+                            assert!(cd > 0. && cl.hypot(cd) <= MAX_COEFFICIENT + 1e-12);
+                        }
                     }
                 }
             }

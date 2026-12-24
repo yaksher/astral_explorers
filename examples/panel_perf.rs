@@ -15,7 +15,7 @@ fn main() {
     let mut tunnel = Tunnel::new(&report).unwrap();
     let samples: Vec<_> = (0..1024)
         .map(|i| Wind {
-            mach: [0.18, 0.3, 0.8, 1.05][i % 4],
+            mach: [0.18, 0.3, 0.8, 1.05, 1.2, 2., 3., 5.][i % 8],
             incidence: (((i * 23 % 53) as f64) - 24.).to_radians(),
             roll: [0., std::f64::consts::FRAC_PI_4, std::f64::consts::FRAC_PI_2][i % 3],
             control: [-0.75, 0., 0.75][(i / 8) % 3],

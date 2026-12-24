@@ -380,7 +380,7 @@ impl Airframe {
                     ));
                     // sqrt(Cl² + Cd²) < 2.5 for this bounded game polar.
                     // At Vale sea level rho/2 < 1; other bodies rescale this bound.
-                    panel_bound += 2.5 * wing.area();
+                    panel_bound += panels::MAX_COEFFICIENT * wing.area();
                 }
                 if spec.fins && instance.column == 0 && instance.exposed {
                     let right = vector(pose.direction([1., 0., 0.]));
