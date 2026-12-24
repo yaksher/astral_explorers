@@ -46,13 +46,13 @@ impl Look {
 }
 impl Framing {
     fn write(out: &mut Output, f: Self) {
-        out.number(f.from_tip);
-        out.number(f.span);
+        out.vector(f.from_tip);
+        out.number(f.range);
     }
     fn read(input: &mut Input<'_>) -> Option<Self> {
         Some(Self {
-            from_tip: input.number(-1e5, 1e5)?,
-            span: input.number(1., 1e5)?,
+            from_tip: input.vector(1e5)?,
+            range: input.number(1., 1e6)?,
         })
     }
 }
@@ -61,11 +61,9 @@ impl FlightCamera {
     pub(crate) fn save_pose(&self, out: &mut Output) {
         Follow::write(out, self.mode);
         out.optional(self.active, Follow::write);
-        out.number(self.orbit.yaw);
-        out.number(self.orbit.elevation);
-        out.number(f64::from(self.orbit.zoom));
-        out.number(self.heading);
-        out.optional(self.look, Look::write);
+        self.orbit.write(out);
+        out.byte(self.chase as u8);
+        out.optional(self.basis, Look::write);
         out.optional(self.transition, |out, (v, t)| {
             Look::write(out, v);
             out.number(t)
@@ -85,15 +83,16 @@ impl FlightCamera {
         if active == Some(Follow::Auto) || mode == Follow::Pair {
             return None;
         }
-        let orbit = Orbit {
-            yaw: input.number(-1e12, 1e12)?,
-            elevation: input.number(-1.48, 1.48)?,
-            zoom: input.number(f64::from(1e-6_f32), 3.)? as f32,
-            ..Orbit::default()
+        let orbit = FlightOrbit::read(input)?;
+        let chase = match input.byte()? {
+            0 => Chase::Idle,
+            1 => Chase::Velocity,
+            2 => Chase::Target,
+            3 => Chase::PolarTarget,
+            _ => return None,
         };
-        let heading = input.number(-std::f64::consts::PI, std::f64::consts::PI)?;
-        let look = input.optional(Look::read)?;
-        let transition = input.optional(|v| Some((Look::read(v)?, v.number(0., 0.45)?)))?;
+        let basis = input.optional(Look::read)?;
+        let transition = input.optional(|v| Some((Look::read(v)?, v.number(0., MODE_SECONDS)?)))?;
         let size = (input.number(0., 1e5)? as f32, input.number(0., 1e5)? as f32);
         let fit = input.optional(Framing::read)?;
         // The last interpolation frame adds up to 0.1 s before
@@ -103,8 +102,8 @@ impl FlightCamera {
             mode,
             active,
             orbit,
-            heading,
-            look,
+            chase,
+            basis,
             transition,
             size,
             fit,

@@ -331,7 +331,7 @@ impl Mission {
                 Follow::Auto | Follow::Pair => "Auto switches with periapsis",
                 Follow::Free => "Level with the local horizon",
                 Follow::Orbital => "Fixed in space, north up",
-                Follow::Chase => "Follow surface heading",
+                Follow::Chase => "Follow the target or velocity",
                 Follow::Locked => "Follow craft pitch, yaw and roll",
                 Follow::Cabin => "Focus on the pilot window",
             };
@@ -1986,7 +1986,7 @@ impl Mission {
                         },
                     ),
                     ("V / C", "Cycle / reset camera"),
-                    ("Drag / scroll", "Orbit / zoom"),
+                    ("Drag / arrows", "Orbit    Scroll or + / − zoom"),
                     (
                         "Pilot portrait",
                         if lan {

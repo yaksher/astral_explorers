@@ -103,10 +103,10 @@ In flight, time warp slows as the craft descends through the minimum altitudes b
 | [Astronaut](#fly-with-jedidiah-yakman) | Click **Cabin** beside the portrait to toggle the cabin view. Click **EVA** on the ground or while coasting in vacuum. B boards at the hatch. |
 | Fly manually | Click **Pilot** above SAS to toggle the mission pilot. S pitches up and W pitches down. A/D yaw and Q/E roll about the vehicle axes. Steering cancels automatic pointing except in Stability, which holds your new attitude when you release the keys. |
 | Stabilize | T toggles SAS rate damping. With SAS off, releasing the keys leaves the craft spinning until a torque slows it. Click **DATA** at lower right to show turn rate, drag, fin deflections, temperature, joint load and flight computer hints. Heat, high joint load, damage and fin stalls automatically reveal telemetry. |
-| Set thrust | Use Shift to raise throttle and Ctrl to lower it in flight or map view. The up/down arrows also work in flight view. I/K also work on craft built without RCS. Drag the THR gauge, use Z for full thrust or X to cut thrust. |
+| Set thrust | Use Shift to raise throttle and Ctrl to lower it in flight or map view. I/K also work on craft built without RCS. Drag the THR gauge, use Z for full thrust or X to cut thrust. |
 | Translate | On craft built with reaction or shared motors, R arms RCS. Hold I/K to move toward the nose/tail, J/L left/right or U/O along the local +Z/−Z axis. Y changes priority. |
 | Stage and land | Space activates the highest numbered stage. Press again to work down to stage 0. G unfolds or retracts the legs. Free travel takes 2.4 seconds. Press again to reverse mid-stroke. |
-| Flight camera | Press V or click the camera mode below the top-right toolbar. Drag with either mouse button to orbit, scroll from close-up to planetary distance and press C to reset to Auto. |
+| Flight camera | Press V or click the camera mode below the top-right toolbar. Right-drag or hold the arrow keys to orbit. Scroll or hold +/− to zoom. Press C to reset to Auto. |
 | Part status | Right-click a part on the pad or in external flight to see its live readings. Drag the title to move the window or pin it to compare parts. Click away to dismiss an unpinned window. Use × or Esc to close a window. Windows close when their parts separate from your craft. |
 | Navigate | M toggles the orbital map. Right-drag or use the arrow keys to orbit. Scroll or hold +/− to zoom. Click **Reset** to restore the Self view. Comma and period decrease and increase warp. Option-period selects or increases physics warp. |
 | [Save and load a flight](benchmarks/mission/FLIGHT.md) | Open the flight menu with **Esc**, then click **Save Flight** or **Load Flight**. Wait for the generation number. After restarting the game, launch any design and open that menu to load. **Esc** cancels a pending load. The assembly bay keeps its own design. |
@@ -329,9 +329,17 @@ Positive incidence tilts the nose toward local +X. A negative pitch slope near z
 
 ## Follow the craft
 
-**V** cycles through **Auto**, **Free**, **Orbital**, **Chase** and **Locked**. The display shows the camera distance and current mode. **Auto** uses Free near the ground and switches to Orbital when periapsis clears the current world’s atmosphere and terrain. **Free** keeps the local horizon level. **Orbital** keeps a fixed direction in space with north up. **Chase** follows the direction of horizontal travel over the surface, keeping the last heading during vertical flight. **Locked** follows the craft’s attitude, including roll.
+Right-drag or use the **arrow keys** to orbit the craft, even while paused. Left-dragging open space also works. Scroll or hold **+** or **−** to change distance. Hold **Option** on macOS or **Alt** on other keyboards while zooming to change the field of view instead. Middle-drag to look off center. Double-click the middle button to recenter the lens and restore its 60° field of view. **C** or **backtick** resets the flight camera to Auto.
 
-Drag to change the angle in any mode. The camera stays above the surface and eases toward the remaining vehicle after separation. A small ring marks the craft when you zoom far enough out to see the whole planet. The flight and map cameras keep separate settings.
+Press **V** or click the camera name to cycle modes. As the frame changes, the view keeps its bearing while the horizon rolls into place.
+
+- **Auto** uses the local horizon near the ground and frames both craft during a close rendezvous. A bound orbit switches to Orbital when periapsis is above zero altitude and pressure there is below 0.01 atmospheres. On an escape trajectory, the switch happens above half the body’s radius in altitude.
+- **Free** keeps the local horizon level.
+- **Orbital** keeps a fixed direction in space with north up. Manually selecting it below 2 km above terrain takes you to Chase.
+- **Chase** follows the target or the heading of the velocity shown on the navball. Without a target, it stops tracking heading at low speed or during nearly vertical motion.
+- **Locked** follows the craft’s attitude, including roll.
+
+The camera follows the center of mass and eases toward the remaining vehicle after separation. A ring marks the craft at planetary distances. The flight and map cameras keep separate settings.
 
 ## Read the instruments
 
@@ -371,7 +379,7 @@ In **Focus View**, the map panel shows the first future pass at the selected bod
 
 Hover **Ap** or **Pe** on any patch to read altitude and time to passage. Zooming out keeps a predicted periapsis at or above zero altitude visible together with its matching apoapsis. A lone apoapsis can still hide at small scales. Hover a map row to highlight the matching point if the path reaches it. A gold line joins a pair when its orbit has a fixed apsidal line in the selected frame. Perspective preserves this line even when the distances look unequal. Circular orbits have no unique apsidal direction. A patch ending at a burn, impact or gravity transition only shows the extrema reached on that segment.
 
-Right-drag or hold the **arrow keys** to orbit the current focus. You can also left-drag open space. Use the scroll wheel or hold **+** or **−** to zoom. These controls work while paused. On the map the arrows operate only the camera. Use **Shift** to raise throttle and **Ctrl** to lower it. A quick Shift tap takes effect on release. The map waits 0.1 seconds for a shortcut such as **Shift+Tab** before applying a held Shift press.
+Right-drag or hold the **arrow keys** to orbit the current focus. You can also left-drag open space. Use the scroll wheel or hold **+** or **−** to zoom. These controls work while paused. In both views the arrows operate only the camera. Use **Shift** to raise throttle and **Ctrl** to lower it. A quick Shift tap takes effect on release. Both views wait 0.1 seconds for a shortcut such as **Shift+=** before applying a held Shift press.
 
 Double-click a world, ship marker or maneuver node to center it. **Tab** cycles through your craft, reachable maneuver nodes, the target craft if present, and the worlds in orbital order. **Shift+Tab** goes back. Cycling past another node keeps the selected burn and steering cue. **Backtick** returns to your ship without resetting the viewing angles. Select **Self** to center your craft or **Trajectory** to fit its flight path.
 

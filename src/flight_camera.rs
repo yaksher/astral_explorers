@@ -2,6 +2,11 @@
 //! local tangent frame. The camera never feeds a pose back to the simulation.
 use super::*;
 use crate::draw::{self, rect};
+#[path = "flight_orbit.rs"]
+mod controls;
+use controls::{FlightOrbit, MAX_PITCH, MIN_PITCH};
+const MODE_SECONDS: f64 = 2.;
+
 #[path = "camera_pose.rs"]
 mod pose;
 
@@ -39,12 +44,19 @@ impl Follow {
                 return Self::Pair;
             }
         }
-        let floor = f.body.atmosphere();
-        if f.status == Status::Flying && f.orbit().periapsis > floor {
-            Self::Orbital
-        } else {
-            Self::Free
+        Self::automatic(f)
+    }
+    fn automatic(f: &Flight) -> Self {
+        if f.status != Status::Flying || f.grounded() {
+            return Self::Free;
         }
+        let orbit = f.orbit();
+        let orbital = if orbit.apoapsis.is_some() {
+            orbit.periapsis > 0. && f.body.pressure_at_altitude(orbit.periapsis) < 0.01
+        } else {
+            f.center_altitude() > 0.5 * f.body.radius()
+        };
+        if orbital { Self::Orbital } else { Self::Free }
     }
     pub fn label(self) -> &'static str {
         match self {
@@ -140,33 +152,52 @@ impl Look {
 
 #[derive(Clone, Copy)]
 struct Framing {
-    from_tip: f64,
-    span: f64,
+    // From the model origin to the center of mass, in craft axes.
+    from_tip: Vec3,
+    range: f64,
 }
 impl Framing {
-    fn fit(size: StackSize, f: &Flight) -> Self {
-        let h = f64::from(size.height());
-        let scale = 1.43 + 0.38 * (1. - (-f.center_altitude().max(0.) / 600.).exp());
+    fn fit(size: StackSize, f: &Flight, tip: Vec3) -> Self {
+        let right = f.right();
+        let nose = f.direction();
+        let offset = tip * -1.;
+        let from_tip = Vec3::new(
+            offset.dot(right),
+            offset.dot(nose),
+            offset.dot(right.cross(nose)),
+        );
+        let extent =
+            (f64::from(size.axial) + from_tip.y).max(f64::from(size.overhang) - from_tip.y);
+        // Start at 30 metres unless the longer end of the ship needs more room.
         Self {
-            from_tip: h * 0.5 - f64::from(size.axial),
-            span: h.max(9.) * scale,
+            from_tip,
+            range: (extent * 3.6).max(30.),
         }
     }
     fn blend(self, to: Self, t: f64) -> Self {
         Self {
             from_tip: self.from_tip + (to.from_tip - self.from_tip) * t,
-            span: self.span + (to.span - self.span) * t,
+            range: self.range + (to.range - self.range) * t,
         }
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+enum Chase {
+    #[default]
+    Idle,
+    Velocity,
+    Target,
+    PolarTarget,
 }
 
 #[derive(Clone, Default)]
 pub(crate) struct FlightCamera {
     pub mode: Follow,
-    orbit: Orbit,
+    orbit: FlightOrbit,
     active: Option<Follow>,
-    heading: f64,
-    look: Option<Look>,
+    chase: Chase,
+    basis: Option<Look>,
     transition: Option<(Look, f64)>,
     fit: Option<Framing>,
     size: (f32, f32),
@@ -190,6 +221,7 @@ impl FlightCamera {
             _ => return Err("Expected auto, free, orbital, chase, locked or cabin"),
         };
         self.orbit.zoom = zoom.clamp(1e-6, 3.) as f32;
+        self.orbit.displayed = None;
         Ok(())
     }
     pub fn toggle_cabin(&mut self) {
@@ -199,37 +231,98 @@ impl FlightCamera {
             Follow::Cabin
         };
         self.active = None;
-        self.orbit = Orbit::default();
-        self.look = None;
+        self.orbit = FlightOrbit::default();
+        self.basis = None;
+        self.transition = None;
     }
     pub fn cancel_drag(&mut self) {
-        self.orbit.drag = None;
+        self.orbit.release();
     }
     pub fn update(&mut self, g: &Canvas, cycle: bool, captured: bool) {
         if cycle {
             self.mode = self.mode.next();
-            self.active = None;
+            self.orbit.pan = [0.; 2];
         }
-        if g.hit(b'C') {
+        if g.hit(b'C') || g.hit(b'`') {
             *self = Self::default();
         }
-        let viewport = rect(0., 0., g.w, g.h);
-        self.orbit
-            .navigate(g, viewport, !captured, (1e-6, 3.), 0.112);
+        self.orbit.navigate(g, captured);
     }
     pub fn active(&self) -> Follow {
         self.active.unwrap_or(self.mode)
     }
+    fn chase_frame(&self, f: &Flight, surface: Look, orbital: Look) -> (Chase, Look) {
+        let space = Follow::automatic(f) == Follow::Orbital;
+        let base = if space { orbital } else { surface };
+        let mut vertical = base.back.cross(base.right);
+        let (source, v) = if let Some(target) = f.relative_motion() {
+            let sight = target.bearing;
+            let alignment = sight.dot(vertical).abs();
+            // Use a different up axis near an orbital pole. Hysteresis
+            // prevents alternating frames as the target crosses the cap.
+            let threshold = if self.chase == Chase::PolarTarget {
+                0.7
+            } else {
+                0.9
+            };
+            if space && alignment > threshold {
+                vertical = orbital.back;
+                (Chase::PolarTarget, sight)
+            } else {
+                (Chase::Target, sight)
+            }
+        } else {
+            let v = f.reference_velocity();
+            if v.len() <= 5. || v.dot(vertical).abs() >= v.len() * 0.99 {
+                return (Chase::Idle, base);
+            }
+            (Chase::Velocity, v)
+        };
+        let right = v.cross(vertical);
+        if right.len() < 1e-8 {
+            return (Chase::Idle, base);
+        }
+        let right = right.normalized();
+        (
+            source,
+            Look {
+                right,
+                back: right.cross(vertical),
+            },
+        )
+    }
+
+    /// Re-express a bearing in the new basis, keeping the eye in place.
+    fn set_bearing(&mut self, frame: Look, back: Vec3) {
+        self.orbit.yaw = back.dot(frame.right).atan2(back.dot(frame.back));
+        let up = frame.back.cross(frame.right);
+        self.orbit.elevation = back
+            .dot(up)
+            .clamp(-1., 1.)
+            .asin()
+            .clamp(MIN_PITCH, MAX_PITCH);
+    }
+
     fn follow(&mut self, f: &Flight, dt: f64) -> Look {
-        let up = f.up();
         let east = f.east();
-        let south = east.cross(up);
         let surface = Look {
-            back: south,
+            back: east.cross(f.up()),
             right: east,
         };
+        let orbital = Look {
+            back: Vec3::Y,
+            right: Vec3::X,
+        };
+        // Only a manual request for Orbital falls back to Chase near terrain.
+        if self.mode == Follow::Orbital
+            && f.center_altitude() < 2000. + astral_explorers::terrain::MAX_HEIGHT
+            && f.center_altitude() - f.terrain().height(f.body, f.up(), f.time) < 2000.
+        {
+            self.mode = Follow::Chase;
+        }
         let mode = self.mode.resolve(f);
-        let frame = match mode {
+        let mut chase = Chase::Idle;
+        let mut frame = match mode {
             Follow::Auto => unreachable!(),
             Follow::Free => surface,
             Follow::Cabin => f.hatch().map_or(surface, |h| Look {
@@ -240,76 +333,58 @@ impl FlightCamera {
                 back: Vec3::Z,
                 right: Vec3::X,
             },
-            // +X east and -Z north at the launch site. These axes stay
-            // fixed in space even as the local vertical rotates underneath.
-            Follow::Orbital => Look {
-                back: Vec3::Y,
-                right: Vec3::X,
-            },
+            Follow::Orbital => orbital,
             Follow::Chase => {
-                let v = f.surface_velocity();
-                let (x, z) = (v.dot(east), v.dot(south));
-                if x.hypot(z) > 0.5 {
-                    self.heading = (-x).atan2(-z);
-                }
-                surface.orbit(self.heading, 0.)
+                let (source, basis) = self.chase_frame(f, surface, orbital);
+                chase = source;
+                basis
             }
             Follow::Locked => Look {
                 back: f.direction() * -1.,
                 right: f.right(),
             },
         };
-        let pitch = if mode == Follow::Free && self.mode == Follow::Auto {
-            let height = match f.body.atmosphere() {
-                0. => flight::ATMOSPHERE,
-                depth => depth,
-            };
-            -0.15 + 0.44 * ease((f.center_altitude() / height).clamp(0., 1.))
-        } else {
-            0.
-        };
-        if self.active != Some(mode) {
-            self.transition = self.look.map(|prev| (prev, 0.));
-            if mode == Follow::Pair && self.look.is_none() {
-                self.orbit.yaw = -0.32;
-                self.orbit.elevation = 0.42;
-            } else if matches!(mode, Follow::Chase | Follow::Locked) {
-                self.orbit.yaw = 0.;
-                self.orbit.elevation = 0.18;
-            } else if self.look.is_some() || mode == Follow::Orbital {
-                // Keep the current bearing when switching reference frames.
-                let prev = self.look.unwrap_or_else(|| {
-                    // At the first orbital view keep the limb in frame even
-                    // when the orbit is several radii above a small moon.
-                    let r = f.body.radius();
-                    let limb = (r / (r + f.center_altitude().max(0.))).acos();
-                    surface.orbit(
-                        self.orbit.yaw,
-                        (self.orbit.elevation + 0.29).max(limb - 0.10),
-                    )
-                });
-                let vertical = frame.back.cross(frame.right);
-                self.orbit.yaw = prev.back.dot(frame.right).atan2(prev.back.dot(frame.back));
-                self.orbit.elevation =
-                    (prev.back.dot(vertical).clamp(-1., 1.).asin() - pitch).clamp(-1.48, 1.48);
+        if self.active != Some(mode) || self.chase != chase {
+            self.transition = self.basis.map(|prev| (prev, 0.));
+            if self.basis.is_none() {
+                match mode {
+                    Follow::Pair => {
+                        self.orbit.yaw = -0.32;
+                        self.orbit.elevation = 0.42;
+                    }
+                    Follow::Orbital => {
+                        // Start with the limb in view even at a small moon.
+                        let r = f.body.radius();
+                        let limb = (r / (r + f.center_altitude().max(0.))).acos();
+                        let initial =
+                            surface.orbit(self.orbit.yaw, self.orbit.elevation.max(limb - 0.10));
+                        self.set_bearing(frame, initial.back);
+                    }
+                    _ => {}
+                }
             }
             self.active = Some(mode);
+            self.chase = chase;
         }
-        let desired = frame.orbit(
-            self.orbit.yaw,
-            (self.orbit.elevation + pitch).clamp(-1.5, 1.5),
-        );
         if let Some((start, elapsed)) = self.transition {
-            let t = (elapsed + dt) / 0.45;
-            self.transition = (t < 1.).then_some((start, elapsed + dt));
+            // Roll into the new reference axes without sweeping the eye
+            // around the vehicle. Keep accepting orbit input during the turn.
+            let t = ((elapsed + dt) / MODE_SECONDS).min(1.);
+            let previous = self
+                .basis
+                .unwrap_or(start)
+                .orbit(self.orbit.yaw, self.orbit.elevation);
             if t < 1. {
-                return start.blend(desired, ease(t));
+                frame = start.blend(frame, ease(t));
             }
+            self.transition = (t < 1.).then_some((start, elapsed + dt));
+            self.set_bearing(frame, previous.back);
         }
-        desired
+        self.basis = Some(frame);
+        frame.orbit(self.orbit.yaw, self.orbit.elevation)
     }
 
-    fn framing(&mut self, f: &Flight, size: StackSize, dt: f64) -> Framing {
+    fn framing(&mut self, f: &Flight, size: StackSize, tip: Vec3, dt: f64) -> Framing {
         let dimensions = (size.axial, size.overhang);
         if self.size != dimensions {
             // The model tip is continuous through a cut, even when the
@@ -317,23 +392,30 @@ impl FlightCamera {
             self.separation = self.fit.map(|prev| (prev, 0.));
             self.size = dimensions;
         }
-        let mut fit = Framing::fit(size, f);
+        let mut fit = Framing::fit(size, f, tip);
         if let Some((start, elapsed)) = self.separation {
             let t = elapsed / 0.78;
             self.separation = (t < 1.).then_some((start, elapsed + dt));
             if t < 1. {
                 fit = start.blend(fit, ease(t));
             }
+        } else if let Some(previous) = self.fit {
+            // Burning fuel moves the pivot, never the requested range.
+            fit.range = previous.range;
         }
         self.fit = Some(fit);
         fit
     }
 
-    fn view(&mut self, area: Rect, size: StackSize, f: &Flight, dt: f64) -> Camera {
-        let fit = self.framing(f, size, dt);
+    pub(super) fn view(&mut self, area: Rect, size: StackSize, f: &Flight, dt: f64) -> Camera {
         let tip = f.model_tip_offset();
-        let mut target = tip + f.direction() * fit.from_tip;
-        let mut near = fit.span * 1.38;
+        let fit = self.framing(f, size, tip, dt);
+        let offset = fit.from_tip;
+        let mut target = tip
+            + f.right() * offset.x
+            + f.direction() * offset.y
+            + f.right().cross(f.direction()) * offset.z;
+        let mut near = fit.range;
         let mut suit_view = None;
         if let Some(eva) = f.eva()
             && let Some(hatch) = f.hatch()
@@ -381,19 +463,19 @@ impl FlightCamera {
             let aspect = f64::from(area.h / area.w);
             near = near.max(b * 3.1).max(span * (2.24 * aspect).max(0.96));
         }
-        // Interpolate in log distance. At full pullback even a small lander
-        // has the same range as a tall booster, independent of stage changes.
-        let zoom = f64::from(self.orbit.zoom);
-        self.distance = if zoom >= 1. {
-            near / zoom
-        } else {
-            near * (30_000_000. / near).powf(zoom.log10() / -6.)
-        };
+        self.distance = self.orbit.range(near, dt);
         let primary = f.up() * (f.body.radius() + f.center_altitude());
-        let look = suit_view
-            .unwrap_or_else(|| self.follow(f, dt))
-            .above_ground(primary + target, f, self.distance);
-        self.look = Some(look);
+        let desired = suit_view.unwrap_or_else(|| self.follow(f, dt));
+        let look = desired.above_ground(primary + target, f, self.distance);
+        // Stop accumulating downward drag once terrain blocks a local
+        // view. Reversing the gesture must lift the camera immediately.
+        if desired.back != look.back
+            && suit_view.is_none()
+            && self.active == Some(Follow::Free)
+            && self.transition.is_none()
+        {
+            self.orbit.elevation = look.back.dot(f.up()).clamp(-1., 1.).asin().min(MAX_PITCH);
+        }
         let east = f.east();
         let up = f.up();
         let south = east.cross(up);
@@ -404,19 +486,25 @@ impl FlightCamera {
             right: local(look.right),
             up: local(look.back.cross(look.right)),
             center: (area.cx(), area.cy()),
-            focal: 1.38 * f64::from(area.h),
+            focal: 0.5 * f64::from(area.h) / (0.5 * self.orbit.fov.to_radians()).tan(),
             tip: local(tip),
         }
     }
 
-    pub(super) fn compose(
-        &mut self,
-        g: &mut Canvas,
-        area: Rect,
-        size: StackSize,
-        f: &Flight,
-    ) -> Camera {
-        let cam = self.view(area, size, f, f64::from(g.i.dt.clamp(0., 0.1)));
+    /// Apply optical controls after automatic framing, including the
+    /// parachute. The HUD moves the pivot but the lens covers the full window.
+    pub(super) fn aim(&self, g: &mut Canvas, cam: &mut Camera, size: StackSize, area: Rect) {
+        cam.focal *= f64::from(g.h) / f64::from(area.h);
+        if self.orbit.pan != [0.; 2] {
+            let look = Look {
+                back: cam.forward * -1.,
+                right: cam.right,
+            }
+            .orbit(self.orbit.pan[0], self.orbit.pan[1]);
+            cam.forward = look.back * -1.;
+            cam.right = look.right;
+            cam.up = look.back.cross(look.right);
+        }
         let pixels = f64::from(size.height()) * cam.focal / self.distance;
         if pixels < 16. {
             let opacity = ((16. - pixels) / 9.).min(1.);
@@ -430,7 +518,6 @@ impl FlightCamera {
             }
             g.fill(rect(x - 1.5, y - 1.5, 3., 3.), draw::GOLD);
         }
-        cam
     }
 }
 
@@ -518,10 +605,13 @@ mod tests {
         input.mx += 350.;
         game.render(&input, &mut frame);
         assert!(game.mission().view == View::Pilot);
-        assert_eq!(camera(&game), adjusted);
+        let resumed = camera(&game);
+        assert_eq!(resumed.0, adjusted.0);
+        assert_eq!(resumed.1, adjusted.1);
+        assert!(resumed.2 > adjusted.2); // The interrupted zoom resumes.
 
+        // Manual orbital mode skips to Chase below 2 km.
         for (key, mode) in [
-            (b'V', Follow::Orbital),
             (b'V', Follow::Chase),
             (b'V', Follow::Locked),
             (b'C', Follow::Auto),
@@ -560,7 +650,7 @@ mod tests {
     }
 
     #[test]
-    fn follow_frames_use_inertial_north_local_horizon_surface_heading_and_ship_roll() {
+    fn reference_changes_preserve_bearing_then_follow_the_new_axes() {
         let mut f = parking();
         let mut camera = FlightCamera::default();
         let a = camera.follow(&f, 0.);
@@ -570,24 +660,88 @@ mod tests {
         f.vel = Vec3::Y * -f.vel.len();
         assert!((camera.follow(&f, 1.).back - a.back).len() < 1e-12);
         f.vel = f.body.surface_velocity(f.pos) + Vec3::Z * 25.;
-        let free = camera.follow(&f, 1.);
+        let halfway = camera.follow(&f, 1.);
         assert_eq!(camera.active(), Follow::Free);
+        assert!(camera.transition.is_some());
+        assert!((halfway.back - a.back).len() < 1e-12);
+        let free = camera.follow(&f, 1.);
+        assert!(camera.transition.is_none());
+        assert!((free.back - a.back).len() < 1e-12);
         assert!(free.right.dot(f.up()).abs() < 1e-12);
         camera.mode = Follow::Chase;
-        let chase = camera.follow(&f, 1.);
-        assert!(chase.back.z < -0.98);
+        f.reference = flight::Reference::Surface;
+        let chase = camera.follow(&f, MODE_SECONDS);
+        assert!((chase.back - free.back).len() < 1e-12);
+        assert_eq!(camera.chase, Chase::Velocity);
+        assert!(camera.basis.unwrap().back.z < -0.999);
         f.vel = f.body.surface_velocity(f.pos);
-        assert_eq!(camera.follow(&f, 1.).back, chase.back);
+        let slow = camera.follow(&f, MODE_SECONDS);
+        assert_eq!(camera.chase, Chase::Idle);
+        assert!((slow.back - chase.back).len() < 1e-12);
+
         camera.mode = Follow::Locked;
-        let locked = camera.follow(&f, 1.);
-        assert_eq!(locked.right, f.right());
-        assert!(locked.back.dot(f.direction()) < -0.98);
+        let locked = camera.follow(&f, MODE_SECONDS);
+        assert!((locked.back - slow.back).len() < 1e-12);
+        let in_ship = |v: Vec3, f: &Flight| {
+            Vec3::new(
+                v.dot(f.right()),
+                v.dot(f.direction()),
+                v.dot(f.direction().cross(f.right())),
+            )
+        };
+        let (bearing, right) = (in_ship(locked.back, &f), in_ship(locked.right, &f));
         f.vel = Vec3::Y * -2262.;
         f.steer(0., 0., 1.);
         f.step(0.5);
         let rolled = camera.follow(&f, 1.);
         assert!((rolled.right - locked.right).len() > 0.01);
-        assert!((rolled.right - f.right()).len() < 1e-10);
+        assert!((in_ship(rolled.back, &f) - bearing).len() < 1e-10);
+        assert!((in_ship(rolled.right, &f) - right).len() < 1e-10);
+    }
+
+    #[test]
+    fn auto_uses_periapsis_pressure_or_escape_altitude_and_chase_prefers_the_target() {
+        let mut f = parking();
+        let radius = f.body.radius();
+        for (height, mode) in [(15_000., Follow::Free), (35_000., Follow::Orbital)] {
+            // Both are below the top of the atmosphere.
+            f.pos = Vec3::Y * (radius + height);
+            f.vel = Vec3::X * (f.body.mu() / f.pos.len()).sqrt();
+            assert_eq!(Follow::automatic(&f), mode);
+        }
+        for (offset, mode) in [(0., Follow::Free), (1., Follow::Orbital)] {
+            f.pos = Vec3::Y * (1.5 * radius + offset);
+            f.vel = Vec3::X * 5000.;
+            assert_eq!(Follow::automatic(&f), mode);
+        }
+
+        let mut f = Flight::try_new(&Craft::default()).unwrap();
+        f.rendezvous_test(&Craft::default(), flight::Approach::Formation)
+            .unwrap();
+        let mut camera = FlightCamera::default();
+        camera.set_view("chase", 1.).unwrap();
+        camera.follow(&f, 0.);
+        assert!(matches!(camera.chase, Chase::Target | Chase::PolarTarget));
+        let base = camera.basis.unwrap();
+        let sight = f.relative_motion().unwrap().bearing;
+        assert!(sight.dot(base.back) < 0.);
+        assert!(sight.dot(base.right).abs() < 1e-8);
+    }
+
+    #[test]
+    fn burning_fuel_moves_the_pivot_without_changing_range() {
+        let mut f = Flight::try_new(&Craft::default()).unwrap();
+        f.launch();
+        let mut camera = FlightCamera::default();
+        let size = f.display_group().size;
+        camera.view(AREA, size, &f, 0.);
+        let original = camera.distance;
+        let tip = f.model_tip_offset();
+        f.step(10.);
+        assert!((f.model_tip_offset() - tip).len() > 0.01);
+        let view = camera.view(AREA, size, &f, 0.1);
+        assert_eq!(camera.distance, original);
+        assert!((view.eye + view.forward * original).len() < 1e-8);
     }
 
     #[test]
@@ -626,9 +780,9 @@ mod tests {
             assert!(previous - camera.distance < distance * 0.25);
             previous = camera.distance;
         }
-        let goal = Framing::fit(size(&f), &f);
+        let goal = Framing::fit(size(&f), &f, f.model_tip_offset());
         assert!(camera.distance < distance);
-        assert_eq!(camera.distance, goal.span * 1.38);
+        assert_eq!(camera.distance, goal.range);
         assert_eq!(camera.fit.unwrap().from_tip, goal.from_tip);
     }
 
@@ -645,7 +799,9 @@ mod tests {
         input.scroll = -200.;
         let mut frame = crate::platform::Frame::default();
         camera.update(&Canvas::new(&mut frame, &input), false, false);
-        let view = camera.view(AREA, size, &f, 0.);
+        camera.view(AREA, size, &f, 0.);
+        assert!(camera.distance < 100.);
+        let view = camera.view(AREA, size, &f, 2.);
         assert!(camera.distance > 20_000_000.);
         assert!((view.eye + Vec3::Y * f.pos.len()).len() > f.body.radius());
         assert_eq!(state, (f.time, f.coast_epoch(), f.pos, f.vel));

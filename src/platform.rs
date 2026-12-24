@@ -20,6 +20,9 @@ pub const OPTION_PERIOD: usize = 134;
 pub const OPTION_CLICK: usize = 135;
 pub const SHIFT_TAB: usize = 136;
 pub const DOUBLE_CLICK: usize = 137;
+pub const ALT: usize = 138;
+pub const MIDDLE: usize = 139;
+pub const MIDDLE_DOUBLE_CLICK: usize = 140;
 
 #[derive(Clone)]
 #[repr(C)]

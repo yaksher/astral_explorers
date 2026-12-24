@@ -10,11 +10,12 @@ before a load completes cancels that request.
 Loading restores the fleet and any walk or spacewalk in progress.
 **Revert to Start** retries from the loaded state. **Revert to VAB**
 leaves the current bay design and the previously parked world intact.
-The manual flight slot lives in `~/Library/Application Support/Astral Explorers/Flight/v13/model165`.
+The manual flight slot lives in `~/Library/Application Support/Astral Explorers/Flight/v14/model165`.
 
-Physics warp can now continue through collisions. This build uses separate
-flight and world directories for the new physics models. Older saves
-remain in their original directories and cannot be loaded by this build.
+KFS v14 adds the flight camera lens, pan, zoom motion and follow frame.
+It uses a new manual flight directory. Older flight saves remain in their
+original directories and cannot be loaded by this build. The solo world
+format is unchanged.
 
 ## Solo world
 
@@ -51,7 +52,7 @@ and replaces the entire mission together at a frame boundary.
   craft and debris with the original writer. It includes SI samples,
   attitude, angular momentum, coast epochs, topology, last collision
   and collision count, control state, mass, per-part stores, damage,
-  gear, loads and terrain. KFS v13 checks axial shortening, both local components of each shell
+  gear, loads and terrain. KFS v14 checks axial shortening, both local components of each shell
   offset, four fin strokes and one section byte per folded profile.
   The section byte is 0 for a whole part, 1 for a fore half and 2 for an aft half. A booster uses three of the four bytes. It also checks the dynamics, parts and
   stores of other vessels and the release epoch of each debris body. While a pilot is outside, the check includes
@@ -72,10 +73,10 @@ the boundary and decodes the display. A fresh process replays from the
 start and can report progress every 64 control ticks. Cold load time
 therefore depends on flight duration and complexity.
 
-## KFS v13 layout and limits
+## KFS v14 layout and limits
 
 A [KMS v1 slot](../../src/checkpoint.rs) wraps the three bytes `KFS` and
-version byte 13, followed by three length-prefixed blobs in the order
+version byte 14, followed by three length-prefixed blobs in the order
 above. The lengths are little-endian u32. KMR is bounded at 64 MiB and
 24 hours of 60 Hz control ticks. The checked state can occupy at most
 1 MiB. The display can occupy 256 KiB with up to 1,024 trail samples
@@ -85,7 +86,7 @@ The [map pose](../../src/chart_pose.rs) starts with one byte for parent orbits.
 Value 0 draws each parent orbit in its own frame. Value 1 uses the frame
 that rotates with the focused child's orbit. The loader rejects other values.
 
-The flight, camera and trail store one [body ID](../../src/system.rs) per primary. Map focus values 0–3 select Self, Trajectory, System and Node. Node includes a zero-based u32 index independent of the selected burn. Value 4 follows the current target vessel. Values 5 and up select a body by its ID plus five. The camera stores the requested angles and zoom. A restored camera starts settled. The loader rejects unknown IDs.
+The flight, camera and trail store one [body ID](../../src/system.rs) per primary. Map focus values 0–3 select Self, Trajectory, System and Node. Node includes a zero-based u32 index independent of the selected burn. Value 4 follows the current target vessel. Values 5 and up select a body by its ID plus five. The map camera stores the requested angles and zoom and starts settled. The external flight camera resumes a zoom or frame change in progress. The loader rejects unknown IDs.
 A recording limit stops further saves without stopping play.
 
 The files `0.kms` and `1.kms` alternate. A short write or failed

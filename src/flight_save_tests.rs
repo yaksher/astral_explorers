@@ -38,7 +38,7 @@ fn t09_flight_record_bounds_and_view_reject_invalid_fields_before_replay() {
     let (mut saved, mut m) = pad();
     let plain = Display::capture(&m);
     let original = encode(&saved, &plain).unwrap();
-    assert_eq!(&original[..4], b"KFS\x0d");
+    assert_eq!(&original[..4], b"KFS\x0e");
     assert_eq!(&original[8..12], b"KMR\x06");
     let decoded = decode(&original).unwrap();
     assert_eq!(decoded.expected, state::observed(saved.run()));
@@ -62,13 +62,13 @@ fn t09_flight_record_bounds_and_view_reject_invalid_fields_before_replay() {
         assert!(decode(&bad).is_err());
     }
     // View, translation keys, optional burn, follow mode, active mode,
-    // yaw, elevation, zoom and the final overlay flags.
+    // yaw, elevation, zoom, lens, pan and the final overlay flags.
     for offset in [0, 1, 2, 3, 4, plain.len() - 1] {
         let mut data = plain.clone();
         data[offset] = 255;
         assert!(Display::read(&data, 0.).is_none());
     }
-    for (offset, value) in [(5, f64::NAN), (13, 1.49), (21, 0.)] {
+    for (offset, value) in [(5, f64::NAN), (13, 1.56), (21, 0.), (29, 161.), (37, 2.)] {
         let mut data = plain.clone();
         data[offset..offset + 8].copy_from_slice(&value.to_le_bytes());
         assert!(Display::read(&data, 0.).is_none());

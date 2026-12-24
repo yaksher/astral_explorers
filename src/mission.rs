@@ -192,7 +192,7 @@ impl Mission {
             worker: None,
             network: None,
             files: files::Files::new(format!(
-                "Flight/v13/model{}",
+                "Flight/v14/model{}",
                 astral_explorers::recording::STOCK_MODEL
             )),
             cached: None,
@@ -420,12 +420,12 @@ impl Mission {
         }
     }
 
-    // Shift also starts map shortcuts. Count the time spent waiting for
+    // Shift also starts camera shortcuts. Count the time spent waiting for
     // a chord so short trims and longer holds use the same throttle rate.
     fn throttle_keys(&mut self, g: &Canvas) -> (bool, bool) {
         let up = g.i.keys[platform::SHIFT] != 0;
         let down = g.i.keys[platform::CONTROL] != 0;
-        if self.view != View::Map || self.paused() || self.run.sim.eva().is_some() {
+        if self.paused() || self.run.sim.eva().is_some() {
             self.shift = if up { Shift::Throttle } else { Shift::Released };
             return (up, down);
         }
@@ -438,7 +438,8 @@ impl Mission {
         // Shift is released. In particular, a pending tap must not undo X.
         let reserved = g.hit(b'X')
             || g.hit(b'Z')
-            || [b'\t', b'=', b'+', b'-', b'`']
+            || self.view == View::Map && (g.hit(b'\t') || g.held(b'\t'))
+            || [b'=', b'+', b'-', b'`']
                 .iter()
                 .any(|&k| g.hit(k) || g.held(k));
         // A complete tap can arrive between draws. Use one physics tick
@@ -545,12 +546,8 @@ impl Mission {
         }
         let (throttle_up, throttle_down) = self.throttle_keys(g);
         let axis = |positive: bool, negative: bool| i8::from(positive) - i8::from(negative);
-        let arrow = |key: usize| self.view == View::Pilot && g.i.keys[key] != 0;
         let input = Sticks {
-            yaw: axis(
-                g.held(b'D') || arrow(platform::RIGHT),
-                g.held(b'A') || arrow(platform::LEFT),
-            ),
+            yaw: axis(g.held(b'D'), g.held(b'A')),
             pitch: axis(g.held(b'S'), g.held(b'W')),
             roll: axis(g.held(b'E'), g.held(b'Q')),
             translation: if self.translation_keys {
@@ -563,8 +560,8 @@ impl Mission {
                 [0; 3]
             },
             throttle: axis(
-                !self.translation_keys && g.held(b'I') || arrow(platform::UP) || throttle_up,
-                !self.translation_keys && g.held(b'K') || arrow(platform::DOWN) || throttle_down,
+                !self.translation_keys && g.held(b'I') || throttle_up,
+                !self.translation_keys && g.held(b'K') || throttle_down,
             ),
         };
         if input != self.sticks {
@@ -829,7 +826,7 @@ fn t30_pilot_and_chart_agree_at_the_same_instant_on_both_bodies() {
 }
 
 #[test]
-fn map_camera_keys_do_not_steer_throttle_or_cancel_warp() {
+fn camera_keys_do_not_steer_throttle_or_cancel_warp_in_either_view() {
     let mut m = warp_fixture();
     m.map_action(MapAction::Warp(m.run.sim.time + 60.));
     let mut frame = platform::Frame::default();
@@ -864,14 +861,24 @@ fn map_camera_keys_do_not_steer_throttle_or_cancel_warp() {
     }
     assert!(matches!(m.run.warp(), Warp::ToNode(_)));
     assert_eq!(m.run.sim.throttle, 0.);
+    assert_eq!(keys(&mut m, platform::RIGHT, Some(b'M')), Sticks::default());
+    for arrow in [platform::LEFT, platform::UP, platform::DOWN] {
+        assert_eq!(keys(&mut m, arrow, None), Sticks::default());
+    }
+    for key in [b'=', b'+', b'-', b'`'] {
+        keys(&mut m, platform::SHIFT, None);
+        keys(&mut m, platform::SHIFT, Some(key));
+        keys(&mut m, 0, None);
+    }
+    assert!(matches!(m.run.warp(), Warp::ToNode(_)));
+    assert_eq!(m.run.sim.throttle, 0.);
     for _ in 0..12 {
         keys(&mut m, platform::SHIFT, None);
     }
     assert_eq!(m.sticks.throttle, 1);
     assert_eq!(keys(&mut m, 0, None), Sticks::default());
-    assert_eq!(keys(&mut m, platform::RIGHT, Some(b'M')).yaw, 1);
-    assert_eq!(keys(&mut m, platform::UP, None).throttle, 1);
-    assert_eq!(keys(&mut m, platform::SHIFT, None).throttle, 1);
+    assert_eq!(keys(&mut m, b'D' as usize, None).yaw, 1);
+    assert_eq!(keys(&mut m, b'A' as usize, None).yaw, -1);
 }
 
 #[test]

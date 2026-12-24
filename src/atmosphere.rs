@@ -89,8 +89,15 @@ pub struct AerodynamicLoad {
     pub couple: Vec3,
 }
 
+impl Body {
+    /// Static pressure in atmospheres at a height above the reference radius.
+    pub fn pressure_at_altitude(self, height: f64) -> f64 {
+        Layer::at(self, height).map_or(0., Layer::static_pressure_atm)
+    }
+}
+
 pub(super) fn pressure_atm(body: Body, position: Vec3) -> f64 {
-    Layer::at(body, position.len() - body.radius()).map_or(0., Layer::static_pressure_atm)
+    body.pressure_at_altitude(position.len() - body.radius())
 }
 
 impl Flight {

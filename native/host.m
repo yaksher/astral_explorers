@@ -192,7 +192,8 @@ typedef struct {
 -(void)trackSubmission:(id<MTLCommandBuffer>)command;
 @end
 // Input.hits indices shared with platform.rs.
-enum { OptionPeriod = 134, OptionClick = 135, ShiftTab = 136, DoubleClick = 137 };
+enum { OptionPeriod = 134, OptionClick = 135, ShiftTab = 136, DoubleClick = 137,
+       Alt = 138, Middle = 139, MiddleDoubleClick = 140 };
 static unsigned keyIndex(NSEvent *e){
     switch(e.keyCode){
         case 123:return 128; case 124:return 129; case 126:return 130; case 125:return 131;
@@ -332,6 +333,7 @@ static void textEdit(Input *input,NSEvent *e,unsigned k){
     BOOL control=(e.modifierFlags&NSEventModifierFlagControl)!=0;
     if(control && !_controls->keys[133])_controls->hits[133]=1;
     _controls->keys[133]=control;
+    _controls->keys[Alt]=(e.modifierFlags&NSEventModifierFlagOption)!=0;
 }
 -(void)mouseDown:(NSEvent*)e{
     if(!_controls)return;
@@ -355,6 +357,14 @@ static void textEdit(Input *input,NSEvent *e,unsigned k){
     _controls->rightDown=true;_controls->rightPressed=true;
 }
 -(void)rightMouseUp:(NSEvent*)e{if(_controls)_controls->rightDown=false;}
+-(void)otherMouseDown:(NSEvent*)e{
+    if(!_controls || e.buttonNumber!=2)return;
+    NSPoint mouse=[self convertPoint:e.locationInWindow fromView:nil];
+    _controls->x=mouse.x;_controls->y=self.bounds.size.height-mouse.y;
+    _controls->keys[Middle]=_controls->hits[Middle]=1;
+    _controls->hits[MiddleDoubleClick]=e.clickCount==2;
+}
+-(void)otherMouseUp:(NSEvent*)e{if(_controls && e.buttonNumber==2)_controls->keys[Middle]=0;}
 -(void)scrollWheel:(NSEvent*)e{if(_controls)_controls->scroll+=e.scrollingDeltaY*(e.hasPreciseScrollingDeltas?0.12:1.);}
 @end
 
@@ -880,7 +890,7 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
             input.w=view.bounds.size.width; input.h=view.bounds.size.height;
             // A press belongs to its event location, even if the cursor
             // moves before the next frame. Keep polling for hover and drag.
-            if(!input.pressed && !input.rightPressed){
+            if(!input.pressed && !input.rightPressed && !input.hits[Middle]){
                 NSPoint mouse=[view convertPoint:view.window.mouseLocationOutsideOfEventStream fromView:nil];
                 input.x=mouse.x;input.y=input.h-mouse.y;
             }

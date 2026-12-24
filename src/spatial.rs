@@ -967,7 +967,7 @@ pub fn pilot_scene(
     f: &Flight,
 ) -> (Camera, Camera) {
     let height = group.size.axial;
-    let mut cam = camera.compose(g, area, group.size, f);
+    let mut cam = camera.view(area, group.size, f, f64::from(g.i.dt.clamp(0., 0.1)));
     let up = f.up();
     let east = f.east();
     let south = east.cross(up);
@@ -988,6 +988,7 @@ pub fn pilot_scene(
     let near = f.body == Body::Vale && (site - cam.eye).len() < spaceport::RANGE;
     let firing = g.f.model.flight(&group.instances, near, f);
     canopy::draw(&mut g.f.model, &mut cam, camera, group, f);
+    camera.aim(g, &mut cam, group.size, area);
     let s = &mut g.f.scene;
     s[8] = altitude as f32;
     s[13] = (altitude - f.terrain().height(f.body, up, f.time)) as f32;
