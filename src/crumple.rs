@@ -97,6 +97,10 @@ impl Crush {
     }
 }
 
+// The integrated motor's pressure casing backs the nozzle. Give its
+// loaded end more work per metre, without hardening the thin sidewall.
+const BOOSTER_END: f64 = 1.5;
+
 impl Frame {
     pub(super) fn tank(self) -> bool {
         matches!(self.kind.spec().profile, Profile::Tank { .. })
@@ -112,7 +116,13 @@ impl Frame {
     fn capacity(self) -> f64 {
         // The bell spends its normal impact rating over its travel.
         // A tank has a longer crush path and two stiff collars.
-        self.kind.spec().impact * if self.tank() { 3. } else { 1. }
+        let spec = self.kind.spec();
+        spec.impact
+            * match spec.profile {
+                Profile::Tank { .. } => 3.,
+                Profile::Booster => BOOSTER_END,
+                _ => 1.,
+            }
     }
 
     pub(super) fn depth(self, state: &Crush, loss: f64) -> f32 {
@@ -142,7 +152,9 @@ pub(in crate::flight) struct Blow {
     pub arm: Vec3,
     pub normal: Vec3,
     pub push: f64,
-    pub wear: f64,
+    // Total damaging work and its normal component, split equally
+    // between the two parts independently of the energy partition.
+    pub wear: (f64, f64),
     pub normal_work: f64,
     pub joules: f64,
 }
@@ -183,10 +195,19 @@ impl EndLoad {
         }
     }
 
-    fn add(&mut self, site: Vec3, normal: Vec3, push: f64, axial: f64, work: f64) -> f64 {
-        let offset = site - self.origin;
+    fn facing(&self, offset: Vec3, normal: Vec3) -> f64 {
         let facing = normal.dot(self.axis);
         if facing < 0.75 || offset.dot(self.axis) > self.lip + 0.02 {
+            0.
+        } else {
+            facing
+        }
+    }
+
+    fn add(&mut self, site: Vec3, normal: Vec3, push: f64, axial: f64, work: f64) -> f64 {
+        let offset = site - self.origin;
+        let facing = self.facing(offset, normal);
+        if facing == 0. {
             return 0.;
         }
         let amount = axial.min(work) * facing.min(1.).powi(2);
@@ -245,59 +266,107 @@ impl Hull {
         self.pose(slot).translated(shift(old) - shift(self))
     }
 
-    // When a whole end bears on one surface, let the craft advance through
-    // the collapsing shell. Set a normal speed for the next short stroke
-    // from the work the shell can absorb. The regular contact solve still
-    // owns the actual impulses, friction, rotation and any energy returned
-    // by the frame. A scrape or multiple competing supports stay rigid.
-    pub(super) fn yield_end(&mut self, motion: &super::Motion, center: Vec3, state: &Crush) {
-        let Some(first) = self.points.first() else {
-            return;
-        };
-        let slot = first.part;
-        let end = self.shape.frames[slot];
-        if !end.exposed || !end.shell() || first.drive != Vec3::ZERO {
-            return;
+    // An integrated motor rates axial wear against its full collapse work.
+    // Keep the original wear for glancing hits, friction and blocked ends.
+    pub(super) fn rated_work(
+        &self,
+        slot: usize,
+        site: Vec3,
+        normal: Vec3,
+        (work, compression): (f64, f64),
+    ) -> f64 {
+        let frame = self.shape.frames[slot];
+        if compression > 0.
+            && frame.exposed
+            && matches!(frame.kind.spec().profile, Profile::Booster)
+            && frame.shell()
+        {
+            let end = EndLoad::new(self, slot);
+            let axial = compression * end.facing(site - end.origin, normal).min(1.).powi(2);
+            work - axial * (1. - 1. / BOOSTER_END)
+        } else {
+            work
         }
-        let pose = self.pose(slot);
-        let axis = pose.direction(end.axis);
+    }
+
+    // Parallel columns can collapse together. Set a target normal speed
+    // from the sum of the work over a common stroke. Return true when
+    // the solver should use our initial impulses instead of its own.
+    pub(super) fn yield_ends(
+        &mut self,
+        motion: &super::Motion,
+        center: Vec3,
+        state: &Crush,
+    ) -> bool {
+        let Some(first) = self.points.first() else {
+            return false;
+        };
+        let axis = self
+            .pose(first.part)
+            .direction(self.shape.frames[first.part].axis);
         let speed = -motion.vel.dot(axis);
         if speed <= super::HULL_CUSHION || first.normal.dot(axis) < 0.995 {
-            return;
+            return false;
         }
-        let origin = pose.point(end.center);
-        let lip = self.shape.depth(slot) - 0.5 * f64::from(end.kind.spec().height);
-        if self.points.iter().any(|p| {
-            p.part != slot
-                || p.normal.dot(axis) < 0.995
-                || (center + p.arm - origin).dot(axis) > lip + 0.02
-                || (speed + motion.at(p.arm, p.axis).dot(p.normal)).abs() > 0.15 * speed
-        }) {
-            return;
-        }
-        let mut stroke = (speed * super::super::CONTROL_DT * 0.5).max(0.04);
-        let mut work = 0.;
-        for f in self.column(slot) {
-            let length = f64::from(f.kind.crush_depth());
-            let step = (stroke / length).min(1. - state.used(f.id));
-            work += step * f.capacity();
-            stroke -= step * length;
-            if stroke <= 1e-9 {
-                break;
+        let stroke = (speed * super::super::CONTROL_DT * 0.5).max(0.04);
+        let mut total = 0.;
+        let mut shares = [0.; crate::craft::MAX_PARTS];
+        let mut multiple = false;
+        // A rim split across several surfaces can appear in more than
+        // one group. Fall back to rigid support instead of counting it twice.
+        for group in self.points.chunk_by(|a, b| a.part == b.part) {
+            let slot = group[0].part;
+            let frame = self.shape.frames[slot];
+            if !frame.exposed || !frame.shell() || shares[slot] != 0. {
+                return false;
             }
+            let end = EndLoad::new(self, slot);
+            if end.axis.dot(axis) < 0.995
+                || group.iter().any(|p| {
+                    p.drive != Vec3::ZERO
+                        || p.normal.dot(end.axis) < 0.995
+                        || (center + p.arm - end.origin).dot(end.axis) > end.lip + 0.02
+                        || (speed + motion.at(p.arm, p.axis).dot(p.normal)).abs() > 0.15 * speed
+                })
+            {
+                return false;
+            }
+            let mut stroke = stroke;
+            let mut work = 0.;
+            for f in self.column(slot) {
+                let length = f64::from(f.kind.crush_depth());
+                let step = (stroke / length).min(1. - state.used(f.id));
+                work += step * f.capacity();
+                stroke -= step * length;
+                if stroke <= 1e-9 {
+                    break;
+                }
+            }
+            if work <= 0. || stroke > 1e-9 {
+                return false;
+            }
+            multiple |= slot != first.part;
+            shares[slot] = work / group.len() as f64;
+            total += work;
         }
-        if work <= 0. || stroke > 1e-9 {
-            return;
-        }
-        let remaining = speed * speed - 2. * work * motion.inv_mass;
+        let remaining = speed * speed - 2. * total * motion.inv_mass;
         let target = if remaining > super::HULL_CUSHION.powi(2) {
             -remaining.sqrt()
         } else {
             0.
         };
+        // A neutral first guess divides the impulse by work, then by
+        // witnesses on each rim. The coupled solve can shift that load
+        // for a tilted or unbalanced assembly.
+        let impulse = (speed + target) / (motion.inv_mass * total);
         for p in &mut self.points {
             p.rebound = target;
+            if multiple {
+                p.push = shares[p.part] * impulse;
+                p.friction = Vec3::ZERO;
+            }
         }
+        multiple
     }
 
     fn column(&self, slot: usize) -> impl Iterator<Item = &Frame> {
@@ -376,7 +445,17 @@ impl Hull {
             let frame = self.shape.frames[slot];
             let damage = &mut loss[frame.id];
             if *damage < 1. {
-                let work: f64 = patch.iter().map(|p| p.wear).sum();
+                let work: f64 = patch
+                    .iter()
+                    .map(|p| {
+                        self.rated_work(
+                            slot,
+                            props.center + basis.local(p.arm),
+                            basis.local(p.normal),
+                            p.wear,
+                        )
+                    })
+                    .sum();
                 *damage = (*damage + work / frame.kind.spec().impact).min(1.);
                 changed = true;
             }

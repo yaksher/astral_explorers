@@ -217,6 +217,10 @@ Models 77 and 78 apply axial deformation at shared encounters and account for th
 
 Models 79 and 80 advance loaded hulls on a turning facility contact plane where the inward motion fits the existing tolerance. The five input streams and 57 contact groups are unchanged. All 80 schedules and 112 pre-event restores agreed.
 
+### Shared landing loads
+
+Models 81 and 82 allow parallel shell ends to share a collapse stroke and distinguish axial from lateral booster wear. All five input streams and 57 contact groups matched over 80 schedules and 112 pre-event restores.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through

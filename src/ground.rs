@@ -1730,6 +1730,34 @@ mod tests {
     }
 
     #[test]
+    fn clustered_bells_share_the_landing_stroke() {
+        for speed in [9., 16.] {
+            let mut f = Flight::try_new(&Craft::default()).unwrap();
+            f.launch();
+            f.set_throttle(0.);
+            f.set_sas(false);
+            f.pos = f.pos + Vec3::Y * 0.001;
+            f.vel = f.body.surface_velocity(f.pos) - Vec3::Y * speed;
+            f.step(CONTROL_DT);
+            let first = &f.crush_depths()[7..];
+            assert_eq!(first.len(), 3);
+            assert!(first.iter().all(|&d| d > 0. && d < 0.3));
+            assert!(f.vertical_speed() < -0.7 * speed && !f.rupturing());
+            f.step(0.45);
+            if speed == 9. {
+                assert!(f.debris().is_empty() && !f.rupturing());
+                let ends = &f.crush_depths()[7..];
+                assert!(ends.iter().all(|&d| (0.30..0.4).contains(&d)));
+                assert!((ends[1] - ends[2]).abs() < 0.01);
+                assert!(f.vertical_speed().abs() < 0.2);
+            } else {
+                // Once the nozzles bottom out, the mounts can still fail.
+                assert!(f.parts_lost > 0 && !f.debris().is_empty());
+            }
+        }
+    }
+
+    #[test]
     fn pad_bounce_folds_before_breaking_and_leaves_staging_live() {
         for speed in [9., 20., 30.] {
             let mut f = stacked_lander();

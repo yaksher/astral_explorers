@@ -1390,9 +1390,7 @@ impl Hull {
         // Revalidate the entire footprint before applying the first guess.
         // Cold starts spread support over the rim to avoid a spin bias.
         let before = motion;
-        if !slow {
-            self.yield_end(&before, props.center, crush);
-        }
+        let seeded = !slow && self.yield_ends(&before, props.center, crush);
         let brake = loaded && self.points.iter().any(|p| p.drive != Vec3::ZERO);
         let mut drive_scale = 1.;
         if brake {
@@ -1400,7 +1398,7 @@ impl Hull {
             *actuator = gear.with_speed(0.);
             motion = before.support(&mut self.points, props.mass, false, 0.);
         } else {
-            motion = before.support(&mut self.points, props.mass, reuse, 1.);
+            motion = before.support(&mut self.points, props.mass, reuse || seeded, 1.);
         }
         if !brake && gear.moving() {
             let full = resistance(&self.points);
@@ -1470,6 +1468,12 @@ impl Hull {
             if point.push > 0. && (*damage < 1. || frame.exposed) {
                 let (work, normal) = point.damaging_work(&before, &motion);
                 if work > 0. && scale > 0. {
+                    let work = self.rated_work(
+                        point.part,
+                        props.center + point.arm,
+                        point.normal,
+                        (work, normal),
+                    );
                     *damage = (*damage + work * scale / frame.kind.spec().impact).min(1.);
                     result.damaged |= percent(*damage) != self.damage[point.part];
                     if normal > 0. && frame.exposed && frame.shell() {

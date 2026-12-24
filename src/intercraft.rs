@@ -2746,7 +2746,7 @@ impl Workspace {
                         arm: c.hit.arm_a,
                         normal: n * -1.,
                         push: c.push,
-                        wear: work,
+                        wear: (work, 0.5 * normal),
                         normal_work: axial,
                         joules: first,
                     });
@@ -2758,7 +2758,7 @@ impl Workspace {
                         arm: c.hit.arm_b,
                         normal: n,
                         push: c.push,
-                        wear: work,
+                        wear: (work, 0.5 * normal),
                         normal_work: normal - axial,
                         joules: c.loss - first,
                     });
