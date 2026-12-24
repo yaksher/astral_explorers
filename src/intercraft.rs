@@ -53,6 +53,40 @@ pub(super) struct Strike {
     pub work: f64,
 }
 
+impl Strike {
+    /// Deposit an impulse at a world-space lever. An internal shock
+    /// also pushes back at the source, along exactly the same line.
+    /// Split one energy budget between both sides of the load path.
+    pub(super) fn transmit(
+        &self,
+        hull: &Hull,
+        basis: Basis,
+        center: Vec3,
+        pulses: &mut [Impact],
+        source: Option<usize>,
+    ) {
+        let point = center + basis.local(self.arm);
+        let impulse = basis.local(self.impulse);
+        let energy = if source.is_some() {
+            self.joules * 0.5
+        } else {
+            self.joules
+        };
+        let mut add = |slot, force| {
+            let arm = point - hull.member(slot).1;
+            let tail = &mut pulses[slot];
+            tail.force = tail.force + force;
+            tail.torque = tail.torque + arm.cross(force);
+            tail.joules += energy;
+        };
+        add(self.slot, impulse);
+        if let Some(slot) = source {
+            debug_assert_ne!(self.slot, slot);
+            add(slot, impulse * -1.);
+        }
+    }
+}
+
 pub(super) struct View<'a> {
     pub coast: Option<Coast>,
     pub stationary: Option<ground::Parked>,

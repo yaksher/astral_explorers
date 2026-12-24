@@ -250,13 +250,27 @@ impl Flight {
     /// Debit the actual change in kinetic energy at this point of
     /// delivery. Reading the current velocities includes the cross terms
     /// when several exposed parts belong to one rotating assembly.
-    fn absorb(&mut self, id: usize, mut hit: Strike, velocity: Vec3, heat: f64) {
+    fn absorb(
+        &mut self,
+        id: usize,
+        mut hit: Strike,
+        velocity: Vec3,
+        heat: f64,
+        source: Option<usize>,
+    ) {
         let v = self.collider(id);
-        let speed = v.vel - velocity + v.spin.cross(hit.arm);
+        // A burst against the same connected frame excites relative
+        // motion. The reaction belongs at the ruptured tank, even on
+        // wreckage. Only another body takes a net external impulse.
         let j = hit.impulse;
-        let spin = v.basis.local(hit.arm.cross(j));
-        let kinetic = j.dot(speed)
-            + 0.5 * (j.dot(j) / v.props.mass + spin.dot(v.props.inertia.inverse.apply(spin)));
+        let kinetic = if source.is_some() {
+            0.
+        } else {
+            let speed = v.vel - velocity + v.spin.cross(hit.arm);
+            let spin = v.basis.local(hit.arm.cross(j));
+            j.dot(speed)
+                + 0.5 * (j.dot(j) / v.props.mass + spin.dot(v.props.inertia.inverse.apply(spin)))
+        };
         if v.hull.damage.len() == 1 || j == Vec3::ZERO {
             // A rigid singleton has no internal modes. The unused
             // structural allowance goes to the sink.
@@ -267,8 +281,10 @@ impl Flight {
         budget.structural += hit.joules;
         budget.heat += heat;
         let slot = hit.slot;
-        self.deliver(id, hit);
         if let Some(ship) = self.ship_mut(id) {
+            if j != Vec3::ZERO {
+                ship.apply_strike(hit, source);
+            }
             let row = ship.stages.len() - 1;
             let burned = ship
                 .thermal
@@ -278,7 +294,11 @@ impl Flight {
                 ship.record_failures(burned);
             }
         } else {
-            self.piece_mut(id).absorb_heat(slot, heat);
+            let piece = self.piece_mut(id);
+            if j != Vec3::ZERO {
+                piece.apply_strike(hit, source);
+            }
+            piece.absorb_heat(slot, heat);
         }
     }
 
@@ -437,7 +457,13 @@ impl Flight {
             target.hit.joules *= amount;
             target.hit.work *= amount;
             first = first.min(target.body);
-            self.absorb(target.body, target.hit, velocity, energy * 0.25 * amount);
+            self.absorb(
+                target.body,
+                target.hit,
+                velocity,
+                energy * 0.25 * amount,
+                (target.body == body).then_some(slot),
+            );
             if let Some(index) = &mut batch.neighborhood {
                 index.include(target.body, &self.collider(target.body));
             }
@@ -482,6 +508,11 @@ mod tests {
             split.blast(0, 1, 10., false);
         }
         fast.blast(0, 1, 1000., true);
+        for ship in [&f, &split, &fast] {
+            assert_eq!(ship.vel, before);
+            assert_eq!(ship.angular_momentum(), Vec3::ZERO);
+            assert_eq!(ship.encounters.release.kinetic, 0.);
+        }
         assert_eq!(f.impact_damage()[1], 0);
         assert!(f.impact_damage()[0] > 0 && f.impact_damage()[2] > 0);
         assert_eq!(f.impact_damage(), split.impact_damage());

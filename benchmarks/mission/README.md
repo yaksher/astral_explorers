@@ -305,6 +305,10 @@ Models 121 and 122 align the planetary reference plane with Vale’s equator and
 
 Models 123 and 124 use the material point's velocity to classify repeated building contacts on a flexing frame. All five flights replay with unchanged controls, event groups and landing tick. Only the model and checksum differ.
 
+### Reaction inside a bursting assembly
+
+Models 125 and 126 apply equal and opposite internal impulses along the same line when a tank bursts against an attached part. Neighboring bodies still receive pressure and ejecta. The five recordings keep all commands, event groups and the landing tick. Only model and checksum fields change.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through

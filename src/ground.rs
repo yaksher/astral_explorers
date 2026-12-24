@@ -1117,23 +1117,27 @@ impl Flight {
     }
 
     pub(super) fn strike(&mut self, hit: super::intercraft::Strike) {
+        self.apply_strike(hit, None);
+    }
+
+    pub(super) fn apply_strike(&mut self, hit: intercraft::Strike, source: Option<usize>) {
         self.displace(Vec3::ZERO);
         let props = self.airframe.properties(&self.stages);
         let hull = &self.ground.hulls[self.stages.len() - 1];
-        let (kind, center) = hull.member(hit.slot);
+        let kind = hull.member(hit.slot).0;
         let id = hull.id(hit.slot);
-        self.vel = self.vel + hit.impulse * props.mass.recip();
-        self.attitude.momentum = self.attitude.momentum + hit.arm.cross(hit.impulse);
+        if source.is_none() {
+            self.vel = self.vel + hit.impulse * props.mass.recip();
+            self.attitude.momentum = self.attitude.momentum + hit.arm.cross(hit.impulse);
+        }
         if hit.impulse != Vec3::ZERO {
-            // Only structural loading uses the residual pulse. Momentum
-            // has already changed at the shared encounter epoch.
-            let basis = self.attitude.basis;
-            let impulse = basis.local(hit.impulse);
-            let arm = props.center + basis.local(hit.arm) - center;
-            let tail = &mut self.ground.pending[hit.slot];
-            tail.joules += hit.joules;
-            tail.force = tail.force + impulse;
-            tail.torque = tail.torque + arm.cross(impulse);
+            hit.transmit(
+                hull,
+                self.attitude.basis,
+                props.center,
+                &mut self.ground.pending,
+                source,
+            );
             self.ground.transmitting = true;
         }
         if hit.work > 0. && self.ground.loss[id] < 1. {

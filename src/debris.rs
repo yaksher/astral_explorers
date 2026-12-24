@@ -657,19 +657,25 @@ impl Debris {
     }
 
     pub(super) fn strike(&mut self, hit: intercraft::Strike) {
+        self.apply_strike(hit, None);
+    }
+
+    pub(super) fn apply_strike(&mut self, hit: intercraft::Strike, source: Option<usize>) {
         self.displace(Vec3::ZERO);
-        self.vel = self.vel + hit.impulse * self.props.mass.recip();
-        self.attitude.momentum = self.attitude.momentum + hit.arm.cross(hit.impulse);
+        if source.is_none() {
+            self.vel = self.vel + hit.impulse * self.props.mass.recip();
+            self.attitude.momentum = self.attitude.momentum + hit.arm.cross(hit.impulse);
+        }
         if hit.impulse != Vec3::ZERO
             && let Some(f) = &mut self.frame
         {
-            let basis = self.attitude.basis;
-            let impulse = basis.local(hit.impulse);
-            let arm = self.props.center + basis.local(hit.arm) - self.hull.member(hit.slot).1;
-            let tail = &mut f.pending[hit.slot];
-            tail.joules += hit.joules;
-            tail.force = tail.force + impulse;
-            tail.torque = tail.torque + arm.cross(impulse);
+            hit.transmit(
+                &self.hull,
+                self.attitude.basis,
+                self.props.center,
+                &mut f.pending,
+                source,
+            );
             f.transmitting = true;
         }
         if hit.work > 0. && self.loss[hit.slot] < 1. {
