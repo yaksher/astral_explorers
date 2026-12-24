@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from checkpoint_images import case_settings, recording_ticks
-from frames import WINDOWS, validate
+from frames import WINDOWS, check_event, validate
 
 
 class FrameArchive(unittest.TestCase):
@@ -13,14 +13,29 @@ class FrameArchive(unittest.TestCase):
             tape = Path(__file__).with_name(name + ".kmr")
             self.assertGreaterEqual(start, 0, case)
             self.assertLessEqual(start + count, recording_ticks(tape), case)
-        for case, event in [("stage1", 6824), ("stage2", 65892),
-                            ("map", 993144), ("descent", 1286150)]:
-            self.assertEqual(case_settings("lune-" + case)[1], event)
+            if name != "lune":
+                self.assertEqual((start, count), (0, recording_ticks(tape)))
+        for case in ("stage1", "stage2", "map", "descent"):
             _, start, count = WINDOWS[case]
-            self.assertEqual(start + count // 2, event)
+            self.assertEqual(start + count // 2, case_settings("lune-" + case)[1])
         self.assertEqual(WINDOWS["entry"], WINDOWS["map"])
         _, start, count = WINDOWS["landing"]
         self.assertEqual(start + count, case_settings("lune-end")[1])
+
+    def test_live_event_must_occur_at_the_checkpoint(self):
+        for case, before, after in [
+            ("stage1", {"stages": "3"}, {"stages": "2"}),
+            ("stage2", {"stages": "2"}, {"stages": "1"}),
+            ("entry", {"body": "Vale"}, {"body": "Lune"}),
+            ("descent", {"contacts": "0", "starts": "0"}, {"starts": "8"}),
+        ]:
+            _, start, count = WINDOWS[case]
+            before["tick"] = after["tick"] = str(start + count // 2)
+            rows = [before] * count
+            rows[count // 2 - 1] = after
+            check_event(case, rows)
+            with self.assertRaisesRegex(ValueError, case):
+                check_event(case, [before] + rows[:-1])
 
     def test_archives(self):
         here = Path(__file__).parent
