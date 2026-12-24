@@ -22,6 +22,7 @@ const KEY: FrameKey = FrameKey { id: 9, revision: 1 };
 const CONTINUATION: usize = 20;
 const CAPACITY: u8 = 75;
 const UNIT_MISMATCH: u8 = 65;
+const WRONG_SCENE: u8 = 66;
 const SUPERVISOR_EXIT: i32 = 76;
 
 fn scene() -> Mechanism {
@@ -50,6 +51,7 @@ fn worker(fail: bool) -> io::Result<ExitCode> {
     let mut frame = match rig.restore_motion(KEY, &bytes) {
         Ok(frame) => frame,
         Err(MotionError::Units) => return Ok(ExitCode::from(UNIT_MISMATCH)),
+        Err(MotionError::WrongScene) => return Ok(ExitCode::from(WRONG_SCENE)),
         Err(e) => return Err(io::Error::other(format!("restore failed: {e:?}"))),
     };
     if fail {
@@ -167,6 +169,19 @@ fn main() -> io::Result<ExitCode> {
         step(&mut rig, &mut frame);
     }
     assert_eq!(saved, rig.save_motion(KEY, frame).unwrap());
+    // Serialize the same recovered motion against another immutable
+    // frame revision. Only the key changes, never the state or length.
+    let stale = rig
+        .save_motion(
+            FrameKey {
+                revision: KEY.revision + 1,
+                ..KEY
+            },
+            frame,
+        )
+        .unwrap();
+    assert_eq!(stale.len(), saved.len());
+    assert_ne!(stale, saved);
     let epoch = frame.epoch;
     assert_eq!(rig.impact_cursor(), 1);
     let mut expected = vec![saved.clone()];
@@ -176,7 +191,7 @@ fn main() -> io::Result<ExitCode> {
         expected.push(rig.save_motion(KEY, frame).unwrap());
     }
 
-    // The supervisor retains the previous good record on both failures.
+    // The supervisor retains the previous good record on all failures.
     let mut wrong_units = saved.clone();
     let units = b"m |kg|s |rad";
     let pos = wrong_units
@@ -185,6 +200,7 @@ fn main() -> io::Result<ExitCode> {
         .unwrap();
     wrong_units[pos..pos + 2].copy_from_slice(b"cm");
     run("--restore", &wrong_units, &[], UNIT_MISMATCH.into())?;
+    run("--restore", &stale, &[], WRONG_SCENE.into())?;
     run("--fail-reservation", &saved, &[], CAPACITY.into())?;
     let first = run("--restore", &saved, &expected, 0)?;
     let (s, ns) = epoch.parts();
@@ -194,7 +210,7 @@ fn main() -> io::Result<ExitCode> {
         rig.impact_cursor()
     );
     println!(
-        "units=rejected capacity=refused restart=identical first_correct_us={}",
+        "units=rejected stale_revision=WrongScene capacity=refused restart=identical first_correct_us={}",
         first.as_micros()
     );
     Ok(ExitCode::SUCCESS)
