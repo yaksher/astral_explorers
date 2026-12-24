@@ -56,6 +56,12 @@ impl CheckpointStore {
     /// Hold an exclusive advisory lock until this store is dropped.
     pub fn open(dir: &Path) -> io::Result<Self> {
         fs::create_dir_all(dir)?;
+        Self::open_existing(dir)
+    }
+
+    /// Take the same writer lock, but do not create a missing save directory
+    /// just because a load was requested.
+    pub fn open_existing(dir: &Path) -> io::Result<Self> {
         let dir = fs::canonicalize(dir)?;
         let lock = File::options()
             .create(true)

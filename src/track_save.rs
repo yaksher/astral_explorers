@@ -99,7 +99,7 @@ pub(super) fn publish(dir: &Path, bytes: &[u8]) -> io::Result<u64> {
 }
 
 pub(super) fn load(dir: &Path, session: u64) -> io::Result<(u64, Restored)> {
-    CheckpointStore::open(dir)?.restore(LIMIT, |bytes| decode(bytes, session))
+    CheckpointStore::open_existing(dir)?.restore(LIMIT, |bytes| decode(bytes, session))
 }
 
 #[cfg(test)]
