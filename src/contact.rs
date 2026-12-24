@@ -16,6 +16,7 @@ use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, TAU};
 
 #[path = "crumple.rs"]
 mod crumple;
+use crumple::Fin;
 pub use crumple::PartCrush;
 pub(super) use crumple::{Blow, Crush, FoldTrial, HitTarget};
 
@@ -206,6 +207,7 @@ struct Feature {
     part: usize,
     gear: Option<Leg>,
     base: bool,
+    fin: Option<Fin>,
 }
 
 impl Feature {
@@ -240,6 +242,7 @@ pub(super) struct Solid {
     pub piece: Piece,
     gear: Option<Link>,
     bell: bool,
+    fin: Option<Fin>,
 }
 
 #[derive(Debug, Clone)]
@@ -442,7 +445,7 @@ impl Hull {
                 axis: vec3(pose.direction([0., 1., 0.])).normalized(),
                 right: vec3(pose.direction([1., 0., 0.])).normalized(),
             });
-            let mut add = |local, radius: f32, gear| {
+            let mut add = |local, radius: f32, gear, fin| {
                 let at = vec3(pose.point(local));
                 let radius = f64::from(radius);
                 low.x = low.x.min(at.x - radius);
@@ -458,26 +461,28 @@ impl Hull {
                     part,
                     gear,
                     base: local[1] == -h,
+                    fin,
                 });
             };
             // Envelope of the load-bearing profiles in vehicle.rs. Cosmetic
-            // detail and fin deflection do not move collision geometry.
+            // detail and steering leave the contact shape unchanged.
             let frame = frames[part];
             let axis = frame.axis;
             let at = |x: f32, depth: f32, z: f32| vec3(pose.point([x, -depth, z]));
-            let mut solid = |piece, gear, bell| {
+            let mut solid = |piece, gear, bell, fin| {
                 solids.push(Solid {
                     slot: part,
                     piece,
                     gear,
                     bell,
+                    fin,
                 })
             };
             // Ground rings and body sweeps share the same profile, including
             // changes of diameter and the voids between individual bells.
             let mut prev = None;
             let mut ring = |depth: f32, radius: f32| {
-                add([0., -depth, 0.], radius, None);
+                add([0., -depth, 0.], radius, None, None);
                 if let Some((d, top)) = prev {
                     let piece = Piece::tapered(
                         at(0., (d + depth) * 0.5, 0.),
@@ -487,7 +492,7 @@ impl Hull {
                         top,
                     );
                     let bell = exposed_bell && depth == h;
-                    solid(piece, None, bell);
+                    solid(piece, None, bell, None);
                     // Only the sealed core displaces water. Open bells,
                     // fins, guide rails and individual feet stay permeable.
                     if !bell {
@@ -524,11 +529,12 @@ impl Hull {
                     ring(1.47, r);
                     ring(5.68, r);
                     ring(h, 0.51);
-                    for a in [-50_f32, 0., 50.] {
-                        let (x, z) = a.to_radians().sin_cos();
-                        solid(wing(x, z, r, 1.4, 5.75, 0.54), None, false);
+                    for fin in Fin::ALL {
+                        let (x, z) = fin.direction();
+                        let tip = PartCrush::FIN_TIP;
+                        solid(wing(x, z, r, tip, 5.75, 0.54), None, false, Some(fin));
                         for d in [5.48, 6.02] {
-                            add([x * 1.4, -d, z * 1.4], 0., None);
+                            add([x * tip, -d, z * tip], 0., None, Some(fin));
                         }
                     }
                 }
@@ -540,7 +546,7 @@ impl Hull {
                     } else {
                         for i in 0..3 {
                             let (x, z) = (i as f32 * TAU / 3.).sin_cos();
-                            add([x * 0.795, -h, z * 0.795], 0.48, None);
+                            add([x * 0.795, -h, z * 0.795], 0.48, None, None);
                             solid(
                                 Piece::tapered(
                                     at(x * 0.795, (0.51 + h) * 0.5, z * 0.795),
@@ -551,14 +557,15 @@ impl Hull {
                                 ),
                                 None,
                                 true,
+                                None,
                             );
                         }
                         if spec.fins && v.column == 0 {
                             for j in 0..4 {
                                 let (x, z) = (FRAC_PI_4 + j as f32 * FRAC_PI_2).sin_cos();
-                                solid(wing(x, z, r, 2.55, h - 0.95, 0.80), None, false);
+                                solid(wing(x, z, r, 2.55, h - 0.95, 0.80), None, false, None);
                                 for d in [h - 1.35, h - 0.55] {
-                                    add([x * 2.55, -d, z * 2.55], 0., None);
+                                    add([x * 2.55, -d, z * 2.55], 0., None, None);
                                 }
                             }
                         }
@@ -578,11 +585,12 @@ impl Hull {
                         ),
                         None,
                         false,
+                        None,
                     );
                     for x in [-r, r] {
                         for y in [0., -h] {
                             for z in [-0.5, 0.5] {
-                                add([x, y, z * depth], 0., None);
+                                add([x, y, z * depth], 0., None, None);
                             }
                         }
                     }
@@ -598,13 +606,18 @@ impl Hull {
                         for a in [-0.28, 0.28] {
                             for b in [2.95 - 0.23, 2.95 + 0.23] {
                                 for y in [-2.99, -2.87] {
-                                    add([x * b + z * a, y, z * b - x * a], 0., Some(leg));
+                                    add([x * b + z * a, y, z * b - x * a], 0., Some(leg), None);
                                 }
                             }
                         }
-                        add([2.95 * x, -2.76, 2.95 * z], 0., Some(leg));
+                        add([2.95 * x, -2.76, 2.95 * z], 0., Some(leg), None);
                         for link in [Link::Sole(leg), Link::Strut(leg)] {
-                            solid(link.piece(frame, Gear::Deployed.pose()), Some(link), false);
+                            solid(
+                                link.piece(frame, Gear::Deployed.pose()),
+                                Some(link),
+                                false,
+                                None,
+                            );
                         }
                     }
                 }
@@ -883,9 +896,17 @@ impl Hull {
                 });
                 (depth, side)
             };
+            let retract = |slot: usize, fin: Fin| {
+                let old = shape.folds.get(slot).copied().unwrap_or_default();
+                let frame = shape.frames[slot];
+                let new = frame.fold(crush, loss[frame.id]);
+                f64::from(old.fin_tip(fin as usize)) - f64::from(new.fin_tip(fin as usize))
+            };
             shape.solids.retain_mut(|solid| {
                 let frame = shape.frames[solid.slot];
-                if folded && (solid.bell || frame.tank()) {
+                if let Some(fin) = solid.fin {
+                    solid.piece.fold_fin(retract(solid.slot, fin));
+                } else if folded && (solid.bell || frame.tank()) {
                     let (amount, side) = delta(solid.slot, frame);
                     if amount > 0. {
                         solid.piece.crush_base(amount);
@@ -914,7 +935,9 @@ impl Hull {
             });
             shape.features.retain_mut(|site| {
                 let frame = shape.frames[site.part];
-                if folded && (site.base || frame.tank()) {
+                if let Some(fin) = site.fin {
+                    site.at = site.at - fin.axis(frame) * retract(site.part, fin);
+                } else if folded && (site.base || frame.tank()) {
                     let (depth, side) = delta(site.part, frame);
                     if site.base {
                         site.at = site.at + frame.axis * depth;
@@ -1391,52 +1414,74 @@ impl Hull {
         let ratio = previous.filter(|_| reuse).map_or(0., |last| dt / last.dt);
         let mut count = 0;
         let mut slow = true;
-        let mut add = |arm: Vec3, normal: Vec3, slot: usize, foot: bool, drive: Vec3, building| {
-            let axis = motion.mode.axis(field.at(slot, arm + props.center));
-            let mut next = motion.point(arm, normal, slot, foot, axis, drive);
-            next.building = building;
-            if gear.moving() && foot {
-                // The return shoes slide outward. A locked foot
-                // would lever the vehicle over on its opposite leg.
-                if returning {
-                    next.grip = 0.15;
+        let mut add =
+            |arm: Vec3, normal: Vec3, slot: usize, foot: bool, drive: Vec3, building, fin| {
+                let axis = motion.mode.axis(field.at(slot, arm + props.center));
+                let mut next = motion.point(arm, normal, slot, foot, axis, drive);
+                next.building = building;
+                if let Some(fin) = fin {
+                    self.shape.yield_fin(&self.poses, &mut next, fin, &motion);
                 }
-                *actuator = gear;
-            }
-            let incoming = motion.at(arm, axis) + drive;
-            slow &= incoming.dot(incoming) < 0.25;
-            if let Some(old) = self.points.get_mut(count) {
-                if reuse {
-                    let delta = arm - old.arm;
-                    reuse = old.building == next.building
-                        && old.part == next.part
-                        && old.grip == next.grip
-                        && normal.dot(old.normal) > 0.99999
-                        && delta.dot(delta) < 0.00015_f64.powi(2);
-                    if reuse {
-                        next.push = old.push * ratio;
-                        let t = old.friction - normal * old.friction.dot(normal);
-                        next.friction =
-                            friction(t * ratio, Vec3::ZERO, normal, 0., next.grip * next.push);
+                if gear.moving() && foot {
+                    // The return shoes slide outward. A locked foot
+                    // would lever the vehicle over on its opposite leg.
+                    if returning {
+                        next.grip = 0.15;
                     }
+                    *actuator = gear;
                 }
-                *old = next;
-            } else {
-                self.points.push(next);
-                reuse = false;
-            }
-            count += 1;
-        };
+                let incoming = motion.at(arm, axis) + drive;
+                slow &= incoming.dot(incoming) < 0.25;
+                if let Some(old) = self.points.get_mut(count) {
+                    if reuse {
+                        let delta = arm - old.arm;
+                        reuse = old.building == next.building
+                            && old.part == next.part
+                            && old.grip == next.grip
+                            && normal.dot(old.normal) > 0.99999
+                            && delta.dot(delta) < 0.00015_f64.powi(2);
+                        if reuse {
+                            next.push = old.push * ratio;
+                            let t = old.friction - normal * old.friction.dot(normal);
+                            next.friction =
+                                friction(t * ratio, Vec3::ZERO, normal, 0., next.grip * next.push);
+                        }
+                    }
+                    *old = next;
+                } else {
+                    self.points.push(next);
+                    reuse = false;
+                }
+                count += 1;
+            };
         self.shape.visit(
             patch.body,
             origin,
             props.center,
             gear,
             &self.poses,
-            |arm, n, feature, drive| add(arm, n, feature.part, feature.gear.is_some(), drive, None),
+            |arm, n, feature, drive| {
+                add(
+                    arm,
+                    n,
+                    feature.part,
+                    feature.gear.is_some(),
+                    drive,
+                    None,
+                    feature.fin,
+                )
+            },
         );
         for p in &buildings {
-            add(p.arm, p.normal, p.slot, p.leg, p.drive, Some(p.pair));
+            add(
+                p.arm,
+                p.normal,
+                p.slot,
+                p.leg,
+                p.drive,
+                Some(p.pair),
+                self.shape.solids[p.pair.solid as usize].fin,
+            );
         }
         reuse &= slow && count == self.points.len() && count > 0;
         self.points.truncate(count);
@@ -1495,6 +1540,7 @@ impl Hull {
         let scale = budget.scale();
         let mut strongest = 0.;
         let mut loaded = 0;
+        let mut bent = false;
         let mut sample = None;
         for point in &self.points {
             let impulse = point.normal * point.push + point.friction;
@@ -1513,13 +1559,39 @@ impl Hull {
                     sample = Some((point, frame.kind, slip, closing));
                 }
             }
-            if let Some(pulse) = pulses.get_mut(point.part) {
-                let mid = (incoming + motion.work_end(point.arm, point.axis)) * 0.5;
-                pulse.joules += (-impulse.dot(mid)).max(0.) * scale;
-            }
+            // The rigid motion receives the entire impulse. Only the
+            // normal work spent folding the fin is withheld from the
+            // casing and its structural pulse. Shear stays on the root.
+            let mut transmitted = impulse;
+            let mid = (incoming + motion.work_end(point.arm, point.axis)) * 0.5;
+            let mut energy = (-impulse.dot(mid)).max(0.) * scale;
             let damage = &mut loss[frame.id];
-            if point.push > 0. && (*damage < 1. || frame.exposed || frame.tank()) {
-                let (work, normal) = point.damaging_work(&before, &motion);
+            if point.push > 0.
+                && (*damage < 1. || frame.exposed || frame.tank() || point.fin.is_some())
+            {
+                let (mut work, mut normal) = point.damaging_work(&before, &motion);
+                if let Some(fin) = point.fin
+                    && normal > 0.
+                    && scale > 0.
+                {
+                    let compression = normal * scale;
+                    let used = crush.bend_fin(*frame, fin, compression);
+                    if used > 0. {
+                        bent = true;
+                        energy = (energy - used).max(0.);
+                        // Fully absorbed compression leaves no rounding
+                        // residue to register as damage to a fresh motor.
+                        let spent = if used == compression {
+                            normal
+                        } else {
+                            used / scale
+                        };
+                        work = (work - spent).max(0.);
+                        normal = (normal - spent).max(0.);
+                        transmitted = impulse
+                            - point.normal * (spent / -mid.dot(point.normal)).min(point.push);
+                    }
+                }
                 if work > 0. && scale > 0. {
                     let work = self.rated_work(
                         point.part,
@@ -1529,19 +1601,22 @@ impl Hull {
                     );
                     *damage = (*damage + work * scale / frame.kind.spec().impact).min(1.);
                     result.damaged |= percent(*damage) != self.damage[point.part];
-                    if normal > 0. && frame.shell() {
+                    if normal > 0. && frame.shell() && point.fin.is_none() {
                         loaded |= 1_u64 << point.part;
                     }
                 }
             }
+            if let Some(pulse) = pulses.get_mut(point.part) {
+                pulse.joules += energy;
+            }
             let part = &mut attitude.parts[point.part];
             let offset = props.center + point.arm - self.pose(point.part).point(frame.center);
-            part.force = part.force + impulse;
-            part.torque = part.torque + offset.cross(impulse);
+            part.force = part.force + transmitted;
+            part.torque = part.torque + offset.cross(transmitted);
             total.force = total.force + impulse;
             total.torque = total.torque + point.arm.cross(impulse);
         }
-        if loaded != 0
+        let crushed = loaded != 0
             && self.crush_ground(
                 loaded,
                 props.center,
@@ -1550,8 +1625,8 @@ impl Hull {
                 crush,
                 pulses,
                 &mut attitude.parts,
-            )
-        {
+            );
+        if crushed || bent {
             result.damaged = true;
             if self.onset == f64::NEG_INFINITY {
                 self.onset = time;
@@ -1632,6 +1707,7 @@ impl BuildingPair {
 
 #[derive(Debug, Clone, Copy)]
 struct Point {
+    fin: Option<Fin>,
     building: Option<BuildingPair>,
     drive: Vec3,
     axis: Vec3,
@@ -1802,6 +1878,7 @@ impl Motion {
         let normal_limit = if foot { LAND_VERTICAL } else { HULL_CUSHION };
         Point {
             building: None,
+            fin: None,
             drive,
             axis,
             part,

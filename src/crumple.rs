@@ -13,9 +13,46 @@ use crate::craft::Profile;
 pub struct PartCrush {
     pub axial: f32,
     pub inset: [f32; 2],
+    /// Lost span of each fixed booster fin, in 255 equal increments.
+    pub fins: [u8; 3],
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Fin {
+    Left,
+    Middle,
+    Right,
+}
+
+impl Fin {
+    pub(super) const ALL: [Self; 3] = [Self::Left, Self::Middle, Self::Right];
+
+    pub(super) fn axis(self, frame: Frame) -> Vec3 {
+        let (x, z) = self.direction();
+        frame.right * f64::from(x) + frame.right.cross(frame.axis) * f64::from(z)
+    }
+    pub(super) fn direction(self) -> (f32, f32) {
+        let angle: f32 = match self {
+            Self::Left => -50.,
+            Self::Middle => 0.,
+            Self::Right => 50.,
+        };
+        angle.to_radians().sin_cos()
+    }
 }
 
 impl PartCrush {
+    pub const FIN_TIP: f32 = 1.4;
+    const FIN_STROKE: f32 = 0.65;
+
+    /// The last four centimetres form a stiff stub above the motor skin.
+    pub fn fin_tip(self, index: usize) -> f32 {
+        Self::FIN_TIP - Self::FIN_STROKE * (f32::from(self.fins[index]) / 255.)
+    }
+
+    fn remaining(self, fin: Fin) -> f64 {
+        f64::from(255 - self.fins[fin as usize]) / 255.
+    }
     pub fn radial(self) -> f32 {
         let [x, z] = self.inset;
         (x * x + z * z).sqrt()
@@ -51,6 +88,7 @@ impl Wall {
 
 #[derive(Clone, Copy, Default, Debug)]
 struct Fold {
+    fins: [u8; 3],
     wall: Wall,
     spent: f64,
     shift: Vec3,
@@ -64,6 +102,18 @@ pub(in crate::flight) struct Crush {
 }
 
 impl Crush {
+    pub(super) fn bend_fin(&mut self, frame: Frame, fin: Fin, compression: f64) -> f64 {
+        if compression <= 0. {
+            return 0.;
+        }
+        let unit = frame.fin_work() / 255.;
+        let depth = &mut self.entry(frame.id).fins[fin as usize];
+        let used = compression.min(f64::from(255 - *depth) * unit);
+        // Round damage up but never remove more than the work actually
+        // done. All points on the edge draw on the same remaining span.
+        *depth = depth.saturating_add((used / unit).ceil() as u8);
+        used
+    }
     fn used(&self, id: usize) -> f64 {
         self.travel.get(id).map_or(0., |v| v.spent)
     }
@@ -150,6 +200,11 @@ impl Crush {
 const BOOSTER_END: f64 = 1.5;
 
 impl Frame {
+    // One sheet yields over most of its span before the stiff stub
+    // bears against the motor. Share one budget across its two corners.
+    fn fin_work(self) -> f64 {
+        self.kind.spec().impact * 0.5
+    }
     pub(super) fn tank(self) -> bool {
         matches!(self.kind.spec().profile, Profile::Tank { .. })
     }
@@ -175,6 +230,7 @@ impl Frame {
 
     pub(super) fn fold(self, state: &Crush, loss: f64) -> PartCrush {
         PartCrush {
+            fins: state.travel.get(self.id).map_or([0; 3], |v| v.fins),
             axial: self.depth(state, loss),
             inset: state.wall(self.id).inset(self),
         }
@@ -486,7 +542,11 @@ impl Hull {
             let frame = self.shape.frames[slot];
             let mut load = EndLoad::new(self, slot);
             let mut side = None;
-            for p in self.points.iter().filter(|p| p.part == slot && p.push > 0.) {
+            for p in self
+                .points
+                .iter()
+                .filter(|p| p.part == slot && p.push > 0. && p.fin.is_none())
+            {
                 let (_, normal) = p.damaging_work(before, after);
                 let mid = (before.at(p.arm, p.axis) + after.work_end(p.arm, p.axis)) * 0.5;
                 let work = (-(p.normal * p.push + p.friction).dot(mid)).max(0.);
@@ -651,6 +711,38 @@ impl Hull {
 }
 
 impl Shape {
+    // Only the outer edge can fold in towards the motor. A strike
+    // on the flank of a fin still loads the mount in shear.
+    pub(super) fn yield_fin(
+        &self,
+        poses: &[super::PartPose],
+        point: &mut super::Point,
+        fin: Fin,
+        motion: &super::Motion,
+    ) {
+        let slot = point.part;
+        let frame = self.frames[slot];
+        let speed = -motion.at(point.arm, point.axis).dot(point.normal);
+        let remaining = self.fold(slot).remaining(fin);
+        if remaining <= 0. || speed <= super::HULL_CUSHION {
+            return;
+        }
+        let radial = fin.axis(frame);
+        let radial = poses.get(slot).map_or(radial, |p| p.direction(radial));
+        if point.normal.dot(radial) > -0.25 {
+            return;
+        }
+        point.fin = Some(fin);
+        // Use the same stroke cadence as a collapsing bell. For an
+        // isolated point the remaining energy sets the normal speed.
+        // A patch shares the resulting work after the coupled solve.
+        let stroke = (speed * super::super::CONTROL_DT * 0.5).max(0.04);
+        let available = frame.fin_work() * remaining.min(stroke / f64::from(PartCrush::FIN_STROKE));
+        point.rebound = -(speed * speed - 2. * available / point.normal_mass)
+            .max(0.)
+            .sqrt();
+    }
+
     pub(super) fn fold(&self, slot: usize) -> PartCrush {
         self.folds.get(slot).copied().unwrap_or_default()
     }

@@ -757,30 +757,55 @@ impl Builder<'_> {
         }
     }
 
-    fn fin(&mut self, a: f32) {
-        let u = at(a + FRAC_PI_2, 0., 0.04);
-        let edge = |v: V| {
+    fn fin(&mut self, a: f32, tip: f32) {
+        let tangent = at(a + FRAC_PI_2, 0., 1.);
+        let lost = PartCrush::FIN_TIP - tip;
+        // A fresh fin is one panel. Crease both faces of a shortened
+        // sheet between the original root and the collision edge.
+        let panels = if lost > 0. { 6 } else { 1 };
+        let section = |i| {
+            let t = i as f32 / panels as f32;
+            let depth = (lost * 0.22).min(0.028);
+            let offset = if i == 0 || i == panels {
+                0.
+            } else if i % 2 == 0 {
+                depth
+            } else {
+                -depth
+            };
+            let width = 0.04 - depth * 0.75;
+            let left = scale(tangent, offset - width);
+            let right = scale(tangent, offset + width);
+            let leading = at(a, 4.04 + 1.44 * t, 0.66 + (tip - 0.66) * t);
+            let trailing = at(a, 5.74 + 0.28 * t, 0.56 + (tip - 0.56) * t);
             [
-                add(at(a, 4.04, 0.66), v),
-                add(at(a, 5.74, 0.56), v),
-                add(at(a, 6.02, 1.40), v),
-                add(at(a, 5.48, 1.40), v),
+                add(leading, left),
+                add(trailing, left),
+                add(trailing, right),
+                add(leading, right),
             ]
         };
-        let left = edge(scale(u, -1.));
-        let right = edge(u);
-        self.face(left, IRON);
-        self.face([right[3], right[2], right[1], right[0]], IRON);
-        for i in 0..4 {
-            let j = (i + 1) % 4;
-            self.face(
-                [left[i], right[i], right[j], left[j]],
-                if i == 2 { GOLD } else { STEEL },
-            );
+        let mut inner = section(0);
+        self.face([inner[0], inner[3], inner[2], inner[1]], STEEL);
+        for i in 1..=panels {
+            let outer = section(i);
+            for j in 0..4 {
+                let k = (j + 1) % 4;
+                let color = if j % 2 == 1 {
+                    STEEL
+                } else if i % 2 == 0 {
+                    INK
+                } else {
+                    IRON
+                };
+                self.face([inner[j], inner[k], outer[k], outer[j]], color);
+            }
+            inner = outer;
         }
+        self.face(inner, GOLD);
     }
 
-    fn booster(&mut self) {
+    fn booster(&mut self, fold: PartCrush) {
         self.lathe(&[
             (0., 0., INK),
             (0.09, 0.113, IRON),
@@ -799,10 +824,11 @@ impl Builder<'_> {
         ]);
         for sign in [-1., 1.] {
             self.pennant(sign * FRAC_PI_2, 0.71, 2.78, 0.63);
-            // Sweep the fins outward to clear adjacent boosters in a ring.
-            self.fin(sign * 50f32.to_radians());
         }
-        self.fin(0.);
+        // The collision profile uses the same left, middle and right order.
+        for (index, angle) in [-50_f32, 0., 50.].into_iter().enumerate() {
+            self.fin(angle.to_radians(), fold.fin_tip(index));
+        }
         self.block(PI, 3.43, 0.69, [0.48, 1.5, 0.08], IRON);
         self.band(3.98, 4.01, 0.714, STEEL);
     }
@@ -1066,7 +1092,7 @@ fn generate(
             Profile::Booster => {
                 b.sides = 32;
                 if !plume {
-                    b.booster();
+                    b.booster(fold);
                 }
                 b.nozzle([0., -rim, 0.], 0.90 - crush, 0.51, plume, crush);
             }

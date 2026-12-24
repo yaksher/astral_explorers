@@ -1732,6 +1732,46 @@ mod tests {
     }
 
     #[test]
+    fn booster_fin_folds_before_the_motor_takes_a_side_hit() {
+        let mut craft = Craft::default().removed(8).unwrap();
+        craft.attach(Part::Booster, 6, 90, 152, 4).unwrap();
+        let mut f = Flight::try_new(&craft).unwrap();
+        f.launch();
+        f.set_throttle(0.);
+        f.set_sas(false);
+        f.attitude.basis = f.attitude.basis.turn(Vec3::X * (TAU * 0.25));
+        f.attitude.momentum = Vec3::ZERO;
+        f.pos = f.pos + Vec3::Y * (0.001 - f.altitude());
+        f.vel = f.body.surface_velocity(f.pos) - Vec3::Y * 4.;
+
+        let dt = 1. / 60.;
+        for _ in 0..4 {
+            f.step(dt);
+        }
+        let (slot, &first) = f
+            .part_crush()
+            .iter()
+            .enumerate()
+            .find(|(_, fold)| fold.fins[1] > 0)
+            .unwrap();
+        assert!(matches!(first.fins, [0, 1..=254, 0]));
+        assert!(f.altitude() >= -1e-6 && f.vertical_speed() < -1.);
+        assert_eq!(f.impact_damage()[slot], 0);
+        for _ in 0..5 {
+            f.step(dt);
+        }
+        let next = f.part_crush()[slot];
+        assert!(next.fins[1] > first.fins[1] && next.fins[0] > 0 && next.fins[2] > 0);
+        assert!(f.debris().is_empty() && !f.rupturing());
+        assert!(f.stage());
+        let [d] = f.debris() else {
+            panic!("expected the four boosters to remain on the released stage")
+        };
+        let i = d.part_crush().iter().position(|&p| p == next).unwrap();
+        assert!(d.engine_output(i) > 0.);
+    }
+
+    #[test]
     fn broadside_dent_stays_with_the_tank_through_a_cut() {
         let mut f = stacked_lander();
         f.set_throttle(0.);
