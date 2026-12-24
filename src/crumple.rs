@@ -18,8 +18,8 @@ pub struct PartCrush {
     pub fins: [u8; 4],
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Fin {
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(in crate::flight) enum Fin {
     Left,
     Middle,
     Right,
@@ -394,7 +394,7 @@ pub(in crate::flight) struct Blow {
     pub spin_cost: f64,
     pub body: usize,
     pub slot: usize,
-    pub fin: bool,
+    pub fin: Option<Fin>,
     pub arm: Vec3,
     pub normal: Vec3,
     pub push: f64,
@@ -799,6 +799,45 @@ impl Hull {
         changed
     }
 
+    // Fins carry no separate inertia. Commit their strokes before the
+    // shell trial so rejecting a change in spin cannot undo a fin fold.
+    fn fold_struck_fin(&self, hit: &mut Blow, fin: Fin, target: &mut HitTarget<'_>) -> bool {
+        let frame = self.shape.frames[hit.slot];
+        let pose = self.pose(hit.slot);
+        let basis = target.attitude.basis;
+        // Baked axes are f32. Normalize and remove their roundoff on a
+        // square hit so a few stray microjoules cannot damage the engine.
+        let radial = pose.direction(fin.axis(frame)).normalized();
+        let inward = -radial.dot(basis.local(hit.normal));
+        let inward = if inward > 1. - 1e-12 { 1. } else { inward };
+        if inward < 0.25 {
+            return false;
+        }
+        // Only the inward projection can shrink the span. A broadside
+        // swipe still bends the root and a spent stub transmits the hit.
+        let normal = hit.normal_work.min(hit.joules);
+        let available = normal * inward * inward;
+        let (spent, changed) = target.state.bend_fin(frame, fin, available);
+        if spent <= 0. {
+            return false;
+        }
+        // Wear is rated equally on the two parts, while the solver
+        // partitions energy by compliance. Relieve the same fraction
+        // of this side's normal wear, leaving shear untouched.
+        let shield = hit.wear.1 * (spent / normal);
+        hit.wear.0 = (hit.wear.0 - shield).max(0.);
+        hit.wear.1 = (hit.wear.1 - shield).max(0.);
+        if let Some(tail) = target.pulses.get_mut(hit.slot) {
+            let offset = target.props.center + basis.local(hit.arm) - pose.point(frame.center);
+            let damp = 1. - (1. - spent / available).max(0.).sqrt();
+            let force = radial * (-inward * hit.push * damp);
+            tail.force = tail.force - force;
+            tail.torque = tail.torque - offset.cross(force);
+            tail.joules = (tail.joules - spent).max(0.);
+        }
+        changed
+    }
+
     // Keep component wear separate from the finite work assigned by
     // the coupled solver. Wear can rate both sides of a failed fitting.
     // Only each body's share of normal work can pay for its own folds.
@@ -806,9 +845,17 @@ impl Hull {
         &self,
         rows: &mut [Blow],
         trial: &mut FoldTrial,
-        target: HitTarget<'_>,
+        mut target: HitTarget<'_>,
         fuel: impl Iterator<Item = f64>,
     ) -> bool {
+        let mut changed = false;
+        for hit in rows.iter_mut() {
+            if let Some(fin) = hit.fin
+                && hit.normal_work > 0.
+            {
+                changed |= self.fold_struck_fin(hit, fin, &mut target);
+            }
+        }
         let HitTarget {
             attitude,
             air,
@@ -818,7 +865,6 @@ impl Hull {
             pulses,
         } = target;
         let basis = attitude.basis;
-        let mut changed = false;
         trial.absorbed.clear();
         let mut budget = 0.;
         for patch in rows.chunk_by_mut(|a, b| a.slot == b.slot) {
@@ -837,8 +883,10 @@ impl Hull {
                         )
                     })
                     .sum();
-                *damage = (*damage + work / frame.kind.spec().impact).min(1.);
-                changed = true;
+                if work > 0. {
+                    *damage = (*damage + work / frame.kind.spec().impact).min(1.);
+                    changed = true;
+                }
             }
             if !(frame.exposed && frame.shell() || frame.wall()) {
                 continue;
@@ -849,10 +897,13 @@ impl Hull {
             let broadside = |p: &Blow| {
                 frame.wall()
                     && p.normal_work > 0.
-                    && !p.fin
+                    && p.fin.is_none()
                     && basis.local(p.normal).dot(axis).abs() < SIDE_COS
             };
             for p in &mut *patch {
+                if p.fin.is_some() {
+                    continue;
+                }
                 let normal = basis.local(p.normal);
                 let load = if broadside(p) {
                     &mut side

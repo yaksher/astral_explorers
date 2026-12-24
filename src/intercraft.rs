@@ -69,30 +69,32 @@ pub(super) struct View<'a> {
     pub thrust: f64,
 }
 
-// Stable order by solid for the pair search. A different owner means
-// removal of an earlier gear link shifted the dense indices. A crushed
-// bell at the same index needs a fresh contact even on the same owner.
+// Keep the struck surface with the witness. A coincident ground impact
+// may remove a leg and change the dense solid indices before delivery.
+// Index comes first so derived ordering still follows the pair search.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
-struct ContactFeature(u32);
+struct ContactFeature {
+    index: u16,
+    owner: u8,
+    fin: Option<contact::Fin>,
+}
 
 impl ContactFeature {
-    // A coincident ground hit can remove legs and change the dense
-    // indices before structural loads are delivered. Keep the struck
-    // surface with the witness instead of looking it up a second time.
-    const FIN: u32 = 1 << 15;
-    fn new(index: usize, slot: usize, crushed: bool, fin: bool) -> Self {
+    fn new(index: usize, slot: usize, crushed: bool, fin: Option<contact::Fin>) -> Self {
         const {
-            assert!(crate::craft::MAX_PARTS <= 1 << 14);
+            assert!(crate::craft::MAX_PARTS <= 1 << 7);
+            assert!(size_of::<ContactFeature>() == 4);
         }
-        assert!(index <= u16::MAX as usize);
-        let flag = if fin { Self::FIN } else { 0 };
-        Self(((index as u32) << 16) | flag | ((slot as u32) << 1) | u32::from(crushed))
+        Self {
+            index: index.try_into().expect("too many collision solids"),
+            // A crushed bell at the same slot needs a fresh contact.
+            owner: ((slot as u8) << 1) | u8::from(crushed),
+            fin,
+        }
     }
-    fn fin(self) -> bool {
-        self.0 & Self::FIN != 0
-    }
+
     fn index(self) -> usize {
-        (self.0 >> 16) as usize
+        usize::from(self.index)
     }
 }
 
@@ -151,7 +153,7 @@ impl View<'_> {
             index,
             slot,
             self.hull.damage[slot] == 100,
-            self.hull.solids()[index].fin(),
+            self.hull.solids()[index].fin,
         )
     }
 
@@ -2813,7 +2815,7 @@ impl Workspace {
                         row: start + offset,
                         spin_cost: 0.,
                         slot: x,
-                        fin: c.features[0].fin(),
+                        fin: c.features[0].fin,
                         arm: c.hit.arm_a,
                         normal: n * -1.,
                         push: c.push,
@@ -2826,7 +2828,7 @@ impl Workspace {
                         row: start + offset,
                         spin_cost: 0.,
                         slot: y,
-                        fin: c.features[1].fin(),
+                        fin: c.features[1].fin,
                         arm: c.hit.arm_b,
                         normal: n,
                         push: c.push,
@@ -3832,6 +3834,74 @@ mod tests {
         ship.attitude.momentum = Vec3::ZERO;
         ship.pos = Vec3::Y * 1_265_000.;
         ship
+    }
+
+    #[test]
+    fn t05_fin_hits_spend_span_before_loading_the_motor() {
+        let mut craft = Craft::empty();
+        craft.insert(Part::Main, 0).unwrap();
+        let mut ship = Flight::try_new(&craft).unwrap();
+        ship.launch();
+        ship.set_throttle(0.);
+        ship.set_sas(false);
+        ship.ground.release();
+        ship.attitude.momentum = Vec3::ZERO;
+        ship.pos = Vec3::Y * 1_265_000.;
+        let tip = ship
+            .attitude
+            .basis
+            .world(Vec3::new(1., 0., 1.).normalized());
+        let span = ship.collider(0).reach(tip);
+        let width = span + ship.collider(0).reach(tip * -1.);
+        for (speed, swipe) in [(20., false), (35., false), (20., true)] {
+            let mut f = ship.clone();
+            let mut other = ship.clone();
+            let dir = if swipe {
+                tip.cross(ship.attitude.basis.nose)
+            } else {
+                tip
+            };
+            // Overlap only the outer 25 cm of the two opposite fins
+            // during a swipe. Close the same 4 cm gap in both setups.
+            let offset = if swipe {
+                tip * (width - 0.25) + dir * 0.11
+            } else {
+                tip * (width + 0.04)
+            };
+            other.pos = ship.pos + offset;
+            f.vel = dir * speed;
+            other.vel = dir * -speed;
+            f.debris.push(debris::release_whole(&other));
+            let mut free = f.clone();
+            f.time_warp_to(1., 1_000.);
+            let hit = f.last_collision.unwrap();
+            assert!(free.unopposed(f.time, None).is_none());
+            let (p, l, e) = conserved(&free, ship.pos);
+            let (q, k, after) = conserved(&f, ship.pos);
+            assert!((p - q).len() < 1e-6 && (l - k).len() < 1e-5);
+            assert!((e - after - hit.dissipated).abs() < 1e-3);
+            if swipe {
+                assert!(f.part_crush().is_empty() && f.debris[0].part_crush().is_empty());
+                assert!(f.impact_damage()[0] > 0 && f.pending_work() > 0.);
+                continue;
+            }
+            let depth = f.part_crush()[0].fins[0];
+            assert_eq!(f.part_crush()[0].fins, [depth, 0, 0, 0]);
+            assert_eq!(f.debris[0].part_crush()[0].fins, [0, 0, depth, 0]);
+            let shrink = span - f.collider(0).reach(tip);
+            let share = hit.dissipated * 0.5;
+            if speed == 20. {
+                assert!((0.26..0.30).contains(&shrink));
+                assert_eq!(f.impact_damage()[0], 0);
+                let cushion = share * (HARDWARE.cushion / hit.closing_speed).powi(2);
+                assert!((f.pending_work() - cushion).abs() < 1e-5);
+            } else {
+                assert_eq!(depth, 255);
+                assert!(f.impact_damage()[0] > 0);
+                let capacity = Part::Main.spec().impact * 0.5;
+                assert!((share - f.pending_work() - capacity).abs() < 1e-5);
+            }
+        }
     }
 
     #[test]

@@ -17,8 +17,8 @@ use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, TAU};
 #[path = "crumple.rs"]
 mod crumple;
 pub use crumple::PartCrush;
-pub(super) use crumple::{Blow, Crush, FoldTrial, HitTarget};
-use crumple::{Fin, Yield};
+use crumple::Yield;
+pub(super) use crumple::{Blow, Crush, Fin, FoldTrial, HitTarget};
 
 // Include coplanar contacts across a foot, even on the smaller primary.
 pub(super) const SKIN: f64 = 0.00018;
@@ -242,7 +242,7 @@ pub(super) struct Solid {
     pub piece: Piece,
     gear: Option<Link>,
     bell: bool,
-    fin: Option<Fin>,
+    pub fin: Option<Fin>,
 }
 
 #[derive(Debug, Clone)]
@@ -413,10 +413,6 @@ impl Shape {
 impl Solid {
     pub fn leg(&self) -> bool {
         self.gear.is_some()
-    }
-
-    pub fn fin(&self) -> bool {
-        self.fin.is_some()
     }
 }
 

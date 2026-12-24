@@ -717,7 +717,7 @@ fn t05_slider_supports_an_offset_load_and_glides_across_plate_seams() {
             }
             let time = 301. * CONTROL_DT;
             assert!(!history.seed(&mut rows, &frames, &mut bodies, time, 0.5 * CONTROL_DT));
-            rows[0].features[0] = super::ContactFeature::new(0, 0, true, false);
+            rows[0].features[0] = super::ContactFeature::new(0, 0, true, None);
             assert!(!history.seed(&mut rows, &frames, &mut bodies, time, CONTROL_DT));
             rows[0].features[0] = super::ContactFeature::default();
             assert!(history.seed(&mut rows, &frames, &mut bodies, time, CONTROL_DT));
