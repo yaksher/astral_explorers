@@ -14,6 +14,10 @@ use crate::{
 };
 use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, TAU};
 
+#[path = "crumple.rs"]
+mod crumple;
+pub(super) use crumple::Crush;
+
 // Include coplanar contacts across a foot, even on the smaller primary.
 pub(super) const SKIN: f64 = 0.00018;
 const FOOT_GRIP: f64 = 0.9;
@@ -89,6 +93,7 @@ pub(super) struct Surface<'a> {
     pub time: f64,
     pub dt: f64,
     pub loss: &'a mut [f64],
+    pub crush: &'a mut Crush,
     pub pulses: &'a mut [super::Impact],
     pub gear: &'a mut Gear,
     pub applied: Vec3,
@@ -97,6 +102,9 @@ pub(super) struct Surface<'a> {
 
 #[derive(Debug, Clone, Copy)]
 struct Frame {
+    column: u8,
+    exposed: bool,
+    host: Option<u8>,
     center: Vec3,
     axis: Vec3,
     right: Vec3,
@@ -171,7 +179,7 @@ struct Feature {
     radius: f64,
     part: usize,
     gear: Option<Leg>,
-    bell: bool,
+    base: bool,
 }
 
 impl Feature {
@@ -210,6 +218,8 @@ pub(super) struct Solid {
 
 #[derive(Debug, Clone)]
 struct Shape {
+    depths: Vec<f32>,
+    shifts: Vec<Vec3>,
     frames: Vec<Frame>,
     features: Vec<Feature>,
     solids: Vec<Solid>,
@@ -277,6 +287,8 @@ pub(super) struct Hull {
     last_probe: Option<(f64, Recheck)>,
     poses: Vec<PartPose>,
     growth: f64,
+    dirty_sites: bool,
+    flexing: bool,
 }
 
 reuse_clone!(Hull {
@@ -293,6 +305,8 @@ reuse_clone!(Hull {
     last_probe,
     poses,
     growth,
+    dirty_sites,
+    flexing,
 });
 
 fn percent(loss: f64) -> u8 {
@@ -389,6 +403,9 @@ impl Hull {
             let pose = v.transform();
             let exposed_bell = v.exposed && spec.thrust > 0.;
             frames.push(Frame {
+                column: v.column.try_into().unwrap(),
+                exposed: v.exposed,
+                host: None,
                 kind: v.part,
                 id: part,
                 center: vec3(pose.center()),
@@ -410,7 +427,7 @@ impl Hull {
                     radius,
                     part,
                     gear,
-                    bell: exposed_bell && local[1] == -h,
+                    base: local[1] == -h,
                 });
             };
             // Envelope of the load-bearing profiles in vehicle.rs. Cosmetic
@@ -620,6 +637,8 @@ impl Hull {
         Self {
             damage: vec![0; frames.len()],
             shape: std::sync::Arc::new(Shape {
+                depths: Vec::new(),
+                shifts: Vec::new(),
                 frames,
                 features,
                 solids,
@@ -639,11 +658,19 @@ impl Hull {
             last_probe: None,
             poses: Vec::new(),
             growth: 0.,
+            dirty_sites: false,
+            flexing: false,
         }
     }
 
-    pub fn set_id(&mut self, slot: usize, id: usize) {
-        std::sync::Arc::get_mut(&mut self.shape).unwrap().frames[slot].id = id;
+    pub fn set_link(&mut self, slot: usize, parent: usize, id: usize) {
+        let shape = std::sync::Arc::get_mut(&mut self.shape).unwrap();
+        if shape.frames[slot].column != shape.frames[parent].column
+            && shape.frames[slot].host.is_none()
+        {
+            shape.frames[slot].host = Some(parent.try_into().unwrap());
+        }
+        shape.frames[slot].id = id;
     }
 
     pub fn id(&self, slot: usize) -> usize {
@@ -740,20 +767,27 @@ impl Hull {
     /// Pose by permanent pad ordinal. Keep baked rings and convex pieces
     /// immutable across reader snapshots. Unloaded coasts need no poses.
     pub fn deform(&mut self, values: &[Deflection]) -> bool {
-        let old = !self.poses.is_empty();
-        self.poses.clear();
-        self.growth = 0.;
-        if !self
+        let flex = self
             .shape
             .frames
             .iter()
-            .any(|p| values[p.id] != Deflection::default())
-        {
-            return old;
+            .any(|p| values[p.id] != Deflection::default());
+        let dirty = std::mem::take(&mut self.dirty_sites);
+        let old = std::mem::replace(&mut self.flexing, flex);
+        if !dirty && !old && !flex {
+            return false;
+        }
+        self.poses.clear();
+        self.growth = 0.;
+        if self.shape.shifts.is_empty() && !flex {
+            return true;
         }
         self.poses.reserve(self.shape.frames.len());
-        for p in &self.shape.frames {
-            let d = values[p.id];
+        for (i, p) in self.shape.frames.iter().enumerate() {
+            let mut d = values[p.id];
+            if let Some(offset) = self.shape.shifts.get(i) {
+                d.translation = d.translation + *offset;
+            }
             self.poses.push(PartPose::new(p.center, d));
             let spec = p.kind.spec();
             let reach = f64::from(spec.height.max(spec.width).max(spec.mount_depth)).max(6.);
@@ -768,11 +802,15 @@ impl Hull {
         for (i, f) in self.shape.frames.iter().enumerate() {
             let motion = self.pose(i);
             let axis = motion.direction(f.axis);
+            let depth = if f.tank() { self.shape.depth(i) } else { 0. };
+            if depth > 0. {
+                air.shorten(row, i, f.kind, depth);
+            }
             air.reposition(
                 row,
                 i,
                 f.kind,
-                motion.point(f.center),
+                motion.point(f.center) + axis * (depth * 0.5),
                 axis,
                 motion.direction(f.right),
             );
@@ -780,42 +818,70 @@ impl Hull {
         air.refresh_exposure(row);
     }
 
-    /// Damage follows the pad ordinal through later cuts. Change the
-    /// contact profile once when a bell or a set of legs gives way.
+    #[cfg(test)]
     pub fn apply_damage(&mut self, loss: &[f64]) -> bool {
+        self.apply_wear(loss, &Crush::default())
+    }
+
+    /// Only committed plastic work can shorten an envelope. A second
+    /// application at the same physical IDs makes no further changes.
+    pub fn apply_wear(&mut self, loss: &[f64], crush: &Crush) -> bool {
         let mut changed = false;
-        let mut crushed = false;
-        for (frame, &old) in self.shape.frames.iter().zip(&self.damage) {
+        let mut failed = false;
+        let mut folded = false;
+        for (slot, frame) in self.shape.frames.iter().enumerate() {
+            let old = self.damage[slot];
             let current = percent(loss[frame.id]);
             changed |= current != old;
-            crushed |= current >= 100 && old < 100;
+            failed |= current == 100 && old < 100;
+            folded |= frame.depth(crush, loss[frame.id])
+                != self.shape.depths.get(slot).copied().unwrap_or_default()
+                || crush.shift(frame.id)
+                    != self.shape.shifts.get(slot).copied().unwrap_or_default();
         }
-        if crushed {
+        if failed || folded {
             let shape = std::sync::Arc::make_mut(&mut self.shape);
             shape.gear_stop.take();
+            let delta = |slot: usize, frame: Frame| {
+                f64::from(frame.depth(crush, loss[frame.id]))
+                    - f64::from(shape.depths.get(slot).copied().unwrap_or_default())
+            };
             shape.solids.retain_mut(|solid| {
-                let frame = &shape.frames[solid.slot];
+                let frame = shape.frames[solid.slot];
+                if folded && (solid.bell || frame.tank()) {
+                    let amount = delta(solid.slot, frame);
+                    if amount > 0. {
+                        solid.piece.crush_base(amount);
+                        if frame.tank() {
+                            let cell = shape
+                                .cells
+                                .iter_mut()
+                                .find(|(i, _)| *i == solid.slot)
+                                .unwrap();
+                            cell.1 = Cell::new(solid.piece).unwrap();
+                        }
+                    }
+                }
                 if self.damage[solid.slot] < 100 && loss[frame.id] >= 1. {
                     if solid.gear.is_some() {
                         return false;
                     }
-                    if solid.bell {
-                        solid.piece.crush_base(f64::from(frame.kind.crush_depth()));
-                    } else if let Some(scale) = frame.kind.spec().failed_rail_scale() {
+                    if let Some(scale) = frame.kind.spec().failed_rail_scale() {
                         solid.piece.fold_rail(f64::from(scale));
                     }
                 }
                 true
             });
             shape.features.retain_mut(|site| {
-                let frame = &shape.frames[site.part];
+                let frame = shape.frames[site.part];
+                if folded && site.base {
+                    site.at = site.at + frame.axis * delta(site.part, frame);
+                }
                 if self.damage[site.part] < 100 && loss[frame.id] >= 1. {
                     if site.gear.is_some() {
                         return false;
                     }
-                    if site.bell {
-                        site.at = site.at + frame.axis * f64::from(frame.kind.crush_depth());
-                    } else if let Some(scale) = frame.kind.spec().failed_rail_scale() {
+                    if let Some(scale) = frame.kind.spec().failed_rail_scale() {
                         let front = frame.right.cross(frame.axis);
                         let z = (site.at - frame.center).dot(front);
                         site.at = site.at + front * (z * (f64::from(scale) - 1.));
@@ -823,14 +889,18 @@ impl Hull {
                 }
                 true
             });
+            if folded {
+                shape.shorten(crush, loss);
+                self.dirty_sites = true;
+            }
         }
-        if changed {
+        if changed || folded {
             self.invalidate_contact();
             for (frame, value) in self.shape.frames.iter().zip(&mut self.damage) {
                 *value = percent(loss[frame.id]);
             }
         }
-        changed
+        changed || folded
     }
 
     pub fn destroyed(&self, failed: u64) -> bool {
@@ -1132,6 +1202,7 @@ impl Hull {
             time,
             dt,
             loss,
+            crush,
             gear: actuator,
             applied,
             field,
@@ -1285,6 +1356,9 @@ impl Hull {
         // Revalidate the entire footprint before applying the first guess.
         // Cold starts spread support over the rim to avoid a spin bias.
         let before = motion;
+        if !slow {
+            self.yield_end(&before, props.center, crush);
+        }
         let brake = loaded && self.points.iter().any(|p| p.drive != Vec3::ZERO);
         let mut drive_scale = 1.;
         if brake {
@@ -1335,6 +1409,7 @@ impl Hull {
         }
         let scale = budget.scale();
         let mut strongest = 0.;
+        let mut loaded = 0;
         let mut sample = None;
         for point in &self.points {
             let impulse = point.normal * point.push + point.friction;
@@ -1358,11 +1433,14 @@ impl Hull {
                 pulse.joules += (-impulse.dot(mid)).max(0.) * scale;
             }
             let damage = &mut loss[frame.id];
-            if point.push > 0. && *damage < 1. {
-                let work = point.damaging_work(&before, &motion) * scale;
-                if work > 0. {
-                    *damage = (*damage + work / frame.kind.spec().impact).min(1.);
+            if point.push > 0. && (*damage < 1. || frame.exposed) {
+                let (work, normal) = point.damaging_work(&before, &motion);
+                if work > 0. && scale > 0. {
+                    *damage = (*damage + work * scale / frame.kind.spec().impact).min(1.);
                     result.damaged |= percent(*damage) != self.damage[point.part];
+                    if normal > 0. && frame.exposed && frame.shell() {
+                        loaded |= 1_u64 << point.part;
+                    }
                 }
             }
             let part = &mut attitude.parts[point.part];
@@ -1371,6 +1449,17 @@ impl Hull {
             part.torque = part.torque + offset.cross(impulse);
             total.force = total.force + impulse;
             total.torque = total.torque + point.arm.cross(impulse);
+        }
+        if loaded != 0 {
+            result.damaged |= self.crush_ground(
+                loaded,
+                props.center,
+                (&before, &motion),
+                scale,
+                crush,
+                pulses,
+                &mut attitude.parts,
+            );
         }
         if let Some((point, part, slip, closing)) = sample {
             let ground = position + basis.world(point.arm);
@@ -1466,13 +1555,13 @@ impl Point {
     /// Work removed by the solved impulse equals minus its dot product
     /// with midpoint velocity. Summing over a rim therefore shares one
     /// energy loss between its points, independent of iteration count.
-    fn damaging_work(&self, before: &Motion, after: &Motion) -> f64 {
+    fn damaging_work(&self, before: &Motion, after: &Motion) -> (f64, f64) {
         let incoming = before.at(self.arm, self.axis);
         let normal = incoming.dot(self.normal);
         let slip = incoming - self.normal * normal;
         let slip2 = slip.dot(slip);
         if -normal <= self.cushion && slip2 <= LAND_HORIZONTAL.powi(2) {
-            return 0.;
+            return (0., 0.);
         }
         let mid = (incoming + after.work_end(self.arm, self.axis)) * 0.5;
         let compression = -self.push * mid.dot(self.normal);
@@ -1481,12 +1570,19 @@ impl Point {
         // Coupled contact can return work along one of the two axes.
         let mut work = 0.;
         if -normal > self.cushion {
-            work += compression.max(0.) * (1. - (self.cushion / normal).powi(2));
+            work += compression.max(0.)
+                * if self.rebound < 0. {
+                    1.
+                } else {
+                    1. - (self.cushion / normal).powi(2)
+                };
         }
+        let axial = work;
         if slip2 > LAND_HORIZONTAL.powi(2) {
             work += scrape.max(0.) * (1. - LAND_HORIZONTAL.powi(2) / slip2);
         }
-        work.min((compression + scrape).max(0.))
+        let work = work.min((compression + scrape).max(0.));
+        (work, axial.min(work))
     }
 }
 
@@ -1826,6 +1922,7 @@ mod tests {
                     time,
                     dt,
                     loss: &mut loss,
+                    crush: &mut Crush::default(),
                     pulses: &mut [],
                     gear: &mut Gear::Deployed,
                     applied: Vec3::ZERO,
@@ -1869,6 +1966,7 @@ mod tests {
                 time: 0.,
                 dt: 0.,
                 loss: &mut loss,
+                crush: &mut Crush::default(),
                 pulses: &mut [],
                 gear: &mut Gear::Deployed,
                 applied: Vec3::ZERO,
@@ -1900,6 +1998,7 @@ mod tests {
                         time: 0.,
                         dt: 0.,
                         loss: &mut loss,
+                        crush: &mut Crush::default(),
                         pulses: &mut [],
                         gear: &mut Gear::Deployed,
                         applied: Vec3::ZERO,
@@ -1936,6 +2035,7 @@ mod tests {
                 time,
                 dt: 0.01,
                 loss: &mut loss,
+                crush: &mut Crush::default(),
                 pulses: &mut [],
                 gear: &mut Gear::Deployed,
                 applied: Vec3::ZERO,
@@ -1982,6 +2082,7 @@ mod tests {
                 time: 0.,
                 dt: 0.,
                 loss: &mut loss,
+                crush: &mut Crush::default(),
                 pulses: &mut [],
                 gear: &mut Gear::Deployed,
                 applied: Vec3::ZERO,
@@ -2007,6 +2108,7 @@ mod tests {
                 time: 0.,
                 dt: 0.,
                 loss: &mut loss,
+                crush: &mut Crush::default(),
                 pulses: &mut [],
                 gear: &mut Gear::Deployed,
                 applied: Vec3::ZERO,

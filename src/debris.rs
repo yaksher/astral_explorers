@@ -94,6 +94,7 @@ pub struct Debris {
     gear: Gear,
     frame: Option<Box<Frame>>,
     loss: Vec<f64>,
+    crush: contact::Crush,
     pub(super) thermal: crate::thermal::Thermal,
     pub(super) feedback: feedback::History,
     quiet: f64,
@@ -116,6 +117,7 @@ reuse_clone!(Debris {
     gear,
     frame,
     loss,
+    crush,
     thermal,
     feedback,
     quiet,
@@ -131,6 +133,7 @@ struct Parent<'a> {
     pending: &'a [Impact],
     transmitting: bool,
     loss: &'a [f64],
+    crush: &'a contact::Crush,
     thermal: &'a crate::thermal::Thermal,
     recovery: &'a recovery::Recovery,
     attitude: &'a Attitude,
@@ -166,6 +169,7 @@ impl Debris {
             pending: &f.ground.pending,
             transmitting: f.ground.transmitting,
             loss: &f.ground.loss,
+            crush: &f.ground.crush,
             thermal: &f.thermal,
             recovery: &f.recovery,
             attitude: &f.attitude,
@@ -213,8 +217,12 @@ impl Debris {
         }
         let mut airframe = Airframe::fragment(&instances);
         let mut hull = Hull::new(&instances);
+        let crush = p.crush.fragment(p.hull, mask);
         let frame = (count > 1).then(|| {
             let mut structure = p.structure.component(p.row, mask);
+            for (slot, parent, id) in structure.attachments(0) {
+                hull.set_link(slot, parent, id);
+            }
             let stress = structure.retained(&[inventory(&feed)]);
             Box::new(Frame {
                 structure,
@@ -223,6 +231,7 @@ impl Debris {
                 transmitting: p.transmitting,
             })
         });
+        hull.apply_wear(&loss, &crush);
         let changed = if let Some(f) = &frame {
             hull.deform(f.structure.poses())
         } else {
@@ -232,7 +241,6 @@ impl Debris {
             hull.update_sites(&mut airframe, 0);
         }
         let props = airframe.moments(0, feed.masses());
-        hull.apply_damage(&loss);
         let gear = if airframe.damage_gear(0, &hull.damage) {
             p.gear.fit(&hull)
         } else {
@@ -280,6 +288,7 @@ impl Debris {
             gear,
             frame,
             loss,
+            crush,
             quiet: 0.,
         };
         piece.refresh_engines();
@@ -357,6 +366,7 @@ impl Debris {
             pending: &frame.pending,
             transmitting: frame.transmitting,
             loss: &self.loss,
+            crush: &self.crush,
             thermal: &self.thermal,
             recovery: &self.recovery,
             attitude: &self.attitude,
@@ -407,6 +417,9 @@ impl Debris {
     }
     pub fn part_poses(&self) -> &[PartPose] {
         self.hull.poses()
+    }
+    pub fn crush_depths(&self) -> &[f32] {
+        self.hull.folds()
     }
     pub fn impact_damage(&self) -> &[u8] {
         &self.hull.damage
@@ -618,7 +631,14 @@ impl Debris {
 
     fn apply_wear(&mut self, time: f64, state: State) {
         self.record_failures(time, state, 0);
-        self.hull.apply_damage(&self.loss);
+        self.hull.apply_wear(&self.loss, &self.crush);
+        if !self.hull.folds().is_empty() {
+            if let Some(f) = &self.frame {
+                self.hull.deform(f.structure.poses());
+            }
+            self.hull.update_sites(&mut self.airframe, 0);
+            self.props = self.airframe.moments(0, self.feed.masses());
+        }
         self.refresh_engines();
         self.gear = if self.airframe.damage_gear(0, &self.hull.damage) {
             self.gear.fit(&self.hull)
@@ -1055,6 +1075,7 @@ impl Debris {
                 time: arc.time,
                 dt,
                 loss: &mut self.loss,
+                crush: &mut self.crush,
                 gear: &mut self.gear,
                 applied,
                 field,

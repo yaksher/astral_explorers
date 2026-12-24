@@ -123,6 +123,7 @@ pub struct Spec {
     pub category: Option<PartCategory>,
     /// Metres lost at failure. A motor folds up from the skirt.
     /// A rail folds across the mounting gap about its mass center.
+    /// A tank can buckle axially toward its upper collar.
     #[serde(default)]
     pub crush_depth: f32,
     /// Multiplier on the elastic compliance of this member's shell.
@@ -340,8 +341,11 @@ impl Spec {
                 "thrust and isp require a motor",
             )?;
             require(
-                self.crush_depth == 0. || matches!(self.profile, Rail),
-                "crush_depth requires a motor or rail",
+                self.crush_depth == 0.
+                    || matches!(self.profile, Rail)
+                    || (matches!(self.profile, Tank { .. })
+                        && self.crush_depth < self.height * 0.5),
+                "crush_depth requires a motor, rail or tank with over half its height remaining",
             )?;
         }
         require(

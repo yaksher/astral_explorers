@@ -152,6 +152,7 @@ struct Site {
     center: Vec3,
     axis: Vec3,
     dry: f64,
+    half: f64,
     // Inertia per kg about the tip, including the parallel-axis term.
     tensor: Tensor,
     // Effective areas (Cd * m²) of the three flow orientations.
@@ -275,7 +276,7 @@ impl Airframe {
                 tensor.accumulate(Tensor::shift(p), 1.);
 
                 let disk = PI * radius * radius;
-                let face = Face::new(i, height, radius, spec.face_cd);
+                let face = Face::new(i, radius, spec.face_cd);
                 if let Some(above) = previous[instance.column].replace(face) {
                     seams.push(Seam(above, face));
                 }
@@ -285,6 +286,7 @@ impl Airframe {
                     center: p,
                     axis,
                     dry: spec.dry,
+                    half: 0.5 * height,
                     tensor,
                     fore: disk * spec.face_cd,
                     aft: BASE_DRAG * disk,
@@ -329,6 +331,17 @@ impl Airframe {
         frame
     }
 
+    /// A tank retains its contents unless breached. Use the folded length
+    /// for mass distribution and projected area. Baked wake search bounds
+    /// use the longer, intact envelope and remain conservative.
+    pub(crate) fn shorten(&mut self, row: usize, i: usize, kind: crate::craft::Part, depth: f64) {
+        let site = &mut self.stacks[row].sites[i];
+        let spec = kind.spec();
+        let length = f64::from(spec.height) - depth;
+        site.half = 0.5 * length;
+        site.side = spec.side_cd * length * f64::from(spec.width);
+    }
+
     /// Update the full moving pose before refreshing either side of a
     /// seam. Leave commands and baked adjacency intact.
     pub(crate) fn reposition(
@@ -343,7 +356,7 @@ impl Airframe {
         let stack = &mut self.stacks[row];
         let spec = kind.spec();
         let site = &mut stack.sites[i];
-        let height = f64::from(spec.height);
+        let height = 2. * site.half;
         let axis = axis.normalized();
         let mut tensor = Tensor::cylinder(axis, f64::from(spec.width) * 0.5, height);
         tensor.accumulate(Tensor::shift(center), 1.);

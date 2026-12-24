@@ -305,7 +305,47 @@ impl Builder<'_> {
         }
     }
 
-    fn tank(&mut self, r: f32, h: f32, banded: bool) {
+    // Creases are inward and staggered about the long axis. The first
+    // and last rings meet the uncreased collars exactly. Each panel has
+    // a hard normal so a shallow fold catches the light on a moving ship.
+    fn folds(&mut self, start: (f32, f32), end: (f32, f32), crush: f32, shell: u32, ridge: u32) {
+        let (top, r) = start;
+        let (bottom, s) = end;
+        let layers = (1. + (crush / s * 2.3).floor()).min(3.) as u32 * 2;
+        let depth = (0.8 * crush).min(s * 0.17);
+        let ring = |j: u32, angle: f32| {
+            let t = j as f32 / layers as f32;
+            let mut radius = r + (s - r) * t;
+            let mut level = top + (bottom - top) * t;
+            if j != 0 && j != layers {
+                let phase = angle * 5. + j as f32 * 1.7;
+                let (wave, lobe) = phase.sin_cos();
+                let pitch = (bottom - top) / layers as f32;
+                level += wave * pitch * 0.27;
+                let pinch = if j % 2 == 1 {
+                    0.79 + 0.21 * lobe
+                } else {
+                    0.07 * (1. + lobe)
+                };
+                radius -= depth * pinch;
+            }
+            at(angle, level, radius)
+        };
+        for j in 0..layers {
+            let tint = if j % 2 == 0 { shell } else { ridge };
+            let mut a = ring(j, 0.);
+            let mut b = ring(j + 1, 0.);
+            for k in 1..=self.sides {
+                let angle = TAU * k as f32 / self.sides as f32;
+                let c = ring(j + 1, angle);
+                let d = ring(j, angle);
+                self.face([a, b, c, d], tint);
+                (a, b) = (d, c);
+            }
+        }
+    }
+
+    fn tank(&mut self, r: f32, h: f32, banded: bool, crush: f32) {
         // Compress end fittings on short tanks so the two collars never cross.
         let (height, collar, base, mark, size) = if banded {
             (5.8, 1.15, 1.16, 2.45, 1.18)
@@ -315,6 +355,7 @@ impl Builder<'_> {
         let k = (h / height).min(1.);
         let shoulder = k * collar;
         let foot = h - k * base;
+        let plain = foot - (crush * 1.6).min((foot - shoulder - 0.095 * k) * 0.56);
         self.lathe(&[
             (0., 0., IRON),
             (0., r - 0.07, STEEL),
@@ -323,6 +364,12 @@ impl Builder<'_> {
             (0.30 * k, r, GOLD),
             (shoulder, r, INK),
             (shoulder + 0.095 * k, r, HULL),
+            (plain, r, 0),
+        ]);
+        if plain < foot {
+            self.folds((plain, r), (foot, r), crush, PANEL, STEEL);
+        }
+        self.lathe(&[
             (foot, r, if banded { PANEL } else { INK }),
             (h - 0.34 * k, r, PANEL),
             (h - 0.20 * k, r, STEEL),
@@ -333,19 +380,21 @@ impl Builder<'_> {
         ]);
         for i in 0..16 {
             let a = i as f32 * TAU / 16.;
-            self.paint(a, r + 0.008, shoulder + 0.095 * k, foot, 0.009, PANEL);
+            self.paint(a, r + 0.008, shoulder + 0.095 * k, plain, 0.009, PANEL);
             if banded && i % 2 == 0 {
                 self.paint(a + PI / 16., r + 0.011, foot, h - 0.34 * k, PI / 8., INK);
             }
             self.block(a, h - 0.135 * k, r, [0.10, 0.16 * k, 0.05], STEEL);
         }
-        for d in [shoulder + 0.30 * k, foot - 0.22 * k] {
+        for d in [shoulder + 0.30 * k, plain - 0.22 * k] {
             self.band(d, d + 0.025 * k, r + 0.005, STEEL);
         }
         for a in [0., PI] {
-            self.pennant(a, r, k * mark, (k * size).min(r));
+            if k * (mark + size) < plain {
+                self.pennant(a, r, k * mark, (k * size).min(r));
+            }
             for j in 0..4 {
-                let d = foot - (0.65 - j as f32 * 0.085) * k;
+                let d = plain - (0.65 - j as f32 * 0.085) * k;
                 self.paint(a + 0.61, r + 0.01, d, d + 0.042 * k, 0.23, IRON);
             }
             let a = a - 0.96;
@@ -580,7 +629,7 @@ impl Builder<'_> {
         }
     }
 
-    fn bell(&mut self, h: f32, r: f32) {
+    fn bell(&mut self, h: f32, r: f32, crush: f32) {
         self.lathe(&[
             (0., 0., IRON),
             (0., r * 0.66, STEEL),
@@ -589,15 +638,35 @@ impl Builder<'_> {
             (0.24 * h, r * 0.46, IRON),
             (0.31 * h, r * 0.43, INK),
             (0.42 * h, r * 0.57, IRON),
-            (0.64 * h, r * 0.81, INK),
-            (0.69 * h, r * 0.85, IRON),
-            (0.87 * h, r * 0.96, INK),
-            (0.95 * h, r, STEEL),
-            (h, r, IRON),
-            (h, r * 0.91, BLACK),
-            (0.31 * h, r * 0.35, BLACK),
-            (0.31 * h, 0., 0),
         ]);
+        if crush > 0. {
+            self.folds((0.42 * h, r * 0.57), (0.95 * h, r), crush, IRON, STEEL);
+        } else {
+            self.lathe(&[
+                (0.42 * h, r * 0.57, IRON),
+                (0.64 * h, r * 0.81, INK),
+                (0.69 * h, r * 0.85, IRON),
+                (0.87 * h, r * 0.96, INK),
+                (0.95 * h, r, 0),
+            ]);
+        }
+        self.lathe(&[(0.95 * h, r, STEEL), (h, r, IRON), (h, r * 0.91, 0)]);
+        if crush > 0. {
+            // Keep the dark lining inside even the deepest inward crease.
+            self.lathe(&[
+                (h, r * 0.91, BLACK),
+                (0.95 * h, r * 0.67, BLACK),
+                (0.42 * h, r * 0.34, BLACK),
+                (0.31 * h, r * 0.35, BLACK),
+                (0.31 * h, 0., 0),
+            ]);
+        } else {
+            self.lathe(&[
+                (h, r * 0.91, BLACK),
+                (0.31 * h, r * 0.35, BLACK),
+                (0.31 * h, 0., 0),
+            ]);
+        }
         for k in 0..6 {
             let a = k as f32 * TAU / 6.;
             self.tube(
@@ -682,14 +751,14 @@ impl Builder<'_> {
         }
     }
 
-    fn nozzle(&mut self, offset: V, h: f32, r: f32, plume: bool) {
+    fn nozzle(&mut self, offset: V, h: f32, r: f32, plume: bool, crush: f32) {
         let save = self.origin;
         self.origin = add(save, offset);
         if plume {
             self.plume(r, 8. * r);
         } else {
             self.origin[1] += h;
-            self.bell(h, r);
+            self.bell(h, r, crush);
         }
         self.origin = save;
     }
@@ -708,28 +777,35 @@ pub fn build(
     instances: &[Instance],
     deployed: bool,
     damage: &[u8],
+    folds: &[f32],
     cockpit: Option<usize>,
 ) {
     out.vertices.clear();
     out.indices.clear();
-    generate(out, instances, deployed, None, damage, cockpit)
+    generate(out, instances, deployed, None, damage, folds, cockpit)
 }
 
 /// Detached hardware shares the main vertex buffer and its index space.
 /// Its control surfaces stay neutral, independent of the pilot's commands.
-pub fn append_debris(out: &mut Mesh, instances: &[Instance], damage: &[u8], exhaust: &[Plume]) {
+pub fn append_debris(
+    out: &mut Mesh,
+    instances: &[Instance],
+    damage: &[u8],
+    folds: &[f32],
+    exhaust: &[Plume],
+) {
     debug_assert!(!out.vertices.is_empty());
-    generate(out, instances, false, None, damage, None);
+    generate(out, instances, false, None, damage, folds, None);
     if !exhaust.is_empty() {
-        generate(out, instances, false, Some(exhaust), &[], None);
+        generate(out, instances, false, Some(exhaust), &[], folds, None);
     }
 }
 
-pub fn exhaust(out: &mut Mesh, instances: &[Instance], outputs: &[Plume]) {
+pub fn exhaust(out: &mut Mesh, instances: &[Instance], outputs: &[Plume], folds: &[f32]) {
     debug_assert_eq!(instances.len(), outputs.len());
     out.vertices.clear();
     out.indices.clear();
-    generate(out, instances, false, Some(outputs), &[], None)
+    generate(out, instances, false, Some(outputs), &[], folds, None)
 }
 
 /// One retained, unit-radius canopy for all open packs. Its local +Y axis
@@ -821,6 +897,7 @@ fn generate(
     deployed: bool,
     outputs: Option<&[Plume]>,
     damage: &[u8],
+    folds: &[f32],
     cockpit: Option<usize>,
 ) {
     let plume = outputs.is_some();
@@ -846,6 +923,7 @@ fn generate(
         }
     }
     // Symmetry copies share a pick ID, but damage follows the physical slot.
+    debug_assert!(folds.is_empty() || folds.len() == instances.len());
     debug_assert!(damage.is_empty() || damage.len() == instances.len());
     for (slot, instance) in instances.iter().enumerate() {
         let wear = damage.get(slot).copied().unwrap_or(0);
@@ -874,7 +952,7 @@ fn generate(
         let crush = if destroyed && instance.exposed && spec.thrust > 0. {
             part.crush_depth()
         } else {
-            0.
+            folds.get(slot).copied().unwrap_or_default()
         };
         let rim = h - crush;
         match spec.profile {
@@ -893,7 +971,7 @@ fn generate(
                 }
             }
             _ if !spec.model.is_empty() && plume => {
-                b.nozzle([0., -rim, 0.], 0., r * 0.6, true);
+                b.nozzle([0., -rim, 0.], 0., r * 0.6, true, crush);
             }
             Profile::Jet => {
                 b.sides = 16;
@@ -909,14 +987,14 @@ fn generate(
                         (0.2, 0., 0),
                     ]);
                 }
-                b.nozzle([0., -rim, 0.], rim - 0.2, 0.164, plume);
+                b.nozzle([0., -rim, 0.], rim - 0.2, 0.164, plume, crush);
             }
             Profile::Booster => {
                 b.sides = 32;
                 if !plume {
                     b.booster();
                 }
-                b.nozzle([0., -rim, 0.], 0.90 - crush, 0.51, plume);
+                b.nozzle([0., -rim, 0.], 0.90 - crush, 0.51, plume, crush);
             }
             Profile::Engine { cluster } if instance.exposed => {
                 if !plume {
@@ -928,17 +1006,23 @@ fn generate(
                 b.sides = 32;
                 if cluster {
                     for i in 0..3 {
-                        b.nozzle(at(i as f32 * TAU / 3., rim, 0.795), rim - 0.48, 0.48, plume);
+                        b.nozzle(
+                            at(i as f32 * TAU / 3., rim, 0.795),
+                            rim - 0.48,
+                            0.48,
+                            plume,
+                            crush,
+                        );
                     }
                 } else {
-                    b.nozzle([0., -rim, 0.], rim - 0.48, 0.78, plume);
+                    b.nozzle([0., -rim, 0.], rim - 0.48, 0.78, plume, crush);
                 }
             }
             _ if plume => continue,
             Profile::Engine { .. } => b.shroud(r, h),
             Profile::Pod => b.capsule(cockpit == Some(slot)),
             Profile::Legs => b.legs(deployed, destroyed),
-            Profile::Tank { banded } => b.tank(r, h, banded),
+            Profile::Tank { banded } => b.tank(r, rim, banded, crush),
             Profile::Separator => b.stack_decoupler(r, h),
             Profile::Adapter { top_width } => b.adapter(top_width * 0.5, r, h),
             Profile::Rail if spec.ejection_energy > 0. => {
@@ -1098,8 +1182,8 @@ fn generate(
             // For emissive geometry, store the axial displacement from the
             // exit plane instead of a normal. Throttle scales this vector.
             if plume {
-                let length = (v.pos[1] + h) * plume_scale;
-                v.pos[1] = length - h;
+                let length = (v.pos[1] + rim) * plume_scale;
+                v.pos[1] = length - rim;
                 v.normal = [0., length, 0.];
             } else if wear != 0 && v.part & imported::TEXTURED == 0 {
                 // Fade discolored metal into soot near the lower edge.
@@ -1133,7 +1217,7 @@ mod tests {
                 part: 0,
                 sides: 48,
             }
-            .tank(1., 2., banded);
+            .tank(1., 2., banded, 0.);
             assert!(!mesh.indices.is_empty());
             for v in mesh.vertices {
                 assert!((-2.0..=0.).contains(&v.pos[1]));
@@ -1159,14 +1243,14 @@ mod tests {
             floating: false,
         };
         let mut mesh = Mesh::default();
-        build(&mut mesh, &[latch], false, &[], None);
+        build(&mut mesh, &[latch], false, &[], &[], None);
         assert!(mesh.vertices.iter().all(|v| v.part == 7));
         for (axis, min, max) in [(0, 1.70, 2.04), (1, -5.60, -4.), (2, -0.29, 0.29)] {
             let values = mesh.vertices.iter().map(|v| v.pos[axis]);
             assert!((values.clone().fold(f32::INFINITY, f32::min) - min).abs() < 1e-5);
             assert!((values.fold(f32::NEG_INFINITY, f32::max) - max).abs() < 1e-5);
         }
-        build(&mut mesh, &[latch], false, &[100], None);
+        build(&mut mesh, &[latch], false, &[100], &[], None);
         let x = mesh.vertices.iter().map(|v| v.pos[0]);
         assert!((x.clone().fold(f32::INFINITY, f32::min) - 1.76).abs() < 1e-5);
         assert!((x.fold(f32::NEG_INFINITY, f32::max) - 1.98).abs() < 1e-5);
@@ -1197,6 +1281,7 @@ mod tests {
                 motor(2, Engine, 8., true),
             ],
             &[FULL, FULL, Plume::default()],
+            &[],
         );
         assert!(
             mesh.vertices
@@ -1211,6 +1296,19 @@ mod tests {
             assert!(plume.clone().any(|v| (v.pos[1] + depth).abs() < 1e-5));
             assert!(plume.all(|v| (v.pos[1] - v.normal[1] + depth).abs() < 1e-5));
         }
+        // A partly crushed motor can still fire from its actual lip.
+        let dent = [Main.crush_depth() * 0.5];
+        let engine = [motor(0, Main, 0., true)];
+        exhaust(&mut mesh, &engine, &[FULL], &dent);
+        let lip = Main.spec().height - dent[0];
+        assert!(
+            mesh.vertices
+                .iter()
+                .all(|v| (v.pos[1] - v.normal[1] + lip).abs() < 1e-5)
+        );
+        build(&mut mesh, &engine, false, &[50], &dent, None);
+        let bottom = mesh.vertices.iter().map(|v| v.pos[1]).fold(0., f32::min);
+        assert!((bottom + lip).abs() < 1e-5);
         // Symmetric copies can lose different amounts of thrust.
         let pair = [motor(1, Booster, 0., true), motor(1, Booster, 10., true)];
         exhaust(
@@ -1223,6 +1321,7 @@ mod tests {
                     fixed: true,
                 },
             ],
+            &[],
         );
         let mut length = 0_f32;
         for v in &mesh.vertices {
@@ -1253,23 +1352,23 @@ mod tests {
             floating: false,
         };
         let mut mesh = Mesh::default();
-        build(&mut mesh, &[atlas], false, &[], None);
+        build(&mut mesh, &[atlas], false, &[], &[], None);
         assert!(mesh.indices.iter().all(|&i| i >= 4));
         for hinge in &mesh.vertices[..4] {
             let [dx, dy, dz] = sub(hinge.pos, [0.475, -10.925, -0.25]);
             assert!(dx.abs() + dy.abs() + dz.abs() < 1e-5);
             assert!(hinge.normal[0].abs() < 1e-5);
         }
-        exhaust(&mut mesh, &[atlas], &[FULL]);
+        exhaust(&mut mesh, &[atlas], &[FULL], &[]);
         assert!(mesh.vertices.iter().any(|v| v.normal[0] > 1.));
         for v in &mesh.vertices {
             assert!((v.pos[0] - v.normal[0] - 1.525).abs() < 1e-5);
             assert!(v.normal[1].abs() + v.normal[2].abs() < 1e-5);
         }
         atlas.floating = true;
-        build(&mut mesh, &[atlas], false, &[], None);
+        build(&mut mesh, &[atlas], false, &[], &[], None);
         assert!(mesh.vertices.iter().all(|v| v.part & (1 << 28) != 0));
-        exhaust(&mut mesh, &[atlas], &[FULL]);
+        exhaust(&mut mesh, &[atlas], &[FULL], &[]);
         assert!(mesh.vertices.is_empty());
     }
 }

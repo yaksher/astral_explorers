@@ -41,6 +41,9 @@ pub(super) fn digest(f: &Flight) -> u64 {
         [f.pos, f.vel, f.direction(), f.right(), f.angular_momentum()],
     );
     f.impact_damage().hash(h);
+    for depth in f.crush_depths() {
+        depth.to_bits().hash(h);
+    }
     for (i, member) in f.group(f.stages().len() - 1).instances.iter().enumerate() {
         (member.index, member.part).hash(h);
         stores(h, f.part_heat(i), f.propellants(i));
@@ -60,6 +63,9 @@ pub(super) fn digest(f: &Flight) -> u64 {
         vectors(h, [d.pos, d.vel, d.angular_momentum()]);
         vectors(h, d.basis());
         d.impact_damage().hash(h);
+        for depth in d.crush_depths() {
+            depth.to_bits().hash(h);
+        }
         for (i, member) in d.instances().iter().enumerate() {
             (member.index, member.part).hash(h);
             stores(h, d.part_heat(i), d.propellants(i));

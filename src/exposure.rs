@@ -9,16 +9,14 @@ pub(super) const BASE_DRAG: f64 = 0.73;
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Face {
     slot: usize,
-    half: f64,
     radius: f64,
     disk: f64,
     cd: f64,
 }
 impl Face {
-    pub fn new(slot: usize, height: f64, radius: f64, cd: f64) -> Self {
+    pub fn new(slot: usize, radius: f64, cd: f64) -> Self {
         Self {
             slot,
-            half: 0.5 * height,
             radius,
             disk: PI * radius * radius,
             cd,
@@ -88,7 +86,7 @@ impl Seam {
         let Self(a, b) = *self;
         let x = &sites[a.slot];
         let y = &sites[b.slot];
-        let delta = (y.center - x.center) + x.axis * a.half + y.axis * b.half;
+        let delta = (y.center - x.center) + x.axis * x.half + y.axis * y.half;
         let turn = y.axis - x.axis;
         let r = a.radius.min(b.radius);
         // A submillimetre compression or slip leaves a fitting sealed.
@@ -276,12 +274,12 @@ pub(super) fn shadow(
             }
             // Define wake reach in current geometry in both paths. This
             // also excludes remote parts aligned with nearly axial flow.
-            let reach = target.half + other.half + 3.2 * width;
+            let reach = p.half + sites[j].half + 3.2 * width;
             if delta.dot(delta) >= reach * reach {
                 continue;
             }
             let height = p.axis.dot(delta) - depth * slope;
-            if height.abs() >= target.half + other.half {
+            if height.abs() >= p.half + sites[j].half {
                 continue;
             }
             let x = across.dot(delta);
@@ -294,7 +292,7 @@ pub(super) fn shadow(
             if opacity > 0. {
                 return Some(wake::Patch {
                     x: interval(x, other.radius, target.radius),
-                    y: interval(height, other.half, target.half),
+                    y: interval(height, sites[j].half, p.half),
                     opacity,
                 });
             }
@@ -306,7 +304,7 @@ pub(super) fn shadow(
         return None;
     }
     Some(Shadow {
-        fraction: (shadow.area / (4. * target.half * target.radius)).min(1.),
+        fraction: (shadow.area / (4. * p.half * target.radius)).min(1.),
         centroid: (across * shadow.x + p.axis * shadow.y) * shadow.area.recip(),
     })
 }

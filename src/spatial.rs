@@ -33,6 +33,7 @@ pub use astral_explorers::render::Draw as DebrisDraw;
 struct DebrisMesh {
     instances: Vec<Instance>,
     damage: Vec<u8>,
+    folds: Vec<f32>,
     exhaust: Vec<Plume>,
     first: u32,
     count: u32,
@@ -52,6 +53,7 @@ impl DebrisMesh {
     fn matches(&self, d: &Debris) -> bool {
         self.instances == d.instances()
             && self.damage == d.impact_damage()
+            && self.folds == d.crush_depths()
             && (self.exhaust.is_empty() || self.exhaust.iter().copied().eq(Self::plumes(d)))
     }
 }
@@ -103,6 +105,7 @@ pub struct Model {
     pub revision: u64,
     instances: Vec<Instance>,
     damage: Vec<u8>,
+    folds: Vec<f32>,
     outputs: Vec<Plume>,
     pick_count: usize,
     configuration: Configuration,
@@ -172,6 +175,7 @@ impl Model {
         instances: &[Instance],
         configuration: Configuration,
         damage: &[u8],
+        folds: &[f32],
         outputs: &[Plume],
         debris: impl IntoIterator<Item = &'a Debris, IntoIter: Clone>,
     ) {
@@ -185,6 +189,7 @@ impl Model {
             && self.instances == instances
             && self.configuration == configuration
             && self.damage == damage
+            && self.folds == folds
             && self.outputs == outputs
             && self.debris.len() == count
             && self
@@ -199,6 +204,8 @@ impl Model {
         self.instances.extend_from_slice(instances);
         self.damage.clear();
         self.damage.extend_from_slice(damage);
+        self.folds.clear();
+        self.folds.extend_from_slice(folds);
         self.outputs.clear();
         self.outputs.extend_from_slice(outputs);
         let Configuration {
@@ -218,7 +225,7 @@ impl Model {
                 .chain(debris.clone().flat_map(|d| d.instances()))
                 .map(|i| i.part.spec().model.as_ref()),
         );
-        vehicle::build(&mut self.mesh, instances, deployed, damage, cockpit);
+        vehicle::build(&mut self.mesh, instances, deployed, damage, folds, cockpit);
         // Pick only physical hardware. The deck and exhaust aren't editable.
         self.pick_count = self.mesh.indices.len();
         if deck {
@@ -232,7 +239,7 @@ impl Model {
         }
         self.opaque_count = self.mesh.indices.len();
         if !outputs.is_empty() {
-            vehicle::exhaust(&mut self.plume, instances, outputs);
+            vehicle::exhaust(&mut self.plume, instances, outputs, folds);
             let offset = self.mesh.vertices.len() as u32;
             self.mesh.vertices.extend_from_slice(&self.plume.vertices);
             self.mesh
@@ -253,6 +260,8 @@ impl Model {
             cached.instances.extend_from_slice(d.instances());
             cached.damage.clear();
             cached.damage.extend_from_slice(d.impact_damage());
+            cached.folds.clear();
+            cached.folds.extend_from_slice(d.crush_depths());
             cached.exhaust.clear();
             if d.instances().iter().any(|v| v.firing) {
                 cached.exhaust.extend(DebrisMesh::plumes(d));
@@ -262,6 +271,7 @@ impl Model {
                 &mut self.mesh,
                 d.instances(),
                 d.impact_damage(),
+                d.crush_depths(),
                 &cached.exhaust,
             );
             cached.count = self.mesh.indices.len() as u32 - cached.first;
@@ -308,6 +318,7 @@ impl Model {
                 cockpit: f.pilot_slot(),
             },
             f.impact_damage(),
+            f.crush_depths(),
             &outputs[..count],
             f.debris().iter().chain(&peers),
         );
@@ -718,7 +729,7 @@ impl BayView {
     ) -> Camera {
         let cam = self.camera(bay, orbit);
         g.f.model
-            .update(instances, Configuration::bay(gear_down), &[], &[], &[]);
+            .update(instances, Configuration::bay(gear_down), &[], &[], &[], &[]);
         let s = &mut g.f.scene;
         s[42] = self.tip.y as f32;
         put(s, 39, Vec3::new(-0.43, 0.72, 0.62).normalized());
@@ -1254,19 +1265,34 @@ mod tests {
         let ring = craft.attach(Part::Booster, 0, 90, 0, 2).unwrap();
         let report = craft.check();
         let mut model = Model::default();
-        model.update(report.instances(), Configuration::bay(false), &[], &[], &[]);
+        model.update(
+            report.instances(),
+            Configuration::bay(false),
+            &[],
+            &[],
+            &[],
+            &[],
+        );
         let revision = model.revision;
         for side in [-1., 1.] {
             let origin = Vec3::new(side * 10., -2.9, 0.);
             assert_eq!(model.hit(origin, Vec3::X * -side), Some(ring));
         }
-        model.update(report.instances(), Configuration::bay(false), &[], &[], &[]);
+        model.update(
+            report.instances(),
+            Configuration::bay(false),
+            &[],
+            &[],
+            &[],
+            &[],
+        );
         assert_eq!(model.revision, revision);
         for _ in 0..2 {
             model.update(
                 report.instances(),
                 Configuration::bay(false),
                 &[0, 100, 0],
+                &[],
                 &[],
                 &[],
             );
@@ -1281,7 +1307,14 @@ mod tests {
         }
         assert!((tail[0] - tail[1] - Part::Booster.crush_depth()).abs() < 1e-5);
         let bare = craft.removed(ring).unwrap().check();
-        model.update(bare.instances(), Configuration::bay(false), &[], &[], &[]);
+        model.update(
+            bare.instances(),
+            Configuration::bay(false),
+            &[],
+            &[],
+            &[],
+            &[],
+        );
         assert_eq!(model.hit(Vec3::new(10., -2.9, 0.), Vec3::X * -1.), Some(0));
         assert_eq!(model.revision, revision + 2);
     }

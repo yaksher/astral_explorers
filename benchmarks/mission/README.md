@@ -197,6 +197,10 @@ Models 67 and 68 refine a separating plane when the distance range would stall a
 
 Models 69 and 70 use the curvature of two rims to place a short intermediate probe during a slow sweep. The five recorded command streams and 57 contact groups were unchanged. All 80 schedules and 112 pre-event restores agreed.
 
+### Folding on touchdown
+
+Models 71 and 72 include permanent shortening of engine bells and tank walls. The part catalogue checksum changed with the two new travel settings. The five input streams and all 57 contact groups are unchanged. All 80 schedules and 112 pre-event restores agreed.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through

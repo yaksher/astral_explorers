@@ -1,6 +1,8 @@
 # Catalogue order determines the tiles in the assembly bay. Codes are permanent
 # save identifiers. Mass in kg, dimensions in m, thrust in N, Isp in s,
 # temperature in K, impact work in J and wall placement in cm.
+# crush_depth is the available permanent travel in metres. Tanks buckle
+# along the stack. Engine bells shorten from the rim and rails fold inward.
 # Optional flex multiplies elastic compliance. Higher values flex more.
 # It defaults to 1.0 and must be finite and positive.
 
@@ -30,6 +32,7 @@ flex = 1.0
 code = "B"
 profile = { shape = "tank" }
 height = 3.45
+crush_depth = 0.95
 width = 2.65
 label = "T-22"
 title = "T-22 tank"
@@ -87,6 +90,7 @@ flex = 1.0
 code = "F"
 profile = { shape = "tank", banded = true }
 height = 5.8
+crush_depth = 1.65
 width = 3.4
 wall_offset_cm = 152
 label = "T-145"

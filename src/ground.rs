@@ -120,6 +120,7 @@ pub(super) struct Ground {
     pub(super) hulls: Vec<Hull>,
     // Fractions remain unquantized, including through a stage cut.
     pub(super) loss: [f64; MAX_PARTS],
+    pub(super) crush: contact::Crush,
     pub(super) longitude: f64,
     last_touch: f64,
     pad: Option<(Hull, Vec3)>,
@@ -134,6 +135,7 @@ pub(super) struct Ground {
 reuse_clone!(Ground {
     hulls,
     loss,
+    crush,
     longitude,
     last_touch,
     pad,
@@ -247,13 +249,14 @@ impl Ground {
                 .enumerate()
                 .map(|(row, group)| {
                     let mut hull = Hull::new(&group.instances);
-                    for (slot, _, id) in structure.attachments(row) {
-                        hull.set_id(slot, id);
+                    for (slot, parent, id) in structure.attachments(row) {
+                        hull.set_link(slot, parent, id);
                     }
                     hull
                 })
                 .collect(),
             loss: [0.; MAX_PARTS],
+            crush: Default::default(),
             longitude: 0.,
             last_touch: f64::NEG_INFINITY,
             pad,
@@ -781,6 +784,15 @@ impl Flight {
         &self.ground.hulls[self.stages.len() - 1].damage
     }
 
+    /// Permanent axial shortening, in metres per active instance. Empty
+    /// until the first crushed fitting or folded shell.
+    pub fn crush_depths(&self) -> &[f32] {
+        if self.status == Status::Pad {
+            return &[];
+        }
+        self.ground.hulls[self.stages.len() - 1].folds()
+    }
+
     pub fn worst_impact(&self) -> Option<(crate::craft::Part, u8)> {
         self.ground.hulls[self.stages.len() - 1].worst_hit()
     }
@@ -987,6 +999,7 @@ impl Flight {
         let mut ground = Ground::new(&self.layout, &self.structure);
         ground.support = Support::Free;
         ground.loss = self.ground.loss;
+        ground.crush = std::mem::take(&mut self.ground.crush);
         ground.last_touch = self.ground.last_touch;
         ground.transmitting = self.ground.transmitting;
         ground.pending[0] = pending[0];
@@ -997,7 +1010,7 @@ impl Flight {
             stage.loads.fill(0.);
             self.layout.routing.update(r, stage);
             let hull = &mut ground.hulls[r];
-            hull.apply_damage(&ground.loss);
+            hull.apply_wear(&ground.loss, &ground.crush);
             self.airframe.apply_damage(r, stage, &hull.damage);
             self.airframe
                 .lock_fins(r, |i| self.thermal.failed() & (1 << hull.id(i)) != 0);
@@ -1022,11 +1035,14 @@ impl Flight {
         self.manifold.clear();
         for (row, stage) in self.stages.iter_mut().enumerate() {
             let hull = &mut self.ground.hulls[row];
-            if hull.apply_damage(&self.ground.loss) {
+            if hull.apply_wear(&self.ground.loss, &self.ground.crush) {
                 self.layout.routing.apply_damage(row, &hull.damage);
                 self.layout.routing.update(row, stage);
                 self.airframe.apply_damage(row, stage, &hull.damage);
             }
+        }
+        if !self.ground.hulls[self.stages.len() - 1].folds().is_empty() {
+            self.update_geometry();
         }
         self.refit_gear();
         self.check_control();
@@ -1115,6 +1131,7 @@ impl Flight {
                 time: arc.time,
                 dt,
                 loss: &mut self.ground.loss,
+                crush: &mut self.ground.crush,
                 pulses: &mut self.ground.pending,
                 gear: &mut self.gear,
                 applied,
@@ -1557,21 +1574,38 @@ mod tests {
                 f.stress.vibration_energy + f.stress.contact_transfer > 0.
                     && f.stress.damping_loss > 0.
             );
+            let early = f.impact_damage()[2];
+            if speed > 1. {
+                assert!((1..20).contains(&early));
+                assert!(f.vertical_speed() < -2. && f.altitude() < 0.08);
+                f.step(0.2);
+            }
             let damage = f.impact_damage()[2];
             assert_eq!(f.impact_damage(), [0, 0, damage]);
             if speed == 1. {
                 assert_eq!(damage, 0);
+                assert!(f.crush_depths().is_empty());
                 // The bell remains in contact and transfers its inward
                 // vibration into the support during this step.
                 assert!(f.stress.contact_transfer > 0.);
                 assert!(f.stress.vibration_energy < 1e-9);
             } else if speed == 4. {
-                // 1/2 * 3850 kg * (4² - 2²) m²/s² is about 20% of a bell.
-                assert!((19..=21).contains(&damage));
-                assert!(f.vertical_speed() > 0.);
+                // Kinetic work above the cushion plus gravity over the
+                // stroke (using the full travel as an upper bound).
+                let bell = Part::Engine.spec();
+                let depth = f64::from(f.crush_depths()[2]);
+                let kinetic = 0.5 * f.mass() * (speed.powi(2) - contact::HULL_CUSHION.powi(2));
+                let work = f64::from(damage) * 0.01 * bell.impact;
+                assert!(
+                    (kinetic..=kinetic + f.mass() * G0 * depth + 0.01 * bell.impact)
+                        .contains(&work)
+                );
+                assert!((depth - f64::from(bell.crush_depth) * work / bell.impact).abs() < 0.01);
+                assert_eq!(f.crush_depths()[1], 0.);
             } else {
                 assert_eq!(damage, 100);
-                assert!(f.altitude() > 0.54);
+                assert_eq!(f.crush_depths()[2], Part::Engine.crush_depth());
+                assert!(f.crush_depths()[1] > 0. && f.altitude().abs() < 0.01);
             }
             let output = f.stages[0].available_thrust();
             assert!(
@@ -1588,11 +1622,17 @@ mod tests {
             assert!(f.altitude() < 0.001 && (f.touchdown_speed - speed).abs() < 0.02);
             assert_eq!(f.impact_damage()[2], damage);
             f.set_throttle(1.);
-            f.step(0.5);
+            let mass = f.mass();
+            f.step(1.);
             if damage == 100 {
                 assert_eq!(f.status, Status::Landed);
+                assert_eq!(f.mass(), mass);
             } else {
                 assert!(f.status == Status::Flying && f.altitude() > 0.1);
+                assert!(f.mass() < mass);
+                // The dented motor lifts this load with little thrust to spare.
+                let lift = output / mass - f.body.mu() / f.body.radius().powi(2);
+                assert!((f.vertical_speed() - lift).abs() < 0.1);
             }
         }
     }
@@ -1609,8 +1649,7 @@ mod tests {
         assert!(f.touchdown_speed > 13.9);
     }
 
-    #[test]
-    fn pad_bounce_sheds_a_failed_mount_and_leaves_staging_live() {
+    fn stacked_lander() -> Flight {
         // Short liquid-engine hop, without the demo's solid boosters.
         let mut craft = Craft::empty();
         for part in [
@@ -1627,55 +1666,103 @@ mod tests {
         }
         let mut f = Flight::try_new(&craft).unwrap();
         f.launch();
-        f.step(0.85);
-        f.set_throttle(0.);
-        let mass = f.mass();
-        let fuel = f.propellants(6);
-        // A reader may still be drawing the intact rocket after the writer
-        // has destroyed the mount and compacted its physical slots.
-        let mut visible = f.clone();
-        f.step(5.);
-        assert_eq!(visible.group(1).instances.len(), 8);
-        assert_eq!(visible.impact_damage(), [0; 8]);
-        assert!(visible.debris().is_empty());
-        visible.clone_from(&f);
-        assert_eq!(visible.group(1).instances, f.group(1).instances);
-        assert_eq!(visible.impact_damage(), f.impact_damage());
-        assert_eq!(visible.debris()[0].pos, f.debris()[0].pos);
-        assert_eq!(f.status, Status::Landed);
-        assert!((f.touchdown_speed - 9.).abs() < 0.1);
-        assert_eq!((f.last_break, f.parts_lost), (Some(Part::Main), 1));
-        assert!((mass - f.mass() - Part::Main.spec().dry).abs() < 1e-6);
-        assert_eq!(f.propellants(6), fuel);
-        assert_eq!(f.group(1).instances.len(), 7);
-        // The detached Atlas now supports the tank above the surface.
-        assert!((f.altitude() - 2.05).abs() < 0.002);
-        assert_eq!(f.impact_damage()[6], 0);
-        assert!(!f.has_fins());
-        assert_eq!(f.stages()[1].available_thrust(), 0.);
-        let [bell] = f.debris() else {
-            panic!("expected the broken engine")
-        };
-        assert_eq!(bell.instances()[0].part, Part::Main);
-        assert!(bell.impact_damage()[0] > 0);
-        assert!((bell.mass() + f.mass() - mass).abs() < 1e-6);
-        f.step(1.);
-        assert!(f.debris()[0].parked());
-        visible.step(1.);
-        assert_eq!(visible.debris()[0].pos, f.debris()[0].pos);
-        assert_eq!(visible.pos, f.pos);
-        let position = f.debris()[0].pos;
-        f.step(1024.);
-        let expected = position.rotated(Vec3::Z, -Body::Vale.angular_speed() * 1024.);
-        assert!((f.debris()[0].pos - expected).len() < 1e-6);
-        assert!(f.stage());
-        assert_eq!(f.debris().len(), 2);
-        assert_eq!(f.debris()[1].instances().len(), 3);
-        assert_eq!(f.impact_damage(), [0; 4]);
-        f.set_throttle(1.);
-        f.step(0.5);
-        assert!(f.status == Status::Flying && f.vertical_speed() > 0.);
-        assert!(f.debris().iter().all(|d| d.time == f.time && d.parked()));
+        f
+    }
+
+    #[test]
+    fn pad_bounce_folds_before_breaking_and_leaves_staging_live() {
+        for speed in [9., 20., 30.] {
+            let mut f = stacked_lander();
+            if speed == 9. {
+                f.step(0.85);
+            } else {
+                f.pos = f.pos + Vec3::Y * 0.001;
+                f.vel = f.body.surface_velocity(f.pos) - Vec3::Y * speed;
+            }
+            f.set_throttle(0.);
+            let mass = f.mass();
+            let fuel = f.propellants(6);
+            // A renderer can still hold an intact frame while the writer
+            // shortens the rocket or compacts the surviving physical slots.
+            let mut visible = f.clone();
+            if speed == 20. {
+                f.step(CONTROL_DT * 2.);
+                let stroke: f32 = f.crush_depths().iter().sum();
+                assert!((0.3..1.3).contains(&stroke) && f.vertical_speed() < -10.);
+                assert!(f.altitude().abs() < 0.16);
+                f.step(0.2);
+                assert!(f.vertical_speed().abs() < 1. && f.altitude().abs() < 0.05);
+            }
+            f.step(5.);
+            assert_eq!(visible.group(1).instances.len(), 8);
+            assert_eq!(visible.impact_damage(), [0; 8]);
+            assert!(visible.crush_depths().is_empty() && visible.debris().is_empty());
+            visible.clone_from(&f);
+            assert_eq!(visible.group(1).instances, f.group(1).instances);
+            assert_eq!(visible.impact_damage(), f.impact_damage());
+            assert_eq!(visible.crush_depths(), f.crush_depths());
+            assert_eq!(f.status, Status::Landed);
+            assert!((f.touchdown_speed - speed).abs() < 0.1);
+            let broken = speed == 30.;
+            let depth = f.crush_depths();
+            if broken {
+                assert_eq!((f.last_break, f.parts_lost), (Some(Part::Main), 1));
+                assert_eq!(depth[6], Part::Core.crush_depth());
+                assert_eq!(depth[1], Part::Tank.crush_depth());
+                assert!(!f.has_fins());
+                assert_eq!(f.stages()[1].available_thrust(), 0.);
+                let [bell] = f.debris() else {
+                    panic!("expected the broken engine")
+                };
+                assert_eq!(bell.instances()[0].part, Part::Main);
+                assert_eq!(bell.impact_damage(), [100]);
+                assert_eq!(bell.crush_depths(), [Part::Main.crush_depth()]);
+                // A damaged tank vents both liquids, with no extra mass lost at the cut.
+                let before = fuel.unwrap();
+                let after = f.propellants(6).unwrap();
+                let vented = before[0] - after[0] + before[1] - after[1];
+                assert_eq!(vented > 0., f.leak_rate(0, 6) > 0.);
+                assert!((bell.mass() + f.mass() + vented - mass).abs() < 1e-6);
+                // The shortened engine now supports the tank above the surface.
+                assert!((f.altitude() - 1.5).abs() < 0.002);
+            } else {
+                assert_eq!((f.last_break, f.parts_lost), (None, 0));
+                assert_eq!(f.propellants(6), fuel);
+                assert!(f.debris().is_empty() && f.has_fins());
+                assert_eq!(f.group(1).instances.len(), 8);
+                assert!((mass - f.mass()).abs() < 1e-6 && f.altitude().abs() < 0.002);
+                if speed == 9. {
+                    assert!(depth[7] > 0.4 && depth[7] <= Part::Main.crush_depth());
+                    assert_eq!(depth[6], 0.);
+                } else {
+                    assert_eq!(depth[7], Part::Main.crush_depth());
+                    assert!(depth[6] > 1. && depth[6] < Part::Core.crush_depth());
+                    assert_eq!(f.stages()[1].available_thrust(), 0.);
+                }
+            }
+            f.step(1.);
+            visible.step(1.);
+            assert_eq!(visible.pos, f.pos);
+            assert_eq!(visible.crush_depths(), f.crush_depths());
+            let position = f.debris().first().map(|d| d.pos);
+            f.step(1024.);
+            if let Some(position) = position {
+                let expected = position.rotated(Vec3::Z, -Body::Vale.angular_speed() * 1024.);
+                assert!((f.debris()[0].pos - expected).len() < 1e-6);
+                assert_eq!(visible.debris()[0].pos, position);
+            }
+            let folds = f.crush_depths()[4..].to_vec();
+            assert!(f.stage());
+            assert_eq!(f.debris().len(), 1 + usize::from(broken));
+            let dropped = f.debris().last().unwrap();
+            assert_eq!(dropped.instances().len(), folds.len());
+            assert_eq!(dropped.crush_depths(), folds);
+            assert_eq!(f.impact_damage(), [0; 4]);
+            f.set_throttle(1.);
+            f.step(0.5);
+            assert!(f.status == Status::Flying && f.vertical_speed() > 0.);
+            assert!(f.debris().iter().all(|d| d.time == f.time && d.parked()));
+        }
     }
 
     #[test]

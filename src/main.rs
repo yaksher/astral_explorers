@@ -314,6 +314,7 @@ fn main() -> Result<(), &'static str> {
                     | "chute"
                     | "entry"
                     | "crash"
+                    | "crumple"
                     | "scrape"
                     | "splash"
                     | "orbit"
@@ -323,7 +324,7 @@ fn main() -> Result<(), &'static str> {
                     | "program"
             ) {
                 return Err(
-                    "Unknown view. Use center, center-fleet, tracking, bay, pad, boarding, eva, flight, chute, entry, crash, scrape, splash, orbit, jets, rendezvous, slide, program, track, map, recording, timeline or saved-flight",
+                    "Unknown view. Use center, center-fleet, tracking, bay, pad, boarding, eva, flight, chute, entry, crash, crumple, scrape, splash, orbit, jets, rendezvous, slide, program, track, map, recording, timeline or saved-flight",
                 );
             }
             if mode == "bay"
@@ -376,9 +377,11 @@ fn main() -> Result<(), &'static str> {
                     }
                 }
             }
-            let drop_test = matches!(mode.as_str(), "crash" | "scrape");
+            let drop_test = matches!(mode.as_str(), "crash" | "crumple" | "scrape");
             if drop_test || matches!(mode.as_str(), "chute" | "entry" | "splash") {
-                let craft = astral_explorers::craft::Craft::decode(if drop_test {
+                let craft = astral_explorers::craft::Craft::decode(if mode == "crumple" {
+                    "KSP7 0 AaBaCaDaEaIaFaHa"
+                } else if drop_test {
                     "KSP7 0 AaBa"
                 } else if mode == "chute" {
                     "KSP7 0 RaAa"
@@ -524,6 +527,7 @@ fn main() -> Result<(), &'static str> {
                             }
                             "scrape" => (f.pos.y + 0.07, 25., -1.2),
                             "crash" => (f.pos.y + 1.5, 3., -34.),
+                            "crumple" => (f.pos.y + 0.002, 0., -20.),
                             _ => (VALE_RADIUS + 65_000., 3600., -1250.),
                         };
                         f.pos = Vec3::Y * height;
@@ -535,6 +539,7 @@ fn main() -> Result<(), &'static str> {
                             "entry" => 52.,
                             "chute" => 8.,
                             "crash" | "scrape" => 0.2,
+                            "crumple" => 0.35,
                             "splash" => 5.,
                             "map" if pair_map => 1.,
                             "jets" | "rendezvous" | "orbit" => 1.,
@@ -569,6 +574,7 @@ fn main() -> Result<(), &'static str> {
                         | "chute"
                         | "entry"
                         | "crash"
+                        | "crumple"
                         | "scrape"
                         | "map"
                         | "pad"
@@ -732,7 +738,7 @@ fn main() -> Result<(), &'static str> {
         }
         _ => {
             eprintln!(
-                "Usage: astral-explorers [--mission | --replay-frame FRAME.kfr PATH | --capture PATH [center|center-fleet|tracking|bay [--category NAME|--orbits|--welds|--loads|--wind|--jets]|recording FILE [--tick N] [--map] [--save-flight DIR]|saved-flight DIR|timeline FILE TICK TRACE.csv [--map]|pad|boarding|eva|flight|entry|crash|scrape|splash|orbit BODY|jets|slide|program FILE|rendezvous [--impact|--formation]|map [--rendezvous [--impact|--formation]]] [SECONDS] [MAP_AZIMUTH TILT ZOOM [X Y [--right-click]] | --camera MODE ZOOM] [--menu] [--ground] [--loads] [--aero] [--node MET PROGRADE NORMAL RADIAL]... [--focus-node | --focus-body BODY|system]]"
+                "Usage: astral-explorers [--mission | --replay-frame FRAME.kfr PATH | --capture PATH [center|center-fleet|tracking|bay [--category NAME|--orbits|--welds|--loads|--wind|--jets]|recording FILE [--tick N] [--map] [--save-flight DIR]|saved-flight DIR|timeline FILE TICK TRACE.csv [--map]|pad|boarding|eva|flight|entry|crash|crumple|scrape|splash|orbit BODY|jets|slide|program FILE|rendezvous [--impact|--formation]|map [--rendezvous [--impact|--formation]]] [SECONDS] [MAP_AZIMUTH TILT ZOOM [X Y [--right-click]] | --camera MODE ZOOM] [--menu] [--ground] [--loads] [--aero] [--node MET PROGRADE NORMAL RADIAL]... [--focus-node | --focus-body BODY|system]]"
             );
             std::process::exit(2)
         }

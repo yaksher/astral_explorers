@@ -128,6 +128,7 @@ impl SpaceportCamera {
             },
             &[],
             &[],
+            &[],
             &peers,
         );
         model.peers = peers;
