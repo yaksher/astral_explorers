@@ -1848,8 +1848,12 @@ mod tests {
             if speed == 9. {
                 assert!(matches!(f.part_crush()[7].fins, [0, 0, 0, 1..=254]));
             }
+            // A later strike can partly straighten a folded mount.
+            // Track the largest plastic set separately from what remains.
+            let mut peak_set = f.stress.permanent;
             for _ in 1..90 {
                 f.step(CONTROL_DT);
+                peak_set = peak_set.max(f.stress.permanent);
             }
             if speed == 25. {
                 assert!(f.parts_lost > 0 && !f.debris().is_empty());
@@ -1868,7 +1872,12 @@ mod tests {
                 assert_eq!(f.status, Status::Landed);
                 continue;
             }
-            assert!(f.stress.permanent > 0.025 && f.stress.plastic_energy > 0.);
+            assert!(
+                peak_set > 0.025 && f.stress.permanent > 0. && f.stress.plastic_energy > 0.,
+                "{speed} m/s at {angle}° roll, peak set {peak_set} m, final set {} m, plastic work {} J",
+                f.stress.permanent,
+                f.stress.plastic_energy
+            );
             if angle == 0. {
                 assert_eq!(f.part_crush()[7].fins, [255, 0, 0, 255]);
                 assert_eq!(f.fin_condition().unwrap().folded, f.part_crush()[7].fins);
