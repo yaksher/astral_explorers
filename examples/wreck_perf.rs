@@ -10,7 +10,7 @@
 //! cargo run --release --example wreck_perf -- --cpu --all
 //! cargo run --release --example wreck_perf -- --cpu --range 1 300
 //! cargo run --release --example wreck_perf -- --energy --all
-//! For tick-by-tick comparisons use --trace in place of --cpu.
+//! For tick-by-tick comparisons use --trace; --work also includes solver work counts.
 #[path = "common/crash_trace.rs"]
 mod crash_trace;
 #[path = "common/thread_clock.rs"]
@@ -33,6 +33,7 @@ enum Output {
     Wall,
     Cpu,
     Trace,
+    Work,
     Energy,
 }
 
@@ -126,6 +127,18 @@ fn replay(
             }
             continue;
         }
+        if output == Output::Work {
+            println!(
+                "{release},{powered},{tilt},{copies},{i},{},{},{},{},{},{:016x}",
+                work.trials,
+                work.casts,
+                work.refinements,
+                work.warm_starts,
+                work.coupled_steps,
+                crash_trace::digest(&flight)
+            );
+            continue;
+        }
         if output == Output::Trace {
             println!(
                 "{release},{powered},{tilt},{copies},{i},{:016x}",
@@ -141,7 +154,7 @@ fn replay(
             casts = work.casts;
         }
     }
-    if matches!(output, Output::Trace | Output::Energy) {
+    if matches!(output, Output::Trace | Output::Energy | Output::Work) {
         return Ok(());
     }
     let wall_at_cpu_peak = times[thread_worst];
@@ -176,7 +189,7 @@ fn replay(
 
 fn main() -> Result<(), &'static str> {
     let mut args = env::args().skip(1).peekable();
-    let usage = "Use [--cpu | --trace | --energy] followed by --all, [--scale | --survey] [TICK | --range FIRST LAST] or --case TICK BOOSTERS (powered|cut) (turn|straight), with inclusive ticks from 1 through 894";
+    let usage = "Use [--cpu | --trace | --energy | --work] followed by --all, [--scale | --survey] [TICK | --range FIRST LAST] or --case TICK BOOSTERS (powered|cut) (turn|straight), with inclusive ticks from 1 through 894";
     let output = if args.next_if(|s| s == "--cpu").is_some() {
         if !cfg!(target_os = "macos") {
             return Err("--cpu needs macOS");
@@ -184,13 +197,15 @@ fn main() -> Result<(), &'static str> {
         Output::Cpu
     } else if args.next_if(|s| s == "--trace").is_some() {
         Output::Trace
+    } else if args.next_if(|s| s == "--work").is_some() {
+        Output::Work
     } else if args.next_if(|s| s == "--energy").is_some() {
         Output::Energy
     } else {
         Output::Wall
     };
     let survey = args.next_if(|s| s == "--survey").is_some();
-    if survey && matches!(output, Output::Trace | Output::Energy) {
+    if survey && matches!(output, Output::Trace | Output::Energy | Output::Work) {
         return Err("--survey requires wall or CPU timing output");
     }
     let scale = survey || args.next_if(|s| s == "--scale").is_some();
@@ -245,6 +260,10 @@ fn main() -> Result<(), &'static str> {
     }
     if output == Output::Trace {
         print!("stage_tick,powered,steer,boosters,tick,digest");
+    } else if output == Output::Work {
+        print!(
+            "stage_tick,powered,steer,boosters,tick,trials,casts,refinements,warm_starts,coupled_steps,digest"
+        );
     } else if output == Output::Energy {
         print!(
             "stage_tick,powered,steer,boosters,tick,released_j,kinetic_j,structural_j,heat_j,sink_j"
