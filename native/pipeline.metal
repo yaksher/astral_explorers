@@ -192,6 +192,8 @@ vertex HullRaster vehicleVertex(uint vid [[vertex_id]], uint layer [[instance_id
     uint part=v.part & 255u;
     float selectAmount=s[2]!=0.f ? 0.f : (float(part)==s[11]) ? .56f :
                        (float(part)==s[69]) ? .42f : (float(part)==s[70] ? .18f : 0.f);
+    // The inspector selects a single physical slot, including a ring copy.
+    if(s[2]==1.f && !deck && !flame && s[70]==float(slot+1u)) selectAmount=.27f;
     // The VAB appends blocked hardware after the opaque craft. Reserve a
     // band of reversed depth for it so even coincident faces stay visible.
     if(s[2]==0.f && part==254u) {

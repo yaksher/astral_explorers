@@ -13,6 +13,8 @@ mod crew;
 mod forces;
 #[path = "instruments/jets.rs"]
 mod jets;
+#[path = "instruments/parts.rs"]
+mod parts;
 #[path = "instruments/sas.rs"]
 mod sas;
 #[path = "instruments/skin.rs"]
@@ -182,6 +184,7 @@ pub(super) struct Instruments {
     dragging: bool,
     data: bool,
     forces: forces::Overlays,
+    pub(super) parts: parts::Inspector,
     burn: Option<trajectory::BurnProgress>,
 }
 impl Instruments {
@@ -261,16 +264,19 @@ impl Mission {
     // Only reserve left presses. Right-drag and scroll are dedicated to
     // the camera, and a drag that started in the sky can cross a panel.
     pub(super) fn flight_control_pressed(&self, g: &Canvas) -> bool {
-        g.i.pressed
-            && (g.over(rect(0., 0., 260., 82.))
-                || g.over(rect(g.w - 264., 0., 264., 52.))
-                || g.over(camera_key(g.w))
-                || self.hud.over_forces(g, &self.run.sim)
-                || self.run.sim.has_rcs() && g.over(jets::bounds(g.w))
-                || g.over(rect(0., g.h - 70., 162., 70.))
-                || self.over_dial(g)
-                || g.over(rect(g.w - 244., g.h - 178., 244., 178.))
-                || self.hud.help && g.over(HELP))
+        g.i.pressed && self.over_flight_controls(g)
+    }
+
+    pub(super) fn over_flight_controls(&self, g: &Canvas) -> bool {
+        g.over(rect(0., 0., 260., 82.))
+            || g.over(rect(g.w - 264., 0., 264., 52.))
+            || g.over(camera_key(g.w))
+            || self.hud.over_forces(g, &self.run.sim)
+            || self.run.sim.has_rcs() && g.over(jets::bounds(g.w))
+            || g.over(rect(0., g.h - 70., 162., 70.))
+            || self.over_dial(g)
+            || g.over(rect(g.w - 244., g.h - 178., 244., 178.))
+            || self.hud.help && g.over(HELP)
     }
 
     fn camera_panel(&self, g: &mut Canvas) {
@@ -1912,6 +1918,7 @@ impl Mission {
                     ("SAS symbols", "Direction hold"),
                     ("Click path", "Add maneuver in map"),
                     ("Right-click node", "Shift orbit / delete"),
+                    ("Right-click part", "Inspect in flight"),
                     if lan {
                         ("5", "Next ship")
                     } else {
@@ -1925,9 +1932,9 @@ impl Mission {
                 ]
             };
             for (i, (key, name)) in keys.iter().enumerate() {
-                let y = r.y + 42. + i as f32 * 23.;
+                let y = r.y + 42. + i as f32 * 21.5;
                 if i % 2 != 0 {
-                    g.fill(rect(r.x + 12., y - 4., r.w - 24., 23.), 0xa8d7e911);
+                    g.fill(rect(r.x + 12., y - 4., r.w - 24., 21.5), 0xa8d7e911);
                 }
                 g.txt(r.x + 16., y, 12., MINT, MONO, key);
                 g.right(r.right() - 16., y, 12., WHITE, NORMAL, name);

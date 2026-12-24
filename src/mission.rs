@@ -267,6 +267,7 @@ impl Mission {
         self.camera.cancel_drag();
         self.chart.camera.cancel_drag();
         self.chart.dismiss_node_controls();
+        self.hud.parts.cancel_drag();
     }
 
     fn set_menu(&mut self, open: bool) {
@@ -281,6 +282,7 @@ impl Mission {
         self.camera.cancel_drag();
         self.chart.camera.cancel_drag();
         self.chart.dismiss_node_controls();
+        self.hud.parts.cancel_drag();
     }
     fn paused(&self) -> bool {
         self.menu || self.run.paused()
@@ -313,6 +315,7 @@ impl Mission {
     }
 
     fn toggle_view(&mut self) {
+        self.hud.parts.cancel_drag();
         self.view = match self.view {
             View::Map => {
                 self.chart.camera.cancel_drag();
@@ -402,6 +405,16 @@ impl Mission {
             if g.hit(27) {
                 self.confirm_reset = false;
             }
+            return;
+        }
+        if g.hit(27)
+            && !self.menu
+            && self.view == View::Pilot
+            && !self.hud.help
+            && self.run.sim.eva().is_none()
+            && self.camera.mode != spatial::Follow::Cabin
+            && self.hud.parts.dismiss()
+        {
             return;
         }
         if g.hit(27) && !self.menu && self.view == View::Map && self.chart.dismiss_body_menu() {
@@ -569,6 +582,7 @@ impl Mission {
             self.effects.draw(g, &observer, &self.run.sim);
             return self.flight_menu(g, frame_stats, clouds);
         }
+        let pointer = (g.mx, g.my);
         match self.view {
             View::Pilot => {
                 g.scene(1, viewport, time);
@@ -585,6 +599,18 @@ impl Mission {
                 {
                     self.camera.toggle_cabin();
                 }
+                let inspect = !self.hud.help
+                    && self.run.sim.eva().is_none()
+                    && self.camera.mode != spatial::Follow::Cabin;
+                let captured = inspect && self.hud.parts.captures(g);
+                let blocked = self.over_flight_controls(g)
+                    || g.over(rect(g.w * 0.5 - 170., 0., 340., 110.))
+                    || self.run.sim.target().is_some()
+                        && g.over(rect(g.w * 0.5 - 170., 80., 340., 90.))
+                    || self.run.sim.status == Status::Flying && g.over(rect(0., 100., 257., 190.));
+                if captured {
+                    (g.mx, g.my) = (-1., -1.);
+                }
                 self.camera.update(g, cycle, self.flight_control_pressed(g));
                 let sim = &self.run.sim;
                 let mut prepare = || spatial::pilot_scene(g, area, &mut self.camera, group, sim);
@@ -597,6 +623,15 @@ impl Mission {
                 self.effects.draw(g, &observer, sim);
                 if sim.eva().is_none() {
                     self.hud.draw_forces(g, &projection, group, sim);
+                }
+                if inspect && self.camera.mode != spatial::Follow::Cabin {
+                    (g.mx, g.my) = pointer;
+                    self.hud.parts.draw(g, &projection, sim, blocked);
+                    if captured {
+                        (g.mx, g.my) = (-1., -1.);
+                    }
+                } else {
+                    self.hud.parts.cancel_drag();
                 }
             }
             View::Map => {
@@ -635,6 +670,7 @@ impl Mission {
         }
         let action = self.draw_instruments(g);
         self.network_hud(g);
+        (g.mx, g.my) = pointer;
         action
     }
 }

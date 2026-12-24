@@ -723,6 +723,7 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
             bool bent=p.flexCount!=0;
             float scene[92];
             memcpy(scene,p.scene,sizeof(scene));
+            scene[70]=-1.f; // Only the active vessel owns the part selection.
             for(size_t j=0;j<p.debrisCount;j++){
                 const DebrisDraw *d=&p.debris[j];
                 if(d->flexCount){

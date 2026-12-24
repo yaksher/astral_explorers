@@ -19,6 +19,8 @@ mod effects;
 pub(crate) use effects::Effects;
 #[path = "flight_camera.rs"]
 mod flight_camera;
+#[path = "flight_pick.rs"]
+mod flight_pick;
 pub(crate) use flight_camera::{FlightCamera, Follow};
 #[path = "spaceport.rs"]
 mod spaceport;
@@ -388,13 +390,25 @@ impl Model {
         {
             return hit;
         }
+        let tag = self.nearest_tag(o, d, |i| {
+            let [x, y, z] = self.mesh.vertices[i as usize].pos;
+            Vec3::new(x as f64, y as f64, z as f64)
+        });
+        // The VAB edits all copies of a logical part together.
+        let hit = tag.map(|part| {
+            if part == 1 << 30 {
+                2
+            } else {
+                (part & 0xff) as usize
+            }
+        });
+        self.last_pick = Some((o, d, hit));
+        hit
+    }
+
+    fn nearest_tag(&self, o: Vec3, d: Vec3, point: impl Fn(u32) -> Vec3) -> Option<u32> {
         let mut best = f64::INFINITY;
         let mut hit = None;
-        let v = &self.mesh.vertices;
-        let point = |i: u32| {
-            let [x, y, z] = v[i as usize].pos;
-            Vec3::new(x as f64, y as f64, z as f64)
-        };
         // Two-sided Möller–Trumbore. Keep the nearest positive intersection.
         for tri in self.mesh.indices[..self.pick_count].chunks_exact(3) {
             let a = point(tri[0]);
@@ -418,17 +432,9 @@ impl Model {
             let distance = c.dot(q) / det;
             if distance > 0.1 && distance < best {
                 best = distance;
-                // Mask the slot, fin and floating tags. All copies of a part
-                // carry the same logical index for whole-ring edits.
-                let part = v[tri[0] as usize].part;
-                hit = Some(if part == 1 << 30 {
-                    2
-                } else {
-                    (part & 0xff) as usize
-                });
+                hit = Some(self.mesh.vertices[tri[0] as usize].part);
             }
         }
-        self.last_pick = Some((o, d, hit));
         hit
     }
 }

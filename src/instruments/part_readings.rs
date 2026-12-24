@@ -1,0 +1,298 @@
+//! Read only the selected physical member. No simulation commands or edits.
+use super::*;
+use astral_explorers::craft::{Config, EngineRole};
+use std::fmt::{Display, Write};
+
+#[derive(Default)]
+pub(super) struct Row {
+    pub label: &'static str,
+    pub value: String,
+    pub color: Color,
+    pub bar: Option<f32>,
+}
+
+#[derive(Default)]
+pub(super) struct Readings {
+    used: usize,
+    pub title: &'static str,
+    pub state: &'static str,
+    pub ink: Color,
+    pub rows: Vec<Row>,
+}
+
+impl Readings {
+    // Reuse each open window's strings as values change every frame.
+    fn line(&mut self, label: &'static str, value: impl Display, color: Color) -> &mut Row {
+        if self.used == self.rows.len() {
+            self.rows.push(Row::default());
+        }
+        let row = &mut self.rows[self.used];
+        self.used += 1;
+        row.label = label;
+        row.color = color;
+        row.bar = None;
+        row.value.clear();
+        write!(&mut row.value, "{value}").unwrap();
+        row
+    }
+
+    fn meter(&mut self, label: &'static str, value: impl Display, ratio: f64, color: Color) {
+        self.line(label, value, color).bar = Some(ratio.clamp(0., 1.) as f32);
+    }
+
+    pub fn refresh(&mut self, f: &Flight, i: usize) {
+        self.used = 0;
+        let v = f.display_group().instances[i];
+        let s = v.part.spec();
+        let supply = f.part_supply(i).unwrap();
+        let heat = f.part_heat(i).unwrap_or_default();
+        let impact = f.impact_damage().get(i).copied().unwrap_or(0);
+        let failed = heat.damage >= 1. || impact >= 100;
+        let on_pad = f.status == Status::Pad;
+        let jammed = !on_pad && f.jammed(i);
+        let leak = f.leak_rate(0, i);
+        let damage = f64::from(impact).max(heat.damage * 100.);
+        let thrust = f.engine_output(i);
+        let (state, ink) = if failed {
+            ("FAILED", RED)
+        } else if leak > 0. {
+            ("LEAKING", RED)
+        } else if jammed {
+            ("JAMMED", AMBER)
+        } else if damage > 0. {
+            ("DAMAGED", AMBER)
+        } else if thrust > 0. {
+            ("FIRING", LAMP)
+        } else if s.thrust > 0. {
+            if supply.limiter == 0. {
+                ("DISABLED", MUTED)
+            } else if on_pad || !supply.enabled {
+                ("STAGED", SILVER)
+            } else if !supply.supplied {
+                ("NO FUEL", AMBER)
+            } else {
+                ("IDLE", MINT)
+            }
+        } else if s.fuel > 0. && supply.amounts.iter().all(|&a| a == 0.) {
+            ("EMPTY", AMBER)
+        } else {
+            ("NOMINAL", LAMP)
+        };
+        self.title = s
+            .booster_titles
+            .as_ref()
+            .map_or(&s.title, |names| &names[usize::from(supply.solid)]);
+        self.state = state;
+        self.ink = ink;
+        if s.thrust > 0. {
+            let role = match supply.role {
+                EngineRole::Main => "Main",
+                EngineRole::Reaction => "RCS",
+                EngineRole::Shared => "Main + RCS",
+            };
+            let isp = s.isp_at_pressure(f.pressure_atm());
+            let rated = s.thrust_at_pressure(f.pressure_atm());
+            self.line("Engine", role, SILVER);
+            self.meter(
+                "Thrust",
+                format_args!("{:.2} kN", thrust * 0.001),
+                thrust / rated.max(1e-9),
+                MINT,
+            );
+            self.line(
+                "Thrust limit",
+                format_args!("{:.0}%", supply.limiter * 100.),
+                WHITE,
+            );
+            self.line("Specific impulse", format_args!("{isp:.1} s"), WHITE);
+            self.line(
+                "Fuel flow",
+                format_args!("{:.2} kg/s", thrust / (isp * flight::G0).max(1e-9)),
+                WHITE,
+            );
+        }
+        if s.fuel > 0. {
+            let capacity = Config {
+                solid: supply.solid,
+                ..Config::default()
+            }
+            .amounts(v.part);
+            for (j, (name, color)) in [
+                ("Liquid fuel", MINT),
+                ("Oxidizer", BLUE),
+                ("Solid fuel", AMBER),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let full = capacity[j];
+                let amount = supply.amounts[j];
+                if full > 0. {
+                    self.meter(
+                        name,
+                        format_args!("{amount:.1} / {full:.0} kg"),
+                        amount / full,
+                        color,
+                    );
+                }
+            }
+            if !supply.solid {
+                self.line(
+                    "Flow priority",
+                    format_args!("{:+}", supply.priority),
+                    SILVER,
+                );
+            }
+            if leak > 0. {
+                self.line("Fuel leak", format_args!("{leak:.2} kg/s"), RED);
+            }
+        }
+        if v.part.gear() {
+            let gear = f.gear();
+            let text = match gear {
+                _ if f.gear_jammed() => "Jammed",
+                _ if gear.blocked() => "Blocked",
+                _ if gear.stalled() => "Stalled",
+                Gear::Stowed => "Stowed",
+                Gear::Deployed => "Deployed",
+                Gear::Travel(_) if gear.extending() => "Extending",
+                Gear::Travel(_) => "Retracting",
+                Gear::Missing => "Missing",
+            };
+            self.meter(
+                "Landing gear",
+                text,
+                gear.fraction(),
+                if gear == Gear::Deployed { LAMP } else { AMBER },
+            );
+        }
+        if let Some(chute) = f.parachute(i) {
+            let state = if chute.spent {
+                "Spent"
+            } else if chute.opening >= 1. {
+                "Deployed"
+            } else if chute.opening > 0. {
+                "Opening"
+            } else if chute.armed {
+                "Armed"
+            } else {
+                "Packed"
+            };
+            self.meter("Parachute", state, chute.opening, BLUE);
+            self.line(
+                "Deploy altitude",
+                format_args!("{:.0} m", s.deploy_altitude),
+                SILVER,
+            );
+        }
+        if s.crew > 0 {
+            let occupied = u8::from(f.pilot_slot() == Some(i) && f.eva().is_none());
+            self.line("Crew", format_args!("{occupied} / {}", s.crew), WHITE);
+        }
+        if v.part.command() {
+            self.line(
+                "Ship control",
+                if f.has_control() { "Online" } else { "Offline" },
+                if f.has_control() { MINT } else { RED },
+            );
+        }
+        if s.capacity > 0. {
+            let charge = f.part_charge(i);
+            self.meter(
+                "Charge",
+                format_args!("{charge:.1} / {:.0} EC", s.capacity),
+                charge / s.capacity,
+                LAMP,
+            );
+        }
+        if s.solar + s.generator + s.alternator > 0. {
+            let solar = if s.solar > 0. && f.electricity().sunlight {
+                s.solar
+            } else {
+                0.
+            };
+            let power = if failed {
+                0.
+            } else {
+                solar
+                    + s.generator
+                    + s.alternator
+                        * (thrust / s.thrust_at_pressure(f.pressure_atm()).max(1e-9)).clamp(0., 1.)
+            };
+            self.line("Generation", format_args!("{power:.2} EC/s"), MINT);
+        }
+        if let Some(row) = (0..f.stages().len())
+            .rev()
+            .find(|&r| f.group(r).actions.contains(&v.index))
+        {
+            self.line("Stage", row, SILVER);
+        }
+        if s.fins
+            && v.column == 0
+            && v.exposed
+            && let Some(fins) = f.fin_condition()
+        {
+            let (label, color) = if fins.locked {
+                ("Locked", RED)
+            } else if !fins.can_steer() {
+                ("Folded", RED)
+            } else if f.stalled_fins() != 0 {
+                ("Stalled", AMBER)
+            } else {
+                ("Free", MINT)
+            };
+            self.line("Steering fins", label, color);
+        }
+        if let Some(crush) = f.part_crush().get(i) {
+            let lost = crush.fins.iter().filter(|&&x| x > 0).count();
+            if lost > 0 {
+                self.line("Bent fins", lost, AMBER);
+            }
+            let depth = crush.axial.max(crush.radial() * 2.);
+            if depth > 0. {
+                self.line("Crush", format_args!("{:.1} mm", depth * 1000.), AMBER);
+            }
+        }
+        self.line("Mass", format_args!("{:.1} kg", supply.mass), WHITE);
+        self.line(
+            "Temperature",
+            format_args!("{:.0} / {:.0} K", heat.kelvin, s.heat_limit),
+            if heat.kelvin >= s.heat_limit {
+                RED
+            } else {
+                WHITE
+            },
+        );
+        if let Some(load) = f
+            .attachment_loads()
+            .filter(|a| a.slots.contains(&i))
+            .map(|a| a.utilization())
+            .reduce(f64::max)
+        {
+            self.line(
+                "Peak joint load",
+                format_args!("{:.1}%", 100. * load),
+                if load >= 1. {
+                    RED
+                } else if load > 0.75 {
+                    AMBER
+                } else {
+                    WHITE
+                },
+            );
+        }
+        if damage > 0. {
+            if impact > 0 {
+                self.line("Impact damage", format_args!("{impact}%"), RED);
+            }
+            if heat.damage > 0. {
+                self.line(
+                    "Heat damage",
+                    format_args!("{:.1}%", heat.damage * 100.),
+                    RED,
+                );
+            }
+        }
+        self.rows.truncate(self.used);
+    }
+}

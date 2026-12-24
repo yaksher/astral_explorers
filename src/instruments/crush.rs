@@ -11,23 +11,6 @@ pub(super) fn panel(bottom: f32) -> Rect {
     }
 }
 
-// Use the same folded centreline and physical slot transform as the mesh.
-// Symmetric copies share an editor index but can have different damage.
-fn crush_marker(cam: &Camera, group: &Group, f: &Flight, slot: usize) -> Option<Point> {
-    let draft = group.instances[slot];
-    let fold = f.part_crush()[slot];
-    let half = 0.5 * (draft.part.spec().height - fold.axial);
-    let [x, y, z] = draft
-        .point([fold.inset[0], -half, fold.inset[1]])
-        .map(f64::from);
-    let pose = f
-        .part_poses()
-        .get(slot)
-        .copied()
-        .unwrap_or(PartPose::IDENTITY);
-    project(cam, pose.point(Vec3::new(x, y, z)))
-}
-
 impl Overlays {
     pub(super) fn crush(
         &mut self,
@@ -53,7 +36,7 @@ impl Overlays {
                 worst = i;
             }
             mask |= 1 << i;
-            if let Some((x, y)) = cam.and_then(|cam| crush_marker(cam, group, f, i)) {
+            if let Some((x, y)) = cam.and_then(|cam| cam.part_anchor(f, i)) {
                 g.circle(x, y, 6., NIGHT);
                 g.fill(rect(x - 3., y - 3., 6., 6.), AMBER);
                 let d = (x - g.mx).powi(2) + (y - g.my).powi(2);
@@ -80,7 +63,7 @@ impl Overlays {
             self.inspected = Some((f.topology_revision(), slot));
         }
         let slot = hover.unwrap_or(slot);
-        if let Some((x, y)) = cam.and_then(|cam| crush_marker(cam, group, f, slot)) {
+        if let Some((x, y)) = cam.and_then(|cam| cam.part_anchor(f, slot)) {
             // A square bracket distinguishes this part from the joint ring.
             for dx in [-1., 1.] {
                 for dy in [-1., 1.] {
