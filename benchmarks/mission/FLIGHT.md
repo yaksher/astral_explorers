@@ -144,6 +144,21 @@ checkpoint into an explicit directory. `saved-flight DIR` reconstructs
 the latest checkpoint. Both normally close the menu to show the same
 flight view. Use `--menu` to inspect the pause controls instead.
 
+Use the current recording rather than stale absolute landing ticks:
+
+```sh
+cargo build --frozen --release --bin astral-explorers
+python3 benchmarks/mission/checkpoint_images.py target/release/astral-explorers
+python3 benchmarks/mission/checkpoint_images.py target/release/astral-explorers --case lune-map --case lune-end
+```
+
+Set `ASTRAL_EXPLORERS_PANEL=1` on the reference Mac to repeat at the
+full panel size. The runner verifies the KMR v6 CRC, rate and tick bound
+before doing any capture, and selects the final two lunar ticks relative
+to the current recording endpoint. The saved-flight process and recording
+process must both produce the same complete KFR and PNG bytes. The older
+absolute tick selections below are historical only.
+
 The following zsh commands reproduced 13 pairs of identical KFR frame
 records and identical PNG bytes at 3456 × 2234, 4× MSAA, on the M3 Max.
 Each pair uses two separate processes. They cover both Kestrel cuts,
