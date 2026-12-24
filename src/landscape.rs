@@ -898,7 +898,7 @@ mod tests {
             // Interrupt the first budget-limited near view; the far view
             // can also publish the changed or restored terrain snapshot.
             stream(&mut live, before, eyes, &near);
-            assert_eq!(live.map.remaining, Some(0));
+            assert_eq!(live.cache[body as usize].len(), MAP_GRIDS);
             assert!(live.complete.is_none());
             assert_ne!(live.vertices, cold.vertices);
             stream(&mut live, terrain, far_eyes, &far);
@@ -961,20 +961,24 @@ mod tests {
             assert_eq!(count(&mesh), before);
         }
 
-        // An offscreen view admits no grids. Flight cache retention is
-        // one frame, so the second distinct empty view evicts old grids.
+        // Invalidate a populated tile without relying on a particular
+        // retention time. Keep the body offscreen so no tiles are refilled.
+        let tile = old_tiles
+            .iter()
+            .max_by_key(|t| (t.level, t.face, t.x, t.y))
+            .unwrap();
+        let mut edited = terrain.clone();
+        edited
+            .excavate(body, tile.cube(0.5, 0.5), 16., 0.5)
+            .unwrap();
         eyes[body as usize] = Vec3::Z * 1e14;
-        for i in 1..=2 {
-            near.time = i as f64;
-            mesh.begin();
-            mesh.draw_system(&terrain, eyes, &near);
-        }
-        assert_eq!(count(&mesh), 0);
-        assert!(
-            old_tiles
-                .iter()
-                .all(|t| !mesh.cache[body as usize].contains_key(t))
-        );
+        mesh.begin();
+        mesh.draw_system(&edited, eyes, &near);
+        let cache = &mesh.cache[body as usize];
+        assert!(!cache.contains_key(tile));
+        let retained = old_tiles.iter().filter(|t| cache.contains_key(t)).count();
+        assert!(retained < before);
+        assert_eq!(count(&mesh), retained);
         eprintln!(
             "peak {before} mixed direction arrays: {} bytes",
             before * size_of::<[Vec3; COUNT]>()
