@@ -431,6 +431,41 @@ impl<'a> Sweep<'a> {
             return Ok((end, (b < 0.).then_some(Boundary::Ground)));
         }
         let (envelope, stencil) = self.envelope(start, end, a.min(b.abs()) < contact::SKIN);
+        // A rolling rim can unload for microseconds and return inside
+        // the response tolerance. Keep a slow return in the endpoint
+        // solve for at most one structural step. Never join across a
+        // clear endpoint, water entry or a driven foot.
+        if a <= contact::RESPONSE_GAP
+            && b < 0.
+            && dt <= crate::craft::structure::RESPONSE_STEP
+            && self.torque.is_some()
+            && !self.gear.requested()
+            && self.hull.recent_rigid_support(start.time)
+            && let Some(Endpoint {
+                basis,
+                bed: Some(bed),
+                ..
+            }) = *endpoint
+        {
+            // The lower chord bounds total loss of clearance over
+            // every prefix. Check each returning witness as well so
+            // a different rim cannot land fast behind a slow one.
+            let room = (0.1 * dt).min(contact::SKIN * 0.25)
+                - dt * (2. * envelope.rate + 0.5 * envelope.curvature * dt);
+            if a - b < room
+                && let Ok((first, true)) =
+                    start.patch(range, self.attitude.water.is_some(), self.terrain)
+                && self.hull.gentle_return(
+                    (first, start.local.r, self.attitude.basis),
+                    (bed, end.local.r, basis),
+                    self.center,
+                    self.gear,
+                    room,
+                )
+            {
+                return Ok((end, Some(Boundary::Ground)));
+            }
+        }
         if b < 0.
             && self.torque.is_some()
             && let Some(check) = self.hull.rechecking(start.time, a)
@@ -1830,6 +1865,49 @@ mod tests {
                 assert!(hit.is_none() && at.time == end.time);
             }
         }
+    }
+
+    #[test]
+    fn t07_a_brief_unload_keeps_only_a_gentle_return_in_support() {
+        let mut craft = Craft::empty();
+        craft.insert(Part::Tank, 0).unwrap();
+        let mut f = Flight::try_new(&craft).unwrap();
+        f.ground.release();
+        let props = f.airframe.properties(&f.stages);
+        let up = f.arc().local.r.normalized();
+        let gap = f.sweep(props, Some(Vec3::ZERO)).gap(f.arc(), 0.);
+        f.pos = f.pos - up * (gap + 1e-6);
+        f.vel = f.vel - up * 0.01;
+        let trial = |f: &Flight, speed: f64, delay: f64| {
+            let sweep = f.sweep(props, Some(Vec3::ZERO));
+            let mut a = f.arc();
+            a.time += delay;
+            a.local.r = a.local.r + up * (5e-8 - sweep.gap(a, 0.));
+            a.local.v = up * -speed;
+            let sample = |t: f64| {
+                let mut b = a;
+                b.time = t;
+                b.local.r = a.local.r + a.local.v * (t - a.time);
+                b
+            };
+            let end = sample(a.time + 0.0002);
+            let (at, hit) = sweep.advance(a, end, |t| Ok(sample(t)), &mut None).unwrap();
+            assert_eq!(hit, Some(Boundary::Ground));
+            at.time == end.time
+        };
+        assert!(!trial(&f, 0.01, 1e-5));
+        f.contact_step(1e-4, Vec3::ZERO);
+        assert!(trial(&f, 0.01, 1e-5));
+        assert!(!trial(&f, 20., 1e-5));
+        assert!(!trial(&f, 0.01, CONTROL_DT));
+
+        // Roll through level. Both poses have nearly the same minimum
+        // gap but the rim on the other side arrives at over 1 m/s.
+        let turn = Vec3::Z;
+        let basis = f.attitude.basis.turn(turn * -0.0001);
+        f.attitude.basis = basis;
+        f.attitude.momentum = basis.world(props.inertia.body.apply(basis.local(turn)));
+        assert!(!trial(&f, 0.01, 1e-5));
     }
 
     #[test]

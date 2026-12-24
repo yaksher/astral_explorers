@@ -205,6 +205,10 @@ Models 71 and 72 include permanent shortening of engine bells and tank walls. Th
 
 Models 73 and 74 keep the mass centre and elastic motion continuous over the approach to a ground strike. A folding shell changes shape at that event. The five input streams and all 57 contact groups are unchanged. The reference flights passed all 80 schedules and 112 pre-event restores.
 
+### Rolling contact after a brief unload
+
+Models 75 and 76 allow very short returns to a loaded rim within the ground response tolerance. All five input streams and 57 contact groups are unchanged. All 80 schedules and 112 pre-event restores agreed.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through

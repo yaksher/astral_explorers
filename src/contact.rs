@@ -20,6 +20,7 @@ pub(super) use crumple::Crush;
 
 // Include coplanar contacts across a foot, even on the smaller primary.
 pub(super) const SKIN: f64 = 0.00018;
+pub(super) const RESPONSE_GAP: f64 = 1e-7;
 const FOOT_GRIP: f64 = 0.9;
 pub(super) const HULL_CUSHION: f64 = 2.;
 
@@ -1024,6 +1025,33 @@ impl Hull {
             .map(|p| p.normal)
     }
 
+    pub fn recent_rigid_support(&self, time: f64) -> bool {
+        self.shape.frames.len() == 1
+            && (0. ..=2. * crate::craft::structure::RESPONSE_STEP)
+                .contains(&(time - self.last_push))
+    }
+
+    pub fn gentle_return(
+        &self,
+        (a, from, x): (GroundPatch, Vec3, Basis),
+        (b, to, y): (GroundPatch, Vec3, Basis),
+        center: Vec3,
+        gear: Gear,
+        room: f64,
+    ) -> bool {
+        let start = x.local(from - a.offset) - center;
+        let end = y.local(to - b.offset) - center;
+        // The same material point must be close in both poses. Measuring
+        // the nearest point independently can switch ends of a spinning
+        // cylinder and hide the speed of the incoming end.
+        let mut slow = true;
+        self.shape
+            .visit(b.body, end, Vec3::ZERO, gear, &self.poses, |p, _, _, _| {
+                slow &= (start + p).len() - (end + p).len() <= room;
+            });
+        slow
+    }
+
     /// Use the manifold margin only to maintain a real, consecutive
     /// contact. Neither a close flyby nor a new shape can claim it.
     pub fn carrying_load(&self, time: f64, gap: f64) -> bool {
@@ -1234,7 +1262,7 @@ impl Hull {
         let gear = stroke.with_speed(1.);
         *actuator = gear;
         let buildings = self.buildings(body, local.r, time, basis, props.center, gear);
-        if buildings.is_empty() && gap > 1e-7 && !self.carrying_load(time - dt, gap) {
+        if buildings.is_empty() && gap > RESPONSE_GAP && !self.carrying_load(time - dt, gap) {
             // A short loss of contact on an elastic frame must not
             // accelerate the feet away from a descending vehicle.
             if gap < 0.01 {
