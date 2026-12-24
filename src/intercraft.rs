@@ -76,12 +76,20 @@ pub(super) struct View<'a> {
 struct ContactFeature(u32);
 
 impl ContactFeature {
-    fn new(index: usize, slot: usize, crushed: bool) -> Self {
+    // A coincident ground hit can remove legs and change the dense
+    // indices before structural loads are delivered. Keep the struck
+    // surface with the witness instead of looking it up a second time.
+    const FIN: u32 = 1 << 15;
+    fn new(index: usize, slot: usize, crushed: bool, fin: bool) -> Self {
         const {
-            assert!(crate::craft::MAX_PARTS <= 1 << 15);
+            assert!(crate::craft::MAX_PARTS <= 1 << 14);
         }
         assert!(index <= u16::MAX as usize);
-        Self(((index as u32) << 16) | ((slot as u32) << 1) | u32::from(crushed))
+        let flag = if fin { Self::FIN } else { 0 };
+        Self(((index as u32) << 16) | flag | ((slot as u32) << 1) | u32::from(crushed))
+    }
+    fn fin(self) -> bool {
+        self.0 & Self::FIN != 0
     }
     fn index(self) -> usize {
         (self.0 >> 16) as usize
@@ -139,7 +147,12 @@ impl View<'_> {
     // Partial wear leaves the profile intact. Every lookup still samples
     // the current pose and checks whether a leg has disappeared.
     fn contact_feature(&self, index: usize, slot: usize) -> ContactFeature {
-        ContactFeature::new(index, slot, self.hull.damage[slot] == 100)
+        ContactFeature::new(
+            index,
+            slot,
+            self.hull.damage[slot] == 100,
+            self.hull.solids()[index].fin(),
+        )
     }
 
     #[cfg(test)]
@@ -2790,6 +2803,7 @@ impl Workspace {
                         row: start + offset,
                         spin_cost: 0.,
                         slot: x,
+                        fin: c.features[0].fin(),
                         arm: c.hit.arm_a,
                         normal: n * -1.,
                         push: c.push,
@@ -2802,6 +2816,7 @@ impl Workspace {
                         row: start + offset,
                         spin_cost: 0.,
                         slot: y,
+                        fin: c.features[1].fin(),
                         arm: c.hit.arm_b,
                         normal: n,
                         push: c.push,
@@ -3787,8 +3802,7 @@ mod tests {
         (p, l, e)
     }
 
-    #[test]
-    fn t05_opposing_tank_ends_share_the_crush_work() {
+    fn dry_tank() -> Flight {
         let mut tank = Craft::empty();
         tank.insert(Part::Tank, 0).unwrap();
         // A dry tank has no escaping fuel or secondary blast.
@@ -3807,6 +3821,60 @@ mod tests {
         ship.ground.release();
         ship.attitude.momentum = Vec3::ZERO;
         ship.pos = Vec3::Y * 1_265_000.;
+        ship
+    }
+
+    #[test]
+    fn t05_side_strikes_draw_down_the_same_wall_as_touchdown() {
+        let ship = dry_tank();
+        let right = ship.attitude.basis.right;
+        let spec = Part::Tank.spec();
+        for (speed, offset) in [(1., 0.), (20., 0.), (60., 2.)] {
+            let mut f = ship.clone();
+            f.vel = right * speed;
+            let mut other = ship.clone();
+            other.pos = ship.pos
+                + right * (f64::from(spec.width) + 0.04)
+                + ship.attitude.basis.nose * offset;
+            other.vel = right * -speed;
+            f.debris.push(debris::release_whole(&other));
+            let mut free = f.clone();
+            f.time_warp_to(1., 1_000.);
+            let hit = f.last_collision.unwrap();
+            assert!(free.unopposed(f.time, None).is_none());
+            let (p, l, e) = conserved(&free, ship.pos);
+            let (q, k, after) = conserved(&f, ship.pos);
+            assert!((p - q).len() < 1e-6 && (l - k).len() < 1e-5);
+            assert!((e - after - hit.dissipated).abs() < 1e-3);
+            if speed == 1. {
+                assert!(f.part_crush().is_empty() && f.debris[0].part_crush().is_empty());
+                continue;
+            }
+            let dent = f.part_crush()[0];
+            let other = f.debris[0].part_crush()[0];
+            assert_eq!(dent.axial, 0.);
+            assert!(dent.inset[0] < 0. && other.inset[0] == -dent.inset[0]);
+            let shrink = free.collider(0).reach(right) - f.collider(0).reach(right);
+            assert!((shrink - f64::from(dent.radial())).abs() < 1e-6);
+            if offset == 0. {
+                let share = hit.dissipated * 0.5;
+                assert!(
+                    (f.pending_work() - share * (HARDWARE.cushion / hit.closing_speed).powi(2))
+                        .abs()
+                        < 1e-5
+                );
+            } else {
+                assert!(f.angular_momentum().len() > 1. && f.pending_work() > spec.impact);
+            }
+            f.step(CONTROL_DT);
+            assert_eq!(f.part_crush(), [dent]);
+            assert_eq!(f.debris[0].part_crush(), [other]);
+        }
+    }
+
+    #[test]
+    fn t05_opposing_tank_ends_share_the_crush_work() {
+        let ship = dry_tank();
         let up = ship.attitude.basis.nose;
         let spec = Part::Tank.spec();
         // The offset strike spins up both shortened tanks. The last
@@ -3872,7 +3940,8 @@ mod tests {
         assert!(f.angular_momentum().len() > 1.);
         assert_eq!(f.impact_damage(), [100]);
         assert_eq!(f.debris[0].impact_damage(), [0, 100]);
-        // This strike is across the side walls, away from both lips.
+        // At this offset the increase in spin energy would exceed
+        // the entire wall budget. Reject both proposed folds.
         assert!(f.part_crush().is_empty() && f.debris[0].part_crush().is_empty());
         f.step(CONTROL_DT);
         assert!(f.time > event.time && f.debris[0].time == f.time);

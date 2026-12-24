@@ -324,11 +324,12 @@ impl Frame {
 // A new mass distribution must never change the next point on a rim.
 pub(in crate::flight) struct Blow {
     pub row: usize,
-    // The row's share of axial work during collection, converted to
+    // The row's share of normal work during collection, converted to
     // the actual change in rotational energy when the fold commits.
     pub spin_cost: f64,
     pub body: usize,
     pub slot: usize,
+    pub fin: bool,
     pub arm: Vec3,
     pub normal: Vec3,
     pub push: f64,
@@ -450,6 +451,24 @@ impl EndLoad {
             }
         }
         self.relieved(self.amount * scale - left, self.pulse.joules * scale)
+    }
+
+    fn dent(self, frame: Frame, mut wall: Wall, scale: f64, state: &mut Crush) -> Option<Impact> {
+        let casing = frame.casing();
+        let capacity = frame.kind.spec().impact * casing.as_ref().map_or(1., |s| s.rating);
+        let spent = (self.amount * scale).min((1. - wall.spent) * capacity);
+        // Only the normal component is buffered by a yielding
+        // casing. Its tangential load has already reached the
+        // mount. Debit the actual work once across all points.
+        let budget = if casing.is_some() {
+            self.amount
+        } else {
+            self.pulse.joules
+        };
+        let used = self.relieved(spent, scale * budget)?;
+        wall.spent = (wall.spent + spent / capacity).min(1.);
+        state.entry(frame.id).wall = wall;
+        Some(used)
     }
 
     fn relieved(&self, spent: f64, budget: f64) -> Option<Impact> {
@@ -699,23 +718,7 @@ impl Hull {
                 }
             }
             let end = load.absorbed(self, slot, scale, state);
-            let dent = side.and_then(|(load, mut wall)| {
-                let casing = frame.casing();
-                let capacity = frame.kind.spec().impact * casing.as_ref().map_or(1., |s| s.rating);
-                let spent = (load.amount * scale).min((1. - wall.spent) * capacity);
-                // Only the normal component is buffered by a yielding
-                // casing. Its tangential load has already reached the
-                // mount. Debit the actual work once across all points.
-                let budget = if casing.is_some() {
-                    load.amount
-                } else {
-                    load.pulse.joules
-                };
-                let used = load.relieved(spent, scale * budget)?;
-                wall.spent = (wall.spent + spent / capacity).min(1.);
-                state.entry(frame.id).wall = wall;
-                Some(used)
-            });
+            let dent = side.and_then(|(load, wall)| load.dent(frame, wall, scale, state));
             for used in end.into_iter().chain(dent) {
                 changed = true;
                 loads[slot].force = loads[slot].force - used.force;
@@ -772,36 +775,64 @@ impl Hull {
                 *damage = (*damage + work / frame.kind.spec().impact).min(1.);
                 changed = true;
             }
-            if !frame.exposed || !frame.shell() {
+            if !(frame.exposed && frame.shell() || frame.wall()) {
                 continue;
             }
-            let mut load = EndLoad::new(self, slot);
+            let mut end = EndLoad::new(self, slot);
+            let mut side = None;
+            let axis = end.axis;
+            let broadside = |p: &Blow| {
+                frame.wall()
+                    && p.normal_work > 0.
+                    && !p.fin
+                    && basis.local(p.normal).dot(axis).abs() < SIDE_COS
+            };
             for p in &mut *patch {
+                let normal = basis.local(p.normal);
+                let load = if broadside(p) {
+                    &mut side
+                        .get_or_insert_with(|| {
+                            EndLoad::transverse(self, slot, normal, state.wall(frame.id))
+                        })
+                        .0
+                } else if frame.exposed && frame.shell() {
+                    &mut end
+                } else {
+                    continue;
+                };
                 p.spin_cost = load.add(
                     props.center + basis.local(p.arm),
-                    basis.local(p.normal),
+                    normal,
                     p.push,
                     p.normal_work,
                     p.joules,
                 );
             }
-            let work = load.amount;
-            if work <= 0. {
+            let work = [
+                end.amount,
+                side.as_ref().map_or(0., |(load, _)| load.amount),
+            ];
+            if work == [0.; 2] {
                 continue;
             }
             if trial.absorbed.is_empty() {
                 trial.proposed.travel.clone_from(&state.travel);
             }
-            let spent = match load.absorbed(self, slot, 1., &mut trial.proposed) {
-                Some(used) => {
+            let column = end.absorbed(self, slot, 1., &mut trial.proposed);
+            let wall =
+                side.and_then(|(load, wall)| load.dent(frame, wall, 1., &mut trial.proposed));
+            // A simultaneous end strike and side strike have separate
+            // travel limits. Only charge a witness for its own fold.
+            let mut fraction = [0.; 2];
+            for (i, used) in [column, wall].into_iter().enumerate() {
+                if let Some(used) = used {
                     budget += used.joules;
                     trial.absorbed.push((slot, used));
-                    used.joules
+                    fraction[i] = used.joules / work[i];
                 }
-                None => 0.,
-            };
+            }
             for p in patch {
-                p.spin_cost *= spent / work;
+                p.spin_cost *= fraction[usize::from(broadside(p))];
             }
         }
         if budget <= 0. {
@@ -822,7 +853,7 @@ impl Hull {
             };
             let prior = self.shape.shifts.get(i).copied().unwrap_or_default();
             let shift = trial.proposed.shift(frame.id) - prior;
-            let fold = self.shape.fold(i);
+            let fold = frame.fold(&trial.proposed, 0.);
             let center = self.pose(i).point(frame.center)
                 + shift
                 + axis * (0.5 * depth)

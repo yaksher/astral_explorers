@@ -414,6 +414,10 @@ impl Solid {
     pub fn leg(&self) -> bool {
         self.gear.is_some()
     }
+
+    pub fn fin(&self) -> bool {
+        self.fin.is_some()
+    }
 }
 
 impl Hull {

@@ -257,6 +257,10 @@ Models 97 and 98 let ground strikes dent the [side of a booster](../../tracker/1
 
 Models 99 and 100 let a [capsule shoulder](../../tracker/14.md#capsule-shoulder) buckle on a side impact and limit how far a fast strike can pass through a yielding shell. Compared with d3a2475 all five recordings keep their command bytes, all 31 contact groups and the same touchdown tick.
 
+### Side dents between vehicles
+
+Models 101 and 102 let the side wall of a tank, motor or pod absorb work in a collision with another vehicle. The five command tapes regenerate exactly. The pilot still lands on Lune at tick 1,289,306. The [reference](contacts.txt) first changes at group 19 when discarded bodies 3 and 5 meet again. There are 26 groups of debris contacts and two controlled encounters. Both controlled encounters match model 99.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through
