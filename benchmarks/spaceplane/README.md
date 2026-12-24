@@ -139,6 +139,7 @@ cold work and result printing. For steady-state packet decisions prefer the
 post-warmup CPU and wall distributions. No CPU row includes rendering on a device.
 
 Read the [matched production timings and sampled paths](hotpaths/README.md).
+
 For the Vulkan **window** (not KFR readback), set both of these for a
 bounded trace; measurements are buffered until exit to avoid per-frame I/O:
 

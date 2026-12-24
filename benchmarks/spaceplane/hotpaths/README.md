@@ -123,3 +123,26 @@ It does not measure how much time a particular shader took, actual scanout,
 or the cause of historical [Metal landing stalls](../../mission/FRAMES.md).
 Repeat on a real GPU/display with fences, GPU timestamps and presentation
 feedback before choosing a rendering optimization on hardware.
+
+### Identical frames: capture versus live submission
+
+In each of four fresh baseline KFR replays under the same one-CPU, one-thread
+llvmpipe setup, all eight readbacks were identical and the replay PNG matched
+the original capture. Discard two warmups; nearest-rank p50/p95 in ms for the
+remaining six (p95 is simply the maximum here). These are **host wall** intervals,
+not GPU timestamps. [All readback rows](software-readback.csv).
+
+| Scene | Through submit | Fence wait | Verified total |
+|---|---:|---:|---:|
+| bay | 0.32 / 5.49 | 399.76 / 892.23 | 405.65 / 893.06 |
+| flight | 2.38 / 10.80 | 2383.03 / 2823.97 | 2392.69 / 2826.74 |
+| map | 0.46 / 7.29 | 436.00 / 729.12 | 436.76 / 729.93 |
+| track | 8.55 / 118.87 | 2398.35 / 2693.93 | 2409.60 / 2866.02 |
+
+Flight and map show the stock craft at 1 s, track the paired rovers at 8.6 s;
+the bay uses the default craft. The exact same packet is replayed and read
+back every frame, forcing outdoor sky work. The dominant wait appears **after**
+submission in this mode, unlike the default window where it appeared **inside**
+submission. That distinction is why neither number is a live GPU frame time.
+Use the [driver](../README.md) with `--vulkan BIN --blocks 1 --replays 6` for
+the same warmup and readback counts.
