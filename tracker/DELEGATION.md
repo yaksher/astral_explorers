@@ -1,39 +1,41 @@
 # Tracker tasks by Astra model
 
-**Easy** means I would delegate the work to **6.2 Astra** with little expected loss in quality. **Hard** means I would give **6.3 Astra** responsibility for the result. These estimates reflect the remaining gaps, [exit checks](../WORK_PLAN.md) and [validation criteria](../design/validation.md). Check the [task queues](README.md#find-work) before picking up any work.
+**6.2 Astra has 20 Easy assignments.** Two cover the outstanding checks for 04 and 12. The other 18 are independent pieces of the 13 Hard tasks owned by **6.3 Astra**. Each link opens the queue with the scope and acceptance checks.
 
 ## Easy · 6.2 Astra
 
-Two unfinished tasks have well-defined checks. If a check fails, save the smallest reproducer and hand the underlying fix to 6.3.
+For a first parallel batch, start **20-E1**, **23-E1**, **31-E1** and **50-E1**. They cover collision timing, profiling, assembly and LAN setup in separate files. Keep **51-E1** and **51-E2** sequential since both touch the terrain cache tests.
 
 | Task | Assignment |
 |---|---|
-| [04 · Desktop host](04.md) | Run the [native Vulkan checks](../native/vulkan/README.md#reproduce-on-linux-and-windows) on Windows with MSVC and on discrete GPU hardware. Record the driver, display, capture and replay results. Check resize, focus and minimization on a real display. A cross-build or offscreen run leaves presentation unverified. |
-| [12 · Intercept search and warp](12.md) | Extend the [T02 warp tests](../src/warp_fixture.rs) to larger [piloted formations](../src/fleet.rs). Vary the number of controlled ships, since the existing 1,000-body cases use debris. Compare first contact against the reference across warp schedules and check that changing a ship’s path invalidates a cached clearance. |
+| [04 · Desktop host](04.md#queue) | Native Vulkan qualification on Windows and discrete GPU hardware |
+| [12 · Intercept search and warp](12.md#queue) | Add controlled ships to the T02 warp tests |
+
+Find available assignments from the repository root with `git grep -E '^- \*\*Next\*\* · \*\*Easy\*\*' -- 'tracker/*.md'`. Mark the chosen entry **Active** in its task file. If a test exposes a solver or platform bug, preserve the failing case for 6.3. Keep the [validation criteria](../design/validation.md) unchanged.
 
 ## Hard · 6.3 Astra
 
-Each row assigns the remaining task to 6.3. The last column gives a smaller assignment that 6.2 can complete independently.
+The middle column lists the Easy assignments split out for 6.2. Completing one closes that queue entry. The parent keeps its current status until its full [exit check](../WORK_PLAN.md) passes.
 
-| Task | What 6.3 owns | Easy handoff to 6.2 |
+| Parent task | Easy · 6.2 Astra | Hard · 6.3 Astra |
 |---|---|---|
-| [11 · Swept collisions](11.md) | Distinguish a brief impact from a near miss when vibration or acceleration changes within a tick. | Repeat existing grazing and thin-target tests under translated origins. |
-| [13 · Parts and welds](13.md) | Keep generated geometry, moving surfaces, welds and stage clearance consistent through assembly and flight. | Add stock wing and fin variants using [existing profiles](../content/parts.toml) and test catalogue loading. |
-| [14 · Structural failure](14.md) | Trace excess rebound through crumpling and contact. The deferred question of separate acceleration limits for equipment also belongs here. | Record whole-wreck velocity before and after impact for matched fuel loads. |
-| [20 · Contact response](20.md) | Carry sliding contact across adjacent rings without applying a second kick or suppressing a real second hit. | Reduce the failing slide to a replay with contact times, ring IDs and impulses. |
-| [21 · Fracture and staging](21.md) | Preserve loads, energy and momentum through simultaneous contacts and cuts beyond the isolated pair cases. | Compare peak force, impulse and dissipated energy across [compression runs](../examples/compression_perf.rs). |
-| [23 · Mission performance](23.md) | Reduce repeated world advances without changing crash outcomes, check frame invariance through flight and diagnose presentation stalls. | Compare [crash traces and timings](../benchmarks/encounters/README.md#measuring-crash-ticks) at releases 69, 98, 105 and 144. Summarize [missed frames](../benchmarks/mission/FRAMES.md#reproduce) by flight phase. |
-| [31 · Assembly tools](31.md) | Make adjustable parts and mechanism clearance agree with flight geometry through edits and staging. | Extend the [gear preview tests](../src/editor/legs.rs) for a blocked path, release and undo. |
-| [33 · Live updates and saves](33.md) | Replace physical part data without publishing inconsistent mass, contacts, forecasts or replay state. | Replay the [mission branches](../benchmarks/mission/README.md) from a clean checkout and compare restored frames. |
-| [44 · Tank failures](44.md) | Reconcile energy across later ticks as damaged parts deform and separate. | Compare [release energy reports](../benchmarks/encounters/README.md#heat-from-tank-failures) and flag the first differing tick. |
-| [50 · Cooperative flight](50.md) | Preserve control authority and one event history through docking, splitting and recovery on impaired links. | Run the [loopback check](../examples/lan_loopback.rs) and compare event cursors across peers. |
-| [51 · Terrain and lighting](51.md) | Validate eclipse lighting, exposure and patch seams against full-resolution T08 references. | Collect the [existing sky captures](../benchmarks/sky/README.md) and report per-view errors. |
-| [52 · Physics replacement](52.md) | Drain jobs and callbacks before retiring old code. Compare swap latency and memory use with a clean restart. | Measure the [checkpoint restart baseline](../benchmarks/restart/README.md) including time to the first correct frame. |
-| [M6 · Prototype budget](M6.md) | Meet the combined simulation and rendering budget without changing outcomes or hiding missed deadlines. | Tabulate timings, missed deadlines and recovery times by [workload](../design/validation.md#frame-budget). |
+| [11 · Swept collisions](11.md#queue) | `11-E1` Off-center thrust reversal | Bound motion under vibration and changing acceleration. Distinguish brief hits from tangencies. |
+| [13 · Parts and welds](13.md#queue) | `13-E1` Wind tunnel hinge angles | Keep generated geometry, moving collision shapes, welds and stage clearances consistent. |
+| [14 · Structural failure](14.md#queue) | `14-E1` Recent joint load peak | Track crushing, rupture and momentum through an impact. Evaluate separate equipment limits if needed. |
+| [20 · Contact response](20.md#queue) | `20-E1` Two impacts at step boundaries | Maintain changing contact patches without repeated impulses or missed secondary hits. |
+| [21 · Fracture and staging](21.md#queue) | `21-E1` Repeatable compression results | Conserve energy and momentum through coupled contacts and simultaneous cuts. |
+| [23 · Mission performance](23.md#queue) | `23-E1` CPU profile validation<br>`23-E2` Vulkan window timing breakdown | Eliminate redundant advances, verify frame invariance and diagnose presentation stalls. |
+| [31 · Assembly tools](31.md#queue) | `31-E1` Gear clearance after undo<br>`31-E2` Find a saved design by typing | Make parametric parts and mechanism clearances agree with flight through editing and staging. |
+| [33 · Live updates and saves](33.md#queue) | `33-E1` Checkpoint image comparisons | Replace physical data coherently across mass, contacts, forecasts and replay. |
+| [44 · Tank failures](44.md#queue) | `44-E1` Release energy differences | Account for energy through later deformation, separation and secondary releases. |
+| [50 · Cooperative flight](50.md#queue) | `50-E1` Recent LAN addresses<br>`50-E2` LAN failure messages<br>`50-E3` Loopback agreement report | Preserve authority through docking, splitting and recovery on impaired links. |
+| [51 · Terrain and lighting](51.md#queue) | `51-E1` Map convergence after camera cuts<br>`51-E2` Mixed terrain cache size | Validate eclipse lighting, exposure and seams against full-resolution T08 references. |
+| [52 · Physics replacement](52.md#queue) | `52-E1` Restart latency summary | Retire jobs and callbacks safely and compare live module swaps with restart. |
+| [M6 · Prototype budget](M6.md#queue) | `M6-E1` Validate recorded frame pairs | Meet simulation and rendering targets together and preserve results under overload. |
 
 ## Already verified
 
-These IDs have no pending assignment of their own. For comparable work, the original exit checks suggest the following split. Either group’s documented regression runs can go to 6.2.
+These models reflect the original exit checks. Use the [task queues](README.md#find-work) for follow-up work on verified IDs. Routine regression runs can go to 6.2.
 
 | Model | Comparable completed tasks |
 |---|---|
