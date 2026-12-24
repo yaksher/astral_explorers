@@ -2236,6 +2236,39 @@ mod tests {
     }
 
     #[test]
+    fn t03_capsule_crushes_from_either_end_and_shares_an_oblique_hit() {
+        let craft = Craft::decode("KSP7 0 Aa").unwrap();
+        let drop = |angle: f64, speed| {
+            let mut f = Flight::try_new(&craft).unwrap();
+            f.drop_test(angle.to_radians(), speed);
+            f.step_to(1. / 60.);
+            if f.time < 1. / 60. {
+                f.step_to(1. / 60.);
+            }
+            let first = f.part_crush().first().copied().unwrap_or_default();
+            f.step_to(1.);
+            if f.time < 1. {
+                f.step_to(1.);
+            }
+            assert!(f.debris().is_empty() && f.time == 1.);
+            (first, f)
+        };
+        let (_, soft) = drop(0., 4.);
+        assert!(soft.part_crush().is_empty() && soft.has_control());
+        for angle in [0., 180.] {
+            let (first, f) = drop(angle, 65.);
+            let fold = f.part_crush()[0];
+            assert!(first.axial > 0. && first.axial < fold.axial);
+            assert!(fold.axial > Part::Capsule.crush_depth() && fold.radial() == 0.);
+            assert!(f.altitude().abs() < 0.01 && f.vertical_speed().abs() < 0.01);
+        }
+        for angle in [45., 135.] {
+            let (first, _) = drop(angle, 40.);
+            assert!(first.axial > 0. && first.radial() > 0.);
+        }
+    }
+
+    #[test]
     fn t03_crushing_both_tanks_spends_their_contents_once() {
         for (nose, speed) in [(true, 32.), (false, 45.), (true, 200.)] {
             let mut f = Flight::try_new(&inline_lander()).unwrap();
@@ -2300,7 +2333,7 @@ mod tests {
                 assert_eq!(f.propellants(i), Some([0.; 3]));
             }
             if nose {
-                assert_eq!(f.part_crush()[0].axial, Part::Capsule.crush_depth());
+                assert_eq!(f.part_crush()[0].axial, 1.5 * Part::Capsule.crush_depth());
             }
             assert!(
                 rise < 0.5 && f.altitude().abs() < 0.01,

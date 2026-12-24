@@ -218,8 +218,6 @@ impl Stroke {
 // the first impulse, without moving the crush front faster than this.
 const FOLD_SPEED: f64 = 26.;
 const DENSIFICATION: f64 = 135.;
-// Fraction of the plateau force after the tank loses pressure.
-const EMPTY_WALL: f64 = 1. / 3.;
 
 #[derive(Default)]
 struct Front {
@@ -459,10 +457,10 @@ impl Crush {
         let capacity = frame.capacity();
         let stroke = &mut self.entry(id).axial;
         let mut spent = stroke.load(available, capacity, length, 1., front);
-        if available > spent && front.speed > 0. && frame.tank() {
+        if available > spent && front.speed > 0. && (frame.tank() || frame.nose) {
             spent += stroke.load(
                 available - spent,
-                capacity * EMPTY_WALL,
+                capacity * frame.residual_force(),
                 length,
                 frame.limit(),
                 front,
@@ -615,15 +613,25 @@ impl Frame {
     // material and the two collars. Units are nominal crush strokes.
     fn limit(self) -> f64 {
         let spec = self.kind.spec();
-        if self.tank() && spec.crush_depth > 0. {
+        if self.nose {
+            // The window frame gives way after the first stroke. Leave
+            // the reinforced shoulder and a packed band above the floor.
+            (0.75 * f64::from(PartCrush::POD_SHOULDER) / f64::from(spec.crush_depth)).min(1.5)
+        } else if self.tank() && spec.crush_depth > 0. {
             (0.75 * f64::from(spec.height) / f64::from(spec.crush_depth)).min(2.5)
         } else {
             1.
         }
     }
 
+    // Fraction of the plateau force carried by the buckled frames
+    // of a cabin or the unpressurised skin of a ruptured tank.
+    fn residual_force(self) -> f64 {
+        if self.nose { 0.5 } else { 1. / 3. }
+    }
+
     fn work(self, depth: f64) -> f64 {
-        self.capacity() * (depth.min(1.) + (depth - 1.).max(0.) * EMPTY_WALL)
+        self.capacity() * (depth.min(1.) + (depth - 1.).max(0.) * self.residual_force())
     }
 
     fn capacity(self) -> f64 {
@@ -713,14 +721,20 @@ struct EndLoad {
 }
 
 impl EndLoad {
-    fn new(hull: &Hull, slot: usize) -> Self {
+    fn new(hull: &Hull, slot: usize, normal: Vec3) -> Self {
         let frame = hull.shape.frames[slot];
         let pose = hull.pose(slot);
+        // Either end can load the same cabin. The broad floor stays
+        // fixed relative to the uncrushed base. On a base-first strike
+        // the upper structure continues down towards it.
+        let axis = pose.direction(frame.end_axis());
+        let floor = frame.nose && frame.exposed && normal.dot(axis) < 0.;
+        let recessed = if floor { 0. } else { hull.shape.depth(slot) };
         Self {
             origin: pose.point(frame.center),
-            axis: pose.direction(frame.end_axis()),
+            axis: if floor { axis * -1. } else { axis },
             min_cos: if frame.nose { SIDE_COS } else { 0.75 },
-            lip: hull.shape.depth(slot) - 0.5 * f64::from(frame.kind.spec().height),
+            lip: recessed - 0.5 * f64::from(frame.kind.spec().height),
             amount: 0.,
             pulse: Impact::default(),
         }
@@ -749,7 +763,7 @@ impl EndLoad {
                 axis: pose.direction(axis),
                 // The shoulder and rim can load the same wall even
                 // when their diameters differ.
-                min_cos: 0.75,
+                min_cos: if frame.nose { SIDE_COS } else { 0.75 },
                 lip: f64::from(
                     2. * hull.shape.fold(slot).radial()
                         - frame
@@ -813,7 +827,7 @@ impl EndLoad {
             // supply at most its share of the stack's kinetic energy.
             let pressure = first.capacity() / f64::from(first.kind.crush_depth())
                 * if state.used(first.id) >= 1. {
-                    EMPTY_WALL
+                    first.residual_force()
                 } else {
                     1.
                 };
@@ -937,7 +951,7 @@ impl Hull {
             frame.tank() && frame.loaded_end() && ground.is_some_and(|s| s.whole(frame.id));
         let motor = frame.exposed && matches!(frame.kind.spec().profile, Profile::Booster);
         if compression > 0. && (yielding || motor) && frame.shell() {
-            let end = EndLoad::new(self, slot);
+            let end = EndLoad::new(self, slot, normal);
             let axial = compression * end.facing(site - end.origin, normal).min(1.).powi(2);
             if yielding {
                 // A tangent plane on round terrain tilts adjacent rim
@@ -1086,7 +1100,7 @@ impl Hull {
         };
         let first_slot = first.part;
         let frame = self.shape.frames[first_slot];
-        let axis = self.pose(first_slot).direction(frame.end_axis());
+        let axis = EndLoad::new(self, first_slot, first.normal).axis;
         let speed = if frame.nose {
             -motion.at(first.arm, first.axis).dot(first.normal)
         } else {
@@ -1149,7 +1163,7 @@ impl Hull {
             if !frame.loaded_end() || shares[slot] != 0. {
                 return false;
             }
-            let end = EndLoad::new(self, slot);
+            let end = EndLoad::new(self, slot, group[0].normal);
             if end.axis.dot(axis) < 0.995
                 || group.iter().any(|p| {
                     p.drive != Vec3::ZERO
@@ -1252,22 +1266,34 @@ impl Hull {
         let mut changed = false;
         for slot in loaded.iter() {
             let frame = self.shape.frames[slot];
-            let mut load = EndLoad::new(self, slot);
-            let mut side = None;
-            for p in self
+            let mut hits = self
                 .points
                 .iter()
-                .filter(|p| p.part == slot && p.push > 0. && !matches!(p.yielding, Yield::Fin(_)))
-            {
+                .filter(|p| p.part == slot && p.push > 0. && !matches!(p.yielding, Yield::Fin(_)));
+            let Some(first) = hits.next() else { continue };
+            let mut load = EndLoad::new(self, slot, first.normal);
+            let mut side = None;
+            for p in std::iter::once(first).chain(hits) {
                 let (_, normal) = p.damaging_work(before, after);
                 let mid = (before.at(p.arm, p.axis) + after.work_end(p.arm, p.axis)) * 0.5;
                 let work = (-(p.normal * p.push + p.friction).dot(mid)).max(0.);
-                if frame.wall() && normal > 0. && p.normal.dot(load.axis).abs() < SIDE_COS {
+                // A glancing hit on a cabin rim can press both the cap and
+                // the side wall. These axes are perpendicular. Squared
+                // projections in add() share a single work budget even
+                // when both contact surfaces take the same impulse.
+                let cosine = p.normal.dot(load.axis).abs();
+                let flank = if frame.nose {
+                    cosine * cosine < 1. - SIDE_COS * SIDE_COS
+                } else {
+                    cosine < SIDE_COS
+                };
+                if frame.wall() && normal > 0. && flank {
                     let (wall, _) = side.get_or_insert_with(|| {
                         EndLoad::transverse(self, slot, p.normal, state.wall(frame.id))
                     });
                     wall.add(center + p.arm, p.normal, p.push, normal, work);
-                } else if frame.loaded_end() {
+                }
+                if frame.loaded_end() {
                     load.add(center + p.arm, p.normal, p.push, normal, work);
                 }
             }
@@ -1412,7 +1438,7 @@ impl Hull {
             if !(frame.loaded_end() || frame.wall()) {
                 continue;
             }
-            let mut end = EndLoad::new(self, slot);
+            let mut end = EndLoad::new(self, slot, basis.local(patch[0].normal));
             let mut side = None;
             let axis = end.axis;
             let broadside = |p: &Blow| {
