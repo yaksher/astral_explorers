@@ -27,6 +27,9 @@ impl Debris {
         if self.parked() && self.attitude.buoyant_rest(self.props.mass) {
             self.wake();
         }
+        if let Some(frame) = &mut self.frame {
+            frame.structure.rebase(&[inventory(&self.feed)]);
+        }
         let after = self.airframe.moments(0, self.feed.masses());
         let mut state = State {
             r: self.pos,

@@ -189,7 +189,7 @@ impl Mission {
             run: Visible::new(run),
             worker: None,
             network: None,
-            files: files::Files::new("Flight/v13/model139"),
+            files: files::Files::new("Flight/v13/model141"),
             cached: None,
             origin: None,
             resumed: false,

@@ -476,7 +476,7 @@ impl Structure {
     /// Capture mean displacement in this component's *new* mass metric.
     /// Positions must stay continuous. Mean velocity, on the other hand,
     /// is now carried by the parent rigid body and must be subtracted.
-    pub(super) fn rebase(&mut self, stages: &[Stage]) {
+    pub(crate) fn rebase(&mut self, stages: &[Stage]) {
         let row = stages.len() - 1;
         let stack = &self.stacks[row];
         let fuel = &stages[row].loads;

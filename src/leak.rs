@@ -110,6 +110,10 @@ impl Flight {
                 self.layout.routing.update(row, stage);
                 self.airframe.set_outputs(row, &stage.outputs);
             }
+            // The same deflection has a different mean after a tank
+            // drains. Keep the hull where it is when the next material
+            // step removes the free translations and rotations.
+            self.structure.rebase(&self.stages);
             self.prune_stages();
             self.refresh_valves();
             let after = self.airframe.properties(&self.stages);
@@ -238,6 +242,40 @@ mod tests {
         assert_eq!(f.thrust_delta_v, Vec3::ZERO);
         assert_eq!(f.drain_tank(0, 1, 1.), wet.map(|v| 0.75 * v));
         assert!(f.delta_v() == 0. && !f.leaking());
+    }
+
+    #[test]
+    fn venting_a_flexing_tank_does_not_jump_the_next_contact_pose() {
+        let mut f = lander();
+        f.orbit_test();
+        f.set_sas(false);
+        let impulse = Vec3::Z * 8_000.;
+        f.strike(intercraft::Strike {
+            slot: 0,
+            arm: Vec3::ZERO,
+            impulse,
+            joules: 0.5 * impulse.dot(impulse) / f.mass(),
+            work: 0.,
+        });
+        f.advance_vehicle(0.004, None);
+        assert!(f.structure.vibrating());
+        // Compare the same physical nose on an active ship and a
+        // released stage. Neither has time to spring back on this step.
+        let tip = f.part_poses()[0].point(Vec3::ZERO);
+        assert!(tip.len() > 1e-4);
+        let mut piece = debris::release_whole(&f);
+        piece.pos = piece.pos + Vec3::X * 100.;
+        f.debris.push(piece);
+        let removed = f.drain_tank(0, 1, 1.);
+        assert_eq!(removed, f.drain_tank(1, 1, 1.));
+        let end = f.time + 1e-9;
+        f.advance_vehicle(end, None);
+        f.debris[0].step_to(end, &f.terrain);
+        assert_eq!((f.time, f.debris[0].time), (end, end));
+        for poses in [f.part_poses(), f.debris[0].part_poses()] {
+            let drift = poses[0].point(Vec3::ZERO) - tip;
+            assert!(drift.len() < 1e-7, "{drift:?}");
+        }
     }
 
     #[test]
