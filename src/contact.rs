@@ -117,6 +117,8 @@ pub(super) fn feedback_slip(
 pub(super) struct Surface<'a> {
     /// Exact swept clearance when no contact sites moved after the sweep.
     pub end_gap: Option<f64>,
+    /// Idle-throttle toe brakes on fixed runway wheels only.
+    pub wheel_brake: bool,
     pub time: f64,
     pub dt: f64,
     pub loss: &'a mut [f64],
@@ -597,6 +599,52 @@ impl Hull {
                                     add([x * tip, -d, z * tip], 0., None, Some(fin));
                                 }
                             }
+                        }
+                    }
+                }
+                Profile::Module { .. } if spec.runway_wheel => {
+                    let half = spec.mount_depth * 0.5;
+                    let radius = h * 0.5;
+                    let hub = half - radius;
+                    solid(
+                        Piece::tapered(
+                            at(0., radius, hub),
+                            frame.right,
+                            f64::from(2. * r),
+                            radius.into(),
+                            radius.into(),
+                        ),
+                        None,
+                        End::Fixed,
+                        None,
+                    );
+                    solid(
+                        Piece::cuboid(
+                            at(0., radius, (hub - half) * 0.5),
+                            frame.right,
+                            axis,
+                            Vec3::new(
+                                f64::from(r) * 0.55,
+                                f64::from(r) * 0.55,
+                                f64::from(half + hub) * 0.5,
+                            ),
+                        ),
+                        None,
+                        End::Fixed,
+                        None,
+                    );
+                    // Polygonal tread around the fixed axle, not a box with a
+                    // flat toe hanging ahead of the drawn wheel.
+                    for side in [-r, r] {
+                        add([side, -radius, -half], 0., None, None);
+                        for i in 0..16 {
+                            let (s, c) = (i as f32 * TAU / 16.).sin_cos();
+                            add(
+                                [side, -radius + radius * s, hub + radius * c],
+                                0.,
+                                None,
+                                None,
+                            );
                         }
                     }
                 }
@@ -1461,6 +1509,7 @@ impl Hull {
         props: Properties,
         Surface {
             end_gap,
+            wheel_brake,
             time,
             dt,
             loss,
@@ -1560,6 +1609,17 @@ impl Hull {
                 next.building = building;
                 if self.damage[slot] == 100 {
                     next.rebound = 0.;
+                }
+                let frame = self.shape.frames[slot];
+                if frame.kind.spec().runway_wheel {
+                    let pose = self.poses.get(slot).copied().unwrap_or(PartPose::IDENTITY);
+                    let outward = pose.direction(frame.right.cross(frame.axis));
+                    if outward.dot(normal) < -0.55 {
+                        let forward = pose.direction(frame.axis);
+                        next.roll = (forward - normal * forward.dot(normal)).normalized();
+                        next.grip = if wheel_brake { 0.58 } else { 0.022 };
+                        next.cushion = LAND_VERTICAL;
+                    }
                 }
                 if let Some(fin) = fin {
                     self.shape
@@ -1696,11 +1756,17 @@ impl Hull {
             result.touching = true;
             let frame = &self.shape.frames[point.part];
             let incoming = before.at(point.arm, point.axis);
-            result.speed = result.speed.max(incoming.len());
+            let nonrolling = incoming - point.roll * incoming.dot(point.roll);
+            result.speed = result.speed.max(nonrolling.len());
             if point.push > strongest {
                 let closing = (-incoming.dot(point.normal)).max(0.);
                 let velocity = motion.at(point.arm, point.axis) + point.drive * drive_scale;
-                if let Some(slip) = feedback_slip(velocity, point.normal, point.friction, closing) {
+                if let Some(slip) = feedback_slip(
+                    velocity - point.roll * velocity.dot(point.roll),
+                    point.normal,
+                    point.friction,
+                    closing,
+                ) {
                     strongest = point.push;
                     sample = Some((point, frame.kind, slip, closing));
                 }
@@ -1867,6 +1933,8 @@ struct Point {
     normal: Vec3,
     normal_mass: f64,
     tangent_mass: f64,
+    // Tangent rolling direction for a tread point, zero for other hulls.
+    roll: Vec3,
     grip: f64,
     push: f64,
     friction: Vec3,
@@ -1882,14 +1950,14 @@ impl Point {
     fn damaging_work(&self, before: &Motion, after: &Motion) -> (f64, f64) {
         let incoming = before.at(self.arm, self.axis);
         let normal = incoming.dot(self.normal);
-        let slip = incoming - self.normal * normal;
+        let slip = incoming - self.normal * normal - self.roll * incoming.dot(self.roll);
         let slip2 = slip.dot(slip);
         if -normal <= self.cushion && slip2 <= LAND_HORIZONTAL.powi(2) {
             return (0., 0.);
         }
         let mid = (incoming + after.work_end(self.arm, self.axis)) * 0.5;
         let compression = -self.push * mid.dot(self.normal);
-        let scrape = -self.friction.dot(mid);
+        let scrape = -self.friction.dot(mid - self.roll * mid.dot(self.roll));
         // Only energy above the soft-landing and slip allowances counts.
         // Coupled contact can return work along one of the two axes.
         let mut work = 0.;
@@ -2037,6 +2105,7 @@ impl Motion {
             normal,
             normal_mass,
             tangent_mass,
+            roll: Vec3::ZERO,
             grip: if foot { FOOT_GRIP } else { 0.45 },
             push: 0.,
             friction: Vec3::ZERO,
@@ -2078,13 +2147,23 @@ impl Motion {
         apply(self, p.normal * dp);
         p.push = push;
 
-        let next = friction(
-            p.friction,
-            velocity(self),
-            p.normal,
-            p.tangent_mass,
-            p.grip * push,
-        );
+        let next = if p.roll == Vec3::ZERO {
+            friction(
+                p.friction,
+                velocity(self),
+                p.normal,
+                p.tangent_mass,
+                p.grip * push,
+            )
+        } else {
+            // Solve the two directions against the same normal reaction.
+            // Rolling resistance is small; lateral tread grip remains full.
+            let side = p.normal.cross(p.roll);
+            let free = p.friction - velocity(self) * p.tangent_mass;
+            let along = free.dot(p.roll).clamp(-p.grip * push, p.grip * push);
+            let across = ((0.75 * push).powi(2) - along * along).max(0.).sqrt();
+            p.roll * along + side * free.dot(side).clamp(-across, across)
+        };
         let ds = next - p.friction;
         apply(self, ds);
         p.friction = next;
@@ -2302,6 +2381,7 @@ mod tests {
                 &mut attitude,
                 props,
                 Surface {
+                    wheel_brake: false,
                     end_gap: None,
                     time,
                     dt,
@@ -2346,6 +2426,7 @@ mod tests {
             &mut attitude,
             props,
             Surface {
+                wheel_brake: false,
                 end_gap: None,
                 time: 0.,
                 dt: 0.,
@@ -2378,6 +2459,7 @@ mod tests {
                     &mut attitude,
                     props,
                     Surface {
+                        wheel_brake: false,
                         end_gap: None,
                         time: 0.,
                         dt: 0.,
@@ -2415,6 +2497,7 @@ mod tests {
             &mut attitude,
             props,
             Surface {
+                wheel_brake: false,
                 end_gap: None,
                 time,
                 dt: 0.01,
@@ -2462,6 +2545,7 @@ mod tests {
             &mut attitude,
             props,
             Surface {
+                wheel_brake: false,
                 end_gap: None,
                 time: 0.,
                 dt: 0.,
@@ -2488,6 +2572,7 @@ mod tests {
             &mut attitude,
             props,
             Surface {
+                wheel_brake: false,
                 end_gap: None,
                 time: 0.,
                 dt: 0.,

@@ -70,7 +70,7 @@ struct Facility {
 
 struct Site {
     blocks: Vec<Block>,
-    groups: [Facility; 4],
+    groups: [Facility; 5],
 }
 
 static SITE: LazyLock<Site> = LazyLock::new(|| {
@@ -156,7 +156,7 @@ fn local_position(body: Body, p: Vec3, time: f64, radius: f64) -> Option<Vec3> {
         return None;
     }
     let local = site_position(p, time);
-    (local.x.abs() <= 125. + radius && local.y.abs() <= 55. + radius && local.z <= 5. + radius)
+    (local.x.abs() <= 125. + radius && local.y.abs() <= 55. + radius && local.z <= 31. + radius)
         .then_some(local)
 }
 

@@ -815,7 +815,11 @@ impl Mission {
             if key(
                 g,
                 rect(slot.right() - half, r.y + 475., half, 44.),
-                "REVERT TO VAB",
+                if self.return_to_hangar {
+                    "REVERT TO HANGAR"
+                } else {
+                    "REVERT TO VAB"
+                },
                 false,
             ) {
                 return Action::Revert;

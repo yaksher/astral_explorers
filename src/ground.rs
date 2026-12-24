@@ -1238,6 +1238,7 @@ impl Flight {
             &mut self.attitude,
             props,
             contact::Surface {
+                wheel_brake: self.throttle <= 0.,
                 end_gap: None,
                 time: arc.time,
                 dt,

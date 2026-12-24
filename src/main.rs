@@ -38,6 +38,7 @@ enum Screen {
 #[derive(Default)]
 struct Game {
     editor: Editor,
+    other_bench: Option<Box<Editor>>,
     center: center::Center,
     world: mission::World,
     lan: Option<Box<Mission>>,
@@ -120,6 +121,7 @@ impl Game {
             if let Some(stats) = &mut self.frame_stats {
                 stats.sample(std::time::Instant::now());
             }
+            mission.return_to_hangar = self.editor.is_hangar();
             let action = mission.draw(
                 &mut c,
                 self.elapsed,
@@ -301,6 +303,7 @@ fn main() -> Result<(), &'static str> {
             if !matches!(
                 mode.as_str(),
                 "" | "bay"
+                    | "hangar"
                     | "center"
                     | "tracking"
                     | "center-fleet"
@@ -327,10 +330,13 @@ fn main() -> Result<(), &'static str> {
                     | "program"
             ) {
                 return Err(
-                    "Unknown view. Use center, center-fleet, tracking, bay, pad, boarding, eva, flight, chute, entry, crash, crumple, broadside, tear, nose, scrape, splash, orbit, jets, rendezvous, slide, program, track, map, recording, timeline or saved-flight",
+                    "Unknown view. Use center, center-fleet, tracking, bay, hangar, pad, boarding, eva, flight, chute, entry, crash, crumple, broadside, tear, nose, scrape, splash, orbit, jets, rendezvous, slide, program, track, map, recording, timeline or saved-flight",
                 );
             }
-            if mode == "bay"
+            if mode == "hangar" {
+                game.open_bench(true);
+            }
+            if matches!(mode.as_str(), "bay" | "hangar")
                 && let Some(option) = args.next()
             {
                 match option.as_str() {
@@ -453,7 +459,7 @@ fn main() -> Result<(), &'static str> {
                     Mission::capture_saved(source)?
                 };
                 game.screen = Screen::Flight(Box::new(m));
-            } else if !mode.is_empty() && mode != "bay" {
+            } else if !matches!(mode.as_str(), "" | "bay" | "hangar") {
                 let pair_map =
                     mode == "map" && args.as_slice().first().is_some_and(|s| s == "--rendezvous");
                 if pair_map {
@@ -780,7 +786,7 @@ fn main() -> Result<(), &'static str> {
         }
         _ => {
             eprintln!(
-                "Usage: astral-explorers [--mission | --replay-frame FRAME.kfr PATH | --capture PATH [center|center-fleet|tracking|bay [--category NAME|--orbits|--welds|--loads|--wind|--jets]|recording FILE [--tick N] [--map] [--save-flight DIR]|saved-flight DIR|timeline FILE TICK TRACE.csv [--map]|pad|boarding|eva|flight|entry|crash|crumple|broadside|tear|nose|scrape|splash|orbit BODY|jets|slide|program FILE|rendezvous [--impact|--formation]|map [--rendezvous [--impact|--formation]]] [SECONDS] [MAP_AZIMUTH TILT ZOOM [X Y [--right-click]] | --camera MODE ZOOM] [--right-click X Y] [--menu] [--ground] [--loads] [--aero] [--node MET PROGRADE NORMAL RADIAL]... [--focus-node | --focus-body BODY|system]]"
+                "Usage: astral-explorers [--mission | --replay-frame FRAME.kfr PATH | --capture PATH [center|center-fleet|tracking|hangar|bay [--category NAME|--orbits|--welds|--loads|--wind|--jets]|recording FILE [--tick N] [--map] [--save-flight DIR]|saved-flight DIR|timeline FILE TICK TRACE.csv [--map]|pad|boarding|eva|flight|entry|crash|crumple|broadside|tear|nose|scrape|splash|orbit BODY|jets|slide|program FILE|rendezvous [--impact|--formation]|map [--rendezvous [--impact|--formation]]] [SECONDS] [MAP_AZIMUTH TILT ZOOM [X Y [--right-click]] | --camera MODE ZOOM] [--right-click X Y] [--menu] [--ground] [--loads] [--aero] [--node MET PROGRADE NORMAL RADIAL]... [--focus-node | --focus-body BODY|system]]"
             );
             std::process::exit(2)
         }

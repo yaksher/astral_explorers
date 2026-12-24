@@ -665,3 +665,11 @@ pub(crate) fn data_dir() -> Option<std::path::PathBuf> {
         env_path("LOCALAPPDATA").map(|p| p.join("Astral Explorers"))
     }
 }
+
+#[cfg(test)]
+#[path = "../benchmarks/spaceplane/cpu.rs"]
+mod civilian_cpu_profile;
+
+#[cfg(test)]
+#[path = "../benchmarks/spaceplane/acceptance.rs"]
+mod survey_acceptance;

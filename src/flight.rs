@@ -1504,7 +1504,7 @@ impl Flight {
             && self.body.atmosphere() > 0.
             && self.center_altitude() < self.body.atmosphere()
         {
-            self.attitude.stalled
+            self.attitude.stalled & 0x0f
         } else {
             0
         }

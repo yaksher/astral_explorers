@@ -15,6 +15,17 @@ pub struct Pose {
 }
 
 impl Pose {
+    // Reflect a right-handed part frame by conjugating its transform with
+    // diag(-1,1,1): polar X offsets and axial Y/Z rotations change sign.
+    pub fn for_copy(mut self, reflected: bool) -> Self {
+        if reflected {
+            self.offset[0] = -self.offset[0];
+            self.rotation[1] = -self.rotation[1];
+            self.rotation[2] = -self.rotation[2];
+        }
+        self
+    }
+
     pub fn valid(self) -> bool {
         self.offset.iter().all(|v| (-1000..=1000).contains(v))
             && self.rotation.iter().all(|v| (-180..=180).contains(v))
@@ -382,5 +393,109 @@ mod tests {
         }
         assert!(Craft::decode("KSP7 0 Fa;0,-1,1001,0,0,0,0,0").is_err());
         assert!(Craft::decode("KSP7 0 Fa;0,-1,0,0,0,181,0,0").is_err());
+    }
+}
+
+#[cfg(test)]
+mod mirror_tests {
+    use super::*;
+    use crate::craft::{Part, Placement, Source};
+
+    #[test]
+    fn mirror_is_a_reflection_not_a_half_turn_and_survives_branch_edits() {
+        let mut c = Craft::empty();
+        c.insert(Part::Core, 0).unwrap();
+        let (mut c, tank) = c
+            .placed(
+                Source::New(Part::Tank),
+                Placement::Mirror {
+                    host: 0,
+                    degrees: 65,
+                    offset: 0,
+                },
+                false,
+            )
+            .unwrap();
+        let rail = c.attach(Part::Radial, tank, 30, 0, 4).unwrap();
+        let booster = c.mount(Part::Booster, rail).unwrap();
+        c.set_pose(
+            tank,
+            Pose {
+                offset: [17, 8, 27],
+                rotation: [7, 16, -9],
+            },
+        )
+        .unwrap();
+        for index in [tank, rail, booster] {
+            let pair: Vec<_> = c
+                .layout()
+                .into_iter()
+                .filter(|p| p.index == index)
+                .collect();
+            assert!(c.mirror_group(index));
+            for local in [[0., 0., 0.], [0.3, -0.7, 1.1]] {
+                let [x, y, z] = pair[0].point(local);
+                let q = pair[1].point([-local[0], local[1], local[2]]);
+                for (v, w) in q.into_iter().zip([-x, y, z]) {
+                    assert!((v - w).abs() < 2e-5, "{q:?} vs {:?}", [-x, y, z]);
+                }
+            }
+        }
+        assert_eq!(Craft::decode(&c.encode()).unwrap(), c);
+        let (parked, floating) = c.parked(tank, [50, 0, 0], 0).unwrap();
+        assert!(parked.mirror_group(floating));
+        assert_eq!(Craft::decode(&parked.encode()).unwrap(), parked);
+        let (split, _) = c.split_ring(rail).unwrap();
+        assert!(split.encode().starts_with("KSP7 "));
+        for part in c.layout() {
+            assert!(split.layout().iter().any(|p| {
+                p.part == part.part
+                    && [p.center(), p.direction([0.3, -0.7, 1.1])]
+                        .into_iter()
+                        .flatten()
+                        .zip(
+                            [part.center(), part.direction([0.3, -0.7, 1.1])]
+                                .into_iter()
+                                .flatten(),
+                        )
+                        .all(|(a, b)| (a - b).abs() < 2e-5)
+            }));
+        }
+    }
+
+    #[test]
+    fn mirror_centerline_deduplicates_and_close_pair_rejects_atomically() {
+        let c = Craft::decode("KSP7 0 Fa").unwrap();
+        for degrees in [0, 180] {
+            let (p, id) = c
+                .placed(
+                    Source::New(Part::Booster),
+                    Placement::Mirror {
+                        host: 0,
+                        degrees,
+                        offset: 0,
+                    },
+                    false,
+                )
+                .unwrap();
+            assert_eq!((p.count(), p.copies(id)), (2, 1));
+        }
+        assert!(matches!(
+            c.preview_placement(
+                Source::New(Part::Booster),
+                Placement::Mirror {
+                    host: 0,
+                    degrees: 1,
+                    offset: 0
+                },
+                false,
+                0,
+                [0; 3]
+            ),
+            Err(crate::craft::PlacementError::Overlap(_))
+        ));
+        assert_eq!(c.encode(), "KSP7 0 Fa");
+        assert!(Craft::decode("KSP8 0 Fa 0,65,0,m8,1,0,-").is_err());
+        assert!(Craft::decode("KSP7 0 Fa 0,65,0,m2,1,0,-").is_err());
     }
 }

@@ -9,7 +9,7 @@ const SKY: u32 = 0x65b4dcff;
 const ORANGE: u32 = 0xef6126ff;
 const RED: u32 = 0xff4242ff;
 
-pub(crate) fn append(mesh: &mut Mesh) {
+pub(crate) fn append(mesh: &mut Mesh, strip: bool) {
     let mut b = Builder {
         out: mesh,
         part: 2,
@@ -23,6 +23,52 @@ pub(crate) fn append(mesh: &mut Mesh) {
     b.part = 3;
     b.origin = site::STATION;
     station(&mut b);
+    b.part = 4;
+    b.origin = site::PLANE_HANGAR;
+    b.section(site::PLANE_SHED, HULL);
+    b.section(site::PLANE_ROOF, IRON);
+    b.section(site::PLANE_DOOR, STEEL);
+    for i in -4..=4 {
+        b.slab([3. * i as f32, 4.5, 10.31], [0.12, 8.8, 0.04], INK);
+    }
+    b.slab([0., 9.5, 10.1], [31., 0.6, 0.3], GOLD);
+    b.origin = [0.; 3];
+    if strip {
+        runway(&mut b);
+    }
+}
+
+fn runway(b: &mut Builder) {
+    use site::{RUNWAY_HALF_LENGTH as L, RUNWAY_HALF_WIDTH as W, RUNWAY_Z as Z};
+    // Paint on the actual rotating terrain. Tessellate the spherical apron
+    // so distant threshold markings do not float on the original tangent.
+    let mut paint = |x0: f32, x1: f32, z0: f32, z1: f32, height: f32, color: u32| {
+        let point = |x: f32, z: f32| {
+            let r = astral_explorers::flight::VALE_RADIUS;
+            let rr = f64::from(x).powi(2) + f64::from(z).powi(2);
+            [x, height - (rr / (r + (r * r - rr).sqrt())) as f32, z]
+        };
+        b.face(
+            [point(x0, z0), point(x0, z1), point(x1, z1), point(x1, z0)],
+            color,
+        );
+    };
+    for i in 0..48 {
+        let x = -L + 10. * i as f32;
+        paint(x, x + 10., Z - W, Z + W, 0.035, 0x303b45ff);
+        for edge in [-W + 0.7, W - 1.] {
+            paint(x, x + 10., Z + edge, Z + edge + 0.3, 0.055, HULL);
+        }
+        if i % 2 == 0 {
+            paint(x + 2., x + 9., Z - 0.24, Z + 0.24, 0.055, HULL);
+        }
+    }
+    for x in [-L + 3., L - 12.] {
+        for i in -3..=3 {
+            let z = Z + i as f32 * 2.5;
+            paint(x, x + 9., z - 0.55, z + 0.55, 0.065, HULL);
+        }
+    }
 }
 
 impl Builder<'_> {
@@ -357,12 +403,12 @@ fn pad(b: &mut Builder) {
 }
 
 #[test]
-fn site_has_three_pickable_facilities_and_keeps_launch_positions_clear() {
+fn site_has_four_pickable_facilities_and_keeps_launch_positions_clear() {
     let mut mesh = Mesh::default();
-    append(&mut mesh);
-    let mut heights = [0_f32; 4];
+    append(&mut mesh, true);
+    let mut heights = [0_f32; 5];
     for v in &mesh.vertices {
-        assert!(matches!(v.part, 1..=3));
+        assert!(matches!(v.part, 1..=4));
         heights[v.part as usize] = heights[v.part as usize].max(v.pos[1]);
         assert_eq!(v.color & 255, 255);
         assert!(v.pos.into_iter().all(f32::is_finite));
@@ -374,7 +420,7 @@ fn site_has_three_pickable_facilities_and_keeps_launch_positions_clear() {
             }
         }
     }
-    assert!(heights[1] > 45. && heights[2] > 30. && heights[3] > 30.);
+    assert!(heights[1] > 45. && heights[2] > 30. && heights[3] > 30. && heights[4] > 10.);
     for &[a, b, c] in mesh.indices.as_chunks::<3>().0 {
         let [p, q, r] = [a, b, c].map(|i| &mesh.vertices[i as usize]);
         assert!(p.part == q.part && p.part == r.part);

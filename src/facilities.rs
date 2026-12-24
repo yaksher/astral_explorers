@@ -18,6 +18,16 @@ pub const LINTEL: Block = Block([0., 36.8, 18.3], [27., 0.95, 1.8]);
 pub const ANNEX_X: f32 = 27.;
 pub const ANNEX_SIZE: Point = [12., 12., 25.];
 
+/// A 480 m survey strip follows the unedited Vale apron, not a second collision floor.
+pub const RUNWAY_HALF_LENGTH: f32 = 240.;
+pub const RUNWAY_HALF_WIDTH: f32 = 12.;
+pub const RUNWAY_Z: f32 = 65.;
+pub const RUNWAY_START: Point = [-225., 0., RUNWAY_Z];
+pub const PLANE_HANGAR: Point = [-100., 0., 20.];
+pub const PLANE_SHED: Block = Block([0., 5., 0.], [35., 10., 20.]);
+pub const PLANE_ROOF: Block = Block([0., 10.3, 0.], [36., 0.6, 21.]);
+pub const PLANE_DOOR: Block = Block([0., 4.5, 10.15], [27., 9., 0.3]);
+
 pub const STATION: Point = [85., 0., -56.];
 pub const OFFICES: Block = Block([0., 4.4, 0.], [39., 8.8, 26.]);
 pub const OFFICE_BASE: Block = Block([0., 0.75, 0.], [40., 1.5, 27.]);
@@ -63,12 +73,12 @@ pub const TANK_HEIGHT: f32 = 8.8;
 
 struct Site {
     pieces: Vec<Piece>,
-    groups: [std::ops::Range<usize>; 4],
+    groups: [std::ops::Range<usize>; 5],
 }
 
 static SITE: LazyLock<Site> = LazyLock::new(|| {
     let mut pieces = Vec::new();
-    let groups = [hangar, station, tower, tanks].map(|build| {
+    let groups = [hangar, station, tower, tanks, plane_shed].map(|build| {
         let start = pieces.len();
         build(&mut pieces);
         start..pieces.len()
@@ -82,7 +92,7 @@ pub fn solids() -> &'static [Piece] {
     &SITE.pieces
 }
 
-pub(crate) fn groups() -> [std::ops::Range<usize>; 4] {
+pub(crate) fn groups() -> [std::ops::Range<usize>; 5] {
     SITE.groups.clone()
 }
 
@@ -130,6 +140,10 @@ fn hangar(out: &mut Vec<Piece>) {
         let mast = o + point([19. * s, 45., -12.]);
         out.push(tube(mast, mast + Vec3::Y * 4.8, 0.18));
     }
+}
+
+fn plane_shed(out: &mut Vec<Piece>) {
+    out.extend([PLANE_SHED, PLANE_ROOF, PLANE_DOOR].map(|b| block(point(PLANE_HANGAR), b)));
 }
 
 fn station(out: &mut Vec<Piece>) {
@@ -311,6 +325,8 @@ mod tests {
     #[test]
     fn walls_roofs_and_service_equipment_follow_the_site_plan() {
         for p in [
+            [-100., 10.6, 20.],   // plane hangar roof
+            [-100., 4.5, 30.3],   // plane hangar door
             [-85., 45.125, -56.], // central high bay roof
             [-85., 18., -37.475], // door skin
             [-118., 7., -55.],

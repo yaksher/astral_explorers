@@ -69,7 +69,10 @@ impl Default for World {
     fn default() -> Self {
         Self {
             parked: None,
-            files: Files::new("World/model145"),
+            files: Files::new(format!(
+                "World/model{}",
+                astral_explorers::recording::STOCK_MODEL
+            )),
             persistent: false,
         }
     }
@@ -120,19 +123,26 @@ impl World {
         let start = match from {
             Departure::Orbit(body) => Start::Orbit(body),
             Departure::Boarding => Start::Boarding,
+            Departure::Runway => Start::Runway,
             _ => Mission::pad_start(editor),
         };
         let next = if let Some(parked) = &self.parked {
             let mut s = (**parked).clone();
-            s.edit(Edit::Launch {
-                name,
-                craft: Box::new(editor.craft.clone()),
-                orbit: match start {
-                    Start::Orbit(body) => Some(body),
-                    _ => None,
-                },
-                boarding: start == Start::Boarding,
-            })?;
+            let craft = Box::new(editor.craft.clone());
+            let change = if start == Start::Runway {
+                Edit::Runway { name, craft }
+            } else {
+                Edit::Launch {
+                    name,
+                    craft,
+                    orbit: match start {
+                        Start::Orbit(body) => Some(body),
+                        _ => None,
+                    },
+                    boarding: start == Start::Boarding,
+                }
+            };
+            s.edit(change)?;
             s
         } else {
             let mut s = Session::new(editor.craft.clone(), start)?;

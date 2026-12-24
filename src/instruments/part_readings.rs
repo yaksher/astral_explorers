@@ -68,6 +68,8 @@ impl Readings {
                 ("DISABLED", MUTED)
             } else if on_pad || !supply.enabled {
                 ("STAGED", SILVER)
+            } else if s.airbreathing && s.intake_fraction(f.pressure_atm()) == 0. {
+                ("NO INTAKE AIR", AMBER)
             } else if !supply.supplied {
                 ("NO FUEL", AMBER)
             } else {

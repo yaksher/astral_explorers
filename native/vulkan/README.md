@@ -109,3 +109,5 @@ The test script requests it automatically and fails on Vulkan validation
 errors. `ASTRAL_EXPLORERS_VULKAN_MSAA=1` forces 1x. Existing KFR
 capture/replay, full panel captures, repeat checks, raw BGRA and
 first-frame RSS reporting work through their original CLI options.
+
+For per-frame CPU-side submit, fence wait and byte-verified readback wall times, see the [civilian profiling procedure](../../benchmarks/spaceplane/README.md). These are not GPU timestamps.

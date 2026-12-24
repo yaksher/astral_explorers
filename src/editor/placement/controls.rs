@@ -21,6 +21,11 @@ fn wheel(h: f32) -> Rect {
     rect(5., h - DIAL_HEIGHT + 4., LEFT * 0.52 - 5., DIAL_HEIGHT - 8.)
 }
 
+fn symmetry_kind(h: f32) -> Rect {
+    let r = wheel(h);
+    rect(r.x + 3., r.bottom() - 23., r.w - 6., 22.)
+}
+
 fn snap(h: f32) -> Rect {
     let r = wheel(h);
     rect(r.right(), r.y, LEFT - r.right() - 5., r.h)
@@ -36,6 +41,10 @@ impl Tools {
     }
 
     fn cycle(&mut self, reverse: bool) {
+        if self.mirror {
+            self.copies = 3 - self.copies;
+            return;
+        }
         let n = SYMMETRY.len();
         let i = SYMMETRY.iter().position(|&v| v == self.copies).unwrap();
         self.copies = SYMMETRY[(i + if reverse { n - 1 } else { 1 }) % n];
@@ -63,6 +72,16 @@ impl Tools {
             };
         }
         let dial = wheel(g.h);
+        if g.clicked(symmetry_kind(g.h)) || g.hit(9) {
+            if !self.mirror {
+                self.radial_count = self.copies;
+                self.copies = 2;
+            } else {
+                self.copies = self.radial_count;
+            }
+            self.mirror = !self.mirror;
+            return;
+        }
         let back = g.over(dial) && g.i.right_pressed;
         if g.hit(b'X') || g.clicked(dial) || back {
             self.cycle(back || g.i.keys[crate::platform::SHIFT] != 0);
@@ -171,7 +190,17 @@ impl Tools {
         };
         g.circle(x, y + 1., 24., mix(color, BLACK, 0.36));
         g.circle(x, y - 1., 24., color);
-        if self.copies > 1 {
+        if self.mirror && self.copies > 1 {
+            g.line((x, y - 23.), (x, y + 23.), 1.6, BLACK);
+            for sign in [-1., 1.] {
+                g.triangle(
+                    (x + sign * 5., y - 12.),
+                    (x + sign * 18., y + 7.),
+                    (x + sign * 5., y + 3.),
+                    BLACK,
+                );
+            }
+        } else if self.copies > 1 {
             for n in 0..self.copies {
                 let a = TAU * n as f32 / self.copies as f32 - FRAC_PI_2;
                 g.line((x, y), (x + a.cos() * 25., y + a.sin() * 25.), 2.8, BLACK);
@@ -187,13 +216,15 @@ impl Tools {
             MONO,
             format_args!("{}x", self.copies),
         );
+        let kind = symmetry_kind(g.h);
+        key(g, kind, "", self.mirror);
         g.center(
             x,
-            dial.bottom() - 19.,
+            kind.y + 3.,
             12.,
             if lit { GOLD } else { WHITE },
             BOLD,
-            "X  Symmetry",
+            if self.mirror { "Mirror" } else { "Radial" },
         );
 
         let x = step.cx();
@@ -227,6 +258,9 @@ impl Tools {
     }
 
     pub(in crate::editor) fn hint(&self, g: &Canvas) -> Option<(&'static str, &'static str)> {
+        if g.over(symmetry_kind(g.h)) {
+            return Some(("Switch mirror / radial", "Tab to switch"));
+        }
         if g.over(wheel(g.h)) {
             return Some(if self.tool == Tool::Place {
                 ("Click or X to cycle", "RMB or Shift+X back")

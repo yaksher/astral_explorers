@@ -65,6 +65,14 @@ impl Editor {
     }
     fn adjusted(&self, index: usize, axis: usize, delta: i32) -> Pose {
         let mut pose = self.craft.pose(index).unwrap();
+        let delta = if self.craft.mirror_group(index)
+            && self.copy == 1
+            && ((self.tools.tool == Tool::Translate) == (axis == 0))
+        {
+            -delta
+        } else {
+            delta
+        };
         if self.tools.tool == Tool::Translate {
             pose.offset[axis] = (i32::from(pose.offset[axis]) + delta).clamp(-1000, 1000) as i16;
         } else {
@@ -79,10 +87,11 @@ impl Editor {
         let mut local = [0.; 3];
         local[axis] = delta as f32 * 0.01;
         let translation = self.report.instances()[index].mount_direction(local);
-        Some(
-            self.view
-                .shifted(floating::vec3(translation), self.report.size),
-        )
+        Some(self.view.shifted(
+            floating::vec3(translation),
+            self.report.size,
+            self.is_hangar(),
+        ))
     }
     pub(super) fn step(&mut self, g: &Canvas, index: usize, axis: usize, sign: i16) {
         let delta = i32::from(sign) * self.increment(g);
@@ -202,9 +211,19 @@ impl Editor {
             let local = part.local_offset([pos.x as f32, pos.y as f32, pos.z as f32]);
             (local.map(|v| (v * 100.).round() as i32), "cm")
         } else if move_tool {
-            (pose.offset.map(i32::from), "cm")
+            (
+                pose.for_copy(self.copy == 1 && self.craft.mirror_group(index))
+                    .offset
+                    .map(i32::from),
+                "cm",
+            )
         } else {
-            (pose.rotation.map(i32::from), "deg")
+            (
+                pose.for_copy(self.copy == 1 && self.craft.mirror_group(index))
+                    .rotation
+                    .map(i32::from),
+                "deg",
+            )
         };
         lamp(g, r.x + 17., r.y + 20., MINT);
         g.txt(

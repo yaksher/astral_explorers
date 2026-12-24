@@ -116,6 +116,13 @@ impl Editor {
             row: self.report.groups.len() - 1,
             wind: Wind {
                 incidence: 8_f64.to_radians(),
+                // Wind::roll selects the radial lift plane from +X toward
+                // +Z. In the aircraft hall, +Z is the dorsal axis.
+                roll: if self.is_hangar() {
+                    std::f64::consts::FRAC_PI_2
+                } else {
+                    0.
+                },
                 ..Wind::default()
             },
             applied: None,
@@ -126,7 +133,7 @@ impl Editor {
             metric: Metric::Lift,
             drag: None,
             pinned: None,
-            orbit: spatial::Orbit::bay(),
+            orbit: spatial::Orbit::assembly(self.is_hangar()),
         });
         p.sample(&self.report);
         self.part_window = None;
@@ -208,7 +215,7 @@ impl Preview {
         }
         self.sample(report);
         if g.hit(b'C') {
-            self.orbit = spatial::Orbit::bay();
+            self.orbit = spatial::Orbit::assembly(self.orbit.horizontal);
         }
         self.orbit.update_bay(g, work, false);
         g.scene(0, bay, time);
@@ -305,4 +312,31 @@ fn assembly_wind_controls_keep_the_edited_craft_and_sample_the_visible_stage() {
     run(&mut editor, &mut frame, &keypress(27));
     assert!(editor.wind.is_none() && editor.undo.is_empty());
     assert_eq!(original, editor.craft.encode());
+}
+
+#[cfg(test)]
+mod plane_tests {
+    use super::*;
+    #[test]
+    fn hangar_tunnel_sweeps_dorsal_incidence_without_fake_fin_gauges() {
+        let mut e = Editor::plane_bench();
+        e.open_wind().unwrap();
+        let mut p = e.wind.take().unwrap();
+        assert_eq!(p.wind.roll, std::f64::consts::FRAC_PI_2);
+        assert!(p.current.has_panels && !p.current.has_fins);
+        let neutral = p.current.pitch;
+        p.wind.control = 0.7;
+        p.sample(&e.report);
+        assert!((neutral - p.current.pitch).abs() > 1.);
+        assert!(p.curve.iter().any(|s| s.stalled));
+        assert!(p.current.fins.iter().all(|f| *f == 0.));
+        let mut frame = crate::platform::Frame::default();
+        p.draw(
+            &mut Canvas::new(&mut frame, &crate::platform::test_input()),
+            0.,
+            &e.report,
+            false,
+        );
+        assert!(frame.texts.iter().any(|t| t.text == "Fixed wheels"));
+    }
 }

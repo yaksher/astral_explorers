@@ -530,14 +530,21 @@ static bool png_save(const char *path,const uint8_t *pixels,uint32_t w,uint32_t 
 static bool capture(Renderer *r,void *ctx,Callback cb,const char *path,Surface *s,uint32_t mode){
     const char *repeat=getenv("ASTRAL_EXPLORERS_VERIFY_REPLAY");long n=1;
     if(repeat){char *tail;n=strtol(repeat,&tail,10);if(mode!=ReplayOutput||*tail||n<2||n>36000){fprintf(stderr,"Invalid replay repetition count\n");return false;}}
+    // Diagnostic wall time for *serial verified readbacks*, not GPU timestamp queries.
+    const char *timings=getenv("ASTRAL_EXPLORERS_REPLAY_TIMINGS");
+    if(timings&&(!repeat||strcmp(timings,"1"))){fprintf(stderr,"Replay timings need verified replay and value 1\n");return false;}
     const char *panel=getenv("ASTRAL_EXPLORERS_PANEL");
     if(mode==CaptureOutput&&panel&&!strcmp(panel,"1"))*s=(Surface){3456,2234,1728,1117};
     if(!s->width||!s->height||s->width>8192||s->height>8192||!targets(r,s->width,s->height))return false;
     size_t bytes=(size_t)s->width*s->height*4;
     SDL_GPUTransferBuffer *read=transfer(r,SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD,bytes);
     uint8_t *first=malloc(bytes);bool ok=read&&first;
+    struct ReplayTime {uint64_t submit,wait,total;};
+    struct ReplayTime *times=timings?calloc((size_t)n,sizeof(*times)):NULL;
+    ok=ok&&(!timings||times);
     Input input={.w=s->pointsWide,.h=s->pointsHigh,.x=-1,.y=-1};
     for(long i=0;i<n&&ok;i++){
+        uint64_t begin=times?SDL_GetTicksNS():0;
         Packet p={0};if(!cb(ctx,&input,&p,r->adv)){ok=false;break;}
         SDL_GPUCommandBuffer *cmd=SDL_AcquireGPUCommandBuffer(r->gpu);
         if(!cmd){ok=false;break;}
@@ -548,13 +555,17 @@ static bool capture(Renderer *r,void *ctx,Callback cb,const char *path,Surface *
         SDL_DownloadFromGPUTexture(copy,&from,&to);SDL_EndGPUCopyPass(copy);
         SDL_GPUFence *fence=SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);
         if(!fence){ok=false;break;}
-        ok=SDL_WaitForGPUFences(r->gpu,true,&fence,1);SDL_ReleaseGPUFence(r->gpu,fence);
+        uint64_t submitted=times?SDL_GetTicksNS():0;
+        ok=SDL_WaitForGPUFences(r->gpu,true,&fence,1);
+        uint64_t ready=times?SDL_GetTicksNS():0;
+        SDL_ReleaseGPUFence(r->gpu,fence);
         if(!ok)break;
         const void *pixels=SDL_MapGPUTransferBuffer(r->gpu,read,false);
         if(!pixels){ok=false;break;}
         if(i==0)memcpy(first,pixels,bytes);
         else if(memcmp(first,pixels,bytes)){fprintf(stderr,"Vulkan replay differs at repetition %ld\n",i);ok=false;}
         SDL_UnmapGPUTransferBuffer(r->gpu,read);
+        if(times)times[i]=(struct ReplayTime){submitted-begin,ready-submitted,SDL_GetTicksNS()-begin};
     }
     if(ok){
         if(n>1)fprintf(stderr,"%ld identical Vulkan replay frames\n",n);
@@ -562,6 +573,9 @@ static bool capture(Renderer *r,void *ctx,Callback cb,const char *path,Surface *
         if(report){fprintf(stderr,"ASTRAL_EXPLORERS_FIRST_FRAME %llu\n",(unsigned long long)kl_resident_bytes());if(!strcmp(report,"bgra"))ok=fwrite(first,1,bytes,stdout)==bytes&&!fflush(stdout);}
         if(ok)ok=png_save(path,first,s->width,s->height);
     }
+    if(ok&&times)for(long i=0;i<n;i++)
+        fprintf(stderr,"replay_ns,%ld,%llu,%llu,%llu\n",i,(unsigned long long)times[i].submit,(unsigned long long)times[i].wait,(unsigned long long)times[i].total);
+    free(times);
     if(read)SDL_ReleaseGPUTransferBuffer(r->gpu,read);
     free(first);return ok;
 }

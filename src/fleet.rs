@@ -75,6 +75,66 @@ impl Flight {
         Ok(ship)
     }
 
+    /// Spawn an ordinary powered aircraft at idle on the eastbound Vale strip.
+    /// The launch clamp is never involved after ignition: wheel contact and
+    /// lift must carry the vehicle, including on a subsequent landing.
+    pub fn runway(craft: &Craft) -> Result<Self, &'static str> {
+        let mut ship = Self::try_new(craft)?;
+        ship.place_runway()?;
+        Ok(ship)
+    }
+
+    fn place_runway(&mut self) -> Result<(), &'static str> {
+        let [x, _, z] = crate::facilities::RUNWAY_START.map(f64::from);
+        let turn = |v| Body::Vale.rotation().carry(v, self.time);
+        let u = Vec3::new(x, VALE_RADIUS, z).normalized();
+        let up = turn(u);
+        let east = turn((Vec3::X - u * u.x).normalized());
+        self.attitude.basis = rotation::Basis {
+            nose: east,
+            right: east.cross(up),
+        };
+        self.set_autopilot(false);
+        self.throttle = 0.;
+        let props = self.airframe.properties(&self.stages);
+        self.attitude.match_surface_spin(Body::Vale, props.inertia);
+        let (hull, center) = self.geometry(props);
+        // Refuse to start in a runway excavation. Away from edits the whole
+        // runway lies inside the analytic sea-level plateau.
+        if !self.terrain.has_runway() {
+            return Err("Runway closed: ground disturbed");
+        }
+        let (c, half) = hull.enclosure(
+            rotation::Basis {
+                right: Vec3::X,
+                nose: Vec3::Y,
+            },
+            center,
+        );
+        if c.x.abs() + half.x > f64::from(crate::facilities::RUNWAY_HALF_WIDTH)
+            || (x + c.y).abs() + half.y > f64::from(crate::facilities::RUNWAY_HALF_LENGTH)
+        {
+            return Err("Aircraft does not fit the runway start");
+        }
+        let r = up * VALE_RADIUS;
+        let gap = hull.clearance(
+            contact::GroundPatch::level(Body::Vale),
+            r,
+            self.attitude.basis,
+            center,
+            self.gear,
+        );
+        // Tiny positive clearance avoids starting with overlapping geometry.
+        self.pos = r + up * (0.002 - gap);
+        self.vel = Body::Vale.surface_velocity(self.pos);
+        self.ground.release();
+        self.ignite();
+        if self.blocked_by_building() {
+            return Err("Runway obstructed by a building");
+        }
+        Ok(())
+    }
+
     fn blocked_by_building(&self) -> bool {
         let (hull, center) = self.geometry(self.airframe.properties(&self.stages));
         !hull
@@ -148,19 +208,26 @@ impl Flight {
         orbit: Option<Body>,
         boarding: bool,
         replace: bool,
+        runway: bool,
     ) -> Result<Self, &'static str> {
         self.check_edit()?;
         let mut template = Self::try_new(craft)?;
         template.terrain.clone_from(&self.terrain);
         template.time = self.time;
-        let per_side = if orbit.is_some() {
+        let per_side = if runway {
+            0
+        } else if orbit.is_some() {
             self.body_count().max(3)
         } else {
             APRON_SLOTS_PER_SIDE
         };
         for offset in offsets(per_side) {
             let mut next = template.clone();
-            next.place(orbit, offset, boarding);
+            if runway {
+                next.place_runway()?;
+            } else {
+                next.place(orbit, offset, boarding);
+            }
             if orbit.is_none() && next.blocked_by_building() {
                 continue;
             }
@@ -191,12 +258,33 @@ impl Flight {
         orbit: Option<Body>,
         boarding: bool,
     ) -> Result<usize, &'static str> {
-        let next = self.launch_site(craft, orbit, boarding, false)?;
+        let next = self.launch_site(craft, orbit, boarding, false, false)?;
+        Ok(self.append_vehicle(next))
+    }
+
+    pub(crate) fn launch_runway(
+        &mut self,
+        craft: &Craft,
+        replace: bool,
+    ) -> Result<usize, &'static str> {
+        if replace && !self.companions.is_empty() {
+            return Err("Other craft still present");
+        }
+        let next = self.launch_site(craft, None, false, replace, true)?;
+        if replace {
+            self.replace_vehicle(next);
+            Ok(0)
+        } else {
+            Ok(self.append_vehicle(next))
+        }
+    }
+
+    fn append_vehicle(&mut self, next: Self) -> usize {
         let slot = 1 + self.companions.len();
         self.insert_ship_slot(slot);
         self.companions.push(next);
         self.gather_releases();
-        Ok(slot)
+        slot
     }
 
     /// Only the primary owns the shared solver, impact cursor and releases.
@@ -280,11 +368,15 @@ impl Flight {
         if !self.companions.is_empty() {
             return Err("Other craft still present");
         }
-        let mut next = self.launch_site(craft, orbit, boarding, true)?;
+        let next = self.launch_site(craft, orbit, boarding, true, false)?;
+        self.replace_vehicle(next);
+        Ok(())
+    }
+
+    fn replace_vehicle(&mut self, mut next: Self) {
         self.remap_bodies(|id| (id != 0).then_some(id));
         self.debris.append(&mut next.debris);
         self.exchange_primary(&mut next);
-        Ok(())
     }
 
     /// Indices are relative to debris(), not to the shared collision list.

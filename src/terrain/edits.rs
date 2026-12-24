@@ -89,6 +89,7 @@ struct Journal {
     slope: [f64; Body::ALL.len()],
     apron: Vec<u16>,
     deck_removed: bool,
+    runway_removed: bool,
 }
 
 impl Journal {
@@ -116,6 +117,12 @@ impl Journal {
             if site < APRON + cut.radius + SHORE {
                 self.apron.push(self.cuts.len() as u16);
                 self.deck_removed |= site < cut.radius + 5.;
+                use crate::facilities::{RUNWAY_HALF_LENGTH, RUNWAY_HALF_WIDTH, RUNWAY_Z};
+                let dx = (cut.center.x.abs() - f64::from(RUNWAY_HALF_LENGTH)).max(0.);
+                let dz = ((cut.center.z - f64::from(RUNWAY_Z)).abs()
+                    - f64::from(RUNWAY_HALF_WIDTH))
+                .max(0.);
+                self.runway_removed |= dx.hypot(dz) <= cut.radius;
             }
         }
         self.cuts.push(cut);
@@ -289,6 +296,12 @@ impl Terrain {
         self.0.as_ref().is_some_and(|j| !j.apron.is_empty())
     }
 
+    /// A cut into the strip closes it and removes its paint; the actual
+    /// terrain underneath still supports a crossing or returning aircraft.
+    pub fn has_runway(&self) -> bool {
+        self.0.as_ref().is_none_or(|j| !j.runway_removed)
+    }
+
     pub fn has_launch_deck(&self) -> bool {
         self.0.as_ref().is_none_or(|j| !j.deck_removed)
     }
@@ -377,6 +390,25 @@ impl Terrain {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn survey_runway_and_launch_deck_close_independently() {
+        let mut terrain = Terrain::default();
+        terrain.excavate(Body::Vale, Vec3::Y, 3., 0.4).unwrap();
+        assert!(!terrain.has_launch_deck() && terrain.has_runway());
+        let mut strip = Terrain::default();
+        strip
+            .excavate(
+                Body::Vale,
+                Vec3::new(-100., Body::Vale.radius(), 65.),
+                4.,
+                0.5,
+            )
+            .unwrap();
+        assert!(strip.has_launch_deck() && !strip.has_runway());
+        let restored = Terrain::decode(&strip.encode()).unwrap();
+        assert!(restored.has_launch_deck() && !restored.has_runway());
+    }
 
     #[test]
     fn excavations_round_trip_only_on_their_own_solid_world() {

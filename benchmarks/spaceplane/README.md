@@ -1,0 +1,120 @@
+# Civilian flight, assembly and runway diagnostic
+
+Run from the repository root with the normal desktop dependencies and **stock assets**.
+No downloaded craft, game save, network or hardware counters are needed.
+
+```sh
+cargo build --release --frozen --bin astral-explorers
+python3 benchmarks/spaceplane/profile.py target/profile-1 --vulkan target/release/astral-explorers
+# CPU-only, including on macOS/Windows:
+python3 benchmarks/spaceplane/profile.py target/profile-cpu
+```
+
+Use a fresh output directory. The driver runs three fresh release test processes. In each
+case the first 30 frames/ticks are excluded and the next 360 are retained individually.
+See `samples.csv.gz` for the raw thread-CPU and monotonic-wall nanoseconds;
+`end-states.csv` verifies the trajectory repeats across processes. CPU measures:
+
+* **Bay:** draw the stock craft in the unchanged editor (separately, with its cached wind
+  chart open), through the actual Rust callback, glyph expansion and frame packet.
+  Uses the test font advances and a fixed 1440×900 logical viewport; excludes font
+  rasterization and GPU submission. It does not measure the cost of editing a wing
+  or recomputing the polar.
+* **Ascent:** use the stock launch, Stage command and 390 actual 60 Hz control ticks.
+  Time the authoritative tick, publication of the complete run, and the frame packet
+  separately. The presentation sees the published boundary and cannot step it again.
+* **Ground:** apply forward pedal to the stock solo rover on the step course for 390
+  ticks. This is contact plus suspension and steering; it is not aircraft wheel physics.
+
+For Vulkan, create one 1440×900 4×MSAA stock capture per scenario (bay, flight at
+1 s, paired rover at 8.6 s). Each fresh replay process first warms up twice and then
+times eight **identical** frames including readback. The driver reorders scenes between
+blocks and checks capture/replay PNG equality; the native backend compares all
+readbacks byte for byte. With `ASTRAL_EXPLORERS_VERIFY_REPLAY=N` and
+`ASTRAL_EXPLORERS_REPLAY_TIMINGS=1`, stderr rows are
+`replay_ns,i,through_submit_ns,fence_wait_ns,verified_total_ns`.
+All three are **host wall** intervals. Total includes map, byte comparison and unmap,
+excludes device/setup/PNG. Replay forces sky generation per outdoor frame. The live
+window can reuse sky and overlap CPU with GPU. Fence wait includes driver scheduling
+and completion; it is not a GPU timestamp or a live FPS result.
+
+Always identify the backend and actual GPU/device. Pin the same KFR, resolution,
+device/driver, MSAA, build profile and thread settings before comparing renderer
+versions. Consult [T00/T08 validation](../../design/validation.md) for performance
+decision thresholds. These small runs locate expensive work, not reliable p99
+regressions or a hardware qualification.
+
+## Whole-mission and mixed CPU samples (baseline)
+
+At baseline `6a1f56c` on Linux x86-64 (AMD EPYC 9V74 VM, Rust 1.95 release),
+three GNU gprofng samples of the production `--mission` run ended at T+21488.4 s,
+Lune, 48.0% fuel, 1.50 m/s touchdown. Intercraft `Workspace::propagate` accounted
+for 62/67/70% inclusive; loaded active flight 39/33/41%, debris stepping
+27/27/25%. These shares are nested. The runs had only 100/86/92 sample hits;
+interpret them as leads, not estimates of an achievable speedup.
+
+Separate sampling of all six CPU scopes in the release diagnostic
+(1,147 sample hits) attributed 89.5% inclusive to `landscape::Observer::visit`:
+47.9% self in `Observer::lod`, 32.0% self in `visit`, 3.1% inclusive in new
+`Patch::generate`. That covers per-vertex LOD/morph and terrain emission as well
+as traversal, not just how many quadtree nodes were reached. Start by measuring
+how often consecutive frames recompute LOD and re-emit unchanged data; reducing
+terrain quality is not an equivalent-work optimization.
+
+Reproduce the two sampling targets separately. Use the release test executable
+path Cargo prints for your build, and fresh experiment directories:
+```sh
+gprofng collect app -p 1 -o mission.er target/release/astral-explorers --mission
+cargo test --no-run --release --frozen --bin astral-explorers
+gprofng collect app -p 1 -o combined.er <release-test-executable> civilian_workloads --ignored
+gprofng display text -metrics i.%totalcpu:e.%totalcpu:name -sort i.%totalcpu -limit 50 -functions combined.er
+```
+
+### Measured distributions
+
+[Raw baseline series](baseline.csv.gz), three fresh release processes, 360
+post-warmup samples per CPU row per process. Production-render callbacks use
+fixed inputs; this was a shared VM, not a physical display or dedicated lab host.
+
+| Thread CPU (ms) | p50 | p95 | p99 |
+|---|---:|---:|---:|
+| Flight packet (early ascent) | 11.270 | 13.566 | 31.571 |
+| Authoritative ascent tick | 0.067 | 0.143 | 0.249 |
+| Publish ascent snapshot | 0.009 | 0.012 | 0.039 |
+| Stock assembly packet | 0.097 | 0.147 | 0.272 |
+| Cached wind preview packet | 0.023 | 0.039 | 0.077 |
+| Solo rover step-course tick | 0.142 | 0.496 | 1.404 |
+
+In all three processes the stock vehicle reached 195.065 m at 6.5 s with
+94.7800% fuel; the rover traveled 40.481 m. The portable CPU report doesn't
+include any compiler time, graphics driver time or device work.
+
+The only Vulkan device here was Mesa **llvmpipe** 25.0.7 (LLVM 19.1.7, CPU device).
+For 24 verified post-warmup serial 4× readbacks per scene the median total was
+197 ms (bay), 957 ms (1 s stock ascent), and 738 ms (paired track). Median host
+time through submit was 0.41/2.79/1.99 ms; fence waits were 194/955/735 ms.
+The corresponding verified totals at p95 were 267/1648/1268 ms, drawn from only
+24 samples each. These figures isolate this software-rendered readback workload;
+they do not estimate a discrete GPU frame rate.
+
+## Combined Survey Plane acceptance
+
+```sh
+cargo test --frozen --bin astral-explorers survey_plane_ -- --nocapture
+cargo run --release --frozen -- --capture target/survey-hangar.png hangar
+cargo run --release --frozen -- --capture target/survey-runway.png recording benchmarks/spaceplane/short-hop.kmr --tick 0
+cargo run --release --frozen -- --capture target/survey-hop.png recording benchmarks/spaceplane/short-hop.kmr --tick 462
+```
+
+Two independent traces open the center's **H** hangar, press **Enter** for the
+runway, apply **Z** throttle, and rotate after 62 m/s with ordinary pitch keys.
+They never write a velocity, position, angle or contact. The linked mirror wing
+pair survives the design round trip. The departure trace clears 1 m after 268 m
+of travel, then stays above it for 120 consecutive ticks, climbing to 12.96 m at
+84.19 m/s; cutting throttle stops fuel consumption. The separate short hop reaches
+2.34 m clearance, descends back to the strip at T+9.100 s (tangent-frame X=156.03,
+Z=64.56 m; centerline Z=65 m; horizontal speed 63.85 m/s), then rolls beyond the
+pavement and stops on terrain at T+25.017 s. All twelve parts are present and
+undamaged, fuel fraction 0.98007. This is not a full circuit or a stop wholly
+within the 480 m strip. The replay file provides the same short hop via the
+public capture command without touching the player's world.

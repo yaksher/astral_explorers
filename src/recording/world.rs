@@ -30,6 +30,10 @@ pub enum Edit {
         orbit: Option<Body>,
         boarding: bool,
     },
+    Runway {
+        name: String,
+        craft: Box<Craft>,
+    },
     Pilot(usize),
     Delete(usize),
     DeleteDebris(usize),
@@ -129,15 +133,17 @@ impl Edit {
                 out.push(FIRST_EDIT);
                 bytes(out, s.as_bytes());
             }
-            Self::Launch {
-                name: s,
-                craft,
-                orbit,
-                boarding,
-            } => {
+            Self::Launch { name: s, craft, .. } | Self::Runway { name: s, craft } => {
+                let (site, boarding) = match self {
+                    Self::Launch {
+                        orbit, boarding, ..
+                    } => (orbit.map_or(u8::MAX, |b| b as u8), *boarding),
+                    Self::Runway { .. } => (254, false),
+                    _ => unreachable!(),
+                };
                 name(s)?;
                 let design = craft.encode();
-                if design.len() > MAX_DESIGN || orbit.is_some() && *boarding {
+                if design.len() > MAX_DESIGN || site != u8::MAX && boarding {
                     return Err(Error::Design);
                 }
                 out.push(28);
@@ -146,10 +152,7 @@ impl Edit {
                 let (model, stamp) = model_and_catalogue(craft, &Start::Pad);
                 out.extend(model.to_le_bytes());
                 out.extend(stamp.to_le_bytes());
-                out.extend([
-                    orbit.map_or(u8::MAX, |body| body as u8),
-                    u8::from(*boarding),
-                ]);
+                out.extend([site, u8::from(boarding)]);
             }
             Self::Pilot(i) => index(out, 29, *i)?,
             Self::Delete(i) => index(out, 30, *i)?,
@@ -176,11 +179,15 @@ impl Edit {
                 if (r.count()?, r.count()?) != model_and_catalogue(&craft, &Start::Pad) {
                     return Err(Error::Model);
                 }
-                let orbit = match r.byte()? {
+                let site = r.byte()?;
+                let boarding = r.flag()?;
+                if site == 254 && !boarding {
+                    return Ok(Self::Runway { name, craft });
+                }
+                let orbit = match site {
                     u8::MAX => None,
                     id => Some(Body::from_id(id).ok_or(Error::Design)?),
                 };
-                let boarding = r.flag()?;
                 if orbit.is_some() && boarding {
                     return Err(Error::Design);
                 }
@@ -217,20 +224,29 @@ impl Edit {
         let sim = &mut run.sim;
         match self {
             Self::Name(_) => unreachable!(),
-            Self::Launch {
-                name,
-                craft,
-                orbit,
-                boarding,
-            } => {
-                let slot = if vessels.is_empty() {
-                    sim.replace_last_ship(&craft, orbit, boarding)?;
-                    0
-                } else {
-                    let slot = sim.add_vehicle(&craft, orbit, boarding)?;
-                    sim.focus_ship(slot)?;
-                    slot
+            launch @ (Self::Runway { .. } | Self::Launch { .. }) => {
+                let replace = vessels.is_empty();
+                let (name, slot) = match launch {
+                    Self::Runway { name, craft } => (name, sim.launch_runway(&craft, replace)?),
+                    Self::Launch {
+                        name,
+                        craft,
+                        orbit,
+                        boarding,
+                    } => {
+                        let slot = if replace {
+                            sim.replace_last_ship(&craft, orbit, boarding)?;
+                            0
+                        } else {
+                            sim.add_vehicle(&craft, orbit, boarding)?
+                        };
+                        (name, slot)
+                    }
+                    _ => unreachable!(),
                 };
+                if !replace {
+                    sim.focus_ship(slot)?;
+                }
                 vessels.push(Vessel {
                     name,
                     launched: sim.time,
@@ -327,6 +343,43 @@ mod tests {
         assert_eq!(signature(s), signature(&copy));
         assert_eq!(s.run.sim.debris().len(), copy.run.sim.debris().len());
         copy
+    }
+
+    #[test]
+    fn survey_runway_start_and_fleet_edit_replay_a_rotating_rolling_aircraft() {
+        let craft = Craft::decode(include_str!("../../examples/survey-plane.craft")).unwrap();
+        let mut s = Session::new(craft.clone(), Start::Runway).unwrap();
+        let sim = &s.run.sim;
+        assert_eq!(sim.throttle, 0.);
+        assert!(sim.direction().dot(crate::flight::Vec3::X) > 0.999);
+        assert!(sim.altitude() < 0.005 && sim.surface_velocity().len() < 1e-6);
+        let fuel = sim.propellants(1).unwrap()[0] + sim.propellants(2).unwrap()[0];
+        s.command(Command::Throttle(1.));
+        for _ in 0..120 {
+            s.tick();
+        }
+        let sim = &s.run.sim;
+        assert!(
+            sim.horizontal_speed() > 8.,
+            "speed={} at={} status={:?}",
+            sim.horizontal_speed(),
+            sim.time,
+            sim.status
+        );
+        assert_eq!(sim.impact_damage().iter().copied().max(), Some(0));
+        assert!(sim.propellants(1).unwrap()[0] + sim.propellants(2).unwrap()[0] < fuel);
+        assert_eq!(sim.propellants(1).unwrap()[1], 0.);
+        assert_eq!(sim.propellants(2).unwrap()[1], 0.);
+        reload(&s);
+        let mut world = Session::new(Craft::default(), Start::Pad).unwrap();
+        world.command(Command::Suspend(true));
+        let launch = || Edit::Runway {
+            name: "Survey Plane".into(),
+            craft: Box::new(craft.clone()),
+        };
+        world.edit(launch()).unwrap();
+        assert!(world.edit(launch()).is_err(), "occupied runway");
+        reload(&world);
     }
 
     #[test]

@@ -83,6 +83,19 @@ impl Game {
         rows
     }
 
+    // Keep the two workbenches (including uncommitted edits and undo history)
+    // independent. Both use the same named-design library for explicit transfers.
+    pub(super) fn open_bench(&mut self, horizontal: bool) {
+        if self.editor.is_hangar() != horizontal {
+            let other = self
+                .other_bench
+                .get_or_insert_with(|| Box::new(Editor::plane_bench()));
+            std::mem::swap(&mut self.editor, other.as_mut());
+            self.editor.connected = self.lan.is_some();
+        }
+        self.screen = Screen::Bay;
+    }
+
     pub(super) fn home(&mut self) {
         self.center.home();
         self.screen = Screen::Center;
@@ -182,9 +195,12 @@ impl Game {
                 .map(|s| (&s.run().sim, s.vessels().len()))
         };
         let pilot = self.lan.as_ref().and_then(|m| m.brief()).map(|b| b.pilot);
-        let action = self
-            .center
-            .draw(g, self.editor.design_name(), &rows, pilot, world);
+        let pad = if self.editor.is_hangar() {
+            self.other_bench.as_deref().unwrap_or(&self.editor)
+        } else {
+            &self.editor
+        };
+        let action = self.center.draw(g, pad.design_name(), &rows, pilot, world);
         g.f.scene[18] = self.clouds as u8 as f32;
         if let Some(action) = action
             && let Err(why) = self.choose(action)
@@ -195,8 +211,15 @@ impl Game {
 
     fn choose(&mut self, action: Choice) -> Result<(), &'static str> {
         match action {
-            Choice::Bay => self.screen = Screen::Bay,
-            Choice::Launch => self.launch(),
+            Choice::Bay => self.open_bench(false),
+            Choice::Hangar => self.open_bench(true),
+            Choice::Launch => {
+                if self.editor.is_hangar() {
+                    self.open_bench(false);
+                    self.screen = Screen::Center;
+                }
+                self.launch()
+            }
             Choice::Leave => {
                 self.lan = None;
                 self.home()
@@ -223,5 +246,78 @@ impl Game {
             })?,
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod hangar_tests {
+    use super::*;
+    use crate::platform::test_input;
+
+    #[test]
+    fn campus_h_and_v_keep_independent_workbenches() {
+        let mut game = Game::default();
+        game.editor.load_jets();
+        let rocket = game.editor.craft.encode();
+        let open = |key: u8, g: &mut Game| {
+            g.home();
+            let mut input = test_input();
+            input.hits[usize::from(key)] = 1;
+            g.render(&input, &mut Frame::default());
+            assert!(matches!(g.screen, Screen::Bay));
+        };
+        open(b'H', &mut game);
+        assert!(game.editor.is_hangar());
+        game.editor.replace(astral_explorers::craft::Craft::empty());
+        open(b'V', &mut game);
+        assert!(!game.editor.is_hangar());
+        assert_eq!(game.editor.craft.encode(), rocket);
+        open(b'H', &mut game);
+        assert!(game.editor.craft.is_empty());
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn hangar_enter_and_runway_button_roll_out_in_new_and_parked_worlds() {
+    use crate::platform::{measure, test_input};
+    for parked in [false, true] {
+        let mut game = Game::default();
+        if parked {
+            game.launch();
+            game.mission().capture_menu(true);
+            game.return_to_center();
+        }
+        game.home();
+        let key = |k| {
+            let mut i = test_input();
+            i.hits[k] = 1;
+            i
+        };
+        let mut frame = Frame::default();
+        game.render(&key(b'H' as usize), &mut frame);
+        assert!(game.editor.is_hangar());
+        assert_eq!(game.editor.design_name(), "Survey Plane");
+        game.render(&test_input(), &mut frame);
+        let b = frame.texts[..frame.active_labels]
+            .iter()
+            .find(|t| t.text == "RUNWAY")
+            .unwrap();
+        let input = if parked {
+            key(13)
+        } else {
+            Input {
+                mx: b.x + 0.5 * measure(&b.text, b.size, b.font),
+                my: b.y + 0.5 * b.size,
+                pressed: true,
+                ..test_input()
+            }
+        };
+        game.render(&input, &mut frame);
+        let ship = &game.mission().run.sim;
+        assert_eq!(ship.ships().count(), if parked { 2 } else { 1 });
+        assert_eq!(ship.throttle, 0.);
+        assert!(ship.direction().dot(ship.east()) > 0.999);
+        assert!(ship.direction().dot(ship.up()).abs() < 0.001);
     }
 }

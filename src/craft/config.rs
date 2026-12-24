@@ -67,6 +67,7 @@ impl Config {
         let s = part.spec();
         self.fuel <= 100
             && self.oxidizer <= 100
+            && (!s.liquid_only || self.oxidizer == 100)
             && self.limit <= 100
             && (-10..=10).contains(&self.priority)
             && (!self.crossfeed || part.rail() || part.separator())
@@ -83,6 +84,8 @@ impl Config {
         let fuel = capacity * f64::from(self.fuel) / 100.;
         if self.solid {
             [0., 0., fuel]
+        } else if part.spec().liquid_only {
+            [fuel, 0., 0.]
         } else {
             [
                 fuel * MIX[0],

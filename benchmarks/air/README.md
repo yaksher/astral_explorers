@@ -66,3 +66,42 @@ The coast formerly deviated by 20.27 K. Its measured maxima with the new slope a
 The body uses projected face and side loads. The axial seams, partial shoulder centroids and short lateral wakes approximate shielding. There is no arbitrary closed fairing, recirculation, wing interaction solver or compressible flow field. The pressure rise near Mach 1 and the Mach dependence of fin lift and stall are gameplay curves. Values above Mach 5 hold the final coefficients. The comparison establishes symmetry, force locations and the sign of the low-angle response for this configuration. Other centers of mass, fin layouts and control limits need their own checks.
 
 Each part has a single temperature. Radiation uses a fixed equilibrium and the baked exposed area, with no mutual view factors, eclipse model, ablation, phase change or internal gradients. Conduction follows surviving links. Moving wakes alter the drag heat source. Small deformations leave the radiating area unchanged. Flight holds incident power and fuel mass fixed during each accepted thermal interval. Damage integrates a linear temperature history within that interval. These checks measure numerical convergence and internal energy balance. Absolute temperatures, stall and survival against real entry data remain unvalidated.
+
+## Survey wing panels
+
+Open the Survey plane in the bay's wind tunnel, or run:
+
+```sh
+cargo test --locked --no-default-features --lib t07_survey -- --nocapture
+cargo run --release --locked --no-default-features --example wind_tunnel -- examples/survey-plane.craft > survey.csv
+```
+
+The horizontal wing pair is in the **90° roll** incidence plane; the 0° plane primarily loads the dorsal tail. The CSV includes both. The mounts' small body drag is retained; the new panel load is additional. Dynamic pressure uses the local chord-normal airspeed. Two span stations see the velocity at their own quarter-chord pressure points, including body spin. Without spin both stations have the same velocity, so one midpoint evaluation gives the same force and couple. Moving surfaces mix the commanded assembly torque against the real moment arm of each panel. A failed thermal servo returns to neutral; the passive surface still produces loads.
+
+For the Survey wing pair, the nominal exposed span is 10 m and planform 20 m² (aspect ratio 5). The low-speed trim model uses lifting-line slope `2π/(1+2/(e·AR))`, with authored `e=0.8`. It predicts 0.0731 lift coefficient per degree. The independent [NASA Glenn induced-drag relationship](https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/induced-drag-coefficient/) gives `CDi=CL²/(4π)` for this pair; the regression measures the force in the flow axes, subtracts the unchanged mount load, then checks this relationship. The [lift equation](https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/lift-equation/) sets the force scale. These are analytic references, not matched wind-tunnel data. Separation beyond about 16° at low Mach, the transonic pressure curve, the reverse-flow behavior and the control throw are **game choices**, not measured performance. This model has no hysteresis, mutual wing wakes or geometry-dependent aeroelastic stall.
+
+### Matched CPU cost
+
+Compare the part-catalogue-only parent (`a5da35c`: the **same craft**, but panel fittings have only their ordinary mount drag) with the full panel solver (`1ccca74`). Copy `examples/panel_perf.rs` unchanged into that parent. In each checkout build with `cargo build --release --locked --no-default-features --example panel_perf`; from the newer checkout run:
+
+```sh
+python3 benchmarks/air/compare_panels.py /path/to/before/panel_perf /path/to/after/panel_perf
+```
+
+Equivalent 1,024-sample cycles cover four Mach numbers, three incidence planes, three control commands and angles spanning stall. Each process runs 22 × 16 cycles, including one warm batch; 360,448 evaluations per process. Four paired runs per craft alternate order on one CPU (Linux x86-64, virtualized AMD EPYC 9V74, Rust 1.95.0, release ThinLTO). Process CPU times include startup, baking and all samples. The [raw pairs](panel-cpu.csv) also include wall-clock batch medians and a per-batch force/moment sum. The shared host's wall times varied markedly with scheduling.
+
+| Fixed craft | Before, µs/evaluation | After, µs/evaluation |
+|---|---:|---:|
+| Stock Kestrel, no panels | 1.323 | 1.277 |
+| Stock Survey, five panels | 0.828 | 1.089 |
+| 64-part synthetic rig, 56 panels | 2.404 | 6.086 |
+
+Medians of the four process CPU results. Survey's added wing and control forces cost about **0.26 µs** per frozen sample. The extreme panel-heavy case costs **3.68 µs** more. Kestrel's sums agree; variation is too high to claim a speedup or rule out a small slowdown. The workload includes per-member forces, cold-skin heat, mass properties and wind-tunnel bookkeeping. It excludes rendering, spinning airframes, crash dynamics and frame scheduling. These numbers are not frame times or a proof of a p99 bound.
+
+### Uniform-flow fast path against the same panel physics
+
+The previous baseline had **no panel physics**. To isolate the optimization without changing the model, apply [always-two.patch](always-two.patch) in a disposable checkout of `eb65034`, build both examples, then compare that reference against the unmodified version with `compare_panels.py BEFORE AFTER 8`. The patch simply evaluates both Gaussian stations even at zero spin.
+
+For all 756 Survey rows in the wind-tunnel export, stall flags matched. From the printed decimals, force and moment components differed by at most 1.01×10⁻⁸ N or N·m; absorbed heat differed by at most 3.0×10⁻⁸ W. At the part level the independent regression spins the assembly about the panel span through its pressure center; the two sites still have identical velocities, but enter the two-station solver. This checks net and per-member wrenches, heat and stall for four Mach numbers, ten incidences and three commands with rounding tolerance. Only zero-spin uniform flow uses the midpoint path; arbitrary spin still evaluates both sites.
+
+[Eight interleaved equal-physics pairs](panel-uniform-cpu.csv), same workload and hardware: Survey went from 1.425 to 1.135 µs/evaluation, with a median paired CPU reduction of 20.8% (range 10.8–27.8%). The 56-panel rig went from 9.686 to 6.173 µs/evaluation, 36.1% less CPU (range 33.9–39.6%). All eight pairs favored the midpoint on each panel-bearing craft. The no-panel control varied in both directions. These are wind-tunnel CPU results, not live-spin or frame-rate improvements.

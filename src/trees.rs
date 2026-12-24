@@ -23,8 +23,20 @@ fn ramp(lo: f64, hi: f64, x: f64) -> f64 {
 // Reserve the apron, proving ground and both access roads plus clearance
 // for the crowns. The opposite side of Vale has the same XZ coordinates.
 fn developed(p: Vec3) -> bool {
+    use astral_explorers::facilities::{
+        PLANE_HANGAR, PLANE_ROOF, RUNWAY_HALF_LENGTH, RUNWAY_HALF_WIDTH, RUNWAY_Z,
+    };
+    // Clear the crown as well as the root, for all render resolutions.
+    let margin = 7.;
+    let runway = p.x.abs() < f64::from(RUNWAY_HALF_LENGTH) + margin
+        && (p.z - f64::from(RUNWAY_Z)).abs() < f64::from(RUNWAY_HALF_WIDTH) + margin;
+    let hangar = (p.x - f64::from(PLANE_HANGAR[0])).abs()
+        < f64::from(PLANE_ROOF.1[0]) * 0.5 + margin
+        && (p.z - f64::from(PLANE_HANGAR[2])).abs() < f64::from(PLANE_ROOF.1[2]) * 0.5 + margin;
     p.y > 0.
-        && (p.x * p.x + p.z * p.z < 42. * 42.
+        && (runway
+            || hangar
+            || p.x * p.x + p.z * p.z < 42. * 42.
             || (p.x - 15.).abs() < 46. && p.z.abs() < 22.
             || p.x.abs() < 9. && (-58. ..260.).contains(&p.z)
             || (p.z + 56.).abs() < 35. && p.x.abs() < 132.
@@ -202,6 +214,9 @@ mod tests {
             (-85., -56.),
             (85., -56.),
             (240., 0.),
+            (-225., 65.),
+            (240., 77.),
+            (-115., 30.),
         ] {
             assert_eq!(cover(Vec3::new(x, Body::Vale.radius(), z), 0.4, 1.), 0.);
         }

@@ -146,6 +146,8 @@ impl Site {
     fn available(&self, tank: &[f64; 3], circuit: &Circuit) -> f64 {
         if self.solid {
             tank[2]
+        } else if self.spec.airbreathing {
+            circuit.pools[0].total
         } else {
             circuit.usable()
         }
@@ -227,7 +229,10 @@ impl Pool {
 #[derive(Clone, Copy, Default)]
 struct Circuit {
     pools: [Pool; 2],
-    demand: f64,
+    jet_flow: f64,
+    rocket_flow: f64,
+    jet: bool,
+    rocket: bool,
 }
 impl Circuit {
     fn usable(self) -> f64 {
@@ -700,17 +705,20 @@ impl Routing {
     /// A circuit can deliver its full rate until an exact tank boundary.
     pub(crate) fn reaction_sites(&self, row: usize, mut visit: impl FnMut(usize, bool, f64, f64)) {
         let supplies = Self::supply(self.connected(row).map(|(i, p)| (i, p, &self.tanks[i])));
-        for (slot, (_, site)) in self.connected(row).enumerate() {
+        for (slot, (id, site)) in self.connected(row).enumerate() {
             if !site.role.reaction() {
                 continue;
             }
             let max = site.limit(row);
-            if max > 0. && supplies[site.network].usable() > EMPTY {
+            if max > 0.
+                && site.available(&self.tanks[id], &supplies[site.network]) > EMPTY
+                && site.spec.intake_fraction(self.pressure_atm) > 0.
+            {
                 let isp = site.spec.isp_at_pressure(self.pressure_atm);
                 visit(
                     slot,
                     site.role.main(),
-                    max * (isp / site.spec.isp),
+                    max * site.spec.intake_fraction(self.pressure_atm) * (isp / site.spec.isp),
                     (isp * G0).recip(),
                 );
             }
@@ -758,6 +766,29 @@ impl Routing {
             }
             // Throttle sets mass flow. Back pressure changes the force
             // per kilogram, never the duration of a tank or solid charge.
+            if !p.solid {
+                // Count the union once, also when one flight recipe joins a
+                // circuit already using the other. Vacuum leaves LF aboard.
+                if p.spec.airbreathing && !circuit.jet {
+                    burn.usable += if circuit.rocket {
+                        (available - circuit.usable() * MIX[0]).max(0.)
+                    } else {
+                        available
+                    };
+                    circuit.jet = true;
+                } else if !p.spec.airbreathing && !circuit.rocket {
+                    burn.usable += if circuit.jet {
+                        available * MIX[1]
+                    } else {
+                        available
+                    };
+                    circuit.rocket = true;
+                }
+            }
+            let vacuum = vacuum * p.spec.intake_fraction(atm);
+            if vacuum == 0. {
+                continue;
+            }
             let rate = vacuum / (p.spec.isp * G0);
             let force = vacuum * (p.spec.isp_at_pressure(atm) / p.spec.isp);
             if p.solid {
@@ -765,10 +796,11 @@ impl Routing {
                 burn.duration = burn.duration.min(available / rate);
                 burn.usable += available;
             } else {
-                if circuit.demand == 0. {
-                    burn.usable += available;
+                if p.spec.airbreathing {
+                    circuit.jet_flow += rate;
+                } else {
+                    circuit.rocket_flow += rate;
                 }
-                circuit.demand += rate;
             }
             burn.outputs[i] = force;
             burn.thrust += force;
@@ -780,12 +812,13 @@ impl Routing {
         }
         for (id, p, tank) in connected {
             let circuit = &circuits[p.network];
-            if !p.open() || circuit.demand == 0. {
+            if !p.open() {
                 continue;
             }
             for (k, pool) in circuit.pools.iter().enumerate() {
-                if pool.rank == Some(p.rank) && tank[k] > EMPTY {
-                    let rate = circuit.demand * MIX[k];
+                let rate =
+                    circuit.rocket_flow * MIX[k] + if k == 0 { circuit.jet_flow } else { 0. };
+                if rate > 0. && pool.rank == Some(p.rank) && tank[k] > EMPTY {
                     burn.rates[id][k] = rate * (tank[k] / pool.amount);
                     burn.duration = burn.duration.min(pool.amount / rate);
                 }
@@ -805,7 +838,7 @@ impl Routing {
                     self.connected(row)
                         .map(|(i, part)| (i, part, &self.tanks[i])),
                 );
-                circuits[p.network].usable() > EMPTY
+                p.available(&amounts, &circuits[p.network]) > EMPTY
             };
         PartSupply {
             mass: p.dry + amounts.iter().sum::<f64>(),
@@ -963,6 +996,77 @@ mod tests {
         f.set_throttle(1.);
         close(f.delta_v(), c.check().dv);
         f
+    }
+
+    #[test]
+    fn atmospheric_motor_spends_only_shared_liquid_fuel_and_stops_in_vacuum() {
+        use crate::craft::stock::{Fuselage, Turbofan};
+        for tank in [Tank, Fuselage] {
+            let mut craft = stack(&[Capsule, tank, Turbofan]);
+            if tank == Tank {
+                craft
+                    .set_config(
+                        1,
+                        Config {
+                            oxidizer: 0,
+                            ..Config::default()
+                        },
+                    )
+                    .unwrap();
+            }
+            let r = craft.check().at_pressure(1.);
+            let mut routing = r.routing;
+            let before = routing.tanks[1];
+            let burn = routing.pulse(0, 1.);
+            close(burn.thrust, Turbofan.spec().thrust);
+            routing.consume(&burn, 0.25);
+            close(before[0] - routing.tanks[1][0], burn.flow * 0.25);
+            assert_eq!(before[1..], routing.tanks[1][1..]);
+            routing.pressure_atm = 0.;
+            let cold = routing.pulse(0, 1.);
+            assert_eq!((cold.thrust, cold.flow), (0., 0.));
+        }
+        let rockets = stack(&[Capsule, Fuselage, Engine]).check().at_pressure(1.);
+        assert_eq!(rockets.routing.pulse(0, 1.).thrust, 0.);
+    }
+
+    #[test]
+    fn turbofan_and_rocket_share_a_liquid_pool_but_only_rocket_draws_oxidizer() {
+        let mut craft = Craft::decode("KSP7 0 AaBaja 1,90,0,1,0,0,Ga").unwrap();
+        craft
+            .set_config(
+                1,
+                Config {
+                    oxidizer: 0,
+                    ..Config::default()
+                },
+            )
+            .unwrap();
+        // Two active recipes, with all LF in the T-22 and all oxidizer in the booster.
+        craft
+            .set_config(
+                3,
+                Config {
+                    fuel: 0,
+                    solid: false,
+                    ..Config::default()
+                },
+            )
+            .unwrap();
+        let report = craft.check().at_pressure(1.);
+        let mut routing = report.routing;
+        let p = routing.pulse(0, 1.);
+        let jr = Part::Turbofan.spec().thrust / (Part::Turbofan.spec().isp * G0);
+        let rr = Booster.spec().thrust / (Booster.spec().isp * G0);
+        close(p.flow, jr + rr);
+        close(p.rates[1][0], jr + rr * MIX[0]);
+        close(p.rates[3][1], rr * MIX[1]);
+        close(p.usable, routing.tanks[1][0] / MIX[0]);
+        routing.consume(&p, p.duration);
+        assert_eq!(routing.tanks[1], [0.; 3]);
+        assert!(routing.tanks[3][1] > 0.);
+        let dry = routing.pulse(0, 1.);
+        assert_eq!((dry.thrust, dry.flow), (0., 0.));
     }
 
     #[test]

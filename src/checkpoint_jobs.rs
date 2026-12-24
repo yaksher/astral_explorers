@@ -43,7 +43,7 @@ impl Notice {
 }
 
 pub(crate) struct Files<T> {
-    family: &'static str,
+    family: String,
     progress: Option<Arc<AtomicU32>>,
     pub dir: Option<PathBuf>,
     pending: Option<Receiver<io::Result<T>>>,
@@ -51,8 +51,9 @@ pub(crate) struct Files<T> {
 }
 
 impl<T: Send + 'static> Files<T> {
-    pub fn new(family: &'static str) -> Self {
-        let dir = crate::platform::data_dir().map(|p| p.join(family));
+    pub fn new(family: impl Into<String>) -> Self {
+        let family = family.into();
+        let dir = crate::platform::data_dir().map(|p| p.join(&family));
         Self {
             dir,
             family,

@@ -46,6 +46,7 @@ impl Field {
             Profile::Booster if part.spec().fuel == 0. => &[Limit],
             Profile::Booster if config.solid => &[Fuel, Limit],
             Profile::Booster => &[Fuel, Oxidizer, Priority, Limit],
+            Profile::Tank { .. } if part.spec().liquid_only => &[Fuel, Priority],
             Profile::Tank { .. } => &[Fuel, Oxidizer, Priority],
             Profile::Engine { .. } | Profile::Jet => &[Limit],
             _ => &[],

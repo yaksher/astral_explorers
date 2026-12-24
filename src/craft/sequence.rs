@@ -151,6 +151,7 @@ impl Craft {
         let size = if original.copies >= 4 { 2 } else { 1 };
         let groups = original.copies / size;
         next.rings[b].copies = size;
+        next.rings[b].mirror = false;
         next.inherit_copies();
         for (ring, old) in next.rings.iter_mut().zip(&source.rings) {
             if ring.copies != old.copies {
@@ -167,11 +168,23 @@ impl Craft {
             let start = next.rings.len();
             let mut group = source.rings[b].clone();
             group.copies = size;
-            group.degrees =
-                (group.degrees + u16::from(copy) * 360 / u16::from(original.copies)) % 360;
+            group.mirror = false;
+            if !original.mirror {
+                group.degrees =
+                    (group.degrees + u16::from(copy) * 360 / u16::from(original.copies)) % 360;
+            }
             next.rings.push(group);
             next.copy_branches(&source, &mut map);
             for ring in &mut next.rings[start..] {
+                if original.mirror {
+                    // Bake copy 1 into independent, still right-handed joints.
+                    ring.degrees = (360 - ring.degrees) % 360;
+                    ring.rail_pose = ring.rail_pose.for_copy(true);
+                    for p in &mut ring.stack {
+                        p.turn = (24 - p.turn) % 24;
+                        p.pose = p.pose.for_copy(true);
+                    }
+                }
                 ring.keep_weld_group(copy, groups);
             }
         }

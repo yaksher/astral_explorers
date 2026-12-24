@@ -21,11 +21,11 @@ padding. The whole file is limited to 64 MiB.
 |---|---|---|
 | Magic and version | 4 bytes | ASCII KMR followed by byte 6 |
 | Units | 12 bytes | ASCII `m \|kg\|s \|rad` |
-| Rate, model | 2 × u32 | 60 Hz. Model 145 for native parts only, model 146 when either vehicle uses imported hardware. Model 146 also accounts for the higher yield strengths of imported connections. |
+| Rate, model | 2 × u32 | 60 Hz. Model 147 for native parts only, model 148 when either vehicle uses imported hardware. Model 148 also accounts for the higher yield strengths of imported connections. |
 | Part catalogue | u32 | IEEE CRC-32 of the stock manifest bytes loaded at launch, XOR with the CRC-32 of the local manifest when either vehicle uses imported hardware |
 | Ticks | u32 | Number of running control ticks, at most 5,184,000 |
-| Pilot, target | 2 blobs | UTF-8 KSP7 designs, each at most 512 KiB. Empty target for solo flight |
-| Start | u8 + optional u8 | 0 seated pad, 1 orbit, 2 splash, 3 formation, 4 closing, 5 impact, 6 pad with manual boarding. Only tag 1 is followed by a [body ID](../../src/system.rs) byte. |
+| Pilot, target | 2 blobs | UTF-8 craft designs (KSP7 radial, KSP8 when mirror groups are present), each at most 512 KiB. Empty target for solo flight |
+| Start | u8 + optional u8 | 0 seated pad, 1 orbit, 2 splash, 3 formation, 4 closing, 5 impact, 6 pad with manual boarding, 7 eastbound runway at idle. Only tag 1 is followed by a [body ID](../../src/system.rs) byte. |
 | Edges | blob | At most 63 MiB less 64 bytes. See below |
 | Checksum | u32 | IEEE CRC-32 over all preceding bytes |
 
@@ -62,7 +62,7 @@ changes use the same inertial axes as the simulation.
 | 22 | Pilot program | u64 expected topology revision and UTF-8 source blob up to 8,192 bytes |
 | 23–26 | Board, exit for EVA, brake suit, grip or release rail | None |
 | 27 | Name the initial vessel | Printable ASCII title blob, 1–48 bytes |
-| 28 | Launch into the current world | Title blob, KSP7 design blob, u32 model, u32 catalogue stamp, u8 orbit body (255 for pad), boarding flag |
+| 28 | Launch into the current world | Title blob, craft design blob, u32 model, u32 catalogue stamp, u8 orbit body (255 for pad, 254 for runway; no boarding on the runway), boarding flag |
 | 29–31 | Select craft, delete craft, delete debris | u32 index in the corresponding list |
 | 32 | Cull debris | u32 count to keep, oldest-first flag |
 | 33 | Reduce manual physics warp due to load | u8 index from 0 to 3 on the physics ladder |

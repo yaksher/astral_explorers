@@ -16,6 +16,8 @@ enum Mode {
 pub(super) struct Tools {
     mode: Mode,
     copies: u8,
+    pub(super) mirror: bool,
+    radial_count: u8,
     pub(super) snap: bool,
     pub(super) tool: Tool,
 }
@@ -24,6 +26,8 @@ impl Default for Tools {
         Self {
             mode: Mode::Auto,
             copies: 2,
+            mirror: false,
+            radial_count: 2,
             snap: true,
             tool: Tool::Place,
         }
@@ -31,8 +35,12 @@ impl Default for Tools {
 }
 
 impl Tools {
-    pub(super) fn grab_ring(&mut self, copies: u8) {
+    pub(super) fn grab_ring(&mut self, copies: u8, mirror: bool) {
+        self.mirror = mirror;
         self.copies = copies;
+        if !mirror {
+            self.radial_count = copies;
+        }
     }
     fn nodes(self, p: Part, ctrl: bool) -> bool {
         p.axial() && (ctrl || !p.surface() || self.mode != Mode::Surface)
@@ -129,11 +137,19 @@ fn wall(
     let offset = position.clamp(5. - half, half - 5.) as i16;
     Some((
         rank,
-        Placement::Surface {
-            host: host.index,
-            degrees,
-            offset,
-            copies: tools.copies,
+        if tools.mirror && tools.copies == 2 {
+            Placement::Mirror {
+                host: host.index,
+                degrees,
+                offset,
+            }
+        } else {
+            Placement::Surface {
+                host: host.index,
+                degrees,
+                offset,
+                copies: tools.copies,
+            }
         },
     ))
 }
@@ -172,7 +188,10 @@ impl Editor {
         let mut target = None;
         let mut surface = None;
         let cursor = (g.mx, g.my);
+        let mut seen = [false; craft::MAX_PARTS];
         for &v in report.instances() {
+            let mirrored_host = seen[v.index] && craft.mirror_group(v.index);
+            seen[v.index] = true;
             let mut socket = |x: f32, y: f32, point: Placement, color: Color| {
                 if !work.has(x, y) {
                     return;
@@ -234,6 +253,17 @@ impl Editor {
                 && let Some((rank, point)) = wall(camera, cursor, v, self.tools)
                 && surface.is_none_or(|(closest, _)| rank < closest)
             {
+                // Store the socket in copy zero's axes even if the pointer
+                // hit its reflected mate. Child mounts inherit the parent group.
+                let mut point = point;
+                if mirrored_host {
+                    match &mut point {
+                        Surface { degrees, .. } | Mirror { degrees, .. } => {
+                            *degrees = (360 - *degrees) % 360
+                        }
+                        _ => unreachable!(),
+                    }
+                }
                 surface = Some((rank, point));
             }
         }
@@ -294,6 +324,7 @@ impl Editor {
             Rail(_) => "Rail",
             UnderRing(_) => "Retrofit",
             Surface { .. } => "Surface",
+            Mirror { .. } => "Mirror",
             Node { index, top } if ctrl && !craft.can_node(source, index, top, false) => "Insert",
             Node { .. } => "Node",
         };

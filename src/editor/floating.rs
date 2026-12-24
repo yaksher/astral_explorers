@@ -33,8 +33,12 @@ impl BayView {
     /// Keep the whole stack visible as it grows. Small edits, including
     /// the first click, leave the camera still. Only raise a very long
     /// vehicle when its tail would reach the deck.
-    pub(super) fn fit(mut self, size: StackSize) -> Self {
-        self.tip.y = self.tip.y.max(f64::from(size.axial) + 1.);
+    pub(super) fn fit(mut self, size: StackSize, horizontal: bool) -> Self {
+        if horizontal {
+            self.tip.z = self.tip.z.max(-4.);
+        } else {
+            self.tip.y = self.tip.y.max(f64::from(size.axial) + 1.);
+        }
         let half = f64::from(self.height) * 0.6;
         if self.tip.y - f64::from(size.axial) < self.focus.y - half
             || self.tip.y + f64::from(size.overhang) > self.focus.y + half
@@ -48,9 +52,13 @@ impl BayView {
 
     /// Translate only the assembly origin. Keep the camera and detached
     /// groups in deck space, and use the same clearance as fit().
-    pub(super) fn shifted(mut self, offset: Vec3, size: StackSize) -> Self {
+    pub(super) fn shifted(mut self, offset: Vec3, size: StackSize, horizontal: bool) -> Self {
         self.tip = self.tip + offset;
-        self.tip.y = self.tip.y.max(f64::from(size.axial) + 1.);
+        if horizontal {
+            self.tip.z = self.tip.z.max(-4.);
+        } else {
+            self.tip.y = self.tip.y.max(f64::from(size.axial) + 1.);
+        }
         self
     }
 
@@ -140,7 +148,9 @@ impl Editor {
             g.my.clamp(work.y, work.bottom()),
             grab,
         );
-        let view = self.view.shifted(point - grab, self.report.size);
+        let view = self
+            .view
+            .shifted(point - grab, self.report.size, self.is_hangar());
         let camera = view.draw_assembly(g, bay, &self.orbit, &self.craft, &self.report);
         self.balance
             .markers(g, &camera, self.estimates.report(&self.report));

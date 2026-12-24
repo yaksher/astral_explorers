@@ -10,8 +10,9 @@ pub(super) fn select(g: &mut Canvas, camera: &Camera) -> Option<usize> {
         ("VAB", b'V', Vec3::new(-85., 51., -56.)),
         ("Launch Pad", b'L', Vec3::new(-11., 34., -9.)),
         ("Tracking Station", b'T', Vec3::new(85., 39., -56.)),
+        ("Plane Hangar", b'H', Vec3::new(-100., 15., 20.)),
     ];
-    let mut tags = [Rect::default(); 3];
+    let mut tags = [Rect::default(); 4];
     for (i, &(name, _, point)) in sites.iter().enumerate() {
         let view = camera.view_point(point);
         if view.z < 0.1 {

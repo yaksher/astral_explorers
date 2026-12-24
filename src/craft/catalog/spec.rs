@@ -120,6 +120,19 @@ pub struct Spec {
     pub solid: bool,
     #[serde(default)]
     pub fins: bool,
+    /// A turbojet uses the LF pool and ambient air instead of onboard oxidizer.
+    #[serde(default)]
+    pub airbreathing: bool,
+    /// A dedicated fuselage tank devotes its whole capacity to liquid fuel.
+    #[serde(default)]
+    pub liquid_only: bool,
+    /// One physical panel's planform area in m². Local +Y is forward, +Z outboard.
+    #[serde(default)]
+    pub wing_area: f64,
+    #[serde(default)]
+    pub control_surface: bool,
+    #[serde(default)]
+    pub runway_wheel: bool,
     pub category: Option<PartCategory>,
     /// Metres lost at failure. A motor folds up from the skirt.
     /// A rail folds across the mounting gap about its mass center.
@@ -226,11 +239,20 @@ impl Spec {
         }
     }
 
+    pub fn intake_fraction(&self, atm: f64) -> f64 {
+        // Fictional intake: full sea-level flow, fading to zero in vacuum.
+        if self.airbreathing {
+            atm.clamp(0., 1.)
+        } else {
+            1.
+        }
+    }
+
     pub fn thrust_at_pressure(&self, atm: f64) -> f64 {
         if self.thrust == 0. {
             0.
         } else {
-            self.thrust * (self.isp_at_pressure(atm) / self.isp)
+            self.thrust * self.intake_fraction(atm) * (self.isp_at_pressure(atm) / self.isp)
         }
     }
 
@@ -303,6 +325,31 @@ impl Spec {
             "heat_limit must be finite and above 288 K",
         )?;
 
+        let radial = matches!(self.profile, Module { radial: true });
+        require(
+            !self.airbreathing || matches!(self.profile, Engine { .. }),
+            "airbreathing needs an axial engine",
+        )?;
+        require(
+            !self.liquid_only || matches!(self.profile, Tank { .. }),
+            "liquid_only needs a tank",
+        )?;
+        require(
+            self.wing_area.is_finite()
+                && self.wing_area >= 0.
+                && (self.wing_area == 0.
+                    || radial
+                        && self.wing_area <= f64::from(self.height) * f64::from(self.mount_depth)),
+            "invalid radial wing area",
+        )?;
+        require(
+            !self.control_surface || self.wing_area > 0.,
+            "control_surface needs wing_area",
+        )?;
+        require(
+            !self.runway_wheel || radial && self.wing_area == 0.,
+            "wheel needs a separate radial fitting",
+        )?;
         let local = !self.model.is_empty();
         require(
             local || self.thumbnail.is_empty(),

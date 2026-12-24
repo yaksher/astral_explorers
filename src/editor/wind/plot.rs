@@ -30,11 +30,12 @@ impl Preview {
         let end = r.right() - PAD;
         let v = &self.current;
         g.txt(x, r.y + 14., 15., WHITE, BOLD, "AIR LOADS");
-        let stall = v.stalled.count_ones();
-        let (label, tint) = if !v.has_fins {
+        let (label, tint) = if !v.has_fins && !v.has_panels {
             ("NO FINS", DIM)
-        } else if stall > 0 {
+        } else if v.stalled != 0 {
             ("STALL", RED)
+        } else if v.has_panels {
+            ("PANELS", MINT)
         } else {
             ("FINS", MINT)
         };
@@ -231,7 +232,7 @@ impl Preview {
                 12.,
                 STEEL,
                 NORMAL,
-                "Fin stall range",
+                "Stall range",
             );
         }
     }

@@ -44,7 +44,7 @@ struct DebrisMesh {
 impl DebrisMesh {
     fn plumes(d: &Debris) -> impl Iterator<Item = Plume> + '_ {
         d.instances().iter().enumerate().map(|(slot, v)| {
-            let power = if v.firing {
+            let power = if v.firing && d.engine_output(slot) > 0. {
                 (d.engine_output(slot) / v.part.spec().thrust_at_pressure(d.pressure_atm())) as f32
             } else {
                 0.
@@ -64,8 +64,12 @@ impl DebrisMesh {
 enum SiteView {
     #[default]
     None,
-    Overview,
-    Flyby,
+    Overview {
+        runway: bool,
+    },
+    Flyby {
+        runway: bool,
+    },
 }
 
 #[derive(Default, PartialEq)]
@@ -235,8 +239,8 @@ impl Model {
         }
         // A surface camera uses the port as its primary model. In flight
         // the same geometry has an independent, planet-fixed pose.
-        if site == SiteView::Overview {
-            vehicle::spaceport::append(&mut self.mesh);
+        if let SiteView::Overview { runway } = site {
+            vehicle::spaceport::append(&mut self.mesh, runway);
             self.pick_count = self.mesh.indices.len();
         }
         self.opaque_count = self.mesh.indices.len();
@@ -252,8 +256,8 @@ impl Model {
         // frustum. Only their poses and visible draw list change with motion.
         self.active_count = self.mesh.indices.len();
         let first = self.active_count as u32;
-        if site == SiteView::Flyby {
-            vehicle::spaceport::append(&mut self.mesh);
+        if let SiteView::Flyby { runway } = site {
+            vehicle::spaceport::append(&mut self.mesh, runway);
         }
         self.buildings = first..self.mesh.indices.len() as u32;
         self.debris.resize_with(count, DebrisMesh::default);
@@ -313,7 +317,9 @@ impl Model {
                 deployed: false,
                 deck: near_site && f.terrain().has_launch_deck(),
                 site: if near_site {
-                    SiteView::Flyby
+                    SiteView::Flyby {
+                        runway: f.terrain().has_runway(),
+                    }
                 } else {
                     SiteView::None
                 },
@@ -335,7 +341,12 @@ impl Model {
             |i| f.part_heat(i),
             |i| {
                 (i < count && stage.reaction_motor(i)).then(|| {
-                    (f.engine_output(i) / instances[i].part.spec().thrust_at_pressure(atm)) as f32
+                    if f.engine_output(i) > 0. {
+                        (f.engine_output(i) / instances[i].part.spec().thrust_at_pressure(atm))
+                            as f32
+                    } else {
+                        0.
+                    }
                 })
             },
         );
@@ -491,6 +502,7 @@ fn platform(mesh: &mut Mesh) {
 }
 #[derive(Clone, Copy)]
 pub struct Orbit {
+    pub horizontal: bool,
     pub yaw: f64,
     pub elevation: f64,
     pub zoom: f32,
@@ -500,6 +512,7 @@ pub struct Orbit {
 impl Default for Orbit {
     fn default() -> Self {
         Self {
+            horizontal: false,
             yaw: 0.39,
             elevation: 0.16,
             zoom: 1.,
@@ -514,6 +527,18 @@ impl Orbit {
         Self {
             yaw: 0.,
             ..Self::default()
+        }
+    }
+    pub fn assembly(horizontal: bool) -> Self {
+        if horizontal {
+            Self {
+                horizontal,
+                yaw: -1.36,
+                elevation: 0.23,
+                ..Self::default()
+            }
+        } else {
+            Self::bay()
         }
     }
     pub fn update_bay(&mut self, g: &Canvas, area: Rect, allow_left_drag: bool) {
@@ -713,7 +738,27 @@ impl BayView {
         }
     }
 
-    pub fn camera(self, bay: Rect, orbit: &Orbit) -> Camera {
+    // The SPH rotates only the presentation. Craft-local +Y is the nose,
+    // +X is starboard and +Z is dorsal, including all stored offsets.
+    fn hangar_axis(p: Vec3) -> Vec3 {
+        Vec3::new(p.x, p.z, -p.y)
+    }
+    fn hangar_origin(self) -> Vec3 {
+        Vec3::new(0., 4.5, self.focus.y + 1.)
+    }
+    fn scene_camera(self, bay: Rect, orbit: &Orbit) -> Camera {
+        if orbit.horizontal {
+            let origin = self.hangar_origin();
+            let point = |p| Self::hangar_axis(p) + origin;
+            return Camera::new(
+                orbit,
+                bay,
+                point(self.focus + Vec3::Y) + Vec3::Y * (f64::from(self.height) * orbit.lift),
+                point(self.tip + Vec3::Y),
+                (f64::from(self.height) + 1.).max(11.) / 0.79,
+                0.,
+            );
+        }
         let h = f64::from(self.height);
         Camera::new(
             orbit,
@@ -725,6 +770,23 @@ impl BayView {
         )
     }
 
+    fn model_camera(self, mut cam: Camera, horizontal: bool) -> Camera {
+        if horizontal {
+            let axis = |p: Vec3| Vec3::new(p.x, -p.z, p.y);
+            let origin = self.hangar_origin();
+            cam.eye = axis(cam.eye - origin);
+            cam.tip = axis(cam.tip - origin);
+            cam.right = axis(cam.right);
+            cam.forward = axis(cam.forward);
+            cam.up = axis(cam.up);
+        }
+        cam
+    }
+
+    pub fn camera(self, bay: Rect, orbit: &Orbit) -> Camera {
+        self.model_camera(self.scene_camera(bay, orbit), orbit.horizontal)
+    }
+
     pub fn draw(
         self,
         g: &mut Canvas,
@@ -733,14 +795,21 @@ impl BayView {
         instances: &[Instance],
         gear_down: bool,
     ) -> Camera {
-        let cam = self.camera(bay, orbit);
-        g.f.model
-            .update(instances, Configuration::bay(gear_down), &[], &[], &[], &[]);
+        let cam = self.scene_camera(bay, orbit);
+        let mut config = Configuration::bay(gear_down);
+        config.deck = !orbit.horizontal;
+        g.f.model.update(instances, config, &[], &[], &[], &[]);
         let s = &mut g.f.scene;
         s[42] = self.tip.y as f32;
         put(s, 39, Vec3::new(-0.43, 0.72, 0.62).normalized());
-        cam.submit(s, Vec3::X, Vec3::Y, Vec3::Y);
-        cam
+        if orbit.horizontal {
+            // Negative extent is reserved for the aircraft hall backdrop.
+            s[42] = -self.height.max(1.);
+            cam.submit(s, Vec3::X, Vec3::Z * -1., Vec3::ZERO);
+        } else {
+            cam.submit(s, Vec3::X, Vec3::Y, Vec3::Y);
+        }
+        self.model_camera(cam, orbit.horizontal)
     }
 }
 

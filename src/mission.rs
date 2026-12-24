@@ -100,6 +100,7 @@ pub struct Mission {
     cached: Option<std::sync::Arc<Session>>,
     origin: Option<std::sync::Arc<Session>>,
     resumed: bool,
+    pub(crate) return_to_hangar: bool,
     confirm_reset: bool,
     loader: pilot_file::Loader,
     sticks: Sticks,
@@ -139,6 +140,7 @@ impl Mission {
     ) -> Result<Self, &'static str> {
         let start = match departure {
             Departure::Boarding => Start::Boarding,
+            Departure::Runway => Start::Runway,
             Departure::Pad => Self::pad_start(editor),
             Departure::Orbit(body) => Start::Orbit(body),
             Departure::Splash => Start::Splash,
@@ -189,10 +191,14 @@ impl Mission {
             run: Visible::new(run),
             worker: None,
             network: None,
-            files: files::Files::new("Flight/v13/model145"),
+            files: files::Files::new(format!(
+                "Flight/v13/model{}",
+                astral_explorers::recording::STOCK_MODEL
+            )),
             cached: None,
             origin: None,
             resumed: false,
+            return_to_hangar: false,
             confirm_reset: false,
             loader: Default::default(),
             sticks: Sticks::default(),

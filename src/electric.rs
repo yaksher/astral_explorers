@@ -102,7 +102,9 @@ impl Flight {
                 let thrust = outputs.map_or_else(|| self.engine_output(slot), |f| f[slot]);
                 // Alternator output follows the valve setting, like mass flow.
                 let full = s.thrust_at_pressure(self.layout.routing.pressure_atm);
-                e.generation += s.alternator * (thrust / full).clamp(0., 1.);
+                if full > 0. {
+                    e.generation += s.alternator * (thrust / full).clamp(0., 1.);
+                }
             }
             e.wheels = e.wheels + authority(s);
             e.wheel_cost += s.wheel_drain;

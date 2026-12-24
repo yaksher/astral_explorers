@@ -361,6 +361,88 @@ label = "Pyre"
 title = "Pyre burst charge"
 kind = "Stage / bursts in 1 s"
 
+# Survey aircraft. Fuselage and mixed rocket tanks share the same LF pool.
+[[parts]]
+name = "Fuselage"
+code = "f"
+profile = { shape = "tank" }
+height = 5.0
+width = 2.65
+dry = 350
+fuel = 370
+liquid_only = true
+label = "LF fuselage"
+title = "Survey LF fuselage"
+kind = "Liquid fuel only / stack"
+impact = 260000
+
+[[parts]]
+name = "Turbofan"
+code = "j"
+profile = { shape = "engine" }
+height = 1.8
+width = 2.65
+dry = 320
+airbreathing = true
+thrust = 28000
+isp = 1400
+label = "Breeze"
+title = "Breeze turbofan"
+kind = "Atmospheric / liquid fuel only"
+impact = 125000
+heat_limit = 1350
+
+[[parts]]
+name = "SurveyWing"
+# The narrow visual thickness is not a tubular beam diameter: the wing has a spar.
+flex = 0.01
+code = "w"
+category = "aerodynamics"
+profile = { shape = "module", radial = true }
+height = 2.4
+width = 0.18
+mount_depth = 5.0
+wing_area = 10.0
+dry = 64
+label = "Survey wing"
+title = "Survey wing panel"
+kind = "Fixed lifting surface / side mount"
+impact = 85000
+
+[[parts]]
+name = "Elevon"
+flex = 0.01
+code = "e"
+category = "aerodynamics"
+profile = { shape = "module", radial = true }
+height = 1.0
+width = 0.12
+mount_depth = 2.4
+wing_area = 2.0
+control_surface = true
+dry = 18
+label = "Elevon"
+title = "Survey control surface"
+kind = "Movable lifting surface / side mount"
+impact = 36000
+
+[[parts]]
+name = "RunwayWheel"
+# The undercarriage has a load-bearing strut behind the narrow tyre.
+flex = 0.01
+code = "g"
+category = "ground"
+profile = { shape = "module", radial = true }
+height = 0.65
+width = 0.24
+mount_depth = 1.05
+runway_wheel = true
+dry = 32
+label = "Runway wheel"
+title = "Fixed landing wheel"
+kind = "Rolling undercarriage / surface"
+impact = 100000
+
 # Test-only fixtures exercise additional shapes and non-ASCII save codes.
 
 # Match the T-22 envelope and mass for the reversing-spin contact oracle.

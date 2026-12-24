@@ -68,6 +68,7 @@ struct Ring {
     degrees: u16,
     offset: i16,
     copies: u8,
+    mirror: bool, // second socket is reflected across the host-local YZ plane
     rail: Option<Part>,
     rail_pose: Pose,
     rail_stage: Option<u8>,
@@ -105,6 +106,7 @@ impl Default for Craft {
                 degrees: 90,
                 offset: Core.spec().wall_offset_cm,
                 copies: 2,
+                mirror: false,
                 rail: None,
                 rail_pose: Pose::default(),
                 rail_stage: None,
@@ -299,7 +301,16 @@ impl Craft {
             let step = std::f64::consts::TAU / f64::from(ring.copies);
             for copy in 0..ring.copies {
                 let host = out[self.host_slot(ring, copy)];
-                let angle = (start + step * f64::from(copy)) as f32;
+                let reflected = ring.mirror && copy == 1;
+                let sign = if reflected { -1. } else { 1. };
+                let azimuth = if ring.mirror {
+                    // Nested hosts already carry their own reflected turn. A
+                    // center host keeps its original attachment frame on both sides.
+                    f64::from(host.angle) + sign * f64::from(ring.degrees).to_radians()
+                } else {
+                    start + step * f64::from(copy)
+                };
+                let angle = azimuth as f32;
                 // Opposite attachment radii are exact negatives before
                 // placement edits. Rounding two independent angles to
                 // f32 first adds a small net moment to a balanced ring.
@@ -307,7 +318,10 @@ impl Craft {
                 let opposite = ring.copies.is_multiple_of(2) && copy >= half;
                 let phase = if opposite { copy - half } else { copy };
                 let (s, c) = (start + step * f64::from(phase)).sin_cos();
-                let (s, c) = if opposite {
+                let (s, c) = if ring.mirror {
+                    let (s, c) = azimuth.sin_cos();
+                    (s as f32, c as f32)
+                } else if opposite {
                     (-s as f32, -c as f32)
                 } else {
                     (s as f32, c as f32)
@@ -326,7 +340,7 @@ impl Craft {
                         column,
                         exposed: true,
                         firing: false,
-                        pose: ring.rail_pose,
+                        pose: ring.rail_pose.for_copy(reflected),
                         mount: None,
                         floating: false,
                     };
@@ -362,11 +376,11 @@ impl Craft {
                         x: host.x + s * radius,
                         z: host.z + c * radius,
                         depth: top,
-                        angle: angle + p.angle(),
+                        angle: angle + sign as f32 * p.angle(),
                         column,
                         exposed: i + 1 == ring.stack.len(),
                         firing: false,
-                        pose: p.pose,
+                        pose: p.pose.for_copy(reflected),
                         mount: None,
                         floating: false,
                     });

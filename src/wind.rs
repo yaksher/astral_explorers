@@ -61,8 +61,11 @@ pub struct Reading {
     pub moment: Vec3,
     /// Absorbed heat rate at initial skin temperature, in watts.
     pub watts: f64,
+    /// Low nibble: Atlas fins; bit 4: one or more separate wing panels.
     pub stalled: u8,
+    /// Four Atlas hinges, independent of separate wing panels.
     pub has_fins: bool,
+    pub has_panels: bool,
     pub fins: [f32; 4],
 }
 
@@ -166,6 +169,7 @@ impl Tunnel {
             moment: total.torque,
             watts: self.watts.iter().sum(),
             stalled,
+            has_panels: self.frame.has_panels(row),
             has_fins: self.frame.fin_condition(row).is_some_and(|f| f.can_steer()),
             fins: self.frame.fin_angles(row, command),
         })

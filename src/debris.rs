@@ -1130,6 +1130,7 @@ impl Debris {
             &mut self.attitude,
             self.props,
             contact::Surface {
+                wheel_brake: false,
                 end_gap,
                 time: arc.time,
                 dt,

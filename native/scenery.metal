@@ -148,8 +148,9 @@ float3 serviceGantry(float3 c,float2 p,float aa,float beamHeight){
 
 float3 hangar(float3 eye,float3 dir,float pixel,float length){
     // Keep the rollout rails on the same north–south axis as the craft (Z).
-    float roof=max(46.f,length+17.f);
-    float3 hi=float3(68.f,roof,76.f);
+    bool horizontal=length<0.f;
+    float roof=horizontal ? max(21.f,-length*.55f+8.f) : max(46.f,length+17.f);
+    float3 hi=horizontal ? float3(max(40.f,-length*3.f),roof,max(53.f,-length*2.5f)) : float3(68.f,roof,76.f);
     float3 walls=farFaces(eye,dir,float3(-hi.x,0,-hi.z),hi);
     float depth=min(walls.x,min(walls.z,walls.y));
     float3 point=eye+dir*depth;
@@ -158,6 +159,13 @@ float3 hangar(float3 eye,float3 dir,float pixel,float length){
         float aa=depth*pixel/max(.097f,abs(dir.y));
         if(dir.y<0.f){
             c=bayFloor(point.xz,aa,-dir.y);
+            if(horizontal){
+                float2 grid=abs(fract(point.xz*.2f+.5f)-.5f)*5.f;
+                c=mix(float3(.21f,.26f,.29f),float3(.29f,.36f,.39f),1.f-band(min(grid.x,grid.y),.042f,aa));
+                float stripe=band(abs(point.x)-7.f,.12f,aa);
+                float dashed=band(point.x,.075f,aa)*band(repeat1(point.z,3.8f),1.f,aa);
+                c=mix(c,float3(.88f,.64f,.25f),max(stripe,dashed)*.83f);
+            }
         }else{
             float u=point.x,z=point.z;
             c=float3(.112f,.16f,.21f)-.048f*band(repeat1(u,1.4f),.18f,aa);
@@ -173,7 +181,7 @@ float3 hangar(float3 eye,float3 dir,float pixel,float length){
     c+=.036f*(noise2((point.xz+point.y)*.21f)-.5f)+.023f*(noise2((point.xz-point.y)*1.23f)-.5f);
     float3 gantry=farFaces(eye,dir,float3(-15.5f,0,-15.5f),float3(15.5f,roof,15.5f));
     float t=min(gantry.x,gantry.z);
-    if(t>0.f&&t<depth){
+    if(!horizontal&&t>0.f&&t<depth){
         float3 hit=eye+t*dir;
         bool end=t==gantry.z;
         float u=end?hit.x:hit.z;

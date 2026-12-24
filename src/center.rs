@@ -29,6 +29,7 @@ pub struct Row {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
     Bay,
+    Hangar,
     Launch,
     Leave,
     Pilot(usize),
@@ -246,6 +247,7 @@ impl Center {
         }
         match campus::select(g, &cam) {
             Some(0) => Some(Action::Bay),
+            Some(3) => Some(Action::Hangar),
             Some(1) => Some(Action::Launch),
             Some(2) => {
                 self.open_tracking();
@@ -841,6 +843,7 @@ mod tests {
             assert!(matches!(destination, Some(Destination::Center)));
             for (name, action) in [
                 ("VAB", Some(Action::Bay)),
+                ("Plane Hangar", Some(Action::Hangar)),
                 ("Launch Pad", Some(Action::Launch)),
                 ("Tracking Station", None),
             ] {

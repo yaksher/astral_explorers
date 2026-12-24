@@ -11,8 +11,11 @@ const MAX_THROW: f64 = PI / 12.;
 #[path = "exposure.rs"]
 mod exposure;
 use exposure::{BASE_DRAG, Face, Seam, Shoulder, Side};
+#[path = "panels.rs"]
+mod panels;
 #[path = "strips.rs"]
 mod strips;
+use panels::Panel;
 
 #[derive(Debug, Default)]
 pub(crate) struct Airframe {
@@ -130,6 +133,7 @@ struct Stack {
     steering_share: f64,
     has_gear: bool,
     fins: Option<Fins>,
+    panels: Vec<Panel>,
 }
 
 reuse_clone!(Stack {
@@ -145,6 +149,7 @@ reuse_clone!(Stack {
     steering_share,
     has_gear,
     fins,
+    panels,
 });
 
 fn site_tensor(center: Vec3, axis: Vec3, width: f64, height: f64) -> Tensor {
@@ -298,6 +303,8 @@ impl Airframe {
             let mut previous = [None; MAX_PARTS];
             let mut seams = Vec::with_capacity(group.len().saturating_sub(1));
             let mut fins = None;
+            let mut panels = Vec::new();
+            let mut panel_bound = 0.;
             let mut has_gear = false;
             for (i, instance) in group.iter().enumerate() {
                 let part = instance.part;
@@ -332,6 +339,19 @@ impl Airframe {
                     canopy: 0.,
                     thrust_share: 0.,
                 });
+                if spec.wing_area > 0. {
+                    panels.push(Panel::new(
+                        i,
+                        spec.wing_area,
+                        f64::from(spec.mount_depth),
+                        spec.control_surface,
+                        axis,
+                        vector(pose.direction([1., 0., 0.])),
+                    ));
+                    // sqrt(Cl² + Cd²) < 2.5 for this bounded game polar.
+                    // At Vale sea level rho/2 < 1; other bodies rescale this bound.
+                    panel_bound += 2.5 * spec.wing_area;
+                }
                 if spec.fins && instance.column == 0 && instance.exposed {
                     let right = vector(pose.direction([1., 0., 0.]));
                     fins = Some(Fins::at(i, p, axis, right, height));
@@ -344,7 +364,8 @@ impl Airframe {
                 .iter()
                 .map(|s| s.fore.max(s.aft) + s.side + if s.gear { 1.25 } else { 0. })
                 .sum::<f64>()
-                + if fins.is_some() { 4.5 } else { 0. };
+                + if fins.is_some() { 4.5 } else { 0. }
+                + panel_bound;
             let mut shoulders = Vec::new();
             for pair in &seams {
                 pair.update(&mut sites, &mut shoulders);
@@ -361,6 +382,7 @@ impl Airframe {
                 reaction_mask: 0,
                 steering_share: 1.,
                 fins,
+                panels,
                 has_gear,
             });
         }
@@ -418,6 +440,9 @@ impl Airframe {
         site.tensor = site_tensor(center, axis, 2. * f64::from(site.radius), height);
         site.center = center;
         site.axis = axis;
+        if let Ok(index) = stack.panels.binary_search_by_key(&i, |p| p.site) {
+            stack.panels[index].reorient(axis, right);
+        }
         if let Some(side) = stack.sides.get(i) {
             let bit = 1 << i;
             if side.current(site) {
@@ -584,10 +609,20 @@ impl Airframe {
 
     /// A failed servo springs to neutral. The passive stabilizer still
     /// carries pressure and heat, including on a disabled vehicle.
-    pub fn lock_fins(&mut self, row: usize, disabled: impl FnOnce(usize) -> bool) {
-        if let Some(f) = &mut self.stacks[row].fins {
+    pub fn lock_fins(&mut self, row: usize, disabled: impl Fn(usize) -> bool) {
+        let stack = &mut self.stacks[row];
+        for p in &mut stack.panels {
+            if p.movable {
+                p.locked = disabled(p.site);
+            }
+        }
+        if let Some(f) = &mut stack.fins {
             f.locked = disabled(f.site);
         }
+    }
+
+    pub fn has_panels(&self, row: usize) -> bool {
+        !self.stacks[row].panels.is_empty()
     }
 
     pub fn fin_condition(&self, row: usize) -> Option<FinCondition> {
@@ -731,6 +766,14 @@ impl Airframe {
                 &stack.sites[site.slot],
                 props.center,
                 flow,
+                &mut result,
+                parts.as_mut(),
+            );
+        }
+        for panel in &stack.panels {
+            panel.resolve(
+                flow,
+                stack.sites[panel.site].center - props.center,
                 &mut result,
                 parts.as_mut(),
             );

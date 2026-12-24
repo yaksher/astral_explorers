@@ -75,6 +75,9 @@ impl Preview {
             false,
         ) {
             self.wind = Wind::default();
+            if self.orbit.horizontal {
+                self.wind.roll = std::f64::consts::FRAC_PI_2;
+            }
         }
         for (i, (name, mach, altitude, alpha)) in [
             ("Ascent", 0.35, 2_000., 4_f64),
@@ -99,15 +102,14 @@ impl Preview {
                 self.wind.incidence = alpha.to_radians();
             }
         }
-        let fins = group
-            .instances
-            .iter()
-            .any(|v| v.exposed && v.column == 0 && v.part.spec().fins);
+        let actuators = group.instances.iter().any(|v| {
+            v.part.spec().control_surface || (v.exposed && v.column == 0 && v.part.spec().fins)
+        });
         let gear = group.instances.iter().any(|v| v.part.gear());
         if !gear {
             self.wind.gear_down = false;
         }
-        if !fins {
+        if !actuators {
             self.wind.control = 0.;
         }
         for (i, (dial, label, min, max, step, unit, decimals)) in [
@@ -130,7 +132,7 @@ impl Preview {
         .enumerate()
         {
             let y = r.y + 102. + i as f32 * 60.;
-            let enabled = dial != Dial::Control || fins;
+            let enabled = dial != Dial::Control || actuators;
             let area = rect(x, y - 4., w, 52.);
             let rail = rect(x + 6., y + 32., w - 12., 6.);
             let hot = enabled && g.over(area);
@@ -167,7 +169,7 @@ impl Preview {
                     format_args!("{v:.decimals$}{unit}"),
                 );
             } else {
-                g.right(x + w, y, 13., DIM, MONO, "No fins");
+                g.right(x + w, y, 13., DIM, MONO, "No controls");
             }
             let tx = |value: f64| rail.x + rail.w * ((value - min) / (max - min)) as f32;
             let a = tx(0.);
@@ -219,7 +221,15 @@ impl Preview {
                 self.wind.gear_down = !self.wind.gear_down;
             }
         } else {
-            g.right(x + w, y + 8., 13., DIM, MONO, "Not fitted");
+            let fixed = group.instances.iter().any(|v| v.part.spec().runway_wheel);
+            g.right(
+                x + w,
+                y + 8.,
+                13.,
+                if fixed { WHITE } else { DIM },
+                MONO,
+                if fixed { "Fixed wheels" } else { "Not fitted" },
+            );
         }
     }
     pub(super) fn summary(&self, g: &mut Canvas, r: Rect) {

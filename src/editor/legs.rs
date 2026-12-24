@@ -504,7 +504,7 @@ impl Preview {
     fn draw(&mut self, g: &mut Canvas, time: f32, open: bool, report: &Report) -> Action {
         let close = self.header(g, report);
         if g.hit(b'C') {
-            self.orbit = spatial::Orbit::bay();
+            self.orbit = spatial::Orbit::assembly(self.orbit.horizontal);
         }
         let bay = rect(0., TOP, g.w, g.h - TOP - FOOT);
         let height = match self.check {

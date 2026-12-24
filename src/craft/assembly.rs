@@ -20,6 +20,11 @@ pub enum Placement {
         offset: i16,
         copies: u8,
     },
+    Mirror {
+        host: usize,
+        degrees: u16,
+        offset: i16,
+    },
     Rail(usize),
     /// Fit radial decouplers between an existing ring and its host.
     UnderRing(usize),
@@ -102,6 +107,7 @@ impl Craft {
         for b in 0..self.rings.len() {
             if let Some(Side(parent, _)) = self.locate(self.rings[b].host) {
                 self.rings[b].copies = self.rings[parent].copies;
+                self.rings[b].mirror = self.rings[parent].mirror;
             }
         }
     }
@@ -142,6 +148,12 @@ impl Craft {
             Some(Rail(b) | Side(b, _)) => self.rings[b].copies,
             _ => 1,
         }
+    }
+    pub fn mirror_group(&self, index: usize) -> bool {
+        if self.is_floating(index) {
+            return self.floating_mirror(index);
+        }
+        matches!(self.locate(index),Some(Rail(b) | Side(b, _)) if self.rings[b].mirror)
     }
     pub fn degrees(&self, index: usize) -> u16 {
         if self.is_floating(index) {
@@ -218,7 +230,9 @@ impl Craft {
             }
             if r.degrees >= 360
                 || !SYMMETRY.contains(&r.copies)
-                || (r.host >= self.stack.len() && self.copies(r.host) != r.copies)
+                || (r.mirror && r.copies > 2)
+                || (r.host >= self.stack.len()
+                    && (self.copies(r.host) != r.copies || self.mirror_group(r.host) != r.mirror))
                 || f32::from(r.offset).abs() > parent.spec().height * 50. - 5.
             {
                 return Err("Invalid surface position");
@@ -478,8 +492,19 @@ impl Craft {
                 host,
                 degrees,
                 offset,
-                copies,
+                ..
+            }
+            | Placement::Mirror {
+                host,
+                degrees,
+                offset,
             } => {
+                let (copies, mirror) = match target {
+                    Placement::Surface { copies, .. } => (copies, false),
+                    // A centerline socket is its own reflection.
+                    _ if degrees == 0 || degrees == 180 => (1, false),
+                    _ => (2, true),
+                };
                 if !self.can_surface(source) {
                     return Err("Use a stack node");
                 }
@@ -495,6 +520,7 @@ impl Craft {
                             degrees,
                             offset,
                             copies,
+                            mirror,
                             rail,
                             rail_pose: Pose::default(),
                             rail_stage: None,
@@ -513,7 +539,8 @@ impl Craft {
                             unreachable!()
                         };
                         let r = &mut next.rings[b];
-                        (r.host, r.degrees, r.offset, r.copies) = (host, degrees, offset, copies);
+                        (r.host, r.degrees, r.offset, r.copies, r.mirror) =
+                            (host, degrees, offset, copies, mirror);
                         i
                     }
                 }

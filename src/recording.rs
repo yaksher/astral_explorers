@@ -22,8 +22,9 @@ const TAG: &[u8; 4] = b"KMR\x06";
 const UNITS: &[u8; 12] = b"m |kg|s |rad";
 const RATE: u32 = 60;
 // Increment both for shared physics or control changes.
-const STOCK_MODEL: u32 = 145;
-const IMPORTED_MODEL: u32 = 146;
+/// Also namespaces desktop save families so incompatible checkpoints stay intact.
+pub const STOCK_MODEL: u32 = 147;
+const IMPORTED_MODEL: u32 = 148;
 const MAX_TICKS: u32 = RATE * 60 * 60 * 24;
 const MAX_DESIGN: usize = Craft::MAX_SAVE_BYTES;
 pub const MAX_BYTES: usize = 64 * 1024 * 1024;
@@ -62,6 +63,7 @@ type Result<T> = std::result::Result<T, Error>;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Start {
     Pad,
+    Runway,
     Boarding,
     Orbit(Body),
     Splash,
@@ -70,10 +72,14 @@ pub enum Start {
 
 impl Start {
     pub fn run(&self, craft: &Craft) -> std::result::Result<Run, &'static str> {
-        let mut sim = Flight::try_new(craft)?;
-        sim.set_autopilot(true);
+        let mut sim = if *self == Self::Runway {
+            Flight::runway(craft)?
+        } else {
+            Flight::try_new(craft)?
+        };
+        sim.set_autopilot(*self != Self::Runway);
         match self {
-            Self::Pad => {}
+            Self::Runway | Self::Pad => {}
             Self::Boarding => sim.disembark(true),
             Self::Orbit(body) => sim.orbit_test_at(*body),
             Self::Splash => sim.drop_offshore(),
@@ -288,6 +294,7 @@ impl Recording {
         let origin = match &self.start {
             Start::Pad => 0,
             Start::Boarding => 6,
+            Start::Runway => 7,
             Start::Orbit(_) => 1,
             Start::Splash => 2,
             Start::Rendezvous(_, Approach::Formation) => 3,
@@ -336,6 +343,7 @@ impl Recording {
         let other = data.text(MAX_DESIGN)?;
         let start = match data.byte()? {
             0 if other.is_empty() => Start::Pad,
+            7 if other.is_empty() => Start::Runway,
             6 if other.is_empty() => Start::Boarding,
             1 if other.is_empty() => {
                 Start::Orbit(Body::from_id(data.byte()?).ok_or(Error::Design)?)

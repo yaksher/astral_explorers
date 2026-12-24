@@ -97,10 +97,25 @@ impl Craft {
     }
 
     pub(super) fn encode_attached(&self) -> String {
-        let mut text = format!("KSP7 {} ", self.stage_count);
+        // Preserve the byte representation of every radial-only design.
+        let version = if self.rings.iter().any(|r| r.mirror) {
+            "KSP8"
+        } else {
+            "KSP7"
+        };
+        let mut text = format!("{version} {} ", self.stage_count);
         write_stack(&mut text, &self.stack);
         for r in &self.rings {
-            write!(text, " {},{},{},{},", r.host, r.degrees, r.offset, r.copies).unwrap();
+            write!(
+                text,
+                " {},{},{},{}{},",
+                r.host,
+                r.degrees,
+                r.offset,
+                if r.mirror { "m" } else { "" },
+                r.copies
+            )
+            .unwrap();
             if let Some(rail) = r.rail {
                 write_code(&mut text, rail);
             } else {
@@ -161,13 +176,16 @@ impl Craft {
         }
     }
     pub(super) fn decode_attached(text: &str) -> Result<Self, &'static str> {
-        let data = text.strip_prefix("KSP7 ").ok_or("Unknown design version")?;
+        let (version, data) = text.split_once(' ').ok_or("Unknown design version")?;
+        if !matches!(version, "KSP7" | "KSP8") {
+            return Err("Unknown design version");
+        }
         let (data, welds) = data
             .split_once('|')
             .map_or((data, None), |(base, list)| (base, Some(list)));
         let (count, records) = data.split_once(' ').ok_or(INVALID)?;
         let mut records = records.split(';');
-        let mut craft = Self::read_design(records.next().ok_or(INVALID)?)?;
+        let mut craft = Self::read_design(records.next().ok_or(INVALID)?, version == "KSP8")?;
         craft.stage_count = number(Some(count))?;
         let mut seen = [false; MAX_PARTS];
         for record in records {
@@ -221,7 +239,7 @@ impl Craft {
         Ok(craft)
     }
 
-    fn read_design(data: &str) -> Result<Self, &'static str> {
+    fn read_design(data: &str, allow_mirror: bool) -> Result<Self, &'static str> {
         // Bound physical part counts before allocating each stack. Empty
         // rails still consume one part for every symmetry copy.
         let mut remaining = MAX_PARTS;
@@ -249,7 +267,12 @@ impl Craft {
             let host = number(fields.next())?;
             let degrees = number(fields.next())?;
             let offset = number(fields.next())?;
-            let copies = number(fields.next())?;
+            let field = fields.next().ok_or(INVALID)?;
+            let mirror = field.starts_with('m');
+            if mirror && !allow_mirror {
+                return Err(INVALID);
+            }
+            let copies = number(Some(field.strip_prefix('m').unwrap_or(field)))?;
             if !SYMMETRY.contains(&copies) {
                 return Err(INVALID);
             }
@@ -275,6 +298,7 @@ impl Craft {
                 degrees,
                 offset,
                 copies,
+                mirror,
                 rail,
                 rail_pose: Pose::default(),
                 rail_stage: None,

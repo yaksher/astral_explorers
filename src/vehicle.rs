@@ -1362,6 +1362,36 @@ fn generate(
                     crush,
                 );
             }
+            Profile::Engine { .. } if spec.airbreathing && instance.exposed => {
+                if plume {
+                    b.origin = add(b.origin, [0., -rim, 0.]);
+                    b.plume(r * 0.42, 2.6 * r);
+                } else {
+                    // Bypass jacket, side intake slots and recessed tailpipe.
+                    // The forward face stays flush with the fuel fuselage.
+                    b.lathe(&[
+                        (0., 0., STEEL),
+                        (0., r, HULL),
+                        (0.25 * h, r, IRON),
+                        (0.34 * h, r * 0.98, HULL),
+                        (0.7 * h, r * 0.85, STEEL),
+                        (rim, r * 0.59, INK),
+                        (rim, r * 0.47, IRON),
+                        (0.86 * rim, r * 0.43, BLACK),
+                        (0.86 * rim, 0., 0),
+                    ]);
+                    for i in 0..16 {
+                        b.paint(
+                            i as f32 * TAU / 16.,
+                            r * 1.001,
+                            0.09 * h,
+                            0.22 * h,
+                            0.15,
+                            INK,
+                        );
+                    }
+                }
+            }
             Profile::Engine { cluster } if instance.exposed => {
                 if !plume {
                     b.engine(r);
@@ -1407,6 +1437,43 @@ fn generate(
                 }
             }
             Profile::Rail => b.radial_decoupler(spec.width, h),
+            Profile::Module { .. } if spec.wing_area > 0. => {
+                // A simple symmetric tapered planform. The catalogue area
+                // equals the trapezoid shown from above.
+                let span = spec.mount_depth;
+                let tip = (2. * spec.wing_area as f32 / span - h).clamp(0.05, h);
+                let corners =
+                    |x, z, chord| [[x, (-h + chord) * 0.5, z], [x, (-h - chord) * 0.5, z]];
+                let [a, b0] = corners(-r, -span * 0.5, h);
+                let [c, d] = corners(-r, span * 0.5, tip);
+                let [e, f] = corners(r, -span * 0.5, h);
+                let [g, i] = corners(r, span * 0.5, tip);
+                let skin = if spec.control_surface { PANEL } else { HULL };
+                b.face([a, b0, d, c], skin);
+                b.face([e, g, i, f], skin);
+                b.face([a, c, g, e], STEEL);
+                b.face([b0, f, i, d], IRON);
+                b.face([c, d, i, g], GOLD);
+                b.face([a, e, f, b0], IRON);
+            }
+            Profile::Module { .. } if spec.runway_wheel => {
+                let d = spec.mount_depth;
+                let wheel = 0.5 * h;
+                let hub = d * 0.5 - wheel;
+                b.tube(
+                    [0., -h * 0.5, -d * 0.5],
+                    [0., -h * 0.5, hub],
+                    r * 0.55,
+                    STEEL,
+                );
+                b.tube([-r, -h * 0.5, hub], [r, -h * 0.5, hub], wheel, BLACK);
+                b.tube(
+                    [-r * 1.02, -h * 0.5, hub],
+                    [r * 1.02, -h * 0.5, hub],
+                    wheel * 0.42,
+                    IRON,
+                );
+            }
             Profile::Module { radial } => {
                 if spec.burst_energy > 0. {
                     let d = spec.mount_depth;

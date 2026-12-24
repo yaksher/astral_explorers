@@ -132,6 +132,13 @@ impl Craft {
         f.local.part(f.root)
     }
 
+    pub(super) fn floating_mirror(&self, index: usize) -> bool {
+        self.floating_slot(index).is_ok_and(|i| {
+            let f = &self.floating[i];
+            f.local.mirror_group(f.root)
+        })
+    }
+
     pub fn floating_copies(&self, index: usize) -> u8 {
         self.floating_slot(index)
             .map_or(0, |i| self.floating[i].copies)
@@ -205,6 +212,11 @@ impl Craft {
                 self.rings.push(Ring {
                     host,
                     copies,
+                    mirror: if host < self.stack.len() {
+                        r.mirror
+                    } else {
+                        self.mirror_group(host)
+                    },
                     ..r.clone()
                 });
                 for slot in &mut map[old..old + r.len()] {

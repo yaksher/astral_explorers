@@ -123,7 +123,9 @@ impl SpaceportCamera {
             &[],
             Configuration {
                 deck,
-                site: SiteView::Overview,
+                site: SiteView::Overview {
+                    runway: terrain.has_runway(),
+                },
                 ..Default::default()
             },
             &[],

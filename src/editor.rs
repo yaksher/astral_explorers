@@ -103,6 +103,7 @@ pub enum Departure {
     // Force the walk for a boarding capture, independent of the VAB setting.
     Boarding,
     Pad,
+    Runway,
     Splash,
     Orbit(Body),
     Rendezvous,
@@ -145,15 +146,25 @@ pub struct Editor {
 }
 impl Default for Editor {
     fn default() -> Self {
-        let craft = Craft::default();
+        Self::with_design(Craft::default(), "Kestrel", false)
+    }
+}
+impl Editor {
+    fn with_design(craft: Craft, title: &str, horizontal: bool) -> Self {
         let report = craft.check();
+        let mut estimates = stages::Estimates::default();
+        estimates.sea_level = horizontal;
+        let mut tools = Tools::default();
+        if horizontal {
+            tools.grab_ring(2, true);
+        }
         Self {
             view: BayView::assembly(report.size),
             craft,
             report,
             connected: false,
             revision: 0,
-            title: Title::new("Kestrel"),
+            title: Title::new(title),
             library: files::Library::default(),
             dialog: None,
             manual_boarding: false,
@@ -167,15 +178,15 @@ impl Default for Editor {
             grip: None,
             part_window: None,
             right_click: None,
-            orbit: spatial::Orbit::bay(),
-            tools: Tools::default(),
+            orbit: spatial::Orbit::assembly(horizontal),
+            tools,
             balance: balance::Balance::default(),
             loads: None,
             handle: None,
             copy: 0,
             category: catalogue::Category::All,
             catalogue_scroll: catalogue::Scroll::default(),
-            estimates: stages::Estimates::default(),
+            estimates,
             stage_scroll: 0,
             stage_drag: None,
             undo: VecDeque::new(),
@@ -185,6 +196,17 @@ impl Default for Editor {
     }
 }
 impl Editor {
+    fn survey() -> Craft {
+        Craft::decode(include_str!("../examples/survey-plane.craft")).expect("Survey Plane demo")
+    }
+    pub(crate) fn plane_bench() -> Self {
+        Self::with_design(Self::survey(), "Survey Plane", true)
+    }
+
+    pub(crate) fn is_hangar(&self) -> bool {
+        self.orbit.horizontal
+    }
+
     pub fn design_name(&self) -> &str {
         &self.title.text
     }
@@ -233,14 +255,14 @@ impl Editor {
         let previous = std::mem::replace(&mut self.craft, craft);
         let dropped = self.craft.welds().len() < previous.welds().len();
         self.remember(previous);
-        self.view = view.fit(report.size);
+        self.view = view.fit(report.size, self.is_hangar());
         self.changed(report, selected);
         if dropped {
             self.notify("Welds removed");
         }
     }
     pub(crate) fn replace(&mut self, c: Craft) {
-        self.orbit = spatial::Orbit::bay();
+        self.orbit = spatial::Orbit::assembly(self.is_hangar());
         self.category = catalogue::Category::All;
         self.catalogue_scroll = catalogue::Scroll::default();
         let report = c.check();
@@ -333,7 +355,8 @@ impl Editor {
         match draft {
             Ok((craft, id)) => {
                 if self.craft.is_mount(index) {
-                    self.tools.grab_ring(self.craft.copies(index));
+                    self.tools
+                        .grab_ring(self.craft.copies(index), self.craft.mirror_group(index));
                 }
                 // A copy, like a catalog part, has no original to delete.
                 // The lifted draft carries its settings and descendants.
@@ -367,7 +390,7 @@ impl Editor {
     }
 
     fn reset_view(&mut self) {
-        self.orbit = spatial::Orbit::bay();
+        self.orbit = spatial::Orbit::assembly(self.is_hangar());
         self.view = self.view.framed(self.report.size);
         if let Some(grip) = &mut self.grip {
             grip.lifted.view = grip.lifted.view.framed(grip.lifted.report.size);
@@ -659,38 +682,45 @@ impl Editor {
         } else if height > 0. && show_ruler && self.part_window.is_none() {
             // Project each metre separately: the two ends are at different depths
             // while looking down on the vehicle.
-            let (_, tip) = camera.socket(-size.overhang);
-            let (_, base) = camera.socket(size.axial);
-            let rail = work.x + 68.;
-            let lo = work.y + 16.;
-            let hi = work.bottom() - 16.;
+            let horizontal = self.is_hangar();
+            let project = |d| {
+                let (x, y) = camera.socket(d);
+                if horizontal { x } else { y }
+            };
+            let (lo, hi) = if horizontal {
+                (work.x + 16., work.right() - 16.)
+            } else {
+                (work.y + 16., work.bottom() - 16.)
+            };
+            let point = |along, across| {
+                if horizontal {
+                    (along, work.bottom() - 43. - across)
+                } else {
+                    (work.x + 68. + across, along)
+                }
+            };
+            let tip = project(-size.overhang);
+            let base = project(size.axial);
             let mut mark = |a, b| {
                 g.line(a, b, 2.6, 0x10182188);
                 g.line(a, b, 1., 0xe0ebf6bb);
             };
-            mark((rail, tip.clamp(lo, hi)), (rail, base.clamp(lo, hi)));
-            for y in [tip, base] {
-                if (lo..=hi).contains(&y) {
-                    mark((rail - 5., y), (rail + 10., y));
+            mark(point(tip.clamp(lo, hi), 0.), point(base.clamp(lo, hi), 0.));
+            for t in [tip, base] {
+                if (lo..=hi).contains(&t) {
+                    mark(point(t, -5.), point(t, 10.));
                 }
             }
             for metre in 1..height.ceil() as usize {
-                let (_, y) = camera.socket(metre as f32 - size.overhang);
-                if (lo..=hi).contains(&y) {
+                let t = project(metre as f32 - size.overhang);
+                if (lo..=hi).contains(&t) {
                     let tick = if metre % 5 == 0 { 9. } else { 4. };
-                    mark((rail, y), (rail + tick, y));
+                    mark(point(t, 0.), point(t, tick));
                 }
             }
-            let mid = camera.socket(height * 0.5 - size.overhang).1.clamp(lo, hi);
-            g.rounded(rect(rail - 36., mid - 13., 72., 26.), 5., 0x101821ef);
-            g.center(
-                rail,
-                mid - 8.,
-                12.,
-                WHITE,
-                MONO,
-                format_args!("{height:.2} m"),
-            );
+            let (x, y) = point(project(height * 0.5 - size.overhang).clamp(lo, hi), 0.);
+            g.rounded(rect(x - 36., y - 13., 72., 26.), 5., 0x101821ef);
+            g.center(x, y - 8., 12., WHITE, MONO, format_args!("{height:.2} m"));
         }
         None
     }
@@ -805,7 +835,18 @@ impl Editor {
         g.triangle((24., 46.), (43., 13.), (40., 36.), AMBER);
         g.triangle((43., 13.), (59., 46.), (45., 37.), AMBER);
         g.line((28., 40.), (54., 23.), 2., AMBER);
-        g.txt(68., 12., 16., WHITE, BOLD, "VEHICLE ASSEMBLY");
+        g.txt(
+            68.,
+            12.,
+            16.,
+            WHITE,
+            BOLD,
+            if self.is_hangar() {
+                "PLANE HANGAR"
+            } else {
+                "VEHICLE ASSEMBLY"
+            },
+        );
         let center = key(g, rect(63., 32., 91., 25.), "Space Center", false);
         key(
             g,
@@ -848,6 +889,10 @@ impl Editor {
             if idle && g.clicked(r) {
                 match j {
                     0 => self.replace(Craft::empty()),
+                    1 if self.is_hangar() => {
+                        self.replace(Self::survey());
+                        self.title = Title::new("Survey Plane");
+                    }
                     1 => {
                         self.replace(Craft::default());
                         self.title = Title::new("Kestrel");
@@ -952,7 +997,8 @@ impl Editor {
             );
             self.notice = (t > g.i.dt).then_some((text, t - g.i.dt));
         }
-        let (a, b, label) = if !enabled {
+        let can_depart = enabled && !(self.is_hangar() && self.connected);
+        let (a, b, label) = if !can_depart {
             (0x3c454cff, 0x30373eff, STEEL)
         } else if g.over(launch) {
             (0x6fe795ff, 0x49c878ff, BLACK)
@@ -963,23 +1009,48 @@ impl Editor {
         bevel(g, launch.inset(1.), 4., a, b);
         let x = launch.x + 29.;
         let y = launch.cy();
-        // Silhouette of a rocket lifting off the pad.
-        g.triangle((x, y - 14.), (x - 5., y - 6.), (x + 5., y - 6.), label);
-        g.fill(rect(x - 5., y - 6., 10., 13.), label);
-        for d in [-1., 1.] {
+        if self.is_hangar() {
+            g.line((x - 13., y + 8.), (x + 9., y + 8.), 2., label);
+            g.line((x - 10., y + 2.), (x + 9., y - 4.), 3., label);
+            g.triangle((x + 10., y - 5.), (x - 2., y - 1.), (x - 9., y - 8.), label);
             g.triangle(
-                (x + d * 4., y),
-                (x + d * 10., y + 11.),
-                (x + d * 4., y + 7.),
+                (x - 6., y + 1.),
+                (x - 13., y + 1.),
+                (x - 15., y - 4.),
                 label,
             );
+            g.txt(x + 19., y - 12., 18., label, BOLD, "RUNWAY");
+        } else {
+            // Silhouette of a rocket lifting off the pad.
+            g.triangle((x, y - 14.), (x - 5., y - 6.), (x + 5., y - 6.), label);
+            g.fill(rect(x - 5., y - 6., 10., 13.), label);
+            for d in [-1., 1.] {
+                g.triangle(
+                    (x + d * 4., y),
+                    (x + d * 10., y + 11.),
+                    (x + d * 4., y + 7.),
+                    label,
+                );
+            }
+            g.circle(x, y - 3., 2.3, b);
+            g.triangle((x - 3., y + 9.), (x + 3., y + 9.), (x, y + 14.), label);
+            g.txt(x + 19., y - 12., 18., label, BOLD, "LAUNCH");
         }
-        g.circle(x, y - 3., 2.3, b);
-        g.triangle((x - 3., y + 9.), (x + 3., y + 9.), (x, y + 14.), label);
-        g.txt(x + 19., y - 12., 18., label, BOLD, "LAUNCH");
-
         let row = rect(launch.x, 39., launch.w, 22.);
-        if self.connected {
+        if self.is_hangar() {
+            g.center(
+                row.cx(),
+                row.cy() - 8.,
+                12.,
+                STEEL,
+                BOLD,
+                if self.connected {
+                    "Solo runway only"
+                } else {
+                    "Eastbound   /   Idle start"
+                },
+            );
+        } else if self.connected {
             g.center(
                 row.cx(),
                 row.cy() - 8.,
@@ -1006,8 +1077,12 @@ impl Editor {
             None
         } else if enabled && (orbit || g.hit(b'I')) {
             Some(Destination::Flight(Departure::Orbit(Body::Vale)))
-        } else if enabled && (g.clicked(launch) || g.hit(13)) {
-            Some(Destination::Flight(Departure::Pad))
+        } else if can_depart && (g.clicked(launch) || g.hit(13)) {
+            Some(Destination::Flight(if self.is_hangar() {
+                Departure::Runway
+            } else {
+                Departure::Pad
+            }))
         } else {
             None
         }
@@ -1473,6 +1548,74 @@ mod tests {
         keypress(&mut e, b'C', false);
         aligned(&e);
     }
+    #[test]
+    fn mirror_switch_and_dial_do_not_change_the_design_or_undos() {
+        let mut e = Editor::default();
+        let before = e.craft.encode();
+        keypress(&mut e, b'X', false);
+        keypress(&mut e, 9, false);
+        assert!(e.tools.mirror);
+        keypress(&mut e, b'X', false);
+        keypress(&mut e, 9, false);
+        assert!(!e.tools.mirror);
+        let frame = draw(&mut e, test_input());
+        assert!(frame.texts.iter().any(|t| t.text == "3x"));
+        assert_eq!(before, e.craft.encode());
+        assert!(e.undo.is_empty());
+    }
+    #[test]
+    fn hangar_projection_pointer_mirror_and_undo_share_the_display_frame() {
+        let mut e = Editor::plane_bench();
+        start_with(&mut e, Core);
+        let c = camera(&e);
+        assert!(c.socket(0.).0 < c.socket(5.).0, "nose to the left");
+        assert!(
+            c.project(0., 3., 1.).1 < c.project(0., 3., 0.).1,
+            "dorsal up"
+        );
+        let a = -60f32.to_radians();
+        let at = c.project(1.7 * a.sin(), 3.53, 1.7 * a.cos());
+        let before = e.craft.clone();
+        let count = e.undo.len();
+        grab(&mut e, Radial);
+        let preview = place(&mut e, at, false, false);
+        assert_eq!(preview.scene[11], 1.);
+        assert_eq!(e.undo.len(), count);
+        place(&mut e, at, false, true);
+        assert_eq!(e.craft.degrees(1), 300);
+        assert!(e.craft.mirror_group(1));
+        let parts = e.report.instances();
+        assert!((parts[1].x + parts[2].x).abs() < 1e-5 && parts[1].z == parts[2].z);
+        assert_eq!(e.undo.len(), count + 1);
+        keypress(&mut e, b'Z', false);
+        assert_eq!(e.craft, before);
+        e.orbit.yaw = 0.9;
+        keypress(&mut e, b'C', false);
+        assert!(camera(&e).socket(0.).0 < camera(&e).socket(5.).0);
+    }
+    #[test]
+    fn survey_prefab_wings_have_equal_dorsal_incidence_and_a_paired_main_gear() {
+        use astral_explorers::craft::stock::{RunwayWheel, SurveyWing};
+        let e = Editor::plane_bench();
+        let v = e.report.instances();
+        let wings: Vec<_> = v.iter().filter(|v| v.part == SurveyWing).collect();
+        assert_eq!(wings.len(), 2);
+        assert_eq!(wings[0].index, wings[1].index);
+        for w in wings {
+            let chord = w.direction([0., 1., 0.]);
+            let (s, c) = 4f32.to_radians().sin_cos();
+            assert!(
+                chord[0].abs() < 1e-6 && (chord[1] - c).abs() < 1e-6 && (chord[2] - s).abs() < 1e-6
+            );
+        }
+        let wheels: Vec<_> = v.iter().filter(|v| v.part == RunwayWheel).collect();
+        assert_eq!(wheels.len(), 3);
+        assert_ne!(wheels[0].index, wheels[1].index);
+        assert_eq!(wheels[1].index, wheels[2].index);
+        assert!((wheels[1].center()[0] + wheels[2].center()[0]).abs() < 1e-5);
+        assert_eq!(Craft::decode(&e.craft.encode()).unwrap(), e.craft);
+    }
+
     fn grab(e: &mut Editor, part: Part) -> Frame {
         let index = craft::parts().iter().position(|&p| p == part).unwrap();
         let tile = e.catalogue_scroll.reveal(test_input().height, index);
@@ -2072,7 +2215,7 @@ mod tests {
         c.insert(Core, 0).unwrap();
         e.replace(c.clone());
         e.orbit.yaw = 0.;
-        e.tools.grab_ring(8);
+        e.tools.grab_ring(8, false);
         let at = camera(&e).project(0., Core.spec().height * 0.5, Core.spec().width * 0.5);
         grab(&mut e, Core);
         let history = e.undo.len();
@@ -2120,7 +2263,7 @@ mod tests {
             let mut e = Editor::default();
             e.replace(c.clone());
             e.orbit.yaw = 0.;
-            e.tools.grab_ring(4);
+            e.tools.grab_ring(4, false);
             let host = e.report.instances()[1];
             let [x, y, z] = host.point([0., -part.spec().height * 0.5, part.spec().width * 0.5]);
             let at = camera(&e).project(x, -y, z);

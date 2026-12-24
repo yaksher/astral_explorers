@@ -1,0 +1,198 @@
+//! No injected flight state. Enter through the real hangar and runway,
+//! dispatch actual pilot controls, and advance the same fixed-rate mission.
+use super::{Frame, test_input};
+use crate::{Game, Screen};
+use astral_explorers::{
+    craft::{Craft, Part},
+    flight::{Body, Status},
+};
+
+fn input(game: &mut Game, frame: &mut Frame, hit: Option<u8>, held: Option<u8>) {
+    let mut i = test_input();
+    i.dt = 0.;
+    if let Some(k) = hit {
+        i.hits[usize::from(k)] = 1;
+    }
+    if let Some(k) = held {
+        i.keys[usize::from(k)] = 1;
+    }
+    game.render(&i, frame);
+}
+
+#[test]
+fn survey_plane_player_departure() {
+    let mut game = Game::default();
+    let mut frame = Frame::default();
+    game.home();
+    input(&mut game, &mut frame, Some(b'H'), None);
+    assert!(matches!(game.screen, Screen::Bay) && game.editor.is_hangar());
+    let plane = game.editor.craft.clone();
+    let saved = plane.encode();
+    assert_eq!(Craft::decode(&saved).unwrap(), plane);
+    let r = plane.check();
+    let layout = r.instances();
+    let wing: Vec<_> = layout
+        .iter()
+        .filter(|p| p.part == Part::SurveyWing)
+        .collect();
+    assert_eq!(wing.len(), 2);
+    assert!(plane.mirror_group(wing[0].index) && wing[0].index == wing[1].index);
+    assert_eq!(
+        layout
+            .iter()
+            .filter(|p| p.part == Part::RunwayWheel)
+            .count(),
+        3
+    );
+    input(&mut game, &mut frame, Some(13), None);
+    assert!(matches!(game.screen, Screen::Flight(_)));
+    let s = &game.mission().run.sim;
+    assert_eq!(s.body, Body::Vale);
+    assert!(s.direction().dot(s.east()) > 0.99);
+    assert!(s.altitude() < 0.3 && s.horizontal_speed() < 0.1);
+    assert_eq!(s.throttle, 0.);
+    let fuel = s.fuel_fraction();
+    input(&mut game, &mut frame, Some(b'Z'), None);
+    let mut last_pitch = 0.;
+    let mut previous = None;
+    let mut consecutive = 0;
+    let mut travel = 0.;
+    let mut rotation_distance = None;
+    for _ in 0..900 {
+        game.mission().advance(1. / 60.);
+        let s = &game.mission().run.sim;
+        assert_ne!(s.status, Status::Crashed);
+        assert_eq!(s.display_group().instances.len(), layout.len());
+        assert!(s.impact_damage().iter().all(|&d| d == 0));
+        let v = s.horizontal_speed();
+        travel += v / 60.;
+        let pitch = s.direction().dot(s.up()).clamp(-1., 1.).asin().to_degrees();
+        let rate = (pitch - last_pitch) * 60.;
+        last_pitch = pitch;
+        if s.altitude() > 1. {
+            rotation_distance.get_or_insert(travel);
+            consecutive += 1;
+        } else {
+            consecutive = 0;
+        }
+        if consecutive >= 120 {
+            break;
+        }
+        let error = 6. - pitch - 0.4 * rate;
+        let held = if v < 62. {
+            None
+        } else if error > 0.3 {
+            Some(b'S')
+        } else if error < -0.3 {
+            Some(b'W')
+        } else {
+            None
+        };
+        if held != previous {
+            input(&mut game, &mut frame, None, held);
+            previous = held;
+        }
+    }
+    let s = &game.mission().run.sim;
+    println!(
+        "Airborne for {consecutive} ticks; first meter clearance after {rotation_distance:?} m; altitude {:.2} m, speed {:.2} m/s",
+        s.altitude(),
+        s.horizontal_speed()
+    );
+    assert!(consecutive >= 120 && rotation_distance.unwrap() < 465. && s.altitude() > 5.);
+    assert!(s.fuel_fraction() < fuel);
+    let idle = s.fuel_fraction();
+    input(&mut game, &mut frame, Some(b'X'), None);
+    game.mission().advance(1.);
+    let s = &game.mission().run.sim;
+    assert_eq!(s.throttle, 0.);
+    assert_eq!(s.fuel_fraction(), idle);
+}
+
+// A short hop returns to the same strip. The strip is not long enough to
+// brake to rest on the pavement; don't confuse touchdown with full rollout.
+#[test]
+fn survey_plane_short_hop_touchdown_and_rollout() {
+    use astral_explorers::facilities::{RUNWAY_HALF_LENGTH, RUNWAY_HALF_WIDTH, RUNWAY_Z};
+    let mut game = Game::default();
+    let mut frame = Frame::default();
+    game.home();
+    input(&mut game, &mut frame, Some(b'H'), None);
+    let count = game.editor.craft.count();
+    input(&mut game, &mut frame, Some(13), None);
+    input(&mut game, &mut frame, Some(b'Z'), None);
+    let (mut last, mut previous, mut high) = (0., None, 0_f64);
+    let (mut cutoff, mut touch) = (None, None);
+    for _ in 0..60 * 40 {
+        game.mission().advance(1. / 60.);
+        let s = &game.mission().run.sim;
+        let h = s.altitude();
+        let v = s.horizontal_speed();
+        let pitch = s.direction().dot(s.up()).clamp(-1., 1.).asin().to_degrees();
+        let rate = (pitch - last) * 60.;
+        last = pitch;
+        assert_eq!(
+            s.display_group().instances.len(),
+            count,
+            "separation at {}",
+            s.time
+        );
+        assert!(
+            s.impact_damage().iter().all(|&x| x == 0),
+            "wear at {}",
+            s.time
+        );
+        assert_ne!(s.status, Status::Crashed);
+        if let Some(fuel) = cutoff {
+            assert_eq!(s.fuel_fraction(), fuel);
+        }
+        high = high.max(h);
+        if high > 0.6 && h < 0.04 && touch.is_none() {
+            let (sn, cs) = (Body::Vale.angular_speed() * s.time).sin_cos();
+            let (x, z) = (s.pos.x * cs - s.pos.y * sn, s.pos.z);
+            assert!(
+                x.abs() < f64::from(RUNWAY_HALF_LENGTH)
+                    && (z - f64::from(RUNWAY_Z)).abs() < f64::from(RUNWAY_HALF_WIDTH),
+                "not on strip: {x}, {z}"
+            );
+            touch = Some((s.time, x, z, v));
+        }
+        if s.status == Status::Landed {
+            break;
+        }
+        let target = if touch.is_some() {
+            2.46
+        } else if cutoff.is_some() {
+            -3.
+        } else {
+            6.
+        };
+        let error = target - pitch - 0.4 * rate;
+        let held = if (cutoff.is_none() && v < 62.) || (touch.is_some() && v < 10.) {
+            None
+        } else if error > 0.3 {
+            Some(b'S')
+        } else if error < -0.3 {
+            Some(b'W')
+        } else {
+            None
+        };
+        let cut = cutoff.is_none() && h >= 0.6;
+        if cut {
+            cutoff = Some(s.fuel_fraction());
+        }
+        if held != previous || cut {
+            input(&mut game, &mut frame, cut.then_some(b'X'), held);
+            previous = held;
+        }
+    }
+    let s = &game.mission().run.sim;
+    println!(
+        "Short hop: peak clearance {high:.2} m; (time, runway X, Z, horizontal speed) {touch:?}; rest {:.3} s, fuel {:.5}",
+        s.time,
+        s.fuel_fraction()
+    );
+    assert!(high > 1. && touch.is_some() && cutoff.is_some());
+    assert_eq!(s.status, Status::Landed);
+    assert!(s.surface_velocity().len() < 0.05);
+}

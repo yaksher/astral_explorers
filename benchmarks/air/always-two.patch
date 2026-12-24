@@ -1,0 +1,17 @@
+diff --git a/src/panels.rs b/src/panels.rs
+index b97fcf9..457af19 100644
+--- a/src/panels.rs
++++ b/src/panels.rs
+@@ -150,11 +150,7 @@ impl Panel {
+                 }
+             }
+         };
+-        if flow.omega == Vec3::ZERO {
+-            // Uniform flow over the span: both station forces are identical
+-            // and their opposite couples cancel exactly at the midpoint.
+-            sample(middle, flow.velocity, self.area);
+-        } else {
++        {
+             let v = flow.velocity + flow.omega.cross(middle);
+             let delta = flow.omega.cross(self.strip);
+             sample(middle - self.strip, v - delta, self.area * 0.5);
