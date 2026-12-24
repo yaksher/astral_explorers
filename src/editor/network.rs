@@ -49,6 +49,14 @@ impl Setup {
         }
     }
 
+    fn restore_auto(&mut self, detect: impl FnOnce() -> Ipv4Addr) {
+        if !self.join {
+            self.local_auto = true;
+            self.refresh_suggestion(detect);
+            self.error = None;
+        }
+    }
+
     fn select_recent(&mut self, older: bool) {
         if !self.join || self.tickets.is_empty() {
             return;
@@ -164,6 +172,22 @@ impl Editor {
                     }
                 }
             }
+        } else {
+            if key(g, rect(x, y + 204., 168., 30.), "AUTO", setup.local_auto) {
+                setup.restore_auto(crate::platform::lan_address);
+            }
+            g.center(
+                x + 260.,
+                y + 214.,
+                12.,
+                MUTED,
+                NORMAL,
+                if setup.local_auto {
+                    "Detected address"
+                } else {
+                    "Manual address"
+                },
+            );
         }
         let address = if setup.join {
             &mut setup.remote
@@ -631,4 +655,69 @@ fn t10_lan_recent_address_buttons_cancel_without_connecting() {
     };
     assert_eq!(selected.address, first.address);
     assert!(selected.guest == first.guest);
+}
+
+#[test]
+fn t10_lan_auto_restores_detection_without_touching_guest_state() {
+    let mut setup = Setup {
+        join: true,
+        orbit: true,
+        local: "127.0.0.1".into(),
+        remote: "127.0.0.8".into(),
+        ..Setup::default()
+    };
+    setup.connection().unwrap();
+    let tickets = setup.tickets.clone();
+    setup.restore_auto(|| panic!("Join must not restore automatic host detection"));
+    assert_eq!(setup.local, "127.0.0.1");
+    setup.join = false;
+    setup.refresh_suggestion(|| panic!("manual host text must survive"));
+    let new = Ipv4Addr::new(192, 168, 1, 5);
+    setup.restore_auto(|| new);
+    assert_eq!(setup.local, new.to_string());
+    assert!(setup.local_auto);
+    setup.refresh_suggestion(|| Ipv4Addr::LOCALHOST);
+    assert_eq!(setup.local, "127.0.0.1");
+    assert_eq!(setup.remote, "127.0.0.8");
+    assert!(setup.orbit && setup.tickets == tickets);
+}
+
+#[test]
+fn t10_lan_auto_button_keeps_the_design_and_does_not_connect() {
+    use crate::platform::{Frame, Input, measure, test_input};
+    let mut e = Editor::default();
+    e.load_jets();
+    let design = e.craft.encode();
+    let history = e.undo.len();
+    e.network.open = true;
+    e.network.join = true;
+    e.network.remote = "127.0.0.8".into();
+    e.network.local = "127.0.0.1".into();
+    e.network.orbit = true;
+    e.network.connection().unwrap();
+    let tickets = e.network.tickets.clone();
+    let mut frame = Frame::default();
+    e.draw(&mut Canvas::new(&mut frame, &test_input()), 0.);
+    assert!(!frame.texts.iter().any(|t| t.text == "AUTO"));
+    e.network.join = false;
+    let mut frame = Frame::default();
+    e.draw(&mut Canvas::new(&mut frame, &test_input()), 0.);
+    let auto = frame.texts.iter().find(|t| t.text == "AUTO").unwrap();
+    let input = Input {
+        mx: auto.x + measure(&auto.text, auto.size, auto.font) * 0.5,
+        my: auto.y + auto.size * 0.5,
+        pressed: true,
+        ..test_input()
+    };
+    assert!(
+        e.draw(&mut Canvas::new(&mut Frame::default(), &input), 0.)
+            .is_none()
+    );
+    assert!(e.network.open && e.network.local_auto && e.network.orbit);
+    e.network.refresh_suggestion(|| Ipv4Addr::new(10, 0, 0, 7));
+    assert_eq!(e.network.local, "10.0.0.7");
+    assert_eq!(e.network.remote, "127.0.0.8");
+    assert!(e.network.tickets == tickets);
+    assert_eq!(e.craft.encode(), design);
+    assert_eq!(e.undo.len(), history);
 }
