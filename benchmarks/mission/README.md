@@ -245,6 +245,10 @@ Models 91 and 92 recognize the nearest face of a rim just inside another compone
 
 Models 93 and 94 fold fixed booster fins inward on ground strikes. KFS v9 checks all three strokes on the active craft and detached pieces. The five command streams and both controlled encounters match. During Lune descent the released parts now start nine contacts in six groups. The first three groups are unchanged. Landing remains at tick 1,289,306 at 1.500019 m/s with 48.01% fuel remaining. All 80 schedules and 88 pre-event restores matched.
 
+### Alternating contacts in a short sweep
+
+Models 95 and 96 use a shorter trial after two small advances without a new impact or cut. All five command streams and eight contact groups remain unchanged.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through

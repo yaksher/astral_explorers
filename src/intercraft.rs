@@ -3114,6 +3114,7 @@ impl Workspace {
         // Local to this advance. A cut or a new pair starts a fresh run.
         let mut stalled = None;
         let mut repeats = 0;
+        let mut short = false;
         let mut local_through = if self.reserved.is_some() {
             target
         } else {
@@ -3397,13 +3398,26 @@ impl Workspace {
                 // prefix grow below the usual chord floor as well.
                 grow_from_prefix |= repeats >= 3;
             }
+            // Tiny accepted steps can alternate between different edges
+            // of the same sliding assembly. After two such steps with
+            // no new impacts or cuts, let the next sweep grow from a
+            // shorter chord. All pairs still get their ordinary casts.
+            const SMALL: f64 = MIN_CHORD / 8.;
+            let tiny = count == world.debris.len()
+                && impacts == world.collision_count
+                && !self.pairs.is_empty()
+                && advanced > 0.
+                && advanced < SMALL;
             limit = if grow_from_prefix && advanced * 2. < MIN_CHORD {
                 (advanced * 2.).max(FLEX_INTERVAL)
+            } else if tiny && short {
+                (advanced * 4.).max(SMALL)
             } else if advanced < SHORT_IMPACT && !self.pairs.is_empty() {
                 (advanced * 4.).max((0.25 * limit).clamp(MIN_CHORD, CONTROL_DT / 12.))
             } else {
                 2.
             };
+            short = tiny;
             phase = next_phase;
             if phase == Phase::Free || count != world.debris.len() {
                 self.interrupted = None;
