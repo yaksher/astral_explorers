@@ -10,6 +10,7 @@ mod landscape;
 mod mission;
 mod mission_profile;
 mod model;
+mod part_preview;
 mod platform;
 mod sound;
 mod space_center;
@@ -343,6 +344,19 @@ fn main() -> Result<(), &'static str> {
                     "Unknown view. Use center, center-fleet, tracking, bay, hangar, pad, boarding, eva, flight, chute, entry, crash, crumple, broadside, tear, nose, scrape, splash, orbit, jets, rendezvous, slide, program, track, map, recording, timeline or saved-flight",
                 );
             }
+            let mut preview_hover = None;
+            let hover_args = |args: &mut std::vec::IntoIter<String>| -> Result<_, &'static str> {
+                let mut coordinate = || {
+                    args.next()
+                        .and_then(|s| s.parse::<f32>().ok())
+                        .filter(|v| v.is_finite())
+                        .ok_or("Expected hover pixel coordinate")
+                };
+                let x = coordinate()?;
+                let y = coordinate()?;
+                let age = seconds(Some(args.next().ok_or("Missing hover seconds")?), 0.)? as f32;
+                Ok((x, y, age))
+            };
             if mode == "hangar" {
                 game.open_bench(true);
             }
@@ -350,6 +364,7 @@ fn main() -> Result<(), &'static str> {
                 && let Some(option) = args.next()
             {
                 match option.as_str() {
+                    "--hover-preview" => preview_hover = Some(hover_args(&mut args)?),
                     "--find" => game.editor.filter_parts(
                         &args
                             .next()
@@ -403,10 +418,18 @@ fn main() -> Result<(), &'static str> {
                     }
                     _ => {
                         return Err(
-                            "Expected --category, --find, --orbits, --welds, --struts, --loads, --wind, --jets, --legs, --blocked-legs or --rendezvous",
+                            "Expected --category, --find, --hover-preview, --orbits, --welds, --struts, --loads, --wind, --jets, --legs, --blocked-legs or --rendezvous",
                         );
                     }
                 }
+            }
+            if matches!(mode.as_str(), "bay" | "hangar")
+                && let Some(flag) = args.next()
+            {
+                if flag != "--hover-preview" || preview_hover.is_some() {
+                    return Err("Expected --hover-preview X Y SECONDS");
+                }
+                preview_hover = Some(hover_args(&mut args)?);
             }
             let drop_test = matches!(
                 mode.as_str(),
@@ -793,6 +816,11 @@ fn main() -> Result<(), &'static str> {
                     input.my = y;
                     input.right_pressed = right_click;
                 }
+                if let Some((x, y, age)) = preview_hover {
+                    input.mx = x;
+                    input.my = y;
+                    f.thumbnails.capture_hover_age(age);
+                }
                 game.render(&input, f)
             }) {
                 return Err("Failed to render or write image");
@@ -811,7 +839,7 @@ fn main() -> Result<(), &'static str> {
         }
         _ => {
             eprintln!(
-                "Usage: astral-explorers [--mission | --replay-frame FRAME.kfr PATH | --capture PATH [center|center-fleet|tracking|hangar|bay [--category NAME|--find TEXT|--orbits|--welds|--struts|--loads|--wind|--jets]|recording FILE [--tick N] [--map] [--save-flight DIR]|saved-flight DIR|timeline FILE TICK TRACE.csv [--map]|pad|boarding|eva|flight|entry|crash|crumple|broadside|tear|nose|scrape|splash|orbit BODY|jets|slide|program FILE|rendezvous [--impact|--formation]|map [--rendezvous [--impact|--formation]]] [SECONDS] [MAP_AZIMUTH TILT ZOOM [X Y [--right-click]] | --camera MODE ZOOM] [--right-click X Y] [--menu] [--ground] [--loads] [--aero] [--node MET PROGRADE NORMAL RADIAL]... [--focus-node | --focus-body BODY|system]]"
+                "Usage: astral-explorers [--mission | --replay-frame FRAME.kfr PATH | --capture PATH [center|center-fleet|tracking|hangar|bay [--category NAME|--find TEXT|--hover-preview X Y SECONDS|--orbits|--welds|--struts|--loads|--wind|--jets]|recording FILE [--tick N] [--map] [--save-flight DIR]|saved-flight DIR|timeline FILE TICK TRACE.csv [--map]|pad|boarding|eva|flight|entry|crash|crumple|broadside|tear|nose|scrape|splash|orbit BODY|jets|slide|program FILE|rendezvous [--impact|--formation]|map [--rendezvous [--impact|--formation]]] [SECONDS] [MAP_AZIMUTH TILT ZOOM [X Y [--right-click]] | --camera MODE ZOOM] [--right-click X Y] [--menu] [--ground] [--loads] [--aero] [--node MET PROGRADE NORMAL RADIAL]... [--focus-node | --focus-body BODY|system]]"
             );
             std::process::exit(2)
         }

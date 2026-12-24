@@ -1,16 +1,29 @@
 //! Cache the local editor art separately from the assembled vehicle. Only
 //! visible pages go to Metal or a frame recording, once per distinct part.
+use crate::part_preview::{PHASES, Preview, Scratch};
 use astral_explorers::{
     craft::Part,
     render::{MAX_THUMBNAILS, THUMBNAIL_BYTES, Thumbnail},
 };
 use std::{collections::HashMap, fs::File, io::Read, path::Path};
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Page {
+    Static(Part),
+    Mesh(Part, u16),
+}
+
 #[derive(Default)]
 pub(crate) struct Thumbnails {
     cache: HashMap<Part, Option<Vec<u8>>>,
-    pages: Vec<Part>,
-    visible: Vec<Part>,
+    pages: Vec<Page>,
+    visible: Vec<Page>,
+    previews: HashMap<Part, Option<Preview>>,
+    scratch: Scratch,
+    hover: Option<(Part, f32)>,
+    hover_seen: bool,
+    attempted: Vec<Part>,
+    capture_age: Option<f32>,
     pub draws: Vec<Thumbnail>,
     pub pixels: Vec<u8>,
     pub revision: u64,
@@ -49,6 +62,8 @@ impl Thumbnails {
     pub fn begin(&mut self) {
         self.draws.clear();
         self.visible.clear();
+        self.hover_seen = false;
+        self.attempted.clear();
     }
 
     pub fn push(&mut self, part: Part, x: f32, y: f32, size: f32, before: usize) -> bool {
@@ -56,7 +71,8 @@ impl Thumbnails {
             return false;
         }
         if self.cache.len() >= MAX_THUMBNAILS && !self.cache.contains_key(&part) {
-            self.cache.retain(|p, _| self.visible.contains(p));
+            self.cache
+                .retain(|p, _| self.visible.contains(&Page::Static(*p)));
         }
         if self
             .cache
@@ -66,12 +82,80 @@ impl Thumbnails {
         {
             return false;
         }
+        self.draw_page(Page::Static(part), x, y, size, before);
+        true
+    }
+
+    pub(crate) fn capture_hover_age(&mut self, seconds: f32) {
+        self.capture_age = Some(seconds);
+    }
+
+    pub(crate) fn push_preview(
+        &mut self,
+        part: Part,
+        x: f32,
+        y: f32,
+        size: f32,
+        before: usize,
+        hover_time: Option<f32>,
+    ) -> bool {
+        if self.draws.len() >= MAX_THUMBNAILS {
+            return false;
+        }
+        let phase = if let Some(time) = hover_time {
+            let start = match self.hover {
+                Some((p, start)) if p == part && time >= start => start,
+                _ => time,
+            };
+            self.hover = Some((part, start));
+            self.hover_seen = true;
+            (self.capture_age.unwrap_or((time - start).max(0.)) * 20.)
+                .floor()
+                .rem_euclid(PHASES as f32) as u16
+        } else {
+            0
+        };
+        if !self.attempted.contains(&part) {
+            self.attempted.push(part);
+        }
+        if !self.previews.contains_key(&part) {
+            // A large imported catalogue must not grow a second vehicle-sized
+            // texture cache without bound. Over-budget tiles retain their
+            // existing static fallback instead of allocating animation data.
+            const LIMIT: usize = 64 << 20;
+            let used = self
+                .previews
+                .values()
+                .flatten()
+                .map(Preview::cache_bytes)
+                .sum::<usize>();
+            let preview = if used < LIMIT {
+                Preview::new(part, &mut self.scratch)
+                    .filter(|preview| preview.cache_bytes() <= LIMIT - used)
+            } else {
+                None
+            };
+            self.previews.insert(part, preview);
+        }
+        let Some(preview) = self.previews.get_mut(&part).and_then(Option::as_mut) else {
+            return false;
+        };
+        let phase = if preview.animate(phase, &mut self.scratch) {
+            phase
+        } else {
+            0
+        };
+        self.draw_page(Page::Mesh(part, phase), x, y, size, before);
+        true
+    }
+
+    fn draw_page(&mut self, key: Page, x: f32, y: f32, size: f32, before: usize) {
         let page = self
             .visible
             .iter()
-            .position(|&p| p == part)
+            .position(|&p| p == key)
             .unwrap_or_else(|| {
-                self.visible.push(part);
+                self.visible.push(key);
                 self.visible.len() - 1
             });
         self.draws.push(Thumbnail {
@@ -81,18 +165,29 @@ impl Thumbnails {
             before: before as u32,
             page: page as u32,
         });
-        true
     }
 
     pub fn finish(&mut self) {
+        if !self.hover_seen {
+            self.hover = None;
+        }
+        // A page change retires geometry and textures that cannot be drawn.
+        self.previews
+            .retain(|part, _| self.attempted.contains(part));
         if self.visible == self.pages {
             return;
         }
         self.pixels.clear();
         self.pixels.reserve(self.visible.len() * THUMBNAIL_BYTES);
-        for part in &self.visible {
-            self.pixels
-                .extend_from_slice(self.cache[part].as_ref().unwrap());
+        for page in &self.visible {
+            let pixels = match page {
+                Page::Static(part) => self.cache[part].as_ref().unwrap(),
+                Page::Mesh(part, phase) => {
+                    let p = self.previews[part].as_ref().unwrap();
+                    if *phase == 0 { &p.default } else { &p.moving }
+                }
+            };
+            self.pixels.extend_from_slice(pixels);
         }
         std::mem::swap(&mut self.pages, &mut self.visible);
         self.revision += 1;
@@ -133,6 +228,27 @@ mod tests {
         art.begin();
         art.finish();
         assert!(art.draws.is_empty() && art.pixels.is_empty());
+    }
+
+    #[test]
+    fn preview_cache_retires_unseen_parts_and_reuses_default_pages() {
+        let mut art = Thumbnails::default();
+        for _ in 0..2 {
+            art.begin();
+            assert!(art.push_preview(Core, 0., 0., 42., 0, None));
+            assert!(art.push_preview(Tank, 50., 0., 42., 1, None));
+            art.finish();
+            assert_eq!(art.previews.len(), 2);
+            assert_eq!(art.revision, 1);
+        }
+        art.begin();
+        assert!(art.push_preview(Tank, 50., 0., 42., 0, None));
+        art.finish();
+        assert_eq!(art.previews.len(), 1);
+        assert_eq!(art.revision, 2);
+        art.begin();
+        art.finish();
+        assert!(art.previews.is_empty() && art.pixels.is_empty());
     }
 
     #[test]

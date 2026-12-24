@@ -1338,7 +1338,7 @@ impl Editor {
         let bay = rect(0., TOP, g.w, g.h - TOP - FOOT);
         g.scene(0, bay, time);
         self.tools.input(g, ready);
-        let hover = self.catalogue(g, craft::parts());
+        let hover = self.catalogue(g, craft::parts(), time);
         // Read the footer before drawing either the stage rack or the
         // vehicle totals so the click applies to both in the same frame.
         for sea in [false, true] {
