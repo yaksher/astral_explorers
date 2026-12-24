@@ -1,7 +1,7 @@
 //! Union of projected sidewall wakes. Each patch has constant opacity.
 //! At overlaps the strongest local wake wins. Integrating its first
 //! moment keeps the remaining pressure at the exposed area centroid.
-use crate::craft::MAX_PARTS;
+use crate::craft::Slots;
 
 #[derive(Clone, Copy)]
 pub(super) struct Patch {
@@ -52,55 +52,46 @@ pub(super) fn union(mut patches: impl Iterator<Item = Patch>) -> Option<Integral
     (total.area > 0.).then_some(total)
 }
 
-// Keep the bounded scratch off the common path. At most one patch
-// per blocker, at most one bit per physically present part.
+// Only three or more overlapping wakes need an edge sweep.
 #[inline(never)]
 fn sweep(patches: impl Iterator<Item = Patch>) -> Integral {
-    let mut list = [Patch {
-        x: [0.; 2],
-        y: [0.; 2],
-        opacity: 0.,
-    }; MAX_PARTS];
-    let mut count = 0;
-    for patch in patches {
-        list[count] = patch;
-        count += 1;
-    }
-    let list = &mut list[..count];
+    let mut list: Vec<_> = patches.collect();
+    let count = list.len();
     list.sort_unstable_by(|a, b| b.opacity.total_cmp(&a.opacity));
-    let mut x_edges = [(0., 0u64); 2 * MAX_PARTS];
-    let mut y_edges = [(0., 0u64); 2 * MAX_PARTS];
+    let mut xs = crate::scratch::Scratch::new(2 * count, (0., 0usize));
+    let mut ys = crate::scratch::Scratch::new(2 * count, (0., 0usize));
     for (i, p) in list.iter().enumerate() {
         for j in 0..2 {
-            x_edges[2 * i + j] = (p.x[j], 1 << i);
-            y_edges[2 * i + j] = (p.y[j], 1 << i);
+            xs[2 * i + j] = (p.x[j], i);
+            ys[2 * i + j] = (p.y[j], i);
         }
     }
-    let xs = &mut x_edges[..2 * count];
-    let ys = &mut y_edges[..2 * count];
     xs.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
     ys.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
     let mut result = Integral::default();
-    let mut active_x = 0u64;
+    let mut active_x = Slots::new();
     let mut x0 = xs[0].0;
     for &(x1, bit) in xs.iter() {
-        if active_x != 0 && x1 > x0 {
-            let mut active_y = 0u64;
+        if !active_x.is_empty() && x1 > x0 {
+            let mut active_y = Slots::new();
             let mut y0 = ys[0].0;
             for &(y1, toggle) in ys.iter() {
-                if active_y != 0 && y1 > y0 {
-                    let best = active_y.trailing_zeros() as usize;
+                if y1 > y0
+                    && let Some(best) = active_y.first()
+                {
                     result.add(Patch {
                         x: [x0, x1],
                         y: [y0, y1],
                         opacity: list[best].opacity,
                     });
                 }
-                active_y ^= toggle & active_x;
+                if active_x.contains(toggle) {
+                    active_y.toggle(toggle);
+                }
                 y0 = y1;
             }
         }
-        active_x ^= bit;
+        active_x.toggle(bit);
         x0 = x1;
     }
     result
@@ -109,6 +100,18 @@ fn sweep(patches: impl Iterator<Item = Patch>) -> Integral {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn edge_sweep_separates_over_a_word_of_wakes() {
+        let result = union((0..257).map(|i| Patch {
+            x: [i as f64, i as f64 + 1.],
+            y: [0., 1.],
+            opacity: 1.,
+        }))
+        .unwrap();
+        assert_eq!(result.area, 257.);
+        assert_eq!(result.x, 257. * 257. / 2.);
+    }
+
     #[test]
     fn partial_wakes_are_integrated_once_in_any_order() {
         let a = Patch {
