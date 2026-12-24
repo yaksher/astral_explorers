@@ -2063,7 +2063,9 @@ impl Workspace {
                     // Warp budgets must be independent of warm caches.
                     self.stats.casts += 1;
                     if self.pairs.len() >= DENSE_PAIRS
-                        && x.path.piece.prior_clear(&y.path.piece, d, Vec3::ZERO, 0.)
+                        && x.path
+                            .piece
+                            .prior_clear(&y.path.piece, d, Vec3::ZERO, 0., None)
                     {
                         continue;
                     }
@@ -2244,15 +2246,29 @@ impl Workspace {
                     let slow = travel < 0.018;
                     // Count even a cast cleared by a cached direction.
                     self.stats.casts += 1;
-                    if self.pairs.len() >= DENSE_PAIRS
-                        && x.path.piece.prior_clear(
+                    if self.pairs.len() >= DENSE_PAIRS {
+                        let mut margin = sag + turn;
+                        let rotations =
+                            if precessing || x.swinging || y.swinging || x.vibrating || y.vibrating
+                            {
+                                margin += (x.rotation_speed + y.rotation_speed) * earliest;
+                                None
+                            } else {
+                                Some(
+                                    [x, y].map(|p| {
+                                        (p.path.spin * earliest, p.rotation_speed * earliest)
+                                    }),
+                                )
+                            };
+                        if x.path.piece.prior_clear(
                             &y.path.piece,
                             delta,
-                            v * dt,
-                            (x.rotation_speed + y.rotation_speed) * dt + sag + turn,
-                        )
-                    {
-                        continue;
+                            v * earliest,
+                            margin,
+                            rotations,
+                        ) {
+                            continue;
+                        }
                     }
                     let initial = |h: Touch| dv + bv.surface(y, h.arm_b) - av.surface(x, h.arm_a);
                     let finish = |h: Touch| {

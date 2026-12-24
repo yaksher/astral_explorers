@@ -421,17 +421,46 @@ impl Piece {
         }
     }
 
-    /// Project both endpoint centers on the same axis. Travel bounds
-    /// rotation and departure from the chord, in metres. An arbitrary
-    /// direction works because the margin scales with its length.
-    pub(crate) fn prior_clear(&self, other: &Self, delta: Vec3, drift: Vec3, travel: f64) -> bool {
+    /// Project both endpoint centers on one axis. Each supplied rotation
+    /// gives the turn vector and maximum point travel over this interval.
+    /// The margin covers all other motion, including departure from the
+    /// chord. Scale it by the length of the (possibly non-unit) direction.
+    pub(crate) fn prior_clear(
+        &self,
+        other: &Self,
+        delta: Vec3,
+        drift: Vec3,
+        margin: f64,
+        rotations: Option<[(Vec3, f64); 2]>,
+    ) -> bool {
         let n = NORMALS.with(|entries| entries[direction_slot(delta)].get());
         let d = delta.dot(n) + drift.dot(n).min(0.);
         if d <= 0. {
             return false;
         }
-        let gap = d - self.projection(n) - other.projection(n * -1.);
-        gap > 0. && gap * gap > (travel + SUPPORT_BAND + TOL).powi(2) * n.dot(n)
+        let width = self.projection(n) + other.projection(n * -1.);
+        let length = n.len();
+        let skin = (margin + SUPPORT_BAND + TOL) * length;
+        let Some([a, b]) = rotations else {
+            return d - width > skin;
+        };
+        if d - width > skin + (a.1 + b.1) * length {
+            return true;
+        }
+        if delta.dot(n) - width <= skin {
+            return false;
+        }
+        // On normalized time [0, 1], the projected velocity of any
+        // point r starts at (n × turn)·r. Its derivative has magnitude
+        // at most |n × turn| times maximum point travel. Bound the
+        // resulting quadratic by the line joining its endpoint bounds.
+        // Maximize over the entire shape, including its offset from the
+        // spin center. The two ends can have different support points.
+        let bound = |p: &Piece, n: Vec3, (turn, reach): (Vec3, f64)| {
+            let tilt = n.cross(turn);
+            p.projection(n + tilt) + tilt.dot(p.offset) + 0.5 * tilt.len() * reach
+        };
+        (delta + drift).dot(n) > skin + bound(self, n, a) + bound(other, n * -1., b)
     }
 
     /// A taper fits in a cylinder with the larger of its two radii.
@@ -2668,6 +2697,22 @@ mod tests {
     }
 
     #[test]
+    fn a_turn_can_close_a_gap_even_with_zero_initial_approach() {
+        let a = Piece::sphere(Vec3::X * -1., 0.1);
+        let b = Piece::sphere(Vec3::ZERO, 0.1);
+        let d = Vec3::X * 0.201;
+        NORMALS.with(|table| table[direction_slot(d)].set(Vec3::X * 0.75));
+        let clear = |axis: Vec3| {
+            let turns = [(axis * 0.05, 0.055), (Vec3::ZERO, 0.)];
+            a.prior_clear(&b, d, Vec3::Y * -0.05, 0., Some(turns))
+        };
+        // A spin about the separating axis preserves the gap. Turning
+        // around Z moves the offset toward B by 1 - cos(0.05) > 1 mm.
+        assert!(clear(Vec3::X));
+        assert!(!clear(Vec3::Z));
+    }
+
+    #[test]
     fn rail_and_turning_booster_keep_the_full_clearance_band() {
         let rail = Piece::cuboid(Vec3::ZERO, Vec3::X, Vec3::Y, Vec3::new(0.05, 1., 0.05));
         let axis = (Vec3::X - Vec3::Z).normalized();
@@ -2688,9 +2733,9 @@ mod tests {
                 let toward = d.normalized();
                 NORMALS.with(|table| table[direction_slot(d)].set(toward * 0.75));
                 let drift = toward * -0.001;
-                assert!(a.prior_clear(&b, d, drift, 0.0009));
-                assert!(!a.prior_clear(&b, d, drift, 0.001));
-                assert!(!a.prior_clear(&b, d, drift * 2., 0.));
+                assert!(a.prior_clear(&b, d, drift, 0.0009, None));
+                assert!(!a.prior_clear(&b, d, drift, 0.001, None));
+                assert!(!a.prior_clear(&b, d, drift * 2., 0., None));
             }
         }
     }
