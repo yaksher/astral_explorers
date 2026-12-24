@@ -83,7 +83,13 @@ impl Editor {
     ) -> Option<Destination> {
         let setup = &mut self.rendezvous;
         let preview = setup.preview.as_mut().expect("rendezvous preview");
-        let edit = preview.draw(g, time, setup.mode, &self.report);
+        let edit = preview.draw(
+            g,
+            time,
+            setup.mode,
+            &self.report,
+            [&self.title.text, &setup.target_title.text],
+        );
         if !active {
             return None;
         }
@@ -137,9 +143,20 @@ fn identify(g: &mut Canvas, area: Rect, x: f32, y: f32, label: &str, color: Colo
     g.center(x, base - 19., 12., color, BOLD, label);
 }
 
-fn readout(g: &mut Canvas, x: f32, y: f32, title: &str, color: Color, count: usize, mass: f64) {
+fn readout(
+    g: &mut Canvas,
+    x: f32,
+    y: f32,
+    [title, name]: [&str; 2],
+    color: Color,
+    count: usize,
+    mass: f64,
+) {
     lamp(g, x + 4., y + 11., color);
     g.txt(x + 17., y + 1., 16., color, BOLD, title);
+    let start = (x + 88.).max(x + 17. + crate::platform::measure(title, 16., BOLD) + 12.);
+    let size = (15. * (x + 282. - start) / crate::platform::measure(name, 15., BOLD)).min(15.);
+    g.txt(start, y + 1. + (16. - size) * 0.5, size, WHITE, BOLD, name);
     g.txt(
         x,
         y + 32.,
@@ -159,7 +176,14 @@ fn readout(g: &mut Canvas, x: f32, y: f32, title: &str, color: Color, count: usi
 }
 
 impl Preview {
-    fn draw(&mut self, g: &mut Canvas, time: f32, mode: Approach, pilot: &Report) -> Option<Edit> {
+    fn draw(
+        &mut self,
+        g: &mut Canvas,
+        time: f32,
+        mode: Approach,
+        pilot: &Report,
+        names: [&str; 2],
+    ) -> Option<Edit> {
         let f = &self.world;
         let t = f.target().unwrap();
         let delta = t.pos - f.pos;
@@ -201,7 +225,15 @@ impl Preview {
             g.fill(rect(x + dx + 1., y, 1., console.h - 30.), 0x45505aff);
         }
         let mut action = None;
-        readout(g, x, y, "PILOT", MINT, pilot.instances().len(), pilot.mass);
+        readout(
+            g,
+            x,
+            y,
+            ["PILOT", names[0]],
+            MINT,
+            pilot.instances().len(),
+            pilot.mass,
+        );
         g.txt(
             x,
             y + 71.,
@@ -227,7 +259,15 @@ impl Preview {
         }
 
         let c = x + 324.;
-        readout(g, c, y, "TARGET", VIOLET, t.instances().len(), t.mass());
+        readout(
+            g,
+            c,
+            y,
+            ["TARGET", names[1]],
+            VIOLET,
+            t.instances().len(),
+            t.mass(),
+        );
         g.txt(
             c,
             y + 71.,
@@ -384,4 +424,79 @@ fn rendezvous_bay_keeps_both_designs_through_edit_and_launch() {
             "{name}"
         );
     }
+}
+
+#[test]
+fn rendezvous_names_follow_copy_swap_reset_and_fit_the_console() {
+    use crate::platform::{Frame, Input, test_input};
+    let mut e = Editor::default();
+    let long = "Long Civilian Survey Vehicle With Version 123456";
+    e.title = Title::new(long);
+    let original = e.craft.clone();
+    let default_target = e.rendezvous.target.clone();
+    let draw = |e: &mut Editor, input: Input| {
+        let mut f = Frame::default();
+        assert!(e.draw(&mut Canvas::new(&mut f, &input), 0.).is_none());
+        f
+    };
+    let names = |e: &mut Editor, pilot: &str, target: &str| {
+        let before = (e.craft.clone(), e.rendezvous.target.clone());
+        let f = draw(e, test_input());
+        let x = test_input().width * 0.5 - 543. + 24.;
+        for (name, column, role) in [(pilot, x, "PILOT"), (target, x + 324., "TARGET")] {
+            let label = f
+                .texts
+                .iter()
+                .find(|t| t.text == name && t.x >= column + 88. - 0.01 && t.x < column + 282.)
+                .unwrap();
+            assert!(
+                label.x + crate::platform::measure(&label.text, label.size, label.font)
+                    <= column + 282. + 0.01
+            );
+            let role = f
+                .texts
+                .iter()
+                .find(|t| t.text == role && (t.x - column - 17.).abs() < 0.01)
+                .unwrap();
+            assert!(
+                label.x
+                    >= role.x + crate::platform::measure(&role.text, role.size, role.font) + 11.99
+            );
+        }
+        assert_eq!((e.craft.clone(), e.rendezvous.target.clone()), before);
+    };
+    let click = |e: &mut Editor, label: &str| {
+        let f = draw(e, test_input());
+        let t = f.texts.iter().find(|t| t.text == label).unwrap();
+        draw(
+            e,
+            Input {
+                mx: t.x + 3.,
+                my: t.y + 3.,
+                pressed: true,
+                ..test_input()
+            },
+        );
+    };
+    e.open_rendezvous().unwrap();
+    names(&mut e, long, "Target");
+    click(&mut e, "Copy pilot here");
+    names(&mut e, long, long);
+    assert_eq!(e.rendezvous.target, original);
+    click(&mut e, "Load Jets");
+    names(&mut e, "Vernier", long);
+    let jets = e.craft.clone();
+    click(&mut e, "Swap designs");
+    names(&mut e, long, "Vernier");
+    assert_eq!(e.craft, original);
+    assert_eq!(e.rendezvous.target, jets);
+    click(&mut e, "Reset target");
+    names(&mut e, long, "Target");
+    assert_eq!(e.rendezvous.target, default_target);
+    let mut input = test_input();
+    input.hits[27] = 1;
+    draw(&mut e, input);
+    assert!(!e.rendezvous.open());
+    assert_eq!(e.craft, original);
+    assert_eq!(e.title.text, long);
 }
