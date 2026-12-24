@@ -452,6 +452,25 @@ mod tests {
     }
 
     #[test]
+    fn a_burst_on_the_tick_boundary_does_not_hold_the_wreck_still() {
+        let mut f = approach(48.);
+        let start = 13.;
+        f.time = start;
+        f.debris[0].time = start;
+        f.debris[0].pos = f.pos + Vec3::Y * f64::from(Part::Tank.spec().width);
+        let mut warp = f.clone();
+        warp.time_warp_to(start + 1., 1000.);
+        assert_eq!(warp.time, start);
+        assert_eq!(warp.status, Status::Crashed);
+        f.step(CONTROL_DT);
+        assert_eq!(f.status, Status::Crashed);
+        assert_eq!(f.time, start + CONTROL_DT);
+        assert_eq!(f.debris[0].time, f.time);
+        assert_eq!(f.collision_starts()[0].time, start);
+        assert_eq!(f.propellants(0), Some([0.; 3]));
+    }
+
+    #[test]
     fn warp_hit_only_spends_the_preexisting_leak_before_contact() {
         let mut first = approach(12.);
         first.time_warp_to(8., 1000.);

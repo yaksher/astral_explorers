@@ -261,6 +261,10 @@ Models 99 and 100 let a [capsule shoulder](../../tracker/14.md#capsule-shoulder)
 
 Models 101 and 102 let the side wall of a tank, motor or pod absorb work in a collision with another vehicle. The five command tapes regenerate exactly. The pilot still lands on Lune at tick 1,289,306. The [reference](contacts.txt) first changes at group 19 when discarded bodies 3 and 5 meet again. There are 26 groups of debris contacts and two controlled encounters. Both controlled encounters match model 99.
 
+### A rupture at the start of a tick
+
+Models 103 and 104 complete a normal tick when a burst at the initial epoch removes control. Warp still stops at the impact. All five command tapes regenerate exactly. The contacts are unchanged from model 101.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through

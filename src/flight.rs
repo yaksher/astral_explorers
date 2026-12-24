@@ -2040,8 +2040,13 @@ impl Flight {
                 self.combust(if active > 0 { elapsed } else { 0. });
             }
             let impact = self.collision_count != impacts;
+            // A tank can burst at the very start of a tick, before
+            // any clock advances. The burst has consumed its source
+            // and the loss is final. Let the wreck spend that tick.
+            // Warp and longer requests still stop at the exact hit.
+            let lost_at_start = !long && elapsed == 0. && opened && self.status == Status::Crashed;
             if self.encounters.limited
-                || status != self.status
+                || (status != self.status && !lost_at_start)
                 || warp_band.is_some_and(|band| impact || opened || self.below_warp_band(band))
                 || (self.time < end && !opened && !(long && impact))
                 || (elapsed == 0. && !opened)
