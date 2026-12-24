@@ -42,6 +42,15 @@ pub enum Warp {
 }
 impl Warp {
     pub const REALTIME: Self = Self::Manual(None);
+
+    // An automatic maneuver deadline can also use the physics ladder in
+    // atmosphere. It still needs to stop at the first contact.
+    fn manual_physics(self) -> Option<usize> {
+        match self {
+            Self::Manual(Some((WarpMode::Physics, index))) => Some(index),
+            _ => None,
+        }
+    }
 }
 
 /// Retain the event on the writer. Several ticks may complete before the
@@ -569,14 +578,16 @@ impl Run {
             f.step_to(stop);
         }
         let boundary = self.computer.finish_step(f);
-        let reason = if was_flying && f.status == Status::Crashed {
+        let reason = if f.encounters.limited {
+            Some(WarpStop::EncounterLimit)
+        } else if self.warp.manual_physics().is_some() {
+            None
+        } else if was_flying && f.status == Status::Crashed {
             Some(WarpStop::Crashed)
         } else if was_flying && f.status != Status::Flying {
             Some(WarpStop::Landed)
         } else if impacts != f.collision_count {
             Some(WarpStop::Contact)
-        } else if f.encounters.limited {
-            Some(WarpStop::EncounterLimit)
         } else {
             None
         };

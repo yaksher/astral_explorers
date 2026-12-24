@@ -1498,6 +1498,48 @@ mod tests {
     }
 
     #[test]
+    fn physics_warp_continues_through_touchdown_but_node_warp_stops() {
+        use crate::pilot::{Command, MapAction, Run, WarpMode, WarpStop};
+        let mut run = Run::new(drop_lander(1., false));
+        assert_eq!(run.sim.status, Status::Flying);
+        let mut node = run.clone();
+        node.command(Command::Map(MapAction::Warp(60.)));
+        run.command(Command::Select(WarpMode::Physics, 4));
+        for _ in 0..12 {
+            assert_eq!(run.warp_rate(), 16.);
+            assert!(!run.tick());
+            if node.tick() {
+                break;
+            }
+        }
+        assert_eq!(node.warp_stop(), Some(WarpStop::Landed));
+        assert_eq!(run.sim.status, Status::Landed);
+        assert_eq!(run.sim.time, node.sim.time);
+        assert_eq!(run.warp_stop(), None);
+        assert_eq!(run.warp_rate(), 16.);
+        run.tick();
+        assert_eq!(run.sim.time, node.sim.time + 16. / 60.);
+    }
+
+    #[test]
+    fn physics_warp_follows_a_wreck_after_a_ground_strike() {
+        use crate::pilot::{Command, Run, WarpMode};
+        let mut f = Flight::try_new(&Craft::decode("KSP7 0 Aa").unwrap()).unwrap();
+        f.drop_test(TAU * 0.5, 100.);
+        let mut run = Run::new(f);
+        run.command(Command::Select(WarpMode::Physics, 4));
+        assert_eq!(run.warp_rate(), 16.);
+        assert!(!run.tick());
+        assert_eq!(run.sim.status, Status::Crashed);
+        assert_eq!(run.warp_rate(), 16.);
+        assert_eq!(run.warp_stop(), None);
+        assert!(run.running());
+        let hit = run.sim.time;
+        run.tick();
+        assert!(run.sim.time > hit);
+    }
+
+    #[test]
     fn t07_sideways_hull_and_debris_ride_the_surface_without_contact_trials() {
         for lost in [false, true] {
             let tank = Craft::decode("KSP7 0 Ba").unwrap();
@@ -2425,7 +2467,8 @@ mod tests {
                 f.pos = lune_pos(0.) + Vec3::new(x, LUNE_RADIUS + h + radius + offset, 0.);
                 assert!(f.altitude() > 0.004);
             }
-            assert_eq!(f.physics_warp_limit().0, 1.);
+            assert_eq!(f.physics_warp_limit().0, 16.);
+            assert_eq!(f.time_warp_limit().0, 1.);
             f.vel = lune_vel(0.) + Vec3::X * 20_000.;
             let mut intact = f.clone();
             f.step(0.0002);

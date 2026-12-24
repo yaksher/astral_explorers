@@ -329,6 +329,10 @@ Models 133 and 134 resolve changes of support face across the short elastic tran
 
 Models 135 and 136 keep a single rolling rim in the support solve over a brief unload when its clearance stays within a micron at both ends and halfway. A second possible contact still forces a full search.
 
+### Physics warp through contact
+
+Models 137 and 138 allow manual physics warp down to the surface and through impacts. Regenerating the five recordings changed only the model and checksum. The contact log matched and Kestrel settled on Lune at tick 1,289,301.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through

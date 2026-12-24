@@ -1814,47 +1814,13 @@ impl Flight {
         if let Some(reason) = self.release_reason() {
             return (1., reason);
         }
-        if self.compression.is_some() {
-            return (1., "Vehicle contact");
-        }
         if self.gear.moving() || (self.gear.stalled() && !self.grounded()) {
             return (1., "Landing gear");
         }
-        // In a formation the clock keeps running for other pilots.
-        // A clamped stack or settled wreck follows the rotating surface.
-        if self.status == Status::Landed
-            || formation
-                && (self.status == Status::Pad || self.status == Status::Crashed && self.grounded())
-        {
-            return (16., "");
-        }
-        if self.status != Status::Flying {
+        // A solo launch clock waits for ignition. Moving wrecks and
+        // debris still use the ordinary ground and vehicle contact solver.
+        if self.waiting_on_pad() && !formation {
             return (1., "Vehicle inactive");
-        }
-        let arc = self.arc();
-        let h = arc.ground_bound(30_000., &self.terrain);
-        if h < 30_000.
-            && h < self
-                .sweep(self.airframe.properties(&self.stages), None)
-                .radius
-                + 3.
-        {
-            return (1., "Near terrain");
-        }
-        // An uphill trajectory can hit the next rim even while ascending.
-        let descending_low = h < 30_000.
-            && (arc.local.r.dot(arc.local.v) < 0.
-                || self.body.atmosphere() == 0. && h < crate::terrain::MAX_HEIGHT);
-        if descending_low {
-            if h < 15. {
-                return (1., "Near terrain");
-            }
-            if h < 100. {
-                return (2., "Near terrain");
-            }
-            if h < 1000. {
-                return (4., "Near terrain");
-            }
         }
         (16., "")
     }

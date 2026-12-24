@@ -614,7 +614,9 @@ impl Session {
                 });
             }
         }
-        if let Some(reason) = stop {
+        if let Some(reason) = stop
+            && self.run.warp.manual_physics().is_none()
+        {
             self.run.end_warp(reason);
         }
         if before != self.run.warp
@@ -888,6 +890,27 @@ mod tests {
         assert!(s.world().ships().all(|f| f.time == 5. / 60.));
         press(&mut s, 0, Command::Select(WarpMode::Physics, 1));
         assert_eq!(s.brief(0).unwrap().rate, 2.);
+    }
+
+    #[test]
+    fn t10_guest_touchdown_keeps_physics_warp_and_clears_the_vote() {
+        let mut s = start(1);
+        let id = s
+            .join(&Craft::decode("KSP7 0 AaBa").unwrap(), Site::Apron)
+            .unwrap();
+        press(&mut s, id, Command::Stage);
+        press(&mut s, id, Command::Throttle(0.));
+        press(&mut s, 0, Command::Select(WarpMode::Physics, 3));
+        press(&mut s, id, period());
+        press(&mut s, id, period());
+        assert!(s.vote.is_some());
+        for _ in 0..24 {
+            s.advance();
+        }
+        assert_eq!(s.world().ship(1).unwrap().status, Status::Landed);
+        assert!(s.vote.is_none());
+        assert_eq!(s.brief(0).unwrap().rate, 8.);
+        assert_eq!(s.brief(id).unwrap().rate, 8.);
     }
 
     #[test]

@@ -548,6 +548,34 @@ mod tests {
     }
 
     #[test]
+    fn physics_warp_keeps_the_contact_and_advances_both_bodies() {
+        use crate::pilot::{Command, Run, WarpMode};
+        let pilot = Craft::decode(include_str!("../examples/vernier.craft")).unwrap();
+        let target = Craft::decode("KSP7 0 AaBaDa").unwrap();
+        let mut f = Flight::try_new(&pilot).unwrap();
+        f.rendezvous_test(&target, Approach::Closing).unwrap();
+        let mut run = Run::new(f);
+        run.command(Command::Select(WarpMode::Physics, 4));
+        for _ in 0..180 {
+            let end = run.sim.time + 16. / 60.;
+            assert!(!run.tick());
+            assert_eq!(run.sim.time, end);
+            if run.sim.collision_count > 0 {
+                break;
+            }
+        }
+        assert_eq!(run.sim.collision_starts().len(), 1);
+        let hit = run.sim.collision_starts()[0];
+        assert!(hit.time < run.sim.time);
+        assert_eq!(run.warp_stop(), None);
+        assert_eq!(run.warp_rate(), 16.);
+        assert!(!run.tick());
+        assert_eq!(run.sim.collision_count, 1);
+        assert_eq!(run.sim.target().unwrap().time, run.sim.time);
+        assert!(run.sim.relative_motion().unwrap().closing < 0.);
+    }
+
+    #[test]
     fn rendezvous_contacts_advance_both_frames() {
         let pilot = Craft::decode(include_str!("../examples/vernier.craft")).unwrap();
         let target = Craft::decode("KSP7 0 AaBaDa").unwrap();
@@ -605,7 +633,7 @@ mod tests {
                 assert_eq!(available, [0.; 2]);
                 assert_eq!(hit.impulse, Vec3::ZERO);
                 assert_eq!(f.time_warp_limit().0, 1.);
-                assert_eq!(f.physics_warp_limit().0, 1.);
+                assert_eq!(f.physics_warp_limit().0, 16.);
                 assert!((f.relative_motion().unwrap().closing - hit.closing_speed).abs() < 1e-5);
             }
             assert!((direct.time - hit.time).abs() < 1e-6);
