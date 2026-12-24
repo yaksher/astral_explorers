@@ -230,10 +230,6 @@ impl Chart {
     }
     pub fn draw(&mut self, g: &mut Canvas, f: &Flight, warping: bool) -> MapAction {
         let area = rect(210., 105., g.w - 415., g.h - MAP_VERTICAL_INSET);
-        if g.hit(b'C') {
-            self.camera = MapCamera::default();
-            self.follow_craft();
-        }
         self.refresh(f);
         self.focus_keys(g, f);
         self.drag_from_pin(g);
@@ -941,7 +937,7 @@ impl Chart {
         if key(g, rect(x + 136., y + 285., 33., 30.), "+", false) {
             self.camera.magnify(1.8);
         }
-        if key(g, rect(x + 37., y + 285., 95., 30.), "RESET   C", false) {
+        if key(g, rect(x + 37., y + 285., 95., 30.), "RESET", false) {
             self.follow_craft();
             self.camera = MapCamera::default();
         }

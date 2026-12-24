@@ -121,7 +121,7 @@ fn persistent_world_cold_restart_reverts_resume_deletion_and_reset() {
     g.mission().set_menu(true);
     let manual = dir.join("manual");
     g.mission().files.dir = Some(manual.clone());
-    click(&mut g, "SAVE FLIGHT   S");
+    click(&mut g, "SAVE FLIGHT");
     until(|| {
         g.mission().poll_files();
         !g.mission().files.notice.busy()
@@ -140,7 +140,7 @@ fn persistent_world_cold_restart_reverts_resume_deletion_and_reset() {
     g.launch();
     g.mission().set_menu(true);
     g.mission().files.dir = Some(manual);
-    click(&mut g, "LOAD FLIGHT   L");
+    click(&mut g, "LOAD FLIGHT");
     until(|| {
         g.mission().poll_files();
         !g.mission().files.notice.busy()

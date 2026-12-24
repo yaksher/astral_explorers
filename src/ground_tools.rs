@@ -387,6 +387,12 @@ fn t07_live_surface_menu_save_undo_reload_and_launch() {
     };
     game.render(&press(27), &mut frame);
     game.render(&press(b'G'), &mut frame);
+    assert!(!game.mission().tools.open);
+    let ground = frame.texts[..frame.active_labels]
+        .iter()
+        .find(|t| t.text == "GROUND TEST")
+        .unwrap();
+    game.render(&click(ground.x + 4., ground.y + 4.), &mut frame);
     wait(&mut game, &mut frame, |m| m.tools.open && m.run.suspended);
     game.render(&click(130., 489.), &mut frame);
     wait(&mut game, &mut frame, |m| {

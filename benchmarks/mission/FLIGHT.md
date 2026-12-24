@@ -1,8 +1,8 @@
 # Flight checkpoints
 
-Press **Esc** in flight or on the map, then **S**. Wait for the saved
+Press **Esc** in flight or on the map, then click **Save Flight**. Wait for the saved
 generation number. To load from a new launch or a later point in a
-flight, open the menu and press **L**. The replacement stays in the menu.
+flight, open the menu and click **Load Flight**. The replacement stays in the menu.
 Close it with **Esc**. If the pilot was paused or waiting at a maneuver
 node, the ordinary pause or node controls still apply. Closing the menu
 before a load completes cancels that request.

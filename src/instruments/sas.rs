@@ -43,7 +43,7 @@ pub(super) fn controls(
         0x1d2429e8,
     );
     let button = |dy| rect(left + 5., y + dy, 67., 28.);
-    if key(g, button(-128. - extra), "PILOT  H", f.autopilot) {
+    if key(g, button(-128. - extra), "PILOT", f.autopilot) {
         input = Some(Command::Autopilot);
     }
     if key(g, button(-97. - extra), "SAS  T", live && f.sas()) {
@@ -133,6 +133,10 @@ fn sas_switch_above_the_dial_buttons_works_in_both_views() {
     for view in [View::Pilot, View::Map] {
         mission.view = view;
         mission.run.sim.set_autopilot(true);
+        let mut input = test_input();
+        input.hits[b'H' as usize] = 1;
+        mission.keys(&Canvas::new(&mut Frame::default(), &input));
+        assert!(mission.run.sim.autopilot);
         click(&mut mission, -181.5, -50.);
         assert!(mission.run.sim.autopilot, "no burn direction on the pad");
         click(&mut mission, -215.5, -50.);

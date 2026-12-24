@@ -798,7 +798,7 @@ impl Mission {
             ) {
                 return Action::LeaveNetwork;
             }
-        } else if key(g, row(419.), "GROUND TEST    G", false) || g.hit(b'G') {
+        } else if key(g, row(419.), "GROUND TEST", false) {
             self.files.cancel_load();
             self.tools.open = true;
         } else {
@@ -863,13 +863,13 @@ impl Mission {
                 );
             }
         } else {
-            if key(g, rect(slot.x, slot.y, w, slot.h), "SAVE FLIGHT   S", false) {
+            if key(g, rect(slot.x, slot.y, w, slot.h), "SAVE FLIGHT", false) {
                 self.save_run();
             }
             if key(
                 g,
                 rect(slot.x + w + 5., slot.y, w, slot.h),
-                "LOAD FLIGHT   L",
+                "LOAD FLIGHT",
                 false,
             ) {
                 self.load_run();
@@ -1755,7 +1755,7 @@ impl Mission {
         } else if f.autopilot && warp_index < warp_mode.rates().len() - 1 {
             "Warp    ,  slower    .  faster"
         } else if f.autopilot {
-            "H   Take control"
+            "Click PILOT to take control"
         } else {
             "S Up   W Down   A/D Yaw   Q/E Roll"
         };
@@ -1842,6 +1842,8 @@ impl Mission {
                 "1   Slide      2   Run file      X   Cut"
             } else if matches!(f.status, Status::Flying | Status::Landed) {
                 "Drop .pilot file    2   Run    X   Cut"
+            } else if self.view == View::Map {
+                "Drag  Orbit     Scroll  Zoom"
             } else {
                 "Drag  Orbit     Scroll  Zoom     C  Reset"
             },
@@ -1879,7 +1881,7 @@ impl Mission {
                     ("Double-click", "Focus an object"),
                     ("Tab / Shift-Tab", "Next / previous focus"),
                     ("Backtick", "Follow your craft"),
-                    ("C", "Reset view"),
+                    ("Reset", "Reset view to craft"),
                     ("Self", "Center your craft"),
                     ("Trajectory", "Fit the flight path"),
                     ("System", "Fit all planets"),
@@ -1917,7 +1919,8 @@ impl Mission {
                     ("S Up  W Down", "A/D yaw    Q/E roll"),
                     ("Shift / Ctrl", "Throttle up / down"),
                     ("Z / X", "Full / cut thrust"),
-                    ("H / G", "Pilot / gear"),
+                    ("Pilot", "Toggle mission pilot"),
+                    ("G", "Toggle landing gear"),
                     ("T", "Toggle SAS rate damping"),
                     ("R / Y", "RCS / priority if fitted"),
                     ("I K   J L   U O", "Fore / lateral / vertical"),

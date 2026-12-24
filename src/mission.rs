@@ -503,10 +503,6 @@ impl Mission {
                 } else {
                     self.warp_keys(g);
                 }
-            } else if g.hit(b'S') {
-                self.save_run();
-            } else if g.hit(b'L') {
-                self.load_run();
             }
             return;
         }
@@ -594,7 +590,6 @@ impl Mission {
         for (key, command) in [
             (b'G', Command::Gear),
             (b'T', Command::Sas),
-            (b'H', Command::Autopilot),
             (b'X', Command::Throttle(0.)),
             (b'Z', Command::Throttle(1.)),
         ] {

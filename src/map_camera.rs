@@ -749,6 +749,32 @@ mod tests {
     const AREA: Rect = rect(210., 105., 925., 500.);
 
     #[test]
+    fn map_reset_requires_a_click() {
+        let f = Flight::try_new(&Craft::default()).unwrap();
+        let mut chart = Chart::default();
+        chart.select_focus(Focus::System);
+        chart.camera.set_view(45., 90., 2.);
+        let mut out = platform::Frame::default();
+        let mut input = platform::test_input();
+        input.hits[b'C' as usize] = 1;
+        let mut g = Canvas::new(&mut out, &input);
+        chart.draw(&mut g, &f, false);
+        assert!(chart.focus == Focus::System);
+        assert_eq!(chart.camera.angle, 45_f64.to_radians());
+        let reset = g.f.texts[..g.text_count]
+            .iter()
+            .find(|t| t.text == "RESET")
+            .unwrap();
+        let mut click = platform::test_input();
+        click.mx = reset.x + 4.;
+        click.my = reset.y + 4.;
+        click.pressed = true;
+        chart.draw(&mut Canvas::new(&mut out, &click), &f, false);
+        assert!(chart.focus == Focus::Craft);
+        assert_eq!(chart.camera.angle, MapCamera::default().angle);
+    }
+
+    #[test]
     fn map_drag_and_arrows_share_axes_at_any_ui_scale() {
         let mut out = platform::Frame::default();
         for scale in [crate::ui_scale::UiScale::MIN, crate::ui_scale::UiScale::MAX] {

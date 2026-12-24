@@ -111,7 +111,7 @@ fn t09_flight_menu_restores_the_map_and_both_launch_designs_from_another_flight(
         assert!(m.menu);
         assert_eq!(m.files.notice, Notice::Ready);
         wait(&mut m, |m| m.run.suspended);
-        draw(&mut m, &click(&menu, "SAVE FLIGHT   S"));
+        draw(&mut m, &click(&menu, "SAVE FLIGHT"));
         m.load_run();
         assert_eq!(m.files.notice, Notice::Saving);
         complete(&mut m, Notice::Saved(1));
@@ -133,7 +133,7 @@ fn t09_flight_menu_restores_the_map_and_both_launch_designs_from_another_flight(
         m.files.dir = Some(dir.into());
         m.set_menu(true);
         let menu = draw(&mut m, &test_input());
-        draw(&mut m, &click(&menu, "LOAD FLIGHT   L"));
+        draw(&mut m, &click(&menu, "LOAD FLIGHT"));
         complete(&mut m, Notice::Loaded(1));
         assert!(m.menu && m.translation_keys && m.view == View::Map);
         assert_eq!(m.sticks, Sticks::default());
@@ -308,14 +308,17 @@ fn t09_parked_flight_restores_the_fractional_warp_stop() {
         m.command(Command::Map(MapAction::Warp(end)));
         wait(&mut m, |m| m.run.warp() == Warp::AtNode);
         m.set_menu(true);
-        let mut key = test_input();
-        key.hits[b'S' as usize] = 1;
-        draw(&mut m, &key);
+        for key in [b'S', b'L'] {
+            let mut input = test_input();
+            input.hits[key as usize] = 1;
+            draw(&mut m, &input);
+            assert_eq!(m.files.notice, Notice::Ready);
+        }
+        let menu = draw(&mut m, &test_input());
+        draw(&mut m, &click(&menu, "SAVE FLIGHT"));
         complete(&mut m, Notice::Saved(1));
         m.cached = None;
-        key.hits.fill(0);
-        key.hits[b'L' as usize] = 1;
-        draw(&mut m, &key);
+        draw(&mut m, &click(&menu, "LOAD FLIGHT"));
         complete(&mut m, Notice::Loaded(1));
         m.set_menu(false);
         wait(&mut m, |m| !m.run.suspended);
