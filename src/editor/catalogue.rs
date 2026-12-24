@@ -210,6 +210,10 @@ impl Scroll {
             .clamp((row + 1).saturating_sub(visible) as f32, row as f32);
     }
 
+    pub(super) fn move_rows(&mut self, delta: isize, total: usize, visible: usize) {
+        self.row = (self.row + delta as f32).clamp(0., total.saturating_sub(visible) as f32);
+    }
+
     pub(crate) fn scroll_rows(
         &mut self,
         g: &mut Canvas,

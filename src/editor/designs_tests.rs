@@ -260,3 +260,54 @@ fn cancelling_rename_restores_the_exact_browse_page_and_selection() {
         assert!(e.craft.is_empty());
     });
 }
+
+#[test]
+fn browser_modifier_arrows_move_pages_and_endpoints() {
+    in_library("browse-keys", |e| {
+        for i in 10..33 {
+            e.library
+                .save(&format!("Test {i}"), &Craft::empty(), false)
+                .unwrap();
+        }
+        click(e, "Load");
+        click(e, "Test 12");
+        let key = |e: &mut Editor, arrow, modifier| {
+            let mut input = test_input();
+            input.hits[arrow] = 1;
+            input.keys[modifier] = 1;
+            draw(e, input)
+        };
+        let check = |f: &Frame, first: usize, last: usize, selected: usize| {
+            let expected = (first..=last)
+                .map(|n| format!("Test {n}"))
+                .collect::<Vec<_>>();
+            let visible = f
+                .texts
+                .iter()
+                .filter(|t| t.text.starts_with("Test "))
+                .collect::<Vec<_>>();
+            assert_eq!(
+                visible.iter().map(|t| t.text.clone()).collect::<Vec<_>>(),
+                expected
+            );
+            assert_eq!(
+                visible
+                    .iter()
+                    .filter(|t| t.color == MINT)
+                    .map(|t| t.text.clone())
+                    .collect::<Vec<_>>(),
+                [format!("Test {selected}")]
+            );
+        };
+        check(&key(e, DOWN, SHIFT), 18, 25, 20);
+        check(&key(e, DOWN, SHIFT), 25, 32, 28);
+        check(&key(e, DOWN, SHIFT), 25, 32, 32);
+        check(&key(e, UP, SHIFT), 17, 24, 24);
+        check(&key(e, RIGHT, SHIFT), 25, 32, 32);
+        check(&key(e, LEFT, SHIFT), 10, 17, 10);
+        hit(e, DOWN);
+        hit(e, 13);
+        assert_eq!(e.title.text, "Test 11");
+        assert!(e.craft.is_empty());
+    });
+}

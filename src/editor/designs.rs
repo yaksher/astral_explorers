@@ -1,7 +1,7 @@
 //! VAB titles are filenames. Changing a design's title in the bay never
 //! moves a file. Only an explicit rename in the load list does that.
 use super::*;
-use crate::platform::{DOWN, UP, measure};
+use crate::platform::{DOWN, LEFT, RIGHT, SHIFT, UP, measure};
 use files::SaveError;
 
 #[derive(Clone)]
@@ -450,11 +450,19 @@ impl List {
             );
             return;
         }
-        if g.i.hits[UP] != 0 {
-            self.select(self.selected.saturating_sub(1));
-        }
-        if g.i.hits[DOWN] != 0 {
-            self.select(self.selected + 1);
+        let step = isize::from(g.i.hits[DOWN] != 0) - isize::from(g.i.hits[UP] != 0);
+        if g.i.hits[LEFT] != 0 {
+            self.select(0);
+        } else if g.i.hits[RIGHT] != 0 {
+            self.select(self.names.len() - 1);
+        } else if step != 0 {
+            if g.i.keys[SHIFT] != 0 {
+                let delta = step * ROWS as isize;
+                self.scroll.move_rows(delta, self.names.len(), ROWS);
+                self.select(self.selected.saturating_add_signed(delta));
+            } else {
+                self.select(self.selected.saturating_add_signed(step));
+            }
         }
         let track = rect(list.right() - 14., list.y + 3., 13., list.h - 6.);
         let first = self
@@ -496,7 +504,7 @@ impl List {
             Some(error) => (AMBER, error),
             None => (
                 STEEL,
-                "Select a craft with the mouse or arrow keys. Enter loads it.",
+                "Up/Down: select   Shift: page   Left/Right: ends   Enter: load",
             ),
         };
         g.txt(list.x, list.bottom() + 12., 13., color, NORMAL, hint);
