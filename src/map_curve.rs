@@ -19,14 +19,12 @@ impl Projection {
         }
     }
 
-    /// Circle in camera space. Subdivision stays inside each angular dash,
-    /// so zoom and foreshortening cannot change the dash sequence.
+    /// Trace a complete circle in camera space.
     pub fn circle(
         &self,
         viewport: Rect,
         center: Vec3,
         [a, b]: [Vec3; 2],
-        dashes: Option<usize>,
         mut emit: impl FnMut(CurvePoint, CurvePoint),
     ) {
         let at = |t: f64| {
@@ -37,13 +35,11 @@ impl Projection {
                 t,
             }
         };
-        let count = dashes.map_or(64, |n| n * 2);
+        const SEGMENTS: usize = 64;
         let mut previous = at(0.);
-        for i in 1..=count {
-            let next = at(TAU * i as f64 / count as f64);
-            if dashes.is_none() || i % 2 == 1 {
-                self.trace(viewport, [previous, next], |t| Some(at(t)), &mut emit);
-            }
+        for i in 1..=SEGMENTS {
+            let next = at(TAU * i as f64 / SEGMENTS as f64);
+            self.trace(viewport, [previous, next], |t| Some(at(t)), &mut emit);
             previous = next;
         }
     }
@@ -137,25 +133,20 @@ mod tests {
     }
 
     #[test]
-    fn tilted_circle_stays_smooth_without_filling_angular_gaps() {
+    fn tilted_circle_stays_smooth_and_continuous() {
         let map = projection();
         let center = Vec3::Z * 1000.;
         let [a, b] = [Vec3::X * 400., Vec3::new(0., 240., 320.)];
-        for dashes in [None, Some(24)] {
-            let mut angle = 0.;
-            map.circle(VIEWPORT, center, [a, b], dashes, |u, v| {
-                let mid = (u.t + v.t) * 0.5;
-                let truth = map.screen(center + a * mid.cos() + b * mid.sin());
-                let chord = map.screen((u.p + v.p) * 0.5);
-                assert!(distance_sq(truth, chord).sqrt() < 0.08);
-                if let Some(n) = dashes {
-                    assert_eq!((mid * n as f64 / PI) as usize % 2, 0);
-                }
-                angle += v.t - u.t;
-            });
-            let expected = if dashes.is_some() { PI } else { TAU };
-            assert!((angle - expected).abs() < 1e-10);
-        }
+        let mut angle = 0.;
+        map.circle(VIEWPORT, center, [a, b], |u, v| {
+            assert_eq!(u.t, angle);
+            let mid = (u.t + v.t) * 0.5;
+            let truth = map.screen(center + a * mid.cos() + b * mid.sin());
+            let chord = map.screen((u.p + v.p) * 0.5);
+            assert!(distance_sq(truth, chord).sqrt() < 0.08);
+            angle = v.t;
+        });
+        assert_eq!(angle, TAU);
     }
 
     #[test]

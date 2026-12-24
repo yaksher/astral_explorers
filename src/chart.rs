@@ -405,8 +405,7 @@ impl Chart {
             worlds.markers(g, map, area, &mut self.tags, None, f.body);
             return None;
         }
-        // The future disc and transition outline can differ between plans.
-        // Mark a crossing with a diamond. Leave the label space for apsides.
+        // The same body can be in different positions on the coast and planned paths.
         let encounters = || {
             self.coast.encounters().chain(
                 self.planner
@@ -419,20 +418,11 @@ impl Chart {
         for event in encounters() {
             let child = event.child;
             let previous = &mut last[child as usize];
-            if previous.is_none_or(|p| (event.center - p).len() * map.scale > 1.) {
-                map.sphere_outline(g, event.center, child.soi(), true);
-                if (event.center - frame.center(child)).len() * map.scale > 1. {
-                    map.sphere_outline(g, event.center, child.radius(), false);
-                }
-                *previous = Some(event.center);
-            }
-        }
-        for child in Body::ALL {
-            if child.parent() == Some(frame.origin.body)
-                && last[child as usize].is_none()
-                && child.soi() * map.scale > 5.
+            if previous.is_none_or(|p| (event.center - p).len() * map.scale > 1.)
+                && (event.center - frame.center(child)).len() * map.scale > 1.
             {
-                map.sphere_outline(g, frame.center(child), child.soi(), true);
+                map.body_outline(g, event.center, child);
+                *previous = Some(event.center);
             }
         }
         let view = map_track::View {
@@ -544,7 +534,7 @@ impl Chart {
             };
             let center = frame.origin.center_at(impact.body, impact.time);
             if (center - frame.center(impact.body)).len() * map.scale > 1. {
-                map.sphere_outline(g, center, impact.body.radius(), false);
+                map.body_outline(g, center, impact.body);
             }
             if let Some(p) = map.project(frame.position(impact))
                 && ship.is_none_or(|q| distance_sq(p, q) > 1024.)

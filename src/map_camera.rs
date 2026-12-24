@@ -680,9 +680,9 @@ impl Projection {
         u = (u.0 + dx * low, u.1 + dy * low);
         Some((u, v))
     }
-    /// Draw the tangency circle on a sphere, which projects to an ellipse
-    /// off the principal axis. The dashed boundary follows the same lens.
-    pub(super) fn sphere_outline(&self, g: &mut Canvas, world: Vec3, radius: f64, dashed: bool) {
+    /// The body's limb projects to an ellipse off the principal axis.
+    pub(super) fn body_outline(&self, g: &mut Canvas, world: Vec3, body: Body) {
+        let radius = body.radius();
         let c = self.view_point(world);
         let d = c.len();
         if d <= radius || c.z + radius < self.near {
@@ -696,18 +696,11 @@ impl Projection {
             .normalized()
             * (radius * (1. - s * s).sqrt());
         let b = n.cross(a);
-        let dashes = dashed.then(|| ((self.focal * s * 0.54) as usize).clamp(24, 160));
-        self.circle(
-            rect(0., 0., g.w, g.h),
-            center,
-            [a, b],
-            dashes,
-            |from, to| {
-                if let Some((u, v)) = self.segment(g, from.p, to.p) {
-                    g.line(u, v, 0.95, if dashed { alpha(PATCH, 105) } else { PATCH });
-                }
-            },
-        );
+        self.circle(rect(0., 0., g.w, g.h), center, [a, b], |from, to| {
+            if let Some((u, v)) = self.segment(g, from.p, to.p) {
+                g.line(u, v, 0.95, PATCH);
+            }
+        });
     }
 }
 

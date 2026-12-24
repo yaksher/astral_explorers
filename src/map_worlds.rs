@@ -54,7 +54,7 @@ impl Worlds {
             let axes =
                 [time, time + body.period() * 0.25].map(|t| map.view_vector(body.orbit_offset(t)));
             let color = mix(tint(body), 0xabc5e8ff, 0.55);
-            map.circle(viewport, center, axes, None, |from, to| {
+            map.circle(viewport, center, axes, |from, to| {
                 let fade = (190. - 128. * to.t / std::f64::consts::TAU) as u8;
                 map.orbit_segment(g, self.disks(), from.p, to.p, |g, a, b, hidden| {
                     g.line(a, b, 1.15, orbit_color(alpha(color, fade), hidden));
