@@ -150,6 +150,24 @@ impl Site {
     }
 }
 
+/// Read-only inventory and engine configuration for one physical part.
+#[derive(Clone, Copy, Debug)]
+pub struct PartSupply {
+    /// Current mass in kg, including all three propellants.
+    pub mass: f64,
+    /// Liquid fuel, oxidizer and solid propellant in kg.
+    pub amounts: [f64; 3],
+    pub solid: bool,
+    pub priority: i8,
+    pub role: EngineRole,
+    /// Configured fraction of design thrust, before damage.
+    pub limiter: f64,
+    /// Ignition stage reached and valve usable.
+    pub enabled: bool,
+    /// Solid charge or a usable mixture on this motor's feed network.
+    pub supplied: bool,
+}
+
 #[derive(Debug)]
 pub(crate) struct Routing {
     sites: Vec<Site>,
@@ -756,6 +774,32 @@ impl Routing {
         }
         burn
     }
+    pub(crate) fn part_supply(&self, id: usize, row: usize) -> PartSupply {
+        let p = &self.sites[id];
+        let amounts = self.tanks[id];
+        let motor = p.spec.thrust > 0.;
+        let supplied = motor
+            && if p.solid {
+                amounts[2] > EMPTY
+            } else {
+                let circuits = Self::supply(
+                    self.connected(row)
+                        .map(|(i, part)| (i, part, &self.tanks[i])),
+                );
+                circuits[p.network].usable() > EMPTY
+            };
+        PartSupply {
+            mass: p.dry + amounts.iter().sum::<f64>(),
+            amounts,
+            solid: p.solid,
+            priority: p.rank.0,
+            role: p.role,
+            limiter: if motor { p.thrust / p.spec.thrust } else { 0. },
+            enabled: p.limit(row) > 0.,
+            supplied,
+        }
+    }
+
     pub(crate) fn amounts(&self, row: usize, slot: usize) -> Option<[f64; 3]> {
         self.connected(row).nth(slot).map(|(id, _)| self.tanks[id])
     }
@@ -900,6 +944,43 @@ mod tests {
         f.set_throttle(1.);
         close(f.delta_v(), c.check().dv);
         f
+    }
+
+    #[test]
+    fn displayed_parts_keep_independent_stores_across_the_first_cut() {
+        let craft = Craft::default().assign_stage(4, 1).unwrap();
+        let mut f = Flight::try_new(&craft).unwrap();
+        let parts = &f.display_group().instances;
+        let boosters: Vec<_> = parts
+            .iter()
+            .enumerate()
+            .filter(|(_, v)| v.part.booster())
+            .collect();
+        assert_eq!(boosters.len(), 2);
+        assert_eq!(boosters[0].1.index, boosters[1].1.index);
+        let ids = boosters
+            .iter()
+            .map(|(i, _)| f.part_id(*i).unwrap())
+            .collect::<Vec<_>>();
+        assert_ne!(ids[0], ids[1]);
+        for (i, _) in boosters {
+            let tank = f.part_supply(i).unwrap();
+            assert!(tank.solid && tank.supplied);
+            assert_eq!(tank.amounts, [0., 0., 4500.]);
+        }
+        assert!(f.part_supply(parts.len()).is_none());
+        let mass = |f: &Flight| {
+            (0..f.display_group().instances.len())
+                .map(|i| f.part_supply(i).unwrap().mass)
+                .sum::<f64>()
+        };
+        close(mass(&f), f.mass());
+        f.launch();
+        for i in 0..f.display_group().instances.len() {
+            assert!(!ids.contains(&f.part_id(i).unwrap()));
+            assert_eq!(f.propellants(i), Some(f.part_supply(i).unwrap().amounts));
+        }
+        close(mass(&f), f.mass());
     }
 
     #[test]

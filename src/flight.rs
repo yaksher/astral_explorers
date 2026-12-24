@@ -14,6 +14,7 @@ pub mod astronaut;
 #[path = "atmosphere.rs"]
 mod atmosphere;
 pub use crate::airframe::FinCondition;
+pub use crate::craft::routing::PartSupply;
 pub use crate::thermal::PartHeat;
 use atmosphere::air_density;
 pub use atmosphere::{AerodynamicLoad, AirData};
@@ -1130,6 +1131,20 @@ impl Flight {
             return group;
         }
         self.group(self.stages.len() - 1)
+    }
+
+    /// The original pad ordinal survives staging and breaks. Symmetric
+    /// copies have different ordinals even when their editor index matches.
+    pub fn part_id(&self, slot: usize) -> Option<usize> {
+        self.display_group().instances.get(slot)?;
+        Some(self.hardware_id(slot))
+    }
+
+    /// Display slots can include hardware discarded by the first staging
+    /// event. Look up the original inventory even before that event.
+    pub fn part_supply(&self, slot: usize) -> Option<PartSupply> {
+        let id = self.part_id(slot)?;
+        Some(self.layout.routing.part_supply(id, self.physical_row()))
     }
 
     fn physical_row(&self) -> usize {
