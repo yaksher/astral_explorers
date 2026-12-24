@@ -392,16 +392,16 @@ impl Planner {
                 .filter_map(|s| map.project(frame.position(s)))
                 .any(|p| distance_sq(p, cursor) <= 144.))
             && g.over(area)
-            && apsis_hover.is_none_or(|(_, color)| color != TARGET)
+            && apsis_hover.is_none_or(|(_, path)| path != Path::Target)
             && f.status == Status::Flying
             && !f.grounded()
         {
             let burn = self.preview_start();
             // Clicking an apsis label or marker selects the physical event
             // epoch, even if another branch is closer to the cursor.
-            let snap = apsis_hover.filter(|(event, color)| {
+            let snap = apsis_hover.filter(|(event, path)| {
                 event.time > f.time
-                    && (*color == PLAN
+                    && (matches!(path, Path::Planned(_))
                         || burn.is_none_or(|n| event.time <= self.nodes[self.first + n - 1].time))
             });
             let candidate = if let Some((event, _)) = snap {
@@ -463,7 +463,7 @@ pub(super) struct Interaction<'a> {
     pub f: &'a Flight,
     pub base: &'a Track,
     pub warping: bool,
-    pub apsis_hover: Option<(Sample, Color)>,
+    pub apsis_hover: Option<(Sample, Path)>,
 }
 
 #[cfg(test)]

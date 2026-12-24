@@ -21,6 +21,7 @@ pub(super) struct Pick {
 
 pub(super) struct Encounter {
     pub patch: usize,
+    pub from: Body,
     pub body: Body,
     pub child: Body,
     pub center: Vec3,
@@ -67,6 +68,7 @@ impl Track {
                 };
                 Some(Encounter {
                     patch: i + 1,
+                    from: old,
                     body: s.body,
                     child,
                     center: self.origin.unwrap().center_at(child, s.time),
@@ -216,29 +218,28 @@ impl Track {
         let map = view.map;
         let mut phase = 0.;
         for (index, patch) in self.data.patches.iter().enumerate() {
-            let color = match path {
-                Path::Pilot if index == 0 => ORBIT,
-                Path::Pilot => PATCH,
-                Path::Planned(burn) if patch.burns < burn => continue,
-                Path::Planned(_) => PLAN,
-                Path::Target => TARGET,
-            };
+            if let Path::Planned(burn) = path
+                && patch.burns < burn
+            {
+                continue;
+            }
+            let sample = self.data.samples[patch.samples.start];
+            let color = path.color(index, sample.body, map.origin.body);
             // Sample spacing changes near a boundary. Shade by flight time,
             // keeping the next segment bright and the distant end legible.
-            let first = self.data.samples[patch.samples.start].time;
+            let first = sample.time;
             let start = first.max(view.ship.time);
-            let stationary = map
-                .origin
-                .stationary(self.data.samples[patch.samples.start].body);
+            let stationary = map.origin.stationary(sample.body);
             let closed = self.data.closed && stationary;
             let end = self.data.samples[patch.samples.end - 1].time;
             let span = (end - if closed { first } else { start }).max(1e-6);
             let viewport = rect(0., 0., g.w, g.h);
             self.trace(map, viewport, index, view.ship, |a, b| {
                 let progress = ((b.t - start) / span) as f32;
-                view.stroke(g, a.p, b.p, color, progress, &mut phase);
+                view.stroke(g, [a.p, b.p], path, color, progress, &mut phase);
             });
-            let points = [patch.apsides.apo, patch.apsides.peri].map(|pin| {
+            let peri = apsis_ui::periapsis(patch.apsides);
+            let points = [patch.apsides.apo, peri].map(|pin| {
                 pin.filter(|s| s.time >= view.ship.time)
                     .and_then(|s| map.project(map.origin.position(s)).map(|p| (p, s)))
             });
@@ -248,11 +249,15 @@ impl Track {
                     patch: index,
                     points,
                     color,
-                    primary: (color, index) == view.readout,
+                    primary: (path, index) == view.readout,
                     stationary,
-                    compact: patch.apsides.apo.or(patch.apsides.peri).is_some_and(|s| {
-                        map.radius(map.origin.center_at(s.body, s.time), s.local_radius()) < 24.
-                    }),
+                    child: sample.body.parent() == Some(map.origin.body),
+                    // Keep both ends of a resolved pass, even at parent scale.
+                    // Only a lone apoapsis follows the compact-orbit rule.
+                    compact: points[1].is_none()
+                        && patch.apsides.apo.is_some_and(|s| {
+                            map.radius(map.origin.center_at(s.body, s.time), s.local_radius()) < 24.
+                        }),
                 });
             }
         }
@@ -266,22 +271,45 @@ pub(super) enum Path {
     Target,
 }
 
+impl Path {
+    /// Color follows the primary. Path ownership still determines dashes and picking.
+    pub fn color(self, patch: usize, body: Body, origin: Body) -> Color {
+        if body.parent() == Some(origin) {
+            return if self == Self::Target {
+                mix(TARGET, CHILD, 0.45)
+            } else {
+                CHILD
+            };
+        }
+        match self {
+            Self::Pilot if patch == 0 => ORBIT,
+            Self::Pilot => PATCH,
+            Self::Planned(_) => PLAN,
+            Self::Target => TARGET,
+        }
+    }
+}
+
 pub(super) struct View<'a> {
     pub map: &'a Projection,
     pub disks: &'a [(Vec3, f64)],
     pub ship: Sample,
-    pub readout: (Color, usize),
+    pub readout: (Path, usize),
 }
 
 fn shade(color: Color, progress: f32, behind: bool) -> Color {
-    let dim = if color == PLAN { 0.34 } else { 0.61 };
+    let dim = if matches!(color, PLAN | CHILD) {
+        0.34
+    } else {
+        0.61
+    };
     let tint = mix(color, 0x081a32ff, progress * dim);
     orbit_color(tint, behind)
 }
 
 #[test]
 fn forecast_fades_without_losing_the_far_side() {
-    for line in [ORBIT, PATCH, PLAN, TARGET] {
+    for line in [ORBIT, PATCH, CHILD, PLAN, TARGET] {
         let rgb = |t| shade(line, t, false) >> 8;
         assert!(rgb(0.) > rgb(0.5) && rgb(0.5) > rgb(1.));
         assert_eq!(shade(line, 0., false), line);
@@ -295,8 +323,8 @@ impl View<'_> {
     fn stroke(
         &self,
         g: &mut Canvas,
-        from: Vec3,
-        to: Vec3,
+        [from, to]: [Vec3; 2],
+        path: Path,
         color: Color,
         progress: f32,
         phase: &mut f32,
@@ -304,7 +332,7 @@ impl View<'_> {
         self.map
             .orbit_segment(g, self.disks, from, to, |g, a, b, hidden| {
                 let tint = shade(color, progress, hidden);
-                if color == TARGET || color == PLAN {
+                if path != Path::Pilot {
                     dashed(g, a, b, tint, phase, hidden);
                 } else if hidden {
                     g.line(a, b, 1.3, tint);
@@ -489,6 +517,51 @@ mod tests {
     }
 
     #[test]
+    fn small_orbits_keep_both_apsides_down_to_zero_periapsis_altitude() {
+        let mut f = Flight::try_new(&Craft::default()).unwrap();
+        let mut chart = Chart::default();
+        let mut output = Frame::default();
+        let mut input = test_input();
+        input.dt = 0.;
+        chart.draw(&mut Canvas::new(&mut output, &input), &f, false);
+        assert!(chart.pins.is_empty());
+
+        f.orbit_test();
+        chart.focus_body(Body::Vale);
+        chart.refresh(&f);
+        // Isolate the map's altitude threshold from actual terrain and contact.
+        let sample = f.sample();
+        for (zoom, height, apo, peri) in [
+            (0.05, -0.01, false, false),
+            (0.05, 0., true, true),
+            (0.05, 0.01, true, true),
+            (1., -0.01, true, false),
+        ] {
+            chart.camera.set_view(0., 0., zoom);
+            let pair = &mut chart.coast.data.patches[0].apsides;
+            pair.apo = Some(Sample {
+                pos: Vec3::X * 710_000.,
+                ..sample
+            });
+            pair.peri = Some(Sample {
+                pos: Vec3::X * -(VALE_RADIUS + height),
+                ..sample
+            });
+            let mut g = Canvas::new(&mut output, &input);
+            chart.draw(&mut g, &f, false);
+            for (caption, visible) in [("Ap", apo), ("Pe", peri)] {
+                assert_eq!(
+                    g.f.texts[..g.text_count]
+                        .iter()
+                        .any(|t| t.text == caption && t.x < g.w - 205.),
+                    visible,
+                    "{caption} at {height} m"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn planned_lunar_capture_preserves_the_local_burn_in_both_views() {
         let mut f = Flight::try_new(&Craft::default()).unwrap();
         f.launch();
@@ -535,11 +608,29 @@ mod tests {
             assert!((velocity(entry - 1) - velocity(entry) - motion).len() < 1e-6);
             assert!(((velocity(i) - velocity(i - 1)).len() - 230.).abs() < 1e-6);
             assert!(chart.pins.iter().any(|pair| {
-                pair.color == PLAN
+                matches!(pair.path, Path::Planned(_))
                     && pair.stationary == local
                     && pair.points[0].is_some_and(|(_, s)| s.body == Body::Lune)
             }));
         }
+        chart.focus_body(Body::Vale);
+        chart.camera.set_view(0., 0., 0.05);
+        for rotating in [false, true] {
+            chart.set_rotating_frame(rotating);
+            let mut g = Canvas::new(&mut output, &input);
+            chart.draw(&mut g, &f, false);
+            for label in ["Lune Ap", "Lune Pe"] {
+                assert_eq!(
+                    g.f.texts[..g.text_count]
+                        .iter()
+                        .filter(|t| t.text == label && t.color == CHILD)
+                        .count(),
+                    1,
+                    "{label}"
+                );
+            }
+        }
+        chart.set_rotating_frame(false);
         chart.focus_body(Body::Lune);
         chart.draw(&mut Canvas::new(&mut output, &input), &f, false);
         let pass = chart.projected_orbit().unwrap();
@@ -613,17 +704,24 @@ mod tests {
                 map: &map,
                 disks: &disks,
                 ship: f.sample(),
-                readout: (ORBIT, 0),
+                readout: (Path::Pilot, 0),
             };
             // Identical projections. Only the more distant chord crosses
             // the body's silhouette. Both of its endpoints are visible.
             let half_width = map.screen(Vec3::new(1., 0., 24_f64.sqrt())).0 - area.cx();
             for (depth, behind) in [(3., false), (8., true)] {
                 let at = |x| Vec3::new(x, 0., 1.) * (depth * radius);
-                for line in [ORBIT, PATCH, PLAN, TARGET] {
+                for (path, line) in [
+                    (Path::Pilot, ORBIT),
+                    (Path::Pilot, PATCH),
+                    (Path::Pilot, CHILD),
+                    (Path::Planned(1), PLAN),
+                    (Path::Planned(1), CHILD),
+                    (Path::Target, TARGET),
+                ] {
                     g.f.vertices.clear();
                     let mut phase = 0.;
-                    view.stroke(&mut g, at(-0.4), at(0.4), line, 0., &mut phase);
+                    view.stroke(&mut g, [at(-0.4), at(0.4)], path, line, 0., &mut phase);
                     let mut faint = false;
                     let mut bright = false;
                     for quad in g.f.vertices.chunks_exact(6) {
@@ -639,7 +737,7 @@ mod tests {
                         }
                     }
                     assert!(bright && faint == behind);
-                    if line == PLAN {
+                    if path != Path::Pilot {
                         let length = map.screen(at(0.4)).0 - map.screen(at(-0.4)).0;
                         assert!((phase - length % 11.).abs() < 0.001);
                     }

@@ -6,7 +6,7 @@ use map_camera::Projection;
 enum Kind {
     Apsis(usize),
     Impact,
-    Crossing,
+    Crossing { from: Body },
     Point(f64),
 }
 
@@ -48,20 +48,18 @@ impl Id {
             kind: Kind::Impact,
         }
     }
-    pub fn crossing(path: Path, body: Body, patch: usize) -> Self {
+    pub fn crossing(path: Path, event: &map_track::Encounter) -> Self {
         Self {
             path,
-            body,
-            patch,
-            kind: Kind::Crossing,
+            body: event.body,
+            patch: event.patch,
+            kind: Kind::Crossing { from: event.from },
         }
     }
-    fn color(self) -> Color {
-        match self.path {
-            Path::Planned(_) => PLAN,
-            Path::Target => TARGET,
-            Path::Pilot if self.patch == 0 => ORBIT,
-            Path::Pilot => PATCH,
+    pub fn color(self, origin: Body) -> Color {
+        match self.kind {
+            Kind::Crossing { from } => self.path.color(self.patch - 1, from, origin),
+            _ => self.path.color(self.patch, self.body, origin),
         }
     }
     fn sample(self, chart: &Chart, f: &Flight) -> Option<Sample> {
@@ -75,10 +73,10 @@ impl Id {
         let patch = data.patches.get(self.patch)?;
         let s = match self.kind {
             Kind::Apsis(0) => patch.apsides.apo?,
-            Kind::Apsis(_) => patch.apsides.peri?,
+            Kind::Apsis(_) => apsis_ui::periapsis(patch.apsides)?,
             Kind::Impact if self.patch + 1 == data.patches.len() => data.impact?,
-            Kind::Crossing
-                if data.samples[patch.samples.start.checked_sub(1)?].body != self.body =>
+            Kind::Crossing { from }
+                if data.samples[patch.samples.start.checked_sub(1)?].body == from =>
             {
                 data.samples[patch.samples.start]
             }
@@ -166,7 +164,7 @@ impl Chart {
         map: &Projection,
         mut hover: Option<Id>,
         allow: bool,
-    ) -> Option<(Sample, Color)> {
+    ) -> Option<(Sample, Path)> {
         let mut pins = std::mem::take(&mut self.details);
         pins.retain(|pin| pin.id.sample(self, f).is_some());
         let right = allow && g.i.right_pressed;
@@ -206,7 +204,7 @@ impl Chart {
                 return None;
             }
             if hot {
-                snap = Some((s, id.color()));
+                snap = Some((s, id.path));
             }
             let row = match id.kind {
                 Kind::Apsis(i) if hot && g.over(apsis_row(g.w, i)) => Some(apsis_row(g.w, i)),
@@ -218,13 +216,19 @@ impl Chart {
             g.ring(
                 p.0,
                 p.1,
-                if near { 21. } else { 10. },
+                if near {
+                    21.
+                } else if matches!(id.kind, Kind::Crossing { .. }) {
+                    14.
+                } else {
+                    10.
+                },
                 1.45,
                 if hot { WHITE } else { MUTED },
             );
             let r = place(&self.tags, area, p, row, matches!(id.kind, Kind::Point(_)));
             self.tags.reserve(r.inset(-4.));
-            id.card(g, r, s, f.time, pinned);
+            id.card(g, r, s, f.time, pinned, map.origin.body);
             Some(r)
         };
         for pin in &mut pins {
@@ -278,7 +282,7 @@ fn place(tags: &Tags, area: Rect, p: Point, row: Option<Rect>, small: bool) -> R
 }
 
 impl Id {
-    fn card(self, g: &mut Canvas, r: Rect, event: Sample, now: f64, muted: bool) {
+    fn card(self, g: &mut Canvas, r: Rect, event: Sample, now: f64, muted: bool, origin: Body) {
         let tint = |color| {
             if muted {
                 mix(color, 0x8c969ffa, 0.48)
@@ -288,11 +292,12 @@ impl Id {
         };
         let eta = (event.time - now).max(0.).ceil() as u64;
         let (h, m, s) = (eta / 3600, eta / 60 % 60, eta % 60);
-        let title = match self.kind {
-            Kind::Apsis(0) => "APOAPSIS",
-            Kind::Apsis(_) => "PERIAPSIS",
-            Kind::Impact => "IMPACT",
-            Kind::Crossing => "SOI ENTRY",
+        let (title, primary) = match self.kind {
+            Kind::Apsis(0) => ("APOAPSIS", self.body),
+            Kind::Apsis(_) => ("PERIAPSIS", self.body),
+            Kind::Impact => ("IMPACT", self.body),
+            Kind::Crossing { from } if from.parent() == Some(self.body) => ("ESCAPE", from),
+            Kind::Crossing { .. } => ("ENCOUNTER", self.body),
             Kind::Point(_) => {
                 g.rounded(r, 5., DARK);
                 g.center(
@@ -308,7 +313,7 @@ impl Id {
         };
         let (left, right) = (r.x + 14., r.right() - 14.);
         panel(g, r);
-        let body = world_name(self.body);
+        let body = world_name(primary);
         if muted {
             // Pin head and stem beside the title.
             let (x, y) = (left + 4., r.y + 12.);
@@ -325,7 +330,7 @@ impl Id {
         );
         g.right(right, r.y + 7., 11., tint(MUTED), MONO, body);
         well(g, rect(r.x + 7., r.y + 25., r.w - 14., 46.));
-        let altitude = event.local_radius() - event.body.radius();
+        let altitude = (event.pos - primary.position(event.time)).len() - primary.radius();
         let (value, unit, precision) = if altitude < 1000. {
             (altitude, "m", 1)
         } else {
@@ -334,7 +339,7 @@ impl Id {
         let color = if self.kind == Kind::Impact {
             RED
         } else {
-            self.color()
+            self.color(origin)
         };
         g.right(
             right,
@@ -373,6 +378,61 @@ mod tests {
             .iter()
             .map(|t| (t.text.clone(), t.color))
             .collect()
+    }
+
+    #[test]
+    fn flyby_markers_identify_the_crossed_moon_and_keep_planned_picks() {
+        let mut f = Flight::try_new(&Craft::default()).unwrap();
+        f.orbit_test();
+        f.pos = Vec3::Y * 690_000.;
+        f.vel = Vec3::X * (Body::Vale.mu() / f.pos.len()).sqrt();
+        let mut chart = Chart::default();
+        chart.add_node(Maneuver {
+            time: 930.,
+            prograde: 850.,
+            ..Default::default()
+        });
+        chart.focus_body(Body::Vale);
+        chart.camera.set_view(0., 0., 0.05);
+        let mut out = Frame::default();
+        let mut input = test_input();
+        let mut g = Canvas::new(&mut out, &input);
+        chart.draw(&mut g, &f, false);
+        let label = g.f.texts[..g.text_count]
+            .iter()
+            .find(|t| t.text == "Lune Pe" && t.color == CHILD)
+            .unwrap();
+        let cursor = (label.x + 8., label.y + 6.);
+        let track = &chart.planner.track;
+        let time = track.data.patches[2].apsides.peri.unwrap().time;
+        let frame = Reference::new(&f, chart.focus);
+        let map = chart.camera.view(
+            rect(210., 105., 925., 500.),
+            chart.focus,
+            frame,
+            &f,
+            &[],
+            false,
+        );
+        let mut crossings = track.encounters();
+        let entry = crossings.next().unwrap();
+        let exit = crossings.next().unwrap();
+        drop(crossings);
+        for (event, title, color) in [(entry, "ENCOUNTER", PLAN), (exit, "ESCAPE", CHILD)] {
+            let point = map.project(event.crossing).unwrap();
+            let texts = draw(&mut chart, &f, point, false);
+            assert!(
+                texts.contains(&(title.into(), WHITE)),
+                "{title} at {point:?}"
+            );
+            assert!(texts.contains(&("LUNE".into(), MUTED)));
+            assert!(texts.contains(&("2229.559 km".into(), color)));
+        }
+        (input.mx, input.my) = cursor;
+        input.pressed = true;
+        input.down = true;
+        chart.draw(&mut Canvas::new(&mut out, &input), &f, false);
+        assert_eq!(chart.selected_node().unwrap().1.time, time);
     }
 
     #[test]

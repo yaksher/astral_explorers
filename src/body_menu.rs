@@ -68,7 +68,7 @@ fn encounter_radius(track: &Track, body: Body) -> Option<f64> {
 pub(super) struct ProjectedOrbit {
     pub sample: Sample,
     pub patch: usize,
-    pub color: Color,
+    pub path: Path,
     pub entry: f64,
     pub impact: Option<f64>,
 }
@@ -78,7 +78,7 @@ impl Chart {
         let Focus::Body(body) = self.focus else {
             return None;
         };
-        let orbit = |track: &Track, burn: usize, color| {
+        let orbit = |track: &Track, burn: usize, path| {
             let data = &track.data;
             let range = visit(track, body)?;
             let patch = range.end - 1;
@@ -86,7 +86,7 @@ impl Chart {
             (arc.burns >= burn).then(|| ProjectedOrbit {
                 sample: data.samples[arc.samples.start],
                 patch,
-                color,
+                path,
                 entry: data.samples[data.patches[range.start].samples.start].time,
                 impact: data
                     .impact
@@ -96,8 +96,8 @@ impl Chart {
         };
         self.planner
             .preview_start()
-            .and_then(|burn| orbit(&self.planner.track, burn, PLAN))
-            .or_else(|| orbit(&self.coast, 0, PATCH))
+            .and_then(|burn| orbit(&self.planner.track, burn, Path::Planned(burn)))
+            .or_else(|| orbit(&self.coast, 0, Path::Pilot))
     }
 
     pub(crate) fn focus_body(&mut self, body: Body) {

@@ -39,6 +39,7 @@ const TARGET: Color = 0xe2a4ffff;
 const PLAN: Color = 0xffbf47ff;
 const ORBIT: Color = 0x54efffff;
 const PATCH: Color = 0xc6a0ffff;
+const CHILD: Color = 0x70f6a7ff;
 const TRAIL: Color = 0xa1bdd69c;
 const DARK: Color = 0x071019ee;
 type Point = (f32, f32);
@@ -365,7 +366,7 @@ impl Chart {
         } else if let Some(body) = focus_body {
             self.focus_body(body);
         }
-        self.panel(g, f, map.scale, projected);
+        self.panel(g, f, &map, projected);
         if f.target().is_some() {
             if map.show_paths {
                 self.passes.markers(
@@ -393,7 +394,7 @@ impl Chart {
         frame: Reference,
         map: &map_camera::Projection,
         projected: Option<body_menu::ProjectedOrbit>,
-    ) -> Option<(Sample, Color)> {
+    ) -> Option<(Sample, Path)> {
         map.submit(g, frame, f);
         if map.overview() {
             if map.draw_overview(g, frame.center(Body::Solis)) {
@@ -440,7 +441,7 @@ impl Chart {
             map,
             disks,
             ship: f.sample(),
-            readout: projected.map_or((ORBIT, 0), |p| (p.color, p.patch)),
+            readout: projected.map_or((Path::Pilot, 0), |p| (p.path, p.patch)),
         };
         let mut last = map.sample(view.ship);
         let mut anchor = map.origin.anchor(view.ship.body);
@@ -543,6 +544,18 @@ impl Chart {
                 .unwrap_or(p);
             spacecraft(g, p, heading);
         }
+        let crossings = || {
+            encounters().filter_map(|event| {
+                let (x, y) = map.project(event.crossing)?;
+                (area.has(x, y)
+                    && map.radius(event.crossing, event.child.soi()) > 10.
+                    && ship.is_none_or(|q| distance_sq((x, y), q) > 26. * 26.))
+                .then_some(((x, y), event))
+            })
+        };
+        for ((x, y), _) in crossings() {
+            tags.reserve(rect(x - 13., y - 13., 26., 26.));
+        }
         let mut hover = apsis_ui::markers(g, area, tags, &self.pins, ship, !over_node);
         if let Some(p) = ship {
             tags.reserve(rect(p.0 - 16., p.1 - 16., 32., 32.));
@@ -579,27 +592,17 @@ impl Chart {
                 }
             }
         }
-        for event in encounters() {
-            if let Some(p @ (x, y)) = map.project(event.crossing)
-                && area.has(x, y)
-                && map.radius(event.crossing, event.child.soi()) > 20.
-                && ship.is_none_or(|q| distance_sq(p, q) > 1024.)
-            {
-                let color = if event.burns > 0 { PLAN } else { PATCH };
-                if !over_node && distance_sq(p, (g.mx, g.my)) <= 12. * 12. {
-                    let path = if event.burns > 0 {
-                        Path::Planned(first_burn.unwrap())
-                    } else {
-                        Path::Pilot
-                    };
-                    hover = Some(map_details::Id::crossing(path, event.body, event.patch));
-                }
-                g.circle(x, y, 7., DARK);
-                g.quad(
-                    [(x, y - 6.), (x + 6., y), (x, y + 6.), (x - 6., y)],
-                    [color; 4],
-                );
+        for (p, event) in crossings() {
+            let path = if event.burns > 0 {
+                Path::Planned(first_burn.unwrap())
+            } else {
+                Path::Pilot
+            };
+            let id = map_details::Id::crossing(path, &event);
+            if !over_node && distance_sq(p, (g.mx, g.my)) <= 14. * 14. {
+                hover = Some(id);
             }
+            crossing_marker(g, p, event.body == event.child, id.color(map.origin.body));
         }
         worlds.markers(g, map, area, tags, ship, f.body);
         self.draw_details(g, f, area, map, hover, !over_node)
@@ -677,6 +680,29 @@ fn target_marker(g: &mut Canvas, tags: &mut Tags, area: Rect, ship: Option<Point
     tags.callout(g, area, p, "TARGET", TARGET);
 }
 
+/// The arrow crosses a gap in the ring, pointing inward on encounter.
+fn crossing_marker(g: &mut Canvas, (x, y): Point, entering: bool, color: Color) {
+    use std::f32::consts::{FRAC_PI_4, TAU};
+    g.circle(x, y, 11.5, DARK);
+    g.arc(
+        (x, y),
+        8.5,
+        -FRAC_PI_4 + 0.48,
+        TAU - FRAC_PI_4 - 0.48,
+        2.4,
+        color,
+    );
+    let (tail, tip, base) = if entering {
+        (9., -2., 3.)
+    } else {
+        (-1., 10., 5.)
+    };
+    let point = |d: f32, side: f32| (x + d + side, y - d + side);
+    g.line(point(tail, 0.), point(base, 0.), 4.5, DARK);
+    g.line(point(tail, 0.), point(base, 0.), 2.6, color);
+    g.triangle(point(tip, 0.), point(base, -3.), point(base, 3.), color);
+}
+
 fn spacecraft(g: &mut Canvas, (x, y): Point, heading: Point) {
     let (s, c) = (heading.1 - y).atan2(heading.0 - x).sin_cos();
     let vertex = |a: f32, b: f32| (x + c * a - s * b, y + s * a + c * b);
@@ -725,6 +751,14 @@ impl Tags {
             (-65. - w, 65.),
             (-w * 0.5, -108.),
             (-w * 0.5, 86.),
+            // A capture burn can sit exactly on Pe. Leave room outside
+            // the swept area of all six maneuver handles for its label.
+            (110., -102.),
+            (-110. - w, -102.),
+            (110., 80.),
+            (-110. - w, 80.),
+            (145., -11.),
+            (-145. - w, -11.),
         ] {
             let r = rect(x + dx, y + dy, w, 22.);
             if !area.has(r.x, r.y)
@@ -766,13 +800,18 @@ impl Chart {
         &mut self,
         g: &mut Canvas,
         f: &Flight,
-        scale: f64,
+        map: &map_camera::Projection,
         projected: Option<body_menu::ProjectedOrbit>,
     ) {
         self.world_selector(g, f.body);
         let r = map_panel(g.w);
         let (x, y) = (r.x + 11., r.y);
         g.rounded(r, 5., 0x171d22e8);
+        let scale = map.scale;
+        let orbit_color = projected.map_or_else(
+            || Path::Pilot.color(0, f.body, map.origin.body),
+            |p| p.path.color(p.patch, p.sample.body, map.origin.body),
+        );
         let (label, ink) = if let Some(p) = projected {
             g.txt(
                 x + 5.,
@@ -782,7 +821,14 @@ impl Chart {
                 BOLD,
                 format_args!("{} PASS", world_name(p.sample.body)),
             );
-            (if p.color == PLAN { "PLAN" } else { "COAST" }, p.color)
+            (
+                if matches!(p.path, Path::Planned(_)) {
+                    "PLAN"
+                } else {
+                    "COAST"
+                },
+                orbit_color,
+            )
         } else {
             g.txt(x + 5., y + 10., 12., WHITE, BOLD, "ORBITAL MAP");
             (world_name(f.body), MUTED)
@@ -809,7 +855,7 @@ impl Chart {
             let color = if altitude.is_some_and(|h| h < 0.) {
                 RED
             } else {
-                projected.map_or(ORBIT, |p| p.color)
+                orbit_color
             };
             let top = row.y + 6.;
             g.txt(x + 10., top, 13., color, BOLD, label);
@@ -841,7 +887,7 @@ impl Chart {
             if let Some(t) = p.impact {
                 ("IMPACT", Some((t - f.time).ceil()), RED)
             } else {
-                ("ENTRY", Some((p.entry - f.time).ceil()), p.color)
+                ("ENTRY", Some((p.entry - f.time).ceil()), orbit_color)
             }
         } else if let Some(s) = self.coast.data.impact
             && !f.grounded()
@@ -866,6 +912,7 @@ impl Chart {
         }
         for (i, (color, name)) in [
             (ORBIT, "Coast prediction"),
+            (CHILD, "Child orbit"),
             (PATCH, "Next patch"),
             (PLAN, "After maneuver"),
             (TRAIL, "Flown"),
@@ -873,7 +920,7 @@ impl Chart {
         .into_iter()
         .enumerate()
         {
-            let line_y = y + 215. + 18. * i as f32;
+            let line_y = y + 210. + 16. * i as f32;
             if color == PLAN {
                 for offset in [5., 14., 23.] {
                     g.line((x + offset, line_y), (x + offset + 6., line_y), 1.6, color);

@@ -1,6 +1,11 @@
 //! The marker, its label and the matching instrument row share a hit target.
 use super::*;
 
+/// Apply the same altitude cutoff to markers and previously pinned cards.
+pub(super) fn periapsis(apsides: astral_explorers::flight::Apsides) -> Option<Sample> {
+    apsides.peri.filter(|s| s.local_radius() >= s.body.radius())
+}
+
 pub(super) struct Pair {
     pub path: Path,
     pub patch: usize,
@@ -8,6 +13,7 @@ pub(super) struct Pair {
     pub color: Color,
     pub primary: bool,
     pub stationary: bool,
+    pub child: bool,
     pub compact: bool,
 }
 
@@ -28,7 +34,7 @@ pub(super) fn markers(
             // A tangential burn can be the periapsis of both the incoming
             // and outgoing conics. Give their shared point one label and
             // prefer the pair that can show a complete apsidal line.
-            if color == PLAN
+            if matches!(pair.path, Path::Planned(_))
                 && sets.iter().enumerate().any(|(j, other)| {
                     let preferred = match (pair.points[1 - i], other.points[1 - i]) {
                         (Some(_), None) => false,
@@ -36,7 +42,7 @@ pub(super) fn markers(
                         _ => j < index,
                     };
                     preferred
-                        && other.color == color
+                        && other.path == pair.path
                         && other.points[i].is_some_and(|(q, s)| {
                             s.body == event.body
                                 && distance_sq(q, p) < 1.
@@ -68,12 +74,14 @@ pub(super) fn markers(
                     color,
                 );
             }
-            let captions = if color == TARGET {
-                ["Tgt Ap", "Tgt Pe"]
+            let caption = if pair.child {
+                child_caption(event.body, i, pair.path == Path::Target)
+            } else if pair.path == Path::Target {
+                ["Tgt Ap", "Tgt Pe"][i]
             } else {
-                ["Ap", "Pe"]
+                ["Ap", "Pe"][i]
             };
-            let label = tags.callout(g, area, p, captions[i], color);
+            let label = tags.callout(g, area, p, caption, color);
             if !allow_hover {
                 continue;
             }
@@ -100,6 +108,16 @@ pub(super) fn markers(
         apsidal_line(g, tags, a, b);
     }
     Some(map_details::Id::apsis(pair.path, event.body, pair.patch, i))
+}
+
+fn child_caption(body: Body, apsis: usize, target: bool) -> &'static str {
+    static LABELS: std::sync::LazyLock<[[String; 4]; Body::ALL.len()]> =
+        std::sync::LazyLock::new(|| {
+            Body::ALL.map(|body| {
+                ["Ap", "Pe", "Tgt Ap", "Tgt Pe"].map(|s| format!("{} {s}", body.name()))
+            })
+        });
+    &LABELS[body as usize][apsis + 2 * usize::from(target)]
 }
 
 fn apsidal_line(g: &mut Canvas, tags: &Tags, a: Point, b: Point) {
