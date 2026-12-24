@@ -208,6 +208,7 @@ impl Ground {
     pub fn cut(&mut self, structure: &Structure, old_row: usize) {
         self.settling = 0.;
         self.touching = false;
+        self.crush.retain(&self.hulls[old_row - 1]);
         if !self.transmitting {
             return;
         }
@@ -1085,6 +1086,7 @@ impl Flight {
         ground.support = Support::Free;
         ground.loss = self.ground.loss;
         ground.crush = std::mem::take(&mut self.ground.crush);
+        ground.crush.retain(&ground.hulls[row]);
         ground.last_touch = self.ground.last_touch;
         ground.transmitting = self.ground.transmitting;
         ground.pending[0] = pending[0];
@@ -1215,6 +1217,7 @@ impl Flight {
     fn check_rest(&mut self, arc: Arc, props: Properties, dt: f64, hit: Option<&contact::Contact>) {
         self.ground.touching = hit.is_some();
         let idle = self.stress.damage < 1.
+            && !self.ground.crush.forming()
             && self.controls_idle()
             && (hit.is_some() || !self.gear.requested());
         if self
@@ -1230,33 +1233,50 @@ impl Flight {
         let props = self.airframe.properties(&self.stages);
         let mut arc = self.arc();
         let hull = &mut self.ground.hulls[self.stages.len() - 1];
-        let Some(patch) = arc.contact_patch(hull.radius(props.center), &self.terrain) else {
-            self.gear = self.gear.after(dt).with_speed(1.);
+        let contact =
+            if let Some(patch) = arc.contact_patch(hull.radius(props.center), &self.terrain) {
+                let hit = hull.solve(
+                    patch,
+                    &mut arc.local,
+                    &mut self.attitude,
+                    props,
+                    contact::Surface {
+                        wheel_brake: self.throttle <= 0.,
+                        end_gap: None,
+                        time: arc.time,
+                        dt,
+                        loss: &mut self.ground.loss,
+                        crush: &mut self.ground.crush,
+                        pulses: &mut self.ground.pending,
+                        gear: &mut self.gear,
+                        applied,
+                        field: impulse::Field::new(
+                            &self.structure,
+                            self.stages.len() - 1,
+                            &self.stress,
+                        ),
+                    },
+                );
+                hit.touching.then_some((patch, hit))
+            } else {
+                self.gear = self.gear.after(dt).with_speed(1.);
+                None
+            };
+        let folded = hull.advance_folds(
+            &mut self.ground.crush,
+            &mut self.ground.loss,
+            dt,
+            arc.time,
+            props.center,
+        );
+        let Some((patch, hit)) = contact else {
+            if folded {
+                self.apply_wear();
+                return;
+            }
             self.check_rest(arc, props, dt, None);
             return;
         };
-        let hit = hull.solve(
-            patch,
-            &mut arc.local,
-            &mut self.attitude,
-            props,
-            contact::Surface {
-                wheel_brake: self.throttle <= 0.,
-                end_gap: None,
-                time: arc.time,
-                dt,
-                loss: &mut self.ground.loss,
-                crush: &mut self.ground.crush,
-                pulses: &mut self.ground.pending,
-                gear: &mut self.gear,
-                applied,
-                field: impulse::Field::new(&self.structure, self.stages.len() - 1, &self.stress),
-            },
-        );
-        if !hit.touching {
-            self.check_rest(arc, props, dt, None);
-            return;
-        }
         // The reference level of a gas giant or star is a loss boundary.
         // Never report a successful touchdown, even under a parachute.
         if !self.body.is_solid() {
@@ -1295,12 +1315,19 @@ impl Flight {
         self.pos = world.r;
         self.vel = world.v;
         self.coast = None;
-        if hit.damaged {
+        if hit.damaged || folded {
             self.apply_wear();
             let center = self.airframe.properties(&self.stages).center;
             let hull = &mut self.ground.hulls[self.stages.len() - 1];
-            self.pos =
-                self.pos + hull.support_fold(patch, &arc, self.attitude.basis, center, self.gear);
+            self.pos = self.pos
+                + hull.support_fold(
+                    patch,
+                    &arc,
+                    self.attitude.basis,
+                    center,
+                    self.gear,
+                    folded && hit.seated,
+                );
             return;
         }
         self.check_rest(arc, props, dt, Some(&hit));
@@ -2190,10 +2217,37 @@ mod tests {
             }
             let before = f.clone();
             let dry = f.mass() - Part::Tank.spec().fuel - Part::Core.spec().fuel;
+            // The airframe takes a load immediately. The foot stays seated
+            // as the far end descends through several accepted intervals.
+            let far_height = |f: &Flight| {
+                let slot = if nose { 7 } else { 0 };
+                let (_, point) = f.ground.hulls[f.stages.len() - 1].release_site(slot);
+                f.center_altitude() + f.model_tip_offset().y + f.attitude.basis.world(point).y
+            };
+            let mut last = far_height(&f);
             let mut rise = 0_f64;
+            let mut blasts = 0;
             for tick in 1..=60 {
-                f.step_to(f64::from(tick) / 60.);
+                let to = f64::from(tick) / 60.;
+                f.step_to(to);
+                if f.time < to {
+                    f.step_to(to);
+                }
                 rise = rise.max(f.vertical_speed());
+                let now = far_height(&f);
+                if tick <= 3 {
+                    assert!((0.15..0.55).contains(&(last - now)) && f.altitude() < 0.01);
+                    assert!(f.vertical_speed() < -5. && f.vertical_speed() > -30.);
+                    assert!(f.part_crush()[1].axial == 0. && f.mass() == before.mass());
+                }
+                last = now;
+                let count = f
+                    .events()
+                    .iter()
+                    .filter(|e| matches!(e.cue, Cue::Explosion { .. }))
+                    .count();
+                assert!(count <= blasts + 1);
+                blasts = count;
             }
             // The capsule can be lost while the wreck still simulates.
             assert_eq!(f.status, Status::Crashed);
@@ -2202,13 +2256,7 @@ mod tests {
             assert_eq!(f.parts_lost, 0);
             assert!(f.debris().is_empty());
             assert!((f.mass() - dry).abs() < 1e-6);
-            assert_eq!(
-                f.events()
-                    .iter()
-                    .filter(|e| matches!(e.cue, Cue::Explosion { .. }))
-                    .count(),
-                2
-            );
+            assert_eq!(blasts, 2);
             for (i, kind) in [(1, Part::Tank), (6, Part::Core)] {
                 assert_eq!(f.part_crush()[i].axial, kind.crush_depth());
                 assert_eq!(f.propellants(i), Some([0.; 3]));

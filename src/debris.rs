@@ -309,6 +309,7 @@ impl Debris {
         // singleton can still rupture before the end of the interval.
         !self.parked()
             && (self.frame.is_some()
+                || self.crush.forming()
                 || self.thermal.active()
                     && (self.instances[0].part.spec().fuel > 0.
                         || self.instances[0].part.spec().burst_energy > 0.))
@@ -319,7 +320,7 @@ impl Debris {
     }
 
     pub(super) fn can_interrupt(&self) -> bool {
-        !self.parked() && (self.frame.is_some() || self.feed.can_rupture())
+        !self.parked() && (self.frame.is_some() || self.feed.can_rupture() || self.crush.forming())
     }
 
     pub(super) fn static_elastic(&self) -> bool {
@@ -905,7 +906,12 @@ impl Debris {
             let old = arc;
             let transient =
                 contact.is_some() || self.frame.as_deref().is_some_and(Frame::transient);
-            let cap = if transient || self.gear.requested() || force > 0. || old.in_air() {
+            let cap = if transient
+                || self.crush.forming()
+                || self.gear.requested()
+                || force > 0.
+                || old.in_air()
+            {
                 CONTROL_DT
             } else if target - start > 2.
                 && !self.thermal.active()
@@ -1092,7 +1098,9 @@ impl Debris {
     }
 
     fn check_rest(&mut self, arc: Arc, dt: f64, hit: Option<&contact::Contact>) -> bool {
-        let idle = self.feed.thrust == 0. && (hit.is_some() || !self.gear.requested());
+        let idle = !self.crush.forming()
+            && self.feed.thrust == 0.
+            && (hit.is_some() || !self.gear.requested());
         self.attitude
             .settled(arc, self.props, dt, &mut self.quiet, hit, idle)
     }
@@ -1107,44 +1115,60 @@ impl Debris {
         applied: Vec3,
         measured: Option<(contact::GroundPatch, f64)>,
     ) -> bool {
-        let (patch, end_gap) = if let Some((patch, gap)) = measured {
+        let surface = if let Some((patch, gap)) = measured {
             debug_assert_eq!(Some(patch), arc.contact_patch(self.radius(), terrain));
-            (patch, Some(gap))
-        } else if let Some(patch) = arc.contact_patch(self.radius(), terrain) {
-            (patch, None)
+            Some((patch, Some(gap)))
+        } else {
+            arc.contact_patch(self.radius(), terrain)
+                .map(|patch| (patch, None))
+        };
+        let contact = if let Some((patch, end_gap)) = surface {
+            let (field, pulses) = if let Some(f) = &mut self.frame {
+                (
+                    impulse::Field::new(&f.structure, 0, &f.stress),
+                    f.pending.as_mut_slice(),
+                )
+            } else {
+                (impulse::Field::default(), &mut [][..])
+            };
+            let hit = self.hull.solve(
+                patch,
+                &mut arc.local,
+                &mut self.attitude,
+                self.props,
+                contact::Surface {
+                    wheel_brake: false,
+                    end_gap,
+                    time: arc.time,
+                    dt,
+                    loss: &mut self.loss,
+                    crush: &mut self.crush,
+                    gear: &mut self.gear,
+                    applied,
+                    field,
+                    pulses,
+                },
+            );
+            hit.touching.then_some((patch, hit))
         } else {
             self.gear = self.gear.after(dt).with_speed(1.);
-            return self.check_rest(*arc, dt, None);
+            None
         };
-        let (field, pulses) = if let Some(f) = &mut self.frame {
-            (
-                impulse::Field::new(&f.structure, 0, &f.stress),
-                f.pending.as_mut_slice(),
-            )
-        } else {
-            (impulse::Field::default(), &mut [][..])
-        };
-        let hit = self.hull.solve(
-            patch,
-            &mut arc.local,
-            &mut self.attitude,
-            self.props,
-            contact::Surface {
-                wheel_brake: false,
-                end_gap,
-                time: arc.time,
-                dt,
-                loss: &mut self.loss,
-                crush: &mut self.crush,
-                gear: &mut self.gear,
-                applied,
-                field,
-                pulses,
-            },
+        let folded = self.hull.advance_folds(
+            &mut self.crush,
+            &mut self.loss,
+            dt,
+            arc.time,
+            self.props.center,
         );
-        if !hit.touching {
+        let Some((patch, hit)) = contact else {
+            if folded {
+                self.apply_wear(arc.time, arc.world());
+                self.quiet = 0.;
+                return false;
+            }
             return self.check_rest(*arc, dt, None);
-        }
+        };
         arc.coast = None;
         if let Some(mut sample) = hit.feedback {
             sample.cockpit = false;
@@ -1158,7 +1182,7 @@ impl Debris {
                 tail.torque = tail.torque + impulse.torque;
             }
         }
-        if hit.damaged {
+        if hit.damaged || folded {
             self.apply_wear(arc.time, arc.world());
             arc.local.r = arc.local.r
                 + self.hull.support_fold(
@@ -1167,6 +1191,7 @@ impl Debris {
                     self.attitude.basis,
                     self.props.center,
                     self.gear,
+                    folded && hit.seated,
                 );
             self.quiet = 0.;
             return false;

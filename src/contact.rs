@@ -92,6 +92,7 @@ pub(super) struct Contact {
     pub touching: bool,
     pub damaged: bool,
     pub supported: bool,
+    pub seated: bool,
     pub drive_idle: bool,
     pub speed: f64,
     pub remaining: f64,
@@ -966,7 +967,7 @@ impl Hull {
             let current = percent(loss[frame.id]);
             changed |= current != old;
             failed |= current == 100 && old < 100;
-            folded |= frame.fold(crush, loss[frame.id]) != self.shape.fold(slot)
+            folded |= frame.fold(crush) != self.shape.fold(slot)
                 || crush.shift(frame.id)
                     != self.shape.shifts.get(slot).copied().unwrap_or_default();
         }
@@ -975,7 +976,7 @@ impl Hull {
             shape.gear_stop.take();
             let delta = |slot: usize, frame: Frame| {
                 let old = shape.folds.get(slot).copied().unwrap_or_default();
-                let new = frame.fold(crush, loss[frame.id]);
+                let new = frame.fold(crush);
                 let depth = f64::from(new.axial) - f64::from(old.axial);
                 let side = (old.inset != new.inset).then(|| {
                     (
@@ -1011,7 +1012,7 @@ impl Hull {
             let retract = |slot: usize, fin: Fin| {
                 let old = shape.folds.get(slot).copied().unwrap_or_default();
                 let frame = shape.frames[slot];
-                let new = frame.fold(crush, loss[frame.id]);
+                let new = frame.fold(crush);
                 f64::from(fin.tip(old)) - f64::from(fin.tip(new))
             };
             let mut next_cell = 0;
@@ -1107,7 +1108,7 @@ impl Hull {
                 true
             });
             if folded {
-                shape.shorten(crush, loss);
+                shape.shorten(crush);
                 self.dirty_sites = true;
             }
         }
@@ -1336,6 +1337,7 @@ impl Hull {
         basis: Basis,
         center: Vec3,
         gear: Gear,
+        folding: bool,
     ) -> Vec3 {
         let Some(approach) = self.fold_center else {
             return Vec3::ZERO;
@@ -1343,7 +1345,11 @@ impl Hull {
         let pos = arc.local.r;
         let gap = self.clearance(patch, pos, basis, center, gear);
         let walls = self.buildings(arc.body, pos, arc.time, basis, center, gear);
-        let shift = patch.project(pos, basis, gap, &walls) - pos;
+        let shift = if folding && gap > 0. && walls.is_empty() {
+            (pos - patch.offset).normalized() * -gap
+        } else {
+            patch.project(pos, basis, gap, &walls) - pos
+        };
         // The sweep ends on the undented hull. Exclude this change of
         // reference from the approach chord. The folded pose gets its
         // own simultaneous-contact check at the same epoch.
@@ -1703,7 +1709,7 @@ impl Hull {
         if !slow {
             self.yield_casings(&before, props.center, crush);
         }
-        let seeded = !slow && self.yield_ends(&before, props.center, crush);
+        let seeded = !slow && self.yield_ends(&before, props.center, crush, dt);
         let brake = loaded && self.points.iter().any(|p| p.drive != Vec3::ZERO);
         let mut drive_scale = 1.;
         if brake {
@@ -1735,6 +1741,12 @@ impl Hull {
             }
         }
         let mut result = Contact {
+            seated: buildings.is_empty()
+                && gap <= SKIN
+                && self
+                    .points
+                    .first()
+                    .is_some_and(|p| crush.paid(self.id(p.part)) > 0.),
             remaining: motion.mode.factor(),
             drive_idle: !actuator.requested() || (loaded && actuator.stalled()),
             #[cfg(test)]
@@ -1847,8 +1859,8 @@ impl Hull {
                 props.center,
                 (&before, &motion),
                 scale,
+                dt,
                 crush,
-                loss,
                 pulses,
                 &mut attitude.parts,
             );
@@ -2246,15 +2258,15 @@ mod tests {
         for _ in 0..512 {
             many.bend_fin(end, fin, capacity / 2048.);
         }
-        let fold = end.fold(&many, 0.);
-        assert_eq!(fold, end.fold(&single, 0.));
+        let fold = end.fold(&many);
+        assert_eq!(fold, end.fold(&single));
         assert!(matches!(fold.fins, [0, 0, 0, 60..=68]));
 
         let mut piece = many.fragment(&hull, 1 << 1, 0);
         let cut = Frame { id: 0, ..end };
         let (work, changed) = piece.bend_fin(cut, fin, capacity);
         assert!(changed && (work / capacity - 0.75).abs() < 1e-12);
-        assert_eq!(cut.fold(&piece, 0.).fins, [0, 0, 0, 255]);
+        assert_eq!(cut.fold(&piece).fins, [0, 0, 0, 255]);
         assert_eq!(piece.bend_fin(cut, fin, capacity), (0., false));
     }
 

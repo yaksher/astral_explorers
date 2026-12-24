@@ -1413,12 +1413,16 @@ mod tests {
             &[],
         );
         assert_eq!(model.revision, revision);
+        // Both motors have failed. Only the copy that took an axial
+        // blow has a shorter nozzle.
+        let mut folds = [PartCrush::default(); 3];
+        folds[1].axial = Part::Booster.crush_depth();
         for _ in 0..2 {
             model.update(
                 report.instances(),
                 Configuration::bay(false),
-                &[0, 100, 0],
-                &[],
+                &[0, 100, 100],
+                &folds,
                 &[],
                 &[],
             );
