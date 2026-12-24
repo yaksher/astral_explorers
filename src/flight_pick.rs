@@ -48,7 +48,7 @@ impl Camera {
                 }
                 model.member_point(v.slot as usize, p)
             })
-            .map(|v| v.slot as usize)
+            .map(|(v, _)| v.slot as usize)
     }
 
     /// A pinned readout may still need to know which edge of the screen

@@ -48,6 +48,7 @@ impl Floating {
             || self.local.stack.is_empty()
             || !self.local.floating.is_empty()
             || !self.local.welds.is_empty()
+            || !self.local.struts.is_empty()
         {
             return Err(INVALID);
         }

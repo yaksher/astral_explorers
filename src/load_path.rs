@@ -8,6 +8,56 @@ use astral_explorers::{
 
 type Point = (f32, f32);
 
+pub fn kind(load: &AttachmentLoad) -> &'static str {
+    if load.strut.is_some() {
+        "STRUT"
+    } else if load.weld {
+        "WELD"
+    } else {
+        "MOUNT"
+    }
+}
+
+/// A rod has different axial ratings in the two directions. Show which
+/// one is carrying the load, reserving the full resultant for other joints.
+pub fn force_kn(load: &AttachmentLoad) -> (f64, &'static str) {
+    if load.strut.is_none() {
+        return (load.force.len() * 0.001, "");
+    }
+    let axial = load.force.dot(load.normal) * 0.001;
+    let label = if axial.abs() < 0.005 {
+        ""
+    } else if axial < 0. {
+        " push"
+    } else {
+        " pull"
+    };
+    (axial.abs(), label)
+}
+
+pub fn strut_marker(g: &mut Canvas, x: f32, y: f32, hue: Color) {
+    g.fill(rect(x - 4., y - 4., 8., 8.), hue);
+}
+
+pub fn geometry(link: PathLink, group: &Group, poses: &[PartPose]) -> (Vec3, [Vec3; 2]) {
+    let [a, b] = link
+        .slots
+        .map(|slot| poses.get(slot).copied().unwrap_or(PartPose::IDENTITY));
+    if let Some([p, q]) = link.strut {
+        let ends = [a.point(p), b.point(q)];
+        return ((ends[0] + ends[1]) * 0.5, ends);
+    }
+    let center = |slot: usize| {
+        let [x, y, z] = group.instances[slot].center().map(f64::from);
+        Vec3::new(x, y, z)
+    };
+    let [p, q] = link.slots.map(center);
+    (
+        (a.point(link.socket) + b.point(link.socket)) * 0.5,
+        [a.point(p), b.point(q)],
+    )
+}
+
 pub fn trace(
     g: &mut Canvas,
     selected: &AttachmentLoad,
@@ -16,21 +66,14 @@ pub fn trace(
     poses: &[PartPose],
     project: impl Fn(Vec3) -> Option<Point>,
 ) {
-    let direct = PathLink {
-        slots: selected.slots,
-        socket: selected.socket,
-    };
+    let direct = PathLink::from(selected);
     for (link, color) in path.map(|p| (p, BLUE)).chain([(direct, GOLD)]) {
-        let transforms = link
-            .slots
-            .map(|slot| poses.get(slot).copied().unwrap_or(PartPose::IDENTITY));
-        let joint = (transforms[0].point(link.socket) + transforms[1].point(link.socket)) * 0.5;
+        let (joint, ends) = geometry(link, group, poses);
         let Some((x, y)) = project(joint) else {
             continue;
         };
-        for (slot, pose) in link.slots.into_iter().zip(transforms) {
-            let [a, b, c] = group.instances[slot].center().map(f64::from);
-            let Some(center) = project(pose.point(Vec3::new(a, b, c))) else {
+        for end in ends {
+            let Some(center) = project(end) else {
                 continue;
             };
             let dx = center.0 - x;

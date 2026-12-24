@@ -68,7 +68,7 @@ impl Craft {
             Location::Side(b, i) => &mut self.rings[b].stack[i].pose,
         };
         *slot = pose;
-        self.refit_welds();
+        self.refit_links();
         Ok(())
     }
 }

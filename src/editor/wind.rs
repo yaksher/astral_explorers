@@ -144,7 +144,7 @@ impl Editor {
 
     pub(super) fn draw_wind(&mut self, g: &mut Canvas, time: f32, open: bool) {
         let preview = self.wind.as_mut().expect("wind preview");
-        if preview.draw(g, time, &self.report, open) {
+        if preview.draw(g, time, &self.craft, &self.report, open) {
             self.wind = None;
         }
     }
@@ -199,7 +199,14 @@ impl Preview {
         self.applied = Some((self.row, self.wind));
     }
 
-    fn draw(&mut self, g: &mut Canvas, time: f32, report: &Report, open: bool) -> bool {
+    fn draw(
+        &mut self,
+        g: &mut Canvas,
+        time: f32,
+        craft: &Craft,
+        report: &Report,
+        open: bool,
+    ) -> bool {
         let bay = rect(0., TOP, g.w, g.h - TOP - FOOT);
         let work = rect(WIDTH + 2. * PAD, TOP, g.w - 2. * (WIDTH + 2. * PAD), bay.h);
         let left = rect(PAD, bay.cy() - HEIGHT * 0.5, WIDTH, HEIGHT);
@@ -225,6 +232,7 @@ impl Preview {
             bay,
             &self.orbit,
             &self.instances,
+            spatial::design_struts(craft, report, &group.instances),
             group.size,
             self.wind.gear_down,
         );
@@ -401,6 +409,7 @@ mod plane_tests {
         p.draw(
             &mut Canvas::new(&mut frame, &crate::platform::test_input()),
             0.,
+            &e.craft,
             &e.report,
             false,
         );

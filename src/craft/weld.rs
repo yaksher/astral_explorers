@@ -227,7 +227,7 @@ impl Craft {
 
     // The edit clone carries its pre-edit physical addresses until the
     // operation is accepted. New parts have no old slots. A removed part
-    // can never pass a weld on to a different part reusing its index.
+    // can never pass a weld or strut on to a part reusing its index.
     fn visit_pieces(&mut self, mut visit: impl FnMut(&mut Piece, CopySlots)) {
         for (first, p) in self.stack.iter_mut().enumerate() {
             visit(
@@ -257,18 +257,24 @@ impl Craft {
     }
 
     pub(super) fn begin_geometry_edit(&mut self) {
-        if !self.welds.is_empty() {
+        if !self.welds.is_empty() || !self.struts.is_empty() {
             self.visit_pieces(|p, slots| p.previous_slots = slots);
         }
     }
 
     pub(super) fn finish_geometry_edit(&mut self) {
-        if self.welds.is_empty() {
+        if self.welds.is_empty() && self.struts.is_empty() {
             return;
         }
-        // Weld pairs are sorted internally. Only old slots through the last
-        // welded endpoint need a mapping, even if a tall stack was removed.
-        let last = self.welds.iter().map(|pair| pair[1]).max().unwrap();
+        // Map old physical slots through the last linked endpoint. Endpoints
+        // are ordered inside each weld and strut, including after edits.
+        let last = self
+            .welds
+            .iter()
+            .map(|pair| pair[1])
+            .chain(self.struts.iter().map(|strut| strut.slots[1]))
+            .max()
+            .unwrap();
         let mut map = vec![usize::MAX; last + 1];
         self.visit_pieces(|p, new| {
             let old = std::mem::take(&mut p.previous_slots);
@@ -278,28 +284,37 @@ impl Craft {
                 }
             }
         });
-        let panels = Panels::new(self, &self.layout());
-        self.welds.retain_mut(|pair| {
+        for pair in &mut self.welds {
             *pair = pair.map(|old| map[old]);
             pair.sort_unstable();
-            panels.seam(*pair).is_some_and(|w| !w.blocked)
-        });
+        }
+        for strut in &mut self.struts {
+            strut.slots = strut.slots.map(|old| map[old]);
+            strut.order();
+        }
+        self.refit_links();
         self.welds.sort_unstable();
+        self.struts.sort_unstable();
     }
 
-    pub(super) fn refit_welds(&mut self) {
+    pub(super) fn refit_links(&mut self) {
+        if self.welds.is_empty() && self.struts.is_empty() {
+            return;
+        }
+        let parts = self.layout();
         if !self.welds.is_empty() {
-            let panels = Panels::new(self, &self.layout());
+            let panels = Panels::new(self, &parts);
             self.welds
                 .retain(|&pair| panels.seam(pair).is_some_and(|w| !w.blocked));
         }
+        self.struts.retain(|s| s.validate(&parts).is_ok());
     }
 }
 
 impl super::Ring {
     /// Splitting a linked ring extracts every nth copy, so opposing
     /// members keep their angle and their own physical attachment IDs.
-    pub(super) fn keep_weld_group(&mut self, group: u8, groups: u8) {
+    pub(super) fn keep_link_group(&mut self, group: u8, groups: u8) {
         for p in &mut self.stack {
             let slots = &mut p.previous_slots;
             slots.first += usize::from(group) * slots.stride;

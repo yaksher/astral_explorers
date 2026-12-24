@@ -703,7 +703,7 @@ impl Craft {
         let mut next = self.clone();
         next.turn(index, if left { 23 } else { 1 })?;
         next.validate()?;
-        next.refit_welds();
+        next.refit_links();
         *self = next;
         Ok(())
     }
@@ -732,7 +732,7 @@ impl Craft {
             let mut next = self.clone();
             next.rings[b].offset += if up { -10 } else { 10 };
             next.validate()?;
-            next.refit_welds();
+            next.refit_links();
             return Ok((next, index));
         }
         let adjacent = if up {

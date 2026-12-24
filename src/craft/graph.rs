@@ -139,7 +139,7 @@ impl Connectivity {
 
 impl Graph {
     /// Start a separate editing timeline from pad hardware, including each
-    /// symmetry copy, its actual fill, and all secondary welds.
+    /// symmetry copy, its actual fill, and all secondary connections.
     pub fn from_craft(craft: &Craft) -> Result<Self, Error> {
         let report = craft.check();
         let members = report
@@ -156,7 +156,15 @@ impl Graph {
         if !report.instances().is_empty() {
             let row = report.groups.len() + usize::from(report.pad.is_some()) - 1;
             let structure = Structure::new(craft, &report);
-            links.extend(structure.attachments(row).map(|(a, b, _)| [a, b]));
+            // A pair can have a mount and several struts. This graph
+            // tracks connectivity, while the frame owns individual links.
+            links.extend(
+                structure
+                    .attachments(row)
+                    .map(|(a, b, _)| [a.min(b), a.max(b)]),
+            );
+            links.sort_unstable();
+            links.dedup();
         }
         Self::new(members, links)
     }

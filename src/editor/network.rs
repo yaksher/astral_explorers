@@ -109,8 +109,10 @@ impl Editor {
         let setup = &mut self.network;
         let bay = rect(0., TOP, g.w, g.h - TOP - FOOT);
         g.scene(0, bay, time);
+        let instances = self.report.instances();
+        let struts = spatial::design_struts(&self.craft, &self.report, instances);
         self.view
-            .draw(g, bay, &self.orbit, self.report.instances(), false);
+            .draw(g, bay, &self.orbit, instances, struts, false);
         rails(g);
         g.txt(
             26.,

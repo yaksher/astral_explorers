@@ -17,6 +17,7 @@ use gizmo::Tool;
 mod placement;
 mod rendezvous;
 mod stages;
+mod strut;
 mod weld;
 mod wind;
 use astral_explorers::craft::{self, Craft, Part, PlacementError, Profile, Report, Source};
@@ -125,6 +126,7 @@ pub struct Editor {
     pub report: Report,
     revision: u64,
     welding: Option<weld::Preview>,
+    struts: Option<strut::Preview>,
     wind: Option<Box<wind::Preview>>,
     legs: Option<Box<legs::Preview>>,
     rendezvous: rendezvous::Setup,
@@ -176,6 +178,7 @@ impl Editor {
             dialog: None,
             manual_boarding: false,
             welding: None,
+            struts: None,
             wind: None,
             legs: None,
             rendezvous: rendezvous::Setup::default(),
@@ -228,6 +231,7 @@ impl Editor {
             .checked_add(1)
             .expect("editor revision exhausted");
         self.welding = None;
+        self.struts = None;
         self.wind = None;
         self.legs = None;
         self.orbit_page = None;
@@ -261,12 +265,16 @@ impl Editor {
     }
     fn commit_at(&mut self, craft: Craft, report: Report, selected: Option<usize>, view: BayView) {
         let previous = std::mem::replace(&mut self.craft, craft);
-        let dropped = self.craft.welds().len() < previous.welds().len();
+        let dropped_welds = self.craft.welds().len() < previous.welds().len();
+        let dropped_struts = self.craft.struts().len() < previous.struts().len();
         self.remember(previous);
         self.view = view.fit(report.size, self.is_hangar());
         self.changed(report, selected);
-        if dropped {
-            self.notify("Welds removed");
+        match (dropped_welds, dropped_struts) {
+            (true, true) => self.notify("Welds and struts removed"),
+            (true, false) => self.notify("Welds removed"),
+            (false, true) => self.notify("Struts removed"),
+            _ => {}
         }
     }
     pub(crate) fn replace(&mut self, c: Craft) {
@@ -627,7 +635,8 @@ impl Editor {
             }
             let blocked = !ghost.is_empty();
             visible.extend(ghost);
-            let camera = view.draw(g, bay, &self.orbit, &visible, false);
+            let struts = spatial::design_struts(craft, report, &visible);
+            let camera = view.draw(g, bay, &self.orbit, &visible, struts, false);
             if blocked {
                 spatial::preview(g, BLOCKED);
             }
@@ -1220,6 +1229,10 @@ impl Editor {
             return None;
         }
         let ready = self.grip.is_none() && self.handle.is_none() && self.stage_drag.is_none();
+        if self.struts.is_some() {
+            self.draw_struts(g, time, true);
+            return None;
+        }
         if self.welding.is_some() {
             self.draw_welds(g, time, true);
             return None;
@@ -1298,6 +1311,14 @@ impl Editor {
         }
         if ready
             && !self.part_window.is_some_and(config::Window::dragging)
+            && (g.hit(b'L') || g.clicked(Tools::strut_button()))
+        {
+            self.open_struts();
+            self.draw_struts(g, time, false);
+            return None;
+        }
+        if ready
+            && !self.part_window.is_some_and(config::Window::dragging)
             && (g.hit(b'V') || g.clicked(Tools::weld_button()))
         {
             self.open_welds();
@@ -1345,7 +1366,7 @@ impl Editor {
         rails(g);
         self.controls(g);
         self.telemetry(g, preview.as_ref());
-        self.tools.draw(g, self.craft.welds().len());
+        self.tools.draw(g, &self.craft);
         let destination = self.toolbar(g);
         if let Some((part, y)) = hover
             && self.part_window.is_none()
@@ -1681,6 +1702,82 @@ mod tests {
         grab(e, part);
         place(e, at, false, true);
         assert_eq!(e.craft.part(0), Some(part));
+    }
+
+    #[test]
+    fn strut_tool_picks_one_booster_across_a_camera_move_and_undo() {
+        let mut e = Editor::default();
+        let before = e.craft.clone();
+        let instances = e.report.instances();
+        let booster = instances.iter().rposition(|v| v.part == Booster).unwrap();
+        let core = instances.iter().position(|v| v.part == Core).unwrap();
+        let target = |e: &Editor, slot: usize| {
+            let [x, y, z] = e.report.instances()[slot].center();
+            camera(e).project(x, -y, z)
+        };
+        let button = Tools::strut_button();
+        let frame = place(&mut e, (button.cx(), button.cy()), false, true);
+        assert!(
+            frame
+                .texts
+                .iter()
+                .any(|t| t.text.contains("200 kN compression"))
+        );
+        let at = target(&e, booster);
+        place(&mut e, at, false, true);
+        let invalid = place(&mut e, at, false, true);
+        assert!(
+            invalid
+                .texts
+                .iter()
+                .any(|t| t.text.contains("different parts"))
+        );
+        keypress(&mut e, 27, false);
+        assert!(e.struts.is_some() && e.undo.is_empty());
+        place(&mut e, at, false, true);
+        e.orbit.yaw += 0.12;
+        let end = target(&e, core);
+        place(&mut e, end, false, false);
+        assert_eq!(e.craft, before);
+        place(&mut e, end, false, true);
+        assert_eq!(e.undo.len(), 1);
+        assert_eq!(e.craft.struts().len(), 1);
+        let strut = e.craft.struts()[0];
+        assert_eq!(strut.slots, [core, booster]);
+        let [a, b] = strut.points(e.report.instances());
+        let mid = (a + b) * 0.5;
+        let remove = camera(&e).project(mid.x as f32, -mid.y as f32, mid.z as f32);
+        place(&mut e, remove, false, true);
+        assert_eq!(e.craft, before);
+        keypress(&mut e, b'Z', false);
+        assert_eq!(e.craft.struts(), [strut]);
+        keypress(&mut e, b'Y', false);
+        assert_eq!(e.craft, before);
+        keypress(&mut e, b'L', false);
+        assert!(e.struts.is_none());
+    }
+
+    #[test]
+    fn hangar_strut_uses_the_same_design_space_as_the_mesh() {
+        let mut craft = Craft::empty();
+        craft.insert(Tank, 0).unwrap();
+        craft.insert(Tank, 1).unwrap();
+        let mut e = Editor::with_design(craft, "Pair", true);
+        keypress(&mut e, b'L', false);
+        let camera = camera(&e);
+        let picks = [camera.socket(1.5), camera.socket(5.)];
+        for at in picks {
+            place(&mut e, at, false, true);
+        }
+        let strut = e.craft.struts()[0];
+        for (p, (x, y)) in strut.points(e.report.instances()).into_iter().zip(picks) {
+            let (u, v) = camera.project(p.x as f32, -p.y as f32, p.z as f32);
+            assert!((u - x).hypot(v - y) < 0.1);
+        }
+        keypress(&mut e, 27, false);
+        assert!(e.struts.is_none());
+        keypress(&mut e, b'Z', false);
+        assert!(e.craft.struts().is_empty());
     }
 
     fn drag(e: &mut Editor, (mx, my): (f32, f32), ctrl: bool, release: bool) -> Frame {

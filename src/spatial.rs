@@ -3,10 +3,10 @@
 //! in the bay, or the craft's base in flight. Only local transforms reach Metal.
 use crate::{
     draw::{Canvas, Rect, handle::Perspective},
-    vehicle::{self, Mesh, Plume, Vertex},
+    vehicle::{self, Brace, Mesh, Plume, Vertex},
 };
 use astral_explorers::{
-    craft::{Group, Instance, StackSize},
+    craft::{Craft, Group, Instance, Report, StackSize},
     flight::{self, Body, Debris, Flight, Gear, PartCrush, Status, Vec3},
 };
 use std::f32::consts::TAU;
@@ -34,6 +34,7 @@ pub use astral_explorers::render::Draw as DebrisDraw;
 #[derive(Default)]
 struct DebrisMesh {
     instances: Vec<Instance>,
+    struts: Vec<Brace>,
     damage: Vec<u8>,
     folds: Vec<PartCrush>,
     exhaust: Vec<Plume>,
@@ -56,6 +57,7 @@ impl DebrisMesh {
         self.instances == d.instances()
             && self.damage == d.impact_damage()
             && self.folds == d.part_crush()
+            && self.struts.iter().copied().eq(d.struts())
             && (self.exhaust.is_empty() || self.exhaust.iter().copied().eq(Self::plumes(d)))
     }
 }
@@ -110,6 +112,7 @@ pub struct Model {
     pub active_flex: usize,
     pub revision: u64,
     instances: Vec<Instance>,
+    struts: Vec<Brace>,
     damage: Vec<u8>,
     folds: Vec<PartCrush>,
     outputs: Vec<Plume>,
@@ -175,12 +178,13 @@ impl Model {
     fn update<'a>(
         &mut self,
         instances: &[Instance],
+        struts: impl IntoIterator<Item = Brace, IntoIter: Clone>,
         configuration: Configuration,
-        damage: &[u8],
-        folds: &[PartCrush],
+        (damage, folds): (&[u8], &[PartCrush]),
         outputs: &[Plume],
         debris: impl IntoIterator<Item = &'a Debris, IntoIter: Clone>,
     ) {
+        let struts = struts.into_iter();
         let debris = debris.into_iter();
         let count = debris.clone().count();
         self.draws.clear();
@@ -193,6 +197,7 @@ impl Model {
             && self.damage == damage
             && self.folds == folds
             && self.outputs == outputs
+            && self.struts.iter().copied().eq(struts.clone())
             && self.debris.len() == count
             && self
                 .debris
@@ -204,6 +209,8 @@ impl Model {
         }
         self.instances.clear();
         self.instances.extend_from_slice(instances);
+        self.struts.clear();
+        self.struts.extend(struts);
         self.damage.clear();
         self.damage.extend_from_slice(damage);
         self.folds.clear();
@@ -228,8 +235,9 @@ impl Model {
                 .map(|i| i.part.spec().model.as_ref()),
         );
         vehicle::build(&mut self.mesh, instances, deployed, damage, folds, cockpit);
-        // Pick only physical hardware. The deck and exhaust aren't editable.
+        // Pick only the hardware underneath links, deck and exhaust.
         self.pick_count = self.mesh.indices.len();
+        vehicle::append_struts(&mut self.mesh, &self.struts);
         if deck {
             platform(&mut self.mesh);
         }
@@ -260,6 +268,8 @@ impl Model {
         for (cached, d) in self.debris.iter_mut().zip(debris) {
             cached.instances.clear();
             cached.instances.extend_from_slice(d.instances());
+            cached.struts.clear();
+            cached.struts.extend(d.struts());
             cached.damage.clear();
             cached.damage.extend_from_slice(d.impact_damage());
             cached.folds.clear();
@@ -276,6 +286,7 @@ impl Model {
                 d.part_crush(),
                 &cached.exhaust,
             );
+            vehicle::append_struts(&mut self.mesh, &cached.struts);
             cached.count = self.mesh.indices.len() as u32 - cached.first;
         }
     }
@@ -311,6 +322,7 @@ impl Model {
         peers.extend(f.companion_hulls());
         self.update(
             instances,
+            f.struts(),
             Configuration {
                 deployed: false,
                 deck: near_site && f.terrain().has_launch_deck(),
@@ -323,8 +335,7 @@ impl Model {
                 },
                 cockpit: f.pilot_slot(),
             },
-            f.impact_damage(),
-            f.part_crush(),
+            (f.impact_damage(), f.part_crush()),
             &outputs[..count],
             f.debris().iter().chain(&peers),
         );
@@ -438,18 +449,21 @@ impl Model {
         {
             return hit;
         }
-        let tag = self.nearest_tag(o, d, |i| {
-            let v = &self.mesh.vertices[i as usize];
-            let [x, y, z] = v.pos;
-            self.member_point(v.slot as usize, Vec3::new(x.into(), y.into(), z.into()))
-        });
         // The VAB edits all copies of a logical part together.
-        let hit = tag.map(|v| v.logical as usize);
+        let hit = self.surface_hit(o, d).map(|(v, _)| v.logical as usize);
         self.last_pick = (self.active_flex == 0).then_some((o, d, hit));
         hit
     }
 
-    fn nearest_tag(&self, o: Vec3, d: Vec3, point: impl Fn(u32) -> Vec3) -> Option<&Vertex> {
+    fn surface_hit(&self, o: Vec3, d: Vec3) -> Option<(&Vertex, f64)> {
+        self.nearest_tag(o, d, |i| {
+            let v = &self.mesh.vertices[i as usize];
+            let [x, y, z] = v.pos;
+            self.member_point(v.slot as usize, Vec3::new(x.into(), y.into(), z.into()))
+        })
+    }
+
+    fn nearest_tag(&self, o: Vec3, d: Vec3, point: impl Fn(u32) -> Vec3) -> Option<(&Vertex, f64)> {
         let mut best = f64::INFINITY;
         let mut hit = None;
         // Two-sided Möller–Trumbore. Keep the nearest positive intersection.
@@ -475,7 +489,7 @@ impl Model {
             let distance = c.dot(q) / det;
             if distance > 0.1 && distance < best {
                 best = distance;
-                hit = Some(&self.mesh.vertices[tri[0] as usize]);
+                hit = Some((&self.mesh.vertices[tri[0] as usize], distance));
             }
         }
         hit
@@ -699,6 +713,19 @@ impl Camera {
         let (o, d) = self.ray(g.mx, g.my);
         g.f.model.hit(o, d)
     }
+    /// Hit a specific physical copy in tip-relative design coordinates.
+    /// Parked groups occupy the first mesh slots but cannot carry struts.
+    pub fn strut_hit(&self, g: &Canvas) -> Option<(usize, Vec3)> {
+        let (origin, ray) = self.ray(g.mx, g.my);
+        let model = &g.f.model;
+        let (v, distance) = model.surface_hit(origin, ray)?;
+        if v.part & vehicle::MOVING_FITTINGS != 0 {
+            return None;
+        }
+        let slot = v.slot as usize;
+        let parked = model.instances.iter().take_while(|v| v.floating).count();
+        Some((slot.checked_sub(parked)?, origin + ray * distance))
+    }
     /// Bound by the far corners of a camera-aligned box. Use the whole
     /// drawable because the flight camera's principal point is off center.
     fn visible(&self, delta: Vec3, radius: f64, width: f32, height: f32) -> bool {
@@ -760,6 +787,29 @@ pub struct BayView {
     pub tip: Vec3,
     pub focus: Vec3,
     pub height: f32,
+}
+
+/// A stage preview filters the pad layout and a bay can prepend parked
+/// parts. Match each actual copy before a preview replaces logical IDs.
+pub fn design_struts<'a>(
+    craft: &'a Craft,
+    report: &'a Report,
+    visible: &'a [Instance],
+) -> impl Iterator<Item = Brace> + Clone + 'a {
+    let pad = report.instances();
+    craft.struts().iter().filter_map(move |strut| {
+        let [a, b] = strut.slots;
+        let slot = |i: usize| {
+            if std::ptr::eq(visible, pad) {
+                return Some(i);
+            }
+            let p = pad[i];
+            visible
+                .iter()
+                .position(|v| (v.index, v.column) == (p.index, p.column))
+        };
+        Some(([slot(a)?, slot(b)?], strut.points(pad)))
+    })
 }
 
 impl BayView {
@@ -827,12 +877,14 @@ impl BayView {
         bay: Rect,
         orbit: &Orbit,
         instances: &[Instance],
+        struts: impl Iterator<Item = Brace> + Clone,
         gear_down: bool,
     ) -> Camera {
         let cam = self.scene_camera(bay, orbit);
         let mut config = Configuration::bay(gear_down);
         config.deck = !orbit.horizontal;
-        g.f.model.update(instances, config, &[], &[], &[], &[]);
+        g.f.model
+            .update(instances, struts, config, (&[], &[]), &[], &[]);
         let s = &mut g.f.scene;
         s[42] = self.tip.y as f32;
         put(s, 39, Vec3::new(-0.43, 0.72, 0.62).normalized());
@@ -854,10 +906,11 @@ pub fn bay_gear(
     bay: Rect,
     orbit: &Orbit,
     instances: &[Instance],
+    struts: impl Iterator<Item = Brace> + Clone,
     size: StackSize,
     gear: Gear,
 ) -> Camera {
-    let camera = bay_pose(g, bay, orbit, instances, size, false);
+    let camera = bay_pose(g, bay, orbit, instances, struts, size, false);
     let model = &mut g.f.model;
     let (_, count) = append_poses(
         &mut model.flex,
@@ -876,10 +929,11 @@ pub fn bay_pose(
     bay: Rect,
     orbit: &Orbit,
     instances: &[Instance],
+    struts: impl Iterator<Item = Brace> + Clone,
     size: StackSize,
     gear_down: bool,
 ) -> Camera {
-    BayView::on_deck(size).draw(g, bay, orbit, instances, gear_down)
+    BayView::on_deck(size).draw(g, bay, orbit, instances, struts, gear_down)
 }
 
 /// Only the body near the eye can resolve metre-scale grain. Reduce its
@@ -1061,6 +1115,96 @@ mod tests {
         let target = Vec3::new(2.17, -11.5, -1.2);
         let hit = origin + direction * (target - origin).dot(camera.forward);
         assert!((hit - target).len() < 1e-5);
+    }
+
+    #[test]
+    fn strut_picks_the_surface_of_one_copy_in_either_hangar() {
+        let mut craft = Craft::empty();
+        craft.insert(Part::Core, 0).unwrap();
+        craft.attach(Part::Booster, 0, 90, 0, 2).unwrap();
+        let report = craft.check();
+        let mut parts = vec![Instance {
+            index: 1 << 23,
+            floating: true,
+            x: 8.,
+            ..report.instances()[0]
+        }];
+        parts.extend_from_slice(report.instances());
+        let input = crate::platform::test_input();
+        let mut frame = crate::platform::Frame::default();
+        let mut g = Canvas::new(&mut frame, &input);
+        let bay = rect(0., 64., input.width, input.height - 104.);
+        for horizontal in [false, true] {
+            let orbit = Orbit {
+                horizontal,
+                elevation: if horizontal { 1.48 } else { 0. },
+                ..Orbit::bay()
+            };
+            let draw = |g: &mut Canvas, c: &Craft| {
+                let struts = design_struts(c, &report, &parts);
+                BayView::on_deck(report.size).draw(g, bay, &orbit, &parts, struts, false)
+            };
+            let camera = draw(&mut g, &craft);
+            let hit = |g: &mut Canvas, v: Instance| {
+                let [x, y, z] = v.center();
+                (g.mx, g.my) = camera.project(x, -y, z);
+                camera.strut_hit(g)
+            };
+            assert!(hit(&mut g, parts[0]).is_none());
+            let points = [0, 2].map(|slot| {
+                let (picked, point) = hit(&mut g, parts[slot + 1]).unwrap();
+                assert_eq!(picked, slot);
+                assert!(point.z > 0.5);
+                point
+            });
+            let bare = g.f.model.opaque_count;
+            let braced = craft.with_strut([0, 2], points).unwrap();
+            draw(&mut g, &braced);
+            let model = &g.f.model;
+            assert!(model.opaque_count > bare);
+            assert_eq!(model.struts[0].0, [1, 3]);
+            let revision = model.revision;
+            draw(&mut g, &braced);
+            assert_eq!(g.f.model.revision, revision);
+            assert_eq!(hit(&mut g, parts[3]), Some((2, points[1])));
+            draw(&mut g, &craft);
+            assert_eq!(g.f.model.opaque_count, bare);
+        }
+    }
+
+    #[test]
+    fn strut_mesh_follows_a_released_stage_in_its_own_slot_order() {
+        let craft = Craft::decode("KSP7 0 AaBaCaDaEaIaFaHa 6,90,152,2,0,0,Ga").unwrap();
+        let report = craft.check();
+        let points = [6, 8].map(|i| {
+            let p = report.instances()[i];
+            let [x, y, z] = p.point([0., -1., p.part.spec().width * 0.5]);
+            Vec3::new(x.into(), y.into(), z.into())
+        });
+        let craft = craft.with_strut([6, 8], points).unwrap();
+        let mut f = Flight::try_new(&craft).unwrap();
+        let mut model = Model::default();
+        f.launch();
+        model.flight(&f.display_group().instances, false, &f);
+        assert_eq!(model.struts[0].0, [6, 8]);
+        assert!(f.stage());
+        model.flight(&f.display_group().instances, false, &f);
+        assert!(model.struts.is_empty());
+        let lower = &model.debris[0];
+        assert_eq!(lower.struts[0].0, [2, 4]);
+        let triangles =
+            &model.mesh.indices[lower.first as usize..(lower.first + lower.count) as usize];
+        assert!(triangles.chunks_exact(3).any(|tri| {
+            let mut slots = 0;
+            for &id in tri {
+                let vertex = &model.mesh.vertices[id as usize];
+                if vertex.logical != 1 << 30 {
+                    return false;
+                }
+                slots |= 1_u64 << vertex.slot;
+            }
+            slots == (1 << 2) | (1 << 4)
+        }));
     }
 
     #[test]
@@ -1390,7 +1534,7 @@ mod tests {
             part.index = slot.min(256);
         }
         let mut model = Model::default();
-        model.update(&parts, Configuration::bay(false), &[], &[], &[], &[]);
+        model.update(&parts, [], Configuration::bay(false), (&[], &[]), &[], &[]);
         let point = |i: usize| Vec3::new(f64::from(parts[i].x), -1., 8.);
         let ray = Vec3::Z * -1.;
         for slot in [0, 64, 128, 254, 255, 256, 257] {
@@ -1422,9 +1566,9 @@ mod tests {
         let mut model = Model::default();
         model.update(
             report.instances(),
+            [],
             Configuration::bay(false),
-            &[],
-            &[],
+            (&[], &[]),
             &[],
             &[],
         );
@@ -1435,9 +1579,9 @@ mod tests {
         }
         model.update(
             report.instances(),
+            [],
             Configuration::bay(false),
-            &[],
-            &[],
+            (&[], &[]),
             &[],
             &[],
         );
@@ -1449,9 +1593,9 @@ mod tests {
         for _ in 0..2 {
             model.update(
                 report.instances(),
+                [],
                 Configuration::bay(false),
-                &[0, 100, 100],
-                &folds,
+                (&[0, 100, 100], &folds),
                 &[],
                 &[],
             );
@@ -1468,9 +1612,9 @@ mod tests {
         let bare = craft.removed(ring).unwrap().check();
         model.update(
             bare.instances(),
+            [],
             Configuration::bay(false),
-            &[],
-            &[],
+            (&[], &[]),
             &[],
             &[],
         );

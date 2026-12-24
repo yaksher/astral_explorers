@@ -107,7 +107,7 @@ impl Editor {
 
     pub(super) fn draw_legs(&mut self, g: &mut Canvas, time: f32, open: bool) {
         let view = self.legs.as_mut().expect("gear inspection");
-        let action = view.draw(g, time, open, &self.report);
+        let action = view.draw(g, time, open, &self.craft, &self.report);
         match action {
             Action::Stay => return,
             Action::Close => {}
@@ -501,7 +501,14 @@ impl Preview {
         g.circle(x, y, 3., GOLD);
     }
 
-    fn draw(&mut self, g: &mut Canvas, time: f32, open: bool, report: &Report) -> Action {
+    fn draw(
+        &mut self,
+        g: &mut Canvas,
+        time: f32,
+        open: bool,
+        craft: &Craft,
+        report: &Report,
+    ) -> Action {
         let close = self.header(g, report);
         if g.hit(b'C') {
             self.orbit = spatial::Orbit::assembly(self.orbit.horizontal);
@@ -529,7 +536,16 @@ impl Preview {
         } else {
             Gear::Missing
         };
-        let camera = spatial::bay_gear(g, bay, &self.orbit, &self.instances, self.size, gear);
+        let struts = spatial::design_struts(craft, report, &self.layout(report).instances);
+        let camera = spatial::bay_gear(
+            g,
+            bay,
+            &self.orbit,
+            &self.instances,
+            struts,
+            self.size,
+            gear,
+        );
         if self.show_paths {
             let inset = bay.inset(5.);
             let mask = panel.inset(-4.);

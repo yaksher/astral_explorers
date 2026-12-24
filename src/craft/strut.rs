@@ -1,0 +1,271 @@
+//! A strut closes a structural loop between two physical part copies.
+//! Store its feet in each part's own frame so moving a branch changes the
+//! rest length without sliding either foot along the hull.
+use super::{Craft, Instance, Part, Profile};
+use crate::flight::Vec3;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Strut {
+    /// Full pad slots, in ascending order.
+    pub slots: [usize; 2],
+    /// Millimetres from each part's centre along its local X, Y and Z.
+    pub(super) anchors: [[i32; 3]; 2],
+}
+
+fn vector([x, y, z]: [f32; 3]) -> Vec3 {
+    Vec3::new(x.into(), y.into(), z.into())
+}
+
+impl Strut {
+    /// Axial yield loads in newtons. A slender rod buckles well before
+    /// the same material would yield in tension.
+    pub const COMPRESSION: f64 = 200_000.;
+    pub const TENSION: f64 = 2_000_000.;
+
+    pub fn check_host(part: Part) -> Result<(), &'static str> {
+        if part.rail() || part.spec().control_surface {
+            return Err("Choose a fixed part, away from rails and moving panels");
+        }
+        Ok(())
+    }
+
+    /// Design-space anchor positions in metres relative to the stack tip.
+    pub fn points(&self, parts: &[Instance]) -> [Vec3; 2] {
+        std::array::from_fn(|i| {
+            let shape = parts[self.slots[i]].transform();
+            vector(shape.center())
+                + vector(shape.direction(self.anchors[i].map(|v| v as f32 * 0.001)))
+        })
+    }
+
+    pub(super) fn order(&mut self) {
+        if self.slots[0] > self.slots[1] {
+            self.slots.swap(0, 1);
+            self.anchors.swap(0, 1);
+        }
+    }
+
+    pub(super) fn validate(&self, parts: &[Instance]) -> Result<(), &'static str> {
+        if self.slots[0] == self.slots[1] {
+            return Err("Choose two different parts");
+        }
+        for (slot, anchor) in self.slots.into_iter().zip(self.anchors) {
+            let part = parts.get(slot).ok_or("Missing strut host")?.part;
+            Self::check_host(part)?;
+            // The editor picks the actual triangles. Bound imported/saved
+            // feet by the part envelope, allowing for trim and collars.
+            let spec = part.spec();
+            let width = match spec.profile {
+                Profile::Adapter { top_width } => top_width.max(spec.width),
+                _ => spec.width,
+            };
+            let depth = if part.wall_box() {
+                spec.mount_depth
+            } else {
+                width
+            };
+            for (mm, span) in anchor.into_iter().zip([width, spec.height, depth]) {
+                if f64::from(mm).abs() > 500. * f64::from(span) + 150. {
+                    return Err("Strut foot outside the part");
+                }
+            }
+        }
+        let [a, b] = self.points(parts);
+        if (b - a).len() < 0.1 {
+            return Err("Strut needs at least 10 cm between anchors");
+        }
+        Ok(())
+    }
+}
+
+impl Craft {
+    pub fn struts(&self) -> &[Strut] {
+        &self.struts
+    }
+
+    /// Attach a rigid brace at two picked design-space points. Each
+    /// physical copy is independent of the editor's symmetry setting.
+    pub fn with_strut(&self, slots: [usize; 2], points: [Vec3; 2]) -> Result<Self, &'static str> {
+        let strut = self.preview_strut(&self.layout(), slots, points)?;
+        let mut next = self.clone();
+        next.struts
+            .insert(self.struts.partition_point(|s| *s < strut), strut);
+        Ok(next)
+    }
+
+    /// Check a proposed brace against the current pad layout without
+    /// rebuilding the craft on every mouse move.
+    pub fn preview_strut(
+        &self,
+        parts: &[Instance],
+        slots: [usize; 2],
+        points: [Vec3; 2],
+    ) -> Result<Strut, &'static str> {
+        let mut anchors = [[0; 3]; 2];
+        for ((slot, point), anchor) in slots.into_iter().zip(points).zip(&mut anchors) {
+            let shape = parts.get(slot).ok_or("Missing strut host")?.transform();
+            let delta = point - vector(shape.center());
+            if !delta.len().is_finite() {
+                return Err("Invalid strut anchor");
+            }
+            *anchor = [[1., 0., 0.], [0., 1., 0.], [0., 0., 1.]]
+                .map(|axis| (delta.dot(vector(shape.direction(axis))) * 1000.).round() as i32);
+        }
+        self.check_strut(Strut { slots, anchors }, parts)
+    }
+
+    pub(super) fn check_strut(
+        &self,
+        mut strut: Strut,
+        parts: &[Instance],
+    ) -> Result<Strut, &'static str> {
+        // Each extra link adds six rows to the dense loop solve.
+        const MAX_STRUTS: usize = 64;
+        if self.struts.len() >= MAX_STRUTS {
+            return Err("Strut limit reached");
+        }
+        strut.order();
+        strut.validate(parts)?;
+        if self.struts.contains(&strut) {
+            return Err("Strut already installed");
+        }
+        Ok(strut)
+    }
+
+    pub fn without_strut(&self, index: usize) -> Result<Self, &'static str> {
+        if index >= self.struts.len() {
+            return Err("Missing strut");
+        }
+        let mut next = self.clone();
+        next.struts.remove(index);
+        Ok(next)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        craft::{Pose, graph::Graph},
+        pilot::Command,
+        recording::{Recording, Session, Start},
+    };
+
+    #[test]
+    fn strut_feet_follow_only_their_parts_across_edits_and_saves() {
+        let mut c = Craft::decode("KSP8 0 BaBaDa 0,90,0,m2,0,0,BaBa|1,4").unwrap();
+        let layout = c.layout();
+        let a = vector(layout[1].point([0., -1.25, 1.325]));
+        let b = vector(layout[6].point([0., -2., 1.325]));
+        c = c.with_strut([6, 1], [b, a]).unwrap();
+        assert!(c.encode().starts_with("KSP9 "));
+        assert_eq!(Craft::decode(&c.encode()).unwrap(), c);
+        assert_eq!(c.struts()[0].slots, [1, 6]);
+        assert!(c.with_strut([1, 6], [a, b]).is_err());
+        assert_eq!(c.without_strut(0).unwrap().welds(), [[1, 4]]);
+
+        let mut c = c.split_ring(3).unwrap().0;
+        c.set_pose(
+            6,
+            Pose {
+                offset: [10, 0, 0],
+                rotation: [0, 30, 0],
+            },
+        )
+        .unwrap();
+        let layout = c.layout();
+        let [p, q] = c.struts()[0].points(&layout);
+        assert!((p - a).len() < 1e-5);
+        assert!((q - vector(layout[6].point([0., -2., 1.325]))).len() < 1e-5);
+        assert!((q - b).len() > 0.1);
+        c.insert(Part::Capsule, 0).unwrap();
+        assert_eq!(c.struts()[0].slots, [2, 7]);
+        assert_eq!(Craft::decode(&c.encode()).unwrap(), c);
+        let mut replaced = c.removed(2).unwrap();
+        replaced.insert(Part::Tank, 2).unwrap();
+        assert!(replaced.struts().is_empty());
+        assert!(c.parked(7, [0; 3], 0).unwrap().0.struts().is_empty());
+    }
+
+    #[test]
+    fn strut_rejects_invalid_or_missing_endpoints() {
+        let c = Craft::decode("KSP7 0 BaBa").unwrap();
+        assert!(
+            c.with_strut([0, 1], [Vec3::X * f64::NAN, Vec3::ZERO])
+                .is_err()
+        );
+        assert!(c.without_strut(0).is_err());
+        for record in [
+            "KSP9 0 BaBa",
+            "KSP9 0 BaBa@",
+            "KSP7 0 BaBa@0,1,0,0,0,0,0,0",
+            "KSP9 0 BaBa@0,1,0,0,0,0,0",
+            "KSP9 0 BaBa@0,1,0,0,0,0,0,0,0",
+            "KSP9 0 BaBa@0,255,0,0,0,0,0,0",
+            "KSP9 0 BaBa@0,0,0,0,0,0,1000,0",
+            "KSP9 0 BaBa@0,1,0,-1700,0,0,1700,0",
+            "KSP9 0 BaBa@0,1,-2147483648,0,0,0,0,0",
+            "KSP9 0 BaBa@0,1,0,0,0,0,0,0 1,0,0,0,0,0,0,0",
+            "KSP9 0 Ba 0,90,0,1,1,0,Ga@0,1,0,0,0,0,0,0",
+        ] {
+            assert!(Craft::decode(record).is_err(), "{record}");
+        }
+    }
+
+    #[test]
+    fn strut_example_replays_loaded_boosters_and_stages_cleanly() {
+        let text = include_str!("../../examples/struts.craft").trim();
+        let craft = Craft::decode(text).unwrap();
+        assert_eq!(craft.encode(), text);
+        let graph = Graph::from_craft(&craft).unwrap().snapshot();
+        // Each booster has a pair of braces in parallel.
+        assert_eq!(graph.links().len(), craft.count() - 1 + 2);
+        let mut session = Session::new(craft.clone(), Start::Pad).unwrap();
+        session.command(Command::Autopilot);
+        session.command(Command::Stage);
+        for _ in 0..60 {
+            session.tick();
+        }
+        let resumed = Recording::decode(&session.recording().unwrap().encode().unwrap())
+            .unwrap()
+            .resume()
+            .unwrap();
+        assert_eq!(resumed.recording().unwrap().craft(), &craft);
+        let loads = |s: &Session| {
+            s.run()
+                .sim
+                .attachment_loads()
+                .filter(|j| j.strut.is_some())
+                .map(|j| (j.slots, j.force, j.fitting_ratio))
+                .collect::<Vec<_>>()
+        };
+        let live = loads(&session);
+        assert_eq!(live.len(), 4);
+        assert!(
+            live.iter()
+                .all(|(_, force, ratio)| force.len() > 1. && *ratio < 1.)
+        );
+        assert_eq!(loads(&resumed), live);
+        session.command(Command::Stage);
+        let flight = &session.run().sim;
+        assert_eq!(flight.struts().count(), 0);
+        assert_eq!(flight.debris().len(), 2);
+        assert!(flight.debris().iter().all(|d| d.struts().count() == 0));
+    }
+}
+
+#[cfg(test)]
+mod large_craft {
+    use super::*;
+
+    #[test]
+    fn struts_above_byte_boundaries_keep_both_anchors_through_edits() {
+        let design = format!("KSP9 0 {}@256,258,0,0,0,0,0,0", "Ba".repeat(259));
+        let mut craft = Craft::decode(&design).unwrap();
+        assert_eq!(craft.encode(), design);
+        craft.insert(Part::Capsule, 0).unwrap();
+        assert_eq!(craft.struts()[0].slots, [257, 259]);
+        assert_eq!(Craft::decode(&craft.encode()).unwrap(), craft);
+        assert!(craft.removed(257).unwrap().struts().is_empty());
+    }
+}

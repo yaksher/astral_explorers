@@ -10,6 +10,8 @@ pub(crate) use bracket::{Bracket, BracketHistory};
 mod factor;
 #[path = "frame.rs"]
 mod frame;
+#[path = "rigid_strut.rs"]
+mod rigid_strut;
 #[path = "strain_limit.rs"]
 mod strain_limit;
 pub use strain_limit::{Actuator, IgnitionLimit, Loss};
@@ -67,6 +69,9 @@ pub(crate) struct Impact {
 pub struct AttachmentLoad {
     pub slots: [usize; 2],
     pub weld: bool,
+    /// Design-space anchors in slot order. The common socket of a rigid
+    /// strut is its midpoint, where the force and couple are reported.
+    pub strut: Option<[Vec3; 2]>,
     /// Design-space position in meters, relative to the stack tip.
     pub socket: Vec3,
     pub normal: Vec3,
@@ -97,17 +102,26 @@ pub struct IgnitionLoads {
 pub struct PathLink {
     pub slots: [usize; 2],
     pub socket: Vec3,
+    pub strut: Option<[Vec3; 2]>,
+}
+
+impl From<&AttachmentLoad> for PathLink {
+    fn from(load: &AttachmentLoad) -> Self {
+        Self {
+            slots: load.slots,
+            socket: load.socket,
+            strut: load.strut,
+        }
+    }
 }
 
 impl IgnitionLoads {
     pub fn alternate_path(&self, index: usize) -> Option<impl Iterator<Item = PathLink> + '_> {
-        Some(self.cycles.bypass(index)?.map(|i| {
-            let j = &self.joints[i];
-            PathLink {
-                slots: j.slots,
-                socket: j.socket,
-            }
-        }))
+        Some(
+            self.cycles
+                .bypass(index)?
+                .map(|i| PathLink::from(&self.joints[i])),
+        )
     }
 }
 
@@ -250,7 +264,7 @@ impl Moments {
 
 #[derive(Debug, Clone, Copy)]
 struct Joint {
-    // Primary seam IDs match pad ordinals. Extra welds have their own
+    // Primary seam IDs match pad ordinals. Welds and struts have their own
     // IDs above the member range. Endpoints are compact physical slots.
     id: usize,
     // A new spanning tree can reverse this edge. Material memory stays
@@ -267,6 +281,8 @@ struct Joint {
     release: Option<usize>,
     socket: Vec3,
     normal: Vec3,
+    // Zero for coincident fittings and welds.
+    strut_length: f64,
     inv_force: f64,
     inv_moment: f64,
     flexibility: Compliance,
@@ -277,12 +293,32 @@ struct Joint {
 }
 
 impl Joint {
+    fn installed_slots(&self) -> [usize; 2] {
+        if self.reversed {
+            [self.child, self.parent]
+        } else {
+            [self.parent, self.child]
+        }
+    }
+
+    // Preserve the sign of axial force relative to the installed normal
+    // if a fracture causes the spanning tree to traverse this edge backwards.
+    fn installed_load(&self, mut load: Loads) -> Loads {
+        if self.reversed {
+            load.force = load.force * -1.;
+            load.torque = load.torque * -1.;
+        }
+        load
+    }
+
     // A pressed collar can concertina into the shell. Give normal
     // travel twice the room of a shear displacement. Tension still
     // has an independent opening limit at the uncrushed coupling.
     fn fold_travel(&self, mut d: Deflection) -> Deflection {
         if self.continuous {
             d.translation = d.translation - self.normal * (0.5 * self.normal.dot(d.translation));
+        } else if self.strut_length > 0. {
+            d = self.strut_travel(d);
         }
         d
     }
@@ -290,7 +326,7 @@ impl Joint {
     fn ruptured(&self, travel: Deflection) -> bool {
         let limit = self.limits.fracture;
         if self.mount_crush == 0. {
-            return self.limits.reached(travel, limit);
+            return self.limits.reached(self.fold_travel(travel), limit);
         }
         // A folding sleeve can slide, buckle or bend. Its bolts still
         // pull out at the original extension. The normal always points
@@ -318,6 +354,9 @@ impl Joint {
     // Evaluate the cut and both adjacent walls together. Force is
     // common to all three stations. The local moment and bore change.
     fn sections_squared(&self, load: Loads, members: &[Member]) -> [f64; 3] {
+        if self.strut_length > 0. {
+            return self.strut_sections_squared(load);
+        }
         let a = &members[self.parent];
         let b = &members[self.child];
         let ma = load.torque + (self.socket - a.center).cross(load.force);
@@ -382,7 +421,8 @@ fn joints(craft: &Craft, report: &Report) -> Vec<Joint> {
             activation[index] = Some(row);
         }
     }
-    let mut order = Vec::with_capacity(parts.len().saturating_sub(1) + craft.welds.len());
+    let extras = craft.welds.len() + craft.struts().len();
+    let mut order = Vec::with_capacity(parts.len().saturating_sub(1) + extras);
     let mut attach = |child: usize, parent: usize, end: (Vec3, Vec3, f64), axial: bool| {
         let (normal, socket, radius) = end;
         let part = parts[child].part;
@@ -434,6 +474,7 @@ fn joints(craft: &Craft, report: &Report) -> Vec<Joint> {
             },
             socket,
             normal,
+            strut_length: 0.,
             flexibility,
             shell,
             limits,
@@ -552,7 +593,10 @@ fn joints(craft: &Craft, report: &Report) -> Vec<Joint> {
             weld.mount_crush = 0.;
         }
     }
-    debug_assert_eq!(order.len() + 1, parts.len() + craft.welds.len());
+    if !craft.struts().is_empty() {
+        rigid_strut::attach(&mut order, craft.struts(), parts);
+    }
+    debug_assert_eq!(order.len() + 1, parts.len() + extras);
     order
 }
 
@@ -826,11 +870,7 @@ impl Structure {
         let stack = &self.stacks[row];
         stack.joints.iter().zip(&stack.springs).map(|(j, spring)| {
             // Use the original orientation even after the tree reroots.
-            let slots = if j.reversed {
-                [j.child, j.parent]
-            } else {
-                [j.parent, j.child]
-            };
+            let slots = j.installed_slots();
             let [a, b] = slots.map(|i| {
                 let m = &stack.members[i];
                 self.pose[m.id].shifted(j.socket - m.center)
@@ -847,7 +887,8 @@ impl Structure {
             let [fitting_ratio, wall_ratio] = j.ratios_squared(load, &stack.members).map(f64::sqrt);
             AttachmentLoad {
                 slots,
-                weld: j.id >= self.pose.len(),
+                weld: j.id >= self.pose.len() && j.strut_length == 0.,
+                strut: j.strut_points(),
                 socket: j.socket,
                 normal: j.normal,
                 force: load.force,
@@ -874,8 +915,9 @@ impl Structure {
         Some(stack.closure.cycles.bypass(index)?.map(|i| {
             let j = &stack.joints[i];
             PathLink {
-                slots: [j.parent, j.child],
+                slots: j.installed_slots(),
                 socket: j.socket,
+                strut: j.strut_points(),
             }
         }))
     }
@@ -1023,7 +1065,8 @@ impl Structure {
                     .filter_map(|&j| {
                         Some(Joint {
                             child: slots[j.child]?,
-                            parent: slots[j.parent].expect("surviving part lost its support"),
+                            // A strut can run in either direction across a cut.
+                            parent: slots[j.parent]?,
                             ..j
                         })
                     })
@@ -1219,7 +1262,7 @@ impl Material<'_> {
         for (i, j) in stack.joints.iter().enumerate() {
             let (load, travel) = sample(i, self.history);
             self.increments[j.id] = 0.;
-            let [fitting, wall] = j.ratios_squared(load, &stack.members);
+            let [fitting, wall] = j.ratios_squared(j.installed_load(load), &stack.members);
             let mut ratio2 = fitting.max(wall);
             // Under an impact the pose is prescribed. A collapsible
             // fitting folds at its peak load. A continuous shell can
@@ -1270,11 +1313,8 @@ impl Material<'_> {
             let delta = self.increments[j.id] * fraction;
             *damage += delta;
             if delta > 0. {
-                let (mut load, travel) = sample(i, self.history);
-                if j.reversed {
-                    load.force = load.force * -1.;
-                    load.torque = load.torque * -1.;
-                }
+                let (load, travel) = sample(i, self.history);
+                let load = j.installed_load(load);
                 let wall = j.shell.displacement(load);
                 let elastic = j.flexibility.displacement(load);
                 let ratios = j.ratios_squared(load, &stack.members).map(f64::sqrt);
@@ -1465,7 +1505,8 @@ impl Structure {
             })
     }
 
-    pub fn failed_release(&self, row: usize) -> Release {
+    pub fn failed_release(&mut self, row: usize) -> Release {
+        self.release_unsupported_struts(row);
         let from = &self.stacks[row];
         let mut cuts = Release::partition(from, &self.history, |j| self.damage[j.id] >= 1.);
         cuts.energy += from.unseat(&self.pose, cuts.components());
@@ -1524,7 +1565,7 @@ impl Structure {
             || stack.joints.iter().any(|k| {
                 k.id != j.id
                     && (k.child == slot || k.parent == slot)
-                    && (k.socket - member.center).dot(axis) * toward >= 0.
+                    && (k.anchor(slot) - member.center).dot(axis) * toward >= 0.
             })
         {
             return None;

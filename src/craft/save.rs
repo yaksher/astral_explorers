@@ -4,7 +4,9 @@
 //! after | holds physical slot pairs for the accepted mechanical seams.
 //! Each ring stores a logical host in the stack or an earlier ring, local
 //! degrees, offset (cm), copies, rail code (0 for none), anchor index and
-//! side stack. A dash denotes an empty stack.
+//! side stack. A dash denotes an empty stack. KSP8 adds mirror groups.
+//! KSP9 appends @ and a list of struts, each with two physical slots
+//! and two part-local XYZ anchors in millimetres.
 use super::*;
 use std::fmt::Write;
 use std::str::FromStr;
@@ -98,8 +100,9 @@ impl Craft {
     }
 
     pub(super) fn encode_attached(&self) -> String {
-        // Preserve the byte representation of every radial-only design.
-        let version = if self.rings.iter().any(|r| r.mirror) {
+        let version = if !self.struts.is_empty() {
+            "KSP9"
+        } else if self.rings.iter().any(|r| r.mirror) {
             "KSP8"
         } else {
             "KSP7"
@@ -159,6 +162,14 @@ impl Craft {
             text.push(if i == 0 { '|' } else { ' ' });
             write!(text, "{a},{b}").unwrap();
         }
+        for (i, strut) in self.struts.iter().enumerate() {
+            text.push(if i == 0 { '@' } else { ' ' });
+            let [a, b] = strut.slots;
+            write!(text, "{a},{b}").unwrap();
+            for mm in strut.anchors.into_iter().flatten() {
+                write!(text, ",{mm}").unwrap();
+            }
+        }
         text
     }
 
@@ -178,15 +189,20 @@ impl Craft {
     }
     pub(super) fn decode_attached(text: &str) -> Result<Self, &'static str> {
         let (version, data) = text.split_once(' ').ok_or("Unknown design version")?;
-        if !matches!(version, "KSP7" | "KSP8") {
-            return Err("Unknown design version");
-        }
+        let (data, struts) = match version {
+            "KSP7" | "KSP8" => (data, None),
+            "KSP9" => {
+                let (base, list) = data.split_once('@').ok_or(INVALID)?;
+                (base, Some(list))
+            }
+            _ => return Err("Unknown design version"),
+        };
         let (data, welds) = data
             .split_once('|')
             .map_or((data, None), |(base, list)| (base, Some(list)));
         let (count, records) = data.split_once(' ').ok_or(INVALID)?;
         let mut records = records.split(';');
-        let mut craft = Self::read_design(records.next().ok_or(INVALID)?, version == "KSP8")?;
+        let mut craft = Self::read_design(records.next().ok_or(INVALID)?, version != "KSP7")?;
         craft.stage_count = number(Some(count))?;
         let mut seen = vec![false; craft.logical_len()];
         for record in records {
@@ -236,6 +252,23 @@ impl Craft {
                 pairs.push([number(Some(a))?, number(Some(b))?]);
             }
             craft = craft.with_welds(pairs)?;
+        }
+        if let Some(list) = struts {
+            let parts = craft.layout();
+            for record in list.split(' ') {
+                let mut fields = record.split(',');
+                let slots = [number(fields.next())?, number(fields.next())?];
+                let mut anchors = [[0; 3]; 2];
+                for mm in anchors.iter_mut().flatten() {
+                    *mm = number(fields.next())?;
+                }
+                if fields.next().is_some() {
+                    return Err(INVALID);
+                }
+                let strut = craft.check_strut(Strut { slots, anchors }, &parts)?;
+                craft.struts.push(strut);
+            }
+            craft.struts.sort_unstable();
         }
         Ok(craft)
     }

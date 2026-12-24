@@ -155,7 +155,7 @@ impl Craft {
         next.inherit_copies();
         for (ring, old) in next.rings.iter_mut().zip(&source.rings) {
             if ring.copies != old.copies {
-                ring.keep_weld_group(0, groups);
+                ring.keep_link_group(0, groups);
             }
         }
         let root = self.first(b);
@@ -185,7 +185,7 @@ impl Craft {
                         p.pose = p.pose.for_copy(true);
                     }
                 }
-                ring.keep_weld_group(copy, groups);
+                ring.keep_link_group(copy, groups);
             }
         }
         next.validate()?;

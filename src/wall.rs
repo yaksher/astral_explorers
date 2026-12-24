@@ -106,10 +106,11 @@ impl Walls {
         if self.panels.len() < 2 {
             return;
         }
-        // Avoid an adjacency matrix for a long stack with few links.
+        // A remote brace does not bond the two facing tank walls.
         let mut linked: Vec<_> = stack
             .joints
             .iter()
+            .filter(|j| j.strut_length == 0.)
             .map(|j| (j.child.min(j.parent), j.child.max(j.parent)))
             .collect();
         linked.sort_unstable();

@@ -36,6 +36,7 @@ fn ladder() -> Stack {
             release: (id == 10 || id == 11).then_some(0),
             socket: (a + b) * 0.5,
             normal: (a - b).normalized(),
+            strut_length: 0.,
             inv_force: 0.,
             inv_moment: 0.,
             flexibility: Compliance::springs(200_000., 2_000.),

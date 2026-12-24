@@ -1168,6 +1168,11 @@ impl Flight {
         self.structure.reactions(self.physical_row())
     }
 
+    /// Intact struts in the current layout, with their undeformed anchor points.
+    pub fn struts(&self) -> impl Iterator<Item = ([usize; 2], [Vec3; 2])> + Clone + '_ {
+        self.structure.struts(self.physical_row())
+    }
+
     /// Other links in a loop through the selected attachment, if any.
     /// Indices apply only to the current attachment_loads snapshot.
     pub fn alternate_path(&self, index: usize) -> Option<impl Iterator<Item = PathLink> + '_> {

@@ -457,6 +457,9 @@ impl Debris {
     pub fn attachment_loads(&self) -> impl Iterator<Item = AttachmentLoad> + '_ {
         self.frame.iter().flat_map(|f| f.structure.reactions(0))
     }
+    pub fn struts(&self) -> impl Iterator<Item = ([usize; 2], [Vec3; 2])> + Clone + '_ {
+        self.frame.iter().flat_map(|f| f.structure.struts(0))
+    }
     pub fn gear(&self) -> Gear {
         self.gear
     }

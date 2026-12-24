@@ -121,6 +121,7 @@ impl SpaceportCamera {
         }
         model.update(
             &[],
+            [],
             Configuration {
                 deck,
                 site: SiteView::Overview {
@@ -128,8 +129,7 @@ impl SpaceportCamera {
                 },
                 ..Default::default()
             },
-            &[],
-            &[],
+            (&[], &[]),
             &[],
             &peers,
         );

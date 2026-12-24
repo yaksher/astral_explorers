@@ -16,9 +16,11 @@ pub use slots::Slots;
 mod staging;
 #[path = "structure.rs"]
 pub(crate) mod structure;
+mod strut;
 mod transform;
 mod weld;
 use floating::Floating;
+pub use strut::Strut;
 pub use transform::{Mount, Pose};
 pub use weld::WeldSite;
 pub const MAX_STAGES: usize = 32;
@@ -98,6 +100,7 @@ pub struct Craft {
     stage_count: u8,
     floating: Vec<Floating>,
     welds: Vec<[usize; 2]>,
+    struts: Vec<Strut>,
 }
 impl Default for Craft {
     fn default() -> Self {
@@ -223,6 +226,7 @@ impl Craft {
             stage_count: 0,
             floating: Vec::new(),
             welds: Vec::new(),
+            struts: Vec::new(),
         }
     }
     pub fn is_empty(&self) -> bool {

@@ -81,12 +81,16 @@ impl BayView {
         craft: &Craft,
         report: &Report,
     ) -> Camera {
-        if craft.floating_count() == 0 {
-            return self.draw(g, bay, orbit, report.instances(), false);
-        }
-        let mut instances = self.parked(craft);
-        instances.extend_from_slice(report.instances());
-        self.draw(g, bay, orbit, &instances, false)
+        let mut all;
+        let instances = if craft.floating_count() == 0 {
+            report.instances()
+        } else {
+            all = self.parked(craft);
+            all.extend_from_slice(report.instances());
+            &all
+        };
+        let struts = spatial::design_struts(craft, report, instances);
+        self.draw(g, bay, orbit, instances, struts, false)
     }
 }
 

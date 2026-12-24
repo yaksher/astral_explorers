@@ -81,12 +81,19 @@ impl Preview {
             }
             let (x, y) = point(c, load.socket);
             let hue = color(load.utilization());
-            let a = point(c, load.socket - load.normal * 0.45);
-            let b = point(c, load.socket + load.normal * 0.45);
+            let [a, b] = load
+                .strut
+                .unwrap_or([
+                    load.socket - load.normal * 0.45,
+                    load.socket + load.normal * 0.45,
+                ])
+                .map(|p| point(c, p));
             g.line(a, b, 6., BLACK);
             g.line(a, b, 2., hue);
             g.circle(x, y, 8., BLACK);
-            if load.weld {
+            if load.strut.is_some() {
+                load_path::strut_marker(g, x, y, hue);
+            } else if load.weld {
                 g.quad(
                     [(x, y - 6.), (x + 6., y), (x, y + 6.), (x - 6., y)],
                     [hue; 4],
@@ -133,11 +140,7 @@ impl Preview {
             self.focus = (self.focus + 1) % n;
         }
         let (kind, slots, socket) = if let Some(load) = joints.get(self.focus) {
-            (
-                if load.weld { "WELD" } else { "MOUNT" },
-                load.slots,
-                load.socket,
-            )
+            (load_path::kind(load), load.slots, load.socket)
         } else {
             let wall = walls[self.focus - joints.len()];
             ("PANEL", wall.slots, wall.socket)
@@ -216,7 +219,12 @@ impl Preview {
         let bar_x = x + 61.;
         let label_width = crate::platform::measure("999999.9% yield", 13., MONO);
         let width = right - label_width - 10. - bar_x;
-        for (i, (name, ratio)) in [("Fitting", load.fitting_ratio), ("Wall", load.wall_ratio)]
+        let fitting = if load.strut.is_some() {
+            "Strut"
+        } else {
+            "Fitting"
+        };
+        for (i, (name, ratio)) in [(fitting, load.fitting_ratio), ("Wall", load.wall_ratio)]
             .into_iter()
             .enumerate()
         {
@@ -249,13 +257,14 @@ impl Preview {
             }
         }
         g.fill(rect(x, y + 109., right - x, 1.), 0x394852ff);
+        let (kn, direction) = load_path::force_kn(load);
         g.txt(
             x,
             y + 121.,
             14.,
             STEEL,
             MONO,
-            format_args!("{:.2} kN", load.force.len() * 0.001),
+            format_args!("{kn:.2} kN{direction}"),
         );
         g.right(
             right,
@@ -273,6 +282,36 @@ mod tests {
     use super::*;
     use crate::platform::{Frame, test_input};
     use astral_explorers::flight::Flight;
+
+    #[test]
+    fn strut_inspector_shows_the_signed_axial_load_on_a_loop() {
+        let mut e = Editor::default();
+        e.replace(Craft::decode(include_str!("../../examples/struts.craft")).unwrap());
+        e.show_loads();
+        let panel = e.loads.insert(Preview::new(&e.craft));
+        panel.focus = panel
+            .loads
+            .joints
+            .iter()
+            .position(|j| j.strut.is_some())
+            .unwrap();
+        let mut input = test_input();
+        input.mx = 0.;
+        for (force, expected) in [(-400_000., "400.00 kN push"), (400_000., "400.00 kN pull")] {
+            let panel = e.loads.as_mut().unwrap();
+            let load = &mut panel.loads.joints[panel.focus];
+            load.force = load.normal * force;
+            let mut frame = Frame::default();
+            let mut g = Canvas::new(&mut frame, &input);
+            e.draw(&mut g, 0.);
+            let text = &g.f.texts[..g.text_count];
+            assert!(
+                text.iter()
+                    .any(|t| t.text.starts_with("STRUT") && t.text.ends_with("LOOP"))
+            );
+            assert!(text.iter().any(|t| t.text == expected));
+        }
+    }
 
     #[test]
     fn overload_bars_stop_before_the_uncapped_percentages() {

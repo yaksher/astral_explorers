@@ -14,7 +14,7 @@ fn button(i: usize) -> Rect {
 }
 
 fn mode_button() -> Rect {
-    rect(button(3).right() + 7., button(0).y, 97., 44.)
+    rect(Tools::strut_button().right() + 7., button(0).y, 97., 44.)
 }
 
 fn wheel(h: f32) -> Rect {
@@ -38,6 +38,10 @@ impl Tools {
 
     pub(in crate::editor) fn weld_button() -> Rect {
         button(3)
+    }
+
+    pub(in crate::editor) fn strut_button() -> Rect {
+        button(4)
     }
 
     fn cycle(&mut self, reverse: bool) {
@@ -88,12 +92,12 @@ impl Tools {
         }
     }
 
-    pub(in crate::editor) fn draw(&self, g: &mut Canvas, welds: usize) {
+    pub(in crate::editor) fn draw(&self, g: &mut Canvas, craft: &Craft) {
         let r = Self::bounds();
         panel(g, r);
         for (i, (label, shortcut, tool)) in STRIP
             .into_iter()
-            .chain([("Weld", b'V', Tool::Place)])
+            .chain([("Weld", b'V', Tool::Place), ("Strut", b'L', Tool::Place)])
             .enumerate()
         {
             let b = button(i);
@@ -108,20 +112,25 @@ impl Tools {
             };
             tool_icon(g, i, b.cx(), b.y + 15., c);
             g.center(b.cx(), b.y + 28., 10., c, BOLD, label);
-            if i == 3 && welds > 0 {
+            let count = match i {
+                3 => Some(craft.welds().len()),
+                4 => Some(craft.struts().len()),
+                _ => None,
+            };
+            if count.is_some_and(|n| n > 0) {
                 lamp(g, b.right() - 7., b.y + 7., MINT);
             }
             if g.over(b) {
                 let tip = rect(r.x + 8., r.bottom() + 3., 143., 25.);
                 well(g, tip);
-                if i == 3 {
+                if let Some(n) = count {
                     g.center(
                         tip.cx(),
                         tip.y + 5.,
                         12.,
                         WHITE,
                         BOLD,
-                        format_args!("V  Welds   {welds}"),
+                        format_args!("{}  {label}s   {n}", shortcut as char),
                     );
                 } else {
                     g.center(
@@ -312,7 +321,7 @@ fn tool_icon(g: &mut Canvas, i: usize, x: f32, y: f32, c: Color) {
             g.triangle((x - 1., y - 2.), (x - 9., y - 4.), (x - 4., y - 10.), c);
             g.circle(x, y, 2., c);
         }
-        _ => {
+        3 => {
             for sign in [-1., 1.] {
                 g.fill(rect(x + sign * 7. - 3., y - 7., 6., 15.), c);
             }
@@ -321,6 +330,7 @@ fn tool_icon(g: &mut Canvas, i: usize, x: f32, y: f32, c: Color) {
                 g.line((x - 2., t + 1.), (x + 2., t - 1.), 2., GOLD);
             }
         }
+        _ => strut::icon(g, x, y, c),
     }
 }
 

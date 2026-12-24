@@ -375,6 +375,13 @@ fn main() -> Result<(), &'static str> {
                         game.editor.open_rendezvous()?;
                     }
                     "--wind" => game.editor.open_wind()?,
+                    "--struts" => {
+                        game.editor
+                            .replace(astral_explorers::craft::Craft::decode(include_str!(
+                                "../examples/struts.craft"
+                            ))?);
+                        game.editor.open_struts();
+                    }
                     "--welds" | "--loads" => {
                         let mut craft = astral_explorers::craft::Craft::decode(include_str!(
                             "../examples/weld-yard.craft"
@@ -396,7 +403,7 @@ fn main() -> Result<(), &'static str> {
                     }
                     _ => {
                         return Err(
-                            "Expected --category, --find, --orbits, --welds, --loads, --wind, --jets, --legs, --blocked-legs or --rendezvous",
+                            "Expected --category, --find, --orbits, --welds, --struts, --loads, --wind, --jets, --legs, --blocked-legs or --rendezvous",
                         );
                     }
                 }
@@ -804,7 +811,7 @@ fn main() -> Result<(), &'static str> {
         }
         _ => {
             eprintln!(
-                "Usage: astral-explorers [--mission | --replay-frame FRAME.kfr PATH | --capture PATH [center|center-fleet|tracking|hangar|bay [--category NAME|--find TEXT|--orbits|--welds|--loads|--wind|--jets]|recording FILE [--tick N] [--map] [--save-flight DIR]|saved-flight DIR|timeline FILE TICK TRACE.csv [--map]|pad|boarding|eva|flight|entry|crash|crumple|broadside|tear|nose|scrape|splash|orbit BODY|jets|slide|program FILE|rendezvous [--impact|--formation]|map [--rendezvous [--impact|--formation]]] [SECONDS] [MAP_AZIMUTH TILT ZOOM [X Y [--right-click]] | --camera MODE ZOOM] [--right-click X Y] [--menu] [--ground] [--loads] [--aero] [--node MET PROGRADE NORMAL RADIAL]... [--focus-node | --focus-body BODY|system]]"
+                "Usage: astral-explorers [--mission | --replay-frame FRAME.kfr PATH | --capture PATH [center|center-fleet|tracking|hangar|bay [--category NAME|--find TEXT|--orbits|--welds|--struts|--loads|--wind|--jets]|recording FILE [--tick N] [--map] [--save-flight DIR]|saved-flight DIR|timeline FILE TICK TRACE.csv [--map]|pad|boarding|eva|flight|entry|crash|crumple|broadside|tear|nose|scrape|splash|orbit BODY|jets|slide|program FILE|rendezvous [--impact|--formation]|map [--rendezvous [--impact|--formation]]] [SECONDS] [MAP_AZIMUTH TILT ZOOM [X Y [--right-click]] | --camera MODE ZOOM] [--right-click X Y] [--menu] [--ground] [--loads] [--aero] [--node MET PROGRADE NORMAL RADIAL]... [--focus-node | --focus-body BODY|system]]"
             );
             std::process::exit(2)
         }

@@ -143,20 +143,20 @@ fn connection(
     f: &Flight,
     load: &AttachmentLoad,
 ) -> Option<Point> {
-    let poses = poses(f, load.slots);
-    let joint = (poses[0].point(load.socket) + poses[1].point(load.socket)) * 0.5;
+    let (joint, ends) = load_path::geometry(load.into(), group, f.part_poses());
     let p = project(cam, joint)?;
     let ratio = load.utilization();
     let hue = color(ratio);
-    for (slot, pose) in load.slots.into_iter().zip(poses) {
-        let [x, y, z] = group.instances[slot].center().map(f64::from);
-        if let Some(c) = project(cam, pose.point(Vec3::new(x, y, z))) {
+    for end in ends {
+        if let Some(c) = project(cam, end) {
             stroke(g, c, p, hue, if ratio >= 1. { 3. } else { 1.7 });
         }
     }
     let (x, y) = p;
     g.circle(x, y, 6., NIGHT);
-    if load.weld {
+    if load.strut.is_some() {
+        load_path::strut_marker(g, x, y, hue);
+    } else if load.weld {
         g.quad(
             [(x, y - 5.), (x + 5., y), (x, y + 5.), (x - 5., y)],
             [hue; 4],
@@ -364,7 +364,7 @@ impl History {
             );
             return;
         };
-        let kind = if load.weld { "WELD" } else { "MOUNT" };
+        let kind = load_path::kind(&load);
         let path = if looped { "  LOOP" } else { "" };
         let [a, b] = load.slots.map(|i| &group.instances[i].part.spec().label);
         g.txt(
@@ -376,7 +376,12 @@ impl History {
             format_args!("{kind} {:02}{path}", index + 1),
         );
         g.right(end, y + 68., 12., WHITE, BOLD, format_args!("{a} / {b}"));
-        for (i, (label, v)) in [("Fitting", load.fitting_ratio), ("Wall", load.wall_ratio)]
+        let fitting = if load.strut.is_some() {
+            "Strut"
+        } else {
+            "Fitting"
+        };
+        for (i, (label, v)) in [(fitting, load.fitting_ratio), ("Wall", load.wall_ratio)]
             .into_iter()
             .enumerate()
         {
@@ -397,13 +402,14 @@ impl History {
                 format_args!("{:.1}%", 100. * v),
             );
         }
+        let (kn, direction) = load_path::force_kn(&load);
         g.txt(
             x,
             y + 130.,
             12.,
             WHITE,
             MONO,
-            format_args!("{:.2} kN", load.force.len() * 0.001),
+            format_args!("{kn:.2} kN{direction}"),
         );
         g.right(
             end,
