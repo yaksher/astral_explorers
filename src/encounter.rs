@@ -2983,6 +2983,58 @@ mod tests {
     }
 
     #[test]
+    fn t02_rotating_tip_frames() {
+        let duration = 0.02;
+        for turns in [0.5, 1.] {
+            let spin = turns * TAU / duration;
+            let expected = (PI * 0.5 - 2. * 0.025_f64.asin()) / spin;
+            for axis in [Vec3::X, Vec3::Y, Vec3::Z] {
+                for shift in [0., -1.5e11, 1.5e11] {
+                    let mut tip = path(0., 0., 0.05);
+                    tip.piece = Piece::sphere(Vec3::X * 2., 0.05);
+                    tip.spin = Vec3::Z * spin;
+                    tip.center = axis * shift;
+                    tip.velocity = Vec3::X * 7500.;
+                    let mut target = path(0., 0., 0.05);
+                    target.center = tip.center + Vec3::Y * 2.;
+                    target.velocity = tip.velocity;
+                    for reverse in [false, true] {
+                        let (a, b) = if reverse {
+                            (target, tip)
+                        } else {
+                            (tip, target)
+                        };
+                        let Sweep::Hit(hit) = sweep(a, b, duration) else {
+                            panic!(
+                                "missed rotating tip turns={turns} axis={axis:?} shift={shift} reverse={reverse}"
+                            );
+                        };
+                        assert!(
+                            (hit.time - expected).abs() < 1e-6,
+                            "{hit:?} expected {expected}"
+                        );
+                        let actual_tip = Vec3::X.rotated(Vec3::Z, spin * hit.time) * 2.;
+                        let distance = (target.center - tip.center - actual_tip).len();
+                        assert!(
+                            (distance - 0.1).abs() < 0.001,
+                            "distance={distance}, {hit:?}"
+                        );
+                        let delta = b.center - a.center + (b.velocity - a.velocity) * hit.time;
+                        assert!((delta + hit.arm_b - hit.arm_a).len() < 0.001, "{hit:?}");
+                        let mut far = target;
+                        far.center = tip.center + Vec3::Y * 2.101;
+                        let (a, b) = if reverse { (far, tip) } else { (tip, far) };
+                        assert!(
+                            matches!(sweep(a, b, duration), Sweep::Clear),
+                            "near miss turns={turns} axis={axis:?} shift={shift} reverse={reverse}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn rotating_tip_and_translating_rocket_profiles() {
         // The near faces turn in parallel. With zero centre velocity
         // their normal separation is exactly d cos(t) - thickness.
