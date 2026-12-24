@@ -2,13 +2,16 @@ use std::{env, path::PathBuf, process::Command};
 
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo:rustc-check-cfg=cfg(metal_host)");
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     if env::var_os("CARGO_FEATURE_DESKTOP").is_none() {
         return;
     }
     match env::var("CARGO_CFG_TARGET_OS").as_deref() {
-        Ok("macos") => {}
-        Ok("linux") | Ok("windows") => {
+        Ok("macos") if env::var_os("CARGO_FEATURE_VULKAN").is_none() => {
+            println!("cargo:rustc-cfg=metal_host");
+        }
+        Ok("linux" | "windows" | "macos") => {
             build_vulkan(&out);
             return;
         }
@@ -77,7 +80,13 @@ fn build_vulkan(out: &std::path::Path) {
     ] {
         println!("cargo:rerun-if-changed=native/{source}.metal");
     }
-    for file in ["host.c", "audio.c", "bridge.h", "mipmap.hlsl"] {
+    for file in [
+        "host.c",
+        "audio.c",
+        "bridge.h",
+        "mipmap.hlsl",
+        "volume.hlsl",
+    ] {
         println!("cargo:rerun-if-changed=native/vulkan/{file}");
     }
     println!("cargo:rerun-if-changed=tools/vulkan_shaders.py");

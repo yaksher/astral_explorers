@@ -5,6 +5,7 @@ SDL_GPU requires dense descriptor bindings (see SDL_gpu.h). Resources are
 reassigned by stage below. ByteAddressBuffer decoding preserves the Rust ABI
 without asking Vulkan for scalarBlockLayout.
 """
+import os
 import pathlib
 import re
 import subprocess
@@ -12,6 +13,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 NATIVE = ROOT / "native"
+ARRAY_VOLUMES = os.environ.get("CARGO_CFG_TARGET_OS") == "macos"
 SOURCES = ["atmosphere", "clouds", "sky", "scenery", "navball", "pipeline",
            "terrain", "trees", "effects"]
 source = "\n".join((NATIVE / (name + ".metal")).read_text() for name in SOURCES)
@@ -59,7 +61,7 @@ def translate(text):
     text = re.sub(r"\bconstexpr\b", "const", text)
     text = re.sub(r"\btexture2d_array<float>", "Texture2DArray<float4>", text)
     text = re.sub(r"\btexture2d<float>", "Texture2D<float4>", text)
-    text = re.sub(r"\btexture3d<float>", "Texture3D<float4>", text)
+    text = re.sub(r"\btexture3d<float>", "Texture2DArray<float4>" if ARRAY_VOLUMES else "Texture3D<float4>", text)
     text = re.sub(r"\btexturecube<float>", "TextureCube<float4>", text)
     text = re.sub(r"\bfract\(", "frac(", text)
     text = re.sub(r"\bmix\(", "lerp(", text)
@@ -74,7 +76,10 @@ def translate(text):
         end = close(text,m.end()-1)
         args=split_args(text[m.end():end])
         sampler,uv=args[:2];sampler="sampler_"+sampler
-        if len(args)==3 and args[2].startswith("level("):
+        if ARRAY_VOLUMES and m[1] in ("noise", "ground"):
+            lod = "," + args[2][6:-1] if len(args)==3 else ""
+            expr=f"sampleVolume({m[1]},{sampler},{uv}{lod})"
+        elif len(args)==3 and args[2].startswith("level("):
             expr=f"{m[1]}.SampleLevel({sampler},{uv},{args[2][6:-1]})"
         elif len(args)==3:
             expr=f"{m[1]}.Sample({sampler},float3({uv},{args[2]}))"
@@ -84,6 +89,7 @@ def translate(text):
     while m := re.search(r"(\w+)\.write\(", text):
         end=close(text,m.end()-1); args=split_args(text[m.end():end])
         loc=args[1] if len(args)==2 else f"uint3({args[1]},{args[2]})"
+        if ARRAY_VOLUMES and m[1]=="volume":loc+=".xy"
         text=text[:m.start()]+f"{m[1]}[{loc}] = {args[0]}"+text[end+1:]
     # Replace aggregate-return initializers with ordinary local declarations.
     # The function return type is recovered from the enclosing declaration.
@@ -131,6 +137,9 @@ uint texHeight(RWTexture2D<float4> t){uint w,h;t.GetDimensions(w,h);return h;}
 uint texWidth(RWTexture3D<float4> t){uint w,h,d;t.GetDimensions(w,h,d);return w;}
 uint texWidth(RWTexture2DArray<float4> t){uint w,h,d;t.GetDimensions(w,h,d);return w;}
 """
+if ARRAY_VOLUMES:
+    PRELUDE += "uint texWidth(Texture2DArray<float4> t){uint w,h,d;t.GetDimensions(w,h,d);return w;}\n"
+    PRELUDE += (NATIVE/"vulkan/volume.hlsl").read_text() + "\n"
 # glslang's combined sampler lowering retains texture bindings; the sampler
 # choice is supplied by the host. Declare one alias per original sampler.
 SAMPLERS="\n".join("SamplerState sampler_"+s+";" for s in sampler_names)
@@ -162,6 +171,8 @@ def shader(name):
         if kind=="texture":
             is_rw="access::write" in typ
             t={"texture2d":"Texture2D","texture3d":"Texture3D","texturecube":"TextureCube","texture2d_array":"Texture2DArray"}[typ.split("<")[0]]
+            if ARRAY_VOLUMES and t=="Texture3D":
+                t="Texture2D" if is_rw else "Texture2DArray"
             if is_rw:
                 if t=="TextureCube":t="Texture2D"
                 globals_.append(f"[[vk::binding({rw},1)]] RW{t}<float4> {var};")
@@ -197,7 +208,13 @@ def shader(name):
     if name=="vehicleVertex":
         globals_.append("[[vk::binding(1,1)]] cbuffer PoseBase {uint poseBase;};")
     if stage=="kernel":
-        group="4,4,4" if name in ("bakeGround","bakeClouds") else "8,8,1"
+        group="8,8,1"
+        if name in ("bakeGround","bakeClouds"):
+            group="4,4,4"
+            if ARRAY_VOLUMES:
+                group="4,4,1"
+                globals_.append("[[vk::binding(0,2)]] cbuffer Slice {uint sliceIndex;};")
+                local.insert(0,"gpuID.z=sliceIndex;")
         prefix=f"[numthreads({group})]\n"
         # sky extent is not rounded to a workgroup
         if name=="skyView":local.append("if(gpuID.x>=texWidth(sky)||gpuID.y>=texHeight(sky))return;")
@@ -217,14 +234,19 @@ def main():
     for name in targets:
         stage={"vertex":"vert","fragment":"frag","kernel":"comp"}[entries[name][0]]
         path=out/(name+"."+stage+".hlsl"); path.write_text(shader(name))
-        cmd=[compiler,"-D","-V","--target-env","vulkan1.0","--auto-sampled-textures","--auto-map-bindings","--auto-map-locations","-S",stage,"-e","main","-o",str(out/(name+".spv")),str(path)]
+        # glslang names both the ByteAddressBuffer type and its instance
+        # "vertices". MoltenVK reuses those names in one MSL argument buffer,
+        # hiding the type from the next binding. Strip optional debug names.
+        cmd=[compiler,"-D","-V","-g0","--target-env","vulkan1.0","--auto-sampled-textures","--auto-map-bindings","--auto-map-locations","-S",stage,"-e","main","-o",str(out/(name+".spv")),str(path)]
         if subprocess.run(cmd).returncode:failures.append(name)
     if failures:raise SystemExit("Failed: "+", ".join(failures))
     if not sys.argv[3:]:
-        subprocess.run([compiler,"-D","-V","--target-env","vulkan1.0","--auto-sampled-textures","--auto-map-bindings","-S","comp","-e","main","-o",str(out/"mipmap.spv"),str(NATIVE/"vulkan/mipmap.hlsl")],check=True)
+        flags = ["-DARRAY_VOLUMES=1"] if ARRAY_VOLUMES else []
+        subprocess.run([compiler,"-D","-V",*flags,"--target-env","vulkan1.0","--auto-sampled-textures","--auto-map-bindings","-S","comp","-e","main","-o",str(out/"mipmap.spv"),str(NATIVE/"vulkan/mipmap.hlsl")],check=True)
         targets=targets+["mipmap"]
         with (out/"shader_bytes.h").open("w") as header:
             header.write("/* Generated by tools/vulkan_shaders.py */\n#include <stdint.h>\n")
+            header.write(f"#define ARRAY_VOLUMES {int(ARRAY_VOLUMES)}\n")
             has_cirrus = "bakeCirrus" in entries
             if has_cirrus != ("cirrus" in entries["skyView"][2]):
                 raise ValueError("bakeCirrus and the skyView cirrus input must be present together")

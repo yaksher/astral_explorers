@@ -1,4 +1,4 @@
-// Linux/Windows desktop adapter. The Rust presentation packet is identical to
+// SDL3 desktop adapter. The Rust presentation packet is identical to
 // Metal. SDL_GPU is pinned to Vulkan and only SPIR-V is provided.
 #define SDL_MAIN_HANDLED
 #include <SDL3/SDL.h>
@@ -25,7 +25,17 @@
 #include <net/if.h>
 #include <arpa/inet.h>
 #include <unistd.h>
+#ifdef __APPLE__
+#include <mach/mach.h>
+#include <pthread/qos.h>
 #endif
+#endif
+
+void kl_frame_worker(void) {
+#ifdef __APPLE__
+    (void)pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE,0);
+#endif
+}
 
 uint32_t kl_lan_address(void) {
 #ifdef _WIN32
@@ -56,6 +66,11 @@ uint64_t kl_resident_bytes(void) {
 #ifdef _WIN32
     PROCESS_MEMORY_COUNTERS p={0};
     return GetProcessMemoryInfo(GetCurrentProcess(),&p,sizeof(p))?p.WorkingSetSize:0;
+#elif defined(__APPLE__)
+    mach_task_basic_info_data_t info;
+    mach_msg_type_number_t count=MACH_TASK_BASIC_INFO_COUNT;
+    kern_return_t status=task_info(mach_task_self(),MACH_TASK_BASIC_INFO,(task_info_t)&info,&count);
+    return status==KERN_SUCCESS?info.resident_size:0;
 #else
     FILE *f=fopen("/proc/self/statm","r");
     unsigned long total=0,rss=0;
@@ -181,29 +196,49 @@ static void bake(SDL_GPUCommandBuffer *cmd,SDL_GPUComputePipeline *p,SDL_GPUText
 // SDL 3.2's built-in 3D mipmap path may create illegal 2D views and
 // blit with the base depth at smaller mip levels. Keep every storage
 // texture one mip deep and make each volume copy's extent explicit.
+// MoltenVK uses array layers instead. Each 2D storage view selects one
+// slice, and the sampled texture retains only the active slices per level.
+#define VOLUME_TYPE (ARRAY_VOLUMES?SDL_GPU_TEXTURETYPE_2D_ARRAY:SDL_GPU_TEXTURETYPE_3D)
+#define VOLUME_GROUP_Z (ARRAY_VOLUMES?1:4)
 static bool bake_volume(Renderer *r,SDL_GPUCommandBuffer *cmd,SDL_GPUComputePipeline *base,SDL_GPUComputePipeline *mip,SDL_GPUTexture *volume){
-    SDL_GPUTexture *previous=field(r,SDL_GPU_TEXTURETYPE_3D,96,96,96,1);
-    if(!previous)return false;
-    bake(cmd,base,previous,0,24,24,24);
-    uint32_t side=96;
+    SDL_GPUTexture *levels[7]={0};
     for(uint32_t level=0;level<7;level++){
-        SDL_GPUCopyPass *copy=SDL_BeginGPUCopyPass(cmd);
-        SDL_GPUTextureLocation from={.texture=previous},to={.texture=volume,.mip_level=level};
-        SDL_CopyGPUTextureToTexture(copy,&from,&to,side,side,side,false);
-        SDL_EndGPUCopyPass(copy);
-        if(level==6)break;
-        side=side>1?side/2:1;
-        SDL_GPUTexture *next=field(r,SDL_GPU_TEXTURETYPE_3D,side,side,side,1);
-        if(!next){SDL_ReleaseGPUTexture(r->gpu,previous);return false;}
-        SDL_GPUStorageTextureReadWriteBinding dest={.texture=next};
-        SDL_GPUTextureSamplerBinding source={.texture=previous,.sampler=r->clamp};
-        SDL_GPUComputePass *pass=SDL_BeginGPUComputePass(cmd,&dest,1,NULL,0);
-        SDL_BindGPUComputePipeline(pass,mip);SDL_BindGPUComputeSamplers(pass,0,&source,1);
-        uint32_t size[4]={side,side,side,0};SDL_PushGPUComputeUniformData(cmd,0,size,sizeof(size));
-        SDL_DispatchGPUCompute(pass,(side+3)/4,(side+3)/4,(side+3)/4);SDL_EndGPUComputePass(pass);
-        SDL_ReleaseGPUTexture(r->gpu,previous);previous=next;
+        uint32_t side=96u>>level, layers=ARRAY_VOLUMES?side:1, depth=ARRAY_VOLUMES?1:side;
+        levels[level]=field(r,VOLUME_TYPE,side,side,side,1);
+        if(!levels[level]){
+            for(uint32_t i=0;i<level;i++)release_texture(r,&levels[i]);
+            return false;
+        }
+        for(uint32_t z=0;z<layers;z++){
+            SDL_GPUStorageTextureReadWriteBinding dest={.texture=levels[level],.layer=z};
+            SDL_GPUComputePass *pass=SDL_BeginGPUComputePass(cmd,&dest,1,NULL,0);
+            SDL_BindGPUComputePipeline(pass,level?mip:base);
+            if(level){
+                SDL_GPUTextureSamplerBinding source={.texture=levels[level-1],.sampler=r->clamp};
+                SDL_BindGPUComputeSamplers(pass,0,&source,1);
+                uint32_t size[4]={side,side,side,z};
+                SDL_PushGPUComputeUniformData(cmd,0,size,sizeof(size));
+            }else if(ARRAY_VOLUMES){
+                uint32_t slice[4]={z,0,0,0};
+                SDL_PushGPUComputeUniformData(cmd,0,slice,sizeof(slice));
+            }
+            SDL_DispatchGPUCompute(pass,(side+3)/4,(side+3)/4,(depth+3)/4);
+            SDL_EndGPUComputePass(pass);
+        }
     }
-    SDL_ReleaseGPUTexture(r->gpu,previous);return true;
+    // Finish the compute chain before copying any mip. Interleaving copies
+    // with dependent dispatches left sporadic zero slices on MoltenVK.
+    SDL_GPUCopyPass *copy=SDL_BeginGPUCopyPass(cmd);
+    for(uint32_t level=0;level<7;level++){
+        uint32_t side=96u>>level, layers=ARRAY_VOLUMES?side:1, depth=ARRAY_VOLUMES?1:side;
+        for(uint32_t z=0;z<layers;z++){
+            SDL_GPUTextureLocation from={.texture=levels[level],.layer=z},to={.texture=volume,.layer=z,.mip_level=level};
+            SDL_CopyGPUTextureToTexture(copy,&from,&to,side,side,depth,false);
+        }
+    }
+    SDL_EndGPUCopyPass(copy);
+    for(uint32_t i=0;i<7;i++)release_texture(r,&levels[i]);
+    return true;
 }
 static SDL_GPUSampler *sampler(Renderer *r,bool repeating) {
     SDL_GPUSamplerAddressMode a=repeating?SDL_GPU_SAMPLERADDRESSMODE_REPEAT:SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE;
@@ -217,6 +252,9 @@ static const char *font_path(int i,char *buffer,size_t n) {
     const char *windir=getenv("WINDIR");if(!windir)windir="C:\\Windows";
     snprintf(buffer,n,"%s/Fonts/%s",windir,i==0?"segoeui.ttf":i==1?"segoeuib.ttf":"consola.ttf");
     return buffer;
+#elif defined(__APPLE__)
+    (void)buffer;(void)n;
+    return i==0?"/System/Library/Fonts/Supplemental/Arial.ttf":i==1?"/System/Library/Fonts/Supplemental/Arial Bold.ttf":"/System/Library/Fonts/Menlo.ttc";
 #else
     (void)buffer;(void)n;
     return i==0?"/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf":i==1?"/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf":"/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf";
@@ -280,16 +318,16 @@ static bool setup(Renderer *r){
        !pipeline(r,EFFECT,VS(effectVertex,1,1),FS(effectFragment,1,0))||
        !pipeline(r,THUMBNAIL,VS(thumbnailVertex,0,2),FS(thumbnailFragment,1,0)))return false;
     r->tex[AIR]=field(r,SDL_GPU_TEXTURETYPE_2D,256,128,1,1);
-    r->tex[NOISE]=texture(r,SDL_GPU_TEXTURETYPE_3D,SDL_GPU_TEXTUREFORMAT_R32G32B32A32_FLOAT,SDL_GPU_TEXTUREUSAGE_SAMPLER,96,96,96,7);
-    r->tex[GROUND]=texture(r,SDL_GPU_TEXTURETYPE_3D,SDL_GPU_TEXTUREFORMAT_R32G32B32A32_FLOAT,SDL_GPU_TEXTUREUSAGE_SAMPLER,96,96,96,7);
+    r->tex[NOISE]=texture(r,VOLUME_TYPE,SDL_GPU_TEXTUREFORMAT_R32G32B32A32_FLOAT,SDL_GPU_TEXTUREUSAGE_SAMPLER,96,96,96,7);
+    r->tex[GROUND]=texture(r,VOLUME_TYPE,SDL_GPU_TEXTUREFORMAT_R32G32B32A32_FLOAT,SDL_GPU_TEXTUREUSAGE_SAMPLER,96,96,96,7);
     r->tex[WEATHER]=field(r,SDL_GPU_TEXTURETYPE_CUBE,256,256,6,9);
     r->tex[TREES]=field(r,SDL_GPU_TEXTURETYPE_2D,512,384,1,4);
     if(SKY_HAS_CIRRUS)r->tex[CIRRUS]=field(r,SDL_GPU_TEXTURETYPE_CUBE,512,512,6,10);
     for(int i=AIR;i<=LAST_BAKE;i++)if(!r->tex[i])return fail("create baked field");
     SDL_GPUComputePipeline *bakes[LAST_BAKE+1]={
         [AIR]=COMPUTE(bakeAir,0,1,0,8,8,1),
-        [NOISE]=COMPUTE(bakeClouds,0,1,0,4,4,4),
-        [GROUND]=COMPUTE(bakeGround,0,1,0,4,4,4),
+        [NOISE]=COMPUTE(bakeClouds,0,1,ARRAY_VOLUMES,4,4,VOLUME_GROUP_Z),
+        [GROUND]=COMPUTE(bakeGround,0,1,ARRAY_VOLUMES,4,4,VOLUME_GROUP_Z),
         [TREES]=COMPUTE(bakeTrees,0,1,0,8,8,1),
         [WEATHER]=COMPUTE(bakeWeather,0,1,1,8,8,1),
 #if SKY_HAS_CIRRUS
@@ -297,7 +335,7 @@ static bool setup(Renderer *r){
 #endif
     };
     r->sky_compute=COMPUTE(skyView,SKY_SAMPLERS,3,1,8,8,1);
-    SDL_GPUComputePipeline *mip=COMPUTE(mipmap,1,1,1,4,4,4);
+    SDL_GPUComputePipeline *mip=COMPUTE(mipmap,1,1,1,4,4,VOLUME_GROUP_Z);
     bool ok=r->sky_compute!=NULL&&mip!=NULL;
     for(int i=AIR;i<=LAST_BAKE;i++)ok=ok&&bakes[i]!=NULL;
     if(ok){

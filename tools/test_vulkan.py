@@ -54,10 +54,18 @@ def main():
     def run(*argv,extra=None,success=True):
         result=subprocess.run([str(args.binary.resolve()),*map(str,argv)],env={**env,**(extra or {})},capture_output=True,timeout=180)
         err=result.stderr.decode(errors="replace")
-        if "Validation Error" in err or "Assertion failure" in err:
+        # The SDK may send validation messages to stdout, even when it
+        # also carries the raw BGRA readback. Check both streams.
+        if b"Validation Error" in result.stdout:
+            raise AssertionError(result.stdout[:4096].decode(errors="replace"))
+        if "Validation Error" in err or "Assertion failure" in err or "[mvk-error]" in err:
             raise AssertionError(err)
         if (result.returncode==0)!=success:
             raise AssertionError((argv,result.returncode,err))
+        if success and "SDL GPU driver: vulkan" not in err:
+            raise AssertionError("Expected a Vulkan build. On macOS build with --features vulkan.")
+        if success and not argv and "Presented 3 Vulkan smoke frames" not in err:
+            raise AssertionError("Vulkan window closed before presenting three frames")
         print(err.strip())
         return result.stdout
     record=out/"depth.kfr";fixture(record)

@@ -7,11 +7,10 @@ accepted shader format. It does not create or modify simulation state.
 ## Rendering
 
 `tools/vulkan_shaders.py` translates the existing Metal shader algorithms
-into HLSL and invokes glslang at build time. All 27 original compute/vertex/
-fragment entry points and the additional volume mipmap compute shader are
-embedded in the executable. Metal still builds its original sources using
-the Apple host; no Vulkan libraries or shader tools are needed for macOS or
-headless builds.
+into HLSL and invokes glslang at build time. The executable embeds each
+compute, vertex and fragment entry point plus the volume mipmap shader.
+The default Mac build uses the original Metal sources. Both that build
+and the headless build work without Vulkan libraries or shader tools.
 
 The translator is a deliberately narrow source transformation for the
 repository's current shader language subset, not a general MSL compiler.
@@ -32,7 +31,14 @@ reduced resolution and cached against the same scene words as Metal; replay
 forces fresh sky computation. Startup computes atmospheric/ground/cloud/
 tree/weather fields. SDL 3.2's 3D mip builder is avoided with separate
 one-level compute outputs and explicit depth-correct volume copies; 2D
-and cube mipmaps use SDL's builder.
+and cube mipmaps use SDL's builder. The host computes the entire volume
+mip chain before it copies any level into the sampled texture.
+[SDL 3.4's Vulkan backend](https://github.com/libsdl-org/SDL/blob/release-3.4.x/src/gpu/vulkan/SDL_gpu_vulkan.c)
+requests 2D views for 3D images while disabling that feature on portability
+devices. On macOS, each Z slice occupies a layer of a 2D array instead.
+[The volume sampler](volume.hlsl)
+interpolates across slices at each level, then blends the two levels.
+Linux and Windows retain native 3D textures.
 
 MSAA is 4x if the selected adapter supports both color and depth formats,
 otherwise 1x. SDL 3.2 does not expose Metal's alpha-to-coverage/alpha-to-one
@@ -52,7 +58,29 @@ format choices have not been benchmarked against the original Metal
 resource sizes. MSVC build instructions are supplied but cross-checked
 only with Windows GNU so far.
 
-## Reproduce
+## Test on macOS with MoltenVK
+
+Install the macOS Vulkan SDK with MoltenVK, `glslangValidator` and the
+Khronos validation layer. Install Python 3 and the SDL3 build dependencies.
+These commands assume the SDK's system-wide installation in `/usr/local`.
+Adjust the driver path for a local SDK installation. Check that
+`vulkaninfo` lists the Apple GPU and MoltenVK.
+
+```sh
+brew install sdl3 freetype libpng pkg-config
+export VK_DRIVER_FILES=/usr/local/share/vulkan/icd.d/MoltenVK_icd.json
+vulkaninfo --summary
+cargo build --locked --release --features vulkan
+python3 tools/test_vulkan.py target/release/astral-explorers --window
+cargo test --locked --features vulkan --all-targets
+```
+
+The feature selects SDL3 with Vulkan for the Mac desktop executable.
+It uses the usual Mac save directory and loads Arial, Arial Bold and Menlo
+from the system fonts. Use `cargo run --locked --release --features vulkan`
+to open the game. Build without the feature to return to AppKit and Metal.
+
+## Reproduce on Linux and Windows
 
 Build from the project root as described in the main README. For Linux
 software Vulkan on a machine without a display, set

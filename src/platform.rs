@@ -436,11 +436,11 @@ extern "C" fn callback<F: FnMut(&Input, &mut Frame)>(
         }
     }
 }
-#[cfg(all(test, target_os = "macos"))]
+#[cfg(all(test, metal_host))]
 #[path = "metal_contract.rs"]
 mod metal_contract;
 
-#[cfg(target_os = "macos")]
+#[cfg(metal_host)]
 const SHADER: &str = concat!(
     include_str!("../native/atmosphere.metal"),
     "\n",
@@ -461,7 +461,7 @@ const SHADER: &str = concat!(
     include_str!("../native/effects.metal")
 );
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(metal_host))]
 const SHADER: &str = "";
 
 fn same_file(a: impl AsRef<std::path::Path>, b: impl AsRef<std::path::Path>) -> bool {

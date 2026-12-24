@@ -6,7 +6,7 @@
 
 Run `cargo run --release --locked` from the checkout on macOS, Linux or Windows. Install the desktop build dependencies below first.
 
-- **macOS:** Rust 1.95 and the Apple command-line development tools. To build a double-clickable application, run `make app` and open `target/Astral Explorers.app`.
+- **macOS:** Rust 1.95 and the Apple command-line development tools. To build a double-clickable application, run `make app` and open `target/Astral Explorers.app`. Metal is the default. To test Vulkan on Apple hardware, follow the [MoltenVK setup](native/vulkan/README.md#test-on-macos-with-moltenvk) and add `--features vulkan` to the Cargo command.
 - **Linux:** Rust 1.95, C compiler, SDL 3.2+, FreeType, libpng, Python 3, glslang and a Vulkan driver. On Debian 13 / Ubuntu with SDL3 packages:
 
   ```sh
