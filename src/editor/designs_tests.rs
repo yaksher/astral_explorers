@@ -1,5 +1,5 @@
 use super::*;
-use crate::platform::{Frame, Input, SHIFT, test_input};
+use crate::platform::{CONTROL, Frame, Input, SHIFT, test_input};
 
 fn draw(e: &mut Editor, input: Input) -> Frame {
     let mut frame = Frame::default();
@@ -310,4 +310,39 @@ fn browser_modifier_arrows_move_pages_and_endpoints() {
         assert_eq!(e.title.text, "Test 11");
         assert!(e.craft.is_empty());
     });
+}
+
+#[test]
+fn catalogue_find_keyboard_shortcut_is_separate_from_snap_and_held_parts() {
+    for mut e in [Editor::default(), Editor::plane_bench()] {
+        let original = e.craft.clone();
+        let snap = e.tools.snap;
+        let mut input = test_input();
+        input.hits[b'F' as usize] = 1;
+        input.keys[CONTROL] = 1;
+        let frame = draw(&mut e, input.clone());
+        assert!(frame.texts.iter().any(|t| t.text == "Find parts"));
+        assert_eq!(e.tools.snap, snap);
+        enter(&mut e, "tank");
+        assert_eq!(e.part_query, "tank");
+        assert_eq!(e.craft, original);
+        hit(&mut e, b'F' as usize);
+        assert_eq!(e.tools.snap, !snap);
+        click(&mut e, "T-22");
+        assert!(e.grip.is_some());
+        draw(&mut e, input.clone());
+        assert!(e.grip.is_some() && e.dialog.is_none());
+        assert_eq!(e.tools.snap, !snap);
+        hit(&mut e, 27);
+        // The modifier may have been released between the key events and the
+        // frame; its down edge still distinguishes the shortcut.
+        input.keys[CONTROL] = 0;
+        input.hits[CONTROL] = 1;
+        draw(&mut e, input);
+        assert!(matches!(e.dialog, Some(Dialog::Edit(_))));
+        hit(&mut e, 27);
+        assert_eq!(e.part_query, "tank");
+        assert_eq!(e.craft, original);
+        assert!(e.undo.is_empty());
+    }
 }

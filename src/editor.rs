@@ -59,6 +59,11 @@ fn toolbar_color(g: &mut Canvas, r: Rect, enabled: bool) -> Color {
     }
 }
 
+fn find_shortcut(g: &Canvas) -> bool {
+    g.hit(b'F')
+        && (g.i.keys[crate::platform::CONTROL] != 0 || g.i.hits[crate::platform::CONTROL] != 0)
+}
+
 fn control(g: &Canvas) -> bool {
     if g.i.pressed {
         g.i.press_control
@@ -1234,6 +1239,16 @@ impl Editor {
         }
         if let Some(page) = self.orbit_page {
             return self.draw_orbits(g, time, page);
+        }
+        if find_shortcut(g)
+            && ready
+            && !g.i.down
+            && !g.i.pressed
+            && !self.part_window.is_some_and(config::Window::dragging)
+        {
+            self.find_parts();
+            self.draw_dialog(g, time);
+            return None;
         }
         if ready && self.part_window.is_none() && (g.hit(b'/') || g.clicked(network::button())) {
             if self.connected {

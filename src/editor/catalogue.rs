@@ -468,7 +468,7 @@ impl Editor {
             Some(if holding {
                 "Place or cancel the held part first"
             } else {
-                "Find parts by name"
+                "Find parts by name (Ctrl+F)"
             })
         } else {
             None

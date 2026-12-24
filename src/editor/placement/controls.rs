@@ -58,7 +58,7 @@ impl Tools {
                 }
             }
         }
-        if g.clicked(snap(g.h)) || g.hit(b'F') {
+        if g.clicked(snap(g.h)) || (g.hit(b'F') && !find_shortcut(g)) {
             self.snap = !self.snap;
         }
         if self.tool != Tool::Place {
