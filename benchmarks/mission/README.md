@@ -201,6 +201,10 @@ Models 69 and 70 use the curvature of two rims to place a short intermediate pro
 
 Models 71 and 72 include permanent shortening of engine bells and tank walls. The part catalogue checksum changed with the two new travel settings. The five input streams and all 57 contact groups are unchanged. All 80 schedules and 112 pre-event restores agreed.
 
+### Collision timing during a fold
+
+Models 73 and 74 keep the mass centre and elastic motion continuous over the approach to a ground strike. A folding shell changes shape at that event. The five input streams and all 57 contact groups are unchanged. The reference flights passed all 80 schedules and 112 pre-event restores.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through

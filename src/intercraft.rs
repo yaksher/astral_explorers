@@ -1250,6 +1250,7 @@ struct BodySweep {
     free: Option<swing::FreeTurn>,
     drift: Vec3,
     projected: bool,
+    folded: bool,
     unloads: bool,
     // Upper bound on the instantaneous displacement of any surface.
     flex_jump: f64,
@@ -1543,6 +1544,7 @@ pub(super) struct Workspace {
     tracks: Vec<Track>,
     pairs: Vec<[usize; 2]>,
     sweeps: Vec<BodySweep>,
+    has_fold: bool,
     solids: Vec<Proxy>,
     contacts: Vec<Constraint>,
     // Sorted body pairs that exerted pressure at this instant.
@@ -1637,6 +1639,7 @@ impl Workspace {
 
     fn reset_proxies(&mut self, world: &Flight) {
         self.solids.clear();
+        self.has_fold = false;
         self.sweeps.clear();
         self.sweeps.resize(world.body_count(), BodySweep::default());
     }
@@ -1648,6 +1651,8 @@ impl Workspace {
         let old = start.collider(id);
         let new = end.collider(id);
         let projected = new.hull.pushed_since(start.time);
+        let collapse = new.hull.fold_center_since(start.time);
+        self.has_fold |= collapse.is_some();
         let momentum = |f: &Flight| {
             if let Some(ship) = f.ship(id) {
                 ship.angular_momentum()
@@ -1695,7 +1700,7 @@ impl Workspace {
             // needs the same contact geometry as in the moving cast.
             (old.vel, old.spin, 0.)
         } else {
-            let shift = y.world(origin - new.props.center);
+            let shift = y.world(origin - collapse.unwrap_or(new.props.center));
             // Axis-angle log of the relative basis. Close-approach steps
             // bound the turn to a fraction of a radian.
             let skew = (x.right.cross(y.right)
@@ -1762,7 +1767,11 @@ impl Workspace {
                 continue;
             }
             let old_pose = old.hull.pose(s.slot);
-            let final_pose = new.hull.pose(s.slot);
+            let final_pose = if collapse.is_some() {
+                new.hull.before_fold(old.hull, s.slot)
+            } else {
+                new.hull.pose(s.slot)
+            };
             let shape = old.hull.member_piece(s, old.gear);
             if turn > 0. {
                 let (p, r) = shape.bounds();
@@ -1863,6 +1872,7 @@ impl Workspace {
             flex_jump,
             excursion,
             projected,
+            folded: collapse.is_some(),
             // A static elastic deflection disappears on the first
             // unloaded step, regardless of the length of that step.
             unloads: !old.hull.poses().is_empty()
@@ -1889,19 +1899,33 @@ impl Workspace {
     // solve. A fresh static cast keeps the wider neighbour band out.
     fn simultaneous(&mut self, start: &Flight, end: &Flight, dt: f64) -> bool {
         self.contacts.clear();
-        self.touching(start, end, dt, 0)
+        self.touching(start, end, dt, 0, None)
     }
 
     // Append the contacts at one pose. The two existing runs of rows
     // contain the direct casts and surviving supports respectively.
     // Keep their original impact times and witnesses.
-    fn touching(&mut self, start: &Flight, end: &Flight, dt: f64, direct: usize) -> bool {
+    fn touching(
+        &mut self,
+        start: &Flight,
+        end: &Flight,
+        dt: f64,
+        direct: usize,
+        folded_since: Option<f64>,
+    ) -> bool {
         let known = self.contacts.len();
         // first() already witnessed a closing contact on a positive span.
         // A snapshot needs its own witness at the current pose.
         let mut closing = dt > 0. || known != 0;
         for i in 0..self.pairs.len() {
             let ids = self.pairs[i];
+            if let Some(t) = folded_since
+                && !ids
+                    .iter()
+                    .any(|&id| end.collider(id).hull.fold_center_since(t).is_some())
+            {
+                continue;
+            }
             let [a, b] = ids;
             self.proxy(a, start, end, dt);
             self.proxy(b, start, end, dt);
@@ -2200,6 +2224,19 @@ impl Workspace {
         } else if support_limit < earliest {
             Err(support_limit)
         } else {
+            if earliest == dt && self.has_fold {
+                // Keep other pairs' exact witnesses. A folded body can
+                // uncover one neighbour and come to bear on another.
+                self.contacts
+                    .retain(|c| !c.ids.iter().any(|&i| self.sweeps[i].folded));
+                self.candidates(end, 0.);
+                let kept = self.contacts.len();
+                self.reset_proxies(end);
+                self.touching(end, end, 0., kept, Some(start.time));
+                if self.contacts.len() > kept && kept != 0 {
+                    self.contacts.sort_unstable_by_key(|c| (c.ids, c.features));
+                }
+            }
             Ok(earliest)
         }
     }
@@ -2327,7 +2364,7 @@ impl Workspace {
         // Include just the touching components reached by this hit.
         let known = self.contacts.len();
         self.reset_proxies(world);
-        self.touching(world, world, 0., new);
+        self.touching(world, world, 0., new, None);
         if self.contacts.len() == known {
             return;
         }
@@ -3363,6 +3400,38 @@ mod tests {
         f.remove_debris(&[0]).unwrap();
         assert!(f.ships().all(|s| !s.grounded()));
         assert!(f.supports.is_empty());
+    }
+
+    #[test]
+    fn t05_a_tank_folds_at_touchdown() {
+        let tank = Craft::decode("KSP7 0 Ba").unwrap();
+        let mut start = Flight::try_new(&tank).unwrap();
+        start.launch();
+        start.set_throttle(0.);
+        let dt = 0.001;
+        let speed = 18.;
+        start.pos = start.pos + Vec3::Y * (dt * speed - start.altitude());
+        start.vel = start.body.surface_velocity(start.pos) - Vec3::Y * speed;
+        let mut end = start.clone();
+        end.time += dt;
+        end.pos = end.pos - Vec3::Y * (speed * dt + 1e-8);
+        end.contact_step(dt, Vec3::ZERO);
+        assert!(end.crush_depths()[0] > 0.1);
+        let mut w = Workspace::default();
+        w.reset_proxies(&start);
+        w.proxy(0, &start, &end, dt);
+        let swept = w.solids[0].path;
+        let drop = swept.at(dt).center.y - swept.center.y;
+        assert!((drop + speed * dt).abs() < 1e-6, "{drop}");
+        let after = end.collider(0).test_piece(0);
+        let tip = |p: Path| p.center.y + p.piece.support(Vec3::Y).y;
+        // Centre of mass is continuous. The moving tip jumps only as
+        // the shell shortens, by half the new crush depth for a lone tank.
+        let jump = tip(swept.at(dt)) - tip(after);
+        assert!((jump - 0.5 * f64::from(end.crush_depths()[0])).abs() < 1e-6);
+        w.reset_proxies(&end);
+        w.proxy(0, &end, &end, 0.);
+        assert_eq!(tip(w.solids[0].path), tip(after));
     }
 
     #[test]

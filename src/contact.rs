@@ -280,6 +280,9 @@ pub(super) struct Hull {
     stamp: Option<Stamp>,
     last_push: f64,
     onset: f64,
+    // Origin for a cast ending at a plastic collapse. The pose at that
+    // instant must be advanced before changing the mass distribution.
+    fold_center: Option<Vec3>,
     // Inertial change of the tracked point due to fuel leaving during
     // this sweep. A change of local fitting geometry does not move it.
     pub(super) fuel_shift: Vec3,
@@ -300,6 +303,7 @@ reuse_clone!(Hull {
     stamp,
     last_push,
     onset,
+    fold_center,
     fuel_shift,
     excursion,
     last_probe,
@@ -653,6 +657,7 @@ impl Hull {
             stamp: None,
             last_push: f64::NEG_INFINITY,
             onset: f64::NEG_INFINITY,
+            fold_center: None,
             fuel_shift: Vec3::ZERO,
             excursion: [0.; 2],
             last_probe: None,
@@ -968,6 +973,7 @@ impl Hull {
     // later or the impact changes a contact shape.
     pub(super) fn begin_motion(&mut self) {
         self.onset = f64::NEG_INFINITY;
+        self.fold_center = None;
         self.fuel_shift = Vec3::ZERO;
         self.excursion = [0.; 2];
     }
@@ -1450,8 +1456,8 @@ impl Hull {
             total.force = total.force + impulse;
             total.torque = total.torque + point.arm.cross(impulse);
         }
-        if loaded != 0 {
-            result.damaged |= self.crush_ground(
+        if loaded != 0
+            && self.crush_ground(
                 loaded,
                 props.center,
                 (&before, &motion),
@@ -1459,7 +1465,13 @@ impl Hull {
                 crush,
                 pulses,
                 &mut attitude.parts,
-            );
+            )
+        {
+            result.damaged = true;
+            if self.onset == f64::NEG_INFINITY {
+                self.onset = time;
+            }
+            self.fold_center = Some(props.center);
         }
         if let Some((point, part, slip, closing)) = sample {
             let ground = position + basis.world(point.arm);

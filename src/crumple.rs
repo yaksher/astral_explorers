@@ -132,6 +132,21 @@ impl Hull {
         &self.shape.depths
     }
 
+    pub(in crate::flight) fn fold_center_since(&self, from: f64) -> Option<Vec3> {
+        if self.onset > from {
+            self.fold_center
+        } else {
+            None
+        }
+    }
+
+    // Preserve elastic motion over the approach. Only the permanent
+    // displacement made at the endpoint belongs to the next interval.
+    pub(in crate::flight) fn before_fold(&self, old: &Self, slot: usize) -> super::PartPose {
+        let shift = |hull: &Hull| hull.shape.shifts.get(slot).copied().unwrap_or_default();
+        self.pose(slot).translated(shift(old) - shift(self))
+    }
+
     // When a whole end bears on one surface, let the craft advance through
     // the collapsing shell. Set a normal speed for the next short stroke
     // from the work the shell can absorb. The regular contact solve still

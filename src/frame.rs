@@ -97,6 +97,11 @@ impl PartPose {
         v + u.cross(u.cross(v) - v * self.scalar) * 2.
     }
 
+    pub(crate) fn translated(mut self, delta: Vec3) -> Self {
+        self.offset = self.offset + delta;
+        self
+    }
+
     pub fn point(self, p: Vec3) -> Vec3 {
         self.offset + self.direction(p)
     }
