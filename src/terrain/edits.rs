@@ -7,7 +7,7 @@ use std::{collections::HashMap, fmt, sync::Arc};
 const CELL: f64 = 64.;
 const SHORE: f64 = 8.;
 const MAX_CUTS: usize = 16384;
-const HEADER: &[u8; 4] = b"TER\x02";
+const HEADER: &[u8; 4] = b"TER\x03";
 const RECORD: usize = 1 + 5 * size_of::<f64>();
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -112,7 +112,7 @@ impl Journal {
                 }
             }
         }
-        if cut.body == Body::Vale {
+        if cut.body == Body::Earth {
             let site = (cut.center - Vec3::Y * cut.body.radius()).len();
             if site < APRON + cut.radius + SHORE {
                 self.apron.push(self.cuts.len() as u16);
@@ -151,7 +151,7 @@ impl Changes<'_> {
     /// A coarser grid never sampled a fully faded stamp.
     pub fn affects_grid(&self, body: Body, fixed_unit: Vec3, extent: f64, spacing: f64) -> bool {
         let p = fixed_unit * body.radius();
-        let extent = if body == Body::Vale && spacing > 0. {
+        let extent = if body == Body::Earth && spacing > 0. {
             extent + SHORE
         } else {
             extent
@@ -165,7 +165,7 @@ impl Changes<'_> {
     }
 }
 
-/// Retains only a fixed number of procedural Vale lattice cells for a
+/// Retains only a fixed number of procedural Earth lattice cells for a
 /// single body's immutable visual draw. Other worlds use the original path.
 pub struct MeshSampler<'a> {
     terrain: &'a Terrain,
@@ -174,16 +174,16 @@ pub struct MeshSampler<'a> {
 }
 
 impl MeshSampler<'_> {
-    /// Fine display tree cover on Vale, evaluated from the same exact
+    /// Fine display tree cover on Earth, evaluated from the same exact
     /// procedural field as `terrain::grove` without repeating hash corners.
     pub fn grove(&mut self, unit: Vec3) -> f64 {
-        debug_assert_eq!(self.body, Body::Vale);
-        self.noise.grove(unit * Body::Vale.radius())
+        debug_assert_eq!(self.body, Body::Earth);
+        self.noise.grove(unit * Body::Earth.radius())
     }
 
     pub fn sample(&mut self, unit: Vec3, spacing: f64) -> Surface {
         let body = self.body;
-        if body != Body::Vale {
+        if body != Body::Earth {
             return self.terrain.mesh_sample(body, unit, spacing);
         }
         let base = self.noise.sample(unit * body.radius(), spacing);
@@ -305,7 +305,7 @@ impl Terrain {
         }
         let floor = (base.floor(body) - depth).max(-MAX_HEIGHT);
         if body.has_ocean() {
-            let vale_land = body == Body::Vale && floor >= 0.;
+            let vale_land = body == Body::Earth && floor >= 0.;
             Surface {
                 height: floor.max(0.),
                 material: if vale_land { floor + 32. } else { floor },
@@ -354,7 +354,7 @@ impl Terrain {
 
     fn mesh_material(&self, body: Body, unit: Vec3, spacing: f64, mut s: Surface) -> Surface {
         if let Some(journal) = &self.0
-            && body == Body::Vale
+            && body == Body::Earth
             && !journal.apron.is_empty()
             && (unit - Vec3::Y).len() * body.radius() < APRON
         {
@@ -439,18 +439,18 @@ mod tests {
         }
         let clean = Terrain::default();
         let mut edited = clean.clone();
-        edited.excavate(Body::Vale, Vec3::Y, 32., 0.75).unwrap();
-        edited.excavate(Body::Lune, Vec3::X, 16., 0.5).unwrap();
+        edited.excavate(Body::Earth, Vec3::Y, 32., 0.75).unwrap();
+        edited.excavate(Body::Moon, Vec3::X, 16., 0.5).unwrap();
         let mut branch = clean.clone();
         branch
             .excavate(
-                Body::Vale,
-                Vec3::new(19., Body::Vale.radius(), -150.).normalized(),
+                Body::Earth,
+                Vec3::new(19., Body::Earth.radius(), -150.).normalized(),
                 32.,
                 0.5,
             )
             .unwrap();
-        for body in [Body::Vale, Body::Lune, Body::Azure] {
+        for body in [Body::Earth, Body::Moon, Body::Titan] {
             for terrain in [&clean, &edited, &branch, &clean] {
                 let mut reader = terrain.mesh_sampler(body);
                 for spacing in [0_f64, 1., 41., 160., 539., 540., 5200., 15000., 120000.] {
@@ -475,7 +475,7 @@ mod tests {
                                 bits(terrain.mesh_sample(body, unit, spacing)),
                                 "{body:?}, {spacing}, {i}"
                             );
-                            if body == Body::Vale {
+                            if body == Body::Earth {
                                 assert_eq!(
                                     reader.grove(unit).to_bits(),
                                     super::super::grove(unit).to_bits()
@@ -491,13 +491,13 @@ mod tests {
     #[test]
     fn survey_runway_and_launch_deck_close_independently() {
         let mut terrain = Terrain::default();
-        terrain.excavate(Body::Vale, Vec3::Y, 3., 0.4).unwrap();
+        terrain.excavate(Body::Earth, Vec3::Y, 3., 0.4).unwrap();
         assert!(!terrain.has_launch_deck() && terrain.has_runway());
         let mut strip = Terrain::default();
         strip
             .excavate(
-                Body::Vale,
-                Vec3::new(-100., Body::Vale.radius(), 65.),
+                Body::Earth,
+                Vec3::new(-100., Body::Earth.radius(), 65.),
                 4.,
                 0.5,
             )
@@ -537,7 +537,7 @@ mod tests {
         }
         bytes[8] = u8::MAX;
         assert!(matches!(Terrain::decode(&bytes), Err(EditError::Format)));
-        bytes[8] = Body::Solis as u8;
+        bytes[8] = Body::Sun as u8;
         assert!(matches!(Terrain::decode(&bytes), Err(EditError::NoGround)));
         bytes[3] = 1;
         assert!(matches!(Terrain::decode(&bytes), Err(EditError::Format)));
@@ -545,7 +545,7 @@ mod tests {
 
     #[test]
     fn t07_reloaded_cuts_share_seams_and_invalidate_both_branches() {
-        let body = Body::Lune;
+        let body = Body::Moon;
         let seam = (Vec3::X + Vec3::Y).normalized();
         let mut terrain = Terrain::default();
         terrain.excavate(body, seam, 16., 0.5).unwrap();
@@ -561,7 +561,7 @@ mod tests {
         let changed = loaded.changes_since(&branch);
         assert!(changed.affects(body, seam, 0.));
         assert!(changed.affects(body, Vec3::Z, 0.));
-        assert!(!changed.affects(Body::Vale, seam, 0.));
+        assert!(!changed.affects(Body::Earth, seam, 0.));
         assert!(!loaded.changes_since(&terrain).affects(body, seam, 64.));
         let time = 54321.75;
         for side in [-1., 1.] {
@@ -587,7 +587,7 @@ mod tests {
         // bodies and a lower-resolution mesh request. Force slot evictions.
         for i in 0..80 {
             let dir = (seam + Vec3::Z * (f64::from(i) * 1e-9)).normalized();
-            for b in [body, Body::Vale, body] {
+            for b in [body, Body::Earth, body] {
                 for t in [&loaded, &branch, &old, &loaded] {
                     let expected = t.sample(b, dir, 0.);
                     let _mesh = t.mesh_sample(b, dir, 1024.);

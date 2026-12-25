@@ -325,7 +325,7 @@ mod tests {
 
     #[test]
     fn wreck_can_be_deleted_but_not_piloted() {
-        let mut s = Session::recorded(Craft::default(), Start::Orbit(Body::Vale)).unwrap();
+        let mut s = Session::recorded(Craft::default(), Start::Orbit(Body::Earth)).unwrap();
         s.command(Command::Suspend(true));
         launch(&mut s, "Replacement", None);
         s.run.sim.ship_mut(1).unwrap().status = Status::Crashed;
@@ -408,8 +408,8 @@ mod tests {
         s.command(Command::Suspend(true));
         assert!(!s.run.sim.debris().is_empty());
         let before = s.run.sim.sample();
-        launch(&mut s, "Far", Some(Body::Azure));
-        assert_eq!(s.run.sim.body, Body::Azure);
+        launch(&mut s, "Far", Some(Body::Titan));
+        assert_eq!(s.run.sim.body, Body::Titan);
         assert_eq!(s.run.sim.ships().nth(1).unwrap().sample(), before);
         launch(&mut s, "Pad", None);
         s.command(Command::Suspend(false));
@@ -447,7 +447,7 @@ mod tests {
         })
         .unwrap();
         assert!(s.run.sim.debris().is_empty());
-        launch(&mut s, "Again", Some(Body::Vale));
+        launch(&mut s, "Again", Some(Body::Earth));
         assert_eq!(s.run.sim.time, time);
         assert_eq!(reload(&s).vessels[0].name, "Again");
     }

@@ -236,7 +236,7 @@ fn view_packet(orbit: bool, map: bool, hover: bool, input: &Input) {
     if orbit {
         game.editor.load_jets();
         game.start_flight(crate::editor::Departure::Orbit(
-            astral_explorers::flight::Body::Vale,
+            astral_explorers::flight::Body::Earth,
         ));
     } else {
         game.launch();

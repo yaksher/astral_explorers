@@ -1,4 +1,4 @@
-//! Fixed tree sites on Vale. Patches at every render resolution share one
+//! Fixed tree sites on Earth. Patches at every render resolution share one
 //! scatter grid, so changing the camera never resamples or relocates a tree.
 use super::*;
 use astral_explorers::terrain::{biome, grove};
@@ -21,7 +21,7 @@ fn ramp(lo: f64, hi: f64, x: f64) -> f64 {
 }
 
 // Reserve the apron, proving ground and both access roads plus clearance
-// for the crowns. The opposite side of Vale has the same XZ coordinates.
+// for the crowns. The opposite side of Earth has the same XZ coordinates.
 fn developed(p: Vec3) -> bool {
     use astral_explorers::facilities::{
         PLANE_HANGAR, PLANE_ROOF, RUNWAY_HALF_LENGTH, RUNWAY_HALF_WIDTH, RUNWAY_Z,
@@ -72,7 +72,7 @@ pub(super) fn cover(pos: Vec3, biome: f64, spacing: f64, grove: impl FnOnce(Vec3
         return 0.;
     }
     let r = pos.len();
-    density * treeline(r - Body::Vale.radius()) * patch(pos * r.recip(), biome, spacing, grove)
+    density * treeline(r - Body::Earth.radius()) * patch(pos * r.recip(), biome, spacing, grove)
 }
 
 fn hash(mut n: u32) -> u32 {
@@ -106,7 +106,7 @@ impl Grove {
                 jitter(i / 32, (bits >> 16) & 255),
             );
             let up = cube.normalized();
-            let p = up * Body::Vale.radius();
+            let p = up * Body::Earth.radius();
             if developed(p) {
                 continue;
             }
@@ -115,7 +115,7 @@ impl Grove {
                 continue;
             }
             // Only surviving candidates pay for the full terrain query.
-            let site = terrain.sample(Body::Vale, up, 0.);
+            let site = terrain.sample(Body::Earth, up, 0.);
             if site.material <= 0. || draw >= chance * treeline(site.height) {
                 continue;
             }
@@ -183,7 +183,7 @@ mod tests {
     #[test]
     fn retained_grove_noise_matches_fine_mesh_cover() {
         let terrain = Terrain::default();
-        let mut reader = terrain.mesh_sampler(Body::Vale);
+        let mut reader = terrain.mesh_sampler(Body::Earth);
         for direction in [
             Vec3::X,
             Vec3::Y,
@@ -192,8 +192,9 @@ mod tests {
         ] {
             for i in -20..=20 {
                 let d = f64::from(i) * 13.;
-                let pos = (direction * Body::Vale.radius() + Vec3::new(d, 2. * d, -d)).normalized()
-                    * (Body::Vale.radius() + 17.);
+                let pos = (direction * Body::Earth.radius() + Vec3::new(d, 2. * d, -d))
+                    .normalized()
+                    * (Body::Earth.radius() + 17.);
                 for b in [0.15, 0.4, 0.6, 0.7, 0.9] {
                     for spacing in [0., 11.9, 12., 12.1, 64.9, 65., 65.1, 300.] {
                         let expected = cover(pos, b, spacing, grove);
@@ -223,7 +224,7 @@ mod tests {
             .find(|r| r.pos.x < 100. && r.pos.z > -200.)
             .unwrap()
             .pos;
-        terrain.excavate(Body::Vale, p, 16., 2.).unwrap();
+        terrain.excavate(Body::Earth, p, 16., 2.).unwrap();
         let Grove(after) = Grove::generate(tile, &terrain);
         assert!(after.len() < roots.len());
         assert!(
@@ -244,17 +245,17 @@ mod tests {
             (-115., 30.),
         ] {
             assert_eq!(
-                cover(Vec3::new(x, Body::Vale.radius(), z), 0.4, 1., grove),
+                cover(Vec3::new(x, Body::Earth.radius(), z), 0.4, 1., grove),
                 0.
             );
         }
-        assert!(!developed(Vec3::new(3., Body::Vale.radius(), 400.)));
+        assert!(!developed(Vec3::new(3., Body::Earth.radius(), 400.)));
     }
 
     #[test]
     fn the_same_tree_passes_from_mesh_to_sprite_to_ground_color() {
         let terrain = Terrain::default();
-        let pos = Vec3::Y * Body::Vale.radius();
+        let pos = Vec3::Y * Body::Earth.radius();
         let grove = Grove(vec![Root {
             pos,
             height: 10.,
@@ -265,7 +266,7 @@ mod tests {
         let mut observer = Observer {
             samples: Default::default(),
             terrain: &terrain,
-            body: Body::Vale,
+            body: Body::Earth,
             axes: [Vec3::X, Vec3::Y, Vec3::Z * -1.],
             eye: pos + Vec3::Z * 80.,
             lod_eye: Vec3::Y,
@@ -300,7 +301,7 @@ mod tests {
     #[test]
     fn tree_heading_wraps_at_the_sprite_transition() {
         let terrain = Terrain::default();
-        let pos = Vec3::Y * Body::Vale.radius();
+        let pos = Vec3::Y * Body::Earth.radius();
         let grove = Grove(vec![Root {
             pos,
             height: 10.,
@@ -311,7 +312,7 @@ mod tests {
         let mut observer = Observer {
             samples: Default::default(),
             terrain: &terrain,
-            body: Body::Vale,
+            body: Body::Earth,
             axes: [Vec3::X, Vec3::Y, Vec3::Z * -1.],
             eye: pos,
             lod_eye: Vec3::Y,

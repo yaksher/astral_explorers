@@ -1,11 +1,11 @@
 //! Passive trajectory forecasts and instantaneous planning impulses.
-//! Times are absolute mission seconds. Every position is Vale-inertial.
+//! Times are absolute mission seconds. Every position is Earth-inertial.
 use super::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Sample {
     pub pos: Vec3,
-    /// Vale-inertial velocity, including the primary's motion.
+    /// Earth-inertial velocity, including the primary's motion.
     pub vel: Vec3,
     pub time: f64,
     pub body: Body,
@@ -581,7 +581,7 @@ mod tests {
         compare(&f, &input);
         f.launch();
         f.set_throttle(0.);
-        f.pos = Vec3::Y * (VALE_RADIUS + 100.);
+        f.pos = Vec3::Y * (EARTH_RADIUS + 100.);
         f.vel = f.body.surface_velocity(f.pos) - Vec3::Y;
         input.update(&f);
         let before = f.clone();
@@ -606,7 +606,7 @@ mod tests {
             (ATMOSPHERE + 300., Vec3::new(1400., -175., 13.), 31.125),
             (900., Vec3::new(4600., -150., 27.), 0.315),
         ] {
-            f.pos = Vec3::Y * (VALE_RADIUS + height);
+            f.pos = Vec3::Y * (EARTH_RADIUS + height);
             f.vel = velocity;
             let ship = (f.pos, f.vel, f.time, f.mass());
             let impulse = Maneuver {
@@ -675,16 +675,16 @@ mod tests {
         let mut f = Flight::try_new(&Craft::default()).unwrap();
         f.launch();
         f.set_throttle(0.);
-        f.pos = Vec3::Y * (VALE_RADIUS + 100.);
+        f.pos = Vec3::Y * (EARTH_RADIUS + 100.);
         f.vel = f.body.surface_velocity(f.pos) - Vec3::Y;
         let mut path = Forecast::default();
         f.forecast_into(&mut path, &[]);
         let hit = path.impact.unwrap();
-        assert!(hit.pos.len() > VALE_RADIUS + 1.);
+        assert!(hit.pos.len() > EARTH_RADIUS + 1.);
         assert_eq!(hit.time, path.samples.last().unwrap().time);
         assert!((3.0..6.0).contains(&hit.time));
         f.pos = Vec3::Y * 690_000.;
-        f.vel = Vec3::X * (VALE_MU / 690_000.).sqrt();
+        f.vel = Vec3::X * (EARTH_MU / 690_000.).sqrt();
         f.forecast_into(&mut path, &[]);
         assert!(path.impact.is_none());
     }
@@ -695,7 +695,7 @@ mod tests {
         f.launch();
         f.set_throttle(0.);
         f.pos = Vec3::Y * 690_000.;
-        f.vel = Vec3::X * (VALE_MU / 690_000.).sqrt();
+        f.vel = Vec3::X * (EARTH_MU / 690_000.).sqrt();
         let ship = (f.time, f.pos, f.vel, f.mass());
         let mut path = Forecast::default();
         let injection = Maneuver {
@@ -705,10 +705,10 @@ mod tests {
         };
         f.forecast_into(&mut path, &[injection]);
         let flyby = path.patches[2].apsides.peri.unwrap();
-        assert_eq!(flyby.body, Body::Lune);
+        assert_eq!(flyby.body, Body::Moon);
         assert!(path.patches[2].apsides.apo.is_none());
         let arrival = path.samples[path.patches[2].samples.start].orbit();
-        let altitude = (flyby.pos - lune_pos(flyby.time)).len() - LUNE_RADIUS;
+        let altitude = (flyby.pos - moon_pos(flyby.time)).len() - MOON_RADIUS;
         assert!((arrival.periapsis - altitude).abs() < 1e-3);
         assert!(arrival.apoapsis.is_none());
 
@@ -741,13 +741,13 @@ mod tests {
         }
         let lunar = path.patches.last().unwrap();
         assert_eq!(lunar.burns, 2);
-        let local = |p: Sample| p.pos - lune_pos(p.time);
+        let local = |p: Sample| p.pos - moon_pos(p.time);
         let apo = local(lunar.apsides.apo.unwrap());
         let peri = local(lunar.apsides.peri.unwrap());
-        assert!(apo.len() < LUNE_SOI && apo.len() > peri.len() && peri.len() > LUNE_RADIUS);
+        assert!(apo.len() < MOON_SOI && apo.len() > peri.len() && peri.len() > MOON_RADIUS);
         let captured = path.samples[lunar.samples.start].orbit();
-        assert!((captured.apoapsis.unwrap() + LUNE_RADIUS - apo.len()).abs() < 1e-3);
-        assert!((captured.periapsis + LUNE_RADIUS - peri.len()).abs() < 1e-3);
+        assert!((captured.apoapsis.unwrap() + MOON_RADIUS - apo.len()).abs() < 1e-3);
+        assert!((captured.periapsis + MOON_RADIUS - peri.len()).abs() < 1e-3);
         assert!((apo.normalized() + peri.normalized()).len() < 1e-9);
     }
 }

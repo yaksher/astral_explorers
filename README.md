@@ -1,6 +1,6 @@
 # Astral Explorers
 
-**Explore seven planets and nine moons.** Build a vehicle in a 3D hangar and fly from Vale or start in orbit around any planet or moon. The desktop app uses Rust, AppKit and Metal on macOS, and SDL3 with Vulkan on Linux and Windows. An experimental [LAN flight](#fly-together-on-a-lan) lets two to four pilots bring their own ships.
+**Explore eight planets and fourteen moons.** Build a vehicle in a 3D hangar and fly from Earth or start in orbit around any planet or moon. The desktop app uses Rust, AppKit and Metal on macOS, and SDL3 with Vulkan on Linux and Windows. An experimental [LAN flight](#fly-together-on-a-lan) lets two to four pilots bring their own ships.
 
 ## Explore the system
 
@@ -33,25 +33,28 @@ The Vulkan renderer uses the same shader algorithms and frame packets as Metal. 
 
 See [the Vulkan host notes](native/vulkan/README.md) for shader bindings, test commands and remaining qualification gaps.
 
-For a quick look, open the **VAB**, select **Jets**, then press **Shift+I** or right-click **Orbit**. Pick a destination to start in a circular orbit with the pilot off. The first stage fires immediately, so check the staging list if you bring your own vehicle. **I** alone keeps the 100 km Vale shortcut.
+For a quick look, open the **VAB**, select **Jets**, then press **Shift+I** or right-click **Orbit**. Pick a destination to start in a circular orbit with the pilot off. The first stage fires immediately, so check the staging list if you bring your own vehicle. **I** alone keeps the 100 km Earth shortcut.
 
-Press **M** for the map and choose **System** to see the planets around Solis. Use **[** and **]** to visit each world in orbital order, or right-click a world and choose **Focus View**. **Show Moons** zooms out to include a planet’s satellites. Click **Reset** to return to your craft.
+Press **M** for the map and choose **System** to see the planets around the Sun. Use **[** and **]** to visit each world in orbital order, or right-click a world and choose **Focus View**. **Show Moons** zooms out to include a planet’s satellites. Click **Reset** to return to your craft.
 
-| Planet | Moons | What to look for |
+| World | Moons in the game | What to look for |
 |---|---|---|
-| Cinder | — | Rust-colored basalts and overlapping impact basins |
-| Vesper | Fleck | Purple seas, volcanic uplands and a tiny, irregular moon |
-| Vale | Lune, Rime | The launch site, gray craters and mint-green flats |
-| Sienna | Crag | Red dunes, polar ice and a moon with folded ridges |
-| Shale | — | A deep canyon crossing gray uplands |
-| Viridian | Azure, Glace, Flint, Umber, Sulfur | Green cloud bands, ocean islands, fractured ice, impact basins, dark rock and golden spires |
-| Niveus | — | Pale ice shelves cut by rusty fissures |
+| Mercury | — | Impact basins and gray lava plains |
+| Venus | — | Volcanic mesas in dense golden haze and retrograde rotation |
+| Earth | Moon | Equatorial launch site, oceans and a cratered lunar landing site |
+| Mars | Phobos, Deimos | Red dunes, polar caps and two small irregular moons |
+| Vesta and Ceres | — | Two landable main-belt destinations |
+| Jupiter | Io, Europa, Ganymede, Callisto | Cloud belts, an oval storm and four contrasting moons |
+| Saturn | Enceladus, Titan, Iapetus | Pale cloud bands, icy flats and Titan’s dark seas |
+| Uranus | Miranda, Titania | Cyan bands and nearly polar satellite orbits |
+| Neptune | Triton | Blue jets and a retrograde moon |
+| Pluto | Charon | Ice shelves and a large, close companion |
 
-Vesper, Vale, Sienna, Viridian and Azure have atmospheres. Vesper, Vale and Azure also have oceans. Viridian and Solis have no solid ground. Descending to their reference radius destroys the craft.
+Earth and Titan have liquid surfaces. Mercury, the main-belt bodies, Pluto and all moons except Titan use vacuum. The Sun and the four giant planets have no solid surface.
 
 ## Space center and persistent world
 
-The space center sits on Vale's rotating surface. Drag over open ground or right-drag to orbit the view, scroll to zoom and press **C** to recenter. Nearby spacecraft and released stages appear at their flight positions.
+The space center sits on Earth's rotating surface. Drag over open ground or right-drag to orbit the view, scroll to zoom and press **C** to recenter. Nearby spacecraft and released stages appear at their flight positions.
 
 The VAB, tracking station, dishes, launch tower and storage tanks are solid. Craft and debris can strike the walls or come to rest on roofs. Impacts can damage your vehicle. Buildings stay intact, and small trim and diagonal tower braces are decorative. A wide design that would overlap a structure starts on a clear clamp farther along the apron.
 
@@ -65,7 +68,7 @@ The solo world and manual flight saves each store a [snapshot of the fleet](benc
 - **Revert to VAB** discards the current flight's changes, including any new launch. The previous world and your design stay available.
 - **Reset World**, beside **Save Flight** and **Load Flight**, asks for confirmation before clearing the solo world. Saved designs and the manual flight save survive a reset. Loading a manual save replaces the whole fleet when you next return to the center.
 
-In the **Tracking Station**, click a row or map icon to follow an object and see its trajectory. Drag or use the arrow keys to orbit. Scroll or use **+** and **−** to zoom. Double-click a world to focus it, use **[** and **]** to cycle worlds, or press **C** to return to Vale. **Pilot** resumes the selected ship. **Delete** removes an object after confirmation.
+In the **Tracking Station**, click a row or map icon to follow an object and see its trajectory. Drag or use the arrow keys to orbit. Scroll or use **+** and **−** to zoom. Double-click a world to focus it, use **[** and **]** to cycle worlds, or press **C** to return to Earth. **Pilot** resumes the selected ship. **Delete** removes an object after confirmation.
 
 **Craft** and **Debris** filter both the list and map, including paths and labels. Debris starts hidden. Choose **All**, **Landed** (including the pad), **In space** (outside the atmosphere) or **Active** (flying in atmosphere). Wrecks follow the same filters. You can delete a wreck, but you cannot pilot it.
 
@@ -83,9 +86,9 @@ If physics consistently takes longer than 1/60 second per tick, the game selects
 
 If warp stops, look below the clock in flight or on the map. The reason stays there for four seconds of active play or until you select another rate. **Vehicle contact** means two bodies touched. **Encounter limit** means the simulation reached the end of the interval it could check safely. Hover over a rate to see whether you can select it now.
 
-In flight, time warp slows as the craft descends through the minimum altitudes below. Vale and Lune use the classic KSP1 altitude bands, measured above the current primary body's reference radius. [KSP1 warp altitude tables](https://gaming.stackexchange.com/questions/263528/what-are-the-minimum-altitudes-for-each-warp-level/263625)
+In flight, time warp slows as the craft descends through the minimum altitudes below. Earth and the Moon use the classic KSP1 altitude bands, measured above the current primary body's reference radius. [KSP1 warp altitude tables](https://gaming.stackexchange.com/questions/263528/what-are-the-minimum-altitudes-for-each-warp-level/263625)
 
-| Time warp | Vale minimum | Lune minimum |
+| Time warp | Earth minimum | Moon minimum |
 |---|---:|---:|
 | 1× | Any | Any |
 | 5× | 70 km | 5 km |
@@ -130,7 +133,7 @@ In flight, time warp slows as the craft descends through the minimum altitudes b
 Jedidiah is a purple Yaktoron with three eyes, two antennae and four arms. He plants the knuckles of his stronger lower arms as he walks and uses all four hands on the ladder. Watch his eyes follow steering input and his expression change under acceleration in the side portrait or through Aster’s glass. Click **Cabin** beside his portrait for a closer look. Click it again or press **C** to return to Auto.
 
 - **To board on foot**, check **Manual boarding** below **Launch** in the assembly bay. On Kestrel, hold **W** for about three seconds to walk along the access arm. Press **B** at the hatch. Click **EVA** to step outside even if you started seated.
-- **On Vale or Lune**, click **EVA** after touchdown. Hold **Ctrl** at the hatch to descend the ladder. Walk with **WASD**, then follow the direction cue back to the ladder and hold **Shift** to climb. Press **B** at the top.
+- **On Earth or the Moon**, click **EVA** after touchdown. Hold **Ctrl** at the hatch to descend the ladder. Walk with **WASD**, then follow the direction cue back to the ladder and hold **Shift** to climb. Press **B** at the top.
 - **For a spacewalk**, choose **Jets → Orbit** in the bay and click **EVA** while coasting. Tap **S** to fly away, release it, then press **Space** to match the hatch’s velocity. Tap **W** to return. **A/D** move along the hatch’s left/right axis and **Shift/Ctrl** move up/down. **G** grips or releases the handrail. **B** boards within 0.78 m at up to 2.5 m/s relative speed. Drag to look around and scroll to zoom.
 
 The suit flies as a separate 80 kg spacecraft. The occupied pod includes that mass. The jetpack provides 2 m/s² without a fuel limit. EVA uses 1× speed and switches control to the suit. Exiting in flight cuts guidance and requires a coast outside the atmosphere. Re-enable guidance or SAS after boarding as needed. Use **P** to pause or **Esc** to save and resume a walk.
@@ -172,7 +175,7 @@ To release a timed payload, put the charge on the discarded side and assign it t
 
 ## Try a design in orbit
 
-Click **Jets** in the bay to load an editable maneuvering vehicle. **Z** restores your previous design. Choose **Orbit** or press **I** on any assembled craft to start prograde in a circular orbit 100 km above Vale. The first staging row fires, including solid boosters and separators. Liquid throttle starts closed, SAS damps rotation and fitted reaction jets are armed.
+Click **Jets** in the bay to load an editable maneuvering vehicle. **Z** restores your previous design. Choose **Orbit** or press **I** on any assembled craft to start prograde in a circular orbit 100 km above Earth. The first staging row fires, including solid boosters and separators. Liquid throttle starts closed, SAS damps rotation and fitted reaction jets are armed.
 
 On the Vernier, hold **L** to translate right, watch **FIRING** and check the tank flow. Release it to resume coasting. Press **M** for the trajectory. For a reproducible view, run `cargo run -- --capture target/vernier-flight.png jets 1 --camera free 1.48`.
 
@@ -180,7 +183,7 @@ On the Vernier, hold **L** to translate right, watch **FIRING** and check the ta
 
 Use the same build and stock part definitions on all computers on a trusted local network. If any ship uses [imported parts](#import-ksp-parts-locally), every pilot needs the same imported catalogue. Everyone builds a ship in their own assembly bay. For an easy first meeting, choose **Jets** in each assembly bay, then use **Orbit** in the LAN panel. The ships start 80 m apart in formation. Press **V** to change camera and **5** to cycle the target for relative speed, steering and map forecasts.
 
-1. On the host computer, click **LAN** in the upper left or press **/**. Select **Host**. Check that the suggested IPv4 address belongs to the shared network. An untouched suggestion refreshes when you reopen this panel. Use **Clear** to type a different address, or **Auto** to return to automatic detection. Choose **Vale Pad** or **Orbit** for your ship and press **Enter**.
+1. On the host computer, click **LAN** in the upper left or press **/**. Select **Host**. Check that the suggested IPv4 address belongs to the shared network. An untouched suggestion refreshes when you reopen this panel. Use **Clear** to type a different address, or **Auto** to return to automatic detection. Choose **Earth Pad** or **Orbit** for your ship and press **Enter**.
 2. Share the address from **Esc → Flight menu**. Each other pilot opens **LAN**, selects **Join**, types that address (or uses Ctrl+V to paste the complete IPv4 address on Linux or Windows), chooses a start for their own design and presses **Enter**. Allow local network access if macOS asks. The host listens on TCP port **47655**. Use **127.0.0.1** only for separate instances on the same computer.
 3. The host is **P1**. Each guest flies a separate vehicle. From the pad, launch with **Space** when ready. Orbit starts at 100 km with the first staging row already fired. Use **M** for your private map. All ships and released stages share one clock and can collide.
 
@@ -201,7 +204,7 @@ The [LAN experiment](design/multiplayer.md) uses unencrypted connections and in-
 
 ## Fly a rendezvous
 
-Choose **Jets**, then **K · Rendezvous**. The preview shows both designs facing each other 100 km above Vale. Drag to orbit the camera or scroll to zoom. Choose a starting condition and press **Enter**.
+Choose **Jets**, then **K · Rendezvous**. The preview shows both designs facing each other 100 km above Earth. Drag to orbit the camera or scroll to zoom. Choose a starting condition and press **Enter**.
 
 | Key | Flight | Try it |
 |---|---|---|
@@ -245,13 +248,13 @@ You can also right-click any liquid engine in assembly and set its role. Activat
 
 ## Drop a design into the sea
 
-Press **O** or click **Sea drop** in the assembly bay. Try a single Aster capsule first. The lowest part starts 2.5 m above a calm patch of Vale's ocean. This starts the first stage with the pilot off and liquid throttle at zero. Scheduled solid boosters still light. Use normal flight controls, including **Space** to stage. **Esc → Revert to VAB** keeps the design. **Revert to Launch** returns to the normal launch site for practice.
+Press **O** or click **Sea drop** in the assembly bay. Try a single Aster capsule first. The lowest part starts 2.5 m above a calm patch of Earth's ocean. This starts the first stage with the pilot off and liquid throttle at zero. Scheduled solid boosters still light. Use normal flight controls, including **Space** to stage. **Esc → Revert to VAB** keeps the design. **Revert to Launch** returns to the normal launch site for practice.
 
 The altimeter strip shows displaced water in litres and buoyancy in kilonewtons. **Waterline** shows local depth, the fraction of sealed volume submerged and buoyancy as a percentage of effective weight. Expect about 100% once a floating hull settles. Solid contact is with the seabed. Open nozzles, legs and fins add no displacement. There is no flooding. Run `cargo run -- --capture target/sea-drop.png splash 12` to inspect the capsule test.
 
 ## Drive the test track
 
-Press **P** or click **Track** in the assembly bay. The course runs in its own instance of Vale, away from the space center and your fleet. Your rocket stays on the workbench while you drive an independent 108 kg rover. The center lane has 1 cm and 5 cm steps followed by a loose 14 kg ball. **Esc → Jump ramp** and **Esc → Low grip** start new runs in the two side lanes. Use **Esc → Return to assembly** to go back to your design.
+Press **P** or click **Track** in the assembly bay. The course runs in its own instance of Earth, away from the space center and your fleet. Your rocket stays on the workbench while you drive an independent 108 kg rover. The center lane has 1 cm and 5 cm steps followed by a loose 14 kg ball. **Esc → Jump ramp** and **Esc → Low grip** start new runs in the two side lanes. Use **Esc → Return to assembly** to go back to your design.
 
 Hold **W/S** to drive forward or reverse, **A/D** to steer, or use the arrows. Release to coast. **Space** brakes. **C** toggles a 1 m/s crawl, canceled by braking or taking manual drive. Right-drag to orbit the camera, scroll to zoom and use **F** to recenter. The lower-left instruments report spring travel from the installed position, vertical contact load and slip speed for each wheel. The center display shows forward speed, signed motor power and cumulative work. The test uses rigid, rounded wheel contacts and a box collider for the chassis. The sensor mast and antenna are visual details.
 
@@ -293,7 +296,7 @@ Kestrel weighs **40,336 kg** on the pad. Its fully fueled lander weighs **3,750 
 | Vernier | Vernor | 80 kg | 6.5 / 12 kN | 140 / 260 s | Fixed |
 | Breeze | Wheesley | 1,500 kg | 120 / 0 kN | 10,500 s in air | Fixed |
 
-These are full-power ratings. At sea level the Pico cannot lift the fueled lander on Vale. Use it in space and for the Lune descent. Kestrel's 80% limiter gives each booster 200 kN at sea level and stretches the burn to about 53 s. Newly placed boosters default to 100%.
+These are full-power ratings. At sea level the Pico cannot lift the fueled lander on Earth. Use it in space and for the Moon descent. Kestrel's 80% limiter gives each booster 200 kN at sea level and stretches the burn to about 53 s. Newly placed boosters default to 100%.
 
 - **Thrust vectoring.** Right-click an Atlas or Pico in the assembly bay and set **Gimbal limit**. At 50%, Atlas can tilt up to 2.5° in any direction. At 0%, the nozzle stays fixed. The setting applies to linked copies and saves with the craft. Pitch and yaw share one cone. Steering changes the direction of thrust, and the turning moment depends on the distance and direction from the current center of mass to each engine. A single centered engine cannot roll the craft. Opposite deflections on offset engines can.
 - **Stack nodes.** Click anywhere in the work area to suspend the first stack part there. The stack grows from that position. Use **C** to frame it again. Launch places the completed vehicle on the pad. Pick up another part and click a green socket. Hold **Ctrl** to reveal gold insertion points for tanks, landing gear, stack decouplers and adaptors. Click a gold marker while holding Ctrl to insert there. Engines fit below a stack and can be shrouded by a decoupler or adaptor.
@@ -347,7 +350,7 @@ Select a measurement in **Air Loads** to plot it for angles from −30° to +30�
 
 The display assumes steady flow over the undeformed shape, a 288 K skin and a uniform fraction of the selected stage's starting propellant. The moving streaks show air direction only. The graph describes the game model. It does not establish real-world aerodynamic or thermal accuracy. Use `target/release/astral-explorers --capture target/tunnel.png bay --wind` for a still frame.
 
-Run `cargo run --release --example wind_tunnel > target/wind.csv` for the default design or add `-- path/to/design.craft` before the redirection. The [exporter](examples/wind_tunnel.rs) samples each stage layout at 10 km over Vale, with its starting propellant, stationary controls and a 288 K skin. It sweeps Mach 0.3, 0.8, 1, 1.2, 2 and 5 at −20° to +20° in 2° steps. Stage indices count down to zero.
+Run `cargo run --release --example wind_tunnel > target/wind.csv` for the default design or add `-- path/to/design.craft` before the redirection. The [exporter](examples/wind_tunnel.rs) samples each stage layout at 10 km over Earth, with its starting propellant, stationary controls and a 288 K skin. It sweeps Mach 0.3, 0.8, 1, 1.2, 2 and 5 at −20° to +20° in 2° steps. Stage indices count down to zero.
 
 Positive incidence tilts the nose toward local +X. A negative pitch slope near zero indicates a restoring response in this plane. The derivative uses ±0.05°. Multiply Reynolds number per metre by the chord in metres. Absorbed power is the instantaneous rate on a cold vehicle. Each row is marked as a game extrapolation. The fin and heating curves have no matched flight or tunnel calibration.
 
@@ -389,13 +392,13 @@ The **Maneuver** gauge sits to the right of the navball in both flight and map v
 
 The gauge starts tracking engine thrust one minute before the suggested start. The green arc drains as you burn toward the planned velocity change. Burning off-axis or overshooting can increase the remaining amount. **Burn left** estimates the remaining full-throttle time. The plan and steering cue stay unchanged. Editing or switching nodes or reloading a flight starts a fresh measurement.
 
-The perspective map and flight instruments show a **coast with the engines cut now**. The coast starts in cyan, with later patches in violet. The maneuver plan uses amber dashes. When the map follows a parent body, segments around its children turn mint green. Planned segments keep their dashes. For example, the Vale view labels the lunar turning points **Lune Ap** and **Lune Pe**. Lines fade in the direction of travel. Behind a planet or moon, orbit lines and maneuver dashes drop to one fifth of their usual opacity and lose their outlines. Triangles mark apsides and a red cross marks predicted contact. An arrow pointing into a ring marks an encounter. An outward arrow marks escape. Each ring takes the incoming segment’s color. Hover to see the body and time of the crossing. The map first opens on **Self** and keeps the craft centered through burns, rotation and zoom. Press **M** twice to check flight and return to the same map view. **Trajectory** fits the forecast. Right-click any world and choose **Focus View** to center that body. A predicted impact during a guided flight may disappear as the pilot burns. The map includes no future pilot commands. In air it holds the current attitude, angular rate and fin setting constant.
+The perspective map and flight instruments show a **coast with the engines cut now**. The coast starts in cyan, with later patches in violet. The maneuver plan uses amber dashes. When the map follows a parent body, segments around its children turn mint green. Planned segments keep their dashes. For example, the Earth view labels the lunar turning points **Moon Ap** and **Moon Pe**. Lines fade in the direction of travel. Behind a planet or moon, orbit lines and maneuver dashes drop to one fifth of their usual opacity and lose their outlines. Triangles mark apsides and a red cross marks predicted contact. An arrow pointing into a ring marks an encounter. An outward arrow marks escape. Each ring takes the incoming segment’s color. Hover to see the body and time of the crossing. The map first opens on **Self** and keeps the craft centered through burns, rotation and zoom. Press **M** twice to check flight and return to the same map view. **Trajectory** fits the forecast. Right-click any world and choose **Focus View** to center that body. A predicted impact during a guided flight may disappear as the pilot burns. The map includes no future pilot commands. In air it holds the current attitude, angular rate and fin setting constant.
 
-**Parent Orbits** is the default. Focus on Lune during a transfer from Vale and the Vale portion stays centered on Vale’s current position. The lunar portion stays centered on Lune. A gap between the two shows how far Lune travels before the crossing. Matching arrows mark where the path stops and resumes. Hover either arrow to highlight both, or right-click either to pin the shared event. The flight itself is continuous.
+**Parent Orbits** is the default. Focus on the Moon during a transfer from Earth and the Earth portion stays centered on Earth’s current position. The lunar portion stays centered on the Moon. A gap between the two shows how far Moon travels before the crossing. Matching arrows mark where the path stops and resumes. Hover either arrow to highlight both, or right-click either to pin the shared event. The flight itself is continuous.
 
-Click **Parent Orbits** below the zoom controls to switch to **Rotating Frame**. The view uses the focused body’s orbital plane and orbital period. Vale and Lune stay fixed relative to one another while you trace the transfer through the encounter marker. Click again to return to **Parent Orbits**. Flight saves remember this choice. Both views use the same predicted flight, burn times and velocities.
+Click **Parent Orbits** below the zoom controls to switch to **Rotating Frame**. The view uses the focused body’s orbital plane and orbital period. Earth and the Moon stay fixed relative to one another while you trace the transfer through the encounter marker. Click again to return to **Parent Orbits**. Flight saves remember this choice. Both views use the same predicted flight, burn times and velocities.
 
-**Self** and **Trajectory** use the craft’s current primary. Focusing a maneuver uses the primary at the burn. To inspect the arrival, right-click Lune and choose **Focus View**. The camera fits the first predicted pass, including the maneuver preview and any capture orbit. Editing a burn keeps the zoom steady. Solid outlines mark a moving body’s predicted position at a crossing or impact.
+**Self** and **Trajectory** use the craft’s current primary. Focusing a maneuver uses the primary at the burn. To inspect the arrival, right-click Moon and choose **Focus View**. The camera fits the first predicted pass, including the maneuver preview and any capture orbit. Editing a burn keeps the zoom steady. Solid outlines mark a moving body’s predicted position at a crossing or impact.
 
 In **Focus View**, the map panel shows the first future pass at the selected body. **PLAN** uses the orbit after the last planned burn in that pass. **COAST** shows the unpowered encounter when no burn affects it. **ENTRY** counts down to the change of primary. A predicted **IMPACT** takes its place. Select **Self** to return to the current orbit.
 
@@ -422,15 +425,15 @@ Planning changes neither fuel nor velocity. The preview applies instantaneous ve
 
 ## Scale and simulation
 
-The [world catalog](src/system.rs) uses original names and terrain with radii, atmospheric limits and sea-level pressures based on the [KSP body data](https://wikiwiki.jp/ksp/%E5%A4%A9%E4%BD%93). The planets and moons move on circular orbits. Vale’s equator and Lune’s orbit lie in the same plane as Vale’s orbit around Solis. An eastward equatorial launch follows that plane. Air density and temperature use approximate profiles. Volumetric clouds are specific to Vale.
+The [world catalog](src/system.rs) follows the order and approximate orbital spacing of the Solar System. [JPL orbital elements](https://ssd.jpl.nasa.gov/planets/approx_pos.html), [planet sizes](https://ssd.jpl.nasa.gov/planets/phys_par.html) and [satellite data](https://ssd.jpl.nasa.gov/sats/phys_par/) inform a compact game scale. Radii, gravitational parameters, rotation rates, atmospheres and satellite orbits are gameplay values. Small moons are enlarged for exploration. Terrain and cloud patterns are procedural. Only Earth has volumetric clouds.
 
-Vale has a 600 km radius, a 70 km atmosphere and 174.94 m/s equatorial rotation. Lune has a 200 km radius, a circular orbit 12,000 km from Vale’s center and a 2,430 km sphere of influence. These physical scales follow the [reference body data](https://wikiwiki.jp/ksp/%E5%A4%A9%E4%BD%93), [rotation speed](https://forum.kerbalspaceprogram.com/topic/147393-launch-azimuth-or-how-to-tilt-your-orbit-if-youre-so-inclined/) and [encounter radius](https://forum.kerbalspaceprogram.com/topic/203248-sphere-of-influence/). The game has its own vehicle designs, scenery and interface.
+Earth keeps a 600 km radius, a 70 km atmosphere and a 174.94 m/s equatorial rotation speed. The Moon has a 200 km radius, a 12,000 km circular orbit from Earth’s center and a 2,430 km sphere of influence. Earth’s equator, the Moon’s orbit and Earth’s orbit around the Sun share a plane, so an eastward launch can reach the Moon without a plane change.
 
 The simulation advances three-dimensional unpowered vacuum coasts from a fixed Kepler epoch and switches to a moving primary at a sphere crossing. Atmospheric drag uses co-rotating air. Burns and drag use numerical integration. The vehicle stores angular momentum in inertial coordinates. Steering, SAS and the mission pilot share limited wheel and engine torque. Fuel depletion and staging change the center of mass and body-axis moments of inertia. Off-center thrust produces torque. Each part contributes a rotated cylindrical inertia tensor. The attitude controller, ground impulses, structural loads and separation all account for products of inertia.
 
 Each part samples its own air-relative velocity, including spin. Axial pressure and transverse flow act independently. Drag rises around Mach 1 and levels off in hypersonic flow. The game uses an authored temperature profile and pressure multipliers. `Flight::air_data` reports center-of-mass Mach, dynamic pressure, incidence, temperature and Reynolds number per metre in air. Live flight and trajectory previews use the same atmosphere and force law. Adjacent axial faces shield one another over the area they share. An offset tank exposes a shoulder, shifting pressure and heating to the uncovered area. Flex and separation refresh that exposure. In crossflow, nearby columns can shelter different parts of the same sidewall. Each overlap counts once at the strongest local shielding. The uncovered area sets the remaining load and its center of pressure. The tapered pod and booster noses have lower drag than blunt exposed faces. Side area, uncovered shoulders, deployed gear and exposed engine bases still contribute. Atlas and the side boosters have bare casings. Each separately mounted wing or fin samples local airspeed and incidence at two stations along its span. Control surfaces turn up to 15° in either direction. Lift falls and drag rises as flow separates. In atmospheric flight the strip below the altimeter shows **Mach**, dynamic pressure **Q** in kPa and **AOA**, the total angle between nose and local air-relative velocity. Reduce incidence or control throw to recover from a stall. The fins have no authority in vacuum. The coefficients are game tuning, with immediate stall and recovery.
 
-**HOTTEST PART** reports peak current part temperature in kelvin. From 450 K it names the hottest part. Above 650 K the heated surfaces glow red to orange. A burned-out part stays darkened as it cools. Each exposed surface absorbs some of its local drag work. The fraction rises in thin air and at narrow leading edges, falls as the skin approaches its local airflow recovery temperature and never exceeds 40%. A sheltered surface receives no direct heating. Heat spreads across attachments and leaves through radiation and atmospheric cooling. The red strip tracks irreversible heat damage on the worst surviving part. Released hardware keeps its temperature and accumulated damage. It continues to heat, cool and exchange energy across surviving connections, even after further breaks. `Flight::part_heat` and `Debris::part_heat` read the individual stores in current physical order. **BURNED OUT** identifies the failed part. Its engines stop, failed tanks stop feeding engines and burn or vent their contents, gear sticks and fin servos return to neutral. Intact equipment stays usable. If the last capsule fails, the vehicle continues under physics with no pilot input. These limits and heating rates are tuned for gameplay. The entry checks cover an isolated Aster capsule over Vale, up to 3.81 km/s relative to the rotating atmosphere.
+**HOTTEST PART** reports peak current part temperature in kelvin. From 450 K it names the hottest part. Above 650 K the heated surfaces glow red to orange. A burned-out part stays darkened as it cools. Each exposed surface absorbs some of its local drag work. The fraction rises in thin air and at narrow leading edges, falls as the skin approaches its local airflow recovery temperature and never exceeds 40%. A sheltered surface receives no direct heating. Heat spreads across attachments and leaves through radiation and atmospheric cooling. The red strip tracks irreversible heat damage on the worst surviving part. Released hardware keeps its temperature and accumulated damage. It continues to heat, cool and exchange energy across surviving connections, even after further breaks. `Flight::part_heat` and `Debris::part_heat` read the individual stores in current physical order. **BURNED OUT** identifies the failed part. Its engines stop, failed tanks stop feeding engines and burn or vent their contents, gear sticks and fin servos return to neutral. Intact equipment stays usable. If the last capsule fails, the vehicle continues under physics with no pilot input. These limits and heating rates are tuned for gameplay. The entry checks cover an isolated Aster capsule over Earth, up to 3.81 km/s relative to the rotating atmosphere.
 
 Press **3** or click **Loads** above the staging controls to see live connections in flight. Circles mark mounts, diamonds mark welds and squares at the midpoints of braces mark struts. Hover a strut to see the axial push or pull. Green changes to amber at 75% of yield and red at 100%. The gold ring follows the most heavily loaded joint. When all joints are below yield it gives priority to the tank pair carrying the most compression. Hover the opposing arrows to inspect a gap or contact. **LOOP** traces an alternate structural route in blue while it survives. Hover over a connection to inspect its fitting, wall, force, torque and damage. **JAM MARGIN** shows remaining permanent travel before seizure. A red slash marks a jammed engine or gear mount, even after unloading. The graph keeps 12 seconds of peak readings sampled from visible flight frames. The red line marks yield. Pause to inspect the craft or use `cargo run --release -- --capture target/loads.png flight 42 --loads` to reproduce the view.
 
@@ -478,9 +481,9 @@ Choose **Pilot** to resume a parked craft. Steering, thrust, moving the gear or 
 
 **Landing gear.** Press **G** while resting on the engine bell to raise the craft onto its feet. The motor slows under load. **EXT** and **RET** show travel direction and the lamp goes green at full extension. **HOLD** means the motor has stalled under the load. Use thrust to take some weight off the feet or press **G** to reverse. **BLOCK** means another part limits extension. All rings share the command. Press **G** to fold back or separate the obstruction to let the legs continue. The freed part still has to move out of the way. **JAM** indicates damage. On retraction the legs lower the craft toward its hull before folding clear. A slope or unstable load can still tip it. A foot can also push another craft. The four feet share the ring’s torque, so a heavy neighbour slows the drive. Released hardware keeps its last command. Before ignition the launch stand holds the stack upright and lets the legs move freely. Other craft can advance the shared clock while you wait.
 
-Vale’s equatorial launch site sits on open plains. Regional rainfall and latitude shape deserts, savannas, plains, forests and tundra. Glaciers cover both poles. Ice over the ocean is visual and leaves the water physics unchanged. Trees are scenery with no collision. Nearby trees use simple meshes. At a distance the renderer selects one of eight baked views for each of four tree types. Farther out, only the canopy color baked into the ground remains.
+Earth’s equatorial launch site sits on open plains. Regional rainfall and latitude shape deserts, savannas, plains, forests and tundra. Glaciers cover both poles. Ice over the ocean is visual and leaves the water physics unchanged. Trees are scenery with no collision. Nearby trees use simple meshes. At a distance the renderer selects one of eight baked views for each of four tree types. Farther out, only the canopy color baked into the ground remains.
 
-Craters of different sizes cover Lune, with raised rims and lower floors. Flight and map views share the same rotating terrain. The renderer generates and caches patches on demand, sampling distant terrain more coarsely and skipping features smaller than the grid can resolve.
+Craters of different sizes cover the Moon, with raised rims and lower floors. Flight and map views share the same rotating terrain. The renderer generates and caches patches on demand, sampling distant terrain more coarsely and skipping features smaller than the grid can resolve.
 
 A vehicle carries bulk momentum as a rigid body while individual parts flex and yield. Metal moves each part of the cached model with the simulated attachment, including rotating fins and exhaust. The altimeter and impact forecast follow the terrain. Landing and debris contact use the local slope under each craft. Oceans provide buoyancy above a solid seabed. Orbital altitudes and atmospheric density still use the reference radius.
 
@@ -494,11 +497,11 @@ For a [portable single-frame replay](benchmarks/frame/FORMAT.md), set `ASTRAL_EX
 
 Capture the system with `target/release/astral-explorers --capture target/system.png map 0 --focus-body system`. Substitute a world name for `system` to center it. Use `target/release/astral-explorers --capture target/azure.png orbit azure 1` for a view from orbit or `target/release/astral-explorers --capture target/orbits.png bay --orbits` for the destination picker.
 
-Run `cargo run --release -- --mission` to fly without a window. To render a single desktop frame, use `target/release/astral-explorers --capture target/transfer.png map 1500` after a release build. To compare a direct impact with a planned flyby, use `target/release/astral-explorers --capture target/flyby.png map 2000 --node 2400 15 0 0 --focus-body lune`. To compare both transfer views, use `map 2000 0 0 0.038 --node 2400 15 0 0 --focus-body lune` and repeat with `--rotating-frame`. For a fast atmospheric return use `target/release/astral-explorers --capture target/entry.png entry 52`. This starts a single Aster at 65 km over Vale with 3,600 m/s eastward and 1,250 m/s downward airspeed. The [architecture](ARCHITECTURE.md), [coordinates](design/coordinates.md), [simulation rules](design/simulation.md), [validation plan](design/validation.md) and [work plan](WORK_PLAN.md) describe longer-term targets.
+Run `cargo run --release -- --mission` to fly without a window. To render a single desktop frame, use `target/release/astral-explorers --capture target/transfer.png map 1500` after a release build. To compare a direct impact with a planned flyby, use `target/release/astral-explorers --capture target/flyby.png map 2000 --node 2400 15 0 0 --focus-body Moon`. To compare both transfer views, use `map 2000 0 0 0.038 --node 2400 15 0 0 --focus-body Moon` and repeat with `--rotating-frame`. For a fast atmospheric return use `target/release/astral-explorers --capture target/entry.png entry 52`. This starts a single Aster at 65 km over Earth with 3,600 m/s eastward and 1,250 m/s downward airspeed. The [architecture](ARCHITECTURE.md), [coordinates](design/coordinates.md), [simulation rules](design/simulation.md), [validation plan](design/validation.md) and [work plan](WORK_PLAN.md) describe longer-term targets.
 
 ## Run the offline simulation check
 
-`make headless` runs the library tests and flies [Kestrel](examples/headless.rs) from Vale to Lune in both debug and release builds. The pilot starts on the pad and receives 60 steps per second at 1×. The check requires touchdown below 2 m/s with fuel remaining and identical stage, primary and landing reports from both profiles.
+`make headless` runs the library tests and flies [Kestrel](examples/headless.rs) from Earth to the Moon in both debug and release builds. The pilot starts on the pad and receives 60 steps per second at 1×. The check requires touchdown below 2 m/s with fuel remaining and identical stage, primary and landing reports from both profiles.
 
 Use Rust and Cargo 1.95.0 with the dependencies from `Cargo.lock` already cached. On a new machine, run `cargo fetch --locked` while connected. The [Makefile](Makefile) checks the exact installed tool versions before running Cargo with `--frozen --no-default-features`. This skips the desktop executable and all native graphics dependencies. The regular app build keeps its default features.
 
@@ -602,7 +605,7 @@ Each craft stores a two-byte handle per part type. The editor and flight setup i
 
 Design a ridiculous vehicle, understand why it flies or falls apart, change it, then fly it to another world with friends. Take inspiration from Kerbal Space Program's accessibility, scale of play and mix of construction and piloting. A fast, fun game comes first. Spend realism where it changes a design decision or a player's experience.
 
-- The initial prototype is private and intended for personal use among owners of the reference game. Defer extensive content balancing. Use original worlds with configurable radii, gravity and atmospheres. Tune fuel budgets, ascent times, landing speeds and payload fractions in free flight. Use original part definitions, simple meshes, procedural terrain and placeholder textures. Leave out borrowed names, artwork, text, secrets and distinctive layouts. Review and replace temporary material before wider release.
+- The initial prototype is private and intended for personal use among owners of the reference game. Defer extensive content balancing. Use scaled worlds with configurable radii, gravity and atmospheres. Tune fuel budgets, ascent times, landing speeds and payload fractions in free flight. Use original part definitions, simple meshes, procedural terrain and placeholder textures. Leave out borrowed names, artwork, text, secrets and distinctive layouts. Review and replace temporary material before wider release.
 - Support familiar construction, staging, piloting, attitude control, map planning and time warp workflows with an original interface. Make load paths, damage, control authority and warp limitations understandable.
 - Start with configurable tanks, propulsion, attitude jets, command, power, structural members, couplers, lifting surfaces and landing hardware. Extend the set for mechanisms, weapons and water. These are functional test categories, not a finished catalogue.
 

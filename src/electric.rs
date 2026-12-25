@@ -60,12 +60,12 @@ pub(super) fn authority(spec: &crate::craft::Spec) -> Vec3 {
 impl Flight {
     /// Block the segment to the star, ignoring bodies behind either end.
     pub fn sunlit(&self) -> bool {
-        let delta = Body::Solis.position(self.time) - self.pos;
+        let delta = Body::Sun.position(self.time) - self.pos;
         let distance = delta.len();
         let sun = delta.normalized();
         Body::ALL
             .into_iter()
-            .filter(|&body| body != Body::Solis)
+            .filter(|&body| body != Body::Sun)
             .all(|body| {
                 let r = body.position(self.time) - self.pos;
                 let along = r.dot(sun);
@@ -280,7 +280,7 @@ mod tests {
     #[test]
     fn probe_in_shadow_reboots_in_sunlight_and_ignores_unpowered_commands() {
         let mut f = orbit("PaBaDa 1,90,0,1,0,0,Sa");
-        f.pos = Vec3::Y * -(VALE_RADIUS + 100000.);
+        f.pos = Vec3::Y * -(EARTH_RADIUS + 100000.);
         f.vel = f.vel * -1.;
         f.bus.charge[0] = 0.001;
         f.step(0.02);

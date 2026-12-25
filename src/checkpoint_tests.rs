@@ -25,7 +25,7 @@ fn scene(n: u32) -> Mechanism {
 
 fn frame(n: u32) -> OrbitalState {
     OrbitalState {
-        primary: Body::Vale,
+        primary: Body::Earth,
         epoch: Epoch::new(1_000_000_000_000, n).unwrap(),
         position: Vec3::X * 150_000_000_000.,
         velocity: Vec3::X * 7500.,

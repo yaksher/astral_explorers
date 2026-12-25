@@ -26,7 +26,7 @@ class FrameArchive(unittest.TestCase):
         for case, before, after in [
             ("stage1", {"stages": "3"}, {"stages": "2"}),
             ("stage2", {"stages": "2"}, {"stages": "1"}),
-            ("entry", {"body": "Vale"}, {"body": "Lune"}),
+            ("entry", {"body": "Earth"}, {"body": "Moon"}),
             ("descent", {"thrust": "false"}, {"thrust": "true"}),
         ]:
             _, start, count = WINDOWS[case]

@@ -191,7 +191,7 @@ fn t09_save_follows_suspension_and_carries_terrain_debris_and_the_next_input() {
         m.command(Command::Stage);
         m.set_menu(true);
         let mut ground = Terrain::default();
-        ground.excavate(Body::Lune, Vec3::X, 16., 2.).unwrap();
+        ground.excavate(Body::Moon, Vec3::X, 16., 2.).unwrap();
         m.command(Command::Terrain(ground.clone()));
         // All these requests can arrive before the first publication.
         m.save_run();
@@ -380,7 +380,7 @@ fn t09_parked_flight_restores_the_fractional_warp_stop() {
     store("warp", |dir| {
         let mut e = Editor::default();
         e.load_jets();
-        let mut m = Mission::depart(&e, Departure::Orbit(Body::Vale), true).unwrap();
+        let mut m = Mission::depart(&e, Departure::Orbit(Body::Earth), true).unwrap();
         m.files.dir = Some(dir.into());
         let end = 12.34567;
         m.command(Command::Map(MapAction::Warp(end)));
@@ -423,7 +423,7 @@ fn t09_live_flight_reloads() {
                 &include_bytes!("../benchmarks/mission/avoid.kmr")[..],
             ),
             (
-                "lune",
+                "moon",
                 &include_bytes!("../benchmarks/mission/lune.kmr")[..],
             ),
         ];

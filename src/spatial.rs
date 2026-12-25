@@ -1063,17 +1063,17 @@ pub fn pilot_scene(
     let nose = local(f.direction());
     let right = local(f.right());
     let altitude = f.center_altitude();
-    let (sv, cv) = (Body::Vale.angular_speed() * f.time).sin_cos();
+    let (sv, cv) = (Body::Earth.angular_speed() * f.time).sin_cos();
     let (sl, cl) = (f.body.angular_speed() * f.time).sin_cos();
     // The same remote position suppresses both the deck mesh and
     // the terrain shader's cutout for the recessed exhaust trench.
-    let site = local(Vec3::new(sv, cv, 0.) * flight::VALE_RADIUS - f.pos);
-    let pad = if f.body == Body::Vale && f.terrain().has_launch_deck() {
+    let site = local(Vec3::new(sv, cv, 0.) * flight::EARTH_RADIUS - f.pos);
+    let pad = if f.body == Body::Earth && f.terrain().has_launch_deck() {
         site
     } else {
-        Vec3::Y * flight::VALE_RADIUS
+        Vec3::Y * flight::EARTH_RADIUS
     };
-    let near = f.body == Body::Vale && (site - cam.eye).len() < spaceport::RANGE;
+    let near = f.body == Body::Earth && (site - cam.eye).len() < spaceport::RANGE;
     let firing = g.f.model.flight(&group.instances, near, f);
     canopy::draw(&mut g.f.model, &mut cam, camera, group, f);
     camera.aim(g, &mut cam, group.size, area);
@@ -1359,7 +1359,7 @@ mod tests {
         let mut f = Flight::try_new(&Craft::decode("KSP7 0 Aa").unwrap()).unwrap();
         f.launch();
         f.set_throttle(0.);
-        f.pos = Vec3::Y * (flight::VALE_RADIUS + 65_000.);
+        f.pos = Vec3::Y * (flight::EARTH_RADIUS + 65_000.);
         f.vel = f.body.surface_velocity(f.pos) + Vec3::new(3600., -1250., 0.);
         let mut model = Model::default();
         model.flight(&f.group(0).instances, false, &f);
@@ -1562,7 +1562,7 @@ mod tests {
         let mut f = Flight::try_new(&craft).unwrap();
         f.launch();
         f.set_throttle(0.);
-        f.pos = Vec3::Y * (flight::VALE_RADIUS + 100_000.);
+        f.pos = Vec3::Y * (flight::EARTH_RADIUS + 100_000.);
         f.set_rcs(true);
         let mut model = Model::default();
         assert!(!model.flight(&f.group(0).instances, false, &f));

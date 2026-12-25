@@ -237,7 +237,7 @@ fn record(name: &str, start: Start, dir: &Path, cpu: bool) -> Case {
     }
     let f = &live.run().sim;
     if guided {
-        assert_eq!((f.status, f.body), (Status::Landed, Body::Lune));
+        assert_eq!((f.status, f.body), (Status::Landed, Body::Moon));
         assert!(f.touchdown_speed < 2. && f.fuel_fraction() > 0.);
         println!(
             "{name} touchdown={} fuel={} peak={}",

@@ -117,7 +117,7 @@ mod tests {
 
     fn projection() -> Projection {
         Projection {
-            origin: Origin::new(Body::Vale, 0.),
+            origin: Origin::new(Body::Earth, 0.),
             right: Vec3::X,
             up: Vec3::Y,
             forward: Vec3::Z,

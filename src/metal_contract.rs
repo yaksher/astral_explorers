@@ -197,15 +197,15 @@ fn lunar_views() -> (super::Frame, [super::Scene; 3]) {
     };
     use astral_explorers::{
         craft::Craft,
-        flight::{Body, Flight, LUNE_RADIUS, Vec3, lune_pos},
+        flight::{Body, Flight, MOON_RADIUS, Vec3, moon_pos},
     };
 
     let craft = Craft::decode(include_str!("../examples/vernier.craft")).unwrap();
     let mut f = Flight::try_new(&craft).unwrap();
     f.orbit_test();
-    f.body = Body::Lune;
+    f.body = Body::Moon;
     f.time = 24_000.;
-    let center = lune_pos(f.time) + Vec3::Y * (LUNE_RADIUS + 67_000.);
+    let center = moon_pos(f.time) + Vec3::Y * (MOON_RADIUS + 67_000.);
     let low = center.y as f32;
     let mid = (f64::from(low) + f64::from(low.next_up())) * 0.5;
     let (before, after) = (mid - 0.005, mid + 0.005);

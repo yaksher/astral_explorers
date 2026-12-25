@@ -128,10 +128,10 @@ impl Game {
                 return;
             }
             let site = match departure {
-                Departure::Orbit(Body::Vale) => Site::Orbit,
+                Departure::Orbit(Body::Earth) => Site::Orbit,
                 Departure::Pad => Site::Apron,
                 _ => {
-                    self.notify("Choose Vale pad or orbit for LAN");
+                    self.notify("Choose Earth pad or orbit for LAN");
                     return;
                 }
             };

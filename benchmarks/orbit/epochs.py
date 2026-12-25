@@ -1,4 +1,4 @@
-"""T01 split epoch scene v1, with a Vale orbiter and a moving Lune."""
+"""T01 split epoch scene v1, with a Earth orbiter and a moving Moon."""
 
 from decimal import Decimal as D, localcontext
 from math import sqrt

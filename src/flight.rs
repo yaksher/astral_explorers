@@ -1,4 +1,4 @@
-//! Flight in a right-handed Vale inertial frame (SI units).
+//! Flight in a right-handed Earth inertial frame (SI units).
 //! +Y goes through the launch site at t=0, +X is east there, -Z is north.
 #[path = "beam.rs"]
 mod beam;
@@ -105,13 +105,13 @@ use std::{
     f64::consts::TAU,
     ops::{Add, Mul, Sub},
 };
-pub const VALE_RADIUS: f64 = Body::Vale.radius();
-pub const VALE_G: f64 = VALE_MU / (VALE_RADIUS * VALE_RADIUS);
-pub const LUNE_RADIUS: f64 = Body::Lune.radius();
-pub const LUNE_G: f64 = LUNE_MU / (LUNE_RADIUS * LUNE_RADIUS);
-pub const LUNE_ORBIT: f64 = Body::Lune.orbit_radius();
-pub const LUNE_SOI: f64 = Body::Lune.soi();
-pub const ATMOSPHERE: f64 = Body::Vale.atmosphere();
+pub const EARTH_RADIUS: f64 = Body::Earth.radius();
+pub const EARTH_G: f64 = EARTH_MU / (EARTH_RADIUS * EARTH_RADIUS);
+pub const MOON_RADIUS: f64 = Body::Moon.radius();
+pub const MOON_G: f64 = MOON_MU / (MOON_RADIUS * MOON_RADIUS);
+pub const MOON_ORBIT: f64 = Body::Moon.orbit_radius();
+pub const MOON_SOI: f64 = Body::Moon.soi();
+pub const ATMOSPHERE: f64 = Body::Earth.atmosphere();
 // Ignore radial speed noise on a coast grazing the atmosphere.
 const RADIAL_DOT_EPS: f64 = 1e-3;
 pub const TIME_WARP_RATES: [f64; 8] = [1., 5., 10., 50., 100., 1000., 10_000., 100_000.];
@@ -119,10 +119,10 @@ pub const LAND_VERTICAL: f64 = 6.;
 pub const LAND_HORIZONTAL: f64 = 4.;
 pub const SAFE_G: f64 = 5.5;
 pub const G0: f64 = 9.80665;
-const VALE_MU: f64 = Body::Vale.mu();
-const LUNE_MU: f64 = Body::Lune.mu();
+const EARTH_MU: f64 = Body::Earth.mu();
+const MOON_MU: f64 = Body::Moon.mu();
 const CONTROL_DT: f64 = 1. / 60.;
-const ORBIT_TEST_RADIUS: f64 = VALE_RADIUS + 100_000.;
+const ORBIT_TEST_RADIUS: f64 = EARTH_RADIUS + 100_000.;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Vec3 {
@@ -202,11 +202,11 @@ impl Vec3 {
 mod system;
 pub use system::{Body, TerrainStyle};
 
-pub fn lune_pos(time: f64) -> Vec3 {
-    Body::Lune.position(time)
+pub fn moon_pos(time: f64) -> Vec3 {
+    Body::Moon.position(time)
 }
-pub fn lune_vel(time: f64) -> Vec3 {
-    Body::Lune.velocity(time)
+pub fn moon_vel(time: f64) -> Vec3 {
+    Body::Moon.velocity(time)
 }
 
 /// Clockwise rotation about -Z. Offsets include altitude and are
@@ -1088,9 +1088,9 @@ impl Flight {
             ground: Ground::new(&report, &structure),
             terrain: Terrain::default(),
             time: 0.,
-            pos: Vec3::Y * VALE_RADIUS,
-            vel: Body::Vale.surface_velocity(Vec3::Y * VALE_RADIUS),
-            body: Body::Vale,
+            pos: Vec3::Y * EARTH_RADIUS,
+            vel: Body::Earth.surface_velocity(Vec3::Y * EARTH_RADIUS),
+            body: Body::Earth,
             status: Status::Pad,
             pad_mass: report.mass,
             gear: if has_gear {
@@ -1666,7 +1666,7 @@ impl Flight {
     /// orbit. The normal first row fires, including cuts and solid charges.
     /// No subsequent position, attitude or orbital corrections are imposed.
     pub fn orbit_test(&mut self) {
-        self.orbit_test_at(Body::Vale);
+        self.orbit_test_at(Body::Earth);
     }
 
     pub fn orbit_test_at(&mut self, body: Body) {
@@ -1675,8 +1675,8 @@ impl Flight {
         }
         self.body = body;
         // Point the entry view toward the illuminated hemisphere.
-        let sun = Body::Solis.relative_position(body, self.time);
-        let angle = if body == Body::Vale {
+        let sun = Body::Sun.relative_position(body, self.time);
+        let angle = if body == Body::Earth {
             0.
         } else {
             sun.x.atan2(sun.y)
@@ -1751,7 +1751,7 @@ impl Flight {
     }
     pub fn set_autopilot(&mut self, on: bool) {
         self.hold = Hold::Inertial;
-        self.autopilot = on && matches!(self.body, Body::Vale | Body::Lune) && self.has_control();
+        self.autopilot = on && matches!(self.body, Body::Earth | Body::Moon) && self.has_control();
         if self.autopilot {
             self.wake();
         }
@@ -2011,8 +2011,8 @@ impl Flight {
             Status::Landed => true,
             Status::Flying => {
                 self.ground.on_pad()
-                    && self.body == Body::Vale
-                    && self.vel == Body::Vale.surface_velocity(self.pos)
+                    && self.body == Body::Earth
+                    && self.vel == Body::Earth.surface_velocity(self.pos)
             }
             Status::Crashed => self.ground.stationary().is_some(),
         }
@@ -2045,7 +2045,7 @@ impl Flight {
             (until, Slots::new())
         };
         self.spend(e, 0., until - self.time);
-        self.crew.advance(VALE_G / G0, until - self.time);
+        self.crew.advance(EARTH_G / G0, until - self.time);
         self.consume(pulse, until - self.time);
         self.time = until;
         self.seat_on_pad();
@@ -2300,7 +2300,7 @@ impl Flight {
                 && !self.gear.moving()
                 && force > 0.
                 && force * axis.y
-                    <= mass * (VALE_G - Body::Vale.angular_speed().powi(2) * VALE_RADIUS)
+                    <= mass * (EARTH_G - Body::Earth.angular_speed().powi(2) * EARTH_RADIUS)
             {
                 if self.rest_on_pad(target, &pulse)
                     && ((!lost && self.status == Status::Crashed) || self.open_releases() > burning)
@@ -2831,7 +2831,7 @@ mod tests {
         f.orbit_test();
         assert!(!f.grounded() && f.status == Status::Flying);
         let piece = &f.debris()[0];
-        let speed = (VALE_MU / (VALE_RADIUS + 100_000.)).sqrt();
+        let speed = (EARTH_MU / (EARTH_RADIUS + 100_000.)).sqrt();
         assert_eq!(f.vel, Vec3::X * speed);
         assert_eq!(piece.vel, f.vel);
         assert_eq!(piece.angular_momentum(), Vec3::ZERO);
@@ -2927,8 +2927,8 @@ mod tests {
             f.launch();
             f.set_throttle(0.);
             f.ground.release();
-            f.pos = Vec3::Y * (VALE_RADIUS + 65_000.);
-            f.vel = Body::Vale.surface_velocity(f.pos) + Vec3::new(horizontal, -vertical, 0.);
+            f.pos = Vec3::Y * (EARTH_RADIUS + 65_000.);
+            f.vel = Body::Earth.surface_velocity(f.pos) + Vec3::new(horizontal, -vertical, 0.);
             let mut track = [0.; 6];
             let mut peak: f64 = 0.;
             let mut peak_watts: f64 = 0.;
@@ -2993,7 +2993,7 @@ mod tests {
         let mut f = Flight::try_new(&c).unwrap();
         f.launch();
         f.ground.release();
-        f.pos = Vec3::Y * (VALE_RADIUS + 120_000.);
+        f.pos = Vec3::Y * (EARTH_RADIUS + 120_000.);
         let flow = f.layout.routing.pulse(1, 1.).flow;
         // At 90% of the limit the soak rate is 1/32 per second.
         // Radiative and conductive cooling extend the remaining 6 ms.
@@ -3110,7 +3110,7 @@ mod tests {
         let mut f = Flight::try_new(&craft).unwrap();
         f.launch();
         f.ground.release();
-        f.pos = Vec3::Y * (VALE_RADIUS + 120_000.);
+        f.pos = Vec3::Y * (EARTH_RADIUS + 120_000.);
         let mass = f.mass();
         let fuel = f.propellants(1).unwrap();
         let burned = f.thermal.advance(&f.stages, 0., &[0., 9.6e9, 0., 0.], 1.);
@@ -3147,7 +3147,7 @@ mod tests {
         let mut f = Flight::try_new(&c).unwrap();
         f.launch();
         f.ground.release();
-        f.pos = Vec3::Y * (VALE_RADIUS + 120_000.);
+        f.pos = Vec3::Y * (EARTH_RADIUS + 120_000.);
         f.vel = Vec3::X * 1800.;
         assert!(f.under_thrust() && f.has_fins());
         let burned = f
@@ -3181,7 +3181,7 @@ mod tests {
         let mut f = Flight::try_new(&c).unwrap();
         f.launch();
         f.ground.release();
-        f.pos = Vec3::Y * (VALE_RADIUS + 90_000.);
+        f.pos = Vec3::Y * (EARTH_RADIUS + 90_000.);
         f.vel = Vec3::X * 1900.;
         f.set_throttle(0.);
         f.ground.pending[4].force = Vec3::X * 1500.;
@@ -3299,11 +3299,11 @@ mod tests {
     #[test]
     fn sas_axes_follow_the_primary_and_selected_velocity_reference() {
         let mut f = reference();
-        f.body = Body::Lune;
+        f.body = Body::Moon;
         f.time = 320.;
-        let r = Vec3::Y * (LUNE_RADIUS + 100_000.);
-        f.pos = lune_pos(f.time) + r;
-        f.vel = lune_vel(f.time) + Vec3::new(3., 4., 0.);
+        let r = Vec3::Y * (MOON_RADIUS + 100_000.);
+        f.pos = moon_pos(f.time) + r;
+        f.vel = moon_vel(f.time) + Vec3::new(3., 4., 0.);
         f.reference = Reference::Orbit;
         for (positive, negative, expected) in [
             (Hold::Prograde, Hold::Retrograde, Vec3::new(0.6, 0.8, 0.)),
@@ -3317,7 +3317,7 @@ mod tests {
         // The rotating surface moves east faster than this vehicle does.
         f.reference = Reference::Surface;
         assert!(f.hold_direction(Hold::Normal).unwrap().z > 0.999);
-        let rest = lune_vel(f.time) + f.body.surface_velocity(r);
+        let rest = moon_vel(f.time) + f.body.surface_velocity(r);
         f.vel = rest;
         assert_eq!(f.hold_direction(Hold::Prograde), None);
         f.vel = rest + Vec3::Y * 120.;
@@ -3393,7 +3393,7 @@ mod tests {
         f.set_throttle(0.);
         let radius = 1_210_000.;
         f.pos = Vec3::Y * radius;
-        f.vel = Vec3::X * (VALE_MU / radius).sqrt();
+        f.vel = Vec3::X * (EARTH_MU / radius).sqrt();
         f.steer(1., 0., 0.);
         assert_eq!(f.direction(), Vec3::Y);
         assert_eq!(f.time_warp_limit().0, 1.);
@@ -3438,7 +3438,7 @@ mod tests {
         f.set_throttle(0.);
         for (body, bands) in [
             (
-                Body::Vale,
+                Body::Earth,
                 &[
                     (70_000., 1., 50.),
                     (120_000., 50., 100.),
@@ -3448,7 +3448,7 @@ mod tests {
                 ][..],
             ),
             (
-                Body::Lune,
+                Body::Moon,
                 &[
                     (5000., 1., 10.),
                     (10_000., 10., 50.),
@@ -3470,7 +3470,7 @@ mod tests {
                 f.pos = center.r + Vec3::Z * (body.radius() + altitude);
                 assert_eq!(f.time_warp_limit().0, at);
             }
-            if body == Body::Vale {
+            if body == Body::Earth {
                 f.pos = center.r + Vec3::Z * (body.radius() + ATMOSPHERE);
                 f.vel = center.v;
                 assert_eq!(f.time_warp_limit().0, 1.);
@@ -3532,8 +3532,8 @@ mod tests {
     #[test]
     fn time_warp_stops_at_descending_altitude_threshold() {
         for (body, altitude, rate, next) in [
-            (Body::Vale, 600_000., 100_000., 10_000.),
-            (Body::Lune, 5000., 10., 1.),
+            (Body::Earth, 600_000., 100_000., 10_000.),
+            (Body::Moon, 5000., 10., 1.),
         ] {
             let mut f = throttleable();
             f.launch();
@@ -3559,13 +3559,13 @@ mod tests {
             let mut f = throttleable();
             f.launch();
             f.set_throttle(0.);
-            let radius = VALE_RADIUS + altitude - 0.05;
+            let radius = EARTH_RADIUS + altitude - 0.05;
             let periapsis = Coast {
                 epoch: 0.,
-                mu: VALE_MU,
+                mu: EARTH_MU,
                 initial: State {
                     r: Vec3::Y * radius,
-                    v: Vec3::X * (VALE_MU * 1.8 / radius).sqrt(),
+                    v: Vec3::X * (EARTH_MU * 1.8 / radius).sqrt(),
                 },
             };
             // Reflect around periapsis to start on the inbound half of the orbit.
@@ -3579,7 +3579,7 @@ mod tests {
                 ..periapsis
             };
             f.coast = Some(coast);
-            assert!(coast.at(target).unwrap().r.len() - VALE_RADIUS > altitude);
+            assert!(coast.at(target).unwrap().r.len() - EARTH_RADIUS > altitude);
             assert_eq!(f.time_warp_limit().0, rate);
             f.time_warp_to(target, rate);
             assert!(f.time > 0. && f.time < periapsis_time);
@@ -3596,8 +3596,8 @@ mod tests {
         f.launch();
         f.set_throttle(0.);
         f.pos = Vec3::Y * r;
-        f.vel = axis * (VALE_MU / r).sqrt();
-        let period = TAU * (r.powi(3) / VALE_MU).sqrt();
+        f.vel = axis * (EARTH_MU / r).sqrt();
+        let period = TAU * (r.powi(3) / EARTH_MU).sqrt();
         let mut preview = Vec::new();
         let pins = f.preview_into(&mut preview);
         assert!(pins.apo.is_none() && pins.peri.is_none());
@@ -3616,11 +3616,11 @@ mod tests {
         f.set_throttle(0.);
         let a: f64 = 700_000.;
         let e = 0.0004;
-        let period = TAU * (a.powi(3) / VALE_MU).sqrt();
+        let period = TAU * (a.powi(3) / EARTH_MU).sqrt();
         let peri = Vec3::Y * (a * (1. - e));
         let apo = Vec3::Y * (-a * (1. + e));
         f.pos = peri;
-        f.vel = Vec3::new(0.8, 0., 0.6) * (VALE_MU * (1. + e) / peri.len()).sqrt();
+        f.vel = Vec3::new(0.8, 0., 0.6) * (EARTH_MU * (1. + e) / peri.len()).sqrt();
         let mut path = Vec::new();
         for step in [74., 117., 613.] {
             f.step(step);
@@ -3692,19 +3692,19 @@ mod tests {
                 entry = Some(
                     *preview
                         .iter()
-                        .find(|p| p.body == Body::Lune)
+                        .find(|p| p.body == Body::Moon)
                         .expect("predicted lunar entry"),
                 );
             }
-            if f.body == Body::Lune && !preview.is_empty() {
+            if f.body == Body::Moon && !preview.is_empty() {
                 let event = entry.unwrap();
                 assert!((f.time - event.time).abs() <= 16. / 60.);
-                assert!(((event.pos - lune_pos(event.time)).len() - LUNE_SOI).abs() < 0.001);
+                assert!(((event.pos - moon_pos(event.time)).len() - MOON_SOI).abs() < 0.001);
                 preview.clear();
             }
         }
         assert!(coast);
-        assert_eq!(f.body, Body::Lune);
+        assert_eq!(f.body, Body::Moon);
         assert_eq!(f.status, Status::Landed);
         assert!(f.altitude() < 1e-4);
         assert!(f.touchdown_speed < 2. && f.surface_velocity().len() < 1e-9);
@@ -3713,12 +3713,12 @@ mod tests {
 
         // Park for a quarter lunar rotation, then try a weak burn before
         // departure. The support follows both orbital and surface motion.
-        let local = f.pos - lune_pos(f.time);
+        let local = f.pos - moon_pos(f.time);
         let mass = f.mass();
         assert_eq!(f.time_warp_limit().0, 100_000.);
         f.step(TAU / (4. * f.body.angular_speed()));
         let expected = Vec3::new(local.y, -local.x, local.z);
-        assert!((f.pos - lune_pos(f.time) - expected).len() < 1e-6);
+        assert!((f.pos - moon_pos(f.time) - expected).len() < 1e-6);
         assert!(f.surface_velocity().len() < 1e-9 && f.altitude() < 0.0001);
         assert_eq!(f.mass(), mass);
         let rest = (f.pos, f.vel, f.angular_momentum());

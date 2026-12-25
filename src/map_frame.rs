@@ -42,9 +42,9 @@ impl Origin {
         self
     }
 
-    /// Hold the common ancestor at its current map position. A Vale arc
-    /// seen from Lune stays centered on Vale. A Lune arc seen from Vale
-    /// retains the moon's predicted motion in Vale's frame.
+    /// Hold the common ancestor at its current map position. An Earth arc
+    /// seen from Moon stays centered on Earth. A Moon arc seen from Earth
+    /// retains the moon's predicted motion in Earth's frame.
     pub fn anchor(self, primary: Body) -> Body {
         if self.rotation.is_some() || primary == self.body {
             return self.body;
@@ -104,30 +104,30 @@ mod tests {
 
     #[test]
     fn inclined_orbit_sets_the_axes_and_rate_independently_of_surface_spin() {
-        let child = Body::Rime;
+        let child = Body::Enceladus;
         let now = 14_800.;
         let time = now + child.period() * 0.25;
         let fixed = Origin::new(child, now);
         let rotating = fixed.rotating();
-        // A point three quarters of the way from Vale to Rime travels
-        // with the line between them. It should have zero apparent speed.
+        // Co-rotate with an inclined moon while its planet moves around the Sun.
+        let planet = child.parent().unwrap();
         let sample = Sample {
-            body: Body::Vale,
+            body: planet,
             time,
-            pos: child.position(time) * 0.75,
-            vel: child.velocity(time) * 0.75,
+            pos: planet.position(time) + child.orbit_offset(time) * 0.75,
+            vel: planet.velocity(time) + (child.velocity(time) - planet.velocity(time)) * 0.75,
         };
-        let parent = Body::Vale.relative_position(child, now);
-        assert!((fixed.position(sample) - parent - sample.pos).len() < 1e-6);
-        assert!((rotating.position(sample) - parent * 0.25).len() < 1e-6);
-        assert!((rotating.center_at(Body::Vale, time) - parent).len() < 1e-6);
-        assert!(rotating.velocity(sample).len() < 1e-9);
-        assert!(fixed.stationary(Body::Solis));
-        assert!(!rotating.stationary(Body::Vale));
+        let parent = planet.relative_position(child, now);
+        // Samples are published in Earth coordinates, so allow one ULP at Saturn.
+        let tolerance = planet.orbit_radius() * f64::EPSILON;
         assert!(
-            Origin::new(Body::Solis, now)
-                .rotating()
-                .stationary(Body::Solis)
+            (fixed.position(sample) - parent - child.orbit_offset(time) * 0.75).len() < tolerance
         );
+        assert!((rotating.position(sample) - parent * 0.25).len() < tolerance);
+        assert!((rotating.center_at(planet, time) - parent).len() < 1e-6);
+        assert!(rotating.velocity(sample).len() < 1e-8);
+        assert!(fixed.stationary(Body::Sun));
+        assert!(!rotating.stationary(Body::Earth));
+        assert!(Origin::new(Body::Sun, now).rotating().stationary(Body::Sun));
     }
 }

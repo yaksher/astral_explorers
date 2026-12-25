@@ -37,7 +37,7 @@ pub enum Motion {
 #[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Eva {
     pub motion: Motion,
-    /// Boot position and velocity in Vale inertial coordinates.
+    /// Boot position and velocity in Earth inertial coordinates.
     pub feet: Vec3,
     pub velocity: Vec3,
     pub facing: Vec3,
@@ -475,7 +475,7 @@ pub fn half_height() -> f64 {
 }
 
 fn site_feet(f: &Flight, position: Vec3) -> Option<Vec3> {
-    if f.body != Body::Vale {
+    if f.body != Body::Earth {
         return None;
     }
     let local = ground::site_position(position, f.time);
@@ -777,7 +777,7 @@ mod tests {
                 f.step(f.physics_warp_limit().0 / 60.);
             }
         }
-        assert_eq!(f.body, Body::Lune);
+        assert_eq!(f.body, Body::Moon);
         assert_eq!(f.status, Status::Landed);
         let mass = f.mass();
         let length = f.ladder_length(f.hatch().unwrap());

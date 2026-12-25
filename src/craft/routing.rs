@@ -1180,7 +1180,7 @@ mod tests {
             close(r.dv, isp * G0 * mass_ratio.ln());
             close(r.groups[0].dv, r.dv);
             close(r.groups[0].stage.thrust, thrust);
-            close(r.twr(), thrust / (report.mass * VALE_G));
+            close(r.twr(), thrust / (report.mass * EARTH_G));
         }
         let mut pad = launch(&c);
         let mut space = vacuum(&c);
@@ -1423,13 +1423,13 @@ mod tests {
         // on the pad. The lighter upper stage can depart sooner.
         let lower_wet = Split.spec().dry + Core.spec().dry + Core.spec().fuel + Main.spec().dry;
         let throttle =
-            lower_wet / (Main.spec().thrust_at_pressure(1.) / VALE_G + 12. * rated_flow(Main));
+            lower_wet / (Main.spec().thrust_at_pressure(1.) / EARTH_G + 12. * rated_flow(Main));
         f.set_throttle(throttle);
         assert!(f.stage());
         let wet = f.debris()[0].mass();
         f.step(5.);
         let lower = &f.debris()[0];
-        assert!(lower.pos.len() - crate::flight::VALE_RADIUS < 6.);
+        assert!(lower.pos.len() - crate::flight::EARTH_RADIUS < 6.);
         assert!(!lower.parked());
         close(lower.mass(), wet - throttle * rated_flow(Main) * 5.);
         // The upper load would keep the lower stage pinned. Fly the
@@ -1440,7 +1440,7 @@ mod tests {
         f.step(25.);
         let lower = &f.debris()[0];
         assert!(f.altitude() > 100.);
-        assert!(lower.pos.len() - crate::flight::VALE_RADIUS > 12.);
+        assert!(lower.pos.len() - crate::flight::EARTH_RADIUS > 12.);
         close(
             lower.engine_output(2),
             throttle * Main.spec().thrust_at_pressure(lower.pressure_atm()),

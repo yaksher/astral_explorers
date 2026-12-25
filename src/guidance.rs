@@ -3,8 +3,8 @@ use super::*;
 
 /// At this epoch the first launch window is about 12 minutes into the parking orbit.
 pub(super) const PHASE: f64 = 5.2;
-const PARK: f64 = VALE_RADIUS + 90_000.;
-const APOAPSIS: f64 = LUNE_ORBIT + 400_000.;
+const PARK: f64 = EARTH_RADIUS + 90_000.;
+const APOAPSIS: f64 = MOON_ORBIT + 400_000.;
 
 #[derive(Default, Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
 pub(super) struct Guidance {
@@ -30,7 +30,7 @@ impl Flight {
             Phase::Parking => "Parking orbit",
             Phase::Injection => "Transfer burn",
             Phase::Transfer => "Transfer coast",
-            Phase::Target => "Targeting Lune",
+            Phase::Target => "Targeting Moon",
             Phase::Approach => "Lunar approach",
             Phase::Descent if self.altitude() > 4000. => "Braking",
             Phase::Descent => "Final descent",
@@ -43,14 +43,14 @@ impl Flight {
         match self.guide.phase {
             Phase::Parking => (2.0..2.18).contains(&self.lunar_lead()),
             Phase::Transfer => {
-                self.body == Body::Lune || self.arc().gap(Shell::Sphere(Body::Lune)) < 20_000.
+                self.body == Body::Moon || self.arc().gap(Shell::Sphere(Body::Moon)) < 20_000.
             }
             Phase::Approach => self.altitude() < 130_000.,
             _ => true,
         }
     }
     fn lunar_lead(&self) -> f64 {
-        let moon = lune_pos(self.time);
+        let moon = moon_pos(self.time);
         moon.dot(self.pos.clockwise()).atan2(moon.dot(self.pos))
     }
 
@@ -81,8 +81,8 @@ impl Flight {
         let solid = stage.solid_vertical / mass;
         let limit = available.min(46.); // Leave headroom under the structural load limit.
         let acceleration = match self.body {
-            Body::Vale => self.departure(mass, limit),
-            Body::Lune => self.landing(),
+            Body::Earth => self.departure(mass, limit),
+            Body::Moon => self.landing(),
             _ => {
                 self.autopilot = false;
                 return;
@@ -116,8 +116,8 @@ impl Flight {
         let vr = self.vel.dot(up);
         let ve = self.vel.dot(east);
         if matches!(self.guide.phase, Parking) {
-            // At the intersection with Lune's orbital radius, true anomaly is
-            // 3.053 rad and Lune will have moved 0.985 rad. Start the finite
+            // At the intersection with Moon's orbital radius, true anomaly is
+            // 3.053 rad and Moon will have moved 0.985 rad. Start the finite
             // burn another 0.032 rad early to center it on that window.
             let lead = self.lunar_lead();
             if (2.1..2.18).contains(&lead) {
@@ -131,7 +131,7 @@ impl Flight {
             Ascent => {
                 if (r - PARK).abs() < 10.
                     && vr.abs() < 0.5
-                    && (ve - (VALE_MU / r).sqrt()).abs() < 0.5
+                    && (ve - (EARTH_MU / r).sqrt()).abs() < 0.5
                 {
                     self.guide.phase = Parking;
                     return Vec3::ZERO;
@@ -144,7 +144,7 @@ impl Flight {
             Injection => {
                 // Match specific energy at the current point and at apoapsis.
                 // Conservation of angular momentum gives v_apo = v_t * r / r_apo.
-                let target_sq = (2. * VALE_MU * (1. / r - 1. / APOAPSIS) - vr * vr)
+                let target_sq = (2. * EARTH_MU * (1. / r - 1. / APOAPSIS) - vr * vr)
                     / (1. - (r / APOAPSIS).powi(2));
                 let delta_v = target_sq.max(0.).sqrt() - ve;
                 if delta_v < 0.04 {
@@ -193,11 +193,11 @@ impl Flight {
         }
         self.guide.phase = Descent;
         let braking = if h > 4000. { 8. } else { 0.9 };
-        let radial = LUNE_MU / (r * r)
+        let radial = MOON_MU / (r * r)
             - lateral.dot(lateral) / r
             - braking * vr / speed
             - 0.45 * (speed + vr);
-        let surface = Body::Lune.surface_velocity(local.r);
+        let surface = Body::Moon.surface_velocity(local.r);
         let correction = (surface - lateral) * 0.5 + (surface + lateral) * (vr / r);
         up * radial.max(0.) + correction
     }
@@ -209,8 +209,8 @@ fn ascent(r: f64, vr: f64, ve: f64, air_radial: f64, air_forward: f64, limit: f6
     const BRAKE: f64 = 5.;
     const TAPER: f64 = 20_000.;
     const CLIMB: f64 = 715.;
-    let h = (r - VALE_RADIUS).max(0.);
-    let g = VALE_MU / (r * r);
+    let h = (r - EARTH_RADIUS).max(0.);
+    let g = EARTH_MU / (r * r);
     let d = PARK - r;
     let brake = BRAKE * (d / TAPER).clamp(0., 1.).sqrt();
     let speed_sq = if d > TAPER {
@@ -232,7 +232,7 @@ fn ascent(r: f64, vr: f64, ve: f64, air_radial: f64, air_forward: f64, limit: f6
     // solve g - v²/r = brake and differentiate to get the required thrust.
     let (speed, feed_forward) = if d > TAPER {
         let edge = PARK - TAPER;
-        (((VALE_MU / edge - BRAKE * edge).sqrt() * edge / r), 0.)
+        (((EARTH_MU / edge - BRAKE * edge).sqrt() * edge / r), 0.)
     } else {
         let speed = ((g - brake) * r).sqrt();
         let gradient = (r * brake / (2. * d.max(0.01)) - g - brake) / (2. * speed);

@@ -56,7 +56,7 @@ fn tracking_controls_advance_a_hidden_orbiter_and_save_before_piloting() {
     fs::create_dir(&dir).unwrap();
     let mut game = start(&dir);
     game.editor.load_jets();
-    game.start_flight(Departure::Orbit(Body::Vale));
+    game.start_flight(Departure::Orbit(Body::Earth));
     game.mission().set_menu(true);
     click(&mut game, "RETURN TO SPACE CENTER");
     click(&mut game, "Tracking Station");
@@ -132,9 +132,9 @@ fn persistent_world_cold_restart_reverts_resume_deletion_and_reset() {
     assert_eq!(g.world.parked.as_ref().unwrap().run().sim.sample(), sample);
     click(&mut g, "VAB");
     click(&mut g, "Jets");
-    g.start_flight(Departure::Orbit(Body::Azure));
+    g.start_flight(Departure::Orbit(Body::Titan));
     assert_eq!(g.mission().run.sim.ships().count(), 2);
-    assert_eq!(g.mission().run.sim.body, Body::Azure);
+    assert_eq!(g.mission().run.sim.body, Body::Titan);
     g.mission().set_menu(true);
     click(&mut g, "REVERT TO LAUNCH");
     assert_eq!(g.mission().run.sim.ships().count(), 2);
@@ -144,7 +144,7 @@ fn persistent_world_cold_restart_reverts_resume_deletion_and_reset() {
     assert!(matches!(g.screen, Screen::Bay));
     assert_eq!(g.world.parked.as_ref().unwrap().run().sim.sample(), sample);
 
-    g.start_flight(Departure::Orbit(Body::Azure));
+    g.start_flight(Departure::Orbit(Body::Titan));
     g.mission().set_menu(true);
     click(&mut g, "RETURN TO SPACE CENTER");
     drop(g);
@@ -156,7 +156,7 @@ fn persistent_world_cold_restart_reverts_resume_deletion_and_reset() {
     click(&mut g, "Tracking Station");
     click(&mut g, "Kestrel");
     click(&mut g, "Pilot");
-    assert_eq!(g.mission().run.sim.body, Body::Vale);
+    assert_eq!(g.mission().run.sim.body, Body::Earth);
     assert_eq!(g.mission().run.sim.ships().count(), 2);
     g.mission().set_menu(true);
     click(&mut g, "RETURN TO SPACE CENTER");
@@ -319,12 +319,12 @@ fn t09_world_slots_are_standalone_snapshots_and_recover_a_torn_generation() {
     live.command(Command::Stage);
     live.command(Command::Suspend(true));
     let mut terrain = Terrain::default();
-    terrain.excavate(Body::Lune, Vec3::X, 16., 2.).unwrap();
+    terrain.excavate(Body::Moon, Vec3::X, 16., 2.).unwrap();
     live.command(Command::Terrain(terrain));
     live.edit(Edit::Launch {
         name: "Scout".into(),
         craft: Box::new(Craft::default()),
-        orbit: Some(Body::Azure),
+        orbit: Some(Body::Titan),
         boarding: false,
     })
     .unwrap();
@@ -403,12 +403,9 @@ fn profile_world_restore() {
         let dir = std::env::temp_dir().join(format!("astral-fleet-{}", std::process::id()));
         fs::create_dir(&dir).unwrap();
         let pod = Craft::decode("KSP7 0 Aa").unwrap();
-        let mut s = Session::new(pod.clone(), Start::Orbit(Body::Vale)).unwrap();
+        let mut s = Session::new(pod.clone(), Start::Orbit(Body::Earth)).unwrap();
         s.command(Command::Suspend(true));
-        let worlds: Vec<_> = Body::ALL
-            .into_iter()
-            .filter(|b| *b != Body::Solis)
-            .collect();
+        let worlds: Vec<_> = Body::ALL.into_iter().filter(|b| *b != Body::Sun).collect();
         for i in 1..3000 {
             s.edit(Edit::Launch {
                 name: format!("Craft {i}"),

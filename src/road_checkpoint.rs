@@ -7,7 +7,7 @@ use crate::{
     craft::structure::BracketHistory,
     epoch::Epoch,
     flight::{
-        Body, Deflection, OrbitalState, VALE_RADIUS, Vec3,
+        Body, Deflection, EARTH_RADIUS, OrbitalState, Vec3,
         mechanism::{
             FrameKey, MotionError,
             MotionError::*,
@@ -45,13 +45,13 @@ impl Road {
         if self.partner.is_some() && self.lane != 0. {
             return Err(WrongScene);
         }
-        let primary = Body::Vale;
+        let primary = Body::Earth;
         let epoch = Epoch::ZERO
             .at_tick(self.control_tick, 60)
             .ok_or(InvalidState)?;
         let position = primary
             .rotation()
-            .carry(Vec3::Y * (VALE_RADIUS + DECK_HEIGHT), self.time);
+            .carry(Vec3::Y * (EARTH_RADIUS + DECK_HEIGHT), self.time);
         Ok(OrbitalState {
             primary,
             epoch,

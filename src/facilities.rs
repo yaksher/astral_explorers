@@ -18,7 +18,7 @@ pub const LINTEL: Block = Block([0., 36.8, 18.3], [27., 0.95, 1.8]);
 pub const ANNEX_X: f32 = 27.;
 pub const ANNEX_SIZE: Point = [12., 12., 25.];
 
-/// A 480 m survey strip follows the unedited Vale apron, not a second collision floor.
+/// A 480 m survey strip follows the unedited Earth apron, not a second collision floor.
 pub const RUNWAY_HALF_LENGTH: f32 = 240.;
 pub const RUNWAY_HALF_WIDTH: f32 = 12.;
 pub const RUNWAY_Z: f32 = 65.;

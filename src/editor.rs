@@ -1103,7 +1103,7 @@ impl Editor {
             self.open_orbits();
             None
         } else if enabled && (orbit || g.hit(b'I')) {
-            Some(Destination::Flight(Departure::Orbit(Body::Vale)))
+            Some(Destination::Flight(Departure::Orbit(Body::Earth)))
         } else if can_depart && (g.clicked(launch) || g.hit(13)) {
             Some(Destination::Flight(if self.is_hangar() {
                 Departure::Runway

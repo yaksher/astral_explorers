@@ -281,7 +281,7 @@ fn t09_reject_a_bad_frame_without_publishing_a_partial_restore() {
     use crate::encounter::Piece;
     let key = FrameKey { id: 3, revision: 5 };
     let frame = OrbitalState {
-        primary: Body::Lune,
+        primary: Body::Moon,
         epoch: Epoch::new(1_000_000_000_000, 999_999_900).unwrap(),
         position: Vec3::new(-0., 700_000., -2.),
         velocity: Vec3::X * 7500.,

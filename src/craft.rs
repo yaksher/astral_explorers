@@ -26,7 +26,7 @@ pub use transform::{Mount, Pose};
 pub use weld::WeldSite;
 pub use wing::Wing;
 pub const MAX_STAGES: usize = 32;
-use crate::flight::{G0, Stage, VALE_G};
+use crate::flight::{EARTH_G, G0, Stage};
 pub use assembly::{Placement, PlacementError, Source};
 use std::f32::consts::TAU;
 

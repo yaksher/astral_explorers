@@ -884,7 +884,7 @@ mod tests {
             end.coast = Some(Coast {
                 epoch: 0.,
                 initial: f.arc().local,
-                mu: VALE_MU,
+                mu: EARTH_MU,
             });
             end.attitude
                 .integrate(Vec3::ZERO, f.collider(0).props.inertia, CONTROL_DT);
@@ -1065,7 +1065,7 @@ mod tests {
         let reach = |x: f64| h * x + r * (1. - x * x).sqrt();
         // Cancel the leading differential gravity at the midpoint
         // so the 0 depth case is a tangent, not a nanometre strike.
-        let gradient = VALE_MU / f.pos.len().powi(3);
+        let gradient = EARTH_MU / f.pos.len().powi(3);
         for depth in [
             0.0001, 0.00001, 0.000001, 0.0000001, 0., -0.0000001, -0.000001,
         ] {

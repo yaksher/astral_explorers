@@ -302,11 +302,11 @@ impl Flight {
                 );
             }
         }
-        if ship.body == Body::Vale {
+        if ship.body == Body::Earth {
             let deck = ground::site_world(Vec3::ZERO, self.time);
             let center = deck - ship.pos;
-            let vel = Body::Vale.surface_velocity(deck) - ship.vel;
-            let rotation = Body::Vale.rotation();
+            let vel = Body::Earth.surface_velocity(deck) - ship.vel;
+            let rotation = Body::Earth.rotation();
             let spin = rotation.spin();
             // In deck axes the emitter's center moves by at most the
             // relative translation plus rotation of its initial arm.
@@ -477,7 +477,7 @@ mod tests {
     #[test]
     fn t06_beam_terrain_opens_after_excavation() {
         // Put two vehicles in separate pits. A third cut connects them.
-        let body = Body::Lune;
+        let body = Body::Moon;
         let time = 5200.;
         let primary = body.center(time);
         let rotation = body.rotation();
@@ -548,10 +548,10 @@ mod tests {
         // truncate the light even though the two shapes move together.
         let mut f = Flight::try_new(&Craft::decode("KSP7 0 Pa").unwrap()).unwrap();
         f.launch();
-        let up = (Vec3::Y * Body::Vale.radius() + Vec3::Z * 180.).normalized();
+        let up = (Vec3::Y * Body::Earth.radius() + Vec3::Z * 180.).normalized();
         let speed = 120.;
         let height = 20. - 0.625 + 0.5 * CONTROL_DT * speed;
-        f.pos = up * (Body::Vale.radius() + height);
+        f.pos = up * (Body::Earth.radius() + height);
         f.vel = up * (-speed);
         let mut b = f.clone();
         b.pos = f.pos - up * 20.;
@@ -587,7 +587,7 @@ mod tests {
         let mut f = Flight::try_new(&Craft::decode("KSP7 0 Pa").unwrap()).unwrap();
         f.launch();
         let mut receiver = f.clone();
-        let rotation = Body::Vale.rotation();
+        let rotation = Body::Earth.rotation();
         for time in [0., 5200.] {
             let ray = Ray {
                 offset: Vec3::ZERO,
@@ -598,7 +598,7 @@ mod tests {
                 let set = |s: &mut Flight, x| {
                     s.time = time;
                     s.pos = site_world(Vec3::new(x, y, -56.), time);
-                    s.vel = Body::Vale.surface_velocity(s.pos);
+                    s.vel = Body::Earth.surface_velocity(s.pos);
                     s.attitude.basis.right = ray.axis;
                     s.attitude.basis.nose = rotation.carry(Vec3::Y, time);
                 };
@@ -637,13 +637,13 @@ mod tests {
         let probe = receiver.pos + v.basis.world(v.hull.member(0).1 - v.props.center);
         f.ground.release();
         f.pos = probe - ray.offset - ray.axis * 18.;
-        f.vel = Body::Vale.surface_velocity(f.pos);
+        f.vel = Body::Earth.surface_velocity(f.pos);
         f.companions.push(receiver);
         let mut waiting = f.clone();
         waiting.step(CONTROL_DT);
         assert_eq!(waiting.companions[0].status, Status::Pad);
         assert_eq!(waiting.companions[0].part_heat(0).unwrap().kelvin, 288.);
-        let at = Body::Vale.rotation().carry(probe, CONTROL_DT);
+        let at = Body::Earth.rotation().carry(probe, CONTROL_DT);
         let hit = waiting.beams().next().unwrap().end;
         assert!(((hit - at).len() - 0.625).abs() < 0.002);
         let target = &mut f.companions[0];

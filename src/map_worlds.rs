@@ -129,7 +129,7 @@ impl Chart {
                 .chain(Body::ORBIT_ORDER.into_iter().map(Focus::Body));
             let current = match self.focus {
                 Focus::Path => Focus::Craft,
-                Focus::System => Focus::Body(Body::Solis),
+                Focus::System => Focus::Body(Body::Sun),
                 focus => focus,
             };
             let mut previous = targets.clone().next_back().unwrap();
@@ -195,14 +195,17 @@ impl Chart {
             .children()
             .last()
             .copied()
-            .filter(|_| body != Body::Solis);
+            .filter(|_| body != Body::Sun);
         let r = rect(14., 107., 185., if outer.is_some() { 155. } else { 119. });
         g.rounded(r, 5., DARK);
         let (x, right) = (r.x + 12., r.right() - 12.);
         let kind = match body.parent() {
             None => "Star",
-            Some(Body::Solis) if !body.is_solid() => "Gas giant",
-            Some(Body::Solis) => "Planet",
+            Some(Body::Sun) if matches!(body, Body::Ceres | Body::Pluto) => "Dwarf planet",
+            Some(Body::Sun) if body == Body::Vesta => "Asteroid",
+            Some(Body::Sun) if matches!(body, Body::Uranus | Body::Neptune) => "Ice giant",
+            Some(Body::Sun) if !body.is_solid() => "Gas giant",
+            Some(Body::Sun) => "Planet",
             _ => "Moon",
         };
         g.txt(
@@ -269,7 +272,7 @@ impl Chart {
 
     pub(super) fn world_selector(&mut self, g: &mut Canvas, primary: Body) {
         let current = match self.focus {
-            Focus::System => Body::Solis,
+            Focus::System => Body::Sun,
             Focus::Body(body) => body,
             _ => primary,
         };
@@ -331,7 +334,7 @@ mod tests {
         worlds.orbits(&mut canvas, &map, 0.);
         assert!(canvas.f.vertices.len() > 500);
         worlds.markers(&mut canvas, &map, AREA, &mut Tags::default(), None, f.body);
-        for &planet in Body::Solis.children() {
+        for &planet in Body::Sun.children() {
             let p = map.project(frame.center(planet)).unwrap();
             assert!(AREA.has(p.0, p.1));
             assert_eq!(map.pick_body(p, frame), Some(planet));
@@ -352,7 +355,7 @@ mod tests {
             camera.magnify(planet.radius() / outer.orbit_radius());
             let close = camera.view(AREA, focus, local, &f, &[], false);
             for &moon in planet.children() {
-                assert!(!map.resolved(moon) && close.resolved(moon));
+                assert!(!map.resolved(moon) && close.resolved(moon), "{moon:?}");
                 let p = close.project(local.center(moon)).unwrap();
                 assert!(AREA.has(p.0, p.1));
                 assert_eq!(close.pick_body(p, local), Some(moon));
@@ -368,7 +371,7 @@ mod tests {
         for body in Body::ORBIT_ORDER {
             let mut output = Frame::default();
             let mut input = test_input();
-            if body == Body::Solis {
+            if body == Body::Sun {
                 input.pressed = true;
                 input.mx = input.width - 100.;
                 input.my = 74.;
@@ -431,13 +434,13 @@ mod tests {
         draw(&mut chart, click(test_input().width - 218., 72.));
         assert!(chart.focus == Focus::System);
         let scene = draw(&mut chart, settled.clone());
-        // Vale's coordinates are in the same camera space sent to Metal.
+        // Earth's coordinates are in the same camera space sent to Metal.
         let x = scene[16] + scene[18] * scene[8] / scene[10];
         let y = scene[17] - scene[18] * scene[9] / scene[10];
         let mut twice = click(x, y);
         twice.hits[crate::platform::DOUBLE_CLICK] = 1;
         draw(&mut chart, twice);
-        assert!(chart.focus == Focus::Body(Body::Vale));
+        assert!(chart.focus == Focus::Body(Body::Earth));
         assert!(chart.selected_node().is_none());
         let mut reset = test_input();
         reset.hits[b'`' as usize] = 1;
@@ -460,7 +463,7 @@ mod tests {
                 ..Default::default()
             });
             chart.refresh(&f);
-            chart.focus_body(Body::Lune);
+            chart.focus_body(Body::Moon);
             let selected = chart.selected_node().unwrap();
             let mut frame = Frame::default();
             let mut input = test_input();
@@ -478,13 +481,13 @@ mod tests {
                 chart.draw(&mut g, &f, false);
                 assert!(g.f.texts[..g.text_count].iter().any(|t| t.text == label));
                 assert_eq!(chart.rotate_parent, rotating);
-                assert!(chart.focus == Focus::Body(Body::Lune));
+                assert!(chart.focus == Focus::Body(Body::Moon));
                 assert_eq!(chart.selected_node(), Some(selected));
                 let end = chart.coast.data.samples.last().unwrap();
-                let fixed = end.pos - lune_pos(f.time);
+                let fixed = end.pos - moon_pos(f.time);
                 let displayed = *chart.coast.points.last().unwrap();
                 assert_eq!((displayed - fixed).len() > 1., rotating);
-                assert!(((displayed + lune_pos(f.time)).len() - end.local_radius()).abs() < 1e-5);
+                assert!(((displayed + moon_pos(f.time)).len() - end.local_radius()).abs() < 1e-5);
             }
         }
     }
@@ -521,7 +524,7 @@ mod tests {
         tab(&mut restored, false);
         assert!(restored.focus == Focus::Node(1));
         tab(&mut restored, false);
-        assert!(restored.focus == Focus::Body(Body::Solis));
+        assert!(restored.focus == Focus::Body(Body::Sun));
         tab(&mut restored, true);
         assert!(restored.focus == Focus::Node(1));
         assert_eq!(restored.target(), cue);

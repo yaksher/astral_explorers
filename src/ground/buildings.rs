@@ -151,9 +151,9 @@ pub(super) fn nearby(body: Body, p: Vec3, time: f64, radius: f64) -> bool {
 }
 
 fn local_position(body: Body, p: Vec3, time: f64, radius: f64) -> Option<Vec3> {
-    if body != Body::Vale
+    if body != Body::Earth
         || p.z.abs() > 90. + radius
-        || (p.len() - VALE_RADIUS).abs() > 55. + radius
+        || (p.len() - EARTH_RADIUS).abs() > 55. + radius
     {
         return None;
     }
@@ -163,13 +163,13 @@ fn local_position(body: Body, p: Vec3, time: f64, radius: f64) -> Option<Vec3> {
 }
 
 /// Collision geometry within a sphere about an inertial query point.
-/// Pieces are in Vale's fixed axes with the deck center as their origin.
+/// Pieces are in Earth's fixed axes with the deck center as their origin.
 pub(in crate::flight) fn site_solids(
     pos: Vec3,
     time: f64,
     radius: f64,
 ) -> impl Iterator<Item = Piece> {
-    local_position(Body::Vale, pos, time, radius)
+    local_position(Body::Earth, pos, time, radius)
         .into_iter()
         .flat_map(move |p| SITE.near(p, radius))
         .map(|(i, _)| crate::facilities::solids()[i])
@@ -188,7 +188,7 @@ pub(in crate::flight) fn site_blocks(origin: Vec3, n: Vec3, length: f64) -> bool
 }
 
 fn fixed_basis(basis: Basis, time: f64) -> Basis {
-    let rotation = Body::Vale.rotation();
+    let rotation = Body::Earth.rotation();
     Basis {
         right: rotation.carry(basis.right, -time),
         nose: rotation.carry(basis.nose, -time),
@@ -330,7 +330,7 @@ impl Sweep<'_> {
         let dt = end.time - start.time;
         // A vacuum arc must cross the atmospheric boundary and be
         // resampled before it can reach any part of the spaceport.
-        if start.body != Body::Vale || dt <= 0. || !start.in_air() {
+        if start.body != Body::Earth || dt <= 0. || !start.in_air() {
             return Ok(None);
         }
         let relative = |arc: Arc| arc.local.v - arc.body.surface_velocity(arc.local.r);

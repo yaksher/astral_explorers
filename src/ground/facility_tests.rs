@@ -3,7 +3,7 @@ use super::*;
 // Measure against the pad's rotating tangent plane, independently of the
 // contact query. A radial altimeter includes curvature off the pad axis.
 fn at_pad(f: &Flight) -> Vec3 {
-    f.body.rotation().carry(f.pos, -f.time) - Vec3::Y * VALE_RADIUS
+    f.body.rotation().carry(f.pos, -f.time) - Vec3::Y * EARTH_RADIUS
 }
 
 #[test]
@@ -14,7 +14,7 @@ fn t07_lander_sleeps_on_the_vab_roof_and_lifts_off_again() {
     f.ground.release();
     let roof = Vec3::new(-85., 45.125, -56.);
     let standing = roof + Vec3::Y * f.center_altitude();
-    f.pos = Vec3::Y * VALE_RADIUS + standing + Vec3::Y * 0.05;
+    f.pos = Vec3::Y * EARTH_RADIUS + standing + Vec3::Y * 0.05;
     f.vel = f.body.surface_velocity(f.pos) - Vec3::Y * 0.2;
     // The building stays at deck level even if the bed below is excavated.
     f.excavate_below(64., 16.).unwrap();
@@ -160,7 +160,7 @@ fn fly_past_vab(z: f64) -> Flight {
     f.launch();
     f.set_throttle(0.);
     f.ground.release();
-    f.pos = Vec3::new(-53., VALE_RADIUS + 26., z);
+    f.pos = Vec3::new(-53., EARTH_RADIUS + 26., z);
     f.vel = f.body.surface_velocity(f.pos) - Vec3::X * 260.;
     f.step(0.3);
     f
@@ -193,7 +193,7 @@ fn t07_debris_strikes_the_tank_and_the_launch_tower() {
     for (x, y) in [(22., 5.), (-11., 14.)] {
         let mut f = Flight::try_new(&Craft::decode("KSP7 0 Aa").unwrap()).unwrap();
         let mut piece = Debris::unfired(&f, f.attitude.basis);
-        piece.pos = Vec3::new(x, VALE_RADIUS + y, 0.);
+        piece.pos = Vec3::new(x, EARTH_RADIUS + y, 0.);
         piece.vel = piece.body.surface_velocity(piece.pos) - Vec3::Z * 120.;
         f.debris.push(piece);
         f.step(0.12);
@@ -227,7 +227,7 @@ fn t07_impulse_at_existing_tank_contact_does_not_cross_the_wall() {
     f.set_throttle(0.);
     f.ground.release();
     let width = f64::from(f.display_group().instances[0].part.spec().width);
-    f.pos = Vec3::new(22., VALE_RADIUS + 5., -7. + 0.5 * width);
+    f.pos = Vec3::new(22., EARTH_RADIUS + 5., -7. + 0.5 * width);
     f.vel = f.body.surface_velocity(f.pos) - Vec3::Z * 1600.;
     let (hull, center) = f.geometry(f.airframe.properties(&f.stages));
     assert!(
@@ -293,7 +293,7 @@ fn facility_bounds_cover_every_piece_at_all_longitudes() {
             let corner = center + Vec3::new(half.x * sign(1), half.y * sign(2), half.z * sign(4));
             for t in [0., 2300., 11000.] {
                 assert!(
-                    buildings::nearby(Body::Vale, site_world(corner, t), t, 0.),
+                    buildings::nearby(Body::Earth, site_world(corner, t), t, 0.),
                     "{corner:?}"
                 );
             }

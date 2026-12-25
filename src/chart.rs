@@ -32,7 +32,7 @@ mod station_map;
 use crate::{draw::*, mission::MapAction};
 use astral_explorers::flight::{Body, Flight, Maneuver, Sample, Status, Vec3};
 #[cfg(test)]
-use astral_explorers::flight::{LUNE_ORBIT, LUNE_RADIUS, LUNE_SOI, VALE_RADIUS, lune_pos};
+use astral_explorers::flight::{EARTH_RADIUS, MOON_ORBIT, MOON_RADIUS, MOON_SOI, moon_pos};
 use map_camera::MapCamera;
 use map_frame::Origin;
 use map_track::{Path, Track};
@@ -419,7 +419,7 @@ impl Chart {
     ) -> (Option<(Sample, Path)>, Option<map_track::PreparedPick>) {
         map.submit(g, frame, f);
         if map.overview() {
-            if map.draw_overview(g, frame.center(Body::Solis)) {
+            if map.draw_overview(g, frame.center(Body::Sun)) {
                 self.focus_system();
             }
             return (None, None);
@@ -678,7 +678,7 @@ impl Reference {
     fn new(f: &Flight, focus: Focus) -> Self {
         let body = match focus {
             Focus::Body(body) => body,
-            Focus::System => Body::Solis,
+            Focus::System => Body::Sun,
             _ => f.body,
         };
         Self {

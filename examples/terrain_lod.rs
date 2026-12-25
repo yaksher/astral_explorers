@@ -23,8 +23,8 @@ fn main() {
         let mut landscape = Landscape::default();
         let base = Terrain::default();
         let mut changed = base.clone();
-        let cut = Vec3::new(19., Body::Vale.radius(), -150.).normalized();
-        changed.excavate(Body::Vale, cut, 32., 0.5).unwrap();
+        let cut = Vec3::new(19., Body::Earth.radius(), -150.).normalized();
+        changed.excavate(Body::Earth, cut, 32., 0.5).unwrap();
         let mut cpu = Vec::new();
         let mut checksum = std::collections::hash_map::DefaultHasher::new();
         let mut count = 0;
@@ -32,9 +32,9 @@ fn main() {
         for i in 0..WARM + SAMPLES {
             let j = if case == "paused" { 0. } else { i as f64 };
             let body = if case == "orbit" {
-                Body::Lune
+                Body::Moon
             } else {
-                Body::Vale
+                Body::Earth
             };
             let (eye, direction) = match case {
                 "orbit" | "map" => (

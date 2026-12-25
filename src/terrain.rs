@@ -14,7 +14,7 @@ pub struct Surface {
     pub height: f64,
     /// Signed bed elevation for oceans or the primary palette coordinate.
     pub material: f64,
-    /// Vale's continuous [biome] coordinate or a second palette coordinate.
+    /// Earth's continuous [biome] coordinate or a second palette coordinate.
     pub biome: f64,
 }
 
@@ -68,13 +68,13 @@ impl Terrain {
     }
 
     pub(crate) fn fixed_levels(&self, body: Body, fixed: Vec3) -> Levels {
-        if body == Body::Vale && self.flat_apron(fixed, 0.) {
+        if body == Body::Earth && self.flat_apron(fixed, 0.) {
             return Levels {
                 height: 0.,
                 floor: 0.,
             };
         }
-        if body == Body::Vale && self.revision() == 0 {
+        if body == Body::Earth && self.revision() == 0 {
             return vale::levels(fixed);
         }
         let s = self.point(body, fixed);
@@ -91,7 +91,7 @@ impl Terrain {
     pub(crate) fn flat_apron(&self, fixed: Vec3, guard: f64) -> bool {
         let d = fixed - Vec3::Y;
         guard < APRON
-            && d.dot(d) < ((APRON - guard) / Body::Vale.radius()).powi(2)
+            && d.dot(d) < ((APRON - guard) / Body::Earth.radius()).powi(2)
             && !self.apron_edited()
     }
 
@@ -112,7 +112,7 @@ impl Terrain {
     pub(crate) fn normal(&self, body: Body, up: Vec3, ground: Vec3, time: f64) -> Vec3 {
         // Leave two metres for the projected one-metre stencil.
         // Keep the final normalization of the zero-slope case.
-        if body == Body::Vale && self.flat_apron(body.rotation().carry(up, -time), 2.) {
+        if body == Body::Earth && self.flat_apron(body.rotation().carry(up, -time), 2.) {
             return up.normalized();
         }
         let east = if up.z.abs() < 0.9 {
@@ -122,7 +122,7 @@ impl Terrain {
         }
         .normalized();
         let north = up.cross(east);
-        if body == Body::Vale && self.revision() == 0 {
+        if body == Body::Earth && self.revision() == 0 {
             return vale::normal(up, ground, time, east, north);
         }
         let sample = |p: Vec3| self.surface(body, p.normalized(), time).floor(body);
@@ -159,7 +159,7 @@ fn point(body: Body, unit: Vec3) -> Surface {
         {
             return entry.surface;
         }
-        let surface = if matches!(body.style(), TerrainStyle::Lune) {
+        let surface = if matches!(body.style(), TerrainStyle::Moon) {
             lune::<true>(unit * body.radius(), unit, 0.)
         } else {
             sample(body, unit, 0.)
@@ -176,8 +176,8 @@ fn point(body: Body, unit: Vec3) -> Surface {
 pub fn sample(body: Body, unit: Vec3, spacing: f64) -> Surface {
     let p = unit * body.radius();
     match body.style() {
-        TerrainStyle::Vale => vale::sample(p, spacing),
-        TerrainStyle::Lune => lune::<false>(p, unit, spacing),
+        TerrainStyle::Earth => vale::sample(p, spacing),
+        TerrainStyle::Moon => lune::<false>(p, unit, spacing),
         _ => worlds::sample(body, unit, spacing),
     }
 }
@@ -212,11 +212,11 @@ fn noise(p: Vec3, scale: f64, seed: u32) -> f64 {
     (layer(z) * (1. - w) + layer(z + 1) * w) * (2. / u32::MAX as f64) - 1.
 }
 
-/// Vale's climate at a unit direction in the rotating frame. The six
+/// Earth's climate at a unit direction in the rotating frame. The six
 /// colors run from desert through savanna, plains, forest and tundra to
 /// glacier at intervals of 0.2. Coast and elevation are independent.
 pub fn biome(unit: Vec3) -> f64 {
-    climate(unit * Body::Vale.radius())
+    climate(unit * Body::Earth.radius())
 }
 
 fn climate(p: Vec3) -> f64 {
@@ -224,7 +224,7 @@ fn climate(p: Vec3) -> f64 {
 }
 
 fn climate_bands(p: Vec3, local: f64, rain_noise: f64) -> f64 {
-    let latitude = p.z.abs() / Body::Vale.radius();
+    let latitude = p.z.abs() / Body::Earth.radius();
     // A dry belt in each subtropical zone, broken up by regional rainfall.
     let dry = 1. - smooth(0., 0.37, (latitude - 0.39).abs());
     let rain = rain_noise + 0.34 * local + 0.14 - 0.26 * dry;
@@ -237,7 +237,7 @@ fn climate_bands(p: Vec3, local: f64, rain_noise: f64) -> f64 {
 /// Local tree cover from clearing (0) to dense grove (1). Sample only
 /// at tree candidates so these small patches never alias in distant meshes.
 pub fn grove(unit: Vec3) -> f64 {
-    let p = unit * Body::Vale.radius();
+    let p = unit * Body::Earth.radius();
     smooth(-0.05, 0.52, noise(p, 84., 21) + 0.52 * noise(p, 31., 137))
 }
 
@@ -279,8 +279,8 @@ fn corner(p: Vec3, scale: f64, seed: u32, reach: f64, n: f64) -> f64 {
 /// the planet-wide slope on a horizontal slide forces nanosecond
 /// steps as clearance goes to zero. Neither height nor normals change.
 pub(crate) fn vale_bounds(fixed: Vec3, reach: f64) -> (f64, f64) {
-    let p = fixed * Body::Vale.radius();
-    let site = (p - Vec3::Y * Body::Vale.radius()).len();
+    let p = fixed * Body::Earth.radius();
+    let site = (p - Vec3::Y * Body::Earth.radius()).len();
     let (coast, values, ridge) = vale::relief(p);
     let plain = 0.42 - site / 68000.;
     // The two coast branches differ at a rate below 0.00011/m.
@@ -336,7 +336,7 @@ pub(crate) fn smooth_stencil(mid: Vec3, travel: f64, floor: Option<f64>) -> bool
     let reach = 1.02 * travel + margin;
     let east = mid.clockwise().normalized();
     let north = mid.cross(east);
-    let p = mid * (Body::Vale.radius() + height);
+    let p = mid * (Body::Earth.radius() + height);
     [p, p + east, p - east, p + north, p - north]
         .into_iter()
         .all(|point| vale_bounds(point.normalized(), reach).0 == 0.)
@@ -524,13 +524,13 @@ mod tests {
                 assert_eq!(sample(body, p, 0.).height, sample(body, p, 1.).height);
             }
         }
-        let near = (Vec3::Y * Body::Vale.radius() + Vec3::X * 250.).normalized();
-        assert_eq!(height(Body::Vale, near, 0.), 0.);
+        let near = (Vec3::Y * Body::Earth.radius() + Vec3::X * 250.).normalized();
+        assert_eq!(height(Body::Earth, near, 0.), 0.);
     }
 
     #[test]
     fn lunar_stencils_match_independent_samples_across_cell_faces() {
-        let body = Body::Lune;
+        let body = Body::Moon;
         // Approach from either side of a lattice plane, just inside
         // and outside the reuse radius of each band.
         for scale in [155., 675., 3150., 14000., 59000.] {
@@ -598,7 +598,7 @@ mod tests {
             } else {
                 assert_eq!(wet, 0);
             }
-            if body == Body::Rime {
+            if body == Body::Enceladus {
                 assert!(flats > 200);
             }
         }
@@ -606,7 +606,7 @@ mod tests {
 
     #[test]
     fn t07_rotating_apron_matches_the_full_field_and_respects_nearby_cuts() {
-        let b = Body::Vale;
+        let b = Body::Earth;
         let at = |metres| (Vec3::Y * b.radius() + Vec3::X * metres).normalized();
         let clean = Terrain::default();
         // A cut on the far side disables the shortcut without touching
@@ -661,7 +661,7 @@ mod tests {
                 let (x, y) = (i as f64 * 2.39996323).sin_cos();
                 let r = (1. - z * z).sqrt();
                 let up = Vec3::new(x * r, y * r, z);
-                let surface = sample(Body::Vale, up, 0.);
+                let surface = sample(Body::Earth, up, 0.);
                 let b = biome(up);
                 assert!((0. ..=1.).contains(&b));
                 assert_eq!(b, surface.biome);
@@ -675,14 +675,14 @@ mod tests {
 
     #[test]
     fn launch_plain_has_clearings_and_groves_at_all_mesh_levels() {
-        let ground = Vec3::Y * Body::Vale.radius();
+        let ground = Vec3::Y * Body::Earth.radius();
         let mut clear = 0;
         let mut trees = 0;
         for i in -16..=16 {
             for j in -16..=16 {
                 let up = (ground + Vec3::new(i as f64 * 12., 0., j as f64 * 12.)).normalized();
                 assert!((0.38..0.42).contains(&biome(up)));
-                assert_eq!(sample(Body::Vale, up, 15000.).biome, biome(up));
+                assert_eq!(sample(Body::Earth, up, 15000.).biome, biome(up));
                 clear += usize::from(grove(up) < 0.1);
                 trees += usize::from(grove(up) > 0.9);
             }
@@ -702,11 +702,11 @@ mod tests {
                 let (x, y) = (i as f64 * 2.39996323).sin_cos();
                 let r = (1. - z * z).sqrt();
                 let up = Vec3::new(x * r, y * r, z);
-                let vale = sample(Body::Vale, up, 0.);
+                let vale = sample(Body::Earth, up, 0.);
                 assert!((0. ..=MAX_HEIGHT).contains(&vale.height));
                 sea += usize::from(vale.material < 0.);
                 hills += usize::from(vale.height > 600.);
-                let (h, _) = craters(up * Body::Lune.radius(), up, 59000., 139);
+                let (h, _) = craters(up * Body::Moon.radius(), up, 59000., 139);
                 pits += usize::from(h < -100.);
                 rims += usize::from(h > 50.);
             }

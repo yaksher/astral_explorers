@@ -501,7 +501,7 @@ mod tests {
 
     #[test]
     fn t07_stiff_debris_heat_exchange_reaches_equilibrium() {
-        // Inputs from a 5 kg fragment spinning in Vale's atmosphere.
+        // Inputs from a 5 kg fragment spinning in Earth's atmosphere.
         let source = 1.146_492_238_859_811_7e47;
         let area = 0.962;
         let convection = 17.892_716_338_676_642;

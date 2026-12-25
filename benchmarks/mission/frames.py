@@ -48,7 +48,7 @@ def check_event(case, rows):
     if case in ("stage1", "stage2"):
         found = int(rows[i - 1]["stages"]) == int(rows[i]["stages"]) + 1
     elif case in ("entry", "map"):
-        found = rows[i - 1]["body"] == "Vale" and rows[i]["body"] == "Lune"
+        found = rows[i - 1]["body"] == "Earth" and rows[i]["body"] == "Moon"
     elif case == "descent":
         found = rows[i - 1]["thrust"] == "false" and rows[i]["thrust"] == "true"
     else:

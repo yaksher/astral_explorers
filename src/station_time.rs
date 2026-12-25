@@ -130,7 +130,7 @@ mod tests {
     fn orbit() -> Session {
         Session::new(
             Craft::decode("KSP7 0 AaBaDa").unwrap(),
-            Start::Orbit(Body::Vale),
+            Start::Orbit(Body::Earth),
         )
         .unwrap()
     }
@@ -225,7 +225,7 @@ mod tests {
         s.edit(Edit::Launch {
             name: "Orbiter".into(),
             craft: Box::new(Craft::decode("KSP7 0 AaBaDa").unwrap()),
-            orbit: Some(Body::Vale),
+            orbit: Some(Body::Earth),
             boarding: false,
         })
         .unwrap();

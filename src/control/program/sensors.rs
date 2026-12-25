@@ -17,7 +17,7 @@ macro_rules! sensors {
 }
 
 sensors! {
-    Elapsed=>"elapsed", Time=>"time", Lune=>"lune", Parts=>"parts", Stages=>"stages",
+    Elapsed=>"elapsed", Time=>"time", Moon=>"moon", Parts=>"parts", Stages=>"stages",
     Mass=>"mass", Fuel=>"fuel", Power=>"power", Load=>"g", HasJets=>"has_jets",
     Altitude=>"altitude", Clearance=>"clearance", Vertical=>"vertical", Horizontal=>"horizontal",
     OrbitSpeed=>"speed", Bound=>"bound", Ap=>"apoapsis", Pe=>"periapsis",
@@ -89,7 +89,7 @@ impl<'a> Snapshot<'a> {
         Ok(match sensor {
             Elapsed => self.elapsed,
             Time => f.time,
-            Lune => f64::from(f.body == Body::Lune),
+            Moon => f64::from(f.body == Body::Moon),
             Parts => self.parts() as f64,
             Stages => f.stages().len() as f64,
             Mass => f.mass(),

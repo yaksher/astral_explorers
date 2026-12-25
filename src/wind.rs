@@ -130,7 +130,7 @@ impl Tunnel {
         {
             return Err("Invalid wind test");
         }
-        let layer = Layer::at(super::Body::Vale, w.altitude).ok_or("Outside the atmosphere")?;
+        let layer = Layer::at(super::Body::Earth, w.altitude).ok_or("Outside the atmosphere")?;
         let speed = w.mach / layer.inverse_sound();
         let [along, normal, axis] = w.axes();
         let command = axis * w.control;
@@ -287,7 +287,7 @@ fn t07_frozen_wind_sweep() {
 
 #[test]
 fn t07_frozen_wind_matches_live_sites_across_staging() {
-    use super::{Body, Craft, Flight, VALE_RADIUS};
+    use super::{Body, Craft, EARTH_RADIUS, Flight};
     let mut f = Flight::try_new(&Craft::default()).unwrap();
     let mut tunnel = Tunnel::new(&f.layout).unwrap();
     f.launch();
@@ -306,8 +306,8 @@ fn t07_frozen_wind_matches_live_sites_across_staging() {
             let props = f.airframe.properties(&f.stages);
             let (s, c) = w.incidence.sin_cos();
             let v = Vec3::new(-s, c, 0.) * sample.speed;
-            f.pos = Vec3::Y * (VALE_RADIUS + w.altitude);
-            f.vel = Body::Vale.surface_velocity(f.pos) + f.attitude.basis.world(v);
+            f.pos = Vec3::Y * (EARTH_RADIUS + w.altitude);
+            f.vel = Body::Earth.surface_velocity(f.pos) + f.attitude.basis.world(v);
             f.attitude.match_surface_spin(f.body, props.inertia);
             f.attitude.fins = Vec3::Z * -w.control;
             if gear_down {

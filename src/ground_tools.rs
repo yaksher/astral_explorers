@@ -402,7 +402,7 @@ fn t07_live_surface_menu_save_undo_reload_and_launch() {
     let first = game.mission().run.sim.terrain().clone();
     assert!(!first.has_launch_deck());
     assert_eq!(
-        first.sample(Body::Vale, Vec3::Y, 0.).floor(Body::Vale),
+        first.sample(Body::Earth, Vec3::Y, 0.).floor(Body::Earth),
         -0.5
     );
     let dir = std::env::temp_dir().join(format!(

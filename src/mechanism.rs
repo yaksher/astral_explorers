@@ -1027,7 +1027,7 @@ mod tests {
                 }
                 let key = FrameKey { id: 1, revision: 3 };
                 let frame = crate::flight::OrbitalState {
-                    primary: crate::flight::Body::Vale,
+                    primary: crate::flight::Body::Earth,
                     epoch: crate::epoch::Epoch::ZERO.at_tick(300, 120).unwrap(),
                     position: Vec3::ZERO,
                     velocity: bulk,

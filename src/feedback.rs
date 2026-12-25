@@ -4,7 +4,7 @@
 use super::*;
 use crate::airframe::Properties;
 
-/// Local density in units of Vale sea-level density.
+/// Local density in units of Earth sea-level density.
 pub fn relative_density(body: Body, time: f64, pos: Vec3) -> f64 {
     air_density(body, (pos - body.position(time)).len() - body.radius()) / 1.225
 }
@@ -417,7 +417,7 @@ mod tests {
         assert_eq!(f.events().len(), 1);
         let event = f.events()[0];
         assert!(event.cockpit && matches!(event.cue, Cue::Impact { .. }));
-        assert_eq!(relative_density(Body::Vale, event.time, event.pos), 0.);
+        assert_eq!(relative_density(Body::Earth, event.time, event.pos), 0.);
         f.step(CONTROL_DT);
         assert_eq!(f.events(), &[event]);
     }

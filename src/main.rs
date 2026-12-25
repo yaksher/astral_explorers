@@ -288,7 +288,7 @@ fn main() -> Result<(), &'static str> {
                 sim.fuel_fraction() * 100.,
                 sim.delta_v()
             );
-            if sim.status != Status::Landed || sim.body != astral_explorers::flight::Body::Lune {
+            if sim.status != Status::Landed || sim.body != astral_explorers::flight::Body::Moon {
                 std::process::exit(1)
             }
             println!(
@@ -472,7 +472,7 @@ fn main() -> Result<(), &'static str> {
                     m.capture_menu(true);
                     game.return_to_center();
                     game.editor.load_jets();
-                    game.start_flight(Departure::Orbit(Body::Vale));
+                    game.start_flight(Departure::Orbit(Body::Earth));
                     game.mission().capture_menu(true);
                     game.return_to_center();
                     game.editor = Editor::default();
@@ -520,7 +520,7 @@ fn main() -> Result<(), &'static str> {
                     "boarding" => Departure::Boarding,
                     "eva" => {
                         game.editor.load_jets();
-                        Departure::Orbit(Body::Vale)
+                        Departure::Orbit(Body::Earth)
                     }
                     "rendezvous" => {
                         game.editor.load_jets();
@@ -538,7 +538,7 @@ fn main() -> Result<(), &'static str> {
                     }
                     "jets" | "slide" | "program" => {
                         game.editor.load_jets();
-                        Departure::Orbit(Body::Vale)
+                        Departure::Orbit(Body::Earth)
                     }
                     "orbit" => {
                         game.editor.load_jets();
@@ -588,19 +588,19 @@ fn main() -> Result<(), &'static str> {
                         m.run.sim.broadside_test();
                         m.camera.set_view("auto", 1.86)?;
                     } else if matches!(mode.as_str(), "entry" | "chute") || drop_test {
-                        use astral_explorers::flight::{VALE_RADIUS, Vec3};
+                        use astral_explorers::flight::{EARTH_RADIUS, Vec3};
                         let f = &mut m.run.sim;
                         f.set_autopilot(false);
                         f.set_throttle(0.);
                         let (height, east, up) = match mode.as_str() {
                             "chute" => {
                                 f.stage();
-                                (VALE_RADIUS + 480., 0., -90.)
+                                (EARTH_RADIUS + 480., 0., -90.)
                             }
                             "scrape" => (f.pos.y + 0.07, 25., -1.2),
                             "crash" => (f.pos.y + 1.5, 3., -34.),
                             "crumple" => (f.pos.y + 0.002, 0., -20.),
-                            _ => (VALE_RADIUS + 65_000., 3600., -1250.),
+                            _ => (EARTH_RADIUS + 65_000., 3600., -1250.),
                         };
                         f.pos = Vec3::Y * height;
                         f.vel = f.body.surface_velocity(f.pos) + Vec3::new(east, up, 0.);

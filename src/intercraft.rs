@@ -3447,7 +3447,7 @@ impl Workspace {
                     self.forward(world, VehicleStep::Free(until), warp);
                 }
             } else {
-                // A sixth of a tick keeps the fall from rest on Vale (38 um)
+                // A sixth of a tick keeps the fall from rest on Earth (38 um)
                 // within the 50 um position tolerance while a stack settles.
                 let mut max_turn = if self.stats.trials >= 4 && self.recent_pairs(start) >= 3 {
                     // Three or more loaded pairs can interrupt one another.
@@ -4445,7 +4445,7 @@ mod tests {
         // The tank farm ends at z = -7 m. A free split would move each
         // tank 4 cm, but only 1 cm is available behind the first shell.
         let wall = -7. + 0.5 * width;
-        f.pos = Vec3::new(22., VALE_RADIUS + 5., wall + 0.01);
+        f.pos = Vec3::new(22., EARTH_RADIUS + 5., wall + 0.01);
         f.vel = f.body.surface_velocity(f.pos);
         let mut other = debris::release_whole(&f);
         other.pos = f.pos + Vec3::Z * (width - 0.08);
@@ -4592,7 +4592,7 @@ mod tests {
         let floor = |f: &Flight, id| {
             let v = f.collider(id);
             v.hull.clearance(
-                contact::GroundPatch::level(Body::Vale),
+                contact::GroundPatch::level(Body::Earth),
                 v.pos,
                 v.basis,
                 v.props.center,
@@ -4604,13 +4604,13 @@ mod tests {
             .iter()
             .map(|p| f64::from(p.part.spec().height))
             .sum::<f64>();
-        f.debris[0].pos = Vec3::Y * VALE_RADIUS;
+        f.debris[0].pos = Vec3::Y * EARTH_RADIUS;
         f.pos = f.debris[0].pos;
         // One millimetre above the pad with four centimetres of overlap.
         f.debris[0].pos = f.debris[0].pos + Vec3::Y * (0.001 - floor(&f, 1));
         f.pos = f.pos + Vec3::Y * (0.001 + height - 0.04 - floor(&f, 0));
-        f.vel = Body::Vale.surface_velocity(f.pos);
-        f.debris[0].vel = Body::Vale.surface_velocity(f.debris[0].pos);
+        f.vel = Body::Earth.surface_velocity(f.pos);
+        f.debris[0].vel = Body::Earth.surface_velocity(f.debris[0].pos);
         let mut w = Workspace::default();
         w.candidates(&f, CONTROL_DT);
         assert_eq!(w.first(&f, &f, CONTROL_DT, false), Ok(CONTROL_DT));

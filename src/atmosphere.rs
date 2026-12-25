@@ -1,7 +1,7 @@
 //! Still, co-rotating atmospheres. These are authored game curves.
 //! Sampling the environment is independent of vehicle shape and motion.
 #[cfg(test)]
-use super::VALE_RADIUS;
+use super::EARTH_RADIUS;
 use super::{ATMOSPHERE, Body, Flight, Vec3};
 use crate::airframe::{Loads, Readings};
 
@@ -104,7 +104,7 @@ impl Flight {
     /// Static pressure at the craft, independent of airspeed. Use the
     /// reference layer on the launch deck regardless of vehicle height.
     pub fn pressure_atm(&self) -> f64 {
-        if self.body == Body::Vale && self.grounded() && self.ground.on_pad() {
+        if self.body == Body::Earth && self.grounded() && self.ground.on_pad() {
             1.
         } else {
             pressure_atm(self.body, self.arc().local.r)
@@ -232,13 +232,13 @@ mod tests {
         check(&f);
         assert!(f.stage());
         check(&f);
-        f.pos = Vec3::Y * (VALE_RADIUS + ATMOSPHERE);
+        f.pos = Vec3::Y * (EARTH_RADIUS + ATMOSPHERE);
         assert_eq!(f.aerodynamic_loads().len(), 0);
     }
 
     #[test]
     fn t07_directional_top_grazes_and_brief_entries() {
-        use crate::flight::{Arc, Boundary, Burn, Coast, FluidForce, Shell, State, VALE_MU};
+        use crate::flight::{Arc, Boundary, Burn, Coast, EARTH_MU, FluidForce, Shell, State};
         let f = Flight::try_new(&Craft::default()).unwrap();
         let props = f.airframe.properties(&f.stages);
         let sweep = f.sweep(props, None);
@@ -250,9 +250,9 @@ mod tests {
             mass: f.mass(),
             flow: 0.,
         };
-        let top = VALE_RADIUS + ATMOSPHERE;
-        let speed = (VALE_MU / top).sqrt();
-        let at = |v| Arc::new(Body::Vale, 0., Vec3::Y * top, v, None);
+        let top = EARTH_RADIUS + ATMOSPHERE;
+        let speed = (EARTH_MU / top).sqrt();
+        let at = |v| Arc::new(Body::Earth, 0., Vec3::Y * top, v, None);
         assert!(at(Vec3::Y * -1.).in_air());
         assert!(!at(Vec3::Y).in_air());
         assert!(at(Vec3::X * (speed * 0.9)).in_air()); // apogee
@@ -275,15 +275,15 @@ mod tests {
             let r = top + offset;
             let turn = Coast {
                 epoch: 0.,
-                mu: VALE_MU,
+                mu: EARTH_MU,
                 initial: State {
                     r: Vec3::Y * r,
-                    v: Vec3::X * (VALE_MU * (1. + e) / r).sqrt(),
+                    v: Vec3::X * (EARTH_MU * (1. + e) / r).sqrt(),
                 },
             };
             let p = turn.at(half).unwrap();
             let start = Arc::new(
-                Body::Vale,
+                Body::Earth,
                 0.,
                 Vec3::new(-p.r.x, p.r.y, 0.),
                 Vec3::new(p.v.x, -p.v.y, 0.),
@@ -302,7 +302,7 @@ mod tests {
             // Independent elliptical time of flight from r=a(1-e cos E).
             let a = r / (1. - e);
             let anomaly = 2. * (-offset / (2. * e * a)).sqrt().asin();
-            let span = (anomaly - e * anomaly.sin()) * (a.powi(3) / VALE_MU).sqrt();
+            let span = (anomaly - e * anomaly.sin()) * (a.powi(3) / EARTH_MU).sqrt();
             let shell = Some(Boundary::Radial(Shell::Air));
             assert_eq!(first, shell);
             assert_ne!(start.in_air(), arc.in_air());
@@ -332,13 +332,13 @@ mod tests {
         assert_eq!(f.pressure_atm(), 1.);
         f.orbit_test();
         assert_eq!(f.pressure_atm(), 0.);
-        f.pos = Vec3::Y * (VALE_RADIUS + 5500.);
+        f.pos = Vec3::Y * (EARTH_RADIUS + 5500.);
         let atm = f.pressure_atm();
         assert!((0.3..0.35).contains(&atm));
         f.vel = Vec3::ZERO;
         assert_eq!(f.pressure_atm(), atm);
-        assert_eq!(pressure_atm(Body::Lune, f.pos), 0.);
-        f.pos = Vec3::Y * (VALE_RADIUS + ATMOSPHERE);
+        assert_eq!(pressure_atm(Body::Moon, f.pos), 0.);
+        f.pos = Vec3::Y * (EARTH_RADIUS + ATMOSPHERE);
         assert_eq!(f.pressure_atm(), 0.);
     }
 
@@ -346,12 +346,12 @@ mod tests {
     fn air_data_tracks_surface_velocity_and_stops_at_the_exosphere() {
         let mut f = Flight::try_new(&Craft::default()).unwrap();
         assert!(f.air_data().unwrap().speed < 1e-7);
-        let sea = Layer::at(Body::Vale, 0.).unwrap();
+        let sea = Layer::at(Body::Earth, 0.).unwrap();
         assert!(sea.sound > 339. && sea.sound < 341.);
         let h = 12000.;
-        let cold = Layer::at(Body::Vale, h).unwrap();
+        let cold = Layer::at(Body::Earth, h).unwrap();
         assert!(cold.sound < sea.sound);
-        f.pos = Vec3::Y * (VALE_RADIUS + h);
+        f.pos = Vec3::Y * (EARTH_RADIUS + h);
         f.vel = f.body.surface_velocity(f.pos) + Vec3::X * cold.sound;
         let a = f.air_data().unwrap();
         assert!((a.mach - 1.).abs() < 1e-12);
@@ -360,7 +360,7 @@ mod tests {
             a.reynolds_per_m > 1e6
                 && (a.pressure - 0.5 * a.density * cold.sound * cold.sound).abs() < 1e-8
         );
-        f.pos = Vec3::Y * (VALE_RADIUS + ATMOSPHERE);
+        f.pos = Vec3::Y * (EARTH_RADIUS + ATMOSPHERE);
         assert!(f.air_data().is_none());
     }
 }

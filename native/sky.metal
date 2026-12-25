@@ -14,9 +14,10 @@ inline float3x3 chartBasis(constant float* s){
 }
 // TerrainStyle in src/system.rs. Styles are independent of orbital body IDs.
 enum World {
-    WorldVale, WorldLune, WorldSolis, WorldCinder, WorldVesper, WorldFleck,
-    WorldRime, WorldSienna, WorldCrag, WorldShale, WorldViridian, WorldAzure,
-    WorldGlace, WorldFlint, WorldUmber, WorldSulfur, WorldNiveus
+    WorldEarth, WorldMoon, WorldSun, WorldMercury, WorldVenus, WorldPhobos,
+    WorldEnceladus, WorldMars, WorldDeimos, WorldCeres, WorldJupiter, WorldTitan,
+    WorldEuropa, WorldGanymede, WorldCallisto, WorldIo, WorldPluto,
+    WorldSaturn, WorldUranus, WorldNeptune
 };
 inline float3 chartSun(constant float* s){return float3(s[39],s[40],s[41]);}
 // Only the map (2) uses chart uniforms. The proving ground (3) uses
@@ -28,24 +29,28 @@ inline float airRadius(constant float* s){
     return !chartView(s)&&airKey(s)==int(s[10])?s[9]:s[38];
 }
 inline float airDepth(constant float* s){
-    return airStyle(s)==WorldVale?airHeight*1000.f:s[chartView(s)?29:19];
+    return airStyle(s)==WorldEarth?airHeight*1000.f:s[chartView(s)?29:19];
 }
 inline float3 airCenter(constant float* s){
     return !chartView(s)&&airKey(s)==int(s[10]) ? -float3(s[20],s[21]+s[8]+s[9],s[22])
                                             : float3(s[35],s[36],s[37]);
 }
 
-// Single-scattering approximation for worlds without Vale's calibrated
+// Single-scattering approximation for worlds without Earth's calibrated
 // Rayleigh and cloud tables. Normalizing density to the shell height
 // preserves the optical depth of each palette at its own radius.
 inline float4 hazeColumn(AirPath path,float3 ray,float3 sun,int body,float radius,float depth){
     // RGB daylight in display space and vertical optical depth.
     float4 pigment;
     switch(body){
-        case WorldSolis: pigment=float4(1.f,.84f,.43f,.15f);break;
-        case WorldVesper: pigment=float4(.79f,.54f,.98f,.62f);break;
-        case WorldSienna: pigment=float4(1.f,.58f,.38f,.09f);break;
-        case WorldViridian: pigment=float4(.66f,.91f,.45f,.46f);break;
+        case WorldSun: pigment=float4(1.f,.84f,.43f,.15f);break;
+        case WorldVenus: pigment=float4(1.f,.76f,.42f,1.28f);break;
+        case WorldMars: pigment=float4(1.f,.58f,.38f,.09f);break;
+        case WorldJupiter: pigment=float4(.98f,.84f,.71f,.34f);break;
+        case WorldSaturn: pigment=float4(1.f,.89f,.68f,.28f);break;
+        case WorldUranus: pigment=float4(.57f,.92f,.99f,.31f);break;
+        case WorldNeptune: pigment=float4(.29f,.53f,1.f,.4f);break;
+        case WorldTitan: pigment=float4(.99f,.61f,.27f,.76f);break;
         default: pigment=float4(.38f,.63f,1.f,.26f);break;
     }
     float span=path.end-path.start;
@@ -60,7 +65,7 @@ inline float4 hazeColumn(AirPath path,float3 ray,float3 sun,int body,float radiu
         float h=saturate((length(p)-radius)/depth);
         float column=exp(-10.f*h)*(1.f-h*h)*10.f*(next-t)/depth;
         float after=transmission*exp(-pigment.a*column);
-        float daylight=body==WorldSolis?1.f:smoothstep(-.14f,.19f,dot(p,sun)/radius);
+        float daylight=body==WorldSun?1.f:smoothstep(-.14f,.19f,dot(p,sun)/radius);
         light+=(transmission-after)*(.023f+.977f*daylight);
         transmission=after;
         t=next;
@@ -124,7 +129,7 @@ kernel void skyView(constant float* s [[buffer(0)]],texture2d<float> table [[tex
         surface.write(float4(0,0,0,1),gid);
         return;
     }
-    if(airStyle(s)!=WorldVale){
+    if(airStyle(s)!=WorldEarth){
         float4 haze=hazeColumn(path,ray,sun,airStyle(s),radius,depth);
         if(path.skyFraction>0.f&&path.skyFraction<1.f&&path.groundEnd>path.start){
             AirPath near=path;

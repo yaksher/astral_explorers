@@ -72,7 +72,7 @@ fn t01_coast_queries_preserve_the_epoch() {
     let reverse = Coast {
         epoch: direct.time,
         initial: direct.arc().local,
-        mu: VALE_MU,
+        mu: EARTH_MU,
     };
     let original = reverse.at(0.).unwrap();
     assert!((original.r - start.pos).len() < 1e-6);
@@ -114,29 +114,29 @@ fn t01_brief_lunar_patch_between_clear_endpoints() {
         let flyby = Coast {
             epoch: 1.,
             initial: State {
-                r: lune_pos(1.) + Vec3::Z * (LUNE_SOI + offset),
-                v: lune_vel(1.) + Vec3::X * 2000.,
+                r: moon_pos(1.) + Vec3::Z * (MOON_SOI + offset),
+                v: moon_vel(1.) + Vec3::X * 2000.,
             },
-            mu: VALE_MU,
+            mu: EARTH_MU,
         };
         let mut f = Flight::try_new(&craft).unwrap();
         f.orbit_test();
         let start = flyby.at(0.).unwrap();
         f.pos = start.r;
         f.vel = start.v;
-        assert!(f.arc().gap(Shell::Sphere(Body::Lune)) > 0.5);
-        assert!((flyby.at(2.).unwrap().r - lune_pos(2.)).len() > LUNE_SOI + 0.5);
+        assert!(f.arc().gap(Shell::Sphere(Body::Moon)) > 0.5);
+        assert!((flyby.at(2.).unwrap().r - moon_pos(2.)).len() > MOON_SOI + 0.5);
         let mut map = Forecast::default();
         f.forecast_into(&mut map, &[]);
         let visit: Vec<_> = map
             .samples
             .iter()
-            .filter(|s| s.time <= 2. && s.body == Body::Lune)
+            .filter(|s| s.time <= 2. && s.body == Body::Moon)
             .collect();
         f.step_to(2.);
-        assert_eq!(f.body, Body::Vale);
+        assert_eq!(f.body, Body::Earth);
         let epoch = f.coast_epoch().unwrap();
-        eprintln!("lunar offset {offset:+.3} m, final Vale epoch {epoch:.9} s");
+        eprintln!("lunar offset {offset:+.3} m, final Earth epoch {epoch:.9} s");
         if offset < 0. {
             assert!((1.03..1.04).contains(&epoch));
             assert!((0.96..0.97).contains(&visit.first().unwrap().time));
@@ -178,12 +178,12 @@ fn t01_coast_and_moving_primary_resolve_a_microsecond_after_a_trillion_seconds()
         let craft = flight.coast_at_epoch(epoch).unwrap();
         assert_eq!(craft, start.coast_at(epoch).unwrap());
         let moon = OrbitalState {
-            primary: Body::Lune,
+            primary: Body::Moon,
             epoch,
             position: Vec3::ZERO,
             velocity: Vec3::ZERO,
         }
-        .in_frame(Body::Vale)
+        .in_frame(Body::Earth)
         .unwrap();
         for (state, pos, vel) in [
             (craft, Vec3::new(x, y, 0.), Vec3::new(vx, vy, 0.)),
@@ -195,10 +195,10 @@ fn t01_coast_and_moving_primary_resolve_a_microsecond_after_a_trillion_seconds()
             eprintln!("{epoch:?} dr={dr:.4e} m dv={dv:.4e} m/s phase={phase:.4e} rad");
             assert!(dr < 1e-6 && dv < 1e-9);
         }
-        let local = craft.in_frame(Body::Lune).unwrap();
+        let local = craft.in_frame(Body::Moon).unwrap();
         assert_eq!(local.position, craft.position - moon.position);
         assert_eq!(local.velocity, craft.velocity - moon.velocity);
-        let back = local.in_frame(Body::Vale).unwrap();
+        let back = local.in_frame(Body::Earth).unwrap();
         assert!((back.position - craft.position).len() < 1e-8);
         assert!((back.velocity - craft.velocity).len() < 1e-11);
         samples.push([craft, moon]);
@@ -223,7 +223,7 @@ fn t01a_relative_views_cancel_the_parent_before_narrowing() {
     let spacing = f64::from(0.002_f32.next_up() - 0.002_f32);
     let epoch = Epoch::new(1_000_000_000_000, 1000).unwrap();
     let origin = OrbitalState {
-        primary: Body::Vale,
+        primary: Body::Earth,
         epoch,
         position: Vec3::ZERO,
         velocity: Vec3::ZERO,
@@ -309,7 +309,7 @@ fn t01a_recentered_views_preserve_live_coast_and_events() {
     let mut direct = f.clone();
     let epoch = Epoch::new(1, 0).unwrap();
     let sample = f.coast_at_epoch(epoch).unwrap();
-    let moon = sample.in_frame(Body::Lune).unwrap();
+    let moon = sample.in_frame(Body::Moon).unwrap();
     for axis in [Vec3::X, Vec3::Y, Vec3::Z] {
         for sign in [-1., 1.] {
             let shift = axis * sign;

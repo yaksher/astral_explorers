@@ -25,9 +25,9 @@ impl Default for StationMap {
     fn default() -> Self {
         Self {
             camera: MapCamera::default(),
-            focus: Focus::Body(Body::Vale),
+            focus: Focus::Body(Body::Earth),
             selected: None,
-            primary: Body::Vale,
+            primary: Body::Earth,
             track: Track::default(),
             icons: Vec::new(),
             tags: Tags::default(),
@@ -74,7 +74,7 @@ impl StationMap {
         }
         let body = match self.focus {
             Focus::Body(body) => body,
-            Focus::System => Body::Solis,
+            Focus::System => Body::Sun,
             _ => self.primary,
         };
         let frame = Reference {
@@ -124,7 +124,7 @@ impl StationMap {
         }
         if g.hit(b'C') {
             self.camera = MapCamera::default();
-            self.focus(Focus::Body(Body::Vale));
+            self.focus(Focus::Body(Body::Earth));
         }
         self.camera
             .navigate(g, area, !over_map || hovered.is_some() && g.i.pressed);
@@ -377,7 +377,7 @@ mod tests {
         let (hidden, hit) = draw(&mut map, &i, Some(&f), &[], Some(ship.id));
         assert!(hit.is_none() && map.selected.is_none() && map.icons.is_empty());
         assert!(map.track.data.samples.is_empty() && map.apsides.is_empty());
-        assert!(map.focus == Focus::Body(Body::Vale));
+        assert!(map.focus == Focus::Body(Body::Earth));
         assert!(!hidden.texts.iter().any(|t| t.text == "Pioneer"));
         assert!(!hidden.vertices.iter().any(|v| v.color == alpha(ORBIT, 195)));
 
@@ -407,13 +407,13 @@ mod tests {
         assert!(after.scene[10] < before.scene[10]);
         i.hits[b']' as usize] = 1;
         draw(&mut station, &i, None, &[], None);
-        assert!(station.focus == Focus::Body(Body::Lune));
+        assert!(station.focus == Focus::Body(Body::Moon));
         i.hits.fill(0);
         i.hits[DOUBLE_CLICK] = 1;
         i.pressed = true;
         i.my = AREA.cy();
         draw(&mut station, &i, None, &[], None);
-        assert!(station.focus == Focus::Body(Body::Lune));
+        assert!(station.focus == Focus::Body(Body::Moon));
         i.mx = AREA.right() - 250.;
         i.my = AREA.y + 22.;
         draw(&mut station, &i, None, &[], None);

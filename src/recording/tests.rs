@@ -16,7 +16,7 @@ fn target() -> Craft {
 
 fn ground() -> Terrain {
     let mut edits = Terrain::default();
-    for body in [Body::Vale, Body::Lune] {
+    for body in [Body::Earth, Body::Moon] {
         edits.excavate(body, Vec3::X, 16., 2.).unwrap();
     }
     edits
@@ -91,8 +91,8 @@ fn timed_tick(session: &mut Session, millis: u64) {
 
 #[test]
 fn gameplay_and_checkpoints_are_independent_of_the_debug_recording() {
-    let mut live = Session::new(vernier(), Start::Orbit(Body::Vale)).unwrap();
-    let mut debug = Session::recorded(vernier(), Start::Orbit(Body::Vale)).unwrap();
+    let mut live = Session::new(vernier(), Start::Orbit(Body::Earth)).unwrap();
+    let mut debug = Session::recorded(vernier(), Start::Orbit(Body::Earth)).unwrap();
     for s in [&mut live, &mut debug] {
         s.command(Command::Throttle(0.3));
         timed_tick(s, 1);
@@ -103,7 +103,7 @@ fn gameplay_and_checkpoints_are_independent_of_the_debug_recording() {
             s.edit(Edit::Launch {
                 name: "Invalid".into(),
                 craft: Box::new(target()),
-                orbit: Some(Body::Vale),
+                orbit: Some(Body::Earth),
                 boarding: true,
             })
             .is_err()
@@ -124,7 +124,7 @@ fn gameplay_and_checkpoints_are_independent_of_the_debug_recording() {
 fn physics_warp_ignores_two_hitches_and_replays_sustained_reductions() {
     use crate::pilot::WarpStop;
     for (millis, expected) in [(25, 8.), (50, 4.), (90, 2.), (150, 1.)] {
-        let mut live = Session::recorded(vernier(), Start::Orbit(Body::Vale)).unwrap();
+        let mut live = Session::recorded(vernier(), Start::Orbit(Body::Earth)).unwrap();
         live.command(Command::Select(WarpMode::Physics, 4));
         for _ in 0..11 {
             timed_tick(&mut live, millis);
@@ -150,7 +150,7 @@ fn physics_warp_ignores_two_hitches_and_replays_sustained_reductions() {
 
 #[test]
 fn physics_warp_uses_fresh_samples_after_pause_rate_changes_and_restore() {
-    let mut live = Session::recorded(vernier(), Start::Orbit(Body::Vale)).unwrap();
+    let mut live = Session::recorded(vernier(), Start::Orbit(Body::Earth)).unwrap();
     live.command(Command::Select(WarpMode::Time, 3));
     for _ in 0..15 {
         timed_tick(&mut live, 100);
@@ -207,7 +207,7 @@ fn t06_charge_replay_keeps_a_running_deadline() {
     let mut craft = Craft::decode("KSP7 0 AaBa").unwrap();
     let x = crate::craft::Part::from_code(b'X'.into()).unwrap();
     craft.attach(x, 1, 90, 0, 1).unwrap();
-    let mut live = Session::recorded(craft, Start::Orbit(Body::Vale)).unwrap();
+    let mut live = Session::recorded(craft, Start::Orbit(Body::Earth)).unwrap();
     live.command(Command::Stage);
     for _ in 0..20 {
         live.tick();
@@ -233,7 +233,7 @@ fn t06_beam_replay_in_the_middle_of_a_pulse() {
     let slot = craft.attach(part, 1, 90, 0, 1).unwrap();
     // Turn it through the carrier so the recording also has an attached receiver.
     craft.tilt(slot, [0, 180, 0]).unwrap();
-    let mut live = Session::recorded(craft, Start::Orbit(Body::Vale)).unwrap();
+    let mut live = Session::recorded(craft, Start::Orbit(Body::Earth)).unwrap();
     live.command(Command::Stage);
     for _ in 0..20 {
         live.tick();
@@ -265,7 +265,7 @@ fn t06_impactor_round_trip_at_ignition_and_later_stage() {
     for row in [0, 1] {
         let mut live = Session::recorded(
             craft.assign_stage(slot, row).unwrap(),
-            Start::Orbit(Body::Vale),
+            Start::Orbit(Body::Earth),
         )
         .unwrap();
         assert_eq!(live.run().sim.debris().len(), row);
@@ -326,7 +326,7 @@ fn t09_record_at_the_control_boundary_and_continue_after_a_cut() {
 
 #[test]
 fn t09_program_state_and_fractional_warp_are_rebuilt_without_the_source_file() {
-    let mut session = Session::recorded(vernier(), Start::Orbit(Body::Vale)).unwrap();
+    let mut session = Session::recorded(vernier(), Start::Orbit(Body::Earth)).unwrap();
     let revision = session.run().sim.topology_revision();
     let text = include_str!("../../examples/vernier.pilot");
     let code = Program::compile(text).unwrap();
@@ -486,10 +486,10 @@ fn installed_catalogue_is_required_only_for_tapes_using_local_hardware() {
     craft.insert(local, 0).unwrap();
     let stock = crate::craft::catalogue_stamp(false);
     assert_eq!(
-        model_and_catalogue(&vernier(), &Start::Orbit(Body::Vale)),
+        model_and_catalogue(&vernier(), &Start::Orbit(Body::Earth)),
         (STOCK_MODEL, stock)
     );
-    let (model, stamp) = model_and_catalogue(&craft, &Start::Orbit(Body::Vale));
+    let (model, stamp) = model_and_catalogue(&craft, &Start::Orbit(Body::Earth));
     assert_eq!(model, IMPORTED_MODEL);
     assert_ne!(stamp, stock);
     assert_eq!(
@@ -499,7 +499,7 @@ fn installed_catalogue_is_required_only_for_tapes_using_local_hardware() {
         ),
         (model, stamp)
     );
-    let session = Session::recorded(craft, Start::Orbit(Body::Vale)).unwrap();
+    let session = Session::recorded(craft, Start::Orbit(Body::Earth)).unwrap();
     let tape = session.recording().unwrap();
     let mut data = tape.encode().unwrap();
     assert_eq!(&Recording::decode(&data).unwrap(), tape);
@@ -518,7 +518,7 @@ fn recheck(mut bytes: Vec<u8>) -> Result<Recording> {
 
 #[test]
 fn t09_reject_stale_units_corrupt_order_oversized_and_parked_ticks() {
-    let mut session = Session::recorded(vernier(), Start::Orbit(Body::Vale)).unwrap();
+    let mut session = Session::recorded(vernier(), Start::Orbit(Body::Earth)).unwrap();
     session.tick();
     session.command(Command::Reference);
     session.tick();
@@ -566,7 +566,7 @@ fn t09_reject_stale_units_corrupt_order_oversized_and_parked_ticks() {
 
 #[test]
 fn cancelling_a_private_resume_keeps_the_original_recording() {
-    let mut live = Session::recorded(vernier(), Start::Orbit(Body::Vale)).unwrap();
+    let mut live = Session::recorded(vernier(), Start::Orbit(Body::Earth)).unwrap();
     for _ in 0..150 {
         live.tick();
     }
@@ -585,7 +585,7 @@ fn cancelling_a_private_resume_keeps_the_original_recording() {
 
 #[test]
 fn t09_restore_before_a_command_then_branch_at_the_same_boundary() {
-    let mut s = Session::recorded(vernier(), Start::Orbit(Body::Vale)).unwrap();
+    let mut s = Session::recorded(vernier(), Start::Orbit(Body::Earth)).unwrap();
     s.command(Command::Throttle(0.));
     for _ in 0..6 {
         s.tick();
@@ -660,7 +660,7 @@ fn astronaut_access_arm_climb_walk_and_board_replay() {
     assert_eq!(s.run().sim.eva().unwrap().motion, Motion::Walking);
     move_pilot(&mut s, 1, 0, 0, 60);
     let p = s.run().sim.eva().unwrap().feet;
-    assert!((p.len() - crate::flight::VALE_RADIUS).abs() < 1e-6);
+    assert!((p.len() - crate::flight::EARTH_RADIUS).abs() < 1e-6);
     move_pilot(&mut s, 0, 0, 1, 60);
     assert_eq!(s.run().sim.eva().unwrap().motion, Motion::Walking);
     move_pilot(&mut s, -1, 0, 0, 60);
@@ -681,7 +681,7 @@ fn astronaut_access_arm_climb_walk_and_board_replay() {
 
 #[test]
 fn astronaut_orbit_jetpack_braking_pause_and_return() {
-    let mut s = Session::recorded(target(), Start::Orbit(Body::Vale)).unwrap();
+    let mut s = Session::recorded(target(), Start::Orbit(Body::Earth)).unwrap();
     s.command(Command::Select(WarpMode::Time, 4));
     s.command(Command::Eva);
     assert!(s.run().sim.can_board());

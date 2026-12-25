@@ -1,4 +1,4 @@
-//! Vale uses the same terrain field for rendering and contact. A normal
+//! Earth uses the same terrain field for rendering and contact. A normal
 //! needs four nearby values. Evaluate them band by band so they share
 //! the eight lattice corners, including when the hull turns very quickly.
 use super::{APRON, Body, HILLS, Levels, MAX_HEIGHT, Surface, Vec3, climate, hash, noise, smooth};
@@ -34,7 +34,7 @@ fn field<const N: usize>(
     spacing: f64,
     mut read: impl FnMut(usize) -> [f64; N],
 ) -> [Levels; N] {
-    let site = p.map(|p| (p - Vec3::Y * Body::Vale.radius()).len());
+    let site = p.map(|p| (p - Vec3::Y * Body::Earth.radius()).len());
     let (a, b, c) = (read(0), read(1), read(2));
     // Keep the spaceport on a coastal plain with a level concrete apron.
     let mut coast: [f64; N] =
@@ -227,10 +227,10 @@ impl Region {
 
     // Intersect the lattice cells of all bands. Leave one micrometre
     // on either side of each face for rounding in the multiply by the
-    // reciprocal wavelength. On Vale the coordinates are at most
+    // reciprocal wavelength. On Earth the coordinates are at most
     // 600,000 m, so even 16 machine epsilons amount to just over 2 nm.
     fn update(&mut self, p: Vec3) {
-        let radius = Body::Vale.radius() + 1.;
+        let radius = Body::Earth.radius() + 1.;
         self.high = Vec3::new(radius, radius, radius);
         self.low = self.high * -1.;
         for (i, cube) in self.cubes.iter_mut().enumerate() {
@@ -262,7 +262,7 @@ impl Region {
 
 // A normal stencil can straddle a cell face. Keep both sides hot
 // for nearby debris, even when their positions have the same hash.
-// Only unedited, unfiltered Vale physics enters these tables.
+// Only unedited, unfiltered Earth physics enters these tables.
 #[derive(Default)]
 struct Regions {
     cells: [Region; 4],
@@ -334,7 +334,7 @@ pub(super) fn levels(fixed: Vec3) -> Levels {
         {
             return s;
         }
-        let s = local([fixed * Body::Vale.radius()])[0];
+        let s = local([fixed * Body::Earth.radius()])[0];
         entry.set(Some((fixed, s)));
         s
     })
@@ -359,7 +359,7 @@ pub(super) fn normal(up: Vec3, ground: Vec3, time: f64, east: Vec3, north: Vec3)
             return s.normal;
         }
         let sites = [ground + east, ground - east, ground + north, ground - north];
-        let body = Body::Vale;
+        let body = Body::Earth;
         let p = sites.map(|r| body.rotation().carry(r.normalized(), -time) * body.radius());
         let [a, b, c, d] = local(p).map(|q| q.floor);
         let normal = (up - east * ((a - b) * 0.5) - north * ((c - d) * 0.5)).normalized();

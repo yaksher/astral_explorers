@@ -475,15 +475,15 @@ mod tests {
         m.run.sim.launch();
         m.advance(42.);
         let ascent = render(&mut m);
-        assert!(ascent.contains(&"VALE IMPACT".to_string()));
+        assert!(ascent.contains(&"EARTH IMPACT".to_string()));
         assert!(ascent.contains(&"--:--:--".to_string()));
         m.advance(498.);
         let orbit = render(&mut m);
         assert!(!orbit.iter().any(|s| s.contains("IMPACT")));
         m.advance(960.);
         let transfer = render(&mut m);
-        assert!(transfer.contains(&"LUNE ENTRY".to_string()));
-        assert!(transfer.contains(&"LUNE IMPACT".to_string()));
+        assert!(transfer.contains(&"MOON ENTRY".to_string()));
+        assert!(transfer.contains(&"MOON IMPACT".to_string()));
         let eta = m.chart.coast().impact.unwrap().time - m.run.sim.time;
         assert!(transfer.contains(&format!("T- {}", Clock(eta))));
         m.view = View::Map;
@@ -492,7 +492,7 @@ mod tests {
         assert!(
             !labels
                 .iter()
-                .any(|s| matches!(s.as_str(), "LUNE ENTRY" | "LUNE EXIT"))
+                .any(|s| matches!(s.as_str(), "MOON ENTRY" | "MOON EXIT"))
         );
     }
 }

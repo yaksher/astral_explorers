@@ -12,15 +12,15 @@ PHASE = re.compile(
     r"thrust=(true|false) contacts=(\d+)"
 )
 EVENTS = ("stage1", "stage2", "map", "descent", "end")
-NAMES = ("first stage cut", "second stage cut", "Lune entry", "descent ignition", "touchdown")
+NAMES = ("first stage cut", "second stage cut", "Moon entry", "descent ignition", "touchdown")
 
 
 def observed_events(lines):
-    # The guided stock Kestrel starts on Vale with three stages and no
+    # The guided stock Kestrel starts on Earth with three stages and no
     # contacts. mission_replay emits a phase line whenever any of these
     # fields changes, and the stopping tick, but not necessarily tick zero.
-    prev_tick, body, stages, contacts = 0, "Vale", 3, 0
-    # The capture burn and later throttle pulses also start on Lune.
+    prev_tick, body, stages, contacts = 0, "Earth", 3, 0
+    # The capture burn and later throttle pulses also start on Moon.
     # Look for the first rising edge inside the shared descent window.
     _, start, length = WINDOWS["descent"]
     thrust = False
@@ -38,14 +38,14 @@ def observed_events(lines):
         if not 1 <= new_stages <= stages or new_contacts < contacts:
             raise ValueError(f"Invalid lunar stage/contact counters at tick {tick}")
         cuts.extend([tick] * (stages - new_stages))
-        if body == "Vale" and new_body == "Lune" and entry is None:
+        if body == "Earth" and new_body == "Moon" and entry is None:
             entry = tick
         firing = new_thrust == "true"
-        if (new_body == "Lune" and not thrust and firing and descent is None
+        if (new_body == "Moon" and not thrust and firing and descent is None
                 and start < tick <= start + length):
             descent = tick
         thrust = firing
-        if status == "Landed" and new_body == "Lune" and touchdown is None:
+        if status == "Landed" and new_body == "Moon" and touchdown is None:
             touchdown = tick
         prev_tick, body, stages, contacts = tick, new_body, new_stages, new_contacts
     return (*((cuts + [None, None])[:2]), entry, descent, touchdown)

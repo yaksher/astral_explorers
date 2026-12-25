@@ -272,7 +272,7 @@ mod tests {
             let mut game = Game::default();
             if matches!(case, "coast-view" | "map-nav") {
                 game.editor.load_jets();
-                game.start_flight(crate::editor::Departure::Orbit(Body::Vale));
+                game.start_flight(crate::editor::Departure::Orbit(Body::Earth));
             } else {
                 game.launch();
             }

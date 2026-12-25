@@ -1,5 +1,5 @@
 //! Circular ephemerides in common inertial axes. Each orbit and its sphere
-//! are relative to the parent. Only published world poses are Vale-relative.
+//! are relative to the parent. Only published world poses are Earth-relative.
 use super::{State, SurfaceRotation, TAU, Vec3, guidance, phase};
 use crate::epoch::Epoch;
 use Body::*;
@@ -9,23 +9,26 @@ use SurfaceKind::*;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[repr(u8)]
 pub enum TerrainStyle {
-    Vale,
-    Lune,
-    Solis,
-    Cinder,
-    Vesper,
-    Fleck,
-    Rime,
-    Sienna,
-    Crag,
-    Shale,
-    Viridian,
-    Azure,
-    Glace,
-    Flint,
-    Umber,
-    Sulfur,
-    Niveus,
+    Earth,
+    Moon,
+    Sun,
+    Mercury,
+    Venus,
+    Phobos,
+    Enceladus,
+    Mars,
+    Deimos,
+    Ceres,
+    Jupiter,
+    Titan,
+    Europa,
+    Ganymede,
+    Callisto,
+    Io,
+    Pluto,
+    Saturn,
+    Uranus,
+    Neptune,
 }
 
 enum SurfaceKind {
@@ -99,112 +102,166 @@ macro_rules! system {
 }
 
 // Orbit = distance (Mm), sphere of influence (km), phase and tilt (rad).
-// Inclinations use the common XY plane of Vale's equator and solar orbit.
+// Inclinations use the common XY plane of Earth's equator and solar orbit.
 // Positive spin is prograde about -Z in rad/s. Zero locks to the orbital rate.
 const HOME_RADIUS_KM: f64 = 600.;
 #[rustfmt::skip]
 system! {
-    Vale {
-        parent: Some(Solis), orbit: orbit(13_599.840, 84_159., 2.493, 0.), spin: 174.94 / (1000. * HOME_RADIUS_KM),
+    Earth {
+        parent: Some(Sun), orbit: orbit(13_599.840, 84_159., 2.493, 0.), spin: 174.94 / (1000. * HOME_RADIUS_KM),
         radius_km: HOME_RADIUS_KM, mu: 3.5316e12, air: air(70., 1., 5500., 288.),
-        surface: Ocean, style: TerrainStyle::Vale, seed: 1000, color: [ 84,171,238],
+        surface: Ocean, style: TerrainStyle::Earth, seed: 1000, color: [ 84,171,238],
         warp_km: [0.,0.,0.,120.,240.,480.,600.],
     }
-    Lune {
-        parent: Some(Vale), orbit: orbit(12., 2429.559, guidance::PHASE, 0.), spin: 0.,
+    Moon {
+        parent: Some(Earth), orbit: orbit(12., 2429.559, guidance::PHASE, 0.), spin: 0.,
         radius_km: 200., mu: 6.5138398e10, air: VACUUM,
-        surface: Rock, style: TerrainStyle::Lune, seed: 1100, color: [194,198,211],
+        surface: Rock, style: TerrainStyle::Moon, seed: 1100, color: [194,198,211],
         warp_km: [5.,5.,10.,25.,50.,100.,200.],
     }
-    Solis {
+    Sun {
         parent: None, orbit: orbit(0., f64::INFINITY, 0., 0.), spin: TAU / 432000.,
         radius_km: 261600., mu: 1.1723328e18, air: air(600.,0.16,48000.,5600.),
-        surface: Gas, style: TerrainStyle::Solis, seed: 1200, color: [255,210,115],
+        surface: Gas, style: TerrainStyle::Sun, seed: 1200, color: [255,210,115],
         warp_km: [600.,600.,1000.,2000.,4000.,8000.,16000.],
     }
-    Cinder {
-        parent: Some(Solis), orbit: orbit(5263.14, 9646., 0.7, 0.12), spin: TAU / 1210000.,
-        radius_km: 250., mu: 1.6860938e11, air: VACUUM,
-        surface: Rock, style: TerrainStyle::Cinder, seed: 1300, color: [186,128, 90],
+    Mercury {
+        parent: Some(Sun), orbit: orbit(5264., 9646., 0.7, 0.122), spin: TAU / 1210000.,
+        radius_km: 230., mu: 1.96e11, air: VACUUM,
+        surface: Rock, style: TerrainStyle::Mercury, seed: 1300, color: [183,165,147],
         warp_km: [10.,10.,30.,50.,100.,200.,300.],
     }
-    Vesper {
-        parent: Some(Solis), orbit: orbit(9832.685, 85_109., 4.65, 0.037), spin: TAU / 80500.,
-        radius_km: 700., mu: 8.1717302e12, air: air(90.,5.,7300.,408.),
-        surface: Ocean, style: TerrainStyle::Vesper, seed: 1400, color: [201,131,236],
+    Venus {
+        parent: Some(Sun), orbit: orbit(9837., 78_000., 4.65, 0.059), spin: -TAU / 5220000.,
+        radius_km: 570., mu: 2.88e12, air: air(110.,90.,10500.,730.),
+        surface: Rock, style: TerrainStyle::Venus, seed: 1400, color: [246,196,118],
         warp_km: [0.,0.,0.,120.,240.,480.,600.],
     }
-    Fleck {
-        parent: Some(Vesper), orbit: orbit(31.5, 126.123, 0.95, 0.21), spin: TAU / 28255.,
-        radius_km: 13., mu: 8.2894498e6, air: VACUUM,
-        surface: Rock, style: TerrainStyle::Fleck, seed: 1500, color: [190,160,129],
-        warp_km: [8.,8.,8.,20.,40.,80.,100.],
+    Phobos {
+        parent: Some(Mars), orbit: orbit(0.94, 85., 0.95, 0.019), spin: 0.,
+        radius_km: 11., mu: 7.13e5, air: VACUUM,
+        surface: Rock, style: TerrainStyle::Phobos, seed: 1500, color: [190,160,129],
+        warp_km: [8.,8.,8.,20.,40.,60.,70.],
     }
-    Rime {
-        parent: Some(Vale), orbit: orbit(47., 2247.428, 1.2, 0.105), spin: TAU / 40400.,
-        radius_km: 60., mu: 1.7658e9, air: VACUUM,
-        surface: Rock, style: TerrainStyle::Rime, seed: 1600, color: [150,235,207],
+    Enceladus {
+        parent: Some(Saturn), orbit: orbit(23.8, 775., 1.2, 0.466), spin: 0.,
+        radius_km: 32., mu: 1.16e8, air: VACUUM,
+        surface: Rock, style: TerrainStyle::Enceladus, seed: 1600, color: [191,235,244],
         warp_km: [3.,3.,6.,12.,24.,48.,60.],
     }
-    Sienna {
-        parent: Some(Solis), orbit: orbit(20_726.155, 47_922., 3.4, 0.), spin: TAU / 65517.86,
-        radius_km: 320., mu: 3.0136321e11, air: air(50.,0.066667,4100.,233.),
-        surface: Rock, style: TerrainStyle::Sienna, seed: 1700, color: [226,109, 69],
+    Mars {
+        parent: Some(Sun), orbit: orbit(20_722., 47_922., 3.4, 0.032), spin: TAU / 22100.,
+        radius_km: 320., mu: 3.80e11, air: air(50.,0.006,6800.,214.),
+        surface: Rock, style: TerrainStyle::Mars, seed: 1700, color: [226,109,69],
         warp_km: [50.,50.,60.,100.,300.,600.,800.],
     }
-    Crag {
-        parent: Some(Sienna), orbit: orbit(3.2, 1049.599, 5.1, 0.003), spin: 0.,
-        radius_km: 130., mu: 1.8568369e10, air: VACUUM,
-        surface: Rock, style: TerrainStyle::Crag, seed: 1800, color: [149,143,142],
-        warp_km: [5.,5.,10.,25.,50.,100.,200.],
+    Deimos {
+        parent: Some(Mars), orbit: orbit(2.35, 84., 5.1, 0.031), spin: 0.,
+        radius_km: 7., mu: 1.5e5, air: VACUUM,
+        surface: Rock, style: TerrainStyle::Deimos, seed: 1800, color: [149,143,142],
+        warp_km: [5.,5.,10.,25.,50.,60.,70.],
     }
-    Shale {
-        parent: Some(Solis), orbit: orbit(40_839.348, 32_833., 5.67, 0.087), spin: TAU / 34800.,
-        radius_km: 138., mu: 2.1484489e10, air: VACUUM,
-        surface: Rock, style: TerrainStyle::Shale, seed: 1900, color: [173,168,159],
+    Ceres {
+        parent: Some(Sun), orbit: orbit(37_660., 32_833., 5.67, 0.185), spin: TAU / 34800.,
+        radius_km: 56., mu: 8.47e8, air: VACUUM,
+        surface: Rock, style: TerrainStyle::Ceres, seed: 1900, color: [173,168,159],
         warp_km: [10.,10.,30.,50.,100.,200.,300.],
     }
-    Viridian {
-        parent: Some(Solis), orbit: orbit(68_773.56, 2_455_985., 1.38, 0.023), spin: TAU / 36000.,
-        radius_km: 6000., mu: 2.82528e14, air: air(200.,15.,16000.,200.),
-        surface: Gas, style: TerrainStyle::Viridian, seed: 2000, color: [134,213, 82],
+    Jupiter {
+        parent: Some(Sun), orbit: orbit(70_760., 4_350_000., 1.38, 0.023), spin: TAU / 36000.,
+        radius_km: 6720., mu: 1.119e15, air: air(200.,15.,16000.,200.),
+        surface: Gas, style: TerrainStyle::Jupiter, seed: 2000, color: [221,174,133],
         warp_km: [200.,200.,200.,200.,300.,600.,1200.],
     }
-    Azure {
-        parent: Some(Viridian), orbit: orbit(27.184, 3723.646, 0.42, 0.), spin: 0.,
-        radius_km: 500., mu: 1.962e12, air: air(50.,0.6,4500.,280.),
-        surface: Ocean, style: TerrainStyle::Azure, seed: 2100, color: [ 90,169,217],
+    Titan {
+        parent: Some(Saturn), orbit: orbit(122.2, 4180., 0.42, 0.471), spin: 0.,
+        radius_km: 245., mu: 8.11e10, air: air(90.,1.45,9500.,94.),
+        surface: Ocean, style: TerrainStyle::Titan, seed: 2100, color: [219,154,76],
         warp_km: [30.,30.,60.,120.,240.,480.,600.],
     }
-    Glace {
-        parent: Some(Viridian), orbit: orbit(43.152, 2406.401, 2.23, 0.), spin: 0.,
-        radius_km: 300., mu: 2.074815e11, air: VACUUM,
-        surface: Rock, style: TerrainStyle::Glace, seed: 2200, color: [143,204,232],
+    Europa {
+        parent: Some(Jupiter), orbit: orbit(67.1, 1200., 2.23, 0.008), spin: 0.,
+        radius_km: 148., mu: 2.88e10, air: VACUUM,
+        surface: Rock, style: TerrainStyle::Europa, seed: 2200, color: [211,218,223],
         warp_km: [24.5,24.5,24.5,40.,60.,80.,100.],
     }
-    Flint {
-        parent: Some(Viridian), orbit: orbit(68.5, 10_856.518, 4.49, 0.), spin: 0.,
-        radius_km: 600., mu: 2.82528e12, air: VACUUM,
-        surface: Rock, style: TerrainStyle::Flint, seed: 2300, color: [192,181,156],
+    Ganymede {
+        parent: Some(Jupiter), orbit: orbit(107., 2700., 4.49, 0.003), spin: 0.,
+        radius_km: 250., mu: 8.94e10, air: VACUUM,
+        surface: Rock, style: TerrainStyle::Ganymede, seed: 2300, color: [192,181,156],
         warp_km: [30.,30.,60.,120.,240.,480.,600.],
     }
-    Umber {
-        parent: Some(Viridian), orbit: orbit(128.5, 1221.06, 5.5, 0.262), spin: 0.,
-        radius_km: 65., mu: 2.4868349e9, air: VACUUM,
-        surface: Rock, style: TerrainStyle::Umber, seed: 2400, color: [163,120, 93],
+    Callisto {
+        parent: Some(Jupiter), orbit: orbit(188.3, 3860., 5.5, 0.003), spin: 0.,
+        radius_km: 228., mu: 6.42e10, air: VACUUM,
+        surface: Rock, style: TerrainStyle::Callisto, seed: 2400, color: [163,120,93],
         warp_km: [24.5,24.5,24.5,40.,60.,80.,100.],
     }
-    Sulfur {
-        parent: Some(Viridian), orbit: orbit(179.89, 1042.138, 1.2, 0.074), spin: 0.,
-        radius_km: 44., mu: 7.2170208e8, air: VACUUM,
-        surface: Rock, style: TerrainStyle::Sulfur, seed: 2500, color: [209,201,101],
+    Io {
+        parent: Some(Jupiter), orbit: orbit(42.2, 830., 1.2, 0.001), spin: 0.,
+        radius_km: 172., mu: 5.32e10, air: VACUUM,
+        surface: Rock, style: TerrainStyle::Io, seed: 2500, color: [232,197,83],
         warp_km: [5.,5.,5.,8.,12.,30.,90.],
     }
-    Niveus {
-        parent: Some(Solis), orbit: orbit(90_118.82, 119_083., 3.87, 0.107), spin: TAU / 19460.,
-        radius_km: 210., mu: 7.4410815e10, air: VACUUM,
-        surface: Rock, style: TerrainStyle::Niveus, seed: 2600, color: [223,224,225],
+    Pluto {
+        parent: Some(Sun), orbit: orbit(536_750., 112_000., 3.87, 0.299), spin: -TAU / 137000.,
+        radius_km: 112., mu: 7.77e9, air: VACUUM,
+        surface: Rock, style: TerrainStyle::Pluto, seed: 2600, color: [223,204,185],
         warp_km: [4.,4.,20.,30.,40.,70.,150.],
+    }
+    Saturn {
+        parent: Some(Sun), orbit: orbit(129_700., 4_860_000., 0.89, 0.043), spin: TAU / 38400.,
+        radius_km: 5660., mu: 3.34e14, air: air(230.,16.,19500.,148.),
+        surface: Gas, style: TerrainStyle::Saturn, seed: 2700, color: [238,210,154],
+        warp_km: [230.,230.,230.,230.,400.,600.,1200.],
+    }
+    Uranus {
+        parent: Some(Sun), orbit: orbit(261_000., 4_780_000., 4.2, 0.013), spin: -TAU / 62000.,
+        radius_km: 2400., mu: 5.00e13, air: air(180.,12.,13800.,90.),
+        surface: Gas, style: TerrainStyle::Uranus, seed: 2800, color: [147,223,227],
+        warp_km: [180.,180.,180.,220.,320.,480.,960.],
+    }
+    Neptune {
+        parent: Some(Sun), orbit: orbit(408_940., 7_840_000., 5.3, 0.031), spin: TAU / 58000.,
+        radius_km: 2320., mu: 6.00e13, air: air(185.,14.,14800.,86.),
+        surface: Gas, style: TerrainStyle::Neptune, seed: 2900, color: [80,132,239],
+        warp_km: [185.,185.,185.,220.,320.,480.,960.],
+    }
+    Vesta {
+        parent: Some(Sun), orbit: orbit(32_100., 14_000., 3.16, 0.124), spin: TAU / 19500.,
+        radius_km: 31., mu: 2.4e8, air: VACUUM,
+        surface: Rock, style: TerrainStyle::Callisto, seed: 3000, color: [172,149,123],
+        warp_km: [5.,5.,10.,20.,40.,60.,100.],
+    }
+    Iapetus {
+        parent: Some(Saturn), orbit: orbit(356., 2300., 0.39, 0.27), spin: 0.,
+        radius_km: 71., mu: 1.13e9, air: VACUUM,
+        surface: Rock, style: TerrainStyle::Ganymede, seed: 3100, color: [168,155,143],
+        warp_km: [5.,5.,10.,20.,40.,60.,100.],
+    }
+    Miranda {
+        parent: Some(Uranus), orbit: orbit(13., 235., 0.7, 1.63), spin: 0.,
+        radius_km: 24., mu: 4.55e7, air: VACUUM,
+        surface: Rock, style: TerrainStyle::Ceres, seed: 3200, color: [173,166,165],
+        warp_km: [5.,5.,10.,20.,40.,60.,100.],
+    }
+    Titania {
+        parent: Some(Uranus), orbit: orbit(43.6, 970., 1.76, 1.707), spin: 0.,
+        radius_km: 76., mu: 2.19e9, air: VACUUM,
+        surface: Rock, style: TerrainStyle::Europa, seed: 3300, color: [193,195,200],
+        warp_km: [5.,5.,10.,20.,40.,60.,100.],
+    }
+    Triton {
+        parent: Some(Neptune), orbit: orbit(35.5, 1190., 1.35, 2.74), spin: -TAU / 171000.,
+        radius_km: 128., mu: 1.28e10, air: VACUUM,
+        surface: Rock, style: TerrainStyle::Pluto, seed: 3400, color: [207,190,193],
+        warp_km: [5.,5.,10.,20.,40.,60.,100.],
+    }
+    Charon {
+        parent: Some(Pluto), orbit: orbit(1.96, 720., 2.4, 1.96), spin: 0.,
+        radius_km: 59., mu: 1e9, air: VACUUM,
+        surface: Rock, style: TerrainStyle::Ganymede, seed: 3500, color: [148,141,136],
+        warp_km: [5.,5.,10.,20.,40.,60.,100.],
     }
 }
 
@@ -350,7 +407,7 @@ impl Body {
         self.relative_state(origin, t).r
     }
     pub(super) fn center(self, t: f64) -> State {
-        self.relative_state(Vale, t)
+        self.relative_state(Earth, t)
     }
     pub fn position(self, t: f64) -> Vec3 {
         self.center(t).r
@@ -359,7 +416,7 @@ impl Body {
         self.center(t).v
     }
 
-    // Bound the error of a round trip through Vale-relative coordinates.
+    // Bound the error of a round trip through Earth-relative coordinates.
     // Close to home keep the tighter tolerances used for grazing paths.
     pub(super) fn edge_tolerance(self) -> f64 {
         (4. * f64::EPSILON * TREE.extent[self as usize]).max(1e-7)
@@ -367,7 +424,7 @@ impl Body {
 
     pub(super) fn center_acceleration(self) -> f64 {
         let mut acceleration = 0.;
-        self.relative(Vale, |b| {
+        self.relative(Earth, |b| {
             acceleration += b.parent()?.mu() / b.orbit_radius().powi(2);
             Some(State::default())
         })
@@ -390,10 +447,10 @@ impl Hierarchy {
     const fn build() -> Self {
         let mut tree = Self {
             start: [0; COUNT + 1],
-            children: [Solis; COUNT - 1],
+            children: [Sun; COUNT - 1],
             depth: [0; COUNT],
             extent: [0.; COUNT],
-            order: [Solis; COUNT],
+            order: [Sun; COUNT],
         };
         let mut i = 0;
         let mut n = 0;
@@ -419,15 +476,15 @@ impl Hierarchy {
             i += 1;
             tree.start[i] = n;
         }
-        assert!(Solis.parent().is_none() && n == COUNT - 1);
-        assert!(tree.visit(Solis, 0, 0) == COUNT);
+        assert!(Sun.parent().is_none() && n == COUNT - 1);
+        assert!(tree.visit(Sun, 0, 0) == COUNT);
         tree
     }
     const fn visit(&mut self, b: Body, depth: usize, mut next: usize) -> usize {
         self.depth[b as usize] = depth;
         self.extent[b as usize] = match b {
-            Vale => 0.,
-            Solis => Vale.orbit_radius(),
+            Earth => 0.,
+            Sun => Earth.orbit_radius(),
             _ => self.extent[b.parent().unwrap() as usize] + b.orbit_radius(),
         };
         self.order[next] = b;
@@ -460,17 +517,21 @@ mod tests {
     fn catalog_has_disjoint_nested_spheres_and_safe_test_orbits() {
         for (parent, children) in [
             (
-                Solis,
-                &[Cinder, Vesper, Vale, Sienna, Shale, Viridian, Niveus][..],
+                Sun,
+                &[
+                    Mercury, Venus, Earth, Mars, Vesta, Ceres, Jupiter, Saturn, Uranus, Neptune,
+                    Pluto,
+                ][..],
             ),
-            (Vesper, &[Fleck]),
-            (Vale, &[Lune, Rime]),
-            (Sienna, &[Crag]),
-            (Viridian, &[Azure, Glace, Flint, Umber, Sulfur]),
+            (Earth, &[Moon]),
+            (Mars, &[Phobos, Deimos]),
+            (Jupiter, &[Io, Europa, Ganymede, Callisto]),
+            (Saturn, &[Enceladus, Titan, Iapetus]),
+            (Uranus, &[Miranda, Titania]),
+            (Neptune, &[Triton]),
+            (Pluto, &[Charon]),
         ] {
-            for &child in children {
-                assert_eq!(child.parent(), Some(parent));
-            }
+            assert_eq!(parent.children(), children);
         }
         for b in Body::ALL {
             assert_eq!(Body::named(b.name()), Some(b));
@@ -497,12 +558,10 @@ mod tests {
     }
 
     #[test]
-    fn vale_equator_and_lune_follow_the_planetary_plane_prograde() {
-        let equator = Vec3::Y * Vale.radius();
-        let pole = equator.cross(Vale.surface_velocity(equator)).normalized();
-        // Sienna is a second zero-inclination planet. Check the actual
-        // ephemerides, including velocity at a quarter turn from launch.
-        for body in [Vale, Lune, Sienna] {
+    fn earth_equator_and_moon_follow_the_planetary_plane_prograde() {
+        let equator = Vec3::Y * Earth.radius();
+        let pole = equator.cross(Earth.surface_velocity(equator)).normalized();
+        for body in [Earth, Moon] {
             for fraction in [0., 0.25, 0.5, 0.75] {
                 let state = body.orbit(body.period() * fraction);
                 let normal = state.r.cross(state.v).normalized();
@@ -571,7 +630,7 @@ mod tests {
 
     #[test]
     fn distant_warp_floors_stop_inside_the_slower_band() {
-        for (b, floor) in [(Niveus, 30_000.), (Azure, 120_000.), (Viridian, 200_000.)] {
+        for (b, floor) in [(Pluto, 30_000.), (Titan, 120_000.), (Jupiter, 200_000.)] {
             let mut f = vessel(b);
             f.pos = b.position(0.) + Vec3::Y * (b.radius() + floor + 100.);
             f.vel = b.velocity(0.) + (Vec3::X - Vec3::Y) * 100.;
@@ -584,7 +643,7 @@ mod tests {
 
     #[test]
     fn slow_escapes_show_the_parent_patch() {
-        for b in [Vale, Viridian, Niveus] {
+        for b in [Earth, Jupiter, Pluto] {
             let mut f = vessel(b);
             let r = b.radius() + b.test_altitude();
             f.pos = b.position(0.) + Vec3::Y * r;
@@ -593,17 +652,17 @@ mod tests {
             f.forecast_into(&mut path, &[]);
             assert!(path.patches.len() >= 2, "{b:?}");
             let start = path.samples[path.patches[1].samples.start];
-            assert_eq!(start.body, Solis);
+            assert_eq!(start.body, Sun);
             assert!(((start.pos - b.position(start.time)).len() - b.soi()).abs() < 0.01);
         }
     }
 
     #[test]
     fn outer_stellar_orbit_closes_within_the_forecast_budget() {
-        let mut f = vessel(Solis);
+        let mut f = vessel(Sun);
         let r = 80e9;
-        f.pos = Solis.position(0.) + Vec3::Y * r;
-        f.vel = Solis.velocity(0.) + Vec3::X * (Solis.mu() / r).sqrt();
+        f.pos = Sun.position(0.) + Vec3::Y * r;
+        f.vel = Sun.velocity(0.) + Vec3::X * (Sun.mu() / r).sqrt();
         let mut path = Forecast::default();
         f.forecast_into(&mut path, &[]);
         assert!(path.closed, "{} samples", path.samples.len());
@@ -612,11 +671,11 @@ mod tests {
     #[test]
     fn local_air_drives_pressure_drag_and_entry_warp_limits() {
         for (body, top, pressure) in [
-            (Vesper, 90000., 5.),
-            (Sienna, 50000., 0.066667),
-            (Azure, 50000., 0.6),
-            (Viridian, 200000., 15.),
-            (Vale, 70000., 1.),
+            (Venus, 110000., 90.),
+            (Mars, 50000., 0.006),
+            (Titan, 90000., 1.45),
+            (Jupiter, 200000., 15.),
+            (Earth, 70000., 1.),
         ] {
             let mut f = vessel(body);
             let center = body.center(0.);
@@ -641,7 +700,7 @@ mod tests {
     fn ocean_buoyancy_and_absence_of_solid_support_on_gas_giants() {
         let mut craft = Craft::empty();
         craft.insert(crate::craft::Part::Capsule, 0).unwrap();
-        for b in [Vesper, Azure, Viridian] {
+        for b in [Earth, Titan, Jupiter, Saturn, Uranus, Neptune] {
             let mut f = Flight::try_new(&craft).unwrap();
             f.orbit_test_at(b);
             let up = (0..72)

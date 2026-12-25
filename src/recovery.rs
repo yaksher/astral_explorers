@@ -163,8 +163,8 @@ mod tests {
         f.launch();
         f.set_throttle(0.);
         f.ground.release();
-        f.pos = Vec3::Y * (VALE_RADIUS + height);
-        f.vel = Body::Vale.surface_velocity(f.pos) - Vec3::Y * speed;
+        f.pos = Vec3::Y * (EARTH_RADIUS + height);
+        f.vel = Body::Earth.surface_velocity(f.pos) - Vec3::Y * speed;
         f
     }
 
@@ -223,7 +223,7 @@ mod tests {
             } else {
                 2. * Part::SideChute.spec().chute_area
             };
-            let terminal = (2. * f.mass() * VALE_G / (1.225 * area)).sqrt();
+            let terminal = (2. * f.mass() * EARTH_G / (1.225 * area)).sqrt();
             assert!(
                 f.touchdown_speed < 7. && (f.touchdown_speed - terminal).abs() < 0.2,
                 "{parts} touched down at {} m/s, expected {terminal}",

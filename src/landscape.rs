@@ -244,7 +244,7 @@ impl Patch {
                 pos,
                 normal: if n.dot(pos) < 0. { n * -1. } else { n },
                 material: s.material,
-                cover: if body.style() == TerrainStyle::Vale && s.material > 0. {
+                cover: if body.style() == TerrainStyle::Earth && s.material > 0. {
                     trees::cover(pos, s.biome, width / N as f64, |unit| {
                         samples.sampler.grove(unit)
                     })
@@ -323,9 +323,9 @@ impl Sky {
     fn new(eyes: &[Vec3; BODIES], view: &View) -> Self {
         let [right, up, forward] = view.axes;
         let camera = |v: Vec3| Vec3::new(v.dot(right), v.dot(up), v.dot(forward));
-        let mut body = Body::Vale;
+        let mut body = Body::Earth;
         let mut largest = 0.;
-        let mut surface = Body::Vale;
+        let mut surface = Body::Earth;
         let mut disc = 0.;
         for candidate in Body::ALL {
             let delta = eyes[candidate as usize] * -1.;
@@ -348,7 +348,7 @@ impl Sky {
         Self {
             body,
             center: if view.map { camera(center) } else { center },
-            sun: (eyes[Body::Solis as usize] * -1.).normalized(),
+            sun: (eyes[Body::Sun as usize] * -1.).normalized(),
             time: view.time,
             surface: (surface, eyes[surface as usize] * -1.),
         }
@@ -637,7 +637,7 @@ impl Landscape {
             .then(|| observer.prepare_map(cache, self.frame, &roots, &mut self.map));
         for tile in roots {
             let trees =
-                (body.style() == TerrainStyle::Vale && !view.map).then_some(&mut self.trees);
+                (body.style() == TerrainStyle::Earth && !view.map).then_some(&mut self.trees);
             if let Some(level) = streamed_level {
                 observer.visit::<true>(cache, self.frame, tile, level, &mut self.vertices, trees);
             } else {
@@ -674,9 +674,9 @@ impl Observer<'_> {
             let projected = self.projection / facing.max(self.min_facing).sqrt();
             lod = lod.max(distance * projected.min(0.65));
         }
-        // Keep Lune's largest impact basins even at system scale. Level
+        // Keep Moon's largest impact basins even at system scale. Level
         // three has a 6.25 km grid, four samples across the largest bowls.
-        if self.body.style() == TerrainStyle::Lune {
+        if self.body.style() == TerrainStyle::Moon {
             lod.min(0.8)
         } else {
             lod
@@ -698,7 +698,7 @@ impl Observer<'_> {
         let projection = Pair::splat(self.projection);
         let area = (distance / Pair::splat(self.altitude)).clamp(1., 6.25);
         let mut lod = distance * (projection * area.sqrt()).min(0.65);
-        if self.body.style() == TerrainStyle::Vale {
+        if self.body.style() == TerrainStyle::Earth {
             let ridge = Pair::splat(1.25) * distance * projection
                 + Pair::splat(SPLIT * N as f64 * 32. / self.body.radius());
             lod = lod.min_pair(ridge);
@@ -712,7 +712,7 @@ impl Observer<'_> {
             let projected = projection / facing.max(self.min_facing).sqrt();
             lod = lod.max_pair(distance * projected.min(0.65));
         }
-        if self.body.style() == TerrainStyle::Lune {
+        if self.body.style() == TerrainStyle::Moon {
             lod = lod.min(0.8);
         }
         let values = ((lod * Pair::splat(inverse_size) - Pair::splat(3.36)) / Pair::splat(0.52)).0;
@@ -730,7 +730,7 @@ impl Observer<'_> {
         // for silhouettes. Limit its gradient to preserve edge morphs.
         let area = (distance / self.altitude).clamp(1., 6.25);
         let mut lod = distance * (self.projection * area.sqrt()).min(0.65);
-        if self.body.style() == TerrainStyle::Vale {
+        if self.body.style() == TerrainStyle::Earth {
             // A ridge seen edge-on still spans its full width across the
             // skyline. Limit the grazing penalty to 25% plus 32 m per
             // cell, retaining the cheaper area estimate for fine detail.
@@ -899,7 +899,7 @@ impl Observer<'_> {
             let radius = size * std::f64::consts::FRAC_1_SQRT_2 + 16. * f64::EPSILON * (1. + d);
             let hi = d + radius;
             let lo = (d - radius).max(0.);
-            let cap = if self.body.style() == TerrainStyle::Lune {
+            let cap = if self.body.style() == TerrainStyle::Moon {
                 0.8
             } else {
                 f64::INFINITY
@@ -923,14 +923,14 @@ impl Observer<'_> {
             view: view(p.pos - self.eye),
             normal: view(p.normal),
             material: p.material as f32,
-            // Vale uses both channels for its climate and tree cover.
+            // Earth uses both channels for its climate and tree cover.
             // Other worlds use a negative terrain key and one blend.
-            biome: if self.body == Body::Vale {
+            biome: if self.body == Body::Earth {
                 (p.biome * 32767.) as i16
             } else {
                 -terrain_key(self.body)
             },
-            cover: (if self.body.style() == TerrainStyle::Vale {
+            cover: (if self.body.style() == TerrainStyle::Earth {
                 p.cover
             } else {
                 p.biome
@@ -1235,7 +1235,7 @@ mod tests {
     #[test]
     fn t08_stream_interrupted_by_camera_cut_and_terrain_edits() {
         let base = Terrain::default();
-        let body = Body::Lune;
+        let body = Body::Moon;
         let up = (Vec3::X + Vec3::Y).normalized();
         let right = up.cross(Vec3::Z).normalized();
         let mut near = view();
@@ -1314,7 +1314,7 @@ mod tests {
                 .count()
         }
         let terrain = Terrain::default();
-        let body = Body::Vale;
+        let body = Body::Earth;
         let mut mesh = Landscape::default();
         let mut near = view();
         near.axes = [Vec3::X, Vec3::Y, Vec3::Z * -1.];
@@ -1380,7 +1380,7 @@ mod tests {
                 );
             }
         }
-        let body = Body::Lune;
+        let body = Body::Moon;
         let base = Terrain::default();
         let tile = Tile {
             face: 2,
@@ -1463,7 +1463,7 @@ mod tests {
     #[test]
     fn t08_flight_history_survives_one_cut_and_expires() {
         let terrain = Terrain::default();
-        let body = Body::Vale;
+        let body = Body::Earth;
         let mut mesh = Landscape::default();
         let mut near = view();
         near.axes = [Vec3::X, Vec3::Y, Vec3::Z * -1.];
@@ -1543,7 +1543,7 @@ mod tests {
         let mut view = view();
         view.axes = [Vec3::X, Vec3::Y, Vec3::Z * -1.];
         let mut eyes = [Vec3::Z * 1e13; BODIES];
-        eyes[0] = Vec3::new(19., Body::Vale.radius() + 10., -80.);
+        eyes[0] = Vec3::new(19., Body::Earth.radius() + 10., -80.);
         eyes[1] = Vec3::Z * 12e6;
         mesh.begin();
         mesh.draw_system(&base, eyes, &view);
@@ -1583,8 +1583,8 @@ mod tests {
             mesh.draw_system(terrain, eyes, view);
             assert_eq!(mesh.frame, before + 1);
             reference.begin();
-            reference.draw(terrain, Body::Vale, eyes[0], view);
-            reference.draw(terrain, Body::Lune, eyes[1], view);
+            reference.draw(terrain, Body::Earth, eyes[0], view);
+            reference.draw(terrain, Body::Moon, eyes[1], view);
             assert!(mesh.vertices == reference.vertices);
             assert_eq!(mesh.trees.models, reference.trees.models);
             assert_eq!(mesh.trees.sprites, reference.trees.sprites);
@@ -1606,7 +1606,7 @@ mod tests {
         for depth in [0.3, 0.5] {
             let mut changed = base.clone();
             changed
-                .excavate(Body::Vale, eyes[0].normalized(), 16., depth)
+                .excavate(Body::Earth, eyes[0].normalized(), 16., depth)
                 .unwrap();
             check(&changed, eyes, &view);
         }
@@ -1621,14 +1621,14 @@ mod tests {
         let terrain = Terrain::default();
         let mut view = view();
         view.axes = [Vec3::X, Vec3::Y, Vec3::Z * -1.];
-        let eye = Vec3::new(19., Body::Vale.radius() + 10., -80.);
+        let eye = Vec3::new(19., Body::Earth.radius() + 10., -80.);
         mesh.begin();
-        mesh.draw(&terrain, Body::Vale, eye, &view);
+        mesh.draw(&terrain, Body::Earth, eye, &view);
         assert!(!mesh.trees.models.is_empty());
         assert!(!mesh.trees.sprites.is_empty());
         view.map = true;
         mesh.begin();
-        mesh.draw(&terrain, Body::Vale, eye, &view);
+        mesh.draw(&terrain, Body::Earth, eye, &view);
         assert!(mesh.trees.models.is_empty() && mesh.trees.sprites.is_empty());
         assert!(mesh.vertices.iter().any(|v| v.cover > 0));
     }
@@ -1637,7 +1637,7 @@ mod tests {
     fn lod_reuses_tiles_and_culls_distant_or_offscreen_bodies() {
         let mut mesh = Landscape::default();
         let view = view();
-        let body = Body::Lune;
+        let body = Body::Moon;
         let near = Vec3::Y * (body.radius() + 1200.);
         mesh.begin();
         mesh.draw(&Terrain::default(), body, near, &view);
@@ -1683,11 +1683,11 @@ mod tests {
         let mut mesh = Landscape::default();
         let mut view = view();
         view.axes = [Vec3::X, Vec3::Y, Vec3::Z * -1.];
-        let r = Body::Vale.radius();
+        let r = Body::Earth.radius();
         for back in [1000., 6000., 12000., 24000., 40000., 80000.] {
             let eye = Vec3::new(0., r + back * 0.16, back);
             mesh.begin();
-            mesh.draw(&terrain, Body::Vale, eye, &view);
+            mesh.draw(&terrain, Body::Earth, eye, &view);
             let mut error = 0.;
             for i in -8..=8 {
                 let slope = i as f64 / 16.;
@@ -1722,7 +1722,7 @@ mod tests {
                         for _ in 0..2 {
                             let y = (radius * radius - x * x - z * z).sqrt();
                             let up = Vec3::new(x, y, z) * radius.recip();
-                            radius = r + terrain.height(Body::Vale, up, 0.);
+                            radius = r + terrain.height(Body::Earth, up, 0.);
                         }
                         ((radius * radius - x * x - z * z).sqrt() - eye.y) / d
                     })
@@ -1740,7 +1740,7 @@ mod tests {
 
     #[test]
     fn finer_angles_resolve_both_bodies_earlier() {
-        for body in [Body::Vale, Body::Lune] {
+        for body in [Body::Earth, Body::Moon] {
             let mut mesh = Landscape::default();
             let mut view = view();
             let mut previous = 0;
@@ -1766,7 +1766,7 @@ mod tests {
     #[test]
     fn t07_cut_across_faces_matches_a_cold_view_and_reverts() {
         let base = Terrain::default();
-        let body = Body::Lune;
+        let body = Body::Moon;
         let up = (Vec3::X + Vec3::Y).normalized();
         let mut edited = base.clone();
         edited.excavate(body, up, 16., 0.5).unwrap();
@@ -1829,7 +1829,7 @@ mod tests {
         view.axes = [right, right.cross(up), up * -1.];
         view.size = [2800., 1500.];
         mesh.begin();
-        mesh.draw(&Terrain::default(), Body::Lune, up * 205000., &view);
+        mesh.draw(&Terrain::default(), Body::Moon, up * 205000., &view);
         let mut edges = HashMap::new();
         for tile in mesh.vertices.chunks_exact(COUNT) {
             let mut edge = |i: usize, j: usize| {
@@ -1864,7 +1864,7 @@ mod tests {
     #[ignore = "release-mode terrain timing"]
     fn terrain_cost() {
         use std::time::Instant;
-        for body in [Body::Vale, Body::Lune] {
+        for body in [Body::Earth, Body::Moon] {
             for height in [20., 5000., 90000., 700000., 12000000.] {
                 let mut mesh = Landscape::default();
                 let mut view = view();

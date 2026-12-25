@@ -205,11 +205,11 @@ mod tests {
 
     #[test]
     fn focused_encounter_keeps_lunar_periapsis_visible_and_clickable() {
-        use astral_explorers::flight::VALE_G;
+        use astral_explorers::flight::EARTH_G;
         let mut f = Flight::try_new(&Craft::default()).unwrap();
         f.orbit_test();
         f.pos = Vec3::Y * 690_000.;
-        f.vel = Vec3::X * (VALE_G * VALE_RADIUS.powi(2) / 690_000.).sqrt();
+        f.vel = Vec3::X * (EARTH_G * EARTH_RADIUS.powi(2) / 690_000.).sqrt();
         let mut chart = Chart::default();
         chart.add_node(Maneuver {
             time: 930.,
@@ -218,9 +218,9 @@ mod tests {
         });
         draw(&mut chart, &f, test_input());
         let peri = chart.planner.track.data.patches[2].apsides.peri.unwrap();
-        assert_eq!(peri.body, Body::Lune);
-        assert!(encounter_radius(&chart.coast, Body::Lune).is_none());
-        chart.focus_body(Body::Lune);
+        assert_eq!(peri.body, Body::Moon);
+        assert!(encounter_radius(&chart.coast, Body::Moon).is_none());
+        chart.focus_body(Body::Moon);
         // Finish the focus transition before testing the settled pass.
         let pass = draw(
             &mut chart,
@@ -230,14 +230,14 @@ mod tests {
                 ..test_input()
             },
         );
-        for text in ["LUNE PASS", "PLAN", "152.90 km", "ENTRY"] {
+        for text in ["MOON PASS", "PLAN", "152.90 km", "ENTRY"] {
             assert!(pass.texts.iter().any(|t| t.text == text), "{text}");
         }
         let frame = Reference::new(&f, chart.focus);
         let map = chart
             .camera
             .view(area(), chart.focus, frame, &f, &[], false);
-        let point = map.project(peri.pos - lune_pos(peri.time)).unwrap();
+        let point = map.project(peri.pos - moon_pos(peri.time)).unwrap();
         assert!(area().has(point.0, point.1));
         assert!(map.scale * peri.local_radius() < f64::from(area().h / 2.));
         let mut input = test_input();
@@ -281,7 +281,7 @@ mod tests {
             .camera
             .view(area(), chart.focus, frame, &f, &[], false);
         assert_eq!(map.scale, after.scale);
-        assert_eq!(f.body, Body::Vale);
+        assert_eq!(f.body, Body::Earth);
         chart.follow_craft();
         let live = draw(&mut chart, &f, test_input());
         assert!(live.texts.iter().any(|t| t.text == "ORBITAL MAP"));
@@ -290,12 +290,15 @@ mod tests {
 
     #[test]
     fn focused_encounter_uses_the_coast_for_both_arrival_directions() {
-        let v = astral_explorers::flight::lune_vel(0.);
-        for (from, to, direction) in [(Body::Vale, Body::Lune, 1.), (Body::Lune, Body::Vale, -1.)] {
+        let v = astral_explorers::flight::moon_vel(0.);
+        for (from, to, direction) in [
+            (Body::Earth, Body::Moon, 1.),
+            (Body::Moon, Body::Earth, -1.),
+        ] {
             let mut f = Flight::try_new(&Craft::default()).unwrap();
             f.orbit_test();
             f.body = from;
-            f.pos = lune_pos(0.) + v.normalized() * (direction * LUNE_SOI + 1000.);
+            f.pos = moon_pos(0.) + v.normalized() * (direction * MOON_SOI + 1000.);
             f.vel = v * 0.5;
             let mut chart = Chart::default();
             chart.refresh(&f);
@@ -309,14 +312,14 @@ mod tests {
             let i = path.data.patches[pass.patch].samples.start;
             assert!((path.points[i] - pass.sample.local()).len() < 1e-6);
             let incoming = path.data.samples[i - 1];
-            let expected = if from == Body::Vale {
-                // The parent arc ends relative to Vale's current center.
-                incoming.local() + Body::Vale.relative_position(to, f.time)
+            let expected = if from == Body::Earth {
+                // The parent arc ends relative to Earth's current center.
+                incoming.local() + Body::Earth.relative_position(to, f.time)
             } else {
                 pass.sample.local()
             };
             assert!((path.points[i - 1] - expected).len() < 1e-6);
-            if to == Body::Lune {
+            if to == Body::Moon {
                 assert_eq!(pass.impact, Some(path.data.impact.unwrap().time));
                 assert!(ui.texts.iter().any(|t| t.text == "IMPACT"));
             }
@@ -327,9 +330,9 @@ mod tests {
     fn right_click_focuses_either_body_and_drag_cancels_the_menu() {
         let f = Flight::try_new(&Craft::default()).unwrap();
         let mut chart = Chart::default();
-        for body in [Body::Vale, Body::Lune] {
-            chart.focus_body(Body::Vale);
-            chart.camera.magnify(VALE_RADIUS / LUNE_ORBIT);
+        for body in [Body::Earth, Body::Moon] {
+            chart.focus_body(Body::Earth);
+            chart.camera.magnify(EARTH_RADIUS / MOON_ORBIT);
             let frame = Reference::new(&f, chart.focus);
             let map = chart
                 .camera
@@ -363,7 +366,7 @@ mod tests {
             assert!(chart.body_menu.is_none());
             draw(&mut chart, &f, test_input());
             chart.camera = MapCamera::default();
-            chart.camera.magnify(VALE_RADIUS / LUNE_ORBIT);
+            chart.camera.magnify(EARTH_RADIUS / MOON_ORBIT);
             let output = open(&mut chart);
             let button = output
                 .texts

@@ -88,9 +88,9 @@ impl<'a> Landscape<'a> {
         let scale = radius / (low - margin).max(1.);
         let up = p * r.recip();
         let flat = |distance: f64| {
-            self.body == Body::Vale && self.terrain.flat_apron(up, (distance + margin) * scale)
+            self.body == Body::Earth && self.terrain.flat_apron(up, (distance + margin) * scale)
         };
-        if self.body == Body::Vale {
+        if self.body == Body::Earth {
             // Use the near root. The factored constant avoids losing the
             // altitude of a parked vehicle on the 600 km sphere.
             let entry = |level: f64| {

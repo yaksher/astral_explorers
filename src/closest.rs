@@ -5,7 +5,7 @@ use super::*;
 use intercept::Formation;
 
 /// Centre-to-centre minimum over the common vacuum window. The two
-/// samples share an absolute time and are in the Vale inertial frame.
+/// samples share an absolute time and are in the Earth inertial frame.
 #[derive(Clone, Copy, Debug)]
 pub struct ClosestPass {
     pub at: [Sample; 2],
@@ -356,7 +356,7 @@ mod tests {
 
     #[test]
     fn closest_pass_finds_curved_crossings_from_only_the_endpoints() {
-        for body in [Body::Vale, Body::Lune] {
+        for body in [Body::Earth, Body::Moon] {
             let radius = body.radius() + 100_000.;
             let period = TAU * (radius.powi(3) / body.mu()).sqrt();
             let t = 0.23185 * period;

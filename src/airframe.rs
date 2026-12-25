@@ -362,7 +362,7 @@ impl Airframe {
                 let axis = vector(pose.direction([0., 1., 0.])).normalized();
                 let panel = instance.wing.map(|wing| {
                     // sqrt(Cl² + Cd²) < 2.5 for this bounded game polar.
-                    // At Vale sea level rho/2 < 1; other bodies rescale this bound.
+                    // At Earth sea level rho/2 < 1; other bodies rescale this bound.
                     panel_bound += panels::MAX_COEFFICIENT * wing.area();
                     Panel::new(i, wing, axis, vector(pose.direction([1., 0., 0.])))
                 });

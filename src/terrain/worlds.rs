@@ -46,8 +46,8 @@ pub(super) fn sample(body: Body, up: Vec3, spacing: f64) -> Surface {
     // Bed height, pigment and accent, then local weathering strength.
     // Pigment and accent become blend weights in terrain.metal.
     let (bed, pigment, accent, roughness) = match body.style() {
-        TerrainStyle::Vale | TerrainStyle::Lune => unreachable!(),
-        TerrainStyle::Solis => {
+        TerrainStyle::Earth | TerrainStyle::Moon => unreachable!(),
+        TerrainStyle::Sun => {
             // The photosphere emits light. No solid displacement.
             let granules = noise(up, 0.024, seed.wrapping_add(3)) * weight(0.024, step);
             (
@@ -57,7 +57,7 @@ pub(super) fn sample(body: Body, up: Vec3, spacing: f64) -> Surface {
                 0.,
             )
         }
-        TerrainStyle::Cinder => {
+        TerrainStyle::Mercury => {
             // Oxblood flood basalts occupy the low parts of copper uplands.
             let lava = 1. - smooth(-0.52, -0.08, region);
             let (pits, rays) = impacts(up, step, 0.33, seed.wrapping_add(10));
@@ -69,24 +69,24 @@ pub(super) fn sample(body: Body, up: Vec3, spacing: f64) -> Surface {
                 1. - 0.8 * lava,
             )
         }
-        TerrainStyle::Vesper => {
-            // Broad two-step volcanic mesas and dark violet inland seas.
+        TerrainStyle::Venus => {
+            // Broad two-step volcanic mesas under a dense ochre sky.
             let mesa = smooth(0.17, 0.40, region) + 0.63 * smooth(0.50, 0.69, region);
             (
                 260. + 1260. * region + 610. * mesa,
-                0.,
+                0.5 + 0.4 * broad,
                 0.49 + 0.5 * folds,
                 0.67,
             )
         }
-        TerrainStyle::Fleck => {
+        TerrainStyle::Phobos => {
             // A bilobed rock with a sunken waist and a sloping long axis.
             let axis = 0.8 * up.x + 0.6 * up.z;
             let waist = ridge(axis + 0.12, 0.39);
             let shape = 2160. * axis * axis - 730. * waist - 640. * up.y * up.y;
             (shape + 650. * region, 0.52 + 0.44 * region, waist, 1.15)
         }
-        TerrainStyle::Rime => {
+        TerrainStyle::Enceladus => {
             // Absolutely level salt pans between abrupt mint escarpments.
             let cliff = smooth(-0.23, 0.23, region);
             let hill = smooth(0.18, 0.82, region);
@@ -97,7 +97,7 @@ pub(super) fn sample(body: Body, up: Vec3, spacing: f64) -> Surface {
                 cliff * 0.71,
             )
         }
-        TerrainStyle::Sienna => {
+        TerrainStyle::Mars => {
             // Wind-carved red strata, with pale tops at the poles.
             let dunes = (up.x * 115. + up.z * 46. + 5. * folds + 3. * fine).sin();
             let strata = (region * 15.).sin();
@@ -109,7 +109,7 @@ pub(super) fn sample(body: Body, up: Vec3, spacing: f64) -> Surface {
                 0.48,
             )
         }
-        TerrainStyle::Crag => {
+        TerrainStyle::Deimos => {
             // A family of parallel folded mountain ranges over dark rock.
             let fold = (12. * up.y + 9. * up.z + 5.2 * region).cos();
             let spine = (0.5 + 0.5 * fold).powi(3);
@@ -120,7 +120,7 @@ pub(super) fn sample(body: Body, up: Vec3, spacing: f64) -> Surface {
                 1.34,
             )
         }
-        TerrainStyle::Shale => {
+        TerrainStyle::Ceres => {
             // A single winding canyon, with a narrow gorge inside it.
             let line = up.z + 0.23 * broad + 0.08 * folds + 0.02 * fine;
             let canyon = (ridge(line, 0.10) + ridge(line, 0.032)) * smooth(-0.4, 0., up.x);
@@ -131,7 +131,25 @@ pub(super) fn sample(body: Body, up: Vec3, spacing: f64) -> Surface {
                 0.98,
             )
         }
-        TerrainStyle::Viridian => {
+        TerrainStyle::Saturn | TerrainStyle::Uranus | TerrainStyle::Neptune => {
+            let latitude = if body.style() == TerrainStyle::Uranus {
+                // The ice giant and its moons lie almost on their sides.
+                up.z * -0.136 + up.y * 0.991
+            } else {
+                up.z * 0.893 + up.y * 0.45
+            };
+            let belt = (29. * latitude + region).sin();
+            let jets = (66. * latitude + folds + 0.45 * fine).cos();
+            let cap = smooth(0.65, 0.98, latitude.abs());
+            let vortex = ridge((up - Vec3::new(0.77, -0.55, 0.31)).len(), 0.24);
+            let detail = match body.style() {
+                TerrainStyle::Saturn => 0.20 * belt + 0.11 * jets - 0.27 * cap,
+                TerrainStyle::Neptune => 0.12 * belt + 0.10 * jets - 0.5 * vortex,
+                _ => 0.075 * belt + 0.03 * jets + 0.21 * cap,
+            };
+            (0., 0.50 + detail + 0.09 * fine, cap, 0.)
+        }
+        TerrainStyle::Jupiter => {
             // Latitude bands wrap around an oval storm and its pale wall.
             let d = up - Vec3::new(0.8, 0.48, 0.36);
             let r = (d.dot(d) + 3. * d.z * d.z).sqrt();
@@ -141,14 +159,14 @@ pub(super) fn sample(body: Body, up: Vec3, spacing: f64) -> Surface {
             let eye = ridge(r - 0.20 + 0.025 * fine, 0.09);
             (0., 0.5 + belts + 0.09 * fine - 0.32 * vortex, eye, 0.)
         }
-        TerrainStyle::Azure => {
+        TerrainStyle::Titan => {
             // Small strings of volcanic islands with drowned calderas.
             let chain = ridge(broad + 0.24 * folds, 0.31);
             let cone = chain * smooth(-0.37, 0.56, folds + 0.32 * fine);
             let bed = -820. + 2210. * cone - 1180. * smooth(0.76, 1., cone) + 280. * fine;
             (bed, 0., smooth(0.78, 0.96, pole), 0.53)
         }
-        TerrainStyle::Glace => {
+        TerrainStyle::Europa => {
             // Icy plates split by narrow blue fissures.
             let fault = ridge(folds + 0.22 * fine, 0.16);
             let plate = smooth(-0.50, 0.64, broad);
@@ -159,14 +177,14 @@ pub(super) fn sample(body: Body, up: Vec3, spacing: f64) -> Surface {
                 0.45,
             )
         }
-        TerrainStyle::Flint => {
+        TerrainStyle::Ganymede => {
             // Pale impact breccia above enormous ochre basins.
             let (pits, rays) = impacts(up, step, 0.38, seed.wrapping_add(10));
             let basin = ridge(region + 0.71, 0.39);
             let bed = 880. + 910. * region - 850. * basin + 0.25 * radius * pits;
             (bed, 0.49 + 0.42 * region + rays, basin, 1.19)
         }
-        TerrainStyle::Umber => {
+        TerrainStyle::Callisto => {
             // A tilted oblate moon with a giant pale-rimmed excavation.
             let r = (up - Vec3::new(-0.48, 0.8, -0.36)).len();
             let rim = ridge(r - 0.57, 0.11);
@@ -179,7 +197,7 @@ pub(super) fn sample(body: Body, up: Vec3, spacing: f64) -> Surface {
                 1.15,
             )
         }
-        TerrainStyle::Sulfur => {
+        TerrainStyle::Io => {
             // Amber spires rise where two sets of young ridges intersect.
             let peak = ridge(broad, 0.43) * ridge(folds + 0.16 * fine, 0.46);
             (
@@ -189,7 +207,7 @@ pub(super) fn sample(body: Body, up: Vec3, spacing: f64) -> Surface {
                 1.45,
             )
         }
-        TerrainStyle::Niveus => {
+        TerrainStyle::Pluto => {
             // Pale ice shelves divided by meandering exposures of bedrock.
             let channel = ridge(broad + 0.31 * folds + 0.07 * fine, 0.096);
             (

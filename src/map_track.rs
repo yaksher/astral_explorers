@@ -439,7 +439,7 @@ fn dashed(g: &mut Canvas, a: Point, b: Point, color: Color, phase: &mut f32, hid
 mod tests {
     use super::*;
     use crate::platform::{Frame, test_input};
-    use astral_explorers::{craft::Craft, flight::VALE_G};
+    use astral_explorers::{craft::Craft, flight::EARTH_G};
 
     fn fused_pick_matches_separate(
         track: &Track,
@@ -564,7 +564,7 @@ mod tests {
 
     #[test]
     fn planetary_and_moon_crossings_follow_the_child_in_both_frames() {
-        for child in [Body::Viridian, Body::Azure] {
+        for child in [Body::Jupiter, Body::Titan] {
             let parent = child.parent().unwrap();
             let mut f = Flight::try_new(&Craft::default()).unwrap();
             f.orbit_test();
@@ -573,7 +573,7 @@ mod tests {
             f.vel = child.velocity(f.time) - Vec3::Z * 1_000.;
             let mut track = Track::default();
             track.forecast(&f, &[]);
-            for origin in [parent, child, Body::Solis] {
+            for origin in [parent, child, Body::Sun] {
                 let frame = Reference::new(&f, Focus::Body(origin));
                 track.layout(frame);
                 let event = track.encounters().next().unwrap();
@@ -599,21 +599,21 @@ mod tests {
 
     #[test]
     fn connected_frames_preserve_crossing_positions_tangents_and_picks() {
-        // Lune overtakes a slower craft. Its velocities relative to Vale
-        // and Lune point in opposite directions at both crossings.
-        let v = astral_explorers::flight::lune_vel(0.);
-        for (body, offset) in [(Body::Vale, LUNE_SOI), (Body::Lune, -LUNE_SOI)] {
+        // Moon overtakes a slower craft. Its velocities relative to Earth
+        // and Moon point in opposite directions at both crossings.
+        let v = astral_explorers::flight::moon_vel(0.);
+        for (body, offset) in [(Body::Earth, MOON_SOI), (Body::Moon, -MOON_SOI)] {
             let mut f = Flight::try_new(&Craft::default()).unwrap();
             f.launch();
             f.set_throttle(0.);
             f.body = body;
-            f.pos = lune_pos(0.) + v.normalized() * (offset + 1000.);
+            f.pos = moon_pos(0.) + v.normalized() * (offset + 1000.);
             f.vel = v * 0.5;
             let mut track = Track::default();
             track.forecast(&f, &[]);
             for origin in [
-                Origin::new(Body::Vale, f.time),
-                Origin::new(Body::Lune, f.time).rotating(),
+                Origin::new(Body::Earth, f.time),
+                Origin::new(Body::Moon, f.time).rotating(),
             ] {
                 let mut frame = Reference::new(&f, Focus::Craft);
                 frame.origin = origin;
@@ -642,16 +642,16 @@ mod tests {
 
                 let event = track.encounters().next().unwrap();
                 assert!(
-                    ((frame.position(event.sample) - event.center).len() - LUNE_SOI).abs() < 1e-3
+                    ((frame.position(event.sample) - event.center).len() - MOON_SOI).abs() < 1e-3
                 );
                 let start = track.data.patches[1].samples.start;
                 let time = b.t + 120.;
                 let s = track.data.samples[start].coast_at(time).unwrap();
-                let expected = if origin.body == Body::Vale {
+                let expected = if origin.body == Body::Earth {
                     s.pos
                 } else {
-                    (s.pos - lune_pos(time))
-                        .rotated(Vec3::Z, std::f64::consts::TAU * time / Body::Lune.period())
+                    (s.pos - moon_pos(time))
+                        .rotated(Vec3::Z, std::f64::consts::TAU * time / Body::Moon.period())
                 };
                 let mut input = test_input();
                 (input.mx, input.my) = map.project(expected).unwrap();
@@ -684,12 +684,12 @@ mod tests {
         );
         let index = track.data.patches[2].samples.start;
         let arrival = track.data.samples[index];
-        assert_eq!(arrival.body, Body::Lune);
-        let mut frame = Reference::new(&f, Focus::Body(Body::Lune));
+        assert_eq!(arrival.body, Body::Moon);
+        let mut frame = Reference::new(&f, Focus::Body(Body::Moon));
         for now in [0., 30.] {
-            frame.origin = Origin::new(Body::Lune, now);
+            frame.origin = Origin::new(Body::Moon, now);
             track.layout(frame);
-            let parent_end = arrival.pos - lune_pos(now);
+            let parent_end = arrival.pos - moon_pos(now);
             assert!((track.points[index - 1] - parent_end).len() < 1e-6);
             assert!((track.points[index] - arrival.local()).len() < 1e-6);
             assert!((track.points[index] - track.points[index - 1]).len() > 1e6);
@@ -698,10 +698,10 @@ mod tests {
         frame.origin = fixed.rotating();
         track.layout(frame);
         assert_eq!(track.points[index - 1], track.points[index]);
-        assert!((track.points[index].len() - LUNE_SOI).abs() < 0.001);
+        assert!((track.points[index].len() - MOON_SOI).abs() < 0.001);
         frame.origin = fixed;
         track.layout(frame);
-        assert!((track.points[index - 1] - arrival.pos + lune_pos(30.)).len() < 1e-6);
+        assert!((track.points[index - 1] - arrival.pos + moon_pos(30.)).len() < 1e-6);
     }
 
     #[test]
@@ -715,7 +715,7 @@ mod tests {
         assert!(chart.pins.is_empty());
 
         f.orbit_test();
-        chart.focus_body(Body::Vale);
+        chart.focus_body(Body::Earth);
         chart.refresh(&f);
         // Isolate the map's altitude threshold from actual terrain and contact.
         let sample = f.sample();
@@ -732,7 +732,7 @@ mod tests {
                 ..sample
             });
             pair.peri = Some(Sample {
-                pos: Vec3::X * -(VALE_RADIUS + height),
+                pos: Vec3::X * -(EARTH_RADIUS + height),
                 ..sample
             });
             let mut g = Canvas::new(&mut output, &input);
@@ -755,7 +755,7 @@ mod tests {
         f.launch();
         f.set_throttle(0.);
         f.pos = Vec3::Y * 690_000.;
-        f.vel = Vec3::X * (VALE_G * VALE_RADIUS.powi(2) / 690_000.).sqrt();
+        f.vel = Vec3::X * (EARTH_G * EARTH_RADIUS.powi(2) / 690_000.).sqrt();
         let initial = f.sample();
         let mut chart = Chart::default();
         chart.add_node(Maneuver {
@@ -765,7 +765,7 @@ mod tests {
         });
         chart.refresh(&f);
         let peri = chart.planner.track.data.patches[2].apsides.peri.unwrap();
-        assert_eq!(peri.body, Body::Lune);
+        assert_eq!(peri.body, Body::Moon);
         chart.add_node(Maneuver {
             time: peri.time,
             prograde: -230.,
@@ -789,7 +789,7 @@ mod tests {
             let velocity = |j: usize| origin.velocity(track.data.samples[j]);
             let entry = track.data.patches[2].samples.start;
             let motion = if local {
-                astral_explorers::flight::lune_vel(track.data.samples[entry].time)
+                astral_explorers::flight::moon_vel(track.data.samples[entry].time)
             } else {
                 Vec3::ZERO
             };
@@ -798,16 +798,16 @@ mod tests {
             assert!(chart.pins.iter().any(|pair| {
                 matches!(pair.path, Path::Planned(_))
                     && pair.stationary == local
-                    && pair.points[0].is_some_and(|(_, s)| s.body == Body::Lune)
+                    && pair.points[0].is_some_and(|(_, s)| s.body == Body::Moon)
             }));
         }
-        chart.focus_body(Body::Vale);
+        chart.focus_body(Body::Earth);
         chart.camera.set_view(0., 0., 0.05);
         for rotating in [false, true] {
             chart.set_rotating_frame(rotating);
             let mut g = Canvas::new(&mut output, &input);
             chart.draw(&mut g, &f, false);
-            for label in ["Lune Ap", "Lune Pe"] {
+            for label in ["Moon Ap", "Moon Pe"] {
                 assert_eq!(
                     g.f.texts[..g.text_count]
                         .iter()
@@ -819,7 +819,7 @@ mod tests {
             }
         }
         chart.set_rotating_frame(false);
-        chart.focus_body(Body::Lune);
+        chart.focus_body(Body::Moon);
         chart.draw(&mut Canvas::new(&mut output, &input), &f, false);
         let pass = chart.projected_orbit().unwrap();
         assert_eq!(pass.sample.time, peri.time);
@@ -828,7 +828,7 @@ mod tests {
         let pair = chart.pins.iter().find(|pair| pair.primary).unwrap();
         let (point, event) = pair.points[0].unwrap();
         assert!(rect(210., 105., 925., 500.).has(point.0, point.1));
-        assert!((event.local_radius() - LUNE_RADIUS - apo).abs() < 1e-3);
+        assert!((event.local_radius() - MOON_RADIUS - apo).abs() < 1e-3);
         assert_eq!(f.sample(), initial);
     }
 
@@ -877,15 +877,15 @@ mod tests {
     #[test]
     fn only_the_hidden_section_of_each_orbit_stroke_is_faint() {
         let f = Flight::try_new(&Craft::default()).unwrap();
-        let frame = Reference::new(&f, Focus::Body(Body::Vale));
+        let frame = Reference::new(&f, Focus::Body(Body::Earth));
         let area = rect(210., 105., 925., 500.);
         let input = test_input();
         let mut output = Frame::default();
         let mut g = Canvas::new(&mut output, &input);
         let mut camera = MapCamera::default();
-        let map = camera.view(area, Focus::Body(Body::Vale), frame, &f, &[], false);
+        let map = camera.view(area, Focus::Body(Body::Earth), frame, &f, &[], false);
         for body in [0, 1] {
-            let radius = [VALE_RADIUS, LUNE_RADIUS][body];
+            let radius = [EARTH_RADIUS, MOON_RADIUS][body];
             let mut disks = [(Vec3::X * 1e8, 1.); 2];
             disks[body] = (Vec3::Z * (radius * 5.), radius);
             let view = View {
@@ -940,7 +940,7 @@ mod tests {
         f.launch();
         f.set_throttle(0.);
         let radius: f64 = 690_000.;
-        let omega = (VALE_G * VALE_RADIUS.powi(2) / radius.powi(3)).sqrt();
+        let omega = (EARTH_G * EARTH_RADIUS.powi(2) / radius.powi(3)).sqrt();
         let at = |t: f64| {
             let (s, c) = (omega * t).sin_cos();
             Vec3::new(s, c, 0.) * radius

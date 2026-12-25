@@ -207,7 +207,7 @@ impl Preview {
         rails(g);
         let close = key(g, rect(14., 11., 140., 40.), "Esc    Assembly", false);
         g.txt(179., 18., 21., WHITE, BOLD, "RENDEZVOUS");
-        g.center(g.w * 0.5, 21., 16., STEEL, MONO, "VALE    /    100 km");
+        g.center(g.w * 0.5, 21., 16., STEEL, MONO, "EARTH    /    100 km");
         g.right(
             g.w - 24.,
             18.,

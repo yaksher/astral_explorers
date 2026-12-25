@@ -554,13 +554,13 @@ mod tests {
         f.launch();
         f.set_throttle(0.);
         f.pos = Vec3::Y * 690_000.;
-        f.vel = Vec3::X * (flight::VALE_G * flight::VALE_RADIUS.powi(2) / f.pos.len()).sqrt();
+        f.vel = Vec3::X * (flight::EARTH_G * flight::EARTH_RADIUS.powi(2) / f.pos.len()).sqrt();
         f
     }
 
     #[test]
     fn initial_orbital_camera_shows_the_limb_of_small_moons() {
-        for body in [Body::Fleck, Body::Sulfur, Body::Rime] {
+        for body in [Body::Phobos, Body::Io, Body::Enceladus] {
             let mut f = Flight::try_new(&Craft::default()).unwrap();
             f.orbit_test_at(body);
             let mut camera = FlightCamera::default();

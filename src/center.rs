@@ -261,7 +261,7 @@ fn header(g: &mut Canvas, title: &str, lan: Option<usize>) {
             format_args!("LAN   /   P{}", id + 1),
         );
     } else {
-        g.txt(340., 28., 14., MUTED, MONO, "VALE   /   SOLO");
+        g.txt(340., 28., 14., MUTED, MONO, "EARTH   /   SOLO");
     }
 }
 
@@ -477,10 +477,10 @@ mod tests {
             id,
             sample: Sample {
                 time: 210.,
-                body: Body::Vale,
-                pos: Body::Vale.position(210.)
-                    + astral_explorers::flight::Vec3::X * (Body::Vale.radius() + altitude),
-                vel: Body::Vale.velocity(210.),
+                body: Body::Earth,
+                pos: Body::Earth.position(210.)
+                    + astral_explorers::flight::Vec3::X * (Body::Earth.radius() + altitude),
+                vel: Body::Earth.velocity(210.),
             },
             icon: if matches!(id, Id::Ship(_)) {
                 Kind::Rocket
@@ -490,7 +490,7 @@ mod tests {
             status,
             grounded: matches!(status, Status::Pad | Status::Landed),
             altitude,
-            body: Body::Vale,
+            body: Body::Earth,
             name: name.to_owned(),
             age: 210.,
             parts: 2,

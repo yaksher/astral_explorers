@@ -342,7 +342,7 @@ mod tests {
     // the receiver first so a forward-only scan would miss the return burst.
     fn tank_pairs(count: usize) -> Flight {
         let mut f = approach(0.);
-        f.pos = Vec3::Y * (VALE_RADIUS + 100.);
+        f.pos = Vec3::Y * (EARTH_RADIUS + 100.);
         let seed = f.debris.pop().unwrap();
         f.debris.reserve(2 * count);
         for i in 1..=count {
@@ -389,7 +389,7 @@ mod tests {
     fn t06_shuffled_chain_matches_full_search_with_screening() {
         for height in [100., 100_000.] {
             let mut f = tank_pairs(32);
-            f.pos = Vec3::Y * (VALE_RADIUS + height);
+            f.pos = Vec3::Y * (EARTH_RADIUS + height);
             let n = f.debris.len();
             // Mixed starts, screen distances and later hits to lower IDs.
             // The widest axis here is independent of roster order.
@@ -550,7 +550,7 @@ mod tests {
             }
         }
         assert_eq!(f.propellants(0), Some([0.; 3]));
-        assert!(f.debris[0].vel.x > VALE_RADIUS * f.body.angular_speed() + 0.1);
+        assert!(f.debris[0].vel.x > EARTH_RADIUS * f.body.angular_speed() + 0.1);
         assert!(f.debris[0].impact_damage()[0] > 0);
         assert!(f.events().iter().any(|e| e.cockpit
             && matches!(e.cue, Cue::Explosion { kg, .. } if (kg - charge).abs() < 1e-6)));
@@ -642,7 +642,7 @@ mod tests {
     fn fire_spreads_only_to_loaded_tanks_and_does_not_read_the_effect_buffer() {
         let mut f = Flight::try_new(&tank()).unwrap();
         f.rendezvous_test(&tank(), Approach::Formation).unwrap();
-        f.pos = Vec3::Y * (VALE_RADIUS + 100.);
+        f.pos = Vec3::Y * (EARTH_RADIUS + 100.);
         f.debris[0].pos = f.pos + Vec3::Y * (f64::from(Part::Tank.spec().width) + 0.35);
         damage(&mut f, 2.);
         let mut clean = f.clone();

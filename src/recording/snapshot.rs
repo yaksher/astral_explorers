@@ -108,7 +108,7 @@ mod tests {
     #[test]
     fn resume_program_and_suit_controllers_at_the_saved_tick() {
         let craft = Craft::decode(include_str!("../../examples/vernier.craft")).unwrap();
-        let mut pilot = Session::recorded(craft, Start::Orbit(Body::Vale)).unwrap();
+        let mut pilot = Session::recorded(craft, Start::Orbit(Body::Earth)).unwrap();
         pilot.command(Command::Program {
             revision: pilot.run.sim.topology_revision(),
             code: Program::compile(include_str!("../../examples/vernier.pilot"))
@@ -140,7 +140,7 @@ mod tests {
     fn boarding_with_other_vessels_and_free_eva_preserve_the_roster() {
         use crate::{flight::Vec3, recording::Edit, terrain::Terrain};
         let orbiter = Craft::decode("KSP7 0 AaBaDa").unwrap();
-        let mut s = Session::new(orbiter, Start::Orbit(Body::Vale)).unwrap();
+        let mut s = Session::new(orbiter, Start::Orbit(Body::Earth)).unwrap();
         s.command(Command::Eva);
         assert!(s.run.sim.can_board());
         s.command(Command::Suspend(true));
@@ -158,7 +158,7 @@ mod tests {
         })
         .unwrap();
         let mut terrain = Terrain::default();
-        terrain.excavate(Body::Lune, Vec3::X, 16., 2.).unwrap();
+        terrain.excavate(Body::Moon, Vec3::X, 16., 2.).unwrap();
         s.command(Command::Terrain(terrain));
         let restored = Session::from_snapshot(&s.snapshot().unwrap()).unwrap();
         assert_eq!(restored.vessels.len(), 2);

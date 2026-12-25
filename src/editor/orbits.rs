@@ -4,7 +4,7 @@ use super::*;
 pub(super) fn hint(g: &mut Canvas, button: Rect) {
     let r = rect(button.right() - 252., TOP + 6., 252., 52.);
     panel(g, r);
-    g.txt(r.x + 12., r.y + 7., 13., GOLD, BOLD, "Click to orbit Vale");
+    g.txt(r.x + 12., r.y + 7., 13., GOLD, BOLD, "Click to orbit Earth");
     g.txt(
         r.x + 12.,
         r.y + 27.,
@@ -16,7 +16,7 @@ pub(super) fn hint(g: &mut Canvas, button: Rect) {
 }
 
 fn destination(g: &mut Canvas, row: Rect, body: Body, selected: bool) -> bool {
-    let planet = body.parent() == Some(Body::Solis);
+    let planet = body.parent() == Some(Body::Sun);
     let clicked = key(g, row, "", selected);
     let x = row.x + if planet { 20. } else { 42. };
     let y = row.cy();
@@ -189,7 +189,7 @@ fn orbit_shortcuts_and_world_rows_preserve_the_assembly() {
     let (action, frame) = draw(key.clone());
     assert!(matches!(
         action,
-        Some(Destination::Flight(Departure::Orbit(Body::Vale)))
+        Some(Destination::Flight(Departure::Orbit(Body::Earth)))
     ));
     let orbit = frame.texts.iter().find(|t| t.text == "I   Orbit").unwrap();
     let mut mouse = Input {
@@ -203,7 +203,7 @@ fn orbit_shortcuts_and_world_rows_preserve_the_assembly() {
     assert!(draw(mouse).0.is_none());
     let (_, menu) = draw(test_input());
     assert!(menu.texts.iter().any(|t| t.text == "Choose a world"));
-    assert!(!menu.texts.iter().any(|t| t.text == Body::Solis.name()));
+    assert!(!menu.texts.iter().any(|t| t.text == Body::Sun.name()));
     let mut escape = test_input();
     escape.hits[27] = 1;
     assert!(draw(escape).0.is_none());
@@ -294,7 +294,7 @@ fn keyboard_orbit_highlight_crosses_pages_resizes_and_clamps() {
             .iter()
             .any(|t| t.text == worlds.last().unwrap().name() && t.color == MINT)
     );
-    assert!(!frame.texts.iter().any(|t| t.text == Body::Solis.name()));
+    assert!(!frame.texts.iter().any(|t| t.text == Body::Sun.name()));
     let mut enter = test_input();
     enter.hits[13] = 1;
     assert!(

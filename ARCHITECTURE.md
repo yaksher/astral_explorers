@@ -3,7 +3,7 @@
 **Decision record 3 · 21 December 2026**  
 [Requirements](README.md) · [Positions](design/coordinates.md) · [Simulation rules](design/simulation.md) · [Acceptance tests](design/validation.md) · [Implementation plan](WORK_PLAN.md)
 
-The **Rust** sandbox supports assembly, launch and free flight around seven planets and nine moons. The macOS client uses Metal, while Linux and Windows use SDL3 Vulkan; both share flight physics with the headless runtime. The original guided Vale-to-Lune flight remains a regression check. See [Explore the system](README.md#explore-the-system) for controls.
+The **Rust** sandbox supports assembly, launch and free flight around eight planets and fourteen moons. The macOS client uses Metal, while Linux and Windows use SDL3 Vulkan; both share flight physics with the headless runtime. The original guided Earth-to-Moon flight remains a regression check. See [Explore the system](README.md#explore-the-system) for controls.
 
 The remaining sections describe the expanded prototype design. The implementation includes an intercept index, coupled contact response, development-time Metal replacement and a [private LAN flight](README.md#fly-together-on-a-lan) in the desktop app. The full fleet workload, physical rebakes and production networking remain future work.
 
@@ -26,11 +26,11 @@ The [language synthesis](research/L-INDEX.md) and [independent audit](research/c
 
 ## Adding a planet or moon
 
-Append a record to `system!` in the [world catalog](src/system.rs). Its identifier supplies the display name and its position supplies the serialized body ID. The parent tree generates satellite lists, encounter searches, map order and orbit destinations. Siblings sort by orbital radius independently of record order. The root is Solis. Vale anchors published flight coordinates.
+Append a record to `system!` in the [world catalog](src/system.rs). Its identifier supplies the display name and its position supplies the serialized body ID. The parent tree generates satellite lists, encounter searches, map order and orbit destinations. Siblings sort by orbital radius independently of record order. The root is the Sun. Earth anchors published flight coordinates.
 
-- `orbit` takes distance in megametres, sphere of influence in kilometres, and starting phase and inclination in radians. Measure inclination from the common XY plane of Vale’s equator, its orbit around Solis and Lune’s orbit around Vale. Prograde motion is clockwise viewed from +Z. Give each satellite a disjoint sphere inside its parent’s sphere. Spin is in radians per second with zero selecting the orbital rate. Radius and warp thresholds are in kilometres. Gravity uses the SI gravitational parameter.
+- `orbit` takes distance in megametres, sphere of influence in kilometres, and starting phase and inclination in radians. Measure inclination from the common XY plane of Earth’s equator, its orbit around the Sun and Moon’s orbit around Earth. Prograde motion is clockwise viewed from +Z. Give each satellite a disjoint sphere inside its parent’s sphere. Spin is in radians per second with zero selecting the orbital rate. Radius and warp thresholds are in kilometres. Gravity uses the SI gravitational parameter.
 - Use `VACUUM` or `air(top_km, pressure_atm, scale_m, kelvin)`. The surface selects dry ground, ocean over a seabed, or gas without solid contact. The same model drives flight, predictions and terrain queries.
-- Pick a matching [terrain preset](src/terrain/worlds.rs) and a fresh seed. For example, reuse Crag for a rocky moon or Azure for an ocean world. Map tint is independent of the preset. Vale and Lune retain their dedicated generators. A new preset needs a generator and its corresponding [Metal material](native/terrain.metal). Keep the preset IDs in sync with [Metal](native/sky.metal).
+- Pick a matching [terrain preset](src/terrain/worlds.rs) and a fresh seed. For example, reuse Deimos for a rocky moon or Titan for an ocean world. Map tint is independent of the preset. Earth and Moon retain their dedicated generators. A new preset needs a generator and its corresponding [Metal material](native/terrain.metal). Keep the preset IDs in sync with [Metal](native/sky.metal).
 - Run `cargo test --locked`. The catalog checks include the expected roster, sphere nesting, safe orbit starts, frame changes, relief and map selection. Version saved formats when changing their layout and bump the recording model when changing flight semantics.
 
 ## Runtime boundaries

@@ -47,7 +47,7 @@ fn survey_plane_player_departure() {
     input(&mut game, &mut frame, Some(13), None);
     assert!(matches!(game.screen, Screen::Flight(_)));
     let s = &game.mission().run.sim;
-    assert_eq!(s.body, Body::Vale);
+    assert_eq!(s.body, Body::Earth);
     assert!(s.direction().dot(s.east()) > 0.99);
     assert!(s.altitude() < 0.3 && s.horizontal_speed() < 0.1);
     assert_eq!(s.throttle, 0.);
@@ -150,7 +150,7 @@ fn survey_plane_short_hop_touchdown_and_rollout() {
         }
         high = high.max(h);
         if high > 0.6 && h < 0.04 && touch.is_none() {
-            let (sn, cs) = (Body::Vale.angular_speed() * s.time).sin_cos();
+            let (sn, cs) = (Body::Earth.angular_speed() * s.time).sin_cos();
             let (x, z) = (s.pos.x * cs - s.pos.y * sn, s.pos.z);
             assert!(
                 x.abs() < f64::from(RUNWAY_HALF_LENGTH)

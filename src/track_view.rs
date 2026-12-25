@@ -1,4 +1,4 @@
-//! Retained 3D course and an orbit camera in a separate instance of Vale.
+//! Retained 3D course and an orbit camera in a separate instance of Earth.
 use super::*;
 use crate::drive::Target;
 use astral_explorers::flight::road::{COURSE, Finish, Pose, Telemetry};
@@ -111,13 +111,13 @@ impl TrackCamera {
         }
         let mut cam = Camera::new(&follow, area, target, data.frame.center, size, 0.);
         cam.center.1 = g.h * 0.515;
-        let (a, b) = (Body::Vale.angular_speed() * data.time).sin_cos();
+        let (a, b) = (Body::Earth.angular_speed() * data.time).sin_cos();
         let east = Vec3::new(b, -a, 0.);
         let up = Vec3::new(a, b, 0.);
         let local = |p: Vec3| Vec3::new(p.dot(east), p.dot(up), p.z);
         let inertial = |p: Vec3| east * p.x + up * p.y + Vec3::Z * p.z;
         let deck = astral_explorers::flight::road::DECK_HEIGHT;
-        let center = up * (flight::VALE_RADIUS + deck);
+        let center = up * (flight::EARTH_RADIUS + deck);
         let eye = center + inertial(cam.eye);
         let view = crate::landscape::View {
             axes: [cam.right, cam.up, cam.forward].map(inertial),
@@ -132,9 +132,9 @@ impl TrackCamera {
         let sky = g.f.terrain.draw_system(&terrain, eyes, &view);
         let s = &mut g.f.scene;
         s[8] = deck as f32;
-        s[9] = flight::VALE_RADIUS as f32;
-        s[10] = f32::from(crate::landscape::terrain_key(Body::Vale));
-        s[12] = (eye.len() - flight::VALE_RADIUS) as f32;
+        s[9] = flight::EARTH_RADIUS as f32;
+        s[10] = f32::from(crate::landscape::terrain_key(Body::Earth));
+        s[12] = (eye.len() - flight::EARTH_RADIUS) as f32;
         s[13] = s[12];
         put(s, 14, data.ball.center - cam.eye);
         // No navball on the track. Use those eight uniforms for
@@ -161,7 +161,7 @@ impl TrackCamera {
         put(s, 46, up);
         put(s, 49, Vec3::Z);
         s[52..54].copy_from_slice(&[a as f32, b as f32]);
-        put(s, 84, ground_origin(eye, Body::Vale, data.time));
+        put(s, 84, ground_origin(eye, Body::Earth, data.time));
         cam.submit(s, data.frame.ahead, data.frame.up, Vec3::ZERO);
         sky.submit_flight(s, local);
         if let Some(other) = peer {

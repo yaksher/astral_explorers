@@ -115,21 +115,21 @@ fn metallic(f: &Flight, e: &Event, part: Part, other: Option<Part>) -> bool {
     if part.pod() {
         return false;
     }
-    if f.body != Body::Vale {
+    if f.body != Body::Earth {
         return true;
     }
     let up = e.pos.normalized();
-    let (s, c) = (Body::Vale.angular_speed() * e.time).sin_cos();
+    let (s, c) = (Body::Earth.angular_speed() * e.time).sin_cos();
     if f.terrain().has_launch_deck()
-        && (up - Vec3::new(s, c, 0.)).len() * flight::VALE_RADIUS <= 260.
+        && (up - Vec3::new(s, c, 0.)).len() * flight::EARTH_RADIUS <= 260.
     {
         // Match launchSite in native/terrain.metal. Most of the flat
         // spaceport is grass, with a round apron and two paved roads.
-        let x = (up.x * c - up.y * s) * flight::VALE_RADIUS;
-        let z = up.z * flight::VALE_RADIUS;
+        let x = (up.x * c - up.y * s) * flight::EARTH_RADIUS;
+        let z = up.z * flight::EARTH_RADIUS;
         return x.hypot(z) < 13.7 || (x.abs() < 3.88 && z >= -49.) || (z + 49.).abs() < 3.88;
     }
-    let surface = f.terrain().surface(Body::Vale, up, e.time);
+    let surface = f.terrain().surface(Body::Earth, up, e.time);
     (850.0..1450.).contains(&surface.height) && surface.biome < 0.85
 }
 
@@ -342,7 +342,7 @@ mod tests {
     use super::*;
     use astral_explorers::{
         craft::Craft,
-        flight::{ATMOSPHERE, Approach, VALE_RADIUS},
+        flight::{ATMOSPHERE, Approach, EARTH_RADIUS},
     };
 
     fn camera(distance: f64) -> Camera {
@@ -425,13 +425,13 @@ mod tests {
     #[test]
     fn external_path_requires_air_at_both_ends_and_tracks_pan_and_range() {
         let ear = |height| {
-            let eye = Vec3::Y * (VALE_RADIUS + height);
+            let eye = Vec3::Y * (EARTH_RADIUS + height);
             Listener {
                 eye,
                 right: Vec3::X,
-                body: Body::Vale,
+                body: Body::Earth,
                 time: 0.,
-                air: relative_density(Body::Vale, 0., eye),
+                air: relative_density(Body::Earth, 0., eye),
             }
         };
         let sea = ear(0.);

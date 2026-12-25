@@ -46,7 +46,7 @@ fn t01a_fast_impacts_in_translated_frames() {
     for axis in [Vec3::X, Vec3::Y, Vec3::Z] {
         for shift in [0., 6e5, -6e5, 7e6, -7e6, 1.5e11, -1.5e11] {
             let frame = OrbitalState {
-                primary: Body::Vale,
+                primary: Body::Earth,
                 epoch: crate::epoch::Epoch::ZERO,
                 position: axis * shift,
                 velocity: Vec3::ZERO,
@@ -649,7 +649,7 @@ fn t05_split_rails_preserve_clearance_and_report_the_yaw_limit() {
             for yaw in [0., angle * 0.5] {
                 let width = 0.05 * yaw.cos() + 0.1 * yaw.sin();
                 let expected = (0.05 + gap - width) / 0.2;
-                for origin in [Vec3::ZERO, Vec3::X * LUNE_ORBIT] {
+                for origin in [Vec3::ZERO, Vec3::X * MOON_ORBIT] {
                     let moving = Path {
                         piece: turning.piece.transform(|v| v.rotated(Vec3::Y, yaw)),
                         center: origin,

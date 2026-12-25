@@ -30,14 +30,14 @@ fn main() -> Result<(), &'static str> {
                 flight.fuel_fraction(),
                 flight.peak_g
             );
-            return if flight.body == Body::Lune
+            return if flight.body == Body::Moon
                 && flight.status == Status::Landed
                 && flight.touchdown_speed < 2.
                 && flight.fuel_fraction() > 0.
             {
                 Ok(())
             } else {
-                Err("Kestrel did not land safely on Lune with fuel remaining")
+                Err("Kestrel did not land safely on the Moon with fuel remaining")
             };
         }
     }

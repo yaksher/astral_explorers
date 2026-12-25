@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 import subprocess
 
-SCENES = {"ascent": ["flight", "1"], "coast": ["orbit", "Vale", "1"],
+SCENES = {"ascent": ["flight", "1"], "coast": ["orbit", "Earth", "1"],
           "ground": ["pad"], "map": ["map", "1"]}
 
 

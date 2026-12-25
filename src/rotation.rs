@@ -828,7 +828,7 @@ mod tests {
         attitude.wheel_limit = electric::authority(Part::Capsule.spec());
         let mut air = attitude.air(&frame, props, Gear::Missing);
         let thermal = crate::thermal::Thermal::new(&report, &Structure::new(&craft, &report));
-        let arc = Arc::new(Body::Lune, 0., Vec3::ZERO, Vec3::ZERO, None);
+        let arc = Arc::new(Body::Moon, 0., Vec3::ZERO, Vec3::ZERO, None);
         let hull = contact::Hull::new(report.instances());
         let mut torque = |force, assisted| {
             attitude

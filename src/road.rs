@@ -1,8 +1,8 @@
-//! A local proving ground on Vale. Obstacles, the loose test weight and
+//! A local proving ground on Earth. Obstacles, the loose test weight and
 //! every rolling assembly use the same contact solver with explicit pairs.
 //! The renderer builds its course from the exact shapes installed here.
 use super::{
-    VALE_G, Vec3,
+    EARTH_G, Vec3,
     mechanism::{BodyId, ContactId, Drive, Mechanism, Rigid, RunningGear, Unresolved},
 };
 pub use crate::craft::structure::MountState;
@@ -246,7 +246,7 @@ impl Road {
             .partner
             .as_ref()
             .map(|b| b.command(&mut self.rig, partner));
-        let result = self.rig.step(TICK, Vec3::Y * (-VALE_G));
+        let result = self.rig.step(TICK, Vec3::Y * (-EARTH_G));
         self.dt = result.map_or_else(|e| e.elapsed, |_| TICK);
         self.time += self.dt;
         let mut released = self.lead.accept(&mut self.rig, before, self.dt);
@@ -275,7 +275,7 @@ impl Road {
 
 impl Vehicle {
     fn install(rig: &mut Mechanism, start: Vec3) -> Self {
-        let rover = RunningGear::install(rig, start, 0., VALE_G);
+        let rover = RunningGear::install(rig, start, 0., EARTH_G);
         let origin = super::mechanism::Origin::new(start);
         rig.recenter(rover.frame, origin);
         for w in rover.wheels {

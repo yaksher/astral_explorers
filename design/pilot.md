@@ -59,7 +59,7 @@ All distances are in metres, times in seconds, masses in kilograms and angles in
 
 | Names | Meaning |
 |---|---|
-| `elapsed time lune` | Seconds since activation, flight clock, 1 when Lune is primary |
+| `elapsed time moon` | Seconds since activation, flight clock, 1 when Moon is primary |
 | `mass fuel power g` | Wet mass, fuel fraction, current throttle, load in standard gravities |
 | `parts stages has_jets jet_flow` | Physical slots, remaining stages, reaction capability, last jet flow in kg/s |
 | `altitude clearance tilt` | Center height over reference radius, clearance under the hull, nose angle from local up |

@@ -213,7 +213,7 @@ mod tests {
 
             game.editor.load_jets();
             game.start_flight(crate::Departure::Orbit(
-                astral_explorers::flight::Body::Vale,
+                astral_explorers::flight::Body::Earth,
             ));
             game.mission().run.sim.set_throttle(1.);
             click(&mut game, &mut frame, "EVA");

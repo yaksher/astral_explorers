@@ -47,8 +47,8 @@ impl Flight {
         }
         let up = (0..72)
             .map(|i| Vec3::Y.rotated(Vec3::Z, std::f64::consts::TAU * i as f64 / 72.))
-            .find(|&up| self.terrain.sample(Body::Vale, up, 0.).material < -100.)
-            .expect("Vale has an equatorial ocean")
+            .find(|&up| self.terrain.sample(Body::Earth, up, 0.).material < -100.)
+            .expect("Earth has an equatorial ocean")
             .rotated(Vec3::Z, -self.body.angular_speed() * self.time);
         self.set_autopilot(false);
         self.set_sas(false);
@@ -222,7 +222,7 @@ mod tests {
     use super::*;
     use crate::{
         craft::{Craft, Part},
-        flight::{Forecast, Status, VALE_RADIUS},
+        flight::{EARTH_RADIUS, Forecast, Status},
     };
 
     fn offshore(parts: &[Part], height: f64, descent: f64) -> Flight {
@@ -243,7 +243,7 @@ mod tests {
         f.drop_offshore();
         assert!((f.altitude() - 2.5).abs() < 1e-5 && !f.grounded() && !f.autopilot);
         let up = f.up();
-        f.pos = up * (VALE_RADIUS + height);
+        f.pos = up * (EARTH_RADIUS + height);
         f.vel = f.body.surface_velocity(f.pos) - up * descent;
         f
     }
@@ -271,7 +271,7 @@ mod tests {
             f.time,
             stage.mass(),
             wet.volume,
-            stage.pos.len() - VALE_RADIUS,
+            stage.pos.len() - EARTH_RADIUS,
             (stage.vel - stage.body.surface_velocity(stage.pos)).len()
         );
         assert_eq!(f.time, stage.time);
@@ -283,14 +283,14 @@ mod tests {
         let mut deep = f.up();
         for _ in 0..44 {
             let mid = (dry + deep).normalized();
-            if crate::terrain::sample(Body::Vale, mid, 0.).material < -0.05 {
+            if crate::terrain::sample(Body::Earth, mid, 0.).material < -0.05 {
                 deep = mid;
             } else {
                 dry = mid;
             }
         }
-        f.pos = deep * (VALE_RADIUS + f64::from(Part::Capsule.spec().height) * 0.5 + 0.175);
-        f.vel = Body::Vale.surface_velocity(f.pos);
+        f.pos = deep * (EARTH_RADIUS + f64::from(Part::Capsule.spec().height) * 0.5 + 0.175);
+        f.vel = Body::Earth.surface_velocity(f.pos);
         f.attitude.basis.nose = deep;
         f.attitude.basis.right = deep.clockwise();
         f.step(3.);

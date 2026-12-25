@@ -1,4 +1,4 @@
-//! An observer at Vale's rotating launch site. The origin is independent
+//! An observer at Earth's rotating launch site. The origin is independent
 //! of the last pilot's position or primary.
 use super::*;
 use crate::draw::rect;
@@ -46,12 +46,12 @@ impl SpaceportCamera {
         let span = f64::from((291. * g.h / g.w).max(155.));
         let mut cam = Camera::new(&self.orbit, area, target, Vec3::ZERO, span, 0.);
         cam.center.1 = g.h * 0.59;
-        let (sn, cs) = (Body::Vale.angular_speed() * time).sin_cos();
+        let (sn, cs) = (Body::Earth.angular_speed() * time).sin_cos();
         let up = Vec3::new(sn, cs, 0.);
         let east = Vec3::new(cs, -sn, 0.);
         let local = |v: Vec3| Vec3::new(v.dot(east), v.dot(up), v.z);
         let inertial = |p: Vec3| east * p.x + up * p.y + Vec3::Z * p.z;
-        let origin = up * flight::VALE_RADIUS;
+        let origin = up * flight::EARTH_RADIUS;
         let eye = origin + inertial(cam.eye);
         let eyes = Body::ALL.map(|body| eye - body.position(time));
         let clean = astral_explorers::terrain::Terrain::default();
@@ -66,15 +66,15 @@ impl SpaceportCamera {
         };
         let sky = g.f.terrain.draw_system(terrain, eyes, &view);
         let s = &mut g.f.scene;
-        s[9] = flight::VALE_RADIUS as f32;
-        s[10] = f32::from(crate::landscape::terrain_key(Body::Vale));
-        s[12] = (eye.len() - flight::VALE_RADIUS) as f32;
+        s[9] = flight::EARTH_RADIUS as f32;
+        s[10] = f32::from(crate::landscape::terrain_key(Body::Earth));
+        s[12] = (eye.len() - flight::EARTH_RADIUS) as f32;
         s[13] = 200.; // No active cockpit casting a shadow at the camera pivot.
         put(s, 43, east);
         put(s, 46, up);
         put(s, 49, Vec3::Z);
         s[52..56].copy_from_slice(&[sn as f32, cs as f32, sn as f32, cs as f32]);
-        put(s, 84, ground_origin(eye, Body::Vale, time));
+        put(s, 84, ground_origin(eye, Body::Earth, time));
         s[87] = time.rem_euclid(256.) as f32;
         let deck = terrain.has_launch_deck();
         cam.submit(
@@ -84,7 +84,7 @@ impl SpaceportCamera {
             if deck {
                 Vec3::ZERO
             } else {
-                Vec3::Y * flight::VALE_RADIUS
+                Vec3::Y * flight::EARTH_RADIUS
             },
         );
         sky.submit_flight(s, local);

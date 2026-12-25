@@ -163,13 +163,13 @@ impl<'a> Cover<'a> {
             return None;
         }
         let point = body.rotation().carry(local, -time);
-        let site = body == Body::Vale && ground::site_solids(local, time, reach).next().is_some();
+        let site = body == Body::Earth && ground::site_solids(local, time, reach).next().is_some();
         let up = point * r.recip();
         // Bound the distance on the reference sphere covered by the
         // entire burst. Look up the edit cells only once per source.
         let scale = radius / (r - reach).max(1.);
         let span = reach * scale;
-        let floor = if body == Body::Vale && terrain.flat_apron(up, span) {
+        let floor = if body == Body::Earth && terrain.flat_apron(up, span) {
             if r > radius + reach {
                 Floor::Clear
             } else {
@@ -489,7 +489,7 @@ mod tests {
         let tank = design(&[Part::Tank]);
         let mut f = Flight::try_new(&tank).unwrap();
         f.rendezvous_test(&tank, Approach::Formation).unwrap();
-        f.pos = Vec3::Y * (VALE_RADIUS + height);
+        f.pos = Vec3::Y * (EARTH_RADIUS + height);
         f.vel = Vec3::ZERO;
         f.debris[0].pos = f.pos + Vec3::Y * spacing;
         f.debris[0].vel = Vec3::ZERO;
@@ -694,7 +694,7 @@ mod tests {
 
         let mut f = pair(3., 5.);
         let time = 5200.;
-        let body = Body::Lune;
+        let body = Body::Moon;
         let mut terrain = crate::terrain::Terrain::default();
         let up = Vec3::Y * -1.;
         let r = body.radius() + terrain.height(body, up, 0.) - 0.15;

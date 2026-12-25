@@ -8,7 +8,7 @@ import struct
 import subprocess
 import zlib
 
-SCENES = {"pad": ["pad"], "coast": ["orbit", "Vale", "1"],
+SCENES = {"pad": ["pad"], "coast": ["orbit", "Earth", "1"],
           "ascent": ["flight", "1"], "map": ["map", "1500"]}
 
 

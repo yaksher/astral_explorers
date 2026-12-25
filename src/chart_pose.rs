@@ -80,7 +80,7 @@ impl Chart {
 fn map_pose_preserves_parent_frame_and_rejects_unknown_modes() {
     for rotate_parent in [false, true] {
         let chart = Chart {
-            focus: Focus::Body(Body::Lune),
+            focus: Focus::Body(Body::Moon),
             rotate_parent,
             ..Chart::default()
         };

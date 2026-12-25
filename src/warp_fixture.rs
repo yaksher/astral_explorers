@@ -18,7 +18,7 @@ fn fleet(n: usize, ring: bool, polar: bool) -> Flight {
     // shells and >= 11 km for a shared ring of 1001 bodies.
     f.pos = Vec3::Y * R;
     let side = if polar { Vec3::Z } else { Vec3::X };
-    f.vel = side * (VALE_MU / R).sqrt();
+    f.vel = side * (EARTH_MU / R).sqrt();
     f.debris.reserve(n);
     for i in 1..=n {
         let radius = R + if ring { 0. } else { 1750. * i as f64 };
@@ -30,7 +30,7 @@ fn fleet(n: usize, ring: bool, polar: bool) -> Flight {
         let (s, c) = (phase * TAU).sin_cos();
         let mut b = seed.clone();
         b.pos = (side * s + Vec3::Y * c) * radius;
-        b.vel = (side * c - Vec3::Y * s) * (VALE_MU / radius).sqrt();
+        b.vel = (side * c - Vec3::Y * s) * (EARTH_MU / radius).sqrt();
         f.debris.push(b);
     }
     f
@@ -98,13 +98,13 @@ fn crossing(n: usize, polar: bool, body: Body, meeting: f64) -> (Flight, f64, f6
     let b = f.debris.last_mut().unwrap();
     b.pos = (side * s + Vec3::Y * c) * R;
     b.vel = (Vec3::Y * s - side * c) * speed;
-    if body == Body::Lune {
+    if body == Body::Moon {
         let origin = body.center(0.);
         f.body = body;
         f.pos = origin.r + f.pos;
         f.vel = origin.v + side * speed;
         for b in &mut f.debris {
-            assert!(b.pos.len() < LUNE_SOI);
+            assert!(b.pos.len() < MOON_SOI);
             b.body = body;
             b.vel = origin.v + b.vel.normalized() * (body.mu() / b.pos.len()).sqrt();
             b.pos = origin.r + b.pos;
@@ -132,7 +132,7 @@ fn crossing(n: usize, polar: bool, body: Body, meeting: f64) -> (Flight, f64, f6
 #[test]
 fn t02_fleet_catches_an_offscreen_counter_orbit_in_both_planes() {
     for polar in [false, true] {
-        let (mut f, expected, closing) = crossing(1000, polar, Body::Vale, 32.);
+        let (mut f, expected, closing) = crossing(1000, polar, Body::Earth, 32.);
         f.time_warp_to(64., 1000.);
         eprintln!(
             "polar={polar} expected={expected:.12} time={:.12} stats={:?}",
@@ -160,7 +160,7 @@ fn t02_fleet_catches_an_offscreen_counter_orbit_in_both_planes() {
 
 #[test]
 fn t02_fleet_warp_schedules_share_the_same_first_hit() {
-    for body in [Body::Vale, Body::Lune] {
+    for body in [Body::Earth, Body::Moon] {
         let (original, expected, closing) = crossing(9, true, body, 32.);
         for stride in [1, 20, 3840] {
             let mut f = original.clone();
@@ -204,12 +204,12 @@ fn t02_fleet_warp_schedules_share_the_same_first_hit() {
 // equal-radius counter-orbits have a closed-form first contact as in crossing().
 fn controlled_crossing(n: usize, meeting: f64) -> (Flight, f64) {
     let craft = Craft::decode("KSP7 0 Ba").unwrap();
-    let (orientation, _, _) = crossing(1, true, Body::Vale, meeting);
+    let (orientation, _, _) = crossing(1, true, Body::Earth, meeting);
     let mut pilot = Flight::formation(&craft, fleet::Site::Orbit).unwrap();
     pilot.set_sas(false);
     pilot.attitude.basis = orientation.attitude.basis;
     pilot.pos = Vec3::Y * R;
-    let speed = (VALE_MU / R).sqrt();
+    let speed = (EARTH_MU / R).sqrt();
     pilot.vel = Vec3::Z * speed;
     pilot.displace(Vec3::ZERO);
     let seed = pilot.clone();
@@ -223,8 +223,9 @@ fn controlled_crossing(n: usize, meeting: f64) -> (Flight, f64) {
         };
         let (s, c) = phase.sin_cos();
         guest.pos = (Vec3::Z * s + Vec3::Y * c) * radius;
-        guest.vel =
-            (Vec3::Z * c - Vec3::Y * s) * (VALE_MU / radius).sqrt() * if i == n { -1. } else { 1. };
+        guest.vel = (Vec3::Z * c - Vec3::Y * s)
+            * (EARTH_MU / radius).sqrt()
+            * if i == n { -1. } else { 1. };
         guest.displace(Vec3::ZERO);
         pilot.companions.push(guest);
     }
@@ -302,7 +303,7 @@ fn t02_remote_fleet() {
     // two independently controlled companions can meet.
     let radius = R + 3500.;
     original.pos = Vec3::Y * radius;
-    original.vel = Vec3::Z * (VALE_MU / radius).sqrt();
+    original.vel = Vec3::Z * (EARTH_MU / radius).sqrt();
     original.displace(Vec3::ZERO);
     for (guests, pair) in [
         (
@@ -337,7 +338,7 @@ fn t02_remote_fleet() {
 
 fn formation(n: usize, spacing: f64) -> Flight {
     let mut f = fleet(n, true, true);
-    let speed = (VALE_MU / R).sqrt();
+    let speed = (EARTH_MU / R).sqrt();
     for (i, b) in f.debris.iter_mut().enumerate() {
         let phase = (i + 1) as f64 * spacing / R;
         let (s, c) = phase.sin_cos();
@@ -359,7 +360,7 @@ fn t02_formation_with_a_shallow_inclined_crossing() {
     for excess in [-0.0005, 0.0005] {
         let mut f = fleet(1, true, true);
         let circle = |r: f64, side: Vec3, dt: f64| {
-            let speed = (VALE_MU / r).sqrt();
+            let speed = (EARTH_MU / r).sqrt();
             let (s, c) = (speed / r * dt).sin_cos();
             (
                 (Vec3::Y * c + side * s) * r,
@@ -372,7 +373,7 @@ fn t02_formation_with_a_shallow_inclined_crossing() {
         let b = &mut f.debris[0];
         (b.pos, b.vel) = circle(r, tangent, -32.);
         assert!(b.pos.y - f.pos.y > width);
-        let entry = -(caps / (r * tilt)).asin() / (VALE_MU / r.powi(3)).sqrt();
+        let entry = -(caps / (r * tilt)).asin() / (EARTH_MU / r.powi(3)).sqrt();
         let delta = circle(r, tangent, entry).0 - circle(R, Vec3::Z, entry).0;
         assert_eq!(delta.y.hypot(delta.z) < width, excess < 0.);
         f.time_warp_to(128., 1000.);
@@ -469,7 +470,7 @@ fn warp_sustained() {
             for id in 0..=N {
                 let a = source.collider(id);
                 let b = f.collider(id);
-                let omega = (VALE_MU / a.pos.len().powi(3)).sqrt();
+                let omega = (EARTH_MU / a.pos.len().powi(3)).sqrt();
                 let (s, c) = (omega * f.time).sin_cos();
                 let position = a.pos * c + a.vel * (s / omega);
                 let velocity = a.vel * c - a.pos * (s * omega);
@@ -489,7 +490,7 @@ fn warp_sustained() {
 
 #[test]
 fn t02_long_coasts_keep_future_hits_and_patch_changes() {
-    for body in [Body::Vale, Body::Lune] {
+    for body in [Body::Earth, Body::Moon] {
         let (mut f, expected, closing) = crossing(9, true, body, 900.);
         f.time_warp_to(1600., 1000.);
         eprintln!(
@@ -505,14 +506,14 @@ fn t02_long_coasts_keep_future_hits_and_patch_changes() {
         assert!(!f.encounters.limited);
     }
 
-    // Two nonintersecting orbits around Lune, but the pilot's ellipse
+    // Two nonintersecting orbits around Moon, but the pilot's ellipse
     // extends beyond its sphere of influence. A radial proof must expire
     // early enough to process the escape and recheck both primaries.
-    let (mut f, _, _) = crossing(1, true, Body::Lune, 900.);
-    let origin = Body::Lune.center(0.);
-    let r = LUNE_SOI - 30_000.;
+    let (mut f, _, _) = crossing(1, true, Body::Moon, 900.);
+    let origin = Body::Moon.center(0.);
+    let r = MOON_SOI - 30_000.;
     f.pos = origin.r + Vec3::Y * r;
-    f.vel = origin.v + Vec3::Z * (LUNE_MU / r).sqrt() + Vec3::Y * 50.;
+    f.vel = origin.v + Vec3::Z * (MOON_MU / r).sqrt() + Vec3::Y * 50.;
     f.time_warp_to(900., 1000.);
     eprintln!(
         "escape at {:?}, {} {:?}",
@@ -521,8 +522,8 @@ fn t02_long_coasts_keep_future_hits_and_patch_changes() {
         f.encounters
     );
     assert_eq!(f.encounters.long_coasts, 0);
-    assert_eq!(f.body, Body::Vale);
-    assert_eq!(f.debris[0].body, Body::Lune);
+    assert_eq!(f.body, Body::Earth);
+    assert_eq!(f.debris[0].body, Body::Moon);
     assert!(f.coast_epoch().unwrap() > 500.);
     assert_eq!(f.time, 900.);
     assert_eq!(f.debris[0].time, 900.);
@@ -592,7 +593,7 @@ fn t02_mixed_coast_preserves_spin_cooling_and_accepted_time() {
     // The pilot crosses a rate limit before the requested end. Nothing
     // in the rest of the scene may sample the discarded suffix.
     let mut f = fleet(1, false, true);
-    f.pos = Vec3::Y * (VALE_RADIUS + 600_005.);
+    f.pos = Vec3::Y * (EARTH_RADIUS + 600_005.);
     f.vel = Vec3::Z * 1700. - Vec3::Y * 10.;
     let mut control = f.debris[0].clone();
     f.time_warp_to(100., 100_000.);

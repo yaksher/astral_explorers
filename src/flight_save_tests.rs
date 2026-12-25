@@ -16,17 +16,17 @@ fn pad() -> (Session, Mission) {
 
 #[test]
 fn t09_moon_orbit_and_planet_focus_round_trip_independently() {
-    let mut s = Session::new(Craft::default(), Start::Orbit(Body::Azure)).unwrap();
+    let mut s = Session::new(Craft::default(), Start::Orbit(Body::Titan)).unwrap();
     s.tick();
     s.command(Command::Suspend(true));
     let mut flight = Mission::from_run(s.run().clone());
     flight.view = View::Map;
     flight.chart.record(&flight.run.sim);
-    flight.chart.focus_body(Body::Viridian);
+    flight.chart.focus_body(Body::Jupiter);
     let display = Display::capture(&flight);
     let bytes = encode(&s, &display).unwrap();
     let (resumed, restored) = decode(&bytes).unwrap();
-    assert_eq!(resumed.run().sim.body, Body::Azure);
+    assert_eq!(resumed.run().sim.body, Body::Titan);
     assert_eq!(resumed.run().sim.sample(), s.run().sim.sample());
     flight.chart = restored.chart;
     assert_eq!(Display::capture(&flight), display);
@@ -149,7 +149,7 @@ fn astronaut_save_restores_both_flights_and_the_braking_controller() {
     use astral_explorers::pilot::Sticks;
     let mut s = Session::new(
         Craft::decode("KSP7 0 AaBaDa").unwrap(),
-        Start::Orbit(Body::Niveus),
+        Start::Orbit(Body::Pluto),
     )
     .unwrap();
     s.command(Command::Eva);
@@ -167,8 +167,8 @@ fn astronaut_save_restores_both_flights_and_the_braking_controller() {
     let m = Mission::from_run(s.run().clone());
     let bytes = encode(&s, &Display::capture(&m)).unwrap();
     let (mut restored, _) = decode(&bytes).unwrap();
-    assert_eq!(restored.run().sim.body, Body::Niveus);
-    assert_eq!(restored.run().sim.suit().unwrap().body, Body::Niveus);
+    assert_eq!(restored.run().sim.body, Body::Pluto);
+    assert_eq!(restored.run().sim.suit().unwrap().body, Body::Pluto);
     for session in [&mut s, &mut restored] {
         session.command(Command::Suspend(false));
         for _ in 0..70 {

@@ -83,7 +83,7 @@ impl Flight {
         let distance = reach + if mode == Approach::Impact { 150. } else { 24. };
         self.orbit_test();
         let r = ORBIT_TEST_RADIUS;
-        let speed = (VALE_MU / r).sqrt();
+        let speed = (EARTH_MU / r).sqrt();
         match mode {
             Approach::Formation => {
                 // Place the target ahead by a chord of the requested

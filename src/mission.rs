@@ -759,10 +759,10 @@ fn t30_pilot_and_chart_agree_at_the_same_instant_on_both_bodies() {
     [input.width, input.height] = [1728., 1117.];
     input.dt = 0.;
     for (time, body) in [
-        (45.25, Body::Vale),
-        (540.375, Body::Vale),
-        (19_000.625, Body::Lune),
-        (22_800.75, Body::Lune),
+        (45.25, Body::Earth),
+        (540.375, Body::Earth),
+        (19_000.625, Body::Moon),
+        (22_800.75, Body::Moon),
     ] {
         let f = &mut game.mission().run.sim;
         f.step_to(time);
@@ -800,7 +800,7 @@ fn t30_pilot_and_chart_agree_at_the_same_instant_on_both_bodies() {
         assert_eq!(map[2], 2.);
         // In craft focus the ship marker sits on the optical axis. Project
         // the pilot position using the map's actual Metal uniforms.
-        let origin = vector(&map, if body == Body::Vale { 8 } else { 12 });
+        let origin = vector(&map, if body == Body::Earth { 8 } else { 12 });
         let view = |i| vector(&map, i).dot(displayed);
         let ship = origin + Vec3::new(view(19), view(22), view(25));
         assert!(ship.z > 0.);
@@ -942,7 +942,7 @@ fn map_throttle_taps_and_holds_change_engine_power_without_changing_view() {
 fn reopening_map_preserves_focus_and_camera_pose() {
     let mut m = Mission::new(&Editor::default()).unwrap();
     m.toggle_view();
-    m.chart.focus_body(astral_explorers::flight::Body::Lune);
+    m.chart.focus_body(astral_explorers::flight::Body::Moon);
     m.chart.camera.set_view(22., 81., 3.);
     let pose = |m: &Mission| {
         let mut bytes = crate::view_bytes::Output::default();
@@ -978,7 +978,7 @@ fn flight_pitch_keys_move_the_nose_up_and_down() {
 
 #[test]
 fn orbit_test_from_the_bay_keeps_the_edited_vehicle_and_pilot_controls() {
-    use astral_explorers::flight::VALE_RADIUS;
+    use astral_explorers::flight::EARTH_RADIUS;
     let mut game = crate::Game {
         ui_scale: crate::ui_scale::UiScale::MAX,
         ..Default::default()
@@ -1013,7 +1013,7 @@ fn orbit_test_from_the_bay_keeps_the_edited_vehicle_and_pilot_controls() {
     let sim = &m.run.sim;
     assert!(sim.rcs() && !sim.under_thrust());
     assert_eq!(sim.coast_epoch(), Some(0.));
-    assert!((sim.pos.len() - VALE_RADIUS - 100_000.).abs() < 1e-6);
+    assert!((sim.pos.len() - EARTH_RADIUS - 100_000.).abs() < 1e-6);
     assert!(sim.vel.x > 2240.);
     input = platform::test_input();
     input.keys[b'L' as usize] = 1;
@@ -1034,7 +1034,7 @@ fn rcs_flight_deck_releases_keys_and_never_maps_a_held_jet_to_throttle() {
     use astral_explorers::{
         control::Priority,
         craft::{Craft, EngineRole},
-        flight::{VALE_RADIUS, Vec3},
+        flight::{EARTH_RADIUS, Vec3},
     };
     let mut game = crate::Game::default();
     let mut craft = Craft::decode("KSP7 0 AaEaBaDa").unwrap();
@@ -1047,7 +1047,7 @@ fn rcs_flight_deck_releases_keys_and_never_maps_a_held_jet_to_throttle() {
     let m = game.mission();
     m.space();
     m.run.sim.set_throttle(0.);
-    m.run.sim.pos = Vec3::Y * (VALE_RADIUS + 100_000.);
+    m.run.sim.pos = Vec3::Y * (EARTH_RADIUS + 100_000.);
     m.run.sim.vel = Vec3::X * 2246.;
     m.advance(0.2);
     m.map_action(MapAction::Warp(60.));
@@ -1098,24 +1098,24 @@ fn rcs_flight_deck_releases_keys_and_never_maps_a_held_jet_to_throttle() {
 
 #[test]
 fn warp_keys_follow_atmosphere_and_option_with_distinct_ladders() {
-    use astral_explorers::flight::{ATMOSPHERE, VALE_G, VALE_RADIUS, Vec3};
+    use astral_explorers::flight::{ATMOSPHERE, EARTH_G, EARTH_RADIUS, Vec3};
 
     // Start with one ship so detached stages cannot interrupt the warp.
     let pod = astral_explorers::craft::Craft::decode("KSP7 0 AaBaDa").unwrap();
-    let start = Start::Orbit(astral_explorers::flight::Body::Vale);
+    let start = Start::Orbit(astral_explorers::flight::Body::Earth);
     let mut mission = Mission::from_run(start.run(&pod).unwrap());
     // Invalidate the parking coast before prescribing a new orbit.
     mission.run.sim.set_throttle(1.);
     mission.run.sim.step(1. / 60.);
     mission.run.sim.set_throttle(0.);
-    mission.run.sim.pos = Vec3::Y * (VALE_RADIUS + ATMOSPHERE - 10.);
+    mission.run.sim.pos = Vec3::Y * (EARTH_RADIUS + ATMOSPHERE - 10.);
     for rate in [2., 4., 8., 16., 16.] {
         press_warp(&mut mission, b'.', false);
         assert_eq!(mission.warp_rate(), rate);
     }
-    let radius = VALE_RADIUS + 610_000.;
+    let radius = EARTH_RADIUS + 610_000.;
     mission.run.sim.pos = Vec3::Y * radius;
-    mission.run.sim.vel = Vec3::X * (VALE_G * VALE_RADIUS.powi(2) / radius).sqrt();
+    mission.run.sim.vel = Vec3::X * (EARTH_G * EARTH_RADIUS.powi(2) / radius).sqrt();
     for rate in [5., 10., 50., 100., 1000., 10_000., 100_000., 100_000.] {
         press_warp(&mut mission, b'.', false);
         assert_eq!(mission.warp_rate(), rate);
@@ -1159,13 +1159,13 @@ fn warp_thrust_interlock_allows_powered_physics_warp() {
 
 #[test]
 fn warp_stops_time_warp_at_atmosphere_entry() {
-    use astral_explorers::flight::{ATMOSPHERE, VALE_RADIUS, Vec3};
+    use astral_explorers::flight::{ATMOSPHERE, EARTH_RADIUS, Vec3};
     let mut mission = warp_fixture();
     // A finite burn invalidates the old coast before placing the entry fixture.
     mission.run.sim.set_throttle(1.);
     mission.run.sim.step(1. / 60.);
     mission.run.sim.set_throttle(0.);
-    mission.run.sim.pos = Vec3::Y * (VALE_RADIUS + ATMOSPHERE + 50.);
+    mission.run.sim.pos = Vec3::Y * (EARTH_RADIUS + ATMOSPHERE + 50.);
     mission.run.sim.vel = Vec3::Y * -500.;
     mission.select_warp(WarpMode::Time, 3);
     let start = mission.run.sim.time;

@@ -287,7 +287,7 @@ impl Editor {
         if g.clicked(pair(1., 285.)) || g.hit(b'I') {
             setup.orbit = true;
         }
-        key(g, pair(0., 285.), "VALE PAD    P", !setup.orbit);
+        key(g, pair(0., 285.), "EARTH PAD    P", !setup.orbit);
         key(g, pair(1., 285.), "ORBIT    I", setup.orbit);
         g.txt(
             x,

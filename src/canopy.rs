@@ -159,7 +159,7 @@ mod tests {
         }
         let mut f = Flight::try_new(&craft).unwrap();
         f.drop_offshore();
-        f.pos = f.up() * (flight::VALE_RADIUS + 600.);
+        f.pos = f.up() * (flight::EARTH_RADIUS + 600.);
         f.vel = f.body.surface_velocity(f.pos) - f.up() * 24.;
         assert!(f.stage());
         f

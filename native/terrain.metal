@@ -251,29 +251,37 @@ inline float3 waterLight(float3 pigment,float3 q,float3 p,float3 view,float3 nor
 inline float3 minerals(int body,float pigment,float accent){
     float3 low,high,vein;
     switch(body){
-        case WorldCinder:
-            low=float3(.29,.14,.08); high=float3(.85,.61,.39); vein=float3(.22,.14,.13); break;
-        case WorldFleck:
+        case WorldMercury:
+            low=float3(.21,.18,.16); high=float3(.80,.76,.70); vein=float3(.33,.30,.28); break;
+        case WorldVenus:
+            low=float3(.44,.23,.095); high=float3(1.,.78,.4); vein=float3(.86,.56,.23); break;
+        case WorldPhobos:
             low=float3(.26,.18,.14); high=float3(.74,.61,.49); vein=float3(.29,.22,.18); break;
-        case WorldRime:
+        case WorldEnceladus:
             low=float3(.15,.42,.38); high=float3(.74,.98,.87); vein=float3(.42,.73,.64); break;
-        case WorldSienna:
+        case WorldMars:
             low=float3(.54,.12,.055); high=float3(.99,.53,.24); vein=float3(.98,.94,.86); break;
-        case WorldCrag:
+        case WorldDeimos:
             low=float3(.09,.085,.10); high=float3(.38,.36,.37); vein=float3(.54,.49,.46); break;
-        case WorldShale:
+        case WorldCeres:
             low=float3(.29,.28,.27); high=float3(.74,.71,.68); vein=float3(.19,.17,.17); break;
-        case WorldViridian:
-            low=float3(.105,.36,.095); high=float3(.76,.93,.43); vein=float3(.90,.96,.70); break;
-        case WorldGlace:
+        case WorldJupiter:
+            low=float3(.52,.27,.16); high=float3(.99,.92,.81); vein=float3(.82,.29,.13); break;
+        case WorldSaturn:
+            low=float3(.61,.45,.27); high=float3(1.,.91,.72); vein=float3(.55,.60,.55); break;
+        case WorldUranus:
+            low=float3(.20,.51,.62); high=float3(.72,.97,.94); vein=float3(.80,.97,.94); break;
+        case WorldNeptune:
+            low=float3(.05,.15,.44); high=float3(.43,.68,1.); vein=float3(.27,.47,.81); break;
+        case WorldEuropa:
             low=float3(.27,.49,.70); high=float3(.86,.96,1.); vein=float3(.07,.31,.52); break;
-        case WorldFlint:
+        case WorldGanymede:
             low=float3(.31,.255,.20); high=float3(.85,.78,.63); vein=float3(.39,.33,.30); break;
-        case WorldUmber:
+        case WorldCallisto:
             low=float3(.17,.085,.044); high=float3(.57,.35,.18); vein=float3(.84,.65,.45); break;
-        case WorldSulfur:
+        case WorldIo:
             low=float3(.42,.46,.10); high=float3(.99,.87,.30); vein=float3(.88,.46,.10); break;
-        default: // Niveus
+        default: // Pluto
             low=float3(.69,.67,.62); high=float3(.99,.98,.94); vein=float3(.47,.30,.20); break;
     }
     return mix(mix(low,high,pigment),vein,accent);
@@ -281,6 +289,9 @@ inline float3 minerals(int body,float pigment,float accent){
 
 // Mineral streaks and atmospheric filaments below the angular mesh
 // spacing. Sample the resident volume in rotating, seamless coordinates.
+inline bool giantWorld(int body){
+    return body==WorldJupiter||body==WorldSaturn||body==WorldUranus||body==WorldNeptune;
+}
 inline float3 orbitalDetail(float3 soil,float3 up,float footprint,int body,
                             float elevation,texture3d<float> noise){
     float3 p=up+float(body)*float3(.63f,.91f,.42f);
@@ -289,13 +300,13 @@ inline float3 orbitalDetail(float3 soil,float3 up,float footprint,int body,
     float2 fine=grainLayer(noise,p.yzx*4.83f+.23f*base.xyx,lod+2.3f);
     float2 speck=grainLayer(noise,p.zxy*13.7f,lod+3.8f);
     float field=dot(base,float2(.56f,.36f))+dot(fine,float2(.41f,.35f))+.5f*speck.r;
-    if(body==WorldViridian){
+    if(giantWorld(body)){
         float latitude=up.z+.012f*base.x+.006f*fine.y;
         float jet=sin(234.f*latitude+elevation*4.f)*(1.f-smoothstep(.004f,.016f,footprint));
         return soil*(1.f+.44f*field+.047f*jet);
     }
-    if(body==WorldSolis)return soil*(1.f+dot(fine,float2(.35f,.54f))+.56f*speck.y);
-    if((body==WorldAzure||body==WorldVesper)&&elevation<0.f){
+    if(body==WorldSun)return soil*(1.f+dot(fine,float2(.35f,.54f))+.56f*speck.y);
+    if(body==WorldTitan&&elevation<0.f){
         return soil+float3(.009f,.06f,.05f)*field;
     }
     return max(0.f,soil*(1.f+.72f*field)+.052f*speck.y);
@@ -325,7 +336,7 @@ vertex GroundRaster terrainVertex(uint vid [[vertex_id]],uint tile [[instance_id
     float2 size=float2(s[0],s[1]);
     float2 center=lens.xy/size*float2(2,-2)+float2(-1,1);
     float4 clip=float4(center*v.z+v.xy*(2*lens.z)/size,.1f,v.z);
-    // Vale uses nonnegative biome values and has terrain key zero.
+    // Earth uses nonnegative biome values and has terrain key zero.
     int key=max(0,-int(src.biome));
     return {clip,v,src.normal,float3(src.material,float(src.biome)/32767.f,float(src.cover)/65535.f),clip.xy*float2(.5f,-.5f)+.5f*v.z,key};
 }
@@ -335,9 +346,9 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
                                  texture3d<float> noise [[texture(2)]],texture3d<float> ground [[texture(3)]],
                                  texture2d<float> skyCloud [[texture(4)]]){
     int body=in.key&127;
-    bool home=body==WorldVale;
-    bool ocean=home||body==WorldVesper||body==WorldAzure;
-    bool airless=!ocean && body!=WorldSienna && body!=WorldViridian;
+    bool home=body==WorldEarth;
+    bool ocean=home||body==WorldTitan;
+    bool airless=!ocean && body!=WorldMars && body!=WorldVenus && !giantWorld(body);
     bool map=chartView(s);
     bool primary=!map && in.key==int(s[10]);
     float3x3 basis=map?chartBasis(s):float3x3(readAxis(s,26),readAxis(s,29),readAxis(s,23));
@@ -349,11 +360,11 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
     float lit=dot(normal,sun);
     float value=in.land.x;
     float biome=in.land.y;
-    float ice=body==WorldAzure?in.land.z:smoothstep(.865f,.957f,biome);
+    float ice=body==WorldTitan?in.land.z:smoothstep(.865f,.957f,biome);
     float3 soil;
-    if(body==WorldLune){
+    if(body==WorldMoon){
         soil=float3(.464f,.472f,.498f)*(.45f+value);
-    }else if(body==WorldSolis){
+    }else if(body==WorldSun){
         // Emissive granules, cooler sunspots and a darkened orange limb.
         float center=sqrt(saturate(-dot(ray,normal)));
         soil=mix(float3(1,.38,.045),float3(1,.99,.77),center*(.43f+.57f*value));
@@ -361,13 +372,11 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
     }else if(!ocean){
         soil=minerals(body,value,in.land.z);
     }else if(!home){
-        bool violet=body==WorldVesper;
-        float3 deep=violet?float3(.12,.045,.23):float3(.013,.075,.25);
-        float3 shallow=violet?float3(.46,.22,.61):float3(.067,.59,.76);
+        float3 deep=float3(.08,.062,.04);
+        float3 shallow=float3(.22,.19,.14);
         float3 sea=mix(deep,shallow,smoothstep(-310.f,0.f,value));
         sea+=float3(.64,.64,.55)*pow(saturate(dot(reflect(ray,normal),sun)),96.f)*saturate(3.f*lit);
-        float3 land=violet?mix(float3(.44,.16,.58),float3(.88,.60,.91),in.land.z)
-                         :mix(float3(.91,.79,.54),float3(.39,.37,.33),smoothstep(0.f,510.f,value));
+        float3 land=mix(float3(.91,.79,.54),float3(.39,.37,.33),smoothstep(0.f,510.f,value));
         soil=mix(sea,land,saturate(.5f+value/max(1.f,fwidth(value))));
         soil=mix(soil,float3(.82f,.905f,.97f),ice);
     }else{
@@ -396,7 +405,7 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
     // Use the pixel footprint before wrapping, clipping or branching.
     float aa=max(.0001f,max(length(dfdx(delta)),length(dfdy(delta))));
     float2 width=max(.0001f,fwidth(offset.xz));
-    if(body>WorldLune && (primary || (map && int(s[46])==in.key))){
+    if(body>WorldMoon && (primary || (map && int(s[46])==in.key))){
         float3 local=map ? delta-readAxis(s,43)
                          : flightBasis(s)*(delta+readAxis(s,20)+float3(0,s[8]+s[9],0));
         float3 up=bodyAxes(normalize(local),map?float2(s[47],s[48]):spin);
@@ -407,7 +416,7 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
     bool flight=s[2]==1.f;
     bool site=flight && home;
     bool deck=site && length(readAxis(s,71))<12000.f;
-    if(primary && body!=WorldViridian && body!=WorldSolis && distance<250000.f && aa<86.f && (!ocean||value>0.f)){
+    if(primary && !giantWorld(body) && body!=WorldSun && distance<250000.f && aa<86.f && (!ocean||value>0.f)){
         // Recover just the integer block of the camera from the full
         // position. Fine grain still uses the precise CPU-reduced origin.
         float3 eye=readAxis(s,20)+float3(0,s[8]+s[9],0);
@@ -438,12 +447,12 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
         if(deck && length(delta-readAxis(s,71))<4.99f)discard_fragment();
         if(flight && s[13]<124.f)soil*=1.f-stackShadow(eye.xz+delta.xz,eye,sun,s[13],s)*(ocean&&value<0.f?.55f:1.f);
     }
-    if(body!=WorldSolis && airless){
+    if(body!=WorldSun && airless){
         // Soft fill keeps relief legible on the dark side during approach.
         float fill=(1.f-smoothstep(1000.f,45000.f,distance))*(1.f-smoothstep(0.f,.6f,lit));
         float slope=dot(normal,normalize(float3(-.7f,.54f,.45f)));
         soil*=.32f+.93f*saturate(lit)+fill*(.27f+.27f*slope);
-    }else if(body!=WorldSolis){
+    }else if(body!=WorldSun){
         soil*=.22f+.95f*sqrt(saturate(lit));
     }
     float3 center=airCenter(s);

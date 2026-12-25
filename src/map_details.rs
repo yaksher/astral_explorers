@@ -432,7 +432,7 @@ mod tests {
         let mut f = Flight::try_new(&Craft::default()).unwrap();
         f.orbit_test();
         f.pos = Vec3::Y * 690_000.;
-        f.vel = Vec3::X * (Body::Vale.mu() / f.pos.len()).sqrt();
+        f.vel = Vec3::X * (Body::Earth.mu() / f.pos.len()).sqrt();
         let mut chart = Chart::default();
         chart.add_node(Maneuver {
             time: 930.,
@@ -445,7 +445,7 @@ mod tests {
     #[test]
     fn split_flyby_markers_share_one_event_on_both_sides_of_each_gap() {
         let (f, mut chart) = flyby();
-        chart.focus_body(Body::Lune);
+        chart.focus_body(Body::Moon);
         chart.camera.set_view(0., 0., 0.033);
         let away = (0., 0.);
         let area = rect(210., 105., 925., 500.);
@@ -498,7 +498,7 @@ mod tests {
     #[test]
     fn flyby_markers_identify_the_crossed_moon_and_keep_planned_picks() {
         let (f, mut chart) = flyby();
-        chart.focus_body(Body::Vale);
+        chart.focus_body(Body::Earth);
         chart.camera.set_view(0., 0., 0.05);
         let mut out = Frame::default();
         let mut input = test_input();
@@ -506,7 +506,7 @@ mod tests {
         chart.draw(&mut g, &f, false);
         let label = g.f.texts[..g.text_count]
             .iter()
-            .find(|t| t.text == "Lune Pe" && t.color == CHILD)
+            .find(|t| t.text == "Moon Pe" && t.color == CHILD)
             .unwrap();
         let cursor = (label.x + 8., label.y + 6.);
         let track = &chart.planner.track;
@@ -531,7 +531,7 @@ mod tests {
                 texts.contains(&(title.into(), WHITE)),
                 "{title} at {point:?}"
             );
-            assert!(texts.contains(&("LUNE".into(), MUTED)));
+            assert!(texts.contains(&("MOON".into(), MUTED)));
             assert!(texts.contains(&("2229.559 km".into(), color)));
         }
         (input.mx, input.my) = cursor;
@@ -548,7 +548,7 @@ mod tests {
         f.launch();
         f.step(540.);
         let mut chart = Chart::default();
-        chart.focus_body(Body::Vale);
+        chart.focus_body(Body::Earth);
         let away = (0., 0.);
         let row = |i| {
             let r = apsis_row(test_input().width, i);
@@ -588,7 +588,7 @@ mod tests {
         let mut f = Flight::try_new(&Craft::default()).unwrap();
         f.orbit_test();
         let mut chart = Chart::default();
-        chart.focus_body(Body::Vale);
+        chart.focus_body(Body::Earth);
         draw(&mut chart, &f, (0., 0.), false);
         let frame = Reference::new(&f, chart.focus);
         let area = rect(210., 105., 925., 500.);
@@ -612,7 +612,7 @@ mod tests {
         let mut f = Flight::try_new(&Craft::default()).unwrap();
         f.orbit_test();
         let mut chart = Chart::default();
-        chart.focus_body(Body::Vale);
+        chart.focus_body(Body::Earth);
         let away = (0., 0.);
         draw(&mut chart, &f, away, false);
         let frame = Reference::new(&f, chart.focus);

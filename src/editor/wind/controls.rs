@@ -9,7 +9,7 @@ impl Preview {
             g.arc((21. + len, y - 4.), 4., -1.57, 1.57, 2.5, CYAN);
         }
         g.txt(72., 10., 18., WHITE, BOLD, "WIND TUNNEL");
-        g.txt(73., 34., 12., STEEL, MONO, "VALE    /    STEADY FLOW");
+        g.txt(73., 34., 12., STEEL, MONO, "EARTH    /    STEADY FLOW");
         let x = g.w * 0.5;
         let prev = rect(x - 114., 13., 37., 37.);
         let next = rect(x + 77., 13., 37., 37.);

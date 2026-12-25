@@ -488,7 +488,7 @@ mod tests {
         let mut f = Flight::try_new(&Craft::default()).unwrap();
         f.orbit_test();
         let mut chart = Chart::default();
-        chart.focus_body(Body::Vale);
+        chart.focus_body(Body::Earth);
         chart.camera.set_view(21., 37., 1.);
         chart.add_node(Maneuver {
             time: 370.,

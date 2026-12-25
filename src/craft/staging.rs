@@ -21,7 +21,7 @@ impl Report {
             report.routing.update(row, stage);
             group.dv = dvs.get(row).copied().unwrap_or_default();
             group.twr =
-                stage.available_thrust() * stage.axis.y / ((stage.dry + stage.fuel) * VALE_G);
+                stage.available_thrust() * stage.axis.y / ((stage.dry + stage.fuel) * EARTH_G);
         }
         report
     }
@@ -175,7 +175,7 @@ impl Craft {
                 count,
                 instances,
                 dv: 0.,
-                twr: stage.available_thrust() * stage.axis.y / (report.mass * VALE_G),
+                twr: stage.available_thrust() * stage.axis.y / (report.mass * EARTH_G),
                 stage,
             };
             if row == n {

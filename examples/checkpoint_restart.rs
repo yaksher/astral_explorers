@@ -112,7 +112,7 @@ fn run(mode: &str, checkpoint: &[u8], expected: &[Vec<u8>], exit: i32) -> io::Re
 
 fn initial_frame() -> OrbitalState {
     OrbitalState {
-        primary: Body::Vale,
+        primary: Body::Earth,
         epoch: Epoch::new(1_000_000_000_000, 875_000_000).unwrap(),
         position: Vec3::X * 150_000_000_000.,
         velocity: Vec3::X * 7500.,

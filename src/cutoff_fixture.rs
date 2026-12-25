@@ -82,7 +82,7 @@ fn t01_live_cutoff_uses_actual_exhaustion_or_interruption() {
     }
 }
 
-// P3b uses Vale and Lune as the parent and satellite identifiers. Both
+// P3b uses Earth and Moon as the parent and satellite identifiers. Both
 // gravity fields, the moving origin and the air radius are synthetic.
 fn axes(theta: f64) -> (Vec3, Vec3) {
     let (s, c) = theta.sin_cos();
@@ -114,11 +114,11 @@ fn powered(t: f64) -> (State, Vec3) {
 fn trial(start: Arc, target: f64, burning: bool) -> (Arc, Option<Shell>) {
     let field = Gravity {
         edge: 1e-7,
-        mu: if start.body == Body::Vale { 1. } else { 0.064 },
-        air_radius: (start.body == Body::Lune).then_some(0.08),
-        sphere: |b| if b == Body::Lune { 0.1 } else { f64::INFINITY },
-        children: if start.body == Body::Vale {
-            &[Body::Lune]
+        mu: if start.body == Body::Earth { 1. } else { 0.064 },
+        air_radius: (start.body == Body::Moon).then_some(0.08),
+        sphere: |b| if b == Body::Moon { 0.1 } else { f64::INFINITY },
+        children: if start.body == Body::Earth {
+            &[Body::Moon]
         } else {
             &[]
         },
@@ -140,7 +140,7 @@ fn trial(start: Arc, target: f64, burning: bool) -> (Arc, Option<Shell>) {
 
 fn cutoff(stop: f64) -> Arc {
     let mut arc = Arc {
-        body: Body::Vale,
+        body: Body::Earth,
         local: powered(0.).0,
         time: 0.,
         coast: None,
@@ -164,14 +164,14 @@ fn cutoff(stop: f64) -> Arc {
 fn t01_manufactured_cutoff_moving_patch_and_entry() {
     let coast = cutoff(1.);
     let (patch, event) = trial(coast, 1.45, false);
-    assert_eq!(event, Some(Shell::Sphere(Body::Lune)));
-    assert_eq!(patch.body, Body::Lune);
+    assert_eq!(event, Some(Shell::Sphere(Body::Moon)));
+    assert_eq!(patch.body, Body::Moon);
     assert!(patch.coast.is_none());
     assert!((patch.time - 1.4).abs() <= 1e-6);
     // With a later deadline the unpatched trial has already left the
     // sphere again. It must still stop at the same first entry.
     let (wide, event) = trial(coast, 1.75, false);
-    assert_eq!(event, Some(Shell::Sphere(Body::Lune)));
+    assert_eq!(event, Some(Shell::Sphere(Body::Moon)));
     assert!((wide.time - patch.time).abs() < 1e-9);
     let (r, tangent) = axes(0.4);
     check_state(

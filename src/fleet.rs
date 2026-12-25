@@ -64,18 +64,18 @@ impl Flight {
     }
 
     /// Equal speeds on a circular orbit keep a formation together. On
-    /// the ground each launch clamp follows its own longitude on Vale.
+    /// the ground each launch clamp follows its own longitude on Earth.
     pub fn formation(craft: &Craft, site: Site) -> Result<Self, &'static str> {
         let mut ship = Self::try_new(craft)?;
         if site == Site::Orbit {
-            ship.place(Some(Body::Vale), 0., false);
+            ship.place(Some(Body::Earth), 0., false);
         } else {
             ship.set_autopilot(true);
         }
         Ok(ship)
     }
 
-    /// Spawn an ordinary powered aircraft at idle on the eastbound Vale strip.
+    /// Spawn an ordinary powered aircraft at idle on the eastbound Earth strip.
     /// The launch clamp is never involved after ignition: wheel contact and
     /// lift must carry the vehicle, including on a subsequent landing.
     pub fn runway(craft: &Craft) -> Result<Self, &'static str> {
@@ -86,8 +86,8 @@ impl Flight {
 
     fn place_runway(&mut self) -> Result<(), &'static str> {
         let [x, _, z] = crate::facilities::RUNWAY_START.map(f64::from);
-        let turn = |v| Body::Vale.rotation().carry(v, self.time);
-        let u = Vec3::new(x, VALE_RADIUS, z).normalized();
+        let turn = |v| Body::Earth.rotation().carry(v, self.time);
+        let u = Vec3::new(x, EARTH_RADIUS, z).normalized();
         let up = turn(u);
         let east = turn((Vec3::X - u * u.x).normalized());
         self.attitude.basis = rotation::Basis {
@@ -97,7 +97,7 @@ impl Flight {
         self.set_autopilot(false);
         self.throttle = 0.;
         let props = self.airframe.properties(&self.stages);
-        self.attitude.match_surface_spin(Body::Vale, props.inertia);
+        self.attitude.match_surface_spin(Body::Earth, props.inertia);
         let (hull, center) = self.geometry(props);
         // Refuse to start in a runway excavation. Away from edits the whole
         // runway lies inside the analytic sea-level plateau.
@@ -116,9 +116,9 @@ impl Flight {
         {
             return Err("Aircraft does not fit the runway start");
         }
-        let r = up * VALE_RADIUS;
+        let r = up * EARTH_RADIUS;
         let gap = hull.clearance(
-            contact::GroundPatch::level(Body::Vale),
+            contact::GroundPatch::level(Body::Earth),
             r,
             self.attitude.basis,
             center,
@@ -126,7 +126,7 @@ impl Flight {
         );
         // Tiny positive clearance avoids starting with overlapping geometry.
         self.pos = r + up * (0.002 - gap);
-        self.vel = Body::Vale.surface_velocity(self.pos);
+        self.vel = Body::Earth.surface_velocity(self.pos);
         self.ground.release();
         self.ignite();
         if self.blocked_by_building() {
@@ -152,7 +152,7 @@ impl Flight {
     /// Wide stacks can reach a service arm on the central clamp.
     pub(super) fn initial_pad(&mut self) -> Result<(), &'static str> {
         for offset in offsets(APRON_SLOTS_PER_SIDE) {
-            self.ground.longitude = offset / VALE_RADIUS;
+            self.ground.longitude = offset / EARTH_RADIUS;
             self.seat_on_pad();
             if !self.blocked_by_building() {
                 return Ok(());
@@ -167,15 +167,15 @@ impl Flight {
             let radius = body.radius() + body.test_altitude();
             let speed = (body.mu() / radius).sqrt();
             // Start from the orbital test's phase at world epoch zero.
-            let sun = Body::Solis.relative_position(body, 0.);
-            let phase = if body == Body::Vale {
+            let sun = Body::Sun.relative_position(body, 0.);
+            let phase = if body == Body::Earth {
                 0.
             } else {
                 sun.x.atan2(sun.y)
             };
             self.orbit_at(phase + (speed * self.time + offset) / radius);
         } else {
-            self.ground.longitude = offset / VALE_RADIUS;
+            self.ground.longitude = offset / EARTH_RADIUS;
             self.seat_on_pad();
             self.set_autopilot(true);
             if boarding {
@@ -248,7 +248,7 @@ impl Flight {
     }
 
     pub fn add_ship(&mut self, craft: &Craft, site: Site) -> Result<usize, &'static str> {
-        self.add_vehicle(craft, (site == Site::Orbit).then_some(Body::Vale), false)
+        self.add_vehicle(craft, (site == Site::Orbit).then_some(Body::Earth), false)
     }
 
     /// Insert at a committed boundary, before the shared fragments.
@@ -489,13 +489,13 @@ mod tests {
         f.step_to(12.);
         f.excavate_below(16., 1.).unwrap();
         let pilot = f.sample();
-        let added = f.add_vehicle(&jets, Some(Body::Lune), false).unwrap();
+        let added = f.add_vehicle(&jets, Some(Body::Moon), false).unwrap();
         f.focus_ship(added).unwrap();
-        assert_eq!(f.body, Body::Lune);
+        assert_eq!(f.body, Body::Moon);
         assert_eq!(f.time, pilot.time);
         assert_eq!(f.companions[0].sample(), pilot);
         assert_eq!(f.terrain().revision(), 1);
-        assert!((f.center_altitude() - Body::Lune.test_altitude()).abs() < 1e-6);
+        assert!((f.center_altitude() - Body::Moon.test_altitude()).abs() < 1e-6);
         f.excavate_below(16., 1.).unwrap();
         let pad = f.add_vehicle(&Craft::default(), None, true).unwrap();
         f.focus_ship(pad).unwrap();
@@ -513,10 +513,10 @@ mod tests {
         );
         assert!(f.time > pilot.time + 3.);
         f.focus_ship(1).unwrap();
-        assert_eq!(f.body, Body::Vale);
+        assert_eq!(f.body, Body::Earth);
         assert_ne!(f.pos, pilot.pos);
         f.remove_ship(1).unwrap();
-        assert_eq!(f.companions[0].body, Body::Lune);
+        assert_eq!(f.companions[0].body, Body::Moon);
     }
 
     #[test]
@@ -530,7 +530,7 @@ mod tests {
         assert!(f.debris.iter().all(|d| d.born_at() == first));
         f.step(CONTROL_DT);
         let count = f.debris.len();
-        let other = f.add_vehicle(&craft, Some(Body::Lune), false).unwrap();
+        let other = f.add_vehicle(&craft, Some(Body::Moon), false).unwrap();
         f.focus_ship(other).unwrap();
         f.remove_ship(1).unwrap();
         let second = f.time;

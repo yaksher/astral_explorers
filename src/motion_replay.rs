@@ -26,7 +26,7 @@ fn t09_motion_replay_preserves_two_impacts_in_a_moving_frame() {
         revision: 7,
     };
     let frame = OrbitalState {
-        primary: Body::Vale,
+        primary: Body::Earth,
         epoch: Epoch::new(1_000_000_000_000, 912_345_678).unwrap(),
         position: Vec3::X * 150_000_000_000.,
         velocity: Vec3::X * 7500.,
@@ -136,7 +136,7 @@ fn t09_resume_steering_reactions_suspension_and_water_across_release() {
         revision: 1,
     };
     let mut frame = OrbitalState {
-        primary: Body::Vale,
+        primary: Body::Earth,
         epoch: Epoch::new(12, 990_000_000).unwrap(),
         position: Vec3::Y * 600_000.,
         velocity: Vec3::X * 175.,

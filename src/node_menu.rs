@@ -138,11 +138,11 @@ impl OrbitMenu {
 mod tests {
     use super::*;
     use crate::platform::{Frame, Input, test_input};
-    use astral_explorers::{craft::Craft, flight::VALE_G};
+    use astral_explorers::{craft::Craft, flight::EARTH_G};
     use std::f64::consts::TAU;
 
     const RADIUS: f64 = 690_000.;
-    const MU: f64 = VALE_G * VALE_RADIUS * VALE_RADIUS;
+    const MU: f64 = EARTH_G * EARTH_RADIUS * EARTH_RADIUS;
 
     fn parking_orbit() -> Flight {
         let mut f = Flight::try_new(&Craft::default()).unwrap();
@@ -190,7 +190,7 @@ mod tests {
         p.insert(node(1000., 0.));
         p.refresh(&f, true);
         assert!(p.track.data.nodes[1].incoming_period.is_some());
-        assert!(p.track.data.samples.iter().any(|s| s.body == Body::Lune));
+        assert!(p.track.data.samples.iter().any(|s| s.body == Body::Moon));
         assert!(p.orbit_menu(&f).unwrap().next.is_none());
     }
 
@@ -199,9 +199,9 @@ mod tests {
         let f = parking_orbit();
         let initial = (f.time, f.pos, f.vel, f.mass());
         let area = rect(210., 105., 925., 500.);
-        let frame = Reference::new(&f, Focus::Body(Body::Vale));
+        let frame = Reference::new(&f, Focus::Body(Body::Earth));
         let mut camera = MapCamera::default();
-        let map = camera.view(area, Focus::Body(Body::Vale), frame, &f, &[], true);
+        let map = camera.view(area, Focus::Body(Body::Earth), frame, &f, &[], true);
         let mut p = Planner::default();
         let burn = Maneuver {
             normal: 15.,

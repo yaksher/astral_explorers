@@ -2384,7 +2384,7 @@ mod tests {
         let report = craft.check();
         let props = Airframe::new(&report).properties(&report.stages().unwrap());
         let mut attitude = Attitude::new(craft.count());
-        attitude.match_surface_spin(Body::Vale, props.inertia);
+        attitude.match_surface_spin(Body::Earth, props.inertia);
         (
             Hull::new(&report.groups[0].instances),
             attitude,
@@ -2664,7 +2664,7 @@ mod tests {
     #[test]
     fn planted_feet_follow_a_rotating_support_and_release_without_a_kick() {
         let (mut hull, mut attitude, props, mut loss) = lander();
-        let planet = Body::Vale;
+        let planet = Body::Earth;
         let patch = GroundPatch::level(planet);
         let step = 1. / 60.;
         let angle = -step * planet.angular_speed();
@@ -2730,7 +2730,7 @@ mod tests {
     #[test]
     fn feet_absorb_impulse_and_grip_in_the_surface_frame() {
         let (mut hull, mut attitude, props, mut loss) = lander();
-        let planet = Body::Vale;
+        let planet = Body::Earth;
         let patch = GroundPatch::level(planet);
         let r = planted(planet, props);
         let mut state = State {
@@ -2798,7 +2798,7 @@ mod tests {
     #[test]
     fn sliding_foot_reports_lunar_surface_motion_and_local_slip_separately() {
         let (mut hull, mut attitude, props, mut loss) = lander();
-        let planet = Body::Lune;
+        let planet = Body::Moon;
         let time = 120.;
         let primary = planet.center(time);
         attitude.basis = attitude.basis.turn(Vec3::Z * 1.3);
@@ -2845,7 +2845,7 @@ mod tests {
     #[test]
     fn tilt_selects_the_low_foot_and_spin_can_strike_without_descent() {
         let (mut hull, mut attitude, props, mut loss) = lander();
-        let planet = Body::Vale;
+        let planet = Body::Earth;
         let patch = GroundPatch::level(planet);
         attitude.basis = attitude.basis.turn(Vec3::Z * 0.21);
         let basis = attitude.basis;

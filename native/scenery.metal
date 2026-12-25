@@ -197,7 +197,7 @@ float3 hangar(float3 eye,float3 dir,float pixel,float length){
 // projected stellar radii to keep it attached through the map's zoom range.
 inline float3 corona(float3 dir,constant float* s){
     float3 center=airCenter(s);
-    if(airStyle(s)!=WorldSolis || dot(dir,center)<=0.f)return 0.f;
+    if(airStyle(s)!=WorldSun || dot(dir,center)<=0.f)return 0.f;
     float edge=max(0.f,length(cross(dir,center))/airRadius(s)-1.f);
     float glow=.49f*exp(-20.f*edge)+.32f*exp(-3.9f*edge);
     return float3(1.f,.59f,.24f)*glow;
@@ -214,7 +214,7 @@ float3 flightSky(float3 dir,constant float* s,SkyLight air){
         space=stars(dome*1360.f+copysign(1521.f,view.z),intensity);
     }
     float d=length(dir-float3(s[39],s[40],s[41]));
-    space+=airStyle(s)==WorldSolis ? corona(dir,s) : float3(1.f,.929f,.718f)*(.31f/(1.f+501.f*d*d));
+    space+=airStyle(s)==WorldSun ? corona(dir,s) : float3(1.f,.929f,.718f)*(.31f/(1.f+501.f*d*d));
     return throughAir(space,air);
 }
 

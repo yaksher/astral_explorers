@@ -22,15 +22,15 @@ fn horizontal_tanks(craft_above: bool, gap: f64, axis: Vec3) -> Flight {
         .match_surface_spin(world.body, world.airframe.properties(&world.stages).inertia);
     let mut piece = debris::release_whole(&world);
     let diameter = f64::from(Part::Tank.spec().width);
-    let floor = Vec3::Y * (VALE_RADIUS + diameter * 0.5);
+    let floor = Vec3::Y * (EARTH_RADIUS + diameter * 0.5);
     let top = floor + Vec3::Y * (diameter + gap);
     (world.pos, piece.pos) = if craft_above {
         (top, floor)
     } else {
         (floor, top)
     };
-    world.vel = Body::Vale.surface_velocity(world.pos);
-    piece.vel = Body::Vale.surface_velocity(piece.pos);
+    world.vel = Body::Earth.surface_velocity(world.pos);
+    piece.vel = Body::Earth.surface_velocity(piece.pos);
     world.debris.push(piece);
     world
 }

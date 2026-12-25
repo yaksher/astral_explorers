@@ -320,7 +320,7 @@ mod tests {
 
     fn vale() -> Chart {
         let mut chart = Chart::default();
-        chart.focus_body(Body::Vale);
+        chart.focus_body(Body::Earth);
         chart.camera.set_view(0., 0., 0.75);
         chart
     }

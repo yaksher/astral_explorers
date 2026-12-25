@@ -24,13 +24,13 @@ use crate::{
 use trace::{Envelope, Reach};
 
 pub(super) fn site_position(pos: Vec3, time: f64) -> Vec3 {
-    Body::Vale.rotation().carry(pos, -time) - Vec3::Y * VALE_RADIUS
+    Body::Earth.rotation().carry(pos, -time) - Vec3::Y * EARTH_RADIUS
 }
 
 pub(super) fn site_world(local: Vec3, time: f64) -> Vec3 {
-    Body::Vale
+    Body::Earth
         .rotation()
-        .carry(local + Vec3::Y * VALE_RADIUS, time)
+        .carry(local + Vec3::Y * EARTH_RADIUS, time)
 }
 
 #[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
@@ -294,13 +294,13 @@ fn contact_range(radius: f64) -> f64 {
 }
 
 // Envelope of metres of relief per metre of travel. The noise
-// interpolant has |∇noise| <= 3√3 / wavelength. For Vale this gives
+// interpolant has |∇noise| <= 3√3 / wavelength. For Earth this gives
 // < 3.2 for relief, plus < 2.1 and < 4.4 for coast and apron blends.
-// On Lune allow eight crater contributions at each of five scales.
+// On Moon allow eight crater contributions at each of five scales.
 // Separate the ground-height bound from changes in the footprint.
 pub(super) fn terrain_slope(body: Body) -> f64 {
     match body {
-        Body::Vale => 10.,
+        Body::Earth => 10.,
         _ => 50.,
     }
 }
@@ -662,7 +662,7 @@ impl<'a> Sweep<'a> {
         let scale = 1. + 1.5 * self.radius;
         let extra = self.terrain.local_slope(body, fixed, run + 2.);
         envelope.rate += extra * scale * across;
-        if body == Body::Vale {
+        if body == Body::Earth {
             let site = fixed - Vec3::Y;
             if site.len() * body.radius() + run + 2. < crate::terrain::APRON {
                 return (envelope, None);
@@ -918,7 +918,7 @@ impl Flight {
         self.ground.hulls[self.stages.len() - 1].worst_hit()
     }
 
-    /// A parked pose belongs to the primary, even when Lune itself moves.
+    /// A parked pose belongs to the primary, even when Moon itself moves.
     /// Evaluate from one fixed epoch so warp and small steps agree.
     pub(super) fn follow_support(&mut self, target: f64) {
         let Support::Parked(parked) = self.ground.support else {
@@ -1052,22 +1052,22 @@ impl Flight {
     }
 
     pub(super) fn seat_on_pad(&mut self) {
-        let (s, c) = (Body::Vale.angular_speed() * self.time + self.ground.longitude).sin_cos();
+        let (s, c) = (Body::Earth.angular_speed() * self.time + self.ground.longitude).sin_cos();
         self.attitude.basis.nose = Vec3::new(s, c, 0.);
         self.attitude.basis.right = Vec3::new(c, -s, 0.);
         let props = self.airframe.properties(&self.stages);
-        self.attitude.match_surface_spin(Body::Vale, props.inertia);
+        self.attitude.match_surface_spin(Body::Earth, props.inertia);
         let (hull, center) = self.geometry(props);
-        let r = self.direction() * VALE_RADIUS;
+        let r = self.direction() * EARTH_RADIUS;
         let gap = hull.clearance(
-            GroundPatch::level(Body::Vale),
+            GroundPatch::level(Body::Earth),
             r,
             self.attitude.basis,
             center,
             self.gear,
         );
-        self.pos = self.direction() * (VALE_RADIUS - gap);
-        self.vel = Body::Vale.surface_velocity(self.pos);
+        self.pos = self.direction() * (EARTH_RADIUS - gap);
+        self.vel = Body::Earth.surface_velocity(self.pos);
     }
 
     /// A staging event can remove the lowest hardware. Preserve the model
@@ -1499,7 +1499,7 @@ mod tests {
         }
         // Start resting on the bell, on level ground and on a gentle
         // lunar slope. Only a moving foot can supply upward momentum.
-        for (body, x) in [(Body::Vale, 0.), (Body::Lune, 8700.)] {
+        for (body, x) in [(Body::Earth, 0.), (Body::Moon, 8700.)] {
             let mut f = Flight::try_new(&craft).unwrap();
             f.launch();
             f.set_throttle(0.);
@@ -1680,7 +1680,7 @@ mod tests {
             }
             .turn(Vec3::Z * tilt);
             f.attitude.basis = basis;
-            f.pos = Vec3::Y * (VALE_RADIUS + h * tilt.cos() + radius * tilt.sin());
+            f.pos = Vec3::Y * (EARTH_RADIUS + h * tilt.cos() + radius * tilt.sin());
             f.vel = f.body.surface_velocity(f.pos) - Vec3::Y * (rate.abs() * radius);
             let inertia = f.airframe.properties(&f.stages).inertia;
             let spin = f.body.rotation().spin() + Vec3::Z * rate;
@@ -1705,8 +1705,8 @@ mod tests {
         let mut f = Flight::formation(&tank, Site::Orbit).unwrap();
         f.set_sas(false);
         let radius = f64::from(Part::Tank.spec().width) * 0.5;
-        f.pos = Vec3::Y * (VALE_RADIUS + radius);
-        // Start in pure roll. The bottom rim is stationary relative to Vale.
+        f.pos = Vec3::Y * (EARTH_RADIUS + radius);
+        // Start in pure roll. The bottom rim is stationary relative to Earth.
         let speed = 2.;
         let velocity = Vec3::Z * speed;
         f.vel = f.body.surface_velocity(f.pos) + velocity;
@@ -1765,7 +1765,7 @@ mod tests {
             let tank = Craft::decode("KSP7 0 Ba").unwrap();
             let mut f = Flight::formation(&tank, Site::Orbit).unwrap();
             f.set_sas(false);
-            f.pos = Vec3::Y * (VALE_RADIUS + f64::from(Part::Tank.spec().width) * 0.5);
+            f.pos = Vec3::Y * (EARTH_RADIUS + f64::from(Part::Tank.spec().width) * 0.5);
             f.vel = f.body.surface_velocity(f.pos);
             let mut piece = debris::release_whole(&f);
             piece.pos = piece.pos + Vec3::X * 40.;
@@ -1895,7 +1895,7 @@ mod tests {
         f.launch();
         f.set_throttle(0.4);
         f.set_sas(true);
-        f.pos = Vec3::Y * (VALE_RADIUS + 120_000.);
+        f.pos = Vec3::Y * (EARTH_RADIUS + 120_000.);
         f.vel = Vec3::X * 2000.;
         let mass = f.mass();
         let hit = |impulse| intercraft::Strike {
@@ -2336,7 +2336,7 @@ mod tests {
             assert_eq!(visible.part_crush(), f.part_crush());
             let position = f.pos;
             f.step(1024.);
-            let expected = position.rotated(Vec3::Z, -Body::Vale.angular_speed() * 1024.);
+            let expected = position.rotated(Vec3::Z, -Body::Earth.angular_speed() * 1024.);
             assert!((f.pos - expected).len() < 1e-6);
             assert_eq!(visible.pos, position);
             let folds = f.part_crush()[4..].to_vec();
@@ -2536,7 +2536,7 @@ mod tests {
         // Reproduce the rotating site, speed and sub-micrometre
         // clearance of wreckage that needed thousands of prefixes.
         let mut a = f.arc();
-        a.local.r = Vec3::new(-323.293, VALE_RADIUS, -76.728);
+        a.local.r = Vec3::new(-323.293, EARTH_RADIUS, -76.728);
         let up = a.local.r.normalized();
         for _ in 0..3 {
             a.local.r = a.local.r + up * (0.515e-6 - sweep.gap(a, 0.));
@@ -2661,12 +2661,12 @@ mod tests {
             let mut a = f.arc();
             let mut b = a;
             b.time = dt;
-            let xyz = Vec3::new(-1160.03445, VALE_RADIUS, -1.73773);
+            let xyz = Vec3::new(-1160.03445, EARTH_RADIUS, -1.73773);
             let v = Vec3::new(-137.955, 0., -2.32);
             for (arc, gap) in [(&mut a, 5.35e-6), (&mut b, h)] {
                 let point = xyz + v * (arc.time - 0.5 * dt);
                 let up = arc.body.rotation().carry(point.normalized(), arc.time);
-                arc.local.r = up * VALE_RADIUS;
+                arc.local.r = up * EARTH_RADIUS;
                 for _ in 0..3 {
                     arc.local.r = arc.local.r + up * (gap - sweep.gap(*arc, arc.time));
                 }
@@ -2727,9 +2727,9 @@ mod tests {
         let mut b = a;
         b.time += dt;
         for (arc, x, h) in [(&mut a, 880.598, 0.15e-6), (&mut b, 880.908, -2.2e-6)] {
-            let up = Vec3::new(x, VALE_RADIUS, 2.282).normalized();
+            let up = Vec3::new(x, EARTH_RADIUS, 2.282).normalized();
             let up = arc.body.rotation().carry(up, arc.time);
-            arc.local.r = up * VALE_RADIUS;
+            arc.local.r = up * EARTH_RADIUS;
             for _ in 0..3 {
                 arc.local.r = arc.local.r + up * (h - sweep.gap(*arc, arc.time));
             }
@@ -2785,7 +2785,7 @@ mod tests {
             let mut f = Flight::try_new(&craft).unwrap();
             f.launch();
             f.attitude.basis = f.attitude.basis.turn(Vec3::X * (TAU * 0.25));
-            f.pos = Vec3::new(-10., VALE_RADIUS + radius + offset, 0.);
+            f.pos = Vec3::new(-10., EARTH_RADIUS + radius + offset, 0.);
             f.vel = Vec3::X * 20_000.;
             assert!(f.altitude() > 0.00005);
             if expected == Status::Flying {
@@ -2810,19 +2810,19 @@ mod tests {
         let mut craft = Craft::empty();
         craft.insert(Part::ReferenceTank, 0).unwrap();
         let radius = f64::from(Part::ReferenceTank.spec().width) * 0.5;
-        let h = crate::terrain::height(Body::Lune, Vec3::Y, 0.);
+        let h = crate::terrain::height(Body::Moon, Vec3::Y, 0.);
         for (offset, expected) in [(0.49, Status::Crashed), (0.55, Status::Flying)] {
             let mut f = Flight::try_new(&craft).unwrap();
             f.launch();
-            f.body = Body::Lune;
+            f.body = Body::Moon;
             f.attitude.basis = f.attitude.basis.turn(Vec3::X * (TAU * 0.25));
             for x in [6., 2.] {
-                f.pos = lune_pos(0.) + Vec3::new(x, LUNE_RADIUS + h + radius + offset, 0.);
+                f.pos = moon_pos(0.) + Vec3::new(x, MOON_RADIUS + h + radius + offset, 0.);
                 assert!(f.altitude() > 0.004);
             }
             assert_eq!(f.physics_warp_limit().0, 16.);
             assert_eq!(f.time_warp_limit().0, 1.);
-            f.vel = lune_vel(0.) + Vec3::X * 20_000.;
+            f.vel = moon_vel(0.) + Vec3::X * 20_000.;
             let mut intact = f.clone();
             f.step(0.0002);
             assert_eq!(f.status, expected);
@@ -2846,11 +2846,11 @@ mod tests {
         craft.insert(Part::Tank, 0).unwrap();
         let mut f = Flight::try_new(&craft).unwrap();
         f.launch();
-        f.body = Body::Lune;
+        f.body = Body::Moon;
         f.attitude.basis = f.attitude.basis.turn(Vec3::Z * (std::f64::consts::PI / 3.));
-        let h = crate::terrain::height(Body::Lune, Vec3::Y, 0.);
-        f.pos = lune_pos(0.) + Vec3::Y * (LUNE_RADIUS + h + 500.);
-        f.vel = lune_vel(0.) - Vec3::Y * 20_000.;
+        let h = crate::terrain::height(Body::Moon, Vec3::Y, 0.);
+        f.pos = moon_pos(0.) + Vec3::Y * (MOON_RADIUS + h + 500.);
+        f.vel = moon_vel(0.) - Vec3::Y * 20_000.;
         let mut forecast = Forecast::default();
         f.forecast_into(&mut forecast, &[]);
         let end = forecast.impact.expect("terrain strike");
@@ -2860,7 +2860,7 @@ mod tests {
         let sample = |d| {
             crate::terrain::height(
                 f.body,
-                (Vec3::Y * (LUNE_RADIUS + h) + d).normalized(),
+                (Vec3::Y * (MOON_RADIUS + h) + d).normalized(),
                 f.time,
             )
         };
@@ -2889,7 +2889,7 @@ mod tests {
         f.launch();
         f.set_throttle(0.);
         f.ground.release();
-        let body = Body::Lune;
+        let body = Body::Moon;
         f.body = body;
         let up = Vec3::Y;
         let site = f.terrain().survey(body, up, 0.);
@@ -2898,16 +2898,16 @@ mod tests {
         f.attitude.basis.right = n.clockwise().normalized();
         f.attitude
             .match_surface_spin(body, f.airframe.properties(&f.stages).inertia);
-        f.pos = lune_pos(0.) + up * (LUNE_RADIUS + site.surface.height + 10.);
-        f.vel = lune_vel(0.) + body.surface_velocity(f.pos - lune_pos(0.));
+        f.pos = moon_pos(0.) + up * (MOON_RADIUS + site.surface.height + 10.);
+        f.vel = moon_vel(0.) + body.surface_velocity(f.pos - moon_pos(0.));
         assert!(f.stage());
         let d = &mut f.debris[0];
-        let side = (up * LUNE_RADIUS + Vec3::Z * 45.).normalized();
+        let side = (up * MOON_RADIUS + Vec3::Z * 45.).normalized();
         let far = crate::terrain::height(body, side, 0.);
-        d.pos = lune_pos(0.) + side * (LUNE_RADIUS + far + 2.7);
-        d.vel = lune_vel(0.) + body.surface_velocity(d.pos - lune_pos(0.));
-        f.pos = lune_pos(0.) + up * (LUNE_RADIUS + site.surface.height + 2.);
-        f.vel = lune_vel(0.) + body.surface_velocity(f.pos - lune_pos(0.));
+        d.pos = moon_pos(0.) + side * (MOON_RADIUS + far + 2.7);
+        d.vel = moon_vel(0.) + body.surface_velocity(d.pos - moon_pos(0.));
+        f.pos = moon_pos(0.) + up * (MOON_RADIUS + site.surface.height + 2.);
+        f.vel = moon_vel(0.) + body.surface_velocity(f.pos - moon_pos(0.));
         f.step(6.);
         f.step(6.);
         assert_eq!(f.status, Status::Landed);
@@ -2961,7 +2961,7 @@ mod tests {
                 (survey.velocity
                     - survey
                         .angular_velocity
-                        .cross(world.up() * (LUNE_RADIUS + uncut - 0.5)))
+                        .cross(world.up() * (MOON_RADIUS + uncut - 0.5)))
                 .len()
                     < 1e-8
             );
@@ -2972,14 +2972,14 @@ mod tests {
         let d = &f.debris[0];
         let fixed = body
             .rotation()
-            .carry((d.pos - lune_pos(d.time)).normalized(), -d.time);
+            .carry((d.pos - moon_pos(d.time)).normalized(), -d.time);
         let mut under_stage = f.terrain().clone();
         under_stage.excavate(body, fixed, 16., 0.5).unwrap();
         assert_eq!(f.set_terrain(under_stage), 1);
         assert!(!f.debris[0].parked() && f.status == Status::Landed);
-        let start = (f.debris[0].pos - lune_pos(f.time)).len();
+        let start = (f.debris[0].pos - moon_pos(f.time)).len();
         f.step(8.);
-        let end = (f.debris[0].pos - lune_pos(f.time)).len();
+        let end = (f.debris[0].pos - moon_pos(f.time)).len();
         assert!(f.debris[0].parked() && (start - end - 0.5).abs() < 0.01);
     }
 

@@ -44,7 +44,7 @@ fn runway(b: &mut Builder) {
     // so distant threshold markings do not float on the original tangent.
     let mut paint = |x0: f32, x1: f32, z0: f32, z1: f32, height: f32, color: u32| {
         let point = |x: f32, z: f32| {
-            let r = astral_explorers::flight::VALE_RADIUS;
+            let r = astral_explorers::flight::EARTH_RADIUS;
             let rr = f64::from(x).powi(2) + f64::from(z).powi(2);
             [x, height - (rr / (r + (r * r - rr).sqrt())) as f32, z]
         };

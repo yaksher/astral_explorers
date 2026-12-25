@@ -200,7 +200,7 @@ mod tests {
             recording::{Session, Start},
         };
 
-        let mut run = Session::new(Craft::default(), Start::Orbit(Body::Vale)).unwrap();
+        let mut run = Session::new(Craft::default(), Start::Orbit(Body::Earth)).unwrap();
         let mut stats = FrameStats::new();
         let start = Instant::now();
         stats.sample(start);
