@@ -456,7 +456,12 @@ impl Editor {
         } else {
             "ATTACHED"
         };
-        let kg = config.wing.map_or(part.spec().dry, Wing::dry) + config.mass(part);
+        let amounts = self
+            .report
+            .loaded_amounts(i)
+            .unwrap_or_else(|| config.amounts(part));
+        let kg =
+            config.wing.map_or(config.hardware(part).dry, Wing::dry) + amounts.iter().sum::<f64>();
         let unit = if copies > 1 { "kg each" } else { "kg" };
         g.txt(
             x + 6.,
@@ -523,10 +528,13 @@ impl Editor {
             field.draw(
                 g,
                 bar,
-                part,
-                config,
+                FieldReadout {
+                    part,
+                    config,
+                    amounts,
+                    thrust: window.thrust[self.estimates.sea_level as usize],
+                },
                 live,
-                window.thrust[self.estimates.sea_level as usize],
             );
         }
         if liquid_motor(part, config) {
@@ -564,9 +572,21 @@ impl Editor {
     }
 }
 
+struct FieldReadout {
+    part: Part,
+    config: Config,
+    amounts: [f64; 3],
+    thrust: f64,
+}
+
 impl Field {
-    fn draw(self, g: &mut Canvas, bar: Rect, part: Part, c: Config, live: bool, thrust: f64) {
-        let [liquid, oxidizer, solid] = c.amounts(part);
+    fn draw(self, g: &mut Canvas, bar: Rect, data: FieldReadout, live: bool) {
+        let FieldReadout {
+            part,
+            config: c,
+            amounts: [liquid, oxidizer, solid],
+            thrust,
+        } = data;
         let value = self.value(c);
         let (name, color, amount) = match self {
             Fuel if c.solid => ("Solid fuel", AMBER, solid),
@@ -1033,10 +1053,22 @@ mod tests {
         assert_eq!(e.craft, craft);
         click(&mut e, design_key(panel));
         button(&mut e, "Methane");
+        let preview = draw(&mut e, test_input());
+        assert!(preview.texts.iter().any(|t| t.text == "3.40 : 1"));
         hit(&mut e, 13);
         assert!(e.engine.is_none() && e.part_window.is_none());
         let design = e.craft.config(1).unwrap().engine.unwrap();
         assert_eq!(design.propellant, craft::Propellant::Methane);
+        let kg = design.dry_mass(Part::Main);
+        assert!(
+            preview
+                .texts
+                .iter()
+                .any(|t| t.text == format!("Dry mass   /   {kg:.1} kg"))
+        );
+        assert!((e.report.mass - (craft.check().mass - Part::Main.spec().dry + kg)).abs() < 1e-7);
+        let [fuel, oxygen, _] = e.report.loaded_amounts(0).unwrap();
+        assert!((oxygen / fuel - 3.4).abs() < 1e-12);
         assert_eq!(
             e.craft.config(1).unwrap(),
             Config {

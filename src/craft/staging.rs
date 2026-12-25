@@ -4,6 +4,12 @@ use super::routing::Routing;
 use super::*;
 
 impl Report {
+    /// Initial fuel, oxygen and solid mass of one copy on its installed circuit.
+    pub fn loaded_amounts(&self, index: usize) -> Option<[f64; 3]> {
+        let slot = self.instances().iter().position(|v| v.index == index)?;
+        Some(self.routing.pad_amounts(slot))
+    }
+
     /// Re-evaluate the intact design at a fixed ambient pressure, in atm.
     /// Leave the source report and its propellant inventory untouched.
     pub fn at_pressure(&self, pressure_atm: f64) -> Self {
@@ -148,10 +154,15 @@ impl Craft {
             }
             let tail = layer[..self.stack.len()].partition_point(|&at| at <= row) - 1;
             let mut instances = Vec::with_capacity(geometry.len());
-            for mut v in geometry.iter().copied().filter(|v| layer[v.index] <= row) {
+            for (slot, mut v) in geometry
+                .iter()
+                .copied()
+                .enumerate()
+                .filter(|(_, v)| layer[v.index] <= row)
+            {
                 if layer[v.index] == row {
                     count += 1;
-                    report.mass += v.dry() + self.config(v.index).unwrap().mass(v.part);
+                    report.mass += v.dry() + report.routing.pad_amounts(slot).iter().sum::<f64>();
                     let (top, bottom) = v.depth_bounds();
                     report.size.axial = report.size.axial.max(bottom);
                     report.size.overhang = report.size.overhang.max(-top);

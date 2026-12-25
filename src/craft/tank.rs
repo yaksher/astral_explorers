@@ -1,6 +1,6 @@
 //! Placed tank geometry is value data. Edits never change the catalogue or
 //! intern new part IDs, even during a continuous drag.
-use super::{Config, Instance, Part, Spec, catalog::Wall};
+use super::{Config, EngineDesign, Instance, Part, Spec, catalog::Wall};
 use std::{
     f64::consts::PI,
     ops::{Deref, RangeInclusive},
@@ -161,6 +161,14 @@ impl Hardware {
         result
     }
 
+    fn installed(part: Part, tank: Option<TankShape>, engine: Option<EngineDesign>) -> Self {
+        let mut hardware = Self::new(part, tank);
+        if let Some(design) = engine {
+            hardware.dry = design.dry_mass(part);
+        }
+        hardware
+    }
+
     pub fn tapered(&self) -> bool {
         self.top_width != self.bottom_width
     }
@@ -201,7 +209,7 @@ impl Hardware {
 
 impl Config {
     pub fn hardware(self, part: Part) -> Hardware {
-        Hardware::new(part, self.tank)
+        Hardware::installed(part, self.tank, self.engine)
     }
     pub fn tank_shape(self, part: Part) -> Option<TankShape> {
         self.tank.or_else(|| TankShape::for_part(part))
@@ -210,7 +218,7 @@ impl Config {
 
 impl Instance {
     pub fn hardware(self) -> Hardware {
-        Hardware::new(self.part, self.tank)
+        Hardware::installed(self.part, self.tank, self.engine)
     }
 }
 
@@ -335,7 +343,7 @@ mod tests {
         let lf = kg - f.propellants(1).unwrap()[0];
         let oxygen = 0.5 * kg - f.propellants(2).unwrap()[1];
         assert!(lf > 0.);
-        close(lf / oxygen, 0.45 / 0.55);
+        close(oxygen / lf, 2.27); // The custom Pico defaults to kerosene and LOX.
         for bad in [
             "[0:125:170:F]",
             "[125:125:170:?]",

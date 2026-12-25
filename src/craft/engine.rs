@@ -192,6 +192,7 @@ pub struct Rating {
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 pub struct EngineCurve {
     pub flow: f64,
+    pub(super) mixture: [f64; 2],
     pub exit_atm: f64,
     vacuum: f64,
     back_pressure: f64,
@@ -322,6 +323,7 @@ impl Nozzle {
         });
         EngineCurve {
             flow,
+            mixture: self.propellant.mixture(),
             vacuum,
             exit_atm: exit * pc / ATM,
             back_pressure: throat * expansion * ATM,

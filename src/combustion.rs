@@ -139,16 +139,16 @@ impl Flight {
         let burning: Vec<_> = self
             .ruptures_from(0)
             .filter_map(|(body, slot, r)| match r {
-                Rupture::Gradual(amounts) if dt > 0. => Some((body, slot, amounts)),
+                Rupture::Gradual(amounts, mix) if dt > 0. => Some((body, slot, amounts, mix)),
                 _ => None,
             })
             .collect();
-        for (body, slot, amounts) in burning {
+        for (body, slot, amounts, mix) in burning {
             let (part, e) = self.source(body, slot);
             let mass = amounts.iter().sum::<f64>();
             let rate = part.spec().fuel / 1.2;
             let spent = self.drain_tank(body, slot, rate * dt / mass);
-            let kg = combustible(spent);
+            let kg = combustible(spent, mix);
             if (self.time * 10.).floor() > ((self.time - dt) * 10.).floor() || spent == amounts {
                 if kg > 0. {
                     self.feedback.share(&mut self.companions, &[body], e);
@@ -166,7 +166,7 @@ impl Flight {
         let mut first = 0;
         loop {
             let next = self.ruptures_from(first).find(|&(_, _, e)| match e {
-                Rupture::Gradual(_) => false,
+                Rupture::Gradual(..) => false,
                 Rupture::Countdown(at) => self.time >= at,
                 _ => true,
             });
@@ -176,11 +176,11 @@ impl Flight {
             // Only this body or a struck recipient can have opened an
             // earlier tank. Resume there to preserve strict roster order.
             first = match event {
-                Rupture::Sudden(amounts) => self.sudden(&mut batch, body, slot, amounts),
+                Rupture::Sudden(amounts, mix) => self.sudden(&mut batch, body, slot, amounts, mix),
                 Rupture::Countdown(_) | Rupture::Discharge => {
                     self.discharge(&mut batch, body, slot)
                 }
-                Rupture::Gradual(_) => unreachable!(),
+                Rupture::Gradual(..) => unreachable!(),
             };
         }
     }
@@ -208,11 +208,12 @@ impl Flight {
         body: usize,
         slot: usize,
         amounts: [f64; 3],
+        mix: [f64; 2],
     ) -> usize {
         let (part, mut e) = self.source(body, slot);
         let removed = self.drain_tank(body, slot, 1.);
         assert_eq!(removed, amounts, "rupture must empty its physical tank");
-        let kg = combustible(removed);
+        let kg = combustible(removed, mix);
         if kg > 0. {
             e.cue = Cue::Explosion { part, kg };
             self.feedback.share(&mut self.companions, &[body], e);
@@ -405,12 +406,12 @@ mod tests {
             loop {
                 let next = reference
                     .ruptures_from(0)
-                    .find(|r| matches!(r.2, Rupture::Sudden(_)));
-                let Some((id, slot, Rupture::Sudden(fuel))) = next else {
+                    .find(|r| matches!(r.2, Rupture::Sudden(..)));
+                let Some((id, slot, Rupture::Sudden(fuel, mix))) = next else {
                     break;
                 };
                 // A fresh batch forces a complete search on every release.
-                reference.sudden(&mut blast::Batch::default(), id, slot, fuel);
+                reference.sudden(&mut blast::Batch::default(), id, slot, fuel, mix);
             }
             f.combust(0.);
             assert_eq!(f.events(), reference.events());
@@ -578,7 +579,10 @@ mod tests {
                 damage(&mut f, 0.03);
                 assert!(f.rupturing());
             }
-            let initial = combustible(f.propellants(0).unwrap());
+            let initial = combustible(
+                f.propellants(0).unwrap(),
+                f.part_supply(0).unwrap().tank_mix,
+            );
             let blast = |f: &Flight| {
                 f.events()
                     .iter()

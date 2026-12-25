@@ -215,26 +215,6 @@ impl Designer {
                 if n == 1 { "bell" } else { "bells" }
             ),
         );
-        let dry = self.part.spec().dry;
-        if copies > 1 {
-            g.right(
-                right,
-                r.y + 25.,
-                14.,
-                MINT,
-                BOLD,
-                format_args!("{copies} linked engines   /   {dry:.0} kg each"),
-            );
-        } else {
-            g.right(
-                right,
-                r.y + 25.,
-                14.,
-                MINT,
-                BOLD,
-                format_args!("Dry mass   /   {dry:.0} kg"),
-            );
-        }
         for dy in [60., 568.] {
             g.fill(rect(x, r.y + dy, right - x, 1.), BLACK);
             g.fill(rect(x, r.y + dy + 1., right - x, 1.), 0x535e65ff);
@@ -266,19 +246,58 @@ impl Designer {
         if before != self.draft {
             self.curve = self.draft.curve(self.part);
         }
+        let dry = self.draft.dry_mass(self.part);
+        if copies > 1 {
+            g.right(
+                right,
+                r.y + 25.,
+                14.,
+                MINT,
+                BOLD,
+                format_args!("{copies} linked engines   /   Dry mass   {dry:.1} kg each"),
+            );
+        } else {
+            g.right(
+                right,
+                r.y + 25.,
+                14.,
+                MINT,
+                BOLD,
+                format_args!("Dry mass   /   {dry:.1} kg"),
+            );
+        }
         for field in Field::ALL {
             let live = matches!(self.drag, Some(Drag::Slider(f) | Drag::Rim(f, _)) if field == f);
             field.readout(self.part, self.draft, g, track(r, field), live);
         }
         g.txt(x, y + 413., 12., STEEL, NORMAL, "Straight cone");
         g.right(x + 306., y + 413., 12., STEEL, NORMAL, "Curved bell");
+        let propellant = self.draft.propellant;
+        let [fuel, oxygen] = propellant.mixture().map(|share| share * self.curve.flow);
+        g.txt(x, y + 439., 13., STEEL, BOLD, "Oxygen / fuel by mass");
+        g.right(
+            x + 306.,
+            y + 439.,
+            14.,
+            WHITE,
+            MONO,
+            format_args!("{:.2} : 1", propellant.oxidizer_ratio()),
+        );
         g.txt(
             x,
-            y + 450.,
-            13.,
-            STEEL,
-            NORMAL,
-            "All options use standard fuel and oxidizer tanks.",
+            y + 461.,
+            12.,
+            MINT,
+            MONO,
+            format_args!("Fuel {fuel:.2} kg/s"),
+        );
+        g.right(
+            x + 306.,
+            y + 461.,
+            12.,
+            BLUE,
+            MONO,
+            format_args!("LOX {oxygen:.2} kg/s"),
         );
         self.section(g, profile);
         self.plots(g, rect(x + 666., y, right - x - 666., 466.));
