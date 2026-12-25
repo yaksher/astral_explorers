@@ -196,7 +196,10 @@ impl Chart {
             .last()
             .copied()
             .filter(|_| body != Body::Sun);
-        let r = rect(14., 107., 185., if outer.is_some() { 155. } else { 119. });
+        let pressure_limit = body.pressure_limit_atm().filter(|_| body != Body::Sun);
+        let pressure_row = if pressure_limit.is_some() { 20. } else { 0. };
+        let height = if outer.is_some() { 155. } else { 119. } + pressure_row;
+        let r = rect(14., 107., 185., height);
         g.rounded(r, 5., DARK);
         let (x, right) = (r.x + 12., r.right() - 12.);
         let kind = match body.parent() {
@@ -262,8 +265,24 @@ impl Chart {
         } else {
             g.right(right, r.y + 93., 12., WHITE, MONO, "Vacuum");
         }
+        if let Some(limit) = pressure_limit {
+            g.txt(x, r.y + 113., 12., MUTED, NORMAL, "Pressure limit");
+            g.right(
+                right,
+                r.y + 113.,
+                12.,
+                WHITE,
+                MONO,
+                format_args!("{limit} atm"),
+            );
+        }
         if let Some(moon) = outer
-            && key(g, rect(x, r.y + 117., 161., 28.), "SHOW MOONS", false)
+            && key(
+                g,
+                rect(x, r.y + 117. + pressure_row, 161., 28.),
+                "SHOW MOONS",
+                false,
+            )
         {
             self.camera.release_focus();
             self.camera.magnify(body.radius() / moon.orbit_radius());
@@ -321,18 +340,23 @@ mod tests {
     const AREA: Rect = rect(210., 105., 925., 500.);
 
     #[test]
-    fn existing_body_card_labels_fit_and_show_moons_remains_clickable() {
+    fn body_card_pressure_limits_fit_and_show_moons_remains_clickable() {
         use crate::{platform::measure, ui_scale::UiScale};
 
         let text_right = |t: &crate::platform::Text| t.x + measure(&t.text, t.size, t.font);
         for scale in [UiScale::MIN, UiScale::MAX] {
-            for (body, kind, moons) in [
-                (Body::Jupiter, "Gas giant", true),
-                (Body::Earth, "Planet", true),
-                (Body::Moon, "Moon", false),
+            for (body, kind, pressure, moons) in [
+                (Body::Jupiter, "Gas giant", Some("8 atm"), true),
+                (Body::Saturn, "Gas giant", Some("8 atm"), true),
+                (Body::Uranus, "Ice giant", Some("6 atm"), true),
+                (Body::Neptune, "Ice giant", Some("7 atm"), true),
+                (Body::Earth, "Planet", None, true),
+                (Body::Moon, "Moon", None, false),
             ] {
-                let mut chart = Chart::default();
-                chart.focus = Focus::Body(body);
+                let mut chart = Chart {
+                    focus: Focus::Body(body),
+                    ..Chart::default()
+                };
                 chart.camera.set_view(48., 35., 2.);
                 let mut frame = Frame::default();
                 let input = test_input();
@@ -340,8 +364,12 @@ mod tests {
                 chart.world_info(&mut canvas, body);
                 let factor = canvas.scale;
                 let text = &canvas.f.texts[..canvas.text_count];
-                assert_eq!(text.len(), if moons { 11 } else { 10 });
-                let card = rect(14., 107., 185., if moons { 155. } else { 119. });
+                assert_eq!(
+                    text.len(),
+                    10 + usize::from(moons) + 2 * usize::from(pressure.is_some())
+                );
+                let extra = if pressure.is_some() { 20. } else { 0. };
+                let card = rect(14., 107., 185., if moons { 155. } else { 119. } + extra);
                 for t in text {
                     assert!(t.x >= card.x * factor - 0.01, "{:?}: {}", body, t.text);
                     assert!(text_right(t) <= card.right() * factor + 0.01);
@@ -355,6 +383,16 @@ mod tests {
                     let right = text.iter().find(|t| t.y == left.y && t.x > left.x).unwrap();
                     assert!(text_right(left) < right.x, "{body:?}: {name}");
                 }
+                if let Some(pressure) = pressure {
+                    let left = label("Pressure limit");
+                    let right = label(pressure);
+                    assert_eq!(left.y, right.y);
+                    assert!(text_right(left) < right.x, "{body:?}: Pressure limit");
+                    assert!(left.y > label("Atmosphere").y + left.size);
+                    assert!(left.y + left.size < label("SHOW MOONS").y);
+                } else {
+                    assert!(!text.iter().any(|t| t.text == "Pressure limit"));
+                }
                 if moons {
                     assert!(!text.iter().any(|t| t.text == "Vacuum"));
                 } else {
@@ -363,7 +401,7 @@ mod tests {
                 let mut mouse = test_input();
                 if moons {
                     let button = label("SHOW MOONS");
-                    let hit = rect(26., 224., 161., 28.);
+                    let hit = rect(26., 224. + extra, 161., 28.);
                     assert!(
                         button.x >= hit.x * factor && text_right(button) <= hit.right() * factor
                     );
