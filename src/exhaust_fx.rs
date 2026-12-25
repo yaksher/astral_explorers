@@ -187,17 +187,20 @@ impl Emitter<'_> {
                 .ground
                 .filter(|_| axis.y < -0.01)
                 .map_or(0., |ground| ((source.y - ground) / -axis.y).max(0.05 * r));
-            // Bound the wider of the two volumes, including the dry jet wake.
-            let slope = match family {
-                Flame::Turbine => 0.19,
-                Flame::Ion => 0.14,
-                _ => 0.16 + 0.74 * (1. - confinement),
+            // Match exhaustVertex's longest reach and widest section.
+            // A dry turbine can be off screen while its wake is visible.
+            let (slope, extension) = match family {
+                Flame::Turbine => (0.19, 2.35),
+                Flame::Ion => (0.14, 1.),
+                _ => (0.16 + 0.74 * (1. - confinement), 1.32),
             };
-            let bound = (0.5 * length).hypot(2.5 * r + length * slope);
+            let wake = if confinement > 0.28 { extension } else { 1. };
+            let half = 0.5 * length * wake;
+            let bound = half.hypot(2.5 * r + length * slope.max(0.145 * wake));
             if length <= 0.001
                 || !self
                     .cam
-                    .visible(center + delta * 0.5, bound, self.size.0, self.size.1)
+                    .visible(center + axis * half, bound, self.size.0, self.size.1)
             {
                 return;
             }
@@ -417,6 +420,23 @@ mod tests {
         assert_eq!(plumes[0].seed & 15, Flame::Turbine as u32);
         assert_eq!(plumes[0].kind, Effect::EXHAUST);
         assert_eq!(plumes[0].normal[2], 0.);
+
+        // Aim a tight side view beyond the luminous wake. Its longer
+        // mixing layer still crosses the viewport at 1.65 jet lengths.
+        let mut cam = camera();
+        let start = cam.eye + vector(plumes[0].center);
+        let delta = vector(plumes[0].direction);
+        cam.right = delta.normalized();
+        cam.forward = cam.right.cross(Vec3::Y).normalized();
+        cam.up = cam.right.cross(cam.forward);
+        cam.focal = 4000.;
+        let mut out = Vec::new();
+        for (distance, count) in [(1.65, 1), (4., 0)] {
+            cam.eye = start + delta * distance - cam.forward * delta.len();
+            out.clear();
+            draw(&mut out, &cam, &run.sim, 1440., 900.);
+            assert_eq!(out.len(), count);
+        }
     }
 
     #[test]
