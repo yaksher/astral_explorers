@@ -1274,3 +1274,406 @@ title = "Test rail"
 kind = "Drop rail"
 dry = 25.0
 impact = 80_000.0
+
+# Append these independent benign generic gameplay variants to the stock parts list.
+# All balance fields are copied verbatim from existing fictional Battery/Cabin
+# stock templates, not from historical catalogue data. No command, electrical,
+# propulsion, reentry, aerodynamic or control functionality is supplied.
+
+[[parts]]
+name = "MarcoPassivePayload"
+code = 600
+label = "MarCO payload"
+title = "MarCO-inspired passive payload"
+kind = "Passive display payload / no command or relay"
+category = "utility"
+profile = { shape = "module" }
+height = 0.33
+width = 1.25
+dry = 25
+impact = 54000
+
+[[parts]]
+name = "VoyagerPassivePayload"
+code = 601
+label = "Voyager payload"
+title = "Voyager-inspired passive payload"
+kind = "Passive display payload / no command or relay"
+category = "utility"
+profile = { shape = "module" }
+height = 0.33
+width = 1.25
+dry = 25
+impact = 54000
+
+[[parts]]
+name = "MercuryPassengerCabin"
+code = 602
+label = "Mercury cabin"
+title = "Mercury-style passenger cabin"
+kind = "Generic passenger space / no command"
+category = "utility"
+profile = { shape = "module" }
+height = 2.3
+width = 2.5
+dry = 2250
+impact = 340000
+crew = 4
+cabin = true
+
+[[parts]]
+name = "ColumbiaPassengerCabin"
+code = 603
+label = "Columbia cabin"
+title = "Columbia-style passenger cabin"
+kind = "Generic passenger space / no command"
+category = "utility"
+profile = { shape = "module" }
+height = 2.3
+width = 2.5
+dry = 2250
+impact = 340000
+crew = 4
+cabin = true
+
+[[parts]]
+name = "EaglePassengerCabin"
+code = 604
+label = "Eagle cabin"
+title = "Eagle-style passenger cabin"
+kind = "Generic passenger space / no command"
+category = "utility"
+profile = { shape = "module" }
+height = 2.3
+width = 2.5
+dry = 2250
+impact = 340000
+crew = 4
+cabin = true
+
+[[parts]]
+name = "DoveFrontCabin"
+code = 605
+label = "Dove front"
+title = "Dove-style front passenger cabin"
+kind = "Cockpit appearance / no command"
+category = "utility"
+profile = { shape = "module" }
+height = 2.3
+width = 2.5
+dry = 2250
+impact = 340000
+crew = 4
+cabin = true
+
+[[parts]]
+name = "DovePassengerCabin"
+code = 606
+label = "Dove cabin"
+title = "Dove-style passenger cabin"
+kind = "Generic passenger space / no command"
+category = "utility"
+profile = { shape = "module" }
+height = 2.3
+width = 2.5
+dry = 2250
+impact = 340000
+crew = 4
+cabin = true
+
+[[parts]]
+name = "AtrFrontCabin"
+code = 607
+label = "ATR front"
+title = "ATR-style front passenger cabin"
+kind = "Cockpit appearance / no command"
+category = "utility"
+profile = { shape = "module" }
+height = 2.3
+width = 2.5
+dry = 2250
+impact = 340000
+crew = 4
+cabin = true
+
+[[parts]]
+name = "AtrPassengerCabin"
+code = 608
+label = "ATR cabin"
+title = "ATR-style passenger cabin"
+kind = "Generic passenger space / no command"
+category = "utility"
+profile = { shape = "module" }
+height = 2.3
+width = 2.5
+dry = 2250
+impact = 340000
+crew = 4
+cabin = true
+
+# Candidate stock rows for root integration; not loaded directly.
+# All numbers are copied from existing fictional generic stock modules;
+# they are not hardware specifications. Visual art lives in a sidecar.
+
+[[parts]]
+name = "RoverCellPair"
+code = 620
+label = "Rover cells"
+title = "Perseverance-inspired cell pair"
+kind = "Generic game battery"
+category = "electrical"
+profile = { shape = "module" }
+height = 0.33
+width = 1.25
+dry = 25
+impact = 54000
+charge = 500
+capacity = 500
+
+[[parts]]
+name = "SojournerSolarDeck"
+code = 621
+label = "Solar deck"
+title = "Sojourner-inspired solar deck"
+kind = "Generic game solar power"
+category = "electrical"
+profile = { shape = "module", radial = true }
+height = 1.85
+width = 0.82
+mount_depth = 0.12
+dry = 17.5
+impact = 11000
+solar = 1.6
+
+[[parts]]
+name = "HubbleSolarWing"
+code = 622
+label = "Solar wing"
+title = "Hubble-inspired solar wing"
+kind = "Generic fixed game solar power"
+category = "electrical"
+profile = { shape = "module", radial = true }
+height = 1.85
+width = 0.82
+mount_depth = 0.12
+dry = 17.5
+impact = 11000
+solar = 1.6
+
+[[parts]]
+name = "RoverPowerModule"
+code = 623
+label = "Power module"
+title = "Perseverance-inspired power module"
+kind = "Generic continuous game power"
+category = "electrical"
+profile = { shape = "module" }
+height = 0.74
+width = 1.25
+dry = 80
+impact = 96000
+generator = 0.75
+
+# Passive decorative shells: existing generic module envelope only.
+# No canopy deployment or actual wheel/control behavior is represented.
+[[parts]]
+name = "MercuryPackedShell"
+code = 624
+label = "Mercury pack"
+title = "Mercury-inspired packed canopy shell"
+kind = "Decorative pack / no deployment"
+category = "utility"
+profile = { shape = "module" }
+height = 0.33
+width = 1.25
+dry = 25
+impact = 54000
+
+[[parts]]
+name = "ApolloPackedShell"
+code = 625
+label = "Apollo pack"
+title = "Apollo-inspired packed canopy shell"
+kind = "Decorative pack / no deployment"
+category = "utility"
+profile = { shape = "module" }
+height = 0.33
+width = 1.25
+dry = 25
+impact = 54000
+
+[[parts]]
+name = "HubbleWheelShell"
+code = 626
+label = "Wheel shell"
+title = "Hubble-inspired wheel exterior"
+kind = "Decorative housing / no control"
+category = "utility"
+profile = { shape = "module" }
+height = 0.33
+width = 1.25
+dry = 25
+impact = 54000
+
+# Integration fragment: merge these [[parts]] records into stock parts.toml.
+# All are the same inert generic game module (existing generic fixture defaults).
+# Artwork selection is a separate renderer-only sidecar; no Spec.model field.
+# Dimensions, dry and impact are fictional placeholders from the generic loader
+# fixture, not real sizes, mass, load rating or other hardware data.
+# No fuel, actuator, separation, coupling, deployment or other active property.
+
+[[parts]]
+name = "DecorCharcoalColumn"
+code = 640
+category = "structural"
+profile = { shape = "module" }
+width = 1
+height = 1
+dry = 1
+impact = 1000
+label = "Charcoal column"
+title = "Decorative charcoal column housing"
+kind = "Decorative shell / inert"
+
+[[parts]]
+name = "DecorIvoryColumn"
+code = 641
+category = "structural"
+profile = { shape = "module" }
+width = 1
+height = 1
+dry = 1
+impact = 1000
+label = "Ivory column"
+title = "Decorative ivory column housing"
+kind = "Decorative shell / inert"
+
+[[parts]]
+name = "DecorSmallIvory"
+code = 642
+category = "structural"
+profile = { shape = "module" }
+width = 1
+height = 1
+dry = 1
+impact = 1000
+label = "Small ivory"
+title = "Decorative small ivory housing"
+kind = "Decorative shell / inert"
+
+[[parts]]
+name = "DecorBroadIvory"
+code = 643
+category = "structural"
+profile = { shape = "module" }
+width = 1
+height = 1
+dry = 1
+impact = 1000
+label = "Broad ivory"
+title = "Decorative broad ivory housing"
+kind = "Decorative shell / inert"
+
+[[parts]]
+name = "DecorSatinDrum"
+code = 644
+category = "structural"
+profile = { shape = "module" }
+width = 1
+height = 1
+dry = 1
+impact = 1000
+label = "Satin drum"
+title = "Decorative satin drum housing"
+kind = "Decorative shell / inert"
+
+[[parts]]
+name = "DecorSilverPod"
+code = 645
+category = "structural"
+profile = { shape = "module" }
+width = 1
+height = 1
+dry = 1
+impact = 1000
+label = "Silver pod"
+title = "Decorative rounded silver housing"
+kind = "Decorative shell / inert"
+
+[[parts]]
+name = "DecorBronzePod"
+code = 646
+category = "structural"
+profile = { shape = "module" }
+width = 1
+height = 1
+dry = 1
+impact = 1000
+label = "Bronze pod"
+title = "Decorative bronze pod housing"
+kind = "Decorative shell / inert"
+
+[[parts]]
+name = "DecorBronzeCover"
+code = 647
+category = "structural"
+profile = { shape = "module" }
+width = 1
+height = 1
+dry = 1
+impact = 1000
+label = "Bronze cover"
+title = "Decorative shallow bronze cover"
+kind = "Decorative shell / inert"
+
+[[parts]]
+name = "DecorIvoryTaper"
+code = 648
+category = "structural"
+profile = { shape = "module" }
+width = 1
+height = 1
+dry = 1
+impact = 1000
+label = "Ivory taper"
+title = "Decorative ivory transition cover"
+kind = "Decorative shell / inert"
+
+[[parts]]
+name = "DecorIvoryRing"
+code = 649
+category = "structural"
+profile = { shape = "module" }
+width = 1
+height = 1
+dry = 1
+impact = 1000
+label = "Ivory ring"
+title = "Decorative ivory ring cover"
+kind = "Decorative shell / inert"
+
+[[parts]]
+name = "DecorIvoryDome"
+code = 650
+category = "structural"
+profile = { shape = "module" }
+width = 1
+height = 1
+dry = 1
+impact = 1000
+label = "Ivory dome"
+title = "Decorative ivory dome cover"
+kind = "Decorative shell / inert"
+
+[[parts]]
+name = "DecorCharcoalDome"
+code = 651
+category = "structural"
+profile = { shape = "module" }
+width = 1
+height = 1
+dry = 1
+impact = 1000
+label = "Charcoal dome"
+title = "Decorative charcoal dome cover"
+kind = "Decorative shell / inert"

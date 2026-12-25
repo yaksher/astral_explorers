@@ -15,3 +15,126 @@ model = "LunarTaper/model.aem"
 [[parts]]
 code = 420
 model = "DockingRing/model.aem"
+
+# Append to content/art/visuals.toml (desktop visual-only routing).
+# Do not set Spec.model or a functional imported mesh field.
+
+[[parts]]
+code = 600
+model = "catalogue/26-marco/model.aem"
+
+[[parts]]
+code = 601
+model = "catalogue/27-voyager-bus/model.aem"
+
+[[parts]]
+code = 602
+model = "catalogue/28-friendship7/model.aem"
+
+[[parts]]
+code = 603
+model = "catalogue/29-columbia/model.aem"
+
+[[parts]]
+code = 604
+model = "catalogue/30-eagle-cabin/model.aem"
+
+[[parts]]
+code = 605
+model = "catalogue/40-dove-cockpit/model.aem"
+
+[[parts]]
+code = 606
+model = "catalogue/40-dove-cabin/model.aem"
+
+[[parts]]
+code = 607
+model = "catalogue/40-atr-cockpit/model.aem"
+
+[[parts]]
+code = 608
+model = "catalogue/40-atr-cabin/model.aem"
+
+# Candidate renderer-side mapping rows. Paths are relative to content/art.
+[[parts]]
+code = 620
+model = "catalogue/32-perseverance-battery/model.aem"
+
+[[parts]]
+code = 621
+model = "catalogue/33-sojourner-deck/model.aem"
+
+[[parts]]
+code = 622
+model = "catalogue/34-hubble-sa3/model.aem"
+
+[[parts]]
+code = 623
+model = "catalogue/35-mmrtg/model.aem"
+
+[[parts]]
+code = 624
+model = "catalogue/31-mercury-ringsail/model.aem"
+
+[[parts]]
+code = 625
+model = "catalogue/31-apollo-ringsail/model.aem"
+
+[[parts]]
+code = 626
+model = "catalogue/36-hubble-wheels/model.aem"
+
+# Renderer-only appearance fragment; merge into content/art/visuals.toml.
+# Artwork paths relative to content/art. No Spec.model entries.
+
+[[parts]]
+code = 640
+model = "catalogue/18-electron/model.aem"
+
+[[parts]]
+code = 641
+model = "catalogue/18-falcon/model.aem"
+
+[[parts]]
+code = 642
+model = "catalogue/18-game-small/model.aem"
+
+[[parts]]
+code = 643
+model = "catalogue/18-game-medium/model.aem"
+
+[[parts]]
+code = 644
+model = "catalogue/19-centaur/model.aem"
+
+[[parts]]
+code = 645
+model = "catalogue/20-gr1/model.aem"
+
+[[parts]]
+code = 646
+model = "catalogue/20-mars/model.aem"
+
+[[parts]]
+code = 647
+model = "catalogue/20-lm-descent/model.aem"
+
+[[parts]]
+code = 648
+model = "catalogue/21-lvsa/model.aem"
+
+[[parts]]
+code = 649
+model = "catalogue/22-sic/model.aem"
+
+[[parts]]
+code = 650
+model = "catalogue/24-atlas-lpf/model.aem"
+
+[[parts]]
+code = 651
+model = "catalogue/24-electron/model.aem"
+# Existing stock SII: appearance mapping only. Its stock record is unchanged.
+[[parts]]
+code = 403
+model = "catalogue/19-sii/model.aem"
