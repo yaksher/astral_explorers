@@ -201,6 +201,7 @@ pub(crate) struct FlightCamera {
     transition: Option<(Look, f64)>,
     fit: Option<Framing>,
     size: (f32, f32),
+    parts: Option<usize>,
     separation: Option<(Framing, f64)>,
     pub distance: f64,
 }
@@ -386,7 +387,12 @@ impl FlightCamera {
 
     fn framing(&mut self, f: &Flight, size: StackSize, tip: Vec3, dt: f64) -> Framing {
         let dimensions = (size.axial, size.overhang);
-        if self.size != dimensions {
+        // Losing a wing or a side booster can move the mass center
+        // without shortening the stack. Ignore fuel burn and seam damage
+        // that leave the visible parts in place.
+        let count = f.display_group().instances.len();
+        let cut = self.parts.replace(count).is_some_and(|prev| prev != count);
+        if self.size != dimensions || cut {
             // The model tip is continuous through a cut, even when the
             // mass origin jumps. A second cut starts at the displayed pose.
             self.separation = self.fit.map(|prev| (prev, 0.));
@@ -774,6 +780,34 @@ mod tests {
         assert_eq!(camera.distance, distance);
         assert_eq!(after.eye, before.eye);
         assert_eq!(after.forward, before.forward);
+    }
+
+    #[test]
+    fn radial_cut_keeps_the_camera_on_the_surviving_hull() {
+        use astral_explorers::craft::Part;
+        let mut craft = Craft::decode("KSP7 0 FaFaFaHa").unwrap();
+        let rail = craft.attach(Part::Radial, 1, 0, 0, 1).unwrap();
+        craft.mount(Part::Booster, rail).unwrap();
+        let mut f = park(&craft);
+        let mut camera = FlightCamera::default();
+        let size = f.display_group().size;
+        let before = camera.view(AREA, size, &f, 0.);
+        assert!(f.stage());
+        let next = f.display_group().size;
+        assert_eq!((size.axial, size.overhang), (next.axial, next.overhang));
+        let start = camera.view(AREA, next, &f, 0.1);
+        assert!((before.tip - start.tip).len() > 0.1);
+        // A lateral cut changes the local tangent frame slightly. Compare
+        // the displayed location to a hundredth of a point.
+        let (x, y) = before.project(0., 0., 0.);
+        let (u, v) = start.project(0., 0., 0.);
+
+        assert!((x - u).hypot(y - v) < 0.01);
+        for _ in 0..8 {
+            camera.view(AREA, next, &f, 0.1);
+        }
+        let current = Framing::fit(next, &f, f.model_tip_offset());
+        assert_eq!(camera.fit.unwrap().from_tip, current.from_tip);
     }
 
     #[test]

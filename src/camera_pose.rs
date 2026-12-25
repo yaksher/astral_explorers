@@ -106,6 +106,9 @@ impl FlightCamera {
             basis,
             transition,
             size,
+            // Seed the comparison from the first resumed frame. The
+            // saved interpolation above already includes any recent cut.
+            parts: None,
             fit,
             separation,
             distance: 0.,
