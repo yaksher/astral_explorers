@@ -98,7 +98,7 @@ impl Mesh {
                         add([x, -Spec::engine_shoulder(cluster), z]);
                     }
                 }
-                Profile::Jet => add([0., -Spec::JET_SHOULDER, 0.]),
+                Profile::Jet => add([0., -spec.jet_shoulder(), 0.]),
                 Profile::Booster => {
                     add([fold.inset[0], -spec.booster_shell()[7][0], fold.inset[1]])
                 }
@@ -1906,7 +1906,7 @@ fn generate(
             }
             Profile::Jet => {
                 b.sides = 16;
-                let shoulder = Spec::JET_SHOULDER;
+                let shoulder = spec.jet_shoulder();
                 if !plume {
                     b.lathe(&[
                         (0., 0., IRON),

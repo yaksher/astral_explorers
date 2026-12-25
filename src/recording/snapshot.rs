@@ -8,7 +8,7 @@ use crate::{craft::catalogue_stamp, flight::astronaut::Motion, pilot::Warp};
 use bincode::Options;
 
 // Increment when the layout changes independently of the physics model.
-const TAG: &[u8; 4] = b"KSS\x05";
+const TAG: &[u8; 4] = b"KSS\x06";
 pub const MAX_SNAPSHOT_BYTES: usize = 256 * 1024 * 1024;
 
 impl Session {
@@ -108,6 +108,48 @@ mod tests {
     #[test]
     fn docking_resume_and_command_recording_agree_through_undock() {
         dock_and_resume(Craft::docking_trainer());
+    }
+
+    #[test]
+    fn solid_trace_resumes_mid_burn_at_the_same_pulse() {
+        use crate::craft::{Part, TankShape};
+        let mut c = Craft::decode("KSP7 0 AaFa").unwrap();
+        let id = c.attach(Part::PSOM, 1, 90, 0, 2).unwrap();
+        let mut cfg = c.config(id).unwrap();
+        cfg.tank = Some(TankShape {
+            height_cm: 360,
+            top_cm: 40,
+            bottom_cm: 40,
+            ..TankShape::for_part(Part::PSOM).unwrap()
+        });
+        c.set_config(id, cfg).unwrap();
+        let mut original = Session::recorded(c, Start::Orbit(Body::Earth)).unwrap();
+        original.command(Command::Throttle(0.));
+        for _ in 0..240 {
+            original.tick();
+        }
+        let before = original.run.sim.engine_output(2);
+        assert!(before > 0.);
+        original.command(Command::Suspend(true));
+        let mut resumed = Session::from_snapshot(&original.snapshot().unwrap()).unwrap();
+        for session in [&mut original, &mut resumed] {
+            session.command(Command::Suspend(false));
+            for _ in 0..360 {
+                session.tick();
+            }
+            let after = session.run.sim.engine_output(2);
+            assert!(after > 0. && after < before);
+            for _ in 0..320 {
+                session.tick();
+            }
+            assert_eq!(session.run.sim.engine_output(2), 0.);
+            assert_eq!(session.run.sim.propellants(2).unwrap(), [0.; 3]);
+            session.command(Command::Suspend(true));
+        }
+        let replay = original.recording().unwrap().clone().resume().unwrap();
+        let expected = original.snapshot().unwrap();
+        assert!(resumed.snapshot().unwrap() == expected);
+        assert!(replay.snapshot().unwrap() == expected);
     }
 
     #[test]

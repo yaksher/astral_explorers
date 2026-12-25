@@ -638,8 +638,8 @@ impl Hull {
                 }
                 Profile::Jet if spec.model.is_empty() => {
                     ring(0., r);
-                    ring(Spec::JET_SHOULDER, r);
-                    ring(h, 0.082);
+                    ring(spec.jet_shoulder(), r);
+                    ring(h, 0.082 * (spec.width / 0.26));
                 }
                 Profile::Booster if spec.model.is_empty() => {
                     ring(0., 0.);

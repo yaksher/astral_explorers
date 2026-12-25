@@ -805,6 +805,126 @@ dry = 210
 impact = 110_000
 heat_limit = 900
 
+# Solid profiles are normalized elapsed time / fraction of peak thrust.
+# Published peak and duration anchors and provisional Isp in design/hardware.md.
+[[parts]]
+name = "PSOM"
+code = 421
+label = "PSOM-XL"
+title = "PSLV PSOM-XL"
+kind = "Solid strap-on / fixed nozzle"
+profile = { shape = "booster" }
+height = 12
+width = 1
+solid = true
+dry = 1830
+fuel = 12200
+thrust = 775440
+isp = 275.62081702170485
+isp_curve = [[0,275.62081702170485],[1,255.2044602052823],[12,30],[15,0.001]]
+burn_curve = [[0,0],[0.04,1],[0.25,0.95],[0.92,0.82],[1,0]]
+mount_crush = 0.08
+crush_depth = 0.50
+impact = 550000
+heat_limit = 1450
+face_cd = 0.12
+side_cd = 0.48
+
+[[parts]]
+name = "P120C"
+code = 422
+label = "P120C"
+title = "Ariane 6 P120C"
+kind = "Solid strap-on / vectoring"
+profile = { shape = "booster" }
+height = 13.5
+width = 3.4
+solid = true
+dry = 12000
+fuel = 142000
+thrust = 5022000
+gimbal_degrees = 5
+isp = 280.72177093396596
+isp_curve = [[0,280.72177093396596],[1,259.92756567959816],[12,31],[15,0.001]]
+burn_curve = [[0,0],[0.03,1],[0.20,0.76],[0.70,0.48],[0.90,0.36],[1,0]]
+mount_crush = 0.16
+crush_depth = 0.8
+impact = 3500000
+heat_limit = 1450
+face_cd = 0.12
+side_cd = 0.48
+
+[[parts]]
+name = "GR1"
+code = 423
+label = "GR-1"
+title = "GPIM GR-1"
+kind = "Monopropellant / LF"
+profile = { shape = "jet" }
+monopropellant = true
+height = 0.135
+width = 0.052
+dry = 0.30
+thrust = 1.1
+isp = 231
+isp_curve = [[0,231],[0.1,90],[0.25,0.001]]
+crush_depth = 0.02
+impact = 250
+heat_limit = 1100
+
+[[parts]]
+name = "MR80"
+code = 424
+label = "MR-80B"
+title = "Mars Lander MR-80B"
+kind = "Hydrazine / LF only"
+profile = { shape = "jet" }
+monopropellant = true
+height = 0.4105
+width = 0.21
+dry = 7.94
+thrust = 3100
+isp = 231
+isp_curve = [[0,231],[0.01,230],[1,155],[4,0.001]]
+crush_depth = 0.06
+impact = 5400
+heat_limit = 1350
+
+[[parts]]
+name = "R4D"
+code = 425
+label = "R-4D"
+title = "Apollo R-4D jet"
+kind = "MMH / NTO · one nozzle"
+profile = { shape = "jet" }
+height = 0.3404
+width = 0.1651
+dry = 2.4
+thrust = 445
+isp = 289
+isp_curve = [[0,289],[0.1,242],[1,20],[2,0.001]]
+crush_depth = 0.045
+impact = 2000
+heat_limit = 1250
+
+[[parts]]
+name = "SurveyorJet"
+code = 426
+label = "Surveyor"
+title = "Surveyor vernier"
+kind = "MMH / NTO · descent"
+profile = { shape = "jet" }
+height = 0.40
+width = 0.20
+dry = 3.2
+thrust = 462
+gimbal_degrees = 6
+isp = 275
+isp_curve = [[0,275],[0.1,225],[1,15],[2,0.001]]
+crush_depth = 0.045
+impact = 3200
+heat_limit = 1250
+
 # Test-only fixtures exercise additional shapes and non-ASCII save codes.
 
 # Integrated short-fin strip, servo and crush fixture.

@@ -51,6 +51,7 @@ struct Site {
     cut: usize,
     device: Device,
     solid: bool,
+    charge_kg: f64,
     role: EngineRole,
     thrust: f64,
     rated: f64,
@@ -161,7 +162,7 @@ impl Site {
     fn available(&self, tank: &[f64; 3], circuit: &Circuit) -> f64 {
         if self.solid {
             tank[2]
-        } else if self.spec.airbreathing {
+        } else if self.spec.fuel_only_motor() {
             circuit.pools[0].total
         } else {
             circuit.usable()
@@ -265,9 +266,9 @@ impl Pool {
 #[derive(Clone, Copy, Default)]
 struct Circuit {
     pools: [Pool; 2],
-    jet_flow: f64,
+    single_flow: f64,
     rocket_flow: f64,
-    jet: bool,
+    single: bool,
     rocket: bool,
 }
 impl Circuit {
@@ -582,6 +583,7 @@ impl Routing {
                     ignition.map_or(Device::Open, Device::Motor)
                 },
                 solid: config.solid,
+                charge_kg: amounts[2],
                 role: config.role,
                 thrust: rated * f64::from(config.limit) * 0.01,
                 rated,
@@ -853,7 +855,12 @@ impl Routing {
             if available <= EMPTY {
                 continue;
             }
-            let vacuum = limit * valves.get(i, p);
+            let (power, boundary) = if p.solid {
+                p.spec.solid_power(available, p.charge_kg)
+            } else {
+                (1., 0.)
+            };
+            let vacuum = limit * valves.get(i, p) * power;
             if vacuum <= 0. {
                 continue;
             }
@@ -862,15 +869,15 @@ impl Routing {
             if !p.solid {
                 // Count the union once, also when one flight recipe joins a
                 // circuit already using the other. Vacuum leaves LF aboard.
-                if p.spec.airbreathing && !circuit.jet {
+                if p.spec.fuel_only_motor() && !circuit.single {
                     burn.usable += if circuit.rocket {
                         (available - circuit.usable() * MIX[0]).max(0.)
                     } else {
                         available
                     };
-                    circuit.jet = true;
-                } else if !p.spec.airbreathing && !circuit.rocket {
-                    burn.usable += if circuit.jet {
+                    circuit.single = true;
+                } else if !p.spec.fuel_only_motor() && !circuit.rocket {
+                    burn.usable += if circuit.single {
                         available * MIX[1]
                     } else {
                         available
@@ -890,11 +897,11 @@ impl Routing {
             let force = vacuum * (isp / rated);
             if p.solid {
                 burn.rates[id][2] = rate;
-                burn.duration = burn.duration.min(available / rate);
+                burn.duration = burn.duration.min((available - boundary) / rate);
                 burn.usable += available;
             } else {
-                if p.spec.airbreathing {
-                    circuit.jet_flow += rate;
+                if p.spec.fuel_only_motor() {
+                    circuit.single_flow += rate;
                 } else {
                     circuit.rocket_flow += rate;
                 }
@@ -914,7 +921,7 @@ impl Routing {
             }
             for (k, pool) in circuit.pools.iter().enumerate() {
                 let rate =
-                    circuit.rocket_flow * MIX[k] + if k == 0 { circuit.jet_flow } else { 0. };
+                    circuit.rocket_flow * MIX[k] + if k == 0 { circuit.single_flow } else { 0. };
                 if rate > 0. && pool.rank == Some(p.rank) && tank[k] > EMPTY {
                     burn.rates[id][k] = rate * (tank[k] / pool.amount);
                     burn.duration = burn.duration.min(pool.amount / rate);
@@ -1109,6 +1116,107 @@ mod tests {
         f.set_throttle(1.);
         close(f.delta_v(), c.check().dv);
         f
+    }
+
+    #[test]
+    fn monopropellant_thrusters_share_fuel_without_oxidizer_in_vacuum() {
+        for motor in [Part::GR1, Part::MR80, Part::R4D, Part::SurveyorJet] {
+            let mut c = stack(&[Capsule, Part::Fuselage]);
+            c.attach(motor, 1, 0, 0, 1).unwrap();
+            let r = c.check();
+            let mut feed = r.routing;
+            let mut sites = Vec::new();
+            feed.reaction_sites(0, |slot, _, force, _| sites.push((slot, force)));
+            let cmd = Valves {
+                main: 0.,
+                reaction: &[0., 0., 0.6],
+            };
+            let burn = feed.commanded(0, cmd);
+            if motor.spec().monopropellant {
+                assert_eq!(sites, vec![(2, motor.spec().thrust)]);
+                close(burn.thrust, 0.6 * motor.spec().thrust);
+                close(burn.flow, burn.thrust / (motor.spec().isp * G0));
+                let before = feed.tanks[1][0];
+                feed.consume(&burn, 3.);
+                close(before - feed.tanks[1][0], 3. * burn.flow);
+                assert_eq!(feed.tanks[1][1], 0.);
+            } else {
+                assert!(sites.is_empty());
+                close(burn.thrust, 0.);
+            }
+        }
+    }
+
+    #[test]
+    fn solid_trace_integrates_across_early_release_and_matches_forecast() {
+        for (part, duration, peak) in [(Part::PSOM, 50., 718000.), (Part::P120C, 135., 4650000.)] {
+            for length in [1, 2] {
+                let mut c = stack(&[Capsule, Core]);
+                c.attach(part, 1, 90, 0, 1).unwrap();
+                if length > 1 {
+                    let mut t = TankShape::for_part(part).unwrap();
+                    t.height_cm *= length;
+                    c.set_config(
+                        2,
+                        Config {
+                            tank: Some(t),
+                            ..Config::for_part(part)
+                        },
+                    )
+                    .unwrap();
+                }
+                let report = c.check().at_pressure(1.);
+                let kg = part.spec().fuel * f64::from(length);
+                let expected = part.spec().isp_at_pressure(1.) * G0;
+                let close_rel =
+                    |x: f64, y: f64| assert!((x - y).abs() <= 1e-8 * y.abs().max(1.), "{x} != {y}");
+                close_rel(
+                    report.dv,
+                    expected * (report.mass / (report.mass - kg)).ln(),
+                );
+                let mut routing = report.routing;
+                close_rel(routing.rating(2).thrust, peak);
+                let mut time = 0.;
+                let mut impulse = 0.;
+                let mut maximum = 0_f64;
+                for _ in 0..24 {
+                    let burn = routing.pulse(0, 0.);
+                    let dt = burn.duration;
+                    assert!(dt > 0. && dt.is_finite());
+                    time += dt;
+                    impulse += burn.thrust * dt;
+                    maximum = maximum.max(burn.thrust);
+                    routing.consume(&burn, dt);
+                }
+                // Transfer half-way through a band. A detached motor retains
+                // the same absolute charge thresholds, even at zero throttle.
+                let burn = routing.pulse(0, 0.);
+                let dt = 0.5 * burn.duration;
+                time += dt;
+                impulse += burn.thrust * dt;
+                routing.consume(&burn, dt);
+                let mut released = routing.release(0, &Slots::one(2), Valves::direct(0.));
+                for _ in 0..256 {
+                    released.plan(&[0]);
+                    if released.thrust == 0. {
+                        break;
+                    }
+                    let dt = released.duration;
+                    assert!(dt > 0. && dt.is_finite());
+                    close_rel(released.thrust, routing.pulse(0, 0.).thrust);
+                    let step = dt.min(0.4 * duration);
+                    impulse += released.thrust * step;
+                    released.consume(time, time + step);
+                    let live = routing.pulse(0, 0.);
+                    routing.consume(&live, step);
+                    time += step;
+                }
+                close_rel(time, duration * f64::from(length));
+                close_rel(impulse, kg * expected);
+                assert!(maximum > 0.96 * peak && maximum <= peak);
+                assert_eq!(released.amounts(0), Some([0.; 3]));
+            }
+        }
     }
 
     #[test]

@@ -123,7 +123,7 @@ impl Spec {
                         [h, r],
                     ])
                 }
-                Booster => Box::new(Self::BOOSTER_SHELL),
+                Booster => Box::new(resize(Self::BOOSTER_TEMPLATE, self.width / 1.42, h)),
                 Module { radial: false } if self.chute_area > 0. => Box::new([
                     [0., 0.35 * r],
                     [0.22 * h, 0.78 * r],

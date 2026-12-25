@@ -35,7 +35,7 @@ Provisional presets to cross-check here include `FiveF1`, `FiveJ2`, `J2`.
 
 ### R2
 
-Provisional presets to cross-check here include `LMDE`.
+Provisional presets to cross-check here include `LMDE`, `PSOM`, `P120C`, `GR1`, `MR80`, `R4D`, `SurveyorJet`.
 
 **How does propulsion change from a docking pulse to a fixed-duration booster?** Survey at least five solids from strap-ons to small kick stages, four monopropellant thrusters spanning fine control and translation, one cold-gas comparison, one bipropellant attitude set and representative service, ascent and throttleable descent engines.
 

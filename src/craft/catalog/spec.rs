@@ -77,6 +77,8 @@ fn save_code<'de, D: Deserializer<'de>>(input: D) -> Result<u16, D::Error> {
     }
 }
 
+#[path = "burn.rs"]
+mod burn;
 #[path = "isp.rs"]
 mod isp;
 
@@ -119,6 +121,12 @@ pub struct Spec {
     pub(crate) imported: bool,
     #[serde(default)]
     pub solid: bool,
+    /// Normalized elapsed duration and fraction of peak vacuum thrust.
+    #[serde(default)]
+    burn_curve: burn::BurnCurve,
+    /// Uses only the shared liquid fuel pool, including in vacuum.
+    #[serde(default)]
+    pub monopropellant: bool,
     #[serde(default)]
     pub fins: bool,
     /// A turbojet uses the LF pool and ambient air instead of onboard oxidizer.
@@ -249,6 +257,27 @@ impl Spec {
         }
     }
 
+    pub fn fuel_only_motor(&self) -> bool {
+        self.airbreathing || self.monopropellant
+    }
+    /// Elapsed-time and thrust fractions. No knots means a constant rate.
+    pub fn burn_profile(&self) -> &[[f64; 2]] {
+        &self.burn_curve.knots
+    }
+    pub fn average_power(&self) -> f64 {
+        if self.burn_curve.average > 0. {
+            self.burn_curve.average
+        } else {
+            1.
+        }
+    }
+    pub(crate) fn solid_power(&self, kg: f64, initial: f64) -> (f64, f64) {
+        self.burn_curve.band(kg, initial)
+    }
+    pub fn jet_shoulder(&self) -> f32 {
+        Self::JET_SHOULDER * (self.height / 0.26)
+    }
+
     pub fn intake_fraction(&self, atm: f64) -> f64 {
         // Fictional intake: full sea-level flow, fading to zero in vacuum.
         if self.airbreathing {
@@ -347,6 +376,15 @@ impl Spec {
 
         let radial = matches!(self.profile, Module { radial: true });
         require(
+            !self.monopropellant
+                || !self.airbreathing && matches!(self.profile, Jet | Engine { .. }),
+            "monopropellant requires a liquid rocket or jet",
+        )?;
+        require(
+            self.burn_curve.average == 0. || self.solid && self.booster_titles.is_none(),
+            "burn_curve requires an exclusively solid booster",
+        )?;
+        require(
             !self.airbreathing || matches!(self.profile, Engine { .. }),
             "airbreathing needs an axial engine",
         )?;
@@ -416,8 +454,8 @@ impl Spec {
                 0.
             } else {
                 match self.profile {
-                    Jet => Self::JET_SHOULDER,
-                    Booster => Self::BOOSTER_SHELL[7][0],
+                    Jet => self.jet_shoulder(),
+                    Booster => self.height * (Self::BOOSTER_SHELL[7][0] / 5.),
                     Engine { cluster } => Self::engine_shoulder(cluster),
                     _ => unreachable!(),
                 }
@@ -556,8 +594,8 @@ impl Spec {
             Module { .. } if h > 650. => Err("module height exceeds 650 m"),
             Pod if h != 1.60 || w != 1.25 => Err("pod requires height 1.60 m and width 1.25 m"),
             Legs if h != 0.35 || w != 1.25 => Err("legs require height 0.35 m and width 1.25 m"),
-            Booster if h != 5.00 || w != 1.25 => {
-                Err("booster requires height 5.00 m and width 1.25 m")
+            Booster if !(0.25..=65.).contains(&h) || !(0.20..=15.).contains(&w) => {
+                Err("booster dimensions outside the adjustable case range")
             }
             Tank { .. } if !(0.5..=650.).contains(&h) || w <= 0.14 => {
                 Err("tank requires height 0.5–650 m and width above 0.14 m")
@@ -580,7 +618,7 @@ impl Spec {
                 Err("profile.top_width must be finite, positive and no larger than width")
             }
             Rail if h < 1. || w < 0.44 => Err("rail requires at least 1 m height and 0.44 m width"),
-            Jet if h != 0.26 || w != 0.26 => Err("jet requires height and width of 0.26 m"),
+            Jet if h < 0.05 || w < 0.03 => Err("reaction jet too small"),
             _ => Ok(()),
         }
     }
