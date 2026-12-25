@@ -1,4 +1,4 @@
-# KFR v6
+# KFR v7
 
 A [recording](../../src/render.rs) describes one complete draw at the point
 where the client hands its geometry to the renderer. It has no pointers,
@@ -15,7 +15,7 @@ cargo run --frozen --release --no-default-features --example frame_info -- targe
 
 All scalars are little endian. Every floating-point value is IEEE binary32
 and must be finite. There is no padding. The first four bytes are ASCII
-`KFR` and a binary version byte (6). The last four bytes hold IEEE CRC-32
+`KFR` and a binary version byte (7). The last four bytes hold IEEE CRC-32
 of all preceding bytes. The fixed header begins at offset 4.
 
 | File offset | Field | Representation |
@@ -27,7 +27,7 @@ of all preceding bytes. The fixed header begins at offset 4.
 | 32 | Main pose block prefix | u32 record count |
 | 36 | Scene uniforms in [shader order](../../native/pipeline.metal) | 92 floats |
 
-Thirteen counted batches follow at offset 404. Each starts with its own u32
+Fifteen counted batches follow at offset 404. Each starts with its own u32
 element count, even when empty. Entries have the following field order.
 Colors are packed u32, red in bits 24–31 and alpha in bits 0–7.
 
@@ -46,6 +46,8 @@ Colors are packed u32, red in bits 24–31 and alpha in bits 0–7.
 | Hull albedo | 1 | Raw bytes of consecutive 512 × 512 RGBA8 texture layers, row-major with origin at top left |
 | Thumbnails | 20 | top-left x, y, square side length, u32 shape vertex offset, u32 page index |
 | Thumbnail pixels | 1 | Consecutive 128 × 128 premultiplied RGBA8 pages, row-major with origin at top left |
+| Pilot portrait | 20 | top-left x and y, width, height, u32 shape vertex offset |
+| Pilot portrait draws | 64 | same layout as subdraws, with both pose table fields zero |
 
 Positions are metres, except screen coordinates in points with top-left
 origin, +X right and +Y down. The scene's first two floats give its own
@@ -97,6 +99,12 @@ share an offset or a page. The page index starts at zero. A frame permits
 up to 512 draws and 512 pages. The renderer generates mipmaps during upload.
 Assembly captures can include imported thumbnails even with an empty craft.
 **Keep recordings with imported assets local.**
+
+A frame can draw one pilot portrait. Its rectangle uses UI points and
+its shape vertex offset follows the thumbnail ordering rules. The portrait
+draws reuse the hull index and vertex batches. Their transforms are relative
+to the portrait camera. The renderer clips the model to the inset viewport
+and reserves the upper half of the reversed depth range for its geometry.
 
 Up to 64 [effects](../../native/effects.metal) use the hull's east, up and
 south axes. Explosions (kind 0) and fragment bursts (1) carry part radius

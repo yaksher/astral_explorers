@@ -7,8 +7,12 @@ fn draw_summary(f: &RecordedFrame) -> String {
     let h = &f.header;
     // Count all submitted ranges, even when several draws reuse the same
     // stored mesh or pose block. Pose records include each block header.
-    let drawn_indices =
-        u64::from(h.active_count) + f.draws.iter().map(|d| u64::from(d.count)).sum::<u64>();
+    let drawn_indices = u64::from(h.active_count)
+        + f.draws
+            .iter()
+            .chain(&f.portrait_draws)
+            .map(|d| u64::from(d.count))
+            .sum::<u64>();
     let drawn_poses =
         u64::from(h.active_flex) + f.draws.iter().map(|d| u64::from(d.flex_count)).sum::<u64>();
     format!(
@@ -19,7 +23,7 @@ fn draw_summary(f: &RecordedFrame) -> String {
         f.indices.len(),
         h.active_count,
         drawn_indices,
-        f.draws.len(),
+        f.draws.len() + f.portrait_draws.len(),
         f.poses.len(),
         h.active_flex,
         drawn_poses,
@@ -78,7 +82,7 @@ fn main() -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use astral_explorers::render::{Draw, Header, HullVertex};
+    use astral_explorers::render::{Draw, Header, HullVertex, Portrait};
 
     fn empty() -> RecordedFrame {
         let mut scene = [0.; 92];
@@ -106,6 +110,8 @@ mod tests {
             albedo: vec![],
             thumbnails: vec![],
             thumbnail_pixels: vec![],
+            portraits: vec![],
+            portrait_draws: vec![],
         }
     }
 
@@ -138,10 +144,18 @@ mod tests {
             };
             2
         ];
+        f.portraits.push(Portrait {
+            bounds: [12., 14., 30., 30.],
+            before: 0,
+        });
+        f.portrait_draws.push(Draw {
+            flex_count: 0,
+            ..f.draws[0]
+        });
         let bytes = f.encode().unwrap();
         let validated = RecordedFrame::decode(&bytes).unwrap();
-        assert!(draw_summary(&validated).contains("stored_indices=3 active_indices=3 drawn_indices=9 subdraws=2 stored_poses=2 active_poses=2 drawn_poses=6"));
-        assert_eq!(version(&validated.encode().unwrap()), 6);
+        assert!(draw_summary(&validated).contains("stored_indices=3 active_indices=3 drawn_indices=12 subdraws=3 stored_poses=2 active_poses=2 drawn_poses=6"));
+        assert_eq!(version(&validated.encode().unwrap()), 7);
     }
 
     #[test]

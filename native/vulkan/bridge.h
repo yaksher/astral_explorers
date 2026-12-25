@@ -2,6 +2,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include "../portrait.h"
 // Target dimensions are physical pixels. UI vertices use points.
 typedef struct { uint32_t width,height; float pointsWide,pointsHigh; } Surface;
 _Static_assert(sizeof(Surface)==16 && offsetof(Surface,pointsWide)==8,"Surface layout mismatch");
@@ -62,8 +63,11 @@ typedef struct {
     size_t thumbnailPages;
     uint64_t thumbnailRevision;
     uint64_t sceneryRevision; // exact output generation; Metal retains its usual upload path
+    const Portrait *portrait;
+    const DebrisDraw *portraitDraws;
+    size_t portraitCount;
 } Packet;
-_Static_assert(sizeof(Packet)==616 && offsetof(Packet,thumbnails)==568 && offsetof(Packet,sceneryRevision)==608,"Thumbnail packet mismatch");
+_Static_assert(sizeof(Packet)==640 && offsetof(Packet,thumbnails)==568 && offsetof(Packet,sceneryRevision)==608 && offsetof(Packet,portrait)==616,"HUD packet mismatch");
 _Static_assert(sizeof(Input)==1840 && offsetof(Input,textEdits)==1584 && offsetof(Input,addressEdits)==1568 && offsetof(Input,keys)==30 && offsetof(Input,focusLost)==542 && offsetof(Input,pilotPath)==544 && offsetof(Packet,albedo)==544 && offsetof(Packet,effects)==528 && offsetof(Packet,trees)==496 && offsetof(Packet,flex)==480 && offsetof(Packet,terrain)==464 && offsetof(Packet,model)==400, "Rust bridge layout mismatch");
 _Static_assert(offsetof(Packet,debris)==448 && sizeof(DebrisDraw)==64 && offsetof(DebrisDraw,pose)==8 && offsetof(DebrisDraw,flexStart)==56, "Debris layout mismatch");
 typedef bool (*Callback)(void*,Input const*,Packet*,const float*);

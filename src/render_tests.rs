@@ -88,6 +88,8 @@ fn frame() -> RecordedFrame {
         albedo: Vec::new(),
         thumbnails: Vec::new(),
         thumbnail_pixels: Vec::new(),
+        portraits: Vec::new(),
+        portrait_draws: Vec::new(),
     }
 }
 
@@ -100,8 +102,8 @@ fn seal(mut bytes: Vec<u8>) -> Vec<u8> {
 fn t08_record_matches_fixed_byte_offsets_and_retains_float_bits() {
     let original = frame();
     let bytes = original.encode().unwrap();
-    assert_eq!(bytes.len(), 3640);
-    assert_eq!(&bytes[..4], b"KFR\x06");
+    assert_eq!(bytes.len(), 3648);
+    assert_eq!(&bytes[..4], b"KFR\x07");
     assert_eq!(&bytes[4..8], &2880_u32.to_le_bytes());
     assert_eq!(&bytes[20..28], &[16, 50, 84, 118, 152, 186, 220, 254]);
     assert_eq!(&bytes[404..408], &[3, 0, 0, 0]);
@@ -261,6 +263,33 @@ fn t08_bad_ranges_never_reach_a_draw_even_with_a_good_checksum() {
     }
     body.push(0);
     assert!(RecordedFrame::decode(&seal(body)).is_err());
+}
+
+#[test]
+fn pilot_portrait_round_trips_and_rejects_invalid_draws() {
+    let mut f = frame();
+    f.portraits.push(Portrait {
+        bounds: [32., 44., 90., 79.],
+        before: 3,
+    });
+    let draw = Draw {
+        flex_start: 0,
+        ..f.draws[0]
+    };
+    assert!(f.encode().is_err());
+    f.portrait_draws.push(draw);
+    assert_eq!(RecordedFrame::decode(&f.encode().unwrap()).unwrap(), f);
+    f.portraits[0].before = 1;
+    assert!(f.encode().is_err());
+    f.portraits[0].before = 0;
+    f.portraits[0].bounds[2] = 1440.;
+    assert!(f.encode().is_err());
+    f.portraits[0].bounds[2] = 90.;
+    f.portrait_draws[0].count = 6;
+    assert!(f.encode().is_err());
+    f.portrait_draws[0] = draw;
+    f.portraits.push(f.portraits[0]);
+    assert!(f.encode().is_err());
 }
 
 #[test]

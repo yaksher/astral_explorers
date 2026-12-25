@@ -888,6 +888,10 @@ impl Camera {
 fn put(s: &mut [f32], i: usize, v: Vec3) {
     s[i..i + 3].copy_from_slice(&[v.x as f32, v.y as f32, v.z as f32]);
 }
+pub(crate) fn pilot_portrait(g: &mut Canvas, bounds: Rect, f: &Flight) {
+    crew_scene::portrait(g, bounds, f);
+}
+
 pub fn highlight(g: &mut Canvas, selected: Option<usize>, hovered: Option<usize>) {
     g.f.scene[69] = selected.map_or(-1., |n| n as f32);
     g.f.scene[70] = hovered.map_or(-1., |n| n as f32);

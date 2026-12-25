@@ -2,6 +2,7 @@ use std::{env, path::PathBuf, process::Command};
 
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo:rerun-if-changed=native/portrait.h");
     println!("cargo:rustc-check-cfg=cfg(metal_host)");
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     if env::var_os("CARGO_FEATURE_DESKTOP").is_none() {

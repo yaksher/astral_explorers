@@ -138,6 +138,8 @@ impl<'a> Canvas<'a> {
         let scale = (i.width / 1340.).min(i.height / 850.).clamp(0.25, 1.7) * ui_scale.factor();
         let (w, h) = (i.width / scale, i.height / scale);
         f.scene.fill(0.);
+        f.portrait = None;
+        f.portrait_draws.clear();
         f.terrain.begin();
         f.scene[0] = w;
         f.scene[1] = h;

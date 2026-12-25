@@ -13,6 +13,7 @@
 #include <ifaddrs.h>
 #include <net/if.h>
 #include <arpa/inet.h>
+#include "portrait.h"
 
 // Best effort. A failed QoS request leaves the thread at its default.
 void kl_frame_worker(void){
@@ -103,8 +104,11 @@ typedef struct {
     size_t thumbnailPages;
     uint64_t thumbnailRevision;
     uint64_t sceneryRevision; // exact output generation; Metal retains its usual upload path
+    const Portrait *portrait;
+    const DebrisDraw *portraitDraws;
+    size_t portraitCount;
 } Packet;
-_Static_assert(sizeof(Packet)==616 && offsetof(Packet,thumbnails)==568 && offsetof(Packet,sceneryRevision)==608,"Thumbnail packet mismatch");
+_Static_assert(sizeof(Packet)==640 && offsetof(Packet,thumbnails)==568 && offsetof(Packet,sceneryRevision)==608 && offsetof(Packet,portrait)==616,"HUD packet mismatch");
 _Static_assert(sizeof(Input)==1840 && offsetof(Input,textEdits)==1584 && offsetof(Input,addressEdits)==1568 && offsetof(Input,keys)==30 && offsetof(Input,focusLost)==542 && offsetof(Input,pilotPath)==544 && offsetof(Packet,albedo)==544 && offsetof(Packet,effects)==528 && offsetof(Packet,trees)==496 && offsetof(Packet,flex)==480 && offsetof(Packet,terrain)==464 && offsetof(Packet,model)==400, "Rust bridge layout mismatch");
 _Static_assert(offsetof(Packet,debris)==448 && sizeof(DebrisDraw)==64 && offsetof(DebrisDraw,pose)==8 && offsetof(DebrisDraw,flexStart)==56, "Debris layout mismatch");
 typedef bool (*Callback)(void*,Input const*,Packet*,const float*);
@@ -628,7 +632,8 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
     // Commands retain these immutable buffers, so a new craft can replace both
     // without waiting for previous frames to leave the GPU.
     BOOL showModel=p.scene[34]>0 && p.activeCount>0;
-    if(showModel && (!_albedo || p.albedoRevision!=_albedoRevision)){
+    BOOL showMesh=showModel || p.portrait;
+    if(showMesh && (!_albedo || p.albedoRevision!=_albedoRevision)){
         _albedo=texturePages(_device,_queue,p.albedo,p.albedoCount,512);
         if(!_albedo)return NO;
         _albedoRevision=p.albedoRevision;
@@ -640,7 +645,7 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
         if(!_thumbnails)return NO;
         _thumbnailRevision=p.thumbnailRevision;
     }
-    if(showModel && p.revision!=_revision){
+    if(showMesh && p.revision!=_revision){
         id<MTLBuffer> model=[_device newBufferWithBytes:p.model length:sizeof(HullVertex)*p.modelCount options:MTLResourceStorageModeShared];
         id<MTLBuffer> indices=[_device newBufferWithBytes:p.indices length:sizeof(uint32_t)*p.indexCount options:MTLResourceStorageModeShared];
         if(!model||!indices)return NO;
@@ -693,6 +698,14 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
     if(!outside && _skyWriter){_skyWriter=nil;_hasSky=NO;}
     id<MTLRenderCommandEncoder> enc=[cmd renderCommandEncoderWithDescriptor:pass];
     if(!enc){dispatch_semaphore_signal(available);return NO;}
+    const double width=pass.colorAttachments[0].texture.width;
+    const double height=pass.colorAttachments[0].texture.height;
+    MTLViewport viewport={0,0,width,height,0,1};
+    if(p.portrait){
+        // Reversed depth places the portrait in front of any world sample.
+        viewport.zfar=.5;
+        [enc setViewport:viewport];
+    }
     [enc setFragmentBytes:p.scene length:sizeof(p.scene) atIndex:0];
     [enc setFragmentTexture:outside?_skyView:_shaders->_air atIndex:0];
     [enc setFragmentTexture:outside?_surfaceLight:_shaders->_air atIndex:1];
@@ -811,17 +824,46 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
     // Keep icons behind later shapes such as hover cards and modal windows.
     if(p.thumbnailCount)[enc setFragmentTexture:_thumbnails atIndex:0];
     size_t first=0;
-    for(size_t i=0;i<=p.thumbnailCount;i++){
+    const Portrait *portrait=p.portrait;
+    for(size_t i=0;;){
         size_t end=i==p.thumbnailCount?p.shapeCount:p.thumbnails[i].before;
+        bool pilot=portrait && portrait->before<=end;
+        if(pilot)end=portrait->before;
         if(end>first){
             [enc setRenderPipelineState:_shaders->_pipelines[1]];
             [enc setVertexBuffer:buf offset:0 atIndex:0];
             [enc drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:first vertexCount:end-first];
         }
-        if(i==p.thumbnailCount)break;
-        [enc setRenderPipelineState:_shaders->_pipelines[10]];
-        [enc setVertexBytes:p.thumbnails+i length:sizeof(Thumbnail) atIndex:0];
-        [enc drawPrimitives:MTLPrimitiveTypeTriangleStrip vertexStart:0 vertexCount:4];
+        if(pilot){
+            const float *b=portrait->bounds;
+            const double sx=width/input.w,sy=height/input.h;
+            [enc setViewport:(MTLViewport){b[0]*sx,b[1]*sy,b[2]*sx,b[3]*sy,.5,1}];
+            [enc setDepthStencilState:_depth];
+            [enc setRenderPipelineState:_shaders->_pipelines[3]];
+            [enc setFragmentTexture:_albedo atIndex:5];
+            [enc setVertexBuffer:_model offset:0 atIndex:0];
+            static const float straight[8]={0};
+            [enc setVertexBytes:straight length:sizeof(straight) atIndex:3];
+            float scene[92];
+            portrait_scene(portrait,scene);
+            [enc setFragmentBytes:scene length:sizeof(scene) atIndex:0];
+            for(size_t j=0;j<p.portraitCount;j++){
+                const DebrisDraw *d=p.portraitDraws+j;
+                memcpy(scene+56,d->pose,sizeof(d->pose));
+                [enc setVertexBytes:scene length:sizeof(scene) atIndex:2];
+                [enc drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:d->count
+                    indexType:MTLIndexTypeUInt32 indexBuffer:_indices indexBufferOffset:sizeof(uint32_t)*d->first];
+            }
+            [enc setViewport:viewport];
+            [enc setDepthStencilState:_overlay];
+            portrait=NULL;
+        }else{
+            if(i==p.thumbnailCount)break;
+            [enc setRenderPipelineState:_shaders->_pipelines[10]];
+            [enc setVertexBytes:p.thumbnails+i length:sizeof(Thumbnail) atIndex:0];
+            [enc drawPrimitives:MTLPrimitiveTypeTriangleStrip vertexStart:0 vertexCount:4];
+            i++;
+        }
         first=end;
     }
     if(p.letterCount){

@@ -21,7 +21,7 @@ def fixture(path):
     s[39:42]=[0.,0.,-1.]
     s[59:68]=[1.,0.,0.,0.,1.,0.,0.,0.,1.]
     s[11]=s[69]=s[70]=-1.
-    header=b"KFR\x06"+struct.pack("<IIffQII92f",64,64,64.,64.,1,6,0,*s)
+    header=b"KFR\x07"+struct.pack("<IIffQII92f",64,64,64.,64.,1,6,0,*s)
     # A near red triangle is submitted first, then a farther blue one.
     # Both occupy the same central region. The far triangle also extends
     # further to the left. A green HUD quad must cover both at the center.
@@ -38,7 +38,7 @@ def fixture(path):
                   [(6,46),(13,46),(13,53),(6,46),(13,53),(6,53)])
     def batch(n,data=b""):return struct.pack("<I",n)+data
     record=header+batch(12,hud)+batch(0)+batch(6,near+far)+batch(6,struct.pack("<6I",0,1,2,3,4,5))
-    record+=batch(0)*9
+    record+=batch(0)*11
     path.write_bytes(record+struct.pack("<I",zlib.crc32(record)))
 
 MARK = (180, 42, 216, 255)  # BGRA, RGBA fixture 0xd82ab4ff

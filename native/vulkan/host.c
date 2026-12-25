@@ -659,7 +659,8 @@ static bool upload_scenery(Renderer *r,SDL_GPUCopyPass *copy,const Packet *p){
 }
 static bool render_to(Renderer *r,SDL_GPUCommandBuffer *cmd,const Packet *p,const Input *input,SDL_GPUTexture *present){
     bool outside=p->scene[2]!=0,show=p->scene[34]>0&&p->activeCount>0;
-    if(show&&(!r->albedo_ready||p->albedoRevision!=r->albedo_revision)){
+    bool show_mesh=show||p->portrait;
+    if(show_mesh&&(!r->albedo_ready||p->albedoRevision!=r->albedo_revision)){
         if(!pages(r,cmd,ALBEDO,p->albedo,p->albedoCount,512))return fail("albedo");
         r->albedo_ready=true;r->albedo_revision=p->albedoRevision;
     }
@@ -685,7 +686,7 @@ static bool render_to(Renderer *r,SDL_GPUCommandBuffer *cmd,const Packet *p,cons
 #define UP(slot,data,n,elem,use) do{if((n)&&!upload(r,copy,&r->buf[slot],&r->capacity[slot],data,(size_t)(n)*(elem),use))ok=false;}while(0)
 #define STORE SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ
     if(!upload_scenery(r,copy,p))ok=false;
-    if(show&&(!r->model_ready||r->model_revision!=p->revision)){
+    if(show_mesh&&(!r->model_ready||r->model_revision!=p->revision)){
         UP(MODEL,p->model,p->modelCount,sizeof(HullVertex),STORE);UP(INDEX,p->indices,p->indexCount,4,SDL_GPU_BUFFERUSAGE_INDEX);
         r->model_ready=ok;r->model_revision=p->revision;
     }
@@ -699,6 +700,12 @@ static bool render_to(Renderer *r,SDL_GPUCommandBuffer *cmd,const Packet *p,cons
     SDL_GPUColorTargetInfo color={.texture=r->msaa?r->msaa:output,.clear_color={0,0,0,1},.load_op=SDL_GPU_LOADOP_CLEAR,.store_op=r->msaa?SDL_GPU_STOREOP_RESOLVE:SDL_GPU_STOREOP_STORE,.resolve_texture=r->msaa?output:NULL,.cycle=r->msaa!=NULL||!present,.cycle_resolve_texture=r->msaa!=NULL&&!present};
     SDL_GPUDepthStencilTargetInfo depth={.texture=r->depth,.clear_depth=0,.load_op=SDL_GPU_LOADOP_CLEAR,.store_op=SDL_GPU_STOREOP_DONT_CARE,.stencil_load_op=SDL_GPU_LOADOP_DONT_CARE,.stencil_store_op=SDL_GPU_STOREOP_DONT_CARE,.cycle=true};
     SDL_GPURenderPass *pass=SDL_BeginGPURenderPass(cmd,&color,1,&depth);
+    SDL_GPUViewport viewport={0,0,(float)r->width,(float)r->height,0,1};
+    if(p->portrait){
+        // Reversed depth places the portrait in front of any world sample.
+        viewport.max_depth=.5f;
+        SDL_SetGPUViewport(pass,&viewport);
+    }
     SDL_GPUTexture *sky_tex=outside?r->tex[SKY]:r->tex[AIR],*light=outside?r->tex[SURFACE_LIGHT]:r->tex[AIR],*cloud=outside?r->tex[SKY_CLOUD]:r->tex[AIR];
 #define PIPE(id) SDL_BindGPUGraphicsPipeline(pass,r->pipelines[id])
 #define FRAG_SCENE() SDL_PushGPUFragmentUniformData(cmd,0,p->scene,sizeof(p->scene))
@@ -752,14 +759,40 @@ static bool render_to(Renderer *r,SDL_GPUCommandBuffer *cmd,const Packet *p,cons
     if(p->scene[82]>0){PIPE(NAV);VERT_SCENE(p->scene);FRAG_SCENE();DRAW(4,1,0);}
     float size[4]={input->w,input->h,0,0};
     size_t first=0;
-    for(size_t i=0;i<=p->thumbnailCount;i++){
+    const Portrait *portrait=p->portrait;
+    for(size_t i=0;;){
         size_t end=i==p->thumbnailCount?p->shapeCount:p->thumbnails[i].before;
+        bool pilot=portrait&&portrait->before<=end;
+        if(pilot)end=portrait->before;
         if(end>first){PIPE(SHAPE);SDL_PushGPUVertexUniformData(cmd,0,size,sizeof(size));bindbuf(pass,r->buf[SHAPES]);DRAW(end-first,1,first);}
-        if(i==p->thumbnailCount)break;
-        PIPE(THUMBNAIL);uint32_t icon[8]={0};memcpy(icon,&p->thumbnails[i],sizeof(Thumbnail));
-        SDL_GPUTexture *t[]={thumbnail_layer(r,&icon[4])};
-        SDL_PushGPUVertexUniformData(cmd,0,icon,sizeof(icon));SDL_PushGPUVertexUniformData(cmd,1,size,sizeof(size));
-        bindtex(r,pass,t,NULL,1);DRAW(4,1,0);first=end;
+        if(pilot){
+            const float *b=portrait->bounds;
+            float sx=viewport.w/input->w,sy=viewport.h/input->h;
+            SDL_GPUViewport inset={b[0]*sx,b[1]*sy,b[2]*sx,b[3]*sy,.5f,1.f};
+            SDL_SetGPUViewport(pass,&inset);
+            PIPE(VEHICLE);
+            SDL_GPUTexture *albedo[]={r->tex[ALBEDO]};bool repeat[]={true};bindtex(r,pass,albedo,repeat,1);
+            SDL_GPUBuffer *vbuf[]={r->buf[MODEL],r->buf[STRAIGHT]};SDL_BindGPUVertexStorageBuffers(pass,0,vbuf,2);
+            SDL_GPUBufferBinding index={.buffer=r->buf[INDEX]};SDL_BindGPUIndexBuffer(pass,&index,SDL_GPU_INDEXELEMENTSIZE_32BIT);
+            uint32_t base[4]={0};SDL_PushGPUVertexUniformData(cmd,1,base,sizeof(base));
+            float scene[92];portrait_scene(portrait,scene);
+            SDL_PushGPUFragmentUniformData(cmd,0,scene,sizeof(scene));
+            for(size_t j=0;j<p->portraitCount;j++){
+                const DebrisDraw *d=p->portraitDraws+j;
+                memcpy(scene+56,d->pose,sizeof(d->pose));VERT_SCENE(scene);
+                SDL_DrawGPUIndexedPrimitives(pass,d->count,1,d->first,0,0);
+            }
+            SDL_SetGPUViewport(pass,&viewport);
+            portrait=NULL;
+        }else{
+            if(i==p->thumbnailCount)break;
+            PIPE(THUMBNAIL);uint32_t icon[8]={0};memcpy(icon,&p->thumbnails[i],sizeof(Thumbnail));
+            SDL_GPUTexture *t[]={thumbnail_layer(r,&icon[4])};
+            SDL_PushGPUVertexUniformData(cmd,0,icon,sizeof(icon));SDL_PushGPUVertexUniformData(cmd,1,size,sizeof(size));
+            bindtex(r,pass,t,NULL,1);DRAW(4,1,0);
+            i++;
+        }
+        first=end;
     }
     if(p->letterCount){PIPE(FONT);SDL_PushGPUVertexUniformData(cmd,0,size,sizeof(size));bindbuf(pass,r->buf[LETTERS]);SDL_GPUTexture *t[]={r->tex[ATLAS]};bindtex(r,pass,t,NULL,1);DRAW(p->letterCount,1,0);}
     SDL_EndGPURenderPass(pass);

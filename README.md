@@ -130,7 +130,7 @@ In flight, time warp slows as the craft descends through the minimum altitudes b
 
 ## Fly with Jedidiah Yakman
 
-Jedidiah is a purple Yaktoron with three eyes, two antennae and four arms. He plants the knuckles of his stronger lower arms as he walks and uses all four hands on the ladder. Watch his eyes follow steering input and his expression change under acceleration in the side portrait or through Aster’s glass. Click **Cabin** beside his portrait for a closer look. Click it again or press **C** to return to Auto.
+Jedidiah is a purple Yaktoron with three eyes, two antennae and four arms. He plants the knuckles of his stronger lower arms as he walks and uses all four hands on the ladder. His live 3D portrait shows the same animated character you see through Aster’s glass and on EVA. Watch his eyes follow steering input and his expression change under acceleration. Click **Cabin** beside his portrait for a closer look. Click it again or press **C** to return to Auto.
 
 - **To board on foot**, check **Manual boarding** below **Launch** in the assembly bay. Walk along the access arm with **WASD** and press **B** at the hatch. Click **EVA** to step outside even if you started seated.
 - **On Earth or the Moon**, click **EVA** after touchdown. Hold **Ctrl** at the hatch to descend the ladder. **WASD** follows the camera’s view as you walk. Follow the direction cue back to the ladder, hold **Shift** to climb and press **B** at the top.

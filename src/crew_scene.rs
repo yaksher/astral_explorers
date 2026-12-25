@@ -64,6 +64,50 @@ impl Frame {
     }
 }
 
+fn retain_rig(model: &mut Model, inset: impl FnOnce() -> f32) {
+    model.rig.get_or_insert_with(|| {
+        model.revision += 1;
+        vehicle::yaktoron::build(&mut model.mesh, inset())
+    });
+}
+
+pub(super) fn portrait(g: &mut Canvas, bounds: Rect, f: &Flight) {
+    let points = [bounds.x, bounds.y, bounds.w, bounds.h].map(|v| v * g.scale);
+    if points[0] < 0.
+        || points[1] < 0.
+        || points[0] + points[2] > g.i.width
+        || points[1] + points[3] > g.i.height
+    {
+        return;
+    }
+
+    let model = &mut g.f.model;
+    retain_rig(model, || {
+        f.hatch()
+            .and_then(|hatch| f.part_crush().get(hatch.slot))
+            .copied()
+            .unwrap_or_default()
+            .radial()
+    });
+    let yaw = -0.13 + 0.045 * (f.time * 1.9).sin();
+    let stance = Frame {
+        origin: Vec3::new(0., -1.088, -2.48),
+        x: Vec3::X.rotated(Vec3::Y, yaw),
+        y: Vec3::Y,
+        z: Vec3::Z.rotated(Vec3::Y, yaw),
+    };
+    character(
+        &mut g.f.portrait_draws,
+        model.rig.as_ref().unwrap(),
+        stance,
+        f,
+    );
+    g.f.portrait = Some(astral_explorers::render::Portrait {
+        bounds: points,
+        before: g.f.vertices.len() as u32,
+    });
+}
+
 pub(super) fn draw(model: &mut Model, cam: &Camera, f: &Flight) {
     let Some(hatch) = f.hatch() else { return };
     let pod = f.display_group().instances[hatch.slot].part;
@@ -84,10 +128,8 @@ pub(super) fn draw(model: &mut Model, cam: &Camera, f: &Flight) {
     }
     let fold = f.part_crush().get(hatch.slot).copied().unwrap_or_default();
     let inset = fold.radial();
-    let rig = model.rig.get_or_insert_with(|| {
-        model.revision += 1;
-        vehicle::yaktoron::build(&mut model.mesh, inset)
-    });
+    retain_rig(model, || inset);
+    let rig = model.rig.as_ref().unwrap();
     let draws = &mut model.draws;
     let pos = Vec3::new;
     // The window and seated pilot share the pod template. The exterior
@@ -114,10 +156,6 @@ pub(super) fn draw(model: &mut Model, cam: &Camera, f: &Flight) {
     // their usual proportions even when the opening has shortened.
     let drop = (shoulder - 1.31) * (1. - scale);
     let mut stance = cabin.at(pos(0., -2.835 - drop, 0.395));
-    let mut phase = 0.;
-    let mut walking = false;
-    let mut climbing = false;
-    let mut flying = false;
     if let Some(eva) = outside {
         let ship = f.suit().unwrap();
         let (side, out) = hatch.surface_axes(up);
@@ -163,13 +201,7 @@ pub(super) fn draw(model: &mut Model, cam: &Camera, f: &Flight) {
             y: local(ship.direction()),
             z: local(eva.facing),
         };
-        walking = eva.moving && matches!(eva.motion, Motion::Walking | Motion::AccessArm);
-        climbing = matches!(eva.motion, Motion::Climbing | Motion::Gripping);
-        flying = eva.motion == Motion::Jetpack;
-        if eva.moving {
-            phase = eva.stride;
-        }
-        if flying && eva.thrust.len() > 0.01 {
+        if eva.motion == Motion::Jetpack && eva.thrust.len() > 0.01 {
             for side in [-1., 1.] {
                 let origin = stance.at(pos(0.17 * side, 0.39, -0.31)).origin;
                 let axis = local(eva.thrust.normalized()) * -1.;
@@ -186,6 +218,21 @@ pub(super) fn draw(model: &mut Model, cam: &Camera, f: &Flight) {
             }
         }
     }
+    character(draws, rig, stance, f);
+    if outside.is_none() && pod.pod() {
+        window.draw(draws, &rig.pane);
+    }
+}
+
+fn character(draws: &mut Vec<DebrisDraw>, rig: &vehicle::yaktoron::Rig, stance: Frame, f: &Flight) {
+    let pos = Vec3::new;
+    let outside = f.eva();
+    let motion = outside.map(|e| e.motion);
+    let phase = outside.filter(|e| e.moving).map_or(0., |e| e.stride);
+    let walking = outside.is_some_and(|e| e.moving)
+        && matches!(motion, Some(Motion::Walking | Motion::AccessArm));
+    let climbing = matches!(motion, Some(Motion::Climbing | Motion::Gripping));
+    let flying = motion == Some(Motion::Jetpack);
     let bob = if walking {
         phase.sin().abs() * 0.029
     } else {
@@ -291,7 +338,58 @@ pub(super) fn draw(model: &mut Model, cam: &Camera, f: &Flight) {
         Joy => lip.draw(draws, &rig.mouth),
     }
     head.draw(draws, &rig.visor);
-    if outside.is_none() && pod.pod() {
-        window.draw(draws, &rig.pane);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{draw::rect, platform, ui_scale::UiScale};
+    use astral_explorers::pilot::{Command, Run};
+
+    #[test]
+    fn pilot_portrait_reuses_the_rig_and_updates_live_face_and_suit_poses() {
+        let mut run = Run::new(Flight::try_new(&Craft::default()).unwrap());
+        let mut frame = platform::Frame::default();
+        let input = platform::test_input();
+        let bounds = rect(9., 8., 90., 79.);
+        let mut g = Canvas::scaled(&mut frame, &input, UiScale::MAX);
+        portrait(&mut g, bounds, &run.sim);
+        let revision = frame.model.revision;
+        let rig = frame.model.rig.as_ref().unwrap();
+        let has = |draws: &[DebrisDraw], span: &Range<u32>| {
+            draws
+                .iter()
+                .any(|d| d.first == span.start && d.count == span.end - span.start)
+        };
+        assert!(has(&frame.portrait_draws, &rig.body));
+        assert!(has(&frame.portrait_draws, &rig.eyes));
+        assert!(has(&frame.portrait_draws, &rig.smile));
+        let seated = frame.portrait_draws.clone();
+
+        run.sim.time = 4.6;
+        run.sim.load_g = 4.5;
+        let mut g = Canvas::scaled(&mut frame, &input, UiScale::MIN);
+        assert!(g.f.portrait_draws.is_empty());
+        g.fill(bounds, 0xffffffff);
+        portrait(&mut g, bounds, &run.sim);
+        let tile = frame.portrait.unwrap();
+        assert_eq!(tile.before, 6);
+        assert_eq!(
+            tile.bounds,
+            [9., 8., 90., 79.].map(|v| v * UiScale::MIN.factor())
+        );
+        let rig = frame.model.rig.as_ref().unwrap();
+        assert!(has(&frame.portrait_draws, &rig.closed));
+        assert!(has(&frame.portrait_draws, &rig.grit));
+        assert_eq!(frame.model.revision, revision);
+
+        run.sim.time = 0.;
+        run.sim.load_g = 0.;
+        run.command(Command::Eva);
+        assert!(run.sim.eva().is_some());
+        let mut g = Canvas::scaled(&mut frame, &input, UiScale::MAX);
+        portrait(&mut g, bounds, &run.sim);
+        assert_ne!(frame.portrait_draws, seated);
+        assert_eq!(frame.model.revision, revision);
     }
 }

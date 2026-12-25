@@ -3,7 +3,7 @@
 #[path = "glyph_layout.rs"]
 mod glyph_layout;
 use astral_explorers::render::{
-    Effect, Glyph, Header, MAX_EFFECTS, RecordedFrame, THUMBNAIL_BYTES, Thumbnail,
+    Draw, Effect, Glyph, Header, MAX_EFFECTS, Portrait, RecordedFrame, THUMBNAIL_BYTES, Thumbnail,
 };
 pub use astral_explorers::render::{Scene, Shape as Vertex};
 use glyph_layout::GlyphLayout;
@@ -87,6 +87,8 @@ pub struct Text {
 pub struct Frame {
     pub vertices: Vec<Vertex>,
     pub thumbnails: crate::thumbnails::Thumbnails,
+    pub portrait: Option<Portrait>,
+    pub portrait_draws: Vec<Draw>,
     pub texts: Vec<Text>,
     pub active_labels: usize,
     pub scene: Scene,
@@ -100,6 +102,8 @@ impl Default for Frame {
         Self {
             vertices: Vec::new(),
             thumbnails: Default::default(),
+            portrait: None,
+            portrait_draws: Vec::new(),
             texts: Vec::new(),
             active_labels: 0,
             scene: [0.; 92],
@@ -144,6 +148,9 @@ struct Packet {
     thumbnail_pages: usize,
     thumbnail_revision: u64,
     scenery_revision: u64,
+    portrait: *const Portrait,
+    portrait_draws: *const Draw,
+    portrait_count: usize,
 }
 // Keep the packet, vertex strides and event layout checked at build time.
 const _: () = {
@@ -153,10 +160,13 @@ const _: () = {
     assert!(std::mem::offset_of!(Input, text_edits) == 1584);
     assert!(std::mem::offset_of!(Input, address_edits) == 1568);
     assert!(std::mem::offset_of!(Input, pilot_path) == 544);
-    assert!(size_of::<Packet>() == 616);
+    assert!(size_of::<Packet>() == 640);
+    assert!(std::mem::offset_of!(Packet, portrait) == 616);
     assert!(std::mem::offset_of!(Packet, scenery_revision) == 608);
     assert!(std::mem::offset_of!(Packet, thumbnails) == 568);
     assert!(size_of::<Thumbnail>() == 20);
+    assert!(size_of::<Portrait>() == 20);
+    assert!(std::mem::offset_of!(Portrait, before) == 16);
     assert!(std::mem::offset_of!(Thumbnail, before) == 12);
     assert!(THUMBNAIL_BYTES == 128 * 128 * 4);
     assert!(std::mem::offset_of!(Packet, albedo) == 544);
@@ -311,6 +321,13 @@ impl<F: FnMut(&Input, &mut Frame)> Host<F> {
             thumbnail_pages: self.frame.thumbnails.pixels.len() / THUMBNAIL_BYTES,
             thumbnail_revision: self.frame.thumbnails.revision,
             scenery_revision: self.frame.terrain.output_revision(),
+            portrait: self
+                .frame
+                .portrait
+                .as_ref()
+                .map_or(std::ptr::null(), std::ptr::from_ref),
+            portrait_draws: self.frame.portrait_draws.as_ptr(),
+            portrait_count: self.frame.portrait_draws.len(),
         }
     }
 
@@ -342,6 +359,8 @@ impl<F: FnMut(&Input, &mut Frame)> Host<F> {
             albedo: model.mesh.imports.pixels,
             thumbnails: self.frame.thumbnails.draws,
             thumbnail_pixels: self.frame.thumbnails.pixels,
+            portraits: self.frame.portrait.into_iter().collect(),
+            portrait_draws: self.frame.portrait_draws,
         }
     }
 }
@@ -353,6 +372,8 @@ impl Host<fn(&Input, &mut Frame)> {
         host.frame.vertices = record.shapes;
         host.frame.thumbnails.draws = record.thumbnails;
         host.frame.thumbnails.pixels = record.thumbnail_pixels;
+        host.frame.portrait = record.portraits.first().copied();
+        host.frame.portrait_draws = record.portrait_draws;
         host.glyphs = record.glyphs;
         host.frame.scene = h.scene;
         host.frame.effects = record.effects;

@@ -243,7 +243,8 @@ inline float4 shadeHull(HullRaster in,constant float* s,bool course) {
     float3 lighting=ambient+bounce+float3(.83f,.77f,.68f)*diffuse;
     float highlight=pow(saturate(dot(n,normalize(sun+v))),42.f);
     float edge=pow(1.f-saturate(abs(dot(v,n))),3.f);
-    if(in.light.x==.25f) {
+    // The interpolated visor material tag can round away from 0.25.
+    if(in.light.x>.125f && in.light.x<.375f) {
         // Narrow softbox inside the visor. Retain directional and rim light.
         float fill=.58f+.23f*saturate(dot(n,v));
         return float4(in.color.rgb*(fill+.32f*lighting)+.08f*highlight+.06f*edge,in.color.a);

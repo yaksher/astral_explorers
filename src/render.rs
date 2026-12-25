@@ -1,4 +1,4 @@
-//! API-independent draw data and single-frame capture (KFR v6).
+//! API-independent draw data and single-frame capture (KFR v7).
 //! Coordinates and shader bindings are described in benchmarks/frame/FORMAT.md.
 //! No native handles, persistent buffer addresses, clocks or simulation state.
 use std::{
@@ -7,7 +7,7 @@ use std::{
     path::Path,
 };
 
-const TAG: &[u8; 4] = b"KFR\x06";
+const TAG: &[u8; 4] = b"KFR\x07";
 const LIMIT: usize = 128 << 20;
 pub const ALBEDO_BYTES: usize = 512 * 512 * 4;
 pub const THUMBNAIL_BYTES: usize = 128 * 128 * 4;
@@ -159,6 +159,11 @@ record!(Thumbnail {
     before: u32,
     page: u32
 });
+// Draw the portrait after the preceding shapes, in its own depth range.
+record!(Portrait {
+    bounds: [f32; 4],
+    before: u32
+});
 record!(Glyph {
     x: f32,
     y: f32,
@@ -305,6 +310,8 @@ batches! {
     albedo: u8,
     thumbnails: Thumbnail,
     thumbnail_pixels: u8,
+    portraits: Portrait,
+    portrait_draws: Draw,
 }
 
 impl RecordedFrame {
@@ -355,6 +362,28 @@ impl RecordedFrame {
         {
             return Err(invalid("invalid thumbnail batch"));
         }
+        if self.portraits.len() > 1
+            || self.portraits.is_empty() != self.portrait_draws.is_empty()
+            || self.portrait_draws.len() > 32
+            || self.portraits.iter().any(|p| {
+                let [x, y, w, h] = p.bounds;
+                x < 0.
+                    || y < 0.
+                    || w <= 0.
+                    || h <= 0.
+                    || x + w > self.header.viewport[0]
+                    || y + h > self.header.viewport[1]
+                    || !p.before.is_multiple_of(3)
+                    || p.before as usize > self.shapes.len()
+                    || self.header.revision == 0
+            })
+            || self
+                .portrait_draws
+                .iter()
+                .any(|d| d.count == 0 || d.flex_start != 0 || d.flex_count != 0)
+        {
+            return Err(invalid("invalid pilot portrait"));
+        }
         let layers = self.albedo.len() / ALBEDO_BYTES;
         if !self.albedo.len().is_multiple_of(ALBEDO_BYTES)
             || self.vertices.iter().any(|v| {
@@ -373,8 +402,9 @@ impl RecordedFrame {
         // Shared meshes may repeat a range. Bound expanded draw work
         // before visiting the indices so a tiny record cannot fan out
         // into unbounded validation or GPU work.
+        let draws = self.draws.iter().chain(&self.portrait_draws);
         let total =
-            u64::from(h.active_count) + self.draws.iter().map(|d| u64::from(d.count)).sum::<u64>();
+            u64::from(h.active_count) + draws.clone().map(|d| u64::from(d.count)).sum::<u64>();
         if total > 24_000_000 {
             return Err(invalid("too many drawn indices"));
         }
@@ -388,7 +418,7 @@ impl RecordedFrame {
             return Err(invalid("too many drawn poses"));
         }
         self.validate_draw(0, h.active_count, 0, h.active_flex)?;
-        for draw in &self.draws {
+        for draw in draws {
             self.validate_draw(draw.first, draw.count, draw.flex_start, draw.flex_count)?;
         }
         Ok(())
