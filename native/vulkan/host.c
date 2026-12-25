@@ -15,6 +15,7 @@
 #include "address_input.h"
 #include "packed_upload.h"
 #include "scenery_residency.h"
+#include "ui_residency.h"
 #include "scenery_stage.h"
 #include "shader_bytes.h"
 
@@ -110,7 +111,8 @@ typedef struct {
     size_t capacity[BUF_COUNT];
     uint64_t model_revision,albedo_revision,thumbnail_revision;
     bool model_ready,albedo_ready,thumbnail_ready,sky_valid,force_sky;
-    bool force_scenery_uploads,force_fresh_scenery_staging,force_full_thumbnails;
+    bool force_scenery_uploads,force_fresh_scenery_staging,force_full_thumbnails,force_full_ui_uploads;
+    UiRangeResidency ui_ranges[2];
     ThumbnailCache thumbnails;
     SceneryResidency scenery;
     SDL_GPUTransferBuffer *scenery_stage;
@@ -173,11 +175,8 @@ static bool upload_separate(Renderer *r,SDL_GPUCopyPass *pass,const int slot[PAC
                              SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ))ok=false;
     return ok;
 }
-static bool upload_dynamic(Renderer *r,SDL_GPUCopyPass *pass,const Packet *p,size_t flex){
-    const int slot[PACKED_UPLOAD_COUNT]={SHAPES,LETTERS,EFFECTS,FLEX};
-    const void *src[PACKED_UPLOAD_COUNT]={p->shapes,p->letters,p->effects,p->flex};
-    const size_t bytes[PACKED_UPLOAD_COUNT]={p->shapeCount*12,p->letterCount*20,
-                                            p->effectCount*sizeof(Effect),flex*32};
+static bool upload_dynamic_ranges(Renderer *r,SDL_GPUCopyPass *pass,const int slot[PACKED_UPLOAD_COUNT],
+                                  const void *const src[PACKED_UPLOAD_COUNT],const size_t bytes[PACKED_UPLOAD_COUNT]){
     unsigned active=0;
     for(size_t i=0;i<PACKED_UPLOAD_COUNT;i++)active+=bytes[i]!=0;
     uint32_t offsets[PACKED_UPLOAD_COUNT],total;
@@ -203,6 +202,31 @@ static bool upload_dynamic(Renderer *r,SDL_GPUCopyPass *pass,const Packet *p,siz
     }
     SDL_ReleaseGPUTransferBuffer(r->gpu,st);
     return true;
+}
+static void clear_ui_ranges(Renderer *r){
+    for(size_t i=0;i<2;i++)ui_range_clear(&r->ui_ranges[i]);
+}
+static bool upload_dynamic(Renderer *r,SDL_GPUCopyPass *pass,const Packet *p,size_t flex){
+    const int slot[PACKED_UPLOAD_COUNT]={SHAPES,LETTERS,EFFECTS,FLEX};
+    const void *src[PACKED_UPLOAD_COUNT]={p->shapes,p->letters,p->effects,p->flex};
+    size_t bytes[PACKED_UPLOAD_COUNT]={p->shapeCount*12,p->letterCount*20,
+                                      p->effectCount*sizeof(Effect),flex*32};
+    bool remember[2]={false,false};
+    // Purely visual stationary indoor UI; outdoor/effects/pose views and
+    // forced replay keep the original full upload path.
+    bool eligible=!r->force_full_ui_uploads&&p->scene[2]==0&&!p->effectCount&&!flex;
+    if(!eligible){
+        if(r->ui_ranges[0].bytes||r->ui_ranges[1].bytes)clear_ui_ranges(r);
+        return upload_dynamic_ranges(r,pass,slot,src,bytes);
+    }
+    for(size_t i=0;i<2;i++){
+        UiRangeResidency *state=&r->ui_ranges[i];
+        if(state->valid&&bytes[i]==state->bytes&&(!r->buf[slot[i]]||r->capacity[slot[i]]<bytes[i]))ui_range_clear(state);
+        if(ui_range_skip(state,src[i],bytes[i],true,&remember[i]))bytes[i]=0;
+    }
+    bool ok=upload_dynamic_ranges(r,pass,slot,src,bytes);
+    if(ok)for(size_t i=0;i<2;i++)if(remember[i])ui_range_record(&r->ui_ranges[i],src[i],bytes[i]);
+    return ok;
 }
 static bool upload_texture(Renderer *r,SDL_GPUCommandBuffer *cmd,SDL_GPUTexture *t,const void *src,uint32_t w,uint32_t h,uint32_t layers,uint32_t bpp){
     size_t stride=(size_t)w*h*bpp,bytes=stride*layers;
@@ -1037,6 +1061,7 @@ bool kl_run(void *ctx,Callback cb,const char *title,Surface *s,uint32_t mode,con
     r.force_scenery_uploads=mode==ReplayOutput||getenv("ASTRAL_EXPLORERS_FORCE_SCENERY_UPLOADS")!=NULL;
     r.force_fresh_scenery_staging=getenv("ASTRAL_EXPLORERS_FORCE_FRESH_SCENERY_STAGING")!=NULL;
     r.force_full_thumbnails=getenv("ASTRAL_EXPLORERS_FORCE_FULL_THUMBNAILS")!=NULL;
+    r.force_full_ui_uploads=mode==ReplayOutput||getenv("ASTRAL_EXPLORERS_FORCE_FULL_UI_UPLOADS")!=NULL;
     bool ok=false;
     if(mode==WindowOutput){
         r.window=SDL_CreateWindow(title,s->width,s->height,SDL_WINDOW_RESIZABLE|SDL_WINDOW_HIGH_PIXEL_DENSITY);
@@ -1050,6 +1075,7 @@ done:
         SDL_WaitForGPUIdle(r.gpu);
         release_scenery_stage(&r);
         thumbnail_cache_clear(&r);
+        clear_ui_ranges(&r);
         for(int i=0;i<PIPE_COUNT;i++)if(r.pipelines[i])SDL_ReleaseGPUGraphicsPipeline(r.gpu,r.pipelines[i]);
         if(r.sky_compute)SDL_ReleaseGPUComputePipeline(r.gpu,r.sky_compute);
         for(int i=0;i<TEX_COUNT;i++)release_texture(&r,&r.tex[i]);

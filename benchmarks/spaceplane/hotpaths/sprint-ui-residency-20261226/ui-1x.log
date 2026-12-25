@@ -1,0 +1,3 @@
+SDL GPU driver: vulkan
+Vulkan MSAA: 1
+16 complete neutral UI BGRA pairs exact (including resize/hide/show)
