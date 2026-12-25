@@ -1,4 +1,4 @@
-# KFR v8
+# KFR v9
 
 A [recording](../../src/render.rs) describes one complete draw at the point
 where the client hands its geometry to the renderer. It has no pointers,
@@ -115,6 +115,8 @@ along the puncture normal for up to 0.45 s. Both use tank radius in
 metres. A heat beam (5) uses the center for its start, direction for
 the displacement to its endpoint in metres and scale for its half width.
 It draws a single strip with independent endpoint depths.
+A contact patch carries its outward normal and a severity scale. Dust (8)
+throws fine grains. Metal (9) adds hot streaks along the contact plane.
 For a plasma bow (6) or transonic cloud (7), the normal points along the
 air-relative velocity. Direction is a transverse semi-axis in metres,
 scale is the other radius and center is the axial origin. The air field

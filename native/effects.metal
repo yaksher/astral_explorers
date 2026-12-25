@@ -7,8 +7,8 @@ struct Effect {
     packed_float3 direction; float air;
     uint kind, seed;
 };
-enum Burst { Explosion, Fragments, Sparks, Fire, Leak, HeatBeam, PlasmaBand, VaporBand };
-enum Particle { Puff, Flash, Shard, Streak, Mist, Spray, Ribbon, Ionized, Condensed, Corona };
+enum Burst { Explosion, Fragments, Sparks, Fire, Leak, HeatBeam, PlasmaBand, VaporBand, DustKick, HullStrike };
+enum Particle { Puff, Flash, Shard, Streak, Mist, Spray, Ribbon, Ionized, Condensed, Corona, Powder };
 constant float2 burstCorners[6]={float2(-1,-1),float2(1,-1),float2(1,1),
                                  float2(-1,-1),float2(1,1),float2(-1,1)};
 struct EffectRaster {
@@ -50,7 +50,7 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
     uint i=vid/6;
     // Several consecutive packets form a continuous leak or flame. Cull
     // the unused quads before doing any particle or projection math.
-    if((e.kind==Fire && i>=5) || (e.kind==Leak && i>=8))
+    if((e.kind==Fire && i>=5) || (e.kind==Leak && i>=8) || (e.kind==DustKick && i>=13))
         return {float4(0,0,-1,1),float2(0),float4(0),float2(0),Puff};
     if(e.kind==HeatBeam){
         if(i>0)return {float4(0,0,-1,1),float2(0),float4(0),float2(0),Puff};
@@ -105,9 +105,9 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
                 halo?burstCorners[vid%6]:float2(theta,t),float4(e.air,1.f-facing,0.f,0.f),
                 float2(e.age,0.f),halo?Corona:(vapor?Condensed:Ionized)};
     }
-    bool scrape=e.kind==Sparks, fire=e.kind==Explosion;
+    bool scrape=e.kind==Sparks || e.kind==HullStrike, fire=e.kind==Explosion;
     uint shape=scrape?Streak:(i<8?Puff:(i==8?Flash:(i<19?Shard:Streak)));
-    float t=e.age, r=clamp(e.scale,.18f,4.f);
+    float t=e.age, r=clamp(e.scale,.12f,fire?28.f:8.f);
     float3 center=e.center, n=e.normal;
     float3 a=particleRandom(e.seed,i), b=particleRandom(e.seed,i+32);
     float3 ray=normalize(2.f*a-1.f);
@@ -117,7 +117,18 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
     float width, radius;
     float4 tint;
     float2 variation=b.xy;
-    if(e.kind==Fire){
+    if(e.kind==DustKick || (e.kind==HullStrike && i<5)){
+        // A short fan of fine ejecta at the actual contact, with the
+        // surface velocity already carried by the source.
+        shape=Powder;
+        float u=t/.25f;
+        float3 tangent=ray-n*dot(n,ray);
+        float rise=t*(1.2f+3.3f*b.z)*sqrt(r)-.5f*gravity*t*t;
+        center+=n*max(.025f,rise)+tangent*(.05f+u*(.55f+1.9f*b.y))*r;
+        radius=width=r*(.14f+.44f*u)*(.7f+.5f*b.x);
+        float alpha=(1.f-smoothstep(.08f,.25f,t))*(.58f+.21f*a.z);
+        tint=float4(alpha,e.kind==HullStrike?1.f:0.f,b.z,t);
+    }else if(e.kind==Fire){
         // A few tongues climb around the tank skin. Burning propellant
         // carries its oxidizer. Only air supports a rising column of soot.
         float3 side=ray-n*dot(ray,n);
@@ -184,11 +195,15 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
         if(scrape){
             // Bias the shower against the slip and above the contact plane.
             float3 tangent=ray-n*dot(ray,n);
-            v=(float3(e.direction)*(4.f+8.f*b.x)+tangent*5.f+n*(.9f+3.9f*b.z))*sqrt(r);
+            if(e.kind==HullStrike){
+                v=(tangent*(3.5f+12.f*b.x)+n*(1.4f+7.1f*b.z))*sqrt(r);
+            }else{
+                v=(float3(e.direction)*(4.f+8.f*b.x)+tangent*5.f+n*(.9f+3.9f*b.z))*sqrt(r);
+            }
             center+=v*t+n*.018f;
             center.y-=.5f*gravity*t*t;
             v.y-=gravity*t;
-            life=.32f;
+            life=e.kind==HullStrike?.25f:.32f;
         }else{
             v=ray*r*(7.f+13.f*b.x);
             center+=v*(t/(1.f+e.air*t));
@@ -265,13 +280,17 @@ fragment float4 effectFragment(EffectRaster in [[stage_in]],texture3d<float> noi
         return float4(.68f,.97f,1.f,.8f)*inner+float4(.02f,.31f,.74f,.12f)*edge;
     }
     float d=dot(p,p);
-    if(in.shape==Puff || in.shape==Mist){
+    if(in.shape==Puff || in.shape==Mist || in.shape==Powder){
         // Reuse the cloud volume for rolling, scalloped edges. One filtered
         // read per covered fragment, no ray march or full-screen filter.
         float3 uv=float3(.29f*p+in.variation,in.tint.z+in.tint.w*.42f);
         float2 field=noise.sample(cloudSampler,uv).rg;
         float billow=.76f*(field.x-.5f)+1.32f*(field.y-.5f);
         float body=saturate(.91f-d+billow)*(1.f-smoothstep(.76f,1.f,d));
+        if(in.shape==Powder){
+            float3 soil=mix(float3(.56f,.46f,.32f),float3(.51f,.56f,.58f),in.tint.y);
+            return float4(soil*(.88f+.26f*billow),1.f)*(body*in.tint.x);
+        }
         if(in.shape==Mist)
             return float4(.76f,.91f,1.f,1.f)*(body*in.tint.x);
         float heat=in.tint.x;

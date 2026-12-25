@@ -12,6 +12,9 @@ pub fn relative_density(body: Body, time: f64, pos: Vec3) -> f64 {
 #[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Cue {
     Impact {
+        normal: Vec3,
+        part: Part,
+        other: Option<Part>,
         closing: f64,
         impulse: f64,
     },
@@ -62,6 +65,8 @@ pub struct Event {
     pub pos: Vec3,
     pub vel: Vec3,
     pub cockpit: bool,
+    /// Physical shell radius at the source, captured before any stage cut.
+    pub radius: f32,
     pub cue: Cue,
 }
 
@@ -112,6 +117,7 @@ impl History {
                         .basis
                         .world(attitude.omega(props.inertia).cross(arm)),
                 cockpit,
+                radius: 0.45,
                 cue: Cue::Fracture,
             });
         }
@@ -184,10 +190,14 @@ impl History {
             pos: c.pos,
             vel: c.vel,
             cockpit: c.cockpit,
+            radius: 0.5 * c.part.spec().width,
             cue,
         };
         if c.closing > MIN_CLOSING && c.impulse > 0.5 {
             self.push(event(Cue::Impact {
+                normal: c.normal,
+                part: c.part,
+                other: c.other,
                 closing: c.closing,
                 impulse: c.impulse,
             }));
@@ -238,6 +248,7 @@ impl Assembly<'_> {
                 pos: self.state.r + basis.world(arm),
                 vel: self.state.v + basis.world(spin.cross(arm)),
                 cockpit: self.cockpit,
+                radius: self.hull.release_radius(slot),
                 cue: Cue::Failure { part },
             });
         }
@@ -290,7 +301,11 @@ impl Flight {
                 pos: c.position,
                 vel: (velocity(a) + velocity(b)) * 0.5,
                 cockpit: a == 0 || b == 0,
+                radius: 0.5 * c.parts[0].spec().width.min(c.parts[1].spec().width),
                 cue: Cue::Impact {
+                    normal: c.impulse.normalized(),
+                    part: c.parts[0],
+                    other: Some(c.parts[1]),
                     closing: c.closing_speed,
                     impulse: c.impulse.len(),
                 },
@@ -331,7 +346,7 @@ mod tests {
 
     #[test]
     fn leak_origin_follows_the_mounted_shell() {
-        let mut tank = Craft::decode("KSP7 0 Ba").unwrap();
+        let mut tank = Craft::decode("KSP14 0 Ba[307:307:150:M]").unwrap();
         tank.tilt(0, [0, 0, 30]).unwrap();
         let mut f = Flight::try_new(&tank).unwrap();
         f.orbit_test();
@@ -344,7 +359,9 @@ mod tests {
             panic!()
         };
         assert!((direction.dot(f.direction()).abs() - 0.5).abs() < 1e-6);
-        let radius = f64::from(part.spec().width) * 0.5;
+        assert_eq!(part, Part::Tank);
+        assert_eq!(e.radius, 1.535);
+        let radius = f64::from(e.radius);
         assert!((e.pos - f.pos - direction * radius).len() < 1e-7);
     }
 
@@ -391,6 +408,7 @@ mod tests {
             pos: Vec3::ZERO,
             vel: Vec3::ZERO,
             cockpit: true,
+            radius: 0.625,
             cue: Cue::Failure { part: Part::Tank },
         };
         h.push(first);
@@ -398,6 +416,9 @@ mod tests {
             h.push(Event {
                 pos: Vec3::X * (i as f64 * 5.),
                 cue: Cue::Impact {
+                    normal: Vec3::Y,
+                    part: Part::Tank,
+                    other: None,
                     closing: 1.,
                     impulse: 10.,
                 },

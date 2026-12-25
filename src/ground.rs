@@ -998,6 +998,7 @@ impl Flight {
             pos: self.pos,
             vel: self.vel,
             cockpit: true,
+            radius: 0.45,
             cue: Cue::Fracture,
         });
         self.lose_control();

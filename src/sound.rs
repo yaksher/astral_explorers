@@ -58,16 +58,19 @@ pub struct Mix {
     pub air: Channel,
     pub scrape: Channel,
     pub drag: Channel,
+    pub leak: Channel,
+    pub spray: Channel,
     /// Set these only in the first frame that sees the event.
     pub impact: Channel,
     pub fracture: Channel,
     pub explosion: Channel,
+    pub clang: Channel,
 }
 
 #[derive(Default)]
 struct Controls {
-    steady: [AtomicU64; 5],
-    hits: [AtomicU64; 3],
+    steady: [AtomicU64; 7],
+    hits: [AtomicU64; 4],
     updated: AtomicBool,
     stop: AtomicBool,
 }
@@ -76,11 +79,15 @@ impl Controls {
     fn update(&self, m: Mix) {
         // Channels need no shared epoch. Slew each independently, retaining
         // each pending hit until the callback consumes it exactly once.
-        let levels = [m.engine, m.jet, m.air, m.scrape, m.drag];
+        let levels = [m.engine, m.jet, m.air, m.scrape, m.drag, m.leak, m.spray];
         for (slot, level) in self.steady.iter().zip(levels) {
             slot.store(level.word(), Ordering::Relaxed);
         }
-        for (slot, hit) in self.hits.iter().zip([m.impact, m.fracture, m.explosion]) {
+        for (slot, hit) in self
+            .hits
+            .iter()
+            .zip([m.impact, m.fracture, m.explosion, m.clang])
+        {
             if hit.power > 0. {
                 slot.fetch_max(hit.word(), Ordering::Relaxed);
             }
@@ -159,8 +166,8 @@ impl Ring {
 
 #[derive(Default)]
 struct Bed {
-    level: [Level; 5],
-    filter: [f32; 5],
+    level: [Level; 7],
+    filter: [f32; 7],
     rumble: f32,
     roar: f32,
     flutter: f32,
@@ -172,10 +179,15 @@ struct Bed {
     scrape: Ring,
     grit: f32,
     grain: f32,
+    leak_lip: Ring,
+    turbulent: f32,
+    spatter: f32,
+    pressure: f32,
+    sputter: f32,
 }
 
 impl Bed {
-    fn sample(&mut self, rng: &mut Noise, target: [Level; 5], frame: &mut [f32; 2]) {
+    fn sample(&mut self, rng: &mut Noise, target: [Level; 7], frame: &mut [f32; 2]) {
         // Broad exhaust roar over slowly varying pressure fluctuations.
         let gas = rng.next();
         let rumble = follow(&mut self.rumble, gas, 0.014);
@@ -203,7 +215,25 @@ impl Bed {
                     .scrape
                     .strike(rough, 1.932 + 0.09 * grain.clamp(-0.18, 0.18));
         let drag = 0.72 * follow(&mut self.grit, rough, 0.145);
-        for (i, x) in [engine, jet, air, scrape, drag].into_iter().enumerate() {
+        // A small puncture rasps and whistles. A large outflow adds
+        // low-frequency turbulence, irregular chuffs and fluid spatter.
+        let pressure = follow(&mut self.pressure, rng.next(), 0.001).clamp(-0.045, 0.045);
+        let vent = rng.next();
+        let turbulence = follow(&mut self.turbulent, vent, 0.08);
+        let lip = self.leak_lip.strike(vent, 1.78 + pressure);
+        let leak = (0.16 * (vent - turbulence) + 0.012 * lip) * (0.8 + 7. * pressure);
+        let sputter = if rng.next() > 0.997 {
+            1.
+        } else {
+            self.sputter * 0.992
+        };
+        self.sputter = sputter;
+        let spray = 1.28 * turbulence * (0.7 + 0.56 * sputter - 6. * pressure)
+            + 0.4 * follow(&mut self.spatter, rng.next(), 0.36) * sputter;
+        for (i, x) in [engine, jet, air, scrape, drag, leak, spray]
+            .into_iter()
+            .enumerate()
+        {
             self.level[i].slew(target[i]);
             self.level[i].mix(frame, &mut self.filter[i], x);
         }
@@ -221,6 +251,8 @@ struct Burst {
     crack: f32,
     low: f32,
     ring: Ring,
+    panel: Ring,
+    seam: Ring,
     stopping: bool,
 }
 
@@ -233,9 +265,11 @@ impl Burst {
         let x = match kind {
             0 => {
                 // Blunt blow, followed by a brief falling hull resonance.
-                self.body *= 0.99966;
-                self.phase += self.pitch * (0.015 + 0.018 * self.crack);
-                0.55 * self.phase.sin() + 0.27 * white + 0.5 * self.crack * white
+                self.body *= 0.99975;
+                self.phase += self.pitch * (0.0105 + 0.027 * self.crack);
+                let thud = self.phase.sin() * (0.74 + 0.14 * (self.phase * 1.72).cos());
+                let grit = follow(&mut self.low, white, 0.064);
+                thud + 1.9 * grit + 0.48 * self.crack * white
             }
             1 => {
                 // Short metallic shards catch and ring as the panel tears.
@@ -243,6 +277,23 @@ impl Burst {
                 let shards = if white > 0.993 { 1. } else { 0. };
                 let ring = self.ring.strike(shards, 1.895 + 0.05 * (self.pitch - 1.));
                 0.19 * ring + (0.32 + 0.62 * self.crack) * white
+            }
+            3 => {
+                // A second transient excites several inharmonic modes of
+                // the skin. The two smaller peaks are secondary rattles.
+                self.body *= 0.99979;
+                let hit = match self.age {
+                    1 => 1.,
+                    892 => 0.32,
+                    2211 => 0.19,
+                    _ => 0.,
+                };
+                let tap = hit + 0.12 * white * self.crack;
+                let k = self.pitch * self.pitch;
+                let bell = self.ring.strike(tap, 1.992 - 0.0056 * k);
+                let panel = self.panel.strike(tap, 1.992 - 0.033 * k);
+                let seam = self.seam.strike(tap, 1.992 - 0.154 * k);
+                0.057 * bell + 0.087 * panel + 0.12 * seam + 0.25 * self.crack * white
             }
             _ => {
                 // Detonation front, descending sub-bass and rolling noise tail.
@@ -270,7 +321,7 @@ struct Mixer {
     noise: Noise,
     bed: Bed,
     /// Three overlapping voices per transient type.
-    bursts: [[Burst; 3]; 3],
+    bursts: [[Burst; 3]; 4],
     stale: usize,
 }
 
@@ -296,7 +347,7 @@ impl Mixer {
             self.stale = 0;
         }
         // Let a held engine fade if rendering is suspended or minimized.
-        let mut target = [Level::default(); 5];
+        let mut target = [Level::default(); 7];
         if self.stale < RATE / 4 {
             self.stale += output.len();
             target = std::array::from_fn(|i| Level::read(ctl.steady[i].load(Ordering::Relaxed)));
@@ -567,7 +618,7 @@ mod tests {
 
     #[test]
     fn continuous_voices_follow_levels_and_expire_on_stall() {
-        for i in 0..5 {
+        for i in 0..7 {
             let mut mix = Mix::default();
             [
                 &mut mix.engine,
@@ -575,6 +626,8 @@ mod tests {
                 &mut mix.air,
                 &mut mix.scrape,
                 &mut mix.drag,
+                &mut mix.leak,
+                &mut mix.spray,
             ][i]
                 .add(1., 0., true);
             let mut mixer = Mixer::new(Arc::default());
@@ -616,9 +669,15 @@ mod tests {
     #[test]
     fn pending_impacts_survive_newer_frames_once_and_stop_fades_tails() {
         let mut mixer = Mixer::new(Arc::default());
-        for i in 0..3 {
+        for i in 0..4 {
             let mut mix = Mix::default();
-            [&mut mix.impact, &mut mix.fracture, &mut mix.explosion][i].add(1., 0., true);
+            [
+                &mut mix.impact,
+                &mut mix.fracture,
+                &mut mix.explosion,
+                &mut mix.clang,
+            ][i]
+                .add(1., 0., true);
             mixer.controls.update(mix);
             mixer.controls.update(Mix::default());
             assert!(listen(&mut mixer, 8) > 0.03);
