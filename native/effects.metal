@@ -7,8 +7,8 @@ struct Effect {
     packed_float3 direction; float air;
     uint kind, seed;
 };
-enum Burst { Explosion, Fragments, Sparks, Fire, Leak, HeatBeam, PlasmaSample, VaporSample, DustKick, HullStrike, EntryWake, SurfaceBlast, RocketJet, GroundWash, HotPart };
-enum Particle { Puff, Flash, Shard, Streak, Mist, Spray, Ribbon, Ionized, Condensed, PlasmaWake, Powder, Incandescent, IonTrail, Fireball, EjectaFan, WashCloud, BlastFront, Bloom, Refract, DustFront, Exhaust };
+enum Burst { Explosion, Fragments, Sparks, Fire, Leak, HeatBeam, PlasmaSample, VaporSample, DustKick, HullStrike, EntryWake, SurfaceBlast, RocketJet, GroundWash, HotPart, TrailParcel };
+enum Particle { Puff, Flash, Shard, Streak, Mist, Spray, Ribbon, Ionized, Condensed, PlasmaWake, Powder, Incandescent, IonTrail, Fireball, EjectaFan, WashCloud, BlastFront, Bloom, Refract, DustFront, Contrail, Exhaust };
 constant float2 burstCorners[6]={float2(-1,-1),float2(1,-1),float2(1,1),
                                  float2(-1,-1),float2(1,1),float2(-1,1)};
 struct EffectRaster {
@@ -120,6 +120,29 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
     // the unused quads before doing any particle or projection math.
     if((e.kind==Fire && i>=5) || (e.kind==Leak && i>=8) || (e.kind==DustKick && i>=13))
         return hiddenEffect();
+    if(e.kind==TrailParcel){
+        // One soft capsule per deposition interval. Project both ends at
+        // their own depths and retain round caps when viewed end-on.
+        float3 center=e.center, delta=e.direction;
+        float3 right=readAxis(s,26),up=readAxis(s,29),forward=readAxis(s,23);
+        float depth=dot(center,forward);
+        if(depth<.1f)return hiddenEffect();
+        float2 motion=effectMotion(delta,center,depth,right,up,forward);
+        float span=length(motion);
+        float2 along=span>.0001f?motion/span:float2(1,0);
+        float2 across=float2(-along.y,along.x);
+        float2 corner=burstCorners[vid%6], size=float2(s[0],s[1]);
+        float3 end=center+delta*corner.x;
+        float2 xy=float2(dot(end,right),dot(end,up))+(along*corner.x+across*corner.y)*e.scale;
+        float2 pivot=float2(s[32],s[33])/size*float2(2,-2)+float2(-1,1);
+        float z=dot(end,forward);
+        float4 clip=float4(pivot*z+xy*(2.f*s[34])/size,.1f,z);
+        float3 sun=readAxis(s,39);
+        float side=dot(sun,right)*across.x+dot(sun,up)*across.y;
+        float2 uv=corner*float2(1.f+span/e.scale,1.f);
+        return {clip,uv,float4(e.air,e.age,e.normal.x,span/e.scale),
+                particleRandom(e.seed,0u).xy,Contrail,float2(side,sun.y),float4(e.normal.y,0,0,0)};
+    }
     if(e.kind==HotPart){
         if(i>0u)return hiddenEffect();
         float3 right=readAxis(s,26),up=readAxis(s,29),forward=readAxis(s,23);
@@ -789,6 +812,28 @@ fragment float4 effectFragment(EffectRaster in [[stage_in]],texture3d<float> noi
         return in.tint*(.34f*halo);
     }
     if(in.shape>=Exhaust)return exhaustLight(in,noise);
+    if(in.shape==Contrail){
+        float age=in.tint.y;
+        float cap=max(0.f,abs(p.x)-in.tint.w);
+        float life=age+in.eye.x*saturate(.5f-.5f*p.x/max(.01f,in.tint.w));
+        float forming=smoothstep(0.f,mix(.14f,.055f,in.tint.z),life);
+        float3 uvw=float3(.16f*float2(p.x+in.tint.w,p.y)+in.variation,.048f*age);
+        float2 roll=noise.sample(cloudSampler,uvw).rg-.5f;
+        float2 eddy=noise.sample(cloudSampler,uvw*2.85f+.13f*roll.x).rg-.5f;
+        float fine=noise.sample(cloudSampler,uvw*6.5f).g-.5f;
+        float folds=roll.y+.56f*eddy.x+.25f*fine;
+        float y=p.y+.42f*roll.x+.21f*eddy.y;
+        float r=length(float2(cap,y));
+        float body=(1.f-smoothstep(.22f,.98f,r-.36f*folds))*(1.f-smoothstep(.81f,1.f,abs(p.y)));
+        float density=saturate(.87f+.66f*folds-.21f*r);
+        float alpha=in.tint.x*forming*body*density*(1.f-smoothstep(.77f,1.f,cap));
+        float sun=smoothstep(-.12f,.18f,in.cells.y);
+        float light=saturate(.68f+.52f*y*in.cells.x+.68f*roll.x+.51f*eddy.y);
+        float3 color=mix(float3(.53f,.63f,.76f),float3(1.f,.99f,.97f),light);
+        color*=mix(float3(.12f,.16f,.24f),float3(1.f,.98f,.94f),sun);
+        color*=mix(float3(1.f),float3(.99f,.961f,.89f),in.tint.z);
+        return float4(color*alpha,alpha);
+    }
     if(in.shape==WashCloud){
         float t=in.tint.z,age=in.tint.w;
         float2 offset=in.variation;

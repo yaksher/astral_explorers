@@ -1,4 +1,4 @@
-//! API-independent draw data and single-frame capture (KFR v21).
+//! API-independent draw data and single-frame capture (KFR v22).
 //! Coordinates and shader bindings are described in benchmarks/frame/FORMAT.md.
 //! No native handles, persistent buffer addresses, clocks or simulation state.
 use std::{
@@ -7,7 +7,7 @@ use std::{
     path::Path,
 };
 
-const TAG: &[u8; 4] = b"KFR\x15";
+const TAG: &[u8; 4] = b"KFR\x16";
 const LIMIT: usize = 128 << 20;
 pub const ALBEDO_BYTES: usize = 512 * 512 * 4;
 pub const THUMBNAIL_BYTES: usize = 128 * 128 * 4;
@@ -197,6 +197,8 @@ record!(Tree {
 pub const MAX_EFFECTS: usize = 64;
 // A busy scene must not displace the active vehicle’s engine streams.
 pub const MAX_EXHAUST: usize = 128;
+// A prefix of one quad per retained trail segment.
+pub const MAX_TRAILS: usize = 384;
 pub const MAX_SURFACE_SAMPLES: usize = 4096;
 record!(Effect {
     center: [f32; 3], // camera-relative metres, east/up/south
@@ -224,6 +226,7 @@ impl Effect {
     pub const EXHAUST: u32 = 12;
     pub const WASH: u32 = 13;
     pub const GLOW: u32 = 14;
+    pub const TRAIL: u32 = 15;
 
     pub fn surface_sample(&self) -> bool {
         matches!(self.kind, Self::PLASMA | Self::VAPOR)
@@ -414,16 +417,26 @@ impl RecordedFrame {
             .position(Effect::surface_sample)
             .unwrap_or(self.effects.len());
         let samples = &self.effects[bursts..];
-        let jets = self.effects[..bursts]
+        let trails = self.effects[..bursts]
+            .iter()
+            .take_while(|e| e.kind == Effect::TRAIL)
+            .count();
+        let ordinary = &self.effects[trails..bursts];
+        let jets = ordinary
             .iter()
             .filter(|e| matches!(e.kind, Effect::EXHAUST | Effect::WASH))
             .count();
         if jets > MAX_EXHAUST
-            || bursts - jets > MAX_EFFECTS
+            || trails > MAX_TRAILS
+            || ordinary.iter().any(|e| e.kind == Effect::TRAIL)
+            || ordinary.len() - jets > MAX_EFFECTS
             || samples.len() > MAX_SURFACE_SAMPLES
             || samples.iter().any(|e| !e.surface_sample())
             || self.effects.iter().any(|e| {
-                e.kind > Effect::GLOW
+                e.kind > Effect::TRAIL
+                    || (e.kind == Effect::TRAIL
+                        && (!(0.0..=1.).contains(&e.normal[0])
+                            || !(0.0..=0.5).contains(&e.normal[1])))
                     || (e.kind == Effect::EXHAUST
                         && (e.seed & 15 > 9
                             || !(0.0..=1.).contains(&e.normal[0])

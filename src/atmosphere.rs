@@ -235,23 +235,38 @@ impl Flight {
 
     pub fn air_data(&self) -> Option<AirData> {
         let layer = Layer::at(self.body, self.center_altitude())?;
-        let v = self.surface_velocity();
+        Some(layer.readings(self.surface_velocity(), self.attitude.basis.nose))
+    }
+}
+
+impl super::Debris {
+    /// The same atmospheric observation for a released stage, including
+    /// its independent velocity and altitude after separation.
+    pub fn air_data(&self) -> Option<AirData> {
+        let r = self.pos - self.body.position(self.time);
+        let layer = Layer::at(self.body, r.len() - self.body.radius())?;
+        let v = self.vel - self.body.velocity(self.time) - self.body.surface_velocity(r);
+        Some(layer.readings(v, self.basis()[1]))
+    }
+}
+
+impl Layer {
+    fn readings(self, v: Vec3, nose: Vec3) -> AirData {
         let speed = v.len();
-        let nose = self.attitude.basis.nose;
         let incidence = if speed < 1e-8 {
             0.
         } else {
             v.cross(nose).len().atan2(v.dot(nose))
         };
-        Some(AirData {
-            density: layer.density,
-            temperature: layer.temperature,
+        AirData {
+            density: self.density,
+            temperature: self.temperature,
             speed,
-            pressure: 0.5 * layer.density * speed * speed,
-            mach: speed * layer.inverse_sound(),
-            reynolds_per_m: layer.reynolds_per_m(speed),
+            pressure: 0.5 * self.density * speed * speed,
+            mach: speed * self.inverse_sound(),
+            reynolds_per_m: self.reynolds_per_m(speed),
             incidence,
-        })
+        }
     }
 }
 

@@ -887,7 +887,9 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
     }
     if(p.effectCount){
         // Windward samples follow ordinary bursts in the shared frame buffer.
-        size_t ordinary=0;
+        size_t trails=0;
+        while(trails<p.effectCount && p.effects[trails].kind==15)trails++;
+        size_t ordinary=trails;
         while(ordinary<p.effectCount && p.effects[ordinary].kind!=6 && p.effects[ordinary].kind!=7)ordinary++;
         [enc setDepthStencilState:_translucent];
         [enc setRenderPipelineState:_shaders->_pipelines[9]];
@@ -895,8 +897,9 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
         [enc setVertexBytes:p.scene length:sizeof(p.scene) atIndex:2];
         [enc setFragmentTexture:_shaders->_noise atIndex:2];
         [enc setFragmentTexture:heat?_opaqueColor:_shaders->_air atIndex:7];
-        if(heat&&ordinary)[enc drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:32*6 vertexCount:6*6 instanceCount:ordinary];
-        if(ordinary)[enc drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:32*6 instanceCount:ordinary];
+        if(heat&&ordinary>trails)[enc drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:32*6 vertexCount:6*6 instanceCount:ordinary-trails baseInstance:trails];
+        if(trails)[enc drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:6 instanceCount:trails];
+        if(ordinary>trails)[enc drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:32*6 instanceCount:ordinary-trails baseInstance:trails];
         if(ordinary<p.effectCount)[enc drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:12
                                                instanceCount:p.effectCount-ordinary baseInstance:ordinary];
     }

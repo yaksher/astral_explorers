@@ -18,6 +18,7 @@ pub(crate) struct Effects {
     pub mix: Option<Mix>,
     heard: u64,
     entry: entry_fx::Entry,
+    trails: exhaust_fx::Trails,
     // The writer sleeps once the last wreck parks. Finish the last short
     // burst in place without advancing the mission clock or orbit.
     tail: f64,
@@ -221,6 +222,10 @@ fn draw_glow(out: &mut Vec<Effect>, model: &Model, scene: &crate::platform::Scen
 }
 
 impl Effects {
+    pub fn observe(&mut self, f: &Flight) {
+        self.trails.observe(f);
+    }
+
     pub fn begin(&mut self, run: &Run, silent: bool, dt: f32) {
         if run.running() {
             self.tail = 0.;
@@ -373,6 +378,7 @@ impl Effects {
         draw_glow(output, &g.f.model, &g.f.scene);
         let remaining = MAX_EFFECTS - output.len();
         exhaust_fx::draw(output, cam, f, g.w, g.h);
+        self.trails.draw(output, cam, f, g.w, g.h);
         output.reverse();
         for beam in f.ships().flat_map(Flight::beams).take(remaining) {
             let up = f.up();

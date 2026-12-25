@@ -103,7 +103,7 @@ fn t08_record_matches_fixed_byte_offsets_and_retains_float_bits() {
     let original = frame();
     let bytes = original.encode().unwrap();
     assert_eq!(bytes.len(), 3648);
-    assert_eq!(&bytes[..4], b"KFR\x15");
+    assert_eq!(&bytes[..4], b"KFR\x16");
     assert_eq!(&bytes[4..8], &2880_u32.to_le_bytes());
     assert_eq!(&bytes[20..28], &[16, 50, 84, 118, 152, 186, 220, 254]);
     assert_eq!(&bytes[404..408], &[3, 0, 0, 0]);
@@ -200,6 +200,32 @@ fn t08_exhaust_has_its_own_expansion_limit_and_known_family() {
         *f.effects.last_mut().unwrap() = bad;
         assert!(f.encode().is_err());
     }
+}
+
+#[test]
+fn t08_trail_prefix_is_bounded_independently_of_engines_and_shocks() {
+    let mut f = frame();
+    let burst = f.effects[0];
+    let trail = Effect {
+        kind: Effect::TRAIL,
+        normal: [0.; 3],
+        ..burst
+    };
+    f.effects = vec![trail; MAX_TRAILS];
+    f.effects.resize(MAX_TRAILS + MAX_EFFECTS, burst);
+    f.effects.push(Effect {
+        kind: Effect::PLASMA,
+        ..burst
+    });
+    assert_eq!(RecordedFrame::decode(&f.encode().unwrap()).unwrap(), f);
+    f.effects.insert(0, trail);
+    assert!(f.encode().is_err());
+    f.effects.remove(0);
+    f.effects.swap(0, MAX_TRAILS);
+    assert!(f.encode().is_err());
+    f.effects.swap(0, MAX_TRAILS);
+    f.effects[0].normal[0] = 1.01;
+    assert!(f.encode().is_err());
 }
 
 #[test]

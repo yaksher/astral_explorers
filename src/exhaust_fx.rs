@@ -7,6 +7,9 @@ use astral_explorers::{
     render::MAX_EXHAUST,
 };
 use flight::PartPose;
+#[path = "trail_fx.rs"]
+mod trail_fx;
+pub(super) use trail_fx::Trails;
 
 // Map the pressure ratio to optical confinement. The fourth root keeps
 // intermediate expansion visible over several decades of pressure.
@@ -133,87 +136,152 @@ struct Emitter<'a> {
     footprint: Footprint,
 }
 
+// Both the instantaneous flame and the retained atmospheric trail start
+// at the posed bell exits. Keep visibility and camera transforms downstream.
+struct Stream {
+    source: Vec3,
+    axis: Vec3,
+    radius: f32,
+    force: f64,
+    power: f64,
+    family: Flame,
+    exit_atm: Option<f64>,
+    seed: u32,
+}
+
+fn engine(
+    slot: usize,
+    part: Instance,
+    shape: (PartPose, PartCrush),
+    nozzle: Nozzle,
+    steering: Option<Vec3>,
+    thrust: (f64, f64),
+    visit: &mut impl FnMut(Stream),
+) {
+    let (mount, fold) = shape;
+    let (force, rated) = thrust;
+    if force <= 0.
+        || rated <= 0.
+        || part.floating
+        || !part.exposed
+        || part.part.spec().shaft_power_kw() > 0.
+    {
+        return;
+    }
+    let power = (force / rated).min(1.).sqrt();
+    let family = Flame::of(part, nozzle.solid);
+    let count = if part.part.motor() && part.part.spec().model.is_empty() {
+        part.bell_centers().len().max(1)
+    } else {
+        1
+    };
+    let mut seed = (slot as u32).wrapping_mul(0x853c49e6);
+    vehicle::each_bell(slot, part, fold, |bell, exit, radius| {
+        if radius <= 0. {
+            return;
+        }
+        seed = seed.wrapping_add(0x9e3779b9);
+        let pose = steering.map_or(mount, |axis| bell.aimed(mount, axis));
+        visit(Stream {
+            source: pose.point(exit),
+            axis: pose.direction(bell.axis) * -1.,
+            radius,
+            force: force / count as f64,
+            power,
+            family,
+            exit_atm: nozzle.exit_atm,
+            seed,
+        });
+    });
+}
+
+fn ship_streams(f: &Flight, steered: bool, mut visit: impl FnMut(Stream)) {
+    // Companions use the passive, unsteered hull mesh.
+    let steering = if steered { f.gimbal_axes() } else { &[] };
+    for (slot, &part) in f.display_group().instances.iter().enumerate() {
+        let force = f.engine_output(slot);
+        if force <= 0. {
+            continue;
+        }
+        engine(
+            slot,
+            part,
+            (
+                f.part_poses()
+                    .get(slot)
+                    .copied()
+                    .unwrap_or(PartPose::IDENTITY),
+                f.part_crush().get(slot).copied().unwrap_or_default(),
+            ),
+            f.nozzle(slot),
+            steering
+                .iter()
+                .find(|(id, _)| *id == slot)
+                .map(|&(_, axis)| axis),
+            (force, f.engine_rating(slot).thrust),
+            &mut visit,
+        );
+    }
+}
+
 impl Emitter<'_> {
-    fn engine(
-        &mut self,
-        slot: usize,
-        part: Instance,
-        shape: (PartPose, PartCrush),
-        nozzle: Nozzle,
-        steering: Option<Vec3>,
-        thrust: (f64, f64),
-    ) {
-        let (mount, fold) = shape;
-        let (force, rated) = thrust;
-        if force <= 0.
-            || rated <= 0.
-            || part.floating
-            || !part.exposed
-            || part.part.spec().shaft_power_kw() > 0.
+    fn draw(&mut self, stream: Stream) {
+        if self.out.len() >= self.limit {
+            return;
+        }
+        let Stream {
+            family,
+            radius,
+            force,
+            power,
+            seed,
+            ..
+        } = stream;
+        let (reach, confinement, mismatch) = family.profile(stream.exit_atm, self.pressure);
+        let [x, y, z] = self.axes;
+        let world = |v: Vec3| x * v.x + y * v.y + z * v.z;
+        let source = self.tip + world(stream.source);
+        let center = source - self.cam.eye;
+        let axis = world(stream.axis);
+        if let Some(ground) = self.ground
+            && !matches!(family, Flame::Ion | Flame::Turbine)
+        {
+            self.footprint.add(source, axis, source.y - ground, force);
+        }
+        let r = f64::from(radius);
+        let length = r * reach * power;
+        let delta = axis * length;
+        // A zero clearance field leaves the volume unrestricted.
+        let clearance = self
+            .ground
+            .filter(|_| axis.y < -0.01)
+            .map_or(0., |ground| ((source.y - ground) / -axis.y).max(0.05 * r));
+        // Match exhaustVertex's longest reach and widest section.
+        // A dry turbine can be off screen while its wake is visible.
+        let (slope, extension) = match family {
+            Flame::Turbine => (0.19, 2.35),
+            Flame::Ion => (0.14, 1.),
+            _ => (0.16 + 0.74 * (1. - confinement), 1.32),
+        };
+        let wake = if confinement > 0.28 { extension } else { 1. };
+        let half = 0.5 * length * wake;
+        let bound = half.hypot(2.5 * r + length * slope.max(0.145 * wake));
+        if length <= 0.001
+            || !self
+                .cam
+                .visible(center + axis * half, bound, self.size.0, self.size.1)
         {
             return;
         }
-        let power = (force / rated).min(1.).sqrt();
-        let family = Flame::of(part, nozzle.solid);
-        let (reach, confinement, mismatch) = family.profile(nozzle.exit_atm, self.pressure);
-        let count = if part.part.motor() && part.part.spec().model.is_empty() {
-            part.bell_centers().len().max(1)
-        } else {
-            1
-        };
-        let [x, y, z] = self.axes;
-        let world = |v: Vec3| x * v.x + y * v.y + z * v.z;
-        let mut seed = (slot as u32).wrapping_mul(0x853c49e6);
-        vehicle::each_bell(slot, part, fold, |bell, exit, radius| {
-            if self.out.len() >= self.limit || radius <= 0. {
-                return;
-            }
-            seed = seed.wrapping_add(0x9e3779b9);
-            let pose = steering.map_or(mount, |axis| bell.aimed(mount, axis));
-            let source = self.tip + world(pose.point(exit));
-            let center = source - self.cam.eye;
-            let axis = world(pose.direction(bell.axis)) * -1.;
-            if let Some(ground) = self.ground
-                && !matches!(family, Flame::Ion | Flame::Turbine)
-            {
-                self.footprint
-                    .add(source, axis, source.y - ground, force / count as f64);
-            }
-            let r = f64::from(radius);
-            let length = r * reach * power;
-            let delta = axis * length;
-            // A zero clearance field leaves the volume unrestricted.
-            let clearance = self
-                .ground
-                .filter(|_| axis.y < -0.01)
-                .map_or(0., |ground| ((source.y - ground) / -axis.y).max(0.05 * r));
-            // Match exhaustVertex's longest reach and widest section.
-            // A dry turbine can be off screen while its wake is visible.
-            let (slope, extension) = match family {
-                Flame::Turbine => (0.19, 2.35),
-                Flame::Ion => (0.14, 1.),
-                _ => (0.16 + 0.74 * (1. - confinement), 1.32),
-            };
-            let wake = if confinement > 0.28 { extension } else { 1. };
-            let half = 0.5 * length * wake;
-            let bound = half.hypot(2.5 * r + length * slope.max(0.145 * wake));
-            if length <= 0.001
-                || !self
-                    .cam
-                    .visible(center + axis * half, bound, self.size.0, self.size.1)
-            {
-                return;
-            }
-            self.out.push(Effect {
-                center: xyz(center),
-                normal: [power as f32, clearance as f32, mismatch as f32],
-                direction: xyz(delta),
-                air: confinement as f32,
-                scale: radius,
-                age: self.age,
-                kind: Effect::EXHAUST,
-                seed: seed & !15 | family as u32,
-            });
+        self.out.push(Effect {
+            center: xyz(center),
+            normal: [power as f32, clearance as f32, mismatch as f32],
+            direction: xyz(delta),
+            air: confinement as f32,
+            scale: radius,
+            age: self.age,
+            kind: Effect::EXHAUST,
+            seed: seed & !15 | family as u32,
         });
     }
 }
@@ -250,35 +318,7 @@ pub(super) fn draw(out: &mut Vec<Effect>, cam: &Camera, focus: &Flight, width: f
             ground,
             footprint: Footprint::default(),
         };
-        // Companions use the passive, unsteered hull mesh.
-        let steering = if std::ptr::eq(f, focus) {
-            f.gimbal_axes()
-        } else {
-            &[]
-        };
-        for (slot, &part) in f.display_group().instances.iter().enumerate() {
-            let force = f.engine_output(slot);
-            if force <= 0. {
-                continue;
-            }
-            emitter.engine(
-                slot,
-                part,
-                (
-                    f.part_poses()
-                        .get(slot)
-                        .copied()
-                        .unwrap_or(PartPose::IDENTITY),
-                    f.part_crush().get(slot).copied().unwrap_or_default(),
-                ),
-                f.nozzle(slot),
-                steering
-                    .iter()
-                    .find(|(id, _)| *id == slot)
-                    .map(|&(_, axis)| axis),
-                (force, f.engine_rating(slot).thrust),
-            );
-        }
+        ship_streams(f, std::ptr::eq(f, focus), |s| emitter.draw(s));
         let footprint = emitter.footprint;
         if footprint.thrust > 100. && out.len() < limit {
             let origin = footprint.point * (1. / footprint.thrust) - cam.eye;
@@ -340,22 +380,27 @@ pub(in crate::spatial) fn detached(
             ground: None,
             footprint: Footprint::default(),
         };
-        for (slot, &part) in d.instances().iter().enumerate().filter(|(_, v)| v.firing) {
-            emitter.engine(
-                slot,
-                part,
-                (
-                    d.part_poses()
-                        .get(slot)
-                        .copied()
-                        .unwrap_or(PartPose::IDENTITY),
-                    d.part_crush().get(slot).copied().unwrap_or_default(),
-                ),
-                d.nozzle(slot),
-                None,
-                (d.engine_output(slot), d.engine_rating(slot).thrust),
-            );
-        }
+        detached_streams(d, |s| emitter.draw(s));
+    }
+}
+
+fn detached_streams(d: &Debris, mut visit: impl FnMut(Stream)) {
+    for (slot, &part) in d.instances().iter().enumerate().filter(|(_, v)| v.firing) {
+        engine(
+            slot,
+            part,
+            (
+                d.part_poses()
+                    .get(slot)
+                    .copied()
+                    .unwrap_or(PartPose::IDENTITY),
+                d.part_crush().get(slot).copied().unwrap_or_default(),
+            ),
+            d.nozzle(slot),
+            None,
+            (d.engine_output(slot), d.engine_rating(slot).thrust),
+            &mut visit,
+        );
     }
 }
 

@@ -38,6 +38,7 @@ impl Mission {
             player.advance().map_err(|_| "Flight replay failed")?;
             if flying {
                 m.chart.record(&player.run().sim);
+                m.effects.observe(&player.run().sim);
             }
         }
         m.run.clone_from(player.run());

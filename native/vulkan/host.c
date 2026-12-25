@@ -968,13 +968,18 @@ static bool render_to(Renderer *r,SDL_GPUCommandBuffer *cmd,const Packet *p,cons
         if(p->portrait)SDL_SetGPUViewport(pass,&viewport);
     }
     if(p->effectCount){
-        size_t ordinary=0;
+        size_t trails=0;
+        while(trails<p->effectCount && p->effects[trails].kind==15)trails++;
+        size_t ordinary=trails;
         while(ordinary<p->effectCount && p->effects[ordinary].kind!=6 && p->effects[ordinary].kind!=7)ordinary++;
         PIPE(EFFECT);VERT_SCENE(p->scene);bindbuf(pass,r->buf[EFFECTS]);
         SDL_GPUTexture *t[]={r->tex[NOISE],heat?r->opaque_color:r->tex[AIR]};
         bool rep[]={true,false};bindtex(r,pass,t,rep,2);
-        if(heat&&ordinary)DRAW(6*6,ordinary,32*6);
-        if(ordinary)DRAW(32*6,ordinary,0);
+        if(heat&&ordinary>trails)
+            SDL_DrawGPUPrimitives(pass,6*6,(Uint32)(ordinary-trails),32*6,(Uint32)trails);
+        if(trails)DRAW(6,trails,0);
+        if(ordinary>trails)
+            SDL_DrawGPUPrimitives(pass,32*6,(Uint32)(ordinary-trails),0,(Uint32)trails);
         if(ordinary<p->effectCount)
             SDL_DrawGPUPrimitives(pass,12,(Uint32)(p->effectCount-ordinary),0,(Uint32)ordinary);
     }

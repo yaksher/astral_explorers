@@ -233,6 +233,7 @@ impl Mission {
         self.run.clone_from(run);
         if flying {
             self.chart.record(&run.sim);
+            self.effects.observe(&run.sim);
         }
     }
 
@@ -375,6 +376,7 @@ impl Mission {
         if f.autopilot && rate > 1. && stop - f.time > 1. {
             f.time_warp_to(stop.min(f.time + rate / 60.), rate);
             self.chart.record(f);
+            self.effects.observe(f);
         } else {
             self.advance(0.125);
         }
@@ -403,6 +405,7 @@ impl Mission {
             self.pending_ticks = (self.pending_ticks - 1.).max(0.);
             if was_flying {
                 self.chart.record(&self.run.sim);
+                self.effects.observe(&self.run.sim);
             }
             if stop {
                 self.pending_ticks = 0.;
@@ -437,6 +440,7 @@ impl Mission {
         }
         if self.run.sim.time != old_time && (was_flying || self.run.sim.status == Status::Flying) {
             self.chart.record(&self.run.sim);
+            self.effects.observe(&self.run.sim);
         }
     }
 
