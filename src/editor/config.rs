@@ -2,6 +2,7 @@
 //! A slider previews the live report, but records only one undo on release.
 use super::*;
 use astral_explorers::craft::{Config, Contents, EngineDesign, EngineRole, TankShape, Wing};
+use astral_explorers::flight::G0;
 
 fn preset(part: Part, config: Config) -> Part {
     config.wing.map_or(part, |wing| wing.preset)
@@ -172,6 +173,7 @@ const WIDTH: f32 = 302.;
 const HEADER: f32 = 39.;
 const ROW: f32 = 56.;
 const ROLE_ROW: f32 = 41.;
+const BURN_ROW: f32 = 58.;
 const ROLES: [(EngineRole, &str); 3] = [
     (EngineRole::Main, "Main"),
     (EngineRole::Reaction, "RCS"),
@@ -180,6 +182,10 @@ const ROLES: [(EngineRole, &str); 3] = [
 
 fn liquid_motor(part: Part, config: Config) -> bool {
     part.spec().thrust > 0. && !config.solid
+}
+
+fn solid_motor(part: Part, config: Config) -> bool {
+    part.spec().thrust > 0. && config.solid
 }
 
 fn role_key(r: Rect, i: usize) -> Rect {
@@ -243,6 +249,8 @@ impl Window {
             + 44.
             + if liquid_motor(part, config) {
                 ROLE_ROW
+            } else if solid_motor(part, config) {
+                BURN_ROW
             } else {
                 0.
             };
@@ -254,7 +262,7 @@ impl Window {
         {
             ROW
         } else if part.spec().booster_titles.is_some() && config.solid {
-            2. * ROW + ROLE_ROW
+            2. * ROW + ROLE_ROW - BURN_ROW
         } else {
             0.
         };
@@ -292,6 +300,54 @@ fn design_key(r: Rect) -> Rect {
 fn reset(r: Rect) -> Rect {
     rect(r.right() - 79., r.bottom() - 39., 67., 28.)
 }
+
+fn burn_profile(g: &mut Canvas, r: Rect, part: Part, config: Config, rated_thrust: f64) {
+    let rated = part.spec();
+    let hardware = config.hardware(part);
+    let charge = config.amounts(part)[2];
+    let thrust = hardware.thrust * f64::from(config.limit) / 100.;
+    let knots = match rated.burn_profile() {
+        [] => &[[0., 1.], [1., 1.]],
+        knots => knots,
+    };
+    let (duration, peak) = if charge > 0. && thrust > 0. {
+        // Solid mass flow uses the vacuum rating at every ambient pressure.
+        let duration = charge * rated.isp * G0 / (thrust * rated.average_power());
+        let highest = knots.iter().map(|k| k[1]).fold(0., f64::max);
+        let peak_kn = highest * thrust * (rated_thrust / rated.thrust) / 1000.;
+        (duration, peak_kn)
+    } else {
+        (0., 0.)
+    };
+    g.txt(r.x, r.y, 13., WHITE, BOLD, "Thrust profile");
+    g.right(
+        r.right(),
+        r.y,
+        12.,
+        AMBER,
+        MONO,
+        format_args!("{duration:.1} s / Peak {peak:.1} kN"),
+    );
+    let plot = rect(r.x, r.y + 19., r.w, r.h - 24.);
+    well(g, plot);
+    let plot = plot.inset(4.);
+    g.line(
+        (plot.x, plot.bottom()),
+        (plot.right(), plot.bottom()),
+        1.,
+        STEEL,
+    );
+    let point = |[time, power]: [f64; 2]| {
+        (
+            plot.x + plot.w * time as f32,
+            plot.bottom() - plot.h * power as f32,
+        )
+    };
+    for pair in knots.windows(2) {
+        g.line(point(pair[0]), point(pair[1]), 2., AMBER);
+    }
+}
+
 const CONTENTS: [(Contents, &str); 3] = [
     (Contents::Mixture, "LF + Ox"),
     (Contents::Fuel, "Fuel"),
@@ -326,11 +382,25 @@ pub(super) fn step_key(track: Rect, up: bool) -> Rect {
 
 impl Editor {
     pub(crate) fn capture_tank(&mut self, booster: bool) -> Result<(), &'static str> {
-        self.replace(Craft::decode(
-            "KSP13 0 AaBa[125:250:300:M]FaHa 2,90,32,2,0,0,Ga[115:115:530:M]",
-        )?);
-        self.title = Title::new("Tapered stage");
-        let index = if booster { 4 } else { 1 };
+        let (craft, index, title) = if booster {
+            let mut craft = Craft::decode("KSP7 0 AaFa")?;
+            let index = craft.attach(Part::PSOM, 1, 90, 0, 2)?;
+            let mut config = craft.config(index).unwrap();
+            config.tank = Some(TankShape {
+                top_cm: 60,
+                bottom_cm: 60,
+                height_cm: 600,
+                contents: Contents::Mixture,
+            });
+            craft.set_config(index, config)?;
+            (craft, index, "Scaled PSOM-XL")
+        } else {
+            let craft =
+                Craft::decode("KSP13 0 AaBa[125:250:300:M]FaHa 2,90,32,2,0,0,Ga[115:115:530:M]")?;
+            (craft, 1, "Tapered stage")
+        };
+        self.replace(craft);
+        self.title = Title::new(title);
         self.selected = Some(index);
         let spec = self.craft.part(index).unwrap().spec();
         self.part_window = Some(Window {
@@ -658,6 +728,14 @@ impl Editor {
             for (i, (role, label)) in ROLES.into_iter().enumerate() {
                 key(g, role_key(r, i), label, role == config.role);
             }
+        } else if solid_motor(part, config) {
+            burn_profile(
+                g,
+                rect(x, r.bottom() - 44. - BURN_ROW, right - x, BURN_ROW),
+                part,
+                config,
+                window.thrust[self.estimates.sea_level as usize],
+            );
         }
         key(g, reset(r), "Reset", false);
         if let Some(wing) = config.wing {
@@ -1008,8 +1086,9 @@ mod tests {
     fn adjustable_booster_changes_each_copy_and_fits_at_both_scales() {
         use crate::ui_scale::UiScale;
         let mut e = Editor::default();
-        e.capture_tank(true).unwrap();
-        let index = e.selected.unwrap();
+        e.capture_tank(false).unwrap();
+        let index = 4;
+        e.open_part(&Canvas::new(&mut Frame::default(), &test_input()), index);
         let window = e.part_window.unwrap();
         let original = e.craft.config(index).unwrap();
         for scale in [UiScale::MIN, UiScale::MAX] {
@@ -1039,6 +1118,68 @@ mod tests {
         hit(&mut e, b'Z');
         hit(&mut e, b'Z');
         assert_eq!(e.craft.config(index).unwrap(), original);
+    }
+
+    #[test]
+    fn solid_booster_readout_tracks_case_and_estimate_pressure() {
+        use crate::{platform::measure, ui_scale::UiScale};
+        let mut e = Editor::default();
+        e.capture_tank(true).unwrap();
+        let index = e.selected.unwrap();
+        let part = Part::PSOM;
+        let scaled = e.craft.config(index).unwrap();
+        let stock = Config::for_part(part);
+        for (config, sea_level, summary) in [
+            (stock, false, "50.0 s / Peak 775.4 kN"),
+            (stock, true, "50.0 s / Peak 718.0 kN"),
+            (scaled, false, "25.0 s / Peak 279.2 kN"),
+            (scaled, true, "25.0 s / Peak 258.5 kN"),
+            (
+                Config { fuel: 50, ..scaled },
+                false,
+                "12.5 s / Peak 279.2 kN",
+            ),
+            (
+                Config {
+                    limit: 50,
+                    ..scaled
+                },
+                false,
+                "50.0 s / Peak 139.6 kN",
+            ),
+            (Config { fuel: 0, ..scaled }, false, "0.0 s / Peak 0.0 kN"),
+            (Config { limit: 0, ..scaled }, false, "0.0 s / Peak 0.0 kN"),
+        ] {
+            e.craft.set_config(index, config).unwrap();
+            e.estimates.sea_level = sea_level;
+            for scale in [UiScale::MIN, UiScale::MAX] {
+                let mut frame = Frame::default();
+                let input = test_input();
+                let mut g = Canvas::scaled(&mut frame, &input, scale);
+                let r = e.part_window.unwrap().bounds(&g, part, config);
+                assert!(r.bottom() <= g.h - FOOT);
+                e.draw_part_window(&mut g);
+                let texts = &g.f.texts[..g.text_count];
+                let find = |name: &str| texts.iter().find(|t| t.text == name).unwrap();
+                let heading = find("Thrust profile");
+                let summary = find(summary);
+                let right = |t: &crate::platform::Text| t.x + measure(&t.text, t.size, t.font);
+                assert!(right(heading) < summary.x);
+                assert!(right(summary) <= r.right() * g.scale);
+                let trace: Vec<_> =
+                    g.f.vertices
+                        .iter()
+                        .filter(|v| {
+                            v.color == AMBER
+                                && v.y > heading.y + heading.size
+                                && v.y < reset(r).y * g.scale
+                        })
+                        .collect();
+                assert_eq!(trace.len(), 24, "four segments in the PSOM trace");
+                assert!(trace[0].y - trace[1].y > 20. * g.scale, "ignition rise");
+                assert!(trace[19].y - trace[18].y > 16. * g.scale, "tail-off");
+            }
+        }
     }
 
     #[test]
