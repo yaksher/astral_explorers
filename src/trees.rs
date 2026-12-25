@@ -235,6 +235,7 @@ mod tests {
             tint: 135,
         }]);
         let mut observer = Observer {
+            samples: Default::default(),
             terrain: &terrain,
             body: Body::Vale,
             axes: [Vec3::X, Vec3::Y, Vec3::Z * -1.],
@@ -280,6 +281,7 @@ mod tests {
             tint: 173,
         }]);
         let mut observer = Observer {
+            samples: Default::default(),
             terrain: &terrain,
             body: Body::Vale,
             axes: [Vec3::X, Vec3::Y, Vec3::Z * -1.],

@@ -3,9 +3,12 @@
 use astral_explorers::{
     flight::{Body, TerrainStyle, Vec3},
     render::Scene,
-    terrain::{MAX_HEIGHT, Terrain},
+    terrain::{MAX_HEIGHT, Surface, Terrain},
 };
-use std::collections::HashMap;
+use std::{
+    collections::HashMap,
+    hash::{BuildHasherDefault, Hash, Hasher},
+};
 #[path = "trees.rs"]
 mod trees;
 pub use trees::Tree;
@@ -32,13 +35,44 @@ const _: () = assert!(COUNT == astral_explorers::render::PATCH_VERTICES);
 
 pub use astral_explorers::render::GroundVertex as Vertex;
 
-#[derive(Clone, Copy, Eq, PartialEq, Hash)]
+#[derive(Clone, Copy, Eq, PartialEq)]
 struct Tile {
     face: u8,
     level: u8,
     x: u32,
     y: u32,
 }
+
+// Tile coordinates are internal and bounded by the cube quadtree. Mix
+// all coordinate bits rather than hashing four fields independently.
+impl Hash for Tile {
+    fn hash<H: Hasher>(&self, h: &mut H) {
+        let xy = (u64::from(self.x) << 32) | u64::from(self.y);
+        let face_level = (u64::from(self.face) << 8) | u64::from(self.level);
+        h.write_u64(xy ^ face_level.wrapping_mul(0x9e3779b97f4a7c15));
+    }
+}
+// A deterministic avalanche for these internally generated keys only.
+// HashMap still compares complete Tile values even if hashes collide.
+#[derive(Default)]
+struct TileHasher(u64);
+impl Hasher for TileHasher {
+    fn write(&mut self, bytes: &[u8]) {
+        for &b in bytes {
+            self.0 = self.0.rotate_left(7) ^ u64::from(b);
+        }
+    }
+    fn write_u64(&mut self, x: u64) {
+        self.0 = self.0.rotate_left(23) ^ x;
+    }
+    fn finish(&self) -> u64 {
+        let mut x = self.0;
+        x = (x ^ (x >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
+        x = (x ^ (x >> 27)).wrapping_mul(0x94d049bb133111eb);
+        x ^ (x >> 31)
+    }
+}
+type TileCache<V> = HashMap<Tile, V, BuildHasherDefault<TileHasher>>;
 
 impl Tile {
     fn size(self) -> f64 {
@@ -103,6 +137,85 @@ impl Point {
     }
 }
 
+const GRID_SIDE: usize = ROW + 2;
+// A cold body might generate thousands of patches. Restrict the
+// transient reuse table to a small local run; crossing this limit
+// simply starts a new run, never drops a vertex or changes LOD.
+const GRID_SCRATCH_LIMIT: usize = 256;
+type SampleGrid = [(Vec3, Surface); GRID_SIDE * GRID_SIDE];
+
+struct GridScratch<'a> {
+    terrain: &'a Terrain,
+    body: Body,
+    grids: TileCache<Box<SampleGrid>>,
+}
+impl<'a> GridScratch<'a> {
+    fn new(terrain: &'a Terrain, body: Body) -> Self {
+        Self {
+            terrain,
+            body,
+            grids: Default::default(),
+        }
+    }
+
+    fn sample(&mut self, tile: Tile, width: f64) -> SampleGrid {
+        // The ghost rings of same-face neighbors at the same level
+        // overlap by exactly three rows/columns. Dyadic coordinates,
+        // normalization and spacing are identical. No cross-level or
+        // cross-face reuse, and the table lives for one body/view only.
+        let left = tile
+            .x
+            .checked_sub(1)
+            .and_then(|x| self.grids.get(&Tile { x, ..tile }));
+        let right = self.grids.get(&Tile {
+            x: tile.x + 1,
+            ..tile
+        });
+        let below = tile
+            .y
+            .checked_sub(1)
+            .and_then(|y| self.grids.get(&Tile { y, ..tile }));
+        let above = self.grids.get(&Tile {
+            y: tile.y + 1,
+            ..tile
+        });
+        let grid = std::array::from_fn(|i| {
+            let x = i % GRID_SIDE;
+            let y = i / GRID_SIDE;
+            if x <= 2
+                && let Some(g) = left
+            {
+                return g[y * GRID_SIDE + x + N];
+            }
+            if x >= N
+                && let Some(g) = right
+            {
+                return g[y * GRID_SIDE + x - N];
+            }
+            if y <= 2
+                && let Some(g) = below
+            {
+                return g[(y + N) * GRID_SIDE + x];
+            }
+            if y >= N
+                && let Some(g) = above
+            {
+                return g[(y - N) * GRID_SIDE + x];
+            }
+            let unit = tile
+                .cube((x as f64 - 1.) / N as f64, (y as f64 - 1.) / N as f64)
+                .normalized();
+            let s = self.terrain.mesh_sample(self.body, unit, width / N as f64);
+            (unit * (self.body.radius() + s.height), s)
+        });
+        if self.grids.len() >= GRID_SCRATCH_LIMIT {
+            self.grids.clear();
+        }
+        self.grids.insert(tile, Box::new(grid));
+        grid
+    }
+}
+
 struct Patch {
     used: u64,
     // Streamed map traversal uses the split bit and four visible-child
@@ -117,16 +230,9 @@ struct Patch {
 }
 
 impl Patch {
-    fn generate(terrain: &Terrain, body: Body, tile: Tile, width: f64) -> Self {
-        // A one-sample border gives adjacent tiles matching central differences.
-        const SIDE: usize = ROW + 2;
-        let grid: [_; SIDE * SIDE] = std::array::from_fn(|i| {
-            let x = (i % SIDE) as f64 - 1.;
-            let y = (i / SIDE) as f64 - 1.;
-            let unit = tile.cube(x / N as f64, y / N as f64).normalized();
-            let s = terrain.mesh_sample(body, unit, width / N as f64);
-            (unit * (body.radius() + s.height), s)
-        });
+    fn generate(body: Body, tile: Tile, width: f64, samples: &mut GridScratch<'_>) -> Self {
+        const SIDE: usize = GRID_SIDE;
+        let grid = samples.sample(tile, width);
         let points = Box::new(std::array::from_fn(|i| {
             let k = (i / ROW + 1) * SIDE + i % ROW + 1;
             let (pos, s) = grid[k];
@@ -166,7 +272,7 @@ pub struct Instances {
 pub struct Landscape {
     pub trees: Instances,
     pub vertices: Vec<Vertex>,
-    cache: [HashMap<Tile, Patch>; BODIES],
+    cache: [TileCache<Patch>; BODIES],
     terrain: Terrain,
     frame: u64,
     map: MapStream,
@@ -299,6 +405,7 @@ impl View {
 }
 
 struct Observer<'a> {
+    samples: std::cell::RefCell<Option<Box<GridScratch<'a>>>>,
     terrain: &'a Terrain,
     body: Body,
     axes: [Vec3; 3],
@@ -314,7 +421,7 @@ struct Observer<'a> {
 
 // Retain a bounded second historical generation for moderate flight
 // working sets; never cap the current view or change map streaming.
-fn trim_history<V>(cache: &mut HashMap<Tile, V>, frame: u64, map: bool, used: impl Fn(&V) -> u64) {
+fn trim_history<V>(cache: &mut TileCache<V>, frame: u64, map: bool, used: impl Fn(&V) -> u64) {
     if cache.len() > 1200 {
         let keep = if map {
             8
@@ -432,6 +539,7 @@ impl Landscape {
         let inner = if body.has_ocean() { r } else { r - MAX_HEIGHT };
         let tangent = |radius: f64| (radius * radius - inner * inner).max(0.).sqrt();
         let observer = Observer {
+            samples: Default::default(),
             terrain,
             body,
             axes: view.axes.map(spin),
@@ -478,6 +586,14 @@ impl Landscape {
 }
 
 impl Observer<'_> {
+    #[inline(never)]
+    fn generate(&self, tile: Tile, width: f64) -> Patch {
+        let mut samples = self.samples.borrow_mut();
+        let scratch =
+            samples.get_or_insert_with(|| Box::new(GridScratch::new(self.terrain, self.body)));
+        Patch::generate(self.body, tile, width, scratch)
+    }
+
     fn lod(&self, n: Vec3) -> f64 {
         // Angular span is proportional to interval / eye distance. Use
         // the same reference surface at every level, even at a face seam.
@@ -526,14 +642,6 @@ impl Observer<'_> {
             })
     }
 
-    fn visible_tile(&self, cache: &HashMap<Tile, Patch>, tile: Tile) -> bool {
-        // The parent samples its children's centres. Allow for relief,
-        // curvature and edge vertices moving during the LOD transition.
-        if tile.level == 0 {
-            return true;
-        }
-        self.visible_child(&cache[&tile.parent()].points, tile)
-    }
     fn visible_child(&self, points: &[Point; COUNT], tile: Tile) -> bool {
         let mid = points[tile.offset() + (ROW + 1) * (N / 4)].pos;
         self.visible(mid - self.eye, 1.1 * self.body.radius() * tile.size())
@@ -548,7 +656,7 @@ impl Observer<'_> {
     // break the shared-edge morph when just one neighbour misses the cache.
     fn prepare_map(
         &self,
-        cache: &mut HashMap<Tile, Patch>,
+        cache: &mut TileCache<Patch>,
         frame: u64,
         roots: &[Tile],
         stream: &mut MapStream,
@@ -567,12 +675,7 @@ impl Observer<'_> {
                             return tile.level - 1;
                         }
                         *remaining = remaining.saturating_sub(1);
-                        e.insert(Patch::generate(
-                            self.terrain,
-                            self.body,
-                            tile,
-                            self.body.radius() * tile.size(),
-                        ))
+                        e.insert(self.generate(tile, self.body.radius() * tile.size()))
                     }
                 };
                 patch.used = frame;
@@ -596,16 +699,13 @@ impl Observer<'_> {
 
     fn visit<const PREPARED: bool>(
         &self,
-        cache: &mut HashMap<Tile, Patch>,
+        cache: &mut TileCache<Patch>,
         frame: u64,
         tile: Tile,
         max_level: u8,
         out: &mut Vec<Vertex>,
         mut trees: Option<&mut Instances>,
     ) {
-        if !PREPARED && !self.visible_tile(cache, tile) {
-            return;
-        }
         let size = tile.size();
         let width = self.body.radius() * size;
         let patch = if PREPARED {
@@ -617,7 +717,7 @@ impl Observer<'_> {
         } else {
             cache
                 .entry(tile)
-                .or_insert_with(|| Patch::generate(self.terrain, self.body, tile, width))
+                .or_insert_with(|| self.generate(tile, width))
         };
         patch.used = frame;
         // One permanent scatter grid per 293 m patch, independent of the
@@ -641,9 +741,20 @@ impl Observer<'_> {
                 self.splits(tile, patch.center)
             }
         {
-            let mask = patch.prepared;
-            for (i, child) in tile.children().into_iter().enumerate() {
-                if !PREPARED || mask & (1 << i) != 0 {
+            let children = tile.children();
+            let mask = if PREPARED {
+                patch.prepared
+            } else {
+                children.iter().enumerate().fold(0u8, |mask, (i, &child)| {
+                    if self.visible_child(&patch.points, child) {
+                        mask | (1 << i)
+                    } else {
+                        mask
+                    }
+                })
+            };
+            for (i, child) in children.into_iter().enumerate() {
+                if mask & (1 << i) != 0 {
                     self.visit::<PREPARED>(
                         cache,
                         frame,
@@ -1044,9 +1155,81 @@ mod tests {
     }
 
     #[test]
+    fn t08_same_level_ghost_samples_match_direct_terrain() {
+        fn assert_direct(terrain: &Terrain, body: Body, tile: Tile, grid: &SampleGrid) {
+            let width = body.radius() * tile.size();
+            for (i, &(pos, surface)) in grid.iter().enumerate() {
+                let x = (i % GRID_SIDE) as f64 - 1.;
+                let y = (i / GRID_SIDE) as f64 - 1.;
+                let unit = tile.cube(x / N as f64, y / N as f64).normalized();
+                let expected = terrain.mesh_sample(body, unit, width / N as f64);
+                let p = unit * (body.radius() + expected.height);
+                assert_eq!(
+                    [pos.x, pos.y, pos.z].map(f64::to_bits),
+                    [p.x, p.y, p.z].map(f64::to_bits)
+                );
+                assert_eq!(
+                    [surface.height, surface.material, surface.biome].map(f64::to_bits),
+                    [expected.height, expected.material, expected.biome].map(f64::to_bits)
+                );
+            }
+        }
+        let body = Body::Lune;
+        let base = Terrain::default();
+        let tile = Tile {
+            face: 2,
+            level: 11,
+            x: 1024,
+            y: 1024,
+        };
+        let mut edited = base.clone();
+        edited
+            .excavate(body, tile.cube(0.5, 0.5), 16., 0.5)
+            .unwrap();
+        for terrain in [&base, &edited, &base] {
+            let mut scratch = GridScratch::new(terrain, body);
+            for face in 0..6 {
+                let t = Tile { face, ..tile };
+                let width = body.radius() * t.size();
+                for n in [
+                    Tile { x: t.x - 1, ..t },
+                    Tile { x: t.x + 1, ..t },
+                    Tile { y: t.y - 1, ..t },
+                    Tile { y: t.y + 1, ..t },
+                    t,
+                ] {
+                    let grid = scratch.sample(n, width);
+                    assert_direct(terrain, body, n, &grid);
+                }
+                let finer = t.children()[0];
+                let grid = scratch.sample(finer, body.radius() * finer.size());
+                assert_direct(terrain, body, finer, &grid);
+            }
+        }
+
+        // Drive the transient cache across its precise bound. The
+        // overflow view retains only the new run and is still exact.
+        let mut scratch = GridScratch::new(&base, body);
+        let mut last = tile;
+        for x in 0..=GRID_SCRATCH_LIMIT {
+            last = Tile {
+                x: x as u32,
+                ..tile
+            };
+            let grid = scratch.sample(last, body.radius() * last.size());
+            if x == GRID_SCRATCH_LIMIT {
+                assert_direct(&base, body, last, &grid);
+            }
+            assert!(scratch.grids.len() <= GRID_SCRATCH_LIMIT);
+        }
+        assert_eq!(scratch.grids.len(), 1);
+        assert!(scratch.grids.contains_key(&last));
+    }
+
+    #[test]
     fn t08_history_budget_discards_extra_generation() {
         for size in [FLIGHT_HISTORY_LIMIT, FLIGHT_HISTORY_LIMIT + 1] {
-            let mut ages: HashMap<_, _> = (0..size)
+            let mut ages: TileCache<_> = (0..size)
                 .map(|i| {
                     (
                         Tile {
