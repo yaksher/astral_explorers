@@ -233,6 +233,7 @@ mod tests {
                     map: &map,
                     frame,
                     base: &Track::default(),
+                    coast_pick: None,
                     f: &f,
                     warping: true,
                     over_vessel: false,

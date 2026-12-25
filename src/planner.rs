@@ -298,6 +298,7 @@ impl Planner {
             map,
             frame,
             base,
+            coast_pick,
             f,
             warping,
             over_vessel,
@@ -408,9 +409,12 @@ impl Planner {
                     time: event.time,
                     distance_sq: 0.,
                 })
+            } else if burn.is_some() {
+                self.track.pick(map, g, f, 0)
             } else {
-                let path = if burn.is_some() { &self.track } else { base };
-                path.pick(map, g, f, 0)
+                coast_pick
+                    .and_then(|pick| pick.at((g.mx, g.my)))
+                    .unwrap_or_else(|| base.pick(map, g, f, 0))
             };
             if let Some(pick) = candidate.filter(|p| p.distance_sq <= 11. * 11.) {
                 let (x, y) = pick.point;
@@ -460,6 +464,7 @@ pub(super) struct Interaction<'a> {
     pub frame: Reference,
     pub f: &'a Flight,
     pub base: &'a Track,
+    pub coast_pick: Option<map_track::PreparedPick>,
     pub warping: bool,
     pub over_vessel: bool,
     pub apsis_hover: Option<(Sample, Path)>,

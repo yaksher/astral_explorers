@@ -248,7 +248,8 @@ impl StationMap {
             ship: sample,
             readout: (Path::Pilot, 0),
         };
-        self.track.plot(g, &view, &mut self.apsides, Path::Pilot);
+        self.track
+            .plot(g, &view, &mut self.apsides, Path::Pilot, None);
     }
 }
 

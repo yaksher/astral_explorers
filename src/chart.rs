@@ -321,13 +321,14 @@ impl Chart {
         let picked = self.double_click(g, area, &map, frame, f);
         let focus_body = self.body_input(g, area, &map, frame);
         let projected = self.projected_orbit();
-        let apsis_hover = self.plot(g, f, area, frame, &map, projected);
+        let (apsis_hover, coast_pick) = self.plot(g, f, area, frame, &map, projected);
         let flow = planner::Interaction {
             area,
             map: &map,
             frame,
             f,
             base: &self.coast,
+            coast_pick,
             warping,
             over_vessel: self.vessels.hit(cursor).is_some()
                 || map
@@ -415,13 +416,13 @@ impl Chart {
         frame: Reference,
         map: &map_camera::Projection,
         projected: Option<body_menu::ProjectedOrbit>,
-    ) -> Option<(Sample, Path)> {
+    ) -> (Option<(Sample, Path)>, Option<map_track::PreparedPick>) {
         map.submit(g, frame, f);
         if map.overview() {
             if map.draw_overview(g, frame.center(Body::Solis)) {
                 self.focus_system();
             }
-            return None;
+            return (None, None);
         }
         let first_burn = self.planner.preview_start();
         let here = frame.position(f.sample());
@@ -437,7 +438,7 @@ impl Chart {
             }
             self.vessels.draw(g, area, &mut self.tags);
             worlds.markers(g, map, area, &mut self.tags, None, f.body);
-            return None;
+            return (None, None);
         }
         // The same body can be in different positions on the coast and planned paths.
         let encounters = || {
@@ -507,19 +508,40 @@ impl Chart {
             epoch = previous_epoch;
         }
         self.pins.clear();
-        self.coast.plot(g, &view, &mut self.pins, Path::Pilot);
+        // A plain hover can share the coast's exact subdivisions. With
+        // right clicks, active planned paths, or masked cursors the normal
+        // picker still runs at its original point in the input flow.
+        let cursor = (g.mx, g.my);
+        let prepare = first_burn.is_none()
+            && !self.planner.active()
+            && !self.camera.dragging()
+            && self.body_menu.is_none()
+            && !g.i.right_pressed
+            && !g.i.right_down
+            && g.over(area)
+            && f.status == Status::Flying
+            && !f.grounded()
+            && self.vessels.hit(cursor).is_none()
+            && ship.is_none_or(|p| distance_sq(p, cursor) > 144.);
+        let coast_pick = self.coast.plot(
+            g,
+            &view,
+            &mut self.pins,
+            Path::Pilot,
+            prepare.then_some(cursor),
+        );
         if let Some(target) = f.target() {
             let target_view = map_track::View {
                 ship: target.sample(),
                 ..view
             };
             self.partner
-                .plot(g, &target_view, &mut self.pins, Path::Target);
+                .plot(g, &target_view, &mut self.pins, Path::Target, None);
         }
         if let Some(burn) = first_burn {
             self.planner
                 .track
-                .plot(g, &view, &mut self.pins, Path::Planned(burn));
+                .plot(g, &view, &mut self.pins, Path::Planned(burn), None);
         }
         let tags = &mut self.tags;
         tags.used.clear();
@@ -626,7 +648,10 @@ impl Chart {
             crossing_marker(g, p, entering, id.color(map.origin.body));
         }
         worlds.markers(g, map, area, tags, ship, f.body);
-        self.draw_details(g, f, area, map, hover, !over_node)
+        (
+            self.draw_details(g, f, area, map, hover, !over_node),
+            coast_pick,
+        )
     }
 }
 

@@ -1,0 +1,13 @@
+map-hover 877
+308 astral_explorers::landscape::Observer::visit
+245 astral_explorers::terrain::noise
+61 astral_explorers::terrain::sample
+52 astral_explorers::landscape::Landscape::draw_system
+45 <external or no symbol>
+27 floor
+25 astral_explorers::landscape::Patch::generate
+15 <std::hash::random::DefaultHasher as core::hash::Hasher>::write
+14 core::hash::BuildHasher::hash_one
+13 astral_explorers::draw::Canvas::quad
+11 astral_explorers::chart::map_camera::curve::<impl astral_explorers::chart::map_camera::Projection>::subdivide
+7 astral_explorers::chart::map_camera::curve::<impl astral_explorers::chart::map_camera::Projection>::sample

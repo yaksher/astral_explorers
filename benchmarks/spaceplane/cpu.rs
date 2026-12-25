@@ -55,12 +55,13 @@ pub(crate) fn run(case: &str) -> Result<(), &'static str> {
         "ascent" => ascent(false, &input),
         "map" => ascent(true, &input),
         "rover" => rover(),
-        "ground-view" => view_packet(false, false, &input),
-        "coast-view" => view_packet(true, false, &input),
-        "map-nav" => view_packet(true, true, &input),
+        "ground-view" => view_packet(false, false, false, &input),
+        "coast-view" => view_packet(true, false, false, &input),
+        "map-nav" => view_packet(true, true, false, &input),
+        "map-hover" => view_packet(true, true, true, &input),
         _ => {
             return Err(
-                "Expected all, bay, ascent, map, rover, ground-view, coast-view or map-nav",
+                "Expected all, bay, ascent, map, rover, ground-view, coast-view, map-nav or map-hover",
             );
         }
     }
@@ -153,7 +154,7 @@ fn ascent(map: bool, input: &Input) {
 
 // Fixed published flight snapshots isolate view/camera work from time
 // advancement. Use normal departure and key inputs; no forged positions.
-fn view_packet(orbit: bool, map: bool, input: &Input) {
+fn view_packet(orbit: bool, map: bool, hover: bool, input: &Input) {
     let mut game = Game::default();
     if orbit {
         game.editor.load_jets();
@@ -168,7 +169,9 @@ fn view_packet(orbit: bool, map: bool, input: &Input) {
         game.mission().view = crate::mission::View::Map;
     }
     game.mission().publish_replay(&run);
-    let case = if map {
+    let case = if hover {
+        "map-hover"
+    } else if map {
         "map-nav"
     } else if orbit {
         "coast-view"
@@ -188,8 +191,23 @@ fn view_packet(orbit: bool, map: bool, input: &Input) {
             }] = 1;
             input.keys[if (i / 45) % 2 == 0 { b'=' } else { b'-' } as usize] = 1;
         }
+        if hover {
+            // Sweep only the pointer (no click) through the map viewport
+            // so normal path-hover and maneuver preview run as well.
+            input.mx = 560. + (i % 200) as f32 * 1.3;
+            input.my = 270. + (i % 140) as f32 * 1.2;
+        }
         let p = rows.time(i, || black_box(host.draw(&input)));
         assert!(p.count > 0 && p.letter_count > 0 && p.patch_count > 0);
     }
     rows.print(case, "packet");
+    let bytes = host
+        .into_record(super::Surface::new(input.width as u32, input.height as u32))
+        .encode()
+        .unwrap();
+    println!(
+        "frame,{case},{},{:02x?}",
+        bytes.len(),
+        &bytes[bytes.len() - 4..]
+    );
 }

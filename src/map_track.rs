@@ -19,6 +19,80 @@ pub(super) struct Pick {
     pub distance_sq: f32,
 }
 
+/// A pick accumulated from the uncut camera-space chords during the same
+/// chart frame. None inside a returned result means no candidate;
+/// a changed cursor does not reuse it.
+#[derive(Clone, Copy)]
+pub(super) struct PreparedPick {
+    cursor: Point,
+    hit: Option<Pick>,
+}
+
+impl PreparedPick {
+    pub fn at(self, cursor: Point) -> Option<Option<Pick>> {
+        (self.cursor.0.to_bits() == cursor.0.to_bits()
+            && self.cursor.1.to_bits() == cursor.1.to_bits())
+        .then_some(self.hit)
+    }
+}
+
+struct Picker<'a> {
+    map: &'a Projection,
+    cursor: Point,
+    now: f64,
+    best: Option<Pick>,
+    limit: f32,
+}
+
+impl<'a> Picker<'a> {
+    fn new(map: &'a Projection, cursor: Point, now: f64) -> Self {
+        Self {
+            map,
+            cursor,
+            now,
+            best: None,
+            limit: f32::INFINITY,
+        }
+    }
+
+    // Interpret the exact uncut chord before limb clipping or shading.
+    // Preserve the order, strict nearest comparison and perspective time.
+    fn consider(&mut self, a: CurvePoint, b: CurvePoint) {
+        let map = self.map;
+        if a.p.z < map.near || b.p.z < map.near {
+            return;
+        }
+        let (x, y) = map.screen(a.p);
+        let (bx, by) = map.screen(b.p);
+        let (dx, dy) = (bx - x, by - y);
+        let u = (((self.cursor.0 - x) * dx + (self.cursor.1 - y) * dy)
+            / (dx * dx + dy * dy).max(1e-8))
+        .clamp(0., 1.);
+        let point = (x + u * dx, y + u * dy);
+        let d = distance_sq(point, self.cursor);
+        if d < self.limit {
+            let w = f64::from(u);
+            let fraction = w * a.p.z / (w * a.p.z + (1. - w) * b.p.z);
+            let time = a.t + fraction * (b.t - a.t);
+            if time > self.now {
+                self.limit = d;
+                self.best = Some(Pick {
+                    point,
+                    time,
+                    distance_sq: d,
+                });
+            }
+        }
+    }
+
+    fn prepared(self) -> PreparedPick {
+        PreparedPick {
+            cursor: self.cursor,
+            hit: self.best,
+        }
+    }
+}
+
 pub(super) struct Encounter {
     pub patch: usize,
     pub from: Body,
@@ -176,45 +250,31 @@ impl Track {
     pub fn pick(&self, map: &Projection, g: &Canvas, f: &Flight, min_burns: usize) -> Option<Pick> {
         let cursor = (g.mx, g.my);
         let viewport = rect(0., 0., g.w, g.h);
-        let mut best = None;
-        let mut limit = f32::INFINITY;
+        let mut picker = Picker::new(map, cursor, f.time);
         for (i, patch) in self.data.patches.iter().enumerate() {
             if patch.burns < min_burns {
                 continue;
             }
-            self.trace(map, viewport, i, f.sample(), |a, b| {
-                if a.p.z < map.near || b.p.z < map.near {
-                    return;
-                }
-                let (x, y) = map.screen(a.p);
-                let (bx, by) = map.screen(b.p);
-                let (dx, dy) = (bx - x, by - y);
-                let u = (((cursor.0 - x) * dx + (cursor.1 - y) * dy)
-                    / (dx * dx + dy * dy).max(1e-8))
-                .clamp(0., 1.);
-                let point = (x + u * dx, y + u * dy);
-                let d = distance_sq(point, cursor);
-                if d < limit {
-                    let w = f64::from(u);
-                    let fraction = w * a.p.z / (w * a.p.z + (1. - w) * b.p.z);
-                    let time = a.t + fraction * (b.t - a.t);
-                    if time > f.time {
-                        limit = d;
-                        best = Some(Pick {
-                            point,
-                            time,
-                            distance_sq: d,
-                        });
-                    }
-                }
-            });
+            self.trace(map, viewport, i, f.sample(), |a, b| picker.consider(a, b));
         }
-        best
+        picker.best
     }
 
-    pub fn plot(&self, g: &mut Canvas, view: &View, pins: &mut Vec<apsis_ui::Pair>, path: Path) {
+    pub fn plot(
+        &self,
+        g: &mut Canvas,
+        view: &View,
+        pins: &mut Vec<apsis_ui::Pair>,
+        path: Path,
+        pick_cursor: Option<Point>,
+    ) -> Option<PreparedPick> {
         let map = view.map;
         let mut phase = 0.;
+        // Only the full pilot path has the same patch range as the normal
+        // unplanned hover pick. Planned paths can omit earlier patches.
+        let mut picker = pick_cursor
+            .filter(|_| path == Path::Pilot)
+            .map(|cursor| Picker::new(map, cursor, view.ship.time));
         for (index, patch) in self.data.patches.iter().enumerate() {
             if let Path::Planned(burn) = path
                 && patch.burns < burn
@@ -233,6 +293,9 @@ impl Track {
             let span = (end - if closed { first } else { start }).max(1e-6);
             let viewport = rect(0., 0., g.w, g.h);
             self.trace(map, viewport, index, view.ship, |a, b| {
+                if let Some(picker) = &mut picker {
+                    picker.consider(a, b);
+                }
                 let progress = ((b.t - start) / span) as f32;
                 view.stroke(g, [a.p, b.p], path, color, progress, &mut phase);
             });
@@ -259,6 +322,7 @@ impl Track {
                 });
             }
         }
+        picker.map(Picker::prepared)
     }
 }
 
@@ -377,6 +441,127 @@ mod tests {
     use crate::platform::{Frame, test_input};
     use astral_explorers::{craft::Craft, flight::VALE_G};
 
+    fn fused_pick_matches_separate(
+        track: &Track,
+        map: &Projection,
+        f: &Flight,
+        input: &crate::platform::Input,
+    ) {
+        let mut separate = Frame::default();
+        let mut fused = Frame::default();
+        let mut a = Canvas::new(&mut separate, input);
+        let mut b = Canvas::new(&mut fused, input);
+        let view = View {
+            map,
+            disks: &[],
+            ship: f.sample(),
+            readout: (Path::Pilot, 0),
+        };
+        let cursor = (a.mx, a.my);
+        let mut pins = Vec::new();
+        assert!(
+            track
+                .plot(&mut a, &view, &mut pins, Path::Pilot, None)
+                .is_none()
+        );
+        let independent = track.pick(map, &a, f, 0);
+        pins.clear();
+        let result = track
+            .plot(&mut b, &view, &mut pins, Path::Pilot, Some(cursor))
+            .unwrap();
+        let bits = |p: Pick| {
+            (
+                p.point.0.to_bits(),
+                p.point.1.to_bits(),
+                p.time.to_bits(),
+                p.distance_sq.to_bits(),
+            )
+        };
+        assert_eq!(result.at(cursor).unwrap().map(bits), independent.map(bits));
+        assert!(result.at((cursor.0 + 1., cursor.1)).is_none());
+        assert_eq!(separate.vertices.len(), fused.vertices.len());
+        for (a, b) in separate.vertices.iter().zip(&fused.vertices) {
+            assert_eq!(
+                (a.x.to_bits(), a.y.to_bits(), a.color),
+                (b.x.to_bits(), b.y.to_bits(), b.color)
+            );
+        }
+    }
+
+    #[test]
+    #[ignore = "release diagnostic, compares plotting plus hover with and without the fused chord pass"]
+    fn hover_projection_work() {
+        let mut f = Flight::try_new(&Craft::default()).unwrap();
+        f.orbit_test();
+        let mut track = Track::default();
+        track.forecast(&f, &[]);
+        let reference = Reference::new(&f, Focus::Craft);
+        track.layout(reference);
+        let area = rect(210., 105., 925., 500.);
+        let mut camera = MapCamera::default();
+        let mut output = [Frame::default(), Frame::default()];
+        let mut pins = [Vec::new(), Vec::new()];
+        let bits = |p: Pick| {
+            (
+                p.point.0.to_bits(),
+                p.point.1.to_bits(),
+                p.time.to_bits(),
+                p.distance_sq.to_bits(),
+            )
+        };
+        // Same map and cursor for both sides of each pair, including
+        // varying actual perspective and resolved limb clipping.
+        for block in 0..3 {
+            for i in 0..390 {
+                camera.set_view(20. + (i % 120) as f64, 35. + (i % 40) as f64, 12.);
+                let map = camera.view(
+                    area,
+                    Focus::Craft,
+                    reference,
+                    &f,
+                    &track.points,
+                    track.data.closed,
+                );
+                let worlds = map_worlds::Worlds::new(&map, reference);
+                let view = View {
+                    map: &map,
+                    disks: worlds.disks(),
+                    ship: f.sample(),
+                    readout: (Path::Pilot, 0),
+                };
+                let mut input = test_input();
+                input.mx = 560. + (i % 200) as f32 * 1.3;
+                input.my = 270. + (i % 140) as f32 * 1.2;
+                let mut hits = [None, None];
+                for variant in if block % 2 == 0 { [0, 1] } else { [1, 0] } {
+                    output[variant].vertices.clear();
+                    pins[variant].clear();
+                    let mut g = Canvas::new(&mut output[variant], &input);
+                    let cursor = (g.mx, g.my);
+                    let start = crate::thread_clock::thread_ns();
+                    let prepared = track.plot(
+                        &mut g,
+                        &view,
+                        &mut pins[variant],
+                        Path::Pilot,
+                        (variant == 1).then_some(cursor),
+                    );
+                    hits[variant] = if variant == 1 {
+                        prepared.unwrap().at(cursor).unwrap()
+                    } else {
+                        track.pick(&map, &g, &f, 0)
+                    };
+                    let ns = crate::thread_clock::thread_ns() - start;
+                    if i >= 30 {
+                        println!("hover,{block},{variant},{},{ns}", i - 30);
+                    }
+                }
+                assert_eq!(hits[0].map(bits), hits[1].map(bits));
+                assert_eq!(output[0].vertices, output[1].vertices);
+            }
+        }
+    }
+
     #[test]
     fn planetary_and_moon_crossings_follow_the_child_in_both_frames() {
         for child in [Body::Viridian, Body::Azure] {
@@ -473,6 +658,7 @@ mod tests {
                 let mut output = Frame::default();
                 let g = Canvas::new(&mut output, &input);
                 let pick = track.pick(&map, &g, &f, 0).unwrap();
+                fused_pick_matches_separate(&track, &map, &f, &input);
                 assert!(pick.distance_sq.sqrt() < 0.08);
                 assert!(
                     (pick.time - time).abs() < 0.1,
@@ -796,6 +982,7 @@ mod tests {
                 let mut output = Frame::default();
                 let g = Canvas::new(&mut output, &input);
                 let pick = path.pick(&map, &g, &f, 0).unwrap();
+                fused_pick_matches_separate(&path, &map, &f, &input);
                 assert!(pick.distance_sq.sqrt() < 0.08);
                 assert!((pick.time - t).abs() < 0.01);
             }
