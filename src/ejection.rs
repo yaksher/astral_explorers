@@ -97,7 +97,7 @@ impl Flight {
     /// Balance a whole activation at one instant. Independent releases
     /// set the relative weights. Sum impulses per body before computing
     /// work so opposite shots cancel at their shared mounting points.
-    fn fire(&mut self, first: usize, shots: Vec<[(usize, Strike); 2]>, kinetic: f64) {
+    pub(super) fn fire(&mut self, first: usize, shots: Vec<[(usize, Strike); 2]>, kinetic: f64) {
         use crate::airframe::Loads;
         let mut loads = vec![Loads::default(); self.body_count() - first + 1];
         for (id, hit) in shots.iter().flatten() {

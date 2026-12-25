@@ -157,7 +157,29 @@ fn part(g: &mut Canvas, spec: &Spec, w: f32, h: f32) {
             }
         }
         Profile::Module { .. } => {
-            if spec.burst_energy > 0. {
+            if spec.code == Part::Cannon.spec().code {
+                shell(g, 0., 0., 0.54 * w, 0.5 * w, 0.46 * h, STEEL);
+                band(g, 0., 0., 0.6 * w, 0.11 * h, JOINT);
+                g.fill(rect(-0.5 * w, 0.42 * h, w, 0.58 * h), DARK);
+                for i in 0..6 {
+                    band(
+                        g,
+                        0.,
+                        (0.49 + 0.078 * i as f32) * h,
+                        0.73 * w,
+                        0.04 * h,
+                        if i == 0 { PAINT } else { STEEL },
+                    );
+                }
+            } else if spec.code == Part::Nova.spec().code {
+                g.fill(rect(-0.48 * w, 0., 0.96 * w, h), JOINT);
+                for t in [0.1, 0.78] {
+                    g.fill(rect(-0.5 * w, t * h, w, 0.12 * h), 0xd73924ff);
+                }
+                for t in [0.36, 0.47, 0.58] {
+                    g.fill(rect(-0.22 * w, t * h, 0.44 * w, 0.06 * h), PAINT);
+                }
+            } else if spec.burst_energy > 0. {
                 g.fill(rect(-0.5 * w, y, w, h), DARK);
                 for t in [0.2, 0.8] {
                     g.fill(

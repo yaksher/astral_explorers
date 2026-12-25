@@ -1298,6 +1298,51 @@ heat_limit = 980
 face_cd = 0.26
 side_cd = 0.43
 
+# Game-only range equipment. Magazine mass is included in dry mass.
+[[parts]]
+name = "Cannon"
+code = 446
+label = "Jolt"
+title = "Jolt test cannon"
+kind = "B / six forward shots"
+category = "utility"
+profile = { shape = "module", radial = true }
+width = 0.48
+height = 1.5
+mount_depth = 0.48
+dry = 108
+impact = 68_000
+heat_limit = 1200
+
+[[parts]]
+name = "Ballast"
+code = 447
+label = "Puck"
+title = "Calibration mass"
+kind = "Inert impact test slug"
+category = "utility"
+profile = { shape = "module" }
+width = 0.18
+height = 0.18
+dry = 4
+impact = 18_000
+heat_limit = 1500
+
+[[parts]]
+name = "Nova"
+code = 448
+label = "Nova"
+title = "Nova high-yield charge"
+kind = "Stage / bursts in 1 s"
+category = "utility"
+profile = { shape = "module", radial = true }
+height = 1.18
+width = 0.84
+mount_depth = 0.76
+dry = 240
+impact = 76_000
+burst_energy = 220_000_000
+
 # Test-only fixtures exercise additional shapes and non-ASCII save codes.
 
 # Integrated short-fin strip, servo and crush fixture.

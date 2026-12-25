@@ -24,6 +24,7 @@ enum Device {
     Closed,
     Gradual,
     Sudden,
+    Magazine { rounds: u8, ready: f64 },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -109,6 +110,7 @@ impl Site {
             Device::Open | Device::Motor(_) if sudden => Device::Sudden,
             Device::Open | Device::Motor(_) => Device::Gradual,
             Device::Charged | Device::Countdown(_) => Device::Discharging,
+            Device::Magazine { .. } => Device::Closed,
             state => state,
         };
     }
@@ -454,6 +456,10 @@ fn circuits(
 }
 
 impl ReleasedFeed {
+    pub(crate) fn dry_mass(&self, slot: usize) -> f64 {
+        self.lines[slot].site.dry
+    }
+
     pub fn incoming_leak(&mut self, slot: usize) -> &mut f64 {
         &mut self.lines[slot].site.incoming_leak
     }
@@ -605,6 +611,27 @@ impl Interval {
 }
 
 impl Routing {
+    /// Each physical mount owns its own ammunition and cycling clock.
+    pub(crate) fn magazine(&self, id: usize) -> Option<(u8, f64)> {
+        if let Device::Magazine { rounds, ready } = self.sites[id].device {
+            Some((rounds, ready))
+        } else {
+            None
+        }
+    }
+
+    pub(crate) fn cycle(&mut self, id: usize, now: f64) -> Option<f64> {
+        let (rounds, ready) = self.magazine(id)?;
+        if rounds == 0 || now < ready {
+            return None;
+        }
+        self.sites[id].device = Device::Magazine {
+            rounds: rounds - 1,
+            ready: now + 0.4,
+        };
+        Some(self.sites[id].dry - Part::Ballast.spec().dry)
+    }
+
     pub(crate) fn divide(&mut self, id: usize) {
         self.sites[id].divide(&mut self.tanks[id]);
     }
@@ -668,7 +695,12 @@ impl Routing {
                 network: networks[id],
                 rank: (config.priority, cut[index]),
                 cut: cut[index],
-                device: if s.burst_energy > 0. {
+                device: if v.part == Part::Cannon {
+                    Device::Magazine {
+                        rounds: 6,
+                        ready: 0.,
+                    }
+                } else if s.burst_energy > 0. {
                     Device::Charged
                 } else {
                     ignition.map_or(Device::Open, Device::Motor)

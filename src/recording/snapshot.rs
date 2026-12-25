@@ -8,7 +8,7 @@ use crate::{craft::catalogue_stamp, flight::astronaut::Motion, pilot::Warp};
 use bincode::Options;
 
 // Increment when the layout changes independently of the physics model.
-const TAG: &[u8; 4] = b"KSS\x09";
+const TAG: &[u8; 4] = b"KSS\x0a";
 pub const MAX_SNAPSHOT_BYTES: usize = 256 * 1024 * 1024;
 
 impl Session {
@@ -108,6 +108,34 @@ mod tests {
     #[test]
     fn docking_resume_and_command_recording_agree_through_undock() {
         dock_and_resume(Craft::docking_trainer());
+    }
+
+    #[test]
+    fn cannon_snapshot_keeps_the_shots_and_cycling_deadline() {
+        let mut c = Craft::decode("KSP7 0 AaBa").unwrap();
+        c.attach(crate::craft::Part::Cannon, 1, 90, 0, 2).unwrap();
+        let mut live = Session::recorded(c, Start::Orbit(Body::Earth)).unwrap();
+        live.command(Command::Fire);
+        live.tick();
+        assert_eq!(live.run.sim.ammunition(), Some((10, false)));
+        live.command(Command::Suspend(true));
+        let mut resumed = Session::from_snapshot(&live.snapshot().unwrap()).unwrap();
+        for s in [&mut live, &mut resumed] {
+            s.command(Command::Suspend(false));
+            s.command(Command::Fire);
+            assert_eq!(s.run.sim.debris().len(), 2);
+            for _ in 0..25 {
+                s.tick();
+            }
+            s.command(Command::Fire);
+            assert_eq!(s.run.sim.ammunition(), Some((8, false)));
+            assert_eq!(s.run.sim.debris().len(), 4);
+            s.command(Command::Suspend(true));
+        }
+        let replay = live.recording().unwrap().clone().resume().unwrap();
+        let expected = live.snapshot().unwrap();
+        assert!(resumed.snapshot().unwrap() == expected);
+        assert!(replay.snapshot().unwrap() == expected);
     }
 
     #[test]

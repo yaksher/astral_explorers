@@ -1502,6 +1502,9 @@ fn info(g: &mut Canvas, p: Part, y: f32, atm: f64) {
                 Profile::Engine { .. } if craft::EngineDesign::supports(p) => {
                     "Right-click to design engine"
                 }
+                Profile::Module { .. } if spec.code == Part::Cannon.spec().code => {
+                    "Aim forward, B fires once per mount"
+                }
                 Profile::Module { .. } if spec.burst_energy > 0. => "Stage for a 1 second delay",
                 Profile::Rail if spec.ejection_energy > 0. => "Aim the red face outwards",
                 Profile::Separator | Profile::Rail => "Right-click to set crossfeed",

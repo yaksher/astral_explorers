@@ -1,4 +1,4 @@
-# KMR v7 flight recordings
+# KMR v8 flight recordings
 
 Use `Session::recorded(craft, start)` to capture a flight from launch for
 debugging or testing. `Session::new` and `Session::from_snapshot` leave
@@ -25,9 +25,9 @@ padding. The whole file is limited to 64 MiB.
 
 | Field | Type | Content |
 |---|---|---|
-| Magic and version | 4 bytes | ASCII KMR followed by byte 7 |
+| Magic and version | 4 bytes | ASCII KMR followed by byte 8 |
 | Units | 12 bytes | ASCII `m \|kg\|s \|rad` |
-| Rate, model | 2 × u32 | 60 Hz. Model 235 for native parts only, model 236 when either vehicle uses imported hardware. Model 236 includes the higher yield strengths of imported connections. |
+| Rate, model | 2 × u32 | 60 Hz. Model 237 for native parts only, model 238 when either vehicle uses imported hardware. Model 238 includes the higher yield strengths of imported connections. |
 | Part catalogue | u32 | IEEE CRC-32 of the stock manifest bytes loaded at launch, XOR with the CRC-32 of the local manifest when either vehicle uses imported hardware |
 | Ticks | u32 | Number of running control ticks, at most 5,184,000 |
 | Pilot, target | 2 blobs | UTF-8 craft designs (KSP7 radial, KSP8 with mirror groups, KSP9 with struts, KSP10 with configurable wings, KSP11 with gimbal limits, KSP12 with custom engines, KSP14 with adjustable tanks, adapters and boosters), each at most 512 KiB. Empty target for solo flight |
@@ -73,6 +73,7 @@ velocity changes use the same inertial axes as the simulation.
 | 32 | Cull debris | u32 count to keep, oldest-first flag |
 | 33 | Reduce manual physics warp due to load | u8 index from 0 to 3 on the physics ladder |
 | 35 | Docking port | u8 intent, 0 close, 1 arm, 2 release. Capture is a simulation event. |
+| 36 | Fire | One forward shot per ready test cannon |
 | 34 | Camera-relative suit input | Vector of resolved hatch-local axes with squared length at most 3, plus rounding tolerance |
 
 With every ship clamped, an explicit time selection (tag 6) advances the

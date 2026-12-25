@@ -156,11 +156,15 @@ For a closed contact group, record signed available dissipation as kinetic energ
 - A spent, intact or ineligible tank cannot release inventory. A triggered game explosive or eligible damaged tank consumes a finite authored resource once. Use separate, bounded effects for atmospheric pressure, expanding gas or ejecta and stress through connected solids. Ambient pressure vanishes in vacuum. Physical shielding and severed paths change the recipients. Visual effects have no authority.
 - Queue secondary events with parent IDs, delivery time and remaining credit. Deduplicate recipients and stop cycles. Keep substantial fragments tracked. Aggregate or discard cosmetic particles first. If authoritative backlog reaches its budget, slow the simulation and resume in order. Defer plasma.
 
+### Test cannons
+
+[Jolt](../src/cannon.rs) is a fictional forward-firing test fixture. The magazine and cycling deadline belong to each physical mount. At an accepted firing command the simulation transfers the mass of one calibration puck to a separate free body, preserving the barycenter, angular momentum and linear momentum of the assembly. All ready mounts share the [ejection work solver](../src/ejection.rs) for that instant. The pucks then use ordinary continuous hull and terrain encounters. The mount orientation sets aim. Magazine depletion and damage follow the mounting part through separation. Docked vehicles and clamped vehicles inhibit the command.
+
 ### Staged burst charges
 
 [Pyre](../src/combustion.rs) stores one release per physical mount in the [resource inventory](../src/craft/routing.rs). Staging assigns an absolute deadline to each selected copy before any cuts. A countdown limits the common advance to its deadline. Only a failed casing counts as a new open source, so a collision can still interrupt the advance early. Service simultaneous releases in body and member order after all bodies reach the accepted epoch. Close the source before distributing the pulse to prevent cycles.
 
-The 2.2 MJ stock release uses the same [heat, structure and impulse budgets](../src/blast.rs) as a sudden tank failure. The visual cue uses equivalent game fuel mass. The part keeps its dry mass and neither stores nor draws propellant.
+Pyre and the larger Nova game charge use the same [heat, structure and impulse budgets](../src/blast.rs) as a sudden tank failure. Nova uses a wider reach for both ejecta and air pressure. These are fictional game ratings. The visual cue uses equivalent game fuel mass. The part keeps its dry mass and neither stores nor draws propellant.
 
 ### Shelter from tank failures and charges
 

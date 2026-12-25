@@ -2187,8 +2187,62 @@ fn generate(
                     IRON,
                 );
             }
+            Profile::Module { .. } if part == Part::Cannon => {
+                // Local +Y fires forward, independent of the radial station.
+                b.block(0., 0.65 * h, -0.11, [0.37, 0.68 * h, 0.26], STEEL);
+                b.block(0., 0.71 * h, 0., [2. * r, 0.58 * h, 0.43], INK);
+                for i in 0..6 {
+                    b.block(
+                        0.,
+                        (0.5 + 0.078 * i as f32) * h,
+                        0.223,
+                        [0.33, 0.044, 0.034],
+                        if i == 0 { GOLD } else { IRON },
+                    );
+                }
+                b.lathe(&[
+                    (0.16, 0., BLACK),
+                    (0., 0.076, BLACK),
+                    (0., 0.13, STEEL),
+                    (0.14, 0.13, IRON),
+                    (0.14, 0.108, STEEL),
+                    (0.46, 0.108, STEEL),
+                    (0.47, 0.153, INK),
+                    (0.55, 0.153, GOLD),
+                    (0.55, 0.172, IRON),
+                    (0.68, 0.172, STEEL),
+                ]);
+            }
+            Profile::Module { .. } if part == Part::Ballast => {
+                b.lathe(&[
+                    (0., 0., IRON),
+                    (0., 0.8 * r, STEEL),
+                    (0.14 * h, r, STEEL),
+                    (0.39 * h, r, GOLD),
+                    (0.61 * h, r, INK),
+                    (0.86 * h, r, STEEL),
+                    (h, 0.8 * r, IRON),
+                    (h, 0., BLACK),
+                ]);
+            }
             Profile::Module { radial } => {
-                if spec.burst_energy > 0. {
+                if instance.part == Part::Nova {
+                    let d = spec.mount_depth;
+                    b.block(0., 0.5 * h, -0.1 * d, [1.9 * r, h, 0.8 * d], INK);
+                    b.block(0., 0.5 * h, 0.325 * d, [1.65 * r, 0.8 * h, 0.12 * d], IRON);
+                    for i in [-1., 1.] {
+                        b.block(
+                            0.,
+                            (0.5 + 0.34 * i) * h,
+                            0.,
+                            [2. * r, 0.12 * h, d],
+                            0xd73924ff,
+                        );
+                    }
+                    for t in [0.39, 0.5, 0.61] {
+                        b.block(0., t * h, 0.43 * d, [0.9 * r, 0.056 * h, 0.14 * d], GOLD);
+                    }
+                } else if spec.burst_energy > 0. {
                     let d = spec.mount_depth;
                     // Raised orange bars flank the white timer mark.
                     b.block(0., 0.5 * h, -0.08 * d, [2. * r, h, 0.84 * d], INK);

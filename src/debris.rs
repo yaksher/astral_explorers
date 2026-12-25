@@ -2,6 +2,8 @@
 //! Integrate independently between encounters, with the same accepted
 //! boundaries as the piloted craft whenever a contact may interrupt flight.
 use super::{contact::Hull, ground::Parked, *};
+#[path = "cannon.rs"]
+mod cannon;
 #[path = "ejection.rs"]
 mod ejection;
 #[path = "debris_leak.rs"]
@@ -210,6 +212,11 @@ impl Debris {
             v.exposed = columns.insert(v.column);
         }
         let mut airframe = Airframe::fragment(&instances);
+        // Fragment geometry comes from the immutable design. Keep the
+        // actual mass of discharged magazines and unoccupied cabins.
+        for slot in 0..count {
+            airframe.set_dry_mass(0, slot, feed.dry_mass(slot));
+        }
         let mut hull = Hull::new(&instances);
         let crush = p.crush.fragment(p.hull, mask, shared);
         let frame = (count > 1).then(|| {

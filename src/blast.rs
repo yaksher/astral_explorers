@@ -322,13 +322,16 @@ impl Flight {
             batch.neighborhood = Some(Neighborhood::new(self));
         }
         batch.seen = true;
-        let (_, center) = source.hull.release_site(slot);
+        let (part, center) = source.hull.release_site(slot);
         let arm = source.basis.world(center - source.props.center);
         let velocity = source.vel + source.spin.cross(arm);
         let primary = source.body;
         let local = source.pos + arm - primary.position(self.time);
         let density = air_density(primary, local.len() - primary.radius()) / 1.225;
-        let reach = if density > 0. { PRESSURE } else { EJECTA };
+        // Larger dedicated game charges cover a wider region. Keep the
+        // same distance law, visibility, and one finite energy budget.
+        let extent = (part.spec().burst_energy / 2_200_000.).cbrt().clamp(1., 6.);
+        let reach = extent * if density > 0. { PRESSURE } else { EJECTA };
 
         // Game tuning per kg of lost inventory, in J and N·s. Reserve a
         // quarter for bulk and spin, half for internal motion and a
@@ -435,12 +438,16 @@ impl Flight {
             let falloff = |limit: f64| (1. - (target.range / limit).powi(2)).max(0.).powi(2);
             // Ejecta need line of sight. Only a little of the atmospheric
             // disturbance wraps around an intervening piece.
-            let direct = if blocked { 0. } else { 0.35 * falloff(EJECTA) };
-            let air = density * 0.65 * falloff(PRESSURE) * if blocked { 0.08 } else { 1. };
+            let direct = if blocked {
+                0.
+            } else {
+                0.35 * falloff(EJECTA * extent)
+            };
+            let air = density * 0.65 * falloff(PRESSURE * extent) * if blocked { 0.08 } else { 1. };
             // The wear display rounds every positive loss up to at least
             // one percent, which also opens a leak. Drop negligible exposure
             // before scaling by the dose, so a longer timestep gains nothing.
-            target.share = (target.share * (direct + air) - 0.0001).max(0.);
+            target.share = (target.share * (direct + air) - 0.0001 / (extent * extent)).max(0.);
             total += target.share;
         }
         if total <= 0. {

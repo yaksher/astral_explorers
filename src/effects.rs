@@ -226,6 +226,10 @@ impl Effects {
                 path.add(&mut mix.fracture, level(part.spec().dry, 200.))
             }
             Cue::Fracture if fresh => path.add(&mut mix.fracture, 0.42),
+            Cue::Shot { .. } if fresh => {
+                path.add(&mut mix.explosion, 0.42);
+                path.add(&mut mix.clang, 0.56);
+            }
             Cue::Explosion { kg, .. } if fresh => path.add(&mut mix.explosion, level(kg, 280.)),
             _ => {}
         }
@@ -337,6 +341,10 @@ impl Effects {
             }
             Cue::Fracture => (Effect::FRAGMENTS, e.radius),
             Cue::Failure { .. } => (Effect::FRAGMENTS, e.radius),
+            Cue::Shot { axis } => {
+                travel = local(axis);
+                (Effect::EXPLOSION, e.radius)
+            }
             Cue::Explosion { kg, .. } => {
                 let fuel = kg.cbrt() as f32;
                 (

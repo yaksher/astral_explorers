@@ -108,7 +108,9 @@ and reserves the upper half of the reversed depth range for its geometry.
 
 Up to 64 [effects](../../native/effects.metal) use the hull's east, up and
 south axes. Explosions (kind 0) and fragment bursts (1) carry part radius
-in metres. Sparks (2) carry scrape intensity, a surface normal and the
+in metres. An explosion with a unit direction is a short muzzle flash
+along the mounted axis. Ordinary explosions use zero direction.
+Sparks (2) carry scrape intensity, a surface normal and the
 direction of travel. A sustained fire (3) emits five puffs around the
 tank center for up to 0.6 s. A leak (4) emits a jet and seven puffs
 along the puncture normal for up to 0.45 s. Both use tank radius in

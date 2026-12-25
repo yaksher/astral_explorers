@@ -198,17 +198,7 @@ impl Flight {
         let pod = self.display_group().instances[self.pilot_slot().unwrap()];
         let kg = Part::suit().spec().dry;
         let dry = pod.part.spec().dry - if seated { 0. } else { kg };
-        self.structure.set_dry_mass(id, dry);
-        self.layout.routing.set_dry_mass(id, dry);
-        for (row, stage) in self.stages.iter_mut().enumerate() {
-            let hull = &self.ground.hulls[row];
-            if let Some(slot) =
-                (0..self.layout.groups[row].instances.len()).find(|&s| hull.id(s) == id)
-            {
-                self.airframe.set_dry_mass(row, slot, dry);
-                self.layout.routing.update(row, stage);
-            }
-        }
+        self.update_dry_mass(id, dry);
         if self.status == Status::Pad {
             let delta = if seated { kg } else { -kg };
             let [x, y, z] = pod.center();
@@ -223,6 +213,20 @@ impl Flight {
             // though the centre of mass moved relative to the landing gear.
             let shift = self.airframe.properties(&self.stages).center - old_center;
             self.ground.shift_anchor(shift);
+        }
+    }
+
+    pub(super) fn update_dry_mass(&mut self, id: usize, dry: f64) {
+        self.structure.set_dry_mass(id, dry);
+        self.layout.routing.set_dry_mass(id, dry);
+        for (row, stage) in self.stages.iter_mut().enumerate() {
+            let hull = &self.ground.hulls[row];
+            if let Some(slot) =
+                (0..self.layout.groups[row].instances.len()).find(|&s| hull.id(s) == id)
+            {
+                self.airframe.set_dry_mass(row, slot, dry);
+                self.layout.routing.update(row, stage);
+            }
         }
         self.coast = None;
         self.manifold.clear();

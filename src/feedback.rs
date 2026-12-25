@@ -26,6 +26,9 @@ pub enum Cue {
         other: Option<Part>,
     },
     Fracture,
+    Shot {
+        axis: Vec3,
+    },
     Leak {
         part: Part,
         direction: Vec3,
@@ -54,6 +57,7 @@ impl Cue {
             Self::Leak { .. } => 0.45,
             Self::Slide { .. } => 0.32,
             Self::Impact { .. } => 0.25,
+            Self::Shot { .. } => 0.22,
         }
     }
 }

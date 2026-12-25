@@ -117,7 +117,24 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
     float width, radius;
     float4 tint;
     float2 variation=b.xy;
-    if(e.kind==DustKick || (e.kind==HullStrike && i<5)){
+    if(fire && dot(float3(e.direction),float3(e.direction))>.5f){
+        // Test-cannon discharge. The encoded direction is the mounted
+        // barrel axis at the shot, independent of subsequent ship motion.
+        float3 bore=e.direction;
+        float u=t/.22f;
+        float3 plume=bore*(.4f+4.f*u)+ray*(.12f+.8f*u);
+        center+=r*plume*(1.f+b.z);
+        if(i<4){
+            shape=Flash;
+            width=radius=r*(1.1f+2.f*u);
+            tint=float4(1.f,.81f,.41f,1.f)*(1.f-smoothstep(.01f,.095f,t))*.58f;
+        }else{
+            shape=Puff;
+            width=radius=r*(.36f+1.37f*u)*(.6f+b.z);
+            float heat=1.f-smoothstep(.015f,.12f,t);
+            tint=float4(heat,.32f*sqrt(e.air)*(1.f-u),b.z,t);
+        }
+    }else if(e.kind==DustKick || (e.kind==HullStrike && i<5)){
         // A short fan of fine ejecta at the actual contact, with the
         // surface velocity already carried by the source.
         shape=Powder;

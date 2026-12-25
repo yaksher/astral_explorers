@@ -260,6 +260,10 @@ fn docking_panel(width: f32) -> Rect {
     rect(width * 0.5 + 172., 84., 179., 62.)
 }
 
+fn cannon_panel(width: f32, port: bool) -> Rect {
+    rect(width * 0.5 + 172., if port { 150. } else { 84. }, 179., 45.)
+}
+
 pub(crate) fn maneuver_panel(width: f32, height: f32) -> Rect {
     rect(width * 0.5 + 191., height - 201., 188., 159.)
 }
@@ -275,6 +279,8 @@ impl Mission {
         self.network.is_some() && (g.over(Self::lan_panel(g)) || g.over(rect(0., 0., 260., 82.)))
             || g.over(gear_panel(g.w))
             || self.run.sim.dock_telemetry().is_some() && g.over(docking_panel(g.w))
+            || self.run.sim.ammunition().is_some()
+                && g.over(cannon_panel(g.w, self.run.sim.dock_telemetry().is_some()))
             || g.over(rect(center - 237., g.h - 253., 395., 253.))
             || self.chart.selected_node().is_some()
                 && (g.over(maneuver_panel(g.w, g.h))
@@ -1021,6 +1027,30 @@ impl Mission {
             );
             if enabled && (push || g.hit(b'H')) && !info.releasing {
                 self.command(Command::Dock(action));
+            }
+        }
+        if let Some((rounds, ready)) = self.run.sim.ammunition() {
+            let r = cannon_panel(g.w, self.run.sim.dock_telemetry().is_some());
+            panel(g, r);
+            let caption = if ready {
+                "FIRE  B"
+            } else if rounds == 0 {
+                "EMPTY"
+            } else {
+                "HOLD"
+            };
+            let fire = key(g, rect(r.x + 8., r.y + 7., 78., 31.), caption, ready);
+            g.center(r.x + 128., r.y + 7., 10., SILVER, BOLD, "ROUNDS");
+            g.center(
+                r.x + 128.,
+                r.y + 19.,
+                14.,
+                if rounds > 0 { MINT } else { AMBER },
+                MONO,
+                format_args!("{rounds}"),
+            );
+            if enabled && ready && (fire || g.hit(b'B')) {
+                self.command(Command::Fire);
             }
         }
         if enabled && toggle {

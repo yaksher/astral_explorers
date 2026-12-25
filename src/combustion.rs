@@ -252,6 +252,42 @@ mod tests {
     }
 
     #[test]
+    fn nova_charge_extends_the_visible_release_without_spending_twice() {
+        for part in [Part::from_code(b'X'.into()).unwrap(), Part::Nova] {
+            let mut c = Craft::decode("KSP7 0 AaBa").unwrap();
+            let mut dry = c.config(1).unwrap();
+            dry.fuel = 0;
+            dry.oxidizer = 0;
+            c.set_config(1, dry).unwrap();
+            c.attach(part, 1, 90, 0, 1).unwrap();
+            let mut f = Flight::try_new(&c).unwrap();
+            f.orbit_test();
+            let mut target = Debris::unfired(
+                &Flight::try_new(&Craft::decode("KSP7 0 Ba").unwrap()).unwrap(),
+                f.attitude.basis,
+            );
+            let v = f.collider(0);
+            let arm = v.basis.world(v.hull.member(2).1 - v.props.center);
+            target.pos = f.pos
+                + arm
+                + v.basis
+                    .world(v.hull.member_right(2).cross(v.hull.member_axis(2)))
+                    * 12.;
+            target.vel = f.vel;
+            f.debris.push(target);
+            assert!(f.stage());
+            f.step_to(1.0001);
+            assert_eq!(bursts(&f).count(), 1);
+            let budget = f.encounters.release;
+            assert_eq!(budget.released, part.spec().burst_energy);
+            assert!(budget.sink() >= -1e-6);
+            assert_eq!(f.debris[0].impact_damage()[0] > 0, part == Part::Nova);
+            f.step_to(1.01);
+            assert_eq!(bursts(&f).count(), 1);
+        }
+    }
+
+    #[test]
     fn t06_charge_spends_each_copy_once_at_its_exact_deadline() {
         let mut f = Flight::try_new(&charge(false, 2)).unwrap();
         f.orbit_test();

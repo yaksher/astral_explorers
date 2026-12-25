@@ -456,8 +456,9 @@ fn all_commands_have_bounded_unambiguous_records() {
         ReducePhysics(2),
         SuitSticks(Vec3::new(0.6, -0.2, 0.8)),
         Dock(crate::flight::DockState::Armed),
+        Fire,
     ];
-    for (tag, cmd) in (0..=26).chain([33, 34, 35]).zip(&commands) {
+    for (tag, cmd) in (0..=26).chain([33, 34, 35, 36]).zip(&commands) {
         let mut raw = Vec::new();
         command::encode(&mut raw, cmd).unwrap();
         assert_eq!(raw[0], tag);
@@ -475,6 +476,7 @@ fn all_commands_have_bounded_unambiguous_records() {
     assert!(write_input(&mut Vec::new(), &ReducePhysics(1)).is_err());
     assert!(read_input(&[33, 1]).is_err());
     assert!(read_input(&[35, 3]).is_err());
+    assert!(matches!(read_input(&[36]), Ok(Command::Fire)));
     for intent in [
         crate::flight::DockState::Closed,
         crate::flight::DockState::Armed,

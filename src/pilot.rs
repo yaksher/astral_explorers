@@ -108,6 +108,7 @@ pub enum Command {
     Grip,
     /// Explicit intent makes retries harmless across a change of topology.
     Dock(crate::flight::DockState),
+    Fire,
     Stage,
     CancelWarp,
     ResumeNode,
@@ -526,6 +527,11 @@ impl Run {
                 self.sim.dock_command(action);
             }
             _ if self.sim.dock_passenger() => return,
+            Fire => {
+                if self.sim.fire_cannons() {
+                    self.end_warp(WarpStop::Pilot);
+                }
+            }
             Stage => {
                 self.space();
                 self.computer.finish_step(&mut self.sim);

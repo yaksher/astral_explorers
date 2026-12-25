@@ -1080,6 +1080,10 @@ impl Hull {
         ))
     }
 
+    pub fn member_axis(&self, slot: usize) -> Vec3 {
+        self.pose(slot).direction(self.shape.frames[slot].axis)
+    }
+
     pub fn member_right(&self, slot: usize) -> Vec3 {
         self.pose(slot).direction(self.shape.frames[slot].right)
     }
