@@ -162,7 +162,7 @@ impl AssemblyCache {
         out.vertices.clear();
         out.indices.clear();
         self.next.clear();
-        generate(out, instances, deployed, None, (&[], &[]), None, Some(self));
+        generate(out, instances, deployed, (&[], &[]), None, Some(self));
         // A large previous scene can leave oversized buffers even after
         // returning to a small assembly. Recover once it fits comfortably.
         if Self::size(out) > LIMIT

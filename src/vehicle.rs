@@ -38,7 +38,7 @@ const HULL: u32 = 0xebece6ff;
 const STRUT: u32 = 1 << 22;
 const SOLE: u32 = 1 << 23;
 const ENGINE_FIN: u32 = 1 << 27;
-// Bits 0..20 select a secondary pose for a rotor or a bell and its exhaust.
+// Bits 0..20 select a secondary pose for a rotor or bell.
 pub const GIMBAL: u32 = 1 << 21;
 pub const MOVING_FITTINGS: u32 = STRUT | ENGINE_FIN | GIMBAL;
 const PANEL: u32 = 0xcbd1d2ff;
@@ -404,7 +404,7 @@ impl Builder<'_> {
     }
 
     // Depth, radius, starting angle, span and paint at each end. Shared
-    // by revolved surfaces, curved markings and vertex-coloured exhaust.
+    // by revolved surfaces and curved markings.
     fn strip(&mut self, top: (f32, f32, f32, f32, u32), bottom: (f32, f32, f32, f32, u32), n: u32) {
         let (d, r, a, w, c) = top;
         let (e, t, b, v, h) = bottom;
@@ -2083,30 +2083,8 @@ impl Builder<'_> {
     }
 
     /// Xenon storage and controller drum above a shallow, screened grid.
-    /// The exhaust is a diffuse ion beam with no combustion cone.
-    fn ion_grid(&mut self, r: f32, shoulder: f32, exit: f32, h: f32, plume: bool) {
+    fn ion_grid(&mut self, r: f32, shoulder: f32, exit: f32, h: f32) {
         self.sides = 32;
-        if plume {
-            self.origin = [0., -h, 0.];
-            for (a, b, length, bright, fade) in [
-                (0.68, 0.91, 6., 0xd5faffff, 0x66d4ff74),
-                (0.88, 1.19, 9., 0x69cbffbf, 0x4475ff4c),
-                (0.97, 1.65, 11., 0x8980ff68, 0x6859ff1f),
-            ] {
-                let mid = 0.23 * length * exit;
-                self.strip(
-                    (0., exit * a, 0., TAU, bright),
-                    (mid, exit * b, 0., TAU, fade),
-                    24,
-                );
-                self.strip(
-                    (mid, exit * b, 0., TAU, fade),
-                    (length * exit, 1.45 * exit * b, 0., TAU, 0x3160ff00),
-                    24,
-                );
-            }
-            return;
-        }
         let t = |u: f32| shoulder + (h - shoulder) * u;
         self.lathe(&[
             (0., 0., IRON),
@@ -2159,81 +2137,13 @@ impl Builder<'_> {
         }
     }
 
-    fn plume(&mut self, r: f32, h: f32, flame: Flame) {
-        // Layers drawn from inside out. Translucent fringe trails the core.
-        for (w, l, c, t) in [
-            (0.52, 0.52, 0xfffaf0ff, 0xffbe65a0),
-            (0.79, 0.84, 0xffebadcf, 0xff973550),
-            (0.94, 1., 0x65aeff99, 0xff692b36),
-        ] {
-            let (c, t) = match flame {
-                Flame::Kerosene | Flame::Solid => (c, t),
-                Flame::Clean => (0xdceaffc7, 0x507dff36),
-                Flame::Storable => (0xffefc1d9, 0xfb985047),
-                Flame::Turbine => (0x93846e25, 0xa3b4bf0d),
-            };
-            let mid = h * l * 0.34;
-            self.strip((0., r * w, 0., TAU, c), (mid, r * w * 1.22, 0., TAU, t), 20);
-            self.strip(
-                (mid, r * w * 1.22, 0., TAU, t),
-                (h * l, 0., 0., TAU, 0xff571000),
-                20,
-            );
-        }
-    }
-
-    fn nozzle(&mut self, offset: V, h: f32, r: f32, plume: Option<Flame>, crush: f32) {
+    fn nozzle(&mut self, offset: V, h: f32, r: f32, crush: f32) {
         let save = self.origin;
         self.origin = add(save, offset);
-        if let Some(flame) = plume {
-            self.plume(r, 8. * r, flame);
-        } else {
-            self.origin[1] += h;
-            self.bell(h, r, crush);
-        }
+        self.origin[1] += h;
+        self.bell(h, r, crush);
         self.origin = save;
     }
-}
-
-/// Optical families only. Propellant routing remains the generic game pair.
-#[derive(Clone, Copy, PartialEq)]
-#[repr(u32)]
-pub(crate) enum Flame {
-    Kerosene,
-    Clean,
-    Solid,
-    Storable,
-    Turbine,
-}
-
-impl Flame {
-    pub(crate) fn of(instance: Instance) -> Self {
-        use astral_explorers::craft::Propellant;
-        if let Some(engine) = instance.engine {
-            return match engine.propellant {
-                Propellant::Kerosene => Self::Kerosene,
-                Propellant::Hydrogen | Propellant::Methane => Self::Clean,
-            };
-        }
-        match instance.part {
-            Part::J2 | Part::J2Engine | Part::FiveJ2 | Part::RS25 | Part::RL10 | Part::TwinRL10 => {
-                Self::Clean
-            }
-            Part::LMDE | Part::LMDPS | Part::LMAPS | Part::AJ10 => Self::Storable,
-            part if part.spec().airbreathing => Self::Turbine,
-            part if part.jet() => Self::Storable,
-            part if part.booster() => Self::Solid,
-            _ => Self::Kerosene,
-        }
-    }
-}
-
-/// Fraction of rated thrust. Only the controlled craft's liquid engines
-/// use the live throttle uniform. Fixed plumes already include their setting.
-#[derive(Clone, Copy, Default, PartialEq)]
-pub struct Plume {
-    pub power: f32,
-    pub fixed: bool,
 }
 
 pub fn build(
@@ -2246,15 +2156,7 @@ pub fn build(
 ) {
     out.vertices.clear();
     out.indices.clear();
-    generate(
-        out,
-        instances,
-        deployed,
-        None,
-        (damage, folds),
-        cockpit,
-        None,
-    )
+    generate(out, instances, deployed, (damage, folds), cockpit, None)
 }
 
 #[path = "strut_mesh.rs"]
@@ -2264,34 +2166,22 @@ pub use strut::{Brace, append_strut};
 
 /// Detached hardware shares the main vertex buffer and its index space.
 /// Its control surfaces stay neutral, independent of the pilot's commands.
-/// Return the end of the member indices, before links and exhaust.
+/// Return the end of the member indices, before links and drive heads.
 pub fn append_debris(
     out: &mut Mesh,
     instances: &[Instance],
     damage: &[u8],
     folds: &[PartCrush],
-    exhaust: &[Plume],
     struts: &[Brace],
 ) -> usize {
     debug_assert!(!out.vertices.is_empty());
     let first = out.indices.len();
-    generate(out, instances, false, None, (damage, folds), None, None);
+    generate(out, instances, false, (damage, folds), None, None);
     let hull = first..out.indices.len();
     for &brace in struts {
         append_strut(out, hull.clone(), brace);
     }
     append_drive_heads(out, instances);
-    if !exhaust.is_empty() {
-        generate(
-            out,
-            instances,
-            false,
-            Some(exhaust),
-            (&[], folds),
-            None,
-            None,
-        );
-    }
     hull.end
 }
 
@@ -2415,21 +2305,6 @@ pub(crate) fn append_rover_mount(out: &mut Mesh, slot: u32, instance: Instance) 
     }
 }
 
-pub fn exhaust(out: &mut Mesh, instances: &[Instance], outputs: &[Plume], folds: &[PartCrush]) {
-    debug_assert_eq!(instances.len(), outputs.len());
-    out.vertices.clear();
-    out.indices.clear();
-    generate(
-        out,
-        instances,
-        false,
-        Some(outputs),
-        (&[], folds),
-        None,
-        None,
-    )
-}
-
 /// One retained, unit-radius canopy for all open packs. Its local +Y axis
 /// points downstream. The suspension lines meet the case at the origin.
 pub fn canopy(out: &mut Mesh) -> std::ops::Range<u32> {
@@ -2517,21 +2392,18 @@ fn generate(
     out: &mut Mesh,
     instances: &[Instance],
     deployed: bool,
-    outputs: Option<&[Plume]>,
     (damage, folds): (&[u8], &[PartCrush]),
     cockpit: Option<usize>,
     mut assembly: Option<&mut AssemblyCache>,
 ) {
-    let plume = outputs.is_some();
     let primary = out.vertices.is_empty();
     if primary {
         out.gimbals.clear();
     }
-    let actuated = !plume && primary;
     // Keep the center engine's four unindexed hinge records in the same buffer
     // as the neutral blades. The vertex shader reads them by station, so a
     // tilted engine still turns about its own bearings.
-    if actuated
+    if primary
         && let Some(engine) = instances
             .iter()
             .find(|v| v.exposed && v.column == 0 && !v.floating && v.part.spec().fins)
@@ -2561,13 +2433,11 @@ fn generate(
     // rotors even when every steering bell is at its neutral position.
     let bells_start = instances.len() + instances.iter().filter(|v| has_rotor(v)).count();
     let mut rotor = instances.len();
+    let live = !damage.is_empty();
     for (slot, instance) in instances.iter().enumerate() {
         let wear = damage.get(slot).copied().unwrap_or(0);
         let destroyed = wear == 100;
         let fold = folds.get(slot).copied().unwrap_or_default();
-        // Assign the same pose indices in both passes, including dormant
-        // engines whose exhaust is omitted from the retained mesh.
-        let live = plume || !damage.is_empty();
         let bell = if primary && instance.part.spec().gimbal_degrees > 0. && !instance.floating {
             if live {
                 out.bell_tag(slot, *instance, fold, bells_start)
@@ -2579,10 +2449,6 @@ fn generate(
         } else {
             0
         };
-        let nozzle = outputs.map_or(Plume::default(), |data| data[slot]);
-        if plume && (nozzle.power <= 0. || instance.floating) {
-            continue;
-        }
         let part = instance.part;
         let start = out.vertices.len();
         let first_index = out.indices.len();
@@ -2595,19 +2461,16 @@ fn generate(
         let mut b = Builder {
             out,
             origin: [0.; 3],
-            part: (u32::from(plume) << 31)
-                | (u32::from(nozzle.fixed) << 29)
-                | (u32::from(instance.floating) << 28),
+            part: u32::from(instance.floating) << 28,
             sides: 48,
         };
         let spec = instance.hardware();
-        let flame = plume.then(|| Flame::of(*instance));
         let r = spec.width * 0.5;
         let h = spec.height;
         let crush = fold.axial;
         let rim = h - crush;
         match spec.profile {
-            _ if !spec.model.is_empty() && !plume => {
+            _ if !spec.model.is_empty() => {
                 if !b.out.imports.append(
                     &spec.model,
                     &mut b.out.vertices,
@@ -2621,58 +2484,40 @@ fn generate(
                     b.lathe(&[(0., 0., IRON), (0., r, PANEL), (h, r, IRON), (h, 0., 0)]);
                 }
             }
-            _ if !spec.model.is_empty() && plume => {
-                b.part |= bell;
-                b.nozzle([0., -rim, 0.], 0., r * 0.6, flame, crush);
-            }
             Profile::Jet => {
                 b.sides = 16;
                 let shoulder = spec.jet_shoulder();
-                if !plume {
-                    b.lathe(&[
-                        (0., 0., IRON),
-                        (0., r, INK),
-                        (0.225 * shoulder, r, STEEL),
-                        (0.26 * shoulder, r * 0.954, HULL),
-                        (0.625 * shoulder, r * 0.954, COPPER),
-                        (0.83 * shoulder, r * 0.954, INK),
-                        (shoulder, r * 0.79, STEEL),
-                        (shoulder, 0., 0),
-                    ]);
-                }
+                b.lathe(&[
+                    (0., 0., IRON),
+                    (0., r, INK),
+                    (0.225 * shoulder, r, STEEL),
+                    (0.26 * shoulder, r * 0.954, HULL),
+                    (0.625 * shoulder, r * 0.954, COPPER),
+                    (0.83 * shoulder, r * 0.954, INK),
+                    (shoulder, r * 0.79, STEEL),
+                    (shoulder, 0., 0),
+                ]);
                 b.part |= bell;
-                b.nozzle([0., -rim, 0.], rim - shoulder, r * 0.63, flame, crush);
+                b.nozzle([0., -rim, 0.], rim - shoulder, r * 0.63, crush);
             }
             Profile::Booster => {
                 b.sides = 32;
                 b.origin = [fold.inset[0], 0., fold.inset[1]];
-                if !plume {
-                    b.booster(fold, spec.width, h, instance.capped, !instance.exposed);
-                }
+                b.booster(fold, spec.width, h, instance.capped, !instance.exposed);
                 if instance.exposed {
                     b.part |= bell;
                     b.nozzle(
                         [0., -rim, 0.],
                         rim - spec.booster_shell()[7][0],
                         spec.booster_shell()[8][1] - fold.radial(),
-                        flame,
                         crush,
                     );
                 }
             }
             Profile::Engine { .. } if spec.ion_kw > 0. && instance.exposed => {
-                b.ion_grid(
-                    r,
-                    spec.nozzles().shoulder,
-                    instance.bell_radius(),
-                    rim,
-                    plume,
-                );
+                b.ion_grid(r, spec.nozzles().shoulder, instance.bell_radius(), rim);
             }
             Profile::Engine { .. } if spec.shaft_power_kw() > 0. && instance.exposed => {
-                if plume {
-                    continue;
-                }
                 let tag = if has_rotor(instance) {
                     let pose = if live { rotor } else { slot };
                     rotor += 1;
@@ -2683,24 +2528,16 @@ fn generate(
                 b.turboprop(0.5 * spec.propeller_diameter_m() as f32, tag);
             }
             Profile::Engine { .. } if spec.airbreathing && instance.exposed => {
-                if plume {
-                    b.part |= bell;
-                    b.origin = add(b.origin, [0., -rim, 0.]);
-                    b.plume(r * 0.42, 1.2 * r, Flame::Turbine);
-                } else {
-                    b.turbine(r, rim, part);
-                }
+                b.turbine(r, rim, part);
             }
             Profile::Engine { .. } if instance.exposed => {
                 let shoulder = spec.nozzles().shoulder;
-                if !plume {
-                    b.origin = [fold.inset[0], 0., fold.inset[1]];
-                    b.engine(r - fold.radial(), shoulder);
-                    b.pressed_skin(start, fold, shoulder);
-                    b.origin = [0.; 3];
-                    if spec.fins && instance.column == 0 {
-                        b.control_fins(h, actuated, fold);
-                    }
+                b.origin = [fold.inset[0], 0., fold.inset[1]];
+                b.engine(r - fold.radial(), shoulder);
+                b.pressed_skin(start, fold, shoulder);
+                b.origin = [0.; 3];
+                if spec.fins && instance.column == 0 {
+                    b.control_fins(h, primary, fold);
                 }
                 b.sides = 32;
                 let fixed = b.part;
@@ -2709,17 +2546,14 @@ fn generate(
                     if bell != 0 {
                         b.part = fixed | if live { bell + i as u32 } else { bell };
                     }
-                    if let Some(design) = instance.engine
-                        && !plume
-                    {
+                    if let Some(design) = instance.engine {
                         b.origin = [x, -shoulder, z];
                         b.custom_bell(part, design, rim - shoulder, crush);
                     } else {
-                        b.nozzle([x, -rim, z], rim - shoulder, exit, flame, crush);
+                        b.nozzle([x, -rim, z], rim - shoulder, exit, crush);
                     }
                 }
             }
-            _ if plume => continue,
             Profile::Engine { .. } => {
                 b.origin = [fold.inset[0], 0., fold.inset[1]];
                 b.shroud(r - fold.radial(), h);
@@ -3036,7 +2870,7 @@ fn generate(
                 }
             }
         }
-        if !plume && !folds.is_empty() {
+        if !folds.is_empty() {
             let base = if matches!(spec.profile, Profile::Pod) {
                 h
             } else {
@@ -3062,17 +2896,10 @@ fn generate(
             }
         }
         let severity = f32::from(wear) * 0.01;
-        let plume_scale = nozzle.power.sqrt();
         for v in &mut out.vertices[start..] {
             v.logical = instance.index as u32;
             v.slot = slot as u32;
-            // For emissive geometry, store the axial displacement from the
-            // exit plane instead of a normal. Throttle scales this vector.
-            if plume {
-                let length = (v.pos[1] + rim) * plume_scale;
-                v.pos[1] = length - rim;
-                v.normal = [0., length, 0.];
-            } else if wear != 0 && v.part & imported::TEXTURED == 0 {
+            if wear != 0 && v.part & imported::TEXTURED == 0 {
                 // Fade discolored metal into soot near the lower edge.
                 let [x, y, z] = v.pos;
                 let edge = (-y / rim + 0.12 * x - 0.17 * z).clamp(0., 1.);
@@ -3092,10 +2919,6 @@ fn generate(
 mod tests {
     use super::*;
     use astral_explorers::craft::stock::{Booster, Engine, Main, Radial};
-    const FULL: Plume = Plume {
-        power: 1.,
-        fixed: false,
-    };
 
     #[test]
     fn inline_case_seats_on_both_faces_until_the_separator_drops() {
@@ -3516,12 +3339,11 @@ mod tests {
     }
 
     #[test]
-    fn custom_engine_bells_and_plumes_match_the_designed_profile() {
+    fn custom_engine_bells_and_exits_match_the_designed_profile() {
         let template = astral_explorers::craft::Craft::default()
             .check()
             .instances()[0];
         let mut mesh = Mesh::default();
-        let mut plume = Mesh::default();
         for (part, count) in [
             (Engine, 1),
             (Main, 3),
@@ -3543,45 +3365,51 @@ mod tests {
                     ..Default::default()
                 }];
                 build(&mut mesh, &[motor], false, &[0], &folds, None);
-                exhaust(&mut plume, &[motor], &[FULL], &folds);
                 assert_eq!(mesh.gimbals.len(), count);
-                assert_eq!(plume.gimbals.len(), count);
                 assert!(
                     mesh.vertices
                         .iter()
                         .all(|v| v.normal.into_iter().all(f32::is_finite))
                 );
                 let rim = part.spec().height - axial;
-                for (i, bell) in mesh.gimbals.iter().enumerate() {
+                let mut i = 0;
+                each_bell(0, motor, folds[0], |bell, center, exit_radius| {
+                    let retained = &mesh.gimbals[i];
+                    assert_eq!(bell.fixed, retained.fixed);
+                    assert_eq!(bell.slot, retained.slot);
+                    assert_eq!(bell.axis, retained.axis);
+                    assert_eq!(bell.pivot, retained.pivot);
+                    assert!((center.y + f64::from(rim)).abs() < 1e-5);
+                    assert_eq!(center.x, bell.pivot.x);
+                    assert_eq!(center.z, bell.pivot.z);
                     let tag = GIMBAL | (1 + i as u32);
-                    let radius = |m: &Mesh, flags, depth: f32| {
-                        m.vertices
+                    let radius = |depth: f32| {
+                        mesh.vertices
                             .iter()
-                            .filter(|v| v.part == tag | flags && (v.pos[1] + depth).abs() < 1e-5)
-                            .map(|v| {
-                                (v.pos[0] - bell.pivot.x as f32)
-                                    .hypot(v.pos[2] - bell.pivot.z as f32)
-                            })
+                            .filter(|v| v.part == tag && (v.pos[1] + depth).abs() < 1e-5)
+                            .map(|v| (v.pos[0] - center.x as f32).hypot(v.pos[2] - center.z as f32))
                             .fold(0., f32::max)
                     };
                     let exit = design.exit_radius(part) as f32;
-                    assert!((radius(&mesh, 0, rim) - exit).abs() < 1e-5);
-                    assert!((radius(&plume, 1 << 31, rim) - 0.94 * exit).abs() < 1e-5);
+                    assert!((exit_radius - exit).abs() < 1e-5);
+                    assert!((radius(rim) - exit).abs() < 1e-5);
                     if axial == 0. {
                         for t in [0., 0.5] {
                             let d = rim - (design.length(part) * (1. - t)) as f32;
                             let r = design.radius_at(part, t) as f32;
-                            assert!((radius(&mesh, 0, d) - r).abs() < 1e-5);
+                            assert!((radius(d) - r).abs() < 1e-5);
                         }
                     }
-                }
+                    i += 1;
+                });
+                assert_eq!(i, count);
             }
         }
     }
 
     #[test]
-    fn only_firing_motors_emit_and_each_plume_starts_at_its_nozzle() {
-        let motor = |index, part, depth, firing| Instance {
+    fn stock_bell_exits_follow_displaced_and_crushed_hardware() {
+        let motor = |index, part, depth| Instance {
             index,
             part,
             wing: None,
@@ -3589,7 +3417,7 @@ mod tests {
             engine: None,
             gimbal_limit: 100,
             depth,
-            firing,
+            firing: true,
             x: 0.,
             z: 0.,
             angle: 0.,
@@ -3601,74 +3429,39 @@ mod tests {
             mount: None,
             floating: false,
         };
-        let mut mesh = Mesh::default();
-        exhaust(
-            &mut mesh,
-            &[
-                motor(0, Main, 11., true),
-                motor(1, Booster, 3., true),
-                motor(2, Engine, 8., true),
-            ],
-            &[FULL, FULL, Plume::default()],
-            &[],
-        );
-        assert!(
-            mesh.vertices
-                .iter()
-                .all(|v| v.part & (1 << 31) == 0 || v.logical != 2)
-        );
-        for (id, depth) in [
-            (0, 11. + Main.spec().height),
-            (1, 3. + Booster.spec().height),
-        ] {
-            let mut plume = mesh
-                .vertices
-                .iter()
-                .filter(|v| v.part & (1 << 31) != 0 && v.logical == id);
-            assert!(plume.clone().any(|v| (v.pos[1] + depth).abs() < 1e-5));
-            assert!(plume.all(|v| (v.pos[1] - v.normal[1] + depth).abs() < 1e-5));
-        }
-        // A partly crushed motor can still fire from its actual lip.
-        let dent = [PartCrush {
+        let dent = PartCrush {
             axial: Main.crush_depth() * 0.5,
             ..PartCrush::default()
-        }];
-        let engine = [motor(0, Main, 0., true)];
-        exhaust(&mut mesh, &engine, &[FULL], &dent);
-        let lip = Main.spec().height - dent[0].axial;
-        assert!(
-            mesh.vertices
-                .iter()
-                .all(|v| (v.pos[1] - v.normal[1] + lip).abs() < 1e-5)
-        );
-        build(&mut mesh, &engine, false, &[50], &dent, None);
+        };
+        let mut mesh = Mesh::default();
+        for (engine, fold, count) in [
+            (motor(0, Main, 11.), PartCrush::default(), 3),
+            (motor(1, Booster, 3.), PartCrush::default(), 1),
+            (motor(1, Booster, 10.), PartCrush::default(), 1),
+            (motor(2, Part::NSTAR, 8.), PartCrush::default(), 1),
+            (motor(0, Main, 0.), dent, 3),
+        ] {
+            build(&mut mesh, &[engine], false, &[50], &[fold], None);
+            let depth = engine.depth + engine.height() - fold.axial;
+            let mut exits = 0;
+            each_bell(0, engine, fold, |_, center, radius| {
+                assert!((center.y + f64::from(depth)).abs() < 1e-5);
+                assert!(mesh.vertices.iter().any(|v| {
+                    let [x, y, z] = v.pos;
+                    let radial = (x - center.x as f32).hypot(z - center.z as f32);
+                    (y + depth).abs() < 1e-5 && (radial - radius).abs() < 1e-5
+                }));
+                exits += 1;
+            });
+            assert_eq!(exits, count);
+        }
+        let lip = Main.spec().height - dent.axial;
         let bottom = mesh.vertices.iter().map(|v| v.pos[1]).fold(0., f32::min);
         assert!((bottom + lip).abs() < 1e-5);
-        // Symmetric copies can lose different amounts of thrust.
-        let pair = [motor(1, Booster, 0., true), motor(1, Booster, 10., true)];
-        exhaust(
-            &mut mesh,
-            &pair,
-            &[
-                Plume::default(),
-                Plume {
-                    power: 0.25,
-                    fixed: true,
-                },
-            ],
-            &[],
-        );
-        let mut length = 0_f32;
-        for v in &mesh.vertices {
-            assert_ne!(v.part & (1 << 29), 0);
-            assert!((v.pos[1] - v.normal[1] + 10. + Booster.spec().height).abs() < 1e-5);
-            length = length.max(-v.normal[1]);
-        }
-        assert!((length - 8. * PartCrush::BOOSTER_BELL * 0.5).abs() < 1e-5);
     }
 
     #[test]
-    fn canted_atlas_has_no_integral_fins_and_scales_exhaust_along_its_axis() {
+    fn canted_atlas_has_no_integral_fins_and_its_bell_exits_follow_its_axis() {
         let mut atlas = Instance {
             index: 3,
             part: Main,
@@ -3693,19 +3486,27 @@ mod tests {
             floating: false,
         };
         let mut mesh = Mesh::default();
-        build(&mut mesh, &[atlas], false, &[], &[], None);
+        build(&mut mesh, &[atlas], false, &[0], &[], None);
         assert!(mesh.indices.contains(&0));
-        assert!(mesh.vertices.iter().all(|v| v.part & (1 << 27) == 0));
-        exhaust(&mut mesh, &[atlas], &[FULL], &[]);
-        assert!(mesh.vertices.iter().any(|v| v.normal[0] > 1.));
-        for v in &mesh.vertices {
-            assert!((v.pos[0] - v.normal[0] - (0.5 + Main.spec().height * 0.5)).abs() < 1e-5);
-            assert!(v.normal[1].abs() + v.normal[2].abs() < 1e-5);
-        }
+        assert!(mesh.vertices.iter().all(|v| v.part & ENGINE_FIN == 0));
+        let mut i = 0;
+        each_bell(0, atlas, PartCrush::default(), |bell, center, radius| {
+            assert!((bell.axis - Vec3::new(-1., 0., 0.)).len() < 1e-5);
+            assert!((center.x - (0.5 + f64::from(Main.spec().height) * 0.5)).abs() < 1e-5);
+            let tag = GIMBAL | (1 + i as u32);
+            assert!(mesh.vertices.iter().any(|v| {
+                let [x, y, z] = v.pos;
+                let radial = (y - center.y as f32).hypot(z - center.z as f32);
+                v.part == tag
+                    && (x - center.x as f32).abs() < 1e-5
+                    && (radial - radius).abs() < 1e-5
+            }));
+            i += 1;
+        });
+        assert_eq!(i, 3);
         atlas.floating = true;
-        build(&mut mesh, &[atlas], false, &[], &[], None);
+        build(&mut mesh, &[atlas], false, &[0], &[], None);
         assert!(mesh.vertices.iter().all(|v| v.part & (1 << 28) != 0));
-        exhaust(&mut mesh, &[atlas], &[FULL], &[]);
-        assert!(mesh.vertices.is_empty());
+        assert!(mesh.gimbals.is_empty());
     }
 }

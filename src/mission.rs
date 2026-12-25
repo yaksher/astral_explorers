@@ -1109,7 +1109,12 @@ fn orbit_test_from_the_bay_keeps_the_edited_vehicle_and_pilot_controls() {
     assert!(allocation.achieved.torque.len() < 0.01);
     assert!((allocation.flow - output / (289. * astral_explorers::flight::G0)).abs() < 1e-8);
     assert_eq!(sim.engine_output(2), 0.);
-    assert_eq!(frame.scene[68], 1.);
+    assert!(
+        frame
+            .effects
+            .iter()
+            .any(|e| e.kind == astral_explorers::render::Effect::EXHAUST)
+    );
     assert!(
         frame.texts[..frame.active_labels]
             .iter()
@@ -1185,7 +1190,12 @@ fn rcs_flight_deck_releases_keys_and_never_maps_a_held_jet_to_throttle() {
     game.render(&input, &mut frame);
     assert_eq!(game.mission().run.sim.rcs_priority(), Priority::Translation);
     assert!(game.mission().run.sim.engine_output(3) > 0.);
-    assert_eq!(frame.scene[68], 1.);
+    assert!(
+        frame
+            .effects
+            .iter()
+            .any(|e| e.kind == astral_explorers::render::Effect::EXHAUST)
+    );
     input.hits.fill(0);
     input.keys.fill(0);
     input.focus_lost = true;

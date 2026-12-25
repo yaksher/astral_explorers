@@ -376,8 +376,9 @@ in vehicle shading at 4× MSAA on the M3 Max. The same ascent frame had up to
 repeats matched. With a single sample, 500 repeats matched. These controls
 narrow the problem but do not identify a hardware cause.
 
-The vehicle shader now rejects fully transparent plume fragments before
-they can write depth. The ground at the end of the course's primary draw
+At the time of this benchmark the vehicle shader rejected transparent
+plume fragments before they could write depth. [KFR v17](FORMAT.md)
+moves all exhaust to the depth-tested effects pass, which never writes depth. The ground at the end of the course's primary draw
 uses its own opaque pipeline. It can skip hidden fragments without running
 the vehicle shader. The host finds this range once per mesh revision and
 keeps each triangle in its original order. All secondary draws use the
@@ -417,7 +418,7 @@ refining an incomplete map. When the view changes, a patch fully snapped
 to its parent projects 25 distinct points into the original 81 slots.
 In tests the per-vertex implementation checks every emitted field.
 
-The Metal sky pass compares every scene word except the plume clock.
+The Metal sky pass compares every scene word except the presentation clock.
 A matching image must have the right dimensions and a completed or
 already submitted producer on the same queue. The renderer never waits
 for that producer on the CPU. Fixed-frame replay forces a fresh sky pass

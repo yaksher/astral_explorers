@@ -31,7 +31,7 @@ def fixture(radius):
     # Half a runway over a terrain tile. Both must receive, neither may cast.
     plate(0, .02, -3.5, 7, 3.5, 0x40000003)
     plate(2, 4, 0, .8, .6)  # Member pose moves this to z=-2.
-    plate(2, 4, 0, .8, .6, 0xa0000000, 1)  # Exhaust in the gap.
+    plate(2, 4, 0, .8, .6, 0x40000003, 1)  # Another facility in the gap.
     plate(-2.5, -2, 4, .8, .6, 0, 1)  # Below the terrain.
     active = len(indices)
     plate(0, 0, 0, .8, .6)  # Separate draw moves this to (2,4,2).
@@ -39,7 +39,7 @@ def fixture(radius):
     poses = struct.pack("<16f", *([0]*7), 1, 0, 0, 0, 1, 0, 0, -2, 0)
     terrain = b"".join(struct.pack("<7fhH", x, -z, 10, 0, 0, -1, .4, -1, 0)
                        for z in range(-8, 9, 2) for x in range(-8, 9, 2))
-    header = b"KFR\x10" + struct.pack("<IIffQII92f", 128, 128, 128, 128, 1, active, 2, *s)
+    header = b"KFR\x11" + struct.pack("<IIffQII92f", 128, 128, 128, 128, 1, active, 2, *s)
 
     def batch(n, data=b""):
         return struct.pack("<I", n) + data
@@ -68,7 +68,7 @@ def check(binary, directory):
         before, after = [sum(raw[i:i+3]) for raw in (clear, cast)]
         if before < 60 or (after > .6 * before if dark else abs(after - before) > 3):
             raise AssertionError(f"ground ({x}, {z}) expected dark={dark}, got {before} -> {after}")
-    print("Craft shadows passed on the runway and terrain, including flex, gaps, exhaust and depth.")
+    print("Craft shadows passed on the runway and terrain, including flex, gaps, facilities and depth.")
 
 
 if __name__ == "__main__":

@@ -185,7 +185,6 @@ impl Model {
                 ..Self::default()
             };
             let course = vehicle::rover::build(&mut self.mesh);
-            self.opaque_count = course.fixed;
             self.active_count = course.fixed;
             self.track = Some(course);
         }

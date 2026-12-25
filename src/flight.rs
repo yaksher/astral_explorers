@@ -1210,6 +1210,10 @@ impl Flight {
         Some(self.hardware_id(slot))
     }
 
+    pub fn nozzle(&self, slot: usize) -> crate::craft::Nozzle {
+        self.layout.routing.nozzle(self.hardware_id(slot))
+    }
+
     /// Full healthy rating at the current pressure, in display slot order.
     pub fn engine_rating(&self, slot: usize) -> crate::craft::Rating {
         self.layout.routing.rating(self.hardware_id(slot))

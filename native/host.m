@@ -549,7 +549,7 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
         _skyView=view;_surfaceLight=light;_skyCloud=cloud;
         _hasSky=NO;
     }
-    // The plume clock at [7] continues while paused. Neither skyView nor
+    // The presentation clock at [7] continues while paused. Neither skyView nor
     // its cloud march reads it. Compare every other word, including the
     // map lens, spin, illumination and cloud quality, without tolerances.
     if(!_forceSky && _hasSky && !memcmp(_skyScene,p->scene,7*sizeof(float)) &&

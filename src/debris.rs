@@ -501,6 +501,9 @@ impl Debris {
     pub fn propellants(&self, slot: usize) -> Option<[f64; 3]> {
         self.feed.amounts(slot)
     }
+    pub fn nozzle(&self, slot: usize) -> crate::craft::Nozzle {
+        self.feed.nozzle(slot)
+    }
     pub fn engine_rating(&self, slot: usize) -> crate::craft::Rating {
         self.feed.rating(slot)
     }

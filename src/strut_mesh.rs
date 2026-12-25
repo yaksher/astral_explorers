@@ -104,7 +104,7 @@ impl Builder<'_> {
     }
 }
 
-/// Only search the current hull, before links, exhaust or scenery are added.
+/// Only search the current hull, before links or scenery are added.
 /// Each end ring follows its own host under flex, including after staging.
 pub fn append_strut(
     out: &mut Mesh,

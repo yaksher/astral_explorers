@@ -237,6 +237,13 @@ impl Site {
         self.solid || self.spec.ion_kw > 0.
     }
 
+    fn nozzle(&self) -> Nozzle {
+        Nozzle {
+            solid: self.solid,
+            exit_atm: self.curve.as_ref().map(|curve| curve.exit_atm),
+        }
+    }
+
     // A custom design replaces the nameplate pressure curve and mixture.
     fn valve_mix(&self) -> [f64; 2] {
         self.curve.as_ref().map_or_else(
@@ -661,6 +668,9 @@ impl ReleasedFeed {
     }
     pub fn amounts(&self, slot: usize) -> Option<[f64; 3]> {
         self.lines.get(slot).map(|p| p.tank)
+    }
+    pub fn nozzle(&self, slot: usize) -> Nozzle {
+        self.lines[slot].site.nozzle()
     }
     pub fn rating(&self, slot: usize) -> Rating {
         self.lines[slot]
@@ -1270,6 +1280,10 @@ impl Routing {
             site.spec
                 .propeller(self.pressure_atm, self.inlet_air, site.axis, request),
         )
+    }
+
+    pub(crate) fn nozzle(&self, id: usize) -> Nozzle {
+        self.sites[id].nozzle()
     }
 
     pub(crate) fn rating(&self, id: usize) -> Rating {

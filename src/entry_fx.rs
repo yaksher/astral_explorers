@@ -221,7 +221,7 @@ impl Entry {
         let mut hi = [f32::NEG_INFINITY; 2];
         for &id in hull.indices {
             let slot = &mut self.projected[id as usize - first];
-            if slot[0].is_nan() && hull.vertices[id as usize].part & 0xc000_0000 == 0 {
+            if slot[0].is_nan() && hull.vertices[id as usize].part & 0x4000_0000 == 0 {
                 let point = hull.point(id);
                 *slot = axes.map(|a| point.dot(a) as f32);
                 for k in 0..2 {
@@ -376,7 +376,7 @@ mod tests {
     #[test]
     fn plasma_resolves_gaps_shielding_and_independent_member_motion() {
         // Two staggered plates and a third directly behind the left one.
-        // Deck and exhaust triangles cover the gap in the same index stream.
+        // Deck and facility triangles cover the gap in the same index stream.
         let mut vertices = Vec::new();
         let mut indices = Vec::new();
         for (x, z, slot, part) in [
@@ -384,7 +384,7 @@ mod tests {
             (2., 0., 1, 0),
             (-2., -2., 2, 0),
             (0., 8., 0, 1 << 30),
-            (0., 9., 1, 1 << 31),
+            (0., 9., 1, 0x4000_0003),
         ] {
             let base = vertices.len() as u32;
             for [dx, y] in [[-1., -1.], [1., -1.], [1., 1.], [-1., 1.]] {

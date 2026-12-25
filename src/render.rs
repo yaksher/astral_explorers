@@ -1,4 +1,4 @@
-//! API-independent draw data and single-frame capture (KFR v16).
+//! API-independent draw data and single-frame capture (KFR v17).
 //! Coordinates and shader bindings are described in benchmarks/frame/FORMAT.md.
 //! No native handles, persistent buffer addresses, clocks or simulation state.
 use std::{
@@ -7,7 +7,7 @@ use std::{
     path::Path,
 };
 
-const TAG: &[u8; 4] = b"KFR\x10";
+const TAG: &[u8; 4] = b"KFR\x11";
 const LIMIT: usize = 128 << 20;
 pub const ALBEDO_BYTES: usize = 512 * 512 * 4;
 pub const THUMBNAIL_BYTES: usize = 128 * 128 * 4;
@@ -195,6 +195,8 @@ record!(Tree {
 // Ordinary effects expand to up to 32 quads each. A contiguous suffix of
 // plasma samples expands to two quads per sample.
 pub const MAX_EFFECTS: usize = 64;
+// A busy scene must not displace the active vehicle’s engine streams.
+pub const MAX_EXHAUST: usize = 128;
 pub const MAX_PLASMA: usize = 4096;
 record!(Effect {
     center: [f32; 3], // camera-relative metres, east/up/south
@@ -202,7 +204,7 @@ record!(Effect {
     normal: [f32; 3],
     scale: f32,          // part radius or scrape intensity
     direction: [f32; 3], // preferred spark travel or beam displacement
-    air: f32,            // local density relative to sea level
+    air: f32,            // density, confinement for exhaust, temperature for glow
     kind: u32,
     seed: u32
 });
@@ -408,11 +410,20 @@ impl RecordedFrame {
             .position(|e| e.kind == Effect::PLASMA)
             .unwrap_or(self.effects.len());
         let plasma = &self.effects[bursts..];
-        if bursts > MAX_EFFECTS
+        let jets = self.effects[..bursts]
+            .iter()
+            .filter(|e| matches!(e.kind, Effect::EXHAUST | Effect::WASH))
+            .count();
+        if jets > MAX_EXHAUST
+            || bursts - jets > MAX_EFFECTS
             || plasma.len() > MAX_PLASMA
             || plasma.iter().any(|e| e.kind != Effect::PLASMA)
             || self.effects.iter().any(|e| {
                 e.kind > Effect::GLOW
+                    || (e.kind == Effect::EXHAUST
+                        && (e.seed & 15 > 9
+                            || !(0.0..=1.).contains(&e.normal[0])
+                            || e.normal[1] < 0.))
                     || (e.kind == Effect::VAPOR && e.seed > 5)
                     || e.age < 0.
                     || e.scale <= 0.
@@ -464,7 +475,7 @@ impl RecordedFrame {
         let members = if let Some((header, members)) = poses.split_first() {
             if header[7] != members.len() as f32
                 || members.is_empty()
-                || members.iter().any(|p| !(0.0..257.).contains(&p[7]))
+                || members.iter().any(|p| !(0.0..2.).contains(&p[7]))
             {
                 return Err(invalid("invalid member count or pose tag"));
             }

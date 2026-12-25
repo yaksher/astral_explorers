@@ -234,8 +234,8 @@ fn lunar_views(time: f64) -> (super::Frame, [super::Scene; 3]) {
     assert_eq!(a[56..68], b[56..68], "eye-relative model transform");
     let motion = (a[84] - b[84]).hypot(a[85] - b[85]);
     assert!((motion - 0.01).abs() < 0.00004, "ground moved {motion} m");
-    assert!(frame.model.opaque_count > 0);
-    assert_eq!(b[68], 0., "unpowered test");
+    assert!(frame.model.active_count > 0);
+    assert!(!f.under_thrust());
     let mut early = b;
     // Leave camera tracking in double precision, but replace the true
     // subject displacement with the displacement of the rounded origins.
@@ -270,7 +270,7 @@ fn t08_metal_centimeter_motion_near_lune() {
     let (frame, scenes) = lunar_views(lunar_readback_time());
     let model = &frame.model;
     let hull = &model.mesh.vertices[..];
-    let indices = &model.mesh.indices[..model.opaque_count];
+    let indices = &model.mesh.indices[..model.active_count];
     let flex = &model.flex[..model.active_flex];
     let mut bytes = Vec::new();
     for n in [hull.len(), indices.len(), flex.len()] {

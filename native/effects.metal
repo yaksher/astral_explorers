@@ -8,7 +8,7 @@ struct Effect {
     uint kind, seed;
 };
 enum Burst { Explosion, Fragments, Sparks, Fire, Leak, HeatBeam, PlasmaSample, VaporBand, DustKick, HullStrike, Meteor, SurfaceBlast, RocketJet, GroundWash, HotPart };
-enum Particle { Puff, Flash, Shard, Streak, Mist, Spray, Ribbon, Ionized, Condensed, PlasmaWake, Powder, Incandescent, IonTrail, Fireball, EjectaFan, JetCore, JetCell, WashCloud, BlastFront, Bloom };
+enum Particle { Puff, Flash, Shard, Streak, Mist, Spray, Ribbon, Ionized, Condensed, PlasmaWake, Powder, Incandescent, IonTrail, Fireball, EjectaFan, WashCloud, BlastFront, Bloom, Exhaust };
 constant float2 burstCorners[6]={float2(-1,-1),float2(1,-1),float2(1,1),
                                  float2(-1,-1),float2(1,1),float2(-1,1)};
 struct EffectRaster {
@@ -17,6 +17,7 @@ struct EffectRaster {
     float4 tint;
     float2 variation [[flat]];
     uint shape [[flat]];
+    float4 eye [[flat]]; // camera in nozzle coordinates, free plume length
 };
 
 // Three stable variates per quad, independent of the order of the bursts.
@@ -34,6 +35,57 @@ inline float2 effectMotion(float3 v,float3 center,float depth,float3 right,float
     return float2(dot(right,projected),dot(up,projected));
 }
 
+// Rasterize just the entry faces of a tapered box. Its coordinates are
+// in exit radii, with X downstream. The fragment integrates a continuous
+// volume, even when looking up the bell or across a cluster.
+enum ExhaustFamily { Kero, Saturn, Merlin, VacuumMerlin, Hydrolox, Methalox, SolidMotor, Hypergolic, DryJet, Xenon };
+inline float exhaustSlope(uint family,float confinement,bool shock){
+    if(family==Xenon)return .14f;
+    if(family==DryJet)return .19f;
+    return shock?.16f+.74f*(1.f-confinement):.082f;
+}
+
+inline EffectRaster exhaustVertex(Effect e,uint face,float2 corner,constant float *s){
+    float3 start=e.center,delta=e.direction;
+    float len=length(delta);
+    uint family=e.seed&15u;
+    // Put the outer envelope behind the flame. Keep separate integration
+    // domains so a wide vacuum fan cannot undersample the narrow core.
+    bool shock=face<6u;
+    if(face>=12u || len<.0001f || (shock && (family==DryJet || family==Xenon)))
+        return {float4(0,0,-1,1),float2(0),float4(0),float2(0),Puff,float4(0)};
+    face%=6u;
+    float3 axis=delta/len;
+    float3 side=normalize(cross(axis,abs(axis.z)<.95f?float3(0,0,1):float3(1,0,0)));
+    float3 other=cross(axis,side);
+    float3 eye=-float3(dot(start,axis),dot(start,side),dot(start,other))/e.scale;
+    // Stop at the local surface without compressing the mixing profile
+    // into the small clearance between a bell and the launch deck.
+    float span=(e.normal.y>0.f?min(len,e.normal.y):len)/e.scale;
+    float slope=exhaustSlope(family,e.air,shock);
+    float eyeWidth=2.5f+slope*eye.x;
+    float signFace=(face&1u)==0u?-1.f:1.f;
+    bool inside=eye.x>=0.f && eye.x<=span && max(abs(eye.y),abs(eye.z))<=eyeWidth;
+    float x=span*(.5f+.5f*(face<2u?signFace:corner.x));
+    float w=2.5f+x*slope;
+    float3 p=float3(x,w*corner);
+    bool front=signFace*(eye.x-x)>0.f;
+    if(face>=2u){
+        p.yz=w*(face<4u?float2(signFace,corner.y):float2(corner.y,signFace));
+        front=signFace*(face<4u?eye.y:eye.z)>eyeWidth;
+    }
+    if(front==inside)return {float4(0,0,-1,1),float2(0),float4(0),float2(0),Puff,float4(0)};
+    float3 q=start+(axis*p.x+side*p.y+other*p.z)*e.scale;
+    float depth=dot(q,readAxis(s,23));
+    float2 xy=float2(dot(q,readAxis(s,26)),dot(q,readAxis(s,29)));
+    float2 screen=float2(s[0],s[1]);
+    float2 pivot=float2(s[32],s[33])/screen*float2(2,-2)+float2(-1,1);
+    float4 clip=float4(pivot*depth+xy*(2.f*s[34])/screen,.1f,depth);
+    float power=e.normal.x;
+    return {clip,p.xy,float4(p.z,span,power,e.air),float2(e.age,particleRandom(e.seed,0u).x),
+            Exhaust+family+(shock?16u:0u),float4(eye,len/e.scale)};
+}
+
 vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
                                   device const Effect *bursts [[buffer(0)]],
                                   constant float *s [[buffer(2)]]){
@@ -42,13 +94,13 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
     // Several consecutive packets form a continuous leak or flame. Cull
     // the unused quads before doing any particle or projection math.
     if((e.kind==Fire && i>=5) || (e.kind==Leak && i>=8) || (e.kind==DustKick && i>=13))
-        return {float4(0,0,-1,1),float2(0),float4(0),float2(0),Puff};
+        return {float4(0,0,-1,1),float2(0),float4(0),float2(0),Puff,float4(0)};
     if(e.kind==HotPart){
-        if(i>0u)return {float4(0,0,-1,1),float2(0),float4(0),float2(0),Puff};
+        if(i>0u)return {float4(0,0,-1,1),float2(0),float4(0),float2(0),Puff,float4(0)};
         float3 right=readAxis(s,26),up=readAxis(s,29),forward=readAxis(s,23);
         float3 p=e.center;
         float depth=dot(p,forward);
-        if(depth<.1f)return {float4(0,0,-1,1),float2(0),float4(0),float2(0),Puff};
+        if(depth<.1f)return {float4(0,0,-1,1),float2(0),float4(0),float2(0),Puff,float4(0)};
         float2 axis=effectMotion(e.direction,p,depth,right,up,forward);
         float extent=length(axis);
         float2 along=extent>.0001f?axis/extent:float2(1,0);
@@ -59,9 +111,10 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
         float4 clip=float4(pivot*depth+xy*(2.f*s[34])/size,.1f,depth);
         float3 light=incandescentSurface(float3(0),e.air*11800.f,1.f);
         float aspect=extent/e.scale;
-        return {clip,corner,float4(light,0),float2(aspect,0),Bloom};
+        return {clip,corner,float4(light,0),float2(aspect,0),Bloom,float4(0)};
     }
-    if(e.kind==RocketJet || e.kind==GroundWash){
+    if(e.kind==RocketJet)return exhaustVertex(e,i,burstCorners[vid%6],s);
+    if(e.kind==GroundWash){
         float2 screen=float2(s[0],s[1]);
         float2 pivot=float2(s[32],s[33])/screen*float2(2,-2)+float2(-1,1);
         float2 corner=burstCorners[vid%6];
@@ -72,81 +125,32 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
         float r=e.scale;
         float air=sqrt(e.air);
         float focal=s[34];
-        if(e.kind==GroundWash){
-            // Staggered billows rush away from the impact point. On
-            // airless terrain only a low, short-lived dust skirt remains.
-            float t=fract(a.z+(.25f+.0625f*floor(4.f*b.y))*e.age);
-            float angle=(float(i)+.71f*b.x)*(M_PI_F/16.f);
-            float3 wind=float3(sin(angle),0,cos(angle));
-            float speed=(2.8f+2.5f*a.x)*(.74f+.26f*air);
-            float spread=1.f-(1.f-t)*(1.f-t);
-            float launch=e.normal.y;
-            float reach=speed*spread*launch;
-            float h=t*t*b.z*air*1.4f;
-            float3 p=start+r*(wind*reach+float3(.12f*t,.025f+h,.23f*t)*launch);
-            float rad=r*(.41f+(1.43f+.61f*b.y)*spread)*(.16f+.84f*launch);
-            // Seat the near edge above the ground and roll away from
-            // the viewer. Flat screen sprites intersect the launch deck
-            // in a conspicuous straight line, especially during pitch.
-            float2 away=length(forward.xz)>.01f?normalize(forward.xz):float2(1,0);
-            float2 flank=float2(-away.y,away.x);
-            p.xz+=rad*(flank*corner.x+away*corner.y*(.38f+.56f*abs(forward.y)));
-            p.y+=rad*(1.f+corner.y)*(.15f+.53f*air);
-            float z=dot(p,forward);
-            float2 xy=float2(dot(p,right),dot(p,up));
-            float4 clip=float4(pivot*z+xy*(2.f*focal)/screen,.1f,z);
-            float alpha=(1.f-smoothstep(.45f,1.f,t))*(.27f+.52f*air);
-            alpha*=smoothstep(0.f,.08f,t)*(1.f-smoothstep(.52f,1.f,e.direction.y));
-            if(z<.1f || z<.22f*rad)clip=float4(0,0,-1,1);
-            return {clip,corner,float4(alpha,air,t,e.age),a.xy,WashCloud};
-        }
-        // A strip through the bell centres keeps each end at its true
-        // depth. Subdivision gives a continuous expanding jet at grazing
-        // views. The other quads restore volume along the line of sight.
-        uint family=e.seed&3u;
-        bool clean=family==1u, solid=family==2u;
-        float3 delta=e.direction;
-        float power=length(float3(e.normal));
-        float span=length(delta);
-        float expansion=.13f+.26f*(1.f-air);
-        float3 axis=delta/max(.0001f,span);
-        if(i<12u){
-            float t=(float(i)+.5f+.5f*corner.x)/12.f;
-            float z=dot(start,forward), dz=dot(delta,forward);
-            float2 xy=float2(dot(start,right),dot(start,up));
-            float2 projection=float2(dot(delta,right),dot(delta,up));
-            float2 path=projection*z-xy*dz;
-            float len=length(path);
-            float2 side=len>1.e-7f?float2(-path.y,path.x)/len:float2(1,0);
-            float depth=z+t*dz;
-            float width=max(r*2.2f+t*span*expansion,1.5f*depth/max(1.f,focal));
-            xy+=projection*t+side*width*corner.y;
-            float4 clip=float4(pivot*depth+xy*(2.f*focal)/screen,.1f,depth);
-            return {clip,float2(t,corner.y),float4(power,air,float(family),span/r),
-                float2(e.age,particleRandom(e.seed,0u).x),JetCore};
-        }
-        float t=fract(a.x+e.age*(1.f+.25f*floor(b.x*3.f)));
-        float3 tangent=normalize(cross(axis,abs(axis.y)<.75f?float3(0,1,0):float3(1,0,0)));
-        float3 across=tangent*cos(6.283185f*a.y)+cross(axis,tangent)*sin(6.283185f*a.y);
-        float spread=r+t*span*expansion;
-        float3 p=start+delta*t+across*spread*(.12f+.33f*a.z);
-        float rad=spread*(.46f+.57f*b.z);
-        bool glow=i==31u;
-        if(glow){
-            rad=r*4.8f;
-            p=start+axis*(1.25f*r);
-        }
+        // Staggered billows rush away from the impact point. On
+        // airless terrain only a low, short-lived dust skirt remains.
+        float t=fract(a.z+(.25f+.0625f*floor(4.f*b.y))*e.age);
+        float angle=(float(i)+.71f*b.x)*(M_PI_F/16.f);
+        float3 wind=float3(sin(angle),0,cos(angle));
+        float speed=(2.8f+2.5f*a.x)*(.74f+.26f*air);
+        float spread=1.f-(1.f-t)*(1.f-t);
+        float launch=e.normal.y;
+        float reach=speed*spread*launch;
+        float h=t*t*b.z*air*1.4f;
+        float3 p=start+r*(wind*reach+float3(.12f*t,.025f+h,.23f*t)*launch);
+        float rad=r*(.41f+(1.43f+.61f*b.y)*spread)*(.16f+.84f*launch);
+        // Seat the near edge above the ground and roll away from
+        // the viewer. Flat screen sprites intersect the launch deck
+        // in a conspicuous straight line, especially during pitch.
+        float2 away=length(forward.xz)>.01f?normalize(forward.xz):float2(1,0);
+        float2 flank=float2(-away.y,away.x);
+        p.xz+=rad*(flank*corner.x+away*corner.y*(.38f+.56f*abs(forward.y)));
+        p.y+=rad*(1.f+corner.y)*(.15f+.53f*air);
         float z=dot(p,forward);
-        float2 xy=float2(dot(p,right),dot(p,up))+rad*corner;
+        float2 xy=float2(dot(p,right),dot(p,up));
         float4 clip=float4(pivot*z+xy*(2.f*focal)/screen,.1f,z);
-        if(z<.1f || z<.45f*rad)clip=float4(0,0,-1,1);
-        if(glow){
-            float4 tint=clean?float4(.11f,.17f,.45f,.015f):float4(.83f,.32f,.085f,.055f);
-            return {clip,corner,tint*power,float2(0),Flash};
-        }
-        float smoke=air*(solid?.7f:(clean?.04f:.23f));
-        float alpha=power*smoothstep(.01f,.14f,t)*(1.f-smoothstep(.35f,.97f,t));
-        return {clip,corner,float4(t,alpha,smoke,float(family)),float2(e.age,a.z),JetCell};
+        float alpha=(1.f-smoothstep(.45f,1.f,t))*(.27f+.52f*air);
+        alpha*=smoothstep(0.f,.08f,t)*(1.f-smoothstep(.52f,1.f,e.direction.y));
+        if(z<.1f || z<.22f*rad)clip=float4(0,0,-1,1);
+        return {clip,corner,float4(alpha,air,t,e.age),a.xy,WashCloud,float4(0)};
     }
     if(e.kind==Meteor){
         // The main ribbon uses endpoint depths. Sparks detach from its
@@ -166,7 +170,7 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
             float2 xy=float2(dot(start,right),dot(start,up))+radius*corner;
             float4 clip=float4(pivot*z+xy*(2.f*s[34])/size,.1f,z);
             if(z<=.1f)clip=float4(0,0,-1,1);
-            return {clip,corner,float4(e.air,float(i),0,0),float2(e.age,a.y),Incandescent};
+            return {clip,corner,float4(e.air,float(i),0,0),float2(e.age,a.y),Incandescent,float4(0)};
         }
         bool plume=i==2u;
         float phase=fract(a.x+e.age*(1.25f+floor(a.z*6.f)*.25f));
@@ -192,13 +196,13 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
         if(!plume){
             float fade=e.air*(1.f-smoothstep(.02f,.97f,phase))*(.33f+.81f*a.x);
             return {clip,float2(-corner.x,corner.y),float4(2.f,1.25f-.9f*phase,.24f,0.f)*fade,
-                    float2(0),Streak};
+                    float2(0),Streak,float4(0)};
         }
         return {clip,float2(u,corner.y),float4(e.air,height,length(delta),0),
-                float2(e.age,a.y),IonTrail};
+                float2(e.age,a.y),IonTrail,float4(0)};
     }
     if(e.kind==HeatBeam){
-        if(i>0)return {float4(0,0,-1,1),float2(0),float4(0),float2(0),Puff};
+        if(i>0)return {float4(0,0,-1,1),float2(0),float4(0),float2(0),Puff,float4(0)};
         // A single strip with independent endpoint depths. Let the
         // hardware near plane clip the strip even when the camera passes it.
         float3 right=readAxis(s,26), up=readAxis(s,29), forward=readAxis(s,23);
@@ -215,7 +219,7 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
         float2 xy=a+b*t+side*(corner.y*width);
         float2 pivot=float2(s[32],s[33])/size*float2(2,-2)+float2(-1,1);
         return {float4(pivot*depth+xy*(2.f*s[34])/size,.1f,depth),
-                corner,float4(0),float2(0),Ribbon};
+                corner,float4(0),float2(0),Ribbon,float4(0)};
     }
     if(e.kind==PlasmaSample){
         // Every occupied wind ray contributes a soft spot at its own
@@ -229,7 +233,7 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
         float depth=dot(center,forward);
         float2 xy=float2(dot(center,right),dot(center,up));
         if(i==0u){
-            if(dot(path,path)==0.f)return {float4(0,0,-1,1),float2(0),float4(0),float2(0),Puff};
+            if(dot(path,path)==0.f)return {float4(0,0,-1,1),float2(0),float4(0),float2(0),Puff,float4(0)};
             float3 axis=e.normal;
             float3 spread=path-axis*dot(path,axis);
             float3 offset=spread*(e.scale*1.38f/max(.00001f,length(spread)));
@@ -244,13 +248,13 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
             xy+=side*corner.y*(2.45f*e.scale+t*.038f*length(path));
             float z=.1f*depth/max(.05f,depth-.8f*e.scale);
             return {float4(pivot*depth+xy*(2.f*s[34])/screen,z,depth),
-                    float2(t,corner.y),float4(e.air,e.age,length(path)/e.scale,0),grid,PlasmaWake};
+                    float2(t,corner.y),float4(e.air,e.age,length(path)/e.scale,0),grid,PlasmaWake,float4(0)};
         }
         xy+=corner*(2.65f*e.scale);
         // Test the near part of the luminous volume against the skin.
         float z=.1f*depth/max(.05f,depth-1.1f*e.scale);
         return {float4(pivot*depth+xy*(2.f*s[34])/screen,z,depth),
-                corner,float4(e.air,e.age,facing,0),grid,Ionized};
+                corner,float4(e.air,e.age,facing,0),grid,Ionized,float4(0)};
     }
     if(e.kind==VaporBand){
         float2 q=burstCorners[vid%6]*.5f+.5f;
@@ -274,7 +278,7 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
         float2 pivot=float2(s[32],s[33])/screen*float2(2,-2)+float2(-1,1);
         return {float4(pivot*depth+xy*(2.f*s[34])/screen,.1f,depth),
                 float2(theta,t),float4(e.air,1.f-facing,0.f,0.f),
-                float2(e.age,0.f),Condensed};
+                float2(e.age,0.f),Condensed,float4(0)};
     }
     bool ground=e.kind==SurfaceBlast, scrape=e.kind==Sparks || e.kind==HullStrike;
     bool fire=e.kind==Explosion || ground;
@@ -501,7 +505,142 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
     // occludes behind remote terrain or a camera-facing obstruction.
     if(shape==BlastFront)clip.z*=depth/max(.1f,max(.35f*depth,depth-radius*.55f));
     if(depth<.1f || !any(tint.xy>0.f))clip=float4(0,0,-1,1);
-    return {clip,corner,tint,variation,shape};
+    return {clip,corner,tint,variation,shape,float4(0)};
+}
+
+// Distance to the far wall. The near wall is the rasterized surface.
+// Clip each slab separately so near-axial views have no divisions by zero.
+inline float exhaustExit(float3 p,float3 d,float span,float slope){
+    float w=2.5f+slope*p.x;
+    float2 hi=d.yz-slope*d.x, lo=-d.yz-slope*d.x;
+    float t=d.x>0.f?(span-p.x)/d.x:(d.x<0.f?-p.x/d.x:1.e6f);
+    if(hi.x>0.f)t=min(t,(w-p.y)/hi.x);
+    if(hi.y>0.f)t=min(t,(w-p.z)/hi.y);
+    if(lo.x>0.f)t=min(t,(w+p.y)/lo.x);
+    if(lo.y>0.f)t=min(t,(w+p.z)/lo.y);
+    return max(0.f,t);
+}
+
+inline float4 exhaustLight(EffectRaster in,texture3d<float> noise){
+    bool outer=in.shape>=Exhaust+16u;
+    uint family=(in.shape-Exhaust)&15u;
+    float span=in.tint.y, power=in.tint.z, air=in.tint.w;
+    float age=in.variation.x,phase=in.variation.y;
+    float3 p=float3(in.uv,in.tint.x), eye=in.eye.xyz;
+    float3 d=normalize(p-eye);
+    float slope=exhaustSlope(family,air,outer);
+    if(eye.x>=0.f && eye.x<=span && max(abs(eye.y),abs(eye.z))<=2.5f+slope*eye.x)p=eye;
+    float distance=exhaustExit(p,d,span,slope);
+    float nearWidth=2.5f+slope*p.x, farWidth=nearWidth+slope*distance*d.x;
+    bool saturn=family==Saturn, solid=family==SolidMotor, turbine=family==DryJet;
+    bool merlin=family==Merlin || family==VacuumMerlin;
+    bool clean=family==Hydrolox || family==Methalox;
+    float spread=1.f-air;
+    float3 hot=float3(1.95f,1.38f,.70f);
+    float3 fire=float3(1.30f,.32f,.035f);
+    float3 shell=float3(.93f,.38f,.095f);
+    float intensity=.84f;
+    if(saturn){
+        hot=float3(1.96f,1.24f,.48f);
+        fire=float3(1.66f,.36f,.026f);
+        shell=float3(1.38f,.30f,.035f);
+        intensity=1.06f;
+    }else if(merlin){
+        hot=float3(2.24f,1.91f,1.26f);
+        fire=float3(1.43f,.59f,.135f);
+        shell=float3(1.f,.48f,.21f);
+        intensity=family==Merlin?.96f:.62f;
+    }else if(clean){
+        hot=float3(1.01f,1.47f,2.14f);
+        fire=float3(.21f,.47f,1.26f);
+        shell=float3(.42f,.41f,1.f);
+        intensity=family==Hydrolox?.34f:.82f;
+    }else if(solid){
+        hot=float3(2.2f,1.96f,1.53f);
+        fire=float3(1.33f,.73f,.36f);
+        shell=float3(.95f,.62f,.37f);
+        intensity=1.28f;
+    }else if(family==Hypergolic){
+        hot=float3(1.67f,1.44f,1.16f);
+        fire=float3(.94f,.47f,.22f);
+        intensity=.54f;
+    }
+    // More samples near the narrower end. The differential of this
+    // remapping keeps the optical thickness independent of viewing angle.
+    float3 radiance=float3(0);
+    float extinction=0.f;
+    for(uint j=0u;j<10u;j++){
+        float u=(float(j)+.5f)*.1f;
+        float denom=mix(farWidth,nearWidth,u);
+        float3 q=p+d*(distance*u*nearWidth/denom);
+        float ds=.1f*distance*nearWidth*farWidth/(denom*denom);
+        float x=max(0.f,q.x), t=saturate(x/in.eye.w);
+        // Blend the jet into the turbulent wash over the last few radii.
+        float impingement=saturate((in.eye.w-span)*.2f);
+        ds*=mix(1.f,smoothstep(0.f,min(10.f,.41f*span),span-x),impingement);
+        float radial=length(q.yz);
+        if(family==Xenon){
+            float r=radial/(.82f+.105f*x);
+            float beam=exp2(-2.6f*r*r)*(1.f-smoothstep(.0f,1.f,t));
+            radiance+=mix(float3(.56f,1.04f,1.5f),float3(.13f,.24f,.87f),saturate(t*2.f))*beam*ds;
+            continue;
+        }
+        // Two shearing scales of advected gas. Neither density nor color
+        // is modulated by an axial stripe pattern or a strip coordinate.
+        float3 uv=float3(q.yz*.16f,x*.055f)+float3(phase,.25f*age+phase,-1.75f*age);
+        float2 roll=noise.sample(cloudSampler,uv,level(0.f)).rg-.5f;
+        float mixIn=smoothstep(.01f,.31f,t);
+        if(outer){
+            // The pressure-dependent, limb-brightened shock opens into
+            // a diffuse gas fan as ambient confinement disappears.
+            float fan=.067f+spread*(family==VacuumMerlin?.49f:.62f);
+            float radius=1.f+fan*x;
+            float shear=roll.x+.85f*roll.y;
+            float wall=radial/radius-.19f*mixIn*shear;
+            float z=(wall-.8f)/(.145f+.26f*t);
+            float shock=exp2(-1.6f*z*z)*smoothstep(0.f,.08f,t)*(1.f-smoothstep(.14f,.98f,t));
+            shock*=saturate(.73f+.71f*shear)/(radius*(1.f+.032f*x*spread));
+            float3 hue=mix(shell,float3(.81f,.73f,.69f),spread*.72f);
+            float halo=exp2(-1.55f*wall*wall)*(1.f-smoothstep(.03f,1.f,t))/radius;
+            float ash=air*(solid?1.4f:(saturn?.14f:.018f))*mixIn*halo*saturate(.68f+shear);
+            float3 scattered=float3(.69f,.66f,.62f)*ash;
+            float light=shock*.52f+halo*.128f;
+            float fade=1.f-smoothstep(1.13f,1.34f,radial/radius);
+            radiance+=(hue*light*intensity+scattered)*ds*fade;
+            extinction+=(intensity*light*.78f+ash)*ds*fade;
+            continue;
+        }
+        float3 fineUV=float3(.39f*q.yz+.19f*roll,.143f*x-5.25f*age)+phase;
+        float2 grit=noise.sample(cloudSampler,fineUV,level(0.f)).rg-.5f;
+        float curl=roll.x+1.12f*roll.y+.51f*grit.x+.39f*grit.y;
+        float2 streak=q.yz+(.15f+mixIn*(.30f+.023f*x))*roll;
+        float r=length(streak);
+        if(turbine){
+            // The aircraft catalogue has dry turbines. A faint warm
+            // exit and transparent mixing wake, with no afterburner.
+            float haze=exp2(-1.8f*r*r/(1.f+.19f*x))*(1.f-smoothstep(.02f,1.f,t));
+            float gas=haze*ds*saturate(.55f+.67f*curl);
+            radiance+=(float3(.88f,.34f,.12f)*exp2(-1.72f*x)*power+float3(.135f,.144f,.158f))*gas;
+            extinction+=.23f*gas;
+            continue;
+        }
+        // Main flame: a dense jet attached to the whole exit, narrowing
+        // into intermittent filaments as the mixing layer eats the core.
+        float coreWidth=.92f+x*((merlin?.016f:(saturn?.039f:.027f))+.024f*spread);
+        float rho=r/coreWidth;
+        float breakup=mixIn*(clean?.36f:.78f)*curl;
+        float body=1.f-smoothstep(.44f,1.24f,rho+.42f*t-breakup);
+        float falloff=(1.f-smoothstep(.2f,1.f,t-.24f*breakup))*(1.f-smoothstep(.8f,1.f,t));
+        float core=body*falloff*(.74f+.32f*curl)/coreWidth;
+        float white=(1.f-smoothstep(.02f,.78f,t+.29f*rho-.41f*breakup));
+        float3 flame=mix(fire,hot,white);
+        // Soot from F-1 turbine exhaust veils the first few radii.
+        if(saturn)flame*=.42f+.58f*smoothstep(0.f,3.4f,x);
+        radiance+=flame*(intensity*core*ds);
+        extinction+=intensity*core*.96f*ds;
+    }
+    float alpha=1.f-exp2(-extinction*power);
+    return float4(1.f-exp2(-radiance*power*1.42f),alpha);
 }
 
 fragment float4 effectFragment(EffectRaster in [[stage_in]],texture3d<float> noise [[texture(2)]]){
@@ -512,67 +651,22 @@ fragment float4 effectFragment(EffectRaster in [[stage_in]],texture3d<float> noi
         float halo=exp2(-1.36f*dot(q,q))*(1.f-smoothstep(.79f,1.f,abs(p.x)));
         return in.tint*(.34f*halo);
     }
-    if(in.shape==JetCore){
-        float t=p.x, power=in.tint.x, air=in.tint.y;
-        uint family=uint(in.tint.z+.5f);
-        bool clean=family==1u;
-        float age=in.variation.x;
-        float phase=in.variation.y;
-        float3 uv=float3(phase+p.y*(.21f+.26f*t),2.5f*t-3.75f*age,.25f*age);
-        float2 curl=noise.sample(cloudSampler,uv).rg-.5f;
-        float2 fine=noise.sample(cloudSampler,uv*float3(2.8f,1.5f,1.f)+float3(.16f*curl,-.5f*age)).rg-.5f;
-        float eddy=.62f*curl.x+1.2f*curl.y+.42f*fine.x+.61f*fine.y;
-        float w=abs(p.y+.12f*curl.x+.24f*t*curl.y);
-        float diamonds=.5f+.5f*cos((t*in.tint.w*1.94f-.125f*age+phase)*3.14159f);
-        float throat=exp2(-11.f*t);
-        float column=exp2(-w*w*(14.f-7.f*t));
-        float filament=exp2(-41.f*w*w);
-        float edge=1.f-smoothstep(.58f,1.f,abs(p.y));
-        float fade=(1.f-smoothstep(.24f,1.f,t-.23f*eddy))*power*edge;
-        float light=column*saturate(.64f+.82f*eddy-.57f*t);
-        float line=filament*(.65f+.86f*diamonds)*(.49f+.51f*air);
-        float3 core=float3(1.96f,1.69f,1.05f);
-        float3 flame=float3(1.85f,.38f,.035f);
-        if(clean){
-            core=float3(.57f,.88f,1.74f);
-            flame=float3(.17f,.36f,1.26f);
-            fade*=.59f;
-        }else if(family==2u){
-            core=float3(1.95f,1.75f,1.38f);
-            flame=float3(1.56f,.62f,.1f);
-        }else if(family==3u){
-            fade*=.6f;
-        }
-        float3 glow=core*(line+throat*column*.55f)+flame*(light+column*.2f);
-        float3 bloom=flame*exp2(-4.f*w*w)*(.072f+.044f*eddy);
-        float fog=(light+.24f*line)*fade;
-        return float4((glow+bloom)*fade,saturate(fog*.72f));
-    }
-    if(in.shape==JetCell || in.shape==WashCloud){
-        bool ground=in.shape==WashCloud;
-        float t=ground?in.tint.z:in.tint.x;
-        float age=ground?in.tint.w:in.variation.x;
-        float2 offset=ground?in.variation:float2(t,in.variation.y);
+    if(in.shape>=Exhaust)return exhaustLight(in,noise);
+    if(in.shape==WashCloud){
+        float t=in.tint.z,age=in.tint.w;
+        float2 offset=in.variation;
         float3 uvw=float3(.25f*p+offset,age*.25f);
         float2 roll=noise.sample(cloudSampler,uvw).rg-.5f;
         float2 fine=noise.sample(cloudSampler,uvw*3.f+float3(.13f*roll,.5f*age)).rg-.5f;
         float eddy=.66f*roll.x+1.06f*roll.y+.36f*fine.x+.53f*fine.y;
         float rim=dot(p,p);
         float body=saturate(.9f-rim+.96f*eddy)*(1.f-smoothstep(.65f,1.f,rim));
-        if(ground){
-            float lit=saturate(.62f+.41f*p.y+eddy);
-            float3 dust=mix(float3(.26f,.17f,.095f),float3(.75f,.64f,.5f),lit);
-            float3 steam=mix(float3(.16f,.16f,.18f),float3(.87f,.83f,.74f),lit);
-            float heat=1.f-smoothstep(0.f,.44f,t);
-            float3 wash=mix(dust,steam,in.tint.y)+float3(.97f,.32f,.047f)*heat;
-            return float4(wash,1.f)*(body*in.tint.x);
-        }
-        float hot=1.f-smoothstep(.05f,.66f,t-.13f*eddy);
-        float3 glow=in.tint.w==1.f?float3(.07f,.16f,.53f):float3(.82f,.23f,.02f);
-        float3 ash=mix(float3(.17f,.15f,.14f),float3(.82f,.79f,.76f),saturate(.58f+eddy+.23f*p.y));
-        float smoke=in.tint.z*(1.f-hot);
-        float fade=body*in.tint.y;
-        return float4(ash*smoke+glow*hot,smoke+.26f*hot)*fade;
+        float lit=saturate(.62f+.41f*p.y+eddy);
+        float3 dust=mix(float3(.26f,.17f,.095f),float3(.75f,.64f,.5f),lit);
+        float3 steam=mix(float3(.16f,.16f,.18f),float3(.87f,.83f,.74f),lit);
+        float heat=1.f-smoothstep(0.f,.44f,t);
+        float3 wash=mix(dust,steam,in.tint.y)+float3(.97f,.32f,.047f)*heat;
+        return float4(wash,1.f)*(body*in.tint.x);
     }
     if(in.shape==Incandescent){
         float a=saturate(1.f-dot(p,p));

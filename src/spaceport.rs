@@ -115,7 +115,15 @@ impl SpaceportCamera {
                 ..Default::default()
             },
             (&[], &[]),
-            &[],
+            &peers,
+        );
+        effects::exhaust_fx::detached(
+            &mut g.f.effects,
+            astral_explorers::render::MAX_EXHAUST,
+            &cam,
+            (g.w, g.h),
+            origin,
+            local,
             &peers,
         );
         model.peers = peers;

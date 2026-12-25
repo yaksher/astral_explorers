@@ -3,7 +3,7 @@
 //! in the bay, or the craft's base in flight. Only local transforms reach Metal.
 use crate::{
     draw::{Canvas, Rect, handle::Perspective},
-    vehicle::{self, Brace, Mesh, Plume, Vertex},
+    vehicle::{self, Brace, Mesh, Vertex},
 };
 use astral_explorers::{
     craft::{Craft, Group, Instance, Profile, Report, Spec, StackSize},
@@ -39,28 +39,23 @@ struct DebrisMesh {
     struts: Vec<Brace>,
     damage: Vec<u8>,
     folds: Vec<PartCrush>,
-    exhaust: Vec<Plume>,
     first: u32,
     count: u32,
 }
 
 impl DebrisMesh {
-    fn plumes(d: &Debris) -> impl Iterator<Item = Plume> + '_ {
-        d.instances().iter().enumerate().map(|(slot, v)| {
-            let power = if v.firing && !vehicle::has_rotor(v) && d.engine_output(slot) > 0. {
-                (d.engine_output(slot) / d.engine_rating(slot).thrust) as f32
-            } else {
-                0.
-            };
-            Plume { power, fixed: true }
-        })
-    }
     fn matches(&self, d: &Debris) -> bool {
-        self.instances == d.instances()
+        // A valve closing at burnout changes only the exhaust packets.
+        self.instances.len() == d.instances().len()
+            && self.instances.iter().zip(d.instances()).all(|(a, b)| {
+                *a == Instance {
+                    firing: a.firing,
+                    ..*b
+                }
+            })
             && self.damage == d.impact_damage()
             && self.folds == d.part_crush()
             && self.struts.iter().copied().eq(d.struts())
-            && (self.exhaust.is_empty() || self.exhaust.iter().copied().eq(Self::plumes(d)))
     }
 }
 
@@ -101,8 +96,6 @@ impl Configuration {
 pub struct Model {
     track: Option<vehicle::rover::Parts>,
     pub mesh: Mesh,
-    plume: Mesh,
-    pub opaque_count: usize,
     pub active_count: usize,
     buildings: std::ops::Range<u32>,
     canopy: std::ops::Range<u32>,
@@ -120,8 +113,6 @@ pub struct Model {
     pub strut_shafts: Vec<[Vec3; 2]>,
     damage: Vec<u8>,
     folds: Vec<PartCrush>,
-    outputs: Vec<Plume>,
-    pending_outputs: Vec<Plume>,
     pick_count: usize,
     // Procedural hardware triangles remain authoritative when stock art is drawn.
     pick_indices: Vec<u32>,
@@ -209,15 +200,14 @@ fn posed_point([x, y, z, w, dx, dy, dz, _]: [f32; 8], p: Vec3) -> Vec3 {
 
 /// A pose block starts with the shared leg stroke and member count.
 /// The remaining records store a quaternion, translation and effects tag.
-/// The integer tag is zero for normal power, 1..256 for jet length or 1 for
-/// moving landing gear. The fraction holds incandescence and a .5 burn flag.
+/// The integer tag enables moving gear. The fraction holds incandescence
+/// and a .5 burn flag.
 fn append_poses(
     buffer: &mut Vec<[f32; 8]>,
     poses: &[flight::PartPose],
     instances: &[Instance],
     gear: Gear,
     read: impl Fn(usize) -> Option<flight::PartHeat>,
-    jet: impl Fn(usize) -> Option<f32>,
     shaft: impl Fn(usize) -> Option<f64>,
 ) -> (u32, u32) {
     let first = buffer.len();
@@ -229,15 +219,8 @@ fn append_poses(
         // Keep cold hulls pose-free. A binary scale leaves the scorch and
         // motion flags independent even at the hottest displayed temperature.
         let glow = (cell.kelvin as f32 - 800.).clamp(0., 11800.) / 32768.;
-        let power = if shifted && instances[slot].part.gear() {
-            1.
-        } else {
-            jet(slot).map_or(0., |fraction| {
-                let length = (fraction.clamp(0., 1.).sqrt() * 255.).round();
-                1. + length
-            })
-        };
-        power + glow + if cell.damage >= 1. { 0.5 } else { 0. }
+        let gear = f32::from(shifted && instances[slot].part.gear());
+        gear + glow + if cell.damage >= 1. { 0.5 } else { 0. }
     };
     if poses.is_empty()
         && (0..count).all(|i| encoded(i) == 0. && !vehicle::has_rotor(&instances[i]))
@@ -402,7 +385,6 @@ impl Model {
         struts: impl IntoIterator<Item = Brace, IntoIter: Clone>,
         configuration: Configuration,
         (damage, folds): (&[u8], &[PartCrush]),
-        outputs: &[Plume],
         debris: impl IntoIterator<Item = &'a Debris, IntoIter: Clone>,
     ) {
         let struts = struts.into_iter();
@@ -426,7 +408,6 @@ impl Model {
             }
             && self.damage == damage
             && self.folds == folds
-            && self.outputs == outputs
             && self.struts.iter().copied().eq(struts.clone())
             && self.debris.len() == count
             && self
@@ -445,8 +426,6 @@ impl Model {
         self.damage.extend_from_slice(damage);
         self.folds.clear();
         self.folds.extend_from_slice(folds);
-        self.outputs.clear();
-        self.outputs.extend_from_slice(outputs);
         let Configuration {
             assembly,
             deployed,
@@ -473,20 +452,14 @@ impl Model {
             ),
         );
         let has_visuals = self.mesh.imports.has_assembly_visuals();
-        if assembly
-            && damage.is_empty()
-            && folds.is_empty()
-            && outputs.is_empty()
-            && cockpit.is_none()
-            && !has_visuals
-        {
+        if assembly && damage.is_empty() && folds.is_empty() && cockpit.is_none() && !has_visuals {
             self.assembly_mesh
                 .build(&mut self.mesh, instances, deployed);
         } else {
             self.assembly_mesh = vehicle::AssemblyCache::default();
             vehicle::build(&mut self.mesh, instances, deployed, damage, folds, cockpit);
         }
-        // Pick only the hardware underneath links, deck and exhaust.
+        // Pick only the hardware underneath links and the deck.
         self.pick_count = self.mesh.indices.len();
         self.strut_shafts.clear();
         for &brace in &self.struts {
@@ -523,15 +496,6 @@ impl Model {
             vehicle::spaceport::append(&mut self.mesh, runway);
             self.pick_count = self.mesh.indices.len();
         }
-        self.opaque_count = self.mesh.indices.len();
-        if !outputs.is_empty() {
-            vehicle::exhaust(&mut self.plume, instances, outputs, folds);
-            let offset = self.mesh.vertices.len() as u32;
-            self.mesh.vertices.extend_from_slice(&self.plume.vertices);
-            self.mesh
-                .indices
-                .extend(self.plume.indices.iter().map(|i| i + offset));
-        }
         // Keep all released hulls resident, including those outside the
         // frustum. Only their poses and visible draw list change with motion.
         self.active_count = self.mesh.indices.len();
@@ -550,17 +514,12 @@ impl Model {
             cached.damage.extend_from_slice(d.impact_damage());
             cached.folds.clear();
             cached.folds.extend_from_slice(d.part_crush());
-            cached.exhaust.clear();
-            if d.instances().iter().any(|v| v.firing) {
-                cached.exhaust.extend(DebrisMesh::plumes(d));
-            }
             cached.first = self.mesh.indices.len() as u32;
             let end = vehicle::append_debris(
                 &mut self.mesh,
                 d.instances(),
                 d.impact_damage(),
                 d.part_crush(),
-                &cached.exhaust,
                 &cached.struts,
             );
             let art = HullArt::detached(d, site);
@@ -591,36 +550,7 @@ impl Model {
         }
     }
 
-    /// Scale each physical nozzle to its available power. A throttle change
-    /// alone only changes the frame uniforms, never the retained mesh.
-    fn flight(&mut self, instances: &[Instance], near_site: bool, f: &Flight) -> bool {
-        let mut outputs = std::mem::take(&mut self.pending_outputs);
-        outputs.clear();
-        let mut firing = false;
-        let stage = f.stages().last().unwrap();
-        let count = if f.status != Status::Pad {
-            outputs.resize(instances.len(), Plume::default());
-            for (slot, plume) in outputs.iter_mut().enumerate() {
-                if vehicle::has_rotor(&instances[slot]) {
-                    firing |= f.engine_output(slot) > 0.;
-                    continue;
-                }
-                if stage.reaction_motor(slot) || instances[slot].part.spec().ion_kw > 0. {
-                    plume.power = 1.;
-                    firing |= f.engine_output(slot) > 0.;
-                    continue;
-                }
-                let available = stage.engine_output(slot, 1.);
-                if available > 0. {
-                    plume.power = (available / f.engine_rating(slot).thrust) as f32;
-                    plume.fixed = stage.engine_output(slot, 0.) > 0.;
-                    firing |= stage.engine_output(slot, f.throttle) > 0.;
-                }
-            }
-            instances.len()
-        } else {
-            0
-        };
+    fn flight(&mut self, instances: &[Instance], near_site: bool, f: &Flight) {
         let mut peers = std::mem::take(&mut self.peers);
         peers.clear();
         peers.extend(f.companion_hulls());
@@ -630,12 +560,10 @@ impl Model {
                 [],
                 Configuration::default(),
                 (&[], &[]),
-                &[],
                 f.debris().iter().chain(&peers),
             );
-            self.pending_outputs = outputs;
             self.peers = peers;
-            return false;
+            return;
         }
         self.update(
             instances,
@@ -654,10 +582,8 @@ impl Model {
                 cockpit: f.pilot_slot(),
             },
             (f.impact_damage(), f.part_crush()),
-            &outputs[..count],
             f.debris().iter().chain(&peers),
         );
-        self.pending_outputs = outputs;
         self.peers = peers;
         let poses = f.part_poses();
         debug_assert!(poses.is_empty() || poses.len() == instances.len());
@@ -667,22 +593,11 @@ impl Model {
             instances,
             f.gear(),
             |i| f.part_heat(i),
-            |i| {
-                (i < count && (stage.reaction_motor(i) || instances[i].part.spec().ion_kw > 0.))
-                    .then(|| {
-                        if f.engine_output(i) > 0. {
-                            (f.engine_output(i) / f.engine_rating(i).thrust) as f32
-                        } else {
-                            0.
-                        }
-                    })
-            },
             |i| f.propeller_angle(i),
         );
         self.active_flex = count as usize;
         self.deflect(poses, f.control_surfaces());
         self.vector_nozzles(poses, f.gimbal_axes());
-        firing
     }
 
     fn ensure_poses(&mut self) {
@@ -722,7 +637,7 @@ impl Model {
     }
 
     /// A control panel is a separate member. Override just its transform,
-    /// preserving the heat, gear and thrust codes in the same frame packet.
+    /// preserving the heat and gear codes in the same frame packet.
     pub fn deflect(
         &mut self,
         mounts: &[flight::PartPose],
@@ -753,7 +668,7 @@ impl Model {
             )
         } else {
             (
-                self.mesh.indices.get(..self.opaque_count)?,
+                self.mesh.indices.get(..self.active_count)?,
                 self.flex.get(..self.active_flex)?,
             )
         };
@@ -781,10 +696,8 @@ impl Model {
         for (cached, d) in self.debris.iter().zip(hulls) {
             let center = local(d.pos - origin);
             let delta = center - cam.eye;
-            // The longest exhaust extends 8 exit radii past the bell, plus flicker.
             let radius = d.radius();
-            let bound = radius + if cached.exhaust.is_empty() { 0. } else { 7. };
-            if !cam.visible(delta, bound, size.0, size.1) {
+            if !cam.visible(delta, radius, size.0, size.1) {
                 continue;
             }
             let distance = center.len();
@@ -804,7 +717,6 @@ impl Model {
                 d.instances(),
                 d.gear(),
                 |i| d.part_heat(i),
-                |_| None,
                 |i| d.propeller_angle(i),
             );
             self.draws.push(DebrisDraw {
@@ -1310,8 +1222,7 @@ impl BayView {
         let cam = self.scene_camera(bay, orbit);
         let mut config = Configuration::bay(gear_down);
         config.deck = !orbit.horizontal;
-        g.f.model
-            .update(instances, struts, config, (&[], &[]), &[], &[]);
+        g.f.model.update(instances, struts, config, (&[], &[]), &[]);
         let s = &mut g.f.scene;
         s[42] = self.tip.y as f32;
         put(s, 39, Vec3::new(-0.43, 0.72, 0.62).normalized());
@@ -1345,7 +1256,6 @@ pub fn bay_gear(
         instances,
         gear,
         |_| Some(flight::PartHeat::default()),
-        |_| None,
         |_| None,
     );
     model.active_flex = count as usize;
@@ -1413,7 +1323,7 @@ pub fn pilot_scene(
         Vec3::Y * flight::EARTH_RADIUS
     };
     let near = f.body == Body::Earth && (site - cam.eye).len() < spaceport::RANGE;
-    let firing = g.f.model.flight(&group.instances, near, f);
+    g.f.model.flight(&group.instances, near, f);
     let canopy = if f.pressure_loss() {
         0.
     } else {
@@ -1486,10 +1396,6 @@ pub fn pilot_scene(
     put(s, 46, vertical);
     put(s, 49, south);
     s[52..56].copy_from_slice(&[sv as f32, cv as f32, sl as f32, cl as f32]);
-    // The host skips the plume indices when 68 is zero. Metal applies
-    // 83 only to throttleable motors, even if a solid motor is still lit.
-    s[68] = if firing { 1. } else { 0. };
-    s[83] = f.throttle as f32;
     cam.submit(s, right, nose, pad);
     sky.submit_flight(s, local);
     shadow_radius(s, reach);
@@ -1553,7 +1459,7 @@ mod tests {
                 let axis = |i| vector(g.f.scene[i..i + 3].try_into().unwrap());
                 let tip = axis(20) + axis(56);
                 for &id in hull.indices {
-                    if hull.vertices[id as usize].part & 0xc000_0000 == 0 {
+                    if hull.vertices[id as usize].part & 0x4000_0000 == 0 {
                         let p = hull.point(id);
                         let point = tip + axis(59) * p.x + axis(62) * p.y + axis(65) * p.z;
                         assert!(point.len() < radius);
@@ -1585,7 +1491,7 @@ mod tests {
         let mut parts = Craft::default().check().instances().to_vec();
         let mut update = |z| {
             parts[0].z = z;
-            model.update(&parts, [], Configuration::bay(false), (&[], &[]), &[], []);
+            model.update(&parts, [], Configuration::bay(false), (&[], &[]), []);
             model.revision
         };
         let first = update(0.);
@@ -1656,14 +1562,7 @@ mod tests {
         let mut procedural = Mesh::default();
         vehicle::build(&mut procedural, &[instance], false, &[0], &[], None);
         let mut model = Model::default();
-        model.update(
-            &[instance],
-            [],
-            Configuration::default(),
-            (&[0], &[]),
-            &[],
-            [],
-        );
+        model.update(&[instance], [], Configuration::default(), (&[0], &[]), []);
         assert_eq!(model.hardware_triangles(), procedural.indices);
         assert_ne!(model.mesh.indices, procedural.indices);
         assert!(
@@ -1677,24 +1576,10 @@ mod tests {
         let expected = model.surface_hit(ray.0, ray.1).map(|(v, t)| (v.logical, t));
         assert!(expected.is_some());
         let array_revision = model.mesh.imports.revision;
-        model.update(
-            &[instance],
-            [],
-            Configuration::default(),
-            (&[0], &[]),
-            &[],
-            [],
-        );
+        model.update(&[instance], [], Configuration::default(), (&[0], &[]), []);
         assert_eq!(model.mesh.imports.revision, array_revision);
 
-        model.update(
-            &[instance],
-            [],
-            Configuration::default(),
-            (&[1], &[]),
-            &[],
-            [],
-        );
+        model.update(&[instance], [], Configuration::default(), (&[1], &[]), []);
         assert!(model.pick_indices.is_empty());
         assert_eq!(model.hardware_triangles(), procedural.indices);
         assert_eq!(model.mesh.indices, procedural.indices);
@@ -1718,7 +1603,7 @@ mod tests {
             assembly,
             ..Configuration::default()
         };
-        model.update(parts, [], cfg, (damage, &[]), &[], []);
+        model.update(parts, [], cfg, (damage, &[]), []);
         assert_eq!(model.hardware_triangles(), plain.indices);
         let mut rims = vec![[0_f32; 2]; parts.len()];
         for &i in &model.mesh.indices {
@@ -1827,7 +1712,7 @@ mod tests {
                 let parts = report.instances();
                 let shape = parts[1].hardware();
                 let mut model = Model::default();
-                model.update(parts, [], Configuration::default(), (&[], &[]), &[], []);
+                model.update(parts, [], Configuration::default(), (&[], &[]), []);
                 let mut plain = Mesh::default();
                 vehicle::build(&mut plain, parts, false, &[], &[], None);
                 assert_eq!(model.hardware_triangles(), plain.indices);
@@ -1900,14 +1785,7 @@ mod tests {
             }
             // A separated capsule keeps the rounded bottom of its heat shield.
             if parts[0].part.chute() {
-                model.update(
-                    &parts[1..2],
-                    [],
-                    Configuration::default(),
-                    (&[], &[]),
-                    &[],
-                    [],
-                );
+                model.update(&parts[1..2], [], Configuration::default(), (&[], &[]), []);
                 let radius = model
                     .mesh
                     .indices
@@ -1934,7 +1812,7 @@ mod tests {
             let mut shell = Mesh::default();
             vehicle::build(&mut shell, instances, false, &[], &[], None);
             let mut model = Model::default();
-            model.update(instances, [], Configuration::default(), (&[], &[]), &[], []);
+            model.update(instances, [], Configuration::default(), (&[], &[]), []);
             assert_eq!(model.hardware_triangles(), shell.indices);
             for (i, &v) in instances.iter().enumerate() {
                 let spec = v.part.spec();
@@ -1972,14 +1850,7 @@ mod tests {
         let mut model = Model::default();
         let mut shell = Mesh::default();
         vehicle::build(&mut shell, instances, false, &[0; 4], &[], None);
-        model.update(
-            instances,
-            [],
-            Configuration::default(),
-            (&[0; 4], &[]),
-            &[],
-            [],
-        );
+        model.update(instances, [], Configuration::default(), (&[0; 4], &[]), []);
         assert_eq!(model.hardware_triangles(), shell.indices);
         for (slot, &v) in instances.iter().enumerate().skip(2) {
             let frame = v.transform();
@@ -2030,14 +1901,7 @@ mod tests {
             };
             let mut procedural = Mesh::default();
             vehicle::build(&mut procedural, &[instance], false, &[0], &[], None);
-            model.update(
-                &[instance],
-                [],
-                Configuration::default(),
-                (&[0], &[]),
-                &[],
-                [],
-            );
+            model.update(&[instance], [], Configuration::default(), (&[0], &[]), []);
             assert_eq!(model.hardware_triangles(), procedural.indices);
             let mut reach = [0_f32; 2];
             for &i in &model.mesh.indices {
@@ -2070,7 +1934,7 @@ mod tests {
                 cockpit: Some(0),
                 ..Configuration::default()
             };
-            model.update(&[instance], [], configuration, (&[0], &[]), &[], []);
+            model.update(&[instance], [], configuration, (&[0], &[]), []);
             assert!(!model.pick_indices.is_empty());
             assert_ne!(model.hardware_triangles(), model.mesh.indices);
             assert!(
@@ -2123,18 +1987,18 @@ mod tests {
                 assert!(point.z > 0.5);
                 point
             });
-            let bare = g.f.model.opaque_count;
+            let bare = g.f.model.active_count;
             let braced = craft.with_strut([0, 2], points).unwrap();
             draw(&mut g, &braced);
             let model = &g.f.model;
-            assert!(model.opaque_count > bare);
+            assert!(model.active_count > bare);
             assert_eq!(model.struts[0].0, [1, 3]);
             let revision = model.revision;
             draw(&mut g, &braced);
             assert_eq!(g.f.model.revision, revision);
             assert_eq!(hit(&mut g, parts[3]), Some((2, points[1])));
             draw(&mut g, &craft);
-            assert_eq!(g.f.model.opaque_count, bare);
+            assert_eq!(g.f.model.active_count, bare);
         }
     }
 
@@ -2206,7 +2070,7 @@ mod tests {
             vehicle::build(&mut pick, slots, false, &[], &[], None);
             for wear in [0, 1] {
                 let damage = vec![wear; slots.len()];
-                model.update(slots, [], Configuration::default(), (&damage, &[]), &[], []);
+                model.update(slots, [], Configuration::default(), (&damage, &[]), []);
                 assert_eq!(model.hardware_triangles(), pick.indices);
                 let mut linked = vec![false; slots.len()];
                 for face in model.mesh.indices.as_chunks::<3>().0 {
@@ -2253,7 +2117,7 @@ mod tests {
                 &model.mesh.indices[target.first as usize..(target.first + target.count) as usize];
             for i in [crew, tank] {
                 let physical = view(model, model.hardware_triangles(), i);
-                let local = view(model, &model.mesh.indices[..model.opaque_count], i);
+                let local = view(model, &model.mesh.indices[..model.active_count], i);
                 let peer = view(model, remote, i);
                 assert!(!physical.is_empty() && !peer.is_empty());
                 if damaged && i == tank {
@@ -2280,7 +2144,6 @@ mod tests {
             [],
             Configuration::default(),
             (&damage, &[]),
-            &[],
             f.debris(),
         );
         compare(&model, true);
@@ -2446,14 +2309,19 @@ mod tests {
             frame.model.rig.as_ref().unwrap().body.start as usize
         );
         assert_eq!(piece.pose, frame.scene[56..68]);
-        let plumes = &frame.model.debris[0].exhaust;
-        assert_eq!(plumes[3].power, 0.4);
-        assert_eq!(plumes[4].power, 1.);
-        assert!(plumes.iter().all(|p| p.fixed));
+        let plumes = streams(&f);
+        assert!(
+            plumes
+                .iter()
+                .any(|p| (p.normal[0].powi(2) - 0.4).abs() < 1e-5)
+        );
+        assert!(plumes.iter().any(|p| (p.normal[0] - 1.).abs() < 1e-5));
         let revision = frame.model.revision;
         f.set_throttle(0.);
         f.step(0.5);
         draw(&f, &mut frame);
+        assert!(!f.under_thrust());
+        assert!(!streams(&f).is_empty());
         assert_ne!(frame.model.draws[0].pose[..3], frame.scene[56..59]);
         assert_eq!(frame.model.revision, revision);
     }
@@ -2496,6 +2364,13 @@ mod tests {
         assert_eq!(f.debris()[0].gear(), Gear::Deployed);
     }
 
+    fn streams(f: &Flight) -> Vec<astral_explorers::render::Effect> {
+        effects::exhaust_fx::capture(f)
+            .into_iter()
+            .filter(|e| e.kind == astral_explorers::render::Effect::EXHAUST)
+            .collect()
+    }
+
     #[test]
     fn nstar_beam_tracks_delivered_power_without_rebuilding_the_hull() {
         let craft = Craft::decode(include_str!("../examples/ion-probe.craft")).unwrap();
@@ -2503,18 +2378,20 @@ mod tests {
         f.orbit_test();
         let mut model = Model::default();
         let mut beam = |f: &Flight| {
-            let lit = model.flight(&f.group(0).instances, false, f);
-            (model.revision, lit, model.flex[2][7] as u32 - 1)
+            model.flight(&f.group(0).instances, false, f);
+            let jets = streams(f);
+            let length = jets.first().map_or(0., |p| p.normal[0]);
+            (model.revision, !jets.is_empty(), length)
         };
         f.set_throttle(1.);
         let (r, lit, length) = beam(&f);
-        assert!(lit && length == 255);
+        assert!(lit && length == 1.);
         f.step(75.);
         let (same, lit, faint) = beam(&f);
         assert_eq!(r, same);
-        assert!(lit && (23..=26).contains(&faint));
+        assert!(lit && (0.09..=0.105).contains(&faint));
         f.set_throttle(0.);
-        assert_eq!(beam(&f), (r, false, 0));
+        assert_eq!(beam(&f), (r, false, 0.));
     }
 
     #[test]
@@ -2536,22 +2413,25 @@ mod tests {
         f.pos = Vec3::Y * (flight::EARTH_RADIUS + 100_000.);
         f.set_rcs(true);
         let mut model = Model::default();
-        assert!(!model.flight(&f.group(0).instances, false, &f));
+        model.flight(&f.group(0).instances, false, &f);
+        assert!(streams(&f).is_empty());
         let revision = model.revision;
-        let mut lengths = [0u32; 3];
+        let mut lengths = [0.; 3];
         for (out, axis) in lengths.iter_mut().zip([0.25, 1., 0.]) {
             f.translate(Vec3::Y * axis);
             f.step(1. / 60.);
-            assert_eq!(model.flight(&f.group(0).instances, false, &f), axis > 0.);
+            model.flight(&f.group(0).instances, false, &f);
             assert_eq!(model.revision, revision);
-            let code = model.flex[3][7] as u32;
-            *out = code - 1;
+            *out = streams(&f)
+                .first()
+                .map_or(0., |p| vector(p.direction).len());
         }
-        assert!(lengths[0] > 0 && lengths[1].abs_diff(2 * lengths[0]) <= 1);
-        assert_eq!(lengths[2], 0);
+        assert!(lengths[0] > 0. && (lengths[1] - 2. * lengths[0]).abs() < 0.001);
+        assert_eq!(lengths[2], 0.);
     }
+
     #[test]
-    fn throttle_uses_uniforms_but_solid_burnout_retires_its_plume() {
+    fn throttle_and_solid_burnout_change_only_the_effects() {
         let mut craft = Craft::empty();
         craft.insert(Part::Core, 0).unwrap();
         craft.insert(Part::Main, 1).unwrap();
@@ -2565,31 +2445,23 @@ mod tests {
         let report = craft.check();
         let mut f = Flight::try_new(&craft).unwrap();
         let mut model = Model::default();
-        assert!(!model.flight(report.instances(), true, &f));
-        f.launch();
-        assert!(model.flight(report.instances(), true, &f));
-        assert_eq!(model.outputs[1].power, 0.4);
-        assert!(!model.outputs[1].fixed);
-        assert!(model.outputs[2].fixed);
+        model.flight(report.instances(), true, &f);
+        assert!(streams(&f).is_empty());
+        f.orbit_test();
+        f.set_throttle(1.);
+        model.flight(report.instances(), true, &f);
+        let jets = streams(&f);
+        assert_eq!(jets.len(), 4);
+        assert!((jets[0].normal[0].powi(2) - 0.4).abs() < 1e-5);
         let revision = model.revision;
         f.set_throttle(0.);
-        assert!(model.flight(report.instances(), true, &f));
-        assert_eq!(model.revision, revision);
-        // After the solid is spent, the core is still fueled but shut down.
+        assert_eq!(streams(&f).len(), 1);
         f.step(2.);
-        assert!(!model.flight(report.instances(), true, &f));
-        assert_eq!(model.revision, revision + 1);
-        assert_eq!(model.outputs[2].power, 0.);
-        assert!(
-            model
-                .plume
-                .vertices
-                .iter()
-                .all(|v| v.part & (1 << 31) != 0 && v.slot == 1 && v.logical == 1)
-        );
+        model.flight(report.instances(), true, &f);
+        assert!(streams(&f).is_empty());
+        assert_eq!(model.revision, revision);
         f.set_throttle(0.5);
-        assert!(model.flight(report.instances(), true, &f));
-        assert_eq!(model.revision, revision + 1);
+        assert_eq!(streams(&f).len(), 3);
     }
 
     #[test]
@@ -2655,7 +2527,7 @@ mod tests {
                 .find(|v| v.part == tag && v.pos[0].hypot(v.pos[2]) > 1.29)
                 .unwrap();
             assert_eq!((v.slot, v.logical), (2, 2));
-            assert!(model.plume.vertices.is_empty());
+            assert!(streams(f).is_empty());
             let mount = f
                 .part_poses()
                 .get(2)
@@ -2714,14 +2586,7 @@ mod tests {
                 ..base
             });
         let mut model = Model::default();
-        model.update(
-            &parts,
-            [],
-            Configuration::default(),
-            (&[0; 3], &[]),
-            &[],
-            [],
-        );
+        model.update(&parts, [], Configuration::default(), (&[0; 3], &[]), []);
         let mounts = [flight::PartPose::IDENTITY; 3];
         let append = |buffer: &mut Vec<_>| {
             append_poses(
@@ -2730,7 +2595,6 @@ mod tests {
                 &parts,
                 Gear::Missing,
                 |_| Some(flight::PartHeat::default()),
-                |_| None,
                 |i| Some(0.2 + i as f64),
             )
         };
@@ -2751,7 +2615,7 @@ mod tests {
         check(&model.mesh.vertices, 2, 4);
         check(&model.mesh.vertices, 1, 5);
         let start = model.mesh.vertices.len();
-        vehicle::append_debris(&mut model.mesh, &parts, &[0; 3], &[], &[], &[]);
+        vehicle::append_debris(&mut model.mesh, &parts, &[0; 3], &[], &[]);
         let detached = &model.mesh.vertices[start..];
         check(detached, 0, 3);
         check(detached, 2, 4);
@@ -2772,12 +2636,12 @@ mod tests {
         f.set_throttle(1.);
         let mut model = Model::default();
         let draw = |m: &mut Model, f: &Flight| m.flight(&f.display_group().instances, false, f);
-        assert!(draw(&mut model, &f));
+        draw(&mut model, &f);
         let revision = model.revision;
         for pitch in [1., -1.] {
             f.steer(pitch, 0., 0.);
             f.step(1. / 60.);
-            assert!(draw(&mut model, &f));
+            draw(&mut model, &f);
             assert_eq!(revision, model.revision);
             let &[(slot, thrust)] = f.gimbal_axes() else {
                 panic!("only the Atlas vectors on the first stage")
@@ -2793,22 +2657,15 @@ mod tests {
                 seen += 1;
                 let tag = vehicle::GIMBAL | (model.instances.len() + i) as u32;
                 let pivot = hull.member_point(slot, bell.pivot);
-                for plume in [false, true] {
-                    let flags = tag | (u32::from(plume) << 31);
-                    let v = model
-                        .mesh
-                        .vertices
-                        .iter()
-                        .find(|v| v.part == flags)
-                        .unwrap();
-                    assert_eq!(v.slot as usize, slot);
-                    let base = hull.vertex_point(v, bell.pivot);
-                    let direction = hull.vertex_point(v, bell.pivot + bell.axis) - base;
-                    assert!((base - pivot).len() < 2e-6);
-                    assert!((direction - thrust).len() < 2e-6);
-                }
+                let v = model.mesh.vertices.iter().find(|v| v.part == tag).unwrap();
+                assert_eq!(v.slot as usize, slot);
+                let base = hull.vertex_point(v, bell.pivot);
+                let direction = hull.vertex_point(v, bell.pivot + bell.axis) - base;
+                assert!((base - pivot).len() < 2e-6);
+                assert!((direction - thrust).len() < 2e-6);
             }
             assert_eq!(seen, 3);
+            assert!(streams(&f).len() >= seen);
         }
         f.set_throttle(0.);
         f.step(1. / 60.);
@@ -2863,7 +2720,7 @@ mod tests {
             part.index = slot.min(256);
         }
         let mut model = Model::default();
-        model.update(&parts, [], Configuration::bay(false), (&[], &[]), &[], &[]);
+        model.update(&parts, [], Configuration::bay(false), (&[], &[]), &[]);
         let point = |i: usize| Vec3::new(f64::from(parts[i].x), -1., 8.);
         let ray = Vec3::Z * -1.;
         for slot in [0, 64, 128, 254, 255, 256, 257] {
@@ -2874,13 +2731,17 @@ mod tests {
             &[],
             &parts,
             Gear::Missing,
-            |_| Some(flight::PartHeat::default()),
-            |i| (i == 257).then_some(1.),
+            |i| {
+                Some(flight::PartHeat {
+                    kelvin: if i == 257 { 1824. } else { 288. },
+                    ..Default::default()
+                })
+            },
             |_| None,
         );
         model.active_flex = count as usize;
         assert_eq!(model.flex[0][7], 258.);
-        assert_eq!(model.flex[258][7], 256.);
+        assert_eq!(model.flex[258][7], 1. / 32.);
         model.flex[258][4] = 4.;
         assert_eq!(model.hit(point(257), ray), None);
         assert_eq!(model.hit(point(257) + Vec3::X * 4., ray), Some(256));
@@ -2900,7 +2761,6 @@ mod tests {
             Configuration::bay(false),
             (&[], &[]),
             &[],
-            &[],
         );
         let revision = model.revision;
         for side in [-1., 1.] {
@@ -2912,7 +2772,6 @@ mod tests {
             [],
             Configuration::bay(false),
             (&[], &[]),
-            &[],
             &[],
         );
         assert_eq!(model.revision, revision);
@@ -2926,7 +2785,6 @@ mod tests {
                 [],
                 Configuration::bay(false),
                 (&[0, 100, 100], &folds),
-                &[],
                 &[],
             );
         }
@@ -2945,7 +2803,6 @@ mod tests {
             [],
             Configuration::bay(false),
             (&[], &[]),
-            &[],
             &[],
         );
         assert_eq!(model.hit(Vec3::new(10., -2.9, 0.), Vec3::X * -1.), Some(0));

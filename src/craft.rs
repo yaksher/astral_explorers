@@ -29,6 +29,15 @@ pub use strut::Strut;
 pub use transform::{Mount, Pose};
 pub use weld::WeldSite;
 pub use wing::Wing;
+
+/// Outlet properties already resolved by the feed system at assembly.
+#[derive(Clone, Copy, Debug)]
+pub struct Nozzle {
+    pub solid: bool,
+    /// Isentropic exit pressure for a designed bell, in atmospheres.
+    pub exit_atm: Option<f64>,
+}
+
 pub const MAX_STAGES: usize = 32;
 use crate::flight::{EARTH_G, G0, Stage};
 pub use assembly::{Placement, PlacementError, Source};

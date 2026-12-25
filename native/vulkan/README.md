@@ -1,6 +1,6 @@
 # Vulkan desktop adapter
 
-The Rust presenter and KFR v16 contract are shared with Metal. The C adapter
+The Rust presenter and KFR v17 contract are shared with Metal. The C adapter
 uses SDL3's GPU API with the driver name `vulkan` and SPIR-V as the only
 accepted shader format. It does not create or modify simulation state.
 

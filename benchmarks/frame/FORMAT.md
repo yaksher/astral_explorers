@@ -1,4 +1,4 @@
-# KFR v16
+# KFR v17
 
 A [recording](../../src/render.rs) describes one complete draw at the point
 where the client hands its geometry to the renderer. It has no pointers,
@@ -15,7 +15,7 @@ cargo run --frozen --release --no-default-features --example frame_info -- targe
 
 All scalars are little endian. Every floating-point value is IEEE binary32
 and must be finite. There is no padding. The first four bytes are ASCII
-`KFR` and a binary version byte (16). The last four bytes hold IEEE CRC-32
+`KFR` and a binary version byte (17). The last four bytes hold IEEE CRC-32
 of all preceding bytes. The fixed header begins at offset 4.
 
 | File offset | Field | Representation |
@@ -42,7 +42,7 @@ Colors are packed u32, red in bits 24–31 and alpha in bits 0–7.
 | Terrain | 32 | view position (3), normal (3), material, signed i16 biome and u16 cover |
 | Trees | 32 | view position (3), up (3), height, u32 style |
 | Tree sprites | 32 | same layout as trees |
-| Effects | 56 | camera-relative center (3), age in seconds, normal (3), scale, direction (3), relative air density, u32 kind and seed |
+| Effects | 56 | camera-relative center (3), age in seconds, normal (3), scale, direction (3), air, u32 kind and seed |
 | Hull albedo | 1 | Raw bytes of consecutive 512 × 512 RGBA8 texture layers, row-major with origin at top left |
 | Thumbnails | 20 | top-left x, y, square side length, u32 shape vertex offset, u32 page index |
 | Thumbnail pixels | 1 | Consecutive 128 × 128 premultiplied RGBA8 pages, row-major with origin at top left |
@@ -58,16 +58,16 @@ grid uses the same 384 indices. Shapes use triples and glyph quads use six
 vertices. Each nonempty pose block starts with eight floats. The first
 four encode the landing gear stroke, the next three are reserved and the
 last counts the pose records that follow. The integer part of each
-member tag encodes jet power or the gear motion flag. Its fraction
+member tag encodes the gear motion flag. Its fraction
 contains a 0.5 scorch flag plus (temperature in K − 800) / 32768,
-clamped to the visible range of 800–12600 K. Symmetry copies share one logical part ID but
-use distinct physical slots into the block.
+clamped to the visible range of 800–12600 K. Symmetry copies share a
+logical part ID and have distinct physical slots into the block.
 
-When a nozzle moves, additional poses follow the physical members, one per
-bell. Hull flag bit 21 selects the zero-based pose index in bits 0–20 for
-the bell and its plume. When that index is outside the block, the shader
-uses the ordinary physical slot. The casing and inspector selection always
-use the physical slot.
+Additional poses for rotors and steerable bells follow the physical
+members. Hull flag bit 21 selects the zero-based pose index in bits 0–20.
+When that index is outside the block, the shader uses the ordinary
+physical slot. The casing and inspector selection always use the
+physical slot.
 
 A moving leg locates its hinge and up direction using two preceding
 unindexed records. Their normal lengths carry the installed linkage scale.
@@ -103,7 +103,7 @@ The launch deck (`0x40000000`) and facility meshes (`0x40000003`,
 including runway paint) receive craft shadows without casting them.
 Facilities keep their picking IDs in the logical field and follow their
 own rigid draw transform. The deck uses its offset in slots 71–73.
-Exhaust (bit 31) is excluded from the shadow pass.
+Exhaust is recorded solely in the effects batch.
 
 Bit 24 of a hull vertex's flags word selects textured paint. Bits 8–15
 hold a one-based array layer and bits 25–26 give a soot level from 0 to 3.
@@ -126,9 +126,10 @@ draws reuse the hull index and vertex batches. Their transforms are relative
 to the portrait camera. The renderer clips the model to the inset viewport
 and reserves the upper half of the reversed depth range for its geometry.
 
-The [effects](../../native/effects.metal) batch holds up to 64 ordinary
-bursts followed by up to 4,096 plasma samples. Both use the hull's east,
-up and south axes. Explosions (kind 0) carry a characteristic plume size in
+The effects batch holds up to 64 ordinary effects and up to 128 exhaust
+and wash records combined, followed by up to 4,096 plasma samples.
+The records use the hull's east, up and south axes.
+Explosions (kind 0) carry a characteristic plume size in
 metres based on the release and body radius. Fragment bursts (1)
 carry part radius in metres. An explosion with a unit direction is a short muzzle flash
 along the mounted axis. Ordinary explosions use zero direction.
@@ -147,14 +148,22 @@ strength as air. Its animation clock wraps every 128 seconds.
 A surface explosion (11) has a stationary ground source, a local up
 normal and a plume size in metres. It throws ejecta into the visible
 hemisphere even in vacuum. Only air sustains the rising smoke.
-A rocket stream (12) starts on a steered exit plane. Direction gives the
-plume displacement in metres. Normal points downstream and carries the
-square root of delivered thrust as a fraction of the engine rating.
-Scale gives the exit radius. The seed's low two bits select kerosene,
-clean combustion, solid or storable colouring. A ground cloud (13) combines
-nearby jets on one hull into one thrust-weighted footprint. Scale gives
-the spread in metres, normal Y the initial expansion fraction and
-direction Y the relative nozzle height. Both clocks wrap at 128 seconds.
+An exhaust record (12) starts at the center of a posed exit plane.
+Direction gives the unobstructed downstream displacement in metres.
+Normal X is the square root of the delivered thrust fraction. Normal Y
+gives the travel to the ground in metres, with zero for free expansion.
+Scale gives the exit radius in metres. Air gives pressure
+confinement from 0 to 1, with lower values allowing wider expansion.
+The seed's low four bits select the family. Codes 0–9 are Kerosene,
+F1, Merlin, MerlinVac, Hydrogen, Methane, Solid, Storable, Turbine
+and Ion. [Packet generation](../../src/exhaust_fx.rs)
+
+A ground wash record (13) combines nearby jets on one hull into one
+thrust-weighted ground footprint. Scale gives the spread in metres,
+normal Y the initial expansion fraction and direction Y the relative
+nozzle height. Air gives relative air density. The exhaust and wash
+clocks wrap at 128 seconds.
+
 A hot part (14) carries its posed center, half-length vector in direction
 and radius in scale. Air holds the fraction of the 800–12600 K display range.
 
@@ -169,9 +178,10 @@ a ray through the [posed hull](../../src/entry_fx.rs). Scale gives the
 grid spacing in metres. The low and high 16 bits of the seed give column
 and row. Direction is the downstream wake displacement in metres at an
 edge and zero on the interior. Empty rays carry no sample. Ordinary
-bursts expand to 32 quads each in the first draw. A second draw expands
-each plasma sample to a light spot and an optional wake strip. Both
-draws test against the scene depth and never write it.
+effects, exhaust and wash use up to 32 quads each in the first draw.
+A second draw expands each plasma sample to a light spot and an optional
+wake strip. Both draws test against the scene depth and never write it.
+[Effects shader](../../native/effects.metal)
 
 The reader limits files to 128 MiB and checks sizes before reserving each
 batch. It verifies indices, draw and pose spans, extra shader reads for fins

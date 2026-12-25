@@ -1,9 +1,76 @@
-//! Rocket plumes use the same installed exit frames as the rigid mesh.
-//! Only committed flight data enters the draw. A skipped or paused frame
-//! needs no retained particles, wall clock or estimated engine history.
+//! One camera-relative volume per firing bell. Simulation state supplies
+//! the exit pose, delivered thrust and local static pressure. No retained
+//! particles, wall clock or frame history enter the effect.
 use super::*;
-use crate::vehicle::Flame;
+use astral_explorers::{
+    craft::{Nozzle, Propellant},
+    render::MAX_EXHAUST,
+};
 use flight::PartPose;
+
+// Low four seed bits, in the same order as ExhaustFamily in effects.metal.
+#[derive(Clone, Copy, Debug, PartialEq)]
+#[repr(u32)]
+enum Flame {
+    Kerosene,
+    F1,
+    Merlin,
+    MerlinVac,
+    Hydrogen,
+    Methane,
+    Solid,
+    Storable,
+    Turbine,
+    Ion,
+}
+
+impl Flame {
+    fn of(v: Instance, solid: bool) -> Self {
+        if solid {
+            return Self::Solid;
+        }
+        match v.engine.map(|e| e.propellant) {
+            Some(Propellant::Hydrogen) => return Self::Hydrogen,
+            Some(Propellant::Methane) => return Self::Methane,
+            _ => {}
+        }
+        match v.part {
+            Part::F1 | Part::FiveF1 => Self::F1,
+            Part::Merlin | Part::NineMerlin => Self::Merlin,
+            Part::MerlinVac => Self::MerlinVac,
+            _ if v.engine.is_some() => Self::Kerosene,
+            Part::J2 | Part::J2Engine | Part::FiveJ2 | Part::RS25 | Part::RL10 | Part::TwinRL10 => {
+                Self::Hydrogen
+            }
+            Part::LMDE | Part::LMDPS | Part::LMAPS | Part::AJ10 => Self::Storable,
+            p if p.spec().ion_kw > 0. => Self::Ion,
+            p if p.spec().airbreathing => Self::Turbine,
+            p if p.jet() => Self::Storable,
+            _ => Self::Kerosene,
+        }
+    }
+
+    // Optical lengths in exit radii. Stock nozzles have thrust curves
+    // but no exit pressure, so use representative pressure scales in atm.
+    // Custom bells supply their own isentropic exit pressure.
+    fn profile(self, exit_atm: Option<f64>, pressure: f64) -> (f64, f64) {
+        let (reach, reference) = match self {
+            Self::F1 => (52., 0.65),
+            Self::Merlin => (62., 0.78),
+            Self::MerlinVac => (32., 0.06),
+            Self::Kerosene => (43., 0.6),
+            Self::Hydrogen => (29., 0.16),
+            Self::Methane => (38., 0.55),
+            Self::Solid => (62., 0.8),
+            Self::Storable => (20., 0.18),
+            Self::Turbine => return (12., 1.),
+            Self::Ion => return (12., 0.),
+        };
+        let exit = exit_atm.unwrap_or(reference);
+        let confinement = (pressure / exit.max(1e-6)).clamp(0., 1.).sqrt().sqrt();
+        (reach * (0.66 + 0.34 * confinement), confinement)
+    }
+}
 
 fn xyz(v: Vec3) -> [f32; 3] {
     [v.x as f32, v.y as f32, v.z as f32]
@@ -37,103 +104,164 @@ impl Footprint {
     }
 }
 
+struct Emitter<'a> {
+    out: &'a mut Vec<Effect>,
+    limit: usize,
+    cam: &'a Camera,
+    size: (f32, f32),
+    tip: Vec3,
+    axes: [Vec3; 3],
+    age: f32,
+    pressure: f64,
+    ground: Option<f64>,
+    footprint: Footprint,
+}
+
+impl Emitter<'_> {
+    fn engine(
+        &mut self,
+        slot: usize,
+        part: Instance,
+        shape: (PartPose, PartCrush),
+        nozzle: Nozzle,
+        steering: Option<Vec3>,
+        thrust: (f64, f64),
+    ) {
+        let (mount, fold) = shape;
+        let (force, rated) = thrust;
+        if force <= 0.
+            || rated <= 0.
+            || part.floating
+            || !part.exposed
+            || part.part.spec().shaft_power_kw() > 0.
+        {
+            return;
+        }
+        let power = (force / rated).min(1.).sqrt();
+        let family = Flame::of(part, nozzle.solid);
+        let (reach, confinement) = family.profile(nozzle.exit_atm, self.pressure);
+        let count = if part.part.motor() && part.part.spec().model.is_empty() {
+            part.bell_centers().len().max(1)
+        } else {
+            1
+        };
+        let [x, y, z] = self.axes;
+        let world = |v: Vec3| x * v.x + y * v.y + z * v.z;
+        let mut seed = (slot as u32).wrapping_mul(0x853c49e6);
+        vehicle::each_bell(slot, part, fold, |bell, exit, radius| {
+            if self.out.len() >= self.limit || radius <= 0. {
+                return;
+            }
+            seed = seed.wrapping_add(0x9e3779b9);
+            let pose = steering.map_or(mount, |axis| bell.aimed(mount, axis));
+            let source = self.tip + world(pose.point(exit));
+            let center = source - self.cam.eye;
+            let axis = world(pose.direction(bell.axis)) * -1.;
+            if let Some(ground) = self.ground
+                && !matches!(family, Flame::Ion | Flame::Turbine)
+            {
+                self.footprint
+                    .add(source, axis, source.y - ground, force / count as f64);
+            }
+            let r = f64::from(radius);
+            let length = r * reach * power;
+            let delta = axis * length;
+            // A zero clearance field leaves the volume unrestricted.
+            let clearance = self
+                .ground
+                .filter(|_| axis.y < -0.01)
+                .map_or(0., |ground| ((source.y - ground) / -axis.y).max(0.05 * r));
+            // Bound the wider of the two volumes, including the dry jet wake.
+            let slope = match family {
+                Flame::Turbine => 0.19,
+                Flame::Ion => 0.14,
+                _ => 0.16 + 0.74 * (1. - confinement),
+            };
+            let bound = (0.5 * length).hypot(2.5 * r + length * slope);
+            if length <= 0.001
+                || !self
+                    .cam
+                    .visible(center + delta * 0.5, bound, self.size.0, self.size.1)
+            {
+                return;
+            }
+            self.out.push(Effect {
+                center: xyz(center),
+                normal: [power as f32, clearance as f32, 0.],
+                direction: xyz(delta),
+                air: confinement as f32,
+                scale: radius,
+                age: self.age,
+                kind: Effect::EXHAUST,
+                seed: seed & !15 | family as u32,
+            });
+        });
+    }
+}
+
 pub(super) fn draw(out: &mut Vec<Effect>, cam: &Camera, focus: &Flight, width: f32, height: f32) {
+    let limit = out.len() + MAX_EXHAUST;
     let up = focus.up();
     let east = focus.east();
     let south = east.cross(up);
     let local = |v: Vec3| Vec3::new(v.dot(east), v.dot(up), v.dot(south));
     for f in focus.ships() {
-        if !f.under_thrust() || out.len() == MAX_EFFECTS {
+        if !f.under_thrust() || out.len() >= limit {
             continue;
         }
         let offset = f.pos - focus.pos;
         if offset.len() > 100_000. {
             continue;
         }
-        let group = f.display_group();
-        let mut footprint = Footprint::default();
         let age = f.time.rem_euclid(128.) as f32;
-        let ambient = relative_density(f.body, f.time, f.pos).clamp(0., 1.);
-        let surface = (f.body.is_solid() && f.center_altitude() < 1000.)
-            .then(|| f.center_altitude() - f.terrain().height(f.body, f.up(), f.time));
-        let tip = local(offset + f.model_tip_offset());
+        let ground = (f.body.is_solid() && f.center_altitude() < 1000.).then(|| {
+            offset.dot(up) - f.center_altitude() + f.terrain().height(f.body, f.up(), f.time)
+        });
         let right = local(f.right());
         let nose = local(f.direction());
-        let world = |v: Vec3| right * v.x + nose * v.y + right.cross(nose) * v.z;
-
-        for (slot, &part) in group.instances.iter().enumerate() {
-            if !part.exposed || !(part.part.motor() || part.part.booster()) || part.floating {
-                continue;
-            }
-            let spec = part.part.spec();
-            if spec.airbreathing || spec.ion_kw > 0. {
-                continue;
-            }
+        let mut emitter = Emitter {
+            out,
+            limit,
+            cam,
+            size: (width, height),
+            tip: local(offset + f.model_tip_offset()),
+            axes: [right, nose, right.cross(nose)],
+            age,
+            pressure: f.pressure_atm(),
+            ground,
+            footprint: Footprint::default(),
+        };
+        // Companions use the passive, unsteered hull mesh.
+        let steering = if std::ptr::eq(f, focus) {
+            f.gimbal_axes()
+        } else {
+            &[]
+        };
+        for (slot, &part) in f.display_group().instances.iter().enumerate() {
             let force = f.engine_output(slot);
             if force <= 0. {
                 continue;
             }
-            let power = (force / f.engine_rating(slot).thrust).clamp(0., 1.);
-            let family = Flame::of(part);
-            let count = if part.part.motor() && spec.model.is_empty() {
-                part.bell_centers().len()
-            } else {
-                1
-            };
-            let mount = f
-                .part_poses()
-                .get(slot)
-                .copied()
-                .unwrap_or(PartPose::IDENTITY);
-            let fold = f.part_crush().get(slot).copied().unwrap_or_default();
-            let steering = f.gimbal_axes().iter().find(|(id, _)| *id == slot);
-            let mut seed = (slot as u32).wrapping_mul(0x853c49e6);
-
-            vehicle::each_bell(slot, part, fold, |bell, exit, radius| {
-                if out.len() == MAX_EFFECTS || radius <= 0. {
-                    return;
-                }
-                let pose = steering.map_or(mount, |&(_, axis)| bell.aimed(mount, axis));
-                let source = tip + world(pose.point(exit));
-                let center = source - cam.eye;
-                let axis = world(pose.direction(bell.axis)) * -1.;
-                if let Some(ground) = surface {
-                    footprint.add(
-                        source,
-                        axis,
-                        ground + source.y - offset.dot(up),
-                        force / count as f64,
-                    );
-                }
-                let reach = match family {
-                    Flame::Kerosene => 46.,
-                    Flame::Solid => 58.,
-                    Flame::Clean => 27.,
-                    Flame::Storable => 19.,
-                    Flame::Turbine => return,
-                };
-                let length =
-                    f64::from(radius) * reach * power.sqrt() * (0.49 + 0.51 * ambient.sqrt());
-                let delta = axis * length;
-                let bound = 0.69 * length + f64::from(radius);
-                if length <= 0.001 || !cam.visible(center + delta * 0.5, bound, width, height) {
-                    return;
-                }
-                seed = seed.wrapping_add(0x9e3779b8);
-                out.push(Effect {
-                    center: xyz(center),
-                    normal: xyz(axis * power.sqrt()),
-                    direction: xyz(delta),
-                    air: ambient as f32,
-                    scale: radius,
-                    age,
-                    kind: Effect::EXHAUST,
-                    seed: seed & !3 | family as u32,
-                });
-            });
+            emitter.engine(
+                slot,
+                part,
+                (
+                    f.part_poses()
+                        .get(slot)
+                        .copied()
+                        .unwrap_or(PartPose::IDENTITY),
+                    f.part_crush().get(slot).copied().unwrap_or_default(),
+                ),
+                f.nozzle(slot),
+                steering
+                    .iter()
+                    .find(|(id, _)| *id == slot)
+                    .map(|&(_, axis)| axis),
+                (force, f.engine_rating(slot).thrust),
+            );
         }
-
-        if footprint.thrust > 100. && out.len() < MAX_EFFECTS {
+        let footprint = emitter.footprint;
+        if footprint.thrust > 100. && out.len() < limit {
             let origin = footprint.point * (1. / footprint.thrust) - cam.eye;
             let radius = (footprint.thrust.sqrt() * 0.004).clamp(0.26, 40.);
             if cam.visible(origin, 7.5 * radius, width, height) {
@@ -141,7 +269,7 @@ pub(super) fn draw(out: &mut Vec<Effect>, cam: &Camera, focus: &Flight, width: f
                     center: xyz(origin),
                     normal: [0., (f.time * 0.45).clamp(0., 1.) as f32, 0.],
                     direction: [0., (footprint.height / footprint.thrust) as f32, 0.],
-                    air: ambient as f32,
+                    air: relative_density(f.body, f.time, f.pos).clamp(0., 1.) as f32,
                     scale: radius as f32,
                     age,
                     kind: Effect::WASH,
@@ -150,25 +278,142 @@ pub(super) fn draw(out: &mut Vec<Effect>, cam: &Camera, focus: &Flight, width: f
             }
         }
     }
+    detached(
+        out,
+        limit,
+        cam,
+        (width, height),
+        focus.pos,
+        local,
+        focus.debris(),
+    );
+}
+
+// The space center also draws live craft as passive hulls. Match the
+// released hardware transform and use the burn command held at separation.
+pub(in crate::spatial) fn detached(
+    out: &mut Vec<Effect>,
+    limit: usize,
+    cam: &Camera,
+    size: (f32, f32),
+    origin: Vec3,
+    local: impl Fn(Vec3) -> Vec3 + Copy,
+    hulls: &[Debris],
+) {
+    for d in hulls {
+        if out.len() >= limit {
+            break;
+        }
+        if (d.pos - origin).len() > 100_000. || !d.instances().iter().any(|v| v.firing) {
+            continue;
+        }
+        let axes = d.basis().map(local);
+        let c = d.center_of_mass();
+        let mut emitter = Emitter {
+            out,
+            limit,
+            cam,
+            size,
+            axes,
+            tip: local(d.pos - origin) - axes[0] * c.x - axes[1] * c.y - axes[2] * c.z,
+            age: d.time.rem_euclid(128.) as f32,
+            pressure: d.pressure_atm(),
+            ground: None,
+            footprint: Footprint::default(),
+        };
+        for (slot, &part) in d.instances().iter().enumerate().filter(|(_, v)| v.firing) {
+            emitter.engine(
+                slot,
+                part,
+                (
+                    d.part_poses()
+                        .get(slot)
+                        .copied()
+                        .unwrap_or(PartPose::IDENTITY),
+                    d.part_crush().get(slot).copied().unwrap_or_default(),
+                ),
+                d.nozzle(slot),
+                None,
+                (d.engine_output(slot), d.engine_rating(slot).thrust),
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+pub(in crate::spatial) fn capture(f: &Flight) -> Vec<Effect> {
+    let mut out = Vec::new();
+    draw(&mut out, &camera(), f, 1440., 900.);
+    out
+}
+
+#[cfg(test)]
+fn camera() -> Camera {
+    Camera {
+        eye: Vec3::Z * 280.,
+        tip: Vec3::ZERO,
+        forward: Vec3::Z * -1.,
+        right: Vec3::X,
+        up: Vec3::Y,
+        center: (720., 450.),
+        focal: 860.,
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use astral_explorers::craft::{Craft, EngineDesign, Propellant};
-    fn capture(f: &Flight) -> Vec<Effect> {
-        let mut out = Vec::new();
-        let cam = Camera {
-            eye: Vec3::Z * 280.,
-            tip: Vec3::ZERO,
-            forward: Vec3::Z * -1.,
-            right: Vec3::X,
-            up: Vec3::Y,
-            center: (720., 450.),
-            focal: 860.,
-        };
-        draw(&mut out, &cam, f, 1440., 900.);
-        out
+    #[test]
+    fn confinement_tracks_ambient_and_design_pressure() {
+        let profile = |ambient| Flame::Merlin.profile(Some(0.8), ambient);
+        let (short, vacuum) = profile(0.);
+        let (middle, thin) = profile(0.05);
+        let (long, dense) = profile(1.);
+        assert!(short < middle && middle < long);
+        assert_eq!((vacuum, thin, dense), (0., 0.5, 1.));
+        assert_eq!(Flame::Merlin.profile(Some(0.04), 0.05), (long, dense));
+    }
+
+    #[test]
+    fn turbine_exhaust_follows_runway_throttle() {
+        use astral_explorers::{pilot::Command, recording::Start};
+        let c = Craft::decode(include_str!("../examples/ducted-jet.craft")).unwrap();
+        let mut run = Start::Runway.run(&c).unwrap();
+        assert!(capture(&run.sim).is_empty());
+        run.command(Command::Throttle(1.));
+        run.tick();
+        let plumes = capture(&run.sim);
+        assert_eq!(plumes.len(), 1);
+        assert_eq!(plumes[0].seed & 15, Flame::Turbine as u32);
+        assert_eq!(plumes[0].kind, Effect::EXHAUST);
+    }
+
+    #[test]
+    fn nine_merlin_cluster_keeps_all_bells_even_at_the_burst_limit() {
+        let c = Craft::decode("KSP7 0 ~02F0a~02AAa~01AFa").unwrap();
+        let mut f = Flight::try_new(&c).unwrap();
+        f.orbit_test();
+        f.set_throttle(1.);
+        let packets = capture(&f);
+        assert_eq!(packets.len(), 9);
+        for (i, p) in packets.iter().enumerate() {
+            assert_eq!(p.seed & 15, Flame::Merlin as u32);
+            assert!(
+                packets[..i]
+                    .iter()
+                    .all(|earlier| earlier.center != p.center)
+            );
+        }
+        let mut out = vec![
+            Effect {
+                kind: Effect::FIRE,
+                ..packets[0]
+            };
+            MAX_EFFECTS
+        ];
+        draw(&mut out, &camera(), &f, 1440., 900.);
+        assert_eq!(out[MAX_EFFECTS..], packets);
     }
 
     #[test]
@@ -203,7 +448,7 @@ mod tests {
         assert!((axis - n).len() > 0.005);
         for (i, p) in packets[..5].iter().enumerate() {
             assert_eq!(p.kind, Effect::EXHAUST);
-            assert_eq!(p.seed & 3, Flame::Kerosene as u32);
+            assert_eq!(p.seed & 15, Flame::F1 as u32);
             assert!(p.air > 0.97);
             assert!(
                 packets[..i]
@@ -213,6 +458,7 @@ mod tests {
             let [x, y, z] = p.direction.map(f64::from);
             let trail = Vec3::new(x, y, z);
             assert!(trail.len() > 50.);
+            assert!(p.normal[1] > 0. && p.normal[1] < 1.);
             let expected = local(if i == 4 { n } else { axis });
             assert!(expected.dot(trail.normalized()) < -0.99999, "bell {i}");
         }
@@ -223,8 +469,9 @@ mod tests {
     #[test]
     fn orbital_wake_responds_to_the_actual_motor_and_throttle_without_ground_steam() {
         for (code, family) in [
-            (430, Flame::Kerosene),
-            (433, Flame::Clean),
+            (430, Flame::Merlin),
+            (432, Flame::MerlinVac),
+            (433, Flame::Hydrogen),
             (438, Flame::Storable),
         ] {
             let c = Craft::decode(&format!("KSP7 0 ~02F0a~02AAa~{code:04X}a")).unwrap();
@@ -236,7 +483,7 @@ mod tests {
                 panic!("expected one bell for {code}, got {full:?}")
             };
             assert_eq!(p.kind, Effect::EXHAUST);
-            assert_eq!(p.seed & 3, family as u32);
+            assert_eq!(p.seed & 15, family as u32);
             assert_eq!(p.air, 0.);
             f.set_throttle(0.25);
             let reduced = capture(&f);
@@ -248,7 +495,10 @@ mod tests {
             if let Some(mut design) = EngineDesign::for_part(v.part) {
                 design.propellant = Propellant::Hydrogen;
                 v.engine = Some(design);
-                assert_eq!(Flame::of(v) as u32, Flame::Clean as u32);
+                assert_eq!(Flame::of(v, false), Flame::Hydrogen);
+                design.propellant = Propellant::Methane;
+                v.engine = Some(design);
+                assert_eq!(Flame::of(v, false), Flame::Methane);
             }
         }
         let c = Craft::decode(include_str!("../examples/ion-probe.craft")).unwrap();
@@ -256,6 +506,6 @@ mod tests {
         f.orbit_test();
         f.set_throttle(1.);
         assert!(f.under_thrust());
-        assert!(capture(&f).is_empty());
+        assert_eq!(capture(&f)[0].seed & 15, Flame::Ion as u32);
     }
 }

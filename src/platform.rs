@@ -296,14 +296,6 @@ impl<F: FnMut(&Input, &mut Frame)> Host<F> {
         self.packet()
     }
 
-    fn active_count(&self) -> usize {
-        if self.frame.scene[68] > 0. {
-            self.frame.model.active_count
-        } else {
-            self.frame.model.opaque_count
-        }
-    }
-
     fn packet(&self) -> Packet {
         Packet {
             vertices: self.frame.vertices.as_ptr(),
@@ -315,7 +307,7 @@ impl<F: FnMut(&Input, &mut Frame)> Host<F> {
             indices: self.frame.model.mesh.indices.as_ptr(),
             model_count: self.frame.model.mesh.vertices.len(),
             index_count: self.frame.model.mesh.indices.len(),
-            active_count: self.active_count(),
+            active_count: self.frame.model.active_count,
             revision: self.frame.model.revision,
             debris: self.frame.model.draws.as_ptr(),
             debris_count: self.frame.model.draws.len(),
@@ -352,7 +344,7 @@ impl<F: FnMut(&Input, &mut Frame)> Host<F> {
     // Consume the last completed capture once, outside the measured
     // callbacks. Transfer ownership of the resident arrays without copying.
     fn into_record(self, surface: Surface) -> RecordedFrame {
-        let count = self.active_count();
+        let count = self.frame.model.active_count;
         let model = self.frame.model;
         let land = self.frame.terrain;
         RecordedFrame {
@@ -400,9 +392,7 @@ impl Host<fn(&Input, &mut Frame)> {
         model.mesh.indices = record.indices;
         model.mesh.imports.pixels = record.albedo;
         model.revision = h.revision;
-        // The capture already resolved the active plume prefix.
         model.active_count = h.active_count as usize;
-        model.opaque_count = model.active_count;
         model.active_flex = h.active_flex as usize;
         model.flex = record.poses;
         model.draws = record.draws;

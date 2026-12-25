@@ -121,12 +121,11 @@ vertex HullRaster vehicleVertex(uint vid [[vertex_id]], uint layer [[instance_id
     if(layer && v.logical+1u!=uint(s[74]))
         return {float4(0,0,-1,1),float3(0),float3(0),float4(0),float4(0),0u};
     float3 p=v.pos, n=v.normal;
-    bool flame=(v.part & 0x80000000u)!=0u;
     bool track=v.part==0x40000001u;
     bool deck=v.part==0x40000000u || track;
     bool facility=v.part==0x40000003u;
     bool casting=s[2]<0.f;
-    if(casting && (flame || deck || facility))
+    if(casting && (deck || facility))
         return {float4(0,0,-1,1),float3(0),float3(0),float4(0),float4(0),0u};
     bool floating=(v.part & 0x10000000u)!=0u;
     // A mesh with moving fins starts with four unindexed hinge records,
@@ -144,7 +143,7 @@ vertex HullRaster vehicleVertex(uint vid [[vertex_id]], uint layer [[instance_id
     // The shared stroke and count precede this draw's member poses.
     uint slot=v.slot;
     uint count=uint(members[0].shift.w);
-    // Gimballed bells and exhaust use the same secondary pose. The
+    // Gimballed bells use a secondary pose. The
     // physical slot still identifies the engine for heat and picking.
     uint bell=v.part & 0x1fffffu;
     uint poseSlot=((v.part & (1u<<21))!=0u && bell<count) ? bell : slot;
@@ -163,22 +162,11 @@ vertex HullRaster vehicleVertex(uint vid [[vertex_id]], uint layer [[instance_id
             n=rotateFin(n,axis,leg.x,leg.y);
         }
     }
-    if(flame) {
-        float flicker=1.f+.052f*sin(75.f*s[7])+.038f*sin(125.f*s[7]);
-        // Main motors use s[83]. For jets the pose holds 1 + 255*sqrt(power).
-        // Solids and released engines carry their own power (bit 29). Collapse
-        // inactive triangles completely to avoid glowing disks at the exits.
-        uint jet=hasPose ? uint(members[slot+1u].shift.w) : 0u;
-        float extent=jet!=0u ? float(jet-1u)*(1.f/255.f)
-                            : ((v.part & 0x20000000u)!=0u ? 1.f : sqrt(s[83]));
-        p=extent>0.f ? p+n*(flicker*extent-1.f) : float3(0.f);
-    }
     float2 heat=float2(0.f);
     if(hasPose) {
         MemberPose m=members[poseSlot+1u];
         p=memberRotate(p,m.rotation)+m.shift.xyz;
         n=memberRotate(n,m.rotation);
-        // Jet length lives above the fractional thermal data.
         float code=fract(m.shift.w);
         heat.y=step(.5f,code);
         heat.x=32768.f*(code-.5f*heat.y);
@@ -215,14 +203,14 @@ vertex HullRaster vehicleVertex(uint vid [[vertex_id]], uint layer [[instance_id
     float selectAmount=s[2]!=0.f ? 0.f : (float(part)==s[11]) ? .56f :
                        (float(part)==s[69]) ? .42f : (float(part)==s[70] ? .18f : 0.f);
     // The inspector selects a single physical slot, including a ring copy.
-    if(s[2]==1.f && !deck && !flame && s[70]==float(slot+1u)) selectAmount=.27f;
+    if(s[2]==1.f && !deck && s[70]==float(slot+1u)) selectAmount=.27f;
     // The VAB appends blocked hardware after the opaque craft. Reserve a
     // band of reversed depth for it so even coincident faces stay visible.
     if(s[2]==0.f && part==0xffffffffu) {
         clip.z=.45f*depth+.5f*clip.z;
         selectAmount=-1.f;
     }
-    float material=flame?1.f:(floating?-1.f:(track?-2.f:0.f));
+    float material=floating?-1.f:(track?-2.f:0.f);
     if(facility || (deck && !track))material=-.25f;
     if(v.part==0x40000002u)material=.25f; // Yaktoron helmet lamps
     uint page=(v.part & (1u<<24))!=0u ? (v.part>>8)&255u : 0u;
@@ -385,11 +373,7 @@ fragment float4 courseFragment(HullRaster in [[stage_in]],constant float* s [[bu
 fragment float4 vehicleFragment(HullRaster in [[stage_in]],constant float* s [[buffer(0)]],
                                 texture2d_array<float> albedo [[texture(5)]],
                                 texture2d<float> casters [[texture(6)]]) {
-    if(in.light.x>.5f){
-        // An invisible plume tip must not write depth over later hardware.
-        if(in.color.a<=0.f)discard_fragment();
-        return in.color;
-    }
+    if(in.light.x>.5f)return in.color; // Stage selection overlay
     if(in.page){
         constexpr sampler tiles(coord::normalized,address::repeat,filter::linear,mip_filter::linear);
         float3 rgb=albedo.sample(tiles,in.color.xy,in.page-1u).rgb;
