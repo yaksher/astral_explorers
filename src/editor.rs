@@ -2922,6 +2922,75 @@ mod tests {
     }
 
     #[test]
+    fn inline_sizing_rebuilds_adapter_fit_from_catalogue_presets() {
+        let mut e = Editor::default();
+        let tank = Part::from_code(682).unwrap();
+        let adapter = Part::from_code(695).unwrap();
+        start_with(&mut e, tank);
+        for (part, index, top) in [
+            (Part::FriendshipCommand, 0, true),
+            (Part::NineMerlin, 1, false),
+            (adapter, 1, true),
+        ] {
+            keypress(&mut e, b'C', false);
+            let host = e.report.instances()[index];
+            let at = camera(&e).socket(if top { host.depth } else { host.bottom() });
+            click_stock_tile(&mut e, part);
+            place(&mut e, at, part == adapter, true);
+            assert!(e.grip.is_none(), "{part:?} at {at:?}");
+        }
+        assert_eq!(e.craft.part(1), Some(adapter));
+        let mut cfg = e.craft.config(1).unwrap();
+        cfg.tank.as_mut().unwrap().height_um = 6_000_000;
+        e.craft.set_config(1, cfg).unwrap();
+        let example = Craft::decode(include_str!("../examples/adapter-fit.craft")).unwrap();
+        assert_eq!(e.craft, example);
+    }
+
+    #[test]
+    fn inline_sizing_previews_and_commits_both_diameters_in_one_edit() {
+        let original = Craft::decode("KSP7 0 ~02F0a~01AFa").unwrap();
+        for hangar in [false, true] {
+            for part in [Part::SIC, Part::SIITaper] {
+                let mut e = Editor::with_design(original.clone(), "Fit", hangar);
+                let depth = e.report.instances()[1].depth;
+                let joint = camera(&e).socket(depth);
+                click_stock_tile(&mut e, part);
+                let preview = place(&mut e, joint, true, false);
+                assert_eq!(preview.scene[11], 1.);
+                assert_eq!(e.craft, original);
+                assert!(e.undo.is_empty());
+                // The preview geometry reaches the real socket on both faces.
+                let mesh = &preview.model.mesh;
+                for (end, expected) in [(depth, 1.905), (depth + part.spec().height, 3.7)] {
+                    let diameter = mesh
+                        .indices
+                        .iter()
+                        .map(|&i| mesh.vertices[i as usize])
+                        .filter(|v| v.logical == 1 && (v.pos[1] + end).abs() < 1e-5)
+                        .map(|v| 2. * v.pos[0].hypot(v.pos[2]))
+                        .fold(0., f32::max);
+                    assert!(
+                        (diameter - expected).abs() < 1e-5,
+                        "{part:?} {end}: {diameter}"
+                    );
+                }
+                place(&mut e, joint, true, true);
+                assert_eq!(e.selected, Some(1));
+                assert_eq!(e.undo.len(), 1);
+                let fitted = e.craft.clone();
+                let shape = fitted.config(1).unwrap().tank.unwrap();
+                assert_eq!([shape.top_um, shape.bottom_um], [1_905_000, 3_700_000]);
+                assert_eq!(shape.height(), part.spec().height);
+                keypress(&mut e, b'Z', false);
+                assert_eq!(e.craft, original);
+                keypress(&mut e, b'Y', false);
+                assert_eq!(e.craft, fitted);
+            }
+        }
+    }
+
+    #[test]
     fn insert_above_the_main_engine_and_retrofit_existing_boosters() {
         let mut e = Editor::with_design(direct_mount_rocket(), "Retrofit", false);
         let initial = e.report.mass;

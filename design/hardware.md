@@ -27,6 +27,12 @@ Mercury and Columbia keep a 0.57 m and 1.15 m upper socket respectively for reco
 
 ## Adjustable tanks and booster cases
 
+Placing a tank or adjustable adaptor inline fits the touching diameter to
+the adjoining circular face. **Ctrl**-inserting at an occupied joint fits
+each end independently. Unattached ends and height retain their settings.
+This fit happens on placement. Later slider edits, including **Shift** free
+adjustment, remain independent of neighboring parts.
+
 Drag a size slider in either assembly room to use 0.25 m increments. The diameter at each end also snaps to the touching part's diameter within half a step. Amber ticks mark those fits, including nonstandard sizes. Hold **Shift** during a drag to release both snaps. For finer control, pull the pointer up or down away from the track, then drag sideways and release there. This reaches every quarter-metre step on a tall tank. With Shift held, fine adjustment moves a circular dimension by 1 mm per pointer unit. Use **−/+** for 1 cm adjustments or **Ctrl** with those buttons for 10 cm on tanks, adaptors and motors. Only the edited part and its linked copies change.
 
 A solid case has one diameter slider. It takes the nearest matching size from either end. You can hang it under a stack, fit it over a separator or adaptor with **Ctrl**, or strap it to a side as before. Attaching a part above the case replaces its integral nose with a flat socket. A covered nozzle has a shroud and cannot fire until exposed. Allow a separation row below an upper-stage motor.

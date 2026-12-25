@@ -308,6 +308,13 @@ impl Instance {
         })
     }
 
+    /// Exact target shared by inline placement and the size sliders.
+    /// An out-of-range face cannot be matched by clamping to a different size.
+    pub fn socket_diameter_um(self, other: Self, above: bool) -> Option<i32> {
+        let um = TankShape::micrometres(self.touching_diameter(other, above)?);
+        TankShape::DIAMETER.contains(&um).then_some(um)
+    }
+
     pub(super) fn fit_shrouds(column: &mut [Self]) {
         // The release ring carries the sleeve mass. A single larger
         // neighbour alone must never enlarge the nozzle or its mount.

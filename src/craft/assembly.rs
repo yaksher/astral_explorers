@@ -452,11 +452,80 @@ impl Craft {
         let (mut next, selected, held) = self.placement_draft(source, target, ctrl, turns)?;
         next.tilt(selected, tilt)?;
         let mut layout = next.layout();
+        if let Placement::Node { index, top } = target
+            && next.fit_node_ends(&layout, &held, self, index + usize::from(!top))
+        {
+            next.refit_links();
+            layout = next.layout();
+        }
         if next.clearance(&layout).is_err() {
             layout.retain(|v| held.contains(v.index));
             return Err(PlacementError::Overlap(layout));
         }
         Ok((next, selected))
+    }
+
+    /// Only the two boundaries of a graft are new joints. Keep the lifted
+    /// branch's internal tapers, the fixed neighbors and all free ends.
+    fn fit_node_ends(
+        &mut self,
+        layout: &[Instance],
+        held: &Slots,
+        original: &Self,
+        slot: usize,
+    ) -> bool {
+        let mut changed = false;
+        for pair in layout.windows(2) {
+            let (a, b) = (pair[0], pair[1]);
+            if a.column != b.column {
+                continue;
+            }
+            let (here, mut other, above) = match (held.contains(a.index), held.contains(b.index)) {
+                (false, true) => (b, a, true),
+                (true, false) => (a, b, false),
+                _ => continue,
+            };
+            if !here.part.tank() && !here.part.adapter() {
+                continue;
+            }
+            let Some(stock) = TankShape::for_part(here.part) else {
+                continue;
+            };
+            // A stock diameter can temporarily uncover a smaller motor
+            // between matched stages. Use the receiving sleeve as it was
+            // before insertion, but check alignment in the new layout.
+            if !above
+                && other.part.motor()
+                && original
+                    .stack
+                    .get(slot + 1)
+                    .is_some_and(|p| p.part.separator())
+            {
+                other.shroud_width = original.layout()[slot].shroud_width;
+            }
+            let Some(diameter) = here.socket_diameter_um(other, above) else {
+                continue;
+            };
+            // All linked copies share one logical config. Apply both ends
+            // together before checking the new hull and its radial mounts.
+            let config = match self.locate(here.index) {
+                Some(Center(i)) => &mut self.stack[i].config,
+                Some(Side(r, i)) => &mut self.rings[r].stack[i].config,
+                _ => unreachable!("axial tank or adapter"),
+            };
+            let mut shape = config.tank.unwrap_or(stock);
+            let end = if above {
+                &mut shape.top_um
+            } else {
+                &mut shape.bottom_um
+            };
+            if *end != diameter {
+                *end = diameter;
+                config.tank = (shape != stock).then_some(shape);
+                changed = true;
+            }
+        }
+        changed
     }
 
     // Check the attachment graph before computing any geometry. Defer
@@ -645,7 +714,9 @@ impl Craft {
         Ok((next, selected, Slots::one(selected)))
     }
 
-    /// Programmatic construction by explicit stack index.
+    /// Assemble an authored preset at an explicit stack index. Keep its
+    /// catalogue geometry, including deliberate diameter steps. Interactive
+    /// node placement uses `placed` or `preview_placement` for socket fitting.
     pub fn insert(&mut self, part: Part, index: usize) -> Edit<()> {
         let n = self.stack.len();
         if index > n {
@@ -661,7 +732,9 @@ impl Craft {
         } else {
             Placement::Node { index, top: true }
         };
-        *self = self.placed(Source::New(part), target, true)?.0;
+        let (next, _, _) = self.placement_draft(Source::New(part), target, true, 0)?;
+        next.clearance(&next.layout())?;
+        *self = next;
         Ok(())
     }
     pub fn attach(
@@ -845,6 +918,202 @@ mod tests {
             2
         );
         assert_eq!(Craft::decode(&capped.encode()), Ok(capped));
+    }
+
+    #[test]
+    fn inline_sizing_matches_each_contact_and_preserves_the_open_end() {
+        for part in [Part::SIC, Part::SIITaper] {
+            let stock = TankShape::for_part(part).unwrap();
+            let capsule = Craft::decode("KSP7 0 ~02F0a").unwrap();
+            let nozzle = Craft::decode("KSP7 0 ~01AFa").unwrap();
+            for (craft, top, expected) in [
+                (
+                    capsule,
+                    false,
+                    TankShape {
+                        top_um: 1_905_000,
+                        ..stock
+                    },
+                ),
+                (
+                    nozzle,
+                    true,
+                    TankShape {
+                        bottom_um: 3_700_000,
+                        ..stock
+                    },
+                ),
+            ] {
+                let (placed, i) = craft
+                    .placed(New(part), Node { index: 0, top }, false)
+                    .unwrap();
+                assert_eq!(placed.config(i).unwrap().tank, Some(expected));
+                assert_eq!(placed.removed(i).unwrap(), craft);
+            }
+            // Ctrl on either side addresses the same occupied joint.
+            let original = Craft::decode("KSP7 0 ~02F0a~01AFa").unwrap();
+            let fitted = TankShape {
+                top_um: 1_905_000,
+                bottom_um: 3_700_000,
+                ..stock
+            };
+            for top in [true, false] {
+                let node = Node {
+                    index: usize::from(top),
+                    top,
+                };
+                assert!(original.placed(New(part), node, false).is_err());
+                let (draft, i) = original
+                    .preview_placement(New(part), node, true, 0, [0; 3])
+                    .unwrap();
+                assert_eq!(i, 1);
+                assert_eq!(draft.config(i).unwrap().tank, Some(fitted));
+                assert_eq!(draft.removed(i).unwrap(), original);
+                assert_eq!(Craft::decode(&draft.encode()).unwrap(), draft);
+                assert_eq!(draft, original.placed(New(part), node, true).unwrap().0);
+            }
+        }
+    }
+
+    #[test]
+    fn inline_sizing_uses_the_installed_engine_sleeve() {
+        let craft = Craft::lunar();
+        // Inserting the stock preset temporarily uncovers the smaller
+        // DPS. The receiving socket was the 4.27 m sleeve on the pad.
+        for part in [Part::SIC, Part::SIITaper] {
+            let (placed, i) = craft
+                .placed(
+                    New(part),
+                    Node {
+                        index: 3,
+                        top: true,
+                    },
+                    true,
+                )
+                .unwrap();
+            let shape = placed.config(i).unwrap().tank.unwrap();
+            assert_eq!([shape.top_um, shape.bottom_um], [4_270_000; 2]);
+            assert!(placed.layout()[i + 1].sleeved());
+        }
+    }
+
+    #[test]
+    fn inline_sizing_preserves_loose_settings_and_only_targets_facing_sockets() {
+        // Move a customized tank from storage between two different tapers.
+        let base = Craft::decode("KSP15 0 ~0193a[3:1.905:3:M]~0199a[0.432308:2:5:M]").unwrap();
+        let (mut base, i) = base.loose_part(Part::SIVB).unwrap();
+        let mut config = Config::for_part(Part::SIVB);
+        let mut shape = TankShape {
+            top_um: 900_000,
+            bottom_um: 800_000,
+            height_um: 3_456_000,
+            contents: Contents::Fuel,
+        };
+        config.tank = Some(shape);
+        config.fuel = 37;
+        config.priority = 5;
+        base.set_config(i, config).unwrap();
+        let node = Node {
+            index: 1,
+            top: true,
+        };
+        let (fitted, id) = base.placed(Existing(i), node, true).unwrap();
+        assert_eq!(base.config(i), Some(config));
+        shape.top_um = 1_905_000;
+        shape.bottom_um = 432_308;
+        assert_eq!(
+            fitted.config(id),
+            Some(Config {
+                tank: Some(shape),
+                ..config
+            })
+        );
+        assert_eq!(fitted.config(0), base.config(0));
+        assert_eq!(fitted.config(2), base.config(1));
+        let mut model = fitted.clone();
+        shape.bottom_um = 750_000;
+        model
+            .set_config(
+                id,
+                Config {
+                    tank: Some(shape),
+                    ..config
+                },
+            )
+            .unwrap();
+        assert_eq!(Craft::decode(&model.encode()).unwrap(), model);
+
+        // A translated lower neighbor no longer closes that end.
+        base.set_pose(
+            1,
+            Pose {
+                offset: [1, 0, 0],
+                ..Pose::default()
+            },
+        )
+        .unwrap();
+        let (gapped, id) = base.placed(Existing(i), node, true).unwrap();
+        shape.bottom_um = 800_000;
+        assert_eq!(gapped.config(id).unwrap().tank, Some(shape));
+    }
+
+    #[test]
+    fn inline_sizing_checks_clearance_with_the_fitted_symmetric_copies() {
+        let tank = Part::from_code(684).unwrap();
+        let mut craft = Craft::empty();
+        craft.insert(Part::SIC, 0).unwrap();
+        let side = craft.attach(tank, 0, 90, 0, 2).unwrap();
+        let socket = Node {
+            index: side,
+            top: false,
+        };
+        // One free 10 m end would extend into the core. The red preview
+        // should still show the fitted upper end on both copies.
+        let error = craft
+            .preview_placement(New(Part::SIC), socket, false, 0, [0; 3])
+            .unwrap_err();
+        let PlacementError::Overlap(ghost) = error else {
+            panic!("expected overlap")
+        };
+        assert_eq!(ghost.len(), 2);
+        for v in ghost {
+            assert_eq!(v.hardware().top_width, tank.spec().width);
+            assert_eq!(v.hardware().bottom_width, Part::SIC.spec().width);
+        }
+        // Insertion between two 1.25 m neighbors clears the same core.
+        let (pair, _) = craft.placed(New(tank), socket, false).unwrap();
+        let (fitted, inserted) = pair.placed(New(Part::SIC), socket, true).unwrap();
+        assert_eq!(fitted.copies(inserted), 2);
+        let shape = fitted.config(inserted).unwrap().tank.unwrap();
+        assert_eq!([shape.top_um, shape.bottom_um], [1_250_000; 2]);
+        assert_eq!(fitted.config(0).unwrap().tank, None);
+        assert_eq!(fitted.removed(inserted).unwrap(), pair);
+    }
+
+    #[test]
+    fn inline_sizing_only_changes_the_outer_connections_of_a_copy() {
+        let craft = Craft::decode("KSP15 0 ~02F0a~0193a[1.2:1.6:2:M]~0199a[1.7:2.75:2:M]").unwrap();
+        let (loose, copy) = craft.duplicated(1, [0; 3]).unwrap();
+        let (fitted, i) = loose
+            .placed(
+                Existing(copy),
+                Node {
+                    index: 1,
+                    top: true,
+                },
+                true,
+            )
+            .unwrap();
+        assert_eq!(i, 1);
+        // The intentional 1.6 / 1.7 m step inside the duplicate is untouched.
+        let ends = |index| {
+            let shape = fitted.config(index).unwrap().tank.unwrap();
+            (shape.top_um, shape.bottom_um)
+        };
+        assert_eq!(ends(1), (1_905_000, 1_600_000));
+        assert_eq!(ends(2), (1_700_000, 1_200_000));
+        assert_eq!(fitted.config(3), craft.config(1));
+        assert_eq!(fitted.config(4), craft.config(2));
     }
 
     #[test]

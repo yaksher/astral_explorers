@@ -21,9 +21,7 @@ impl Sockets {
             } else {
                 slot + 1
             })?;
-            let width = here.touching_diameter(other, above)?;
-            let um = TankShape::micrometres(width);
-            TankShape::DIAMETER.contains(&um).then_some(um)
+            here.socket_diameter_um(other, above)
         };
         Self {
             above: mate(true),

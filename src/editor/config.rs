@@ -395,9 +395,7 @@ impl Editor {
     pub(crate) fn capture_tank(&mut self, booster: bool) -> Result<(), &'static str> {
         let mut craft = Craft::empty();
         craft.insert(Part::FriendshipCommand, 0)?;
-        // Medium core for the full-length booster, small core for the taper.
-        let core = if booster { 685 } else { 684 };
-        craft.insert(Part::from_code(core).ok_or("Missing core tank")?, 1)?;
+        craft.insert(Part::from_code(685).ok_or("Missing medium core tank")?, 1)?;
         let (index, title) = if booster {
             let index = craft.attach(Part::PSOM, 1, 90, 0, 2)?;
             let mut config = craft.config(index).unwrap();
@@ -410,15 +408,20 @@ impl Editor {
             craft.set_config(index, config)?;
             (index, "Scaled PSOM-XL")
         } else {
-            let mut config = craft.config(1).unwrap();
+            // Exercise the same insertion as Ctrl-clicking the joint in the bay.
+            let part = Part::from_code(684).ok_or("Missing small core tank")?;
+            let joint = craft::Placement::Node {
+                index: 1,
+                top: true,
+            };
+            let (fitted, i) = craft.placed(Source::New(part), joint, true)?;
+            craft = fitted;
+            let mut config = craft.config(i).unwrap();
             config.tank = Some(TankShape {
-                top_um: 1_905_000,
-                bottom_um: 2_500_000,
                 height_um: 3_000_000,
-                contents: Contents::Mixture,
+                ..config.tank_shape(part).ok_or("Missing tank dimensions")?
             });
-            craft.set_config(1, config)?;
-            craft.insert(Part::from_code(685).ok_or("Missing medium core tank")?, 2)?;
+            craft.set_config(i, config)?;
             let index = craft.attach(Part::PSOM, 2, 90, 32, 2)?;
             let mut config = craft.config(index).unwrap();
             config.tank = Some(TankShape {
@@ -428,7 +431,7 @@ impl Editor {
                 contents: Contents::Mixture,
             });
             craft.set_config(index, config)?;
-            (1, "Tapered stage")
+            (i, "Tapered stage")
         };
         self.replace(craft);
         self.title = Title::new(title);
@@ -1593,10 +1596,8 @@ mod tests {
                     let sockets = Sockets::at(e.report.instances(), selected);
                     assert_eq!(sockets.target(TopDiameter), Some(1_905_000));
                     assert_eq!(sockets.target(BottomDiameter), Some(2_500_000));
-                    assert_eq!(
-                        e.craft.config(selected).unwrap().tank.unwrap().top_um,
-                        1_905_000
-                    );
+                    let shape = e.craft.config(selected).unwrap().tank.unwrap();
+                    assert_eq!([shape.top_um, shape.bottom_um], [1_905_000, 2_500_000]);
                     let panel = e.part_window.unwrap().bounds(
                         &Canvas::new(&mut Frame::default(), &test_input()),
                         e.craft.part(selected).unwrap(),
