@@ -1609,68 +1609,66 @@ impact = 340000
 crew = 12
 cabin = true
 
-# Candidate stock rows for root integration; not loaded directly.
-# All numbers are copied from existing fictional generic stock modules;
-# they are not hardware specifications. Visual art lives in a sidecar.
-
+# Survey entries 32–35. 1 EC = 1 kJ, solar ratings in kW at 1 AU.
 [[parts]]
 name = "RoverCellPair"
 code = 620
 label = "Rover cells"
 title = "Perseverance-inspired cell pair"
-kind = "Generic game battery"
+kind = "Rover battery / 1.44 kWh usable"
 category = "electrical"
 profile = { shape = "module" }
-height = 0.33
-width = 1.25
-dry = 25
+height = 0.22
+width = 0.38
+dry = 29
 impact = 54000
-charge = 500
-capacity = 500
+charge = 5184
+capacity = 5184
 
 [[parts]]
 name = "SojournerSolarDeck"
 code = 621
 label = "Solar deck"
 title = "Sojourner-inspired solar deck"
-kind = "Generic game solar power"
+kind = "Fixed panel / 16 W at Mars"
 category = "electrical"
 profile = { shape = "module", radial = true }
-height = 1.85
-width = 0.82
-mount_depth = 0.12
-dry = 17.5
-impact = 11000
-solar = 1.6
+height = 0.55
+width = 0.03
+mount_depth = 0.4
+dry = 1.2
+impact = 750
+# 0.016 kW × (227939.2 / 149597.8707)²
+solar = 0.03715
 
 [[parts]]
 name = "HubbleSolarWing"
 code = 622
 label = "Solar wing"
 title = "Hubble-inspired solar wing"
-kind = "Generic fixed game solar power"
+kind = "Fixed SA3 / 2.5 kW at Earth"
 category = "electrical"
 profile = { shape = "module", radial = true }
-height = 1.85
-width = 0.82
-mount_depth = 0.12
-dry = 17.5
-impact = 11000
-solar = 1.6
+height = 2.6
+width = 0.12
+mount_depth = 7.1
+dry = 290.3
+impact = 180000
+solar = 2.5
 
 [[parts]]
 name = "RoverPowerModule"
 code = 623
 label = "Power module"
 title = "Perseverance-inspired power module"
-kind = "Generic continuous game power"
+kind = "MMRTG / 110 W continuous"
 category = "electrical"
 profile = { shape = "module" }
-height = 0.74
-width = 1.25
-dry = 80
-impact = 96000
-generator = 0.75
+height = 0.66
+width = 0.64
+dry = 45
+impact = 54000
+generator = 0.11
 
 # Passive decorative shells: existing generic module envelope only.
 # No canopy deployment or actual wheel/control behavior is represented.
@@ -2402,8 +2400,8 @@ width = 0.243
 dry = 12.0
 impact = 5400
 probe = true
-charge = 48
-capacity = 48
+charge = 172.8
+capacity = 172.8
 drain = 0.012
 solar = 0.035
 
@@ -2436,8 +2434,8 @@ width = 1.905
 dry = 950
 impact = 427500
 crew = 1
-capacity = 900
-charge = 900
+capacity = 32400
+charge = 32400
 heat_limit = 1800
 
 [[parts]]
@@ -2454,8 +2452,8 @@ width = 3.912
 dry = 4900
 impact = 2205000
 crew = 3
-capacity = 336
-charge = 336
+capacity = 12096
+charge = 12096
 heat_limit = 1800
 
 [[parts]]
@@ -2476,8 +2474,8 @@ width = 4.2926
 dry = 1750
 impact = 787500
 crew = 2
-capacity = 1657.6
-charge = 1657.6
+capacity = 59673.6
+charge = 59673.6
 heat_limit = 850
 
 [[parts]]
@@ -2575,15 +2573,15 @@ name = "StationBatteryORU"
 code = 761
 label = "Station ORU"
 title = "ISS battery orbital replacement unit"
-kind = "Station battery / 1200 EC"
+kind = "Station battery / 12 kWh usable"
 category = "electrical"
 profile = { shape = "module" }
 height = 0.5334
 width = 1.0414
 dry = 194.1
 impact = 87345
-charge = 1200
-capacity = 1200
+charge = 43200
+capacity = 43200
 
 [[parts]]
 name = "MastcamPayload"

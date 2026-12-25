@@ -402,7 +402,9 @@ impl Flight {
             Part::Elbow => 6.,
             _ => 8.,
         };
-        let debit = motion.distance.abs() * cost + motion.work / 15_000.;
+        // Unloaded travel plus positive shaft work at 80% efficiency.
+        // 1 EC stores one kJ. The brake does not recover energy.
+        let debit = motion.distance.abs() * cost + motion.work / 800.;
         let fraction = if debit > e.charge {
             e.charge / debit
         } else {
@@ -589,8 +591,13 @@ mod tests {
         assert_eq!(light.drives[0].position, 1.);
         assert_eq!(orbit.drives[0].position, 1.);
         let extra = orbit.electricity().charge - light.electricity().charge;
-        assert!((extra - 250. * 9.81 / 15000.).abs() < 0.003, "{extra}");
-        assert!((budget - orbit.electricity().charge - 8.).abs() < 0.01);
+        assert!((extra - 250. * 9.81 / 800.).abs() < 0.05, "{extra}");
+        // In free fall the motor only spins up the relative motion.
+        let reduced = 250. * (orbit.mass() - 250.) / orbit.mass();
+        let speed = 1. / 2.5;
+        let startup = 0.5 * reduced * speed * speed / 800.;
+        let debit = budget - orbit.electricity().charge;
+        assert!((debit - 8. - startup).abs() < 0.0001, "{debit}");
     }
 
     #[test]

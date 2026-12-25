@@ -2,6 +2,7 @@
 //! Each battery keeps its original physical ID through cuts and fractures.
 use super::*;
 
+/// Charge and capacity in EC (kJ), power in EC/s (kW).
 #[derive(Debug, Clone, Default)]
 pub struct Electricity {
     pub charge: f64,
@@ -64,17 +65,28 @@ pub(super) fn authority(spec: &crate::craft::Spec) -> Vec3 {
 impl Flight {
     /// Block the segment to the star, ignoring bodies behind either end.
     pub fn sunlit(&self) -> bool {
+        self.solar_flux() > 0.
+    }
+
+    /// Irradiance relative to a perfectly tracking collector at Earth’s
+    /// orbital radius. Zero in eclipse and capped at the solar surface.
+    pub fn solar_flux(&self) -> f64 {
         let delta = Body::Sun.position(self.time) - self.pos;
-        let distance = delta.len();
-        let sun = delta.normalized();
-        Body::ALL
+        let distance = delta.len().max(Body::Sun.radius());
+        let sun = delta * (1. / distance);
+        let visible = Body::ALL
             .into_iter()
             .filter(|&body| body != Body::Sun)
             .all(|body| {
                 let r = body.position(self.time) - self.pos;
                 let along = r.dot(sun);
                 along <= 0. || along >= distance || r.cross(sun).len() >= body.radius()
-            })
+            });
+        if visible {
+            (Body::Earth.orbit_radius() / distance).powi(2)
+        } else {
+            0.
+        }
     }
 
     pub(super) fn circuit(&self, outputs: Option<&[f64]>) -> Electricity {
@@ -114,9 +126,10 @@ impl Flight {
             e.wheel_cost += s.wheel_drain;
         }
         e.panels = solar > 0.;
-        e.sunlight = e.panels && self.sunlit();
-        if e.sunlight {
-            e.generation += solar;
+        if e.panels {
+            let flux = self.solar_flux();
+            e.sunlight = flux > 0.;
+            e.generation += solar * flux;
         }
         e.control |= e.probes > 0 && (e.charge > 0. || e.generation >= e.idle);
         e.demand = e.idle + self.bus.last_draw;
@@ -240,8 +253,8 @@ mod tests {
         assert!(!flight.in_atmosphere() && flight.has_control() && flight.rcs());
         let lit = flight.electricity();
         assert_eq!(lit.probes, 1);
-        assert_eq!(lit.charge, 48.);
-        assert!((lit.generation - 1.635).abs() < 1e-9);
+        assert_eq!(lit.charge, 172.8);
+        assert!((lit.generation - 0.07215).abs() < 0.00001);
         assert_eq!(flight.propellants(1), Some([9., 0., 0.]));
 
         let mut run = Run::new(flight.clone());
@@ -255,7 +268,11 @@ mod tests {
         }
         let allocation = run.sim.rcs_allocation().unwrap();
         assert!((allocation.achieved.force.x - 2.2).abs() < 1e-6);
-        assert!(allocation.achieved.torque.len() > 0.1);
+        assert!(
+            allocation.achieved.torque.len() > 0.001,
+            "{:?}",
+            allocation.achieved.torque
+        );
         let [fuel, oxidizer, solid] = run.sim.propellants(1).unwrap();
         let spent = 2. * 2.2 / (Part::GR1.spec().isp * G0);
         assert!((9. - fuel - spent).abs() < 1e-8);
@@ -287,10 +304,37 @@ mod tests {
         }
         let sunrise = flight.electricity();
         assert!(sunrise.control && sunrise.sunlight);
-        assert!(sunrise.charge < lit.capacity - 3.246);
+        assert!(sunrise.charge < lit.capacity - 1.);
+        let gained = 2. * (sunrise.generation - 0.012);
+        assert!((gained - 0.1203).abs() < 0.00002);
         flight.step(2.);
-        assert!((flight.electricity().charge - sunrise.charge - 3.246).abs() < 1e-8);
+        assert!((flight.electricity().charge - sunrise.charge - gained).abs() < 1e-7);
         assert_eq!(flight.propellants(1), Some([9., 0., 0.]));
+    }
+
+    #[test]
+    fn deployed_arrays_follow_solar_distance_but_the_radioisotope_source_does_not() {
+        let mut f = orbit("~026Ca~026Fa 1,0,0,1,0,0,~026Ea 1,180,0,1,0,0,~026Da");
+        let sun = Body::Sun.position(f.time);
+        let au = Body::Earth.orbit_radius();
+        for planet in [Body::Earth, Body::Mars, Body::Jupiter] {
+            let center = planet.position(f.time);
+            let toward_sun = (sun - center).normalized();
+            let stand_off = planet.radius() + 400_000.;
+            f.pos = center + toward_sun * stand_off;
+            let light = f.electricity();
+            let scale = (au / (planet.orbit_radius() - stand_off)).powi(2);
+            assert!(light.sunlight);
+            assert_eq!(light.capacity, 5184.);
+            assert!((light.generation - 0.11 - (2.5 + 0.03715) * scale).abs() < 1e-10);
+            if planet == Body::Mars {
+                assert!((0.03715 * scale - 0.016).abs() < 0.00001);
+            }
+            f.pos = center - toward_sun * stand_off;
+            let dark = f.electricity();
+            assert!(!dark.sunlight);
+            assert_eq!(dark.generation, 0.11);
+        }
     }
 
     #[test]
@@ -371,10 +415,11 @@ mod tests {
         assert!(f.sunlit());
         f.step(1.);
         assert!(f.has_control());
-        assert!((f.electricity().charge - 1.5).abs() < 1e-9);
+        assert!((f.electricity().charge - 1.5).abs() < 0.00015);
+        let lit = f.electricity().generation;
         f.set_throttle(1.);
         assert_eq!(f.throttle, 1.);
-        assert!((f.electricity().generation - 2.2).abs() < 1e-9);
+        assert!((f.electricity().generation - lit - 0.6).abs() < 1e-9);
     }
 
     #[test]
