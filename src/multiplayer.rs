@@ -204,6 +204,7 @@ impl Session {
         let target = brief.target.map(|i| self.seats[i].ship);
         self.world()
             .present_ship(self.seats[id].ship, target, &mut into.sim);
+        into.timing = self.run.timing;
         into.warp = self.run.warp;
         into.stop = self.run.stop;
         into.sticks = self.seats[id].sticks;
@@ -589,7 +590,8 @@ impl Session {
         }
     }
 
-    pub fn advance(&mut self) {
+    /// Return whether this shared clock tick ran a physics step.
+    pub fn advance(&mut self) -> bool {
         let before = self.run.warp;
         let impacts = self.world().collision_count;
         for (v, ship) in self.vehicles.iter_mut().zip(self.run.sim.ships()) {
@@ -607,7 +609,8 @@ impl Session {
                 }
             }
         }
-        if self.run.running() || !self.run.paused() && self.vehicles.len() > 1 {
+        let stepped = self.run.running() || !self.run.paused() && self.vehicles.len() > 1;
+        if stepped {
             self.run.tick();
         }
         self.run.sticks = Sticks::default();
@@ -638,6 +641,7 @@ impl Session {
         {
             self.next_round();
         }
+        stepped
     }
 }
 

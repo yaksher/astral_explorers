@@ -187,8 +187,7 @@ impl Session {
     /// The live writer accounts for elapsed work outside the simulation.
     /// Only rate decisions enter the log, never the timing samples.
     pub fn account_step(&mut self, elapsed: Duration) {
-        self.run.timing.steps += 1;
-        self.run.timing.elapsed += elapsed;
+        self.run.timing.record(elapsed);
         if let Some(index) = self.warp_budget.observe(&self.run, elapsed) {
             self.command(Command::ReducePhysics(index));
         }

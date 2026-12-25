@@ -128,10 +128,39 @@ pub enum Command {
     Throttle(f64),
 }
 
-#[derive(Clone, Copy, Default)]
+/// The renderer can skip publications, so carry a bounded history of
+/// individual step costs as well as the cumulative profiling counters.
+#[derive(Clone, Copy)]
 pub struct Timing {
     pub steps: u64,
     pub elapsed: Duration,
+    recent_ms: [f32; Self::WINDOW],
+}
+
+impl Default for Timing {
+    fn default() -> Self {
+        Self {
+            steps: 0,
+            elapsed: Duration::ZERO,
+            recent_ms: [0.; Self::WINDOW],
+        }
+    }
+}
+
+impl Timing {
+    pub const WINDOW: usize = 120;
+
+    pub(crate) fn record(&mut self, elapsed: Duration) {
+        self.recent_ms[self.steps as usize % Self::WINDOW] = elapsed.as_secs_f32() * 1000.;
+        self.steps += 1;
+        self.elapsed += elapsed;
+    }
+
+    /// New samples in tick order, limited to the latest full window.
+    pub fn steps_since(&self, previous: u64) -> impl Iterator<Item = f32> + '_ {
+        let start = previous.max(self.steps.saturating_sub(Self::WINDOW as u64));
+        (start..self.steps).map(|i| self.recent_ms[i as usize % Self::WINDOW])
+    }
 }
 
 /// Everything the renderer must observe at the same committed epoch.

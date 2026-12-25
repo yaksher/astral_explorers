@@ -368,7 +368,7 @@ impl Mission {
             let start = stats.as_ref().map(|_| Instant::now());
             let stop = self.run.tick();
             if let (Some(stats), Some(start)) = (stats.as_deref_mut(), start) {
-                stats.record_steps(1, start.elapsed());
+                stats.record_step(start.elapsed().as_secs_f32() * 1000.);
             }
             self.pending_ticks = (self.pending_ticks - 1.).max(0.);
             if was_flying {
@@ -382,6 +382,7 @@ impl Mission {
     }
 
     fn refresh(&mut self, stats: Option<&mut FrameStats>) {
+        let previous_steps = self.run.timing.steps;
         let old_time = self.run.sim.time;
         let was_flying = self.run.sim.status == Status::Flying;
         if let Some(network) = &mut self.network {
@@ -395,16 +396,14 @@ impl Mission {
                 self.chart.change_target();
             }
         } else if let Some(worker) = &mut self.worker {
-            let before = self.run.timing;
             if !worker.refresh(&mut self.run) {
                 return;
             }
-            let now = self.run.timing;
-            if let Some(stats) = stats {
-                stats.record_steps(now.steps - before.steps, now.elapsed - before.elapsed);
-            }
         } else {
             return;
+        }
+        if let Some(stats) = stats {
+            stats.record_published(&self.run.timing, previous_steps);
         }
         if self.run.sim.time != old_time && (was_flying || self.run.sim.status == Status::Flying) {
             self.chart.record(&self.run.sim);

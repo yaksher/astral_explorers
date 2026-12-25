@@ -85,6 +85,26 @@ fn t10_replay_never_publishes_a_partial_or_diverging_boundary() {
 }
 
 #[test]
+fn lan_step_timings_skip_idle_ticks_and_stay_local() {
+    let mut session = Session::new(&Craft::default(), Site::Apron).unwrap();
+    advance_timed(&mut session);
+    assert_eq!(session.run.timing.steps, 0);
+    let mut view = session.run.clone();
+    assert!(session.submit(0, edge(&session, 0, Command::Stage)));
+    let elapsed = advance_timed(&mut session);
+    session.publish(0, &mut view).unwrap();
+    assert_eq!(view.timing.steps, 1);
+    assert_eq!(view.timing.elapsed, elapsed);
+    assert_eq!(
+        view.timing.steps_since(0).next(),
+        Some(elapsed.as_secs_f32() * 1000.)
+    );
+    let digest = wire::digest(&session);
+    session.run.timing = Default::default();
+    assert_eq!(wire::digest(&session), digest);
+}
+
+#[test]
 fn t10_replay_applies_host_physics_warp_reduction_at_the_same_tick() {
     let craft = Craft::decode("KSP7 0 AaBaDa").unwrap();
     let mut host = Writer::new(&craft, Site::Orbit).unwrap();

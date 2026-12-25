@@ -21,6 +21,18 @@ const KEEPALIVE: u8 = 6;
 const WARP_REDUCTION: u8 = 7;
 const MAX_HISTORY: usize = 16 * 1024 * 1024;
 
+// Time each local simulation step separately, outside socket and replay
+// processing. Only the host uses its own elapsed time for warp decisions.
+fn advance_timed(game: &mut Session) -> Duration {
+    let started = Instant::now();
+    let stepped = game.advance();
+    let elapsed = started.elapsed();
+    if stepped {
+        game.run.timing.record(elapsed);
+    }
+    elapsed
+}
+
 /// A private reconnect ticket for the lifetime of this game process.
 /// A ticket reclaims a station and its fleet, never another pilot's lease.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -92,7 +104,7 @@ impl Writer {
     }
 
     // Log the decision at the completed tick, before its clock is sent.
-    // Guests replay this boundary without timing their own catch-up work.
+    // Guests replay this boundary regardless of their local step costs.
     fn observe_physics(&mut self, elapsed: Duration) {
         if let Some(index) = self.warp_budget.observe(&self.game.run, elapsed)
             && self.game.reduce_physics_warp(index)
@@ -258,9 +270,8 @@ impl Host {
         if w.history.len() > MAX_HISTORY {
             return Err(io::Error::other("LAN replay limit reached"));
         }
-        let started = Instant::now();
-        w.game.advance();
-        w.observe_physics(started.elapsed());
+        let elapsed = advance_timed(&mut w.game);
+        w.observe_physics(elapsed);
         let mut clock = [CLOCK; 22];
         clock[1..9].copy_from_slice(&w.game.tick().to_le_bytes());
         clock[9..13].copy_from_slice(&wire::digest(&w.game).to_le_bytes());
@@ -310,7 +321,7 @@ impl Replay {
                     self.verified = false;
                     return Ok(false);
                 }
-                s.advance();
+                advance_timed(s);
                 *budget -= 1;
             }
         } else if kind != SPAWN || tick != 0 {
