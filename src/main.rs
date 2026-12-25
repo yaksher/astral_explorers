@@ -492,10 +492,8 @@ fn main() -> Result<(), &'static str> {
             let mut range_air = false;
             let mut range_charge = false;
             if matches!(mode.as_str(), "meteors" | "asteroids") {
-                use astral_explorers::craft::{Craft, Part};
-                let mut craft = Craft::decode("KSP7 0 AaBa")?;
-                craft.attach(Part::Jet, 1, 90, 0, 2)?;
-                game.editor.replace(craft);
+                game.editor
+                    .replace(astral_explorers::craft::Craft::rcs_target());
             }
             if mode == "arm" {
                 game.editor
@@ -513,12 +511,25 @@ fn main() -> Result<(), &'static str> {
                     }
                     args.next();
                 }
-                use astral_explorers::craft::{Craft, Part};
-                let mut craft = Craft::decode("KSP7 0 AaBa")?;
-                let mut tank = craft.config(1).ok_or("Missing range tank")?;
-                tank.fuel = 0;
-                tank.oxidizer = 0;
-                craft.set_config(1, tank)?;
+                use astral_explorers::craft::{Config, Contents, Craft, Part, TankShape};
+                let mut craft = Craft::empty();
+                craft.insert(Part::FriendshipCommand, 0)?;
+                craft.insert(Part::DescentTank, 1)?;
+                let diameter = TankShape::micrometres(Part::FriendshipCommand.spec().width);
+                craft.set_config(
+                    1,
+                    Config {
+                        fuel: 0,
+                        oxidizer: 0,
+                        tank: Some(TankShape {
+                            top_um: diameter,
+                            bottom_um: diameter,
+                            height_um: 1_700_000,
+                            contents: Contents::Mixture,
+                        }),
+                        ..Config::for_part(Part::DescentTank)
+                    },
+                )?;
                 craft.attach(
                     if range_charge {
                         Part::Nova
