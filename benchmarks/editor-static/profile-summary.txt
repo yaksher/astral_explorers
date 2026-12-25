@@ -1,0 +1,107 @@
+=== parked-stack ===
+Functions sorted by metric: Exclusive Total CPU Time
+
+Excl. Total   Incl. Total    Name
+CPU           CPU
+ sec.      %   sec.      %
+0.107 100.00  0.107 100.00   <Total>
+0.022  20.56  0.022  20.56   astral_explorers::draw::Canvas::quad
+0.018  16.82  0.018  16.82   astral_explorers::vehicle::Builder::strip
+0.007   6.54  0.037  34.58   astral_explorers::spatial::BayView::draw
+0.006   5.61  0.057  53.27   astral_explorers::editor::Editor::in_bay
+0.005   4.67  0.008   7.48   astral_explorers::craft::Craft::layout
+0.005   4.67  0.005   4.67   astral_explorers::craft::transform::<impl astral_explorers::craft::Instance>::same_assembly_geometry
+0.004   3.74  0.012  11.21   astral_explorers::craft::floating::<impl astral_explorers::craft::Craft>::floating_instances
+0.003   2.80  0.003   2.80   astral_explorers::craft::transform::<impl astral_explorers::craft::Instance>::follow
+0.003   2.80  0.004   3.74   astral_explorers::draw::Canvas::arc
+0.003   2.80  0.009   8.41   astral_explorers::editor::placement::controls::<impl astral_explorers::editor::placement::Tools>::draw
+0.003   2.80  0.004   3.74   astral_explorers::part_preview::Preview::render
+0.003   2.80  0.003   2.80   astral_explorers::vehicle::Builder::face
+0.003   2.80  0.025  23.36   astral_explorers::vehicle::generate
+0.002   1.87  0.004   3.74   astral_explorers::draw::Canvas::ring
+0.002   1.87  0.006   5.61   astral_explorers::draw::bevel
+0.002   1.87  0.004   3.74   astral_explorers::draw::key
+0.002   1.87  0.004   3.74   core::fmt::write
+0.001   0.93  0.001   0.93   <alloc::string::String as core::fmt::Write>::write_str
+0.001   0.93  0.001   0.93   <static>@0x161e27 (<libc.so.6>)
+
+=== many-parked ===
+Functions sorted by metric: Exclusive Total CPU Time
+
+Excl. Total   Incl. Total    Name
+CPU           CPU
+ sec.      %   sec.      %
+0.075 100.00  0.075 100.00   <Total>
+0.014  18.67  0.014  18.67   astral_explorers::draw::Canvas::quad
+0.010  13.33  0.010  13.33   astral_explorers::vehicle::Builder::strip
+0.009  12.00  0.013  17.33   astral_explorers::craft::floating::<impl astral_explorers::craft::Craft>::floating_instances
+0.004   5.33  0.008  10.67   astral_explorers::draw::Canvas::arc
+0.004   5.33  0.004   5.33   malloc
+0.003   4.00  0.007   9.33   astral_explorers::craft::Craft::layout
+0.003   4.00  0.003   4.00   astral_explorers::draw::Canvas::triangle
+0.002   2.67  0.002   2.67   <astral_explorers::craft::Craft as core::clone::Clone>::clone
+0.002   2.67  0.002   2.67   <static>@0x161e27 (<libc.so.6>)
+0.002   2.67  0.002   2.67   astral_explorers::craft::transform::<impl astral_explorers::craft::Instance>::same_assembly_geometry
+0.002   2.67  0.009  12.00   astral_explorers::editor::catalogue::<impl astral_explorers::editor::Editor>::catalogue
+0.002   2.67  0.013  17.33   astral_explorers::editor::placement::controls::<impl astral_explorers::editor::placement::Tools>::draw
+0.002   2.67  0.002   2.67   astral_explorers::part_preview::Preview::render
+0.002   2.67  0.002   2.67   astral_explorers::vehicle::Builder::face
+0.002   2.67  0.003   4.00   free
+0.001   1.33  0.001   1.33   __vdso_clock_gettime
+0.001   1.33  0.003   4.00   astral_explorers::draw::Canvas::label
+0.001   1.33  0.004   5.33   astral_explorers::draw::Canvas::ring
+0.001   1.33  0.001   1.33   astral_explorers::draw::Canvas::rounded
+
+=== braced-parked ===
+Functions sorted by metric: Exclusive Total CPU Time
+
+Excl. Total   Incl. Total    Name
+CPU           CPU
+ sec.      %   sec.      %
+0.087 100.00  0.087 100.00   <Total>
+0.022  25.29  0.022  25.29   astral_explorers::draw::Canvas::quad
+0.007   8.05  0.013  14.94   astral_explorers::vehicle::Builder::strip
+0.006   6.90  0.006   6.90   <static>@0x161e27 (<libc.so.6>)
+0.006   6.90  0.007   8.05   astral_explorers::part_preview::Preview::render
+0.006   6.90  0.007   8.05   astral_explorers::vehicle::Builder::face
+0.005   5.75  0.034  39.08   astral_explorers::editor::Editor::in_bay
+0.003   3.45  0.003   3.45   astral_explorers::craft::Craft::layout
+0.003   3.45  0.024  27.59   astral_explorers::spatial::BayView::draw
+0.003   3.45  0.025  28.74   astral_explorers::vehicle::generate
+0.002   2.30  0.002   2.30   <static>@0x75c93 (<libm.so.6>)
+0.002   2.30  0.002   2.30   astral_explorers::craft::strut::Strut::points
+0.002   2.30  0.004   4.60   astral_explorers::draw::Canvas::arc
+0.002   2.30  0.002   2.30   astral_explorers::draw::Canvas::triangle
+0.001   1.15  0.003   3.45   <core::iter::adapters::filter_map::FilterMap<I,F> as core::iter::traits::iterator::Iterator>::next
+0.001   1.15  0.001   1.15   <f64 as core::str::traits::FromStr>::from_str
+0.001   1.15  0.001   1.15   <static>@0x9dc80 (<libc.so.6>)
+0.001   1.15  0.006   6.90   <static>@0x9fae3 (<libc.so.6>)
+0.001   1.15  0.004   4.60   astral_explorers::craft::floating::<impl astral_explorers::craft::Craft>::floating_instances
+0.001   1.15  0.001   1.15   astral_explorers::craft::transform::<impl astral_explorers::craft::Instance>::same_assembly_geometry
+
+=== large-mass ===
+Functions sorted by metric: Exclusive Total CPU Time
+
+Excl. Total   Incl. Total    Name
+CPU           CPU
+ sec.      %   sec.      %
+0.151 100.00  0.151 100.00   <Total>
+0.055  36.42  0.055  36.42   astral_explorers::draw::Canvas::quad
+0.015   9.93  0.018  11.92   astral_explorers::craft::transform::<impl astral_explorers::craft::Instance>::transform
+0.014   9.27  0.101  66.89   astral_explorers::editor::Editor::in_bay
+0.014   9.27  0.014   9.27   astral_explorers::vehicle::Builder::strip
+0.010   6.62  0.019  12.58   astral_explorers::editor::balance::mass_center
+0.007   4.64  0.007   4.64   astral_explorers::craft::transform::<impl astral_explorers::craft::Instance>::same_assembly_geometry
+0.004   2.65  0.004   2.65   <static>@0x75c93 (<libm.so.6>)
+0.004   2.65  0.004   2.65   astral_explorers::vehicle::Builder::face
+0.004   2.65  0.022  14.57   astral_explorers::vehicle::generate
+0.003   1.99  0.003   1.99   astral_explorers::part_preview::Preview::render
+0.003   1.99  0.032  21.19   astral_explorers::spatial::BayView::draw
+0.002   1.32  0.002   1.32   astral_explorers::draw::Canvas::label
+0.002   1.32  0.002   1.32   astral_explorers::draw::Canvas::triangle
+0.001   0.66  0.001   0.66   <core::fmt::Formatter>::pad_integral
+0.001   0.66  0.001   0.66   __vdso_clock_gettime
+0.001   0.66  0.001   0.66   astral_explorers::craft::catalog::load::parts
+0.001   0.66  0.005   3.31   astral_explorers::draw::Canvas::arc
+0.001   0.66  0.003   1.99   astral_explorers::draw::Canvas::ring
+0.001   0.66  0.010   6.62   astral_explorers::draw::bevel

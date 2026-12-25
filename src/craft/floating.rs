@@ -80,6 +80,48 @@ impl Floating {
     }
 
     fn instances(&self, index: usize, axial: f32, out: &mut Vec<Instance>) {
+        // A loose stock civilian piece has exactly one local layout member
+        // and no parent traversal. Build that same neutral instance
+        // directly, avoiding a temporary layout allocation per loose piece.
+        // Keep the positional arithmetic below identical to the full path.
+        if let [p] = self.local.stack.as_slice()
+            && self.root == 0
+            && self.local.rings.is_empty()
+            && {
+                let spec = p.part.spec();
+                spec.model.is_empty()
+                    && spec.ejection_energy == 0.
+                    && spec.beam_energy == 0.
+                    && spec.burst_energy == 0.
+            }
+        {
+            let origin = Instance {
+                index: 0,
+                part: p.part,
+                wing: p.config.wing,
+                gimbal_limit: p.config.gimbal_limit,
+                x: 0.,
+                z: 0.,
+                depth: 0.,
+                angle: p.angle(),
+                column: 0,
+                exposed: true,
+                firing: false,
+                pose: p.pose,
+                mount: None,
+                floating: false,
+            };
+            let [x, y, z] = self.position.map(|v| v as f32 * 0.01);
+            let center = origin.depth + origin.height() * 0.5;
+            let mut v = origin;
+            v.index = index;
+            v.floating = true;
+            v.x += x - origin.x;
+            v.z += z - origin.z;
+            v.depth += axial - y - center;
+            out.push(v);
+            return;
+        }
         let mut layout = self.local.layout();
         let origin = layout[self.root];
         let [x, y, z] = self.position.map(|v| v as f32 * 0.01);
@@ -117,6 +159,11 @@ impl Craft {
 
     pub fn is_floating(&self, index: usize) -> bool {
         self.floating_slot(index).is_ok()
+    }
+
+    /// Number of separately parked groups, rather than physical copies.
+    pub fn floating_group_count(&self) -> usize {
+        self.floating.len()
     }
 
     pub fn floating_count(&self) -> usize {
@@ -934,5 +981,75 @@ mod tests {
         let craft = Craft::decode(&design).unwrap();
         assert_eq!(craft.count() + craft.floating_count(), 65);
         assert_eq!(craft.encode(), design);
+    }
+}
+
+#[cfg(test)]
+mod single_piece_layout_tests {
+    use super::*;
+
+    #[test]
+    fn direct_loose_stock_piece_matches_full_local_layout_bits() {
+        for &part in parts().iter().filter(|p| {
+            let s = p.spec();
+            s.model.is_empty()
+                && s.ejection_energy == 0.
+                && s.beam_energy == 0.
+                && s.burst_energy == 0.
+        }) {
+            let mut local = Craft::empty();
+            local.stack.push(Piece::new(part));
+            for (turn, pose, position, axial) in [
+                (0, Pose::default(), [0, 0, 0], 0.),
+                (
+                    5,
+                    Pose {
+                        offset: [25, -50, 75],
+                        rotation: [12, -23, 45],
+                    },
+                    [725, -410, 109],
+                    31.125,
+                ),
+                (
+                    23,
+                    Pose {
+                        offset: [-19, 0, 12],
+                        rotation: [-180, 0, 179],
+                    },
+                    [-1000, 20, 0],
+                    -0.,
+                ),
+            ] {
+                local.stack[0].turn = turn;
+                local.stack[0].pose = pose;
+                let f = Floating {
+                    position,
+                    copies: 1,
+                    root: 0,
+                    local: local.clone(),
+                };
+                // The former full local-layout path, including its exact
+                // floating-point operations and physical/logical ID.
+                let layout = f.local.layout();
+                assert_eq!(layout.len(), 1);
+                let origin = layout[0];
+                let [x, y, z] = position.map(|v| v as f32 * 0.01);
+                let center = origin.depth + origin.height() * 0.5;
+                let mut expected = origin;
+                expected.index = FLOATING_BASE + 7;
+                expected.floating = true;
+                expected.x += x - origin.x;
+                expected.z += z - origin.z;
+                expected.depth += axial - y - center;
+                let mut actual = Vec::new();
+                f.instances(FLOATING_BASE + 7, axial, &mut actual);
+                assert_eq!(actual.len(), 1);
+                assert!(
+                    actual[0].same_assembly_geometry(expected),
+                    "{}: {actual:?} vs {expected:?}",
+                    part.spec().label
+                );
+            }
+        }
     }
 }

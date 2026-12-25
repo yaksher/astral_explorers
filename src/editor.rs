@@ -142,6 +142,7 @@ pub struct Editor {
     right_click: Option<(usize, f32, f32)>,
     orbit: spatial::Orbit,
     view: BayView,
+    parked_scene: floating::ParkedScene,
     tools: Tools,
     balance: balance::Balance,
     loads: Option<loads::Preview>,
@@ -174,6 +175,7 @@ impl Editor {
         }
         Self {
             view: BayView::assembly(report.size),
+            parked_scene: floating::ParkedScene::default(),
             craft,
             report,
             connected: false,
@@ -652,9 +654,9 @@ impl Editor {
         }
         let size = self.report.size;
         let height = size.height();
-        let camera = self
-            .view
-            .draw_assembly(g, bay, &self.orbit, &self.craft, &self.report);
+        let camera =
+            self.parked_scene
+                .draw(self.view, g, bay, &self.orbit, &self.craft, &self.report);
         self.balance
             .markers(g, &camera, self.estimates.report(&self.report));
         self.part_click(g, &camera, inside);

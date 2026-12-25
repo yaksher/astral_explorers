@@ -94,6 +94,112 @@ impl BayView {
     }
 }
 
+/// One exact committed parked assembly layout. The ordinary bay redraw
+/// previously reconstructed every detached group's local layout and remapped
+/// every brace, even when only the camera or UI pointer moved.
+#[derive(Default)]
+pub(super) struct ParkedScene {
+    source: Option<Craft>,
+    tip: [u32; 3],
+    parked: usize,
+    visible: Vec<Instance>,
+    braces: Vec<crate::vehicle::Brace>,
+    #[cfg(test)]
+    layout_builds: usize,
+    #[cfg(test)]
+    brace_builds: usize,
+    #[cfg(test)]
+    force_fresh: bool,
+}
+
+impl ParkedScene {
+    fn prepare<'a>(
+        &'a mut self,
+        view: BayView,
+        craft: &Craft,
+        report: &Report,
+    ) -> (&'a [Instance], &'a [crate::vehicle::Brace]) {
+        // parked() consumes these exact f32 coordinates, not orbit/focus.
+        // Compare full design contents as well as bit patterns: a direct
+        // edit, undo, load, or signed-zero shift cannot reuse stale poses.
+        let tip = [view.tip.x as f32, view.tip.y as f32, view.tip.z as f32].map(f32::to_bits);
+        let retained = self.tip == tip && self.source.as_ref() == Some(craft);
+        if !retained {
+            self.visible = view.parked(craft);
+            self.parked = self.visible.len();
+            self.source = Some(craft.clone());
+            self.tip = tip;
+            #[cfg(test)]
+            {
+                self.layout_builds += 1;
+            }
+        }
+        let active = report.instances();
+        // For the common brace-free design, copying the active suffix is
+        // cheaper than a second complete geometry equality scan. Brace
+        // anchors and physical-copy remapping additionally depend on that
+        // suffix, so retain their exact original iterator result only
+        // when every active geometry input also matches.
+        let reuse_braces = retained
+            && !craft.struts().is_empty()
+            && self.visible[self.parked..].len() == active.len()
+            && self.visible[self.parked..]
+                .iter()
+                .zip(active)
+                .all(|(a, b)| a.same_assembly_geometry(*b));
+        if !reuse_braces {
+            self.visible.truncate(self.parked);
+            self.visible.extend_from_slice(active);
+            self.braces.clear();
+            self.braces
+                .extend(spatial::design_struts(craft, report, &self.visible));
+            #[cfg(test)]
+            {
+                self.brace_builds += 1;
+            }
+        }
+        (&self.visible, &self.braces)
+    }
+
+    pub(super) fn draw(
+        &mut self,
+        view: BayView,
+        g: &mut Canvas,
+        bay: Rect,
+        orbit: &spatial::Orbit,
+        craft: &Craft,
+        report: &Report,
+    ) -> Camera {
+        #[cfg(test)]
+        if self.force_fresh {
+            return view.draw_assembly(g, bay, orbit, craft, report);
+        }
+        let groups = craft.floating_group_count();
+        // Retain substantial detached subassemblies, not hundreds of loose
+        // pieces: a full design equality scan for many small allocations
+        // costs more than their direct layout. Skip counting those groups
+        // twice before the original renderer builds their layout.
+        let count = if groups == 0 || groups > 32 {
+            0
+        } else {
+            craft.floating_count()
+        };
+        // Tiny assemblies likewise keep the simple path. Bound the retained
+        // layout size.
+        if count == 0
+            || ((count < 16 || count < groups.saturating_mul(4)) && craft.struts().is_empty())
+            || count.saturating_add(report.instances().len()) > 16_384
+        {
+            if self.source.is_some() {
+                *self = Self::default();
+            }
+            return view.draw_assembly(g, bay, orbit, craft, report);
+        }
+        let (visible, braces) = self.prepare(view, craft, report);
+        view.draw(g, bay, orbit, visible, braces.iter().copied(), false)
+    }
+}
+
 pub(super) fn vec3([x, y, z]: [f32; 3]) -> Vec3 {
     Vec3::new(f64::from(x), f64::from(y), f64::from(z))
 }
@@ -414,5 +520,316 @@ mod tests {
         assert_eq!(e.craft.part(inserted), Some(Part::Radial));
         assert_eq!(e.craft.copies(inserted), 2);
         assert_eq!(e.report.mass, initial + 2. * Part::Radial.spec().dry);
+    }
+}
+
+#[cfg(test)]
+mod parked_scene_cache_tests {
+    use super::*;
+
+    fn check(cache: &mut ParkedScene, view: BayView, craft: &Craft, report: &Report) {
+        let mut expected = view.parked(craft);
+        expected.extend_from_slice(report.instances());
+        let expected_braces: Vec<_> = spatial::design_struts(craft, report, &expected).collect();
+        let (actual, braces) = cache.prepare(view, craft, report);
+        assert_eq!(actual.len(), expected.len());
+        assert!(
+            actual
+                .iter()
+                .zip(&expected)
+                .all(|(a, b)| a.same_assembly_geometry(*b))
+        );
+        let bits = |&(slots, p): &crate::vehicle::Brace| {
+            (
+                slots,
+                p.map(|v| [v.x.to_bits(), v.y.to_bits(), v.z.to_bits()]),
+            )
+        };
+        assert!(braces.iter().map(bits).eq(expected_braces.iter().map(bits)));
+    }
+
+    #[test]
+    fn retained_parked_layout_matches_fresh_after_move_edit_and_tip_shift() {
+        let c = Craft::decode("KSP7 0 AaBaBaDa").unwrap();
+        let (mut c, id) = c.duplicated(1, [800, 300, 500]).unwrap();
+        let mut cache = ParkedScene::default();
+        let report = c.check();
+        let mut view = BayView::assembly(report.size);
+        check(&mut cache, view, &c, &report);
+        check(&mut cache, view, &c, &report);
+        assert_eq!(cache.layout_builds, 1);
+        view.tip.x = -0.;
+        check(&mut cache, view, &c, &report);
+        assert_eq!(cache.layout_builds, 2);
+        view.tip = view.tip + Vec3::new(2.125, 0.5, -1.75);
+        check(&mut cache, view, &c, &report);
+        assert_eq!(cache.layout_builds, 3);
+        (c, _) = c.parked(id, [900, 410, -170], 1).unwrap();
+        let report = c.check();
+        check(&mut cache, view, &c, &report);
+        assert_eq!(cache.layout_builds, 4);
+        let mut edited = c.clone();
+        edited.insert(Part::Tank, 1).unwrap();
+        let changed = edited.check();
+        check(&mut cache, view, &edited, &changed);
+        check(&mut cache, view, &c, &report);
+        assert_eq!(cache.layout_builds, 6);
+    }
+
+    #[test]
+    fn retained_braces_follow_exact_current_active_report_and_physical_slots() {
+        let c = Craft::decode(include_str!("../../examples/struts.craft")).unwrap();
+        let (c, _) = c.duplicated(0, [800, 400, 500]).unwrap();
+        assert!(!c.struts().is_empty());
+        let mut report = c.check();
+        let view = BayView::assembly(report.size);
+        let mut cache = ParkedScene::default();
+        check(&mut cache, view, &c, &report);
+        check(&mut cache, view, &c, &report);
+        assert_eq!(cache.layout_builds, 1);
+        assert_eq!(cache.brace_builds, 1);
+
+        // The public report can be replaced independently of the editor's
+        // craft. Never retain brace points based on design identity alone.
+        let slot = c.struts()[0].slots[0];
+        let group = match &mut report.pad {
+            Some(pad) => pad,
+            None => std::sync::Arc::make_mut(&mut report.groups)
+                .last_mut()
+                .unwrap(),
+        };
+        group.instances[slot].x += 0.125;
+        check(&mut cache, view, &c, &report);
+        assert_eq!(cache.layout_builds, 1);
+        assert_eq!(cache.brace_builds, 2);
+        check(&mut cache, view, &c, &report);
+        assert_eq!(cache.brace_builds, 2);
+    }
+}
+
+#[cfg(test)]
+mod static_scene_performance {
+    use super::*;
+    use crate::{
+        Game, Screen,
+        platform::{Frame, Input, test_input},
+        thread_clock::thread_ns,
+        ui_scale::UiScale,
+    };
+    use std::{
+        hash::{Hash, Hasher},
+        hint::black_box,
+        time::Instant,
+    };
+
+    fn render(game: &mut Game, frame: &mut Frame, input: &Input) {
+        frame.vertices.clear();
+        frame.thumbnails.begin();
+        game.render(input, frame);
+        frame.thumbnails.finish();
+    }
+
+    fn stack(n: usize) -> Craft {
+        Craft::decode(&format!("KSP7 0 Aa{}Da", "Ba".repeat(n))).unwrap()
+    }
+
+    fn fixture(case: &str) -> Option<Craft> {
+        match case {
+            "stock" | "hangar-stock" => None,
+            "small-parked" => Some(stack(2).duplicated(1, [800, 500, 500]).unwrap().0),
+            "parked-stack" | "parked-orbit" => {
+                let (c, _) = stack(512).duplicated(1, [800, 500, 500]).unwrap();
+                assert!(c.floating_count() >= 512);
+                Some(c)
+            }
+            "many-parked" => {
+                let mut c = Craft::decode("KSP7 0 Ba").unwrap();
+                for i in 0..512 {
+                    let position = [300 + 300 * (i % 16), 200, 300 * (i / 16)];
+                    c = c.duplicated(0, position).unwrap().0;
+                }
+                assert_eq!(c.floating_count(), 512);
+                Some(c)
+            }
+            "braced-parked" => {
+                let mut c = stack(192);
+                let layout = c.check().instances().to_vec();
+                for i in 0..32 {
+                    let slots = [2 * i + 1, 2 * i + 3];
+                    let points = slots.map(|s| {
+                        let p = layout[s];
+                        vec3(p.center()) + Vec3::X * f64::from(p.part.spec().width * 0.45)
+                    });
+                    c = c.with_strut(slots, points).unwrap();
+                }
+                c = c.duplicated(1, [800, 500, 500]).unwrap().0;
+                assert_eq!(c.struts().len(), 32);
+                assert!(c.floating_count() >= 192);
+                Some(c)
+            }
+            "large-mass" => Some(stack(1024)),
+            _ => unreachable!(),
+        }
+    }
+
+    fn run(case: &str, profile: bool) {
+        let mut game = Game {
+            ui_scale: UiScale::MAX,
+            ..Game::default()
+        };
+        if case == "hangar-stock" {
+            game.open_bench(true);
+        }
+        if let Some(craft) = fixture(case) {
+            game.editor.replace(craft);
+        }
+        let active = game.editor.report.instances().len();
+        let parked = game.editor.craft.floating_count();
+        let original = game.editor.craft.encode();
+        let mut frame = Frame::default();
+        let mut input = test_input();
+        input.dt = 1. / 60.;
+        if case == "large-mass" {
+            input.hits[b'M' as usize] = 1;
+            render(&mut game, &mut frame, &input);
+            input.hits[b'M' as usize] = 0;
+        }
+        if case == "parked-orbit" {
+            input.mx = input.width * 0.5;
+            input.my = input.height * 0.5;
+            input.right_pressed = true;
+            input.right_down = true;
+            render(&mut game, &mut frame, &input);
+            input.right_pressed = false;
+        }
+        for _ in 0..24 {
+            render(&mut game, &mut frame, &input);
+        }
+        let revision = frame.model.revision;
+        let n = if profile { 3000 } else { 360 };
+        let mut digest = std::collections::hash_map::DefaultHasher::new();
+        for i in 0..n {
+            if case == "parked-orbit" {
+                let t = i as f32;
+                input.mx = 670. + (t * 0.041).sin() * 120.;
+                input.my = 425. + (t * 0.031).cos() * 48.;
+            }
+            let wall = Instant::now();
+            let start = thread_ns();
+            render(&mut game, &mut frame, &input);
+            black_box(&frame);
+            let c = thread_ns() - start;
+            let w = wall.elapsed().as_nanos() as u64;
+            if !profile {
+                frame.scene.map(f32::to_bits).hash(&mut digest);
+                for v in &frame.vertices {
+                    [v.x.to_bits(), v.y.to_bits(), v.color].hash(&mut digest);
+                }
+                for t in &frame.texts[..frame.active_labels] {
+                    [
+                        t.x.to_bits(),
+                        t.y.to_bits(),
+                        t.size.to_bits(),
+                        t.color,
+                        t.font,
+                    ]
+                    .hash(&mut digest);
+                    t.text.hash(&mut digest);
+                }
+                frame.model.revision.hash(&mut digest);
+                frame.thumbnails.revision.hash(&mut digest);
+                println!("static,{case},{i},{c},{w}");
+            }
+        }
+        // Exact final hull positions, normals, tags and ordered indices.
+        // Hash outside the measured callbacks, so large meshes do not
+        // create artificial per-frame cache-warming work.
+        if !profile {
+            for v in &frame.model.mesh.vertices {
+                v.pos.map(f32::to_bits).hash(&mut digest);
+                v.normal.map(f32::to_bits).hash(&mut digest);
+                [v.color, v.part, v.logical, v.slot].hash(&mut digest);
+            }
+            frame.model.mesh.indices.hash(&mut digest);
+            frame.thumbnails.pixels.hash(&mut digest);
+        }
+        assert!(matches!(game.screen, Screen::Bay));
+        assert_eq!(game.editor.craft.encode(), original);
+        assert_eq!(frame.model.revision, revision, "static mesh changed");
+        println!(
+            "static-end,{case},{active},{parked},{n},{revision},{:016x}",
+            digest.finish()
+        );
+    }
+
+    #[test]
+    #[ignore = "native offscreen parked assembly capture; set ASTRAL_EDITOR_STATIC_CAPTURE"]
+    fn civilian_parked_native_capture() {
+        let path = std::env::var("ASTRAL_EDITOR_STATIC_CAPTURE").expect("PNG path");
+        let case =
+            std::env::var("ASTRAL_EDITOR_STATIC_CASE").unwrap_or_else(|_| "braced-parked".into());
+        let fresh = std::env::var_os("ASTRAL_EDITOR_STATIC_FRESH").is_some();
+        let mut game = Game {
+            ui_scale: UiScale::MAX,
+            ..Game::default()
+        };
+        game.editor.replace(fixture(&case).expect("parked fixture"));
+        game.editor.parked_scene.force_fresh = fresh;
+        let mut warm = Frame::default();
+        let mut warmed = false;
+        // Use the production native font/renderer callback, not test_input
+        // (which installs synthetic font advances). Warm the editor with
+        // the same native input before drawing the recorded real frame.
+        assert!(crate::platform::screenshot(
+            &path,
+            1440,
+            900,
+            |input, frame| {
+                let mut input = input.clone();
+                input.dt = 1. / 60.;
+                input.mx = 0.;
+                input.my = 0.;
+                if !warmed {
+                    render(&mut game, &mut warm, &input);
+                    warmed = true;
+                }
+                game.render(&input, frame);
+            }
+        ));
+        assert!(warmed);
+        if !fresh {
+            let retained = matches!(
+                case.as_str(),
+                "parked-stack" | "parked-orbit" | "braced-parked"
+            );
+            assert_eq!(
+                game.editor.parked_scene.layout_builds,
+                usize::from(retained)
+            );
+            if case == "braced-parked" {
+                assert_eq!(game.editor.parked_scene.brace_builds, 1);
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "release static editor callback CPU diagnostic"]
+    fn civilian_static_assembly_frames() {
+        let only = std::env::var("ASTRAL_EDITOR_STATIC_CASE").ok();
+        let profile = std::env::var_os("ASTRAL_EDITOR_STATIC_PROFILE").is_some();
+        for case in [
+            "stock",
+            "hangar-stock",
+            "small-parked",
+            "parked-stack",
+            "parked-orbit",
+            "many-parked",
+            "braced-parked",
+            "large-mass",
+        ] {
+            if only.as_deref().is_none_or(|s| s == case) {
+                run(case, profile);
+            }
+        }
     }
 }
