@@ -7,25 +7,25 @@
 Run `cargo run --release --locked` from the checkout on macOS, Linux or Windows. Install the desktop build dependencies below first.
 
 - **macOS:** Rust 1.95 and the Apple command-line development tools. To build a double-clickable application, run `make app` and open `target/Astral Explorers.app`. Metal is the default. To test Vulkan on Apple hardware, follow the [MoltenVK setup](native/vulkan/README.md#test-on-macos-with-moltenvk) and add `--features vulkan` to the Cargo command.
-- **Linux:** Rust 1.95, C compiler, SDL 3.2+, FreeType, libpng, Python 3, glslang and a Vulkan driver. On Debian 13 / Ubuntu with SDL3 packages:
+- **Linux:** Rust 1.95, C compiler, SDL3 (3.4.22 recommended for Vulkan), FreeType, libpng, Python 3, glslang and a Vulkan driver. On Debian 13 / Ubuntu with SDL3 packages:
 
   ```sh
   sudo apt install build-essential pkg-config libsdl3-dev libfreetype-dev libpng-dev python3 glslang-tools fonts-dejavu-core fonts-dejavu-mono mesa-vulkan-drivers
   cargo run --release --locked
   ```
 
-  For NVIDIA use the installed vendor Vulkan driver instead of selecting Mesa's software driver. On distributions without SDL3 development packages, install SDL3 3.2 or newer using the distribution's supported method. The renderer explicitly selects Vulkan; no OpenGL or D3D fallback is used.
+  For NVIDIA use the installed vendor Vulkan driver instead of selecting Mesa's software driver. Older SDL3 packages can build the adapter, but Debian's tested 3.2.10 has a known Vulkan 4× resize validation defect. For qualification use [SDL 3.4.22 in an isolated prefix](native/vulkan/README.md#sdl-version-and-dependency-selection). The renderer explicitly selects Vulkan; no OpenGL or D3D fallback is used.
 
 - **Windows (MSVC):** Install Rust 1.95, Visual Studio Build Tools with the C++ desktop workload, Python 3 and the Vulkan SDK (or a standalone `glslangValidator.exe`), and a Vulkan-capable display driver. In PowerShell, with [vcpkg](https://github.com/microsoft/vcpkg) set up:
 
   ```powershell
-  vcpkg install sdl3:x64-windows freetype:x64-windows libpng:x64-windows
+  vcpkg install 'sdl3[vulkan]:x64-windows' freetype:x64-windows libpng:x64-windows
   $env:ASTRAL_DEPS_ROOT = "C:\vcpkg\installed\x64-windows" # adjust to your installation
   $env:PATH = "$env:ASTRAL_DEPS_ROOT\bin;$env:PATH"
   cargo run --release --locked
   ```
 
-  For MinGW/MSYS2 use the Rust `x86_64-pc-windows-gnu` toolchain, the corresponding SDL3, FreeType and libpng packages and compiler in PATH, and set `ASTRAL_DEPS_ROOT` to the MinGW prefix (for example `C:\msys64\mingw64`). Windows GNU builds are cross-compiled in the port verification; the Windows desktop and MSVC build still need native execution checks.
+  Use SDL 3.4.22 for Windows Vulkan qualification; check the actual installed SDK and loaded DLL rather than assuming classic vcpkg selects that release. See the [version guidance](native/vulkan/README.md#sdl-version-and-dependency-selection). For MinGW/MSYS2 use the Rust `x86_64-pc-windows-gnu` toolchain, the corresponding SDL3, FreeType and libpng packages and compiler in PATH, and set `ASTRAL_DEPS_ROOT` to the MinGW prefix (for example `C:\msys64\mingw64`). Windows GNU builds are cross-compiled in the port verification; the Windows desktop and MSVC build still need native execution checks.
 
 Build overrides: `ASTRAL_PYTHON` and `ASTRAL_GLSLANG` select the Python and glslang executable; `ASTRAL_DEPS_ROOT` and optional `ASTRAL_DEPS_LIBDIR` select a nonstandard native SDK prefix/library directory. Leave them unset on ordinary Linux installs. A Linux or Windows release executable needs the platform shared libraries at runtime but does not invoke Python or the shader compiler.
 
