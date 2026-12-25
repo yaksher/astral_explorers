@@ -1,0 +1,1222 @@
+[
+  {
+    "id": "R2-shuttle-srb",
+    "variant": "Space Shuttle Atlantis STS-125 external booster (one assembled booster)",
+    "program": "Space Shuttle / Hubble servicing",
+    "region": "US",
+    "era": "2000s",
+    "status": "flown",
+    "role": "solid",
+    "stock": [
+      "Booster"
+    ],
+    "shortlist": true,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "White cylindrical exterior with tapered cap, contrasting with the orange central vehicle in the launch stack.",
+    "references": [
+      {
+        "key": "photo",
+        "url": "https://science.nasa.gov/image-detail/hubble-astronaut-missions-atlantislaunch/",
+        "locator": "Launch of Space Shuttle Atlantis; actual STS-125 flight photograph, 11 May 2009; NASA/M. Soluri, NASA media guidelines; observation only",
+        "use": "visual"
+      },
+      {
+        "key": "history",
+        "url": "https://www.nasa.gov/history/15-years-ago-sts-125-the-final-hubble-servicing-mission/",
+        "locator": "NASA History feature; passage distinguishing the earlier preparation stack from the flown STS-125 stack and archive photograph of STS-125 departure; observation only",
+        "use": "visual"
+      },
+      {
+        "key": "context",
+        "url": "https://www.nasa.gov/image-article/rollout/",
+        "locator": "Rollout, 16 September 2008, NASA/Kim Shiflett; preparation-era exterior only; not flown STS-125 booster provenance",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status",
+          "role"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo",
+          "history"
+        ],
+        "note": "STS-125 was the final Hubble servicing flight. NASA’s actual flight photograph and historical article establish the 2009 flight identity."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo",
+          "context"
+        ],
+        "note": "Exterior family appearance from historical photo context; no pixel measurement, no claim that the 2008 pictured booster flew STS-125."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m",
+          "propellants",
+          "pressure",
+          "burn"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Not recorded by design in this visual-reference packet, irrespective of what the source publishes."
+      }
+    ],
+    "propellants": [
+      "not recorded (visual-reference scope)"
+    ],
+    "pressure": [],
+    "limits": "Visual reference only; no operational parameters, dimensions, mass, materials formulation, interfaces, control or scaling information recorded. The assembly is not an isolated motor specimen; skirt and cap are visually inseparable here. The earlier 2008 preparation stack was used on STS-119 instead. Use the 2009 flight photograph for the STS-125 context.",
+    "game": {
+      "notes": "Visual inspiration only; use independently authored fictional artwork, not a calibrated physical preset."
+    },
+    "burn": []
+  },
+  {
+    "id": "R2-ariane5-webb-booster",
+    "variant": "Ariane 5 Webb-launch booster exterior (one assembled booster)",
+    "program": "Ariane 5 / James Webb Space Telescope",
+    "region": "Europe",
+    "era": "2020s",
+    "status": "flown",
+    "role": "solid",
+    "stock": [
+      "Booster"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Booster exterior seen on ground transfer equipment; fine silhouette and finish not established from caption.",
+    "references": [
+      {
+        "key": "photo",
+        "url": "https://www.esa.int/ESA_Multimedia/Images/2021/11/Ariane_5_booster_transfer",
+        "locator": "Ariane 5 booster transfer, photo ID 461183, 9 Nov 2021; ESA-CNES-Arianespace/Optique video du CSG – P Baudon, ESA Standard Licence; observation only",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status",
+          "role"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo"
+        ],
+        "note": "Image shows one booster being transported for the Webb observatory mission."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo"
+        ],
+        "note": "Exterior appearance only; read source caption and indexed visual description where available; no pixel measurement."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m",
+          "propellants",
+          "pressure",
+          "burn"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Not recorded by design in this visual-reference packet, irrespective of what the source publishes."
+      }
+    ],
+    "propellants": [
+      "not recorded (visual-reference scope)"
+    ],
+    "pressure": [],
+    "limits": "Visual reference only; no operational parameters, dimensions, mass, materials formulation, interfaces, control or scaling information recorded. Enclosed exterior only; no motor/stage mass attribution.",
+    "game": {
+      "notes": "Visual inspiration only; use independently authored fictional artwork, not a calibrated physical preset."
+    },
+    "burn": []
+  },
+  {
+    "id": "R2-h2a-srba",
+    "variant": "H-IIA F26 SRB-A (one external booster)",
+    "program": "H-IIA / Hayabusa2",
+    "region": "Japan",
+    "era": "2010s",
+    "status": "flown",
+    "role": "solid",
+    "stock": [
+      "Booster"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "External boosters in assembled launch-vehicle photographs; pale pointed-capped appearance is a contextual art lead, not isolated-stage detail established by captions.",
+    "references": [
+      {
+        "key": "photo",
+        "url": "https://www.hayabusa2.jaxa.jp/en/galleries/spacecraft/",
+        "locator": "Probe, Rocket galleries, Rocket section: 2014.12.3 Launch of H-IIA F26 ① and ②; JAXA project gallery; individual photographer and reproduction status unconfirmed; reference only",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status",
+          "role"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo"
+        ],
+        "note": "H-IIA F26 launched Hayabusa2, the asteroid sample-return mission."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo"
+        ],
+        "note": "Exterior appearance only; read source caption and indexed visual description where available; no pixel measurement."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m",
+          "propellants",
+          "pressure",
+          "burn"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Not recorded by design in this visual-reference packet, irrespective of what the source publishes."
+      }
+    ],
+    "propellants": [
+      "not recorded (visual-reference scope)"
+    ],
+    "pressure": [],
+    "limits": "Visual reference only; no operational parameters, dimensions, mass, materials formulation, interfaces, control or scaling information recorded. Launch photographs are whole-vehicle views; the gallery contains additional material outside this packet's scope.",
+    "game": {
+      "notes": "Visual inspiration only; use independently authored fictional artwork, not a calibrated physical preset."
+    },
+    "burn": []
+  },
+  {
+    "id": "R2-pslv-xl-chandrayaan",
+    "variant": "PSOM-XL booster from PSLV-C11 (one external booster)",
+    "program": "PSLV / Chandrayaan-1",
+    "region": "India",
+    "era": "2000s",
+    "status": "flown",
+    "role": "solid",
+    "stock": [
+      "Booster"
+    ],
+    "shortlist": true,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "White painted exterior with contrasting dark markings visible in integration photograph; central launcher is background, not part of record.",
+    "references": [
+      {
+        "key": "photo",
+        "url": "https://www.isro.gov.in/media_isro/pdf/ResourcesPdf/SpaceIndia/publication%286%29.pdf#page=10",
+        "locator": "Space India, PDF page 10, exterior booster integration photograph and accompanying PSLV-C11 article; ISRO; individual photographer and reproduction status unconfirmed; observation only",
+        "use": "visual"
+      },
+      {
+        "key": "history",
+        "url": "https://www.isro.gov.in/ISRO_EN/mission_PSLV_C11.html?timeline=timeline",
+        "locator": "ISRO PSLV-C11 mission summary; public mission history and launch imagery, observation only",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status",
+          "role"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo",
+          "history"
+        ],
+        "note": "The first Indian lunar science mission used this civilian launch configuration."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo"
+        ],
+        "note": "Exterior appearance only; read source caption and indexed visual description where available; no pixel measurement."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m",
+          "propellants",
+          "pressure",
+          "burn"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Not recorded by design in this visual-reference packet, irrespective of what the source publishes."
+      }
+    ],
+    "propellants": [
+      "not recorded (visual-reference scope)"
+    ],
+    "pressure": [],
+    "limits": "Visual reference only; no operational parameters, dimensions, mass, materials formulation, interfaces, control or scaling information recorded. Use only the exterior photograph, not the technical narrative or other diagrams in the publication.",
+    "game": {
+      "notes": "Visual inspiration only; use independently authored fictional artwork, not a calibrated physical preset."
+    },
+    "burn": []
+  },
+  {
+    "id": "R2-vega-p120c",
+    "variant": "P120C, Vega-C VV25 first-stage exterior (one motor stage exterior)",
+    "program": "Vega-C / Sentinel-1C; also flown on Ariane 6",
+    "region": "Europe",
+    "era": "2020s",
+    "status": "flown",
+    "role": "solid",
+    "stock": [
+      "Booster"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Cylindrical stage transport article on a ground carrier; the transport view is not the fully dressed launcher.",
+    "references": [
+      {
+        "key": "photo",
+        "url": "https://www.esa.int/ESA_Multimedia/Images/2024/10/Transferring_P120C_stage_for_Vega-C_flight_VV25_with_Sentinel-1C_to_the_launch_pad",
+        "locator": "Photo ID 502508, 15 Oct 2024; ground transfer photograph captured 4 Oct; ESA/CNES/Arianespace/Optique video du CSG–P. Piron; ESA Standard Licence, observation only",
+        "use": "visual"
+      },
+      {
+        "key": "history",
+        "url": "https://www.esa.int/Applications/Observing_the_Earth/Copernicus/Sentinel-1/Double_win_for_Europe_Sentinel-1C_and_Vega-C_take_to_the_skies",
+        "locator": "ESA Sentinel-1C launch success article and launch imagery, December 2024; observation only",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status",
+          "role"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo",
+          "history"
+        ],
+        "note": "The VV25 Earth observation mission launched Sentinel-1C in December 2024. This is also used in Ariane 6; one canonical entry."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo"
+        ],
+        "note": "Exterior appearance only; read source caption and indexed visual description where available; no pixel measurement."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m",
+          "propellants",
+          "pressure",
+          "burn"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Not recorded by design in this visual-reference packet, irrespective of what the source publishes."
+      }
+    ],
+    "propellants": [
+      "not recorded (visual-reference scope)"
+    ],
+    "pressure": [],
+    "limits": "Visual reference only; no operational parameters, dimensions, mass, materials formulation, interfaces, control or scaling information recorded. Transport accessories are not part of hardware identity; role mapping is artwork only.",
+    "game": {
+      "notes": "Visual inspiration only; use independently authored fictional artwork, not a calibrated physical preset."
+    },
+    "burn": []
+  },
+  {
+    "id": "R2-vega-zefiro9",
+    "variant": "Zefiro-9, Vega-C VV25 third-stage exterior",
+    "program": "Vega-C / Sentinel-1C",
+    "region": "Europe",
+    "era": "2020s",
+    "status": "flown",
+    "role": "solid",
+    "stock": [
+      "Booster"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Upper-stage cylindrical exterior seen in ground handling; end details not resolved in the indexed caption.",
+    "references": [
+      {
+        "key": "photo",
+        "url": "https://www.esa.int/ESA_Multimedia/Images/2024/10/Hoisting_Zefiro_9_third_stage_for_Vega-C_flight_VV25_on_the_launchpad",
+        "locator": "Photo ID 502732, 18 Oct 2024, ground-handling photograph; ESA/CNES/Arianespace/Optique video du CSG–S. Martin; ESA Standard Licence, observation only",
+        "use": "visual"
+      },
+      {
+        "key": "history",
+        "url": "https://www.esa.int/Applications/Observing_the_Earth/Copernicus/Sentinel-1/Double_win_for_Europe_Sentinel-1C_and_Vega-C_take_to_the_skies",
+        "locator": "ESA Sentinel-1C launch success article and launch imagery, December 2024; observation only",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status",
+          "role"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo",
+          "history"
+        ],
+        "note": "Third-stage article for civilian Sentinel-1C mission."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo"
+        ],
+        "note": "Exterior appearance only; read source caption and indexed visual description where available; no pixel measurement."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m",
+          "propellants",
+          "pressure",
+          "burn"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Not recorded by design in this visual-reference packet, irrespective of what the source publishes."
+      }
+    ],
+    "propellants": [
+      "not recorded (visual-reference scope)"
+    ],
+    "pressure": [],
+    "limits": "Visual reference only; no operational parameters, dimensions, mass, materials formulation, interfaces, control or scaling information recorded. No isolated exhaust view or small kick-motor exemplar; use as upper-stage visual comparison only.",
+    "game": {
+      "notes": "Visual inspiration only; use independently authored fictional artwork, not a calibrated physical preset."
+    },
+    "burn": []
+  },
+  {
+    "id": "R2-magellan-thrusters",
+    "variant": "Magellan rocket engine module (one pod exterior)",
+    "program": "Magellan Venus radar mapping",
+    "region": "US",
+    "era": "1990s",
+    "status": "flown",
+    "role": "monopropellant",
+    "stock": [
+      "Jet"
+    ],
+    "shortlist": true,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Contrasting gold-colored thruster exterior details visible in the pod photograph; the grouping is a visual unit, not a single engine.",
+    "references": [
+      {
+        "key": "photo",
+        "url": "https://science.nasa.gov/learn/basics-of-space-flight/chapter11-4/",
+        "locator": "Chapter 11 Onboard Systems, propulsion section, photograph caption beginning 'This photo shows one of the Magellan spacecraft’s ... rocket engine modules'; NASA Science; individual photographer not specified in indexed caption, NASA guidelines; observation only",
+        "use": "visual"
+      },
+      {
+        "key": "history",
+        "url": "https://nssdc.gsfc.nasa.gov/planetary/factsheet.html",
+        "locator": "NASA NSSDC Magellan fact sheet, mission description and broad propulsion category only",
+        "use": "ratings"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status",
+          "role"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo",
+          "history"
+        ],
+        "note": "Magellan investigated Venus using radar. The module is an exterior example of the probe propulsion family."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo"
+        ],
+        "note": "Exterior appearance only; read source caption and indexed visual description where available; no pixel measurement."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m",
+          "propellants",
+          "pressure"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Not recorded by design in this visual-reference packet, irrespective of what the source publishes."
+      }
+    ],
+    "propellants": [
+      "not recorded (visual-reference scope)"
+    ],
+    "pressure": [],
+    "limits": "Visual reference only; no operational parameters, dimensions, mass, materials formulation, interfaces, control or scaling information recorded. No designation per individual nozzle given in packet; do not mistake pod for isolated engine.",
+    "game": {
+      "notes": "Visual inspiration only; use independently authored fictional artwork, not a calibrated physical preset."
+    }
+  },
+  {
+    "id": "R2-gpim-gr1",
+    "variant": "GPIM GR1 thruster exterior",
+    "program": "NASA Green Propellant Infusion Mission",
+    "region": "US",
+    "era": "2010s",
+    "status": "flown",
+    "role": "monopropellant",
+    "stock": [
+      "Jet"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Metallic cylindrical outer silhouette with narrow nozzle; the photograph includes laboratory support hardware.",
+    "references": [
+      {
+        "key": "photo",
+        "url": "https://www.nasa.gov/wp-content/uploads/2025/02/soa-2024.pdf#page=91",
+        "locator": "NASA Small Spacecraft Technology State of the Art 2024, figure 4.5, PDF page 91 / printed page 72, exterior photograph only; Aerojet (credit in figure), hosted by NASA; third-party rights unconfirmed; observation only",
+        "use": "visual"
+      },
+      {
+        "key": "history",
+        "url": "https://www.nasa.gov/missions/tech-demonstration/green-propellant-infusion-mission-gpim-overview/",
+        "locator": "NASA GPIM mission overview and spacecraft image; 2019 launch history; observation only",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status",
+          "role"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo",
+          "history"
+        ],
+        "note": "NASA GPIM was a civilian orbital technology demonstration in 2019."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo"
+        ],
+        "note": "Exterior appearance only; read source caption and indexed visual description where available; no pixel measurement."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m",
+          "propellants",
+          "pressure"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Not recorded by design in this visual-reference packet, irrespective of what the source publishes."
+      }
+    ],
+    "propellants": [
+      "not recorded (visual-reference scope)"
+    ],
+    "pressure": [],
+    "limits": "Visual reference only; no operational parameters, dimensions, mass, materials formulation, interfaces, control or scaling information recorded. Fixture and surrounding equipment are not part of thruster record. No technical tables used.",
+    "game": {
+      "notes": "Visual inspiration only; use independently authored fictional artwork, not a calibrated physical preset."
+    }
+  },
+  {
+    "id": "R2-prisma-ecaps",
+    "variant": "Prisma HPGP thruster exterior (ground-development photograph of family)",
+    "program": "Prisma technology demonstration",
+    "region": "Sweden / ESA",
+    "era": "2010s",
+    "status": "flown",
+    "role": "monopropellant",
+    "stock": [
+      "Jet"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Standalone thruster article identified in the photograph caption; finish and fine exterior distinctions unverified.",
+    "references": [
+      {
+        "key": "photo",
+        "url": "https://www.esa.int/Enabling_Support/Space_Engineering_Technology/Green_satellite_fuel_designed_to_make_space_safer",
+        "locator": "ESA feature, photo captioned HPGP thruster; ESA feature; photographer and per-image licence not confirmed; observation only",
+        "use": "visual"
+      },
+      {
+        "key": "history",
+        "url": "https://indico.esa.int/event/46/attachments/1989/2322/OHB_Sweden_eDeorbitWorkshop_PRISMA_and_IRIDES.pdf#page=8",
+        "locator": "OHB Sweden, PRISMA IRIDES program presentation, PDF page 8, mission results and thumbnail; observation only",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status",
+          "role"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo",
+          "history"
+        ],
+        "note": "The ESA feature describes the development article; subsequent Prisma program presentation confirms the flight demonstration."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo"
+        ],
+        "note": "Exterior appearance only; read source caption and indexed visual description where available; no pixel measurement."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m",
+          "propellants",
+          "pressure"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Not recorded by design in this visual-reference packet, irrespective of what the source publishes."
+      }
+    ],
+    "propellants": [
+      "not recorded (visual-reference scope)"
+    ],
+    "pressure": [],
+    "limits": "Visual reference only; no operational parameters, dimensions, mass, materials formulation, interfaces, control or scaling information recorded. The photo is a development example, not proof of the photographed serial flying.",
+    "game": {
+      "notes": "Visual inspiration only; use independently authored fictional artwork, not a calibrated physical preset."
+    }
+  },
+  {
+    "id": "R2-rubicon-demo",
+    "variant": "Rubicon demonstration thruster exterior",
+    "program": "Civilian small-spacecraft propulsion research",
+    "region": "US",
+    "era": "2020s",
+    "status": "tested",
+    "role": "monopropellant",
+    "stock": [
+      "Jet"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Metallic cylindrical article with a tapering end against blue background; test setup visible, not an installed spacecraft.",
+    "references": [
+      {
+        "key": "photo",
+        "url": "https://www.nasa.gov/wp-content/uploads/2025/02/soa-2024.pdf#page=92",
+        "locator": "NASA Small Spacecraft Technology State of the Art 2024, figure 4.7, PDF page 92 / printed page 73, exterior photograph only; NASA MSFC, NASA guidelines; observation only",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status",
+          "role"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo"
+        ],
+        "note": "The NASA review presents an experimental spacecraft thruster photograph."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo"
+        ],
+        "note": "Exterior appearance only; read source caption and indexed visual description where available; no pixel measurement."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m",
+          "propellants",
+          "pressure"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Not recorded by design in this visual-reference packet, irrespective of what the source publishes."
+      }
+    ],
+    "propellants": [
+      "not recorded (visual-reference scope)"
+    ],
+    "pressure": [],
+    "limits": "Visual reference only; no operational parameters, dimensions, mass, materials formulation, interfaces, control or scaling information recorded. No distinct flown serial established; classified as tested with no runtime properties.",
+    "game": {
+      "notes": "Visual inspiration only; use independently authored fictional artwork, not a calibrated physical preset."
+    }
+  },
+  {
+    "id": "R2-lisa-pathfinder",
+    "variant": "LISA Pathfinder cold-gas thruster cluster exterior (one photographed assembly)",
+    "program": "LISA Pathfinder gravitational-wave science technology demonstration",
+    "region": "Europe",
+    "era": "2010s",
+    "status": "flown",
+    "role": "cold-gas",
+    "stock": [
+      "Jet"
+    ],
+    "shortlist": true,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Black protective caps standing out against the spacecraft body; neighboring red covers belong to different hardware.",
+    "references": [
+      {
+        "key": "photo",
+        "url": "https://www.esa.int/ESA_Multimedia/Images/2016/06/Cold_gas_in_deep_space",
+        "locator": "Cold gas in deep space, photo ID 361699, published 8 Jun 2016; ground photo 31 Aug 2015; ESA–P. Sebirot, ESA Standard Licence; observation only",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status",
+          "role"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo"
+        ],
+        "note": "LISA Pathfinder demonstrated technology for gravitational-wave observation."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo"
+        ],
+        "note": "Exterior appearance only; read source caption and indexed visual description where available; no pixel measurement."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m",
+          "propellants",
+          "pressure"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Not recorded by design in this visual-reference packet, irrespective of what the source publishes."
+      }
+    ],
+    "propellants": [
+      "not recorded (visual-reference scope)"
+    ],
+    "pressure": [],
+    "limits": "Visual reference only; no operational parameters, dimensions, mass, materials formulation, interfaces, control or scaling information recorded. The capped exterior alone does not show nozzle details; adjacent NASA payload excluded.",
+    "game": {
+      "notes": "Visual inspiration only; use independently authored fictional artwork, not a calibrated physical preset."
+    }
+  },
+  {
+    "id": "R2-apollo-sm-quad",
+    "variant": "Apollo service-module reaction-jet quad exterior (one grouped article)",
+    "program": "Apollo lunar missions",
+    "region": "US",
+    "era": "1960s",
+    "status": "flown",
+    "role": "bipropellant-rcs",
+    "stock": [
+      "Jet"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Clustered metallic nozzle silhouettes photographed as a grouped test article rather than isolated thrusters.",
+    "references": [
+      {
+        "key": "photo",
+        "url": "https://www.nasa.gov/wp-content/uploads/static/history/SP-350/ch-4-3.html",
+        "locator": "Apollo Expeditions to the Moon, chapter 4, propulsion passage; photograph captioned four small rocket engines; NASA historical publication SP-350; photo credited generically to NASA history context, individual attribution unverified; observation only",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status",
+          "role"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo"
+        ],
+        "note": "Apollo SM employed grouped spacecraft thrusters; the illustrated item is a test article of the flown family."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo"
+        ],
+        "note": "Exterior appearance only; read source caption and indexed visual description where available; no pixel measurement."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m",
+          "propellants",
+          "pressure"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Not recorded by design in this visual-reference packet, irrespective of what the source publishes."
+      }
+    ],
+    "propellants": [
+      "not recorded (visual-reference scope)"
+    ],
+    "pressure": [],
+    "limits": "Visual reference only; no operational parameters, dimensions, mass, materials formulation, interfaces, control or scaling information recorded. Do not derive nozzle directions, placement, control, or shared plumbing from the image.",
+    "game": {
+      "notes": "Visual inspiration only; use independently authored fictional artwork, not a calibrated physical preset."
+    }
+  },
+  {
+    "id": "R2-apollo-sps",
+    "variant": "Apollo AJ10-137 SPS nozzle, Apollo 7 crewed service module version",
+    "program": "Apollo 7 / Apollo service propulsion",
+    "region": "US",
+    "era": "1960s",
+    "status": "flown",
+    "role": "liquid-rocket",
+    "stock": [
+      "Engine"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Single flared nozzle visible in workshop photograph; contrast between dark exterior and brighter surrounding vehicle skin.",
+    "references": [
+      {
+        "key": "photo",
+        "url": "https://www.nasa.gov/history/60-years-ago-first-test-firing-of-the-apollo-service-propulsion-system/",
+        "locator": "NASA History feature, triptych middle photograph of workers installing nozzle on Apollo 7 spacecraft; NASA; individual photographer unconfirmed; NASA guidelines, observation only",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status",
+          "role"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo"
+        ],
+        "note": "Apollo 7 tested the crewed spacecraft in Earth orbit; this image shows flight installation."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo"
+        ],
+        "note": "Exterior appearance only; read source caption and indexed visual description where available; no pixel measurement."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m",
+          "propellants",
+          "pressure"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Not recorded by design in this visual-reference packet, irrespective of what the source publishes."
+      }
+    ],
+    "propellants": [
+      "not recorded (visual-reference scope)"
+    ],
+    "pressure": [],
+    "limits": "Visual reference only; no operational parameters, dimensions, mass, materials formulation, interfaces, control or scaling information recorded. Record is the engine exterior, not the service-module assembly.",
+    "game": {
+      "notes": "Visual inspiration only; use independently authored fictional artwork, not a calibrated physical preset."
+    }
+  },
+  {
+    "id": "R2-apollo-lm-ascent",
+    "variant": "Apollo 17 Challenger lunar module ascent engine exterior",
+    "program": "Apollo 17",
+    "region": "US",
+    "era": "1970s",
+    "status": "flown",
+    "role": "liquid-rocket",
+    "stock": [
+      "Engine"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "A single bell visible underneath an angular spacecraft wrapped in contrasting pale, dark and metallic surfaces.",
+    "references": [
+      {
+        "key": "photo",
+        "url": "https://www.nasa.gov/image-article/apollo-17s-moonship/",
+        "locator": "Apollo 17's Moonship, main in-flight photograph of Challenger ascent stage; NASA; NASA guidelines; observation only",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status",
+          "role"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo"
+        ],
+        "note": "Challenger returned the Apollo 17 astronauts from the lunar surface."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo"
+        ],
+        "note": "Exterior appearance only; read source caption and indexed visual description where available; no pixel measurement."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m",
+          "propellants",
+          "pressure"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Not recorded by design in this visual-reference packet, irrespective of what the source publishes."
+      }
+    ],
+    "propellants": [
+      "not recorded (visual-reference scope)"
+    ],
+    "pressure": [],
+    "limits": "Visual reference only; no operational parameters, dimensions, mass, materials formulation, interfaces, control or scaling information recorded. Only the nozzle silhouette is visible; no separate engine housing or mounts inferred.",
+    "game": {
+      "notes": "Visual inspiration only; use independently authored fictional artwork, not a calibrated physical preset."
+    }
+  },
+  {
+    "id": "R2-apollo-lm-descent",
+    "variant": "Apollo LM descent engine (historical engine exterior, Apollo-era family)",
+    "program": "Apollo lunar landing",
+    "region": "US",
+    "era": "1960s",
+    "status": "flown",
+    "role": "liquid-rocket",
+    "stock": [
+      "Engine"
+    ],
+    "shortlist": true,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Flared bell silhouette in a black-and-white comparative photo of Apollo spacecraft engine articles; upper housing less distinct.",
+    "references": [
+      {
+        "key": "photo",
+        "url": "https://www.nasa.gov/wp-content/uploads/static/history/SP-350/ch-4-3.html",
+        "locator": "Apollo Expeditions to the Moon, chapter 4, photo caption naming the service propulsion, LM descent and LM ascent engines; NASA SP-350; individual photographer unknown; NASA guidelines; observation only",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status",
+          "role"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo"
+        ],
+        "note": "Descent engine family used for crewed lunar landings; photographed comparative specimen serial unconfirmed."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo"
+        ],
+        "note": "Exterior appearance only; read source caption and indexed visual description where available; no pixel measurement."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m",
+          "propellants",
+          "pressure"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Not recorded by design in this visual-reference packet, irrespective of what the source publishes."
+      }
+    ],
+    "propellants": [
+      "not recorded (visual-reference scope)"
+    ],
+    "pressure": [],
+    "limits": "Visual reference only; no operational parameters, dimensions, mass, materials formulation, interfaces, control or scaling information recorded. Descent-only visual candidate, not a rated or throttle-calibrated engine model.",
+    "game": {
+      "notes": "Visual inspiration only; use independently authored fictional artwork, not a calibrated physical preset."
+    }
+  },
+  {
+    "id": "R2-perseverance-descent",
+    "variant": "Mars 2020 descent-stage engine exterior (nozzle covers of flown family)",
+    "program": "Perseverance Mars rover landing",
+    "region": "US",
+    "era": "2020s",
+    "status": "flown",
+    "role": "liquid-rocket",
+    "stock": [
+      "Engine"
+    ],
+    "shortlist": true,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Red bell-shaped protective covers in the underside photograph provide a distinctive assembly appearance; the visible rover and surrounding shell are not engine parts.",
+    "references": [
+      {
+        "key": "photo",
+        "url": "https://science.nasa.gov/photojournal/perseverance-from-below/",
+        "locator": "Photojournal PIA23884, Perseverance from Below, photograph 29 Apr 2020; NASA/JPL-Caltech; source-specific permissions not established; observation only",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status",
+          "role"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo"
+        ],
+        "note": "Perseverance landed on Mars in 2021 using a powered descent stage."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo"
+        ],
+        "note": "Exterior appearance only; read source caption and indexed visual description where available; no pixel measurement."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m",
+          "propellants",
+          "pressure"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Not recorded by design in this visual-reference packet, irrespective of what the source publishes."
+      }
+    ],
+    "propellants": [
+      "not recorded (visual-reference scope)"
+    ],
+    "pressure": [],
+    "limits": "Visual reference only; no operational parameters, dimensions, mass, materials formulation, interfaces, control or scaling information recorded. Covers, not exposed nozzle finish. The engine record excludes rover, descent-stage structure and backshell.",
+    "game": {
+      "notes": "Visual inspiration only; use independently authored fictional artwork, not a calibrated physical preset."
+    }
+  }
+]

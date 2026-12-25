@@ -1,0 +1,1379 @@
+[
+  {
+    "id": "R5-vanguard1",
+    "variant": "Vanguard I (1958), spherical satellite body with surface cells",
+    "program": "Vanguard",
+    "region": "US",
+    "era": "1950s",
+    "status": "flown",
+    "role": "probe-bus",
+    "stock": [
+      "Probe",
+      "Solar"
+    ],
+    "shortlist": true,
+    "dry_kg": null,
+    "height_m": 0.165,
+    "width_m": 0.165,
+    "geometry": "Polished aluminum sphere with dark surface solar patches and projecting slender antenna rods; use body diameter as scale, exclude rods from sphere envelope.",
+    "references": [
+      {
+        "key": "photo",
+        "url": "https://www.nasa.gov/image-article/vanguard-satellite-1958/",
+        "locator": "NASA, Vanguard Satellite, 1958; archival image, page title",
+        "use": "both"
+      },
+      {
+        "key": "history",
+        "url": "https://tdglobal.ksc.nasa.gov/servlet/sm.web.Fetch/06_-_Normark_-_NASA_Conference_Nov__2015_final.pdf?did=916167&rhid=1000&type=released#page=29",
+        "locator": "Normark presentation, November 2015, PDF page 29; Vanguard slide",
+        "use": "ratings"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo"
+        ],
+        "note": "Qualitative exterior interpretation from cited image/source; not a fabrication drawing."
+      },
+      {
+        "fields": [
+          "height_m",
+          "width_m",
+          "satellite_mass_kg",
+          "solar_cells",
+          "solar_transmitter_power_W",
+          "battery_transmitter_power_W"
+        ],
+        "basis": "published",
+        "refs": [
+          "history"
+        ],
+        "note": "Body diameter 16.5 cm; transmitters 5 and 10 mW respectively, converted to W. Satellite includes equipment; rods excluded from body envelope."
+      },
+      {
+        "fields": [
+          "dry_kg"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Assembly-specific mass or dimension not established by cited material; no estimate substituted."
+      }
+    ],
+    "limits": "No dry-only body mass or power-generation rating isolated; satellite total mass 1.47 kg is not bare bus mass. Transmitter milliwatts are not array watts.",
+    "game": {
+      "notes": "Spherical microprobe skin, fixed dark panel patches; no stage attachments inferred."
+    },
+    "satellite_mass_kg": 1.47,
+    "solar_cells": 6,
+    "solar_transmitter_power_W": 0.005,
+    "battery_transmitter_power_W": 0.01
+  },
+  {
+    "id": "R5-voyager-bus",
+    "variant": "Voyager 2 outer electronics bus, 1977",
+    "program": "Voyager",
+    "region": "US",
+    "era": "1970s",
+    "status": "flown",
+    "role": "probe-bus",
+    "stock": [
+      "Probe"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": 1.8,
+    "geometry": "Faceted compact equipment body behind large dish; contrasting gold record cover and dark equipment surfaces; dish, booms and generators excluded.",
+    "references": [
+      {
+        "key": "faq",
+        "url": "https://science.nasa.gov/mission/voyager/frequently-asked-questions/",
+        "locator": "NASA Science, How big is Voyager? How much does it weigh?",
+        "use": "ratings"
+      },
+      {
+        "key": "photo",
+        "url": "https://science.nasa.gov/gallery/images-of-voyager/",
+        "locator": "NASA Science, Images of Voyager; caption Voyager 2 spacecraft at Spacecraft Assembly facility; archival flight article",
+        "use": "both"
+      },
+      {
+        "key": "concept",
+        "url": "https://www.jpl.nasa.gov/images/pia14111-model-of-voyager-artist-concept/",
+        "locator": "NASA/JPL-Caltech PIA14111, artist rendering, identifies golden disk and dish",
+        "use": "both"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo",
+          "concept"
+        ],
+        "note": "Qualitative exterior interpretation from cited image/source; not a fabrication drawing."
+      },
+      {
+        "fields": [
+          "width_m"
+        ],
+        "basis": "published",
+        "refs": [
+          "faq"
+        ],
+        "note": "Approximate electronics housing diameter, not complete antenna envelope."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Assembly-specific mass or dimension not established by cited material; no estimate substituted."
+      }
+    ],
+    "limits": "Bus-only height and mass not separated; complete spacecraft height and mass not interchangeable with bus.",
+    "game": {
+      "notes": "Faceted alternative probe exterior; no attitude control data."
+    }
+  },
+  {
+    "id": "R5-voyager-hga",
+    "variant": "Voyager family high-gain dish, 1977",
+    "program": "Voyager",
+    "region": "US",
+    "era": "1970s",
+    "status": "flown",
+    "role": "antenna",
+    "stock": [],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": 3.7,
+    "geometry": "Large shallow circular reflector with central feed/support silhouette; rear exterior sits against bus.",
+    "references": [
+      {
+        "key": "faq",
+        "url": "https://science.nasa.gov/mission/voyager/frequently-asked-questions/",
+        "locator": "NASA Science, How big is Voyager? antenna diameter",
+        "use": "ratings"
+      },
+      {
+        "key": "photo",
+        "url": "https://www.jpl.nasa.gov/images/pia21480-voyager-antenna-dish-construction/",
+        "locator": "NASA/JPL PIA21480, 9 July 1976 construction image",
+        "use": "both"
+      },
+      {
+        "key": "photo2",
+        "url": "https://science.nasa.gov/image-detail/pia21479/",
+        "locator": "NASA/JPL PIA21479, second construction view, 9 July 1976",
+        "use": "both"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo",
+          "photo2"
+        ],
+        "note": "Qualitative exterior interpretation from cited image/source; not a fabrication drawing."
+      },
+      {
+        "fields": [
+          "width_m"
+        ],
+        "basis": "published",
+        "refs": [
+          "faq"
+        ],
+        "note": "Reflector diameter, not radial span of other booms."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Assembly-specific mass or dimension not established by cited material; no estimate substituted."
+      }
+    ],
+    "limits": "Reflector depth, isolated mass and radio operating details absent; exterior only.",
+    "game": {
+      "notes": "Optional science communications decoration; do not add a second dish mass to whole Voyager."
+    }
+  },
+  {
+    "id": "R5-rosetta-wing",
+    "variant": "Rosetta LILT silicon, two solar wings, 2004",
+    "program": "Rosetta",
+    "region": "Europe",
+    "era": "2000s",
+    "status": "flown",
+    "role": "solar-array",
+    "stock": [
+      "Solar"
+    ],
+    "shortlist": true,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Long multi-section rectangular fold-out wings, dark grid of cells; one wing visible resting on a ground support rig.",
+    "references": [
+      {
+        "key": "photo",
+        "url": "https://www.esa.int/ESA_Multimedia/Images/2014/11/Rosetta_solar_wing",
+        "locator": "ESA, Rosetta solar wing, 2002 test photo published Nov 2014",
+        "use": "both"
+      },
+      {
+        "key": "photo2",
+        "url": "https://www.esa.int/ESA_Multimedia/Images/2014/01/Rosetta_s_solar_wing_deployment",
+        "locator": "ESA, Rosetta solar wing deployment, additional rig view",
+        "use": "both"
+      },
+      {
+        "key": "facts",
+        "url": "https://www.esa.int/ga/articles/about-us/directorates/science/rosetta/rosetta-s-frequently-asked-questions",
+        "locator": "ESA Rosetta FAQ, solar power question",
+        "use": "ratings"
+      },
+      {
+        "key": "rating",
+        "url": "https://general-tools.cosmos.esa.int/iso/science/esa_pub/SP-1276.pdf#page=67",
+        "locator": "ESA SP-1276 PDF page 67; Solar Arrays row, Rosetta PFM test photo",
+        "use": "both"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo",
+          "photo2",
+          "rating"
+        ],
+        "note": "Qualitative exterior interpretation from cited image/source; not a fabrication drawing."
+      },
+      {
+        "fields": [
+          "wing_length_m",
+          "pair_area_m2"
+        ],
+        "basis": "published",
+        "refs": [
+          "facts"
+        ],
+        "note": "Two wings each 14 m long, total area 64 m²."
+      },
+      {
+        "fields": [
+          "pair_power_W",
+          "power_distance_AU"
+        ],
+        "basis": "published",
+        "refs": [
+          "rating"
+        ],
+        "note": "Published pair output 400 W at 5.2 AU; BOL/EOL unspecified in this row."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Assembly-specific mass or dimension not established by cited material; no estimate substituted."
+      },
+      {
+        "fields": [
+          "panels_per_wing"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo"
+        ],
+        "note": "ESA image page identifies five panels per wing, two wings."
+      }
+    ],
+    "limits": "Full pair active area is not a single wing dimension; no folded thickness, individual module mass, exact BOL/EOL conditions established.",
+    "game": {
+      "notes": "Reference for segmented unfolding solar skin; model dimensions as art only."
+    },
+    "wing_length_m": 14,
+    "pair_area_m2": 64,
+    "pair_power_W": 400,
+    "power_distance_AU": 5.2,
+    "panels_per_wing": 5
+  },
+  {
+    "id": "R5-juno-pva",
+    "variant": "Juno photovoltaic array wing family, 2011",
+    "program": "Juno",
+    "region": "US",
+    "era": "2010s",
+    "status": "flown",
+    "role": "solar-array",
+    "stock": [
+      "Solar"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": 8.9,
+    "width_m": 2.65,
+    "geometry": "Dark rectangular hinged wing with visible grid segments; three radial wings on spacecraft; one-wing ground test photograph.",
+    "references": [
+      {
+        "key": "photo",
+        "url": "https://science.nasa.gov/photojournal/juno-solar-panel-deployment-test-2/",
+        "locator": "NASA/JPL Photojournal, test at Lockheed Martin, 13 Sept 2010",
+        "use": "both"
+      },
+      {
+        "key": "photo2",
+        "url": "https://science.nasa.gov/photojournal/juno-spreads-its-wing/",
+        "locator": "NASA/JPL Photojournal, 2 Feb 2011 test",
+        "use": "both"
+      },
+      {
+        "key": "power",
+        "url": "https://assets.science.nasa.gov/content/dam/science/psd/solar/2023/09/6/633673main_Juno_Spacecraft_Paper_Model_FC.pdf#page=5",
+        "locator": "NASA Juno Spacecraft Paper Model, PDF page 5",
+        "use": "ratings"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo",
+          "photo2"
+        ],
+        "note": "Qualitative exterior interpretation from cited image/source; not a fabrication drawing."
+      },
+      {
+        "fields": [
+          "height_m",
+          "width_m"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo"
+        ],
+        "note": "Single array 8.9 m by 2.65 m."
+      },
+      {
+        "fields": [
+          "mission_arrays",
+          "mission_power_W"
+        ],
+        "basis": "published",
+        "refs": [
+          "power"
+        ],
+        "note": "Three wings combined near Jupiter; approximate outreach value."
+      },
+      {
+        "fields": [
+          "dry_kg"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Assembly-specific mass or dimension not established by cited material; no estimate substituted."
+      }
+    ],
+    "limits": "Single-wing envelope; 450 W refers to three arrays combined at Jupiter per early outreach estimate, not each. Exact date/aging reference absent.",
+    "game": {
+      "notes": "Alternative broad rigid panel; no flight-control or deployment hardware specifications."
+    },
+    "mission_arrays": 3,
+    "mission_power_W": 450
+  },
+  {
+    "id": "R5-irosa-1b",
+    "variant": "ISS iROSA 1B, installed June 2023",
+    "program": "ISS",
+    "region": "US/international",
+    "era": "2020s",
+    "status": "flown",
+    "role": "solar-array",
+    "stock": [
+      "Solar"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": 18.2,
+    "width_m": 6,
+    "geometry": "Long thin flexible blanket in a single rectangular deployed strip, with visible dark cells; partially overlaps legacy station solar surface.",
+    "references": [
+      {
+        "key": "photo",
+        "url": "https://www.nasa.gov/blogs/spacestation/2023/06/15/nasa-spacewalkers-finish-installing-roll-out-solar-array/",
+        "locator": "NASA, 15 June 2023, deployed 1B on starboard truss image",
+        "use": "both"
+      },
+      {
+        "key": "rating",
+        "url": "https://www.nasa.gov/blogs/spacestation/2023/06/09/spacewalkers-installing-solar-array-live-on-nasa-tv/",
+        "locator": "NASA, 9 June 2023; iROSA dimensions and output paragraph",
+        "use": "ratings"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo"
+        ],
+        "note": "Qualitative exterior interpretation from cited image/source; not a fabrication drawing."
+      },
+      {
+        "fields": [
+          "height_m",
+          "width_m"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo"
+        ],
+        "note": "60 by 20 ft; NASA rounded metric values."
+      },
+      {
+        "fields": [
+          "power_lower_bound_W"
+        ],
+        "basis": "published",
+        "refs": [
+          "rating"
+        ],
+        "note": "Each new iROSA produces more than 20 kW; strict lower bound, not exact rating."
+      },
+      {
+        "fields": [
+          "dry_kg"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Assembly-specific mass or dimension not established by cited material; no estimate substituted."
+      }
+    ],
+    "limits": "Single strip rated more than 20 kW, not net added station power; no exact engineering rating age or mass.",
+    "game": {
+      "notes": "Alternative flexible blanket skin; no roll mechanism reproduced."
+    },
+    "power_lower_bound_W": 20000
+  },
+  {
+    "id": "R5-hubble-sa3",
+    "variant": "Hubble third-generation rigid solar wing, SM3B (2002)",
+    "program": "Hubble",
+    "region": "US",
+    "era": "2000s",
+    "status": "flown",
+    "role": "solar-array",
+    "stock": [
+      "Solar"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": 7.1,
+    "width_m": 2.6,
+    "geometry": "Rectangular rigid wings divided into dark blue panels, with bright perimeter framing; two opposing wings, eight panels across both.",
+    "references": [
+      {
+        "key": "facts",
+        "url": "https://science.nasa.gov/mission/hubble/observatory/design/electrical-power/",
+        "locator": "NASA Science, Electrical Power, Solar Arrays section and 2009 exterior photo",
+        "use": "both"
+      },
+      {
+        "key": "photo",
+        "url": "https://science.nasa.gov/asset/hubble/hubble-restored-the-telescopes-latest-look-2002/",
+        "locator": "NASA Science, Hubble Restored, flight photo March 2002",
+        "use": "both"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "facts",
+          "photo"
+        ],
+        "note": "Qualitative exterior interpretation from cited image/source; not a fabrication drawing."
+      },
+      {
+        "fields": [
+          "height_m",
+          "width_m",
+          "mission_panels",
+          "mission_wings"
+        ],
+        "basis": "published",
+        "refs": [
+          "facts"
+        ],
+        "note": "Single array dimensions in rounded metric; eight panels total, two wings."
+      },
+      {
+        "fields": [
+          "dry_kg"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Assembly-specific mass or dimension not established by cited material; no estimate substituted."
+      }
+    ],
+    "limits": "Power output comparative only; 20% higher than prior set, no absolute rating established in cited facts. No mass or folded size.",
+    "game": {
+      "notes": "Compact science telescope rigid solar-wing design."
+    },
+    "mission_panels": 8,
+    "mission_wings": 2
+  },
+  {
+    "id": "R5-hubble-bmu",
+    "variant": "Hubble SM4 nickel-hydrogen battery module (three batteries), 2009",
+    "program": "Hubble",
+    "region": "US",
+    "era": "2000s",
+    "status": "flown",
+    "role": "battery",
+    "stock": [
+      "Battery"
+    ],
+    "shortlist": true,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": 0.81,
+    "geometry": "Rectangular equipment tray with low cover and visible service-face handles; installed in an exterior bay; no individual cell construction retained.",
+    "references": [
+      {
+        "key": "facts",
+        "url": "https://asd.gsfc.nasa.gov/archive/sm4/technology/sm4_batteries.html",
+        "locator": "NASA GSFC SM4, battery module photograph and dimensions",
+        "use": "both"
+      },
+      {
+        "key": "rating",
+        "url": "https://science.nasa.gov/mission/hubble/observatory/design/electrical-power/",
+        "locator": "NASA Science, Batteries section with astronaut replacement photo",
+        "use": "both"
+      },
+      {
+        "key": "conflict",
+        "url": "https://www.nasa.gov/wp-content/uploads/2024/01/hubble-space-telescope-replacement-battery-performance.pdf#page=6",
+        "locator": "NASA 2017 workshop presentation, slide 6; replacement module alternate height",
+        "use": "ratings"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "facts",
+          "rating"
+        ],
+        "note": "Qualitative exterior interpretation from cited image/source; not a fabrication drawing."
+      },
+      {
+        "fields": [
+          "batteries_per_module",
+          "capacity_per_battery_Ah"
+        ],
+        "basis": "published",
+        "refs": [
+          "rating"
+        ],
+        "note": "Three batteries in module; 88 Ah each, not energy."
+      },
+      {
+        "fields": [
+          "height_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Assembly-specific mass or dimension not established by cited material; no estimate substituted."
+      },
+      {
+        "fields": [
+          "width_m",
+          "depth_m",
+          "outreach_module_mass_kg"
+        ],
+        "basis": "published",
+        "refs": [
+          "facts"
+        ],
+        "note": "Outreach module mass 460 lb (~209 kg), 36 by 32 in face; rounded 91 by 81 cm. Not independently settled for replacement module."
+      },
+      {
+        "fields": [
+          "workshop_replacement_module_mass_kg"
+        ],
+        "basis": "derived",
+        "refs": [
+          "conflict"
+        ],
+        "note": "2017 workshop slide 6 reports 475 lb per replacement module (475×0.45359237 = 215.456 kg); keep separately from outreach."
+      },
+      {
+        "fields": [
+          "dry_kg"
+        ],
+        "basis": "unknown",
+        "refs": [
+          "facts",
+          "conflict"
+        ],
+        "note": "Conflicting outreach and replacement workshop module mass, exact replacement assembly mass basis not reconciled; no settled dry mass."
+      }
+    ],
+    "limits": "NASA outreach gives 460 lb / 209 kg module and 28 cm height; later replacement workshop slide gives 475 lb and ambiguous 15 in size label. Leave settled dry mass and height unknown; preserve separately sourced historical mass values. Rated capacity in Ah, not Wh; no battery voltage used.",
+    "game": {
+      "notes": "Exterior box battery preset; separate energy storage and power limits."
+    },
+    "depth_m": 0.91,
+    "batteries_per_module": 3,
+    "capacity_per_battery_Ah": 88,
+    "outreach_module_mass_kg": 209,
+    "workshop_replacement_module_mass_kg": 215.456
+  },
+  {
+    "id": "R5-iss-liion-oru",
+    "variant": "ISS lithium-ion replacement battery ORU, 2017–2020 generation",
+    "program": "ISS",
+    "region": "US/international",
+    "era": "2010s",
+    "status": "flown",
+    "role": "battery",
+    "stock": [
+      "Battery"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Box-shaped replaceable station exterior equipment unit, illustrated in spacewalk context; do not infer internal structure.",
+    "references": [
+      {
+        "key": "photo",
+        "url": "https://www.nasa.gov/image-article/nasa-astronaut-chris-cassidy-works-during-six-hour-spacewalk-2/",
+        "locator": "NASA photo iss063e049941, 16 July 2020, battery installation context",
+        "use": "both"
+      },
+      {
+        "key": "rating",
+        "url": "https://www.nasa.gov/wp-content/uploads/2024/01/international-space-station-lithium-ion-battery-thermal-runaway-propagation-test.pdf#page=4",
+        "locator": "NASA 2017 battery workshop slide 4; energy label",
+        "use": "ratings"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo"
+        ],
+        "note": "Qualitative exterior interpretation from cited image/source; not a fabrication drawing."
+      },
+      {
+        "fields": [
+          "energy_Wh"
+        ],
+        "basis": "published",
+        "refs": [
+          "rating"
+        ],
+        "note": "Approx. 15 kWh per battery, converted to 15,000 Wh; not a power rating."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Assembly-specific mass or dimension not established by cited material; no estimate substituted."
+      }
+    ],
+    "limits": "No isolated ORU envelope or precise dry mass from cited photo; approximate energy per battery, not per cell; photo context rather than close dimensioned view.",
+    "game": {
+      "notes": "Large modular exterior battery alternative."
+    },
+    "energy_Wh": 15000
+  },
+  {
+    "id": "R5-perseverance-battery",
+    "variant": "Perseverance lithium-ion battery pair, 2020",
+    "program": "Mars 2020",
+    "region": "US",
+    "era": "2020s",
+    "status": "flown",
+    "role": "battery",
+    "stock": [
+      "Battery"
+    ],
+    "shortlist": false,
+    "dry_kg": 26.5,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Rectangular battery enclosure family; cited slide depicts four prismatic cells rather than complete external enclosure, so enclosure details unconstrained.",
+    "references": [
+      {
+        "key": "facts",
+        "url": "https://www.jpl.nasa.gov/news/press_kits/mars_2020/launch/mission/spacecraft/power/",
+        "locator": "NASA/JPL July 2020 launch press kit, Power section; two batteries",
+        "use": "ratings"
+      },
+      {
+        "key": "image",
+        "url": "https://www.nasa.gov/wp-content/uploads/2024/01/battery-system-design-testing-and-operation-for-the-mars-perseverance-rover-and-ingenuity-helicopter.pdf#page=4",
+        "locator": "NASA workshop, Mars Perseverance Rover Battery slide 4, cell photo; not whole pack",
+        "use": "both"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "image"
+        ],
+        "note": "Qualitative exterior interpretation from cited image/source; not a fabrication drawing."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "capacity_per_battery_Ah",
+          "batteries"
+        ],
+        "basis": "published",
+        "refs": [
+          "facts"
+        ],
+        "note": "Both batteries total 26.5 kg, each stated ~43 Ah; component total not rover mass."
+      },
+      {
+        "fields": [
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Assembly-specific mass or dimension not established by cited material; no estimate substituted."
+      }
+    ],
+    "limits": "No verified full enclosure view or envelope; photo is a proxy only. 43 Ah per string is not 43 Wh; usable energy not established.",
+    "game": {
+      "notes": "Small battery role; defer exterior preset until whole-unit shape source."
+    },
+    "capacity_per_battery_Ah": 43,
+    "batteries": 2
+  },
+  {
+    "id": "R5-mmrtg",
+    "variant": "Perseverance Multi-Mission Radioisotope Thermoelectric Generator, one external unit",
+    "program": "Mars 2020",
+    "region": "US",
+    "era": "2020s",
+    "status": "flown",
+    "role": "generator",
+    "stock": [
+      "Generator"
+    ],
+    "shortlist": true,
+    "dry_kg": null,
+    "height_m": 0.66,
+    "width_m": 0.64,
+    "geometry": "Short cylindrical body with large longitudinal radiator fins, dark metallic exterior with repeated radial profiles; exterior only.",
+    "references": [
+      {
+        "key": "photo",
+        "url": "https://science.nasa.gov/photojournal/mars-2020s-mmrtg/",
+        "locator": "NASA/JPL Photojournal, Mars 2020’s MMRTG, exterior photo",
+        "use": "both"
+      },
+      {
+        "key": "facts",
+        "url": "https://science.nasa.gov/mission/mars-2020-perseverance/rover-components/",
+        "locator": "NASA Science Rover Components, Power table",
+        "use": "both"
+      },
+      {
+        "key": "confirm",
+        "url": "https://science.nasa.gov/image-detail/pia23982/",
+        "locator": "NASA/JPL PIA23982, April 2020 fit check",
+        "use": "both"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo",
+          "facts",
+          "confirm"
+        ],
+        "note": "Qualitative exterior interpretation from cited image/source; not a fabrication drawing."
+      },
+      {
+        "fields": [
+          "installed_mass_kg",
+          "height_m",
+          "width_m",
+          "electric_power_at_launch_W"
+        ],
+        "basis": "published",
+        "refs": [
+          "facts"
+        ],
+        "note": "Table gives complete unit mass about 45 kg and overall dimensions 26 by 25 in. This is installed mass, not isolated empty/dry housing."
+      },
+      {
+        "fields": [
+          "dry_kg"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Assembly-specific mass or dimension not established by cited material; no estimate substituted."
+      }
+    ],
+    "limits": "About 110 W at launch; declines over lifetime; no internal generator design, fuel details or thermal sizing.",
+    "game": {
+      "notes": "Persistent low electrical output, finned original mesh."
+    },
+    "installed_mass_kg": 45,
+    "electric_power_at_launch_W": 110
+  },
+  {
+    "id": "R5-perseverance-wheel",
+    "variant": "Perseverance wheel, Mars 2020 flight type",
+    "program": "Mars 2020",
+    "region": "US",
+    "era": "2020s",
+    "status": "flown",
+    "role": "wheel",
+    "stock": [
+      "Wheel"
+    ],
+    "shortlist": true,
+    "dry_kg": null,
+    "height_m": 0.526,
+    "width_m": null,
+    "geometry": "Metallic hollow wheel with curved raised cleats and central hub, one of six; tire-like appearance but no pneumatic tire. Wheel axis passes through hub.",
+    "references": [
+      {
+        "key": "photo",
+        "url": "https://www.nasa.gov/missions/mars-2020-perseverance/perseverance-rover/mars-2020-rover-gets-its-wheels/",
+        "locator": "NASA/JPL June 2019 installation photographs; engineering-model wheels (not flight units), 52.5 cm and 48 grousers described",
+        "use": "both"
+      },
+      {
+        "key": "compare",
+        "url": "https://science.nasa.gov/resource/curiositys-and-perseverances-wheels/",
+        "locator": "NASA/JPL wheel illustration, April 2020; 52.6 cm alternative rounding",
+        "use": "both"
+      },
+      {
+        "key": "flight",
+        "url": "https://www.jpl.nasa.gov/images/pia23822-gift-wrapped-mars-wheel/",
+        "locator": "NASA/JPL PIA23822, March 30 2020 actual flight wheel, protective wrap",
+        "use": "both"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo",
+          "compare",
+          "flight"
+        ],
+        "note": "Qualitative exterior interpretation from cited image/source; not a fabrication drawing."
+      },
+      {
+        "fields": [
+          "height_m"
+        ],
+        "basis": "published",
+        "refs": [
+          "flight",
+          "compare"
+        ],
+        "note": "Actual flight wheel diameter 52.6 cm; 20.7 inches."
+      },
+      {
+        "fields": [
+          "diameter_alternate_m",
+          "grousers"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo"
+        ],
+        "note": "Engineering-model installation article reports 52.5 cm and 48 cleats, same nominal 20.7 in diameter."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Assembly-specific mass or dimension not established by cited material; no estimate substituted."
+      }
+    ],
+    "limits": "Use flight wheel photo PIA23822 diameter 52.6 cm; 2019 engineering-model article 52.5 cm is alternate rounding (20.7 in). Tire width, unit mass, rated loads and actuator performance unknown.",
+    "game": {
+      "notes": "Rover drive-wheel appearance, distinguish from R4 landing pad."
+    },
+    "diameter_alternate_m": 0.525,
+    "grousers": 48
+  },
+  {
+    "id": "R5-mastcam-z",
+    "variant": "Perseverance Mastcam-Z dual science camera system",
+    "program": "Mars 2020",
+    "region": "US",
+    "era": "2020s",
+    "status": "flown",
+    "role": "science-camera",
+    "stock": [],
+    "shortlist": false,
+    "dry_kg": 4,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Pair of compact camera housings with protruding dark circular optical windows; compare scale photograph with pocket knife, mounted on remote sensing mast.",
+    "references": [
+      {
+        "key": "facts",
+        "url": "https://science.nasa.gov/mission/mars-2020-perseverance/science-instruments/",
+        "locator": "NASA Science, Mastcam-Z section, twin cameras with pocket knife scale and mass table",
+        "use": "both"
+      },
+      {
+        "key": "model",
+        "url": "https://www.nasa.gov/centers-and-facilities/jpl/nasas-perseverance-rover-will-look-at-mars-through-these-eyes/",
+        "locator": "NASA/JPL May 2020; 3D printed model, distinguish model from flight hardware",
+        "use": "both"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "facts",
+          "model"
+        ],
+        "note": "Qualitative exterior interpretation from cited image/source; not a fabrication drawing."
+      },
+      {
+        "fields": [
+          "dry_kg"
+        ],
+        "basis": "published",
+        "refs": [
+          "facts"
+        ],
+        "note": "Approximate camera system mass; not single camera mass."
+      },
+      {
+        "fields": [
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Assembly-specific mass or dimension not established by cited material; no estimate substituted."
+      }
+    ],
+    "limits": "Mass table is system-level ~4 kg; no numeric scale extracted from knife. Lens optics, gimbal movement, targeting, pointing and control are not specified.",
+    "game": {
+      "notes": "Optional science observation visual, no control guidance."
+    }
+  },
+  {
+    "id": "R5-s1-truss",
+    "variant": "ISS S1 installed thermal-radiator truss section, STS-112",
+    "program": "ISS",
+    "region": "US/international",
+    "era": "2000s",
+    "status": "flown",
+    "role": "truss",
+    "stock": [],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": 13.716,
+    "width_m": 4.572,
+    "geometry": "Boxy elongated metallic station backbone with equipment surfaces, triangular braces and rectangular bays; distinguish installed radiators from simple frame.",
+    "references": [
+      {
+        "key": "photo",
+        "url": "https://images.nasa.gov/details/0203031",
+        "locator": "NASA image 0203031, STS-112 orbital view; caption provides section envelope and weight",
+        "use": "both"
+      },
+      {
+        "key": "context",
+        "url": "https://www.nasa.gov/international-space-station/international-space-station-assembly-elements/",
+        "locator": "NASA, Integrated Truss Structure section and station views",
+        "use": "both"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo",
+          "context"
+        ],
+        "note": "Qualitative exterior interpretation from cited image/source; not a fabrication drawing."
+      },
+      {
+        "fields": [
+          "height_m",
+          "width_m",
+          "depth_m",
+          "installed_mass_kg"
+        ],
+        "basis": "derived",
+        "refs": [
+          "photo"
+        ],
+        "note": "45×15×10 ft and approx. 32,000 lb; ×0.3048 m/ft and ×0.45359237 kg/lb (mass rounded)."
+      },
+      {
+        "fields": [
+          "dry_kg"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Assembly-specific mass or dimension not established by cited material; no estimate substituted."
+      }
+    ],
+    "limits": "Mass quoted is equipped S1 section, not empty frame. No member thickness or structural load rating.",
+    "game": {
+      "notes": "Visual reference for struts and station structural truss; one generic game truss skin."
+    },
+    "depth_m": 3.048,
+    "installed_mass_kg": 14515
+  },
+  {
+    "id": "R5-ida2",
+    "variant": "ISS International Docking Adapter 2, exterior ring",
+    "program": "ISS",
+    "region": "US/Russia/international",
+    "era": "2010s",
+    "status": "flown",
+    "role": "civil-docking-exterior",
+    "stock": [],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": 1.0668,
+    "width_m": 2.3876,
+    "geometry": "Short circular ring-shaped adapter with peripheral equipment and fittings; photographed at Kennedy Space Center. Generic opening silhouette only.",
+    "references": [
+      {
+        "key": "photo",
+        "url": "https://www.nasa.gov/missions/station/meet-the-international-docking-adapter/",
+        "locator": "NASA Mark Garcia, 2015, IDA-2 photographs credited NASA/Charles Babir and NASA/Cory Huston",
+        "use": "both"
+      },
+      {
+        "key": "other",
+        "url": "https://www.nasa.gov/image-article/astronauts-kate-rubins-jeff-williams-prepare-spacewalk/",
+        "locator": "NASA, 2016, IDA exterior context",
+        "use": "both"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo",
+          "other"
+        ],
+        "note": "Qualitative exterior interpretation from cited image/source; not a fabrication drawing."
+      },
+      {
+        "fields": [
+          "height_m",
+          "width_m",
+          "body_width_m"
+        ],
+        "basis": "derived",
+        "refs": [
+          "photo"
+        ],
+        "note": "42 in tall, 94 in maximum including fittings, 63 in body width; ×0.0254 m/in; dimensions approximate."
+      },
+      {
+        "fields": [
+          "dry_kg"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Assembly-specific mass or dimension not established by cited material; no estimate substituted."
+      }
+    ],
+    "limits": "Exterior dimensions only; no mating geometry, interface tolerances, engagement/release, timing, loads, or approach control.",
+    "game": {
+      "notes": "Optional civil station docking ring decoration; not a Split or Radial mechanism."
+    },
+    "body_width_m": 1.6002
+  },
+  {
+    "id": "R5-canadarm2",
+    "variant": "SSRMS Canadarm2, ISS flight arm 2001",
+    "program": "ISS",
+    "region": "Canada",
+    "era": "2000s",
+    "status": "flown",
+    "role": "robotic-arm",
+    "stock": [],
+    "shortlist": false,
+    "dry_kg": 1497,
+    "height_m": 17,
+    "width_m": null,
+    "geometry": "Long articulated arm with pale outer segment covers, larger joint housings and symmetric end hardware; full extension photograph.",
+    "references": [
+      {
+        "key": "facts",
+        "url": "https://www.asc-csa.gc.ca/eng/iss/canadarm2/data-sheet.asp",
+        "locator": "CSA data sheet, length, mass, composition; modified May 2019",
+        "use": "ratings"
+      },
+      {
+        "key": "photo",
+        "url": "https://www.asc-csa.gc.ca/eng/multimedia/search/image/16446",
+        "locator": "CSA image 16446, David Saint-Jacques, 20 Dec 2019, outstretched arm",
+        "use": "both"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo"
+        ],
+        "note": "Qualitative exterior interpretation from cited image/source; not a fabrication drawing."
+      },
+      {
+        "fields": [
+          "height_m",
+          "dry_kg"
+        ],
+        "basis": "published",
+        "refs": [
+          "facts"
+        ],
+        "note": "Complete arm mass and full length; excludes payload and station."
+      },
+      {
+        "fields": [
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Assembly-specific mass or dimension not established by cited material; no estimate substituted."
+      }
+    ],
+    "limits": "Deployed overall length only; no rates, actuation, joint travel, load, control or grapple mechanism specifications.",
+    "game": {
+      "notes": "Future civilian station maintenance arm artwork; no mechanism implementation."
+    }
+  },
+  {
+    "id": "R5-dextre",
+    "variant": "ISS Dextre Special Purpose Dexterous Manipulator, 2008",
+    "program": "ISS",
+    "region": "Canada",
+    "era": "2000s",
+    "status": "flown",
+    "role": "robotic-manipulator",
+    "stock": [],
+    "shortlist": false,
+    "dry_kg": 1850,
+    "height_m": 3.7,
+    "width_m": null,
+    "geometry": "Compact upper torso with two articulated arms and bulky pale housings; asymmetry from tools and dark equipment details; photo both robots in orbital context.",
+    "references": [
+      {
+        "key": "facts",
+        "url": "https://www.asc-csa.gc.ca/eng/iss/dextre/data-sheet.asp",
+        "locator": "CSA Dextre data sheet, Height/Mass rows",
+        "use": "ratings"
+      },
+      {
+        "key": "photo",
+        "url": "https://www.asc-csa.gc.ca/eng/multimedia/search/image/8412",
+        "locator": "CSA image 8412, 14 Feb 2018, Canadarm2, Dextre, Earth",
+        "use": "both"
+      },
+      {
+        "key": "photo2",
+        "url": "https://www.asc-csa.gc.ca/eng/multimedia/search/image/6979",
+        "locator": "CSA image 6979, 24 Feb 2017 civilian science cargo handoff",
+        "use": "both"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo",
+          "photo2"
+        ],
+        "note": "Qualitative exterior interpretation from cited image/source; not a fabrication drawing."
+      },
+      {
+        "fields": [
+          "height_m",
+          "dry_kg"
+        ],
+        "basis": "published",
+        "refs": [
+          "facts"
+        ],
+        "note": "Complete robot height and mass, not Canadarm2 or cargo."
+      },
+      {
+        "fields": [
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Assembly-specific mass or dimension not established by cited material; no estimate substituted."
+      }
+    ],
+    "limits": "No arm span, stowed envelope, actuation, load, travel or tooling engagement details.",
+    "game": {
+      "notes": "Alternative station manipulator decorative silhouette."
+    }
+  },
+  {
+    "id": "R5-nustar-mast",
+    "variant": "NuSTAR deployed science observatory mast, 2012",
+    "program": "NuSTAR",
+    "region": "US",
+    "era": "2010s",
+    "status": "flown",
+    "role": "deployable-science-structure",
+    "stock": [],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": 10,
+    "width_m": null,
+    "geometry": "Long slender open lattice boom connecting telescope optics and detector end assemblies. Visual source is concept art, not photograph or structural drawing.",
+    "references": [
+      {
+        "key": "concept",
+        "url": "https://www.jpl.nasa.gov/images/pia15265-artists-concept-of-nustar/",
+        "locator": "NASA/JPL-Caltech PIA15265, artist concept, 10 m mast",
+        "use": "both"
+      },
+      {
+        "key": "facts",
+        "url": "https://science.nasa.gov/nustar-mission-poster/",
+        "locator": "NASA Science mission poster, 10 m deployed mast; artwork only",
+        "use": "both"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "concept",
+          "facts"
+        ],
+        "note": "Qualitative exterior interpretation from cited image/source; not a fabrication drawing."
+      },
+      {
+        "fields": [
+          "height_m"
+        ],
+        "basis": "published",
+        "refs": [
+          "facts"
+        ],
+        "note": "Length of deployed observatory mast only."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Assembly-specific mass or dimension not established by cited material; no estimate substituted."
+      }
+    ],
+    "limits": "No isolated mass, thickness, stowed length, actuator or mechanism data. This is a deployable lattice mast, not verified telescoping tube.",
+    "game": {
+      "notes": "Optional extending science boom silhouette, not a SpringRail or separation mechanism."
+    }
+  }
+]

@@ -1,0 +1,1177 @@
+[
+  {
+    "id": "R4-mercury-friendship7",
+    "variant": "Friendship 7, MA-6, returned capsule as exhibited",
+    "program": "Mercury",
+    "region": "United States",
+    "era": "1960s",
+    "status": "flown",
+    "role": "crew-capsule",
+    "stock": [
+      "Capsule"
+    ],
+    "shortlist": true,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "crew_observed_or_capacity": 1,
+    "geometry": "Dark bell-like capsule, small forward face and broad base; exhibit photographs include a front opening and diagonal side views. Treat the post-flight finish and missing sections as exhibition-specific.",
+    "references": [
+      {
+        "key": "museum",
+        "url": "https://collections.si.edu/search/detail/edanmdm%3Anasm_A19670176000",
+        "locator": "NASM A19670176000, collection summary and dimensions; actual flown capsule, not an assembled spacecraft",
+        "use": "both"
+      },
+      {
+        "key": "photo",
+        "url": "https://postalmuseum.si.edu/exhibition/one-giant-leap-for-mankind-national-air-and-space-museum/capsule-mercury-ma-6-friendship",
+        "locator": "Exhibit image; Eric Long/NASM; rights not cleared",
+        "use": "visual"
+      },
+      {
+        "key": "pair",
+        "url": "https://www.si.edu/object/nasm_A19670209000",
+        "locator": "Comparison image of Mercury and Gemini exhibits; usage conditions apply",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "museum",
+          "photo",
+          "pair"
+        ],
+        "note": "Qualitative exterior cues from the linked source captions, exhibit or historical image; no survey of interfaces."
+      },
+      {
+        "fields": [
+          "dry_kg"
+        ],
+        "basis": "unknown",
+        "refs": [
+          "museum",
+          "photo",
+          "pair"
+        ],
+        "note": "Dry assembly mass not established at this qualitative art boundary; deliberately not inferred from museum weights or a larger spacecraft."
+      },
+      {
+        "fields": [
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [
+          "museum",
+          "photo",
+          "pair"
+        ],
+        "note": "No axis-resolved, isolated civilian passenger/cabin body dimensions adopted; no photogrammetry or operational geometry measured."
+      },
+      {
+        "fields": [
+          "crew_observed_or_capacity"
+        ],
+        "basis": "published",
+        "refs": [
+          "museum",
+          "photo",
+          "pair"
+        ],
+        "note": "John Glenn was sole astronaut of the flown Mercury mission."
+      }
+    ],
+    "limits": "Exterior art only; operational, internal and interface details, masses and performance are excluded. No game simulation values.",
+    "game": {
+      "notes": "Single-occupant return-capsule skin: restrained dark stripes and a small hatch/window silhouette."
+    }
+  },
+  {
+    "id": "R4-gemini-iv",
+    "variant": "Gemini IV, returned capsule as exhibited",
+    "program": "Gemini",
+    "region": "United States",
+    "era": "1960s",
+    "status": "flown",
+    "role": "crew-capsule",
+    "stock": [
+      "Capsule"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "crew_observed_or_capacity": 2,
+    "geometry": "Bell-like dark gray body; paired windows and paired egress hatches. Gallery side views show an open hatch and the two-capsule comparison.",
+    "references": [
+      {
+        "key": "museum",
+        "url": "https://www.si.edu/object/nasm_A19670209000",
+        "locator": "NASM A19670209000, object details and gallery side/open-hatch and paired-capsule views; usage conditions apply",
+        "use": "both"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "museum"
+        ],
+        "note": "Qualitative exterior cues from the linked source captions, exhibit or historical image; no survey of interfaces."
+      },
+      {
+        "fields": [
+          "dry_kg"
+        ],
+        "basis": "unknown",
+        "refs": [
+          "museum"
+        ],
+        "note": "Dry assembly mass not established at this qualitative art boundary; deliberately not inferred from museum weights or a larger spacecraft."
+      },
+      {
+        "fields": [
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [
+          "museum"
+        ],
+        "note": "No axis-resolved, isolated civilian passenger/cabin body dimensions adopted; no photogrammetry or operational geometry measured."
+      },
+      {
+        "fields": [
+          "crew_observed_or_capacity"
+        ],
+        "basis": "published",
+        "refs": [
+          "museum"
+        ],
+        "note": "Gemini IV flew McDivitt and White; two occupant positions. Museum overall exhibit includes sections not adopted as cabin-body scale."
+      }
+    ],
+    "limits": "Exterior art only; operational, internal and interface details, masses and performance are excluded. No game simulation values.",
+    "game": {
+      "notes": "Appearance reference only; original mesh and fictional markings. No physical tuning inferred."
+    }
+  },
+  {
+    "id": "R4-apollo-columbia",
+    "variant": "Apollo 11 Columbia command module no. 107, returned exhibit",
+    "program": "Apollo",
+    "region": "United States",
+    "era": "1960s",
+    "status": "flown",
+    "role": "crew-capsule",
+    "stock": [
+      "Capsule"
+    ],
+    "shortlist": true,
+    "dry_kg": null,
+    "height_m": 2.718,
+    "width_m": 3.912,
+    "crew_observed_or_capacity": 3,
+    "geometry": "Broad conical metallic body, small forward windows and a large central hatch opening; dull and reflective patches in returned finish. Command module only, not service or lunar module.",
+    "references": [
+      {
+        "key": "museum",
+        "url": "https://www.si.edu/object/command-module-apollo-11%3Anasm_A19700102000",
+        "locator": "NASM A19700102000, gallery image of open hatch, dimensions, summary and rights CC0",
+        "use": "both"
+      },
+      {
+        "key": "photo",
+        "url": "https://www.si.edu/collections/snapshot/apollo-11-command-module",
+        "locator": "Museum historic account and snapshot; rights per item",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "museum",
+          "photo"
+        ],
+        "note": "Qualitative exterior cues from the linked source captions, exhibit or historical image; no survey of interfaces."
+      },
+      {
+        "fields": [
+          "dry_kg"
+        ],
+        "basis": "unknown",
+        "refs": [
+          "museum",
+          "photo"
+        ],
+        "note": "Dry assembly mass not established at this qualitative art boundary; deliberately not inferred from museum weights or a larger spacecraft."
+      },
+      {
+        "fields": [
+          "height_m",
+          "width_m"
+        ],
+        "basis": "published",
+        "refs": [
+          "museum"
+        ],
+        "note": "Overall exhibited command-module dimensions 271.8 × 391.2 cm; source identifies base support width as 391.2 cm and separately lists height on stand. Historical exhibit exterior size only, not flight stack or subsystem design."
+      },
+      {
+        "fields": [
+          "crew_observed_or_capacity"
+        ],
+        "basis": "published",
+        "refs": [
+          "museum",
+          "photo"
+        ],
+        "note": "Three-person crew cabin as stated by Smithsonian."
+      }
+    ],
+    "limits": "Exterior art only; operational, internal and interface details, masses and performance are excluded. No game simulation values.",
+    "game": {
+      "notes": "Three-occupant conical skin with subdued metallic finish and a clear hatch outline."
+    }
+  },
+  {
+    "id": "R4-soyuz-tma19m",
+    "variant": "Soyuz TMA-19M descent module, 2015–16 returned exhibit",
+    "program": "Soyuz (Союз)",
+    "region": "Russia",
+    "era": "2010s",
+    "status": "flown",
+    "role": "crew-capsule",
+    "stock": [
+      "Capsule"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "crew_observed_or_capacity": 3,
+    "geometry": "Rounded bell-like return module with charred dark surface; exhibition gallery provides multiple views. Do not transfer the orbital living-module appearance to this return body.",
+    "references": [
+      {
+        "key": "museum",
+        "url": "https://collection.sciencemuseumgroup.org.uk/objects/co8593265",
+        "locator": "Science Museum Group 2016-558/1, returned artifact and gallery; collection data CC0 and photographs credited © Board of Trustees of the Science Museum",
+        "use": "both"
+      },
+      {
+        "key": "role",
+        "url": "https://www.esa.int/articles/facts-about-the-soyuz",
+        "locator": "ESA Soyuz family account, descent versus orbital living module; TMA-20 family context, not identical serial",
+        "use": "ratings"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "museum",
+          "role"
+        ],
+        "note": "Qualitative exterior cues from the linked source captions, exhibit or historical image; no survey of interfaces."
+      },
+      {
+        "fields": [
+          "dry_kg"
+        ],
+        "basis": "unknown",
+        "refs": [
+          "museum",
+          "role"
+        ],
+        "note": "Dry assembly mass not established at this qualitative art boundary; deliberately not inferred from museum weights or a larger spacecraft."
+      },
+      {
+        "fields": [
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [
+          "museum",
+          "role"
+        ],
+        "note": "No axis-resolved, isolated civilian passenger/cabin body dimensions adopted; no photogrammetry or operational geometry measured."
+      },
+      {
+        "fields": [
+          "crew_observed_or_capacity"
+        ],
+        "basis": "published",
+        "refs": [
+          "museum",
+          "role"
+        ],
+        "note": "Actual TMA-19M carried Malenchenko, Kopra and Peake. The museum lists two overall dimensions but does not label their axes; no directional geometry imported."
+      }
+    ],
+    "limits": "Exterior art only; operational, internal and interface details, masses and performance are excluded. No game simulation values.",
+    "game": {
+      "notes": "Appearance reference only; original mesh and fictional markings. No physical tuning inferred."
+    }
+  },
+  {
+    "id": "R4-soyuz-tma20-orbital",
+    "variant": "Soyuz TMA-20 orbital living module, exterior only",
+    "program": "Soyuz (Союз)",
+    "region": "Russia",
+    "era": "2010s",
+    "status": "flown",
+    "role": "orbital-cabin",
+    "stock": [
+      "Cabin"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "crew_observed_or_capacity": null,
+    "geometry": "Rounded, roughly spherical forward living space distinct from the return body and service section. The ESA docked-vehicle image gives contextual appearance, while a simulator photograph is a second reference, not flown hardware.",
+    "references": [
+      {
+        "key": "flight",
+        "url": "https://www.esa.int/articles/facts-about-the-soyuz",
+        "locator": "ESA TMA-20 article, docked spacecraft photo and orbital module description; image rights not cleared",
+        "use": "both"
+      },
+      {
+        "key": "trainer",
+        "url": "https://www.esa.int/media/orbital-module-of-a-soyuz-tma-simulator",
+        "locator": "ESA Star City simulator image; non-flight mockup, reference only",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "flight",
+          "trainer"
+        ],
+        "note": "Qualitative exterior cues from the linked source captions, exhibit or historical image; no survey of interfaces."
+      },
+      {
+        "fields": [
+          "dry_kg"
+        ],
+        "basis": "unknown",
+        "refs": [
+          "flight",
+          "trainer"
+        ],
+        "note": "Dry assembly mass not established at this qualitative art boundary; deliberately not inferred from museum weights or a larger spacecraft."
+      },
+      {
+        "fields": [
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [
+          "flight",
+          "trainer"
+        ],
+        "note": "No axis-resolved, isolated civilian passenger/cabin body dimensions adopted; no photogrammetry or operational geometry measured."
+      },
+      {
+        "fields": [
+          "crew_observed_or_capacity"
+        ],
+        "basis": "unknown",
+        "refs": [
+          "flight",
+          "trainer"
+        ],
+        "note": "Living space, not a separate three-seat return cabin. No independent fixed seat count adopted."
+      }
+    ],
+    "limits": "Exterior art only; operational, internal and interface details, masses and performance are excluded. No game simulation values.",
+    "game": {
+      "notes": "Appearance reference only; original mesh and fictional markings. No physical tuning inferred."
+    }
+  },
+  {
+    "id": "R4-iss-cupola",
+    "variant": "ISS Cupola, European-built observation room",
+    "program": "ISS",
+    "region": "Europe / ISS partnership",
+    "era": "2010s",
+    "status": "flown",
+    "role": "observation-cabin",
+    "stock": [
+      "Cabin"
+    ],
+    "shortlist": true,
+    "dry_kg": null,
+    "height_m": 1.5,
+    "width_m": 2.955,
+    "crew_observed_or_capacity": 2,
+    "geometry": "Shallow dome with central circular viewport and surrounding trapezoidal windows; exterior is pale/metallic with dark glazing and protective covers. The room is an observation/workspace, not an entry vehicle.",
+    "references": [
+      {
+        "key": "fact",
+        "url": "https://wsn.spaceflight.esa.int/docs/Factsheets/4%20Cupola%20HR%20web.pdf#page=3",
+        "locator": "ESA-HSO-COU-004 rev 2.0, Cupola fact sheet p. 3, Specifications, exterior photograph and overall dimensions; ESA media rights",
+        "use": "both"
+      },
+      {
+        "key": "photo",
+        "url": "https://www.esa.int/ESA_Multimedia/Images/2010/02/Cupola_with_shutter_of_window_no._5_opened",
+        "locator": "Actual in-orbit exterior photograph, one window cover open; ESA archive rights, reference only",
+        "use": "visual"
+      },
+      {
+        "key": "context",
+        "url": "https://www.esa.int/media/artist-s-view-of-the-cupola-mounted-on-node-3-en-67224",
+        "locator": "12 Feb 2010 D. Ducros artist view; ESA Standard Licence; caption identifies two-person workspace",
+        "use": "both"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "fact",
+          "photo",
+          "context"
+        ],
+        "note": "Qualitative exterior cues from the linked source captions, exhibit or historical image; no survey of interfaces."
+      },
+      {
+        "fields": [
+          "dry_kg"
+        ],
+        "basis": "unknown",
+        "refs": [
+          "fact",
+          "photo",
+          "context"
+        ],
+        "note": "Dry assembly mass not established at this qualitative art boundary; deliberately not inferred from museum weights or a larger spacecraft."
+      },
+      {
+        "fields": [
+          "height_m",
+          "width_m"
+        ],
+        "basis": "published",
+        "refs": [
+          "fact"
+        ],
+        "note": "ESA fact sheet overall height 1500 mm and maximum diameter 2955 mm inclusive of closed exterior covers and exterior fixture. The artist caption separately gives roughly 2 m, with scope not precisely defined; this cannot be treated as a measured dome-only envelope or used in place of the specified maximum width. Do not average."
+      },
+      {
+        "fields": [
+          "crew_observed_or_capacity"
+        ],
+        "basis": "published",
+        "refs": [
+          "fact",
+          "photo",
+          "context"
+        ],
+        "note": "ESA identifies workspace for two crewmembers; not seat capacity."
+      }
+    ],
+    "limits": "Exterior art only; operational, internal and interface details, masses and performance are excluded. No game simulation values.",
+    "game": {
+      "notes": "Observation cabin skin with panoramic glazing; separate from the spacecraft return silhouettes."
+    }
+  },
+  {
+    "id": "R4-eagle-cabin",
+    "variant": "Apollo 11 Eagle, upper cabin/ascent-stage visible skin",
+    "program": "Apollo",
+    "region": "United States",
+    "era": "1960s",
+    "status": "flown",
+    "role": "lander-cabin",
+    "stock": [
+      "Cabin"
+    ],
+    "shortlist": true,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "crew_observed_or_capacity": 2,
+    "geometry": "Faceted asymmetric cabin appearance, contrasting light and dark surface panels, small forward windows and an exterior hatch area. Upper cabin is distinct from the gold-colored lower landing-stage body.",
+    "references": [
+      {
+        "key": "upper",
+        "url": "https://science.nasa.gov/earth/earth-observatory/an-eagle-takes-off-for-home-145332/",
+        "locator": "NASA/Michael Collins AS11-44-6642, 21 July 1969, upper stage in lunar orbit",
+        "use": "both"
+      },
+      {
+        "key": "pair",
+        "url": "https://science.nasa.gov/resource/the-eagle-prepares-to-land/",
+        "locator": "NASA photo 20 July 1969, full lunar module exterior",
+        "use": "visual"
+      },
+      {
+        "key": "history",
+        "url": "https://www.si.edu/object/command-module-apollo-11%3Anasm_A19700102000",
+        "locator": "NASM mission summary identifies two lunar module crew",
+        "use": "ratings"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "upper",
+          "pair",
+          "history"
+        ],
+        "note": "Qualitative exterior cues from the linked source captions, exhibit or historical image; no survey of interfaces."
+      },
+      {
+        "fields": [
+          "dry_kg"
+        ],
+        "basis": "unknown",
+        "refs": [
+          "upper",
+          "pair",
+          "history"
+        ],
+        "note": "Dry assembly mass not established at this qualitative art boundary; deliberately not inferred from museum weights or a larger spacecraft."
+      },
+      {
+        "fields": [
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [
+          "upper",
+          "pair",
+          "history"
+        ],
+        "note": "No axis-resolved, isolated civilian passenger/cabin body dimensions adopted; no photogrammetry or operational geometry measured."
+      },
+      {
+        "fields": [
+          "crew_observed_or_capacity"
+        ],
+        "basis": "published",
+        "refs": [
+          "upper",
+          "pair",
+          "history"
+        ],
+        "note": "Armstrong and Aldrin occupied Eagle; occupancy is historical, no fixed seat layout inferred."
+      }
+    ],
+    "limits": "Exterior art only; operational, internal and interface details, masses and performance are excluded. No game simulation values.",
+    "game": {
+      "notes": "Faceted two-occupant surface cabin skin; avoid reproducing functional subsystems."
+    }
+  },
+  {
+    "id": "R4-eagle-landing-feet",
+    "variant": "Apollo 11 Eagle, visible landing-foot artwork only",
+    "program": "Apollo",
+    "region": "United States",
+    "era": "1960s",
+    "status": "flown",
+    "role": "lander-gear",
+    "stock": [
+      "Gear"
+    ],
+    "shortlist": true,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "crew_observed_or_capacity": null,
+    "geometry": "Disk-like feet and foil-bright coverings; historic surface photo shows an astronaut next to a foot. The full lunar lander image shows the deployed visual state with lower body distinct from cabin.",
+    "references": [
+      {
+        "key": "surface",
+        "url": "https://science.nasa.gov/resource/apollo-11-buzz-aldrin/",
+        "locator": "NASA Apollo 11 historical surface photo, astronaut adjacent to a landing leg",
+        "use": "both"
+      },
+      {
+        "key": "context",
+        "url": "https://science.nasa.gov/resource/the-eagle-prepares-to-land/",
+        "locator": "NASA in-orbit image of Eagle, visible feet; use for appearance only",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "surface",
+          "context"
+        ],
+        "note": "Qualitative exterior cues from the linked source captions, exhibit or historical image; no survey of interfaces."
+      },
+      {
+        "fields": [
+          "dry_kg"
+        ],
+        "basis": "unknown",
+        "refs": [
+          "surface",
+          "context"
+        ],
+        "note": "Dry assembly mass not established at this qualitative art boundary; deliberately not inferred from museum weights or a larger spacecraft."
+      },
+      {
+        "fields": [
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [
+          "surface",
+          "context"
+        ],
+        "note": "No axis-resolved, isolated civilian passenger/cabin body dimensions adopted; no photogrammetry or operational geometry measured."
+      },
+      {
+        "fields": [
+          "crew_observed_or_capacity"
+        ],
+        "basis": "unknown",
+        "refs": [
+          "surface",
+          "context"
+        ],
+        "note": "Crew seating not applicable or not established at this assembly boundary."
+      }
+    ],
+    "limits": "Exterior art only; operational, internal and interface details, masses and performance are excluded. No game simulation values.",
+    "game": {
+      "notes": "Round-padded lunar gear art cue, no dimensions, structure, clearance, or load data."
+    }
+  },
+  {
+    "id": "R4-surveyor-3",
+    "variant": "Surveyor 3, uncrewed lunar research lander, external silhouette",
+    "program": "Surveyor",
+    "region": "United States",
+    "era": "1960s",
+    "status": "flown",
+    "role": "lander-exterior",
+    "stock": [
+      "Gear"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "crew_observed_or_capacity": 0,
+    "geometry": "Open, skeletal-looking science lander rather than a sealed cabin; lunar image includes a suited visitor and a second vehicle. Visible foot and body silhouette only.",
+    "references": [
+      {
+        "key": "mission",
+        "url": "https://science.nasa.gov/mission/surveyor-3/",
+        "locator": "NASA mission history, first image with Apollo astronaut and Surveyor; dates and uncrewed research context",
+        "use": "both"
+      },
+      {
+        "key": "photo",
+        "url": "https://science.nasa.gov/resource/apollo-12-and-surveyor-3/",
+        "locator": "NASA historic Apollo 12 surface photograph showing Surveyor 3 and astronaut",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "mission",
+          "photo"
+        ],
+        "note": "Qualitative exterior cues from the linked source captions, exhibit or historical image; no survey of interfaces."
+      },
+      {
+        "fields": [
+          "dry_kg"
+        ],
+        "basis": "unknown",
+        "refs": [
+          "mission",
+          "photo"
+        ],
+        "note": "Dry assembly mass not established at this qualitative art boundary; deliberately not inferred from museum weights or a larger spacecraft."
+      },
+      {
+        "fields": [
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [
+          "mission",
+          "photo"
+        ],
+        "note": "No axis-resolved, isolated civilian passenger/cabin body dimensions adopted; no photogrammetry or operational geometry measured."
+      },
+      {
+        "fields": [
+          "crew_observed_or_capacity"
+        ],
+        "basis": "published",
+        "refs": [
+          "mission",
+          "photo"
+        ],
+        "note": "Uncrewed lunar science mission. Zero denotes no people, not a numerical engineering payload capacity."
+      }
+    ],
+    "limits": "Exterior art only; operational, internal and interface details, masses and performance are excluded. No game simulation values.",
+    "game": {
+      "notes": "Appearance reference only; original mesh and fictional markings. No physical tuning inferred."
+    }
+  },
+  {
+    "id": "R4-vikram-chandrayaan3",
+    "variant": "Chandrayaan-3 Vikram, landed exterior",
+    "program": "Chandrayaan-3 (चंद्रयान-3)",
+    "region": "India",
+    "era": "2020s",
+    "status": "flown",
+    "role": "lander-exterior",
+    "stock": [
+      "Gear"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "crew_observed_or_capacity": 0,
+    "geometry": "Boxlike lander silhouette, visible landing feet and contrasting dark exterior panels in the Pragyan photograph. Rover-eye image is monochrome; do not infer paint directly.",
+    "references": [
+      {
+        "key": "brochure",
+        "url": "https://www.isro.gov.in/NSPD2025/assets/pdf/CH3_Landing_Brochure.pdf#page=4",
+        "locator": "ISRO Department of Space National Space Day brochure p.4, Vikram as seen by Pragyan on 30 Aug 2023; photograph, not cover illustration",
+        "use": "both"
+      },
+      {
+        "key": "annual",
+        "url": "https://new1.isro.gov.in/media_isro/pdf/AnnualReport/Annual_Report_2023_24_Hindi.pdf#page=1",
+        "locator": "Government of India Department of Space Hindi annual report 2023–24, cover image credited to Pragyan rover; rights not cleared",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "brochure",
+          "annual"
+        ],
+        "note": "Qualitative exterior cues from the linked source captions, exhibit or historical image; no survey of interfaces."
+      },
+      {
+        "fields": [
+          "dry_kg"
+        ],
+        "basis": "unknown",
+        "refs": [
+          "brochure",
+          "annual"
+        ],
+        "note": "Dry assembly mass not established at this qualitative art boundary; deliberately not inferred from museum weights or a larger spacecraft."
+      },
+      {
+        "fields": [
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [
+          "brochure",
+          "annual"
+        ],
+        "note": "No axis-resolved, isolated civilian passenger/cabin body dimensions adopted; no photogrammetry or operational geometry measured."
+      },
+      {
+        "fields": [
+          "crew_observed_or_capacity"
+        ],
+        "basis": "published",
+        "refs": [
+          "brochure",
+          "annual"
+        ],
+        "note": "Uncrewed lander and rover mission."
+      }
+    ],
+    "limits": "Exterior art only; operational, internal and interface details, masses and performance are excluded. No game simulation values.",
+    "game": {
+      "notes": "Appearance reference only; original mesh and fictional markings. No physical tuning inferred."
+    }
+  },
+  {
+    "id": "R4-hayabusa2-return",
+    "variant": "Hayabusa2 sample-return capsule, recovered exterior",
+    "program": "Hayabusa2 (はやぶさ２)",
+    "region": "Japan",
+    "era": "2020s",
+    "status": "flown",
+    "role": "sample-return-exterior",
+    "stock": [],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "crew_observed_or_capacity": 0,
+    "geometry": "Small rounded, dark return object seen on desert ground in JAXA recovery photographs; separate from the parent spacecraft and the laboratory sample container. Ground and recovery photographs are appearance cues, not dimensional survey.",
+    "references": [
+      {
+        "key": "photos",
+        "url": "https://www.hayabusa2.jaxa.jp/en/topics/20201209_capsulephotos/",
+        "locator": "JAXA 9 Dec 2020, four discovery photos; credited JAXA, all rights reserved",
+        "use": "both"
+      },
+      {
+        "key": "jp",
+        "url": "https://www.hayabusa2.jaxa.jp/topics/20201208_capsulephotos/",
+        "locator": "Original Japanese recovery gallery 8 Dec 2020; JAXA",
+        "use": "visual"
+      },
+      {
+        "key": "exhibit",
+        "url": "https://www.isas.jaxa.jp/gallery/feature/isas/isas_20230609.html",
+        "locator": "ISAS 9 Jun 2023, returned article exhibit announcement and photos; rights not cleared",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "photos",
+          "jp",
+          "exhibit"
+        ],
+        "note": "Qualitative exterior cues from the linked source captions, exhibit or historical image; no survey of interfaces."
+      },
+      {
+        "fields": [
+          "dry_kg"
+        ],
+        "basis": "unknown",
+        "refs": [
+          "photos",
+          "jp",
+          "exhibit"
+        ],
+        "note": "Dry assembly mass not established at this qualitative art boundary; deliberately not inferred from museum weights or a larger spacecraft."
+      },
+      {
+        "fields": [
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [
+          "photos",
+          "jp",
+          "exhibit"
+        ],
+        "note": "No axis-resolved, isolated civilian passenger/cabin body dimensions adopted; no photogrammetry or operational geometry measured."
+      },
+      {
+        "fields": [
+          "crew_observed_or_capacity"
+        ],
+        "basis": "published",
+        "refs": [
+          "photos",
+          "jp",
+          "exhibit"
+        ],
+        "note": "Uncrewed return of asteroid samples, not a passenger cabin."
+      }
+    ],
+    "limits": "Exterior art only; operational, internal and interface details, masses and performance are excluded. No game simulation values.",
+    "game": {
+      "notes": "Appearance reference only; original mesh and fictional markings. No physical tuning inferred."
+    }
+  },
+  {
+    "id": "R4-orion-eft1-main",
+    "variant": "Orion EFT-1 main parachute visual set, 2014",
+    "program": "Orion",
+    "region": "United States",
+    "era": "2010s",
+    "status": "flown",
+    "role": "parachute-art",
+    "stock": [
+      "Parachute"
+    ],
+    "shortlist": true,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "crew_observed_or_capacity": null,
+    "geometry": "Large rounded red-and-white canopies photographed above the return capsule; bright alternating fabric bands and separated canopy silhouettes stand out against sky and sea. Generic water-recovery story only.",
+    "references": [
+      {
+        "key": "photo",
+        "url": "https://www.nasa.gov/image-article/orion-under-parachutes/",
+        "locator": "NASA photo, 5 Dec 2014, view of Orion under main parachutes; NASA credit",
+        "use": "both"
+      },
+      {
+        "key": "water",
+        "url": "https://science.nasa.gov/resource/orion-splashed-down/",
+        "locator": "NASA Television splashdown image, 5 Dec 2014",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo",
+          "water"
+        ],
+        "note": "Qualitative exterior cues from the linked source captions, exhibit or historical image; no survey of interfaces."
+      },
+      {
+        "fields": [
+          "dry_kg"
+        ],
+        "basis": "unknown",
+        "refs": [
+          "photo",
+          "water"
+        ],
+        "note": "Dry assembly mass not established at this qualitative art boundary; deliberately not inferred from museum weights or a larger spacecraft."
+      },
+      {
+        "fields": [
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [
+          "photo",
+          "water"
+        ],
+        "note": "No axis-resolved, isolated civilian passenger/cabin body dimensions adopted; no photogrammetry or operational geometry measured."
+      },
+      {
+        "fields": [
+          "crew_observed_or_capacity"
+        ],
+        "basis": "unknown",
+        "refs": [
+          "photo",
+          "water"
+        ],
+        "note": "Crew seating not applicable or not established at this assembly boundary."
+      }
+    ],
+    "limits": "Exterior art only; operational, internal and interface details, masses and performance are excluded. No game simulation values.",
+    "game": {
+      "notes": "Bright rounded canopy art for Parachute; no deployment behavior, area, size, forces, or physical configuration inferred."
+    }
+  },
+  {
+    "id": "R4-dragon-demo1-canopy",
+    "variant": "Crew Dragon Demo-1 main canopy visual set, 2019",
+    "program": "Commercial Crew / SpaceX",
+    "region": "United States",
+    "era": "2010s",
+    "status": "flown",
+    "role": "parachute-art",
+    "stock": [
+      "SideChute"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "crew_observed_or_capacity": null,
+    "geometry": "Rounded canopy silhouettes above a small capsule in the photographed water-recovery scene. An additional source of fabric appearance only; it is not evidence of a separate side-mounted recovery unit.",
+    "references": [
+      {
+        "key": "photo",
+        "url": "https://www.nasa.gov/image-article/spacex-demo-1-splashdown-recovery-i/",
+        "locator": "NASA/Cory Huston, photograph 8 Mar 2019; published 31 May 2022; uncrewed demonstration",
+        "use": "both"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo"
+        ],
+        "note": "Qualitative exterior cues from the linked source captions, exhibit or historical image; no survey of interfaces."
+      },
+      {
+        "fields": [
+          "dry_kg"
+        ],
+        "basis": "unknown",
+        "refs": [
+          "photo"
+        ],
+        "note": "Dry assembly mass not established at this qualitative art boundary; deliberately not inferred from museum weights or a larger spacecraft."
+      },
+      {
+        "fields": [
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [
+          "photo"
+        ],
+        "note": "No axis-resolved, isolated civilian passenger/cabin body dimensions adopted; no photogrammetry or operational geometry measured."
+      },
+      {
+        "fields": [
+          "crew_observed_or_capacity"
+        ],
+        "basis": "unknown",
+        "refs": [
+          "photo"
+        ],
+        "note": "Crew seating not applicable or not established at this assembly boundary."
+      }
+    ],
+    "limits": "Exterior art only; operational, internal and interface details, masses and performance are excluded. No game simulation values.",
+    "game": {
+      "notes": "Second generic canopy palette reference for fictional SideChute; side mounting intentionally unsupported, no real recovery architecture replicated."
+    }
+  },
+  {
+    "id": "R4-dream-chaser-alt2",
+    "variant": "Dream Chaser 2017 engineering test article, external body",
+    "program": "Commercial Crew / civilian cargo research",
+    "region": "United States",
+    "era": "2010s",
+    "status": "tested",
+    "role": "lifting-vehicle-exterior",
+    "stock": [],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "crew_observed_or_capacity": null,
+    "geometry": "Winged aircraft-like research body with bright upper exterior and dark lower accents. Runway and free-flight photos show its broad silhouette; no aerodynamic measurements or geometry adopted.",
+    "references": [
+      {
+        "key": "ground",
+        "url": "https://www.nasa.gov/image-article/dream-chaser/",
+        "locator": "NASA/Ken Ulbrich, 20 May 2017 runway photo; article June 2017",
+        "use": "both"
+      },
+      {
+        "key": "flight",
+        "url": "https://www.nasa.gov/image-article/dream-chaser-alt-2-free-flight-28/",
+        "locator": "NASA ALT-2 successful approach/landing free flight 11 Nov 2017; historical test image",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "ground",
+          "flight"
+        ],
+        "note": "Qualitative exterior cues from the linked source captions, exhibit or historical image; no survey of interfaces."
+      },
+      {
+        "fields": [
+          "dry_kg"
+        ],
+        "basis": "unknown",
+        "refs": [
+          "ground",
+          "flight"
+        ],
+        "note": "Dry assembly mass not established at this qualitative art boundary; deliberately not inferred from museum weights or a larger spacecraft."
+      },
+      {
+        "fields": [
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [
+          "ground",
+          "flight"
+        ],
+        "note": "No axis-resolved, isolated civilian passenger/cabin body dimensions adopted; no photogrammetry or operational geometry measured."
+      },
+      {
+        "fields": [
+          "crew_observed_or_capacity"
+        ],
+        "basis": "unknown",
+        "refs": [
+          "ground",
+          "flight"
+        ],
+        "note": "2017 test article only, no installed passenger seats asserted."
+      }
+    ],
+    "limits": "Exterior art only; operational, internal and interface details, masses and performance are excluded. No game simulation values.",
+    "game": {
+      "notes": "Appearance reference only; original mesh and fictional markings. No physical tuning inferred."
+    }
+  }
+]
