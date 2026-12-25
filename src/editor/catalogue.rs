@@ -290,7 +290,15 @@ impl Scroll {
 // Wrap longer names at a space when possible. The tooltip still shows
 // the full part title, including for imported hardware.
 fn part_icon(g: &mut Canvas, b: Rect, p: Part, color: Color, hot: bool, time: f32) {
-    let label: &str = &p.spec().label;
+    // The tile font uses ASCII. Render the multiplication sign in pack
+    // labels as x so it does not become two replacement glyphs.
+    let label = p.spec().label.as_ref();
+    let label = if label.contains('×') {
+        std::borrow::Cow::Owned(label.replace('×', "x"))
+    } else {
+        std::borrow::Cow::Borrowed(label)
+    };
+    let label = label.as_ref();
     let width = b.w - 5.;
     let measure = |s: &str| crate::platform::measure(s, 11., BOLD);
     let split = if measure(label) > width {
@@ -319,6 +327,9 @@ fn part_icon(g: &mut Canvas, b: Rect, p: Part, color: Color, hot: bool, time: f3
     ) {
         model::icon(g, p, x, y, size);
     }
+    if matches!(p.spec().profile, craft::Profile::Engine { .. }) && p.spec().model.is_empty() {
+        nozzle_mark(g, b, p, hot);
+    }
     let mut line = |s: &str, y| {
         let size = 11. * (width / measure(s)).min(1.);
         g.center(b.cx(), y - size * 0.6, size, color, BOLD, s);
@@ -331,13 +342,41 @@ fn part_icon(g: &mut Canvas, b: Rect, p: Part, color: Color, hot: bool, time: f3
     }
 }
 
+// The end view uses the same nozzle centers as the installed engine. Keep
+// the count visible even on small tiles where individual dots are tiny.
+fn nozzle_points(part: Part) -> impl ExactSizeIterator<Item = (f32, f32)> {
+    let nozzles = part.spec().nozzles();
+    let scale = if nozzles.offset > 0. {
+        5. / nozzles.offset
+    } else {
+        0.
+    };
+    nozzles.centers().map(move |[x, z]| (x * scale, z * scale))
+}
+
+fn nozzle_mark(g: &mut Canvas, b: Rect, part: Part, hot: bool) {
+    let mark = rect(b.right() - 34., b.y + 3., 30., 17.);
+    g.rounded(mark, 3., 0x20272dff);
+    let color = if hot { GOLD } else { STEEL };
+    let points = nozzle_points(part);
+    let count = points.len();
+    for (x, z) in points {
+        g.circle(mark.x + 8. + x, mark.cy() + z, 1.35, color);
+    }
+    g.center(mark.x + 22., mark.y + 3., 10., color, MONO, count);
+}
+
 fn matches_name(part: Part, query: &str) -> bool {
     let matches = |name: &str| {
         name.as_bytes()
             .windows(query.len())
             .any(|s| s.eq_ignore_ascii_case(query.as_bytes()))
     };
-    query.is_empty() || matches(&part.spec().title) || matches(&part.spec().label)
+    let spec = part.spec();
+    query.is_empty()
+        || matches(&spec.title)
+        || matches(&spec.label)
+        || matches!(spec.profile, craft::Profile::Engine { .. }) && matches(&spec.name)
 }
 
 // A catalogue query is accepted once, but its result is drawn on every
@@ -631,6 +670,51 @@ mod tests {
         editor.capture_category("Electrical").unwrap();
         assert_eq!(draw_list(&mut editor, &parts, &input), None);
         assert_eq!(editor.part_query, "tank");
+    }
+
+    #[test]
+    fn engine_family_search_includes_packs_and_vacuum_variants() {
+        for (query, names) in [
+            ("merLIN", vec!["Merlin", "NineMerlin", "MerlinVac"]),
+            (
+                "Rutherford",
+                vec!["Rutherford", "NineRutherford", "RutherfordVac"],
+            ),
+            ("rl10", vec!["RL10", "TwinRL10"]),
+        ] {
+            let found: Vec<_> = craft::parts()
+                .iter()
+                .copied()
+                .filter(|&part| matches_name(part, query))
+                .map(|part| part.spec().name.as_ref())
+                .collect();
+            assert_eq!(found, names);
+        }
+    }
+
+    #[test]
+    fn engine_tile_marks_use_installed_nozzle_centers() {
+        let part = |name| {
+            craft::parts()
+                .iter()
+                .copied()
+                .find(|p| p.spec().name.as_ref() == name)
+                .unwrap()
+        };
+        assert_eq!(
+            nozzle_points(part("Merlin")).collect::<Vec<_>>(),
+            [(0., 0.)]
+        );
+        let twin: Vec<_> = nozzle_points(part("TwinRL10")).collect();
+        assert_eq!(twin.len(), 2);
+        assert!((twin[0].0 - twin[1].0).abs() < 1e-5);
+        assert!((twin[0].1 + twin[1].1).abs() < 1e-5);
+        let nine: Vec<_> = nozzle_points(part("NineMerlin")).collect();
+        assert_eq!(nine.len(), 9);
+        assert_eq!(nine[8], (0., 0.));
+        for (x, z) in &nine[..8] {
+            assert!((x.hypot(*z) - 5.).abs() < 1e-5);
+        }
     }
 
     #[test]
