@@ -281,8 +281,10 @@ fn read_visual(path: &Path) -> Option<(Model, Vec<Option<Vec<u8>>>)> {
         if !meta.is_file() || meta.len() != ALBEDO_BYTES as u64 {
             return None;
         }
-        let bytes = read(page, ALBEDO_BYTES).ok()?;
-        if bytes.len() != ALBEDO_BYTES {
+        // Read exactly one page into its final allocation. The generic
+        // bounded reader may double capacity while probing for EOF.
+        let mut bytes = Vec::new();
+        if !append_page(page, &mut bytes).ok()? {
             return None;
         }
         maps.push(Some(bytes));
@@ -509,6 +511,8 @@ mod tests {
         let model = dir.join("art.aem");
         let texture = dir.join("42.rgba");
         fs::write(&model, triangle()).unwrap();
+        assert!(visual_mesh(&model).is_none());
+        fs::write(&texture, []).unwrap();
         assert!(visual_mesh(&model).is_none());
         fs::write(&texture, vec![72; ALBEDO_BYTES - 1]).unwrap();
         assert!(visual_mesh(&model).is_none());
