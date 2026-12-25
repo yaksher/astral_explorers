@@ -475,7 +475,7 @@ The camera follows the center of mass and eases toward the remaining vehicle aft
 
 Open the flight menu with **Esc** and choose **Graphics** for clouds, terrain, exhaust and heat lighting, heat distortion, UI scale and frame statistics. **Flight** returns to mission actions. Press **Esc** to close either tab.
 
-**Exhaust & heat lighting** lets flames and incandescent parts light the hull, pad and nearby ground. It defaults to on. Set `ASTRAL_EXPLORERS_LOCAL_LIGHTS=off` to start with it disabled, including for captures.
+**Exhaust & heat lighting** lets flames, incandescent parts and explosion flashes light the hull, pad and nearby ground. It defaults to on. Set `ASTRAL_EXPLORERS_LOCAL_LIGHTS=off` to start with it disabled, including for captures.
 
 **Heat distortion** bends the background around hot exhaust in air. It defaults to on and needs an extra scene-color texture and a second render pass when active. At high resolution or on bandwidth-limited GPUs, try switching this off first. Use `ASTRAL_EXPLORERS_HEAT_DISTORTION=off` to disable it at startup.
 

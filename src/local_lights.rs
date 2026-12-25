@@ -33,6 +33,30 @@ impl Source {
         let center = vector(e.center);
         let delta = vector(e.direction);
         let r = f64::from(e.scale);
+        let ground = e.kind == Effect::EJECTA;
+        // Directional explosions are the cannon's short exhaust pulse.
+        if ground || (e.kind == Effect::EXPLOSION && delta.dot(delta) <= 0.5) {
+            let air = e.air.sqrt();
+            let flash = (1. - e.age / 0.16).max(0.).powi(2);
+            let glow = (1. - e.age / (0.45 + 0.5 * air)).max(0.).powi(2);
+            if glow < 0.001 {
+                return None;
+            }
+            // Raise the source above the lip and carry the amber afterglow
+            // up with the fireball. The initial flash also lights vacuum.
+            let lift = if ground { 1.35 } else { 0. };
+            let height = r * (lift + 3.2 * f64::from(air * (e.age - 0.052).max(0.)));
+            return Some(Self {
+                start: center + vector(e.normal) * height,
+                range2: (r * if ground { 15. } else { 11. }).powi(2),
+                rgb: [
+                    9. * flash + 2.5 * glow,
+                    7. * flash + 0.64 * glow,
+                    5. * flash + 0.11 * glow,
+                ],
+                ..Self::default()
+            });
+        }
         if e.kind == Effect::GLOW {
             // Follow the shared exposure curve. The shader evaluates the
             // same Planck spectrum as the incandescent hull.
@@ -185,6 +209,33 @@ mod tests {
             seed: 2,
             air: 1.,
         }
+    }
+
+    #[test]
+    fn flash_lights_the_rim_then_fades_with_the_rising_fireball() {
+        let mut scene = [0.; 92];
+        scene[2] = 1.;
+        let mut burst = Effect {
+            kind: Effect::EJECTA,
+            direction: [0.; 3],
+            normal: [0., 1., 0.],
+            age: 0.,
+            ..jet(0.)
+        };
+        assert_eq!(collect(&scene, &[burst]).count, 0.);
+        scene[68] = 1.;
+        let [initial, _, flash] = collect(&scene, &[burst]).records[0];
+        assert!(initial[1] > burst.center[1] && flash[2] > 4.);
+        burst.age = 0.5;
+        let [later, _, glow] = collect(&scene, &[burst]).records[0];
+        assert!(later[1] > initial[1] && glow[0] < flash[0] && glow[0] > 3. * glow[1]);
+        burst.air = 0.;
+        assert_eq!(collect(&scene, &[burst]).count, 0.);
+        burst.kind = Effect::EXPLOSION;
+        burst.age = 0.;
+        assert_eq!(collect(&scene, &[burst]).records[0][2], flash);
+        burst.direction = [1., 0., 0.];
+        assert_eq!(collect(&scene, &[burst]).count, 0.);
     }
 
     #[test]

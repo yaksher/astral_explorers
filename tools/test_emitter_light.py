@@ -1,4 +1,4 @@
-"""Check exhaust and hot-part illumination with a Metal or Vulkan replay."""
+"""Check local illumination with a Metal or Vulkan replay."""
 import os
 from pathlib import Path
 import struct
@@ -20,6 +20,8 @@ SOURCES = {
     # Camera-relative center, age, normal, radius, direction, air, kind, seed.
     "exhaust": (-3, -8, 0, 4.8, 1, 0, 0, .8, 40, 0, 0, 1, 12, 1),
     "hot part": (0, -8, 0, 4.8, 0, 0, 0, 1, 1.4, 0, 0, (2400 - 800) / 11800, 14, 0),
+    "impact": (0, -9.8, 0, .015, 0, 1, 0, .68, 0, 0, 0, 1, 11, 2),
+    "explosion": (0, -8, 0, .015, 0, 1, 0, .8, 0, 0, 0, 0, 0, 2),
 }
 
 
@@ -122,7 +124,7 @@ def check(binary, directory):
                 failures.append(f"{source} / {name}: expected positive nearby spill with falloff")
     if failures:
         raise AssertionError("\n".join(failures))
-    print("Exhaust and hot-part illumination passed on the hull, facility, and terrain. Pilot inset stayed unchanged.")
+    print("Local illumination passed on the hull, facility, and terrain. Pilot inset stayed unchanged.")
 
 
 if __name__ == "__main__":
