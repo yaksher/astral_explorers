@@ -165,6 +165,9 @@ pub struct Instance {
     pub column: usize,
     /// Integral booster fairing is replaced by a flat socket under a stack.
     pub capped: bool,
+    /// Outer sleeve fitted between matching support and release rings.
+    /// It belongs to the discarded interstage once the engine is exposed.
+    pub shroud_width: f32,
     pub exposed: bool,
     pub firing: bool,
     pub pose: Pose,
@@ -247,10 +250,10 @@ impl Craft {
         use stock::*;
         Self {
             stack: [
-                Capsule,
-                DescentTank,
-                Gear,
-                LMDE,
+                EagleCommand,
+                LunarDescentPlatformTank,
+                EagleLandingGear,
+                LMDPS,
                 LunarCollar,
                 LunarTaper,
                 SIVB,
@@ -352,6 +355,7 @@ impl Craft {
                 angle: p.angle(),
                 column: 0,
                 capped: index > 0 && p.part.booster(),
+                shroud_width: 0.,
                 exposed: index + 1 == self.stack.len(),
                 firing: false,
                 pose: p.pose,
@@ -366,6 +370,7 @@ impl Craft {
             let parent = out[i - 1];
             out[i].follow(parent);
         }
+        Instance::fit_shrouds(&mut out);
         let mut column = 0;
         let mut first = self.stack.len();
         for ring in &self.rings {
@@ -424,6 +429,7 @@ impl Craft {
                         angle,
                         column,
                         capped: false,
+                        shroud_width: 0.,
                         exposed: true,
                         firing: false,
                         pose: ring.rail_pose.for_copy(reflected),
@@ -481,6 +487,7 @@ impl Craft {
                         angle: angle + sign as f32 * p.angle(),
                         column,
                         capped: i > 0 && p.part.booster(),
+                        shroud_width: 0.,
                         exposed: i + 1 == ring.stack.len(),
                         firing: false,
                         pose: p.pose.for_copy(reflected),
@@ -502,6 +509,7 @@ impl Craft {
                     anchor.mount = Some(Mount::radial((s, c)));
                 }
                 transform::mount_column(&mut out[start..], ring.anchor);
+                Instance::fit_shrouds(&mut out[start..]);
             }
             first += ring.len();
         }

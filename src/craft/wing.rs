@@ -87,6 +87,9 @@ impl Instance {
         )
     }
     pub fn width(self) -> f32 {
+        if self.sleeved() {
+            return self.shroud_width;
+        }
         self.wing.map_or_else(
             || {
                 self.tank
@@ -96,6 +99,9 @@ impl Instance {
         )
     }
     pub fn wall_depth(self) -> f32 {
+        if self.sleeved() {
+            return self.shroud_width;
+        }
         self.wing.map_or_else(
             || {
                 self.tank

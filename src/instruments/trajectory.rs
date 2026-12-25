@@ -442,9 +442,10 @@ mod tests {
         assert!(!render(&mut m).iter().any(|s| s.contains("IMPACT")));
         m.run.sim.launch();
         m.run.sim.step(660.);
+        // Stay within the S-II residual before the next stage cut.
         let node = Maneuver {
             time: m.run.sim.time + 20.28,
-            prograde: 75.,
+            prograde: 20.,
             ..Default::default()
         };
         m.chart.add_node(node);
@@ -459,7 +460,7 @@ mod tests {
         }
         assert!(labels.contains(&"T- 00:20.3".to_string()));
         assert!(labels.contains(&"START IN".to_string()));
-        assert!(f.burn_time(75.).is_some_and(|t| t > 0. && t < 10.));
+        assert!(f.burn_time(node.prograde).is_some_and(|t| t > 0. && t < 10.));
         assert!(f.burn_time(1e5).is_none());
         let target = m.chart.target().unwrap();
         assert_eq!(target.0, node.time);

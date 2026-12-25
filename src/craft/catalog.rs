@@ -161,6 +161,8 @@ presets! {
     Slew = 449,
     Elbow = 450,
     Ram = 451,
+    LunarDescentPlatformTank = 693,
+    EagleCommand = 754,
     SurveyorLandingGear = 758,
     EagleLandingGear = 759,
     #[cfg(test)] TestFinnedEngine = 0xFF02,
@@ -401,7 +403,18 @@ mod tests {
             report.mass
         );
         assert!((1.2..1.3).contains(&sea.twr()), "{}", sea.twr());
-        assert!(report.groups[0].dv > 4300.);
+        let lander = &report.groups[0];
+        assert!((3950. ..4000.).contains(&lander.dv));
+        let engine = &lander.instances[3];
+        assert_eq!(engine.part, Part::LMDPS);
+        assert!(engine.exposed);
+        assert_eq!(engine.width(), 1.65);
+        assert_eq!(engine.hardware().width, engine.width());
+        let installed = report.instances()[3];
+        assert!(!installed.exposed);
+        assert_eq!(installed.width(), 4.27);
+        assert_eq!(installed.hardware().width, installed.width());
+        assert_eq!(installed.dry(), engine.dry());
         assert!(report.dv - report.groups[0].dv > 14_500., "{}", report.dv);
         let mut flight = crate::flight::Flight::try_new(&craft).unwrap();
         flight.launch();

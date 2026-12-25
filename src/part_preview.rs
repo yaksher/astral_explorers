@@ -156,6 +156,7 @@ impl Preview {
             angle: 0.,
             column: 0,
             capped: false,
+            shroud_width: 0.,
             exposed: true,
             firing: false,
             pose: Default::default(),

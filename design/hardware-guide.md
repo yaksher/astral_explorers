@@ -6,7 +6,7 @@ The propellant column describes each reference family. **LH₂** is liquid hydro
 
 ## Launch and spacecraft propulsion
 
-The [launch][launch] and [spacecraft][spacecraft] records list historical versions and reference ratings. Each multi-engine selector is one installed mount with coupled throttle and steering. Carrier dimensions include the mounting frame. The recessed **LMDE** is a game installation for the direct-descent stack. **LM DPS** is the full-size option. The R-4D selector represents one nozzle from the service-module quad reference. Solid thrust traces and parts of the liquid pressure curves are game estimates. [Hardware model notes][hardware]
+The [launch][launch] and [spacecraft][spacecraft] records list historical versions and reference ratings. Each multi-engine selector is one installed mount with coupled throttle and steering. Carrier dimensions include the mounting frame. The recessed **LMDE** is a game installation for smaller landers. **LM DPS** is the full-size option in the direct-descent demo. The R-4D selector represents one nozzle from the service-module quad reference. Solid thrust traces and parts of the liquid pressure curves are game estimates. [Hardware model notes][hardware]
 
 | Selector label | Civilian reference | Game size (m) | Propellant |
 |---|---|---|---|
@@ -85,8 +85,8 @@ All entries in this group are dry. The [fittings records][fittings] distinguish 
 | S-IC ring | Saturn S-IC to S-II skirt (22-sic) | 4.6 × 10.06 |
 | S-II ring | Saturn S-II to S-IVB separation ring (22-sii) | 1.55 × 6.61 |
 | S-II cone | Saturn S-II to S-IVB tapered transition (22-sii) | 3.86 × 6.61 / 10.06 |
-| SLA | Saturn spacecraft–LM adapter, game taper | 5.85 × 1.25 / 6.61 |
-| LM ring | Direct-descent stack ring, game spring separator | 0.2 × 1.25 |
+| SLA | Saturn spacecraft–LM adapter, game taper | 5.85 × 4.27 / 6.61 |
+| LM ring | Direct-descent stack ring, game spring separator | 0.2 × 4.27 |
 | NDS port | NASA Docking System exterior analogue | 0.38 × 1.25 |
 | LVSA | Artemis I launch vehicle stage adapter (21-lvsa) | 8.4 × 5 / 8.4 |
 | Lightband | Mk II Motorized Lightband (22-lightband) | 0.2 × 0.432308 |

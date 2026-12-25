@@ -23,26 +23,7 @@ impl Sockets {
             } else {
                 slot + 1
             })?;
-            if here.column != other.column || !other.part.axial() || other.wing.is_some() {
-                return None;
-            }
-            let (top, base) = if above { (other, here) } else { (here, other) };
-            let a = top.transform();
-            let b = base.transform();
-            let close =
-                |p: [f32; 3], q: [f32; 3]| p.into_iter().zip(q).all(|(x, y)| (x - y).abs() < 0.002);
-            let up = [0., 1., 0.];
-            if !close(a.point([0., -top.height(), 0.]), b.point([0.; 3]))
-                || !close(a.direction(up), b.direction(up))
-            {
-                return None;
-            }
-            let shape = other.hardware();
-            let width = if above {
-                shape.bottom_width
-            } else {
-                shape.top_width
-            };
+            let width = here.touching_diameter(other, above)?;
             let cm = (width * 100.).round() as i32;
             TankShape::DIAMETER.contains(&cm).then_some(cm)
         };

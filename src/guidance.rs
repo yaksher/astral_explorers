@@ -253,6 +253,18 @@ impl Flight {
         let x = fixed.cross(north).normalized();
         let y = fixed.cross(x);
         let direction = |angle: f64| x * angle.cos() + y * angle.sin();
+        let reach = self
+            .display_group()
+            .instances
+            .iter()
+            .filter(|v| v.part.gear())
+            .map(|v| {
+                let gear = gear::Linkage::for_part(v.part);
+                f64::from(v.x.hypot(v.z))
+                    + gear.place(Gear::Deployed.pose()).radius
+                    + gear.sole_radius
+            })
+            .fold(2., f64::max);
         let mut best = (f64::INFINITY, fixed);
         for i in 0..160 {
             let distance = 4. * f64::from(i);
@@ -263,7 +275,7 @@ impl Flight {
             let mut low = height(unit);
             let mut high = low;
             for j in 0..8 {
-                let p = center + direction(f64::from(j) * std::f64::consts::FRAC_PI_4) * 2.;
+                let p = center + direction(f64::from(j) * std::f64::consts::FRAC_PI_4) * reach;
                 let h = height(p.normalized());
                 low = low.min(h);
                 high = high.max(h);

@@ -270,8 +270,63 @@ impl Config {
 }
 
 impl Instance {
+    /// Diameter of the opposite face at a concentric joint. Both the
+    /// editor magnets and installed engine sleeves use the flown geometry.
+    pub fn touching_diameter(self, other: Self, above: bool) -> Option<f32> {
+        if self.column != other.column || !other.part.axial() || other.wing.is_some() {
+            return None;
+        }
+        let (top, base) = if above { (other, self) } else { (self, other) };
+        let a = top.transform();
+        let b = base.transform();
+        let close =
+            |p: [f32; 3], q: [f32; 3]| p.into_iter().zip(q).all(|(x, y)| (x - y).abs() < 0.002);
+        let up = [0., 1., 0.];
+        if !close(a.point([0., -top.height(), 0.]), b.point([0.; 3]))
+            || !close(a.direction(up), b.direction(up))
+        {
+            return None;
+        }
+        let shape = other.hardware();
+        Some(if above {
+            shape.bottom_width
+        } else {
+            shape.top_width
+        })
+    }
+
+    pub(super) fn fit_shrouds(column: &mut [Self]) {
+        // The release ring carries the sleeve mass. A single larger
+        // neighbour alone must never enlarge the nozzle or its mount.
+        for slot in 1..column.len().saturating_sub(1) {
+            let v = column[slot];
+            let base = column[slot + 1];
+            if v.part.motor()
+                && base.part.separator()
+                && !v.part.spec().airbreathing
+                && v.part.spec().model.is_empty()
+                && let Some(top) = v.touching_diameter(column[slot - 1], true)
+                && let Some(bottom) = v.touching_diameter(base, false)
+                && (top * 100.).round() == (bottom * 100.).round()
+                && bottom > v.width()
+            {
+                column[slot].shroud_width = bottom;
+            }
+        }
+    }
+
+    pub(super) fn sleeved(self) -> bool {
+        !self.exposed && self.shroud_width > 0.
+    }
+
     pub fn hardware(self) -> Hardware {
         let mut fitted = Hardware::installed(self.part, self.tank, self.engine);
+        if self.sleeved() {
+            fitted.width = self.shroud_width;
+            fitted.mount_depth = self.shroud_width;
+            fitted.top_width = self.shroud_width;
+            fitted.bottom_width = self.shroud_width;
+        }
         fitted.capped = self.capped;
         fitted.shrouded = self.part.booster() && !self.exposed;
         fitted

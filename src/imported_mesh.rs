@@ -816,6 +816,7 @@ mod tests {
                 angle: 0.2,
                 column: 0,
                 capped: false,
+                shroud_width: 0.,
                 exposed: true,
                 firing: false,
                 pose: Default::default(),
