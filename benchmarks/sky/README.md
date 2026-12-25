@@ -56,6 +56,25 @@ On Earth the two startup bakes share a pressure field. Its zero contour represen
 
 The Metal check samples both cubes at the start of the cycle. It compares directions close to a front (absolute pressure under 0.06) with those farther away (over 0.23). Mean low humidity rises from 0.395 to 0.569, and the mean ice mask rises from 0.065 to 0.202. These are unitless texture values. To detect stretched billows, compare the mean squared difference of local displacements across 8 km in strongly bent and quiet regions. The ratio went from 3.29 to 1.008. The test allows 0.5–1.7. Only texture generation changed, with no additional textures, per-frame lookups or ray steps.
 
+## Still PNG structural check
+
+For the static Solar System gallery, validate the read-only 1440 × 900 PNG
+envelope using the Python standard library:
+
+```sh
+python3 tools/check_gallery_png.py target/solar-gallery/jupiter.png target/solar-gallery/saturn-rings.png target/solar-gallery/uranus.png target/solar-gallery/moon-limb.png
+python3 tools/test_gallery_png.py
+python3 -O tools/test_gallery_png.py
+```
+
+The verifier checks the PNG signature, dimensions, IHDR format, required
+chunk ordering, chunk CRCs, nonempty IDAT payload, truncation and trailing
+bytes. Inputs are capped at 16 MiB per file, with chunk payloads read in
+bounded blocks. It does not decompress pixels or establish whether the
+intended body, planetary rings or a lunar surface horizon are actually
+visible, and it makes no renderer or timing claim. Inspect the pictures
+separately.
+
 ## Visual checks
 
 ```sh
@@ -197,6 +216,11 @@ The tick is specific to the current recording. After regenerating the mission,
 choose a descent tick near the surface and inspect the altitude and skyline
 before updating this recipe. The camera follows the lander, which occupies
 the center of the frame. The static map camera remains useful for globe views.
+
+For visual comparison, see these Cassini photographs from NASA Photojournal.
+
+- [Jewel of the Solar System (PIA17474)](https://science.nasa.gov/photojournal/jewel-of-the-solar-system/) — a natural-color view of the full planet and its broad rings, including their visible shadow. Credit: NASA/JPL-Caltech/SSI/Cornell.
+- [A Full Sweep of Saturn’s Rings (PIA11142)](https://science.nasa.gov/photojournal/a-full-sweep-of-saturns-rings/) — a natural-color detail of the rings' contrasting bands and gaps. Credit: NASA/JPL/Space Science Institute.
 
 Check each output is nonempty and that its PNG header specifies 1440 × 900:
 

@@ -1,0 +1,12 @@
+SDL_GetVersion: 3004022
+76f0e8bf27c300d6ae72d1b1f29a439d57bf08509946c0db6d7979d2c733529c  <isolated-probe>/build/libSDL3.so.0.4.22
+target/qualification/sdl3422/volume-new-headers
+	libSDL3.so.0 => <isolated-probe>/build/libSDL3.so.0
+target/qualification/sdl3422/window-new-headers
+	libSDL3.so.0 => <isolated-probe>/build/libSDL3.so.0
+target/qualification/neutral-window
+	libSDL3.so.0 => <isolated-probe>/build/libSDL3.so.0
+target/qualification/astral-explorers
+	libSDL3.so.0 => <isolated-probe>/build/libSDL3.so.0
+target/qualification/isolation/volume-probe
+	libSDL3.so.0 => <isolated-probe>/build/libSDL3.so.0

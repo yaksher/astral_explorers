@@ -1,0 +1,12 @@
+SDL GPU driver: vulkan
+Vulkan MSAA: 4
+Presented 4 Vulkan smoke frames
+neutral acquire 0 1080x720
+neutral callback 0 1080x720
+neutral acquire 1 1280x800
+neutral callback 1 1280x800
+neutral acquire 2 1080x720
+neutral callback 2 1080x720
+neutral acquire 3 1080x720
+neutral callback 3 1080x720
+neutral lifecycle: draws=4 submits=4 acquires=4 synthetic_focus_callbacks=1 final=1080x720 status=pass

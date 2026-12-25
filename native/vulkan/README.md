@@ -62,6 +62,99 @@ format choices have not been benchmarked against the original Metal
 resource sizes. MSVC build instructions are supplied but cross-checked
 only with Windows GNU so far.
 
+## SDL version and dependency selection
+
+**Recommended qualification version: SDL 3.4.22.** The existing adapter
+can build with older SDL3 releases; no new version gate or automatic
+dependency download is imposed. SDL 3.2.10 reproduced a Vulkan 4×
+offscreen resize validation failure when the allocator relocates
+mipmapped 3D textures. The incorrect copy depth also exists in the
+upstream 3.2.30 and 3.4.20 source; it is corrected in 3.4.22.
+See the [neutral defect isolation](qualification/volume-copy-isolation-prepared/README.md)
+and [3.4.22 confirmation](qualification/sdl3422-neutral-linux/README.md):
+all eight standalone modes and four native resize checks passed on
+Linux llvmpipe, with exact mip words, capture PNGs and neutral replays.
+Older packages remain a build compatibility option, not a qualified
+4× lifecycle fallback. Keep the existing explicit depth-correct
+mipmap builder and macOS array-volume path.
+
+There is no SDL dependency in Cargo.lock: Cargo locks Rust crates, not
+the native SDK. `build.rs` uses pkg-config on Linux/macOS unless
+`ASTRAL_DEPS_ROOT` is set; custom SDKs and Windows use that SDK and
+`ASTRAL_DEPS_LIBDIR` (defaults to its `lib` directory). The current
+build does not lock a package-manager registry or installed native
+library. For a reproducible isolated POSIX SDK, obtain the official
+[3.4.22 release source](https://github.com/libsdl-org/SDL/releases/tag/release-3.4.22),
+verify its digest before unpacking, and use CMake with the intended
+platform video/audio dependencies installed. Example for Linux,
+from the directory containing the release archive:
+
+```sh
+printf '%s  %s\n' \
+  60311d7eb782ba4db8dcf29c01c25e04071973a464a31dd96016dcdbe3ec9427 \
+  SDL3-3.4.22.tar.gz | sha256sum -c -
+tar -xzf SDL3-3.4.22.tar.gz
+prefix="$PWD/sdl-3.4.22-prefix"
+cmake -S SDL3-3.4.22 -B sdl-build -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_INSTALL_PREFIX="$prefix" -DCMAKE_INSTALL_LIBDIR=lib \
+  -DSDL_SHARED=ON -DSDL_STATIC=OFF -DSDL_TEST_LIBRARY=OFF -DSDL_TESTS=OFF \
+  -DSDL_EXAMPLES=OFF -DSDL_VULKAN=ON
+cmake --build sdl-build --parallel
+cmake --install sdl-build
+export PKG_CONFIG_PATH="$prefix/lib/pkgconfig${PKG_CONFIG_PATH:+:$PKG_CONFIG_PATH}"
+export LD_LIBRARY_PATH="$prefix/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+pkg-config --modversion sdl3  # expect 3.4.22
+```
+
+From the game checkout, unset `ASTRAL_DEPS_ROOT` and
+`ASTRAL_DEPS_LIBDIR` for this pkg-config route; rebuild in a fresh
+Cargo target directory and inspect `ldd` on the executable to ensure
+that the runtime has not selected the system SDL. Run the neutral
+qualification checks below with the same library path. The isolated
+offscreen build actually tested used the more restrictive flags and
+verification procedure in the [confirmation report](qualification/sdl3422-neutral-linux/README.md);
+the full desktop CMake build above needs platform-specific dependencies.
+
+- **macOS:** the default Metal executable does not use SDL. The optional
+  Vulkan build uses SDL via pkg-config; verify the Homebrew version or
+  use a verified 3.4.22 SDK, checking `otool -L` and the loaded library.
+  The tracker records SDL 3.4.22 with MoltenVK on M3 Max.
+- **Windows/MSVC:** classic vcpkg is not a lock. The official
+  [registry commit `b16320d6606c9262dfa04b051be7fa16ebefd4ec`](https://github.com/microsoft/vcpkg/commit/b16320d6606c9262dfa04b051be7fa16ebefd4ec)
+  has a [baseline of SDL 3.4.22#0](https://github.com/microsoft/vcpkg/blob/b16320d6606c9262dfa04b051be7fa16ebefd4ec/versions/baseline.json).
+  Use that exact registry checkout in a separate SDK and explicitly
+  choose `sdl3[vulkan]:x64-windows`; its
+  [port recipe](https://github.com/microsoft/vcpkg/blob/b16320d6606c9262dfa04b051be7fa16ebefd4ec/ports/sdl3/portfile.cmake)
+  maps the optional Vulkan feature to SDL's build flag, so plain
+  `sdl3:x64-windows` is insufficient at that pin. Retain FreeType
+  and libpng from the same triplet, record `git rev-parse HEAD`
+  and `vcpkg list`, then use the README's SDK and PATH settings.
+  A future manifest can use this builtin-baseline, the Vulkan
+  feature, and an explicit SDL 3.4.22 override; it still needs
+  actual Windows build/run verification. The registry metadata
+  was checked but packages were not built here. Alternatively use
+  the matching official VC development archive with FreeType/libpng
+  in one dependency prefix and corresponding runtime DLLs.
+- **Windows GNU:** use the same release via the matching MinGW SDK, not
+  the MSVC import library. The [release metadata](https://api.github.com/repos/libsdl-org/SDL/releases/tags/release-3.4.22)
+  provides the asset SHA-256 values below (release metadata only; Windows archives not downloaded
+  or run here). Keep headers, import libraries and loaded DLLs matched.
+
+| Official 3.4.22 asset | SHA-256 |
+|---|---|
+| Source tar.gz | `60311d7eb782ba4db8dcf29c01c25e04071973a464a31dd96016dcdbe3ec9427` |
+| SDL3-devel-3.4.22-VC.zip | `8e2abf2c6a0d91593b1cc9af6da5368f916da7fc8defae1bb1921247ba30954b` |
+| SDL3-devel-3.4.22-mingw.tar.gz | `ae41d22d9ce52214e9d691415caaa1205d9e3eedd0a903a87b0202dba73975c0` |
+| SDL3-3.4.22-win32-x64.zip | `274a51d063f1e66dc4a529af80e52e5f9de382be3f045b84f0560d76b277f417` |
+
+Record the compiled SDL header version (`SDL_VERSION`), loaded
+`SDL_GetVersion()` (3.4.22 is 3004022), loaded path, SDK/package
+hashes and actual device/display for release qualification; merely
+linking an SDK does not establish the DLL selected at runtime.
+The tested Linux shared-library swap and header compilation provide
+focused compatibility evidence, not a native MSVC/discrete-GPU or
+full desktop platform qualification. Keep tracker 04 open.
+
 ## Test on macOS with MoltenVK
 
 Install the macOS Vulkan SDK with MoltenVK, `glslangValidator` and the

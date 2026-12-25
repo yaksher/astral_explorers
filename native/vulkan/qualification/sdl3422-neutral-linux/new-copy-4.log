@@ -1,0 +1,22 @@
+app volume copy tag=0 mip=0 extent=96x96x96
+app volume copy tag=0 mip=1 extent=48x48x48
+app volume copy tag=0 mip=2 extent=24x24x24
+app volume copy tag=0 mip=3 extent=12x12x12
+app volume copy tag=0 mip=4 extent=6x6x6
+app volume copy tag=0 mip=5 extent=3x3x3
+app volume copy tag=0 mip=6 extent=1x1x1
+app volume copy tag=1 mip=0 extent=96x96x96
+app volume copy tag=1 mip=1 extent=48x48x48
+app volume copy tag=1 mip=2 extent=24x24x24
+app volume copy tag=1 mip=3 extent=12x12x12
+app volume copy tag=1 mip=4 extent=6x6x6
+app volume copy tag=1 mip=5 extent=3x3x3
+app volume copy tag=1 mip=6 extent=1x1x1
+neutral resize submit 0 1080x720
+neutral resize submit 1 1280x800
+neutral resize submit 2 1080x720
+neutral resize submit 3 1080x720
+neutral volume tag=0 all mip words exact
+neutral volume tag=1 all mip words exact
+neutral volume tag=0 all mip words exact
+neutral volume tag=1 all mip words exact
