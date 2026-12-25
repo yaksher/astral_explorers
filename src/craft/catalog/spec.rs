@@ -1,5 +1,5 @@
 //! Runtime part records. Decode and validate these once before publishing the catalogue.
-use crate::craft::Wing;
+use crate::craft::{Rating, Wing};
 use serde::{Deserialize, Deserializer, de};
 
 /// The assembly tab can differ from a part's physical role. For example,
@@ -262,12 +262,18 @@ impl Spec {
         self.gimbal_degrees * f64::from(percent) / 100.
     }
 
-    pub fn thrust_at_pressure(&self, atm: f64) -> f64 {
-        if self.thrust == 0. {
+    pub fn rating(&self, atm: f64) -> Rating {
+        let isp = self.isp_at_pressure(atm);
+        let thrust = if self.thrust == 0. {
             0.
         } else {
-            self.thrust * self.intake_fraction(atm) * (self.isp_at_pressure(atm) / self.isp)
-        }
+            self.thrust * self.intake_fraction(atm) * (isp / self.isp)
+        };
+        Rating { thrust, isp }
+    }
+
+    pub fn thrust_at_pressure(&self, atm: f64) -> f64 {
+        self.rating(atm).thrust
     }
 
     pub(super) fn checked(mut self) -> Result<Self, String> {

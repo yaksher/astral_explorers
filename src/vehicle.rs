@@ -1,5 +1,5 @@
 //! Retained, local-space vehicle mesh. All dimensions are in metres.
-use astral_explorers::craft::{Instance, Profile, Spec};
+use astral_explorers::craft::{EngineDesign, Instance, Part, Profile, Spec};
 use astral_explorers::flight::gear::{HINGE_DEPTH, HINGE_RADIUS};
 use astral_explorers::flight::{Gear, PartCrush, ShellSection, Vec3};
 use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, PI, TAU};
@@ -93,16 +93,11 @@ impl Mesh {
             add([0., fold.axial - spec.height, 0.]);
         } else {
             match spec.profile {
-                Profile::Engine { cluster: true } => {
-                    for i in 0..3 {
-                        add(at(
-                            i as f32 * TAU / 3.,
-                            Spec::engine_shoulder(true),
-                            PartCrush::ATLAS_OFFSET,
-                        ));
+                Profile::Engine { cluster } => {
+                    for [x, z] in part.bell_centers() {
+                        add([x, -Spec::engine_shoulder(cluster), z]);
                     }
                 }
-                Profile::Engine { cluster: false } => add([0., -Spec::engine_shoulder(false), 0.]),
                 Profile::Jet => add([0., -Spec::JET_SHOULDER, 0.]),
                 Profile::Booster => add([fold.inset[0], -Spec::BOOSTER_SHELL[7][0], fold.inset[1]]),
                 _ => return 0,
@@ -1422,6 +1417,61 @@ impl Builder<'_> {
         }
     }
 
+    // Keep the mounting flange and exit at their sockets. An axial impact
+    // shortens the chamber and bell together, pleating alternate stations
+    // inward. Both faces use the same stations, including the dark lining.
+    fn custom_bell(&mut self, part: Part, design: EngineDesign, h: f32, crush: f32) {
+        let length = design.length(part) as f32 * (h / (h + crush));
+        let neck = h - length;
+        let throat = design.radius_at(part, 0.) as f32;
+        let rim = design.exit_radius(part) as f32;
+        let chamber = design.chamber_radius(part) as f32;
+        self.lathe(&[
+            (0., 0., IRON),
+            (0., chamber, STEEL),
+            (0.18 * neck, chamber, INK),
+            (0.25 * neck, 0.96 * chamber, IRON),
+            (0.58 * neck, 0.96 * chamber, COPPER),
+            (0.7 * neck, chamber, IRON),
+            (neck, throat, 0),
+        ]);
+        for i in 0..6 {
+            let angle = i as f32 * TAU / 6.;
+            self.tube(
+                at(angle + 0.25, 0.04 * neck, chamber * 1.09),
+                at(angle, 0.65 * neck, chamber),
+                0.075 * chamber,
+                COPPER,
+            );
+        }
+        let dent = (crush / (h + crush)).min(0.24);
+        let mut wall: [_; 13] = std::array::from_fn(|i| {
+            let t = i as f64 / 12.;
+            let radius = design.radius_at(part, t) as f32;
+            let r = if i % 2 == 0 {
+                radius
+            } else {
+                radius * (1. - dent)
+            };
+            let paint = match i {
+                0 => COPPER,
+                4 | 9 => INK,
+                11 => STEEL,
+                _ => IRON,
+            };
+            (h - length * (1. - t as f32), r, paint)
+        });
+        self.lathe(&wall);
+        self.lathe(&[(h, rim, STEEL), (h, rim * 0.95, 0)]);
+        wall.reverse();
+        for (_, r, paint) in &mut wall {
+            *r *= 0.95;
+            *paint = BLACK;
+        }
+        self.lathe(&wall);
+        self.lathe(&[(neck, throat * 0.95, BLACK), (neck, 0., 0)]);
+    }
+
     fn bell(&mut self, h: f32, r: f32, crush: f32) {
         self.lathe(&[
             (0., 0., IRON),
@@ -1905,29 +1955,20 @@ fn generate(
                     }
                 }
                 b.sides = 32;
-                if cluster {
-                    let fixed = b.part;
-                    for i in 0..3 {
-                        if bell != 0 {
-                            b.part = fixed | if live { bell + i } else { bell };
-                        }
-                        b.nozzle(
-                            at(i as f32 * TAU / 3., rim, PartCrush::ATLAS_OFFSET),
-                            rim - shoulder,
-                            PartCrush::ATLAS_BELL,
-                            plume,
-                            crush,
-                        );
+                let fixed = b.part;
+                let exit = instance.bell_radius();
+                for (i, [x, z]) in instance.bell_centers().enumerate() {
+                    if bell != 0 {
+                        b.part = fixed | if live { bell + i as u32 } else { bell };
                     }
-                } else {
-                    b.part |= bell;
-                    b.nozzle(
-                        [0., -rim, 0.],
-                        rim - shoulder,
-                        PartCrush::PICO_BELL,
-                        plume,
-                        crush,
-                    );
+                    if let Some(design) = instance.engine
+                        && !plume
+                    {
+                        b.origin = [x, -shoulder, z];
+                        b.custom_bell(part, design, rim - shoulder, crush);
+                    } else {
+                        b.nozzle([x, -rim, z], rim - shoulder, exit, plume, crush);
+                    }
                 }
             }
             _ if plume => continue,
@@ -2336,6 +2377,7 @@ mod tests {
             index: 7,
             part: Radial,
             wing: None,
+            engine: None,
             gimbal_limit: 100,
             x: 1.87,
             z: 0.,
@@ -2412,11 +2454,69 @@ mod tests {
     }
 
     #[test]
+    fn custom_engine_bells_and_plumes_match_the_designed_profile() {
+        let template = astral_explorers::craft::Craft::default()
+            .check()
+            .instances()[0];
+        let mut mesh = Mesh::default();
+        let mut plume = Mesh::default();
+        for (part, count) in [(Engine, 1), (Main, 3), (Part::FiveF1, 5)] {
+            let design = EngineDesign::for_part(part).unwrap();
+            let motor = Instance {
+                part,
+                engine: Some(design),
+                exposed: true,
+                ..template
+            };
+            for axial in [0., part.crush_depth()] {
+                let folds = [PartCrush {
+                    axial,
+                    ..Default::default()
+                }];
+                build(&mut mesh, &[motor], false, &[0], &folds, None);
+                exhaust(&mut plume, &[motor], &[FULL], &folds);
+                assert_eq!(mesh.gimbals.len(), count);
+                assert_eq!(plume.gimbals.len(), count);
+                assert!(
+                    mesh.vertices
+                        .iter()
+                        .all(|v| v.normal.into_iter().all(f32::is_finite))
+                );
+                let rim = part.spec().height - axial;
+                for (i, bell) in mesh.gimbals.iter().enumerate() {
+                    let tag = GIMBAL | (1 + i as u32);
+                    let radius = |m: &Mesh, flags, depth: f32| {
+                        m.vertices
+                            .iter()
+                            .filter(|v| v.part == tag | flags && (v.pos[1] + depth).abs() < 1e-5)
+                            .map(|v| {
+                                (v.pos[0] - bell.pivot.x as f32)
+                                    .hypot(v.pos[2] - bell.pivot.z as f32)
+                            })
+                            .fold(0., f32::max)
+                    };
+                    let exit = design.exit_radius(part) as f32;
+                    assert!((radius(&mesh, 0, rim) - exit).abs() < 1e-5);
+                    assert!((radius(&plume, 1 << 31, rim) - 0.94 * exit).abs() < 1e-5);
+                    if axial == 0. {
+                        for t in [0., 0.5] {
+                            let d = rim - (design.length(part) * (1. - t)) as f32;
+                            let r = design.radius_at(part, t) as f32;
+                            assert!((radius(&mesh, 0, d) - r).abs() < 1e-5);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn only_firing_motors_emit_and_each_plume_starts_at_its_nozzle() {
         let motor = |index, part, depth, firing| Instance {
             index,
             part,
             wing: None,
+            engine: None,
             gimbal_limit: 100,
             depth,
             firing,
@@ -2501,6 +2601,7 @@ mod tests {
             index: 3,
             part: Main,
             wing: None,
+            engine: None,
             gimbal_limit: 100,
             depth: 10.,
             x: 0.,

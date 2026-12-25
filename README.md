@@ -62,7 +62,7 @@ Click a building or its label. Select **VAB** (**V**) to edit a rocket, **Plane 
 
 **Esc → Return to Space Center** saves the solo world, including other craft, released stages, terrain changes and elapsed time. The next launch joins that world. The whole fleet advances while you fly or run the tracking station clock. Time stops at the center and in the VAB. The game loads your last saved world on startup. Return to the center before quitting to keep the current flight. Board any astronaut and let an impact finish before returning. Rendezvous, sea drop and the rover track are separate practice runs.
 
-The solo world and manual flight saves each store a [snapshot of the fleet](benchmarks/mission/FLIGHT.md). Loading resumes at the saved instant without replaying physics. Normal solo play keeps no command history. This build uses new save directories for World v2 and Flight v16. Earlier worlds and flights stay in their old directories and won’t load in this build.
+The solo world and manual flight saves each store a [snapshot of the fleet](benchmarks/mission/FLIGHT.md). Loading resumes at the saved instant without replaying physics. Normal solo play keeps no command history. This build uses new save directories for World v5 and Flight v19. Earlier worlds and flights stay in their old directories and won’t load in this build.
 
 - **Revert to Launch** retries from this launch. On a resumed or loaded flight, **Revert to Start** returns to the point where you took control or loaded the save.
 - **Revert to VAB** discards the current flight's changes, including any new launch. The previous world and your design stay available.
@@ -329,6 +329,19 @@ These are full-power ratings. At sea level the Pico cannot lift the fueled lande
 - **Ignition loads.** Press **U** or click **Loads**. Hover a circle for a mount, a diamond for a weld or a square for a strut. The strut readout gives axial force in kN and labels compression **push** and tension **pull**. Opposing blue arrows mark a gap between neighbouring tank walls. The arrows meet and turn amber when the walls bear on one another. Inspect the gap or compression at each end of the common span and the total normal force. When the readout says **LOOP**, the selected link is gold and blue lines trace an alternate route through the craft. It can still overload, and a weld does not create a fuel line. The arrow buttons cycle through connections, including overlapping ones. The display starts on the first predicted failure, or the connection closest to yield, and updates after edits. **IF HELD** estimates how long each initial load would take to jam an actuator or break a connection. Only the earliest result before the first propellant source changes is shown. Flex, fuel use or steering can change the loads in flight. It shows separate fitting and wall loads, total force and torque. The estimate assumes first ignition with the current fuel, full throttle, no pad support, no air and no steering. The panel never blocks launch.
 - **Balance.** Toggle **M** for the wet center of mass and **J** for the thrust line at ignition. The yellow marker includes all attached fuel. The blue arrow starts at the thrust-weighted center of firing engines and follows their combined direction. An unpowered first row has no arrow. Both update during placement and transform previews.
 - **Clearance.** There is no fixed part count. Larger designs take more time to check and simulate. The bay checks hull overlap before accepting a group. Leave space for fins.
+
+### Design a liquid rocket engine
+
+In either hangar, right-click an installed engine or its staging icon and choose **Design engine**. Try the bottom F-1 cluster on Saturn V, or place a Pico or Atlas from **Engines**. Choose kerosene, methane or hydrogen with liquid oxygen. All three use the usual fuel and oxidizer tanks and the game’s 45:55 mass split.
+
+Drag the blue points on the cross-section to change throat and exit diameters. The sliders also set chamber pressure, bell length and curvature. At zero curvature the bell is a straight cone. A larger throat passes more propellant. A wider exit expands the exhaust farther, which can improve vacuum performance but cost thrust in air. Compare the solid lines with the dashed stock curves.
+
+- **Pressure** plots thrust in kN and specific impulse in seconds from vacuum to one atmosphere. Hover over either graph to read both values. **Vacuum** and **1 atm** select an endpoint.
+- **10 s burn** plots steady thrust and accumulated impulse in kN·s at the selected pressure. This test assumes full throttle and enough propellant for ten seconds. Both views show the whole engine, including every bell, before its thrust limiter.
+
+**Apply** or **Enter** updates all linked copies together. **Esc** discards the draft. **Z** undoes an applied change. Reopen **Edit engine** and choose **Restore stock** to keep the limiter, role and gimbal settings while returning to the original ratings and geometry. Save the craft to keep its custom engines in KSP12.
+
+The [approximation](src/craft/engine.rs) uses choked flow, an ideal gas expansion and estimated losses from divergence and flow separation. The casing, dry mass and gimbal range stay fixed. The same pressure response drives stage estimates, fuel use, flight and released engines. Imported models, air-breathing engines, boosters and reaction jets keep their catalogue curves.
 
 ### Check landing gear travel
 

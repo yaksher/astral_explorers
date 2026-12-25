@@ -545,6 +545,7 @@ mod tests {
                 index: 5,
                 part,
                 wing: None,
+                engine: None,
                 gimbal_limit: 100,
                 x: 2.,
                 z: 1.,

@@ -4,7 +4,9 @@
 mod assembly;
 mod catalog;
 mod config;
+mod engine;
 pub use config::{Config, EngineRole};
+pub use engine::{EngineCurve, EngineDesign, Propellant, Rating};
 mod floating;
 pub mod graph;
 pub(crate) mod routing;
@@ -151,6 +153,7 @@ pub struct Instance {
     pub index: usize,
     pub part: Part,
     pub wing: Option<Wing>,
+    pub engine: Option<EngineDesign>,
     pub gimbal_limit: u8,
     pub x: f32,
     pub z: f32,
@@ -335,6 +338,7 @@ impl Craft {
                 index,
                 part: p.part,
                 wing: p.config.wing,
+                engine: p.config.engine,
                 gimbal_limit: p.config.gimbal_limit,
                 x: 0.,
                 z: 0.,
@@ -404,6 +408,7 @@ impl Craft {
                         index: first,
                         part,
                         wing: None,
+                        engine: None,
                         gimbal_limit: 100,
                         x: host.x + s * radius,
                         z: host.z + c * radius,
@@ -454,6 +459,7 @@ impl Craft {
                         index: first + usize::from(ring.rail.is_some()) + i,
                         part: p.part,
                         wing: p.config.wing,
+                        engine: p.config.engine,
                         gimbal_limit: p.config.gimbal_limit,
                         x: host.x + s * radius,
                         z: host.z + c * radius,

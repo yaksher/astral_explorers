@@ -36,6 +36,7 @@ pub struct Config {
     pub priority: i8,
     pub role: EngineRole,
     pub wing: Option<Wing>,
+    pub engine: Option<EngineDesign>,
 }
 
 impl Default for Config {
@@ -50,6 +51,7 @@ impl Default for Config {
             priority: 0,
             role: EngineRole::Main,
             wing: None,
+            engine: None,
         }
     }
 }
@@ -71,7 +73,8 @@ impl Config {
     }
     fn valid(self, part: Part) -> bool {
         let s = part.spec();
-        if self.wing.is_some() != (part == Part::Wing)
+        if self.engine.is_some_and(|engine| !engine.valid(part))
+            || self.wing.is_some() != (part == Part::Wing)
             || self.wing.is_some_and(|wing| !wing.valid())
         {
             return false;

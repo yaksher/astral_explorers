@@ -476,6 +476,9 @@ impl Debris {
     pub fn propellants(&self, slot: usize) -> Option<[f64; 3]> {
         self.feed.amounts(slot)
     }
+    pub fn engine_rating(&self, slot: usize) -> crate::craft::Rating {
+        self.feed.rating(slot)
+    }
     /// Live thrust in newtons, with the command at separation already applied.
     pub fn engine_output(&self, slot: usize) -> f64 {
         self.feed.output(slot)

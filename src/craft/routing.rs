@@ -2,6 +2,7 @@
 //! A cut filters those ordinals without ever copying fuel between tanks.
 use super::{config::MIX, *};
 use crate::{flight::Vec3, scratch::Scratch};
+use std::sync::Arc;
 
 const EMPTY: f64 = 1e-8;
 type Tanks = Vec<[f64; 3]>;
@@ -41,7 +42,7 @@ impl Rupture {
     }
 }
 
-#[derive(Clone, Debug, Copy, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 struct Site {
     dry: f64,
     network: usize,
@@ -52,6 +53,7 @@ struct Site {
     solid: bool,
     role: EngineRole,
     thrust: f64,
+    curve: Option<Arc<EngineCurve>>,
     #[serde(with = "super::catalog::saved_spec")]
     spec: &'static Spec,
     axis: Vec3,
@@ -165,7 +167,24 @@ impl Site {
         }
     }
 
-    fn limit(self, row: usize) -> f64 {
+    fn rating(&self, atm: f64) -> Rating {
+        if let Some(curve) = &self.curve {
+            curve.at_pressure(atm)
+        } else {
+            self.spec.rating(atm)
+        }
+    }
+
+    // Return the vacuum and ambient Isp. The stored force already includes
+    // the limiter and may also include a released stage's valve setting.
+    fn impulse(&self, atm: f64) -> (f64, f64) {
+        match &self.curve {
+            Some(curve) => (curve.at_pressure(0.).isp, curve.at_pressure(atm).isp),
+            None => (self.spec.isp, self.spec.isp_at_pressure(atm)),
+        }
+    }
+
+    fn limit(&self, row: usize) -> f64 {
         if !matches!(self.device, Device::Motor(at) if at>=row) {
             0.
         } else {
@@ -303,7 +322,7 @@ fn drain(tank: &mut [f64; 3], fraction: f64, dry: f64) -> Vent {
 
 /// Keep only the physical slots in this body, with draw rates valid
 /// until an impact changes a nozzle or a source runs dry.
-#[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 struct Line {
     site: Site,
     tank: [f64; 3],
@@ -366,7 +385,7 @@ impl ReleasedFeed {
     pub fn subset(&self, slots: &Slots) -> Self {
         let mut lines = Vec::with_capacity(slots.len());
         for slot in slots.iter() {
-            lines.push(self.lines[slot]);
+            lines.push(self.lines[slot].clone());
         }
         Self {
             lines,
@@ -454,6 +473,9 @@ impl ReleasedFeed {
     pub fn amounts(&self, slot: usize) -> Option<[f64; 3]> {
         self.lines.get(slot).map(|p| p.tank)
     }
+    pub fn rating(&self, slot: usize) -> Rating {
+        self.lines[slot].site.rating(self.pressure_atm)
+    }
     pub fn output(&self, slot: usize) -> f64 {
         self.lines.get(slot).map_or(0., |p| p.output)
     }
@@ -540,6 +562,10 @@ impl Routing {
             };
             let amounts = config.amounts(v.part);
             routes.tanks[id] = amounts;
+            let curve = v.engine.map(|d| Arc::new(d.curve(v.part)));
+            let rated = curve
+                .as_ref()
+                .map_or(s.thrust, |c| c.at_pressure(0.).thrust);
             routes.sites.push(Site {
                 dry: v.dry(),
                 network: networks[id],
@@ -552,7 +578,8 @@ impl Routing {
                 },
                 solid: config.solid,
                 role: config.role,
-                thrust: s.thrust * f64::from(config.limit) * 0.01,
+                thrust: rated * f64::from(config.limit) * 0.01,
+                curve,
                 spec: s,
                 axis: Vec3::new(x.into(), y.into(), z.into()),
                 loss: 0,
@@ -693,7 +720,7 @@ impl Routing {
             if !slots.contains(slot) {
                 continue;
             }
-            let mut site = *site;
+            let mut site = site.clone();
             if matches!(site.device,Device::Motor(at) if at<row) {
                 site.device = Device::Open;
             }
@@ -764,11 +791,14 @@ impl Routing {
                 && site.available(&self.tanks[id], &supplies[site.network]) > EMPTY
                 && site.spec.intake_fraction(self.pressure_atm) > 0.
             {
-                let isp = site.spec.isp_at_pressure(self.pressure_atm);
+                let (vacuum, isp) = site.impulse(self.pressure_atm);
+                if isp == 0. {
+                    continue;
+                }
                 visit(
                     slot,
                     site.role.main(),
-                    max * site.spec.intake_fraction(self.pressure_atm) * (isp / site.spec.isp),
+                    max * site.spec.intake_fraction(self.pressure_atm) * (isp / vacuum),
                     (isp * G0).recip(),
                 );
             }
@@ -846,8 +876,12 @@ impl Routing {
             if vacuum == 0. {
                 continue;
             }
-            let rate = vacuum / (p.spec.isp * G0);
-            let force = vacuum * (p.spec.isp_at_pressure(atm) / p.spec.isp);
+            let (rated, isp) = p.impulse(atm);
+            if isp == 0. {
+                continue;
+            }
+            let rate = vacuum / (rated * G0);
+            let force = vacuum * (isp / rated);
             if p.solid {
                 burn.rates[id][2] = rate;
                 burn.duration = burn.duration.min(available / rate);
@@ -883,6 +917,10 @@ impl Routing {
         }
         burn
     }
+    pub(crate) fn rating(&self, id: usize) -> Rating {
+        self.sites[id].rating(self.pressure_atm)
+    }
+
     pub(crate) fn part_supply(&self, id: usize, row: usize) -> PartSupply {
         let p = &self.sites[id];
         let amounts = self.tanks[id];
@@ -903,7 +941,11 @@ impl Routing {
             solid: p.solid,
             priority: p.rank.0,
             role: p.role,
-            limiter: if motor { p.thrust / p.spec.thrust } else { 0. },
+            limiter: if motor {
+                p.thrust / p.rating(0.).thrust
+            } else {
+                0.
+            },
             enabled: p.limit(row) > 0.,
             supplied,
         }
@@ -1171,6 +1213,60 @@ mod tests {
             assert_eq!(f.propellants(i), Some(f.part_supply(i).unwrap().amounts));
         }
         close(mass(&f), f.mass());
+    }
+
+    #[test]
+    fn custom_engine_reports_valves_cutoff_and_released_feed_agree() {
+        let mut c = stack(&[Capsule, Tank, Engine]);
+        let design = EngineDesign {
+            propellant: Propellant::Methane,
+            ..EngineDesign::for_part(Engine).unwrap()
+        };
+        let curve = design.curve(Engine);
+        set(&mut c, 2, |s| {
+            s.engine = Some(design);
+            s.role = EngineRole::Shared;
+            s.limit = 70;
+        });
+        let report = c.check();
+        let mut flight = vacuum(&c);
+        close(flight.part_supply(2).unwrap().limiter, 0.7);
+        flight.set_throttle(0.5);
+        let mass = flight.mass();
+        flight.step(0.1);
+        close(mass - flight.mass(), 0.035 * curve.flow);
+        close(flight.engine_output(2), 0.35 * curve.at_pressure(0.).thrust);
+        for atm in [0., 0.5, 1., 5.] {
+            let r = report.at_pressure(atm);
+            let rating = curve.at_pressure(atm);
+            let force = rating.thrust * 0.7;
+            close(r.groups[0].stage.thrust, force);
+            close(r.groups[0].stage.isp, rating.isp);
+            close(
+                r.dv,
+                rating.isp * G0 * (r.mass / (r.mass - Tank.spec().fuel)).ln(),
+            );
+            let mut jets = 0;
+            r.routing.reaction_sites(0, |slot, main, thrust, cost| {
+                assert!(main && slot == 2);
+                close(thrust, force);
+                close(cost * thrust, 0.7 * curve.flow);
+                jets += 1;
+            });
+            assert_eq!(jets, 1);
+            let mut feed = r
+                .routing
+                .release(0, &Slots::from(0b110), Valves::direct(0.5));
+            feed.plan(&[0, 0]);
+            close(feed.thrust, 0.5 * force);
+            close(feed.flow, 0.35 * curve.flow);
+            close(feed.duration, Tank.spec().fuel / feed.flow);
+            assert!(feed.consume(0., feed.duration));
+            feed.plan(&[0, 0]);
+            assert_eq!(feed.thrust, 0.);
+        }
+        let blocked = report.at_pressure(300.);
+        assert_eq!(blocked.routing.pulse(0, 1.).flow, 0.);
     }
 
     #[test]

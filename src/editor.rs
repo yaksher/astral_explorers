@@ -4,6 +4,7 @@ mod catalogue;
 pub(crate) use catalogue::Scroll;
 mod config;
 mod designs;
+mod engine;
 mod files;
 use designs::Title;
 mod floating;
@@ -140,6 +141,7 @@ pub struct Editor {
     selected: Option<usize>,
     grip: Option<Grip>,
     part_window: Option<config::Window>,
+    engine: Option<Box<engine::Designer>>,
     right_click: Option<(usize, f32, f32)>,
     orbit: spatial::Orbit,
     view: BayView,
@@ -203,6 +205,7 @@ impl Editor {
             selected: None,
             grip: None,
             part_window: None,
+            engine: None,
             right_click: None,
             orbit: spatial::Orbit::assembly(horizontal),
             tools,
@@ -252,6 +255,7 @@ impl Editor {
         self.welding = None;
         self.struts = None;
         self.wind = None;
+        self.engine = None;
         self.legs = None;
         self.orbit_selection = None;
         self.loads = None;
@@ -1218,6 +1222,10 @@ impl Editor {
             self.draw_welds(g, time, true);
             return None;
         }
+        if self.engine.is_some() {
+            self.draw_engine(g, time);
+            return None;
+        }
         if self.wind.is_some() {
             self.draw_wind(g, time, true);
             return None;
@@ -1462,6 +1470,9 @@ fn info(g: &mut Canvas, p: Part, y: f32, atm: f64) {
                 Profile::Booster if p.spec().solid => "Right-click to switch to liquid",
                 Profile::Booster => "Right-click to switch to solid",
                 Profile::Jet => "Rotate to aim the exhaust",
+                Profile::Engine { .. } if craft::EngineDesign::supports(p) => {
+                    "Right-click to design engine"
+                }
                 Profile::Module { .. } if spec.burst_energy > 0. => "Stage for a 1 second delay",
                 Profile::Rail if spec.ejection_energy > 0. => "Aim the red face outwards",
                 Profile::Separator | Profile::Rail => "Right-click to set crossfeed",

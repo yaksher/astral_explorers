@@ -1178,6 +1178,11 @@ impl Flight {
         Some(self.hardware_id(slot))
     }
 
+    /// Full healthy rating at the current pressure, in display slot order.
+    pub fn engine_rating(&self, slot: usize) -> crate::craft::Rating {
+        self.layout.routing.rating(self.hardware_id(slot))
+    }
+
     /// Display slots can include hardware discarded by the first staging
     /// event. Look up the original inventory even before that event.
     pub fn part_supply(&self, slot: usize) -> Option<PartSupply> {
