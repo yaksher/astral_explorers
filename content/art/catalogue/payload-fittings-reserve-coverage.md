@@ -10,12 +10,12 @@ Original decorative meshes only, normalized fictional visual ratios. No actual d
 | 29-columbia | Apollo 11 Columbia command module | payloads | 885 | 1264 |
 | 30-eagle-cabin | Eagle lunar cabin | payloads | 882 | 1120 |
 | 31-mercury-ringsail | Mercury single ringsail pack | payloads | 856 | 1248 |
-| 31-apollo-ringsail | Apollo triple ringsail pack | payloads | pending | pending |
-| 32-perseverance-battery | Perseverance lithium-ion battery pair | payloads | pending | pending |
-| 33-sojourner-deck | Sojourner fixed solar deck | payloads | pending | pending |
-| 34-hubble-sa3 | Hubble SA3 deployable solar wing | payloads | pending | pending |
-| 35-mmrtg | Perseverance MMRTG | payloads | pending | pending |
-| 36-hubble-wheels | Hubble four-wheel complement | payloads | pending | pending |
+| 31-apollo-ringsail | Apollo triple ringsail pack | payloads | 1848 | 2688 |
+| 32-perseverance-battery | Perseverance lithium-ion battery pair | payloads | 630 | 800 |
+| 33-sojourner-deck | Sojourner fixed solar deck | payloads | 504 | 640 |
+| 34-hubble-sa3 | Hubble SA3 deployable solar wing | payloads | 630 | 800 |
+| 35-mmrtg | Perseverance MMRTG | payloads | 1320 | 1920 |
+| 36-hubble-wheels | Hubble four-wheel complement | payloads | 2238 | 3232 |
 | 25-dragon | Crew Dragon IDSS vehicle face | fittings | pending | pending |
 | 25-ida2 | IDA-2 station docking face and adapter | fittings | pending | pending |
 | 37-surveyor | Surveyor I light landing leg | fittings | pending | pending |
