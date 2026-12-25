@@ -7,16 +7,25 @@ struct Effect {
     packed_float3 direction; float air;
     uint kind, seed;
 };
-enum Burst { Explosion, Fragments, Sparks, Fire, Leak, HeatBeam };
-enum Particle { Puff, Flash, Shard, Streak, Mist, Spray, Ribbon };
+enum Burst { Explosion, Fragments, Sparks, Fire, Leak, HeatBeam, PlasmaBand, VaporBand };
+enum Particle { Puff, Flash, Shard, Streak, Mist, Spray, Ribbon, Ionized, Condensed, Corona };
 constant float2 burstCorners[6]={float2(-1,-1),float2(1,-1),float2(1,1),
                                  float2(-1,-1),float2(1,1),float2(-1,1)};
 struct EffectRaster {
     float4 clip [[position]];
     float2 uv;
-    float4 tint [[flat]];
+    float4 tint;
     float2 variation [[flat]];
     uint shape [[flat]];
+};
+
+// Radius and distance behind the forward support plane, in hull radii.
+// Bands share entire boundary rings, including the sixteen-sector wrap.
+constant float2 entryProfile[13]={
+    float2(.001f,-.34f), float2(.39f,-.315f), float2(.67f,-.256f),
+    float2(.88f,-.174f), float2(1.02f,-.051f), float2(1.115f,.145f),
+    float2(1.18f,.44f), float2(1.24f,.84f), float2(1.31f,1.45f),
+    float2(1.39f,2.36f), float2(1.46f,3.68f), float2(1.56f,5.6f), float2(1.72f,8.5f)
 };
 
 // Three stable variates per quad, independent of the order of the bursts.
@@ -62,6 +71,39 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
         float2 pivot=float2(s[32],s[33])/size*float2(2,-2)+float2(-1,1);
         return {float4(pivot*depth+xy*(2.f*s[34])/size,.1f,depth),
                 corner,float4(0),float2(0),Ribbon};
+    }
+    if(e.kind==PlasmaBand || e.kind==VaporBand){
+        float2 q=burstCorners[vid%6]*.5f+.5f;
+        uint k=min(12u,2u*e.seed+i/16u+uint(q.y));
+        float t=float(k)/12.f;
+        float theta=(float(i%16u)+q.x)*(M_PI_F/8.f);
+        float3 axis=e.normal, major=e.direction;
+        float rx=max(length(major),.001f);
+        float3 minor=cross(axis,major)/rx;
+        float ry=e.scale, size=sqrt(rx*ry);
+        float3 rim=major*cos(theta)+minor*(ry*sin(theta));
+        bool vapor=e.kind==VaporBand;
+        float2 ring=vapor?float2(.32f+t*2.1f,3.6f*t):entryProfile[k];
+        bool halo=e.seed==6u;
+        if(halo){
+            theta=float(i%16u)*(M_PI_F/8.f);
+            rim=major*cos(theta)+minor*(ry*sin(theta));
+            ring=i<16?float2(.92f,-.06f):float2(.59f,-.26f);
+        }
+        float3 center=float3(e.center)+rim*ring.x-axis*(size*ring.y);
+        float3 side=major*(cos(theta)/rx)+minor*sin(theta);
+        float blend=vapor?.66f:smoothstep(.06f,.56f,t);
+        float3 n=normalize(mix(axis,side,blend));
+        float facing=abs(dot(n,center))*rsqrt(max(1e-6f,dot(center,center)));
+        float3 right=readAxis(s,26), up=readAxis(s,29), forward=readAxis(s,23);
+        float depth=dot(center,forward);
+        float2 xy=float2(dot(center,right),dot(center,up));
+        if(halo)xy+=burstCorners[vid%6]*size*.93f;
+        float2 screen=float2(s[0],s[1]);
+        float2 pivot=float2(s[32],s[33])/screen*float2(2,-2)+float2(-1,1);
+        return {float4(pivot*depth+xy*(2.f*s[34])/screen,.1f,depth),
+                halo?burstCorners[vid%6]:float2(theta,t),float4(e.air,1.f-facing,0.f,0.f),
+                float2(e.age,0.f),halo?Corona:(vapor?Condensed:Ionized)};
     }
     bool scrape=e.kind==Sparks, fire=e.kind==Explosion;
     uint shape=scrape?Streak:(i<8?Puff:(i==8?Flash:(i<19?Shard:Streak)));
@@ -181,6 +223,42 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
 
 fragment float4 effectFragment(EffectRaster in [[stage_in]],texture3d<float> noise [[texture(2)]]){
     float2 p=in.uv;
+    if(in.shape==Corona){
+        float a=saturate(1.f-dot(p,p));
+        return float4(.094f,.032f,.005f,.008f)*in.tint.x*(a*a*a);
+    }
+    if(in.shape==Ionized || in.shape==Condensed){
+        float theta=p.x, t=p.y;
+        float2 radial=float2(cos(theta),sin(theta));
+        float intensity=in.tint.x;
+        float grazing=in.tint.y*in.tint.y;
+        float age=in.variation.x;
+        // Cylindrical texture coordinates keep the streamlines continuous
+        // at the wrap and keep the flow attached through camera rotations.
+        float3 uvw=float3(radial*.47f,1.6f*t-1.25f*age);
+        float2 flow=noise.sample(cloudSampler,uvw).rg-.5f;
+        float2 eddy=noise.sample(cloudSampler,uvw*float3(2.6f,2.6f,.5f)).rg-.5f;
+        if(in.shape==Condensed){
+            float billow=.62f*flow.x+1.1f*flow.y+.32f*eddy.x;
+            float body=smoothstep(.03f,.44f,t)*(1.f-smoothstep(.45f,.98f,t-.16f*billow));
+            float alpha=intensity*body*saturate(.25f+billow+.64f*grazing);
+            return float4(.85f,.94f,1.f,1.f)*alpha;
+        }
+        float phase=theta*21.f+5.f*flow.x+3.f*eddy.y-3.f*t;
+        float streak=pow(.5f+.5f*cos(phase),4.f);
+        float noiseMix=.44f*flow.x+.28f*flow.y+.36f*eddy.x;
+        float cap=(1.f-smoothstep(.24f,.63f,t+noiseMix*.08f));
+        float edge=exp2(-75.f*(t-.4f)*(t-.4f));
+        float wake=smoothstep(.35f,.55f,t)*(1.f-smoothstep(.55f,1.f,t));
+        float heat=saturate(.73f*cap+.7f*edge+noiseMix+.32f*streak);
+        float3 color=mix(float3(1.f,.085f,.008f),float3(1.f,.46f,.045f),heat);
+        color=mix(color,float3(1.f,.95f,.71f),heat*heat*heat);
+        float bow=(cap+.55f*edge)*(.19f+.61f*grazing)*(.78f+noiseMix);
+        float trail=wake*(.12f+.65f*streak+.42f*grazing)*saturate(.56f+2.6f*noiseMix);
+        float light=intensity*(bow+trail);
+        float3 fringe=float3(.18f,.45f,1.f)*grazing*cap*.4f*intensity;
+        return float4(color*light+fringe,saturate(.48f*light));
+    }
     if(in.shape==Ribbon){
         float inner=1.f-smoothstep(0.f,.4f,abs(p.y));
         float edge=1.f-smoothstep(0.f,1.f,abs(p.y));

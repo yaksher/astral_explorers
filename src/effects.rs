@@ -1,6 +1,8 @@
 //! Presentation of committed flight observations. Keep the listener and
 //! rendering in the same camera frame. No mutable simulation access.
 use super::*;
+#[path = "entry_fx.rs"]
+mod entry_fx;
 use crate::sound::{Channel, Mix};
 use astral_explorers::{
     craft::Part,
@@ -221,6 +223,9 @@ impl Effects {
         // selection for drawing so flashes land on top of older smoke.
         let output = &mut g.f.effects;
         for failure in [true, false] {
+            if !failure {
+                entry_fx::draw(output, cam, f, g.w, g.h);
+            }
             for e in f.events().iter().rev() {
                 if output.len() == MAX_EFFECTS {
                     break;
@@ -355,6 +360,50 @@ mod tests {
             center: (720., 450.),
             focal: 860.,
         }
+    }
+
+    #[test]
+    fn entry_envelope_follows_rotating_air_and_pauses_without_history() {
+        let mut f = Flight::try_new(&Craft::decode("KSP7 0 Aa").unwrap()).unwrap();
+        f.launch();
+        let draw = |f: &Flight| {
+            let mut out = Vec::new();
+            entry_fx::draw(&mut out, &camera(14.), f, 1440., 900.);
+            out
+        };
+        f.pos = Vec3::Y * (EARTH_RADIUS + 5500.);
+        f.vel = f.body.surface_velocity(f.pos);
+        assert!(draw(&f).is_empty());
+        f.vel = f.vel + Vec3::X * 315.;
+        let cloud = draw(&f);
+        assert_eq!(cloud.len(), 6);
+        assert!(cloud.iter().all(|v| v.kind == Effect::VAPOR && v.air > 0.9));
+        f.vel = f.vel + Vec3::X * 180.;
+        assert!(draw(&f).is_empty());
+        f.pos = Vec3::Y * (EARTH_RADIUS + 70_000.);
+        f.vel = f.body.surface_velocity(f.pos) - Vec3::Y * 7600.;
+        let entry = draw(&f);
+        assert_eq!(entry.len(), 7);
+        assert_eq!(entry, draw(&f));
+        let p = entry[0];
+        assert!(
+            entry
+                .iter()
+                .enumerate()
+                .all(|(i, v)| v.kind == Effect::PLASMA && v.seed == i as u32)
+        );
+        assert_eq!(p.normal, [0., -1., 0.]);
+        assert!((p.scale - Part::Capsule.spec().width * 0.5).abs() < 1e-6);
+        assert!(p.center[1] < 0. && p.air > 0.7);
+        f.vel = f.body.surface_velocity(f.pos) + Vec3::X * 7600.;
+        let side = draw(&f);
+        assert!(side[0].center[0] > 0. && side[0].normal[0] > 0.99);
+        assert!((side[0].direction[1] - Part::Capsule.spec().height * 0.5).abs() < 1e-5);
+        let mut full = vec![p; MAX_EFFECTS - 6];
+        entry_fx::draw(&mut full, &camera(14.), &f, 1440., 900.);
+        assert_eq!(full.len(), MAX_EFFECTS - 6);
+        f.pos = Vec3::Y * (EARTH_RADIUS + ATMOSPHERE);
+        assert!(draw(&f).is_empty());
     }
 
     #[test]

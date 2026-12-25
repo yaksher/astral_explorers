@@ -103,7 +103,7 @@ fn t08_record_matches_fixed_byte_offsets_and_retains_float_bits() {
     let original = frame();
     let bytes = original.encode().unwrap();
     assert_eq!(bytes.len(), 3648);
-    assert_eq!(&bytes[..4], b"KFR\x07");
+    assert_eq!(&bytes[..4], b"KFR\x08");
     assert_eq!(&bytes[4..8], &2880_u32.to_le_bytes());
     assert_eq!(&bytes[20..28], &[16, 50, 84, 118, 152, 186, 220, 254]);
     assert_eq!(&bytes[404..408], &[3, 0, 0, 0]);
@@ -147,6 +147,12 @@ fn t08_effect_expansion_is_bounded_even_with_a_good_checksum() {
     f.effects[0].kind = Effect::FIRE;
     f.effects[1].kind = Effect::LEAK;
     f.effects[2].kind = Effect::BEAM;
+    f.effects[3].kind = Effect::VAPOR;
+    f.effects[3].seed = 6;
+    assert!(f.encode().is_err());
+    f.effects[3].seed = 5;
+    f.effects[4].kind = Effect::PLASMA;
+    f.effects[4].seed = 6;
     let mut bytes = f.encode().unwrap();
     assert_eq!(RecordedFrame::decode(&bytes).unwrap(), f);
     f.effects.push(f.effects[0]);
@@ -243,7 +249,7 @@ fn t08_bad_ranges_never_reach_a_draw_even_with_a_good_checksum() {
         (3580, (-0.1_f32).to_bits()),
         (3596, 0),
         (3612, 1.1_f32.to_bits()),
-        (3616, Effect::BEAM + 1),
+        (3616, Effect::VAPOR + 1),
     ] {
         let mut bad = body.clone();
         bad[offset..offset + 4].copy_from_slice(&word.to_le_bytes());
