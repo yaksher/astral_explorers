@@ -103,6 +103,7 @@ impl Field {
 }
 
 const WIDTH: f32 = 302.;
+const HEADER: f32 = 39.;
 const ROW: f32 = 56.;
 const ROLE_ROW: f32 = 41.;
 const ROLES: [(EngineRole, &str); 3] = [
@@ -120,16 +121,53 @@ fn role_key(r: Rect, i: usize) -> Rect {
 }
 
 #[derive(Clone, Copy)]
+enum Drag {
+    Move { dx: f32, dy: f32 },
+    Slider(Field, Config),
+}
+
+#[derive(Clone, Copy)]
 pub(super) struct Window {
     index: usize,
     at: (f32, f32),
-    drag: Option<(Field, Config)>,
+    drag: Option<Drag>,
 }
 
 impl Window {
+    fn x_limits(g: &Canvas) -> (f32, f32) {
+        let left = LEFT + 8.;
+        (left, (g.w - RIGHT - WIDTH - 8.).max(left))
+    }
+
+    fn open(g: &Canvas, index: usize) -> Self {
+        let (left, right) = Self::x_limits(g);
+        // Choose the outside of the stack once. Dragging across the
+        // centre of the bay must not flip the window to the other side.
+        let gap = if (g.mx - g.w * 0.5).abs() < 50. {
+            96.
+        } else {
+            42.
+        };
+        let x = if g.mx > left + WIDTH + 24. && (g.mx < g.w * 0.5 || g.mx + 24. > right) {
+            g.mx - WIDTH - gap
+        } else {
+            g.mx + gap
+        };
+        Self {
+            index,
+            at: (x, g.my - 45.),
+            drag: None,
+        }
+    }
+
+    fn sliding(self, field: Field) -> bool {
+        matches!(self.drag, Some(Drag::Slider(held, _)) if held == field)
+    }
+
     pub(super) fn dragging(self) -> bool {
         self.drag.is_some()
     }
+
     fn bounds(self, g: &Canvas, part: Part, config: Config) -> Rect {
         let height = rows_top(part)
             + ROW * Field::fields(part, config).len() as f32
@@ -145,27 +183,12 @@ impl Window {
         } else {
             0.
         };
-        let left = LEFT + 8.;
-        let right = (g.w - RIGHT - WIDTH - 8.).max(left);
-        // Favor the outside of the vehicle so the window doesn't cover
-        // the stack when inspecting its left-hand symmetry copy.
-        let gap = if (self.at.0 - g.w * 0.5).abs() < 50. {
-            96.
-        } else {
-            42.
-        };
-        let x = if self.at.0 > left + WIDTH + 24.
-            && (self.at.0 < g.w * 0.5 || self.at.0 + 24. > right)
-        {
-            self.at.0 - WIDTH - gap
-        } else {
-            self.at.0 + gap
-        };
+        let (left, right) = Self::x_limits(g);
         let lo = Tools::bounds().bottom() + 10.;
         let hi = g.h - FOOT - 16. - height - reserve;
         rect(
-            x.clamp(left, right),
-            (self.at.1 - 45.).clamp(lo, hi.max(lo)),
+            self.at.0.clamp(left, right),
+            self.at.1.clamp(lo, hi.max(lo)),
             WIDTH,
             height,
         )
@@ -179,6 +202,9 @@ fn rows_top(part: Part) -> f32 {
         Profile::Separator | Profile::Rail => 114.,
         _ => 78.,
     }
+}
+fn header(r: Rect) -> Rect {
+    rect(r.x, r.y, close(r).x - r.x, HEADER)
 }
 fn close(r: Rect) -> Rect {
     rect(r.right() - 40., r.y + 7., 30., 27.)
@@ -213,11 +239,7 @@ fn step_key(track: Rect, up: bool) -> Rect {
 impl Editor {
     pub(super) fn open_part(&mut self, g: &Canvas, index: usize) {
         self.selected = Some(index);
-        self.part_window = Some(Window {
-            index,
-            at: (g.mx, g.my),
-            drag: None,
-        });
+        self.part_window = Some(Window::open(g, index));
     }
 
     pub(super) fn part_click(&mut self, g: &mut Canvas, camera: &spatial::Camera, inside: bool) {
@@ -256,7 +278,24 @@ impl Editor {
         if outside || !window.dragging() && g.clicked(close(r)) {
             return captured;
         }
-        let start = window.drag.map_or(current, |(_, original)| original);
+        if !window.dragging() && g.clicked(header(r)) {
+            window.drag = Some(Drag::Move {
+                dx: g.mx - r.x,
+                dy: g.my - r.y,
+            });
+        }
+        let start = match window.drag {
+            Some(Drag::Move { dx, dy }) => {
+                window.at = (g.mx - dx, g.my - dy);
+                if g.i.released || !g.i.down {
+                    window.drag = None;
+                }
+                self.part_window = (!g.hit(27)).then_some(window);
+                return true;
+            }
+            Some(Drag::Slider(_, original)) => original,
+            None => current,
+        };
         let mut next = current;
         if g.i.pressed && !window.dragging() {
             if editable(part) && g.clicked(reset(r)) {
@@ -299,10 +338,10 @@ impl Editor {
                     }
                 }
                 if g.clicked(rect(bar.x - 8., bar.y, bar.w + 16., bar.h)) {
-                    window.drag = Some((field, current));
+                    window.drag = Some(Drag::Slider(field, current));
                 }
             }
-            if window.drag.is_some_and(|(held, _)| held == field) {
+            if window.sliding(field) {
                 let (lo, hi) = field.range();
                 let t = ((g.mx - bar.x) / bar.w).clamp(0., 1.);
                 field.set(&mut next, lo + (t * (hi - lo) as f32).round() as i32);
@@ -355,7 +394,12 @@ impl Editor {
         let right = r.right() - 14.;
         let copies = self.craft.copies(i);
         panel(g, r);
-        lamp(g, x + 4., r.y + 21., AMBER);
+        let hot = g.over(header(r)) || matches!(window.drag, Some(Drag::Move { .. }));
+        for dx in [1., 7.] {
+            for dy in [15., 21., 27.] {
+                g.circle(x + dx, r.y + dy, 1.7, if hot { AMBER } else { STEEL });
+            }
+        }
         let button = close(r);
         let name = fitted_title(part, config, button.x - x - 26., 16., BOLD);
         g.txt(x + 18., r.y + 11., 16., WHITE, BOLD, name);
@@ -368,7 +412,7 @@ impl Editor {
                 WHITE,
             );
         }
-        well(g, rect(r.x + 11., r.y + 39., r.w - 22., 29.));
+        well(g, rect(r.x + 11., r.y + HEADER, r.w - 22., 29.));
         let status = if self.craft.is_floating(i) {
             "PARKED"
         } else if copies > 1 {
@@ -427,7 +471,7 @@ impl Editor {
         }
         for (row, &field) in Field::fields(part, config).iter().enumerate() {
             let bar = track(r, part, row);
-            let live = window.drag.is_some_and(|(held, _)| held == field);
+            let live = window.sliding(field);
             field.draw(g, bar, part, config, live, self.estimates.pressure_atm());
         }
         if liquid_motor(part, config) {
@@ -649,6 +693,61 @@ mod tests {
         click(&mut e, close(panel));
         assert!(e.part_window.is_none());
         assert_eq!(e.selected, Some(6));
+    }
+
+    #[test]
+    fn drag_part_window_in_bay_and_hangar() {
+        for horizontal in [false, true] {
+            let craft = Craft::decode("KSP7 0 Ba").unwrap();
+            let mut e = Editor::with_design(craft.clone(), "Tank", horizontal);
+            let orbit = (e.orbit.yaw, e.orbit.elevation, e.orbit.zoom);
+            let panel = open(&mut e, 0);
+            let position = |e: &Editor| {
+                e.part_window.unwrap().bounds(
+                    &Canvas::new(&mut Frame::default(), &test_input()),
+                    Tank,
+                    e.craft.config(0).unwrap(),
+                )
+            };
+            let drag = |e: &mut Editor, x, y, pressed, released: bool| {
+                draw(
+                    e,
+                    Input {
+                        mx: x + 81.,
+                        my: y + 14.,
+                        down: !released,
+                        pressed,
+                        released,
+                        ..test_input()
+                    },
+                );
+            };
+            // Grab away from the title's centre, cross the craft, then
+            // cross the palette. The window retains the original grab point.
+            drag(&mut e, panel.x, panel.y, true, false);
+            assert!(e.part_window.unwrap().dragging());
+            drag(&mut e, 570., 262., false, false);
+            let moving = position(&e);
+            assert_eq!((moving.x, moving.y), (570., 262.));
+            drag(&mut e, -40., 820., false, false);
+            let edge = position(&e);
+            assert!(edge.x >= LEFT && edge.bottom() <= test_input().height - FOOT);
+            drag(&mut e, 320., 235., false, true);
+            draw(&mut e, test_input());
+            let moved = position(&e);
+            assert_eq!((moved.x, moved.y), (320., 235.));
+            assert!(!e.part_window.unwrap().dragging());
+            assert_eq!((e.orbit.yaw, e.orbit.elevation, e.orbit.zoom), orbit);
+            assert_eq!(e.selected, Some(0));
+            assert_eq!(e.craft, craft);
+            assert!(e.undo.is_empty());
+
+            click(&mut e, track(moved, Tank, 0));
+            assert_eq!(e.craft.config(0).unwrap().fuel, 50);
+            assert_eq!(e.undo.len(), 1);
+            click(&mut e, close(moved));
+            assert!(e.part_window.is_none());
+        }
     }
 
     #[test]
