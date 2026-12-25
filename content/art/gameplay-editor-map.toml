@@ -1,0 +1,38 @@
+# Append to content/art/visuals.toml (desktop visual-only routing).
+# Do not set Spec.model or a functional imported mesh field.
+
+[[parts]]
+code = 600
+model = "catalogue/26-marco/model.aem"
+
+[[parts]]
+code = 601
+model = "catalogue/27-voyager-bus/model.aem"
+
+[[parts]]
+code = 602
+model = "catalogue/28-friendship7/model.aem"
+
+[[parts]]
+code = 603
+model = "catalogue/29-columbia/model.aem"
+
+[[parts]]
+code = 604
+model = "catalogue/30-eagle-cabin/model.aem"
+
+[[parts]]
+code = 605
+model = "catalogue/40-dove-cockpit/model.aem"
+
+[[parts]]
+code = 606
+model = "catalogue/40-dove-cabin/model.aem"
+
+[[parts]]
+code = 607
+model = "catalogue/40-atr-cockpit/model.aem"
+
+[[parts]]
+code = 608
+model = "catalogue/40-atr-cabin/model.aem"
