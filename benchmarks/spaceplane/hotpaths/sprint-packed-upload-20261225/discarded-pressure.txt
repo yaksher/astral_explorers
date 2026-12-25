@@ -1,0 +1,7 @@
+The first attempted full native replay AB/BA/AB timing series was
+canceled because shared host load reached ~12.9 and RAM available was
+~1.2 GiB. The pad copy-pass thread CPU for its four warmed samples
+had previously been ~2 ms, but was 9.4–183.9 ms (A) and 7.0–79.1 ms (B)
+in the pressure-contaminated first pair. Its whole images and submitted
+region/byte counts were exact; these timings are NOT used as evidence
+of a performance change. No full-frame speedup or latency conclusion.

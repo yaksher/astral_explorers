@@ -1,0 +1,6 @@
+case,shape_bytes,glyph_bytes,effect_bytes,active_pose_bytes,other_dynamic_bytes
+ascent,224460,52200,0,736,4029760
+bay,164916,70680,0,0,0
+coast,223704,54000,0,640,2247264
+map,221328,50760,0,0,642816
+pad,210636,37560,0,0,4011552

@@ -1,0 +1,6 @@
+payload,0,248196,210636,37560,0,0
+payload,1,278344,223704,54000,0,640
+payload,2,277396,224460,52200,0,736
+payload,3,272088,221328,50760,0,0
+payload,4,235596,164916,70680,0,0
+all exact device destination readbacks passed

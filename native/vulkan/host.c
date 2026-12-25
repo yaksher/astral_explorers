@@ -13,6 +13,7 @@
 #include <limits.h>
 #include "bridge.h"
 #include "address_input.h"
+#include "packed_upload.h"
 #include "shader_bytes.h"
 
 #ifdef _WIN32
@@ -115,18 +116,22 @@ static SDL_GPUTransferBuffer *transfer(Renderer *r,SDL_GPUTransferBufferUsage us
     SDL_GPUTransferBufferCreateInfo ci={.usage=usage,.size=(Uint32)bytes};
     return SDL_CreateGPUTransferBuffer(r->gpu,&ci);
 }
-static SDL_GPUBuffer *upload(Renderer *r,SDL_GPUCopyPass *pass,SDL_GPUBuffer **dst,size_t *cap,const void *src,size_t bytes,SDL_GPUBufferUsageFlags usage) {
-    if(!bytes)return *dst;
-    if(bytes>UINT32_MAX)return NULL;
+static bool reserve_upload(Renderer *r,SDL_GPUBuffer **dst,size_t *cap,size_t bytes,SDL_GPUBufferUsageFlags usage) {
+    if(bytes>UINT32_MAX)return false;
     if(*cap<bytes){
         size_t newcap=bytes;
         if(bytes<UINT32_MAX/2)newcap=bytes+bytes/2;
         SDL_GPUBufferCreateInfo ci={.size=(Uint32)newcap,.usage=usage};
         SDL_GPUBuffer *newbuf=SDL_CreateGPUBuffer(r->gpu,&ci);
-        if(!newbuf)return NULL;
+        if(!newbuf)return false;
         if(*dst)SDL_ReleaseGPUBuffer(r->gpu,*dst);
         *dst=newbuf;*cap=newcap;
     }
+    return *dst!=NULL;
+}
+static SDL_GPUBuffer *upload(Renderer *r,SDL_GPUCopyPass *pass,SDL_GPUBuffer **dst,size_t *cap,const void *src,size_t bytes,SDL_GPUBufferUsageFlags usage) {
+    if(!bytes)return *dst;
+    if(!reserve_upload(r,dst,cap,bytes,usage))return NULL;
     SDL_GPUTransferBuffer *st=transfer(r,SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD,bytes);
     if(!st)return NULL;
     void *p=SDL_MapGPUTransferBuffer(r->gpu,st,false);
@@ -137,6 +142,48 @@ static SDL_GPUBuffer *upload(Renderer *r,SDL_GPUCopyPass *pass,SDL_GPUBuffer **d
     SDL_UploadToGPUBuffer(pass,&from,&to,true);
     SDL_ReleaseGPUTransferBuffer(r->gpu,st);
     return *dst;
+}
+// These independent graphics storage ranges are rebuilt each frame. Pack
+// one fresh transfer allocation, not one persistent cycled staging buffer.
+// The destinations keep their individual capacities and cycle behavior.
+static bool upload_separate(Renderer *r,SDL_GPUCopyPass *pass,const int slot[PACKED_UPLOAD_COUNT],
+                            const void *const src[PACKED_UPLOAD_COUNT],const size_t bytes[PACKED_UPLOAD_COUNT]){
+    bool ok=true;
+    for(size_t i=0;i<PACKED_UPLOAD_COUNT;i++)
+        if(bytes[i]&&!upload(r,pass,&r->buf[slot[i]],&r->capacity[slot[i]],src[i],bytes[i],
+                             SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ))ok=false;
+    return ok;
+}
+static bool upload_dynamic(Renderer *r,SDL_GPUCopyPass *pass,const Packet *p,size_t flex){
+    const int slot[PACKED_UPLOAD_COUNT]={SHAPES,LETTERS,EFFECTS,FLEX};
+    const void *src[PACKED_UPLOAD_COUNT]={p->shapes,p->letters,p->effects,p->flex};
+    const size_t bytes[PACKED_UPLOAD_COUNT]={p->shapeCount*12,p->letterCount*20,
+                                            p->effectCount*sizeof(Effect),flex*32};
+    unsigned active=0;
+    for(size_t i=0;i<PACKED_UPLOAD_COUNT;i++)active+=bytes[i]!=0;
+    uint32_t offsets[PACKED_UPLOAD_COUNT],total;
+    if(active<2||!packed_upload_layout(bytes,offsets,&total))
+        return upload_separate(r,pass,slot,src,bytes);
+    for(size_t i=0;i<PACKED_UPLOAD_COUNT;i++)
+        if(bytes[i]&&!reserve_upload(r,&r->buf[slot[i]],&r->capacity[slot[i]],bytes[i],
+                                    SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ))return false;
+    SDL_GPUTransferBuffer *st=transfer(r,SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD,total);
+    if(!st)return upload_separate(r,pass,slot,src,bytes);
+    unsigned char *mapped=SDL_MapGPUTransferBuffer(r->gpu,st,false);
+    if(!mapped){
+        SDL_ReleaseGPUTransferBuffer(r->gpu,st);
+        return upload_separate(r,pass,slot,src,bytes);
+    }
+    for(size_t i=0;i<PACKED_UPLOAD_COUNT;i++)
+        if(bytes[i])memcpy(mapped+offsets[i],src[i],bytes[i]);
+    SDL_UnmapGPUTransferBuffer(r->gpu,st);
+    for(size_t i=0;i<PACKED_UPLOAD_COUNT;i++)if(bytes[i]){
+        SDL_GPUTransferBufferLocation from={.transfer_buffer=st,.offset=offsets[i]};
+        SDL_GPUBufferRegion to={.buffer=r->buf[slot[i]],.size=(Uint32)bytes[i]};
+        SDL_UploadToGPUBuffer(pass,&from,&to,true);
+    }
+    SDL_ReleaseGPUTransferBuffer(r->gpu,st);
+    return true;
 }
 static bool upload_texture(Renderer *r,SDL_GPUCommandBuffer *cmd,SDL_GPUTexture *t,const void *src,uint32_t w,uint32_t h,uint32_t layers,uint32_t bpp){
     size_t stride=(size_t)w*h*bpp,bytes=stride*layers;
@@ -433,25 +480,23 @@ static bool render(Renderer *r,SDL_GPUCommandBuffer *cmd,const Packet *p,const I
         if(!pages(r,cmd,THUMBS,p->thumbnailPixels,p->thumbnailPages,128))return fail("thumbnails");
         r->thumbnail_ready=true;r->thumbnail_revision=p->thumbnailRevision;
     }
-    SDL_GPUCopyPass *copy=SDL_BeginGPUCopyPass(cmd);
-    bool ok=true;
-#define UP(slot,data,n,elem,use) do{if((n)&&!upload(r,copy,&r->buf[slot],&r->capacity[slot],data,(size_t)(n)*(elem),use))ok=false;}while(0)
-#define STORE SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ
-    UP(SHAPES,p->shapes,p->shapeCount,12,STORE);UP(LETTERS,p->letters,p->letterCount,20,STORE);
-    UP(TERRAIN_BUF,p->terrain,p->patchCount,81*32,STORE);UP(TREE_BUF,p->trees,p->treeCount,32,STORE);
-    UP(SPRITES,p->sprites,p->spriteCount,32,STORE);UP(EFFECTS,p->effects,p->effectCount,sizeof(Effect),STORE);
-    if(show&&(!r->model_ready||r->model_revision!=p->revision)){
-        UP(MODEL,p->model,p->modelCount,sizeof(HullVertex),STORE);UP(INDEX,p->indices,p->indexCount,4,SDL_GPU_BUFFERUSAGE_INDEX);
-        r->model_ready=ok;r->model_revision=p->revision;
-    }
     // One contiguous pose upload covers the main model and all subdraws;
     // a second small immutable buffer represents the straight/no-pose case.
-    size_t flex=p->flexCount;
+    size_t flex=show?p->flexCount:0;
     if(show)for(size_t i=0;i<p->debrisCount;i++){
         const DebrisDraw *d=&p->debris[i];
         if(d->flexCount&&(size_t)d->flexStart+d->flexCount>flex)flex=(size_t)d->flexStart+d->flexCount;
     }
-    if(show){UP(FLEX,p->flex,flex,32,STORE);}
+    SDL_GPUCopyPass *copy=SDL_BeginGPUCopyPass(cmd);
+    bool ok=upload_dynamic(r,copy,p,flex);
+#define UP(slot,data,n,elem,use) do{if((n)&&!upload(r,copy,&r->buf[slot],&r->capacity[slot],data,(size_t)(n)*(elem),use))ok=false;}while(0)
+#define STORE SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ
+    UP(TERRAIN_BUF,p->terrain,p->patchCount,81*32,STORE);UP(TREE_BUF,p->trees,p->treeCount,32,STORE);
+    UP(SPRITES,p->sprites,p->spriteCount,32,STORE);
+    if(show&&(!r->model_ready||r->model_revision!=p->revision)){
+        UP(MODEL,p->model,p->modelCount,sizeof(HullVertex),STORE);UP(INDEX,p->indices,p->indexCount,4,SDL_GPU_BUFFERUSAGE_INDEX);
+        r->model_ready=ok;r->model_revision=p->revision;
+    }
     SDL_EndGPUCopyPass(copy);
     if(!ok)return false;
     if(outside&&!sky(r,cmd,p))return false;

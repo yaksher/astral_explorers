@@ -1,0 +1,11 @@
+case,version,create_count,create_cpu_ns,map_count,map_cpu_ns,release_count,release_cpu_ns
+pad,before,15,570794,16,11617,15,17477
+pad,after,13,516345,14,10917,13,20629
+coast,before,15,389436,16,10293,15,13598
+coast,after,11,305022,12,8693,11,12366
+ascent,before,17,440690,18,11960,17,14922
+ascent,after,13,484524,14,147798,13,147628
+map,before,10,270653,11,9524,10,11777
+map,after,8,283810,9,8144,8,11799
+bay,before,12,335115,13,10416,12,15103
+bay,after,10,333643,11,10727,10,15261
