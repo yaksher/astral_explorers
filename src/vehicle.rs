@@ -2762,7 +2762,7 @@ mod tests {
     #[test]
     fn inline_case_seats_on_both_faces_until_the_separator_drops() {
         let c = astral_explorers::craft::Craft::decode(
-            "KSP14 0 AaBa[125:303:200:M]~01A5a[303:303:500:M]EaFa",
+            "KSP15 0 AaBa[1.25:3.03:2:M]~01A5a[3.03:3.03:5:M]EaFa",
         )
         .unwrap();
         let report = c.check();
@@ -2871,7 +2871,7 @@ mod tests {
     #[test]
     fn tank_shape_keeps_trim_normals_and_two_distinct_end_radii() {
         use astral_explorers::craft::Craft;
-        let craft = Craft::decode("KSP14 0 Ba[100:300:500:M]").unwrap();
+        let craft = Craft::decode("KSP15 0 Ba[1:3:5:M]").unwrap();
         let mut mesh = Mesh::default();
         build(&mut mesh, craft.check().instances(), false, &[], &[], None);
         let mut caps = [0_f32; 2];

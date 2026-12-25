@@ -2708,8 +2708,8 @@ mod tests {
 
     #[test]
     fn tank_shape_cut_retains_equal_volume_and_a_common_rim() {
-        for spec in ["100:300", "300:100"] {
-            let craft = Craft::decode(&format!("KSP14 0 Ba[{spec}:500:M]")).unwrap();
+        for spec in ["1:3", "3:1"] {
+            let craft = Craft::decode(&format!("KSP15 0 Ba[{spec}:5:M]")).unwrap();
             let mut volume = 0.;
             let mut rim: Option<(Vec3, f64)> = None;
             for fore in [true, false] {

@@ -3,8 +3,6 @@
 use super::*;
 use astral_explorers::craft::Instance;
 
-const STEP_CM: i32 = 25;
-
 #[derive(Clone, Copy, Default)]
 pub(super) struct Sockets {
     above: Option<i32>,
@@ -24,8 +22,8 @@ impl Sockets {
                 slot + 1
             })?;
             let width = here.touching_diameter(other, above)?;
-            let cm = (width * 100.).round() as i32;
-            TankShape::DIAMETER.contains(&cm).then_some(cm)
+            let um = TankShape::micrometres(width);
+            TankShape::DIAMETER.contains(&um).then_some(um)
         };
         Self {
             above: mate(true),
@@ -43,7 +41,10 @@ impl Sockets {
 
     pub(super) fn targets(self, field: Field) -> [Option<i32>; 2] {
         if field == CaseDiameter {
-            [self.above, self.below.filter(|cm| Some(*cm) != self.above)]
+            [
+                self.above,
+                self.below.filter(|fit| Some(*fit) != self.above),
+            ]
         } else {
             [self.target(field), None]
         }
@@ -67,19 +68,30 @@ impl Field {
         // Preserve the quadratic scale for short barrels.
         let t = if self.dimension() { t * t } else { t };
         let value = lo + (t * (hi - lo) as f32).round() as i32;
-        if free || !self.length() {
+        if !self.length() {
             return value;
         }
-        if let Some(cm) = sockets
+        // The wing editor stores centimetres. Circular parts preserve
+        // precise preset faces and use millimetres during a free drag.
+        let step = if self.dimension() { 250_000 } else { 25 };
+        let quantize = |by: i32| ((value + by / 2) / by * by).clamp(lo, hi);
+        if free {
+            return if self.dimension() {
+                quantize(1_000)
+            } else {
+                value
+            };
+        }
+        if let Some(fit) = sockets
             .targets(self)
             .into_iter()
             .flatten()
-            .min_by_key(|cm| (value - cm).abs())
-            && (value - cm).abs() <= STEP_CM / 2
+            .min_by_key(|fit| (value - fit).abs())
+            && (value - fit).abs() <= step / 2
         {
-            return cm;
+            return fit;
         }
-        ((value + STEP_CM / 2) / STEP_CM * STEP_CM).clamp(lo, hi)
+        quantize(step)
     }
 }
 
@@ -90,11 +102,11 @@ mod tests {
 
     #[test]
     fn tapers_match_only_the_touching_socket_on_each_end() {
-        let mut c = Craft::decode("KSP14 0 AaBa[125:303:200:M]Ba").unwrap();
+        let mut c = Craft::decode("KSP15 0 AaBa[1.25:3.03:2:M]Ba").unwrap();
         c.insert(Part::SIITaper, 3).unwrap();
         let fits = |c: &Craft| Sockets::at(c.check().instances(), 2);
-        assert_eq!(fits(&c).above, Some(303));
-        assert_eq!(fits(&c).below, Some(661));
+        assert_eq!(fits(&c).above, Some(3_030_000));
+        assert_eq!(fits(&c).below, Some(6_610_000));
         c.set_pose(
             3,
             Pose {
@@ -117,40 +129,70 @@ mod tests {
 
     #[test]
     fn cylindrical_case_uses_nearest_round_touch() {
-        let c =
-            Craft::decode("KSP14 0 AaBa[125:303:200:M]~01A5a[310:310:200:M]Ia[320:125:200:M]Da")
-                .unwrap();
+        let c = Craft::decode("KSP15 0 AaBa[1.25:3.03:2:M]~01A5a[3.1:3.1:2:M]Ia[3.2:1.25:2:M]Da")
+            .unwrap();
         let mut parts = c.check().instances().to_vec();
         let sockets = Sockets::at(&parts, 2);
-        assert_eq!(sockets.targets(CaseDiameter), [Some(303), Some(320)]);
+        assert_eq!(
+            sockets.targets(CaseDiameter),
+            [Some(3_030_000), Some(3_200_000)]
+        );
         for (value, expected) in [(305, 303), (312, 320), (330, 320), (340, 350)] {
             assert_eq!(
-                CaseDiameter.drag(CaseDiameter.position(value), false, sockets),
-                expected
+                CaseDiameter.drag(CaseDiameter.position(value * 10_000), false, sockets),
+                expected * 10_000
             );
         }
         assert_eq!(
-            CaseDiameter.drag(CaseDiameter.position(312), true, sockets),
-            312
+            CaseDiameter.drag(CaseDiameter.position(3_120_000), true, sockets),
+            3_120_000
         );
         // A radial-only part cannot supply a stack socket.
         parts.iter_mut().find(|p| p.index == 3).unwrap().part = Part::Jet;
         let sockets = Sockets::at(&parts, 2);
-        assert_eq!(sockets.targets(CaseDiameter), [Some(303), None]);
+        assert_eq!(sockets.targets(CaseDiameter), [Some(3_030_000), None]);
         assert_eq!(sockets.target(BottomDiameter), None);
+    }
+
+    #[test]
+    fn every_quarter_metre_and_precise_socket_survives_slider_projection() {
+        for field in [Height, TopDiameter, BottomDiameter, CaseDiameter] {
+            let (_, hi) = field.range();
+            for step in (250_000..=hi).step_by(250_000) {
+                let t = field.position(step);
+                assert_eq!(field.drag(t, false, Sockets::default()), step);
+            }
+        }
+        let craft = Craft::decode("KSP7 0 ~02B8aBa~02B7a").unwrap();
+        let sockets = Sockets::at(craft.check().instances(), 1);
+        assert_eq!(sockets.above, Some(432_308));
+        let t = TopDiameter.position(455_000);
+        assert_eq!(TopDiameter.drag(t, false, sockets), 432_308);
+        assert_eq!(TopDiameter.drag(t, true, sockets), 455_000);
+        for mm in [251, 643, 1905, 6221, 14523, 59112] {
+            let um = mm * 1_000;
+            assert_eq!(Height.drag(Height.position(um), true, sockets), um);
+        }
     }
 
     #[test]
     fn quarter_metres_only_apply_to_lengths() {
         let sockets = Sockets::default();
         for field in [CaseDiameter, Height, Span, RootChord, TipChord] {
-            assert_eq!(field.drag(field.position(189), false, sockets), 200);
-            assert_eq!(field.drag(field.position(189), true, sockets), 189);
+            let cm = if field.dimension() { 10_000 } else { 1 };
+            assert_eq!(
+                field.drag(field.position(189 * cm), false, sockets),
+                200 * cm
+            );
+            assert_eq!(
+                field.drag(field.position(189 * cm), true, sockets),
+                189 * cm
+            );
         }
         for field in [Limit, Fuel, Sweep, Gimbal] {
             assert_eq!(field.drag(field.position(36), false, sockets), 36);
         }
-        assert_eq!(CaseDiameter.drag(0., true, sockets), 20);
-        assert_eq!(Height.drag(1., false, sockets), 6500);
+        assert_eq!(CaseDiameter.drag(0., true, sockets), 200_000);
+        assert_eq!(Height.drag(1., false, sockets), 65_000_000);
     }
 }

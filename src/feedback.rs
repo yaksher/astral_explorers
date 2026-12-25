@@ -350,7 +350,7 @@ mod tests {
 
     #[test]
     fn leak_origin_follows_the_mounted_shell() {
-        let mut tank = Craft::decode("KSP14 0 Ba[307:307:150:M]").unwrap();
+        let mut tank = Craft::decode("KSP15 0 Ba[3.07:3.07:1.5:M]").unwrap();
         tank.tilt(0, [0, 0, 30]).unwrap();
         let mut f = Flight::try_new(&tank).unwrap();
         f.orbit_test();

@@ -2,8 +2,7 @@
 
 [Adapter fit](adapter-fit.craft) combines the Mercury Friendship 7 command
 capsule, a resized dry Artemis launch vehicle stage adapter, a Falcon 9
-first-stage tank and the nine-Merlin pack. The capsule's 1.905 m base rounds to
-1.91 m on the adapter's centimetre grid. The tank and engine are 3.70 m wide.
+first-stage tank and the nine-Merlin pack. The capsule and the top of the adapter meet at exactly 1.905 m. The tank and engine are 3.70 m wide.
 
 Preview it in the Metal bay from the repository root.
 

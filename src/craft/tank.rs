@@ -27,15 +27,24 @@ impl Contents {
 /// in their overall length. Config::solid selects a solid charge.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct TankShape {
-    pub top_cm: u16,
-    pub bottom_cm: u16,
-    pub height_cm: u16,
+    pub top_um: i32,
+    pub bottom_um: i32,
+    pub height_um: i32,
     pub contents: Contents,
 }
 
 impl TankShape {
-    pub const DIAMETER: RangeInclusive<i32> = 20..=1500;
-    pub const HEIGHT: RangeInclusive<i32> = 25..=6500;
+    pub const DIAMETER: RangeInclusive<i32> = 200_000..=15_000_000;
+    pub const HEIGHT: RangeInclusive<i32> = 250_000..=65_000_000;
+
+    // Preserve off-grid mating faces without float comparisons in undo or saves.
+    pub fn micrometres(m: f32) -> i32 {
+        (f64::from(m) * 1e6).round() as i32
+    }
+
+    pub fn metres(um: i32) -> f64 {
+        f64::from(um) / 1e6
+    }
 
     pub fn for_part(part: Part) -> Option<Self> {
         let spec = part.spec();
@@ -45,14 +54,14 @@ impl TankShape {
         {
             return None;
         }
-        let diameter = (spec.width * 100.).round() as u16;
+        let diameter = Self::micrometres(spec.width);
         Some(Self {
-            top_cm: match spec.profile {
-                Profile::Adapter { top_width } => (top_width * 100.).round() as u16,
+            top_um: match spec.profile {
+                Profile::Adapter { top_width } => Self::micrometres(top_width),
                 _ => diameter,
             },
-            bottom_cm: diameter,
-            height_cm: (spec.height * 100.).round() as u16,
+            bottom_um: diameter,
+            height_um: Self::micrometres(spec.height),
             contents: if spec.liquid_only {
                 Contents::Fuel
             } else {
@@ -62,21 +71,21 @@ impl TankShape {
     }
     pub fn valid(self, part: Part) -> bool {
         Self::for_part(part).is_some()
-            && Self::DIAMETER.contains(&i32::from(self.top_cm))
-            && Self::DIAMETER.contains(&i32::from(self.bottom_cm))
-            && Self::HEIGHT.contains(&i32::from(self.height_cm))
+            && Self::DIAMETER.contains(&self.top_um)
+            && Self::DIAMETER.contains(&self.bottom_um)
+            && Self::HEIGHT.contains(&self.height_um)
             && (!part.adapter() || self.contents == Contents::Mixture)
             && (!part.booster()
-                || self.top_cm == self.bottom_cm && self.contents == Contents::Mixture)
+                || self.top_um == self.bottom_um && self.contents == Contents::Mixture)
     }
     pub fn top(self) -> f32 {
-        f32::from(self.top_cm) / 100.
+        Self::metres(self.top_um) as f32
     }
     pub fn bottom(self) -> f32 {
-        f32::from(self.bottom_cm) / 100.
+        Self::metres(self.bottom_um) as f32
     }
     pub fn height(self) -> f32 {
-        f32::from(self.height_cm) / 100.
+        Self::metres(self.height_um) as f32
     }
     pub fn width(self) -> f32 {
         self.top().max(self.bottom())
@@ -84,14 +93,14 @@ impl TankShape {
     /// External volume in cubic metres. The preset loading accounts for
     /// domes, insulation, ullage and fairings.
     pub fn volume(self) -> f64 {
-        let a = f64::from(self.top_cm);
-        let b = f64::from(self.bottom_cm);
-        PI / 12e6 * f64::from(self.height_cm) * (a * a + a * b + b * b)
+        let a = Self::metres(self.top_um);
+        let b = Self::metres(self.bottom_um);
+        PI / 12. * Self::metres(self.height_um) * (a * a + a * b + b * b)
     }
     fn area(self) -> f64 {
-        let a = f64::from(self.top_cm) / 200.;
-        let b = f64::from(self.bottom_cm) / 200.;
-        let slant = (a - b).hypot(f64::from(self.height_cm) / 100.);
+        let a = Self::metres(self.top_um) / 2.;
+        let b = Self::metres(self.bottom_um) / 2.;
+        let slant = (a - b).hypot(Self::metres(self.height_um));
         PI * (a * a + b * b + (a + b) * slant)
     }
 }
@@ -170,7 +179,7 @@ impl Hardware {
             result.dry *= structure;
             result.impact *= structure;
             result.fuel *= volume;
-            result.thrust *= (f64::from(t.bottom_cm) / f64::from(stock.bottom_cm)).powi(2);
+            result.thrust *= (f64::from(t.bottom_um) / f64::from(stock.bottom_um)).powi(2);
             result.crush_depth *= t.height() / stock.height();
         }
         result
@@ -358,7 +367,8 @@ mod tests {
     #[test]
     fn reverse_adapter_keeps_collars_wall_and_separate_tank_settings() {
         let c =
-            Craft::decode("KSP14 0 AaBa[125:307:200:M]Ia[307:99:320:M]Ba[99:125:170:F]Da").unwrap();
+            Craft::decode("KSP15 0 AaBa[1.25:3.07:2:M]Ia[3.07:0.99:3.2:M]Ba[0.99:1.25:1.7:F]Da")
+                .unwrap();
         let cfg = c.config(2).unwrap();
         let s = cfg.hardware(Adapter);
         assert_eq!((s.top_width, s.bottom_width, s.width), (3.07, 0.99, 3.07));
@@ -373,17 +383,17 @@ mod tests {
         let parts = layout.instances();
         close((parts[3].depth - parts[2].depth).into(), 3.2);
         assert_eq!(c, Craft::decode(&c.encode()).unwrap());
-        assert!(Craft::decode("KSP14 0 Ia[125:250:170:F]").is_err());
-        assert!(Craft::decode("KSP14 0 Ia[125:250:24:M]").is_err());
+        assert!(Craft::decode("KSP15 0 Ia[1.25:2.5:1.7:F]").is_err());
+        assert!(Craft::decode("KSP15 0 Ia[1.25:2.5:0.24:M]").is_err());
     }
 
     #[test]
     fn tank_shape_moves_sockets_centre_and_hull_with_the_wider_end() {
         let mut c = Craft::decode("KSP7 0 AaBaDa").unwrap();
         let t = TankShape {
-            top_cm: 125,
-            bottom_cm: 250,
-            height_cm: 340,
+            top_um: 1_250_000,
+            bottom_um: 2_500_000,
+            height_um: 3_400_000,
             contents: Contents::Mixture,
         };
         set(&mut c, 1, t).unwrap();
@@ -408,8 +418,8 @@ mod tests {
             &mut c,
             1,
             TankShape {
-                top_cm: 250,
-                bottom_cm: 125,
+                top_um: 2_500_000,
+                bottom_um: 1_250_000,
                 ..t
             },
         )
@@ -426,7 +436,7 @@ mod tests {
                 &mut c,
                 1,
                 TankShape {
-                    height_cm: 150,
+                    height_um: 1_500_000,
                     ..t
                 }
             )
@@ -468,7 +478,7 @@ mod tests {
         ox.oxidizer = 50;
         c.set_config(2, ox).unwrap();
         let code = c.encode();
-        assert!(code.starts_with("KSP14 "));
+        assert!(code.starts_with("KSP15 "));
         assert_eq!(Craft::decode(&code).unwrap(), c);
         let mut f = Flight::try_new(&c).unwrap();
         let kg = Tank.spec().fuel;
@@ -482,14 +492,14 @@ mod tests {
         assert!(lf > 0.);
         close(oxygen / lf, 2.27); // The custom Pico defaults to kerosene and LOX.
         for bad in [
-            "[0:125:170:F]",
-            "[125:125:170:?]",
-            "[125:125:7000:F]",
-            "[125:125:170:F:0]",
+            "[0:1.25:1.7:F]",
+            "[1.25:1.25:1.7:?]",
+            "[1.25:1.25:70:F]",
+            "[1.25:1.25:1.7:F:0]",
         ] {
-            assert!(Craft::decode(&code.replacen("[125:125:170:F]", bad, 1)).is_err());
+            assert!(Craft::decode(&code.replacen("[1.25:1.25:1.7:F]", bad, 1)).is_err());
         }
-        assert!(Craft::decode("KSP14 0 Aa[125:125:170:F]").is_err());
+        assert!(Craft::decode("KSP15 0 Aa[1.25:1.25:1.7:F]").is_err());
     }
 
     #[test]
@@ -498,9 +508,9 @@ mod tests {
         let mut cfg = c.config(3).unwrap();
         let t = TankShape::for_part(Booster).unwrap();
         cfg.tank = Some(TankShape {
-            top_cm: t.top_cm * 2,
-            bottom_cm: t.bottom_cm * 2,
-            height_cm: t.height_cm * 2,
+            top_um: t.top_um * 2,
+            bottom_um: t.bottom_um * 2,
+            height_um: t.height_um * 2,
             ..t
         });
         cfg.limit = 70;
@@ -521,6 +531,16 @@ mod tests {
             );
         }
         assert_eq!(Craft::decode(&c.encode()).unwrap(), c);
-        assert!(set(&mut c, 3, TankShape { top_cm: 200, ..t }).is_err());
+        assert!(
+            set(
+                &mut c,
+                3,
+                TankShape {
+                    top_um: 2_000_000,
+                    ..t
+                }
+            )
+            .is_err()
+        );
     }
 }

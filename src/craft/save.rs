@@ -12,8 +12,8 @@
 //! KSP11 adds a gimbal percentage after the role in custom settings.
 //! KSP12 optionally follows the gimbal with
 //! `propellant,pressure_bar,throat,exit,length,contour`. Rebuild the curve on load.
-//! KSP14 follows an adjusted tank, dry adapter or booster turn with
-//! `[top_cm:bottom_cm:height_cm:M|F|O]`. Read dimensions before validating sockets.
+//! KSP15 follows an adjusted tank, dry adapter or booster turn with
+//! `[top_m:bottom_m:height_m:M|F|O]`. Read dimensions before validating sockets.
 use super::*;
 use std::fmt::Write;
 use std::str::FromStr;
@@ -71,7 +71,14 @@ fn write_stack(text: &mut String, stack: &[Piece]) {
                 Contents::Fuel => 'F',
                 Contents::Oxidizer => 'O',
             };
-            write!(text, "[{}:{}:{}:{c}]", t.top_cm, t.bottom_cm, t.height_cm).unwrap();
+            write!(
+                text,
+                "[{}:{}:{}:{c}]",
+                TankShape::metres(t.top_um),
+                TankShape::metres(t.bottom_um),
+                TankShape::metres(t.height_um)
+            )
+            .unwrap();
         }
     }
 }
@@ -81,10 +88,18 @@ fn read_tank(bytes: &mut &[u8], part: Part) -> Result<TankShape, &'static str> {
     let mut fields = std::str::from_utf8(&bytes[1..end])
         .map_err(|_| INVALID)?
         .split(':');
+    // Dimensions in the design file are SI metres, with up to six fractional digits.
+    let dimension = |text| {
+        let um = number::<f64>(text)? * 1e6;
+        if !um.is_finite() || (um - um.round()).abs() > 1e-7 {
+            return Err(INVALID);
+        }
+        Ok(um.round() as i32)
+    };
     let shape = TankShape {
-        top_cm: number(fields.next())?,
-        bottom_cm: number(fields.next())?,
-        height_cm: number(fields.next())?,
+        top_um: dimension(fields.next())?,
+        bottom_um: dimension(fields.next())?,
+        height_um: dimension(fields.next())?,
         contents: match fields.next() {
             Some("M") => Contents::Mixture,
             Some("F") => Contents::Fuel,
@@ -143,11 +158,11 @@ fn read_stack(field: Option<&str>, version: &str) -> Result<Vec<Piece>, &'static
         }
         bytes = rest;
         if piece.part == Part::Wing {
-            if !matches!(version, "KSP10" | "KSP11" | "KSP12" | "KSP14") || part != Part::Wing {
+            if !matches!(version, "KSP10" | "KSP11" | "KSP12" | "KSP15") || part != Part::Wing {
                 return Err(INVALID);
             }
             piece.config.wing = Some(read_wing(&mut bytes)?);
-        } else if version == "KSP14" && bytes.first() == Some(&b'[') {
+        } else if version == "KSP15" && bytes.first() == Some(&b'[') {
             piece.config.tank = Some(read_tank(&mut bytes, part)?);
         }
         stack.push(piece);
@@ -202,7 +217,7 @@ impl Craft {
 
     pub(super) fn encode_attached(&self) -> String {
         let version = if self.has_setting(|c| c.tank.is_some()) {
-            "KSP14"
+            "KSP15"
         } else if self.has_setting(|c| c.engine.is_some()) {
             "KSP12"
         } else if self.has_setting(|c| c.gimbal_limit != 100) {
@@ -275,7 +290,7 @@ impl Craft {
                     }
                 )
                 .unwrap();
-                if matches!(version, "KSP11" | "KSP12" | "KSP14") {
+                if matches!(version, "KSP11" | "KSP12" | "KSP15") {
                     write!(text, ",{}", c.gimbal_limit).unwrap();
                 }
                 if let Some(e) = c.engine {
@@ -342,7 +357,7 @@ impl Craft {
                 let (base, list) = data.split_once('@').ok_or(INVALID)?;
                 (base, Some(list))
             }
-            "KSP10" | "KSP11" | "KSP12" | "KSP14" => data
+            "KSP10" | "KSP11" | "KSP12" | "KSP15" => data
                 .split_once('@')
                 .map_or((data, None), |(base, list)| (base, Some(list))),
             _ => return Err("Unknown design version"),
@@ -387,13 +402,13 @@ impl Craft {
                             Some("B") => EngineRole::Shared,
                             _ => return Err(INVALID),
                         },
-                        gimbal_limit: if matches!(version, "KSP11" | "KSP12" | "KSP14") {
+                        gimbal_limit: if matches!(version, "KSP11" | "KSP12" | "KSP15") {
                             number(fields.next())?
                         } else {
                             100
                         },
                         tank: craft.config(i).ok_or(INVALID)?.tank,
-                        engine: if matches!(version, "KSP12" | "KSP14") {
+                        engine: if matches!(version, "KSP12" | "KSP15") {
                             read_engine(&mut fields)?
                         } else {
                             None

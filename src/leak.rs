@@ -215,9 +215,9 @@ mod tests {
     #[test]
     fn fitted_leak_scales_with_capacity_after_identical_damage() {
         for design in [
-            "KSP14 0 Ba[250:250:340:M]",
-            "KSP14 0 Ba[65:110:90:F]",
-            "KSP14 0 Ba[122:57:230:O]",
+            "KSP15 0 Ba[2.5:2.5:3.4:M]",
+            "KSP15 0 Ba[0.65:1.1:0.9:F]",
+            "KSP15 0 Ba[1.22:0.57:2.3:O]",
         ] {
             let mut f = Flight::try_new(&Craft::decode(design).unwrap()).unwrap();
             f.orbit_test();

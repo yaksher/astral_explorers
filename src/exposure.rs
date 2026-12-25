@@ -356,7 +356,7 @@ mod tests {
 
     #[test]
     fn sealed_tapers_keep_the_projected_skirt_in_both_directions() {
-        let c = Craft::decode("KSP14 0 BaIa[125:250:150:M]Ia[250:125:150:M]Ba").unwrap();
+        let c = Craft::decode("KSP15 0 BaIa[1.25:2.5:1.5:M]Ia[2.5:1.25:1.5:M]Ba").unwrap();
         let a = Airframe::new(&c.check());
         let sites = &a.stacks[0].sites;
         let annulus = PI * (1.25_f64.powi(2) - 0.625_f64.powi(2));

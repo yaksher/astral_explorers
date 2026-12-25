@@ -708,8 +708,8 @@ mod tests {
 
     #[test]
     fn gradual_burn_uses_the_placed_tank_size() {
-        for shape in ["250:250:350", "128:45:180"] {
-            let c = Craft::decode(&format!("KSP14 0 Ba[{shape}:M]")).unwrap();
+        for shape in ["2.5:2.5:3.5", "1.28:0.45:1.8"] {
+            let c = Craft::decode(&format!("KSP15 0 Ba[{shape}:M]")).unwrap();
             let mut f = Flight::try_new(&c).unwrap();
             f.orbit_test();
             let before = f.propellants(0).unwrap();

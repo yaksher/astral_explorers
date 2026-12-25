@@ -1348,9 +1348,9 @@ mod tests {
         for part in [Part::PSOM, Part::P120C] {
             let mut c = stack(&[Capsule, Tank, part, Split, Core]);
             let mut shape = TankShape::for_part(part).unwrap();
-            shape.height_cm /= 2;
-            shape.top_cm = 125;
-            shape.bottom_cm = 125;
+            shape.height_um /= 2;
+            shape.top_um = 1_250_000;
+            shape.bottom_um = 1_250_000;
             let mut cfg = c.config(2).unwrap();
             cfg.tank = Some(shape);
             c.set_config(2, cfg).unwrap();
@@ -1379,7 +1379,7 @@ mod tests {
                 c.attach(part, 1, 90, 0, 1).unwrap();
                 if length > 1 {
                     let mut t = TankShape::for_part(part).unwrap();
-                    t.height_cm *= length;
+                    t.height_um *= length;
                     c.set_config(
                         2,
                         Config {

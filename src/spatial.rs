@@ -1401,7 +1401,7 @@ mod tests {
         assert!(assembly_art_eligible(instance));
         assert!(!assembly_art_eligible(template));
         let mut resized = TankShape::for_part(instance.part).unwrap();
-        resized.height_cm += 1;
+        resized.height_um += 10_000;
         assert!(assembly_art_eligible(Instance {
             tank: Some(resized),
             ..instance
@@ -1464,9 +1464,9 @@ mod tests {
         let mut model = Model::default();
         for (top, bottom) in [(391, 128), (128, 391), (205, 205)] {
             let mut shape = TankShape::for_part(template.part).unwrap();
-            shape.top_cm = top;
-            shape.bottom_cm = bottom;
-            shape.height_cm = 360;
+            shape.top_um = top * 10_000;
+            shape.bottom_um = bottom * 10_000;
+            shape.height_um = 3_600_000;
             let instance = Instance {
                 depth: 0.,
                 tank: Some(shape),

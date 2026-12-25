@@ -119,9 +119,9 @@ impl Field {
     }
     fn value(self, c: Config, part: Part) -> i32 {
         match self {
-            TopDiameter | CaseDiameter => c.tank_shape(part).unwrap().top_cm.into(),
-            BottomDiameter => c.tank_shape(part).unwrap().bottom_cm.into(),
-            Height => c.tank_shape(part).unwrap().height_cm.into(),
+            TopDiameter | CaseDiameter => c.tank_shape(part).unwrap().top_um,
+            BottomDiameter => c.tank_shape(part).unwrap().bottom_um,
+            Height => c.tank_shape(part).unwrap().height_um,
             Fuel => c.fuel.into(),
             Oxidizer => c.oxidizer.into(),
             Priority => c.priority.into(),
@@ -153,13 +153,13 @@ impl Field {
             TopDiameter | BottomDiameter | CaseDiameter | Height => {
                 let mut t = c.tank_shape(part).unwrap();
                 match self {
-                    TopDiameter => t.top_cm = value as u16,
-                    BottomDiameter => t.bottom_cm = value as u16,
+                    TopDiameter => t.top_um = value,
+                    BottomDiameter => t.bottom_um = value,
                     CaseDiameter => {
-                        t.top_cm = value as u16;
-                        t.bottom_cm = value as u16;
+                        t.top_um = value;
+                        t.bottom_um = value;
                     }
-                    Height => t.height_cm = value as u16,
+                    Height => t.height_um = value,
                     _ => unreachable!(),
                 }
                 c.tank = (Some(t) != TankShape::for_part(part)).then_some(t);
@@ -395,16 +395,16 @@ impl Editor {
             let index = craft.attach(Part::PSOM, 1, 90, 0, 2)?;
             let mut config = craft.config(index).unwrap();
             config.tank = Some(TankShape {
-                top_cm: 60,
-                bottom_cm: 60,
-                height_cm: 600,
+                top_um: 600_000,
+                bottom_um: 600_000,
+                height_um: 6_000_000,
                 contents: Contents::Mixture,
             });
             craft.set_config(index, config)?;
             (craft, index, "Scaled PSOM-XL")
         } else {
             let craft =
-                Craft::decode("KSP14 0 AaBa[125:250:300:M]FaHa 2,90,32,2,0,0,Ga[115:115:530:M]")?;
+                Craft::decode("KSP15 0 AaBa[1.25:2.5:3:M]FaHa 2,90,32,2,0,0,Ga[1.15:1.15:5.3:M]")?;
             (craft, 1, "Tapered stage")
         };
         self.replace(craft);
@@ -551,8 +551,8 @@ impl Editor {
             if g.i.pressed && !window.dragging() {
                 for up in [false, true] {
                     if g.clicked(step_key(bar, up)) {
-                        let step = if g.i.press_control && field.dimension() {
-                            10
+                        let step = if field.dimension() {
+                            if g.i.press_control { 100_000 } else { 10_000 }
                         } else {
                             1
                         };
@@ -844,10 +844,10 @@ impl Field {
             thrust
         };
         let (name, color, amount) = match self {
-            TopDiameter => ("Top diameter", MINT, f64::from(value) / 100.),
-            BottomDiameter => ("Bottom diameter", MINT, f64::from(value) / 100.),
-            CaseDiameter => ("Case diameter", MINT, f64::from(value) / 100.),
-            Height => ("Height", MINT, f64::from(value) / 100.),
+            TopDiameter => ("Top diameter", MINT, TankShape::metres(value)),
+            BottomDiameter => ("Bottom diameter", MINT, TankShape::metres(value)),
+            CaseDiameter => ("Case diameter", MINT, TankShape::metres(value)),
+            Height => ("Height", MINT, TankShape::metres(value)),
             Fuel if c.solid => ("Solid fuel", AMBER, solid),
             Fuel => ("Liquid fuel", MINT, liquid),
             Oxidizer => ("Oxidizer", BLUE, oxidizer),
@@ -867,12 +867,20 @@ impl Field {
         let right = bar.right() + 39.;
         g.txt(bar.x - 38., y, 13., WHITE, BOLD, name);
         if self.length() {
-            if let Some(cm) = targets
+            // The two right-hand columns have room for millimetres.
+            let precision = |um: i32| {
+                if self.dimension() && um % 10_000 != 0 {
+                    3
+                } else {
+                    2
+                }
+            };
+            if let Some(fit) = targets
                 .into_iter()
                 .flatten()
-                .min_by_key(|cm| (value - cm).abs())
+                .min_by_key(|fit| (value - fit).abs())
             {
-                if cm == value {
+                if fit == value {
                     g.right(right - 73., y, 12., MINT, BOLD, "Matched");
                 } else {
                     g.right(
@@ -881,11 +889,18 @@ impl Field {
                         12.,
                         STEEL,
                         NORMAL,
-                        format_args!("Fit {:.2} m", f64::from(cm) / 100.),
+                        format_args!("Fit {:.*} m", precision(fit), TankShape::metres(fit)),
                     );
                 }
             }
-            g.right(right, y, 13., color, MONO, format_args!("{amount:.2} m"));
+            g.right(
+                right,
+                y,
+                13.,
+                color,
+                MONO,
+                format_args!("{:.*} m", precision(value), amount),
+            );
         } else if matches!(self, Sweep) {
             let direction = if value < 0 { "Forward" } else { "Aft" };
             if value != 0 {
@@ -918,8 +933,8 @@ impl Field {
             g.right(right, y, 13., color, MONO, format_args!("{value}%"));
         }
         slider(g, bar, self.position(value), color, live);
-        for cm in targets.into_iter().flatten() {
-            let x = bar.x + bar.w * self.position(cm);
+        for fit in targets.into_iter().flatten() {
+            let x = bar.x + bar.w * self.position(fit);
             g.line((x, bar.cy() - 13.), (x, bar.cy() - 8.), 2., AMBER);
             g.line((x, bar.cy() + 8.), (x, bar.cy() + 13.), 2., AMBER);
         }
@@ -1124,7 +1139,7 @@ mod tests {
             let bar = track(panel, Tank, 4);
             let drag = |e: &mut Editor, cm, pressed, shift, released: bool| {
                 let mut input = Input {
-                    mx: bar.x + bar.w * BottomDiameter.position(cm),
+                    mx: bar.x + bar.w * BottomDiameter.position(cm * 10_000),
                     my: bar.cy(),
                     pressed,
                     down: !released,
@@ -1134,8 +1149,8 @@ mod tests {
                 input.keys[crate::platform::SHIFT] = u8::from(shift);
                 let frame = draw(e, input);
                 let t = e.craft.config(1).unwrap().tank_shape(Tank).unwrap();
-                assert_eq!(t.top_cm, 125);
-                (t.bottom_cm, frame)
+                assert_eq!(t.top_um, 1_250_000);
+                (t.bottom_um / 10_000, frame)
             };
             assert_eq!(drag(&mut e, 312, true, false, false).0, 300);
             let (cm, frame) = drag(&mut e, 377, false, false, false);
@@ -1153,8 +1168,44 @@ mod tests {
     }
 
     #[test]
+    fn measured_crew_socket_survives_resize_undo_reload_and_launch() {
+        let design = include_str!("../../examples/adapter-fit.craft");
+        let original = Craft::decode(design).unwrap();
+        assert_eq!(original.encode(), design.trim());
+        for hangar in [false, true] {
+            let mut e = Editor::with_design(original.clone(), "Fit", hangar);
+            let panel = open(&mut e, 1);
+            let bar = track(panel, original.part(1).unwrap(), 0);
+            click(&mut e, step_key(bar, true));
+            assert_eq!(e.craft.config(1).unwrap().tank.unwrap().top_um, 1_915_000);
+            let frame = draw(&mut e, test_input());
+            assert!(frame.texts.iter().any(|t| t.text == "Fit 1.905 m"));
+            let at = bar.x + bar.w * TopDiameter.position(1_890_000);
+            click(&mut e, rect(at - 1., bar.y, 2., bar.h));
+            let frame = draw(&mut e, test_input());
+            assert!(frame.texts.iter().any(|t| t.text == "1.905 m"));
+            assert_eq!(
+                frame.texts.iter().filter(|t| t.text == "Matched").count(),
+                2
+            );
+            assert_eq!(e.craft, original);
+            hit(&mut e, b'Z');
+            assert_eq!(e.craft.config(1).unwrap().tank.unwrap().top_um, 1_915_000);
+            hit(&mut e, b'Z');
+            assert_eq!(e.craft, original);
+            let loaded = Craft::decode(&e.craft.encode()).unwrap();
+            let mut flight = astral_explorers::flight::Flight::try_new(&loaded).unwrap();
+            flight.launch();
+            flight.step(0.1);
+            let p = &flight.display_group().instances;
+            assert_eq!(p[1].hardware().top_width, p[0].hardware().bottom_width);
+            assert_eq!(p[1].hardware().bottom_width, p[2].hardware().top_width);
+        }
+    }
+
+    #[test]
     fn adapter_between_dissimilar_faces_snaps_in_both_directions() {
-        let c = Craft::decode("KSP14 0 AaBa[125:303:200:M]IaBa[99:125:170:M]Da").unwrap();
+        let c = Craft::decode("KSP15 0 AaBa[1.25:3.03:2:M]IaBa[0.99:1.25:1.7:M]Da").unwrap();
         let original = c.clone();
         let mut e = Editor::with_design(c, "Fit", false);
         let panel = open(&mut e, 2);
@@ -1166,19 +1217,27 @@ mod tests {
             let bar = track(panel, Part::Adapter, i);
             click(
                 &mut e,
-                rect(bar.x + bar.w * field.position(value) - 1., bar.y, 2., bar.h),
+                rect(
+                    bar.x + bar.w * field.position(value * 10_000) - 1.,
+                    bar.y,
+                    2.,
+                    bar.h,
+                ),
             );
         }
         let t = e.craft.config(2).unwrap().tank.unwrap();
-        assert_eq!((t.top_cm, t.bottom_cm, t.height_cm), (303, 99, 150));
+        assert_eq!(
+            (t.top_um, t.bottom_um, t.height_um),
+            (3_030_000, 990_000, 1_500_000)
+        );
         assert_eq!(e.report.instances()[2].hardware().fuel, 0.);
         assert_eq!(
             Sockets::at(e.report.instances(), 1).target(BottomDiameter),
-            Some(303)
+            Some(3_030_000)
         );
         assert_eq!(
             Sockets::at(e.report.instances(), 3).target(TopDiameter),
-            Some(99)
+            Some(990_000)
         );
         click(&mut e, reset(panel));
         assert_eq!(e.craft, original);
@@ -1187,20 +1246,19 @@ mod tests {
     #[test]
     fn inline_solid_case_snaps_to_either_face_in_both_rooms() {
         for hangar in [false, true] {
-            let craft = Craft::decode(
-                "KSP14 0 AaBa[125:303:200:M]~01A5a[340:340:500:M]Ia[320:125:200:M]Da",
-            )
-            .unwrap();
+            let craft =
+                Craft::decode("KSP15 0 AaBa[1.25:3.03:2:M]~01A5a[3.4:3.4:5:M]Ia[3.2:1.25:2:M]Da")
+                    .unwrap();
             let mut e = Editor::with_design(craft.clone(), "Solid fit", hangar);
             let panel = open(&mut e, 2);
             let bar = track(panel, Part::PSOM, 2);
             assert_eq!(
                 Sockets::at(e.report.instances(), 2).targets(CaseDiameter),
-                [Some(303), Some(320)]
+                [Some(3_030_000), Some(3_200_000)]
             );
             let drag = |e: &mut Editor, cm, pressed, shift, released: bool| {
                 let mut input = Input {
-                    mx: bar.x + bar.w * CaseDiameter.position(cm),
+                    mx: bar.x + bar.w * CaseDiameter.position(cm * 10_000),
                     my: bar.cy(),
                     pressed,
                     down: !released,
@@ -1210,8 +1268,8 @@ mod tests {
                 input.keys[crate::platform::SHIFT] = u8::from(shift);
                 let frame = draw(e, input);
                 let t = e.craft.config(2).unwrap().tank_shape(Part::PSOM).unwrap();
-                assert_eq!(t.top_cm, t.bottom_cm);
-                (t.top_cm, frame)
+                assert_eq!(t.top_um, t.bottom_um);
+                (t.top_um / 10_000, frame)
             };
             let (cm, frame) = drag(&mut e, 305, true, false, false);
             assert_eq!(cm, 303);
@@ -1235,8 +1293,8 @@ mod tests {
         click(&mut e, step_key(track(panel, Tank, 5), true));
         let shape = e.craft.config(1).unwrap().tank.unwrap();
         assert_eq!(
-            (shape.top_cm, shape.bottom_cm, shape.height_cm),
-            (124, 126, 171)
+            (shape.top_um, shape.bottom_um, shape.height_um),
+            (1_240_000, 1_260_000, 1_710_000)
         );
         assert_eq!(e.undo.len(), 3);
         click(&mut e, contents_key(panel, 1));
