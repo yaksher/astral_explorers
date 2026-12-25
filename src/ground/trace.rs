@@ -119,6 +119,53 @@ impl Envelope {
         } else if (b.gap == 0. && e <= a.gap) || dt <= TIME_EPS {
             return Ok(Reach::Touch(b.t));
         }
+        // A long rotation can make the first secant unsafe. After a
+        // few subdivisions the curvature error may be small compared
+        // with one of 64 equal slices. Use a secant to *choose* that
+        // slice. Reconstruct the same six midpoints as ordinary search
+        // so the final time bracket retains its original rounding.
+        const LEVELS: u32 = 6;
+        const BINS: f64 = (1 << LEVELS) as f64;
+        if self.rate == 0.
+            && b.gap < -RESOLUTION
+            && a.gap > RESOLUTION
+            && *budget >= LEVELS
+            && dt > TIME_EPS * BINS
+            && (0.25 * e + RESOLUTION) * BINS < 0.5 * (a.gap - b.gap)
+        {
+            let guess = a.t + dt * (a.gap / (a.gap - b.gap));
+            let (mut left, mut right) = (a, b);
+            for _ in 0..LEVELS {
+                let mid = left.t + 0.5 * (right.t - left.t);
+                if mid <= guess {
+                    left.t = mid;
+                } else {
+                    right.t = mid;
+                }
+            }
+            // A different lowest point can spoil the estimate. Require
+            // an actual crossing and a strictly positive lower chord
+            // on the entire skipped prefix, even if that point changes.
+            let mut local = self;
+            if right.t != b.t {
+                *budget -= 1;
+                right.gap = gap(right.t, dt, &mut local)?;
+            }
+            if right.gap < -RESOLUTION {
+                if left.t != a.t {
+                    *budget -= 1;
+                    left.gap = gap(left.t, dt, &mut local)?;
+                }
+                let prefix = 0.5 * (left.t - a.t).powi(2) * self.curvature;
+                if left.gap > RESOLUTION
+                    && prefix < a.gap
+                    && 0. < right.t - left.t
+                    && right.t - left.t < dt
+                {
+                    return self.visit(left, right, first, budget, gap);
+                }
+            }
+        }
         let mid = a.t + 0.5 * dt;
         if mid == a.t || mid == b.t {
             // Adjacent representable epochs. Pick the closest witness.
@@ -153,27 +200,34 @@ mod tests {
 
     #[test]
     fn t07_steep_approach_keeps_the_first_site() {
-        let bounds = Envelope {
-            rate: 0.,
-            curvature: 260.,
-        };
-        // Gaps in metres. The first site reaches the pad at 0.82 ms.
-        // A second site can finish lower or touch even earlier.
-        for (crossing, expected) in [(0.01_f64, 0.00082_f64), (0.001, 0.00082), (0.0006, 0.0006)] {
-            let gap = |t: f64| ((0.00082 - t) * (21. - 90. * t)).min((crossing - t) * 36.);
-            let mut probes = 0;
-            let hit = bounds
-                .search((0., gap(0.)), (0.004, gap(0.004)), |t, _, _| {
-                    probes += 1;
-                    Ok::<_, ()>(gap(t))
-                })
-                .unwrap();
-            assert!(
-                matches!(hit, Reach::Touch(t) if (t - expected).abs() < 1e-12),
-                "{hit:?}"
-            );
-            if crossing == 0.01 {
-                assert!(probes <= 8, "{probes} probes");
+        // The larger curvature bound rules out an initial secant
+        // step. Subdivision soon isolates a much shorter bracket.
+        for curvature in [260., 19_600.] {
+            let bounds = Envelope {
+                rate: 0.,
+                curvature,
+            };
+            // Gaps in metres. The first site reaches the pad at 0.82 ms.
+            // A second site can finish lower or touch even earlier.
+            for (crossing, expected) in
+                [(0.01_f64, 0.00082_f64), (0.001, 0.00082), (0.0006, 0.0006)]
+            {
+                let gap = |t: f64| ((0.00082 - t) * (21. - 90. * t)).min((crossing - t) * 36.);
+                let mut probes = 0;
+                let hit = bounds
+                    .search((0., gap(0.)), (0.004, gap(0.004)), |t, _, _| {
+                        probes += 1;
+                        Ok::<_, ()>(gap(t))
+                    })
+                    .unwrap();
+                assert!(
+                    matches!(hit, Reach::Touch(t) if (t - expected).abs() < 1e-12),
+                    "{hit:?}"
+                );
+                if crossing == 0.01 {
+                    let cap = if curvature == 260. { 8 } else { 30 };
+                    assert!(probes <= cap, "{probes} probes");
+                }
             }
         }
     }
