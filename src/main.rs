@@ -402,6 +402,12 @@ fn main() -> Result<(), &'static str> {
                         let name = args.next().ok_or("--category requires a part category")?;
                         game.editor.capture_category(&name)?;
                     }
+                    "--examples" => {
+                        if args.len() != 0 {
+                            return Err("--examples takes no arguments");
+                        }
+                        game.editor.browse_examples();
+                    }
                     "--jets" => game.editor.load_jets(),
                     "--orbits" => game.editor.open_orbits(),
                     "--legs" | "--blocked-legs" => {
@@ -458,7 +464,7 @@ fn main() -> Result<(), &'static str> {
                     }
                     _ => {
                         return Err(
-                            "Expected --craft, --category, --find, --hover-preview, --orbits, --welds, --struts, --loads, --wind, --engine, --tank, --booster, --jets, --legs, --blocked-legs, --dock, --station or --rendezvous",
+                            "Expected --craft, --category, --examples, --find, --hover-preview, --orbits, --welds, --struts, --loads, --wind, --engine, --tank, --booster, --jets, --legs, --blocked-legs, --dock, --station or --rendezvous",
                         );
                     }
                 }
@@ -1053,7 +1059,7 @@ fn main() -> Result<(), &'static str> {
         }
         _ => {
             eprintln!(
-                "Usage: astral-explorers [--mission | --replay-frame FRAME.kfr PATH | --capture PATH [center|center-fleet|tracking|bay|hangar [--craft DESIGN.craft|--category NAME|--find TEXT|--hover-preview X Y SECONDS|--orbits|--welds|--struts|--loads|--wind|--engine|--tank|--booster|--jets|--dock|--station]|recording FILE [--tick N] [--map] [--save-flight DIR]|saved-flight DIR|timeline FILE TICK TRACE.csv [--map]|pad [--craft DESIGN.craft]|runway [--craft DESIGN.craft]|boarding|eva|flight|entry [--craft DESIGN.craft]|chute [--craft DESIGN.craft]|transonic|range [--air] [--charge]|arm|meteors|asteroids|crash|crumple|broadside|tear|nose|scrape|splash|orbit BODY [--craft DESIGN.craft]|jets|slide|program FILE|rendezvous [--impact|--formation|--dock|--station]|map [--rendezvous [--impact|--formation|--dock|--station]]] [SECONDS] [MAP_AZIMUTH TILT ZOOM [X Y [--right-click]] | --camera MODE ZOOM] [--right-click X Y] [--menu] [--ground] [--loads] [--aero] [--node MET PROGRADE NORMAL RADIAL]... [--focus-node | --focus-body BODY|system]]"
+                "Usage: astral-explorers [--mission | --replay-frame FRAME.kfr PATH | --capture PATH [center|center-fleet|tracking|bay|hangar [--craft DESIGN.craft|--category NAME|--examples|--find TEXT|--hover-preview X Y SECONDS|--orbits|--welds|--struts|--loads|--wind|--engine|--tank|--booster|--jets|--dock|--station]|recording FILE [--tick N] [--map] [--save-flight DIR]|saved-flight DIR|timeline FILE TICK TRACE.csv [--map]|pad [--craft DESIGN.craft]|runway [--craft DESIGN.craft]|boarding|eva|flight|entry [--craft DESIGN.craft]|chute [--craft DESIGN.craft]|transonic|range [--air] [--charge]|arm|meteors|asteroids|crash|crumple|broadside|tear|nose|scrape|splash|orbit BODY [--craft DESIGN.craft]|jets|slide|program FILE|rendezvous [--impact|--formation|--dock|--station]|map [--rendezvous [--impact|--formation|--dock|--station]]] [SECONDS] [MAP_AZIMUTH TILT ZOOM [X Y [--right-click]] | --camera MODE ZOOM] [--right-click X Y] [--menu] [--ground] [--loads] [--aero] [--node MET PROGRADE NORMAL RADIAL]... [--focus-node | --focus-body BODY|system]]"
             );
             std::process::exit(2)
         }

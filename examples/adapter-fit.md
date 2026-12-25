@@ -10,15 +10,8 @@ Preview it in the Metal bay from the repository root.
 cargo run --locked -- --capture target/adapter-fit.png bay --craft examples/adapter-fit.craft
 ```
 
-To edit and fly it, copy the craft into the game's design folder, then use
-**VAB → Load** and select **Adapter fit**. On macOS the folder is
-`~/Library/Application Support/Astral Explorers`. Other platforms use the
-save locations listed in the [README](../README.md).
-
-```sh
-mkdir -p "$HOME/Library/Application Support/Astral Explorers"
-cp -i examples/adapter-fit.craft "$HOME/Library/Application Support/Astral Explorers/Adapter fit.craft"
-```
+In the VAB, choose **Load → Examples**, select **Adapter Fit** and press
+**Enter**. **Tab** switches to Saved. Saving creates a local copy.
 
 Right-click the LVSA between the capsule and tank. The top and bottom
 diameter rows should both say **Matched**. Amber ticks mark the neighboring

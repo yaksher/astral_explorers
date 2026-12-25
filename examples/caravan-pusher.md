@@ -1,7 +1,8 @@
 # Caravan pusher
 
-Copy the [Caravan pusher](caravan-pusher.craft) into your designs folder, then
-open **Load** in the **Plane Hangar**. This experimental PT6A pusher uses a
+In the **Plane Hangar**, choose **Load → Examples**, select
+**Caravan Pusher** and press **Enter**. **Tab** switches to Saved. Saving
+creates a local copy of the [craft](caravan-pusher.craft). This experimental PT6A pusher uses a
 0.9 m aft socket and carries 2% liquid fuel in the forward tank section.
 
 Choose **Runway** or press **Enter**, then press **Z** for full throttle.

@@ -3,6 +3,9 @@
 use super::*;
 use crate::platform::{DOUBLE_CLICK, DOWN, LEFT, RIGHT, SHIFT, UP, measure};
 use files::SaveError;
+#[path = "builtins.rs"]
+mod builtins;
+use builtins::EXAMPLES;
 
 #[derive(Clone)]
 pub(super) struct Title {
@@ -28,7 +31,7 @@ impl Title {
 
 pub(super) enum Dialog {
     Edit(Field),
-    Browse(List),
+    Browse(Box<Browser>),
     Replace(String),
 }
 
@@ -36,7 +39,7 @@ enum Purpose {
     FindParts,
     Title,
     SaveAs,
-    Rename(List),
+    Rename(Box<Browser>),
 }
 
 pub(super) struct Field {
@@ -47,7 +50,15 @@ pub(super) struct Field {
     error: Option<&'static str>,
 }
 
-pub(super) struct List {
+// The two views can contain the same name. Keep independent selection,
+// type-ahead and scroll state, and never pass a built-in to a file operation.
+pub(super) struct Browser {
+    saved: List,
+    examples: List,
+    show_examples: bool,
+}
+
+struct List {
     names: Vec<String>,
     prefix: String,
     scroll: catalogue::Scroll,
@@ -83,24 +94,25 @@ impl Editor {
     }
 
     pub(super) fn browse(&mut self) {
-        match self.library.names() {
-            Ok(names) => {
-                let selected = names
-                    .iter()
-                    .position(|n| *n == self.title.text)
-                    .unwrap_or(0);
-                let mut scroll = catalogue::Scroll::default();
-                scroll.show_row(selected, ROWS);
-                self.dialog = Some(Dialog::Browse(List {
-                    names,
-                    prefix: String::new(),
-                    scroll,
-                    selected,
-                    error: None,
-                }));
-            }
-            Err(reason) => self.notify(reason),
-        }
+        self.open_library(false);
+    }
+
+    pub(crate) fn browse_examples(&mut self) {
+        self.open_library(true);
+    }
+
+    fn open_library(&mut self, show_examples: bool) {
+        let preferred = &self.title.text;
+        let saved = List::new(self.library.names(), preferred);
+        let examples = List::new(
+            Ok(EXAMPLES.iter().map(|e| e.name.to_owned()).collect()),
+            preferred,
+        );
+        self.dialog = Some(Dialog::Browse(Box::new(Browser {
+            saved,
+            examples,
+            show_examples,
+        })));
     }
 
     pub(super) fn persist(&mut self) {
@@ -136,10 +148,10 @@ impl Editor {
         }
         self.rendezvous.target_title.renamed(old, name);
         self.browse();
-        if let Some(Dialog::Browse(list)) = &mut self.dialog
-            && let Some(i) = list.names.iter().position(|n| n == name)
+        if let Some(Dialog::Browse(browser)) = &mut self.dialog
+            && let Some(i) = browser.saved.names.iter().position(|n| n == name)
         {
-            list.select(i);
+            browser.saved.select(i);
         }
         Ok(())
     }
@@ -246,7 +258,8 @@ impl Editor {
                             }
                         }
                         Purpose::SaveAs => self.write_design(name, false),
-                        Purpose::Rename(list) => {
+                        Purpose::Rename(browser) => {
+                            let list = &browser.saved;
                             if let Err(reason) = self.rename_file(&list.names[list.selected], name)
                             {
                                 f.error = Some(reason);
@@ -277,9 +290,25 @@ impl Editor {
                     self.dialog = Some(Dialog::Replace(name));
                 }
             }
-            Dialog::Browse(mut list) => {
+            Dialog::Browse(mut browser) => {
                 let r = window(g, "Load craft", 506.);
-                let double_click = list.draw(g, r);
+                let tab = |x| rect(r.x + x, r.y + 10., 100., 34.);
+                if g.hit(b'\t') {
+                    browser.show_examples = !browser.show_examples;
+                }
+                if key(g, tab(193.), "Saved", !browser.show_examples) {
+                    browser.show_examples = false;
+                }
+                if key(g, tab(297.), "Examples", browser.show_examples) {
+                    browser.show_examples = true;
+                }
+                let examples = browser.show_examples;
+                let list = if examples {
+                    &mut browser.examples
+                } else {
+                    &mut browser.saved
+                };
+                let double_click = list.draw(g, r, examples);
                 if key(g, button(r, 2), "Cancel", false) {
                     return;
                 }
@@ -288,27 +317,37 @@ impl Editor {
                     .get(list.selected)
                     .filter(|name| list.matches(name))
                 {
-                    if key(g, button(r, 1), "Rename", false) {
+                    if !examples && key(g, button(r, 1), "Rename", false) {
                         let name = name.clone();
-                        self.dialog = Some(Dialog::Edit(Field::new(Purpose::Rename(list), &name)));
+                        self.dialog =
+                            Some(Dialog::Edit(Field::new(Purpose::Rename(browser), &name)));
                         return;
                     }
                     if key(g, button(r, 0), "Load", true) || g.hit(13) || double_click {
-                        match self.library.load(name) {
+                        let result = if examples {
+                            Craft::decode(EXAMPLES[list.selected].design)
+                        } else {
+                            self.library.load(name)
+                        };
+                        match result {
                             Ok(craft) => {
                                 self.replace(craft);
                                 self.title = Title {
                                     text: name.clone(),
-                                    saved: true,
+                                    saved: !examples,
                                 };
-                                self.notify("Design loaded");
+                                self.notify(if examples {
+                                    "Example loaded"
+                                } else {
+                                    "Design loaded"
+                                });
                                 return;
                             }
                             Err(reason) => list.error = Some(reason),
                         }
                     }
                 }
-                self.dialog = Some(Dialog::Browse(list));
+                self.dialog = Some(Dialog::Browse(browser));
             }
         }
     }
@@ -435,6 +474,23 @@ impl Field {
 }
 
 impl List {
+    fn new(names: Result<Vec<String>, &'static str>, preferred: &str) -> Self {
+        let (names, error) = match names {
+            Ok(names) => (names, None),
+            Err(reason) => (Vec::new(), Some(reason)),
+        };
+        let selected = names.iter().position(|n| n == preferred).unwrap_or(0);
+        let mut scroll = catalogue::Scroll::default();
+        scroll.show_row(selected, ROWS);
+        Self {
+            names,
+            prefix: String::new(),
+            scroll,
+            selected,
+            error,
+        }
+    }
+
     fn matches(&self, name: &str) -> bool {
         name.get(..self.prefix.len())
             .is_some_and(|start| start.eq_ignore_ascii_case(&self.prefix))
@@ -471,18 +527,25 @@ impl List {
         self.error = None;
     }
 
-    fn draw(&mut self, g: &mut Canvas, r: Rect) -> bool {
+    fn draw(&mut self, g: &mut Canvas, r: Rect, examples: bool) -> bool {
         let list = rect(r.x + 20., r.y + 68., r.w - 40., 42. * ROWS as f32);
         well(g, list);
         if self.names.is_empty() {
-            g.center(r.cx(), list.cy() - 24., 16., WHITE, BOLD, "No saved craft");
+            g.center(
+                r.cx(),
+                list.cy() - 24.,
+                16.,
+                if self.error.is_some() { AMBER } else { WHITE },
+                BOLD,
+                self.error.unwrap_or("No saved craft"),
+            );
             g.center(
                 r.cx(),
                 list.cy() + 5.,
                 13.,
                 STEEL,
                 NORMAL,
-                "Use Save or Save As in the assembly bay.",
+                "Press Tab for example vehicles you can edit and fly.",
             );
             return false;
         }
@@ -530,6 +593,16 @@ impl List {
             let color = if selected { MINT } else { WHITE };
             toolbar_icon(g, 0, slot.x + 19., slot.cy(), color);
             g.txt(slot.x + 40., slot.y + 9., 15., color, MONO, &self.names[i]);
+            if examples {
+                g.right(
+                    slot.right() - 12.,
+                    slot.y + 11.,
+                    13.,
+                    if selected { WHITE } else { STEEL },
+                    NORMAL,
+                    EXAMPLES[i].hint,
+                );
+            }
         }
         g.right(
             list.right(),
@@ -548,7 +621,7 @@ impl List {
                     13.,
                     STEEL,
                     NORMAL,
-                    "Up/Down: select   Shift: page   Left/Right: ends",
+                    "Tab switches lists    Up/Down selects    Shift jumps a page",
                 );
                 if self.prefix.is_empty() {
                     (STEEL, "Type a name  /  Double-click or Enter to load")

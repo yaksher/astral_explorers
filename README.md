@@ -110,7 +110,7 @@ In flight, time warp slows as the craft descends through the minimum altitudes b
 | Rigid strut | Press **L**, then click a surface on each of two different parts. Click the **×** at the midpoint to remove a strut. |
 | Inspect | Right-click a part or staging icon for settings. Drag the title bar to move the window. Drag empty space or right-drag to orbit the camera. Scroll to zoom. Shift-scroll moves up and down the stack in the bay. C or **Reset** restores the north-facing view with east on the right. |
 | Edit | Click a staging icon to select, or pick up a part and press Escape to leave it selected. Up and Down shift a radial mount by 10 cm or move a part to an adjacent node. Q and E rotate a selection or preview by 15°. Delete removes a part and its side attachments. Z and Y undo and redo. |
-| Name, save and load a design | Click the title to edit it. Use **Save**, **Save As** and **Load** on the assembly toolbar. In the Load browser, type the start of a saved name and use Backspace to refine it. Up/Down selects a craft, Shift-Up/Down moves a page, Left/Right jumps to the first/last design and Enter or a double-click on a row loads it. |
+| Name, save and load a design | Click the title to edit it. Use **Save**, **Save As** and **Load** on the assembly toolbar. In **Load**, click **Examples** for ten editable stock vehicles. Tab switches between **Examples** and **Saved**. Type the start of a name and use Backspace to refine it. Up/Down selects a craft, Shift-Up/Down moves a page, Left/Right jumps to the first/last design and Enter or a double-click on a row loads it. |
 | [Astronaut](#fly-with-jedidiah-yakman) | Click **Cabin** beside the portrait to toggle the cabin view. Click **EVA** on the ground or while coasting in vacuum. B boards at the hatch. |
 | Fly manually | Click **Pilot** above SAS to toggle the mission pilot. S pitches up and W pitches down. A/D yaw and Q/E roll about the vehicle axes. Steering cancels automatic pointing except in Stability, which holds your new attitude when you release the keys. |
 | Stabilize | T toggles SAS rate damping. With SAS off, releasing the keys leaves the craft spinning until a torque slows it. Click **DATA** at lower right to show turn rate, drag, fin deflections, temperature, joint load and flight computer hints. Heat, high joint load, damage and fin stalls automatically reveal telemetry. |
@@ -193,7 +193,7 @@ Choose **Meteor watch** with **M** for three atmospheric entries over the spacep
 
 ## Move a payload in flight
 
-Open the [inspection arm](examples/inspection-arm.craft) in the assembly bay and press **I** for orbit. The joint panel sits below the landing gear controls. Use the arrows to select **Elbow**, **Reach** or **Slew**, then click the travel bar to set a target. The amber mark is the target and the green dot tracks the mechanism. **STOP** brakes at the current pose.
+Choose **Load → Examples → [Inspection Arm](examples/inspection-arm.craft)** in the assembly bay and press **I** for orbit. The joint panel sits below the landing gear controls. Use the arrows to select **Elbow**, **Reach** or **Slew**, then click the travel bar to set a target. The amber mark is the target and the green dot tracks the mechanism. **STOP** brakes at the current pose.
 
 Try **100%** on Reach, **100%** on Elbow and **12%** on Slew. The ram slides out one metre, the plate folds through a quarter turn and the camera swings around the mounting axis. The controls draw battery charge. A cross-brace or another part in the way can block motion. Select the opposite end to back away.
 
@@ -327,13 +327,13 @@ Scroll over the parts list or drag its scrollbar to browse longer categories. Th
 
 Click the pencil beside the craft title and type a name. **Enter** applies it and **Esc** cancels. Names can contain up to 48 printable ASCII characters. Avoid slashes, colons and a leading dot.
 
-- **Save** writes the current title to a `.craft` file in `~/Library/Application Support/Astral Explorers/`. Copy an example `.craft` file into the design folder to use it from **Load**. Saving again updates the active file.
+- **Save** writes the current title to a `.craft` file in `~/Library/Application Support/Astral Explorers/`. Choose **Load → Examples** for a stock design. When you **Save** an example, it becomes a personal copy. If the name already exists, confirm replacement or choose **Save As**. Later saves update the active file.
 - **Save As** gives the copy a new name and makes it the active design. Changing the title and saving also leaves the original file in place. Confirm **Replace** to overwrite a different design.
 - **Load** opens the list. Scroll, drag the scrollbar or use the arrow keys. Choose **Load** or press **Enter** to open the selection. **Rename** changes the selected file’s name on disk. Loading an invalid design leaves your work intact.
 
 ### Fit a capsule to a booster
 
-Build the four-part adapter example in the VAB or load the example from the design folder. The stock catalogue gives the tested parts, ratings and historical references. [Adapter fit example](examples/adapter-fit.md) · [Playable hardware guide](design/hardware-guide.md)
+In the VAB, choose **Load → Examples → Adapter Fit** to try the four-part stack. The stock catalogue gives the tested parts, ratings and historical references. [Adapter fit example](examples/adapter-fit.md) · [Playable hardware guide](design/hardware-guide.md)
 
 1. Choose **New**, place **Friendship 7** from **Pods**, then attach the **LVSA** below it at the green socket. Attach **Falcon core** underneath and fit **9 × M1D** to the tank’s bottom socket. Search for **LVSA**, **Falcon core** and **Merlin** using **Find**.
 2. Right-click the LVSA. Set **Height** to 6 m, then drag each diameter near its amber tick. The normal drag grid is 0.25 m, and nearby sockets snap to their exact size. Both rows should show **Matched**, at 1.905 m for the capsule and 3.70 m for the tank. Hold **Shift** for free movement in 0.001 m steps. Use the −/+ buttons for 0.01 m nudges, or **Ctrl** with a button for 0.10 m.

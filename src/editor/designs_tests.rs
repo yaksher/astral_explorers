@@ -460,3 +460,135 @@ fn typing_a_saved_design_prefix_selects_without_loading() {
         assert!(e.craft.is_empty());
     });
 }
+
+#[test]
+fn an_example_never_renames_or_silently_overwrites_a_personal_design() {
+    in_library("separate-examples", |e| {
+        let original = e.craft.clone();
+        let target = e.rendezvous_start();
+        let name = "Ion Probe";
+        click(e, "Save As");
+        enter(e, name);
+        assert!(e.title.saved);
+        click(e, "Load");
+        click(e, "Examples");
+        let frame = draw(e, test_input());
+        assert!(!frame.texts.iter().any(|t| t.text == "Rename"));
+        assert!(
+            frame
+                .texts
+                .iter()
+                .any(|t| t.text == name && t.color == MINT)
+        );
+        hit(e, 13);
+        assert!(e.dialog.is_none());
+        assert_eq!(e.title.text, name);
+        assert!(!e.title.saved);
+        assert_eq!(
+            e.craft,
+            Craft::decode(include_str!("../../examples/ion-probe.craft")).unwrap()
+        );
+        assert_eq!(e.rendezvous_start(), target);
+
+        e.history(true);
+        assert_eq!(e.craft, original);
+        assert!(e.title.saved);
+        e.history(false);
+        assert!(!e.title.saved);
+        click(e, "Save");
+        assert!(matches!(e.dialog, Some(Dialog::Replace(_))));
+        assert_eq!(e.library.load(name).unwrap(), original);
+        click(e, "Save As");
+        enter(e, "My Ion Probe");
+        assert!(e.title.saved);
+        assert_eq!(e.library.load("My Ion Probe").unwrap(), e.craft);
+        assert_eq!(e.library.load(name).unwrap(), original);
+    });
+}
+
+#[test]
+fn switching_sources_keeps_each_page_prefix_and_selection_in_both_workshops() {
+    for horizontal in [false, true] {
+        in_library("switch-examples", |e| {
+            if horizontal {
+                let mut plane = Editor::plane_bench();
+                std::mem::swap(&mut plane.library, &mut e.library);
+                *e = plane;
+            }
+            for i in 10..22 {
+                e.library
+                    .save(&format!("Job {i}"), &Craft::empty(), false)
+                    .unwrap();
+            }
+            let type_text = |e: &mut Editor, bytes: &[u8]| {
+                let mut input = test_input();
+                input.text_edits[..bytes.len()].copy_from_slice(bytes);
+                draw(e, input);
+            };
+            click(e, "Load");
+            type_text(e, b"job 20");
+            hit(e, b'\t' as usize);
+            type_text(e, b"sur");
+            let example = draw(e, test_input());
+            assert!(
+                example
+                    .texts
+                    .iter()
+                    .any(|t| t.text == "Survey Rover" && t.color == MINT)
+            );
+            click(e, "Saved");
+            let saved = draw(e, test_input());
+            assert!(
+                saved
+                    .texts
+                    .iter()
+                    .any(|t| t.text == "Job 20" && t.color == MINT)
+            );
+            assert!(
+                saved
+                    .texts
+                    .iter()
+                    .any(|t| t.text.starts_with("Find: job 20"))
+            );
+            hit(e, b'\t' as usize);
+            let example = draw(e, test_input());
+            assert!(
+                example
+                    .texts
+                    .iter()
+                    .any(|t| t.text.starts_with("Find: sur"))
+            );
+            hit(e, 13);
+            assert_eq!(
+                e.craft,
+                Craft::decode(include_str!("../../examples/survey-rover.craft")).unwrap()
+            );
+            assert_eq!(e.is_hangar(), horizontal);
+            assert_eq!(e.library.names().unwrap().len(), 12);
+        });
+    }
+}
+
+#[test]
+fn examples_remain_available_when_the_personal_directory_cannot_be_read() {
+    let mut e = Editor {
+        library: files::Library::at(
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml"),
+        ),
+        ..Editor::default()
+    };
+    click(&mut e, "Load");
+    assert!(
+        draw(&mut e, test_input())
+            .texts
+            .iter()
+            .any(|t| t.text == "Craft folder unavailable")
+    );
+    click(&mut e, "Examples");
+    enter(&mut e, "adapter");
+    assert_eq!(
+        e.craft,
+        Craft::decode(include_str!("../../examples/adapter-fit.craft")).unwrap()
+    );
+    assert!(!e.title.saved);
+}

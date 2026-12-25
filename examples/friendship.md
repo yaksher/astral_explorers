@@ -1,6 +1,6 @@
 # Friendship 7 recovery
 
-The [two-part design](friendship.craft) puts the **Single ringsail** above **Friendship 7**. Load it from the VAB by copying the craft file into the game's [design folder](../README.md#space-center-and-persistent-world). The capsule and its pack use the stock Mercury-inspired models. [Civilian hardware guide](../design/hardware-guide.md)
+The [two-part design](friendship.craft) puts the **Single ringsail** above **Friendship 7**. In the VAB, choose **Load → Examples**, select **Friendship 7** and press **Enter**. **Tab** switches to Saved. Saving creates a local copy. The capsule and its pack use the stock Mercury-inspired models. [Civilian hardware guide](../design/hardware-guide.md)
 
 On a flight with this recovery assembly, press **Space** when the parachute row is next to arm it. The pack waits for descent, at least 0.65 atm of pressure and dynamic pressure no higher than 12 kPa. Below about 3 km over the surface it takes six seconds to reach full diameter. Leave room for the canopy to open and slow the capsule.
 
