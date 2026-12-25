@@ -357,7 +357,7 @@ mod tests {
     #[test]
     fn closest_pass_finds_curved_crossings_from_only_the_endpoints() {
         for body in [Body::Earth, Body::Moon] {
-            let radius = body.radius() + 100_000.;
+            let radius = body.radius() + body.test_altitude();
             let period = TAU * (radius.powi(3) / body.mu()).sqrt();
             let t = 0.23185 * period;
             let path = |sign: f64, offset: f64| {

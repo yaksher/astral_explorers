@@ -2001,7 +2001,7 @@ mod tests {
         set(&mut c, 7, |s| s.limit = 80);
         set(&mut c, 8, |s| s.fuel = 3);
         let mut f = launch(&c);
-        f.pos = Vec3::Y * (crate::flight::EARTH_RADIUS + 90_000.);
+        f.pos = Vec3::Y * (crate::flight::EARTH_RADIUS + 180_000.);
         f.vel = Vec3::X * 2260.;
         f.set_throttle(0.5);
         f.step(0.25);

@@ -125,7 +125,7 @@ pub const G0: f64 = 9.80665;
 const EARTH_MU: f64 = Body::Earth.mu();
 const MOON_MU: f64 = Body::Moon.mu();
 const CONTROL_DT: f64 = 1. / 60.;
-const ORBIT_TEST_RADIUS: f64 = EARTH_RADIUS + 100_000.;
+const ORBIT_TEST_RADIUS: f64 = EARTH_RADIUS + ATMOSPHERE + 30_000.;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Vec3 {
@@ -1674,7 +1674,7 @@ impl Flight {
         self.vel = self.body.surface_velocity(self.pos) - Vec3::Y * speed;
     }
 
-    /// Start the assembled vehicle prograde in a 100 km circular test
+    /// Start the assembled vehicle prograde in a 180 km circular test
     /// orbit. The normal first row fires, including cuts and solid charges.
     /// No subsequent position, attitude or orbital corrections are imposed.
     pub fn orbit_test(&mut self) {
@@ -2860,14 +2860,14 @@ mod tests {
         f.orbit_test();
         assert!(!f.grounded() && f.status == Status::Flying);
         let piece = &f.debris()[0];
-        let speed = (EARTH_MU / (EARTH_RADIUS + 100_000.)).sqrt();
+        let speed = (EARTH_MU / ORBIT_TEST_RADIUS).sqrt();
         assert_eq!(f.vel, Vec3::X * speed);
         assert_eq!(piece.vel, f.vel);
         assert_eq!(piece.angular_momentum(), Vec3::ZERO);
         assert!(!piece.parked());
         assert!((f.mass() + piece.mass() - mass).abs() < 1e-9);
         assert!((piece.pos - f.pos).len() < 12.);
-        assert!((f.center_altitude() - 100_000.).abs() < 0.001);
+        assert!((f.center_altitude() - 180_000.).abs() < 0.001);
     }
     #[test]
     fn ignition_with_an_inert_stage_and_a_heavy_upper_stack() {
@@ -3022,7 +3022,7 @@ mod tests {
         let mut f = Flight::try_new(&c).unwrap();
         f.launch();
         f.ground.release();
-        f.pos = Vec3::Y * (EARTH_RADIUS + 120_000.);
+        f.pos = Vec3::Y * ORBIT_TEST_RADIUS;
         let flow = f.layout.routing.pulse(1, 1.).flow;
         // At 90% of the limit the soak rate is 1/32 per second.
         // Radiative and conductive cooling extend the remaining 6 ms.
@@ -3469,8 +3469,8 @@ mod tests {
             (
                 Body::Earth,
                 &[
-                    (70_000., 1., 50.),
-                    (120_000., 50., 100.),
+                    (ATMOSPHERE, 1., 50.),
+                    (200_000., 50., 100.),
                     (240_000., 100., 1000.),
                     (480_000., 1000., 10_000.),
                     (600_000., 10_000., 100_000.),
@@ -3585,7 +3585,7 @@ mod tests {
 
     #[test]
     fn time_warp_detects_a_brief_pass_inside_an_altitude_threshold() {
-        for (altitude, rate, next) in [(70_000., 50., 1.), (120_000., 100., 50.)] {
+        for (altitude, rate, next) in [(ATMOSPHERE, 50., 1.), (200_000., 100., 50.)] {
             let mut f = throttleable();
             f.launch();
             f.set_throttle(0.);

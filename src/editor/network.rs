@@ -296,7 +296,7 @@ impl Editor {
             WHITE,
             NORMAL,
             if setup.orbit {
-                "Start at 100 km. The first stage fires immediately."
+                "Start at 180 km. The first stage fires immediately."
             } else {
                 "Press Space when ready to launch."
             },

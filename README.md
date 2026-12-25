@@ -33,7 +33,7 @@ The Vulkan renderer uses the same shader algorithms and frame packets as Metal. 
 
 See [the Vulkan host notes](native/vulkan/README.md) for shader bindings, test commands and remaining qualification gaps.
 
-For a quick look, open the **VAB**, select **Jets**, then press **Shift+I** or right-click **Orbit**. Pick a destination to start in a circular orbit with the pilot off. The first stage fires immediately, so check the staging list if you bring your own vehicle. **I** alone keeps the 100 km Earth shortcut.
+For a quick look, open the **VAB**, select **Jets**, then press **Shift+I** or right-click **Orbit**. Pick a destination to start in a circular orbit with the pilot off. The first stage fires immediately, so check the staging list if you bring your own vehicle. **I** alone keeps the 180 km Earth shortcut.
 
 Press **M** for the map and choose **System** to see the planets around the Sun. Use **[** and **]** to visit each world in orbital order, or right-click a world and choose **Focus View**. **Show Moons** zooms out to include a planet’s satellites. Click **Reset** to return to your craft.
 
@@ -91,10 +91,10 @@ In flight, time warp slows as the craft descends through the minimum altitudes b
 | Time warp | Earth minimum | Moon minimum |
 |---|---:|---:|
 | 1× | Any | Any |
-| 5× | 70 km | 5 km |
-| 10× | 70 km | 5 km |
-| 50× | 70 km | 10 km |
-| 100× | 120 km | 25 km |
+| 5× | 150 km | 5 km |
+| 10× | 150 km | 5 km |
+| 50× | 150 km | 10 km |
+| 100× | 200 km | 25 km |
 | 1,000× | 240 km | 50 km |
 | 10,000× | 480 km | 100 km |
 | 100,000× | 600 km | 200 km |
@@ -175,7 +175,7 @@ To release a timed payload, put the charge on the discarded side and assign it t
 
 ## Try a design in orbit
 
-Click **Jets** in the bay to load an editable maneuvering vehicle. **Z** restores your previous design. Choose **Orbit** or press **I** on any assembled craft to start prograde in a circular orbit 100 km above Earth. The first staging row fires, including solid boosters and separators. Liquid throttle starts closed, SAS damps rotation and fitted reaction jets are armed.
+Click **Jets** in the bay to load an editable maneuvering vehicle. **Z** restores your previous design. Choose **Orbit** or press **I** on any assembled craft to start prograde in a circular orbit 180 km above Earth. The first staging row fires, including solid boosters and separators. Liquid throttle starts closed, SAS damps rotation and fitted reaction jets are armed.
 
 On the Vernier, hold **L** to translate right, watch **FIRING** and check the tank flow. Release it to resume coasting. Press **M** for the trajectory. For a reproducible view, run `cargo run -- --capture target/vernier-flight.png jets 1 --camera free 1.48`.
 
@@ -185,7 +185,7 @@ Use the same build and stock part definitions on all computers on a trusted loca
 
 1. On the host computer, click **LAN** in the upper left or press **/**. Select **Host**. Check that the suggested IPv4 address belongs to the shared network. An untouched suggestion refreshes when you reopen this panel. Use **Clear** to type a different address, or **Auto** to return to automatic detection. Choose **Earth Pad** or **Orbit** for your ship and press **Enter**.
 2. Share the address from **Esc → Flight menu**. Each other pilot opens **LAN**, selects **Join**, types that address (or uses Ctrl+V to paste the complete IPv4 address on Linux or Windows), chooses a start for their own design and presses **Enter**. Allow local network access if macOS asks. The host listens on TCP port **47655**. Use **127.0.0.1** only for separate instances on the same computer.
-3. The host is **P1**. Each guest flies a separate vehicle. From the pad, launch with **Space** when ready. Orbit starts at 100 km with the first staging row already fired. Use **M** for your private map. All ships and released stages share one clock and can collide.
+3. The host is **P1**. Each guest flies a separate vehicle. From the pad, launch with **Space** when ready. Orbit starts at 180 km with the first staging row already fired. Use **M** for your private map. All ships and released stages share one clock and can collide.
 
 | Control | Shared clock |
 |---|---|
@@ -204,7 +204,7 @@ The [LAN experiment](design/multiplayer.md) uses unencrypted connections and in-
 
 ## Fly a rendezvous
 
-Choose **Jets**, then **K · Rendezvous**. The preview shows both designs facing each other 100 km above Earth. Drag to orbit the camera or scroll to zoom. Choose a starting condition and press **Enter**.
+Choose **Jets**, then **K · Rendezvous**. The preview shows both designs facing each other 180 km above Earth. Drag to orbit the camera or scroll to zoom. Choose a starting condition and press **Enter**.
 
 | Key | Flight | Try it |
 |---|---|---|
@@ -454,7 +454,7 @@ Planning changes neither fuel nor velocity. The preview applies instantaneous ve
 
 ## Scale and simulation
 
-The [world catalog](src/system.rs) uses real mean radii, masses and orbital distances. Earth has a 6,371 km radius, a 70 km atmosphere and an equatorial speed of about 465 m/s. The Moon has a 1,737 km radius and orbits 384,400 km from Earth's centre. Earth’s equator, the Moon’s orbit and Earth’s orbit around the Sun share a plane, so an eastward launch can reach the Moon without a plane change. The orbits are circular. Terrain, clouds and ring bands are procedural. See [world scale and sources](design/worlds.md) for the physical inputs and gameplay assumptions.
+The [world catalog](src/system.rs) uses real mean radii, masses and orbital distances. Earth has a 6,371 km radius, a modeled atmosphere up to 150 km and an equatorial speed of about 465 m/s. The Moon has a 1,737 km radius and orbits 384,400 km from Earth's centre. Earth’s equator, the Moon’s orbit and Earth’s orbit around the Sun share a plane, so an eastward launch can reach the Moon without a plane change. The orbits are circular. Terrain, clouds and ring bands are procedural. See [world scale and sources](design/worlds.md) for the physical inputs and gameplay assumptions.
 
 The simulation advances three-dimensional unpowered vacuum coasts from a fixed Kepler epoch and switches to a moving primary at a sphere crossing. Atmospheric drag uses co-rotating air. Burns and drag use numerical integration. The vehicle stores angular momentum in inertial coordinates. Steering, SAS and the mission pilot share limited wheel and engine torque. Fuel depletion and staging change the center of mass and body-axis moments of inertia. Off-center thrust produces torque. Each part contributes a rotated cylindrical inertia tensor. The attitude controller, ground impulses, structural loads and separation all account for products of inertia.
 

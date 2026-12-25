@@ -335,7 +335,7 @@ mod tests {
     use super::*;
     use crate::{
         craft::{Craft, EngineRole, Part},
-        flight::{Body, EARTH_RADIUS, G0},
+        flight::{Body, G0, ORBIT_TEST_RADIUS},
     };
 
     fn orbit(role: EngineRole, staged: bool, fuel: u8, angle: i16) -> Flight {
@@ -363,7 +363,7 @@ mod tests {
         f.launch();
         f.set_throttle(0.);
         f.ground.release();
-        f.pos = Vec3::Y * (EARTH_RADIUS + 100_000.);
+        f.pos = Vec3::Y * ORBIT_TEST_RADIUS;
         f.vel = Vec3::X * (Body::Earth.mu() / f.pos.len()).sqrt();
         f.step(1.);
         assert_eq!(f.coast_epoch(), Some(0.));

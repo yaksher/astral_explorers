@@ -500,10 +500,20 @@ mod tests {
         };
         [
             row(Id::Ship(0), Status::Pad, 0., "Lander"),
-            row(Id::Ship(1), Status::Flying, 70_000., "Orbiter"),
+            row(
+                Id::Ship(1),
+                Status::Flying,
+                Body::Earth.atmosphere(),
+                "Orbiter",
+            ),
             row(Id::Ship(2), Status::Flying, 900., "Flyer"),
             row(Id::Debris(0), Status::Landed, 0., "Spent booster"),
-            row(Id::Debris(1), Status::Flying, 100_000., "Vacuum stage"),
+            row(
+                Id::Debris(1),
+                Status::Flying,
+                Body::Earth.test_altitude(),
+                "Vacuum stage",
+            ),
         ]
     }
 

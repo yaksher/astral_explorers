@@ -685,8 +685,8 @@ mod tests {
         assert!(hit.pos.len() > EARTH_RADIUS + 1.);
         assert_eq!(hit.time, path.samples.last().unwrap().time);
         assert!((3.0..6.0).contains(&hit.time));
-        f.pos = Vec3::Y * (EARTH_RADIUS + 100_000.);
-        f.vel = Vec3::X * (EARTH_MU / (EARTH_RADIUS + 100_000.)).sqrt();
+        f.pos = Vec3::Y * (EARTH_RADIUS + 180_000.);
+        f.vel = Vec3::X * (EARTH_MU / (EARTH_RADIUS + 180_000.)).sqrt();
         f.forecast_into(&mut path, &[]);
         assert!(path.impact.is_none());
     }
@@ -696,13 +696,13 @@ mod tests {
         let mut f = Flight::try_new(&Craft::default()).unwrap();
         f.launch();
         f.set_throttle(0.);
-        f.pos = Vec3::Y * (EARTH_RADIUS + 100_000.);
-        f.vel = Vec3::X * (EARTH_MU / (EARTH_RADIUS + 100_000.)).sqrt();
+        f.pos = Vec3::Y * (EARTH_RADIUS + 180_000.);
+        f.vel = Vec3::X * (EARTH_MU / (EARTH_RADIUS + 180_000.)).sqrt();
         let ship = (f.time, f.pos, f.vel, f.mass());
         let mut path = Forecast::default();
         let injection = Maneuver {
-            time: 930.,
-            prograde: 3170.,
+            time: 900.,
+            prograde: 3150.,
             ..Default::default()
         };
         f.forecast_into(&mut path, &[injection]);

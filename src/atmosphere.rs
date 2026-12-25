@@ -1,11 +1,17 @@
-//! Still, co-rotating atmospheres. These are authored game curves.
+//! Still, co-rotating atmospheres. Earth uses a standard reference profile.
 //! Sampling the environment is independent of vehicle shape and motion.
 #[cfg(test)]
 use super::EARTH_RADIUS;
 use super::{ATMOSPHERE, Body, Flight, Vec3};
 use crate::airframe::{Loads, Readings};
 
+#[path = "earth_air.rs"]
+mod earth;
+
 pub(super) fn air_density(body: Body, height: f64) -> f64 {
+    if body == Body::Earth {
+        return earth::sample(height).map_or(0., |layer| layer.density);
+    }
     let a = body.air();
     if a.top == 0. || height >= a.top {
         return 0.;
@@ -21,17 +27,21 @@ pub(super) struct Layer {
     pub density: f64,
     pub temperature: f64,
     sound: f64,
+    pressure: f64,
 }
 
 impl Layer {
     pub fn at(body: Body, height: f64) -> Option<Self> {
+        if body == Body::Earth {
+            return earth::sample(height);
+        }
         let density = air_density(body, height);
         if density <= 0. {
             return None;
         }
         // Stretch the original temperature curve to this atmosphere's
         // depth while retaining the sea-level pressure calibration.
-        let h = height.max(0.) * (ATMOSPHERE / body.atmosphere());
+        let h = height.max(0.) * (70_000. / body.atmosphere());
         let temperature = 288. - 0.006 * h.min(12000.) + 0.0015 * (h - 18000.).clamp(0., 26000.)
             - 0.003 * (h - 44000.).max(0.);
         let temperature = temperature * (body.air().temperature / 288.);
@@ -39,12 +49,12 @@ impl Layer {
             body,
             density,
             temperature,
+            pressure: (density * temperature) / (1.225 * 288.),
             sound: (1.4 * 287. * temperature).sqrt(),
         })
     }
-    // Normalize the ideal gas law to the authored sea-level layer.
     fn static_pressure_atm(self) -> f64 {
-        (self.density * self.temperature) / (1.225 * 288.)
+        self.pressure
     }
 
     pub fn inverse_sound(self) -> f64 {
@@ -362,14 +372,14 @@ mod tests {
     }
 
     #[test]
-    fn motors_use_static_pressure_only_in_vales_atmosphere() {
+    fn motors_use_static_pressure_in_earths_atmosphere() {
         let mut f = Flight::try_new(&Craft::default()).unwrap();
         assert_eq!(f.pressure_atm(), 1.);
         f.orbit_test();
         assert_eq!(f.pressure_atm(), 0.);
         f.pos = Vec3::Y * (EARTH_RADIUS + 5500.);
         let atm = f.pressure_atm();
-        assert!((0.3..0.35).contains(&atm));
+        assert!((0.49..0.51).contains(&atm));
         f.vel = Vec3::ZERO;
         assert_eq!(f.pressure_atm(), atm);
         assert_eq!(pressure_atm(Body::Moon, f.pos), 0.);

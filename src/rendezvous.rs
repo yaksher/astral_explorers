@@ -65,7 +65,7 @@ impl Flight {
         self.target.map(|slot| &self.debris[slot])
     }
 
-    /// Start the usual 100 km orbit test opposite an unlit vehicle.
+    /// Start the usual 180 km orbit test opposite an unlit vehicle.
     /// Resolve both designs before firing the pilot's first stage.
     pub fn rendezvous_test(&mut self, design: &Craft, mode: Approach) -> Result<(), &'static str> {
         if self.status != Status::Pad {

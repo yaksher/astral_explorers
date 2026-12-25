@@ -208,12 +208,12 @@ mod tests {
         use astral_explorers::flight::EARTH_G;
         let mut f = Flight::try_new(&Craft::default()).unwrap();
         f.orbit_test();
-        f.pos = Vec3::Y * (EARTH_RADIUS + 100_000.);
-        f.vel = Vec3::X * (EARTH_G * EARTH_RADIUS.powi(2) / (EARTH_RADIUS + 100_000.)).sqrt();
+        f.pos = Vec3::Y * (EARTH_RADIUS + 180_000.);
+        f.vel = Vec3::X * (EARTH_G * EARTH_RADIUS.powi(2) / (EARTH_RADIUS + 180_000.)).sqrt();
         let mut chart = Chart::default();
         chart.add_node(Maneuver {
-            time: 930.,
-            prograde: 3170.,
+            time: 900.,
+            prograde: 3150.,
             ..Default::default()
         });
         draw(&mut chart, &f, test_input());
@@ -230,7 +230,7 @@ mod tests {
                 ..test_input()
             },
         );
-        for text in ["MOON PASS", "PLAN", "797.37 km", "ENTRY"] {
+        for text in ["MOON PASS", "PLAN", "384.31 km", "ENTRY"] {
             assert!(pass.texts.iter().any(|t| t.text == text), "{text}");
         }
         let frame = Reference::new(&f, chart.focus);

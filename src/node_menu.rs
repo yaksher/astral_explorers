@@ -141,7 +141,7 @@ mod tests {
     use astral_explorers::{craft::Craft, flight::EARTH_G};
     use std::f64::consts::TAU;
 
-    const RADIUS: f64 = EARTH_RADIUS + 100_000.;
+    const RADIUS: f64 = EARTH_RADIUS + 180_000.;
     const MU: f64 = EARTH_G * EARTH_RADIUS * EARTH_RADIUS;
 
     fn parking_orbit() -> Flight {
@@ -186,7 +186,7 @@ mod tests {
     fn a_lunar_encounter_interrupts_the_next_revolution() {
         let f = parking_orbit();
         let mut p = Planner::default();
-        p.insert(node(930., 3170.));
+        p.insert(node(900., 3150.));
         p.insert(node(1000., 0.));
         p.refresh(&f, true);
         assert!(p.track.data.nodes[1].incoming_period.is_some());

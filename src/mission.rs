@@ -1093,7 +1093,7 @@ fn orbit_test_from_the_bay_keeps_the_edited_vehicle_and_pilot_controls() {
     let sim = &m.run.sim;
     assert!(sim.rcs() && !sim.under_thrust());
     assert_eq!(sim.coast_epoch(), Some(0.));
-    assert!((sim.pos.len() - EARTH_RADIUS - 100_000.).abs() < 1e-6);
+    assert!((sim.pos.len() - EARTH_RADIUS - 180_000.).abs() < 1e-6);
     assert!(sim.vel.x > 2240.);
     input = platform::test_input();
     input.keys[b'L' as usize] = 1;
@@ -1127,7 +1127,7 @@ fn rcs_flight_deck_releases_keys_and_never_maps_a_held_jet_to_throttle() {
     let m = game.mission();
     m.space();
     m.run.sim.set_throttle(0.);
-    m.run.sim.pos = Vec3::Y * (EARTH_RADIUS + 100_000.);
+    m.run.sim.pos = Vec3::Y * (EARTH_RADIUS + 180_000.);
     m.run.sim.vel = Vec3::X * 2246.;
     m.advance(0.2);
     m.map_action(MapAction::Warp(60.));
@@ -1265,7 +1265,7 @@ fn warp_blocks_time_warp_for_lit_solids_with_throttle_cut() {
     mission.run.sim.launch();
     mission.run.sim.set_throttle(0.);
     mission.run.sim.pos =
-        astral_explorers::flight::Vec3::Y * (astral_explorers::flight::EARTH_RADIUS + 100_000.);
+        astral_explorers::flight::Vec3::Y * (astral_explorers::flight::EARTH_RADIUS + 180_000.);
     assert!(mission.run.sim.under_thrust());
     press_warp(&mut mission, b'.', false);
     assert_eq!(mission.run.warp(), Warp::REALTIME);

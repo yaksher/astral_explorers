@@ -472,7 +472,7 @@ mod tests {
         }
         let script = Program::compile(
             "let n = sum(jet)
-if n == 16 && abs(apoapsis - 1e5) < .001
+if n == 16 && abs(apoapsis - 1.8e5) < .001
     m0 = m0 + .25
     throttle = clamp(m0 * 2 - 0.1, 0, 1)
     m1 = sum(propellant)

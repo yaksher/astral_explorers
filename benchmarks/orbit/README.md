@@ -24,11 +24,11 @@ The circle uses a direct angle. For all other nonzero times the generator bracke
 
 Each solve runs at 96 and 128 decimal digits. Both brackets must straddle zero in the time residual, the finer one must lie inside the coarser one, and both Cartesian answers must round identically to binary64. The higher precision pass also checks specific energy and angular momentum before rounding.
 
-## Split epochs v1
+## Split epochs v3
 
 [The two queries](epochs.csv) are exactly 1 µs apart at 10¹² s. Combining seconds and nanoseconds in one binary64 value would collapse them to the same time. The [generator](epochs.py) keeps the time exact while evaluating both trajectories at 96 and 128 decimal digits.
 
-The orbiter starts 700,000 m along +Y with +X speed from binary64 division and square root using Vale's μ of 3.5316 × 10¹² m³/s². The slight eccentricity from rounding matters over this many revolutions. Lune follows a 12,000,000 m circle with the binary64 starting phase 5.2 radians measured from +Y towards +X. Its angular speed comes from the high-precision circular orbit equation. The two samples show 2.24614 mm of spacecraft travel and 0.54249 mm of Lune travel.
+The orbiter starts 6,551,008.4 m along +Y. Its +X speed uses binary64 division and square root with Earth's μ of 3.98600435507 × 10¹⁴ m³/s². The slight eccentricity from rounding matters over this many revolutions. The Moon follows a 384,400,000 m circle with starting phase 3.37 radians measured from +Y towards +X. Its angular speed comes from the high-precision circular orbit equation. The two samples show 7.80036 mm of spacecraft travel and 1.01830 mm of lunar travel.
 
 ## Powered flight and moving origin
 
@@ -39,7 +39,7 @@ The orbiter starts 700,000 m along +Y with +X speed from binary64 division and s
 
 ## Free precession
 
-Run `cargo test --locked --lib t02_precessing_tank`. A T-22 coasts at 100 km with no thrust or stabilization. Its symmetry axis starts along (0.8, 0, 0.6) and its angular momentum *L* points along +Z. For transverse inertia *A* and axial inertia *C*, the nose circles Z at *|L| / A* = 6 rad/s. The independent comparison constructs the tangent to that circle and measures the additional roll about the nose at *0.6 |L| (1/C − 1/A)*. Each case checks the two basis vectors, kinetic energy, unchanged angular momentum and the retained epoch of the coast.
+Run `cargo test --locked --lib t02_precessing_tank`. A T-22 coasts at 180 km with no thrust or stabilization. Its symmetry axis starts along (0.8, 0, 0.6) and its angular momentum *L* points along +Z. For transverse inertia *A* and axial inertia *C*, the nose circles Z at *|L| / A* = 6 rad/s. The independent comparison constructs the tangent to that circle and measures the additional roll about the nose at *0.6 |L| (1/C − 1/A)*. Each case checks the two basis vectors, kinetic energy, unchanged angular momentum and the retained epoch of the coast.
 
 | Simulated interval | Warp calls | Previous maximum axis error | Analytic maximum axis error |
 |---|---:|---:|---:|

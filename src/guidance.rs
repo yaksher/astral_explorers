@@ -302,8 +302,12 @@ fn ascent(r: f64, vr: f64, ve: f64, air_radial: f64, air_forward: f64, limit: f6
     } else {
         (target, brake / target)
     };
+    // The long upper stage can only slew at about a degree per second.
+    // Allow time for that turn before commanding a second climb correction.
+    // Recover tight radial tracking as thrust authority rises near orbit.
+    let gain = 0.025 + 0.225 * (1. - d / 20_000.).clamp(0., 1.);
     let radial =
-        (g - ve * ve / r - air_radial - slope * vr + 0.25 * (climb - vr)).clamp(-limit, limit);
+        (g - ve * ve / r - air_radial - slope * vr + gain * (climb - vr)).clamp(-limit, limit);
     // Target angular momentum at the start of the taper. During the taper
     // solve g - v²/r = brake and differentiate to get the required thrust.
     let (speed, feed_forward) = if d > TAPER {

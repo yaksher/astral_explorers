@@ -431,12 +431,12 @@ mod tests {
     fn flyby() -> (Flight, Chart) {
         let mut f = Flight::try_new(&Craft::default()).unwrap();
         f.orbit_test();
-        f.pos = Vec3::Y * (astral_explorers::flight::EARTH_RADIUS + 100_000.);
+        f.pos = Vec3::Y * (astral_explorers::flight::EARTH_RADIUS + 180_000.);
         f.vel = Vec3::X * (Body::Earth.mu() / f.pos.len()).sqrt();
         let mut chart = Chart::default();
         chart.add_node(Maneuver {
-            time: 930.,
-            prograde: 3170.,
+            time: 900.,
+            prograde: 3150.,
             ..Default::default()
         });
         (f, chart)
@@ -499,7 +499,7 @@ mod tests {
     fn flyby_markers_identify_the_crossed_moon_and_keep_planned_picks() {
         let (f, mut chart) = flyby();
         chart.focus_body(Body::Earth);
-        chart.camera.set_view(0., 0., 0.05);
+        chart.camera.set_view(0., 0., 0.035);
         let mut out = Frame::default();
         let mut input = test_input();
         let mut g = Canvas::new(&mut out, &input);

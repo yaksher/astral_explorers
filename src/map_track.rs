@@ -677,8 +677,8 @@ mod tests {
         track.forecast(
             &f,
             &[Maneuver {
-                time: 930.,
-                prograde: 3170.,
+                time: 900.,
+                prograde: 3150.,
                 ..Default::default()
             }],
         );
@@ -754,13 +754,13 @@ mod tests {
         let mut f = Flight::try_new(&Craft::default()).unwrap();
         f.launch();
         f.set_throttle(0.);
-        f.pos = Vec3::Y * (EARTH_RADIUS + 100_000.);
-        f.vel = Vec3::X * (EARTH_G * EARTH_RADIUS.powi(2) / (EARTH_RADIUS + 100_000.)).sqrt();
+        f.pos = Vec3::Y * (EARTH_RADIUS + 180_000.);
+        f.vel = Vec3::X * (EARTH_G * EARTH_RADIUS.powi(2) / (EARTH_RADIUS + 180_000.)).sqrt();
         let initial = f.sample();
         let mut chart = Chart::default();
         chart.add_node(Maneuver {
-            time: 930.,
-            prograde: 3170.,
+            time: 900.,
+            prograde: 3150.,
             ..Default::default()
         });
         chart.refresh(&f);
@@ -940,7 +940,7 @@ mod tests {
         let mut f = Flight::try_new(&Craft::default()).unwrap();
         f.launch();
         f.set_throttle(0.);
-        let radius: f64 = EARTH_RADIUS + 100_000.;
+        let radius: f64 = EARTH_RADIUS + 180_000.;
         let omega = (EARTH_G * EARTH_RADIUS.powi(2) / radius.powi(3)).sqrt();
         let at = |t: f64| {
             let (s, c) = (omega * t).sin_cos();

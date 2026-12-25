@@ -111,9 +111,9 @@ macro_rules! system {
 system! {
     Earth {
         parent: Some(Sun), orbit: orbit(149597.8707, 924646.789, 2.493, 0.), spin: TAU / 86164.0905,
-        radius_km: 6371.0084, mu: 398600.435507e9, air: air(70., 1., 5500., 288.),
+        radius_km: 6371.0084, mu: 398600.435507e9, air: air(150., 1., 8434., 288.15),
         surface: Ocean, style: TerrainStyle::Earth, seed: 1000, color: [ 84,171,238],
-        warp_km: [0.,0.,0.,120.,240.,480.,600.],
+        warp_km: [0.,0.,0.,200.,240.,480.,600.],
     }
     Moon {
         parent: Some(Earth), orbit: orbit(384.4, 66182.923, guidance::PHASE, 0.), spin: 0.,
@@ -725,7 +725,7 @@ mod tests {
             (Mars, 50000., 0.006),
             (Titan, 90000., 1.45),
             (Jupiter, 200000., 15.),
-            (Earth, 70000., 1.),
+            (Earth, 150000., 1.),
         ] {
             let mut f = vessel(body);
             let center = body.center(0.);

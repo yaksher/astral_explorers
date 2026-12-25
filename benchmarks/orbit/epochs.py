@@ -1,4 +1,4 @@
-"""T01 split epoch scene v2, with an Earth orbiter and a moving Moon."""
+"""T01 split epoch scene v3, with an Earth orbiter and a moving Moon."""
 
 from decimal import Decimal as D, localcontext
 from math import sqrt
@@ -19,7 +19,7 @@ def lune(time, digits):
 
 if __name__ == "__main__":
     print("seconds,nanos,x,y,vx,vy,lune_x,lune_y,lune_vx,lune_vy")
-    radius = 6371.0084 * 1000 + 100_000
+    radius = 6371.0084 * 1000 + 180_000
     speed = sqrt(MU / radius)  # Both operations round to binary64 at launch.
     seconds = 10**12
     for nanos in (0, 1000):
