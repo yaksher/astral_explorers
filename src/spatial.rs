@@ -398,7 +398,47 @@ impl Model {
         );
         self.active_flex = count as usize;
         self.deflect(poses, f.control_surfaces());
+        self.vector_nozzles(poses, f.gimbal_axes());
         firing
+    }
+
+    fn ensure_poses(&mut self) {
+        if self.active_flex == 0 {
+            // A cold, rigid vehicle or a wind preview has no pose table.
+            self.active_flex = self.instances.len() + 1;
+            self.flex
+                .resize(self.active_flex, flight::PartPose::IDENTITY.packed());
+            self.flex[0] = [0.; 8];
+            self.flex[0][7] = self.instances.len() as f32;
+        }
+    }
+
+    fn vector_nozzles(&mut self, mounts: &[flight::PartPose], axes: &[(usize, Vec3)]) {
+        if axes.is_empty() {
+            return;
+        }
+        self.ensure_poses();
+        let mut axes = axes.iter().peekable();
+        for bell in &self.mesh.gimbals {
+            while axes.peek().is_some_and(|a| a.0 < bell.slot) {
+                axes.next();
+            }
+            let mut pose = self.flex[1 + bell.slot];
+            if let Some(&&(_, thrust)) = axes.peek().filter(|a| a.0 == bell.slot) {
+                let mount = mounts
+                    .get(bell.slot)
+                    .copied()
+                    .unwrap_or(flight::PartPose::IDENTITY);
+                let neutral = mount.direction(bell.axis);
+                let turn = neutral.cross(thrust);
+                let angle = turn.len().atan2(neutral.dot(thrust));
+                let aimed = mount.rotated_about(mount.point(bell.pivot), turn.normalized(), angle);
+                pose[..7].copy_from_slice(&aimed.packed()[..7]);
+            }
+            self.flex.push(pose);
+        }
+        self.active_flex = self.flex.len();
+        self.flex[0][7] = (self.active_flex - 1) as f32;
     }
 
     /// A control panel is a separate member. Override just its transform,
@@ -409,14 +449,7 @@ impl Model {
         controls: impl Iterator<Item = flight::ControlSurface>,
     ) {
         for control in controls.filter(|c| c.angle != 0.) {
-            if self.active_flex == 0 {
-                // A cold, rigid vehicle or a wind preview has no pose table.
-                self.active_flex = self.instances.len() + 1;
-                self.flex
-                    .resize(self.active_flex, flight::PartPose::IDENTITY.packed());
-                self.flex[0] = [0.; 8];
-                self.flex[0][7] = self.instances.len() as f32;
-            }
+            self.ensure_poses();
             let base = mounts
                 .get(control.slot)
                 .copied()
@@ -426,6 +459,16 @@ impl Model {
     }
 
     // Match memberRotate and shift in vehicleVertex, including panel motion.
+    fn vertex_point(&self, v: &Vertex, p: Vec3) -> Vec3 {
+        let bell = (v.part & (vehicle::GIMBAL - 1)) as usize;
+        let slot = if v.part & vehicle::GIMBAL != 0 && bell + 1 < self.active_flex {
+            bell
+        } else {
+            v.slot as usize
+        };
+        self.member_point(slot, p)
+    }
+
     fn member_point(&self, slot: usize, p: Vec3) -> Vec3 {
         if 1 + slot >= self.active_flex {
             return p;
@@ -504,7 +547,7 @@ impl Model {
         self.nearest_tag(o, d, |i| {
             let v = &self.mesh.vertices[i as usize];
             let [x, y, z] = v.pos;
-            self.member_point(v.slot as usize, Vec3::new(x.into(), y.into(), z.into()))
+            self.vertex_point(v, Vec3::new(x.into(), y.into(), z.into()))
         })
     }
 
@@ -1562,11 +1605,64 @@ mod tests {
                 .plume
                 .vertices
                 .iter()
-                .all(|v| v.part == 1 << 31 && v.slot == 1 && v.logical == 1)
+                .all(|v| v.part & (1 << 31) != 0 && v.slot == 1 && v.logical == 1)
         );
         f.set_throttle(0.5);
         assert!(model.flight(report.instances(), true, &f));
         assert_eq!(model.revision, revision + 1);
+    }
+
+    #[test]
+    fn atlas_bells_and_plumes_follow_the_firing_axis_without_remeshing() {
+        let mut f = Flight::try_new(&Craft::default()).unwrap();
+        f.orbit_test();
+        f.set_sas(false);
+        f.set_throttle(1.);
+        let mut model = Model::default();
+        let draw = |m: &mut Model, f: &Flight| m.flight(&f.display_group().instances, false, f);
+        assert!(draw(&mut model, &f));
+        let revision = model.revision;
+        for pitch in [1., -1.] {
+            f.steer(pitch, 0., 0.);
+            f.step(1. / 60.);
+            assert!(draw(&mut model, &f));
+            assert_eq!(revision, model.revision);
+            let &[(slot, thrust)] = f.gimbal_axes() else {
+                panic!("only the Atlas vectors on the first stage")
+            };
+            assert_eq!(model.instances[slot].part, Part::Main);
+            assert!(thrust.z * pitch < -0.08);
+            let mut seen = 0;
+            for (i, bell) in model.mesh.gimbals.iter().enumerate() {
+                if bell.slot != slot {
+                    continue;
+                }
+                seen += 1;
+                let tag = vehicle::GIMBAL | (model.instances.len() + i) as u32;
+                let pivot = model.member_point(slot, bell.pivot);
+                for plume in [false, true] {
+                    let flags = tag | (u32::from(plume) << 31);
+                    let v = model
+                        .mesh
+                        .vertices
+                        .iter()
+                        .find(|v| v.part == flags)
+                        .unwrap();
+                    assert_eq!(v.slot as usize, slot);
+                    let base = model.vertex_point(v, bell.pivot);
+                    let direction = model.vertex_point(v, bell.pivot + bell.axis) - base;
+                    assert!((base - pivot).len() < 2e-6);
+                    assert!((direction - thrust).len() < 2e-6);
+                }
+            }
+            assert_eq!(seen, 3);
+        }
+        f.set_throttle(0.);
+        f.step(1. / 60.);
+        draw(&mut model, &f);
+        assert!(f.gimbal_axes().is_empty());
+        assert_eq!(model.revision, revision);
+        assert!(model.active_flex <= model.instances.len() + 1);
     }
 
     #[test]

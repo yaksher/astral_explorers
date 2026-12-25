@@ -103,7 +103,7 @@ impl PartPose {
     }
 
     /// Apply a hinge rotation in the already deformed assembly frame.
-    pub(crate) fn rotated_about(self, pivot: Vec3, axis: Vec3, angle: f64) -> Self {
+    pub fn rotated_about(self, pivot: Vec3, axis: Vec3, angle: f64) -> Self {
         let (s, c) = (0.5 * angle).sin_cos();
         let u = axis * s;
         let relative = self.offset - pivot;

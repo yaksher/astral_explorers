@@ -11,8 +11,11 @@ const MAX_THROW: f64 = PI / 12.;
 #[path = "exposure.rs"]
 mod exposure;
 use exposure::{BASE_DRAG, Face, Seam, Shoulder, Side};
+#[path = "gimbal.rs"]
+mod gimbal;
 #[path = "panels.rs"]
 mod panels;
+pub(crate) use gimbal::Gimbals;
 #[path = "strips.rs"]
 mod strips;
 use panels::Panel;
@@ -132,7 +135,7 @@ struct Stack {
     thrust_moment: Vec3,
     thrust_axis: Vec3,
     reaction_mask: Slots,
-    steering_share: f64,
+    gimbals: Vec<(usize, f64)>,
     has_gear: bool,
     fins: Option<Fins>,
     panels: Vec<Panel>,
@@ -149,7 +152,7 @@ reuse_clone!(Stack {
     thrust_moment,
     thrust_axis,
     reaction_mask,
-    steering_share,
+    gimbals,
     has_gear,
     fins,
     panels,
@@ -342,11 +345,16 @@ impl Airframe {
             let mut seams = Vec::with_capacity(group.len().saturating_sub(1));
             let mut fins = None;
             let mut panels = Vec::new();
+            let mut gimbals = Vec::new();
             let mut panel_bound = 0.;
             let mut has_gear = false;
             for (i, instance) in group.iter().enumerate() {
                 let part = instance.part;
                 let spec = part.spec();
+                let angle = instance.gimbal_degrees();
+                if angle > 0. {
+                    gimbals.push((i, angle.to_radians().sin()));
+                }
                 let radius = f64::from(instance.width()) * 0.5;
                 let height = f64::from(instance.height());
                 let pose = instance.transform();
@@ -414,7 +422,7 @@ impl Airframe {
                 thrust_moment: Vec3::ZERO,
                 thrust_axis: Vec3::ZERO,
                 reaction_mask: Slots::new(),
-                steering_share: 1.,
+                gimbals,
                 fins,
                 panels,
                 has_gear,
@@ -614,26 +622,10 @@ impl Airframe {
         stack.thrust_axis = axis * scale;
         stack.thrust_moment = moment * scale;
         stack.reaction_mask.clone_from(reaction_mask);
-        stack.steering_share = if reaction_mask.is_empty() {
-            1.
-        } else {
-            stack
-                .sites
-                .iter()
-                .enumerate()
-                .filter(|(i, _)| !reaction_mask.contains(*i))
-                .map(|(_, site)| site.thrust_share)
-                .sum()
-        };
-    }
-    /// A jet that's already steering with its actual lever arm does
-    /// not also generate a fictitious differential engine couple.
-    pub fn steering_thrust(&self, props: Properties, force: f64) -> f64 {
-        self.stacks[props.stack].steering_share * force
     }
 
-    /// Available delta-v is an ideal forecast at design alignment.
-    /// The actual burn uses the live, deflected motor directions.
+    /// Neutral thrust direction after mount motion, before steering.
+    #[cfg(test)]
     pub fn thrust_axis(&self, row: usize) -> Vec3 {
         self.stacks[row].thrust_axis
     }
@@ -759,26 +751,31 @@ impl Airframe {
         })
     }
 
-    /// Keep the aggregate drive and the structural inputs consistent.
-    /// The electrical system adds wheel loads separately. Share the remaining
-    /// steering torque among the same nozzles that supply thrust.
-    pub fn drive(&self, props: Properties, parts: &mut [Loads], force: f64, steering: Vec3) {
-        if force != 0. {
+    /// Use each actual force at the engine mount for both the vehicle
+    /// and its structural members. No intrinsic engine couple is added.
+    pub fn drive(
+        &self,
+        props: Properties,
+        parts: &mut [Loads],
+        force: f64,
+        axes: &[(usize, Vec3)],
+    ) -> Loads {
+        let mut loads = Loads::default();
+        if force > 0. {
             let stack = &self.stacks[props.stack];
-            let steering = if stack.steering_share > 0. {
-                steering * stack.steering_share.recip()
-            } else {
-                Vec3::ZERO
-            };
+            let mut moving = axes.iter().peekable();
             for (i, (part, site)) in parts.iter_mut().zip(&stack.sites).enumerate() {
                 if site.thrust_share > 0. {
-                    part.force = part.force + site.axis * (force * site.thrust_share);
-                    if !stack.reaction_mask.contains(i) {
-                        part.torque = part.torque + steering * site.thrust_share;
-                    }
+                    let axis = moving
+                        .next_if(|(slot, _)| *slot == i)
+                        .map_or(site.axis, |&(_, axis)| axis);
+                    let thrust = axis * (force * site.thrust_share);
+                    part.force = part.force + thrust;
+                    loads.apply(site.center - props.center, thrust);
                 }
             }
         }
+        loads
     }
 
     /// Air-relative velocity at each part includes the spin of the vehicle.
@@ -974,26 +971,25 @@ mod tests {
         let torque = (booster - p.center).cross(thrust);
         assert!((frame.thrust_torque(p, pulse.thrust) - torque).len() < 1e-8);
         let mut members = [Loads::default(); 4];
-        frame.drive(p, &mut members, pulse.thrust, Vec3::X);
+        frame.drive(p, &mut members, pulse.thrust, &[]);
         for (i, member) in members.iter().enumerate() {
             assert!((member.force - Vec3::Y * pulse.outputs[i]).len() < 1e-8);
-            assert_eq!(member.torque, if i == 2 { Vec3::X } else { Vec3::ZERO });
+            assert_eq!(member.torque, Vec3::ZERO);
         }
-        // A partially throttled main motor now gets one fifth of the available
-        // engine steering. Its centerline thrust still has a moment about
-        // the shifted center of mass.
+        // A partially throttled main motor adds its own moment about
+        // the shifted center of mass, even when pointed straight ahead.
         let throttle = 0.25 * pulse.thrust / Part::Main.spec().thrust;
         let mixed = report.routing.pulse(0, throttle);
         frame.set_outputs(0, &mixed.outputs);
         members.fill(Loads::default());
-        frame.drive(p, &mut members, mixed.thrust, Vec3::Z * 5.);
+        let drive = frame.drive(p, &mut members, mixed.thrust, &[]);
         let main = vector(report.groups[0].instances[1].center());
         let combined = torque + (main - p.center).cross(thrust * 0.25);
         assert!((frame.thrust_torque(p, mixed.thrust) - combined).len() < 1e-8);
         assert!((members[1].force.y - 0.25 * pulse.thrust).abs() < 1e-8);
         assert!((members[2].force.y - pulse.thrust).abs() < 1e-8);
-        assert!((members[1].torque.z - 1.).abs() < 1e-10);
-        assert!((members[2].torque.z - 4.).abs() < 1e-10);
+        assert!((drive.torque - combined).len() < 1e-8);
+        assert!(members.iter().all(|p| p.torque == Vec3::ZERO));
         frame.set_outputs(0, &vec![0.; frame.stacks[0].sites.len()]);
         assert_eq!(frame.thrust_torque(p, 1.), Vec3::ZERO);
     }

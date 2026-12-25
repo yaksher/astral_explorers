@@ -297,6 +297,7 @@ mod tests {
                 index: 5,
                 part,
                 wing: None,
+                gimbal_limit: 100,
                 x: 2.,
                 z: 1.,
                 depth: 3.,

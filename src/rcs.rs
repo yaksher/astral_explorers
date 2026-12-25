@@ -267,7 +267,15 @@ impl Flight {
         let target = self.reaction.request.unwrap_or_else(|| Wrench {
             force: self.reaction.axes * props.mass,
             torque: if damping {
-                self.attitude.servo(props.inertia, self.main_thrust())
+                let mix = self.airframe.gimbals(props, |i| {
+                    if stage.reaction_motor(i) {
+                        0.
+                    } else {
+                        stage.engine_output(i, self.throttle)
+                    }
+                });
+                self.attitude
+                    .servo(props.inertia, self.attitude.wheel_limit + mix.capacity)
             } else {
                 props.inertia.body.apply(self.attitude.axes)
             },

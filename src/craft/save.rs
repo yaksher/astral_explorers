@@ -9,6 +9,7 @@
 //! and two part-local XYZ anchors in millimetres.
 //! KSP10 stores every wing as w, its turn, then
 //! `[preset:span_cm:root_cm:tip_cm:sweep_deg:movable]`.
+//! KSP11 adds a gimbal percentage after the role in custom settings.
 use super::*;
 use std::fmt::Write;
 use std::str::FromStr;
@@ -141,16 +142,18 @@ impl Craft {
         (config.wing.is_none() && config != Config::for_part(self.part(i)?)).then_some(config)
     }
 
-    pub(super) fn has_wings(&self) -> bool {
+    pub(super) fn has_setting(&self, test: fn(Config) -> bool) -> bool {
         self.stack
             .iter()
             .chain(self.rings.iter().flat_map(|r| &r.stack))
-            .any(|p| p.config.wing.is_some())
-            || self.floating.iter().any(Floating::has_wings)
+            .any(|p| test(p.config))
+            || self.floating.iter().any(|group| group.has_setting(test))
     }
 
     pub(super) fn encode_attached(&self) -> String {
-        let version = if self.has_wings() {
+        let version = if self.has_setting(|c| c.gimbal_limit != 100) {
+            "KSP11"
+        } else if self.has_setting(|c| c.wing.is_some()) {
             "KSP10"
         } else if !self.struts.is_empty() {
             "KSP9"
@@ -208,6 +211,9 @@ impl Craft {
                     }
                 )
                 .unwrap();
+                if version == "KSP11" {
+                    write!(text, ",{}", c.gimbal_limit).unwrap();
+                }
             }
         }
         for (i, [a, b]) in self.welds.iter().enumerate() {
@@ -247,7 +253,7 @@ impl Craft {
                 let (base, list) = data.split_once('@').ok_or(INVALID)?;
                 (base, Some(list))
             }
-            "KSP10" => data
+            "KSP10" | "KSP11" => data
                 .split_once('@')
                 .map_or((data, None), |(base, list)| (base, Some(list))),
             _ => return Err("Unknown design version"),
@@ -292,6 +298,11 @@ impl Craft {
                             Some("B") => EngineRole::Shared,
                             _ => return Err(INVALID),
                         },
+                        gimbal_limit: if version == "KSP11" {
+                            number(fields.next())?
+                        } else {
+                            100
+                        },
                     },
                 )?;
                 if fields.next().is_some() {
@@ -331,7 +342,7 @@ impl Craft {
 
     fn read_design(data: &str, version: &str) -> Result<Self, &'static str> {
         let mut records = data.split(' ');
-        let allow_wings = version == "KSP10";
+        let allow_wings = matches!(version, "KSP10" | "KSP11");
         let mut craft = Self {
             stack: read_stack(records.next(), allow_wings)?,
             ..Self::empty()
@@ -398,6 +409,27 @@ mod tests {
         for c in [Craft::default(), Craft::empty(), craft] {
             assert_eq!(Craft::decode(&c.encode()), Ok(c));
         }
+    }
+
+    #[test]
+    fn gimbal_limits_are_saved_per_motor_alongside_wings_and_staging() {
+        let mut craft = Craft::default();
+        for (i, limit) in [(3, 0), (7, 65)] {
+            let mut config = craft.config(i).unwrap();
+            config.gimbal_limit = limit;
+            craft.set_config(i, config).unwrap();
+        }
+        let design = craft.encode();
+        assert!(design.starts_with("KSP11 "));
+        let loaded = Craft::decode(&design).unwrap();
+        assert_eq!(loaded, craft);
+        let parts = loaded.layout();
+        assert_eq!(parts[3].gimbal_degrees(), 0.);
+        assert_eq!(parts[7].gimbal_degrees(), 3.25);
+        assert_eq!(parts[9].gimbal_degrees(), 0.);
+        assert!(Craft::decode(&design.replace(",M,65", ",M,101")).is_err());
+        assert!(Craft::decode(&design.replace(",M,65", ",M")).is_err());
+        assert!(Craft::decode(&design.replace(",M,100", ",M,25")).is_err());
     }
 
     #[test]

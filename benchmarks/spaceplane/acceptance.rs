@@ -78,7 +78,7 @@ fn survey_plane_player_departure() {
         if consecutive >= 120 {
             break;
         }
-        let error = 6. - pitch - 0.4 * rate;
+        let error = 3.4 - pitch - 0.4 * rate;
         let held = if v < 62. {
             None
         } else if error > 0.3 {
@@ -100,6 +100,8 @@ fn survey_plane_player_departure() {
         s.horizontal_speed()
     );
     assert!(consecutive >= 120 && rotation_distance.unwrap() < 465. && s.altitude() > 5.);
+    // A pitch-up stall can also clear the runway for two seconds.
+    assert!((0.0..10.0).contains(&last_pitch));
     assert!(s.fuel_fraction() < fuel);
     let idle = s.fuel_fraction();
     input(&mut game, &mut frame, Some(b'X'), None);
@@ -162,11 +164,11 @@ fn survey_plane_short_hop_touchdown_and_rollout() {
         }
         let target = if touch.is_some() {
             2.46
-        } else if high >= 0.09 {
-            // Start lowering the nose while thrust can still help pitch down.
-            2.
+        } else if high >= 0.05 {
+            // Level off early with the elevons to stay inside the runway.
+            0.
         } else {
-            6.
+            3.4
         };
         let error = target - pitch - 0.4 * rate;
         let held = if (cutoff.is_none() && v < 62.) || (touch.is_some() && v < 10.) {
@@ -178,7 +180,7 @@ fn survey_plane_short_hop_touchdown_and_rollout() {
         } else {
             None
         };
-        let cut = cutoff.is_none() && h >= 0.2;
+        let cut = cutoff.is_none() && h >= 0.1;
         if cut {
             cutoff = Some(s.fuel_fraction());
         }

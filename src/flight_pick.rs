@@ -46,7 +46,7 @@ impl Camera {
                             + axis * (axis.dot(delta) * (1. - leg.cos));
                     }
                 }
-                model.member_point(v.slot as usize, p)
+                model.vertex_point(v, p)
             })
             .map(|(v, _)| v.slot as usize)
     }

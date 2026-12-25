@@ -279,16 +279,17 @@ In manual flight, **Space** ignites the Atlas and both solids in stage 02. Press
 
 Kestrel weighs **40,336 kg** on the pad. Its fully fueled lander weighs **3,750 kg**. The T-22 carries 2,000 kg of propellant, like an FL-T400, and the T-145 carries 16,000 kg, like a Rockomax X200-32. Both totals include oxidizer. Each solid booster carries 6,150 kg of solid propellant.
 
-| Motor | KSP counterpart | Dry mass | Thrust at 1 atm / vacuum | Isp at 1 atm / vacuum |
-|---|---|---:|---:|---:|
-| Pico | Terrier | 500 kg | 14.8 / 60 kN | 85 / 345 s |
-| Atlas | Skipper | 3,000 kg | 568.8 / 650 kN | 280 / 320 s |
-| Side booster | Thumper | 1,500 kg | 250 / 300 kN | 175 / 210 s |
-| Vernier | Vernor | 80 kg | 6.5 / 12 kN | 140 / 260 s |
-| Breeze | Wheesley | 1,500 kg | 120 / 0 kN | 10,500 s in air |
+| Motor | KSP counterpart | Dry mass | Thrust at 1 atm / vacuum | Isp at 1 atm / vacuum | Gimbal |
+|---|---|---:|---:|---:|---:|
+| Pico | Terrier | 500 kg | 14.8 / 60 kN | 85 / 345 s | 4° |
+| Atlas | Skipper | 3,000 kg | 568.8 / 650 kN | 280 / 320 s | 5° |
+| Side booster | Thumper | 1,500 kg | 250 / 300 kN | 175 / 210 s | Fixed |
+| Vernier | Vernor | 80 kg | 6.5 / 12 kN | 140 / 260 s | Fixed |
+| Breeze | Wheesley | 1,500 kg | 120 / 0 kN | 10,500 s in air | Fixed |
 
 These are full-power ratings. At sea level the Pico cannot lift the fueled lander on Vale. Use it in space and for the Lune descent. Kestrel's 80% limiter gives each booster 200 kN at sea level and stretches the burn to about 53 s. Newly placed boosters default to 100%.
 
+- **Thrust vectoring.** Right-click an Atlas or Pico in the assembly bay and set **Gimbal limit**. At 50%, Atlas can tilt up to 2.5° in any direction. At 0%, the nozzle stays fixed. The setting applies to linked copies and saves with the craft. Pitch and yaw share one cone. Steering changes the direction of thrust, and the turning moment depends on the distance and direction from the current center of mass to each engine. A single centered engine cannot roll the craft. Opposite deflections on offset engines can.
 - **Stack nodes.** Click anywhere in the work area to suspend the first stack part there. The stack grows from that position. Use **C** to frame it again. Launch places the completed vehicle on the pad. Pick up another part and click a green socket. Hold **Ctrl** to reveal gold insertion points for tanks, landing gear, stack decouplers and adaptors. Click a gold marker while holding Ctrl to insert there. Engines fit below a stack and can be shrouded by a decoupler or adaptor.
 - **Move the craft.** In Place mode, click the first part you placed, move the pointer, then click again to set the whole craft down. **Esc** cancels. Use **T** on that part to move along one axis, or **Ctrl-click** in Place mode to detach the part itself. Parked parts stay put. The bay position and first-part selection last for this editing session. Loaded designs start with the top part selected as the root.
 - **Plane hangar.** The camera opens side-on, nose left and dorsal side up. The lower ruler measures length along the fuselage. Orbit to inspect from above or behind, then press **C** to reframe. The hangar opens with **Survey Plane**, mirror symmetry and sea-level estimates. Each fuselage holds 4,000 kg of liquid fuel. Survey loads 60% forward and leaves the aft tank empty to balance the 1,500 kg turbofan. **Demo** restores that aircraft. Select **Runway** or press **Enter** to deploy eastbound at idle in the solo world. The VAB still opens with Kestrel and radial symmetry. Each keeps its own workbench and undo history while the game runs. Use a named save to transfer a design between them.
@@ -328,7 +329,7 @@ All nine **Aerodynamics** tiles place the same adjustable wing. **Scout** starts
 
 Right-click a panel or select **Configure**. Change **Span** (0.25–12 m), **Root chord** at the base (0.20–6 m), **Tip chord** (0–6 m) and **Sweep** (−60° to +60°). Sweep follows the line joining the midpoints of the two chords. Positive angles move the tip aft. Use equal chords and zero sweep for a rectangle, or take the tip chord to zero for a triangle. Switch between **Fixed** and **Movable** on any preset.
 
-Linked copies change together. Area and dry mass are shown per panel. Each preset keeps its original thickness and mass per square metre. **Reset** restores the starting preset. Wing designs now use KSP10 and older designs with wings must be rebuilt. See the [planform model](benchmarks/air/README.md#configurable-wing-planforms) for the effect on lift, drag and torque.
+Linked copies change together. Area and dry mass are shown per panel. Each preset keeps its original thickness and mass per square metre. **Reset** restores the starting preset. Wing designs use KSP10. Designs with a custom gimbal limit use KSP11, which also stores wing geometry. See the [planform model](benchmarks/air/README.md#configurable-wing-planforms) for the effect on lift, drag and torque.
 
 Press **N** or click **Wind** beside the balance controls. The wind tunnel uses the current craft and the same cold-skin forces and heat input as flight. Switch stage layouts with **[** and **]**. Pick **Ascent**, **Sonic** or **Entry**, or drag a slider and scroll over it for fine changes. **G** tests the endpoints of the landing gear stroke.
 
@@ -580,7 +581,7 @@ The [loader](src/craft/catalog/load.rs) reads and validates both manifests once 
 
 The checkout executable reads `content/parts.toml` from the project, preferring `content/parts.toml` beside the executable if present. `make app` copies the stock catalogue into the signed bundle’s `Contents/Resources`. To try another file with either executable, set `ASTRAL_STOCK_PARTS` to its path at launch. For example, run `ASTRAL_STOCK_PARTS="$PWD/content/parts.toml" "target/Astral Explorers.app/Contents/MacOS/astral-explorers"`. Leave the signed bundle intact.
 
-The game checks dimensions, propellant, engine ratings, heat limits and impact energy. Profiles supply the attachment rules, mesh and collision shape. Procedural pods, landing legs and side boosters have fixed dimensions. Imported meshes use measured dimensions. New shapes and new kinds of behavior need Rust support.
+The game checks dimensions, propellant, engine ratings, heat limits and impact energy. Set `gimbal_degrees` in the motor’s [part definition](content/parts.toml) to its maximum angle from the mount axis, from 0 to 90°. Omitting it gives a fixed nozzle. A valve under reaction control keeps its installed direction while the jet mixer varies its output. Profiles supply the attachment rules, mesh and collision shape. Procedural pods, landing legs and side boosters have fixed dimensions. Imported meshes use measured dimensions. New shapes and new kinds of behavior need Rust support.
 
 Each craft stores a two-byte handle per part type. The editor and flight setup index shared immutable definitions directly. Fill levels, throttle limits, poses and damage stay with the hardware. Run `cargo test` for the stock and test-only parts, and `cargo run --release --example parts_perf` to [measure startup, lookup, assembly, flight setup and guided ticks](benchmarks/parts/README.md).
 

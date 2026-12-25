@@ -2,7 +2,7 @@
 //! X points right, Y through the nose, Z out of the vehicle's front.
 //! Controller outputs are torques, never direct changes of attitude.
 use super::*;
-use crate::airframe::{Airframe, Flow, Loads, Properties, Readings};
+use crate::airframe::{Airframe, Flow, Gimbals, Loads, Properties, Readings};
 use crate::inertia::Inertia;
 
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -167,9 +167,14 @@ fn turning_pose(mut basis: Basis, momentum: Vec3, torque: Vec3, i: Inertia, dt: 
 fn diag(a: Vec3, b: Vec3) -> Vec3 {
     Vec3::new(a.x * b.x, a.y * b.y, a.z * b.z)
 }
-fn authority(wheels: Vec3, force: f64) -> Vec3 {
-    wheels + Vec3::new(0.78 * force, 0.025 * force, 0.78 * force)
+
+#[derive(Default, Clone, Copy)]
+pub(super) struct Control {
+    demand: Vec3,
+    gimbals: Gimbals,
+    assisted: bool,
 }
+
 fn fractions(demand: Vec3, cap: Vec3) -> Vec3 {
     let ratio = |d: f64, c: f64| if c > 0. { d / c } else { 0. };
     Vec3::new(
@@ -207,6 +212,7 @@ pub(super) struct Attitude {
     pub water: Option<Immersion>,
     // Live control tick only. Forecasts and intermediate RK stages cannot
     // overwrite these part-local loads or advance structural damage.
+    pub gimbals: Vec<(usize, Vec3)>,
     pub parts: Vec<Loads>,
     pub absorbed: Vec<f64>,
     pub density: f64,
@@ -227,6 +233,7 @@ reuse_clone!(Attitude {
     drag,
     aero_force,
     water,
+    gimbals,
     parts,
     absorbed,
     density,
@@ -251,6 +258,7 @@ impl Attitude {
             drag: 0.,
             aero_force: Vec3::ZERO,
             water: None,
+            gimbals: Vec::new(),
             parts: vec![Loads::default(); count],
             absorbed: vec![0.; count],
             density: 0.,
@@ -354,13 +362,16 @@ impl Attitude {
         }
     }
     /// A rate-limited pointing servo brakes before reaching its target.
-    /// Wheel capacity is fixed. Differential engine steering adds authority
-    /// proportional to thrust. The fin actuators also command body torques.
-    pub fn controls(&mut self, i: Inertia, force: f64, assisted: bool) -> Vec3 {
-        let capacity = authority(self.wheel_limit, force);
+    /// Compute the steering envelope from the current fuel, mounts and valves.
+    pub fn controls(&mut self, i: Inertia, gimbals: Gimbals, assisted: bool) -> Control {
+        let capacity = self.wheel_limit + gimbals.capacity;
         if !assisted {
             self.fins = self.axes;
-            return diag(self.axes, capacity);
+            return Control {
+                demand: diag(self.axes, capacity),
+                gimbals,
+                assisted,
+            };
         }
         let omega = self.omega(i);
         // Stop at the solver tolerance instead of amplifying a residual
@@ -368,14 +379,21 @@ impl Attitude {
         if self.aim.is_none() && self.axes == Vec3::ZERO && omega.dot(omega) < 1e-24 {
             self.momentum = Vec3::ZERO;
             self.fins = Vec3::ZERO;
-            return Vec3::ZERO;
+            return Control {
+                demand: Vec3::ZERO,
+                gimbals,
+                assisted,
+            };
         }
-        let demand = self.servo(i, force);
+        let demand = self.servo(i, capacity);
         self.fins = clamp(fractions(demand, capacity));
-        demand
+        Control {
+            demand,
+            gimbals,
+            assisted,
+        }
     }
-    pub fn servo(&self, i: Inertia, force: f64) -> Vec3 {
-        let capacity = authority(self.wheel_limit, force);
+    pub fn servo(&self, i: Inertia, capacity: Vec3) -> Vec3 {
         let omega = self.omega(i);
         let desired = if let Some(goal) = self.aim {
             let local = self.basis.local(goal);
@@ -420,15 +438,17 @@ impl Attitude {
         }
         limited(Self::rate_torque(i, omega, self.axes * 0.95), cap)
     }
+    /// Return inertial torque, the air step bound and the body-frame
+    /// thrust vector per newton of propellant-driven thrust. Multiple
+    /// nozzles can partially cancel, so that vector can be shorter than one.
     pub fn torque(
         &mut self,
         air: Air<'_>,
         (arc, hull, terrain): (&Arc, &contact::Hull, &Terrain),
         heat: &crate::thermal::Thermal,
-        control: Vec3,
+        control: Control,
         force: f64,
-        assisted: bool,
-    ) -> (Vec3, f64) {
+    ) -> (Vec3, f64, Vec3) {
         self.parts.fill(Loads::default());
         self.stalled = 0;
         let state = arc.local;
@@ -473,25 +493,44 @@ impl Attitude {
                     .local((state.v - body.surface_velocity(state.r)).normalized()),
             )
         };
-        let external = loads.torque + air.frame.thrust_torque(air.props, force);
-        let cap = authority(
-            self.wheel_limit,
-            air.frame.steering_thrust(air.props, force),
-        );
-        let motors = if assisted {
-            // Counter aerodynamic and off-axis thrust moments within the
-            // same actuator budget as manual steering.
-            limited(control - external, cap)
+        let cap = self.wheel_limit + control.gimbals.capacity;
+        let demand = if control.assisted {
+            // Counter air loads and the neutral thrust moment. A tilted
+            // nozzle also loses axial force, so close the wheel loop on
+            // the achieved moment after clamping each cone.
+            limited(
+                control.demand - loads.torque - air.frame.thrust_torque(air.props, force),
+                cap,
+            )
         } else {
-            control
+            control.demand
         };
-        let fraction = fractions(motors, cap);
-        self.wheel_axes = fraction;
-        let wheel = diag(self.wheel_limit, fraction);
-        self.wheel_fraction = fraction.x.abs().max(fraction.y.abs()).max(fraction.z.abs());
-        air.frame
-            .drive(air.props, &mut self.parts, force, motors - wheel);
-        (self.basis.world(motors + external), max_step)
+        let fraction = fractions(demand, cap);
+        air.frame.vector_thrust(
+            air.props,
+            force,
+            control.gimbals,
+            diag(control.gimbals.capacity, fraction),
+            &mut self.gimbals,
+        );
+        let drive = air
+            .frame
+            .drive(air.props, &mut self.parts, force, &self.gimbals);
+        let external = loads.torque + drive.torque;
+        let wheel = if control.assisted {
+            limited(control.demand - external, self.wheel_limit)
+        } else {
+            diag(self.wheel_limit, fraction)
+        };
+        let w = fractions(wheel, self.wheel_limit);
+        self.wheel_axes = w;
+        self.wheel_fraction = w.x.abs().max(w.y.abs()).max(w.z.abs());
+        let axis = if force > 0. {
+            drive.force * force.recip()
+        } else {
+            Vec3::ZERO
+        };
+        (self.basis.world(wheel + external), max_step, axis)
     }
     /// Trial and committed poses use the same rotation law, including
     /// when a contact search bisects the accepted time step.
@@ -639,6 +678,65 @@ mod tests {
     }
 
     #[test]
+    fn atlas_gimbal_turns_the_actual_burn_within_one_cone() {
+        for (limit, pitch, yaw, roll, degrees) in [
+            (100, 1., 0., 0., 5_f64),
+            (100, 1., -1., 0., 5.),
+            (50, 0., 1., 0., 2.5),
+            (0, 1., 1., 0., 0.),
+            (100, 0., 0., 1., 0.),
+        ] {
+            // A single axial Atlas, no wheels, no air, no RCS.
+            let mut craft = Craft::empty();
+            craft.insert(Part::Core, 0).unwrap();
+            craft.insert(Part::Main, 1).unwrap();
+            let mut config = craft.config(1).unwrap();
+            config.gimbal_limit = limit;
+            craft.set_config(1, config).unwrap();
+            let mut f = Flight::try_new(&craft).unwrap();
+            f.orbit_test();
+            f.set_sas(false);
+            f.set_throttle(1.);
+            f.steer(pitch, yaw, roll);
+            let basis = f.attitude.basis;
+            let props = f.airframe.properties(&f.stages);
+            let frame = f.airframe.clone();
+            let arm = frame.nozzle(0, 1).0 - props.center;
+            let (s, c) = degrees.to_radians().sin_cos();
+            let expected = Vec3::Y * c + Vec3::new(-yaw, 0., -pitch).normalized() * s;
+            f.step(CONTROL_DT);
+            let delivered = basis.local(f.thrust_delta_v);
+            let rating = Part::Main.spec();
+            let dv = rating.isp * G0 * (props.mass / f.mass()).ln();
+            assert!((delivered - expected * dv).len() < 1e-9, "{delivered:?}");
+            let impulse = expected * (rating.thrust * CONTROL_DT);
+            let angular = basis.local(f.angular_momentum());
+            // Fuel leaving the vehicle carries its share of the spin.
+            // Refitting flex happens after that debit and conserves momentum.
+            let remaining = frame.properties(&f.stages);
+            let predicted = remaining
+                .inertia
+                .body
+                .apply(props.inertia.inverse.apply(arm.cross(impulse)));
+            assert!(
+                (angular - predicted).len() < 1e-6,
+                "{angular:?} vs {predicted:?}"
+            );
+            if degrees == 0. {
+                assert!(f.gimbal_axes().is_empty());
+            } else {
+                let [(1, axis)] = f.gimbal_axes() else {
+                    panic!("expected one moving nozzle")
+                };
+                assert!((*axis - expected).len() < 1e-10);
+            }
+            f.set_throttle(0.);
+            f.step(CONTROL_DT);
+            assert!(f.gimbal_axes().is_empty());
+        }
+    }
+
+    #[test]
     fn sas_offsets_a_single_booster_in_vacuum() {
         let mut craft = Craft::empty();
         craft.insert(Part::Core, 0).unwrap();
@@ -659,9 +757,11 @@ mod tests {
                     air,
                     (&arc, &hull, &Terrain::default()),
                     &thermal,
-                    Vec3::ZERO,
+                    Control {
+                        assisted,
+                        ..Control::default()
+                    },
                     force,
-                    assisted,
                 )
                 .0
         };
@@ -674,7 +774,7 @@ mod tests {
         assert!(remaining.z > 0.);
         assert_eq!(
             remaining.z,
-            torque(force, false).z - authority(electric::authority(Part::Capsule.spec()), force).z
+            torque(force, false).z - electric::authority(Part::Capsule.spec()).z
         );
     }
 }

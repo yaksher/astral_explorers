@@ -132,6 +132,10 @@ vertex HullRaster vehicleVertex(uint vid [[vertex_id]], uint layer [[instance_id
     // The shared stroke and count precede this draw's member poses.
     uint slot=v.slot;
     uint count=uint(members[0].shift.w);
+    // Gimballed bells and exhaust use the same secondary pose. The
+    // physical slot still identifies the engine for heat and picking.
+    uint bell=v.part & 0x1fffffu;
+    uint poseSlot=((v.part & (1u<<21))!=0u && bell<count) ? bell : slot;
     bool hasPose=!deck && slot<count;
     // Rotate the leg about its bearing before flexing the whole mount.
     // The level foot follows the ankle's translation only.
@@ -159,7 +163,7 @@ vertex HullRaster vehicleVertex(uint vid [[vertex_id]], uint layer [[instance_id
     }
     float2 heat=float2(0.f);
     if(hasPose) {
-        MemberPose m=members[slot+1u];
+        MemberPose m=members[poseSlot+1u];
         p=memberRotate(p,m.rotation)+m.shift.xyz;
         n=memberRotate(n,m.rotation);
         // Jet length lives above the fractional thermal data.

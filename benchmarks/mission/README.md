@@ -449,6 +449,10 @@ Models 191 and 192 reduce [Aster’s built-in wheel torque](../../tracker/22.md#
 
 Models 193 and 194 let quiet stacks go to sleep on rotating ground and wake together after a hit or loss of support. Parallel round tanks share their resting load between the ends of the overlap. These changes can alter later contact times. Models 191 and 192 keep their own save directories.
 
+### Engine thrust vectoring
+
+Models 195 and 196 apply [vectored thrust](../../tracker/22.md#engine-thrust-vectoring) at each motor mount. Kestrel drops the solids at tick 3,167 and releases the core during ascent at 22,076. Pico finishes the parking orbit and flies the transfer. Lune entry occurs at 1,078,204 and descent braking begins at 1,361,812. Both encounter records match model 193. The [Survey hop](../spaceplane/README.md) uses the elevons to pitch with a fixed Breeze nozzle.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through
@@ -552,7 +556,7 @@ into the run. Check that case separately.
 
 | Recording | Tick count | What happens |
 |---|---:|---|
-| [Kestrel](lune.kmr) | 1,609,031 | Launch, release two stages, cross to Lune, brake and land at 1.628 m/s with 24.21% fuel. Peak 5.098 g |
+| [Kestrel](lune.kmr) | 1,373,242 | Launch, release two stages, cross to Lune, brake and land at 1.512 m/s with 16.83% fuel. Peak 4.691 g |
 | [Formation](formation.kmr) | 145 | A co-orbiting unlit target stays clear for over 120 s |
 | [Closing](closing.kmr) | 91 | Contact at 25.627265122 s, closing at 1.005 m/s |
 | [Impact](impact.kmr) | 68 | Contact at 6.067218008 s, closing at 25.005 m/s |
@@ -570,7 +574,7 @@ time, coast epoch, orientation, momentum, gear, mass, throttle, translation,
 warp, stop reason, wear, inventories, heat, debris motion, impact records,
 cut energy, pending work, touchdown and peak load. The 60 Hz replays also
 restore a private playback copy immediately before each change and advance
-it across the boundary. All 80 runs and 84 restores matched for model 191.
+it across the boundary. All 80 runs and 84 restores matched for model 195.
 
 [Contact groups](contacts.txt) start with the index of the first accepted
 pair. Equal accepted times share one record. The two groups cover the slow and fast hits.

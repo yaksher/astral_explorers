@@ -713,7 +713,8 @@ mod tests {
         let (bearing, right) = (in_ship(locked.back, &f), in_ship(locked.right, &f));
         f.vel = Vec3::Y * -2262.;
         f.steer(0., 0., 1.);
-        f.step(0.5);
+        // The lit solids have fixed nozzles. Give Aster time to roll the stack.
+        f.step(12.);
         let rolled = camera.follow(&f, 1.);
         assert!((rolled.right - locked.right).len() > 0.01);
         assert!((in_ship(rolled.back, &f) - bearing).len() < 1e-10);

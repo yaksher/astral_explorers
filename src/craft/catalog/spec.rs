@@ -209,6 +209,9 @@ pub struct Spec {
     pub label: Box<str>,
     pub title: Box<str>,
     pub kind: Box<str>,
+    /// Maximum deflection from the installed thrust axis, in degrees.
+    #[serde(default)]
+    pub gimbal_degrees: f64,
     #[serde(default)]
     isp_curve: isp::Curve,
     /// Specific impulse at one atmosphere in seconds. Single-rating
@@ -253,6 +256,10 @@ impl Spec {
         } else {
             1.
         }
+    }
+
+    pub(crate) fn limited_gimbal_degrees(&self, percent: u8) -> f64 {
+        self.gimbal_degrees * f64::from(percent) / 100.
     }
 
     pub fn thrust_at_pressure(&self, atm: f64) -> f64 {
@@ -371,6 +378,11 @@ impl Spec {
             Tank { .. } | Booster => require(self.fuel > 0., "fuel must be positive")?,
             _ => require(self.fuel == 0., "only tanks and boosters may store fuel")?,
         }
+        require(
+            (0.0..=90.0).contains(&self.gimbal_degrees)
+                && (self.gimbal_degrees == 0. || self.thrust > 0.),
+            "gimbal_degrees must be 0 to 90 and requires a motor",
+        )?;
         if !self.isp_curve.is_empty() {
             require(
                 self.thrust > 0. && self.isp_curve.valid(self.isp),
@@ -682,6 +694,23 @@ mod tests {
         ] {
             assert!(engine(&format!("isp_curve = {bad}")).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn gimbal_cones_are_bounded_and_only_apply_to_engines() {
+        let engine = |degrees: &str| {
+            parse(
+                r#"shape = "engine""#,
+                &format!(
+                    "code = 1\nmodel = \"example\"\nthrust = 60000\nisp = 300\ngimbal_degrees = {degrees}"
+                ),
+            )
+        };
+        assert_eq!(engine("7.5").unwrap().gimbal_degrees, 7.5);
+        for bad in ["-1", "90.1", "nan", "inf"] {
+            assert!(engine(bad).is_err(), "{bad}");
+        }
+        assert!(parse(r#"shape = "module""#, "code = 1\ngimbal_degrees = 1").is_err());
     }
 
     #[test]

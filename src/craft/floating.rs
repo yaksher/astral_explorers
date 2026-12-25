@@ -24,8 +24,8 @@ pub(super) struct Floating {
 }
 
 impl Floating {
-    pub(super) fn has_wings(&self) -> bool {
-        self.local.has_wings()
+    pub(super) fn has_setting(&self, test: fn(Config) -> bool) -> bool {
+        self.local.has_setting(test)
     }
 
     fn mounted(&self) -> bool {

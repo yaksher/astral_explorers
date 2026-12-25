@@ -316,13 +316,12 @@ fn t07_frozen_wind_matches_live_sites_across_staging() {
             }
             let arc = f.arc();
             let air = f.attitude.air(&f.airframe, props, f.gear);
-            let (moment, _) = f.attitude.torque(
+            let (moment, _, _) = f.attitude.torque(
                 air,
                 (&arc, &f.ground.hulls[row], &f.terrain),
                 &f.thermal,
-                Vec3::ZERO,
+                Default::default(),
                 0.,
-                false,
             );
             assert!((sample.mass - f.mass()).abs() < 1e-7);
             assert!((sample.center - props.center).len() < 1e-7);

@@ -21,6 +21,7 @@ pub struct Mesh {
     pub vertices: Vec<Vertex>,
     pub indices: Vec<u32>,
     pub imports: imported::Assets,
+    pub gimbals: Vec<Bell>,
 }
 
 pub use astral_explorers::render::HullVertex as Vertex;
@@ -30,7 +31,9 @@ const HULL: u32 = 0xebece6ff;
 const STRUT: u32 = 1 << 22;
 const SOLE: u32 = 1 << 23;
 const ENGINE_FIN: u32 = 1 << 27;
-pub const MOVING_FITTINGS: u32 = STRUT | ENGINE_FIN;
+// Bits 0..20 select a secondary pose for the bell and its exhaust.
+pub const GIMBAL: u32 = 1 << 21;
+pub const MOVING_FITTINGS: u32 = STRUT | ENGINE_FIN | GIMBAL;
 const PANEL: u32 = 0xcbd1d2ff;
 const STEEL: u32 = 0x98a7b6ff;
 const IRON: u32 = 0x49576aff;
@@ -60,6 +63,53 @@ fn unit(a: V) -> V {
 fn at(a: f32, d: f32, r: f32) -> V {
     let (s, c) = a.sin_cos();
     [s * r, -d, c * r]
+}
+
+/// Each bell in a cluster turns about its own socket. The casing and
+/// bearing stay on the physical part's pose even when the frame flexes.
+pub struct Bell {
+    pub slot: usize,
+    pub axis: Vec3,
+    pub pivot: Vec3,
+}
+
+impl Mesh {
+    fn bell_tag(&mut self, slot: usize, part: Instance, fold: PartCrush, count: usize) -> u32 {
+        let spec = part.part.spec();
+        let transform = part.transform();
+        let vector = |[x, y, z]: V| Vec3::new(x.into(), y.into(), z.into());
+        let axis = vector(transform.direction([0., 1., 0.])).normalized();
+        let start = count + self.gimbals.len();
+        let mut add = |pivot| {
+            self.gimbals.push(Bell {
+                slot,
+                axis,
+                pivot: vector(transform.point(pivot)),
+            })
+        };
+        if !spec.model.is_empty() || spec.airbreathing {
+            // Imported meshes and enclosed tailpipes have no separate bell.
+            // Aim just the exhaust at the centre of the exit plane.
+            add([0., fold.axial - spec.height, 0.]);
+        } else {
+            match spec.profile {
+                Profile::Engine { cluster: true } => {
+                    for i in 0..3 {
+                        add(at(
+                            i as f32 * TAU / 3.,
+                            Spec::engine_shoulder(true),
+                            PartCrush::ATLAS_OFFSET,
+                        ));
+                    }
+                }
+                Profile::Engine { cluster: false } => add([0., -Spec::engine_shoulder(false), 0.]),
+                Profile::Jet => add([0., -Spec::JET_SHOULDER, 0.]),
+                Profile::Booster => add([fold.inset[0], -Spec::BOOSTER_SHELL[7][0], fold.inset[1]]),
+                _ => return 0,
+            }
+        }
+        GIMBAL | start as u32
+    }
 }
 
 // Both halves of a joint sample the same wrinkle at their common plane.
@@ -1640,7 +1690,11 @@ fn generate(
     mut assembly: Option<&mut AssemblyCache>,
 ) {
     let plume = outputs.is_some();
-    let actuated = !plume && out.vertices.is_empty();
+    let primary = out.vertices.is_empty();
+    if primary {
+        out.gimbals.clear();
+    }
+    let actuated = !plume && primary;
     // Keep the center engine's four unindexed hinge records in the same buffer
     // as the neutral blades. The vertex shader reads them by station, so a
     // tilted engine still turns about its own bearings.
@@ -1673,6 +1727,21 @@ fn generate(
     for (slot, instance) in instances.iter().enumerate() {
         let wear = damage.get(slot).copied().unwrap_or(0);
         let destroyed = wear == 100;
+        let fold = folds.get(slot).copied().unwrap_or_default();
+        // Assign the same pose indices in both passes, including dormant
+        // engines whose exhaust is omitted from the retained mesh.
+        let live = plume || !damage.is_empty();
+        let bell = if primary && instance.part.spec().gimbal_degrees > 0. && !instance.floating {
+            if live {
+                out.bell_tag(slot, *instance, fold, instances.len())
+            } else {
+                // The builder keeps the fitting neutral and excludes it
+                // from strut placement, even in a cached span.
+                GIMBAL | slot as u32
+            }
+        } else {
+            0
+        };
         let nozzle = outputs.map_or(Plume::default(), |data| data[slot]);
         if plume && (nozzle.power <= 0. || instance.floating) {
             continue;
@@ -1697,7 +1766,6 @@ fn generate(
         let spec = part.spec();
         let r = spec.width * 0.5;
         let h = spec.height;
-        let fold = folds.get(slot).copied().unwrap_or_default();
         let crush = fold.axial;
         let rim = h - crush;
         match spec.profile {
@@ -1716,6 +1784,7 @@ fn generate(
                 }
             }
             _ if !spec.model.is_empty() && plume => {
+                b.part |= bell;
                 b.nozzle([0., -rim, 0.], 0., r * 0.6, true, crush);
             }
             Profile::Jet => {
@@ -1733,6 +1802,7 @@ fn generate(
                         (shoulder, 0., 0),
                     ]);
                 }
+                b.part |= bell;
                 b.nozzle([0., -rim, 0.], rim - shoulder, r * 0.63, plume, crush);
             }
             Profile::Booster => {
@@ -1741,6 +1811,7 @@ fn generate(
                 if !plume {
                     b.booster(fold);
                 }
+                b.part |= bell;
                 b.nozzle(
                     [0., -rim, 0.],
                     rim - Spec::BOOSTER_SHELL[7][0],
@@ -1751,6 +1822,7 @@ fn generate(
             }
             Profile::Engine { .. } if spec.airbreathing && instance.exposed => {
                 if plume {
+                    b.part |= bell;
                     b.origin = add(b.origin, [0., -rim, 0.]);
                     b.plume(r * 0.42, 2.6 * r);
                 } else {
@@ -1792,7 +1864,11 @@ fn generate(
                 }
                 b.sides = 32;
                 if cluster {
+                    let fixed = b.part;
                     for i in 0..3 {
+                        if bell != 0 {
+                            b.part = fixed | if live { bell + i } else { bell };
+                        }
                         b.nozzle(
                             at(i as f32 * TAU / 3., rim, PartCrush::ATLAS_OFFSET),
                             rim - shoulder,
@@ -1802,6 +1878,7 @@ fn generate(
                         );
                     }
                 } else {
+                    b.part |= bell;
                     b.nozzle(
                         [0., -rim, 0.],
                         rim - shoulder,
@@ -2216,6 +2293,7 @@ mod tests {
             index: 7,
             part: Radial,
             wing: None,
+            gimbal_limit: 100,
             x: 1.87,
             z: 0.,
             depth: 4.,
@@ -2296,6 +2374,7 @@ mod tests {
             index,
             part,
             wing: None,
+            gimbal_limit: 100,
             depth,
             firing,
             x: 0.,
@@ -2321,7 +2400,7 @@ mod tests {
         assert!(
             mesh.vertices
                 .iter()
-                .all(|v| v.part != 1 << 31 || v.logical != 2)
+                .all(|v| v.part & (1 << 31) == 0 || v.logical != 2)
         );
         for (id, depth) in [
             (0, 11. + Main.spec().height),
@@ -2330,7 +2409,7 @@ mod tests {
             let mut plume = mesh
                 .vertices
                 .iter()
-                .filter(|v| v.part == 1 << 31 && v.logical == id);
+                .filter(|v| v.part & (1 << 31) != 0 && v.logical == id);
             assert!(plume.clone().any(|v| (v.pos[1] + depth).abs() < 1e-5));
             assert!(plume.all(|v| (v.pos[1] - v.normal[1] + depth).abs() < 1e-5));
         }
@@ -2379,6 +2458,7 @@ mod tests {
             index: 3,
             part: Main,
             wing: None,
+            gimbal_limit: 100,
             depth: 10.,
             x: 0.,
             z: 0.,

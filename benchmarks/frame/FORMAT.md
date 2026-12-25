@@ -55,10 +55,16 @@ value of zero. Hull draws use indexed triangle lists. Each 9 × 9 terrain
 grid uses the same 384 indices. Shapes use triples and glyph quads use six
 vertices. Each nonempty pose block starts with eight floats. The first
 four encode the landing gear stroke, the next three are reserved and the
-last counts the physical members that follow. The integer part of each
+last counts the pose records that follow. The integer part of each
 member tag encodes jet power or the gear motion flag. Its fraction
 encodes glow and burning. Symmetry copies share one logical part ID but
 use distinct physical slots into the block.
+
+When a nozzle moves, additional poses follow the physical members, one per
+bell. Hull flag bit 21 selects the zero-based pose index in bits 0–20 for
+the bell and its plume. When that index is outside the block, the shader
+uses the ordinary physical slot. The casing and inspector selection always
+use the physical slot.
 
 Terrain vertices keep their 32-byte stride. Nonnegative biome values
 encode Vale's climate on a 0–32767 scale, with tree cover in the final

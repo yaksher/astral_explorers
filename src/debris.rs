@@ -875,18 +875,17 @@ impl Debris {
             self.recovery.sync(&self.hull, &mut self.airframe, 0);
             let air = self.attitude.air(&self.airframe, self.props, self.gear);
             let force = self.feed.thrust;
-            let (mut torque, max_air_step) = self.attitude.torque(
+            let (mut torque, max_air_step, axis) = self.attitude.torque(
                 air,
                 (&arc, &self.hull, terrain),
                 &self.thermal,
-                Vec3::ZERO,
+                Default::default(),
                 force,
-                false,
             );
             let mut burn = Burn {
                 air,
                 fluid: self.attitude.fluid_force(),
-                direction: self.attitude.basis.world(self.airframe.thrust_axis(0)),
+                direction: self.attitude.basis.world(axis),
                 force,
                 mass: self.props.mass,
                 flow: self.feed.flow,

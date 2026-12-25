@@ -41,6 +41,7 @@ enum Field {
     Oxidizer,
     Priority,
     Limit,
+    Gimbal,
     Span,
     RootChord,
     TipChord,
@@ -53,14 +54,19 @@ impl Field {
         if config.wing.is_some() {
             return &[Span, RootChord, TipChord, Sweep];
         }
-        match part.spec().profile {
-            Profile::Booster if part.spec().fuel == 0. => &[Limit],
-            Profile::Booster if config.solid => &[Fuel, Limit],
-            Profile::Booster => &[Fuel, Oxidizer, Priority, Limit],
-            Profile::Tank { .. } if part.spec().liquid_only => &[Fuel, Priority],
-            Profile::Tank { .. } => &[Fuel, Oxidizer, Priority],
-            Profile::Engine { .. } | Profile::Jet => &[Limit],
-            _ => &[],
+        let spec = part.spec();
+        let motor: &[Self] = match spec.profile {
+            Profile::Booster if spec.fuel > 0. && config.solid => &[Fuel, Limit, Gimbal],
+            Profile::Booster if spec.fuel > 0. => &[Fuel, Oxidizer, Priority, Limit, Gimbal],
+            Profile::Booster | Profile::Engine { .. } | Profile::Jet => &[Limit, Gimbal],
+            Profile::Tank { .. } if spec.liquid_only => return &[Fuel, Priority],
+            Profile::Tank { .. } => return &[Fuel, Oxidizer, Priority],
+            _ => return &[],
+        };
+        if spec.gimbal_degrees > 0. {
+            motor
+        } else {
+            &motor[..motor.len() - 1]
         }
     }
     fn value(self, c: Config) -> i32 {
@@ -69,6 +75,7 @@ impl Field {
             Oxidizer => c.oxidizer.into(),
             Priority => c.priority.into(),
             Limit => c.limit.into(),
+            Gimbal => c.gimbal_limit.into(),
             Span => c.wing.unwrap().span_cm.into(),
             RootChord => c.wing.unwrap().root_cm.into(),
             TipChord => c.wing.unwrap().tip_cm.into(),
@@ -94,6 +101,7 @@ impl Field {
             Oxidizer => c.oxidizer = value as u8,
             Priority => c.priority = value as i8,
             Limit => c.limit = value as u8,
+            Gimbal => c.gimbal_limit = value as u8,
             Span => c.wing.as_mut().unwrap().span_cm = value as u16,
             RootChord => c.wing.as_mut().unwrap().root_cm = value as u16,
             TipChord => c.wing.as_mut().unwrap().tip_cm = value as u16,
@@ -522,6 +530,7 @@ impl Field {
                 AMBER,
                 part.spec().thrust_at_pressure(atm) * f64::from(c.limit) / 100000.,
             ),
+            Gimbal => ("Gimbal limit", BLUE, c.gimbal_degrees(part)),
             Priority => ("Drain priority", STEEL, 0.),
             Span => ("Span", MINT, c.wing.unwrap().span()),
             RootChord => ("Root chord", MINT, c.wing.unwrap().root()),
@@ -549,14 +558,18 @@ impl Field {
             g.right(right - 59., y, 12., STEEL, NORMAL, hint);
             g.right(right, y, 13., color, MONO, format_args!("{sign}{value}"));
         } else {
-            let unit = if matches!(self, Limit) { "kN" } else { "kg" };
+            let (unit, precision) = match self {
+                Limit => ("kN", 1),
+                Gimbal => ("deg", 2),
+                _ => ("kg", 1),
+            };
             g.right(
                 right - 59.,
                 y,
                 12.,
                 STEEL,
                 MONO,
-                format_args!("{amount:.1} {unit}"),
+                format_args!("{amount:.precision$} {unit}"),
             );
             g.right(right, y, 13., color, MONO, format_args!("{value}%"));
         }
@@ -945,6 +958,26 @@ mod tests {
         hit(&mut e, b'Z');
         assert_eq!(e.craft, initial);
         assert_eq!(e.craft.config(i), Some(Config::for_part(Part::Elevon)));
+    }
+
+    #[test]
+    fn gimbal_slider_limits_the_cone_separately_from_thrust() {
+        let craft = Craft::decode("KSP7 0 FaHa").unwrap();
+        let mut e = Editor::with_design(craft, "Atlas", false);
+        let panel = open(&mut e, 1);
+        let bar = track(panel, Part::Main, 1);
+        let frame = click(&mut e, bar);
+        assert!(frame.texts.iter().any(|t| t.text == "2.50 deg"));
+        let config = e.craft.config(1).unwrap();
+        assert_eq!((config.gimbal_limit, config.limit), (50, 100));
+        assert_eq!(e.report.instances()[1].gimbal_degrees(), 2.5);
+        click(&mut e, rect(bar.x - 1., bar.y, 2., bar.h));
+        assert_eq!(e.report.instances()[1].gimbal_degrees(), 0.);
+        click(&mut e, reset(panel));
+        assert_eq!(e.report.instances()[1].gimbal_degrees(), 5.);
+        hit(&mut e, b'Z');
+        assert_eq!(e.report.instances()[1].gimbal_degrees(), 0.);
+        assert!(!Field::fields(Booster, Config::for_part(Booster)).contains(&Gimbal));
     }
 
     #[test]

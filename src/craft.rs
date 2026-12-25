@@ -151,6 +151,7 @@ pub struct Instance {
     pub index: usize,
     pub part: Part,
     pub wing: Option<Wing>,
+    pub gimbal_limit: u8,
     pub x: f32,
     pub z: f32,
     pub depth: f32,
@@ -163,6 +164,9 @@ pub struct Instance {
     pub floating: bool,
 }
 impl Instance {
+    pub fn gimbal_degrees(self) -> f64 {
+        self.part.spec().limited_gimbal_degrees(self.gimbal_limit)
+    }
     pub fn bottom(self) -> f32 {
         self.depth + self.height()
     }
@@ -296,6 +300,7 @@ impl Craft {
                 index,
                 part: p.part,
                 wing: p.config.wing,
+                gimbal_limit: p.config.gimbal_limit,
                 x: 0.,
                 z: 0.,
                 depth,
@@ -364,6 +369,7 @@ impl Craft {
                         index: first,
                         part,
                         wing: None,
+                        gimbal_limit: 100,
                         x: host.x + s * radius,
                         z: host.z + c * radius,
                         depth: center - part.spec().height * 0.5,
@@ -413,6 +419,7 @@ impl Craft {
                         index: first + usize::from(ring.rail.is_some()) + i,
                         part: p.part,
                         wing: p.config.wing,
+                        gimbal_limit: p.config.gimbal_limit,
                         x: host.x + s * radius,
                         z: host.z + c * radius,
                         depth: top,

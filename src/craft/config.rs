@@ -31,6 +31,8 @@ pub struct Config {
     pub fuel: u8,
     pub oxidizer: u8,
     pub limit: u8,
+    /// Percent of the engine's rated gimbal cone. Zero locks the nozzle.
+    pub gimbal_limit: u8,
     pub priority: i8,
     pub role: EngineRole,
     pub wing: Option<Wing>,
@@ -44,6 +46,7 @@ impl Default for Config {
             fuel: 100,
             oxidizer: 100,
             limit: 100,
+            gimbal_limit: 100,
             priority: 0,
             role: EngineRole::Main,
             wing: None,
@@ -77,6 +80,8 @@ impl Config {
             && self.oxidizer <= 100
             && (!s.liquid_only || self.oxidizer == 100)
             && self.limit <= 100
+            && self.gimbal_limit <= 100
+            && (s.gimbal_degrees > 0. || self.gimbal_limit == 100)
             && (-10..=10).contains(&self.priority)
             && (!self.crossfeed || part.rail() || part.separator())
             && (self.solid == s.solid || s.booster_titles.is_some())
@@ -84,6 +89,10 @@ impl Config {
             && (s.thrust > 0. || self.limit == 100)
             && (s.fuel > 0. || self.fuel == 100)
             && (s.fuel > 0. && !self.solid || self.oxidizer == 100 && self.priority == 0)
+    }
+
+    pub fn gimbal_degrees(self, part: Part) -> f64 {
+        part.spec().limited_gimbal_degrees(self.gimbal_limit)
     }
 
     /// Kilograms of liquid fuel, oxidizer and solid charge, in that order.

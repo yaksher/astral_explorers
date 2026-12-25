@@ -107,24 +107,25 @@ they do not estimate a discrete GPU frame rate.
 cargo test --frozen --bin astral-explorers survey_plane_ -- --nocapture
 cargo run --release --frozen -- --capture target/survey-hangar.png hangar
 cargo run --release --frozen -- --capture target/survey-runway.png recording benchmarks/spaceplane/short-hop.kmr --tick 0
-cargo run --release --frozen -- --capture target/survey-hop.png recording benchmarks/spaceplane/short-hop.kmr --tick 351
+cargo run --release --frozen -- --capture target/survey-hop.png recording benchmarks/spaceplane/short-hop.kmr --tick 368
 ```
 
 Two independent traces open the center's **H** hangar, press **Enter** for the
 runway, apply **Z** throttle, and rotate after 62 m/s with ordinary pitch keys.
-The linked mirror wing pair survives the design round trip. In model 191
+The Breeze nozzle stays fixed. Both traces target 3.4° nose up on takeoff.
+The linked mirror wing pair survives the design round trip. In model 195
 each fuselage holds 4,000 kg of liquid fuel. Survey carries 2,400 kg in the forward
 tank and leaves the aft tank empty to balance the 1,500 kg Breeze turbofan.
-The departure trace clears 1 m after 243.57 m of travel, then stays above it
-for 120 consecutive ticks, climbing to 15.77 m at 127.15 m/s.
+The departure trace clears 1 m after 291.51 m of travel, then stays above it
+for 120 consecutive ticks, climbing to 13.57 m at 136.08 m/s.
 
-The short hop begins lowering the nose toward 2° at 0.09 m clearance
-while thrust can still help. Throttle and fuel use stop at 0.20 m.
-The aircraft reaches 1.31 m clearance at tick 351 and touches down at
-T+7.267 s at 82.72 m/s (runway X=198.69 m, Z=63.64 m, centerline Z=65 m).
-It rolls beyond the pavement and stops on terrain at T+25.350 s.
-All thirteen parts remain undamaged with a fuel fraction of 0.99777. The capture commands replay the same hop without touching the
-player's world.
+On the short hop, the elevons start leveling the nose at 0.05 m clearance.
+Throttle and fuel use stop at 0.10 m. The aircraft reaches 1.08 m
+clearance at tick 368 and touches down at T+7.117 s at 89.17 m/s
+(runway X=201.34 m, Z=63.62 m, centerline Z=65 m). It rolls beyond
+the pavement and stops on terrain at T+28.167 s. All thirteen parts
+remain undamaged with a fuel fraction of 0.99761. The capture commands
+replay the same hop without touching the player's world.
 
 ## Production CPU and Vulkan window diagnostics
 

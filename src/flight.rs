@@ -1522,6 +1522,10 @@ impl Flight {
     pub fn angular_momentum(&self) -> Vec3 {
         self.attitude.momentum
     }
+    /// Physical slots and deflected unit thrust directions in craft axes.
+    pub fn gimbal_axes(&self) -> &[(usize, Vec3)] {
+        &self.attitude.gimbals
+    }
     /// Physical slots and live hinge angles of the attached control panels.
     pub fn control_surfaces(&self) -> impl Iterator<Item = ControlSurface> + '_ {
         let row = self.stages.len() - 1;
@@ -1802,6 +1806,7 @@ impl Flight {
     }
     fn after_cut(&mut self, before: crate::airframe::Properties, seated: bool, carry: Momentum) {
         self.attitude.water = None;
+        self.attitude.gimbals.clear();
         self.reaction.release();
         if !self.has_rcs() {
             self.set_rcs(false);
@@ -2246,7 +2251,30 @@ impl Flight {
             let mass = self.mass();
             self.airframe
                 .set_mixed_outputs(row, &pulse.outputs, self.reaction.mask());
-            let axis = self.airframe.thrust_axis(row);
+            let props = self.airframe.properties(&self.stages);
+            if self.ground.on_pad() && self.grounded() {
+                self.attitude.match_surface_spin(self.body, props.inertia);
+            }
+            let gimbals = self.airframe.gimbals(props, |i| {
+                if self.reaction.mask().contains(i) {
+                    0.
+                } else {
+                    pulse.outputs[i]
+                }
+            });
+            let control = self.attitude.controls(props.inertia, gimbals, assisted);
+            self.recovery
+                .sync(&self.ground.hulls[row], &mut self.airframe, row);
+            let air = self.attitude.air(&self.airframe, props, self.gear);
+            let mut arc = self.arc();
+            let old = arc;
+            let (mut torque, max_air_step, axis) = self.attitude.torque(
+                air,
+                (&old, &self.ground.hulls[row], &self.terrain),
+                &self.thermal,
+                control,
+                force,
+            );
             // A firing engine may burn down to liftoff mass on the stand.
             // Once unpowered, use the same rest test as a returning hull.
             if self.grounded()
@@ -2262,31 +2290,9 @@ impl Flight {
                 }
                 continue;
             }
-            let props = self.airframe.properties(&self.stages);
             if self.ground.on_pad() {
-                if self.grounded() {
-                    self.attitude.match_surface_spin(self.body, props.inertia);
-                }
                 self.ground.release();
             }
-            let control = self.attitude.controls(
-                props.inertia,
-                self.airframe.steering_thrust(props, force),
-                assisted,
-            );
-            self.recovery
-                .sync(&self.ground.hulls[row], &mut self.airframe, row);
-            let air = self.attitude.air(&self.airframe, props, self.gear);
-            let mut arc = self.arc();
-            let old = arc;
-            let (mut torque, max_air_step) = self.attitude.torque(
-                air,
-                (&old, &self.ground.hulls[row], &self.terrain),
-                &self.thermal,
-                control,
-                force,
-                assisted,
-            );
             self.attitude
                 .apply_wheels(&e, &self.ground.hulls[row], self.thermal.failed());
             // Contact loads may modify the integrator's combined force.

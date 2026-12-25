@@ -769,8 +769,8 @@ fn t30_pilot_and_chart_agree_at_the_same_instant_on_both_bodies() {
     for (time, body) in [
         (45.25, Body::Vale),
         (540.375, Body::Vale),
-        (23_000.625, Body::Lune),
-        (26_800.75, Body::Lune),
+        (19_000.625, Body::Lune),
+        (22_800.75, Body::Lune),
     ] {
         let f = &mut game.mission().run.sim;
         f.step_to(time);
@@ -968,6 +968,8 @@ fn flight_pitch_keys_move_the_nose_up_and_down() {
     for (key, sign) in [(b'S', 1.), (b'W', -1.)] {
         let mut m = Mission::new(&Editor::default()).unwrap();
         m.run.sim.orbit_test();
+        // The solids ignite in orbit but only Atlas can vector its thrust.
+        m.run.sim.set_throttle(1.);
         let up = m.run.sim.right().cross(m.run.sim.direction());
         let mut input = platform::test_input();
         input.keys[key as usize] = 1;
