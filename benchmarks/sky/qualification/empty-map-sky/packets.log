@@ -1,0 +1,6 @@
+fixture 288 guard=true body=Moon patches=2860
+fixture 290 guard=true body=Moon patches=2724
+fixture 864 guard=true body=Mercury patches=2838
+fixture 298 guard=false body=Moon patches=2920
+fixture 4896 guard=false body=Saturn patches=2528
+fixture 0 guard=false body=Earth patches=2720

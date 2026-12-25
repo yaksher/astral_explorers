@@ -1,0 +1,13 @@
+SDL GPU driver: vulkan
+Vulkan MSAA: 1
+uncertified and injected-init-failure fallback passed
+frame 0 fixture=0 1440x900 selected=0 force=0 bytes=5184000 exact
+frame 1 fixture=288 1440x900 selected=1 force=0 bytes=5184000 exact
+frame 2 fixture=0 1440x900 selected=0 force=0 bytes=5184000 exact
+frame 3 fixture=864 1440x900 selected=1 force=0 bytes=5184000 exact
+frame 4 fixture=290 1080x675 selected=1 force=0 bytes=2916000 exact
+frame 5 fixture=4896 1080x675 selected=0 force=0 bytes=2916000 exact
+frame 6 fixture=298 1080x675 selected=0 force=0 bytes=2916000 exact
+frame 7 fixture=290 1080x675 selected=0 force=1 bytes=2916000 exact
+frame 8 fixture=290 1080x675 selected=1 force=0 bytes=2916000 exact
+PASS exact 9 full frames; cache preservation, resize and forced fallback
