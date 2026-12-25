@@ -7,8 +7,8 @@ validation messages in each of two 4× offscreen resize runs:
 neutral 1×/4× capture/replay tests were clean. See the
 [actual neutral qualification](../20261225-neutral-linux/README.md).
 The existing host's explicit 3D bake copy sends per-level
-`side`, not base depth; the failing internal caller remains
-unidentified. Do not infer a driver-side cause before isolation.
+`side`, not base depth. The two diagnostics below isolate
+the failure beyond the application copy loop.
 
 Two independent diagnostics were run:
 
@@ -82,10 +82,28 @@ copy extent was observed.
 This isolates the defect to the SDL Vulkan backend's handling of
 resident mipmapped 3D images under the resized 4× target workload,
 independently of the game's bake shader and explicit copy loop.
-The specific internal backend function (e.g. relocation/defragmentation
-or cycling) has not been traced; do not assert which function is at
-fault without source or further evidence. An SDL dependency update,
-or the existing array-volume representation adapted and checked for
-exact render equivalence, is a potential separate fix, not an
-accepted change. No production graphics changes, physical GPU,
-Windows/MSVC or full tracker 04 qualification claim.
+## Version-matched upstream source corroboration
+
+In the official [SDL 3.2.10 Vulkan backend](https://github.com/libsdl-org/SDL/blob/release-3.2.10/src/gpu/vulkan/SDL_gpu_vulkan.c#L9867-L9887),
+`VULKAN_INTERNAL_DefragmentMemory` scales the image copy width and
+height by the source mip but uses the unscaled base volume depth at
+every mip. [VULKAN_Submit](https://github.com/libsdl-org/SDL/blob/release-3.2.10/src/gpu/vulkan/SDL_gpu_vulkan.c#L9709-L9715)
+invokes that routine during qualifying presentation submissions with
+allocations queued for relocation. This precisely accounts for the
+observed erroneous depth 96 at the five smaller affected levels in
+each of the two resident volumes. The standalone direct-upload
+reproduction and the application's correct copy arguments support
+the source diagnosis; no internal dynamic call stack was collected.
+
+The same source defect remains in [3.2.30](https://github.com/libsdl-org/SDL/blob/release-3.2.30/src/gpu/vulkan/SDL_gpu_vulkan.c#L10006)
+and [3.4.20](https://github.com/libsdl-org/SDL/blob/release-3.4.20/src/gpu/vulkan/SDL_gpu_vulkan.c#L10194).
+The official [3.4.22 release](https://github.com/libsdl-org/SDL/blob/release-3.4.22/src/gpu/vulkan/SDL_gpu_vulkan.c#L10202)
+now scales 3D depth by the mip and clamps it to at least one;
+non-volume depth remains one. That release is source-checked,
+not built or run here. First test the standalone neutral probe and
+actual neutral lifecycle against a supported SDL release containing
+this correction (and retain the original probes as regressions).
+A dependency change is not part of this evidence commit.
+
+No production graphics changes, physical GPU, Windows/MSVC or
+full tracker 04 qualification claim.
