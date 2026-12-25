@@ -15,6 +15,12 @@ const N: usize = 8;
 const ROW: usize = N + 1;
 const SPLIT: f64 = 2.65;
 const BODIES: usize = Body::ALL.len();
+// Permit a view to survive an intervening flight view within this
+// working-set budget. Larger caches fall back to the original one-frame
+// history; current view generation is never truncated.
+const FLIGHT_HISTORY_LIMIT: usize = 4096;
+const MAP_SPLIT: u8 = 1 << 4;
+type Directions = [Vec3; COUNT];
 // Keep identity separate from the palette so two visible worlds can
 // share one procedural style without sharing local lighting or spin.
 pub(crate) fn terrain_key(body: Body) -> i16 {
@@ -99,10 +105,13 @@ impl Point {
 
 struct Patch {
     used: u64,
+    // Streamed map traversal uses the split bit and four visible-child
+    // bits from this frame's breadth-first admission pass.
+    prepared: u8,
     // Reference-sphere directions do not depend on the eye, terrain height
     // or morph level. Only mixed leaves ever need their complete grid.
     center: Vec3,
-    directions: std::cell::OnceCell<Box<[Vec3; COUNT]>>,
+    directions: std::cell::OnceCell<Box<Directions>>,
     points: Box<[Point; COUNT]>,
     grove: Option<trees::Grove>,
 }
@@ -138,6 +147,7 @@ impl Patch {
         }));
         Self {
             used: 0,
+            prepared: 0,
             center: tile.cube(0.5, 0.5).normalized(),
             directions: Default::default(),
             points,
@@ -302,6 +312,22 @@ struct Observer<'a> {
     angle: f64,
 }
 
+// Retain a bounded second historical generation for moderate flight
+// working sets; never cap the current view or change map streaming.
+fn trim_history<V>(cache: &mut HashMap<Tile, V>, frame: u64, map: bool, used: impl Fn(&V) -> u64) {
+    if cache.len() > 1200 {
+        let keep = if map {
+            8
+        } else if cache.len() <= FLIGHT_HISTORY_LIMIT {
+            2
+        } else {
+            1
+        };
+        let earliest = frame.saturating_sub(keep);
+        cache.retain(|_, p| used(p) >= earliest);
+    }
+}
+
 impl Landscape {
     pub fn stream_map(&mut self) {
         self.map.remaining = Some(MAP_GRIDS);
@@ -353,11 +379,7 @@ impl Landscape {
         // patches out of the cache and force a cold start on resume.
         self.frame += 1;
         for cache in &mut self.cache {
-            // Keep a small working set through camera motion and LOD changes.
-            if cache.len() > 1200 {
-                let keep = if self.map.remaining.is_some() { 8 } else { 1 };
-                cache.retain(|_, p| p.used + keep >= self.frame);
-            }
+            trim_history(cache, self.frame, self.map.remaining.is_some(), |p| p.used);
         }
     }
 
@@ -434,22 +456,23 @@ impl Landscape {
             x: 0,
             y: 0,
         });
-        let max_level = if view.map && self.map.remaining.is_some() {
-            observer.prepare_map(cache, self.frame, &roots, &mut self.map)
-        } else {
-            u8::MAX
-        };
+        let streamed_level = (view.map && self.map.remaining.is_some())
+            .then(|| observer.prepare_map(cache, self.frame, &roots, &mut self.map));
         for tile in roots {
             let trees =
                 (body.style() == TerrainStyle::Vale && !view.map).then_some(&mut self.trees);
-            observer.visit(
-                cache,
-                self.frame,
-                tile,
-                max_level,
-                &mut self.vertices,
-                trees,
-            );
+            if let Some(level) = streamed_level {
+                observer.visit::<true>(cache, self.frame, tile, level, &mut self.vertices, trees);
+            } else {
+                observer.visit::<false>(
+                    cache,
+                    self.frame,
+                    tile,
+                    u8::MAX,
+                    &mut self.vertices,
+                    trees,
+                );
+            }
         }
     }
 }
@@ -509,7 +532,10 @@ impl Observer<'_> {
         if tile.level == 0 {
             return true;
         }
-        let mid = cache[&tile.parent()].points[tile.offset() + (ROW + 1) * (N / 4)].pos;
+        self.visible_child(&cache[&tile.parent()].points, tile)
+    }
+    fn visible_child(&self, points: &[Point; COUNT], tile: Tile) -> bool {
+        let mid = points[tile.offset() + (ROW + 1) * (N / 4)].pos;
         self.visible(mid - self.eye, 1.1 * self.body.radius() * tile.size())
     }
 
@@ -533,9 +559,6 @@ impl Observer<'_> {
         while !stream.level.is_empty() {
             stream.next.clear();
             for &tile in &stream.level {
-                if !self.visible_tile(cache, tile) {
-                    continue;
-                }
                 let patch = match cache.entry(tile) {
                     std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
                     std::collections::hash_map::Entry::Vacant(e) => {
@@ -553,8 +576,17 @@ impl Observer<'_> {
                     }
                 };
                 patch.used = frame;
+                // Only enqueue children that would be visited. Their
+                // parent's grid is available here without another lookup.
+                patch.prepared = 0;
                 if self.splits(tile, patch.center) {
-                    stream.next.extend(tile.children());
+                    patch.prepared = MAP_SPLIT;
+                    for (i, child) in tile.children().into_iter().enumerate() {
+                        if self.visible_child(&patch.points, child) {
+                            patch.prepared |= 1 << i;
+                            stream.next.push(child);
+                        }
+                    }
                 }
             }
             std::mem::swap(&mut stream.level, &mut stream.next);
@@ -562,7 +594,7 @@ impl Observer<'_> {
         u8::MAX
     }
 
-    fn visit(
+    fn visit<const PREPARED: bool>(
         &self,
         cache: &mut HashMap<Tile, Patch>,
         frame: u64,
@@ -571,14 +603,22 @@ impl Observer<'_> {
         out: &mut Vec<Vertex>,
         mut trees: Option<&mut Instances>,
     ) {
-        if !self.visible_tile(cache, tile) {
+        if !PREPARED && !self.visible_tile(cache, tile) {
             return;
         }
         let size = tile.size();
         let width = self.body.radius() * size;
-        let patch = cache
-            .entry(tile)
-            .or_insert_with(|| Patch::generate(self.terrain, self.body, tile, width));
+        let patch = if PREPARED {
+            // prepare_map has admitted every node up to max_level,
+            // including the roots, and computed this view's mask.
+            let patch = cache.get_mut(&tile).expect("complete streamed level");
+            debug_assert_eq!(patch.used, frame);
+            patch
+        } else {
+            cache
+                .entry(tile)
+                .or_insert_with(|| Patch::generate(self.terrain, self.body, tile, width))
+        };
         patch.used = frame;
         // One permanent scatter grid per 293 m patch, independent of the
         // visible mesh level. Skip generation outside the tallest tree's range.
@@ -594,9 +634,25 @@ impl Observer<'_> {
             }
         }
 
-        if tile.level < max_level && self.splits(tile, patch.center) {
-            for child in tile.children() {
-                self.visit(cache, frame, child, max_level, out, trees.as_deref_mut());
+        if tile.level < max_level
+            && if PREPARED {
+                patch.prepared & MAP_SPLIT != 0
+            } else {
+                self.splits(tile, patch.center)
+            }
+        {
+            let mask = patch.prepared;
+            for (i, child) in tile.children().into_iter().enumerate() {
+                if !PREPARED || mask & (1 << i) != 0 {
+                    self.visit::<PREPARED>(
+                        cache,
+                        frame,
+                        child,
+                        max_level,
+                        out,
+                        trees.as_deref_mut(),
+                    );
+                }
             }
             return;
         }
@@ -694,10 +750,12 @@ impl Observer<'_> {
             out.extend(patch.points.iter().copied().map(vertex));
         }
         #[cfg(test)]
-        if let Some(t) = uniform {
-            let parent = parent.unwrap();
+        if let Some(parent) = parent {
             for (i, emitted) in out[out.len() - COUNT..].iter().enumerate() {
-                assert_eq!(t, morph(self.lod(direction(i))).clamp(0., 1.));
+                let t = morph(self.lod(direction(i)));
+                if let Some(uniform) = uniform {
+                    assert_eq!(uniform, t.clamp(0., 1.));
+                }
                 let point = patch.points[i];
                 let idx = offset + (i / ROW / 2) * ROW + i % ROW / 2;
                 let expected = if t > 0. {
@@ -981,8 +1039,111 @@ mod tests {
         assert_eq!(count(&mesh), retained);
         eprintln!(
             "peak {before} mixed direction arrays: {} bytes",
-            before * size_of::<[Vec3; COUNT]>()
+            before * size_of::<Directions>()
         );
+    }
+
+    #[test]
+    fn t08_history_budget_discards_extra_generation() {
+        for size in [FLIGHT_HISTORY_LIMIT, FLIGHT_HISTORY_LIMIT + 1] {
+            let mut ages: HashMap<_, _> = (0..size)
+                .map(|i| {
+                    (
+                        Tile {
+                            face: 0,
+                            level: 13,
+                            x: i as u32,
+                            y: 0,
+                        },
+                        10 + (i % 3) as u64,
+                    )
+                })
+                .collect();
+            trim_history(&mut ages, 13, false, |age| *age);
+            if size <= FLIGHT_HISTORY_LIMIT {
+                assert_eq!(ages.len(), size - size.div_ceil(3));
+                assert!(ages.values().all(|&age| age >= 11));
+                assert!(ages.values().any(|&age| age == 11));
+            } else {
+                assert_eq!(ages.len(), size / 3);
+                assert!(ages.values().all(|&age| age == 12));
+            }
+        }
+    }
+
+    #[test]
+    fn t08_flight_history_survives_one_cut_and_expires() {
+        let terrain = Terrain::default();
+        let body = Body::Vale;
+        let mut mesh = Landscape::default();
+        let mut near = view();
+        near.axes = [Vec3::X, Vec3::Y, Vec3::Z * -1.];
+        let mut eyes = [Vec3::Z * 1e14; BODIES];
+        eyes[body as usize] = Vec3::new(19., body.radius() + 20., -80.);
+        let mut far = near;
+        far.axes = [Vec3::Z, Vec3::Y, Vec3::X * -1.];
+        let mut far_eyes = eyes;
+        far_eyes[body as usize] = Vec3::X * (body.radius() + 3000.);
+        let draw = |mesh: &mut Landscape, positions, view: &View| {
+            mesh.begin();
+            mesh.draw_system(&terrain, positions, view);
+        };
+        draw(&mut mesh, eyes, &near);
+        let first = mesh.vertices.clone();
+        let models = mesh.trees.models.clone();
+        let sprites = mesh.trees.sprites.clone();
+        let initial: Vec<_> = mesh.cache[body as usize].keys().copied().collect();
+        assert!(initial.len() > 1200);
+        draw(&mut mesh, far_eyes, &far);
+        assert!(mesh.cache[body as usize].len() <= FLIGHT_HISTORY_LIMIT);
+        let old = initial
+            .iter()
+            .filter(|t| mesh.cache[body as usize][t].used < mesh.frame)
+            .count();
+        assert!(old > 1200);
+        draw(&mut mesh, eyes, &near);
+        assert_eq!(mesh.vertices, first);
+        assert_eq!(mesh.trees.models, models);
+        assert_eq!(mesh.trees.sprites, sprites);
+        assert!(
+            initial
+                .iter()
+                .all(|t| mesh.cache[body as usize].contains_key(t))
+        );
+
+        // Visit disjoint views at the finest supported quality. If the
+        // budget is exceeded, only the previous frame survives rebuild.
+        far.angle = 0.35_f64.to_radians();
+        for axis in [
+            Vec3::X,
+            Vec3::Y * -1.,
+            Vec3::Z,
+            Vec3::X * -1.,
+            Vec3::Z * -1.,
+        ] {
+            let right = if axis.x.abs() > 0. { Vec3::Z } else { Vec3::X };
+            far.axes = [right, axis.cross(right), axis * -1.];
+            far_eyes[body as usize] = axis * (body.radius() + terrain.height(body, axis, 0.) + 20.);
+            let prior = mesh.cache[body as usize].len();
+            draw(&mut mesh, far_eyes, &far);
+            let cache = &mesh.cache[body as usize];
+            if prior > FLIGHT_HISTORY_LIMIT {
+                assert!(cache.values().all(|p| p.used + 1 >= mesh.frame));
+            } else if prior > 1200 {
+                assert!(cache.values().all(|p| p.used + 2 >= mesh.frame));
+            } else {
+                assert!(cache.values().filter(|p| p.used + 2 < mesh.frame).count() <= 1200);
+            }
+        }
+        // Distinct invisible views age the working set out. The original
+        // small-cache floor may retain <=1,200 entries, never a new grid.
+        far_eyes[body as usize] = Vec3::Z * 1e14;
+        for i in 1..=3 {
+            far.time = i as f64;
+            draw(&mut mesh, far_eyes, &far);
+            assert!(mesh.vertices.is_empty());
+        }
+        assert!(mesh.cache[body as usize].len() <= 1200);
     }
 
     #[test]
