@@ -284,3 +284,36 @@ fn t08_encoder_checks_hidden_pivot_and_draw_ranges() {
     f.shapes.pop();
     assert!(f.encode().is_err());
 }
+
+#[test]
+fn t08_static_pixel_byte_batches_are_exact_and_bounded() {
+    for count in [0, 1, 255, 256, 65536, ALBEDO_BYTES] {
+        let data: Vec<_> = (0..count).map(|i| i.wrapping_mul(31) as u8).collect();
+        let mut encoded = (count as u32).to_le_bytes().to_vec();
+        u8::write_batch(&data, &mut encoded);
+        assert_eq!(&encoded[4..], &data);
+        encoded.extend_from_slice(b"next batch");
+        let mut remaining = encoded.as_slice();
+        assert_eq!(batch::<u8>(&mut remaining).unwrap(), data);
+        assert_eq!(remaining, b"next batch");
+
+        let mut short_header = &encoded[..3];
+        assert_eq!(
+            batch::<u8>(&mut short_header).unwrap_err().to_string(),
+            "missing frame batch"
+        );
+        if count > 0 {
+            let mut short_data = &encoded[..count + 3];
+            assert_eq!(
+                batch::<u8>(&mut short_data).unwrap_err().to_string(),
+                "truncated frame batch"
+            );
+        }
+    }
+    let header = u32::MAX.to_le_bytes();
+    let mut oversized = header.as_slice();
+    assert_eq!(
+        batch::<u8>(&mut oversized).unwrap_err().to_string(),
+        "truncated frame batch"
+    );
+}

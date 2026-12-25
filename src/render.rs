@@ -27,6 +27,20 @@ trait Field: Sized {
     fn write(&self, out: &mut Vec<u8>);
     fn read(src: &mut &[u8]) -> Self;
     fn finite(&self) -> bool;
+
+    fn write_batch(items: &[Self], out: &mut Vec<u8>) {
+        for item in items {
+            item.write(out);
+        }
+    }
+
+    // The caller has checked the complete input size and reserved count
+    // elements. Ordinary records retain their field-by-field codec.
+    fn read_batch(src: &mut &[u8], data: &mut Vec<Self>, count: usize) {
+        for _ in 0..count {
+            data.push(Self::read(src));
+        }
+    }
 }
 
 macro_rules! scalar {
@@ -47,7 +61,33 @@ macro_rules! scalar {
     };
 }
 scalar!(i16, |_| true);
-scalar!(u8, |_| true);
+// The two raw RGBA byte arrays have no alignment, padding, endian or
+// numeric conversion. Copy their complete, already bounded byte ranges.
+impl Field for u8 {
+    fn write(&self, out: &mut Vec<u8>) {
+        out.push(*self);
+    }
+
+    fn read(src: &mut &[u8]) -> Self {
+        let (&head, rest) = src.split_first().unwrap();
+        *src = rest;
+        head
+    }
+
+    fn finite(&self) -> bool {
+        true
+    }
+
+    fn write_batch(items: &[Self], out: &mut Vec<u8>) {
+        out.extend_from_slice(items);
+    }
+
+    fn read_batch(src: &mut &[u8], data: &mut Vec<Self>, count: usize) {
+        let (bytes, rest) = src.split_at(count);
+        data.extend_from_slice(bytes);
+        *src = rest;
+    }
+}
 scalar!(u16, |_| true);
 scalar!(u32, |_| true);
 scalar!(u64, |_| true);
@@ -177,9 +217,7 @@ fn batch<T: Field>(src: &mut &[u8]) -> io::Result<Vec<T>> {
     }
     let mut data = Vec::new();
     data.try_reserve_exact(count).map_err(io::Error::other)?;
-    for _ in 0..count {
-        data.push(T::read(src));
-    }
+    T::read_batch(src, &mut data, count);
     Ok(data)
 }
 
@@ -215,7 +253,7 @@ macro_rules! batches {
                 self.header.write(&mut out);
                 $(
                     (self.$name.len() as u32).write(&mut out);
-                    for item in &self.$name { item.write(&mut out); }
+                    <$ty>::write_batch(&self.$name, &mut out);
                 )+
                 crate::checkpoint::checksum(&out).write(&mut out);
                 debug_assert_eq!(len, out.len());
