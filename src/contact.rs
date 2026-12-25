@@ -1033,6 +1033,17 @@ impl Hull {
         )
     }
 
+    /// Inventory scale used for a leak or a slow burn. A transverse tear
+    /// divides the original liquid pools equally before either side vents.
+    pub fn release_capacity(&self, slot: usize) -> f64 {
+        let full = self.shape.frames[slot].hardware().fuel;
+        if self.shape.fold(slot).section == ShellSection::Whole {
+            full
+        } else {
+            0.5 * full
+        }
+    }
+
     /// Width at the surviving section's midpoint. A stretched or reverse
     /// taper and a dent must move the spray outlet with the mesh.
     pub fn release_radius(&self, slot: usize) -> f32 {
@@ -2573,11 +2584,14 @@ mod tests {
                 let mut hull = Hull::new(craft.check().instances());
                 let mut crush = Crush::default();
                 crush.divide(0, fore);
+                let full = hull.release_capacity(0);
                 hull.apply_wear(&[1.], &crush);
+                assert_eq!(hull.release_capacity(0), full * 0.5);
                 let f = &hull.shape.features;
                 let cap = f[usize::from(fore)];
                 let span = (f[0].at - f[1].at).len();
                 let (a, b) = (f[0].radius, f[1].radius);
+                assert!((f64::from(hull.release_radius(0)) - 0.5 * (a + b)).abs() < 1e-6);
                 let v = span * (a * a + a * b + b * b);
                 assert!((v - 5. * (0.25 + 0.75 + 2.25) * 0.5).abs() < 1e-5);
                 volume += v;

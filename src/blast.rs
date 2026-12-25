@@ -322,7 +322,7 @@ impl Flight {
             batch.neighborhood = Some(Neighborhood::new(self));
         }
         batch.seen = true;
-        let (tank, center) = source.hull.release_site(slot);
+        let (_, center) = source.hull.release_site(slot);
         let arm = source.basis.world(center - source.props.center);
         let velocity = source.vel + source.spin.cross(arm);
         let primary = source.body;
@@ -339,7 +339,7 @@ impl Flight {
         let (energy, push, ceiling) = if sudden {
             (BURST_J_PER_KG, 22_f64, kg)
         } else {
-            (180., 1.2, tank.spec().fuel.max(kg))
+            (180., 1.2, source.hull.release_capacity(slot).max(kg))
         };
         let targets = &mut batch.targets;
         let screens = &mut batch.screens;
@@ -407,7 +407,7 @@ impl Flight {
                 let twice_budget = energy * 0.5;
                 let cap = twice_budget
                     / (speed + (speed * speed + twice_budget * ceiling * inverse_mass).sqrt());
-                let radius = f64::from(view.hull.member(index).0.spec().width) * 0.5;
+                let radius = f64::from(view.hull.release_radius(index));
                 targets.push(Receiver {
                     body: id,
                     ray,
