@@ -135,8 +135,10 @@ pair regains its bevels and the lower pair stays flush.
 
 ### Adjustable adapters and stage hardware
 
-Run `python3 -B tools/catalogue_seams.py` to check the twelve cylindrical
-stage skins and two adapter skins exported with 48 sectors. Add `--write`
+Run `python3 -B tools/catalogue_seams.py` to check the thirteen cylindrical
+stage skins and two adapter skins exported with 48 sectors. The S-IC
+interstage fits both tanks and the covered J-2 cluster. Each edge rolls
+back to its original shape when the neighboring stage separates. Add `--write`
 to regenerate their profiles. The SLA uses the separate, hand-authored
 [LunarTaper metadata](LunarTaper/seams.json).
 

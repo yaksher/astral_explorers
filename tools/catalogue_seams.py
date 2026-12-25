@@ -11,7 +11,7 @@ import struct
 import tomllib
 
 ROOT = Path(__file__).resolve().parents[1] / "content/art"
-BARRELS = (403, *range(680, 688), 696, 697, 698)
+BARRELS = (403, 407, *range(680, 688), 696, 697, 698)
 ADAPTERS = (409, 695)
 STRIDE = 49  # side rings duplicate their UV seam, caps use a fan centre
 

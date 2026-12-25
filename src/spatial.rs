@@ -1545,6 +1545,40 @@ mod tests {
         );
     }
 
+    // Read the exterior that was actually submitted. Ignore the retained
+    // procedural triangles used for picking on art-backed parts.
+    fn skin_diameters(
+        model: &mut Model,
+        parts: &[Instance],
+        assembly: bool,
+        damage: &[u8],
+    ) -> Vec<[f32; 2]> {
+        let mut plain = Mesh::default();
+        vehicle::build(&mut plain, parts, false, damage, &[], None);
+        let cfg = Configuration {
+            assembly,
+            ..Configuration::default()
+        };
+        model.update(parts, [], cfg, (damage, &[]), &[], []);
+        assert_eq!(model.hardware_triangles(), plain.indices);
+        let mut rims = vec![[0_f32; 2]; parts.len()];
+        for &i in &model.mesh.indices {
+            if (i as usize) < plain.vertices.len() {
+                continue;
+            }
+            let v = model.mesh.vertices[i as usize];
+            let slot = v.slot as usize;
+            let [x, y, z] = v.pos;
+            let part = parts[slot];
+            let depth = -y - part.depth;
+            let end = usize::from(depth > part.height() / 2.);
+            if (depth - end as f32 * part.height()).abs() < 1e-5 {
+                rims[slot][end] = rims[slot][end].max(x.hypot(z) * 2.);
+            }
+        }
+        rims
+    }
+
     #[test]
     fn bevels_follow_only_matching_ends_in_the_bay_and_in_flight() {
         let craft =
@@ -1554,32 +1588,16 @@ mod tests {
         let mut model = Model::default();
         for assembly in [true, false] {
             let mut render = |parts: &[Instance], damage: &[u8]| {
-                let mut plain = Mesh::default();
-                vehicle::build(&mut plain, parts, false, damage, &[], None);
-                let cfg = Configuration {
-                    assembly,
-                    ..Configuration::default()
-                };
-                model.update(parts, [], cfg, (damage, &[]), &[], []);
-                assert_eq!(model.hardware_triangles(), plain.indices);
-                let mut radii = [[0_f32; 2]; 3];
-                for &i in &model.mesh.indices {
-                    if (i as usize) < plain.vertices.len() {
-                        continue;
-                    }
-                    let v = model.mesh.vertices[i as usize];
-                    let slot = v.slot as usize;
-                    let part = parts[slot];
-                    let [x, y, z] = v.pos;
-                    let d = -y - part.depth;
-                    let end = usize::from(d > 1.);
-                    if (d - end as f32 * 2.).abs() < 1e-5 {
+                let diameters = skin_diameters(&mut model, parts, assembly, damage);
+                diameters
+                    .into_iter()
+                    .zip(parts)
+                    .map(|([top, base], part)| {
                         let shape = part.hardware();
-                        let diameter = [shape.top_width, shape.bottom_width][end];
-                        radii[slot][end] = radii[slot][end].max(x.hypot(z) * 2. / diameter);
-                    }
-                }
-                radii.map(|r| r.map(|x| (x * 100.).round() as u32))
+                        [top / shape.top_width, base / shape.bottom_width]
+                            .map(|r| (100. * r).round() as u32)
+                    })
+                    .collect::<Vec<_>>()
             };
             let joined = [[92, 100], [100, 100], [100, 92]];
             assert_eq!(render(&installed, &[]), joined);
@@ -1592,6 +1610,44 @@ mod tests {
             assert_eq!(render(&installed[1..2], &[])[0], [95, 95]);
             assert_eq!(render(&installed, &[0, 1, 0]), [[92, 92], [0, 0], [92, 92]]);
             assert_eq!(render(&installed, &[]), joined);
+        }
+    }
+
+    #[test]
+    fn saturn_ring_bevels_close_against_tanks_and_the_covered_j2_cluster() {
+        let stack = Craft::lunar().check();
+        let tanks = Craft::decode("KSP7 0 ~0193a~0197a~0191a").unwrap().check();
+        let mut model = Model::default();
+        let width = Part::SIC.spec().width;
+        let flush = |d: f32| (d - width).abs() < 1e-5;
+        for assembly in [true, false] {
+            for parts in [stack.instances(), tanks.instances()] {
+                let ring = parts
+                    .iter()
+                    .position(|p| p.part == Part::SICCollar)
+                    .unwrap();
+                let rims = skin_diameters(&mut model, parts, assembly, &[]);
+                assert!(rims[ring].into_iter().all(flush), "{rims:?}");
+                assert!(flush(rims[ring + 1][0]));
+                if parts[ring - 1].part == Part::SII {
+                    assert!(flush(rims[ring - 1][1]));
+                } else {
+                    assert!(flush(rims[ring + 1][1]));
+                }
+            }
+
+            // Removing the S-II releases just the upper lip. Once the
+            // S-IC also detaches the collar has its two rolled edges back.
+            let pair = &tanks.instances()[1..];
+            let rims = skin_diameters(&mut model, pair, assembly, &[]);
+            assert!(rims[0][0] < width * 0.95 && flush(rims[0][1]));
+            let free = skin_diameters(&mut model, &pair[..1], assembly, &[]);
+            assert_eq!(free[0][0], rims[0][0]);
+            assert!(
+                free[0]
+                    .into_iter()
+                    .all(|d| d > width * 0.8 && d < width * 0.9)
+            );
         }
     }
 
@@ -1669,24 +1725,7 @@ mod tests {
             let report = Craft::decode(design).unwrap().check();
             let parts = report.instances();
             let mut model = Model::default();
-            let mut plain = Mesh::default();
-            vehicle::build(&mut plain, parts, false, &[], &[], None);
-            model.update(parts, [], Configuration::default(), (&[], &[]), &[], []);
-            let mut rims = vec![[0_f32; 2]; parts.len()];
-            for &i in &model.mesh.indices {
-                if (i as usize) < plain.vertices.len() {
-                    continue;
-                }
-                let v = model.mesh.vertices[i as usize];
-                let slot = v.slot as usize;
-                let [x, y, z] = v.pos;
-                let part = parts[slot];
-                let depth = -y - part.depth;
-                let end = usize::from(depth > part.height() / 2.);
-                if (depth - end as f32 * part.height()).abs() < 1e-5 {
-                    rims[slot][end] = rims[slot][end].max(x.hypot(z) * 2.);
-                }
-            }
+            let rims = skin_diameters(&mut model, parts, false, &[]);
             for (i, pair) in parts.windows(2).enumerate() {
                 let expected = pair[0].hardware().bottom_width;
                 assert!(
