@@ -1,0 +1,5 @@
+SDL GPU driver: vulkan
+Vulkan MSAA: 1
+exact full old/direct BGRA: target/perf/original/ascent2.kfr (1440x900), pending color release
+exact full old/direct BGRA: target/perf/original/map2.kfr (1440x900), pending color release
+exact full old/direct BGRA: target/perf8/fixtures/age-0.15.kfr (1440x900), pending color release

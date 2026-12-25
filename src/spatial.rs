@@ -760,6 +760,32 @@ impl Camera {
             tip,
         }
     }
+    /// Exact input bits for editor-only retained projected UI geometry.
+    pub(crate) fn projection_bits(&self) -> [u64; 18] {
+        let [eye, forward, right, up, tip] =
+            [self.eye, self.forward, self.right, self.up, self.tip]
+                .map(|v| [v.x.to_bits(), v.y.to_bits(), v.z.to_bits()]);
+        [
+            eye[0],
+            eye[1],
+            eye[2],
+            forward[0],
+            forward[1],
+            forward[2],
+            right[0],
+            right[1],
+            right[2],
+            up[0],
+            up[1],
+            up[2],
+            tip[0],
+            tip[1],
+            tip[2],
+            u64::from(self.center.0.to_bits()),
+            u64::from(self.center.1.to_bits()),
+            self.focal.to_bits(),
+        ]
+    }
     pub fn socket(&self, depth: f32) -> (f32, f32) {
         self.project(0., depth, 0.)
     }
@@ -1096,6 +1122,10 @@ pub fn pilot_scene(
     // Subtract each body's origin before adding the local camera offset.
     let offset = inertial(cam.eye);
     let eyes = Body::ALL.map(|body| (f.pos - body.position(f.time)) + offset);
+    // A single-frame capture must resolve all requested detail immediately.
+    if g.i.dt > 0. {
+        g.f.terrain.stream_flight();
+    }
     let sky = g.f.terrain.draw_system(f.terrain(), eyes, &view);
     put(s, 84, ground_origin(eyes[f.body as usize], f.body, f.time));
     s[9] = f.body.radius() as f32;

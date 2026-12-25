@@ -1,16 +1,17 @@
 #include <metal_stdlib>
 using namespace metal;
 
-// All optical lengths in km. Match Vale's density profile in flight.rs, relative
+// All optical lengths in km. Match Earth's density profile in flight.rs, relative
 // to sea level. The RGB cross sections approximate a wavelength^-4 spectrum.
 constant float valeRadius = 600.f;
 constant float airHeight = 70.f;
+constant float airScaleHeight = 5.5f;
 constant float3 rayleigh = float3(.010f,.022f,.049f);
 
 inline float airDensity(float h){
     float x=h/airHeight;
     float taper=saturate(1.f-x*x);
-    return exp(-h/5.5f)*taper*taper;
+    return exp(-h/airScaleHeight)*taper*taper;
 }
 
 // Optical length to space. Parameterize the sun above the *local horizon*
@@ -32,21 +33,27 @@ kernel void bakeAir(texture2d<float,access::write> table [[texture(0)]],
     table.write(float4(mass*step),gid);
 }
 
+// Rayleigh transmission for a visible solar ray. Keep occultation
+// separate so the air march and the ice can filter different footprints.
+inline float3 solarTransmission(float h,float along,float horizon,texture2d<float> table){
+    float2 uv=float2(max(0.f,along-horizon)/(valeRadius+h-horizon),sqrt(h/airHeight));
+    float2 size=float2(table.get_width(),table.get_height());
+    constexpr sampler linearClamp(coord::normalized,filter::linear,address::clamp_to_edge);
+    float mass=table.sample(linearClamp,(uv*(size-1.f)+.5f)/size,level(0.f)).r;
+    return exp(-rayleigh*mass);
+}
+
 inline float3 sunlight(float h,float along,texture2d<float> table,float shadowWidth=0.f){
     float horizon=-sqrt(h*(2.f*valeRadius+h));
     // Fraction of this step outside the planet's shadow cylinder. A hard
     // midpoint test leaves visible stripes at sunset on long grazing rays.
     float lit=along>=0.f?1.f:saturate(.5f+(horizon*horizon-along*along)/max(.0001f,shadowWidth));
     if(lit<=0.f)return float3(0);
-    float2 uv=float2(max(0.f,along-horizon)/(valeRadius+h-horizon),sqrt(h/airHeight));
-    float2 size=float2(table.get_width(),table.get_height());
-    constexpr sampler linearClamp(coord::normalized,filter::linear,address::clamp_to_edge);
-    float mass=table.sample(linearClamp,(uv*(size-1.f)+.5f)/size,level(0.f)).r;
-    return lit*exp(-rayleigh*mass);
+    return lit*solarTransmission(h,along,horizon,table);
 }
 
-// Work about the point of closest approach. Even from Lune, the sampled
-// positions stay within one atmosphere radius of Vale's centre.
+// Work about the point of closest approach. Even from the Moon, the sampled
+// positions stay within one atmosphere radius of Earth's centre.
 struct AirPath {
     float3 closest;
     float start, end, skyFraction, groundEnd;

@@ -25,14 +25,29 @@ impl Craft {
         if self.stage_count as usize > MAX_STAGES {
             return Err("Too many stages");
         }
-        for i in 0..self.logical_len() {
-            if let Some(row) = self.action_stage(i)
-                && (row >= self.stage_count || !self.part(i).is_some_and(Part::stageable))
+        // The logical rows are already stored in order: central pieces,
+        // then each ring's optional rail and side pieces. Preserve the
+        // stage-before-pose check for each row without repeated searches.
+        let check = |part: Part, stage: Option<u8>, pose: Pose| {
+            if let Some(row) = stage
+                && (row >= self.stage_count || !part.stageable())
             {
                 return Err("Invalid stage assignment");
             }
-            if !self.pose(i).is_some_and(Pose::valid) {
+            if !pose.valid() {
                 return Err("Invalid part transform");
+            }
+            Ok(())
+        };
+        for piece in &self.stack {
+            check(piece.part, piece.stage, piece.pose)?;
+        }
+        for ring in &self.rings {
+            if let Some(part) = ring.rail {
+                check(part, ring.rail_stage, ring.rail_pose)?;
+            }
+            for piece in &ring.stack {
+                check(piece.part, piece.stage, piece.pose)?;
             }
         }
         Ok(())
@@ -197,6 +212,55 @@ impl Craft {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn attached_metadata_validation_preserves_first_error_order() {
+        // Oracle: the exact previous index-based traversal, including
+        // per-row stage-before-pose precedence.
+        fn before(craft: &Craft) -> Result<(), &'static str> {
+            if craft.stage_count as usize > MAX_STAGES {
+                return Err("Too many stages");
+            }
+            for i in 0..craft.logical_len() {
+                if let Some(row) = craft.action_stage(i)
+                    && (row >= craft.stage_count || !craft.part(i).is_some_and(Part::stageable))
+                {
+                    return Err("Invalid stage assignment");
+                }
+                if !craft.pose(i).is_some_and(Pose::valid) {
+                    return Err("Invalid part transform");
+                }
+            }
+            Ok(())
+        }
+        let valid =
+            Craft::decode("KSP7 1 BaBa 0,90,0,1,1,0,Ba 1,270,0,1,1,0,-;2,0,0,0,0,0,0,0").unwrap();
+        let bad_pose = |craft: &mut Craft, index| {
+            let dst = match craft.locate(index).unwrap() {
+                Center(i) => &mut craft.stack[i].pose,
+                Rail(b) => &mut craft.rings[b].rail_pose,
+                Side(b, i) => &mut craft.rings[b].stack[i].pose,
+            };
+            dst.offset[0] = 1001;
+        };
+        assert_eq!(valid.validate_sequence(), before(&valid));
+        for i in 0..valid.logical_len() {
+            let mut bad = valid.clone();
+            bad_pose(&mut bad, i);
+            assert_eq!(bad.validate_sequence(), Err("Invalid part transform"));
+            assert_eq!(bad.validate_sequence(), before(&bad));
+            for j in 0..valid.logical_len() {
+                let mut both = bad.clone();
+                both.set_action_stage(j, Some(u8::MAX));
+                assert_eq!(both.validate_sequence(), before(&both));
+            }
+        }
+        let mut bad = valid;
+        bad.stage_count = u8::MAX;
+        bad_pose(&mut bad, 0);
+        assert_eq!(bad.validate_sequence(), Err("Too many stages"));
+        assert_eq!(bad.validate_sequence(), before(&bad));
+    }
 
     #[test]
     fn splitting_a_nested_motor_keeps_its_hosts_and_actions_together() {

@@ -13,7 +13,7 @@
     NSMutableDictionary *_layout;
     NSDictionary *_expected;
 #endif
-    id<MTLTexture> _trees, _ground, _air, _noise, _weather;
+    id<MTLTexture> _trees, _ground, _air, _noise, _weather, _cirrus;
 }
 -(BOOL)build:(NSString*)code device:(id<MTLDevice>)device queue:(id<MTLCommandQueue>)queue
     samples:(NSUInteger)samples;
@@ -66,6 +66,7 @@
     id<MTLComputePipelineState> clouds=[self kernel:@"bakeClouds" device:device library:library];
     id<MTLComputePipelineState> ground=[self kernel:@"bakeGround" device:device library:library];
     id<MTLComputePipelineState> weather=[self kernel:@"bakeWeather" device:device library:library];
+    id<MTLComputePipelineState> cirrus=[self kernel:@"bakeCirrus" device:device library:library];
     _sky=[self kernel:@"skyView" device:device library:library];
     _air=skyTexture(device,MTLPixelFormatR16Float,256,128);
     MTLTextureDescriptor *volume=[MTLTextureDescriptor new];
@@ -81,7 +82,11 @@
     globe.storageMode=MTLStorageModePrivate;
     globe.usage=MTLTextureUsageShaderRead|MTLTextureUsageShaderWrite;
     _weather=[device newTextureWithDescriptor:globe];
-    if(!bake||!clouds||!weather||!_sky||!_air||!_noise||!_weather)return NO;
+    globe=[MTLTextureDescriptor textureCubeDescriptorWithPixelFormat:MTLPixelFormatRG8Unorm size:512 mipmapped:YES];
+    globe.storageMode=MTLStorageModePrivate;
+    globe.usage=MTLTextureUsageShaderRead|MTLTextureUsageShaderWrite;
+    _cirrus=[device newTextureWithDescriptor:globe];
+    if(!bake||!clouds||!weather||!cirrus||!_sky||!_air||!_noise||!_weather||!_cirrus)return NO;
     // Four tree silhouettes, each rendered from eight azimuths.
     id<MTLComputePipelineState> trees=[self kernel:@"bakeTrees" device:device library:library];
     MTLTextureDescriptor *sheet=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm
@@ -111,6 +116,9 @@
     [enc setComputePipelineState:weather];
     [enc setTexture:_weather atIndex:0];
     [enc dispatchThreads:MTLSizeMake(_weather.width,_weather.height,6) threadsPerThreadgroup:MTLSizeMake(8,8,1)];
+    [enc setComputePipelineState:cirrus];
+    [enc setTexture:_cirrus atIndex:0];
+    [enc dispatchThreads:MTLSizeMake(_cirrus.width,_cirrus.height,6) threadsPerThreadgroup:MTLSizeMake(8,8,1)];
     [enc endEncoding];
     id<MTLBlitCommandEncoder> mips=[init blitCommandEncoder];
     if(!mips)return NO;
@@ -118,6 +126,7 @@
     [mips generateMipmapsForTexture:_noise];
     [mips generateMipmapsForTexture:_ground];
     [mips generateMipmapsForTexture:_weather];
+    [mips generateMipmapsForTexture:_cirrus];
     [mips endEncoding];
     [init commit];
     NSArray *prefix=@[@"bg",@"shape",@"font",@"vehicle",@"nav",@"terrain",@"tree",@"billboard",@"course",@"effect",@"thumbnail"];

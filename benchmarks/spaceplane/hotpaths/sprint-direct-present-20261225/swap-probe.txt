@@ -1,0 +1,3 @@
+driver=vulkan format=12 compatible_BGRA8_UNORM=1
+actual 1x clear/resolve submission 320x240 passed
+actual 4x clear/resolve submission 640x360 passed

@@ -173,13 +173,18 @@ impl Writer {
         }
     }
 
-    fn receive(&mut self, peer: &mut Peer, now: Instant) -> io::Result<()> {
+    fn receive(
+        &mut self,
+        peer: &mut Peer,
+        now: Instant,
+        scratch: &mut wire::ReceiveBuffer,
+    ) -> io::Result<()> {
         if peer.pilot.is_none()
             && now.saturating_duration_since(peer.connected) > Duration::from_secs(5)
         {
             return Err(io::ErrorKind::TimedOut.into());
         }
-        peer.link.receive(now)?;
+        peer.link.receive(now, scratch)?;
         for _ in 0..64 {
             let Some(bytes) = peer.link.next()? else {
                 break;
@@ -206,6 +211,7 @@ pub struct Host {
     listener: TcpListener,
     writer: Writer,
     peers: Vec<Peer>,
+    scratch: wire::ReceiveBuffer,
 }
 
 impl Host {
@@ -217,6 +223,7 @@ impl Host {
             listener,
             writer,
             peers: Vec::with_capacity(PILOTS),
+            scratch: wire::receive_buffer(),
         })
     }
 
@@ -258,8 +265,9 @@ impl Host {
             }
         }
         let w = &mut self.writer;
+        let scratch = &mut self.scratch;
         self.peers.retain_mut(|p| {
-            if w.receive(p, now).is_ok() {
+            if w.receive(p, now, scratch).is_ok() {
                 return true;
             }
             if let Some(id) = p.pilot {
@@ -383,6 +391,7 @@ pub struct Guest {
     replay: Replay,
     pilot: Option<usize>,
     last_ping: Instant,
+    scratch: wire::ReceiveBuffer,
 }
 
 impl Guest {
@@ -404,6 +413,7 @@ impl Guest {
             replay: Replay::default(),
             pilot: None,
             last_ping: Instant::now(),
+            scratch: wire::receive_buffer(),
         })
     }
 
@@ -431,7 +441,7 @@ impl Guest {
             self.last_ping = now;
         }
         self.link.flush()?;
-        self.link.receive(now)?;
+        self.link.receive(now, &mut self.scratch)?;
         let started = Instant::now();
         let mut budget = 30;
         for _ in 0..128 {

@@ -97,6 +97,48 @@ fn t09_crc32_matches_independent_bitwise_reference_for_lengths_and_alignments() 
 }
 
 #[test]
+fn t09_crc32_parallel_matches_arbitrary_seed_and_segment_boundaries() {
+    fn reference(mut crc: u32, data: &[u8]) -> u32 {
+        for &byte in data {
+            crc ^= u32::from(byte);
+            for _ in 0..8 {
+                crc = (crc >> 1) ^ ((crc & 1).wrapping_neg() & 0xedb8_8320);
+            }
+        }
+        crc
+    }
+    let mut rng = 0x1234_5678_u32;
+    let data: Vec<_> = (0..65_568)
+        .map(|_| {
+            rng ^= rng << 13;
+            rng ^= rng >> 17;
+            rng ^= rng << 5;
+            rng as u8
+        })
+        .collect();
+    for seed in [0, u32::MAX, 0x89ab_cdef] {
+        for offset in 0..16 {
+            for len in [
+                0_usize, 1, 31, 32, 33, 1023, 1024, 1025, 1055, 1056, 1057, 4095, 4096, 4097,
+                65_535, 65_536, 65_537,
+            ] {
+                let bytes = &data[offset..offset + len];
+                let expected = reference(seed, bytes);
+                assert_eq!(super::checksum_update(seed, bytes), expected);
+                for split in [0, len.min(1), len / 2, len.saturating_sub(1), len] {
+                    let (first, second) = bytes.split_at(split);
+                    assert_eq!(
+                        super::checksum_update(super::checksum_update(seed, first), second),
+                        expected,
+                        "seed={seed:#x} offset={offset} len={len} split={split}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
 #[ignore = "release timing for a paired track checkpoint"]
 fn checksum_timing() {
     let data = crate::flight::road::Road::paired().checkpoint().unwrap();

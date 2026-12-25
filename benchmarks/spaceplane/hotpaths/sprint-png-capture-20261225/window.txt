@@ -1,0 +1,3 @@
+SDL GPU driver: vulkan
+Vulkan MSAA: 4
+Presented 3 Vulkan smoke frames

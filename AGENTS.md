@@ -20,4 +20,11 @@ Use the [task index](tracker/README.md) to find the relevant files, such as [tas
 
 ## Keep commits atomic
 
+Commit changes regularly as you work.
+
 Each commit must cover one feature or fix and make sense on its own. Keep it as small as possible while including the code, tests and documentation needed for that change. Keep unrelated cleanup and other features in separate commits. Review the staged diff before committing.
+
+## Backwards compatability
+At the moment, the project is in not just a pre-1.0 state but a pre-version state. Correspondingly, backwards compatbility for things like save files is considered a complete non-issue and no effort should be made to support them.
+
+For forward compatibility, save files should be versioned (for now, with a sequentially increasing number every time the format is changed, once we have a game version, with the corresponding version number as well). When we do support backward compatibility, it should be done via migration helpers which upgrade old saves to new formats, rather than continued support in the main body of the code.

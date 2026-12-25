@@ -1,0 +1,5 @@
+case,msaa,kind,bytes,sha256,exact
+ascent2,1,kfr,7932896,7592f4feaaf519a6ac378e353c5013c78b36defcb379ea035b4be4cabe2d3619,yes
+ascent2,1,png,1009044,6d92b63c093f54df4ce041bed6349e76fc8dc54f62355f0b9d18810f6de42f44,yes
+bay-hover,4,kfr,3203424,fbcfe56ea78d8a24fcee3d3408699968543a2c2dae4370842fcbda05467cab32,yes
+bay-hover,4,png,1106557,2fe8392daa9ea13b1fc46c83d71db481f18134d077e4cee2cbfd8ae8b1c59b62,yes

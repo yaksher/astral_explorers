@@ -1,0 +1,65 @@
+Functions Call Tree. Metric: Attributed Total CPU Time
+
+Attr. Total    Name
+CPU
+ sec.      %
+0.077 100.00   +-<Total>
+0.065  84.42     +-core::ops::function::FnOnce::call_once
+0.065  84.42     |  +-astral_explorers::Game::render
+0.065  84.42     |    +-astral_explorers::editor::Editor::draw
+0.040  51.95     |      +-astral_explorers::editor::Editor::in_bay
+0.039  50.65     |      |  +-astral_explorers::editor::gizmo::handles::Cache::show
+0.025  32.47     |      |  |  +-astral_explorers::editor::gizmo::handles::Handles::show
+0.025  32.47     |      |  |  |  +-astral_explorers::editor::gizmo::handles::Handles::draw_pieces
+0.020  25.97     |      |  |  |    +-astral_explorers::draw::Canvas::quad
+0.014  18.18     |      |  |  +-astral_explorers::editor::gizmo::handles::Handles::new
+0.007   9.09     |      |  |    +-<static>@0x75c93 (<libm.so.6>)
+0.004   5.19     |      |  |    +-core::slice::sort::unstable::quicksort::quicksort
+0.004   5.19     |      |  |    |  +-core::slice::sort::unstable::quicksort::quicksort
+0.002   2.60     |      |  |    |    +-core::slice::sort::shared::smallsort::insertion_sort_shift_left
+0.001   1.30     |      |  |    |    +-core::slice::sort::unstable::quicksort::quicksort
+0.001   1.30     |      |  |    +-core::slice::sort::shared::smallsort::insertion_sort_shift_left
+0.001   1.30     |      |  +-astral_explorers::spatial::Camera::pick
+0.001   1.30     |      |    +-astral_explorers::spatial::Model::surface_hit
+0.010  12.99     |      +-astral_explorers::editor::stages::<impl astral_explorers::editor::Editor>::stages
+0.008  10.39     |      |  +-astral_explorers::model::icon
+0.007   9.09     |      |  |  +-astral_explorers::model::part
+0.005   6.49     |      |  |  |  +-astral_explorers::model::bell
+0.005   6.49     |      |  |  |  |  +-astral_explorers::model::band
+0.005   6.49     |      |  |  |  |    +-astral_explorers::draw::Canvas::quad
+0.001   1.30     |      |  |  |  +-astral_explorers::draw::Canvas::ellipse
+0.001   1.30     |      |  |  |  +-astral_explorers::draw::Canvas::quad
+0.001   1.30     |      |  |  +-astral_explorers::model::bell
+0.001   1.30     |      |  |    +-astral_explorers::draw::Canvas::quad
+0.002   2.60     |      |  +-astral_explorers::draw::bevel
+0.001   1.30     |      |    +-astral_explorers::draw::Canvas::quad
+0.007   9.09     |      +-astral_explorers::editor::placement::controls::<impl astral_explorers::editor::placement::Tools>::draw
+0.002   2.60     |      |  +-astral_explorers::draw::Canvas::ellipse
+0.001   1.30     |      |  |  +-<static>@0x161e27 (<libc.so.6>)
+0.002   2.60     |      |  +-astral_explorers::draw::Canvas::quad
+0.001   1.30     |      |  +-<static>@0x75c93 (<libm.so.6>)
+0.003   3.90     |      +-astral_explorers::editor::balance::Balance::switches
+0.001   1.30     |      |  +-astral_explorers::draw::Canvas::label
+0.001   1.30     |      |  +-astral_explorers::draw::key
+0.001   1.30     |      |  |  +-astral_explorers::draw::bevel
+0.001   1.30     |      |  |    +-astral_explorers::draw::Canvas::quad
+0.001   1.30     |      |  +-astral_explorers::editor::balance::mass_icon
+0.001   1.30     |      |    +-astral_explorers::draw::Canvas::ellipse
+0.001   1.30     |      |      +-<static>@0x161e27 (<libc.so.6>)
+0.002   2.60     |      +-astral_explorers::editor::catalogue::<impl astral_explorers::editor::Editor>::catalogue
+0.001   1.30     |      |  +-astral_explorers::model::icon
+0.001   1.30     |      |    +-astral_explorers::model::part
+0.001   1.30     |      |      +-astral_explorers::draw::Canvas::quad
+0.001   1.30     |      +-astral_explorers::editor::Editor::telemetry
+0.001   1.30     |      |  +-astral_explorers::draw::key
+0.001   1.30     |      |    +-astral_explorers::draw::Canvas::label
+0.001   1.30     |      +-astral_explorers::editor::Editor::toolbar
+0.001   1.30     |      +-astral_explorers::editor::gizmo::<impl astral_explorers::editor::Editor>::inspector
+0.006   7.79     +-<static>@0x921ee (<libc.so.6>)
+0.006   7.79     |  +-<static>@0x53086 (<libgp-collector.so>)
+0.006   7.79     |    +-<std::sys::thread::unix::Thread>::new::thread_start
+0.006   7.79     |      +-<std::thread::lifecycle::spawn_unchecked<test::run_test::{closure#1}, ()>::{closure#1} as core::ops::function::FnOnce<()>>::call_once::{shim:vtable#0}
+0.006   7.79     |        +-std::sys::backtrace::__rust_begin_short_backtrace::<test::run_test::{closure#1}, ()>
+0.006   7.79     |          +-test::run_test::{closure#0}
+0.006   7.79     |            +-test::__rust_begin_short_backtrace::<core::result::Result<(), alloc::string::String>, fn() -> core::result::Result<(), alloc::string::String>>
+0.006   7.79     |              +-core::ops::function::FnOnce::call_once

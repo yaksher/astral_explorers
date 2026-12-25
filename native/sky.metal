@@ -1,6 +1,3 @@
-inline float3 bodyAxes(float3 n,float2 spin){
-    return float3(n.x*spin.y-n.y*spin.x,n.y*spin.y+n.x*spin.x,n.z);
-}
 inline float3x3 flightBasis(constant float* s){
     return float3x3(float3(s[43],s[44],s[45]),float3(s[46],s[47],s[48]),float3(s[49],s[50],s[51]));
 }
@@ -93,6 +90,7 @@ kernel void skyView(constant float* s [[buffer(0)]],texture2d<float> table [[tex
                     texture2d<float,access::write> surface [[texture(3)]],
                     texturecube<float> weather [[texture(4)]],
                     texture2d<float,access::write> skyCloud [[texture(5)]],
+                    texturecube<float> cirrus [[texture(6)]],
                     uint2 gid [[thread_position_in_grid]]){
     float2 size=float2(sky.get_width(),sky.get_height());
     float2 p=(float2(gid)+.5f)*float2(s[0],s[1])/size;
@@ -146,12 +144,12 @@ kernel void skyView(constant float* s [[buffer(0)]],texture2d<float> table [[tex
     float4 air=clearAir(path,ray,sun,table);
     // Transform the small impact vector instead of rotating an interplanetary
     // position in single precision. Distances along the ray stay unchanged.
-    // Apply wind once to the entire ray and its shadow projection.
+    // Use the same rotating frame as the terrain for climate and shadows.
     CloudWind wind=cloudWind(spin);
     AirPath fixedPath=path;
-    fixedPath.closest=bodyAxes(basis*path.closest,wind.rotation);
-    float3 fixedRay=bodyAxes(basis*ray,wind.rotation);
-    float3 fixedSun=bodyAxes(basis*sun,wind.rotation);
+    fixedPath.closest=bodyAxes(basis*path.closest,spin);
+    float3 fixedRay=bodyAxes(basis*ray,spin);
+    float3 fixedSun=bodyAxes(basis*sun,spin);
     float origin=dot(eye,ray);
     int quality=int(s[chartView(s)?30:18]);
     CloudLight cloud=marchClouds(fixedPath,fixedRay,fixedSun,pixel,origin,noise,weather,wind.shear,quality);
@@ -162,6 +160,7 @@ kernel void skyView(constant float* s [[buffer(0)]],texture2d<float> table [[tex
         float footprint=pixel*max(0.f,path.end-origin);
         groundLight*=cloudShadow(fixedPath.closest+path.end*fixedRay,fixedSun,footprint,noise,weather,wind.shear);
     }
+    float3 clearSky=air.rgb;
     if(cloud.transmission<1.f){
         // Integrate the air in front of the opacity-weighted cloud depth
         // once, so a thick cloud hides the far sky but keeps foreground haze.
@@ -183,6 +182,27 @@ kernel void skyView(constant float* s [[buffer(0)]],texture2d<float> table [[tex
         // from the near interval for terrain. No second cloud march.
         float share=(1.f-cloud.foreground)/(1.f-cloud.transmission);
         terrain=terrain*cloud.foreground+cloudLight*share;
+    }
+    if(quality!=CloudsOff){
+        float side2=dot(path.closest,path.closest);
+        float outer=sqrt(max(0.f,cirrusTop*cirrusTop-side2));
+        float inner=sqrt(max(0.f,cirrusBase*cirrusBase-side2));
+        // Only unobscured sky can show the far ice behind the low deck.
+        // Remove the fraction of this horizon texel that ended on Earth.
+        float visible=cloud.transmission-(1.f-path.skyFraction)*cloud.foreground;
+        if(visible>.001f){
+            float4 far=cirrusLight(fixedPath,float2(inner,outer),fixedRay,fixedSun,pixel,origin,
+                                    wind.cirrus,table,noise,cirrus,quality);
+            air.rgb+=visible*far.a*(far.rgb-clearSky);
+            cloud.transmission-=visible*far.a;
+        }
+        // The near ice lies in front of both low clouds and terrain.
+        float4 near=cirrusLight(fixedPath,float2(-outer,-inner),fixedRay,fixedSun,pixel,origin,
+                                 wind.cirrus,table,noise,cirrus,quality);
+        air.rgb=mix(air.rgb,near.rgb,near.a);
+        terrain=mix(terrain,near.rgb,near.a);
+        cloud.transmission*=1.f-near.a;
+        groundLight*=1.f-near.a;
     }
     sky.write(float4(rollOff(air.rgb),air.a),gid);
     skyCloud.write(float4(cloud.transmission),gid);

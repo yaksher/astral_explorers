@@ -125,20 +125,35 @@ impl Look {
         // shorter ranges. Only the part inside the relief shell needs
         // height queries. Lift the sight line over the highest obstruction.
         let side = (self.back - up * sine).normalized();
-        let mut d = distance;
-        while d > 0.4 {
+        let lift = |d: f64, limit: f64| {
             let s = sine.max(limit);
             let at = target + (up * s + side * (1. - s * s).max(0.).sqrt()) * d;
-            if at.len() < radius + astral_explorers::terrain::MAX_HEIGHT + 1. {
-                let floor = radius + f.terrain().height(f.body, at.normalized(), f.time) + 0.55;
-                limit = limit
-                    .max(((floor - r) * (floor + r) - d * d) / (2. * r * d))
-                    .min(1.);
+            if at.len() >= radius + astral_explorers::terrain::MAX_HEIGHT + 1. {
+                return limit;
             }
+            let floor = radius + f.terrain().height(f.body, at.normalized(), f.time) + 0.55;
+            limit
+                .max(((floor - r) * (floor + r) - d * d) / (2. * r * d))
+                .min(1.)
+        };
+        let mut d = distance;
+        while d > 0.4 {
+            limit = lift(d, limit);
             d *= 0.6;
         }
         if sine >= limit {
             return self;
+        }
+        // Lifting the sight line moves the eye sideways across sloping
+        // ground. Recheck that endpoint or it can end up underground,
+        // culling the entire planet for one frame of a zoom.
+        for _ in 0..6 {
+            let next = lift(distance, limit);
+            let rise = (next - limit) * distance;
+            limit = next;
+            if rise < 0.001 {
+                break;
+            }
         }
         let axis = self.back.cross(up);
         let axis = if axis.len() > 1e-9 {
@@ -835,6 +850,30 @@ mod tests {
         assert!(camera.distance < distance);
         assert_eq!(camera.distance, goal.range);
         assert_eq!(camera.fit.unwrap().from_tip, goal.from_tip);
+    }
+
+    #[test]
+    fn pad_zoom_keeps_the_eye_above_the_hills() {
+        let f = Flight::try_new(&Craft::default()).unwrap();
+        let size = Craft::default().check().size;
+        let mut camera = FlightCamera::default();
+        let up = f.up();
+        let east = f.east();
+        let south = east.cross(up);
+        // The 16th wheel step used to place the eye inside the ridge
+        // about 7 km from the launch pad.
+        for _ in 0..40 {
+            camera.orbit.zoom *= (-3. * 0.112_f32).exp();
+            let eye = camera.view(AREA, size, &f, 1. / 60.).eye;
+            let p =
+                up * (f.body.radius() + f.center_altitude() + eye.y) + east * eye.x + south * eye.z;
+            let floor = f.terrain().height(f.body, p.normalized(), f.time);
+            assert!(
+                p.len() - f.body.radius() - floor > 0.54,
+                "{} m",
+                camera.distance
+            );
+        }
     }
 
     #[test]

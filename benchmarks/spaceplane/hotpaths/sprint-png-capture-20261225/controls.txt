@@ -1,0 +1,3 @@
+PNG: Invalid IHDR data
+PNG: Invalid IHDR data
+exact PNG controls: target/perf/original/ascent2.png 1440x900 capacity=5922808
