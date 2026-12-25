@@ -507,6 +507,20 @@ fn an_example_never_renames_or_silently_overwrites_a_personal_design() {
 }
 
 #[test]
+fn mercury_visitor_loads_the_orbital_docking_craft() {
+    in_library("mercury-visitor", |e| {
+        click(e, "Load");
+        click(e, "Examples");
+        enter(e, "mercury vi");
+        assert!(e.dialog.is_none());
+        assert_eq!(e.title.text, "Mercury Visitor");
+        assert_eq!(e.craft, Craft::station_visitor());
+        assert!(!e.title.saved);
+        assert!(e.library.names().unwrap().is_empty());
+    });
+}
+
+#[test]
 fn switching_sources_keeps_each_page_prefix_and_selection_in_both_workshops() {
     for horizontal in [false, true] {
         in_library("switch-examples", |e| {

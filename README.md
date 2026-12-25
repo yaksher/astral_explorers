@@ -110,7 +110,7 @@ In flight, time warp slows as the craft descends through the minimum altitudes b
 | Rigid strut | Press **L**, then click a surface on each of two different parts. Click the **×** at the midpoint to remove a strut. |
 | Inspect | Right-click a part or staging icon for settings. Drag the title bar to move the window. Drag empty space or right-drag to orbit the camera. Scroll to zoom. Shift-scroll moves up and down the stack in the bay. C or **Reset** restores the north-facing view with east on the right. |
 | Edit | Click a staging icon to select, or pick up a part and press Escape to leave it selected. Up and Down shift a radial mount by 10 cm or move a part to an adjacent node. Q and E rotate a selection or preview by 15°. Delete removes a part and its side attachments. Z and Y undo and redo. |
-| Name, save and load a design | Click the title to edit it. Use **Save**, **Save As** and **Load** on the assembly toolbar. In **Load**, click **Examples** for ten editable stock vehicles. Tab switches between **Examples** and **Saved**. Type the start of a name and use Backspace to refine it. Up/Down selects a craft, Shift-Up/Down moves a page, Left/Right jumps to the first/last design and Enter or a double-click on a row loads it. |
+| Name, save and load a design | Click the title to edit it. Use **Save**, **Save As** and **Load** on the assembly toolbar. In **Load**, click **Examples** for eleven editable stock vehicles. Tab switches between **Examples** and **Saved**. Type the start of a name and use Backspace to refine it. Up/Down selects a craft, Shift-Up/Down moves a page, Left/Right jumps to the first/last design and Enter or a double-click on a row loads it. |
 | [Astronaut](#fly-with-jedidiah-yakman) | Click **Cabin** beside the portrait to toggle the cabin view. Click **EVA** on the ground or while coasting in vacuum. B boards at the hatch. |
 | Fly manually | Click **Pilot** above SAS to toggle the mission pilot. S pitches up and W pitches down. A/D yaw and Q/E roll about the vehicle axes. Steering cancels automatic pointing except in Stability, which holds your new attitude when you release the keys. |
 | Stabilize | T toggles SAS rate damping. With SAS off, releasing the keys leaves the craft spinning until a torque slows it. Click **DATA** at lower right to show turn rate, drag, fin deflections, temperature, joint load and flight computer hints. Heat, high joint load, damage and fin stalls automatically reveal telemetry. |
@@ -268,6 +268,11 @@ without a selected target. Use **Return to Space Center → Tracking Station**
 to pilot each ship and arm its port with **H**, then resume the approaching
 ship. The sight can show a closed peer port and provides no automatic
 steering reference. Match the orbits and align the faces yourself.
+
+For a pair with compatible ports, use **Load → Examples** to open **Solar
+Station** and **Mercury Visitor** in turn. Start each with **I** in a solo
+world. They begin facing the same way. The [two-launch flight](design/docking.md#reproduce-the-two-launch-flight)
+shows how to turn the visitor, brake, dock and release using pilot inputs.
 
 For a live powered target, choose **5 · Station** and press **Enter**. The
 Mercury visitor starts 1.5 m from the solar station’s port, closing at
