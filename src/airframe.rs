@@ -407,8 +407,8 @@ impl Airframe {
                     dry: instance.dry(),
                     half: 0.5 * height,
                     tensor,
-                    fore: PI * fore * fore * spec.face_cd,
-                    aft: BASE_DRAG * (PI * aft * aft),
+                    fore: PI * radius * radius * spec.face_cd,
+                    aft: BASE_DRAG * (PI * radius * radius),
                     side: spec.side_cd * height * (fore + aft),
                     transfer: 0.021 / radius.sqrt(),
                     radius: instance.width() * 0.5,
@@ -489,8 +489,8 @@ impl Airframe {
         site.radius = a.max(b);
         let r = f64::from(site.radius);
         if fold.inset != [0.; 2] || spec.tapered() {
-            site.fore = PI * f64::from(a).powi(2) * spec.face_cd;
-            site.aft = BASE_DRAG * PI * f64::from(b).powi(2);
+            site.fore = PI * r * r * spec.face_cd;
+            site.aft = BASE_DRAG * PI * r * r;
             site.transfer = 0.021 / r.sqrt();
         }
         site.side = spec.side_cd * length * (f64::from(a) + f64::from(b));

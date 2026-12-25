@@ -20,7 +20,7 @@ mod transient;
 pub(crate) use transient::bridge::{Mobility, Pad, Port};
 #[path = "wall.rs"]
 mod wall;
-use super::{Craft, Instance, Part, Profile, Report, Slots};
+use super::{Craft, Instance, Part, Report, Slots};
 use crate::scratch::Scratch;
 use crate::{
     airframe::Loads,
@@ -227,10 +227,10 @@ impl Member {
         let radius = f64::from(v.width()) * 0.5;
         // The wall station lies between the end fittings. Bake its
         // section independently of any smaller neighbour or radial lug.
-        let bore = match spec.profile {
-            Profile::Adapter { top_width } => 0.5 * (f64::from(top_width) * 0.5 + radius),
-            _ if spec.tapered() => 0.25 * f64::from(spec.top_width + spec.bottom_width),
-            _ => radius,
+        let bore = if spec.tapered() {
+            0.25 * f64::from(spec.top_width + spec.bottom_width)
+        } else {
+            radius
         };
         let inv_force = yield_forces(bore, spec.imported).1.recip();
         let axis = vector(pose.direction([0., 1., 0.])).normalized();
@@ -526,11 +526,7 @@ fn joints(craft: &Craft, report: &Report) -> Vec<Joint> {
             (child, parent)
         };
         let bottom = parts[upper].hardware().bottom_width;
-        let lower = parts[lower].hardware();
-        let top = match lower.profile {
-            Profile::Adapter { top_width } => top_width,
-            _ => lower.top_width,
-        };
+        let top = parts[lower].hardware().top_width;
         let radius = f64::from(bottom.min(top)) * 0.5;
         let pose = p.transform();
         (

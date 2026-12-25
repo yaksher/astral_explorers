@@ -120,12 +120,11 @@ The departure trace clears 1 m after 291.51 m of travel, then stays above it
 for 120 consecutive ticks, climbing to 13.57 m at 136.08 m/s.
 
 On the short hop, the elevons start leveling the nose at 0.05 m clearance.
-Throttle and fuel use stop at 0.10 m. The aircraft reaches 1.08 m
-clearance at tick 368 and touches down at T+7.117 s at 89.17 m/s
-(runway X=201.34 m, Z=63.62 m, centerline Z=65 m). It rolls beyond
-the pavement and stops on terrain at T+28.167 s. All thirteen parts
-remain undamaged with a fuel fraction of 0.99761. The capture commands
-replay the same hop without touching the player's world.
+In model 231 throttle and fuel use stop at 0.15 m. The aircraft reaches
+1.16 m clearance and touches down at T+7.200 s at 90.61 m/s
+(runway X=212.28 m, Z=64.28 m, centerline Z=65 m). It stops at
+T+27.358 s. All thirteen parts remain undamaged with a fuel fraction
+of 0.99756.
 
 ## Production CPU and Vulkan window diagnostics
 

@@ -35,7 +35,10 @@ pub(super) fn fitted_title(
 }
 
 pub(super) fn editable(part: Part) -> bool {
-    part.tank() || (part.stageable() && !part.chute()) || part.spec().wing_area > 0.
+    part.tank()
+        || (part.adapter() && TankShape::for_part(part).is_some())
+        || (part.stageable() && !part.chute())
+        || part.spec().wing_area > 0.
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -63,6 +66,9 @@ impl Field {
         }
         let spec = part.spec();
         if let Some(t) = config.tank_shape(part) {
+            if part.adapter() {
+                return &[TopDiameter, BottomDiameter, Height];
+            }
             if part.tank() {
                 return match t.contents {
                     Contents::Mixture => &[
@@ -398,7 +404,7 @@ impl Editor {
             (craft, index, "Scaled PSOM-XL")
         } else {
             let craft =
-                Craft::decode("KSP13 0 AaBa[125:250:300:M]FaHa 2,90,32,2,0,0,Ga[115:115:530:M]")?;
+                Craft::decode("KSP14 0 AaBa[125:250:300:M]FaHa 2,90,32,2,0,0,Ga[115:115:530:M]")?;
             (craft, 1, "Tapered stage")
         };
         self.replace(craft);
@@ -806,6 +812,7 @@ impl Editor {
             },
             Profile::Rail | Profile::Separator if config.crossfeed => "Fuel can cross this joint",
             Profile::Rail | Profile::Separator => "Fuel stops at this joint",
+            Profile::Adapter { .. } => "Dry shell  /  Shift for free slide",
             Profile::Tank { .. } => "Higher priority drains first",
             _ => "Maximum thrust in flight",
         };
@@ -1139,6 +1146,38 @@ mod tests {
             hit(&mut e, b'Z');
             assert_eq!(e.craft, craft);
         }
+    }
+
+    #[test]
+    fn adapter_between_dissimilar_faces_snaps_in_both_directions() {
+        let c = Craft::decode("KSP14 0 AaBa[125:303:200:M]IaBa[99:125:170:M]Da").unwrap();
+        let original = c.clone();
+        let mut e = Editor::with_design(c, "Fit", false);
+        let panel = open(&mut e, 2);
+        for (i, field, value) in [
+            (0, TopDiameter, 308),
+            (1, BottomDiameter, 103),
+            (2, Height, 142),
+        ] {
+            let bar = track(panel, Part::Adapter, i);
+            click(
+                &mut e,
+                rect(bar.x + bar.w * field.position(value) - 1., bar.y, 2., bar.h),
+            );
+        }
+        let t = e.craft.config(2).unwrap().tank.unwrap();
+        assert_eq!((t.top_cm, t.bottom_cm, t.height_cm), (303, 99, 150));
+        assert_eq!(e.report.instances()[2].hardware().fuel, 0.);
+        assert_eq!(
+            Sockets::at(e.report.instances(), 1).target(BottomDiameter),
+            Some(303)
+        );
+        assert_eq!(
+            Sockets::at(e.report.instances(), 3).target(TopDiameter),
+            Some(99)
+        );
+        click(&mut e, reset(panel));
+        assert_eq!(e.craft, original);
     }
 
     #[test]

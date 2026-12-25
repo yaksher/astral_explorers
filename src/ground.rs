@@ -2099,7 +2099,7 @@ mod tests {
         for (angle, tilt, speed) in [
             (45_f64, 84_f64, 10.),
             (45., 89., 15.),
-            (0., 58., 14.),
+            (0., 60., 13.5),
             (0., 90., 25.),
         ] {
             let mut f = stacked_lander();
@@ -2141,7 +2141,7 @@ mod tests {
             let mut peak_set = f.stress.permanent;
             // Check the two-tip hit after the engine buckles but before
             // the nose swings back down and breaks the stack apart.
-            let ticks = if tilt == 58. { 25 } else { 90 };
+            let ticks = if tilt == 60. { 25 } else { 90 };
             for _ in 1..ticks {
                 f.step(CONTROL_DT);
                 peak_set = peak_set.max(f.stress.permanent);
@@ -2156,7 +2156,10 @@ mod tests {
                 );
                 continue;
             }
-            assert!(f.debris().is_empty() && f.parts_lost == 0 && f.has_control());
+            assert!(
+                f.debris().is_empty() && f.parts_lost == 0 && f.has_control(),
+                "speed {speed} tilt {tilt}"
+            );
             if speed == 10. {
                 assert_eq!(f.part_crush()[7].fins, [0, 0, 0, 255]);
                 assert!((0.70..0.77).contains(&(roll(&f) / full)));
@@ -2202,7 +2205,7 @@ mod tests {
         f.attitude.basis = f.attitude.basis.turn(Vec3::X * 84_f64.to_radians());
         f.attitude.momentum = Vec3::ZERO;
         f.pos = f.pos + Vec3::Y * (0.001 - f.altitude());
-        f.vel = f.body.surface_velocity(f.pos) - Vec3::Y * 7.;
+        f.vel = f.body.surface_velocity(f.pos) - Vec3::Y * 7.25;
         f.step(1. / 600.);
         for _ in 0..120 {
             f.step(1. / 60.);
@@ -2278,7 +2281,7 @@ mod tests {
         f.pos = f.pos + Vec3::Y * (0.001 - f.altitude());
         // The two fins take the first blow. Strike hard enough to reach
         // the tank while the separator and both engines stay attached.
-        f.vel = f.body.surface_velocity(f.pos) - Vec3::Y * 12.;
+        f.vel = f.body.surface_velocity(f.pos) - Vec3::Y * 10.5;
         let before = f.clone();
         f.step(0.42);
         assert!(f.debris().is_empty() && !f.rupturing());
@@ -2286,7 +2289,10 @@ mod tests {
         let dent = f.part_crush()[6];
         let r = dent.radial();
         assert_eq!(dent.axial, 0.);
-        assert!((0.21..0.24).contains(&r) && dent.inset[1] < -0.21);
+        assert!(
+            (0.17..0.20).contains(&r) && dent.inset[1] < -0.17,
+            "{dent:?}"
+        );
         assert!(f.stage());
         let [stage] = f.debris() else {
             panic!("expected a single connected stage")

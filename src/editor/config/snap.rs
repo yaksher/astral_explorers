@@ -40,8 +40,6 @@ impl Sockets {
             let shape = other.hardware();
             let width = if above {
                 shape.bottom_width
-            } else if let Profile::Adapter { top_width } = shape.profile {
-                top_width
             } else {
                 shape.top_width
             };
@@ -99,7 +97,7 @@ mod tests {
 
     #[test]
     fn tapers_match_only_the_touching_socket_on_each_end() {
-        let mut c = Craft::decode("KSP13 0 AaBa[125:303:200:M]Ba").unwrap();
+        let mut c = Craft::decode("KSP14 0 AaBa[125:303:200:M]Ba").unwrap();
         c.insert(Part::SIITaper, 3).unwrap();
         let fits = |c: &Craft| Sockets::at(c.check().instances(), 2);
         assert_eq!(fits(&c).above, Some(303));

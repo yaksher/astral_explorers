@@ -3,7 +3,7 @@
 //! rest length without sliding either foot along the hull.
 #[cfg(test)]
 use super::Part;
-use super::{Craft, Instance, Profile};
+use super::{Craft, Instance};
 use crate::flight::Vec3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -73,15 +73,20 @@ impl Strut {
             if spec.tapered() {
                 let [x, y, z] = anchor.map(|v| f64::from(v) / 1000.);
                 let t = (0.5 - y / f64::from(spec.height)).clamp(0., 1.);
-                let width = f64::from(spec.top_width) * (1. - t) + f64::from(spec.bottom_width) * t;
+                let width = if part.adapter() {
+                    2. * f64::from(spec.adapter_radius(t as f32 * spec.height))
+                } else {
+                    f64::from(spec.top_width) * (1. - t) + f64::from(spec.bottom_width) * t
+                };
                 if x.hypot(z) > width / 2. + 0.15 {
-                    return Err("Strut foot outside the tank");
+                    return Err(if part.adapter() {
+                        "Strut foot outside the adaptor"
+                    } else {
+                        "Strut foot outside the tank"
+                    });
                 }
             }
-            let width = match spec.profile {
-                Profile::Adapter { top_width } => top_width.max(spec.width),
-                _ => spec.width,
-            };
+            let width = spec.width;
             let depth = if part.wall_box() {
                 spec.mount_depth
             } else {

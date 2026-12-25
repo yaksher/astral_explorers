@@ -392,7 +392,7 @@ impl Shape {
     /// Keep one collar and half the taper, with a new rim on the cut.
     fn cut_adapter(&mut self, slot: usize, section: ShellSection) {
         let frame = self.frames[slot];
-        let spec = frame.kind.spec();
+        let spec = frame.hardware();
         let fore = section == ShellSection::Fore;
         let half = 0.5 * f64::from(spec.height - Spec::ADAPTER_COLLAR - Spec::ADAPTER_COLLAR);
         let radius = f64::from(spec.adapter_radius(spec.height * 0.5));
@@ -400,7 +400,7 @@ impl Shape {
         let i = self.solids.partition_point(|s| s.slot < slot);
         let taper = &mut self.solids[i + 1].piece;
         if fore {
-            taper.crush_base(half, 0.5 * f64::from(spec.width) - radius);
+            taper.crush_base(half, 0.5 * f64::from(spec.bottom_width) - radius);
         } else {
             taper.crush_cap(half, radius - f64::from(spec.adapter_radius(0.)));
         }
@@ -836,11 +836,10 @@ impl Hull {
                         }
                     }
                 }
-                Profile::Adapter { top_width } => {
-                    ring(0., top_width * 0.5);
-                    ring(Spec::ADAPTER_COLLAR, top_width * 0.5);
-                    ring(h - Spec::ADAPTER_COLLAR, r);
-                    ring(h, r);
+                Profile::Adapter { .. } => {
+                    for [depth, radius] in spec.adapter_shell() {
+                        ring(depth, radius);
+                    }
                 }
                 Profile::Tank { .. } => {
                     ring(0., spec.top_width * 0.5);
@@ -2547,7 +2546,7 @@ mod tests {
     #[test]
     fn tank_shape_cut_retains_equal_volume_and_a_common_rim() {
         for spec in ["100:300", "300:100"] {
-            let craft = Craft::decode(&format!("KSP13 0 Ba[{spec}:500:M]")).unwrap();
+            let craft = Craft::decode(&format!("KSP14 0 Ba[{spec}:500:M]")).unwrap();
             let mut volume = 0.;
             let mut rim: Option<(Vec3, f64)> = None;
             for fore in [true, false] {

@@ -147,10 +147,12 @@ impl Flight {
         }
         match self.guide.phase {
             Ascent => {
-                if (r - PARK).abs() < 10.
-                    && vr.abs() < 0.5
-                    && (ve - (EARTH_MU / r).sqrt()).abs() < 0.5
-                {
+                // A little residual climb is harmless in the parking orbit.
+                // Once prograde speed is met, waiting for a simultaneous
+                // radial zero can demand an impossible instant reversal.
+                // At 185 km these tolerances keep periapsis above 180 km.
+                let error = ve - (EARTH_MU / r).sqrt();
+                if (r - PARK).abs() < 100. && vr.abs() < 3. && (-0.5..=5.).contains(&error) {
                     self.guide.phase = Parking;
                     return Vec3::ZERO;
                 }
@@ -321,4 +323,31 @@ fn ascent(r: f64, vr: f64, ve: f64, air_radial: f64, air_forward: f64, limit: f6
     let forward = 0.2 * (speed - ve) + feed_forward - air_forward;
     let budget = (limit * limit - radial * radial).max(0.).sqrt();
     (radial, forward.min(h / 400.).clamp(-budget, budget))
+}
+
+#[cfg(test)]
+#[test]
+#[ignore = "24 full-scale guided lunar flights"]
+fn fractional_cutoffs_reach_the_moon() {
+    let craft = Craft::lunar();
+    for i in 0..24 {
+        let mut f = Flight::try_new(&craft).unwrap();
+        f.set_autopilot(true);
+        f.launch();
+        // Split the last minute of ascent between control ticks. The
+        // navigation loop must tolerate fractional render-frame advances.
+        for t in [
+            45.25,
+            540.375,
+            554.125 + f64::from(i) * 0.00321,
+            720.,
+            1900.,
+        ] {
+            f.step_to(t);
+        }
+        assert_eq!(f.guidance(), "Transfer coast", "run {i}");
+        f.step_to(525000.);
+        assert_eq!((f.body, f.status), (Body::Moon, Status::Landed), "run {i}");
+        assert!(f.touchdown_speed < 2. && f.fuel_fraction() > 0., "run {i}");
+    }
 }
