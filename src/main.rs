@@ -333,6 +333,7 @@ fn main() -> Result<(), &'static str> {
                     | "chute"
                     | "entry"
                     | "transonic"
+                    | "range"
                     | "crash"
                     | "crumple"
                     | "broadside"
@@ -453,6 +454,37 @@ fn main() -> Result<(), &'static str> {
                 }
                 preview_hover = Some(hover_args(&mut args)?);
             }
+            let mut range_air = false;
+            let mut range_charge = false;
+            if mode == "range" {
+                while let Some(flag) = args.as_slice().first().map(String::as_str) {
+                    match flag {
+                        "--air" if !range_air => range_air = true,
+                        "--charge" if !range_charge => range_charge = true,
+                        "--air" | "--charge" => return Err("Duplicate range option"),
+                        _ => break,
+                    }
+                    args.next();
+                }
+                use astral_explorers::craft::{Craft, Part};
+                let mut craft = Craft::decode("KSP7 0 AaBa")?;
+                let mut tank = craft.config(1).ok_or("Missing range tank")?;
+                tank.fuel = 0;
+                tank.oxidizer = 0;
+                craft.set_config(1, tank)?;
+                craft.attach(
+                    if range_charge {
+                        Part::Nova
+                    } else {
+                        Part::Cannon
+                    },
+                    1,
+                    90,
+                    0,
+                    1,
+                )?;
+                game.editor.replace(craft);
+            }
             let drop_test = matches!(
                 mode.as_str(),
                 "crash" | "crumple" | "broadside" | "tear" | "nose" | "scrape"
@@ -563,6 +595,7 @@ fn main() -> Result<(), &'static str> {
                         game.editor.load_jets();
                         Departure::Orbit(Body::Earth)
                     }
+                    "range" if !range_air => Departure::Orbit(Body::Earth),
                     "orbit" => {
                         game.editor.load_jets();
                         let name = args.next().ok_or("Missing orbit destination")?;
@@ -610,7 +643,9 @@ fn main() -> Result<(), &'static str> {
                     } else if mode == "broadside" {
                         m.run.sim.broadside_test();
                         m.camera.set_view("auto", 1.86)?;
-                    } else if matches!(mode.as_str(), "entry" | "transonic" | "chute") || drop_test
+                    } else if matches!(mode.as_str(), "entry" | "transonic" | "chute")
+                        || drop_test
+                        || (mode == "range" && range_air)
                     {
                         use astral_explorers::flight::{EARTH_RADIUS, Vec3};
                         let f = &mut m.run.sim;
@@ -624,7 +659,7 @@ fn main() -> Result<(), &'static str> {
                             "scrape" => (f.pos.y + 0.07, 25., -1.2),
                             "crash" => (f.pos.y + 1.5, 3., -34.),
                             "crumple" => (f.pos.y + 0.002, 0., -20.),
-                            "transonic" => (EARTH_RADIUS + 5500., 315., 0.),
+                            "transonic" | "range" => (EARTH_RADIUS + 5500., 315., 0.),
                             _ => (EARTH_RADIUS + 86_000., 7600., -660.),
                         };
                         f.pos = Vec3::Y * height;
@@ -633,11 +668,34 @@ fn main() -> Result<(), &'static str> {
                             f.set_hold(astral_explorers::flight::Hold::Retrograde);
                         }
                     }
+                    if mode == "range" {
+                        use astral_explorers::pilot::Command;
+                        m.camera.set_view("free", 3.)?;
+                        m.run.command(if range_charge {
+                            Command::Stage
+                        } else {
+                            Command::Fire
+                        });
+                    }
+                    let duration = if mode == "range"
+                        && args.as_slice().first().is_some_and(|s| s.starts_with("--"))
+                    {
+                        None
+                    } else {
+                        args.next()
+                    };
                     let stop = seconds(
-                        args.next(),
+                        duration,
                         match mode.as_str() {
                             "entry" => 25.,
                             "transonic" => 0.01,
+                            "range" => {
+                                if range_charge {
+                                    1.3
+                                } else {
+                                    0.05
+                                }
+                            }
                             "chute" => 8.,
                             "crash" | "scrape" => 0.2,
                             "crumple" => 0.35,
@@ -656,7 +714,9 @@ fn main() -> Result<(), &'static str> {
                     let trace = args.as_slice().iter().any(|arg| arg == "--loads");
                     while m.run.sim.time < stop
                         && m.run.running()
-                        && (drop_test || m.run.sim.status == Status::Flying)
+                        && (drop_test
+                            || (mode == "range" && range_charge)
+                            || m.run.sim.status == Status::Flying)
                     {
                         if drop_test {
                             m.advance(1. / 60.);
@@ -682,6 +742,7 @@ fn main() -> Result<(), &'static str> {
                         | "chute"
                         | "entry"
                         | "transonic"
+                        | "range"
                         | "crash"
                         | "crumple"
                         | "broadside"
@@ -874,7 +935,7 @@ fn main() -> Result<(), &'static str> {
         }
         _ => {
             eprintln!(
-                "Usage: astral-explorers [--mission | --replay-frame FRAME.kfr PATH | --capture PATH [center|center-fleet|tracking|bay|hangar [--craft DESIGN.craft|--category NAME|--find TEXT|--hover-preview X Y SECONDS|--orbits|--welds|--struts|--loads|--wind|--engine|--tank|--booster|--jets|--dock]|recording FILE [--tick N] [--map] [--save-flight DIR]|saved-flight DIR|timeline FILE TICK TRACE.csv [--map]|pad|boarding|eva|flight|entry|crash|crumple|broadside|tear|nose|scrape|splash|orbit BODY|jets|slide|program FILE|rendezvous [--impact|--formation|--dock]|map [--rendezvous [--impact|--formation|--dock]]] [SECONDS] [MAP_AZIMUTH TILT ZOOM [X Y [--right-click]] | --camera MODE ZOOM] [--right-click X Y] [--menu] [--ground] [--loads] [--aero] [--node MET PROGRADE NORMAL RADIAL]... [--focus-node | --focus-body BODY|system]]"
+                "Usage: astral-explorers [--mission | --replay-frame FRAME.kfr PATH | --capture PATH [center|center-fleet|tracking|bay|hangar [--craft DESIGN.craft|--category NAME|--find TEXT|--hover-preview X Y SECONDS|--orbits|--welds|--struts|--loads|--wind|--engine|--tank|--booster|--jets|--dock]|recording FILE [--tick N] [--map] [--save-flight DIR]|saved-flight DIR|timeline FILE TICK TRACE.csv [--map]|pad|boarding|eva|flight|entry|transonic|range [--air] [--charge]|crash|crumple|broadside|tear|nose|scrape|splash|orbit BODY|jets|slide|program FILE|rendezvous [--impact|--formation|--dock]|map [--rendezvous [--impact|--formation|--dock]]] [SECONDS] [MAP_AZIMUTH TILT ZOOM [X Y [--right-click]] | --camera MODE ZOOM] [--right-click X Y] [--menu] [--ground] [--loads] [--aero] [--node MET PROGRADE NORMAL RADIAL]... [--focus-node | --focus-body BODY|system]]"
             );
             std::process::exit(2)
         }
