@@ -158,6 +158,7 @@ presets! {
     Cannon = 446,
     Turret = 454,
     Ballast = 447,
+    Spike = 455,
     Nova = 448,
     Slew = 449,
     Elbow = 450,

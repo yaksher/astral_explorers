@@ -68,7 +68,7 @@ impl Flight {
             let offset = initial
                 .basis
                 .world(initial.hull.member(slot).1 - initial.props.center);
-            let distance = 0.5 * f64::from(v.height() + Part::Ballast.spec().height) + 0.015;
+            let distance = 0.5 * f64::from(v.height());
             barrels.push((
                 slot,
                 id,
@@ -81,28 +81,32 @@ impl Flight {
         // from the magazine to just beyond the muzzle. The small shift
         // of the remaining body also preserves the system barycenter.
         let mut slug = Craft::empty();
-        slug.insert(Part::Ballast, 0).expect("stock test mass");
-        let mut seed = Flight::try_new(&slug).expect("stock test mass");
+        slug.insert(Part::Spike, 0).expect("stock cannon round");
+        let mut seed = Flight::try_new(&slug).expect("stock cannon round");
         seed.time = self.time;
         seed.body = self.body;
         let mut first_moment = Vec3::ZERO;
         let mut linear = Vec3::ZERO;
         let mut angular = Vec3::ZERO;
         let mut launches = Vec::new();
-        for (slot, id, basis, arm) in barrels {
+        for (slot, id, basis, muzzle) in barrels {
             let Some(dry) = self.layout.routing.cycle(id, self.time) else {
                 continue;
             };
             self.update_dry_mass(id, dry);
             let mut shot = Debris::unfired(&seed, basis);
-            let drift = spin.cross(arm);
+            // The spike's local origin is the tip, with the mass center
+            // aft of mid-length. Clear the muzzle by 15 mm at the tail.
+            let tail = f64::from(Part::Spike.spec().height) + shot.center_of_mass().y;
+            let arm = muzzle + basis.nose * (tail + 0.015);
+            let drift = spin.cross(muzzle);
             shot.pos = pos + arm;
             shot.vel = vel + drift;
             let p = drift * shot.mass();
             first_moment = first_moment + arm * shot.mass();
             linear = linear + p;
             angular = angular + arm.cross(p);
-            launches.push((slot, arm, basis.nose, shot.mass()));
+            launches.push((slot, muzzle, basis.nose, shot.mass()));
             self.debris.push(shot);
         }
         if launches.is_empty() {
@@ -117,8 +121,8 @@ impl Flight {
         // A prescribed launch speed fixes each impulse independently, so
         // the recoil of a sibling barrel cannot change a round's speed.
         let local = pos - self.body.position(self.time);
-        for (index, (slot, arm, axis, mass)) in launches.into_iter().enumerate() {
-            let speed = muzzle_speed(self.body, (local + arm).len() - self.body.radius());
+        for (index, (slot, muzzle, axis, mass)) in launches.into_iter().enumerate() {
+            let speed = muzzle_speed(self.body, (local + muzzle).len() - self.body.radius());
             let impulse = axis * (mass * speed);
             self.deliver(
                 first + index,
@@ -134,7 +138,7 @@ impl Flight {
                 0,
                 Strike {
                     slot,
-                    arm: arm - shift,
+                    arm: muzzle - shift,
                     impulse: impulse * -1.,
                     work: 0.,
                     joules: MOUNT_PULSE_J,
@@ -146,8 +150,8 @@ impl Flight {
                 Event {
                     id: 0,
                     time: self.time,
-                    pos: pos + arm,
-                    vel: vel + spin.cross(arm),
+                    pos: pos + muzzle,
+                    vel: vel + spin.cross(muzzle),
                     radius: 0.18,
                     cockpit: true,
                     cue: Cue::Shot { axis },
@@ -202,7 +206,11 @@ mod tests {
                     assert_eq!(shot.time, f.time);
                     assert_eq!(shot.born_at(), f.time);
                     assert_eq!(shot.mass(), 4.);
-                    let launch = shot.vel - vel - omega.cross(shot.pos - pos);
+                    assert_eq!(shot.instances()[0].part, Part::Spike);
+                    let tip = shot.pos - f.direction() * shot.center_of_mass().y;
+                    let muzzle =
+                        tip - f.direction() * (f64::from(Part::Spike.spec().height) + 0.015);
+                    let launch = shot.vel - vel - omega.cross(muzzle - pos);
                     assert!((launch.len() - 1020.882).abs() < 0.001, "{launch:?}");
                     assert!(launch.dot(f.direction()) > 1020.);
                     let q = (shot.vel - vel) * shot.mass();
@@ -248,14 +256,21 @@ mod tests {
         assert!((view.hull.member(2).1 - pivot).len() < 1e-6);
         assert!((view.hull.member_axis(2) - expected).len() < 1e-6);
         let axis = view.basis.world(expected);
+        let muzzle = view.basis.world(pivot - view.props.center)
+            + axis * (0.5 * f64::from(Part::Turret.spec().height));
         let omega = view.spin;
         // The air at 10 km is colder than at the reference launch site.
         f.pos = Vec3::Y * (EARTH_RADIUS + 10_000.);
         let (pos, vel) = (f.pos, f.vel);
         assert!(f.fire_cannons());
         let shot = &f.debris[0];
-        let launch = shot.vel - vel - omega.cross(shot.pos - pos);
-        let air = atmosphere::Layer::at(Body::Earth, shot.pos.len() - EARTH_RADIUS).unwrap();
+        assert_eq!(shot.instances()[0].part, Part::Spike);
+        assert!((shot.basis()[1] - axis).len() < 1e-6);
+        let tip = shot.pos - axis * shot.center_of_mass().y;
+        let tail = tip - axis * f64::from(Part::Spike.spec().height);
+        assert!((tail - pos - muzzle - axis * 0.015).len() < 1e-6);
+        let launch = shot.vel - vel - omega.cross(muzzle);
+        let air = atmosphere::Layer::at(Body::Earth, (pos + muzzle).len() - EARTH_RADIUS).unwrap();
         assert!((launch * air.inverse_sound() - axis * 3.).len() < 1e-6);
         assert!(launch.len() < 910.);
         assert!(

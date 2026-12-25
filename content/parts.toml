@@ -1495,11 +1495,26 @@ name = "Ballast"
 code = 447
 label = "Puck"
 title = "Calibration mass"
-kind = "Inert impact test slug"
+kind = "Inert test weight"
 category = "utility"
 profile = { shape = "module" }
 width = 0.18
 height = 0.18
+dry = 4
+impact = 18_000
+heat_limit = 1500
+
+# Spawned by the two cannon magazines. Depth runs from point to tail.
+[[scenario_parts]]
+name = "Spike"
+code = 455
+label = "Spike"
+title = "Cannon spike"
+kind = "Inert cannon round"
+profile = { shape = "nose" }
+wall_profile = [[0,0.0001],[0.46,0.06],[0.60,0.06]]
+width = 0.12
+height = 0.60
 dry = 4
 impact = 18_000
 heat_limit = 1500

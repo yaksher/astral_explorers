@@ -2565,7 +2565,13 @@ fn generate(
                 b.lathe(&[(0., 0., STEEL), (0., shell[0][1], HULL)]);
                 for edge in shell.windows(2) {
                     let [[d, a], [end, r]] = [edge[0], edge[1]];
-                    let color = if a == r { PANEL } else { HULL };
+                    let color = if a != r {
+                        HULL
+                    } else if part == Part::Spike {
+                        GOLD
+                    } else {
+                        PANEL
+                    };
                     b.lathe(&[(d, a, color), (end, r, 0)]);
                 }
                 b.lathe(&[(h, r, IRON), (h, 0., 0)]);
@@ -2948,6 +2954,29 @@ mod tests {
             } else {
                 assert!((exit - radius).abs() < 1e-5);
             }
+        }
+    }
+
+    #[test]
+    fn spike_mesh_has_a_sharp_forward_tip_and_a_full_width_tail() {
+        let mut craft = astral_explorers::craft::Craft::empty();
+        craft.insert(Part::Spike, 0).unwrap();
+        let mut mesh = Mesh::default();
+        build(&mut mesh, craft.check().instances(), false, &[], &[], None);
+        let spec = Part::Spike.spec();
+        let radius = |depth: f32| {
+            mesh.vertices
+                .iter()
+                .filter(|v| (v.pos[1] + depth).abs() < 1e-6)
+                .map(|v| v.pos[0].hypot(v.pos[2]))
+                .reduce(f32::max)
+                .unwrap()
+        };
+        assert!(spec.height > 4. * spec.width);
+        assert!(radius(0.) < 0.001);
+        assert!((radius(spec.height) - 0.5 * spec.width).abs() < 1e-6);
+        for &[depth, r] in &spec.wall_profile {
+            assert!((radius(depth) - r).abs() < 1e-6);
         }
     }
 

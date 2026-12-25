@@ -737,7 +737,7 @@ impl Routing {
             rounds: rounds - 1,
             ready: now + 0.4,
         };
-        Some(self.sites[id].dry - Part::Ballast.spec().dry)
+        Some(self.sites[id].dry - Part::Spike.spec().dry)
     }
 
     pub(crate) fn divide(&mut self, id: usize) {

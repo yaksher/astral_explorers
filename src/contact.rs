@@ -2852,6 +2852,7 @@ mod tests {
             (Part::ColumbiaCommand, Some(1.15)),
             (Part::ElectronNose, None),
             (Part::AtlasNose, None),
+            (Part::Spike, None),
         ] {
             let mut craft = Craft::empty();
             craft.insert(part, 0).unwrap();
