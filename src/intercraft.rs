@@ -267,17 +267,9 @@ impl From<&Constraint> for Loaded {
     }
 }
 
-/// A sleeping load depends on its support. A subsequent strike or
-/// launch wakes everything above a displaced base, in dependency order.
-#[derive(Clone, Copy, Debug)]
-pub(super) struct SupportLink {
-    upper: usize,
-    lower: usize,
-    since: f64,
-    last: f64,
-    asleep: bool,
-    anchors: Option<[ground::Parked; 2]>,
-}
+#[path = "intercraft/rest.rs"]
+mod rest;
+pub(super) use rest::Supports;
 
 impl Flight {
     pub(super) fn insert_ship_slot(&mut self, slot: usize) {
@@ -290,32 +282,10 @@ impl Flight {
         self.remap_bodies(|id| (id != slot).then_some(id - usize::from(id > slot)));
     }
 
-    /// Remap before moving any hulls. If the base of a stack is retired,
-    /// wake its load and those above it using the old IDs one last time.
+    /// Remap before moving any hulls. If a support goes away, wake
+    /// its group before any new hull can inherit the old slot.
     pub(super) fn remap_bodies(&mut self, map: impl Fn(usize) -> Option<usize>) {
-        let mut lost_support = false;
-        for i in 0..self.supports.len() {
-            let s = self.supports[i];
-            if s.asleep && map(s.lower).is_none() && map(s.upper).is_some() {
-                if let Some(ship) = self.ship_mut(s.upper) {
-                    ship.wake();
-                } else {
-                    self.piece_mut(s.upper).wake();
-                }
-                lost_support = true;
-            }
-        }
-        if lost_support {
-            self.wake_dependents();
-        }
-        self.supports.retain_mut(|s| {
-            let (Some(upper), Some(lower)) = (map(s.upper), map(s.lower)) else {
-                return false;
-            };
-            s.upper = upper;
-            s.lower = lower;
-            true
-        });
+        self.remap_supports(&map);
         let remap_hit = |hit: &mut Collision| {
             let [Some(a), Some(b)] = hit.bodies.map(&map) else {
                 return false;
@@ -347,87 +317,6 @@ impl Flight {
         self.wake_dependents();
     }
 
-    fn wake_dependents(&mut self) {
-        let mut i = 0;
-        while i < self.supports.len() {
-            let link = self.supports[i];
-            if !link.asleep {
-                if self.time - link.last > 0.05 {
-                    self.supports.swap_remove(i);
-                } else {
-                    i += 1;
-                }
-                continue;
-            }
-            if self.collider(link.upper).rest && self.collider(link.lower).rest {
-                i += 1;
-                continue;
-            }
-            if !self.collider(link.lower).rest {
-                if let Some(ship) = self.ship_mut(link.upper) {
-                    ship.wake()
-                } else {
-                    self.piece_mut(link.upper).wake()
-                }
-            }
-            self.supports.swap_remove(i);
-            i = 0;
-        }
-    }
-
-    fn supported_pair(&mut self, upper: usize, lower: usize, broad: bool, quiet: bool) {
-        let now = self.time;
-        if let Some(index) = self.supports.iter().position(|old| old.upper == upper) {
-            // A rim can rock between two contact points. Its instantaneous
-            // velocity can spike even when neither pose has moved more than
-            // a few millimetres. Bound the entire interval in the rotating
-            // frame, and still require quiet velocities at both endpoints.
-            let old = &self.supports[index];
-            let steady = |anchors: [ground::Parked; 2]| {
-                [upper, lower].into_iter().zip(anchors).all(|(id, anchor)| {
-                    let v = self.collider(id);
-                    let (pose, basis) = anchor.at(v.body, now);
-                    (v.pos - pose.r).len() < 0.005
-                        && (v.basis.nose - basis.nose).len() < 0.004
-                        && (v.basis.right - basis.right).len() < 0.004
-                })
-            };
-            if old.lower == lower
-                && !old.asleep
-                && now - old.last <= 0.05
-                && old.anchors.map_or(broad, |poses| !broad && steady(poses))
-            {
-                let link = &mut self.supports[index];
-                link.last = now;
-                if quiet && now - link.since >= ground::rest_interval(broad) {
-                    link.asleep = true;
-                    self.park_body(lower);
-                    self.park_body(upper);
-                }
-                return;
-            }
-            self.supports.swap_remove(index);
-        }
-        if quiet {
-            let anchors = (!broad).then(|| {
-                [upper, lower].map(|id| {
-                    let v = self.collider(id);
-                    ground::Parked::new(Arc::new(v.body, now, v.pos, v.vel, None), v.basis)
-                })
-            });
-            self.supports.push(SupportLink {
-                upper,
-                lower,
-                last: now,
-                since: now,
-                asleep: false,
-                anchors,
-            });
-        }
-    }
-}
-
-impl Flight {
     pub(super) fn collider(&self, id: usize) -> View<'_> {
         if id != 0 {
             return match self.ship(id) {
@@ -1639,6 +1528,7 @@ pub(super) struct Workspace {
     accounts: Vec<Account>,
     motion: Vec<Motion>,
     frames: Vec<manifold::Frame>,
+    rest_nodes: Vec<rest::Node>,
     motors: gear_load::Motors,
     interrupted: Option<(f64, [usize; 2], [ContactFeature; 2])>,
 }
@@ -2467,64 +2357,6 @@ impl Workspace {
         }
     }
 
-    fn settle(&self, world: &mut Flight, mutual: usize) {
-        for pair in self.contacts[..mutual].chunk_by(|a, b| a.ids == b.ids) {
-            let [a, b] = pair[0].ids;
-            let va = world.collider(a);
-            let vb = world.collider(b);
-            if va.body != vb.body
-                || va.thrust > 0.
-                || vb.thrust > 0.
-                || va.gear.moving()
-                || vb.gear.moving()
-                || [a, b]
-                    .iter()
-                    .any(|&id| world.ship(id).is_some_and(|s| !s.controls_idle()))
-            {
-                continue;
-            }
-            let primary = va.body.center(world.time);
-            let up = (va.pos - primary.r).normalized();
-            let (upper, lower, sign, base_at_rest) = if (va.pos - vb.pos).dot(up) > 0. {
-                (a, b, -1., vb.rest)
-            } else {
-                (b, a, 1., va.rest)
-            };
-            let quiet = |v: &View<'_>| {
-                ground::quiet(
-                    v.vel - primary.v - v.body.surface_velocity(v.pos - primary.r),
-                    v.spin - v.body.rotation().spin(),
-                )
-            };
-            let quiet = quiet(&va) && quiet(&vb);
-            if !quiet && world.supports.is_empty() {
-                continue;
-            }
-            // A broad support polygon can sleep quickly. A quiet rim
-            // or curved side must carry the load for longer. In either
-            // case require a real upward contact and a grounded base.
-            let footprint = pair
-                .iter()
-                .filter(|c| c.hit.penetration >= 0. && sign * c.hit.normal.dot(up) > 0.5);
-            let bottom = self.contacts[mutual..].iter().filter(|c| c.ids[1] == lower);
-            let floor = bottom.count();
-            if footprint.clone().next().is_none() || (floor == 0 && !base_at_rest) {
-                continue;
-            }
-            let arm = |c: &Constraint| if upper == a { c.hit.arm_a } else { c.hit.arm_b };
-            let broad = (floor >= 3 || base_at_rest)
-                && footprint.clone().count() >= 3
-                && footprint.clone().all(|c| {
-                    let n = up.cross(arm(c));
-                    sign * c.hit.normal.dot(up) > 0.9999
-                        && footprint.clone().any(|p| n.dot(arm(p)) < -1e-8)
-                });
-            if quiet || !broad {
-                world.supported_pair(upper, lower, broad, quiet);
-            }
-        }
-    }
-
     // If two fragments hit in quick succession, the first can still
     // be bearing on the common body. Keep the second hit from driving
     // the first straight back into it. Never wake an unrelated pair.
@@ -2532,6 +2364,13 @@ impl Workspace {
         // Let isolated impacts keep their exact timing. Eight trials
         // per normal update can already cover it at SHORT_IMPACT.
         if self.stats.trials < 8 || self.loaded.is_empty() || dt <= 0. || dt >= SHORT_IMPACT {
+            // A stack's top layers can be moving together under gravity,
+            // with no closing speed until the base carries their load.
+            if world.supports.stacking()
+                && self.pairs.len() > self.contacts.chunk_by(|a, b| a.ids == b.ids).count()
+            {
+                self.complete_island(world, self.contacts.len());
+            }
             return;
         }
         // Fresh casts are ordered by body pair, then solid indices.
@@ -2584,6 +2423,9 @@ impl Workspace {
                     ..Constraint::new(p.ids, [i, j], point)
                 }));
         }
+        self.complete_island(world, new);
+    }
+    fn complete_island(&mut self, world: &Flight, new: usize) {
         // The first hit can load a neighbour that was touching but
         // exerted no pressure. A correction against only the direct
         // pair would drive it into the next part of a jammed stack.
@@ -2802,7 +2644,14 @@ impl Workspace {
                 i = end;
             }
         }
-        let iterations = if self.contacts.len() > mutual { 48 } else { 16 };
+        let iterations = if self.contacts.len() == mutual {
+            16
+        } else if world.supports.stacking() {
+            // Give pressure time to propagate through several layers.
+            64
+        } else {
+            48
+        };
         if self.motors.active() {
             self.limit_drives(world, if sustained { dt } else { 0. }, iterations);
         } else {
@@ -3247,7 +3096,7 @@ impl Workspace {
             || world.status != Status::Flying
             || world.tracking_target()
             || world.ground.transmitting
-            || world.supports.iter().any(|s| s.upper == 0 || s.lower == 0)
+            || world.supports.involves(0)
             || self.pairs.is_empty() && !world.debris.iter().any(Debris::can_interrupt)
         {
             return false;
@@ -3488,7 +3337,13 @@ impl Workspace {
                     self.forward(world, VehicleStep::Free(until), warp);
                 }
             } else {
-                let mut max_turn = CONTROL_DT;
+                // A sixth of a tick keeps the fall from rest on Vale (38 um)
+                // within the 50 um position tolerance while a stack settles.
+                let mut max_turn = if world.supports.stacking() {
+                    CONTROL_DT / 6.
+                } else {
+                    CONTROL_DT
+                };
                 let mut track_material = false;
                 for &pair in &self.pairs {
                     for id in pair {
@@ -3703,16 +3558,9 @@ mod tests {
         for i in [0, 1, 3] {
             f.park_body(i);
         }
-        for (upper, lower) in [(0, 1), (1, 3)] {
-            f.supports.push(SupportLink {
-                upper,
-                lower,
-                since: 0.,
-                last: 0.,
-                asleep: true,
-                anchors: None,
-            });
-        }
+        f.supports
+            .sleeping
+            .extend([0, 1, 3].map(|member| rest::Link { member, group: 0 }));
         f.focus_ship(remote).unwrap();
         assert!(!f.grounded() && f.companions.iter().all(Flight::grounded));
         f.remove_debris(&[0]).unwrap();

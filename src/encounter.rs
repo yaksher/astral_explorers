@@ -817,10 +817,69 @@ fn patch_points(a: Path, b: Path, h: Touch, wall: bool) -> impl Iterator<Item = 
         (Form::Box { .. }, Form::Box { .. }) => box_cast::patch(a, b, h),
         (Form::Box { .. }, Form::Taper { .. }) => rim_patch(a, b, h, false, wall),
         (Form::Taper { .. }, Form::Box { .. }) => rim_patch(b, a, h, true, wall),
-        _ => cap_patch(a, b, h).map(|p| (p, 4)),
+        _ => cap_patch(a, b, h)
+            .map(|p| (p, 4))
+            .or_else(|| barrel_patch(a, b, h)),
     }
     .unwrap_or(([h; 4], 1));
     points.into_iter().take(count)
+}
+
+/// Two parallel cylinder walls can carry pressure at both ends of
+/// their overlap. A single rim witness lets the far end fall, so the
+/// supporting torque reverses on the next tick. Keep the first witness
+/// for impacts, skew crossings and cap grazes.
+fn barrel_patch(a: Path, b: Path, h: Touch) -> Option<([Touch; 4], usize)> {
+    let x = a.piece.rotated(a.spin, h.time);
+    let y = b.piece.rotated(b.spin, h.time);
+    let p = x.cylinder()?;
+    let q = y.cylinder()?;
+    let slow = |a_arm, b_arm| {
+        let dv = b.velocity - a.velocity + b.spin.cross(b_arm) - a.spin.cross(a_arm);
+        dv.dot(dv) <= 0.25
+    };
+    if !slow(h.arm_a, h.arm_b) {
+        return None;
+    }
+    let dot = p.axis.dot(q.axis);
+    if dot.abs() < 0.999999
+        || p.axis.dot(h.normal).abs() > 0.001
+        || q.axis.dot(h.normal).abs() > 0.001
+    {
+        return None;
+    }
+    let v = q.axis * dot.signum();
+    let delta = b.center - a.center + (b.velocity - a.velocity) * h.time;
+    let d = delta + (y.offset - x.offset);
+    // Measure both stations on their common bisector. Divide out the
+    // projection of one metre of either axis onto this direction.
+    let offset = d.dot(p.axis + v) / (1. + dot.abs());
+    let lo = (-p.half).max(offset - q.half);
+    let hi = p.half.min(offset + q.half);
+    if hi - lo <= PATCH_GAP || (hi - lo) * (p.axis - v).len() > PATCH_GAP {
+        return None;
+    }
+    let mut out = [h; 4];
+    for (i, s) in [lo, hi].into_iter().enumerate() {
+        let u = p.axis * s;
+        let r = d + (v * (s - offset) - u);
+        let len = r.len();
+        let gap = len - (p.radius + q.radius);
+        if gap > PATCH_GAP || len <= 0. || r.dot(h.normal) < 0.999999 * len {
+            return None;
+        }
+        let arm = x.offset + u + r * ((p.radius + 0.5 * gap) / len);
+        if !slow(arm, arm - delta) {
+            return None;
+        }
+        out[i] = Touch {
+            arm_a: arm,
+            arm_b: arm - delta,
+            penetration: (-gap).max(0.),
+            ..h
+        };
+    }
+    Some((out, 2))
 }
 
 /// A straight edge against a round end can carry pressure across

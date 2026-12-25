@@ -445,6 +445,10 @@ Models 189 and 190 use the tapered plate inertia of each wing about its mounting
 
 Models 191 and 192 reduce [Aster’s built-in wheel torque](../../tracker/22.md#aster-wheel-authority). Kestrel drops the solids at tick 3,167, releases the core at 66,444, crosses to Lune at 1,313,465 and starts descent braking at 1,597,146. The two encounter contact records match model 189. All six recordings, including the [Survey short hop](../spaceplane/README.md), use the new stock catalogue stamp.
 
+### Dormancy for grounded contact groups
+
+Models 193 and 194 let quiet stacks go to sleep on rotating ground and wake together after a hit or loss of support. Parallel round tanks share their resting load between the ends of the overlap. These changes can alter later contact times. Models 191 and 192 keep their own save directories.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through

@@ -563,6 +563,9 @@ impl Debris {
         );
     }
 
+    pub(super) fn can_park(&self) -> bool {
+        !self.crush.forming() && self.frame.as_ref().is_none_or(|f| f.stress.damage < 1.)
+    }
     pub(super) fn park_on_hardware(&mut self) {
         let arc = Arc::new(self.body, self.time, self.pos, self.vel, None);
         self.settle(arc);
