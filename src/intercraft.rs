@@ -262,15 +262,18 @@ pub(super) fn placed(
 /// A loaded feature can carry a second hit while the bodies are still
 /// together. It lives only across short impacts within one outer step.
 /// Every use has to query the geometry again.
+#[derive(Clone, Copy)]
 struct Loaded {
+    time: f64,
     ids: [usize; 2],
     features: [ContactFeature; 2],
     normal: Vec3,
 }
 
-impl From<&Constraint> for Loaded {
-    fn from(c: &Constraint) -> Self {
+impl Loaded {
+    fn at(c: &Constraint, time: f64) -> Self {
         Self {
+            time,
             ids: c.ids,
             features: c.features,
             normal: c.hit.normal,
@@ -1571,6 +1574,9 @@ pub(super) struct Workspace {
     folding: contact::FoldTrial,
     // Sorted body pairs that exerted pressure at this instant.
     loaded: Vec<Loaded>,
+    // Earlier pressure in this advance is used only for carrying loads.
+    // A fresh cast still sees just the immediately preceding contact.
+    pressures: Vec<Loaded>,
     accounts: Vec<Account>,
     motion: Vec<Motion>,
     frames: Vec<manifold::Frame>,
@@ -2425,13 +2431,44 @@ impl Workspace {
         }
     }
 
+    // A blow on B--C can interrupt pressure on A--B before the next
+    // contact reaches B. Retain only the face, normal and time. The
+    // current geometry must still pass the full support check.
+    fn record_pressures(&mut self) {
+        for row in &self.loaded {
+            let key = (row.ids, row.features);
+            match self
+                .pressures
+                .binary_search_by_key(&key, |p| (p.ids, p.features))
+            {
+                Ok(i) => self.pressures[i] = *row,
+                Err(i) => self.pressures.insert(i, *row),
+            }
+        }
+    }
+
+    // A pair can have many contact points on one rim. Count distinct
+    // body pairs, and only while the same short pressure pulse can last.
+    fn recent_pairs(&mut self, time: f64) -> usize {
+        self.pressures.retain(|p| time <= p.time + SHORT_IMPACT);
+        self.pressures
+            .chunk_by(|a, b| a.ids == b.ids)
+            .take(3)
+            .count()
+    }
+
     // If two fragments hit in quick succession, the first can still
     // be bearing on the common body. Keep the second hit from driving
     // the first straight back into it. Never wake an unrelated pair.
     fn supports(&mut self, world: &Flight, dt: f64) {
-        // Let isolated impacts keep their exact timing. Eight trials
-        // per normal update can already cover it at SHORT_IMPACT.
-        if self.stats.trials < 8 || self.loaded.is_empty() || dt <= 0. || dt >= SHORT_IMPACT {
+        // Only old pressure can bridge a small new gap. Eight trials
+        // can already span a normal tick at SHORT_IMPACT.
+        let loaded = if self.recent_pairs(world.time) >= 2 {
+            &self.pressures
+        } else {
+            &self.loaded
+        };
+        if self.stats.trials < 8 || loaded.is_empty() || dt <= 0. || dt >= SHORT_IMPACT {
             // A stack's top layers can be moving together under gravity,
             // with no closing speed until the base carries their load.
             if world.supports.stacking()
@@ -2446,7 +2483,7 @@ impl Workspace {
         // Retain the previous one unless this cast already covered it.
         let new = self.contacts.len();
         debug_assert!(self.contacts.is_sorted_by_key(|c| (c.ids, c.features)));
-        for p in &self.loaded {
+        for p in loaded {
             let [a, b] = p.ids;
             if !(self.frames[a].involved || self.frames[b].involved)
                 || self.contacts[..new]
@@ -2753,7 +2790,7 @@ impl Workspace {
                 // patch. Recheck its pose and gap before reuse.
                 for face in patch.chunk_by(|a, b| a.features == b.features) {
                     if let Some(row) = face.iter().find(|p| p.push > 0.) {
-                        self.loaded.push(row.into());
+                        self.loaded.push(Loaded::at(row, world.time));
                     }
                 }
                 // A short handoff can need several ordinary projections
@@ -2805,6 +2842,9 @@ impl Workspace {
             // they are regrouped by body pair for impulse accounting.
             self.loaded.sort_unstable_by_key(|p| (p.ids, p.features));
             self.loaded.dedup_by_key(|p| (p.ids, p.features));
+        }
+        if count > 2 {
+            self.record_pressures();
         }
         // Moving the witnesses again at the very same instant can
         // recreate closing velocity on a rapidly rotating piece.
@@ -3223,6 +3263,7 @@ impl Workspace {
             self.starts.truncate(count);
             self.stats = stats;
             self.loaded.clear();
+            self.pressures.clear();
             self.interrupted = None;
             self.candidates(world, target - world.time);
         }
@@ -3258,6 +3299,7 @@ impl Workspace {
         let long = target - world.time > CONTROL_DT + 1e-9;
         self.interrupted = None;
         self.loaded.clear();
+        self.pressures.clear();
         let mut budget = if warp.is_some() {
             4096usize.saturating_sub(self.stats.curved_intervals)
         } else {
@@ -3407,7 +3449,12 @@ impl Workspace {
             } else {
                 // A sixth of a tick keeps the fall from rest on Vale (38 um)
                 // within the 50 um position tolerance while a stack settles.
-                let mut max_turn = if world.supports.stacking() {
+                let mut max_turn = if self.stats.trials >= 4 && self.recent_pairs(start) >= 3 {
+                    // Three or more loaded pairs can interrupt one another.
+                    // After repeated trials, predict only to the next elastic
+                    // response to keep a changing contact face in view.
+                    crate::craft::structure::RESPONSE_STEP
+                } else if world.supports.stacking() {
                     CONTROL_DT / 6.
                 } else {
                     CONTROL_DT
@@ -3594,6 +3641,7 @@ impl Workspace {
                 self.loaded.clear();
             }
             if count != world.debris.len() {
+                self.pressures.clear();
                 stalled = None;
                 continue;
             }
@@ -4247,7 +4295,7 @@ mod tests {
         let fresh = w.first(&f, &trial, 0.001, false).unwrap();
         assert!((fresh - 0.00005).abs() < 1e-6, "{fresh}");
         let c = &w.contacts[0];
-        w.loaded.push(c.into());
+        w.loaded.push(Loaded::at(c, f.time));
         assert_eq!(w.first(&f, &trial, 0.001, false), Ok(0.001));
         assert!(
             w.contacts
@@ -4284,7 +4332,7 @@ mod tests {
         w.candidates(&f, CONTROL_DT);
         w.reset_proxies(&f);
         assert!(w.simultaneous(&f, &f, 0.));
-        let old = Loaded::from(&w.contacts[0]);
+        let old = Loaded::at(&w.contacts[0], f.time);
         let previous = old.features;
         // This plate still carries the prior load after partial wear.
         // A failed fitting at the same index must instead be recast.
@@ -4443,11 +4491,14 @@ mod tests {
         // Move the previous support just clear. Only that same loaded
         // feature within position slop may resist the next impact.
         let contact = w.contacts.iter().find(|c| c.ids == [0, 2]).unwrap();
-        for (gap, loaded, carry) in [
-            (2e-5, false, false),
-            (2e-5, true, true),
-            (6e-5, true, false),
-            (0.002, true, false),
+        for (gap, loaded, age, carry) in [
+            (2e-5, false, 0., false),
+            (2e-5, true, 0., true),
+            (6e-5, true, 0., false),
+            (0.002, true, 0., false),
+            (2e-5, true, SHORT_IMPACT * 0.5, true),
+            (2e-5, true, SHORT_IMPACT * 1.5, false),
+            (6e-5, true, SHORT_IMPACT * 0.5, false),
         ] {
             let mut chain = f.clone();
             let width = f64::from(Part::Tank.spec().width);
@@ -4458,7 +4509,16 @@ mod tests {
             chain.debris[1].pos = origin - Vec3::X * (width + gap);
             let mut recent = Workspace::default();
             if loaded {
-                recent.loaded.push(contact.into());
+                recent.loaded.push(Loaded::at(contact, chain.time - age));
+            }
+            if age > 0. {
+                // A different pair has carried pressure since then.
+                // Recheck the earlier face without seeding the next cast.
+                recent.record_pressures();
+                recent.loaded.clear();
+                let front = w.contacts.iter().find(|c| c.ids == [0, 1]).unwrap();
+                recent.loaded.push(Loaded::at(front, chain.time));
+                recent.record_pressures();
             }
             recent.stats.trials = 8;
             recent.candidates(&chain, CONTROL_DT);
@@ -4468,7 +4528,11 @@ mod tests {
             let at_hit = [chain.pos, chain.debris[0].pos, chain.debris[1].pos];
             recent.resolve(&mut chain, 0.0005, true);
             let back = chain.debris[1].vel.x;
-            assert_eq!(back < -0.05, carry, "gap={gap} loaded={loaded} v={back}");
+            assert_eq!(
+                back < -0.05,
+                carry,
+                "gap={gap} loaded={loaded} age={age} v={back}"
+            );
             if carry {
                 let remaining = chain.pos.x - chain.debris[1].pos.x - width;
                 assert!(remaining.abs() < 1e-7, "gap {remaining}");
@@ -4495,7 +4559,7 @@ mod tests {
             chain.debris.push(piece);
         }
         let mut recent = Workspace::default();
-        recent.loaded.push(contact.into());
+        recent.loaded.push(Loaded::at(contact, chain.time));
         recent.stats.trials = 8;
         recent.candidates(&chain, CONTROL_DT);
         recent.reset_proxies(&chain);

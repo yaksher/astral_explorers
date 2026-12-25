@@ -469,6 +469,10 @@ Models 201 and 202 include the first change in acceleration as a powered craft o
 
 Models 203 and 204 account for [aerodynamic steering torque](../../tracker/32.md#fin-rate-damping) when damping body rates. The five mission recordings keep their input streams, event ticks and contact payloads. The Survey short hop also keeps its commands.
 
+### Carry pressure through successive impacts
+
+Models 205 and 206 retain a loaded face for up to 1/480 s when another vehicle interrupts the pressure. Each reuse checks the current face, normal and gap. After repeated trials on three or more loaded pairs, the next prediction spans at most one structural response step. See [the crash checks](../../tracker/23.md#carry-pressure-through-successive-impacts).
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through
@@ -590,7 +594,7 @@ time, coast epoch, orientation, momentum, gear, mass, throttle, translation,
 warp, stop reason, wear, inventories, heat, debris motion, impact records,
 cut energy, pending work, touchdown and peak load. The 60 Hz replays also
 restore a private playback copy immediately before each change and advance
-it across the boundary. All 80 runs and 84 restores matched for model 203.
+it across the boundary. All 80 runs and 84 restores matched for model 205.
 
 [Contact groups](contacts.txt) start with the index of the first accepted
 pair. Equal accepted times share one record. The two groups cover the slow and fast hits.

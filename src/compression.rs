@@ -427,6 +427,7 @@ impl Workspace {
         world.manifold.clear();
         self.index.invalidate();
         self.loaded.clear();
+        self.pressures.clear();
         true
     }
 }
