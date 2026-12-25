@@ -51,6 +51,38 @@ impl Sockets {
     }
 }
 
+/// A long tank can span more 25 cm steps than there are pixels in the
+/// window. Pull away vertically to adjust relative to the last valid
+/// size. Keep fractional motion between frames until it crosses a step.
+#[derive(Clone, Copy)]
+pub(super) struct Fine {
+    x: f32,
+    raw: f64,
+}
+
+impl Fine {
+    pub(super) fn new(x: f32, value: i32) -> Self {
+        Self {
+            x,
+            raw: f64::from(value),
+        }
+    }
+
+    pub(super) fn slide(&mut self, field: Field, x: f32, free: bool, sockets: Sockets) -> i32 {
+        let (lo, hi) = field.range();
+        let rate = if field.dimension() {
+            if free { 1_000. } else { 25_000. }
+        } else if free {
+            1.
+        } else {
+            2.5
+        };
+        self.raw = (self.raw + f64::from(x - self.x) * rate).clamp(lo.into(), hi.into());
+        self.x = x;
+        field.snap(self.raw.round() as i32, free, sockets)
+    }
+}
+
 impl Field {
     pub(super) fn length(self) -> bool {
         self.dimension() || matches!(self, Span | RootChord | TipChord)
@@ -68,6 +100,11 @@ impl Field {
         // Preserve the quadratic scale for short barrels.
         let t = if self.dimension() { t * t } else { t };
         let value = lo + (t * (hi - lo) as f32).round() as i32;
+        self.snap(value, free, sockets)
+    }
+
+    fn snap(self, value: i32, free: bool, sockets: Sockets) -> i32 {
+        let (lo, hi) = self.range();
         if !self.length() {
             return value;
         }

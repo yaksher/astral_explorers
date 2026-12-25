@@ -206,7 +206,7 @@ fn role_key(r: Rect, i: usize) -> Rect {
 #[derive(Clone, Copy)]
 enum Drag {
     Move { dx: f32, dy: f32 },
-    Slider(Field, Config),
+    Slider(Field, Config, Option<snap::Fine>),
 }
 
 #[derive(Clone, Copy)]
@@ -247,7 +247,7 @@ impl Window {
     }
 
     fn sliding(self, field: Field) -> bool {
-        matches!(self.drag, Some(Drag::Slider(held, _)) if held == field)
+        matches!(self.drag, Some(Drag::Slider(held, _, _)) if held == field)
     }
 
     pub(super) fn dragging(self) -> bool {
@@ -512,7 +512,7 @@ impl Editor {
                 self.part_window = (!g.hit(27)).then_some(window);
                 return true;
             }
-            Some(Drag::Slider(_, original)) => original,
+            Some(Drag::Slider(_, original, _)) => original,
             None => current,
         };
         let mut next = current;
@@ -587,14 +587,22 @@ impl Editor {
                     }
                 }
                 if g.clicked(rect(bar.x - 8., bar.y, bar.w + 16., bar.h)) {
-                    window.drag = Some(Drag::Slider(field, current));
+                    window.drag = Some(Drag::Slider(field, current, None));
                 }
             }
-            if window.sliding(field) {
-                let t = (g.mx - bar.x) / bar.w;
+            if let Some(Drag::Slider(held, _, fine)) = &mut window.drag
+                && *held == field
+            {
                 let free = g.i.keys[crate::platform::SHIFT] != 0;
                 let sockets = Sockets::at(self.report.instances(), i);
-                field.set(&mut next, part, field.drag(t, free, sockets));
+                let value = if field.length() && (g.my - bar.cy()).abs() > bar.h {
+                    fine.get_or_insert_with(|| snap::Fine::new(g.i.mx, field.value(current, part)))
+                        .slide(field, g.i.mx, free, sockets)
+                } else {
+                    *fine = None;
+                    field.drag((g.mx - bar.x) / bar.w, free, sockets)
+                };
+                field.set(&mut next, part, value);
                 if g.i.released || !g.i.down {
                     window.drag = None;
                 }
@@ -789,12 +797,19 @@ impl Editor {
             };
             g.txt(
                 x,
-                r.bottom() - 33.,
+                r.bottom() - 38.,
                 12.,
                 if free { MINT } else { STEEL },
                 BOLD,
                 tip,
             );
+            let fine = matches!(window.drag, Some(Drag::Slider(_, _, Some(_))));
+            let (hint, tint) = if fine {
+                ("Fine control  /  Release to set", AMBER)
+            } else {
+                ("Drag up or down for fine control", STEEL)
+            };
+            g.txt(x, r.bottom() - 22., 11., tint, NORMAL, hint);
             return;
         }
         if let Some(wing) = config.wing {
@@ -1202,6 +1217,53 @@ mod tests {
             );
             assert_eq!(drag(&mut e, 377, false, true, false).0, 377);
             assert_eq!(drag(&mut e, 377, false, false, true).0, 370);
+            assert_eq!(e.undo.len(), 1);
+            hit(&mut e, b'Z');
+            assert_eq!(e.craft, craft);
+        }
+    }
+
+    #[test]
+    fn pulling_off_the_track_reaches_high_quarter_steps_and_live_millimetres() {
+        for hangar in [false, true] {
+            let craft = Craft::decode("KSP7 0 Ba").unwrap();
+            let mut e = Editor::with_design(craft.clone(), "Fine", hangar);
+            let bar = track(open(&mut e, 0), Tank, 5);
+            let sample = |e: &mut Editor, dx: f32, dy: f32, pressed, free, released: bool| {
+                let mut input = Input {
+                    mx: bar.right() + dx,
+                    my: bar.cy() + dy,
+                    pressed,
+                    down: !released,
+                    released,
+                    ..test_input()
+                };
+                input.keys[crate::platform::SHIFT] = u8::from(free);
+                let frame = draw(e, input);
+                if dy != 0. && !released {
+                    assert!(
+                        frame
+                            .texts
+                            .iter()
+                            .any(|t| t.text == "Fine control  /  Release to set")
+                    );
+                }
+                e.craft
+                    .config(0)
+                    .unwrap()
+                    .tank_shape(Tank)
+                    .unwrap()
+                    .height_um
+            };
+            assert_eq!(sample(&mut e, 0., 0., true, false, false), 65_000_000);
+            assert_eq!(sample(&mut e, 0., -40., false, false, false), 65_000_000);
+            for step in 1..=5 {
+                assert_eq!(
+                    sample(&mut e, -10. * step as f32, -40., false, false, false),
+                    65_000_000 - 250_000 * step
+                );
+            }
+            assert_eq!(sample(&mut e, -53., -40., false, true, true), 63_747_000);
             assert_eq!(e.undo.len(), 1);
             hit(&mut e, b'Z');
             assert_eq!(e.craft, craft);
