@@ -1,0 +1,5 @@
+
+running 1 test
+test vehicle::imported::tests::assembly_stock_art_shares_and_reuses_texture_array ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 416 filtered out; finished in 0.01s

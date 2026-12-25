@@ -1,0 +1,52 @@
+chain-invalid.log
+SDL GPU driver: vulkan
+Vulkan MSAA: 1
+3 identical Vulkan capture frames
+chain-missing-art.log
+SDL GPU driver: vulkan
+Vulkan MSAA: 1
+3 identical Vulkan capture frames
+chain-missing.log
+SDL GPU driver: vulkan
+Vulkan MSAA: 1
+3 identical Vulkan capture frames
+chain-noart.log
+SDL GPU driver: vulkan
+Vulkan MSAA: 1
+3 identical Vulkan capture frames
+chain-off.log
+SDL GPU driver: vulkan
+Vulkan MSAA: 1
+3 identical Vulkan capture frames
+chain-on-replay.log
+SDL GPU driver: vulkan
+Vulkan MSAA: 1
+3 identical Vulkan replay frames
+chain-on.log
+SDL GPU driver: vulkan
+Vulkan MSAA: 1
+3 identical Vulkan capture frames
+gap-off.log
+SDL GPU driver: vulkan
+Vulkan MSAA: 1
+3 identical Vulkan capture frames
+gap-on.log
+SDL GPU driver: vulkan
+Vulkan MSAA: 1
+3 identical Vulkan capture frames
+mismatch-off.log
+SDL GPU driver: vulkan
+Vulkan MSAA: 1
+3 identical Vulkan capture frames
+mismatch-on.log
+SDL GPU driver: vulkan
+Vulkan MSAA: 1
+3 identical Vulkan capture frames
+single-off.log
+SDL GPU driver: vulkan
+Vulkan MSAA: 1
+3 identical Vulkan capture frames
+single-on.log
+SDL GPU driver: vulkan
+Vulkan MSAA: 1
+3 identical Vulkan capture frames

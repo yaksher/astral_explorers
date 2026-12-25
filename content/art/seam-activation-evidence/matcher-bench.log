@@ -1,0 +1,15 @@
+round 1
+2 decorative spans, 300 alternating gap/match rebuilds: p50 0.761 µs p95 0.781 µs, allocations=0 bytes=0
+16 decorative spans, 300 alternating gap/match rebuilds: p50 9.344 µs p95 9.695 µs, allocations=0 bytes=0
+128 decorative spans, 300 alternating gap/match rebuilds: p50 65.709 µs p95 137.396 µs, allocations=0 bytes=0
+1024 decorative spans, 60 alternating gap/match rebuilds: p50 895.323 µs p95 1072.168 µs, allocations=0 bytes=0
+round 2
+2 decorative spans, 300 alternating gap/match rebuilds: p50 0.390 µs p95 0.401 µs, allocations=0 bytes=0
+16 decorative spans, 300 alternating gap/match rebuilds: p50 4.998 µs p95 6.620 µs, allocations=0 bytes=0
+128 decorative spans, 300 alternating gap/match rebuilds: p50 61.512 µs p95 100.931 µs, allocations=0 bytes=0
+1024 decorative spans, 60 alternating gap/match rebuilds: p50 967.471 µs p95 1296.053 µs, allocations=0 bytes=0
+round 3
+2 decorative spans, 300 alternating gap/match rebuilds: p50 0.390 µs p95 0.421 µs, allocations=0 bytes=0
+16 decorative spans, 300 alternating gap/match rebuilds: p50 5.038 µs p95 11.438 µs, allocations=0 bytes=0
+128 decorative spans, 300 alternating gap/match rebuilds: p50 70.796 µs p95 190.646 µs, allocations=0 bytes=0
+1024 decorative spans, 60 alternating gap/match rebuilds: p50 879.039 µs p95 3458.997 µs, allocations=0 bytes=0

@@ -96,6 +96,8 @@ AEM1 variants are stored in the asset tree.
 
 ## Fitted, reversible joins in the editor and flight
 
+Run the [native capture and replay check](SEAM_ACTIVATION.md) to compare matched and exposed rims with the same camera.
+
 The [exterior pass](../../src/assembly_art.rs) reads bounded, optional metadata
 beside the stock AEM. It checks the version, radii, sorted disjoint runs,
 face locations and transformed vertex data when loading each mesh. Straight barrels keep the authored bevel when a sidecar is missing or
