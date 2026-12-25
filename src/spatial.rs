@@ -1122,6 +1122,10 @@ pub fn pilot_scene(
     // Subtract each body's origin before adding the local camera offset.
     let offset = inertial(cam.eye);
     let eyes = Body::ALL.map(|body| (f.pos - body.position(f.time)) + offset);
+    // A single-frame capture must resolve all requested detail immediately.
+    if g.i.dt > 0. {
+        g.f.terrain.stream_flight();
+    }
     let sky = g.f.terrain.draw_system(f.terrain(), eyes, &view);
     put(s, 84, ground_origin(eyes[f.body as usize], f.body, f.time));
     s[9] = f.body.radius() as f32;

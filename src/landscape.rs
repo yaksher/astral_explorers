@@ -22,7 +22,7 @@ const BODIES: usize = Body::ALL.len();
 // working-set budget. Larger caches fall back to the original one-frame
 // history; current view generation is never truncated.
 const FLIGHT_HISTORY_LIMIT: usize = 4096;
-const MAP_SPLIT: u8 = 1 << 4;
+const GRID_SPLIT: u8 = 1 << 4;
 type Directions = [Vec3; COUNT];
 // Keep identity separate from the palette so two visible worlds can
 // share one procedural style without sharing local lighting or spin.
@@ -219,7 +219,7 @@ impl<'a> GridScratch<'a> {
 
 struct Patch {
     used: u64,
-    // Streamed map traversal uses the split bit and four visible-child
+    // Streamed traversal uses the split bit and four visible-child
     // bits from this frame's breadth-first admission pass.
     prepared: u8,
     // Reference-sphere directions do not depend on the eye, terrain height
@@ -278,7 +278,7 @@ pub struct Landscape {
     cache: [TileCache<Patch>; BODIES],
     terrain: Terrain,
     frame: u64,
-    map: MapStream,
+    stream: GridStream,
     // Keep exactly one set of output buffers. begin() takes them out of
     // the public draw list so the bay cannot submit a stale landscape.
     previous: Option<(Vec<Vertex>, Instances)>,
@@ -291,8 +291,12 @@ pub struct Landscape {
 
 // All visible bodies share the allowance for newly sampled grids.
 const MAP_GRIDS: usize = 112;
+const FLIGHT_GRIDS: usize = 160;
+// About 68 MiB of sampled points across all bodies. Keep nearby levels
+// through a change of zoom direction, and trim in batches under pressure.
+const CACHE_GRIDS: usize = 12288;
 #[derive(Default)]
-struct MapStream {
+struct GridStream {
     remaining: Option<usize>,
     level: Vec<Tile>,
     next: Vec<Tile>,
@@ -481,11 +485,9 @@ struct Observer<'a> {
 
 // Retain a bounded second historical generation for moderate flight
 // working sets; never cap the current view or change map streaming.
-fn trim_history<V>(cache: &mut TileCache<V>, frame: u64, map: bool, used: impl Fn(&V) -> u64) {
+fn trim_history<V>(cache: &mut TileCache<V>, frame: u64, used: impl Fn(&V) -> u64) {
     if cache.len() > 1200 {
-        let keep = if map {
-            8
-        } else if cache.len() <= FLIGHT_HISTORY_LIMIT {
+        let keep = if cache.len() <= FLIGHT_HISTORY_LIMIT {
             2
         } else {
             1
@@ -496,8 +498,12 @@ fn trim_history<V>(cache: &mut TileCache<V>, frame: u64, map: bool, used: impl F
 }
 
 impl Landscape {
+    pub fn stream_flight(&mut self) {
+        self.stream.remaining = Some(FLIGHT_GRIDS);
+    }
+
     pub fn stream_map(&mut self) {
-        self.map.remaining = Some(MAP_GRIDS);
+        self.stream.remaining = Some(MAP_GRIDS);
     }
 
     pub fn begin(&mut self) {
@@ -507,7 +513,7 @@ impl Landscape {
                 std::mem::take(&mut self.trees),
             ));
         }
-        self.map.remaining = None;
+        self.stream.remaining = None;
     }
 
     /// Revision of the exact published terrain/tree/sprite draw arrays.
@@ -535,8 +541,8 @@ impl Landscape {
         for (body, eye) in Body::ALL.into_iter().zip(eyes) {
             self.draw(terrain, body, eye, view);
         }
-        // A map that ran out of grid work still needs its next refinement.
-        if self.map.remaining != Some(0) {
+        // A view that ran out of grid work still needs its next refinement.
+        if self.stream.remaining != Some(0) {
             self.complete = Some(key);
         }
         sky
@@ -554,8 +560,27 @@ impl Landscape {
         // Count different views. A long pause cannot age the current
         // patches out of the cache and force a cold start on resume.
         self.frame += 1;
-        for cache in &mut self.cache {
-            trim_history(cache, self.frame, self.map.remaining.is_some(), |p| p.used);
+        // Streaming can take several callbacks to fill a zoom level.
+        // Keep those grids across callbacks until the global budget is full.
+        if self.stream.remaining.is_none() {
+            for cache in &mut self.cache {
+                trim_history(cache, self.frame, |p| p.used);
+            }
+            return;
+        }
+        let count: usize = self.cache.iter().map(HashMap::len).sum();
+        if count > CACHE_GRIDS {
+            // Evict the least recently used quarter. Never evict the
+            // preceding view: a large single view still has to converge.
+            let mut used: Vec<_> = self
+                .cache
+                .iter()
+                .flat_map(|c| c.values().map(|p| p.used))
+                .collect();
+            let cutoff = *used.select_nth_unstable(count - CACHE_GRIDS * 3 / 4).1;
+            for cache in &mut self.cache {
+                cache.retain(|_, p| p.used > cutoff || p.used + 1 >= self.frame);
+            }
         }
     }
 
@@ -633,8 +658,11 @@ impl Landscape {
             x: 0,
             y: 0,
         });
-        let streamed_level = (view.map && self.map.remaining.is_some())
-            .then(|| observer.prepare_map(cache, self.frame, &roots, &mut self.map));
+        let streamed_level = self
+            .stream
+            .remaining
+            .is_some()
+            .then(|| observer.prepare_grids(cache, self.frame, &roots, &mut self.stream));
         for tile in roots {
             let trees =
                 (body.style() == TerrainStyle::Vale && !view.map).then_some(&mut self.trees);
@@ -764,12 +792,12 @@ impl Observer<'_> {
 
     // Only expose complete levels. Falling back on a per-tile basis would
     // break the shared-edge morph when just one neighbour misses the cache.
-    fn prepare_map(
+    fn prepare_grids(
         &self,
         cache: &mut TileCache<Patch>,
         frame: u64,
         roots: &[Tile],
-        stream: &mut MapStream,
+        stream: &mut GridStream,
     ) -> u8 {
         let remaining = stream.remaining.as_mut().unwrap();
         stream.level.clear();
@@ -793,7 +821,7 @@ impl Observer<'_> {
                 // parent's grid is available here without another lookup.
                 patch.prepared = 0;
                 if self.splits(tile, patch.center) {
-                    patch.prepared = MAP_SPLIT;
+                    patch.prepared = GRID_SPLIT;
                     for (i, child) in tile.children().into_iter().enumerate() {
                         if self.visible_child(&patch.points, child) {
                             patch.prepared |= 1 << i;
@@ -819,7 +847,7 @@ impl Observer<'_> {
         let size = tile.size();
         let width = self.body.radius() * size;
         let patch = if PREPARED {
-            // prepare_map has admitted every node up to max_level,
+            // prepare_grids has admitted every node up to max_level,
             // including the roots, and computed this view's mask.
             let patch = cache.get_mut(&tile).expect("complete streamed level");
             debug_assert_eq!(patch.used, frame);
@@ -846,7 +874,7 @@ impl Observer<'_> {
 
         if tile.level < max_level
             && if PREPARED {
-                patch.prepared & MAP_SPLIT != 0
+                patch.prepared & GRID_SPLIT != 0
             } else {
                 self.splits(tile, patch.center)
             }
@@ -1176,6 +1204,44 @@ mod tests {
     }
 
     #[test]
+    fn streamed_flight_reuses_zoom_levels_and_reaches_the_full_mesh() {
+        let terrain = Terrain::default();
+        let mut view = view();
+        view.axes = [Vec3::X, Vec3::Y, Vec3::Z * -1.];
+        let mut eyes = [Vec3::Z * 1e13; BODIES];
+        eyes[0] = Vec3::new(19., Body::Vale.radius() + 10., -80.);
+        let mut reference = Landscape::default();
+        reference.begin();
+        reference.draw_system(&terrain, eyes, &view);
+        let total = reference.cache[0].len();
+        assert!(total > FLIGHT_GRIDS && !reference.trees.sprites.is_empty());
+        let mut live = Landscape::default();
+        for _ in 0..total.div_ceil(FLIGHT_GRIDS) {
+            let before = live.cache[0].len();
+            live.begin();
+            live.stream_flight();
+            live.draw_system(&terrain, eyes, &view);
+            assert!((1..=FLIGHT_GRIDS).contains(&(live.cache[0].len() - before)));
+            assert!(!live.vertices.is_empty());
+        }
+        // Pull back beyond the horizon, then reverse the wheel. The
+        // original view must return at full detail in one callback.
+        let mut far = eyes;
+        far[0] = Vec3::Z * 3e6;
+        for _ in 0..4 {
+            live.begin();
+            live.stream_flight();
+            live.draw_system(&terrain, far, &view);
+        }
+        live.begin();
+        live.stream_flight();
+        live.draw_system(&terrain, eyes, &view);
+        assert!(live.vertices == reference.vertices);
+        assert_eq!(live.trees.models, reference.trees.models);
+        assert_eq!(live.trees.sprites, reference.trees.sprites);
+    }
+
+    #[test]
     fn streamed_map_covers_lower_edge_and_converges_to_capture() {
         use crate::{
             Game, mission,
@@ -1448,7 +1514,7 @@ mod tests {
                     )
                 })
                 .collect();
-            trim_history(&mut ages, 13, false, |age| *age);
+            trim_history(&mut ages, 13, |age| *age);
             if size <= FLIGHT_HISTORY_LIMIT {
                 assert_eq!(ages.len(), size - size.div_ceil(3));
                 assert!(ages.values().all(|&age| age >= 11));
