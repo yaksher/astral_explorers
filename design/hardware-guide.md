@@ -154,7 +154,7 @@ Command capsules, recovery packs and electrical hardware are separate articles. 
 
 ## Electrical ratings
 
-One EC is one kJ and one EC/s is one kW. Battery capacities are usable game allowances. Solar ratings are at 1 AU with ideal tracking. Output follows inverse-square distance and drops to zero in eclipse. The Sojourner deck delivers 16 W at Mars, the Hubble wing 2.5 kW near Earth, and the MMRTG supplies 110 W in shadow. Crew seats have no continuous life-support load. Wheel draw follows torque demand. [Electrical model](hardware.md#electrical-hardware)
+One EC is one kJ and one EC/s is one kW. Battery capacities are usable game allowances. Solar ratings are at 1 AU with ideal tracking. Output follows inverse-square distance and drops to zero in eclipse. The Sojourner deck delivers 16 W at Mars, the Hubble wing 2.5 kW near Earth, and the MMRTG supplies 110 W in shadow. Each Columbus lab draws an estimated 2 kW for lights, circulation and control. Its 13.5 kW payload ceiling is not an automatic load. Crew seats have no continuous life-support load. Wheel draw follows torque demand. [Electrical model](hardware.md#electrical-hardware)
 
 | Selector label | Battery capacity | Generation |
 |---|---|---|

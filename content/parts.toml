@@ -2338,6 +2338,8 @@ dry = 10275
 impact = 4623750
 crew = 3
 cabin = true
+# Estimated circulation, lights and control load, excluding payload experiments.
+drain = 2.0
 
 [[parts]]
 name = "StationBatteryORU"

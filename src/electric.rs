@@ -345,29 +345,41 @@ mod tests {
         assert!(lit.control && lit.sunlight);
         assert_eq!(lit.probes, 1);
         assert_eq!(lit.capacity, 43200.);
-        assert!((lit.generation - 5.11).abs() < 0.001);
-        assert!((lit.demand - 0.12).abs() < 0.001);
-        for _ in 0..300 {
-            if !flight.sunlit() {
-                break;
+        assert!((lit.generation - 10.11).abs() < 0.001);
+        assert!((lit.demand - 4.12).abs() < 0.001);
+        for _ in 0..4 {
+            for _ in 0..400 {
+                if !flight.sunlit() {
+                    break;
+                }
+                flight.step(20.);
             }
+            let shadow = flight.electricity();
+            assert!(!shadow.sunlight && shadow.control);
+            assert!((shadow.generation - 0.11).abs() < 0.001);
+            assert!((shadow.demand - 4.12).abs() < 1e-9);
+            assert!(shadow.charge > 40000.);
             flight.step(20.);
-        }
-        let shadow = flight.electricity();
-        assert!(!shadow.sunlight && shadow.control);
-        assert!((shadow.generation - 0.11).abs() < 0.001);
-        flight.step(20.);
-        assert!((flight.electricity().charge - (shadow.charge - 0.2)).abs() < 1e-6);
-        for _ in 0..300 {
-            if flight.sunlit() {
-                break;
+            assert!((flight.electricity().charge - (shadow.charge - 80.2)).abs() < 1e-6);
+            for _ in 0..400 {
+                if flight.sunlit() {
+                    break;
+                }
+                flight.step(20.);
             }
-            flight.step(20.);
+            let sunrise = flight.electricity();
+            assert!(sunrise.sunlight && sunrise.control && sunrise.charge < lit.capacity);
+            flight.step(100.);
+            assert!(flight.electricity().charge > sunrise.charge);
         }
-        let sunrise = flight.electricity();
-        assert!(sunrise.sunlight && sunrise.control && sunrise.charge < lit.capacity);
-        flight.step(2.);
-        assert!(flight.electricity().charge > sunrise.charge);
+
+        // A lab and a probe alone have no source for their housekeeping load.
+        let unpowered = orbit("~02F8a~02EFa");
+        let bus = unpowered.electricity();
+        assert_eq!(bus.charge, 0.);
+        assert_eq!(bus.generation, 0.);
+        assert!((bus.demand - 2.12).abs() < 1e-9);
+        assert!(!bus.control);
     }
 
     #[test]
