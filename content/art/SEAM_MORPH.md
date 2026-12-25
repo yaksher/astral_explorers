@@ -98,8 +98,9 @@ AEM1 variants are stored in the asset tree.
 
 The [exterior pass](../../src/assembly_art.rs) reads bounded, optional metadata
 beside the stock AEM. It checks the version, radii, sorted disjoint runs,
-face locations and transformed vertex data when loading each mesh. A client
-can still display the underlying art when a sidecar is missing or malformed.
+face locations and transformed vertex data when loading each mesh. Straight barrels keep the authored bevel when a sidecar is missing or
+malformed. An editable adapter needs both radii to fit the skin. It uses
+the procedural shell if either end is unavailable.
 
 The renderer reserves both draws before connecting the visible rims. For
 a touching pair it compares the fitted diameter on the lower end of one
@@ -125,3 +126,24 @@ cargo run --locked -- --capture target/fit-orbit.png orbit Earth --craft target/
 
 Change the middle tank's top diameter to 3.65 m and repeat. The upper
 pair regains its bevels and the lower pair stays flush.
+
+### Adjustable adapters and stage hardware
+
+Run `python3 -B tools/catalogue_seams.py` to check the twelve cylindrical
+stage skins and two adapter skins exported with 48 sectors. Add `--write`
+to regenerate their profiles. The SLA uses the separate, hand-authored
+[LunarTaper metadata](LunarTaper/seams.json).
+
+A conical source uses different radii at its two ends. The innermost row
+of each end's runs maps to the corresponding 12 cm collar plane. The wall
+between the planes interpolates the two installed radii and takes its
+normal from the fitted slope. A joined band uses full weights throughout
+so the wall starts at the outside diameter. A free band retains the
+original rolled profile, scaled to the collar. Reversing the taper changes
+the slope while the lettering and cap normals keep their orientation.
+
+For an orbital view of a reversed SLA between two fitted stages use
+
+```text
+KSP15 0 ~02F0a~02AAa[1.905:3.7:1.8:M]~019Aa[3.7:1.905:2:M]~0193a[1.905:1.905:2:M]
+```

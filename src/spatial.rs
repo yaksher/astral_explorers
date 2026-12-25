@@ -189,7 +189,10 @@ fn assembly_art_eligible(instance: Instance) -> bool {
     match part.spec().profile {
         Profile::Module { radial: false } => !part.docking_port(),
         Profile::Module { radial: true } => part.spec().solar > 0.,
-        Profile::Tank { .. } | Profile::Separator | Profile::Nose { .. } => true,
+        Profile::Tank { .. }
+        | Profile::Separator
+        | Profile::Nose { .. }
+        | Profile::Adapter { .. } => true,
         _ => false,
     }
 }
@@ -1533,6 +1536,69 @@ mod tests {
             assert_eq!(render(&installed[1..2], &[])[0], [95, 95]);
             assert_eq!(render(&installed, &[0, 1, 0]), [[92, 92], [0, 0], [92, 92]]);
             assert_eq!(render(&installed, &[]), joined);
+        }
+    }
+
+    #[test]
+    fn adapter_bevels_follow_both_tank_ends_across_the_editor_range() {
+        for code in [409, 410, 695] {
+            for (top, base, height) in [
+                (1.905_f32, 3.7, 6_f32),
+                (15., 0.2, 0.25),
+                (0.2, 15., 65.),
+                (2., 2., 1.),
+            ] {
+                let design = format!(
+                    "KSP15 0 ~02AAa[3:{top}:1:M]~{code:04X}a[{top}:{base}:{height}:M]~0193a[{base}:3:1:M]"
+                );
+                let craft = Craft::decode(&design).unwrap();
+                let report = craft.check();
+                let parts = report.instances();
+                let shape = parts[1].hardware();
+                let mut model = Model::default();
+                model.update(parts, [], Configuration::default(), (&[], &[]), &[], []);
+                let mut plain = Mesh::default();
+                vehicle::build(&mut plain, parts, false, &[], &[], None);
+                assert_eq!(model.hardware_triangles(), plain.indices);
+                let mut faces = [false; 4];
+                for &i in &model.mesh.indices {
+                    assert!(
+                        i as usize >= plain.vertices.len(),
+                        "missing skin on {design}"
+                    );
+                    let v = model.mesh.vertices[i as usize];
+                    let [x, y, z] = v.pos;
+                    let slot = v.slot as usize;
+                    let depth = -y - parts[slot].depth;
+                    let r = x.hypot(z);
+                    let n = v.normal;
+                    assert!((n.iter().map(|c| c * c).sum::<f32>() - 1.).abs() < 2e-5);
+                    if r < 1e-6 {
+                        assert!(n[1].abs() > 0.999);
+                        continue;
+                    }
+                    if slot == 1 {
+                        let expected = shape.adapter_radius(depth);
+                        // At minimum length the wall spans 7.4 m in 1 cm.
+                        let tol = if height == 0.25 { 0.0002 } else { 0.00001 };
+                        assert!(
+                            (r - expected).abs() < tol,
+                            "{design}, {depth}, {r}, {expected}"
+                        );
+                        if depth > 0.121 && depth < height - 0.121 {
+                            assert!(n[1] * (base - top) >= -1e-6);
+                        }
+                        for (seen, [d, radius]) in faces.iter_mut().zip(shape.adapter_shell()) {
+                            *seen |= (depth - d).abs() < 1e-5 && (radius - r).abs() < 1e-5;
+                        }
+                    } else if slot == 0 && (depth - 1.).abs() < 1e-5 {
+                        assert!((r * 2. - shape.top_width).abs() < 1e-5);
+                    } else if slot == 2 && depth.abs() < 1e-5 {
+                        assert!((r * 2. - shape.bottom_width).abs() < 1e-5);
+                    }
+                }
+                assert_eq!(faces, [true; 4], "{design}");
+            }
         }
     }
 

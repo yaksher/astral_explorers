@@ -12,6 +12,7 @@ model = "SIVB/model.aem"
 
 [[parts]]
 code = 410
+assembly = true
 model = "LunarTaper/model.aem"
 
 [[parts]]
@@ -153,6 +154,7 @@ model = "catalogue/20-service/model.aem"
 
 [[parts]]
 code = 695
+assembly = true
 model = "catalogue/21-lvsa/model.aem"
 
 [[parts]]
@@ -189,6 +191,7 @@ model = "catalogue/22-sic/model.aem"
 
 [[parts]]
 code = 409
+assembly = true
 model = "catalogue/22-sii/model.aem"
 
 # Airframe and wheel artwork. Existing turbine parts retain their specs.

@@ -5,6 +5,7 @@ use super::{
     AssemblyArt, Assets, MAX_ASSEMBLY_ART_INDICES, MAX_ASSEMBLY_ART_VERTICES, TEXTURED, Vertex,
     read,
 };
+use astral_explorers::craft::Hardware;
 use serde::Deserialize;
 use std::path::Path;
 
@@ -17,6 +18,8 @@ use profile::{End, Run};
 struct Rim {
     radius: f32,
     runs: Vec<Run>,
+    #[serde(skip)]
+    shoulder: f32,
 }
 
 impl Rim {
@@ -31,9 +34,15 @@ impl Rim {
         &self,
         vertices: &[Vertex],
         upper: bool,
+        full_collar: bool,
         mut write: impl FnMut(usize, Vertex),
     ) -> Option<()> {
-        for &run in &self.runs {
+        for mut run in self.runs.iter().copied() {
+            // The fitted adapter wall begins at the very next row.
+            // A matched collar stays cylindrical all the way to that row.
+            if full_collar {
+                run.weight = 1.;
+            }
             for i in run.first..run.first + run.count {
                 let mut v = vertices[i as usize];
                 (v.pos, v.normal) = profile::morph(v.pos, v.normal, &self.end(), run, upper)?;
@@ -62,34 +71,101 @@ impl Seams {
     }
 
     fn parse(bytes: &[u8], art: &AssemblyArt) -> Option<Self> {
-        let data: Self = serde_json::from_slice(bytes).ok()?;
+        let mut data: Self = serde_json::from_slice(bytes).ok()?;
         let vertices = &art.model.vertices;
         if data.version != 1 || art.center[0].hypot(art.center[2]) > 1e-5 * art.width {
             return None;
         }
         profile::validate(&data.lower.end(), &data.upper.end(), vertices.len()).ok()?;
-        // Only straight circular sources go through this path. A fitted
-        // taper is applied afterwards, including its normal gradient.
-        for (rim, upper) in [(&data.lower, false), (&data.upper, true)] {
-            if (2. * rim.radius - art.width).abs() > 1e-5 * art.width || rim.runs.is_empty() {
+        let cone = data.conical();
+        for (rim, upper) in [(&mut data.lower, false), (&mut data.upper, true)] {
+            if (!cone && (2. * rim.radius - art.width).abs() > 1e-5 * art.width)
+                || rim.runs.is_empty()
+            {
                 return None;
             }
             // A sidecar from a different mesh must not pull an interior
             // ring through the hull or reshape the opposite end.
             let mut at_face = false;
             let mut opposite = false;
-            rim.changes(vertices, upper, |_, v| {
+            let mut shoulder = 0_f32;
+            let mut outer = 0_f32;
+            rim.changes(vertices, upper, cone, |_, v| {
                 let y = (v.pos[1] - art.center[1]) / art.size[1];
                 let reach = if upper { y } else { -y };
                 opposite |= reach < 0.;
+                let depth = art.upper - v.pos[1];
+                shoulder = shoulder.max(if upper { depth } else { art.size[1] - depth });
+                outer = outer.max(v.pos[0].hypot(v.pos[2]));
                 at_face |= reach > 0.49999
                     && (v.pos[0].hypot(v.pos[2]) - rim.radius).abs() <= 1e-5 * rim.radius;
             })?;
             if opposite || !at_face {
                 return None;
             }
+            if cone {
+                if !(0.0001..0.25).contains(&(shoulder / art.size[1]))
+                    || (outer - rim.radius).abs() > 0.05 * rim.radius
+                    || rim.radius * 2. > 1.05 * art.width
+                {
+                    return None;
+                }
+                rim.shoulder = shoulder;
+            }
+        }
+        if cone
+            && vertices.iter().any(|v| {
+                let [x, y, z] = v.pos;
+                let depth = art.upper - y;
+                depth >= data.upper.shoulder
+                    && art.size[1] - depth >= data.lower.shoulder
+                    && x.hypot(z) <= 1e-6 * art.width
+            })
+        {
+            return None;
         }
         Some(data)
+    }
+
+    fn conical(&self) -> bool {
+        self.lower.radius != self.upper.radius
+    }
+
+    /// The rolled bands end at the physical collar planes. Fit the wall
+    /// in radius/depth space, including reversed tapers and a 1 cm wall
+    /// between two 12 cm bands at minimum length.
+    fn fit_adapter(&self, art: &AssemblyArt, shape: &Hardware, v: &mut Vertex) {
+        let [x, y, z] = v.pos;
+        let depth = (art.upper - y).clamp(0., art.size[1]);
+        let bottom = art.size[1] - depth;
+        let [_, [a, top], [b, base], _] = shape.adapter_shell();
+        let band = if depth < self.upper.shoulder {
+            Some((&self.upper, top, depth, true))
+        } else if bottom < self.lower.shoulder {
+            Some((&self.lower, base, bottom, false))
+        } else {
+            None
+        };
+        if let Some((rim, target, distance, upper)) = band {
+            let scale = target / rim.radius;
+            let axial = a / rim.shoulder;
+            let end = distance * axial;
+            v.pos = [
+                x * scale,
+                if upper { -end } else { end - shape.height },
+                z * scale,
+            ];
+            v.normal[1] *= scale / axial;
+        } else {
+            let span = art.size[1] - self.lower.shoulder - self.upper.shoulder;
+            let t = ((depth - self.upper.shoulder) / span).clamp(0., 1.);
+            let r = top + (base - top) * t;
+            let d = a + (b - a) * t;
+            let length = x.hypot(z);
+            let (u, w) = (x / length, z / length);
+            v.pos = [u * r, -d, w * r];
+            v.normal = [u, (base - top) / (b - a), w];
+        }
     }
 }
 
@@ -115,7 +191,8 @@ impl Assets {
             added[0] + art.model.vertices.len(),
             added[1] + art.model.indices.len(),
         ];
-        if next[0] > MAX_ASSEMBLY_ART_VERTICES
+        if instance.part.adapter() != art.seams.as_ref().is_some_and(Seams::conical)
+            || next[0] > MAX_ASSEMBLY_ART_VERTICES
             || next[1] > MAX_ASSEMBLY_ART_INDICES
             || instance.part.radial_module() && art.size.iter().any(|x| *x < 1e-4)
         {
@@ -167,7 +244,7 @@ impl Exterior<'_> {
             ] {
                 if active {
                     // Validated against the very same immutable source at load.
-                    rim.changes(&model.vertices, upper, |i, v| drawn[i] = v)
+                    rim.changes(&model.vertices, upper, seams.conical(), |i, v| drawn[i] = v)
                         .expect("validated rim");
                 }
             }
@@ -197,10 +274,14 @@ impl Exterior<'_> {
             )
         };
         for v in drawn.iter_mut() {
-            v.pos = std::array::from_fn(|i| (v.pos[axes[i]] - origin[i]) * scale[i]);
-            let normal: [f32; 3] = std::array::from_fn(|i| v.normal[axes[i]] / scale[i]);
-            let length = normal.into_iter().map(|x| x * x).sum::<f32>().sqrt();
-            v.normal = normal.map(|x| x / length);
+            if let Some(cone) = art.seams.as_ref().filter(|s| s.conical()) {
+                cone.fit_adapter(art, &hardware, v);
+            } else {
+                v.pos = std::array::from_fn(|i| (v.pos[axes[i]] - origin[i]) * scale[i]);
+                v.normal = std::array::from_fn(|i| v.normal[axes[i]] / scale[i]);
+            }
+            let length = v.normal.into_iter().map(|x| x * x).sum::<f32>().sqrt();
+            v.normal = v.normal.map(|x| x / length);
             if v.part != 0 {
                 v.part = TEXTURED | (model.layers[v.part as usize - 1] << 8);
             }
