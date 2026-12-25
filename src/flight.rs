@@ -67,7 +67,7 @@ mod rover;
 pub use intercept::EncounterStats;
 #[path = "docking.rs"]
 mod docking;
-pub use docking::{DockState, DockTelemetry};
+pub use docking::{DockState, DockTelemetry, PortAlignment};
 #[path = "fleet.rs"]
 mod fleet;
 #[path = "fleet_snapshot.rs"]

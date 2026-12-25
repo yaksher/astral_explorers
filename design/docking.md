@@ -22,6 +22,27 @@ Arm both ends. Only the passive target grants standing consent. A pilot must be 
 
 The solver measures speed at the moving faces, including rotation. Side scrapes, third-body impacts and failed approaches use ordinary collision response. The second ring swings into alignment, retaining its roll. The combined centre of mass and total linear and angular momentum determine the new motion. A capture that would add energy is rejected.
 
+### Docking sight
+
+Arm your port with **H**. With a working target port within 100 m, the sight appears
+to the left of the port-gap strip. The violet dot marks the target face’s
+current lateral position in the pilot’s port plane. The outlined diamond
+projects that position to the pilot’s face plane using current relative
+velocity. The estimate assumes no further thrust or rotation and is hidden
+while opening, below 0.001 m/s closing, behind the plane or more than 60 seconds
+from arrival.
+
+The time above **MISS** estimates arrival at the face plane. **NO ETA** means
+the projection is unavailable. The card also shows lateral **DRIFT**, face
+**TILT** and relative **SPIN**. The green inner ring represents 8 cm of lateral
+offset. The projected miss turns amber outside that ring. On a forward mount
+with RCS, the sight labels **J/L** for left/right and **U/O** for up/down in
+the pilot’s body axes. Arm RCS to use those controls. Follow the target,
+cancel lateral drift and keep the faces opposing with little relative spin.
+The ring alone cannot guarantee capture. The gap, facing, closing speed,
+drift and spin must all meet the contact limits above. Once mated, use the
+existing port-load card.
+
 ## Flight
 
 A joint records both permanent member IDs and their current slots. At each common integration step, both craft contribute their current masses, inertia, forces and torques. The solver projects them back to the common motion about the barycentre using the parallel-axis theorem. Trial motion restores the joint with the rest of the world. Paired hulls stop colliding with each other while other contact pairs remain live.

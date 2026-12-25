@@ -249,9 +249,9 @@ impl Preview {
         g.txt(179., 18., 21., WHITE, BOLD, "RENDEZVOUS");
         g.center(g.w * 0.5, 21., 16., STEEL, MONO, "EARTH    /    180 km");
         let (distance_label, distance) = if mode == Approach::Station
-            && let Some((gap, ..)) = f.port_alignment()
+            && let Some(ports) = f.port_alignment()
         {
-            ("GAP", gap)
+            ("GAP", ports.gap)
         } else {
             ("RANGE", delta.len())
         };
@@ -651,9 +651,9 @@ fn station_preset_launches_live_and_survives_mode_and_design_changes() {
     let station = flight.live_target().unwrap();
     assert!(station.has_control() && station.electricity().charge > 0.);
     assert!(flight.dock_telemetry().unwrap().armed);
-    let (gap, closing, _) = flight.port_alignment().unwrap();
-    assert!((gap - 1.5).abs() < 1e-6);
-    assert!((closing - 0.075).abs() < 1e-6);
+    let ports = flight.port_alignment().unwrap();
+    assert!((ports.gap - 1.5).abs() < 1e-6);
+    assert!((ports.closing - 0.075).abs() < 1e-6);
 }
 
 #[test]

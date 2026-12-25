@@ -1,4 +1,4 @@
-//! Relative readings use the same two mass centres as target steering.
+//! Relative readings use the mass centres until the pilot arms the ports.
 use super::*;
 
 pub(super) const VIOLET: Color = 0xe2a4ffff;
@@ -23,8 +23,14 @@ pub(super) fn draw(g: &mut Canvas, f: &flight::Flight) {
     );
     well(g, rect(x + 6., y + 5., 326., 44.));
     let faces = f.port_alignment();
-    let (range, closing, cross) = faces.unwrap_or((motion.range, motion.closing, motion.drift));
-    let radial = if closing < -0.005 {
+    let (range, closing, cross) = faces.map_or((motion.range, motion.closing, motion.drift), |p| {
+        (p.gap, p.closing, p.offset_magnitude())
+    });
+    if let Some(p) = faces {
+        sight::draw(g, f, p, x, y);
+    }
+    let resolution = if faces.is_some() { 0.0005 } else { 0.005 };
+    let radial = if closing < -resolution {
         "OPENING"
     } else {
         "CLOSING"
@@ -40,7 +46,7 @@ pub(super) fn draw(g: &mut Canvas, f: &flight::Flight) {
             radial,
             closing.abs(),
             "m/s",
-            if faces.is_some() && closing > 0.5 {
+            if faces.is_some_and(|p| !p.closing_in_range()) && !f.docked() {
                 AMBER
             } else {
                 MINT
@@ -51,7 +57,11 @@ pub(super) fn draw(g: &mut Canvas, f: &flight::Flight) {
                 "OFFSET",
                 cross,
                 "m",
-                if cross > 0.08 { AMBER } else { MINT },
+                if cross > flight::PortAlignment::GAP_LIMIT {
+                    AMBER
+                } else {
+                    MINT
+                },
             )
         } else {
             ("DRIFT", cross, "m/s", MINT)
@@ -154,6 +164,19 @@ fn station_strip_and_slow_port_speed_fit_at_both_scales() {
         assert!(right(status) < battery.x);
         assert!(right(battery) < power.x);
         assert!(find("0.075 m/s").y < status.y);
+        for (title, value) in [
+            ("PORT ETA", "20.0 s"),
+            ("MISS", "0.0 cm"),
+            ("DRIFT", "0.00 m/s"),
+            ("TILT", "0.0 deg"),
+            ("SPIN", "0.00 rad/s"),
+        ] {
+            assert!(right(find(title)) < find(value).x);
+            assert!(right(find(value)) < find("PORT GAP").x);
+        }
+        assert!(find("J").x > 256. * scale.factor());
+        assert!(right(find("L")) < find("DRIFT").x);
+        assert!(find("U").y < find("J").y && find("O").y > find("J").y);
 
         let mut frame = Frame::default();
         let mut g = Canvas::scaled(&mut frame, &input, scale);

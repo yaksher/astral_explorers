@@ -18,6 +18,8 @@ mod jets;
 mod parts;
 #[path = "instruments/sas.rs"]
 mod sas;
+#[path = "instruments/sight.rs"]
+mod sight;
 #[path = "instruments/skin.rs"]
 mod skin;
 #[path = "instruments/target.rs"]

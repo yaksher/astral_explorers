@@ -93,6 +93,97 @@ impl End {
     }
 }
 
+/// Instantaneous geometry of the two closest working port faces. Positive
+/// closing brings them together. For a forward port the plane coordinates
+/// point along the pilot's right (+X) and up (+Z) translation controls.
+#[derive(Clone, Copy, Debug)]
+pub struct PortAlignment {
+    pub gap: f64,
+    pub closing: f64,
+    pub offset: [f64; 2],
+    pub lateral: [f64; 2],
+    pub drift: f64,
+    pub spin: f64,
+    pub forward: bool,
+    depth: f64,
+    facing: f64,
+}
+
+impl PortAlignment {
+    pub const GAP_LIMIT: f64 = 0.08;
+    pub const DRIFT_LIMIT: f64 = 0.08;
+    pub const SPIN_LIMIT: f64 = 0.08;
+    pub const CLOSING_MIN: f64 = 0.001;
+    pub const CLOSING_MAX: f64 = 0.5;
+    const FACING_MIN: f64 = 0.9986;
+
+    fn between(a: End, b: End) -> Self {
+        let n = a.normal();
+        let d = (b.pos - a.pos) + b.face() - a.face();
+        let v = (b.vel - a.vel) + b.spin.cross(b.face()) - a.spin.cross(a.face());
+        // A side-facing ring can be parallel to the ship's right axis.
+        // Use a tangent along the stack for those mounts.
+        let reference = if a.axis.x.abs() < 0.98 {
+            a.basis.right
+        } else {
+            a.basis.nose * -a.axis.x.signum()
+        };
+        let up = reference.cross(n).normalized();
+        let right = n.cross(up).normalized();
+        let project = |p: Vec3| [p.dot(right), p.dot(up)];
+        Self {
+            gap: d.len(),
+            closing: -v.dot(n),
+            offset: project(d),
+            lateral: project(v),
+            drift: v.cross(n).len(),
+            spin: (b.spin - a.spin).len(),
+            forward: a.axis.y > 0.9999,
+            depth: d.dot(n),
+            facing: -n.dot(b.normal()),
+        }
+    }
+
+    pub fn offset_magnitude(self) -> f64 {
+        self.offset[0].hypot(self.offset[1])
+    }
+
+    pub fn tilt(self) -> f64 {
+        self.facing.clamp(-1., 1.).acos()
+    }
+
+    pub fn facing(self) -> bool {
+        self.facing >= Self::FACING_MIN
+    }
+
+    pub fn closing_in_range(self) -> bool {
+        (Self::CLOSING_MIN..=Self::CLOSING_MAX).contains(&self.closing)
+    }
+
+    fn within_envelope(self) -> bool {
+        self.facing()
+            && self.gap <= Self::GAP_LIMIT
+            && self.spin <= Self::SPIN_LIMIT
+            && self.closing_in_range()
+            && self.drift <= Self::DRIFT_LIMIT
+    }
+
+    /// Linear estimate at the pilot's face plane, with no future thrust
+    /// or turn. Suppress a solution beyond a minute or behind the ring.
+    pub fn intercept(self) -> Option<(f64, [f64; 2])> {
+        if self.closing < Self::CLOSING_MIN {
+            return None;
+        }
+        let eta = self.depth / self.closing;
+        (0.0..=60.).contains(&eta).then(|| {
+            (
+                eta,
+                std::array::from_fn(|i| self.offset[i] + eta * self.lateral[i]),
+            )
+        })
+    }
+}
+
 #[derive(Clone, Copy)]
 struct Solution {
     axes: [Basis; 2],
@@ -165,9 +256,8 @@ fn constrain([a, b]: [End; 2], joint: Joint, t: f64) -> Solution {
 }
 
 impl Flight {
-    /// Face separation, closing rate and lateral offset in SI units for the
-    /// closest pair on the two independently assembled practice vehicles.
-    pub fn port_alignment(&self) -> Option<(f64, f64, f64)> {
+    /// Use actual face positions in both live and passive target views.
+    pub fn port_alignment(&self) -> Option<PortAlignment> {
         if !self.docking.armed && !self.docked() {
             return None;
         }
@@ -177,6 +267,9 @@ impl Flight {
         } else {
             self.target()?.collider()
         };
+        if a.body != b.body {
+            return None;
+        }
         let mut best = None;
         for i in 0..a.hull.damage.len() {
             let Some(left) = End::from_view(&a, i) else {
@@ -186,11 +279,8 @@ impl Flight {
                 let Some(right) = End::from_view(&b, j) else {
                     continue;
                 };
-                let d = (right.pos - left.pos) + right.face() - left.face();
-                let v = (right.vel - left.vel) + right.spin.cross(right.face())
-                    - left.spin.cross(left.face());
-                let reading = (d.len(), -v.dot(left.normal()), d.cross(left.normal()).len());
-                if best.is_none_or(|(r, _, _)| reading.0 < r) {
+                let reading = PortAlignment::between(left, right);
+                if best.is_none_or(|other: PortAlignment| reading.gap < other.gap) {
                     best = Some(reading);
                 }
             }
@@ -422,18 +512,9 @@ impl Flight {
             return false;
         };
         let n = a.normal();
-        let delta = (b.pos - a.pos) + b.face() - a.face();
-        let v = (b.vel - a.vel) + b.spin.cross(b.face()) - a.spin.cross(a.face());
-        // Capture envelope for the soft-capture ring, in metres, m/s and
-        // radians/s. A side scrape, bounce or simultaneous hard hit goes
-        // through the ordinary compression and damage solver.
-        if n.dot(b.normal()) > -0.9986
-            || n.dot(normal) < 0.96
-            || delta.len() > 0.08
-            || (b.spin - a.spin).len() > 0.08
-            || !(-0.5..=-0.001).contains(&v.dot(n))
-            || v.cross(n).len() > 0.08
-        {
+        // A side scrape, bounce or simultaneous hard hit goes through
+        // the ordinary compression and damage solver.
+        if n.dot(normal) < 0.96 || !PortAlignment::between(a, b).within_envelope() {
             return false;
         }
         let mut joint = Joint {
@@ -637,6 +718,56 @@ mod tests {
     }
 
     #[test]
+    fn dock_sight_projects_both_face_velocities_into_the_pilot_plane() {
+        let f = approach();
+        let mut a = End::from_view(&f.collider(0), 0).unwrap();
+        let mut b = End::from_view(&f.collider(1), 0).unwrap();
+        a.basis = a.basis.turn(a.basis.nose * 0.65);
+        let n = a.normal();
+        let x = a.basis.right;
+        let z = x.cross(n);
+        let d = n * 1. + x * 0.16 + z * -0.04;
+        let v = n * -0.1 + x * -0.015 + z * 0.005;
+        b.pos = a.pos + (a.face() - b.face()) + d;
+        a.spin = z * 0.01;
+        b.spin = x * 0.02;
+        b.vel = a.vel + a.spin.cross(a.face()) - b.spin.cross(b.face()) + v;
+        let p = PortAlignment::between(a, b);
+        let (eta, [mx, my]) = p.intercept().unwrap();
+        assert!((eta - 10.).abs() < 1e-6);
+        assert!((p.offset[0] - 0.16).abs() < 1e-6 && (p.offset[1] + 0.04).abs() < 1e-6);
+        assert!((mx - 0.01).abs() < 1e-6 && (my - 0.01).abs() < 1e-6);
+        assert!((p.spin - 0.01_f64.hypot(0.02)).abs() < 1e-9);
+        assert!((p.drift - 0.015_f64.hypot(0.005)).abs() < 1e-9);
+        assert!(p.facing() && p.closing_in_range() && !p.within_envelope());
+        b.basis = b.basis.turn(x * 0.06);
+        assert!(!PortAlignment::between(a, b).facing());
+    }
+
+    #[test]
+    fn dock_sight_hides_unreachable_intercepts_and_handles_side_mounts() {
+        let f = approach();
+        let mut a = End::from_view(&f.collider(0), 0).unwrap();
+        let mut b = End::from_view(&f.collider(1), 0).unwrap();
+        a.axis = Vec3::X;
+        for (depth, speed, visible) in [
+            (1., 0.2, true),
+            (1., -0.1, false),
+            (1., 0., false),
+            (-0.5, 0.2, false),
+            (0.01, 0.0005, false),
+            (6.5, 0.1, false),
+        ] {
+            b.pos = a.pos + (a.face() - b.face()) + a.normal() * depth + a.basis.nose * 0.05;
+            b.vel = a.vel - a.normal() * speed;
+            let p = PortAlignment::between(a, b);
+            assert!(!p.forward);
+            assert_eq!(p.intercept().is_some(), visible);
+            assert!((p.offset[0] + 0.05).abs() < 1e-6);
+        }
+    }
+
+    #[test]
     fn station_release_then_return_under_power() {
         let mut f = station_approach();
         fly(&mut f, 21.);
@@ -645,12 +776,12 @@ mod tests {
         fly(&mut f, 4.);
         assert!(f.dock_command(DockState::Armed));
         let here = f.port_alignment().unwrap();
-        assert!((here.0 - 0.8).abs() < 0.01 && here.1 < -0.19);
+        assert!((here.gap - 0.8).abs() < 0.01 && here.closing < -0.19);
         f.set_throttle(0.1);
         fly(&mut f, 1.);
         f.set_throttle(0.);
         let v = f.port_alignment().unwrap();
-        assert!((0.05..0.2).contains(&v.1), "{v:?}");
+        assert!((0.05..0.2).contains(&v.closing), "{v:?}");
         fly(&mut f, 12.);
         assert!(
             f.docked(),
@@ -740,7 +871,7 @@ mod tests {
         }
         let mut f = Flight::try_new(&capsule).unwrap();
         f.rendezvous_test(&station, Approach::Dock).unwrap();
-        let eta = f.port_alignment().unwrap().0 / 0.3;
+        let eta = f.port_alignment().unwrap().gap / 0.3;
         fly(&mut f, eta + 2.);
         assert!(
             f.docked(),
@@ -842,7 +973,7 @@ mod tests {
         assert!((10. ..150.).contains(&f.docking.dissipated_j));
         assert!(face_gap(&f) < 1e-6);
         assert!(!f.stage());
-        assert!(f.port_alignment().unwrap().0 < 1e-6);
+        assert!(f.port_alignment().unwrap().gap < 1e-6);
         f.time_warp_to(50., 50.);
         assert_eq!(f.time, 50.);
         assert!(f.docked() && face_gap(&f) < 1e-6);

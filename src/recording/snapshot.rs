@@ -143,6 +143,41 @@ mod tests {
     }
 
     #[test]
+    fn dock_sight_predicts_a_miss_and_recovers_with_four_manual_pulses() {
+        use crate::{flight::Approach, pilot::Sticks, recording::Recording};
+        let start = Start::Rendezvous(Craft::solar_station(), Approach::Station);
+        let mut live = Session::recorded(Craft::station_visitor(), start).unwrap();
+        let mut steer = |axis, ticks| {
+            live.command(Command::Sticks(Sticks {
+                translation: [axis, 0, 0],
+                ..Sticks::default()
+            }));
+            for _ in 0..ticks {
+                live.tick();
+            }
+            live.run.sim.port_alignment().unwrap()
+        };
+        steer(0, 10);
+        steer(1, 9);
+        let drifting = steer(0, 75);
+        assert!((-0.06..-0.05).contains(&drifting.offset[0]));
+        assert!(drifting.intercept().unwrap().1[0] < -0.8);
+        steer(-1, 9);
+        let steady = steer(0, 200);
+        assert!(steady.drift < 0.001 && steady.intercept().unwrap().1[0].abs() < 0.06);
+        steer(-1, 9);
+        steer(0, 75);
+        let centered = steer(1, 9);
+        assert!(centered.offset_magnitude() < 0.001);
+        steer(0, 864);
+        assert!(live.run.sim.docked());
+        live.command(Command::Suspend(true));
+        let tape = live.recording().unwrap().encode().unwrap();
+        let replay = Recording::decode(&tape).unwrap().resume().unwrap();
+        assert!(replay.snapshot().unwrap() == live.snapshot().unwrap());
+    }
+
+    #[test]
     fn station_pair_keeps_independent_buses_through_docking_save_and_replay() {
         use crate::flight::{Approach, DockState, Hold};
         use crate::recording::Recording;
@@ -160,8 +195,12 @@ mod tests {
         assert!(p.control && p.sunlight && p.generation > p.demand);
         assert_eq!(p.capacity, 43200.);
         assert_ne!(pilot.electricity().capacity, p.capacity);
-        let (gap, closing, off) = pilot.port_alignment().unwrap();
-        assert!((gap - 1.5).abs() < 1e-6 && (closing - 0.075).abs() < 1e-8 && off < 1e-6);
+        let ports = pilot.port_alignment().unwrap();
+        assert!(
+            (ports.gap - 1.5).abs() < 1e-6
+                && (ports.closing - 0.075).abs() < 1e-8
+                && ports.offset_magnitude() < 1e-6
+        );
         for _ in 0..1140 {
             live.tick();
         }
@@ -193,8 +232,8 @@ mod tests {
             assert!(!s.run.sim.docked() && !s.run.sim.live_target().unwrap().docked());
             s.command(Command::Dock(DockState::Armed));
             let f = &s.run.sim;
-            let (gap, closing, _) = f.port_alignment().unwrap();
-            assert!((gap - 0.4).abs() < 0.01 && (closing + 0.2).abs() < 0.001);
+            let ports = f.port_alignment().unwrap();
+            assert!((ports.gap - 0.4).abs() < 0.01 && (ports.closing + 0.2).abs() < 0.001);
             assert!(f.live_target().unwrap().dock_telemetry().unwrap().armed);
             s.command(Command::Suspend(true));
         }

@@ -256,6 +256,13 @@ For offscreen captures use `cargo run -- --capture target/pair.png bay --rendezv
 
 Open **Jets → K · Rendezvous**, press **4 · Dock**, then **Enter**. The default pair fits NDS ports to the Mercury capsules on tapered collars. Each design without a port is replaced by the fitted trainer. Both ports start armed and the practice target gives standing consent. Leave the controls neutral and coast toward the ring at 0.3 m/s. The port card offers **H** to close or arm your port. A clean capture changes it to **DOCKED / PILOT**.
 
+With your port armed and a working target port within 100 m, the
+[docking sight](design/docking.md#docking-sight) appears left of the gap strip.
+The violet dot shows the target’s lateral position and the outlined diamond
+projects the arrival point. For a forward port, use **J/L** and **U/O** to
+cancel sideways and vertical drift. Keep the projected miss inside the green
+8 cm ring and the faces aligned.
+
 For a live powered target, choose **5 · Station** and press **Enter**. The
 Mercury visitor starts 1.5 m from the solar station’s port, closing at
 0.075 m/s. Coast for about 20 seconds. The target card shows station port
