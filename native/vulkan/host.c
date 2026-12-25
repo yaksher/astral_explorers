@@ -18,6 +18,10 @@
 #include "ui_residency.h"
 #include "scenery_stage.h"
 #include "shader_bytes.h"
+#if defined(ASTRAL_EMPTY_SKY_EXPERIMENT) && !defined(ASTRAL_EXPLORERS_DEV_SHADERS)
+#include "empty_sky_experiment.h"
+#define EMPTY_SKY_TEST_PATH 1
+#endif
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -113,6 +117,12 @@ typedef struct {
     bool model_ready,albedo_ready,thumbnail_ready,sky_valid,force_sky;
     bool force_scenery_uploads,force_fresh_scenery_staging,force_full_thumbnails,force_full_ui_uploads;
     UiRangeResidency ui_ranges[2];
+
+#ifdef EMPTY_SKY_TEST_PATH
+    // Diagnostic-only immutable fields. No ordinary kl_run enablement.
+    SDL_GPUTexture *empty_sky[3];
+    bool empty_sky_ready,empty_sky_enabled,empty_sky_selected;
+#endif
     ThumbnailCache thumbnails;
     SceneryResidency scenery;
     SDL_GPUTransferBuffer *scenery_stage;
@@ -495,6 +505,49 @@ static void blit_present(Renderer *r,SDL_GPUCommandBuffer *cmd,SDL_GPUTexture *s
     SDL_GPUBlitInfo blit={.source={.texture=r->color,.w=w,.h=h},.destination={.texture=swap,.w=w,.h=h},.load_op=SDL_GPU_LOADOP_DONT_CARE,.filter=SDL_GPU_FILTER_NEAREST};
     SDL_BlitGPUTexture(cmd,&blit);
 }
+#ifdef EMPTY_SKY_TEST_PATH
+static void release_empty_sky(Renderer *r){
+    r->empty_sky_ready=r->empty_sky_enabled=r->empty_sky_selected=false;
+    for(unsigned j=0;j<3;j++)release_texture(r,&r->empty_sky[j]);
+}
+// Only the source-linked qualification driver may provide a certificate
+// after pinning and checking the sole, exact qualified software Vulkan device.
+// No runtime environment switch in kl_run; unqualified calls stay full sky.
+static bool init_empty_sky_experiment(Renderer *r,bool certified){
+    r->empty_sky_enabled=false;
+    if(!certified||r->force_sky||!r->gpu)return false;
+    const char *driver=SDL_GetGPUDeviceDriver(r->gpu);
+    if(!driver||strcmp(driver,"vulkan"))return false;
+    if(r->empty_sky_ready){r->empty_sky_enabled=true;return true;}
+    for(unsigned j=0;j<3;j++){
+        r->empty_sky[j]=field(r,SDL_GPU_TEXTURETYPE_2D,1,1,1,1);
+        if(!r->empty_sky[j]){release_empty_sky(r);return false;}
+    }
+    SDL_GPUCommandBuffer *cmd=SDL_AcquireGPUCommandBuffer(r->gpu);
+    if(!cmd){release_empty_sky(r);return false;}
+    SDL_GPUStorageTextureReadWriteBinding out[3]={{.texture=r->empty_sky[0]},
+        {.texture=r->empty_sky[1]},{.texture=r->empty_sky[2]}};
+    SDL_GPUTextureSamplerBinding in[]={{r->tex[AIR],r->clamp},{r->tex[NOISE],r->repeat},
+        {r->tex[WEATHER],r->clamp},{r->tex[CIRRUS],r->clamp}};
+    SDL_GPUComputePass *pass=SDL_BeginGPUComputePass(cmd,out,3,NULL,0);
+    if(!pass){SDL_CancelGPUCommandBuffer(cmd);release_empty_sky(r);return false;}
+    // The original sky shader's existing inside-sphere chart return writes
+    // the exact three constants. Never write these textures a second time.
+    float scene[92]={0};scene[0]=scene[1]=64.f;scene[2]=2.f;
+    scene[16]=scene[17]=32.f;scene[18]=64.f;scene[38]=1000.f;
+    SDL_BindGPUComputePipeline(pass,r->sky_compute);SDL_BindGPUComputeSamplers(pass,0,in,SKY_SAMPLERS);
+    SDL_PushGPUComputeUniformData(cmd,0,scene,sizeof(scene));
+    SDL_DispatchGPUCompute(pass,1,1,1);SDL_EndGPUComputePass(pass);
+    SDL_GPUFence *fence=SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);
+    if(!fence){release_empty_sky(r);return false;}
+    bool ok=SDL_WaitForGPUFences(r->gpu,true,&fence,1);SDL_ReleaseGPUFence(r->gpu,fence);
+    if(!ok){release_empty_sky(r);return false;}
+    // Publish only after successful completion. On init failure, ordinary
+    // full textures and their cache state were never touched.
+    r->empty_sky_ready=r->empty_sky_enabled=true;
+    return true;
+}
+#endif
 static bool sky(Renderer *r,SDL_GPUCommandBuffer *cmd,const Packet *p) {
     float f=fminf(.5f,1152.f/fmaxf(r->width,r->height));uint32_t w=(uint32_t)ceilf(r->width*f),h=(uint32_t)ceilf(r->height*f);
     if(r->sky_w!=w||r->sky_h!=h){
@@ -716,7 +769,21 @@ static bool render_to(Renderer *r,SDL_GPUCommandBuffer *cmd,const Packet *p,cons
     }
     SDL_EndGPUCopyPass(copy);
     if(!ok)return false;
+#ifdef EMPTY_SKY_TEST_PATH
+    SDL_GPUTexture *sky_tex=r->tex[AIR],*light=r->tex[AIR],*cloud=r->tex[AIR];
+    r->empty_sky_selected=false;
+    if(outside&&r->empty_sky_ready&&r->empty_sky_enabled&&!r->force_sky&&empty_sky_certified_map(p->scene)){
+        // Select immutable resources for this draw only. The persistent
+        // full-field cache, dimensions and scene words stay unchanged.
+        sky_tex=r->empty_sky[0];light=r->empty_sky[1];cloud=r->empty_sky[2];
+        r->empty_sky_selected=true;
+    }else if(outside){
+        if(!sky(r,cmd,p))return false;
+        sky_tex=r->tex[SKY];light=r->tex[SURFACE_LIGHT];cloud=r->tex[SKY_CLOUD];
+    }
+#else
     if(outside&&!sky(r,cmd,p))return false;
+#endif
     // The acquired swapchain image is write-only, belongs solely to this
     // command and must never cycle. At 4x resolve directly into it, keeping
     // the ordinary cycled multisample and depth targets unchanged.
@@ -730,7 +797,9 @@ static bool render_to(Renderer *r,SDL_GPUCommandBuffer *cmd,const Packet *p,cons
         viewport.max_depth=.5f;
         SDL_SetGPUViewport(pass,&viewport);
     }
+#ifndef EMPTY_SKY_TEST_PATH
     SDL_GPUTexture *sky_tex=outside?r->tex[SKY]:r->tex[AIR],*light=outside?r->tex[SURFACE_LIGHT]:r->tex[AIR],*cloud=outside?r->tex[SKY_CLOUD]:r->tex[AIR];
+#endif
 #define PIPE(id) SDL_BindGPUGraphicsPipeline(pass,r->pipelines[id])
 #define FRAG_SCENE() SDL_PushGPUFragmentUniformData(cmd,0,p->scene,sizeof(p->scene))
 #define VERT_SCENE(sc) SDL_PushGPUVertexUniformData(cmd,0,sc,sizeof(p->scene))
@@ -1078,6 +1147,9 @@ done:
         clear_ui_ranges(&r);
         for(int i=0;i<PIPE_COUNT;i++)if(r.pipelines[i])SDL_ReleaseGPUGraphicsPipeline(r.gpu,r.pipelines[i]);
         if(r.sky_compute)SDL_ReleaseGPUComputePipeline(r.gpu,r.sky_compute);
+#ifdef EMPTY_SKY_TEST_PATH
+        release_empty_sky(&r);
+#endif
         for(int i=0;i<TEX_COUNT;i++)release_texture(&r,&r.tex[i]);
         release_texture(&r,&r.color);release_texture(&r,&r.msaa);release_texture(&r,&r.depth);
         for(int i=0;i<BUF_COUNT;i++)if(r.buf[i])SDL_ReleaseGPUBuffer(r.gpu,r.buf[i]);

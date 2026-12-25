@@ -1,0 +1,2 @@
+fallback boundary PASS: 23 invalid inputs; strict guard equality; visible/inside sphere; Earth style depth override; lateral positive
+actual broad cache-key changes across synthetic camera sequence 7488 eligible changed keys 2926
