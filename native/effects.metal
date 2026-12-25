@@ -7,8 +7,8 @@ struct Effect {
     packed_float3 direction; float air;
     uint kind, seed;
 };
-enum Burst { Explosion, Fragments, Sparks, Fire, Leak, HeatBeam, PlasmaBand, VaporBand, DustKick, HullStrike, Meteor };
-enum Particle { Puff, Flash, Shard, Streak, Mist, Spray, Ribbon, Ionized, Condensed, Corona, Powder, Incandescent, IonTrail };
+enum Burst { Explosion, Fragments, Sparks, Fire, Leak, HeatBeam, PlasmaBand, VaporBand, DustKick, HullStrike, Meteor, SurfaceBlast };
+enum Particle { Puff, Flash, Shard, Streak, Mist, Spray, Ribbon, Ionized, Condensed, Corona, Powder, Incandescent, IonTrail, Fireball, EjectaFan };
 constant float2 burstCorners[6]={float2(-1,-1),float2(1,-1),float2(1,1),
                                  float2(-1,-1),float2(1,1),float2(-1,1)};
 struct EffectRaster {
@@ -154,8 +154,10 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
                 halo?burstCorners[vid%6]:float2(theta,t),float4(e.air,1.f-facing,0.f,0.f),
                 float2(e.age,0.f),halo?Corona:(vapor?Condensed:Ionized)};
     }
-    bool scrape=e.kind==Sparks || e.kind==HullStrike, fire=e.kind==Explosion;
+    bool ground=e.kind==SurfaceBlast, scrape=e.kind==Sparks || e.kind==HullStrike;
+    bool fire=e.kind==Explosion || ground;
     uint shape=scrape?Streak:(i<8?Puff:(i==8?Flash:(i<19?Shard:Streak)));
+    if(fire)shape=(i<21u || (ground && i<25u))?Shard:Streak;
     float t=e.age, r=clamp(e.scale,.12f,fire?28.f:8.f);
     float3 center=e.center, n=e.normal;
     float3 a=particleRandom(e.seed,i), b=particleRandom(e.seed,i+32);
@@ -227,26 +229,82 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
         center+=n*distance+(ray-n*dot(ray,n))*spread;
         radius=width=r*(.044f+.17f*u)+spread*(.28f+.43f*b.x);
         tint=float4(.55f*(1.f-smoothstep(.06f,.45f,t)),0.f,b.z,t);
+    }else if(fire && i<12u){
+        // The expanding gas has a hot core surrounded by rolling lobes.
+        // Draw the far side first and the central glow last. A surface
+        // vents upward and ejects a separate curtain of pulverized rock.
+        shape=Fireball;
+        float air=sqrt(e.air);
+        float cloud=1.f-exp2(-11.f*t);
+        bool base=ground && i<5u;
+        float lift=ground?.57f+(base?.2f:1.22f)*cloud:0.f;
+        float shell=i<9u?1.f:.3f;
+        float3 dir=ray;
+        // Keep the hot core at the source while the outer cells spread.
+        if(ground)dir+=n*(abs(dot(n,dir))-dot(n,dir))*.78f;
+        float extent=(.27f+cloud*(ground?2.66f:1.66f))*(.74f+.45f*b.y);
+        if(base)dir-=n*dot(n,dir);
+        center+=r*(dir*shell*extent+n*lift);
+        if(ground)center+=n*air*t*(1.9f+r*(base?.25f:2.12f));
+        else center.y+=air*t*(.5f*gravity*t+1.9f+r*1.1f);
+        float grow=.31f+1.24f*cloud+.55f*air*t;
+        radius=width=r*grow*(.72f+.52f*b.x)*(ground?1.64f:1.f);
+        center-=forward*radius*(.21f+.3f*float(i)/11.f);
+        float hotTime=(.25f+.19f*a.x+.21f*air)*(ground?1.38f:1.f);
+        float heat=1.f-smoothstep(.016f,hotTime,t);
+        if(base)heat*=.72f;
+        float ash=air*(1.f-smoothstep(.49f,1.23f+.37f*b.z,t));
+        tint=float4(heat,ash,b.z,t);
+    }else if(fire && i==12u){
+        shape=Flash;
+        float light=1.f-smoothstep(0.f,ground?.39f:.22f,t);
+        radius=width=r*(ground?8.1f:5.f)*(1.f+2.f*t);
+        if(ground)center+=n*r*.8f;
+        center-=forward*r*.61f;
+        tint=float4(float3(1.f,.53f,.16f)*light*(ground?.97f:.84f),0.f);
+    }else if(ground && i<21u){
+        // A radial fan lifts dense streaks of substrate. Align the long
+        // axis of each plume to its projected path from the impact point.
+        shape=EjectaFan;
+        float theta=(float(i-13u)+.6f*a.z)*.78539816f;
+        float3 side=float3(cos(theta),0.f,sin(theta));
+        side-=n*dot(n,side);
+        float travel=t/(1.f+e.air*1.6f*t);
+        float3 v=r*(side*(6.2f+10.4f*a.x)+n*(4.f+11.f*b.x));
+        float3 span=travel*v-n*(.5f*gravity*t*t);
+        center+=span*.56f;
+        float depth=max(.1f,dot(center,forward));
+        float2 along=effectMotion(span,center,depth,right,up,forward);
+        float lengthOnScreen=length(along);
+        axis=lengthOnScreen>.001f?along/lengthOnScreen:axis;
+        width=r*(.37f+3.8f*travel)*(.78f+.56f*b.z);
+        radius=width+.54f*lengthOnScreen;
+        float rise=smoothstep(0.f,.09f,t);
+        float fade=1.f-smoothstep(.21f,1.42f,t);
+        tint=float4(rise*fade,1.f-smoothstep(.02f,.44f,t),b.z,t);
     }else if(shape==Puff){
-        // Burn through the core quickly. Only a dense atmosphere leaves
-        // a buoyant trail after the luminous gas has expanded and cooled.
-        float heat=fire?1.f-smoothstep(.025f,.34f+.18f*b.y,t):0.f;
-        float smoke=sqrt(e.air)*(1.f-smoothstep(.23f,(fire?1.6f:1.2f)*(.7f+.3f*b.z),t));
+        // Small ruptures release cold dust and slivers of torn skin.
+        float heat=0.f;
+        float smoke=sqrt(e.air)*(1.f-smoothstep(.23f,1.2f*(.7f+.3f*b.z),t));
         float burst=1.f-exp2(-7.f*t);
-        radius=r*(fire?1.f:.67f)*(.45f+.53f*b.x+.54f*burst);
+        radius=r*.67f*(.45f+.53f*b.x+.54f*burst);
         width=radius;
-        center+=ray*r*(.48f+burst*(fire?1.86f:1.2f));
+        center+=ray*r*(.48f+burst*1.2f);
         center.y+=e.air*t*(1.9f+.5f*gravity*t);
         center-=forward*radius*.4f;
-        tint=float4(heat,smoke*(fire?.71f:.36f),b.z,t);
+        tint=float4(heat,smoke*.36f,b.z,t);
     }else if(shape==Flash){
-        float flash=1.f-smoothstep(.0f,fire?.24f:.095f,t);
-        radius=width=r*(fire?5.6f:2.35f)*(1.f+2.f*t);
+        float flash=1.f-smoothstep(.0f,.095f,t);
+        radius=width=r*2.35f*(1.f+2.f*t);
         center-=forward*r*.72f;
-        tint=float4(float3(1.f,.54f,.14f)*flash*(fire?1.f:.48f),0.f);
+        tint=float4(float3(1.f,.54f,.14f)*flash*.48f,0.f);
     }else if(shape==Shard){
         // Torn, tumbling slivers of skin catch the light as they turn.
         float travel=t/(1.f+t*e.air*.52f);
+        if(ground){
+            ray+=n*(.31f+abs(dot(ray,n))-dot(ray,n));
+            center-=n*.5f*gravity*t*t;
+        }
         center+=ray*r*(.65f+(3.f+6.f*b.x)*travel);
         float spin=b.y*6.28f+t*(7.f+14.f*a.z);
         axis=float2(cos(spin),sin(spin));
@@ -271,6 +329,10 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
             v.y-=gravity*t;
             life=e.kind==HullStrike?.25f:.32f;
         }else{
+            if(ground){
+                ray+=n*(.31f+abs(dot(ray,n))-dot(ray,n));
+                center-=n*.5f*gravity*t*t;
+            }
             v=ray*r*(7.f+13.f*b.x);
             center+=v*(t/(1.f+e.air*t));
             life=fire?.77f:.5f;
@@ -283,21 +345,35 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
         axis=speed>.001f?along/speed:axis;
         float pixel=depth/max(1.f,s[34]);
         width=max(.033f*r,pixel*1.45f);
-        radius=width+speed*(.005f+.014f*b.z);
+        radius=width+speed*(.005f+.014f*b.z)*(fire?1.72f:1.f);
         float k=t/(life*(.45f+.55f*b.y));
         float fade=(1.f-smoothstep(.36f,1.f,k))*saturate(.17f*r/pixel);
         tint=float4(1.7f,1.05f-.83f*k,.43f-.42f*k,0.f)*fade;
     }
 
-    // All six vertices of a billboard share depth. Clip spent or near-eye
+    // Most billboards share a depth. Clip spent or near-eye
     // quads here, before smoke texture sampling and blending.
     float depth=dot(center,forward);
     float2 size=float2(s[0],s[1]);
     float2 corner=burstCorners[vid%6];
     float2 offset=axis*radius*corner.x+float2(-axis.y,axis.x)*width*corner.y;
+    // Let the base of a cloud spread over the ground. A single depth
+    // across the whole puff would slice it in half at the crater rim.
+    if(ground && (shape==Fireball || shape==EjectaFan)){
+        float3 pos=center+right*offset.x+up*offset.y;
+        float rise=dot(pos-float3(e.center),n);
+        float trim=max(0.f,-rise);
+        float3 nearSide=forward-n*dot(n,forward);
+        center=pos+trim*(n-.67f*nearSide);
+        depth=dot(center,forward);
+        offset=float2(0);
+    }
     float2 xy=float2(dot(center,right),dot(center,up))+offset;
     float2 pivot=float2(s[32],s[33])/size*float2(2,-2)+float2(-1,1);
     float4 clip=float4(pivot*depth+xy*(2.f*s[34])/size,.1f,depth);
+    // Keep the lens glow soft over a nearby foreground rim. It still
+    // occludes behind remote terrain or a camera-facing obstruction.
+    if(ground && shape==Flash)clip.z*=depth/max(.1f,max(.5f*depth,depth-r*5.f));
     if(depth<.1f || !any(tint.xy>0.f))clip=float4(0,0,-1,1);
     return {clip,corner,tint,variation,shape};
 }
@@ -370,6 +446,43 @@ fragment float4 effectFragment(EffectRaster in [[stage_in]],texture3d<float> noi
         return float4(.68f,.97f,1.f,.8f)*inner+float4(.02f,.31f,.74f,.12f)*edge;
     }
     float d=dot(p,p);
+    if(in.shape==Fireball || in.shape==EjectaFan){
+        // Advect two scales of the shared cloud volume in different
+        // directions to break up the shell and suggest rolling vortices.
+        float t=in.tint.w;
+        bool grit=in.shape==EjectaFan;
+        float2 freq=grit?float2(.87f,.31f):float2(.19f,.19f);
+        float3 uv=float3(in.variation+freq*p,in.tint.z+.39f*t);
+        float2 coarse=noise.sample(cloudSampler,uv).rg-.5f;
+        float2 fine=noise.sample(cloudSampler,uv*2.67f+float3(.11f*coarse,-1.44f*t)).rg-.5f;
+        float eddy=.54f*coarse.x+1.02f*coarse.y+.28f*fine.x+.41f*fine.y;
+        float edge=1.f-smoothstep(.61f,1.f,d);
+        if(grit){
+            float w=.69f+.19f*p.x;
+            float thickness=.75f-d+1.28f*eddy-abs(p.y+.29f*coarse.x)/w;
+            float grains=noise.sample(cloudSampler,uv*float3(11.f,10.f,1.91f)).g;
+            float body=smoothstep(-.45f,.73f,thickness);
+            float fragments=smoothstep(.28f,.53f,grains+.49f*eddy-.14f*d);
+            float fade=(body*.54f+fragments*.39f)*edge*in.tint.x;
+            float3 gravel=mix(float3(.15f,.091f,.065f),float3(.75f,.6f,.42f),
+                              saturate(.56f+eddy+.25f*p.y));
+            float hot=saturate(in.tint.y*(.92f-.72f*p.x+eddy));
+            return float4(gravel+hot*float3(1.8f,.52f,.024f),1.f)*fade;
+        }
+        float depth=.76f-d+eddy;
+        float body=smoothstep(-.24f,.47f,depth)*edge;
+        float heat=in.tint.x;
+        float smoke=in.tint.y;
+        float burn=heat*saturate(.84f+.61f*eddy-.43f*d+.3f*depth);
+        float3 ash=mix(float3(.054f,.036f,.032f),float3(.47f,.43f,.4f),
+                       saturate(.5f+.37f*p.y+1.25f*eddy+.18f*fine.x));
+        float3 flame=mix(float3(.49f,.039f,.006f),float3(1.53f,.33f,.019f),
+                         smoothstep(.13f,.64f,burn));
+        flame=mix(flame,float3(2.16f,1.77f,.91f),smoothstep(.55f,1.f,burn));
+        float alpha=body*saturate(.96f*smoke+.62f*burn);
+        float3 color=ash*alpha*(1.f-.87f*heat)+flame*body*burn;
+        return float4(color,alpha);
+    }
     if(in.shape==Puff || in.shape==Mist || in.shape==Powder){
         // Reuse the cloud volume for rolling, scalloped edges. One filtered
         // read per covered fragment, no ray march or full-screen filter.

@@ -1,4 +1,4 @@
-# KFR v10
+# KFR v11
 
 A [recording](../../src/render.rs) describes one complete draw at the point
 where the client hands its geometry to the renderer. It has no pointers,
@@ -107,8 +107,9 @@ to the portrait camera. The renderer clips the model to the inset viewport
 and reserves the upper half of the reversed depth range for its geometry.
 
 Up to 64 [effects](../../native/effects.metal) use the hull's east, up and
-south axes. Explosions (kind 0) and fragment bursts (1) carry part radius
-in metres. An explosion with a unit direction is a short muzzle flash
+south axes. Explosions (kind 0) carry a characteristic plume size in
+metres based on the release and body radius. Fragment bursts (1)
+carry part radius in metres. An explosion with a unit direction is a short muzzle flash
 along the mounted axis. Ordinary explosions use zero direction.
 Sparks (2) carry scrape intensity, a surface normal and the
 direction of travel. A sustained fire (3) emits five puffs around the
@@ -122,6 +123,9 @@ throws fine grains. Metal (9) adds hot streaks along the contact plane.
 A meteor (10) carries the body's radius, air-relative unit velocity as
 normal, the trailing displacement in metres as direction and optical
 strength as air. Its animation clock wraps every 128 seconds.
+A surface explosion (11) has a stationary ground source, a local up
+normal and a plume size in metres. It throws ejecta into the visible
+hemisphere even in vacuum. Only air sustains the rising smoke.
 For a plasma bow (6) or transonic cloud (7), the normal points along the
 air-relative velocity. Direction is a transverse semi-axis in metres,
 scale is the other radius and center is the axial origin. The air field

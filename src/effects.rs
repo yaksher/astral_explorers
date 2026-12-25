@@ -345,6 +345,16 @@ impl Effects {
                 travel = local(axis);
                 (Effect::EXPLOSION, e.radius)
             }
+            Cue::Explosion { part, kg } if part.natural() => {
+                // Ejecta originate at a ground impact. The local horizon
+                // need not be parallel to the pilot's at long range.
+                n = local((e.pos - f.body.position(e.time)).normalized());
+                let fuel = kg.cbrt() as f32;
+                (
+                    Effect::EJECTA,
+                    (0.16 * fuel + 0.32 * e.radius).clamp(0.25, 28.),
+                )
+            }
             Cue::Explosion { kg, .. } => {
                 let fuel = kg.cbrt() as f32;
                 (
@@ -363,14 +373,17 @@ impl Effects {
         // Preserve sub-metre detail in orbit. Use a short ballistic arc for
         // the fragments. Sparks start on the surface and fall in the shader.
         let mut center = local((e.pos - f.pos) + e.vel * elapsed) - cam.eye;
-        if !matches!(kind, Effect::SPARKS | Effect::DUST | Effect::METAL) {
+        if !matches!(
+            kind,
+            Effect::SPARKS | Effect::DUST | Effect::METAL | Effect::EJECTA
+        ) {
             let gravity = f.body.mu() / (f.body.radius() + f.center_altitude()).powi(2);
             center.y -= 0.5 * gravity * age * age;
         }
         let bound = if matches!(kind, Effect::SPARKS | Effect::DUST | Effect::METAL) {
             8.
         } else {
-            16. * f64::from(scale)
+            20. * f64::from(scale)
         };
         cam.visible(center, bound, w, h).then(|| Effect {
             center: floats(center),
@@ -516,6 +529,42 @@ mod tests {
             late.iter()
                 .all(|v| v.kind != Effect::EXPLOSION && v.kind != Effect::SPARKS)
         );
+    }
+
+    #[test]
+    fn ground_explosion_anchors_the_fan_at_the_meteor_site() {
+        use astral_explorers::recording::Start;
+        let c = Craft::decode("KSP7 0 AaBa").unwrap();
+        let mut flight = Start::Meteors.run(&c).unwrap().sim;
+        flight.step_to(10.64);
+        let event = flight
+            .events()
+            .iter()
+            .find(|e| matches!(e.cue, Cue::Explosion { part, .. } if part.natural()))
+            .unwrap();
+        let up = flight.up();
+        let east = flight.east();
+        let local = |p: Vec3| Vec3::new(p.dot(east), p.dot(up), p.dot(east.cross(up)));
+        let site = local(event.pos - flight.pos + event.vel * (flight.time - event.time));
+        let mut cam = camera(160.);
+        cam.eye = cam.eye + site;
+        let packet = Effects::default()
+            .burst(&cam, &flight, event, 1440., 900.)
+            .unwrap();
+        assert_eq!(packet.kind, Effect::EJECTA);
+        assert!(packet.air > 0.9 && packet.scale > event.radius);
+        assert!(packet.normal[1] > 0.999);
+        assert!(packet.center[1].abs() < 1e-6);
+        assert_eq!(packet.center[2], -160.);
+        assert_eq!(packet.direction, [0.; 3]);
+        let mut smaller = *event;
+        if let Cue::Explosion { kg, .. } = &mut smaller.cue {
+            *kg *= 0.001;
+        }
+        let puff = Effects::default()
+            .burst(&cam, &flight, &smaller, 1440., 900.)
+            .unwrap();
+        assert!(puff.scale < packet.scale * 0.3);
     }
 
     #[test]

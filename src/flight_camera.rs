@@ -511,8 +511,10 @@ impl FlightCamera {
                     continue;
                 }
                 let site = (e.pos - f.pos) + e.vel * age;
-                let range = 135. + f64::from(e.radius) * 72.;
-                return Some((site + f.up() * (range * 0.09), range));
+                let pullback = (age / 0.95).clamp(0., 1.);
+                let pullback = pullback * pullback * (3. - 2. * pullback);
+                let range = (135. + f64::from(e.radius) * 72.) * (1. + 0.53 * pullback);
+                return Some((site + f.up() * (range * (0.09 + 0.045 * pullback)), range));
             }
         }
         let d = f
