@@ -19,6 +19,8 @@ The game mission flies a lightweight direct-descent craft. Its axial tank pack, 
 
 ## Adjustable tanks and booster cases
 
+Drag a size slider in either assembly room to use 0.25 m increments. The diameter at each end also snaps to the touching part's diameter within half a step. Amber ticks mark those fits, including nonstandard sizes. Hold **Shift** during a drag to release both snaps. Use **−/+** for 1 cm adjustments or **Ctrl** with those buttons for 10 cm on tanks and motors. Only the edited part and its linked copies change.
+
 Each stock shell supplies the starting dimensions, exterior finish and effective loading. The placed part stores its top diameter, bottom diameter and height on a centimetre grid. Different copies in one symmetry group keep the same settings. External volume is πh(a² + ab + b²)/12 for diameters a and b. Usable mass follows the volume ratio to the preset, so its nominal domes and unused space stay included. As a game approximation, 65% of the dry mass follows closed surface area and 35% follows the load volume. The impact budget uses the dry mass ratio.
 
 The contents selector allocates the full mass budget to liquid fuel, oxidizer or a mixture. The default split is 45% fuel and 55% oxidizer. On circuits with custom engines, [tank loading](../README.md#design-a-liquid-rocket-engine) follows the selected propellants. The two liquids drain independently across open feed paths. A solid booster keeps a cylindrical case and carries a private charge. A wider case increases nominal thrust in proportion to cross-sectional area. Length increases burn duration through the additional inventory. These are gameplay scaling rules. The catalogue's propellant labels describe the reference hardware.

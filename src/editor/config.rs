@@ -1,8 +1,10 @@
 //! The part window edits one logical part, including its symmetry copies.
 //! A slider previews the live report, but records only one undo on release.
+mod snap;
 use super::*;
 use astral_explorers::craft::{Config, Contents, EngineDesign, EngineRole, TankShape, Wing};
 use astral_explorers::flight::G0;
+use snap::Sockets;
 
 fn preset(part: Part, config: Config) -> Part {
     config.wing.map_or(part, |wing| wing.preset)
@@ -560,11 +562,10 @@ impl Editor {
                 }
             }
             if window.sliding(field) {
-                let (lo, hi) = field.range();
-                let t = ((g.mx - bar.x) / bar.w).clamp(0., 1.);
-                // Quadratic scale gives small tanks extra precision.
-                let t = if field.dimension() { t * t } else { t };
-                field.set(&mut next, part, lo + (t * (hi - lo) as f32).round() as i32);
+                let t = (g.mx - bar.x) / bar.w;
+                let free = g.i.keys[crate::platform::SHIFT] != 0;
+                let sockets = Sockets::at(self.report.instances(), i);
+                field.set(&mut next, part, field.drag(t, free, sockets));
                 if g.i.released || !g.i.down {
                     window.drag = None;
                 }
@@ -716,9 +717,12 @@ impl Editor {
             }
             _ => {}
         }
+        let sockets = Sockets::at(self.report.instances(), i);
+        let mut editing_length = false;
         for (row, &field) in Field::fields(part, config).iter().enumerate() {
             let bar = track(r, part, row);
             let live = window.sliding(field);
+            editing_length |= field.length() && (live || !window.dragging() && g.over(bar));
             field.draw(
                 g,
                 bar,
@@ -726,6 +730,7 @@ impl Editor {
                     part,
                     config,
                     amounts,
+                    target: sockets.target(field),
                     thrust: window.thrust[self.estimates.sea_level as usize],
                 },
                 live,
@@ -746,6 +751,23 @@ impl Editor {
             );
         }
         key(g, reset(r), "Reset", false);
+        if editing_length {
+            let free = g.i.keys[crate::platform::SHIFT] != 0;
+            let tip = if free {
+                "Shift held  /  Free slide"
+            } else {
+                "0.25 m  /  Shift for free slide"
+            };
+            g.txt(
+                x,
+                r.bottom() - 33.,
+                12.,
+                if free { MINT } else { STEEL },
+                BOLD,
+                tip,
+            );
+            return;
+        }
         if let Some(wing) = config.wing {
             let unit = if copies > 1 { "m^2 each" } else { "m^2" };
             g.txt(
@@ -795,6 +817,7 @@ struct FieldReadout {
     part: Part,
     config: Config,
     amounts: [f64; 3],
+    target: Option<i32>,
     thrust: f64,
 }
 
@@ -804,6 +827,7 @@ impl Field {
             part,
             config: c,
             amounts: [liquid, oxidizer, solid],
+            target,
             thrust,
         } = data;
         let value = self.value(c, part);
@@ -835,7 +859,21 @@ impl Field {
         let y = bar.y - 20.;
         let right = bar.right() + 39.;
         g.txt(bar.x - 38., y, 13., WHITE, BOLD, name);
-        if self.dimension() || matches!(self, Span | RootChord | TipChord) {
+        if self.length() {
+            if let Some(cm) = target {
+                if cm == value {
+                    g.right(right - 73., y, 12., MINT, BOLD, "Matched");
+                } else {
+                    g.right(
+                        right - 73.,
+                        y,
+                        12.,
+                        STEEL,
+                        NORMAL,
+                        format_args!("Fit {:.2} m", f64::from(cm) / 100.),
+                    );
+                }
+            }
             g.right(right, y, 13., color, MONO, format_args!("{amount:.2} m"));
         } else if matches!(self, Sweep) {
             let direction = if value < 0 { "Forward" } else { "Aft" };
@@ -868,15 +906,12 @@ impl Field {
             );
             g.right(right, y, 13., color, MONO, format_args!("{value}%"));
         }
-        let (lo, hi) = self.range();
-        let t = (value - lo) as f32 / (hi - lo) as f32;
-        slider(
-            g,
-            bar,
-            if self.dimension() { t.sqrt() } else { t },
-            color,
-            live,
-        );
+        slider(g, bar, self.position(value), color, live);
+        if let Some(cm) = target {
+            let x = bar.x + bar.w * self.position(cm);
+            g.line((x, bar.cy() - 13.), (x, bar.cy() - 8.), 2., AMBER);
+            g.line((x, bar.cy() + 8.), (x, bar.cy() + 13.), 2., AMBER);
+        }
     }
 }
 
@@ -1065,6 +1100,44 @@ mod tests {
             assert_eq!(e.undo.len(), 1);
             click(&mut e, close(moved));
             assert!(e.part_window.is_none());
+        }
+    }
+
+    #[test]
+    fn inline_fit_and_quarter_metres_release_with_shift_mid_drag() {
+        for hangar in [false, true] {
+            let mut craft = Craft::decode("KSP7 0 AaBa").unwrap();
+            craft.insert(Part::NineMerlin, 2).unwrap();
+            let mut e = Editor::with_design(craft.clone(), "Snap", hangar);
+            let panel = open(&mut e, 1);
+            let bar = track(panel, Tank, 4);
+            let drag = |e: &mut Editor, cm, pressed, shift, released: bool| {
+                let mut input = Input {
+                    mx: bar.x + bar.w * BottomDiameter.position(cm),
+                    my: bar.cy(),
+                    pressed,
+                    down: !released,
+                    released,
+                    ..test_input()
+                };
+                input.keys[crate::platform::SHIFT] = u8::from(shift);
+                let frame = draw(e, input);
+                let t = e.craft.config(1).unwrap().tank_shape(Tank).unwrap();
+                assert_eq!(t.top_cm, 125);
+                (t.bottom_cm, frame)
+            };
+            assert_eq!(drag(&mut e, 312, true, false, false).0, 300);
+            let (cm, frame) = drag(&mut e, 377, false, false, false);
+            assert_eq!(cm, 370);
+            assert_eq!(
+                frame.texts.iter().filter(|t| t.text == "Matched").count(),
+                2
+            );
+            assert_eq!(drag(&mut e, 377, false, true, false).0, 377);
+            assert_eq!(drag(&mut e, 377, false, false, true).0, 370);
+            assert_eq!(e.undo.len(), 1);
+            hit(&mut e, b'Z');
+            assert_eq!(e.craft, craft);
         }
     }
 
