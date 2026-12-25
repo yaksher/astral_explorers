@@ -1336,7 +1336,7 @@ impl Flight {
                 continue;
             }
             if target == Some(i) {
-                into.target = Some(into.debris.len());
+                into.target = Some(TargetSlot::Debris(into.debris.len()));
             }
             into.debris.push(ship.passive_image());
         }

@@ -234,7 +234,7 @@ impl Markers {
                         ship.sample(),
                         &ship.display_group().instances,
                         ship.grounded(),
-                        false,
+                        f.live_target().is_some_and(|t| std::ptr::eq(t, ship)),
                         Label::Solo(i + 1, names.get(i + 1)),
                     );
                 }
@@ -323,6 +323,39 @@ mod tests {
         chart.focus_body(Body::Earth);
         chart.camera.set_view(0., 0., 0.75);
         chart
+    }
+
+    #[test]
+    fn station_is_a_single_focusable_live_orbit_target() {
+        let mut f = Flight::try_new(&Craft::station_visitor()).unwrap();
+        f.rendezvous_test(
+            &Craft::solar_station(),
+            astral_explorers::flight::Approach::Station,
+        )
+        .unwrap();
+        let mut input = test_input();
+        let mut frame = Frame::default();
+        let mut chart = vale();
+        chart.draw(&mut Canvas::new(&mut frame, &input), &f, false);
+        let icons = &chart.vessels.visible;
+        assert_eq!(icons.len(), 1);
+        assert!(icons[0].target);
+        (input.mx, input.my) = icons[0].point;
+        input.pressed = true;
+        input.hits[DOUBLE_CLICK] = 1;
+        chart.draw(&mut Canvas::new(&mut frame, &input), &f, false);
+        assert!(chart.focus == Focus::Target);
+        for _ in 0..1300 {
+            f.step(1. / 60.);
+        }
+        assert!(f.docked());
+        chart.draw(&mut Canvas::new(&mut frame, &test_input()), &f, false);
+        assert!(chart.focus == Focus::Target);
+        assert_eq!(chart.vessels.visible.len(), 1);
+        assert_eq!(
+            chart.partner.data.samples[0],
+            f.live_target().unwrap().sample()
+        );
     }
 
     #[test]

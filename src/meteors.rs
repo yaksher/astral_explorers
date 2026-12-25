@@ -89,7 +89,7 @@ impl Flight {
         self.orbit_test();
         let (hull, center) = self.geometry(self.airframe.properties(&self.stages));
         let clearance = hull.radius(center).max(6.);
-        self.target = Some(self.debris.len());
+        self.target = Some(TargetSlot::Debris(self.debris.len()));
         for (kind, offset, relative, spin) in [
             (
                 2,
@@ -215,10 +215,10 @@ mod tests {
     fn long_meteor_step_resolves_the_first_contact_and_keeps_a_surviving_target() {
         let mut f = observer();
         f.meteor_watch();
-        f.target = Some(2);
+        f.target = Some(TargetSlot::Debris(2));
         f.step_to(10.7);
         assert_eq!(f.terrain().revision(), 1);
-        assert_eq!(f.target, Some(1));
+        assert_eq!(f.target, Some(TargetSlot::Debris(1)));
         assert_eq!(f.debris.len(), 2);
         let strike = f
             .events()

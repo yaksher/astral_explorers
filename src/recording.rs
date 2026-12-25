@@ -1,5 +1,5 @@
 //! Live flight sessions save their suspended state directly. Debugging and
-//! tests may opt into KMR v10 recording to reproduce a flight from launch
+//! tests may opt into KMR v11 recording to reproduce a flight from launch
 //! and the exact commands consumed by the 60 Hz writer.
 //!
 //! This is an input recording. A replay never applies recorded impacts
@@ -20,13 +20,13 @@ pub use world::{Edit, Vessel, cull_indices};
 #[cfg(test)]
 mod tests;
 
-const TAG: &[u8; 4] = b"KMR\x0a";
+const TAG: &[u8; 4] = b"KMR\x0b";
 const UNITS: &[u8; 12] = b"m |kg|s |rad";
 const RATE: u32 = 60;
 // Increment both for shared physics or control changes.
 /// Also namespaces desktop save families so incompatible checkpoints stay intact.
-pub const STOCK_MODEL: u32 = 271;
-const IMPORTED_MODEL: u32 = 272;
+pub const STOCK_MODEL: u32 = 273;
+const IMPORTED_MODEL: u32 = 274;
 const MAX_TICKS: u32 = RATE * 60 * 60 * 24;
 const MAX_DESIGN: usize = Craft::MAX_SAVE_BYTES;
 pub const MAX_BYTES: usize = 64 * 1024 * 1024;
@@ -122,6 +122,17 @@ pub struct Session {
     practice_craft: Option<Craft>,
 }
 
+fn initial_roster(f: &Flight) -> Vec<Vessel> {
+    let mut roster = vec![Vessel::default()];
+    if f.live_target().is_some() {
+        roster.push(Vessel {
+            name: "Station".into(),
+            ..Vessel::default()
+        });
+    }
+    roster
+}
+
 impl Session {
     pub fn new(craft: Craft, start: Start) -> std::result::Result<Self, &'static str> {
         let run = start.run(&craft)?;
@@ -157,10 +168,10 @@ impl Session {
     /// Profiling may start from a prepared state without a launch log.
     pub fn unrecorded(run: Run) -> Self {
         Self {
+            vessels: initial_roster(&run.sim),
             run,
             warp_budget: WarpBudget::default(),
             log: Err(Error::Unrecorded),
-            vessels: vec![Vessel::default()],
             practice_craft: None,
         }
     }
@@ -327,6 +338,7 @@ impl Recording {
             Start::Rendezvous(_, Approach::Closing) => 4,
             Start::Rendezvous(_, Approach::Impact) => 5,
             Start::Rendezvous(_, Approach::Dock) => 8,
+            Start::Rendezvous(_, Approach::Station) => 11,
         };
         if let Start::Rendezvous(target, _) = &self.start {
             write(target)?;
@@ -378,6 +390,10 @@ impl Recording {
             2 if other.is_empty() => Start::Splash,
             9 if other.is_empty() => Start::Meteors,
             10 if other.is_empty() => Start::Asteroids,
+            11 => Start::Rendezvous(
+                Craft::decode(other).map_err(|_| Error::Design)?,
+                Approach::Station,
+            ),
             8 => Start::Rendezvous(
                 Craft::decode(other).map_err(|_| Error::Design)?,
                 Approach::Dock,
@@ -420,10 +436,11 @@ impl Recording {
     }
 
     pub fn playback(&self) -> Result<Playback<'_>> {
+        let run = self.start.run(&self.craft).map_err(|_| Error::Design)?;
         let mut player = Playback {
-            run: self.start.run(&self.craft).map_err(|_| Error::Design)?,
+            vessels: initial_roster(&run.sim),
+            run,
             remaining: Reader(&self.edges),
-            vessels: vec![Vessel::default()],
             tape: self,
             next: None,
             tick: 0,

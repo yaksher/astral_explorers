@@ -10,6 +10,15 @@ pub enum Approach {
     Closing,
     Impact,
     Dock,
+    Station,
+}
+
+/// Practice locks the roster. The powered target owns the second ship
+/// slot, whereas a passive target follows its remapped fragment index.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub(super) enum TargetSlot {
+    Debris(usize),
+    Station,
 }
 
 /// Relative motion of the two mass centres, sampled at the same
@@ -54,22 +63,57 @@ impl Flight {
                 )
     }
 
-    pub(crate) fn target_sample(&self) -> Option<Sample> {
+    pub fn target_sample(&self) -> Option<Sample> {
         self.tracked_ship
+            .or_else(|| self.live_target().map(Flight::sample))
             .or_else(|| self.target().map(Debris::sample))
     }
 
     /// The target slot is stable. After a fracture it follows the
     /// component containing the first surviving physical member.
     pub fn target(&self) -> Option<&Debris> {
-        self.target.map(|slot| &self.debris[slot])
+        match self.target? {
+            TargetSlot::Debris(slot) => self.debris.get(slot),
+            TargetSlot::Station => None,
+        }
     }
 
-    /// Start the usual 180 km orbit test opposite an unlit vehicle.
-    /// Resolve both designs before firing the pilot's first stage.
+    /// Only the Station exercise installs a live second controller.
+    pub fn live_target(&self) -> Option<&Flight> {
+        match self.target? {
+            TargetSlot::Station => self.companions.first(),
+            TargetSlot::Debris(_) => None,
+        }
+    }
+
+    pub fn target_radius(&self) -> Option<f64> {
+        if let Some(t) = self.live_target() {
+            let v = t.collider(0);
+            Some(v.hull.radius(v.props.center))
+        } else {
+            self.target().map(Debris::radius)
+        }
+    }
+
+    /// Start in the 180 km Earth orbit. Only Station brings the other
+    /// craft online, including its initial staging and power system.
     pub fn rendezvous_test(&mut self, design: &Craft, mode: Approach) -> Result<(), &'static str> {
         if self.status != Status::Pad {
             return Err("Start rendezvous from the assembly bay");
+        }
+        if mode == Approach::Station {
+            // Build on a scratch fleet. An incompatible first stage or
+            // unpowered port must leave the original assembly on its pad.
+            let mut pair = self.clone();
+            pair.orbit_test();
+            if pair.add_ship(design, Site::Orbit)? != 1 || !pair.debris.is_empty() {
+                return Err("Station practice needs two intact first stages");
+            }
+            pair.start_docking_run()?;
+            pair.target = Some(TargetSlot::Station);
+            pair.reference = Reference::Target;
+            *self = pair;
+            return Ok(());
         }
         let other = Flight::try_new(design)?;
         let mut target = Debris::unfired(
@@ -91,6 +135,7 @@ impl Flight {
         let r = ORBIT_TEST_RADIUS;
         let speed = (EARTH_MU / r).sqrt();
         match mode {
+            Approach::Station => unreachable!(),
             Approach::Formation => {
                 // Place the target ahead by a chord of the requested
                 // length. The angular separation on this ring is fixed.
@@ -108,7 +153,7 @@ impl Flight {
                 target.vel = Vec3::X * (speed - closing);
             }
         }
-        self.target = Some(self.debris.len());
+        self.target = Some(TargetSlot::Debris(self.debris.len()));
         self.debris.push(target);
         self.reference = Reference::Target;
         if mode == Approach::Dock {

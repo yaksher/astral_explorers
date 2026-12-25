@@ -168,12 +168,15 @@ impl Flight {
     /// Face separation, closing rate and lateral offset in SI units for the
     /// closest pair on the two independently assembled practice vehicles.
     pub fn port_alignment(&self) -> Option<(f64, f64, f64)> {
-        let target = self.target()?;
         if !self.docking.armed && !self.docked() {
             return None;
         }
         let a = self.collider(0);
-        let b = target.collider();
+        let b = if let Some(target) = self.live_target() {
+            target.collider(0)
+        } else {
+            self.target()?.collider()
+        };
         let mut best = None;
         for i in 0..a.hull.damage.len() {
             let Some(left) = End::from_view(&a, i) else {
@@ -240,9 +243,48 @@ impl Flight {
         {
             return false;
         }
+        // The practice laboratory has no second pilot. Each re-approach
+        // still needs a fresh consent check on its own powered controller.
+        if intent == DockState::Armed
+            && self.target == Some(TargetSlot::Station)
+            && !self.companions[0].dock_command(intent)
+        {
+            return false;
+        }
         self.docking.load_ratio = 0.;
         self.docking.armed = intent == DockState::Armed;
         true
+    }
+
+    /// Align the actual port origins. Bounding spheres for a station's
+    /// solar wings would put the nose far beyond the intended approach.
+    pub(super) fn start_docking_run(&mut self) -> Result<(), &'static str> {
+        if self.ships().any(|s| {
+            let bus = s.electricity();
+            bus.seats == 0 && bus.probes == 0
+        }) {
+            return Err("Station practice needs a command module or probe on both vehicles");
+        }
+        let b = &mut self.companions[0];
+        b.attitude.basis = Basis {
+            nose: Vec3::X * -1.,
+            right: Vec3::Y,
+        };
+        b.coast = None;
+        if !b.dock_command(DockState::Armed) || !self.dock_command(DockState::Armed) {
+            return Err("Station practice needs a powered port on each vehicle");
+        }
+        let end = |id| {
+            let view = self.collider(id);
+            (0..view.hull.damage.len())
+                .find_map(|slot| End::from_view(&view, slot))
+                .ok_or("Station practice needs two exposed rings")
+        };
+        let (a, b) = (end(0)?, end(1)?);
+        let station = &mut self.companions[0];
+        station.pos = a.pos + (a.face() - b.face()) + a.normal() * 1.5;
+        station.vel = a.vel - a.normal() * 0.075;
+        Ok(())
     }
 
     #[cfg(test)]
@@ -291,7 +333,9 @@ impl Flight {
                     if passenger.docking.passenger != Some(id) {
                         return false;
                     }
-                } else if id != 0 || self.target != Some(j.peer - 1 - self.companions.len()) {
+                } else if id != 0
+                    || self.target != Some(TargetSlot::Debris(j.peer - 1 - self.companions.len()))
+                {
                     return false;
                 }
                 for (i, b) in [id, j.peer].into_iter().enumerate() {
@@ -360,7 +404,9 @@ impl Flight {
             if !partner.ready() {
                 return false;
             }
-        } else if first != 0 || self.target != Some(second - self.companions.len() - 1) {
+        } else if first != 0
+            || self.target != Some(TargetSlot::Debris(second - self.companions.len() - 1))
+        {
             // The unfired practice target is receptive. A released stage
             // or a broken-off ring has no standing consent.
             return false;
@@ -581,6 +627,73 @@ mod tests {
     fn face_gap(ship: &Flight) -> f64 {
         let [a, b] = [0, 1].map(|id| End::from_view(&ship.collider(id), 0).unwrap());
         ((b.pos - a.pos) + b.face() - a.face()).len()
+    }
+
+    fn station_approach() -> Flight {
+        let mut f = Flight::try_new(&Craft::station_visitor()).unwrap();
+        f.rendezvous_test(&Craft::solar_station(), Approach::Station)
+            .unwrap();
+        f
+    }
+
+    #[test]
+    fn station_release_then_return_under_power() {
+        let mut f = station_approach();
+        fly(&mut f, 21.);
+        assert!(f.docked());
+        assert!(f.dock_command(DockState::Release));
+        fly(&mut f, 4.);
+        assert!(f.dock_command(DockState::Armed));
+        let here = f.port_alignment().unwrap();
+        assert!((here.0 - 0.8).abs() < 0.01 && here.1 < -0.19);
+        f.set_throttle(0.1);
+        fly(&mut f, 1.);
+        f.set_throttle(0.);
+        let v = f.port_alignment().unwrap();
+        assert!((0.05..0.2).contains(&v.1), "{v:?}");
+        fly(&mut f, 12.);
+        assert!(
+            f.docked(),
+            "{:?} {:?}",
+            f.port_alignment(),
+            f.last_collision
+        );
+        for s in f.ships() {
+            assert_eq!(s.dock_telemetry().unwrap().captures, 2);
+            assert_eq!(s.parts_lost, 0);
+        }
+    }
+
+    #[test]
+    fn station_approach_rejects_an_uncontrolled_ring_and_an_incompatible_launch() {
+        let mut f = Flight::try_new(&Craft::station_visitor()).unwrap();
+        let initial = f.sample();
+        assert!(
+            f.rendezvous_test(&Craft::rcs_target(), Approach::Station)
+                .is_err()
+        );
+        assert_eq!(initial, f.sample());
+        assert_eq!(f.ships().count(), 1);
+        assert_eq!(f.status, Status::Pad);
+
+        let mut f = station_approach();
+        // Put the whole encounter in Earth's shadow while keeping its
+        // relative velocity and docking attitudes unchanged.
+        let shift = f.pos * 2.;
+        let drift = f.vel * 2.;
+        f.pos = f.pos - shift;
+        f.vel = f.vel - drift;
+        f.coast = None;
+        let station = &mut f.companions[0];
+        station.pos = station.pos - shift;
+        station.vel = station.vel - drift;
+        station.bus.drain_test();
+        assert!(!station.has_control());
+        assert!(f.has_control());
+        assert!(f.dock_command(DockState::Closed));
+        assert!(!f.dock_command(DockState::Armed));
+        fly(&mut f, 21.);
+        assert!(!f.docked() && f.last_collision.is_some());
     }
 
     #[test]

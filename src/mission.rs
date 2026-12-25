@@ -191,7 +191,7 @@ impl Mission {
             worker: None,
             network: None,
             files: files::Files::new(format!(
-                "Flight/v36/model{}",
+                "Flight/v37/model{}",
                 astral_explorers::recording::STOCK_MODEL
             )),
             origin: None,
@@ -729,7 +729,7 @@ impl Mission {
                 let captured = inspect && self.hud.parts.captures(g);
                 let blocked = self.over_flight_controls(g)
                     || g.over(rect(g.w * 0.5 - 170., 0., 340., 110.))
-                    || self.run.sim.target().is_some()
+                    || self.run.sim.target_sample().is_some()
                         && g.over(rect(g.w * 0.5 - 170., 80., 340., 90.))
                     || self.run.sim.status == Status::Flying && g.over(rect(0., 100., 257., 190.));
                 if captured {

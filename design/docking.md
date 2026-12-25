@@ -2,9 +2,15 @@
 
 The coupling tab offers three compatible ports. The 1.60 m NDS trainer, 1.75 m Dragon fitting and 2.3876 m IDA-2 adapter share a 1.42 m seal circle and the same contact surface. Their housings taper out to different stack diameters. The [hardware survey](../research/hardware/catalogue/fittings.toml) records which dimensions, masses and operating limits come from measured hardware. The segmented guide ring and the generous approach tolerances below are gameplay approximations. The exposed face sits on top of the stack. The craft check prevents hiding another stack part above it.
 
+## Practice targets
+
+**4 Dock** leaves the target as an unlit assembly. **5 Station** puts two fully simulated ships in a 180 km orbit, with their face centres 1.5 m apart and approaching at 0.075 m/s. Each first stage must stay intact and expose a usable port and an active command module or probe. The visitor and laboratory run separate electrical systems. Losing control on either side before capture prevents latching. In this solo exercise the laboratory answers a new arm request after separation if it still has control. In a shared flight each pilot decides independently.
+
+The map and steering use the live state of the laboratory. A saved session preserves it as the second roster entry. Practice locks fleet changes and EVA, and a pad retry brings back the visitor alone.
+
 ## Contact
 
-Arm both ends. Only the inert target in the practice scene grants standing consent. A pilot must be in control, flying and aboard. A clean first contact between the same two port instances can latch when the following conditions hold.
+Arm both ends. Only the passive target grants standing consent. A pilot must be in control, flying and aboard. A clean first contact between the same two port instances can latch when the following conditions hold.
 
 | Quantity at contact | Game envelope |
 |---|---|

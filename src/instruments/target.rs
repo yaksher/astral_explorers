@@ -16,7 +16,11 @@ pub(super) fn draw(g: &mut Canvas, f: &flight::Flight) {
     } else {
         85.
     };
-    panel(g, rect(x, y, 338., 54.));
+    let station = f.live_target();
+    panel(
+        g,
+        rect(x, y, 338., if station.is_some() { 80. } else { 54. }),
+    );
     well(g, rect(x + 6., y + 5., 326., 44.));
     let faces = f.port_alignment();
     let (range, closing, cross) = faces.unwrap_or((motion.range, motion.closing, motion.drift));
@@ -68,7 +72,13 @@ pub(super) fn draw(g: &mut Canvas, f: &flight::Flight) {
         } else {
             (value, "")
         };
-        let decimals = if v < 100. { 2 } else { 1 };
+        let decimals = if faces.is_some() && i == 1 && (0.0005..0.1).contains(&value) {
+            3
+        } else if v < 100. {
+            2
+        } else {
+            1
+        };
         g.center(
             cx,
             y + 24.,
@@ -76,6 +86,83 @@ pub(super) fn draw(g: &mut Canvas, f: &flight::Flight) {
             ink,
             MONO,
             format_args!("{v:.decimals$} {prefix}{unit}"),
+        );
+    }
+    if let Some(t) = station {
+        let e = t.electricity();
+        let status = if t.docked() {
+            "STATION MATED"
+        } else if !e.control || t.status == Status::Crashed {
+            "STATION NO CONTROL"
+        } else if t.dock_telemetry().is_some_and(|d| d.armed) {
+            "STATION ARMED"
+        } else {
+            "STATION CLOSED"
+        };
+        well(g, rect(x + 6., y + 54., 326., 21.));
+        g.txt(x + 13., y + 58., 11., VIOLET, MONO, status);
+        let charge = if e.capacity > 0. {
+            format!("BAT {:.0}%", 100. * e.charge / e.capacity)
+        } else {
+            "BAT --".into()
+        };
+        g.center(x + 172., y + 58., 11., SILVER, MONO, charge);
+        let net = e.generation - e.demand;
+        g.right(
+            x + 325.,
+            y + 58.,
+            11.,
+            if net < 0. { AMBER } else { MINT },
+            MONO,
+            format_args!("NET {net:+.3} kW"),
+        );
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn station_strip_and_slow_port_speed_fit_at_both_scales() {
+    use crate::{
+        platform::{Frame, test_input},
+        ui_scale::UiScale,
+    };
+    use astral_explorers::{craft::Craft, flight::Approach};
+
+    let mut station = flight::Flight::try_new(&Craft::station_visitor()).unwrap();
+    station
+        .rendezvous_test(&Craft::solar_station(), Approach::Station)
+        .unwrap();
+    let mut ordinary = flight::Flight::try_new(&Craft::docking_trainer()).unwrap();
+    ordinary
+        .rendezvous_test(&Craft::docking_trainer(), Approach::Dock)
+        .unwrap();
+
+    for scale in [UiScale::MIN, UiScale::MAX] {
+        let input = test_input();
+        let mut frame = Frame::default();
+        let mut g = Canvas::scaled(&mut frame, &input, scale);
+        draw(&mut g, &station);
+        g.f.active_labels = g.text_count;
+        let labels = &frame.texts[..frame.active_labels];
+        let find = |text: &str| labels.iter().find(|t| t.text == text).unwrap();
+        let status = find("STATION ARMED");
+        let battery = labels.iter().find(|t| t.text.starts_with("BAT ")).unwrap();
+        let power = labels.iter().find(|t| t.text.starts_with("NET ")).unwrap();
+        assert!(power.text.ends_with(" kW"));
+        let right =
+            |t: &crate::platform::Text| t.x + crate::platform::measure(&t.text, t.size, t.font);
+        assert!(right(status) < battery.x);
+        assert!(right(battery) < power.x);
+        assert!(find("0.075 m/s").y < status.y);
+
+        let mut frame = Frame::default();
+        let mut g = Canvas::scaled(&mut frame, &input, scale);
+        draw(&mut g, &ordinary);
+        g.f.active_labels = g.text_count;
+        assert!(
+            !frame.texts[..frame.active_labels]
+                .iter()
+                .any(|t| t.text.starts_with("STATION ") || t.text.starts_with("BAT "))
         );
     }
 }

@@ -12,12 +12,12 @@ Loading restores the fleet and any walk or spacewalk in progress.
 or rendezvous, **Revert to Launch** puts the original design on the pad.
 **Revert to VAB** leaves the current bay design and the previously
 parked world intact.
-The manual slot lives in `Flight/v36/model271` under the game’s data
+The manual slot lives in `Flight/v37/model273` under the game’s data
 directory, which on macOS is `~/Library/Application Support/Astral Explorers`.
 
 ## Solo world
 
-**Return to Space Center** saves the suspended fleet in `World/v22/model271`.
+**Return to Space Center** saves the suspended fleet in `World/v23/model273`.
 The game restores this world on startup. A new launch or pilot change
 runs on a copy. Returning to the center commits the copy, including changes
 to other ships. Confirming a deletion or cull in the tracking station
@@ -27,8 +27,8 @@ publishes before replacing the live world. Failure leaves the previous
 world and any active flight intact.
 
 **Reset World** writes an empty generation. The manual save, design files,
-ground exports and rover runs stay independent. Both World v22 and Flight
-v36 use new directories. Earlier saves remain in place and this build
+ground exports and rover runs stay independent. Both World v23 and Flight
+v37 use new directories. Earlier saves remain in place and this build
 does not load them.
 
 ## Fast startup and recovery
@@ -43,7 +43,7 @@ payload with a valid checksum reports an error.
 
 Restoring a snapshot advances no physics and runs no commands. Normal solo
 play uses `Session::new` and keeps no command history. Debugging and tests
-can opt into [KMR v10 recording](FORMAT.md) with `Session::recorded`.
+can opt into [KMR v11 recording](FORMAT.md) with `Session::recorded`.
 Saving a recorded session omits the log. Loading always leaves recording off.
 
 ## What a save contains
@@ -55,7 +55,7 @@ storage thread handles file I/O, validates the snapshot and starts the
 replacement flight writer on load. The main thread installs the new
 mission at a frame boundary.
 
-A [KSS v21 snapshot](../../src/recording/snapshot.rs) captures the fleet,
+A [KSS v22 snapshot](../../src/recording/snapshot.rs) captures the fleet,
 debris, terrain edits, mission clock, warp setting, pilot and vessel roster.
 It preserves solver state, damage, stores, sleeping pilot programs and any
 EVA in progress. Each custom engine retains its nozzle settings, mass,
@@ -78,20 +78,20 @@ KMS v1 starts with the four bytes `KMS\x01` and a little-endian u64
 generation. The payload follows. A little-endian u32 CRC-32 over all
 preceding bytes ends the file.
 
-- [World v22 (KMW)](../../src/world.rs) contains `KMW\x16` followed directly by
+- [World v23 (KMW)](../../src/world.rs) contains `KMW\x17` followed directly by
   a KSS snapshot. A reset contains only the four-byte tag. Deleting the
   last craft retains the simulation, including terrain, time and debris.
-- [Manual flight (KFS v36)](../../src/flight_save.rs) contains `KFS\x24` followed
+- [Manual flight (KFS v37)](../../src/flight_save.rs) contains `KFS\x25` followed
   by two blobs in order, the KSS snapshot and the display. Each blob starts
   with its own little-endian u32 byte count.
 
-### KSS v21
+### KSS v22
 
 The entire snapshot is limited to 256 MiB. Its fields appear in this order.
 
 | Field | Encoding |
 |---|---|
-| Magic and version | Four bytes `KSS\x15` |
+| Magic and version | Four bytes `KSS\x16` |
 | Simulation model | Little-endian u32, stock or imported [model ID](FORMAT.md#layout) |
 | Catalogue stamp | Little-endian u32, stock manifest CRC-32 combined by XOR with the local manifest CRC-32 if imported parts are in use |
 | Practice design | Little-endian u32 byte count followed by UTF-8 craft text up to 512 KiB. Sea drop and rendezvous retain the launch design for retries. Other flights use zero bytes. |
@@ -133,7 +133,7 @@ the same restore function the game uses at startup and prints the first
 restore, 15 more samples and their median. The timings exclude fleet
 creation, saving, renderer startup and drawing. To profile an existing
 nonempty world, set
-`ASTRAL_WORLD_COPY` to a directory containing its World v22 slot files.
+`ASTRAL_WORLD_COPY` to a directory containing its World v23 slot files.
 
 ## Live flight timing
 
@@ -192,7 +192,7 @@ python3 benchmarks/mission/checkpoint_images.py target/release/astral-explorers 
 ```
 
 Set `ASTRAL_EXPLORERS_PANEL=1` on the reference Mac to repeat at the
-full panel size. The runner verifies the KMR v10 CRC, rate and tick bound
+full panel size. The runner verifies the KMR v11 CRC, rate and tick bound
 before doing any capture, and selects the final two lunar ticks relative
 to the current recording endpoint. The saved-flight process and recording
 process must both produce the same complete KFR and PNG bytes. The older

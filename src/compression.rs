@@ -733,7 +733,7 @@ impl Workspace {
             || dt > CONTROL_DT + 1e-9
             || world
                 .target
-                .is_some_and(|i| i != 0 || pieces != [None, Some(0)])
+                .is_some_and(|i| i != TargetSlot::Debris(0) || pieces != [None, Some(0)])
             || world.rupture_count() > 0
             || !world.supports.is_empty()
             || world.eva().is_some()

@@ -178,7 +178,7 @@ impl MapCamera {
         let mut distance = self.motion.as_ref().map_or(START_DISTANCE, |m| m.distance);
         if focus == Focus::Craft || focus == Focus::Target {
             let sample = if focus == Focus::Target {
-                f.target().unwrap().sample()
+                f.target_sample().unwrap()
             } else {
                 f.sample()
             };
@@ -315,7 +315,7 @@ impl MapCamera {
                 let (base, minimum) = Self::object_range(focus);
                 let center = match focus {
                     Focus::Craft => frame.position(f.sample()),
-                    Focus::Target => frame.position(f.target().unwrap().sample()),
+                    Focus::Target => frame.position(f.target_sample().unwrap()),
                     Focus::Node(_) => frame.position(frame.node.unwrap()),
                     Focus::Body(b) => frame.center(b),
                     _ => unreachable!(),

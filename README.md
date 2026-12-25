@@ -256,6 +256,23 @@ For offscreen captures use `cargo run -- --capture target/pair.png bay --rendezv
 
 Open **Jets → K · Rendezvous**, press **4 · Dock**, then **Enter**. The default pair fits NDS ports to the Mercury capsules on tapered collars. Each design without a port is replaced by the fitted trainer. Both ports start armed and the practice target gives standing consent. Leave the controls neutral and coast toward the ring at 0.3 m/s. The port card offers **H** to close or arm your port. A clean capture changes it to **DOCKED / PILOT**.
 
+For a live powered target, choose **5 · Station** and press **Enter**. The
+Mercury visitor starts 1.5 m from the solar station’s port, closing at
+0.075 m/s. Coast for about 20 seconds. The target card shows station port
+state, battery charge and net power. The station is a game assembly of
+surveyed hardware with its own electrical bus.
+
+Press **H** to release after capture. The port gives the ships about
+0.2 m/s of separating speed. Press **H** again to request re-arming both
+ports. Try a short thrust pulse to turn the visitor back toward the station.
+The simulation check used 10% throttle for one second, four seconds after
+release. Manual throttle timing can vary, so watch the closing speed and
+alignment as you approach.
+
+With **Station** selected, compatible **Copy pilot here** and **Swap designs**
+keep the live exercise. **Load Jets**, **Reset target**, or an incompatible
+assembly edit returns to **Slow** while preserving the designs.
+
 In a two-pilot flight, each pilot arms their port with **H** before contact. Keep the faces aligned and approach below 0.5 m/s with little sideways drift. The controlling view reads **DOCKED / PILOT**; the other reads **DOCKED / PASSIVE**. Only the controlling pilot flies the joined pair. Watch **LOAD** during a burn. The port warns at 80% and disconnects above 100%. Either pilot can press **H** or click **UNDOCK** to release, then fly independently. A missed or fast contact can damage the ships. See the [docking limits](design/docking.md) for the full envelope.
 
 ## Run the flight computer

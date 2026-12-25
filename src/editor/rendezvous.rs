@@ -5,18 +5,19 @@ use crate::draw::handle::Perspective;
 use astral_explorers::flight::{Approach, Flight, Vec3};
 
 const VIOLET: Color = 0xe2a4ffff;
-const MODES: [Approach; 4] = [
-    Approach::Formation,
-    Approach::Closing,
-    Approach::Impact,
-    Approach::Dock,
+const MODES: [(Approach, &str); 5] = [
+    (Approach::Formation, "1  Orbit"),
+    (Approach::Closing, "2  Slow"),
+    (Approach::Impact, "3  Fast"),
+    (Approach::Dock, "4  Dock"),
+    (Approach::Station, "5  Station"),
 ];
 
 pub(super) fn button() -> Rect {
     rect(LEFT + 156., 11., 115., 40.)
 }
 
-fn station() -> Craft {
+fn default_target() -> Craft {
     Craft::rcs_target()
 }
 
@@ -29,7 +30,7 @@ pub(super) struct Setup {
 impl Default for Setup {
     fn default() -> Self {
         Self {
-            target: station(),
+            target: default_target(),
             target_title: Title::new("Target"),
             mode: Approach::default(),
             preview: None,
@@ -71,6 +72,14 @@ impl Editor {
                 self.replace(Craft::docking_trainer());
                 self.title = Title::new("Mercury NDS");
             }
+        } else if mode == Approach::Station {
+            let visitor = Craft::station_visitor();
+            if self.craft != visitor {
+                self.replace(visitor);
+                self.title = Title::new("Mercury visitor");
+            }
+            self.rendezvous.target = Craft::solar_station();
+            self.rendezvous.target_title = Title::new("Solar station");
         }
     }
     pub(crate) fn rendezvous_start(&self) -> (Craft, Approach) {
@@ -82,7 +91,16 @@ impl Editor {
     }
     pub(crate) fn open_rendezvous(&mut self) -> Result<(), &'static str> {
         let mut world = Flight::try_new(&self.craft)?;
-        self.place_target(&mut world)?;
+        if let Err(why) = self.place_target(&mut world) {
+            if self.rendezvous.mode != Approach::Station {
+                return Err(why);
+            }
+            // An assembly edit can invalidate the live station start.
+            // Keep both designs and retry with the ordinary slow approach.
+            self.rendezvous.mode = Approach::Closing;
+            world = Flight::try_new(&self.craft)?;
+            self.place_target(&mut world)?;
+        }
         self.rendezvous.preview = Some(Box::new(Preview {
             world,
             camera: spatial::FlightCamera::default(),
@@ -130,12 +148,12 @@ impl Editor {
                 self.title = title;
             }
             Edit::Reset => {
-                setup.target = station();
+                setup.target = default_target();
                 setup.target_title = Title::new("Target");
             }
             Edit::Jets => self.load_jets(),
             Edit::Choose(mode) => {
-                if setup.mode == mode && mode != Approach::Dock {
+                if setup.mode == mode && !matches!(mode, Approach::Dock | Approach::Station) {
                     return None;
                 }
                 self.set_approach(mode);
@@ -202,8 +220,13 @@ impl Preview {
         names: [&str; 2],
     ) -> Option<Edit> {
         let f = &self.world;
-        let t = f.target().unwrap();
-        let delta = t.pos - f.pos;
+        let (position, parts, mass) = if let Some(t) = f.live_target() {
+            (t.pos, t.display_group().instances.len(), t.mass())
+        } else {
+            let t = f.target().expect("passive rendezvous target");
+            (t.pos, t.instances().len(), t.mass())
+        };
+        let delta = position - f.pos;
         let console = rect(g.w * 0.5 - 543., g.h - FOOT - 210., 1086., 184.);
         let area = rect(80., TOP + 16., g.w - 160., console.y - TOP - 28.);
         let full = rect(0., 0., g.w, g.h);
@@ -225,13 +248,20 @@ impl Preview {
         let close = key(g, rect(14., 11., 140., 40.), "Esc    Assembly", false);
         g.txt(179., 18., 21., WHITE, BOLD, "RENDEZVOUS");
         g.center(g.w * 0.5, 21., 16., STEEL, MONO, "EARTH    /    180 km");
+        let (distance_label, distance) = if mode == Approach::Station
+            && let Some((gap, ..)) = f.port_alignment()
+        {
+            ("GAP", gap)
+        } else {
+            ("RANGE", delta.len())
+        };
         g.right(
             g.w - 24.,
             18.,
             20.,
             WHITE,
             MONO,
-            format_args!("RANGE   {:.1} m", delta.len()),
+            format_args!("{distance_label}   {distance:.1} m"),
         );
 
         panel(g, console);
@@ -276,22 +306,18 @@ impl Preview {
         }
 
         let c = x + 324.;
-        readout(
-            g,
-            c,
-            y,
-            ["TARGET", names[1]],
-            VIOLET,
-            t.instances().len(),
-            t.mass(),
-        );
+        readout(g, c, y, ["TARGET", names[1]], VIOLET, parts, mass);
         g.txt(
             c,
             y + 71.,
             14.,
             STEEL,
             NORMAL,
-            "Unlit    /    All stages attached",
+            if mode == Approach::Station {
+                "Powered    /    Live target"
+            } else {
+                "Unlit    /    All stages attached"
+            },
         );
         if key(g, rect(c, y + 111., 137., 38.), "Copy pilot here", false) {
             action = Some(Edit::Copy);
@@ -307,18 +333,15 @@ impl Preview {
 
         let r = x + 652.;
         g.txt(r, y + 1., 16., WHITE, BOLD, "INITIAL APPROACH");
-        for (i, label) in ["1  Orbit", "2  Slow", "3  Fast", "4  Dock"]
-            .iter()
-            .enumerate()
-        {
+        for (i, (approach, label)) in MODES.into_iter().enumerate() {
             if key(
                 g,
-                rect(r + i as f32 * 98., y + 34., 93., 36.),
+                rect(r + i as f32 * 78., y + 34., 75., 36.),
                 label,
-                mode == MODES[i],
+                mode == approach,
             ) || g.hit(b'1' + i as u8)
             {
-                action = Some(Edit::Choose(MODES[i]));
+                action = Some(Edit::Choose(approach));
             }
         }
         let caption = match mode {
@@ -326,6 +349,7 @@ impl Preview {
             Approach::Closing => "1 m/s   /   Use RCS to brake or move sideways",
             Approach::Dock => "0.3 m/s   /   Ports armed   /   H to release",
             Approach::Impact => "Head-on pass at 25 m/s",
+            Approach::Station => "1.5 m gap   /   0.075 m/s   /   H to release",
         };
         g.txt(r, y + 79., 14., STEEL, NORMAL, caption);
         let fly = rect(r, y + 111., 387., 38.);
@@ -517,6 +541,119 @@ fn rendezvous_names_follow_copy_swap_reset_and_fit_the_console() {
     assert!(!e.rendezvous.open());
     assert_eq!(e.craft, original);
     assert_eq!(e.title.text, long);
+}
+
+#[test]
+fn station_preset_launches_live_and_survives_mode_and_design_changes() {
+    use crate::{
+        Game, Screen,
+        platform::{Frame, Input, measure, test_input},
+        ui_scale::UiScale,
+    };
+    let mut game = Game {
+        ui_scale: UiScale::MAX,
+        ..Default::default()
+    };
+    let render = |g: &mut Game, input: Input| {
+        let mut frame = Frame::default();
+        g.render(&input, &mut frame);
+        frame
+    };
+    let press = |g: &mut Game, key: u8| {
+        let mut input = test_input();
+        input.hits[key as usize] = 1;
+        render(g, input)
+    };
+    let click = |g: &mut Game, label: &str| {
+        let frame = render(g, test_input());
+        let text = frame.texts[..frame.active_labels]
+            .iter()
+            .find(|t| t.text == label)
+            .unwrap();
+        render(
+            g,
+            Input {
+                mx: text.x + 2.,
+                my: text.y + 2.,
+                pressed: true,
+                ..test_input()
+            },
+        );
+    };
+    let stock_pilot = game.editor.craft.clone();
+    press(&mut game, b'K');
+    press(&mut game, b'5');
+    assert_eq!(game.editor.craft, Craft::station_visitor());
+    assert_eq!(game.editor.rendezvous.target, Craft::solar_station());
+    assert_eq!(game.editor.rendezvous.mode, Approach::Station);
+    let frame = render(&mut game, test_input());
+    let labels = &frame.texts[..frame.active_labels];
+    for name in [
+        "Powered    /    Live target",
+        "GAP   1.5 m",
+        "1.5 m gap   /   0.075 m/s   /   H to release",
+    ] {
+        assert!(labels.iter().any(|t| t.text == name), "{name}");
+    }
+    let buttons = MODES.map(|(_, label)| labels.iter().find(|t| t.text == label).unwrap());
+    for pair in buttons.windows(2) {
+        assert!(pair[0].x + measure(&pair[0].text, pair[0].size, pair[0].font) < pair[1].x);
+    }
+
+    press(&mut game, 27);
+    press(&mut game, b'Z');
+    assert_eq!(game.editor.craft, stock_pilot);
+    press(&mut game, b'K');
+    assert!(game.editor.rendezvous.open());
+    assert_eq!(game.editor.rendezvous.mode, Approach::Closing);
+    for (i, (mode, _)) in MODES[..4].iter().enumerate() {
+        press(&mut game, b'1' + i as u8);
+        let setup = &game.editor.rendezvous;
+        assert_eq!(setup.mode, *mode);
+        assert!(
+            setup
+                .preview
+                .as_ref()
+                .unwrap()
+                .world
+                .live_target()
+                .is_none()
+        );
+    }
+    for (label, mode) in [
+        ("Load Jets", Approach::Closing),
+        ("Copy pilot here", Approach::Station),
+        ("Swap designs", Approach::Station),
+        ("Reset target", Approach::Closing),
+    ] {
+        press(&mut game, b'5');
+        click(&mut game, label);
+        let setup = &game.editor.rendezvous;
+        assert_eq!(setup.mode, mode);
+        assert_eq!(
+            setup
+                .preview
+                .as_ref()
+                .unwrap()
+                .world
+                .live_target()
+                .is_some(),
+            mode == Approach::Station,
+        );
+    }
+
+    click(&mut game, "5  Station");
+    press(&mut game, 13);
+    let Screen::Flight(m) = &game.screen else {
+        panic!("station practice did not launch");
+    };
+    let flight = &m.run.sim;
+    let station = flight.live_target().unwrap();
+    assert!(station.has_control() && station.electricity().charge > 0.);
+    assert!(flight.dock_telemetry().unwrap().armed);
+    let (gap, closing, _) = flight.port_alignment().unwrap();
+    assert!((gap - 1.5).abs() < 1e-6);
+    assert!((closing - 0.075).abs() < 1e-6);
 }
 
 #[test]

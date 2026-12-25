@@ -398,7 +398,9 @@ impl Flight {
                 Some(next - 1)
             })
             .collect();
-        self.target = self.target.and_then(|i| ids[i].map(|id| id - first));
+        if let Some(TargetSlot::Debris(i)) = self.target {
+            self.target = ids[i].map(|id| TargetSlot::Debris(id - first));
+        }
         self.remap_bodies(|id| {
             if id < first {
                 Some(id)

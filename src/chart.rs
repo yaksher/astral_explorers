@@ -262,7 +262,7 @@ impl Chart {
         // The focused object's primary supplies the map origin and orbital plane.
         let reference = match self.focus {
             Focus::Node(_) => node.map(|s| Focus::Body(s.body)),
-            Focus::Target => f.target().map(|t| Focus::Body(t.body)),
+            Focus::Target => f.target_sample().map(|t| Focus::Body(t.body)),
             focus => Some(focus),
         }
         .unwrap_or_else(|| {
@@ -275,7 +275,23 @@ impl Chart {
         }
         frame.node = node;
         self.coast.layout(frame);
-        if let Some(t) = f.target() {
+        if let Some(t) = f.live_target() {
+            let source = (
+                t.display_group().instances.len(),
+                t.gear(),
+                t.coast_epoch(),
+                t.grounded(),
+            );
+            if self.partner_source != Some(source)
+                || self
+                    .partner
+                    .expired(t.sample(), t.coast_epoch().is_some() || t.grounded())
+            {
+                self.partner.forecast(t, &[]);
+                self.partner_source = Some(source);
+            }
+            self.partner.layout(frame);
+        } else if let Some(t) = f.target() {
             let source = (t.instances().len(), t.gear(), t.coast_epoch(), t.parked());
             if self.partner_source != Some(source)
                 || self
@@ -288,7 +304,7 @@ impl Chart {
             self.partner.layout(frame);
         }
         self.planner.track.layout(frame);
-        if f.target().is_some() {
+        if f.target_sample().is_some() {
             self.passes
                 .update(f.time, &self.coast, &self.partner, &self.planner);
             self.passes.input(g);
@@ -389,7 +405,7 @@ impl Chart {
             self.focus_body(body);
         }
         self.panel(g, f, &map, projected);
-        if f.target().is_some() {
+        if f.target_sample().is_some() {
             if map.show_paths {
                 self.passes.markers(
                     g,
@@ -530,9 +546,9 @@ impl Chart {
             Path::Pilot,
             prepare.then_some(cursor),
         );
-        if let Some(target) = f.target() {
+        if let Some(target) = f.target_sample() {
             let target_view = map_track::View {
-                ship: target.sample(),
+                ship: target,
                 ..view
             };
             self.partner
@@ -545,7 +561,7 @@ impl Chart {
         }
         let tags = &mut self.tags;
         tags.used.clear();
-        if f.target().is_some() {
+        if f.target_sample().is_some() {
             self.passes.markers(
                 g,
                 map,

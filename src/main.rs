@@ -418,6 +418,11 @@ fn main() -> Result<(), &'static str> {
                             .set_approach(astral_explorers::flight::Approach::Dock);
                         game.editor.open_rendezvous()?;
                     }
+                    "--station" => {
+                        game.editor
+                            .set_approach(astral_explorers::flight::Approach::Station);
+                        game.editor.open_rendezvous()?;
+                    }
                     "--rendezvous" => {
                         game.editor.load_jets();
                         game.editor.open_rendezvous()?;
@@ -453,7 +458,7 @@ fn main() -> Result<(), &'static str> {
                     }
                     _ => {
                         return Err(
-                            "Expected --craft, --category, --find, --hover-preview, --orbits, --welds, --struts, --loads, --wind, --engine, --tank, --booster, --jets, --legs, --blocked-legs, --dock or --rendezvous",
+                            "Expected --craft, --category, --find, --hover-preview, --orbits, --welds, --struts, --loads, --wind, --engine, --tank, --booster, --jets, --legs, --blocked-legs, --dock, --station or --rendezvous",
                         );
                     }
                 }
@@ -633,6 +638,7 @@ fn main() -> Result<(), &'static str> {
                 if pair_map {
                     args.next();
                 }
+                let mut station_approach = false;
                 let departure = match if pair_map {
                     "rendezvous"
                 } else {
@@ -647,10 +653,13 @@ fn main() -> Result<(), &'static str> {
                     }
                     "rendezvous" => {
                         game.editor.load_jets();
-                        if let Some(flag @ ("--impact" | "--formation" | "--dock")) =
+                        if let Some(flag @ ("--impact" | "--formation" | "--dock" | "--station")) =
                             args.as_slice().first().map(String::as_str)
                         {
-                            game.editor.set_approach(if flag == "--dock" {
+                            station_approach = flag == "--station";
+                            game.editor.set_approach(if station_approach {
+                                astral_explorers::flight::Approach::Station
+                            } else if flag == "--dock" {
                                 astral_explorers::flight::Approach::Dock
                             } else if flag == "--impact" {
                                 astral_explorers::flight::Approach::Impact
@@ -769,16 +778,18 @@ fn main() -> Result<(), &'static str> {
                             });
                         }
                     }
-                    let duration =
-                        if matches!(
-                            mode.as_str(),
-                            "range" | "arm" | "meteors" | "asteroids" | "runway"
-                        ) && args.as_slice().first().is_some_and(|s| s.starts_with("--"))
-                        {
-                            None
-                        } else {
-                            args.next()
-                        };
+                    let duration = if matches!(
+                        mode.as_str(),
+                        "range" | "arm" | "meteors" | "asteroids" | "runway" | "rendezvous" | "map"
+                    ) && args
+                        .as_slice()
+                        .first()
+                        .is_some_and(|s| s.starts_with("--"))
+                    {
+                        None
+                    } else {
+                        args.next()
+                    };
                     let stop = seconds(
                         duration,
                         match mode.as_str() {
@@ -801,6 +812,7 @@ fn main() -> Result<(), &'static str> {
                             "tear" => 0.5,
                             "nose" => 0.22,
                             "splash" => 5.,
+                            _ if station_approach => 25.,
                             "map" if pair_map => 1.,
                             "jets" | "rendezvous" | "orbit" => 1.,
                             "slide" | "program" => 6.,
@@ -1041,7 +1053,7 @@ fn main() -> Result<(), &'static str> {
         }
         _ => {
             eprintln!(
-                "Usage: astral-explorers [--mission | --replay-frame FRAME.kfr PATH | --capture PATH [center|center-fleet|tracking|bay|hangar [--craft DESIGN.craft|--category NAME|--find TEXT|--hover-preview X Y SECONDS|--orbits|--welds|--struts|--loads|--wind|--engine|--tank|--booster|--jets|--dock]|recording FILE [--tick N] [--map] [--save-flight DIR]|saved-flight DIR|timeline FILE TICK TRACE.csv [--map]|pad [--craft DESIGN.craft]|runway [--craft DESIGN.craft]|boarding|eva|flight|entry [--craft DESIGN.craft]|chute [--craft DESIGN.craft]|transonic|range [--air] [--charge]|arm|meteors|asteroids|crash|crumple|broadside|tear|nose|scrape|splash|orbit BODY [--craft DESIGN.craft]|jets|slide|program FILE|rendezvous [--impact|--formation|--dock]|map [--rendezvous [--impact|--formation|--dock]]] [SECONDS] [MAP_AZIMUTH TILT ZOOM [X Y [--right-click]] | --camera MODE ZOOM] [--right-click X Y] [--menu] [--ground] [--loads] [--aero] [--node MET PROGRADE NORMAL RADIAL]... [--focus-node | --focus-body BODY|system]]"
+                "Usage: astral-explorers [--mission | --replay-frame FRAME.kfr PATH | --capture PATH [center|center-fleet|tracking|bay|hangar [--craft DESIGN.craft|--category NAME|--find TEXT|--hover-preview X Y SECONDS|--orbits|--welds|--struts|--loads|--wind|--engine|--tank|--booster|--jets|--dock|--station]|recording FILE [--tick N] [--map] [--save-flight DIR]|saved-flight DIR|timeline FILE TICK TRACE.csv [--map]|pad [--craft DESIGN.craft]|runway [--craft DESIGN.craft]|boarding|eva|flight|entry [--craft DESIGN.craft]|chute [--craft DESIGN.craft]|transonic|range [--air] [--charge]|arm|meteors|asteroids|crash|crumple|broadside|tear|nose|scrape|splash|orbit BODY [--craft DESIGN.craft]|jets|slide|program FILE|rendezvous [--impact|--formation|--dock|--station]|map [--rendezvous [--impact|--formation|--dock|--station]]] [SECONDS] [MAP_AZIMUTH TILT ZOOM [X Y [--right-click]] | --camera MODE ZOOM] [--right-click X Y] [--menu] [--ground] [--loads] [--aero] [--node MET PROGRADE NORMAL RADIAL]... [--focus-node | --focus-body BODY|system]]"
             );
             std::process::exit(2)
         }

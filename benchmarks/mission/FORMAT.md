@@ -1,4 +1,4 @@
-# KMR v10 flight recordings
+# KMR v11 flight recordings
 
 Use `Session::recorded(craft, start)` to capture a flight from launch for
 debugging or testing. `Session::new` and `Session::from_snapshot` leave
@@ -25,18 +25,20 @@ padding. The whole file is limited to 64 MiB.
 
 | Field | Type | Content |
 |---|---|---|
-| Magic and version | 4 bytes | ASCII KMR followed by byte 10 |
+| Magic and version | 4 bytes | ASCII KMR followed by byte 11 |
 | Units | 12 bytes | ASCII `m \|kg\|s \|rad` |
-| Rate, model | 2 × u32 | 60 Hz. Model 271 for native parts only, model 272 when either vehicle uses imported hardware. Model 272 includes the higher yield strengths of imported connections. |
+| Rate, model | 2 × u32 | 60 Hz. Model 273 for native parts only, model 274 when either vehicle uses imported hardware. Model 274 includes the higher yield strengths of imported connections. |
 | Part catalogue | u32 | IEEE CRC-32 of the stock manifest bytes loaded at launch, XOR with the CRC-32 of the local manifest when either vehicle uses imported hardware |
 | Ticks | u32 | Number of running control ticks, at most 5,184,000 |
 | Pilot, target | 2 blobs | UTF-8 craft designs (KSP7 radial, KSP8 with mirror groups, KSP9 with struts, KSP10 with configurable wings, KSP11 with gimbal limits, KSP12 with custom engines, KSP15 with adjustable tanks, adapters and boosters in decimal metres), each at most 512 KiB. Empty target for solo flight |
-| Start | u8 + optional u8 | 0 seated pad, 1 orbit, 2 splash, 3 formation, 4 closing, 5 impact, 6 pad with manual boarding, 7 eastbound runway at idle, 8 armed docking approach, 9 meteor watch, 10 asteroid flyby. Only tag 1 is followed by a [body ID](../../src/system.rs) byte. |
+| Start | u8 + optional u8 | 0 seated pad, 1 orbit, 2 splash, 3 formation, 4 closing, 5 impact, 6 pad with manual boarding, 7 eastbound runway at idle, 8 armed docking approach, 9 meteor watch, 10 asteroid flyby, 11 powered station rendezvous. Only tag 1 is followed by a [body ID](../../src/system.rs) byte. |
 | Edges | blob | At most 63 MiB less 64 bytes. See below |
 | Checksum | u32 | IEEE CRC-32 over all preceding bytes |
 
 An orbit start uses the body ID from the world catalogue. The decoder
-rejects unknown IDs. Only starts 3–5 and 8 include a target design.
+rejects unknown IDs. Starts 3–5, 8 and 11 include a target design. Only 11 launches the target
+as a second powered vehicle with its own roster row. Both ports start
+armed, with 1.5 m clearance and a closing speed of 0.075 m/s.
 
 The tick limit covers 24 hours of continuous control at 60 Hz.
 Mission time can advance faster under warp or stop partway through a

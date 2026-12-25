@@ -44,6 +44,7 @@ pub mod wind;
 pub use debris::Debris;
 #[path = "rendezvous.rs"]
 mod rendezvous;
+use rendezvous::TargetSlot;
 pub use rendezvous::{Approach, RelativeMotion};
 #[path = "ground.rs"]
 mod ground;
@@ -1010,7 +1011,7 @@ pub struct Flight {
     pub(crate) companions: Vec<Flight>,
     debris: Vec<Debris>,
     // Released bodies keep their slot through later staging and cuts.
-    target: Option<usize>,
+    target: Option<TargetSlot>,
     pub(crate) tracked_ship: Option<Sample>,
     contacts: intercraft::Workspace,
     manifold: intercraft::History,

@@ -36,7 +36,7 @@ impl Follow {
         if self != Self::Auto {
             return self;
         }
-        if let Some(t) = f.target()
+        if let Some(t) = f.target_sample()
             && f.body == t.body
             && f.center_altitude() > 5000.
         {
@@ -590,14 +590,14 @@ impl FlightCamera {
                 - hatch.out * (hatch.stand_off + 0.71 * sx);
             near = 3.6 * sy;
         } else if self.mode.resolve(f) == Follow::Pair
-            && let Some(other) = f.target()
+            && let Some(other) = f.target_sample()
+            && let Some(b) = f.target_radius()
         {
             let delta = other.pos - f.pos;
             let distance = delta.len();
             // Aim between the outer ends, accounting for different
             // vehicle sizes. Keep the player's zoom and orbit controls.
             let a = f64::from(size.height()) * 0.56;
-            let b = other.radius();
             let shift = (0.5 * (distance + b - a)).clamp(0., distance);
             target = delta.normalized() * shift;
             let span = (a + shift).max(b + distance - shift) * 2.;

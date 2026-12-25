@@ -86,11 +86,17 @@ impl Session {
 
     /// Keep the roster and retry design when forking a prepared state.
     pub fn preview(&self, run: Run) -> Self {
+        let mut vessels = self.vessels.clone();
+        // Retrying a practice flight from the pad retains the pilot
+        // design, but does not bring the orbital laboratory to the pad.
+        if self.run.sim.live_target().is_some() && run.sim.live_target().is_none() {
+            vessels.truncate(1);
+        }
         Self {
             run,
             warp_budget: WarpBudget::default(),
             log: Err(Error::Unrecorded),
-            vessels: self.vessels.clone(),
+            vessels,
             practice_craft: self.practice_craft.clone(),
         }
     }

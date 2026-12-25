@@ -30,7 +30,7 @@ pub(super) fn controls(
     let live = f.status != Status::Crashed;
     let mut input = None;
     let left = x - 237.;
-    let pair = f.target().map(|_| {
+    let pair = f.target_sample().map(|_| {
         [
             (Hold::Target, target::VIOLET),
             (Hold::AntiTarget, target::VIOLET),

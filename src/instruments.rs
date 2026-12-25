@@ -415,7 +415,8 @@ impl Mission {
             || self.chart.selected_node().is_some()
                 && (g.over(maneuver_panel(g.w, g.h))
                     || g.over(rect(center + 158., g.h - 205., 33., 170.)))
-            || self.run.sim.target().is_some() && g.over(rect(center - 237., g.h - 288., 77., 36.))
+            || self.run.sim.target_sample().is_some()
+                && g.over(rect(center - 237., g.h - 288., 77., 36.))
     }
 
     // Only reserve left presses. Right-drag and scroll are dedicated to
@@ -1313,7 +1314,7 @@ impl Mission {
         // Show the visible end of the velocity axis, plus the selected
         // plane or radial axis when the pilot asks to track one.
         let bearing = f
-            .target()
+            .target_sample()
             .map(|_| (Hold::Target, Hold::AntiTarget, target::VIOLET));
         for (positive, negative, color) in direction::AXES.into_iter().chain(bearing) {
             if !matches!(positive, Hold::Prograde | Hold::Target)
@@ -1357,7 +1358,7 @@ impl Mission {
         let speed = rect(x - 89., y - 132., 178., 34.);
         panel(g, speed.inset(-2.));
         well(g, speed.inset(4.));
-        let relative = f.reference == Reference::Target && f.target().is_some();
+        let relative = f.reference == Reference::Target && f.target_sample().is_some();
         let label = if relative {
             "TARGET"
         } else if f.orbital_reference() {
@@ -1388,7 +1389,9 @@ impl Mission {
             MONO,
             format_args!(
                 "{:.*} m/s",
-                if relative && velocity.len() < 100. {
+                if relative && (0.0005..0.1).contains(&velocity.len()) {
+                    3
+                } else if relative && velocity.len() < 100. {
                     2
                 } else {
                     1

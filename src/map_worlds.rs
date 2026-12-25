@@ -125,7 +125,7 @@ impl Chart {
                 g.i.hits[crate::platform::SHIFT_TAB] != 0 || g.i.keys[crate::platform::SHIFT] != 0;
             let targets = std::iter::once(Focus::Craft)
                 .chain(self.planner.reachable().map(Focus::Node))
-                .chain(f.target().map(|_| Focus::Target))
+                .chain(f.target_sample().map(|_| Focus::Target))
                 .chain(Body::ORBIT_ORDER.into_iter().map(Focus::Body));
             let current = match self.focus {
                 Focus::Path => Focus::Craft,

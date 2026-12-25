@@ -805,7 +805,7 @@ mod tests {
         let mut tank = inbound(Saturn, Part::Tank);
         f.debris.push(release_whole(&tank));
         f.debris.push(release_whole(&vessel(Moon)));
-        f.target = Some(1);
+        f.target = Some(super::super::TargetSlot::Debris(1));
         f.step_to(0.05);
         assert_eq!(f.debris.len(), 1);
         assert_eq!(f.target().unwrap().body, Moon);

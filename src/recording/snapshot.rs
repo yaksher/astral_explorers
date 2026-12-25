@@ -8,7 +8,7 @@ use crate::{craft::catalogue_stamp, flight::astronaut::Motion, pilot::Warp};
 use bincode::Options;
 
 // Increment when the layout changes independently of the physics model.
-const TAG: &[u8; 4] = b"KSS\x15";
+const TAG: &[u8; 4] = b"KSS\x16";
 pub const MAX_SNAPSHOT_BYTES: usize = 256 * 1024 * 1024;
 
 impl Session {
@@ -104,6 +104,76 @@ mod tests {
     use crate::{
         control::program::Program, craft::Craft, flight::Body, pilot::Command, recording::Start,
     };
+
+    #[test]
+    fn station_pair_keeps_independent_buses_through_docking_save_and_replay() {
+        use crate::flight::{Approach, DockState, Hold};
+        use crate::recording::Recording;
+        let craft = Craft::station_visitor();
+        let start = Start::Rendezvous(Craft::solar_station(), Approach::Station);
+        let mut live = Session::recorded(craft.clone(), start).unwrap();
+        let pilot = &live.run.sim;
+        let t = pilot.live_target().unwrap();
+        assert_eq!(live.vessels().len(), 2);
+        assert_eq!(pilot.target_sample(), Some(t.sample()));
+        assert!(pilot.target().is_none() && pilot.debris().is_empty());
+        assert!(!pilot.can_edit_fleet());
+        assert!(pilot.hold_direction(Hold::Target).is_some());
+        let p = t.electricity();
+        assert!(p.control && p.sunlight && p.generation > p.demand);
+        assert_eq!(p.capacity, 43200.);
+        assert_ne!(pilot.electricity().capacity, p.capacity);
+        let (gap, closing, off) = pilot.port_alignment().unwrap();
+        assert!((gap - 1.5).abs() < 1e-6 && (closing - 0.075).abs() < 1e-8 && off < 1e-6);
+        for _ in 0..1140 {
+            live.tick();
+        }
+        assert!(!live.run.sim.docked());
+        for _ in 0..120 {
+            live.tick();
+        }
+        assert!(live.run.sim.docked());
+        assert!(live.run.sim.live_target().unwrap().dock_passenger());
+        live.command(Command::Throttle(0.5));
+        for _ in 0..15 {
+            live.tick();
+        }
+        live.command(Command::Suspend(true));
+        let mut restored = Session::from_snapshot(&live.snapshot().unwrap()).unwrap();
+        for s in [&mut live, &mut restored] {
+            let pilot = &s.run.sim;
+            let station = pilot.live_target().unwrap();
+            let load = pilot.dock_telemetry().unwrap().load_ratio;
+            assert!((0.35..0.38).contains(&load), "joint load {load}");
+            assert_eq!(load, station.dock_telemetry().unwrap().load_ratio);
+            assert_eq!(station.electricity().capacity, p.capacity);
+            s.command(Command::Suspend(false));
+            s.command(Command::Throttle(0.));
+            s.command(Command::Dock(DockState::Release));
+            for _ in 0..120 {
+                s.tick();
+            }
+            assert!(!s.run.sim.docked() && !s.run.sim.live_target().unwrap().docked());
+            s.command(Command::Dock(DockState::Armed));
+            let f = &s.run.sim;
+            let (gap, closing, _) = f.port_alignment().unwrap();
+            assert!((gap - 0.4).abs() < 0.01 && (closing + 0.2).abs() < 0.001);
+            assert!(f.live_target().unwrap().dock_telemetry().unwrap().armed);
+            s.command(Command::Suspend(true));
+        }
+        let replay = Recording::decode(&live.recording().unwrap().encode().unwrap())
+            .unwrap()
+            .resume()
+            .unwrap();
+        let expected = live.snapshot().unwrap();
+        assert!(restored.snapshot().unwrap() == expected);
+        assert!(replay.snapshot().unwrap() == expected);
+
+        let mut retry = live.preview(Start::Pad.run(&craft).unwrap());
+        assert_eq!(retry.vessels().len(), 1);
+        retry.command(Command::Suspend(true));
+        assert!(Session::from_snapshot(&retry.snapshot().unwrap()).is_ok());
+    }
 
     #[test]
     fn docking_resume_and_command_recording_agree_through_undock() {

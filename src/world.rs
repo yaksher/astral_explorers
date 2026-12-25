@@ -16,7 +16,7 @@ type Parked = Option<Arc<Session>>;
 #[path = "station_time.rs"]
 mod station_time;
 
-const MAGIC: &[u8; 4] = b"KMW\x16";
+const MAGIC: &[u8; 4] = b"KMW\x17";
 const LIMIT: usize = recording::MAX_SNAPSHOT_BYTES + MAGIC.len();
 
 fn invalid() -> io::Error {
@@ -63,7 +63,7 @@ impl Default for World {
             parked: None,
             tracking_clock: None,
             files: Files::new(format!(
-                "World/v22/model{}",
+                "World/v23/model{}",
                 astral_explorers::recording::STOCK_MODEL
             )),
             persistent: false,

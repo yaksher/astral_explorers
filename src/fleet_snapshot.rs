@@ -1,7 +1,7 @@
 //! The root owns a flat fleet, a possible supported suit and one terrain
 //! journal. Keeping them outside the per-ship record prevents recursive
 //! decoding and preserves shared terrain without disturbing sleeping hulls.
-use super::{Flight, Terrain, astronaut::Motion};
+use super::{Flight, TargetSlot, Terrain, astronaut::Motion};
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de, ser};
 
 pub(crate) fn serialize<S: Serializer>(f: &Flight, out: S) -> Result<S::Ok, S::Error> {
@@ -29,7 +29,12 @@ pub(crate) fn deserialize<'de, D: Deserializer<'de>>(input: D) -> Result<Flight,
     let time = f.time;
     if !time.is_finite()
         || time < 0.
-        || f.target.is_some_and(|i| i >= f.debris.len())
+        || match f.target {
+            Some(TargetSlot::Debris(i)) => i >= f.debris.len(),
+            Some(TargetSlot::Station) => companions.len() != 1 || f.eva().is_some(),
+            None => false,
+        }
+        || companions.iter().any(|s| s.target.is_some())
         || f.debris.iter().any(|d| {
             d.instances().is_empty() || !d.pos.len().is_finite() || !d.vel.len().is_finite()
         })
