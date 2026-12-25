@@ -174,6 +174,100 @@ impl Category {
     }
 }
 
+// These spans are generic screen chrome, not part-specific artwork. No
+// input handling, thumbnail page references, text or animation is cached.
+const CHROME_SLOTS: usize = 128;
+const CHROME_VERTICES: usize = 512;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct ChromeKey {
+    rect: [u32; 4],
+    scale: u32,
+    transform: [u32; 4],
+    state: u32,
+}
+
+#[derive(Default)]
+struct ChromeEntry {
+    key: Option<ChromeKey>,
+    vertices: Vec<crate::platform::Vertex>,
+}
+
+#[derive(Default)]
+pub(super) struct Chrome {
+    slots: Vec<ChromeEntry>,
+    #[cfg(test)]
+    force_fresh: bool,
+    #[cfg(test)]
+    hits: usize,
+}
+
+impl Chrome {
+    fn draw(
+        &mut self,
+        g: &mut Canvas,
+        slot: usize,
+        r: Rect,
+        state: u32,
+        paint: impl FnOnce(&mut Canvas),
+    ) {
+        #[cfg(test)]
+        if self.force_fresh {
+            paint(g);
+            return;
+        }
+        if slot >= CHROME_SLOTS {
+            paint(g);
+            return;
+        }
+        if self.slots.len() <= slot {
+            self.slots.resize_with(slot + 1, ChromeEntry::default);
+        }
+        let key = ChromeKey {
+            rect: [r.x, r.y, r.w, r.h].map(f32::to_bits),
+            scale: g.scale.to_bits(),
+            transform: g.tr.bits(),
+            state,
+        };
+        let entry = &mut self.slots[slot];
+        if entry.key == Some(key) {
+            g.f.vertices.extend_from_slice(&entry.vertices);
+            #[cfg(test)]
+            {
+                self.hits += 1;
+            }
+        } else {
+            let start = g.f.vertices.len();
+            paint(g);
+            let vertices = &g.f.vertices[start..];
+            entry.vertices.clear();
+            entry.key = None;
+            if vertices.len() <= CHROME_VERTICES {
+                entry.vertices.reserve_exact(vertices.len());
+                entry.vertices.extend_from_slice(vertices);
+                entry.key = Some(key);
+            }
+        }
+    }
+}
+
+fn tile_chrome(g: &mut Canvas, b: Rect, hot: bool) {
+    bevel(
+        g,
+        b,
+        4.,
+        if hot { GOLD } else { BLACK },
+        if hot { GOLD } else { 0x555d63ff },
+    );
+    bevel(
+        g,
+        b.inset(1.),
+        3.,
+        if hot { 0x34404aff } else { 0x14191eff },
+        0x293138ff,
+    );
+}
+
 fn tab(i: usize) -> Rect {
     rect(4., TOP + 49. + i as f32 * 49., 39., 45.)
 }
@@ -471,17 +565,18 @@ impl Editor {
             if selected {
                 g.fill(rect(b.x, b.y + 4., 3., b.h - 8.), MINT);
             }
-            category.icon(
-                g,
-                b,
-                if g.over(b) {
-                    GOLD
-                } else if selected {
-                    MINT
-                } else {
-                    WHITE
-                },
-            );
+            let color = if g.over(b) {
+                GOLD
+            } else if selected {
+                MINT
+            } else {
+                WHITE
+            };
+            // Use the category ordinal (not the compacted rail index), to
+            // disambiguate a rail whose set of available categories changes.
+            let ordinal = Category::TABS.iter().position(|&c| c == category).unwrap();
+            self.catalogue_chrome
+                .draw(g, ordinal, b, color, |g| category.icon(g, b, color));
         }
 
         let category = self.category;
@@ -529,19 +624,12 @@ impl Editor {
             let b = tile(g.h, j);
             let hot = !holding && self.catalogue_scroll.grab.is_none() && g.over(b);
             let color = if hot { GOLD } else { WHITE };
-            bevel(
+            self.catalogue_chrome.draw(
                 g,
+                Category::TABS.len() + j * 2 + usize::from(hot),
                 b,
-                4.,
-                if hot { GOLD } else { BLACK },
-                if hot { GOLD } else { 0x555d63ff },
-            );
-            bevel(
-                g,
-                b.inset(1.),
-                3.,
-                if hot { 0x34404aff } else { 0x14191eff },
-                0x293138ff,
+                u32::from(hot),
+                |g| tile_chrome(g, b, hot),
             );
             part_icon(g, b, p, color, hot, time);
             if hot && g.i.pressed {
@@ -1165,6 +1253,185 @@ mod filter_performance {
         ] {
             if only.as_deref().is_none_or(|s| s == case) {
                 run(case, profile);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod chrome_tests {
+    use super::*;
+    use crate::{
+        Game, Screen,
+        platform::{Frame, Input, test_input},
+        thread_clock::thread_ns,
+        ui_scale::UiScale,
+    };
+
+    fn draw(game: &mut Game, frame: &mut Frame, input: &Input) {
+        frame.vertices.clear();
+        frame.thumbnails.begin();
+        game.render(input, frame);
+        frame.thumbnails.finish();
+    }
+
+    fn exact(a: &Frame, b: &Frame) {
+        assert_eq!(a.scene.map(f32::to_bits), b.scene.map(f32::to_bits));
+        assert_eq!(a.vertices.len(), b.vertices.len());
+        for (x, y) in a.vertices.iter().zip(&b.vertices) {
+            assert_eq!(
+                [x.x.to_bits(), x.y.to_bits(), x.color],
+                [y.x.to_bits(), y.y.to_bits(), y.color]
+            );
+        }
+        assert_eq!(a.active_labels, b.active_labels);
+        for (x, y) in a.texts[..a.active_labels]
+            .iter()
+            .zip(&b.texts[..b.active_labels])
+        {
+            assert_eq!(
+                [
+                    x.x.to_bits(),
+                    x.y.to_bits(),
+                    x.size.to_bits(),
+                    x.color,
+                    x.font
+                ],
+                [
+                    y.x.to_bits(),
+                    y.y.to_bits(),
+                    y.size.to_bits(),
+                    y.color,
+                    y.font
+                ]
+            );
+            assert_eq!(x.text, y.text);
+        }
+        assert_eq!(a.thumbnails.draws.len(), b.thumbnails.draws.len());
+        for (x, y) in a.thumbnails.draws.iter().zip(&b.thumbnails.draws) {
+            assert_eq!(
+                [
+                    x.x.to_bits(),
+                    x.y.to_bits(),
+                    x.size.to_bits(),
+                    x.before,
+                    x.page
+                ],
+                [
+                    y.x.to_bits(),
+                    y.y.to_bits(),
+                    y.size.to_bits(),
+                    y.before,
+                    y.page
+                ]
+            );
+        }
+        assert_eq!(a.thumbnails.revision, b.thumbnails.revision);
+        assert_eq!(a.thumbnails.pixels, b.thumbnails.pixels);
+        assert_eq!(a.model.revision, b.model.revision);
+    }
+
+    fn game(hangar: bool, fresh: bool) -> Game {
+        let mut game = Game {
+            ui_scale: UiScale::MAX,
+            ..Game::default()
+        };
+        if hangar {
+            game.open_bench(true);
+        }
+        game.editor.filter_parts("cabin").unwrap();
+        game.editor.catalogue_chrome.force_fresh = fresh;
+        game
+    }
+
+    #[test]
+    fn catalogue_chrome_exact_on_real_callbacks() {
+        for hangar in [false, true] {
+            let (mut a, mut b) = (game(hangar, true), game(hangar, false));
+            let (mut fa, mut fb) = (Frame::default(), Frame::default());
+            for i in 0..48 {
+                let mut input = test_input();
+                if i >= 24 {
+                    input.width = 1600.;
+                    input.height = 900.;
+                    a.ui_scale = UiScale::MIN;
+                    b.ui_scale = UiScale::MIN;
+                }
+                let scale = Canvas::scaled(&mut Frame::default(), &input, a.ui_scale).scale;
+                let r = tile(input.height / scale, i % 3);
+                if i % 8 < 4 {
+                    (input.mx, input.my) = (r.cx() * scale, r.cy() * scale);
+                } else if i % 8 == 4 {
+                    // Hover and change category, keeping search semantics.
+                    let r = tab(0);
+                    (input.mx, input.my) = (r.cx() * scale, r.cy() * scale);
+                    input.pressed = true;
+                    input.released = true;
+                }
+                if i == 14 || i == 15 {
+                    input.scroll = if i == 14 { -30. } else { 30. };
+                }
+                if i == 18 {
+                    a.editor.filter_parts("passenger").unwrap();
+                    b.editor.filter_parts("passenger").unwrap();
+                }
+                draw(&mut a, &mut fa, &input);
+                draw(&mut b, &mut fb, &input);
+                exact(&fa, &fb);
+                assert_eq!(a.editor.craft.encode(), b.editor.craft.encode());
+                assert_eq!(a.editor.category, b.editor.category);
+                assert_eq!(a.editor.part_query, b.editor.part_query);
+                assert!(matches!(a.screen, Screen::Bay));
+                assert!(matches!(b.screen, Screen::Bay));
+            }
+            assert!(b.editor.catalogue_chrome.hits > 0);
+            assert_eq!(a.editor.catalogue_chrome.hits, 0);
+        }
+    }
+
+    #[test]
+    #[ignore = "paired release callback benchmark"]
+    fn catalogue_chrome_paired() {
+        use std::{hint::black_box, time::Instant};
+        for (name, hangar, query, hover) in [
+            ("vab-cabin", false, "cabin", false),
+            ("hangar-cabin", true, "cabin", false),
+            ("vab-cabin-hover", false, "cabin", true),
+            ("vab-empty", false, "unmatched catalogue phrase", false),
+        ] {
+            for block in 0..5 {
+                let (mut a, mut b) = (game(hangar, true), game(hangar, false));
+                a.editor.filter_parts(query).unwrap();
+                b.editor.filter_parts(query).unwrap();
+                let (mut fa, mut fb) = (Frame::default(), Frame::default());
+                for i in 0..240 {
+                    let mut input = test_input();
+                    if hover && i % 12 < 8 {
+                        let r = tile(input.height, i / 12 % 3);
+                        (input.mx, input.my) = (r.cx(), r.cy());
+                    }
+                    let measure = |g: &mut Game, f: &mut Frame| {
+                        let wall = Instant::now();
+                        let start = thread_ns();
+                        draw(g, f, &input);
+                        black_box(&f);
+                        (thread_ns() - start, wall.elapsed().as_nanos())
+                    };
+                    let (ta, tb) = if (i + block) % 2 == 0 {
+                        (measure(&mut a, &mut fa), measure(&mut b, &mut fb))
+                    } else {
+                        let tb = measure(&mut b, &mut fb);
+                        let ta = measure(&mut a, &mut fa);
+                        (ta, tb)
+                    };
+                    if i >= 24 {
+                        println!(
+                            "chrome,{name},{block},{i},{},{},{},{}",
+                            ta.0, tb.0, ta.1, tb.1
+                        );
+                    }
+                    exact(&fa, &fb);
+                }
             }
         }
     }
