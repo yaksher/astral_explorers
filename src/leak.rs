@@ -34,7 +34,7 @@ impl Flight {
         if damage <= 0. || damage >= 1. || part.spec().fuel == 0. {
             return None;
         }
-        let [fuel, oxidizer, _] = if let Some(ship) = self.ship(body) {
+        let [fuel, oxidizer, local] = if let Some(ship) = self.ship(body) {
             ship.propellants(slot)?
         } else {
             self.piece(body).propellants(slot)?
@@ -43,11 +43,10 @@ impl Flight {
         // a minute. Both liquids vent in their actual remaining ratio.
         let capacity = self.collider(body).hull.release_capacity(slot);
         let rate = capacity * damage * damage / 15.;
-        let liquid = fuel + oxidizer;
-        (liquid > 0.).then_some(rate)
+        (fuel + oxidizer > 0. || local > 0. && part.spec().ion_kw > 0.).then_some(rate)
     }
 
-    /// Partial liquid leak in kg/s at one physical slot of one body.
+    /// Partial liquid or xenon leak in kg/s at one physical slot of one body.
     pub fn leak_rate(&self, body: usize, slot: usize) -> f64 {
         self.partial_leak(body, slot).unwrap_or(0.)
     }
@@ -161,13 +160,13 @@ impl Flight {
                     continue;
                 }
                 // Running engines may already have spent some of the supply.
-                let [fuel, oxidizer, _] = if let Some(ship) = self.ship(body) {
+                let [fuel, oxidizer, local] = if let Some(ship) = self.ship(body) {
                     ship.propellants(slot)
                 } else {
                     self.piece(body).propellants(slot)
                 }
                 .unwrap();
-                let mass = fuel + oxidizer;
+                let mass = fuel + oxidizer + local;
                 if mass > 0. {
                     if vent {
                         self.vent(body, slot, rate);
@@ -218,6 +217,7 @@ mod tests {
             "KSP15 0 Ba[2.5:2.5:3.4:M]",
             "KSP15 0 Ba[0.65:1.1:0.9:F]",
             "KSP15 0 Ba[1.22:0.57:2.3:O]",
+            "KSP7 0 ~02FDa",
         ] {
             let mut f = Flight::try_new(&Craft::decode(design).unwrap()).unwrap();
             f.orbit_test();

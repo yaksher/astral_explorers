@@ -75,7 +75,7 @@ impl Spec {
     /// Inlet area sharing happens separately on each connected circuit.
     pub(crate) fn air_performance(&self, atm: f64, mach: Option<f64>) -> (f64, f64) {
         if !self.airbreathing {
-            return (1., 1.);
+            return (self.intake_fraction(atm), 1.);
         }
         let Some(mach) = mach else { return (0., 0.) };
         let (thrust, fuel) = self.turbine.map_or((1., 1.), |t| t.sample(mach));

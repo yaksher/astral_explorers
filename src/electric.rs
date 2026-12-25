@@ -15,6 +15,8 @@ pub struct Electricity {
     pub control: bool,
     pub wheels: Vec3,
     idle: f64,
+    ion_kw: f64,
+    ion_scale: f64,
     wheel_cost: f64,
     batteries: Slots,
     panels: bool,
@@ -46,12 +48,20 @@ impl Bus {
 }
 
 impl Electricity {
-    // Avionics take precedence. Bound wheel draw for a whole control interval.
+    /// First supply the housekeeping loads, then share the remaining
+    /// power across ion grids in proportion to their requested current.
+    /// Reserve a whole control interval as a step can stop at any contact.
+    pub fn ion_scale(&self) -> f64 {
+        self.ion_scale
+    }
+
+    // Bound wheel draw after propulsion for a whole control interval.
     pub fn wheel_scale(&self) -> f64 {
         if !self.control || self.wheel_cost == 0. {
             return 0.;
         }
-        ((self.charge / CONTROL_DT + self.generation - self.idle) / self.wheel_cost).clamp(0., 1.)
+        ((self.charge / CONTROL_DT + self.generation - self.idle - self.ion_kw) / self.wheel_cost)
+            .clamp(0., 1.)
     }
     pub fn limit(&self, dt: f64) -> f64 {
         if self.panels { dt.min(2.) } else { dt }
@@ -132,7 +142,16 @@ impl Flight {
             e.generation += solar * flux;
         }
         e.control |= e.probes > 0 && (e.charge > 0. || e.generation >= e.idle);
-        e.demand = e.idle + self.bus.last_draw;
+        e.ion_scale = 1.;
+        if matches!(self.status, Status::Flying | Status::Crashed) {
+            let request = self.stages.last().unwrap().ion_kw * self.throttle;
+            if request > 0. {
+                let available = e.charge / CONTROL_DT + e.generation - e.idle;
+                e.ion_kw = available.clamp(0., request);
+                e.ion_scale = e.ion_kw / request;
+            }
+        }
+        e.demand = e.idle + e.ion_kw + self.bus.last_draw;
         e
     }
 
@@ -196,7 +215,7 @@ impl Flight {
             return;
         }
         self.bus.last_draw = wheel_fraction * e.wheel_cost * e.wheel_scale();
-        let change = (e.generation - e.idle - self.bus.last_draw) * dt;
+        let change = (e.generation - e.idle - e.ion_kw - self.bus.last_draw) * dt;
         if change == 0. || e.capacity == 0. {
             return;
         }
@@ -239,6 +258,78 @@ mod tests {
         f.orbit_test();
         f.set_sas(false);
         f
+    }
+
+    #[test]
+    fn nstar_debits_metered_xenon_and_power_and_stops_in_eclipse() {
+        let c = Craft::decode("KSP15 0 ~02EEa~02AAa[0.6:0.6:1:M]~02FDa").unwrap();
+        let mut f = Flight::try_new(&c).unwrap();
+        f.orbit_test();
+        f.set_sas(false);
+        let mixed = f.propellants(1);
+        let start = f.electricity();
+        assert!(start.sunlight && start.control);
+        let mass = f.mass();
+        let inventory = f.propellants(2).unwrap();
+        assert_eq!(inventory, [0., 0., 81.5]);
+        let nominal = 0.092;
+        let use_rate = nominal / (3100. * G0);
+        f.set_throttle(0.5);
+        assert_eq!(f.engine_output(2), nominal * 0.5);
+        assert!((f.electricity().demand - 1.262).abs() < 1e-9);
+        f.step(2.);
+        assert!((f.thrust_delta_v.len() - nominal / mass).abs() < 1e-9);
+        assert!((inventory[2] - f.propellants(2).unwrap()[2] - use_rate).abs() < 1e-10);
+        assert_eq!(f.propellants(1), mixed);
+        let spent = start.charge - f.electricity().charge;
+        assert!((spent - 2. * (1.262 - start.generation)).abs() < 1e-6);
+        f.set_throttle(1.);
+        f.bus.drain_test();
+        let available = f.electricity().generation - 0.012;
+        assert!((f.engine_output(2) - nominal * available / 2.5).abs() < 1e-12);
+        let before = f.propellants(2).unwrap()[2];
+        f.step(1.);
+        assert!((before - f.propellants(2).unwrap()[2] - use_rate * available / 2.5).abs() < 1e-11);
+        assert_eq!(f.electricity().charge, 0.);
+        f.set_throttle(0.);
+        assert_eq!(f.engine_output(2), 0.);
+        // Two seconds at roughly 23 W cover the next full-power tick.
+        f.step(2.);
+        assert!(f.electricity().charge > 2.5 * CONTROL_DT);
+        f.set_throttle(1.);
+        assert_eq!(f.engine_output(2), nominal);
+        // Empty storage in darkness cannot move the ship or consume gas.
+        f.bus.drain_test();
+        let sun = Body::Sun.relative_position(f.body, f.time).normalized();
+        f.pos = f.body.position(f.time) - sun * (EARTH_RADIUS + 200_000.);
+        f.coast = None;
+        assert!(!f.sunlit());
+        assert!(!f.under_thrust());
+        let before = f.propellants(2);
+        f.step(0.01);
+        assert_eq!(f.propellants(2), before);
+        assert_eq!(f.throttle, 0.);
+    }
+
+    #[test]
+    fn nstar_will_not_fire_in_air_or_draw_from_another_tank() {
+        let mut c = Craft::decode("KSP7 0 ~02F0a~02AAa~02FDa").unwrap();
+        let mut f = Flight::try_new(&c).unwrap();
+        assert_eq!(f.engine_rating(2).thrust, 0.);
+        assert!(f.burn_time(1.).is_none());
+        let mut cfg = c.config(2).unwrap();
+        cfg.fuel = 0;
+        c.set_config(2, cfg).unwrap();
+        f = Flight::try_new(&c).unwrap();
+        f.orbit_test();
+        f.set_throttle(1.);
+        assert_eq!(f.engine_rating(2).thrust, 0.092);
+        let fuel = f.propellants(1);
+        assert!(fuel.unwrap()[0] > 0.);
+        f.step(0.1);
+        assert!(!f.under_thrust());
+        assert_eq!(fuel, f.propellants(1));
+        assert_eq!(f.electricity().demand, 0.);
     }
 
     #[test]

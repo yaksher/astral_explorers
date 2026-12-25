@@ -2000,6 +2000,83 @@ impl Builder<'_> {
         self.origin = origin;
     }
 
+    /// Xenon storage and controller drum above a shallow, screened grid.
+    /// The exhaust is a diffuse ion beam with no combustion cone.
+    fn ion_grid(&mut self, r: f32, shoulder: f32, exit: f32, h: f32, plume: bool) {
+        self.sides = 32;
+        if plume {
+            self.origin = [0., -h, 0.];
+            for (a, b, length, bright, fade) in [
+                (0.68, 0.91, 6., 0xd5faffff, 0x66d4ff74),
+                (0.88, 1.19, 9., 0x69cbffbf, 0x4475ff4c),
+                (0.97, 1.65, 11., 0x8980ff68, 0x6859ff1f),
+            ] {
+                let mid = 0.23 * length * exit;
+                self.strip(
+                    (0., exit * a, 0., TAU, bright),
+                    (mid, exit * b, 0., TAU, fade),
+                    24,
+                );
+                self.strip(
+                    (mid, exit * b, 0., TAU, fade),
+                    (length * exit, 1.45 * exit * b, 0., TAU, 0x3160ff00),
+                    24,
+                );
+            }
+            return;
+        }
+        let t = |u: f32| shoulder + (h - shoulder) * u;
+        self.lathe(&[
+            (0., 0., IRON),
+            (0., r, STEEL),
+            (0.07 * shoulder, r, INK),
+            (0.15 * shoulder, 0.89 * r, GOLD),
+            (0.29 * shoulder, 0.89 * r, IRON),
+            (0.34 * shoulder, 0.93 * r, PANEL),
+            (0.60 * shoulder, 0.93 * r, STEEL),
+            (0.64 * shoulder, 0.84 * r, GOLD),
+            (0.88 * shoulder, 0.84 * r, IRON),
+            (0.94 * shoulder, r, STEEL),
+            (shoulder, r, INK),
+            (shoulder, exit, STEEL),
+            (t(0.15), exit, IRON),
+            (t(0.24), 0.92 * exit, INK),
+            (t(0.76), 0.92 * exit, GOLD),
+            (t(0.80), exit, STEEL),
+            (h, exit, INK),
+            (h, 0.91 * exit, 0x465574ff),
+            (h, 0., 0),
+        ]);
+        for i in 0..8 {
+            let a = i as f32 * TAU / 8.;
+            self.tube(
+                at(a, 0.04 * shoulder, 0.96 * r),
+                at(a, 0.97 * shoulder, 0.96 * r),
+                r * 0.024,
+                STEEL,
+            );
+            self.block(
+                a,
+                0.47 * shoulder,
+                0.92 * r,
+                [r * 0.29, 0.21 * shoulder, r * 0.08],
+                INK,
+            );
+            self.paint(a, exit * 0.925, t(0.28), t(0.72), 0.095, COPPER);
+        }
+        // Narrow strips on the accelerator grid give the face a scale cue.
+        for i in -5..=5 {
+            let u = i as f32 * 0.16;
+            let dz = (0.90 * 0.90 - u * u).sqrt();
+            self.tube(
+                [u * exit, -h, -dz * exit],
+                [u * exit, -h, dz * exit],
+                0.008 * exit,
+                STEEL,
+            );
+        }
+    }
+
     fn plume(&mut self, r: f32, h: f32) {
         // Layers drawn from inside out. Translucent fringe trails the core.
         for (w, l, c, t) in [
@@ -2392,6 +2469,15 @@ fn generate(
                         crush,
                     );
                 }
+            }
+            Profile::Engine { .. } if spec.ion_kw > 0. && instance.exposed => {
+                b.ion_grid(
+                    r,
+                    spec.nozzles().shoulder,
+                    instance.bell_radius(),
+                    rim,
+                    plume,
+                );
             }
             Profile::Engine { .. } if spec.airbreathing && instance.exposed => {
                 if plume {

@@ -374,6 +374,64 @@ mod tests {
     }
 
     #[test]
+    fn ion_drive_inspector_shows_xenon_power_and_vacuum_limit() {
+        use crate::editor::Departure;
+        use astral_explorers::craft::{Craft, Part};
+        let mut craft = Craft::empty();
+        craft.insert(Part::FriendshipCommand, 0).unwrap();
+        craft.insert(Part::NSTAR, 1).unwrap();
+        let mut editor = Editor::default();
+        editor.replace(craft);
+
+        for (departure, state, thrust, power, flow) in [
+            (
+                Departure::Orbit(flight::Body::Earth),
+                "FIRING",
+                "46.0 mN",
+                "1.25 / 2.50 kW",
+                "1.513 mg/s",
+            ),
+            (
+                Departure::Pad,
+                "VACUUM ONLY",
+                "0.0 mN",
+                "0.00 / 2.50 kW",
+                "0.000 mg/s",
+            ),
+        ] {
+            let mut m = Mission::depart(&editor, departure, false).unwrap();
+            m.run.sim.set_throttle(0.5);
+            m.advance(1. / 60.);
+            m.camera.set_view("free", 3.).unwrap();
+            let click = inspect(&m, 1);
+            let frame = render(&mut m, click);
+            let rows = &m.hud.parts.windows.last().unwrap().data.rows;
+            for (label, value) in [
+                ("Thrust", thrust),
+                ("Input power", power),
+                ("Xenon flow", flow),
+                ("Xenon", "81.5 / 81.5 kg"),
+                ("Specific impulse", "3100.0 s"),
+            ] {
+                assert_eq!(rows.iter().find(|r| r.label == label).unwrap().value, value);
+                assert!(has(&frame, label) && has(&frame, value));
+            }
+            assert!(has(&frame, state));
+            for label in [
+                "Engine",
+                "Fuel flow",
+                "Flow priority",
+                "Liquid fuel",
+                "Oxidizer",
+                "Solid fuel",
+                "RCS",
+            ] {
+                assert!(!rows.iter().any(|r| r.label == label || r.value == label));
+            }
+        }
+    }
+
+    #[test]
     fn part_readout_tracks_the_selected_hinge_and_omits_it_on_fixed_fins() {
         let mut f = Flight::try_new(&astral_explorers::craft::Craft::default()).unwrap();
         f.orbit_test();

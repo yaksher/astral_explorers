@@ -7,7 +7,7 @@ Liquid rockets and tanks share the game's LF and Ox resources. Stock bipropellan
 
 ## Launch and spacecraft propulsion
 
-Multi-engine mounts use coupled throttle and steering. The short LMDE is a game installation for smaller landers. Solid motor traces and some pressure curves are estimates. [Launch records](../research/hardware/catalogue/launch.toml) · [Spacecraft records](../research/hardware/catalogue/spacecraft.toml)
+Multi-engine mounts use coupled throttle and steering. The short LMDE is a game installation for smaller landers. Solid motor traces and some pressure curves are estimates. The **NSTAR unit** carries 81.5 kg of xenon and requires 2.5 kW at full thrust in vacuum. Its rated thrust is 92 mN. [Launch records](../research/hardware/catalogue/launch.toml) · [Spacecraft records](../research/hardware/catalogue/spacecraft.toml)
 
 | Selector label | Reference | Game size (m) | Propellant reference |
 |---|---|---|---|
@@ -34,6 +34,7 @@ Multi-engine mounts use coupled throttle and steering. The short LMDE is a game 
 | LM APS | Apollo LM ascent engine (15-aps) | 1.1938 × 0.81 | Aerozine 50 + NTO |
 | AJ10-137 | Apollo service propulsion engine (17-sps) | 3.9116 × 2.46 | Aerozine 50 + NTO |
 | LM DPS | TRW LM descent engine (16-dps) | 2.413 × 1.65 | Aerozine 50 + NTO |
+| NSTAR unit | [Deep Space 1 NSTAR ion engine][r2] | 0.92 × 0.6 | Xenon |
 
 ## Tanks and fuselage storage
 
@@ -148,7 +149,6 @@ Command capsules, recovery packs and electrical hardware are separate articles. 
 | Mastcam-Z | [Perseverance Mastcam-Z housing][r5] | 0.19 × 0.4 × 0.28 |
 | Voyager dish | [Voyager high-gain antenna][r5] | 1.35 × 3.7 |
 | Canadarm2 | [Canadarm2 maintenance arm][r5] | 9 × 1.5 × 1.2 |
-| NSTAR unit | [Deep Space 1 NSTAR exterior][r2] | 0.92 × 0.6 |
 
 ## Electrical ratings
 

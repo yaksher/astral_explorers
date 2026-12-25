@@ -202,12 +202,20 @@ impl Flight {
         if !matches!(self.status, Status::Flying | Status::Crashed) {
             return 0.;
         }
-        self.reaction.outputs.get(slot).copied().unwrap_or_else(|| {
+        let raw = self.reaction.outputs.get(slot).copied().unwrap_or_else(|| {
             self.stages
                 .last()
                 .unwrap()
                 .engine_output(slot, self.throttle)
-        })
+        });
+        if raw > 0.
+            && self.stages.last().unwrap().ion_kw > 0.
+            && self.display_group().instances[slot].part.spec().ion_kw > 0.
+        {
+            raw * self.electricity().ion_scale()
+        } else {
+            raw
+        }
     }
     pub fn jet_controlled(&self, slot: usize) -> bool {
         self.reaction.mask.contains(slot)
@@ -266,6 +274,11 @@ impl Flight {
             && (self.attitude.aim.is_some()
                 || self.attitude.axes != Vec3::ZERO
                 || omega.dot(omega) > 1e-24);
+        let power = if stage.ion_kw > 0. {
+            self.electricity().ion_scale()
+        } else {
+            1.
+        };
         let r = &mut self.reaction;
         let w = &mut r.work;
         w.jets.clear();
@@ -309,7 +322,10 @@ impl Flight {
         // Main-only and solid motors are fixed inputs. A shared motor
         // contributes its throttle request above and has no fixed output.
         for i in 0..count {
-            let fixed = stage.engine_output(i, self.throttle);
+            let mut fixed = stage.engine_output(i, self.throttle);
+            if power < 1. && self.layout.groups[row].instances[i].part.spec().ion_kw > 0. {
+                fixed *= power;
+            }
             if fixed > 0. && !r.mask.contains(i) {
                 let (p, axis) = self.airframe.nozzle(row, i);
                 demand.torque = demand.torque - (p - props.center).cross(axis * fixed);

@@ -1403,6 +1403,21 @@ fn equipment_power(kw: f64) -> (f64, &'static str) {
     }
 }
 
+struct ThrustReading(f64);
+
+impl std::fmt::Display for ThrustReading {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let n = self.0;
+        if n == 0. || n >= 1000. {
+            write!(f, "{:.0} kN", n / 1000.)
+        } else if n < 1. {
+            write!(f, "{:.0} mN", n * 1000.)
+        } else {
+            write!(f, "{n:.1} N")
+        }
+    }
+}
+
 fn info(g: &mut Canvas, p: Part, y: f32, atm: f64) {
     let spec = p.spec();
     let (probe_draw, probe_unit) = equipment_power(spec.drain);
@@ -1458,7 +1473,11 @@ fn info(g: &mut Canvas, p: Part, y: f32, atm: f64) {
         line(1, "Panel area", format_args!("{:.2} m^2", spec.wing_area));
         line(2, "Span", format_args!("{:.2} m", spec.mount_depth));
     } else {
-        line(1, "Fuel", format_args!("{:.0} kg", spec.fuel));
+        if spec.ion_kw > 0. {
+            line(1, "Xenon", format_args!("{} kg", spec.fuel));
+        } else {
+            line(1, "Fuel", format_args!("{:.0} kg", spec.fuel));
+        }
         line(
             2,
             if p.rail() { "Width" } else { "Diameter" },
@@ -1466,31 +1485,44 @@ fn info(g: &mut Canvas, p: Part, y: f32, atm: f64) {
         );
     }
     if spec.thrust > 0. {
-        let thrust_atm = if spec.airbreathing { 1. } else { atm };
+        let thrust_atm = if spec.ion_kw > 0. {
+            0.
+        } else if spec.airbreathing {
+            1.
+        } else {
+            atm
+        };
         let label = if thrust_atm == 0. {
             "Thrust (vac)"
         } else {
             "Thrust (1 atm)"
         };
         let thrust = spec.thrust_at_pressure(thrust_atm);
-        if thrust >= 1000. {
+        if spec.ion_kw > 0. {
+            line(3, label, format_args!("{}", ThrustReading(thrust)));
+        } else if thrust >= 1000. {
             line(3, label, format_args!("{:.0} kN", thrust / 1000.));
         } else if thrust > 0. && thrust < 0.05 {
             line(3, label, format_args!("<0.1 N"));
         } else {
             line(3, label, format_args!("{thrust:.1} N"));
         }
-        line(
-            4,
-            "Isp (1 atm)",
-            format_args!("{:.0} s", spec.isp_at_pressure(1.)),
-        );
-        if spec.air_draw_kg_s > 0. {
-            line(5, "Air demand", format_args!("{} kg/s", spec.air_draw_kg_s));
-        } else if spec.airbreathing {
-            line(5, "Intake", format_args!("Integral"));
+        if spec.ion_kw > 0. {
+            line(4, "Isp (vacuum)", format_args!("{:.0} s", spec.isp));
+            line(5, "Power input", format_args!("{} kW", spec.ion_kw));
         } else {
-            line(5, "Isp (vacuum)", format_args!("{:.0} s", spec.isp));
+            line(
+                4,
+                "Isp (1 atm)",
+                format_args!("{:.0} s", spec.isp_at_pressure(1.)),
+            );
+            if spec.air_draw_kg_s > 0. {
+                line(5, "Air demand", format_args!("{} kg/s", spec.air_draw_kg_s));
+            } else if spec.airbreathing {
+                line(5, "Intake", format_args!("Integral"));
+            } else {
+                line(5, "Isp (vacuum)", format_args!("{:.0} s", spec.isp));
+            }
         }
     }
     if duct {
@@ -1929,6 +1961,40 @@ mod tests {
     }
 
     #[test]
+    fn nstar_tooltip_and_stage_show_vacuum_millinewtons() {
+        for pressure in [0., 1.] {
+            let mut frame = Frame::default();
+            info(
+                &mut Canvas::new(&mut frame, &test_input()),
+                Part::NSTAR,
+                TOP,
+                pressure,
+            );
+            let row = |name: &str| {
+                frame.texts.windows(2).find(|r| r[0].text == name).unwrap()[1]
+                    .text
+                    .as_str()
+            };
+            assert_eq!(row("Xenon"), "81.5 kg");
+            assert_eq!(row("Thrust (vac)"), "92 mN");
+            assert_eq!(row("Isp (vacuum)"), "3100 s");
+            assert_eq!(row("Power input"), "2.5 kW");
+            assert!(
+                !frame
+                    .texts
+                    .iter()
+                    .any(|t| t.text == "Fuel" || t.text == "Isp (1 atm)")
+            );
+        }
+        let craft = Craft::decode("KSP7 1 ~02FDa;0,0,0,0,0,0,0,0").unwrap();
+        let mut editor = Editor::with_design(craft, "Ion stage", false);
+        let frame = draw(&mut editor, test_input());
+        assert!(frame.texts.iter().any(|t| t.text == "92 mN"));
+        assert_eq!(ThrustReading(1.1).to_string(), "1.1 N");
+        assert_eq!(ThrustReading(1200.).to_string(), "1 kN");
+    }
+
+    #[test]
     fn tooltip_isp_ratings_match_the_motor_pressure_curves() {
         for &part in craft::parts() {
             let mut frame = Frame::default();
@@ -1941,6 +2007,12 @@ mod tests {
                 .collect();
             if spec.thrust == 0. {
                 assert!(rows.is_empty());
+                continue;
+            }
+            if spec.ion_kw > 0. {
+                assert_eq!(rows.len(), 1);
+                assert_eq!(rows[0][0].text, "Isp (vacuum)");
+                assert_eq!(rows[0][1].text, format!("{:.0} s", spec.isp));
                 continue;
             }
             assert_eq!(rows.len(), if spec.airbreathing { 1 } else { 2 });

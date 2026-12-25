@@ -67,7 +67,11 @@ impl EngineDesign {
 
     pub fn supports(part: Part) -> bool {
         let spec = part.spec();
-        part.motor() && !spec.fuel_only_motor() && !spec.solid && spec.model.is_empty()
+        part.motor()
+            && !spec.fuel_only_motor()
+            && spec.ion_kw == 0.
+            && !spec.solid
+            && spec.model.is_empty()
     }
 
     pub fn for_part(part: Part) -> Option<Self> {

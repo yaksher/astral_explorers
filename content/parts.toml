@@ -2392,13 +2392,17 @@ impact = 673650
 mount_depth = 1.2
 
 [[parts]]
-name = "NSTARPayload"
+name = "NSTAR"
 code = 765
 label = "NSTAR unit"
-title = "NSTAR propulsion hardware payload"
-kind = "Dry thruster payload / stack"
-category = "utility"
-profile = { shape = "module" }
+title = "Deep Space 1 NSTAR ion drive"
+kind = "Xenon · vacuum only / 2.5 kW"
+profile = { shape = "engine" }
+nozzles = { count = 1, offset = 0, diameter = 0.30, shoulder = 0.68 }
+ion_kw = 2.5
+fuel = 81.5
+thrust = 0.092
+isp = 3100
 height = 0.92
 width = 0.6
 dry = 48

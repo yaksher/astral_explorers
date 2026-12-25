@@ -137,6 +137,9 @@ pub struct Spec {
     /// Uses only the shared liquid fuel pool, including in vacuum.
     #[serde(default)]
     pub monopropellant: bool,
+    /// Input at rated thrust for a vacuum-only engine with its own xenon pack.
+    #[serde(default)]
+    pub ion_kw: f64,
     nozzles: Option<nozzles::Nozzles>,
     #[serde(default)]
     pub fins: bool,
@@ -303,7 +306,9 @@ impl Spec {
 
     pub fn intake_fraction(&self, atm: f64) -> f64 {
         // Scale the static mass flux with pressure, before Mach correction.
-        if self.airbreathing {
+        if self.ion_kw > 0. && atm > 0. {
+            0.
+        } else if self.airbreathing {
             atm.clamp(0., 1.)
         } else {
             1.
@@ -368,6 +373,7 @@ impl Spec {
             ("charge", self.charge),
             ("capacity", self.capacity),
             ("drain", self.drain),
+            ("ion_kw", self.ion_kw),
             ("solar", self.solar),
             ("generator", self.generator),
             ("alternator", self.alternator),
@@ -397,6 +403,15 @@ impl Spec {
             "heat_limit must be finite and above 288 K",
         )?;
 
+        require(
+            self.ion_kw == 0.
+                || matches!(self.profile, Engine { cluster: false })
+                    && !self.fuel_only_motor()
+                    && self.alternator == 0.
+                    && self.nozzles.is_some()
+                    && self.gimbal_degrees == 0.,
+            "ion_kw requires a fixed single ion engine with no alternator",
+        )?;
         let radial = matches!(self.profile, Module { radial: true });
         require(
             !self.monopropellant
@@ -457,7 +472,11 @@ impl Spec {
         match self.profile {
             Booster if local && !self.solid => {} // A radial motor can have an external feed.
             Tank { .. } | Booster => require(self.fuel > 0., "fuel must be positive")?,
-            _ => require(self.fuel == 0., "only tanks and boosters may store fuel")?,
+            Engine { .. } if self.ion_kw > 0. => require(self.fuel > 0., "missing xenon capacity")?,
+            _ => require(
+                self.fuel == 0.,
+                "only tanks, boosters and ion packs may store fuel",
+            )?,
         }
         require(
             (0.0..=90.0).contains(&self.gimbal_degrees)

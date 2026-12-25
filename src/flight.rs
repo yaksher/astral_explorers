@@ -269,6 +269,9 @@ pub struct Stage {
     pub(crate) reaction_mask: Slots,
     pub(crate) solid_thrust: f64,
     pub(crate) solid_vertical: f64,
+    /// Installed ion motors at full command, before electrical limits.
+    pub(crate) ion_thrust: f64,
+    pub(crate) ion_kw: f64,
     pub(crate) cut_throttle: bool,
     /// Resultant in vehicle axes per newton of rated engine thrust.
     pub(crate) axis: Vec3,
@@ -290,6 +293,8 @@ impl Stage {
             capacity: 0.,
             solid_thrust: 0.,
             solid_vertical: 0.,
+            ion_thrust: 0.,
+            ion_kw: 0.,
             thrust: 0.,
             isp: 0.,
             axis: Vec3::ZERO,
@@ -1366,7 +1371,7 @@ impl Flight {
             .burn_time(self.stages.len() - 1, dv, self.pressure_atm())
     }
 
-    /// Kilograms of liquid fuel, oxidizer and solid propellant in the
+    /// Kilograms of liquid fuel, oxidizer and local charge (solid or xenon) in the
     /// active group's physical slot. A cut never moves fuel between tanks.
     pub fn propellants(&self, slot: usize) -> Option<[f64; 3]> {
         self.layout.routing.amounts(self.stages.len() - 1, slot)
@@ -2021,9 +2026,17 @@ impl Flight {
             _ => self.guided_label(),
         }
     }
+    fn delivered_thrust(&self, requested: f64) -> f64 {
+        let ion = self.stages.last().unwrap().ion_thrust * self.throttle;
+        if ion > 0. {
+            (requested - ion * (1. - self.electricity().ion_scale())).max(0.)
+        } else {
+            requested
+        }
+    }
     fn main_thrust(&self) -> f64 {
         let s = self.stages.last().unwrap();
-        s.solid_thrust + (s.thrust - s.solid_thrust) * self.throttle
+        self.delivered_thrust(s.solid_thrust + (s.thrust - s.solid_thrust) * self.throttle)
     }
     fn thrust(&self) -> f64 {
         if self.pack_force != Vec3::ZERO {
@@ -2031,7 +2044,7 @@ impl Flight {
         }
         self.reaction
             .delivered()
-            .unwrap_or_else(|| self.main_thrust())
+            .map_or_else(|| self.main_thrust(), |f| self.delivered_thrust(f))
     }
     /// The pad can support an ignited vehicle until the engines lift its
     /// weight. An inert stack stays fixed in the rotating surface frame.
@@ -2293,7 +2306,16 @@ impl Flight {
             }
             let row = self.stages.len() - 1;
             let assisted = !lost && self.sas();
-            let (pulse, jet_braking) = self.motor_pulse(row, assisted);
+            let (mut pulse, jet_braking) = self.motor_pulse(row, assisted);
+            let e = self.circuit(Some(&pulse.outputs));
+            // The power cap changes both acceleration and the xenon
+            // exhaustion instant. Keep the same reaction jet allocation.
+            if e.ion_scale() < 1. {
+                pulse = self
+                    .layout
+                    .routing
+                    .powered(row, self.valves(), e.ion_scale());
+            }
             // The mixed pulse includes the actual jet demands. Clip
             // both clocks here, without running the mixer twice. A
             // sub-ULP remainder is debited by consume at this epoch.
@@ -2304,7 +2326,6 @@ impl Flight {
                     **end = change;
                 }
             }
-            let e = self.circuit(Some(&pulse.outputs));
             self.attitude.wheel_limit = e.wheels * e.wheel_scale();
             let force = pulse.thrust;
             if warp_band.is_some() && force > 0. {

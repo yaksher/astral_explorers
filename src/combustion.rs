@@ -145,11 +145,11 @@ impl Flight {
             })
             .collect();
         for (body, slot, amounts, mix) in burning {
-            let (_, e) = self.source(body, slot);
+            let (part, e) = self.source(body, slot);
             let mass = amounts.iter().sum::<f64>();
             let rate = self.collider(body).hull.release_capacity(slot) / 1.2;
             let spent = self.drain_tank(body, slot, rate * dt / mass);
-            let kg = combustible(spent, mix);
+            let kg = released_fuel(part, spent, mix);
             if (self.time * 10.).floor() > ((self.time - dt) * 10.).floor() || spent == amounts {
                 if kg > 0. {
                     self.feedback.share(&mut self.companions, &[body], e);
@@ -214,7 +214,7 @@ impl Flight {
         let (part, mut e) = self.source(body, slot);
         let removed = self.drain_tank(body, slot, 1.);
         assert_eq!(removed, amounts, "rupture must empty its physical tank");
-        let kg = combustible(removed, mix);
+        let kg = released_fuel(part, removed, mix);
         if kg > 0. {
             e.cue = Cue::Explosion { part, kg };
             self.feedback.share(&mut self.companions, &[body], e);
@@ -225,9 +225,43 @@ impl Flight {
     }
 }
 
+// Local motor inventory is combustible in a solid case. A torn
+// electric drive loses the mass of its inert xenon without a flame.
+fn released_fuel(part: Part, amounts: [f64; 3], mix: [f64; 2]) -> f64 {
+    if part.spec().ion_kw > 0. {
+        0.
+    } else {
+        combustible(amounts, mix)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nstar_rupture_vents_inert_xenon_without_fire_or_blast() {
+        let mut f = Flight::try_new(&Craft::decode("KSP7 0 ~02EEa~02FDa").unwrap()).unwrap();
+        f.orbit_test();
+        let before = f.mass();
+        f.layout.routing.crush(Slots::one(1));
+        f.combust(0.);
+        assert!((before - f.mass() - 81.5).abs() < 1e-9);
+        assert_eq!(f.propellants(1), Some([0.; 3]));
+        assert!(f.events().iter().any(|e| matches!(
+            e.cue,
+            Cue::Leak {
+                part: Part::NSTAR,
+                ..
+            }
+        )));
+        assert!(
+            f.events()
+                .iter()
+                .all(|e| !matches!(e.cue, Cue::Fire { .. } | Cue::Explosion { .. }))
+        );
+        assert!(!f.rupturing());
+    }
 
     fn charge(cut: bool, copies: u8) -> Craft {
         let mut c = Craft::decode(if cut { "KSP7 0 AaEaBa" } else { "KSP7 0 AaBa" }).unwrap();

@@ -65,6 +65,9 @@ impl Field {
             return &[Span, RootChord, TipChord, Sweep];
         }
         let spec = part.spec();
+        if spec.ion_kw > 0. {
+            return &[Fuel, Limit];
+        }
         if let Some(t) = config.tank_shape(part) {
             if part.adapter() {
                 return &[TopDiameter, BottomDiameter, Height];
@@ -189,7 +192,7 @@ const ROLES: [(EngineRole, &str); 3] = [
 ];
 
 fn liquid_motor(part: Part, config: Config) -> bool {
-    part.spec().thrust > 0. && !config.solid
+    part.spec().thrust > 0. && part.spec().ion_kw == 0. && !config.solid
 }
 
 fn solid_motor(part: Part, config: Config) -> bool {
@@ -823,6 +826,17 @@ impl Editor {
             );
             return;
         }
+        if part.spec().ion_kw > 0. {
+            g.txt(
+                x,
+                r.bottom() - 33.,
+                12.,
+                STEEL,
+                BOLD,
+                format_args!("{:.1} kW / Vacuum only", part.spec().ion_kw),
+            );
+            return;
+        }
         let note = match part.spec().profile {
             Profile::Booster if config.solid => "Fixed burn until empty",
             Profile::Booster | Profile::Jet | Profile::Engine { .. } => match config.role {
@@ -868,9 +882,15 @@ impl Field {
             BottomDiameter => ("Bottom diameter", MINT, TankShape::metres(value)),
             CaseDiameter => ("Case diameter", MINT, TankShape::metres(value)),
             Height => ("Height", MINT, TankShape::metres(value)),
+            Fuel if part.spec().ion_kw > 0. => ("Xenon", MINT, solid),
             Fuel if c.solid => ("Solid fuel", AMBER, solid),
             Fuel => ("Liquid fuel", MINT, liquid),
             Oxidizer => ("Oxidizer", BLUE, oxidizer),
+            Limit if part.spec().ion_kw > 0. => (
+                "Thrust limiter",
+                AMBER,
+                part.spec().thrust * f64::from(c.limit) * 10.,
+            ),
             Limit => (
                 "Thrust limiter",
                 AMBER,
@@ -938,6 +958,7 @@ impl Field {
             g.right(right, y, 13., color, MONO, format_args!("{sign}{value}"));
         } else {
             let (unit, precision) = match self {
+                Limit if part.spec().ion_kw > 0. => ("mN", 1),
                 Limit => ("kN", 1),
                 Gimbal => ("deg", 2),
                 _ => ("kg", 1),
@@ -1335,6 +1356,45 @@ mod tests {
         assert_eq!(e.craft, original);
         hit(&mut e, b'Z');
         assert_eq!(e.craft, design);
+    }
+
+    #[test]
+    fn ion_engine_window_shows_only_xenon_and_vacuum_thrust_limit() {
+        for hangar in [false, true] {
+            let mut craft = Craft::empty();
+            craft.insert(Part::FriendshipCommand, 0).unwrap();
+            craft.insert(Part::NSTAR, 1).unwrap();
+            let mut e = Editor::with_design(craft, "Ion controls", hangar);
+            e.open_part(&Canvas::new(&mut Frame::default(), &test_input()), 1);
+            let config = e.craft.config(1).unwrap();
+            let panel = e.part_window.unwrap().bounds(
+                &Canvas::new(&mut Frame::default(), &test_input()),
+                Part::NSTAR,
+                config,
+            );
+            let mut frame = Frame::default();
+            e.draw_part_window(&mut Canvas::new(&mut frame, &test_input()));
+            for text in [
+                "Xenon",
+                "81.5 kg",
+                "Thrust limiter",
+                "92.0 mN",
+                "2.5 kW / Vacuum only",
+            ] {
+                assert!(frame.texts.iter().any(|t| t.text == text), "{text}");
+            }
+            for text in ["Role", "RCS", "Gimbal limit", "Design engine"] {
+                assert!(!frame.texts.iter().any(|t| t.text == text), "{text}");
+            }
+            click(&mut e, step_key(track(panel, Part::NSTAR, 0), false));
+            let frame = click(&mut e, step_key(track(panel, Part::NSTAR, 1), false));
+            assert_eq!(e.craft.config(1).unwrap().fuel, 99);
+            assert_eq!(e.craft.config(1).unwrap().limit, 99);
+            assert!(frame.texts.iter().any(|t| t.text == "91.1 mN"));
+            hit(&mut e, b'Z');
+            hit(&mut e, b'Z');
+            assert_eq!(e.craft.config(1).unwrap(), config);
+        }
     }
 
     #[test]

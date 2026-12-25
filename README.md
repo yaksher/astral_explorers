@@ -148,6 +148,8 @@ Load the MarCO example in the VAB and press **I** to start in Earth orbit. The l
 - Solar output follows an inverse-square law with distance from the Sun, assumes perfect tracking and drops to zero during eclipse. The Hubble-inspired **Solar wing** is rated for 2.5 kW at Earth's distance. The Perseverance-inspired **Power module** supplies 110 W continuously.
 - **Hubble wheels** use electricity to turn the craft about all three axes. Power use follows the largest fraction of rated torque delivered on any axis. Attached hardware shares charge even across a closed fuel valve. Stored energy follows each battery through stage changes.
 
+- **NSTAR unit** carries its own xenon. Try the [ion probe](examples/ion-probe.md) with **I** and **Z**. Inspect the drive in orbit to see the available electrical power, thrust in millinewtons and flow in milligrams per second. The blue beam shortens as the battery empties.
+
 ## Recover a capsule
 
 Fit the **Single ringsail** from **Utility** above the **Friendship 7** capsule from **Pods**. The bay puts parachutes on the last staging row by default. Press **Space** when that row is next and look for **PARACHUTE ARMED**. The pack waits for descent, at least 0.65 atm of pressure and dynamic pressure at or below 12 kPa. Below about 3 km above the surface it takes six seconds to spread from packed to full diameter. An open canopy tears above 24 kPa, so allow time and altitude for a safe opening. Touchdown releases the canopy. After the capsule settles in water, the flight status reads **Afloat**. [Friendship 7 recovery walkthrough](examples/friendship.md)

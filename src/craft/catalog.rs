@@ -175,6 +175,7 @@ presets! {
     EagleCommand = 754,
     SurveyorLandingGear = 758,
     EagleLandingGear = 759,
+    NSTAR = 765,
     #[cfg(test)] TestFinnedEngine = 0xFF02,
     #[cfg(test)] ReferenceTank = 0xFF03,
     #[cfg(test)] SpinTank = 0xFF01,

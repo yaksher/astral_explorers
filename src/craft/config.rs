@@ -92,10 +92,11 @@ impl Config {
             && (-10..=10).contains(&self.priority)
             && (!self.crossfeed || part.rail() || part.separator())
             && (self.solid == s.solid || s.booster_titles.is_some())
-            && (!self.role.reaction() || s.thrust > 0. && !self.solid)
+            && (!self.role.reaction() || s.thrust > 0. && !self.solid && s.ion_kw == 0.)
             && (s.thrust > 0. || self.limit == 100)
             && (s.fuel > 0. || self.fuel == 100)
-            && (s.fuel > 0. && !self.solid || self.oxidizer == 100 && self.priority == 0)
+            && (s.fuel > 0. && !self.solid && s.ion_kw == 0.
+                || self.oxidizer == 100 && self.priority == 0)
     }
 
     pub fn gimbal_degrees(self, part: Part) -> f64 {
@@ -108,12 +109,12 @@ impl Config {
         self.amounts_for(part, MIX)
     }
 
-    /// Kilograms of liquid fuel, oxidizer and solid charge, in that order.
+    /// Kilograms of liquid fuel, oxidizer and local propellant (solid or xenon).
     pub fn amounts_for(self, part: Part, mix: [f64; 2]) -> [f64; 3] {
         let s = self.hardware(part);
         let capacity = s.fuel;
         let fuel = capacity * f64::from(self.fuel) / 100.;
-        if self.solid {
+        if self.solid || s.ion_kw > 0. {
             [0., 0., fuel]
         } else if s.contents == Contents::Oxidizer {
             [0., capacity * f64::from(self.oxidizer) / 100., 0.]

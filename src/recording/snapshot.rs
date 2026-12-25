@@ -8,7 +8,7 @@ use crate::{craft::catalogue_stamp, flight::astronaut::Motion, pilot::Warp};
 use bincode::Options;
 
 // Increment when the layout changes independently of the physics model.
-const TAG: &[u8; 4] = b"KSS\x12";
+const TAG: &[u8; 4] = b"KSS\x13";
 pub const MAX_SNAPSHOT_BYTES: usize = 256 * 1024 * 1024;
 
 impl Session {
@@ -205,6 +205,40 @@ mod tests {
         let expected = live.snapshot().unwrap();
         assert!(resumed.snapshot().unwrap() == expected);
         assert!(replay.snapshot().unwrap() == expected);
+    }
+
+    #[test]
+    fn nstar_replay_crosses_the_battery_limit_on_the_same_tick() {
+        let craft = Craft::decode(include_str!("../../examples/ion-probe.craft")).unwrap();
+        let mut live = Session::recorded(craft, Start::Orbit(Body::Earth)).unwrap();
+        live.command(Command::Throttle(1.));
+        for _ in 0..4100 {
+            live.tick();
+        }
+        assert_eq!(live.run.sim.engine_output(1), 0.092);
+        live.command(Command::Suspend(true));
+        let mut resumed = Session::from_snapshot(&live.snapshot().unwrap()).unwrap();
+        for session in [&mut live, &mut resumed] {
+            session.command(Command::Suspend(false));
+            for _ in 0..150 {
+                session.tick();
+            }
+            let f = &session.run.sim;
+            assert!((0.00084..0.00086).contains(&f.engine_output(1)));
+            assert_eq!(f.electricity().charge, 0.);
+            session.command(Command::Throttle(0.));
+            for _ in 0..150 {
+                session.tick();
+            }
+            session.command(Command::Throttle(1.));
+            session.tick();
+            assert!(session.run.sim.engine_output(1) > 0.02);
+            session.command(Command::Suspend(true));
+        }
+        let replay = live.recording().unwrap().clone().resume().unwrap();
+        let bytes = live.snapshot().unwrap();
+        assert!(resumed.snapshot().unwrap() == bytes);
+        assert!(replay.snapshot().unwrap() == bytes);
     }
 
     #[test]

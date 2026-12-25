@@ -481,7 +481,7 @@ impl Model {
         let count = if f.status != Status::Pad {
             outputs.resize(instances.len(), Plume::default());
             for (slot, plume) in outputs.iter_mut().enumerate() {
-                if stage.reaction_motor(slot) {
+                if stage.reaction_motor(slot) || instances[slot].part.spec().ion_kw > 0. {
                     plume.power = 1.;
                     firing |= f.engine_output(slot) > 0.;
                     continue;
@@ -544,13 +544,14 @@ impl Model {
             f.gear(),
             |i| f.part_heat(i),
             |i| {
-                (i < count && stage.reaction_motor(i)).then(|| {
-                    if f.engine_output(i) > 0. {
-                        (f.engine_output(i) / f.engine_rating(i).thrust) as f32
-                    } else {
-                        0.
-                    }
-                })
+                (i < count && (stage.reaction_motor(i) || instances[i].part.spec().ion_kw > 0.))
+                    .then(|| {
+                        if f.engine_output(i) > 0. {
+                            (f.engine_output(i) / f.engine_rating(i).thrust) as f32
+                        } else {
+                            0.
+                        }
+                    })
             },
         );
         self.active_flex = count as usize;
@@ -2170,6 +2171,27 @@ mod tests {
         assert_eq!(f.debris()[0].gear(), half);
         f.step(1.4);
         assert_eq!(f.debris()[0].gear(), Gear::Deployed);
+    }
+
+    #[test]
+    fn nstar_beam_tracks_delivered_power_without_rebuilding_the_hull() {
+        let craft = Craft::decode(include_str!("../examples/ion-probe.craft")).unwrap();
+        let mut f = Flight::try_new(&craft).unwrap();
+        f.orbit_test();
+        let mut model = Model::default();
+        let mut beam = |f: &Flight| {
+            let lit = model.flight(&f.group(0).instances, false, f);
+            (model.revision, lit, model.flex[2][7] as u32 - 1)
+        };
+        f.set_throttle(1.);
+        let (r, lit, length) = beam(&f);
+        assert!(lit && length == 255);
+        f.step(75.);
+        let (same, lit, faint) = beam(&f);
+        assert_eq!(r, same);
+        assert!(lit && (23..=26).contains(&faint));
+        f.set_throttle(0.);
+        assert_eq!(beam(&f), (r, false, 0));
     }
 
     #[test]

@@ -44,6 +44,7 @@ impl Readings {
         self.used = 0;
         let v = f.display_group().instances[i];
         let s = v.wing.map_or(v.part, |wing| wing.preset).spec();
+        let ion = s.ion_kw > 0.;
         let supply = f.part_supply(i).unwrap();
         let heat = f.part_heat(i).unwrap_or_default();
         let impact = f.impact_damage().get(i).copied().unwrap_or(0);
@@ -61,16 +62,29 @@ impl Readings {
             ("JAMMED", AMBER)
         } else if damage > 0. {
             ("DAMAGED", AMBER)
+        } else if ion
+            && f.throttle > 0.
+            && supply.enabled
+            && supply.supplied
+            && supply.limiter > 0.
+            && f.pressure_atm() == 0.
+            && f.electricity().ion_scale() < 1.
+        {
+            ("POWER LIMIT", AMBER)
         } else if thrust > 0. {
             ("FIRING", LAMP)
         } else if s.thrust > 0. {
             if supply.limiter == 0. {
                 ("DISABLED", MUTED)
+            } else if ion && f.pressure_atm() > 0. {
+                ("VACUUM ONLY", AMBER)
             } else if on_pad || !supply.enabled {
                 ("STAGED", SILVER)
             } else if s.airbreathing && supply.intake == 0. {
                 ("NO INTAKE AIR", AMBER)
-            } else if !supply.supplied {
+            } else if ion && supply.amounts[2] == 0. {
+                ("NO XENON", AMBER)
+            } else if !ion && !supply.supplied {
                 ("NO FUEL", AMBER)
             } else {
                 ("IDLE", MINT)
@@ -86,7 +100,40 @@ impl Readings {
             .map_or(&s.title, |names| &names[usize::from(supply.solid)]);
         self.state = state;
         self.ink = ink;
-        if s.thrust > 0. {
+        if ion {
+            let fraction = (thrust / s.thrust).clamp(0., 1.);
+            let power = fraction * s.ion_kw;
+            let flow = thrust / (s.isp * flight::G0) * 1e6;
+            let xenon = supply.amounts[2];
+            self.meter(
+                "Thrust",
+                format_args!("{:.1} mN", thrust * 1000.),
+                fraction,
+                MINT,
+            );
+            self.line(
+                "Thrust limit",
+                format_args!("{:.0}%", supply.limiter * 100.),
+                WHITE,
+            );
+            self.line("Specific impulse", format_args!("{:.1} s", s.isp), WHITE);
+            self.meter(
+                "Input power",
+                format_args!("{power:.2} / {:.2} kW", s.ion_kw),
+                fraction,
+                MINT,
+            );
+            self.meter(
+                "Xenon",
+                format_args!("{xenon:.1} / {:.1} kg", s.fuel),
+                xenon / s.fuel,
+                BLUE,
+            );
+            self.line("Xenon flow", format_args!("{flow:.3} mg/s"), WHITE);
+            if leak > 0. {
+                self.line("Xenon leak", format_args!("{leak:.2} kg/s"), RED);
+            }
+        } else if s.thrust > 0. {
             let role = match supply.role {
                 EngineRole::Main => "Main",
                 EngineRole::Reaction => "RCS",
@@ -144,7 +191,7 @@ impl Readings {
                 SILVER,
             );
         }
-        if s.fuel > 0. {
+        if s.fuel > 0. && !ion {
             let capacity = Config {
                 solid: supply.solid,
                 tank: v.tank,

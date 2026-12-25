@@ -4,7 +4,7 @@ use super::routing::Routing;
 use super::*;
 
 impl Report {
-    /// Initial fuel, oxygen and solid mass of one copy on its installed circuit.
+    /// Initial fuel, oxygen and local propellant mass of one copy on its installed circuit.
     pub fn loaded_amounts(&self, index: usize) -> Option<[f64; 3]> {
         let slot = self.instances().iter().position(|v| v.index == index)?;
         Some(self.routing.pad_amounts(slot))

@@ -163,8 +163,13 @@ impl Site {
         Some((slot, event))
     }
 
+    /// Internal propellant cannot reach another motor, even over crossfeed.
+    fn local_pack(&self) -> bool {
+        self.solid || self.spec.ion_kw > 0.
+    }
+
     fn available(&self, tank: &[f64; 3], circuit: &Circuit) -> f64 {
-        if self.solid {
+        if self.local_pack() {
             tank[2]
         } else if self.spec.fuel_only_motor() {
             circuit.pools[0].total
@@ -214,7 +219,7 @@ impl Site {
 pub struct PartSupply {
     /// Current mass in kg, including all three propellants.
     pub mass: f64,
-    /// Liquid fuel, oxidizer and solid propellant in kg.
+    /// Liquid fuel, oxidizer and local propellant (solid or xenon), in kg.
     pub amounts: [f64; 3],
     /// Full-tank mass fractions for a mixed liquid tank.
     pub tank_mix: [f64; 2],
@@ -225,7 +230,7 @@ pub struct PartSupply {
     pub limiter: f64,
     /// Ignition stage reached and valve usable.
     pub enabled: bool,
-    /// Solid charge or a usable mixture on this motor's feed network.
+    /// Local charge or a usable mixture on this motor's feed network.
     pub supplied: bool,
     /// Fraction of full-command inlet demand satisfied on this circuit.
     pub intake: f64,
@@ -555,6 +560,7 @@ impl ReleasedFeed {
             Valves::direct(1.),
             self.pressure_atm,
             self.oxygen_mach,
+            1.,
             connected,
         );
         self.thrust = burn.thrust;
@@ -740,14 +746,14 @@ impl Routing {
     fn load_mixtures(&mut self, craft: &Craft, geometry: &[Instance]) {
         let mut demand = vec![[LiquidFlow::default(); 2]; self.sites.len()];
         for site in &self.sites {
-            if site.solid || site.spec.fuel_only_motor() || site.limit(0) == 0. {
+            if site.local_pack() || site.spec.fuel_only_motor() || site.limit(0) == 0. {
                 continue;
             }
             let flow = site.thrust / (site.impulse(0.).0 * G0);
             demand[site.network][usize::from(!site.role.main())].add(site, flow);
         }
         for (id, (site, v)) in self.sites.iter_mut().zip(geometry).enumerate() {
-            if site.solid || site.spec.fuel == 0. {
+            if site.local_pack() || site.spec.fuel == 0. {
                 continue;
             }
             let [main, jets] = demand[site.network];
@@ -903,7 +909,10 @@ impl Routing {
             if matches!(site.device,Device::Motor(at) if at<row) {
                 site.device = Device::Open;
             }
-            if !site.solid {
+            if site.spec.ion_kw > 0. {
+                // Unpiloted wreckage carries no live electric bus.
+                site.thrust = 0.;
+            } else if !site.solid {
                 site.thrust *= valves.get(slot, &site);
                 site.role = EngineRole::Main;
             }
@@ -932,6 +941,7 @@ impl Routing {
             Valves::direct(throttle),
             atm,
             self.oxygen_mach,
+            1.,
             connected,
         )
     }
@@ -1009,11 +1019,16 @@ impl Routing {
     }
 
     pub(crate) fn commanded(&self, row: usize, valves: Valves<'_>) -> Pulse {
+        self.powered(row, valves, 1.)
+    }
+
+    pub(crate) fn powered(&self, row: usize, valves: Valves<'_>, ion_scale: f64) -> Pulse {
         Self::schedule(
             row,
             valves,
             self.pressure_atm,
             self.oxygen_mach,
+            ion_scale,
             self.connected(row).map(|(i, p)| (i, p, &self.tanks[i])),
         )
     }
@@ -1023,6 +1038,7 @@ impl Routing {
         valves: Valves<'_>,
         atm: f64,
         oxygen_mach: Option<f64>,
+        ion_scale: f64,
         connected: impl Iterator<Item = (usize, &'a Site, &'a [f64; 3])> + Clone,
     ) -> Pulse {
         let mut circuits = Self::supply(row, Some(valves), connected.clone());
@@ -1054,6 +1070,8 @@ impl Routing {
             }
             let (power, boundary) = if p.solid {
                 p.spec.solid_power(available, p.charge_kg)
+            } else if p.spec.ion_kw > 0. {
+                (ion_scale, 0.)
             } else {
                 (1., 0.)
             };
@@ -1065,6 +1083,8 @@ impl Routing {
             // A grounded fan still has a tankful of reachable liquid fuel.
             if p.spec.fuel_only_motor() {
                 circuit.single = true;
+            } else if p.local_pack() {
+                burn.usable += available;
             }
             let (flow, efficiency) = p.spec.air_performance(atm, oxygen_mach);
             let vacuum = command * flow * circuit.inlet(p);
@@ -1078,10 +1098,9 @@ impl Routing {
             }
             let rate = vacuum / (rated * G0);
             let force = vacuum * (isp / rated);
-            if p.solid {
+            if p.local_pack() {
                 burn.rates[id][2] = rate;
                 burn.duration = burn.duration.min((available - boundary) / rate);
-                burn.usable += available;
             } else {
                 if p.spec.fuel_only_motor() {
                     circuit.single_flow += rate;
@@ -1127,7 +1146,7 @@ impl Routing {
         let motor = p.spec.thrust > 0.;
         let mut intake = 1.;
         let supplied = motor
-            && if p.solid {
+            && if p.local_pack() {
                 amounts[2] > EMPTY
             } else {
                 let circuits = Self::supply(
@@ -1178,6 +1197,8 @@ impl Routing {
         stage.reaction_mask.clear();
         stage.solid_thrust = 0.;
         stage.solid_vertical = 0.;
+        stage.ion_kw = 0.;
+        stage.ion_thrust = 0.;
         for (i, (id, p)) in self.connected(row).enumerate() {
             let loaded = self.tanks[id].iter().sum::<f64>();
             stage.loads[i] = loaded;
@@ -1188,6 +1209,9 @@ impl Routing {
                 stage.solid_mask.insert(i);
                 stage.solid_thrust += burn.outputs[i];
                 stage.solid_vertical += burn.outputs[i] * p.axis.y;
+            } else if p.spec.ion_kw > 0. {
+                stage.ion_kw += p.spec.ion_kw * burn.outputs[i] / p.rated;
+                stage.ion_thrust += burn.outputs[i];
             }
             mass += p.dry + loaded;
         }
@@ -1312,6 +1336,55 @@ mod tests {
         f.set_throttle(1.);
         close(f.delta_v(), c.check().dv);
         f
+    }
+
+    #[test]
+    fn nstar_has_an_exact_local_cutoff_and_separation_disconnects_power() {
+        use crate::craft::stock::*;
+        let mut c = stack(&[FriendshipCommand, Tank, NSTAR]);
+        let mut config = c.config(2).unwrap();
+        config.fuel = 40;
+        config.limit = 80;
+        c.set_config(2, config).unwrap();
+        assert!(
+            c.set_config(
+                2,
+                Config {
+                    role: EngineRole::Shared,
+                    ..config
+                }
+            )
+            .is_err()
+        );
+        assert!(
+            c.set_config(
+                2,
+                Config {
+                    oxidizer: 80,
+                    ..config
+                }
+            )
+            .is_err()
+        );
+        assert!(EngineDesign::for_part(NSTAR).is_none());
+        let mut routing = c.check().routing;
+        let hold = routing.tanks[1];
+        let cmd = Valves::direct(0.5);
+        let burn = routing.powered(0, cmd, 0.25);
+        close(burn.thrust, 0.0092);
+        close(burn.duration, 32.6 * (G0 * 3100.) / 0.0092);
+        routing.consume(&burn, 0.5 * burn.duration);
+        close(routing.tanks[2][2], 16.3);
+        let mut released = routing.release(0, &Slots::one(2), cmd);
+        released.plan(&[0]);
+        assert_eq!((released.thrust, released.flow), (0., 0.));
+        assert_eq!(released.amounts(0), Some(routing.tanks[2]));
+        let rest = routing.commanded(0, cmd);
+        close(rest.duration, burn.duration * 0.125);
+        routing.consume(&rest, rest.duration);
+        assert_eq!(routing.tanks[1], hold);
+        assert_eq!(routing.tanks[2], [0.; 3]);
+        assert_eq!(routing.commanded(0, cmd).thrust, 0.);
     }
 
     #[test]

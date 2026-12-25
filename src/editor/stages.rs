@@ -346,7 +346,7 @@ impl Editor {
                 12.,
                 STEEL,
                 MONO,
-                format_args!("{:.0} kN", group.stage.thrust / 1000.),
+                format_args!("{}", ThrustReading(group.stage.thrust)),
             );
         }
         let mut selection = self.selected;
