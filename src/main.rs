@@ -359,9 +359,12 @@ fn main() -> Result<(), &'static str> {
                     | "slide"
                     | "program"
             ) {
-                return Err(
-                    "Unknown view. Use center, center-fleet, tracking, bay, hangar, pad, runway, boarding, eva, flight, chute, entry, crash, crumple, broadside, tear, nose, scrape, splash, orbit, jets, rendezvous, slide, program, track, map, recording, timeline or saved-flight",
-                );
+                return Err(concat!(
+                    "Unknown view. Use center, center-fleet, tracking, bay, hangar, pad, runway, ",
+                    "boarding, eva, flight, chute, entry, transonic, splash, range, arm, meteors, ",
+                    "asteroids, crash, crumple, broadside, tear, nose, scrape, orbit, jets, ",
+                    "rendezvous, slide, program, track, map, recording, timeline or saved-flight",
+                ));
             }
             let mut preview_hover = None;
             let hover_args = |args: &mut std::vec::IntoIter<String>| -> Result<_, &'static str> {
@@ -473,7 +476,10 @@ fn main() -> Result<(), &'static str> {
             if mode == "runway" {
                 game.editor = Editor::plane_bench();
             }
-            if matches!(mode.as_str(), "pad" | "runway" | "orbit" | "entry" | "chute") {
+            if matches!(
+                mode.as_str(),
+                "pad" | "runway" | "orbit" | "entry" | "chute"
+            ) {
                 let mut remaining = Vec::new();
                 while let Some(arg) = args.next() {
                     if arg == "--craft" {
@@ -547,22 +553,24 @@ fn main() -> Result<(), &'static str> {
                 mode.as_str(),
                 "crash" | "crumple" | "broadside" | "tear" | "nose" | "scrape"
             );
-            if !custom_flight_craft
-                && (drop_test
-                    || matches!(mode.as_str(), "chute" | "entry" | "transonic" | "splash"))
-            {
-                let craft = astral_explorers::craft::Craft::decode(
-                    if matches!(mode.as_str(), "crumple" | "broadside" | "tear" | "nose") {
-                        "KSP7 0 AaBaCaDaEaIaFaHa"
-                    } else if drop_test {
-                        "KSP7 0 AaBa"
-                    } else if mode == "chute" {
-                        "KSP7 0 RaAa"
-                    } else {
-                        "KSP7 0 Aa"
-                    },
-                )?;
-                game.editor.replace(craft);
+            if !custom_flight_craft {
+                use astral_explorers::craft::{Craft, Part};
+                let craft = match mode.as_str() {
+                    "crumple" | "broadside" | "tear" | "nose" => {
+                        Some(Craft::decode("KSP7 0 AaBaCaDaEaIaFaHa")?)
+                    }
+                    _ if drop_test => Some(Craft::decode("KSP7 0 AaBa")?),
+                    "chute" => Some(Craft::decode(include_str!("../examples/friendship.craft"))?),
+                    "entry" | "transonic" | "splash" => {
+                        let mut craft = Craft::empty();
+                        craft.insert(Part::FriendshipCommand, 0)?;
+                        Some(craft)
+                    }
+                    _ => None,
+                };
+                if let Some(craft) = craft {
+                    game.editor.replace(craft);
+                }
             }
             let replay = matches!(mode.as_str(), "recording" | "saved-flight");
             if matches!(mode.as_str(), "center" | "tracking" | "center-fleet") {
@@ -762,8 +770,10 @@ fn main() -> Result<(), &'static str> {
                         }
                     }
                     let duration =
-                        if matches!(mode.as_str(), "range" | "arm" | "meteors" | "asteroids" | "runway")
-                            && args.as_slice().first().is_some_and(|s| s.starts_with("--"))
+                        if matches!(
+                            mode.as_str(),
+                            "range" | "arm" | "meteors" | "asteroids" | "runway"
+                        ) && args.as_slice().first().is_some_and(|s| s.starts_with("--"))
                         {
                             None
                         } else {
@@ -798,7 +808,8 @@ fn main() -> Result<(), &'static str> {
                         },
                     )?;
                     if mode == "runway" && stop > 0. {
-                        m.run.command(astral_explorers::pilot::Command::Throttle(1.));
+                        m.run
+                            .command(astral_explorers::pilot::Command::Throttle(1.));
                     }
                     // Headless flight has no intermediate draw calls. Sample
                     // at the same tick cadence for any requested load trace.
