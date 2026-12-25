@@ -1,7 +1,7 @@
 {
   "source": "research/hardware/catalogue/{launch,spacecraft}.toml (IDs only)",
   "expected": 23,
-  "completed": 16,
+  "completed": 20,
   "entries": [
     {
       "record": "01-rutherford",
@@ -116,6 +116,50 @@
       }
     },
     {
+      "record": "11-gr1",
+      "kind": "decorative-exterior",
+      "folder": "11-gr1",
+      "sha256": {
+        "art.json": "f551f775faf62bed2edae3d34c872fbc570c746682bde20003f90f3dd489c8ad",
+        "preview.png": "1e62e2c29ae7721795c6032d9bfb3bce9c177e33e3455d66ecb869e469e2a789",
+        "model.aem": "bb697097df419f0a565b0fee5eb869a84c1187ba2d9ddbe045eb9040bd95dbff",
+        "1.rgba": "06b9d76af99b365925a47bc9b79bfb18d46df3ed8b841074baf552010db93570"
+      }
+    },
+    {
+      "record": "12-sm-quad",
+      "kind": "decorative-exterior",
+      "folder": "12-sm-quad",
+      "sha256": {
+        "art.json": "adaaab78850a542fc2deb91f6f8a82a18ac7e9a9c7d2715a840da9815f20be19",
+        "preview.png": "641b5031c530c48517fd7df8e2d469f2223135179ef9241570241e62bf56940c",
+        "model.aem": "97aaddb660b0848b9349e606bf28f35e378452098173403ad3375375ddaea5cf",
+        "1.rgba": "8b6dac7eb7d657b5e9948fe33352527a0ba6cb053ed0e69231bb78c6eeeb0d17"
+      }
+    },
+    {
+      "record": "13-surveyor",
+      "kind": "decorative-exterior",
+      "folder": "13-surveyor",
+      "sha256": {
+        "art.json": "f45487147c56024f3dc005f63f202b7717a2783168e50bd2cc3e4b0a42bf314b",
+        "preview.png": "79191dbef7ca98c76dcf55384427d808f6de2238398246b0937495d7498bdcb3",
+        "model.aem": "31415246b3a5a04767b97b45dc30ee3b6c5bba63cec412cab3564c2e0124d1b9",
+        "1.rgba": "0389c8f91071d1364f4b15cca23bdc738ce4a9d730e37d238bd532378dd9863e"
+      }
+    },
+    {
+      "record": "14-mle",
+      "kind": "decorative-exterior",
+      "folder": "14-mle",
+      "sha256": {
+        "art.json": "55bcf8a6788b84ec4164dbcbf1ecc6ff516cb989cce71f8f5deac9fd00c34032",
+        "preview.png": "791287fdecc33438d3a345f8b108d915f02602956191917914537a31fd3f5223",
+        "model.aem": "96a5286eac6cbfd72e78049159a69c82a9757525663210a9bf12638839a1fd5a",
+        "1.rgba": "a4c230edc40437a599e763ab620dd4eabb74ce4b5a67d3b66408c8bafb0e6cc8"
+      }
+    },
+    {
       "record": "electron-nine",
       "kind": "decorative-reference",
       "folder": "electron-nine",
@@ -171,10 +215,6 @@
     }
   ],
   "pending": [
-    "11-gr1",
-    "12-sm-quad",
-    "13-surveyor",
-    "14-mle",
     "15-aps",
     "16-dps",
     "17-sps"
