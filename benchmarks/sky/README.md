@@ -153,6 +153,17 @@ the tested frame shows the planet and its moon orbit guides, but not a
 rendered planetary ring system. It should not be used as a rings reference.
 An additional visual-only ring-rendering path is needed for that shot.
 
+For visual comparison only, use these existing Cassini photographs from
+NASA Photojournal, not screenshots or assets produced by the game:
+
+- [Jewel of the Solar System (PIA17474)](https://science.nasa.gov/photojournal/jewel-of-the-solar-system/) — a natural-color view of the full planet and its broad rings, including their visible shadow. Credit: NASA/JPL-Caltech/SSI/Cornell.
+- [A Full Sweep of Saturn’s Rings (PIA11142)](https://science.nasa.gov/photojournal/a-full-sweep-of-saturns-rings/) — a natural-color detail of the rings' contrasting bands and gaps. Credit: NASA/JPL/Space Science Institute.
+
+These linked references are for art review only. They are not rendered
+captures, are not validated by the gallery PNG check, and do not resolve
+the missing in-game rings shot. No external image is bundled or composited
+into the verified Saturn globe capture.
+
 The Moon image is a globe/limb view, **not** a near-surface lunar horizon.
 The static world-focused map camera targets the center of the body and
 clamps its distance to at least twice the body's radius. This entry does
