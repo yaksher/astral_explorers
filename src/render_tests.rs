@@ -103,7 +103,7 @@ fn t08_record_matches_fixed_byte_offsets_and_retains_float_bits() {
     let original = frame();
     let bytes = original.encode().unwrap();
     assert_eq!(bytes.len(), 3648);
-    assert_eq!(&bytes[..4], b"KFR\x13");
+    assert_eq!(&bytes[..4], b"KFR\x14");
     assert_eq!(&bytes[4..8], &2880_u32.to_le_bytes());
     assert_eq!(&bytes[20..28], &[16, 50, 84, 118, 152, 186, 220, 254]);
     assert_eq!(&bytes[404..408], &[3, 0, 0, 0]);
@@ -151,6 +151,10 @@ fn t08_effect_expansion_is_bounded_even_with_a_good_checksum() {
     f.effects[3].seed = 6;
     assert!(f.encode().is_err());
     f.effects[3].seed = 5;
+    f.effects[4].kind = Effect::ENTRY_WAKE;
+    f.effects[4].normal[0] = 1.01;
+    assert!(f.encode().is_err());
+    f.effects[4].normal[0] = 0.4;
     f.effects[5].kind = Effect::EJECTA;
     f.effects[8].kind = Effect::GLOW;
     let mut bytes = f.encode().unwrap();
@@ -324,7 +328,7 @@ fn t08_bad_ranges_never_reach_a_draw_even_with_a_good_checksum() {
     body.truncate(body.len() - 4);
     for (offset, word) in [
         (0, u32::from_le_bytes(*b"KFR\0")),
-        (0, u32::from_le_bytes(*b"KFR\x12")),
+        (0, u32::from_le_bytes(*b"KFR\x13")),
         (4, u32::MAX),
         (12, f32::NAN.to_bits()),
         (28, 12),

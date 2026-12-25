@@ -17,13 +17,13 @@ impl Debris {
 
     /// The surface can vaporize while the cold interior dominates the
     /// bulk temperature. Only high incident heat flux erodes a stone.
-    pub(super) fn ablation_power(&self) -> f64 {
-        if !self.natural() || self.attitude.density <= 0. {
+    pub(super) fn ablation_power(&self, absorbed: f64) -> f64 {
+        if !self.natural() {
             return 0.;
         }
         let radius = 0.5 * f64::from(self.instances[0].width()) * self.rock_scale();
         let area = std::f64::consts::PI * radius * radius;
-        0.8 * (self.attitude.absorbed[0] - 600_000. * area).max(0.)
+        0.8 * (absorbed - 600_000. * area).max(0.)
     }
 
     /// Vapor departs with the local surface velocity, leaving translation
@@ -267,6 +267,36 @@ mod tests {
         f.retire_destroyed();
         assert!(f.debris.is_empty());
         assert_eq!(f.terrain().revision(), 0);
+    }
+
+    #[test]
+    fn entry_readings_match_mass_loss_and_distinguish_inert_hardware() {
+        let mut f = observer();
+        let mut hardware = Debris::unfired(&f, f.attitude.basis);
+        f.meteor_watch();
+        f.step_to(8.);
+        let rock = &f.debris[0];
+        let sample = rock.entry_heating().unwrap();
+        assert_eq!(rock.entry_heating(), Some(sample));
+        assert!(sample.shock_flux > 0. && sample.ablation_rate > 0.);
+        let mut trial = rock.clone();
+        let dt = 0.00001;
+        trial.step_to(rock.time + dt, f.terrain());
+        let measured = (rock.mass() - trial.mass()) / dt;
+        assert!((sample.ablation_rate - measured).abs() < 1e-4);
+        assert!(trial.entry_heating().unwrap().radius < sample.radius);
+
+        hardware.pos = rock.pos;
+        hardware.vel = rock.vel;
+        hardware.time = rock.time;
+        assert!(!hardware.natural());
+        let inert = hardware.entry_heating().unwrap();
+        assert_eq!(inert.velocity, sample.velocity);
+        assert!(inert.shock_flux > 0.);
+        assert_eq!(inert.ablation_rate, 0.);
+        // Neither a hot skin nor stale integration scratch emits a shock.
+        trial.pos = trial.body.position(trial.time) + Vec3::Y * (EARTH_RADIUS + ATMOSPHERE);
+        assert!(trial.entry_heating().is_none());
     }
 
     #[test]

@@ -560,13 +560,14 @@ mod tests {
         };
         let out = draw(&flight);
         assert_eq!(out, draw(&flight));
-        let wake = out.iter().find(|p| p.kind == Effect::METEOR).unwrap();
+        let wake = out.iter().find(|p| p.kind == Effect::ENTRY_WAKE).unwrap();
         let [x, y, z] = wake.direction.map(f64::from);
         let air = d.vel
             - d.body.velocity(d.time)
             - d.body.surface_velocity(d.pos - d.body.position(d.time));
         assert!(Vec3::new(x, y, z).normalized().dot(local(air).normalized()) < -0.999999);
         assert!(wake.air > 0.9 && wake.scale > 2.);
+        assert!(wake.normal[0] > 0.9);
         let vacuum = Start::Asteroids.run(&c).unwrap().sim;
         assert!(draw(&vacuum).is_empty());
     }

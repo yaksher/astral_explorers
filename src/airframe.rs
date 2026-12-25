@@ -85,6 +85,11 @@ pub struct Readings<'a> {
     pub stalled: &'a mut u8,
 }
 
+/// Kinetic contribution to the game's recovery temperature in kelvin.
+pub(crate) fn recovery_rise(speed_sq: f64) -> f64 {
+    speed_sq * 0.000445
+}
+
 impl Readings<'_> {
     #[inline]
     fn absorbed(&self, slot: usize, speed_sq: f64, loss: f64, coefficient: f64) -> f64 {
@@ -97,7 +102,7 @@ impl Readings<'_> {
         // Gameplay approximation of a recovery temperature. A hotter skin
         // stops collecting drag heat. Background cooling is accounted once
         // by the thermal solver. The soft floor removes a low-speed singularity.
-        let rise = speed_sq * 0.000445;
+        let rise = recovery_rise(speed_sq);
         let kelvin = entry
             .skin
             .as_ref()
@@ -903,6 +908,14 @@ impl Airframe {
         stack.pressure_bound += area - site.canopy;
         site.canopy = area;
     }
+    pub fn entry_radius(&self, props: Properties) -> f64 {
+        self.stacks[props.stack]
+            .sites
+            .iter()
+            .map(|s| f64::from(s.radius))
+            .fold(0.01, f64::max)
+    }
+
     pub fn pressure_bound(&self, props: Properties) -> f64 {
         self.stacks[props.stack].pressure_bound
     }

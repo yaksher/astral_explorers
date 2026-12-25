@@ -299,6 +299,54 @@ impl Air<'_> {
             .loads(self.props, self.gear, self.flow(s, layer), parts)
     }
 
+    /// Use the same posed loads and hot-wall transfer as the integrator.
+    /// The live scratch may describe an earlier step, another topology,
+    /// or the power remaining *after* vaporization.
+    pub(super) fn entry_heating(
+        self,
+        body: Body,
+        state: State,
+        thermal: &crate::thermal::Thermal,
+        count: usize,
+    ) -> Option<(EntryHeating, f64)> {
+        use crate::scratch::Scratch;
+        let layer = atmosphere::Layer::at(body, state.r.len() - body.radius())?;
+        let velocity = state.v - body.surface_velocity(state.r);
+        let speed_sq = velocity.dot(velocity);
+        if speed_sq * layer.inverse_sound().powi(2) <= 1. {
+            return None;
+        }
+        let flow = self.flow(state, layer);
+        let mut watts = Scratch::new(count, 0.);
+        let loads = self.frame.loads(
+            self.props,
+            self.gear,
+            flow,
+            Some(Readings {
+                entry: Some(crate::airframe::Entry::new(
+                    thermal,
+                    self.props,
+                    layer.density,
+                    layer.temperature,
+                )),
+                sites: &mut Scratch::new(count, Loads::default()),
+                watts: &mut watts,
+                stalled: &mut 0,
+            }),
+        );
+        let absorbed = watts.iter().sum::<f64>();
+        let work = -loads.force.dot(flow.velocity) - loads.torque.dot(flow.omega);
+        let radius = self.frame.entry_radius(self.props);
+        let heating = EntryHeating {
+            velocity,
+            recovery_kelvin: layer.temperature + crate::airframe::recovery_rise(speed_sq),
+            shock_flux: (work - absorbed).max(0.) / (std::f64::consts::PI * radius * radius),
+            ablation_rate: 0.,
+            radius,
+        };
+        Some((heating, absorbed))
+    }
+
     fn flow(self, s: State, layer: atmosphere::Layer) -> Flow {
         Flow {
             density: layer.density,

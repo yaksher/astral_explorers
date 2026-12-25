@@ -1,7 +1,7 @@
 //! View the posed hull head-on along the relative wind. Its nearest
 //! surfaces emit reentry light. Only condensation uses a single cone.
 use super::*;
-use astral_explorers::flight::{AirData, PartPose};
+use astral_explorers::flight::{AirData, EntryHeating, PartPose};
 use astral_explorers::render::MAX_PLASMA;
 
 #[derive(Default)]
@@ -16,15 +16,35 @@ fn smooth(a: f64, b: f64, x: f64) -> f64 {
     u * u * (3. - 2. * u)
 }
 
-/// Approximate relative stagnation heating and transonic condensation.
-/// The former is an optical response only. Actual heat and damage come
-/// from the simulation's part exposures and thermal stores.
-fn envelope(air: AirData, body: Body) -> Option<(u32, f32)> {
-    let heat = (air.density / 1.225).sqrt() * (air.speed / 1000.).powi(3);
-    let plasma = smooth(1_450., 2_850., air.speed) * (1. - (-heat * 0.65).exp());
-    if plasma > 0.012 {
-        return Some((Effect::PLASMA, plasma as f32));
+// Optical calibration only. Gas must be hot enough to radiate and
+// receive appreciable aerodynamic power, even at extreme entry speeds.
+fn shock_light(heat: EntryHeating) -> f64 {
+    smooth(1150., 3500., heat.recovery_kelvin) * -(-heat.shock_flux / 900_000.).exp_m1()
+}
+
+fn wake(heat: EntryHeating, point: Vec3, axis: Vec3, time: f64, seed: u32) -> Option<Effect> {
+    let shock = shock_light(heat);
+    let area = std::f64::consts::PI * heat.radius.powi(2);
+    // Vapor column density scales with the mass shed per unit area.
+    // Pure shock heating leaves a short, translucent wake without grit.
+    let vapor = -(-heat.ablation_rate / (2. * area)).exp_m1();
+    if shock.max(vapor) < 0.008 {
+        return None;
     }
+    let length = (heat.velocity.len() * (0.012 * shock + 0.43 * vapor)).min(4200.);
+    Some(Effect {
+        center: packed(point),
+        direction: packed(axis * -length),
+        normal: [vapor as f32, 0., 0.],
+        scale: heat.radius as f32,
+        air: shock as f32,
+        age: time.rem_euclid(128.) as f32,
+        kind: Effect::ENTRY_WAKE,
+        seed,
+    })
+}
+
+fn condensation(air: AirData, body: Body) -> Option<(u32, f32)> {
     let cloud = smooth(0.79, 0.985, air.mach)
         * (1. - smooth(1.04, 1.28, air.mach))
         * smooth(2500., 24_000., air.pressure);
@@ -91,37 +111,21 @@ impl Entry {
             if out.len() == MAX_EFFECTS {
                 break;
             }
-            if !d.natural() || d.parked() || d.body != f.body {
+            if d.body != f.body {
                 continue;
             }
-            let r = d.pos - d.body.position(d.time);
-            let v = d.vel - d.body.velocity(d.time) - d.body.surface_velocity(r);
-            let speed = v.len();
-            let density = relative_density(d.body, d.time, d.pos);
-            let heat = density.sqrt() * (speed / 1000.).powi(3);
-            let light = smooth(1050., 2350., speed) * (1. - (-heat * 1.9).exp());
-            if light < 0.008 {
+            let Some(heat) = d.entry_heating() else {
                 continue;
-            }
-            let radius = 0.5 * f64::from(d.instances()[0].width()) * d.rock_scale();
+            };
             let point = local(d.pos - f.pos) - cam.eye;
-            let axis = local(v.normalized());
-            // A short, wind-relative luminous path. Use the same moving
-            // atmosphere for its direction and the heat estimate.
-            let path = axis * -(speed * 0.44).min(4200.);
-            if !cam.visible(point + path * 0.5, path.len() * 0.5 + 20. * radius, w, h) {
-                continue;
+            let axis = local(heat.velocity.normalized());
+            let seed = (i as u32 + 1).wrapping_mul(0x85eb_ca6b);
+            if let Some(effect) = wake(heat, point, axis, d.time, seed) {
+                let half = vector(effect.direction) * 0.5;
+                if cam.visible(point + half, half.len() + 32. * heat.radius, w, h) {
+                    out.push(effect);
+                }
             }
-            out.push(Effect {
-                center: packed(point),
-                direction: packed(path),
-                normal: packed(axis),
-                scale: radius as f32,
-                air: light as f32,
-                age: d.time.rem_euclid(128.) as f32,
-                kind: Effect::METEOR,
-                seed: (i as u32 + 1).wrapping_mul(0x85eb_ca6b),
-            });
         }
         // Match the order of the visible hulls retained by Model::flight.
         let peers = f
@@ -136,7 +140,12 @@ impl Entry {
             if ship.status != Status::Flying {
                 continue;
             }
-            let Some((kind, intensity)) = ship.air_data().and_then(|air| envelope(air, ship.body))
+            // A resolved ship distributes this same shock light over
+            // the exposed silhouette instead of one compact emitter.
+            let plasma = ship.entry_heating().map(shock_light).filter(|&v| v > 0.012);
+            let Some((kind, intensity)) = plasma
+                .map(|v| (Effect::PLASMA, v as f32))
+                .or_else(|| ship.air_data().and_then(|air| condensation(air, ship.body)))
             else {
                 continue;
             };
@@ -372,6 +381,33 @@ fn raster(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shock_and_ablation_control_distinct_parts_of_the_wake() {
+        let mut heat = EntryHeating {
+            velocity: Vec3::X * 6000.,
+            radius: 1.,
+            shock_flux: 0.,
+            recovery_kelvin: 9000.,
+            ablation_rate: 0.,
+        };
+        let packet = |h| wake(h, Vec3::ZERO, Vec3::X, 1., 2);
+        assert!(packet(heat).is_none());
+        heat.shock_flux = 5e6;
+        let gas = packet(heat).unwrap();
+        assert!(gas.air > 0.9);
+        assert_eq!(gas.normal[0], 0.);
+        heat.ablation_rate = 2.;
+        let thin = packet(heat).unwrap();
+        heat.ablation_rate = 20.;
+        let heavy = packet(heat).unwrap();
+        assert_eq!(gas.air, heavy.air);
+        assert!(thin.normal[0] > 0. && thin.normal[0] < heavy.normal[0]);
+        assert!(heavy.direction[0] < thin.direction[0] && thin.direction[0] < gas.direction[0]);
+        heat.ablation_rate = 0.;
+        heat.recovery_kelvin = 700.;
+        assert!(packet(heat).is_none());
+    }
 
     #[test]
     fn plasma_resolves_gaps_shielding_and_independent_member_motion() {

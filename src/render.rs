@@ -1,4 +1,4 @@
-//! API-independent draw data and single-frame capture (KFR v19).
+//! API-independent draw data and single-frame capture (KFR v20).
 //! Coordinates and shader bindings are described in benchmarks/frame/FORMAT.md.
 //! No native handles, persistent buffer addresses, clocks or simulation state.
 use std::{
@@ -7,7 +7,7 @@ use std::{
     path::Path,
 };
 
-const TAG: &[u8; 4] = b"KFR\x13";
+const TAG: &[u8; 4] = b"KFR\x14";
 const LIMIT: usize = 128 << 20;
 pub const ALBEDO_BYTES: usize = 512 * 512 * 4;
 pub const THUMBNAIL_BYTES: usize = 128 * 128 * 4;
@@ -219,7 +219,7 @@ impl Effect {
     pub const VAPOR: u32 = 7;
     pub const DUST: u32 = 8;
     pub const METAL: u32 = 9;
-    pub const METEOR: u32 = 10;
+    pub const ENTRY_WAKE: u32 = 10;
     pub const EJECTA: u32 = 11;
     pub const EXHAUST: u32 = 12;
     pub const WASH: u32 = 13;
@@ -425,6 +425,8 @@ impl RecordedFrame {
                             || !(0.0..=1.).contains(&e.normal[0])
                             || e.normal[1] < 0.
                             || !(-1.0..=1.).contains(&e.normal[2])))
+                    || (e.kind == Effect::ENTRY_WAKE
+                        && (!(0.0..=1.).contains(&e.normal[0]) || e.direction == [0.; 3]))
                     || (e.kind == Effect::VAPOR && e.seed > 5)
                     || e.age < 0.
                     || e.scale <= 0.

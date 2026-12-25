@@ -69,7 +69,7 @@ def fixture(source, enabled):
     terrain = b"".join(struct.pack("<7fhH", x, -z, 10, 0, 0, -1, .4, -1, 0)
                        for z in range(-12, 13, 3) for x in range(-12, 13, 3))
     effect_batch = batch(len(effects), b"".join(struct.pack("<12fII", *effect) for effect in effects))
-    header = b"KFR\x13" + struct.pack("<IIffQII92f", SIZE, SIZE, SIZE, SIZE, 1, world_indices, 0, *scene)
+    header = b"KFR\x14" + struct.pack("<IIffQII92f", SIZE, SIZE, SIZE, SIZE, 1, world_indices, 0, *scene)
     record = (header + batch(0) * 2 + batch(len(vertices), b"".join(vertices))
               + batch(len(indices), struct.pack(f"<{len(indices)}I", *indices))
               + batch(0) * 2 + batch(81, terrain) + batch(0) * 2 + effect_batch

@@ -1,4 +1,4 @@
-# KFR v19
+# KFR v20
 
 A [recording](../../src/render.rs) describes one complete draw at the point
 where the client hands its geometry to the renderer. It has no pointers,
@@ -15,7 +15,7 @@ cargo run --frozen --release --no-default-features --example frame_info -- targe
 
 All scalars are little endian. Every floating-point value is IEEE binary32
 and must be finite. There is no padding. The first four bytes are ASCII
-`KFR` and a binary version byte (19). The last four bytes hold IEEE CRC-32
+`KFR` and a binary version byte (20). The last four bytes hold IEEE CRC-32
 of all preceding bytes. The fixed header begins at offset 4.
 
 | File offset | Field | Representation |
@@ -151,9 +151,11 @@ the displacement to its endpoint in metres and scale for its half width.
 It draws a single strip with independent endpoint depths.
 A contact patch carries its outward normal and a severity scale. Dust (8)
 throws fine grains. Metal (9) adds hot streaks along the contact plane.
-A meteor (10) carries the body's radius, air-relative unit velocity as
-normal, the trailing displacement in metres as direction and optical
-strength as air. Its animation clock wraps every 128 seconds.
+An entry wake (10) carries the surviving section radius in metres and
+a nonzero displacement opposite the velocity relative to the local air.
+Air is shock light strength. Normal X encodes the contribution from
+ablated material. Both range from zero to one. Sparks and ash vanish
+when no mass leaves the body. The animation clock wraps every 128 seconds.
 A surface explosion (11) has a stationary ground source, a local up
 normal and a plume size in metres. It throws ejecta into the visible
 hemisphere even in vacuum. Only air sustains the rising smoke.

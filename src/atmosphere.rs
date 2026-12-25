@@ -88,6 +88,21 @@ pub struct AirData {
     pub incidence: f64,
 }
 
+/// Instantaneous heating of the gas and loss of solid material. This
+/// observation never advances thermal stores or spends ablation energy.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct EntryHeating {
+    /// Relative to the rotating air, in world axes (m/s).
+    pub velocity: Vec3,
+    pub recovery_kelvin: f64,
+    /// Aerodynamic work remaining in the gas per reference disk area (W/m²).
+    pub shock_flux: f64,
+    /// Vapor production (kg/s). Zero for non-ablative materials.
+    pub ablation_rate: f64,
+    /// Widest surviving section's radius in metres.
+    pub radius: f64,
+}
+
 /// One physical part's aerodynamic wrench in vehicle axes. Drag and lift
 /// use the same air-relative velocity axis for the whole vehicle, even
 /// when spin gives individual parts different local airspeeds.
@@ -205,6 +220,17 @@ impl Flight {
                     couple: load.torque,
                 }
             })
+    }
+
+    pub fn entry_heating(&self) -> Option<EntryHeating> {
+        if self.grounded() {
+            return None;
+        }
+        let props = self.airframe.properties(&self.stages);
+        let air = self.attitude.air(&self.airframe, props, self.gear);
+        let count = self.display_group().instances.len();
+        air.entry_heating(self.body, self.arc().local, &self.thermal, count)
+            .map(|(heating, _)| heating)
     }
 
     pub fn air_data(&self) -> Option<AirData> {

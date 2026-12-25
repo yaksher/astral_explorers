@@ -458,6 +458,20 @@ impl Debris {
     pub fn part_heat(&self, slot: usize) -> Option<PartHeat> {
         self.thermal.part(Some(0), slot)
     }
+    pub fn entry_heating(&self) -> Option<EntryHeating> {
+        if self.parked() || self.destroyed() {
+            return None;
+        }
+        let state = State {
+            r: self.pos - self.body.position(self.time),
+            v: self.vel - self.body.velocity(self.time),
+        };
+        let air = self.attitude.air(&self.airframe, self.props, self.gear);
+        let (mut heating, absorbed) =
+            air.entry_heating(self.body, state, &self.thermal, self.instances.len())?;
+        heating.ablation_rate = self.ablation_power(absorbed) / meteors::ABLATION_J_PER_KG;
+        Some(heating)
+    }
     pub(super) fn pulse_work(&mut self, source: &mut [Loads]) -> Option<f64> {
         let Some(frame) = self.frame.as_deref_mut() else {
             return Some(0.);
@@ -961,7 +975,11 @@ impl Debris {
                 torque = torque + load.apply(&mut self.attitude, &mut burn);
             }
             // Vaporization and retained heat draw on the same drag power.
-            let ablation = self.ablation_power();
+            let ablation = if self.attitude.density > 0. {
+                self.ablation_power(self.attitude.absorbed[0])
+            } else {
+                0.
+            };
             if ablation > 0. {
                 self.attitude.absorbed[0] -= ablation;
             }

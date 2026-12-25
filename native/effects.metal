@@ -7,7 +7,7 @@ struct Effect {
     packed_float3 direction; float air;
     uint kind, seed;
 };
-enum Burst { Explosion, Fragments, Sparks, Fire, Leak, HeatBeam, PlasmaSample, VaporBand, DustKick, HullStrike, Meteor, SurfaceBlast, RocketJet, GroundWash, HotPart };
+enum Burst { Explosion, Fragments, Sparks, Fire, Leak, HeatBeam, PlasmaSample, VaporBand, DustKick, HullStrike, EntryWake, SurfaceBlast, RocketJet, GroundWash, HotPart };
 enum Particle { Puff, Flash, Shard, Streak, Mist, Spray, Ribbon, Ionized, Condensed, PlasmaWake, Powder, Incandescent, IonTrail, Fireball, EjectaFan, WashCloud, BlastFront, Bloom, Refract, DustFront, Exhaust };
 constant float2 burstCorners[6]={float2(-1,-1),float2(1,-1),float2(1,1),
                                  float2(-1,-1),float2(1,1),float2(-1,1)};
@@ -177,14 +177,16 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
         if(z<.1f || z<.22f*rad)clip=float4(0,0,-1,1);
         return {clip,corner,float4(alpha,air,t,e.age),a.xy,WashCloud,float2(0),float4(0)};
     }
-    if(e.kind==Meteor){
-        // The main ribbon uses endpoint depths. Sparks detach from its
-        // axis and brighten in proportion to the air-relative heat flux.
+    if(e.kind==EntryWake){
+        // Hot compressed air supplies the bow light. Only material
+        // leaving the surface supplies sparks and a persistent trail.
+        float vapor=e.normal.x;
+        if(i>=3u && float(i-3u)>=29.f*vapor)return hiddenEffect();
         float3 right=readAxis(s,26), up=readAxis(s,29), forward=readAxis(s,23);
         float2 corner=burstCorners[vid%6], size=float2(s[0],s[1]);
         float2 pivot=float2(s[32],s[33])/size*float2(2,-2)+float2(-1,1);
         float3 start=e.center, delta=e.direction;
-        float3 travel=e.normal;
+        float3 travel=-normalize(delta);
         float3 a=particleRandom(e.seed,i);
         float height=e.scale;
         float focal=max(1.f,s[34]);
@@ -195,7 +197,7 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
             float2 xy=float2(dot(start,right),dot(start,up))+radius*corner;
             float4 clip=float4(pivot*z+xy*(2.f*s[34])/size,.1f,z);
             if(z<=.1f)clip=float4(0,0,-1,1);
-            return {clip,corner,float4(e.air,float(i),0,0),float2(e.age,a.y),Incandescent,float2(0),float4(0)};
+            return {clip,corner,float4(e.air,float(i),vapor,0),float2(e.age,a.y),Incandescent,float2(0),float4(0)};
         }
         bool plume=i==2u;
         float phase=fract(a.x+e.age*(1.25f+floor(a.z*6.f)*.25f));
@@ -215,15 +217,15 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
         float2 side=len>1e-7f?float2(-projected.y,projected.x)/len:float2(1,0);
         float u=corner.x*.5f+.5f;
         float depth=z+dz*u;
-        float width=plume?max(height*(4.2f+u*28.f),3.6f*depth/focal):max(height*.096f,1.32f*depth/focal);
+        float width=plume?max(height*(2.7f+1.5f*vapor+u*(4.f+24.f*vapor)),3.6f*depth/focal):max(height*.096f,1.32f*depth/focal);
         xy+=span*u+side*(corner.y*width);
         float4 clip=float4(pivot*depth+xy*(2.f*s[34])/size,.1f,depth);
         if(!plume){
-            float fade=e.air*(1.f-smoothstep(.02f,.97f,phase))*(.33f+.81f*a.x);
+            float fade=saturate(29.f*vapor-float(i-3u))*(1.f-smoothstep(.02f,.97f,phase))*(.33f+.81f*a.x);
             return {clip,float2(-corner.x,corner.y),float4(2.f,1.25f-.9f*phase,.24f,0.f)*fade,
                     float2(0),Streak,float2(0),float4(0)};
         }
-        return {clip,float2(u,corner.y),float4(e.air,height,length(delta),0),
+        return {clip,float2(u,corner.y),float4(e.air,height,length(delta),vapor),
                 float2(e.age,a.y),IonTrail,float2(0),float4(0)};
     }
     if(e.kind==HeatBeam){
@@ -815,8 +817,10 @@ fragment float4 effectFragment(EffectRaster in [[stage_in]],texture3d<float> noi
     if(in.shape==Incandescent){
         float a=saturate(1.f-dot(p,p));
         float flare=.87f+.13f*sin(in.variation.x*47.f);
-        float3 col=in.tint.y<.5f?float3(.29f,.14f,.084f)*a*a:float3(1.46f,.89f,.57f);
-        return float4(col,.15f*in.tint.y)*a*a*flare*in.tint.x;
+        float3 gas=float3(.52f,.79f,1.27f)*in.tint.x;
+        float3 molten=float3(1.18f,.52f,.12f)*in.tint.z;
+        float gain=in.tint.y<.5f?.17f*a*a:1.f;
+        return float4((gas+molten)*gain,.15f*in.tint.y*in.tint.z)*a*a*flare;
     }
     if(in.shape==IonTrail){
         float age=in.variation.x;
@@ -829,12 +833,14 @@ fragment float4 effectFragment(EffectRaster in [[stage_in]],texture3d<float> noi
         float edge=1.f-smoothstep(.42f,1.f,abs(radial));
         float flame=exp(-abs(y)*(4.2f+3.8f*field.x));
         float core=exp(-abs(y)*14.f);
-        float opacity=in.tint.x*edge*(1.f-smoothstep(.54f,1.f,u));
+        float vapor=in.tint.w;
+        float opacity=edge*(1.f-smoothstep(.54f,1.f,u))*smoothstep(0.f,1.5f,x);
         float3 plume=mix(float3(1.7f,.27f,.041f),float3(2.39f,1.61f,.66f),hot);
-        float3 glow=plume*flame*(1.2f+1.5f*rolling)*(.11f+hot)+float3(.69f,1.29f,2.2f)*core;
-        float ash=saturate(.43f-y*y+rolling*.93f+field.x*.26f);
+        float3 glow=plume*flame*(1.2f+1.5f*rolling)*(.11f+hot)*vapor;
+        float3 gas=float3(.69f,1.29f,2.2f)*core*in.tint.x*exp(-.009f*x);
+        float ash=vapor*saturate(.43f-y*y+rolling*.93f+field.x*.26f);
         float3 color=mix(float3(.52f,.49f,.46f)*ash,glow+.06f*ash,exp(-u*8.f));
-        return float4(color*opacity,saturate((ash*.56f+flame*.25f)*opacity));
+        return float4((color+gas)*opacity,saturate((ash*.56f+flame*.25f*vapor)*opacity));
     }
     if(in.shape==Ionized){
         float d=dot(p,p);
