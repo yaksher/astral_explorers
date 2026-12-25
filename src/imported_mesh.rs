@@ -299,6 +299,24 @@ pub(crate) fn render_visual_thumbnail(path: &Path) -> Option<Vec<u8>> {
     thumbnail::rasterize(model, &maps)
 }
 
+// A visual roster change may re-use most of the same texture pages, so
+// keep a small amount of spare capacity for normal editor navigation.
+// Retire a substantially oversized allocation only after loading the new
+// roster: no temporary empty buffer should force an otherwise reusable
+// allocation to be dropped. This bounds requested retained CPU capacity,
+// not the allocator's RSS or the GPU driver's own resource cache.
+fn retire_spare_pixels(pixels: &mut Vec<u8>) {
+    const SPARE: usize = 4 * ALBEDO_BYTES;
+    const HYSTERESIS: usize = 2 * SPARE;
+    if pixels.is_empty() {
+        *pixels = Vec::new();
+    } else if pixels.capacity() > pixels.len().saturating_mul(2)
+        && pixels.capacity() - pixels.len() > HYSTERESIS
+    {
+        pixels.shrink_to(pixels.len() + SPARE);
+    }
+}
+
 impl Assets {
     pub fn prepare<'a>(&mut self, paths: impl Iterator<Item = &'a str>) {
         self.prepare_with_visuals(paths, std::iter::empty());
@@ -343,9 +361,6 @@ impl Assets {
             });
         }
         self.pixels.clear();
-        if self.models.is_empty() {
-            self.pixels.shrink_to_fit();
-        }
         let direct = small_page_set(self.models.values().flatten());
         let mut pages = BTreeMap::new();
         for model in self.models.values_mut().flatten() {
@@ -403,6 +418,7 @@ impl Assets {
             }
             self.assembly_models.insert(path.to_path_buf(), art);
         }
+        retire_spare_pixels(&mut self.pixels);
         self.revision += 1;
     }
 
@@ -519,6 +535,94 @@ mod tests {
         assets.prepare(std::iter::empty());
         assets.prepare_with_visuals(std::iter::empty(), [stock.as_path()].into_iter());
         assert!(assets.pixels.is_empty());
+        assert!(!assets.has_assembly_visuals());
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn visual_roster_reuses_small_buffers_and_retires_large_spare_capacity() {
+        let dir = std::env::temp_dir().join(format!("astral-visual-retire-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        // Tiny neutral synthetic artwork with one unique opaque texture
+        // page per file. No actual parts, mounting or simulation involved.
+        let paths: Vec<_> = (0..20u32)
+            .map(|i| {
+                let path = dir.join(format!("visual{i:02}.aem"));
+                let mut bytes = triangle();
+                let end = bytes.len();
+                bytes[end - 4..].copy_from_slice(&i.to_le_bytes());
+                fs::write(&path, bytes).unwrap();
+                fs::write(
+                    dir.join(format!("{i}.rgba")),
+                    vec![i as u8 + 1; ALBEDO_BYTES],
+                )
+                .unwrap();
+                path
+            })
+            .collect();
+        let local = dir.join("local.aem");
+        fs::write(&local, triangle()).unwrap();
+        fs::write(dir.join("42.rgba"), vec![99; ALBEDO_BYTES]).unwrap();
+        let mut assets = Assets::default();
+        let check = |assets: &Assets, local: bool, visible: &[PathBuf], values: &[u8]| {
+            assert_eq!(assets.pixels.len(), values.len() * ALBEDO_BYTES);
+            for (page, &value) in assets.pixels.chunks_exact(ALBEDO_BYTES).zip(values) {
+                assert!(page.iter().all(|&b| b == value));
+            }
+            for (i, path) in visible.iter().enumerate() {
+                assert_eq!(
+                    assets.assembly_models[path].model.layers,
+                    [i as u32 + 1 + u32::from(local)]
+                );
+            }
+        };
+        // A stock-art-only roster formerly discarded its allocation before
+        // loading: four pages -> one -> four should reuse the same buffer.
+        let mut reusable = None;
+        for (revision, visible) in [(1, &paths[..4]), (2, &paths[1..2]), (3, &paths[..4])] {
+            assets.prepare_with_visuals(std::iter::empty(), visible.iter().map(PathBuf::as_path));
+            let values: &[u8] = if revision == 2 { &[2] } else { &[1, 2, 3, 4] };
+            check(&assets, false, visible, values);
+            assert_eq!(assets.revision, revision);
+            // The four-page allocation remains available during the one-page
+            // edit instead of being released and recreated on each change.
+            assert!(assets.pixels.capacity() >= 4 * ALBEDO_BYTES);
+            let current = (assets.pixels.capacity(), assets.pixels.as_ptr());
+            assert_eq!(*reusable.get_or_insert(current), current);
+        }
+        let retained = assets.pixels.capacity();
+        let buffer = assets.pixels.as_ptr();
+        assets.prepare_with_visuals(std::iter::empty(), paths[..4].iter().map(PathBuf::as_path));
+        assert_eq!(
+            (
+                assets.revision,
+                assets.pixels.capacity(),
+                assets.pixels.as_ptr()
+            ),
+            (3, retained, buffer)
+        );
+        // Mixed roster: loading twenty stock-art pages plus an imported
+        // page grows the buffer. Returning to two pages must not keep the
+        // previous high-water allocation just because one local model stays.
+        assets.prepare_with_visuals(
+            local.to_str().into_iter(),
+            paths.iter().map(PathBuf::as_path),
+        );
+        let values: Vec<_> = std::iter::once(99).chain(1..=20).collect();
+        check(&assets, true, &paths, &values);
+        let peak = assets.pixels.capacity();
+        assert!(peak >= 21 * ALBEDO_BYTES);
+        assets.prepare_with_visuals(
+            local.to_str().into_iter(),
+            paths[19..].iter().map(PathBuf::as_path),
+        );
+        check(&assets, true, &paths[19..], &[99, 20]);
+        let retired = assets.pixels.capacity();
+        assert!(retired <= 6 * ALBEDO_BYTES && retired < peak);
+        assert_eq!(assets.revision, 5);
+        eprintln!("visual texture buffer peak={peak} bytes, after two-page roster={retired} bytes");
+        assets.prepare(std::iter::empty());
+        assert!(assets.pixels.is_empty() && assets.pixels.capacity() == 0);
         assert!(!assets.has_assembly_visuals());
         fs::remove_dir_all(dir).unwrap();
     }
