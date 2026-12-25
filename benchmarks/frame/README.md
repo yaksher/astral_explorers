@@ -121,10 +121,12 @@ Sparse weather still requires sampling the cloud layer and can delay early termi
 A fixed lens after warmup misses the cost of changing terrain levels. Run a release build with the default 0.5° terrain setting and Balanced clouds.
 
 ```sh
-for t in 85 100; do
+for t in 200 220; do
     ASTRAL_EXPLORERS_MAP_SWEEP=1 ASTRAL_EXPLORERS_PROFILE=120 target/release/astral-explorers --capture "target/zoom$t.png" map "$t" 0 21 1 >"target/zoom$t.csv"
 done
 ```
+
+The current capture times sample the upper atmosphere during ascent. The historical table below used 85 and 100 s on an earlier trajectory.
 
 After the usual 30 warmup frames, the test puts the cursor over the map and repeats 15 frames at +3 wheel units and 15 at −3. It reaches the 48× lens four times. For the baseline, apply just the sweep instrumentation in `native/host.m` to `150fd31`. These are paired pilot runs on that revision with and without the terrain changes on M3 Max at 3456 × 2234 with 4× MSAA. All times are in ms. Offscreen elapsed time includes CPU work, submission and the GPU wait. The in-game HUD instead measures time between callbacks.
 

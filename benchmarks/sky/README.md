@@ -61,22 +61,22 @@ The Metal check samples both cubes at the start of the cycle. It compares direct
 ```sh
 cargo build --release --locked
 target/release/astral-explorers --capture target/horizon.png pad --camera auto 0.001
-target/release/astral-explorers --capture target/below.png flight 22
-target/release/astral-explorers --capture target/inside.png flight 29
-target/release/astral-explorers --capture target/between.png flight 38
-target/release/astral-explorers --capture target/ice.png flight 53.6
-target/release/astral-explorers --capture target/above.png flight 55
-target/release/astral-explorers --capture target/low-orbit.png flight 90
+target/release/astral-explorers --capture target/below.png flight 38
+target/release/astral-explorers --capture target/inside.png flight 43
+target/release/astral-explorers --capture target/between.png flight 60
+target/release/astral-explorers --capture target/ice.png flight 75
+target/release/astral-explorers --capture target/above.png flight 100
+target/release/astral-explorers --capture target/low-orbit.png orbit Earth 0
 target/release/astral-explorers --capture target/limb.png flight 300
-target/release/astral-explorers --capture target/dusk.png flight 370
-target/release/astral-explorers --capture target/terminator.png flight 450
+target/release/astral-explorers --capture target/ascent-late.png flight 370
+target/release/astral-explorers --capture target/ascent-high.png flight 450
 target/release/astral-explorers --capture target/globe.png map 540
 target/release/astral-explorers --capture target/fronts.png map 540 20 70 1.4
 target/release/astral-explorers --capture target/low.png map 0 42 112 2.25 --focus-body earth
 target/release/astral-explorers --capture target/wave.png map 0 338 75 2.25 --focus-body earth
 ```
 
-Follow cloud bases through the ascent, check the blue limb against the stars and inspect the terminator. The lower deck spans 3.1–5.8 km. At startup, four circulation centers curl a noisy pressure field into broken fronts. A 256² RGBA8 cube face stores moisture, relative cloud height and two displacement components. Sampling by direction gives continuous coverage at the poles. The displacement bends the 37 km formation texture so nearby copies have different outlines. The 96³ volume still supplies local billows and 4.7 km erosion on separate axes. Each density sample trades the old 371 km coverage lookup for one cube lookup. Nearby lighting probes reuse that result.
+Follow cloud bases through the ascent and check the blue limb against the stars. The separate `orbit Earth 0` capture starts at 180 km. Flight 90 is still in the atmosphere. The lower deck spans 3.1–5.8 km. At startup, four circulation centers curl a noisy pressure field into broken fronts. A 256² RGBA8 cube face stores moisture, relative cloud height and two displacement components. Sampling by direction gives continuous coverage at the poles. The displacement bends the 37 km formation texture so nearby copies have different outlines. The 96³ volume still supplies local billows and 4.7 km erosion on separate axes. Each density sample trades the old 371 km coverage lookup for one cube lookup. Nearby lighting probes reuse that result.
 
 The lower deck’s humidity includes Earth’s continuous land biome and smooth local variation at a scale of about 25 km. Forests favor denser clouds, deserts and glaciers favor gaps, and a broad coast mask blends into the ocean. The startup bake mirrors the [terrain climate](../../src/terrain.rs) and [coastline](../../src/terrain/vale.rs) in kilometres. Keep the shader and six test samples in sync if the terrain changes. The climate stays anchored to Earth while the billows move with height-dependent shear.
 
@@ -137,7 +137,7 @@ On Apple M3 Max, 36 GiB, macOS 27.2.1 (26B131), nominal thermal state, low power
 
 ## Two-layer comparison
 
-Starting from `ab84684`, compare the release build with and without the two-layer shader and Metal bindings. Run `profile_sky` above for the pad and for flight times 27, 42, 51 and 297 s. For the sixth scene use the [map zoom sweep](../frame/README.md#upper-atmosphere-map-zoom) at 90 s with 150 measured frames. Alternate the build order and repeat in reverse. The table pools 1,800 offscreen frames per build on an M3 Max at 3456 × 2234 with 4× MSAA and Balanced clouds.
+Starting from `ab84684`, compare the release build with and without the two-layer shader and Metal bindings. The historical comparison used `profile_sky` for the pad and flight times 27, 42, 51 and 297 s, plus the [map zoom sweep](../frame/README.md#upper-atmosphere-map-zoom) at 90 s with 150 measured frames. The current upper-atmosphere sweep uses 200 and 220 s; keep the original 90 s scene when reproducing the historical comparison. Alternate the build order and repeat in reverse. The table pools 1,800 offscreen frames per build on an M3 Max at 3456 × 2234 with 4× MSAA and Balanced clouds.
 
 | Layers | Median GPU | p95 GPU | p95 serial | p99 serial | Frames above 16.67 ms |
 |---|---:|---:|---:|---:|---:|
@@ -185,7 +185,7 @@ syntax. The Saturn recipe shows the ring divisions, occlusion and planet shadow.
 
 For the near-surface lunar horizon, replay the local Kestrel mission to a
 fixed descent tick and render that state. This view shows the lunar skyline,
-cratered foreground and lander at 269 m indicated altitude. The capture
+cratered foreground and lander near the surface. The capture
 freezes the state at the selected tick. The flight replay advances to that
 tick before rendering.
 
