@@ -17,7 +17,7 @@ pub(super) fn button() -> Rect {
 }
 
 fn station() -> Craft {
-    Craft::decode("KSP7 0 AaBaDa").expect("rendezvous target")
+    Craft::rcs_target()
 }
 
 pub(super) struct Setup {
@@ -69,7 +69,7 @@ impl Editor {
             }
             if !equipped(&self.craft) {
                 self.replace(Craft::docking_trainer());
-                self.title = Title::new("Vernier NDS");
+                self.title = Title::new("Mercury NDS");
             }
         }
     }
@@ -502,10 +502,10 @@ fn rendezvous_names_follow_copy_swap_reset_and_fit_the_console() {
     names(&mut e, long, long);
     assert_eq!(e.rendezvous.target, original);
     click(&mut e, "Load Jets");
-    names(&mut e, "Vernier", long);
+    names(&mut e, "Mercury RCS", long);
     let jets = e.craft.clone();
     click(&mut e, "Swap designs");
-    names(&mut e, long, "Vernier");
+    names(&mut e, long, "Mercury RCS");
     assert_eq!(e.craft, original);
     assert_eq!(e.rendezvous.target, jets);
     click(&mut e, "Reset target");

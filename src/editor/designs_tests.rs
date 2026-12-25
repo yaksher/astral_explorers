@@ -120,13 +120,13 @@ fn edits_are_ordered_and_duplicate_saves_require_confirmation() {
         click(e, "Save As");
         enter(e, "Kestrel");
         assert_eq!(e.library.load("Kestrel").unwrap(), Craft::default());
-        assert_eq!(e.title.text, "Vernier");
+        assert_eq!(e.title.text, "Mercury RCS");
         click(e, "Cancel");
         click(e, "Save As");
         enter(e, "../bad");
         assert!(matches!(e.dialog, Some(Dialog::Edit(_))));
         hit(e, 27);
-        assert_eq!(e.title.text, "Vernier");
+        assert_eq!(e.title.text, "Mercury RCS");
         click(e, "Save As");
         enter(e, "KestreXl\x02\x08");
         click(e, "Replace");

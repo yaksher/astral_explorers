@@ -314,9 +314,8 @@ impl Editor {
     }
 
     pub(crate) fn load_jets(&mut self) {
-        let c = Craft::decode(include_str!("../examples/vernier.craft")).expect("Vernier demo");
-        self.replace(c);
-        self.title = Title::new("Vernier");
+        self.replace(Craft::rcs_trainer());
+        self.title = Title::new("Mercury RCS");
     }
     fn history(&mut self, back: bool) {
         let old = if back {

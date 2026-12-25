@@ -68,7 +68,7 @@ fn tracking_controls_advance_a_hidden_orbiter_and_save_before_piloting() {
     };
     let sample = |g: &Game| g.world.parked.as_ref().unwrap().run().sim.sample();
     let before = sample(&game);
-    click(&mut game, "Vernier");
+    click(&mut game, "Mercury RCS");
     click(&mut game, "Craft");
     game.render(&test_input(), &mut frame);
     assert_eq!(frame.scene[2], 2.);
@@ -81,7 +81,7 @@ fn tracking_controls_advance_a_hidden_orbiter_and_save_before_piloting() {
     assert!(
         !labels
             .iter()
-            .any(|t| t.text == "Vernier" || t.text == "Pilot")
+            .any(|t| t.text == "Mercury RCS" || t.text == "Pilot")
     );
     click(&mut game, "5x");
     assert_eq!(sample(&game), before);
@@ -96,7 +96,7 @@ fn tracking_controls_advance_a_hidden_orbiter_and_save_before_piloting() {
     assert!((after.time - before.time - 20. / 60.).abs() < 1e-8);
     assert_ne!(after.pos, before.pos);
     click(&mut game, "Craft");
-    click(&mut game, "Vernier");
+    click(&mut game, "Mercury RCS");
     click(&mut game, "5x");
     click(&mut game, "Pilot");
     let resumed = game.mission().run.sim.sample();
@@ -151,7 +151,7 @@ fn persistent_world_cold_restart_reverts_resume_deletion_and_reset() {
     let mut g = start(&dir);
     let parked = g.world.parked.as_ref().unwrap();
     assert_eq!(parked.vessels().len(), 2);
-    assert_eq!(parked.vessels()[0].name, "Vernier");
+    assert_eq!(parked.vessels()[0].name, "Mercury RCS");
     assert_eq!(parked.run().sim.companion_hulls().count(), 1);
     click(&mut g, "Tracking Station");
     click(&mut g, "Kestrel");
@@ -161,7 +161,7 @@ fn persistent_world_cold_restart_reverts_resume_deletion_and_reset() {
     g.mission().set_menu(true);
     click(&mut g, "RETURN TO SPACE CENTER");
     click(&mut g, "Tracking Station");
-    click(&mut g, "Vernier");
+    click(&mut g, "Mercury RCS");
     click(&mut g, "Delete");
     click(&mut g, "Confirm delete");
     assert_eq!(g.world.parked.as_ref().unwrap().vessels().len(), 1);

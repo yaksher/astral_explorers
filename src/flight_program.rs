@@ -299,6 +299,26 @@ mod tests {
 
     const DEMO: &str = include_str!("../examples/vernier.craft");
     #[test]
+    fn r4d_slide_has_the_commanded_stroke_and_brakes_on_the_same_fuel_curve() {
+        let mut run = orbit(include_str!("../examples/rendezvous.craft"));
+        let mut coast = run.sim.clone();
+        load(&mut run, include_str!("../examples/rcs-slide.pilot"));
+        for _ in 0..542 {
+            run.tick();
+        }
+        assert!(matches!(run.computer, Computer::Finished));
+        coast.step_to(run.sim.time);
+        let shift = (run.sim.pos - coast.pos).dot(coast.right());
+        let dv = (run.sim.vel - coast.vel).len();
+        let cost = coast.mass() - run.sim.mass();
+        eprintln!("slide {shift:.6} m, residual {dv:.6} m/s, cost {cost:.6} kg");
+        assert!((shift - 0.32).abs() < 1e-3 && dv < 0.001);
+        let ideal = coast.mass() * (1. - (-0.32 / (289. * crate::flight::G0)).exp());
+        assert!((cost - ideal).abs() < 0.002);
+        assert_eq!(run.sim.engine_output(2), 0.);
+    }
+
+    #[test]
     fn t06_slide_wakes_at_the_same_epoch_then_brakes_under_changed_mass() {
         let trial = |warp: bool| {
             let mut run = orbit(DEMO);

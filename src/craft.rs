@@ -272,10 +272,33 @@ impl Craft {
         }
     }
 
-    /// A port and six-axis translation jets for the rendezvous trainer.
+    /// A crewed, wheel-free trainer with sixteen independently aimed R-4Ds.
+    pub fn rcs_trainer() -> Self {
+        Self::decode(include_str!("../examples/rendezvous.craft")).expect("R-4D trainer")
+    }
+
+    /// The practice target uses the same stack without the radial jets.
+    pub fn rcs_target() -> Self {
+        Self {
+            stack: Self::rcs_trainer().stack,
+            ..Self::empty()
+        }
+    }
+
+    /// Match the Mercury recovery socket to the larger docking ring.
     pub fn docking_trainer() -> Self {
-        let mut craft =
-            Self::decode(include_str!("../examples/vernier.craft")).expect("vernier craft");
+        let mut craft = Self::rcs_trainer();
+        let port = Part::DockingRing.spec().width;
+        let shoulder = craft.check().instances()[0].hardware().top_width;
+        craft.insert(Part::LunarTaper, 0).expect("port support");
+        let mut collar = craft.config(0).unwrap();
+        collar.tank = Some(TankShape {
+            top_um: TankShape::micrometres(port),
+            bottom_um: TankShape::micrometres(shoulder),
+            height_um: 500_000,
+            contents: Contents::Mixture,
+        });
+        craft.set_config(0, collar).expect("fit port support");
         craft.insert(Part::DockingRing, 0).expect("docking ring");
         craft
     }

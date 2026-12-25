@@ -1,6 +1,6 @@
 # Brake rotation with the jets using body angular rates in rad/s.
-# Spin up manually in the Vernier with SAS off, release steering and run.
-# The reaction wheels take over on completion if SAS was on at activation.
+# On Mercury RCS, leave the jets armed, turn with SAS off and release steering.
+# Run the program to stop the rotation with short jet impulses.
 if elapsed >= 20 || !has_jets
     stop
 end

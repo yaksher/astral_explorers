@@ -251,13 +251,12 @@ mod tests {
 
     #[test]
     fn tank_shape_survives_docked_burn_release_and_replay() {
-        use crate::craft::TankShape;
         let mut c = Craft::docking_trainer();
         let slot = (0..c.logical_len())
             .find(|&i| c.part(i).unwrap().tank())
             .unwrap();
         let mut cfg = c.config(slot).unwrap();
-        let mut t = TankShape::for_part(c.part(slot).unwrap()).unwrap();
+        let mut t = cfg.tank_shape(c.part(slot).unwrap()).unwrap();
         t.height_um += 400_000;
         cfg.tank = Some(t);
         c.set_config(slot, cfg).unwrap();

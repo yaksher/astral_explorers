@@ -243,7 +243,7 @@ impl Mission {
 
     pub(crate) fn slide_program(&mut self) {
         let code = astral_explorers::control::program::Program::compile(include_str!(
-            "../examples/vernier.pilot"
+            "../examples/rcs-slide.pilot"
         ))
         .expect("built-in slide program");
         self.command(Command::Program {
@@ -1103,13 +1103,17 @@ fn orbit_test_from_the_bay_keeps_the_edited_vehicle_and_pilot_controls() {
     input.keys[b'L' as usize] = 1;
     game.render(&input, &mut frame);
     let sim = &game.mission().run.sim;
-    assert!((sim.rcs_allocation().unwrap().flow - 1.894).abs() < 0.01);
+    let allocation = sim.rcs_allocation().unwrap();
+    let output = (3..19).map(|i| sim.engine_output(i)).sum::<f64>();
+    assert!(allocation.achieved.force.x > 500.);
+    assert!(allocation.achieved.torque.len() < 0.01);
+    assert!((allocation.flow - output / (289. * astral_explorers::flight::G0)).abs() < 1e-8);
     assert_eq!(sim.engine_output(2), 0.);
     assert_eq!(frame.scene[68], 1.);
     assert!(
         frame.texts[..frame.active_labels]
             .iter()
-            .any(|t| t.text == "FIRING")
+            .any(|t| t.text == "JET LIMIT")
     );
 }
 
@@ -1373,10 +1377,10 @@ fn t06_control_replay_through_starvation_and_a_moving_center() {
             "if elapsed == 0
                 m0 = cy
              end
-             if elapsed >= 62 && abs(cy - m0) < 0.001
+             if elapsed >= 182 && abs(cy - m0) < 0.001
                 stop
              end
-             fx = mass",
+             fx = mass * 0.08",
         )
         .unwrap();
         m.command(Command::Program {
@@ -1386,7 +1390,7 @@ fn t06_control_replay_through_starvation_and_a_moving_center() {
         let before = m.run.sim.mass();
         let center = m.run.sim.center_and_spin().0;
         let mut err = 0.0_f64;
-        for (cap, duration) in [(Some(0.), 1), (Some(0.4), 2), (None, 60)] {
+        for (cap, duration) in [(Some(0.), 1), (Some(0.04), 2), (None, 180)] {
             m.run.sim.set_rcs_supply(cap).unwrap();
             for _ in 0..duration * fps {
                 let last = m.run.sim.time;
@@ -1404,9 +1408,9 @@ fn t06_control_replay_through_starvation_and_a_moving_center() {
             if cap == Some(0.) {
                 assert_eq!(f.coast_epoch(), Some(0.));
                 assert_eq!(f.mass(), before);
-                assert_eq!(f.rcs_allocation().unwrap().residual.force.x, -before);
+                assert_eq!(f.rcs_allocation().unwrap().residual.force.x, -before * 0.08);
             } else if cap.is_some() {
-                assert!((before - f.mass() - 0.8).abs() < 1e-8);
+                assert!((before - f.mass() - 0.08).abs() < 1e-8);
             }
         }
         let f = &m.run.sim;
@@ -1418,7 +1422,7 @@ fn t06_control_replay_through_starvation_and_a_moving_center() {
             before - f.mass(),
             spin.len()
         );
-        assert_eq!(f.time, 63.);
+        assert_eq!(f.time, 183.);
         assert!((com - center).len() > 0.001 && err < 0.01 && spin.len() < 1e-4);
         (
             f.pos,

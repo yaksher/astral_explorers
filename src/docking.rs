@@ -619,12 +619,21 @@ mod tests {
         f.time_warp_to(50., 50.);
         assert_eq!(f.time, 50.);
         assert!(f.docked() && face_gap(&f) < 1e-6);
-        let old = f.target().unwrap().vel;
+        let mut coast = f.clone();
+        fly(&mut coast, 3.);
+        let mass = f.mass() + f.target().unwrap().mass();
+        let expected = 0.32 * Part::LMAPS.spec().thrust * 3. / mass;
         f.set_throttle(0.32);
         fly(&mut f, 3.);
         f.set_throttle(0.);
         assert!(f.docked() && face_gap(&f) < 1e-6);
-        assert!(f.target().unwrap().vel.x - old.x > 1.);
+        let delta_v = f.target().unwrap().vel - coast.target().unwrap().vel;
+        eprintln!(
+            "docked Δv {delta_v:?}, constant-mass estimate {expected:.4} m/s, dissipated {:.2} J",
+            f.docking.dissipated_j
+        );
+        assert!((delta_v - Vec3::X * expected).len() < 0.005 * expected);
+        assert!(delta_v.x > 1.);
         assert!(f.dock_command(DockState::Release));
         assert!(!f.dock_command(DockState::Release));
         fly(&mut f, 2.);

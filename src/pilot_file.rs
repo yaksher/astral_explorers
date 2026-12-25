@@ -181,7 +181,8 @@ fn dropped_file_needs_run_and_can_be_replaced_or_cancelled_in_flight() {
     let mut m = Mission::new(&e).unwrap();
     m.run.sim.orbit_test();
     m.run.sim.set_sas(false);
-    m.run.sim.set_rcs(false);
+    // This vehicle spins up entirely on its R-4Ds.
+    m.run.sim.set_rcs(true);
     m.command(Command::Sticks(Sticks {
         pitch: 1,
         yaw: -1,

@@ -123,6 +123,32 @@ mod tests {
     use super::*;
 
     #[test]
+    fn r4d_trainer_can_clear_the_slow_approach_with_a_short_pulse() {
+        let mut flight = Flight::try_new(&Craft::rcs_trainer()).unwrap();
+        let target = Craft::rcs_target();
+        flight.rendezvous_test(&target, Approach::Closing).unwrap();
+        let mut direct = flight.clone();
+        direct.time_warp_to(45., 10.);
+        assert!(direct.collision_count > 0);
+        flight.translate(Vec3::Z);
+        flight.step(1.);
+        flight.translate(Vec3::ZERO);
+        let mut min_range = f64::INFINITY;
+        while flight.time < 45. {
+            flight.step(0.1);
+            min_range = min_range.min(flight.relative_motion().unwrap().range);
+        }
+        eprintln!(
+            "coasting contact {:.4} s, avoided range {min_range:.3} m, mass {:.2} kg",
+            direct.time,
+            direct.mass()
+        );
+        assert_eq!(flight.collision_count, 0);
+        assert!(min_range > 2.5);
+        assert!(flight.angular_velocity().len() < 1e-5);
+    }
+
+    #[test]
     fn rendezvous_retains_the_assembled_target_across_pilot_staging() {
         let pilot = Craft::decode("KSP7 0 AaEaBaDa").unwrap();
         let cut = Craft::decode("KSP7 1 AaEaBaDa;1,0,0,0,0,0,0,0;3,0,0,0,0,0,0,0").unwrap();
