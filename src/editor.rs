@@ -1435,7 +1435,7 @@ fn info(g: &mut Canvas, p: Part, y: f32, atm: f64) {
     let x = r.x + 14.;
     let size = 16. * ((r.w - 28.) / measured).min(1.);
     g.txt(x, y + 10., size, WHITE, BOLD, name);
-    g.txt(x, y + 33., 12., AMBER, MONO, &spec.kind);
+    config::description(g, x, y + 33., r.right() - 14., 12., AMBER, MONO, &spec.kind);
     well(g, rect(r.x + 7., y + 56., r.w - 14., r.h - 63.));
     let mut line = |j: usize, name: &str, value: std::fmt::Arguments| {
         let yy = y + 68. + j as f32 * 27.;
@@ -1828,6 +1828,24 @@ mod tests {
             );
             assert!(e.craft.is_empty() && e.grip.is_none());
             assert_eq!(e.undo.len(), history);
+        }
+    }
+
+    #[test]
+    fn civilian_catalogue_description_fits_at_both_ui_scales() {
+        use crate::ui_scale::UiScale;
+        let input = test_input();
+        for scale in [UiScale::MIN, UiScale::MAX] {
+            for p in [Part::Cabin, Part::Probe, Part::Battery] {
+                let mut frame = Frame::default();
+                let mut g = Canvas::scaled(&mut frame, &input, scale);
+                info(&mut g, p, TOP, 0.);
+                let label = &g.f.texts[1];
+                assert_eq!(label.text, p.spec().kind.as_ref());
+                let right = g.f.vertices.iter().map(|v| v.x).fold(0., f32::max) - 14. * g.scale;
+                assert!(label.x + platform::measure(&label.text, label.size, label.font) <= right);
+                assert_eq!(label.size, 12. * g.scale);
+            }
         }
     }
 
