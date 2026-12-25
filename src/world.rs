@@ -16,7 +16,7 @@ type Parked = Option<Arc<Session>>;
 #[path = "station_time.rs"]
 mod station_time;
 
-const MAGIC: &[u8; 4] = b"KMW\x0e";
+const MAGIC: &[u8; 4] = b"KMW\x0f";
 const LIMIT: usize = recording::MAX_SNAPSHOT_BYTES + MAGIC.len();
 
 fn invalid() -> io::Error {
@@ -63,7 +63,7 @@ impl Default for World {
             parked: None,
             tracking_clock: None,
             files: Files::new(format!(
-                "World/v14/model{}",
+                "World/v15/model{}",
                 astral_explorers::recording::STOCK_MODEL
             )),
             persistent: false,
@@ -109,7 +109,10 @@ impl World {
         from: Departure,
         realtime: bool,
     ) -> Result<Mission, &'static str> {
-        if matches!(from, Departure::Rendezvous | Departure::Splash) {
+        if matches!(
+            from,
+            Departure::Rendezvous | Departure::Splash | Departure::Meteors | Departure::Asteroids
+        ) {
             return Mission::depart(editor, from, realtime);
         }
         let name = editor.design_name().to_owned();

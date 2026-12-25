@@ -118,6 +118,8 @@ pub enum Departure {
     Pad,
     Runway,
     Splash,
+    Meteors,
+    Asteroids,
     Orbit(Body),
     Rendezvous,
 }

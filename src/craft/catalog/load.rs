@@ -158,8 +158,8 @@ impl Catalogue {
     }
 
     fn index(specs: Vec<Spec>, stock_crc: u32, local_crc: u32) -> Result<Self, String> {
-        if specs.len() >= u16::MAX as usize {
-            return Err("expected at most 65534 parts".into());
+        if specs.len() + Part::ROCKS >= u16::MAX as usize {
+            return Err("too many parts to assign internal handles".into());
         }
         let mut specs = specs
             .into_iter()
@@ -205,6 +205,14 @@ impl Catalogue {
             .into_iter()
             .map(|code| by_code[code].unwrap())
             .collect();
+        let rocks: Manifest = toml::from_str(include_str!("../../../content/rocks.toml"))
+            .map_err(|e| e.to_string())?;
+        if rocks.parts.len() != Part::ROCKS {
+            return Err("unexpected natural body catalogue".into());
+        }
+        for rock in rocks.parts {
+            specs.push(rock.checked()?);
+        }
         // The suit participates in ordinary single-part vehicle physics.
         // Keep it outside both editor tiles and saved-design lookup.
         let suit: Spec = toml::from_str(include_str!("../../../content/suit.toml"))

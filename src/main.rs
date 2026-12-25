@@ -335,6 +335,8 @@ fn main() -> Result<(), &'static str> {
                     | "transonic"
                     | "range"
                     | "arm"
+                    | "meteors"
+                    | "asteroids"
                     | "crash"
                     | "crumple"
                     | "broadside"
@@ -457,6 +459,12 @@ fn main() -> Result<(), &'static str> {
             }
             let mut range_air = false;
             let mut range_charge = false;
+            if matches!(mode.as_str(), "meteors" | "asteroids") {
+                use astral_explorers::craft::{Craft, Part};
+                let mut craft = Craft::decode("KSP7 0 AaBa")?;
+                craft.attach(Part::Jet, 1, 90, 0, 2)?;
+                game.editor.replace(craft);
+            }
             if mode == "arm" {
                 game.editor
                     .replace(astral_explorers::craft::Craft::decode(include_str!(
@@ -604,6 +612,8 @@ fn main() -> Result<(), &'static str> {
                     }
                     "range" if !range_air => Departure::Orbit(Body::Earth),
                     "arm" => Departure::Orbit(Body::Earth),
+                    "meteors" => Departure::Meteors,
+                    "asteroids" => Departure::Asteroids,
                     "orbit" => {
                         game.editor.load_jets();
                         let name = args.next().ok_or("Missing orbit destination")?;
@@ -638,7 +648,13 @@ fn main() -> Result<(), &'static str> {
                         m.capture_program(std::path::Path::new(&file));
                     } else if !matches!(
                         mode.as_str(),
-                        "splash" | "orbit" | "broadside" | "tear" | "nose"
+                        "splash"
+                            | "orbit"
+                            | "broadside"
+                            | "tear"
+                            | "nose"
+                            | "meteors"
+                            | "asteroids"
                     ) {
                         m.run.sim.launch();
                     }
@@ -695,13 +711,14 @@ fn main() -> Result<(), &'static str> {
                             });
                         }
                     }
-                    let duration = if matches!(mode.as_str(), "range" | "arm")
-                        && args.as_slice().first().is_some_and(|s| s.starts_with("--"))
-                    {
-                        None
-                    } else {
-                        args.next()
-                    };
+                    let duration =
+                        if matches!(mode.as_str(), "range" | "arm" | "meteors" | "asteroids")
+                            && args.as_slice().first().is_some_and(|s| s.starts_with("--"))
+                        {
+                            None
+                        } else {
+                            args.next()
+                        };
                     let stop = seconds(
                         duration,
                         match mode.as_str() {
@@ -715,6 +732,7 @@ fn main() -> Result<(), &'static str> {
                                 }
                             }
                             "arm" => 4.,
+                            "meteors" | "asteroids" => 1.,
                             "chute" => 8.,
                             "crash" | "scrape" => 0.2,
                             "crumple" => 0.35,
@@ -763,6 +781,8 @@ fn main() -> Result<(), &'static str> {
                         | "transonic"
                         | "range"
                         | "arm"
+                        | "meteors"
+                        | "asteroids"
                         | "crash"
                         | "crumple"
                         | "broadside"
@@ -955,7 +975,7 @@ fn main() -> Result<(), &'static str> {
         }
         _ => {
             eprintln!(
-                "Usage: astral-explorers [--mission | --replay-frame FRAME.kfr PATH | --capture PATH [center|center-fleet|tracking|bay|hangar [--craft DESIGN.craft|--category NAME|--find TEXT|--hover-preview X Y SECONDS|--orbits|--welds|--struts|--loads|--wind|--engine|--tank|--booster|--jets|--dock]|recording FILE [--tick N] [--map] [--save-flight DIR]|saved-flight DIR|timeline FILE TICK TRACE.csv [--map]|pad|boarding|eva|flight|entry|transonic|range [--air] [--charge]|arm|crash|crumple|broadside|tear|nose|scrape|splash|orbit BODY|jets|slide|program FILE|rendezvous [--impact|--formation|--dock]|map [--rendezvous [--impact|--formation|--dock]]] [SECONDS] [MAP_AZIMUTH TILT ZOOM [X Y [--right-click]] | --camera MODE ZOOM] [--right-click X Y] [--menu] [--ground] [--loads] [--aero] [--node MET PROGRADE NORMAL RADIAL]... [--focus-node | --focus-body BODY|system]]"
+                "Usage: astral-explorers [--mission | --replay-frame FRAME.kfr PATH | --capture PATH [center|center-fleet|tracking|bay|hangar [--craft DESIGN.craft|--category NAME|--find TEXT|--hover-preview X Y SECONDS|--orbits|--welds|--struts|--loads|--wind|--engine|--tank|--booster|--jets|--dock]|recording FILE [--tick N] [--map] [--save-flight DIR]|saved-flight DIR|timeline FILE TICK TRACE.csv [--map]|pad|boarding|eva|flight|entry|transonic|range [--air] [--charge]|arm|meteors|asteroids|crash|crumple|broadside|tear|nose|scrape|splash|orbit BODY|jets|slide|program FILE|rendezvous [--impact|--formation|--dock]|map [--rendezvous [--impact|--formation|--dock]]] [SECONDS] [MAP_AZIMUTH TILT ZOOM [X Y [--right-click]] | --camera MODE ZOOM] [--right-click X Y] [--menu] [--ground] [--loads] [--aero] [--node MET PROGRADE NORMAL RADIAL]... [--focus-node | --focus-body BODY|system]]"
             );
             std::process::exit(2)
         }

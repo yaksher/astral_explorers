@@ -16,15 +16,30 @@ pub(crate) use load::catalogue_stamp;
 pub use load::{load_parts, parts, stock_content_dir};
 
 // A snapshot stores the same stable key for a handle and a cached spec.
-// The internal suit has no catalogue entry. Even its code (65535) is
-// available to imported parts, so give it a distinct representation.
+// Internal bodies have no design keys. Their placeholder numbers can
+// coincide with imported parts and must not cross the catalogue boundary.
 pub(super) mod saved_spec {
     use super::{Part, Spec};
     use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 
+    #[derive(Serialize, Deserialize)]
+    enum Key {
+        Suit,
+        Hardware(u16),
+        Rock(u8),
+    }
+
     pub fn serialize<S: Serializer>(spec: &Spec, out: S) -> Result<S::Ok, S::Error> {
-        let suit = std::ptr::eq(spec, Part::suit().spec());
-        (!suit).then_some(spec.code).serialize(out)
+        let key = if std::ptr::eq(spec, Part::suit().spec()) {
+            Key::Suit
+        } else if let Some(index) =
+            (0..Part::ROCKS).find(|&i| std::ptr::eq(spec, Part::rock(i).spec()))
+        {
+            Key::Rock(index as u8)
+        } else {
+            Key::Hardware(spec.code)
+        };
+        key.serialize(out)
     }
 
     pub fn deserialize<'de, D: Deserializer<'de>>(input: D) -> Result<&'static Spec, D::Error> {
@@ -39,9 +54,11 @@ pub(super) mod saved_spec {
 
     impl<'de> Deserialize<'de> for Part {
         fn deserialize<D: Deserializer<'de>>(input: D) -> Result<Self, D::Error> {
-            match Option::<u16>::deserialize(input)? {
-                None => Ok(Self::suit()),
-                Some(code) => {
+            match Key::deserialize(input)? {
+                Key::Suit => Ok(Self::suit()),
+                Key::Rock(i) if usize::from(i) < Self::ROCKS => Ok(Self::rock(i.into())),
+                Key::Rock(_) => Err(de::Error::custom("unknown natural body")),
+                Key::Hardware(code) => {
                     Self::from_code(code).ok_or_else(|| de::Error::custom("unknown part"))
                 }
             }
@@ -155,6 +172,16 @@ impl Part {
     /// All wing picker entries instantiate this one hardware type.
     #[allow(non_upper_case_globals)]
     pub const Wing: Self = Self::SurveyWing;
+
+    pub(crate) const ROCKS: usize = 3;
+    pub(crate) fn rock(index: usize) -> Self {
+        assert!(index < Self::ROCKS);
+        Self::at(load::catalogue().specs.len() - 1 - Self::ROCKS + index)
+    }
+
+    pub fn natural(self) -> bool {
+        (Self::rock(0).0..Self::suit().0).contains(&self.0)
+    }
 
     pub(crate) fn suit() -> Self {
         Self::at(load::catalogue().specs.len() - 1)
@@ -328,18 +355,35 @@ mod tests {
     }
 
     #[test]
-    fn snapshot_handles_use_catalogue_codes_and_distinguish_the_suit() {
-        for part in parts().iter().copied().chain([Part::suit()]) {
+    fn snapshot_handles_keep_natural_bodies_and_the_suit_out_of_the_design_namespace() {
+        let check = |part: Part, expected: Vec<u8>| {
             let bytes = bincode::serialize(&part).unwrap();
-            let code = (part != Part::suit()).then_some(part.spec().code);
-            assert_eq!(bincode::deserialize::<Option<u16>>(&bytes).unwrap(), code);
+            assert_eq!(bytes, expected);
             assert_eq!(bincode::deserialize::<Part>(&bytes).unwrap(), part);
+        };
+        check(Part::suit(), bincode::serialize(&0_u32).unwrap());
+        for &part in parts() {
+            check(
+                part,
+                bincode::serialize(&(1_u32, part.spec().code)).unwrap(),
+            );
+            assert!(!part.natural());
+        }
+        for i in 0..Part::ROCKS {
+            let part = Part::rock(i);
+            check(part, bincode::serialize(&(2_u32, i as u8)).unwrap());
+            assert!(part.natural());
+            assert_ne!(Part::from_code(part.spec().code), Some(part));
         }
         let missing = (0..=u16::MAX)
             .find(|&n| Part::from_code(n).is_none())
             .unwrap();
-        let bytes = bincode::serialize(&Some(missing)).unwrap();
-        assert!(bincode::deserialize::<Part>(&bytes).is_err());
+        for bytes in [
+            bincode::serialize(&(1_u32, missing)).unwrap(),
+            bincode::serialize(&(2_u32, Part::ROCKS as u8)).unwrap(),
+        ] {
+            assert!(bincode::deserialize::<Part>(&bytes).is_err());
+        }
     }
 
     #[test]

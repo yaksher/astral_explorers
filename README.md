@@ -60,7 +60,7 @@ The VAB, tracking station, dishes, launch tower and storage tanks are solid. Cra
 
 Click a building or its label. Select **VAB** (**V**) to edit a rocket, **Plane Hangar** (**H**) to assemble horizontally, **Launch Pad** (**L**) to send the current design to the pad, or **Tracking Station** (**T**) to manage the fleet. The **Space Center** button in the VAB keeps your edits. Save your design separately if you want it on the workbench after restarting.
 
-**Esc → Return to Space Center** saves the solo world, including other craft, released stages, terrain changes and elapsed time. The next launch joins that world. The whole fleet advances while you fly or run the tracking station clock. Time stops at the center and in the VAB. The game loads your last saved world on startup. Return to the center before quitting to keep the current flight. Board any astronaut and let an impact finish before returning. Rendezvous, sea drop and the rover track are separate practice runs.
+**Esc → Return to Space Center** saves the solo world, including other craft, released stages, terrain changes and elapsed time. The next launch joins that world. The whole fleet advances while you fly or run the tracking station clock. Time stops at the center and in the VAB. The game loads your last saved world on startup. Return to the center before quitting to keep the current flight. Board any astronaut and let an impact finish before returning. Rendezvous, sea drop, meteor watch, asteroid flyby and the rover track are separate practice runs.
 
 The solo world and manual flight saves each store a [snapshot of the fleet](benchmarks/mission/FLIGHT.md). Loading resumes at the saved instant without replaying physics. Normal solo play keeps no command history. This build uses new save directories for World v8 and Flight v22. Earlier worlds and flights stay in their old directories and won’t load in this build.
 
@@ -180,6 +180,12 @@ In a disposable design, attach one **Jolt** from **Utility** to an empty tank un
 For a separate run, replace Jolt with **Nova** from **Utility**. Nova starts its one-second countdown when its row activates. With the default staging, press **I**, then **Space** to arm it. From the pad, the first **Space** launches and the next arms it. Move Nova to the first firing row to arm it on **I** or launch instead. Watch **BURST IN**, then the flash and the **VEHICLE DAMAGE** panel. Nova affects a wider area than Pyre and can destroy the test craft. Use **Menu → Revert to VAB** after either run.
 
 For reproducible views, run `cargo run --locked -- --capture target/jolt.png range 0.05` and `cargo run --locked -- --capture target/nova.png range --charge 0.33`. Use `1.08` seconds to see Nova after the countdown, or add `--air` immediately after `range` to repeat either capture in the atmosphere.
+
+## Fly past an asteroid or watch a meteor strike
+
+Load **Jets** in either assembly room. Press **Shift+I** or right-click **Orbit**. Choose **Asteroid flyby** with **A** to start in orbit beside a tumbling asteroid and three smaller fragments. The largest is your navigation target. Use the paired view and short thruster pulses to move alongside it.
+
+Choose **Meteor watch** with **M** for three atmospheric entries over the spaceport. Use a liquid-powered craft to stay on the pad. The first stage activates at zero throttle. Solid motors still fire. On impact each fast rock leaves a crater and can damage nearby hardware. Revert to launch to replay the event with an intact landscape.
 
 ## Move a payload in flight
 

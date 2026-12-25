@@ -1,0 +1,46 @@
+# Internal contact bodies, outside the assembly catalogue and part-code namespace.
+# Approximated ellipsoids. Gameplay masses and material strengths are provisional.
+[[parts]]
+name = "Bolide"
+code = 1
+label = "Bolide"
+title = "Stony meteoroid"
+kind = "Natural body"
+profile = { shape = "module" }
+height = 4.0
+width = 4.6
+dry = 126000
+face_cd = 0.68
+side_cd = 0.58
+impact = 950000000
+heat_limit = 4000
+
+[[parts]]
+name = "Fragment"
+code = 2
+label = "Fragment"
+title = "Asteroid fragment"
+kind = "Natural body"
+profile = { shape = "module" }
+height = 1.5
+width = 1.8
+dry = 7550
+face_cd = 0.75
+side_cd = 0.65
+impact = 66000000
+heat_limit = 4000
+
+[[parts]]
+name = "Monolith"
+code = 3
+label = "Asteroid"
+title = "Tumbling near-Earth asteroid"
+kind = "Natural body"
+profile = { shape = "module" }
+height = 21.0
+width = 28.0
+dry = 22650000
+face_cd = 0.66
+side_cd = 0.55
+impact = 65000000000
+heat_limit = 4000

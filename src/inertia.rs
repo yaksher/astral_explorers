@@ -82,6 +82,17 @@ impl Tensor {
         tensor
     }
 
+    /// Uniform spheroid with equatorial radius r and polar half-length b.
+    pub fn spheroid(axis: Vec3, r: f64, b: f64) -> Self {
+        let axial = 0.4 * r * r;
+        let mut tensor = Self {
+            diag: Vec3::new(axial, axial, axial),
+            off: Vec3::ZERO,
+        };
+        tensor.accumulate(Self::shift(axis), 0.2 * (b * b - r * r));
+        tensor
+    }
+
     /// Centroid along +axis and centred inertia per kg for a uniform
     /// frustum. Integrate circular slices with weight r(t)^2 from tip
     /// to base. The axial inertia also needs the integral of r(t)^4.

@@ -381,8 +381,8 @@ impl Flight {
 
     /// Retire only at a published boundary. Dense collision IDs and a
     /// rendezvous target must still refer to the same surviving pieces.
-    pub(super) fn retire_pressure_losses(&mut self) {
-        if self.compression.is_some() || !self.debris.iter().any(Debris::pressure_loss) {
+    pub(super) fn retire_destroyed(&mut self) {
+        if self.compression.is_some() || !self.debris.iter().any(Debris::destroyed) {
             return;
         }
         let first = 1 + self.companions.len();
@@ -391,7 +391,7 @@ impl Flight {
             .debris
             .iter()
             .map(|d| {
-                if d.pressure_loss() {
+                if d.destroyed() {
                     return None;
                 }
                 next += 1;
@@ -406,7 +406,7 @@ impl Flight {
                 ids[id - first]
             }
         });
-        self.debris.retain(|d| !d.pressure_loss());
+        self.debris.retain(|d| !d.destroyed());
     }
 
     /// Indices are relative to debris(), not to the shared collision list.

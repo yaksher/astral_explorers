@@ -889,7 +889,7 @@ impl Flight {
         let pilot = affected(self.body, self.pos, hull.radius(center));
         let mut dirty = pilot;
         for d in &mut self.debris {
-            if affected(d.body, d.pos, d.radius()) {
+            if !d.destroyed() && affected(d.body, d.pos, d.radius()) {
                 d.invalidate_support();
                 dirty = true;
             }

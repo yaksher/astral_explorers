@@ -686,6 +686,14 @@ impl Hull {
                         }
                     }
                 }
+                Profile::Module { .. } if v.part.natural() => {
+                    // A common convex slice profile for the ground sweep,
+                    // free-body contacts and displaced water.
+                    for i in 0..=10 {
+                        let y = 0.2 * i as f32 - 1.;
+                        ring(h * (0.1 * i as f32), r * (1. - y * y).max(0.).sqrt());
+                    }
+                }
                 Profile::Module { .. } if v.wing.is_some() => {
                     let w = v.wing.unwrap();
                     let span = w.span() as f32;

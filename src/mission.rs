@@ -146,6 +146,8 @@ impl Mission {
             Departure::Pad => Self::pad_start(editor),
             Departure::Orbit(body) => Start::Orbit(body),
             Departure::Splash => Start::Splash,
+            Departure::Meteors => Start::Meteors,
+            Departure::Asteroids => Start::Asteroids,
             Departure::Rendezvous => {
                 let (other, approach) = editor.rendezvous_start();
                 Start::Rendezvous(other, approach)
@@ -189,7 +191,7 @@ impl Mission {
             worker: None,
             network: None,
             files: files::Files::new(format!(
-                "Flight/v28/model{}",
+                "Flight/v29/model{}",
                 astral_explorers::recording::STOCK_MODEL
             )),
             origin: None,

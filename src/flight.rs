@@ -2179,6 +2179,7 @@ impl Flight {
             if firing {
                 self.end_light();
             }
+            let landed = self.resolve_impacts();
             let current = self.rupture_count();
             let opened = current > active;
             if leaking {
@@ -2187,7 +2188,8 @@ impl Flight {
             if current > 0 || self.time >= deadline {
                 self.combust(if active > 0 { elapsed } else { 0. });
             }
-            let impact = self.collision_count != impacts;
+            let impact = landed || self.collision_count != impacts;
+            let resolved = landed || opened || long && impact;
             // A tank can burst at the very start of a tick, before
             // any clock advances. The burst has consumed its source
             // and the loss is final. Let the wreck spend that tick.
@@ -2196,14 +2198,14 @@ impl Flight {
             if self.encounters.limited
                 || (status != self.status && !lost_at_start)
                 || warp_band.is_some_and(|band| impact || opened || self.below_warp_band(band))
-                || (self.time < end && !opened && !(long && impact))
+                || (self.time < end && !resolved)
                 || (elapsed == 0. && !opened)
             {
                 break;
             }
         }
         self.collect_feedback();
-        self.retire_pressure_losses();
+        self.retire_destroyed();
     }
 
     /// Reference motion without contacts between vehicles.

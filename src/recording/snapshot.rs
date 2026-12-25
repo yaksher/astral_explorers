@@ -8,7 +8,7 @@ use crate::{craft::catalogue_stamp, flight::astronaut::Motion, pilot::Warp};
 use bincode::Options;
 
 // Increment when the layout changes independently of the physics model.
-const TAG: &[u8; 4] = b"KSS\x0d";
+const TAG: &[u8; 4] = b"KSS\x0e";
 pub const MAX_SNAPSHOT_BYTES: usize = 256 * 1024 * 1024;
 
 impl Session {
@@ -142,6 +142,41 @@ mod tests {
         let expected = live.snapshot().unwrap();
         assert!(resumed.snapshot().unwrap() == expected);
         assert!(replay.snapshot().unwrap() == expected);
+    }
+
+    #[test]
+    fn natural_bodies_replay_through_rotation_impact_and_excavation() {
+        for start in [Start::Meteors, Start::Asteroids] {
+            let craft = Craft::decode("KSP7 0 AaBa").unwrap();
+            let mut live = Session::recorded(craft.clone(), start.clone()).unwrap();
+            assert_eq!(live.practice_craft(), Some(&craft));
+            for _ in 0..540 {
+                live.tick();
+            }
+            assert!(live.run.sim.debris().iter().any(|d| d.natural()));
+            live.command(Command::Suspend(true));
+            let bytes = live.snapshot().unwrap();
+            let mut resumed = Session::from_snapshot(&bytes).unwrap();
+            for s in [&mut live, &mut resumed] {
+                s.command(Command::Suspend(false));
+                for _ in 0..222 {
+                    s.tick();
+                }
+                s.command(Command::Suspend(true));
+                if start == Start::Meteors {
+                    assert_eq!(s.run.sim.terrain().revision(), 3);
+                    assert_eq!(s.run.sim.debris().len(), 0);
+                } else {
+                    assert!(s.run.sim.target().unwrap().natural());
+                }
+            }
+            let tape = live.recording().unwrap().encode().unwrap();
+            let decoded = crate::recording::Recording::decode(&tape).unwrap();
+            assert_eq!(decoded.start(), &start);
+            let replay = decoded.resume().unwrap();
+            assert!(live.snapshot().unwrap() == replay.snapshot().unwrap());
+            assert!(live.snapshot().unwrap() == resumed.snapshot().unwrap());
+        }
     }
 
     #[test]

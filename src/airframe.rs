@@ -164,6 +164,7 @@ fn site_tensor(
     width: f64,
     height: f64,
     taper: f32,
+    spheroid: bool,
     panel: Option<&Panel>,
 ) -> (Vec3, Tensor) {
     if taper != 0. {
@@ -176,6 +177,7 @@ fn site_tensor(
     }
     let mut tensor = match panel {
         Some(p) => p.inertia(),
+        None if spheroid => Tensor::spheroid(axis, width * 0.5, height * 0.5),
         None => Tensor::cylinder(axis, width * 0.5, height),
     };
     tensor.accumulate(Tensor::shift(center), 1.);
@@ -187,6 +189,7 @@ struct Site {
     mass_center: Vec3,
     // Bottom radius minus top radius. The envelope uses the larger end.
     taper: f32,
+    spheroid: bool,
     center: Vec3,
     axis: Vec3,
     dry: f64,
@@ -385,8 +388,15 @@ impl Airframe {
                     Panel::new(i, wing, axis, vector(pose.direction([1., 0., 0.])))
                 });
                 let taper = 0.5 * (spec.bottom_width - spec.top_width);
-                let (mass_center, tensor) =
-                    site_tensor(p, axis, 2. * radius, height, taper, panel.as_ref());
+                let (mass_center, tensor) = site_tensor(
+                    p,
+                    axis,
+                    2. * radius,
+                    height,
+                    taper,
+                    part.natural(),
+                    panel.as_ref(),
+                );
                 if let Some(panel) = panel {
                     panels.push(panel);
                 }
@@ -403,6 +413,7 @@ impl Airframe {
                     center: p,
                     mass_center,
                     taper,
+                    spheroid: part.natural(),
                     axis,
                     dry: instance.dry(),
                     half: 0.5 * height,
@@ -525,6 +536,7 @@ impl Airframe {
             2. * f64::from(site.radius),
             height,
             site.taper,
+            site.spheroid,
             panel,
         );
         site.center = center;
@@ -606,7 +618,15 @@ impl Airframe {
             |i, site| {
                 let (center, axis, width, height) = pose(i);
                 let panel = panels.next_if(|p| p.site == i);
-                site_tensor(center, axis.normalized(), width, height, site.taper, panel)
+                site_tensor(
+                    center,
+                    axis.normalized(),
+                    width,
+                    height,
+                    site.taper,
+                    site.spheroid,
+                    panel,
+                )
             },
         )
         .inertia

@@ -251,7 +251,9 @@ impl Member {
             inv_force,
             inv_moment: inv_force / bore,
             pod: spec.crew > 0,
-            own: if let Some((_, tensor)) = taper {
+            own: if v.part.natural() {
+                Tensor::spheroid(axis, radius, 0.5 * f64::from(v.height()))
+            } else if let Some((_, tensor)) = taper {
                 tensor
             } else if let Some(wing) = v.wing {
                 let span = vector(pose.direction([1., 0., 0.]))

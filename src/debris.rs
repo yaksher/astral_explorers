@@ -8,6 +8,8 @@ mod cannon;
 mod ejection;
 #[path = "debris_leak.rs"]
 mod leak;
+#[path = "meteors.rs"]
+mod meteors;
 use crate::{
     airframe::{Loads, Properties},
     craft::{
@@ -84,6 +86,9 @@ pub struct Debris {
     born_at: f64,
     pub body: Body,
     motion: Motion,
+    // Positive only between swept contact and the accepted-epoch release.
+    // Zero marks a spent natural body awaiting safe roster compaction.
+    impact_joules: Option<f64>,
     attitude: Attitude,
     instances: Vec<Instance>,
     props: Properties,
@@ -107,6 +112,7 @@ reuse_clone!(Debris {
     born_at,
     body,
     motion,
+    impact_joules,
     attitude,
     instances,
     props,
@@ -288,6 +294,7 @@ impl Debris {
             born_at: p.time,
             body: p.body,
             motion: Motion::Free(None),
+            impact_joules: None,
             attitude,
             instances,
             props,
@@ -328,7 +335,11 @@ impl Debris {
     }
 
     pub(super) fn can_interrupt(&self) -> bool {
-        !self.parked() && (self.frame.is_some() || self.feed.can_rupture() || self.crush.forming())
+        !self.parked()
+            && (self.natural()
+                || self.frame.is_some()
+                || self.feed.can_rupture()
+                || self.crush.forming())
     }
 
     pub(super) fn static_elastic(&self) -> bool {
@@ -1145,6 +1156,16 @@ impl Debris {
             }
             if boundary == Some(Boundary::Ground) {
                 self.hull.probed(start, arc.time);
+            }
+            // A retried common endpoint can round a few nanometres
+            // above the surface. Match the ordinary solver's response band
+            // so it cannot take a bounce impulse before the kinetic release.
+            if (boundary == Some(Boundary::Ground)
+                || measured.is_some_and(|(_, gap)| gap <= contact::RESPONSE_GAP))
+                && self.natural()
+                && self.strike_terrain(arc)
+            {
+                return;
             }
             let settled = self.contact(&mut arc, dt, terrain, applied, measured);
             if self.failed() || (arc.time < target && self.open_releases() > burning) {

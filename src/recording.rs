@@ -1,5 +1,5 @@
 //! Live flight sessions save their suspended state directly. Debugging and
-//! tests may opt into KMR v9 recording to reproduce a flight from launch
+//! tests may opt into KMR v10 recording to reproduce a flight from launch
 //! and the exact commands consumed by the 60 Hz writer.
 //!
 //! This is an input recording. A replay never applies recorded impacts
@@ -20,13 +20,13 @@ pub use world::{Edit, Vessel, cull_indices};
 #[cfg(test)]
 mod tests;
 
-const TAG: &[u8; 4] = b"KMR\x09";
+const TAG: &[u8; 4] = b"KMR\x0a";
 const UNITS: &[u8; 12] = b"m |kg|s |rad";
 const RATE: u32 = 60;
 // Increment both for shared physics or control changes.
 /// Also namespaces desktop save families so incompatible checkpoints stay intact.
-pub const STOCK_MODEL: u32 = 243;
-const IMPORTED_MODEL: u32 = 244;
+pub const STOCK_MODEL: u32 = 245;
+const IMPORTED_MODEL: u32 = 246;
 const MAX_TICKS: u32 = RATE * 60 * 60 * 24;
 const MAX_DESIGN: usize = Craft::MAX_SAVE_BYTES;
 pub const MAX_BYTES: usize = 64 * 1024 * 1024;
@@ -69,12 +69,17 @@ pub enum Start {
     Boarding,
     Orbit(Body),
     Splash,
+    Meteors,
+    Asteroids,
     Rendezvous(Craft, Approach),
 }
 
 impl Start {
     fn practice(&self) -> bool {
-        matches!(self, Self::Rendezvous(..) | Self::Splash)
+        matches!(
+            self,
+            Self::Rendezvous(..) | Self::Splash | Self::Meteors | Self::Asteroids
+        )
     }
 
     pub fn run(&self, craft: &Craft) -> std::result::Result<Run, &'static str> {
@@ -89,6 +94,8 @@ impl Start {
             Self::Boarding => sim.disembark(true),
             Self::Orbit(body) => sim.orbit_test_at(*body),
             Self::Splash => sim.drop_offshore(),
+            Self::Meteors => sim.meteor_watch(),
+            Self::Asteroids => sim.asteroid_flyby(),
             Self::Rendezvous(target, approach) => sim.rendezvous_test(target, *approach)?,
         }
         Ok(Run::new(sim))
@@ -314,6 +321,8 @@ impl Recording {
             Start::Runway => 7,
             Start::Orbit(_) => 1,
             Start::Splash => 2,
+            Start::Meteors => 9,
+            Start::Asteroids => 10,
             Start::Rendezvous(_, Approach::Formation) => 3,
             Start::Rendezvous(_, Approach::Closing) => 4,
             Start::Rendezvous(_, Approach::Impact) => 5,
@@ -367,6 +376,8 @@ impl Recording {
                 Start::Orbit(Body::from_id(data.byte()?).ok_or(Error::Design)?)
             }
             2 if other.is_empty() => Start::Splash,
+            9 if other.is_empty() => Start::Meteors,
+            10 if other.is_empty() => Start::Asteroids,
             8 => Start::Rendezvous(
                 Craft::decode(other).map_err(|_| Error::Design)?,
                 Approach::Dock,

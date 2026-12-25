@@ -330,7 +330,11 @@ impl Flight {
         let density = air_density(primary, local.len() - primary.radius()) / 1.225;
         // Larger dedicated game charges cover a wider region. Keep the
         // same distance law, visibility, and one finite energy budget.
-        let extent = (part.spec().burst_energy / 2_200_000.).cbrt().clamp(1., 6.);
+        let extent = if part.natural() {
+            (kg / 1000.).cbrt().clamp(1., 8.)
+        } else {
+            (part.spec().burst_energy / 2_200_000.).cbrt().clamp(1., 6.)
+        };
         let reach = extent * if density > 0. { PRESSURE } else { EJECTA };
 
         // Game tuning per kg of lost inventory, in J and N·s. Reserve a
