@@ -1,0 +1,3 @@
+Active unsubmitted exact-reuse reader and same-handle changed upload both byte-exact
+Exact initial/reuse/changed/queued/empty/force/failure/oversize/cleanup controls passed
+432 complete exact UI-buffer samples incl warmups; arms isolated within depth 3

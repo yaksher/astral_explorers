@@ -139,6 +139,7 @@ int main(int argc,char **argv){
     TestState state[2]={0};
     for(int v=0;v<2;v++){
         state[v].r.gpu=gpu;
+        state[v].r.force_full_ui_uploads=true;
         state[v].download=transfer(&state[v].r,SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD,cap);
         if(!state[v].download)ok=false;
     }

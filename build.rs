@@ -88,6 +88,7 @@ fn build_vulkan(out: &std::path::Path) {
         "address_input.h",
         "packed_upload.h",
         "scenery_residency.h",
+        "ui_residency.h",
         "scenery_stage.h",
         "mipmap.hlsl",
         "volume.hlsl",
