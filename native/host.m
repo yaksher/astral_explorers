@@ -886,9 +886,9 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
         [enc setFragmentBytes:p.lights length:sizeof(p.lights) atIndex:1];
     }
     if(p.effectCount){
-        // Plasma samples follow ordinary bursts in the shared frame buffer.
+        // Windward samples follow ordinary bursts in the shared frame buffer.
         size_t ordinary=0;
-        while(ordinary<p.effectCount && p.effects[ordinary].kind!=6)ordinary++;
+        while(ordinary<p.effectCount && p.effects[ordinary].kind!=6 && p.effects[ordinary].kind!=7)ordinary++;
         [enc setDepthStencilState:_translucent];
         [enc setRenderPipelineState:_shaders->_pipelines[9]];
         [enc setVertexBuffer:buf offset:effectOffset atIndex:0];

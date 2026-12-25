@@ -969,7 +969,7 @@ static bool render_to(Renderer *r,SDL_GPUCommandBuffer *cmd,const Packet *p,cons
     }
     if(p->effectCount){
         size_t ordinary=0;
-        while(ordinary<p->effectCount && p->effects[ordinary].kind!=6)ordinary++;
+        while(ordinary<p->effectCount && p->effects[ordinary].kind!=6 && p->effects[ordinary].kind!=7)ordinary++;
         PIPE(EFFECT);VERT_SCENE(p->scene);bindbuf(pass,r->buf[EFFECTS]);
         SDL_GPUTexture *t[]={r->tex[NOISE],heat?r->opaque_color:r->tex[AIR]};
         bool rep[]={true,false};bindtex(r,pass,t,rep,2);

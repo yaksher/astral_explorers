@@ -103,7 +103,7 @@ fn t08_record_matches_fixed_byte_offsets_and_retains_float_bits() {
     let original = frame();
     let bytes = original.encode().unwrap();
     assert_eq!(bytes.len(), 3648);
-    assert_eq!(&bytes[..4], b"KFR\x14");
+    assert_eq!(&bytes[..4], b"KFR\x15");
     assert_eq!(&bytes[4..8], &2880_u32.to_le_bytes());
     assert_eq!(&bytes[20..28], &[16, 50, 84, 118, 152, 186, 220, 254]);
     assert_eq!(&bytes[404..408], &[3, 0, 0, 0]);
@@ -148,9 +148,8 @@ fn t08_effect_expansion_is_bounded_even_with_a_good_checksum() {
     f.effects[1].kind = Effect::LEAK;
     f.effects[2].kind = Effect::BEAM;
     f.effects[3].kind = Effect::VAPOR;
-    f.effects[3].seed = 6;
     assert!(f.encode().is_err());
-    f.effects[3].seed = 5;
+    f.effects[3] = f.effects[0];
     f.effects[4].kind = Effect::ENTRY_WAKE;
     f.effects[4].normal[0] = 1.01;
     assert!(f.encode().is_err());
@@ -204,7 +203,7 @@ fn t08_exhaust_has_its_own_expansion_limit_and_known_family() {
 }
 
 #[test]
-fn t08_plasma_samples_round_trip_with_independent_expansion_limit() {
+fn t08_surface_samples_round_trip_with_independent_expansion_limit() {
     let mut f = frame();
     let burst = f.effects[0];
     let sample = Effect {
@@ -213,14 +212,19 @@ fn t08_plasma_samples_round_trip_with_independent_expansion_limit() {
         ..burst
     };
     f.effects.resize(MAX_EFFECTS, burst);
-    f.effects.resize(MAX_EFFECTS + MAX_PLASMA, sample);
+    f.effects.resize(MAX_EFFECTS + MAX_SURFACE_SAMPLES, sample);
+    f.effects[MAX_EFFECTS].kind = Effect::VAPOR;
+    f.effects[MAX_EFFECTS].direction = [0.; 3];
+    assert!(f.encode().is_err());
+    f.effects[MAX_EFFECTS].direction = [0., -1., 2.];
     let mut bytes = f.encode().unwrap();
     assert_eq!(RecordedFrame::decode(&bytes).unwrap(), f);
     f.effects.push(sample);
     assert!(f.encode().is_err());
     bytes.truncate(bytes.len() - 4);
-    bytes[3564..3568].copy_from_slice(&((MAX_EFFECTS + MAX_PLASMA + 1) as u32).to_le_bytes());
-    let last_sample = 3568 + (MAX_EFFECTS + MAX_PLASMA - 1) * 56;
+    bytes[3564..3568]
+        .copy_from_slice(&((MAX_EFFECTS + MAX_SURFACE_SAMPLES + 1) as u32).to_le_bytes());
+    let last_sample = 3568 + (MAX_EFFECTS + MAX_SURFACE_SAMPLES - 1) * 56;
     bytes.splice(
         last_sample..last_sample,
         bytes[last_sample..last_sample + 56].to_vec(),
@@ -229,7 +233,7 @@ fn t08_plasma_samples_round_trip_with_independent_expansion_limit() {
 }
 
 #[test]
-fn t08_plasma_samples_form_a_suffix_and_obey_effect_field_limits() {
+fn t08_surface_samples_form_a_suffix_and_obey_effect_field_limits() {
     let mut f = frame();
     let burst = f.effects[0];
     let sample = Effect {

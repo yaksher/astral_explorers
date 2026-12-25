@@ -395,8 +395,8 @@ impl Effects {
                 });
             }
         }
-        // The hosts expand the plasma suffix in a separate, two-quad draw.
-        output.append(&mut self.entry.plasma);
+        // The hosts expand the windward samples in a separate, two-quad draw.
+        output.append(&mut self.entry.samples);
     }
 
     fn burst(&self, cam: &Camera, f: &Flight, e: &Event, w: f32, h: f32) -> Option<Effect> {
@@ -583,7 +583,7 @@ mod tests {
             model.flight(&f.display_group().instances, false, f);
             let mut out = Vec::new();
             fx.draw(&mut out, &model, &camera(14.), f, (1440., 900.));
-            out.append(&mut fx.plasma);
+            out.append(&mut fx.samples);
             out
         };
         f.pos = Vec3::Y * (EARTH_RADIUS + 5500.);
@@ -591,7 +591,8 @@ mod tests {
         assert!(draw(&f).is_empty());
         f.vel = f.vel + Vec3::X * 315.;
         let cloud = draw(&f);
-        assert_eq!(cloud.len(), 6);
+        assert!(cloud.len() > 6);
+        assert_eq!(cloud, draw(&f));
         assert!(cloud.iter().all(|v| v.kind == Effect::VAPOR && v.air > 0.9));
         f.vel = f.vel + Vec3::X * 180.;
         assert!(draw(&f).is_empty());

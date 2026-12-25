@@ -156,7 +156,7 @@ pub(super) fn collect(scene: &Scene, effects: &[Effect]) -> Lighting {
     }
     let mut lights = [Source::default(); LIMIT];
     let mut count = 0;
-    for e in effects.iter().take_while(|e| e.kind != Effect::PLASMA) {
+    for e in effects.iter().take_while(|e| !e.surface_sample()) {
         let Some(source) = Source::from_effect(e) else {
             continue;
         };

@@ -1,4 +1,4 @@
-# KFR v20
+# KFR v21
 
 A [recording](../../src/render.rs) describes one complete draw at the point
 where the client hands its geometry to the renderer. It has no pointers,
@@ -15,7 +15,7 @@ cargo run --frozen --release --no-default-features --example frame_info -- targe
 
 All scalars are little endian. Every floating-point value is IEEE binary32
 and must be finite. There is no padding. The first four bytes are ASCII
-`KFR` and a binary version byte (20). The last four bytes hold IEEE CRC-32
+`KFR` and a binary version byte (21). The last four bytes hold IEEE CRC-32
 of all preceding bytes. The fixed header begins at offset 4.
 
 | File offset | Field | Representation |
@@ -133,7 +133,7 @@ to the portrait camera. The renderer clips the model to the inset viewport
 and reserves the upper half of the reversed depth range for its geometry.
 
 The effects batch holds up to 64 ordinary effects and up to 128 exhaust
-and wash records combined, followed by up to 4,096 plasma samples.
+and wash records combined, followed by up to 4,096 windward samples.
 The records use the hull's east, up and south axes.
 Explosions (kind 0) carry a characteristic plume size in
 metres based on the release and body radius. Fragment bursts (1)
@@ -182,21 +182,20 @@ and radius in scale. Air holds the fraction of the 800–12600 K display range.
 
 For a transonic cloud (7) or plasma sample (6), the normal points along
 the air-relative velocity. The air field is optical strength from 0 to 1
-and simulation age wraps every 256 seconds. In a cloud, direction is a
-transverse semi-axis in metres, scale is the other radius and center is
-the axial origin. Seeds 0 through 5 select successive bands.
-
-Each plasma center sits just upstream of the first visible surface along
-a ray through the [posed hull](../../src/entry_fx.rs). Scale gives the
+and simulation age wraps every 256 seconds. Each center sits just upstream
+of the first visible surface along a ray through the [posed hull](../../src/entry_fx.rs). Scale gives the
 grid spacing in metres. The low and high 16 bits of the seed give column
-and row. Direction is the downstream wake displacement in metres at an
-edge and zero on the interior. Empty rays carry no sample.
+and row. Direction is the downstream wake displacement in metres at a
+plasma edge and zero on the interior. Condensation occurs only on exposed
+edges. Its nonzero displacement follows the local outward direction and
+the Mach-dependent sweep. Empty rays carry no sample.
 
 When distortion is active, an initial draw projects the hot jets over a
 snapshot of the opaque world with six faces per jet, starting at vertex 192.
 Ordinary effects, exhaust and wash then use up to 32 quads each.
 A final draw expands each plasma sample to a light spot and an optional
-wake strip. All effects test against the scene depth and never write it.
+wake strip, or a condensation sample to one widening strip.
+All effects test against the scene depth and never write it.
 [Effects shader](../../native/effects.metal)
 
 The reader limits files to 128 MiB and checks sizes before reserving each

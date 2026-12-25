@@ -1,12 +1,12 @@
 //! View the posed hull head-on along the relative wind. Its nearest
-//! surfaces emit reentry light. Only condensation uses a single cone.
+//! surfaces emit reentry light and their exposed edges shed condensation.
 use super::*;
-use astral_explorers::flight::{AirData, EntryHeating, PartPose};
-use astral_explorers::render::MAX_PLASMA;
+use astral_explorers::flight::{AirData, EntryHeating};
+use astral_explorers::render::MAX_SURFACE_SAMPLES;
 
 #[derive(Default)]
 pub(super) struct Entry {
-    pub(super) plasma: Vec<Effect>,
+    pub(super) samples: Vec<Effect>,
     projected: Vec<[f32; 3]>,
     depth: Vec<f32>,
 }
@@ -44,53 +44,21 @@ fn wake(heat: EntryHeating, point: Vec3, axis: Vec3, time: f64, seed: u32) -> Op
     })
 }
 
-fn condensation(air: AirData, body: Body) -> Option<(u32, f32)> {
+fn condensation(air: AirData, body: Body) -> Option<(Flow, f32)> {
     let cloud = smooth(0.79, 0.985, air.mach)
-        * (1. - smooth(1.04, 1.28, air.mach))
+        * (1. - smooth(1.06, 1.54, air.mach))
         * smooth(2500., 24_000., air.pressure);
-    (body == Body::Earth && cloud > 0.012).then_some((Effect::VAPOR, cloud as f32))
+    (body == Body::Earth && cloud > 0.012).then_some((Flow::Vapor { mach: air.mach }, cloud as f32))
 }
 
 fn packed(p: Vec3) -> [f32; 3] {
     [p.x as f32, p.y as f32, p.z as f32]
 }
 
-/// Support of each end disc along the stream and two transverse axes.
-/// Keep flex in vehicle space and subtract the mass centre before turning
-/// the offsets into the camera's east/up/south frame.
-fn vapor_bounds(parts: &[Instance], poses: &[PartPose], axes: [Vec3; 3]) -> [[f64; 2]; 3] {
-    let mut extent = [[f64::INFINITY, f64::NEG_INFINITY]; 3];
-    for (i, p) in parts.iter().enumerate() {
-        let flex = poses.get(i).copied().unwrap_or(PartPose::IDENTITY);
-        let part = p.transform();
-        let center = flex.point(vector(part.center()));
-        let up = flex.direction(vector(part.direction([0., 1., 0.])));
-        let hardware = p.hardware();
-        let height = f64::from(p.height());
-        for (axis, range) in axes.into_iter().zip(&mut extent) {
-            let c = center.dot(axis);
-            let u = up.dot(axis).clamp(-1., 1.);
-            let radial = (1. - u * u).sqrt();
-            if let Some(wing) = p.wing {
-                let right = flex.direction(vector(part.direction([1., 0., 0.])));
-                let out = right.cross(up);
-                let reach = 0.5
-                    * (right.dot(axis).abs() * wing.width()
-                        + out.dot(axis).abs() * wing.span()
-                        + u.abs() * (wing.root().max(wing.tip()) + 2. * wing.sweep_offset().abs()));
-                range[0] = range[0].min(c - reach);
-                range[1] = range[1].max(c + reach);
-            } else {
-                for (end, diameter) in [(0.5, hardware.top_width), (-0.5, hardware.bottom_width)] {
-                    let z = c + end * height * u;
-                    let r = 0.5 * f64::from(diameter) * radial;
-                    range[0] = range[0].min(z - r);
-                    range[1] = range[1].max(z + r);
-                }
-            }
-        }
-    }
-    extent
+#[derive(Clone, Copy)]
+enum Flow {
+    Plasma,
+    Vapor { mach: f64 },
 }
 
 impl Entry {
@@ -102,7 +70,7 @@ impl Entry {
         f: &Flight,
         (w, h): (f32, f32),
     ) {
-        self.plasma.clear();
+        self.samples.clear();
         let up = f.up();
         let east = f.east();
         let south = east.cross(up);
@@ -145,8 +113,8 @@ impl Entry {
             // A resolved ship distributes this same shock light over
             // the exposed silhouette instead of one compact emitter.
             let plasma = ship.entry_heating().map(shock_light).filter(|&v| v > 0.012);
-            let Some((kind, intensity)) = plasma
-                .map(|v| (Effect::PLASMA, v as f32))
+            let Some((flow, intensity)) = plasma
+                .map(|v| (Flow::Plasma, v as f32))
                 .or_else(|| ship.air_data().and_then(|air| condensation(air, ship.body)))
             else {
                 continue;
@@ -160,65 +128,51 @@ impl Entry {
             let across = if n.y.abs() < 0.94 { Vec3::Y } else { Vec3::X };
             let major = (across - n * across.dot(n)).normalized();
             let minor = n.cross(major);
-            if kind == Effect::PLASMA {
-                if let Some(hull) = model.posed_hull(peer, f.fin_angles()) {
-                    let axes = [major, minor, n];
-                    let (offset, half) = ship.model_frame();
-                    let eye = local(ship.pos - f.pos) - cam.eye;
-                    if !cam.visible(eye, 9. * half.len(), w, h) {
-                        continue;
-                    }
-                    let tip = eye + local(offset);
-                    self.front(
-                        &hull,
-                        axes,
-                        WindPlane {
-                            tip,
-                            axes: axes.map(|a| local(to_world(a))),
-                            age: ship.time.rem_euclid(256.) as f32,
-                            intensity,
-                        },
-                    );
+            if let Some(hull) = model.posed_hull(peer, f.fin_angles()) {
+                let axes = [major, minor, n];
+                let (offset, half) = ship.model_frame();
+                let eye = local(ship.pos - f.pos) - cam.eye;
+                if !cam.visible(eye, 9. * half.len(), w, h) {
+                    continue;
                 }
-                continue;
-            }
-            if out.len() + 6 > MAX_EFFECTS {
-                continue;
-            }
-            let [z, a, b] = vapor_bounds(
-                &ship.display_group().instances,
-                ship.part_poses(),
-                [n, major, minor],
-            );
-            let range = |[lo, hi]: [f64; 2]| 0.5 * (hi - lo);
-            let mid = |[lo, hi]: [f64; 2]| 0.5 * (hi + lo);
-            let ry = range(b).max(0.1);
-            let rx = range(a).max(0.1);
-            let lead = z[1] - 0.64 * range(z);
-            let center = n * lead + major * mid(a) + minor * mid(b) - ship.center_and_spin().0;
-            let point = local((ship.pos - f.pos) + to_world(center)) - cam.eye;
-            let normal = local(travel);
-            let size = (rx * ry).sqrt();
-            if !cam.visible(point - normal * (3. * size), 6. * size + rx.max(ry), w, h) {
-                continue;
-            }
-            for seed in 0..6 {
-                out.push(Effect {
-                    center: packed(point),
-                    direction: packed(local(to_world(major)) * rx),
-                    normal: packed(normal),
-                    age: ship.time.rem_euclid(256.) as f32,
-                    scale: ry as f32,
-                    air: intensity,
-                    kind,
-                    seed,
-                });
+                let tip = eye + local(offset);
+                self.front(
+                    &hull,
+                    axes,
+                    WindPlane {
+                        flow,
+                        tip,
+                        axes: axes.map(|a| local(to_world(a))),
+                        age: ship.time.rem_euclid(256.) as f32,
+                        intensity,
+                    },
+                );
             }
         }
     }
 
+    // Trace into the connected silhouette. A rounded shoulder can have
+    // a very short flat patch. A steep, receding flank is already covered
+    // by the upstream lip and would otherwise shed a row of parallel lines.
+    fn vapor_span(&self, i: usize, stride: usize, pitch: f32, step: [f64; 2]) -> f64 {
+        let mut chord = 1;
+        for j in 1..40 {
+            let [a, b] = step.map(|q| (q * j as f64).round() as isize);
+            let next = self.depth[i.wrapping_add_signed(a + b * stride as isize)];
+            if !next.is_finite() {
+                break;
+            }
+            if j == 1 && next - self.depth[i] > 4. * pitch {
+                return 0.;
+            }
+            chord += 1;
+        }
+        // Keep a short visible sheet even on thin wing leading edges.
+        f64::from(pitch) * (9. + 1.25 * chord as f64)
+    }
+
     fn front(&mut self, hull: &PosedHull, axes: [Vec3; 3], plane: WindPlane) {
-        let budget = (MAX_PLASMA - self.plasma.len()).min(56 * 56);
+        let budget = (MAX_SURFACE_SAMPLES - self.samples.len()).min(56 * 56);
         if budget < 64 || hull.indices.is_empty() {
             return;
         }
@@ -274,20 +228,46 @@ impl Entry {
                 if !z.is_finite() {
                     continue;
                 }
-                let (inset, wake) = profile(&self.depth, i, stride, pitch, plane.axes);
+                let (inset, edge, width) = profile(&self.depth, i, stride, pitch, plane.axes);
                 let [u, v, n] = plane.axes;
                 let dx = origin[0] + pitch * (x as f32 + 0.5);
                 let dy = origin[1] + pitch * (y as f32 + 0.5);
-                let stand = pitch * (1.05 + (0.22 + 0.085 * plane.intensity) * inset as f32);
+                let (kind, stand, path) = match plane.flow {
+                    Flow::Plasma => {
+                        let stand =
+                            pitch * (1.05 + (0.22 + 0.085 * plane.intensity) * inset as f32);
+                        let wake = (edge * 0.14 - n) * (width * 3.5);
+                        (Effect::PLASMA, stand, wake)
+                    }
+                    Flow::Vapor { mach } => {
+                        if edge == Vec3::ZERO {
+                            continue;
+                        }
+                        // Weak waves make a half-angle asin(1/M) with the aft
+                        // axis. Near sonic speed use a finite collar for local
+                        // expansion pockets, including just below Mach one.
+                        let radial = mach.max(1.025).recip();
+                        let aft = (1. - radial * radial).sqrt();
+                        let span = self.vapor_span(i, stride, pitch, [-edge.dot(u), -edge.dot(v)]);
+                        if span == 0. {
+                            continue;
+                        }
+                        (
+                            Effect::VAPOR,
+                            0.35 * pitch,
+                            (edge * radial - n * aft) * span,
+                        )
+                    }
+                };
                 let center = plane.tip + u * dx.into() + v * dy.into() + n * (z + stand).into();
-                self.plasma.push(Effect {
+                self.samples.push(Effect {
                     center: packed(center),
                     normal: packed(n),
-                    direction: packed(wake),
+                    direction: packed(path),
                     age: plane.age,
                     air: plane.intensity,
                     scale: pitch,
-                    kind: Effect::PLASMA,
+                    kind,
                     seed: ((y as u32) << 16) | x as u32,
                 });
             }
@@ -296,6 +276,7 @@ impl Entry {
 }
 
 struct WindPlane {
+    flow: Flow,
     tip: Vec3,
     axes: [Vec3; 3],
     age: f32,
@@ -309,8 +290,8 @@ fn profile(
     i: usize,
     stride: usize,
     pitch: f32,
-    [u, v, n]: [Vec3; 3],
-) -> (usize, Vec3) {
+    [u, v, _]: [Vec3; 3],
+) -> (usize, Vec3, f64) {
     let mut inset = usize::MAX;
     let mut width = usize::MAX;
     let mut rim = false;
@@ -335,7 +316,7 @@ fn profile(
         width = width.min(span);
     }
     if !rim {
-        return (inset, Vec3::ZERO);
+        return (inset, Vec3::ZERO, 0.);
     }
     // Average the outward direction over a small neighbourhood so that
     // adjacent streams spread smoothly around a curved lip.
@@ -348,8 +329,11 @@ fn profile(
             }
         }
     }
-    let length = f64::from(pitch) * (width.max(8) as f64 * 3.5);
-    (inset, (edge.normalized() * 0.14 - n) * length)
+    (
+        inset,
+        edge.normalized(),
+        f64::from(pitch) * width.max(8) as f64,
+    )
 }
 
 fn raster(
@@ -383,6 +367,7 @@ fn raster(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use astral_explorers::flight::PartPose;
 
     #[test]
     fn shock_and_ablation_control_distinct_parts_of_the_wake() {
@@ -412,7 +397,7 @@ mod tests {
     }
 
     #[test]
-    fn plasma_resolves_gaps_shielding_and_independent_member_motion() {
+    fn windward_surface_resolves_gaps_shielding_and_independent_member_motion() {
         // Two staggered plates and a third directly behind the left one.
         // Deck and facility triangles cover the gap in the same index stream.
         let mut vertices = Vec::new();
@@ -439,8 +424,8 @@ mod tests {
         }
         let mut entry = Entry::default();
         let axes = [Vec3::X, Vec3::Y, Vec3::Z];
-        let mut sample = |indices: &[u32], flex: &[[f32; 8]], intensity| {
-            entry.plasma.clear();
+        let mut sample = |indices: &[u32], flex: &[[f32; 8]], intensity, flow| {
+            entry.samples.clear();
             let hull = PosedHull {
                 vertices: &vertices,
                 indices,
@@ -451,19 +436,20 @@ mod tests {
                 &hull,
                 axes,
                 WindPlane {
+                    flow,
                     tip: Vec3::ZERO,
                     axes,
                     age: 0.,
                     intensity,
                 },
             );
-            entry.plasma.clone()
+            entry.samples.clone()
         };
-        let lit = sample(&indices, &[], 1.);
-        assert_eq!(lit, sample(&indices[..12], &[], 1.));
+        let lit = sample(&indices, &[], 1., Flow::Plasma);
+        assert_eq!(lit, sample(&indices[..12], &[], 1., Flow::Plasma));
         // Stronger heating bows the front farther upstream over the
         // broad faces without moving its roots at the exposed edges.
-        let faint = sample(&indices, &[], 0.1);
+        let faint = sample(&indices, &[], 0.1, Flow::Plasma);
         assert_eq!(faint.len(), lit.len());
         let mut offset = 0_f32;
         for (hot, cool) in lit.iter().zip(&faint) {
@@ -486,7 +472,7 @@ mod tests {
         // Moving the foremost plate aside uncovers the third plate.
         let mut flex = [PartPose::IDENTITY.packed(); 4];
         flex[1][4] = 2.;
-        let moved = sample(&indices, &flex, 1.);
+        let moved = sample(&indices, &flex, 1., Flow::Plasma);
         assert!(
             moved
                 .iter()
@@ -498,5 +484,29 @@ mod tests {
                 .any(|p| p.center[0].abs() < 0.5 && p.center[2] > 3.)
         );
         assert!(moved.iter().all(|p| p.direction[2] <= 0.));
+
+        for mach in [1.05, 1.2, 1.45] {
+            let vapor = sample(&indices, &[], 1., Flow::Vapor { mach });
+            assert!(vapor.iter().any(|p| p.center[0] > 2.));
+            assert!(vapor.iter().any(|p| p.center[0] < -2.));
+            for p in vapor {
+                let [x, _, z] = p.center;
+                assert!(x.abs() > 0.95 && z >= 0.);
+                let path = vector(p.direction).normalized();
+                assert!(path.z < 0.);
+                assert!((path.cross(Vec3::Z).len() - mach.recip()).abs() < 1e-6);
+            }
+            let moved = sample(&indices, &flex, 1., Flow::Vapor { mach });
+            assert!(
+                moved
+                    .iter()
+                    .any(|p| p.center[0] < -1. && p.center[2] < -1.5)
+            );
+            assert!(
+                moved
+                    .iter()
+                    .any(|p| p.center[0].abs() < 0.5 && p.center[2] > 3.)
+            );
+        }
     }
 }

@@ -1,4 +1,4 @@
-//! API-independent draw data and single-frame capture (KFR v20).
+//! API-independent draw data and single-frame capture (KFR v21).
 //! Coordinates and shader bindings are described in benchmarks/frame/FORMAT.md.
 //! No native handles, persistent buffer addresses, clocks or simulation state.
 use std::{
@@ -7,7 +7,7 @@ use std::{
     path::Path,
 };
 
-const TAG: &[u8; 4] = b"KFR\x14";
+const TAG: &[u8; 4] = b"KFR\x15";
 const LIMIT: usize = 128 << 20;
 pub const ALBEDO_BYTES: usize = 512 * 512 * 4;
 pub const THUMBNAIL_BYTES: usize = 128 * 128 * 4;
@@ -193,11 +193,11 @@ record!(Tree {
     style: u32
 });
 // Ordinary effects expand to up to 32 quads each. A contiguous suffix of
-// plasma samples expands to two quads per sample.
+// windward samples expands to two quads per sample.
 pub const MAX_EFFECTS: usize = 64;
 // A busy scene must not displace the active vehicle’s engine streams.
 pub const MAX_EXHAUST: usize = 128;
-pub const MAX_PLASMA: usize = 4096;
+pub const MAX_SURFACE_SAMPLES: usize = 4096;
 record!(Effect {
     center: [f32; 3], // camera-relative metres, east/up/south
     age: f32,         // seconds
@@ -224,6 +224,10 @@ impl Effect {
     pub const EXHAUST: u32 = 12;
     pub const WASH: u32 = 13;
     pub const GLOW: u32 = 14;
+
+    pub fn surface_sample(&self) -> bool {
+        matches!(self.kind, Self::PLASMA | Self::VAPOR)
+    }
 }
 // A subrange of the shared mesh, its local origin and three axes, and
 // a subrange of the pose array. The two ranges can differ across draws.
@@ -407,17 +411,17 @@ impl RecordedFrame {
         let bursts = self
             .effects
             .iter()
-            .position(|e| e.kind == Effect::PLASMA)
+            .position(Effect::surface_sample)
             .unwrap_or(self.effects.len());
-        let plasma = &self.effects[bursts..];
+        let samples = &self.effects[bursts..];
         let jets = self.effects[..bursts]
             .iter()
             .filter(|e| matches!(e.kind, Effect::EXHAUST | Effect::WASH))
             .count();
         if jets > MAX_EXHAUST
             || bursts - jets > MAX_EFFECTS
-            || plasma.len() > MAX_PLASMA
-            || plasma.iter().any(|e| e.kind != Effect::PLASMA)
+            || samples.len() > MAX_SURFACE_SAMPLES
+            || samples.iter().any(|e| !e.surface_sample())
             || self.effects.iter().any(|e| {
                 e.kind > Effect::GLOW
                     || (e.kind == Effect::EXHAUST
@@ -427,7 +431,7 @@ impl RecordedFrame {
                             || !(-1.0..=1.).contains(&e.normal[2])))
                     || (e.kind == Effect::ENTRY_WAKE
                         && (!(0.0..=1.).contains(&e.normal[0]) || e.direction == [0.; 3]))
-                    || (e.kind == Effect::VAPOR && e.seed > 5)
+                    || (e.kind == Effect::VAPOR && e.direction == [0.; 3])
                     || e.age < 0.
                     || e.scale <= 0.
                     || !(0.0..=1.).contains(&e.air)
