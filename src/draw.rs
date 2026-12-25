@@ -301,7 +301,7 @@ impl<'a> Canvas<'a> {
     pub fn ring(&mut self, x: f32, y: f32, r: f32, w: f32, c: Color) {
         // The small panel rings are the common repeated UI primitives.
         // Keep large moving instrument rings on the original path.
-        if self.retain_editor_shapes && r >= 0. && r <= 25. {
+        if self.retain_editor_shapes && (0.0..=25.0).contains(&r) {
             self.shape(1, [x, y, r, w], c, |g| g.fresh_ring(x, y, r, w, c));
         } else {
             self.fresh_ring(x, y, r, w, c);
