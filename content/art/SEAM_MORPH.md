@@ -96,8 +96,10 @@ AEM1 variants are stored in the asset tree.
 
 ## Integration boundary and remaining work
 
-This feature is tested as a reusable **art-only transform and visual
-fixture**, not as live gameplay rendering. The existing assembled
+The original standalone prototype described here is now shared by the
+isolated [neutral in-game visual seam activation](SEAM_ACTIVATION.md).
+The prototype itself remains a reusable **art-only transform and visual
+fixture**; see that report for the retained renderer route and tests. The existing assembled
 stock mesh is shared with selection and attachment geometry; directly
 morphing that buffer or setting the nonvisual stock `Spec.model`
 property would not be isolated. See [routing plan](ROUTING_PLAN.md)

@@ -1,0 +1,4 @@
+chain: all and only cosmetic vertex positions/normals changed on slots 0,1,2; all other KFR batches identical; missing/invalid metadata and absent/missing art controls exact, replay PNG exact
+mismatch: complete on/off KFR and PNG byte-identical
+gap: complete on/off KFR and PNG byte-identical
+single: complete on/off KFR and PNG byte-identical

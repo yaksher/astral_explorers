@@ -2,6 +2,9 @@
 //! Keep only the models referenced by this assembly and its detached hardware.
 //! Moving a part or rebuilding its mesh after damage requires no file reads.
 use super::Vertex;
+#[path = "art_seam_math.rs"]
+#[allow(dead_code)]
+pub(super) mod seam_math;
 #[path = "thumbnail_mesh.rs"]
 mod thumbnail;
 use astral_explorers::render::ALBEDO_BYTES;
@@ -45,10 +48,11 @@ struct AssemblyArt {
     upper: f32,
     width: f32,
     height: f32,
+    seams: Option<seam_math::Metadata>,
 }
 
 impl AssemblyArt {
-    fn new(model: Model) -> Option<Self> {
+    fn new(model: Model, path: &Path) -> Option<Self> {
         let mut lo = [f32::INFINITY; 3];
         let mut hi = [f32::NEG_INFINITY; 3];
         for &index in &model.indices {
@@ -71,14 +75,95 @@ impl AssemblyArt {
         if width < 1e-4 || height < 1e-4 {
             return None;
         }
+        let seams = read_art_seams(path)
+            .filter(|m| valid_art_seams(m, &model.vertices, center, lo[1], hi[1], width));
         Some(Self {
             model,
             center,
             upper: hi[1],
             width,
             height,
+            seams,
         })
     }
+
+    fn fit(&self, pos: [f32; 3], normal: [f32; 3], dimensions: [f32; 2]) -> ([f32; 3], [f32; 3]) {
+        let width = dimensions[0] / self.width;
+        let height = dimensions[1] / self.height;
+        let [x, y, z] = pos;
+        let [nx, ny, nz] = normal;
+        let p = [
+            (x - self.center[0]) * width,
+            (y - self.upper) * height,
+            (z - self.center[2]) * width,
+        ];
+        let normal = [nx / width, ny / height, nz / width];
+        let length = normal.into_iter().map(|v| v * v).sum::<f32>().sqrt();
+        (p, normal.map(|v| v / length))
+    }
+}
+
+// The desktop caches this tiny optional metadata with the original artwork.
+// Standalone source-linked tools still use the ordinary AEM decoder without
+// requiring the desktop feature or an additional Rust dependency.
+#[cfg(feature = "desktop")]
+fn read_art_seams(model: &Path) -> Option<seam_math::Metadata> {
+    let path = model.with_file_name("seams.json");
+    if !path.symlink_metadata().ok()?.is_file() {
+        return None;
+    }
+    serde_json::from_slice(&read(&path, 64 << 10).ok()?).ok()
+}
+
+#[cfg(not(feature = "desktop"))]
+fn read_art_seams(_: &Path) -> Option<seam_math::Metadata> {
+    None
+}
+
+fn valid_art_seams(
+    metadata: &seam_math::Metadata,
+    vertices: &[Vertex],
+    center: [f32; 3],
+    lower: f32,
+    upper: f32,
+    width: f32,
+) -> bool {
+    // This authoring schema assumes a circular source centered on local Y.
+    // Do not extrapolate beyond the original cosmetic radial fit envelope.
+    let eps = (width.max(upper - lower) * 1e-5).max(1e-7);
+    if !metadata.valid(vertices.len()) || center[0].abs() > eps || center[2].abs() > eps {
+        return false;
+    }
+    for (end, y, top) in [
+        (&metadata.lower, lower, false),
+        (&metadata.upper, upper, true),
+    ] {
+        if end.radius > width * 0.5 + eps {
+            return false;
+        }
+        let mid = (lower + upper) * 0.5;
+        let mut full_rim = false;
+        for &run in &end.runs {
+            if run.weight == 0. {
+                continue;
+            }
+            for v in &vertices[run.first as usize..(run.first + run.count) as usize] {
+                if (top && v.pos[1] < mid - eps)
+                    || (!top && v.pos[1] > mid + eps)
+                    || seam_math::changed_vertex(v.pos, v.normal, end.radius, run, top).is_none()
+                {
+                    return false;
+                }
+                full_rim |= run.weight == 1.
+                    && run.normal == seam_math::EndNormal::Radial
+                    && (v.pos[1] - y).abs() <= eps;
+            }
+        }
+        if !full_rim {
+            return false;
+        }
+    }
+    true
 }
 
 fn invalid() -> io::Error {
@@ -373,7 +458,7 @@ impl Assets {
             let Some((model, maps)) = read_visual(path) else {
                 continue;
             };
-            let Some(mut art) = AssemblyArt::new(model) else {
+            let Some(mut art) = AssemblyArt::new(model, path) else {
                 continue;
             };
             let layers = self.pixels.len() / ALBEDO_BYTES;
@@ -416,21 +501,10 @@ impl Assets {
         {
             return false;
         }
-        let width = dimensions[0] / art.width;
-        let height = dimensions[1] / art.height;
         let base = vertices.len() as u32;
         vertices.extend(model.vertices.iter().map(|source| {
-            let [x, y, z] = source.pos;
-            let [nx, ny, nz] = source.normal;
             let mut vertex = *source;
-            vertex.pos = [
-                (x - art.center[0]) * width,
-                (y - art.upper) * height,
-                (z - art.center[2]) * width,
-            ];
-            let normal = [nx / width, ny / height, nz / width];
-            let length = normal.into_iter().map(|v| v * v).sum::<f32>().sqrt();
-            vertex.normal = normal.map(|v| v / length);
+            (vertex.pos, vertex.normal) = art.fit(source.pos, source.normal, dimensions);
             vertex.part = 0;
             if source.part != 0 {
                 vertex.part |= TEXTURED | (model.layers[source.part as usize - 1] << 8);
@@ -439,6 +513,70 @@ impl Assets {
         }));
         indices.extend(model.indices.iter().map(|index| base + index));
         true
+    }
+
+    /// Radii of the two *visual* end circles after the same cosmetic fit.
+    /// Only loaded, validated, actually drawn art may contribute candidates.
+    pub(crate) fn assembly_seam_radii(&self, path: &Path, width: f32) -> Option<[f32; 2]> {
+        let art = self.assembly_models.get(path)?;
+        let seams = art.seams.as_ref()?;
+        let scale = width / art.width;
+        let radii = [seams.lower.radius * scale, seams.upper.radius * scale];
+        radii
+            .iter()
+            .all(|r| r.is_finite() && *r > 0.)
+            .then_some(radii)
+    }
+
+    /// Update only the newly appended art-owned draw vertex span, never the
+    /// procedural triangles or original authored model. No extra mesh or
+    /// per-join allocation; the cached author runs were validated on load.
+    pub(crate) fn apply_assembly_seams(
+        &self,
+        path: &Path,
+        vertices: &mut [Vertex],
+        dimensions: [f32; 2],
+        flags: seam_math::Flush,
+        transform: impl Fn([f32; 3], [f32; 3]) -> ([f32; 3], [f32; 3]),
+    ) {
+        let Some(art) = self.assembly_models.get(path) else {
+            return;
+        };
+        let Some(seams) = art.seams.as_ref() else {
+            return;
+        };
+        if vertices.len() != art.model.vertices.len() {
+            return;
+        }
+        for (end, active, upper) in [
+            (&seams.lower, flags.lower, false),
+            (&seams.upper, flags.upper, true),
+        ] {
+            if !active {
+                continue;
+            }
+            for &run in &end.runs {
+                if run.weight == 0. {
+                    continue;
+                }
+                for i in run.first as usize..(run.first + run.count) as usize {
+                    let original = &art.model.vertices[i];
+                    let Some((p, n)) = seam_math::changed_vertex(
+                        original.pos,
+                        original.normal,
+                        end.radius,
+                        run,
+                        upper,
+                    ) else {
+                        // This model's entire set of affected vertices was
+                        // preflighted when metadata entered the cache.
+                        continue;
+                    };
+                    let (p, n) = art.fit(p, n, dimensions);
+                    (vertices[i].pos, vertices[i].normal) = transform(p, n);
+                }
+            }
+        }
     }
 
     pub(super) fn append(

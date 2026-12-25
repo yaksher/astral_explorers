@@ -1,0 +1,14 @@
+   Compiling zmij v1.0.23
+   Compiling serde_json v1.0.157
+   Compiling memchr v2.8.4
+   Compiling itoa v1.0.19
+   Compiling astral-explorers v0.1.0 (/workspace/scratch/1cb744cce1b4/astral-art-batch-ready)
+    Finished `release` profile [optimized] target(s) in 2m 39s
+     Running unittests src/main.rs (/tmp/astral-support-base/release/deps/astral_explorers-3ca246e89a5c115a)
+
+running 3 tests
+test spatial::tests::visual_seams_preserve_neutral_procedural_mesh_and_restore_round_ends ... ok
+test spatial::visual_seams::tests::visual_seams_long_column_and_crowded_endpoints_have_bounded_candidates ... ok
+test spatial::visual_seams::tests::visual_seams_matching_independent_ends_mismatch_gap_and_ambiguity ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 414 filtered out; finished in 0.02s

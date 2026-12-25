@@ -26,11 +26,14 @@ struct Entry {
     model: PathBuf,
     #[serde(default)]
     assembly: bool,
+    #[serde(default)]
+    seams: bool,
 }
 
 struct Art {
     path: PathBuf,
     assembly: bool,
+    seams: bool,
 }
 
 fn resolve(root: &Path, name: &Path) -> Option<PathBuf> {
@@ -81,6 +84,7 @@ fn load(root: &Path) -> Option<BTreeMap<u16, Art>> {
                 Art {
                     path: model,
                     assembly: row.assembly,
+                    seams: row.seams,
                 },
             );
         }
@@ -109,6 +113,12 @@ pub(crate) fn assembly_model(part: Part) -> Option<&'static Path> {
     art(part)
         .filter(|entry| entry.assembly)
         .map(|entry| entry.path.as_path())
+}
+
+/// Explicit appearance opt-in only. A metadata file on an unrelated art
+/// asset does not automatically enable deformation on a stock part.
+pub(crate) fn assembly_seams(part: Part) -> bool {
+    art(part).is_some_and(|entry| entry.assembly && entry.seams)
 }
 
 pub(crate) fn strut_model() -> Option<PathBuf> {

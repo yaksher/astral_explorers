@@ -23,6 +23,8 @@ mod editor_pick;
 mod flight_camera;
 #[path = "flight_pick.rs"]
 mod flight_pick;
+#[path = "visual_seams.rs"]
+mod visual_seams;
 pub(crate) use flight_camera::{FlightCamera, Follow, SuitAxes};
 #[path = "spaceport.rs"]
 mod spaceport;
@@ -129,6 +131,7 @@ pub struct Model {
     last_pick: Option<(Vec3, Vec3, Option<usize>)>,
     editor_pick: std::cell::RefCell<editor_pick::Index>,
     assembly_mesh: vehicle::AssemblyCache,
+    visual_seams: visual_seams::Scratch,
 }
 /// A pose block starts with the shared leg stroke and member count.
 /// The remaining records store a quaternion, translation and effects tag.
@@ -316,6 +319,7 @@ impl Model {
             ));
         }
         self.pick_indices.clear();
+        self.visual_seams.clear();
         if has_visuals {
             self.apply_assembly_art(instances, art_path);
         }
@@ -416,6 +420,32 @@ impl Model {
                     vertex.part |= u32::from(instance.floating) << 28;
                 }
                 added_indices += self.mesh.indices.len() - first;
+                // Register only art that really fit the retained draw budget.
+                // The two plane centres and axes come from the exact same
+                // cosmetic transform just used for the appended vertices,
+                // never from the attachment graph or contact/flight state.
+                if crate::visual_art::assembly_seams(instance.part)
+                    && let Some(model) = path(i, instance)
+                    && let Some(radii) = self
+                        .mesh
+                        .imports
+                        .assembly_seam_radii(model, instance.width())
+                {
+                    self.visual_seams.register(
+                        i,
+                        vertices,
+                        self.mesh.vertices.len(),
+                        [
+                            transform.point([0., -instance.height(), 0.]),
+                            transform.point([0., 0., 0.]),
+                        ],
+                        [
+                            transform.direction([0., -1., 0.]),
+                            transform.direction([0., 1., 0.]),
+                        ],
+                        radii,
+                    );
+                }
             } else {
                 self.mesh.indices.extend_from_slice(&original[start..end]);
             }
@@ -425,6 +455,30 @@ impl Model {
             .indices
             .extend_from_slice(&self.pick_indices[self.pick_count..]);
         self.pick_indices.truncate(self.pick_count);
+        // Match mutually unique visible circles, then touch only the
+        // cosmetic vertex spans already appended after the procedural
+        // hardware and strut vertices. The pick indices stay untouched.
+        self.visual_seams.solve();
+        for span in self.visual_seams.spans() {
+            if !span.flags.any() {
+                continue;
+            }
+            let instance = instances[span.slot];
+            let Some(model) = path(span.slot, instance) else {
+                continue;
+            };
+            let transform = instance.transform();
+            self.mesh.imports.apply_assembly_seams(
+                model,
+                &mut self.mesh.vertices[span.first..span.end],
+                [instance.width(), instance.height()],
+                vehicle::VisualFlush {
+                    lower: span.flags.lower,
+                    upper: span.flags.upper,
+                },
+                |p, n| (transform.point(p), transform.direction(n)),
+            );
+        }
     }
 
     fn hardware_triangles(&self) -> &[u32] {
@@ -1388,6 +1442,135 @@ mod tests {
         let target = Vec3::new(2.17, -11.5, -1.2);
         let hit = origin + direction * (target - origin).dot(camera.forward);
         assert!((hit - target).len() < 1e-5);
+    }
+
+    #[test]
+    fn visual_seams_preserve_neutral_procedural_mesh_and_restore_round_ends() {
+        use astral_explorers::craft::{Part, Wing};
+        let outline = |code: u16, index: usize, depth: f32| {
+            let part = Part::from_code(code).unwrap();
+            Instance {
+                index,
+                part,
+                wing: Wing::for_preset(part),
+                tank: None,
+                engine: None,
+                gimbal_limit: 100,
+                x: 0.,
+                z: 0.,
+                depth,
+                angle: 0.,
+                column: 0,
+                exposed: true,
+                firing: false,
+                pose: Default::default(),
+                mount: None,
+                floating: false,
+            }
+        };
+        let upper = outline(640, 0, 0.);
+        let middle = outline(641, 1, upper.height());
+        let lower = outline(640, 2, upper.height() + middle.height());
+        let draw = |m: &mut Model, parts: &[Instance]| {
+            let mut original = Mesh::default();
+            vehicle::build(&mut original, parts, false, &[], &[], None);
+            m.update(
+                parts,
+                [],
+                Configuration {
+                    assembly: true,
+                    ..Configuration::default()
+                },
+                (&[], &[]),
+                &[],
+                [],
+            );
+            assert_eq!(m.hardware_triangles(), original.indices);
+            assert_eq!(
+                &m.mesh.vertices[..original.vertices.len()],
+                &original.vertices
+            );
+            assert!(
+                m.mesh
+                    .indices
+                    .iter()
+                    .all(|&i| i as usize >= original.vertices.len())
+            );
+        };
+        let mut model = Model::default();
+        draw(&mut model, &[upper, middle, lower]);
+        let expect = [
+            visual_seams::Flags {
+                lower: true,
+                upper: false,
+            },
+            visual_seams::Flags {
+                lower: true,
+                upper: true,
+            },
+            visual_seams::Flags {
+                lower: false,
+                upper: true,
+            },
+        ];
+        assert_eq!(
+            model
+                .visual_seams
+                .spans()
+                .iter()
+                .map(|s| s.flags)
+                .collect::<Vec<_>>(),
+            expect
+        );
+        let joined = model.mesh.vertices.clone();
+        let indices = model.mesh.indices.clone();
+        let first = model.visual_seams.spans()[0];
+        let first_joined = joined[first.first..first.end].to_vec();
+        let texture_revision = model.mesh.imports.revision;
+        let array_bytes = model.mesh.imports.pixels.clone();
+        let revision = model.revision;
+        draw(&mut model, &[upper, middle, lower]);
+        assert_eq!(
+            model.revision, revision,
+            "unchanged view has no mesh rebuild"
+        );
+        let moved = Instance {
+            depth: middle.depth + 0.05,
+            ..middle
+        };
+        let moved_lower = Instance {
+            depth: lower.depth + 0.05,
+            ..lower
+        };
+        draw(&mut model, &[upper, moved, moved_lower]);
+        assert!(!model.visual_seams.spans()[0].flags.any());
+        let first = model.visual_seams.spans()[0];
+        let free = model.mesh.vertices[first.first..first.end].to_vec();
+        assert_ne!(free, first_joined);
+        for (a, b) in free.iter().zip(&first_joined) {
+            assert_eq!(a.pos[1].to_bits(), b.pos[1].to_bits());
+            assert_eq!(
+                (a.color, a.part, a.slot, a.logical),
+                (b.color, b.part, b.slot, b.logical)
+            );
+        }
+        assert_eq!(model.mesh.imports.revision, texture_revision);
+        assert_eq!(model.mesh.imports.pixels, array_bytes);
+        draw(&mut model, &[upper, middle, lower]);
+        assert_eq!(model.mesh.vertices, joined);
+        assert_eq!(model.mesh.indices, indices);
+
+        // An independent, different-radius civilian cabin remains rounded.
+        let mismatch = outline(608, 1, upper.height());
+        assert_ne!(upper.width(), mismatch.width());
+        draw(&mut model, &[upper, mismatch]);
+        assert_eq!(model.visual_seams.spans().len(), 2);
+        assert!(model.visual_seams.spans().iter().all(|s| !s.flags.any()));
+        // Art with no opt-in metadata still displays its existing fitted hull.
+        let no_metadata = outline(642, 1, upper.height());
+        draw(&mut model, &[upper, no_metadata]);
+        assert_eq!(model.visual_seams.spans().len(), 1);
+        assert!(!model.visual_seams.spans()[0].flags.any());
     }
 
     #[test]

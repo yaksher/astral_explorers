@@ -11,7 +11,7 @@ app:
 	@if test -d content/art; then \
 	  mkdir -p "$(APP)/Contents/Resources/art"; \
 	  rm -f "$(APP)/Contents/Resources/art/visuals.toml"; \
-	  find content/art -type f \( -name model.aem -o -name '[0-9]*.rgba' -o -name visuals.toml \) \
+	  find content/art -type f \( -name model.aem -o -name '[0-9]*.rgba' -o -name visuals.toml -o -name seams.json \) \
 	    -exec sh -c 'out="$$1"; shift; for src do dst="$$out/$${src#content/art/}"; mkdir -p "$$(dirname "$$dst")" && install -m 644 "$$src" "$$dst" || exit; done' sh "$(APP)/Contents/Resources/art" {} +; \
 	fi
 	install -m 644 native/Info.plist "$(APP)/Contents/Info.plist"

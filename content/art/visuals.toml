@@ -55,6 +55,8 @@ model = "catalogue/40-atr-cockpit/model.aem"
 
 [[parts]]
 code = 608
+assembly = true
+seams = true
 model = "catalogue/40-atr-cabin/model.aem"
 
 # Candidate renderer-side mapping rows. Paths are relative to content/art.
@@ -95,11 +97,13 @@ model = "catalogue/36-hubble-wheels/model.aem"
 [[parts]]
 code = 640
 assembly = true
+seams = true
 model = "catalogue/18-electron/model.aem"
 
 [[parts]]
 code = 641
 assembly = true
+seams = true
 model = "catalogue/18-falcon/model.aem"
 
 [[parts]]

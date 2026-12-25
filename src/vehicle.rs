@@ -8,6 +8,7 @@ mod assembly_mesh;
 pub(crate) use assembly_mesh::AssemblyCache;
 #[path = "imported_mesh.rs"]
 mod imported;
+pub(crate) use imported::seam_math::Flush as VisualFlush;
 pub(crate) use imported::{render_thumbnail, render_visual_thumbnail, visual_mesh};
 #[path = "rover_mesh.rs"]
 pub mod rover;

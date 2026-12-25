@@ -9,7 +9,7 @@ publish = false
 
 [features]
 default = ["desktop"]
-desktop = []
+desktop = ["dep:serde_json"]
 dev-shaders = ["desktop"]
 civilian-profile = ["desktop"]
 vulkan = ["desktop"]
@@ -17,6 +17,7 @@ vulkan = ["desktop"]
 [dependencies]
 bincode = "1.3.3"
 serde = { version = "1", features = ["derive", "rc"] }
+serde_json = { version = "1", optional = true }
 toml = { version = "1.1.3", default-features = false, features = ["std", "parse", "serde"] }
 
 [target.'cfg(windows)'.dependencies]
