@@ -9,6 +9,8 @@ pub(crate) use assembly_mesh::AssemblyCache;
 #[path = "imported_mesh.rs"]
 mod imported;
 pub(crate) use imported::{render_thumbnail, render_visual_thumbnail, visual_mesh};
+#[path = "rock_mesh.rs"]
+mod rock_mesh;
 #[path = "rover_mesh.rs"]
 pub mod rover;
 #[path = "spaceport_mesh.rs"]
@@ -2353,6 +2355,7 @@ fn generate(
                 }
             }
             Profile::Rail => b.radial_decoupler(spec.width, h),
+            Profile::Module { .. } if part.natural() => b.stone(r, h),
             Profile::Module { .. } if spec.intake_kg_s > 0. => b.intake(r, h, part == Part::SDuct),
             Profile::Module { .. } if part == Part::Slew => b.slew_housing(r, h),
             Profile::Module { .. } if part == Part::Elbow => b.elbow_housing(r, h),

@@ -1,4 +1,4 @@
-# KFR v9
+# KFR v10
 
 A [recording](../../src/render.rs) describes one complete draw at the point
 where the client hands its geometry to the renderer. It has no pointers,
@@ -119,6 +119,9 @@ the displacement to its endpoint in metres and scale for its half width.
 It draws a single strip with independent endpoint depths.
 A contact patch carries its outward normal and a severity scale. Dust (8)
 throws fine grains. Metal (9) adds hot streaks along the contact plane.
+A meteor (10) carries the body's radius, air-relative unit velocity as
+normal, the trailing displacement in metres as direction and optical
+strength as air. Its animation clock wraps every 128 seconds.
 For a plasma bow (6) or transonic cloud (7), the normal points along the
 air-relative velocity. Direction is a transverse semi-axis in metres,
 scale is the other radius and center is the axial origin. The air field

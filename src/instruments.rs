@@ -341,13 +341,17 @@ impl Mission {
             format_args!("{distance:.1} {unit}"),
         );
         let active = camera.active();
-        if camera.mode == Follow::Auto {
+        let watching = camera.meteor_subject(&self.run.sim).is_some();
+        if watching {
+            key(g, r, "V   AUTO / METEOR", false);
+        } else if camera.mode == Follow::Auto {
             key(g, r, format_args!("V   AUTO / {}", active.label()), false);
         } else {
             key(g, r, format_args!("V   {}", active.label()), false);
         }
         if g.over(r) {
             let hint = match camera.mode {
+                Follow::Auto if watching => "Follow entry. V returns to craft",
                 Follow::Auto | Follow::Pair if active == Follow::Pair => {
                     "Frame both nearby vehicles"
                 }

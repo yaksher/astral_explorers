@@ -406,6 +406,37 @@ mod tests {
     }
 
     #[test]
+    fn meteor_wake_trails_the_rotating_air_and_stops_in_vacuum() {
+        use astral_explorers::recording::Start;
+        let c = Craft::decode("KSP7 0 AaBa").unwrap();
+        let mut flight = Start::Meteors.run(&c).unwrap().sim;
+        flight.step_to(8.);
+        let d = &flight.debris()[0];
+        let delta = d.pos - flight.pos;
+        let east = flight.east();
+        let up = flight.up();
+        let local = |p: Vec3| Vec3::new(p.dot(east), p.dot(up), p.dot(east.cross(up)));
+        let mut cam = camera(110.);
+        cam.eye = cam.eye + local(delta);
+        let draw = |f: &Flight| {
+            let mut out = vec![];
+            entry_fx::draw(&mut out, &cam, f, 1440., 900.);
+            out
+        };
+        let out = draw(&flight);
+        assert_eq!(out, draw(&flight));
+        let wake = out.iter().find(|p| p.kind == Effect::METEOR).unwrap();
+        let [x, y, z] = wake.direction.map(f64::from);
+        let air = d.vel
+            - d.body.velocity(d.time)
+            - d.body.surface_velocity(d.pos - d.body.position(d.time));
+        assert!(Vec3::new(x, y, z).normalized().dot(local(air).normalized()) < -0.999999);
+        assert!(wake.air > 0.9 && wake.scale > 2.);
+        let vacuum = Start::Asteroids.run(&c).unwrap().sim;
+        assert!(draw(&vacuum).is_empty());
+    }
+
+    #[test]
     fn entry_envelope_follows_rotating_air_and_pauses_without_history() {
         let mut f = Flight::try_new(&Craft::decode("KSP7 0 Aa").unwrap()).unwrap();
         f.launch();

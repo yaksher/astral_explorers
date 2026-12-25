@@ -74,6 +74,42 @@ pub(super) fn draw(out: &mut Vec<Effect>, cam: &Camera, f: &Flight, w: f32, h: f
     let east = f.east();
     let south = east.cross(up);
     let local = |v: Vec3| Vec3::new(v.dot(east), v.dot(up), v.dot(south));
+    for (i, d) in f.debris().iter().enumerate() {
+        if out.len() == MAX_EFFECTS {
+            return;
+        }
+        if !d.natural() || d.parked() || d.body != f.body {
+            continue;
+        }
+        let r = d.pos - d.body.position(d.time);
+        let v = d.vel - d.body.velocity(d.time) - d.body.surface_velocity(r);
+        let speed = v.len();
+        let density = relative_density(d.body, d.time, d.pos);
+        let heat = density.sqrt() * (speed / 1000.).powi(3);
+        let light = smooth(1050., 2350., speed) * (1. - (-heat * 1.9).exp());
+        if light < 0.008 {
+            continue;
+        }
+        let radius = 0.5 * f64::from(d.instances()[0].width());
+        let point = local(d.pos - f.pos) - cam.eye;
+        let axis = local(v.normalized());
+        // A short, wind-relative luminous path. Use the same moving
+        // atmosphere for its direction and the heat estimate.
+        let path = axis * -(speed * 0.44).min(4200.);
+        if !cam.visible(point + path * 0.5, path.len() * 0.5 + 20. * radius, w, h) {
+            continue;
+        }
+        out.push(Effect {
+            center: packed(point),
+            direction: packed(path),
+            normal: packed(axis),
+            scale: radius as f32,
+            air: light as f32,
+            age: d.time.rem_euclid(128.) as f32,
+            kind: Effect::METEOR,
+            seed: (i as u32 + 1).wrapping_mul(0x85eb_ca6b),
+        });
+    }
     for ship in f.ships() {
         if out.len() + 6 > MAX_EFFECTS {
             break;

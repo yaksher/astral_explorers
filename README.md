@@ -185,7 +185,7 @@ For reproducible views, run `cargo run --locked -- --capture target/jolt.png ran
 
 Load **Jets** in either assembly room. Press **Shift+I** or right-click **Orbit**. Choose **Asteroid flyby** with **A** to start in orbit beside a tumbling asteroid and three smaller fragments. The largest is your navigation target. Use the paired view and short thruster pulses to move alongside it.
 
-Choose **Meteor watch** with **M** for three atmospheric entries over the spaceport. Use a liquid-powered craft to stay on the pad. The first stage activates at zero throttle. Solid motors still fire. On impact each fast rock leaves a crater and can damage nearby hardware. Revert to launch to replay the event with an intact landscape.
+Choose **Meteor watch** with **M** for three atmospheric entries over the spaceport. Use a liquid-powered craft to stay on the pad. The first stage activates at zero throttle. Solid motors still fire. The Auto camera follows the incoming rocks while your craft is grounded. Press **V** to return to your craft. On impact each fast rock leaves a crater and can damage nearby hardware. Revert to launch to replay the event with an intact landscape.
 
 ## Move a payload in flight
 

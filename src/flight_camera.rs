@@ -495,6 +495,41 @@ impl FlightCamera {
         fit
     }
 
+    /// Follow a natural entry only when the observer is grounded in Auto.
+    /// Keep the impact site in the rotating surface frame while the flash
+    /// decays. The other camera modes still orbit the pilot normally.
+    pub(crate) fn meteor_subject(&self, f: &Flight) -> Option<(Vec3, f64)> {
+        if self.mode != Follow::Auto || !f.grounded() || f.eva().is_some() {
+            return None;
+        }
+        for e in f.events().iter().rev() {
+            if let flight::Cue::Explosion { part, .. } = e.cue
+                && part.natural()
+            {
+                let age = f.time - e.time;
+                if !(0.0..1.55).contains(&age) {
+                    continue;
+                }
+                let site = (e.pos - f.pos) + e.vel * age;
+                let range = 135. + f64::from(e.radius) * 72.;
+                return Some((site + f.up() * (range * 0.09), range));
+            }
+        }
+        let d = f
+            .debris()
+            .iter()
+            .find(|d| d.natural() && d.body == f.body && !d.parked())?;
+        let position = d.pos - f.body.position(f.time);
+        let h = position.len() - f.body.radius();
+        if h > f.body.atmosphere() || (d.vel - f.vel).len() < 80. {
+            return None;
+        }
+        let range = 50. + f64::from(d.instances()[0].width()) * 26.;
+        let ground = 1. - (h / 2400.).clamp(0., 1.);
+        let offset = (d.vel - f.vel).normalized() * (-range * 0.13);
+        Some((d.pos - f.pos + offset, range * (1. + 0.9 * ground)))
+    }
+
     pub(super) fn view(&mut self, area: Rect, size: StackSize, f: &Flight, dt: f64) -> Camera {
         let tip = f.model_tip_offset();
         let fit = self.framing(f, size, tip, dt);
@@ -505,7 +540,10 @@ impl FlightCamera {
             + f.right().cross(f.direction()) * offset.z;
         let mut near = fit.range;
         let mut suit_view = None;
-        if let Some(eva) = f.eva()
+        if let Some((point, range)) = self.meteor_subject(f) {
+            target = point;
+            near = range;
+        } else if let Some(eva) = f.eva()
             && let Some(hatch) = f.hatch()
         {
             let (right, back) = if matches!(eva.motion, Motion::Jetpack | Motion::Gripping) {
@@ -743,6 +781,31 @@ mod tests {
         f.pos = Vec3::Y * (astral_explorers::flight::EARTH_RADIUS + 100_000.);
         f.vel = Vec3::X * (flight::EARTH_G * flight::EARTH_RADIUS.powi(2) / f.pos.len()).sqrt();
         f
+    }
+
+    #[test]
+    fn auto_frames_entry_and_flash_and_releases_control_to_free_view() {
+        let mut m = suit_mission(Departure::Meteors);
+        let mut camera = FlightCamera::default();
+        for t in [8., 10.52] {
+            m.run.sim.step_to(t);
+            let f = &m.run.sim;
+            let (subject, range) = camera.meteor_subject(f).unwrap();
+            let lens = camera.view(AREA, f.display_group().size, f, 0.);
+            let east = f.east();
+            let local = Vec3::new(
+                subject.dot(east),
+                subject.dot(f.up()),
+                subject.dot(east.cross(f.up())),
+            );
+            assert!((local - lens.eye - lens.forward * range).len() < 1e-6);
+            assert!(subject.len() > 700.);
+            let mut manual = camera.clone();
+            manual.set_view("free", 1.).unwrap();
+            assert!(manual.meteor_subject(f).is_none());
+        }
+        m.run.sim.step_to(16.);
+        assert!(camera.meteor_subject(&m.run.sim).is_none());
     }
 
     #[test]

@@ -732,7 +732,8 @@ fn main() -> Result<(), &'static str> {
                                 }
                             }
                             "arm" => 4.,
-                            "meteors" | "asteroids" => 1.,
+                            "meteors" => 8.,
+                            "asteroids" => 1.,
                             "chute" => 8.,
                             "crash" | "scrape" => 0.2,
                             "crumple" => 0.35,
@@ -752,10 +753,11 @@ fn main() -> Result<(), &'static str> {
                     while m.run.sim.time < stop
                         && m.run.running()
                         && (drop_test
+                            || mode == "meteors"
                             || (mode == "range" && range_charge)
                             || m.run.sim.status == Status::Flying)
                     {
-                        if drop_test {
+                        if drop_test || mode == "meteors" {
                             m.advance(1. / 60.);
                         } else {
                             m.advance_preview(stop);
