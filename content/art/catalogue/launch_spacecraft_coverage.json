@@ -1,7 +1,7 @@
 {
   "source": "research/hardware/catalogue/{launch,spacecraft}.toml (IDs only)",
   "expected": 23,
-  "completed": 20,
+  "completed": 23,
   "entries": [
     {
       "record": "01-rutherford",
@@ -160,6 +160,39 @@
       }
     },
     {
+      "record": "15-aps",
+      "kind": "decorative-exterior",
+      "folder": "15-aps",
+      "sha256": {
+        "art.json": "3036e9e77a8cd85586ddae67d1d1ad903d795ec94bbfec099f857e1973b4b25b",
+        "preview.png": "eeb6ff60466f99b4b211e611949843a6774b5f3215b0ce33b625a35ce15cca67",
+        "model.aem": "919db96c5c87035e6cdb3b706d054b9f9d46e077168fea5092608218d13cbe68",
+        "1.rgba": "da7fedafaf8878d6cc6703989b20e82fcbc83a9f1901520d6e93a0a9f64ecd9d"
+      }
+    },
+    {
+      "record": "16-dps",
+      "kind": "decorative-exterior",
+      "folder": "16-dps",
+      "sha256": {
+        "art.json": "c0a4f637649aeda9ca18e1083050b2e7ba3b18b5ed1f6c7c150ccba279a5d625",
+        "preview.png": "3e1e4ec7cdd5083df325d83e38093fffd459cb9f9c8d191cb0c9b1d7c128709a",
+        "model.aem": "844e695d02142d3187d1f2b87064bb95981bef86a509dbec602949c50ab19ef9",
+        "1.rgba": "763d402868bc44c3867bfacb09aca7c1821e021a1ee87d20755d7ff16e007eea"
+      }
+    },
+    {
+      "record": "17-sps",
+      "kind": "decorative-exterior",
+      "folder": "17-sps",
+      "sha256": {
+        "art.json": "4c72aaeb816f1ce7bc79f91c2c4955cbaf55ff19e6f85ae216d30cec64efb30a",
+        "preview.png": "807b8bd1b531b00b9936aba6c53060305e4a102539c8af8e83356c898d636472",
+        "model.aem": "1e9159ad4cae0f8766029b6fe702be2a9eef6f68ee2c57175348ffec5e832309",
+        "1.rgba": "c46ebc20846b73b97354cd399f918cd424d93b96f5182cbbc943b9f8475c6c81"
+      }
+    },
+    {
       "record": "electron-nine",
       "kind": "decorative-reference",
       "folder": "electron-nine",
@@ -214,10 +247,6 @@
       }
     }
   ],
-  "pending": [
-    "15-aps",
-    "16-dps",
-    "17-sps"
-  ],
+  "pending": [],
   "note": "Decorative artwork only; no engineering dimensions or operational layout. Packs are display references."
 }
