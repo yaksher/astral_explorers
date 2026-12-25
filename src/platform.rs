@@ -389,6 +389,7 @@ pub(crate) fn lan_address() -> std::net::Ipv4Addr {
 // SAFETY: native/host.m mirrors these repr(C) records and uses the macOS C ABI.
 // kl_run is synchronous and calls the callback serially on the invoking thread.
 unsafe extern "C" {
+    fn kl_frame_worker();
     fn kl_lan_address() -> u32;
     #[cfg(test)]
     fn kl_resident_bytes() -> u64;
@@ -401,6 +402,11 @@ unsafe extern "C" {
         shader: *const c_char,
     ) -> bool;
 }
+pub(crate) fn frame_worker() {
+    // SAFETY: only changes scheduling for the calling thread. No data crosses the ABI.
+    unsafe { kl_frame_worker() }
+}
+
 #[cfg(test)]
 pub fn resident_bytes() -> u64 {
     // SAFETY: the host reads its own Mach task without borrowing Rust data.

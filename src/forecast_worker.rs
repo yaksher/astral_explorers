@@ -25,6 +25,9 @@ impl Link {
         std::thread::Builder::new()
             .name("coast-prediction".into())
             .spawn(move || {
+                // Drawing waits for this frame's prediction. A default-priority
+                // worker can spend longer waiting to run than the frame budget.
+                crate::platform::frame_worker();
                 while let Ok(mut job) = jobs.recv() {
                     job.input.forecast_into(&mut job.path, &[]);
                     if done.send(job).is_err() {

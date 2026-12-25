@@ -9,9 +9,15 @@
 #include <time.h>
 #include <string.h>
 #include <mach/mach.h>
+#include <pthread/qos.h>
 #include <ifaddrs.h>
 #include <net/if.h>
 #include <arpa/inet.h>
+
+// Best effort. A failed QoS request leaves the thread at its default.
+void kl_frame_worker(void){
+    (void)pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE,0);
+}
 
 // Suggest an active Ethernet or Wi-Fi interface without contacting any
 // remote service. The pilot can replace this address before binding.
