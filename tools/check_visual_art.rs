@@ -26,7 +26,7 @@ fn main() {
         let covered = icon.chunks_exact(4).filter(|rgba| rgba[3] > 0).count();
         assert!(covered > 24 && covered < 128 * 128);
         assert!(!mesh.vertices.is_empty() && !mesh.indices.is_empty());
-        assert_eq!(mesh.pixels.len() % render::ALBEDO_BYTES, 0);
+        assert!(mesh.pages.iter().all(|p| p.len() == render::ALBEDO_BYTES));
         assert!(
             mesh.indices
                 .iter()
@@ -41,7 +41,7 @@ fn main() {
             path,
             mesh.vertices.len(),
             mesh.indices.len(),
-            mesh.pixels.len() / render::ALBEDO_BYTES,
+            mesh.pages.len(),
             covered
         );
         count += 1;

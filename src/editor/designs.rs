@@ -378,6 +378,60 @@ fn button(r: Rect, index: usize) -> Rect {
     )
 }
 
+const FIELD_FONT: f32 = 16.;
+
+// The MONO atlas can be overridden by a different font. Use the actual
+// measured prefix positions instead of assuming every glyph is as wide
+// as M. A field accepts at most MAX_NAME_CHARS, so even pointer clicks
+// need only a short bounded scan and no temporary allocation.
+struct FieldLayout {
+    size: f32,
+    width: f32,
+}
+
+impl FieldLayout {
+    fn new(text: &str, available: f32, measure: impl Fn(&str, f32) -> f32) -> Self {
+        let full = measure(text, FIELD_FONT);
+        let size = if full > available && available > 0. {
+            FIELD_FONT * (available / full)
+        } else {
+            FIELD_FONT
+        };
+        Self {
+            size,
+            width: if size == FIELD_FONT {
+                full
+            } else {
+                measure(text, size)
+            },
+        }
+    }
+
+    fn caret(&self, text: &str, cursor: usize, measure: impl Fn(&str, f32) -> f32) -> f32 {
+        measure(&text[..cursor], self.size)
+    }
+
+    fn nearest(&self, text: &str, x: f32, measure: impl Fn(&str, f32) -> f32) -> usize {
+        let mut previous = 0;
+        let mut position = 0.;
+        for end in text
+            .char_indices()
+            .skip(1)
+            .map(|(i, _)| i)
+            .chain([text.len()])
+        {
+            let next = measure(&text[..end], self.size);
+            // Ties go to the right, as in the old round-to-nearest behavior.
+            if x < (position + next) * 0.5 {
+                return previous;
+            }
+            previous = end;
+            position = next;
+        }
+        text.len()
+    }
+}
+
 impl Field {
     fn new(purpose: Purpose, name: &str) -> Self {
         Self {
@@ -400,14 +454,15 @@ impl Field {
                 self.cursor = if self.selected {
                     0
                 } else {
-                    self.cursor.saturating_sub(1)
+                    self.text.floor_char_boundary(self.cursor.saturating_sub(1))
                 }
             }
             6 => {
                 self.cursor = if self.selected {
                     self.text.len()
                 } else {
-                    (self.cursor + 1).min(self.text.len())
+                    self.text
+                        .ceil_char_boundary((self.cursor + 1).min(self.text.len()))
                 }
             }
             8 | 127 | 32..=126 => {
@@ -417,14 +472,14 @@ impl Field {
                 }
                 match byte {
                     8 if self.cursor > 0 => {
-                        self.cursor -= 1;
+                        self.cursor = self.text.floor_char_boundary(self.cursor.saturating_sub(1));
                         self.text.remove(self.cursor);
                     }
                     127 if self.cursor < self.text.len() => {
                         self.text.remove(self.cursor);
                     }
                     8 | 127 => {}
-                    _ if self.text.len() >= files::MAX_NAME_CHARS => {
+                    _ if self.text.chars().count() >= files::MAX_NAME_CHARS => {
                         self.error = Some("Use 48 characters or fewer")
                     }
                     _ => {
@@ -444,10 +499,12 @@ impl Field {
 
     fn input(&mut self, g: &mut Canvas, r: Rect) {
         let x = r.x + 12.;
-        let advance = measure("M", 16., MONO);
+        let available = r.w - 24.;
+        let width = |s: &str, size| measure(s, size, MONO);
         if g.clicked(r) {
+            let layout = FieldLayout::new(&self.text, available, width);
             self.selected = false;
-            self.cursor = (((g.mx - x) / advance).round() as usize).min(self.text.len());
+            self.cursor = layout.nearest(&self.text, g.mx - x, width);
         }
         for &byte in &g.i.text_edits {
             if matches!(byte, 0 | 13 | 27) {
@@ -455,27 +512,30 @@ impl Field {
             }
             self.edit(byte);
         }
+        let layout = FieldLayout::new(&self.text, available, width);
         bevel(g, r, 3., AMBER, AMBER);
         well(g, r.inset(1.));
         if self.selected {
-            g.fill(
-                rect(x - 1., r.y + 9., advance * self.text.len() as f32 + 2., 26.),
-                0x325c78ff,
-            );
+            g.fill(rect(x - 1., r.y + 9., layout.width + 2., 26.), 0x325c78ff);
         } else {
-            g.fill(
-                rect(x + advance * self.cursor as f32, r.y + 10., 1.5, 24.),
-                MINT,
-            );
+            let caret = layout.caret(&self.text, self.cursor, width);
+            g.fill(rect(x + caret, r.y + 10., 1.5, 24.), MINT);
         }
-        g.txt(x, r.y + 11., 16., WHITE, MONO, &self.text);
+        g.txt(
+            x,
+            r.y + 11. + (FIELD_FONT - layout.size) * 0.5,
+            layout.size,
+            WHITE,
+            MONO,
+            &self.text,
+        );
         g.right(
             r.right(),
             r.y - 45.,
             12.,
             STEEL,
             MONO,
-            format_args!("{} / {}", self.text.len(), files::MAX_NAME_CHARS),
+            format_args!("{} / {}", self.text.chars().count(), files::MAX_NAME_CHARS),
         );
     }
 }
@@ -503,6 +563,32 @@ impl List {
             .is_some_and(|start| start.eq_ignore_ascii_case(&self.prefix))
     }
 
+    // `browse` snapshots freshly listed, validated ASCII names in
+    // case-fold order; spelling ties are contiguous in either sort policy.
+    // A lower bound finds the same first matching row as the linear scan
+    // without a separate index or a cached directory listing.
+    fn first_prefix_match(&self) -> Option<usize> {
+        if self.names.len() < 64 {
+            return self.names.iter().position(|n| self.matches(n));
+        }
+        // Common broad prefixes match the very first row. Keep that
+        // path cheap even for a large library.
+        if self.names.first().is_some_and(|n| self.matches(n)) {
+            return Some(0);
+        }
+        let mut folded = [0_u8; files::MAX_NAME_CHARS];
+        let prefix = &mut folded[..self.prefix.len()];
+        prefix.copy_from_slice(self.prefix.as_bytes());
+        prefix.make_ascii_lowercase();
+        let i = self.names.partition_point(|name| {
+            name.bytes()
+                .map(|c| c.to_ascii_lowercase())
+                .cmp(prefix.iter().copied())
+                .is_lt()
+        });
+        self.names.get(i).filter(|n| self.matches(n)).map(|_| i)
+    }
+
     fn type_prefix(&mut self, edits: &[u8]) {
         let mut changed = false;
         for &b in edits {
@@ -519,7 +605,7 @@ impl List {
         if changed {
             self.error = None;
             if !self.prefix.is_empty()
-                && let Some(i) = self.names.iter().position(|n| self.matches(n))
+                && let Some(i) = self.first_prefix_match()
             {
                 self.selected = i;
                 self.scroll.show_row(i, ROWS);
@@ -671,3 +757,7 @@ impl List {
 #[cfg(test)]
 #[path = "designs_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "designs_prefix_tests.rs"]
+mod prefix_tests;

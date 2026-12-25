@@ -174,6 +174,100 @@ impl Category {
     }
 }
 
+// These spans are generic screen chrome, not part-specific artwork. No
+// input handling, thumbnail page references, text or animation is cached.
+const CHROME_SLOTS: usize = 128;
+const CHROME_VERTICES: usize = 512;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct ChromeKey {
+    rect: [u32; 4],
+    scale: u32,
+    transform: [u32; 4],
+    state: u32,
+}
+
+#[derive(Default)]
+struct ChromeEntry {
+    key: Option<ChromeKey>,
+    vertices: Vec<crate::platform::Vertex>,
+}
+
+#[derive(Default)]
+pub(super) struct Chrome {
+    slots: Vec<ChromeEntry>,
+    #[cfg(test)]
+    force_fresh: bool,
+    #[cfg(test)]
+    hits: usize,
+}
+
+impl Chrome {
+    fn draw(
+        &mut self,
+        g: &mut Canvas,
+        slot: usize,
+        r: Rect,
+        state: u32,
+        paint: impl FnOnce(&mut Canvas),
+    ) {
+        #[cfg(test)]
+        if self.force_fresh {
+            paint(g);
+            return;
+        }
+        if slot >= CHROME_SLOTS {
+            paint(g);
+            return;
+        }
+        if self.slots.len() <= slot {
+            self.slots.resize_with(slot + 1, ChromeEntry::default);
+        }
+        let key = ChromeKey {
+            rect: [r.x, r.y, r.w, r.h].map(f32::to_bits),
+            scale: g.scale.to_bits(),
+            transform: g.tr.bits(),
+            state,
+        };
+        let entry = &mut self.slots[slot];
+        if entry.key == Some(key) {
+            g.f.vertices.extend_from_slice(&entry.vertices);
+            #[cfg(test)]
+            {
+                self.hits += 1;
+            }
+        } else {
+            let start = g.f.vertices.len();
+            paint(g);
+            let vertices = &g.f.vertices[start..];
+            entry.vertices.clear();
+            entry.key = None;
+            if vertices.len() <= CHROME_VERTICES {
+                entry.vertices.reserve_exact(vertices.len());
+                entry.vertices.extend_from_slice(vertices);
+                entry.key = Some(key);
+            }
+        }
+    }
+}
+
+fn tile_chrome(g: &mut Canvas, b: Rect, hot: bool) {
+    bevel(
+        g,
+        b,
+        4.,
+        if hot { GOLD } else { BLACK },
+        if hot { GOLD } else { 0x555d63ff },
+    );
+    bevel(
+        g,
+        b.inset(1.),
+        3.,
+        if hot { 0x34404aff } else { 0x14191eff },
+        0x293138ff,
+    );
+}
+
 fn tab(i: usize) -> Rect {
     rect(4., TOP + 49. + i as f32 * 49., 39., 45.)
 }
@@ -474,17 +568,133 @@ fn matches_name(part: Part, query: &NameQuery) -> bool {
         || matches!(spec.profile, craft::Profile::Engine { .. }) && query.in_name(&spec.name)
 }
 
+// Normalize each immutable field once using the same rules as the live
+// scan. Keep separate boundaries so a query cannot span two fields.
+const SEARCH_INDEX_MIN: usize = 256;
+const SEARCH_INDEX_BUDGET: usize = 4 << 20;
+
+struct SearchEntry {
+    category: PartCategory,
+    offsets: [u32; 4],
+}
+
+struct SearchIndex {
+    text: String,
+    entries: Vec<SearchEntry>,
+}
+
+impl SearchIndex {
+    fn fields(part: Part) -> [&'static str; 3] {
+        let spec = part.spec();
+        [
+            &spec.title,
+            &spec.label,
+            if matches!(spec.profile, craft::Profile::Engine { .. }) {
+                &spec.name
+            } else {
+                ""
+            },
+        ]
+    }
+
+    fn build(parts: &[Part], budget: usize) -> Option<Self> {
+        let mut remaining = budget.checked_sub(
+            parts
+                .len()
+                .checked_mul(std::mem::size_of::<SearchEntry>())?,
+        )?;
+        let initial_remaining = remaining;
+        for &part in parts {
+            for field in Self::fields(part) {
+                remaining = remaining.checked_sub(field.len())?;
+            }
+        }
+        let bytes = initial_remaining - remaining;
+        let mut text = String::new();
+        text.try_reserve_exact(bytes).ok()?;
+        let mut entries = Vec::new();
+        entries.try_reserve_exact(parts.len()).ok()?;
+        for &part in parts {
+            let mut offsets = [0; 4];
+            offsets[0] = text.len().try_into().ok()?;
+            for (i, field) in Self::fields(part).into_iter().enumerate() {
+                text.extend(name_bytes(field).map(char::from));
+                offsets[i + 1] = text.len().try_into().ok()?;
+            }
+            entries.push(SearchEntry {
+                category: part.category(),
+                offsets,
+            });
+        }
+        if text.capacity().checked_add(
+            entries
+                .capacity()
+                .checked_mul(std::mem::size_of::<SearchEntry>())?,
+        )? > budget
+        {
+            return None;
+        }
+        Some(Self { text, entries })
+    }
+
+    fn append_matches(
+        &self,
+        parts: &[Part],
+        category: Category,
+        query: &NameQuery,
+        out: &mut Vec<Part>,
+    ) {
+        debug_assert_eq!(self.entries.len(), parts.len());
+        if !query.empty && query.len == 0 {
+            return;
+        }
+        let needle = std::str::from_utf8(&query.bytes[..query.len]).expect("ASCII name query");
+        out.extend(
+            parts
+                .iter()
+                .copied()
+                .zip(&self.entries)
+                .filter_map(|(part, entry)| {
+                    if category != Category::All && category != Category::Group(entry.category) {
+                        return None;
+                    }
+                    let [a, b, c, d] = entry.offsets.map(|v| v as usize);
+                    (query.empty
+                        || self.text[a..b].contains(needle)
+                        || self.text[b..c].contains(needle)
+                        || self.text[c..d].contains(needle))
+                    .then_some(part)
+                }),
+        );
+    }
+
+    fn canonical(parts: &[Part]) -> Option<&'static Self> {
+        if parts.len() < SEARCH_INDEX_MIN || !std::ptr::eq(parts, craft::parts()) {
+            return None;
+        }
+        static INDEX: std::sync::OnceLock<Option<SearchIndex>> = std::sync::OnceLock::new();
+        INDEX
+            .get_or_init(|| Self::build(parts, SEARCH_INDEX_BUDGET))
+            .as_ref()
+    }
+}
+
 // A catalogue query is accepted once, but its result is drawn on every
 // idle, pointer and scrolling frame. Retain only the last exact ordered
 // selection of the immutable process snapshot. Query/category changes
-// rebuild with the original predicate; arbitrary input slices are always
-// recomputed, even if their address or length happens to match.
+// rebuild with the exact predicate (packed metadata only for large canonical
+// snapshots); arbitrary input slices always use the original scan, even if
+// their address or length happens to match.
 #[derive(Default)]
 pub(super) struct FilterCache {
     canonical: bool,
     category: Category,
     query: String,
     matches: Vec<Part>,
+    #[cfg(test)]
+    force_original: bool,
+    #[cfg(test)]
+    indexed_rebuilds: usize,
     #[cfg(test)]
     rebuilds: usize,
 }
@@ -498,12 +708,24 @@ impl FilterCache {
         if !canonical || !self.canonical || self.category != category || self.query != query {
             let needle = NameQuery::new(query);
             self.matches.clear();
-            self.matches.extend(
-                parts
-                    .iter()
-                    .copied()
-                    .filter(|&p| category.includes(p) && matches_name(p, &needle)),
-            );
+            let use_index = canonical && !query.is_empty();
+            #[cfg(test)]
+            let use_index = use_index && !self.force_original;
+            let index = use_index.then(|| SearchIndex::canonical(parts)).flatten();
+            if let Some(index) = index {
+                index.append_matches(parts, category, &needle, &mut self.matches);
+                #[cfg(test)]
+                {
+                    self.indexed_rebuilds += 1;
+                }
+            } else {
+                self.matches.extend(
+                    parts
+                        .iter()
+                        .copied()
+                        .filter(|&p| category.includes(p) && matches_name(p, &needle)),
+                );
+            }
             self.query.clear();
             self.query.push_str(query);
             self.category = category;
@@ -571,17 +793,18 @@ impl Editor {
             if selected {
                 g.fill(rect(b.x, b.y + 4., 3., b.h - 8.), MINT);
             }
-            category.icon(
-                g,
-                b,
-                if g.over(b) {
-                    GOLD
-                } else if selected {
-                    MINT
-                } else {
-                    WHITE
-                },
-            );
+            let color = if g.over(b) {
+                GOLD
+            } else if selected {
+                MINT
+            } else {
+                WHITE
+            };
+            // Use the category ordinal (not the compacted rail index), to
+            // disambiguate a rail whose set of available categories changes.
+            let ordinal = Category::TABS.iter().position(|&c| c == category).unwrap();
+            self.catalogue_chrome
+                .draw(g, ordinal, b, color, |g| category.icon(g, b, color));
         }
 
         let category = self.category;
@@ -629,19 +852,12 @@ impl Editor {
             let b = tile(g.h, j);
             let hot = !holding && self.catalogue_scroll.grab.is_none() && g.over(b);
             let color = if hot { GOLD } else { WHITE };
-            bevel(
+            self.catalogue_chrome.draw(
                 g,
+                Category::TABS.len() + j * 2 + usize::from(hot),
                 b,
-                4.,
-                if hot { GOLD } else { BLACK },
-                if hot { GOLD } else { 0x555d63ff },
-            );
-            bevel(
-                g,
-                b.inset(1.),
-                3.,
-                if hot { 0x34404aff } else { 0x14191eff },
-                0x293138ff,
+                u32::from(hot),
+                |g| tile_chrome(g, b, hot),
             );
             part_icon(g, b, p, color, hot, time);
             if hot && g.i.pressed {
@@ -1385,6 +1601,506 @@ mod filter_performance {
         ] {
             if only.as_deref().is_none_or(|s| s == case) {
                 run(case, profile);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod chrome_tests {
+    use super::*;
+    use crate::{
+        Game, Screen,
+        platform::{Frame, Input, test_input},
+        thread_clock::thread_ns,
+        ui_scale::UiScale,
+    };
+
+    fn draw(game: &mut Game, frame: &mut Frame, input: &Input) {
+        frame.vertices.clear();
+        frame.thumbnails.begin();
+        game.render(input, frame);
+        frame.thumbnails.finish();
+    }
+
+    fn exact(a: &Frame, b: &Frame) {
+        assert_eq!(a.scene.map(f32::to_bits), b.scene.map(f32::to_bits));
+        assert_eq!(a.vertices.len(), b.vertices.len());
+        for (x, y) in a.vertices.iter().zip(&b.vertices) {
+            assert_eq!(
+                [x.x.to_bits(), x.y.to_bits(), x.color],
+                [y.x.to_bits(), y.y.to_bits(), y.color]
+            );
+        }
+        assert_eq!(a.active_labels, b.active_labels);
+        for (x, y) in a.texts[..a.active_labels]
+            .iter()
+            .zip(&b.texts[..b.active_labels])
+        {
+            assert_eq!(
+                [
+                    x.x.to_bits(),
+                    x.y.to_bits(),
+                    x.size.to_bits(),
+                    x.color,
+                    x.font
+                ],
+                [
+                    y.x.to_bits(),
+                    y.y.to_bits(),
+                    y.size.to_bits(),
+                    y.color,
+                    y.font
+                ]
+            );
+            assert_eq!(x.text, y.text);
+        }
+        assert_eq!(a.thumbnails.draws.len(), b.thumbnails.draws.len());
+        for (x, y) in a.thumbnails.draws.iter().zip(&b.thumbnails.draws) {
+            assert_eq!(
+                [
+                    x.x.to_bits(),
+                    x.y.to_bits(),
+                    x.size.to_bits(),
+                    x.before,
+                    x.page
+                ],
+                [
+                    y.x.to_bits(),
+                    y.y.to_bits(),
+                    y.size.to_bits(),
+                    y.before,
+                    y.page
+                ]
+            );
+        }
+        assert_eq!(a.thumbnails.revision, b.thumbnails.revision);
+        assert_eq!(a.thumbnails.pixels, b.thumbnails.pixels);
+        assert_eq!(a.model.revision, b.model.revision);
+    }
+
+    fn game(hangar: bool, fresh: bool) -> Game {
+        let mut game = Game {
+            ui_scale: UiScale::MAX,
+            ..Game::default()
+        };
+        if hangar {
+            game.open_bench(true);
+        }
+        game.editor.filter_parts("cabin").unwrap();
+        game.editor.catalogue_chrome.force_fresh = fresh;
+        game
+    }
+
+    #[test]
+    fn catalogue_chrome_exact_on_real_callbacks() {
+        for hangar in [false, true] {
+            let (mut a, mut b) = (game(hangar, true), game(hangar, false));
+            let (mut fa, mut fb) = (Frame::default(), Frame::default());
+            for i in 0..48 {
+                let mut input = test_input();
+                if i >= 24 {
+                    input.width = 1600.;
+                    input.height = 900.;
+                    a.ui_scale = UiScale::MIN;
+                    b.ui_scale = UiScale::MIN;
+                }
+                let scale = Canvas::scaled(&mut Frame::default(), &input, a.ui_scale).scale;
+                let r = tile(input.height / scale, i % 3);
+                if i % 8 < 4 {
+                    (input.mx, input.my) = (r.cx() * scale, r.cy() * scale);
+                } else if i % 8 == 4 {
+                    // Hover and change category, keeping search semantics.
+                    let r = tab(0);
+                    (input.mx, input.my) = (r.cx() * scale, r.cy() * scale);
+                    input.pressed = true;
+                    input.released = true;
+                }
+                if i == 14 || i == 15 {
+                    input.scroll = if i == 14 { -30. } else { 30. };
+                }
+                if i == 18 {
+                    a.editor.filter_parts("passenger").unwrap();
+                    b.editor.filter_parts("passenger").unwrap();
+                }
+                draw(&mut a, &mut fa, &input);
+                draw(&mut b, &mut fb, &input);
+                exact(&fa, &fb);
+                assert_eq!(a.editor.craft.encode(), b.editor.craft.encode());
+                assert_eq!(a.editor.category, b.editor.category);
+                assert_eq!(a.editor.part_query, b.editor.part_query);
+                assert!(matches!(a.screen, Screen::Bay));
+                assert!(matches!(b.screen, Screen::Bay));
+            }
+            assert!(b.editor.catalogue_chrome.hits > 0);
+            assert_eq!(a.editor.catalogue_chrome.hits, 0);
+        }
+    }
+
+    #[test]
+    #[ignore = "paired release callback benchmark"]
+    fn catalogue_chrome_paired() {
+        use std::{hint::black_box, time::Instant};
+        for (name, hangar, query, hover) in [
+            ("vab-cabin", false, "cabin", false),
+            ("hangar-cabin", true, "cabin", false),
+            ("vab-cabin-hover", false, "cabin", true),
+            ("vab-empty", false, "unmatched catalogue phrase", false),
+        ] {
+            for block in 0..5 {
+                let (mut a, mut b) = (game(hangar, true), game(hangar, false));
+                a.editor.filter_parts(query).unwrap();
+                b.editor.filter_parts(query).unwrap();
+                let (mut fa, mut fb) = (Frame::default(), Frame::default());
+                for i in 0..240 {
+                    let mut input = test_input();
+                    if hover && i % 12 < 8 {
+                        let r = tile(input.height, i / 12 % 3);
+                        (input.mx, input.my) = (r.cx(), r.cy());
+                    }
+                    let measure = |g: &mut Game, f: &mut Frame| {
+                        let wall = Instant::now();
+                        let start = thread_ns();
+                        draw(g, f, &input);
+                        black_box(&f);
+                        (thread_ns() - start, wall.elapsed().as_nanos())
+                    };
+                    let (ta, tb) = if (i + block) % 2 == 0 {
+                        (measure(&mut a, &mut fa), measure(&mut b, &mut fb))
+                    } else {
+                        let tb = measure(&mut b, &mut fb);
+                        let ta = measure(&mut a, &mut fa);
+                        (ta, tb)
+                    };
+                    if i >= 24 {
+                        println!(
+                            "chrome,{name},{block},{i},{},{},{},{}",
+                            ta.0, tb.0, ta.1, tb.1
+                        );
+                    }
+                    exact(&fa, &fb);
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod search_index_tests {
+    use super::*;
+    use crate::{
+        Game, Screen,
+        platform::{Frame, Input, test_input},
+        thread_clock::thread_ns,
+        ui_scale::UiScale,
+    };
+
+    fn reference(parts: &[Part], category: Category, query: &str) -> Vec<Part> {
+        let query = NameQuery::new(query);
+        parts
+            .iter()
+            .copied()
+            .filter(|&p| category.includes(p) && matches_name(p, &query))
+            .collect()
+    }
+
+    #[test]
+    fn packed_index_matches_original_field_boundaries_and_order() {
+        let parts = craft::parts();
+        let index = SearchIndex::build(parts, SEARCH_INDEX_BUDGET).unwrap();
+        assert!(SearchIndex::build(parts, 0).is_none());
+        let mut actual = Vec::new();
+        // "A", "XY" and "B" share storage. A boundary must still block
+        // matches when punctuation or a printed separator disappears.
+        let synthetic = SearchIndex {
+            text: "axyb".into(),
+            entries: vec![SearchEntry {
+                category: Utility,
+                offsets: [0, 1, 3, 4],
+            }],
+        };
+        let only = [craft::Part::Cabin];
+        for (query, matches) in [
+            ("", true),
+            ("×", false),
+            ("A", true),
+            ("x·Y", true),
+            ("a-x", false),
+            ("yb", false),
+            ("b", true),
+        ] {
+            actual.clear();
+            synthetic.append_matches(&only, Category::All, &NameQuery::new(query), &mut actual);
+            assert_eq!(!actual.is_empty(), matches);
+        }
+        let mut queries = vec![
+            "".to_owned(),
+            "a".into(),
+            "TaNk".into(),
+            "cabin".into(),
+            "×".into(),
+            "Å".into(),
+            "5 × F-1".into(),
+            "5xF1".into(),
+            "F-1 x5".into(),
+            "Mar-Co".into(),
+            "Dove · cabin".into(),
+            "a".repeat(files::MAX_NAME_CHARS + 1),
+            "unmatched needle".into(),
+            "survey cell".into(),
+            " ".into(),
+        ];
+        // Exercise real field substrings and a query spanning adjacent fields.
+        for &part in parts.iter().take(24) {
+            let [title, label, name] = SearchIndex::fields(part);
+            for s in [title, label, name] {
+                queries.push(s.to_ascii_uppercase());
+                queries.push(s.chars().take(4).collect());
+            }
+            let last = title.chars().last().unwrap_or(' ');
+            let first = label.chars().next().unwrap_or(' ');
+            queries.push(format!("{last}{first}"));
+        }
+        for category in Category::TABS {
+            for query in &queries {
+                actual.clear();
+                index.append_matches(parts, category, &NameQuery::new(query), &mut actual);
+                assert_eq!(
+                    actual,
+                    reference(parts, category, query),
+                    "{category:?} {query:?}"
+                );
+            }
+        }
+        // No global index may be used for alternate slices, even if mutable
+        // content occupies the same address and the same length.
+        let mut cache = FilterCache::default();
+        let mut subset = [craft::Part::Cabin, craft::Part::Battery, craft::Part::Cabin];
+        for i in 0..3 {
+            assert_eq!(
+                cache.select(&subset, Category::All, "cabin"),
+                reference(&subset, Category::All, "cabin")
+            );
+            subset[i] = craft::Part::Battery;
+        }
+        assert_eq!(cache.indexed_rebuilds, 0);
+    }
+
+    fn render(g: &mut Game, f: &mut Frame, i: &Input) {
+        f.vertices.clear();
+        f.thumbnails.begin();
+        g.render(i, f);
+        f.thumbnails.finish();
+    }
+
+    fn exact(a: &Frame, b: &Frame) {
+        assert_eq!(a.scene.map(f32::to_bits), b.scene.map(f32::to_bits));
+        assert_eq!(a.vertices.len(), b.vertices.len());
+        for (x, y) in a.vertices.iter().zip(&b.vertices) {
+            assert_eq!(
+                [x.x.to_bits(), x.y.to_bits(), x.color],
+                [y.x.to_bits(), y.y.to_bits(), y.color]
+            );
+        }
+        assert_eq!(a.active_labels, b.active_labels);
+        for (x, y) in a.texts[..a.active_labels]
+            .iter()
+            .zip(&b.texts[..b.active_labels])
+        {
+            assert_eq!(
+                [
+                    x.x.to_bits(),
+                    x.y.to_bits(),
+                    x.size.to_bits(),
+                    x.color,
+                    x.font
+                ],
+                [
+                    y.x.to_bits(),
+                    y.y.to_bits(),
+                    y.size.to_bits(),
+                    y.color,
+                    y.font
+                ]
+            );
+            assert_eq!(x.text, y.text);
+        }
+        assert_eq!(a.thumbnails.draws.len(), b.thumbnails.draws.len());
+        for (x, y) in a.thumbnails.draws.iter().zip(&b.thumbnails.draws) {
+            assert_eq!(
+                [
+                    x.x.to_bits(),
+                    x.y.to_bits(),
+                    x.size.to_bits(),
+                    x.before,
+                    x.page
+                ],
+                [
+                    y.x.to_bits(),
+                    y.y.to_bits(),
+                    y.size.to_bits(),
+                    y.before,
+                    y.page
+                ]
+            );
+        }
+        assert_eq!(a.thumbnails.pixels, b.thumbnails.pixels);
+        assert_eq!(a.thumbnails.revision, b.thumbnails.revision);
+        assert_eq!(a.model.revision, b.model.revision);
+    }
+
+    fn game(hangar: bool, fresh: bool) -> Game {
+        let mut game = Game {
+            ui_scale: UiScale::MAX,
+            ..Game::default()
+        };
+        if hangar {
+            game.open_bench(true);
+        }
+        game.editor.catalogue_filter.force_original = fresh;
+        game
+    }
+
+    // Changed accepted queries, exact same repeated query, and category
+    // changes take the ordinary editor entry point, not a synthetic scan.
+    fn set_case(game: &mut Game, name: &str, i: usize) {
+        match name {
+            "switch" => {
+                let queries = [
+                    "cabin",
+                    "CABIN",
+                    "passenger",
+                    "unmatched phrase",
+                    "Cargo Container 00001",
+                    "survey cell 00000",
+                    "service housing 00003",
+                    "missing catalogue title",
+                ];
+                game.editor
+                    .filter_parts(queries[i % queries.len()])
+                    .unwrap();
+            }
+            "changed" => {
+                // New accepted strings with the same results isolate the
+                // search cost rather than retiring and recreating art pages.
+                let queries = ["cabin", "CABIN", "CaBiN", "CabiN"];
+                game.editor
+                    .filter_parts(queries[i % queries.len()])
+                    .unwrap();
+            }
+            "miss" => {
+                let queries = [
+                    "absent parcel alpha",
+                    "absent parcel beta",
+                    "absent parcel gamma",
+                    "absent parcel delta",
+                ];
+                game.editor
+                    .filter_parts(queries[i % queries.len()])
+                    .unwrap();
+            }
+            "repeat" => {
+                game.editor.filter_parts("cabin").unwrap();
+            }
+            "category" => {
+                game.editor.filter_parts("absent cabin title").unwrap();
+                if i.is_multiple_of(2) {
+                    game.editor.capture_category("Utility").unwrap();
+                }
+            }
+            _ => unreachable!(),
+        }
+    }
+
+    fn run(name: &str, hangar: bool, blocks: usize, n: usize, timed: bool) {
+        use std::{hint::black_box, time::Instant};
+        let parts = craft::parts();
+        for block in 0..blocks {
+            let (mut a, mut b) = (game(hangar, true), game(hangar, false));
+            let (mut fa, mut fb) = (Frame::default(), Frame::default());
+            let original = a.editor.craft.encode();
+            for i in 0..n {
+                set_case(&mut a, name, i);
+                set_case(&mut b, name, i);
+                let input = test_input();
+                let measure = |g: &mut Game, f: &mut Frame| {
+                    let wall = Instant::now();
+                    let start = thread_ns();
+                    render(g, f, &input);
+                    black_box(&f);
+                    (thread_ns() - start, wall.elapsed().as_nanos())
+                };
+                let (ta, tb) = if (i + block) % 2 == 0 {
+                    (measure(&mut a, &mut fa), measure(&mut b, &mut fb))
+                } else {
+                    let tb = measure(&mut b, &mut fb);
+                    let ta = measure(&mut a, &mut fa);
+                    (ta, tb)
+                };
+                if timed && i >= 24 {
+                    println!(
+                        "search,{},{name},{hangar},{block},{i},{},{},{},{}",
+                        parts.len(),
+                        ta.0,
+                        tb.0,
+                        ta.1,
+                        tb.1
+                    );
+                }
+                exact(&fa, &fb);
+                assert_eq!(a.editor.category, b.editor.category);
+                assert_eq!(a.editor.part_query, b.editor.part_query);
+                assert_eq!(
+                    a.editor.catalogue_filter.matches,
+                    b.editor.catalogue_filter.matches
+                );
+                assert_eq!(a.editor.craft.encode(), original);
+                assert_eq!(b.editor.craft.encode(), original);
+                assert!(matches!(a.screen, Screen::Bay));
+                assert!(matches!(b.screen, Screen::Bay));
+            }
+            assert_eq!(a.editor.catalogue_filter.indexed_rebuilds, 0);
+            if parts.len() >= SEARCH_INDEX_MIN && SearchIndex::canonical(parts).is_some() {
+                assert!(b.editor.catalogue_filter.indexed_rebuilds > 0);
+            } else {
+                assert_eq!(b.editor.catalogue_filter.indexed_rebuilds, 0);
+            }
+        }
+    }
+
+    #[test]
+    fn accepted_query_changes_match_exact_real_callbacks() {
+        for hangar in [false, true] {
+            for name in ["switch", "changed", "miss", "repeat", "category"] {
+                run(name, hangar, 1, 32, false);
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "paired release accepted-query callback benchmark"]
+    fn accepted_query_index_paired() {
+        // Separately disclose index construction cost and retained byte
+        // capacity (without arming the process-global cache).
+        let parts = craft::parts();
+        if parts.len() >= SEARCH_INDEX_MIN {
+            for _ in 0..5 {
+                let start = thread_ns();
+                let index = SearchIndex::build(parts, SEARCH_INDEX_BUDGET).unwrap();
+                let elapsed = thread_ns() - start;
+                println!(
+                    "search-build,{},{},{}",
+                    parts.len(),
+                    index.text.capacity()
+                        + index.entries.capacity() * std::mem::size_of::<SearchEntry>(),
+                    elapsed
+                );
+                std::hint::black_box(index);
+            }
+        }
+        for hangar in [false, true] {
+            for name in ["changed", "miss", "repeat", "category"] {
+                run(name, hangar, 5, 144, true);
             }
         }
     }

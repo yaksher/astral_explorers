@@ -274,7 +274,7 @@ fn read_visual(path: &Path) -> Option<(Model, Vec<Option<Vec<u8>>>)> {
 pub(crate) struct VisualMesh {
     pub vertices: Vec<Vertex>,
     pub indices: Vec<u32>,
-    pub pixels: Vec<u8>,
+    pub pages: Vec<Vec<u8>>,
 }
 
 pub(crate) fn visual_mesh(path: &Path) -> Option<VisualMesh> {
@@ -286,11 +286,13 @@ pub(crate) fn visual_mesh(path: &Path) -> Option<VisualMesh> {
             v.part = TEXTURED | (v.part << 8);
         }
     }
-    let pixels = maps.into_iter().flatten().flatten().collect();
+    // Move each validated page into preview ownership. There is no need
+    // to gather full-size RGBA maps into a second contiguous buffer.
+    let pages = maps.into_iter().flatten().collect();
     Some(VisualMesh {
         vertices: model.vertices,
         indices: model.indices,
-        pixels,
+        pages,
     })
 }
 
@@ -495,7 +497,7 @@ mod tests {
         let owned = visual_mesh(&model).unwrap();
         assert_eq!(owned.vertices.len(), 3);
         assert_eq!(owned.indices, [0, 1, 2]);
-        assert_eq!(owned.pixels, vec![72; ALBEDO_BYTES]);
+        assert_eq!(owned.pages, [vec![72; ALBEDO_BYTES]]);
         assert!(owned.vertices.iter().all(|v| v.part == TEXTURED | (1 << 8)));
         assert!(render_visual_thumbnail(&model).unwrap().len() == 128 * 128 * 4);
         fs::write(&texture, vec![72; ALBEDO_BYTES + 1]).unwrap();

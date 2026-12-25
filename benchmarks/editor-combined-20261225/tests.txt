@@ -1,0 +1,125 @@
+de8826dfb3c5a85c392688f3990c2bf3794f0c9de3aafd3903638977f0444a1d  /tmp/astral-editor-combined-87b1dcc-test
+==== editor::catalogue::
+
+running 20 tests
+test editor::catalogue::chrome_tests::catalogue_chrome_exact_on_real_callbacks ... ok
+test editor::catalogue::chrome_tests::catalogue_chrome_paired ... ignored, paired release callback benchmark
+test editor::catalogue::filter_cache_tests::retained_queries_preserve_order_case_and_category_and_rebuild_only_when_needed ... ok
+test editor::catalogue::filter_cache_tests::tab_availability_matches_original_predicate_for_snapshot_and_changing_slices ... ok
+test editor::catalogue::filter_performance::civilian_catalogue_filter_frames ... ignored, release catalogue filtering CPU diagnostic; run in isolation
+test editor::catalogue::search_index_tests::accepted_query_changes_match_exact_real_callbacks ... ok
+test editor::catalogue::search_index_tests::accepted_query_index_paired ... ignored, paired release accepted-query callback benchmark
+test editor::catalogue::search_index_tests::packed_index_matches_original_field_boundaries_and_order ... ok
+test editor::catalogue::tests::catalogue_preview_cpu_cost ... ignored, CPU timing diagnostic; run in isolation
+test editor::catalogue::tests::category_clicks_filter_tiles_and_skip_empty_groups ... ok
+test editor::catalogue::tests::dragging_the_scrollbar_cannot_discard_a_part ... ok
+test editor::catalogue::tests::engine_family_search_includes_packs_and_vacuum_variants ... ok
+test editor::catalogue::tests::engine_tile_marks_use_installed_nozzle_centers ... ok
+test editor::catalogue::tests::filters_change_the_pickable_tiles_and_keep_the_held_part ... ok
+test editor::catalogue::tests::find_matches_short_names_and_preserves_catalogue_order_within_a_category ... ok
+test editor::catalogue::tests::only_the_hovered_catalogue_tile_rotates_and_resets_on_exit ... ok
+test editor::catalogue::tests::scroll_stops_at_partial_last_row_and_clamps_after_a_resize ... ok
+test editor::catalogue::tests::stock_parts_follow_their_primary_function ... ok
+test editor::catalogue::tests::the_last_full_row_clears_the_controls_and_each_part_has_one_category ... ok
+test editor::catalogue::tests::wheel_moves_one_row_and_clicks_follow_the_shown_part ... ok
+
+test result: ok. 16 passed; 0 failed; 4 ignored; 0 measured; 405 filtered out; finished in 0.49s
+
+==== editor::catalogue::search_index_tests
+
+running 3 tests
+test editor::catalogue::search_index_tests::accepted_query_changes_match_exact_real_callbacks ... ok
+test editor::catalogue::search_index_tests::accepted_query_index_paired ... ignored, paired release accepted-query callback benchmark
+test editor::catalogue::search_index_tests::packed_index_matches_original_field_boundaries_and_order ... ok
+
+test result: ok. 2 passed; 0 failed; 1 ignored; 0 measured; 422 filtered out; finished in 0.35s
+
+==== editor::catalogue::search_index_tests
+
+running 3 tests
+test editor::catalogue::search_index_tests::accepted_query_changes_match_exact_real_callbacks ... ok
+test editor::catalogue::search_index_tests::accepted_query_index_paired ... ignored, paired release accepted-query callback benchmark
+test editor::catalogue::search_index_tests::packed_index_matches_original_field_boundaries_and_order ... ok
+
+test result: ok. 2 passed; 0 failed; 1 ignored; 0 measured; 422 filtered out; finished in 0.49s
+
+==== split_visual_pages_preserve_channel_averaging_and_retention_budget
+
+running 1 test
+test part_preview::tests::split_visual_pages_preserve_channel_averaging_and_retention_budget ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 424 filtered out; finished in 0.01s
+
+==== sidecar_preview_owns_distinct_geometry_and_missing_art_keeps_stock_pixels
+
+running 1 test
+test part_preview::tests::sidecar_preview_owns_distinct_geometry_and_missing_art_keeps_stock_pixels ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 424 filtered out; finished in 0.01s
+
+==== sidecar_static_and_hover_use_the_independent_thumbnail_stream
+
+running 1 test
+test thumbnails::tests::sidecar_static_and_hover_use_the_independent_thumbnail_stream ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 424 filtered out; finished in 0.01s
+
+==== unchanged_art_reuses_pages_even_when_moved_and_scrolling_replaces_them
+
+running 1 test
+test thumbnails::tests::unchanged_art_reuses_pages_even_when_moved_and_scrolling_replaces_them ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 424 filtered out; finished in 0.00s
+
+==== preview_cache_retires_unseen_parts_and_reuses_default_pages
+
+running 1 test
+test thumbnails::tests::preview_cache_retires_unseen_parts_and_reuses_default_pages ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 424 filtered out; finished in 0.00s
+
+==== revisiting_a_visible_tile_reuses_pixels_and_retiring_it_discards_history
+
+running 1 test
+test thumbnails::tests::revisiting_a_visible_tile_reuses_pixels_and_retiring_it_discards_history ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 424 filtered out; finished in 0.01s
+
+==== editor::designs::prefix_tests
+
+running 3 tests
+test editor::designs::prefix_tests::fresh_name_list_after_reopen_observes_external_file_changes ... ok
+test editor::designs::prefix_tests::indexed_prefix_keeps_selection_scroll_and_edit_guards ... ok
+test editor::designs::prefix_tests::indexed_prefix_returns_exact_first_linear_match ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 422 filtered out; finished in 0.01s
+
+==== editor::designs::tests
+
+running 10 tests
+test editor::designs::tests::browser_modifier_arrows_move_pages_and_endpoints ... ok
+test editor::designs::tests::cancelling_rename_restores_the_exact_browse_page_and_selection ... ok
+test editor::designs::tests::catalogue_find_filters_clickable_parts_without_editing_a_design ... ok
+test editor::designs::tests::catalogue_find_keyboard_shortcut_is_separate_from_snap_and_held_parts ... ok
+test editor::designs::tests::double_click_loads_only_the_clicked_saved_craft_row ... ok
+test editor::designs::tests::edits_are_ordered_and_duplicate_saves_require_confirmation ... ok
+test editor::designs::tests::former_file_shortcuts_do_not_write_or_open_dialogs ... ok
+test editor::designs::tests::save_as_and_load_restore_named_craft_and_their_history ... ok
+test editor::designs::tests::the_browser_reaches_saved_craft_beyond_the_first_page ... ok
+test editor::designs::tests::typing_a_saved_design_prefix_selects_without_loading ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 415 filtered out; finished in 0.91s
+
+==== cached_and_small_name_orders_match_exact_spelling_reference
+
+running 1 test
+test editor::files::tests::cached_and_small_name_orders_match_exact_spelling_reference ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 424 filtered out; finished in 0.00s
+
+==== owned_filename_scan_preserves_exact_large_directory_listing
+
+running 1 test
+test editor::files::tests::owned_filename_scan_preserves_exact_large_directory_listing ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 424 filtered out; finished in 0.00s

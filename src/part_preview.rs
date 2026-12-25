@@ -115,8 +115,12 @@ impl Preview {
         }
         if let Some(path) = art
             && let Some(art) = vehicle::visual_mesh(path)
-            && let Some(preview) =
-                Self::from_geometry(art.vertices, art.indices, art.pixels, scratch)
+            && let Some(preview) = Self::from_geometry(
+                art.vertices,
+                art.indices,
+                art.pages.iter().map(Vec::as_slice),
+                scratch,
+            )
         {
             return Some(preview);
         }
@@ -164,15 +168,20 @@ impl Preview {
             floating: false,
         };
         vehicle::build(&mut mesh, &[instance], false, &[], &[], None);
-        Self::from_geometry(mesh.vertices, mesh.indices, mesh.imports.pixels, scratch)
+        Self::from_geometry(
+            mesh.vertices,
+            mesh.indices,
+            mesh.imports.pixels.chunks_exact(512 * 512 * 4),
+            scratch,
+        )
     }
 
     // Independent art owned only by the catalogue preview. This function
     // has no connection to the assembled spatial/picking geometry.
-    fn from_geometry(
+    fn from_geometry<'a>(
         vertices: Vec<Vertex>,
         indices: Vec<u32>,
-        pixels: Vec<u8>,
+        pages: impl ExactSizeIterator<Item = &'a [u8]>,
         scratch: &mut Scratch,
     ) -> Option<Self> {
         if indices.is_empty() {
@@ -208,21 +217,30 @@ impl Preview {
         }
         // Same scale and center for every yaw: no pulsing or clipped tips.
         let scale = 58. / radius;
-        let mut maps = Vec::new();
-        for page in pixels.chunks_exact(512 * 512 * 4) {
+        // Preserve the previous growing Vec capacity (and hence the exact
+        // visible preview budget), but reserve it once. Empty art needs no map.
+        let map_bytes = pages.len() * TEXTURE * TEXTURE * 3;
+        let mut maps = Vec::with_capacity(if map_bytes == 0 {
+            0
+        } else {
+            map_bytes.next_power_of_two()
+        });
+        for page in pages {
             // Downsample texture maps once: preview tiles never exceed 128 px.
+            debug_assert_eq!(page.len(), 512 * 512 * 4);
             for y in 0..TEXTURE {
                 for x in 0..TEXTURE {
                     let base = 4 * (4 * y * 512 + 4 * x);
-                    for channel in 0..3 {
-                        let mut sum = 0_u32;
-                        for dy in 0..4 {
-                            for dx in 0..4 {
-                                sum += page[base + 4 * (dy * 512 + dx) + channel] as u32;
+                    let mut sum = [0_u32; 3];
+                    for dy in 0..4 {
+                        for dx in 0..4 {
+                            let at = base + 4 * (dy * 512 + dx);
+                            for c in 0..3 {
+                                sum[c] += u32::from(page[at + c]);
                             }
                         }
-                        maps.push(((sum + 8) / 16) as u8);
                     }
+                    maps.extend(sum.map(|v| ((v + 8) / 16) as u8));
                 }
             }
         }
@@ -467,6 +485,58 @@ mod tests {
             );
         }
         assert_eq!(history.hits, 4);
+    }
+
+    #[test]
+    fn split_visual_pages_preserve_channel_averaging_and_retention_budget() {
+        // Synthetic decorative triangle and independently patterned pages.
+        // The old channel-by-channel calculation is the exact oracle.
+        let vertices = [[-1., -1., 0.], [1., -1., 0.], [0., 1., 0.]].map(|pos| Vertex {
+            pos,
+            normal: [0., 0., 1.],
+            color: 0x808080ff,
+            part: 0,
+            logical: 0,
+            slot: 0,
+        });
+        let mut scratch = Scratch::default();
+        let mut pages = Vec::new();
+        for layer in 0..5 {
+            pages.push(
+                (0..512 * 512 * 4)
+                    .map(|i| ((i * 7 + i / 2048 * 3 + layer * 29) & 255) as u8)
+                    .collect::<Vec<_>>(),
+            );
+        }
+        for count in [0, 1, 2, 5] {
+            let mut expected = Vec::new();
+            for page in &pages[..count] {
+                for y in 0..TEXTURE {
+                    for x in 0..TEXTURE {
+                        for channel in 0..3 {
+                            let mut sum = 0_u32;
+                            for dy in 0..4 {
+                                for dx in 0..4 {
+                                    sum += u32::from(
+                                        page[4 * ((4 * y + dy) * 512 + 4 * x + dx) + channel],
+                                    );
+                                }
+                            }
+                            expected.push(((sum + 8) / 16) as u8);
+                        }
+                    }
+                }
+            }
+            let preview = Preview::from_geometry(
+                vertices.to_vec(),
+                vec![0, 1, 2],
+                pages[..count].iter().map(Vec::as_slice),
+                &mut scratch,
+            )
+            .unwrap();
+            assert_eq!(preview.maps, expected);
+            assert_eq!(preview.maps.capacity(), expected.capacity());
+        }
     }
 
     #[test]

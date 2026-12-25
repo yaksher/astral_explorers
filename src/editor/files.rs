@@ -10,6 +10,10 @@ pub(super) const MAX_NAME_CHARS: usize = 48;
 const FOLDER: &str = "Craft folder unavailable";
 
 pub(super) fn validate(name: &str) -> Result<(), &'static str> {
+    validate_for_platform(name, cfg!(windows))
+}
+
+fn validate_for_platform(name: &str, windows: bool) -> Result<(), &'static str> {
     if name.trim().is_empty() {
         return Err("Enter a craft name");
     }
@@ -25,6 +29,24 @@ pub(super) fn validate(name: &str) -> Result<(), &'static str> {
     }
     if name.contains(['/', '\\', ':']) || name.chars().any(char::is_control) {
         return Err("No slashes, colons or control characters");
+    }
+    if windows {
+        if name.contains(['<', '>', '"', '|', '?', '*']) {
+            return Err("Windows filenames cannot use < > \" | ? *");
+        }
+        // The application appends .craft. DOS device aliases remain
+        // reserved when followed by extensions, including multiple dots.
+        // A space immediately before that extension is not a safe escape.
+        let base = name.split('.').next().unwrap().trim_end_matches(' ');
+        let device = ["CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"]
+            .iter()
+            .any(|reserved| base.eq_ignore_ascii_case(reserved));
+        let port = base.len() == 4
+            && base.as_bytes()[3].is_ascii_digit()
+            && (base[..3].eq_ignore_ascii_case("COM") || base[..3].eq_ignore_ascii_case("LPT"));
+        if device || port {
+            return Err("Choose a name other than a reserved Windows device");
+        }
     }
     Ok(())
 }
@@ -73,14 +95,16 @@ impl Library {
         let mut names = Vec::new();
         for entry in entries {
             let entry = entry.map_err(|_| FOLDER)?;
-            if let Some(name) = entry
-                .file_name()
-                .to_str()
-                .and_then(|s| s.strip_suffix(".craft"))
+            let Ok(mut filename) = entry.file_name().into_string() else {
+                continue;
+            };
+            if let Some(name) = filename.strip_suffix(".craft")
                 && validate(name).is_ok()
                 && entry.file_type().is_ok_and(|ty| ty.is_file())
             {
-                names.push(name.to_owned());
+                let len = name.len();
+                filename.truncate(len);
+                names.push(filename);
             }
         }
         sort_names(&mut names);
@@ -160,16 +184,40 @@ impl Library {
     }
 }
 
-// All listed names have already passed ASCII validation. Keep the
-// case-insensitive ordering, then compare exact spelling for ties rather
-// than relying on the filesystem's arbitrary directory iteration order.
+// Names have passed ASCII/printable validation, including the exclusion
+// of NUL bytes. A zero-padded fixed key therefore preserves lexicographic
+// case-fold order without allocating one lowercase String per entry.
 fn sort_names(names: &mut [String]) {
-    names.sort_unstable_by(|a, b| {
-        a.bytes()
-            .map(|c| c.to_ascii_lowercase())
-            .cmp(b.bytes().map(|c| c.to_ascii_lowercase()))
-            .then_with(|| a.cmp(b))
+    // Small lists do not need a temporary key array. Keep the already
+    // accepted deterministic exact-spelling tie order in either path.
+    if names.len() < 64 {
+        names.sort_unstable_by(|a, b| {
+            a.bytes()
+                .map(|c| c.to_ascii_lowercase())
+                .cmp(b.bytes().map(|c| c.to_ascii_lowercase()))
+                .then_with(|| a.cmp(b))
+        });
+        return;
+    }
+    names.sort_by_cached_key(|s| {
+        let mut key = [0_u8; MAX_NAME_CHARS];
+        key[..s.len()].copy_from_slice(s.as_bytes());
+        key.make_ascii_lowercase();
+        key
     });
+    // Equal folded keys are contiguous. Compare exact spelling only in
+    // those runs, instead of storing a second large key for every file.
+    let mut start = 0;
+    while start < names.len() {
+        let mut end = start + 1;
+        while end < names.len() && names[start].eq_ignore_ascii_case(&names[end]) {
+            end += 1;
+        }
+        if end - start > 1 {
+            names[start..end].sort_unstable();
+        }
+        start = end;
+    }
 }
 
 // Create the new directory entry atomically, even if another instance
@@ -516,6 +564,97 @@ mod tests {
     }
 
     #[test]
+    fn cached_and_small_name_orders_match_exact_spelling_reference() {
+        for count in [0, 1, 63, 64, 65, 128] {
+            let mut names = Vec::new();
+            let aliases = [
+                "ALPHA", "Alpha", "alpha", "Alpha 2", "ALPHA 2", "alpha!", "Alpha-2",
+            ];
+            for i in 0..count {
+                names.push(if i < aliases.len() {
+                    aliases[i].to_owned()
+                } else {
+                    // Many names share most of the allowed 48-byte prefix.
+                    format!("Astral Workshop Orbital Archive record {i:08}")
+                });
+            }
+            assert!(names.iter().all(|s| validate(s).is_ok()));
+            let mut expected = names.clone();
+            expected.sort_by(|a, b| {
+                a.to_ascii_lowercase()
+                    .cmp(&b.to_ascii_lowercase())
+                    .then_with(|| a.cmp(b))
+            });
+            for shift in 0..count.max(1) {
+                let mut actual = names.clone();
+                if shift % 2 == 1 {
+                    actual.reverse();
+                }
+                if !actual.is_empty() {
+                    actual.rotate_left(shift);
+                }
+                sort_names(&mut actual);
+                assert_eq!(actual, expected);
+            }
+        }
+        let mut boundary = ["W".repeat(48), "w".repeat(48), "w".repeat(47)];
+        sort_names(&mut boundary);
+        assert_eq!(boundary, ["w".repeat(47), "W".repeat(48), "w".repeat(48)]);
+    }
+
+    #[test]
+    fn owned_filename_scan_preserves_exact_large_directory_listing() {
+        check("owned-names", |lib, dir| {
+            fs::create_dir(dir).unwrap();
+            let mut created = Vec::new();
+            let candidates = (0..72)
+                .rev()
+                .map(|i| format!("Astral Workshop Orbital Archive {i:06}"))
+                .chain([
+                    "alpha".into(),
+                    "ALPHA".into(),
+                    "Alpha".into(),
+                    "W".repeat(48),
+                ]);
+            for name in candidates {
+                match File::create_new(dir.join(format!("{name}.craft"))) {
+                    Ok(mut file) => {
+                        file.write_all(name.as_bytes()).unwrap();
+                        created.push(name);
+                    }
+                    Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
+                        assert!(
+                            created
+                                .iter()
+                                .any(|n: &String| n.eq_ignore_ascii_case(&name))
+                        );
+                    }
+                    Err(e) => panic!("cannot create fixture: {e}"),
+                }
+            }
+            fs::write(dir.join("foreign.txt"), b"ignore").unwrap();
+            fs::write(dir.join(".hidden.craft"), b"ignore").unwrap();
+            fs::write(dir.join("nonASCIIé.craft"), b"ignore").unwrap();
+            fs::create_dir(dir.join("Folder.craft")).unwrap();
+            #[cfg(unix)]
+            std::os::unix::fs::symlink("Folder.craft", dir.join("Link.craft")).unwrap();
+            created.sort_by(|a, b| {
+                a.to_ascii_lowercase()
+                    .cmp(&b.to_ascii_lowercase())
+                    .then_with(|| a.cmp(b))
+            });
+            assert_eq!(lib.names().unwrap(), created);
+            assert_eq!(Library::at(dir.to_owned()).names().unwrap(), created);
+            for name in created {
+                assert_eq!(
+                    fs::read(dir.join(format!("{name}.craft"))).unwrap(),
+                    name.as_bytes()
+                );
+            }
+        });
+    }
+
+    #[test]
     fn unsafe_names_and_unreadable_designs_fail_closed() {
         check("invalid", |lib, dir| {
             fs::create_dir(dir).unwrap();
@@ -551,3 +690,7 @@ mod tests {
         });
     }
 }
+
+#[cfg(test)]
+#[path = "files_name_tests.rs"]
+mod name_tests;

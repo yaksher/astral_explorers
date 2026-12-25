@@ -657,3 +657,141 @@ fn full_saved_filename_fits_browser_and_replace_at_both_scales() {
         }
     });
 }
+
+#[test]
+fn field_layout_uses_real_caret_boundaries_and_fits_wide_text() {
+    // A deliberately nonuniform font: M is not representative of narrow
+    // lowercase letters or wide capitals, as with a custom MONO override.
+    let widths = |text: &str, size: f32| {
+        text.bytes()
+            .map(|b| match b {
+                b'i' => 4.,
+                b'W' => 17.,
+                _ => 9.,
+            })
+            .sum::<f32>()
+            * (size / FIELD_FONT)
+    };
+    let text = "WiWi";
+    let layout = FieldLayout::new(text, 496., widths);
+    assert_eq!(layout.size, FIELD_FONT);
+    assert_eq!(layout.width, 42.);
+    for (cursor, x) in [0., 17., 21., 38., 42.].into_iter().enumerate() {
+        assert_eq!(layout.caret(text, cursor, widths), x);
+        assert_eq!(layout.nearest(text, x, widths), cursor);
+    }
+    assert_eq!(layout.nearest(text, -20., widths), 0);
+    assert_eq!(layout.nearest(text, 999., widths), text.len());
+    assert_eq!(layout.nearest(text, 8.4, widths), 0);
+    assert_eq!(layout.nearest(text, 8.5, widths), 1);
+    assert_eq!(layout.nearest(text, 19., widths), 2);
+    let long = "W".repeat(files::MAX_NAME_CHARS);
+    let fitted = FieldLayout::new(&long, 496., widths);
+    assert!(fitted.size < FIELD_FONT);
+    assert!((fitted.width - 496.).abs() < 0.001);
+    assert_eq!(fitted.nearest(&long, fitted.width, widths), long.len());
+    assert_eq!(fitted.nearest(&long, fitted.width * 0.5, widths), 24);
+    let empty = FieldLayout::new("", 496., widths);
+    assert_eq!(empty.size, FIELD_FONT);
+    assert_eq!(empty.width, 0.);
+    assert_eq!(empty.nearest("", 30., widths), 0);
+}
+
+#[test]
+fn find_dialog_measured_cursor_and_max_text_at_both_ui_scales() {
+    use crate::ui_scale::UiScale;
+    for horizontal in [false, true] {
+        for ui in [UiScale::MIN, UiScale::MAX] {
+            let mut e = Editor::default();
+            if horizontal {
+                e = Editor::with_design(Craft::default(), "Test", true);
+            }
+            e.filter_parts("cabin").unwrap();
+            let before = e.craft.encode();
+            e.find_parts();
+            let input = test_input();
+            let mut frame = Frame::default();
+            let layout = {
+                let mut g = Canvas::scaled(&mut frame, &input, ui);
+                let r = rect((g.w - 560.) * 0.5, (g.h - 218.) * 0.5, 560., 218.);
+                let field = rect(r.x + 20., r.y + 66., r.w - 40., 44.);
+                let scale = g.scale;
+                assert!(e.draw(&mut g, 0.).is_none());
+                (field, scale)
+            };
+            let (field, scale) = layout;
+            let label = frame.texts.iter().find(|t| t.text == "cabin").unwrap();
+            assert_eq!(label.size, FIELD_FONT * scale);
+            let x = field.x + 12.;
+            assert_eq!(label.x, x * scale);
+
+            // Click the exact displayed boundary after "ca", insert a
+            // character, and leave the existing accepted filter untouched.
+            let width = measure("ca", FIELD_FONT, MONO);
+            let mut click = Input {
+                mx: (x + width) * scale,
+                my: field.cy() * scale,
+                pressed: true,
+                ..test_input()
+            };
+            click.text_edits[0] = b'X';
+            let mut frame = Frame::default();
+            assert!(
+                e.draw(&mut Canvas::scaled(&mut frame, &click, ui), 0.)
+                    .is_none()
+            );
+            let Some(Dialog::Edit(f)) = &e.dialog else {
+                panic!()
+            };
+            assert_eq!(f.text, "caXbin");
+            assert_eq!(f.cursor, 3);
+            assert_eq!(e.part_query, "cabin");
+
+            // Committed select-all + a 48-character replacement stays
+            // fully visible, and does not apply until Enter.
+            let long = "W".repeat(files::MAX_NAME_CHARS);
+            let mut input = test_input();
+            input.text_edits[0] = 1;
+            input.text_edits[1..=long.len()].copy_from_slice(long.as_bytes());
+            let mut frame = Frame::default();
+            assert!(
+                e.draw(&mut Canvas::scaled(&mut frame, &input, ui), 0.)
+                    .is_none()
+            );
+            let text = frame.texts.iter().find(|t| t.text == long).unwrap();
+            assert!(
+                text.x + measure(&text.text, text.size, text.font) <= (field.right() - 10.) * scale
+            );
+            let Some(Dialog::Edit(f)) = &e.dialog else {
+                panic!()
+            };
+            assert_eq!(f.cursor, long.len());
+            assert_eq!(e.part_query, "cabin");
+            let mut input = test_input();
+            input.hits[27] = 1;
+            assert!(
+                e.draw(&mut Canvas::scaled(&mut Frame::default(), &input, ui), 0.)
+                    .is_none()
+            );
+            assert!(e.dialog.is_none());
+            assert_eq!(e.part_query, "cabin");
+            assert_eq!(e.craft.encode(), before);
+        }
+    }
+}
+
+#[test]
+fn caret_and_deletion_follow_whole_cluster_symbols() {
+    let mut field = Field::new(Purpose::FindParts, "5 × F-1");
+    field.edit(2);
+    for _ in 0..3 {
+        field.edit(6);
+    }
+    assert_eq!(&field.text[..field.cursor], "5 ×");
+    field.edit(2);
+    assert_eq!(&field.text[..field.cursor], "5 ");
+    field.edit(6);
+    field.edit(8);
+    assert_eq!(field.text, "5  F-1");
+    assert_eq!(field.cursor, 2);
+}
