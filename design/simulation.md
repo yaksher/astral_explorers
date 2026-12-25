@@ -154,9 +154,9 @@ These choices draw on [P4](../research/reports/P4.md), [P4's check](../research/
 
 ### Local terrain history
 
-[Terrain](../src/terrain/edits.rs) indexes excavations in 64 m Cartesian cells in the rotating primary frame. Each cut lowers the existing rock surface by a smooth offset with a level inner half. Cuts below sea level expose water on Earth and Titan. Gas bodies reject cuts. A near physical query uses all frequency bands. Coarse views attenuate edits smaller than a grid interval. The current edit envelope is a radius of 2–64 m and depth up to a quarter of that radius.
+[Terrain](../src/terrain/edits.rs) indexes excavations in 64 m Cartesian cells in the rotating primary frame. Manual cuts lower the surface with a level inner half. Impact cuts excavate a curved bowl and raise a rim extending to 1.5 times the nominal radius. The spatial index covers the entire rim. Cuts below sea level expose water on Earth and Titan. Gas bodies reject cuts. A near physical query uses all frequency bands. Coarse views attenuate edits smaller than a grid interval. The current edit envelope is a radius of 2–64 m and depth up to a quarter of that radius.
 
-The binary terrain log starts with `TER`, a single version byte (2) and a little-endian `u32` record count, limited to 16,384. Each record stores a [body ID](../src/system.rs) byte and five little-endian `f64` values in metres for the body-fixed center on the reference sphere, radius and depth. The generator and index are reconstructed. Invalidate both histories after their shared prefix, since reverting or branching can change support even at equal record counts.
+The binary terrain log starts with `TER`, a single version byte (5) and a little-endian `u32` record count, limited to 16,384. Each record stores a [body ID](../src/system.rs) byte and five little-endian `f64` values in metres for the body-fixed center on the reference sphere, radius and depth. A final byte selects the manual profile (0) or impact profile (1). The generator and index are reconstructed. Invalidate both histories after their shared prefix, since reverting or branching can change support even at equal record counts.
 
 ## 8. Energy events and later gameplay extensions
 
