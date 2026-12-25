@@ -1925,7 +1925,7 @@ impl Mission {
                     (
                         "Shift / Ctrl",
                         if outside {
-                            "Jetpack up / down"
+                            "Jetpack camera up / down"
                         } else {
                             "Throttle up / down"
                         },
@@ -1952,12 +1952,12 @@ impl Mission {
                 ]
             } else if outside {
                 &[
-                    ("W / S", "Toward / away from ship"),
-                    ("A / D", "Move left / right"),
+                    ("W / S", "Camera forward / back"),
+                    ("A / D", "Camera left / right"),
                     ("B", "Board at the hatch"),
                     ("Ctrl", "Climb down at the hatch"),
                     ("Shift", "Climb up at ladder"),
-                    ("Shift / Ctrl", "Jetpack up / down"),
+                    ("Shift / Ctrl", "Jetpack camera up / down"),
                     ("Space", "Match hatch velocity"),
                     ("G", "Grip / release handrail"),
                     ("Drag / C", "Orbit / reset view"),
@@ -2039,7 +2039,7 @@ impl Mission {
     }
     pub(super) fn draw_instruments(&mut self, g: &mut Canvas) -> Action {
         if self.run.sim.eva().is_some() {
-            crew::outside(g, &self.run.sim, self.paused());
+            crew::outside(g, &self.run.sim, self.paused(), self.suit_axes);
             self.toolbar(g);
             return self.overlay(g);
         }

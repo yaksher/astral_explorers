@@ -2,6 +2,7 @@
 //! local tangent frame. The camera never feeds a pose back to the simulation.
 use super::*;
 use crate::draw::{self, rect};
+use flight::astronaut::Motion;
 #[path = "flight_orbit.rs"]
 mod controls;
 use controls::{FlightOrbit, MAX_PITCH, MIN_PITCH};
@@ -76,6 +77,72 @@ impl Follow {
 struct Look {
     back: Vec3,
     right: Vec3,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct SuitAxes {
+    right: Vec3,
+    forward: Vec3,
+    up: Vec3,
+    free: bool,
+}
+
+impl SuitAxes {
+    pub(crate) fn hatch_sticks(self, f: &Flight, sticks: Vec3) -> Vec3 {
+        let Some(hatch) = f.hatch() else {
+            return Vec3::ZERO;
+        };
+        let travel = self.right * sticks.x + self.forward * sticks.z;
+        if self.free {
+            let travel = travel + self.up * sticks.y;
+            Vec3::new(
+                travel.dot(hatch.right),
+                travel.dot(hatch.up),
+                travel.dot(hatch.out),
+            )
+        } else {
+            let (right, out) = hatch.surface_axes(self.up);
+            Vec3::new(travel.dot(right), sticks.y, travel.dot(out))
+        }
+    }
+
+    pub(crate) fn course(self, delta: Vec3) -> Vec3 {
+        Vec3::new(
+            delta.dot(self.right),
+            if self.free { delta.dot(self.up) } else { 0. },
+            delta.dot(self.forward),
+        )
+    }
+}
+
+impl Camera {
+    pub(crate) fn suit_axes(&self, f: &Flight) -> Option<SuitAxes> {
+        let free = f.eva()?.motion == Motion::Jetpack;
+        let up = f.up();
+        let east = f.east();
+        let south = east.cross(up);
+        let world = |v: Vec3| east * v.x + up * v.y + south * v.z;
+        if free {
+            return Some(SuitAxes {
+                right: world(self.right),
+                forward: world(self.forward),
+                up: world(self.up),
+                free,
+            });
+        }
+        // Preserve the movement heading when the camera looks straight down.
+        let right = if self.right.x.hypot(self.right.z) > 1e-6 {
+            world(Vec3::new(self.right.x, 0., self.right.z)).normalized()
+        } else {
+            world(self.forward).cross(up).normalized()
+        };
+        Some(SuitAxes {
+            right,
+            forward: up.cross(right),
+            up,
+            free,
+        })
+    }
 }
 impl Look {
     fn turn(self, axis: Vec3, angle: f64) -> Self {
@@ -441,7 +508,6 @@ impl FlightCamera {
         if let Some(eva) = f.eva()
             && let Some(hatch) = f.hatch()
         {
-            use flight::astronaut::Motion;
             let (right, back) = if matches!(eva.motion, Motion::Jetpack | Motion::Gripping) {
                 (hatch.right, hatch.out)
             } else {
@@ -451,7 +517,7 @@ impl FlightCamera {
             let free = eva.motion == Motion::Jetpack;
             let delta = hatch.sill - eva.feet;
             let yaw = if arm {
-                0.87
+                0.
             } else if free {
                 0.23
             } else {
@@ -523,10 +589,13 @@ impl FlightCamera {
         }
     }
 
-    /// Apply optical controls after automatic framing, including the
-    /// parachute. The HUD moves the pivot but the lens covers the full window.
-    pub(super) fn aim(&self, g: &mut Canvas, cam: &mut Camera, size: StackSize, area: Rect) {
-        cam.focal *= f64::from(g.h) / f64::from(area.h);
+    pub(crate) fn suit_axes(&self, area: Rect, f: &Flight, dt: f64) -> Option<SuitAxes> {
+        let mut cam = self.clone().view(area, f.display_group().size, f, dt);
+        self.pan(&mut cam);
+        cam.suit_axes(f)
+    }
+
+    fn pan(&self, cam: &mut Camera) {
         if self.orbit.pan != [0.; 2] {
             let look = Look {
                 back: cam.forward * -1.,
@@ -537,6 +606,13 @@ impl FlightCamera {
             cam.right = look.right;
             cam.up = look.back.cross(look.right);
         }
+    }
+
+    /// Apply optical controls after automatic framing, including the
+    /// parachute. The HUD moves the pivot but the lens covers the full window.
+    pub(super) fn aim(&self, g: &mut Canvas, cam: &mut Camera, size: StackSize, area: Rect) {
+        cam.focal *= f64::from(g.h) / f64::from(area.h);
+        self.pan(cam);
         let pixels = f64::from(size.height()) * cam.focal / self.distance;
         if pixels < 16. {
             let opacity = ((16. - pixels) / 9.).min(1.);
@@ -556,9 +632,105 @@ impl FlightCamera {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use astral_explorers::craft::Craft;
+    use crate::{
+        clouds::CloudQuality,
+        editor::{Departure, Editor},
+        mission::Mission,
+        platform::{self, Frame, test_input},
+    };
+    use astral_explorers::{craft::Craft, pilot::Command};
 
     const AREA: Rect = rect(0., 77., 1340., 520.);
+
+    fn suit_mission(departure: Departure) -> Mission {
+        let mut editor = Editor::default();
+        editor.craft = Craft::decode("KSP7 0 AaBaDa").unwrap();
+        Mission::depart(&editor, departure, false).unwrap()
+    }
+
+    fn draw_suit(mission: &mut Mission, frame: &mut Frame, key: usize) {
+        let mut input = test_input();
+        input.keys[key] = 1;
+        let mut g = Canvas::new(frame, &input);
+        mission.draw(&mut g, 0., &mut None, &mut CloudQuality::default());
+        g.f.active_labels = g.text_count;
+    }
+
+    #[test]
+    fn astronaut_camera_reverses_arm_controls_and_keeps_ladder_vertical() {
+        let mut mission = suit_mission(Departure::Boarding);
+        let mut frame = Frame::default();
+        mission.camera.orbit.yaw = std::f64::consts::PI;
+        draw_suit(&mut mission, &mut frame, b'S' as usize);
+        assert!(
+            frame.texts[..frame.active_labels]
+                .iter()
+                .any(|t| t.text == "S   Walk to the hatch")
+        );
+        mission.advance(3.2);
+        assert!(mission.run.sim.can_board());
+
+        draw_suit(&mut mission, &mut frame, platform::CONTROL);
+        mission.advance(16.);
+        assert_eq!(mission.run.sim.eva().unwrap().motion, Motion::Walking);
+        draw_suit(&mut mission, &mut frame, platform::SHIFT);
+        mission.advance(0.2);
+        assert_eq!(mission.run.sim.eva().unwrap().motion, Motion::Climbing);
+        draw_suit(&mut mission, &mut frame, platform::CONTROL);
+        mission.advance(0.5);
+        assert_eq!(mission.run.sim.eva().unwrap().motion, Motion::Walking);
+
+        mission.camera.orbit.elevation = MAX_PITCH;
+        let start = mission.run.sim.eva().unwrap().feet;
+        let (right, out) = mission
+            .run
+            .sim
+            .hatch()
+            .unwrap()
+            .surface_axes(mission.run.sim.up());
+        mission.camera.orbit.yaw = std::f64::consts::PI - 0.41;
+        draw_suit(&mut mission, &mut frame, b'W' as usize);
+        mission.advance(0.5);
+        let halfway = mission.run.sim.eva().unwrap().feet;
+        assert!((halfway - start).dot(out) > 0.9);
+        assert!((halfway - start).dot(right).abs() < 1e-6);
+
+        mission.camera.orbit.yaw = std::f64::consts::FRAC_PI_2 - 0.41;
+        draw_suit(&mut mission, &mut frame, b'W' as usize);
+        mission.advance(0.5);
+        let finish = mission.run.sim.eva().unwrap().feet;
+        assert!((finish - halfway).dot(right) < -0.9);
+        assert!((finish - halfway).dot(out).abs() < 1e-6);
+    }
+
+    #[test]
+    fn astronaut_camera_jetpack_follows_the_panned_lens() {
+        let mut mission = suit_mission(Departure::Orbit(Body::Earth));
+        let mut frame = Frame::default();
+        mission.run.command(Command::Eva);
+        mission.camera.orbit.yaw = -1.4;
+        mission.camera.orbit.elevation = 0.59;
+        mission.camera.orbit.pan = [0.25, -0.14];
+        let mut draw = |mission: &mut Mission, key, axis: fn(Camera) -> Vec3| {
+            let f = &mission.run.sim;
+            let mut camera = mission.camera.clone();
+            let mut view = camera.view(AREA, f.display_group().size, f, 1. / 60.);
+            camera.pan(&mut view);
+            let v = axis(view);
+            let up = f.up();
+            let east = f.east();
+            let expected = (east * v.x + up * v.y + east.cross(up) * v.z) * 2.;
+            draw_suit(mission, &mut frame, key);
+            let thrust = mission.run.sim.eva().unwrap().thrust;
+            assert!((expected - thrust).len() < 1e-9);
+        };
+        draw(&mut mission, b'W' as usize, |v| v.forward);
+        draw(&mut mission, b'D' as usize, |v| v.right);
+        draw(&mut mission, platform::SHIFT, |v| v.up);
+        mission.release_controls();
+        mission.advance(1. / 60.);
+        assert_eq!(mission.run.sim.eva().unwrap().thrust, Vec3::ZERO);
+    }
 
     fn parking() -> Flight {
         park(&Craft::default())

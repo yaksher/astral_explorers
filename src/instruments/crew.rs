@@ -1,5 +1,6 @@
 //! The helmet camera and the 3D rig read the same expression and gaze.
 use super::*;
+use crate::spatial::SuitAxes;
 use flight::{
     Flight,
     astronaut::{BOARD_SPEED, Expression, Face, Motion, PILOT, REACH},
@@ -174,7 +175,7 @@ pub(super) fn pilot(g: &mut Canvas, mission: &mut Mission, top: f32) {
     }
 }
 
-pub(super) fn outside(g: &mut Canvas, f: &Flight, paused: bool) {
+pub(super) fn outside(g: &mut Canvas, f: &Flight, paused: bool, axes: Option<SuitAxes>) {
     let eva = f.eva().unwrap();
     let Some(hatch) = f.hatch() else {
         g.center(
@@ -221,22 +222,18 @@ pub(super) fn outside(g: &mut Canvas, f: &Flight, paused: bool) {
     g.rounded(r.inset(2.), 8., 0x222f3bff);
     g.rounded(rect(r.x + 9., r.y + 9., r.w - 18., 40.), 5., NIGHT);
     let delta = hatch.sill - eva.feet;
-    let free = eva.motion == Motion::Jetpack;
-    let (side, out) = if free {
-        (hatch.right, hatch.out)
-    } else {
-        hatch.surface_axes(f.up())
-    };
-    let course = [
-        (delta.dot(side), "D", "A"),
-        (delta.dot(out), "S", "W"),
-        (if free { delta.dot(hatch.up) } else { 0. }, "Shift", "Ctrl"),
-    ];
-    let (axis, positive, negative) = course
+    let steer = axes.map_or("", |axes| {
+        let course = axes.course(delta);
+        let (axis, positive, negative) = [
+            (course.y, "Shift", "Ctrl"),
+            (course.x, "D", "A"),
+            (course.z, "W", "S"),
+        ]
         .into_iter()
         .max_by(|a, b| a.0.abs().total_cmp(&b.0.abs()))
         .unwrap();
-    let steer = if axis > 0. { positive } else { negative };
+        if axis >= 0. { positive } else { negative }
+    });
     let ready = f.can_board();
     let (key, action) = if paused {
         ("P", "Resume")
@@ -244,7 +241,7 @@ pub(super) fn outside(g: &mut Canvas, f: &Flight, paused: bool) {
         ("B", "Board capsule")
     } else {
         match eva.motion {
-            Motion::AccessArm => ("W", "Walk to the hatch"),
+            Motion::AccessArm => (steer, "Walk to the hatch"),
             Motion::Walking if delta.cross(f.up()).len() <= REACH => {
                 ("Shift", "Climb to the hatch")
             }

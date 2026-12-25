@@ -4,7 +4,7 @@ use super::{Error, Reader, Result, bytes};
 use crate::{
     control::program::{Program, SOURCE_LIMIT},
     flight::{Hold, Vec3},
-    pilot::{Command, MapAction, Sticks, WarpMode},
+    pilot::{Command, MapAction, Sticks, WarpMode, valid_suit_sticks},
     terrain::Terrain,
 };
 
@@ -31,6 +31,7 @@ fn axes(s: Sticks) -> [i8; 7] {
 fn valid(cmd: &Command) -> bool {
     match cmd {
         Command::Sticks(s) => axes(*s).iter().all(|v| (-1..=1).contains(v)),
+        Command::SuitSticks(v) => valid_suit_sticks(*v),
         Command::Select(mode, index) => *index < mode.rates().len(),
         Command::ReducePhysics(index) => *index < WarpMode::Physics.rates().len() - 1,
         Command::Map(MapAction::Warp(time)) => time.is_finite() && *time >= 0.,
@@ -89,6 +90,12 @@ pub(super) fn encode(out: &mut Vec<u8>, cmd: &Command) -> Result<()> {
             out.push(20);
             out.extend(axes(s).map(|x| x as u8));
         }
+        SuitSticks(v) => {
+            out.push(34);
+            for value in [v.x, v.y, v.z] {
+                out.extend(value.to_le_bytes());
+            }
+        }
         Terrain(ref terrain) => {
             out.push(21);
             bytes(out, &terrain.encode());
@@ -110,6 +117,7 @@ pub(super) fn decode(r: &mut Reader<'_>) -> Result<Command> {
         25 => Command::BrakeSuit,
         26 => Command::Grip,
         33 => Command::ReducePhysics(r.byte()? as usize),
+        34 => Command::SuitSticks(Vec3::new(r.number()?, r.number()?, r.number()?)),
         1 => Command::CancelWarp,
         2 => Command::ResumeNode,
         3 => Command::Pause,

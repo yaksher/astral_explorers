@@ -103,6 +103,8 @@ pub struct Mission {
     confirm_reset: bool,
     loader: pilot_file::Loader,
     sticks: Sticks,
+    suit_sticks: Vec3,
+    suit_axes: Option<spatial::SuitAxes>,
     shift: Shift,
     // Fixed at launch. Losing a jet while holding I must never turn
     // a translation command into main throttle.
@@ -194,6 +196,8 @@ impl Mission {
             confirm_reset: false,
             loader: Default::default(),
             sticks: Sticks::default(),
+            suit_sticks: Vec3::ZERO,
+            suit_axes: None,
             shift: Shift::default(),
             view: View::Pilot,
             menu: false,
@@ -270,6 +274,10 @@ impl Mission {
 
     pub fn release_controls(&mut self) {
         self.shift = Shift::default();
+        if self.suit_sticks != Vec3::ZERO {
+            self.suit_sticks = Vec3::ZERO;
+            self.command(Command::SuitSticks(Vec3::ZERO));
+        }
         if self.sticks != Sticks::default() {
             self.sticks = Sticks::default();
             self.command(Command::Sticks(self.sticks));
@@ -289,6 +297,7 @@ impl Mission {
             self.tools.close();
         }
         self.sticks = Default::default();
+        self.suit_sticks = Vec3::ZERO;
         self.command(Command::Suspend(open));
         self.camera.cancel_drag();
         self.chart.camera.cancel_drag();
@@ -416,7 +425,7 @@ impl Mission {
     fn throttle_keys(&mut self, g: &Canvas) -> (bool, bool) {
         let up = g.i.keys[platform::SHIFT] != 0;
         let down = g.i.keys[platform::CONTROL] != 0;
-        if self.paused() || self.run.sim.eva().is_some() {
+        if self.paused() {
             self.shift = if up { Shift::Throttle } else { Shift::Released };
             return (up, down);
         }
@@ -535,6 +544,9 @@ impl Mission {
         if g.hit(b'5') {
             self.next_ship();
         }
+        if self.run.sim.eva().is_some() {
+            return;
+        }
         let (throttle_up, throttle_down) = self.throttle_keys(g);
         let axis = |positive: bool, negative: bool| i8::from(positive) - i8::from(negative);
         let input = Sticks {
@@ -559,7 +571,7 @@ impl Mission {
             self.sticks = input;
             self.command(Command::Sticks(input));
         }
-        if self.paused() || self.run.sim.status == Status::Crashed || self.run.sim.eva().is_some() {
+        if self.paused() || self.run.sim.status == Status::Crashed {
             return;
         }
         if self.network.is_none()
@@ -591,6 +603,56 @@ impl Mission {
             self.space()
         }
     }
+
+    fn suit_area(g: &Canvas) -> Rect {
+        rect(0., 45., g.w, g.h - 175.)
+    }
+
+    fn suit_controls(&mut self, g: &Canvas) -> bool {
+        self.suit_axes = None;
+        if self.run.sim.eva().is_none() || self.menu {
+            self.suit_sticks = Vec3::ZERO;
+            return false;
+        }
+        self.sticks = Default::default();
+        self.shift = Shift::default();
+        let pilot_view = self.view == View::Pilot;
+        if pilot_view {
+            let cycle = g.hit(b'V') || g.clicked(instruments::camera_key(g.w));
+            self.camera.update(g, cycle, self.flight_control_pressed(g));
+        }
+        let axis = |positive: bool, negative: bool| f64::from(positive) - f64::from(negative);
+        let raw = if self.paused() {
+            Vec3::ZERO
+        } else {
+            Vec3::new(
+                axis(g.held(b'D'), g.held(b'A')),
+                axis(
+                    g.i.keys[platform::SHIFT] != 0,
+                    g.i.keys[platform::CONTROL] != 0,
+                ),
+                axis(g.held(b'W'), g.held(b'S')),
+            )
+        };
+        let f = &self.run.sim;
+        if raw != Vec3::ZERO || !pilot_view {
+            let dt = if pilot_view {
+                f64::from(g.i.dt.clamp(0., 0.1))
+            } else {
+                0.
+            };
+            self.suit_axes = self.camera.suit_axes(Self::suit_area(g), f, dt);
+        }
+        let sticks = self
+            .suit_axes
+            .map_or(Vec3::ZERO, |axes| axes.hatch_sticks(f, raw));
+        if !self.replaying && (self.suit_sticks - sticks).len() > 1e-10 {
+            self.suit_sticks = sticks;
+            self.command(Command::SuitSticks(sticks));
+        }
+        pilot_view
+    }
+
     pub fn draw(
         &mut self,
         g: &mut Canvas,
@@ -611,6 +673,7 @@ impl Mission {
         if self.network.is_none() {
             self.pilot_files(g.i);
         }
+        let moved_suit_camera = self.suit_controls(g);
         // A click can cancel or edit the target. Let the controls handle it
         // before a high-warp frame could advance past the requested stop.
         if self.worker.is_none()
@@ -639,7 +702,7 @@ impl Mission {
                 g.scene(1, viewport, time);
                 self.chart.dismiss_node_controls();
                 let area = if self.run.sim.eva().is_some() {
-                    rect(0., 45., g.w, g.h - 175.)
+                    Self::suit_area(g)
                 } else {
                     rect(0., 77., g.w, g.h - 330.)
                 };
@@ -656,7 +719,9 @@ impl Mission {
                 if captured {
                     (g.mx, g.my) = (-1., -1.);
                 }
-                self.camera.update(g, cycle, self.flight_control_pressed(g));
+                if !moved_suit_camera {
+                    self.camera.update(g, cycle, self.flight_control_pressed(g));
+                }
                 let sim = &self.run.sim;
                 let mut prepare = || spatial::pilot_scene(g, area, &mut self.camera, group, sim);
                 let (projection, observer) = if sim.status == Status::Flying && !sim.grounded() {
@@ -664,6 +729,7 @@ impl Mission {
                 } else {
                     prepare()
                 };
+                self.suit_axes = observer.suit_axes(sim);
                 self.effects.listen(&observer, sim);
                 self.effects.draw(g, &observer, sim);
                 if sim.eva().is_none() {

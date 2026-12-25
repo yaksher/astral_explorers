@@ -454,8 +454,9 @@ fn all_commands_have_bounded_unambiguous_records() {
         BrakeSuit,
         Grip,
         ReducePhysics(2),
+        SuitSticks(Vec3::new(0.6, -0.2, 0.8)),
     ];
-    for (tag, cmd) in (0..=26).chain([33]).zip(&commands) {
+    for (tag, cmd) in (0..=26).chain([33, 34]).zip(&commands) {
         let mut raw = Vec::new();
         command::encode(&mut raw, cmd).unwrap();
         assert_eq!(raw[0], tag);
@@ -472,6 +473,9 @@ fn all_commands_have_bounded_unambiguous_records() {
     assert!(command::decode(&mut Reader(&[33, 4])).is_err());
     assert!(write_input(&mut Vec::new(), &ReducePhysics(1)).is_err());
     assert!(read_input(&[33, 1]).is_err());
+    assert!(command::encode(&mut Vec::new(), &SuitSticks(Vec3::new(f64::NAN, 0., 0.))).is_err());
+    assert!(command::encode(&mut Vec::new(), &SuitSticks(Vec3::Y * 2.)).is_err());
+    assert!(write_input(&mut Vec::new(), &SuitSticks(Vec3::ZERO)).is_err());
 }
 
 #[test]
@@ -633,6 +637,29 @@ fn move_pilot(s: &mut Session, pitch: i8, yaw: i8, throttle: i8, ticks: usize) {
         s.tick();
     }
     s.command(Command::Sticks(Sticks::default()));
+}
+
+#[test]
+fn astronaut_resolved_camera_input_replays_and_releases_on_suspend() {
+    let mut s = Session::recorded(target(), Start::Orbit(Body::Earth)).unwrap();
+    s.command(Command::Eva);
+    s.command(Command::SuitSticks(Vec3::new(0.6, 0., 0.8)));
+    let hatch = s.run().sim.hatch().unwrap();
+    s.tick();
+    let thrust = (hatch.right * 0.6 + hatch.out * 0.8) * 2.;
+    assert!((s.run().sim.eva().unwrap().thrust - thrust).len() < 1e-12);
+    let mut s = restore(&s);
+    s.tick();
+    assert!((s.run().sim.eva().unwrap().thrust - thrust).len() < 1e-10);
+    s.command(Command::Suspend(true));
+    s.command(Command::SuitSticks(Vec3::X));
+    let mut snapshot = Session::from_snapshot(&s.snapshot().unwrap()).unwrap();
+    for run in [&mut s, &mut snapshot] {
+        run.command(Command::Suspend(false));
+        run.tick();
+        assert_eq!(run.run().sim.eva().unwrap().thrust, Vec3::ZERO);
+    }
+    assert_eq!(s.run().sim.eva(), snapshot.run().sim.eva());
 }
 
 #[test]

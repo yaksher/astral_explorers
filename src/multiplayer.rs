@@ -560,6 +560,7 @@ impl Session {
                 | Command::Eva
                 | Command::BrakeSuit
                 | Command::Grip
+                | Command::SuitSticks(_)
                 | Command::Suspend(_)
                 | Command::Terrain(_) => return false,
                 Command::Stage if topology && ship_on_pad => {

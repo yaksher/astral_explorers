@@ -23,7 +23,7 @@ mod editor_pick;
 mod flight_camera;
 #[path = "flight_pick.rs"]
 mod flight_pick;
-pub(crate) use flight_camera::{FlightCamera, Follow};
+pub(crate) use flight_camera::{FlightCamera, Follow, SuitAxes};
 #[path = "spaceport.rs"]
 mod spaceport;
 pub(crate) use spaceport::SpaceportCamera;

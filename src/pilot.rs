@@ -100,6 +100,8 @@ pub enum Command {
         code: std::sync::Arc<control::program::Program>,
     },
     Sticks(Sticks),
+    /// Camera input resolved into the current hatch frame by the desktop.
+    SuitSticks(Vec3),
     Board,
     Eva,
     BrakeSuit,
@@ -126,6 +128,10 @@ pub enum Command {
     ManeuverTarget(Option<Vec3>),
     Reference,
     Throttle(f64),
+}
+
+pub(crate) fn valid_suit_sticks(input: Vec3) -> bool {
+    input.dot(input) <= 3. + 1e-12
 }
 
 /// The renderer can skip publications, so carry a bounded history of
@@ -174,6 +180,9 @@ pub struct Run {
     pub paused: bool,
     pub suspended: bool,
     sticks: Sticks,
+    // Input is released before taking a suspended checkpoint.
+    #[serde(skip)]
+    suit_sticks: Option<Vec3>,
     #[serde(skip)]
     pub timing: Timing,
 }
@@ -194,6 +203,7 @@ impl Clone for Run {
         self.paused = other.paused;
         self.suspended = other.suspended;
         self.sticks = other.sticks;
+        self.suit_sticks = other.suit_sticks;
         self.timing = other.timing;
     }
 }
@@ -208,6 +218,7 @@ impl Run {
             paused: false,
             suspended: false,
             sticks: Sticks::default(),
+            suit_sticks: None,
             timing: Timing::default(),
         }
     }
@@ -219,6 +230,7 @@ impl Run {
         self.stop = None;
         self.paused = false;
         self.sticks = Sticks::default();
+        self.suit_sticks = None;
     }
 
     pub fn warp(&self) -> Warp {
@@ -400,10 +412,17 @@ impl Run {
                 Board if !self.paused() && self.sim.can_board() => {
                     self.sim.board();
                     self.sticks = Default::default();
+                    self.suit_sticks = None;
                     return;
                 }
                 BrakeSuit if !self.paused() => return self.sim.brake_suit(),
                 Grip if !self.paused() => return self.sim.grip(),
+                SuitSticks(input) => {
+                    if !self.suspended && valid_suit_sticks(input) {
+                        self.suit_sticks = Some(input);
+                    }
+                    return;
+                }
                 Sticks(_) | Suspend(_) | Pause | Terrain(_) => {}
                 _ => return,
             }
@@ -429,6 +448,7 @@ impl Run {
                 self.suspended = on;
                 if on {
                     self.sticks = Default::default();
+                    self.suit_sticks = None;
                     self.sim.steer(0., 0., 0.);
                     self.sim.translate(Vec3::ZERO);
                 }
@@ -473,6 +493,7 @@ impl Run {
             }
             Sticks(input) => {
                 self.sticks = input;
+                self.suit_sticks = None;
                 if input != Default::default() && !self.paused() && !self.sim.blacked_out() {
                     self.cancel_node(WarpStop::Pilot);
                 }
@@ -481,11 +502,13 @@ impl Run {
                     self.sim.translate(Vec3::ZERO);
                 }
             }
+            SuitSticks(_) => {}
             Eva => {
                 if !self.paused() && self.sim.eva_available() {
                     self.computer.cancel(&mut self.sim);
                     self.end_warp(WarpStop::Pilot);
                     self.sticks = Default::default();
+                    self.suit_sticks = None;
                     self.sim.disembark(false);
                 }
             }
@@ -605,8 +628,10 @@ impl Run {
         }
         if self.sim.eva().is_some() {
             let s = self.sticks;
-            self.sim
-                .step_suit(Vec3::new(s.yaw.into(), s.throttle.into(), s.pitch.into()));
+            self.sim.step_suit(
+                self.suit_sticks
+                    .unwrap_or_else(|| Vec3::new(s.yaw.into(), s.throttle.into(), s.pitch.into())),
+            );
             return false;
         }
         if self.computer.active() && self.sticks != Sticks::default() {

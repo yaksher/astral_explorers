@@ -48,8 +48,8 @@ limit error and leaves the pilot in control.
 Each edge starts with a u32 completed tick count and a u8 command tag.
 Counts never decrease and must be at most the file's tick count.
 The payload immediately follows the tag. Flags are u8 values 0 or 1.
-Vectors are three f64 values in X, Y, Z order. Directions and velocity
-changes use the same inertial axes as the simulation.
+Vectors are three f64 values in X, Y, Z order. Maneuver directions and
+velocity changes use the same inertial axes as the simulation.
 
 | Tag | Meaning | Payload |
 |---:|---|---|
@@ -72,6 +72,7 @@ changes use the same inertial axes as the simulation.
 | 29–31 | Select craft, delete craft, delete debris | u32 index in the corresponding list |
 | 32 | Cull debris | u32 count to keep, oldest-first flag |
 | 33 | Reduce manual physics warp due to load | u8 index from 0 to 3 on the physics ladder |
+| 34 | Camera-relative suit input | Vector of resolved hatch-local axes with squared length at most 3, plus rounding tolerance |
 
 With every ship clamped, an explicit time selection (tag 6) advances the
 world at the selected rate, including 1×. Cancel warp (tag 1) restores
@@ -89,9 +90,11 @@ Each new design checks its own catalogue and model before replay.
 Start 6 places a pilot on the access arm when the design has an eligible
 command pod. The walk uses control ticks while mission time stays at zero.
 During EVA, tag 20 maps yaw to right, pitch to outward and throttle to up.
-The same inputs move a supported suit on the ground or ladder. A free
-suit joins the shared spacecraft simulation and leaves it on grip or
-boarding. Replaying those edges reconstructs both bodies.
+Tag 34 replaces that input with resolved hatch-local right, up and outward
+axes. The desktop resolves them from the camera when it dispatches the
+command. The same inputs move a supported suit on the ground or ladder.
+A free suit joins the shared spacecraft simulation and leaves it on grip
+or boarding. Replaying those edges reconstructs both bodies.
 
 Hold selectors 0 through 11 are inertial, stability, maneuver,
 target, anti-target, prograde, retrograde, normal, anti-normal,

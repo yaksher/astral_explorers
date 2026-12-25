@@ -536,6 +536,7 @@ pub(crate) fn write_input(out: &mut Vec<u8>, cmd: &Command) -> Result<()> {
             | Command::Program { .. }
             | Command::Suspend(_)
             | Command::ReducePhysics(_)
+            | Command::SuitSticks(_)
     ) {
         return Err(Error::Command);
     }
