@@ -248,10 +248,12 @@ model = "catalogue/48-dash8-gear/model.aem"
 
 [[parts]]
 code = 730
+assembly = true
 model = "catalogue/later-sojourner-wheel/model.aem"
 
 [[parts]]
 code = 731
+assembly = true
 model = "catalogue/later-perseverance-wheel/model.aem"
 
 [[parts]]

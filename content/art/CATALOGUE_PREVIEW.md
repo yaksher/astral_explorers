@@ -144,7 +144,8 @@ animation or pitch control.
 
 A visual row with code, model and assembly = true can provide the fitted
 exterior of an axial module, separation collar, tank, tapered adapter or
-solar array. The renderer fits the selected skin to the installed
+solar array. Driven wheel artwork fits the installed tread diameter and
+axial width, with a separate fork between the hub and carrier. The renderer fits the selected skin to the installed
 dimensions. Tapered tanks and adapters follow their fitted faces, including
 reversed tapers. The tank art uses the same position and normal transform
 as the fallback shell. Crewed Mercury, Columbia and Eagle

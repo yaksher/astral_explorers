@@ -188,7 +188,7 @@ fn assembly_art_eligible(instance: Instance) -> bool {
     let part = instance.part;
     match part.spec().profile {
         Profile::Module { radial: false } => !part.docking_port(),
-        Profile::Module { radial: true } => part.spec().solar > 0.,
+        Profile::Module { radial: true } => part.spec().solar > 0. || part.spec().hub_nm > 0.,
         Profile::Tank { .. }
         | Profile::Separator
         | Profile::Nose { .. }
@@ -249,6 +249,7 @@ impl<'a> HullArt<'a> {
     fn append(self, mesh: &mut Mesh, original: &[u32], added: &mut [usize; 2]) {
         let mut start = 0;
         let mut pending = None;
+        let mut mounts = Vec::new();
         while start < original.len() {
             let slot = mesh.vertices[original[start] as usize].slot;
             let mut end = start + 3;
@@ -267,6 +268,9 @@ impl<'a> HullArt<'a> {
                         skin.join_motor(mate, upper);
                     }
                 }
+                if instance.part.spec().hub_nm > 0. {
+                    mounts.push((slot, instance));
+                }
                 Some(skin)
             });
             if let Some(previous) = std::mem::replace(&mut pending, candidate) {
@@ -279,6 +283,9 @@ impl<'a> HullArt<'a> {
         }
         if let Some(last) = pending {
             last.append(None, &mut mesh.vertices, &mut mesh.indices);
+        }
+        for (slot, instance) in mounts {
+            vehicle::append_rover_mount(mesh, slot, instance);
         }
     }
 }
@@ -1675,6 +1682,45 @@ mod tests {
                     })
                     .fold(0_f32, f32::max);
                 assert!(radius > 0. && radius < parts[1].width() * 0.47);
+            }
+        }
+    }
+
+    #[test]
+    fn driven_treads_touch_the_same_plane_as_the_physical_hubs() {
+        for design in [
+            include_str!("../examples/survey-rover.craft"),
+            "KSP8 0 ~026Ca~02EFa~026Ca 1,150,31,m2,0,0,~02DBa 1,150,-31,m2,0,0,~02DBa",
+        ] {
+            let report = Craft::decode(design).unwrap().check();
+            let instances = report.instances();
+            let mut shell = Mesh::default();
+            vehicle::build(&mut shell, instances, false, &[], &[], None);
+            let mut model = Model::default();
+            model.update(instances, [], Configuration::default(), (&[], &[]), &[], []);
+            assert_eq!(model.hardware_triangles(), shell.indices);
+            for (i, &v) in instances.iter().enumerate() {
+                let spec = v.part.spec();
+                if spec.hub_nm == 0. {
+                    continue;
+                }
+                let t = v.transform();
+                let out = t.direction([0., 0., 1.]);
+                for (m, first) in [(&shell, 0), (&model.mesh, shell.vertices.len())] {
+                    let mut tip = f32::NEG_INFINITY;
+                    for &index in &m.indices {
+                        let q = &m.vertices[index as usize];
+                        if q.slot != i as u32 {
+                            continue;
+                        }
+                        assert!(index as usize >= first);
+                        let z = (0..3)
+                            .map(|k| out[k] * (q.pos[k] - t.center()[k]))
+                            .sum::<f32>();
+                        tip = tip.max(z);
+                    }
+                    assert!((tip - spec.mount_depth * 0.5).abs() < 1e-5, "{tip} {i}");
+                }
             }
         }
     }

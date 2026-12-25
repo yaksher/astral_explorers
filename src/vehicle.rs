@@ -2230,6 +2230,69 @@ pub(crate) fn append_drive_heads(out: &mut Mesh, instances: &[Instance]) {
     }
 }
 
+// Five eight-sided tubes and one mounting block. Charge both draw budgets
+// at the same time as the wheel or fall back to the complete old solid.
+pub(super) const ROVER_MOUNT_COST: [usize; 2] = [5 * 18 + 24, 5 * 48 + 36];
+
+/// The catalogue mesh is the wheel alone. A short fork seats the axle
+/// beside the tread. The inboard tang extends into the round host's
+/// mounting envelope to meet the flatter underside of small probe buses.
+pub(crate) fn append_rover_mount(out: &mut Mesh, slot: u32, instance: Instance) {
+    let spec = instance.part.spec();
+    let w = spec.width * 0.5;
+    let r = spec.height * 0.5;
+    let hub = spec.mount_depth * 0.5 - r;
+    let side = if instance.angle.sin() >= 0. { 1. } else { -1. };
+    let root = -spec.mount_depth * 0.5;
+    let mount = instance.transform();
+    let start = out.vertices.len();
+    let first = out.indices.len();
+    let mut b = Builder {
+        out,
+        origin: [0.; 3],
+        part: u32::from(instance.floating) << 28,
+        sides: 12,
+    };
+    let fork = w * 1.18 * side;
+    b.tube(
+        [0., -r, root - 0.081],
+        [0., -r, root + r * 0.58],
+        w * 0.43,
+        IRON,
+    );
+    b.block(
+        0.,
+        r,
+        root + 0.05 * r,
+        [1.34 * w, 1.30 * w, 0.27 * r],
+        STEEL,
+    );
+    b.tube(
+        [0., -r, root + r * 0.35],
+        [fork, -r, root + r * 0.85],
+        w * 0.34,
+        STEEL,
+    );
+    b.tube(
+        [fork, -r, root + r * 0.77],
+        [fork, -r, hub],
+        w * 0.29,
+        STEEL,
+    );
+    b.tube([0., -r, hub], [fork * 1.08, -r, hub], r * 0.24, IRON);
+    b.tube([fork, -r, hub], [fork * 1.10, -r, hub], r * 0.155, GOLD);
+    debug_assert_eq!(
+        [b.out.vertices.len() - start, b.out.indices.len() - first],
+        ROVER_MOUNT_COST
+    );
+    for v in &mut b.out.vertices[start..] {
+        v.pos = mount.point(v.pos);
+        v.normal = mount.direction(v.normal);
+        v.slot = slot;
+        v.logical = instance.index as u32;
+    }
+}
+
 pub fn exhaust(out: &mut Mesh, instances: &[Instance], outputs: &[Plume], folds: &[PartCrush]) {
     debug_assert_eq!(instances.len(), outputs.len());
     out.vertices.clear();

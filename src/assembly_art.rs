@@ -192,9 +192,14 @@ impl Assets {
         added: &mut [usize; 2],
     ) -> Option<Exterior<'_>> {
         let art = self.assembly_models.get(path)?;
+        let extra = if instance.part.spec().hub_nm > 0. {
+            super::super::ROVER_MOUNT_COST
+        } else {
+            [0; 2]
+        };
         let next = [
-            added[0] + art.model.vertices.len(),
-            added[1] + art.model.indices.len(),
+            added[0] + art.model.vertices.len() + extra[0],
+            added[1] + art.model.indices.len() + extra[1],
         ];
         if instance.part.adapter() && !art.seams.as_ref().is_some_and(|s| s.can_adapt)
             || next[0] > MAX_ASSEMBLY_ART_VERTICES
@@ -312,8 +317,16 @@ impl Exterior<'_> {
         // their long side along the radial +Z and the cell face along +X.
         // A cyclic permutation preserves triangle winding.
         let hardware = instance.hardware();
-        let (axes, origin, scale) = if matches!(hardware.profile, Profile::Module { radial: true })
-        {
+        let (axes, origin, scale) = if hardware.hub_nm > 0. {
+            // Wheel art rotates about +X. Seat its axle exactly one
+            // tread radius inward from the suspension's contact plane.
+            let dims = [hardware.width, hardware.height, hardware.height];
+            let scale = std::array::from_fn(|i| dims[i] / art.size[i]);
+            let mut origin = art.center;
+            origin[1] += 0.5 * art.size[1];
+            origin[2] -= 0.5 * (hardware.mount_depth - hardware.height) / scale[2];
+            ([0, 1, 2], origin, scale)
+        } else if matches!(hardware.profile, Profile::Module { radial: true }) {
             let [x, y, z] = art.center;
             (
                 [1, 2, 0],
