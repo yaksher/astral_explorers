@@ -13,3 +13,11 @@ Regenerate / check with `python3 -B content/art/catalogue/generate_airframes.py 
 | `40-dove-cabin` | Classic exterior cabin window motif | 246 | 320 | [batch 1](airframes-batch-1.png) |
 | `40-dove-lf` | Classic blank decorative body skin | 246 | 320 | [batch 1](airframes-batch-1.png) |
 | `40-atr-cockpit` | Broader modern civil nose, fractional graphic glazing | 369 | 560 | [batch 1](airframes-batch-1.png) |
+| `40-atr-cabin` | Modern windowed body skin, circular visual-end metadata | 246 | 320 | [batch 2](airframes-batch-2.png) |
+| `40-atr-lf` | Modern blank body skin, circular visual-end metadata | 246 | 320 | [batch 2](airframes-batch-2.png) |
+| `43-skyhawk-wing` | Straight decorative beveled plate | 26 | 32 | [batch 2](airframes-batch-2.png) |
+| `44-737-wing` | Swept-style decorative plate | 32 | 40 | [batch 2](airframes-batch-2.png) |
+| `45-cub-rudder` | Upright decorative tail plate | 38 | 48 | [batch 2](airframes-batch-2.png) |
+| `46-archer-stabilator` | Wide low decorative tail plate | 26 | 32 | [batch 2](airframes-batch-2.png) |
+
+ATR circular skin metadata passed the shared transient art seam tool for disabled, lower, upper and both-end flags. Noncircular and plate art deliberately has no seam metadata. No duplicate alternate models are saved.
