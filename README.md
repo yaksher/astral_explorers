@@ -477,7 +477,9 @@ The **Debug frame stats** panel appears beside the warp clock in flight and on t
 
 The fixed amber sight on the **navball** shows the nose. The green velocity symbol is a circle with a dot for prograde or a cross for retrograde. Blue is sky, brown is ground and the red meridian points north. Click the speed display to cycle through automatic, orbital, surface and available target references. A green light marks automatic selection.
 
-In **Auto**, the display switches to **Orbit** above 6% of the current body's radius and back to **Surface** below 5.5%. Between those altitudes it keeps the last automatic choice. Altitude is measured from the body's reference radius, including on airless moons. On Earth the thresholds are about 382 km up and 350 km down. The 180 km orbit shortcut starts in **Surface**. Click the speed display once to select **Orbit**.
+In **Auto**, the navball switches to **Orbit** above about 102 km on Earth and back to **Surface** below about 98 km. Between those altitudes it keeps the last automatic choice. The 180 km Earth shortcut starts in **Orbit**.
+
+On other worlds the switch to **Orbit** happens at 80% of the modeled atmosphere's height or, on airless bodies, 1% of the radius with a 1 km minimum. The switch back to **Surface** happens at 95% of that altitude. On the Moon that works out to 17.37 km up and 16.51 km down. All heights are measured from the body's reference radius.
 
 The **SAS** switch sits above the direction buttons in both views. Hover over a symbol to see its name. Green holds prograde or retrograde, pink holds normal or anti-normal and cyan holds radial out or in. These directions follow the selected speed reference. **UP** points along the local vertical even on a steep climb. Selecting a direction takes control from the mission pilot and leaves the throttle in your hands.
 

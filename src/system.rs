@@ -331,6 +331,20 @@ impl Body {
     pub(super) const fn air(self) -> Atmosphere {
         self.data().air
     }
+    /// Automatic speed switch heights in metres (Surface on descent, Orbit
+    /// on ascent). Real Solar System's Earth.cfg overrides the defaults in
+    /// NavballSwitchAltitude.cfg to bracket the 100 km Kármán line.
+    pub(super) fn navball_altitudes(self) -> (f64, f64) {
+        if self == Earth {
+            return (self.radius() * 0.0153822006, self.radius() * 0.0160100455);
+        }
+        let high = if self.atmosphere() > 0. {
+            self.atmosphere() * 0.8
+        } else {
+            (self.radius() * 0.01).max(1000.)
+        };
+        (high * 0.95, high)
+    }
     pub(super) fn time_warp_altitudes(self) -> [f64; super::TIME_WARP_RATES.len()] {
         let mut bands = [0.; super::TIME_WARP_RATES.len()];
         bands[1..].copy_from_slice(
@@ -591,6 +605,7 @@ mod tests {
             let mut f = vessel(b);
             assert!(f.time_warp_limit().0 >= 5.);
             assert!(!f.autopilot && !f.in_atmosphere());
+            assert!(f.orbital_reference(), "{b:?} test orbit");
             let h = b.test_altitude();
             assert!((f.center_altitude() - h).abs() < 0.001);
             f.step_to(35.);

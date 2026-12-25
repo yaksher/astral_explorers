@@ -107,29 +107,34 @@ mod tests {
 
     #[test]
     fn automatic_speed_remembers_the_last_crossing_through_coast_and_restore() {
-        use crate::flight::{Hold, Vec3};
+        use crate::flight::{Hold, Reference, Vec3};
         let pod = Craft::decode("KSP7 0 Aa").unwrap();
-        let mut session = Session::new(pod, Start::Orbit(Body::Earth)).unwrap();
+        let mut session = Session::new(pod, Start::Orbit(Body::Moon)).unwrap();
         let f = &mut session.run.sim;
         f.set_sas(false);
-        // Both quarter-orbit samples are inside the switching band. Only
-        // the second has passed the 400 km apoapsis since the last low pass.
-        let peri = f.body.radius() + 330_000.;
-        let axis = f.body.radius() + 365_000.;
-        f.pos = Vec3::Y * peri;
-        f.vel = Vec3::X * (f.body.mu() * (2. / peri - 1. / axis)).sqrt();
+        // A 16–18 km lunar orbit crosses both thresholds. Both quarter-orbit
+        // samples lie in the band, on opposite sides of apoapsis.
+        let peri = f.body.radius() + 16_000.;
+        let axis = f.body.radius() + 17_000.;
+        f.pos = f.body.position(f.time) + Vec3::Y * peri;
+        f.vel = f.body.velocity(f.time) + Vec3::X * (f.body.mu() * (2. / peri - 1. / axis)).sqrt();
         let period = f.orbit().period.unwrap();
         f.step_to(period * 0.25);
-        assert!((360_000. ..370_000.).contains(&f.center_altitude()));
+        assert!((16_950. ..17_050.).contains(&f.center_altitude()));
         assert_eq!(f.reference_velocity(), f.surface_velocity());
+        // Auto still tracks the upper crossing while the pilot holds Surface.
+        f.reference = Reference::Surface;
         f.step_to(period * 0.75);
-        assert!((360_000. ..370_000.).contains(&f.center_altitude()));
-        assert_eq!(f.reference_velocity(), f.vel);
+        assert!((16_950. ..17_050.).contains(&f.center_altitude()));
+        assert_eq!(f.reference_velocity(), f.surface_velocity());
+        f.reference = Reference::Auto;
+        let orbital = f.vel - f.body.velocity(f.time);
+        assert_eq!(f.reference_velocity(), orbital);
 
         session.command(Command::Suspend(true));
         let mut saved = Session::from_snapshot(&session.snapshot().unwrap()).unwrap();
         let f = &mut saved.run.sim;
-        assert_eq!(f.hold_direction(Hold::Prograde), Some(f.vel.normalized()));
+        assert_eq!(f.hold_direction(Hold::Prograde), Some(orbital.normalized()));
         f.step_to(period * 1.25);
         assert_eq!(f.reference_velocity(), f.surface_velocity());
     }

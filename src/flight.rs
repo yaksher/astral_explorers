@@ -660,15 +660,15 @@ impl Arc {
     fn in_air(self) -> bool {
         self.body.gravity().in_air(self.local)
     }
-    /// Stock KSP navballSwitchRadiusMult and navballSwitchRadiusMultLow
-    /// measure altitude from the primary's reference radius, even in vacuum.
+    /// Retain the previous reference throughout the gap between switches.
     fn automatic_orbit(self, was_orbit: bool) -> bool {
+        let (low, high) = self.body.navball_altitudes();
         let radius = self.body.radius();
         let distance = self.local.r.len();
         if was_orbit {
-            distance >= radius + 0.055 * radius
+            distance >= radius + low
         } else {
-            distance > radius + 0.06 * radius
+            distance > radius + high
         }
     }
     // Accept an absolute endpoint. Reconstructing it from a duration can
@@ -3490,28 +3490,28 @@ mod tests {
         assert!(!f.stage());
     }
     #[test]
-    fn automatic_speed_uses_earth_and_moon_radii_at_both_boundaries() {
-        let pod = Craft::decode("KSP7 0 Aa").unwrap();
-        for (body, low, high) in [
-            (Body::Earth, 350_405.462, 382_260.504),
-            (Body::Moon, 95_557., 104_244.),
+    fn automatic_speed_matches_real_solar_system_switches() {
+        let mut arc = reference().arc();
+        for (body, down, up) in [
+            (Body::Earth, 98_000.129, 102_000.134),
+            (Body::Mars, 38_000., 40_000.),
+            (Body::Moon, 16_505.3, 17_374.),
+            (Body::Phobos, 950., 1000.),
         ] {
-            let mut f = Flight::try_new(&pod).unwrap();
-            f.orbit_test_at(body);
-            let at = |time, h| body.position(time) + Vec3::Z * (body.radius() + h);
-            f.pos = at(f.time, high);
-            assert!(!f.orbital_reference());
-            f.pos = at(f.time, high + 0.01);
-            assert!(f.orbital_reference());
-            // Auto still tracks crossings while the pilot holds Surface.
-            f.reference = Reference::Surface;
-            f.step(CONTROL_DT);
-            assert!(!f.orbital_reference());
-            f.reference = Reference::Auto;
-            f.pos = at(f.time, low);
-            assert!(f.orbital_reference());
-            f.pos = at(f.time, low - 0.01);
-            assert!(!f.orbital_reference());
+            let (low, high) = body.navball_altitudes();
+            assert!(
+                (low - down).abs() < 0.001 && (high - up).abs() < 0.001,
+                "{body:?}"
+            );
+            arc.body = body;
+            arc.local.r = Vec3::Y * (body.radius() + high);
+            assert!(!arc.automatic_orbit(false));
+            arc.local.r.y += 0.01;
+            assert!(arc.automatic_orbit(false));
+            arc.local.r = Vec3::Y * (body.radius() + low);
+            assert!(arc.automatic_orbit(true));
+            arc.local.r.y -= 0.01;
+            assert!(!arc.automatic_orbit(true));
         }
     }
 
@@ -3519,13 +3519,14 @@ mod tests {
     fn automatic_speed_respects_manual_references_and_target_loss() {
         let mut f = throttleable();
         f.orbit_test();
-        assert!(!f.in_atmosphere());
-        assert_eq!(f.reference_velocity(), f.surface_velocity());
-        f.reference = Reference::Orbit;
+        assert!((f.center_altitude() - 180_000.).abs() < 0.01);
+        assert_eq!(f.reference, Reference::Auto);
         assert_eq!(f.reference_velocity(), f.vel);
         f.reference = Reference::Surface;
-        f.pos = Vec3::Y * (EARTH_RADIUS + 400_000.);
         assert_eq!(f.reference_velocity(), f.surface_velocity());
+        f.pos = Vec3::Y * (EARTH_RADIUS + 97_000.);
+        f.reference = Reference::Orbit;
+        assert_eq!(f.reference_velocity(), f.vel);
         f.reference = Reference::Target;
         f.tracked_ship = Some(Sample {
             vel: f.vel - Vec3::Z,
@@ -3533,7 +3534,7 @@ mod tests {
         });
         assert_eq!(f.reference_velocity(), Vec3::Z);
         f.tracked_ship = None;
-        assert_eq!(f.reference_velocity(), f.vel);
+        assert_eq!(f.reference_velocity(), f.surface_velocity());
     }
 
     #[test]
