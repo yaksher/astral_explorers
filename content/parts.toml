@@ -791,6 +791,20 @@ dry = 40
 ejection_energy = 1800
 impact = 90_000
 
+[[parts]]
+name = "DockingRing"
+code = 420
+label = "NDS port"
+title = "NASA docking system"
+kind = "Androgynous docking port"
+category = "coupling"
+profile = { shape = "module" }
+width = 1.25
+height = 0.38
+dry = 210
+impact = 110_000
+heat_limit = 900
+
 # Test-only fixtures exercise additional shapes and non-ASCII save codes.
 
 # Integrated short-fin strip, servo and crush fixture.

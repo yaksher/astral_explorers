@@ -5,7 +5,12 @@ use crate::draw::handle::Perspective;
 use astral_explorers::flight::{Approach, Flight, Vec3};
 
 const VIOLET: Color = 0xe2a4ffff;
-const MODES: [Approach; 3] = [Approach::Formation, Approach::Closing, Approach::Impact];
+const MODES: [Approach; 4] = [
+    Approach::Formation,
+    Approach::Closing,
+    Approach::Impact,
+    Approach::Dock,
+];
 
 pub(super) fn button() -> Rect {
     rect(LEFT + 156., 11., 115., 40.)
@@ -55,6 +60,18 @@ enum Edit {
 impl Editor {
     pub(crate) fn set_approach(&mut self, mode: Approach) {
         self.rendezvous.mode = mode;
+        if mode == Approach::Dock {
+            // Keep custom port-equipped vehicles when selecting the trainer.
+            let equipped = |c: &Craft| c.check().instances().iter().any(|i| i.part.docking_port());
+            if !equipped(&self.rendezvous.target) {
+                self.rendezvous.target = Craft::docking_trainer();
+                self.rendezvous.target_title = Title::new("Station");
+            }
+            if !equipped(&self.craft) {
+                self.replace(Craft::docking_trainer());
+                self.title = Title::new("Vernier NDS");
+            }
+        }
     }
     pub(crate) fn rendezvous_start(&self) -> (Craft, Approach) {
         (self.rendezvous.target.clone(), self.rendezvous.mode)
@@ -118,10 +135,10 @@ impl Editor {
             }
             Edit::Jets => self.load_jets(),
             Edit::Choose(mode) => {
-                if setup.mode == mode {
+                if setup.mode == mode && mode != Approach::Dock {
                     return None;
                 }
-                setup.mode = mode;
+                self.set_approach(mode);
             }
         }
         if let Err(why) = self.open_rendezvous() {
@@ -290,13 +307,13 @@ impl Preview {
 
         let r = x + 652.;
         g.txt(r, y + 1., 16., WHITE, BOLD, "INITIAL APPROACH");
-        for (i, label) in ["1  Formation", "2  Slow  1 m/s", "3  Fast  25 m/s"]
+        for (i, label) in ["1  Orbit", "2  Slow", "3  Fast", "4  Dock"]
             .iter()
             .enumerate()
         {
             if key(
                 g,
-                rect(r + i as f32 * 131., y + 34., 125., 36.),
+                rect(r + i as f32 * 98., y + 34., 93., 36.),
                 label,
                 mode == MODES[i],
             ) || g.hit(b'1' + i as u8)
@@ -306,7 +323,8 @@ impl Preview {
         }
         let caption = match mode {
             Approach::Formation => "Same circular orbit, spaced along the track",
-            Approach::Closing => "Use RCS to brake or move sideways",
+            Approach::Closing => "1 m/s   /   Use RCS to brake or move sideways",
+            Approach::Dock => "0.3 m/s   /   Ports armed   /   H to release",
             Approach::Impact => "Head-on pass at 25 m/s",
         };
         g.txt(r, y + 79., 14., STEEL, NORMAL, caption);
@@ -499,4 +517,33 @@ fn rendezvous_names_follow_copy_swap_reset_and_fit_the_console() {
     assert!(!e.rendezvous.open());
     assert_eq!(e.craft, original);
     assert_eq!(e.title.text, long);
+}
+
+#[test]
+fn docking_practice_launches_armed_and_releases_from_the_flight_controls() {
+    use crate::{
+        Game,
+        platform::{Frame, test_input},
+    };
+    let mut game = Game::default();
+    let mut frame = Frame::default();
+    let mut press = |g: &mut Game, key: u8| {
+        let mut input = test_input();
+        input.hits[key as usize] = 1;
+        g.render(&input, &mut frame);
+    };
+    press(&mut game, b'K');
+    press(&mut game, b'4');
+    assert_eq!(game.editor.rendezvous.mode, Approach::Dock);
+    press(&mut game, 13);
+    assert!(game.mission().run.sim.dock_telemetry().unwrap().armed);
+    press(&mut game, b'H');
+    game.mission().advance(0.05);
+    assert!(!game.mission().run.sim.dock_telemetry().unwrap().armed);
+    press(&mut game, b'H');
+    game.mission().advance(30.);
+    assert!(game.mission().run.sim.docked());
+    press(&mut game, b'H');
+    game.mission().advance(1.);
+    assert!(!game.mission().run.sim.docked());
 }

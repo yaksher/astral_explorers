@@ -112,6 +112,7 @@ presets! {
     DescentTank = 411,
     LMDE = 412,
     LunarCollar = 413,
+    DockingRing = 420,
     #[cfg(test)] TestFinnedEngine = 0xFF02,
     #[cfg(test)] ReferenceTank = 0xFF03,
     #[cfg(test)] SpinTank = 0xFF01,
@@ -240,11 +241,15 @@ impl Part {
     pub fn surface(self) -> bool {
         self.radial_module() || matches!(self.spec().profile, Tank { .. } | Booster | Jet | Rail)
     }
+    pub fn docking_port(self) -> bool {
+        self == Self::DockingRing
+    }
     pub fn inline(self) -> bool {
-        matches!(
-            self.spec().profile,
-            Tank { .. } | Legs | Separator | Adapter { .. } | Module { radial: false }
-        )
+        !self.docking_port()
+            && matches!(
+                self.spec().profile,
+                Tank { .. } | Legs | Separator | Adapter { .. } | Module { radial: false }
+            )
     }
     pub fn axial(self) -> bool {
         !self.radial_module() && !matches!(self.spec().profile, Booster | Jet | Rail)

@@ -300,6 +300,7 @@ impl Flight {
     /// its group before any new hull can inherit the old slot.
     pub(super) fn remap_bodies(&mut self, map: impl Fn(usize) -> Option<usize>) {
         self.remap_supports(&map);
+        self.remap_docks(&map);
         let remap_hit = |hit: &mut Collision| {
             let [Some(a), Some(b)] = hit.bodies.map(&map) else {
                 return false;
@@ -1624,6 +1625,7 @@ impl Workspace {
     fn candidates(&mut self, world: &Flight, dt: f64) {
         self.build_tracks(world, dt);
         self.broad_phase(dt);
+        self.pairs.retain(|&[a, b]| !world.joined_pair(a, b));
     }
 
     fn build_tracks(&mut self, world: &Flight, dt: f64) {
@@ -2563,6 +2565,19 @@ impl Workspace {
     }
 
     fn resolve(&mut self, world: &mut Flight, dt: f64, sustained: bool) {
+        // Only a clean first touch between two intact port faces can
+        // override rebound. Simultaneous third-party hits keep priority.
+        if let Some(c) = self.contacts.first()
+            && self
+                .contacts
+                .iter()
+                .all(|row| row.ids == c.ids && row.slots == c.slots)
+            && world.capture_ports(c.ids, c.slots, c.hit.normal)
+        {
+            self.index.invalidate();
+            self.contacts.clear();
+            return;
+        }
         // Only involvement flags are live until the contact island
         // is known. Body indices can change across cuts. Never reuse
         // a previous pose or inverse inertia for a participating row.
@@ -3380,14 +3395,15 @@ impl Workspace {
             // Direction and relative-velocity holds sample the target
             // from the same accepted epoch as the pilot. Do not run
             // several servo updates against an old target pose.
-            let end = if world.tracking_target() {
+            let linked = world.has_docks();
+            let end = if linked || world.tracking_target() {
                 target.min(start + CONTROL_DT)
             } else {
                 target
             };
             let mut until = end.min(start + limit);
             let mut local = true;
-            if start >= local_through && limit >= CONTROL_DT {
+            if !linked && start >= local_through && limit >= CONTROL_DT {
                 match self.index.screen(world, end, &mut self.stats, &mut budget) {
                     Screen::ClearTo(t) => {
                         until = t;
@@ -3423,6 +3439,7 @@ impl Workspace {
                         return;
                     }
                 } else if allow_apart
+                    && !linked
                     && start == began
                     && until == target
                     && warp.is_none()

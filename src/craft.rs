@@ -261,6 +261,14 @@ impl Craft {
         }
     }
 
+    /// A port and six-axis translation jets for the rendezvous trainer.
+    pub fn docking_trainer() -> Self {
+        let mut craft =
+            Self::decode(include_str!("../examples/vernier.craft")).expect("vernier craft");
+        craft.insert(Part::DockingRing, 0).expect("docking ring");
+        craft
+    }
+
     pub(crate) fn suit() -> Self {
         Self {
             stack: vec![Piece::new(Part::suit())],

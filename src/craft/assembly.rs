@@ -57,7 +57,8 @@ fn joint(above: Part, below: Part) -> bool {
     // cannot itself serve as an inline attachment.
     above.axial()
         && below.axial()
-        && (!below.pod() || above.chute())
+        && !below.docking_port()
+        && (!below.pod() || above.chute() || above.docking_port())
         && (!above.motor()
             || matches!(
                 below.spec().profile,

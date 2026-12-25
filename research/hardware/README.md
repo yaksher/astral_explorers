@@ -63,7 +63,7 @@ Provisional presets to cross-check here include `SIC`, `SII`, `SIVB`, `SIITaper`
 
 ### R5
 
-Provisional presets to cross-check here include `SICCollar`, `SIICollar`, `LunarCollar`.
+Provisional presets to cross-check here include `SICCollar`, `SIICollar`, `LunarCollar`, `DockingRing`.
 
 **What keeps a small probe or crew vehicle working and connected?** Cover a probe bus and avionics, batteries, body-mounted and unfolding solar arrays, fuel cells or radioisotope power, reaction wheels, communications, trusses, docking ports, inline and radial release fittings, spring separators, wheels, a motorized hinge, a telescoping section and a robotic arm or grapple.
 

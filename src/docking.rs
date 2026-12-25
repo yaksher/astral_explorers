@@ -1,0 +1,652 @@
+//! One occupied port per vessel. Keep both vehicles' per-part state and
+//! integrate the relative constraint at accepted common simulation epochs.
+//! A trial includes the joint so a rejected contact cannot commit a capture.
+use super::{intercraft::View, rotation::Basis, *};
+use crate::inertia::Tensor;
+
+/// Pilot commands are absolute. Only an explicit release opens a locked port.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum DockState {
+    Closed,
+    Armed,
+    Release,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct DockTelemetry {
+    pub armed: bool,
+    pub connected: bool,
+    pub passenger: bool,
+    pub releasing: bool,
+    pub captures: u32,
+    pub dissipated_j: f64,
+}
+
+#[derive(Debug, Default, Clone, Copy, serde::Serialize, serde::Deserialize)]
+pub(super) struct Docking {
+    pub armed: bool,
+    release: bool,
+    joint: Option<Joint>,
+    passenger: Option<usize>,
+    captures: u32,
+    dissipated_j: f64,
+}
+
+#[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
+struct Joint {
+    peer: usize,
+    // Both dense slot and immutable member id must match after damage.
+    slots: [usize; 2],
+    hardware: [usize; 2],
+    axes: [Basis; 2],
+    spin: Vec3,
+    time: f64,
+}
+
+#[derive(Clone, Copy)]
+struct End {
+    mass: f64,
+    pos: Vec3,
+    vel: Vec3,
+    axis: Vec3,
+    arm: Vec3,
+    inertia: Tensor,
+    basis: Basis,
+    spin: Vec3,
+    hardware: usize,
+}
+
+impl End {
+    fn from_view(v: &View<'_>, slot: usize) -> Option<Self> {
+        let (hardware, at, axis) = v.hull.port(slot)?;
+        Some(Self {
+            hardware,
+            arm: at - v.props.center,
+            axis,
+            mass: v.props.mass,
+            pos: v.pos,
+            vel: v.vel,
+            basis: v.basis,
+            inertia: v.props.inertia.body,
+            spin: v.spin,
+        })
+    }
+
+    fn face(self) -> Vec3 {
+        self.basis.world(self.arm)
+    }
+
+    fn normal(self) -> Vec3 {
+        self.basis.world(self.axis)
+    }
+
+    fn tensor(self, basis: Basis) -> Tensor {
+        Tensor::symmetric(|v| basis.world(self.inertia.apply(basis.local(v))))
+    }
+
+    fn momentum(self) -> Vec3 {
+        self.tensor(self.basis).apply(self.spin)
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Solution {
+    axes: [Basis; 2],
+    spin: Vec3,
+    shifts: [Vec3; 2],
+    velocities: [Vec3; 2],
+    loss: f64,
+}
+
+/// Resolve in an origin translating with the two centres of mass. This
+/// avoids subtracting the orbital kinetic energy of two massive vehicles
+/// to find the small amount of work done by the latches.
+fn constrain([a, b]: [End; 2], joint: Joint, t: f64) -> Solution {
+    let mass = a.mass + b.mass;
+    let reduced = a.mass * b.mass / mass;
+    let offset = b.pos - a.pos;
+    let drift = b.vel - a.vel;
+    let l = a.momentum() + b.momentum() + offset.cross(drift) * reduced;
+    let solve = |axes: [Basis; 2]| {
+        let span = axes[0].world(a.arm) - axes[1].world(b.arm);
+        let mut tensor = a.tensor(axes[0]);
+        tensor.accumulate(b.tensor(axes[1]), 1.);
+        tensor.accumulate(Tensor::shift(span), reduced);
+        (span, tensor.inverse().apply(l))
+    };
+    // Drive the common orientation with the inertia about the *combined*
+    // centre, not the free angular velocities of the individual vehicles.
+    let dt = t - joint.time;
+    let (_, pred) = solve(joint.axes);
+    let turn = (joint.spin + pred) * (0.5 * dt);
+    let axes = joint.axes.map(|basis| basis.turn(turn));
+    let (span, spin) = solve(axes);
+    let relative = spin.cross(span);
+    let shifts = [
+        (offset - span) * (b.mass / mass),
+        (span - offset) * (a.mass / mass),
+    ];
+    let velocities = [
+        a.vel + (drift - relative) * (b.mass / mass),
+        b.vel + (relative - drift) * (a.mass / mass),
+    ];
+    let loss = 0.5
+        * (reduced * drift.dot(drift) + a.spin.dot(a.momentum()) + b.spin.dot(b.momentum())
+            - spin.dot(l));
+    Solution {
+        axes,
+        spin,
+        shifts,
+        velocities,
+        loss,
+    }
+}
+
+impl Flight {
+    /// Face separation, closing rate and lateral offset in SI units for the
+    /// closest pair on the two independently assembled practice vehicles.
+    pub fn port_alignment(&self) -> Option<(f64, f64, f64)> {
+        let target = self.target()?;
+        if !self.docking.armed && !self.docked() {
+            return None;
+        }
+        let a = self.collider(0);
+        let b = target.collider();
+        let mut best = None;
+        for i in 0..a.hull.damage.len() {
+            let Some(left) = End::from_view(&a, i) else {
+                continue;
+            };
+            for j in 0..b.hull.damage.len() {
+                let Some(right) = End::from_view(&b, j) else {
+                    continue;
+                };
+                let d = (right.pos - left.pos) + right.face() - left.face();
+                let v = (right.vel - left.vel) + right.spin.cross(right.face())
+                    - left.spin.cross(left.face());
+                let reading = (d.len(), -v.dot(left.normal()), d.cross(left.normal()).len());
+                if best.is_none_or(|(r, _, _)| reading.0 < r) {
+                    best = Some(reading);
+                }
+            }
+        }
+        best
+    }
+
+    pub fn docked(&self) -> bool {
+        self.docking.joint.is_some() || self.dock_passenger()
+    }
+
+    pub fn dock_passenger(&self) -> bool {
+        self.docking.passenger.is_some()
+    }
+
+    pub fn dock_telemetry(&self) -> Option<DockTelemetry> {
+        let d = self.docking;
+        if !self.docked()
+            && !self
+                .display_group()
+                .instances
+                .iter()
+                .any(|i| i.part.docking_port())
+        {
+            return None;
+        }
+        Some(DockTelemetry {
+            armed: d.armed,
+            connected: self.docked(),
+            passenger: self.dock_passenger(),
+            releasing: d.release,
+            captures: d.captures,
+            dissipated_j: d.dissipated_j,
+        })
+    }
+
+    pub fn dock_command(&mut self, intent: DockState) -> bool {
+        if self.docked() {
+            if intent == DockState::Release && !self.docking.release {
+                self.docking.release = true;
+                return true;
+            }
+            return false;
+        }
+        if intent == DockState::Release
+            || self.dock_telemetry().is_none()
+            || self.status != Status::Flying
+            || !self.has_control()
+        {
+            return false;
+        }
+        self.docking.armed = intent == DockState::Armed;
+        true
+    }
+
+    #[cfg(test)]
+    pub(crate) fn docking_fixture(&mut self) {
+        let offset =
+            self.collider(0).props.center.y.abs() + self.collider(1).props.center.y.abs() + 1.;
+        let p = self.pos + self.direction() * offset;
+        let v = self.vel - self.direction() * 0.3;
+        let b = self.ship_mut(1).unwrap();
+        b.pos = p;
+        b.vel = v;
+        b.attitude.basis = Basis {
+            nose: Vec3::X * -1.,
+            right: Vec3::Y,
+        };
+        b.coast = None;
+    }
+
+    pub(super) fn valid_docks(&self) -> bool {
+        self.ships().enumerate().all(|(id, s)| {
+            let d = s.docking;
+            if !d.dissipated_j.is_finite()
+                || d.dissipated_j < 0.
+                || d.armed && s.docked()
+                || d.release && !s.docked()
+            {
+                return false;
+            }
+            if let Some(j) = d.joint {
+                if j.peer >= self.body_count()
+                    || id == j.peer
+                    || d.passenger.is_some()
+                    || j.time != self.time
+                    || !j.spin.len().is_finite()
+                    || j.axes.iter().any(|b| {
+                        !(0.99999..1.00001).contains(&b.nose.len())
+                            || !(0.99999..1.00001).contains(&b.right.len())
+                            || b.nose.dot(b.right).abs() > 1e-5
+                    })
+                {
+                    return false;
+                }
+                if let Some(passenger) = self.ship(j.peer) {
+                    if passenger.docking.passenger != Some(id) {
+                        return false;
+                    }
+                } else if id != 0 || self.target != Some(j.peer - 1 - self.companions.len()) {
+                    return false;
+                }
+                for (i, b) in [id, j.peer].into_iter().enumerate() {
+                    if self.collider(b).hull.port(j.slots[i]).map(|p| p.0) != Some(j.hardware[i]) {
+                        return false;
+                    }
+                }
+            }
+            d.passenger.is_none_or(|peer| {
+                self.ship(peer)
+                    .is_some_and(|p| p.docking.joint.is_some_and(|j| j.peer == id))
+            })
+        })
+    }
+
+    pub(super) fn has_docks(&self) -> bool {
+        self.ships().any(Self::docked)
+    }
+
+    pub(super) fn joined_pair(&self, a: usize, b: usize) -> bool {
+        self.ship(a).is_some_and(|s| {
+            s.docking.joint.is_some_and(|j| j.peer == b) || s.docking.passenger == Some(b)
+        })
+    }
+
+    pub(super) fn remap_docks(&mut self, map: impl Fn(usize) -> Option<usize>) {
+        for i in 0..=self.companions.len() {
+            let s = self.ship_mut(i).unwrap();
+            let lost = if let Some(j) = &mut s.docking.joint {
+                map(j.peer).map(|new| j.peer = new).is_none()
+            } else if let Some(p) = &mut s.docking.passenger {
+                map(*p).map(|new| *p = new).is_none()
+            } else {
+                false
+            };
+            if lost {
+                s.clear_joint();
+            }
+        }
+    }
+
+    fn ready(&self) -> bool {
+        self.docking.armed
+            && !self.docked()
+            && self.status == Status::Flying
+            && self.has_control()
+            && !self.grounded()
+            && self.stress.damage < 1.
+            && self.eva().is_none()
+    }
+
+    pub(super) fn capture_ports(
+        &mut self,
+        ids: [usize; 2],
+        slots: [usize; 2],
+        normal: Vec3,
+    ) -> bool {
+        let [first, second] = ids;
+        let Some(owner) = self.ship(first) else {
+            return false;
+        };
+        if !owner.ready() {
+            return false;
+        }
+        if let Some(partner) = self.ship(second) {
+            if !partner.ready() {
+                return false;
+            }
+        } else if first != 0 || self.target != Some(second - self.companions.len() - 1) {
+            // The unfired practice target is receptive. A released stage
+            // or a broken-off ring has no standing consent.
+            return false;
+        }
+        let [one, two] = ids.map(|id| self.collider(id));
+        if one.body != two.body || two.rest {
+            return false;
+        }
+        let (Some(a), Some(b)) = (
+            End::from_view(&one, slots[0]),
+            End::from_view(&two, slots[1]),
+        ) else {
+            return false;
+        };
+        let n = a.normal();
+        let delta = (b.pos - a.pos) + b.face() - a.face();
+        let v = (b.vel - a.vel) + b.spin.cross(b.face()) - a.spin.cross(a.face());
+        // Capture envelope for the soft-capture ring, in metres, m/s and
+        // radians/s. A side scrape, bounce or simultaneous hard hit goes
+        // through the ordinary compression and damage solver.
+        if n.dot(b.normal()) > -0.9986
+            || n.dot(normal) < 0.96
+            || delta.len() > 0.08
+            || (b.spin - a.spin).len() > 0.08
+            || !(-0.5..=-0.001).contains(&v.dot(n))
+            || v.cross(n).len() > 0.08
+        {
+            return false;
+        }
+        let mut joint = Joint {
+            peer: second,
+            slots,
+            hardware: [a.hardware, b.hardware],
+            axes: [a.basis, b.basis],
+            spin: Vec3::ZERO,
+            time: self.time,
+        };
+        // Swing the second ring onto the first without changing its roll.
+        let axis = b.normal().cross(n * -1.);
+        if axis.len() > 1e-12 {
+            joint.axes[1] = b.basis.turn(axis.normalized() * axis.len().asin());
+        }
+        let result = constrain([a, b], joint, self.time);
+        if result.loss < -1e-8 {
+            return false;
+        }
+        joint.spin = result.spin;
+        self.set_joint_pose(ids, [a, b], result);
+        for id in ids {
+            if let Some(s) = self.ship_mut(id) {
+                s.docking.armed = false;
+                s.docking.captures += 1;
+                s.docking.dissipated_j += result.loss.max(0.);
+                s.topology += 1;
+                s.neutralize();
+                if id == first {
+                    s.docking.joint = Some(joint);
+                } else {
+                    s.docking.passenger = Some(first);
+                }
+            }
+        }
+        self.manifold.clear();
+        true
+    }
+
+    fn write_motion(&mut self, id: usize, pos: Vec3, vel: Vec3, basis: Basis, momentum: Vec3) {
+        if let Some(ship) = self.ship_mut(id) {
+            ship.coast = None;
+            ship.pos = pos;
+            ship.vel = vel;
+            ship.attitude.basis = basis;
+            ship.attitude.momentum = momentum;
+        } else {
+            self.piece_mut(id).dock_pose(pos, vel, basis, momentum);
+        }
+    }
+
+    fn set_joint_pose(&mut self, ids: [usize; 2], ends: [End; 2], result: Solution) {
+        for i in 0..2 {
+            let basis = result.axes[i];
+            self.write_motion(
+                ids[i],
+                ends[i].pos + result.shifts[i],
+                result.velocities[i],
+                basis,
+                ends[i].tensor(basis).apply(result.spin),
+            );
+        }
+    }
+
+    fn clear_joint(&mut self) {
+        self.docking.joint = None;
+        self.docking.passenger = None;
+        self.docking.release = false;
+        self.topology += 1;
+    }
+
+    fn release_joint(&mut self, ids: [usize; 2], eject: Option<[End; 2]>) {
+        for id in ids {
+            if let Some(s) = self.ship_mut(id) {
+                s.clear_joint();
+            }
+        }
+        if let Some([a, b]) = eject {
+            // Equal and opposite spring impulses at one point account for
+            // angular momentum even when the two centres are offset.
+            let impulse = a.normal() * (0.2 / (a.mass.recip() + b.mass.recip()));
+            for (id, e, p) in [(ids[0], a, impulse * -1.), (ids[1], b, impulse)] {
+                self.write_motion(
+                    id,
+                    e.pos,
+                    e.vel + p * e.mass.recip(),
+                    e.basis,
+                    e.momentum() + (a.pos - e.pos + a.face()).cross(p),
+                );
+            }
+        }
+        self.manifold.clear();
+        self.recheck_supports();
+    }
+
+    /// This runs after every common substep, including speculative ones.
+    /// The stored orientation, time and both vehicle states roll back as one.
+    pub(super) fn sync_docks(&mut self) {
+        for first in 0..=self.companions.len() {
+            let s = self.ship_mut(first).unwrap();
+            if s.docking.armed && (!s.ready() || s.dock_telemetry().is_none()) {
+                s.docking.armed = false;
+            }
+            let Some(mut joint) = self.ship(first).unwrap().docking.joint else {
+                continue;
+            };
+            let ids = [first, joint.peer];
+            let valid = ids.iter().all(|&id| {
+                id < self.body_count()
+                    && self
+                        .ship(id)
+                        .is_none_or(|s| s.status == Status::Flying && s.stress.damage < 1.)
+            });
+            let ends = valid
+                .then(|| {
+                    let [a, b] = ids.map(|id| self.collider(id));
+                    if a.body != b.body || a.rest || b.rest {
+                        return None;
+                    }
+                    let left = End::from_view(&a, joint.slots[0])?;
+                    let right = End::from_view(&b, joint.slots[1])?;
+                    (joint.hardware == [left.hardware, right.hardware]).then_some([left, right])
+                })
+                .flatten();
+            let Some(ends) = ends else {
+                self.release_joint(ids, None);
+                continue;
+            };
+            if ids
+                .iter()
+                .any(|&id| self.ship(id).is_some_and(|s| s.docking.release))
+            {
+                self.release_joint(ids, Some(ends));
+                continue;
+            }
+            if self.time <= joint.time {
+                continue;
+            }
+            let result = constrain(ends, joint, self.time);
+            let impulse = (result.velocities[0] - ends[0].vel).len() * ends[0].mass;
+            // The game coupling fails under excessive tension or shear.
+            if impulse > 450_000. * (self.time - joint.time)
+                || result.shifts[0].len().max(result.shifts[1].len()) > 0.05
+            {
+                self.release_joint(ids, None);
+                continue;
+            }
+            self.set_joint_pose(ids, ends, result);
+            joint.time = self.time;
+            joint.axes = result.axes;
+            joint.spin = result.spin;
+            self.ship_mut(first).unwrap().docking.joint = Some(joint);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn approach() -> Flight {
+        let c = Craft::docking_trainer();
+        let mut ship = Flight::try_new(&c).unwrap();
+        ship.rendezvous_test(&c, Approach::Dock).unwrap();
+        assert!(ship.dock_telemetry().unwrap().armed);
+        ship
+    }
+
+    fn fly(f: &mut Flight, dt: f64) {
+        let end = f.time + dt;
+        while f.time < end {
+            let t = f.time;
+            f.step_to((t + CONTROL_DT).min(end));
+            assert!(f.time > t, "{} {:?}", f.time, f.encounters);
+        }
+    }
+
+    fn face_gap(ship: &Flight) -> f64 {
+        let [a, b] = [0, 1].map(|id| End::from_view(&ship.collider(id), 0).unwrap());
+        ((b.pos - a.pos) + b.face() - a.face()).len()
+    }
+
+    #[test]
+    fn docking_needs_both_pilots_and_remaps_across_a_handoff() {
+        let c = Craft::docking_trainer();
+        let mut f = Flight::formation(&c, Site::Orbit).unwrap();
+        f.add_ship(&c, Site::Orbit).unwrap();
+        f.docking_fixture();
+        f.dock_command(DockState::Armed);
+        let mut refused = f.clone();
+        fly(&mut refused, 6.);
+        assert!(!refused.docked() && refused.collision_count > 0);
+        f.companions[0].dock_command(DockState::Armed);
+        fly(&mut f, 6.);
+        assert!(f.valid_docks() && f.docked());
+        f.focus_ship(1).unwrap();
+        assert!(f.valid_docks() && f.dock_passenger());
+        fly(&mut f, 3.);
+        assert!(face_gap(&f) < 1e-6);
+        f.remove_ship(1).unwrap();
+        assert!(!f.docked() && f.valid_docks());
+    }
+
+    #[test]
+    fn docking_capture_preserves_momenta_and_accounts_for_spin_and_loss() {
+        let mut f = approach();
+        let a = End::from_view(&f.collider(0), 0).unwrap();
+        let b = End::from_view(&f.collider(1), 0).unwrap();
+        f.debris[0].pos = a.pos + (a.face() - b.face()) + Vec3::Z * 0.035;
+        f.attitude.momentum = Vec3::new(1., -2., 0.5);
+        let totals = |ship: &Flight| {
+            let mut p = Vec3::ZERO;
+            let mut l = Vec3::ZERO;
+            let mut k = 0.;
+            for id in 0..=1 {
+                let e = End::from_view(&ship.collider(id), 0).unwrap();
+                let v = e.vel - a.vel;
+                p = p + v * e.mass;
+                l = l + (e.pos - a.pos).cross(v * e.mass) + e.momentum();
+                k += 0.5 * (e.mass * v.dot(v) + e.momentum().dot(e.spin));
+            }
+            (p, l, k)
+        };
+        let (p, l, k) = totals(&f);
+        assert!(f.capture_ports([0, 1], [0, 0], Vec3::X));
+        let after = totals(&f);
+        assert!((p - after.0).len() < 1e-7);
+        assert!((l - after.1).len() < 1e-6);
+        assert!((k - after.2 - f.docking.dissipated_j).abs() < 1e-7);
+        assert!(f.dock_command(DockState::Release));
+        f.sync_docks();
+        let free = totals(&f);
+        assert!((p - free.0).len() < 1e-7 && (l - free.1).len() < 1e-6);
+    }
+
+    #[test]
+    fn docking_approach_capture_powered_flight_and_release() {
+        let mut f = approach();
+        let rev = f.topology;
+        fly(&mut f, 30.);
+        assert!(
+            f.docked(),
+            "{:?} {:?} {:?}",
+            f.relative_motion(),
+            f.last_collision,
+            f.docking
+        );
+        assert_eq!(f.collision_count, 0);
+        assert_eq!(f.topology, rev + 1);
+        assert!((10. ..150.).contains(&f.docking.dissipated_j));
+        assert!(face_gap(&f) < 1e-6);
+        assert!(!f.stage());
+        assert!(f.port_alignment().unwrap().0 < 1e-6);
+        f.time_warp_to(50., 50.);
+        assert_eq!(f.time, 50.);
+        assert!(f.docked() && face_gap(&f) < 1e-6);
+        let old = f.target().unwrap().vel;
+        f.set_throttle(0.32);
+        fly(&mut f, 3.);
+        f.set_throttle(0.);
+        assert!(f.docked() && face_gap(&f) < 1e-6);
+        assert!(f.target().unwrap().vel.x - old.x > 1.);
+        assert!(f.dock_command(DockState::Release));
+        assert!(!f.dock_command(DockState::Release));
+        fly(&mut f, 2.);
+        assert!(!f.docked());
+        assert_eq!(f.topology, rev + 2);
+        assert!((0.39..0.41).contains(&face_gap(&f)));
+        assert_eq!(f.collision_count, 0);
+        assert!(!f.docking.armed);
+    }
+
+    #[test]
+    fn docking_fast_closed_and_offset_approaches_remain_collisions() {
+        for mode in 0..3 {
+            let mut f = approach();
+            match mode {
+                0 => f.debris[0].vel.x -= 0.8,
+                1 => assert!(f.dock_command(DockState::Closed)),
+                _ => f.debris[0].pos.y += 0.25,
+            }
+            fly(&mut f, 32.);
+            assert_eq!(f.docking.captures, 0);
+            assert!(f.collision_count > 0, "{mode} {:?}", f.relative_motion());
+        }
+    }
+}

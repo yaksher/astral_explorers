@@ -301,6 +301,7 @@ impl Session {
         seat.sticks = Sticks::default();
         let ship = self.run.sim.ship_mut(seat.ship).unwrap();
         ship.neutralize();
+        ship.dock_command(crate::flight::DockState::Closed);
         ship.tracked_ship = None;
     }
 
@@ -415,6 +416,23 @@ impl Session {
         let old_round = self.round;
         let same_round = seen.round == self.round;
         let topology = seen.topology == now.seen.topology;
+        if self
+            .world()
+            .ship(seat.ship)
+            .is_some_and(Flight::dock_passenger)
+            && let Input::Flight(cmd) = &order.input
+            && !matches!(
+                cmd,
+                Command::Dock(crate::flight::DockState::Release)
+                    | Command::Pause
+                    | Command::WarpStep { .. }
+                    | Command::Select(..)
+                    | Command::CancelWarp
+                    | Command::Sticks(_)
+            )
+        {
+            return false;
+        }
         let ship_on_pad = self.run.sim.ship(seat.ship).unwrap().status == Status::Pad;
         let (mode, index) = now.selection;
         match order.input {
@@ -614,6 +632,10 @@ impl Session {
     pub fn advance(&mut self) -> bool {
         let before = self.run.warp;
         let impacts = self.world().collision_count;
+        let mut joined = [false; PILOTS];
+        for (i, seat) in self.seats.iter().enumerate() {
+            joined[i] = self.run.sim.ship(seat.ship).is_some_and(Flight::docked);
+        }
         for (v, ship) in self.vehicles.iter_mut().zip(self.run.sim.ships()) {
             v.was_flying = ship.status == Status::Flying;
         }
@@ -632,6 +654,19 @@ impl Session {
         let stepped = self.run.running() || !self.run.paused() && self.vehicles.len() > 1;
         if stepped {
             self.run.tick();
+        }
+        // Neither old stick samples nor queued commands may cross a
+        // change of docking authority. Owners retain their original hull.
+        let mut changed = false;
+        for (i, seat) in self.seats.iter_mut().enumerate() {
+            if joined[i] != self.run.sim.ship(seat.ship).is_some_and(Flight::docked) {
+                seat.term += 1;
+                seat.sticks = Sticks::default();
+                changed = true;
+            }
+        }
+        if changed {
+            self.reset_clock();
         }
         self.run.sticks = Sticks::default();
         self.tick += 1;
@@ -691,6 +726,40 @@ mod tests {
 
     fn press(s: &mut Session, i: usize, cmd: Command) {
         assert!(s.submit(i, order(s, i, cmd)));
+    }
+
+    #[test]
+    fn docking_changes_authority_and_both_pilots_can_release() {
+        use crate::flight::DockState;
+        let craft = Craft::docking_trainer();
+        let mut s = Session::new(&craft, Site::Orbit).unwrap();
+        s.join(&craft, Site::Orbit).unwrap();
+        s.run.sim.docking_fixture();
+        for i in 0..2 {
+            press(&mut s, i, Command::Dock(DockState::Armed));
+        }
+        let stale = order(&s, 1, Command::Throttle(0.6));
+        for _ in 0..420 {
+            s.advance();
+        }
+        assert!(s.world().docked());
+        assert!(s.world().ship(1).unwrap().dock_passenger());
+        assert_ne!(stale.seen.lease, s.brief(1).unwrap().seen.lease);
+        assert!(!s.submit(1, stale));
+        assert!(!s.submit(1, order(&s, 1, Command::Throttle(0.5))));
+        press(&mut s, 0, Command::Throttle(0.2));
+        for _ in 0..60 {
+            s.advance();
+        }
+        assert_eq!(s.world().ship(1).unwrap().throttle, 0.);
+        assert!(s.world().docked());
+        let stale = order(&s, 0, Command::Throttle(0.9));
+        press(&mut s, 1, Command::Dock(DockState::Release));
+        s.advance();
+        assert!(!s.world().docked() && !s.world().ship(1).unwrap().docked());
+        assert!(!s.submit(0, stale));
+        press(&mut s, 1, Command::Throttle(0.6));
+        assert_eq!(s.world().ship(1).unwrap().throttle, 0.6);
     }
 
     fn period() -> Command {

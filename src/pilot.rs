@@ -106,6 +106,8 @@ pub enum Command {
     Eva,
     BrakeSuit,
     Grip,
+    /// Explicit intent makes retries harmless across a change of topology.
+    Dock(crate::flight::DockState),
     Stage,
     CancelWarp,
     ResumeNode,
@@ -519,6 +521,11 @@ impl Run {
                 self.sim.set_throttle(0.);
             }
             _ if self.sim.blacked_out() => return,
+            Dock(action) => {
+                self.cancel_node(WarpStop::Pilot);
+                self.sim.dock_command(action);
+            }
+            _ if self.sim.dock_passenger() => return,
             Stage => {
                 self.space();
                 self.computer.finish_step(&mut self.sim);
@@ -589,7 +596,7 @@ impl Run {
     }
 
     fn sample_sticks(&mut self) {
-        if !self.sim.blacked_out() && self.sim.has_control() {
+        if !self.sim.blacked_out() && self.sim.has_control() && !self.sim.dock_passenger() {
             let input = self.sticks;
             let parked = self.sim.status == Status::Landed;
             if input != Sticks::default() {

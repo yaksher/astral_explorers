@@ -51,6 +51,9 @@ pub(crate) fn deserialize<'de, D: Deserializer<'de>>(input: D) -> Result<Flight,
         ship.terrain = terrain.clone();
     }
     f.companions = companions;
+    if !f.valid_docks() {
+        return Err(de::Error::custom("invalid docking link"));
+    }
     f.crew.supported = supported;
     match f.eva().map(|e| e.motion) {
         None if f.crew.supported.is_none() => {}

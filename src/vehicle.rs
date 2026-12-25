@@ -1011,6 +1011,48 @@ impl Builder<'_> {
         }
     }
 
+    fn docking_ring(&mut self, r: f32, h: f32) {
+        // Recessed pressure hatch, sealing lands, three alignment sectors
+        // and twelve external latch housings. The cap at d=0 is load-bearing.
+        self.lathe(&[
+            (0.11, 0., IRON),
+            (0.11, 0.39 * r, PANEL),
+            (0.11, 0.48 * r, BLACK),
+            (0.115, 0.53 * r, INK),
+            (0.02, 0.61 * r, STEEL),
+            (0., 0.64 * r, PANEL),
+            (0., 0.72 * r, BLACK),
+            (0.011, 0.73 * r, STEEL),
+            (0., 0.76 * r, HULL),
+            (0., 0.83 * r, STEEL),
+            (0.041, 0.87 * r, IRON),
+            (0.065, 0.87 * r, INK),
+            (0.083, 0.75 * r, BLACK),
+            (0.17, 0.75 * r, STEEL),
+            (0.19, r, HULL),
+            (0.29, r, IRON),
+            (0.302, 0.95 * r, STEEL),
+            (h, 0.95 * r, INK),
+            (h, 0., 0),
+        ]);
+        for i in 0..12 {
+            let a = i as f32 * TAU / 12.;
+            self.block(a, 0.133, r * 0.85, [0.104, 0.11, 0.124], IRON);
+            self.block(a, 0.152, r * 0.945, [0.074, 0.08, 0.034], STEEL);
+            if i % 4 == 0 {
+                self.block(a, 0.058, r * 0.907, [0.172, 0.096, 0.094], HULL);
+                self.block(
+                    a,
+                    0.058,
+                    r * 0.989,
+                    [0.05, 0.085, 0.018],
+                    if i == 0 { GOLD } else { INK },
+                );
+            }
+        }
+        self.block(0., 0.09, 0., [0.28, 0.04, 0.036], GOLD);
+    }
+
     fn legs(&mut self, r: f32, h: f32, deployed: bool, destroyed: bool) {
         self.lathe(&[
             (0., 0., INK),
@@ -1928,6 +1970,7 @@ fn generate(
                 }
             }
             Profile::Rail => b.radial_decoupler(spec.width, h),
+            Profile::Module { .. } if instance.part.docking_port() => b.docking_ring(r, h),
             Profile::Module { .. } if instance.wing.is_some() => {
                 b.lifting_panel(instance.wing.unwrap())
             }

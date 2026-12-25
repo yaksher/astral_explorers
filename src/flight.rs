@@ -59,6 +59,9 @@ pub mod mechanism;
 #[path = "road.rs"]
 pub mod road;
 pub use intercept::EncounterStats;
+#[path = "docking.rs"]
+mod docking;
+pub use docking::{DockState, DockTelemetry};
 #[path = "fleet.rs"]
 mod fleet;
 #[path = "fleet_snapshot.rs"]
@@ -1009,6 +1012,7 @@ pub struct Flight {
     gear: Gear,
     coast: Option<Coast>,
     guide: guidance::Guidance,
+    docking: docking::Docking,
 }
 
 // The solver snapshots the entire formation. A pilot display copies only
@@ -1072,6 +1076,7 @@ vehicle_fields!(
     pad_mass,
     gear,
     coast,
+    docking,
     guide,
 );
 impl Flight {
@@ -1142,6 +1147,7 @@ impl Flight {
             touchdown_speed: 0.,
             coast: None,
             guide: guidance::Guidance::default(),
+            docking: Default::default(),
         };
         for row in 0..flight.stages.len() - 1 {
             flight.stages[row].had_action = flight.has_stage_action(row);
@@ -1873,7 +1879,7 @@ impl Flight {
     }
 
     pub fn stage(&mut self) -> bool {
-        if !self.has_control() {
+        if self.docked() || !self.has_control() {
             return false;
         }
         if self.status == Status::Landed && self.stages.len() > 1 {
@@ -1920,6 +1926,9 @@ impl Flight {
     }
 
     pub fn time_warp_limit(&self) -> (f64, &'static str) {
+        if self.docking.armed || self.docked() && self.angular_velocity().len() > 0.01 {
+            return (1., "Docking");
+        }
         if !self.emitters.is_empty() {
             return (1., "Heat beam");
         }
@@ -1960,6 +1969,9 @@ impl Flight {
         let bands = self.body.time_warp_altitudes();
         let index = bands[1..].partition_point(|&floor| altitude >= floor);
         let rate = TIME_WARP_RATES[index];
+        if self.docked() && rate > 100. {
+            return (100., "Docked flight");
+        }
         // Active pointing can require an attitude solve on each control tick.
         if rate > 1000.
             && (self.hold != Hold::Inertial || self.sas() && self.attitude.momentum != Vec3::ZERO)
@@ -2112,6 +2124,7 @@ impl Flight {
         if !target.is_finite() || target <= self.time || self.waiting_on_pad() {
             return;
         }
+        self.sync_docks();
         // Resolve a new rupture where it happened, before the pieces
         // move apart. Only an already burning store accrues elapsed time.
         while self.time < target {

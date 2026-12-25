@@ -455,8 +455,9 @@ fn all_commands_have_bounded_unambiguous_records() {
         Grip,
         ReducePhysics(2),
         SuitSticks(Vec3::new(0.6, -0.2, 0.8)),
+        Dock(crate::flight::DockState::Armed),
     ];
-    for (tag, cmd) in (0..=26).chain([33, 34]).zip(&commands) {
+    for (tag, cmd) in (0..=26).chain([33, 34, 35]).zip(&commands) {
         let mut raw = Vec::new();
         command::encode(&mut raw, cmd).unwrap();
         assert_eq!(raw[0], tag);
@@ -473,6 +474,16 @@ fn all_commands_have_bounded_unambiguous_records() {
     assert!(command::decode(&mut Reader(&[33, 4])).is_err());
     assert!(write_input(&mut Vec::new(), &ReducePhysics(1)).is_err());
     assert!(read_input(&[33, 1]).is_err());
+    assert!(read_input(&[35, 3]).is_err());
+    for intent in [
+        crate::flight::DockState::Closed,
+        crate::flight::DockState::Armed,
+        crate::flight::DockState::Release,
+    ] {
+        let mut raw = Vec::new();
+        write_input(&mut raw, &Dock(intent)).unwrap();
+        assert!(matches!(read_input(&raw), Ok(Dock(a)) if a == intent));
+    }
     assert!(command::encode(&mut Vec::new(), &SuitSticks(Vec3::new(f64::NAN, 0., 0.))).is_err());
     assert!(command::encode(&mut Vec::new(), &SuitSticks(Vec3::Y * 2.)).is_err());
     assert!(write_input(&mut Vec::new(), &SuitSticks(Vec3::ZERO)).is_err());

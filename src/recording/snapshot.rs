@@ -8,7 +8,7 @@ use crate::{craft::catalogue_stamp, flight::astronaut::Motion, pilot::Warp};
 use bincode::Options;
 
 // Increment when the layout changes independently of the physics model.
-const TAG: &[u8; 4] = b"KSS\x02";
+const TAG: &[u8; 4] = b"KSS\x03";
 pub const MAX_SNAPSHOT_BYTES: usize = 256 * 1024 * 1024;
 
 impl Session {
@@ -104,6 +104,41 @@ mod tests {
     use crate::{
         control::program::Program, craft::Craft, flight::Body, pilot::Command, recording::Start,
     };
+
+    #[test]
+    fn docking_resume_and_command_recording_agree_through_undock() {
+        use crate::flight::{Approach, DockState};
+        use crate::recording::Recording;
+        let craft = Craft::docking_trainer();
+        let mut live =
+            Session::recorded(craft.clone(), Start::Rendezvous(craft, Approach::Dock)).unwrap();
+        for _ in 0..1800 {
+            live.tick();
+        }
+        assert!(live.run.sim.docked());
+        live.command(Command::Suspend(true));
+        let mut restored = Session::from_snapshot(&live.snapshot().unwrap()).unwrap();
+        for s in [&mut live, &mut restored] {
+            s.command(Command::Suspend(false));
+            s.command(Command::Throttle(0.25));
+            for _ in 0..85 {
+                s.tick();
+            }
+            assert!(s.run.sim.docked());
+            s.command(Command::Throttle(0.));
+            s.command(Command::Dock(DockState::Release));
+            for _ in 0..70 {
+                s.tick();
+            }
+            assert!(!s.run.sim.docked());
+            s.command(Command::Suspend(true));
+        }
+        let bytes = live.recording().unwrap().encode().unwrap();
+        let replay = Recording::decode(&bytes).unwrap().resume().unwrap();
+        let expected = live.snapshot().unwrap();
+        assert!(restored.snapshot().unwrap() == expected);
+        assert!(replay.snapshot().unwrap() == expected);
+    }
 
     #[test]
     fn resume_program_and_suit_controllers_at_the_saved_tick() {

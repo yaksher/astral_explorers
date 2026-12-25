@@ -674,6 +674,20 @@ impl Debris {
         };
     }
 
+    pub(super) fn dock_pose(
+        &mut self,
+        pos: Vec3,
+        vel: Vec3,
+        basis: rotation::Basis,
+        momentum: Vec3,
+    ) {
+        self.displace(Vec3::ZERO);
+        self.pos = pos;
+        self.vel = vel;
+        self.attitude.basis = basis;
+        self.attitude.momentum = momentum;
+    }
+
     pub(super) fn displace(&mut self, shift: Vec3) {
         self.motion = Motion::Free(None);
         self.quiet = 0.;
@@ -1329,6 +1343,7 @@ impl Flight {
         if earliest < self.time {
             return Some(earliest);
         }
+        self.sync_docks();
         // Pieces first exist at this accepted endpoint. Never fly a newly
         // shed component over an interval it spent on the parent ship.
         self.gather_releases();

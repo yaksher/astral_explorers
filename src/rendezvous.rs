@@ -9,6 +9,7 @@ pub enum Approach {
     #[default]
     Closing,
     Impact,
+    Dock,
 }
 
 /// Relative motion of the two mass centres, sampled at the same
@@ -80,7 +81,12 @@ impl Flight {
         );
         let (hull, center) = self.geometry(self.airframe.properties(&self.stages));
         let reach = hull.radius(center) + target.radius();
-        let distance = reach + if mode == Approach::Impact { 150. } else { 24. };
+        let distance = reach
+            + match mode {
+                Approach::Impact => 150.,
+                Approach::Dock => 4.,
+                _ => 24.,
+            };
         self.orbit_test();
         let r = ORBIT_TEST_RADIUS;
         let speed = (EARTH_MU / r).sqrt();
@@ -92,8 +98,12 @@ impl Flight {
                 target.pos = (Vec3::X * s + Vec3::Y * c) * r;
                 target.vel = (Vec3::X * c - Vec3::Y * s) * speed;
             }
-            Approach::Closing | Approach::Impact => {
-                let closing = if mode == Approach::Impact { 25. } else { 1. };
+            Approach::Closing | Approach::Impact | Approach::Dock => {
+                let closing = match mode {
+                    Approach::Impact => 25.,
+                    Approach::Dock => 0.3,
+                    _ => 1.,
+                };
                 target.pos = Vec3::Y * r + Vec3::X * distance;
                 target.vel = Vec3::X * (speed - closing);
             }
@@ -101,6 +111,9 @@ impl Flight {
         self.target = Some(self.debris.len());
         self.debris.push(target);
         self.reference = Reference::Target;
+        if mode == Approach::Dock {
+            self.dock_command(DockState::Armed);
+        }
         Ok(())
     }
 }

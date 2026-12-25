@@ -65,6 +65,10 @@ pub(super) fn encode(out: &mut Vec<u8>, cmd: &Command) -> Result<()> {
             out.extend(time.to_le_bytes());
         }
         Map(MapAction::Cancel) => out.push(9),
+        Dock(action) => {
+            out.push(35);
+            out.push(action as u8);
+        }
         Gear => out.push(10),
         Sas => out.push(11),
         Rcs => out.push(12),
@@ -117,6 +121,12 @@ pub(super) fn decode(r: &mut Reader<'_>) -> Result<Command> {
         25 => Command::BrakeSuit,
         26 => Command::Grip,
         33 => Command::ReducePhysics(r.byte()? as usize),
+        35 => Command::Dock(match r.byte()? {
+            0 => crate::flight::DockState::Closed,
+            1 => crate::flight::DockState::Armed,
+            2 => crate::flight::DockState::Release,
+            _ => return Err(Error::Format),
+        }),
         34 => Command::SuitSticks(Vec3::new(r.number()?, r.number()?, r.number()?)),
         1 => Command::CancelWarp,
         2 => Command::ResumeNode,

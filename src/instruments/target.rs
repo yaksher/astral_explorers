@@ -18,15 +18,40 @@ pub(super) fn draw(g: &mut Canvas, f: &flight::Flight) {
     };
     panel(g, rect(x, y, 338., 54.));
     well(g, rect(x + 6., y + 5., 326., 44.));
-    let radial = if motion.closing < -0.005 {
+    let faces = f.port_alignment();
+    let (range, closing, cross) = faces.unwrap_or((motion.range, motion.closing, motion.drift));
+    let radial = if closing < -0.005 {
         "OPENING"
     } else {
         "CLOSING"
     };
     for (i, (label, value, unit, ink)) in [
-        ("RANGE", motion.range, "m", VIOLET),
-        (radial, motion.closing.abs(), "m/s", MINT),
-        ("DRIFT", motion.drift, "m/s", MINT),
+        (
+            if faces.is_some() { "PORT GAP" } else { "RANGE" },
+            range,
+            "m",
+            VIOLET,
+        ),
+        (
+            radial,
+            closing.abs(),
+            "m/s",
+            if faces.is_some() && closing > 0.5 {
+                AMBER
+            } else {
+                MINT
+            },
+        ),
+        if faces.is_some() {
+            (
+                "OFFSET",
+                cross,
+                "m",
+                if cross > 0.08 { AMBER } else { MINT },
+            )
+        } else {
+            ("DRIFT", cross, "m/s", MINT)
+        },
     ]
     .into_iter()
     .enumerate()

@@ -1,4 +1,4 @@
-# KMR v6 flight recordings
+# KMR v7 flight recordings
 
 Use `Session::recorded(craft, start)` to capture a flight from launch for
 debugging or testing. `Session::new` and `Session::from_snapshot` leave
@@ -25,18 +25,18 @@ padding. The whole file is limited to 64 MiB.
 
 | Field | Type | Content |
 |---|---|---|
-| Magic and version | 4 bytes | ASCII KMR followed by byte 6 |
+| Magic and version | 4 bytes | ASCII KMR followed by byte 7 |
 | Units | 12 bytes | ASCII `m \|kg\|s \|rad` |
-| Rate, model | 2 × u32 | 60 Hz. Model 215 for native parts only, model 216 when either vehicle uses imported hardware. Model 216 also accounts for the higher yield strengths of imported connections. |
+| Rate, model | 2 × u32 | 60 Hz. Model 217 for native parts only, model 218 when either vehicle uses imported hardware. Model 218 also accounts for the higher yield strengths of imported connections. |
 | Part catalogue | u32 | IEEE CRC-32 of the stock manifest bytes loaded at launch, XOR with the CRC-32 of the local manifest when either vehicle uses imported hardware |
 | Ticks | u32 | Number of running control ticks, at most 5,184,000 |
 | Pilot, target | 2 blobs | UTF-8 craft designs (KSP7 radial, KSP8 with mirror groups, KSP9 with struts, KSP10 with configurable wings, KSP11 with gimbal limits), each at most 512 KiB. Empty target for solo flight |
-| Start | u8 + optional u8 | 0 seated pad, 1 orbit, 2 splash, 3 formation, 4 closing, 5 impact, 6 pad with manual boarding, 7 eastbound runway at idle. Only tag 1 is followed by a [body ID](../../src/system.rs) byte. |
+| Start | u8 + optional u8 | 0 seated pad, 1 orbit, 2 splash, 3 formation, 4 closing, 5 impact, 6 pad with manual boarding, 7 eastbound runway at idle, 8 armed docking approach. Only tag 1 is followed by a [body ID](../../src/system.rs) byte. |
 | Edges | blob | At most 63 MiB less 64 bytes. See below |
 | Checksum | u32 | IEEE CRC-32 over all preceding bytes |
 
 An orbit start uses the body ID from the world catalogue. The decoder
-rejects unknown IDs. Only starts 3–5 include a target design.
+rejects unknown IDs. Only starts 3–5 and 8 include a target design.
 
 The tick limit covers 24 hours of continuous control at 60 Hz.
 Mission time can advance faster under warp or stop partway through a
@@ -72,6 +72,7 @@ velocity changes use the same inertial axes as the simulation.
 | 29–31 | Select craft, delete craft, delete debris | u32 index in the corresponding list |
 | 32 | Cull debris | u32 count to keep, oldest-first flag |
 | 33 | Reduce manual physics warp due to load | u8 index from 0 to 3 on the physics ladder |
+| 35 | Docking port | u8 intent, 0 close, 1 arm, 2 release. Capture is a simulation event. |
 | 34 | Camera-relative suit input | Vector of resolved hatch-local axes with squared length at most 3, plus rounding tolerance |
 
 With every ship clamped, an explicit time selection (tag 6) advances the

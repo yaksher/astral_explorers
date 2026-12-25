@@ -256,6 +256,10 @@ pub(crate) fn gear_panel(width: f32) -> Rect {
     rect(width * 0.5 + 172., -8., 179., 88.)
 }
 
+fn docking_panel(width: f32) -> Rect {
+    rect(width * 0.5 + 172., 84., 179., 62.)
+}
+
 pub(crate) fn maneuver_panel(width: f32, height: f32) -> Rect {
     rect(width * 0.5 + 191., height - 201., 188., 159.)
 }
@@ -270,6 +274,7 @@ impl Mission {
         let center = g.w * 0.5;
         self.network.is_some() && (g.over(Self::lan_panel(g)) || g.over(rect(0., 0., 260., 82.)))
             || g.over(gear_panel(g.w))
+            || self.run.sim.dock_telemetry().is_some() && g.over(docking_panel(g.w))
             || g.over(rect(center - 237., g.h - 253., 395., 253.))
             || self.chart.selected_node().is_some()
                 && (g.over(maneuver_panel(g.w, g.h))
@@ -980,6 +985,43 @@ impl Mission {
         ] {
             g.center(cx, 42., 10., SILVER, BOLD, label);
             g.center(cx, 55., 14., MINT, MONO, format_args!("{value:.1}"));
+        }
+        if let Some(info) = f.dock_telemetry() {
+            use flight::DockState;
+            let card = docking_panel(g.w);
+            panel(g, card);
+            let (status, label, action) = if info.connected {
+                (
+                    if info.passenger {
+                        "DOCKED  /  PASSIVE"
+                    } else {
+                        "DOCKED  /  PILOT"
+                    },
+                    "UNDOCK    H",
+                    DockState::Release,
+                )
+            } else if info.armed {
+                ("ARMED  max 0.5 m/s", "CLOSE PORT   H", DockState::Closed)
+            } else {
+                ("DOCKING PORT", "ARM PORT    H", DockState::Armed)
+            };
+            g.center(
+                card.cx(),
+                card.y + 6.,
+                12.,
+                if info.connected { MINT } else { SILVER },
+                MONO,
+                status,
+            );
+            let push = key(
+                g,
+                rect(card.x + 8., card.y + 23., 163., 32.),
+                label,
+                info.armed || info.connected,
+            );
+            if enabled && (push || g.hit(b'H')) && !info.releasing {
+                self.command(Command::Dock(action));
+            }
         }
         if enabled && toggle {
             self.command(Command::Gear);

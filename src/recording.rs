@@ -1,5 +1,5 @@
 //! Live flight sessions save their suspended state directly. Debugging and
-//! tests may opt into KMR v6 recording to reproduce a flight from launch
+//! tests may opt into KMR v7 recording to reproduce a flight from launch
 //! and the exact commands consumed by the 60 Hz writer.
 //!
 //! This is an input recording. A replay never applies recorded impacts
@@ -20,13 +20,13 @@ pub use world::{Edit, Vessel, cull_indices};
 #[cfg(test)]
 mod tests;
 
-const TAG: &[u8; 4] = b"KMR\x06";
+const TAG: &[u8; 4] = b"KMR\x07";
 const UNITS: &[u8; 12] = b"m |kg|s |rad";
 const RATE: u32 = 60;
 // Increment both for shared physics or control changes.
 /// Also namespaces desktop save families so incompatible checkpoints stay intact.
-pub const STOCK_MODEL: u32 = 215;
-const IMPORTED_MODEL: u32 = 216;
+pub const STOCK_MODEL: u32 = 217;
+const IMPORTED_MODEL: u32 = 218;
 const MAX_TICKS: u32 = RATE * 60 * 60 * 24;
 const MAX_DESIGN: usize = Craft::MAX_SAVE_BYTES;
 pub const MAX_BYTES: usize = 64 * 1024 * 1024;
@@ -317,6 +317,7 @@ impl Recording {
             Start::Rendezvous(_, Approach::Formation) => 3,
             Start::Rendezvous(_, Approach::Closing) => 4,
             Start::Rendezvous(_, Approach::Impact) => 5,
+            Start::Rendezvous(_, Approach::Dock) => 8,
         };
         if let Start::Rendezvous(target, _) = &self.start {
             write(target)?;
@@ -366,6 +367,10 @@ impl Recording {
                 Start::Orbit(Body::from_id(data.byte()?).ok_or(Error::Design)?)
             }
             2 if other.is_empty() => Start::Splash,
+            8 => Start::Rendezvous(
+                Craft::decode(other).map_err(|_| Error::Design)?,
+                Approach::Dock,
+            ),
             n @ 3..=5 => Start::Rendezvous(
                 Craft::decode(other).map_err(|_| Error::Design)?,
                 [Approach::Formation, Approach::Closing, Approach::Impact][(n - 3) as usize],
@@ -544,7 +549,7 @@ pub(crate) fn write_input(out: &mut Vec<u8>, cmd: &Command) -> Result<()> {
 }
 
 pub(crate) fn read_input(data: &[u8]) -> Result<Command> {
-    if !matches!(data.first(), Some(0..=3 | 5..=20)) {
+    if !matches!(data.first(), Some(0..=3 | 5..=20 | 35)) {
         return Err(Error::Command);
     }
     let mut r = Reader(data);

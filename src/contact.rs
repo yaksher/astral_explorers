@@ -1008,6 +1008,22 @@ impl Hull {
         )
     }
 
+    /// A connector is addressed by permanent hull id, while a collision
+    /// refers to its current physical slot. The mating face is the +Y cap.
+    pub fn port(&self, slot: usize) -> Option<(usize, Vec3, Vec3)> {
+        let f = self.shape.frames.get(slot)?;
+        if !f.kind.docking_port() || self.damage[slot] >= 100 {
+            return None;
+        }
+        let pose = self.pose(slot);
+        let axis = pose.direction(f.axis);
+        Some((
+            f.id,
+            pose.point(f.center) + axis * (0.5 * f64::from(f.kind.spec().height)),
+            axis,
+        ))
+    }
+
     pub fn member_right(&self, slot: usize) -> Vec3 {
         self.pose(slot).direction(self.shape.frames[slot].right)
     }
