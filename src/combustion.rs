@@ -145,9 +145,9 @@ impl Flight {
             })
             .collect();
         for (body, slot, amounts, mix) in burning {
-            let (part, e) = self.source(body, slot);
+            let (_, e) = self.source(body, slot);
             let mass = amounts.iter().sum::<f64>();
-            let rate = part.spec().fuel / 1.2;
+            let rate = self.collider(body).hull.release_capacity(slot) / 1.2;
             let spent = self.drain_tank(body, slot, rate * dt / mass);
             let kg = combustible(spent, mix);
             if (self.time * 10.).floor() > ((self.time - dt) * 10.).floor() || spent == amounts {
@@ -613,6 +613,27 @@ mod tests {
             assert!(!f.rupturing());
             f.step(0.5);
             assert_eq!(blast(&f), kg);
+        }
+    }
+
+    #[test]
+    fn gradual_burn_uses_the_placed_tank_size() {
+        for shape in ["250:250:350", "128:45:180"] {
+            let c = Craft::decode(&format!("KSP14 0 Ba[{shape}:M]")).unwrap();
+            let mut f = Flight::try_new(&c).unwrap();
+            f.orbit_test();
+            let before = f.propellants(0).unwrap();
+            damage(&mut f, 0.98);
+            damage(&mut f, 0.03);
+            assert!(f.rupturing());
+            f.step(0.3);
+            let partial = f.propellants(0).unwrap();
+            for i in 0..2 {
+                assert!((partial[i] - 0.75 * before[i]).abs() < 1e-8);
+            }
+            f.step(0.91);
+            assert_eq!(f.propellants(0), Some([0.; 3]));
+            assert!(!f.rupturing());
         }
     }
 

@@ -41,7 +41,8 @@ impl Flight {
         };
         // Gameplay tuning: a half-damaged tank loses one full load in
         // a minute. Both liquids vent in their actual remaining ratio.
-        let rate = part.spec().fuel * damage * damage / 15.;
+        let capacity = self.collider(body).hull.release_capacity(slot);
+        let rate = capacity * damage * damage / 15.;
         let liquid = fuel + oxidizer;
         (liquid > 0.).then_some(rate)
     }
@@ -209,6 +210,31 @@ mod tests {
         assert_eq!((f.pos, f.vel), (intact.pos, intact.vel));
         assert_eq!(f.propellants(0), Some([0.; 3]));
         assert!(!f.leaking());
+    }
+
+    #[test]
+    fn fitted_leak_scales_with_capacity_after_identical_damage() {
+        for design in [
+            "KSP14 0 Ba[250:250:340:M]",
+            "KSP14 0 Ba[65:110:90:F]",
+            "KSP14 0 Ba[122:57:230:O]",
+        ] {
+            let mut f = Flight::try_new(&Craft::decode(design).unwrap()).unwrap();
+            f.orbit_test();
+            let mass = |f: &Flight| f.propellants(0).unwrap().iter().sum::<f64>();
+            let wet = mass(&f);
+            f.thermal.seed(
+                0,
+                PartHeat {
+                    damage: 0.5,
+                    ..PartHeat::default()
+                },
+            );
+            assert!((f.leak_rate(0, 0) - wet / 60.).abs() < 1e-8);
+            assert!(f.begin_leaks());
+            f.leak(15.);
+            assert!((mass(&f) - 0.75 * wet).abs() < 1e-8);
+        }
     }
 
     #[test]

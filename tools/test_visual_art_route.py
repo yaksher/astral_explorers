@@ -1,12 +1,12 @@
 """Neutral desktop art-route capture gate: actual editor only, no simulation."""
 from pathlib import Path
-import argparse, os, shutil, struct, subprocess, tempfile, zlib
+import argparse, os, shutil, struct, subprocess, tempfile, tomllib, zlib
 
 STRIDES=(12,20,40,4,64,32,32,32,32,56,1,20,1,20,64)
 GEOMETRY=tuple(range(2,11))+(13,14)
 def parse(path):
     data=path.read_bytes()
-    if data[:4]!=b"KFR\x07" or len(data)<404+4*16:
+    if data[:4]!=b"KFR\x09" or len(data)<404+4*16:
         raise ValueError("unexpected KFR version/size")
     if zlib.crc32(data[:-4])!=struct.unpack_from("<I",data,len(data)-4)[0]:
         raise ValueError("bad KFR CRC")
@@ -43,16 +43,27 @@ def main():
         if not png.is_file() or not kfr.is_file():raise RuntimeError("missing capture outputs")
         return parse(kfr)
     with tempfile.TemporaryDirectory(dir=out) as t:
-        temp=Path(t); none=temp/"none";bad=temp/"bad";none.mkdir();(bad/"art").mkdir(parents=True)
-        shutil.copyfile(stock,none/"parts.toml");shutil.copyfile(stock,bad/"parts.toml")
+        temp=Path(t)
+        none=temp/"none";bad=temp/"bad";valid=temp/"valid"
+        none.mkdir();(bad/"art").mkdir(parents=True);(valid/"art").mkdir(parents=True)
+        for directory in (none,bad,valid):
+            shutil.copyfile(stock,directory/"parts.toml")
+        row=next(p for p in tomllib.loads((stock.parent/"art/visuals.toml").read_text())["parts"] if p["code"]==a.code)
+        source=stock.parent/"art"/row["model"]
+        # Isolate the preview test from other artwork and fitted hull
+        # routes, even when the default bay design includes fitted shells.
+        shutil.copyfile(source,valid/"art/model.aem")
+        for page in source.parent.glob("*.rgba"):
+            shutil.copyfile(page,valid/"art"/page.name)
+        (valid/"art/visuals.toml").write_text(f'[[parts]]\ncode={a.code}\nmodel="model.aem"\n')
         (bad/"art/visuals.toml").write_text(f'[[parts]]\ncode={a.code}\nmodel="bad.aem"\n')
         (bad/"art/bad.aem").write_bytes(b"AEM1")
         absent=capture("absent",none/"parts.toml")
         malformed=capture("malformed",bad/"parts.toml")
         if (out/"absent.kfr").read_bytes()!=(out/"malformed.kfr").read_bytes() or (out/"absent.png").read_bytes()!=(out/"malformed.png").read_bytes():
             raise ValueError("malformed art did not preserve complete no-art capture")
-        art=capture("art",stock)
-        hover=capture("hover",stock,True)
+        art=capture("art",valid/"parts.toml")
+        hover=capture("hover",valid/"parts.toml",True)
         for other in (art,hover):
             if any(other[1][i]!=absent[1][i] for i in GEOMETRY):
                 raise ValueError("non-thumbnail model geometry changed")
