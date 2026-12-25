@@ -1418,6 +1418,28 @@ impl std::fmt::Display for ThrustReading {
     }
 }
 
+/// Names and descriptions can be wider than the fixed metadata line.
+/// Preserve the full text and ordinary typography whenever it fits;
+/// otherwise use its measured scaled width to fit the existing panel.
+fn fitted_label(
+    g: &mut Canvas,
+    (x, y): (f32, f32),
+    right: f32,
+    size: f32,
+    color: Color,
+    font: u32,
+    text: &str,
+) {
+    let available = (right - x).max(0.) * g.scale;
+    let width = crate::platform::measure(text, size * g.scale, font);
+    let size = if width > available {
+        size * (available / width) * 0.9999
+    } else {
+        size
+    };
+    g.txt(x, y, size, color, font, text);
+}
+
 fn info(g: &mut Canvas, p: Part, y: f32, atm: f64) {
     let spec = p.spec();
     let shaft_power = spec.shaft_power_kw();
@@ -1521,8 +1543,7 @@ fn info(g: &mut Canvas, p: Part, y: f32, atm: f64) {
     } else {
         &spec.kind
     };
-    let kind_size = prop_kind_width.map_or(12., |w| 12. * ((r.w - 28.) / w).min(1.));
-    g.txt(x, y + 33., kind_size, AMBER, MONO, kind);
+    fitted_label(g, (x, y + 33.), r.right() - 14., 12., AMBER, MONO, kind);
     well(g, rect(r.x + 7., y + 56., r.w - 14., r.h - 63.));
     let mut line = |j: usize, name: &str, value: std::fmt::Arguments| {
         let yy = y + 68. + j as f32 * 27.;
@@ -2013,6 +2034,24 @@ mod tests {
             );
             assert!(e.craft.is_empty() && e.grip.is_none());
             assert_eq!(e.undo.len(), history);
+        }
+    }
+
+    #[test]
+    fn civilian_catalogue_description_fits_at_both_ui_scales() {
+        use crate::ui_scale::UiScale;
+        let input = test_input();
+        for scale in [UiScale::MIN, UiScale::MAX] {
+            for p in [Part::Cabin, Part::Probe, Part::Battery] {
+                let mut frame = Frame::default();
+                let mut g = Canvas::scaled(&mut frame, &input, scale);
+                info(&mut g, p, TOP, 0.);
+                let label = &g.f.texts[1];
+                assert_eq!(label.text, p.spec().kind.as_ref());
+                let right = g.f.vertices.iter().map(|v| v.x).fold(0., f32::max) - 14. * g.scale;
+                assert!(label.x + platform::measure(&label.text, label.size, label.font) <= right);
+                assert_eq!(label.size, 12. * g.scale);
+            }
         }
     }
 

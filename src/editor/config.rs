@@ -705,7 +705,15 @@ impl Editor {
             format_args!("{kg:.1} {unit}"),
         );
         if !editable(part) {
-            g.txt(x, r.y + 76., 13., WHITE, BOLD, &part.spec().kind);
+            fitted_label(
+                g,
+                (x, r.y + 76.),
+                right,
+                13.,
+                WHITE,
+                BOLD,
+                &part.spec().kind,
+            );
             g.txt(
                 x,
                 r.y + 96.,
@@ -1093,6 +1101,68 @@ mod tests {
             },
         );
         f
+    }
+
+    #[test]
+    fn full_description_fits_read_only_settings_and_long_generic_text() {
+        use crate::platform::measure;
+        use crate::ui_scale::UiScale;
+        let input = test_input();
+        let mut craft = Craft::empty();
+        craft.insert(Part::Cabin, 0).unwrap();
+        let mut editor = Editor::default();
+        editor.replace(craft.clone());
+        assert!(!editable(Part::Cabin));
+        let history = editor.undo.len();
+        for scale in [UiScale::MIN, UiScale::MAX] {
+            let mut frame = Frame::default();
+            let mut g = Canvas::scaled(&mut frame, &input, scale);
+            let window = Window {
+                index: 0,
+                at: (300., 100.),
+                drag: None,
+                thrust: [0.; 2],
+            };
+            editor.part_window = Some(window);
+            let right = (window
+                .bounds(&g, Part::Cabin, craft.config(0).unwrap())
+                .right()
+                - 14.)
+                * g.scale;
+            editor.draw_part_window(&mut g);
+            let label =
+                g.f.texts
+                    .iter()
+                    .find(|t| t.text == Part::Cabin.spec().kind.as_ref())
+                    .unwrap();
+            assert!(label.x + measure(&label.text, label.size, label.font) <= right);
+            assert_eq!(label.size, 13. * g.scale);
+            assert_eq!(editor.craft, craft);
+            assert_eq!(editor.undo.len(), history);
+            // Force the long-description fit in both font variants,
+            // independent of what the locally installed catalogue contains.
+            let long = "Original civilian laboratory exterior description ".repeat(5);
+            for (font, normal_size) in [(MONO, 12.), (BOLD, 13.)] {
+                let mut frame = Frame::default();
+                let mut g = Canvas::scaled(&mut frame, &input, scale);
+                fitted_label(&mut g, (10., 12.), 190., normal_size, WHITE, font, &long);
+                let label = &g.f.texts[0];
+                assert_eq!(label.text, long);
+                assert_eq!(label.font, font);
+                assert!(label.size < normal_size * g.scale);
+                assert!(label.x + measure(&label.text, label.size, label.font) <= 190. * g.scale);
+                fitted_label(
+                    &mut g,
+                    (10., 32.),
+                    190.,
+                    normal_size,
+                    WHITE,
+                    font,
+                    "Laboratory",
+                );
+                assert_eq!(g.f.texts[1].size, normal_size * g.scale);
+            }
+        }
     }
 
     #[test]

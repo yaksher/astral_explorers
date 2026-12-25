@@ -273,7 +273,7 @@ impl Editor {
             }
             Dialog::Replace(name) => {
                 let r = window(g, "Replace saved craft?", 210.);
-                g.txt(r.x + 20., r.y + 70., 16., WHITE, MONO, &name);
+                filename(g, r.x + 20., r.y + 70., r.right() - 20., 16., WHITE, &name);
                 g.txt(
                     r.x + 20.,
                     r.y + 105.,
@@ -360,6 +360,13 @@ fn window(g: &mut Canvas, heading: &str, height: f32) -> Rect {
     g.txt(r.x + 43., r.y + 15., 20., WHITE, BOLD, heading);
     g.fill(rect(r.x + 2., r.y + 53., r.w - 4., 1.), BLACK);
     r
+}
+
+/// Full saved names must fit even with a wide user-supplied font atlas.
+/// Keep the ordinary size if it fits; shrink the display only, not the
+/// filename or the row's hit box. Measure the actual scaled font size.
+fn filename(g: &mut Canvas, x: f32, y: f32, right: f32, size: f32, color: Color, name: &str) {
+    fitted_label(g, (x, y), right, size, color, MONO, name);
 }
 
 fn button(r: Rect, index: usize) -> Rect {
@@ -592,8 +599,7 @@ impl List {
             }
             let color = if selected { MINT } else { WHITE };
             toolbar_icon(g, 0, slot.x + 19., slot.cy(), color);
-            g.txt(slot.x + 40., slot.y + 9., 15., color, MONO, &self.names[i]);
-            if examples {
+            let right = if examples {
                 g.right(
                     slot.right() - 12.,
                     slot.y + 11.,
@@ -602,7 +608,19 @@ impl List {
                     NORMAL,
                     EXAMPLES[i].hint,
                 );
-            }
+                slot.right() - 24. - measure(EXAMPLES[i].hint, 13. * g.scale, NORMAL) / g.scale
+            } else {
+                slot.right() - 4.
+            };
+            filename(
+                g,
+                slot.x + 40.,
+                slot.y + 9.,
+                right,
+                15.,
+                color,
+                &self.names[i],
+            );
         }
         g.right(
             list.right(),
