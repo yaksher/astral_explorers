@@ -257,8 +257,17 @@ impl<'a> HullArt<'a> {
             }
             let i = slot as usize;
             let candidate = self.instances.get(i).and_then(|&instance| {
-                mesh.imports
-                    .exterior(self.path(i, instance)?, slot, instance, added)
+                let mut skin =
+                    mesh.imports
+                        .exterior(self.path(i, instance)?, slot, instance, added)?;
+                for (j, upper) in [(i.wrapping_sub(1), true), (i + 1, false)] {
+                    if let Some(&mate) = self.instances.get(j)
+                        && self.damage.get(j).copied().unwrap_or(0) == 0
+                    {
+                        skin.join_motor(mate, upper);
+                    }
+                }
+                Some(skin)
             });
             if let Some(previous) = std::mem::replace(&mut pending, candidate) {
                 previous.append(pending.as_mut(), &mut mesh.vertices, &mut mesh.indices);
@@ -1598,6 +1607,73 @@ mod tests {
                     }
                 }
                 assert_eq!(faces, [true; 4], "{design}");
+            }
+        }
+    }
+
+    #[test]
+    fn capsule_bevels_close_on_packs_stages_and_motor_mounts() {
+        for design in [
+            "KSP15 0 ~02F3a~02F0a~02AAa[1.905:3.7:2:M]~01AFa",
+            "KSP15 0 ~02F4a~02F1a~0193a[3.912:1.2:3:M]~01ACa",
+            "KSP15 0 ~028Ba~02A8a[1.2:1.2:2:M]~01ACa",
+            "KSP15 0 ~028Aa~02AAa[4.191:1:2:M]~01A5a",
+        ] {
+            let report = Craft::decode(design).unwrap().check();
+            let parts = report.instances();
+            let mut model = Model::default();
+            let mut plain = Mesh::default();
+            vehicle::build(&mut plain, parts, false, &[], &[], None);
+            model.update(parts, [], Configuration::default(), (&[], &[]), &[], []);
+            let mut rims = vec![[0_f32; 2]; parts.len()];
+            for &i in &model.mesh.indices {
+                if (i as usize) < plain.vertices.len() {
+                    continue;
+                }
+                let v = model.mesh.vertices[i as usize];
+                let slot = v.slot as usize;
+                let [x, y, z] = v.pos;
+                let part = parts[slot];
+                let depth = -y - part.depth;
+                let end = usize::from(depth > part.height() / 2.);
+                if (depth - end as f32 * part.height()).abs() < 1e-5 {
+                    rims[slot][end] = rims[slot][end].max(x.hypot(z) * 2.);
+                }
+            }
+            for (i, pair) in parts.windows(2).enumerate() {
+                let expected = pair[0].hardware().bottom_width;
+                assert!(
+                    (rims[i][1] - expected).abs() < 1e-5,
+                    "{design} {i} {rims:?}"
+                );
+                if i + 2 < parts.len() {
+                    assert!(
+                        (rims[i + 1][0] - expected).abs() < 1e-5,
+                        "{design} {i} {rims:?}"
+                    );
+                }
+            }
+            // A separated capsule keeps the rounded bottom of its heat shield.
+            if parts[0].part.chute() {
+                model.update(
+                    &parts[1..2],
+                    [],
+                    Configuration::default(),
+                    (&[], &[]),
+                    &[],
+                    [],
+                );
+                let radius = model
+                    .mesh
+                    .indices
+                    .iter()
+                    .filter_map(|&i| {
+                        let [x, y, z] = model.mesh.vertices[i as usize].pos;
+                        ((y + parts[1].depth + parts[1].height()).abs() < 1e-5)
+                            .then_some(x.hypot(z))
+                    })
+                    .fold(0_f32, f32::max);
+                assert!(radius > 0. && radius < parts[1].width() * 0.47);
             }
         }
     }

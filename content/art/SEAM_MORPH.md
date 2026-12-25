@@ -104,8 +104,12 @@ the procedural shell if either end is unavailable.
 
 The renderer reserves both draws before connecting the visible rims. For
 a touching pair it compares the fitted diameter on the lower end of one
-piece with the upper diameter of the piece below. Both skins must be
-eligible. Parking, offsetting or separating the second part restores the
+piece with the upper diameter of the piece below. A procedural rocket motor can also supply a full disc at an intact
+mount, sleeve or stacked solid case. For two artwork meshes both need
+validated metadata at the facing end. An empty run list leaves an end
+unavailable, such as the tip of a fairing. The fitted upper diameter on a
+capsule is checked against its smaller recovery socket. Parking, offsetting
+or separating the second part restores the
 first bevel. Changing one taper end leaves the opposite join independent.
 All changes start from immutable source vertices. The normal transform
 accounts for the current taper. Picking, struts and collision shapes keep

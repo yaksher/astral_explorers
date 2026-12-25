@@ -59,6 +59,8 @@ pub(super) struct Seams {
     version: u32,
     lower: Rim,
     upper: Rim,
+    #[serde(skip)]
+    can_adapt: bool,
 }
 
 impl Seams {
@@ -77,11 +79,13 @@ impl Seams {
             return None;
         }
         profile::validate(&data.lower.end(), &data.upper.end(), vertices.len()).ok()?;
-        let cone = data.conical();
+        let unequal = data.lower.radius != data.upper.radius;
         for (rim, upper) in [(&mut data.lower, false), (&mut data.upper, true)] {
-            if (!cone && (2. * rim.radius - art.width).abs() > 1e-5 * art.width)
-                || rim.runs.is_empty()
-            {
+            // A closed nose or a recovery pack can have a single mating end.
+            if rim.runs.is_empty() {
+                continue;
+            }
+            if !unequal && (2. * rim.radius - art.width).abs() > 1e-5 * art.width {
                 return None;
             }
             // A sidecar from a different mesh must not pull an interior
@@ -90,7 +94,12 @@ impl Seams {
             let mut opposite = false;
             let mut shoulder = 0_f32;
             let mut outer = 0_f32;
-            rim.changes(vertices, upper, cone, |_, v| {
+            if unequal {
+                // Validate the full-band transform as well as the free
+                // profile before dispatching either one from a draw.
+                rim.changes(vertices, upper, true, |_, _| {})?;
+            }
+            rim.changes(vertices, upper, false, |_, v| {
                 let y = (v.pos[1] - art.center[1]) / art.size[1];
                 let reach = if upper { y } else { -y };
                 opposite |= reach < 0.;
@@ -103,9 +112,8 @@ impl Seams {
             if opposite || !at_face {
                 return None;
             }
-            if cone {
-                if !(0.0001..0.25).contains(&(shoulder / art.size[1]))
-                    || (outer - rim.radius).abs() > 0.05 * rim.radius
+            if unequal {
+                if (outer - rim.radius).abs() > 0.05 * rim.radius
                     || rim.radius * 2. > 1.05 * art.width
                 {
                     return None;
@@ -113,22 +121,18 @@ impl Seams {
                 rim.shoulder = shoulder;
             }
         }
-        if cone
-            && vertices.iter().any(|v| {
+        data.can_adapt = unequal
+            && [data.upper.shoulder, data.lower.shoulder]
+                .into_iter()
+                .all(|s| (0.0001..0.25).contains(&(s / art.size[1])))
+            && !vertices.iter().any(|v| {
                 let [x, y, z] = v.pos;
                 let depth = art.upper - y;
                 depth >= data.upper.shoulder
                     && art.size[1] - depth >= data.lower.shoulder
                     && x.hypot(z) <= 1e-6 * art.width
-            })
-        {
-            return None;
-        }
+            });
         Some(data)
-    }
-
-    fn conical(&self) -> bool {
-        self.lower.radius != self.upper.radius
     }
 
     /// The rolled bands end at the physical collar planes. Fit the wall
@@ -176,6 +180,7 @@ pub(crate) struct Exterior<'a> {
     slot: u32,
     instance: Instance,
     flush_upper: bool,
+    flush_lower: bool,
 }
 
 impl Assets {
@@ -191,7 +196,7 @@ impl Assets {
             added[0] + art.model.vertices.len(),
             added[1] + art.model.indices.len(),
         ];
-        if instance.part.adapter() != art.seams.as_ref().is_some_and(Seams::conical)
+        if instance.part.adapter() && !art.seams.as_ref().is_some_and(|s| s.can_adapt)
             || next[0] > MAX_ASSEMBLY_ART_VERTICES
             || next[1] > MAX_ASSEMBLY_ART_INDICES
             || instance.part.radial_module() && art.size.iter().any(|x| *x < 1e-4)
@@ -204,20 +209,70 @@ impl Assets {
             slot,
             instance,
             flush_upper: false,
+            flush_lower: false,
         })
     }
 }
 
 impl Exterior<'_> {
-    fn flush_with(&self, next: &Self) -> bool {
-        let (a, b) = (self.instance, next.instance);
-        self.art.seams.is_some()
-            && next.art.seams.is_some()
-            && !a.floating
-            && !b.floating
+    fn rim(&self, upper: bool) -> bool {
+        let Some(s) = &self.art.seams else {
+            return false;
+        };
+        let rim = if upper { &s.upper } else { &s.lower };
+        if rim.runs.is_empty() {
+            return false;
+        }
+        let spec = self.instance.part.spec();
+        if let Profile::Nose { .. } = spec.profile {
+            let width = if upper {
+                self.instance.hardware().top_width
+            } else {
+                spec.width
+            };
+            return (2. * rim.radius * spec.width / self.art.width - width).abs() < 1e-5;
+        }
+        self.instance.part.adapter() || s.lower.radius == s.upper.radius
+    }
+
+    fn matches(&self, other: Instance, upper: bool) -> bool {
+        let a = self.instance;
+        let shape = a.hardware();
+        let width = if upper {
+            shape.top_width
+        } else {
+            shape.bottom_width
+        };
+        !a.floating
+            && !other.floating
             && a.part.axial()
-            && a.touching_diameter(b, false)
-                .is_some_and(|d| (a.hardware().bottom_width - d).abs() <= 1e-6)
+            && self.rim(upper)
+            && a.touching_diameter(other, upper)
+                .is_some_and(|d| (width - d).abs() <= 1e-6)
+    }
+
+    /// Analytic motor faces are full-radius discs when stacked. A free
+    /// nozzle or a turbine inlet cannot provide that surface.
+    pub(crate) fn join_motor(&mut self, other: Instance, upper: bool) {
+        let spec = other.part.spec();
+        let flat = match spec.profile {
+            Profile::Booster => {
+                if upper {
+                    !other.exposed
+                } else {
+                    other.capped
+                }
+            }
+            Profile::Engine { .. } => !other.exposed || (!upper && !spec.airbreathing),
+            _ => false,
+        };
+        if flat && spec.model.is_empty() && self.matches(other, upper) {
+            if upper {
+                self.flush_upper = true;
+            } else {
+                self.flush_lower = true;
+            }
+        }
     }
 
     pub(crate) fn append(
@@ -226,10 +281,12 @@ impl Exterior<'_> {
         vertices: &mut Vec<Vertex>,
         indices: &mut Vec<u32>,
     ) {
-        let flush_lower = next.is_some_and(|below| {
-            below.flush_upper = self.flush_with(below);
-            below.flush_upper
-        });
+        let flush_lower = self.flush_lower
+            || next.is_some_and(|below| {
+                let flush = below.rim(true) && self.matches(below.instance, false);
+                below.flush_upper |= flush;
+                flush
+            });
         let art = self.art;
         let instance = self.instance;
         let model = &art.model;
@@ -244,8 +301,10 @@ impl Exterior<'_> {
             ] {
                 if active {
                     // Validated against the very same immutable source at load.
-                    rim.changes(&model.vertices, upper, seams.conical(), |i, v| drawn[i] = v)
-                        .expect("validated rim");
+                    rim.changes(&model.vertices, upper, instance.part.adapter(), |i, v| {
+                        drawn[i] = v
+                    })
+                    .expect("validated rim");
                 }
             }
         }
@@ -273,8 +332,9 @@ impl Exterior<'_> {
                 [width, instance.height() / art.size[1], width],
             )
         };
+        let adapter = art.seams.as_ref().filter(|_| instance.part.adapter());
         for v in drawn.iter_mut() {
-            if let Some(cone) = art.seams.as_ref().filter(|s| s.conical()) {
+            if let Some(cone) = adapter {
                 cone.fit_adapter(art, &hardware, v);
             } else {
                 v.pos = std::array::from_fn(|i| (v.pos[axes[i]] - origin[i]) * scale[i]);
