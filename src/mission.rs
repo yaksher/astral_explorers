@@ -17,7 +17,7 @@ use std::time::Instant;
 mod ground_tools;
 #[path = "instruments.rs"]
 mod instruments;
-use crate::chart::Chart;
+use crate::chart::{Chart, Roster};
 pub(crate) use instruments::{gear_panel, maneuver_panel};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -698,9 +698,18 @@ impl Mission {
                 {
                     (g.mx, g.my) = (-1., -1.);
                 }
-                let action =
-                    self.chart
-                        .draw(g, &self.run.sim, matches!(self.run.warp(), Warp::ToNode(_)));
+                let session = self.origin.as_deref().or(self.cached.as_deref());
+                let roster = self
+                    .network
+                    .as_deref()
+                    .and_then(network_flight::Network::roster)
+                    .unwrap_or_else(|| Roster::Solo(session.map_or(&[], Session::vessels)));
+                let action = self.chart.draw_fleet(
+                    g,
+                    &self.run.sim,
+                    matches!(self.run.warp(), Warp::ToNode(_)),
+                    roster,
+                );
                 (g.mx, g.my) = cursor;
                 self.map_action(action);
             }

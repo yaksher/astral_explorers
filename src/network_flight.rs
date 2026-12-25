@@ -122,6 +122,15 @@ impl Network {
         self.current
     }
 
+    pub(super) fn roster(&self) -> Option<Roster<'_>> {
+        let brief = self.brief()?;
+        Some(Roster::Lan {
+            pilot: brief.pilot,
+            fragments: brief.fragments,
+            ships: &self.ships,
+        })
+    }
+
     pub(super) fn send(&mut self, input: Input) {
         let Some(seen) = self.displayed else { return };
         self.sequence += 1;

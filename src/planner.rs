@@ -300,6 +300,7 @@ impl Planner {
             base,
             f,
             warping,
+            over_vessel,
             apsis_hover,
         } = view;
         let cursor = (g.mx, g.my);
@@ -385,12 +386,9 @@ impl Planner {
             && map.show_paths
             && self.menu.is_none()
             && !camera.dragging()
-            // The first click of a double-click on a vessel should not
-            // add a zero-delta-v maneuver on the path beneath its marker.
-            && !(g.i.pressed && std::iter::once(f.sample())
-                .chain(f.target().map(|t| t.sample()))
-                .filter_map(|s| map.project(frame.position(s)))
-                .any(|p| distance_sq(p, cursor) <= 144.))
+            // Vessel hover labels and double-clicks take priority over
+            // maneuver previews and clicks on the path beneath them.
+            && !over_vessel
             && g.over(area)
             && apsis_hover.is_none_or(|(_, path)| path != Path::Target)
             && f.status == Status::Flying
@@ -463,6 +461,7 @@ pub(super) struct Interaction<'a> {
     pub f: &'a Flight,
     pub base: &'a Track,
     pub warping: bool,
+    pub over_vessel: bool,
     pub apsis_hover: Option<(Sample, Path)>,
 }
 

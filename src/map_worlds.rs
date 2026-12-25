@@ -176,8 +176,8 @@ impl Chart {
             Focus::Node(i)
         } else if map.show_paths && near(f.sample()) {
             Focus::Craft
-        } else if map.show_paths && f.target().is_some_and(|t| near(t.sample())) {
-            Focus::Target
+        } else if let Some(marker) = self.vessels.hit(cursor) {
+            marker.target.then_some(Focus::Target)?
         } else {
             Focus::Body(map.pick_body(cursor, frame)?)
         };

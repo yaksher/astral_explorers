@@ -235,6 +235,7 @@ mod tests {
                     base: &Track::default(),
                     f: &f,
                     warping: true,
+                    over_vessel: false,
                     apsis_hover: None,
                 },
                 camera,

@@ -15,6 +15,8 @@ mod map_frame;
 mod map_pass;
 #[path = "map_track.rs"]
 mod map_track;
+#[path = "map_vessels.rs"]
+mod map_vessels;
 #[path = "map_worlds.rs"]
 mod map_worlds;
 #[path = "node_controls.rs"]
@@ -32,6 +34,7 @@ use astral_explorers::flight::{LUNE_ORBIT, LUNE_RADIUS, LUNE_SOI, VALE_RADIUS, l
 use map_camera::MapCamera;
 use map_frame::Origin;
 use map_track::{Path, Track};
+pub(crate) use map_vessels::Roster;
 use planner::Planner;
 
 const MAP_VERTICAL_INSET: f32 = 350.;
@@ -78,6 +81,7 @@ pub struct Chart {
     details: Vec<map_details::Pin>,
     pressed_pin: Option<(Point, map_details::Id)>,
     tags: Tags,
+    vessels: map_vessels::Markers,
     focus: Focus,
     rotate_parent: bool,
     body_menu: Option<body_menu::BodyMenu>,
@@ -104,6 +108,7 @@ impl Default for Chart {
             details: Vec::new(),
             pressed_pin: None,
             tags: Tags::default(),
+            vessels: Default::default(),
             focus: Focus::Craft,
             rotate_parent: false,
             body_menu: None,
@@ -229,7 +234,18 @@ impl Chart {
         self.dirty = false;
         result
     }
-    pub fn draw(&mut self, g: &mut Canvas, f: &Flight, warping: bool) -> MapAction {
+    #[cfg(test)]
+    fn draw(&mut self, g: &mut Canvas, f: &Flight, warping: bool) -> MapAction {
+        self.draw_fleet(g, f, warping, Roster::Solo(&[]))
+    }
+
+    pub fn draw_fleet(
+        &mut self,
+        g: &mut Canvas,
+        f: &Flight,
+        warping: bool,
+        roster: Roster<'_>,
+    ) -> MapAction {
         let area = rect(210., 105., g.w - 415., g.h - MAP_VERTICAL_INSET);
         self.refresh(f);
         self.focus_keys(g, f);
@@ -298,6 +314,7 @@ impl Chart {
             g.i.dt,
         );
         let cursor = (g.mx, g.my);
+        self.vessels.layout(g, &map, f, roster);
         let picked = self.double_click(g, area, &map, frame, f);
         let focus_body = self.body_input(g, area, &map, frame);
         let projected = self.projected_orbit();
@@ -309,6 +326,10 @@ impl Chart {
             f,
             base: &self.coast,
             warping,
+            over_vessel: self.vessels.hit(cursor).is_some()
+                || map
+                    .project(frame.position(f.sample()))
+                    .is_some_and(|p| distance_sq(p, cursor) <= 144.),
             apsis_hover,
         };
         let before = self.planner.selection();
@@ -411,6 +432,7 @@ impl Chart {
             if let Some(menu) = self.body_menu {
                 self.tags.reserve(menu.bounds.inset(-4.));
             }
+            self.vessels.draw(g, area, &mut self.tags);
             worlds.markers(g, map, area, &mut self.tags, None, f.body);
             return None;
         }
@@ -519,12 +541,10 @@ impl Chart {
         } else {
             false
         };
-        if let Some(p) = f
-            .target()
-            .and_then(|t| map.project(frame.position(t.sample())))
-        {
-            target_marker(g, tags, area, ship, p);
+        if let Some(p) = ship {
+            tags.reserve(rect(p.0 - 16., p.1 - 16., 32., 32.));
         }
+        self.vessels.draw(g, area, tags);
         if let Some(p) = ship {
             let i = self
                 .coast
@@ -564,9 +584,6 @@ impl Chart {
             tags.reserve(rect(x - 13., y - 13., 26., 26.));
         }
         let mut hover = apsis_ui::markers(g, area, tags, &self.pins, ship, !over_node);
-        if let Some(p) = ship {
-            tags.reserve(rect(p.0 - 16., p.1 - 16., 32., 32.));
-        }
         for (track, path) in [
             (&self.coast, Some(Path::Pilot)),
             (&self.planner.track, first_burn.map(Path::Planned)),
@@ -652,33 +669,6 @@ impl Reference {
 
 fn distance_sq(a: Point, b: Point) -> f32 {
     (a.0 - b.0).powi(2) + (a.1 - b.1).powi(2)
-}
-
-/// A pair can be much smaller than a single map pixel. Frame the
-/// pilot icon when coincident, keeping the actual projection as the
-/// anchor for the target label.
-fn target_marker(g: &mut Canvas, tags: &mut Tags, area: Rect, ship: Option<Point>, p: Point) {
-    let (x, y) = p;
-    if !area.has(x, y) {
-        return;
-    }
-    let close = ship.is_some_and(|s| distance_sq(s, p) < 32. * 32.);
-    let r = if close { 19. } else { 9. };
-    for a in [-1., 1.] {
-        for b in [-1., 1.] {
-            let q = (x + a * r, y + b * r);
-            for (ink, width) in [(DARK, 4.), (TARGET, 1.9)] {
-                g.line(q, (q.0 - 6. * a, q.1), width, ink);
-                g.line(q, (q.0, q.1 - 6. * b), width, ink);
-            }
-        }
-    }
-    if !close {
-        g.circle(x, y, 4., DARK);
-        g.circle(x, y, 2.3, TARGET);
-    }
-    tags.reserve(rect(x - r - 2., y - r - 2., r * 2. + 4., r * 2. + 4.));
-    tags.callout(g, area, p, "TARGET", TARGET);
 }
 
 /// The arrow crosses a gap in the ring, pointing inward on encounter.
