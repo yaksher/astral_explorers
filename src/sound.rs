@@ -71,13 +71,14 @@ pub struct Mix {
     pub fracture: Channel,
     pub explosion: Channel,
     pub clang: Channel,
+    pub rumble: Channel,
 }
 
 #[derive(Default)]
 struct Controls {
     steady: [AtomicU64; 7],
     aviation: [AtomicU64; 2],
-    hits: [AtomicU64; 4],
+    hits: [AtomicU64; 5],
     updated: AtomicBool,
     stop: AtomicBool,
 }
@@ -93,10 +94,10 @@ impl Controls {
         for (slot, tone) in self.aviation.iter().zip([m.rotor, m.turbine]) {
             slot.store(tone.word(), Ordering::Relaxed);
         }
-        for (slot, hit) in self
-            .hits
-            .iter()
-            .zip([m.impact, m.fracture, m.explosion, m.clang])
+        for (slot, hit) in
+            self.hits
+                .iter()
+                .zip([m.impact, m.fracture, m.explosion, m.clang, m.rumble])
         {
             if hit.power > 0. {
                 slot.fetch_max(hit.word(), Ordering::Relaxed);
@@ -230,8 +231,8 @@ impl Bed {
         let pressure = follow(&mut self.pressure, rng.next(), 0.001).clamp(-0.045, 0.045);
         let vent = rng.next();
         let turbulence = follow(&mut self.turbulent, vent, 0.08);
-        let lip = self.leak_lip.strike(vent, 1.78 + pressure);
-        let leak = (0.16 * (vent - turbulence) + 0.012 * lip) * (0.8 + 7. * pressure);
+        let lip = self.leak_lip.strike(vent, 1.78 + 0.25 * pressure);
+        let leak = (0.38 * (vent - turbulence) + 0.007 * lip) * (0.8 + 7. * pressure);
         let sputter = if rng.next() > 0.997 {
             1.
         } else {
@@ -263,6 +264,7 @@ struct Burst {
     ring: Ring,
     panel: Ring,
     seam: Ring,
+    wash: [f32; 3],
     stopping: bool,
 }
 
@@ -305,6 +307,21 @@ impl Burst {
                 let seam = self.seam.strike(tap, 1.992 - 0.154 * k);
                 0.057 * bell + 0.087 * panel + 0.12 * seam + 0.25 * self.crack * white
             }
+            4 => {
+                // Diffuse low roar arrives after the sharp direct sound.
+                // Excite a broad range of low frequencies. The irregular
+                // surges decay together without a pitched repeating echo.
+                self.body *= 0.999952;
+                let bass = follow(&mut self.low, white, 0.017);
+                let deep = follow(&mut self.wash[0], white, 0.002);
+                let roll = follow(&mut self.wash[1], white, 0.055);
+                let surge = follow(&mut self.phase, white, 0.00051).clamp(-0.022, 0.022);
+                let rise = 1. - self.body.powi(9);
+                let debris = follow(&mut self.wash[2], white, 0.16);
+                (5.6 * (bass - deep) + 0.95 * (roll - bass) + 0.31 * debris)
+                    * rise
+                    * (0.94 + 19. * surge)
+            }
             _ => {
                 // Detonation front, descending sub-bass and rolling noise tail.
                 self.body *= 0.9999;
@@ -332,7 +349,7 @@ struct Mixer {
     bed: Bed,
     drives: [Drive; 2],
     /// Three overlapping voices per transient type.
-    bursts: [[Burst; 3]; 4],
+    bursts: [[Burst; 3]; 5],
     stale: usize,
 }
 
@@ -731,6 +748,30 @@ mod tests {
         inside.jet.add(0.6, -1., false);
         let both = Level::read(inside.jet.word());
         assert!((both.right - 0.8).abs() < 0.0001 && (both.left - 0.6).abs() < 0.0001);
+    }
+
+    #[test]
+    fn heavy_burst_adds_a_late_stereo_roll_once_and_still_obeys_mute() {
+        let mut mixer = Mixer::new(Arc::default());
+        let mut mix = Mix::default();
+        mix.rumble.add(1., -1., false);
+        mixer.controls.update(mix);
+        mixer.controls.update(Mix::default());
+        let mut block = [[0.; 2]; 256];
+        mixer.fill(&mut block);
+        assert!(block.iter().all(|s| s[1] == 0.));
+        let onset = block.iter().map(|v| v[0] * v[0]).sum::<f32>().sqrt() / 16.;
+        let roll = listen(&mut mixer, 42);
+        assert!(roll > onset * 2. && roll > 0.05);
+        let tail = listen(&mut mixer, 170);
+        assert!((0.015..roll).contains(&tail));
+        listen(&mut mixer, 460);
+        assert_eq!(listen(&mut mixer, 1), 0.);
+        mixer.controls.update(mix);
+        assert!(listen(&mut mixer, 40) > 0.05);
+        mixer.controls.stop();
+        listen(&mut mixer, 12);
+        assert_eq!(listen(&mut mixer, 1), 0.);
     }
 
     #[test]

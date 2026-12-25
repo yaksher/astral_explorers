@@ -35,6 +35,7 @@ struct Path {
     gain: f32,
     pan: f32,
     cockpit: bool,
+    air: f32,
 }
 
 impl Listener {
@@ -72,6 +73,7 @@ impl Listener {
             gain: (gain * falloff) as f32,
             pan: (pan * self.right.dot(delta) / distance.max(1.)) as f32,
             cockpit,
+            air: self.air.clamp(0., 1.).sqrt() as f32,
         }
     }
 }
@@ -216,6 +218,21 @@ impl Effects {
     }
 
     fn sample(mix: &mut Mix, f: &Flight, e: &Event, path: Path, age: f64, fresh: bool) {
+        // Retain the direct thud in the pilot's frame even in vacuum.
+        // Only sustained low-frequency air noise needs this second path.
+        let rumble = |mix: &mut Mix, strength: f64| {
+            if strength < 0.005 {
+                return;
+            }
+            let air = if path.cockpit {
+                path.air
+                    .min(relative_density(f.body, e.time, e.pos).clamp(0., 1.).sqrt() as f32)
+            } else {
+                // External sources already include both atmospheric endpoints.
+                1.
+            };
+            path.add(&mut mix.rumble, strength * f64::from(air));
+        };
         match e.cue {
             Cue::Slide {
                 slip, part, other, ..
@@ -249,6 +266,10 @@ impl Effects {
                 // A gentle coupled impact starts before its impulse accrues.
                 let weight = level(impulse, 400.);
                 path.add(&mut mix.impact, level(closing, 4.) * (0.35 + 0.65 * weight));
+                rumble(
+                    mix,
+                    0.67 * level(impulse, 65_000.).powi(2) * level(closing, 40.),
+                );
                 if metallic(f, e, part, other) {
                     path.add(&mut mix.clang, level(closing, 1.8) * (1. - 0.35 * weight));
                 }
@@ -261,7 +282,10 @@ impl Effects {
                 path.add(&mut mix.explosion, 0.42);
                 path.add(&mut mix.clang, 0.56);
             }
-            Cue::Explosion { kg, .. } if fresh => path.add(&mut mix.explosion, level(kg, 280.)),
+            Cue::Explosion { kg, .. } if fresh => {
+                path.add(&mut mix.explosion, level(kg, 280.));
+                rumble(mix, level(kg, 2600.).powi(2));
+            }
             _ => {}
         }
     }
@@ -795,6 +819,38 @@ mod tests {
             assert_eq!(visible.kind, kind);
             assert_eq!(visible.normal, [0., 1., 0.]);
         }
+    }
+
+    #[test]
+    fn heavy_burst_volume_follows_air_and_release_size() {
+        let mut f = Flight::try_new(&Craft::default()).unwrap();
+        let hear = |f: &Flight, kg, cockpit, fresh| {
+            let path = Listener::new(&camera(10.), f).path(f.pos, cockpit);
+            let e = Event {
+                id: 1,
+                time: f.time,
+                pos: f.pos,
+                vel: f.vel,
+                cockpit,
+                radius: 1.,
+                cue: Cue::Explosion {
+                    part: Part::Tank,
+                    kg,
+                },
+            };
+            let mut mix = Mix::default();
+            Effects::sample(&mut mix, f, &e, path, 0., fresh);
+            mix
+        };
+        assert!(hear(&f, 100_000., false, true).rumble.gain() > 0.8);
+        assert!(hear(&f, 100_000., true, true).rumble.gain() > 0.8);
+        assert_eq!(hear(&f, 4., true, true).rumble.gain(), 0.);
+        assert_eq!(hear(&f, 100_000., true, false), Mix::default());
+        f.orbit_test();
+        assert_eq!(hear(&f, 100_000., false, true), Mix::default());
+        let inside = hear(&f, 100_000., true, true);
+        assert!(inside.explosion.gain() > 0.8);
+        assert_eq!(inside.rumble.gain(), 0.);
     }
 
     #[test]
