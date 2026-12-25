@@ -45,7 +45,7 @@ Provisional presets to cross-check here include `LMDE`, `PSOM`, `P120C`, `GR1`, 
 
 ### R3
 
-Provisional presets to cross-check here include `SIC`, `SII`, `SIVB`, `SIITaper`, `LunarTaper`, `DescentTank`, `ElectronCoreTank`, `ElectronUpperTank`, `FalconCoreTank`, `FalconUpperTank`, `SmallCoreTank`, `MediumCoreTank`, `CentaurTank`, `MediumUpperTank`, `AscentPropellantTank`, `ServiceRCSTank`, `SurveyorVernierTank`, `MarsDescentTank`, `LunarAscentTank`, `LunarDescentPlatformTank`, `ApolloServiceTank`, `DecorCharcoalColumn`, `DecorIvoryColumn`, `DecorSmallIvory`, `DecorBroadIvory`, `DecorSatinDrum`, `DecorSilverPod`, `DecorBronzePod`, `DecorBronzeCover`.
+Provisional presets to cross-check here include `SIC`, `SII`, `SIVB`, `SIITaper`, `LunarTaper`, `DescentTank`, `ElectronCoreTank`, `ElectronUpperTank`, `FalconCoreTank`, `FalconUpperTank`, `SmallCoreTank`, `MediumCoreTank`, `CentaurTank`, `MediumUpperTank`, `AscentPropellantTank`, `ServiceRCSTank`, `SurveyorVernierTank`, `MarsDescentTank`, `LunarAscentTank`, `LunarDescentPlatformTank`, `ApolloServiceTank`.
 
 **What should a tank preset look like, hold and weigh?** Cover cylindrical cores, upper stages, tapered transitions, external tanks, compact service or landing tanks and aircraft fuselage tanks. Search leads include Atlas, R-7, Saturn stages, Centaur, Shuttle external tank, Ariane, Long March, H-II, PSLV and reusable stages. Look for stage diagrams with component mass breakdowns and intertank sections.
 
@@ -55,7 +55,7 @@ Provisional presets to cross-check here include `SIC`, `SII`, `SIVB`, `SIITaper`
 
 ### R4
 
-Provisional presets to cross-check here include `MercuryPassengerCabin`, `ColumbiaPassengerCabin`, `EaglePassengerCabin`, `MercuryPackedShell`, `ApolloPackedShell`, `FriendshipCommand`, `ColumbiaCommand`, `EagleCommand`, `MercuryRingsail`, `ApolloRingsail`, `SurveyorLandingGear`, `EagleLandingGear`.
+Provisional presets to cross-check here include `FriendshipCommand`, `ColumbiaCommand`, `EagleCommand`, `MercuryRingsail`, `MercurySidePack`, `ApolloRingsail`, `SurveyorLandingGear`, `EagleLandingGear`.
 
 **What must survive launch, lunar landing and return?** Compare one-person through multi-crew capsules, a lifting entry vehicle, crew or cargo cabins, an uncrewed lander and a crewed descent and ascent pair. Search leads include Vostok, Mercury, Gemini, Soyuz, Apollo, Shenzhou, Orion, Dragon, Luna, Surveyor, Chandrayaan and Hayabusa. Separate command, orbital, service and return modules.
 
@@ -65,7 +65,7 @@ Provisional presets to cross-check here include `MercuryPassengerCabin`, `Columb
 
 ### R5
 
-Provisional presets to cross-check here include `SICCollar`, `SIICollar`, `LunarCollar`, `DockingRing`, `MarcoPassivePayload`, `VoyagerPassivePayload`, `RoverCellPair`, `SojournerSolarDeck`, `HubbleSolarWing`, `RoverPowerModule`, `HubbleWheelShell`, `DecorIvoryTaper`, `DecorIvoryRing`, `AtlasNose`, `ElectronNose`, `LaunchVehicleStageAdapter`, `MotorizedLightband`, `FalconInterstage`, `ElectronInterstage`, `ShuttleBoosterFitting`, `DragonDockingPort`, `StationDockingAdapter`, `MarCOCore`, `VoyagerBusCore`, `HubbleWheelSet`, `ColumbusLaboratory`, `StationBatteryORU`, `MastcamPayload`, `VoyagerDish`, `CanadarmPayload`, `NSTARPayload`, `SojournerRollingWheel`, `PerseveranceRollingWheel`, `Cannon`, `Ballast`, `Nova`, `Slew`, `Elbow`, `Ram`.
+Provisional presets to cross-check here include `SICCollar`, `SIICollar`, `LunarCollar`, `DockingRing`, `RoverCellPair`, `SojournerSolarDeck`, `HubbleSolarWing`, `RoverPowerModule`, `AtlasNose`, `ElectronNose`, `LaunchVehicleStageAdapter`, `MotorizedLightband`, `FalconInterstage`, `ElectronInterstage`, `ShuttleBoosterFitting`, `DragonDockingPort`, `StationDockingAdapter`, `MarCOCore`, `VoyagerBusCore`, `HubbleWheelSet`, `ColumbusLaboratory`, `StationBatteryORU`, `MastcamPayload`, `VoyagerDish`, `CanadarmPayload`, `NSTARPayload`, `SojournerRollingWheel`, `PerseveranceRollingWheel`, `Cannon`, `Ballast`, `Nova`, `Slew`, `Elbow`, `Ram`.
 
 **What keeps a small probe or crew vehicle working and connected?** Cover a probe bus and avionics, batteries, body-mounted and unfolding solar arrays, fuel cells or radioisotope power, reaction wheels, communications, trusses, docking ports, inline and radial release fittings, spring separators, wheels, a motorized hinge, a telescoping section and a robotic arm or grapple.
 

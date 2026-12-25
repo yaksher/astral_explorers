@@ -32,7 +32,10 @@ class Handoff(unittest.TestCase):
                                        brief, flags=re.M)
         provisional = set(re.findall(r"`([^`]+)`", " ".join(provisional_lines)))
         self.assertTrue(provisional <= {part["name"] for part in stock})
-        names = [part["name"] for part in stock if part["name"] not in provisional]
+        # The visual review predates the playable catalogue. Its original
+        # scope includes numerical fixtures, even after they leave the picker.
+        reference = tomllib.loads((check.ROOT.parents[1] / "content/parts.toml").read_text())["scenario_parts"]
+        names = [part["name"] for part in stock + reference if part["name"] not in provisional]
         section = (check.ROOT / "INDEX.md").read_text().split("## Stock coverage\n", 1)[1].split("\n## ", 1)[0]
         records = [r for path in sorted(check.ROOT.glob("R*/parts.json"))
                    for r in json.loads(path.read_text())]
@@ -44,7 +47,7 @@ class Handoff(unittest.TestCase):
             self.assertNotIn(name, rows)
             self.assertTrue(disposition and visual_gap, name)
             rows[name] = re.findall(r"`([^`]+)`", ids)
-        self.assertEqual(list(rows), names)
+        self.assertCountEqual(rows.keys(), names)
         for name, ids in rows.items():
             expected = [r["id"] for r in records if name in r["stock"]]
             self.assertEqual(ids, expected, name)

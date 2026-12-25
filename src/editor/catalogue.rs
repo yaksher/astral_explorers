@@ -726,7 +726,7 @@ mod tests {
     }
 
     #[test]
-    fn crew_badges_distinguish_eagle_entries_without_changing_selection() {
+    fn crew_badges_distinguish_command_and_passengers_without_changing_selection() {
         use crate::ui_scale::UiScale;
         let named = |name: &str| {
             craft::parts()
@@ -735,14 +735,13 @@ mod tests {
                 .find(|p| p.spec().name.as_ref() == name)
                 .unwrap()
         };
-        let command = named("EagleCommand");
-        let passenger = named("EaglePassengerCabin");
-        let probe = named("Probe");
+        let command = named("DoveFrontCabin");
+        let passenger = named("DovePassengerCabin");
+        let probe = named("MarCOCore");
         assert_eq!(crew_mark(command), Some(CrewMark::Command));
         assert_eq!(crew_mark(passenger), Some(CrewMark::Passenger));
         assert_eq!(crew_mark(probe), Some(CrewMark::Probe));
         assert_eq!(crew_mark(Tank), None);
-        assert_eq!(command.spec().label, passenger.spec().label);
 
         for scale in [UiScale::MIN, UiScale::MAX] {
             for (part, badge) in [(command, "CMD"), (passenger, "PAX"), (probe, "PROBE")] {
@@ -757,8 +756,8 @@ mod tests {
                 assert!(mark.y >= b.y * factor && mark.y + mark.size < b.bottom() * factor);
             }
             let mut editor = Editor::default();
-            editor.filter_parts("Eagle cabin").unwrap();
-            for (index, part) in [passenger, command].into_iter().enumerate() {
+            editor.filter_parts("Dove").unwrap();
+            for (index, part) in [command, passenger].into_iter().enumerate() {
                 let mut frame = Frame::default();
                 let input = test_input();
                 let g = Canvas::scaled(&mut frame, &input, scale);
@@ -972,7 +971,7 @@ mod tests {
         press(&mut e, tile(test_input().height, 1));
         press(&mut e, tab(0));
         assert!(e.category == Category::All);
-        assert!(matches!(e.grip.unwrap().source, Source::New(p) if p == Core));
+        assert_eq!(e.grip.unwrap().source, Source::New(Part::SII));
         assert!(e.craft.is_empty());
     }
 

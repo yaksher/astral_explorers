@@ -1462,7 +1462,7 @@ mod tests {
     }
 
     #[test]
-    fn default_srb_can_switch_to_liquid_and_unlink_its_controls() {
+    fn scenario_srb_can_switch_to_liquid_and_unlink_its_controls() {
         let mut e = Editor::default();
         let booster = e
             .report
@@ -1471,15 +1471,8 @@ mod tests {
             .find(|v| v.part == Booster)
             .unwrap()
             .index;
-        let b = catalogue::tile(test_input().height, 6);
-        let f = draw(
-            &mut e,
-            Input {
-                mx: b.cx(),
-                my: b.cy(),
-                ..test_input()
-            },
-        );
+        let mut f = Frame::default();
+        super::super::info(&mut Canvas::new(&mut f, &test_input()), Booster, TOP, 0.);
         assert!(f.texts.iter().any(|t| t.text.contains("switch to liquid")));
         let original = e.craft.config(booster).unwrap();
         assert!(original.solid);

@@ -1723,7 +1723,23 @@ mod tests {
         assert_eq!(Craft::decode(&e.craft.encode()).unwrap(), e.craft);
     }
 
-    fn grab(e: &mut Editor, part: Part) -> Frame {
+    // The placement fixtures include bench-only geometry. Click that
+    // fixture in an isolated list, then use the live bay for placement.
+    fn grab(e: &mut Editor, part: Part) {
+        let mut frame = Frame::default();
+        let b = catalogue::tile(test_input().height, 0);
+        let press = Input {
+            pressed: true,
+            released: true,
+            mx: b.cx(),
+            my: b.cy(),
+            ..test_input()
+        };
+        e.catalogue(&mut Canvas::new(&mut frame, &press), &[part], 0.);
+        assert_eq!(e.grip.as_ref().map(|g| g.source), Some(Source::New(part)));
+    }
+
+    fn click_stock_tile(e: &mut Editor, part: Part) -> Frame {
         let index = craft::parts().iter().position(|&p| p == part).unwrap();
         let tile = e.catalogue_scroll.reveal(test_input().height, index);
         let frame = draw(
@@ -2002,7 +2018,7 @@ mod tests {
     fn every_catalogue_tile_renders_a_loose_part_on_the_pickup_frame() {
         let mut e = Editor::default();
         for &part in craft::parts() {
-            let frame = grab(&mut e, part);
+            let frame = click_stock_tile(&mut e, part);
             let draft = e.lifted().unwrap();
             let expected = if part.spec().wing_area > 0. {
                 Part::Wing

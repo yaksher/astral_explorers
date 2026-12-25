@@ -170,20 +170,20 @@ fn the_browser_reaches_saved_craft_beyond_the_first_page() {
 
 #[test]
 fn catalogue_find_filters_clickable_parts_without_editing_a_design() {
-    use astral_explorers::craft::stock::Capsule;
+    use astral_explorers::craft::stock::Ghost;
     for mut e in [Editor::default(), Editor::plane_bench()] {
         let original = e.craft.clone();
         let title = e.title.text.clone();
         e.capture_category("Electrical").unwrap();
         click(&mut e, "Find");
-        enter(&mut e, "sTeR Po");
+        enter(&mut e, "lAnD gHo");
         let frame = draw(&mut e, test_input());
         assert!(frame.texts.iter().any(|t| t.text == "All parts"));
         assert!(frame.texts.iter().any(|t| t.text == "01"));
-        assert!(frame.texts.iter().any(|t| t.text == "Aster"));
-        assert!(frame.texts.iter().all(|t| t.text != "T-22"));
-        click(&mut e, "Aster");
-        assert!(matches!(e.grip.as_ref().map(|g| g.source), Some(Source::New(p)) if p == Capsule));
+        assert!(frame.texts.iter().any(|t| t.text == "Ghost"));
+        assert!(frame.texts.iter().all(|t| t.text != "S-IC"));
+        click(&mut e, "Ghost");
+        assert!(matches!(e.grip.as_ref().map(|g| g.source), Some(Source::New(p)) if p == Ghost));
         click(&mut e, "Find *");
         assert!(e.grip.is_some() && e.dialog.is_none());
         hit(&mut e, 27);
@@ -204,7 +204,7 @@ fn catalogue_find_filters_clickable_parts_without_editing_a_design() {
             draw(&mut e, test_input())
                 .texts
                 .iter()
-                .any(|t| t.text == "T-22")
+                .any(|t| t.text == "S-IC")
         );
         assert_eq!(e.title.text, title);
         assert_eq!(e.craft, original);
@@ -328,7 +328,7 @@ fn catalogue_find_keyboard_shortcut_is_separate_from_snap_and_held_parts() {
         assert_eq!(e.craft, original);
         hit(&mut e, b'F' as usize);
         assert_eq!(e.tools.snap, !snap);
-        click(&mut e, "T-22");
+        click(&mut e, "LM tanks");
         assert!(e.grip.is_some());
         draw(&mut e, input.clone());
         assert!(e.grip.is_some() && e.dialog.is_none());

@@ -18,34 +18,6 @@ model = "LunarTaper/model.aem"
 code = 420
 model = "DockingRing/model.aem"
 
-# Append to content/art/visuals.toml (desktop visual-only routing).
-# Do not set Spec.model or a functional imported mesh field.
-
-[[parts]]
-code = 600
-assembly = true
-model = "catalogue/26-marco/model.aem"
-
-[[parts]]
-code = 601
-assembly = true
-model = "catalogue/27-voyager-bus/model.aem"
-
-[[parts]]
-code = 602
-assembly = true
-model = "catalogue/28-friendship7/model.aem"
-
-[[parts]]
-code = 603
-assembly = true
-model = "catalogue/29-columbia/model.aem"
-
-[[parts]]
-code = 604
-assembly = true
-model = "catalogue/30-eagle-cabin/model.aem"
-
 [[parts]]
 code = 605
 assembly = true
@@ -86,74 +58,6 @@ model = "catalogue/34-hubble-sa3/model.aem"
 code = 623
 assembly = true
 model = "catalogue/35-mmrtg/model.aem"
-
-[[parts]]
-code = 624
-assembly = true
-model = "catalogue/31-mercury-ringsail/model.aem"
-
-[[parts]]
-code = 625
-assembly = true
-model = "catalogue/31-apollo-ringsail/model.aem"
-
-[[parts]]
-code = 626
-assembly = true
-model = "catalogue/36-hubble-wheels/model.aem"
-
-# Renderer-only appearance fragment; merge into content/art/visuals.toml.
-# Artwork paths relative to content/art. No Spec.model entries.
-
-[[parts]]
-code = 640
-assembly = true
-model = "catalogue/18-electron/model.aem"
-
-[[parts]]
-code = 641
-assembly = true
-model = "catalogue/18-falcon/model.aem"
-
-[[parts]]
-code = 642
-assembly = true
-model = "catalogue/18-game-small/model.aem"
-
-[[parts]]
-code = 643
-assembly = true
-model = "catalogue/18-game-medium/model.aem"
-
-[[parts]]
-code = 644
-assembly = true
-model = "catalogue/19-centaur/model.aem"
-
-[[parts]]
-code = 645
-assembly = true
-model = "catalogue/20-gr1/model.aem"
-
-[[parts]]
-code = 646
-assembly = true
-model = "catalogue/20-mars/model.aem"
-
-[[parts]]
-code = 647
-assembly = true
-model = "catalogue/20-lm-descent/model.aem"
-
-[[parts]]
-code = 648
-assembly = true
-model = "catalogue/21-lvsa/model.aem"
-
-[[parts]]
-code = 649
-assembly = true
-model = "catalogue/22-sic/model.aem"
 
 [[parts]]
 code = 650

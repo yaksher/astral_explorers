@@ -16,6 +16,8 @@ struct Manifest {
     parts: Vec<Spec>,
     #[serde(default)]
     test_parts: Vec<Spec>,
+    #[serde(default)]
+    scenario_parts: Vec<Spec>,
 }
 
 pub(super) struct Catalogue {
@@ -133,13 +135,15 @@ impl Catalogue {
     fn read(stock: &Path, local: Option<&Path>) -> Result<Self, String> {
         let (mut base, stock_crc) = read(stock)?;
         if cfg!(test) {
-            base.parts.append(&mut base.test_parts);
+            base.scenario_parts.append(&mut base.test_parts);
         }
-        if base.parts.iter().any(|s| !s.model.is_empty()) {
-            let path = stock
-                .canonicalize()
-                .map_err(|e| format!("{}: {e}", stock.display()))?;
-            resolve_models(path.parent().unwrap(), &mut base.parts, false)?;
+        for group in [&mut base.parts, &mut base.scenario_parts] {
+            if group.iter().any(|s| !s.model.is_empty()) {
+                let path = stock
+                    .canonicalize()
+                    .map_err(|e| format!("{}: {e}", stock.display()))?;
+                resolve_models(path.parent().unwrap(), group, false)?;
+            }
         }
         let mut local_crc = 0;
         if let Some(path) = local {
@@ -147,17 +151,24 @@ impl Catalogue {
                 .canonicalize()
                 .map_err(|e| format!("ASTRAL_KSP_PARTS {}: {e}", path.display()))?;
             let (mut extra, crc) = read(&path)?;
-            if !extra.test_parts.is_empty() {
+            if !extra.test_parts.is_empty() || !extra.scenario_parts.is_empty() {
                 return Err("expected playable parts only in ASTRAL_KSP_PARTS".into());
             }
             resolve_models(path.parent().unwrap(), &mut extra.parts, true)?;
             base.parts.append(&mut extra.parts);
             local_crc = crc;
         }
-        Self::index(base.parts, stock_crc, local_crc)
+        let visible = base.parts.len();
+        base.parts.append(&mut base.scenario_parts);
+        Self::index(base.parts, visible, stock_crc, local_crc)
     }
 
-    fn index(specs: Vec<Spec>, stock_crc: u32, local_crc: u32) -> Result<Self, String> {
+    fn index(
+        specs: Vec<Spec>,
+        visible: usize,
+        stock_crc: u32,
+        local_crc: u32,
+    ) -> Result<Self, String> {
         if specs.len() + Part::ROCKS >= u16::MAX as usize {
             return Err("too many parts to assign internal handles".into());
         }
@@ -201,8 +212,11 @@ impl Catalogue {
                 ));
             }
         }
+        // Reference vehicles use the same physical handles and checks as
+        // the playable stock. Only the picker omits the scenario suffix.
         let tiles = order
             .into_iter()
+            .take(visible)
             .map(|code| by_code[code].unwrap())
             .collect();
         let rocks: Manifest = toml::from_str(include_str!("../../../content/rocks.toml"))
@@ -256,6 +270,7 @@ mod tests {
 
     fn base() -> Vec<Spec> {
         let (mut file, _) = read(&stock_path()).unwrap();
+        file.parts.append(&mut file.scenario_parts);
         file.parts.append(&mut file.test_parts);
         file.parts
     }
@@ -269,7 +284,7 @@ mod tests {
         custom.name = "Custom".into();
         rows.insert(0, custom);
         let expected: Vec<_> = rows.iter().map(|s| s.code).collect();
-        let data = Catalogue::index(rows, 0, 0).unwrap();
+        let data = Catalogue::index(rows, expected.len(), 0, 0).unwrap();
         for (&id, &code) in data.tiles.iter().zip(&expected) {
             assert_eq!(data.specs[id.0.get() as usize - 1].code, code);
             assert_eq!(data.by_code[code as usize], Some(id));
@@ -277,6 +292,19 @@ mod tests {
         assert_eq!(data.by_code[b'A' as usize], Some(Part::Capsule));
         assert_eq!(data.by_code[b'B' as usize], Some(Part::Tank));
         assert_eq!(data.tiles.len(), expected.len());
+    }
+
+    #[test]
+    fn the_picker_exposes_the_playable_manifest_and_hides_reference_fixtures() {
+        let (manifest, _) = read(&stock_path()).unwrap();
+        let data = Catalogue::read(&stock_path(), None).unwrap();
+        assert_eq!(manifest.parts.len(), data.tiles.len());
+        let id = |s: &Spec| data.by_code[usize::from(s.code)].unwrap();
+        assert!(data.tiles.iter().copied().eq(manifest.parts.iter().map(id)));
+        for fixture in manifest.scenario_parts.iter().chain(&manifest.test_parts) {
+            assert!(!data.tiles.contains(&id(fixture)));
+        }
+        assert_eq!(data.tiles[0], Part::FriendshipCommand);
     }
 
     #[test]
@@ -294,7 +322,7 @@ mod tests {
     #[test]
     fn invalid_bindings_do_not_publish_a_catalogue() {
         let check = |rows, message| {
-            let err = Catalogue::index(rows, 0, 0).err().unwrap();
+            let err = Catalogue::index(rows, 1, 0, 0).err().unwrap();
             assert!(err.contains(message), "{err}");
         };
         let mut rows = base();

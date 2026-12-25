@@ -8,7 +8,9 @@
 # Optional flex multiplies elastic compliance. Higher values flex more.
 # It defaults to 1.0 and must be finite and positive.
 
-[[parts]]
+# These reference parts keep the numerical regression scenarios independent
+# of the playable hardware. All entries share code and name validation.
+[[scenario_parts]]
 name = "Capsule"
 crush_depth = 0.65
 crew = 3
@@ -29,7 +31,7 @@ impact = 450_000.0
 heat_limit = 1800.0
 face_cd = 0.145
 
-[[parts]]
+[[scenario_parts]]
 name = "Tank"
 flex = 1.0
 code = "B"
@@ -45,7 +47,7 @@ fuel = 2000
 impact = 300_000.0
 heat_limit = 850.0
 
-[[parts]]
+[[scenario_parts]]
 name = "Gear"
 mount_crush = 0.08
 code = "C"
@@ -58,7 +60,7 @@ label = "Gear"
 title = "Landing gear"
 kind = "Deployable / stack"
 
-[[parts]]
+[[scenario_parts]]
 name = "Engine"
 mount_crush = 0.1
 alternator = 0.6
@@ -78,7 +80,7 @@ crush_depth = 0.26
 impact = 115_000.0
 heat_limit = 1450.0
 
-[[parts]]
+[[scenario_parts]]
 name = "Split"
 mount_crush = 0.04
 code = "E"
@@ -91,7 +93,7 @@ label = "Stack dec."
 title = "Stack decoupler"
 kind = "Stage break / straight"
 
-[[parts]]
+[[scenario_parts]]
 name = "Core"
 mount_crush = 0.1
 flex = 1.0
@@ -109,7 +111,7 @@ fuel = 16_000
 impact = 1_200_000.0
 heat_limit = 850.0
 
-[[parts]]
+[[scenario_parts]]
 name = "Booster"
 mount_crush = 0.08
 code = "G"
@@ -133,7 +135,7 @@ heat_limit = 1450.0
 face_cd = 0.12
 side_cd = 0.48
 
-[[parts]]
+[[scenario_parts]]
 name = "Main"
 mount_crush = 0.12
 alternator = 2.0
@@ -153,7 +155,7 @@ crush_depth = 0.40
 impact = 850_000.0
 heat_limit = 1450.0
 
-[[parts]]
+[[scenario_parts]]
 name = "Adapter"
 mount_crush = 0.1
 code = "I"
@@ -168,37 +170,7 @@ dry = 100
 impact = 90_000.0
 face_cd = 0.12
 
-[[parts]]
-name = "Radial"
-mount_crush = 0.055
-crush_depth = 0.12
-flex = 1.0
-code = "1"
-profile = { shape = "rail" }
-height = 1.6
-width = 0.58
-dry = 25
-impact = 90_000.0
-label = "Radial dec."
-title = "Radial decoupler"
-kind = "Drop rail / tank surface"
-
-[[parts]]
-name = "SpringRail"
-code = "d"
-profile = { shape = "rail" }
-height = 1.6
-width = 0.58
-dry = 50
-impact = 90_000.0
-mount_crush = 0.055
-crush_depth = 0.12
-ejection_energy = 2_000
-label = "Spring dec."
-title = "Spring radial decoupler"
-kind = "Outward push / tank surface"
-
-[[parts]]
+[[scenario_parts]]
 name = "Jet"
 code = "J"
 profile = { shape = "jet" }
@@ -217,7 +189,7 @@ heat_limit = 1250.0
 face_cd = 0.58
 side_cd = 0.54
 
-[[parts]]
+[[scenario_parts]]
 name = "Probe"
 code = "P"
 profile = { shape = "module" }
@@ -235,7 +207,7 @@ drain = 0.1
 torque = 600
 wheel_drain = 0.06
 
-[[parts]]
+[[scenario_parts]]
 name = "Battery"
 code = "L"
 profile = { shape = "module" }
@@ -249,7 +221,7 @@ kind = "500 EC / stack"
 charge = 500
 capacity = 500
 
-[[parts]]
+[[scenario_parts]]
 name = "Solar"
 code = "S"
 profile = { shape = "module", radial = true }
@@ -263,7 +235,7 @@ title = "Helio solar panel"
 kind = "Sunlight / 1.6 EC/s"
 solar = 1.6
 
-[[parts]]
+[[scenario_parts]]
 name = "Wheel"
 code = "W"
 profile = { shape = "module" }
@@ -277,7 +249,7 @@ kind = "15 kN m / 0.45 EC/s"
 torque = 15000
 wheel_drain = 0.45
 
-[[parts]]
+[[scenario_parts]]
 name = "Cabin"
 code = "V"
 profile = { shape = "module" }
@@ -291,7 +263,7 @@ kind = "4 seats / stack"
 crew = 4
 cabin = true
 
-[[parts]]
+[[scenario_parts]]
 name = "Generator"
 code = "N"
 profile = { shape = "module" }
@@ -304,7 +276,7 @@ title = "Ember generator"
 kind = "Continuous / 0.75 EC/s"
 generator = 0.75
 
-[[parts]]
+[[scenario_parts]]
 name = "Parachute"
 code = "R"
 profile = { shape = "module" }
@@ -319,7 +291,7 @@ chute_area = 420
 deploy_altitude = 1000
 min_pressure = 0.04
 
-[[parts]]
+[[scenario_parts]]
 name = "SideChute"
 code = "U"
 profile = { shape = "module", radial = true }
@@ -335,52 +307,8 @@ chute_area = 210
 deploy_altitude = 1000
 min_pressure = 0.04
 
-[[parts]]
-name = "Impactor"
-code = "K"
-category = "utility"
-profile = { shape = "rail" }
-height = 1.2
-width = 0.56
-dry = 16
-impact = 36_000
-ejection_energy = 2_000_000
-label = "Kite"
-title = "Kite impactor"
-kind = "Stage to fire outwards"
-
-[[parts]]
-name = "Radiant"
-code = "Z"
-category = "utility"
-profile = { shape = "module", radial = true }
-height = 0.72
-width = 0.52
-mount_depth = 0.45
-dry = 60
-impact = 38_000
-beam_energy = 180_000_000
-label = "Lumen"
-title = "Lumen heat emitter"
-kind = "Stage for a 1 s pulse"
-
-[[parts]]
-name = "Burst"
-code = "X"
-category = "utility"
-profile = { shape = "module", radial = true }
-height = 0.64
-width = 0.58
-mount_depth = 0.42
-dry = 45
-impact = 34_000
-burst_energy = 2_200_000
-label = "Pyre"
-title = "Pyre burst charge"
-kind = "Stage / bursts in 1 s"
-
 # Survey aircraft. Fuselage and mixed rocket tanks share the same LF pool.
-[[parts]]
+[[scenario_parts]]
 name = "Fuselage"
 code = "f"
 profile = { shape = "tank" }
@@ -394,7 +322,7 @@ title = "Survey LF fuselage"
 kind = "Liquid fuel only / stack"
 impact = 260000
 
-[[parts]]
+[[scenario_parts]]
 name = "Turbofan"
 code = "j"
 profile = { shape = "engine" }
@@ -410,7 +338,7 @@ kind = "Atmospheric / liquid fuel only"
 impact = 125000
 heat_limit = 1350
 
-[[parts]]
+[[scenario_parts]]
 name = "SurveyWing"
 # The narrow visual thickness is not a tubular beam diameter: the wing has a spar.
 flex = 0.01
@@ -427,7 +355,7 @@ title = "Survey wing panel"
 kind = "Fixed wing / side mount"
 impact = 85000
 
-[[parts]]
+[[scenario_parts]]
 name = "ScoutWing"
 flex = 0.01
 code = "s"
@@ -443,7 +371,7 @@ title = "Scout rectangular wing"
 kind = "Fixed wing / side mount"
 impact = 48000
 
-[[parts]]
+[[scenario_parts]]
 name = "SwiftWing"
 flex = 0.01
 code = "k"
@@ -459,7 +387,7 @@ title = "Swift tapered wing"
 kind = "Fixed wing / side mount"
 impact = 72000
 
-[[parts]]
+[[scenario_parts]]
 name = "Fin"
 flex = 0.01
 code = "i"
@@ -475,7 +403,7 @@ title = "Booster stabilizing fin"
 kind = "Fixed fin / side mount"
 impact = 22000
 
-[[parts]]
+[[scenario_parts]]
 name = "Keel"
 flex = 0.01
 code = "t"
@@ -491,7 +419,7 @@ title = "Keel tail fin"
 kind = "Fixed fin / side mount"
 impact = 35000
 
-[[parts]]
+[[scenario_parts]]
 name = "SteeringFin"
 flex = 0.01
 code = "r"
@@ -508,7 +436,7 @@ title = "Steering fin"
 kind = "All-moving fin / side mount"
 impact = 30000
 
-[[parts]]
+[[scenario_parts]]
 name = "Canard"
 flex = 0.01
 code = "c"
@@ -525,7 +453,7 @@ title = "Canard foreplane"
 kind = "All-moving canard / side mount"
 impact = 25000
 
-[[parts]]
+[[scenario_parts]]
 name = "Elevon"
 flex = 0.01
 code = "e"
@@ -542,7 +470,7 @@ title = "Survey control surface"
 kind = "All-moving elevon / side mount"
 impact = 36000
 
-[[parts]]
+[[scenario_parts]]
 name = "Stabilator"
 flex = 0.01
 code = "a"
@@ -559,7 +487,7 @@ title = "Stabilator tailplane"
 kind = "All-moving tailplane / side mount"
 impact = 51000
 
-[[parts]]
+[[scenario_parts]]
 name = "RunwayWheel"
 # The undercarriage has a load-bearing strut behind the narrow tyre.
 flex = 0.01
@@ -575,6 +503,128 @@ label = "Runway wheel"
 title = "Fixed landing wheel"
 kind = "Rolling undercarriage / surface"
 impact = 100000
+
+# Command modules and probes
+[[parts]]
+name = "FriendshipCommand"
+code = 752
+label = "Friendship 7"
+title = "Mercury Friendship 7 capsule"
+kind = "Crew command / 1 seat"
+category = "pods"
+profile = { shape = "nose", socket = true }
+wall_profile = [[0,0.285],[0.235,0.285],[0.366,0.424],[0.53,0.424],[0.71,0.551],[1.82,0.90],[2.025,0.9525],[2.261,0.9525]]
+height = 2.261
+width = 1.905
+dry = 950
+impact = 427500
+crew = 1
+capacity = 32400
+charge = 32400
+heat_limit = 1800
+
+[[parts]]
+name = "ColumbiaCommand"
+code = 753
+label = "Columbia CM"
+title = "Columbia command module"
+kind = "Crew command / 3 seats"
+category = "pods"
+profile = { shape = "nose", socket = true }
+wall_profile = [[0,0.575],[0.17,0.588],[2.11,1.816],[2.39,1.956],[2.718,1.956]]
+height = 2.718
+width = 3.912
+dry = 4900
+impact = 2205000
+crew = 3
+capacity = 12096
+charge = 12096
+heat_limit = 1800
+
+[[parts]]
+name = "EagleCommand"
+# Approximate the cabin attitude jets with the electrical torque control.
+torque = 1700
+roll_torque = 1100
+wheel_drain = 0.9
+face_cd = 0.20
+code = 754
+label = "Eagle cabin"
+title = "Eagle lunar command cabin"
+kind = "Crew command / 2 seats"
+category = "pods"
+profile = { shape = "module" }
+height = 3.7592
+width = 4.2926
+dry = 1750
+impact = 787500
+crew = 2
+capacity = 59673.6
+charge = 59673.6
+heat_limit = 850
+
+[[parts]]
+name = "MarCOCore"
+code = 750
+label = "MarCO core"
+title = "MarCO small probe core"
+kind = "Probe command / fixed solar deck"
+category = "pods"
+profile = { shape = "module" }
+height = 0.366
+width = 0.243
+dry = 12.0
+impact = 5400
+probe = true
+charge = 172.8
+capacity = 172.8
+drain = 0.012
+solar = 0.035
+
+[[parts]]
+name = "VoyagerBusCore"
+code = 751
+label = "Voyager bus"
+title = "Voyager electronics bus"
+kind = "Probe command / external power"
+category = "pods"
+profile = { shape = "module" }
+height = 0.8
+width = 1.8
+dry = 210
+impact = 94500
+probe = true
+drain = 0.12
+
+[[parts]]
+name = "DoveFrontCabin"
+code = 605
+label = "Dove front"
+title = "Dove-style front passenger cabin"
+kind = "Crew command / 2 seats"
+category = "pods"
+profile = { shape = "module" }
+height = 3.15
+width = 1.9
+dry = 320
+impact = 340000
+crew = 2
+cabin = false
+
+[[parts]]
+name = "AtrFrontCabin"
+code = 607
+label = "ATR front"
+title = "ATR-style front passenger cabin"
+kind = "Crew command / 2 seats"
+category = "pods"
+profile = { shape = "module" }
+height = 4.2
+width = 2.95
+dry = 885
+impact = 340000
+crew = 2
+cabin = false
 
 # Provisional Saturn stage totals and vacuum performance. See design/hardware.md.
 [[parts]]
@@ -811,6 +861,37 @@ height = 0.38
 dry = 210
 impact = 110_000
 heat_limit = 900
+
+# Compact PSOM-XL strap-on fittings, estimated game envelopes and spring.
+[[parts]]
+name = "Radial"
+mount_crush = 0.055
+crush_depth = 0.12
+flex = 1.0
+code = "1"
+profile = { shape = "rail" }
+height = 1.6
+width = 0.58
+dry = 25
+impact = 90_000.0
+label = "PSLV rail"
+title = "PSLV strap-on decoupler"
+kind = "Drop rail / tank surface"
+
+[[parts]]
+name = "SpringRail"
+code = "d"
+profile = { shape = "rail" }
+height = 1.6
+width = 0.58
+dry = 50
+impact = 90_000.0
+mount_crush = 0.055
+crush_depth = 0.12
+ejection_energy = 2_000
+label = "PSLV spring"
+title = "PSLV spring decoupler"
+kind = "Outward push / tank surface"
 
 # Solid profiles are normalized elapsed time / fraction of peak thrust.
 # Published peak and duration anchors and provisional Isp in design/hardware.md.
@@ -1300,7 +1381,52 @@ heat_limit = 980
 face_cd = 0.26
 side_cd = 0.43
 
-# Game-only range equipment. Magazine mass is included in dry mass.
+# Range equipment for the sandbox.
+[[parts]]
+name = "Impactor"
+code = "K"
+category = "utility"
+profile = { shape = "rail" }
+height = 1.2
+width = 0.56
+dry = 16
+impact = 36_000
+ejection_energy = 2_000_000
+label = "Kite"
+title = "Kite impactor"
+kind = "Stage to fire outwards"
+
+[[parts]]
+name = "Radiant"
+code = "Z"
+category = "utility"
+profile = { shape = "module", radial = true }
+height = 0.72
+width = 0.52
+mount_depth = 0.45
+dry = 60
+impact = 38_000
+beam_energy = 180_000_000
+label = "Lumen"
+title = "Lumen heat emitter"
+kind = "Stage for a 1 s pulse"
+
+[[parts]]
+name = "Burst"
+code = "X"
+category = "utility"
+profile = { shape = "module", radial = true }
+height = 0.64
+width = 0.58
+mount_depth = 0.42
+dry = 45
+impact = 34_000
+burst_energy = 2_200_000
+label = "Pyre"
+title = "Pyre burst charge"
+kind = "Stage / bursts in 1 s"
+
+# Magazine mass is included in dry mass.
 [[parts]]
 name = "Cannon"
 code = 446
@@ -1445,7 +1571,6 @@ label = "Spin"
 title = "Spin fixture"
 kind = "Contact"
 
-
 [[test_parts]]
 name = "TestTank"
 flex = 1.5
@@ -1473,103 +1598,12 @@ kind = "Drop rail"
 dry = 25.0
 impact = 80_000.0
 
-# Append these independent benign generic gameplay variants to the stock parts list.
-# All balance fields are copied verbatim from existing fictional Battery/Cabin
-# stock templates, not from historical catalogue data. No command, electrical,
-# propulsion, reentry, aerodynamic or control functionality is supplied.
-
-[[parts]]
-name = "MarcoPassivePayload"
-code = 600
-label = "MarCO payload"
-title = "MarCO-inspired passive payload"
-kind = "Passive display payload / no command or relay"
-category = "utility"
-profile = { shape = "module" }
-height = 0.33
-width = 1.25
-dry = 25
-impact = 54000
-
-[[parts]]
-name = "VoyagerPassivePayload"
-code = 601
-label = "Voyager payload"
-title = "Voyager-inspired passive payload"
-kind = "Passive display payload / no command or relay"
-category = "utility"
-profile = { shape = "module" }
-height = 0.33
-width = 1.25
-dry = 25
-impact = 54000
-
-[[parts]]
-name = "MercuryPassengerCabin"
-code = 602
-label = "Mercury cabin"
-title = "Mercury-style passenger cabin"
-kind = "Generic passenger space / no command"
-category = "utility"
-profile = { shape = "module" }
-height = 2.3
-width = 2.5
-dry = 2250
-impact = 340000
-crew = 4
-cabin = true
-
-[[parts]]
-name = "ColumbiaPassengerCabin"
-code = 603
-label = "Columbia cabin"
-title = "Columbia-style passenger cabin"
-kind = "Generic passenger space / no command"
-category = "utility"
-profile = { shape = "module" }
-height = 2.3
-width = 2.5
-dry = 2250
-impact = 340000
-crew = 4
-cabin = true
-
-[[parts]]
-name = "EaglePassengerCabin"
-code = 604
-label = "Eagle cabin"
-title = "Eagle-style passenger cabin"
-kind = "Generic passenger space / no command"
-category = "utility"
-profile = { shape = "module" }
-height = 2.3
-width = 2.5
-dry = 2250
-impact = 340000
-crew = 4
-cabin = true
-
-[[parts]]
-name = "DoveFrontCabin"
-code = 605
-label = "Dove front"
-title = "Dove-style front passenger cabin"
-kind = "Crew command / 2 seats"
-category = "pods"
-profile = { shape = "module" }
-height = 3.15
-width = 1.9
-dry = 320
-impact = 340000
-crew = 2
-cabin = false
-
 [[parts]]
 name = "DovePassengerCabin"
 code = 606
 label = "Dove cabin"
 title = "Dove-style passenger cabin"
-kind = "Generic passenger space / no command"
+kind = "Passenger cabin / no command"
 category = "utility"
 profile = { shape = "module" }
 height = 2.15
@@ -1580,26 +1614,11 @@ crew = 4
 cabin = true
 
 [[parts]]
-name = "AtrFrontCabin"
-code = 607
-label = "ATR front"
-title = "ATR-style front passenger cabin"
-kind = "Crew command / 2 seats"
-category = "pods"
-profile = { shape = "module" }
-height = 4.2
-width = 2.95
-dry = 885
-impact = 340000
-crew = 2
-cabin = false
-
-[[parts]]
 name = "AtrPassengerCabin"
 code = 608
 label = "ATR cabin"
 title = "ATR-style passenger cabin"
-kind = "Generic passenger space / no command"
+kind = "Passenger cabin / no command"
 category = "utility"
 profile = { shape = "module" }
 height = 2.45
@@ -1669,184 +1688,6 @@ width = 0.64
 dry = 45
 impact = 54000
 generator = 0.11
-
-# Passive decorative shells: existing generic module envelope only.
-# No canopy deployment or actual wheel/control behavior is represented.
-[[parts]]
-name = "MercuryPackedShell"
-code = 624
-label = "Mercury pack"
-title = "Mercury-inspired packed canopy shell"
-kind = "Decorative pack / no deployment"
-category = "utility"
-profile = { shape = "module" }
-height = 0.33
-width = 1.25
-dry = 25
-impact = 54000
-
-[[parts]]
-name = "ApolloPackedShell"
-code = 625
-label = "Apollo pack"
-title = "Apollo-inspired packed canopy shell"
-kind = "Decorative pack / no deployment"
-category = "utility"
-profile = { shape = "module" }
-height = 0.33
-width = 1.25
-dry = 25
-impact = 54000
-
-[[parts]]
-name = "HubbleWheelShell"
-code = 626
-label = "Wheel shell"
-title = "Hubble-inspired wheel exterior"
-kind = "Decorative housing / no control"
-category = "utility"
-profile = { shape = "module" }
-height = 0.33
-width = 1.25
-dry = 25
-impact = 54000
-
-# Integration fragment: merge these [[parts]] records into stock parts.toml.
-# All are the same inert generic game module (existing generic fixture defaults).
-# Artwork selection is a separate renderer-only sidecar; no Spec.model field.
-# Dimensions, dry and impact are fictional placeholders from the generic loader
-# fixture, not real sizes, mass, load rating or other hardware data.
-# No fuel, actuator, separation, coupling, deployment or other active property.
-
-[[parts]]
-name = "DecorCharcoalColumn"
-code = 640
-category = "structural"
-profile = { shape = "module" }
-width = 1
-height = 1
-dry = 1
-impact = 1000
-label = "Charcoal column"
-title = "Decorative charcoal column housing"
-kind = "Decorative shell / inert"
-
-[[parts]]
-name = "DecorIvoryColumn"
-code = 641
-category = "structural"
-profile = { shape = "module" }
-width = 1
-height = 1
-dry = 1
-impact = 1000
-label = "Ivory column"
-title = "Decorative ivory column housing"
-kind = "Decorative shell / inert"
-
-[[parts]]
-name = "DecorSmallIvory"
-code = 642
-category = "structural"
-profile = { shape = "module" }
-width = 1
-height = 1
-dry = 1
-impact = 1000
-label = "Small ivory"
-title = "Decorative small ivory housing"
-kind = "Decorative shell / inert"
-
-[[parts]]
-name = "DecorBroadIvory"
-code = 643
-category = "structural"
-profile = { shape = "module" }
-width = 1
-height = 1
-dry = 1
-impact = 1000
-label = "Broad ivory"
-title = "Decorative broad ivory housing"
-kind = "Decorative shell / inert"
-
-[[parts]]
-name = "DecorSatinDrum"
-code = 644
-category = "structural"
-profile = { shape = "module" }
-width = 1
-height = 1
-dry = 1
-impact = 1000
-label = "Satin drum"
-title = "Decorative satin drum housing"
-kind = "Decorative shell / inert"
-
-[[parts]]
-name = "DecorSilverPod"
-code = 645
-category = "structural"
-profile = { shape = "module" }
-width = 1
-height = 1
-dry = 1
-impact = 1000
-label = "Silver pod"
-title = "Decorative rounded silver housing"
-kind = "Decorative shell / inert"
-
-[[parts]]
-name = "DecorBronzePod"
-code = 646
-category = "structural"
-profile = { shape = "module" }
-width = 1
-height = 1
-dry = 1
-impact = 1000
-label = "Bronze pod"
-title = "Decorative bronze pod housing"
-kind = "Decorative shell / inert"
-
-[[parts]]
-name = "DecorBronzeCover"
-code = 647
-category = "structural"
-profile = { shape = "module" }
-width = 1
-height = 1
-dry = 1
-impact = 1000
-label = "Bronze cover"
-title = "Decorative shallow bronze cover"
-kind = "Decorative shell / inert"
-
-[[parts]]
-name = "DecorIvoryTaper"
-code = 648
-category = "structural"
-profile = { shape = "module" }
-width = 1
-height = 1
-dry = 1
-impact = 1000
-label = "Ivory taper"
-title = "Decorative ivory transition cover"
-kind = "Decorative shell / inert"
-
-[[parts]]
-name = "DecorIvoryRing"
-code = 649
-category = "structural"
-profile = { shape = "module" }
-width = 1
-height = 1
-dry = 1
-impact = 1000
-label = "Ivory ring"
-title = "Decorative ivory ring cover"
-kind = "Decorative shell / inert"
 
 [[parts]]
 # Closed fairing envelopes. Physical contours use metres measured from
@@ -2388,97 +2229,6 @@ kind = "Passive rolling wheel with brake"
 impact = 100000
 
 [[parts]]
-name = "MarCOCore"
-code = 750
-label = "MarCO core"
-title = "MarCO small probe core"
-kind = "Probe command / fixed solar deck"
-category = "pods"
-profile = { shape = "module" }
-height = 0.366
-width = 0.243
-dry = 12.0
-impact = 5400
-probe = true
-charge = 172.8
-capacity = 172.8
-drain = 0.012
-solar = 0.035
-
-[[parts]]
-name = "VoyagerBusCore"
-code = 751
-label = "Voyager bus"
-title = "Voyager electronics bus"
-kind = "Probe command / external power"
-category = "pods"
-profile = { shape = "module" }
-height = 0.8
-width = 1.8
-dry = 210
-impact = 94500
-probe = true
-drain = 0.12
-
-[[parts]]
-name = "FriendshipCommand"
-code = 752
-label = "Friendship 7"
-title = "Mercury Friendship 7 capsule"
-kind = "Crew command / 1 seat"
-category = "pods"
-profile = { shape = "nose", socket = true }
-wall_profile = [[0,0.285],[0.235,0.285],[0.366,0.424],[0.53,0.424],[0.71,0.551],[1.82,0.90],[2.025,0.9525],[2.261,0.9525]]
-height = 2.261
-width = 1.905
-dry = 950
-impact = 427500
-crew = 1
-capacity = 32400
-charge = 32400
-heat_limit = 1800
-
-[[parts]]
-name = "ColumbiaCommand"
-code = 753
-label = "Columbia CM"
-title = "Columbia command module"
-kind = "Crew command / 3 seats"
-category = "pods"
-profile = { shape = "nose", socket = true }
-wall_profile = [[0,0.575],[0.17,0.588],[2.11,1.816],[2.39,1.956],[2.718,1.956]]
-height = 2.718
-width = 3.912
-dry = 4900
-impact = 2205000
-crew = 3
-capacity = 12096
-charge = 12096
-heat_limit = 1800
-
-[[parts]]
-name = "EagleCommand"
-# Approximate the cabin attitude jets with the electrical torque control.
-torque = 1700
-roll_torque = 1100
-wheel_drain = 0.9
-face_cd = 0.20
-code = 754
-label = "Eagle cabin"
-title = "Eagle lunar command cabin"
-kind = "Crew command / 2 seats"
-category = "pods"
-profile = { shape = "module" }
-height = 3.7592
-width = 4.2926
-dry = 1750
-impact = 787500
-crew = 2
-capacity = 59673.6
-charge = 59673.6
-heat_limit = 850
-
-[[parts]]
 name = "MercuryRingsail"
 code = 755
 label = "Single ringsail"
@@ -2487,6 +2237,23 @@ kind = "Staged canopy / opens at 3 km"
 category = "utility"
 profile = { shape = "module" }
 height = 0.33
+width = 0.57
+dry = 40
+impact = 18000
+chute_area = 289.6
+min_pressure = 0.65
+deploy_altitude = 3048
+
+[[parts]]
+name = "MercurySidePack"
+code = 452
+label = "Side ringsail"
+title = "Mercury ringsail on a side mount"
+kind = "Radial canopy / opens at 3 km"
+category = "utility"
+profile = { shape = "module", radial = true }
+height = 0.57
+mount_depth = 0.33
 width = 0.57
 dry = 40
 impact = 18000
