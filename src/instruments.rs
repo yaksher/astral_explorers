@@ -6,6 +6,7 @@ use crate::draw::*;
 use crate::editor::Editor;
 use astral_explorers::flight::{self, Gear, Hold, Reference, Status};
 use direction::radial;
+use std::borrow::Cow;
 use std::f32::consts::PI;
 #[path = "instruments/crew.rs"]
 mod crew;
@@ -26,6 +27,29 @@ mod trajectory;
 use skin::{key, lamp, panel, screw, well};
 
 const MINT: Color = 0xa8ffd0ff;
+const TELEMETRY_NAME_SIZE: f32 = 11.;
+
+fn fitted_telemetry_name<'a>(title: &'a str, label: &'a str, width: f32) -> Cow<'a, str> {
+    use crate::platform::measure;
+    let fits = |text| measure(text, TELEMETRY_NAME_SIZE, NORMAL) <= width;
+    if fits(title) {
+        return title.into();
+    }
+    if fits(label) {
+        return label.into();
+    }
+    let room = width - measure("...", TELEMETRY_NAME_SIZE, NORMAL);
+    if room < 0. {
+        return "".into();
+    }
+    let end = label
+        .char_indices()
+        .map(|(i, ch)| i + ch.len_utf8())
+        .take_while(|&end| measure(&label[..end], TELEMETRY_NAME_SIZE, NORMAL) <= room)
+        .last()
+        .unwrap_or(0);
+    format!("{}...", label[..end].trim_end()).into()
+}
 
 // One EC is one kilojoule. Scale both sides together for a readable battery meter.
 struct ChargeReading(f64, f64);
@@ -1682,21 +1706,15 @@ impl Mission {
         let (x, y) = (g.w - 244., top + 57.);
         panel(g, rect(x, top, 252., 130.));
         well(g, rect(x + 11., y - 50., 222., 116.));
-        let mut color = MINT;
-        if peak >= 450. {
-            let spec = f.group(f.stages().len() - 1).instances[slot].part.spec();
-            color = if f.overheated(slot) {
-                RED
-            } else if peak >= 0.8 * spec.heat_limit {
-                AMBER
-            } else {
-                WHITE
-            };
-            g.txt(x + 19., y - 44., 10., SILVER, BOLD, "HEAT");
-            g.txt(x + 60., y - 45., 11., WHITE, NORMAL, &spec.title);
-        } else {
-            g.txt(x + 19., y - 44., 10., SILVER, BOLD, "HOTTEST PART");
-        }
+        let hot_part =
+            (peak >= 450.).then(|| f.group(f.stages().len() - 1).instances[slot].part.spec());
+        let color = match hot_part {
+            Some(_) if f.overheated(slot) => RED,
+            Some(spec) if peak >= 0.8 * spec.heat_limit => AMBER,
+            Some(_) => WHITE,
+            None => MINT,
+        };
+        let temperature = g.text_count;
         g.right(
             x + 224.,
             y - 46.,
@@ -1705,6 +1723,15 @@ impl Mission {
             MONO,
             format_args!("{peak:.0} K"),
         );
+        if let Some(spec) = hot_part {
+            let name_x = x + 60.;
+            let width = g.f.texts[temperature].x / g.scale - name_x - 6.;
+            let name = fitted_telemetry_name(&spec.title, &spec.label, width);
+            g.txt(x + 19., y - 44., 10., SILVER, BOLD, "HEAT");
+            g.txt(name_x, y - 45., TELEMETRY_NAME_SIZE, WHITE, NORMAL, name);
+        } else {
+            g.txt(x + 19., y - 44., 10., SILVER, BOLD, "HOTTEST PART");
+        }
         if heat > 0. {
             g.fill(rect(x + 12., y - 29., 220. * heat as f32, 3.), RED);
         }
@@ -2451,6 +2478,56 @@ fn data_switch_hides_routine_telemetry_but_never_joint_warnings() {
     draw(&mut mission, &mut frame, &input);
     assert!(has(&frame, "NOT FITTED"));
     assert!(!has(&frame, "STALL"));
+}
+
+#[test]
+fn heat_readout_fits_friendship_name_beside_temperature() {
+    use crate::{
+        platform::{Frame, measure, test_input},
+        ui_scale::UiScale,
+    };
+    use astral_explorers::craft::{Craft, Part};
+    let mut craft = Craft::empty();
+    craft.insert(Part::FriendshipCommand, 0).unwrap();
+    let mut editor = Editor::default();
+    editor.replace(craft);
+    let mut mission = Mission::new(&editor).unwrap();
+    let f = &mut mission.run.sim;
+    f.launch();
+    f.set_throttle(0.);
+    f.pos = flight::Vec3::Y * (flight::EARTH_RADIUS + 86_000.);
+    f.vel = f.body.surface_velocity(f.pos) + flight::Vec3::new(7600., -660., 0.);
+    f.set_hold(Hold::Retrograde);
+    for _ in 0..420 {
+        if mission.run.sim.time >= 52. {
+            break;
+        }
+        mission.advance_preview(52.);
+    }
+    let peak = mission.run.sim.part_heat(0).unwrap().kelvin;
+    assert!(mission.run.sim.time >= 52. && peak >= 450.);
+    let expected_temperature = format!("{peak:.0} K");
+    let input = test_input();
+    for scale in [UiScale::MIN, UiScale::MAX] {
+        let mut frame = Frame::default();
+        let mut g = Canvas::scaled(&mut frame, &input, scale);
+        mission.telemetry(&mut g, 750.);
+        let labels = &g.f.texts[..g.text_count];
+        let heat = labels.iter().find(|t| t.text == "HEAT").unwrap();
+        let name = labels.iter().find(|t| t.text == "Friendship 7").unwrap();
+        let temp = labels
+            .iter()
+            .find(|t| t.text == expected_temperature)
+            .unwrap();
+        let right = |t: &crate::platform::Text| t.x + measure(&t.text, t.size, t.font);
+        assert!(right(heat) < name.x);
+        assert!(right(name) + 5. * g.scale <= temp.x);
+    }
+    let short = fitted_telemetry_name("Long title", "Label", 33.);
+    assert_eq!(short, "Label");
+    let clipped = fitted_telemetry_name("Long title", "Longer label", 33.);
+    assert!(clipped.starts_with("Lon") && clipped.ends_with("..."));
+    assert!(measure(&clipped, TELEMETRY_NAME_SIZE, NORMAL) <= 33.);
 }
 
 #[test]
