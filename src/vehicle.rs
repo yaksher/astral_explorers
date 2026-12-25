@@ -2633,6 +2633,34 @@ fn generate(
                         (h, r, IRON),
                         (h, 0., 0),
                     ]);
+                } else if radial && spec.solar > 0. && spec.mount_depth > 2. * r {
+                    // Keep the broad cell face on the plate when the
+                    // decorative exterior is absent or damaged.
+                    let span = spec.mount_depth;
+                    let backing = b.out.vertices.len();
+                    b.block(0., h * 0.5, 0., [1.9 * r, h, span], STEEL);
+                    for v in &mut b.out.vertices[backing..] {
+                        v.pos[0] -= 0.05 * r;
+                    }
+                    for row in 0..4 {
+                        for col in 0..8 {
+                            let start = b.out.vertices.len();
+                            b.block(
+                                0.,
+                                h * (row as f32 + 0.5) / 4.,
+                                span * ((col as f32 + 0.5) / 8. - 0.5),
+                                [0.1 * r, 0.234 * h, 0.12 * span],
+                                if (row + col) % 3 == 0 {
+                                    0x214fa1ff
+                                } else {
+                                    0x162f73ff
+                                },
+                            );
+                            for v in &mut b.out.vertices[start..] {
+                                v.pos[0] += 0.95 * r;
+                            }
+                        }
+                    }
                 } else if radial {
                     let d = spec.mount_depth;
                     b.block(0., h * 0.5, 0., [2. * r, h, d], STEEL);

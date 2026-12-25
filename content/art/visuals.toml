@@ -74,10 +74,12 @@ model = "catalogue/32-perseverance-battery/model.aem"
 
 [[parts]]
 code = 621
+assembly = true
 model = "catalogue/33-sojourner-deck/model.aem"
 
 [[parts]]
 code = 622
+assembly = true
 model = "catalogue/34-hubble-sa3/model.aem"
 
 [[parts]]

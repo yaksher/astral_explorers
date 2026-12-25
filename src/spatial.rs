@@ -188,6 +188,7 @@ fn assembly_art_eligible(instance: Instance) -> bool {
     let part = instance.part;
     match part.spec().profile {
         Profile::Module { radial: false } => !part.docking_port(),
+        Profile::Module { radial: true } => part.spec().solar > 0.,
         Profile::Tank { .. } | Profile::Separator | Profile::Nose { .. } => true,
         _ => false,
     }
@@ -260,7 +261,7 @@ impl<'a> HullArt<'a> {
                         model,
                         &mut mesh.vertices,
                         &mut mesh.indices,
-                        [instance.width(), instance.height()],
+                        instance,
                         *added,
                     )
                     .then_some(instance)
@@ -1502,6 +1503,58 @@ mod tests {
             model.surface_hit(ray.0, ray.1).map(|(v, t)| (v.logical, t)),
             expected
         );
+    }
+
+    #[test]
+    fn fixed_arrays_fit_their_transformed_box_on_both_faces() {
+        let report = Craft::decode("KSP7 0 ~026Ca~026Fa 1,23,0,1,0,0,~026Ea 1,203,0,1,0,0,~026Da")
+            .unwrap()
+            .check();
+        let instances = report.instances();
+        assert_eq!(instances.len(), 4);
+        let mut model = Model::default();
+        let mut shell = Mesh::default();
+        vehicle::build(&mut shell, instances, false, &[0; 4], &[], None);
+        model.update(
+            instances,
+            [],
+            Configuration::default(),
+            (&[0; 4], &[]),
+            &[],
+            [],
+        );
+        assert_eq!(model.hardware_triangles(), shell.indices);
+        for (slot, &v) in instances.iter().enumerate().skip(2) {
+            let frame = v.transform();
+            let axes = [[1., 0., 0.], [0., 1., 0.], [0., 0., 1.]].map(|a| frame.direction(a));
+            for (mesh, first) in [(&shell, 0), (&model.mesh, shell.vertices.len())] {
+                let mut lo = [f32::INFINITY; 3];
+                let mut hi = [f32::NEG_INFINITY; 3];
+                for &i in &mesh.indices {
+                    let vertex = mesh.vertices[i as usize];
+                    if vertex.slot as usize != slot {
+                        continue;
+                    }
+                    assert!(i as usize >= first);
+                    let n2 = vertex.normal.into_iter().map(|x| x * x).sum::<f32>();
+                    assert!((n2 - 1.).abs() < 1e-4);
+                    for k in 0..3 {
+                        let d = (0..3)
+                            .map(|j| (vertex.pos[j] - frame.center()[j]) * axes[k][j])
+                            .sum::<f32>();
+                        lo[k] = lo[k].min(d);
+                        hi[k] = hi[k].max(d);
+                    }
+                }
+                for (k, size) in [v.width(), v.height(), v.hardware().mount_depth]
+                    .into_iter()
+                    .enumerate()
+                {
+                    assert!((lo[k] + 0.5 * size).abs() < 1e-5, "{slot} {lo:?}");
+                    assert!((hi[k] - 0.5 * size).abs() < 1e-5, "{slot} {hi:?}");
+                }
+            }
+        }
     }
 
     #[test]

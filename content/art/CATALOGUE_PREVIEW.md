@@ -143,13 +143,15 @@ with ambient oxygen and the existing liquid fuel supply. It has no blade
 animation or pitch control.
 
 A visual row with code, model and assembly = true can provide the fitted
-exterior of an axial module, separation collar or tank. The renderer
+exterior of an axial module, separation collar, tank or solar array. The renderer
 fits the height and radial envelope of the selected skin to the installed
 dimensions. Tapered tanks deform the scaled art with the same position and
 normal transform as the fallback shell. Crewed Mercury, Columbia and Eagle
-modules use the same exterior in assembly and flight. Recovery canopies
+modules use the same exterior in assembly and flight. Radial solar arrays
+map the cell face to the broad side of the deployed plate. Their span,
+chord and thickness each have their own scale. Recovery canopies
 and EVA draw independently. Picking and strut attachments keep the
-procedural triangles. Missing or malformed art, damage, debris, working
+procedural triangles. Missing or malformed art, damage, working
 nozzles, gear, ports, the open cockpit and controls use procedural geometry.
 The picker retains its independent art and memory limits.
 
