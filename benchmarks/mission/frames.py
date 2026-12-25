@@ -20,9 +20,10 @@ def lunar_window(event):
 WINDOWS = {
     "launch": ("lune", 0, 360),
     "ascent": ("lune", 2670, 360),
-    "atmosphere": ("lune", 17670, 360),
+    "atmosphere": ("lune", 6000, 360),
     "stage1": lunar_window("stage1"),
     "stage2": lunar_window("stage2"),
+    "stage3": lunar_window("stage3"),
     "entry": lunar_window("map"),
     "descent": lunar_window("descent"),
     "landing": ("lune", case_settings("lune-end")[1] - 360, 360),
@@ -33,6 +34,7 @@ WINDOWS = {
 # The two published timing archives used earlier recordings.
 # Choose one schedule for the entire input, including both display modes.
 ARCHIVE_STARTS = {
+    "atmosphere": 17670,
     "stage1": 21322, "stage2": 65538, "entry": 994124,
     "descent": 1287352, "landing": 1288876, "map": 994124,
 }
@@ -45,7 +47,7 @@ CLOCK = ["tick", "seconds", "body", "status", "stages", "parts", "debris",
 def check_event(case, rows):
     # Frame zero advances the first tick, so frame 179 reaches the event.
     i = len(rows) // 2 - 1
-    if case in ("stage1", "stage2"):
+    if case in ("stage1", "stage2", "stage3"):
         found = int(rows[i - 1]["stages"]) == int(rows[i]["stages"]) + 1
     elif case in ("entry", "map"):
         found = rows[i - 1]["body"] == "Earth" and rows[i]["body"] == "Moon"

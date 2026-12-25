@@ -159,14 +159,18 @@ fn record(name: &str, start: Start, dir: &Path, cpu: bool) -> Case {
     let mut closest = (f64::INFINITY, 0.);
     for tick in 1..=2_000_000 {
         assert!(live.run().running());
-        // Use an ordinary recorded pilot command. The flight governor
-        // drops to control cadence at ignition and every proximity limit.
-        if guided && live.run().warp_selection().1 == 0 && live.run().sim.time_warp_limit().0 > 1. {
-            live.command(Command::Select(WarpMode::Time, 7));
-        }
         let start = Instant::now();
         let cpu_start = cpu.then(thread_ns);
         live.tick();
+        // Playback exposes all commands at the new tick boundary. Sample the
+        // live warp selection there too, including the first coast after cutoff.
+        if guided
+            && live.run().sim.status == Status::Flying
+            && live.run().warp_selection().1 == 0
+            && live.run().sim.time_warp_limit().0 > 1.
+        {
+            live.command(Command::Select(WarpMode::Time, 7));
+        }
         if avoid {
             // Branch from the same closing course. Move across the line
             // of sight with Vernier for 1.5 s and coast past the target.

@@ -12,10 +12,11 @@ HERE = Path(__file__).resolve().parent
 # Refresh the event ticks from mission_replay when recording new flights.
 CASES = {
     "lune-start": ("lune", 0, []),
-    "lune-stage1": ("lune", 3167, ["--camera", "chase", "1.4", "--aero"]),
-    "lune-stage2": ("lune", 21991, ["--loads"]),
-    "lune-map": ("lune", 1077816, ["--map", "77", "38", "4", "--node", "18000", "1", "2", "3", "--focus-node"]),
-    "lune-descent": ("lune", 1361423, []),
+    "lune-stage1": ("lune", 9112, ["--camera", "chase", "1.4", "--aero"]),
+    "lune-stage2": ("lune", 43370, ["--loads"]),
+    "lune-stage3": ("lune", 60590, ["--loads"]),
+    "lune-map": ("lune", 62719, ["--map", "77", "38", "4", "--node", "414000", "1", "2", "3", "--focus-node"]),
+    "lune-descent": ("lune", 84880, []),
     "lune-before-end": ("lune", -1, ["--camera", "locked", "0.8"]),
     "lune-end": ("lune", None, []),
     "formation": ("formation", None, ["--map"]),

@@ -1,7 +1,7 @@
 # Headless mission replay
 
 Run [the five flights](../../examples/mission_replay.rs) from the
-repository root. The output directory receives new [KMR v6](FORMAT.md)
+repository root. The output directory receives new [KMR v10](FORMAT.md)
 recordings. The following commands also compare them with the checked-in
 inputs and compare all contact payloads from the reference run.
 
@@ -15,7 +15,7 @@ done
 grep 'ContactGroup' target/mission/run.log | cmp benchmarks/mission/contacts.txt -
 ```
 
-Check the regenerated guided flight's five event ticks against the
+Check the regenerated guided flight's six event ticks against the
 current checkpoint and frame-window definitions, without rendering:
 
 ```sh
@@ -26,6 +26,18 @@ Omit `--cpu` outside macOS. Add `--record-only` for timing the five
 flights without the multi-worker replay. No window or graphics device
 is needed. Use the same build for exact comparisons. A physics change
 can legitimately change the contact log.
+
+For the current 14 checkpoint cases, build the desktop executable and compare
+fresh recording and restored-flight captures on the same graphics device.
+
+```sh
+RUSTC_WRAPPER= cargo build --frozen --bin astral-explorers
+python3 -B benchmarks/mission/checkpoint_images.py target/debug/astral-explorers
+```
+
+Use `--case NAME` to select a case. Use the same graphics backend and settings for both captures so the script can compare KFR and PNG bytes.
+
+## Historical recording updates
 
 The electrical equipment catalogue update preserved the landing tick and contact log.
 
@@ -578,13 +590,16 @@ into the run. Check that case separately.
 
 ## Coverage
 
+The current [surveyed Saturn stack](../../tracker/13.md#surveyed-saturn-stack-13-l3)
+lands on the Moon. The other four tapes exercise orbital encounters.
+
 | Recording | Tick count | What happens |
 |---|---:|---|
-| [Kestrel](lune.kmr) | 1,372,728 | Launch, release two stages, cross to Lune, brake and land at 1.510 m/s with 16.60% fuel. Peak 4.691 g |
+| [Saturn](lune.kmr) | 124,850 | Launch, release three stages, cross to the Moon, brake and land at 0.350403 m/s with 8.5153% fuel. Peak 4.6875 g |
 | [Formation](formation.kmr) | 145 | A co-orbiting unlit target stays clear for over 120 s |
-| [Closing](closing.kmr) | 91 | Contact at 25.627265122 s, closing at 1.005 m/s |
-| [Impact](impact.kmr) | 68 | Contact at 6.067218008 s, closing at 25.005 m/s |
-| [Avoidance](avoid.kmr) | 234 | Same closing course for 19 ticks. Start the right jets at the 20th boundary, release after 1.5 s, then coast past the target. Minimum sampled center distance 10.647 m |
+| [Closing](closing.kmr) | 91 | Contact at 25.690330805 s, closing at 1.001 m/s |
+| [Impact](impact.kmr) | 68 | Contact at 6.067908777 s, closing at 25.001 m/s |
+| [Avoidance](avoid.kmr) | 234 | Start the right jets at the 20th boundary, release after 1.5 s, then coast past the target. Minimum sampled center distance 10.684181 m |
 
 The program records inputs on the writer, reads the files back and checks
 byte-for-byte re-encoding. Each replay consumes 60 Hz ticks in batches
@@ -598,15 +613,20 @@ time, coast epoch, orientation, momentum, gear, mass, throttle, translation,
 warp, stop reason, wear, inventories, heat, debris motion, impact records,
 cut energy, pending work, touchdown and peak load. The 60 Hz replays also
 restore a private playback copy immediately before each change and advance
-it across the boundary. All 80 runs and 84 restores matched for model 207.
+it across the boundary. The [current verification](../../tracker/23.md#saturn-verification-at-command-boundaries-23-l4)
+matched all 80 runs and 1,940 restores.
 
 [Contact groups](contacts.txt) start with the index of the first accepted
-pair. Equal accepted times share one record. The two groups cover the slow and fast hits.
+pair. Equal accepted times share one record. The Saturn flight has 473
+fragment contacts in 470 groups. The closing and impact flights each have one group.
 A finite contact begins with zero impulse. Later compression can update
 its impulse without a new onset. This log observes the solver and never
 re-applies its impulses.
 
 ## Timing
+
+The timing and catalogue-update results below are historical and apply to the
+recordings and builds identified in each section.
 
 Apple M3 Max, 36 GiB, macOS 27.2.1 (26B131), Rust 1.95.0 release,
 headless simulation at `4c09503` with the linked runner. This is a

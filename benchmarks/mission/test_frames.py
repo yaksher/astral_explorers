@@ -15,7 +15,7 @@ class FrameArchive(unittest.TestCase):
             self.assertLessEqual(start + count, recording_ticks(tape), case)
             if name != "lune":
                 self.assertEqual((start, count), (0, recording_ticks(tape)))
-        for case in ("stage1", "stage2", "map", "descent"):
+        for case in ("stage1", "stage2", "stage3", "map", "descent"):
             _, start, count = WINDOWS[case]
             self.assertEqual(start + count // 2, case_settings("lune-" + case)[1])
         self.assertEqual(WINDOWS["entry"], WINDOWS["map"])
@@ -24,8 +24,9 @@ class FrameArchive(unittest.TestCase):
 
     def test_live_event_must_occur_at_the_checkpoint(self):
         for case, before, after in [
-            ("stage1", {"stages": "3"}, {"stages": "2"}),
-            ("stage2", {"stages": "2"}, {"stages": "1"}),
+            ("stage1", {"stages": "4"}, {"stages": "3"}),
+            ("stage2", {"stages": "3"}, {"stages": "2"}),
+            ("stage3", {"stages": "2"}, {"stages": "1"}),
             ("entry", {"body": "Earth"}, {"body": "Moon"}),
             ("descent", {"thrust": "false"}, {"thrust": "true"}),
         ]:

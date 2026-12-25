@@ -1,4 +1,4 @@
-"""Check the guided Kestrel event ticks in a mission_replay --record-only log."""
+"""Check the guided lunar event ticks in a mission_replay --record-only log."""
 import argparse
 import math
 from pathlib import Path
@@ -11,15 +11,15 @@ PHASE = re.compile(
     r"lune (\d+) (\w+) (\w+) t=(\S+) stages=(\d+) topology=(\d+) "
     r"thrust=(true|false) contacts=(\d+)"
 )
-EVENTS = ("stage1", "stage2", "map", "descent", "end")
-NAMES = ("first stage cut", "second stage cut", "Moon entry", "descent ignition", "touchdown")
+EVENTS = ("stage1", "stage2", "stage3", "map", "descent", "end")
+NAMES = ("first stage cut", "second stage cut", "third stage cut", "Moon entry", "descent ignition", "touchdown")
 
 
 def observed_events(lines):
-    # The guided stock Kestrel starts on Earth with three stages and no
+    # The guided Saturn starts on Earth with four stages and no
     # contacts. mission_replay emits a phase line whenever any of these
     # fields changes, and the stopping tick, but not necessarily tick zero.
-    prev_tick, body, stages, contacts = 0, "Earth", 3, 0
+    prev_tick, body, stages, contacts = 0, "Earth", 4, 0
     # The capture burn and later throttle pulses also start on Moon.
     # Look for the first rising edge inside the shared descent window.
     _, start, length = WINDOWS["descent"]
@@ -48,7 +48,7 @@ def observed_events(lines):
         if status == "Landed" and new_body == "Moon" and touchdown is None:
             touchdown = tick
         prev_tick, body, stages, contacts = tick, new_body, new_stages, new_contacts
-    return (*((cuts + [None, None])[:2]), entry, descent, touchdown)
+    return (*((cuts + [None, None, None])[:3]), entry, descent, touchdown)
 
 
 def check(lines):

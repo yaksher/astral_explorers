@@ -6,13 +6,16 @@ from checkpoint_images import CASES, case_settings, compare, recording_ticks
 
 class Checkpoints(unittest.TestCase):
     def test_current_ticks(self):
-        self.assertEqual(len(CASES), 13)
+        self.assertEqual(len(CASES), 14)
         for name in CASES:
             tape, tick, _ = case_settings(name)
             self.assertIn(tick, range(recording_ticks(tape) + 1))
         tape, last, _ = case_settings("lune-end")
         self.assertEqual(last, recording_ticks(tape))
         self.assertEqual(case_settings("lune-before-end")[1], last - 1)
+        for event, tick in [("stage1", 9112), ("stage2", 43370), ("stage3", 60590),
+                            ("map", 62719), ("descent", 84880), ("end", 124850)]:
+            self.assertEqual(case_settings("lune-" + event)[1], tick)
 
     def test_changed_and_missing_file(self):
         with TemporaryDirectory() as d:
