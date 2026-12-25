@@ -14,6 +14,10 @@ struct Frame {
 }
 
 impl Frame {
+    fn direction(self, v: Vec3) -> Vec3 {
+        self.x * v.x + self.y * v.y + self.z * v.z
+    }
+
     fn at(self, v: Vec3) -> Self {
         Self {
             origin: self.origin + self.x * v.x + self.y * v.y + self.z * v.z,
@@ -54,12 +58,11 @@ impl Frame {
             })
             .normalized();
         let z = x.cross(y).normalized();
-        let dir = |v: Vec3| self.x * v.x + self.y * v.y + self.z * v.z;
         Self {
             origin: self.at(a).origin,
-            x: dir(x) * radius,
-            y: dir(y),
-            z: dir(z) * radius,
+            x: self.direction(x) * radius,
+            y: self.direction(y),
+            z: self.direction(z) * radius,
         }
     }
 }
@@ -201,26 +204,31 @@ pub(super) fn draw(model: &mut Model, cam: &Camera, f: &Flight) {
             y: local(ship.direction()),
             z: local(eva.facing),
         };
-        if eva.motion == Motion::Jetpack && eva.thrust.len() > 0.01 {
-            for side in [-1., 1.] {
-                let origin = stance.at(pos(0.17 * side, 0.39, -0.31)).origin;
-                let axis = local(eva.thrust.normalized()) * -1.;
-                let x = axis
-                    .cross(if axis.x.abs() < 0.9 { Vec3::X } else { Vec3::Y })
-                    .normalized();
-                Frame {
-                    origin,
-                    x,
-                    y: axis,
-                    z: x.cross(axis),
-                }
-                .draw(draws, &rig.jet);
-            }
-        }
     }
     character(draws, rig, stance, f);
     if outside.is_none() && pod.pod() {
         window.draw(draws, &rig.pane);
+    }
+}
+
+fn pack_jets(draws: &mut Vec<DebrisDraw>, jet: &Range<u32>, torso: Frame, thrust: Vec3) {
+    let vector = |[x, y, z]: [f32; 3]| Vec3::new(x.into(), y.into(), z.into());
+    for side in [-1., 1.] {
+        for (exit, axis) in vehicle::yaktoron::pack_nozzles(side) {
+            let axis = vector(axis);
+            let strength = -axis.dot(thrust);
+            if strength > 0.01 {
+                let x = if axis.x == 0. { Vec3::X } else { Vec3::Y };
+                let length = (strength * 0.5).min(1.).sqrt();
+                Frame {
+                    origin: torso.at(vector(exit)).origin,
+                    x: torso.direction(x),
+                    y: torso.direction(axis) * length,
+                    z: torso.direction(x.cross(axis)),
+                }
+                .draw(draws, jet);
+            }
+        }
     }
 }
 
@@ -240,6 +248,9 @@ fn character(draws: &mut Vec<DebrisDraw>, rig: &vehicle::yaktoron::Rig, stance: 
     };
     let torso = stance.at(pos(0., bob, 0.));
     torso.draw(draws, &rig.body);
+    if outside.is_some() {
+        torso.draw(draws, &rig.pack);
+    }
     for side in [-1., 1.] {
         let swing = phase.sin() * side;
         let lift = (phase.cos() * side).max(0.);
@@ -338,13 +349,30 @@ fn character(draws: &mut Vec<DebrisDraw>, rig: &vehicle::yaktoron::Rig, stance: 
         Joy => lip.draw(draws, &rig.mouth),
     }
     head.draw(draws, &rig.visor);
+    if let Some(eva) = outside.filter(|eva| flying && eva.thrust.len() > 0.01)
+        && let Some(suit) = f.suit()
+    {
+        pack_jets(
+            draws,
+            &rig.jet,
+            torso,
+            Vec3::new(
+                eva.thrust.dot(suit.right()),
+                eva.thrust.dot(suit.direction()),
+                eva.thrust.dot(eva.facing),
+            ),
+        );
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::{draw::rect, platform, ui_scale::UiScale};
-    use astral_explorers::pilot::{Command, Run};
+    use astral_explorers::{
+        pilot::{Command, Run},
+        recording::Start,
+    };
 
     #[test]
     fn pilot_portrait_reuses_the_rig_and_updates_live_face_and_suit_poses() {
@@ -362,6 +390,7 @@ mod tests {
                 .any(|d| d.first == span.start && d.count == span.end - span.start)
         };
         assert!(has(&frame.portrait_draws, &rig.body));
+        assert!(!has(&frame.portrait_draws, &rig.pack));
         assert!(has(&frame.portrait_draws, &rig.eyes));
         assert!(has(&frame.portrait_draws, &rig.smile));
         let seated = frame.portrait_draws.clone();
@@ -389,7 +418,80 @@ mod tests {
         assert!(run.sim.eva().is_some());
         let mut g = Canvas::scaled(&mut frame, &input, UiScale::MAX);
         portrait(&mut g, bounds, &run.sim);
+        let rig = frame.model.rig.as_ref().unwrap();
+        assert!(has(&frame.portrait_draws, &rig.pack));
+        assert!(!has(&frame.portrait_draws, &rig.jet));
         assert_ne!(frame.portrait_draws, seated);
         assert_eq!(frame.model.revision, revision);
+    }
+
+    #[test]
+    fn eva_pack_plumes_follow_the_powered_outlets_in_both_views() {
+        let craft = Craft::decode("KSP7 0 AaBaDa").unwrap();
+        let mut run = Start::Orbit(Body::Earth).run(&craft).unwrap();
+        run.command(Command::Eva);
+
+        let count_jets = |draws: &[DebrisDraw], rig: &vehicle::yaktoron::Rig| {
+            draws.iter().filter(|d| d.first == rig.jet.start).count()
+        };
+        let mut frame = platform::Frame::default();
+        let input = platform::test_input();
+        let bounds = rect(9., 8., 90., 79.);
+        let paint = |frame: &mut platform::Frame, sim: &Flight| {
+            frame.model.draws.clear();
+            let cam = FlightCamera::default().view(
+                rect(0., 0., 1340., 850.),
+                sim.display_group().size,
+                sim,
+                0.,
+            );
+            draw(&mut frame.model, &cam, sim);
+            let mut g = Canvas::scaled(frame, &input, UiScale::MAX);
+            portrait(&mut g, bounds, sim);
+        };
+
+        paint(&mut frame, &run.sim);
+        let rig = frame.model.rig.as_ref().unwrap();
+        assert_eq!(count_jets(&frame.model.draws, rig), 0);
+        assert_eq!(count_jets(&frame.portrait_draws, rig), 0);
+        let revision = frame.model.revision;
+
+        run.command(Command::SuitSticks(Vec3::new(1., 1., -1.)));
+        run.tick();
+        paint(&mut frame, &run.sim);
+        let rig = frame.model.rig.as_ref().unwrap();
+        for draws in [&frame.model.draws, &frame.portrait_draws] {
+            assert_eq!(count_jets(draws, rig), 5);
+            let pack = draws.iter().find(|d| d.first == rig.pack.start).unwrap();
+            let vector = |pose: [f32; 12], i: usize| {
+                Vec3::new(pose[i].into(), pose[i + 1].into(), pose[i + 2].into())
+            };
+            let project = |v: Vec3| {
+                Vec3::new(
+                    v.dot(vector(pack.pose, 3)),
+                    v.dot(vector(pack.pose, 6)),
+                    v.dot(vector(pack.pose, 9)),
+                )
+            };
+            for plume in draws.iter().filter(|d| d.first == rig.jet.start) {
+                let direction = project(vector(plume.pose, 6)).normalized();
+                let exit = project(vector(plume.pose, 0) - vector(pack.pose, 0));
+                if direction.x < -0.9 {
+                    assert!(exit.x < -0.4);
+                } else if direction.y < -0.9 {
+                    assert!(exit.y < 0.38);
+                } else {
+                    assert!(direction.z > 0.9 && exit.z > -0.27);
+                }
+            }
+        }
+        assert_eq!(frame.model.revision, revision);
+
+        run.command(Command::SuitSticks(Vec3::ZERO));
+        run.tick();
+        paint(&mut frame, &run.sim);
+        let rig = frame.model.rig.as_ref().unwrap();
+        assert_eq!(count_jets(&frame.model.draws, rig), 0);
+        assert_eq!(count_jets(&frame.portrait_draws, rig), 0);
     }
 }
