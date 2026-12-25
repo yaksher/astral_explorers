@@ -234,17 +234,13 @@ impl Readings {
             let charge = f.part_charge(i);
             self.meter(
                 "Charge",
-                format_args!("{charge:.1} / {:.0} EC", s.capacity),
+                ChargeReading(charge, s.capacity),
                 charge / s.capacity,
                 LAMP,
             );
         }
         if s.solar + s.generator + s.alternator > 0. {
-            let solar = if s.solar > 0. && f.electricity().sunlight {
-                s.solar
-            } else {
-                0.
-            };
+            let solar = s.solar * f.solar_flux();
             let power = if failed {
                 0.
             } else {
@@ -252,7 +248,7 @@ impl Readings {
                     + s.generator
                     + s.alternator * (thrust / f.engine_rating(i).thrust.max(1e-9)).clamp(0., 1.)
             };
-            self.line("Generation", format_args!("{power:.2} EC/s"), MINT);
+            self.line("Generation", PowerReading(power), MINT);
         }
         if let Some(row) = (0..f.stages().len())
             .rev()

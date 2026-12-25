@@ -27,6 +27,51 @@ use skin::{key, lamp, panel, screw, well};
 
 const MINT: Color = 0xa8ffd0ff;
 
+// One EC is one kilojoule. Scale both sides together for a readable battery meter.
+struct ChargeReading(f64, f64);
+
+impl std::fmt::Display for ChargeReading {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (scale, unit) = if self.1 >= 1000. {
+            (1000., "MJ")
+        } else {
+            (1., "kJ")
+        };
+        write!(f, "{:.1}/{:.1} {unit}", self.0 / scale, self.1 / scale)
+    }
+}
+
+struct PowerReading(f64);
+
+impl std::fmt::Display for PowerReading {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let watts = self.0 * 1000.;
+        let (scale, unit) = if watts.abs() >= 1_000_000. {
+            (1_000_000., "MW")
+        } else if watts.abs() >= 1000. {
+            (1000., "kW")
+        } else {
+            (1., "W")
+        };
+        write!(f, "{:+.1} {unit}", watts / scale)
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn electricity_readings_scale_and_preserve_small_power() {
+    assert_eq!(
+        ChargeReading(59673.6, 189273.6).to_string(),
+        "59.7/189.3 MJ"
+    );
+    assert_eq!(ChargeReading(12.5, 30.).to_string(), "12.5/30.0 kJ");
+    assert_eq!(PowerReading(0.012).to_string(), "+12.0 W");
+    assert_eq!(PowerReading(0.035).to_string(), "+35.0 W");
+    assert_eq!(PowerReading(-0.035).to_string(), "-35.0 W");
+    assert_eq!(PowerReading(2.5).to_string(), "+2.5 kW");
+    assert_eq!(PowerReading(1200.).to_string(), "+1.2 MW");
+}
+
 fn warp_message(stop: WarpStop) -> &'static str {
     match stop {
         WarpStop::Atmosphere => "Warp stopped   /   Atmosphere entry",
@@ -1811,7 +1856,7 @@ impl Mission {
                     12.,
                     color,
                     MONO,
-                    format_args!("EC {:.1}/{:.0}", e.charge, e.capacity),
+                    format_args!("BAT {}", ChargeReading(e.charge, e.capacity)),
                 );
                 g.right(
                     g.w - 10.,
@@ -1819,7 +1864,7 @@ impl Mission {
                     12.,
                     WHITE,
                     MONO,
-                    format_args!("{:+.2}/s", e.generation - e.demand),
+                    format_args!("{} NET", PowerReading(e.generation - e.demand)),
                 );
                 if e.control {
                     g.txt(
