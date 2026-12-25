@@ -55,6 +55,7 @@ def translate(text):
     text = re.sub(r"enum \w+\s*\{([^{}]+)\};",lambda m: "\n".join(f"static const int {v.strip()}={i};" for i,v in enumerate(m[1].split(","))),text)
     text = re.sub(r"\bpacked_", "", text)
     text = re.sub(r"\b(?:device\s+)?constant\s+float\s*\*\s*(\w+)", r"float \1[92]", text)
+    text = re.sub(r"\bconstant\s+float4\s*\*\s*lights", "float4 lights[25]", text)
     text = re.sub(r"\bconstant\b", "static const", text)
     text = re.sub(r"\bushort\b|\bshort\b", "int", text)
     text = re.sub(r"\bconstexpr sampler \w+\([^;]*\);", "", text)
@@ -181,7 +182,7 @@ def shader(name):
                 globals_.append(f"[[vk::binding({tex},{2 if stage=='fragment' else 0})]] {t}<float4> {var};")
                 tex+=1
             continue
-        if typ.startswith("device const") or ("*" in typ and typ.replace(" ","").startswith("constant") and var!="s"):
+        if typ.startswith("device const") or ("*" in typ and typ.replace(" ","").startswith("constant") and var not in ("s","lights")):
             t=typ.replace("*","").split()[-1]
             globals_.append(f"[[vk::binding({buf},0)]] ByteAddressBuffer {var};")
             _,code=DECODE[t]
@@ -194,6 +195,8 @@ def shader(name):
             if var=="s":
                 globals_.append(f"[[vk::binding({uni},{set_})]] cbuffer Scene {{float4 sceneWords[23];}};")
                 local.append("float s[92];for(uint k=0;k<92;k++)s[k]=sceneWords[k/4][k%4];")
+            elif var=="lights":
+                globals_.append(f"[[vk::binding({uni},{set_})]] cbuffer Lighting {{float4 lights[25];}};")
             elif var=="size":
                 globals_.append(f"[[vk::binding({uni},{set_})]] cbuffer Size {{float2 size;}};")
             elif var=="icon":

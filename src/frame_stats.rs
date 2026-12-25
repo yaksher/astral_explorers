@@ -265,7 +265,7 @@ mod tests {
         assert!(!has(&frame, "DEBUG FRAME STATS   F"));
         game.render(&click(&frame, "GRAPHICS"), &mut frame);
         assert!(has(&frame, "OFF") && !has(&frame, "FPS"));
-        game.render(&click(&frame, "OFF"), &mut frame);
+        game.render(&click(&frame, "DEBUG FRAME STATS   F"), &mut frame);
         assert!(has(&frame, "ON") && has(&frame, "FLIGHT MENU"));
         assert!(has(&frame, "FPS") && has(&frame, "P99"));
         game.render(&escape, &mut frame);

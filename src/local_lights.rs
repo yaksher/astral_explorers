@@ -1,0 +1,220 @@
+//! Camera-relative sources derived from the same effect records on live
+//! frames and replay. The opaque passes share one fixed-size uniform block.
+use super::{Effect, Scene};
+use astral_explorers::flight::Vec3;
+
+const LIMIT: usize = 8;
+#[derive(Default)]
+#[repr(C)]
+pub(super) struct Lighting {
+    count: f32,
+    reserved: f32,
+    nearest: f32,
+    farthest: f32,
+    // Three float4s per light. See localIrradiance in pipeline.metal.
+    records: [[[f32; 4]; 3]; LIMIT],
+}
+
+#[derive(Default, Clone, Copy)]
+struct Source {
+    start: Vec3,
+    span: Vec3,
+    range2: f64,
+    rgb: [f32; 3],
+    heat: f32,
+}
+
+fn vector([x, y, z]: [f32; 3]) -> Vec3 {
+    Vec3::new(x.into(), y.into(), z.into())
+}
+
+impl Source {
+    fn from_effect(e: &Effect) -> Option<Self> {
+        let center = vector(e.center);
+        let delta = vector(e.direction);
+        let r = f64::from(e.scale);
+        if e.kind == Effect::GLOW {
+            // Follow the shared exposure curve. The shader evaluates the
+            // same Planck spectrum as the incandescent hull.
+            let heat = e.air * 11800.;
+            let exposure = 1. - (-(f64::from(heat) / 480.).powi(2)).exp2();
+            let half = delta * 0.76;
+            return Some(Self {
+                start: center - half,
+                span: half * 2.,
+                range2: (11. * r).powi(2) * exposure,
+                rgb: [1.; 3],
+                heat,
+            });
+        }
+        if e.kind != Effect::EXHAUST {
+            return None;
+        }
+        // Integrated flame color and reach in exit radii by ExhaustFamily.
+        let (rgb, reach) = match e.seed & 15 {
+            1 => ([1.7, 0.43, 0.043], 25.),    // F-1
+            2 | 3 => ([1.6, 0.79, 0.31], 22.), // Merlin
+            4 => ([0.15, 0.28, 0.65], 13.),    // hydrogen
+            5 => ([0.29, 0.52, 1.15], 18.),    // methane
+            6 => ([1.8, 1.23, 0.71], 24.),     // solid
+            7 => ([0.84, 0.43, 0.2], 12.),
+            8 => ([0.18, 0.044, 0.009], 4.), // dry turbine
+            9 => ([0.08, 0.27, 0.79], 5.),   // ion
+            _ => ([1.39, 0.44, 0.096], 21.),
+        };
+        let length = delta.len();
+        let power = f64::from(e.normal[0]);
+        if length < 0.001 || power <= 0. {
+            return None;
+        }
+        let axis = delta * length.recip();
+        let ground = f64::from(e.normal[1]);
+        let luminous = length * (0.24 + 0.42 * f64::from(e.air));
+        let end = if ground > 0. {
+            luminous.min(ground * 0.88)
+        } else {
+            luminous
+        };
+        let start = (1.6 * r).min(end * 0.45);
+        Some(Self {
+            start: center + axis * start,
+            span: axis * (end - start),
+            range2: (r * reach * power).powi(2),
+            rgb,
+            heat: 0.,
+        })
+    }
+
+    // Group nearby parallel bells by their combined power and centroid.
+    fn merge(&mut self, other: Self) -> bool {
+        if self.heat != 0. || self.rgb != other.rgb || self.span.dot(other.span) <= 0. {
+            return false;
+        }
+        let near = self.range2.min(other.range2) * 0.12;
+        let offset = self.start - other.start;
+        let drift = self.span - other.span;
+        if offset.dot(offset) > near || drift.dot(drift) > near {
+            return false;
+        }
+        self.range2 += other.range2;
+        let weight = other.range2 / self.range2;
+        self.start = self.start - offset * weight;
+        self.span = self.span - drift * weight;
+        true
+    }
+
+    fn importance(self) -> f64 {
+        let mid = self.start + self.span * 0.5;
+        self.range2 / (1. + mid.dot(mid))
+    }
+}
+
+pub(super) fn collect(scene: &Scene, effects: &[Effect]) -> Lighting {
+    let mut out = Lighting::default();
+    if scene[2] != 1. || scene[68] == 0. {
+        return out;
+    }
+    let mut lights = [Source::default(); LIMIT];
+    let mut count = 0;
+    for e in effects.iter().take_while(|e| e.kind != Effect::PLASMA) {
+        let Some(source) = Source::from_effect(e) else {
+            continue;
+        };
+        if lights[..count].iter_mut().any(|light| light.merge(source)) {
+            continue;
+        }
+        if count < LIMIT {
+            lights[count] = source;
+            count += 1;
+        } else {
+            let weakest = lights
+                .iter_mut()
+                .min_by(|a, b| a.importance().total_cmp(&b.importance()))
+                .unwrap();
+            if source.importance() > weakest.importance() {
+                *weakest = source;
+            }
+        }
+    }
+    out.count = count as f32;
+    out.nearest = f32::MAX;
+    for (light, record) in lights[..count].iter().zip(&mut out.records) {
+        let mid = (light.start + light.span * 0.5).len();
+        let extent = light.range2.sqrt() + light.span.len() * 0.5;
+        out.nearest = out.nearest.min((mid - extent) as f32);
+        out.farthest = out.farthest.max((mid + extent) as f32);
+        let pack = |v: Vec3, last: f64| [v.x as f32, v.y as f32, v.z as f32, last as f32];
+        let [r, g, b] = light.rgb;
+        *record = [
+            pack(light.start, 1. / light.range2.max(1e-8)),
+            pack(light.span, 1. / light.span.dot(light.span).max(1e-8)),
+            [r, g, b, light.heat],
+        ];
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn jet(x: f32) -> Effect {
+        Effect {
+            center: [x, 3., -40.],
+            normal: [1., 3., 0.],
+            direction: [0., -40., 0.],
+            age: 1.,
+            kind: Effect::EXHAUST,
+            scale: 0.8,
+            seed: 2,
+            air: 1.,
+        }
+    }
+
+    #[test]
+    fn cluster_lights_are_power_weighted_and_end_above_the_pad() {
+        let mut scene = [0.; 92];
+        scene[2] = 1.;
+        let jets = std::array::from_fn::<_, 9, _>(|i| jet(i as f32 - 4.));
+        assert_eq!(collect(&scene, &jets).count, 0.);
+        scene[68] = 1.;
+        let single = collect(&scene, &jets[..1]);
+        let lights = collect(&scene, &jets);
+        assert_eq!(lights.count, 1.);
+        let [start, span, _] = lights.records[0];
+        assert!(start[0].abs() < 0.001);
+        assert!(start[1] + span[1] > 0. && span[1] < 0.);
+        assert!((single.records[0][0][3] / start[3] - 9.).abs() < 1e-4);
+        assert!(lights.nearest < 40. && lights.farthest > 40.);
+        scene[2] = 3.;
+        assert_eq!(collect(&scene, &jets).count, 0.);
+    }
+
+    #[test]
+    fn closest_hot_part_survives_a_full_light_list() {
+        let mut scene = [0.; 92];
+        scene[2] = 1.;
+        scene[68] = 1.;
+        let mut parts = vec![
+            Effect {
+                kind: Effect::GLOW,
+                air: 0.1,
+                ..jet(80.)
+            };
+            LIMIT
+        ];
+        parts.push(Effect {
+            kind: Effect::GLOW,
+            air: 0.15,
+            ..jet(0.)
+        });
+        let block = collect(&scene, &parts);
+        assert_eq!(block.count, LIMIT as f32);
+        assert!(
+            block
+                .records
+                .iter()
+                .any(|p| p[0][0] == 0. && (p[2][3] - 1770.).abs() < 0.01)
+        );
+    }
+}

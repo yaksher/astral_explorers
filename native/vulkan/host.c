@@ -414,9 +414,9 @@ static bool setup(Renderer *r){
     if(!pipeline(r,BG,VS(bgVertex,0,0),FS(bgFragment,2,1))||
        !pipeline(r,SHAPE,VS(shapeVertex,1,1),FS(shapeFragment,0,0))||
        !pipeline(r,FONT,VS(fontVertex,1,1),FS(fontFragment,1,0))||
-       !pipeline(r,VEHICLE,VS(vehicleVertex,2,2),FS(vehicleFragment,2,1))||
+       !pipeline(r,VEHICLE,VS(vehicleVertex,2,2),FS(vehicleFragment,2,2))||
        !pipeline(r,NAV,VS(navVertex,0,1),FS(navFragment,0,1))||
-       !pipeline(r,TERRAIN,VS(terrainVertex,1,1),FS(terrainFragment,6,1))||
+       !pipeline(r,TERRAIN,VS(terrainVertex,1,1),FS(terrainFragment,6,2))||
        !pipeline(r,TREE,VS(treeVertex,1,1),FS(treeFragment,2,1))||
        !pipeline(r,BILLBOARD,VS(billboardVertex,1,1),FS(billboardFragment,3,1))||
        !pipeline(r,COURSE,VS(vehicleVertex,2,2),FS(courseFragment,0,1))||
@@ -855,10 +855,11 @@ static bool render_to(Renderer *r,SDL_GPUCommandBuffer *cmd,const Packet *p,cons
 #endif
 #define PIPE(id) SDL_BindGPUGraphicsPipeline(pass,r->pipelines[id])
 #define FRAG_SCENE() SDL_PushGPUFragmentUniformData(cmd,0,p->scene,sizeof(p->scene))
+#define FRAG_LIGHTS() SDL_PushGPUFragmentUniformData(cmd,1,p->lights,sizeof(p->lights))
 #define VERT_SCENE(sc) SDL_PushGPUVertexUniformData(cmd,0,sc,sizeof(p->scene))
 #define DRAW(n,instances,first) SDL_DrawGPUPrimitives(pass,(Uint32)(n),(Uint32)(instances),(Uint32)(first),0)
     if(p->patchCount){
-        PIPE(TERRAIN);FRAG_SCENE();VERT_SCENE(p->scene);
+        PIPE(TERRAIN);FRAG_SCENE();FRAG_LIGHTS();VERT_SCENE(p->scene);
         SDL_GPUTexture *t[]={sky_tex,light,r->tex[NOISE],r->tex[GROUND],cloud,shadow};bool rep[]={false,false,true,true,false,false};
         bindtex(r,pass,t,rep,6);bindbuf(pass,r->buf[TERRAIN_BUF]);
         SDL_GPUBufferBinding grid={.buffer=r->buf[GRID]};SDL_BindGPUIndexBuffer(pass,&grid,SDL_GPU_INDEXELEMENTSIZE_16BIT);
@@ -868,7 +869,7 @@ static bool render_to(Renderer *r,SDL_GPUCommandBuffer *cmd,const Packet *p,cons
     }
     PIPE(BG);FRAG_SCENE();SDL_GPUTexture *bg[]={sky_tex,cloud};bindtex(r,pass,bg,NULL,2);DRAW(3,1,0);
     if(show){
-        PIPE(VEHICLE);FRAG_SCENE();VERT_SCENE(p->scene);
+        PIPE(VEHICLE);FRAG_SCENE();FRAG_LIGHTS();VERT_SCENE(p->scene);
         SDL_GPUTexture *surfaces[]={r->tex[ALBEDO],shadow};bool repeat[]={true,false};bindtex(r,pass,surfaces,repeat,2);
         bind_hull_pose(r,cmd,pass,p->flexCount!=0,0);
         bind_hull_indices(r,pass);
@@ -891,7 +892,7 @@ static bool render_to(Renderer *r,SDL_GPUCommandBuffer *cmd,const Packet *p,cons
         }
         if(hull<p->activeCount){PIPE(COURSE);FRAG_SCENE();VERT_SCENE(p->scene);bind_hull_pose(r,cmd,pass,p->flexCount!=0,0);SDL_DrawGPUIndexedPrimitives(pass,(Uint32)(p->activeCount-hull),1,(Uint32)hull,0,0);}
         if(p->debrisCount){
-            PIPE(VEHICLE);FRAG_SCENE();bindtex(r,pass,surfaces,repeat,2);
+            PIPE(VEHICLE);FRAG_SCENE();FRAG_LIGHTS();bindtex(r,pass,surfaces,repeat,2);
             float scene[92];memcpy(scene,p->scene,sizeof(scene));
             draw_debris(r,cmd,pass,p,scene);
         }
@@ -925,6 +926,7 @@ static bool render_to(Renderer *r,SDL_GPUCommandBuffer *cmd,const Packet *p,cons
             bind_hull_indices(r,pass);
             float scene[92];portrait_scene(portrait,scene);
             SDL_PushGPUFragmentUniformData(cmd,0,scene,sizeof(scene));
+            FRAG_LIGHTS();
             for(size_t j=0;j<p->portraitCount;j++){
                 const DebrisDraw *d=p->portraitDraws+j;
                 memcpy(scene+56,d->pose,sizeof(d->pose));VERT_SCENE(scene);

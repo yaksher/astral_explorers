@@ -86,6 +86,8 @@ static BOOL probeDraw(ShaderSet *set,id<MTLDevice> device,id<MTLCommandQueue> qu
     [enc setVertexBytes:s length:sizeof(s) atIndex:2];
     [enc setVertexBytes:straight length:sizeof(straight) atIndex:3];
     [enc setFragmentBytes:s length:sizeof(s) atIndex:0];
+    const float lights[100]={0};
+    [enc setFragmentBytes:lights length:sizeof(lights) atIndex:1];
     [enc drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:3];
     [enc endEncoding];[command commit];[command waitUntilCompleted];
     if(command.status!=MTLCommandBufferStatusCompleted)return NO;

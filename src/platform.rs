@@ -2,6 +2,8 @@
 //! the main thread. Metal copies our slices synchronously before returning.
 #[path = "glyph_layout.rs"]
 mod glyph_layout;
+#[path = "local_lights.rs"]
+mod local_lights;
 use astral_explorers::render::{
     Draw, Effect, Glyph, Header, Portrait, RecordedFrame, THUMBNAIL_BYTES, Thumbnail,
 };
@@ -94,6 +96,7 @@ pub struct Frame {
     pub scene: Scene,
     pub model: crate::spatial::Model,
     pub effects: Vec<Effect>,
+    pub graphics: crate::graphics::Graphics,
     pub terrain: crate::landscape::Landscape,
     pub terrain_quality: crate::terrain_quality::TerrainQuality,
 }
@@ -109,6 +112,7 @@ impl Default for Frame {
             scene: [0.; 92],
             model: Default::default(),
             effects: Vec::new(),
+            graphics: Default::default(),
             terrain: Default::default(),
             terrain_quality: Default::default(),
         }
@@ -151,6 +155,7 @@ struct Packet {
     portrait: *const Portrait,
     portrait_draws: *const Draw,
     portrait_count: usize,
+    lights: local_lights::Lighting,
 }
 // Keep the packet, vertex strides and event layout checked at build time.
 const _: () = {
@@ -160,7 +165,8 @@ const _: () = {
     assert!(std::mem::offset_of!(Input, text_edits) == 1584);
     assert!(std::mem::offset_of!(Input, address_edits) == 1568);
     assert!(std::mem::offset_of!(Input, pilot_path) == 544);
-    assert!(size_of::<Packet>() == 640);
+    assert!(size_of::<Packet>() == 1040);
+    assert!(std::mem::offset_of!(Packet, lights) == 640);
     assert!(std::mem::offset_of!(Packet, portrait) == 616);
     assert!(std::mem::offset_of!(Packet, scenery_revision) == 608);
     assert!(std::mem::offset_of!(Packet, thumbnails) == 568);
@@ -338,6 +344,7 @@ impl<F: FnMut(&Input, &mut Frame)> Host<F> {
                 .map_or(std::ptr::null(), std::ptr::from_ref),
             portrait_draws: self.frame.portrait_draws.as_ptr(),
             portrait_count: self.frame.portrait_draws.len(),
+            lights: local_lights::collect(&self.frame.scene, &self.frame.effects),
         }
     }
 

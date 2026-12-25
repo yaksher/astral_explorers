@@ -318,6 +318,7 @@ vertex GroundRaster terrainVertex(uint vid [[vertex_id]],uint tile [[instance_id
 }
 
 fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [[buffer(0)]],
+                                 constant float4 *lights [[buffer(1)]],
                                  texture2d<float> sky [[texture(0)]],texture2d<float> surface [[texture(1)]],
                                  texture3d<float> noise [[texture(2)]],texture3d<float> ground [[texture(3)]],
                                  texture2d<float> skyCloud [[texture(4)]],
@@ -428,6 +429,7 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
         if(deck && length(delta-readAxis(s,71))<4.99f)discard_fragment();
         if(flight)soil*=1.f-hullShadow(delta,aa,s,casters)*(ocean&&value<0.f?.55f:1.f);
     }
+    float3 reflectance=soil;
     if(body!=WorldSun && airless){
         // Soft fill keeps relief legible on the dark side during approach.
         float fill=(1.f-smoothstep(1000.f,45000.f,distance))*(1.f-smoothstep(0.f,.6f,lit));
@@ -437,6 +439,8 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
         soil*=.22f+.95f*sqrt(saturate(lit));
     }
     if(s[87]<0.f&&body==int(-s[87]))soil*=ringShadow(ray,distance,aa,s);
+    if(primary && flight && distance>=lights[0].z && distance<=lights[0].w)
+        soil=lightSurface(soil,reflectance,localIrradiance(delta,normal,lights));
     float3 center=airCenter(s);
     bool localAir=in.key==airKey(s);
     if(localAir||length(center)<distance){

@@ -103,7 +103,7 @@ fn t08_record_matches_fixed_byte_offsets_and_retains_float_bits() {
     let original = frame();
     let bytes = original.encode().unwrap();
     assert_eq!(bytes.len(), 3648);
-    assert_eq!(&bytes[..4], b"KFR\x11");
+    assert_eq!(&bytes[..4], b"KFR\x12");
     assert_eq!(&bytes[4..8], &2880_u32.to_le_bytes());
     assert_eq!(&bytes[20..28], &[16, 50, 84, 118, 152, 186, 220, 254]);
     assert_eq!(&bytes[404..408], &[3, 0, 0, 0]);
@@ -320,7 +320,7 @@ fn t08_bad_ranges_never_reach_a_draw_even_with_a_good_checksum() {
     body.truncate(body.len() - 4);
     for (offset, word) in [
         (0, u32::from_le_bytes(*b"KFR\0")),
-        (0, u32::from_le_bytes(*b"KFR\x10")),
+        (0, u32::from_le_bytes(*b"KFR\x11")),
         (4, u32::MAX),
         (12, f32::NAN.to_bits()),
         (28, 12),

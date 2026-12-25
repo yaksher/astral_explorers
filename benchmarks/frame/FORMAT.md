@@ -1,4 +1,4 @@
-# KFR v17
+# KFR v18
 
 A [recording](../../src/render.rs) describes one complete draw at the point
 where the client hands its geometry to the renderer. It has no pointers,
@@ -15,7 +15,7 @@ cargo run --frozen --release --no-default-features --example frame_info -- targe
 
 All scalars are little endian. Every floating-point value is IEEE binary32
 and must be finite. There is no padding. The first four bytes are ASCII
-`KFR` and a binary version byte (17). The last four bytes hold IEEE CRC-32
+`KFR` and a binary version byte (18). The last four bytes hold IEEE CRC-32
 of all preceding bytes. The fixed header begins at offset 4.
 
 | File offset | Field | Representation |
@@ -91,6 +91,10 @@ give the largest visible globe's camera-relative center in inertial axes,
 key, sine and cosine of its spin angle, and radius. The road course
 uses 88 and 89 for the second driver's heading.
 
+In mode 1, slots 68 and 83 switch local lighting and heat distortion on
+(1) or off (0). The renderer derives its light uniforms from the recorded
+exhaust and hot parts. No separate list of light sources is stored.
+
 For flight and the Space Center (mode 1), slot 13 gives the craft's
 ground clearance in metres, or zero at the apron origin. Slot 42 gives
 the half-width in metres of the local shadow map. Zero disables the pass.
@@ -155,6 +159,8 @@ An exhaust record (12) starts at the center of a posed exit plane.
 Direction gives the unobstructed downstream displacement in metres.
 Normal X is the square root of the delivered thrust fraction. Normal Y
 gives the travel to the ground in metres, with zero for free expansion.
+Normal Z holds the signed pressure mismatch (exit minus ambient divided by
+their sum), or zero when shock cells are disabled.
 Scale gives the exit radius in metres. Air gives pressure
 confinement from 0 to 1, with lower values allowing wider expansion.
 The seed's low four bits select the family. Codes 0–9 are Kerosene,

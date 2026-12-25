@@ -107,8 +107,9 @@ typedef struct {
     const Portrait *portrait;
     const DebrisDraw *portraitDraws;
     size_t portraitCount;
+    float lights[100];
 } Packet;
-_Static_assert(sizeof(Packet)==640 && offsetof(Packet,thumbnails)==568 && offsetof(Packet,sceneryRevision)==608 && offsetof(Packet,portrait)==616,"HUD packet mismatch");
+_Static_assert(sizeof(Packet)==1040 && offsetof(Packet,lights)==640 && offsetof(Packet,thumbnails)==568 && offsetof(Packet,sceneryRevision)==608 && offsetof(Packet,portrait)==616,"HUD packet mismatch");
 _Static_assert(sizeof(Input)==1840 && offsetof(Input,textEdits)==1584 && offsetof(Input,addressEdits)==1568 && offsetof(Input,keys)==30 && offsetof(Input,focusLost)==542 && offsetof(Input,pilotPath)==544 && offsetof(Packet,albedo)==544 && offsetof(Packet,effects)==528 && offsetof(Packet,trees)==496 && offsetof(Packet,flex)==480 && offsetof(Packet,terrain)==464 && offsetof(Packet,model)==400, "Rust bridge layout mismatch");
 _Static_assert(offsetof(Packet,debris)==448 && sizeof(DebrisDraw)==64 && offsetof(DebrisDraw,pose)==8 && offsetof(DebrisDraw,flexStart)==56, "Debris layout mismatch");
 typedef bool (*Callback)(void*,Input const*,Packet*,const float*);
@@ -766,6 +767,7 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
         [enc setViewport:viewport];
     }
     [enc setFragmentBytes:p.scene length:sizeof(p.scene) atIndex:0];
+    [enc setFragmentBytes:p.lights length:sizeof(p.lights) atIndex:1];
     [enc setFragmentTexture:outside?_skyView:_shaders->_air atIndex:0];
     [enc setFragmentTexture:outside?_surfaceLight:_shaders->_air atIndex:1];
     [enc setFragmentTexture:outside?_skyCloud:_shaders->_air atIndex:4];

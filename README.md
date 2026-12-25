@@ -473,7 +473,9 @@ The camera follows the center of mass and eases toward the remaining vehicle aft
 
 ## Read the instruments
 
-Open the flight menu with **Esc** and choose **Graphics** for clouds, terrain, UI scale and frame statistics. **Flight** returns to mission actions. Press **Esc** to close either tab.
+Open the flight menu with **Esc** and choose **Graphics** for clouds, terrain, exhaust and heat lighting, UI scale and frame statistics. **Flight** returns to mission actions. Press **Esc** to close either tab.
+
+**Exhaust & heat lighting** lets flames and incandescent parts light the hull, pad and nearby ground. It defaults to on. Set `ASTRAL_EXPLORERS_LOCAL_LIGHTS=off` to start with it disabled, including for captures.
 
 **Terrain** sets the angular size at which terrain features gain detail. Smaller angles show finer detail farther away. Select 1.2°, 0.8°, **0.5°** (default) or 0.35°. Flight, map and test track use the same setting. For startup or captures use `ASTRAL_EXPLORERS_TERRAIN=0.35 cargo run --release`. Cloud quality is independent.
 

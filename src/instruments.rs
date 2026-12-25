@@ -30,7 +30,7 @@ use skin::{key, lamp, panel, screw, well};
 
 const MINT: Color = 0xa8ffd0ff;
 const TELEMETRY_NAME_SIZE: f32 = 11.;
-const GRAPHICS_MENU_BODY_HEIGHT: f32 = 220.;
+const GRAPHICS_MENU_BODY_HEIGHT: f32 = 272.;
 
 fn fitted_telemetry_name<'a>(title: &'a str, label: &'a str, width: f32) -> Cow<'a, str> {
     use crate::platform::measure;
@@ -1069,28 +1069,35 @@ impl Mission {
         let row = |y, height| rect(body.x, body.y + y, body.w, height);
         clouds.selector(g, row(0., 44.));
         crate::terrain_quality::selector(g, row(52., 64.));
-        crate::ui_scale::selector(g, row(124., 44.), false);
-        let debug = row(176., 44.);
-        if g.clicked(debug) && !g.hit(b'F') {
-            *frame_stats = frame_stats.is_none().then(FrameStats::new);
-        }
-        let on = frame_stats.is_some();
-        well(g, debug);
-        lamp(g, debug.x + 18., debug.cy(), if on { LAMP } else { METAL });
-        g.txt(
-            debug.x + 33.,
-            debug.y + 14.,
-            12.,
-            WHITE,
-            BOLD,
-            "DEBUG FRAME STATS   F",
+        g.f.graphics.lighting = Self::graphics_toggle(
+            g,
+            row(124., 44.),
+            "EXHAUST & HEAT LIGHTING",
+            g.f.graphics.lighting,
         );
+        crate::ui_scale::selector(g, row(176., 44.), false);
+        let on = frame_stats.is_some();
+        if Self::graphics_toggle(g, row(228., 44.), "DEBUG FRAME STATS   F", on) != on
+            && !g.hit(b'F')
+        {
+            *frame_stats = (!on).then(FrameStats::new);
+        }
+    }
+
+    fn graphics_toggle(g: &mut Canvas, row: Rect, label: &str, mut on: bool) -> bool {
+        if g.clicked(row) {
+            on = !on;
+        }
+        well(g, row);
+        lamp(g, row.x + 18., row.cy(), if on { LAMP } else { METAL });
+        g.txt(row.x + 33., row.y + 14., 12., WHITE, BOLD, label);
         key(
             g,
-            rect(debug.right() - 73., debug.y + 5., 68., 34.),
+            rect(row.right() - 73., row.y + 5., 68., 34.),
             if on { "ON" } else { "OFF" },
             on,
         );
+        on
     }
 
     fn save_menu(&mut self, g: &mut Canvas, slot: Rect) {

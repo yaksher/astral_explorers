@@ -1,0 +1,64 @@
+//! Session-wide flight effects. Capture overrides use the same settings.
+
+#[derive(Clone, Copy)]
+pub(crate) struct Graphics {
+    pub lighting: bool,
+}
+impl Default for Graphics {
+    fn default() -> Self {
+        Self { lighting: true }
+    }
+}
+
+fn flag(name: &str, default: bool) -> Result<bool, &'static str> {
+    match std::env::var_os(name).as_deref().map(|v| v.to_str()) {
+        None => Ok(default),
+        Some(Some("on" | "1")) => Ok(true),
+        Some(Some("off" | "0")) => Ok(false),
+        _ => Err("Expected on or off for the graphics effect"),
+    }
+}
+
+impl Graphics {
+    pub fn startup() -> Result<Self, &'static str> {
+        let defaults = Self::default();
+        Ok(Self {
+            lighting: flag("ASTRAL_EXPLORERS_LOCAL_LIGHTS", defaults.lighting)?,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{
+        Game,
+        platform::{Frame, test_input},
+    };
+
+    #[test]
+    fn graphics_switches_change_the_frame_without_unpausing() {
+        let mut game = Game::default();
+        game.launch();
+        game.mission().capture_graphics();
+        let mut frame = Frame::default();
+        game.render(&test_input(), &mut frame);
+        let time = game.mission().run.sim.time;
+        let mut toggle = |label: &str, slot: usize| {
+            let initial = frame.scene[slot];
+            for expected in [1. - initial, initial] {
+                let t = frame.texts[..frame.active_labels]
+                    .iter()
+                    .find(|t| t.text == label)
+                    .unwrap();
+                let mut input = test_input();
+                input.mx = t.x + 5.;
+                input.my = t.y + t.size * 0.5;
+                input.pressed = true;
+                game.render(&input, &mut frame);
+                assert_eq!(frame.scene[slot], expected);
+                assert_eq!(game.mission().run.sim.time, time);
+            }
+        };
+        toggle("EXHAUST & HEAT LIGHTING", 68);
+    }
+}

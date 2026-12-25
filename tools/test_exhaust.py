@@ -40,7 +40,7 @@ def effect_frame(streams):
     scene[39:42] = [.5, -.86, 0]
     scene[43:52] = scene[59:68] = [1, 0, 0, 0, 1, 0, 0, 0, 1]
     scene[53] = scene[55] = 1
-    header = b"KFR\x11" + struct.pack("<IIffQII92f", WIDTH, HEIGHT, WIDTH, HEIGHT, 1, 0, 0, *scene)
+    header = b"KFR\x12" + struct.pack("<IIffQII92f", WIDTH, HEIGHT, WIDTH, HEIGHT, 1, 0, 0, *scene)
     record = header + bytes(9 * 4) + struct.pack("<I", len(streams)) + b"".join(streams) + bytes(5 * 4)
     return record + struct.pack("<I", zlib.crc32(record))
 

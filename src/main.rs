@@ -6,6 +6,7 @@ mod clouds;
 mod draw;
 mod editor;
 mod frame_stats;
+mod graphics;
 mod landscape;
 mod mission;
 mod mission_profile;
@@ -50,6 +51,7 @@ struct Game {
     screen: Screen,
     frame_stats: Option<frame_stats::FrameStats>,
     clouds: clouds::CloudQuality,
+    graphics: graphics::Graphics,
     terrain_quality: terrain_quality::TerrainQuality,
     ui_scale: ui_scale::UiScale,
     elapsed: f32,
@@ -92,6 +94,7 @@ impl Game {
         }
         self.elapsed += input.dt.clamp(0., 0.1);
         frame.terrain_quality = self.terrain_quality;
+        frame.graphics = self.graphics;
         // Acknowledgements can replace the screen or compact the roster.
         // Never deliver a click or launch retry to the new target.
         let waiting = self.lan.as_ref().is_some_and(|m| m.lan_pending());
@@ -207,6 +210,10 @@ impl Game {
                 self.audio.stop();
             }
         }
+        self.graphics = c.f.graphics;
+        if c.f.scene[2] == 1. {
+            c.f.scene[68] = f32::from(self.graphics.lighting);
+        }
         if self.ui_scale != c.ui_scale {
             self.ui_scale = c.ui_scale;
             if self.realtime
@@ -254,6 +261,7 @@ fn main() -> Result<(), &'static str> {
     if matches!(mode.as_deref(), None | Some("--capture")) {
         game.ui_scale = ui_scale::UiScale::startup(mode.is_none())?;
         game.clouds = clouds::CloudQuality::startup()?;
+        game.graphics = graphics::Graphics::startup()?;
         game.terrain_quality = terrain_quality::TerrainQuality::startup()?;
     }
     match mode.as_deref() {

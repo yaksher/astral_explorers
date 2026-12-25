@@ -294,6 +294,40 @@ inline float3 incandescentSurface(float3 paint,float above800,float emissivity){
     return sqrt(paint*paint*(1.f-.73f*light)+spectrum*(light*emissivity));
 }
 
+// Nearest point on each luminous segment. The range window makes the
+// softened inverse-square falloff meet zero without a ring at its edge.
+inline float3 localIrradiance(float3 p,float3 n,constant float4 *lights){
+    float3 sum=float3(0);
+    for(uint j=0;j<uint(lights[0].x);j++){
+        float4 a=lights[1+3*j], span=lights[2+3*j];
+        float3 toLight=a.xyz-p;
+        toLight+=span.xyz*saturate(-dot(span.xyz,toLight)*span.w);
+        float d2=dot(toLight,toLight),q=d2*a.w;
+        if(q>=1.f)continue;
+        float4 color=lights[3+3*j];
+        if(color.w>0.f){
+            float3 hot=incandescentSurface(float3(0),color.w,1.f);
+            color.rgb=hot*hot;
+        }
+        float cosTheta=dot(n,toLight)*rsqrt(max(.0001f,d2));
+        // A large bright emitter wraps around the near-facing edge.
+        float diffuse=saturate(.23f+.77f*cosTheta);
+        float falloff=(1.f-q)*(1.f-q)/(1.f+36.f*q);
+        // Hot gas also lights the underside through scattering around
+        // the jet, especially when the bells are recessed in a cluster.
+        float indirect=color.w>0.f?.04f:.135f;
+        sum+=color.rgb*(falloff*(indirect+diffuse));
+    }
+    return sum;
+}
+
+// The base shader returns display RGB. Add reflected energy in linear
+// space, rolling off the highlights without flattening the material.
+inline float3 lightSurface(float3 base,float3 reflectance,float3 incident){
+    float3 energy=incident*(.13f+.87f*saturate(reflectance));
+    return sqrt(base*base+(1.f-saturate(base*base))*(energy/(1.f+energy)));
+}
+
 inline float4 shadeHull(HullRaster in,constant float* s,bool course) {
     float3 n=normalize(in.normal),v=normalize(in.eye);
     float3 sun=readAxis(s,39);
@@ -371,6 +405,7 @@ fragment float4 courseFragment(HullRaster in [[stage_in]],constant float* s [[bu
 }
 
 fragment float4 vehicleFragment(HullRaster in [[stage_in]],constant float* s [[buffer(0)]],
+                                constant float4 *lights [[buffer(1)]],
                                 texture2d_array<float> albedo [[texture(5)]],
                                 texture2d<float> casters [[texture(6)]]) {
     if(in.light.x>.5f)return in.color; // Stage selection overlay
@@ -383,6 +418,11 @@ fragment float4 vehicleFragment(HullRaster in [[stage_in]],constant float* s [[b
     if(in.light.x<-.125f && in.light.x>-.375f){
         float aa=max(length(dfdx(in.eye)),length(dfdy(in.eye)));
         shaded.rgb*=1.f-hullShadow(-in.eye,aa,s,casters);
+    }
+    if(s[2]==1.f && lights[0].x>0.f){
+        float3 incident=localIrradiance(-in.eye,normalize(in.normal),lights);
+        float3 paint=in.color.rgb*(1.f-.8f*in.light.w);
+        shaded.rgb=lightSurface(shaded.rgb,paint,incident);
     }
     return shaded;
 }
