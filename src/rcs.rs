@@ -233,14 +233,16 @@ impl Flight {
         }
     }
 
-    pub(super) fn motor_pulse(&mut self, row: usize, assisted: bool) -> Pulse {
+    /// The jet envelope informs the other actuators' pointing demand.
+    /// The only physical impulse from the jets is in the pulse itself.
+    pub(super) fn motor_pulse(&mut self, row: usize, assisted: bool) -> (Pulse, Vec3) {
         let routing = &self.layout.routing;
         self.reaction.invalidate();
         if !self.rcs()
             || (!assisted && !self.reaction.busy() && self.attitude.axes == Vec3::ZERO)
             || !self.has_rcs()
         {
-            return routing.pulse(row, self.throttle);
+            return (routing.pulse(row, self.throttle), Vec3::ZERO);
         }
 
         let props = self.airframe.properties(&self.stages);
@@ -258,14 +260,35 @@ impl Flight {
             && omega.dot(omega) < 1e-12
             && self.main_thrust() == 0.
         {
-            return routing.pulse(row, self.throttle);
+            return (routing.pulse(row, self.throttle), Vec3::ZERO);
         }
         let damping = assisted
             && (self.attitude.aim.is_some()
                 || self.attitude.axes != Vec3::ZERO
                 || omega.dot(omega) > 1e-24);
-        let target = self.reaction.request.unwrap_or_else(|| Wrench {
-            force: self.reaction.axes * props.mass,
+        let r = &mut self.reaction;
+        let w = &mut r.work;
+        w.jets.clear();
+        w.ports.clear();
+        let mut shared_force = Vec3::ZERO;
+        routing.reaction_sites(row, |slot, shared, limit, cost| {
+            let (point, axis) = self.airframe.nozzle(row, slot);
+            if shared {
+                shared_force = shared_force + axis * (limit * self.throttle);
+            }
+            r.mask.insert(slot);
+            w.ports.push((slot, limit));
+            w.jets
+                .push(Jet::new(point - props.center, axis, limit, cost));
+        });
+        let supply = r.supply.unwrap_or(f64::INFINITY);
+        let braking = if damping && self.attitude.aim.is_some() && r.request.is_none() {
+            Jet::braking(&w.jets, supply)
+        } else {
+            Vec3::ZERO
+        };
+        let mut demand = r.request.unwrap_or_else(|| Wrench {
+            force: r.axes * props.mass,
             torque: if damping {
                 let mix = self.airframe.gimbals(props, |i| {
                     if stage.reaction_motor(i) {
@@ -274,27 +297,15 @@ impl Flight {
                         stage.engine_output(i, self.throttle)
                     }
                 });
-                self.attitude
-                    .servo(props.inertia, self.attitude.wheel_limit + mix.capacity)
+                self.attitude.servo(
+                    props.inertia,
+                    self.attitude.wheel_limit + mix.capacity + braking,
+                )
             } else {
                 props.inertia.body.apply(self.attitude.axes)
             },
         });
-        let r = &mut self.reaction;
-        let w = &mut r.work;
-        w.jets.clear();
-        w.ports.clear();
-        let mut demand = target;
-        routing.reaction_sites(row, |slot, shared, limit, cost| {
-            let (point, axis) = self.airframe.nozzle(row, slot);
-            if shared {
-                demand.force = demand.force + axis * (limit * self.throttle);
-            }
-            r.mask.insert(slot);
-            w.ports.push((slot, limit));
-            w.jets
-                .push(Jet::new(point - props.center, axis, limit, cost));
-        });
+        demand.force = demand.force + shared_force;
         // Main-only and solid motors are fixed inputs. A shared motor
         // contributes its throttle request above and has no fixed output.
         for i in 0..count {
@@ -305,13 +316,9 @@ impl Flight {
             }
         }
         w.newtons.resize(w.jets.len(), 0.);
-        let allocation = w.mixer.allocate(
-            &w.jets,
-            demand,
-            r.priority,
-            r.supply.unwrap_or(f64::INFINITY),
-            &mut w.newtons,
-        );
+        let allocation = w
+            .mixer
+            .allocate(&w.jets, demand, r.priority, supply, &mut w.newtons);
         r.fractions.resize(count, 0.);
         for (&(slot, limit), &output) in w.ports.iter().zip(&w.newtons) {
             r.fractions[slot] = (output / limit).clamp(0., 1.);
@@ -326,7 +333,7 @@ impl Flight {
         );
         r.outputs.extend_from_slice(&burn.outputs[..count]);
         r.delivered = burn.thrust;
-        burn
+        (burn, braking)
     }
 }
 
@@ -369,6 +376,84 @@ mod tests {
         assert_eq!(f.coast_epoch(), Some(0.));
         f.set_rcs(true);
         f
+    }
+
+    #[test]
+    fn r4d_only_pointing_brakes_with_live_jets_in_both_planes() {
+        use super::super::Hold;
+        let design = include_str!("../examples/rendezvous.craft");
+        let craft = Craft::decode(design).unwrap();
+        assert_eq!(craft.encode(), design.trim());
+        let mut f = Flight::try_new(&craft).unwrap();
+        f.orbit_test();
+        assert_eq!(f.electricity().wheels, Vec3::ZERO);
+        let start = f.mass();
+        let nose = f.direction();
+        f.set_hold(Hold::Normal);
+        f.set_rcs_supply(Some(0.)).unwrap();
+        f.step(1.);
+        assert_eq!(f.mass(), start);
+        assert_eq!(f.direction(), nose);
+        assert_eq!(f.angular_velocity(), Vec3::ZERO);
+        f.set_rcs_supply(None).unwrap();
+        for hold in [
+            Hold::Normal,
+            Hold::RadialIn,
+            Hold::AntiNormal,
+            Hold::RadialOut,
+        ] {
+            f.set_hold(hold);
+            f.step(22.);
+            let alignment = f.direction().dot(f.hold_direction(hold).unwrap());
+            eprintln!(
+                "{hold:?}  {alignment}  spin {:?}  used {} kg",
+                f.angular_velocity(),
+                start - f.mass()
+            );
+            assert!(alignment > 0.9999, "{hold:?} {alignment}");
+            assert!(f.angular_velocity().len() < 0.003);
+            assert_eq!(f.engine_output(2), 0.);
+        }
+        assert!(f.mass() < start && f.mass() > start - 40.);
+    }
+
+    #[test]
+    fn r4d_roll_hold_uses_the_couple_and_respects_an_empty_feed() {
+        let mut c = Craft::decode(include_str!("../examples/rendezvous.craft")).unwrap();
+        for full in [true, false] {
+            if !full {
+                let mut cfg = c.config(1).unwrap();
+                cfg.fuel = 0;
+                c.set_config(1, cfg).unwrap();
+            }
+            let mut f = Flight::try_new(&c).unwrap();
+            f.orbit_test();
+            let start = f.mass();
+            let goal = f.right();
+            f.set_hold(super::super::Hold::Stability);
+            let right = goal.rotated(f.direction(), 1.);
+            f.attitude.basis.right = right;
+            f.step(15.);
+            if full {
+                assert!(f.right().dot(goal) > 0.99999);
+                assert!(f.angular_velocity().len() < 1e-5);
+                assert!(f.mass() < start);
+            } else {
+                assert_eq!(f.right(), right);
+                assert_eq!(f.mass(), start);
+            }
+        }
+    }
+
+    #[test]
+    fn jet_braking_requires_opposed_moments_and_available_flow() {
+        let jets = [
+            Jet::new(Vec3::Y, Vec3::Z, 20., 0.01),
+            Jet::new(Vec3::Y * -1., Vec3::Z, 10., 0.01),
+        ];
+        assert_eq!(Jet::braking(&jets[..1], 1.), Vec3::ZERO);
+        assert_eq!(Jet::braking(&jets, 1.), Vec3::X * 5.);
+        assert!((Jet::braking(&jets, 0.12).x - 2.).abs() < 1e-10);
     }
 
     #[test]

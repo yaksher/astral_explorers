@@ -363,7 +363,13 @@ impl Attitude {
     }
     /// A rate-limited pointing servo brakes before reaching its target.
     /// Compute the steering envelope from the current fuel, mounts and valves.
-    pub fn controls(&mut self, i: Inertia, gimbals: Gimbals, assisted: bool) -> Control {
+    pub fn controls(
+        &mut self,
+        i: Inertia,
+        gimbals: Gimbals,
+        jet_braking: Vec3,
+        assisted: bool,
+    ) -> Control {
         let capacity = self.wheel_limit + gimbals.capacity;
         if !assisted {
             self.fins = self.axes;
@@ -386,7 +392,7 @@ impl Attitude {
             };
         }
         Control {
-            demand: self.servo(i, capacity),
+            demand: self.servo(i, capacity + jet_braking),
             gimbals,
             assisted,
         }
@@ -403,7 +409,9 @@ impl Attitude {
                 Vec3::Z
             };
             let angle = sine.atan2(local.y);
-            let braking = 1.45 * angle * capacity.x / i.body.diag.x.max(i.body.diag.z);
+            // Steering axes can have very different lever arms on a jet rig.
+            let projected = capacity.x + (capacity.z - capacity.x) * axis.z.powi(2).min(1.);
+            let braking = 1.45 * angle * projected / i.body.diag.x.max(i.body.diag.z);
             let mut rate = axis * (angle * 4.).min(braking.sqrt()).min(1.35);
             if let Some(target) = self.stability {
                 // Undo the shortest nose rotation before measuring the

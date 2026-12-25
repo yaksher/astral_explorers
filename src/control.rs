@@ -55,6 +55,28 @@ pub struct Jet {
 }
 
 impl Jet {
+    /// Symmetric torque available for braking about each body axis.
+    /// An unopposed jet cannot both start and arrest a turn. Reserve half
+    /// of the opposed projection for coupled axes and translation. The
+    /// allocator still decides which actual valves to open.
+    pub(crate) fn braking(jets: &[Self], supply: f64) -> Vec3 {
+        let mut positive = Vec3::ZERO;
+        let mut negative = Vec3::ZERO;
+        let mut flow = 0.;
+        for jet in jets {
+            let t = jet.column.torque * jet.limit;
+            positive = positive + Vec3::new(t.x.max(0.), t.y.max(0.), t.z.max(0.));
+            negative = negative + Vec3::new((-t.x).max(0.), (-t.y).max(0.), (-t.z).max(0.));
+            flow += jet.cost * jet.limit;
+        }
+        let fraction = if supply < flow { supply / flow } else { 1. };
+        Vec3::new(
+            positive.x.min(negative.x),
+            positive.y.min(negative.y),
+            positive.z.min(negative.z),
+        ) * (0.5 * fraction)
+    }
+
     /// The arm, in metres, runs from the live mass center to the nozzle.
     /// Supply units are kg/s and kg/(N s) for a propellant circuit.
     pub fn new(arm: Vec3, axis: Vec3, limit: f64, cost: f64) -> Self {

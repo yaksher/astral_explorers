@@ -2293,7 +2293,7 @@ impl Flight {
             }
             let row = self.stages.len() - 1;
             let assisted = !lost && self.sas();
-            let pulse = self.motor_pulse(row, assisted);
+            let (pulse, jet_braking) = self.motor_pulse(row, assisted);
             // The mixed pulse includes the actual jet demands. Clip
             // both clocks here, without running the mixer twice. A
             // sub-ULP remainder is debited by consume at this epoch.
@@ -2324,7 +2324,9 @@ impl Flight {
                     pulse.outputs[i]
                 }
             });
-            let control = self.attitude.controls(props.inertia, gimbals, assisted);
+            let control = self
+                .attitude
+                .controls(props.inertia, gimbals, jet_braking, assisted);
             self.recovery
                 .sync(&self.ground.hulls[row], &mut self.airframe, row);
             let mut air = self.attitude.air(&self.airframe, props, self.gear);
