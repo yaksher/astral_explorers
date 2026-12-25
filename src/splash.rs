@@ -11,7 +11,7 @@ use crate::{
 };
 
 /// Last physics sample, in cubic metres, newtons and vehicle axes.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
 pub struct Immersion {
     pub volume: f64,
     /// Depth at the surface directly below the vehicle center, metres.

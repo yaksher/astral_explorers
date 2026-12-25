@@ -11,7 +11,7 @@ pub(super) fn clear_phase(hull: &super::contact::Hull) -> f64 {
 }
 
 /// Physical position, including a stalled actuator between end stops.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Gear {
     Missing,
     Stowed,
@@ -19,7 +19,7 @@ pub enum Gear {
     Travel(Stroke),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Stroke {
     phase: f64,
     drive: Drive,
@@ -28,7 +28,7 @@ pub struct Stroke {
     speed: f64,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 enum Drive {
     /// First allowed stop, in elapsed fractions of a free stroke.
     Extend(f64),

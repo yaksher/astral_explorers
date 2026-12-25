@@ -4,7 +4,7 @@
 use super::*;
 use crate::encounter::SUPPORT_BAND;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, serde::Serialize, serde::Deserialize)]
 pub(super) struct Gap {
     bodies: [usize; 2],
     axis: Vec3,

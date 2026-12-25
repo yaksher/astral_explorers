@@ -64,7 +64,7 @@ impl Structure {
     }
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
 pub(super) struct Walls {
     panels: Vec<(usize, Panel)>,
     pub rows: Vec<Normal>,

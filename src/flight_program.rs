@@ -9,7 +9,7 @@ use crate::{
 };
 use std::sync::Arc;
 
-#[derive(Clone, Default)]
+#[derive(Clone, Default, serde::Serialize, serde::Deserialize)]
 pub enum Computer {
     #[default]
     Idle,
@@ -18,8 +18,9 @@ pub enum Computer {
     Failed(Error),
 }
 
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct Instance {
+    #[serde(with = "source")]
     program: Arc<Program>,
     revision: u64,
     memory: Memory,
@@ -33,7 +34,26 @@ pub struct Instance {
     saved: Manual,
 }
 
-#[derive(Clone, Copy)]
+// Never deserialize executable instructions. Recompile the bounded source
+// while retaining the controller's clock and register file.
+mod source {
+    use super::{Arc, Program};
+    use serde::{Deserialize, Deserializer, Serializer, de};
+
+    pub(super) fn serialize<S: Serializer>(code: &Program, out: S) -> Result<S::Ok, S::Error> {
+        out.serialize_str(code.source())
+    }
+
+    pub(super) fn deserialize<'de, D: Deserializer<'de>>(
+        input: D,
+    ) -> Result<Arc<Program>, D::Error> {
+        Program::compile(<&str>::deserialize(input)?)
+            .map(Arc::new)
+            .map_err(de::Error::custom)
+    }
+}
+
+#[derive(Clone, Copy, serde::Serialize, serde::Deserialize)]
 struct Manual {
     rcs: bool,
     priority: Priority,

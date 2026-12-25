@@ -13,7 +13,7 @@ pub(crate) fn combustible([liquid, oxidizer, solid]: [f64; 3]) -> f64 {
 // Keep release state with the physical inventory. A collapsed vessel
 // can expel a remaining charge. A spent one cannot explode again.
 // Only a motor needs an ignition row, only a fuse needs a deadline.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 enum Device {
     Open,
     Motor(usize),
@@ -41,7 +41,7 @@ impl Rupture {
     }
 }
 
-#[derive(Clone, Debug, Copy)]
+#[derive(Clone, Debug, Copy, serde::Serialize, serde::Deserialize)]
 struct Site {
     dry: f64,
     network: usize,
@@ -52,6 +52,7 @@ struct Site {
     solid: bool,
     role: EngineRole,
     thrust: f64,
+    #[serde(with = "super::catalog::saved_spec")]
     spec: &'static Spec,
     axis: Vec3,
     loss: u8,
@@ -191,7 +192,7 @@ pub struct PartSupply {
     pub supplied: bool,
 }
 
-#[derive(Debug)]
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Routing {
     sites: Vec<Site>,
     pub(crate) pressure_atm: f64,
@@ -302,7 +303,7 @@ fn drain(tank: &mut [f64; 3], fraction: f64, dry: f64) -> Vent {
 
 /// Keep only the physical slots in this body, with draw rates valid
 /// until an impact changes a nozzle or a source runs dry.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
 struct Line {
     site: Site,
     tank: [f64; 3],
@@ -310,7 +311,7 @@ struct Line {
     output: f64,
 }
 
-#[derive(Debug)]
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
 pub(crate) struct ReleasedFeed {
     lines: Vec<Line>,
     pub pressure_atm: f64,

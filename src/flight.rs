@@ -61,6 +61,8 @@ pub mod road;
 pub use intercept::EncounterStats;
 #[path = "fleet.rs"]
 mod fleet;
+#[path = "fleet_snapshot.rs"]
+pub(crate) mod fleet_snapshot;
 #[path = "intercraft.rs"]
 mod intercraft;
 #[cfg(all(test, target_os = "macos"))]
@@ -122,7 +124,7 @@ const LUNE_MU: f64 = Body::Lune.mu();
 const CONTROL_DT: f64 = 1. / 60.;
 const ORBIT_TEST_RADIUS: f64 = VALE_RADIUS + 100_000.;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Vec3 {
     pub x: f64,
     pub y: f64,
@@ -224,7 +226,7 @@ impl SurfaceRotation {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Status {
     Pad,
     Flying,
@@ -232,7 +234,7 @@ pub enum Status {
     Crashed,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Fracture {
     Seam(Part),
     Detached(Part),
@@ -242,7 +244,7 @@ pub enum Fracture {
 #[path = "gear.rs"]
 pub mod gear;
 pub use gear::Gear;
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Stage {
     /// A deliberate pause in the original sequence still takes one press.
     had_action: bool,
@@ -320,7 +322,7 @@ impl Stage {
         if self.fuel > 0. { self.thrust } else { 0. }
     }
 }
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 struct State {
     r: Vec3,
     v: Vec3,
@@ -339,7 +341,7 @@ impl State {
 }
 
 /// Immutable-epoch universal variable Kepler propagation, including radial flight.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 struct Coast {
     epoch: f64,
     initial: State,
@@ -875,7 +877,7 @@ impl<F: Fn(Body, f64) -> State + Copy> Gravity<F> {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub enum Reference {
     #[default]
     Auto,
@@ -883,7 +885,7 @@ pub enum Reference {
     Surface,
     Target,
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub enum Hold {
     #[default]
     Inertial,
@@ -901,12 +903,13 @@ pub enum Hold {
 }
 /// One crew for the retained vehicle. Gameplay tuning uses seconds of
 /// simulated time, including the finite impulse response on touchdown.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, serde::Serialize, serde::Deserialize)]
 struct Crew {
     // Physical hardware ID, independent of the compact slot after a cut.
     pod: Option<usize>,
     outside: Option<astronaut::Eva>,
     // A gripped suit rides its support. A free one joins the contact group.
+    #[serde(skip)]
     supported: Option<Box<Flight>>,
     strain: f64,
     blackout: bool,
@@ -944,7 +947,7 @@ enum VehicleStep<'a> {
     Contact(f64, &'a intercraft::ContactLoad),
 }
 
-#[derive(Debug)]
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
 pub struct Flight {
     pub time: f64,
     pub pos: Vec3,
@@ -972,6 +975,8 @@ pub struct Flight {
     recovery: recovery::Recovery,
     emitters: Vec<beam::Emitter>,
     ground: Ground,
+    // Saved once for the whole fleet, alongside the flat companion list.
+    #[serde(skip)]
     terrain: Terrain,
     thermal: crate::thermal::Thermal,
     structure: Structure,
@@ -985,6 +990,7 @@ pub struct Flight {
     /// Joules dissipated at opened seams throughout the flight.
     pub cut_energy: f64,
     // During a fleet step, additional piloted hulls precede all fragments.
+    #[serde(skip)]
     pub(crate) companions: Vec<Flight>,
     debris: Vec<Debris>,
     // Released bodies keep their slot through later staging and cuts.

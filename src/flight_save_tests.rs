@@ -128,6 +128,12 @@ fn t09_cold_replay_can_stop_midway_and_warm_replay_requires_the_same_tape() {
     s.account_step(Duration::from_millis(50));
     let m = Mission::from_run(s.run().clone());
     publish(&dir, &s, &Display::capture(&m)).unwrap();
+    let (_, from_disk, _) = load(&dir, None, |_, _| panic!("unexpected replay")).unwrap();
+    assert_eq!(from_disk.run().timing.steps, 0);
+    assert_eq!(from_disk.recording(), s.recording());
+    assert_eq!(state::observed(from_disk.run()), state::observed(s.run()));
+    // Damage only the optional cache to exercise cancellation during recovery.
+    fs::write(dir.join("1.kmc"), b"short").unwrap();
     let mut ticks = Vec::new();
     let result = load(&dir, None, |i, n| {
         ticks.push((i, n));
@@ -144,6 +150,7 @@ fn t09_cold_replay_can_stop_midway_and_warm_replay_requires_the_same_tape() {
     assert_eq!(steps, 4);
     assert_eq!(cold.run().timing.steps, 0);
     assert_eq!(cold.run().sim.sample(), s.run().sim.sample());
+    load(&dir, None, |_, _| panic!("recovery did not repair cache")).unwrap();
     let (_, warm, _) = load(&dir, Some(cold.clone()), |_, _| panic!("unexpected replay")).unwrap();
     assert!(Arc::ptr_eq(&warm, &cold));
     fs::remove_dir_all(dir).unwrap();

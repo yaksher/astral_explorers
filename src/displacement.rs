@@ -74,7 +74,7 @@ impl std::ops::Add for Displaced {
 
 /// Sealed solids use the same axes and dimensions as collision. Small
 /// spherical contact probes have no independent displaced volume.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Cell {
     center: Vec3,
     axial: Vec3,
@@ -84,7 +84,7 @@ pub struct Cell {
     volume: f64,
     shift: f64,
 }
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 enum Section {
     Rect { u: Vec3, v: Vec3 },
     Round { u: Vec3, base: f64, top: f64 },

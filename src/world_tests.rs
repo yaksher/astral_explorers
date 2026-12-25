@@ -247,3 +247,144 @@ fn t10_center_routes_stay_online_across_vab_pad_and_tracking() {
     assert_eq!(g.mission().lan_ships().len(), 2);
     assert!(g.world.parked.is_none());
 }
+
+#[test]
+fn t09_world_cache_preserves_continuation_and_recovers_the_selected_generation() {
+    use astral_explorers::{craft::Craft, flight::Vec3, terrain::Terrain};
+    let dir = std::env::temp_dir().join(format!("astral-world-cache-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let mut live = Session::new(Craft::default(), Start::Pad).unwrap();
+    live.command(Command::Stage);
+    for _ in 0..30 {
+        live.tick();
+    }
+    live.command(Command::Stage);
+    live.command(Command::Suspend(true));
+    let mut terrain = Terrain::default();
+    terrain.excavate(Body::Lune, Vec3::X, 16., 2.).unwrap();
+    live.command(Command::Terrain(terrain));
+    live.edit(Edit::Launch {
+        name: "Scout".into(),
+        craft: Box::new(Craft::default()),
+        orbit: Some(Body::Azure),
+        boarding: false,
+    })
+    .unwrap();
+    assert!(!live.run().sim.debris().is_empty());
+    publish(&dir, Some(Arc::new(live.clone()))).unwrap();
+    let hit = || {
+        restore(&dir, |_, _| panic!("unexpected replay"))
+            .unwrap()
+            .unwrap()
+    };
+    let mut restored = Arc::unwrap_or_clone(hit());
+    assert_eq!(restored.vessels()[0].name, "Scout");
+    let f = &restored.run().sim;
+    assert_eq!(f.terrain().revision(), 1);
+    assert!(f.ships().all(|s| s.terrain().same_snapshot(f.terrain())));
+    for s in [&mut live, &mut restored] {
+        s.command(Command::Suspend(false));
+        for _ in 0..60 {
+            s.tick();
+        }
+        s.command(Command::Suspend(true));
+    }
+    // Compare the independent KFS boundary witness and the appended tape.
+    let witness = |s: &Session| super::super::save::encode(s, &[]).unwrap();
+    assert_eq!(witness(&live), witness(&restored));
+
+    let previous = hit();
+    publish(&dir, Some(Arc::new(live.clone()))).unwrap();
+    fs::write(dir.join("0.kmc"), b"torn").unwrap();
+    let mut replayed = false;
+    let recovered = restore(&dir, |_, _| {
+        replayed = true;
+        true
+    })
+    .unwrap()
+    .unwrap();
+    assert!(replayed);
+    assert_eq!(witness(&recovered), witness(&live));
+    assert_eq!(witness(&hit()), witness(&live));
+    // A valid cache for a torn save must not resurrect it.
+    fs::write(dir.join("0.kms"), b"torn").unwrap();
+    assert_eq!(witness(&hit()), witness(&previous));
+    publish(&dir, None).unwrap();
+    assert!(
+        restore(&dir, |_, _| panic!("reset replayed"))
+            .unwrap()
+            .is_none()
+    );
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+#[ignore = "release timing, set ASTRAL_WORLD_COPY to profile a copy of an existing world"]
+fn profile_world_restore() {
+    use astral_explorers::craft::Craft;
+    let copy = std::env::var_os("ASTRAL_WORLD_COPY");
+    let dir = if let Some(path) = &copy {
+        std::path::PathBuf::from(path)
+    } else {
+        let dir = std::env::temp_dir().join(format!("astral-fleet-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        let pod = Craft::decode("KSP7 0 Aa").unwrap();
+        let mut s = Session::new(pod.clone(), Start::Orbit(Body::Vale)).unwrap();
+        s.command(Command::Suspend(true));
+        let worlds: Vec<_> = Body::ALL
+            .into_iter()
+            .filter(|b| *b != Body::Solis)
+            .collect();
+        for i in 1..3000 {
+            s.edit(Edit::Launch {
+                name: format!("Craft {i}"),
+                craft: Box::new(pod.clone()),
+                orbit: Some(worlds[i % worlds.len()]),
+                boarding: false,
+            })
+            .unwrap();
+        }
+        let saved = Arc::new(s);
+        for _ in 0..2 {
+            publish(&dir, Some(saved.clone())).unwrap();
+        }
+        dir
+    };
+    let mut replayed = false;
+    let start = Instant::now();
+    let first = restore(&dir, |_, _| {
+        replayed = true;
+        true
+    })
+    .unwrap()
+    .unwrap();
+    let elapsed = start.elapsed();
+    let f = &first.run().sim;
+    eprintln!(
+        "first={elapsed:?} replayed={replayed} ticks={} ships={} debris={} epoch={}",
+        first.recording().unwrap().ticks(),
+        f.ships().count(),
+        f.debris().len(),
+        f.time
+    );
+    let mut times = [Duration::ZERO; 15];
+    for t in &mut times {
+        let start = Instant::now();
+        let next = restore(&dir, |_, _| panic!("unexpected replay"))
+            .unwrap()
+            .unwrap();
+        *t = start.elapsed();
+        assert_eq!(first.recording(), next.recording());
+        assert_eq!(first.vessels().len(), next.vessels().len());
+        assert_eq!(f.sample(), next.run().sim.sample());
+        assert_eq!(f.debris().len(), next.run().sim.debris().len());
+    }
+    eprintln!("cached={times:?}");
+    times.sort_unstable();
+    eprintln!("median={:?}", times[times.len() / 2]);
+    if copy.is_none() {
+        assert_eq!(first.vessels().len(), 3000);
+        assert!(!replayed);
+        fs::remove_dir_all(dir).unwrap();
+    }
+}

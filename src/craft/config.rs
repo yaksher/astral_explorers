@@ -4,7 +4,7 @@ use super::{assembly::Location::*, *};
 
 /// A shared motor has one throttle valve and a single physical limit.
 /// Solid charges cannot be used as proportional reaction jets.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum EngineRole {
     #[default]
     Main,

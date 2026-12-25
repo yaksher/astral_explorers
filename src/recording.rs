@@ -12,6 +12,7 @@ use crate::{
 };
 use std::{fmt, time::Duration};
 
+mod cache;
 mod command;
 mod world;
 pub use world::{Edit, Vessel, cull_indices};

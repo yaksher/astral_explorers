@@ -3,7 +3,7 @@
 use super::*;
 use crate::craft::Instance;
 
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Copy, Default, serde::Serialize, serde::Deserialize)]
 pub struct Parachute {
     pub armed: bool,
     /// Fraction of the full canopy diameter. Drag area varies with its square.
@@ -11,7 +11,7 @@ pub struct Parachute {
     pub spent: bool,
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
 pub(super) struct Recovery(Vec<(usize, Parachute)>);
 
 impl Recovery {

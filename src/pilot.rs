@@ -16,7 +16,7 @@ pub(crate) use warp_budget::WarpBudget;
 /// Fraction of full throttle per second of manual input.
 pub const THROTTLE_RATE: f64 = 0.63;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum WarpMode {
     Physics,
     Time,
@@ -36,7 +36,7 @@ impl WarpMode {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Warp {
     Manual(Option<(WarpMode, usize)>),
     ToNode(f64),
@@ -57,7 +57,7 @@ impl Warp {
 
 /// Retain the event on the writer. Several ticks may complete before the
 /// renderer sees a snapshot and the original contact can already be gone.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, serde::Serialize, serde::Deserialize)]
 pub enum WarpStop {
     Atmosphere,
     Contact,
@@ -72,7 +72,7 @@ pub enum WarpStop {
     PhysicsLoad,
 }
 
-#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Sticks {
     pub pitch: i8,
     pub yaw: i8,
@@ -164,7 +164,9 @@ impl Timing {
 }
 
 /// Everything the renderer must observe at the same committed epoch.
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Run {
+    #[serde(with = "crate::flight::fleet_snapshot")]
     pub sim: Flight,
     computer: Computer,
     warp: Warp,
@@ -172,6 +174,7 @@ pub struct Run {
     pub paused: bool,
     pub suspended: bool,
     sticks: Sticks,
+    #[serde(skip)]
     pub timing: Timing,
 }
 

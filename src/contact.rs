@@ -140,7 +140,7 @@ pub(super) struct Surface<'a> {
     pub field: Field<'a>,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
 struct Frame {
     column: usize,
     exposed: bool,
@@ -154,7 +154,7 @@ struct Frame {
     id: usize,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
 struct Leg(u8);
 
 impl Leg {
@@ -187,7 +187,7 @@ impl Leg {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
 enum Link {
     Sole(Leg),
     Strut(Leg),
@@ -216,7 +216,7 @@ impl Link {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
 struct Feature {
     at: Vec3,
     radius: f64,
@@ -253,7 +253,7 @@ impl Feature {
 }
 
 /// Which end of this tapered section can move under an axial load.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 enum End {
     Fixed,
     Bell,
@@ -261,7 +261,7 @@ enum End {
     Nose,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
 pub(super) struct Solid {
     pub slot: usize,
     pub piece: Piece,
@@ -270,7 +270,7 @@ pub(super) struct Solid {
     pub fin: Option<Fin>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 struct Shape {
     folds: Vec<PartCrush>,
     shifts: Vec<Vec3>,
@@ -279,6 +279,7 @@ struct Shape {
     solids: Vec<Solid>,
     coast_extent: f64,
     half: Vec3,
+    #[serde(skip)]
     gear_stop: std::sync::OnceLock<f64>,
     cells: Vec<(usize, Cell)>,
 }
@@ -286,7 +287,7 @@ struct Shape {
 /// Keep the previous impulse only on the same moving support and for
 /// consecutive comparable steps. Orientation and feature checks use the
 /// vehicle frame, so a long equatorial launch need not slide over its pad.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 struct Stamp {
     time: f64,
     dt: f64,
@@ -318,13 +319,13 @@ impl Stamp {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(super) enum Recheck {
     First,
     Repeated,
 }
 
-#[derive(Debug)]
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
 pub(super) struct Hull {
     shape: std::sync::Arc<Shape>,
     pub damage: Vec<u8>,
@@ -2095,7 +2096,7 @@ impl Hull {
 
 // Indices in the immutable site and this hull. Topology changes
 // invalidate the contact manifold before either can be reused.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(super) struct BuildingPair {
     block: u16,
     solid: usize,
@@ -2110,7 +2111,7 @@ impl BuildingPair {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
 struct Point {
     yielding: Yield,
     building: Option<BuildingPair>,

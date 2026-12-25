@@ -12,7 +12,7 @@ const EQUILIBRIUM: f64 = 288.;
 const EMISSIVITY_SIGMA: f64 = 0.8 * 5.670_374_419e-8;
 const PROPELLANT_HEAT: f64 = 1_500.; // J/(kg K)
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
 struct Store {
     id: usize,
     dry_capacity: f64, // J/K
@@ -20,7 +20,7 @@ struct Store {
     limit: f64,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 struct Network {
     stores: Vec<Store>,
     // One undirected connection per surviving physical attachment, W/K.
@@ -28,7 +28,7 @@ struct Network {
 }
 
 /// Heat follows physical members through both planned and accidental cuts.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct PartHeat {
     pub kelvin: f64,
     pub damage: f64,
@@ -42,7 +42,7 @@ impl Default for PartHeat {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Thermal {
     stacks: std::sync::Arc<Vec<Network>>,
     cells: Vec<PartHeat>,

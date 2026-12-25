@@ -5,7 +5,7 @@ use std::ops::{Add, Mul, Sub};
 
 /// Displacement of a member center and infinitesimal rotation about that
 /// center. The bulk translation and attitude live in Flight.
-#[derive(Debug, Default, Clone, Copy, PartialEq)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Deflection {
     pub translation: Vec3,
     pub rotation: Vec3,
@@ -59,7 +59,7 @@ impl Mul<f64> for Deflection {
 
 /// A finite, orthogonal part transform relative to the baked mesh.
 /// The rigid body still carries all world-space rotation and translation.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct PartPose {
     vector: Vec3,
     scalar: f64,
@@ -166,7 +166,7 @@ impl Section {
 /// Symmetric 6 by 6 compliance at a socket. The off-diagonal blocks
 /// are a skew cross product and its transpose. Store only three entries
 /// for this force/rotation coupling, keeping the hot solve matrix-free.
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Copy, Default, serde::Serialize, serde::Deserialize)]
 pub(super) struct Compliance {
     linear: Tensor,
     angular: Tensor,
@@ -175,7 +175,7 @@ pub(super) struct Compliance {
 
 /// Block elimination of a socket compliance. Inverting the two
 /// symmetric 3x3 blocks once saves a 6x6 solve on each pulse iteration.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
 pub(super) struct Stiffness {
     inverse: Tensor,
     schur: Tensor,
@@ -302,7 +302,7 @@ impl Add for Compliance {
 
 /// Irreversible travel at a fitting and in its adjacent shell sections.
 /// Returned work is positive even when a reversed load straightens a part.
-#[derive(Debug, Default, Clone, Copy)]
+#[derive(Debug, Default, Clone, Copy, serde::Serialize, serde::Deserialize)]
 pub(super) struct Set {
     pub seam: Deflection,
     pub wall: Deflection,
@@ -310,7 +310,7 @@ pub(super) struct Set {
     pub elastic: f64,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
 pub(super) struct Limits {
     pub lever: f64,
     pub jam: f64,

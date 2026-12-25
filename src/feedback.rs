@@ -9,7 +9,7 @@ pub fn relative_density(body: Body, time: f64, pos: Vec3) -> f64 {
     air_density(body, (pos - body.position(time)).len() - body.radius()) / 1.225
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Cue {
     Impact {
         closing: f64,
@@ -55,7 +55,7 @@ impl Cue {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Event {
     pub id: u64,
     pub time: f64,
@@ -84,7 +84,7 @@ pub(super) struct Contact {
 const LIMIT: usize = 96;
 pub(super) const MIN_SLIP: f64 = 0.12;
 pub(super) const MIN_CLOSING: f64 = 0.25;
-#[derive(Debug, Default)]
+#[derive(Debug, Default, serde::Serialize, serde::Deserialize)]
 pub(super) struct History {
     events: Vec<Event>,
     cursor: u64,

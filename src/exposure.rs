@@ -6,7 +6,7 @@ use std::f64::consts::PI;
 
 pub(super) const BASE_DRAG: f64 = 0.73;
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 pub(super) struct Face {
     slot: usize,
     radius: f64,
@@ -32,12 +32,12 @@ impl Face {
         }
     }
 }
-#[derive(Debug)]
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
 pub(super) struct Seam(pub Face, pub Face);
 
 /// Off-axis exposed centroid, relative to a member center. The axial
 /// distance cancels in both the axial velocity and the pressure moment.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 pub(super) struct Shoulder {
     pub slot: usize,
     offset: Vec3,
@@ -150,7 +150,7 @@ impl Seam {
 
 /// Candidate blockers for a side projected onto the plane across the
 /// crossflow. Keep this table immutable across simulation snapshots.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub(super) struct Side {
     radius: f64,
     half: f64,

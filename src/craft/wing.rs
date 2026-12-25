@@ -5,7 +5,7 @@ use std::ops::RangeInclusive;
 
 /// Chords and span in centimetres. Positive sweep moves the tip mid-chord
 /// aft. The root stays at the original wall socket through every edit.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Wing {
     pub preset: Part,
     pub span_cm: u16,

@@ -52,13 +52,13 @@ fn direction_slot(d: Vec3) -> usize {
 
 /// A convex piece in its initial orientation. Axis Y runs from base to
 /// top. Offsets are relative to the mass center, in metres.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Piece {
     offset: Vec3,
     form: Form,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 enum Form {
     Sphere(f64),
     Box {

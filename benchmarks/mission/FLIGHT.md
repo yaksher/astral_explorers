@@ -31,8 +31,29 @@ Each rotating KMS slot wraps `KMW`, version byte 1 and the KMR v6 input
 recording. **Reset World** publishes an empty generation containing only
 the four-byte header. The manual save, design files, ground exports and
 rover runs stay independent. The world uses the same recording limits
-and cold replay cost as a manual save. Only a manual save includes the
+and disk cache as a manual save. Only a manual save includes the
 cockpit and map display settings.
+
+## Fast startup and recovery
+
+Each successful nonempty save also writes a disposable snapshot beside
+its slot (`0.kmc` or `1.kmc`). The game selects and validates the KMS
+slot first. It can then restore the fleet directly if the snapshot's
+version, generation, complete recording and checksum match. A reset
+always opens an empty world. A stale snapshot cannot select a slot or
+override a damaged save.
+
+Keep the `.kms` files when copying a world. Including the matching
+`.kmc` files saves replay time. A missing or damaged cache triggers
+one replay from launch and a cache rebuild. Disk write failures and
+snapshots over 256 MiB leave the recording usable through replay.
+
+[KMC v1](../../src/recording/cache.rs) stores the accepted simulation
+and roster, including solver history and the controller clock. The
+terrain journal is shared across ships. Part codes resolve through the
+current catalogue and pilot code recompiles from source. Host timing,
+search buffers and transient workspaces start fresh. Bump the cache
+version for layout changes that do not already change the model.
 
 ## What a save contains
 
@@ -70,9 +91,9 @@ and replaces the entire mission together at a frame boundary.
 After a successful save or load, the current mission caches the latest
 manual save in addition to the state used for reverts. Even a cache hit rereads the
 current generation, checks the whole input log for equality, compares
-the boundary and decodes the display. A fresh process replays from the
-start and can report progress every 64 control ticks. Cold load time
-therefore depends on flight duration and complexity.
+the boundary and decodes the display. If both caches miss, replay
+reports progress every 64 control ticks. Recovery time depends on
+flight duration and complexity.
 
 ## KFS v15 layout and limits
 

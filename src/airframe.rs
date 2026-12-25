@@ -17,14 +17,14 @@ mod panels;
 mod strips;
 use panels::Panel;
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Airframe {
     stacks: Vec<Stack>,
 }
 
 reuse_clone!(Airframe { stacks });
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
 pub struct Properties {
     pub mass: f64,
     /// Body-axis inertia about the instantaneous center of mass, kg m².
@@ -33,7 +33,7 @@ pub struct Properties {
     stack: usize,
 }
 
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct Loads {
     pub force: Vec3,
     pub torque: Vec3,
@@ -118,7 +118,7 @@ pub struct Flow {
     pub fins: Vec3,
 }
 
-#[derive(Debug)]
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
 struct Stack {
     sites: Vec<Site>,
     pressure_bound: f64,
@@ -164,7 +164,7 @@ fn site_tensor(center: Vec3, axis: Vec3, width: f64, height: f64, panel: Option<
     tensor
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
 struct Site {
     center: Vec3,
     axis: Vec3,
@@ -230,7 +230,7 @@ impl FinCondition {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
 struct Fins {
     locked: bool,
     lost: [u8; 4],

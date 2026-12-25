@@ -12,7 +12,7 @@ const PRESSURE: f64 = 16.;
 
 /// Joules from all tank and charge releases in the last accepted flight step.
 /// Each release uses the inertial frame moving with its source point.
-#[derive(Debug, Default, Clone, Copy, PartialEq)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct ReleaseEnergy {
     pub released: f64,
     /// Signed change in translation and spin of the recipients.

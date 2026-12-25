@@ -23,7 +23,7 @@ impl Clone for Workspace {
     fn clone_from(&mut self, _: &Self) {}
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, serde::Serialize, serde::Deserialize)]
 pub(super) struct Reaction {
     enabled: bool,
     priority: Priority,
@@ -35,6 +35,7 @@ pub(super) struct Reaction {
     fractions: Vec<f64>,
     outputs: Vec<f64>,
     delivered: f64,
+    #[serde(skip)]
     work: Workspace,
 }
 

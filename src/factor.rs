@@ -1,7 +1,7 @@
 //! Compact Cholesky factor for small dense positive definite systems.
 //! Diagonals hold reciprocals. Both triangular passes visit contiguous
 //! rows, with the reverse pass scattering a scaled row into the prefix.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub(super) struct Factor {
     rows: Vec<f64>,
 }

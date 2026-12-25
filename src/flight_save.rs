@@ -138,7 +138,10 @@ fn decode(bytes: &[u8]) -> io::Result<Saved<'_>> {
 
 pub(super) fn publish(dir: &Path, snapshot: &Session, display: &[u8]) -> io::Result<u64> {
     let bytes = encode(snapshot, display)?;
-    CheckpointStore::open(dir)?.publish(LIMIT, &bytes, |b| decode(b).map(drop))
+    let mut store = CheckpointStore::open(dir)?;
+    let generation = store.publish(LIMIT, &bytes, |b| decode(b).map(drop))?;
+    store.cache_session(generation, snapshot);
+    Ok(generation)
 }
 
 // The cache holds only an immutable, validated end state. Even a warm
@@ -149,27 +152,32 @@ pub(super) fn load(
     cache: Option<Arc<Session>>,
     mut progress: impl FnMut(u32, u32) -> bool,
 ) -> io::Result<(u64, Arc<Session>, Display)> {
-    let (generation, bytes) =
-        CheckpointStore::open_existing(dir)?.restore(LIMIT, |bytes| Ok(bytes.to_vec()))?;
+    let store = CheckpointStore::open_existing(dir)?;
+    let (generation, bytes) = store.restore(LIMIT, |bytes| Ok(bytes.to_vec()))?;
     let Saved {
         tape,
         expected,
         display,
     } = decode(&bytes)?;
     let total = tape.ticks();
-    let snapshot = if let Some(cached) = cache.filter(|s| s.recording() == Ok(&tape)) {
-        cached
-    } else {
-        let session = tape
-            .resume_while(|tick| progress(tick, total))
-            .map_err(|e| match e {
-                recording::Error::Cancelled => io::Error::from(io::ErrorKind::Interrupted),
-                _ => invalid(),
-            })?;
-        Arc::new(session)
-    };
+    let cached = cache
+        .filter(|s| s.recording() == Ok(&tape))
+        .or_else(|| store.cached_session(generation, &tape).map(Arc::new));
+    if let Some(snapshot) = cached
+        && snapshot.run().suspended
+        && state::observed(snapshot.run()) == expected
+    {
+        return Ok((generation, snapshot, display));
+    }
+    let snapshot = tape
+        .resume_while(|tick| progress(tick, total))
+        .map_err(|e| match e {
+            recording::Error::Cancelled => io::Error::from(io::ErrorKind::Interrupted),
+            _ => invalid(),
+        })?;
     if !snapshot.run().suspended || state::observed(snapshot.run()) != expected {
         return Err(invalid());
     }
-    Ok((generation, snapshot, display))
+    store.cache_session(generation, &snapshot);
+    Ok((generation, Arc::new(snapshot), display))
 }

@@ -6,7 +6,15 @@ use std::{fs::File, io::Read, path::Path};
 
 impl Mission {
     pub(crate) fn protect_slots(dir: &Path, png: &str) -> Result<(), &'static str> {
-        for name in ["0.kms", "1.kms", "pending.kms", "writer.lock"] {
+        for name in [
+            "0.kms",
+            "1.kms",
+            "pending.kms",
+            "0.kmc",
+            "1.kmc",
+            "pending.kmc",
+            "writer.lock",
+        ] {
             crate::platform::protect_capture_input(&dir.join(name), png)?;
         }
         Ok(())

@@ -146,7 +146,7 @@ impl Craft {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Instance {
     pub index: usize,
     pub part: Part,
@@ -168,7 +168,7 @@ impl Instance {
     }
 }
 
-#[derive(Default, Clone, Copy, Debug)]
+#[derive(Default, Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 pub struct StackSize {
     pub axial: f32,
     pub overhang: f32,
@@ -178,7 +178,7 @@ impl StackSize {
         self.axial + self.overhang
     }
 }
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct Group {
     pub actions: Vec<usize>,
     pub size: StackSize,
@@ -192,7 +192,7 @@ pub struct Group {
     pub twr: f64,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct Report {
     pub(crate) routing: routing::Routing,
     pub pad: Option<Group>,

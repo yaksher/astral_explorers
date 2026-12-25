@@ -7,7 +7,7 @@ pub mod authority;
 pub mod program;
 pub use allocator::{Allocation, Mixer};
 
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Priority {
     /// First preserve the requested moment, then the translation.
     #[default]
@@ -16,7 +16,7 @@ pub enum Priority {
 }
 
 /// Force in N, moment in N m about the current mass center.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Wrench {
     pub force: Vec3,
     pub torque: Vec3,

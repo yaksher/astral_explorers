@@ -14,7 +14,7 @@ const DEPTH: usize = 24;
 const NEST: usize = 4;
 const REGISTERS: usize = 8;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Fault {
     Source,
     Syntax,
@@ -61,7 +61,7 @@ impl Fault {
 }
 
 /// Lines start at one. Zero denotes a file or vehicle error.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Error {
     pub line: u16,
     pub fault: Fault,
@@ -75,10 +75,10 @@ impl std::fmt::Display for Error {
     }
 }
 
-#[derive(Clone, Copy, Default, Debug, PartialEq)]
+#[derive(Clone, Copy, Default, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Memory([f64; REGISTERS]);
 
-#[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Work {
     pub units: u16,
     pub queries: u16,

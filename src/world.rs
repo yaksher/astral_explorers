@@ -40,23 +40,39 @@ fn publish(dir: &Path, session: Parked) -> io::Result<Parked> {
                 .map_err(|_| invalid())?,
         );
     }
-    CheckpointStore::open(dir)?.publish(LIMIT, &bytes, |b| decode(b).map(drop))?;
+    let mut store = CheckpointStore::open(dir)?;
+    let generation = store.publish(LIMIT, &bytes, |b| decode(b).map(drop))?;
+    if let Some(s) = &session {
+        store.cache_session(generation, s);
+    }
     Ok(session)
 }
-fn load(dir: &Path, progress: crate::checkpoint_jobs::Progress) -> io::Result<Parked> {
-    let tape = match CheckpointStore::open_existing(dir).and_then(|s| s.restore(LIMIT, decode)) {
-        Ok((_, Some(tape))) => tape,
+fn restore(dir: &Path, mut progress: impl FnMut(u32, u32) -> bool) -> io::Result<Parked> {
+    let store = match CheckpointStore::open_existing(dir) {
+        Ok(store) => store,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e),
+    };
+    let (generation, tape) = match store.restore(LIMIT, decode) {
+        Ok((generation, Some(tape))) => (generation, tape),
         Ok((_, None)) => return Ok(None),
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(e),
     };
+    if let Some(s) = store.cached_session(generation, &tape)
+        && s.run().sim.can_edit_fleet()
+        && s.vessels().len().max(1) == s.run().sim.ships().count()
+    {
+        return Ok(Some(Arc::new(s)));
+    }
     let total = tape.ticks();
     let s = tape
-        .resume_while(|i| progress.update(i, total))
+        .resume_while(|i| progress(i, total))
         .map_err(|_| invalid())?;
     if !s.run().suspended || !s.run().sim.can_edit_fleet() {
         return Err(invalid());
     }
+    store.cache_session(generation, &s);
     Ok(Some(Arc::new(s)))
 }
 
@@ -80,7 +96,9 @@ impl Default for World {
 impl World {
     pub fn open(&mut self) {
         self.persistent = true;
-        self.files.start(Notice::Loading, load);
+        self.files.start(Notice::Loading, |dir, progress| {
+            restore(dir, |tick, total| progress.update(tick, total))
+        });
     }
     pub fn busy(&self) -> bool {
         self.files.notice.busy()

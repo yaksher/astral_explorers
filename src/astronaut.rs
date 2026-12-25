@@ -25,7 +25,7 @@ pub struct Face {
     pub blink: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Motion {
     AccessArm,
     Climbing,
@@ -34,7 +34,7 @@ pub enum Motion {
     Gripping,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Eva {
     pub motion: Motion,
     /// Boot position and velocity in Vale inertial coordinates.

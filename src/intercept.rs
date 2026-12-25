@@ -10,7 +10,7 @@ use coast_gap::Gap;
 
 pub(super) const HORIZON: f64 = 64.;
 
-#[derive(Debug, Default, Clone, Copy)]
+#[derive(Debug, Default, Clone, Copy, serde::Serialize, serde::Deserialize)]
 pub struct EncounterStats {
     pub batches: usize,
     /// Long advances cleared by whole-orbit and relative drift bounds.
@@ -41,13 +41,13 @@ pub struct EncounterStats {
     pub limited: bool,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 enum Path {
     Conic(Coast),
     Surface(Parked),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 struct Key {
     body: Body,
     path: Path,
@@ -307,14 +307,17 @@ fn separated(p: Vec3, q: Vec3, r: f64) -> bool {
     clear(p.x, q.x) || clear(p.y, q.y) || clear(p.z, q.z)
 }
 
-#[derive(Default)]
+#[derive(Default, serde::Serialize, serde::Deserialize)]
 pub(super) struct Index {
     from: f64,
     through: f64,
     certified: Vec<Key>,
     gaps: Vec<Gap>,
+    #[serde(skip)]
     bands: Vec<orbit_band::Band>,
+    #[serde(skip)]
     keys: Vec<Key>,
+    #[serde(skip)]
     extents: Vec<Extent>,
 }
 

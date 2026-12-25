@@ -17,7 +17,7 @@ const EPS: f64 = 1e-11;
 const PIVOT_MIN: f64 = 1e-6;
 const BOUND_EPS: f64 = 1e-10;
 
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Copy, Default, serde::Serialize, serde::Deserialize)]
 pub struct Allocation {
     pub achieved: Wrench,
     /// Achieved minus requested, so a shortfall is negative on a positive axis.

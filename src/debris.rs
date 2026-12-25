@@ -15,7 +15,7 @@ use crate::{
     },
 };
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
 enum Motion {
     Free(Option<Coast>),
     Rest(Parked),
@@ -23,7 +23,7 @@ enum Motion {
 
 /// A singleton has no internal degrees of freedom. Only a released
 /// assembly needs to carry live material history and residual impulses.
-#[derive(Debug)]
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
 struct Frame {
     structure: Structure,
     stress: Stress,
@@ -74,7 +74,7 @@ impl Frame {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
 pub struct Debris {
     pub pos: Vec3,
     pub vel: Vec3,

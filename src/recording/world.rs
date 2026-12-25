@@ -7,7 +7,7 @@ const MAX_NAME: usize = 48;
 pub(super) const FIRST_EDIT: u8 = 27;
 pub(super) const LAST_EDIT: u8 = 32;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Vessel {
     pub name: String,
     pub launched: f64,
@@ -112,7 +112,7 @@ impl Session {
     }
 }
 
-fn name(s: &str) -> Result<()> {
+pub(super) fn name(s: &str) -> Result<()> {
     if s.trim().is_empty() || !s.is_ascii() || s.len() > MAX_NAME || s.chars().any(char::is_control)
     {
         return Err(Error::Design);

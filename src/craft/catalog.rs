@@ -15,6 +15,40 @@ mod load;
 pub(crate) use load::catalogue_stamp;
 pub use load::{load_parts, parts};
 
+// A snapshot stores the same stable key for a handle and a cached spec.
+// The internal suit has no catalogue entry. Even its code (65535) is
+// available to imported parts, so give it a distinct representation.
+pub(super) mod saved_spec {
+    use super::{Part, Spec};
+    use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
+
+    pub fn serialize<S: Serializer>(spec: &Spec, out: S) -> Result<S::Ok, S::Error> {
+        let suit = std::ptr::eq(spec, Part::suit().spec());
+        (!suit).then_some(spec.code).serialize(out)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(input: D) -> Result<&'static Spec, D::Error> {
+        Part::deserialize(input).map(Part::spec)
+    }
+
+    impl Serialize for Part {
+        fn serialize<S: Serializer>(&self, out: S) -> Result<S::Ok, S::Error> {
+            serialize(self.spec(), out)
+        }
+    }
+
+    impl<'de> Deserialize<'de> for Part {
+        fn deserialize<D: Deserializer<'de>>(input: D) -> Result<Self, D::Error> {
+            match Option::<u16>::deserialize(input)? {
+                None => Ok(Self::suit()),
+                Some(code) => {
+                    Self::from_code(code).ok_or_else(|| de::Error::custom("unknown part"))
+                }
+            }
+        }
+    }
+}
+
 // Only the presets referenced directly from Rust need a fixed slot. File
 // order remains the order of the tiles, independent of these handles.
 macro_rules! presets {
@@ -229,6 +263,21 @@ mod tests {
         assert!(wire.contains("wa[r:80:120:80:0:true]"));
         assert!(wire.contains("wa[i:65:110:38:0:false]"));
         assert_eq!(Craft::decode(&wire), Ok(craft));
+    }
+
+    #[test]
+    fn snapshot_handles_use_catalogue_codes_and_distinguish_the_suit() {
+        for part in parts().iter().copied().chain([Part::suit()]) {
+            let bytes = bincode::serialize(&part).unwrap();
+            let code = (part != Part::suit()).then_some(part.spec().code);
+            assert_eq!(bincode::deserialize::<Option<u16>>(&bytes).unwrap(), code);
+            assert_eq!(bincode::deserialize::<Part>(&bytes).unwrap(), part);
+        }
+        let missing = (0..=u16::MAX)
+            .find(|&n| Part::from_code(n).is_none())
+            .unwrap();
+        let bytes = bincode::serialize(&Some(missing)).unwrap();
+        assert!(bincode::deserialize::<Part>(&bytes).is_err());
     }
 
     #[test]

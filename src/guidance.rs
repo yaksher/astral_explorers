@@ -6,12 +6,12 @@ pub(super) const PHASE: f64 = 5.2;
 const PARK: f64 = VALE_RADIUS + 90_000.;
 const APOAPSIS: f64 = LUNE_ORBIT + 400_000.;
 
-#[derive(Default, Debug, Clone, Copy)]
+#[derive(Default, Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
 pub(super) struct Guidance {
     phase: Phase,
 }
 
-#[derive(Default, Debug, Clone, Copy)]
+#[derive(Default, Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
 enum Phase {
     #[default]
     Ascent,

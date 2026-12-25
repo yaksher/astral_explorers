@@ -25,7 +25,7 @@ impl Frame {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 struct Key {
     body: Body,
     rest: bool,
@@ -36,7 +36,7 @@ struct Key {
     slot: usize,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
 struct Anchor {
     key: Key,
     // These are hints at body scale. They never determine contact.
@@ -77,14 +77,14 @@ impl Anchor {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
 struct Point {
     anchors: [Anchor; 2],
     normal: [f32; 3],
     impulse: [f32; 3],
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, serde::Serialize, serde::Deserialize)]
 pub(in crate::flight) struct History {
     points: Vec<Point>,
     time: f64,

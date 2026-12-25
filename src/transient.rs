@@ -56,7 +56,7 @@ impl Mass {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 pub(super) struct Ends {
     pub a: usize,
     pub b: usize,
@@ -84,7 +84,7 @@ impl Ends {
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 pub(super) struct Spring {
     pub id: usize,
     pub ends: Ends,
@@ -135,7 +135,7 @@ pub(super) fn springs(members: &[Member], joints: &[Joint]) -> Vec<Spring> {
 
 /// Unilateral normal spring between two points. Stiffness in N/m,
 /// positive rest gap for clearance, normal from a to b.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 pub(super) struct Normal {
     pub ends: Ends,
     pub normal: Vec3,

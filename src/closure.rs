@@ -7,7 +7,7 @@
 use super::{Deflection, Joint, Loads, Set, Vec3, factor::Factor};
 use crate::scratch::Scratch;
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 struct Leg {
     index: usize,
     arm: Vec3,
@@ -24,7 +24,7 @@ impl Leg {
     }
 }
 
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, serde::Serialize, serde::Deserialize)]
 pub(super) struct Closure {
     legs: Vec<Leg>,
     offsets: Vec<usize>,
@@ -34,7 +34,7 @@ pub(super) struct Closure {
 
 /// Each extra attachment closes one path in the spanning tree.
 /// Keep only the tree edges on that path in ascending index order.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub(super) struct Cycles {
     tree: usize,
     paths: Vec<Vec<usize>>,

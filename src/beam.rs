@@ -145,7 +145,7 @@ impl Cast<'_> {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
 pub(super) struct Emitter {
     member: usize,
     until: f64,

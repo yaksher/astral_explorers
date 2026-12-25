@@ -2,7 +2,7 @@
 //! Times are absolute mission seconds. Every position is Vale-inertial.
 use super::*;
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Sample {
     pub pos: Vec3,
     /// Vale-inertial velocity, including the primary's motion.

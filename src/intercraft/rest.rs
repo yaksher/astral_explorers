@@ -3,13 +3,13 @@
 //! Every member needs a load path down to ground on the same rotating body.
 use super::*;
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 pub(super) struct Link {
     pub(super) member: usize,
     pub(super) group: usize,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 struct Watch {
     link: Link,
     anchor: ground::Parked,
@@ -30,7 +30,7 @@ impl Watch {
 
 /// Each sleeping member, including the representative, carries just two
 /// indices. The anchored pose already lives on the ship or fragment.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, serde::Serialize, serde::Deserialize)]
 pub(in crate::flight) struct Supports {
     pub(super) sleeping: Vec<Link>,
     watching: Vec<Watch>,

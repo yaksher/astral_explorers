@@ -6,7 +6,7 @@ use super::{Craft, Instance, assembly::Location};
 type V = [f32; 3];
 const UNIT: [V; 3] = [[1., 0., 0.], [0., 1., 0.], [0., 0., 1.]];
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Pose {
     /// Centimetres along the attachment's X, Y and Z axes.
     pub offset: [i16; 3],
@@ -75,7 +75,7 @@ impl Craft {
 
 /// The attachment's axes and the inherited shift from its nominal socket.
 /// Relative shifts let a whole assembly move without rebaking its mounts.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Mount {
     axes: [V; 3],
     shift: V,

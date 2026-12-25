@@ -5,7 +5,7 @@ use super::*;
 use crate::airframe::{Airframe, Flow, Loads, Properties, Readings};
 use crate::inertia::Inertia;
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(super) struct Basis {
     pub right: Vec3,
     pub nose: Vec3,
@@ -189,7 +189,7 @@ fn limited(v: Vec3, cap: Vec3) -> Vec3 {
     )
 }
 
-#[derive(Debug)]
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
 pub(super) struct Attitude {
     pub basis: Basis,
     pub wheel_limit: Vec3,

@@ -2,7 +2,7 @@
 //! The same inertia must be used for a cut, contact and free rotation.
 use crate::flight::Vec3;
 
-#[derive(Debug, Default, Clone, Copy, PartialEq)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Tensor {
     pub diag: Vec3,
     // Matrix entries Iyz, Izx, Ixy (including the parallel-axis minus sign).
@@ -12,7 +12,7 @@ pub(crate) struct Tensor {
 /// Second moments of a tapered plate about the part's authored mass
 /// station (half span, root chord center). Use the same mass station as
 /// the structural node, even on a swept or tapered blade.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 pub(crate) struct PanelMass {
     chord: f64,
     thickness: f64,
@@ -134,7 +134,7 @@ impl Tensor {
 
 /// Invert once when mass or geometry changes, never inside the attitude
 /// substeps or a contact iteration.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Inertia {
     pub body: Tensor,
     pub inverse: Tensor,

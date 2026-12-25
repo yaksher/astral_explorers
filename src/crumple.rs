@@ -8,7 +8,7 @@ use crate::craft::{Profile, Slots, Spec};
 
 /// The remaining material after an inline shell tears across its middle.
 /// Both short sections keep their original collar and share the cut plane.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum ShellSection {
     #[default]
     Whole,
@@ -36,7 +36,7 @@ impl ShellSection {
 /// Permanent shell travel in metres, in physical instance order.
 /// A lateral collapse moves the centre of the shell rings toward the
 /// interior in the local X/Z plane. The far wall stays put.
-#[derive(Clone, Copy, Default, Debug, PartialEq)]
+#[derive(Clone, Copy, Default, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct PartCrush {
     pub axial: f32,
     /// Portion of axial travel taken up at a pod's floor, in 1/128 strokes.
@@ -47,7 +47,9 @@ pub struct PartCrush {
     pub fins: [u8; 4],
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
 pub(in crate::flight) enum Fin {
     Control0,
     Control1,
@@ -55,7 +57,7 @@ pub(in crate::flight) enum Fin {
     Control3,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 pub(super) enum Yield {
     Rigid,
     Fin(Fin),
@@ -164,7 +166,7 @@ impl PartCrush {
 // A contact pays for permanent motion once. Its impulse acts now, but
 // the steel still has to travel. A front moves along one column, from
 // the struck end inwards. A side crush has its own independent stroke.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, serde::Serialize, serde::Deserialize)]
 struct Stroke {
     paid: f64,
     spent: f64,
@@ -282,7 +284,7 @@ impl Front {
     }
 }
 
-#[derive(Clone, Copy, Default, Debug)]
+#[derive(Clone, Copy, Default, Debug, serde::Serialize, serde::Deserialize)]
 struct Wall {
     // Keep the first inward normal. Later compression can deepen the
     // same dent but must never grow a wall through a neighbouring part.
@@ -309,7 +311,7 @@ impl Wall {
     }
 }
 
-#[derive(Clone, Copy, Default, Debug)]
+#[derive(Clone, Copy, Default, Debug, serde::Serialize, serde::Deserialize)]
 struct Fold {
     section: ShellSection,
     fins: [f64; 4],
@@ -333,7 +335,7 @@ impl Fold {
     }
 }
 
-#[derive(Clone, Default, Debug)]
+#[derive(Clone, Default, Debug, serde::Serialize, serde::Deserialize)]
 pub(in crate::flight) struct Crush {
     // Fraction of travel spent, keyed by the original physical ID.
     // Undamaged ships and loose fittings have no extra allocation.

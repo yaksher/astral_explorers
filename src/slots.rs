@@ -3,7 +3,7 @@
 //! always in ascending order, including when a component spans many words.
 use std::ops::{BitAndAssign, BitOrAssign, SubAssign};
 
-#[derive(Debug, Default, Clone, PartialEq, Eq)]
+#[derive(Debug, Default, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Slots {
     first: u64,
     // Canonical representation: no trailing zero words.

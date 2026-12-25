@@ -30,7 +30,7 @@ mod swing;
 /// Body 0 is the pilot or its wreck. Body
 /// IDs 1..=companions.len() are additional ships, then fragments in
 /// release order within the current roster. The initial ship slots stay reserved after disconnect.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Collision {
     pub time: f64,
     pub bodies: [usize; 2],
@@ -106,7 +106,18 @@ pub(super) struct View<'a> {
 // Keep the struck surface with the witness. A coincident ground impact
 // may remove a leg and change the dense solid indices before delivery.
 // Index comes first so derived ordering still follows the pair search.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    serde::Serialize,
+    serde::Deserialize,
+)]
 struct ContactFeature {
     index: usize,
     owner: usize,
@@ -1541,6 +1552,21 @@ impl std::fmt::Debug for Workspace {
 
 // A checkpoint needs the accepted coast window. A trial cannot
 // recursively clone its own scratch or revive a retired work buffer.
+impl serde::Serialize for Workspace {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        self.index.serialize(serializer)
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for Workspace {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Ok(Self {
+            index: intercept::Index::deserialize(deserializer)?,
+            ..Self::default()
+        })
+    }
+}
+
 impl Clone for Workspace {
     fn clone(&self) -> Self {
         let mut copy = Self::default();

@@ -87,7 +87,7 @@ struct World {
 // sync. Append new entries to preserve IDs. A style can be used repeatedly.
 macro_rules! system {
     ($($id:ident { $($fields:tt)* })+) => {
-        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+        #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
         #[repr(u8)]
         pub enum Body { $($id),+ }
         const COUNT: usize = [$(Body::$id),+].len();

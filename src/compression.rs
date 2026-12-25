@@ -46,7 +46,7 @@ pub(super) const STEP: f64 = CONTROL_DT / 64.;
 // axial waves for much longer than a nominal collision duration.
 const MAX_LOCAL_RATE: f64 = 4000.;
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
 pub(in crate::flight) struct Compression {
     pub(super) bodies: [usize; 2],
     pub(super) features: [ContactFeature; 2],

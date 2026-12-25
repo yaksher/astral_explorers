@@ -19,7 +19,7 @@ pub struct Electricity {
     panels: bool,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub(super) struct Bus {
     charge: Vec<f64>,
     command_required: bool,

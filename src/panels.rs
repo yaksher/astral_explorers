@@ -18,7 +18,7 @@ fn smooth(t: f64) -> f64 {
 
 // Authored symmetric polar. Work in sine space to avoid atan2 in each strip.
 // Reverse flow mirrors the symmetric plate. It is not a measured tail-first polar.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
 struct Polar {
     slope: f64,
     induced: f64,
@@ -116,14 +116,14 @@ impl Polar {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
 struct Strip {
     /// Fraction of the root-to-tip pressure line relative to its centroid.
     offset: f64,
     area: f64,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
 pub(super) struct Panel {
     pub site: usize,
     pub movable: bool,

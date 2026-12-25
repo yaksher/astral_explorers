@@ -33,7 +33,7 @@ pub(super) fn site_world(local: Vec3, time: f64) -> Vec3 {
         .carry(local + Vec3::Y * VALE_RADIUS, time)
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
 enum Support {
     Pad,
     Free,
@@ -42,7 +42,7 @@ enum Support {
 
 /// Rest in the rotating frame. Always evaluate from the same epoch,
 /// so a long warp and many short steps agree.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(super) struct Parked {
     epoch: f64,
     position: Vec3,
@@ -118,7 +118,7 @@ impl Attitude {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
 pub(super) struct Ground {
     pub(super) hulls: Vec<Hull>,
     // Fractions remain unquantized, including through a stage cut.

@@ -55,7 +55,7 @@ impl From<f64> for ResponseInterval<'_> {
 /// Remainder of one or more contact impulses at a single material
 /// member, about its own center. Keep the energy with the source on
 /// a cut. The bulk impulses were already resolved at contact time.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Impact {
     pub force: Vec3,
     pub torque: Vec3,
@@ -169,7 +169,7 @@ impl Craft {
     }
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct Stress {
     /// Largest combined section load, relative to first yield.
     pub utilization: f64,
@@ -209,7 +209,7 @@ fn vector([x, y, z]: [f32; 3]) -> Vec3 {
     Vec3::new(x.into(), y.into(), z.into())
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
 struct Member {
     id: usize,
     center: Vec3,
@@ -252,7 +252,7 @@ impl Member {
     }
 }
 
-#[derive(Debug, Default, Clone, Copy)]
+#[derive(Debug, Default, Clone, Copy, serde::Serialize, serde::Deserialize)]
 struct Moments {
     mass: f64,
     first: Vec3,
@@ -269,7 +269,7 @@ impl Moments {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
 struct Joint {
     // Primary seam IDs match pad ordinals. Welds and struts have their own
     // IDs above the member range. Endpoints are compact physical slots.
@@ -607,7 +607,7 @@ fn joints(craft: &Craft, report: &Report) -> Vec<Joint> {
     order
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 struct Stack {
     members: Vec<Member>,
     joints: Vec<Joint>,
@@ -826,7 +826,7 @@ impl Stack {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Structure {
     stacks: std::sync::Arc<Vec<Stack>>,
     damage: Vec<f64>,
