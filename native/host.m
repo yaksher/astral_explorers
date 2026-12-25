@@ -123,7 +123,7 @@ typedef struct {
     FrameSample *rows;
     NSUInteger count,next;
     dispatch_group_t pending;
-    BOOL present, uncapped, mapSweep, threadCPU;
+    BOOL present, uncapped, mapSweep, flightSweep, threadCPU;
 }
 -(BOOL)report;
 @end
@@ -146,8 +146,10 @@ typedef struct {
     pending=dispatch_group_create();
     const char *mode=getenv("ASTRAL_EXPLORERS_PRESENT");
     const char *sweep=getenv("ASTRAL_EXPLORERS_MAP_SWEEP");
+    const char *flight=getenv("ASTRAL_EXPLORERS_FLIGHT_SWEEP");
     const char *cpu=getenv("ASTRAL_EXPLORERS_PROFILE_CPU");
     threadCPU=cpu && !strcmp(cpu,"1");
+    flightSweep=flight && !strcmp(flight,"1");
     mapSweep=sweep && !strcmp(sweep,"1");
     uncapped=mode && !strcmp(mode,"uncapped");
     present=uncapped || (mode && !strcmp(mode,"1"));
@@ -164,7 +166,7 @@ typedef struct {
     NSUInteger retired=0,missed=0;
     double last=0.;
     printf("frame,callback_ms,submit_ms,gpu_ms,ready_ms,end_to_end_ms,in_flight,gpu_end_ms,presented_ms,interval_ms,hitch,patches%s\n",
-           threadCPU?",callback_cpu_ms,submit_cpu_ms":"");
+           threadCPU?",callback_cpu_ms,submit_cpu_ms,frame_ms,acquire_ms,idle_ms,queue_ms":"");
     for(NSUInteger i=0;i<count;i++){
         FrameSample f=rows[i];
         if(f.gpuStart<=0.||f.gpuEnd<f.gpuStart)return NO;
@@ -181,7 +183,13 @@ typedef struct {
                1000.*(f.gpuEnd-f.gpuStart),1000.*(f.gpuEnd-f.begin),elapsed,i-retired+1,
                1000.*(f.gpuEnd-rows[Warmup].begin),f.presented?1000.*(f.presented-rows[Warmup].begin):0.,
                period,(present?period:elapsed)>33.33,f.patches);
-        if(threadCPU)printf(",%.6f,%.6f",(f.encodedCPU-f.callbackCPU)*1.e-6,(f.submittedCPU-f.encodedCPU)*1.e-6);
+        if(threadCPU){
+            FrameSample prior=rows[i-1];
+            printf(",%.6f,%.6f,%.6f,%.6f,%.6f,%.6f",
+                   (f.encodedCPU-f.callbackCPU)*1.e-6,(f.submittedCPU-f.encodedCPU)*1.e-6,
+                   1000.*(f.callback-prior.callback),1000.*(f.callback-f.begin),
+                   1000.*(f.begin-prior.submitted),1000.*(f.gpuStart-f.commit));
+        }
         putchar('\n');
     }
     if(missed)NSLog(@"%lu frames not displayed",missed);
@@ -593,10 +601,13 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
         }
         float dt=profile->uncapped?input.dt:1.f/60.f;
         input=(Input){.w=PanelWidth/2.,.h=PanelHeight/2.,.dt=dt,.x=-1,.y=-1};
-        if(profile->mapSweep && profile->next>=Warmup){
+        if((profile->mapSweep || profile->flightSweep) && profile->next>=Warmup){
             // Repeated wheel gestures include the cost of crossing mesh levels.
             input.x=864; input.y=518;
-            input.scroll=(profile->next-Warmup)%30<15?3:-3;
+            NSUInteger step=profile->next-Warmup;
+            // Flight pulls back from the rocket to a planetary view and
+            // returns to its starting distance over 80 render callbacks.
+            input.scroll=profile->flightSweep ? (step%80<40?-3:3) : (step%30<15?3:-3);
         }
         sample=&profile->rows[profile->next++];
         sample->callback=CACurrentMediaTime();

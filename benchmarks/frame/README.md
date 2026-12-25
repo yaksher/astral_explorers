@@ -18,14 +18,19 @@ Use presentation intervals for cadence. CPU and GPU work overlap, so adding stag
 ### Render thread CPU time
 
 Set `ASTRAL_EXPLORERS_PROFILE_CPU=1` alongside `ASTRAL_EXPLORERS_PROFILE` to append
-`callback_cpu_ms` and `submit_cpu_ms`. For a paired comparison, add
+`callback_cpu_ms`, `submit_cpu_ms` and four elapsed times. For a paired comparison, add
 `--cpu` to `compare.py`. Both executables must support these readings.
-Each sample uses the current thread's CPU clock at callback entry, after
+The two CPU columns use the current thread's CPU clock at callback entry, after
 Rust returns and just after commit. This includes the simulation in
 fixed-clock captures. Live physics, compiler, driver and other worker
 threads are outside this clock. The corresponding elapsed columns include
 time waiting for a buffer or another thread and time off CPU. A gap alone
 cannot identify its cause. Keep elapsed times for the acceptance criteria.
+
+- `frame_ms` measures callback start to callback start, including the gap from the last warmup frame. This matches the live HUD clock.
+- `acquire_ms` measures draw entry through callback start, including drawable acquisition. It is zero offscreen.
+- `idle_ms` measures the previous submission's return to this draw's entry. It can include scheduling, throttling or a serial GPU wait.
+- `queue_ms` measures commit start to GPU start. This can overlap the end of submission.
 
 ```sh
 ASTRAL_EXPLORERS_PROFILE=360 ASTRAL_EXPLORERS_PROFILE_CPU=1 target/release/astral-explorers --capture target/load.png flight 295 >target/load.csv
@@ -62,6 +67,54 @@ For a repeatable offscreen run, use the same scene arguments in the serial comma
 | `map 540` | 0.98 ms | 1.68 ms | 1.71 ms |
 
 A longer serial launch with `ASTRAL_EXPLORERS_CLOUDS=balanced ASTRAL_EXPLORERS_PROFILE=10000 target/release/astral-explorers --capture target/launch.png flight 0 >target/launch.csv` had p99 GPU time of 3.75 ms, readiness of 5.42 ms and end-to-end time of 5.73 ms. One frame took 19.14 ms through the CPU wait. Its GPU work finished at 11.00 ms. No serial frame exceeded 33.33 ms. The serial results used the render paths at 0d3b972 and the deterministic capture clock. The live simulation worker, competing GPU loads and larger craft need separate timing.
+
+## Zoom in normal flight
+
+To exercise the flight camera, use the release build with default terrain (0.5°) and Balanced clouds. The following commands run the live physics clock and full window render loop. Check stderr for display state and count zero presentation timestamps before interpreting intervals.
+
+```sh
+profile_zoom() {
+    ASTRAL_EXPLORERS_PRESENT=uncapped ASTRAL_EXPLORERS_PROFILE_CPU=1 ASTRAL_EXPLORERS_PROFILE=480 \
+        target/release/astral-explorers --capture "target/zoom-$1$2.png" "$@" >"target/zoom-$1$2.csv"
+}
+ASTRAL_EXPLORERS_FLIGHT_SWEEP=1 profile_zoom pad
+for t in 28 48 90; do ASTRAL_EXPLORERS_FLIGHT_SWEEP=1 profile_zoom flight "$t"; done
+ASTRAL_EXPLORERS_MAP_SWEEP=1 profile_zoom map 90 0 21 1
+```
+
+After warmup the flight sweep feeds the usual input handler 40 callbacks of −3 wheel units followed by 40 of +3 at (864, 518). This travels from the rocket to a planetary view and back. The map sweep uses its own 30-frame cycle. For a stationary control omit both sweep variables.
+
+The M3 Max test used the 120 Hz built-in display, macOS 27.2.1, nominal thermal state, low power mode off and 3456 × 2234 with 4× MSAA. Times are nearest-rank p99 in ms. The first two builds had an awake panel and 400 and 480 measured frames per start respectively. The last column uses the rebuilt app with the forecast scheduling change, 480 frames per start. Metal reported no presentations on that pass, so only the live callback intervals are available. The final pass cannot establish displayed fps.
+
+| Start | Original callbacks | Terrain and camera fixes | Original display | Display after terrain and camera fixes | Final callbacks |
+|---|---:|---:|---:|---:|---:|
+| Pad | 56.94 | 13.02 | 62.50 | 16.67 | 9.53 |
+| Flight 28 s | 18.10 | 11.04 | 25.00 | 8.34 | 9.28 |
+| Flight 48 s | 16.70 | 17.40 | 16.67 | 16.67 | 9.26 |
+| Flight 90 s | 15.76 | 11.03 | 16.67 | 16.67 | 9.45 |
+| Map 90 s | 8.80 | 8.73 | 8.34 | 8.34 | 9.45 |
+
+On the pad, the camera briefly moved inside a ridge at 7.2 km zoom. The planet disappeared and the old cache dropped its grids. In one trace the next callback spent 59.02 of 59.16 ms rebuilding terrain, sampling 2,391 grids. GPU work took 8.10 ms. Rechecking clearance at the lifted eye keeps the planet visible. Flight now admits 160 new grids per frame, always allowing roots, and exposes complete levels together. Zoom reversals reuse grids from recent views. The cache trims in batches above 12,288 grids across all bodies (about 68 MiB of samples plus overhead), protecting the preceding view so even larger views can finish refining. Fast pulls can temporarily show coarser terrain. The final mesh and trees match a single settled capture. The on-screen pad sweeps went from 78 intervals over 17 ms and 10 unpresented frames to zero of each.
+
+### Forecast scheduling and the earlier p99 increase
+
+In the [two-layer comparison](../sky/README.md#two-layer-comparison), serial p99 rose from 10.05 to 14.38 ms while GPU p99 fell from 6.58 to 6.45 ms. Of the slowest 19 two-layer frames, 15 were in frames 101–146 of a single run starting at 51 s. The worst took 30.04 ms, including 24.66 ms in the callback and 4.65 ms on the GPU. Those logs did not measure individual waits.
+
+After the terrain fix a 48.70 ms callback in flight used just 1.01 ms of render-thread CPU. Timing the coast prediction during a build showed the worker taking 28.60 ms to start a 1.18 ms forecast. Drawing waits for this result every time a forecast is requested. The dedicated thread now requests interactive QoS once on startup. The calculation, buffer reuse and same-frame join are unchanged. In two 1,850-frame stress runs starting at 44 s, waits over 4 ms fell from 208 to one. Compiler load and display state differed across runs. A second test held display state constant and alternated priority in four 1,080-frame runs during release compilation. Default priority had 0 and 42 waits over 4 ms. Interactive priority had zero in both runs. The delay was intermittent even at default priority.
+
+Repeating the original six-scene serial workload with both layers and all fixes gave 11.86 ms p99, 13.06 ms maximum and zero frames over 16.67 ms in 1,800. GPU p99 was 7.66 ms. This includes the CPU clocks and excludes presentation.
+
+### Cloud coverage experiment
+
+Before the terrain changes, two passes in opposite order sampled 240 serial frames per setting in each of the three flight sweeps and the map sweep above (1,920 frames per setting). A test shader reduced humidity by 0.075 and multiplied the high-cloud ice field by its mask again. This kept the same ray steps. Across 6,144 equal-area directions, the fraction of low-cloud columns above 10% opacity fell from 25.7% to 14.0%. The sparse variant was only used for measurement.
+
+| Clouds | Median GPU | Render-thread callback CPU p99 | Serial p99 |
+|---|---:|---:|---:|
+| Balanced | 2.67 ms | 15.94 ms | 21.64 ms |
+| Sparse | 2.72 ms | 16.04 ms | 22.26 ms |
+| Off | 2.02 ms | 16.08 ms | 22.42 ms |
+
+Sparse weather still requires sampling the cloud layer and can delay early termination on opaque rays. There was no consistent benefit from reducing coverage. Turning clouds off saved about 0.65 ms of median GPU time but left the CPU spikes. Both weather layers and rendering quality are unchanged by the zoom fixes.
 
 ## Upper-atmosphere map zoom
 
