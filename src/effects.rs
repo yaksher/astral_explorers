@@ -90,6 +90,7 @@ impl Path {
         mix: &mut Mix,
         parts: &[Instance],
         output: impl Fn(usize) -> f64,
+        shaft_hz: impl Fn(usize) -> Option<f64>,
         pressure: f64,
     ) {
         if self.gain == 0. {
@@ -97,7 +98,33 @@ impl Path {
         }
         let (mut engines, mut jets) = (0., 0.);
         for (i, p) in parts.iter().enumerate() {
-            if p.part.jet() {
+            let spec = p.part.spec();
+            if spec.airbreathing {
+                let force = output(i);
+                let thrust = (force / spec.thrust).clamp(0., 1.).sqrt() as f32;
+                // Approximate compressor pitch by installed family. The
+                // shaft is independent and can spin with zero gas flow.
+                let (frequency, volume) = if let Some(hz) = shaft_hz(i) {
+                    let rate = (hz * 60. / Spec::PROP_RPM).clamp(0., 1.) as f32;
+                    let amplitude = rate * (0.22 + 0.57 * thrust);
+                    mix.rotor
+                        .add(self.gain * amplitude, self.pan, self.cockpit, hz as f32);
+                    (2050., 0.26)
+                } else {
+                    match p.part {
+                        Part::Ghost => (2240., 0.63),
+                        Part::HF120 => (1680., 0.54),
+                        Part::PW1524G => (540., 0.89),
+                        _ => (940., 0.78),
+                    }
+                };
+                mix.turbine.add(
+                    self.gain * volume * thrust,
+                    self.pan,
+                    self.cockpit,
+                    frequency * (0.47 + 0.53 * thrust),
+                );
+            } else if p.part.jet() {
                 jets += output(i);
             } else if p.part.spec().thrust > 0. {
                 engines += output(i);
@@ -159,6 +186,7 @@ impl Effects {
             mix,
             &f.display_group().instances,
             |i| f.engine_output(i),
+            |i| f.propeller_hz(i),
             f.air_data().map_or(0., |a| a.pressure),
         );
         if ear.air > 0. {
@@ -172,6 +200,7 @@ impl Effects {
                     mix,
                     d.instances(),
                     |i| d.engine_output(i),
+                    |i| d.propeller_hz(i),
                     pressure,
                 );
             }
@@ -665,6 +694,50 @@ mod tests {
         muted.begin(&run, false, 0.016);
         muted.listen(&camera(10.), &run.sim);
         assert_eq!(muted.mix.unwrap().impact.gain(), 0.);
+    }
+
+    #[test]
+    fn aviation_audio_uses_delivered_thrust_and_measured_shaft_coast() {
+        let hear = |flight: &Flight| {
+            let mut fx = Effects {
+                mix: Some(Mix::default()),
+                ..Default::default()
+            };
+            fx.listen(&camera(10.), flight);
+            let mix = fx.mix.unwrap();
+            assert_eq!(mix.engine.gain(), 0.);
+            mix
+        };
+        let c = Craft::decode(include_str!("../examples/caravan-pusher.craft")).unwrap();
+        let mut f = Flight::runway(&c).unwrap();
+        assert_eq!(hear(&f).rotor.frequency(), 0.);
+        f.set_throttle(1.);
+        for _ in 0..60 {
+            f.step(1. / 60.);
+        }
+        let powered = hear(&f);
+        assert!(powered.turbine.frequency() > 1600.);
+        assert!((powered.rotor.frequency() as f64 - f.propeller_hz(3).unwrap()).abs() < 0.032);
+        assert!(powered.rotor.frequency() > 31.);
+        f.set_throttle(0.);
+        for _ in 0..42 {
+            f.step(1. / 60.);
+        }
+        let coast = hear(&f);
+        assert!(coast.turbine.frequency() == 0. && (11.0..12.0).contains(&coast.rotor.frequency()));
+
+        let jet = Craft::decode(include_str!("../examples/ducted-jet.craft")).unwrap();
+        let mut j = Flight::runway(&jet).unwrap();
+        j.set_throttle(0.3);
+        let partial = hear(&j);
+        assert_eq!(partial.rotor.frequency(), 0.);
+        j.set_throttle(1.);
+        assert!(
+            partial.turbine.frequency() > 0.
+                && hear(&j).turbine.frequency() > partial.turbine.frequency()
+        );
+        j.set_throttle(0.);
+        assert_eq!(hear(&j).turbine.frequency(), 0.);
     }
 
     #[test]

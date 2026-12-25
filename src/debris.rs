@@ -511,6 +511,9 @@ impl Debris {
     pub fn propeller_angle(&self, slot: usize) -> Option<f64> {
         self.feed.rotor_angle(slot, self.time)
     }
+    pub fn propeller_hz(&self, slot: usize) -> Option<f64> {
+        self.feed.rotor_hz(slot, self.time)
+    }
     pub fn pressure_atm(&self) -> f64 {
         self.feed.pressure_atm
     }

@@ -167,6 +167,9 @@ impl Site {
             .as_ref()
             .map(|r| r.at(t, false).turns * std::f64::consts::TAU)
     }
+    fn rotor_hz(&self, t: f64) -> Option<f64> {
+        Some(self.rotor.as_ref()?.at(t, false).hz)
+    }
     fn open(&self) -> bool {
         matches!(self.device, Device::Open | Device::Motor(_))
     }
@@ -665,6 +668,9 @@ impl ReleasedFeed {
     }
     pub fn rotor_angle(&self, slot: usize, t: f64) -> Option<f64> {
         self.lines.get(slot)?.site.rotor_angle(t)
+    }
+    pub fn rotor_hz(&self, slot: usize, t: f64) -> Option<f64> {
+        self.lines.get(slot)?.site.rotor_hz(t)
     }
     pub fn output(&self, slot: usize) -> f64 {
         self.lines.get(slot).map_or(0., |p| p.output)
@@ -1232,6 +1238,9 @@ impl Routing {
     }
     pub fn rotor_angle(&self, id: usize, t: f64) -> Option<f64> {
         self.sites.get(id)?.rotor_angle(t)
+    }
+    pub fn rotor_hz(&self, id: usize, t: f64) -> Option<f64> {
+        self.sites.get(id)?.rotor_hz(t)
     }
     pub(crate) fn propeller_output(
         &self,

@@ -10,6 +10,10 @@ use std::{
     thread,
 };
 
+#[path = "aviation_audio.rs"]
+mod aviation;
+use aviation::{Drive, Tone};
+
 const RATE: usize = 48_000;
 
 /// Accumulate power so opposing sources can share one voice without cancelling.
@@ -54,6 +58,8 @@ impl Channel {
 #[derive(Clone, Copy, Default, Debug, PartialEq)]
 pub struct Mix {
     pub engine: Channel,
+    pub rotor: Tone,
+    pub turbine: Tone,
     pub jet: Channel,
     pub air: Channel,
     pub scrape: Channel,
@@ -70,6 +76,7 @@ pub struct Mix {
 #[derive(Default)]
 struct Controls {
     steady: [AtomicU64; 7],
+    aviation: [AtomicU64; 2],
     hits: [AtomicU64; 4],
     updated: AtomicBool,
     stop: AtomicBool,
@@ -82,6 +89,9 @@ impl Controls {
         let levels = [m.engine, m.jet, m.air, m.scrape, m.drag, m.leak, m.spray];
         for (slot, level) in self.steady.iter().zip(levels) {
             slot.store(level.word(), Ordering::Relaxed);
+        }
+        for (slot, tone) in self.aviation.iter().zip([m.rotor, m.turbine]) {
+            slot.store(tone.word(), Ordering::Relaxed);
         }
         for (slot, hit) in self
             .hits
@@ -96,7 +106,7 @@ impl Controls {
     }
 
     fn stop(&self) {
-        for slot in self.steady.iter().chain(&self.hits) {
+        for slot in self.steady.iter().chain(&self.aviation).chain(&self.hits) {
             slot.store(0, Ordering::Relaxed);
         }
         self.stop.store(true, Ordering::Release);
@@ -125,10 +135,10 @@ impl Level {
         }
     }
 
-    fn slew(&mut self, to: Self) {
-        follow(&mut self.left, to.left, 0.002);
-        follow(&mut self.right, to.right, 0.002);
-        follow(&mut self.cabin, to.cabin, 0.002);
+    fn slew(&mut self, to: Self, rate: f32) {
+        follow(&mut self.left, to.left, rate);
+        follow(&mut self.right, to.right, rate);
+        follow(&mut self.cabin, to.cabin, rate);
     }
 
     fn mix(self, frame: &mut [f32; 2], filter: &mut f32, sample: f32) {
@@ -234,7 +244,7 @@ impl Bed {
             .into_iter()
             .enumerate()
         {
-            self.level[i].slew(target[i]);
+            self.level[i].slew(target[i], 0.002);
             self.level[i].mix(frame, &mut self.filter[i], x);
         }
     }
@@ -320,6 +330,7 @@ struct Mixer {
     controls: Arc<Controls>,
     noise: Noise,
     bed: Bed,
+    drives: [Drive; 2],
     /// Three overlapping voices per transient type.
     bursts: [[Burst; 3]; 4],
     stale: usize,
@@ -331,6 +342,7 @@ impl Mixer {
             controls,
             noise: Noise(0x36a5_41fd),
             bed: Bed::default(),
+            drives: Default::default(),
             bursts: Default::default(),
             stale: 0,
         }
@@ -338,7 +350,8 @@ impl Mixer {
 
     fn fill(&mut self, output: &mut [[f32; 2]]) {
         let ctl = &self.controls;
-        if ctl.stop.swap(false, Ordering::Acquire) {
+        let muted = ctl.stop.swap(false, Ordering::Acquire);
+        if muted {
             for voice in self.bursts.iter_mut().flatten() {
                 voice.stopping = true;
             }
@@ -348,7 +361,8 @@ impl Mixer {
         }
         // Let a held engine fade if rendering is suspended or minimized.
         let mut target = [Level::default(); 7];
-        if self.stale < RATE / 4 {
+        let live = self.stale < RATE / 4;
+        if live {
             self.stale += output.len();
             target = std::array::from_fn(|i| Level::read(ctl.steady[i].load(Ordering::Relaxed)));
         }
@@ -382,6 +396,14 @@ impl Mixer {
             }
         }
         let mut active = running;
+        for (i, drive) in self.drives.iter_mut().enumerate() {
+            let word = if live {
+                ctl.aviation[i].load(Ordering::Relaxed)
+            } else {
+                0
+            };
+            active |= drive.render(i == 0, word, muted || !live, &mut self.noise, output);
+        }
         for (kind, voices) in self.bursts.iter_mut().enumerate() {
             for voice in voices.iter_mut().filter(|v| v.body > 0.) {
                 active = true;
@@ -637,6 +659,51 @@ mod tests {
             listen(&mut mixer, 40);
             assert_eq!(listen(&mut mixer, 1), 0.);
         }
+    }
+
+    #[test]
+    fn aviation_voice_has_four_blade_passes_and_an_independent_spool() {
+        let mut mix = Mix::default();
+        mix.rotor.add(0.8, -1., false, 30.);
+        mix.turbine.add(0.82, 1., false, 720.);
+        let mut mixer = Mixer::new(Arc::default());
+        let mut frame = [[0.; 2]; 480];
+        let mut audio = Vec::new();
+        for i in 0..130 {
+            mixer.controls.update(mix);
+            mixer.fill(&mut frame);
+            if i >= 100 {
+                audio.extend_from_slice(&frame);
+            }
+        }
+        let component = |hz: f32, channel: usize| {
+            let (mut x, mut y) = (0., 0.);
+            for (i, v) in audio.iter().enumerate() {
+                let (s, c) = (std::f32::consts::TAU * hz * i as f32 / RATE as f32).sin_cos();
+                x += s * v[channel];
+                y += c * v[channel];
+            }
+            x.hypot(y) * 2. / audio.len() as f32
+        };
+        assert!(component(120., 0) > 0.1);
+        assert!(component(120., 0) > 8. * component(120., 1));
+        assert!(component(720., 1) > 0.038);
+        assert!(component(720., 1) > 8. * component(720., 0));
+        // An actual shutdown lets the compressor run down. Pause and
+        // render stalls must still cut a long tail promptly.
+        for _ in 0..16 {
+            mixer.controls.update(Mix::default());
+            listen(&mut mixer, 1);
+        }
+        assert!(listen(&mut mixer, 1) > 0.012);
+        mixer.controls.stop();
+        assert!(listen(&mut mixer, 1) > 0.);
+        listen(&mut mixer, 32);
+        assert_eq!(listen(&mut mixer, 1), 0.);
+        mixer.controls.update(mix);
+        assert!(listen(&mut mixer, 40) > 0.04);
+        listen(&mut mixer, 48);
+        assert_eq!(listen(&mut mixer, 1), 0.);
     }
 
     #[test]

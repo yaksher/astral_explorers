@@ -1207,6 +1207,11 @@ impl Flight {
             .rotor_angle(self.part_id(slot)?, self.time)
     }
 
+    /// Shaft revolutions per second at the same instant as propeller_angle.
+    pub fn propeller_hz(&self, slot: usize) -> Option<f64> {
+        self.layout.routing.rotor_hz(self.part_id(slot)?, self.time)
+    }
+
     /// Live installed propeller output in display slot order.
     pub fn propeller_output(&self, slot: usize) -> Option<PropellerOutput> {
         let id = self.part_id(slot)?;
