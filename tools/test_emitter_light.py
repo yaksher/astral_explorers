@@ -10,6 +10,7 @@ import zlib
 
 SIZE = 192
 FOCAL = 100
+PORTRAIT = (138, 10, 44, 40)
 RECEIVERS = [
     ("hull", -1.4, .12, -3.3, -8, 0),
     ("facility", 1.4, .12, -3.3, -8, 0x40000003),
@@ -49,13 +50,28 @@ def fixture(source, enabled):
     def batch(count, data=b""):
         return struct.pack("<I", count) + data
 
+    world_indices = len(indices)
+    effects = [SOURCES[source]] if source else []
+    portrait = portrait_draw = batch(0)
+    if source == "hot part":
+        # A second emitter is close to the inset camera's local geometry,
+        # but out of range of the world receivers and behind their near plane.
+        effects.append((0, 0, -.45, 4.8, 0, 0, 0, .45, .18, 0, 0, (2400 - 800) / 11800, 14, 0))
+        first = len(vertices)
+        for x, y in [(-.18, -.18), (.18, -.18), (.18, .18), (-.18, .18)]:
+            vertices.append(struct.pack("<6f4I", x, y, 0, 0, 0, 1, 0x7a3253ff, 0, 0, 0))
+        indices.extend(first + i for i in [0, 1, 2, 0, 2, 3])
+        portrait = batch(1, struct.pack("<4fI", *PORTRAIT, 0))
+        portrait_draw = batch(1, struct.pack("<2I12f2I", world_indices, 6, 0, 0, -1.25, *axes, 0, 0))
+
     terrain = b"".join(struct.pack("<7fhH", x, -z, 10, 0, 0, -1, .4, -1, 0)
                        for z in range(-12, 13, 3) for x in range(-12, 13, 3))
-    effects = batch(1, struct.pack("<12fII", *SOURCES[source])) if source else batch(0)
-    header = b"KFR\x12" + struct.pack("<IIffQII92f", SIZE, SIZE, SIZE, SIZE, 1, len(indices), 0, *scene)
+    effect_batch = batch(len(effects), b"".join(struct.pack("<12fII", *effect) for effect in effects))
+    header = b"KFR\x12" + struct.pack("<IIffQII92f", SIZE, SIZE, SIZE, SIZE, 1, world_indices, 0, *scene)
     record = (header + batch(0) * 2 + batch(len(vertices), b"".join(vertices))
               + batch(len(indices), struct.pack(f"<{len(indices)}I", *indices))
-              + batch(0) * 2 + batch(81, terrain) + batch(0) * 2 + effects + batch(0) * 5)
+              + batch(0) * 2 + batch(81, terrain) + batch(0) * 2 + effect_batch
+              + batch(0) * 3 + portrait + portrait_draw)
     return record + struct.pack("<I", zlib.crc32(record))
 
 
@@ -64,6 +80,13 @@ def sample(raw, x, y, z):
     u, v = (round(SIZE / 2 + scale * axis) for axis in (x, z))
     samples = [4 * ((v + dy) * SIZE + u + dx) for dy in (-1, 0, 1) for dx in (-1, 0, 1)]
     return tuple(round(sum(raw[i + channel] for i in samples) / len(samples)) for channel in (2, 1, 0))
+
+
+def portrait_sample(raw):
+    x, y, w, h = PORTRAIT
+    center = 4 * ((y + h // 2) * SIZE + x + w // 2)
+    stride = SIZE * 4
+    return b"".join(raw[center + y * stride - 16:center + y * stride + 16] for y in range(-4, 4))
 
 
 def check(binary, directory):
@@ -80,6 +103,13 @@ def check(binary, directory):
     failures = []
     for source in SOURCES:
         off, on = replay(source, False), replay(source, True)
+        if source == "hot part":
+            inset_off, inset_on = portrait_sample(off), portrait_sample(on)
+            print(f"Pilot inset sample BGRA: {tuple(inset_off[:4])} -> {tuple(inset_on[:4])}")
+            if inset_off == portrait_sample(empty):
+                failures.append("pilot inset: portrait geometry did not render")
+            if inset_off != inset_on:
+                failures.append("pilot inset: world spill changed the portrait pixels")
         for name, x, y, near, far, _ in RECEIVERS:
             n0, f0 = sample(empty, x, y, near), sample(empty, x, y, far)
             n1, f1 = sample(off, x, y, near), sample(off, x, y, far)
@@ -92,7 +122,7 @@ def check(binary, directory):
                 failures.append(f"{source} / {name}: expected positive nearby spill with falloff")
     if failures:
         raise AssertionError("\n".join(failures))
-    print("Exhaust and hot-part illumination passed on the hull, facility, and terrain.")
+    print("Exhaust and hot-part illumination passed on the hull, facility, and terrain. Pilot inset stayed unchanged.")
 
 
 if __name__ == "__main__":

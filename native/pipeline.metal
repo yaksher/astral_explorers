@@ -419,7 +419,9 @@ fragment float4 vehicleFragment(HullRaster in [[stage_in]],constant float* s [[b
         float aa=max(length(dfdx(in.eye)),length(dfdy(in.eye)));
         shaded.rgb*=1.f-hullShadow(-in.eye,aa,s,casters);
     }
-    if(s[2]==1.f && lights[0].x>0.f){
+    // The pilot inset also uses the hull shader in mode 1, but has
+    // an independent camera. Only the world scene enables these lights.
+    if(s[2]==1.f && s[68]>0.f && lights[0].x>0.f){
         float3 incident=localIrradiance(-in.eye,normalize(in.normal),lights);
         float3 paint=in.color.rgb*(1.f-.8f*in.light.w);
         shaded.rgb=lightSurface(shaded.rgb,paint,incident);
