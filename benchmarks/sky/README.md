@@ -28,6 +28,25 @@ The ascent regression uses the baked 96³ volume and weather cube. It follows 28
 
 To catch a repeating grid, sample density at the ends of 31, 37 and 43 km chords on a 604 km sphere. At each of two filter levels, compare mean squared differences over 1,024 azimuths along each planet and formation axis. A repeat makes the 37 km difference smaller than its neighbors. The ratio must exceed 0.85, and distant filtering must preserve broad variation while suppressing detail at 500 m. The probe also straddles every cube edge at weather mip levels 0 and 2. It tracks 6,144 points fixed to the planet to check that weather changes smoothly over a frame, moves over five minutes and joins at the end of a rotation.
 
+## Still PNG structural check
+
+For the static Solar System gallery, validate the read-only 1440 × 900 PNG
+envelope using the Python standard library:
+
+```sh
+python3 tools/check_gallery_png.py target/solar-gallery/jupiter.png target/solar-gallery/saturn-globe.png target/solar-gallery/uranus.png target/solar-gallery/moon-limb.png
+python3 tools/test_gallery_png.py
+python3 -O tools/test_gallery_png.py
+```
+
+The verifier checks the PNG signature, dimensions, IHDR format, required
+chunk ordering, chunk CRCs, nonempty IDAT payload, truncation and trailing
+bytes. Inputs are capped at 16 MiB per file, with chunk payloads read in
+bounded blocks. It does not decompress pixels or establish whether the
+intended body, planetary rings or a lunar surface horizon are actually
+visible, and it makes no renderer or timing claim. Inspect the pictures
+separately; the Saturn and Moon fallback limitations remain.
+
 ## Visual checks
 
 ```sh
