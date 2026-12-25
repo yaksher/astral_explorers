@@ -1,6 +1,6 @@
 # Flight hardware
 
-The [stock manifest](../content/parts.toml) contains game presets. Dimensions are in metres, masses in kilograms, vacuum thrust in newtons and specific impulse in seconds. These are provisional models while the [independent hardware survey](../research/hardware/README.md) is in progress.
+The [stock manifest](../content/parts.toml) contains game presets. Dimensions are in metres, masses in kilograms, vacuum thrust in newtons and specific impulse in seconds. These models remain provisional. See the [proposed parts catalogue](parts.md) for the selection and the [hardware survey](../research/hardware/INDEX.md) for the underlying references.
 
 ## Saturn lunar stack
 
