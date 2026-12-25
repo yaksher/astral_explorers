@@ -129,44 +129,49 @@ def validate(vertices, indices, rgba):
         assert a[:6] == b[:6]
 
 
-def preview(vertices, indices, rgba):
-    """Neutral exterior-only two-angle preview, from the exported mesh/atlas."""
+def render_panel(vertices, indices, rgba, azimuth, elevation, framing=None):
     data=np.asarray(vertices, dtype=float)
     triangles=np.asarray(indices).reshape(-1,3)
-    def panel(azimuth, elevation):
-        az,el=np.radians([azimuth,elevation])
-        s,c,t,d=np.sin(az),np.cos(az),np.sin(el),np.cos(el)
-        def view(p):
-            x,y,z=p.T
-            front=s*x+c*z
-            return np.stack((c*x-s*z,t*front-d*y,d*front+t*y),axis=1)
-        xyz=view(data[:,:3]); normal=view(data[:,3:6])
-        n=1408; pad=130
-        lo=xyz[:,:2].min(axis=0); hi=xyz[:,:2].max(axis=0)
-        xyz[:,:2]=(xyz[:,:2]-(lo+hi)*.5)*(n-2*pad)/max(hi-lo)+n*.5
-        depth=np.full((n,n),-np.inf)
-        pixels=np.broadcast_to(np.array([27,34,44],dtype=np.uint8),(n,n,3)).copy()
-        light=np.clip(.67+.45*np.maximum(normal @ np.array([-.52,-.61,.60]),0),0,1.12)
-        for ids in triangles:
-            a,b,c=xyz[ids]
-            x0,y0=np.maximum(np.floor(np.min(xyz[ids,:2],axis=0)).astype(int),0)
-            x1,y1=np.minimum(np.ceil(np.max(xyz[ids,:2],axis=0)).astype(int)+1,n)
-            yy,xx=np.mgrid[y0:y1,x0:x1]; dx=xx+.5-a[0];dy=yy+.5-a[1]
-            area=(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0])
-            if abs(area)<1e-8:continue
-            wb=(dx*(c[1]-a[1])-dy*(c[0]-a[0]))/area
-            wc=(dy*(b[0]-a[0])-dx*(b[1]-a[1]))/area;wa=1-wb-wc
-            z=wa*a[2]+wb*b[2]+wc*c[2]
-            region=depth[y0:y1,x0:x1]
-            mask=(np.minimum(np.minimum(wa,wb),wc)>=-1e-7)&(z>region)
-            if not mask.any():continue
-            w=np.stack((wa[mask],wb[mask],wc[mask]),axis=1)
-            uv=w@data[ids,6:8]; tex=np.floor(uv*512).astype(int)%512
-            col=rgba[tex[:,1],tex[:,0],:3]*(w@light[ids])[:,None]
-            pixels[y0:y1,x0:x1][mask]=np.clip(col,0,255).astype(np.uint8)
-            region[mask]=z[mask]
-        return Image.fromarray(pixels,"RGB").resize((704,704),Image.Resampling.LANCZOS)
-    a,b=panel(35,12),panel(145,30)
+    az,el=np.radians([azimuth,elevation])
+    s,c,t,d=np.sin(az),np.cos(az),np.sin(el),np.cos(el)
+    def view(p):
+        x,y,z=p.T
+        front=s*x+c*z
+        return np.stack((c*x-s*z,t*front-d*y,d*front+t*y),axis=1)
+    xyz=view(data[:,:3]); normal=view(data[:,3:6])
+    n=1408; pad=130
+    lo=xyz[:,:2].min(axis=0); hi=xyz[:,:2].max(axis=0)
+    if framing is not None:
+        lo,hi=framing
+    xyz[:,:2]=(xyz[:,:2]-(lo+hi)*.5)*(n-2*pad)/max(hi-lo)+n*.5
+    depth=np.full((n,n),-np.inf)
+    pixels=np.broadcast_to(np.array([27,34,44],dtype=np.uint8),(n,n,3)).copy()
+    light=np.clip(.67+.45*np.maximum(normal @ np.array([-.52,-.61,.60]),0),0,1.12)
+    for ids in triangles:
+        a,b,c=xyz[ids]
+        x0,y0=np.maximum(np.floor(np.min(xyz[ids,:2],axis=0)).astype(int),0)
+        x1,y1=np.minimum(np.ceil(np.max(xyz[ids,:2],axis=0)).astype(int)+1,n)
+        if x1 <= x0 or y1 <= y0:continue
+        yy,xx=np.mgrid[y0:y1,x0:x1]; dx=xx+.5-a[0];dy=yy+.5-a[1]
+        area=(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0])
+        if abs(area)<1e-8:continue
+        wb=(dx*(c[1]-a[1])-dy*(c[0]-a[0]))/area
+        wc=(dy*(b[0]-a[0])-dx*(b[1]-a[1]))/area;wa=1-wb-wc
+        z=wa*a[2]+wb*b[2]+wc*c[2]
+        region=depth[y0:y1,x0:x1]
+        mask=(np.minimum(np.minimum(wa,wb),wc)>=-1e-7)&(z>region)
+        if not mask.any():continue
+        w=np.stack((wa[mask],wb[mask],wc[mask]),axis=1)
+        uv=w@data[ids,6:8]; tex=np.floor(uv*512).astype(int)%512
+        col=rgba[tex[:,1],tex[:,0],:3]*(w@light[ids])[:,None]
+        pixels[y0:y1,x0:x1][mask]=np.clip(col,0,255).astype(np.uint8)
+        region[mask]=z[mask]
+    return Image.fromarray(pixels,"RGB").resize((704,704),Image.Resampling.LANCZOS)
+
+
+def preview(vertices, indices, rgba):
+    """Neutral exterior-only two-angle preview, from the exported mesh/atlas."""
+    a,b=render_panel(vertices,indices,rgba,35,12),render_panel(vertices,indices,rgba,145,30)
     out=Image.new("RGB",(1408,760),(27,34,44));out.paste(a,(0,36));out.paste(b,(704,36))
     d=ImageDraw.Draw(out);d.text((24,18),"SATURN S-IVB & IU  /  ORIGINAL GAME EXTERIOR",fill=(228,230,225),font=ImageFont.load_default(size=18))
     out.save(HERE/"preview.png")
