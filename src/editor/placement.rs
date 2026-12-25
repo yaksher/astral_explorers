@@ -20,6 +20,7 @@ pub(super) struct Tools {
     radial_count: u8,
     pub(super) snap: bool,
     pub(super) tool: Tool,
+    pub(super) axes: gizmo::Axes,
 }
 impl Default for Tools {
     fn default() -> Self {
@@ -30,6 +31,7 @@ impl Default for Tools {
             radial_count: 2,
             snap: true,
             tool: Tool::Place,
+            axes: gizmo::Axes::default(),
         }
     }
 }
@@ -303,11 +305,14 @@ impl Editor {
                 _ => "Aim at a compatible node",
             }));
         };
-        let mut tilt = grip.tilt;
-        if matches!(target, Rail(_) | UnderRing(_)) {
-            tilt[1] += i16::from(grip.turns) * 15;
-        }
-        let (next, index) = craft.preview_placement(source, target, ctrl, grip.turns, tilt)?;
+        // Coarse turns change a mount's azimuth. Keep the socket under
+        // the pointer and turn the part within its attachment frame instead.
+        let (turns, tilt) = if target == First {
+            (grip.turns, grip.tilt)
+        } else {
+            (0, grip.placement_rotation())
+        };
+        let (next, index) = craft.preview_placement(source, target, ctrl, turns, tilt)?;
         let report = next.check();
         let mut view = grip.lifted.view;
         match target {

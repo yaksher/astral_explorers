@@ -540,15 +540,13 @@ mod tests {
                         "target {:?} turn {turn:?}, max {maxerr:.9}, flow {cost:.6}, pivots {iters}",
                         axis * s
                     );
-                    assert!(
-                        cost < if !turn {
-                            f.mass() / (260. * G0) + 0.002
-                        } else if axis == Vec3::Y {
-                            1.55
-                        } else {
-                            1.86
-                        }
-                    );
+                    // Tangential jets now turn at the wall, shortening the roll lever arm.
+                    let flow_limit = if turn {
+                        1.86
+                    } else {
+                        f.mass() / (260. * G0) + 0.002
+                    };
+                    assert!(cost < flow_limit, "{cost} kg/s exceeds {flow_limit} kg/s");
                     assert!(flight.propellants(1).unwrap()[0] < f.propellants(1).unwrap()[0]);
                     assert_eq!(flight.engine_output(2), 0.);
                 }

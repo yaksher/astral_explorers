@@ -65,10 +65,17 @@ impl Tools {
         if g.clicked(snap(g.h)) || (g.hit(b'F') && !find_shortcut(g)) {
             self.snap = !self.snap;
         }
+        let switch_mode = g.clicked(mode_button()) || g.hit(b'R');
         if self.tool != Tool::Place {
+            if allow_switch && switch_mode {
+                self.axes = match self.axes {
+                    gizmo::Axes::Relative => gizmo::Axes::Absolute,
+                    gizmo::Axes::Absolute => gizmo::Axes::Relative,
+                };
+            }
             return;
         }
-        if g.clicked(mode_button()) || g.hit(b'R') {
+        if switch_mode {
             self.mode = match self.mode {
                 Mode::Auto => Mode::Nodes,
                 Mode::Nodes => Mode::Surface,
@@ -155,20 +162,13 @@ impl Tools {
             g.center(b.cx(), b.y + 6., 10., STEEL, BOLD, "R   ATTACH");
             g.center(b.cx(), b.y + 19., 15., WHITE, BOLD, label);
         } else {
-            well(g, b);
-            g.center(b.cx(), b.y + 6., 11., STEEL, BOLD, "SHIFT");
-            g.center(
-                b.cx(),
-                b.y + 20.,
-                13.,
-                WHITE,
-                MONO,
-                if self.tool == Tool::Translate {
-                    "1 cm"
-                } else {
-                    "1 deg"
-                },
-            );
+            let label = match self.axes {
+                gizmo::Axes::Relative => "Relative",
+                gizmo::Axes::Absolute => "Absolute",
+            };
+            key(g, b, "", self.axes == gizmo::Axes::Absolute);
+            g.center(b.cx(), b.y + 6., 10., STEEL, BOLD, "R   AXES");
+            g.center(b.cx(), b.y + 19., 15., WHITE, BOLD, label);
         }
         self.dials(g);
     }
@@ -339,6 +339,52 @@ mod tests {
     use super::*;
     use crate::platform::{Frame, SHIFT, test_input};
     use crate::ui_scale::UiScale;
+
+    #[test]
+    fn axis_space_is_shared_by_transform_tools_and_respects_input_ownership() {
+        let mut tools = Tools {
+            axes: gizmo::Axes::Relative,
+            ..Tools::default()
+        };
+        let mut frame = Frame::default();
+        let mut input = test_input();
+        input.hits[b'R' as usize] = 1;
+        tools.input(&Canvas::new(&mut frame, &input), true);
+        assert!(tools.mode == Mode::Nodes);
+        assert_eq!(tools.axes, gizmo::Axes::Relative);
+
+        input.hits[b'T' as usize] = 1;
+        tools.input(&Canvas::new(&mut frame, &input), true);
+        assert!(tools.tool == Tool::Translate);
+        assert_eq!(tools.axes, gizmo::Axes::Absolute);
+        assert!(tools.mode == Mode::Nodes);
+
+        input.hits[b'T' as usize] = 0;
+        tools.input(&Canvas::new(&mut frame, &input), false);
+        assert_eq!(tools.axes, gizmo::Axes::Absolute);
+        input.hits[b'R' as usize] = 0;
+        input.hits[b'G' as usize] = 1;
+        tools.input(&Canvas::new(&mut frame, &input), true);
+        assert!(tools.tool == Tool::Rotate);
+        assert_eq!(tools.axes, gizmo::Axes::Absolute);
+
+        for scale in [UiScale::MIN, UiScale::MAX] {
+            tools.axes = gizmo::Axes::Absolute;
+            let button = mode_button();
+            let input = crate::platform::Input {
+                mx: button.cx() * scale.factor(),
+                my: button.cy() * scale.factor(),
+                pressed: true,
+                ..test_input()
+            };
+            let canvas = Canvas::scaled(&mut frame, &input, scale);
+            tools.input(&canvas, false);
+            assert_eq!(tools.axes, gizmo::Axes::Absolute);
+            tools.input(&canvas, true);
+            assert_eq!(tools.axes, gizmo::Axes::Relative);
+            assert!(tools.mode == Mode::Nodes);
+        }
+    }
 
     #[test]
     fn wheel_tracks_the_full_cycle_at_both_ui_limits() {

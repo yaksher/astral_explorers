@@ -432,15 +432,15 @@ impl Grip {
         (mx, my): (f32, f32),
     ) -> Result<Candidate, &'static str> {
         let lifted = &self.lifted;
-        let (mut craft, index) = lifted.craft.parked(lifted.index, [0; 3], self.turns)?;
-        craft.tilt(index, self.tilt)?;
+        let (mut craft, index) = lifted.craft.parked(lifted.index, [0; 3], 0)?;
+        craft.tilt(index, self.placement_rotation())?;
         let point = camera.bay_point(mx, my, lifted.view.focus);
         let origin = craft
             .floating_instances(0.)
             .into_iter()
             .find(|v| v.index == index)
             .expect("detached group has a root");
-        let center = point - vec3(origin.center());
+        let center = point - vec3(craft.attachment_point(origin));
         craft.position_floating(
             index,
             [center.x, center.y, center.z].map(|x| (100. * x).round() as i32),

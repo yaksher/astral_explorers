@@ -1,6 +1,6 @@
 //! Part geometry is authored Y-up with the top socket at the origin. The
-//! rotate tool turns a part about its own center. The offset tool uses the
-//! attachment axes, so the same edit rotates with each symmetry copy.
+//! incoming socket is fixed under rotation. Offsets are expressed in the
+//! mount frame so both edits follow each symmetry copy.
 use super::{Craft, Instance, assembly::Location};
 
 type V = [f32; 3];
@@ -15,6 +15,17 @@ pub struct Pose {
 }
 
 impl Pose {
+    /// Orthonormal columns of the rotation in attachment coordinates,
+    /// before any mesh-specific axis convention.
+    pub fn axes(self) -> [V; 3] {
+        let [(sx, cx), (sy, cy), (sz, cz)] =
+            self.rotation.map(|d| f32::from(d).to_radians().sin_cos());
+        UNIT.map(|[x, y, z]| {
+            let [x, y, z] = yaw([x, cx * y - sx * z, sx * y + cx * z], (sy, cy));
+            [cz * x - sz * y, sz * x + cz * y, z]
+        })
+    }
+
     // Reflect a right-handed part frame by conjugating its transform with
     // diag(-1,1,1): polar X offsets and axial Y/Z rotations change sign.
     pub fn for_copy(mut self, reflected: bool) -> Self {
@@ -33,6 +44,25 @@ impl Pose {
 }
 
 impl Craft {
+    /// Editor pivot in vehicle coordinates for the chosen physical copy.
+    /// A free root has no incoming joint. Parked wall mounts retain theirs.
+    pub fn attachment_point(&self, part: Instance) -> V {
+        use std::cmp::Ordering::*;
+        let side = match self.locate(part.index) {
+            Some(Location::Center(i)) => i.cmp(&self.root),
+            Some(Location::Side(b, i)) => i.cmp(&self.rings[b].anchor),
+            Some(Location::Rail(_)) => Equal,
+            None if self.is_mount(part.index) => Equal,
+            None => return part.center(),
+        };
+        match side {
+            Less => part.point([0., -part.height(), 0.]),
+            Greater => part.point([0.; 3]),
+            Equal if part.index == self.root => part.center(),
+            Equal => part.wall_seat(),
+        }
+    }
+
     pub fn pose(&self, index: usize) -> Option<Pose> {
         if self.is_floating(index) {
             return self.floating_pose(index);
@@ -121,16 +151,18 @@ fn yaw([x, y, z]: V, (s, c): (f32, f32)) -> V {
     [c * x + s * z, y, c * z - s * x]
 }
 
-/// Propagate each pose away from the side attachment in both directions.
+/// Propagate each pose away from the root or wall attachment in both directions.
 pub(super) fn mount_column(parts: &mut [Instance], anchor: usize) {
     let mut from = parts[anchor];
     for child in parts[..anchor].iter_mut().rev() {
         child.follow(from);
+        child.pivot_at([0., -0.5 * child.height(), 0.]);
         from = *child;
     }
     from = parts[anchor];
     for child in &mut parts[anchor + 1..] {
         child.follow(from);
+        child.pivot_at([0., 0.5 * child.height(), 0.]);
         from = *child;
     }
 }
@@ -150,6 +182,46 @@ impl Instance {
         self == other
             && bits(self) == bits(other)
             && self.mount.map(mount_bits) == other.mount.map(mount_bits)
+    }
+
+    // Shift the geometry by the difference between the neutral and turned
+    // socket vectors. This leaves the complete offset range available for
+    // translation and keeps the pivot exact even on long stages.
+    fn pivot_at(&mut self, arm: V) {
+        if self.pose.rotation == [0; 3] {
+            return;
+        }
+        let original = self.mount_direction(arm);
+        let turned = self.direction(self.mesh_arm(arm));
+        let mount = self
+            .mount
+            .get_or_insert_with(|| Mount::radial(self.angle.sin_cos()));
+        for i in 0..3 {
+            mount.shift[i] += original[i] - turned[i];
+        }
+    }
+
+    // Jet hardware is authored with +Y pointing into the mount.
+    fn mesh_arm(self, [x, y, z]: V) -> V {
+        if self.part.jet() {
+            [x, -z, y]
+        } else {
+            [x, y, z]
+        }
+    }
+
+    fn wall_arm(self) -> V {
+        [0., 0., -0.5 * self.wall_depth()]
+    }
+
+    pub(super) fn pivot_at_wall(&mut self) {
+        self.pivot_at(self.wall_arm());
+    }
+
+    fn wall_seat(self) -> V {
+        let t = self.transform();
+        let d = t.direction(self.mesh_arm(self.wall_arm()));
+        std::array::from_fn(|i| t.center[i] + d[i])
     }
 
     /// Roll the mount onto the tangent plane about its back face. The nominal
@@ -178,7 +250,7 @@ impl Instance {
             return;
         }
         let shape = parent.transform();
-        // Measure the inherited shift at the center used by the rotate tool.
+        // Measure inherited motion at the nominal center before the child turns.
         let center_depth = self.depth + self.height() * 0.5;
         let local = yaw(
             [
@@ -198,7 +270,7 @@ impl Instance {
 
     /// Recover a nominal wall socket from a physical copy. Flight stages
     /// and broken assemblies can renumber slots, so check both the original
-    /// mount and the transformed centre before attaching any draw fittings.
+    /// mount and the transformed seat before attaching any draw fittings.
     pub fn jet_seat(self, jet: Instance) -> Option<V> {
         if !jet.part.jet()
             || !self.part.radial_host()
@@ -228,9 +300,9 @@ impl Instance {
         let [s, _, c] = yaw([x / reach, 0., z / reach], (-self.angle).sin_cos());
         let seat = self.point(wall.point(s, c));
         let outward = self.direction(wall.axes(s, c)[2]);
-        let center = jet.center();
+        let socket = jet.wall_seat();
         (0..3)
-            .all(|i| (seat[i] + outward[i] * (half + gap) - center[i]).abs() < 0.002)
+            .all(|i| (seat[i] + outward[i] * gap - socket[i]).abs() < 0.002)
             .then_some(seat)
     }
 
@@ -253,14 +325,7 @@ impl Instance {
         let mount = self
             .mount
             .unwrap_or_else(|| Mount::radial(self.angle.sin_cos()));
-        let [(sx, cx), (sy, cy), (sz, cz)] = self
-            .pose
-            .rotation
-            .map(|d| f32::from(d).to_radians().sin_cos());
-        let axes = UNIT.map(|[x, y, z]| {
-            let [x, y, z] = yaw([x, cx * y - sx * z, sx * y + cx * z], (sy, cy));
-            rotate(mount.axes, [cz * x - sz * y, sz * x + cz * y, z])
-        });
+        let axes = self.pose.axes().map(|axis| rotate(mount.axes, axis));
         // A wall jet exhausts along the socket's outward normal. Its
         // thrust is -Z before the ordinary offset/rotate tools. Snap
         // cardinal axes lost to f32 angle conversion so the allocator
@@ -389,7 +454,7 @@ mod tests {
     }
 
     #[test]
-    fn centered_rotation_and_offset_follow_each_copy() {
+    fn wall_pivot_and_offset_follow_each_copy() {
         let mut craft = Craft::empty();
         craft.insert(Part::Core, 0).unwrap();
         let ring = craft.attach(Part::Booster, 0, 90, 0, 2).unwrap();
@@ -406,8 +471,8 @@ mod tests {
         assert_eq!(boosters.len(), 2);
         let booster = Part::Booster.spec();
         let radius = 0.5 * booster.width;
-        let reach = 0.5 * Part::Core.spec().width + 0.01 + radius + 1.25;
-        let depth = 0.5 * Part::Core.spec().height - 0.30;
+        let reach = 0.5 * Part::Core.spec().width + 0.01 + 1.25;
+        let depth = 0.5 * Part::Core.spec().height - 0.30 + radius;
         for (v, sign) in boosters.iter().zip([1., -1.]) {
             near(v.center(), [sign * reach, -depth, -sign * 0.75]);
             near(v.direction([0., 1., 0.]), [sign, 0., 0.]);
@@ -422,6 +487,46 @@ mod tests {
             let (top, bottom) = v.depth_bounds();
             assert!((top - (depth - radius)).abs() < 1e-5);
             assert!((bottom - (depth + radius)).abs() < 1e-5);
+        }
+    }
+
+    #[test]
+    fn upper_and_lower_nodes_keep_their_socket_on_a_turned_parent() {
+        let mut c = Craft::decode("KSP16 0 1 AaBaDa").unwrap();
+        c.tilt(1, [13, -24, 37]).unwrap();
+        let tank = c.layout()[1];
+        for (id, top) in [(0, false), (2, true)] {
+            let before = c.layout()[id];
+            let socket = tank.point([0., if top { -tank.height() } else { 0. }, 0.]);
+            near(c.attachment_point(before), socket);
+            c.tilt(id, [90, -15, 25]).unwrap();
+            let after = c.layout()[id];
+            near(c.attachment_point(after), socket);
+            near(c.layout()[1].center(), tank.center());
+            assert_ne!(after.center(), before.center());
+            assert_eq!(after.pose.offset, [0; 3]);
+        }
+    }
+
+    #[test]
+    fn offsets_stay_separate_from_rail_and_payload_rotation_on_both_copies() {
+        let mut c = Craft::decode("KSP7 0 Fb 0,45,0,2,1,1,AaBaDb").unwrap();
+        c.tilt(0, [17, 14, -35]).unwrap();
+        for index in [1, 3, 2, 4] {
+            let mut pose = c.pose(index).unwrap();
+            pose.offset = [110, -29, 13];
+            c.set_pose(index, pose).unwrap();
+            let before = c.layout();
+            c.tilt(index, [-40, 56, 78]).unwrap();
+            let after = c.layout();
+            for slot in [index, index + 4] {
+                near(
+                    c.attachment_point(before[slot]),
+                    c.attachment_point(after[slot]),
+                );
+                assert_ne!(before[slot].center(), after[slot].center());
+                assert_eq!(after[slot].pose.offset, pose.offset);
+            }
         }
     }
 

@@ -369,7 +369,8 @@ impl Editor {
     }
     fn rotate(&mut self, i: usize, left: bool) {
         let mut c = self.craft.clone();
-        self.apply(c.rotate(i, left).map(|()| (c, i)));
+        let turn = if left { -15 } else { 15 };
+        self.apply(c.tilt(i, [0, turn, 0]).map(|()| (c, i)));
     }
     fn after_pickup(&self, index: usize, remaining: &Craft) -> BayView {
         let mut view = self.view;
@@ -681,7 +682,7 @@ impl Editor {
             && self
                 .selected
                 .and_then(|i| self.focus_part(&self.craft, &self.report, i))
-                .is_some_and(|part| self.handles(g, &camera, part, inside));
+                .is_some_and(|part| self.handles(g, &camera, part, inside, 0));
         if g.i.pressed && inside && !grabbed {
             self.selected = hover;
             self.copy = hover.map_or(0, |index| self.closest_copy(g, &camera, index));
@@ -800,7 +801,7 @@ impl Editor {
         {
             self.apply(self.craft.split_ring(j));
         }
-        let rot = self.craft.degrees(j);
+        let rot = self.craft.pose(j).unwrap().rotation[1];
         g.center(
             r.cx(),
             y + 45.,
@@ -1317,9 +1318,7 @@ impl Editor {
             self.draw_welds(g, time, false);
             return None;
         }
-        if !self.part_window.is_some_and(|w| w.dragging() || g.hit(27)) {
-            self.keys(g);
-        }
+        let allow_keys = !self.part_window.is_some_and(|w| w.dragging() || g.hit(27));
         // A floating control owns the pointer until release, even when a
         // slider is dragged across another panel or off the vehicle.
         g.retain_editor_shapes();
@@ -1330,6 +1329,9 @@ impl Editor {
         let bay = rect(0., TOP, g.w, g.h - TOP - FOOT);
         g.scene(0, bay, time);
         self.tools.input(g, ready);
+        if allow_keys {
+            self.keys(g);
+        }
         let hover = self.catalogue(g, craft::parts(), time);
         // Read the footer before drawing either the stage rack or the
         // vehicle totals so the click applies to both in the same frame.
@@ -1352,7 +1354,10 @@ impl Editor {
         {
             let craft = preview.as_ref().map_or(&self.craft, |edit| &edit.craft);
             let view = preview.as_ref().map_or(self.view, |edit| edit.view);
-            self.inspector(g, i, craft.pose(i).unwrap(), view);
+            let report = preview.as_ref().map_or(&self.report, |edit| &edit.report);
+            if let Some(part) = self.focus_part(craft, report, i) {
+                self.inspector(g, part, view);
+            }
         } else if had_selection {
             self.selection(g);
         }
@@ -3234,7 +3239,8 @@ mod tests {
         held.hits[b'E' as usize] = 1;
         draw(&mut e, held);
         place(&mut e, at, false, true);
-        assert_eq!(e.craft.degrees(1), 47);
+        assert_eq!(e.craft.degrees(1), 32);
+        assert_eq!(e.craft.pose(1).unwrap().rotation, [0, 15, 0]);
         // An oversized Atlas in the side column must not jump to the core.
         let v = e.report.instances()[1];
         let bottom = camera(&e).project(v.x, v.bottom(), v.z);
@@ -3377,6 +3383,57 @@ mod tests {
         assert_eq!(e.craft.pose(0).unwrap().rotation, [0, 0, 90]);
     }
     #[test]
+    fn rotate_and_translate_share_the_frame_in_both_buildings() {
+        for hangar in [false, true] {
+            let mut c = Craft::decode("KSP7 0 AaBaDa").unwrap();
+            c.tilt(0, [0, 0, 90]).unwrap();
+            let mut e = Editor::with_design(c, "Swivel", hangar);
+            e.selected = Some(1);
+            keypress(&mut e, b'G', false);
+            let part = |e: &Editor| e.report.instances()[1];
+            let socket = |e: &Editor| floating::vec3(e.craft.attachment_point(part(e)));
+            let start = socket(&e);
+            let stem = floating::vec3(part(&e).direction([0., 1., 0.]));
+            let near = |a: astral_explorers::flight::Vec3, b| assert!((a - b).len() < 1e-5);
+            let x = astral_explorers::flight::Vec3::X;
+            let y = astral_explorers::flight::Vec3::Y;
+            let z = astral_explorers::flight::Vec3::Z;
+
+            // Local X follows the rotated parent and points along bay Y.
+            keypress(&mut e, b'W', false);
+            near(socket(&e), start);
+            near(
+                floating::vec3(part(&e).direction([0., 1., 0.])),
+                stem.rotated(y, 15_f64.to_radians()),
+            );
+            keypress(&mut e, b'T', false);
+            keypress(&mut e, b'R', false);
+            assert_eq!(e.undo.len(), 1);
+            keypress(&mut e, b'G', false);
+            keypress(&mut e, b'W', false);
+            near(socket(&e), start);
+            near(
+                floating::vec3(part(&e).direction([0., 1., 0.])),
+                stem.rotated(y, 15_f64.to_radians())
+                    .rotated(x, 15_f64.to_radians()),
+            );
+            keypress(&mut e, b'T', false);
+            let mut frame = Frame::default();
+            let input = test_input();
+            let g = Canvas::new(&mut frame, &input);
+            e.step(&g, 1, 1, 1);
+            let up = if hangar { z } else { y };
+            near(socket(&e), start + up * 0.1);
+            keypress(&mut e, b'R', false);
+            let local_x = floating::vec3(part(&e).direction([1., 0., 0.]));
+            let before = socket(&e);
+            e.step(&g, 1, 0, 1);
+            assert!((socket(&e) - before - local_x * 0.1).len() < 0.009);
+            assert_eq!(e.undo.len(), 4);
+        }
+    }
+
+    #[test]
     fn axis_drag_previews_then_commits_once_and_escape_cancels_rotation() {
         let mut e = Editor {
             selected: Some(1),
@@ -3412,6 +3469,7 @@ mod tests {
         assert_eq!(e.craft, Craft::default());
         e.selected = Some(1);
         keypress(&mut e, b'G', false);
+        let [x, y, z] = e.craft.attachment_point(part);
         let (mx, my) = cam.project(x + 99. / 28., -y, z);
         draw(
             &mut e,
@@ -3440,7 +3498,7 @@ mod tests {
         e.orbit.elevation = 0.44;
         keypress(&mut e, b'G', false);
         let cam = camera(&e);
-        let [x, y, z] = e.report.instances()[6].center();
+        let [x, y, z] = e.craft.attachment_point(e.report.instances()[6]);
         let r = 99. / 28.;
         // Grab the Z grip on the XY plane and pull it a quarter turn.
         let (s, c) = (-0.72_f32).sin_cos();

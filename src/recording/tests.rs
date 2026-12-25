@@ -231,8 +231,18 @@ fn t06_beam_replay_in_the_middle_of_a_pulse() {
     let mut craft = Craft::decode("KSP7 0 AaBa").unwrap();
     let part = crate::craft::Part::from_code(b'Z'.into()).unwrap();
     let slot = craft.attach(part, 1, 90, 0, 1).unwrap();
-    // Turn it through the carrier so the recording also has an attached receiver.
-    craft.tilt(slot, [0, 180, 0]).unwrap();
+    // Face the carrier from outside. A half turn about the inboard
+    // mount puts the emitter one housing depth inside without a standoff.
+    let depth = craft.check().instances()[slot].wall_depth();
+    craft
+        .set_pose(
+            slot,
+            crate::craft::Pose {
+                offset: [0, 0, (100. * depth).round() as i16],
+                rotation: [0, 180, 0],
+            },
+        )
+        .unwrap();
     let mut live = Session::recorded(craft, Start::Orbit(Body::Earth)).unwrap();
     live.command(Command::Stage);
     for _ in 0..20 {

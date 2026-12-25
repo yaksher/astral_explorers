@@ -6,7 +6,6 @@ use astral_explorers::flight::Vec3;
 use handle::{Ball, Perspective};
 use std::f64::consts::TAU;
 
-const UNIT: [[f32; 3]; 3] = [[1., 0., 0.], [0., 1., 0.], [0., 0., 1.]];
 const STEPS: usize = 96;
 const EDGE: Color = 0x06111bff;
 
@@ -153,13 +152,9 @@ pub(super) struct Handles {
 }
 
 impl Handles {
-    pub(super) fn new(
-        camera: &Camera,
-        part: Instance,
-        tool: Tool,
-        held: Option<Drag>,
-    ) -> Option<Self> {
-        let origin = camera.view_point(vector(part.center()));
+    pub(super) fn new(camera: &Camera, frame: HandleFrame, held: Option<Drag>) -> Option<Self> {
+        let tool = frame.tool;
+        let origin = camera.view_point(vector(frame.origin));
         if origin.z <= 0.2 {
             return None;
         }
@@ -168,17 +163,11 @@ impl Handles {
             .map_or((scale / 28.).clamp(0.82, 1.45) / scale, |d| d.unit)
             .min((origin.z - 0.1) / 112.);
         let view = |v| camera.view_vector(vector(v)).normalized();
+        let basis = frame.basis.map(view);
         let axes = if tool == Tool::Translate {
-            UNIT.map(|v| [view(part.mount_direction(v)), Vec3::ZERO])
+            basis.map(|v| [v, Vec3::ZERO])
         } else {
-            // Pose applies X, Y, Z in order. Each hinge is carried by the
-            // later rotations but is independent of the earlier ones.
-            let mut hinge = part;
-            std::array::from_fn(|axis| {
-                let transform = hinge.transform();
-                hinge.pose.rotation[axis] = 0;
-                [1, 2].map(|step| view(transform.direction(UNIT[(axis + step) % 3])))
-            })
+            std::array::from_fn(|axis| [basis[(axis + 1) % 3], basis[(axis + 2) % 3]])
         };
         let mut h = Self {
             origin,
@@ -337,7 +326,7 @@ impl Handles {
 /// held drags always run the original path and retain no moving geometry.
 #[derive(Default)]
 pub(in crate::editor) struct Cache {
-    source: Option<([u64; 18], Instance, Tool)>,
+    source: Option<([u64; 18], Instance, HandleFrame)>,
     handles: Option<Handles>,
     canvas: Option<[u32; 5]>,
     spans: [Vec<crate::platform::Vertex>; 4],
@@ -351,17 +340,17 @@ pub(in crate::editor) struct Cache {
 }
 
 impl Cache {
-    pub(in crate::editor) fn show(
+    pub(super) fn show(
         &mut self,
         camera: &Camera,
         g: &mut Canvas,
         part: Instance,
-        tool: Tool,
+        frame: HandleFrame,
         active: bool,
         held: Option<Drag>,
     ) -> Option<Drag> {
         let fresh =
-            |g: &mut Canvas| Handles::new(camera, part, tool, held)?.show(camera, g, active, held);
+            |g: &mut Canvas| Handles::new(camera, frame, held)?.show(camera, g, active, held);
         #[cfg(test)]
         if self.force_fresh {
             return fresh(g);
@@ -379,11 +368,11 @@ impl Cache {
         }
         let projection = camera.projection_bits();
         let same = self.source.as_ref().is_some_and(|(old, v, mode)| {
-            *old == projection && *mode == tool && v.same_assembly_geometry(part)
+            *old == projection && *mode == frame && v.same_assembly_geometry(part)
         });
         if !same {
-            self.source = Some((projection, part, tool));
-            self.handles = Handles::new(camera, part, tool, None);
+            self.source = Some((projection, part, frame));
+            self.handles = Handles::new(camera, frame, None);
             self.ready.fill(false);
             #[cfg(test)]
             {
@@ -431,7 +420,7 @@ impl Cache {
 pub(in crate::editor) struct Drag {
     pub(super) axis: usize,
     unit: f64,
-    phase: f64,
+    pub(super) phase: f64,
     start: Point,
     motion: Motion,
 }
@@ -557,6 +546,14 @@ impl Drag {
 mod tests {
     use super::*;
 
+    fn frame(part: Instance, tool: Tool) -> HandleFrame {
+        HandleFrame {
+            tool,
+            origin: part.center(),
+            basis: Axes::Relative.basis(part, false),
+        }
+    }
+
     fn camera(report: &Report, yaw: f64, elevation: f64, zoom: f32) -> Camera {
         let mut orbit = spatial::Orbit::bay();
         orbit.yaw = yaw;
@@ -610,7 +607,7 @@ mod tests {
             ] {
                 part.pose.rotation[0] += 1;
                 let cam = camera(&report, yaw, elevation, zoom);
-                let original = Handles::new(&cam, part, tool, None).unwrap();
+                let original = Handles::new(&cam, frame(part, tool), None).unwrap();
                 let mut pointers = vec![((0., 0.), false), (cam.screen(original.origin), true)];
                 pointers.extend(grips(&original).map(|(_, ball)| (ball.p, true)));
                 let before = cache.builds;
@@ -631,7 +628,8 @@ mod tests {
                             };
                         }
                         let expected = original.show(&cam, &mut fresh, active, None);
-                        let actual = cache.show(&cam, &mut retained, part, tool, active, None);
+                        let actual =
+                            cache.show(&cam, &mut retained, part, frame(part, tool), active, None);
                         assert!(
                             fresh.f.vertices.iter().map(bits).eq(retained
                                 .f
@@ -652,9 +650,16 @@ mod tests {
                             // draw/pick path, even after neutral warming.
                             fresh.f.vertices.clear();
                             retained.f.vertices.clear();
-                            let held = Handles::new(&cam, part, tool, Some(x)).unwrap();
+                            let held = Handles::new(&cam, frame(part, tool), Some(x)).unwrap();
                             let old = held.show(&cam, &mut fresh, active, Some(x));
-                            let new = cache.show(&cam, &mut retained, part, tool, active, Some(x));
+                            let new = cache.show(
+                                &cam,
+                                &mut retained,
+                                part,
+                                frame(part, tool),
+                                active,
+                                Some(x),
+                            );
                             assert!(
                                 fresh.f.vertices.iter().map(bits).eq(retained
                                     .f
@@ -735,7 +740,7 @@ mod tests {
                 (g.scale, rect(0., TOP, g.w, g.h - TOP - FOOT))
             };
             let cam = game.editor.view.camera(bay, &game.editor.orbit);
-            let handles = Handles::new(&cam, v, tool, None).unwrap();
+            let handles = Handles::new(&cam, game.editor.handle_frame(v), None).unwrap();
             let work = rect(LEFT, bay.y, bay.w - LEFT - RIGHT, bay.h);
             let positions: Vec<_> = grips(&handles)
                 .map(|(_, ball)| ball.p)
@@ -845,6 +850,10 @@ mod tests {
         let v = civilian_member(&game.editor.report);
         game.editor.selected = Some(v.index);
         game.editor.handle_cache.force_fresh = fresh;
+        game.editor.tools.tool = Tool::Rotate;
+        if std::env::var_os("ASTRAL_EDITOR_GIZMO_ABSOLUTE").is_some() {
+            game.editor.tools.axes = Axes::Absolute;
+        }
         let mut warm = Frame::default();
         let mut warmed = false;
         assert!(crate::platform::screenshot(
@@ -866,7 +875,7 @@ mod tests {
                     input.height / scale - TOP - FOOT,
                 );
                 let camera = game.editor.view.camera(bay, &game.editor.orbit);
-                let handles = Handles::new(&camera, v, Tool::Rotate, None).unwrap();
+                let handles = Handles::new(&camera, game.editor.handle_frame(v), None).unwrap();
                 let work = rect(LEFT, bay.y, bay.w - LEFT - RIGHT, bay.h);
                 let p = grips(&handles)
                     .map(|(_, ball)| ball.p)
@@ -905,7 +914,7 @@ mod tests {
         for zoom in [0.4, 1., 3.] {
             let cam = camera(&report, 0.95, 0.44, zoom);
             for &part in report.instances().iter().filter(|v| v.index == 8) {
-                let tool = Handles::new(&cam, part, Tool::Translate, None).unwrap();
+                let tool = Handles::new(&cam, frame(part, Tool::Translate), None).unwrap();
                 let mut count = [0; 3];
                 let mut far = [0.; 3];
                 for (axis, ball) in grips(&tool) {
@@ -929,19 +938,26 @@ mod tests {
     }
 
     #[test]
-    fn rings_follow_euler_hinges_and_recover_signed_angles() {
+    fn rings_follow_part_axes_and_recover_signed_angles() {
         let report = Craft::default().check();
-        let cam = camera(&report, 0.95, 0.44, 1.);
+        // Keep the sight line out of all three tilted ring planes. The
+        // edge-on fallback has separate linear-motion coverage below.
+        let cam = camera(&report, 0.5, 0.44, 1.);
         let mut part = report.instances()[6];
         part.pose.rotation = [24, -15, 8];
-        let tool = Handles::new(&cam, part, Tool::Rotate, None).unwrap();
+        let tool = Handles::new(&cam, frame(part, Tool::Rotate), None).unwrap();
         for (axis, ball) in grips(&tool) {
             assert_eq!(tool.pick(&cam, ball.p).unwrap().axis, Some(axis));
             let drag = tool.begin(&cam, ball.p, axis, ball.view);
-            for angle in [-52, 30, 125] {
-                let mut turned = part;
-                turned.pose.rotation[axis] += angle;
-                let preview = Handles::new(&cam, turned, Tool::Rotate, Some(drag)).unwrap();
+            assert!(matches!(drag.motion, Motion::Turn { .. }), "edge on {axis}");
+            for angle in [-52_i16, 30, 125] {
+                let mut rotated = frame(part, Tool::Rotate);
+                let normal = vector(rotated.basis[axis]).normalized();
+                rotated.basis = rotated.basis.map(|v| {
+                    let r = vector(v).rotated(normal, f64::from(angle).to_radians());
+                    [r.x as f32, r.y as f32, r.z as f32]
+                });
+                let preview = Handles::new(&cam, rotated, Some(drag)).unwrap();
                 let (_, moved) = grips(&preview).find(|(i, _)| *i == axis).unwrap();
                 assert!((drag.units(moved.p) - f32::from(angle)).abs() < 0.002);
             }
@@ -955,14 +971,14 @@ mod tests {
         let mut part = report.instances()[1];
         // Seat the pivot precisely on the optical axis.
         part.depth = (report.size.axial - part.height()) * 0.5;
-        let tool = Handles::new(&cam, part, Tool::Translate, None).unwrap();
+        let tool = Handles::new(&cam, frame(part, Tool::Translate), None).unwrap();
         let cursor = cam.screen(tool.origin);
         let hit = tool.pick(&cam, cursor).unwrap();
         assert_eq!(hit.axis, Some(2));
         assert!(hit.center().z < tool.origin.z);
         let drag = tool.begin(&cam, cursor, 2, hit.center());
         assert!(drag.units((cursor.0, cursor.1 - 32.)) > 0.);
-        let rings = Handles::new(&cam, part, Tool::Rotate, None).unwrap();
+        let rings = Handles::new(&cam, frame(part, Tool::Rotate), None).unwrap();
         for (axis, ball) in grips(&rings).filter(|(i, _)| *i != 2) {
             let drag = rings.begin(&cam, ball.p, axis, ball.view);
             let amount = drag.units((ball.p.0 + 25., ball.p.1 + 25.));

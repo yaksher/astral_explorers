@@ -198,9 +198,11 @@ mod tests {
         let p = mass_center(&report).unwrap();
         let motor = Part::Main.spec().dry;
         let dry = motor + Part::Core.spec().dry;
-        assert!((p.x - motor / (dry + Part::Core.spec().fuel)).abs() < 1e-7);
+        // Its top socket is one metre out, and the motor extends along +X.
+        let x = 1. + f64::from(Part::Main.spec().height) * 0.5;
+        assert!((p.x - x * motor / (dry + Part::Core.spec().fuel)).abs() < 1e-7);
         let (center, axis) = thrust_line(&report).unwrap();
-        assert!((center.x - 1.).abs() < 1e-7);
+        assert!((center.x - x).abs() < 1e-7);
         assert!((axis + Vec3::X).len() < 1e-6);
         let mut drained = c.clone();
         drained
@@ -214,7 +216,7 @@ mod tests {
             )
             .unwrap();
         let empty = drained.check();
-        assert!((mass_center(&empty).unwrap().x - motor / dry).abs() < 1e-7);
+        assert!((mass_center(&empty).unwrap().x - x * motor / dry).abs() < 1e-7);
         assert!(thrust_line(&empty).is_none());
         let (copy, _) = c.duplicated(0, [100, 350, 500]).unwrap();
         assert_eq!(mass_center(&copy.check()), Some(p));

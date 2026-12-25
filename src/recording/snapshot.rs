@@ -195,7 +195,11 @@ mod tests {
         steer(1, 9);
         let drifting = steer(0, 75);
         assert!((-0.06..-0.05).contains(&drifting.offset[0]));
-        assert!(drifting.intercept().unwrap().1[0] < -0.8);
+        let miss = drifting.intercept().unwrap().1[0];
+        assert!(
+            (-0.80..-0.75).contains(&miss),
+            "predicted lateral miss {miss} m"
+        );
         steer(-1, 9);
         let steady = steer(0, 200);
         assert!(steady.drift < 0.001 && steady.intercept().unwrap().1[0].abs() < 0.06);

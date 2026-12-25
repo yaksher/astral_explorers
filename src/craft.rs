@@ -483,6 +483,7 @@ impl Craft {
                         floating: false,
                     };
                     rail.follow_wall(host, wall, angle);
+                    rail.pivot_at_wall();
                     out.push(rail);
                     parent = rail;
                 }
@@ -548,6 +549,7 @@ impl Craft {
                 if anchor.wing.is_some() && anchor.mount.is_none() {
                     anchor.mount = Some(Mount::radial((s, c)));
                 }
+                anchor.pivot_at_wall();
                 transform::mount_column(&mut out[start..], ring.anchor);
                 Instance::fit_shrouds(&mut out[start..]);
             }
