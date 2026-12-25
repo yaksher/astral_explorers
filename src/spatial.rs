@@ -1622,6 +1622,49 @@ mod tests {
     }
 
     #[test]
+    fn kestrel_manual_fins_center_on_release_before_the_next_tick() {
+        use astral_explorers::{
+            pilot::{Command, Sticks},
+            recording::Start,
+        };
+        let mut run = Start::Pad.run(&Craft::default()).unwrap();
+        run.command(Command::Sas);
+        run.command(Command::Stage);
+        assert!(!run.sim.sas());
+        let mut model = Model::default();
+        for _ in 0..300 {
+            run.tick();
+        }
+        for pitch in [1, -1] {
+            run.command(Command::Sticks(Sticks {
+                pitch,
+                ..Sticks::default()
+            }));
+            for _ in 0..6 {
+                run.tick();
+            }
+            let f = &run.sim;
+            model.flight(&f.display_group().instances, true, f);
+            assert_eq!(f.control_surfaces().count(), 4);
+            assert!(f.control_surfaces().all(|c| c.angle.abs() > 0.1));
+
+            // The writer can publish the release between physics steps.
+            run.command(Command::Sticks(Sticks::default()));
+            for _ in 0..60 {
+                let f = &run.sim;
+                assert!(!f.sas());
+                model.flight(&f.display_group().instances, true, f);
+                for c in f.control_surfaces() {
+                    assert_eq!(c.angle, 0.);
+                    let mount = f.part_poses()[c.slot].packed();
+                    assert_eq!(&model.flex[1 + c.slot][..7], &mount[..7]);
+                }
+                run.tick();
+            }
+        }
+    }
+
+    #[test]
     fn atlas_bells_and_plumes_follow_the_firing_axis_without_remeshing() {
         let mut f = Flight::try_new(&Craft::default()).unwrap();
         f.orbit_test();

@@ -1526,10 +1526,20 @@ impl Flight {
     pub fn gimbal_axes(&self) -> &[(usize, Vec3)] {
         &self.attitude.gimbals
     }
+    // The writer publishes command edges even between control ticks. In
+    // manual flight the sticks already describe the exact hinge command,
+    // while the last completed step may still contain the previous throw.
+    fn fin_command(&self) -> Vec3 {
+        if self.sas() {
+            self.attitude.fins
+        } else {
+            self.attitude.axes
+        }
+    }
     /// Physical slots and live hinge angles of the attached control panels.
     pub fn control_surfaces(&self) -> impl Iterator<Item = ControlSurface> + '_ {
         let row = self.stages.len() - 1;
-        let command = self.attitude.fins;
+        let command = self.fin_command();
         let center = if command != Vec3::ZERO && self.airframe.has_panels(row) {
             self.airframe.properties(&self.stages).center
         } else {
@@ -1559,7 +1569,7 @@ impl Flight {
     }
     pub fn fin_angles(&self) -> [f32; 4] {
         self.airframe
-            .fin_angles(self.stages.len() - 1, self.attitude.fins)
+            .fin_angles(self.stages.len() - 1, self.fin_command())
     }
     /// One bit per fin in fin_angles order. At least one spanwise
     /// station exceeded its pressure peak during the last active tick.
