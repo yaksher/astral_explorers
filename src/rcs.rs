@@ -133,6 +133,7 @@ impl Flight {
     pub fn set_rcs(&mut self, on: bool) {
         let enabled = on && self.has_control();
         if enabled && !self.reaction.enabled {
+            self.rover = [0; 2];
             self.wake();
         }
         self.reaction.enabled = enabled;

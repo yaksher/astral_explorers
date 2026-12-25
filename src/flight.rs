@@ -61,6 +61,8 @@ mod robotics;
 pub use robotics::{DriveStatus, JointReading};
 #[path = "road.rs"]
 pub mod road;
+#[path = "rover.rs"]
+mod rover;
 pub use intercept::EncounterStats;
 #[path = "docking.rs"]
 mod docking;
@@ -969,6 +971,7 @@ pub struct Flight {
     stages: Vec<Stage>,
     pub throttle: f64,
     reaction: rcs::Reaction,
+    rover: [i8; 2],
     attitude: Attitude,
     airframe: Airframe,
     pub autopilot: bool,
@@ -1047,6 +1050,7 @@ vehicle_fields!(
     stages,
     throttle,
     reaction,
+    rover,
     attitude,
     airframe,
     autopilot,
@@ -1117,6 +1121,7 @@ impl Flight {
             stages,
             throttle: 0.,
             reaction: rcs::Reaction::default(),
+            rover: [0; 2],
             attitude: Attitude::new(craft.count()),
             thermal: crate::thermal::Thermal::new(&report, &structure),
             structure,
@@ -1844,6 +1849,7 @@ impl Flight {
         self.attitude.water = None;
         self.attitude.gimbals.clear();
         self.reaction.release();
+        self.rover = [0; 2];
         if !self.has_rcs() {
             self.set_rcs(false);
         }
@@ -1962,6 +1968,9 @@ impl Flight {
         }
         if self.gear.moving() || (self.gear.stalled() && !self.grounded()) {
             return (1., "Landing gear");
+        }
+        if self.rover != [0; 2] {
+            return (1., "Rover drive");
         }
         if self.reaction.busy() {
             return (1., "Reaction controls");
@@ -2408,6 +2417,7 @@ impl Flight {
                 .filter(|&altitude| altitude > 0.);
             let cap = if transient
                 || self.driving()
+                || self.rover != [0; 2]
                 || self.ground.crush.forming()
                 || self.gear.requested()
                 || torque != Vec3::ZERO
@@ -2563,6 +2573,7 @@ impl Flight {
             if self.blacked_out() {
                 self.attitude.axes = Vec3::ZERO;
                 self.reaction.release();
+                self.rover = [0; 2];
             }
             self.peak_g = self.peak_g.max(self.load_g);
             let world = arc.world();

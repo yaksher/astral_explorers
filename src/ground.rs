@@ -1346,7 +1346,10 @@ impl Flight {
     }
 
     pub(super) fn controls_idle(&self) -> bool {
-        self.thrust() == 0. && self.attitude.axes == Vec3::ZERO && !self.reaction.busy()
+        self.thrust() == 0.
+            && self.attitude.axes == Vec3::ZERO
+            && !self.reaction.busy()
+            && self.rover == [0; 2]
     }
 
     fn check_rest(&mut self, arc: Arc, props: Properties, dt: f64, hit: Option<&contact::Contact>) {
@@ -1367,6 +1370,7 @@ impl Flight {
     pub(super) fn contact_step(&mut self, dt: f64, applied: Vec3) {
         let props = self.airframe.properties(&self.stages);
         let mut arc = self.arc();
+        let rover = self.rover_drive(dt);
         let hull = &mut self.ground.hulls[self.stages.len() - 1];
         let contact =
             if let Some(patch) = arc.contact_patch(hull.radius(props.center), &self.terrain) {
@@ -1377,6 +1381,7 @@ impl Flight {
                     props,
                     contact::Surface {
                         wheel_brake: self.throttle <= 0.,
+                        rover: rover.as_ref(),
                         end_gap: None,
                         time: arc.time,
                         dt,
@@ -1416,6 +1421,11 @@ impl Flight {
             self.check_rest(arc, props, dt, None);
             return;
         };
+        if hit.wheel_work > 0.
+            && let Some(drive) = rover
+        {
+            self.draw_drive(&drive.bus, hit.wheel_work / super::rover::WORK_PER_KJ, dt);
+        }
         if let Some(sample) = hit.feedback {
             self.feedback.contact(sample);
         }

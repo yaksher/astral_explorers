@@ -185,13 +185,13 @@ impl Mission {
 
     fn from_run(run: Run) -> Self {
         Self {
-            translation_keys: run.sim.has_rcs(),
+            translation_keys: run.sim.uses_translation_keys(),
             joint_selection: 0,
             run: Visible::new(run),
             worker: None,
             network: None,
             files: files::Files::new(format!(
-                "Flight/v34/model{}",
+                "Flight/v35/model{}",
                 astral_explorers::recording::STOCK_MODEL
             )),
             origin: None,
@@ -1115,6 +1115,31 @@ fn orbit_test_from_the_bay_keeps_the_edited_vehicle_and_pilot_controls() {
             .iter()
             .any(|t| t.text == "JET LIMIT")
     );
+}
+
+#[test]
+fn rover_runway_keys_preserve_idle_throttle_and_brake_on_release() {
+    let mut editor = Editor::default();
+    editor.replace(
+        astral_explorers::craft::Craft::decode(include_str!("../examples/survey-rover.craft"))
+            .unwrap(),
+    );
+    let mut m = Mission::depart(&editor, Departure::Runway, false).unwrap();
+    let mut frame = platform::Frame::default();
+    for (keys, target) in [("I", [0, 1]), ("KJ", [-1, -1]), ("L", [1, 0]), ("", [0, 0])] {
+        let mut input = platform::test_input();
+        for key in keys.bytes() {
+            input.keys[key as usize] = 1;
+        }
+        m.keys(&Canvas::new(&mut frame, &input));
+        m.advance(0.1);
+        assert_eq!(m.run.sim.wheel_drive_input(), target);
+        assert_eq!(m.run.sim.throttle, 0.);
+        assert_eq!(
+            m.run.sim.translation(),
+            astral_explorers::flight::Vec3::ZERO
+        );
+    }
 }
 
 #[test]

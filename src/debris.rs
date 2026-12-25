@@ -1227,6 +1227,7 @@ impl Debris {
                 self.props,
                 contact::Surface {
                     wheel_brake: false,
+                    rover: None,
                     end_gap,
                     time: arc.time,
                     dt,

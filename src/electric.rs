@@ -174,6 +174,7 @@ impl Flight {
     pub(crate) fn neutralize(&mut self) {
         self.throttle = 0.;
         self.set_rcs(false);
+        self.rover = [0; 2];
         self.autopilot = false;
         self.hold = Hold::Inertial;
         self.attitude.sas = false;

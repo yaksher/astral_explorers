@@ -165,6 +165,11 @@ pub struct Spec {
     pub control_surface: bool,
     #[serde(default)]
     pub runway_wheel: bool,
+    /// Peak axle torque (N m) and tread speed (m/s), zero on passive gear.
+    #[serde(default)]
+    pub hub_nm: f64,
+    #[serde(default)]
+    pub hub_speed: f64,
     pub category: Option<PartCategory>,
     /// Mate the forward cap using the existing androgynous docking rules.
     #[serde(default)]
@@ -454,6 +459,16 @@ impl Spec {
         require(
             !self.runway_wheel || radial && self.wing_area == 0.,
             "wheel needs a separate radial fitting",
+        )?;
+        require(
+            self.hub_nm == 0. && self.hub_speed == 0.
+                || self.runway_wheel
+                    && self.height > 0.
+                    && self.hub_nm.is_finite()
+                    && self.hub_nm > 0.
+                    && self.hub_speed.is_finite()
+                    && self.hub_speed > 0.,
+            "a driven wheel needs both axle torque and tread speed",
         )?;
         require(
             self.intake_kg_s.is_finite()

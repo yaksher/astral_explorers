@@ -1420,6 +1420,7 @@ impl std::fmt::Display for ThrustReading {
 
 fn info(g: &mut Canvas, p: Part, y: f32, atm: f64) {
     let spec = p.spec();
+    let driven_wheel = spec.hub_nm > 0. && spec.hub_speed > 0.;
     let (probe_draw, probe_unit) = equipment_power(spec.drain);
     let (solar, solar_unit) = equipment_power(spec.solar);
     let (generator, generator_unit) = equipment_power(spec.generator);
@@ -1431,6 +1432,25 @@ fn info(g: &mut Canvas, p: Part, y: f32, atm: f64) {
         (spec.torque, "N m")
     };
     let equipment = [
+        (
+            "Mount depth",
+            if driven_wheel {
+                f64::from(spec.mount_depth)
+            } else {
+                0.
+            },
+            "m",
+        ),
+        ("Drive torque", spec.hub_nm, "N m"),
+        (
+            "Rim speed",
+            if driven_wheel {
+                (spec.hub_speed * 100_000.).round() / 100.
+            } else {
+                0.
+            },
+            "mm/s",
+        ),
         ("Ejection", spec.ejection_energy * 1e-6, "MJ"),
         ("Heat pulse", spec.beam_energy * 1e-6, "MJ"),
         ("Burst", spec.burst_energy * 1e-6, "MJ"),
@@ -1460,7 +1480,13 @@ fn info(g: &mut Canvas, p: Part, y: f32, atm: f64) {
     let x = r.x + 14.;
     let size = 16. * ((r.w - 28.) / measured).min(1.);
     g.txt(x, y + 10., size, WHITE, BOLD, name);
-    let kind = if duct { "Air intake" } else { &spec.kind };
+    let kind = if duct {
+        "Air intake"
+    } else if spec.runway_wheel && !driven_wheel {
+        "Passive runway wheel"
+    } else {
+        &spec.kind
+    };
     g.txt(x, y + 33., 12., AMBER, MONO, kind);
     well(g, rect(r.x + 7., y + 56., r.w - 14., r.h - 63.));
     let mut line = |j: usize, name: &str, value: std::fmt::Arguments| {
@@ -1469,7 +1495,10 @@ fn info(g: &mut Canvas, p: Part, y: f32, atm: f64) {
         g.right(r.right() - 16., yy, 13., MINT, MONO, value);
     };
     line(0, "Dry mass", format_args!("{:.0} kg", spec.dry));
-    if spec.wing_area > 0. {
+    if spec.runway_wheel {
+        line(1, "Outer diameter", format_args!("{} m", spec.height));
+        line(2, "Tread width", format_args!("{} m", spec.width));
+    } else if spec.wing_area > 0. {
         line(1, "Panel area", format_args!("{:.2} m^2", spec.wing_area));
         line(2, "Span", format_args!("{:.2} m", spec.mount_depth));
     } else {
@@ -2026,6 +2055,94 @@ mod tests {
                 assert_eq!(rows[1][1].text, format!("{:.0} s", spec.isp));
                 assert!(rows[1][0].y > rows[0][0].y);
             }
+        }
+    }
+
+    #[test]
+    fn bay_and_hangar_hover_distinguish_driven_and_passive_wheels() {
+        use crate::ui_scale::UiScale;
+
+        for horizontal in [false, true] {
+            let mut editor = Editor::with_design(Craft::empty(), "Wheel tooltip test", horizontal);
+            for (query, diameter, width, drive) in [
+                (
+                    "Sojourner wheel",
+                    "0.13 m",
+                    "0.065 m",
+                    Some(("0.23 m", "0.35 N m", "10 mm/s")),
+                ),
+                (
+                    "Perseverance wheel",
+                    "0.525 m",
+                    "0.3356 m",
+                    Some(("0.875 m", "130 N m", "42.22 mm/s")),
+                ),
+                ("Caravan gear", "1.15 m", "0.32 m", None),
+            ] {
+                editor.filter_parts(query).unwrap();
+                for scale in [UiScale::MIN, UiScale::MAX] {
+                    let mut frame = Frame::default();
+                    let factor = scale.factor();
+                    let mut input = test_input();
+                    let tile = catalogue::tile(input.height / factor, 0);
+                    (input.mx, input.my) = (tile.cx() * factor, tile.cy() * factor);
+                    let mut g = Canvas::scaled(&mut frame, &input, scale);
+                    editor.draw(&mut g, 0.);
+                    let texts = &g.f.texts[..g.text_count];
+                    let row = |name: &str| {
+                        texts
+                            .windows(2)
+                            .find(|pair| pair[0].text == name)
+                            .unwrap_or_else(|| {
+                                panic!("{query}: missing {name} at {scale:?}, hangar {horizontal}")
+                            })
+                    };
+                    for (label, value) in [("Outer diameter", diameter), ("Tread width", width)] {
+                        let [heading, reading] = row(label) else {
+                            unreachable!()
+                        };
+                        assert_eq!(reading.text, value);
+                        assert_eq!(heading.y, reading.y);
+                        assert!(
+                            heading.x
+                                + platform::measure(&heading.text, heading.size, heading.font)
+                                < reading.x
+                        );
+                    }
+                    if let Some((depth, torque, speed)) = drive {
+                        for (label, value) in [
+                            ("Mount depth", depth),
+                            ("Drive torque", torque),
+                            ("Rim speed", speed),
+                        ] {
+                            let [heading, reading] = row(label) else {
+                                unreachable!()
+                            };
+                            assert_eq!(reading.text, value);
+                            assert_eq!(heading.y, reading.y);
+                            assert!(
+                                heading.x
+                                    + platform::measure(&heading.text, heading.size, heading.font)
+                                    < reading.x
+                            );
+                            assert!(reading.y + reading.size < input.height - FOOT * factor);
+                        }
+                        assert!(
+                            texts
+                                .iter()
+                                .any(|t| t.text == "Electric rover wheel with brake")
+                        );
+                    } else {
+                        assert!(texts.iter().any(|t| t.text == "Passive runway wheel"));
+                        assert!(
+                            !texts
+                                .iter()
+                                .any(|t| t.text == "Drive torque" || t.text == "Rim speed")
+                        );
+                    }
+                }
+            }
+            assert!(editor.craft.is_empty() && editor.undo.is_empty());
         }
     }
 

@@ -2196,37 +2196,41 @@ impact = 124110
 
 [[parts]]
 name = "SojournerRollingWheel"
-# The undercarriage has a load-bearing strut behind the narrow tyre.
-flex = 0.01
+# Estimated radial mount. Width is the tread across the axle.
+flex = 0.002
 code = 730
 category = "ground"
 profile = { shape = "module", radial = true }
-height = 0.65
-width = 0.24
-mount_depth = 1.05
+height = 0.13
+width = 0.065
+mount_depth = 0.23
 runway_wheel = true
-dry = 22
+hub_nm = 0.35
+hub_speed = 0.01
+dry = 0.3
 label = "Sojourner wheel"
-title = "Sojourner-style rolling wheel"
-kind = "Passive rolling wheel with brake"
-impact = 100000
+title = "Sojourner drive wheel"
+kind = "Electric rover wheel with brake"
+impact = 1350
 
 [[parts]]
 name = "PerseveranceRollingWheel"
-# The undercarriage has a load-bearing strut behind the narrow tyre.
+# Estimated radial mount. Width is the tread across the axle.
 flex = 0.01
 code = 731
 category = "ground"
 profile = { shape = "module", radial = true }
-height = 0.65
-width = 0.24
-mount_depth = 1.05
+height = 0.525
+width = 0.3356
+mount_depth = 0.875
 runway_wheel = true
-dry = 22
+hub_nm = 130
+hub_speed = 0.042222222222222223
+dry = 12
 label = "Perseverance wheel"
-title = "Perseverance-style rolling wheel"
-kind = "Passive rolling wheel with brake"
-impact = 100000
+title = "Perseverance drive wheel"
+kind = "Electric rover wheel with brake"
+impact = 54000
 
 [[parts]]
 name = "MercuryRingsail"

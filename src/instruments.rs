@@ -380,11 +380,47 @@ impl Mission {
             || g.over(rect(g.w - 264., 0., 264., 52.))
             || g.over(camera_key(g.w))
             || self.hud.over_forces(g, &self.run.sim)
-            || self.run.sim.has_rcs() && g.over(jets::bounds(g.w))
+            || self.run.sim.has_rcs() && !self.rover_drive_active() && g.over(jets::bounds(g.w))
             || g.over(rect(0., g.h - 70., 162., 70.))
             || self.over_dial(g)
             || g.mx >= g.w - 244. && g.my >= crew::pilot_top(g.h, &self.run.sim) - 130.
             || self.hud.help && g.over(HELP)
+    }
+
+    fn rover_drive_active(&self) -> bool {
+        let f = &self.run.sim;
+        f.has_wheel_drive() && !f.rcs()
+    }
+
+    fn rover_drive_panel(&self, g: &mut Canvas) {
+        let f = &self.run.sim;
+        let velocity = f.surface_velocity();
+        let up = f.up();
+        let speed = (velocity - up * velocity.dot(up)).len() * 100.;
+        let braking = f.wheel_drive_input() == [0, 0];
+        let r = rect(g.w - 178., 101., 186., 58.);
+        let (x, y) = (r.x + 10., r.y + 7.);
+        let right = r.right() - 18.;
+        panel(g, r);
+        well(g, rect(x, y, right - x + 5., 44.));
+        g.txt(
+            x + 7.,
+            y + 6.,
+            11.,
+            if braking { AMBER } else { MINT },
+            BOLD,
+            if braking { "BRAKE" } else { "DRIVE" },
+        );
+        g.right(
+            right,
+            y + 4.,
+            13.,
+            MINT,
+            MONO,
+            format_args!("{speed:.1} cm/s"),
+        );
+        g.txt(x + 7., y + 26., 10., SILVER, BOLD, "I/K FWD / REV");
+        g.right(right, y + 26., 10., SILVER, BOLD, "J/L STEER");
     }
 
     fn camera_panel(&self, g: &mut Canvas) {
@@ -2171,6 +2207,7 @@ impl Mission {
             };
             g.txt(r.x + 18., r.y + 12., 14., WHITE, BOLD, title);
             let lan = self.network.is_some();
+            let rover = self.rover_drive_active();
             let keys: &[(&str, &str)] = if self.view == View::Map {
                 &[
                     ("Drag / arrows", "Orbit the focus"),
@@ -2226,8 +2263,16 @@ impl Mission {
                     ("Pilot", "Toggle mission pilot"),
                     ("G", "Toggle landing gear"),
                     ("T", "Toggle SAS rate damping"),
-                    ("R / Y", "RCS / priority if fitted"),
-                    ("I K   J L   U O", "Fore / lateral / vertical"),
+                    if rover {
+                        ("I / K", "Drive forward / reverse")
+                    } else {
+                        ("R / Y", "RCS / priority if fitted")
+                    },
+                    if rover {
+                        ("J / L", "Steer / pivot")
+                    } else {
+                        ("I K   J L   U O", "Fore / lateral / vertical")
+                    },
                     (", / .", "Warp down / up"),
                     ("Option + .", "Physics warp in space"),
                     (
@@ -2317,7 +2362,9 @@ impl Mission {
         self.maneuver(g);
         if self.view == View::Pilot {
             self.camera_panel(g);
-            if self.run.sim.has_rcs() {
+            if self.rover_drive_active() {
+                self.rover_drive_panel(g);
+            } else if self.run.sim.has_rcs() {
                 self.jets(g, enabled);
             }
             self.attitude(g);
@@ -2478,6 +2525,50 @@ fn data_switch_hides_routine_telemetry_but_never_joint_warnings() {
     draw(&mut mission, &mut frame, &input);
     assert!(has(&frame, "NOT FITTED"));
     assert!(!has(&frame, "STALL"));
+}
+
+#[test]
+fn rover_hud_shows_tangent_speed_and_drive_controls() {
+    use crate::{
+        editor::Departure,
+        platform::{Frame, measure, test_input},
+        ui_scale::UiScale,
+    };
+    use astral_explorers::{craft::Craft, pilot::Sticks};
+    let mut editor = Editor::default();
+    editor.replace(Craft::decode(include_str!("../examples/survey-rover.craft")).unwrap());
+    let input = test_input();
+    for scale in [UiScale::MIN, UiScale::MAX] {
+        for drive in [0, 1] {
+            let mut m = Mission::depart(&editor, Departure::Runway, false).unwrap();
+            m.hud.help = true;
+            m.run.command(Command::Sticks(Sticks {
+                translation: [0, drive, 0],
+                ..Sticks::default()
+            }));
+            m.run.tick();
+            let f = &mut m.run.sim;
+            assert!(f.has_wheel_drive() && !f.rcs());
+            assert_eq!(f.wheel_drive_input(), [0, drive]);
+            f.vel = f.body.surface_velocity(f.pos) + f.east() * 0.041 + f.up() * 12.;
+            let mut frame = Frame::default();
+            let mut g = Canvas::scaled(&mut frame, &input, scale);
+            m.draw_instruments(&mut g);
+            let labels = &g.f.texts[..g.text_count];
+            let find = |text| labels.iter().find(|t| t.text == text).unwrap();
+            let state = find(if drive == 0 { "BRAKE" } else { "DRIVE" });
+            let speed = find("4.1 cm/s");
+            let throttle = find("I/K FWD / REV");
+            let steer = find("J/L STEER");
+            let right = |t: &crate::platform::Text| t.x + measure(&t.text, t.size, t.font);
+            assert!(right(state) < speed.x);
+            assert!(right(throttle) < steer.x);
+            assert!(HELP.right() * g.scale < throttle.x);
+            assert!(find("Drive forward / reverse").x > right(find("I / K")));
+            assert!(find("Steer / pivot").x > right(find("J / L")));
+            assert!(!labels.iter().any(|t| t.text == "Fore / lateral / vertical"));
+        }
+    }
 }
 
 #[test]

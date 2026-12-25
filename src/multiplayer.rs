@@ -243,7 +243,7 @@ impl Session {
             id: self.next_id,
             owner,
             launched: self.world().time,
-            translation_keys: self.world().ship(ship).unwrap().has_rcs(),
+            translation_keys: self.world().ship(ship).unwrap().uses_translation_keys(),
             was_flying: false,
         });
         self.next_id += 1;

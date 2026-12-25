@@ -80,7 +80,7 @@ Turbines require LF and air. Ghost and JT8D-17 use separate intakes; HF120, PW15
 
 ## Fittings, docking and landing
 
-These fittings are dry. **PSLV rail** and **PSLV spring** approximate the PSOM-XL release fittings in a compact game installation. Their estimated masses are 25 and 50 kg. The spring adds 2 kJ of outward release energy. [Fitting records](../research/hardware/catalogue/fittings.toml)
+These fittings are dry. **PSLV rail** and **PSLV spring** approximate the PSOM-XL release fittings in a compact game installation. Their estimated masses are 25 and 50 kg. The spring adds 2 kJ of outward release energy. **Surveyor gear** and **Eagle gear** are passive deployable landing supports. Their sizes describe the packed mounts. The [landing gear dimensions](hardware.md#landing-gear) give their deployed footprints. [Fitting records](../research/hardware/catalogue/fittings.toml)
 
 | Selector label | Reference | Game size (m) |
 |---|---|---|
@@ -106,7 +106,7 @@ These fittings are dry. **PSLV rail** and **PSLV spring** approximate the PSOM-X
 
 ## Airframe panels and wheels
 
-These parts are dry. Panel depth denotes semispan where applicable. Gear dimensions describe the packed installation. Wheels roll and brake passively. [Airframe records](../research/hardware/catalogue/airframes.toml)
+These parts are dry. Panel depth denotes semispan where applicable. **Caravan gear** and **Dash 8 gear** are fixed aircraft undercarriage with passive rolling contact. The **Sojourner wheel** and **Perseverance wheel** have electric drives and brakes. Their dimensions give height × tread width × mounting depth. [Airframe records](../research/hardware/catalogue/airframes.toml) · [Rover wheel records](../research/hardware/catalogue/reserve.toml)
 
 | Selector label | Reference | Game size (m) |
 |---|---|---|
@@ -118,8 +118,10 @@ These parts are dry. Panel depth denotes semispan where applicable. Gear dimensi
 | Shuttle elevon | Space Shuttle orbiter elevon (47-shuttle-elevon) | 2.8 × 0.32 × 8.87 |
 | Caravan gear | Grand Caravan EX main gear (48-caravan-gear) | 1.15 × 0.32 × 0.64 |
 | Dash 8 gear | Dash 8-400 landing gear (48-dash8-gear) | 2.35 × 0.76 × 0.88 |
-| Sojourner wheel | Sojourner rover wheel | 0.65 × 0.24 × 1.05 |
-| Perseverance wheel | Perseverance rover wheel | 0.65 × 0.24 × 1.05 |
+| Sojourner wheel | Sojourner rover drive wheel | 0.13 × 0.065 × 0.23 |
+| Perseverance wheel | [Perseverance rover drive wheel](https://science.nasa.gov/mission/mars-2020-perseverance/rover-components/) | 0.525 × 0.3356 × 0.875 |
+
+The Sojourner wheel weighs 0.3 kg and provides 0.35 N m at a nominal tread speed of 1 cm/s. The Perseverance wheel weighs 12 kg and provides 130 N m at 4.22 cm/s. The latter speed follows NASA’s published 152 m/hour on flat, hard ground. Torque and mounting depth are game estimates. Each wheel mounts independently. See the [survey rover walkthrough](../examples/survey-rover.md) for driving controls.
 
 ## Command, recovery, power and payloads
 

@@ -611,9 +611,11 @@ impl Run {
     }
 
     fn sample_sticks(&mut self) {
+        let [turn, travel, _] = self.sticks.translation;
+        let parked = self.sim.status == Status::Landed;
+        self.sim.drive_wheels([turn, travel]);
         if !self.sim.blacked_out() && self.sim.has_control() && !self.sim.dock_passenger() {
             let input = self.sticks;
-            let parked = self.sim.status == Status::Landed;
             if input != Sticks::default() {
                 self.cancel_node(WarpStop::Pilot);
             }
@@ -660,6 +662,7 @@ impl Run {
             self.computer.cancel(&mut self.sim);
         }
         if self.computer.active() {
+            self.sim.drive_wheels([0; 2]);
             self.computer.sample(&mut self.sim);
             if !self.computer.active() {
                 self.end_warp(WarpStop::Program);

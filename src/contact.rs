@@ -102,6 +102,7 @@ pub(super) struct Contact {
     pub drive_idle: bool,
     pub speed: f64,
     pub remaining: f64,
+    pub wheel_work: f64,
     pub feedback: Option<super::feedback::Contact>,
     #[cfg(test)]
     reused: bool,
@@ -129,6 +130,7 @@ pub(super) struct Surface<'a> {
     pub end_gap: Option<f64>,
     /// Idle-throttle toe brakes on fixed runway wheels only.
     pub wheel_brake: bool,
+    pub rover: Option<&'a super::rover::Drive>,
     pub time: f64,
     pub dt: f64,
     pub loss: &'a mut [f64],
@@ -1823,6 +1825,7 @@ impl Hull {
         Surface {
             end_gap,
             wheel_brake,
+            rover,
             time,
             dt,
             loss,
@@ -1945,7 +1948,7 @@ impl Hull {
                     if outward.dot(normal) < -0.55 {
                         let forward = pose.direction(frame.axis);
                         next.roll = (forward - normal * forward.dot(normal)).normalized();
-                        next.grip = if wheel_brake {
+                        next.grip = if wheel_brake || frame.kind.spec().hub_nm > 0. {
                             0.58
                         } else if building.is_some() {
                             0.022
@@ -2024,6 +2027,9 @@ impl Hull {
         }
         reuse &= slow && count == self.points.len() && count > 0;
         self.points.truncate(count);
+        if let Some(drive) = rover {
+            steer_treads(&mut self.points, drive);
+        }
         // Revalidate the entire footprint before applying the first guess.
         // Cold starts spread support over the rim to avoid a spin bias.
         let before = motion;
@@ -2096,6 +2102,10 @@ impl Hull {
                 continue;
             }
             result.touching = true;
+            if let Some(hub) = point.motor {
+                let traction = point.friction.dot(point.roll) + WHEEL_RESISTANCE * point.push;
+                result.wheel_work += traction.clamp(0., hub.impulse) * hub.speed;
+            }
             let frame = &self.shape.frames[point.part];
             let incoming = before.at(point.arm, point.axis);
             let nonrolling = incoming - point.roll * incoming.dot(point.roll);
@@ -2309,6 +2319,9 @@ struct Point {
     tangent_mass: f64,
     // Tangent rolling direction for a tread point, zero for other hulls.
     roll: Vec3,
+    // Rebuilt per interval. Warm starts retain only support impulses.
+    #[serde(skip)]
+    motor: Option<super::rover::Hub>,
     // Nonzero only for a circular hull profile against terrain.
     rim_radius: f64,
     grip: f64,
@@ -2317,6 +2330,48 @@ struct Point {
     cushion: f64,
     rebound: f64,
     separating: bool,
+}
+
+/// Front and rear axles steer about a common turn centre. Sample the
+/// axle only once even when both edges of a wide tread touch the ground.
+/// This also prevents multiple witnesses multiplying the motor's torque.
+fn steer_treads(points: &mut [Point], drive: &super::rover::Drive) {
+    let mut axles = vec![(0u32, Vec3::ZERO); drive.hubs.len()];
+    for p in points.iter() {
+        if p.roll != Vec3::ZERO && drive.hubs[p.part].impulse > 0. {
+            let (n, arm) = &mut axles[p.part];
+            *n += 1;
+            *arm = *arm + p.arm;
+        }
+    }
+    let mut radius: f64 = 0.01;
+    for (n, arm) in &mut axles {
+        if *n != 0 {
+            *arm = *arm * (1. / f64::from(*n));
+        }
+    }
+    for p in points.iter() {
+        let (n, arm) = axles[p.part];
+        if n != 0 {
+            radius = radius.max(p.normal.cross(arm).len());
+        }
+    }
+    let [turn, travel] = drive.input.map(f64::from);
+    let span = travel.abs() + turn.abs();
+    for p in points {
+        let (n, arm) = axles[p.part];
+        if n == 0 || p.roll == Vec3::ZERO {
+            continue;
+        }
+        let path = p.roll * travel - p.normal.cross(arm) * (turn / radius);
+        if path.len() > 1e-9 {
+            p.roll = path.normalized();
+            let mut hub = drive.hubs[p.part];
+            hub.speed *= path.len() / span;
+            hub.impulse /= f64::from(n);
+            p.motor = Some(hub);
+        }
+    }
 }
 
 impl Point {
@@ -2482,6 +2537,7 @@ impl Motion {
             normal_mass,
             tangent_mass,
             roll: Vec3::ZERO,
+            motor: None,
             rim_radius: 0.,
             grip: if foot { FOOT_GRIP } else { 0.45 },
             push: 0.,
@@ -2537,7 +2593,16 @@ impl Motion {
             // Rolling resistance is small; lateral tread grip remains full.
             let side = p.normal.cross(p.roll);
             let free = p.friction - velocity(self) * p.tangent_mass;
-            let along = free.dot(p.roll).clamp(-p.grip * push, p.grip * push);
+            let limit = p.grip * push;
+            let along = if let Some(hub) = p.motor {
+                // Rolling resistance opposes positive travel. The motor
+                // can brake without charging the bus, but cannot tow an
+                // arbitrarily heavy load at its requested speed.
+                let effort = (hub.impulse - WHEEL_RESISTANCE * push).clamp(0., limit);
+                (free.dot(p.roll) + hub.speed * p.tangent_mass).clamp(-limit, effort)
+            } else {
+                free.dot(p.roll).clamp(-limit, limit)
+            };
             let across = ((0.75 * push).powi(2) - along * along).max(0.).sqrt();
             p.roll * along + side * free.dot(side).clamp(-across, across)
         };
@@ -3082,6 +3147,7 @@ mod tests {
                 props,
                 Surface {
                     wheel_brake: false,
+                    rover: None,
                     end_gap: None,
                     time,
                     dt,
@@ -3127,6 +3193,7 @@ mod tests {
             props,
             Surface {
                 wheel_brake: false,
+                rover: None,
                 end_gap: None,
                 time: 0.,
                 dt: 0.,
@@ -3160,6 +3227,7 @@ mod tests {
                     props,
                     Surface {
                         wheel_brake: false,
+                        rover: None,
                         end_gap: None,
                         time: 0.,
                         dt: 0.,
@@ -3198,6 +3266,7 @@ mod tests {
             props,
             Surface {
                 wheel_brake: false,
+                rover: None,
                 end_gap: None,
                 time,
                 dt: 0.01,
@@ -3246,6 +3315,7 @@ mod tests {
             props,
             Surface {
                 wheel_brake: false,
+                rover: None,
                 end_gap: None,
                 time: 0.,
                 dt: 0.,
@@ -3273,6 +3343,7 @@ mod tests {
             props,
             Surface {
                 wheel_brake: false,
+                rover: None,
                 end_gap: None,
                 time: 0.,
                 dt: 0.,

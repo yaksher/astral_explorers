@@ -66,6 +66,12 @@ Each deployable ring carries four linked legs. The [Surveyor and Eagle records](
 
 The swing path reaches beyond the deployed stance. Inspect the whole stroke in the assembly room after changing a side stage. Each ring uses a common 2.4 s stroke and torque limit. The hinge location, strut clearance and aerodynamic area are game estimates. The rendered pads are round and the collision solver bounds each pad with a square.
 
+## Driven rover wheels
+
+The [wheel survey](../research/hardware/catalogue/reserve.toml) sets tire diameters and gives estimates for tread width, hub mass and axle torque. Sojourner uses 0.35 N m and 1 cm/s. Perseverance uses 130 N m and [NASA's 152 m/h flat-ground speed](https://science.nasa.gov/mission/mars-2020-perseverance/rover-components/). The radial installation includes a fixed support. See the [runway walkthrough](../examples/survey-rover.md) for controls.
+
+Each axle follows the tangent of a commanded turn. Terrain contact limits longitudinal impulse by the shared axle torque and tire grip. Housekeeping and robotic joints have priority over wheel motors. The bus pays for positive tractive work and rolling resistance at an estimated 70% efficiency. The parking brake has no regeneration. Wheel inertia, steering delay and rocker-bogie motion are omitted.
+
 ## Jet engines and ducts
 
 The [Dove Jet](../examples/ducted-jet.craft) combines a Dove cockpit and two resized 5 m LF sections, Skyhawk wing panels at 4° incidence, a Cub rudder, Archer stabilators at 3°, three Caravan wheels, a dorsal S-duct and one tail engine. This is a game trainer. The [airframe survey](../research/hardware/catalogue/airframes.toml) describes the individual aircraft. The hangar loads the trainer automatically. Throttle up with Z, then use S and W for small corrections towards 3–4° nose up above 62 m/s. The hangar estimates takeoff conditions at rest. In flight, right-click an engine to see how much of its inlet demand can be met at full load.

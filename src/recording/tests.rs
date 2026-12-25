@@ -787,3 +787,60 @@ fn astronaut_absent_on_uncrewed_rigs() {
     s.command(Command::Stage);
     assert!(s.run().running());
 }
+
+#[test]
+fn survey_rover_wakes_pivots_reverses_and_parks_after_a_live_restore() {
+    let design = include_str!("../../examples/survey-rover.craft");
+    let c = Craft::decode(design).unwrap();
+    assert_eq!(c.encode().trim(), design.trim());
+    let mut drive = Session::recorded(c, Start::Runway).unwrap();
+    let command = |s: &mut Session, turn, travel, ticks| {
+        s.command(Command::Sticks(Sticks {
+            translation: [turn, travel, 0],
+            ..Sticks::default()
+        }));
+        for _ in 0..ticks {
+            s.tick();
+        }
+    };
+    command(&mut drive, 0, 0, 60);
+    let f = &drive.run().sim;
+    assert_eq!(f.status, crate::flight::Status::Landed);
+    assert!(f.uses_translation_keys() && !f.has_rcs());
+    assert!((f.mass() - 13.2).abs() < 1e-6);
+    command(&mut drive, 0, 1, 90);
+    let f = &drive.run().sim;
+    assert!((f.surface_velocity().dot(f.direction()) - 0.01).abs() < 2e-5);
+    assert_eq!(f.throttle, 0.);
+    assert!(f.electricity().demand > 0.012);
+    command(&mut drive, 1, 1, 120);
+    let f = &drive.run().sim;
+    assert!((f.horizontal_speed() - 0.005).abs() < 2e-5);
+    assert!(f.direction().z > 0.04);
+    let mut recorded = restore(&drive);
+    drive.command(Command::Suspend(true));
+    let mut saved = Session::from_snapshot(&drive.snapshot().unwrap()).unwrap();
+    drive.command(Command::Suspend(false));
+    saved.command(Command::Suspend(false));
+    for s in [&mut drive, &mut recorded, &mut saved] {
+        assert_eq!(s.run().sim.wheel_drive_input(), [1, 1]);
+        command(s, -1, 0, 120);
+        assert!(s.run().sim.direction().z < -0.04);
+        assert!(s.run().sim.horizontal_speed() < 1e-4);
+        command(s, 0, -1, 60);
+        let f = &s.run().sim;
+        assert!((f.surface_velocity().dot(f.direction()) + 0.01).abs() < 2e-5);
+        command(s, 0, 0, 60);
+        let f = &s.run().sim;
+        assert_eq!(f.status, crate::flight::Status::Landed);
+        assert_eq!(f.impact_damage(), &[0; 5]);
+        assert!(f.surface_velocity().len() < 1e-6);
+    }
+    for other in [&recorded, &saved] {
+        same(drive.run(), other.run());
+        assert_eq!(
+            drive.run().sim.electricity().charge,
+            other.run().sim.electricity().charge
+        );
+    }
+}
