@@ -1703,6 +1703,10 @@ impl Pair {
             (None, Some((c, r, n))) => (self.delta + c, r, n, self.a.support(n * -1.), -1.),
             _ => return None,
         };
+        Self::cap_projection(center, radius, n, point, side)
+    }
+
+    fn cap_projection(center: Vec3, radius: f64, n: Vec3, point: Vec3, side: f64) -> Option<Gap> {
         let arm = point - center;
         let distance = arm.dot(n);
         let radial = arm - n * distance;
@@ -1718,11 +1722,9 @@ impl Pair {
         })
     }
 
-    // A shallow rim intrusion can leave the simplex on both sides
-    // of zero. Test the extreme point of B against A's nearer cap.
-    // If that cap is its nearest face, a ball of the penetration
-    // radius around the point fits inside A. Translating B out along
-    // the cap normal by that much also separates the two solids.
+    // Nearly parallel caps can leave the simplex straddling zero even
+    // for a stationary pair. Test each cap against the opposite extreme
+    // point. A positive gap needs both a plane and a witness on the disk.
     fn rim_in_cap(self) -> Option<Gap> {
         let Form::Taper { axis, .. } = self.a.form else {
             return None;
@@ -1730,6 +1732,12 @@ impl Pair {
         let d = self.delta + self.b.offset - self.a.offset;
         let normal = axis * 1_f64.copysign(axis.dot(d));
         let point = self.delta + self.b.support(normal * -1.);
+        let (center, radius, _) = self.a.cap(normal)?;
+        if let Some(gap) = Self::cap_projection(center, radius, normal, point, 1.) {
+            return Some(gap);
+        }
+        // For an intrusion, a ball of the penetration radius about the
+        // point must fit inside A. This requires the cap to be nearest.
         let (depth, face) = self.a.nearest(point);
         (depth <= 0. && face == normal).then_some(Gap {
             lower: depth,
@@ -2089,10 +2097,10 @@ impl Pair {
             }
             axis = simplex.nearest * (-1. / upper);
         }
-        // Near a grazing rim the simplex can still span zero after
-        // 48 supports, even on a stationary sweep. Refine only a
-        // bracket too wide to prove either safe progress or contact.
-        if lower <= ROUNDING && upper > GRAZE_GAP && lower <= stop_above {
+        // A grazing rim can straddle zero even for a stationary sweep.
+        // Try to certify the gap or depth before the wider grazing
+        // allowance turns a small separation into an immediate touch.
+        if lower <= ROUNDING && upper > TOL && lower <= stop_above {
             if let Some(gap) = self
                 .rims(normal, self.vertex(normal))
                 .or_else(|| self.rim_in_cap())
@@ -3190,6 +3198,49 @@ mod tests {
             let (x, y) = order(at(-0.0002));
             let h = check(sweep(x, y, 0.), 0., 0.);
             assert!((h.penetration - 0.0002).abs() < 1e-9, "{h:?}");
+        }
+    }
+
+    #[test]
+    fn nearly_parallel_stage_faces_resolve_clearance_and_closure() {
+        // A narrow nozzle rim projects well inside a wider release ring.
+        // A small out-of-plane tilt can leave a simplex spanning both sides
+        // of zero no matter how often the time interval is halved.
+        let axis = Vec3::new(-1., 3., 0.).normalized();
+        let across = axis.cross(Vec3::Z);
+        let bell = (axis + across * 1e-6 + Vec3::Z * 1e-12).normalized();
+        let a = Path {
+            piece: Piece::tapered(Vec3::ZERO, bell, 3., 1., 3.3),
+            ..path(0., 0., 1.)
+        };
+        // Project both half lengths and the tilted 1 m rim onto the ring axis.
+        let touching = axis.cross(bell).len() + 1.5 * axis.dot(bell) + 0.75;
+        let gap = 100e-9;
+        let b = Path {
+            piece: Piece::tapered(Vec3::ZERO, axis, 1.5, 3., 3.),
+            center: axis * (-touching - gap) + across * 1e-5,
+            ..a
+        };
+        for reverse in [false, true] {
+            let cast = |ring: Path| {
+                let (x, y) = if reverse { (ring, a) } else { (a, ring) };
+                sweep(x, y, 1. / 60.)
+            };
+            let free = cast(b);
+            assert!(matches!(free, Sweep::Clear), "{free:?}");
+            let speed = 0.01;
+            let closing = Path {
+                velocity: axis * speed,
+                ..b
+            };
+            let hit = check(cast(closing), gap / speed, speed);
+            assert!(hit.time > 0.);
+            let inside = Path {
+                center: b.center + axis * (2. * gap),
+                ..b
+            };
+            let contact = check(cast(inside), 0., 0.);
+            assert!((contact.penetration - gap).abs() < TOL, "{contact:?}");
         }
     }
 
