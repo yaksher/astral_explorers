@@ -312,7 +312,7 @@ Click the pencil beside the craft title and type a name. **Enter** applies it an
 Build the four-part adapter example in the VAB or load the example from the design folder. The stock catalogue gives the tested parts, ratings and historical references. [Adapter fit example](examples/adapter-fit.md) · [Playable hardware guide](design/hardware-guide.md)
 
 1. Choose **New**, place **Friendship 7** from **Pods**, then attach the **LVSA** below it at the green socket. Attach **Falcon core** underneath and fit **9 × M1D** to the tank’s bottom socket. Search for **LVSA**, **Falcon core** and **Merlin** using **Find**.
-2. Right-click the LVSA. Set **Height** to 6 m, then drag the **Top diameter** and **Bottom diameter** sliders to the amber ticks for the neighboring faces. Release to snap. Both rows should show **Matched**, at 1.905 m for the capsule and 3.70 m for the tank.
+2. Right-click the LVSA. Set **Height** to 6 m, then drag each diameter near its amber tick. The normal drag grid is 0.25 m, and nearby sockets snap to their exact size. Both rows should show **Matched**, at 1.905 m for the capsule and 3.70 m for the tank. Hold **Shift** for free movement in 0.001 m steps. Use the −/+ buttons for 0.01 m nudges, or **Ctrl** with a button for 0.10 m.
 3. Check liftoff thrust with **SEA**, then check that the engine is in the first staging row. **Launch** or **Enter** sends the stack to the pad. Press **Z** to set full throttle and take manual control, then press **Space** to ignite.
 
 - **Thrust vectoring.** Right-click an installed **Merlin 1D** or **9 × M1D** and set **Gimbal limit**. At 50%, either can tilt up to 2.5° from the mount axis. At 0%, the nozzle stays fixed. The setting applies to linked copies and saves with the craft. Pitch and yaw share one cone. Steering torque depends on the distance and direction from the current center of mass to the engine. A single centered engine can steer in pitch and yaw. Opposite deflections on offset engines can also roll the craft.
@@ -376,7 +376,7 @@ For a repeatable example use [this lander with a side tank](examples/gear-fit.cr
 
 Choose **Aerodynamics** for stock parts such as the **Skyhawk wing**, **Cub rudder**, **Archer stabilator** and **S-IC fin**. Their sizes and initial control settings follow their stock presets.
 
-For planform experiments, load the Survey Plane scenario. Right-click one of its adjustable panels and change **Span** (0.25–12 m), **Root chord** at the base (0.20–6 m), **Tip chord** (0–6 m) or **Sweep** (−60° to +60°), or switch between **Fixed** and **Movable**. Positive sweep moves the tip aft. Equal chords with zero sweep give a rectangle. Set the tip chord to zero for a triangle. [Survey Plane design](examples/survey-plane.craft)
+For planform experiments, open the hangar and choose **Demo** to load the [Dove Jet](examples/ducted-jet.craft). Right-click a wing or stabilator panel and change **Span** (0.25–12 m), **Root chord** at the base (0.20–6 m), **Tip chord** (0–6 m) or **Sweep** (−60° to +60°), or switch between **Fixed** and **Movable**. Positive sweep moves the tip aft. Equal chords with zero sweep give a rectangle. Set the tip chord to zero for a triangle.
 
 Linked copies change together. Area and dry mass are shown per panel. Each preset keeps its original thickness and mass per square metre. **Reset** restores the starting preset. The craft file stores panel geometry and gimbal settings. See the [planform model](benchmarks/air/README.md#configurable-wing-planforms) for the effect on lift, drag and torque.
 

@@ -22,7 +22,9 @@ cp -i examples/adapter-fit.craft "$HOME/Library/Application Support/Astral Explo
 
 Right-click the LVSA between the capsule and tank. The top and bottom
 diameter rows should both say **Matched**. Amber ticks mark the neighboring
-faces. Drag either diameter away from its tick, then drag back close to it
-and release. The value snaps to the matching face. Hold **Shift** while
-dragging for a free slide, then release Shift near the tick to restore
-snapping. Try each row, close the panel, and press **Z** to undo the last drag.
+faces. Drag either diameter away from its tick, then back close to it.
+The normal 0.25 m grid snaps to a nearby face, including the capsule’s
+exact 1.905 m diameter. Hold **Shift** for free movement in 0.001 m
+steps and release Shift near the tick to restore snapping. The −/+ buttons nudge by 0.01 m, or
+0.10 m with **Ctrl** held. Try each row, close the panel, and press **Z**
+to undo the last drag.
