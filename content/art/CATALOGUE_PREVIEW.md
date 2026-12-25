@@ -143,13 +143,15 @@ with ambient oxygen and the existing liquid fuel supply. It has no blade
 animation or pitch control.
 
 A visual row with code, model and assembly = true can provide the fitted
-exterior for an opted-in rigid axial module or a nominal cylindrical
-tank. The renderer fits its height and radial envelope to the resolved
-part size. Picking and strut attachments use the original procedural
-triangles. Missing or malformed art, resized or tapered shells, damage,
-debris, and moving hardware use the procedural geometry. This keeps
-working nozzles, gear, controls and cockpit features visible. The art used
-in the picker remains independent of its flight geometry.
+exterior of an axial module, separation collar or tank. The renderer
+fits the height and radial envelope of the selected skin to the installed
+dimensions. Tapered tanks deform the scaled art with the same position and
+normal transform as the fallback shell. Crewed Mercury, Columbia and Eagle
+modules use the same exterior in assembly and flight. Recovery canopies
+and EVA draw independently. Picking and strut attachments keep the
+procedural triangles. Missing or malformed art, damage, debris, working
+nozzles, gear, ports, the open cockpit and controls use procedural geometry.
+The picker retains its independent art and memory limits.
 
 The fairings are placeable covers. The rover wheels roll and brake.
 The camera, antenna, folded arm and NSTAR housing are fixed payloads.

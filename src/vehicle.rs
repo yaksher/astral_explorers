@@ -247,6 +247,28 @@ pub(crate) fn cabin_scale(fold: PartCrush, stroke: f32) -> f32 {
     (shoulder - fold.axial) / (shoulder - fold.nose_depth(stroke))
 }
 
+// Transform ribs, badges and pipes with the shell. Transform normals
+// with the inverse transpose of the local radius gradient.
+pub(crate) fn taper_tank(
+    vertices: &mut [Vertex],
+    dims: &astral_explorers::craft::Hardware,
+    fold: PartCrush,
+) {
+    let radius = dims.width * 0.5 - fold.radial();
+    let height = dims.height - fold.axial;
+    let initial = (dims.top_width * 0.5 - fold.radial()) / radius;
+    let slope = (dims.bottom_width - dims.top_width) * 0.5 / (radius * height);
+    let [ox, oz] = fold.inset;
+    for v in vertices {
+        let [x, y, z] = v.pos;
+        let k = (initial - slope * y).max(0.001);
+        let [nx, ny, nz] = v.normal;
+        let (x, z) = (x - ox, z - oz);
+        v.pos = [ox + k * x, y, oz + k * z];
+        v.normal = unit([nx, k * ny + slope * (x * nx + z * nz), nz]);
+    }
+}
+
 struct Builder<'a> {
     out: &'a mut Mesh,
     origin: V,
@@ -992,29 +1014,6 @@ impl Builder<'_> {
             (d, if fore { r * 0.60 } else { 0. }, BLACK),
             (d, if fore { 0. } else { r * 0.60 }, 0),
         ]);
-    }
-
-    // Transform ribs, badges and pipes with the shell. Transform normals
-    // with the inverse transpose of the local radius gradient.
-    fn taper_tank(
-        &mut self,
-        start: usize,
-        dims: &astral_explorers::craft::Hardware,
-        fold: PartCrush,
-    ) {
-        let radius = dims.width * 0.5 - fold.radial();
-        let height = dims.height - fold.axial;
-        let initial = (dims.top_width * 0.5 - fold.radial()) / radius;
-        let slope = (dims.bottom_width - dims.top_width) * 0.5 / (radius * height);
-        let [ox, oz] = fold.inset;
-        for v in &mut self.out.vertices[start..] {
-            let [x, y, z] = v.pos;
-            let k = (initial - slope * y).max(0.001);
-            let [nx, ny, nz] = v.normal;
-            let (x, z) = (x - ox, z - oz);
-            v.pos = [ox + k * x, y, oz + k * z];
-            v.normal = unit([nx, k * ny + slope * (x * nx + z * nz), nz]);
-        }
     }
 
     fn tank(&mut self, r: f32, h: f32, banded: bool, fold: PartCrush, phase: f32) {
@@ -2455,7 +2454,7 @@ fn generate(
                     b.tank(r, rim, banded, fold, 2.399963 * instance.index as f32);
                 }
                 if spec.tapered() {
-                    b.taper_tank(start, &spec, fold);
+                    taper_tank(&mut b.out.vertices[start..], &spec, fold);
                 }
             }
             Profile::Separator => b.stack_decoupler(r, h),

@@ -6,7 +6,7 @@ use crate::{
     vehicle::{self, Brace, Mesh, Plume, Vertex},
 };
 use astral_explorers::{
-    craft::{Craft, Group, Instance, Profile, Report, StackSize, TankShape},
+    craft::{Craft, Group, Instance, Profile, Report, StackSize},
     flight::{self, Body, Debris, Flight, Gear, PartCrush, Status, Vec3},
 };
 use std::f32::consts::TAU;
@@ -186,19 +186,8 @@ fn append_poses(
 fn assembly_art_eligible(instance: Instance) -> bool {
     let part = instance.part;
     match part.spec().profile {
-        Profile::Module { radial: false } => {
-            !part.command() && !part.chute() && !part.docking_port()
-        }
-        Profile::Tank { .. } => {
-            !instance.hardware().tapered()
-                && instance.tank.is_none_or(|actual| {
-                    TankShape::for_part(part).is_some_and(|nominal| {
-                        actual.top_cm == nominal.top_cm
-                            && actual.bottom_cm == nominal.bottom_cm
-                            && actual.height_cm == nominal.height_cm
-                    })
-                })
-        }
+        Profile::Module { radial: false } => !part.docking_port(),
+        Profile::Tank { .. } | Profile::Separator => true,
         _ => false,
     }
 }
@@ -272,7 +261,6 @@ impl Model {
         let art_path = |slot: usize, instance: Instance| {
             if neutral
                 && !matches!(site, SiteView::Overview { .. })
-                && cockpit != Some(slot)
                 && damage.get(slot).copied().unwrap_or(0) == 0
                 && assembly_art_eligible(instance)
             {
@@ -410,6 +398,14 @@ impl Model {
                     .then_some(instance)
             });
             if let Some(instance) = rendered {
+                let fitted = instance.hardware();
+                if matches!(fitted.profile, Profile::Tank { .. }) && fitted.tapered() {
+                    vehicle::taper_tank(
+                        &mut self.mesh.vertices[vertices..],
+                        &fitted,
+                        PartCrush::default(),
+                    );
+                }
                 let transform = instance.transform();
                 for vertex in &mut self.mesh.vertices[vertices..] {
                     vertex.pos = transform.point(vertex.pos);
@@ -1335,7 +1331,7 @@ pub fn pilot_scene(
 mod tests {
     use super::*;
     use crate::draw::rect;
-    use astral_explorers::craft::{Craft, Part};
+    use astral_explorers::craft::{Craft, Part, TankShape};
 
     #[test]
     fn assembly_revision_observes_signed_zero_in_attachment_geometry() {
@@ -1406,7 +1402,7 @@ mod tests {
         assert!(!assembly_art_eligible(template));
         let mut resized = TankShape::for_part(instance.part).unwrap();
         resized.height_cm += 1;
-        assert!(!assembly_art_eligible(Instance {
+        assert!(assembly_art_eligible(Instance {
             tank: Some(resized),
             ..instance
         }));
@@ -1460,6 +1456,75 @@ mod tests {
             model.surface_hit(ray.0, ray.1).map(|(v, t)| (v.logical, t)),
             expected
         );
+    }
+
+    #[test]
+    fn fitted_tank_skin_keeps_the_socket_radii_and_pick_hull() {
+        let template = Craft::lunar().check().instances()[1];
+        let mut model = Model::default();
+        for (top, bottom) in [(391, 128), (128, 391), (205, 205)] {
+            let mut shape = TankShape::for_part(template.part).unwrap();
+            shape.top_cm = top;
+            shape.bottom_cm = bottom;
+            shape.height_cm = 360;
+            let instance = Instance {
+                depth: 0.,
+                tank: Some(shape),
+                ..template
+            };
+            let mut procedural = Mesh::default();
+            vehicle::build(&mut procedural, &[instance], false, &[0], &[], None);
+            model.update(
+                &[instance],
+                [],
+                Configuration::default(),
+                (&[0], &[]),
+                &[],
+                [],
+            );
+            assert_eq!(model.hardware_triangles(), procedural.indices);
+            let mut reach = [0_f32; 2];
+            for &i in &model.mesh.indices {
+                assert!(i as usize >= procedural.vertices.len());
+                let v = model.mesh.vertices[i as usize];
+                let [x, y, z] = v.pos;
+                let fraction = -y / shape.height();
+                let radius = 0.5 * (shape.top() + fraction * (shape.bottom() - shape.top()));
+                let fit = x.hypot(z) / radius;
+                assert!((-0.00001..=1.00001).contains(&fraction));
+                assert!(fit <= 1.00001);
+                let end = usize::from(fraction > 0.5);
+                reach[end] = reach[end].max(fit);
+                let length = v.normal.into_iter().map(|x| x * x).sum::<f32>();
+                assert!((length - 1.).abs() < 1e-4);
+            }
+            assert!(reach.into_iter().all(|x| x > 0.95));
+        }
+    }
+
+    #[test]
+    fn a_crewed_module_keeps_its_exterior_in_flight() {
+        let mut model = Model::default();
+        for id in [752, 753, 754] {
+            let instance = Instance {
+                part: Part::from_code(id).unwrap(),
+                ..Craft::lunar().check().instances()[0]
+            };
+            let configuration = Configuration {
+                cockpit: Some(0),
+                ..Configuration::default()
+            };
+            model.update(&[instance], [], configuration, (&[0], &[]), &[], []);
+            assert!(!model.pick_indices.is_empty());
+            assert_ne!(model.hardware_triangles(), model.mesh.indices);
+            assert!(
+                model
+                    .mesh
+                    .indices
+                    .iter()
+                    .all(|i| model.mesh.vertices[*i as usize].slot == 0)
+            );
+        }
     }
 
     #[test]
