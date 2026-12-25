@@ -899,6 +899,19 @@ impl Orbit {
             Self::bay()
         }
     }
+    /// Direct visual camera navigation in layout points. A two-finger
+    /// upward swipe zooms in; the existing desktop drag/scroll path is unchanged.
+    pub(crate) fn touch_camera(&mut self, delta: crate::touch_gesture::Delta, zoom: (f32, f32)) {
+        if delta == crate::touch_gesture::Delta::default() {
+            return;
+        }
+        self.drag = None;
+        self.yaw -= f64::from(delta.orbit_x) * 0.008;
+        self.elevation = (self.elevation + f64::from(delta.orbit_y) * 0.007).clamp(-1.48, 1.48);
+        self.zoom =
+            (self.zoom * (-0.006 * delta.zoom_y).clamp(-10., 10.).exp()).clamp(zoom.0, zoom.1);
+    }
+
     pub fn update_bay(&mut self, g: &Canvas, area: Rect, allow_left_drag: bool) {
         if g.over(area) && g.i.keys[crate::platform::SHIFT] != 0 {
             self.lift =

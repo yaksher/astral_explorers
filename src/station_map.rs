@@ -37,6 +37,25 @@ impl Default for StationMap {
 }
 
 impl StationMap {
+    fn controls(area: Rect) -> Rect {
+        rect(area.right() - 268., area.y + 12., 256., 32.)
+    }
+
+    pub(crate) fn touch_scene_contains(area: Rect, x: f32, y: f32) -> bool {
+        area.has(x, y)
+            && !Self::controls(area).has(x, y)
+            && !rect(area.x, area.bottom() - 48., area.w, 48.).has(x, y)
+    }
+
+    pub(crate) fn touch_camera(&mut self, delta: crate::touch_gesture::Delta) {
+        self.camera.touch_camera(delta);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn touch_camera_values(&self) -> (f64, f64, f64) {
+        self.camera.touch_camera_values()
+    }
+
     fn focus(&mut self, focus: Focus) {
         self.focus = focus;
         self.camera.refit();
@@ -82,7 +101,7 @@ impl StationMap {
             node: None,
             entry: None,
         };
-        let controls = rect(area.right() - 268., area.y + 12., 256., 32.);
+        let controls = Self::controls(area);
         let over_map = g.over(area) && !g.over(controls);
         self.camera.orbit(g.i);
         let map = self

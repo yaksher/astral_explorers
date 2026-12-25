@@ -34,3 +34,4 @@ mod thermal;
 #[cfg(test)]
 #[path = "../examples/common/thread_clock.rs"]
 mod thread_clock;
+pub mod touch_joystick;

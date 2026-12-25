@@ -22,6 +22,17 @@ impl Default for SpaceportCamera {
 }
 
 impl SpaceportCamera {
+    pub(crate) fn touch_camera(&mut self, delta: crate::touch_gesture::Delta) {
+        self.orbit.touch_camera(delta, (0.35, 4.));
+        if delta != crate::touch_gesture::Delta::default() {
+            self.orbit.elevation = self.orbit.elevation.clamp(0.05, 1.40);
+        }
+    }
+    #[cfg(test)]
+    pub(crate) fn touch_camera_values(&self) -> (f64, f64, f32) {
+        (self.orbit.yaw, self.orbit.elevation, self.orbit.zoom)
+    }
+
     pub fn draw(
         &mut self,
         g: &mut Canvas,

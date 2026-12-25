@@ -134,8 +134,11 @@ impl<'a> Canvas<'a> {
         Self::scaled(f, i, crate::ui_scale::UiScale::MAX)
     }
 
+    pub(crate) fn layout_scale(i: &Input, ui_scale: crate::ui_scale::UiScale) -> f32 {
+        (i.width / 1340.).min(i.height / 850.).clamp(0.25, 1.7) * ui_scale.factor()
+    }
     pub fn scaled(f: &'a mut Frame, i: &'a Input, ui_scale: crate::ui_scale::UiScale) -> Self {
-        let scale = (i.width / 1340.).min(i.height / 850.).clamp(0.25, 1.7) * ui_scale.factor();
+        let scale = Self::layout_scale(i, ui_scale);
         let (w, h) = (i.width / scale, i.height / scale);
         f.scene.fill(0.);
         f.portrait = None;

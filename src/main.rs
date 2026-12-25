@@ -20,6 +20,9 @@ mod terrain_quality;
 #[path = "../examples/common/thread_clock.rs"]
 mod thread_clock;
 mod thumbnails;
+#[cfg(test)]
+mod touch_camera_tests;
+mod touch_gesture;
 mod ui_scale;
 mod vehicle;
 mod view_bytes;
@@ -54,6 +57,7 @@ struct Game {
     graphics: graphics::Graphics,
     terrain_quality: terrain_quality::TerrainQuality,
     ui_scale: ui_scale::UiScale,
+    camera_gesture: touch_gesture::Gesture,
     elapsed: f32,
     realtime: bool,
     audio: sound::Audio,
@@ -80,9 +84,135 @@ impl Game {
             Err(why) => self.notify(why),
         }
     }
+    /// Route neutral visual scene touches before a Canvas sees the native
+    /// first-finger pointer mirror. A scene drag must never also press a
+    /// widget or click a part. Stationary primary taps retain ordinary clicks.
+    fn route_camera_touches(
+        &mut self,
+        input: &Input,
+        events: &[platform::TouchEvent],
+        primary: Option<u64>,
+        cancelled: bool,
+        blocked: bool,
+    ) -> Option<Input> {
+        use touch_gesture::{Event, Phase, Point};
+        if events.is_empty() && primary.is_none() && !cancelled && self.camera_gesture.is_idle() {
+            return None;
+        }
+        let scale = Canvas::layout_scale(input, self.ui_scale);
+        let (w, h) = (input.width / scale, input.height / scale);
+        let (context, enabled) = match self.screen {
+            Screen::Bay => (
+                if self.editor.is_hangar() { 2 } else { 1 },
+                self.editor.touch_camera_enabled(),
+            ),
+            Screen::Center => (
+                if self.center.tracking { 4 } else { 3 },
+                self.center.touch_camera_enabled(),
+            ),
+            _ => (0, false),
+        };
+        let enabled = !blocked
+            && enabled
+            && scale.is_finite()
+            && scale > 0.
+            && w.is_finite()
+            && h.is_finite();
+        let layout = [
+            context,
+            input.width.to_bits(),
+            input.height.to_bits(),
+            scale.to_bits(),
+        ];
+        let event = events.iter().filter_map(|e| {
+            let phase = match e.phase {
+                platform::TOUCH_DOWN => Phase::Down,
+                platform::TOUCH_MOVE => Phase::Move,
+                platform::TOUCH_UP => Phase::Up,
+                platform::TOUCH_CANCEL => Phase::Cancel,
+                _ => return None,
+            };
+            Some(Event {
+                id: e.id,
+                point: Point {
+                    x: e.x / scale,
+                    y: e.y / scale,
+                },
+                phase,
+            })
+        });
+        if blocked {
+            self.camera_gesture.block_all();
+        }
+        let editor = &self.editor;
+        let center = &self.center;
+        let routed =
+            self.camera_gesture
+                .route(
+                    event,
+                    primary,
+                    layout,
+                    enabled,
+                    cancelled,
+                    |_, p| match context {
+                        1 | 2 => editor.touch_scene_contains(w, h, p.x, p.y),
+                        3 | 4 => center.touch_scene_contains(w, h, p.x, p.y),
+                        _ => false,
+                    },
+                );
+        if blocked {
+            self.camera_gesture.block_all();
+        }
+        if enabled {
+            match context {
+                1 | 2 => self.editor.touch_camera(routed.delta),
+                3 | 4 => self.center.touch_camera(routed.delta),
+                _ => {}
+            }
+        }
+        if !routed.suppress_pointer {
+            return None;
+        }
+        let mut routed_input = input.clone();
+        routed_input.down = false;
+        routed_input.pressed = false;
+        routed_input.released = false;
+        routed_input.press_control = false;
+        routed_input.hits[platform::DOUBLE_CLICK] = 0;
+        routed_input.mx = -1.;
+        routed_input.my = -1.;
+        if enabled && let Some(tap) = routed.tap {
+            routed_input.mx = tap.x * scale;
+            routed_input.my = tap.y * scale;
+            routed_input.pressed = true;
+            routed_input.released = true;
+        }
+        Some(routed_input)
+    }
+
     fn render(&mut self, input: &Input, frame: &mut Frame) {
+        self.render_with_touches(
+            input,
+            frame,
+            input.touches(),
+            input.touch_pointer_id(),
+            input.touches_cancelled(),
+        );
+    }
+
+    /// Injected event slice also lets the desktop callback tests exercise the
+    /// same router without extending the desktop Input FFI representation.
+    fn render_with_touches(
+        &mut self,
+        input: &Input,
+        frame: &mut Frame,
+        events: &[platform::TouchEvent],
+        primary: Option<u64>,
+        cancelled: bool,
+    ) {
         frame.effects.clear();
         if input.focus_lost {
+            self.camera_gesture.reset();
             self.audio.stop();
             match &mut self.screen {
                 Screen::Flight(mission) => mission.release_controls(),
@@ -98,7 +228,7 @@ impl Game {
         // Acknowledgements can replace the screen or compact the roster.
         // Never deliver a click or launch retry to the new target.
         let waiting = self.lan.as_ref().is_some_and(|m| m.lan_pending());
-        let quiet = (waiting || self.world.busy()).then(|| Input {
+        let mut quiet = (waiting || self.world.busy()).then(|| Input {
             down: false,
             pressed: false,
             released: false,
@@ -110,8 +240,14 @@ impl Game {
             text_edits: [0; 256],
             ..input.clone()
         });
+        if let Some(quiet) = quiet.as_mut() {
+            quiet.clear_touches();
+        }
         let input = quiet.as_ref().unwrap_or(input);
         self.poll_world();
+        let camera_blocked = quiet.is_some() || self.world.busy();
+        let routed = self.route_camera_touches(input, events, primary, cancelled, camera_blocked);
+        let input = routed.as_ref().unwrap_or(input);
         let mut c = Canvas::scaled(frame, input, self.ui_scale);
         if self.world.busy() {
             c.fill(draw::rect(0., 0., c.w, c.h), draw::INK);
@@ -247,6 +383,9 @@ fn capture_craft(path: &str) -> Result<astral_explorers::craft::Craft, &'static 
 
 fn main() -> Result<(), &'static str> {
     let mut args = std::env::args().skip(1);
+    #[cfg(target_os = "ios")]
+    let mode: Option<String> = None;
+    #[cfg(not(target_os = "ios"))]
     let mode = args.next();
     if mode.as_deref() == Some("--replay-frame") {
         let (Some(source), Some(out), None) = (args.next(), args.next(), args.next()) else {

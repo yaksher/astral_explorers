@@ -41,3 +41,10 @@ headless:
 		cat "$(REPORT)/release.txt"; \
 	} > "$(REPORT)/manifest.txt"
 	cat "$(REPORT)/manifest.txt"
+
+# iOS/iPadOS simulator bundle (full Xcode + installed Rust target required).
+IOS_TARGET ?= aarch64-apple-ios-sim
+IOS_APP ?= $(or $(CARGO_TARGET_DIR),target)/ios/$(IOS_TARGET)/Astral Explorers.app
+.PHONY: ios-app
+ios-app:
+	python3 tools/ios_app.py --target "$(IOS_TARGET)" --output "$(IOS_APP)"

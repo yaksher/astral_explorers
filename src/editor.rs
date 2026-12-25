@@ -1214,6 +1214,40 @@ impl Editor {
         self.balance.loads = true;
     }
 
+    /// Only the ordinary, idle scene may claim a camera gesture. The existing
+    /// UI and its ongoing pointer operations stay in charge of other touches.
+    pub(crate) fn touch_camera_enabled(&self) -> bool {
+        self.dialog.is_none()
+            && self.grip.is_none()
+            && self.handle.is_none()
+            && self.stage_drag.is_none()
+            && self.part_window.is_none()
+            && self.struts.is_none()
+            && self.welding.is_none()
+            && self.engine.is_none()
+            && self.wind.is_none()
+            && self.legs.is_none()
+            && !self.rendezvous.open()
+            && !self.network.open
+            && self.orbit_selection.is_none()
+    }
+
+    pub(crate) fn touch_scene_contains(&self, w: f32, h: f32, x: f32, y: f32) -> bool {
+        self.touch_camera_enabled()
+            && rect(LEFT, TOP, w - LEFT - RIGHT, h - TOP - FOOT).has(x, y)
+            && !Tools::bounds().has(x, y)
+            && !(self.balance.loads && loads::bounds(h).has(x, y))
+    }
+
+    pub(crate) fn touch_camera(&mut self, delta: crate::touch_gesture::Delta) {
+        self.orbit.touch_camera(delta, (0.4, 3.));
+    }
+
+    #[cfg(test)]
+    pub(crate) fn touch_camera_values(&self) -> (f64, f64, f32) {
+        (self.orbit.yaw, self.orbit.elevation, self.orbit.zoom)
+    }
+
     pub fn draw(&mut self, g: &mut Canvas, time: f32) -> Option<Destination> {
         if self.dialog.is_some() {
             self.draw_dialog(g, time);

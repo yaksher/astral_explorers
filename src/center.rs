@@ -112,6 +112,37 @@ pub struct Center {
 }
 
 impl Center {
+    pub(crate) fn touch_camera_enabled(&self) -> bool {
+        self.confirm.is_none()
+    }
+    pub(crate) fn touch_scene_contains(&self, w: f32, h: f32, x: f32, y: f32) -> bool {
+        self.touch_camera_enabled()
+            && if self.tracking {
+                StationMap::touch_scene_contains(Self::station_map_area(w, h), x, y)
+            } else {
+                rect(0., 75., w, h - 75. - 90.).has(x, y)
+            }
+    }
+    pub(crate) fn touch_camera(&mut self, delta: crate::touch_gesture::Delta) {
+        if self.tracking {
+            if delta != crate::touch_gesture::Delta::default() {
+                self.map
+                    .get_or_insert_with(Default::default)
+                    .touch_camera(delta);
+            }
+        } else {
+            self.camera.touch_camera(delta);
+        }
+    }
+    #[cfg(test)]
+    pub(crate) fn touch_camera_values(&self) -> (f64, f64, f32) {
+        self.camera.touch_camera_values()
+    }
+    #[cfg(test)]
+    pub(crate) fn station_touch_camera_values(&self) -> Option<(f64, f64, f64)> {
+        self.map.as_ref().map(|map| map.touch_camera_values())
+    }
+
     pub fn home(&mut self) {
         self.tracking = false;
         self.map = None;

@@ -41,6 +41,11 @@ fn stock_path() -> PathBuf {
     if let Ok(exe) = env::current_exe()
         && let Some(dir) = exe.parent()
     {
+        // iOS places the executable and Resources alongside each other
+        // at the app bundle root, not in the macOS Contents hierarchy.
+        if cfg!(target_os = "ios") {
+            return dir.join("content/parts.toml");
+        }
         if dir.ends_with("Contents/MacOS") {
             return dir.with_file_name("Resources").join("parts.toml");
         }
@@ -48,6 +53,12 @@ fn stock_path() -> PathBuf {
         if adjacent.is_file() {
             return adjacent;
         }
+    }
+    // This is the desktop source-checkout fallback only. A missing bundle
+    // executable path on iOS fails the ordinary file read, rather than
+    // reaching into a developer machine's checkout.
+    if cfg!(target_os = "ios") {
+        return PathBuf::from("content/parts.toml");
     }
     Path::new(env!("CARGO_MANIFEST_DIR")).join("content/parts.toml")
 }

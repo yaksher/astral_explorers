@@ -103,6 +103,11 @@ inline float climateMoisture(float3 n){
     float moisture=mix(.005f,land,smoothstep(-.12f,.12f,coast));
     return moisture-.12f*smoothstep(.6f,1.f,biome);
 }
+#ifdef ASTRAL_IOS_SIMULATOR
+// Only the two bake destinations use six writable array slices. The
+// sampling functions below still read the same storage as cube maps.
+#define texturecube texture2d_array
+#endif
 // The two bakes share the large-scale pressure pattern. Curl the broad
 // fronts, leaving individual cells and their displacement in local air.
 inline float3 weatherBend(float3 n){
@@ -176,6 +181,9 @@ constant float cloudTop=valeRadius+5.8f;
 constexpr sampler weatherSampler(coord::normalized,filter::linear,mip_filter::linear);
 constexpr sampler cloudSampler(coord::normalized,filter::linear,mip_filter::linear,address::repeat);
 
+#ifdef ASTRAL_IOS_SIMULATOR
+#undef texturecube
+#endif
 inline float cloudHeight(float3 p){
     return (length(p)-cloudBase)/(cloudTop-cloudBase);
 }

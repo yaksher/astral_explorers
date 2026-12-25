@@ -29,6 +29,31 @@ pub const ALT: usize = 138;
 pub const MIDDLE: usize = 139;
 pub const MIDDLE_DOUBLE_CLICK: usize = 140;
 
+// Logical points, in the same top-left-origin safe-area viewport as mx/my.
+pub const TOUCH_DOWN: u32 = 0;
+pub const TOUCH_MOVE: u32 = 1;
+pub const TOUCH_UP: u32 = 2;
+pub const TOUCH_CANCEL: u32 = 3;
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct TouchEvent {
+    pub id: u64,
+    pub x: f32,
+    pub y: f32,
+    pub phase: u32,
+    pub _reserved: u32,
+}
+#[cfg(target_os = "ios")]
+#[repr(C)]
+#[derive(Clone, Default)]
+pub(crate) struct TouchBatch {
+    pointer_id: u64,
+    count: u32,
+    cancelled: u32,
+    events: [TouchEvent; 32],
+}
+
 #[derive(Clone)]
 #[repr(C)]
 pub struct Input {
@@ -56,8 +81,49 @@ pub struct Input {
     /// select all (1), left/right (2/6), backspace (8), return (13),
     /// escape (27) and forward delete (127).
     pub text_edits: [u8; 256],
+    #[cfg(target_os = "ios")]
+    pub(crate) touch: TouchBatch,
 }
 impl Input {
+    pub fn touches(&self) -> &[TouchEvent] {
+        #[cfg(target_os = "ios")]
+        {
+            &self.touch.events[..(self.touch.count as usize).min(self.touch.events.len())]
+        }
+        #[cfg(not(target_os = "ios"))]
+        {
+            &[]
+        }
+    }
+    pub fn touches_cancelled(&self) -> bool {
+        #[cfg(target_os = "ios")]
+        {
+            self.touch.cancelled != 0 || self.focus_lost
+        }
+        #[cfg(not(target_os = "ios"))]
+        {
+            self.focus_lost
+        }
+    }
+    pub fn touch_pointer_id(&self) -> Option<u64> {
+        #[cfg(target_os = "ios")]
+        {
+            (self.touch.pointer_id != 0).then_some(self.touch.pointer_id)
+        }
+        #[cfg(not(target_os = "ios"))]
+        {
+            None
+        }
+    }
+    // Suppressing input must also terminate any captured gesture.
+    pub fn clear_touches(&mut self) {
+        #[cfg(target_os = "ios")]
+        {
+            self.touch.count = 0;
+            self.touch.pointer_id = 0;
+            self.touch.cancelled = 1;
+        }
+    }
     pub fn pilot_file(&self) -> Option<&std::path::Path> {
         use std::ffi::CStr;
         if self.pilot_path[0] == 0 {
@@ -161,7 +227,15 @@ struct Packet {
 const _: () = {
     assert!(size_of::<Surface>() == 16);
     assert!(std::mem::offset_of!(Surface, viewport) == 8);
+    assert!(size_of::<TouchEvent>() == 24);
+    #[cfg(not(target_os = "ios"))]
     assert!(size_of::<Input>() == 1840);
+    #[cfg(target_os = "ios")]
+    {
+        assert!(size_of::<Input>() == 2624);
+        assert!(std::mem::offset_of!(Input, touch) == 1840);
+        assert!(size_of::<TouchBatch>() == 784);
+    }
     assert!(std::mem::offset_of!(Input, text_edits) == 1584);
     assert!(std::mem::offset_of!(Input, address_edits) == 1568);
     assert!(std::mem::offset_of!(Input, pilot_path) == 544);
@@ -693,6 +767,8 @@ pub(crate) fn test_input() -> Input {
         pilot_path: [0; 1024],
         address_edits: [0; 16],
         text_edits: [0; 256],
+        #[cfg(target_os = "ios")]
+        touch: TouchBatch::default(),
     }
 }
 
@@ -736,6 +812,7 @@ fn t08_replay_reuses_the_final_arrays_without_game_or_font_callbacks() {
 /// Native writable application data directory. macOS retains its existing path.
 pub(crate) fn data_dir() -> Option<std::path::PathBuf> {
     use std::path::PathBuf;
+    #[cfg(not(target_os = "ios"))]
     let env_path = |name| {
         std::env::var_os(name)
             .filter(|v| !v.is_empty())
@@ -744,6 +821,21 @@ pub(crate) fn data_dir() -> Option<std::path::PathBuf> {
     #[cfg(target_os = "macos")]
     {
         env_path("HOME").map(|p| p.join("Library/Application Support/Astral Explorers"))
+    }
+    #[cfg(target_os = "ios")]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        unsafe extern "C" {
+            fn kl_ios_data_path(out: *mut c_char, cap: usize) -> bool;
+        }
+        let mut bytes = [0u8; 4096];
+        // SAFETY: native Foundation writes at most cap bytes and returns
+        // success only for a NUL-terminated filesystem representation.
+        if !unsafe { kl_ios_data_path(bytes.as_mut_ptr().cast(), bytes.len()) } {
+            return None;
+        }
+        let path = std::ffi::CStr::from_bytes_until_nul(&bytes).ok()?;
+        Some(PathBuf::from(std::ffi::OsStr::from_bytes(path.to_bytes())))
     }
     #[cfg(target_os = "linux")]
     {

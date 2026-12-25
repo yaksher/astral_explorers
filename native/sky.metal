@@ -92,6 +92,10 @@ kernel void skyView(constant float* s [[buffer(0)]],texture2d<float> table [[tex
                     texture2d<float,access::write> skyCloud [[texture(5)]],
                     texturecube<float> cirrus [[texture(6)]],
                     uint2 gid [[thread_position_in_grid]]){
+#ifdef ASTRAL_IOS_SIMULATOR
+    // Simulator dispatches full groups even for odd drawable sizes.
+    if(gid.x>=sky.get_width() || gid.y>=sky.get_height())return;
+#endif
     float2 size=float2(sky.get_width(),sky.get_height());
     float2 p=(float2(gid)+.5f)*float2(s[0],s[1])/size;
     float3 eye=-airCenter(s),ray,sun;

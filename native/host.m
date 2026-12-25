@@ -1,6 +1,12 @@
-// AppKit and Metal lifetime boundary. GPU buffers are owned by the renderer
+// Apple UI and Metal lifetime boundary. GPU buffers are owned by the renderer
 // and recycled only after their command buffer's completion handler fires.
+#import <TargetConditionals.h>
+#if TARGET_OS_IOS
+#import <UIKit/UIKit.h>
+#import "ios_touch.h"
+#else
 #import <Cocoa/Cocoa.h>
+#endif
 #import <MetalKit/MetalKit.h>
 #import <CoreText/CoreText.h>
 #import <ImageIO/ImageIO.h>
@@ -14,6 +20,19 @@
 #include <net/if.h>
 #include <arpa/inet.h>
 #include "portrait.h"
+
+#if TARGET_OS_IOS
+// The application-support URL belongs to this app's writable sandbox.
+// It is returned as a NUL-terminated filesystem byte path.
+bool kl_ios_data_path(char *out,size_t cap){
+    @autoreleasepool {
+        NSURL *base=[[NSFileManager defaultManager] URLsForDirectory:NSApplicationSupportDirectory
+            inDomains:NSUserDomainMask].firstObject;
+        NSURL *dir=[base URLByAppendingPathComponent:@"Astral Explorers" isDirectory:YES];
+        return dir && [dir getFileSystemRepresentation:out maxLength:cap];
+    }
+}
+#endif
 
 // Best effort. A failed QoS request leaves the thread at its default.
 void kl_frame_worker(void){
@@ -58,6 +77,9 @@ typedef struct {
     char pilotPath[1024];
     uint8_t addressEdits[16];
     uint8_t textEdits[256];
+#if TARGET_OS_IOS
+    TouchBatch touch;
+#endif
 } Input;
 typedef struct {
     uint32_t first,count;
@@ -110,7 +132,12 @@ typedef struct {
     float lights[100];
 } Packet;
 _Static_assert(sizeof(Packet)==1040 && offsetof(Packet,lights)==640 && offsetof(Packet,thumbnails)==568 && offsetof(Packet,sceneryRevision)==608 && offsetof(Packet,portrait)==616,"HUD packet mismatch");
-_Static_assert(sizeof(Input)==1840 && offsetof(Input,textEdits)==1584 && offsetof(Input,addressEdits)==1568 && offsetof(Input,keys)==30 && offsetof(Input,focusLost)==542 && offsetof(Input,pilotPath)==544 && offsetof(Packet,albedo)==544 && offsetof(Packet,effects)==528 && offsetof(Packet,trees)==496 && offsetof(Packet,flex)==480 && offsetof(Packet,terrain)==464 && offsetof(Packet,model)==400, "Rust bridge layout mismatch");
+#if TARGET_OS_IOS
+_Static_assert(sizeof(Input)==2624 && offsetof(Input,touch)==1840,"iOS touch ABI");
+#else
+_Static_assert(sizeof(Input)==1840,"Desktop input ABI");
+#endif
+_Static_assert( offsetof(Input,textEdits)==1584 && offsetof(Input,addressEdits)==1568 && offsetof(Input,keys)==30 && offsetof(Input,focusLost)==542 && offsetof(Input,pilotPath)==544 && offsetof(Packet,albedo)==544 && offsetof(Packet,effects)==528 && offsetof(Packet,trees)==496 && offsetof(Packet,flex)==480 && offsetof(Packet,terrain)==464 && offsetof(Packet,model)==400, "Rust bridge layout mismatch");
 _Static_assert(offsetof(Packet,debris)==448 && sizeof(DebrisDraw)==64 && offsetof(DebrisDraw,pose)==8 && offsetof(DebrisDraw,flexStart)==56, "Debris layout mismatch");
 typedef bool (*Callback)(void*,Input const*,Packet*,const float*);
 
@@ -202,6 +229,9 @@ typedef struct {
 }
 @end
 
+#if TARGET_OS_IOS
+#import "ios_view.h"
+#else
 @interface GameView: MTKView {
     BOOL _scheduled;
     unsigned _inFlight;
@@ -388,6 +418,8 @@ static void textEdit(Input *input,NSEvent *e,unsigned k){
 -(void)scrollWheel:(NSEvent*)e{if(_controls)_controls->scroll+=e.scrollingDeltaY*(e.hasPreciseScrollingDeltas?0.12:1.);}
 @end
 
+#endif
+
 static id<MTLTexture> buildFont(id<MTLDevice> device,float *advances){
     const size_t w=1024,h=1728;
     CGColorSpaceRef space=CGColorSpaceCreateDeviceGray();
@@ -397,9 +429,15 @@ static id<MTLTexture> buildFont(id<MTLDevice> device,float *advances){
     CGContextSetGrayFillColor(ctx,1,1);
     CGContextSetShouldAntialias(ctx,true);
     CGContextSetShouldSmoothFonts(ctx,false);
+#if TARGET_OS_IOS
+    NSArray<UIFont*> *fonts=@[[UIFont systemFontOfSize:48 weight:UIFontWeightMedium],
+                     [UIFont systemFontOfSize:48 weight:UIFontWeightBold],
+                     [UIFont monospacedSystemFontOfSize:48 weight:UIFontWeightSemibold]];
+#else
     NSArray *fonts=@[[NSFont systemFontOfSize:48 weight:NSFontWeightMedium],
                      [NSFont systemFontOfSize:48 weight:NSFontWeightBold],
                      [NSFont monospacedSystemFontOfSize:48 weight:NSFontWeightSemibold]];
+#endif
     for(int f=0;f<3;f++){
         CTFontRef font=(__bridge CTFontRef)fonts[f];
         for(UniChar c=32;c<127;c++){
@@ -429,7 +467,11 @@ static id<MTLTexture> skyTexture(id<MTLDevice> device,MTLPixelFormat format,NSUI
 
 // Keep a valid 1x1 binding on craft with no local materials and in the reload probe.
 static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queue,
-                                   const uint8_t *pixels,size_t count,NSUInteger side){
+                                   const uint8_t *pixels,size_t count,NSUInteger side
+#if TARGET_OS_IOS
+                                   ,id<MTLCommandBuffer> *last
+#endif
+                                   ){
     if(!count)side=1;
     MTLTextureDescriptor *d=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm
                                                       width:side height:side mipmapped:count>0];
@@ -450,12 +492,19 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
     [blit generateMipmapsForTexture:texture];
     [blit endEncoding];
     [cmd commit];
+#if TARGET_OS_IOS
+    if(last)*last=cmd;
+#endif
     return texture;
 }
 
 #import "shader_set.h"
 
+#if TARGET_OS_IOS
+@interface Renderer : NSObject <MTKViewDelegate> {
+#else
 @interface Renderer : NSObject <MTKViewDelegate, NSWindowDelegate, NSApplicationDelegate> {
+#endif
 @public Input input;
     FrameProfile *_profile;
     float _adv[384];
@@ -465,6 +514,9 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
     id<MTLBuffer> _grid;
     id<MTLTexture> _skyView, _surfaceLight, _skyCloud, _shipShadow, _opaqueColor;
     id<MTLCommandBuffer> _skyWriter;
+#if TARGET_OS_IOS
+    id<MTLCommandBuffer> _mobileLastCommand;
+#endif
     float _skyScene[92];
     BOOL _hasSky, _forceSky;
     id<MTLDepthStencilState> _depth, _translucent, _background, _overlay;
@@ -497,6 +549,10 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
 @property(nonatomic,assign) BOOL failed;
 -(BOOL)setup:(id<MTLDevice>)device shader:(NSString*)code cb:(Callback)cb host:(void*)host samples:(NSUInteger)samples;
 -(BOOL)capture:(NSString*)path surface:(Surface)surface repetitions:(NSUInteger)repetitions;
+#if TARGET_OS_IOS
+-(void)pauseMobile:(GameView*)view;
+-(void)resumeMobile:(GameView*)view;
+#endif
 @end
 #ifdef ASTRAL_EXPLORERS_DEV_SHADERS
 #import "reload.h"
@@ -579,7 +635,7 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
     [enc setTexture:_shaders->_weather atIndex:4];
     [enc setTexture:_skyCloud atIndex:5];
     [enc setTexture:_shaders->_cirrus atIndex:6];
-    [enc dispatchThreads:MTLSizeMake(w,h,1) threadsPerThreadgroup:MTLSizeMake(8,8,1)];
+    dispatchGrid(enc,MTLSizeMake(w,h,1),MTLSizeMake(8,8,1));
     [enc endEncoding];
     _hasSky=!_forceSky;
     if(_hasSky)memcpy(_skyScene,p->scene,sizeof(p->scene));
@@ -673,6 +729,9 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
         if(!drawable)sample->begin=sample->callback;
     }
     if(!_callback(_context,&input,&p,_adv))return NO;
+#if TARGET_OS_IOS
+    [_continuousView consumeContacts];
+#endif
     if(sample){
         if(profile->threadCPU)sample->encodedCPU=clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID);
         sample->encoded=CACurrentMediaTime();
@@ -688,14 +747,26 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
     BOOL showModel=p.scene[34]>0 && p.activeCount>0;
     BOOL showMesh=showModel || p.portrait;
     if(showMesh && (!_albedo || p.albedoRevision!=_albedoRevision)){
+#if TARGET_OS_IOS
+        id<MTLCommandBuffer> last=nil;
+        _albedo=texturePages(_device,_queue,p.albedo,p.albedoCount,512,&last);
+        if(last)_mobileLastCommand=last;
+#else
         _albedo=texturePages(_device,_queue,p.albedo,p.albedoCount,512);
+#endif
         if(!_albedo)return NO;
         _albedoRevision=p.albedoRevision;
     }
     if(!p.thumbnailCount){
         _thumbnails=nil;
     }else if(!_thumbnails || p.thumbnailRevision!=_thumbnailRevision){
+#if TARGET_OS_IOS
+        id<MTLCommandBuffer> last=nil;
+        _thumbnails=texturePages(_device,_queue,p.thumbnailPixels,p.thumbnailPages,128,&last);
+        if(last)_mobileLastCommand=last;
+#else
         _thumbnails=texturePages(_device,_queue,p.thumbnailPixels,p.thumbnailPages,128);
+#endif
         if(!_thumbnails)return NO;
         _thumbnailRevision=p.thumbnailRevision;
     }
@@ -972,6 +1043,9 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
             sample->gpuEnd=done.error ? 0. : done.GPUEndTime;
             dispatch_group_leave(profile->pending);
         }];
+#if !TARGET_OS_IOS
+        // Presentation profiling is desktop-only. Simulator MTLDrawable
+        // does not expose addPresentedHandler: or presentedTime.
         if(drawable){
             dispatch_group_enter(profile->pending);
             [drawable addPresentedHandler:^(id<MTLDrawable> shown){
@@ -979,6 +1053,7 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
                 dispatch_group_leave(profile->pending);
             }];
         }
+#endif
     }
     if(drawable){
         [_continuousView trackSubmission:cmd];
@@ -1000,6 +1075,9 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
     }];
     if(sample)sample->commit=CACurrentMediaTime();
     [cmd commit];
+#if TARGET_OS_IOS
+    _mobileLastCommand=cmd;
+#endif
     if(sample){
         if(profile->threadCPU)sample->submittedCPU=clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID);
         sample->submitted=CACurrentMediaTime();
@@ -1027,6 +1105,9 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
         // Allow one frame for work and one extra refresh for composition.
         // Advance from the prior target to keep callback jitter out of the
         // schedule. Re-anchor after a stall or a change of display.
+#if TARGET_OS_IOS
+        _presentAt=0.;
+#else
         NSInteger rate=view.preferredFramesPerSecond;
         if(!_continuousView && rate>0 && view.window.screen.maximumFramesPerSecond==2*rate){
             double period=1./rate;
@@ -1034,6 +1115,7 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
             _presentAt+=period;
             if(fabs(_presentAt-target)>.5*period)_presentAt=target;
         }else _presentAt=0.;
+#endif
         MTLRenderPassDescriptor *pass=view.currentRenderPassDescriptor;
         id<CAMetalDrawable> drawable=view.currentDrawable;
         CFTimeInterval now=CACurrentMediaTime();
@@ -1041,18 +1123,57 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
         _last=now;
         if(pass && drawable && view.bounds.size.width>0 && view.bounds.size.height>0){
             input.w=view.bounds.size.width; input.h=view.bounds.size.height;
+#if !TARGET_OS_IOS
             // A press belongs to its event location, even if the cursor
             // moves before the next frame. Keep polling for hover and drag.
             if(!input.pressed && !input.rightPressed && !input.hits[Middle]){
                 NSPoint mouse=[view convertPoint:view.window.mouseLocationOutsideOfEventStream fromView:nil];
                 input.x=mouse.x;input.y=input.h-mouse.y;
             }
-            if(![self render:pass drawable:drawable queued:NULL]){_failed=YES;[NSApp stop:nil];}
+#endif
+            if(![self render:pass drawable:drawable queued:NULL]){
+                _failed=YES;
+#if TARGET_OS_IOS
+                view.paused=YES;
+                NSLog(@"Metal frame failed; rendering paused");
+#else
+                [NSApp stop:nil];
+#endif
+            }
         }
     }
     _drawing=NO;
+#if !TARGET_OS_IOS
     if(_failed || (_profile && _profile->next==_profile->count))_continuousView.continuous=NO;
+#endif
 }
+#if TARGET_OS_IOS
+-(void)pauseMobile:(GameView*)view {
+    view.paused=YES;
+    // The single queue's last committed buffer must be scheduled before
+    // yielding to the background. Never submit new GPU work while inactive.
+    [_mobileLastCommand waitUntilScheduled];
+    _mobileLastCommand=nil;
+    [view resetContacts];
+    memset(input.keys,0,sizeof(input.keys));memset(input.hits,0,sizeof(input.hits));
+    memset(input.textEdits,0,sizeof(input.textEdits));memset(input.addressEdits,0,sizeof(input.addressEdits));
+    input.scroll=0.;_last=0.;
+    // Cancel captured UI input even if the view will never get another drawable.
+    if(!_drawing && !_failed){
+        _drawing=YES;
+        Input release={.focusLost=true,.touch={.cancelled=1}};
+        Packet unused={0};
+        if(!_callback(_context,&release,&unused,_adv))_failed=YES;
+        _drawing=NO;
+    }
+}
+-(void)resumeMobile:(GameView*)view {
+    _continuousView=view;
+    _last=0.;
+    input.x=input.y=-1;
+    if(!_failed)view.paused=NO;
+}
+#else
 -(void)windowDidChangeOcclusionState:(NSNotification*)n {[_continuousView requestFrame];}
 -(void)windowDidResize:(NSNotification*)n {[_continuousView requestFrame];}
 -(void)windowDidResignKey:(NSNotification*)n {
@@ -1070,6 +1191,7 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
 }
 -(void)windowWillClose:(NSNotification*)n{[NSApp stop:nil];}
 -(NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication*)sender{[sender stop:nil];return NSTerminateCancel;}
+#endif
 // Offscreen replay only. Check each resolved image against the first
 // before PNG encoding. Reuse the pass and cycle the normal upload slots.
 -(BOOL)verify:(MTLRenderPassDescriptor*)pass output:(id<MTLTexture>)out
@@ -1157,6 +1279,9 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
 }
 @end
 
+#if TARGET_OS_IOS
+#import "ios_app.h"
+#else
 bool kl_run(void *ctx,Callback callback,const char *title,Surface *surface,uint32_t mode,const char *shader){
     @autoreleasepool {
         if(![NSThread isMainThread])return false;
@@ -1301,3 +1426,5 @@ bool kl_run(void *ctx,Callback callback,const char *title,Surface *surface,uint3
         return !renderer.failed && (!profile || [profile report]);
     }
 }
+
+#endif // TARGET_OS_IOS

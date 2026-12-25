@@ -8,18 +8,25 @@ fn main() {
     if env::var_os("CARGO_FEATURE_DESKTOP").is_none() {
         return;
     }
+    let ios = env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("ios");
+    if ios && env::var_os("CARGO_FEATURE_VULKAN").is_some() {
+        panic!("iOS/iPadOS requires the native Metal host");
+    }
     match env::var("CARGO_CFG_TARGET_OS").as_deref() {
-        Ok("macos") if env::var_os("CARGO_FEATURE_VULKAN").is_none() => {
+        Ok("macos" | "ios") if env::var_os("CARGO_FEATURE_VULKAN").is_none() => {
             println!("cargo:rustc-cfg=metal_host");
         }
         Ok("linux" | "windows" | "macos") => {
             build_vulkan(&out);
             return;
         }
-        _ => panic!("Desktop host supported on macOS, Linux and Windows"),
+        _ => panic!("Native host supported on macOS, iOS/iPadOS, Linux and Windows"),
     }
     for file in [
         "host.m",
+        "ios_touch.h",
+        "ios_view.h",
+        "ios_app.h",
         "audio.m",
         "shader_set.h",
         "bindings.h",
@@ -27,10 +34,42 @@ fn main() {
     ] {
         println!("cargo:rerun-if-changed=native/{file}");
     }
+    let ios_sdk = if ios {
+        let target = env::var("TARGET").unwrap();
+        let (sdk, arch, suffix) = match target.as_str() {
+            "aarch64-apple-ios" => ("iphoneos", "arm64", ""),
+            "aarch64-apple-ios-sim" => ("iphonesimulator", "arm64", "-simulator"),
+            "x86_64-apple-ios" => ("iphonesimulator", "x86_64", "-simulator"),
+            _ => panic!("Unsupported iOS target {target}"),
+        };
+        println!("cargo:rerun-if-env-changed=IPHONEOS_DEPLOYMENT_TARGET");
+        println!("cargo:rerun-if-env-changed=SDKROOT");
+        let version = env::var("IPHONEOS_DEPLOYMENT_TARGET").unwrap_or_else(|_| "17.0".into());
+        let output = Command::new("xcrun")
+            .args(["--sdk", sdk, "--show-sdk-path"])
+            .output()
+            .expect("Full Xcode iOS SDK required");
+        assert!(output.status.success(), "Cannot locate {sdk} SDK");
+        let path = String::from_utf8(output.stdout).expect("SDK path is not UTF-8");
+        Some((
+            sdk,
+            format!("{arch}-apple-ios{version}{suffix}"),
+            path.trim().to_owned(),
+        ))
+    } else {
+        None
+    };
     for source in ["host", "audio"] {
         let obj = out.join(format!("{source}.o"));
-        let mut clang = Command::new("clang");
-        if env::var_os("CARGO_FEATURE_DEV_SHADERS").is_some()
+        let mut clang = if let Some((sdk, triple, path)) = &ios_sdk {
+            let mut cmd = Command::new("xcrun");
+            cmd.args(["--sdk", sdk, "clang", "-target", triple, "-isysroot", path]);
+            cmd
+        } else {
+            Command::new("clang")
+        };
+        if !ios
+            && env::var_os("CARGO_FEATURE_DEV_SHADERS").is_some()
             && env::var("PROFILE").as_deref() == Ok("debug")
         {
             clang.arg("-DASTRAL_EXPLORERS_DEV_SHADERS");
@@ -53,7 +92,7 @@ fn main() {
     }
     for name in [
         "AudioToolbox",
-        "Cocoa",
+        if ios { "UIKit" } else { "Cocoa" },
         "QuartzCore",
         "Metal",
         "MetalKit",

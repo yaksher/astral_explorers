@@ -92,6 +92,10 @@ fn capacity(h: f32, drawer: f32) -> usize {
 }
 
 impl Center {
+    pub(super) fn station_map_area(w: f32, h: f32) -> Rect {
+        rect(SIDEBAR, TOP, w - SIDEBAR, h - TOP)
+    }
+
     fn list_area(&self, height: f32) -> (Rect, usize) {
         let drawer = if self.cleanup {
             CLEANUP
@@ -143,7 +147,7 @@ impl Center {
         }
         let time = flight.map_or(0., |f| f.time);
         g.scene(2, rect(0., 0., g.w, g.h), time as f32);
-        let area = rect(SIDEBAR, TOP, g.w - SIDEBAR, g.h - TOP);
+        let area = Self::station_map_area(g.w, g.h);
         let map = self.map.get_or_insert_with(Default::default);
         if let Some(id) = map.draw(g, area, flight, &visible, self.selected)
             && let Some(i) = visible.iter().position(|r| r.id == id)

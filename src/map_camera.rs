@@ -205,6 +205,23 @@ impl MapCamera {
     pub(super) fn magnify(&mut self, factor: f64) {
         self.zoom = (self.zoom * factor).clamp(0., MAX_ZOOM);
     }
+    /// Observation-only touch movement, using the same angular sensitivity
+    /// and camera limits as the ordinary chart drag. No map data is edited.
+    pub(super) fn touch_camera(&mut self, delta: crate::touch_gesture::Delta) {
+        if delta == crate::touch_gesture::Delta::default() {
+            return;
+        }
+        self.drag = None;
+        self.angle = (self.angle + f64::from(delta.orbit_x) * MOUSE_RADIANS).rem_euclid(TAU);
+        self.tilt = (self.tilt + f64::from(delta.orbit_y) * MOUSE_RADIANS)
+            .clamp(FRAC_PI_2 - PITCH_LIMIT, FRAC_PI_2 + PITCH_LIMIT);
+        self.magnify((-0.006 * f64::from(delta.zoom_y)).clamp(-10., 10.).exp());
+    }
+    #[cfg(test)]
+    pub(super) fn touch_camera_values(&self) -> (f64, f64, f64) {
+        (self.angle, self.tilt, self.zoom)
+    }
+
     pub(super) fn start_right_drag(&mut self, start: Point) {
         self.drag = Some((start, true));
     }

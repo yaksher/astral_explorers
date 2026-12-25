@@ -2,6 +2,29 @@
 #import "bindings.h"
 #endif
 
+static void dispatchGrid(id<MTLComputeCommandEncoder> enc,MTLSize grid,MTLSize group){
+#if TARGET_OS_SIMULATOR
+    // All startup bakes exactly fill their groups. The variable-size sky
+    // kernel skips the excess lanes on Simulator's uniform dispatch path.
+    MTLSize groups=MTLSizeMake((grid.width+group.width-1)/group.width,
+        (grid.height+group.height-1)/group.height,(grid.depth+group.depth-1)/group.depth);
+    [enc dispatchThreadgroups:groups threadsPerThreadgroup:group];
+#else
+    [enc dispatchThreads:grid threadsPerThreadgroup:group];
+#endif
+}
+
+static id<MTLTexture> bakeFaces(id<MTLTexture> cube){
+#if TARGET_OS_SIMULATOR
+    // Simulator Metal cannot write directly to a cube. Write through
+    // the six faces of level zero, then generate mips on the cube.
+    return [cube newTextureViewWithPixelFormat:cube.pixelFormat textureType:MTLTextureType2DArray
+                                       levels:NSMakeRange(0,1) slices:NSMakeRange(0,6)];
+#else
+    return cube;
+#endif
+}
+
 // One generation of the Metal pipelines and all the textures produced
 // from their code. The upload ring, model, font and draw targets have
 // independent lifetimes and stay with the renderer.
@@ -60,7 +83,12 @@
 #ifdef ASTRAL_EXPLORERS_DEV_SHADERS
     _layout=[NSMutableDictionary dictionary];
 #endif
-    id<MTLLibrary> library=[device newLibraryWithSource:code options:nil error:&err];
+    MTLCompileOptions *options=nil;
+#if TARGET_OS_SIMULATOR
+    options=[MTLCompileOptions new];
+    options.preprocessorMacros=@{@"ASTRAL_IOS_SIMULATOR":@1};
+#endif
+    id<MTLLibrary> library=[device newLibraryWithSource:code options:options error:&err];
     if(!library){NSLog(@"Metal shader error: %@",err);return NO;}
     id<MTLComputePipelineState> bake=[self kernel:@"bakeAir" device:device library:library];
     id<MTLComputePipelineState> clouds=[self kernel:@"bakeClouds" device:device library:library];
@@ -95,7 +123,8 @@
     sheet.storageMode=MTLStorageModePrivate;
     sheet.usage=MTLTextureUsageShaderRead|MTLTextureUsageShaderWrite;
     _trees=[device newTextureWithDescriptor:sheet];
-    if(!trees||!_trees||!ground||!_ground)return NO;
+    id<MTLTexture> weatherFaces=bakeFaces(_weather),cirrusFaces=bakeFaces(_cirrus);
+    if(!trees||!_trees||!ground||!_ground||!weatherFaces||!cirrusFaces)return NO;
     // At startup the draw queue also runs the bake. Replacements use a
     // private queue that finishes the bake before returning the set.
     id<MTLCommandBuffer> init=[queue commandBuffer];
@@ -103,22 +132,22 @@
     if(!enc)return NO;
     [enc setComputePipelineState:trees];
     [enc setTexture:_trees atIndex:0];
-    [enc dispatchThreads:MTLSizeMake(_trees.width,_trees.height,1) threadsPerThreadgroup:MTLSizeMake(8,8,1)];
+    dispatchGrid(enc,MTLSizeMake(_trees.width,_trees.height,1),MTLSizeMake(8,8,1));
     [enc setComputePipelineState:bake];
     [enc setTexture:_air atIndex:0];
-    [enc dispatchThreads:MTLSizeMake(_air.width,_air.height,1) threadsPerThreadgroup:MTLSizeMake(8,8,1)];
+    dispatchGrid(enc,MTLSizeMake(_air.width,_air.height,1),MTLSizeMake(8,8,1));
     [enc setComputePipelineState:clouds];
     [enc setTexture:_noise atIndex:0];
-    [enc dispatchThreads:MTLSizeMake(_noise.width,_noise.height,_noise.depth) threadsPerThreadgroup:MTLSizeMake(4,4,4)];
+    dispatchGrid(enc,MTLSizeMake(_noise.width,_noise.height,_noise.depth),MTLSizeMake(4,4,4));
     [enc setComputePipelineState:ground];
     [enc setTexture:_ground atIndex:0];
-    [enc dispatchThreads:MTLSizeMake(_ground.width,_ground.height,_ground.depth) threadsPerThreadgroup:MTLSizeMake(4,4,4)];
+    dispatchGrid(enc,MTLSizeMake(_ground.width,_ground.height,_ground.depth),MTLSizeMake(4,4,4));
     [enc setComputePipelineState:weather];
-    [enc setTexture:_weather atIndex:0];
-    [enc dispatchThreads:MTLSizeMake(_weather.width,_weather.height,6) threadsPerThreadgroup:MTLSizeMake(8,8,1)];
+    [enc setTexture:weatherFaces atIndex:0];
+    dispatchGrid(enc,MTLSizeMake(_weather.width,_weather.height,6),MTLSizeMake(8,8,1));
     [enc setComputePipelineState:cirrus];
-    [enc setTexture:_cirrus atIndex:0];
-    [enc dispatchThreads:MTLSizeMake(_cirrus.width,_cirrus.height,6) threadsPerThreadgroup:MTLSizeMake(8,8,1)];
+    [enc setTexture:cirrusFaces atIndex:0];
+    dispatchGrid(enc,MTLSizeMake(_cirrus.width,_cirrus.height,6),MTLSizeMake(8,8,1));
     [enc endEncoding];
     id<MTLBlitCommandEncoder> mips=[init blitCommandEncoder];
     if(!mips)return NO;
@@ -129,6 +158,12 @@
     [mips generateMipmapsForTexture:_cirrus];
     [mips endEncoding];
     [init commit];
+#if TARGET_OS_IOS
+    // Mobile scene setup can be interrupted after launch. Complete the
+    // initial resource bake before returning; no unscheduled startup work.
+    [init waitUntilCompleted];
+    if(init.status!=MTLCommandBufferStatusCompleted)return NO;
+#endif
     NSArray *prefix=@[@"bg",@"shape",@"font",@"vehicle",@"nav",@"terrain",@"tree",@"billboard",@"course",@"effect",@"thumbnail",@"shadow"];
     for(NSUInteger j=0;j<prefix.count;j++){
         MTLRenderPipelineDescriptor *pd=[MTLRenderPipelineDescriptor new];

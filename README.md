@@ -773,3 +773,89 @@ The guided mission is now the baseline regression. Current priorities are indepe
 ## Evidence and next work
 
 The [original six-worker plan](research/tasks.md) and its two assignment documents are historical. The [language synthesis](research/L-INDEX.md) and [physics synthesis](research/P-INDEX.md) link to the 12 reports and their independent checks. Use the [work plan](WORK_PLAN.md) for current sequencing and exit criteria. Treat proposed budgets and test outcomes separately from measured performance.
+
+## iOS / iPadOS development build (experimental)
+
+The native mobile host reuses the existing Metal renderer and Rust UI through
+one UIKit window scene. It requires **iOS/iPadOS 17+**, a compatible
+Apple4-or-newer Metal GPU, full Xcode, Python
+3.11+, the pinned Rust compiler, and a complete checkout of `content/art`.
+This is a development port, **not yet a device-qualified release or App Store
+package**. Desktop builds continue to use the existing AppKit or SDL/Vulkan
+host. The mobile host does not expose desktop capture/profiling CLI modes.
+
+On an Apple Silicon Mac with the iOS simulator SDK installed:
+
+```sh
+rustup target add aarch64-apple-ios-sim
+make ios-app
+xcrun simctl list devices booted
+xcrun simctl install booted 'target/ios/aarch64-apple-ios-sim/Astral Explorers.app'
+xcrun simctl launch booted local.astralexplorers
+```
+
+Boot a simulator in Xcode first. The simulator uses single-sample Metal
+rendering, full threadgroups and array views of the weather cube maps.
+Physical devices use the Apple4+ rendering path. On Intel use
+`IOS_TARGET=x86_64-apple-ios make ios-app` and its corresponding output path.
+Choose a new `IOS_APP` path for subsequent builds (or remove only the old
+generated app bundle). Bundling refuses existing output and incomplete mapped
+art rather than installing an old or partially populated bundle. There is no
+automatic Apple account, profile, or signing setup. The script builds for the
+selected SDK/architecture and ad-hoc signs simulator output.
+
+For a development iPhone/iPad, install Rust's device target
+(`rustup target add aarch64-apple-ios`) and provide your own existing development
+signing identity, matching provisioning profile and entitlement plist. Use
+your registered bundle identifier and a fresh output path:
+
+```sh
+python3 tools/ios_app.py --target aarch64-apple-ios \
+  --output 'target/ios/device/Astral Explorers.app' \
+  --identifier com.example.astralexplorers \
+  --identity 'Apple Development: …' \
+  --profile /path/to/embedded.mobileprovision \
+  --entitlements /path/to/matching-entitlements.plist
+```
+
+Install the resulting signed application on a paired development-enabled
+device with Xcode's Devices and Simulators or its `devicectl` tooling. Actual
+developer team membership, code signing, installation and device execution
+must be verified locally. This script does not create or alter credentials.
+
+The app uses a safe-area-constrained drawable. The **Keyboard** button opens
+or dismisses a native on-screen keyboard for the existing text fields.
+A docked keyboard reduces the drawable height; touch coordinates remain
+logical points relative to the drawable, independent of Retina pixel scale.
+On resize, background or cancellation, captured contacts are reset. The
+mobile renderer stops drawing while inactive and schedules its last committed
+GPU work before returning control to the system. The app uses the sandboxed
+Application Support/Astral Explorers directory for its writable data and
+bundles stock content read-only. It does not request background execution.
+iPad multitasking size changes and all supported orientations use the same
+safe-area rule.
+
+In the idle **VAB**, **Plane Hangar**, **Space Center** overview, and
+**Tracking Station** observation map, drag with one finger to orbit the
+camera. Move two fingers together vertically to zoom (up to zoom in, down
+to zoom out); a stationary scene tap remains a click on release. A touch
+that began on a UI control never counts toward camera zoom, even if it
+crosses into the scene. Existing dialogs and pointer-owned edits retain
+their input. These visual gestures have neutral desktop callback coverage;
+native device tests remain pending. The [generic joystick preview](design/touch-joystick.md)
+is a separate visual-only sample, not a flight control; live flight/cabin
+camera and vehicle-control routing are not part of this slice.
+
+Full small-screen layout, external keyboard/pointer support,
+device GPU execution, performance, audio interruptions, LAN permissions and
+background game/session behavior remain to be tested.
+
+References: [Apple MTKView](https://developer.apple.com/documentation/metalkit/mtkview),
+[UIKit scenes](https://developer.apple.com/documentation/uikit/transitioning-to-the-uikit-scene-based-life-cycle),
+[safe areas](https://developer.apple.com/documentation/uikit/uiview/safearealayoutguide),
+[keyboard layout guide](https://developer.apple.com/documentation/uikit/adjusting-your-layout-with-keyboard-layout-guide),
+[Metal background preparation](https://developer.apple.com/documentation/metal/preparing-your-metal-app-to-run-in-the-background),
+[Metal feature tables](https://developer.apple.com/metal/Metal-Feature-Set-Tables.pdf),
+[Metal Simulator limitations](https://developer.apple.com/documentation/metal/developing-metal-apps-that-run-in-simulator),
+[Application Support](https://developer.apple.com/documentation/foundation/url/applicationsupportdirectory),
+and [running on simulated or physical devices](https://developer.apple.com/documentation/xcode/running-your-app-on-simulated-or-physical-devices).
