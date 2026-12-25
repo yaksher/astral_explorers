@@ -7,8 +7,8 @@ use std::{collections::HashMap, fmt, sync::Arc};
 const CELL: f64 = 64.;
 const SHORE: f64 = 8.;
 const MAX_CUTS: usize = 16384;
-const HEADER: &[u8; 4] = b"TER\x04";
-const RECORD: usize = 1 + 5 * size_of::<f64>();
+const HEADER: &[u8; 4] = b"TER\x05";
+const RECORD: usize = 2 + 5 * size_of::<f64>();
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EditError {
@@ -38,6 +38,7 @@ struct Cut {
     center: Vec3,
     radius: f64,
     depth: f64,
+    impact: bool,
 }
 
 impl Cut {
@@ -58,16 +59,32 @@ impl Cut {
         Ok(())
     }
 
-    fn delta(self, p: Vec3, spacing: f64) -> f64 {
-        let d = p - self.center;
-        let q = d.dot(d) / self.radius.powi(2);
-        if q >= 1. {
-            return 0.;
+    fn extent(self) -> f64 {
+        if self.impact {
+            1.5 * self.radius
+        } else {
+            self.radius
         }
-        // Flat inner half for stable footings. Fade undersampled relief
-        // only in the display mesh. Authoritative spacing is always zero.
-        let fade = smooth(0.5 * self.radius, 2. * self.radius, spacing);
-        self.depth * (1. - smooth(0.25, 1., q)) * (1. - fade)
+    }
+
+    // Signed excavation depth and radial material coordinate. Collision,
+    // bathymetry, the mesh and the deposit all use the same footprint.
+    fn sample(self, p: Vec3, spacing: f64) -> (f64, f64) {
+        let d = p - self.center;
+        let d2 = d.dot(d);
+        if d2 >= self.extent().powi(2) || spacing >= 2. * self.radius {
+            return (0., 0.);
+        }
+        let q = d2 / self.radius.powi(2);
+        let weight = 1. - smooth(0.5 * self.radius, 2. * self.radius, spacing);
+        if !self.impact {
+            // Ground Test keeps a flat inner half for stable footings.
+            return (self.depth * (1. - smooth(0.25, 1., q)) * weight, 0.);
+        }
+        let x = q.sqrt();
+        let bowl = (1. - q).max(0.).powi(2);
+        let rim = 0.28 * smooth(0.68, 1., x) * (1. - smooth(1., 1.5, x));
+        (self.depth * (bowl - rim) * weight, (1. - x / 1.5) * weight)
     }
 }
 
@@ -95,17 +112,19 @@ struct Journal {
 impl Journal {
     fn push(&mut self, cut: Cut) {
         debug_assert!(self.cuts.len() < MAX_CUTS && MAX_CUTS <= u16::MAX as usize);
-        let r = Vec3::new(cut.radius, cut.radius, cut.radius);
+        let extent = cut.extent();
+        let r = Vec3::new(extent, extent, extent);
         let [body, x, y, z] = cell(cut.body, cut.center - r);
         let [_, u, v, w] = cell(cut.body, cut.center + r);
-        // Radius <= cell width, hence at most 27 references per cut.
+        // Even including the ejecta skirt, at most four cells per axis.
         // The list is always in application order, independent of hashing.
         for i in x..=u {
             for j in y..=v {
                 for k in z..=w {
                     let cell = self.cells.entry([body, i, j, k]).or_default();
                     cell.ids.push(self.cuts.len() as u16);
-                    // |smooth'| <= 1.5 / 0.75, |q'| <= 2 / radius.
+                    // Manual: |smooth'| <= 1.5 / 0.75, |q'| <= 2 / radius.
+                    // Impact: |bowl'| < 1.55 and |rim'| <= 0.28 * 1.5 / 0.32.
                     cell.slope += 4. * cut.depth / cut.radius;
                     let bound = &mut self.slope[body as usize];
                     *bound = bound.max(cell.slope);
@@ -114,15 +133,15 @@ impl Journal {
         }
         if cut.body == Body::Earth {
             let site = (cut.center - Vec3::Y * cut.body.radius()).len();
-            if site < APRON + cut.radius + SHORE {
+            if site < APRON + extent + SHORE {
                 self.apron.push(self.cuts.len() as u16);
-                self.deck_removed |= site < cut.radius + 5.;
+                self.deck_removed |= site < extent + 5.;
                 use crate::facilities::{RUNWAY_HALF_LENGTH, RUNWAY_HALF_WIDTH, RUNWAY_Z};
                 let dx = (cut.center.x.abs() - f64::from(RUNWAY_HALF_LENGTH)).max(0.);
                 let dz = ((cut.center.z - f64::from(RUNWAY_Z)).abs()
                     - f64::from(RUNWAY_HALF_WIDTH))
                 .max(0.);
-                self.runway_removed |= dx.hypot(dz) <= cut.radius;
+                self.runway_removed |= dx.hypot(dz) <= extent;
             }
         }
         self.cuts.push(cut);
@@ -160,7 +179,7 @@ impl Changes<'_> {
             let d = p - cut.center;
             cut.body == body
                 && spacing < 2. * cut.radius
-                && d.dot(d) <= (cut.radius + extent).powi(2)
+                && d.dot(d) <= (cut.extent() + extent).powi(2)
         })
     }
 }
@@ -234,12 +253,27 @@ impl Terrain {
         radius: f64,
         depth: f64,
     ) -> Result<(), EditError> {
-        let cut = Cut {
+        self.push(Cut {
             body,
             center: fixed.normalized() * body.radius(),
             radius,
             depth,
-        };
+            impact: false,
+        })
+    }
+
+    /// The radius is measured at the lip. Ejecta extend another half radius.
+    pub(crate) fn crater(&mut self, body: Body, fixed: Vec3, radius: f64) -> Result<(), EditError> {
+        self.push(Cut {
+            body,
+            center: fixed.normalized() * body.radius(),
+            radius,
+            depth: radius * 0.22,
+            impact: true,
+        })
+    }
+
+    fn push(&mut self, cut: Cut) -> Result<(), EditError> {
         cut.validate()?;
         if self.revision() == MAX_CUTS {
             return Err(EditError::Capacity);
@@ -295,25 +329,29 @@ impl Terrain {
         let Some(bucket) = journal.cells.get(&cell(body, p)) else {
             return base;
         };
-        let depth: f64 = bucket
-            .ids
-            .iter()
-            .map(|&i| journal.cuts[i as usize].delta(p, spacing))
-            .sum();
-        if depth == 0. {
+        let mut depth = 0.;
+        let mut scar = 0_f64;
+        for &i in &bucket.ids {
+            let (cut, deposit) = journal.cuts[i as usize].sample(p, spacing);
+            depth += cut;
+            scar = scar.max(deposit);
+        }
+        if depth == 0. && scar == 0. {
             return base;
         }
-        let floor = (base.floor(body) - depth).max(-MAX_HEIGHT);
+        let floor = (base.floor(body) - depth).clamp(-MAX_HEIGHT, MAX_HEIGHT);
         if body.has_ocean() {
             let vale_land = body == Body::Earth && floor >= 0.;
             Surface {
                 height: floor.max(0.),
                 material: if vale_land { floor + 32. } else { floor },
+                scar,
                 ..base
             }
         } else {
             Surface {
                 height: floor,
+                scar,
                 ..base
             }
         }
@@ -362,11 +400,13 @@ impl Terrain {
             let mut distance = SHORE;
             for &i in &journal.apron {
                 let cut = journal.cuts[i as usize];
-                if spacing < 2. * cut.radius {
+                if !cut.impact && spacing < 2. * cut.radius {
                     distance = distance.min((p - cut.center).len() - cut.radius);
                 }
             }
-            s.material = (32. / SHORE * distance).max(s.material.min(-1.));
+            if distance < SHORE {
+                s.material = (32. / SHORE * distance).max(s.material.min(-1.));
+            }
         }
         s
     }
@@ -390,6 +430,7 @@ impl Terrain {
             ] {
                 data.extend_from_slice(&value.to_le_bytes());
             }
+            data.push(u8::from(cut.impact));
         }
         data
     }
@@ -419,6 +460,11 @@ impl Terrain {
                 center: Vec3::new(x, y, z),
                 radius,
                 depth,
+                impact: match record[RECORD - 1] {
+                    0 => false,
+                    1 => true,
+                    _ => return Err(EditError::Format),
+                },
             };
             cut.validate()?;
             journal.push(cut);
@@ -555,7 +601,7 @@ mod tests {
         branch.excavate(body, Vec3::Z, 8., 0.5).unwrap();
         assert_eq!(branch.revision(), terrain.revision());
         let bytes = terrain.encode();
-        assert_eq!(bytes.len(), 90);
+        assert_eq!(bytes.len(), 8 + 2 * RECORD);
         let loaded = Terrain::decode(&bytes).unwrap();
         assert_eq!(bytes, loaded.encode());
         let changed = loaded.changes_since(&branch);
@@ -608,5 +654,63 @@ mod tests {
         assert!(terrain.excavate(body, Vec3::ZERO, 4., 0.1).is_err());
         assert!(terrain.excavate(body, seam, 4., f64::NAN).is_err());
         assert_eq!(terrain.revision(), 2);
+    }
+
+    #[test]
+    fn impact_rim_crosses_index_cells_and_round_trips() {
+        let body = Body::Moon;
+        let clean = Terrain::default();
+        let mut terrain = clean.clone();
+        terrain.crater(body, Vec3::X, 40.).unwrap();
+        let at = |run: f64| (Vec3::X * body.radius() + Vec3::Z * run).normalized();
+        let rim = at(-44.);
+        assert_ne!(
+            cell(body, rim * body.radius()),
+            cell(body, Vec3::X * body.radius())
+        );
+        let base = clean.sample(body, rim, 0.);
+        let sample = terrain.sample(body, rim, 0.);
+        assert!(sample.height > base.height);
+        assert!(sample.scar > 0. && sample.scar < 1.);
+        assert_eq!(terrain.sample(body, Vec3::X, 0.).scar, 1.);
+        assert_eq!(terrain.sample(body, at(-61.), 0.).scar, 0.);
+        let coarse = terrain.mesh_sample(body, rim, 80.);
+        let base_coarse = clean.mesh_sample(body, rim, 80.);
+        assert_eq!(coarse.height, base_coarse.height);
+        assert_eq!(coarse.scar, 0.);
+        let changes = terrain.changes_since(&clean);
+        assert!(changes.affects(body, rim, 0.));
+        assert!(!changes.affects_grid(body, rim, 0., 80.));
+        assert!(clean.changes_since(&terrain).affects(body, rim, 0.));
+        let mut bytes = terrain.encode();
+        let loaded = Terrain::decode(&bytes).unwrap();
+        assert_eq!(loaded.encode(), bytes);
+        assert_eq!(loaded.sample(body, rim, 0.).height, sample.height);
+        assert_eq!(loaded.sample(body, rim, 0.).scar, sample.scar);
+        *bytes.last_mut().unwrap() = 2;
+        assert!(matches!(Terrain::decode(&bytes), Err(EditError::Format)));
+    }
+
+    #[test]
+    fn impact_floods_flat_ground_and_manual_cuts_have_no_scar() {
+        let body = Body::Earth;
+        let mut impact = Terrain::default();
+        impact.crater(body, Vec3::Y, 40.).unwrap();
+        let flat = Surface {
+            height: 0.,
+            material: 32.,
+            biome: 0.4,
+            scar: 0.,
+        };
+        let center = impact.edited(body, Vec3::Y, 0., flat);
+        assert_eq!(center.height, 0.);
+        assert!(center.material < 0.);
+        assert_eq!(center.scar, 1.);
+        let rim = (Vec3::Y * body.radius() + Vec3::X * 40.).normalized();
+        assert!(impact.edited(body, rim, 0., flat).height > 0.);
+        let mut manual = Terrain::default();
+        manual.excavate(body, Vec3::Y, 40., 8.).unwrap();
+        assert_eq!(manual.edited(body, Vec3::Y, 0., flat).scar, 0.);
+        assert_eq!(manual.edited(body, rim, 0., flat).height, 0.);
     }
 }

@@ -44,7 +44,7 @@ inline float2 grainLayer(texture3d<float> noise,float3 uv,float lod){
     if(lod>=3.4f)return 0.f;
     return (noise.sample(ss,uv,level(lod)).rg-.5f)*(1.f-smoothstep(1.6f,3.4f,lod));
 }
-inline float3 detail(float3 soil,float3 p,float3 block,float aa,bool lunar,texture3d<float> noise){
+inline float3 detail(float3 soil,float3 p,float3 block,float aa,bool lunar,float scar,texture3d<float> noise){
     float lod=log2(max(.0001f,aa)*float(noise.get_width()));
     // Vary the color and shape of fields across blocks. These two scales
     // span 32 and 9 blocks, so their phases meet again only after 147 km.
@@ -80,6 +80,18 @@ inline float3 detail(float3 soil,float3 p,float3 block,float aa,bool lunar,textu
         float dry=smoothstep(.014f,.29f,mottle+.26f*clump.r+grain);
         color=soil+float3(.16f,.29f,.12f)*mottle+float3(.21f,.09f,.026f)*dry;
         color+=float3(.92f,1.f,.67f)*speck;
+    }
+    if(scar>0.f){
+        // Fray the edge of the ejecta blanket in body-fixed coordinates.
+        // Coarse rubble catches the sun around the lip, with dark bedrock
+        // and scorched fines farther down the wall.
+        float band=scar+dot(patch,float2(.08f,.11f))+.06f*scrub.x+.035f*clump.y;
+        float lip=1.f-smoothstep(.015f,.145f,abs(band-1.f/3.f));
+        float bowl=smoothstep(.34f,.81f,band);
+        float3 rock=lunar?soil:float3(.415f,.317f,.227f);
+        float3 debris=rock*(.95f+.29f*lip-.53f*bowl)+.095f*lip;
+        debris+=(.50f*patch.y+.31f*scrub.x+1.88f*speck)*float3(1.f,.94f,.85f);
+        color=mix(color,max(debris,.025f),smoothstep(.02f,.245f,band)*smoothstep(0.f,.09f,scar));
     }
     return mix(soil,max(color,0.f),1.f-smoothstep(21.f,86.f,aa));
 }
@@ -298,7 +310,7 @@ struct GroundVertex {
 struct GroundRaster {
     float4 position [[position]];
     float3 view, normal;
-    float3 land;
+    float4 land;
     float2 uv;
     int key [[flat]];
 };
@@ -314,7 +326,8 @@ vertex GroundRaster terrainVertex(uint vid [[vertex_id]],uint tile [[instance_id
     float4 clip=float4(center*v.z+v.xy*(2*lens.z)/size,.1f,v.z);
     // Earth uses nonnegative biome values and has terrain key zero.
     int key=max(0,-int(src.biome));
-    return {clip,v,src.normal,float3(src.material,float(src.biome)/32767.f,float(src.cover)/65535.f),clip.xy*float2(.5f,-.5f)+.5f*v.z,key};
+    float4 land=float4(src.material,float(src.biome)/32767.f,float(src.cover>>8)/255.f,float(src.cover&255)/255.f);
+    return {clip,v,src.normal,land,clip.xy*float2(.5f,-.5f)+.5f*v.z,key};
 }
 
 fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [[buffer(0)]],
@@ -338,6 +351,7 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
     float lit=dot(normal,sun);
     float value=in.land.x;
     float biome=in.land.y;
+    float scar=in.land.w;
     float ice=body==WorldTitan?in.land.z:smoothstep(.865f,.957f,biome);
     float3 soil;
     if(body==WorldMoon){
@@ -377,6 +391,12 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
         soil=mix(sea,land,saturate(.5f+value/coast));
         soil=mix(soil,float3(.82f,.905f,.97f),max(ice,smoothstep(1330.f,1650.f,value)));
     }
+    // The chart and distant patches use the same bare substrate even
+    // where the high-frequency rock texture is no longer resolved.
+    if(scar>0.f && (!ocean || value>0.f)){
+        float3 subsoil=home?float3(.415f,.317f,.227f):soil;
+        soil=mix(soil,subsoil*(1.12f-.65f*scar),smoothstep(.02f,.24f,scar));
+    }
     float2 spin=home?float2(s[52],s[53]):float2(s[54],s[55]);
     float3 offset=bodyAxes(flightBasis(s)*delta,spin);
     float3 fixed=readAxis(s,84)+offset;
@@ -403,14 +423,14 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
         // position. Fine grain still uses the precise CPU-reduced origin.
         float3 eye=readAxis(s,20)+float3(0,s[8]+s[9],0);
         float3 block=round((bodyAxes(flightBasis(s)*eye,spin)-readAxis(s,84))/512.f);
-        soil=detail(soil,fixed,block,aa,!home,ground);
+        soil=detail(soil,fixed,block,aa,!home,scar,ground);
         if(site){
             // A missing launch deck leaves the other facilities in place.
             float3 siteEye=readAxis(s,84)+block*512.f-float3(0,s[9],0);
             float3 pad=siteEye+offset;
             if(abs(pad.y)<100.f){
                 float3 fixedSun=bodyAxes(flightBasis(s)*sun,spin);
-                soil=launchSite(soil,pad.xz,width,aa,fixedSun,length(siteEye)<12000.f);
+                soil=mix(launchSite(soil,pad.xz,width,aa,fixedSun,length(siteEye)<12000.f),soil,smoothstep(0.f,.18f,scar));
             }
         }
     }

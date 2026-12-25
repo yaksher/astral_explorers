@@ -16,6 +16,8 @@ pub struct Surface {
     pub material: f64,
     /// Earth's continuous [biome] coordinate or a second palette coordinate.
     pub biome: f64,
+    /// Fresh ejecta from the outer edge (0) to the center of an impact (1).
+    pub scar: f64,
 }
 
 pub fn height(body: Body, up: Vec3, time: f64) -> f64 {
@@ -510,6 +512,7 @@ fn lune<const LOCAL: bool>(p: Vec3, up: Vec3, spacing: f64) -> Surface {
         height: height.clamp(-MAX_HEIGHT, MAX_HEIGHT),
         material,
         biome: 0.,
+        scar: 0.,
     }
 }
 

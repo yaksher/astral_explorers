@@ -1,4 +1,4 @@
-# KFR v18
+# KFR v19
 
 A [recording](../../src/render.rs) describes one complete draw at the point
 where the client hands its geometry to the renderer. It has no pointers,
@@ -15,7 +15,7 @@ cargo run --frozen --release --no-default-features --example frame_info -- targe
 
 All scalars are little endian. Every floating-point value is IEEE binary32
 and must be finite. There is no padding. The first four bytes are ASCII
-`KFR` and a binary version byte (18). The last four bytes hold IEEE CRC-32
+`KFR` and a binary version byte (19). The last four bytes hold IEEE CRC-32
 of all preceding bytes. The fixed header begins at offset 4.
 
 | File offset | Field | Representation |
@@ -39,7 +39,7 @@ Colors are packed u32, red in bits 24–31 and alpha in bits 0–7.
 | Indices | 4 | u32 vertex index |
 | Subdraws | 64 | u32 first index and count, origin (3), axis columns (9), u32 first pose and count |
 | Member poses | 32 | block header, then one quaternion xyzw, translation (3) and effects tag per member |
-| Terrain | 32 | view position (3), normal (3), material, signed i16 biome and u16 cover |
+| Terrain | 32 | view position (3), normal (3), material, signed i16 biome and packed u16 cover/scar |
 | Trees | 32 | view position (3), up (3), height, u32 style |
 | Tree sprites | 32 | same layout as trees |
 | Effects | 56 | camera-relative center (3), age in seconds, normal (3), scale, direction (3), air, u32 kind and seed |
@@ -75,10 +75,12 @@ That scales the header’s ankle displacement for level feet. Normalize the
 cross product of these directions before rotating the strut.
 
 Terrain vertices keep their 32-byte stride. Nonnegative biome values
-encode Vale's climate on a 0–32767 scale, with tree cover in the final
-field. Other surfaces use the negative of a packed terrain key
-and a second palette weight in the cover field. The key has the body ID in
-bits 7–14 and the [terrain style](../../src/system.rs) in bits 0–6. Vale's key is 0. Both cover and palette weights span 0–65535.
+encode Vale's climate on a 0–32767 scale. The final u16 packs tree cover
+(or the second palette weight on other surfaces) in the high byte and impact
+scar intensity in the low byte. Both are UNORM8, with scar intensity 0 for
+undisturbed ground and 1 at the center. Other surfaces use the negative of
+a packed terrain key. The key has the body ID in
+bits 7–14 and the [terrain style](../../src/system.rs) in bits 0–6. Vale's key is 0.
 
 Flight and map scenes store the selected atmospheric center relative to
 the camera in slots 35–37 and its radius in 38. Flight uses the local

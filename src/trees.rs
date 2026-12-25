@@ -116,7 +116,7 @@ impl Grove {
             }
             // Only surviving candidates pay for the full terrain query.
             let site = terrain.sample(Body::Earth, up, 0.);
-            if site.material <= 0. || draw >= chance * treeline(site.height) {
+            if site.scar > 0. || site.material <= 0. || draw >= chance * treeline(site.height) {
                 continue;
             }
             let [yaw, tint, form, size] = hash(bits ^ 0xa162_5f69).to_le_bytes();

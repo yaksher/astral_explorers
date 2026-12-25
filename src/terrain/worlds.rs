@@ -237,12 +237,14 @@ pub(super) fn sample(body: Body, up: Vec3, spacing: f64) -> Surface {
             height: floor.max(0.),
             material: floor,
             biome,
+            scar: 0.,
         }
     } else {
         Surface {
             height,
             material: color.clamp(0., 1.),
             biome,
+            scar: 0.,
         }
     }
 }

@@ -78,6 +78,7 @@ pub(super) fn sample(p: Vec3, spacing: f64) -> Surface {
         height,
         material: if floor < 0. { floor } else { height + 32. },
         biome: climate(p),
+        scar: 0.,
     }
 }
 
@@ -184,6 +185,7 @@ impl MeshNoise {
             height,
             material: if floor < 0. { floor } else { height + 32. },
             biome: super::climate_bands(p, local, rain),
+            scar: 0.,
         }
     }
 }

@@ -121,6 +121,7 @@ struct Point {
     material: f64,
     biome: f64,
     cover: f64,
+    scar: f64,
 }
 
 impl Point {
@@ -133,6 +134,7 @@ impl Point {
             normal: self.normal + (parent.normal - self.normal) * t,
             material: self.material + (parent.material - self.material) * t,
             cover: self.cover + (parent.cover - self.cover) * t,
+            scar: self.scar + (parent.scar - self.scar) * t,
             biome: self.biome + (parent.biome - self.biome) * t,
         }
     }
@@ -254,7 +256,8 @@ impl Patch {
                 pos,
                 normal: if n.dot(pos) < 0. { n * -1. } else { n },
                 material: s.material,
-                cover: if body.style() == TerrainStyle::Earth && s.material > 0. {
+                scar: s.scar,
+                cover: if body.style() == TerrainStyle::Earth && s.material > 0. && s.scar == 0. {
                     trees::cover(pos, s.biome, width / N as f64, |unit| {
                         samples.sampler.grove(unit)
                     })
@@ -1015,11 +1018,15 @@ impl Observer<'_> {
             } else {
                 -terrain_key(self.body)
             },
-            cover: (if self.body.style() == TerrainStyle::Earth {
-                p.cover
-            } else {
-                p.biome
-            } * 65535.) as u16,
+            cover: u16::from_be_bytes([
+                ((if self.body.style() == TerrainStyle::Earth {
+                    p.cover
+                } else {
+                    p.biome
+                }) * 255.)
+                    .round() as u8,
+                (p.scar * 255.).round() as u8,
+            ]),
         };
         let direction = |i: usize| {
             tile.cube((i % ROW) as f64 / N as f64, (i / ROW) as f64 / N as f64)

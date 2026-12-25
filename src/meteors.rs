@@ -154,7 +154,7 @@ impl Flight {
             // Game-scale cuts fit within a terrain edit. Most of the
             // energy disappears into the substrate and pulverised rock.
             let radius = (0.008 * joules.cbrt()).clamp(2., 64.);
-            edited |= terrain.excavate(body, fixed, radius, radius * 0.22).is_ok();
+            edited |= terrain.crater(body, fixed, radius).is_ok();
             let kg = (0.003 * joules / blast::BURST_J_PER_KG).min(12_000_000.);
             let index = 1 + self.companions.len() + i;
             self.feedback.share(
