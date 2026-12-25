@@ -1190,6 +1190,113 @@ heat_limit = 1450
 crush_depth = 0.589
 flex = 0.42
 
+# Turbines use installed static takeoff thrust and equivalent fuel Isp.
+[[parts]]
+name = "Ghost"
+code = 440
+profile = { shape = "engine" }
+height = 3.314
+width = 1.346
+dry = 996
+airbreathing = true
+turbine = "turbojet"
+air_draw_kg_s = 38
+thrust = 22200
+isp = 3622.0319884976016
+label = "Ghost"
+title = "de Havilland Ghost"
+kind = "Turbojet / needs intake"
+impact = 229080
+heat_limit = 1150
+
+[[parts]]
+name = "JT8D"
+code = 441
+profile = { shape = "engine" }
+height = 3.045
+width = 1.25
+dry = 1510.5
+airbreathing = true
+turbine = "low_bypass"
+air_draw_kg_s = 148.3
+thrust = 71200
+isp = 6313.373422959
+label = "JT8D-17"
+title = "Pratt & Whitney JT8D-17"
+kind = "Low bypass / needs intake"
+impact = 347415
+heat_limit = 1150
+
+[[parts]]
+name = "HF120"
+code = 442
+profile = { shape = "engine" }
+height = 1.95
+width = 0.91
+dry = 247
+airbreathing = true
+turbine = "light_fan"
+thrust = 8845
+isp = 10021.544337544196
+label = "HF120"
+title = "GE Honda HF120"
+kind = "Light fan / integral intake"
+impact = 56810
+heat_limit = 1250
+
+[[parts]]
+name = "PW1524G"
+code = 443
+profile = { shape = "engine" }
+height = 4.15
+width = 2.48
+dry = 2520
+airbreathing = true
+turbine = "geared_fan"
+thrust = 105284
+isp = 13626.069522422667
+label = "PW1524G"
+title = "Pratt & Whitney PW1524G"
+kind = "Geared fan / integral intake"
+impact = 579600
+heat_limit = 1250
+
+[[parts]]
+name = "RootInlet"
+code = 444
+profile = { shape = "module", radial = true }
+category = "aerodynamics"
+height = 1.04
+width = 0.57
+mount_depth = 0.57
+dry = 16
+intake_kg_s = 38
+label = "Comet"
+title = "Comet root intake"
+kind = "Intake / 38 kg/s"
+impact = 6080
+heat_limit = 980
+face_cd = 0.26
+side_cd = 0.43
+
+[[parts]]
+name = "SDuct"
+code = 445
+profile = { shape = "module", radial = true }
+category = "aerodynamics"
+height = 2.45
+width = 1.12
+mount_depth = 1.12
+dry = 115
+intake_kg_s = 148.3
+label = "S-duct"
+title = "727 dorsal intake"
+kind = "Intake / 148.3 kg/s"
+impact = 43700
+heat_limit = 980
+face_cd = 0.26
+side_cd = 0.43
+
 # Test-only fixtures exercise additional shapes and non-ASCII save codes.
 
 # Integrated short-fin strip, servo and crush fixture.

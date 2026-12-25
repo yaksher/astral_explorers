@@ -21,11 +21,23 @@ fn input(game: &mut Game, frame: &mut Frame, hit: Option<u8>, held: Option<u8>) 
 
 #[test]
 fn survey_plane_player_departure() {
+    departure(None);
+}
+
+#[test]
+fn ducted_turbine_player_departure() {
+    departure(Some(include_str!("../../examples/ducted-jet.craft")));
+}
+
+fn departure(design: Option<&str>) {
     let mut game = Game::default();
     let mut frame = Frame::default();
     game.home();
     input(&mut game, &mut frame, Some(b'H'), None);
     assert!(matches!(game.screen, Screen::Bay) && game.editor.is_hangar());
+    if let Some(design) = design {
+        game.editor.replace(Craft::decode(design).unwrap());
+    }
     let plane = game.editor.craft.clone();
     let saved = plane.encode();
     assert_eq!(Craft::decode(&saved).unwrap(), plane);

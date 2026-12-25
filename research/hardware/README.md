@@ -73,6 +73,8 @@ Provisional presets to cross-check here include `SICCollar`, `SIICollar`, `Lunar
 
 ### R6
 
+Provisional presets to cross-check here include `Ghost`, `JT8D`, `HF120`, `PW1524G`, `RootInlet`, `SDuct`.
+
 **Which propulsion and inlet combinations give aircraft different operating envelopes?** Include turbojets, low- and high-bypass turbofans, an afterburning example, a turboprop or turboshaft and a ramjet. Compare fixed pitot, side, ramp and centerbody or cone intakes. Search leads include early centrifugal jets, J79, J58, Olympus, JT8D, CFM56, GE90, modern geared fans, PT6, Soviet and European civil engines and high-speed research aircraft.
 
 - Provide [air-breathing tables](records.md#air-breathing-engines), compatible intakes, capture area, air demand, recovery or speed limitations, operating modes and installed dimensions. Include a static start, cruise and an out-of-envelope example. Preserve unknowns.

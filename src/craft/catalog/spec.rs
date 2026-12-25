@@ -79,6 +79,8 @@ fn save_code<'de, D: Deserializer<'de>>(input: D) -> Result<u16, D::Error> {
 
 #[path = "burn.rs"]
 mod burn;
+#[path = "intake.rs"]
+mod intake;
 #[path = "isp.rs"]
 mod isp;
 #[path = "nozzles.rs"]
@@ -135,6 +137,13 @@ pub struct Spec {
     /// A turbojet uses the LF pool and ambient air instead of onboard oxidizer.
     #[serde(default)]
     pub airbreathing: bool,
+    pub turbine: Option<intake::Turbine>,
+    /// Nominal inlet capacity or external demand in kg/s at sea level.
+    /// Airbreathing engines with zero demand have integral inlets.
+    #[serde(default)]
+    pub intake_kg_s: f64,
+    #[serde(default)]
+    pub air_draw_kg_s: f64,
     /// A dedicated fuselage tank devotes its whole capacity to liquid fuel.
     #[serde(default)]
     pub liquid_only: bool,
@@ -282,7 +291,7 @@ impl Spec {
     }
 
     pub fn intake_fraction(&self, atm: f64) -> f64 {
-        // Fictional intake: full sea-level flow, fading to zero in vacuum.
+        // Scale the static mass flux with pressure, before Mach correction.
         if self.airbreathing {
             atm.clamp(0., 1.)
         } else {
@@ -414,6 +423,15 @@ impl Spec {
         require(
             !self.runway_wheel || radial && self.wing_area == 0.,
             "wheel needs a separate radial fitting",
+        )?;
+        require(
+            self.intake_kg_s.is_finite()
+                && self.intake_kg_s >= 0.
+                && self.air_draw_kg_s.is_finite()
+                && self.air_draw_kg_s >= 0.
+                && (self.intake_kg_s == 0. || radial && self.wing_area == 0. && !self.runway_wheel)
+                && (self.airbreathing || self.turbine.is_none() && self.air_draw_kg_s == 0.),
+            "inlets need a radial module and external air demand needs a turbine",
         )?;
         let local = !self.model.is_empty();
         require(
@@ -613,7 +631,7 @@ impl Spec {
             Engine { cluster: true } if self.nozzles.is_none() && w < 2.5 => {
                 Err("cluster width must be at least 2.5 m")
             }
-            Engine { .. } if self.nozzles.is_none() && w < 1.25 => {
+            Engine { .. } if self.nozzles.is_none() && !self.airbreathing && w < 1.25 => {
                 Err("engine width must be at least 1.25 m")
             }
             Engine { .. } if self.fins && (h < 1.50 || w != 2.5) => {

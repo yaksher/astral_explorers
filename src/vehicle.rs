@@ -1265,6 +1265,142 @@ impl Builder<'_> {
         }
     }
 
+    /// Radial scoops turn in toward their mounting wall. The inner lip,
+    /// guide vanes and dark throat are visible from the nose of the craft.
+    fn intake(&mut self, r: f32, h: f32, dorsal: bool) {
+        let first = self.out.vertices.len();
+        let accent = if dorsal { 0x23516fff } else { IRON };
+        self.lathe(&[
+            (0.29 * h, 0., BLACK),
+            (0.29 * h, 0.77 * r, INK),
+            (0.05 * h, 0.79 * r, STEEL),
+            (0.007 * h, 0.84 * r, PANEL),
+            (0., 0.93 * r, STEEL),
+            (0.025 * h, r, IRON),
+            (0.074 * h, r, accent),
+            (0.11 * h, r, HULL),
+            (0.48 * h, 0.85 * r, PANEL),
+            (0.78 * h, 0.65 * r, accent),
+            (0.86 * h, 0.56 * r, STEEL),
+            (h, 0.37 * r, IRON),
+            (h, 0., 0),
+        ]);
+        for i in 0..8 {
+            let a = TAU * i as f32 / 8.;
+            self.face(
+                [
+                    at(a, 0.25 * h, 0.12 * r),
+                    at(a, 0.19 * h, 0.778 * r),
+                    at(a + 0.18, 0.23 * h, 0.78 * r),
+                    at(a + 0.12, 0.28 * h, 0.12 * r),
+                ],
+                STEEL,
+            );
+        }
+        self.lathe(&[
+            (0.135 * h, 0., STEEL),
+            (0.23 * h, 0.145 * r, IRON),
+            (0.29 * h, 0.14 * r, BLACK),
+        ]);
+        for v in &mut self.out.vertices[first..] {
+            let u = ((-v.pos[1] / h - 0.11) / 0.89).clamp(0., 1.);
+            let sink = if dorsal { 0.62 * r } else { 0.56 * r };
+            v.pos[2] -= sink * u * u * (3. - 2. * u);
+            let [x, y, z] = v.normal;
+            v.normal = unit([x, y - z * sink * 6. * u * (1. - u) / (0.89 * h), z]);
+        }
+        self.block(
+            0.,
+            0.55 * h,
+            -0.79 * r,
+            [0.63 * r, 0.82 * h, 0.42 * r],
+            IRON,
+        );
+    }
+
+    fn turbine(&mut self, r: f32, h: f32, part: Part) {
+        if part == Part::Ghost {
+            // Bare centrifugal compressor, combustion cans and long tailpipe.
+            self.lathe(&[
+                (0., 0., STEEL),
+                (0., r * 0.62, IRON),
+                (0.12 * h, r, STEEL),
+                (0.22 * h, r, INK),
+                (0.25 * h, 0.72 * r, IRON),
+                (0.56 * h, r * 0.66, STEEL),
+                (0.62 * h, r * 0.69, IRON),
+                (0.66 * h, r * 0.55, STEEL),
+                (0.93 * h, r * 0.48, INK),
+                (h, r * 0.45, IRON),
+                (h, r * 0.40, BLACK),
+                (0.81 * h, r * 0.39, BLACK),
+                (0.81 * h, 0., 0),
+            ]);
+            for i in 0..10 {
+                let a = i as f32 * TAU / 10.;
+                self.tube(
+                    at(a, 0.22 * h, 0.82 * r),
+                    at(a, 0.55 * h, 0.58 * r),
+                    0.137 * r,
+                    IRON,
+                );
+                self.tube(
+                    at(a, 0.24 * h, 0.95 * r),
+                    at(a, 0.5 * h, 0.78 * r),
+                    0.025 * r,
+                    COPPER,
+                );
+            }
+            return;
+        }
+        let bypass = part.spec().air_draw_kg_s == 0.;
+        let paint = match part {
+            Part::HF120 => 0x7f2330ff,
+            Part::PW1524G => 0x1c4968ff,
+            _ => STEEL,
+        };
+        // A flush fan face when used on a pylon, slotted shoulder when
+        // mounted behind an axial fuselage. The core projects past the bypass.
+        self.lathe(&[
+            (0.14 * h, 0., INK),
+            (0.14 * h, 0.84 * r, IRON),
+            (0.02 * h, 0.854 * r, PANEL),
+            (0., 0.925 * r, STEEL),
+            (0.035 * h, r, paint),
+            (0.21 * h, r, HULL),
+            (0.47 * h, r * 0.985, HULL),
+            (0.63 * h, 0.94 * r, IRON),
+            (0.71 * h, r * 0.90, STEEL),
+            (0.79 * h, r * 0.82, BLACK),
+            (0.73 * h, r * 0.60, IRON),
+            (0.88 * h, r * 0.56, STEEL),
+            (h, r * 0.49, INK),
+            (h, r * 0.42, BLACK),
+            (0.86 * h, r * 0.415, BLACK),
+            (0.86 * h, 0., 0),
+        ]);
+        self.lathe(&[
+            (0.02 * h, 0., STEEL),
+            (0.09 * h, 0.2 * r, IRON),
+            (0.14 * h, 0.24 * r, 0),
+        ]);
+        for i in 0..20 {
+            let a = i as f32 * TAU / 20.;
+            self.face(
+                [
+                    at(a, 0.12 * h, 0.22 * r),
+                    at(a + 0.13, 0.09 * h, 0.84 * r),
+                    at(a + 0.36, 0.135 * h, 0.84 * r),
+                    at(a + 0.17, 0.138 * h, 0.22 * r),
+                ],
+                STEEL,
+            );
+            if bypass {
+                self.paint(a, r * 1.001, 0.07 * h, 0.185 * h, 0.12, INK);
+            }
+        }
+    }
+
     fn engine(&mut self, r: f32, h: f32) {
         let k = h / 0.51;
         self.lathe(&[
@@ -1943,29 +2079,7 @@ fn generate(
                     b.origin = add(b.origin, [0., -rim, 0.]);
                     b.plume(r * 0.42, 2.6 * r);
                 } else {
-                    // Bypass jacket, side intake slots and recessed tailpipe.
-                    // The forward face stays flush with the fuel fuselage.
-                    b.lathe(&[
-                        (0., 0., STEEL),
-                        (0., r, HULL),
-                        (0.25 * h, r, IRON),
-                        (0.34 * h, r * 0.98, HULL),
-                        (0.7 * h, r * 0.85, STEEL),
-                        (rim, r * 0.59, INK),
-                        (rim, r * 0.47, IRON),
-                        (0.86 * rim, r * 0.43, BLACK),
-                        (0.86 * rim, 0., 0),
-                    ]);
-                    for i in 0..16 {
-                        b.paint(
-                            i as f32 * TAU / 16.,
-                            r * 1.001,
-                            0.09 * h,
-                            0.22 * h,
-                            0.15,
-                            INK,
-                        );
-                    }
+                    b.turbine(r, rim, part);
                 }
             }
             Profile::Engine { .. } if instance.exposed => {
@@ -2050,6 +2164,7 @@ fn generate(
                 }
             }
             Profile::Rail => b.radial_decoupler(spec.width, h),
+            Profile::Module { .. } if spec.intake_kg_s > 0. => b.intake(r, h, part == Part::SDuct),
             Profile::Module { .. } if instance.part.docking_port() => b.docking_ring(r, h),
             Profile::Module { .. } if instance.wing.is_some() => {
                 b.lifting_panel(instance.wing.unwrap())

@@ -100,6 +100,16 @@ pub(super) fn pressure_atm(body: Body, position: Vec3) -> f64 {
     body.pressure_at_altitude(position.len() - body.radius())
 }
 
+/// Only Earth's atmosphere supplies an oxidant. Use the velocity relative
+/// to its rotating air column, including for newly separated nacelles.
+pub(super) fn oxygen_mach(body: Body, r: Vec3, v: Vec3) -> Option<f64> {
+    if body != Body::Earth {
+        return None;
+    }
+    let layer = Layer::at(body, r.len() - body.radius())?;
+    Some((v - body.surface_velocity(r)).len() * layer.inverse_sound())
+}
+
 impl Flight {
     /// Static pressure at the craft, independent of airspeed. Use the
     /// reference layer on the launch deck regardless of vehicle height.
@@ -113,9 +123,16 @@ impl Flight {
 
     pub(super) fn refresh_pressure(&mut self) {
         let atm = self.pressure_atm();
-        if atm == self.layout.routing.pressure_atm {
+        let mach = if self.layout.routing.turbines {
+            let s = self.arc().local;
+            oxygen_mach(self.body, s.r, s.v)
+        } else {
+            self.layout.routing.oxygen_mach
+        };
+        if atm == self.layout.routing.pressure_atm && mach == self.layout.routing.oxygen_mach {
             return;
         }
+        self.layout.routing.oxygen_mach = mach;
         self.layout.routing.pressure_atm = atm;
         for (row, stage) in self.stages.iter_mut().enumerate() {
             self.layout.routing.update(row, stage);
@@ -197,6 +214,24 @@ impl Flight {
 mod tests {
     use super::*;
     use crate::craft::Craft;
+
+    #[test]
+    fn turbine_oxygen_is_local_to_earth_and_uses_rotating_air() {
+        let r = Vec3::X * Body::Earth.radius();
+        let air = Body::Earth.surface_velocity(r);
+        assert_eq!(oxygen_mach(Body::Earth, r, air), Some(0.));
+        let sound = Layer::at(Body::Earth, 0.).unwrap().sound;
+        assert!((oxygen_mach(Body::Earth, r, air + Vec3::X * sound).unwrap() - 1.).abs() < 1e-10);
+        for body in [
+            Body::Mars,
+            Body::Venus,
+            Body::Jupiter,
+            Body::Titan,
+            Body::Moon,
+        ] {
+            assert_eq!(oxygen_mach(body, Vec3::X * body.radius(), Vec3::ZERO), None);
+        }
+    }
 
     #[test]
     fn aerodynamic_loads_reconstruct_flight_forces_and_moments_across_staging() {

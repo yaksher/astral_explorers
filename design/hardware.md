@@ -40,3 +40,18 @@ Use [launch ratings](../research/hardware/catalogue/launch.toml) and [spacecraft
 Stock nozzle dimensions set the visible exit plane, gimbal bearings, contact rims and exhaust origins. The geometry check rejects overlapping exits or exits outside the skirt at neutral steering. The custom editor keeps the same sockets and bounds the editable radius using the nearest neighbour and the edge of the mount. Real hardware dimensions are rounded where known. Spacing, frame thickness, pipework, some exit diameters, off-design thrust, impact resistance and heating limits are estimates. The recessed LMDE remains the direct-descent stack's short installation. Use LM DPS for the full-size nozzle.
 
 Rutherford and Merlin offer a single first-stage engine, nine-engine base and long vacuum version. RL10 offers single and twin mounts. RS-25, F-1, LM APS and AJ10-137 are independent engines. The shared fuel model allows the same liquids to feed each type, including the options flagged for later comparison in the design shortlist. Stock engines retain the common mixture. Custom engines use the selected fuel’s ratio. The game does not track chemical compatibility.
+
+## Jet engines and ducts
+
+The [JT8D demonstration](../examples/ducted-jet.craft) uses a liquid-only fuselage, a dorsal S-duct and one tail engine. Open the craft in the plane hangar. Throttle up with Z, then use S and W for small corrections towards 3–4° nose up above 62 m/s. The hangar estimates takeoff conditions at rest. In flight, right-click an engine to see how much of its inlet demand can be met at full load.
+
+| Engine | Intake | Static thrust | Fuel at full power |
+|---|---|---:|---:|
+| Ghost turbojet | Comet root intake | 22.2 kN | 0.625 kg/s |
+| JT8D-17 low bypass | 727 S-duct | 71.2 kN | 1.15 kg/s |
+| HF120 light fan | Integral | 8.845 kN | 0.090 kg/s |
+| PW1524G geared fan | Integral | 105.284 kN | 0.7879 kg/s |
+
+[Palermo's Ghost section](https://museomotori.unipa.it/scheda.php?id=82&lang=en) informs the early turbojet's dimensions, mass and approximate thrust. [NASA's JT8D-17 table](https://ntrs.nasa.gov/api/citations/19780003124/downloads/19780003124.pdf#page=18) supplies bare dimensions, thrust and airflow. The installed JT8D uses a 1.25 m outer cowling. Static fuel rates for both engines and the Ghost's 38 kg/s demand are estimates. The [jet survey](../research/hardware/catalogue/jets.toml) gives the other two pods' installed thrust and fuel flows.
+
+The ducts are game approximations of wing-root and dorsal intakes. Their capacities add across open feed paths on the same stage. A damaged inlet loses capacity with its health. Requested flows share the remaining air proportionally. An idle engine takes none. Each [performance curve](../src/craft/catalog/intake.rs) interpolates separate thrust and fuel factors against Mach in rotating air. Static pressure scales both, and only Earth supplies oxygen. Cruise points and the high-speed cutoffs are estimates. This model omits spool lag, angle-dependent inlet losses, afterburning and altitude relight limits.

@@ -68,7 +68,7 @@ impl Readings {
                 ("DISABLED", MUTED)
             } else if on_pad || !supply.enabled {
                 ("STAGED", SILVER)
-            } else if s.airbreathing && s.intake_fraction(f.pressure_atm()) == 0. {
+            } else if s.airbreathing && supply.intake == 0. {
                 ("NO INTAKE AIR", AMBER)
             } else if !supply.supplied {
                 ("NO FUEL", AMBER)
@@ -108,6 +108,14 @@ impl Readings {
                 );
             }
             self.line("Engine", role, SILVER);
+            if s.airbreathing {
+                self.meter(
+                    "Air at full load",
+                    format_args!("{:.0}%", 100. * supply.intake),
+                    supply.intake,
+                    if supply.intake < 0.999 { AMBER } else { MINT },
+                );
+            }
             self.meter(
                 "Thrust",
                 format_args!("{:.2} kN", thrust * 0.001),
@@ -128,6 +136,13 @@ impl Readings {
             } else {
                 self.line("Fuel flow", format_args!("{flow:.2} kg/s"), WHITE);
             }
+        }
+        if s.intake_kg_s > 0. {
+            self.line(
+                "Rated intake",
+                format_args!("{:.1} kg/s", s.intake_kg_s),
+                SILVER,
+            );
         }
         if s.fuel > 0. {
             let capacity = Config {
