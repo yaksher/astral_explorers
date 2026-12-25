@@ -252,6 +252,60 @@ mod tests {
     }
 
     #[test]
+    fn t06_charge_default_and_first_ignition_row() {
+        for part in [Part::from_code(b'X'.into()).unwrap(), Part::Nova] {
+            for first_row in [false, true] {
+                let mut c = Craft::decode("KSP7 0 AaBa").unwrap();
+                let mut dry = c.config(1).unwrap();
+                dry.fuel = 0;
+                dry.oxidizer = 0;
+                c.set_config(1, dry).unwrap();
+                let mount = c.attach(part, 1, 90, 0, 1).unwrap();
+                assert_eq!(c.stage_rows()[0], [mount]);
+                assert!(!c.stage_rows()[1].contains(&mount));
+                if first_row {
+                    c = c.assign_stage(mount, 1).unwrap();
+                    assert!(c.stage_rows()[1].contains(&mount));
+                }
+                {
+                    use crate::pilot::Command;
+                    use crate::recording::{Recording, Session, Start};
+                    let mut live = Session::recorded(c.clone(), Start::Orbit(Body::Earth)).unwrap();
+                    for _ in 0..20 {
+                        live.tick();
+                    }
+                    if !first_row {
+                        live.command(Command::Stage);
+                    }
+                    for _ in 0..62 {
+                        live.tick();
+                    }
+                    let bytes = live.recording().unwrap().encode().unwrap();
+                    let replay = Recording::decode(&bytes).unwrap().resume().unwrap();
+                    assert_eq!(live.run().sim.events(), replay.run().sim.events());
+                    assert_eq!(bursts(&replay.run().sim).count(), 1);
+                }
+                let mut f = Flight::try_new(&c).unwrap();
+                f.orbit_test();
+                assert_eq!(f.charge_remaining(), first_row.then_some(1.));
+                f.step_to(0.33);
+                if !first_row {
+                    assert_eq!(f.charge_remaining(), None);
+                    assert!(f.stage());
+                    assert_eq!(f.charge_remaining(), Some(1.));
+                }
+                let deadline = if first_row { 1. } else { 1.33 };
+                f.step_to(deadline - 0.001);
+                assert_eq!(bursts(&f).count(), 0);
+                f.step_to(deadline + 0.001);
+                let event = bursts(&f).next().unwrap();
+                assert!((event.time - deadline).abs() < 1e-9);
+                assert_eq!(bursts(&f).count(), 1);
+            }
+        }
+    }
+
+    #[test]
     fn nova_charge_extends_the_visible_release_without_spending_twice() {
         for part in [Part::from_code(b'X'.into()).unwrap(), Part::Nova] {
             let mut c = Craft::decode("KSP7 0 AaBa").unwrap();

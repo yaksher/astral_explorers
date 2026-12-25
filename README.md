@@ -169,7 +169,7 @@ The beam reaches 500 m. The first exposed part absorbs the heat, including a par
 
 ## Stage a burst charge
 
-Mount a **Pyre** from **Utility** on the side of a tank. Try a capsule, an empty tank and one Pyre. Leave the charge in the first row and start in orbit with **I**. The orbit start activates that row and **BURST IN** appears under the warp controls. The countdown runs for one second of flight time at 1×. Watch the damage readout after the burst.
+Mount a **Pyre** from **Utility** on the side of a tank. Try a capsule, an empty tank and one Pyre. Start in orbit with **I**, then press **Space** to activate the charge in its default later row. From the pad, press **Space** once to launch and again to arm it. **BURST IN** appears under the warp controls and counts down for one second of flight time at 1×. Watch the damage readout after the burst. To arm it on orbit entry or pad ignition, move the charge to the first firing row in the staging rack before starting.
 
 To release a timed payload, put the charge on the discarded side and assign it to the separator’s stage. The countdown follows the departing piece. Destroying a charged casing triggers it immediately, even before staging. Each unit fires once. Its spent casing stays in the simulation.
 
@@ -177,7 +177,7 @@ To release a timed payload, put the charge on the discarded side and assign it t
 
 In a disposable design, attach one **Jolt** from **Utility** to an empty tank under a capsule. Press **I** to start in orbit and aim the mount's nose into clear space. Press **B** or click **FIRE B**. Each mount carries six calibration pucks. Watch **ROUNDS** drop by one and the craft drift and turn from recoil. **HOLD** lasts 0.4 seconds between shots. **EMPTY** appears after the sixth. Each puck enters the fleet and uses the normal contact rules.
 
-For a separate run, replace Jolt with **Nova** from **Utility**. Nova starts its one-second countdown when its row activates. **I** activates the first row and **Space** advances later rows. Watch **BURST IN**, then the flash and the **VEHICLE DAMAGE** panel. Nova affects a wider area than Pyre and can destroy the test craft. Use **Menu → Revert to VAB** after either run.
+For a separate run, replace Jolt with **Nova** from **Utility**. Nova starts its one-second countdown when its row activates. With the default staging, press **I**, then **Space** to arm it. From the pad, the first **Space** launches and the next arms it. Move Nova to the first firing row to arm it on **I** or launch instead. Watch **BURST IN**, then the flash and the **VEHICLE DAMAGE** panel. Nova affects a wider area than Pyre and can destroy the test craft. Use **Menu → Revert to VAB** after either run.
 
 For reproducible views, run `cargo run --locked -- --capture target/jolt.png range 0.05` and `cargo run --locked -- --capture target/nova.png range --charge 0.33`. Use `1.08` seconds to see Nova after the countdown, or add `--air` immediately after `range` to repeat either capture in the atmosphere.
 
