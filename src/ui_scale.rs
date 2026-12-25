@@ -1,6 +1,63 @@
 //! One scale for HUD geometry, labels, hit testing and the GPU's screen coordinates.
 use crate::draw::*;
-use std::{fs, io, path::PathBuf};
+use std::{
+    fs,
+    io::{self, Read, Write},
+    path::{Path, PathBuf},
+    sync::atomic::{AtomicU64, Ordering},
+};
+
+// The versioned record is six bytes at most, allowing generous whitespace.
+const MAX_SETTINGS_BYTES: usize = 64;
+static NEXT_SETTINGS_TEMP: AtomicU64 = AtomicU64::new(0);
+
+fn regular_or_missing(path: &Path) -> io::Result<bool> {
+    match path.symlink_metadata() {
+        Ok(meta) if meta.is_file() => Ok(true),
+        Ok(_) => Err(io::Error::other("Not a regular UI settings file")),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+
+fn read_scale(path: &Path) -> Option<UiScale> {
+    if !regular_or_missing(path).ok()? {
+        return None;
+    }
+    let mut bytes = [0; MAX_SETTINGS_BYTES + 1];
+    let mut file = fs::File::open(path).ok()?.take(bytes.len() as u64);
+    let mut len = 0;
+    while len < bytes.len() {
+        match file.read(&mut bytes[len..]) {
+            Ok(0) => break,
+            Ok(n) => len += n,
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            Err(_) => return None,
+        }
+    }
+    if len > MAX_SETTINGS_BYTES {
+        return None;
+    }
+    UiScale::decode(std::str::from_utf8(&bytes[..len]).ok()?)
+}
+
+fn publish_scale(path: &Path, temp: &Path, scale: UiScale) -> io::Result<()> {
+    regular_or_missing(path)?;
+    let mut file = fs::File::create_new(temp)?;
+    let result = (|| {
+        writeln!(file, "1 {}", scale.0)?;
+        file.sync_all()?;
+        // Close before rename, including on platforms with mandatory sharing.
+        drop(file);
+        regular_or_missing(path)?;
+        fs::rename(temp, path)
+    })();
+    if result.is_err() {
+        // Only the temporary entry exclusively created by this call.
+        let _ = fs::remove_file(temp);
+    }
+    result
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct UiScale(u8);
@@ -43,8 +100,8 @@ impl UiScale {
                 .and_then(Self::parse)
                 .ok_or("ASTRAL_EXPLORERS_UI_SCALE expects 70, 80, 90, 100, 110 or 120");
         }
-        if interactive && let Ok(s) = Self::path().and_then(fs::read_to_string) {
-            return Ok(Self::decode(&s).unwrap_or_default());
+        if interactive && let Ok(path) = Self::path() {
+            return Ok(read_scale(&path).unwrap_or_default());
         }
         Ok(Self::default())
     }
@@ -52,7 +109,9 @@ impl UiScale {
     pub fn persist(self) -> io::Result<()> {
         let path = Self::path()?;
         fs::create_dir_all(path.parent().unwrap())?;
-        fs::write(path, format!("1 {}\n", self.0))
+        let id = NEXT_SETTINGS_TEMP.fetch_add(1, Ordering::Relaxed);
+        let temp = path.with_extension(format!("settings.{}.{id}.tmp", std::process::id()));
+        publish_scale(&path, &temp, self)
     }
 }
 
@@ -254,3 +313,7 @@ mod tests {
         assert_eq!(frame.scene[82], 92.);
     }
 }
+
+#[cfg(test)]
+#[path = "ui_scale_storage_tests.rs"]
+mod storage_tests;
