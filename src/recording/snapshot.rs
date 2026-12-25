@@ -329,6 +329,52 @@ mod tests {
     }
 
     #[test]
+    fn turret_axes_resume_and_replay_to_the_same_goals() {
+        let mut c = Craft::decode("KSP7 0 AaBa").unwrap();
+        c.attach(crate::craft::Part::Turret, 1, 90, 0, 1).unwrap();
+        let mut live = Session::recorded(c, Start::Orbit(Body::Earth)).unwrap();
+        let mut axes = live.run.sim.joints().collect::<Vec<_>>();
+        axes.sort_by(|a, b| a.position.total_cmp(&b.position));
+        assert_eq!(axes.len(), 2);
+        assert_eq!(axes[0].position, 0.);
+        assert_eq!(axes[1].position, 0.5);
+        assert_ne!(axes[0].id, axes[1].id);
+        for (axis, goal) in axes.iter().zip([40, 65]) {
+            live.command(Command::Joint {
+                id: axis.id as u32,
+                goal: Some(goal),
+            });
+        }
+        for _ in 0..15 {
+            live.tick();
+        }
+        for axis in live.run.sim.joints() {
+            assert!(axis.position < axis.target, "{axis:?}");
+        }
+        live.command(Command::Suspend(true));
+        let mut resumed = Session::from_snapshot(&live.snapshot().unwrap()).unwrap();
+        for session in [&mut live, &mut resumed] {
+            session.command(Command::Suspend(false));
+            for _ in 0..165 {
+                session.tick();
+            }
+            for (axis, goal) in axes.iter().zip([0.4, 0.65]) {
+                let reading = session.run.sim.joints().find(|d| d.id == axis.id).unwrap();
+                assert_eq!(reading.position, goal);
+            }
+            session.command(Command::Suspend(true));
+        }
+        let tape = live.recording().unwrap().encode().unwrap();
+        let replay = crate::recording::Recording::decode(&tape)
+            .unwrap()
+            .resume()
+            .unwrap();
+        let expected = live.snapshot().unwrap();
+        assert!(resumed.snapshot().unwrap() == expected);
+        assert!(replay.snapshot().unwrap() == expected);
+    }
+
+    #[test]
     fn natural_bodies_replay_through_rotation_impact_and_excavation() {
         for start in [Start::Meteors, Start::Asteroids] {
             let craft = Craft::decode("KSP7 0 AaBa").unwrap();

@@ -1465,7 +1465,7 @@ name = "Cannon"
 code = 446
 label = "Jolt"
 title = "Jolt test cannon"
-kind = "B / six forward shots"
+kind = "B / six Mach 3 shots"
 category = "utility"
 profile = { shape = "module", radial = true }
 width = 0.48
@@ -1473,6 +1473,21 @@ height = 1.5
 mount_depth = 0.48
 dry = 108
 impact = 68_000
+heat_limit = 1200
+
+[[parts]]
+name = "Turret"
+code = 454
+label = "Pivot"
+title = "Pivot robotic cannon"
+kind = "Swivel + pitch / Mach 3"
+category = "utility"
+profile = { shape = "module", radial = true }
+width = 0.76
+height = 1.50
+mount_depth = 0.76
+dry = 162
+impact = 88_000
 heat_limit = 1200
 
 [[parts]]

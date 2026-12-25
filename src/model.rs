@@ -213,6 +213,13 @@ fn part(g: &mut Canvas, spec: &Spec, w: f32, h: f32) {
                 .any(|p| p.spec().code == spec.code)
             {
                 robot_housing(g, spec, w, h);
+            } else if spec.code == Part::Turret.spec().code {
+                shell(g, 0., 0., 0.31 * w, 0.27 * w, 0.45 * h, STEEL);
+                band(g, 0., 0., 0.38 * w, 0.055 * h, PAINT);
+                g.circle(0., 0.5 * h, 0.5 * w, JOINT);
+                g.circle(0., 0.5 * h, 0.4 * w, SHELL);
+                g.circle(0., 0.5 * h, 0.22 * w, DARK);
+                g.circle(0., 0.5 * h, 0.12 * w, PAINT);
             } else if spec.code == Part::Cannon.spec().code {
                 shell(g, 0., 0., 0.54 * w, 0.5 * w, 0.46 * h, STEEL);
                 band(g, 0., 0., 0.6 * w, 0.11 * h, JOINT);

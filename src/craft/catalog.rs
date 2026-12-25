@@ -156,6 +156,7 @@ presets! {
     RootInlet = 444,
     SDuct = 445,
     Cannon = 446,
+    Turret = 454,
     Ballast = 447,
     Nova = 448,
     Slew = 449,
@@ -331,7 +332,10 @@ impl Part {
         self.radial_module() || matches!(self.spec().profile, Tank { .. } | Booster | Jet | Rail)
     }
     pub fn robotic(self) -> bool {
-        matches!(self, Self::Slew | Self::Elbow | Self::Ram)
+        matches!(self, Self::Slew | Self::Elbow | Self::Ram | Self::Turret)
+    }
+    pub fn cannon(self) -> bool {
+        matches!(self, Self::Cannon | Self::Turret)
     }
     pub fn docking_port(self) -> bool {
         self.spec().docking

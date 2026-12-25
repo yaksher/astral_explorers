@@ -508,6 +508,7 @@ fn main() -> Result<(), &'static str> {
             }
             let mut range_air = false;
             let mut range_charge = false;
+            let mut range_turret = false;
             if matches!(mode.as_str(), "meteors" | "asteroids") {
                 game.editor
                     .replace(astral_explorers::craft::Craft::rcs_target());
@@ -522,8 +523,11 @@ fn main() -> Result<(), &'static str> {
                 while let Some(flag) = args.as_slice().first().map(String::as_str) {
                     match flag {
                         "--air" if !range_air => range_air = true,
-                        "--charge" if !range_charge => range_charge = true,
-                        "--air" | "--charge" => return Err("Duplicate range option"),
+                        "--charge" if !range_charge && !range_turret => range_charge = true,
+                        "--turret" if !range_turret && !range_charge => range_turret = true,
+                        "--air" | "--charge" | "--turret" => {
+                            return Err("Conflicting range options");
+                        }
                         _ => break,
                     }
                     args.next();
@@ -550,6 +554,8 @@ fn main() -> Result<(), &'static str> {
                 craft.attach(
                     if range_charge {
                         Part::Nova
+                    } else if range_turret {
+                        Part::Turret
                     } else {
                         Part::Cannon
                     },
@@ -768,11 +774,21 @@ fn main() -> Result<(), &'static str> {
                     if mode == "range" {
                         use astral_explorers::pilot::Command;
                         m.camera.set_view("free", 3.)?;
-                        m.run.command(if range_charge {
-                            Command::Stage
+                        if range_turret {
+                            let axes: Vec<_> = m.run.sim.joints().collect();
+                            for (axis, goal) in axes.iter().zip([65, 40]) {
+                                m.run.command(Command::Joint {
+                                    id: axis.id as u32,
+                                    goal: Some(goal),
+                                });
+                            }
                         } else {
-                            Command::Fire
-                        });
+                            m.run.command(if range_charge {
+                                Command::Stage
+                            } else {
+                                Command::Fire
+                            });
+                        }
                     }
                     if mode == "arm" {
                         use astral_explorers::pilot::Command;
@@ -804,6 +820,8 @@ fn main() -> Result<(), &'static str> {
                             "range" => {
                                 if range_charge {
                                     1.3
+                                } else if range_turret {
+                                    1.05
                                 } else {
                                     0.05
                                 }
@@ -839,6 +857,12 @@ fn main() -> Result<(), &'static str> {
                             || (mode == "range" && range_charge)
                             || m.run.sim.status == Status::Flying)
                     {
+                        if range_turret
+                            && m.run.sim.time >= 1.
+                            && m.run.sim.ammunition() == Some((6, true))
+                        {
+                            m.run.command(astral_explorers::pilot::Command::Fire);
+                        }
                         if drop_test || matches!(mode.as_str(), "meteors" | "range") {
                             m.advance(1. / 60.);
                         } else {
@@ -1033,7 +1057,7 @@ fn main() -> Result<(), &'static str> {
         }
         _ => {
             eprintln!(
-                "Usage: astral-explorers [--mission | --replay-frame FRAME.kfr PATH | --capture PATH [center|center-fleet|tracking|bay|hangar [--craft DESIGN.craft|--category NAME|--examples|--find TEXT|--hover-preview X Y SECONDS|--orbits|--welds|--struts|--loads|--wind|--engine|--tank|--booster|--jets|--dock|--station]|recording FILE [--tick N] [--map] [--save-flight DIR]|saved-flight DIR|timeline FILE TICK TRACE.csv [--map]|pad [--craft DESIGN.craft]|runway [--craft DESIGN.craft]|boarding|eva|flight|entry [--craft DESIGN.craft]|chute [--craft DESIGN.craft]|transonic|range [--air] [--charge]|arm|meteors|asteroids|crash|crumple|broadside|tear|nose|scrape|splash|orbit BODY [--craft DESIGN.craft]|jets|slide|program FILE|rendezvous [--impact|--formation|--dock|--station]|map [--rendezvous [--impact|--formation|--dock|--station]]] [SECONDS] [MAP_AZIMUTH TILT ZOOM [X Y [--right-click]] | --camera MODE ZOOM] [--right-click X Y] [--menu] [--ground] [--loads] [--aero] [--node MET PROGRADE NORMAL RADIAL]... [--focus-node | --focus-body BODY|system]]"
+                "Usage: astral-explorers [--mission | --replay-frame FRAME.kfr PATH | --capture PATH [center|center-fleet|tracking|bay|hangar [--craft DESIGN.craft|--category NAME|--examples|--find TEXT|--hover-preview X Y SECONDS|--orbits|--welds|--struts|--loads|--wind|--engine|--tank|--booster|--jets|--dock|--station]|recording FILE [--tick N] [--map] [--save-flight DIR]|saved-flight DIR|timeline FILE TICK TRACE.csv [--map]|pad [--craft DESIGN.craft]|runway [--craft DESIGN.craft]|boarding|eva|flight|entry [--craft DESIGN.craft]|chute [--craft DESIGN.craft]|transonic|range [--air] [--charge|--turret]|arm|meteors|asteroids|crash|crumple|broadside|tear|nose|scrape|splash|orbit BODY [--craft DESIGN.craft]|jets|slide|program FILE|rendezvous [--impact|--formation|--dock|--station]|map [--rendezvous [--impact|--formation|--dock|--station]]] [SECONDS] [MAP_AZIMUTH TILT ZOOM [X Y [--right-click]] | --camera MODE ZOOM] [--right-click X Y] [--menu] [--ground] [--loads] [--aero] [--node MET PROGRADE NORMAL RADIAL]... [--focus-node | --focus-body BODY|system]]"
             );
             std::process::exit(2)
         }

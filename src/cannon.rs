@@ -1,9 +1,18 @@
-//! Fixed forward test cannons share the staged ejector's simultaneous
-//! recoil solve. A round is a real, inert member of the encounter roster.
+//! Fixed and articulated test cannons. Each shot transfers a physical
+//! round to the encounter roster and applies recoil at the same point.
 use super::*;
 use crate::flight::{intercraft::Strike, rotation::Basis};
 
-const WORK: f64 = 200_000.;
+const MUZZLE_MACH: f64 = 3.;
+const MOUNT_PULSE_J: f64 = 500.;
+
+fn muzzle_speed(body: Body, altitude: f64) -> f64 {
+    // Mach is undefined outside air. Keep the Earth sea-level rating
+    // there so a vacuum launch is independent of the chosen primary.
+    let layer = atmosphere::Layer::at(body, altitude)
+        .unwrap_or_else(|| atmosphere::Layer::at(Body::Earth, 0.).unwrap());
+    MUZZLE_MACH / layer.inverse_sound()
+}
 
 impl Flight {
     /// Total rounds in surviving magazines and whether any mount can fire.
@@ -12,7 +21,7 @@ impl Flight {
         let mut installed = false;
         let mut ready = false;
         for (slot, v) in self.display_group().instances.iter().enumerate() {
-            if v.part != Part::Cannon {
+            if !v.part.cannon() {
                 continue;
             }
             installed = true;
@@ -44,7 +53,7 @@ impl Flight {
         let first = self.body_count();
         let mut barrels = vec![];
         for (slot, v) in self.display_group().instances.iter().enumerate() {
-            if v.part != Part::Cannon {
+            if !v.part.cannon() {
                 continue;
             }
             let id = initial.hull.id(slot);
@@ -104,32 +113,33 @@ impl Flight {
         self.vel = vel - linear * self.mass().recip();
         self.attitude.momentum = momentum - angular + shift.cross(linear);
 
-        let mut shots = Vec::new();
+        // All velocities use the pre-shot muzzle frame, including spin.
+        // A prescribed launch speed fixes each impulse independently, so
+        // the recoil of a sibling barrel cannot change a round's speed.
+        let local = pos - self.body.position(self.time);
         for (index, (slot, arm, axis, mass)) in launches.into_iter().enumerate() {
-            let pulse = WORK * 0.0025;
-            let impulse = axis * (2. * WORK * mass).sqrt();
-            shots.push([
-                (
-                    first + index,
-                    Strike {
-                        slot: 0,
-                        arm: Vec3::ZERO,
-                        impulse,
-                        work: 0.,
-                        joules: 0.,
-                    },
-                ),
-                (
-                    0,
-                    Strike {
-                        slot,
-                        arm: arm - shift,
-                        impulse: impulse * -1.,
-                        work: 0.,
-                        joules: pulse,
-                    },
-                ),
-            ]);
+            let speed = muzzle_speed(self.body, (local + arm).len() - self.body.radius());
+            let impulse = axis * (mass * speed);
+            self.deliver(
+                first + index,
+                Strike {
+                    slot: 0,
+                    arm: Vec3::ZERO,
+                    impulse,
+                    work: 0.,
+                    joules: 0.,
+                },
+            );
+            self.deliver(
+                0,
+                Strike {
+                    slot,
+                    arm: arm - shift,
+                    impulse: impulse * -1.,
+                    work: 0.,
+                    joules: MOUNT_PULSE_J,
+                },
+            );
             self.feedback.share(
                 &mut self.companions,
                 &[0],
@@ -144,8 +154,7 @@ impl Flight {
                 },
             );
         }
-        let work = (shots.len() as f64) * WORK * 0.9975;
-        self.fire(first, shots, work);
+        self.recheck_supports();
         true
     }
 }
@@ -178,6 +187,7 @@ mod tests {
             f.attitude.momentum = Vec3::new(22., -12., 50.);
             for n in 0..6 {
                 let (pos, vel, mass, spin) = (f.pos, f.vel, f.mass(), f.angular_momentum());
+                let omega = f.collider(0).spin;
                 let first = f.body_count();
                 assert_eq!(f.ammunition(), Some((count * (6 - n), true)));
                 assert!(f.fire_cannons());
@@ -192,7 +202,9 @@ mod tests {
                     assert_eq!(shot.time, f.time);
                     assert_eq!(shot.born_at(), f.time);
                     assert_eq!(shot.mass(), 4.);
-                    assert!((shot.vel - vel).dot(f.direction()) > 290.);
+                    let launch = shot.vel - vel - omega.cross(shot.pos - pos);
+                    assert!((launch.len() - 1020.882).abs() < 0.001, "{launch:?}");
+                    assert!(launch.dot(f.direction()) > 1020.);
                     let q = (shot.vel - vel) * shot.mass();
                     p = p + q;
                     l = l + (shot.pos - pos).cross(q) + shot.attitude.momentum;
@@ -208,6 +220,50 @@ mod tests {
             assert_eq!(f.ammunition(), Some((0, false)));
             assert!(!f.fire_cannons());
         }
+    }
+
+    #[test]
+    fn turret_bore_follows_both_drives_and_launches_at_local_mach_three() {
+        let mut c = Craft::decode("KSP7 0 AaBa").unwrap();
+        c.attach(Part::Turret, 1, 90, 0, 1).unwrap();
+        let mut f = Flight::try_new(&c).unwrap();
+        f.orbit_test();
+        let initial = f.collider(0);
+        let x = initial.hull.member_right(2);
+        let y = initial.hull.member_axis(2);
+        let z = x.cross(y);
+        let pivot = initial.hull.member(2).1;
+        let charge = f.electricity().charge;
+        let axes: Vec<_> = f.joints().collect();
+        assert_eq!([axes[0].label(), axes[1].label()], ["Swivel", "Pitch"]);
+        // Elevate first so the swivel has to recover the pedestal normal.
+        assert!(f.command_joint(axes[1].id, Some(50)));
+        f.step_to(1.);
+        assert!(f.command_joint(axes[0].id, Some(75)));
+        f.step_to(2.5);
+        assert!(f.electricity().charge < charge);
+        assert!(f.joints().all(|d| d.status == DriveStatus::Locked));
+        let expected = (z - x).normalized();
+        let view = f.collider(0);
+        assert!((view.hull.member(2).1 - pivot).len() < 1e-6);
+        assert!((view.hull.member_axis(2) - expected).len() < 1e-6);
+        let axis = view.basis.world(expected);
+        let omega = view.spin;
+        // The air at 10 km is colder than at the reference launch site.
+        f.pos = Vec3::Y * (EARTH_RADIUS + 10_000.);
+        let (pos, vel) = (f.pos, f.vel);
+        assert!(f.fire_cannons());
+        let shot = &f.debris[0];
+        let launch = shot.vel - vel - omega.cross(shot.pos - pos);
+        let air = atmosphere::Layer::at(Body::Earth, shot.pos.len() - EARTH_RADIUS).unwrap();
+        assert!((launch * air.inverse_sound() - axis * 3.).len() < 1e-6);
+        assert!(launch.len() < 910.);
+        assert!(
+            f.events()
+                .iter()
+                .any(|e| matches!(e.cue, Cue::Shot { axis: aim } if (aim - axis).len() < 1e-6))
+        );
+        assert_eq!(f.ammunition(), Some((5, false)));
     }
 
     #[test]
@@ -254,5 +310,10 @@ mod tests {
         assert_eq!(impact.bodies, [1, 2]);
         assert!(impact.time > 0. && impact.time < CONTROL_DT);
         assert!(impact.dissipated > 50_000.);
+        assert!(
+            f.events().iter().any(|e| e.cue.impact_flash_kg().is_some()),
+            "{:?}",
+            f.events()
+        );
     }
 }

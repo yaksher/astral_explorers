@@ -1684,7 +1684,10 @@ fn info(g: &mut Canvas, p: Part, y: f32, atm: f64) {
                 Profile::Engine { .. } if craft::EngineDesign::supports(p) => {
                     "Right-click to design engine"
                 }
-                Profile::Module { .. } if spec.code == Part::Cannon.spec().code => {
+                Profile::Module { .. } if p == Part::Turret => {
+                    "Aim with Swivel and Pitch, B fires"
+                }
+                Profile::Module { .. } if p == Part::Cannon => {
                     "Aim forward, B fires once per mount"
                 }
                 Profile::Module { .. } if spec.burst_energy > 0. => "Stage for a 1 second delay",

@@ -803,7 +803,7 @@ impl Routing {
                 network: networks[id],
                 rank: (config.priority, cut[index]),
                 cut: cut[index],
-                device: if v.part == Part::Cannon {
+                device: if v.part.cannon() {
                     Device::Magazine {
                         rounds: 6,
                         ready: 0.,

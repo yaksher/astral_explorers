@@ -1224,12 +1224,7 @@ impl Mission {
             12.,
             SILVER,
             BOLD,
-            format_args!(
-                "{} {}/{}",
-                d.part.spec().label,
-                self.joint_selection + 1,
-                count
-            ),
+            format_args!("{} {}/{}", d.label(), self.joint_selection + 1, count),
         );
         let (label, color) = match d.status {
             Locked if f.status == Status::Pad => ("ON PAD", MUTED),
@@ -2898,18 +2893,14 @@ fn robot_panel_selects_and_drives_the_requested_physical_mount_at_both_scales() 
         platform::{Frame, test_input},
         ui_scale::UiScale,
     };
-    for scale in [UiScale::MIN, UiScale::MAX] {
+    use astral_explorers::craft::{Craft, Part};
+    let set_goals = |scale: UiScale, craft: Craft, clicks: &[(f32, f32)]| {
         let mut editor = Editor::default();
-        editor.replace(
-            astral_explorers::craft::Craft::decode(include_str!(
-                "../examples/inspection-arm.craft"
-            ))
-            .unwrap(),
-        );
+        editor.replace(craft);
         let mut mission = Mission::new(&editor).unwrap();
         mission.run.sim.orbit_test();
         let mut frame = Frame::default();
-        for (x, y) in [(153., 16.), (141., 93.)] {
+        for &(x, y) in clicks {
             let mut input = test_input();
             let r = joint_panel(input.width / scale.factor(), &mission.run.sim);
             input.mx = (r.x + x) * scale.factor();
@@ -2920,14 +2911,26 @@ fn robot_panel_selects_and_drives_the_requested_physical_mount_at_both_scales() 
             assert!(mission.flight_control_pressed(&g));
             mission.draw(&mut g, 0., &mut None, &mut Default::default());
         }
+        mission
+            .run
+            .sim
+            .joints()
+            .map(|d| d.target)
+            .collect::<Vec<_>>()
+    };
+    for scale in [UiScale::MIN, UiScale::MAX] {
+        let arm = Craft::decode(include_str!("../examples/inspection-arm.craft")).unwrap();
         assert_eq!(
-            mission
-                .run
-                .sim
-                .joints()
-                .map(|d| d.target)
-                .collect::<Vec<_>>(),
-            vec![0., 1., 0.]
+            set_goals(scale, arm, &[(153., 16.), (141., 93.)]),
+            [0., 1., 0.]
+        );
+        // With a magazine the panel moves below FIRE. Aim both axes
+        // independently using the travel bar and the next-joint button.
+        let mut cannon = Craft::decode("KSP7 0 AaBa").unwrap();
+        cannon.attach(Part::Turret, 1, 90, 0, 1).unwrap();
+        assert_eq!(
+            set_goals(scale, cannon, &[(112., 62.), (153., 16.), (74., 62.)]),
+            [0.65, 0.40]
         );
     }
 }

@@ -79,6 +79,11 @@ impl Structure {
                 if !on_a && !on_b {
                     continue;
                 }
+                // A ball-mounted head turns about its own center. The
+                // pedestal socket stays on the wall unless both sides move.
+                if j.part == Part::Turret && on_a != on_b {
+                    continue;
+                }
                 j.socket = step.point(j.socket);
                 j.normal = step.direction(j.normal);
                 if on_a && on_b {

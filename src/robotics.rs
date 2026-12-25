@@ -4,6 +4,10 @@
 use super::*;
 use crate::encounter::{self, Path};
 
+// Joint commands carry a u32. The low bits are the permanent physical
+// member ordinal. Reserve the high bit for the second axis on that member.
+const PITCH: usize = 1 << 31;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum DriveStatus {
     Locked,
@@ -25,19 +29,23 @@ pub(super) struct Drive {
 
 impl Drive {
     pub fn install(report: &Report) -> Vec<Self> {
-        report
-            .instances()
-            .iter()
-            .enumerate()
-            .filter(|(_, p)| p.part.robotic())
-            .map(|(id, _)| Self {
-                id,
-                position: 0.,
-                rate: 0.,
-                target: 0.,
-                status: DriveStatus::Locked,
-            })
-            .collect()
+        let mut drives = Vec::new();
+        let locked = |id, position| Self {
+            id,
+            position,
+            rate: 0.,
+            target: position,
+            status: DriveStatus::Locked,
+        };
+        for (id, member) in report.instances().iter().enumerate() {
+            if member.part == Part::Turret {
+                drives.push(locked(id, 0.5));
+                drives.push(locked(id | PITCH, 0.));
+            } else if member.part.robotic() {
+                drives.push(locked(id, 0.));
+            }
+        }
+        drives
     }
 }
 
@@ -51,14 +59,29 @@ pub struct JointReading {
 }
 
 impl JointReading {
+    pub fn label(self) -> &'static str {
+        match self.part {
+            Part::Turret if self.id & PITCH != 0 => "Pitch",
+            Part::Turret => "Swivel",
+            _ => &self.part.spec().label,
+        }
+    }
+
     /// SI travel, including the quarter turn of the folding plate.
     pub fn travel(self) -> f64 {
-        self.position * stroke(self.part)
+        let zero = if self.part == Part::Turret && self.id & PITCH == 0 {
+            0.5
+        } else {
+            0.
+        };
+        (self.position - zero) * stroke(self.part, self.id)
     }
 }
 
-fn stroke(part: Part) -> f64 {
+fn stroke(part: Part, id: usize) -> f64 {
     match part {
+        Part::Turret if id & PITCH != 0 => TAU * 0.25,
+        Part::Turret => TAU,
         Part::Slew => TAU * 0.5,
         Part::Elbow => TAU * 0.25,
         _ => 1.,
@@ -76,7 +99,7 @@ struct Step {
 
 impl Flight {
     fn drive_slot(&self, id: usize) -> Option<usize> {
-        (0..self.display_group().instances.len()).find(|&i| self.hardware_id(i) == id)
+        (0..self.display_group().instances.len()).find(|&i| self.hardware_id(i) == (id & !PITCH))
     }
 
     pub fn joints(&self) -> impl Iterator<Item = JointReading> + '_ {
@@ -124,6 +147,58 @@ impl Flight {
         true
     }
 
+    fn drive_step(&self, base: usize, id: usize, amount: f64) -> Option<Step> {
+        let part = self.display_group().instances[base];
+        if part.part != Part::Turret {
+            return self.joint_step(base, amount);
+        }
+        // A ball mount moves its own shell and bore. A second attachment
+        // (including a brace) locks it to the surrounding assembly.
+        let row = self.stages.len() - 1;
+        let mut seams = self
+            .structure
+            .attachments(row)
+            .filter(|&(a, b, _)| a == base || b == base);
+        seams.next()?;
+        if seams.next().is_some() {
+            return None;
+        }
+        let member = self.hardware_id(base);
+        let rest = self
+            .structure
+            .rig
+            .get(member)
+            .copied()
+            .unwrap_or(PartPose::IDENTITY);
+        let vector = |[x, y, z]: [f32; 3]| Vec3::new(x.into(), y.into(), z.into());
+        let pivot = rest.point(vector(part.center()));
+        let axis = if id & PITCH != 0 {
+            // The trunnion turns with the swivel.
+            rest.direction(vector(part.direction([1., 0., 0.])))
+        } else {
+            // Undo the current elevation to recover the pedestal normal
+            // even when the whole assembly rides on another powered joint.
+            let pitch = self.drives.iter().find(|d| d.id == (member | PITCH))?;
+            let (s, c) = (pitch.position * stroke(part.part, pitch.id)).sin_cos();
+            rest.direction(
+                vector(part.direction([0., 1., 0.])) * s + vector(part.direction([0., 0., 1.])) * c,
+            )
+        }
+        .normalized();
+        let travel = stroke(part.part, id) * amount;
+        Some(Step {
+            ids: Slots::one(member),
+            base,
+            head: base,
+            pivot,
+            pose: PartPose::IDENTITY.rotated_about(pivot, axis, travel),
+            change: Deflection {
+                rotation: axis * travel,
+                ..Default::default()
+            },
+        })
+    }
+
     fn joint_step(&self, base: usize, amount: f64) -> Option<Step> {
         let head = base.checked_sub(1)?;
         let row = self.stages.len() - 1;
@@ -153,7 +228,7 @@ impl Flight {
         } else {
             (top, bore)
         };
-        let travel = stroke(part.part) * amount;
+        let travel = stroke(part.part, self.hardware_id(base)) * amount;
         let (pose, change) = if part.part == Part::Ram {
             (
                 PartPose::IDENTITY.translated(axis * travel),
@@ -242,11 +317,13 @@ impl Flight {
         use mechanism::{JointKind, Mechanism, Rigid};
         let part = self.display_group().instances[step.base].part;
         let (seconds, rating) = match part {
+            Part::Turret if d.id & PITCH != 0 => (1.5, 2400.),
+            Part::Turret => (4., 3200.),
             Part::Slew => (4., 3500.), // N m
             Part::Elbow => (3., 6000.),
             _ => (2.5, 12000.), // N
         };
-        let span = stroke(part);
+        let span = stroke(part, d.id);
         let unit = step.change * span.recip();
         let axis = unit.translation + unit.rotation;
         let mounted = self.grounded();
@@ -377,7 +454,7 @@ impl Flight {
             || self.status == Status::Crashed
             || self.overheated(base)
             || self.jammed(base)
-            || self.ground.loss[d.id] >= 1.
+            || self.ground.loss[self.hardware_id(base)] >= 1.
         {
             return Disabled;
         }
@@ -385,7 +462,7 @@ impl Flight {
         if !e.control || e.charge <= 1e-8 {
             return NoPower;
         }
-        let Some(plan) = self.joint_step(base, 1.) else {
+        let Some(plan) = self.drive_step(base, d.id, 1.) else {
             return Blocked;
         };
         let Some(motion) = self.solve_motor(&plan, d, dt) else {
@@ -413,7 +490,7 @@ impl Flight {
         let amount = (motion.distance * fraction).clamp(-d.position, 1. - d.position);
         let arrived = (distance - amount) * distance.signum() <= 1e-9;
         let amount = if arrived { distance } else { amount };
-        let Some(step) = self.joint_step(base, amount) else {
+        let Some(step) = self.drive_step(base, d.id, amount) else {
             return Blocked;
         };
         if !self.self_clear(&step) {

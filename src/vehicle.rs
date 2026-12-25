@@ -2300,7 +2300,7 @@ pub fn append_debris(
 pub(crate) fn append_drive_heads(out: &mut Mesh, instances: &[Instance]) {
     for (slot, pair) in instances.windows(2).enumerate() {
         let base = pair[1];
-        if !base.part.robotic() || base.column != pair[0].column {
+        if !base.part.robotic() || base.part == Part::Turret || base.column != pair[0].column {
             continue;
         }
         let start = out.vertices.len();
@@ -2793,6 +2793,42 @@ fn generate(
                 b.lifting_panel(instance.wing.unwrap())
             }
             Profile::Module { .. } if spec.runway_wheel => b.undercarriage(&spec),
+            Profile::Module { .. } if part == Part::Turret => {
+                // The swivel and elevation drives share a ball bearing.
+                // A gold muzzle collar and dark bore mark the firing end.
+                b.lathe(&[
+                    (0.15, 0., BLACK),
+                    (0., 0.073, BLACK),
+                    (0., 0.13, GOLD),
+                    (0.046, 0.13, INK),
+                    (0.12, 0.13, STEEL),
+                    (0.12, 0.102, STEEL),
+                    (0.30, 0.102, IRON),
+                    (0.30, 0.124, IRON),
+                    (0.39, 0.124, INK),
+                    (0.39, 0., BLACK),
+                ]);
+                let mid = 0.5 * h;
+                for i in -8i32..8 {
+                    let edge = |j: i32| {
+                        let (s, c) = (j as f32 * TAU / 32.).sin_cos();
+                        (mid + r * s, r * c.max(0.))
+                    };
+                    let (a, x) = edge(i);
+                    let (z, y) = edge(i + 1);
+                    let paint = match i {
+                        -8..=-6 | 5.. => INK,
+                        -5 | 4 => GOLD,
+                        -1 | 0 => IRON,
+                        _ => HULL,
+                    };
+                    b.strip((a, x, 0., TAU, paint), (z, y, 0., TAU, paint), b.sides);
+                }
+                for sign in [-1., 1.] {
+                    b.block(sign * FRAC_PI_2, mid, r - 0.01, [0.22, 0.2, 0.065], IRON);
+                    b.block(sign * FRAC_PI_2, mid, r + 0.025, [0.13, 0.06, 0.012], GOLD);
+                }
+            }
             Profile::Module { .. } if part == Part::Cannon => {
                 // Local +Y fires forward, independent of the radial station.
                 b.block(0., 0.65 * h, -0.11, [0.37, 0.68 * h, 0.26], STEEL);

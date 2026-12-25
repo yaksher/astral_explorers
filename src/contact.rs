@@ -723,6 +723,17 @@ impl Hull {
                         }
                     }
                 }
+                Profile::Module { .. } if v.part == Part::Turret => {
+                    // The bore runs from the spherical bearing to +Y.
+                    // A box would sweep its rear corners through the host
+                    // tank as soon as the barrel pitched away from the wall.
+                    ring(0., 0.13);
+                    ring(0.5 * h - r, 0.13);
+                    for i in -3..=4 {
+                        let (s, c) = (i as f32 * TAU / 16.).sin_cos();
+                        ring(0.5 * h + s * r, (c * r).max(0.));
+                    }
+                }
                 Profile::Module { .. } if v.part.natural() => {
                     // A common convex slice profile for the ground sweep,
                     // free-body contacts and displaced water.

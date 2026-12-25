@@ -27,7 +27,7 @@ padding. The whole file is limited to 64 MiB.
 |---|---|---|
 | Magic and version | 4 bytes | ASCII KMR followed by byte 11 |
 | Units | 12 bytes | ASCII `m \|kg\|s \|rad` |
-| Rate, model | 2 × u32 | 60 Hz. Model 291 for native parts only, model 292 when either vehicle uses imported hardware. Model 292 includes the higher yield strengths of imported connections. |
+| Rate, model | 2 × u32 | 60 Hz. Model 293 for native parts only, model 294 when either vehicle uses imported hardware. Model 294 includes the higher yield strengths of imported connections. |
 | Part catalogue | u32 | IEEE CRC-32 of the stock manifest bytes loaded at launch, XOR with the CRC-32 of the local manifest when either vehicle uses imported hardware |
 | Ticks | u32 | Number of running control ticks, at most 5,184,000 |
 | Pilot, target | 2 blobs | UTF-8 craft designs (KSP7 radial, KSP8 with mirror groups, KSP9 with struts, KSP10 with configurable wings, KSP11 with gimbal limits, KSP12 with custom engines, KSP15 with adjustable tanks, adapters and boosters in decimal metres), each at most 512 KiB. Empty target for solo flight |
@@ -75,8 +75,8 @@ velocity changes use the same inertial axes as the simulation.
 | 32 | Cull debris | u32 count to keep, oldest-first flag |
 | 33 | Reduce manual physics warp due to load | u8 index from 0 to 3 on the physics ladder |
 | 35 | Docking port | u8 intent, 0 close, 1 arm, 2 release. Capture is a simulation event. |
-| 36 | Fire | One forward shot per ready test cannon |
-| 37 | Robotic joint | u32 permanent hardware ID then u8 goal, 0 to 100 percent or 255 to brake |
+| 36 | Fire | One shot along the bore of each ready cannon |
+| 37 | Robotic joint | u32 permanent hardware ID (set bit 31 for Pivot pitch) then u8 goal, 0 to 100 percent or 255 to brake |
 | 34 | Camera-relative suit input | Vector of resolved hatch-local axes with squared length at most 3, plus rounding tolerance |
 
 With every ship clamped, an explicit time selection (tag 6) advances the

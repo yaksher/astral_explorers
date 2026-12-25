@@ -166,7 +166,9 @@ For a closed contact group, record signed available dissipation as kinetic energ
 
 ### Test cannons
 
-[Jolt](../src/cannon.rs) is a fictional forward-firing test fixture. The magazine and cycling deadline belong to each physical mount. At an accepted firing command the simulation transfers the mass of one calibration puck to a separate free body, preserving the barycenter, angular momentum and linear momentum of the assembly. All ready mounts share the [ejection work solver](../src/ejection.rs) for that instant. The pucks then use ordinary continuous hull and terrain encounters. The mount orientation sets aim. Magazine depletion and damage follow the mounting part through separation. Docked vehicles and clamped vehicles inhibit the command.
+[Jolt and Pivot](../src/cannon.rs) share a six-shot magazine design and a 0.4 s cycle. Jolt fires forward. Pivot uses two [powered joints](../src/robotics.rs) on one radial mount. Swivel turns ±180° about the pedestal normal and pitch raises the bore 0–90° about the swivelled axle. Both rotate the collider and visible barrel around the bearing center. The socket stays on the tank wall. Loss of power, a second attachment or an obstruction can stop a drive.
+
+Each ready mount transfers one puck to a separate free body. The launch velocity is the pre-shot muzzle velocity, including craft rotation, plus three times the local speed of sound along the current bore. In vacuum use Earth's sea-level value for the reference speed of sound. Compute all launches before applying paired impulses at their respective muzzle positions so recoil from one mount cannot alter another's aim or speed. The transfer preserves the barycenter and linear and angular momentum. Pucks use ordinary continuous hull and terrain encounters. Magazine depletion, cycling deadlines and damage follow the physical part through separation. Docked and clamped vehicles inhibit firing.
 
 ### Staged burst charges
 
