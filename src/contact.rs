@@ -1691,7 +1691,6 @@ impl Hull {
         }
         let up = local.r.normalized();
         let position = patch.project(local.r, basis, gap, &buildings);
-        let origin = basis.local(position - patch.offset) - props.center;
         let mut motion = Motion {
             mode: field.mode(),
             vel: basis.local(local.v - body.surface_velocity(position)),
@@ -1699,6 +1698,20 @@ impl Hull {
             inv_mass: props.mass.recip(),
             inv_i: props.inertia.inverse,
         };
+        // A shallow, sustained landing can cross several points during the
+        // free step. Projecting the deepest point first can lift the opposite
+        // edge out of the patch and rock the hull forever between the two.
+        let continuous = buildings.is_empty()
+            && gap < 0.
+            && previous.is_some_and(|p| {
+                p.body == body && p.gear == gear && (time - p.time - dt).abs() < 1e-7
+            });
+        let footprint = if continuous && !gear.requested() && gap >= -0.5 * dt {
+            local.r
+        } else {
+            position
+        };
+        let origin = basis.local(footprint - patch.offset) - props.center;
         let loaded = if gear.extending()
             && gear.moving()
             && basis.nose.dot(up) > 0.995
@@ -2049,12 +2062,7 @@ impl Hull {
                 // and fluid impulse. Cancel the matching half of the
                 // support impulse in position and pose. Otherwise even a
                 // perfectly balanced rim creeps downhill each tick.
-                if gap < 0.
-                    && buildings.is_empty()
-                    && previous.is_some_and(|p| {
-                        p.body == body && p.gear == gear && (time - p.time - dt).abs() < 1e-7
-                    })
-                {
+                if continuous {
                     let drift = basis.world(total.force) * (motion.inv_mass * 0.5 * dt);
                     let tilt = basis.world(motion.inv_i.apply(total.torque)) * (0.5 * dt);
                     let next = basis.turn(tilt);

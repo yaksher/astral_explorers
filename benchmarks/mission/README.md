@@ -473,6 +473,10 @@ Models 203 and 204 account for [aerodynamic steering torque](../../tracker/32.md
 
 Models 205 and 206 retain a loaded face for up to 1/480 s when another vehicle interrupts the pressure. Each reuse checks the current face, normal and gap. After repeated trials on three or more loaded pairs, the next prediction spans at most one structural response step. See [the crash checks](../../tracker/23.md#carry-pressure-through-successive-impacts).
 
+### Settle rocking hardware on the ground
+
+Models 207 and 208 include all supports reached during a shallow step of sustained ground contact. The guided Kestrel reached rest at tick 1,372,728, 53 ticks sooner. Touchdown speed, fuel, peak load and recorded inputs were unchanged. See [the contact checks](../../tracker/20.md#settle-rocking-hardware-on-the-ground).
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through
@@ -576,7 +580,7 @@ into the run. Check that case separately.
 
 | Recording | Tick count | What happens |
 |---|---:|---|
-| [Kestrel](lune.kmr) | 1,372,781 | Launch, release two stages, cross to Lune, brake and land at 1.510 m/s with 16.60% fuel. Peak 4.691 g |
+| [Kestrel](lune.kmr) | 1,372,728 | Launch, release two stages, cross to Lune, brake and land at 1.510 m/s with 16.60% fuel. Peak 4.691 g |
 | [Formation](formation.kmr) | 145 | A co-orbiting unlit target stays clear for over 120 s |
 | [Closing](closing.kmr) | 91 | Contact at 25.627265122 s, closing at 1.005 m/s |
 | [Impact](impact.kmr) | 68 | Contact at 6.067218008 s, closing at 25.005 m/s |
@@ -594,7 +598,7 @@ time, coast epoch, orientation, momentum, gear, mass, throttle, translation,
 warp, stop reason, wear, inventories, heat, debris motion, impact records,
 cut energy, pending work, touchdown and peak load. The 60 Hz replays also
 restore a private playback copy immediately before each change and advance
-it across the boundary. All 80 runs and 84 restores matched for model 205.
+it across the boundary. All 80 runs and 84 restores matched for model 207.
 
 [Contact groups](contacts.txt) start with the index of the first accepted
 pair. Equal accepted times share one record. The two groups cover the slow and fast hits.

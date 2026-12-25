@@ -73,8 +73,11 @@ impl Parked {
 }
 
 /// Both velocities are relative to the rotating primary.
+const QUIET_SPEED: f64 = 0.025;
+const QUIET_SPIN: f64 = 0.01;
+
 pub(super) fn quiet(velocity: Vec3, spin: Vec3) -> bool {
-    velocity.len() < 0.025 && spin.len() < 0.01
+    velocity.len() < QUIET_SPEED && spin.len() < QUIET_SPIN
 }
 
 pub(super) fn rest_interval(broad: bool) -> f64 {
@@ -110,7 +113,18 @@ impl Attitude {
             self.damp_rolling(arc.body, props.inertia, dt);
         }
         if !quiet(relative, spin) {
-            *elapsed = 0.;
+            // A resting rim sometimes transfers its weight to a single
+            // point for a moment. Charge that excursion the time it
+            // would take to travel the same distance or angle at the
+            // quiet limit. Impacts, loss of support and control input
+            // still restart the wait. Never settle on a moving sample.
+            *elapsed =
+                if *elapsed > 0. && contact.is_some_and(|hit| hit.drive_idle && hit.speed < 0.25) {
+                    let cost = (relative.len() / QUIET_SPEED).max(spin.len() / QUIET_SPIN);
+                    (*elapsed - dt * cost).max(0.)
+                } else {
+                    0.
+                };
             return false;
         }
         *elapsed += dt;
@@ -1648,6 +1662,41 @@ mod tests {
         let hit = run.sim.time;
         run.tick();
         assert!(run.sim.time > hit);
+    }
+
+    #[test]
+    fn t07_rocking_ring_settles_on_both_edges() {
+        let craft = Craft::decode("KSP7 0 Ca").unwrap();
+        let h = f64::from(Part::Gear.spec().height) * 0.5;
+        let radius = f64::from(Part::Gear.spec().width) * 0.5;
+        // A rim can land almost flat or tip down from one side. Both
+        // the ship and a detached copy must stop rocking on the ground.
+        for (tilt, rate) in [(0.003_f64, 0.2_f64), (0.2, -0.2)] {
+            let mut f = Flight::formation(&craft, Site::Orbit).unwrap();
+            f.set_sas(false);
+            let basis = rotation::Basis {
+                right: Vec3::X,
+                nose: Vec3::Y,
+            }
+            .turn(Vec3::Z * tilt);
+            f.attitude.basis = basis;
+            f.pos = Vec3::Y * (VALE_RADIUS + h * tilt.cos() + radius * tilt.sin());
+            f.vel = f.body.surface_velocity(f.pos) - Vec3::Y * (rate.abs() * radius);
+            let inertia = f.airframe.properties(&f.stages).inertia;
+            let spin = f.body.rotation().spin() + Vec3::Z * rate;
+            f.attitude.momentum = basis.world(inertia.body.apply(basis.local(spin)));
+            let mut piece = debris::release_whole(&f);
+            piece.pos = piece.pos + Vec3::X * 10.;
+            piece.vel = piece.vel + f.body.surface_velocity(piece.pos - f.pos);
+            f.debris.push(piece);
+            for _ in 0..90 {
+                f.step(CONTROL_DT);
+            }
+            assert!(f.grounded() && f.debris[0].parked(), "tilt {tilt}");
+            assert!(f.surface_velocity().len() < 1e-8);
+            let piece = &f.debris[0];
+            assert!((piece.vel - piece.body.surface_velocity(piece.pos)).len() < 1e-8);
+        }
     }
 
     #[test]
