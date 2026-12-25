@@ -1,6 +1,6 @@
 //! Cache the local editor art separately from the assembled vehicle. Only
 //! visible pages go to Metal or a frame recording, once per distinct part.
-use crate::part_preview::{PHASES, Preview, Scratch};
+use crate::part_preview::{PHASES, PhaseHistory, Preview, Scratch};
 use astral_explorers::{
     craft::Part,
     render::{MAX_THUMBNAILS, THUMBNAIL_BYTES, Thumbnail},
@@ -20,6 +20,7 @@ pub(crate) struct Thumbnails {
     visible: Vec<Page>,
     previews: HashMap<Part, Option<Preview>>,
     scratch: Scratch,
+    history: PhaseHistory,
     hover: Option<(Part, f32)>,
     hover_seen: bool,
     attempted: Vec<Part>,
@@ -140,7 +141,7 @@ impl Thumbnails {
         let Some(preview) = self.previews.get_mut(&part).and_then(Option::as_mut) else {
             return false;
         };
-        let phase = if preview.animate(phase, &mut self.scratch) {
+        let phase = if preview.animate(part, phase, &mut self.scratch, &mut self.history) {
             phase
         } else {
             0
@@ -171,15 +172,28 @@ impl Thumbnails {
         if !self.hover_seen {
             self.hover = None;
         }
-        // A page change retires geometry and textures that cannot be drawn.
+        // A page change retires geometry, textures and phase history that
+        // cannot be drawn. Repeated hover never changes the geometry budget.
+        let before = self.previews.len();
         self.previews
             .retain(|part, _| self.attempted.contains(part));
+        if self.previews.len() != before {
+            self.history.retain(&self.attempted);
+        }
         if self.visible == self.pages {
             return;
         }
-        self.pixels.clear();
-        self.pixels.reserve(self.visible.len() * THUMBNAIL_BYTES);
-        for page in &self.visible {
+        // The ordinary moving tile changes only one page. Keep the
+        // contiguous native packet and revision semantics, but do not
+        // recopy every unchanged RGBA page on a new sampled yaw.
+        let same_size = self.pixels.len() == self.visible.len() * THUMBNAIL_BYTES;
+        if !same_size {
+            self.pixels.resize(self.visible.len() * THUMBNAIL_BYTES, 0);
+        }
+        for (i, page) in self.visible.iter().enumerate() {
+            if same_size && self.pages.get(i) == Some(page) {
+                continue;
+            }
             let pixels = match page {
                 Page::Static(part) => self.cache[part].as_ref().unwrap(),
                 Page::Mesh(part, phase) => {
@@ -187,8 +201,9 @@ impl Thumbnails {
                     if *phase == 0 { &p.default } else { &p.moving }
                 }
             };
-            self.pixels.extend_from_slice(pixels);
+            self.pixels[i * THUMBNAIL_BYTES..(i + 1) * THUMBNAIL_BYTES].copy_from_slice(pixels);
         }
+
         std::mem::swap(&mut self.pages, &mut self.visible);
         self.revision += 1;
     }
@@ -249,6 +264,41 @@ mod tests {
         art.begin();
         art.finish();
         assert!(art.previews.is_empty() && art.pixels.is_empty());
+    }
+
+    #[test]
+    fn revisiting_a_visible_tile_reuses_pixels_and_retiring_it_discards_history() {
+        let mut art = Thumbnails::default();
+        let draw = |art: &mut Thumbnails, time| {
+            art.begin();
+            assert!(art.push_preview(Core, 0., 0., 42., 0, time));
+            assert!(art.push_preview(Tank, 50., 0., 42., 1, None));
+            art.finish();
+        };
+        draw(&mut art, Some(0.));
+        let idle = art.pixels.clone();
+        draw(&mut art, Some(0.051));
+        let phase_one = art.pixels.clone();
+        assert_ne!(idle, phase_one);
+        assert_eq!(&idle[THUMBNAIL_BYTES..], &phase_one[THUMBNAIL_BYTES..]);
+        draw(&mut art, Some(0.102));
+        draw(&mut art, None);
+        assert_eq!(art.pixels, idle);
+        draw(&mut art, Some(1.));
+        draw(&mut art, Some(1.051));
+        assert_eq!(art.pixels, phase_one);
+        assert_eq!(art.history.hits, 1);
+        let revision = art.revision;
+        draw(&mut art, Some(1.052));
+        assert_eq!(art.revision, revision);
+        // Retiring Core drops all its history. Re-entering is a fresh render.
+        art.begin();
+        assert!(art.push_preview(Tank, 50., 0., 42., 0, None));
+        art.finish();
+        draw(&mut art, Some(2.));
+        draw(&mut art, Some(2.051));
+        assert_eq!(art.pixels, phase_one);
+        assert_eq!(art.history.hits, 1);
     }
 
     #[test]

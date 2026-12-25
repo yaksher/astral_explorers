@@ -152,3 +152,69 @@ fn civilian_assembly_frames() {
         }
     }
 }
+
+// Freshly warmed viewport, then a real pointer dwelling on the same tile or
+// revisiting a few visible catalogue tiles. Record every pixel-page change
+// outside the measured callback so the compared render work stays identical.
+#[test]
+#[ignore = "release catalogue CPU diagnostic with exact thumbnail-page digests"]
+fn civilian_catalogue_frames() {
+    for (horizontal, revisits) in [(false, false), (false, true), (true, true)] {
+        let mut game = game(horizontal, 0);
+        let original = game.editor.craft.encode();
+        let mut frame = Frame::default();
+        let mut input = test_input();
+        input.dt = 1. / 60.;
+        input.mx = 0.;
+        input.my = 0.;
+        for _ in 0..WARM {
+            render(&mut game, &mut frame, &input);
+        }
+        let name = if horizontal {
+            "hangar-revisit"
+        } else if revisits {
+            "vab-revisit"
+        } else {
+            "vab-rotation"
+        };
+        let n = if revisits { 360 } else { 720 };
+        let mut digest = std::hash::DefaultHasher::new();
+        let mut changed = 0usize;
+        for i in 0..n {
+            // 300 ms on a tile, then 100 ms away; after three tiles the
+            // pointer returns to the first. Continuous hover spans two turns.
+            let tile = (i / 24) % 3;
+            let over = !revisits || i % 24 < 18;
+            (input.mx, input.my) = if over {
+                let tile = catalogue::tile(input.height, if revisits { tile } else { 0 });
+                (tile.cx(), tile.cy())
+            } else {
+                (0., 0.)
+            };
+            let prior = frame.thumbnails.revision;
+            let wall = Instant::now();
+            let start = thread_ns();
+            render(&mut game, &mut frame, &input);
+            black_box(&frame);
+            let c = thread_ns() - start;
+            let w = wall.elapsed().as_nanos() as u64;
+            let updated = frame.thumbnails.revision != prior;
+            changed += usize::from(updated);
+            if updated {
+                frame.thumbnails.pixels.hash(&mut digest);
+            }
+            frame.thumbnails.revision.hash(&mut digest);
+            frame.scene.map(f32::to_bits).hash(&mut digest);
+            frame.vertices.len().hash(&mut digest);
+            frame.active_labels.hash(&mut digest);
+            println!("catalogue,{name},{i},{c},{w},{}", u8::from(updated));
+        }
+        assert!(changed >= 70);
+        assert_eq!(game.editor.craft.encode(), original);
+        assert!(matches!(game.screen, Screen::Bay));
+        println!(
+            "catalogue-end,{name},{n},{changed},{:016x}",
+            digest.finish()
+        );
+    }
+}

@@ -2,7 +2,7 @@
 //! Render only visible parts into the existing premultiplied thumbnail pages.
 use crate::vehicle::{self, Mesh, Vertex};
 use astral_explorers::craft::{Instance, Part, Wing};
-use std::io::Read;
+use std::{collections::VecDeque, io::Read};
 
 const SIDE: usize = 128;
 const PIXELS: usize = SIDE * SIDE;
@@ -25,6 +25,67 @@ pub(crate) struct Preview {
     pub default: Vec<u8>,
     pub moving: Vec<u8>,
     pub phase: u16,
+}
+
+// Only visible previews may retain sampled yaw pages. This is a separate
+// bounded RGBA history, so the existing geometry/import budget and fallback
+// decision stay exactly as before.
+const HISTORY_LIMIT: usize = 8 << 20;
+
+#[derive(Default)]
+pub(crate) struct PhaseHistory {
+    pages: VecDeque<(Part, u16, Vec<u8>)>,
+    bytes: usize,
+    #[cfg(test)]
+    pub(super) hits: usize,
+}
+
+impl PhaseHistory {
+    fn take(&mut self, part: Part, phase: u16) -> Option<Vec<u8>> {
+        let i = self
+            .pages
+            .iter()
+            .position(|(p, a, _)| *p == part && *a == phase)?;
+        let (_, _, pixels) = self.pages.remove(i)?;
+        self.bytes -= pixels.capacity();
+        #[cfg(test)]
+        {
+            self.hits += 1;
+        }
+        Some(pixels)
+    }
+
+    fn evict(&mut self) -> Option<Vec<u8>> {
+        let (_, _, pixels) = self.pages.pop_front()?;
+        self.bytes -= pixels.capacity();
+        Some(pixels)
+    }
+
+    fn spare(&mut self) -> Vec<u8> {
+        if self.bytes > HISTORY_LIMIT - PIXELS * 4 {
+            self.evict().unwrap_or_default()
+        } else {
+            Vec::new()
+        }
+    }
+
+    fn put(&mut self, part: Part, phase: u16, pixels: Vec<u8>) {
+        let size = pixels.capacity();
+        if pixels.len() != PIXELS * 4 || phase == 0 || size > HISTORY_LIMIT {
+            return;
+        }
+        debug_assert!(!self.pages.iter().any(|(p, a, _)| *p == part && *a == phase));
+        while self.bytes > HISTORY_LIMIT - size {
+            self.evict();
+        }
+        self.bytes += size;
+        self.pages.push_back((part, phase, pixels));
+    }
+
+    pub(crate) fn retain(&mut self, visible: &[Part]) {
+        self.pages.retain(|(part, _, _)| visible.contains(part));
+        self.bytes = self.pages.iter().map(|(_, _, p)| p.capacity()).sum();
+    }
 }
 
 #[derive(Default)]
@@ -158,15 +219,30 @@ impl Preview {
             + PIXELS * 4 // reserve the moving page even before the first hover
     }
 
-    pub(crate) fn animate(&mut self, phase: u16, scratch: &mut Scratch) -> bool {
+    pub(crate) fn animate(
+        &mut self,
+        part: Part,
+        phase: u16,
+        scratch: &mut Scratch,
+        history: &mut PhaseHistory,
+    ) -> bool {
         if phase == 0 {
             return true;
         }
         if self.phase == phase {
             return !self.moving.is_empty();
         }
-        let mut pixels = std::mem::take(&mut self.moving);
-        let ok = self.render(phase, scratch, &mut pixels).is_some();
+        let previous = std::mem::take(&mut self.moving);
+        let cached = history.take(part, phase);
+        let hit = cached.is_some();
+        let mut pixels = if self.phase != 0 && previous.len() == PIXELS * 4 {
+            let pixels = cached.unwrap_or_else(|| history.spare());
+            history.put(part, self.phase, previous);
+            pixels
+        } else {
+            cached.unwrap_or(previous)
+        };
+        let ok = hit || self.render(phase, scratch, &mut pixels).is_some();
         self.moving = pixels;
         self.phase = phase;
         if !ok {
@@ -274,6 +350,7 @@ mod tests {
     #[test]
     fn civilian_stock_previews_fit_and_have_image_coverage_at_every_quarter_turn() {
         let mut scratch = Scratch::default();
+        let mut history = PhaseHistory::default();
         for &part in parts()
             .iter()
             .filter(|&&p| civilian(p) && p.spec().model.is_empty())
@@ -281,7 +358,7 @@ mod tests {
             let mut p =
                 Preview::new(part, &mut scratch).unwrap_or_else(|| panic!("{}", part.spec().label));
             for phase in [0, 30, 60, 90] {
-                assert!(p.animate(phase, &mut scratch));
+                assert!(p.animate(part, phase, &mut scratch, &mut history));
                 let pixels = if phase == 0 { &p.default } else { &p.moving };
                 let mut count = 0;
                 for (i, rgba) in pixels.chunks_exact(4).enumerate() {
@@ -295,6 +372,48 @@ mod tests {
                 assert!(count > 24, "{}", part.spec().label);
             }
         }
+    }
+
+    #[test]
+    fn phase_history_is_bounded_and_evicts_oldest_pages() {
+        use astral_explorers::craft::stock::{Core, Tank};
+        let mut history = PhaseHistory::default();
+        for part in [Core, Tank] {
+            for phase in 1..PHASES {
+                history.put(part, phase, vec![phase as u8; PIXELS * 4]);
+                assert!(history.bytes <= HISTORY_LIMIT);
+            }
+        }
+        assert!(history.take(Core, 1).is_none());
+        assert_eq!(
+            history.take(Tank, PHASES - 1).unwrap()[0],
+            (PHASES - 1) as u8
+        );
+        history.retain(&[]);
+        assert_eq!(history.bytes, 0);
+        assert!(history.pages.is_empty());
+    }
+
+    #[test]
+    fn revisited_phase_is_the_exact_original_raster() {
+        use astral_explorers::craft::stock::Core;
+        let mut scratch = Scratch::default();
+        let mut history = PhaseHistory::default();
+        let mut preview = Preview::new(Core, &mut scratch).unwrap();
+        let mut expected = Vec::new();
+        for phase in [1, 2, 7, 1, 7, 0, 2, 1] {
+            assert!(preview.animate(Core, phase, &mut scratch, &mut history));
+            assert!(preview.render(phase, &mut scratch, &mut expected).is_some());
+            assert_eq!(
+                if phase == 0 {
+                    &preview.default
+                } else {
+                    &preview.moving
+                },
+                &expected
+            );
+        }
+        assert_eq!(history.hits, 4);
     }
 
     #[test]

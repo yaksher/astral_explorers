@@ -154,3 +154,111 @@ Stock captures check the production rendering stack; held interaction is
 exercised and measured in the callback diagnostic, not captured via a
 native pointer driver. Native Mac/Windows, discrete GPU, physical displays,
 and real imported artwork were not tested.
+
+## Retained exact catalogue phases
+
+Baseline `fd0367d` (already includes both picking and held-member mesh
+changes). Eight fresh 1 ms GNU gprofng profiles of
+`catalogue_preview_cpu_cost` collected 127 ms sampled CPU during cold and
+warm catalogue drawing; `Preview::render` accounted for 85 ms (67% self).
+A four-lane coverage experiment did not improve the measured phase cost
+and was discarded. The landed optimization does not change rasterization:
+it retains previously generated RGBA pages keyed by the visible part and
+its exact sampled phase. First-time phases are still rasterized normally,
+without eagerly rendering any unseen phases. The current moving page is
+unchanged; retired moving pages enter a bounded, least-recently-used
+history. History holds at most 8 MiB of RGBA vector capacity, independently
+of the existing 64 MiB preview geometry/texture budget. All history for a
+part is discarded with its visible preview. When packet size stays the
+same, only changed thumbnail pages are copied into the same contiguous
+packet; page order, draw records and revision increments are unchanged.
+
+The new opt-in diagnostic uses the actual desktop game callback and
+thumbnail frame setup/finish, with 20 idle warmup frames, 60 Hz logical
+input and 120% UI scale. It runs two continuous six-second turns on one tile
+and a 300 ms dwell / 100 ms exit pattern moving among three visible tiles
+in both buildings. The callback timing excludes glyph expansion and native
+GPU submission; after each changed thumbnail revision the diagnostic hashes
+the complete RGBA packet outside the timed section, as well as the scene
+and visible draw counters. It checks the craft remains unchanged.
+
+```sh
+cargo test --release --locked --no-run --bin astral-explorers
+taskset -c 3 <release-test-binary> civilian_catalogue_frames --ignored --nocapture --test-threads=1
+python3 benchmarks/editor/catalogue_compare.py base1.log opt1.log base2.log opt2.log base3.log opt3.log --raw phase.csv.gz --ends phase-ends.csv
+```
+
+For the baseline, copy only the new `civilian_catalogue_frames` diagnostic
+into `src/editor/performance.rs` at the stated base. The rest of the
+baseline source is unmodified. Linux x86-64 cloud VM, Rust 1.95 release,
+five fresh alternating process pairs pinned to CPU 3; the unrelated release
+CLI build was pinned to CPU 2. Other workers used distinct assigned cores.
+Report median of run medians and nearest-rank p95s, using current-thread
+CPU nanoseconds. All 10 processes agreed on every thumbnail-update flag,
+frame digest and update count: 239 / 90 / 90 respectively.
+
+| Scenario | Baseline p50/p95 ms | History p50/p95 ms | p50 speedup |
+|---|---:|---:|---:|
+| First turn, changed packets only | 0.768 / 1.054 | 0.789 / 1.010 | 0.97× |
+| Second turn, changed packets only | 0.759 / 1.036 | 0.063 / 0.094 | 11.95× |
+| VAB short revisits, changed packets only | 0.621 / 1.010 | 0.052 / 0.811 | 11.97× |
+| Hangar short revisits, changed packets only | 0.646 / 0.923 | 0.040 / 0.721 | 16.28× |
+| VAB short revisits, all frames | 0.054 / 0.780 | 0.049 / 0.104 | 1.09× |
+| Hangar short revisits, all frames | 0.040 / 0.779 | 0.037 / 0.143 | 1.09× |
+
+Changed-packet rows include the unchanged-orientation reset on hover exit.
+The first turn is not faster, and some initial cache misses remain in the
+revisit p95. All-frame p95 through the second turn fell from 0.905 to
+0.098 ms; through short revisits in the VAB and hangar it fell 7.49× and
+5.44× respectively. These figures are warm callback CPU, not native FPS,
+GPU bandwidth or renderer upload reductions.
+
+[Raw phase frames](catalogue-phase-samples.csv.gz) ·
+[exact end digests](catalogue-phase-ends.csv) ·
+[ordinary editor control frames](catalogue-controls.csv.gz).
+
+The ordinary mixed control series showed noisy 514-part pointer and held
+medians despite neither interaction using phase history. Seven further
+fresh, alternating, single-case pairs after the local CLI build completed
+are linked here. The 514-part pick median stayed 0.091 vs 0.092 ms, with
+p95 0.122 vs 0.164 ms (individual run tails ranged from 0.108 to 0.452 ms);
+held motion was 0.272/0.409 vs 0.271/0.402 ms p50/p95. No median control
+regression was established; the 514-part tail difference is not explained
+by these measurements. No speedup is claimed for ordinary picking or
+placement from this patch.
+
+[Dedicated 514-part pick controls](catalogue-control-vab-512-pick.csv.gz) ·
+[dedicated held controls](catalogue-control-vab-48-held.csv.gz).
+
+The release desktop suite passed 321 tests, 18 ignored, zero failures.
+New focused tests check exact phase pixels against fresh rasterization,
+same-orientation defaults, history eviction and the 8 MiB bound, a
+non-hovered neighbor, repeated hover/reset, unchanged revision on a repeated
+phase and removal of history on tile retirement. The original hover-only
+tests still pass in both hangars.
+
+### Native capture qualification
+
+SDL offscreen, Linux software Vulkan, 4× MSAA, 120% UI scale. Seven
+baseline/optimized production CLI captures have byte-identical KFRs and
+PNGs; each was replayed using the final CLI in a separate process and the
+PNG again compared byte-for-byte. Stock Helio and Elevon visibly change
+between 0 and 1.5 seconds. A generated synthetic local textured parcel
+and malformed neighbor (the static fallback) are also checked. To reproduce:
+
+```sh
+ASTRAL_EXPLORERS_UI_SCALE=120 ASTRAL_EXPLORERS_RECORD_FRAME=helio.kfr \
+  astral-explorers --capture helio.png bay --find Helio --hover-preview 82 150 1.5
+astral-explorers --replay-frame helio.kfr replay.png
+cmp helio.png replay.png
+# Repeat with age 0, and with hangar --find Elevon.
+python3 tools/preview_fixture.py target/preview-fixture
+ASTRAL_KSP_PARTS="$PWD/target/preview-fixture/parts.toml" \
+  ASTRAL_EXPLORERS_UI_SCALE=120 ASTRAL_EXPLORERS_RECORD_FRAME=parcel.kfr \
+  astral-explorers --capture parcel.png bay --find Preview --hover-preview 82 150 1.5
+# Repeat age 0; malformed neighbor is at 150 150.
+```
+
+[Native capture SHA-256 values](catalogue-native-sha256.txt). No real
+owner-installed artwork or native macOS/Windows, discrete GPU, physical
+pointer/display, GPU upload timing or presentation FPS was qualified.
