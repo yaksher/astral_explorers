@@ -59,3 +59,24 @@ contact sheets contain all items in their generation batch.
 | 4 | `22-lightband` | 1519 | 2784 | `e6764676ab01bebb80e1a83dace0402695731bd9e7bbb24d4ebeaed22970fea8` | `c86e44f72858ae51018288939bcfbb10d8776282e39e9662ccd299d30e3d704b` |
 | 4 | `22-falcon` | 1421 | 2592 | `49769db609f16ac9d41af5fe1f31ffc0d6e306b2afc51d3a9e9e933eff5c2b79` | `3fbbe4506d16a61a8c43b93f88cd16ffb2e4f28afe435323be54818cf570f806` |
 | 4 | `23-shuttle` | 1421 | 2592 | `da895832880ead25c1c8d79b46c6bb0558f66d4b813ef7b7cd944a5a503e2786` | `2d6a0449cd103a665dd4064b7d5008d08ce4fb3d3db4ef62685514222fd1157d` |
+| 5 | `24-atlas-lpf` | 1568 | 2880 | `40f903c32f209301a28086666f9be7100df3a722f4b34d5f1764ca34830059ee` | `80450e47f0a47ff86a55d0841777f68c94c9bfebae7c7ab857d019f095f54414` |
+| 5 | `22-electron` | 1421 | 2592 | `7148be210ec4844905c7cc60cd713360fa8dbbd3f9a077eda0ea75de52cd785c` | `69d8932dca5b06b2ee1733c93766837e0a779a24fd102cfb44354d72898a1b36` |
+| 5 | `22-sic` | 1519 | 2784 | `a9dcf80d9988bcadfc5620323c5a58aa52d73be052f586a5b454c595d586fdc6` | `26d7918c58a9b5585c763af3ad201552c4d72ff0baeb4176cefb9ee2702b1cdf` |
+| 5 | `22-sii` | 1470 | 2688 | `0f0b81ba60efe685e259252314c249eaeb814cf39aec9e23cae7d78371b2c6ef` | `d367af4c61fb475abe05dc0bc56612e1476bdf8a9583b1871ba003505769a875` |
+| 5 | `24-electron` | 1470 | 2688 | `7d958b9908a2d52f6982ef55ea73def59e831dd82041157d4cb9254283e979dd` | `bbad92e0f2a23312271129b41c4740e7dff2a89044c367d52baa357794901aab` |
+
+Final verification: exact 26 assigned IDs (16 new storage-shell records and
+10 visual fitting records), no omissions or extras; 26 distinct AEM hashes
+and 26 distinct RGBA hashes. Total 38,122 vertices and 69,696 triangles
+(1,421–1,568 vertices / 2,592–2,880 triangles per artwork), 29,472,240
+raw AEM+RGBA bytes. All five `--verify` commands passed with the final
+source, including byte-identical 1020×832 contact sheets; all were visually
+inspected. Neutral artwork, no in-game rendering test or activation.
+
+| Contact sheet | SHA-256 |
+|---|---|
+| [shells-contact-1.png](shells-contact-1.png) | `6a82cd9cad6a364d63ff0312836ba5426dbe0e4730c80abccad3b2fee0b5a232` |
+| [shells-contact-2.png](shells-contact-2.png) | `7e10eb1a4143fe3a71b95930d5671326e4f599e714303cfc8c43df056e1ba54c` |
+| [shells-contact-3.png](shells-contact-3.png) | `bb18d28d03691ece9648ab8ea7b2442f759a44dba23d824e1d166f87d71b33d8` |
+| [shells-contact-4.png](shells-contact-4.png) | `813c8b34ead7156e31b4c451946b5713fd7521d47a37a7dad4c38981eb2fd508` |
+| [shells-contact-5.png](shells-contact-5.png) | `5cb3ed0c7f3635b5de6b4bd8f85ddafe789d5662c10a69d57d878792c93b5f73` |
