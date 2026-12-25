@@ -193,6 +193,99 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "release-only saved design I/O benchmark"]
+    fn profile_saved_design_write() {
+        use crate::thread_clock::thread_ns;
+        use std::{fmt::Write as _, hint::black_box, time::Instant};
+        const BATCHES: usize = 31;
+        fn sample(label: &str, count: usize, mut run: impl FnMut()) {
+            for _ in 0..count {
+                run();
+            }
+            let mut cpu = [0_u64; BATCHES];
+            let mut wall = [0_u128; BATCHES];
+            for i in 0..BATCHES {
+                let start = thread_ns();
+                let elapsed = Instant::now();
+                for _ in 0..count {
+                    run();
+                }
+                wall[i] = elapsed.elapsed().as_nanos() / count as u128;
+                cpu[i] = (thread_ns() - start) / count as u64;
+            }
+            cpu.sort_unstable();
+            wall.sort_unstable();
+            let p95 = (95 * BATCHES).div_ceil(100) - 1;
+            println!(
+                "design_write,{label},{count},{},{},{},{}",
+                cpu[BATCHES / 2],
+                cpu[p95],
+                wall[BATCHES / 2],
+                wall[p95]
+            );
+        }
+        let dir =
+            std::env::temp_dir().join(format!("astral-design-profile-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        let library = Library::at(dir.clone());
+        let out = std::env::var_os("ASTRAL_DESIGN_WRITE_OUT").map(PathBuf::from);
+        if let Some(out) = &out {
+            fs::create_dir_all(out).unwrap();
+        }
+        let radial = |count: usize| {
+            // One radial tank on every second central tank. Spacing is
+            // valid, and each ring adds exactly one logical piece.
+            let mut design = format!("KSP7 0 Aa{}", "Ba".repeat(2 * count));
+            for i in 0..count {
+                write!(design, " {},90,0,1,0,0,Ba", 2 * i + 1).unwrap();
+            }
+            let craft = Craft::decode(&design).unwrap();
+            assert_eq!(craft.encode(), design);
+            craft
+        };
+        let mut cases = vec![
+            ("stock", Craft::default()),
+            (
+                "center514",
+                Craft::decode(&format!("KSP7 0 Aa{}Da", "Ba".repeat(512))).unwrap(),
+            ),
+        ];
+        for (name, count) in [("radial128", 128), ("radial512", 512), ("radial2048", 2048)] {
+            cases.push((name, radial(count)));
+        }
+        for (name, craft) in cases {
+            let reference = craft.encode();
+            assert_eq!(Craft::decode(&reference).unwrap(), craft);
+            println!(
+                "design_write_size,{name},{},{}",
+                craft.logical_len(),
+                reference.len()
+            );
+            let repeats = if name == "stock" {
+                64
+            } else if name == "radial2048" {
+                1
+            } else {
+                8
+            };
+            sample(&format!("{name}_encode"), repeats, || {
+                black_box(black_box(&craft).encode());
+            });
+            library.save(name, &craft, false).unwrap();
+            sample(&format!("{name}_save"), 1, || {
+                library.save(name, black_box(&craft), true).unwrap();
+            });
+            let saved = fs::read(dir.join(format!("{name}.craft"))).unwrap();
+            assert_eq!(saved, reference.as_bytes());
+            assert_eq!(library.load(name).unwrap(), craft);
+            if let Some(out) = &out {
+                fs::write(out.join(format!("{name}.craft")), saved).unwrap();
+            }
+        }
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn saves_and_renames_keep_designs_independent() {
         check("designs", |lib, dir| {
             let demo = Craft::default();

@@ -136,12 +136,6 @@ impl Craft {
         }
         text
     }
-    fn custom_config(&self, i: usize) -> Option<Config> {
-        let config = self.config(i)?;
-        // Geometry is already stored with the part in its stack.
-        (config.wing.is_none() && config != Config::for_part(self.part(i)?)).then_some(config)
-    }
-
     pub(super) fn has_setting(&self, test: fn(Config) -> bool) -> bool {
         self.stack
             .iter()
@@ -183,12 +177,18 @@ impl Craft {
             write!(text, ",{},", r.anchor).unwrap();
             write_stack(&mut text, &r.stack);
         }
-        for i in 0..self.logical_len() {
-            let stage = self.action_stage(i);
-            let pose = self.pose(i).unwrap();
-            let config = self.custom_config(i);
+        // Logical indices follow the central stack, then each ring's
+        // optional rail and side stack. Traverse that storage once rather
+        // than repeatedly locating each index through all earlier rings.
+        let mut index = 0_usize;
+        let mut settings = |part: Part, stage: Option<u8>, pose: Pose, config: Config| {
+            let i = index;
+            index += 1;
+            // Geometry is already stored with the part in its stack.
+            let config =
+                (config.wing.is_none() && config != Config::for_part(part)).then_some(config);
             if stage.is_none() && pose == Pose::default() && config.is_none() {
-                continue;
+                return;
             }
             write!(text, ";{i},{}", stage.map_or(-1, i16::from)).unwrap();
             for value in pose.offset.into_iter().chain(pose.rotation) {
@@ -215,7 +215,19 @@ impl Craft {
                     write!(text, ",{}", c.gimbal_limit).unwrap();
                 }
             }
+        };
+        for piece in &self.stack {
+            settings(piece.part, piece.stage, piece.pose, piece.config);
         }
+        for ring in &self.rings {
+            if let Some(part) = ring.rail {
+                settings(part, ring.rail_stage, ring.rail_pose, ring.rail_config);
+            }
+            for piece in &ring.stack {
+                settings(piece.part, piece.stage, piece.pose, piece.config);
+            }
+        }
+        debug_assert_eq!(index, self.logical_len());
         for (i, [a, b]) in self.welds.iter().enumerate() {
             text.push(if i == 0 { '|' } else { ' ' });
             write!(text, "{a},{b}").unwrap();
@@ -399,6 +411,22 @@ impl Craft {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn saved_settings_follow_logical_storage_order_including_empty_rails() {
+        // Independent canonical bytes from the old index-based encoder:
+        // central pose, rail stage/pose, side tank custom settings,
+        // the next empty rail's pose, and a detached group.
+        let design = concat!(
+            "KSP7 1 BaBa 0,90,0,1,1,0,Ba 1,270,0,1,1,0,-",
+            ";0,-1,0,1,0,0,0,0;2,0,0,2,0,0,0,0",
+            ";3,-1,0,3,0,0,0,0,false,false,37,100,100,0,M",
+            ";4,-1,0,4,0,0,0,0\n1,2,3,1,0,KSP7 0 Ba;0,-1,0,5,0,0,0,0"
+        );
+        let craft = Craft::decode(design).unwrap();
+        assert_eq!(craft.encode(), design);
+        assert_eq!(Craft::decode(&craft.encode()), Ok(craft));
+    }
 
     #[test]
     fn side_stacks_empty_rails_and_rotations_round_trip() {
