@@ -438,27 +438,142 @@ impl Scroll {
     }
 }
 
+// Only the static caption layout is retained. The font atlas is immutable
+// for the process, and the final scaled centering/color is still live.
+const CAPTION_SLOTS: usize = 64;
+const CAPTION_LABEL_LIMIT: usize = 256;
+
+struct Caption {
+    label: std::borrow::Cow<'static, str>,
+    split: Option<usize>,
+    sizes: [f32; 2],
+}
+
+impl Caption {
+    fn new(label: &'static str, width: f32) -> Self {
+        // The tile font uses ASCII. Render the multiplication sign as x
+        // so it does not become two replacement glyphs.
+        let label = if label.contains('×') {
+            std::borrow::Cow::Owned(label.replace('×', "x"))
+        } else {
+            std::borrow::Cow::Borrowed(label)
+        };
+        let measure = |s: &str| crate::platform::measure(s, 11., BOLD);
+        let split = if measure(&label) > width {
+            label.find(' ')
+        } else {
+            None
+        };
+        let fit = |s: &str| 11. * (width / measure(s)).min(1.);
+        let sizes = if let Some(i) = split {
+            [fit(&label[..i]), fit(&label[i + 1..])]
+        } else {
+            [fit(&label), 0.]
+        };
+        Self {
+            label,
+            split,
+            sizes,
+        }
+    }
+
+    fn height(&self) -> f32 {
+        if self.split.is_some() { 27. } else { 17. }
+    }
+
+    fn draw(&self, g: &mut Canvas, b: Rect, color: Color) {
+        let mut line = |s: &str, y: f32, size: f32| {
+            g.center(b.cx(), y - size * 0.6, size, color, BOLD, s);
+        };
+        if let Some(i) = self.split {
+            line(&self.label[..i], b.bottom() - 20., self.sizes[0]);
+            line(&self.label[i + 1..], b.bottom() - 9., self.sizes[1]);
+        } else {
+            line(&self.label, b.bottom() - 10., self.sizes[0]);
+        }
+    }
+}
+
+#[derive(Default)]
+struct CaptionEntry {
+    key: Option<(Part, u32, u32)>,
+    layout: Option<Caption>,
+}
+
+#[derive(Default)]
+pub(super) struct Captions {
+    slots: Vec<CaptionEntry>,
+    #[cfg(test)]
+    force_fresh: bool,
+    #[cfg(test)]
+    builds: usize,
+    #[cfg(test)]
+    hits: usize,
+    #[cfg(test)]
+    normalized_allocations: usize,
+}
+
+impl Captions {
+    fn paint(
+        &mut self,
+        slot: usize,
+        part: Part,
+        width: f32,
+        scale: f32,
+        draw: impl FnOnce(&Caption),
+    ) {
+        let label = &*part.spec().label;
+        let retain = slot < CAPTION_SLOTS && label.len() <= CAPTION_LABEL_LIMIT;
+        #[cfg(test)]
+        let retain = retain && !self.force_fresh;
+        if !retain {
+            let layout = Caption::new(label, width);
+            #[cfg(test)]
+            {
+                self.builds += 1;
+                self.normalized_allocations +=
+                    usize::from(matches!(&layout.label, std::borrow::Cow::Owned(_)));
+            }
+            draw(&layout);
+            return;
+        }
+        if self.slots.is_empty() {
+            self.slots.resize_with(CAPTION_SLOTS, CaptionEntry::default);
+        }
+        let key = (part, width.to_bits(), scale.to_bits());
+        let entry = &mut self.slots[slot];
+        if entry.key != Some(key) {
+            let layout = Caption::new(label, width);
+            #[cfg(test)]
+            {
+                self.builds += 1;
+                self.normalized_allocations +=
+                    usize::from(matches!(&layout.label, std::borrow::Cow::Owned(_)));
+            }
+            entry.layout = Some(layout);
+            entry.key = Some(key);
+        } else {
+            #[cfg(test)]
+            {
+                self.hits += 1;
+            }
+        }
+        draw(entry.layout.as_ref().unwrap());
+    }
+}
+
 // Wrap longer names at a space when possible. The tooltip still shows
 // the full part title, including for imported hardware.
-fn part_icon(g: &mut Canvas, b: Rect, p: Part, color: Color, hot: bool, time: f32) {
-    // The tile font uses ASCII. Render the multiplication sign in pack
-    // labels as x so it does not become two replacement glyphs.
-    let label = p.spec().label.as_ref();
-    let label = if label.contains('×') {
-        std::borrow::Cow::Owned(label.replace('×', "x"))
-    } else {
-        std::borrow::Cow::Borrowed(label)
-    };
-    let label = label.as_ref();
-    let width = b.w - 5.;
-    let measure = |s: &str| crate::platform::measure(s, 11., BOLD);
-    let split = if measure(label) > width {
-        label.split_once(' ')
-    } else {
-        None
-    };
-    let caption = if split.is_some() { 27. } else { 17. };
-    let space = b.h - caption;
+fn part_icon(
+    g: &mut Canvas,
+    b: Rect,
+    p: Part,
+    color: Color,
+    hot: bool,
+    time: f32,
+    caption: &Caption,
+) {
+    let space = b.h - caption.height();
     // Imported icons already have transparent margins.
     let size = if p.spec().model.is_empty() {
         space - 9.
@@ -501,16 +616,7 @@ fn part_icon(g: &mut Canvas, b: Rect, p: Part, color: Color, hot: bool, time: f3
             label,
         );
     }
-    let mut line = |s: &str, y| {
-        let size = 11. * (width / measure(s)).min(1.);
-        g.center(b.cx(), y - size * 0.6, size, color, BOLD, s);
-    };
-    if let Some((a, z)) = split {
-        line(a, b.bottom() - 20.);
-        line(z, b.bottom() - 9.);
-    } else {
-        line(label, b.bottom() - 10.);
-    }
+    caption.draw(g, b, color);
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -926,7 +1032,10 @@ impl Editor {
                 u32::from(hot),
                 |g| tile_chrome(g, b, hot),
             );
-            part_icon(g, b, p, color, hot, time);
+            self.catalogue_captions
+                .paint(j, p, b.w - 5., g.scale, |caption| {
+                    part_icon(g, b, p, color, hot, time, caption);
+                });
             if hot && g.i.pressed {
                 picked = Some(p);
             }
@@ -1052,7 +1161,8 @@ mod tests {
                 let mut g = Canvas::scaled(&mut frame, &input, scale);
                 let b = tile(g.h, 0);
                 let factor = g.scale;
-                part_icon(&mut g, b, part, WHITE, false, 0.);
+                let caption = Caption::new(&part.spec().label, b.w - 5.);
+                part_icon(&mut g, b, part, WHITE, false, 0., &caption);
                 let mark = frame.texts.iter().find(|t| t.text == badge).unwrap();
                 assert!(mark.x >= b.x * factor && mark.x + mark.size < b.right() * factor);
                 assert!(mark.y >= b.y * factor && mark.y + mark.size < b.bottom() * factor);
@@ -1712,14 +1822,14 @@ mod chrome_tests {
         ui_scale::UiScale,
     };
 
-    fn draw(game: &mut Game, frame: &mut Frame, input: &Input) {
+    pub(super) fn draw(game: &mut Game, frame: &mut Frame, input: &Input) {
         frame.vertices.clear();
         frame.thumbnails.begin();
         game.render(input, frame);
         frame.thumbnails.finish();
     }
 
-    fn exact(a: &Frame, b: &Frame) {
+    pub(super) fn exact(a: &Frame, b: &Frame) {
         assert_eq!(a.scene.map(f32::to_bits), b.scene.map(f32::to_bits));
         assert_eq!(a.vertices.len(), b.vertices.len());
         for (x, y) in a.vertices.iter().zip(&b.vertices) {
@@ -2461,6 +2571,235 @@ mod catalogue_keyboard_tests {
                     assert_eq!(a.editor.undo.len(), undo);
                     assert_eq!(b.editor.undo.len(), undo);
                     assert!(a.editor.grip.is_none() && a.editor.selected.is_none());
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod caption_tests {
+    use super::chrome_tests::{draw, exact};
+    use super::*;
+    use crate::{
+        Game, Screen,
+        platform::{Frame, test_input},
+        thread_clock::thread_ns,
+        ui_scale::UiScale,
+    };
+
+    #[test]
+    fn caption_layout_matches_original_and_rebuilds_only_for_changed_keys() {
+        let _ = test_input();
+        for label in [
+            "Cabin",
+            "Cargo Container × 3",
+            "Wider decorative cabin",
+            "a very long caption without engineered detail",
+            "",
+            " A",
+            "é × b",
+        ] {
+            for width in [4., 56., 128., 196.] {
+                let actual = Caption::new(label, width);
+                let old = if label.contains('×') {
+                    label.replace('×', "x")
+                } else {
+                    label.to_owned()
+                };
+                let measure = |s: &str| crate::platform::measure(s, 11., BOLD);
+                let split = if measure(&old) > width {
+                    old.split_once(' ')
+                } else {
+                    None
+                };
+                let fit = |s: &str| 11. * (width / measure(s)).min(1.);
+                assert_eq!(&*actual.label, old);
+                if let Some((a, b)) = split {
+                    assert_eq!(actual.split, Some(a.len()));
+                    assert_eq!(
+                        actual.sizes.map(f32::to_bits),
+                        [fit(a), fit(b)].map(f32::to_bits)
+                    );
+                    assert_eq!(actual.height(), 27.);
+                } else {
+                    assert_eq!(actual.split, None);
+                    assert_eq!(actual.sizes[0].to_bits(), fit(&old).to_bits());
+                    assert_eq!(actual.height(), 17.);
+                }
+            }
+        }
+        let mut cache = Captions::default();
+        let p = craft::Part::Cabin;
+        for (part, width, scale) in [
+            (p, 100., 1.),
+            (p, 100., 1.),
+            (p, 98., 1.),
+            (p, 98., 0.7),
+            (craft::Part::Battery, 98., 0.7),
+        ] {
+            cache.paint(0, part, width, scale, |caption| {
+                let original = Caption::new(&part.spec().label, width);
+                assert_eq!(&*caption.label, &*original.label);
+                assert_eq!(
+                    caption.sizes.map(f32::to_bits),
+                    original.sizes.map(f32::to_bits)
+                );
+                assert_eq!(caption.split, original.split);
+            });
+        }
+        assert_eq!(cache.builds, 4);
+        assert_eq!(cache.hits, 1);
+        assert_eq!(cache.slots.len(), CAPTION_SLOTS);
+        cache.paint(CAPTION_SLOTS, p, 99., 1., |_| {});
+        assert_eq!(cache.builds, 5);
+        assert_eq!(cache.slots.len(), CAPTION_SLOTS);
+    }
+
+    fn game(hangar: bool, fresh: bool, query: &str) -> Game {
+        let mut game = Game {
+            ui_scale: UiScale::MAX,
+            ..Game::default()
+        };
+        if hangar {
+            game.open_bench(true);
+        }
+        game.editor.filter_parts(query).unwrap();
+        game.editor.catalogue_captions.force_fresh = fresh;
+        game
+    }
+
+    fn cargo_available() -> bool {
+        let query = NameQuery::new("Cargo Container");
+        craft::parts().iter().any(|&p| matches_name(p, &query))
+    }
+
+    #[test]
+    fn captions_match_fresh_layout_on_actual_query_scroll_and_resize() {
+        let query = if cargo_available() {
+            "Cargo Container"
+        } else {
+            "cabin"
+        };
+        for hangar in [false, true] {
+            let (mut a, mut b) = (game(hangar, true, query), game(hangar, false, query));
+            let (mut fa, mut fb) = (Frame::default(), Frame::default());
+            let original = a.editor.craft.encode();
+            for i in 0..36 {
+                let mut input = test_input();
+                if i >= 18 {
+                    a.ui_scale = UiScale::MIN;
+                    b.ui_scale = UiScale::MIN;
+                    input.width = 1600.;
+                    input.height = 900.;
+                }
+                if i == 12 || i == 15 {
+                    let q = if i == 12 {
+                        "no matching caption"
+                    } else {
+                        query
+                    };
+                    a.editor.filter_parts(q).unwrap();
+                    b.editor.filter_parts(q).unwrap();
+                }
+                let scale = Canvas::scaled(&mut Frame::default(), &input, a.ui_scale).scale;
+                if i % 4 == 1 {
+                    input.mx = LEFT * 0.5 * scale;
+                    input.my = (bounds(input.height / scale).bottom() - 5.) * scale;
+                    input.scroll = if i % 8 == 1 { -1. } else { 1. };
+                } else if i % 4 == 2 {
+                    let r = Grid::new(input.height / scale, craft::parts().len()).tile(0);
+                    (input.mx, input.my) = (r.cx() * scale, r.cy() * scale);
+                }
+                draw(&mut a, &mut fa, &input);
+                draw(&mut b, &mut fb, &input);
+                exact(&fa, &fb);
+                assert_eq!(a.editor.craft.encode(), original);
+                assert_eq!(b.editor.craft.encode(), original);
+                assert!(matches!(a.screen, Screen::Bay));
+                assert!(matches!(b.screen, Screen::Bay));
+            }
+            assert!(b.editor.catalogue_captions.hits > 0);
+            assert!(a.editor.catalogue_captions.builds > b.editor.catalogue_captions.builds);
+        }
+    }
+
+    #[test]
+    #[ignore = "paired release caption-layout callback benchmark"]
+    fn caption_layout_paired() {
+        use std::{hint::black_box, time::Instant};
+        for hangar in [false, true] {
+            for (name, query, scroll) in [
+                ("cabin", "cabin", false),
+                ("cargo", "Cargo Container", false),
+                ("cargo-scroll", "Cargo Container", true),
+                ("empty", "no matching caption", false),
+            ] {
+                if query == "Cargo Container" && !cargo_available() {
+                    continue;
+                }
+                for block in 0..5 {
+                    let (mut a, mut b) = (game(hangar, true, query), game(hangar, false, query));
+                    let (mut fa, mut fb) = (Frame::default(), Frame::default());
+                    let original = a.editor.craft.encode();
+                    let counts = |g: &Game| {
+                        let c = &g.editor.catalogue_captions;
+                        [c.builds, c.normalized_allocations, c.hits]
+                    };
+                    let (mut start_a, mut start_b) = ([0; 3], [0; 3]);
+                    for i in 0..144 {
+                        if i == 24 {
+                            start_a = counts(&a);
+                            start_b = counts(&b);
+                        }
+                        let mut input = test_input();
+                        if scroll {
+                            input.mx = LEFT * 0.5;
+                            input.my = bounds(input.height).bottom() - 5.;
+                            if i % 24 == 0 {
+                                input.scroll = if i % 48 == 0 { -1. } else { 1. };
+                            }
+                        }
+                        let measure = |g: &mut Game, f: &mut Frame| {
+                            let wall = Instant::now();
+                            let start = thread_ns();
+                            draw(g, f, &input);
+                            black_box(&f);
+                            (thread_ns() - start, wall.elapsed().as_nanos())
+                        };
+                        let (ta, tb) = if (i + block) % 2 == 0 {
+                            (measure(&mut a, &mut fa), measure(&mut b, &mut fb))
+                        } else {
+                            let tb = measure(&mut b, &mut fb);
+                            let ta = measure(&mut a, &mut fa);
+                            (ta, tb)
+                        };
+                        if i >= 24 {
+                            println!(
+                                "caption,{},{name},{hangar},{block},{i},{},{},{},{},{}",
+                                craft::parts().len(),
+                                input.scroll != 0.,
+                                ta.0,
+                                tb.0,
+                                ta.1,
+                                tb.1
+                            );
+                        }
+                        exact(&fa, &fb);
+                    }
+                    let ca = counts(&a);
+                    let cb = counts(&b);
+                    println!(
+                        "caption-count,{},{name},{hangar},{block},{},{},{},{},{}",
+                        craft::parts().len(),
+                        ca[0] - start_a[0],
+                        cb[0] - start_b[0],
+                        ca[1] - start_a[1],
+                        cb[1] - start_b[1],
+                        cb[2] - start_b[2]
+                    );
+                    assert_eq!(a.editor.craft.encode(), original);
+                    assert_eq!(b.editor.craft.encode(), original);
                 }
             }
         }
