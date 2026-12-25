@@ -408,6 +408,10 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
     if(body>WorldMoon && (primary || (map && int(s[46])==in.key))){
         float3 local=map ? delta-readAxis(s,43)
                          : flightBasis(s)*(delta+readAxis(s,20)+float3(0,s[8]+s[9],0));
+        if(s[87]<0.f&&body==int(-s[87])){
+            float3 pole=ringPole(s);
+            local=float3(local.x,local.y*pole.z-local.z*pole.y,dot(local,pole));
+        }
         float3 up=bodyAxes(normalize(local),map?float2(s[47],s[48]):spin);
         soil=orbitalDetail(soil,up,aa/(map?s[49]:s[9]),body,value,ground);
     }
@@ -455,6 +459,7 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
     }else if(body!=WorldSun){
         soil*=.22f+.95f*sqrt(saturate(lit));
     }
+    if(s[87]<0.f&&body==int(-s[87]))soil*=ringShadow(ray,distance,aa,s);
     float3 center=airCenter(s);
     bool localAir=in.key==airKey(s);
     if(localAir||length(center)<distance){
@@ -466,5 +471,5 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
                     : sampleHaze(uv,surface,distance,eyeHeight,airDepth(s));
         soil=throughAir(soil,air);
     }
-    return float4(soil,1);
+    return float4(rings(soil,ray,distance,s),1);
 }

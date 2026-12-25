@@ -1191,6 +1191,7 @@ pub fn pilot_scene(
     s[69] = (f.body.mu() / (f.body.radius() + altitude).max(1.).powi(2)) as f32;
     if f.body.has_ocean() && altitude < 2500. {
         s[87] = f.time.rem_euclid(256.) as f32;
+        s[88..92].fill(0.);
         if let Some((offset, radius)) = f.waterline() {
             let point = local(offset);
             s[88..92].copy_from_slice(&[

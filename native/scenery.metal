@@ -203,6 +203,85 @@ inline float3 corona(float3 dir,constant float* s){
     return float3(1.f,.59f,.24f)*glow;
 }
 
+// A filtered radial opacity profile. The difference of clamped ramps
+// conserves the coverage of narrow ringlets even below one pixel.
+inline float annulus(float r,float a,float b,float width){
+    return saturate(.5f+(r-a)/width)-saturate(.5f+(r-b)/width);
+}
+inline float4 ringDust(int body,float3 hit,float width){
+    float r=length(hit);
+    if(r<1.f||r>2.65f)return float4(0.f);
+    float stripes=.12f*sin(85.f*r+sin(29.f*r)*2.f)*(1.f-smoothstep(.02f,.06f,width))
+                 +.1f*sin(372.f*r)*(1.f-smoothstep(.004f,.017f,width))
+                 +.09f*sin(1288.f*r+cos(136.f*r))*(1.f-smoothstep(.001f,.005f,width));
+    if(body==WorldSaturn){
+        float c=.19f*annulus(r,1.23f,1.53f,width);
+        float b=1.45f*annulus(r,1.53f,1.936f,width);
+        float a=.57f*annulus(r,2.011f,2.27f,width)-.52f*annulus(r,2.21f,2.22f,width);
+        float tau=c+b+a+.25f*annulus(r,2.323f,2.336f,width)+.027f*annulus(r,1.13f,2.34f,width);
+        float warm=.5f+.28f*sin(38.f*r)+.2f*cos(17.f*r);
+        float3 ice=mix(float3(.79,.79,.77),float3(1,.87,.67),warm);
+        return float4(ice*(.95f+stripes*.5f),tau*(1.f+stripes));
+    }
+    if(body==WorldUranus){
+        float tau=.16f*annulus(r,1.63f,1.73f,width)+.37f*annulus(r,1.747f,1.77f,width)
+            +.45f*annulus(r,1.82f,1.85f,width)+.94f*annulus(r,1.99f,2.024f,width);
+        return float4(.63f,.77f,.82f,tau);
+    }
+    if(body==WorldNeptune){
+        float arcs=smoothstep(.62f,1.f,hit.x/r)*(.65f+.3f*cos(33.f*hit.y));
+        float tau=.17f*annulus(r,1.7f,1.75f,width)+.19f*annulus(r,2.13f,2.19f,width)
+            +(.25f+arcs)*annulus(r,2.526f,2.55f,width);
+        return float4(.67f,.71f,.83f,tau);
+    }
+    return float4(.96f,.78f,.60f,.09f*annulus(r,1.712f,1.806f,width)
+                   +.02f*annulus(r,1.35f,2.5f,width)*(1.f+stripes));
+}
+inline float3 ringPole(constant float* s){
+    float angle=2.f*fract(-s[87]);
+    return float3(0,-sin(angle),cos(angle));
+}
+inline float3 ringFrame(float3 ray,constant float* s){
+    if(chartView(s))return ray;
+    float3x3 basis=flightBasis(s);
+    return basis*ray;
+}
+// Use the actual ray to a fragment, independent of the star dome's
+// magnification. Distances and the camera-relative centre are in radii.
+inline float3 rings(float3 background,float3 ray,float depth,constant float* s){
+    if(s[87]>=0.f)return background;
+    float3 dir=ringFrame(ray,s);
+    float3 center=float3(s[88],s[89],s[90]);
+    float3 pole=ringPole(s);
+    float slope=dot(dir,pole);
+    if(abs(slope)<.00001f)return background;
+    float t=dot(center,pole)/slope;
+    if(t<=0.f||t*s[91]>=depth)return background;
+    float3 hit=t*dir-center;
+    float width=clamp(t/(s[chartView(s)?18:34]*abs(slope)),.00003f,.5f);
+    float4 dust=ringDust(int(-s[87]),hit,width);
+    if(dust.a<=0.f)return background;
+    float3 sun=ringFrame(chartSun(s),s);
+    float shadow=dot(hit,sun)<0.f?1.f-smoothstep(.982f,1.015f,length(cross(hit,sun))):0.f;
+    float opening=dot(sun,pole);
+    float light=.39f+.54f*sqrt(abs(opening))+.12f*saturate(dot(sun,dir));
+    if(slope*opening>0.f)light*=.63f;
+    float alpha=1.f-exp(-dust.a/max(.16f,abs(slope)));
+    return mix(background,dust.rgb*light*(1.f-.87f*shadow),alpha);
+}
+inline float ringShadow(float3 ray,float depth,float pixel,constant float* s){
+    float3 pole=ringPole(s);
+    float3 sun=ringFrame(chartSun(s),s);
+    float3 p=ringFrame(ray,s)*(depth/s[91])-float3(s[88],s[89],s[90]);
+    float slope=dot(sun,pole);
+    if(abs(slope)<.0001f||dot(p,sun)<=0.f)return 1.f;
+    float t=-dot(p,pole)/slope;
+    if(t<=0.f)return 1.f;
+    float width=clamp(.005f+pixel/(s[91]*abs(slope)),.005f,.12f);
+    float tau=ringDust(int(-s[87]),p+sun*t,width).a;
+    return .31f+.69f*exp(-tau/max(.16f,abs(slope)));
+}
+
 float3 flightSky(float3 dir,constant float* s,SkyLight air){
     float3 space=0.f;
     bool inAir=airKey(s)==int(s[10]);
@@ -215,7 +294,7 @@ float3 flightSky(float3 dir,constant float* s,SkyLight air){
     }
     float d=length(dir-float3(s[39],s[40],s[41]));
     space+=airStyle(s)==WorldSun ? corona(dir,s) : float3(1.f,.929f,.718f)*(.31f/(1.f+501.f*d*d));
-    return throughAir(space,air);
+    return throughAir(rings(space,dir,1.e20f,s),air);
 }
 
 inline float3 chartSky(float2 p,constant float* s,SkyLight air){
@@ -224,6 +303,11 @@ inline float3 chartSky(float2 p,constant float* s,SkyLight air){
     float2 dome=sky.xy*rsqrt(1.f+abs(sky.z));
     float3 space=stars(dome*1360.f+copysign(1521.f,sky.z),1.08f);
     space+=corona(normalize(view),s);
+    if(s[87]<0.f){
+        float3x3 basis=chartBasis(s);
+        float3 ray=normalize(view);
+        space=rings(space,basis*ray,1.e20f,s);
+    }
     float range=length(airCenter(s));
     return throughAir(space,air,smoothstep(0.f,.003f*airRadius(s),range-airRadius(s)));
 }

@@ -321,6 +321,19 @@ pub struct Sky {
     sun: Vec3,
     time: f64,
     surface: (Body, Vec3),
+    rings: Option<(Body, Vec3)>,
+}
+
+// Tilt once in the inertial frame. Both the bands and the rings stay in
+// the plane of the regular moons as the globe turns underneath the eye.
+fn ring_tilt(body: Body) -> Option<f64> {
+    match body {
+        Body::Jupiter => Some(0.055),
+        Body::Saturn => Some(0.466),
+        Body::Uranus => Some(1.707),
+        Body::Neptune => Some(0.494),
+        _ => None,
+    }
 }
 
 impl Sky {
@@ -331,13 +344,23 @@ impl Sky {
         let mut largest = 0.;
         let mut surface = Body::Earth;
         let mut disc = 0.;
+        let mut rings = None;
+        let mut ring_size = 1. / view.focal;
         for candidate in Body::ALL {
             let delta = eyes[candidate as usize] * -1.;
+            let distance = delta.len().max(1.);
+            // An outer band can still cross the view when the limb is offscreen.
+            if ring_tilt(candidate).is_some()
+                && candidate.radius() / distance > ring_size
+                && view.in_frustum(delta, candidate.radius() * 2.65)
+            {
+                rings = Some((candidate, delta));
+                ring_size = candidate.radius() / distance;
+            }
             let r = candidate.radius() + candidate.atmosphere();
             if !view.in_frustum(delta, r + MAX_HEIGHT) {
                 continue;
             }
-            let distance = delta.len().max(1.);
             if view.map && candidate.radius() / distance > disc {
                 disc = candidate.radius() / distance;
                 surface = candidate;
@@ -355,10 +378,29 @@ impl Sky {
             sun: (eyes[Body::Sun as usize] * -1.).normalized(),
             time: view.time,
             surface: (surface, eyes[surface as usize] * -1.),
+            rings,
+        }
+    }
+
+    fn submit_rings(&self, s: &mut Scene) {
+        // The local water pass owns this block below 2.5 km. A negative
+        // clock selects rings elsewhere. Work in planet radii before f32.
+        if let Some((body, delta)) = self.rings {
+            let center = delta * body.radius().recip();
+            s[87..92].copy_from_slice(&[
+                -(body.style() as u8 as f32 + ring_tilt(body).unwrap() as f32 * 0.5),
+                center.x as f32,
+                center.y as f32,
+                center.z as f32,
+                body.radius() as f32,
+            ]);
+        } else if s[87] < 0. {
+            s[87..92].fill(0.);
         }
     }
 
     pub fn submit_map(self, s: &mut Scene) {
+        self.submit_rings(s);
         let c = self.center;
         s[35..39].copy_from_slice(&[
             c.x as f32,
@@ -390,6 +432,7 @@ impl Sky {
     }
 
     pub fn submit_flight(self, s: &mut Scene, local: impl Fn(Vec3) -> Vec3) {
+        self.submit_rings(s);
         let c = local(self.center);
         s[35..39].copy_from_slice(&[
             c.x as f32,
@@ -618,7 +661,11 @@ impl Landscape {
         {
             return;
         }
-        let spin = |v: Vec3| v.rotated(Vec3::Z, body.angular_speed() * view.time);
+        let tilt = ring_tilt(body);
+        let spin = |v: Vec3| {
+            let level = tilt.map_or(v, |angle| v.rotated(Vec3::X, -angle));
+            level.rotated(Vec3::Z, body.angular_speed() * view.time)
+        };
         let eye = spin(from_center);
         let up = eye * range.recip();
         let altitude = range - r - terrain.sample(body, up, 0.).height;
@@ -1191,6 +1238,11 @@ mod tests {
                 }
                 let sun = scene[39..42].iter().map(|v| v * v).sum::<f32>();
                 assert!((sun - 1.).abs() < 1e-5);
+                if let Some(tilt) = ring_tilt(body) {
+                    assert_eq!((-scene[87]) as u8, body.style() as u8);
+                    assert!((f64::from((-scene[87]).fract()) * 2. - tilt).abs() < 3e-6);
+                    assert_eq!(&scene[88..92], &[0., -3., 0., body.radius() as f32]);
+                }
                 assert!(mesh.cache[body as usize].len() >= 6);
                 assert!(
                     mesh.vertices.iter().any(|v| v.biome.min(0) == expected),
@@ -1201,6 +1253,22 @@ mod tests {
                 assert!(covers(&mesh.vertices, [0., 0.]), "{body:?}");
             }
         }
+    }
+
+    #[test]
+    fn rings_clear_on_turning_away_and_preserve_water_clock() {
+        let mut view = view();
+        let mut eyes = [Vec3::Z * 1e14; BODIES];
+        eyes[Body::Saturn as usize] = Vec3::new(5., 4., 0.) * Body::Saturn.radius();
+        let mut scene = [0.; 92];
+        Sky::new(&eyes, &view).submit_flight(&mut scene, |v| v);
+        assert!(scene[87] < 0.);
+        view.axes[2] = Vec3::Y;
+        Sky::new(&eyes, &view).submit_map(&mut scene);
+        assert_eq!(scene[87..92], [0.; 5]);
+        scene[87] = 92.;
+        Sky::new(&eyes, &view).submit_flight(&mut scene, |v| v);
+        assert_eq!(scene[87], 92.);
     }
 
     #[test]

@@ -132,12 +132,7 @@ pub(super) fn sample(body: Body, up: Vec3, spacing: f64) -> Surface {
             )
         }
         TerrainStyle::Saturn | TerrainStyle::Uranus | TerrainStyle::Neptune => {
-            let latitude = if body.style() == TerrainStyle::Uranus {
-                // The ice giant and its moons lie almost on their sides.
-                up.z * -0.136 + up.y * 0.991
-            } else {
-                up.z * 0.893 + up.y * 0.45
-            };
+            let latitude = up.z;
             let belt = (29. * latitude + region).sin();
             let jets = (66. * latitude + folds + 0.45 * fine).cos();
             let cap = smooth(0.65, 0.98, latitude.abs());
