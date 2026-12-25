@@ -1,0 +1,152 @@
+SDL GPU driver: vulkan
+Vulkan MSAA: 4
+neutral acquire 0 1080x720
+neutral callback 0 1080x720
+neutral acquire 1 1280x800
+neutral callback 1 1280x800
+neutral acquire 2 1080x720
+neutral callback 2 1080x720
+Validation Error: [ VUID-vkCmdCopyImage-srcOffset-00147 ] | MessageID = 0x993751b9
+vkCmdCopyImage(): pRegions[0].srcOffset.z (0) + extent (96) exceeds miplevel 1 depth (48).
+The Vulkan spec states: If srcImage is of type VK_IMAGE_TYPE_3D, then for each element of pRegions, srcOffset.z and (extent.depth + srcOffset.z) must both be greater than or equal to 0 and less than or equal to the depth of the specified srcSubresource of srcImage (https://docs.vulkan.org/spec/latest/chapters/copies.html#VUID-vkCmdCopyImage-srcOffset-00147)
+Objects: 2
+    [0] VkCommandBuffer 0x560eaebc18f0
+    [1] VkImage 0x7a000000007a
+
+Validation Error: [ VUID-vkCmdCopyImage-dstOffset-00153 ] | MessageID = 0x7abd0394
+vkCmdCopyImage(): pRegions[0].dstOffset.z (0) + extent (96) exceeds miplevel 1 depth (48).
+The Vulkan spec states: If dstImage is of type VK_IMAGE_TYPE_3D, then for each element of pRegions, dstOffset.z and (extent.depth + dstOffset.z) must both be greater than or equal to 0 and less than or equal to the depth of the specified dstSubresource of dstImage (https://docs.vulkan.org/spec/latest/chapters/copies.html#VUID-vkCmdCopyImage-dstOffset-00153)
+Objects: 2
+    [0] VkCommandBuffer 0x560eaebc18f0
+    [1] VkImage 0xcd60000000cd6
+
+Validation Error: [ VUID-vkCmdCopyImage-srcOffset-00147 ] | MessageID = 0x993751b9
+vkCmdCopyImage(): pRegions[0].srcOffset.z (0) + extent (96) exceeds miplevel 2 depth (24).
+The Vulkan spec states: If srcImage is of type VK_IMAGE_TYPE_3D, then for each element of pRegions, srcOffset.z and (extent.depth + srcOffset.z) must both be greater than or equal to 0 and less than or equal to the depth of the specified srcSubresource of srcImage (https://docs.vulkan.org/spec/latest/chapters/copies.html#VUID-vkCmdCopyImage-srcOffset-00147)
+Objects: 2
+    [0] VkCommandBuffer 0x560eaebc18f0
+    [1] VkImage 0x7a000000007a
+
+Validation Error: [ VUID-vkCmdCopyImage-dstOffset-00153 ] | MessageID = 0x7abd0394
+vkCmdCopyImage(): pRegions[0].dstOffset.z (0) + extent (96) exceeds miplevel 2 depth (24).
+The Vulkan spec states: If dstImage is of type VK_IMAGE_TYPE_3D, then for each element of pRegions, dstOffset.z and (extent.depth + dstOffset.z) must both be greater than or equal to 0 and less than or equal to the depth of the specified dstSubresource of dstImage (https://docs.vulkan.org/spec/latest/chapters/copies.html#VUID-vkCmdCopyImage-dstOffset-00153)
+Objects: 2
+    [0] VkCommandBuffer 0x560eaebc18f0
+    [1] VkImage 0xcd60000000cd6
+
+Validation Error: [ VUID-vkCmdCopyImage-srcOffset-00147 ] | MessageID = 0x993751b9
+vkCmdCopyImage(): pRegions[0].srcOffset.z (0) + extent (96) exceeds miplevel 3 depth (12).
+The Vulkan spec states: If srcImage is of type VK_IMAGE_TYPE_3D, then for each element of pRegions, srcOffset.z and (extent.depth + srcOffset.z) must both be greater than or equal to 0 and less than or equal to the depth of the specified srcSubresource of srcImage (https://docs.vulkan.org/spec/latest/chapters/copies.html#VUID-vkCmdCopyImage-srcOffset-00147)
+Objects: 2
+    [0] VkCommandBuffer 0x560eaebc18f0
+    [1] VkImage 0x7a000000007a
+
+Validation Error: [ VUID-vkCmdCopyImage-dstOffset-00153 ] | MessageID = 0x7abd0394
+vkCmdCopyImage(): pRegions[0].dstOffset.z (0) + extent (96) exceeds miplevel 3 depth (12).
+The Vulkan spec states: If dstImage is of type VK_IMAGE_TYPE_3D, then for each element of pRegions, dstOffset.z and (extent.depth + dstOffset.z) must both be greater than or equal to 0 and less than or equal to the depth of the specified dstSubresource of dstImage (https://docs.vulkan.org/spec/latest/chapters/copies.html#VUID-vkCmdCopyImage-dstOffset-00153)
+Objects: 2
+    [0] VkCommandBuffer 0x560eaebc18f0
+    [1] VkImage 0xcd60000000cd6
+
+Validation Error: [ VUID-vkCmdCopyImage-srcOffset-00147 ] | MessageID = 0x993751b9
+vkCmdCopyImage(): pRegions[0].srcOffset.z (0) + extent (96) exceeds miplevel 4 depth (6).
+The Vulkan spec states: If srcImage is of type VK_IMAGE_TYPE_3D, then for each element of pRegions, srcOffset.z and (extent.depth + srcOffset.z) must both be greater than or equal to 0 and less than or equal to the depth of the specified srcSubresource of srcImage (https://docs.vulkan.org/spec/latest/chapters/copies.html#VUID-vkCmdCopyImage-srcOffset-00147)
+Objects: 2
+    [0] VkCommandBuffer 0x560eaebc18f0
+    [1] VkImage 0x7a000000007a
+
+Validation Error: [ VUID-vkCmdCopyImage-dstOffset-00153 ] | MessageID = 0x7abd0394
+vkCmdCopyImage(): pRegions[0].dstOffset.z (0) + extent (96) exceeds miplevel 4 depth (6).
+The Vulkan spec states: If dstImage is of type VK_IMAGE_TYPE_3D, then for each element of pRegions, dstOffset.z and (extent.depth + dstOffset.z) must both be greater than or equal to 0 and less than or equal to the depth of the specified dstSubresource of dstImage (https://docs.vulkan.org/spec/latest/chapters/copies.html#VUID-vkCmdCopyImage-dstOffset-00153)
+Objects: 2
+    [0] VkCommandBuffer 0x560eaebc18f0
+    [1] VkImage 0xcd60000000cd6
+
+Validation Error: [ VUID-vkCmdCopyImage-srcOffset-00147 ] | MessageID = 0x993751b9
+vkCmdCopyImage(): pRegions[0].srcOffset.z (0) + extent (96) exceeds miplevel 5 depth (3).
+The Vulkan spec states: If srcImage is of type VK_IMAGE_TYPE_3D, then for each element of pRegions, srcOffset.z and (extent.depth + srcOffset.z) must both be greater than or equal to 0 and less than or equal to the depth of the specified srcSubresource of srcImage (https://docs.vulkan.org/spec/latest/chapters/copies.html#VUID-vkCmdCopyImage-srcOffset-00147)
+Objects: 2
+    [0] VkCommandBuffer 0x560eaebc18f0
+    [1] VkImage 0x7a000000007a
+
+Validation Error: [ VUID-vkCmdCopyImage-dstOffset-00153 ] | MessageID = 0x7abd0394
+vkCmdCopyImage(): pRegions[0].dstOffset.z (0) + extent (96) exceeds miplevel 5 depth (3).
+The Vulkan spec states: If dstImage is of type VK_IMAGE_TYPE_3D, then for each element of pRegions, dstOffset.z and (extent.depth + dstOffset.z) must both be greater than or equal to 0 and less than or equal to the depth of the specified dstSubresource of dstImage (https://docs.vulkan.org/spec/latest/chapters/copies.html#VUID-vkCmdCopyImage-dstOffset-00153)
+Objects: 2
+    [0] VkCommandBuffer 0x560eaebc18f0
+    [1] VkImage 0xcd60000000cd6
+
+Validation Error: [ VUID-vkCmdCopyImage-srcOffset-00147 ] | MessageID = 0x993751b9
+vkCmdCopyImage(): pRegions[0].srcOffset.z (0) + extent (96) exceeds miplevel 6 depth (1).
+The Vulkan spec states: If srcImage is of type VK_IMAGE_TYPE_3D, then for each element of pRegions, srcOffset.z and (extent.depth + srcOffset.z) must both be greater than or equal to 0 and less than or equal to the depth of the specified srcSubresource of srcImage (https://docs.vulkan.org/spec/latest/chapters/copies.html#VUID-vkCmdCopyImage-srcOffset-00147)
+Objects: 2
+    [0] VkCommandBuffer 0x560eaebc18f0
+    [1] VkImage 0x7a000000007a
+
+Validation Error: [ VUID-vkCmdCopyImage-dstOffset-00153 ] | MessageID = 0x7abd0394
+vkCmdCopyImage(): pRegions[0].dstOffset.z (0) + extent (96) exceeds miplevel 6 depth (1).
+The Vulkan spec states: If dstImage is of type VK_IMAGE_TYPE_3D, then for each element of pRegions, dstOffset.z and (extent.depth + dstOffset.z) must both be greater than or equal to 0 and less than or equal to the depth of the specified dstSubresource of dstImage (https://docs.vulkan.org/spec/latest/chapters/copies.html#VUID-vkCmdCopyImage-dstOffset-00153)
+Objects: 2
+    [0] VkCommandBuffer 0x560eaebc18f0
+    [1] VkImage 0xcd60000000cd6
+
+Validation Error: [ VUID-vkCmdCopyImage-srcOffset-00147 ] | MessageID = 0x993751b9
+vkCmdCopyImage(): pRegions[0].srcOffset.z (0) + extent (96) exceeds miplevel 1 depth (48).
+The Vulkan spec states: If srcImage is of type VK_IMAGE_TYPE_3D, then for each element of pRegions, srcOffset.z and (extent.depth + srcOffset.z) must both be greater than or equal to 0 and less than or equal to the depth of the specified srcSubresource of srcImage (https://docs.vulkan.org/spec/latest/chapters/copies.html#VUID-vkCmdCopyImage-srcOffset-00147)
+Objects: 2
+    [0] VkCommandBuffer 0x560eaebc18f0
+    [1] VkImage 0x7e000000007e
+
+Validation Error: [ VUID-vkCmdCopyImage-dstOffset-00153 ] | MessageID = 0x7abd0394
+vkCmdCopyImage(): pRegions[0].dstOffset.z (0) + extent (96) exceeds miplevel 1 depth (48).
+The Vulkan spec states: If dstImage is of type VK_IMAGE_TYPE_3D, then for each element of pRegions, dstOffset.z and (extent.depth + dstOffset.z) must both be greater than or equal to 0 and less than or equal to the depth of the specified dstSubresource of dstImage (https://docs.vulkan.org/spec/latest/chapters/copies.html#VUID-vkCmdCopyImage-dstOffset-00153)
+Objects: 2
+    [0] VkCommandBuffer 0x560eaebc18f0
+    [1] VkImage 0xcd80000000cd8
+
+Validation Error: [ VUID-vkCmdCopyImage-srcOffset-00147 ] | MessageID = 0x993751b9
+vkCmdCopyImage(): pRegions[0].srcOffset.z (0) + extent (96) exceeds miplevel 2 depth (24).
+The Vulkan spec states: If srcImage is of type VK_IMAGE_TYPE_3D, then for each element of pRegions, srcOffset.z and (extent.depth + srcOffset.z) must both be greater than or equal to 0 and less than or equal to the depth of the specified srcSubresource of srcImage (https://docs.vulkan.org/spec/latest/chapters/copies.html#VUID-vkCmdCopyImage-srcOffset-00147)
+Objects: 2
+    [0] VkCommandBuffer 0x560eaebc18f0
+    [1] VkImage 0x7e000000007e
+
+Validation Error: [ VUID-vkCmdCopyImage-dstOffset-00153 ] | MessageID = 0x7abd0394
+vkCmdCopyImage(): pRegions[0].dstOffset.z (0) + extent (96) exceeds miplevel 2 depth (24).
+The Vulkan spec states: If dstImage is of type VK_IMAGE_TYPE_3D, then for each element of pRegions, dstOffset.z and (extent.depth + dstOffset.z) must both be greater than or equal to 0 and less than or equal to the depth of the specified dstSubresource of dstImage (https://docs.vulkan.org/spec/latest/chapters/copies.html#VUID-vkCmdCopyImage-dstOffset-00153)
+Objects: 2
+    [0] VkCommandBuffer 0x560eaebc18f0
+    [1] VkImage 0xcd80000000cd8
+
+Validation Error: [ VUID-vkCmdCopyImage-srcOffset-00147 ] | MessageID = 0x993751b9
+vkCmdCopyImage(): pRegions[0].srcOffset.z (0) + extent (96) exceeds miplevel 3 depth (12).
+The Vulkan spec states: If srcImage is of type VK_IMAGE_TYPE_3D, then for each element of pRegions, srcOffset.z and (extent.depth + srcOffset.z) must both be greater than or equal to 0 and less than or equal to the depth of the specified srcSubresource of srcImage (https://docs.vulkan.org/spec/latest/chapters/copies.html#VUID-vkCmdCopyImage-srcOffset-00147)
+Objects: 2
+    [0] VkCommandBuffer 0x560eaebc18f0
+    [1] VkImage 0x7e000000007e
+
+Validation Error: [ VUID-vkCmdCopyImage-dstOffset-00153 ] | MessageID = 0x7abd0394
+vkCmdCopyImage(): pRegions[0].dstOffset.z (0) + extent (96) exceeds miplevel 3 depth (12).
+The Vulkan spec states: If dstImage is of type VK_IMAGE_TYPE_3D, then for each element of pRegions, dstOffset.z and (extent.depth + dstOffset.z) must both be greater than or equal to 0 and less than or equal to the depth of the specified dstSubresource of dstImage (https://docs.vulkan.org/spec/latest/chapters/copies.html#VUID-vkCmdCopyImage-dstOffset-00153)
+Objects: 2
+    [0] VkCommandBuffer 0x560eaebc18f0
+    [1] VkImage 0xcd80000000cd8
+
+Validation Error: [ VUID-vkCmdCopyImage-srcOffset-00147 ] | MessageID = 0x993751b9
+vkCmdCopyImage(): pRegions[0].srcOffset.z (0) + extent (96) exceeds miplevel 4 depth (6).
+The Vulkan spec states: If srcImage is of type VK_IMAGE_TYPE_3D, then for each element of pRegions, srcOffset.z and (extent.depth + srcOffset.z) must both be greater than or equal to 0 and less than or equal to the depth of the specified srcSubresource of srcImage (https://docs.vulkan.org/spec/latest/chapters/copies.html#VUID-vkCmdCopyImage-srcOffset-00147)
+Objects: 2
+    [0] VkCommandBuffer 0x560eaebc18f0
+    [1] VkImage 0x7e000000007e
+
+Validation Error: [ VUID-vkCmdCopyImage-dstOffset-00153 ] | MessageID = 0x7abd0394
+vkCmdCopyImage(): pRegions[0].dstOffset.z (0) + extent (96) exceeds miplevel 4 depth (6).
+The Vulkan spec states: If dstImage is of type VK_IMAGE_TYPE_3D, then for each element of pRegions, dstOffset.z and (extent.depth + dstOffset.z) must both be greater than or equal to 0 and less than or equal to the depth of the specified dstSubresource of dstImage (https://docs.vulkan.org/spec/latest/chapters/copies.html#VUID-vkCmdCopyImage-dstOffset-00153)
+Objects: 2
+    [0] VkCommandBuffer 0x560eaebc18f0
+    [1] VkImage 0xcd80000000cd8
+
+Presented 4 Vulkan smoke frames
+neutral acquire 3 1080x720
+neutral callback 3 1080x720
+neutral lifecycle: draws=4 submits=4 acquires=4 synthetic_focus_callbacks=1 final=1080x720 status=pass
