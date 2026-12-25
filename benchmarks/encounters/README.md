@@ -107,6 +107,18 @@ Local M3 Max sample with the simulation at `7bc29f0`. The p95 column is the medi
 
 The largest CPU ticks both occurred under power with steering. Two boosters released at tick 100 needed 30 trials and 840 part casts at tick 389. Eight boosters released at tick 60 needed 45 trials and 1,381 casts at tick 390. These runs cover different contact histories and cannot be extrapolated to a large fleet. Compare the same release, pilot actions and resulting contacts when timing an optimization.
 
+## Measure rest after staging and impact
+
+Use `--rest` in place of `--cpu` with `--all`, `--scale 60`, a release tick or a single `--case`. For example, the following replay leaves a tank rolling past the first count.
+
+```sh
+cargo run --locked --release --example wreck_perf -- --rest --case 60 2 powered straight
+```
+
+The two counts at tick 5,400 include the pilot or wreck and all detached bodies. Each subsequent tick checks for full dormancy until tick 54,000. At 60 Hz these limits correspond to 90 s and 15 min. `check_tick` is the first fully parked sample at or after 5,400, or the limit if `all_asleep` is false. After parking, `held_60` checks that the next 60 ticks stayed quiet. The remaining columns sum collision batches, trials and casts over those ticks. The four follow-up fields stay empty if the run reached the limit with a body still active.
+
+See [the model 207 results](../../tracker/23.md#measure-rest-after-staging-and-impact).
+
 ## Head-on contact convergence
 
 Run `cargo run --locked --release --example compression_perf -- --cpu` for calling-thread times on macOS. Omit `--cpu` for elapsed times. The [probe](../../examples/compression_perf.rs) pairs three-part capsule stacks, 19-part Verniers, 16-part stacks and two assemblies at the current 64-part limit. The straight columns have an engine, one capsule and tanks between them.
