@@ -186,7 +186,7 @@ impl Editor {
             tools.grab_ring(2, true);
         }
         Self {
-            view: BayView::assembly(report.size),
+            view: BayView::assembly(report.size).frame_all(&report, &craft),
             parked_scene: floating::ParkedScene::default(),
             ruler: ruler::Ruler::default(),
             craft,
@@ -293,7 +293,7 @@ impl Editor {
         let dropped_welds = self.craft.welds().len() < previous.welds().len();
         let dropped_struts = self.craft.struts().len() < previous.struts().len();
         self.remember(previous);
-        self.view = view.fit(report.size, self.is_hangar());
+        self.view = view.fit(&report, self.is_hangar());
         self.changed(report, selected);
         match (dropped_welds, dropped_struts) {
             (true, true) => self.notify("Welds and struts removed"),
@@ -308,7 +308,7 @@ impl Editor {
         self.part_query.clear();
         self.catalogue_scroll = catalogue::Scroll::default();
         let report = c.check();
-        let view = BayView::assembly(report.size);
+        let view = BayView::assembly(report.size).frame_all(&report, &c);
         self.commit_at(c, report, None, view);
         self.title = Title::new("Untitled");
     }
@@ -432,9 +432,12 @@ impl Editor {
 
     fn reset_view(&mut self) {
         self.orbit = spatial::Orbit::assembly(self.is_hangar());
-        self.view = self.view.framed(self.report.size);
+        self.view = self.view.frame_all(&self.report, &self.craft);
         if let Some(grip) = &mut self.grip {
-            grip.lifted.view = grip.lifted.view.framed(grip.lifted.report.size);
+            grip.lifted.view = grip
+                .lifted
+                .view
+                .frame_all(&grip.lifted.report, &grip.lifted.craft);
         }
     }
 

@@ -18,33 +18,86 @@ impl BayView {
             focus: tip,
             height: 0.,
         }
-        .framed(size)
+        .centered(size)
     }
 
-    pub(super) fn framed(self, size: StackSize) -> Self {
+    fn centered(self, size: StackSize) -> Self {
         let center = 0.5 * f64::from(size.overhang - size.axial);
         Self {
             focus: self.tip + Vec3::Y * center,
-            height: size.height().max(10.),
+            height: if size.height() > 0. {
+                size.height().max(0.6)
+            } else {
+                10.
+            },
             ..self
         }
+    }
+
+    /// A narrow bus can carry broad arrays and a short ring can carry a
+    /// very wide tank. Measure both transverse axes relative to the stack
+    /// axis. Only committed layouts can change the camera scale.
+    fn framed(self, report: &Report) -> Self {
+        let mut frame = self.centered(report.size);
+        for v in report.instances() {
+            let pose = v.transform();
+            let center = pose.center();
+            let x = pose.direction([v.width(), 0., 0.]);
+            let y = pose.direction([0., 1., 0.]);
+            let z = pose.direction([0., 0., v.wall_depth()]);
+            let (a, b) = v
+                .wing
+                .map_or((-0.5 * v.height(), 0.5 * v.height()), |wing| wing.limits());
+            for k in [0, 2] {
+                let offset = (center[k] - a * y[k])
+                    .abs()
+                    .max((center[k] - b * y[k]).abs());
+                let transverse = if v.part.radial_module() || v.part.rail() {
+                    x[k].abs() + z[k].abs()
+                } else {
+                    x[k].hypot(z[k])
+                };
+                frame.height = frame.height.max(2. * offset + transverse);
+            }
+        }
+        frame
+    }
+
+    pub(super) fn frame_all(self, report: &Report, craft: &Craft) -> Self {
+        let mut frame = self.framed(report);
+        if craft.floating_count() > 0 {
+            for v in self.parked(craft) {
+                let d = self.tip + vec3(v.center()) - frame.focus;
+                let diameter = v.width().hypot(v.height()).hypot(v.wall_depth());
+                frame.height = frame.height.max((2. * d.len()) as f32 + diameter);
+            }
+        }
+        frame
     }
 
     /// Keep the whole stack visible as it grows. Small edits, including
     /// the first click, leave the camera still. Only raise a very long
     /// vehicle when its tail would reach the deck.
-    pub(super) fn fit(mut self, size: StackSize, horizontal: bool) -> Self {
+    pub(super) fn fit(mut self, report: &Report, horizontal: bool) -> Self {
+        let size = report.size;
+        // Keep the last parked part under the cursor and return the green
+        // restart socket to the work area, even if the old nose was offscreen.
+        if report.instances().is_empty() {
+            self.tip = self.focus;
+            return self;
+        }
         if horizontal {
             self.tip.z = self.tip.z.max(-4.);
         } else {
             self.tip.y = self.tip.y.max(f64::from(size.axial) + 1.);
         }
+        let framed = self.framed(report);
         let half = f64::from(self.height) * 0.6;
         if self.tip.y - f64::from(size.axial) < self.focus.y - half
             || self.tip.y + f64::from(size.overhang) > self.focus.y + half
-            || size.height() > self.height
+            || framed.height > self.height
         {
-            self.framed(size)
+            framed
         } else {
             self
         }
@@ -483,6 +536,35 @@ mod tests {
         assert_eq!(e.craft, Craft::default().removed(0).unwrap());
         e.history(true);
         assert_eq!(e.craft.floating_count(), 1);
+    }
+
+    #[test]
+    fn camera_fits_a_small_probe_and_two_full_span_arrays_in_either_room() {
+        let probe = Craft::decode(include_str!("../../examples/marco-probe.craft")).unwrap();
+        let wings = Craft::decode("KSP7 0 ~02EFa~02F8a~02F9a 1,90,0,2,0,0,~026Ea").unwrap();
+        for horizontal in [false, true] {
+            let mut e = Editor::with_design(probe.clone(), "", horizontal);
+            let cam = camera(&e);
+            let a = cam.socket(0.);
+            let b = cam.socket(e.report.size.axial);
+            assert!((a.0 - b.0).hypot(a.1 - b.1) > 320.);
+            e.replace(wings.clone());
+            let cam = camera(&e);
+            let i = test_input();
+            for &v in &e.report.instances()[3..] {
+                for edge in [0., -v.height()] {
+                    let [x, y, z] = v.point([0., edge, 0.5 * v.wall_depth()]);
+                    let (x, y) = cam.project(x, -y, z);
+                    assert!(
+                        x > LEFT && x < i.width - RIGHT && y > TOP && y < i.height - FOOT,
+                        "{horizontal} {x} {y}"
+                    );
+                }
+            }
+            let initial = cam.projection_bits();
+            e.reset_view();
+            assert_eq!(initial, camera(&e).projection_bits());
+        }
     }
 
     #[test]

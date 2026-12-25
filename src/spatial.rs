@@ -1116,6 +1116,10 @@ impl BayView {
         Vec3::new(0., 4.5, self.focus.y + 1.)
     }
     fn scene_camera(self, bay: Rect, orbit: &Orbit) -> Camera {
+        let h = f64::from(self.height);
+        // Preserve a working margin around short stacks without pushing
+        // tiny probes out to the old ten-metre viewing distance.
+        let span = (h + (0.15 * h).min(1.)).max(0.7);
         if orbit.horizontal {
             let origin = self.hangar_origin();
             let point = |p| Self::hangar_axis(p) + origin;
@@ -1124,17 +1128,16 @@ impl BayView {
                 bay,
                 point(self.focus + Vec3::Y) + Vec3::Y * (f64::from(self.height) * orbit.lift),
                 point(self.tip + Vec3::Y),
-                (f64::from(self.height) + 1.).max(11.) / 0.79,
+                span / 0.79,
                 0.,
             );
         }
-        let h = f64::from(self.height);
         Camera::new(
             orbit,
             bay,
             self.focus + Vec3::Y * (1. + h * orbit.lift),
             self.tip + Vec3::Y,
-            (h + 1.).max(11.) / 0.72,
+            span / 0.72,
             0.,
         )
     }

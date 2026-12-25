@@ -603,7 +603,7 @@ impl Editor {
                 .expect("previous part configuration");
             self.remember(previous);
             if next.wing != start.wing || next.tank != start.tank {
-                self.view = self.view.fit(self.report.size, self.is_hangar());
+                self.view = self.view.fit(&self.report, self.is_hangar());
             }
         }
         if !cancel {
