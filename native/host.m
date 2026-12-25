@@ -554,6 +554,7 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
     [enc setTexture:_surfaceLight atIndex:3];
     [enc setTexture:_shaders->_weather atIndex:4];
     [enc setTexture:_skyCloud atIndex:5];
+    [enc setTexture:_shaders->_cirrus atIndex:6];
     [enc dispatchThreads:MTLSizeMake(w,h,1) threadsPerThreadgroup:MTLSizeMake(8,8,1)];
     [enc endEncoding];
     _hasSky=!_forceSky;

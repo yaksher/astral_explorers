@@ -58,57 +58,140 @@ inline float3 weatherDirection(float2 uv,uint face){
 
 // Turn a broad front around a pressure centre. Vary the turn with
 // distance so a band passing the centre curls into a trailing arm.
-inline float3 cyclone(float3 n,float3 pole,float strength){
+inline float3 cyclone(float3 n,float3 pole,float strength,float falloff){
     float c=dot(n,pole);
-    float angle=strength*exp(-18.f*(1.f-c));
+    float angle=strength*exp(-falloff*(1.f-c));
     return pole*c+(n-pole*c)*cos(angle)+cross(pole,n)*sin(angle);
 }
 inline float weatherNoise(float3 p){
     return cloudNoise(fract(p/64.f),64);
 }
+// Match terrain::noise and terrain::climate at the weather texel centres.
+// Only the startup bake evaluates the seeded terrain lattice.
+inline float climateNoise(float3 p,uint seed){
+    int3 base=int3(floor(p));
+    float3 f=smoothstep(0.f,1.f,fract(p));
+    float value=0.f;
+    for(int i=0;i<8;++i){
+        int3 offset=int3(i&1,(i>>1)&1,i>>2);
+        uint3 c=uint3(base+offset);
+        uint n=c.x*0x8da6b343u^c.y*0xd8163841u^c.z*0xcb1ab31fu^seed;
+        n=(n^(n>>16))*0x7feb352du;
+        n=(n^(n>>15))*0x846ca68bu;
+        float3 w=mix(1.f-f,f,float3(offset));
+        value+=w.x*w.y*w.z*float(n^(n>>16));
+    }
+    return value*(2.f/4294967295.f)-1.f;
+}
+inline float valeBiome(float3 n){
+    float3 p=n*valeRadius;
+    float local=climateNoise(p/24.f,87);
+    float dry=1.f-smoothstep(0.f,.37f,abs(abs(n.z)-.39f));
+    float rain=climateNoise(p/74.f,59)+.34f*local+.14f-.26f*dry;
+    float warm=.6f*smoothstep(-.68f,.68f,rain);
+    float cold=abs(n.z)+.07f*local;
+    return mix(warm,.8f,smoothstep(.66f,.83f,cold))+.2f*smoothstep(.89f,.98f,cold);
+}
+inline float climateMoisture(float3 n){
+    // Use Vale's broad coastline, smoothing over islands and small inlets.
+    float3 p=n*valeRadius;
+    float coast=climateNoise(p/215.f,42)+.48f*climateNoise(p/87.f,38)+.24f*climateNoise(p/35.f,91)-.14f;
+    coast=max(coast,.42f-length(p-float3(0,valeRadius,0))/68.f);
+    float biome=valeBiome(n);
+    // Desert through savanna, plains, forest, tundra and ice.
+    float land=mix(-.124f,.046f,smoothstep(0.f,.6f,biome));
+    float moisture=mix(.005f,land,smoothstep(-.12f,.12f,coast));
+    return moisture-.12f*smoothstep(.6f,1.f,biome);
+}
+// The two bakes share the large-scale pressure pattern. Curl the broad
+// fronts, leaving individual cells and their displacement in local air.
+inline float3 weatherBend(float3 n){
+    return float3(weatherNoise(n*5.f+4.f),weatherNoise(n*5.f+17.f),weatherNoise(n*5.f-10.f));
+}
+// The zero contour of the signed pressure field marks a front.
+struct WeatherSystem { float3 circulation, frontPosition; float pressure; };
+inline WeatherSystem weatherSystem(float3 n){
+    // A tropical disturbance, a mature low and two weaker waves.
+    // Vale's north is -Z. These angles rotate lookup coordinates.
+    float3 q=cyclone(n,normalize(float3(.45f,1.f,.23f)),2.8f,16.f);
+    q=cyclone(q,normalize(float3(-.71f,.67f,-.39f)),-4.8f,18.f);
+    q=cyclone(q,normalize(float3(-.48f,-.52f,.68f)),3.2f,12.f);
+    q=cyclone(q,normalize(float3(.92f,-.19f,-.32f)),-1.55f,21.f);
+    float3 field=q+.23f*(weatherBend(q)-.5f);
+    return {q,field,weatherNoise(field*4.4f+7.f)-.5f};
+}
 kernel void bakeWeather(texturecube<float,access::write> globe [[texture(0)]],
                         uint3 gid [[thread_position_in_grid]]){
     float2 uv=(float2(gid.xy)+.5f)*(2.f/float(globe.get_width()))-1.f;
     float3 n=normalize(weatherDirection(uv,gid.z));
-    float3 q=cyclone(n,normalize(float3(.45f,1.f,.23f)),4.6f);
-    q=cyclone(q,normalize(float3(-.71f,.67f,-.39f)),-5.4f);
-    q=cyclone(q,normalize(float3(-.48f,-.52f,.68f)),4.f);
-    q=cyclone(q,normalize(float3(.92f,-.19f,-.32f)),-4.8f);
-
-    // A warped pressure field gives long, broken fronts. Independently
-    // varying moisture and instability allow both thin decks and tall towers.
-    float3 bend=float3(weatherNoise(q*5.f+4.f),weatherNoise(q*5.f+17.f),weatherNoise(q*5.f-10.f));
-    float3 field=q+.23f*(bend-.5f);
-    float pressure=weatherNoise(field*4.4f+7.f);
-    float fine=weatherNoise(field*17.1f-5.f);
-    float front=1.f-smoothstep(.025f,.15f,abs(pressure+.13f*(fine-.5f)-.5f));
-    float moisture=.27f*(weatherNoise(field*3.1f-3.f)-.5f)+.19f*(weatherNoise(q*2.8f-18.f)-.5f);
-    float broken=weatherNoise(field*9.2f+11.f);
+    WeatherSystem system=weatherSystem(n);
+    float3 bend=weatherBend(n);
+    float3 local=n+.23f*(bend-.5f);
+    float fine=weatherNoise(local*17.1f-5.f);
+    float front=1.f-smoothstep(.025f,.15f,abs(system.pressure+.13f*(fine-.5f)));
+    float moisture=.27f*(weatherNoise(system.frontPosition*3.1f-3.f)-.5f)
+                  +.19f*(weatherNoise(system.circulation*2.8f-18.f)-.5f);
+    float broken=weatherNoise(system.frontPosition*9.2f+11.f);
     float humidity=.475f+moisture+.37f*(broken-.5f)+.24f*(fine-.5f)+.185f*(front-.38f);
-    float towers=saturate(.62f+1.7f*(bend.z-.5f)+.4f*(broken-.5f)-.19f*front);
-    float2 flow=float2(weatherNoise(field*13.1f+23.f),weatherNoise(field*15.4f-25.f));
+    // Keep the climate stationary. Smooth local variation breaks up even
+    // large areas of one biome, independently of the curled pressure fronts.
+    humidity+=climateMoisture(n)+.12f*(weatherNoise(n*24.f+31.f)-.5f);
+    float towers=saturate(.62f+1.7f*(bend.z-.5f)+.4f*(fine-.5f)-.19f*front);
+    float2 flow=float2(weatherNoise(local*13.1f+23.f),weatherNoise(local*15.4f-25.f));
     globe.write(float4(humidity,towers,flow),gid.xy,gid.z);
+}
+
+// The upper air has its own wind. Bend lines of constant latitude into
+// meandering jets, then stretch several octaves of noise along the flow.
+// Store the bend too so the close-up fibres follow the same curves.
+inline float jetLatitude(float3 n,float bend){
+    // Evaluate the broad curves analytically. Quantizing the full bend
+    // into eight bits made close-up fibres follow visible stair steps.
+    float3 phase=float3(dot(n,float3(7.f,3.f,-4.f)),
+                        dot(n,float3(11.f,-8.f,9.f)),
+                        dot(n,float3(16.f,14.f,-13.f)));
+    return dot(n,float3(.38f,-.12f,.917f))+dot(sin(phase),float3(.052f,.021f,.009f))+.037f*(bend-.5f);
+}
+kernel void bakeCirrus(texturecube<float,access::write> globe [[texture(0)]],
+                       uint3 gid [[thread_position_in_grid]]){
+    float2 uv=(float2(gid.xy)+.5f)*(2.f/float(globe.get_width()))-1.f;
+    float3 n=normalize(weatherDirection(uv,gid.z));
+    float bend=.72f*weatherNoise(n*14.4f-8.f)+.28f*weatherNoise(n*33.5f+2.f);
+    float3 jet=float3(n.xy,jetLatitude(n,bend));
+    float humidity=weatherNoise(jet*float3(3.6f,3.6f,8.f)-12.f);
+    float broken=weatherNoise(n*17.f+10.f);
+    // A broad ice veil can spread beyond a narrower low front. Upper
+    // humidity, streaks and subsequent drift still follow the jet.
+    float lift=1.f-smoothstep(.04f,.23f,abs(weatherSystem(n).pressure));
+    float mask=smoothstep(.33f,.7f,humidity+.48f*(broken-.5f)+.27f*(lift-.5f));
+    float streaks=.55f*weatherNoise(jet*float3(11.f,11.f,48.f)+19.f)
+                 +.29f*weatherNoise(jet*float3(24.f,24.f,95.f)-17.f)
+                 +.16f*weatherNoise(jet*float3(48.f,48.f,176.f)+8.f);
+    float ice=mask*smoothstep(.39f,.76f,streaks);
+    globe.write(float4(ice,bend,0,1),gid.xy,gid.z);
 }
 
 constant float cloudBase=valeRadius+3.1f;
 constant float cloudTop=valeRadius+5.8f;
+constexpr sampler weatherSampler(coord::normalized,filter::linear,mip_filter::linear);
 constexpr sampler cloudSampler(coord::normalized,filter::linear,mip_filter::linear,address::repeat);
 
 inline float cloudHeight(float3 p){
     return (length(p)-cloudBase)/(cloudTop-cloudBase);
 }
+inline float3 bodyAxes(float3 n,float2 spin){
+    return float3(n.x*spin.y-n.y*spin.x,n.y*spin.y+n.x*spin.x,n.z);
+}
 // Both views supply sin and cos of Vale's rotation in mission time.
-// Let the layer drift by up to 0.06 radians, with a smaller, out-of-phase
-// shift of the billows within each front. The cycle joins smoothly at warp.
-struct CloudWind { float2 rotation, shear; };
+// Billows advect within the surface climate. High ice follows a separate,
+// faster zonal wind. Both displacements join smoothly at the day boundary.
+struct CloudWind { float2 shear, cirrus; };
 inline CloudWind cloudWind(float2 spin){
-    float2 rotation=normalize(spin+.06f*spin.x*float2(spin.y,-spin.x));
-    return {rotation,.2f*float2(spin.x,1.f-spin.y)};
+    return {.84f*float2(spin.x,1.f-spin.y),normalize(float2(-.22f*spin.x,1.f))};
 }
 inline float4 cloudWeather(float3 p,float lod,texturecube<float> weather,float2 shear){
-    constexpr sampler globe(coord::normalized,filter::linear,mip_filter::linear);
     // A weather texel spans roughly eight 96³ formation texels.
-    float4 field=weather.sample(globe,p,level(max(0.f,lod-3.f)));
+    float4 field=weather.sample(weatherSampler,p,level(max(0.f,lod-3.f)));
     field.ba+=shear*(.5f+field.g);
     return field;
 }
@@ -227,4 +310,84 @@ inline float cloudShadow(float3 ground,float3 sun,float footprint,
         depth+=cloudDensity(q,h,lod,noise,coverage,false);
     }
     return 1.f-.53f*smoothstep(0.f,.3f*valeRadius,b)*(1.f-exp(-2.f*depth));
+}
+
+// Solis's angular radius at Vale (system.rs), projected onto the solar
+// axis at the local horizon. All distances, including 'along', are in km.
+constant float solarHalfWidth=valeRadius*(261600.f/13599840.f);
+inline float3 iceSun(float h,float along,float spread,texture2d<float> table){
+    float horizon=-sqrt(h*(2.f*valeRadius+h));
+    float width=sqrt(solarHalfWidth*solarHalfWidth+spread*spread);
+    float visible=smoothstep(-width,width,along-horizon);
+    if(visible<=0.f)return float3(0);
+    // Approximate the centroid of the visible part of the disc. Even
+    // after its centre sets, the upper limb shines through a slant column.
+    return visible*solarTransmission(h,along+width*(1.f-visible),horizon,table);
+}
+
+// A thin, finite shell keeps the transition continuous as the eye passes
+// through the ice. Clip each half-chord separately, as for the low deck.
+constant float cirrusBase=valeRadius+15.6f;
+constant float cirrusTop=valeRadius+16.4f;
+inline float4 cirrusLight(AirPath path,float2 interval,float3 ray,float3 sun,float pixel,
+                          float origin,float2 wind,texture2d<float> table,texture3d<float> noise,
+                          texturecube<float> cirrus,int quality){
+    float start=max(path.start,interval.x),end=min(path.end,interval.y);
+    if(start>=end)return float4(0);
+    // Midpoint in squared radius avoids a rapid texture slide as the ray
+    // goes tangent to the inner sphere.
+    float t=copysign(sqrt(.5f*(start*start+end*end)),start+end);
+    float ds=end-start;
+    float3 p=path.closest+t*ray;
+    float3 n=normalize(bodyAxes(p,wind));
+    // The long axis of a projected sky texel grows as 1/cos(incidence).
+    // At the inner tangent the midpoint of a full crossing is this far
+    // from closest approach. Bound the stretch there for partial chords.
+    float tangent=sqrt(.5f*(cirrusTop-cirrusBase)*(cirrusTop+cirrusBase));
+    float footprint=pixel*(t-origin)*cirrusTop/max(abs(t),tangent);
+    float chord=.10f*ds;
+    float lod=log2(max(footprint,chord)*float(cirrus.get_width())/cirrusTop);
+    float2 field=cirrus.sample(weatherSampler,n,level(lod)).rg;
+    if(field.r<=0.f)return float4(0);
+    float density=field.r;
+    if(quality!=CloudsFast){
+        // Filter across the narrow axis of the fibres, allowing for the
+        // oblique jet. Keep the original chord filter for close-up views.
+        constexpr float across=143.f;
+        float cycles=max(footprint*(.67f*across/cirrusTop),chord/11.f);
+        float detailLod=log2(cycles*float(noise.get_width()));
+        if(detailLod<6.5f){
+            float3 uv=float3(n.xy*22.f,jetLatitude(n,field.g)*across);
+            uv=(2.f*(uv+uv.yzx)-uv.zxy)/3.f;
+            float2 fibre=noise.sample(cloudSampler,uv,level(detailLod)).rg;
+            // A broader band stays visible when the fine strands merge.
+            // Both scales follow the same wind with fixed texture coordinates.
+            float2 band=noise.sample(cloudSampler,uv.yzx*.26f+14.f*n,level(detailLod-1.65f)).rg;
+            float detail=dot(fibre,float2(2.5f,.9f))+dot(band,float2(1.4f,.92f))-2.32f;
+            // The nonlinear contrast curve biases the coarsest mips toward
+            // white. Fade back to the baked ice coverage as detail vanishes.
+            density*=mix(1.86f*saturate(detail),1.f,smoothstep(4.7f,6.5f,detailLod));
+        }
+    }
+    // Limit optical depth on long slants where the single sample cannot
+    // resolve gaps in the ice. Soften the outer silhouette over one pixel.
+    float alpha=1.f-exp(-.21f*density*ds*rsqrt(1.f+.105f*ds*ds));
+    float edge=max(.45f,pixel*max(0.f,-origin));
+    alpha*=smoothstep(0.f,edge,cirrusTop-length(path.closest));
+    if(alpha<=0.f)return float4(0);
+    path.end=t;
+    float4 front=integrateAir(path,ray,sun,table,6);
+    float along=dot(p,sun);
+    float r=length(p),h=r-valeRadius;
+    // Change in clearance above the local horizon across half the chord.
+    float spread=.5f*ds*(dot(ray,sun)+t*rsqrt(h*(2.f*valeRadius+h)));
+    float3 direct=iceSun(h,along,spread,table);
+    // Approximate diffuse skylight with the density-weighted mean height
+    // of the overhead air. Its shadow spans roughly one scale height.
+    float skyH=h+airScaleHeight;
+    float skyAlong=along*(1.f+airScaleHeight/r);
+    float skySpread=airScaleHeight*(along/r+(valeRadius+skyH)*rsqrt(skyH*(2.f*valeRadius+skyH)));
+    float3 sky=iceSun(skyH,skyAlong,skySpread,table);
+    float3 light=.86f*direct+mix(float3(.006f,.008f,.012f),float3(.16f,.21f,.28f),sky);
+    return float4(14.f*front.rgb+light*exp(-rayleigh*front.a),alpha);
 }
