@@ -2207,18 +2207,32 @@ impl Mission {
             };
             g.txt(r.x + 18., r.y + 12., 14., WHITE, BOLD, title);
             let lan = self.network.is_some();
-            let rover = self.rover_drive_active();
+            let rcs = f.has_rcs();
+            let rover = self.translation_keys && self.rover_drive_active();
+            let throttle = if self.translation_keys {
+                "Shift / Ctrl"
+            } else {
+                "Shift / Ctrl, I / K"
+            };
+            let menu = if self.translation_keys {
+                "Esc"
+            } else {
+                "Esc / R"
+            };
+            let physics_warp = if cfg!(target_os = "macos") {
+                "Option + ."
+            } else {
+                "Alt + ."
+            };
+            let omitted = ("", "");
             let keys: &[(&str, &str)] = if self.view == View::Map {
                 &[
                     ("Drag / arrows", "Orbit the focus"),
-                    (
-                        "Shift / Ctrl",
-                        if outside {
-                            "Jetpack camera up / down"
-                        } else {
-                            "Throttle up / down"
-                        },
-                    ),
+                    if outside {
+                        ("Shift / Ctrl", "Jetpack camera up / down")
+                    } else {
+                        (throttle, "Throttle up / down")
+                    },
                     ("Scroll / + / -", "Zoom"),
                     ("Double-click", "Focus an object"),
                     ("Tab / Shift-Tab", "Next / previous focus"),
@@ -2234,10 +2248,10 @@ impl Mission {
                     ("Right-click node", "Shift orbit / delete"),
                     ("Right-click path", "Pin readout"),
                     (", / .", "Warp down / up"),
-                    ("Option + .", "Physics warp in space"),
+                    (physics_warp, "Physics warp in space"),
                     ("M", "Return to flight"),
                     ("P", if lan { "Return to 1x" } else { "Pause" }),
-                    ("Esc", "Flight menu"),
+                    (menu, "Flight menu"),
                 ]
             } else if outside {
                 &[
@@ -2258,23 +2272,27 @@ impl Mission {
                 &[
                     ("Space", "Ignite / separate"),
                     ("S Up  W Down", "A/D yaw    Q/E roll"),
-                    ("Shift / Ctrl", "Throttle up / down"),
+                    (throttle, "Throttle up / down"),
                     ("Z / X", "Full / cut thrust"),
                     ("Pilot", "Toggle mission pilot"),
                     ("G", "Toggle landing gear"),
                     ("T", "Toggle SAS rate damping"),
                     if rover {
                         ("I / K", "Drive forward / reverse")
+                    } else if self.translation_keys && rcs {
+                        ("R / Y", "Arm RCS / change priority")
                     } else {
-                        ("R / Y", "RCS / priority if fitted")
+                        omitted
                     },
                     if rover {
                         ("J / L", "Steer / pivot")
-                    } else {
+                    } else if self.translation_keys && rcs {
                         ("I K   J L   U O", "Fore / lateral / vertical")
+                    } else {
+                        omitted
                     },
                     (", / .", "Warp down / up"),
-                    ("Option + .", "Physics warp in space"),
+                    (physics_warp, "Physics warp in space"),
                     (
                         "M / P",
                         if lan {
@@ -2284,7 +2302,7 @@ impl Mission {
                         },
                     ),
                     (
-                        "Esc",
+                        menu,
                         if lan {
                             "Flight menu / leave"
                         } else {
@@ -2313,8 +2331,10 @@ impl Mission {
                     ("Right-click part", "Inspect in flight"),
                     if lan {
                         ("5", "Next ship")
+                    } else if rcs {
+                        ("1", "Run slide program")
                     } else {
-                        ("1 / X", "Slide program / cut")
+                        omitted
                     },
                     if lan {
                         (". / ,", "Agree / decline warp")
@@ -2323,7 +2343,7 @@ impl Mission {
                     },
                 ]
             };
-            for (i, (key, name)) in keys.iter().enumerate() {
+            for (i, (key, name)) in keys.iter().filter(|(key, _)| !key.is_empty()).enumerate() {
                 let y = r.y + 42. + i as f32 * 21.5;
                 if i % 2 != 0 {
                     g.fill(rect(r.x + 12., y - 4., r.w - 24., 21.5), 0xa8d7e911);
@@ -2525,6 +2545,51 @@ fn data_switch_hides_routine_telemetry_but_never_joint_warnings() {
     draw(&mut mission, &mut frame, &input);
     assert!(has(&frame, "NOT FITTED"));
     assert!(!has(&frame, "STALL"));
+}
+
+#[test]
+fn desktop_help_matches_flight_key_assignments() {
+    use crate::platform::{Frame, measure, test_input};
+    let input = test_input();
+    let mut editor = Editor::lunar();
+    for rcs in [false, true] {
+        if rcs {
+            editor.load_jets();
+        }
+        let mut m = Mission::new(&editor).unwrap();
+        assert_eq!(m.translation_keys, rcs);
+        assert_eq!(m.run.sim.has_rcs(), rcs);
+        m.hud.help = true;
+        for view in [View::Pilot, View::Map] {
+            m.view = view;
+            let mut frame = Frame::default();
+            let mut g = Canvas::new(&mut frame, &input);
+            m.overlay(&mut g);
+            let labels = &g.f.texts[..g.text_count];
+            let find = |text| labels.iter().find(|t| t.text == text);
+            let key = find(if rcs {
+                "Shift / Ctrl"
+            } else {
+                "Shift / Ctrl, I / K"
+            })
+            .unwrap();
+            let description = find("Throttle up / down").unwrap();
+            assert!(key.x + measure(&key.text, key.size, key.font) < description.x);
+            assert!(find(if rcs { "Esc" } else { "Esc / R" }).is_some());
+            assert!(
+                find(if cfg!(target_os = "macos") {
+                    "Option + ."
+                } else {
+                    "Alt + ."
+                })
+                .is_some()
+            );
+            let jet_controls = rcs && view == View::Pilot;
+            assert_eq!(find("R / Y").is_some(), jet_controls);
+            assert_eq!(find("Fore / lateral / vertical").is_some(), jet_controls);
+            assert_eq!(find("Run slide program").is_some(), jet_controls);
+        }
+    }
 }
 
 #[test]
