@@ -65,6 +65,38 @@ fn t09_crc32_handles_unaligned_words_and_every_tail() {
 }
 
 #[test]
+fn t09_crc32_matches_independent_bitwise_reference_for_lengths_and_alignments() {
+    fn reference(data: &[u8]) -> u32 {
+        let mut crc = u32::MAX;
+        for &b in data {
+            crc ^= u32::from(b);
+            for _ in 0..8 {
+                let polynomial = if crc & 1 != 0 { 0xedb8_8320 } else { 0 };
+                crc = (crc >> 1) ^ polynomial;
+            }
+        }
+        !crc
+    }
+    let mut seed = 1u32;
+    let data: Vec<_> = (0..1_048_592)
+        .map(|_| {
+            seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+            (seed >> 24) as u8
+        })
+        .collect();
+    for offset in 0..16 {
+        for len in (0..=256).chain([1023, 1024, 1025, 4095, 4096, 4097, 1_048_576]) {
+            let bytes = &data[offset..offset + len];
+            assert_eq!(
+                super::checksum(bytes),
+                reference(bytes),
+                "offset={offset} len={len}"
+            );
+        }
+    }
+}
+
+#[test]
 #[ignore = "release timing for a paired track checkpoint"]
 fn checksum_timing() {
     let data = crate::flight::road::Road::paired().checkpoint().unwrap();

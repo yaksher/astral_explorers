@@ -31,3 +31,6 @@ pub mod render;
 mod scratch;
 pub mod terrain;
 mod thermal;
+#[cfg(test)]
+#[path = "../examples/common/thread_clock.rs"]
+mod thread_clock;

@@ -14,28 +14,82 @@ use std::{
 #[path = "checkpoint_tests.rs"]
 mod tests;
 
+#[cfg(test)]
+#[path = "../benchmarks/mission/support_cpu.rs"]
+mod support_cpu;
+
 // KMS version 1 wraps exactly one versioned record. Little-endian generation
 // followed by the record and a CRC-32 of all preceding bytes.
 const TAG: &[u8; 4] = b"KMS\x01";
 const HEADER: usize = TAG.len() + 8;
 const TRAILER: usize = 4;
 
+// Reflected IEEE CRC-32 (not CRC32C). Each additional slice advances
+// a byte's contribution by one zero byte. Keep the table immutable and
+// out of the hot path's allocation budget.
+#[cfg(not(all(target_arch = "aarch64", target_feature = "crc")))]
+const fn crc_table() -> [[u32; 256]; 8] {
+    let mut table = [[0; 256]; 8];
+    let mut i = 0;
+    while i < 256 {
+        let mut crc = i as u32;
+        let mut bit = 0;
+        while bit < 8 {
+            crc = (crc >> 1) ^ ((crc & 1).wrapping_neg() & 0xedb8_8320);
+            bit += 1;
+        }
+        table[0][i] = crc;
+        i += 1;
+    }
+    let mut slice = 1;
+    while slice < 8 {
+        i = 0;
+        while i < 256 {
+            let crc = table[slice - 1][i];
+            table[slice][i] = (crc >> 8) ^ table[0][(crc & 255) as usize];
+            i += 1;
+        }
+        slice += 1;
+    }
+    table
+}
+
+#[cfg(not(all(target_arch = "aarch64", target_feature = "crc")))]
+static CRC: [[u32; 256]; 8] = crc_table();
+
 pub(crate) fn checksum(bytes: &[u8]) -> u32 {
     let mut crc = u32::MAX;
+    let (words, tail) = bytes.as_chunks::<8>();
     #[cfg(all(target_arch = "aarch64", target_feature = "crc"))]
-    let bytes = {
-        let (words, tail) = bytes.as_chunks::<8>();
+    {
         for &word in words {
             // SAFETY: CRC support is required by this compile target.
             // Use IEEE CRC-32 in stream order, including unaligned input.
             crc = unsafe { std::arch::aarch64::__crc32d(crc, u64::from_le_bytes(word)) };
         }
-        tail
-    };
-    for &b in bytes {
-        crc ^= u32::from(b);
-        for _ in 0..8 {
-            crc = (crc >> 1) ^ ((crc & 1).wrapping_neg() & 0xedb8_8320);
+        for &b in tail {
+            crc ^= u32::from(b);
+            for _ in 0..8 {
+                crc = (crc >> 1) ^ ((crc & 1).wrapping_neg() & 0xedb8_8320);
+            }
+        }
+    }
+    #[cfg(not(all(target_arch = "aarch64", target_feature = "crc")))]
+    {
+        for &word in words {
+            let [a, b, c, d, e, f, g, h] =
+                (u64::from_le_bytes(word) ^ u64::from(crc)).to_le_bytes();
+            crc = CRC[7][a as usize]
+                ^ CRC[6][b as usize]
+                ^ CRC[5][c as usize]
+                ^ CRC[4][d as usize]
+                ^ CRC[3][e as usize]
+                ^ CRC[2][f as usize]
+                ^ CRC[1][g as usize]
+                ^ CRC[0][h as usize];
+        }
+        for &b in tail {
+            crc = (crc >> 8) ^ CRC[0][((crc as u8) ^ b) as usize];
         }
     }
     !crc
