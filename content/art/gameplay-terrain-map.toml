@@ -1,0 +1,54 @@
+# Renderer-only appearance fragment; merge into content/art/visuals.toml.
+# Artwork paths relative to content/art. No Spec.model entries.
+
+[[parts]]
+code = 640
+model = "catalogue/18-electron/model.aem"
+
+[[parts]]
+code = 641
+model = "catalogue/18-falcon/model.aem"
+
+[[parts]]
+code = 642
+model = "catalogue/18-game-small/model.aem"
+
+[[parts]]
+code = 643
+model = "catalogue/18-game-medium/model.aem"
+
+[[parts]]
+code = 644
+model = "catalogue/19-centaur/model.aem"
+
+[[parts]]
+code = 645
+model = "catalogue/20-gr1/model.aem"
+
+[[parts]]
+code = 646
+model = "catalogue/20-mars/model.aem"
+
+[[parts]]
+code = 647
+model = "catalogue/20-lm-descent/model.aem"
+
+[[parts]]
+code = 648
+model = "catalogue/21-lvsa/model.aem"
+
+[[parts]]
+code = 649
+model = "catalogue/22-sic/model.aem"
+
+[[parts]]
+code = 650
+model = "catalogue/24-atlas-lpf/model.aem"
+
+[[parts]]
+code = 651
+model = "catalogue/24-electron/model.aem"
+# Existing stock SII: appearance mapping only. Its stock record is unchanged.
+[[parts]]
+code = 403
+model = "catalogue/19-sii/model.aem"
