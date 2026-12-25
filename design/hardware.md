@@ -68,7 +68,7 @@ The swing path reaches beyond the deployed stance. Inspect the whole stroke in t
 
 ## Jet engines and ducts
 
-The [JT8D demonstration](../examples/ducted-jet.craft) uses a liquid-only fuselage, a dorsal S-duct and one tail engine. Open the craft in the plane hangar. Throttle up with Z, then use S and W for small corrections towards 3–4° nose up above 62 m/s. The hangar estimates takeoff conditions at rest. In flight, right-click an engine to see how much of its inlet demand can be met at full load.
+The [Dove Jet](../examples/ducted-jet.craft) combines a Dove cockpit and two resized 5 m LF sections, Skyhawk wing panels at 4° incidence, a Cub rudder, Archer stabilators at 3°, three Caravan wheels, a dorsal S-duct and one tail engine. This is a game trainer. The [airframe survey](../research/hardware/catalogue/airframes.toml) describes the individual aircraft. The hangar loads the trainer automatically. Throttle up with Z, then use S and W for small corrections towards 3–4° nose up above 62 m/s. The hangar estimates takeoff conditions at rest. In flight, right-click an engine to see how much of its inlet demand can be met at full load.
 
 | Engine | Intake | Static thrust | Fuel at full power |
 |---|---|---:|---:|

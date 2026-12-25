@@ -232,10 +232,10 @@ impl Editor {
 }
 impl Editor {
     fn survey() -> Craft {
-        Craft::decode(include_str!("../examples/survey-plane.craft")).expect("Survey Plane demo")
+        Craft::decode(include_str!("../examples/ducted-jet.craft")).expect("Dove Jet demo")
     }
     pub(crate) fn plane_bench() -> Self {
-        Self::with_design(Self::survey(), "Survey Plane", true)
+        Self::with_design(Self::survey(), "Dove Jet", true)
     }
 
     pub(crate) fn is_hangar(&self) -> bool {
@@ -900,7 +900,7 @@ impl Editor {
                     0 => self.replace(Craft::empty()),
                     1 if self.is_hangar() => {
                         self.replace(Self::survey());
-                        self.title = Title::new("Survey Plane");
+                        self.title = Title::new("Dove Jet");
                     }
                     1 => {
                         self.replace(Craft::lunar());
@@ -1676,12 +1676,12 @@ mod tests {
     }
     #[test]
     fn survey_prefab_wings_have_equal_dorsal_incidence_and_a_paired_main_gear() {
-        use astral_explorers::craft::stock::{RunwayWheel, SurveyWing};
+        use astral_explorers::craft::stock::{CaravanGear, SkyhawkWing};
         let e = Editor::plane_bench();
         let v = e.report.instances();
         let wings: Vec<_> = v
             .iter()
-            .filter(|v| v.wing.is_some_and(|w| w.preset == SurveyWing))
+            .filter(|v| v.wing.is_some_and(|w| w.preset == SkyhawkWing))
             .collect();
         assert_eq!(wings.len(), 2);
         assert_eq!(wings[0].index, wings[1].index);
@@ -1692,7 +1692,7 @@ mod tests {
                 chord[0].abs() < 1e-6 && (chord[1] - c).abs() < 1e-6 && (chord[2] - s).abs() < 1e-6
             );
         }
-        let wheels: Vec<_> = v.iter().filter(|v| v.part == RunwayWheel).collect();
+        let wheels: Vec<_> = v.iter().filter(|v| v.part == CaravanGear).collect();
         assert_eq!(wheels.len(), 3);
         assert_ne!(wheels[0].index, wheels[1].index);
         assert_eq!(wheels[1].index, wheels[2].index);

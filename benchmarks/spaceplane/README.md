@@ -104,27 +104,32 @@ they do not estimate a discrete GPU frame rate.
 ## Combined Survey Plane acceptance
 
 ```sh
-cargo test --frozen --bin astral-explorers survey_plane_ -- --nocapture
+cargo test --frozen --bin astral-explorers platform::survey_acceptance -- --nocapture
+cargo run --frozen --no-default-features --example short_hop -- benchmarks/spaceplane/short-hop.kmr
 cargo run --release --frozen -- --capture target/survey-hangar.png hangar
-cargo run --release --frozen -- --capture target/survey-runway.png recording benchmarks/spaceplane/short-hop.kmr --tick 0
-cargo run --release --frozen -- --capture target/survey-hop.png recording benchmarks/spaceplane/short-hop.kmr --tick 368
+cargo run --release --frozen -- --capture target/survey-runway.png runway
+cargo run --release --frozen -- --capture target/survey-hop.png recording benchmarks/spaceplane/short-hop.kmr --tick 433
 ```
 
-Two independent traces open the center's **H** hangar, press **Enter** for the
-runway, apply **Z** throttle, and rotate after 62 m/s with ordinary pitch keys.
-The Breeze nozzle stays fixed. Both traces target 3.4° nose up on takeoff.
-The linked mirror wing pair survives the design round trip. In model 197
-each fuselage holds 4,000 kg of liquid fuel. Survey carries 2,400 kg in the forward
-tank and leaves the aft tank empty to balance the 1,500 kg Breeze turbofan.
-The departure trace clears 1 m after 291.51 m of travel, then stays above it
-for 120 consecutive ticks, climbing to 13.57 m at 136.08 m/s.
+The hangar opens with the [Dove Jet](../../examples/ducted-jet.craft).
+The player traces open **H**, press **Enter** for the runway and apply
+**Z** throttle. The controlled departure and landing rotate after 62 m/s
+with the pitch keys, targeting 3.4° nose up. The JT8D nozzle stays fixed.
+The mirrored Skyhawk wings keep 4° incidence through a design round trip.
+The forward fuselage carries about 933 kg of fuel. The aft tank starts empty.
 
-On the short hop, the elevons start leveling the nose at 0.05 m clearance.
-In model 231 throttle and fuel use stop at 0.15 m. The aircraft reaches
-1.16 m clearance and touches down at T+7.200 s at 90.61 m/s
-(runway X=212.28 m, Z=64.28 m, centerline Z=65 m). It stops at
-T+27.358 s. All thirteen parts remain undamaged with a fuel fraction
-of 0.99756.
+The controlled departure clears 1 m after 283.02 m of travel, then stays
+above it for 120 ticks, climbing to 10.81 m at 97.19 m/s. Full throttle with
+no steering also clears 1 m after 445.49 m. The aircraft needs pilot input
+to control its pitch as it accelerates. The original Survey Plane remains a
+separate departure fixture.
+
+On the short hop the controls start levelling the nose at 0.05 m clearance.
+Throttle and fuel use stop at 0.15 m. The trainer reaches 1.53 m clearance
+and touches down at T+8.483 s at 69.94 m/s on the strip
+(runway X=188.78 m, Z=65.24 m, centreline Z=65 m). It rolls beyond the
+pavement and stops at T+21.533 s. All thirteen parts remain undamaged
+with a fuel fraction of 0.99242.
 
 ## Production CPU and Vulkan window diagnostics
 

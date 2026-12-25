@@ -21,15 +21,19 @@ fn input(game: &mut Game, frame: &mut Frame, hit: Option<u8>, held: Option<u8>) 
 
 #[test]
 fn survey_plane_player_departure() {
-    departure(None);
+    departure(
+        Some(include_str!("../../examples/survey-plane.craft")),
+        Part::SurveyWing,
+        Part::RunwayWheel,
+    );
 }
 
 #[test]
 fn ducted_turbine_player_departure() {
-    departure(Some(include_str!("../../examples/ducted-jet.craft")));
+    departure(None, Part::SkyhawkWing, Part::CaravanGear);
 }
 
-fn departure(design: Option<&str>) {
+fn departure(design: Option<&str>, wing_type: Part, gear_type: Part) {
     let mut game = Game::default();
     let mut frame = Frame::default();
     game.home();
@@ -39,23 +43,25 @@ fn departure(design: Option<&str>) {
         game.editor.replace(Craft::decode(design).unwrap());
     }
     let plane = game.editor.craft.clone();
+    if design.is_none() {
+        assert_eq!(
+            plane.encode(),
+            include_str!("../../examples/ducted-jet.craft").trim()
+        );
+        assert_eq!(plane.part(0), Some(Part::DoveFrontCabin));
+        assert_eq!(plane.part(3), Some(Part::JT8D));
+    }
     let saved = plane.encode();
     assert_eq!(Craft::decode(&saved).unwrap(), plane);
     let r = plane.check();
     let layout = r.instances();
     let wing: Vec<_> = layout
         .iter()
-        .filter(|p| p.wing.is_some_and(|w| w.preset == Part::SurveyWing))
+        .filter(|p| p.wing.is_some_and(|w| w.preset == wing_type))
         .collect();
     assert_eq!(wing.len(), 2);
     assert!(plane.mirror_group(wing[0].index) && wing[0].index == wing[1].index);
-    assert_eq!(
-        layout
-            .iter()
-            .filter(|p| p.part == Part::RunwayWheel)
-            .count(),
-        3
-    );
+    assert_eq!(layout.iter().filter(|p| p.part == gear_type).count(), 3);
     input(&mut game, &mut frame, Some(13), None);
     assert!(matches!(game.screen, Screen::Flight(_)));
     let s = &game.mission().run.sim;
@@ -121,6 +127,36 @@ fn departure(design: Option<&str>) {
     let s = &game.mission().run.sim;
     assert_eq!(s.throttle, 0.);
     assert_eq!(s.fuel_fraction(), idle);
+}
+
+#[test]
+fn ducted_turbine_neutral_roll_and_rotation_leave_the_pavement_intact() {
+    let mut game = Game::default();
+    let mut frame = Frame::default();
+    game.home();
+    input(&mut game, &mut frame, Some(b'H'), None);
+    input(&mut game, &mut frame, Some(13), None);
+    input(&mut game, &mut frame, Some(b'Z'), None);
+    let mut distance = 0.;
+    let mut lift = None;
+    for _ in 0..630 {
+        game.mission().advance(1. / 60.);
+        let s = &game.mission().run.sim;
+        assert!(s.impact_damage().iter().all(|&d| d == 0));
+        assert_ne!(s.status, Status::Crashed);
+        distance += s.horizontal_speed() / 60.;
+        if s.altitude() > 1. {
+            lift.get_or_insert(distance);
+        }
+    }
+    let s = &game.mission().run.sim;
+    let pitch = s.direction().dot(s.up()).asin().to_degrees();
+    println!(
+        "Neutral rotation {lift:?} m, pitch {pitch:.2} degrees, height {:.2} m",
+        s.altitude()
+    );
+    assert!(lift.unwrap() < 465.);
+    assert!((0.0..10.0).contains(&pitch) && s.altitude() > 3.);
 }
 
 // A short hop returns to the same strip. The strip is not long enough to

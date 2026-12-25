@@ -400,7 +400,7 @@ fn hangar_enter_and_runway_button_roll_out_in_new_and_parked_worlds() {
         let mut frame = Frame::default();
         game.render(&key(b'H' as usize), &mut frame);
         assert!(game.editor.is_hangar());
-        assert_eq!(game.editor.design_name(), "Survey Plane");
+        assert_eq!(game.editor.design_name(), "Dove Jet");
         game.render(&test_input(), &mut frame);
         let b = frame.texts[..frame.active_labels]
             .iter()
