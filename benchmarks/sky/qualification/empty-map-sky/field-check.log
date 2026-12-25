@@ -1,0 +1,22 @@
+fixture 0 eligible=1 full nondefault texels=0
+fixture 1 eligible=1 full nondefault texels=0
+fixture 2 eligible=1 full nondefault texels=0
+fixture 3 eligible=1 full nondefault texels=0
+fixture 4 eligible=1 full nondefault texels=0
+fixture 5 eligible=1 full nondefault texels=0
+fixture 6 eligible=1 full nondefault texels=0
+fixture 7 eligible=1 full nondefault texels=0
+fixture 8 eligible=1 full nondefault texels=0
+fixture 9 eligible=1 full nondefault texels=0
+fixture 10 eligible=1 full nondefault texels=0
+fixture 11 eligible=1 full nondefault texels=0
+fixture 12 eligible=1 full nondefault texels=0
+fixture 13 eligible=1 full nondefault texels=0
+fixture 14 eligible=1 full nondefault texels=0
+fixture 15 eligible=1 full nondefault texels=0
+fixture 16 eligible=1 full nondefault texels=0
+fixture 17 eligible=1 full nondefault texels=0
+fixture 18 eligible=1 full nondefault texels=0
+fixture 19 eligible=1 full nondefault texels=0
+fixture 20 eligible=0 full nondefault texels=323002
+PASS: 20 eligible fields, 1 nonempty controls, 30720 compared paired sample vectors
