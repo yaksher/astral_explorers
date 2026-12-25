@@ -103,7 +103,7 @@ impl Entry {
             if light < 0.008 {
                 continue;
             }
-            let radius = 0.5 * f64::from(d.instances()[0].width());
+            let radius = 0.5 * f64::from(d.instances()[0].width()) * d.rock_scale();
             let point = local(d.pos - f.pos) - cam.eye;
             let axis = local(v.normalized());
             // A short, wind-relative luminous path. Use the same moving

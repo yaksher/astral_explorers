@@ -960,6 +960,11 @@ impl Debris {
             if let Some(load) = contact {
                 torque = torque + load.apply(&mut self.attitude, &mut burn);
             }
+            // Vaporization and retained heat draw on the same drag power.
+            let ablation = self.ablation_power();
+            if ablation > 0. {
+                self.attitude.absorbed[0] -= ablation;
+            }
             let sweep = Sweep::new(
                 &self.hull,
                 terrain,
@@ -990,6 +995,14 @@ impl Debris {
                 sweep.coast_step(old, None)
             } else {
                 2.
+            };
+            // Resolve rapid burn-up with the smaller area and new drag
+            // before more than 5% of the current mass can leave.
+            let cap = if ablation > 0. {
+                cap.min(0.05 * self.mass() * meteors::ABLATION_J_PER_KG / ablation)
+                    .max(start.next_up() - start)
+            } else {
+                cap
             };
             let until = target.min(
                 start
@@ -1157,6 +1170,15 @@ impl Debris {
                 }
             }
             debug_assert!(dt > 0.);
+            if ablation > 0. {
+                self.ablate(ablation * dt);
+                if self.destroyed() {
+                    self.body = arc.body;
+                    self.settle(arc);
+                    self.follow_support(arc.time);
+                    return;
+                }
+            }
             if boundary == Some(Boundary::Pressure) {
                 self.body = arc.body;
                 self.hull.damage.fill(100);
@@ -1173,10 +1195,12 @@ impl Debris {
             if (boundary == Some(Boundary::Ground)
                 || measured.is_some_and(|(_, gap)| gap <= contact::RESPONSE_GAP))
                 && self.natural()
-                && self.strike_terrain(arc)
+                && self.strike_terrain(arc, terrain)
             {
                 return;
             }
+            // Recheck clearance for a slow rigid contact after recession.
+            let measured = measured.filter(|_| ablation == 0.);
             let settled = self.contact(&mut arc, dt, terrain, applied, measured);
             if self.failed() || (arc.time < target && self.open_releases() > burning) {
                 break;

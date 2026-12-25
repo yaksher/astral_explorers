@@ -381,6 +381,14 @@ pub(crate) struct Trial {
 }
 
 impl Thermal {
+    /// Lost rock carries away its share of stored heat. Keep the surviving
+    /// material at its current temperature and shrink its radiating area.
+    pub(crate) fn recede_rock(&mut self, ratio: f64) {
+        let store = &mut std::sync::Arc::make_mut(&mut self.stacks)[0].stores[0];
+        store.dry_capacity *= ratio.powi(3);
+        store.area *= ratio * ratio;
+    }
+
     /// One bounded physical interval, with sources and fill held fixed.
     /// An inactive vacuum coast skips both the network and event searches.
     pub fn predict(

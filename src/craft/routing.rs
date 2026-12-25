@@ -551,6 +551,11 @@ fn circuits(
 }
 
 impl ReleasedFeed {
+    pub(crate) fn set_rock_mass(&mut self, kg: f64) {
+        debug_assert_eq!(self.lines.len(), 1);
+        self.lines[0].site.dry = kg;
+    }
+
     pub(crate) fn dry_mass(&self, slot: usize) -> f64 {
         self.lines[slot].site.dry
     }

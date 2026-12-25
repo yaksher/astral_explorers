@@ -2,7 +2,49 @@
 //! geometry, thermal state and the common encounter epoch with debris.
 use super::*;
 
+// Effective energy to heat, melt and vaporize one kg of stone.
+pub(super) const ABLATION_J_PER_KG: f64 = 6_000_000.;
+
 impl Debris {
+    /// Draw the original catalogue mesh about the surviving mass center.
+    pub fn rock_scale(&self) -> f64 {
+        if self.natural() {
+            (self.mass() / self.instances[0].part.spec().dry).cbrt()
+        } else {
+            1.
+        }
+    }
+
+    /// The surface can vaporize while the cold interior dominates the
+    /// bulk temperature. Only high incident heat flux erodes a stone.
+    pub(super) fn ablation_power(&self) -> f64 {
+        if !self.natural() || self.attitude.density <= 0. {
+            return 0.;
+        }
+        let radius = 0.5 * f64::from(self.instances[0].width()) * self.rock_scale();
+        let area = std::f64::consts::PI * radius * radius;
+        0.8 * (self.attitude.absorbed[0] - 600_000. * area).max(0.)
+    }
+
+    /// Vapor departs with the local surface velocity, leaving translation
+    /// and angular rate unchanged. Only spend the accepted interval's heat.
+    pub(super) fn ablate(&mut self, joules: f64) {
+        let kg = self.mass() - joules / ABLATION_J_PER_KG;
+        if kg < 1. {
+            // Entrained dust leaves the roster without a surface impact.
+            self.impact_joules = Some(0.);
+            return;
+        }
+        let ratio = (kg / self.mass()).cbrt();
+        self.feed.set_rock_mass(kg);
+        self.airframe.recede_rock(kg);
+        let after = self.airframe.moments(0, self.feed.masses());
+        self.attitude.retain_rate(self.props.inertia, after.inertia);
+        self.props = after;
+        self.hull.recede_rock(ratio);
+        self.thermal.recede_rock(ratio);
+    }
+
     pub fn natural(&self) -> bool {
         self.instances.len() == 1 && self.instances[0].part.natural()
     }
@@ -12,13 +54,18 @@ impl Debris {
     }
 
     /// A discarded trial must never touch shared terrain or the event stream.
-    pub(super) fn strike_terrain(&mut self, arc: Arc) -> bool {
+    pub(super) fn strike_terrain(&mut self, arc: Arc, terrain: &Terrain) -> bool {
         let incoming = arc.local.v - arc.body.surface_velocity(arc.local.r);
         let speed2 = incoming.dot(incoming);
         if speed2 < 80_f64.powi(2) || self.impact_joules.is_some() {
             return false;
         }
-        self.impact_joules = Some(0.5 * self.mass() * speed2);
+        // Use the surviving mass and the uncut slope. A grazing strike
+        // carries most of its tangential energy away in downrange debris.
+        let up = arc.local.r.normalized();
+        let normal = terrain.survey(arc.body, up, arc.time).normal;
+        let into = (-incoming.dot(normal)).max(0.);
+        self.impact_joules = Some(0.5 * self.mass() * (0.25 * speed2 + 0.75 * into * into));
         self.body = arc.body;
         self.settle(arc);
         self.follow_support(arc.time);
@@ -166,7 +213,7 @@ impl Flight {
                     pos: d.pos,
                     vel: d.vel,
                     cockpit: false,
-                    radius: part.spec().width * 0.5,
+                    radius: d.hull.release_radius(0),
                     cue: Cue::Explosion { part, kg },
                 },
             );
@@ -185,6 +232,110 @@ mod tests {
 
     fn observer() -> Flight {
         Flight::try_new(&Craft::decode("KSP7 0 AaBa").unwrap()).unwrap()
+    }
+
+    #[test]
+    fn ablation_spends_drag_heat_and_shrinks_the_whole_profile() {
+        let mut f = observer();
+        f.meteor_watch();
+        let initial = f.debris[0].clone();
+        let mut rock = initial.clone();
+        let spin = rock.angular_velocity();
+        let momentum = rock.angular_momentum();
+        let mass = rock.mass();
+        rock.ablate(0.875 * mass * ABLATION_J_PER_KG);
+        assert_eq!(rock.mass(), mass / 8.);
+        assert_eq!(rock.mass(), rock.feed.dry_mass(0));
+        assert!((rock.rock_scale() - 0.5).abs() < 1e-12);
+        assert!((rock.angular_velocity() - spin).len() < 1e-10);
+        assert!((rock.angular_momentum() * 32. - momentum).len() < 1e-6);
+        assert!(rock.radius() < initial.radius() * 0.6);
+        assert_eq!(
+            rock.hull.release_radius(0),
+            initial.hull.release_radius(0) * 0.5
+        );
+        assert_eq!(initial.mass(), mass);
+        assert_eq!(initial.rock_scale(), 1.);
+        assert_eq!(rock.pos, initial.pos);
+        assert_eq!(rock.vel, initial.vel);
+        let area = |d: &Debris| d.airframe.pressure_bound(d.props);
+        assert!((area(&rock) / area(&initial) - 0.25).abs() < 1e-7);
+        rock.ablate(rock.mass() * ABLATION_J_PER_KG);
+        assert!(rock.destroyed());
+        f.debris = vec![rock];
+        assert!(!f.resolve_impacts());
+        f.retire_destroyed();
+        assert!(f.debris.is_empty());
+        assert_eq!(f.terrain().revision(), 0);
+    }
+
+    #[test]
+    fn entry_loses_mass_only_in_hot_air() {
+        let mut f = observer();
+        f.meteor_watch();
+        let mass = f.debris[0].mass();
+        f.step_to(9.);
+        let entry = f.debris[0].mass();
+        f.step_to(10.);
+        let end = f.debris[0].mass();
+        assert!(mass > entry && entry > end && end > 0.);
+        let mut flyby = observer();
+        flyby.asteroid_flyby();
+        flyby.step_to(10.);
+        assert!(flyby.debris.iter().all(|d| d.rock_scale() == 1.));
+    }
+
+    #[test]
+    fn ground_release_uses_surviving_mass_and_rotating_surface_incidence() {
+        let mut f = observer();
+        f.meteor_watch();
+        let body = f.body;
+        let pos = Vec3::Y * (body.radius() + 2.);
+        let release = |relative, lost| {
+            let mut d = f.debris[0].clone();
+            d.ablate(lost * ABLATION_J_PER_KG);
+            let arc = Arc::new(
+                body,
+                0.,
+                body.position(0.) + pos,
+                body.velocity(0.) + body.surface_velocity(pos) + relative,
+                None,
+            );
+            assert!(d.strike_terrain(arc, f.terrain()));
+            d.impact_joules.unwrap()
+        };
+        let mass = f.debris[0].mass();
+        let normal = release(Vec3::Y * -1000., 0.);
+        let oblique = release(Vec3::Y * -600. + Vec3::X * 800., 0.);
+        assert!((normal - 0.5 * mass * 1e6).abs() < 0.01);
+        assert!((oblique / normal - 0.52).abs() < 1e-10);
+        assert!((release(Vec3::Y * -1000., mass * 0.5) / normal - 0.5).abs() < 1e-10);
+    }
+
+    #[test]
+    fn a_hot_fragment_can_burn_up_without_excavating() {
+        let mut f = observer();
+        f.meteor_watch();
+        let body = f.body;
+        let site = Vec3::X * (body.radius() + 40_000.);
+        for speed in [150., 45_000.] {
+            f.debris = vec![Debris::rock(
+                body,
+                f.time,
+                1,
+                body.position(f.time) + site,
+                body.velocity(f.time) + body.surface_velocity(site) - Vec3::X * speed,
+                Vec3::ZERO,
+            )];
+            f.step_to(f.time + 1.5);
+            if speed < 200. {
+                assert_eq!(f.debris[0].rock_scale(), 1.);
+            } else {
+                assert!(f.debris.is_empty());
+            }
+            assert_eq!(f.terrain().revision(), 0);
+            assert_eq!(f.encounters.release.released, 0.);
+        }
     }
 
     #[test]

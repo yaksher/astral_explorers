@@ -505,6 +505,59 @@ impl Instance {
 }
 
 impl Hull {
+    /// Recede a single natural body's concentric profile about its fixed center.
+    pub(super) fn recede_rock(&mut self, ratio: f64) {
+        debug_assert!(ratio > 0. && ratio <= 1.);
+        debug_assert!(self.shape.frames.len() == 1 && self.shape.frames[0].kind.natural());
+        if ratio == 1. {
+            return;
+        }
+        let shape = std::sync::Arc::make_mut(&mut self.shape);
+        let frame = shape.frames[0];
+        for feature in &mut shape.features {
+            feature.at = frame.center + (feature.at - frame.center) * ratio;
+            feature.radius *= ratio;
+        }
+        // Rings are stored from top to base, and each intervening solid
+        // uses the lower ring as its base. Natural profiles are sealed.
+        debug_assert_eq!(shape.solids.len() + 1, shape.features.len());
+        debug_assert_eq!(shape.cells.len(), shape.solids.len());
+        for ((solid, (_, cell)), rings) in shape
+            .solids
+            .iter_mut()
+            .zip(&mut shape.cells)
+            .zip(shape.features.windows(2))
+        {
+            let [top, base] = [rings[0], rings[1]];
+            solid.piece = Piece::tapered(
+                (top.at + base.at) * 0.5,
+                frame.axis,
+                (top.at - base.at).len(),
+                base.radius,
+                top.radius,
+            );
+            *cell = Cell::new(solid.piece).unwrap();
+        }
+        self.midpoint = frame.center + (self.midpoint - frame.center) * ratio;
+        self.extent = (self.extent - 0.4) * ratio + 0.4;
+        shape.half = shape.half * ratio;
+        shape.coast_extent = shape
+            .solids
+            .iter()
+            .map(|solid| {
+                let (offset, radius) = solid.piece.bounds();
+                (offset - self.midpoint).len() + radius
+            })
+            .fold(0., f64::max)
+            + crate::encounter::SUPPORT_BAND;
+        shape.gear_stop.take();
+        // Cached impulses refer to the old surface. Keep the swept probe
+        // epoch, onset and excursion history intact.
+        self.stamp = None;
+        self.last_push = f64::NEG_INFINITY;
+        self.points.clear();
+    }
+
     pub fn new(instances: &[Instance]) -> Self {
         let mut frames = Vec::with_capacity(instances.len());
         let mut features = Vec::with_capacity(instances.len() * 4);
@@ -1154,6 +1207,10 @@ impl Hull {
     /// taper and a dent must move the spray outlet with the mesh.
     pub fn release_radius(&self, slot: usize) -> f32 {
         let frame = self.shape.frames[slot];
+        if frame.kind.natural() {
+            // The central ring follows the receding equator.
+            return self.shape.features[self.shape.features.len() / 2].radius as f32;
+        }
         let s = frame.hardware();
         let fold = self.shape.fold(slot);
         let cut = s.split_station(fold.radial()) as f32;

@@ -704,7 +704,8 @@ impl Model {
             if distance < range + radius {
                 reach = reach.max(distance + radius);
             }
-            let [x, y, z] = d.basis().map(local);
+            let scale = d.rock_scale();
+            let [x, y, z] = d.basis().map(|axis| local(axis) * scale);
             let c = d.center_of_mass();
             let mut pose = [0.; 12];
             put(&mut pose, 0, delta - x * c.x - y * c.y - z * c.z);

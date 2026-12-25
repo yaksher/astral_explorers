@@ -528,7 +528,7 @@ impl FlightCamera {
         if h > f.body.atmosphere() || (d.vel - f.vel).len() < 80. {
             return None;
         }
-        let range = 50. + f64::from(d.instances()[0].width()) * 26.;
+        let range = 50. + f64::from(d.instances()[0].width()) * d.rock_scale() * 26.;
         let ground = 1. - (h / 2400.).clamp(0., 1.);
         let offset = (d.vel - f.vel).normalized() * (-range * 0.13);
         Some((d.pos - f.pos + offset, range * (1. + 0.9 * ground)))

@@ -349,6 +349,29 @@ fn wave_drag(mach: f64) -> f64 {
 }
 
 impl Airframe {
+    /// A lone spheroid recedes about its center at constant density.
+    /// There are no seams, control surfaces or neighboring columns.
+    pub(crate) fn recede_rock(&mut self, kg: f64) {
+        let stack = &mut self.stacks[0];
+        debug_assert_eq!(stack.sites.len(), 1);
+        let s = &mut stack.sites[0];
+        debug_assert!(s.part.natural());
+        let spec = s.part.spec();
+        let scale = (kg / spec.dry).cbrt();
+        let width = f64::from(spec.width) * scale;
+        let height = f64::from(spec.height) * scale;
+        let radius = 0.5 * width;
+        s.dry = kg;
+        s.half = height * 0.5;
+        s.radius = radius as f32;
+        s.tensor = site_tensor(s.center, s.axis, width, height, 0., s.part, None).1;
+        s.fore = PI * radius * radius * spec.face_cd;
+        s.aft = BASE_DRAG * (PI * radius * radius);
+        s.side = spec.side_cd * height * width;
+        s.transfer = 0.021 / radius.sqrt();
+        stack.pressure_bound = s.fore.max(s.aft) + s.side;
+    }
+
     pub(crate) fn set_dry_mass(&mut self, row: usize, slot: usize, kg: f64) {
         self.stacks[row].sites[slot].dry = kg;
     }
