@@ -533,7 +533,8 @@ fn main() -> Result<(), &'static str> {
                 "crash" | "crumple" | "broadside" | "tear" | "nose" | "scrape"
             );
             if !custom_flight_craft
-                && (drop_test || matches!(mode.as_str(), "chute" | "entry" | "transonic" | "splash"))
+                && (drop_test
+                    || matches!(mode.as_str(), "chute" | "entry" | "transonic" | "splash"))
             {
                 let craft = astral_explorers::craft::Craft::decode(
                     if matches!(mode.as_str(), "crumple" | "broadside" | "tear" | "nose") {

@@ -460,7 +460,10 @@ mod tests {
         }
         assert!(labels.contains(&"T- 00:20.3".to_string()));
         assert!(labels.contains(&"START IN".to_string()));
-        assert!(f.burn_time(node.prograde).is_some_and(|t| t > 0. && t < 10.));
+        assert!(
+            f.burn_time(node.prograde)
+                .is_some_and(|t| t > 0. && t < 10.)
+        );
         assert!(f.burn_time(1e5).is_none());
         let target = m.chart.target().unwrap();
         assert_eq!(target.0, node.time);
