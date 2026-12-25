@@ -30,8 +30,8 @@ impl Overlays {
             if *fold == flight::PartCrush::default() {
                 continue;
             }
-            let height = group.instances[i].part.spec().height;
-            let depth = fold.shortening(height).max(2. * fold.radial());
+            let depth = (fold.axial + fold.removed_length(group.instances[i].hardware()) as f32)
+                .max(2. * fold.radial());
             if mask.is_empty() || depth > largest {
                 largest = depth;
                 worst = i;
@@ -109,7 +109,7 @@ impl Overlays {
             (
                 32.,
                 "SHORTER",
-                fold.shortening(group.instances[slot].part.spec().height),
+                fold.axial + fold.removed_length(group.instances[slot].hardware()) as f32,
             ),
             (111., "NARROWER", 2. * fold.radial()),
         ] {

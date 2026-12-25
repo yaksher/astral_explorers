@@ -99,6 +99,7 @@ impl Floating {
                 index: 0,
                 part: p.part,
                 wing: p.config.wing,
+                tank: p.config.tank,
                 engine: p.config.engine,
                 gimbal_limit: p.config.gimbal_limit,
                 x: 0.,

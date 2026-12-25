@@ -75,7 +75,7 @@ pub struct Bell {
 
 impl Mesh {
     fn bell_tag(&mut self, slot: usize, part: Instance, fold: PartCrush, count: usize) -> u32 {
-        let spec = part.part.spec();
+        let spec = part.hardware();
         let transform = part.transform();
         let vector = |[x, y, z]: V| Vec3::new(x.into(), y.into(), z.into());
         let axis = vector(transform.direction([0., 1., 0.])).normalized();
@@ -93,13 +93,15 @@ impl Mesh {
             add([0., fold.axial - spec.height, 0.]);
         } else {
             match spec.profile {
-                Profile::Engine { cluster } => {
+                Profile::Engine { .. } => {
                     for [x, z] in part.bell_centers() {
-                        add([x, -Spec::engine_shoulder(cluster), z]);
+                        add([x, -spec.nozzles().shoulder, z]);
                     }
                 }
-                Profile::Jet => add([0., -Spec::JET_SHOULDER, 0.]),
-                Profile::Booster => add([fold.inset[0], -Spec::BOOSTER_SHELL[7][0], fold.inset[1]]),
+                Profile::Jet => add([0., -spec.jet_shoulder(), 0.]),
+                Profile::Booster => {
+                    add([fold.inset[0], -spec.booster_shell()[7][0], fold.inset[1]])
+                }
                 _ => return 0,
             }
         }
@@ -131,7 +133,7 @@ impl Collar {
         {
             return None;
         }
-        let (s, t) = (a.part.spec(), b.part.spec());
+        let (s, t) = (a.hardware(), b.hardware());
         let amount = |fold: PartCrush, profile: Profile| {
             if matches!(profile, Profile::Tank { .. }) {
                 fold.axial
@@ -157,7 +159,7 @@ impl Collar {
         {
             return None;
         }
-        let radius = s.width.min(t.width) * 0.5;
+        let radius = s.bottom_width.min(t.top_width) * 0.5;
         Some(Self {
             inv_radius: radius.recip(),
             phase: (2.399963 * b.index as f32).sin_cos(),
@@ -806,19 +808,20 @@ impl Builder<'_> {
 
     // A torn tank retains one end fitting. Both halves use the same
     // jagged profile in tank coordinates, including on detached bodies.
-    fn torn_tank(&mut self, r: f32, h: f32, fore: bool, banded: bool) {
-        let mid = 0.5 * h;
+    fn torn_tank(&mut self, r: f32, h: f32, mid: f32, fore: bool, banded: bool) {
+        let half = mid.min(h - mid);
+        let k = half.min(1.);
         let sign = if fore { 1. } else { -1. };
         let end = if fore { 0. } else { h };
-        let shoulder = end + sign * 0.32 * mid;
-        let lip = mid - sign * 0.3 * mid;
+        let shoulder = end + sign * 0.32 * half;
+        let lip = mid - sign * 0.3 * half;
         if fore {
             self.lathe(&[
                 (0., 0., IRON),
                 (0., r - 0.07, STEEL),
-                (0.08, r, IRON),
-                (0.15, r, PANEL),
-                (0.25, r, GOLD),
+                (0.08 * k, r, IRON),
+                (0.15 * k, r, PANEL),
+                (0.25 * k, r, GOLD),
                 (shoulder, r, HULL),
                 (lip, r, 0),
             ]);
@@ -826,9 +829,9 @@ impl Builder<'_> {
             self.lathe(&[
                 (lip, r, PANEL),
                 (shoulder, r, if banded { INK } else { IRON }),
-                (h - 0.22, r, STEEL),
-                (h - 0.12, r, IRON),
-                (h - 0.05, r, INK),
+                (h - 0.22 * k, r, STEEL),
+                (h - 0.12 * k, r, IRON),
+                (h - 0.05 * k, r, INK),
                 (h, r - 0.05, INK),
                 (h, 0., 0),
             ]);
@@ -836,14 +839,14 @@ impl Builder<'_> {
         self.torn_edge([lip, r], [mid, r], fore);
         for a in [-0.96, PI - 0.96] {
             self.tube(
-                at(a, end + sign * 0.2, r + 0.04),
+                at(a, end + sign * k * 0.2, r + 0.04),
                 at(a, lip, r + 0.04),
                 0.045,
                 STEEL,
             );
             self.tube(
                 at(a, lip, r + 0.04),
-                at(a + 0.11 * sign, mid - 0.1 * sign, r + 0.035),
+                at(a + 0.11 * sign, mid - 0.1 * sign * k, r + 0.035),
                 0.042,
                 IRON,
             );
@@ -898,15 +901,34 @@ impl Builder<'_> {
         ]);
     }
 
+    // Transform ribs, badges and pipes with the shell. Transform normals
+    // with the inverse transpose of the local radius gradient.
+    fn taper_tank(
+        &mut self,
+        start: usize,
+        dims: &astral_explorers::craft::Hardware,
+        fold: PartCrush,
+    ) {
+        let radius = dims.width * 0.5 - fold.radial();
+        let height = dims.height - fold.axial;
+        let initial = (dims.top_width * 0.5 - fold.radial()) / radius;
+        let slope = (dims.bottom_width - dims.top_width) * 0.5 / (radius * height);
+        let [ox, oz] = fold.inset;
+        for v in &mut self.out.vertices[start..] {
+            let [x, y, z] = v.pos;
+            let k = (initial - slope * y).max(0.001);
+            let [nx, ny, nz] = v.normal;
+            let (x, z) = (x - ox, z - oz);
+            v.pos = [ox + k * x, y, oz + k * z];
+            v.normal = unit([nx, k * ny + slope * (x * nx + z * nz), nz]);
+        }
+    }
+
     fn tank(&mut self, r: f32, h: f32, banded: bool, fold: PartCrush, phase: f32) {
         let crush = fold.axial;
         let inset = fold.radial();
         self.origin = [fold.inset[0], 0., fold.inset[1]];
         let r = r - inset;
-        if fold.section != ShellSection::Whole {
-            self.torn_tank(r, h, fold.section == ShellSection::Fore, banded);
-            return;
-        }
         let inward = if inset > 0. {
             fold.inset.map(|x| x / inset)
         } else {
@@ -1534,9 +1556,12 @@ impl Builder<'_> {
         }
     }
 
-    fn booster(&mut self, mut fold: PartCrush) {
+    fn booster(&mut self, mut fold: PartCrush, width: f32, height: f32) {
         let start = self.out.vertices.len();
-        let (sx, sy) = (Spec::BOOSTER_SCALE, Spec::BOOSTER_HEIGHT_SCALE);
+        let (sx, sy) = (
+            Spec::BOOSTER_SCALE * (width / 1.25),
+            Spec::BOOSTER_HEIGHT_SCALE * (height / 5.),
+        );
         let origin = self.origin;
         self.origin = scale(origin, 1. / sx);
         fold.inset = fold.inset.map(|x| x / sx);
@@ -1855,7 +1880,7 @@ fn generate(
                 | (u32::from(instance.floating) << 28),
             sides: 48,
         };
-        let spec = part.spec();
+        let spec = instance.hardware();
         let r = spec.width * 0.5;
         let h = spec.height;
         let crush = fold.axial;
@@ -1881,7 +1906,7 @@ fn generate(
             }
             Profile::Jet => {
                 b.sides = 16;
-                let shoulder = Spec::JET_SHOULDER;
+                let shoulder = spec.jet_shoulder();
                 if !plume {
                     b.lathe(&[
                         (0., 0., IRON),
@@ -1901,13 +1926,13 @@ fn generate(
                 b.sides = 32;
                 b.origin = [fold.inset[0], 0., fold.inset[1]];
                 if !plume {
-                    b.booster(fold);
+                    b.booster(fold, spec.width, h);
                 }
                 b.part |= bell;
                 b.nozzle(
                     [0., -rim, 0.],
-                    rim - Spec::BOOSTER_SHELL[7][0],
-                    PartCrush::BOOSTER_BELL - fold.radial(),
+                    rim - spec.booster_shell()[7][0],
+                    spec.booster_shell()[8][1] - fold.radial(),
                     plume,
                     crush,
                 );
@@ -1943,8 +1968,8 @@ fn generate(
                     }
                 }
             }
-            Profile::Engine { cluster } if instance.exposed => {
-                let shoulder = Spec::engine_shoulder(cluster);
+            Profile::Engine { .. } if instance.exposed => {
+                let shoulder = spec.nozzles().shoulder;
                 if !plume {
                     b.origin = [fold.inset[0], 0., fold.inset[1]];
                     b.engine(r - fold.radial(), shoulder);
@@ -1984,10 +2009,24 @@ fn generate(
             }
             Profile::Legs => b.legs(r, h, deployed, destroyed),
             Profile::Tank { banded } => {
-                b.tank(r, rim, banded, fold, 2.399963 * instance.index as f32)
+                if fold.section != ShellSection::Whole {
+                    b.origin = [fold.inset[0], 0., fold.inset[1]];
+                    b.torn_tank(
+                        r - fold.radial(),
+                        rim,
+                        rim * spec.split_station(fold.radial()) as f32,
+                        fold.section == ShellSection::Fore,
+                        banded,
+                    );
+                } else {
+                    b.tank(r, rim, banded, fold, 2.399963 * instance.index as f32);
+                }
+                if spec.tapered() {
+                    b.taper_tank(start, &spec, fold);
+                }
             }
             Profile::Separator => b.stack_decoupler(r, h),
-            Profile::Adapter { .. } => b.adapter(spec, fold.section),
+            Profile::Adapter { .. } => b.adapter(&spec, fold.section),
             Profile::Rail if spec.ejection_energy > 0. => {
                 // Leave the white bands raised on all four sides, including
                 // the red launch face (+Z). They define the mounting depth.
@@ -2268,6 +2307,29 @@ mod tests {
     }
 
     #[test]
+    fn tank_shape_keeps_trim_normals_and_two_distinct_end_radii() {
+        use astral_explorers::craft::Craft;
+        let craft = Craft::decode("KSP13 0 Ba[100:300:500:M]").unwrap();
+        let mut mesh = Mesh::default();
+        build(&mut mesh, craft.check().instances(), false, &[], &[], None);
+        let mut caps = [0_f32; 2];
+        for v in &mesh.vertices {
+            let [x, y, z] = v.pos;
+            assert!((-5.001..=0.001).contains(&y));
+            assert!(v.normal.into_iter().all(f32::is_finite));
+            for (i, d) in [0., 5.].into_iter().enumerate() {
+                if (y + d).abs() < 1e-6 {
+                    caps[i] = caps[i].max(x.hypot(z));
+                }
+            }
+        }
+        assert!(
+            (0.43..0.56).contains(&caps[0]) && (1.41..1.59).contains(&caps[1]),
+            "{caps:?}"
+        );
+    }
+
+    #[test]
     fn short_tanks_keep_trim_between_their_sockets() {
         for (banded, height, axial) in [
             (false, 2., 0.),
@@ -2316,7 +2378,7 @@ mod tests {
             part: 0,
             sides: 32,
         }
-        .booster(PartCrush::default());
+        .booster(PartCrush::default(), 1.25, 5.);
         let tail = mesh
             .vertices
             .iter()
@@ -2377,6 +2439,7 @@ mod tests {
             index: 7,
             part: Radial,
             wing: None,
+            tank: None,
             engine: None,
             gimbal_limit: 100,
             x: 1.87,
@@ -2460,7 +2523,14 @@ mod tests {
             .instances()[0];
         let mut mesh = Mesh::default();
         let mut plume = Mesh::default();
-        for (part, count) in [(Engine, 1), (Main, 3), (Part::FiveF1, 5)] {
+        for (part, count) in [
+            (Engine, 1),
+            (Main, 3),
+            (Part::FiveF1, 5),
+            (Part::TwinRL10, 2),
+            (Part::NineRutherford, 9),
+            (Part::NineMerlin, 9),
+        ] {
             let design = EngineDesign::for_part(part).unwrap();
             let motor = Instance {
                 part,
@@ -2516,6 +2586,7 @@ mod tests {
             index,
             part,
             wing: None,
+            tank: None,
             engine: None,
             gimbal_limit: 100,
             depth,
@@ -2601,6 +2672,7 @@ mod tests {
             index: 3,
             part: Main,
             wing: None,
+            tank: None,
             engine: None,
             gimbal_limit: 100,
             depth: 10.,

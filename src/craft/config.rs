@@ -36,6 +36,7 @@ pub struct Config {
     pub priority: i8,
     pub role: EngineRole,
     pub wing: Option<Wing>,
+    pub tank: Option<TankShape>,
     pub engine: Option<EngineDesign>,
 }
 
@@ -51,6 +52,7 @@ impl Default for Config {
             priority: 0,
             role: EngineRole::Main,
             wing: None,
+            tank: None,
             engine: None,
         }
     }
@@ -73,7 +75,8 @@ impl Config {
     }
     fn valid(self, part: Part) -> bool {
         let s = part.spec();
-        if self.engine.is_some_and(|engine| !engine.valid(part))
+        if self.tank.is_some_and(|t| !t.valid(part))
+            || self.engine.is_some_and(|engine| !engine.valid(part))
             || self.wing.is_some() != (part == Part::Wing)
             || self.wing.is_some_and(|wing| !wing.valid())
         {
@@ -81,7 +84,8 @@ impl Config {
         }
         self.fuel <= 100
             && self.oxidizer <= 100
-            && (!s.liquid_only || self.oxidizer == 100)
+            && (self.hardware(part).contents != Contents::Fuel || self.oxidizer == 100)
+            && (self.hardware(part).contents != Contents::Oxidizer || self.fuel == 100)
             && self.limit <= 100
             && self.gimbal_limit <= 100
             && (s.gimbal_degrees > 0. || self.gimbal_limit == 100)
@@ -100,11 +104,14 @@ impl Config {
 
     /// Kilograms of liquid fuel, oxidizer and solid charge, in that order.
     pub fn amounts(self, part: Part) -> [f64; 3] {
-        let capacity = part.spec().fuel;
+        let s = self.hardware(part);
+        let capacity = s.fuel;
         let fuel = capacity * f64::from(self.fuel) / 100.;
         if self.solid {
             [0., 0., fuel]
-        } else if part.spec().liquid_only {
+        } else if s.contents == Contents::Oxidizer {
+            [0., capacity * f64::from(self.oxidizer) / 100., 0.]
+        } else if s.contents == Contents::Fuel {
             [fuel, 0., 0.]
         } else {
             [
@@ -137,22 +144,29 @@ impl Craft {
         if !config.valid(self.part(index).ok_or("Missing part")?) {
             return Err("Invalid part settings");
         }
-        let dst = match self.locate(index).ok_or("Missing part")? {
+        let location = self.locate(index).ok_or("Missing part")?;
+        let dst = match location {
             Center(i) => &mut self.stack[i].config,
             Rail(b) => &mut self.rings[b].rail_config,
             Side(b, i) => &mut self.rings[b].stack[i].config,
         };
         let old = std::mem::replace(dst, config);
-        if config.wing.is_some() {
-            let layout = self.layout();
-            if let Err(e) = self
-                .clearance(&layout)
-                .and_then(|_| self.struts.iter().try_for_each(|s| s.validate(&layout)))
-            {
-                let Side(b, i) = self.locate(index).unwrap() else {
-                    unreachable!()
-                };
-                self.rings[b].stack[i].config = old;
+        if config.wing.is_some() || config.tank != old.tank {
+            let validate = || {
+                self.validate_attachments()?;
+                if !self.welds.is_empty() {
+                    self.with_welds(self.welds.clone())?;
+                }
+                let layout = self.layout();
+                self.clearance(&layout)
+                    .and_then(|_| self.struts.iter().try_for_each(|s| s.validate(&layout)))
+            };
+            if let Err(e) = validate() {
+                match location {
+                    Center(i) => self.stack[i].config = old,
+                    Side(b, i) => self.rings[b].stack[i].config = old,
+                    Rail(_) => unreachable!(),
+                }
                 return Err(e);
             }
         }

@@ -1,6 +1,6 @@
 //! Dimensions travel with the placed panel. Catalogue entries only provide
 //! starting geometry, skin thickness and the mass of that size of panel.
-use super::{Instance, Part};
+use super::{Instance, Part, TankShape};
 use std::ops::RangeInclusive;
 
 /// Chords and span in centimetres. Positive sweep moves the tip mid-chord
@@ -78,19 +78,34 @@ impl Wing {
 
 impl Instance {
     pub fn height(self) -> f32 {
-        self.wing
-            .map_or_else(|| self.part.spec().height, |w| w.root() as f32)
+        self.wing.map_or_else(
+            || {
+                self.tank
+                    .map_or_else(|| self.part.spec().height, TankShape::height)
+            },
+            |w| w.root() as f32,
+        )
     }
     pub fn width(self) -> f32 {
-        self.wing
-            .map_or_else(|| self.part.spec().width, |w| w.width() as f32)
+        self.wing.map_or_else(
+            || {
+                self.tank
+                    .map_or_else(|| self.part.spec().width, TankShape::width)
+            },
+            |w| w.width() as f32,
+        )
     }
     pub fn wall_depth(self) -> f32 {
-        self.wing
-            .map_or_else(|| self.part.wall_depth(), |w| w.span() as f32)
+        self.wing.map_or_else(
+            || {
+                self.tank
+                    .map_or_else(|| self.part.wall_depth(), TankShape::width)
+            },
+            |w| w.span() as f32,
+        )
     }
     pub fn dry(self) -> f64 {
-        self.wing.map_or_else(|| self.part.spec().dry, Wing::dry)
+        self.wing.map_or_else(|| self.hardware().dry, Wing::dry)
     }
     pub fn movable_panel(self) -> bool {
         self.wing.is_some_and(|w| w.movable)

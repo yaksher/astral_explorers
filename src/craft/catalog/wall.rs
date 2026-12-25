@@ -55,10 +55,6 @@ impl Spec {
         0.5 * (top_width + (self.width - top_width) * t.clamp(0., 1.))
     }
 
-    /// Depth of the fixed casing above each procedural engine bell.
-    pub const fn engine_shoulder(cluster: bool) -> f32 {
-        if cluster { 0.375 } else { 0.25 }
-    }
     pub const JET_SHOULDER: f32 = 0.10;
 
     /// Integral Atlas fin roots sit 5 cm outside the 2.5 m thrust frame.
@@ -123,7 +119,7 @@ impl Spec {
                         [h, r],
                     ])
                 }
-                Booster => Box::new(Self::BOOSTER_SHELL),
+                Booster => Box::new(resize(Self::BOOSTER_TEMPLATE, self.width / 1.42, h)),
                 Module { radial: false } if self.chute_area > 0. => Box::new([
                     [0., 0.35 * r],
                     [0.22 * h, 0.78 * r],
@@ -163,10 +159,16 @@ impl Spec {
                 slope: 0.,
             };
         }
+        Wall::on_profile(depth, &self.wall_profile)
+    }
+}
+
+impl Wall {
+    pub(crate) fn on_profile(depth: f32, profile: &[[f32; 2]]) -> Self {
         // Valid sockets are inset at least 5 cm from both end caps.
-        let i = self.wall_profile.partition_point(|v| v[0] <= depth) - 1;
-        let [top, r] = self.wall_profile[i];
-        let [bottom, end] = self.wall_profile[i + 1];
+        let i = profile.partition_point(|v| v[0] <= depth) - 1;
+        let [top, r] = profile[i];
+        let [bottom, end] = profile[i + 1];
         let slope = (end - r) / (bottom - top);
         Wall {
             depth,

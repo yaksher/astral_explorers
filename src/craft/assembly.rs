@@ -246,7 +246,14 @@ impl Craft {
                 || !SYMMETRY.contains(&r.copies)
                 || (r.mirror && r.copies > 2)
                 || group.is_some_and(|(copies, mirror)| copies != r.copies || mirror != r.mirror)
-                || f32::from(r.offset).abs() > parent.spec().height * 50. - 5.
+                || f32::from(r.offset).abs()
+                    > self
+                        .config(r.host)
+                        .ok_or("Missing parent")?
+                        .hardware(parent)
+                        .height
+                        * 50.
+                        - 5.
             {
                 return Err("Invalid surface position");
             }
@@ -317,7 +324,9 @@ impl Craft {
         for ring in &self.rings {
             for copy in 0..ring.copies {
                 let host = self.host_slot(ring, copy);
-                if !layout[host].part.spec().wall_profile.is_empty() {
+                if !layout[host].part.spec().wall_profile.is_empty()
+                    || layout[host].hardware().tapered()
+                {
                     if ring.rail.is_some() {
                         seated[first] = Some(host);
                     }

@@ -1,0 +1,148 @@
+[[part]]
+id = "01-rutherford"
+name = "Rutherford"
+feed = "kerolox"
+boundary = "One first-stage engine. Stage batteries in 18-electron."
+p = { dry_kg = 35, stage_liftoff_n = 190000, stage_peak_n = 224000, stage_isp_s = 311 }
+m = { height_m = 0.65, width_m = 0.30, depth_m = 0.30, sea_n = 21111, vacuum_n = 24889, sea_isp_s = 263.8, isp_s = 311, of = 2.5, gimbal_deg = 5, min_fraction = 0.8, starts = 1 }
+note = "Divide vehicle ratings by nine. Treat peak and unqualified Isp as vacuum proxies and hold flow fixed. The difference implies a 0.218 m exit at 101325 Pa. Allow 0.30 m for hardware and about twice that axially. Use the earlier family mass. Guide v7’s 5600 lbf sea rating times nine exceeds the vehicle page’s peak, so keep the vehicle basis throughout. Assume a mixture near 02, modest vectoring and trim throttling only."
+sources = ["Rocket Lab, stage specs — https://rocketlabcorp.com/launch/electron/", "Rocket Lab, 35 kg family — https://rocketlabcorp.com/updates/rocket-lab-celebrates-100th-rutherford-engine-build/", "Rocket Lab, Electron guide v7 pp. 12–13 — https://rocketlabcorp.com/assets/Electron-Payload-User-Guide-7.0-v6.pdf#page=12"]
+
+[[part]]
+id = "02-merlin"
+name = "Merlin 1D"
+feed = "kerolox"
+boundary = "One engine including pumps, excluding Octaweb and recovery hardware."
+p = { sea_n = 845000, early_thrust_weight_lower_bound = 150 }
+m = { height_m = 2.2, width_m = 0.99, depth_m = 0.99, dry_kg = 470, vacuum_n = 931897, sea_isp_s = 282, isp_s = 311, of = 2.35, gimbal_deg = 5, min_fraction = 0.4, starts = 3 }
+note = "Transfer DLR’s earlier 282 s model and assume the vacuum Isp of 01. Fixed flow gives 932 kN. Target sea-level thrust/weight 183 after uprating the earlier >150 class. Use 0.99 m of the 1.024 m available in the outer ring and 2.2 diameters axially. The empirical pressure difference implies 1.045 m circular equivalent, so size the mesh independently. Assume mixture near F-1, modest vectoring, deep throttle and one start each for launch, entry and landing."
+sources = ["SpaceX, Falcon guide, fig. 1-3 and §2.3 — https://www.spacex.com/assets/media/falcon-users-guide-2025-05-09.pdf#page=19", "SpaceX/NASA, CRS-5 p. 16, early Merlin — https://www.nasa.gov/wp-content/uploads/2018/07/spacex_nasa_crs-5_presskit-105.pdf#page=17", "DLR, Ascent and descent guidance, table 5 — https://elib.dlr.de/140558/1/Ascent_descent_guidance_for_reusable_rockets.pdf#page=21"]
+
+[[part]]
+id = "03-rs25"
+name = "Shuttle main engine at rated power"
+feed = "hydrolox"
+boundary = "Single Shuttle engine, dry including thrust vector control (TVC)."
+p = { height_m = 4.2672, width_m = 2.286, exit_m = 2.29184, dry_kg = 3165.62, sea_n = 1668101, vacuum_n = 2086216, sea_isp_s = 362.45, isp_s = 453.3, of = 6, gimbal_deg = 10.5, min_fraction = 0.65, vacuum_max_fraction = 1.09 }
+m = { depth_m = 2.292, starts = 1 }
+note = "Use the 100% reference pair and the vacuum throttle floor at both endpoints. Disable overrating and flight restart. Round collision diameter up to the 90.23 in exit even though general data round width to 90 in."
+sources = ["SSME, 6979 lb dry, Rocketdyne, General Data and Engine Performance 1–2 — https://ntrs.nasa.gov/api/citations/19930019136/downloads/19930019136.pdf"]
+
+[[part]]
+id = "04-f1"
+name = "F-1"
+feed = "kerolox"
+boundary = "One engine dry including TVC, excluding the common thrust structure."
+p = { height_m = 5.59816, width_m = 3.6449, dry_kg = 8444.08, sea_n = 6770229, vacuum_n = 7776381, sea_isp_s = 265.4, isp_s = 304.1, of = 2.27, gimbal_deg = 8.5 }
+m = { depth_m = 3.6449, min_fraction = 1, starts = 1 }
+note = "Select the paired 1,522,008 and 1,748,200 lbf ratings and 18,616 lb mass from the same series. Round envelope. Lock the center in the five-pack. One fixed-power burn as on S-IC."
+sources = ["F-1, Rocketdyne, General Data and Engine Performance 1–2 — https://ntrs.nasa.gov/api/citations/19930019136/downloads/19930019136.pdf#page=140", "NASA, Saturn stage characteristics table 2.14 — https://ntrs.nasa.gov/api/citations/19920021714/downloads/19920021714.pdf#page=85"]
+
+[[part]]
+id = "05-rutherford-vac"
+name = "Rutherford Vacuum"
+feed = "kerolox"
+boundary = "One upper-stage engine with extended nozzle. Batteries in 18-electron-upper."
+p = { vacuum_n = 25800, isp_s = 343, family_dry_kg = 35 }
+m = { height_m = 1.05, width_m = 0.55, depth_m = 0.55, dry_kg = 38, of = 2.5, gimbal_deg = 5, min_fraction = 0.8, starts = 1 }
+note = "Retain the pump section and operating assumptions of 01. Extend 0.4 m to 0.55 m exit at about 20° half angle. Around 0.56 m² of extension at 5 kg/m² adds 3 kg."
+sources = ["Rocket Lab, stage specs — https://rocketlabcorp.com/launch/electron/", "Rocket Lab, 35 kg family — https://rocketlabcorp.com/updates/rocket-lab-celebrates-100th-rutherford-engine-build/"]
+
+[[part]]
+id = "06-rl10"
+name = "Centaur RL10A-3-3"
+feed = "hydrolox"
+boundary = "One early engine with standard equipment, maximum dry allowance."
+p = { height_m = 1.783842, exit_m = 1.007618, radial_projection_m = 0.51435, dry_kg = 131.54, vacuum_n = 66723, isp_s = 444, of = 5, starts = 3, max_run_s = 450, gimbal_deg = 4 }
+m = { width_m = 1.0287, depth_m = 1.0287, min_fraction = 1 }
+note = "Use twice the largest 20.25 in projection. Square gimbal limits per axis, rated 15,000 lbf ±300 and nominal 444 s (439 minimum). Treat minimum start capability as a cap and hold rated power."
+sources = ["NASA, Centaur propulsion, table 4.2-1 — https://ntrs.nasa.gov/api/citations/19700008246/downloads/19700008246.pdf#page=148"]
+
+[[part]]
+id = "07-merlin-vac"
+name = "Merlin Vacuum"
+feed = "kerolox"
+boundary = "One upper-stage engine including nozzle, excluding interstage."
+p = { vacuum_n = 981000, reference_burn_s = 397 }
+m = { height_m = 3.9, width_m = 3.1, depth_m = 3.1, dry_kg = 530, isp_s = 348, of = 2.35, gimbal_deg = 4, min_fraction = 0.4, starts = 3 }
+note = "Fit a 3.1 m skirt inside a modeled 3.3 m clear bore. Extending 02 by 1.7 m gives about 13 m² at 4.6 kg/m² including support. Assume a 12% gain over 311 s, comparable to 01→05. Check flow against 397 s. Allow two relights and tighter gimbal than 02. Inhibit vectoring inside the skirt."
+sources = ["SpaceX, Falcon 9 — https://www.spacex.com/vehicles/falcon-9/", "SpaceX, Falcon guide, fig. 1-3 and §2.3 — https://www.spacex.com/assets/media/falcon-users-guide-2025-05-09.pdf#page=19"]
+
+[[part]]
+id = "08-j2"
+name = "Saturn J-2"
+feed = "hydrolox"
+boundary = "One engine dry including TVC. Use the S-IVB pack for the complete aft section."
+p = { height_m = 3.3782, width_m = 2.05105, dry_kg = 1583.94, vacuum_n = 1023091, isp_s = 424.9, of = 5.5, theoretical_sea_n = 718601, theoretical_sea_isp_s = 298.44, starts = 2 }
+m = { depth_m = 2.05105, min_fraction = 1, gimbal_deg = 6 }
+note = "Select 3492 lb from Background and Performance 2 over the conflicting 4050 lb general entry. Hold rated mixture and thrust. Use the stock six-degree gimbal as an estimate. S-IVB has one restart. Lock the center and suppress restart on S-II. Sea figures are theoretical."
+sources = ["J-2, Rocketdyne, General Data and Engine Performance 1–2 — https://ntrs.nasa.gov/api/citations/19930019136/downloads/19930019136.pdf#page=167", "NASA, Saturn stage characteristics table 2.14 — https://ntrs.nasa.gov/api/citations/19920021714/downloads/19920021714.pdf#page=85"]
+
+[[part]]
+id = "09-psom-xl"
+name = "PSOM-XL"
+boundary = "One PSLV-XL strap-on. Case, igniter and nozzle stay after burnout. Side attachment separate."
+p = { height_m = 12, width_m = 1, fuel_kg = 12200, peak_n = 718000, duration_s = 50 }
+m = { depth_m = 1, dry_kg = 1830, gimbal_deg = 0, vacuum_factor = 1.08, starts = 1 }
+burn = [[0,0],[0.04,1],[0.25,0.95],[0.92,0.82],[1,0]]
+note = "Around 37.7 m² of case at 38 kg/m² (about 5 mm steel equivalent) plus 400 kg for closures and nozzle gives 13% inert. Assume fixed direction and a broad plateau normalized to the reported peak treated as ground thrust."
+sources = ["ISRO, PSLV-C25, strap-ons, stages at a glance — https://www.isro.gov.in/PSLV_C25.html"]
+
+[[part]]
+id = "10-p120c"
+name = "P120C qualification motor"
+boundary = "Complete one-shot motor with vectoring nozzle. Exclude booster attachments and upper stages."
+p = { height_m = 13.5, width_m = 3.4, fuel_kg = 142000, peak_n = 4650000, duration_s = 135, composite_case_kg = 8000 }
+m = { depth_m = 3.4, dry_kg = 12000, gimbal_deg = 5, vacuum_factor = 1.08, starts = 1 }
+burn = [[0,0],[0.03,1],[0.20,0.76],[0.70,0.48],[0.90,0.36],[1,0]]
+note = "Use the 142 t qualification firing. The later Vega-C page describes a 143.6 t load. Borrow only its 8 t case as a mass anchor and allow another half case mass for insulation, closures, skirts, actuator and nozzle. Use a modest vector angle and regressive grain proxy starting from the test peak."
+sources = ["ESA, P120C qualification firing — https://www.esa.int/Enabling_Support/Space_Transportation/P120C_solid_rocket_motor_tested_for_use_on_Vega-C", "ESA, Vega-C, composite structure — https://www.esa.int/articles/about-us/directorates/space-transportation/vega/vega-c"]
+
+# Installed assemblies replace all single engines. The carrier is included.
+[[pack]]
+id = "electron-nine"
+engine = "01-rutherford"
+count = 9
+m = { width_m = 1.2, depth_m = 1.2, height_m = 0.65, dry_kg = 385, starts = 1, steerable = 8 }
+note = "Eight around one. Allow 70 kg for thrust plate and distribution, about 22% of engine mass."
+
+[[pack]]
+id = "falcon-nine"
+engine = "02-merlin"
+count = 9
+m = { width_m = 3.7, depth_m = 3.7, height_m = 2.2, dry_kg = 5200, starts = 3, steerable = 8 }
+note = "Eight around one. Allow 970 kg for structure and manifolds, about 23% of engine mass."
+
+[[pack]]
+id = "centaur-twin"
+engine = "06-rl10"
+count = 2
+m = { width_m = 3.048, depth_m = 3.048, height_m = 1.783842, dry_kg = 323.08, starts = 3, steerable = 2 }
+note = "Two engines and 60 kg frame, about 23% extra. Use with 19-centaur."
+
+[[pack]]
+id = "sic-five"
+engine = "04-f1"
+count = 5
+p = { dry_kg = 57696.95 }
+m = { width_m = 10.0584, depth_m = 10.0584, height_m = 5.59816, starts = 1, steerable = 4, nozzle_envelope_m = 11.0 }
+note = "127200 lb engine section. Center plus four full circles requires at least three bell diameters. Allow overhang with outboard fairings. Width is the mount."
+sources = ["NASA, Saturn stage characteristics table 2.14 — https://ntrs.nasa.gov/api/citations/19920021714/downloads/19920021714.pdf#page=85"]
+
+[[pack]]
+id = "sii-five"
+engine = "08-j2"
+count = 5
+p = { dry_kg = 11203.73 }
+m = { width_m = 10.0584, depth_m = 10.0584, height_m = 3.3782, starts = 1, steerable = 4 }
+note = "24700 lb engine section, one firing."
+sources = ["NASA, Saturn stage characteristics table 2.14 — https://ntrs.nasa.gov/api/citations/19920021714/downloads/19920021714.pdf#page=85"]
+
+[[pack]]
+id = "sivb-single"
+engine = "08-j2"
+count = 1
+p = { dry_kg = 2766.91 }
+m = { width_m = 6.61416, depth_m = 6.61416, height_m = 3.3782, starts = 2, steerable = 1 }
+note = "6100 lb engine section including the single-engine thrust structure."
+sources = ["NASA, Saturn stage characteristics table 2.14 — https://ntrs.nasa.gov/api/citations/19920021714/downloads/19920021714.pdf#page=85"]

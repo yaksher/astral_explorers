@@ -382,7 +382,7 @@ impl Editor {
         view.root = view.root.min(remaining.stack_len().saturating_sub(1));
         if index == 0 && !remaining.is_empty() {
             // Removing the nose leaves the next piece in the same place.
-            view.tip.y -= f64::from(self.craft.part(0).unwrap().spec().height);
+            view.tip.y -= f64::from(self.report.instances()[0].height());
         }
         view
     }
@@ -769,7 +769,7 @@ impl Editor {
             MONO,
             format_args!(
                 "{:.0} kg",
-                (config.wing.map_or(p.spec().dry, |w| w.dry()) + config.mass(p))
+                (config.wing.map_or(config.hardware(p).dry, |w| w.dry()) + config.mass(p))
                     * f64::from(copies)
             ),
         );

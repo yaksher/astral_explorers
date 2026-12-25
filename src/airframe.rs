@@ -158,17 +158,35 @@ reuse_clone!(Stack {
     panels,
 });
 
-fn site_tensor(center: Vec3, axis: Vec3, width: f64, height: f64, panel: Option<&Panel>) -> Tensor {
+fn site_tensor(
+    center: Vec3,
+    axis: Vec3,
+    width: f64,
+    height: f64,
+    taper: f32,
+    panel: Option<&Panel>,
+) -> (Vec3, Tensor) {
+    if taper != 0. {
+        let a = width * 0.5 - f64::from(taper.max(0.));
+        let b = width * 0.5 + f64::from(taper.min(0.));
+        let (shift, mut tensor) = Tensor::frustum(axis, a, b, height);
+        let mass_center = center + axis * shift;
+        tensor.accumulate(Tensor::shift(mass_center), 1.);
+        return (mass_center, tensor);
+    }
     let mut tensor = match panel {
         Some(p) => p.inertia(),
         None => Tensor::cylinder(axis, width * 0.5, height),
     };
     tensor.accumulate(Tensor::shift(center), 1.);
-    tensor
+    (center, tensor)
 }
 
 #[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
 struct Site {
+    mass_center: Vec3,
+    // Bottom radius minus top radius. The envelope uses the larger end.
+    taper: f32,
     center: Vec3,
     axis: Vec3,
     dry: f64,
@@ -350,7 +368,7 @@ impl Airframe {
             let mut has_gear = false;
             for (i, instance) in group.iter().enumerate() {
                 let part = instance.part;
-                let spec = part.spec();
+                let spec = instance.hardware();
                 let angle = instance.gimbal_degrees();
                 if angle > 0. {
                     gimbals.push((i, angle.to_radians().sin()));
@@ -366,27 +384,32 @@ impl Airframe {
                     panel_bound += panels::MAX_COEFFICIENT * wing.area();
                     Panel::new(i, wing, axis, vector(pose.direction([1., 0., 0.])))
                 });
-                let tensor = site_tensor(p, axis, 2. * radius, height, panel.as_ref());
+                let taper = 0.5 * (spec.bottom_width - spec.top_width);
+                let (mass_center, tensor) =
+                    site_tensor(p, axis, 2. * radius, height, taper, panel.as_ref());
                 if let Some(panel) = panel {
                     panels.push(panel);
                 }
 
-                let disk = PI * radius * radius;
-                let face = Face::new(i, radius, spec.face_cd);
+                let fore = radius - f64::from(taper.max(0.));
+                let aft = radius + f64::from(taper.min(0.));
+                let face = Face::new(i, aft, spec.face_cd);
                 if let Some(above) = previous[instance.column].replace(face) {
-                    seams.push(Seam(above, face));
+                    seams.push(Seam(above, Face::new(i, fore, spec.face_cd)));
                 }
                 let gear = part.gear();
                 has_gear |= gear;
                 sites.push(Site {
                     center: p,
+                    mass_center,
+                    taper,
                     axis,
                     dry: instance.dry(),
                     half: 0.5 * height,
                     tensor,
-                    fore: disk * spec.face_cd,
-                    aft: BASE_DRAG * disk,
-                    side: spec.side_cd * height * radius * 2.,
+                    fore: PI * fore * fore * spec.face_cd,
+                    aft: BASE_DRAG * (PI * aft * aft),
+                    side: spec.side_cd * height * (fore + aft),
                     transfer: 0.021 / radius.sqrt(),
                     radius: instance.width() * 0.5,
                     gear,
@@ -438,7 +461,7 @@ impl Airframe {
         &mut self,
         row: usize,
         i: usize,
-        kind: crate::craft::Part,
+        spec: crate::craft::Hardware,
         fold: crate::flight::PartCrush,
     ) {
         let stack = &mut self.stacks[row];
@@ -448,21 +471,29 @@ impl Airframe {
             fins.lost = fold.fins;
         }
         let site = &mut stack.sites[i];
-        let spec = kind.spec();
         let mut length = f64::from(spec.height) - f64::from(fold.axial);
         if fold.section != crate::flight::ShellSection::Whole {
             site.dry = 0.5 * spec.dry;
-            length *= 0.5;
+            length -= fold.removed_length(spec);
         }
         site.half = 0.5 * length;
-        site.radius = 0.5 * spec.width - fold.radial();
+        let mut a = 0.5 * spec.top_width - fold.radial();
+        let mut b = 0.5 * spec.bottom_width - fold.radial();
+        let split = a + (b - a) * spec.split_station(fold.radial()) as f32;
+        match fold.section {
+            crate::flight::ShellSection::Fore => b = split,
+            crate::flight::ShellSection::Aft => a = split,
+            _ => {}
+        }
+        site.taper = b - a;
+        site.radius = a.max(b);
         let r = f64::from(site.radius);
-        if fold.inset != [0.; 2] {
-            site.fore = PI * r * r * spec.face_cd;
-            site.aft = BASE_DRAG * PI * r * r;
+        if fold.inset != [0.; 2] || spec.tapered() {
+            site.fore = PI * f64::from(a).powi(2) * spec.face_cd;
+            site.aft = BASE_DRAG * PI * f64::from(b).powi(2);
             site.transfer = 0.021 / r.sqrt();
         }
-        site.side = spec.side_cd * length * (2. * r);
+        site.side = spec.side_cd * length * (f64::from(a) + f64::from(b));
     }
 
     /// Update the full moving pose before refreshing either side of a
@@ -488,7 +519,14 @@ impl Airframe {
                 panel.reorient(axis, right);
                 &*panel
             });
-        site.tensor = site_tensor(center, axis, 2. * f64::from(site.radius), height, panel);
+        (site.mass_center, site.tensor) = site_tensor(
+            center,
+            axis,
+            2. * f64::from(site.radius),
+            height,
+            site.taper,
+            panel,
+        );
         site.center = center;
         site.axis = axis;
         if let Some(side) = stack.sides.get(i) {
@@ -529,7 +567,7 @@ impl Airframe {
     }
 
     pub fn moments(&self, stack: usize, fuel: impl Iterator<Item = f64>) -> Properties {
-        self.moments_at(stack, fuel, |_, site| (site.center, site.tensor))
+        self.moments_at(stack, fuel, |_, site| (site.mass_center, site.tensor))
     }
 
     // Evaluate a proposed collapse before committing a single site.
@@ -540,13 +578,10 @@ impl Airframe {
         pose: impl Fn(usize) -> (Vec3, Vec3, f64, f64),
     ) -> Inertia {
         let mut panels = self.stacks[props.stack].panels.iter().peekable();
-        self.moments_at(props.stack, fuel, |i, _| {
+        self.moments_at(props.stack, fuel, |i, site| {
             let (center, axis, width, height) = pose(i);
             let panel = panels.next_if(|p| p.site == i);
-            (
-                center,
-                site_tensor(center, axis.normalized(), width, height, panel),
-            )
+            site_tensor(center, axis.normalized(), width, height, site.taper, panel)
         })
         .inertia
     }

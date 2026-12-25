@@ -1,0 +1,69 @@
+[[part]]
+id = "11-gr1"
+name = "GPIM GR-1"
+feed = "ascent"
+boundary = "One directional thruster with heater, valve and local fitting. Power and propellant external."
+p = { vacuum_n = 1.1, low_feed_n = 0.4, isp_s = 231, heater_W = 12, total_impulse_ns = 23000, development_bit_ns = 0.008 }
+m = { height_m = 0.135, width_m = 0.052, depth_m = 0.052, dry_kg = 0.30, min_fraction = 1, gimbal_deg = 0, impulse_bit_ns = 0.01 }
+note = "Pressure sets thrust. Pulse the jet at full local thrust. Round the development impulse bit up for valve timing. Allow a 35 mm catalyst tube, 17 mm for jacket and fittings and about four tube diameters overall. At 1.05 kg/L effective bulk density including voids this is 0.30 kg. Use the published impulse as a life budget."
+sources = ["NASA, GPIM GR-1 data — https://www.nasa.gov/wp-content/uploads/2020/09/s3vi_webinar_presentation_09.16.2020-_emerging_green_prop_technology_.pdf#page=15", "NASA, development engine table 1 — https://ntrs.nasa.gov/api/citations/20140012587/downloads/20140012587.pdf#page=6"]
+
+[[part]]
+id = "12-sm-quad"
+name = "Apollo service RCS quad"
+feed = "mmh-nto"
+boundary = "One four-jet block and mounting bracket. Performance per jet. Tanks and service module are separate."
+p = { count = 4, jet_kg = 2.4, jet_length_m = 0.3404, jet_diameter_m = 0.1651, vacuum_n = 445, isp_s = 289, of = 1.6 }
+m = { height_m = 0.80, width_m = 0.80, depth_m = 0.32, dry_kg = 14, gimbal_deg = 0, min_fraction = 1, impulse_bit_ns = 8.9 }
+note = "Use R-4D family data as a proxy. Two opposed pairs along the local axial and tangential axes, no summing four jets along one axis. Two lengths plus 0.12 m manifold set the span. Allow about two nozzle diameters of stand-off and 4.4 kg for manifold, shield and bracket. Assume a 20 ms effective minimum pulse."
+sources = ["NASA, Apollo 11 press kit, quads — https://assets.science.nasa.gov/content/dam/science/psd/solar/2023/09/a/Apollo_11.pdf#page=97", "NASA, R-4D table 4-XXI — https://ntrs.nasa.gov/api/citations/19790006961/downloads/19790006961.pdf#page=69"]
+
+[[part]]
+id = "13-surveyor"
+name = "Surveyor I vernier"
+feed = "mmh-nto"
+boundary = "One throttled chamber with valve and optional roll pivot. Group three. Propellant in 20-surveyor."
+p = { min_n = 133, vacuum_n = 462, count_per_vehicle = 3, sibling_gimbal_deg = 6 }
+m = { height_m = 0.40, width_m = 0.20, depth_m = 0.20, dry_kg = 3.2, isp_s = 275, of = 1.6, gimbal_deg = 6, starts = 3 }
+note = "Use Surveyor III’s roll angle on one unit, lock two. Approximate hydrated MMH and MON-10 with the quad’s storage model. Compared with 12 allow 20% more clearance, 0.8 kg extra for modulation and pivot and a 5% Isp penalty for propellant and throttling. Budget starts for two corrections and descent."
+sources = ["NASA, Surveyor I, p. 6 — https://ntrs.nasa.gov/api/citations/19660020191/downloads/19660020191.pdf#page=12", "JPL, Surveyor III vernier system — https://ntrs.nasa.gov/api/citations/19680006793/downloads/19680006793.pdf#page=69"]
+
+[[part]]
+id = "14-mle"
+name = "Mars Lander Engine"
+feed = "hydrazine"
+boundary = "One descent engine with valve. Use eight for a Mars 2020 analogue. Tank pack separate."
+p = { height_m = 0.4105, exit_m = 0.1544, dry_kg = 7.94, development_min_n = 31, development_max_n = 3184, low_isp_s = 200, isp_s = 231, max_run_s = 137, valve_W = 168, heater_element_W = 15, min_n = 400, vacuum_n = 3100 }
+m = { width_m = 0.21, depth_m = 0.21, gimbal_deg = 0, starts = 1 }
+note = "Use MR-80B development geometry, power and vacuum Isp range with the narrower Mars 2020 operating range. Allow 28 mm radial margin over the nozzle for fittings. Interpolate Isp across the operational band. Assume fixed mount, differential steering and one descent burn."
+sources = ["Aerojet, engine and valve in NASA fig. 5.17 — https://ntrs.nasa.gov/api/citations/20110008519/downloads/20110008519.pdf#page=58", "NASA, Mars 2020 engine comparison — https://ntrs.nasa.gov/api/citations/20220010984/downloads/PSI_Summer2022Seminar.pdf#page=3"]
+
+[[part]]
+id = "15-aps"
+name = "Apollo LM ascent engine"
+feed = "aerozine-nto"
+boundary = "Single fixed engine. Cabin, RCS and propellant pack separate."
+p = { height_m = 1.1938, exit_m = 0.7874, dry_kg = 90.72, vacuum_n = 15569, fuel_lb_s = 4.3, oxidizer_lb_s = 6.9, of = 1.6, gimbal_deg = 0, restarts = 35, life_s = 460, rise_90_s = 0.31, fall_10_s = 0.2 }
+m = { width_m = 0.81, depth_m = 0.81, isp_s = 312.5, min_fraction = 1 }
+note = "Use the news-reference 200 lb engine boundary and a small clearance over the exit. Infer Isp from 3500/(4.3+6.9) in customary units. The rounded flow rates make this less precise than the decimal suggests. Use RCS to steer."
+sources = ["NASA, LM propulsion MP1–3 — https://www.nasa.gov/wp-content/uploads/static/history/alsj/LM09_Main_Propulsion_ppMP1-22.pdf"]
+
+[[part]]
+id = "16-dps"
+name = "TRW LM descent engine"
+feed = "aerozine-nto"
+boundary = "One descent engine including nozzle. Support platform, legs and propellant pack separate."
+p = { height_m = 2.413, exit_m = 1.6002, dry_kg = 157.85, min_n = 5694, vacuum_n = 44037, of = 1.6, gimbal_deg = 6, restarts = 20, life_s = 910, throughput_kg = 7942.4, apollo15_ftp_n = 43624, apollo15_isp_s = 305.8 }
+m = { width_m = 1.65, depth_m = 1.65, isp_s = 305.8, low_band_max_n = 28024 }
+note = "Use 348 lb and 1280–9900 lbf from the news reference with 25 mm radial clearance. Borrow Apollo 15 fixed-position Isp across the range. Model two modes, continuous from the conservative minimum to 60% of the 10500 lbf design point and a separate full-power detent. Do not dwell between."
+sources = ["NASA, LM propulsion MP1–3 — https://www.nasa.gov/wp-content/uploads/static/history/alsj/LM09_Main_Propulsion_ppMP1-22.pdf", "NASA, Apollo 15 engine performance — https://ntrs.nasa.gov/api/citations/19730023018/downloads/19730023018.pdf#page=12", "NASA, Apollo lunar descent and ascent trajectories, DPS — https://www.nasa.gov/wp-content/uploads/static/history/alsj/nasa58040.pdf#page=5"]
+
+[[part]]
+id = "17-sps"
+name = "AJ10-137 service propulsion"
+feed = "aerozine-nto"
+boundary = "Service engine including extension. Tanks, service structure and RCS separate."
+p = { height_m = 3.9116, extension_m = 2.8448, exit_m = 2.4003, dry_kg = 294.84, vacuum_n = 91189, of = 1.6, isp_s = 314, gimbal_deg = 4.5, starts = 50, life_s = 750 }
+m = { width_m = 2.46, depth_m = 2.46, min_fraction = 1 }
+note = "Prefer the detailed 94.5 in exit to the same reference’s approximate 7 ft. Allow 30 mm radial clearance. Recess the engine with only the 112 in extension below the service module. Use actuator travel about neutral, omitting the historical offset for an asymmetric load. Use 314 s from the comparison table and the 750 s service capability. The earlier 500 s, eight-start lunar mission is a usage example."
+sources = ["NASA, SPS pp. 159–165 — https://www.nasa.gov/wp-content/uploads/static/history/alsj/CSM17_Service_Propulsion_Subsystem_pp159-172.pdf#page=2", "Eagle Engineering for NASA, table 2.2-3 — https://ntrs.nasa.gov/api/citations/19880020452/downloads/19880020452.pdf#page=30", "NASA, SPS service life §5 — https://ntrs.nasa.gov/api/citations/19700026630/downloads/19700026630.pdf#page=39", "NASA, lunar mission profile table I — https://ntrs.nasa.gov/api/citations/19700026405/downloads/19700026405.pdf#page=14"]

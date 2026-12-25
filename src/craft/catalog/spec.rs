@@ -77,8 +77,12 @@ fn save_code<'de, D: Deserializer<'de>>(input: D) -> Result<u16, D::Error> {
     }
 }
 
+#[path = "burn.rs"]
+mod burn;
 #[path = "isp.rs"]
 mod isp;
+#[path = "nozzles.rs"]
+mod nozzles;
 
 fn default_flex() -> f32 {
     1.
@@ -119,6 +123,13 @@ pub struct Spec {
     pub(crate) imported: bool,
     #[serde(default)]
     pub solid: bool,
+    /// Normalized elapsed duration and fraction of peak vacuum thrust.
+    #[serde(default)]
+    burn_curve: burn::BurnCurve,
+    /// Uses only the shared liquid fuel pool, including in vacuum.
+    #[serde(default)]
+    pub monopropellant: bool,
+    nozzles: Option<nozzles::Nozzles>,
     #[serde(default)]
     pub fins: bool,
     /// A turbojet uses the LF pool and ambient air instead of onboard oxidizer.
@@ -249,6 +260,27 @@ impl Spec {
         }
     }
 
+    pub fn fuel_only_motor(&self) -> bool {
+        self.airbreathing || self.monopropellant
+    }
+    /// Elapsed-time and thrust fractions. No knots means a constant rate.
+    pub fn burn_profile(&self) -> &[[f64; 2]] {
+        &self.burn_curve.knots
+    }
+    pub fn average_power(&self) -> f64 {
+        if self.burn_curve.average > 0. {
+            self.burn_curve.average
+        } else {
+            1.
+        }
+    }
+    pub(crate) fn solid_power(&self, kg: f64, initial: f64) -> (f64, f64) {
+        self.burn_curve.band(kg, initial)
+    }
+    pub fn jet_shoulder(&self) -> f32 {
+        Self::JET_SHOULDER * (self.height / 0.26)
+    }
+
     pub fn intake_fraction(&self, atm: f64) -> f64 {
         // Fictional intake: full sea-level flow, fading to zero in vacuum.
         if self.airbreathing {
@@ -347,6 +379,15 @@ impl Spec {
 
         let radial = matches!(self.profile, Module { radial: true });
         require(
+            !self.monopropellant
+                || !self.airbreathing && matches!(self.profile, Jet | Engine { .. }),
+            "monopropellant requires a liquid rocket or jet",
+        )?;
+        require(
+            self.burn_curve.average == 0. || self.solid && self.booster_titles.is_none(),
+            "burn_curve requires an exclusively solid booster",
+        )?;
+        require(
             !self.airbreathing || matches!(self.profile, Engine { .. }),
             "airbreathing needs an axial engine",
         )?;
@@ -407,6 +448,10 @@ impl Spec {
                 "isp_sea_level requires a motor and a finite positive value",
             )?;
         }
+        require(
+            self.nozzles.is_none_or(|n| n.valid(&self)),
+            "invalid nozzle count, spacing, diameter or thrust frame",
+        )?;
         if matches!(self.profile, Engine { .. } | Booster | Jet) {
             require(
                 self.thrust > 0. && self.isp > 0.,
@@ -416,9 +461,9 @@ impl Spec {
                 0.
             } else {
                 match self.profile {
-                    Jet => Self::JET_SHOULDER,
-                    Booster => Self::BOOSTER_SHELL[7][0],
-                    Engine { cluster } => Self::engine_shoulder(cluster),
+                    Jet => self.jet_shoulder(),
+                    Booster => self.height * (Self::BOOSTER_SHELL[7][0] / 5.),
+                    Engine { .. } => self.nozzles().shoulder,
                     _ => unreachable!(),
                 }
             };
@@ -556,8 +601,8 @@ impl Spec {
             Module { .. } if h > 650. => Err("module height exceeds 650 m"),
             Pod if h != 1.60 || w != 1.25 => Err("pod requires height 1.60 m and width 1.25 m"),
             Legs if h != 0.35 || w != 1.25 => Err("legs require height 0.35 m and width 1.25 m"),
-            Booster if h != 5.00 || w != 1.25 => {
-                Err("booster requires height 5.00 m and width 1.25 m")
+            Booster if !(0.25..=65.).contains(&h) || !(0.20..=15.).contains(&w) => {
+                Err("booster dimensions outside the adjustable case range")
             }
             Tank { .. } if !(0.5..=650.).contains(&h) || w <= 0.14 => {
                 Err("tank requires height 0.5–650 m and width above 0.14 m")
@@ -565,8 +610,12 @@ impl Spec {
             Tank { .. } if f32::from(self.wall_offset_cm).abs() > h * 50. - 5. => {
                 Err("wall_offset_cm must leave 5 cm at both ends of the tank")
             }
-            Engine { cluster: true } if w < 2.5 => Err("cluster width must be at least 2.5 m"),
-            Engine { .. } if w < 1.25 => Err("engine width must be at least 1.25 m"),
+            Engine { cluster: true } if self.nozzles.is_none() && w < 2.5 => {
+                Err("cluster width must be at least 2.5 m")
+            }
+            Engine { .. } if self.nozzles.is_none() && w < 1.25 => {
+                Err("engine width must be at least 1.25 m")
+            }
             Engine { .. } if self.fins && (h < 1.50 || w != 2.5) => {
                 Err("fins require height at least 1.50 m and width 2.5 m")
             }
@@ -580,7 +629,7 @@ impl Spec {
                 Err("profile.top_width must be finite, positive and no larger than width")
             }
             Rail if h < 1. || w < 0.44 => Err("rail requires at least 1 m height and 0.44 m width"),
-            Jet if h != 0.26 || w != 0.26 => Err("jet requires height and width of 0.26 m"),
+            Jet if h < 0.05 || w < 0.03 => Err("reaction jet too small"),
             _ => Ok(()),
         }
     }
@@ -660,6 +709,24 @@ mod tests {
         .unwrap();
         assert_eq!(part.category, Some(PartCategory::Aerodynamics));
         assert!(parse(r#"shape = "module""#, "code = 1\ncategory = \"typo\"").is_err());
+    }
+
+    #[test]
+    fn nozzle_spacing_checks_centres_neighbours_and_skirt() {
+        let engine = |count, offset, diameter| {
+            parse(
+                r#"shape = "engine", cluster = true"#,
+                &format!(
+                    "code = 1\nthrust = 25000\nisp = 300\nnozzles = {{ count = {count}, offset = {offset}, diameter = {diameter}, shoulder = 0.125 }}"
+                ),
+            )
+        };
+        assert!(engine(9, 0.35, 0.25).is_ok());
+        assert!(engine(9, 0.35, 0.28).is_err());
+        assert!(engine(5, 0.25, 0.26).is_err());
+        assert!(engine(2, 0.4, 0.25).is_err());
+        assert!(engine(0, 0.35, 0.25).is_err());
+        assert!(engine(1, 0., 0.25).is_err());
     }
 
     #[test]

@@ -1,0 +1,108 @@
+[[part]]
+id = "26-marco"
+name = "MarCO 6U CubeSat"
+boundary = "One stowed spacecraft with its built-in antenna, command electronics, batteries and folding panels. The separate launcher dispenser and cold-gas propellant are excluded."
+p = { height_m = 0.366, width_m = 0.243, depth_m = 0.118, launch_kg = 13.5, power_W = 35, mars_power_W = 17, receive_radio_W = 7.7, relay_radio_W = 27.9 }
+m = { dry_kg = 12.0, cold_gas_kg = 1.5, demand_W = 12, relay_demand_W = 32, capacity_Wh = 48 }
+note = "The MarCO-A radio inputs cover receive-only and bent-pipe relay, with a 4 W game allowance for the computer and pointing in each mode. Generation is near Earth or Mars with deployed lit panels. Subtract about 1.5 kg of cold gas from launch mass, using 755 N s total impulse and a 500 m/s effective exhaust velocity assumption. Use four 3.35 Ah cells at 3.6 V nominal as a game battery budget, about 48 Wh before losses. Actual flight battery capacity and propellant mass remain unverified here."
+sources = ["NASA JPL, InSight landing press kit, Mars Cube One appendix, stowed dimensions — https://www.jpl.nasa.gov/news/press_kits/insight/landing/appendix/mars-cube-one/", "NASA Science, Mars Cube One, Tech Specs — https://science.nasa.gov/mission/marco/", "NASA JPL, MarCO science briefing transcript, slide 5 — https://informal.jpl.nasa.gov/museum/sites/default/files/conversations/Transcript-Mars_Klesh_20180220_MarCO.pdf#page=5", "NASA JPL, DESCANSO 18, table 3-10 — https://descanso.jpl.nasa.gov/DPSummary/DESCANSO18_MarCO.pdf", "VACCO, JPL MarCO Micro CubeSat Propulsion System datasheet, operating parameters — https://www.vacco.com/images/uploads/pdfs/JPL_MarCO_-_Micro_CubeSat_Propulsion_System_datasheet.pdf", "NASA SmallSat Institute, Power Subsystems, table 3-4 — https://www.nasa.gov/smallsat-institute/sst-soa/power-subsystems/"]
+
+[[part]]
+id = "27-voyager-bus"
+name = "Voyager 2 electronics bus"
+boundary = "Decagonal electronics housing, structural mount and command/communications electronics. Separate dish, generator boom, propulsion, tanks, payloads and science booms."
+p = { width_m = 1.8, launch_spacecraft_kg = 815, launch_spacecraft_power_W = 470, radio_frequency_subsystem_kg = 44, modulation_demodulation_subsystem_kg = 8.4 }
+m = { height_m = 0.8, depth_m = 1.8, dry_kg = 210, demand_W = 120 }
+note = "Use a square transverse envelope and infer bus height from assembly imagery. A first pass assigns 95 kg to panels and frames, 52.4 kg to telecom electronics (105.4 kg total less the 53 kg antenna subsystem), and about 63 kg to computers, pointing, harness and fittings. For a nominal command and transmit mode use 48 W for one low-power X-band transmitter and 72 W for the remaining radio and bus electronics. Launch mass and generation describe the entire spacecraft."
+sources = ["NASA Science, Voyager FAQ, spacecraft size and weight — https://science.nasa.gov/mission/voyager/frequently-asked-questions/", "NASA Science, Voyager spacecraft, structure and subsystem layout — https://science.nasa.gov/mission/voyager/spacecraft/", "NASA JPL, DESCANSO 4 Voyager, table 3-3 — https://descanso.jpl.nasa.gov/DPSummary/Descanso4--Voyager.pdf#page=32", "NASA JPL, Two Voyager Spacecraft Still Going Strong After 20 Years, launch generator output — https://www.jpl.nasa.gov/news/two-voyager-spacecraft-still-going-strong-after-20-years/"]
+
+[[part]]
+id = "28-friendship7"
+name = "Mercury Friendship 7"
+boundary = "Single-seat dry return capsule with hatch, heat shield, avionics and a basic internal battery installation. Retro pack, escape tower, crew, consumables and separate parachute pack excluded."
+p = { main_count = 3, main_Wh = 3000, orbital_draw_Wh = 2480, height_m = 2.261, width_m = 1.905, exhibit_kg = 875.4, orbital_spacecraft_kg = 1354.9, crew = 1 }
+m = { capacity_Wh = 9000, demand_W = 500, entry_cd = 1.2, entry_cl = 0, depth_m = 1.905, dry_kg = 950, return_payload_kg = 35 }
+note = "Use main batteries only. The MA-6 orbital energy over about five hours gives 500 W. Approximate blunt-end entry as ballistic with drag close to 29 at high Mach. The exhibit dimensions describe the shortened hardware envelope. Use rotational symmetry at the base. Add an approximately 75 kg allowance over the recovered exhibit to cover flight fittings and residual internal hardware. This estimate depends on what was removed or consumed before display. NASA registers 1354.9 kg for the orbital spacecraft including mission hardware and consumables. The 35 kg cargo allowance is a game balance target beyond one pilot."
+sources = ["NASA, Mercury power system and table 2.1 — https://ntrs.nasa.gov/api/citations/19850005601/downloads/19850005601.pdf#page=17", "NASA, Mercury test configurations — https://ntrs.nasa.gov/api/citations/19710069960/downloads/19710069960.pdf#page=4", "Smithsonian National Air and Space Museum, A19670176000, Dimensions and Materials — https://access.si.edu/object/nasm_A19670176000", "NASA, Mercury-Atlas 6 Friendship 7, mission description — https://www.nasa.gov/mission/mercury-atlas-6-friendship-7/", "NASA, Major Launch Record 1962, MA-6 row — https://ntrs.nasa.gov/api/citations/19940005132/downloads/19940005132.pdf#page=112"]
+
+[[part]]
+id = "29-columbia"
+name = "Apollo 11 Columbia command module"
+boundary = "Three-seat dry return module with hatch, heat shield, avionics and earth-landing fittings. Crew, consumables, service module, docking port and detachable main parachute pack excluded."
+p = { entry_batteries = 3, battery_Ah = 40, height_m = 2.718, width_m = 3.912, crew = 3, entry_kg = 5511.1 }
+m = { capacity_Wh = 3360, demand_W = 1500, depth_m = 3.912, dry_kg = 4900, return_payload_kg = 150 }
+published_trim = [[0.4,167.14,0.24465,0.853],[0.7,164.38,0.26325,0.98542],[0.9,161.7,0.32074,1.10652],[1.1,154.87,0.49373,1.1697],[1.2,155.13,0.47853,1.156],[1.35,154.01,0.56282,1.2788],[1.65,153.22,0.55002,1.2657],[2,153.14,0.53247,1.2721],[2.4,153.62,0.5074,1.2412],[3,154.14,0.47883,1.2167],[4,156.12,0.44147,1.2148],[10,156.79,0.42856,1.2246],[29.5,160.06,0.38773,1.2891]]
+note = "Entry batteries at a modeled 28 V give 3360 Wh. Budget about two hours with 10% reserve, with external service power during cruise. The published trim series gives Mach, angle of attack in degrees, CL and CD at trim only. Use the endpoints outside the sampled range. Use the recovered museum shell envelope and its circular base. Estimate 4900 kg by subtracting roughly 190 kg for the separate main pack and 420 kg for crew, expendables and flight-only fittings from the 12,150 lb entry reference. The 150 kg cargo allowance is a game balance target beyond three crew."
+sources = ["NASA, CSM electrical supply §4 — https://ntrs.nasa.gov/api/citations/19850005601/downloads/19850005601.pdf#page=28", "NASA TN D-6725 table I, Apollo 11 trim — https://ntrs.nasa.gov/api/citations/19720013191/downloads/19720013191.pdf#page=12", "Smithsonian National Air and Space Museum, A19700102000, Dimensions and Summary — https://www.si.edu/object/command-module-apollo-11%3Anasm_A19700102000", "NASA, Apollo entry guidance and trajectory control, entry vehicle figure 1 — https://ntrs.nasa.gov/api/citations/19720013191/downloads/19720013191.pdf#page=12", "Northrop for NASA, Apollo main parachute component weights, figure 13 — https://ntrs.nasa.gov/api/citations/19740011560/downloads/19740011560.pdf#page=79"]
+
+[[part]]
+id = "30-eagle-cabin"
+name = "Eagle lunar cabin"
+boundary = "Ascent-stage cabin envelope with aft equipment bay, hatch and access fittings. Crew, consumables, engine, fuel tanks, external jets, docking hardware, ladder on descent stage and landing gear are separate."
+p = { ascent_batteries = 2, battery_Ah = 296, battery_V = 28, battery_test_A = 50, height_m = 3.7592, width_m = 4.2926, crew = 2, cabin_volume_m3 = 6.7, ascent_stage_dry_kg = 2179.1 }
+m = { capacity_Wh = 16576, demand_W = 1400, depth_m = 4.2926, dry_kg = 1750 }
+note = "Carry the news-reference pair in dry mass and sum both at nominal voltage. Use one battery’s reference discharge current for the active load. Descent power is external. Use a conservative square transverse envelope based on the 14 ft 1 in overall diameter. NASA's 4,804 lb dry ascent-stage figure includes oxygen and water and the full propulsion hardware. Deduct 91 kg for 15, 187 kg for 20-lm-ascent and about 151 kg combined for jets, oxygen/water and separate interfaces. The dimensions are for the entire ascent stage. Recess the side tanks and engine into that envelope. Two occupants stand at their stations."
+sources = ["NASA, LM power EP-1 and ascent stage batteries — https://www.nasa.gov/wp-content/uploads/static/history/alsj/LM11_Electric_ppEP1-5.pdf#page=1", "NASA, Apollo 11 press kit, pp. 96 and 103, lunar module dimensions and weights — https://science.nasa.gov/wp-content/uploads/2023/09/Apollo_11.pdf#page=100", "NASA, Apollo 11 press kit, p. 103, ascent-stage mass — https://science.nasa.gov/wp-content/uploads/2023/09/Apollo_11.pdf#page=107", "Eagle Engineering for NASA, table 2.2-3, LM ascent engine mass — https://ntrs.nasa.gov/api/citations/19880020452/downloads/19880020452.pdf#page=30"]
+
+[[part]]
+id = "31-mercury-ringsail"
+name = "Mercury single ringsail pack"
+boundary = "One main canopy, lines, pilot/extractor gear and packed attachment case. Capsule, reserve and drogue are separate."
+p = { count = 1, diameter_m = 19.2024, deploy_altitude_m = 3048 }
+m = { height_m = 0.33, width_m = 0.57, depth_m = 0.57, dry_kg = 40, area_m2 = 289.6, cd = 0.70, min_pressure_atm = 0.65 }
+note = "Area uses the nominal circle. Scale Apollo's 137.8 lb pilot plus main chain by nominal canopy area, about 35.6 kg, and add roughly 4 kg for the case and mount. At 400 kg/m³ packed effective density, 40 kg needs about 0.10 m³. Drag coefficient is a steady full-open game assumption scaled to NASA’s 0.65 nominal-area ringsail reference for a separate study. The pressure threshold is a permissive game gate below the standard-Earth pressure of around 0.69 atm at nominal deployment."
+sources = ["NASA, Coming Home, p. 88, Mercury parachute recovery system — https://www.nasa.gov/wp-content/uploads/2015/04/695726main_ComingHome-ebook.pdf#page=101", "Northrop for NASA, Apollo main parachute component weights, figure 13, scaling reference — https://ntrs.nasa.gov/api/citations/19740011560/downloads/19740011560.pdf#page=79", "NASA, aerodynamic decelerator comparison, nominal-area ringsail drag reference — https://ntrs.nasa.gov/api/citations/19700001801/downloads/19700001801.pdf#page=9"]
+
+[[part]]
+id = "31-apollo-ringsail"
+name = "Apollo triple ringsail pack"
+boundary = "Three main canopies with their pilot chutes, bags, lines, risers and a game mounting case. Capsule, apex cover and drogue assembly are separate."
+p = { count = 3, diameter_m = 25.4508, deploy_altitude_m = 3048 }
+m = { height_m = 0.46, width_m = 1.15, depth_m = 0.92, dry_kg = 195, area_m2 = 1526.2, cd = 0.65, min_pressure_atm = 0.65 }
+note = "Area sums three nominal circles. Figure 13 labels 137.8 lb of hardware along each chain including the pilot, about 187.5 kg for three chains, plus approximately 7.5 kg for the game mounting case. Packing at 400 kg/m³ gives about 0.49 m³. Effective full-open Cd is a game assumption allowing for cluster interference. The original report's 38 ft/s maximum is a two-main water-impact requirement. A 0.65 atm minimum is a game gate below standard Earth pressure at 10,000 ft."
+sources = ["Northrop for NASA, Apollo parachute loads, sec. 2.3 and figure 13 — https://ntrs.nasa.gov/api/citations/19740011560/downloads/19740011560.pdf#page=78", "NASA, Apollo 15 main parachute failure, p. 1, deployment altitude — https://ntrs.nasa.gov/api/citations/19720018198/downloads/19720018198.pdf#page=3"]
+
+[[part]]
+id = "32-perseverance-battery"
+name = "Perseverance lithium-ion battery pair"
+boundary = "Both battery strings packaged with the shared assembly unit and mounting bipods. Vehicle cabling and generator are separate."
+p = { dry_kg = 29, pair_only_kg = 26.5, required_Wh = 2408, requirement_temperature_K = 293.15 }
+m = { height_m = 0.22, width_m = 0.38, depth_m = 0.35, capacity_Wh = 1440 }
+note = "The 29 kg installation includes the bipods and incorporates the 26.5 kg battery pair. At about 1000 kg/m³ effective package density the assembly needs roughly 29 L. Model usable energy as 60% of the 20 °C design energy requirement, about 1440 Wh, for a conservative cycling budget. Delivered usable energy depends on temperature, discharge rate and life."
+sources = ["NASA JPL, Mars 2020 landing press kit, spacecraft power and batteries — https://www.jpl.nasa.gov/news/press_kits/mars_2020/landing/mission/spacecraft/power/", "NASA JPL, Battery System Design, Testing, and Operation, slides 5–6 — https://www.nasa.gov/wp-content/uploads/2024/01/battery-system-design-testing-and-operation-for-the-mars-perseverance-rover-and-ingenuity-helicopter.pdf#page=5"]
+
+[[part]]
+id = "33-sojourner-deck"
+name = "Sojourner fixed solar deck"
+boundary = "One fixed top panel with backing plate and attachment tabs. Separate batteries, rover body and power distribution electronics."
+p = { area_m2 = 0.22, power_W = 16 }
+m = { height_m = 0.03, width_m = 0.55, depth_m = 0.40, dry_kg = 1.2 }
+note = "Use Mars Pathfinder archive values for panel area and peak mid-sol power on Mars. Shape the fixed panel as an equal-area rectangle. Mass uses 4 kg/m² of panel plus about 0.32 kg for supports and tabs. The archive's 30 W peak onboard draw also includes battery output."
+sources = ["NASA PDS, Mars Pathfinder Rover Description, Instrument Host Overview, array and peak generation — https://pds.nasa.gov/data/mpfr-m-rvrcam-2-edr-v1.0/mprv_0001/document/insthost.htm", "NASA JPL, PIA00608, rover array geometry — https://www.jpl.nasa.gov/images/pia00608-rover-airbags-martian-terrain/"]
+
+[[part]]
+id = "34-hubble-sa3"
+name = "Hubble SA3 deployable solar wing"
+boundary = "One rigid folding wing with its hinge and root. Telescope body, opposite wing and spacecraft power electronics are separate."
+p = { dry_kg = 290.3, deployed_span_m = 7.1, deployed_width_m = 2.6, two_wing_power_W = 5000 }
+m = { height_m = 3.55, width_m = 2.60, depth_m = 0.35, deployed_area_m2 = 18.46, power_W = 2500 }
+note = "640 lb is one wing. Half the approximately 5 kW combined output gives the sunlit single-wing reference. The 7.1 m × 2.6 m deployed envelope gives 18.46 m² as a rectangle, with active cells covering less area. Estimate stacked stowage as half span for two folding sections plus 0.35 m thickness for frames, hinges and clearance."
+sources = ["NASA Science, Hubble Electrical Power, solar array dimensions and approximate two-wing power — https://science.nasa.gov/mission/hubble/observatory/design/electrical-power/", "NASA, STS-109 press kit, p. 36, SA3 mass per wing — https://www.nasa.gov/wp-content/uploads/2023/05/sts-109-spk-press-kit.pdf#page=39", "NASA Science, Solar Array Deployment Servicing Mission 3B, folded assembly photograph — https://science.nasa.gov/image-detail/grunsfeld-linnehan/"]
+
+[[part]]
+id = "35-mmrtg"
+name = "Perseverance MMRTG"
+boundary = "Complete finned generator and its integral interfaces. Includes the sealed lifetime heat-source inventory in dry part mass and excludes separate rover brackets, wiring and batteries."
+p = { height_m = 0.66, width_m = 0.64, dry_kg = 45, power_W = 110 }
+m = { depth_m = 0.64, annual_output_loss_fraction = 0.025 }
+note = "The transverse envelope uses the published fin-tip diameter in both directions. Electrical power is approximate at launch, independent of illumination. Use 2.5% annual electrical-output loss as a game approximation of NASA's few-percent-per-year description."
+sources = ["NASA Science, Perseverance Rover Components, MMRTG table, external size, mass and electrical output — https://science.nasa.gov/mission/mars-2020-perseverance/rover-components/"]
+
+[[part]]
+id = "36-hubble-wheels"
+name = "Hubble four-wheel complement"
+boundary = "Four complete wheel units with a game mounting frame. Telescope gyroscopes, magnetic torque bars and vehicle wiring are separate."
+p = { count = 4, wheel_kg = 45, wheel_diameter_m = 0.65, wheel_torque_Nm = 0.7, wheel_momentum_Nms = 264.2 }
+m = { height_m = 0.55, width_m = 1.45, depth_m = 1.45, dry_kg = 190, torque_Nm = 0.7, momentum_Nms = 264.2, demand_W = 90, peak_demand_W = 1100 }
+note = "The game installation fits four 0.65 m units into an approximate two-by-two envelope, adding 10 kg for frame and fasteners. Model a redundant three-axis unit with one wheel's torque and momentum per commanded axis, since allocation depends on the reference mounting and direction. Estimate 90 W at a typical loaded operating point of 0.25 Nm and 60 rad/s per wheel with 75% efficiency and 10 W shared electronics. Worst coincident spin-up near 3000 rpm and rated torque is about 1.1 kW assuming 80% efficiency. Both demand figures are estimates."
+sources = ["NASA Science, Hubble Pointing Control, wheel complement and mass — https://science.nasa.gov/mission/hubble/observatory/design/pointing-control/", "NASA CR-207557, table 3.8, Honeywell HR195 specification values — https://ntrs.nasa.gov/api/citations/19980027609/downloads/19980027609.pdf#page=91"]

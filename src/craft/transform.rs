@@ -260,7 +260,7 @@ impl Instance {
     /// Upper and lower limits of the transformed hull, positive toward the
     /// tail. Use the projected cylinder, or a box for the radial decoupler.
     pub fn depth_bounds(self) -> (f32, f32) {
-        let spec = self.part.spec();
+        let spec = self.hardware();
         if let Some(wing) = self.wing {
             let t = self.transform();
             let [x, y, z] = t.axes.map(|axis| axis[1]);

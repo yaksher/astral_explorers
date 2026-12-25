@@ -1,0 +1,381 @@
+//! Placed tank geometry is value data. Edits never change the catalogue or
+//! intern new part IDs, even during a continuous drag.
+use super::{Config, Instance, Part, Spec, catalog::Wall};
+use std::{
+    f64::consts::PI,
+    ops::{Deref, RangeInclusive},
+};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum Contents {
+    Mixture,
+    Fuel,
+    Oxidizer,
+}
+
+impl Contents {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Mixture => "LF + oxidizer",
+            Self::Fuel => "Liquid fuel",
+            Self::Oxidizer => "Oxidizer",
+        }
+    }
+}
+
+/// Solid motors have equal case diameters and include the nose and nozzle
+/// in their overall length. Config::solid selects a solid charge.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct TankShape {
+    pub top_cm: u16,
+    pub bottom_cm: u16,
+    pub height_cm: u16,
+    pub contents: Contents,
+}
+
+impl TankShape {
+    pub const DIAMETER: RangeInclusive<i32> = 20..=1500;
+    pub const HEIGHT: RangeInclusive<i32> = 25..=6500;
+
+    pub fn for_part(part: Part) -> Option<Self> {
+        let spec = part.spec();
+        if (!part.tank() && !part.booster())
+            || spec.imported
+            || !spec.model.is_empty()
+            || spec.fuel <= 0.
+        {
+            return None;
+        }
+        let diameter = (spec.width * 100.).round() as u16;
+        Some(Self {
+            top_cm: diameter,
+            bottom_cm: diameter,
+            height_cm: (spec.height * 100.).round() as u16,
+            contents: if spec.liquid_only {
+                Contents::Fuel
+            } else {
+                Contents::Mixture
+            },
+        })
+    }
+    pub fn valid(self, part: Part) -> bool {
+        Self::for_part(part).is_some()
+            && Self::DIAMETER.contains(&i32::from(self.top_cm))
+            && Self::DIAMETER.contains(&i32::from(self.bottom_cm))
+            && Self::HEIGHT.contains(&i32::from(self.height_cm))
+            && (!part.booster()
+                || self.top_cm == self.bottom_cm && self.contents == Contents::Mixture)
+    }
+    pub fn top(self) -> f32 {
+        f32::from(self.top_cm) / 100.
+    }
+    pub fn bottom(self) -> f32 {
+        f32::from(self.bottom_cm) / 100.
+    }
+    pub fn height(self) -> f32 {
+        f32::from(self.height_cm) / 100.
+    }
+    pub fn width(self) -> f32 {
+        self.top().max(self.bottom())
+    }
+    /// External volume in cubic metres. The preset loading accounts for
+    /// domes, insulation, ullage and fairings.
+    pub fn volume(self) -> f64 {
+        let a = f64::from(self.top_cm);
+        let b = f64::from(self.bottom_cm);
+        PI / 12e6 * f64::from(self.height_cm) * (a * a + a * b + b * b)
+    }
+    fn area(self) -> f64 {
+        let a = f64::from(self.top_cm) / 200.;
+        let b = f64::from(self.bottom_cm) / 200.;
+        let slant = (a - b).hypot(f64::from(self.height_cm) / 100.);
+        PI * (a * a + b * b + (a + b) * slant)
+    }
+}
+
+/// Per-placement ratings. Static metadata and curves are shared between sizes.
+#[derive(Clone, Copy, Debug)]
+pub struct Hardware {
+    base: &'static Spec,
+    pub height: f32,
+    pub width: f32,
+    pub top_width: f32,
+    pub bottom_width: f32,
+    pub dry: f64,
+    pub fuel: f64,
+    pub thrust: f64,
+    pub impact: f64,
+    pub crush_depth: f32,
+    pub mount_depth: f32,
+    pub contents: Contents,
+}
+
+impl Deref for Hardware {
+    type Target = Spec;
+    fn deref(&self) -> &Spec {
+        self.base
+    }
+}
+
+impl Hardware {
+    pub(crate) fn new(part: Part, shape: Option<TankShape>) -> Self {
+        let s = part.spec();
+        let mut result = Self {
+            base: s,
+            height: s.height,
+            width: s.width,
+            top_width: s.width,
+            bottom_width: s.width,
+            dry: s.dry,
+            fuel: s.fuel,
+            thrust: s.thrust,
+            impact: s.impact,
+            crush_depth: s.crush_depth,
+            mount_depth: s.mount_depth,
+            contents: if s.liquid_only {
+                Contents::Fuel
+            } else {
+                Contents::Mixture
+            },
+        };
+        if let Some(t) = shape
+            && let Some(stock) = TankShape::for_part(part)
+        {
+            result.contents = t.contents;
+            result.height = t.height();
+            result.width = t.width();
+            result.top_width = t.top();
+            result.bottom_width = t.bottom();
+            result.mount_depth = t.width();
+            let volume = t.volume() / stock.volume();
+            let skin = t.area() / stock.area();
+            // Shell and fittings scale with area. Keep a structural
+            // allowance proportional to the supported load at large scale.
+            let structure = 0.65 * skin + 0.35 * volume;
+            result.dry *= structure;
+            result.impact *= structure;
+            result.fuel *= volume;
+            result.thrust *= (f64::from(t.bottom_cm) / f64::from(stock.bottom_cm)).powi(2);
+            result.crush_depth *= t.height() / stock.height();
+        }
+        result
+    }
+
+    pub fn tapered(&self) -> bool {
+        self.top_width != self.bottom_width
+    }
+
+    /// Longitudinal cut giving each fragment half the original volume.
+    /// The integral of a linear radius squared is linear in its cube.
+    pub fn split_station(&self, inset: f32) -> f64 {
+        if !self.tapered() {
+            return 0.5;
+        }
+        let a = f64::from(0.5 * self.top_width - inset);
+        let b = f64::from(0.5 * self.bottom_width - inset);
+        let middle = (0.5 * (a * a * a + b * b * b)).cbrt();
+        (middle - a) / (b - a)
+    }
+
+    pub fn booster_shell(&self) -> [[f32; 2]; 9] {
+        Spec::BOOSTER_SHELL.map(|[d, r]| [d * (self.height / 5.), r * (self.width / 1.25)])
+    }
+
+    pub(crate) fn wall_at(&self, offset: i16) -> Wall {
+        if self.tapered() || self.base.height != self.height || self.base.width != self.width {
+            let depth = 0.5 * self.height + f32::from(offset) / 100.;
+            if matches!(self.profile, super::Profile::Booster) {
+                return Wall::on_profile(depth, &self.booster_shell());
+            }
+            let slope = 0.5 * (self.bottom_width - self.top_width) / self.height;
+            Wall {
+                depth,
+                slope,
+                radius: 0.5 * self.top_width + depth * slope,
+            }
+        } else {
+            self.base.wall_at(offset)
+        }
+    }
+}
+
+impl Config {
+    pub fn hardware(self, part: Part) -> Hardware {
+        Hardware::new(part, self.tank)
+    }
+    pub fn tank_shape(self, part: Part) -> Option<TankShape> {
+        self.tank.or_else(|| TankShape::for_part(part))
+    }
+}
+
+impl Instance {
+    pub fn hardware(self) -> Hardware {
+        Hardware::new(self.part, self.tank)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        craft::{Craft, EngineDesign, stock::*},
+        flight::Flight,
+    };
+
+    fn close(a: f64, b: f64) {
+        assert!((a - b).abs() < 1e-6 * b.abs().max(1.), "{a} != {b}");
+    }
+
+    fn set(c: &mut Craft, i: usize, shape: TankShape) -> Result<(), &'static str> {
+        let mut config = c.config(i).unwrap();
+        config.tank = Some(shape);
+        c.set_config(i, config)
+    }
+
+    #[test]
+    fn tank_shape_moves_sockets_centre_and_hull_with_the_wider_end() {
+        let mut c = Craft::decode("KSP7 0 AaBaDa").unwrap();
+        let t = TankShape {
+            top_cm: 125,
+            bottom_cm: 250,
+            height_cm: 340,
+            contents: Contents::Mixture,
+        };
+        set(&mut c, 1, t).unwrap();
+        let report = c.check();
+        let p = report.instances()[1];
+        let s = p.hardware();
+        close(
+            t.volume(),
+            PI / 12. * 3.4 * (1.25 * 1.25 + 1.25 * 2.5 + 2.5 * 2.5),
+        );
+        close(s.fuel, Tank.spec().fuel * 14. / 3.);
+        close(
+            f64::from(report.instances()[2].depth),
+            f64::from(Capsule.spec().height) + 3.4,
+        );
+        close(
+            report.mass,
+            Capsule.spec().dry + s.dry + s.fuel + Engine.spec().dry,
+        );
+        let a = Flight::try_new(&c).unwrap().center_and_spin().0;
+        set(
+            &mut c,
+            1,
+            TankShape {
+                top_cm: 250,
+                bottom_cm: 125,
+                ..t
+            },
+        )
+        .unwrap();
+        let b = Flight::try_new(&c).unwrap().center_and_spin().0;
+        close(b.y - a.y, (s.dry + s.fuel) / report.mass * 3.4 * 3. / 14.);
+        let wall = s.wall_at(0);
+        close(f64::from(wall.radius), 0.9375);
+        close(f64::from(wall.slope), 0.625 / 3.4);
+        c.attach(Solar, 1, 0, 120, 2).unwrap();
+        let original = c.clone();
+        assert!(
+            set(
+                &mut c,
+                1,
+                TankShape {
+                    height_cm: 150,
+                    ..t
+                }
+            )
+            .is_err()
+        );
+        assert_eq!(original, c);
+        assert_eq!(c, Craft::decode(&c.encode()).unwrap());
+    }
+
+    #[test]
+    fn tank_shape_separate_pools_feed_only_as_a_pair_and_retain_custom_engine() {
+        let mut c = Craft::decode("KSP7 0 AaBaBaDa").unwrap();
+        let stock = TankShape::for_part(Tank).unwrap();
+        let mut engine = c.config(3).unwrap();
+        engine.engine = EngineDesign::for_part(Engine);
+        c.set_config(3, engine).unwrap();
+        for i in 1..=2 {
+            set(
+                &mut c,
+                i,
+                TankShape {
+                    contents: Contents::Fuel,
+                    ..stock
+                },
+            )
+            .unwrap();
+        }
+        close(c.check().dv, 0.);
+        set(
+            &mut c,
+            2,
+            TankShape {
+                contents: Contents::Oxidizer,
+                ..stock
+            },
+        )
+        .unwrap();
+        let mut ox = c.config(2).unwrap();
+        ox.oxidizer = 50;
+        c.set_config(2, ox).unwrap();
+        let code = c.encode();
+        assert!(code.starts_with("KSP13 "));
+        assert_eq!(Craft::decode(&code).unwrap(), c);
+        let mut f = Flight::try_new(&c).unwrap();
+        let kg = Tank.spec().fuel;
+        assert_eq!(f.propellants(1).unwrap(), [kg, 0., 0.]);
+        assert_eq!(f.propellants(2).unwrap(), [0., 0.5 * kg, 0.]);
+        f.orbit_test();
+        f.set_throttle(1.);
+        f.step(0.5);
+        let lf = kg - f.propellants(1).unwrap()[0];
+        let oxygen = 0.5 * kg - f.propellants(2).unwrap()[1];
+        assert!(lf > 0.);
+        close(lf / oxygen, 0.45 / 0.55);
+        for bad in [
+            "[0:125:170:F]",
+            "[125:125:170:?]",
+            "[125:125:7000:F]",
+            "[125:125:170:F:0]",
+        ] {
+            assert!(Craft::decode(&code.replacen("[125:125:170:F]", bad, 1)).is_err());
+        }
+        assert!(Craft::decode("KSP13 0 Aa[125:125:170:F]").is_err());
+    }
+
+    #[test]
+    fn tank_shape_scales_both_solid_cases_and_preserves_limiting_fraction() {
+        let mut c = Craft::decode("KSP7 0 AaFaHa 1,90,0,2,0,0,Ga").unwrap();
+        let mut cfg = c.config(3).unwrap();
+        let t = TankShape::for_part(Booster).unwrap();
+        cfg.tank = Some(TankShape {
+            top_cm: t.top_cm * 2,
+            bottom_cm: t.bottom_cm * 2,
+            height_cm: t.height_cm * 2,
+            ..t
+        });
+        cfg.limit = 70;
+        c.set_config(3, cfg).unwrap();
+        let report = c.check();
+        let mut f = Flight::try_new(&c).unwrap();
+        f.orbit_test();
+        for slot in [3, 4] {
+            let v = report.instances()[slot];
+            let supply = f.part_supply(slot).unwrap();
+            close(supply.amounts[2], Booster.spec().fuel * 8.);
+            close(f.engine_rating(slot).thrust, Booster.spec().thrust * 4.);
+            close(supply.limiter, 0.7);
+            close(f64::from(v.height()), f64::from(Booster.spec().height) * 2.);
+            close(
+                f64::from(v.x.abs()),
+                (f64::from(v.width()) + f64::from(Core.spec().width)) * 0.5 + 0.01,
+            );
+        }
+        assert_eq!(Craft::decode(&c.encode()).unwrap(), c);
+        assert!(set(&mut c, 3, TankShape { top_cm: 200, ..t }).is_err());
+    }
+}

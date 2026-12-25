@@ -130,6 +130,7 @@ impl Preview {
             index: 0,
             part,
             wing: Wing::for_preset(part),
+            tank: None,
             engine: None,
             gimbal_limit: 100,
             x: 0.,

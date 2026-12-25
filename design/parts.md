@@ -4,6 +4,8 @@
 
 Each numbered row is one picker tile. **†** marks the three to hold back under the [current shared liquid model](hardware.md). Tank lengths, mirrored panels and engine clusters are settings. A nine-engine mount takes one placement and carries the mass of the entire assembly.
 
+For implementation, look up the row number in [dimensions, masses and ratings](../research/hardware/catalogue/ratings.md). The [data guide](../research/hardware/catalogue/README.md) explains the sources, estimates, mounting boundaries and performance models. The historical comparisons below retain their original variants.
+
 | Category | First | Later † | Range |
 |---|---:|---:|---|
 | [Launch and upper stages](#launch-and-upper-stages) | 8 | 2 | Electron to Saturn V, plus two solid motors |
@@ -107,7 +109,7 @@ Use **diameter and length controls** with named starting shapes, following the [
 
 Keep the **two-click strut** as a tool. Use the [Shuttle ACCESS experiment's individual struts](https://historycollection.jsc.nasa.gov/JSCHistoryPortal/history/shuttle_pk/pk/Flight_023_STS-61B_Press_Kit.pdf#page=16) for reference. An equipped ISS truss would charge a simple brace for an entire station section.
 
-For a stage preset, account for the shell, engine mount, instruments and release once each. Keep the instrument unit in the S-IVB preset. The [survey's storage file](../research/hardware/R3/storage.csv) has placeholder labels. Before adding the three † choices, compare equal-payload stages with credible tank capacities, dry masses and feed restrictions. Pair 18 with Rutherford, Merlin and F-1, and 19 with RS-25, RL10 and J-2.
+For a stage preset, account for the shell, engine mount, instruments and release once each. Keep the instrument unit in the S-IVB preset. The [tank and propulsion checks](../research/hardware/catalogue/ratings.md#tank-and-propulsion-checks) give capacities and loaded subtotals for comparing equal-payload stages before adding the three † choices. Pair 18 with Rutherford, Merlin and F-1, and 19 with RS-25, RL10 and J-2.
 
 ## Command and recovery
 

@@ -1,5 +1,7 @@
 # Hardware history and original-art reference index · third edition
 
+For the [numbered game selection](../../design/parts.md), see the separate [implementation data and assumptions](catalogue/README.md) and [dimensions, masses and performance tables](catalogue/ratings.md). The six historical survey packets below keep their original scope.
+
 25 December 2026. Third edition, preserving all first- and second-edition record IDs; quantitative supplements are confined to separately scoped benign civilian facts. Six independent civilian hardware-history and visual-reference packets. **This is not a functional engineering catalogue.** The records organize recognizable exterior motifs and public historical evidence for original fictional game art. They intentionally avoid real rocket propulsion curves, operational vehicle sizing, vehicle construction and control-system implementation; limited published civilian commercial-aircraft nameplate facts are separately labelled. The pre-existing brief's requested engineering/calibration tasks are outside this survey scope and not completed.
 
 ## Deliverables

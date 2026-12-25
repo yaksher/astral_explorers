@@ -76,9 +76,16 @@ fn wall(
     };
     let o = local(origin - vec3(shape.point([0.; 3])));
     let d = local(ray);
-    let spec = host.part.spec();
-    let cylinder = [[0., spec.width * 0.5], [spec.height, spec.width * 0.5]];
-    let profile = if spec.wall_profile.is_empty() {
+    let spec = host.hardware();
+    let cylinder = [
+        [0., spec.top_width * 0.5],
+        [spec.height, spec.bottom_width * 0.5],
+    ];
+    let booster;
+    let profile = if host.part.booster() && host.tank.is_some() {
+        booster = spec.booster_shell();
+        &booster[..]
+    } else if spec.wall_profile.is_empty() {
         &cylinder[..]
     } else {
         &spec.wall_profile[..]
@@ -212,7 +219,7 @@ impl Editor {
                     if !craft.can_node(source, v.index, top, ctrl) {
                         continue;
                     }
-                    let local_y = if top { 0. } else { -v.part.spec().height };
+                    let local_y = if top { 0. } else { -v.height() };
                     let (x, y) = project(camera, v.point([0., local_y, 0.]));
                     let color = if top
                         && report
@@ -240,11 +247,7 @@ impl Editor {
                 socket(x, y, UnderRing(v.index), GOLD);
             }
             if radial && v.part.rail() && !p.rail() && craft.open_rail(v.index) {
-                let face = v.point([
-                    0.,
-                    -v.part.spec().height * 0.5,
-                    v.part.spec().mount_depth * 0.5,
-                ]);
+                let face = v.point([0., -v.height() * 0.5, v.part.spec().mount_depth * 0.5]);
                 let (x, y) = project(camera, face);
                 socket(x, y, Rail(v.index), BLUE);
             }

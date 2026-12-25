@@ -1,0 +1,125 @@
+[[part]]
+id = "21-lvsa"
+name = "Artemis I launch vehicle stage adapter"
+boundary = "Empty tapered shell and end flanges between core and upper stage. The stages, engine, and frangible release are separate."
+p = { height_m = 8.4, width_m = 8.4, depth_m = 8.4, upper_diameter_m = 5.0 }
+m = { dry_kg = 4300, shell_area_m2 = 180.4, axial_limit_n = 5000000 }
+note = "NASA gives the taper and rounded outside dimensions. For editor scaling use frustum skin area times 24 kg/m² for stiffened aluminum, insulation and flange allowance, giving roughly 4.3 t. The first axial cap assumes a 3 mm effective shell thickness at the narrow end and 106 MPa effective compression after buckling knockdown. Mass and axial cap are engineering placeholders for this game shell. Evaluate bending separately when the solver supports it."
+sources = ["NASA, Space Launch System Launch Vehicle Stage Adapter, Launch Vehicle Stage Adapter Facts — https://www.nasa.gov/reference/space-launch-system-launch-vehicle-stage-adapter-lvsa/"]
+
+[[part]]
+id = "21-strut"
+name = "ACCESS diagonal strut tool"
+boundary = "One diagonal tube with two attachment sleeves. Truss nodes, complete bays and their assembly fixture are separate."
+p = { height_m = 1.9385, tube_diameter_m = 0.0254 }
+m = { width_m = 0.035, depth_m = 0.035, dry_kg = 0.63, wall_m = 0.001, elastic_modulus_pa = 69000000000, compression_limit_n = 1000, tension_limit_n = 5000 }
+note = "The flight follow-up gives 6.36 ft for the diagonal and the press kit gives one inch for the tube. Sleeve enlargement to 35 mm is assumed. The 2700 kg/m³ aluminum tube contributes about 0.40 kg and two end fittings contribute 0.23 kg together. Pinned Euler buckling for the unbraced tube is about 1.0 kN at reference length, scaling as inverse length squared. Use a 5 kN tension cap based on 65 MPa effective stress at the reduced connection section. Joint fit and off-axis loads remain uncertain."
+sources = ["NASA, A Space Truss Assembly Using Teleoperated Manipulators, p. 2 — https://ntrs.nasa.gov/api/citations/19890000716/downloads/19890000716.pdf#page=2", "NASA, STS-61B press kit, ACCESS description p. 16 — https://historycollection.jsc.nasa.gov/JSCHistoryPortal/history/shuttle_pk/pk/Flight_023_STS-61B_Press_Kit.pdf#page=16"]
+
+[[part]]
+id = "22-lightband"
+name = "Mk II Motorized Lightband, 15-inch"
+boundary = "Mated upper and lower rings, separation springs and release motor. Mount between payload and carrier. The payload adapter and payload are separate."
+p = { bolt_circle_m = 0.381, fastener_count = 24, width_m = 0.432308, depth_m = 0.432308, height_m = 0.0563372, dry_kg = 2.6263, upper_kg = 0.6668, lower_kg = 1.9595, min_energy_j = 4.5, max_energy_j = 18.3, axial_limit_n = 119213 }
+m = { separation_energy_j = 6.1, pusher_stroke_m = 0.025, separation_clearance_m = 0.05, release_time_s = 0.1 }
+note = "PSC 4000389. Use stay-out A (17.02 in) and 2.218 in mated height. The 5.79 lb nominal mass is ±5%. Keep the 1.47 lb upper half with payload. The pure axial tension limit is 26800 lbf at the tabulated 3σ basis, subject to combined loads. Choose 6.1 J within the spring range for 0.35 m/s relative speed at 100 kg reduced mass. Assume half-height travel, another stroke of free clearance and a provisional tenth-second command delay."
+sources = ["PSC/Rocket Lab, Mk II MLB manual table 5-1 and fig. 7-1 — https://rocketlabcorp.com/assets/Uploads/PSC/2000785M%20MkII%20MLB%20User%20Manual.pdf#page=11"]
+
+[[part]]
+id = "22-falcon"
+name = "Falcon 9 interstage and inline release"
+boundary = "Composite skirt, latches and abstract pneumatic separation pushers attached to the lower stage. Upper engine and grid fins are separate."
+p = { width_m = 3.7, depth_m = 3.7 }
+m = { height_m = 4.6, dry_kg = 850, nozzle_clearance_diameter_m = 3.3, separation_clearance_m = 4.0, pusher_stroke_m = 0.55, separation_energy_j = 45000, axial_limit_n = 5000000 }
+note = "Height is a coarse proportion of the outer diameter in the guide vehicle drawing. A 53.5 m² sandwich cylinder at an assumed 12 kg/m² plus about 210 kg of rings and mechanisms sets the mass. The modeled free bore accounts for wall and fittings. Allow 4.0 m axial travel to clear a long vacuum nozzle after a 0.55 m powered stroke. Energy is calibrated to about 3 m/s relative opening speed at 10 t reduced mass. The axial cap budgets 125 t above the skirt at about four Earth gravities. Clearance and loads depend on actual engine and tank selection."
+sources = ["SpaceX, Falcon Payload User’s Guide, fig. 1-3 and §§2.2, 2.2.3 — https://www.spacex.com/assets/media/falcon-users-guide-2025-05-09.pdf#page=20", "SpaceX, Falcon 9 vehicle diameter and interstage description — https://www.spacex.com/vehicles/falcon-9/"]
+
+[[part]]
+id = "23-shuttle"
+name = "Shuttle booster attachment set"
+boundary = "One grouped forward coupling and three aft braces per booster, including local release fittings. Booster, tank, launch hold-downs and any separate kick motors are outside dry mass."
+p = { release_time_s = 0.03, reference_push_time_s = 1.02 }
+m = { height_m = 31.0, width_m = 1.6, depth_m = 2.0, dry_kg = 480, axial_limit_n = 15000000, lateral_limit_n = 1500000, separation_clearance_m = 2.0, optional_separation_energy_j = 1425000 }
+note = "The editor envelope represents a sparse set. Its approximate 31 m axial span places the front and aft attachments about two-thirds of the way along the 45.5 m booster. Three 1.8 m braces with about 0.010 m² effective metal area and 4500 kg/m³ density contribute 243 kg, plus about 237 kg for the end fittings and release hardware. The 15 MN game axial cap rounds one booster’s liftoff thrust and the lateral model uses ten percent of that cap. The optional game push uses 19 t reduced mass and a target relative speed of about 12.25 m/s, with 2 m of lateral clearance required after opening. Published durations refer to release after command and nominal motor thrust duration on STS-112."
+sources = ["NASA, STS-112 Shuttle Press Kit, pp. 67, 69 and 73–74 — https://www.nasa.gov/wp-content/uploads/2023/05/spk-112-press-kit.pdf#page=77"]
+
+[[part]]
+id = "24-atlas-lpf"
+name = "Atlas V 4-meter Large Payload Fairing, Lucy"
+boundary = "Both metallic fairing halves, boattail and jettison fittings, mounted around the payload. Excludes spacecraft, payload adapter and stage."
+p = { width_m = 4.191, depth_m = 4.191, payload_diameter_m = 3.75, payload_cylinder_top_m = 4.0107, payload_simplified_top_m = 5.3863, payload_tip_station_m = 9.7818, payload_tip_diameter_m = 0.9108, minimum_clearance_m = 0.025 }
+m = { height_m = 12.0137, dry_kg = 2100, separation_clearance_m = 2.2, jettison_energy_j = 4200 }
+note = "Exterior height subtracts base station −0.7582 m from top station 11.2555 m. The simplified payload heights are above the standard interface plane. The detailed tapered envelope and ducts require their own fit check. The mass assumes roughly 125 m² of shell at a mean installed areal density of 15 kg/m² plus around 225 kg of seams and release hardware. Estimate separation energy as kinetic energy of both 1050 kg halves opening at 2 m/s each. Require the halves to travel about one shell radius plus clearance before allowing an overlapping payload release."
+sources = ["United Launch Alliance, Atlas V Lucy, Payload Fairing — https://www.ulalaunch.com/missions/archived-launched/atlas-v-lucy", "United Launch Alliance, Atlas V Launch Services User’s Guide rev. 11, figs. 6-3, 6.1-2 and 6.1.1-3, §6.1.1 — https://www.ulalaunch.com/docs/default-source/rockets/atlasvusersguide2010.pdf#page=263"]
+
+[[part]]
+id = "25-dragon"
+name = "Crew Dragon IDSS vehicle face"
+boundary = "Active capture ring, local seals, latches and mechanism support on the spacecraft. The hatch, nose cone and pressure cabin are separate."
+p = { hard_capture_reference_diameter_m = 1.42, approach_min_m_s = 0.05, approach_max_m_s = 0.10, lateral_rate_max_m_s = 0.04, lateral_offset_max_m = 0.10, tilt_max_rad = 0.06981, roll_max_rad = 0.06981, angular_rate_max_rad_s = 0.003491, mated_axial_tension_n = 17700, mated_axial_compression_n = 17700, mated_shear_n = 16700, mated_bending_nm = 68700, mated_torsion_nm = 15000 }
+m = { height_m = 0.50, width_m = 1.75, depth_m = 1.75, dry_kg = 230, capture_stroke_m = 0.10, soft_to_hard_time_s = 20 }
+note = "The IDSS figures are standard initial-contact and mated ISS limit cases, with combined mated cases defined in the IDD. Vehicle-face packaging is inferred from the standard reference diameter plus about 0.165 m of radial hardware. Two aluminum annuli from 0.8 to 1.6 m in diameter at 20 mm combined thickness contribute about 81 kg, with about 149 kg for frame, actuators, seals and latches. Game capture uses 0.10 m of compliance and a provisional 20 s latch cycle."
+sources = ["IDSS partners, IDSS Interface Definition Document rev. E, tables 3.3.1.1-2, 3.3.2.1-1 and fig. 3.4-1 — https://www.internationaldockingstandard.com/download/IDSS_IDD_Revision_E.pdf#page=52", "NASA, Meet the International Docking Adapter, Crew Dragon pairing — https://www.nasa.gov/missions/station/meet-the-international-docking-adapter/"]
+
+[[part]]
+id = "25-ida2"
+name = "IDA-2 station docking face and adapter"
+boundary = "Complete delivered station adapter, targets and sensors, mounted on a pressurized mating adapter. Station structure and PMA are separate."
+p = { height_m = 1.0668, width_m = 2.3876, depth_m = 2.3876, dry_kg = 467, inside_body_diameter_m = 1.6002, mated_axial_tension_n = 17700, mated_axial_compression_n = 17700, mated_shear_n = 16700, mated_bending_nm = 68700, mated_torsion_nm = 15000 }
+m = { undock_energy_j = 3 }
+note = "The outside span includes docking targets. The 63-inch inside dimension describes the adapter body, while the standard docking interface has separate dimensions. CRS-9 published delivered mass. Use the same standard contact envelope as the Dragon face. The mated limits are IDSS ISS design values and have separate combined load cases. An optional game undock push of 3 J gives about 0.024 m/s relative opening speed for 10 t reduced mass."
+sources = ["NASA, Meet the International Docking Adapter, dimensional paragraph — https://www.nasa.gov/missions/station/meet-the-international-docking-adapter/", "NASA, SpaceX CRS-9 Mission Overview, Unpressurized Cargo — https://www.nasa.gov/wp-content/uploads/2018/07/spacex_crs-9_mission_overview2.pdf#page=1", "IDSS partners, IDSS Interface Definition Document rev. E, table 3.3.2.1-1 — https://www.internationaldockingstandard.com/download/IDSS_IDD_Revision_E.pdf#page=55"]
+
+[[part]]
+id = "37-surveyor"
+name = "Surveyor I light landing leg"
+boundary = "One deployed inverted tripod with landing foot, hydraulic strut and mounts. The three extra crush blocks below the spacecraft frame are separate."
+p = { reference_vehicle_envelope_diameter_m = 4.2672, damper_stroke_m = 0.1143, reference_vertical_touchdown_max_m_s = 6.096, reference_horizontal_touchdown_max_m_s = 2.1336, surveyor1_measured_peak_damper_n = 7117 }
+m = { height_m = 0.95, width_m = 1.2, depth_m = 1.3, dry_kg = 8, foot_diameter_m = 0.30, pad_center_radius_m = 1.98, deployment_time_s = 1.5, absorption_j = 600 }
+note = "Use a three-leg footprint. The 1.98 m pad radius allows for the estimated 0.30 m foot inside the published 14 ft vehicle circle. The single-leg deployed envelope follows the scale of the JPL photograph. For mass, 4 m of 30 mm aluminum tubes with 2 mm walls give about 1.9 kg, with about 6 kg for shock absorber, hinges and pad. Choose a 600 J game energy budget per leg from a roughly 5.25 kN mean damper force across 0.1143 m stroke. The measured Surveyor I peak is a flight example. Design touchdown rates are vehicle conditions, and durability depends on load sharing and ground compliance. Deployment timing is an editor preset."
+sources = ["JPL, The Surveyor Shock Absorber, fig. 1, §III and §VI — https://ntrs.nasa.gov/api/citations/19690002490/downloads/19690002490.pdf#page=4", "U.S. House Committee on Science and Astronautics, Description of Surveyor Spacecraft, p. 6 — https://www.govinfo.gov/content/pkg/CPRT-89HPRT54203O/pdf/CPRT-89HPRT54203O.pdf#page=12"]
+
+[[part]]
+id = "38-eagle"
+name = "Eagle deployable landing leg"
+boundary = "One deployed LM-5 leg including primary and secondary struts, mounts, footpad, downlock and average share of insulation and probe hardware. Descent stage and engine are separate."
+p = { reference_four_leg_dry_kg = 220.67, foot_diameter_m = 0.9144, pad_center_radius_m = 4.2563, primary_stroke_m = 0.8128, first_crush_stroke_m = 0.254, primary_first_crush_force_n = 20017, primary_second_crush_force_n = 42258, reference_vertical_touchdown_max_m_s = 3.048 }
+m = { height_m = 3.3, width_m = 1.9, depth_m = 2.8, dry_kg = 55.17, deployment_time_s = 5, absorption_j = 28700 }
+note = "Apollo 11 total gear mass is 486.5 lb. Divide by four for interchangeable editor placements, averaging the missing forward probe. The deployed bounding box follows figs. 4–5 scaled by the tread radius. Integrate 4500 lbf over 10 in and 9500 lbf over 22 in (21167 ft lbf) for one primary, excluding secondary struts and ground compliance. The 5 s deployment is a game timing. The vertical touchdown limit comes from the Apollo vehicle envelope and requires reduced lateral speed near its upper edge."
+sources = ["NASA SP-2013-605, appendix D fig. 1D — https://www.lpi.usra.edu/lunar/documents/SP-2013-605.pdf#page=92", "NASA, Apollo Experience Report: Lunar Module Landing Gear Subsystem, pp. 4, 6–9, 14, figs. 4–7 and table III — https://ntrs.nasa.gov/api/citations/19720018253/downloads/19720018253.pdf#page=15"]
+
+[[part]]
+id = "22-electron"
+name = "Small pneumatic interstage"
+boundary = "Skirt left on the 1.2 m core, including pushers. Empty bore around 05."
+p = { width_m = 1.2 }
+m = { depth_m = 1.2, height_m = 1.25, dry_kg = 47, nozzle_clearance_diameter_m = 1.0, separation_clearance_m = 1.1, pusher_stroke_m = 0.1, separation_energy_j = 1400, axial_limit_n = 120000 }
+note = "Use Electron’s pneumatic mechanism with 0.20 m headroom over the vacuum engine, a 0.10 m radial equipment belt and roughly 10 kg/m² installed (core areal allowance). Target about 2 m/s at 700 kg reduced mass, four gravities at 3 t and a tenth of the opening travel under push."
+sources = ["Rocket Lab, guide v7 pp. 12–13 — https://rocketlabcorp.com/assets/Electron-Payload-User-Guide-7.0-v6.pdf#page=12"]
+
+[[part]]
+id = "22-sic"
+name = "S-IC to S-II skirt"
+boundary = "Entire 9600 lb interstage. Collapse the historical staged skirt disposal to one cut, retaining it on S-IC."
+p = { width_m = 10.0584, dry_kg = 4354.49 }
+m = { depth_m = 10.0584, height_m = 4.6, upper_diameter_m = 10.0584, nozzle_clearance_diameter_m = 9.6, separation_clearance_m = 3.5, separation_energy_j = 240000, axial_limit_n = 28000000 }
+note = "Stock SICCollar axial envelope around the J-2 pack. Reserve 0.23 m radially and clear one installed engine length. About 4 g with 700 t above, 2 m/s at 120 t reduced mass. Model as an impulse. Local shell overlaps belong to the stock fit approximation."
+sources = ["NASA, Saturn stage characteristics table 2.14 — https://ntrs.nasa.gov/api/citations/19920021714/downloads/19920021714.pdf#page=85", "NASA, two separation planes — https://www.nasa.gov/wp-content/uploads/static/history/afj/pdf/saturn-V-step-by-step.pdf#page=58"]
+
+[[part]]
+id = "22-sii"
+name = "S-II to S-IVB tapered release"
+boundary = "One 7700 lb interstage stays on S-II. It replaces the combination of stock ring and adapter."
+p = { width_m = 10.0584, upper_diameter_m = 6.61416, dry_kg = 3492.66 }
+m = { depth_m = 10.0584, height_m = 5.41, nozzle_clearance_diameter_m = 6.15, separation_clearance_m = 3.5, separation_energy_j = 60000, axial_limit_n = 7000000 }
+note = "Use stock collar plus taper height as a clearance envelope. Reserve 0.23 m radially at the narrow end. About 4 g with 175 t above and 2 m/s at 30 t reduced mass. Model as an impulse with one J-2 length of clearance."
+sources = ["NASA, Saturn stage characteristics table 2.14 — https://ntrs.nasa.gov/api/citations/19920021714/downloads/19920021714.pdf#page=85", "NASA, S-IVB aft interstage — https://ntrs.nasa.gov/api/citations/19700011707/downloads/19700011707.pdf#page=58"]
+
+[[part]]
+id = "24-electron"
+name = "Electron standard fairing"
+boundary = "Both composite halves with hinge and spring hardware. Exclude the payload ring and any kick stage."
+p = { width_m = 1.2, height_m = 2.5, dry_kg = 44, payload_diameter_m = 1.07, payload_cylinder_top_m = 0.717, payload_tip_station_m = 1.9246, payload_tip_diameter_m = 0.2783 }
+m = { depth_m = 1.2, minimum_clearance_m = 0.025, separation_clearance_m = 0.65, jettison_energy_j = 88 }
+note = "Use as a small size setting of 24. Model the dynamic envelope above the payload plane by linearly tapering from the first to the last station. This conservatively narrows the intermediate sections in the drawing. Budget the same clearance and 2 m/s equivalent opening speed as Atlas. Represent hinged opening by an equivalent impulse until hinges exist."
+sources = ["Rocket Lab, Electron guide v7 p. 23, standard fairing and dynamic envelope — https://rocketlabcorp.com/assets/Electron-Payload-User-Guide-7.0-v6.pdf#page=23"]

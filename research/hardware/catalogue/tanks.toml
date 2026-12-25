@@ -1,0 +1,206 @@
+# Mixture ratio is oxidizer mass per unit fuel mass. Density sources in README.
+[fluids]
+kerolox = [810, 1142]
+hydrolox = [71, 1142]
+aerozine-nto = [899, 1440]
+mmh-nto = [878, 1440]
+hydrazine = [1010]
+ascent = [1470]
+
+[[part]]
+id = "18-electron"
+name = "Electron core"
+engine = "electron-nine"
+feed = "kerolox"
+boundary = "Stage shell, local electronics, pump batteries and plumbing. Pack and release separate."
+p = { width_m = 1.2, vehicle_kg = 13000 }
+m = { height_m = 9.6, depth_m = 1.2, dry_kg = 570, fuel_kg = 9200, of = 2.5, battery_kg = 190 }
+note = "At 73.45 kg/s across the pack, use about 125 full-power seconds, allowing ramp, throttle and coast before staging. At 83% liquid volume this needs 9.6 m. Budget 10 kg/m² of barrel plus ends and plumbing (380 kg) and 190 kg for batteries. Plausibility model for the latter is 5 MPa rise at 9 L/s per engine, 65% efficiency and 115 Wh/kg usable, giving about 190 kg for nine engines."
+sources = ["Rocket Lab, stage specs — https://rocketlabcorp.com/launch/electron/", "Rocket Lab, Electron guide v7 pp. 12–13 — https://rocketlabcorp.com/assets/Electron-Payload-User-Guide-7.0-v6.pdf#page=12"]
+
+[[part]]
+id = "18-electron-upper"
+name = "Electron upper"
+engine = "05-rutherford-vac"
+feed = "kerolox"
+boundary = "Upper shell with battery installation including reserve, avionics and carrier. Engine separate."
+p = { width_m = 1.2, reference_charge_kg = 2000 }
+m = { height_m = 2.2, depth_m = 1.2, dry_kg = 205, fuel_kg = 2000, of = 2.5, battery_kg = 45 }
+note = "Take the approximate guide load at face value. At 79% fill it needs 2.2 m. About 11 m² of exterior at 14.5 kg/m² plus one engine’s pump budget for 261 s using the core assumptions. Keep spent packs aboard for this estimate."
+sources = ["Rocket Lab, Electron guide v7 pp. 12–13 — https://rocketlabcorp.com/assets/Electron-Payload-User-Guide-7.0-v6.pdf#page=12", "Rocket Lab, stage specs — https://rocketlabcorp.com/launch/electron/"]
+
+[[part]]
+id = "18-falcon"
+name = "Falcon 9 core"
+engine = "falcon-nine"
+feed = "kerolox"
+boundary = "Core body, equipment and recovery allowance. Engine pack, interstage and payload excluded."
+p = { width_m = 3.7, vehicle_kg = 549054, combined_charge_kg = 515246.91 }
+m = { height_m = 40, depth_m = 3.7, dry_kg = 19800, fuel_kg = 407247, of = 2.35 }
+note = "Block 5 combined 1135925 lb less 108 t modeled upper. Nominal-density fill is high at 93% even with a 40 m cylinder. Treat as a capacity envelope. Round the DLR earlier first-stage dry model (25.6 t) to 25 t here and subtract the 5.2 t pack. No modeled propellant reserve for recovery."
+sources = ["SpaceX, Falcon 9 — https://www.spacex.com/vehicles/falcon-9/", "FAA, Falcon EA table 2-1 — https://www.faa.gov/sites/faa.gov/files/space/environmental/nepa_docs/SpaceX_Falcon_Program_Final_EA_and_FONSI.pdf#page=31", "DLR, Ascent and descent guidance, table 5 — https://elib.dlr.de/140558/1/Ascent_descent_guidance_for_reusable_rockets.pdf#page=21"]
+
+[[part]]
+id = "18-falcon-upper"
+name = "Falcon 9 upper"
+engine = "07-merlin-vac"
+feed = "kerolox"
+boundary = "Upper shell, electronics, plumbing and thrust frame. Engine, skirt and payload separate."
+p = { width_m = 3.7, reference_burn_s = 397 }
+m = { height_m = 11.2, depth_m = 3.7, dry_kg = 3470, fuel_kg = 108000, of = 2.35 }
+note = "397 s at 95% of 07’s modeled 287.5 kg/s rounds to 108 t. Allocate 88% liquid volume and a 4 t empty stage (3.7% of charge, between the large Saturn kerosene shell and its installed stage), less 530 kg for the engine. Flight propellant split and mass unconfirmed."
+sources = ["SpaceX, Falcon 9 — https://www.spacex.com/vehicles/falcon-9/", "NASA, Saturn stage characteristics table 2.14 — https://ntrs.nasa.gov/api/citations/19920021714/downloads/19920021714.pdf#page=85"]
+
+[[part]]
+id = "18-sic"
+name = "Saturn S-IC"
+engine = "sic-five"
+feed = "kerolox"
+boundary = "Airframe plus astrionics, 147400 lb. Aft assembly and interstage separate. Fins included in historical airframe allowance."
+p = { width_m = 10.0584, stage_length_m = 42.0624, loaded_kg = 1973988.64, airframe_electronics_kg = 66859.52 }
+m = { height_m = 36.46424, depth_m = 10.0584, dry_kg = 65936.37, fuel_kg = 1973988.64, of = 2.27 }
+note = "Subtract the four-fin set of 923.15 kg (39) to permit separate placements. Subtract the pack projection from stage length. Assume all tabulated propellant is available and use 04’s ratio and performance in place of the earlier 1.5 million lbf rating."
+sources = ["NASA, Saturn stage characteristics table 2.14 — https://ntrs.nasa.gov/api/citations/19920021714/downloads/19920021714.pdf#page=85", "NASA Marshall, fin set, fig. 42 — https://ntrs.nasa.gov/api/citations/19960024281/downloads/19960024281.pdf#page=52"]
+
+[[part]]
+id = "19-sii"
+name = "Saturn S-II"
+engine = "sii-five"
+feed = "hydrolox"
+boundary = "51700 lb airframe plus astrionics subtotal. Interstage and aft assembly separate."
+p = { width_m = 10.0584, stage_length_m = 24.81072, loaded_kg = 447287.44 }
+m = { height_m = 21.43252, depth_m = 10.0584, dry_kg = 23450.73, fuel_kg = 447287.44, of = 5.5 }
+note = "Subtract pack projection from 81.4 ft. Treat tabulated propellant as available at the selected J-2 mixture. Use table 2.14 for dimensions and mass only, since it specifies earlier engines."
+sources = ["NASA, Saturn stage characteristics table 2.14 — https://ntrs.nasa.gov/api/citations/19920021714/downloads/19920021714.pdf#page=85"]
+
+[[part]]
+id = "19-sivb"
+name = "Saturn S-IVB with instrument unit"
+engine = "sivb-single"
+feed = "hydrolox"
+boundary = "Stage and instrument-unit structures and avionics. Exclude interstage, aft section and 260 lb of separate IU consumables."
+p = { width_m = 6.61416, stage_length_m = 17.9832, iu_height_m = 0.9144, loaded_kg = 107410.67 }
+m = { height_m = 15.5194, depth_m = 6.61416, dry_kg = 9693.27, fuel_kg = 107410.67, of = 5.5 }
+note = "Sum 13500 + 4400 + 400 + 3070 lb. Height is 62 ft less installed engine. Keep the 236800 lb stage charge and exclude the IU volume from usable tank space. Use 08’s ratio."
+sources = ["NASA, Saturn stage characteristics table 2.14 — https://ntrs.nasa.gov/api/citations/19920021714/downloads/19920021714.pdf#page=85"]
+
+[[part]]
+id = "19-centaur"
+name = "Centaur D-1A"
+engine = "centaur-twin"
+feed = "hydrolox"
+boundary = "Stage shell and instruments, inferred from jettison weight. Engines, mount and payload fairing separate."
+p = { width_m = 3.048, stage_length_m = 9.144, jettison_kg = 1923.23 }
+m = { height_m = 7.360158, depth_m = 3.048, dry_kg = 1600.15, fuel_kg = 13600, of = 5 }
+note = "Take 4240 lb as an empty-stage proxy and subtract the twin pack. Residuals could bias dry mass high. Deduct one engine length from 30 ft. Model 78% of the remaining envelope as liquid, like S-II. The resulting 444 s of burn nearly fills one 450 s rated run."
+sources = ["NASA, Centaur D-1A vital statistics pp. 20–21 — https://www1.grc.nasa.gov/wp-content/uploads/Centaur-D-1A-pamphlet-1973.pdf#page=15"]
+
+[[part]]
+id = "18-game-small"
+name = "1.25 m small core"
+engine = "electron-nine"
+feed = "kerolox"
+boundary = "Game size using the Electron core boundary. Mount centered, 25 mm shoulder."
+p = { reference_diameter_m = 1.2 }
+m = { height_m = 9.6, width_m = 1.25, depth_m = 1.25, dry_kg = 603, fuel_kg = 9983, of = 2.5 }
+note = "Apply the README resizing rule to 18-electron at constant length."
+sources = ["Rocket Lab, stage specs — https://rocketlabcorp.com/launch/electron/"]
+
+[[part]]
+id = "18-game-medium"
+name = "2.5 m medium core"
+engine = "02-merlin"
+feed = "kerolox"
+boundary = "Game shell based on 18-falcon. Reserve the recovery allowance for mounting the single engine and local systems."
+p = { reference_diameter_m = 3.7 }
+m = { height_m = 12, width_m = 2.5, depth_m = 2.5, dry_kg = 3702, fuel_kg = 55777, of = 2.35 }
+note = "Resize 18-falcon to 12 m to leave liftoff margin for a light upper stage on a single engine. No separate Octaweb."
+sources = ["SpaceX, Falcon 9 — https://www.spacex.com/vehicles/falcon-9/"]
+
+[[part]]
+id = "19-game-medium"
+name = "2.5 m medium upper"
+engine = "06-rl10"
+feed = "hydrolox"
+boundary = "Game shell based on Centaur. Include 30 kg for a single-engine mount."
+p = { reference_diameter_m = 3.048 }
+m = { height_m = 5, width_m = 2.5, depth_m = 2.5, dry_kg = 886, fuel_kg = 6215, of = 5 }
+note = "Resize 19-centaur then add half the twin frame. Shorten to 5 m to keep a full burn under the single-engine run limit."
+sources = ["NASA, Centaur D-1A vital statistics — https://www1.grc.nasa.gov/wp-content/uploads/Centaur-D-1A-pamphlet-1973.pdf#page=15"]
+
+[[part]]
+id = "20-gr1"
+name = "Small radial ASCENT tank"
+feed = "ascent"
+engine = "11-gr1"
+boundary = "Single pressure vessel, blowdown volume and fittings."
+p = { reference_impulse_ns = 23000 }
+m = { height_m = 0.30, width_m = 0.22, depth_m = 0.22, dry_kg = 1.8, fuel_kg = 9 }
+note = "Limit to 9 kg for about 20.4 kN s at 231 s, below one jet’s published throughput. At 1470 kg/m³ this needs 6.1 L inside an 11.4 L envelope. Double the larger packs’ 10% support fraction for small fittings and gas volume."
+sources = ["NASA, GR-1 — https://www.nasa.gov/wp-content/uploads/2020/09/s3vi_webinar_presentation_09.16.2020-_emerging_green_prop_technology_.pdf#page=15"]
+
+[[part]]
+id = "20-rcs"
+name = "Service RCS radial pack"
+feed = "mmh-nto"
+engine = "12-sm-quad"
+boundary = "One isolated quad supply, two liquid species plus pressurization, bracket and lines."
+p = { jet_n = 445 }
+m = { height_m = 0.90, width_m = 0.55, depth_m = 0.55, dry_kg = 18, fuel_kg = 120, of = 1.6 }
+note = "Target about 760 jet-seconds at 289 s. Pack 104 L of liquids in a 214 L outer envelope, leaving half for multiple vessels, pressurant and support. Use 15% of liquid mass for small pressure vessels and fittings."
+sources = ["NASA, R-4D performance table 4-XXI — https://ntrs.nasa.gov/api/citations/19790006961/downloads/19790006961.pdf#page=69"]
+
+[[part]]
+id = "20-surveyor"
+name = "Small axial vernier pack"
+feed = "mmh-nto"
+engine = "13-surveyor"
+boundary = "Central tank group with plumbing and pressurization for three chambers."
+p = { sibling_usable_kg = 80.8755 }
+m = { height_m = 0.55, width_m = 0.65, depth_m = 0.65, dry_kg = 12, fuel_kg = 80.88, of = 1.6 }
+note = "Carry Surveyor III’s 178.3 lb minimum usable charge into this Surveyor I analogue. Allow 15% dry as on 20-rcs. About 70 L of proxy liquid fills 38% of the cylinder, leaving space around the individual tanks."
+sources = ["JPL, Surveyor III propulsion — https://ntrs.nasa.gov/api/citations/19680006793/downloads/19680006793.pdf#page=69"]
+
+[[part]]
+id = "20-mars"
+name = "Mars 2020 tank group"
+feed = "hydrazine"
+engine = "14-mle"
+boundary = "Four vessels, shared support and pressurization. No engines or rover."
+p = { loaded_kg = 401, vessel_count = 4 }
+m = { height_m = 0.75, width_m = 1.65, depth_m = 1.65, dry_kg = 48, fuel_kg = 401 }
+note = "Model the full load as usable. Four 99 L liquid spheres need 0.575 m diameter each. Allow 0.65 m per vessel with ullage and shell, fitting a square inside the envelope. At intermediate size take 12% of charge as dry."
+sources = ["NASA, Mars 2020 propellant — https://www.nasa.gov/missions/mars-2020-perseverance/mars-helicopter-attached-to-nasas-perseverance-rover/"]
+
+[[part]]
+id = "20-lm-ascent"
+name = "LM ascent side tanks"
+feed = "aerozine-nto"
+engine = "15-aps"
+boundary = "Paired vessels and attachment hardware beside the cabin. Includes trapped liquid in dry mass."
+p = { loaded_kg = 2371.38, usable_kg = 2354.60, vessel_count = 2, vessel_volume_m3 = 1.0194 }
+m = { height_m = 1.4, width_m = 3.9, depth_m = 1.4, dry_kg = 187, fuel_kg = 2354.60, of = 1.6 }
+note = "2011+3217 lb loaded and 2001+3190 usable. Approximate two 1 m³ spherical tanks as 1.4 m balls on 2.5 m centers with the cabin between. Allow 170 kg structure (7.2% of charge) plus 17 kg residuals. Recess into the overall 30 envelope."
+sources = ["NASA, LM propulsion MP1–3 — https://www.nasa.gov/wp-content/uploads/static/history/alsj/LM09_Main_Propulsion_ppMP1-22.pdf"]
+
+[[part]]
+id = "20-lm-descent"
+name = "LM descent platform"
+feed = "aerozine-nto"
+engine = "16-dps"
+boundary = "Four tanks, supports, pressure equipment, landing platform and residuals. Legs and engine separate."
+p = { loaded_kg = 8847.77, usable_kg = 8820.10, vessel_count = 4, vessel_volume_m3 = 1.906 }
+m = { height_m = 2.1, width_m = 4.27, depth_m = 4.27, dry_kg = 1080, fuel_kg = 8820.10, of = 1.6 }
+note = "7513+11993 lb loaded and 7492+11953 usable. Four 67.3 ft³ vessels in quadrants about the engine well. Allow 7% tankage plus 5% landing frame and 28 kg residuals, rounded. The rounded bulk densities nearly exhaust reported vessel volume. Use measured usable charge directly."
+sources = ["NASA, LM propulsion MP1–3 — https://www.nasa.gov/wp-content/uploads/static/history/alsj/LM09_Main_Propulsion_ppMP1-22.pdf"]
+
+[[part]]
+id = "20-service"
+name = "Apollo service tank section"
+feed = "aerozine-nto"
+engine = "17-sps"
+boundary = "Main tank group, pressurization, local service structure and engine support. No RCS packs, engine or command module."
+p = { loaded_kg = 18535.15, vessel_count = 4, vessel_volume_m3 = 4.9554 }
+m = { height_m = 4.0, width_m = 3.91, depth_m = 3.91, dry_kg = 1850, fuel_kg = 18164, of = 1.6 }
+note = "15723+25140 lb loaded. Use a 2% trapped allowance (~371 kg in dry), 6% tankage and 2% frame. Match 29’s diameter and pack four roughly 5 m³ vessels inside a 4 m section. A game service core, excluding other spacecraft systems and mission equipment."
+sources = ["NASA, SPS pp. 159–162 — https://www.nasa.gov/wp-content/uploads/static/history/alsj/CSM17_Service_Propulsion_Subsystem_pp159-172.pdf"]
