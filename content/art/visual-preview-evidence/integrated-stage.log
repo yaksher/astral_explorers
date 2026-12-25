@@ -1,0 +1,5 @@
+
+running 1 test
+test editor::stages::stage_icon_tests::exact_stage_icons_match_original_vertices_and_transform ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 401 filtered out; finished in 0.01s

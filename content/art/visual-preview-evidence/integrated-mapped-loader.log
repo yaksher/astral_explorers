@@ -1,0 +1,35 @@
+33 mapped eligible entries, 28 new parts by categories: {'utility': 12, 'electrical': 4, 'structural': 12}
+content/art/SIC/model.aem: 392 vertices, 1728 indices, 1 page(s), 3788 covered icon pixels PASS
+content/art/SIVB/model.aem: 1274 vertices, 6912 indices, 1 page(s), 5874 covered icon pixels PASS
+content/art/LunarTaper/model.aem: 980 vertices, 5184 indices, 1 page(s), 10388 covered icon pixels PASS
+content/art/DockingRing/model.aem: 1105 vertices, 6144 indices, 1 page(s), 6619 covered icon pixels PASS
+content/art/catalogue/26-marco/model.aem: 630 vertices, 2400 indices, 1 page(s), 4502 covered icon pixels PASS
+content/art/catalogue/27-voyager-bus/model.aem: 768 vertices, 3000 indices, 1 page(s), 9846 covered icon pixels PASS
+content/art/catalogue/28-friendship7/model.aem: 1064 vertices, 4704 indices, 1 page(s), 8274 covered icon pixels PASS
+content/art/catalogue/29-columbia/model.aem: 885 vertices, 3792 indices, 1 page(s), 8821 covered icon pixels PASS
+content/art/catalogue/30-eagle-cabin/model.aem: 882 vertices, 3360 indices, 1 page(s), 11815 covered icon pixels PASS
+content/art/catalogue/40-dove-cockpit/model.aem: 369 vertices, 1680 indices, 1 page(s), 8293 covered icon pixels PASS
+content/art/catalogue/40-dove-cabin/model.aem: 246 vertices, 960 indices, 1 page(s), 7006 covered icon pixels PASS
+content/art/catalogue/40-atr-cockpit/model.aem: 369 vertices, 1680 indices, 1 page(s), 8782 covered icon pixels PASS
+content/art/catalogue/40-atr-cabin/model.aem: 246 vertices, 960 indices, 1 page(s), 6332 covered icon pixels PASS
+content/art/catalogue/32-perseverance-battery/model.aem: 630 vertices, 2400 indices, 1 page(s), 10620 covered icon pixels PASS
+content/art/catalogue/33-sojourner-deck/model.aem: 504 vertices, 1920 indices, 1 page(s), 3420 covered icon pixels PASS
+content/art/catalogue/34-hubble-sa3/model.aem: 630 vertices, 2400 indices, 1 page(s), 2620 covered icon pixels PASS
+content/art/catalogue/35-mmrtg/model.aem: 1320 vertices, 5760 indices, 1 page(s), 9746 covered icon pixels PASS
+content/art/catalogue/31-mercury-ringsail/model.aem: 856 vertices, 3744 indices, 1 page(s), 10831 covered icon pixels PASS
+content/art/catalogue/31-apollo-ringsail/model.aem: 1848 vertices, 8064 indices, 1 page(s), 9384 covered icon pixels PASS
+content/art/catalogue/36-hubble-wheels/model.aem: 2238 vertices, 9696 indices, 1 page(s), 7502 covered icon pixels PASS
+content/art/catalogue/18-electron/model.aem: 1470 vertices, 8064 indices, 1 page(s), 3758 covered icon pixels PASS
+content/art/catalogue/18-falcon/model.aem: 1470 vertices, 8064 indices, 1 page(s), 4684 covered icon pixels PASS
+content/art/catalogue/18-game-small/model.aem: 1421 vertices, 7776 indices, 1 page(s), 6000 covered icon pixels PASS
+content/art/catalogue/18-game-medium/model.aem: 1421 vertices, 7776 indices, 1 page(s), 7384 covered icon pixels PASS
+content/art/catalogue/19-centaur/model.aem: 1470 vertices, 8064 indices, 1 page(s), 9306 covered icon pixels PASS
+content/art/catalogue/20-gr1/model.aem: 1519 vertices, 8352 indices, 1 page(s), 11556 covered icon pixels PASS
+content/art/catalogue/20-mars/model.aem: 1519 vertices, 8352 indices, 1 page(s), 11330 covered icon pixels PASS
+content/art/catalogue/20-lm-descent/model.aem: 1470 vertices, 8064 indices, 1 page(s), 7258 covered icon pixels PASS
+content/art/catalogue/21-lvsa/model.aem: 1470 vertices, 8064 indices, 1 page(s), 8222 covered icon pixels PASS
+content/art/catalogue/22-sic/model.aem: 1519 vertices, 8352 indices, 1 page(s), 7252 covered icon pixels PASS
+content/art/catalogue/24-atlas-lpf/model.aem: 1568 vertices, 8640 indices, 1 page(s), 9400 covered icon pixels PASS
+content/art/catalogue/24-electron/model.aem: 1470 vertices, 8064 indices, 1 page(s), 5956 covered icon pixels PASS
+content/art/catalogue/19-sii/model.aem: 1421 vertices, 7776 indices, 1 page(s), 10880 covered icon pixels PASS
+33 mapped artwork checks passed

@@ -1,0 +1,9 @@
+
+running 5 tests
+test thumbnails::tests::installed_thumbnail_coverage ... ignored, requires a locally converted part catalogue
+test thumbnails::tests::preview_cache_retires_unseen_parts_and_reuses_default_pages ... ok
+test thumbnails::tests::revisiting_a_visible_tile_reuses_pixels_and_retiring_it_discards_history ... ok
+test thumbnails::tests::sidecar_static_and_hover_use_the_independent_thumbnail_stream ... ok
+test thumbnails::tests::unchanged_art_reuses_pages_even_when_moved_and_scrolling_replaces_them ... ok
+
+test result: ok. 4 passed; 0 failed; 1 ignored; 0 measured; 397 filtered out; finished in 0.03s
