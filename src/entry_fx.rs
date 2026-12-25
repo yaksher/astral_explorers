@@ -122,7 +122,9 @@ impl Entry {
             let seed = (i as u32 + 1).wrapping_mul(0x85eb_ca6b);
             if let Some(effect) = wake(heat, point, axis, d.time, seed) {
                 let half = vector(effect.direction) * 0.5;
-                if cam.visible(point + half, half.len() + 32. * heat.radius, w, h) {
+                // The plume flares to 51 radii. Individual streaks can
+                // reach 64 radii behind the source even with a short trail.
+                if cam.visible(point + half, half.len() + 66. * heat.radius, w, h) {
                     out.push(effect);
                 }
             }
@@ -276,7 +278,7 @@ impl Entry {
                 let [u, v, n] = plane.axes;
                 let dx = origin[0] + pitch * (x as f32 + 0.5);
                 let dy = origin[1] + pitch * (y as f32 + 0.5);
-                let stand = pitch * (1.05 + 0.22 * inset as f32);
+                let stand = pitch * (1.05 + (0.22 + 0.085 * plane.intensity) * inset as f32);
                 let center = plane.tip + u * dx.into() + v * dy.into() + n * (z + stand).into();
                 self.plasma.push(Effect {
                     center: packed(center),
@@ -437,7 +439,7 @@ mod tests {
         }
         let mut entry = Entry::default();
         let axes = [Vec3::X, Vec3::Y, Vec3::Z];
-        let mut sample = |indices: &[u32], flex: &[[f32; 8]]| {
+        let mut sample = |indices: &[u32], flex: &[[f32; 8]], intensity| {
             entry.plasma.clear();
             let hull = PosedHull {
                 vertices: &vertices,
@@ -452,13 +454,27 @@ mod tests {
                     tip: Vec3::ZERO,
                     axes,
                     age: 0.,
-                    intensity: 1.,
+                    intensity,
                 },
             );
             entry.plasma.clone()
         };
-        let lit = sample(&indices, &[]);
-        assert_eq!(lit, sample(&indices[..12], &[]));
+        let lit = sample(&indices, &[], 1.);
+        assert_eq!(lit, sample(&indices[..12], &[], 1.));
+        // Stronger heating bows the front farther upstream over the
+        // broad faces without moving its roots at the exposed edges.
+        let faint = sample(&indices, &[], 0.1);
+        assert_eq!(faint.len(), lit.len());
+        let mut offset = 0_f32;
+        for (hot, cool) in lit.iter().zip(&faint) {
+            let dz = hot.center[2] - cool.center[2];
+            assert!(dz >= 0.);
+            if hot.direction != [0.; 3] {
+                assert_eq!(dz, 0.);
+            }
+            offset = offset.max(dz);
+        }
+        assert!(offset > 0.04);
         assert!(lit.iter().any(|p| p.center[0] < -2.));
         assert!(lit.iter().any(|p| p.center[0] > 2.));
         for p in lit {
@@ -470,7 +486,7 @@ mod tests {
         // Moving the foremost plate aside uncovers the third plate.
         let mut flex = [PartPose::IDENTITY.packed(); 4];
         flex[1][4] = 2.;
-        let moved = sample(&indices, &flex);
+        let moved = sample(&indices, &flex, 1.);
         assert!(
             moved
                 .iter()

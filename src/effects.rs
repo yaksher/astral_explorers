@@ -495,10 +495,11 @@ impl Effects {
             let gravity = f.body.mu() / (f.body.radius() + f.center_altitude()).powi(2);
             center.y -= 0.5 * gravity * age * age;
         }
-        let bound = if matches!(kind, Effect::SPARKS | Effect::DUST | Effect::METAL) {
-            8.
-        } else {
-            20. * f64::from(scale)
+        let bound = match kind {
+            Effect::SPARKS | Effect::DUST | Effect::METAL => 8.,
+            // Include the edge of the expanding skirt and its billows.
+            Effect::EJECTA => 24. * f64::from(scale),
+            _ => 20. * f64::from(scale),
         };
         cam.visible(center, bound, w, h).then(|| Effect {
             center: floats(center),

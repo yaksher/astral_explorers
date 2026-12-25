@@ -192,19 +192,24 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
         float focal=max(1.f,s[34]);
         if(i<2u){
             float z=dot(start,forward)-height*(i==1u?1.06f:0.f);
-            float radius=max(height,1.9f*z/focal)*(i==0u?7.f:1.9f);
+            float radius=max(height,1.9f*z/focal)*(i==0u?7.5f:1.95f);
+            // Project the incoming flow so the bright shock leads the body
+            // even at the edge of the field of view.
+            float2 motion=effectMotion(travel,start,max(.1f,z),right,up,forward);
+            float speed=length(motion);
+            float2 axis=speed>.0001f?motion/speed:float2(1,0);
             start+=travel*height*.47f;
             float2 xy=float2(dot(start,right),dot(start,up))+radius*corner;
             float4 clip=float4(pivot*z+xy*(2.f*s[34])/size,.1f,z);
             if(z<=.1f)clip=float4(0,0,-1,1);
-            return {clip,corner,float4(e.air,float(i),vapor,0),float2(e.age,a.y),Incandescent,float2(0),float4(0)};
+            return {clip,corner,float4(e.air,float(i),vapor,saturate(speed)),float2(e.age,a.y),Incandescent,axis,float4(0)};
         }
         bool plume=i==2u;
         float phase=fract(a.x+e.age*(1.25f+floor(a.z*6.f)*.25f));
         float3 tangent=normalize(cross(travel,abs(travel.y)<.8f?float3(0,1,0):float3(1,0,0)));
         float3 across=tangent*cos(6.283185f*a.z)+cross(travel,tangent)*sin(6.283185f*a.z);
         if(!plume){
-            float drift=height*(.37f+phase*(1.9f+5.f*a.y));
+            float drift=height*(.45f+phase*(2.5f+6.7f*a.y));
             float lag=height*phase*(6.f+49.f*a.z);
             start+=across*drift-travel*lag;
             delta=(across*.13f-travel)*height*(1.2f+7.f*a.y);
@@ -217,7 +222,7 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
         float2 side=len>1e-7f?float2(-projected.y,projected.x)/len:float2(1,0);
         float u=corner.x*.5f+.5f;
         float depth=z+dz*u;
-        float width=plume?max(height*(2.7f+1.5f*vapor+u*(4.f+24.f*vapor)),3.6f*depth/focal):max(height*.096f,1.32f*depth/focal);
+        float width=plume?max(height*(3.1f+3.f*vapor+u*(6.f+38.f*vapor)),3.6f*depth/focal):max(height*.096f,1.32f*depth/focal);
         xy+=span*u+side*(corner.y*width);
         float4 clip=float4(pivot*depth+xy*(2.f*s[34])/size,.1f,depth);
         if(!plume){
@@ -272,7 +277,7 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
             float t=.5f+.5f*corner.x;
             depth+=t*dot(path,forward);
             xy+=t*float2(dot(path,right),dot(path,up));
-            xy+=side*corner.y*(2.45f*e.scale+t*.038f*length(path));
+            xy+=side*corner.y*(2.55f*e.scale+t*.047f*length(path));
             float z=.1f*depth/max(.05f,depth-.8f*e.scale);
             return {float4(pivot*depth+xy*(2.f*s[34])/screen,z,depth),
                     float2(t,corner.y),float4(e.air,e.age,length(path)/e.scale,0),grid,PlasmaWake,float2(0),float4(0)};
@@ -310,7 +315,9 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
     bool ground=e.kind==SurfaceBlast, scrape=e.kind==Sparks || e.kind==HullStrike;
     bool fire=e.kind==Explosion || ground;
     bool muzzle=e.kind==Explosion && dot(float3(e.direction),float3(e.direction))>.5f;
-    // Composite the flash over the ejecta. Keep the particle seeds stable.
+    // Lay the ground sheet under the fireball so the far edge cannot
+    // stripe across the rising plume. Keep the flash last and seeds stable.
+    if(ground && i<=25u)i=i==0u?25u:i-1u;
     if(fire && !muzzle){
         if(i==12u)i=31u;
         else if(i==31u)i=12u;
@@ -473,11 +480,11 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
         // Air swept up by the blast lifts a low front of dust. Decelerate
         // as it sweeps up more material, leaving billows behind the edge.
         float air=sqrt(e.air);
-        float spread=1.f-exp2(-5.f*t);
-        float reach=r*(1.3f+10.f*spread);
+        float spread=1.f-exp2(-3.6f*t);
+        float reach=r*(1.3f+16.f*spread);
         float3 tangent=ejectaTangent(n), across=cross(tangent,n);
         if(i==25u){
-            float alpha=air*smoothstep(.035f,.18f,t)*(1.f-smoothstep(.28f,1.25f,t));
+            float alpha=air*smoothstep(.04f,.19f,t)*(1.f-smoothstep(.47f,1.55f,t));
             if(alpha<=0.f)return hiddenEffect();
             float2 uv=burstCorners[vid%6];
             float3 pos=center+n*(r*.36f)+1.22f*reach*(tangent*uv.x+across*uv.y);
@@ -491,12 +498,12 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
         float theta=(float(i-26u)+.52f*a.z)*1.2566371f;
         float3 side=tangent*cos(theta)+across*sin(theta);
         float settle=.5f*gravity*t*t;
-        float lift=max(.06f*r,r*spread*(.58f+.83f*a.x)-settle);
-        center+=side*(reach*(.59f+.26f*b.z))+n*lift;
-        radius=r*(.64f+(2.8f+1.4f*b.x)*spread);
+        float lift=max(.06f*r,r*spread*(.74f+1.09f*a.x)-settle);
+        center+=side*(reach*(.68f+.21f*b.z))+n*lift;
+        radius=r*(.64f+(3.7f+1.9f*b.x)*spread);
         width=radius*(.25f+.39f*abs(dot(forward,n)));
         float alpha=air*smoothstep(.06f,.31f,t)*(1.f-smoothstep(.54f,1.58f,t));
-        tint=float4(.69f*alpha,0.f,b.z,t);
+        tint=float4(.83f*alpha,0.f,b.z,t);
     }else if(shape==Puff){
         // Small ruptures release cold dust and slivers of torn skin.
         float heat=0.f;
@@ -824,8 +831,18 @@ fragment float4 effectFragment(EffectRaster in [[stage_in]],texture3d<float> noi
         float flare=.87f+.13f*sin(in.variation.x*47.f);
         float3 gas=float3(.52f,.79f,1.27f)*in.tint.x;
         float3 molten=float3(1.18f,.52f,.12f)*in.tint.z;
-        float gain=in.tint.y<.5f?.17f*a*a:1.f;
-        return float4((gas+molten)*gain,.15f*in.tint.y*in.tint.z)*a*a*flare;
+        if(in.tint.y<.5f){
+            // A detached, blue-white compression front curves back around
+            // the nose. Looking along the flow, it closes into a halo.
+            float along=dot(p,in.cells);
+            float across=dot(p,float2(-in.cells.y,in.cells.x));
+            float oblique=smoothstep(.03f,.58f,in.tint.w);
+            float shell=mix(length(p)-.24f,along-.195f+2.08f*across*across,oblique);
+            float ridge=.83f*exp2(-470.f*shell*shell)+.27f*exp2(-45.f*shell*shell);
+            float3 shock=float3(.45f,.85f,1.4f)*ridge*in.tint.x;
+            return float4((shock+.20f*a*a*(gas+molten))*a*a*flare,0.f);
+        }
+        return float4(gas+molten,.15f*in.tint.z)*a*a*flare;
     }
     if(in.shape==IonTrail){
         float age=in.variation.x;
@@ -834,23 +851,24 @@ fragment float4 effectFragment(EffectRaster in [[stage_in]],texture3d<float> noi
         float2 field=noise.sample(cloudSampler,float3(radial*.23f,x*.021f-age*.75f,in.variation.y)).rg;
         float rolling=field.y-.45f;
         float hot=exp(-x*.028f);
-        float y=radial+.25f*rolling+.035f*sin(x*.11f+age*6.283185f);
+        float eddy=noise.sample(cloudSampler,float3(radial*.67f,x*.045f-age,in.variation.y+.27f)).g-.5f;
+        float y=radial+.24f*rolling+.12f*eddy+.035f*sin(x*.11f+age*6.283185f);
         float edge=1.f-smoothstep(.42f,1.f,abs(radial));
-        float flame=exp(-abs(y)*(4.2f+3.8f*field.x));
+        float flame=exp(-abs(y)*(3.7f+3.5f*field.x));
         float core=exp(-abs(y)*14.f);
         float vapor=in.tint.w;
         float opacity=edge*(1.f-smoothstep(.54f,1.f,u))*smoothstep(0.f,1.5f,x);
         float3 plume=mix(float3(1.7f,.27f,.041f),float3(2.39f,1.61f,.66f),hot);
         float3 glow=plume*flame*(1.2f+1.5f*rolling)*(.11f+hot)*vapor;
         float3 gas=float3(.69f,1.29f,2.2f)*core*in.tint.x*exp(-.009f*x);
-        float ash=vapor*saturate(.43f-y*y+rolling*.93f+field.x*.26f);
+        float ash=vapor*saturate(.43f-y*y+rolling*.93f+field.x*.26f+.41f*eddy);
         float3 color=mix(float3(.52f,.49f,.46f)*ash,glow+.06f*ash,exp(-u*8.f));
         return float4((color+gas)*opacity,saturate((ash*.56f+flame*.25f*vapor)*opacity));
     }
     if(in.shape==Ionized){
         float d=dot(p,p);
         float falloff=saturate(1.f-d);
-        float light=(.21f+.15f*in.tint.z)*in.tint.x*falloff*falloff*falloff;
+        float light=(.26f+.16f*in.tint.z)*in.tint.x*falloff*falloff*falloff;
         float hot=exp2(-5.f*d);
         return float4(1.27f,.26f+.74f*hot,.05f+.58f*hot,.43f)*light;
     }
@@ -895,9 +913,10 @@ fragment float4 effectFragment(EffectRaster in [[stage_in]],texture3d<float> noi
         float grain=noise.sample(cloudSampler,uv*3.1f).g-.5f;
         float swirl=field.x+.65f*field.y+.34f*grain;
         float x=sqrt(d)-.79f+.14f*swirl;
-        float wake=smoothstep(-.13f-.31f*in.tint.y,0.f,x);
-        float edge=1.f-smoothstep(-.025f,.095f,x);
-        float alpha=in.tint.x*wake*edge*saturate(.43f+swirl);
+        float wake=smoothstep(-.19f-.32f*in.tint.y,0.f,x);
+        float edge=1.f-smoothstep(-.016f,.11f,x);
+        float crest=.23f*exp2(-215.f*x*x);
+        float alpha=in.tint.x*wake*edge*saturate(.52f+swirl+crest);
         float3 dust=mix(float3(.32f,.22f,.14f),float3(.88f,.74f,.55f),saturate(.63f+2.f*x+swirl));
         return float4(dust,1.f)*alpha;
     }
