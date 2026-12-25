@@ -162,7 +162,19 @@ impl<'a> Canvas<'a> {
         self.f.vertices.extend_from_slice(&verts);
     }
     pub fn quad(&mut self, pts: [(f32, f32); 4], colors: [Color; 4]) {
-        let [a, b, c, d] = std::array::from_fn(|i| self.vertex(pts[i], colors[i]));
+        // The four independent coordinates follow the exact same floating
+        // operations as vertex(). Keeping X and Y lanes together allows the
+        // compiler to batch the transforms rather than per-point shuffling.
+        let x = pts.map(|p| p.0);
+        let y = pts.map(|p| p.1);
+        let tr = self.tr;
+        let xs: [f32; 4] = std::array::from_fn(|i| (tr.x + tr.c * x[i] - tr.s * y[i]) * self.scale);
+        let ys: [f32; 4] = std::array::from_fn(|i| (tr.y + tr.s * x[i] + tr.c * y[i]) * self.scale);
+        let [a, b, c, d] = std::array::from_fn(|i| Vertex {
+            x: xs[i],
+            y: ys[i],
+            color: colors[i],
+        });
         self.f.vertices.extend_from_slice(&[a, b, c, a, c, d]);
     }
     pub fn fill(&mut self, r: Rect, c: Color) {
@@ -219,7 +231,27 @@ impl<'a> Canvas<'a> {
         }
     }
     pub fn ring(&mut self, x: f32, y: f32, r: f32, w: f32, c: Color) {
-        self.arc((x, y), r, 0., std::f32::consts::TAU, w, c)
+        // Full circles use only 195 segment counts. Retain each exact
+        // sampled direction lazily; translation, radius and line geometry
+        // still follow arc() in the original order.
+        use std::{f32::consts::TAU, sync::OnceLock};
+        type Ring = Box<[(f32, f32)]>;
+        static UNIT: [OnceLock<Ring>; 201] = [const { OnceLock::new() }; 201];
+        let n = ((TAU * r.sqrt() * 2.).ceil() as usize).clamp(6, 200);
+        let directions = UNIT[n].get_or_init(|| {
+            (1..=n)
+                .map(|i| {
+                    let angle = 0. + (TAU - 0.) * i as f32 / n as f32;
+                    (angle.cos(), angle.sin())
+                })
+                .collect()
+        });
+        let mut prev = (x + r * 0_f32.cos(), y + r * 0_f32.sin());
+        for &(co, si) in directions.iter() {
+            let p = (x + r * co, y + r * si);
+            self.line(prev, p, w, c);
+            prev = p;
+        }
     }
     pub fn rounded(&mut self, r: Rect, radius: f32, c: Color) {
         let d = radius.min(r.h * 0.5).min(r.w * 0.5);
@@ -233,8 +265,13 @@ impl<'a> Canvas<'a> {
             for sy in [-1., 1.] {
                 let y = r.cy() + sy * (r.h * 0.5 - d);
                 let mut prev = (x + d * sign, y);
-                for j in 1..=5 {
-                    let (sn, cs) = (j as f32 * std::f32::consts::FRAC_PI_2 / 5.).sin_cos();
+                static UNIT: std::sync::LazyLock<[(f32, f32); 5]> =
+                    std::sync::LazyLock::new(|| {
+                        std::array::from_fn(|i| {
+                            ((i + 1) as f32 * std::f32::consts::FRAC_PI_2 / 5.).sin_cos()
+                        })
+                    });
+                for &(sn, cs) in UNIT.iter() {
                     let p = (x + cs * sign * d, y + sn * sy * d);
                     self.triangle((x, y), prev, p, c);
                     prev = p;
@@ -347,4 +384,93 @@ pub fn key(g: &mut Canvas, r: Rect, title: impl Display, active: bool) -> bool {
     );
     g.center(r.cx(), r.cy() - 7.5, 12., label, BOLD, title);
     g.clicked(r)
+}
+
+#[cfg(test)]
+mod primitive_batch_tests {
+    use super::*;
+    use crate::platform::{Frame, test_input};
+
+    fn bits(v: &Vertex) -> [u32; 3] {
+        [v.x.to_bits(), v.y.to_bits(), v.color]
+    }
+
+    #[test]
+    fn batched_quad_matches_scalar_vertex_bits() {
+        let mut frame = Frame::default();
+        let input = test_input();
+        let mut g = Canvas::new(&mut frame, &input);
+        let colors = [WHITE, GOLD, 0x12345678, INK];
+        for tr in [
+            Transform::ID,
+            Transform::new(-17.25, 9.5, 0.37, 2.4),
+            Transform::new(0., -0., -0., 0.5),
+        ] {
+            g.tr = tr;
+            for scale in [0.37, 1., 1.7] {
+                g.scale = scale;
+                for pts in [
+                    [(0., -0.), (-0., 0.), (13.125, -8.17), (-3., 19.)],
+                    [(0.001, 1234.), (13.7, 5.25), (2.5, 13.7), (-17.9, -140.)],
+                    [
+                        (f32::MIN_POSITIVE, 0.),
+                        (-f32::MIN_POSITIVE, -0.),
+                        (f32::MAX / 32., -1.),
+                        (0., f32::MIN_POSITIVE),
+                    ],
+                ] {
+                    let [a, b, c, d] = std::array::from_fn(|i| g.vertex(pts[i], colors[i]));
+                    let expected = [a, b, c, a, c, d].map(|v| bits(&v));
+                    g.f.vertices.clear();
+                    g.quad(pts, colors);
+                    assert!(g.f.vertices.iter().map(bits).eq(expected));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn retained_ring_and_rounded_points_match_original_draw_order() {
+        let mut frame = Frame::default();
+        let input = test_input();
+        let mut g = Canvas::new(&mut frame, &input);
+        for tr in [Transform::ID, Transform::new(7.4, -3.25, 0.19, 0.81)] {
+            g.tr = tr;
+            g.scale = 1.17;
+            // Exercise each segment count through the radius whose arc
+            // formula produces it (including both clamps).
+            for n in 1..=204 {
+                let r = ((n as f32 - 0.25) / (std::f32::consts::TAU * 2.)).powi(2);
+                g.f.vertices.clear();
+                g.arc((18.25, -47.5), r, 0., std::f32::consts::TAU, 1.4, GOLD);
+                let expected: Vec<_> = g.f.vertices.iter().map(bits).collect();
+                g.f.vertices.clear();
+                g.ring(18.25, -47.5, r, 1.4, GOLD);
+                assert!(g.f.vertices.iter().map(bits).eq(expected));
+            }
+            let r = rect(-10.5, 24.9, 118.2, 38.);
+            let d = 4.5_f32;
+            g.f.vertices.clear();
+            // Original rounded() corner arithmetic, without retained samples.
+            g.fill(rect(r.x + d, r.y, r.w - d * 2., r.h), WHITE);
+            for sign in [-1., 1.] {
+                let x = r.cx() + sign * (r.w * 0.5 - d);
+                g.fill(rect(x + d * sign.min(0.), r.y + d, d, r.h - 2. * d), WHITE);
+                for sy in [-1., 1.] {
+                    let y = r.cy() + sy * (r.h * 0.5 - d);
+                    let mut prev = (x + d * sign, y);
+                    for j in 1..=5 {
+                        let (sn, cs) = (j as f32 * std::f32::consts::FRAC_PI_2 / 5.).sin_cos();
+                        let p = (x + cs * sign * d, y + sn * sy * d);
+                        g.triangle((x, y), prev, p, WHITE);
+                        prev = p;
+                    }
+                }
+            }
+            let expected: Vec<_> = g.f.vertices.iter().map(bits).collect();
+            g.f.vertices.clear();
+            g.rounded(r, d, WHITE);
+            assert!(g.f.vertices.iter().map(bits).eq(expected));
+        }
+    }
 }

@@ -20,6 +20,8 @@ mod placement;
 mod rendezvous;
 mod stages;
 mod strut;
+#[cfg(test)]
+mod ui_performance;
 mod weld;
 mod wind;
 use astral_explorers::craft::{self, Craft, Part, PlacementError, Profile, Report, Source};
