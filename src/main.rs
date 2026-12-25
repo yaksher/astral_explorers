@@ -839,7 +839,7 @@ fn main() -> Result<(), &'static str> {
                             || (mode == "range" && range_charge)
                             || m.run.sim.status == Status::Flying)
                     {
-                        if drop_test || mode == "meteors" {
+                        if drop_test || matches!(mode.as_str(), "meteors" | "range") {
                             m.advance(1. / 60.);
                         } else {
                             m.advance_preview(stop);

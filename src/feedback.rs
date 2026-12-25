@@ -49,6 +49,21 @@ pub enum Cue {
 }
 
 impl Cue {
+    /// Equivalent visual fuel mass from normal impulse and approach speed. This
+    /// never spends energy or changes the physical contact response.
+    pub fn impact_flash_kg(self) -> Option<f64> {
+        if let Self::Impact {
+            closing, impulse, ..
+        } = self
+        {
+            let joules = 0.5 * closing * impulse;
+            if joules >= 250_000. {
+                return Some(joules / blast::BURST_J_PER_KG);
+            }
+        }
+        None
+    }
+
     pub fn lifetime(self) -> f64 {
         match self {
             Self::Failure { .. } | Self::Fracture => 1.2,
@@ -56,6 +71,7 @@ impl Cue {
             Self::Fire { .. } => 0.6,
             Self::Leak { .. } => 0.45,
             Self::Slide { .. } => 0.32,
+            Self::Impact { .. } if self.impact_flash_kg().is_some() => 1.6,
             Self::Impact { .. } => 0.25,
             Self::Shot { .. } => 0.22,
         }
@@ -137,7 +153,11 @@ impl History {
                 }
                 let same = match (old.cue, e.cue) {
                     (Cue::Slide { .. }, Cue::Slide { .. }) => dt < 0.05,
-                    (Cue::Impact { closing: a, .. }, Cue::Impact { closing: b, .. }) => b < 2. * a,
+                    (Cue::Impact { closing: a, .. }, Cue::Impact { closing: b, .. }) => {
+                        b < 2. * a
+                            && (old.cue.impact_flash_kg().is_some()
+                                || e.cue.impact_flash_kg().is_none())
+                    }
                     _ => false,
                 };
                 let gap = e.pos - old.pos - old.vel * dt;
@@ -157,11 +177,14 @@ impl History {
                     )
                 })
                 .or_else(|| {
-                    self.events
-                        .iter()
-                        .position(|v| matches!(v.cue, Cue::Impact { .. }))
+                    self.events.iter().position(|v| {
+                        matches!(v.cue, Cue::Impact { .. }) && v.cue.impact_flash_kg().is_none()
+                    })
                 });
-            if slot.is_none() && !matches!(e.cue, Cue::Failure { .. } | Cue::Explosion { .. }) {
+            if slot.is_none()
+                && !matches!(e.cue, Cue::Failure { .. } | Cue::Explosion { .. })
+                && e.cue.impact_flash_kg().is_none()
+            {
                 return;
             }
             self.events.remove(slot.unwrap_or(0));

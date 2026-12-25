@@ -564,7 +564,7 @@ A damaged engine loses thrust in proportion to the damage. At 100% it stops firi
 
 **Tank rupture** cuts the feed immediately. A hit taking a tank from less than 35% impact damage to 100% detonates its remaining usable mixture or solid charge. A tank that fails progressively or overheats burns more gently, emptying a full tank in 1.2 seconds at 1×. Unmatched liquids vent. Empty tanks cannot explode. Nearby hardware can be pushed, damaged or set off in turn. Direct ejecta reach up to 7 m in vacuum. Air adds a pressure pulse out to 16 m at sea level. Intervening hulls reduce the effect. These are gameplay distances measured from the tank center to the receiving surface.
 
-**Visible damage** includes a pale jet at a leak, sparks behind metal sliding on pavement or rock, and tumbling fragments at a broken fitting or crushed part. Burning tanks trail flame. A sudden detonation adds a flash and expanding fireball. Only the atmosphere sustains a smoke plume. The particles are cosmetic and the simulation tracks the surviving hardware.
+**Visible damage** includes a pale jet at a leak, sparks behind metal sliding on pavement or rock, and tumbling fragments at a broken fitting or crushed part. Burning tanks trail flame. Detonations and high-energy impacts open with a bright, rapidly expanding spherical flash. The fireball follows and rises into smoke in air. In vacuum it expands and fades without smoke. The particles are cosmetic and the simulation tracks the surviving hardware.
 
 To compare failures after a release build, capture a full tank hitting the pad at 34 m/s and a tank skidding across it at 25 m/s. The last two frames show the same skid at different times.
 

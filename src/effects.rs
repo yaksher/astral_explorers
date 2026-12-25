@@ -304,10 +304,10 @@ impl Effects {
                     break;
                 }
                 if failure
-                    != matches!(
+                    != (matches!(
                         e.cue,
                         Cue::Failure { .. } | Cue::Explosion { .. } | Cue::Fracture
-                    )
+                    ) || e.cue.impact_flash_kg().is_some())
                 {
                     continue;
                 }
@@ -361,6 +361,10 @@ impl Effects {
         let floats = |v: Vec3| [v.x as f32, v.y as f32, v.z as f32];
         let mut n = Vec3::Y;
         let mut travel = Vec3::ZERO;
+        let explosion = |kg: f64| {
+            let scale = 0.11 * kg.cbrt() as f32 + 0.16 * e.radius;
+            (Effect::EXPLOSION, scale.clamp(0.15, 28.))
+        };
         let (kind, scale) = match e.cue {
             Cue::Impact {
                 normal,
@@ -369,21 +373,25 @@ impl Effects {
                 part,
                 other,
             } => {
-                if closing < 1.5 || impulse < 1. || normal.len() < 0.5 {
-                    return None;
-                }
-                n = local(normal);
-                let kind = if metallic(f, e, part, other) {
-                    Effect::METAL
-                } else if other.is_none() {
-                    Effect::DUST
+                if let Some(kg) = e.cue.impact_flash_kg() {
+                    explosion(kg)
                 } else {
-                    return None;
-                };
-                (
-                    kind,
-                    (closing * impulse * 0.0001).sqrt().sqrt().clamp(0.22, 3.) as f32,
-                )
+                    if closing < 1.5 || impulse < 1. || normal.len() < 0.5 {
+                        return None;
+                    }
+                    n = local(normal);
+                    let kind = if metallic(f, e, part, other) {
+                        Effect::METAL
+                    } else if other.is_none() {
+                        Effect::DUST
+                    } else {
+                        return None;
+                    };
+                    (
+                        kind,
+                        (closing * impulse * 0.0001).sqrt().sqrt().clamp(0.22, 3.) as f32,
+                    )
+                }
             }
             Cue::Slide {
                 normal,
@@ -415,13 +423,7 @@ impl Effects {
                     (0.16 * fuel + 0.32 * e.radius).clamp(0.25, 28.),
                 )
             }
-            Cue::Explosion { kg, .. } => {
-                let fuel = kg.cbrt() as f32;
-                (
-                    Effect::EXPLOSION,
-                    (0.11 * fuel + 0.16 * e.radius).clamp(0.15, 28.),
-                )
-            }
+            Cue::Explosion { kg, .. } => explosion(kg),
             Cue::Fire { .. } => (Effect::FIRE, e.radius),
             Cue::Leak {
                 direction, rate, ..
@@ -433,10 +435,12 @@ impl Effects {
         // Preserve sub-metre detail in orbit. Use a short ballistic arc for
         // the fragments. Sparks start on the surface and fall in the shader.
         let mut center = local((e.pos - f.pos) + e.vel * elapsed) - cam.eye;
-        if !matches!(
-            kind,
-            Effect::SPARKS | Effect::DUST | Effect::METAL | Effect::EJECTA
-        ) {
+        if !matches!(e.cue, Cue::Impact { other: None, .. })
+            && !matches!(
+                kind,
+                Effect::SPARKS | Effect::DUST | Effect::METAL | Effect::EJECTA
+            )
+        {
             let gravity = f.body.mu() / (f.body.radius() + f.center_altitude()).powi(2);
             center.y -= 0.5 * gravity * age * age;
         }
@@ -693,6 +697,43 @@ mod tests {
         assert_eq!(Some(flash), fx.burst(&cam, &f, &e, 1440., 900.));
         fx.tail = 1.6;
         assert!(fx.burst(&cam, &f, &e, 1440., 900.).is_none());
+    }
+
+    #[test]
+    fn energetic_impacts_flash_and_outlast_contact_sparks() {
+        let mut f = Flight::try_new(&Craft::default()).unwrap();
+        f.orbit_test();
+        let cam = camera(25.);
+        let fx = Effects::default();
+        let event = |cue, age| Event {
+            id: 12,
+            time: f.time - age,
+            pos: f.pos,
+            vel: Vec3::ZERO,
+            cockpit: true,
+            radius: 0.625,
+            cue,
+        };
+        let impact = |closing, impulse| Cue::Impact {
+            normal: f.up(),
+            part: Part::Tank,
+            other: Some(Part::Capsule),
+            closing,
+            impulse,
+        };
+        let packet = |e| fx.burst(&cam, &f, &e, 1440., 900.);
+        let strong = impact(1000., 4000.);
+        assert_eq!(packet(event(strong, 0.4)).unwrap().kind, Effect::EXPLOSION);
+        assert_eq!(strong.lifetime(), 1.6);
+        assert!(packet(event(strong, 1.61)).is_none());
+
+        let weak = impact(3., 5.);
+        assert_eq!(packet(event(weak, 0.1)).unwrap().kind, Effect::METAL);
+        assert!(packet(event(weak, 0.4)).is_none());
+
+        let shot = packet(event(Cue::Shot { axis: f.east() }, 0.05)).unwrap();
+        assert_eq!(shot.kind, Effect::EXPLOSION);
+        assert_eq!(shot.direction, [1., 0., 0.]);
     }
 
     #[test]

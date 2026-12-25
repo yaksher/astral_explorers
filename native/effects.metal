@@ -8,7 +8,7 @@ struct Effect {
     uint kind, seed;
 };
 enum Burst { Explosion, Fragments, Sparks, Fire, Leak, HeatBeam, PlasmaSample, VaporBand, DustKick, HullStrike, Meteor, SurfaceBlast, RocketJet, GroundWash };
-enum Particle { Puff, Flash, Shard, Streak, Mist, Spray, Ribbon, Ionized, Condensed, PlasmaWake, Powder, Incandescent, IonTrail, Fireball, EjectaFan, JetCore, JetCell, WashCloud };
+enum Particle { Puff, Flash, Shard, Streak, Mist, Spray, Ribbon, Ionized, Condensed, PlasmaWake, Powder, Incandescent, IonTrail, Fireball, EjectaFan, JetCore, JetCell, WashCloud, BlastFront };
 constant float2 burstCorners[6]={float2(-1,-1),float2(1,-1),float2(1,1),
                                  float2(-1,-1),float2(1,1),float2(-1,1)};
 struct EffectRaster {
@@ -339,7 +339,10 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
         // vents upward and ejects a separate curtain of pulverized rock.
         shape=Fireball;
         float air=sqrt(e.air);
-        float cloud=1.f-exp2(-11.f*t);
+        // Let the luminous front outrun the lobes before the fire rolls up.
+        float age=max(0.f,t-.052f);
+        float onset=smoothstep(.052f,.16f,t);
+        float cloud=1.f-exp2(-9.f*age);
         bool base=ground && i<5u;
         float lift=ground?.57f+(base?.2f:1.22f)*cloud:0.f;
         float shell=i<9u?1.f:.3f;
@@ -349,23 +352,24 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
         float extent=(.27f+cloud*(ground?2.66f:1.66f))*(.74f+.45f*b.y);
         if(base)dir-=n*dot(n,dir);
         center+=r*(dir*shell*extent+n*lift);
-        if(ground)center+=n*air*t*(1.9f+r*(base?.25f:2.12f));
-        else center.y+=air*t*(.5f*gravity*t+1.9f+r*1.1f);
-        float grow=.31f+1.24f*cloud+.55f*air*t;
+        float rise=age*smoothstep(0.f,.34f,age);
+        if(ground)center+=n*air*rise*(1.9f+r*(base?.25f:3.2f));
+        else center.y+=air*(.5f*gravity*t*t+rise*(2.7f+r*3.2f));
+        float grow=.31f+1.24f*cloud+.55f*air*age;
         radius=width=r*grow*(.72f+.52f*b.x)*(ground?1.64f:1.f);
         center-=forward*radius*(.21f+.3f*float(i)/11.f);
-        float hotTime=(.25f+.19f*a.x+.21f*air)*(ground?1.38f:1.f);
-        float heat=1.f-smoothstep(.016f,hotTime,t);
+        float hotTime=(.34f+.21f*a.x+.38f*air)*(ground?1.24f:1.f);
+        float heat=onset*(1.f-smoothstep(.09f,hotTime,age));
         if(base)heat*=.72f;
-        float ash=air*(1.f-smoothstep(.49f,1.23f+.37f*b.z,t));
+        float ash=air*onset*(1.f-smoothstep(.49f,1.23f+.37f*b.z,t));
         tint=float4(heat,ash,b.z,t);
     }else if(fire && i==12u){
-        shape=Flash;
-        float light=1.f-smoothstep(0.f,ground?.39f:.22f,t);
-        radius=width=r*(ground?8.1f:5.f)*(1.f+2.f*t);
-        if(ground)center+=n*r*.8f;
-        center-=forward*r*.61f;
-        tint=float4(float3(1.f,.53f,.16f)*light*(ground?.97f:.84f),0.f);
+        // Project the front over the source. Its radius expands most
+        // rapidly in the first few frames, independent of the smoke.
+        shape=BlastFront;
+        float front=r*(.38f+(ground?5.8f:3.65f)*(1.f-exp2(-23.f*t)));
+        radius=width=front*1.65f;
+        tint=float4(1.f-smoothstep(.022f,.125f,t),1.f-smoothstep(.052f,.19f,t),t,0.f);
     }else if(ground && i<21u){
         // A radial fan lifts dense streaks of substrate. Align the long
         // axis of each plume to its projected path from the impact point.
@@ -477,7 +481,7 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
     float4 clip=float4(pivot*depth+xy*(2.f*s[34])/size,.1f,depth);
     // Keep the lens glow soft over a nearby foreground rim. It still
     // occludes behind remote terrain or a camera-facing obstruction.
-    if(ground && shape==Flash)clip.z*=depth/max(.1f,max(.5f*depth,depth-r*5.f));
+    if(shape==BlastFront)clip.z*=depth/max(.1f,max(.35f*depth,depth-radius*.55f));
     if(depth<.1f || !any(tint.xy>0.f))clip=float4(0,0,-1,1);
     return {clip,corner,tint,variation,shape};
 }
@@ -611,6 +615,19 @@ fragment float4 effectFragment(EffectRaster in [[stage_in]],texture3d<float> noi
         return float4(.68f,.97f,1.f,.8f)*inner+float4(.02f,.31f,.74f,.12f)*edge;
     }
     float d=dot(p,p);
+    if(in.shape==BlastFront){
+        // Optical path through a hot sphere and a thin expanding shell.
+        // The core fades first, leaving a warm, limb-brightened edge.
+        float q=d*1.65f*1.65f;
+        float chord=sqrt(saturate(1.f-q));
+        float shell=chord-sqrt(saturate(.89f-q));
+        float halo=exp2(-2.3f*q)*(1.f-smoothstep(.52f,1.f,d));
+        float3 white=float3(2.9f,2.68f,2.26f);
+        float3 amber=float3(1.f,.54f,.19f);
+        float3 light=white*(chord+.7f*halo)*in.tint.x;
+        light+=amber*(3.4f*shell+.76f*halo)*in.tint.y;
+        return float4(light,0.f);
+    }
     if(in.shape==Fireball || in.shape==EjectaFan){
         // Advect two scales of the shared cloud volume in different
         // directions to break up the shell and suggest rolling vortices.
