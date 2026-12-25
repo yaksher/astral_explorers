@@ -80,6 +80,8 @@ def check(binary, directory, gallery):
     vacuum_bell = sample(VAC_BELL, 14, -2, 48, 4, vacuum=True)
     solid = sample(SOLID, 14, -2, 48, 4)
     methane = sample(METHALOX, 14, -2, 34, 4)
+    sea_axis = sample(MERLIN, 134, -2, 23, 4)
+    vac_axis = sample(MERLIN, 134, -2, 23, 4, vacuum=True)
     air_edge = sample(F1, 112, 7, 34, 7)
     vac_near = sample(F1, 112, 7, 34, 7, vacuum=True)
     air_far = sample(F1, 112, 32, 34, 14)
@@ -90,15 +92,16 @@ def check(binary, directory, gallery):
     xenon = sample(XENON, 14, -2, 26, 4, vacuum=True)
     readings = dict(core_red=core_red, core_red_minus_blue=core_warmth,
                     f1=f1, merlin=merlin, vacuum_bell=vacuum_bell, solid=solid, methane=methane,
-                    air_edge=air_edge, vac_near=vac_near,
+                    sea_axis=sea_axis, vac_axis=vac_axis, air_edge=air_edge, vac_near=vac_near,
                     air_far=air_far, vac_edge=vac_edge, dry_exit=dry_exit, dry_wake=dry_wake,
                     hydrolox=hydrolox, xenon=xenon)
     checks = [
         ("continuous warm F-1 core", core_red > 100 and core_warmth > 55),
         ("brighter, whiter Merlin core", sum(merlin) > sum(f1) + 40 and merlin[2] > f1[2] + 28),
-        ("warm vacuum bell", vacuum_bell[0] > vacuum_bell[2] + 25 and vacuum_bell[1] > 130),
+        ("warm vacuum bell", vacuum_bell[0] > vacuum_bell[2] + 25 and vacuum_bell[1] > 120),
         ("bright solid", min(solid) > 170),
         ("stronger blue methane flame", methane[2] > hydrolox[2] + 25 and methane[2] > methane[0] + 35),
+        ("vacuum core fades downstream", sum(vac_axis) < .56 * sum(sea_axis)),
         ("wider, dimmer vacuum shock", sum(vac_edge) > sum(air_far) + 30
          and max(sum(vac_near), sum(vac_edge)) < sum(air_edge) - 15),
         ("dry jet has a faint warm exit and a dim wake", 22 < dry_exit[0] < 130

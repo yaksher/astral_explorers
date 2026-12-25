@@ -42,7 +42,8 @@ enum ExhaustFamily { Kero, Saturn, Merlin, VacuumMerlin, Hydrolox, Methalox, Sol
 inline float exhaustSlope(uint family,float confinement,bool shock){
     if(family==Xenon)return .14f;
     if(family==DryJet)return .19f;
-    return shock?.16f+.74f*(1.f-confinement):.082f;
+    float expansion=1.f-confinement;
+    return shock?.16f+.74f*expansion:.082f+.23f*expansion*expansion;
 }
 
 inline EffectRaster exhaustVertex(Effect e,uint face,float2 corner,constant float *s){
@@ -536,6 +537,7 @@ inline float4 exhaustLight(EffectRaster in,texture3d<float> noise){
     bool merlin=family==Merlin || family==VacuumMerlin;
     bool clean=family==Hydrolox || family==Methalox;
     float spread=1.f-air;
+    float freeJet=spread*spread;
     float3 hot=float3(1.95f,1.38f,.70f);
     float3 fire=float3(1.30f,.32f,.035f);
     float3 shell=float3(.93f,.38f,.095f);
@@ -604,7 +606,9 @@ inline float4 exhaustLight(EffectRaster in,texture3d<float> noise){
             float halo=exp2(-1.55f*wall*wall)*(1.f-smoothstep(.03f,1.f,t))/radius;
             float ash=air*(solid?1.4f:(saturn?.14f:.018f))*mixIn*halo*saturate(.68f+shear);
             float3 scattered=float3(.69f,.66f,.62f)*ash;
-            float light=shock*.52f+halo*.128f;
+            // In free expansion the outer gas is visible as a diffuse
+            // fan. There is no confining air to support a bright shock.
+            float light=shock*(.52f-.44f*freeJet)+halo*(.128f+.125f*freeJet);
             float fade=1.f-smoothstep(1.13f,1.34f,radial/radius);
             radiance+=(hue*light*intensity+scattered)*ds*fade;
             extinction+=(intensity*light*.78f+ash)*ds*fade;
@@ -624,14 +628,18 @@ inline float4 exhaustLight(EffectRaster in,texture3d<float> noise){
             extinction+=.23f*gas;
             continue;
         }
-        // Main flame: a dense jet attached to the whole exit, narrowing
-        // into intermittent filaments as the mixing layer eats the core.
-        float coreWidth=.92f+x*((merlin?.016f:(saturn?.039f:.027f))+.024f*spread);
+        // The expansion fan takes a few exit radii to reach the axis.
+        // In thin air density then falls with the growing flow area and
+        // the hot gas cools. A vacuum bell starts closer to full expansion.
+        float opening=freeJet*(family==VacuumMerlin?.13f:.204f);
+        float widening=opening*(x-2.f*(1.f-exp2(-.72f*x)));
+        float coreWidth=.92f+x*((merlin?.016f:(saturn?.039f:.027f))+.024f*spread)+widening;
         float rho=r/coreWidth;
-        float breakup=mixIn*(clean?.36f:.78f)*curl;
+        float breakup=mixIn*(clean?.36f:.78f)*curl*(1.f-.83f*freeJet);
         float body=1.f-smoothstep(.44f,1.24f,rho+.42f*t-breakup);
         float falloff=(1.f-smoothstep(.2f,1.f,t-.24f*breakup))*(1.f-smoothstep(.8f,1.f,t));
         float core=body*falloff*(.74f+.32f*curl)/coreWidth;
+        core/=1.f+widening*(1.f+.047f*x);
         float white=(1.f-smoothstep(.02f,.78f,t+.29f*rho-.41f*breakup));
         float3 flame=mix(fire,hot,white);
         // Soot from F-1 turbine exhaust veils the first few radii.
