@@ -87,20 +87,21 @@ Linux x86-64 software Vulkan, **llvmpipe** and isolated verified SDL
 3.4.22, Khronos validation enabled, requested 1× MSAA. No physical GPU
 or display qualification.
 
-The actual neutral VAB `--capture ... bay --find MarCO` (new code 600)
+The historical neutral VAB `--capture ... bay --find MarCO` (then code 600)
 was run in independent processes with no sidecar, malformed sidecar,
 valid integrated art, and a hovered art tile. The [reproduction
 runner](../../tools/test_visual_art_route.py) makes fresh temporary
 stock-content folders with identical stock parts bytes for the no-art
-and malformed-art controls. Example under the available software
-Vulkan/SDL environment:
+and malformed-art controls. The current MarCO core uses code 750. Run the
+updated example under the available software Vulkan/SDL environment:
 
 ```sh
-python tools/test_visual_art_route.py target/release/astral-explorers \
-  --out target/visual-art/marco --query MarCO --code 600
+RUSTC_WRAPPER= cargo build --frozen --bin astral-explorers
+python3 -B tools/test_visual_art_route.py target/debug/astral-explorers \
+  --out target/visual-art/marco --query MarCO --code 750
 ```
 
-Actual result ([gate log](visual-preview-evidence/marco-gate.log),
+Historical result for code 600 ([gate log](visual-preview-evidence/marco-gate.log),
 [native messages](visual-preview-evidence/native-messages.log),
 [hashes](visual-preview-evidence/native-capture-hashes.log)):
 
