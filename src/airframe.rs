@@ -125,7 +125,9 @@ struct Stack {
     seams: std::sync::Arc<[Seam]>,
     shoulders: Vec<Shoulder>,
     sides: std::sync::Arc<[Side]>,
-    // Sites outside the pose allowance used by the wake table.
+    // Motion can invalidate the tight flow-angle rejection before
+    // it exceeds the larger distance allowance for a nearby blocker.
+    shifted: Slots,
     unbounded: Slots,
     thrust_moment: Vec3,
     thrust_axis: Vec3,
@@ -142,6 +144,7 @@ reuse_clone!(Stack {
     seams,
     shoulders,
     sides,
+    shifted,
     unbounded,
     thrust_moment,
     thrust_axis,
@@ -403,6 +406,7 @@ impl Airframe {
             frame.stacks.push(Stack {
                 pressure_bound,
                 sides: Side::bake(&sites, group),
+                shifted: Slots::new(),
                 unbounded: Slots::new(),
                 sites,
                 seams: seams.into(),
@@ -480,7 +484,13 @@ impl Airframe {
         site.center = center;
         site.axis = axis;
         if let Some(side) = stack.sides.get(i) {
-            if side.current(site) {
+            let (near, aligned) = side.bounds(site);
+            if aligned {
+                stack.shifted.remove(i);
+            } else {
+                stack.shifted.insert(i);
+            }
+            if near {
                 stack.unbounded.remove(i);
             } else {
                 stack.unbounded.insert(i);

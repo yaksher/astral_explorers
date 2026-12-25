@@ -95,20 +95,40 @@ impl Slots {
     pub fn first(&self) -> Option<usize> {
         self.iter().next()
     }
+    fn bits(
+        mut word: u64,
+        mut rest: impl Iterator<Item = u64> + Clone,
+    ) -> impl Iterator<Item = usize> + Clone {
+        let mut base = 0;
+        std::iter::from_fn(move || {
+            while word == 0 {
+                word = rest.next()?;
+                base += 64;
+            }
+            let slot = base + word.trailing_zeros() as usize;
+            word &= word - 1;
+            Some(slot)
+        })
+    }
+
     pub fn iter(&self) -> impl Iterator<Item = usize> + Clone + '_ {
-        std::iter::once(self.first)
-            .chain(self.rest.iter().copied())
+        Self::bits(self.first, self.rest.iter().copied())
+    }
+
+    /// Visit the members also present in either filter. Only the words
+    /// needed to advance past the inline word touch the backing arrays.
+    pub(crate) fn in_either<'a>(
+        &'a self,
+        a: &'a Self,
+        b: &'a Self,
+    ) -> impl Iterator<Item = usize> + 'a {
+        let first = self.first & (a.first | b.first);
+        let rest = self
+            .rest
+            .iter()
             .enumerate()
-            .flat_map(|(i, mut word)| {
-                std::iter::from_fn(move || {
-                    if word == 0 {
-                        return None;
-                    }
-                    let slot = i * 64 + word.trailing_zeros() as usize;
-                    word &= word - 1;
-                    Some(slot)
-                })
-            })
+            .map(move |(i, &word)| word & (a.word(i + 1) | b.word(i + 1)));
+        Self::bits(first, rest)
     }
 }
 impl FromIterator<usize> for Slots {
@@ -175,6 +195,12 @@ mod tests {
             let mut even = full.clone();
             even -= &odd;
             assert!(!even.intersects(&odd));
+            // The filters can overlap and end in different words.
+            let tail = Slots::one(n.saturating_sub(1));
+            assert!(
+                full.in_either(&odd, &tail)
+                    .eq((0..n).filter(|&i| i % 2 == 1 || i + 1 == n))
+            );
             assert!(even.iter().eq((0..n).step_by(2)));
             odd |= &even;
             assert_eq!(full, odd);

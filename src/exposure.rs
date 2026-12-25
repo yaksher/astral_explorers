@@ -162,12 +162,24 @@ pub(super) struct Side {
 }
 
 impl Side {
-    const SHIFT: f64 = 0.001;
-    const TURN: f64 = 0.0001;
-    pub fn current(&self, site: &Site) -> bool {
+    // Reserve room for flex and a partially collapsed stack. Otherwise
+    // even millimetres of deflection send every part through every
+    // other column at every wind sample. These are search allowances,
+    // never corrections to the current geometry used for pressure.
+    const REACH_MARGIN: f64 = 0.6;
+    const SHIFT: f64 = 0.015;
+    const TURN: f64 = 0.002;
+
+    // Distance depends only on center motion. The tighter incidence
+    // test also requires an accurate receiving axis.
+    pub fn bounds(&self, site: &Site) -> (bool, bool) {
         let delta = self.center - site.center;
+        let shift = delta.dot(delta);
         let turn = self.axis - site.axis;
-        delta.dot(delta) <= Self::SHIFT.powi(2) && turn.dot(turn) <= Self::TURN.powi(2)
+        (
+            shift <= Self::REACH_MARGIN.powi(2),
+            shift <= Self::SHIFT.powi(2) && turn.dot(turn) <= Self::TURN.powi(2),
+        )
     }
 
     /// A blocker must overlap in both projections. At lateral distance
@@ -212,7 +224,7 @@ impl Side {
                 sides[i].other_columns.insert(j);
                 sides[j].other_columns.insert(i);
                 // Either center may move inside the cached bounds.
-                let reach = half + 3.2 * width + 2. * Self::SHIFT;
+                let reach = half + 3.2 * width + 2. * Self::REACH_MARGIN;
                 let d = a.center - b.center;
                 if d.dot(d) < reach * reach {
                     sides[i].include(j, d, half, width);
@@ -252,26 +264,26 @@ pub(super) fn shadow(
     // A cached distance or incidence rejection is valid only while
     // BOTH ends of the pair are within their bake allowances. Always
     // include moved blockers, even ones absent from the original list.
-    let moved = &stack.unbounded;
-    let mask = if moved.contains(i) {
-        target.other_columns.clone()
-    } else {
-        let mut extra = moved.clone();
-        extra &= &target.other_columns;
-        if speed * speed >= target.clear_slope2 * along * along {
-            extra |= &target.nearby;
-        }
-        extra
-    };
-    if mask.is_empty() || speed <= 1e-8 * along.abs() {
+    if speed <= 1e-8 * along.abs() {
         return None;
     }
+    let moved = &stack.unbounded;
+    let eligible = if moved.contains(i) {
+        &target.other_columns
+    } else if stack.shifted.contains(i) || speed * speed >= target.clear_slope2 * along * along {
+        &target.nearby
+    } else {
+        if stack.shifted.is_empty() {
+            return None;
+        }
+        &stack.shifted
+    };
+    let mut blockers = target.other_columns.in_either(eligible, moved);
     let p = &sites[i];
     let radius = f64::from(p.radius);
     let wind = cross * speed.recip();
     let across = p.axis.cross(wind);
     let slope = along / speed;
-    let mut blockers = mask.iter();
     let patches = std::iter::from_fn(|| {
         for j in blockers.by_ref() {
             let delta = sites[j].center - p.center;
@@ -499,10 +511,11 @@ mod tests {
         let mut changed = Airframe::fragment(original);
         let tail = changed.stacks[0].panels[0].site;
         let side = original.iter().position(|p| p.column != 0).unwrap();
-        for tilt in [1, -4, 0] {
+        // Small flex, motion beyond both table bounds, then recovery.
+        for (tilt, shift) in [(1, 0.008), (-4, -0.64), (0, 0.)] {
             let mut parts = original.clone();
             parts[tail].pose.rotation = [tilt, 3 * tilt, -tilt];
-            parts[side].x += 0.008 * f32::from(tilt);
+            parts[side].x += shift;
             parts[0].z += 0.0002 * f32::from(tilt);
             for i in [0, side, tail] {
                 let pose = parts[i].transform();
@@ -517,10 +530,14 @@ mod tests {
             changed.refresh_exposure(0);
             assert_eq!(
                 changed.stacks[0].unbounded,
-                if tilt == 0 {
-                    0
-                } else {
-                    (1 << side) | (1 << tail)
+                if tilt == -4 { 1 << side } else { 0 }
+            );
+            assert_eq!(
+                changed.stacks[0].shifted,
+                match tilt {
+                    1 => 1 << tail,
+                    -4 => (1 << side) | (1 << tail),
+                    _ => 0,
                 }
             );
             let rebuilt = Airframe::fragment(&parts);
