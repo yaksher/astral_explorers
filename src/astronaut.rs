@@ -133,7 +133,7 @@ impl Flight {
             .instances
             .iter()
             .filter(|part| part.column == pod.column)
-            .map(|part| part.part.spec().width)
+            .map(|part| part.width())
             .fold(spec.width, f32::max);
         let stand_off = 0.49 + (width - spec.width) * 0.5;
         let foot = mount.point([
@@ -685,7 +685,7 @@ mod tests {
         let mut f = Flight::try_new(&Craft::decode("KSP7 0 AaBaDa").unwrap()).unwrap();
         f.launch();
         f.set_throttle(0.);
-        f.pos = f.pos + Vec3::new(-85., 45.125, -56.);
+        f.pos = f.pos + Vec3::new(-85., 133.125, -56.);
         f.park_on_hardware();
         f.step(320.);
         f.disembark(false);
@@ -694,7 +694,7 @@ mod tests {
         }
         let feet = |f: &Flight| ground::site_position(f.eva().unwrap().feet, f.time);
         assert_eq!(f.eva().unwrap().motion, Motion::Walking);
-        assert!((feet(&f).y - 45.125).abs() < 0.001, "{:?}", feet(&f));
+        assert!((feet(&f).y - 133.125).abs() < 0.001, "{:?}", feet(&f));
         let ladder_z = feet(&f).z;
         let start = f.time;
         let previous = f.eva().unwrap().facing;
@@ -711,7 +711,7 @@ mod tests {
         }
         let p = feet(&f);
         assert!((-38.0..-37.0).contains(&p.z), "{p:?}");
-        assert!((p.y - 45.125).abs() < 0.001);
+        assert!((p.y - 133.125).abs() < 0.001);
         assert!(!f.eva().unwrap().moving);
         for _ in 0..650 {
             if feet(&f).z <= ladder_z + 0.03 {

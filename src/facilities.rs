@@ -10,11 +10,15 @@ type Point = [f32; 3];
 pub struct Block(pub Point, pub Point);
 
 pub const VAB: Point = [-85., 0., -56.];
-pub const HALL: Block = Block([0., 22., 0.], [44., 44., 35.]);
+// The guided launch stack stands 109.53 m above the apron. Leave
+// vertical clearance for transport through the door and a crane deck.
+pub const HALL_HEIGHT: f32 = 132.;
+pub const DOOR_HEIGHT: f32 = 116.;
+pub const HALL: Block = Block([0., HALL_HEIGHT * 0.5, 0.], [44., HALL_HEIGHT, 35.]);
 pub const HALL_BASE: Block = Block([0., 2., 0.], [44.5, 4., 35.5]);
-pub const HALL_ROOF: Block = Block([0., 44.8, 0.], [45.5, 0.65, 36.5]);
-pub const DOOR: Block = Block([0., 18.5, 17.6], [26., 37., 1.25]);
-pub const LINTEL: Block = Block([0., 36.8, 18.3], [27., 0.95, 1.8]);
+pub const HALL_ROOF: Block = Block([0., HALL_HEIGHT + 0.8, 0.], [45.5, 0.65, 36.5]);
+pub const DOOR: Block = Block([0., DOOR_HEIGHT * 0.5, 17.6], [26., DOOR_HEIGHT, 1.25]);
+pub const LINTEL: Block = Block([0., DOOR_HEIGHT - 0.2, 18.3], [27., 0.95, 1.8]);
 pub const ANNEX_X: f32 = 27.;
 pub const ANNEX_SIZE: Point = [12., 12., 25.];
 
@@ -58,9 +62,30 @@ pub fn side_dish(side: f32) -> Dish {
 }
 
 pub const TOWER: Point = [-11., 0., -9.];
-pub const FOOTING: Block = Block([0., 0.6, 0.], [6., 1.2, 6.]);
-pub const SHAFT: Block = Block([0., 14., 0.], [1.3, 28., 1.3]);
-pub const ARM_HEIGHTS: [f32; 3] = [8., 16., 24.];
+pub const FOOTING: Block = Block([0., 0.6, 0.], [7.6, 1.2, 7.6]);
+pub const LEVELS: usize = 14;
+pub const DECK_STEP: f32 = 8.;
+pub const TOWER_HEIGHT: f32 = LEVELS as f32 * DECK_STEP;
+pub const POST: f32 = 3.;
+pub const SHAFT: Block = Block([0., TOWER_HEIGHT * 0.5, 0.], [2.1, TOWER_HEIGHT, 2.1]);
+pub const ARM_HEIGHTS: [f32; 9] = [8., 24., 40., 48., 64., 72., 80., 96., 104.];
+// Includes roof equipment, antennae and off-axis curvature allowance.
+pub(crate) const SITE_HEIGHT: f64 = HALL_HEIGHT.max(TOWER_HEIGHT) as f64 + 7.;
+
+pub fn tower_post(x: f32, z: f32) -> Block {
+    Block([x, 0.5 * TOWER_HEIGHT, z], [0.55, TOWER_HEIGHT, 0.55])
+}
+pub fn platform(level: usize) -> Block {
+    Block([0., level as f32 * DECK_STEP, 0.], [6.9, 0.48, 6.9])
+}
+pub fn door_column(side: f32) -> Block {
+    let h = DOOR_HEIGHT + 0.4;
+    Block([side * 12.9, 0.5 * h, 18.2], [1.8, h, 2.])
+}
+pub fn corner_column(side: f32) -> Block {
+    let h = HALL_HEIGHT - 0.8;
+    Block([side * 20.9, 0.5 * h, 17.8], [1.5, h, 1.5])
+}
 pub const ARM_ANGLE: f32 = 0.87;
 pub const ARM_REACH: f32 = 4.7;
 pub const ARM_SIZE: Point = [1.55, 0.85, 6.];
@@ -115,7 +140,7 @@ fn hangar(out: &mut Vec<Piece>) {
     // Merge the fascia and roof, the two door skins and each row of vents.
     let Block([_, y, _], [width, height, depth]) = HALL_ROOF;
     let top = f64::from(y + height * 0.5);
-    let half = (top - 43.45) * 0.5;
+    let half = (top - (f64::from(HALL_HEIGHT) - 0.55)) * 0.5;
     out.push(Piece::cuboid(
         o + Vec3::Y * (top - half),
         Vec3::X,
@@ -128,16 +153,16 @@ fn hangar(out: &mut Vec<Piece>) {
         let x = s * ANNEX_X;
         out.extend(
             [
-                Block([s * 12.9, 18.7, 18.2], [1.8, 37.4, 2.]),
-                Block([s * 20.9, 21.6, 17.8], [1.5, 43.2, 1.5]),
-                Block([s * 9., 45.4, 0.], [6., 0.8, 28.]),
+                door_column(s),
+                corner_column(s),
+                Block([s * 9., HALL_HEIGHT + 1.4, 0.], [6., 0.8, 28.]),
                 Block([x, 6., 1.], ANNEX_SIZE),
                 Block([x, 12., 1.], [13., 0.8, 26.]),
                 Block([x, 13., -1.], [6., 1.5, 13.5]),
             ]
             .map(|b| block(o, b)),
         );
-        let mast = o + point([19. * s, 45., -12.]);
+        let mast = o + point([19. * s, HALL_HEIGHT + 1., -12.]);
         out.push(tube(mast, mast + Vec3::Y * 4.8, 0.18));
     }
 }
@@ -249,15 +274,15 @@ fn reflector(out: &mut Vec<Piece>, origin: Vec3, dish: Dish) {
 fn tower(out: &mut Vec<Piece>) {
     let o = point(TOWER);
     out.extend([FOOTING, SHAFT].map(|b| block(o, b)));
-    for x in [-2., 2.] {
-        for z in [-2., 2.] {
-            out.push(block(o, Block([x, 14., z], [0.42, 28., 0.42])));
+    for x in [-POST, POST] {
+        for z in [-POST, POST] {
+            out.push(block(o, tower_post(x, z)));
         }
     }
-    for i in 1..=7 {
-        out.push(block(o, Block([0., 4. * i as f32, 0.], [4.9, 0.36, 4.9])));
+    for i in 1..=LEVELS {
+        out.push(block(o, platform(i)));
     }
-    let mast = o + point([-1., 28., -1.]);
+    let mast = o + point([-1., TOWER_HEIGHT, -1.]);
     out.push(tube(mast, mast + Vec3::Y * 5.1, 0.18));
     let (s, c) = f64::from(ARM_ANGLE).sin_cos();
     let radial = Vec3::new(s, 0., c);
@@ -325,15 +350,15 @@ mod tests {
     #[test]
     fn walls_roofs_and_service_equipment_follow_the_site_plan() {
         for p in [
-            [-100., 10.6, 20.],   // plane hangar roof
-            [-100., 4.5, 30.3],   // plane hangar door
-            [-85., 45.125, -56.], // central high bay roof
-            [-85., 18., -37.475], // door skin
+            [-100., 10.6, 20.],    // plane hangar roof
+            [-100., 4.5, 30.3],    // plane hangar door
+            [-85., 133.125, -56.], // central high bay roof
+            [-85., 18., -37.475],  // door skin
             [-118., 7., -55.],
             [-52., 7., -55.], // outer annex walls
             [104.5, 5., -56.],
             [85., 4.825, -40.], // station wall and canopy
-            [-11., 28.18, -9.], // top platform
+            [-9., 112.24, -9.], // top platform
             [15., 5., -9.],
             [22., 8.8, -9.],
             [29., 5., -9.], // tank sides and dome
@@ -372,17 +397,20 @@ mod tests {
     }
 
     #[test]
-    fn kestrel_and_all_apron_launch_corridors_are_clear() {
-        let kestrel = Flight::try_new(&Craft::default()).unwrap();
-        for part in &kestrel.display_group().instances {
-            let [x, _, z] = part.center();
-            assert!(x.hypot(z) + part.part.spec().width * 0.5 < 6.);
+    fn saturn_kestrel_and_all_apron_launch_corridors_are_clear() {
+        for craft in [Craft::default(), Craft::lunar()] {
+            let ship = Flight::try_new(&craft).unwrap();
+            assert!(craft.check().size.height() < DOOR_HEIGHT);
+            for part in &ship.display_group().instances {
+                let [x, _, z] = part.center();
+                assert!(x.hypot(z) + part.width() * 0.5 < 6.);
+            }
         }
         for slot in -3..=3 {
             let ascent = Path {
                 piece: Piece::sphere(Vec3::ZERO, 6.),
                 center: Vec3::X * (80. * f64::from(slot)),
-                velocity: Vec3::Y * 60.,
+                velocity: Vec3::Y * SITE_HEIGHT,
                 spin: Vec3::ZERO,
             };
             for &piece in solids() {

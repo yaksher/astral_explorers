@@ -126,40 +126,66 @@ impl Builder<'_> {
 }
 
 fn hangar(b: &mut Builder) {
+    let h = site::HALL_HEIGHT;
     b.section(site::HALL, HULL);
     b.section(site::HALL_BASE, IRON);
-    b.slab([0., 40.5, 0.], [44.4, 2.1, 35.4], ORANGE);
-    b.slab([0., 44., 0.], [45., 1.1, 36.], INK);
+    b.slab([0., h - 3.5, 0.], [44.4, 2.1, 35.4], ORANGE);
+    b.slab([0., h, 0.], [45., 1.1, 36.], INK);
     b.section(site::HALL_ROOF, PANEL);
     for i in -3..=3 {
-        b.slab([5.2 * i as f32, 21.8, -17.55], [0.55, 43.6, 0.7], STEEL);
+        b.slab(
+            [5.2 * i as f32, 0.5 * h, -17.55],
+            [0.55, h - 0.4, 0.7],
+            STEEL,
+        );
     }
-    // Recessed, split high-bay door with roll-up panels.
     b.section(site::DOOR, INK);
+    let panels = 24;
+    let pitch = (site::DOOR_HEIGHT - 1.) / panels as f32;
     for s in [-1., 1.] {
-        for i in 0..13 {
-            let y = 1.6 + 2.65 * i as f32;
+        for i in 0..panels {
+            let y = 0.5 + pitch * (i as f32 + 0.5);
             b.slab(
                 [s * 5.65, y, 18.3],
-                [10.9, 2.42, 0.32],
-                if i % 3 == 0 { IRON } else { 0x687f95ff },
+                [10.9, pitch - 0.2, 0.32],
+                if i % 4 == 0 { IRON } else { 0x687f95ff },
             );
-            b.slab([s * 5.65, y + 1.03, 18.45], [10.9, 0.17, 0.18], STEEL);
+            b.slab(
+                [s * 5.65, y + 0.40 * pitch, 18.45],
+                [10.9, 0.19, 0.18],
+                STEEL,
+            );
         }
-        b.slab([s * 12.9, 18.7, 18.2], [1.8, 37.4, 2.], PANEL);
-        b.slab([s * 20.9, 21.6, 17.8], [1.5, 43.2, 1.5], STEEL);
-        b.slab([s * 17., 21., 17.65], [4.6, 32., 0.45], INK);
-        for i in 0..10 {
-            b.pane([s * 17., 7. + 3. * i as f32, 18.], 3.8, 2.5);
+        b.section(site::door_column(s), PANEL);
+        b.section(site::corner_column(s), STEEL);
+        let windows = site::DOOR_HEIGHT - 5.;
+        b.slab(
+            [s * 17., 5. + 0.5 * windows, 17.65],
+            [4.6, windows, 0.45],
+            INK,
+        );
+        for i in 0..30 {
+            b.pane(
+                [s * 17., 5. + windows * (i as f32 + 0.5) / 30., 18.],
+                3.8,
+                2.8,
+            );
         }
         for i in -3..=3 {
-            b.slab([22. * s, 21.8, 4.7 * i as f32], [0.7, 43.6, 0.55], STEEL);
+            b.slab(
+                [22. * s, 0.5 * h, 4.7 * i as f32],
+                [0.7, h - 0.4, 0.55],
+                STEEL,
+            );
         }
-        b.slab([22.5 * s, 28., 0.], [0.6, 16., 16.], PANEL);
-        insignia(b, [22.9 * s, 28., 0.], [0., 0., -s], 2.4);
-        b.slab([s * 9., 45.25, 0.], [6., 0.5, 28.], IRON);
+        for y in [0.25 * h, 0.5 * h, 0.75 * h] {
+            b.slab([22. * s, y, 0.], [0.76, 1.6, 35.], PANEL);
+        }
+        b.slab([22.5 * s, h - 22., 0.], [0.6, 19., 19.], PANEL);
+        insignia(b, [22.9 * s, h - 22., 0.], [0., 0., -s], 2.8);
+        b.slab([s * 9., h + 1.25, 0.], [6., 0.5, 28.], IRON);
         for i in -3..=3 {
-            b.slab([s * 9., 45.65, 4. * i as f32], [5.4, 0.3, 3.5], SKY);
+            b.slab([s * 9., h + 1.65, 4. * i as f32], [5.4, 0.3, 3.5], SKY);
         }
         let x = site::ANNEX_X * s;
         b.slab([x, 6., 1.], site::ANNEX_SIZE, PANEL);
@@ -173,11 +199,12 @@ fn hangar(b: &mut Builder) {
                 b.slab([x, 13.7, z + dz], [4.7, 0.2, 0.5], IRON);
             }
         }
-        b.mast([19. * s, 45., -12.], 4.5);
+        b.mast([19. * s, h + 1., -12.], 4.5);
     }
     b.section(site::LINTEL, GOLD);
-    b.slab([0., 40.4, 17.9], [8., 6., 0.8], HULL);
-    insignia(b, [0., 40.4, 18.35], [1., 0., 0.], 1.);
+    let sign = 0.5 * (h + site::DOOR_HEIGHT) - 1.;
+    b.slab([0., sign, 17.9], [15., 10., 0.8], HULL);
+    insignia(b, [0., sign, 18.35], [1., 0., 0.], 1.9);
 }
 
 fn insignia(b: &mut Builder, p: V, right: V, k: f32) {
@@ -351,22 +378,27 @@ fn pad(b: &mut Builder) {
     b.origin = site::TOWER;
     b.section(site::FOOTING, IRON);
     b.section(site::SHAFT, INK);
-    for x in [-2., 2.] {
-        for z in [-2., 2.] {
-            b.slab([x, 14., z], [0.42, 28., 0.42], ORANGE);
+    let span = site::POST;
+    for x in [-span, span] {
+        for z in [-span, span] {
+            b.section(site::tower_post(x, z), ORANGE);
         }
     }
-    for i in 0..7 {
-        let y = 4. * i as f32;
-        for s in [-2., 2.] {
-            b.tube([s, y, -2.], [s, y + 4., 2.], 0.18, STEEL);
-            b.tube([s, y, 2.], [s, y + 4., -2.], 0.18, STEEL);
-            b.tube([-2., y, s], [2., y + 4., s], 0.18, PANEL);
-            b.tube([2., y, s], [-2., y + 4., s], 0.18, PANEL);
+    // Slender truss members use fewer facets than the storage spheres.
+    b.sides = 8;
+    for i in 1..=site::LEVELS {
+        let top = site::DECK_STEP * i as f32;
+        let y = top - site::DECK_STEP;
+        for s in [-span, span] {
+            b.tube([s, y, -span], [s, top, span], 0.17, STEEL);
+            b.tube([s, y, span], [s, top, -span], 0.17, STEEL);
+            b.tube([-span, y, s], [span, top, s], 0.17, PANEL);
+            b.tube([span, y, s], [-span, top, s], 0.17, PANEL);
         }
-        b.slab([0., y + 4., 0.], [4.9, 0.36, 4.9], IRON);
+        b.section(site::platform(i), if i % 4 == 0 { ORANGE } else { IRON });
     }
-    b.mast([-1., 28., -1.], 4.8);
+    b.sides = 24;
+    b.mast([-1., site::TOWER_HEIGHT, -1.], 4.8);
     for y in site::ARM_HEIGHTS {
         let a = site::ARM_ANGLE;
         b.block(a, -y, site::ARM_REACH, site::ARM_SIZE, ORANGE);

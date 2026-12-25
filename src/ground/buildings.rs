@@ -2,6 +2,7 @@
 //! and normals to the same vehicle axes used by the terrain solver.
 use super::*;
 use crate::encounter::{self, Path, Piece};
+use crate::facilities::SITE_HEIGHT;
 use rotation::Basis;
 use std::sync::LazyLock;
 
@@ -153,12 +154,14 @@ pub(super) fn nearby(body: Body, p: Vec3, time: f64, radius: f64) -> bool {
 fn local_position(body: Body, p: Vec3, time: f64, radius: f64) -> Option<Vec3> {
     if body != Body::Earth
         || p.z.abs() > 90. + radius
-        || (p.len() - EARTH_RADIUS).abs() > 55. + radius
+        || (p.len() - EARTH_RADIUS).abs() > SITE_HEIGHT + radius
     {
         return None;
     }
     let local = site_position(p, time);
-    (local.x.abs() <= 125. + radius && local.y.abs() <= 55. + radius && local.z <= 31. + radius)
+    (local.x.abs() <= 125. + radius
+        && local.y.abs() <= SITE_HEIGHT + radius
+        && local.z <= 31. + radius)
         .then_some(local)
 }
 

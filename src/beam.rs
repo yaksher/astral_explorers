@@ -594,7 +594,7 @@ mod tests {
                 axis: rotation.carry(Vec3::X, time),
                 spin: rotation.spin(),
             };
-            for y in [25., 60.] {
+            for y in [25., 60., 124., 140.] {
                 let set = |s: &mut Flight, x| {
                     s.time = time;
                     s.pos = site_world(Vec3::new(x, y, -56.), time);
@@ -610,7 +610,7 @@ mod tests {
                 let (hit, dt) = cast.interval(CONTROL_DT);
                 let distance = cast.visible(0., 0.).1;
                 assert_eq!(dt, CONTROL_DT);
-                if y < 40. {
+                if y < f64::from(crate::facilities::HALL_HEIGHT) {
                     assert_eq!(hit, None);
                     assert!((distance - 23.).abs() < 1e-7);
                 } else {

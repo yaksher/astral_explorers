@@ -5,10 +5,19 @@ use crate::spatial::Camera;
 
 pub(super) fn select(g: &mut Canvas, camera: &Camera) -> Option<usize> {
     use crate::draw::handle::Perspective;
+    use astral_explorers::facilities::{HALL_HEIGHT, TOWER_HEIGHT};
     use astral_explorers::flight::Vec3;
     let sites = [
-        ("VAB", b'V', Vec3::new(-85., 51., -56.)),
-        ("Launch Pad", b'L', Vec3::new(-11., 34., -9.)),
+        (
+            "VAB",
+            b'V',
+            Vec3::new(-85., f64::from(HALL_HEIGHT) + 7., -56.),
+        ),
+        (
+            "Launch Pad",
+            b'L',
+            Vec3::new(-11., f64::from(TOWER_HEIGHT) + 6., -9.),
+        ),
         ("Tracking Station", b'T', Vec3::new(85., 39., -56.)),
         ("Plane Hangar", b'H', Vec3::new(-100., 15., 20.)),
     ];

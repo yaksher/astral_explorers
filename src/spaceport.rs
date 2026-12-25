@@ -42,10 +42,10 @@ impl SpaceportCamera {
         } else {
             self.orbit.drag = None;
         }
-        let target = Vec3::new(0., 9., -17.);
-        let span = f64::from((291. * g.h / g.w).max(155.));
+        let target = Vec3::new(0., 49., -17.);
+        let span = f64::from((291. * g.h / g.w).max(222.));
         let mut cam = Camera::new(&self.orbit, area, target, Vec3::ZERO, span, 0.);
-        cam.center.1 = g.h * 0.59;
+        cam.center.1 = g.h * 0.585;
         let (sn, cs) = (Body::Earth.angular_speed() * time).sin_cos();
         let up = Vec3::new(sn, cs, 0.);
         let east = Vec3::new(cs, -sn, 0.);

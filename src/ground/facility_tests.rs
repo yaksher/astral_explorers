@@ -12,7 +12,7 @@ fn t07_lander_sleeps_on_the_vab_roof_and_lifts_off_again() {
     f.launch();
     f.set_throttle(0.);
     f.ground.release();
-    let roof = Vec3::new(-85., 45.125, -56.);
+    let roof = Vec3::new(-85., 133.125, -56.);
     let standing = roof + Vec3::Y * f.center_altitude();
     f.pos = Vec3::Y * EARTH_RADIUS + standing + Vec3::Y * 0.05;
     f.vel = f.body.surface_velocity(f.pos) - Vec3::Y * 0.2;
@@ -42,7 +42,7 @@ fn t07_only_the_loaded_roof_can_carry_a_short_slide() {
     f.launch();
     f.set_throttle(0.);
     f.ground.release();
-    let roof = Vec3::new(-85., 45.125, -56.);
+    let roof = Vec3::new(-85., 133.125, -56.);
     f.pos = site_world(roof + Vec3::Y * f.center_altitude(), 0.);
     f.vel = f.body.surface_velocity(f.pos) - Vec3::Y * 0.05;
     f.step(0.005);
@@ -138,7 +138,7 @@ fn t07_crumpling_capsule_transfers_momentum_to_the_roof() {
     f.launch();
     f.set_throttle(0.);
     f.ground.release();
-    let roof = Vec3::new(-85., 45.125, -56.);
+    let roof = Vec3::new(-85., 133.125, -56.);
     f.pos = site_world(roof + Vec3::Y * (f.center_altitude() + 0.001), 0.);
     f.vel = f.body.surface_velocity(f.pos) - Vec3::Y * 65.;
     // The first pulse must keep the rim within the wall's sweep
@@ -190,7 +190,7 @@ fn t07_fast_capsule_clears_the_vab_doors() {
 
 #[test]
 fn t07_debris_strikes_the_tank_and_the_launch_tower() {
-    for (x, y) in [(22., 5.), (-11., 14.)] {
+    for (x, y) in [(22., 5.), (-11., 14.), (-11., 99.)] {
         let mut f = Flight::try_new(&Craft::decode("KSP7 0 Aa").unwrap()).unwrap();
         let mut piece = Debris::unfired(&f, f.attitude.basis);
         piece.pos = Vec3::new(x, EARTH_RADIUS + y, 0.);
