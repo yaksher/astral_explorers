@@ -1,4 +1,4 @@
-//! API-independent draw data and single-frame capture (KFR v15).
+//! API-independent draw data and single-frame capture (KFR v16).
 //! Coordinates and shader bindings are described in benchmarks/frame/FORMAT.md.
 //! No native handles, persistent buffer addresses, clocks or simulation state.
 use std::{
@@ -7,7 +7,7 @@ use std::{
     path::Path,
 };
 
-const TAG: &[u8; 4] = b"KFR\x0f";
+const TAG: &[u8; 4] = b"KFR\x10";
 const LIMIT: usize = 128 << 20;
 pub const ALBEDO_BYTES: usize = 512 * 512 * 4;
 pub const THUMBNAIL_BYTES: usize = 128 * 128 * 4;
@@ -221,6 +221,7 @@ impl Effect {
     pub const EJECTA: u32 = 11;
     pub const EXHAUST: u32 = 12;
     pub const WASH: u32 = 13;
+    pub const GLOW: u32 = 14;
 }
 // A subrange of the shared mesh, its local origin and three axes, and
 // a subrange of the pose array. The two ranges can differ across draws.
@@ -411,7 +412,7 @@ impl RecordedFrame {
             || plasma.len() > MAX_PLASMA
             || plasma.iter().any(|e| e.kind != Effect::PLASMA)
             || self.effects.iter().any(|e| {
-                e.kind > Effect::WASH
+                e.kind > Effect::GLOW
                     || (e.kind == Effect::VAPOR && e.seed > 5)
                     || e.age < 0.
                     || e.scale <= 0.

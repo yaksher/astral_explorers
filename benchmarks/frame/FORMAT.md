@@ -1,4 +1,4 @@
-# KFR v15
+# KFR v16
 
 A [recording](../../src/render.rs) describes one complete draw at the point
 where the client hands its geometry to the renderer. It has no pointers,
@@ -15,7 +15,7 @@ cargo run --frozen --release --no-default-features --example frame_info -- targe
 
 All scalars are little endian. Every floating-point value is IEEE binary32
 and must be finite. There is no padding. The first four bytes are ASCII
-`KFR` and a binary version byte (15). The last four bytes hold IEEE CRC-32
+`KFR` and a binary version byte (16). The last four bytes hold IEEE CRC-32
 of all preceding bytes. The fixed header begins at offset 4.
 
 | File offset | Field | Representation |
@@ -59,7 +59,8 @@ vertices. Each nonempty pose block starts with eight floats. The first
 four encode the landing gear stroke, the next three are reserved and the
 last counts the pose records that follow. The integer part of each
 member tag encodes jet power or the gear motion flag. Its fraction
-encodes glow and burning. Symmetry copies share one logical part ID but
+contains a 0.5 scorch flag plus (temperature in K − 800) / 32768,
+clamped to the visible range of 800–12600 K. Symmetry copies share one logical part ID but
 use distinct physical slots into the block.
 
 When a nozzle moves, additional poses follow the physical members, one per
@@ -154,6 +155,8 @@ clean combustion, solid or storable colouring. A ground cloud (13) combines
 nearby jets on one hull into one thrust-weighted footprint. Scale gives
 the spread in metres, normal Y the initial expansion fraction and
 direction Y the relative nozzle height. Both clocks wrap at 128 seconds.
+A hot part (14) carries its posed center, half-length vector in direction
+and radius in scale. Air holds the fraction of the 800–12600 K display range.
 
 For a transonic cloud (7) or plasma sample (6), the normal points along
 the air-relative velocity. The air field is optical strength from 0 to 1

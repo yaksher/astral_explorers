@@ -181,7 +181,7 @@ vertex HullRaster vehicleVertex(uint vid [[vertex_id]], uint layer [[instance_id
         // Jet length lives above the fractional thermal data.
         float code=fract(m.shift.w);
         heat.y=step(.5f,code);
-        heat.x=saturate((code-.5f*heat.y)/.45f);
+        heat.x=32768.f*(code-.5f*heat.y);
     }
     float3x3 axes=float3x3(readAxis(s,59),readAxis(s,62),readAxis(s,65));
     float3 delta=deck ? readAxis(s,71)+p : readAxis(s,56)+axes*p;
@@ -282,6 +282,30 @@ inline float roverShadow(float3 r, float2 heading, float2 slope, uint mask) {
     return max(frame*.52f,max(tires*.76f,ao*.72f));
 }
 
+// Planck spectra integrated against the CIE 1931 2° observer at 1 nm
+// (doi:10.25039/CIE.DS.xvudnb9b), converted to linear sRGB, clipped
+// and peak-normalized. Sample every 200 K from 800 K, then every 1000 K
+// from 2600 K. Separate the hue from the display's limited dynamic range.
+constant float3 thermalRGB[20]={
+    float3(1,0,0), float3(1,.0086f,0), float3(1,.0575f,0), float3(1,.1078f,0),
+    float3(1,.1582f,0), float3(1,.2080f,0), float3(1,.2567f,.0081f),
+    float3(1,.3041f,.0282f), float3(1,.3499f,.0533f), float3(1,.3939f,.0828f),
+    float3(1,.5879f,.2822f), float3(1,.7406f,.5272f), float3(1,.8591f,.7784f),
+    float3(.9852f,.9370f,1), float3(.8140f,.8327f,1), float3(.7058f,.7620f,1),
+    float3(.6323f,.7114f,1), float3(.5796f,.6736f,1), float3(.5404f,.6445f,1),
+    float3(.5102f,.6214f,1)
+};
+inline float3 incandescentSurface(float3 paint,float above800,float emissivity){
+    float u=min(19.f,min(above800/200.f,9.f+(above800-1800.f)/1000.f));
+    uint i=min(18u,uint(u));
+    float3 spectrum=mix(thermalRGB[i],thermalRGB[i+1u],u-float(i));
+    // Approximate the display transfer with gamma 2. Add self-light
+    // independent of the sun and roll off reflections as exposure rises.
+    float stops=above800/480.f;
+    float light=1.f-exp2(-stops*stops);
+    return sqrt(paint*paint*(1.f-.73f*light)+spectrum*(light*emissivity));
+}
+
 inline float4 shadeHull(HullRaster in,constant float* s,bool course) {
     float3 n=normalize(in.normal),v=normalize(in.eye);
     float3 sun=readAxis(s,39);
@@ -341,12 +365,12 @@ inline float4 shadeHull(HullRaster in,constant float* s,bool course) {
         float ash=dot(c,float3(.21f,.72f,.07f));
         c=ash*float3(.25f,.20f,.16f)+.09f*edge;
     }
-    if(in.light.z>0.f) {
-        float t=in.light.z;
-        // Red first, then orange and pale yellow at the hottest end.
-        // Compress albedo gradually to preserve panel seams on bright metal.
-        float3 emission=float3(1.06f*t, .52f*t*t*t, .16f*pow(t,6.f));
-        c=c*(1.f-.66f*t)+emission*(.86f+.34f*edge);
+    if(in.light.z>0.f){
+        // Brighter paint reflects more light. Keep fittings and seams
+        // legible even on a sunless face, without shifting the spectrum.
+        float reflectance=dot(in.color.rgb,float3(.21f,.72f,.07f));
+        float emissivity=1.f-.26f*smoothstep(.3f,1.f,reflectance)+.12f*edge;
+        c=incandescentSurface(c,in.light.z,emissivity);
     }
     float3 tint=s[11]>=0.f ? float3(.44f,1.f,.66f) : float3(1.f,.66f,.13f);
     float highlightMask=in.light.x<-.5f ? .12f+1.8f*edge : 1.f+.95f*edge;

@@ -167,6 +167,59 @@ fn metallic(f: &Flight, e: &Event, part: Part, other: Option<Part>) -> bool {
     (850.0..1450.).contains(&surface.height) && surface.biome < 0.85
 }
 
+// One depth-tested halo per visible hot part. Use the same pose blocks
+// and camera-relative transforms as the hull, including detached pieces.
+fn draw_glow(out: &mut Vec<Effect>, model: &Model, scene: &crate::platform::Scene) {
+    let mut hull = |instances: &[Instance], flex: &[[f32; 8]], axes: &[f32]| {
+        if flex.is_empty() {
+            return;
+        }
+        let read = |i| vector([axes[i], axes[i + 1], axes[i + 2]]);
+        let [x, y, z] = [read(3), read(6), read(9)];
+        let turn = |p: Vec3| x * p.x + y * p.y + z * p.z;
+        for (part, &tag) in instances.iter().zip(&flex[1..]) {
+            if out.len() == MAX_EFFECTS {
+                break;
+            }
+            let heat = (tag[7] % 0.5) * 32768.;
+            if heat < 100. {
+                continue;
+            }
+            let mount = part.transform();
+            let center = vector(mount.center());
+            let axis = vector(mount.direction([0., 1., 0.]));
+            let p = posed_point(tag, center);
+            let half = (posed_point(tag, center + axis) - p) * (0.5 * f64::from(part.height()));
+            let pack = |v: Vec3| [v.x as f32, v.y as f32, v.z as f32];
+            out.push(Effect {
+                center: pack(read(0) + turn(p)),
+                direction: pack(turn(half)),
+                scale: (part.width() * 0.5).max(0.001),
+                kind: Effect::GLOW,
+                air: (heat / 11800.).min(1.),
+                normal: [0.; 3],
+                age: 0.,
+                seed: 0,
+            });
+        }
+    };
+    hull(
+        &model.instances,
+        &model.flex[..model.active_flex],
+        &scene[56..68],
+    );
+    for draw in model.draws.iter().filter(|d| d.flex_count > 0) {
+        if let Ok(i) = model.debris.binary_search_by_key(&draw.first, |d| d.first) {
+            let start = draw.flex_start as usize;
+            hull(
+                &model.debris[i].instances,
+                &model.flex[start..start + draw.flex_count as usize],
+                &draw.pose,
+            );
+        }
+    }
+}
+
 impl Effects {
     pub fn begin(&mut self, run: &Run, silent: bool, dt: f32) {
         if run.running() {
@@ -318,6 +371,7 @@ impl Effects {
         }
         // Draw the engine stream behind contact and heating observations.
         exhaust_fx::draw(output, cam, f, g.w, g.h);
+        draw_glow(output, &g.f.model, &g.f.scene);
         output.reverse();
         for beam in f
             .ships()

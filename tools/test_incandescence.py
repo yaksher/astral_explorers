@@ -1,0 +1,91 @@
+"""Check incandescent hull colors with a Metal or Vulkan frame replay."""
+import os
+from pathlib import Path
+import struct
+import subprocess
+import sys
+import tempfile
+import zlib
+
+
+SAMPLES = [(800, False), (1000, False), (1400, False), (1800, False),
+           (2600, False), (6400, False), (10000, False), (800, True), (1800, True)]
+WIDTH, HEIGHT = 16 * len(SAMPLES), 128
+
+
+def fixture():
+    # Downward view, with ten pixels per metre and the sun on the horizon.
+    axes = [1, 0, 0, 0, 1, 0, 0, 0, 1]
+    scene = [0.] * 92
+    scene[:7] = [WIDTH, HEIGHT, 1, 0, 0, WIDTH, HEIGHT]
+    scene[9:13] = [1737400, 1, 1, 10]
+    scene[20:35] = [0, 10, 0, 0, -1, 0, 1, 0, 0, 0, 0, -1, WIDTH / 2, HEIGHT / 2, 100]
+    scene[39:42] = [1, 0, 0]
+    scene[43:52] = scene[59:68] = axes
+    scene[53] = scene[55] = 1
+    scene[57] = scene[72] = -10
+
+    vertices, indices = [], []
+    poses = [struct.pack("<8f", *([0] * 7), len(SAMPLES))]
+    for slot, (kelvin, burned) in enumerate(SAMPLES):
+        x = (16 * slot + 8 - WIDTH / 2) / 10
+        first = len(vertices)
+        for dx, z in [(-.5, -.5), (.5, -.5), (.5, .5), (-.5, .5)]:
+            vertices.append(struct.pack("<6f4I", x + dx, 0, z, 0, 1, 0,
+                                        0x4c4c4cff, 0, 0, slot))
+        indices.extend(first + i for i in [0, 1, 2, 0, 2, 3])
+        heat = min(max(kelvin - 800, 0), 11800) / 32768 + .5 * burned
+        poses.append(struct.pack("<8f", 0, 0, 0, 1, 0, 0, 0, heat))
+
+    def batch(count, data=b""):
+        return struct.pack("<I", count) + data
+
+    header = b"KFR\x10" + struct.pack("<IIffQII92f", WIDTH, HEIGHT, WIDTH, HEIGHT,
+                                      1, len(indices), len(poses), *scene)
+    record = (header + batch(0) * 2 + batch(len(vertices), b"".join(vertices))
+              + batch(len(indices), struct.pack(f"<{len(indices)}I", *indices))
+              + batch(0) + batch(len(poses), b"".join(poses)) + batch(0) * 9)
+    return record + struct.pack("<I", zlib.crc32(record))
+
+
+def check(binary, directory):
+    path = directory / "incandescence.kfr"
+    path.write_bytes(fixture())
+    env = dict(os.environ, ASTRAL_EXPLORERS_FIRST_FRAME="bgra", ASTRAL_EXPLORERS_VERIFY_REPLAY="2")
+    raw = subprocess.check_output([binary, "--replay-frame", path, path.with_suffix(".png")], env=env)
+    if len(raw) != WIDTH * HEIGHT * 4:
+        raise AssertionError("missing BGRA readback")
+
+    pixels = []
+    for slot in range(len(SAMPLES)):
+        offset = 4 * ((HEIGHT // 2) * WIDTH + 16 * slot + 8)
+        b, g, r = raw[offset:offset + 3]
+        pixels.append((r, g, b))
+    cold, onset, orange, hot, yellow, white, blue, ash, hot_ash = pixels
+    checks = [
+        ("dim 800 K paint", 15 < min(cold) and max(cold) < 80),
+        ("dull red onset", cold[0] + 25 < onset[0] < 150 and onset[0] > max(onset[1:]) + 25),
+        ("orange at 1400 K", orange[0] > 190 and orange[0] > orange[1] + 50
+         and orange[1] > orange[2] + 30),
+        ("brighter orange at 1800 K", hot[0] >= orange[0] and hot[1] > orange[1] + 20
+         and hot[0] > hot[1] + 40 and hot[1] > hot[2] + 50),
+        ("yellower at 2600 K", yellow[0] > 230 and yellow[1] > hot[1] + 25
+         and yellow[1] > yellow[2] + 40),
+        ("near-white at 6400 K", min(white) > 220 and max(white) - min(white) < 25),
+        ("blue-white at 10000 K", min(blue) > 155 and blue[2] > max(blue[:2]) + 25),
+        ("scorch dims cold paint", 0 < sum(ash) < .4 * sum(cold)),
+        # The dim blue channel here is reflected paint and can still darken.
+        ("hot scorch retains red and green emission",
+         max(abs(a - b) for a, b in zip(hot[:2], hot_ash[:2])) < 12),
+    ]
+    readings = ", ".join(f"{kelvin} K{' scorched' if burned else ''} {rgb}"
+                         for (kelvin, burned), rgb in zip(SAMPLES, pixels))
+    failures = [label for label, passed in checks if not passed]
+    if failures:
+        raise AssertionError(f"{', '.join(failures)}\nRGB samples: {readings}")
+    print(f"Incandescence passed. RGB samples: {readings}")
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as temp:
+        check(Path(sys.argv[1]).resolve(), Path(temp))

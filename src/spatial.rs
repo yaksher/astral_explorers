@@ -195,13 +195,16 @@ impl PosedHull<'_> {
     }
 
     fn member_point(&self, slot: usize, p: Vec3) -> Vec3 {
-        let Some(&[x, y, z, w, dx, dy, dz, _]) = self.flex.get(1 + slot) else {
-            return p;
-        };
-        let u = vector([x, y, z]);
-        let offset = vector([dx, dy, dz]);
-        p + u.cross(u.cross(p) + p * f64::from(w)) * 2. + offset
+        self.flex
+            .get(1 + slot)
+            .map_or(p, |&pose| posed_point(pose, p))
     }
+}
+
+fn posed_point([x, y, z, w, dx, dy, dz, _]: [f32; 8], p: Vec3) -> Vec3 {
+    let u = vector([x, y, z]);
+    let offset = vector([dx, dy, dz]);
+    p + u.cross(u.cross(p) + p * f64::from(w)) * 2. + offset
 }
 
 /// A pose block starts with the shared leg stroke and member count.
@@ -223,7 +226,9 @@ fn append_poses(
     debug_assert!(poses.is_empty() || poses.len() == count);
     let encoded = |slot: usize| {
         let cell = read(slot).expect("visible member has no heat store");
-        let glow = ((cell.kelvin as f32 - 650.) / 1200.).clamp(0., 1.);
+        // Keep cold hulls pose-free. A binary scale leaves the scorch and
+        // motion flags independent even at the hottest displayed temperature.
+        let glow = (cell.kelvin as f32 - 800.).clamp(0., 11800.) / 32768.;
         let power = if shifted && instances[slot].part.gear() {
             1.
         } else {
@@ -232,7 +237,7 @@ fn append_poses(
                 1. + length
             })
         };
-        power + 0.45 * glow + if cell.damage >= 1. { 0.5 } else { 0. }
+        power + glow + if cell.damage >= 1. { 0.5 } else { 0. }
     };
     if poses.is_empty()
         && (0..count).all(|i| encoded(i) == 0. && !vehicle::has_rotor(&instances[i]))
@@ -2317,7 +2322,8 @@ mod tests {
         assert_eq!(model.flex[0][7], 1.);
         let code = model.flex[1][7];
         assert_eq!(code.floor(), 0.);
-        assert!((0.2..0.45).contains(&code.fract()));
+        assert!(code > 0.);
+        assert!((800. + 32768. * code - f.part_heat(0).unwrap().kelvin as f32).abs() < 0.01);
         assert_eq!(
             &model.flex[1][..7],
             &flight::PartPose::IDENTITY.packed()[..7]

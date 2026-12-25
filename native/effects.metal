@@ -7,8 +7,8 @@ struct Effect {
     packed_float3 direction; float air;
     uint kind, seed;
 };
-enum Burst { Explosion, Fragments, Sparks, Fire, Leak, HeatBeam, PlasmaSample, VaporBand, DustKick, HullStrike, Meteor, SurfaceBlast, RocketJet, GroundWash };
-enum Particle { Puff, Flash, Shard, Streak, Mist, Spray, Ribbon, Ionized, Condensed, PlasmaWake, Powder, Incandescent, IonTrail, Fireball, EjectaFan, JetCore, JetCell, WashCloud, BlastFront };
+enum Burst { Explosion, Fragments, Sparks, Fire, Leak, HeatBeam, PlasmaSample, VaporBand, DustKick, HullStrike, Meteor, SurfaceBlast, RocketJet, GroundWash, HotPart };
+enum Particle { Puff, Flash, Shard, Streak, Mist, Spray, Ribbon, Ionized, Condensed, PlasmaWake, Powder, Incandescent, IonTrail, Fireball, EjectaFan, JetCore, JetCell, WashCloud, BlastFront, Bloom };
 constant float2 burstCorners[6]={float2(-1,-1),float2(1,-1),float2(1,1),
                                  float2(-1,-1),float2(1,1),float2(-1,1)};
 struct EffectRaster {
@@ -43,6 +43,24 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
     // the unused quads before doing any particle or projection math.
     if((e.kind==Fire && i>=5) || (e.kind==Leak && i>=8) || (e.kind==DustKick && i>=13))
         return {float4(0,0,-1,1),float2(0),float4(0),float2(0),Puff};
+    if(e.kind==HotPart){
+        if(i>0u)return {float4(0,0,-1,1),float2(0),float4(0),float2(0),Puff};
+        float3 right=readAxis(s,26),up=readAxis(s,29),forward=readAxis(s,23);
+        float3 p=e.center;
+        float depth=dot(p,forward);
+        if(depth<.1f)return {float4(0,0,-1,1),float2(0),float4(0),float2(0),Puff};
+        float2 axis=effectMotion(e.direction,p,depth,right,up,forward);
+        float extent=length(axis);
+        float2 along=extent>.0001f?axis/extent:float2(1,0);
+        float2 corner=burstCorners[vid%6],size=float2(s[0],s[1]);
+        float2 xy=float2(dot(p,right),dot(p,up));
+        xy+=along*corner.x*(extent+2.1f*e.scale)+float2(-along.y,along.x)*corner.y*2.5f*e.scale;
+        float2 pivot=float2(s[32],s[33])/size*float2(2,-2)+float2(-1,1);
+        float4 clip=float4(pivot*depth+xy*(2.f*s[34])/size,.1f,depth);
+        float3 light=incandescentSurface(float3(0),e.air*11800.f,1.f);
+        float aspect=extent/e.scale;
+        return {clip,corner,float4(light,0),float2(aspect,0),Bloom};
+    }
     if(e.kind==RocketJet || e.kind==GroundWash){
         float2 screen=float2(s[0],s[1]);
         float2 pivot=float2(s[32],s[33])/screen*float2(2,-2)+float2(-1,1);
@@ -488,6 +506,12 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
 
 fragment float4 effectFragment(EffectRaster in [[stage_in]],texture3d<float> noise [[texture(2)]]){
     float2 p=in.uv;
+    if(in.shape==Bloom){
+        float x=in.variation.x;
+        float2 q=float2(max(0.f,abs(p.x)*(x+2.1f)-x),2.5f*p.y);
+        float halo=exp2(-1.36f*dot(q,q))*(1.f-smoothstep(.79f,1.f,abs(p.x)));
+        return in.tint*(.34f*halo);
+    }
     if(in.shape==JetCore){
         float t=p.x, power=in.tint.x, air=in.tint.y;
         uint family=uint(in.tint.z+.5f);
