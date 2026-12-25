@@ -239,7 +239,7 @@ struct Framing {
     range: f64,
 }
 impl Framing {
-    fn fit(size: StackSize, f: &Flight, tip: Vec3) -> Self {
+    fn fit(size: StackSize, f: &Flight, (tip, hull): (Vec3, Vec3)) -> Self {
         let right = f.right();
         let nose = f.direction();
         let offset = tip * -1.;
@@ -250,10 +250,12 @@ impl Framing {
         );
         let extent =
             (f64::from(size.axial) + from_tip.y).max(f64::from(size.overhang) - from_tip.y);
-        // Start at 30 metres unless the longer end of the ship needs more room.
+        // The stack misses wings, wide arrays, offset cargo and rover
+        // wheels. Keep the framing margin on the longest physical axis.
+        let reach = extent.max(hull.x).max(hull.y).max(hull.z);
         Self {
             from_tip,
-            range: (extent * 3.6).max(30.),
+            range: (reach * 3.6).max((reach * 4.6).clamp(1.5, 30.)),
         }
     }
     fn blend(self, to: Self, t: f64) -> Self {
@@ -467,7 +469,7 @@ impl FlightCamera {
         frame.orbit(self.orbit.yaw, self.orbit.elevation)
     }
 
-    fn framing(&mut self, f: &Flight, size: StackSize, tip: Vec3, dt: f64) -> Framing {
+    fn framing(&mut self, f: &Flight, size: StackSize, frame: (Vec3, Vec3), dt: f64) -> Framing {
         let dimensions = (size.axial, size.overhang);
         // Losing a wing or a side booster can move the mass center
         // without shortening the stack. Ignore fuel burn and seam damage
@@ -480,7 +482,7 @@ impl FlightCamera {
             self.separation = self.fit.map(|prev| (prev, 0.));
             self.size = dimensions;
         }
-        let mut fit = Framing::fit(size, f, tip);
+        let mut fit = Framing::fit(size, f, frame);
         if let Some((start, elapsed)) = self.separation {
             let t = elapsed / 0.78;
             self.separation = (t < 1.).then_some((start, elapsed + dt));
@@ -533,8 +535,9 @@ impl FlightCamera {
     }
 
     pub(super) fn view(&mut self, area: Rect, size: StackSize, f: &Flight, dt: f64) -> Camera {
-        let tip = f.model_tip_offset();
-        let fit = self.framing(f, size, tip, dt);
+        let frame = f.model_frame();
+        let tip = frame.0;
+        let fit = self.framing(f, size, frame, dt);
         let offset = fit.from_tip;
         let mut target = tip
             + f.right() * offset.x
@@ -1002,6 +1005,26 @@ mod tests {
     }
 
     #[test]
+    fn compact_probes_fill_the_view_and_wide_arrays_keep_their_tips() {
+        let mut camera = FlightCamera::default();
+        let c = Craft::decode(include_str!("../examples/survey-rover.craft")).unwrap();
+        let f = Flight::runway(&c).unwrap();
+        let view = camera.view(AREA, f.display_group().size, &f, 0.);
+        let span = f64::from(f.display_group().size.height()) * view.focal / camera.distance;
+        assert!(span > f64::from(AREA.h) * 0.15, "{span}");
+        assert_eq!(f.model_frame().0, f.model_tip_offset());
+        assert!((1.5..=2.5).contains(&camera.distance));
+        let c = Craft::decode("KSP7 0 ~02EEa 0,90,0,2,0,0,~026Ea").unwrap();
+        let f = park(&c);
+        let mut wide = FlightCamera::default();
+        let size = f.display_group().size;
+        wide.view(AREA, size, &f, 0.);
+        let reach = f.model_frame().1;
+        assert!(reach.x > 7.);
+        assert!(wide.distance >= 3.6 * reach.x);
+    }
+
+    #[test]
     fn burning_fuel_moves_the_pivot_without_changing_range() {
         let mut f = Flight::try_new(&Craft::default()).unwrap();
         f.launch();
@@ -1058,13 +1081,13 @@ mod tests {
         for _ in 0..8 {
             camera.view(AREA, next, &f, 0.1);
         }
-        let current = Framing::fit(next, &f, f.model_tip_offset());
+        let current = Framing::fit(next, &f, f.model_frame());
         assert_eq!(camera.fit.unwrap().from_tip, current.from_tip);
     }
 
     #[test]
     fn cut_preserves_tip_on_screen_then_pans_and_zooms_to_survivor() {
-        // A second core puts the lower stack beyond the minimum 30 m framing range.
+        // A second core makes the camera move markedly closer at separation.
         let craft = Craft::decode("KSP7 0 AaBaCaDaEaIaFaFaHa").unwrap();
         let mut f = park(&craft);
         let report = craft.check();
@@ -1082,7 +1105,7 @@ mod tests {
             assert!(previous - camera.distance < distance * 0.25);
             previous = camera.distance;
         }
-        let goal = Framing::fit(size(&f), &f, f.model_tip_offset());
+        let goal = Framing::fit(size(&f), &f, f.model_frame());
         assert!(camera.distance < distance);
         assert_eq!(camera.distance, goal.range);
         assert_eq!(camera.fit.unwrap().from_tip, goal.from_tip);

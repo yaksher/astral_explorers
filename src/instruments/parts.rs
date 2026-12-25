@@ -402,7 +402,9 @@ mod tests {
             let mut m = Mission::depart(&editor, departure, false).unwrap();
             m.run.sim.set_throttle(0.5);
             m.advance(1. / 60.);
-            m.camera.set_view("free", 3.).unwrap();
+            // The assembled pod now fills the default frame. Extreme zoom
+            // places the heat shield between the camera and the grid.
+            m.camera.set_view("free", 1.).unwrap();
             let click = inspect(&m, 1);
             let frame = render(&mut m, click);
             let rows = &m.hud.parts.windows.last().unwrap().data.rows;

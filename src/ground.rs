@@ -1086,6 +1086,24 @@ impl Flight {
         ))
     }
 
+    /// Return the world tip offset and the farthest hull face on each
+    /// vehicle axis from the mass center. The box includes radial hardware
+    /// and the gear sweep, with only one pass over the mass properties.
+    pub fn model_frame(&self) -> (Vec3, Vec3) {
+        let (hull, center) = self.geometry(self.airframe.properties(&self.stages));
+        let (d, half) = hull.enclosure(
+            rotation::Basis {
+                right: Vec3::X,
+                nose: Vec3::Y,
+            },
+            center,
+        );
+        (
+            self.attitude.basis.world(center * -1.),
+            half + Vec3::new(d.x.abs(), d.y.abs(), d.z.abs()),
+        )
+    }
+
     /// World displacement from the propagated mass center to the model origin.
     pub fn model_tip_offset(&self) -> Vec3 {
         let (_, center) = self.geometry(self.airframe.properties(&self.stages));
