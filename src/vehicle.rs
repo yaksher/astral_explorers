@@ -9,6 +9,9 @@ pub(crate) use assembly_mesh::AssemblyCache;
 #[path = "imported_mesh.rs"]
 mod imported;
 pub(crate) use imported::{render_thumbnail, render_visual_thumbnail, visual_mesh};
+#[path = "propeller_mesh.rs"]
+mod propeller;
+pub(crate) use propeller::has_rotor;
 #[path = "rock_mesh.rs"]
 mod rock_mesh;
 #[path = "rover_mesh.rs"]
@@ -33,7 +36,7 @@ const HULL: u32 = 0xebece6ff;
 const STRUT: u32 = 1 << 22;
 const SOLE: u32 = 1 << 23;
 const ENGINE_FIN: u32 = 1 << 27;
-// Bits 0..20 select a secondary pose for the bell and its exhaust.
+// Bits 0..20 select a secondary pose for a rotor or a bell and its exhaust.
 pub const GIMBAL: u32 = 1 << 21;
 pub const MOVING_FITTINGS: u32 = STRUT | ENGINE_FIN | GIMBAL;
 const PANEL: u32 = 0xcbd1d2ff;
@@ -2551,6 +2554,10 @@ fn generate(
     // Symmetry copies share a pick ID, but damage follows the physical slot.
     debug_assert!(folds.is_empty() || folds.len() == instances.len());
     debug_assert!(damage.is_empty() || damage.len() == instances.len());
+    // Secondary poses follow all the physical slots. Reserve space for
+    // rotors even when every steering bell is at its neutral position.
+    let bells_start = instances.len() + instances.iter().filter(|v| has_rotor(v)).count();
+    let mut rotor = instances.len();
     for (slot, instance) in instances.iter().enumerate() {
         let wear = damage.get(slot).copied().unwrap_or(0);
         let destroyed = wear == 100;
@@ -2560,7 +2567,7 @@ fn generate(
         let live = plume || !damage.is_empty();
         let bell = if primary && instance.part.spec().gimbal_degrees > 0. && !instance.floating {
             if live {
-                out.bell_tag(slot, *instance, fold, instances.len())
+                out.bell_tag(slot, *instance, fold, bells_start)
             } else {
                 // The builder keeps the fitting neutral and excludes it
                 // from strut placement, even in a cached span.
@@ -2658,6 +2665,19 @@ fn generate(
                     rim,
                     plume,
                 );
+            }
+            Profile::Engine { .. } if spec.shaft_power_kw() > 0. && instance.exposed => {
+                if plume {
+                    continue;
+                }
+                let tag = if has_rotor(instance) {
+                    let pose = if live { rotor } else { slot };
+                    rotor += 1;
+                    GIMBAL | pose as u32
+                } else {
+                    0
+                };
+                b.turboprop(0.5 * spec.propeller_diameter_m() as f32, tag);
             }
             Profile::Engine { .. } if spec.airbreathing && instance.exposed => {
                 if plume {

@@ -6,7 +6,7 @@ use crate::{
     vehicle::{self, Brace, Mesh, Plume, Vertex},
 };
 use astral_explorers::{
-    craft::{Craft, Group, Instance, Profile, Report, StackSize},
+    craft::{Craft, Group, Instance, Profile, Report, Spec, StackSize},
     flight::{self, Body, Debris, Flight, Gear, PartCrush, Status, Vec3},
 };
 use std::f32::consts::TAU;
@@ -47,7 +47,7 @@ struct DebrisMesh {
 impl DebrisMesh {
     fn plumes(d: &Debris) -> impl Iterator<Item = Plume> + '_ {
         d.instances().iter().enumerate().map(|(slot, v)| {
-            let power = if v.firing && d.engine_output(slot) > 0. {
+            let power = if v.firing && !vehicle::has_rotor(v) && d.engine_output(slot) > 0. {
                 (d.engine_output(slot) / d.engine_rating(slot).thrust) as f32
             } else {
                 0.
@@ -142,6 +142,7 @@ fn append_poses(
     gear: Gear,
     read: impl Fn(usize) -> Option<flight::PartHeat>,
     jet: impl Fn(usize) -> Option<f32>,
+    shaft: impl Fn(usize) -> Option<f64>,
 ) -> (u32, u32) {
     let first = buffer.len();
     let count = instances.len();
@@ -160,11 +161,12 @@ fn append_poses(
         };
         power + 0.45 * glow + if cell.damage >= 1. { 0.5 } else { 0. }
     };
-    if poses.is_empty() && (0..count).all(|i| encoded(i) == 0.) {
+    if poses.is_empty()
+        && (0..count).all(|i| encoded(i) == 0. && !vehicle::has_rotor(&instances[i]))
+    {
         return (first as u32, 0);
     }
     let mut header = [0.; 8];
-    header[7] = count as f32;
     if shifted {
         use flight::gear::{FOLDED_DEPTH, FOLDED_RADIUS};
         let leg = gear.pose();
@@ -181,6 +183,29 @@ fn append_poses(
         floats[7] = encoded(i);
         floats
     }));
+    // Rotors precede steering bells in each hull's independent pose
+    // block. Inherit heat even when a blade is displaced by frame flex.
+    for (i, v) in instances
+        .iter()
+        .enumerate()
+        .filter(|(_, v)| vehicle::has_rotor(v))
+    {
+        let mount = poses.get(i).copied().unwrap_or(flight::PartPose::IDENTITY);
+        let t = v.transform();
+        let vector = |[x, y, z]: [f32; 3]| Vec3::new(x.into(), y.into(), z.into());
+        let pivot = vector(t.point([0., -Spec::PROP_DEPTH, 0.]));
+        let axis = vector(t.direction([0., 1., 0.])).normalized();
+        let mut pose = mount
+            .rotated_about(
+                mount.point(pivot),
+                mount.direction(axis),
+                shaft(i).unwrap_or(0.),
+            )
+            .packed();
+        pose[7] = buffer[first + 1 + i][7];
+        buffer.push(pose);
+    }
+    buffer[first][7] = (buffer.len() - first - 1) as f32;
     (first as u32, (buffer.len() - first) as u32)
 }
 
@@ -488,6 +513,10 @@ impl Model {
         let count = if f.status != Status::Pad {
             outputs.resize(instances.len(), Plume::default());
             for (slot, plume) in outputs.iter_mut().enumerate() {
+                if vehicle::has_rotor(&instances[slot]) {
+                    firing |= f.engine_output(slot) > 0.;
+                    continue;
+                }
                 if stage.reaction_motor(slot) || instances[slot].part.spec().ion_kw > 0. {
                     plume.power = 1.;
                     firing |= f.engine_output(slot) > 0.;
@@ -560,6 +589,7 @@ impl Model {
                         }
                     })
             },
+            |i| f.propeller_angle(i),
         );
         self.active_flex = count as usize;
         self.deflect(poses, f.control_surfaces());
@@ -671,6 +701,7 @@ impl Model {
                 d.gear(),
                 |i| d.part_heat(i),
                 |_| None,
+                |i| d.propeller_angle(i),
             );
             self.draws.push(DebrisDraw {
                 first: cached.first,
@@ -1201,6 +1232,7 @@ pub fn bay_gear(
         instances,
         gear,
         |_| Some(flight::PartHeat::default()),
+        |_| None,
         |_| None,
     );
     model.active_flex = count as usize;
@@ -2356,6 +2388,134 @@ mod tests {
     }
 
     #[test]
+    fn turboprop_blades_replay_the_governor_pose_without_a_jet_flame_or_remesh() {
+        use astral_explorers::{
+            pilot::Command,
+            recording::{Recording, Session, Start},
+        };
+        let c=Craft::decode("KSP15 0 ~025Da~02D1a[1.9:1.9:5:F]~02FEa 1,180,-180,1,0,0,~02D8a 1,160,120,m2,0,0,~02D8a;1,-1,0,0,0,0,0,0,false,false,8,100,100,0,M,100").unwrap();
+        let mut session = Session::recorded(c, Start::Runway).unwrap();
+        session.command(Command::Throttle(0.5));
+        let mut model = Model::default();
+        let view = |model: &mut Model, f: &Flight| {
+            model.flight(&f.display_group().instances, false, f);
+            let tag = vehicle::GIMBAL | model.instances.len() as u32;
+            let v = model
+                .mesh
+                .vertices
+                .iter()
+                .find(|v| v.part == tag && v.pos[0].hypot(v.pos[2]) > 1.29)
+                .unwrap();
+            assert_eq!((v.slot, v.logical), (2, 2));
+            assert!(model.plume.vertices.is_empty());
+            let mount = f
+                .part_poses()
+                .get(2)
+                .copied()
+                .unwrap_or(flight::PartPose::IDENTITY);
+            let angle = f.propeller_angle(2).unwrap();
+            let raw = Vec3::new(v.pos[0].into(), v.pos[1].into(), v.pos[2].into());
+            let (s, c) = angle.sin_cos();
+            let target = mount.point(Vec3::new(
+                c * raw.x + s * raw.z,
+                raw.y,
+                c * raw.z - s * raw.x,
+            ));
+            let here = model.vertex_point(v, raw);
+            assert!((target - here).len() < 2e-6);
+            let fixed = model
+                .mesh
+                .vertices
+                .iter()
+                .find(|v| v.slot == 2 && v.part == 0)
+                .unwrap();
+            assert!((model.vertex_point(fixed, raw) - mount.point(raw)).len() < 2e-6);
+            here
+        };
+        session.tick();
+        let start = view(&mut model, &session.run().sim);
+        let revision = model.revision;
+        for _ in 0..80 {
+            session.tick();
+        }
+        let running = view(&mut model, &session.run().sim);
+        assert!((start - running).len() > 0.1);
+        session.command(Command::Throttle(0.));
+        for _ in 0..8 {
+            session.tick();
+        }
+        let coasting = view(&mut model, &session.run().sim);
+        assert!((running - coasting).len() > 0.1);
+        assert_eq!(revision, model.revision);
+        session.command(Command::Suspend(true));
+        let replay = Recording::decode(&session.recording().unwrap().encode().unwrap())
+            .unwrap()
+            .resume()
+            .unwrap();
+        assert_eq!(view(&mut Model::default(), &replay.run().sim), coasting);
+    }
+
+    #[test]
+    fn turboprop_pose_slots_precede_bells_and_are_local_to_each_hull() {
+        let base = Craft::default().check().instances()[0];
+        let parts =
+            [Part::CaravanTurboprop, Part::Main, Part::CaravanTurboprop].map(|part| Instance {
+                part,
+                exposed: true,
+                ..base
+            });
+        let mut model = Model::default();
+        model.update(
+            &parts,
+            [],
+            Configuration::default(),
+            (&[0; 3], &[]),
+            &[],
+            [],
+        );
+        let mounts = [flight::PartPose::IDENTITY; 3];
+        let append = |buffer: &mut Vec<_>| {
+            append_poses(
+                buffer,
+                &mounts,
+                &parts,
+                Gear::Missing,
+                |_| Some(flight::PartHeat::default()),
+                |_| None,
+                |i| Some(0.2 + i as f64),
+            )
+        };
+        assert_eq!(append(&mut model.flex), (0, 6));
+        assert_eq!(model.flex[0][7], 5.);
+        assert_ne!(model.flex[4], model.flex[5]);
+        model.active_flex = 6;
+        model.vector_nozzles(&mounts, &[(1, Vec3::Y)]);
+        let count = model.active_flex;
+        assert_eq!(count, 6 + model.mesh.gimbals.len());
+        let check = |vs: &[Vertex], slot: u32, pose: u32| {
+            assert!(
+                vs.iter()
+                    .any(|v| v.slot == slot && v.part == vehicle::GIMBAL | pose)
+            );
+        };
+        check(&model.mesh.vertices, 0, 3);
+        check(&model.mesh.vertices, 2, 4);
+        check(&model.mesh.vertices, 1, 5);
+        let start = model.mesh.vertices.len();
+        vehicle::append_debris(&mut model.mesh, &parts, &[0; 3], &[], &[], &[]);
+        let detached = &model.mesh.vertices[start..];
+        check(detached, 0, 3);
+        check(detached, 2, 4);
+        assert!(
+            !detached
+                .iter()
+                .any(|v| v.slot == 1 && v.part & vehicle::GIMBAL != 0)
+        );
+        assert_eq!(append(&mut model.flex), (count as u32, 6));
+        assert_eq!(&model.flex[1..6], &model.flex[count + 1..]);
+    }
+
+    #[test]
     fn atlas_bells_and_plumes_follow_the_firing_axis_without_remeshing() {
         let mut f = Flight::try_new(&Craft::default()).unwrap();
         f.orbit_test();
@@ -2466,6 +2626,7 @@ mod tests {
             Gear::Missing,
             |_| Some(flight::PartHeat::default()),
             |i| (i == 257).then_some(1.),
+            |_| None,
         );
         model.active_flex = count as usize;
         assert_eq!(model.flex[0][7], 258.);
