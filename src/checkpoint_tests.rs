@@ -365,3 +365,99 @@ fn t09_checkpoint_publication_across_staging_threshold() {
         assert_eq!(store.restore(CUT + 1, |b| Ok(b.len())).unwrap(), (2, CUT));
     });
 }
+
+#[test]
+fn t09_incompatible_or_unreadable_slots_never_validate_or_replace_bytes() {
+    use super::{CheckpointStore, TAG, checksum};
+    use std::io::{self, Read};
+
+    const LIMIT: usize = 32;
+    for bad_slot in [0u64, 1] {
+        // Check both slot orders: a good generation discovered earlier in
+        // the scan must not hide a later incompatible or unreadable slot.
+        for defect in ["tag", "zero", "parity", "directory"] {
+            in_directory(&format!("slot-integrity-{bad_slot}-{defect}"), |dir| {
+                let mut store = CheckpointStore::open(dir).unwrap();
+                assert_eq!(store.publish(LIMIT, b"first", |_| Ok(())).unwrap(), 1);
+                assert_eq!(store.publish(LIMIT, b"second", |_| Ok(())).unwrap(), 2);
+                let broken = store.slot(bad_slot);
+                let other = store.slot(1 - bad_slot);
+                let original = fs::read(&broken).unwrap();
+                let sibling = fs::read(&other).unwrap();
+                let pending = dir.join("pending.kms");
+                fs::write(&pending, b"previous pending bytes").unwrap();
+
+                let mut malformed = Vec::new();
+                let expected_kind = if defect == "directory" {
+                    // Directories at a file path give a portable read/open
+                    // error without depending on UID or permission bits.
+                    fs::remove_file(&broken).unwrap();
+                    fs::create_dir(&broken).unwrap();
+                    fs::write(broken.join("sentinel"), b"keep me").unwrap();
+                    fs::File::open(&broken)
+                        .and_then(|mut file| file.read_to_end(&mut Vec::new()))
+                        .unwrap_err()
+                        .kind()
+                } else {
+                    malformed.extend_from_slice(if defect == "tag" { b"BAD!" } else { TAG });
+                    let generation = match defect {
+                        "zero" => 0,
+                        "parity" => 2 + (1 - bad_slot),
+                        _ => 2 + bad_slot,
+                    };
+                    malformed.extend_from_slice(&generation.to_le_bytes());
+                    malformed.extend_from_slice(b"checksum-valid alternative");
+                    malformed.extend_from_slice(&checksum(&malformed).to_le_bytes());
+                    fs::write(&broken, &malformed).unwrap();
+                    io::ErrorKind::InvalidData
+                };
+                assert_eq!(
+                    store
+                        .restore::<()>(LIMIT, |_| panic!("must not decode"))
+                        .unwrap_err()
+                        .kind(),
+                    expected_kind,
+                    "slot {bad_slot}, defect {defect}"
+                );
+                assert_eq!(
+                    store
+                        .publish(LIMIT, b"candidate", |_| panic!("must not validate"))
+                        .unwrap_err()
+                        .kind(),
+                    expected_kind,
+                    "slot {bad_slot}, defect {defect}"
+                );
+                assert_eq!(fs::read(&other).unwrap(), sibling);
+                assert_eq!(fs::read(&pending).unwrap(), b"previous pending bytes");
+                if defect == "directory" {
+                    assert_eq!(fs::read(broken.join("sentinel")).unwrap(), b"keep me");
+                    fs::remove_dir_all(&broken).unwrap();
+                } else {
+                    assert_eq!(fs::read(&broken).unwrap(), malformed);
+                }
+                // Restore the exact file and show the same lock holder
+                // can recover normally, validating prior then candidate.
+                fs::write(&broken, original).unwrap();
+                assert_eq!(
+                    store.restore(LIMIT, |b| Ok(b.to_vec())).unwrap(),
+                    (2, b"second".to_vec())
+                );
+                let mut calls = Vec::new();
+                assert_eq!(
+                    store
+                        .publish(LIMIT, b"third", |b| {
+                            calls.push(b.to_vec());
+                            Ok(())
+                        })
+                        .unwrap(),
+                    3
+                );
+                assert_eq!(calls, [b"second".to_vec(), b"third".to_vec()]);
+                assert_eq!(
+                    store.restore(LIMIT, |b| Ok(b.to_vec())).unwrap(),
+                    (3, b"third".to_vec())
+                );
+            });
+        }
+    }
+}
