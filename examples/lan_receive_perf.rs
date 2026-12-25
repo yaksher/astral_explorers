@@ -7,7 +7,10 @@ use astral_explorers::{
     flight::Site,
     pilot::multiplayer::lan::{Guest, Host, Ticket},
 };
-use std::{io, time::Instant};
+use std::{
+    io,
+    time::{Duration, Instant},
+};
 fn stats(mut elapsed: Vec<u64>) -> (u64, u64) {
     elapsed.sort_unstable();
     (
@@ -24,6 +27,7 @@ fn run(n: usize) -> io::Result<()> {
     let now = Instant::now();
     let mut host_times = Vec::new();
     let mut guest_times = Vec::new();
+    let mut retries = 0;
     for i in 0..1200 {
         let t = thread_clock::thread_ns();
         host.poll(now)?;
@@ -32,15 +36,34 @@ fn run(n: usize) -> io::Result<()> {
         for guest in &mut guests {
             guest.poll(now)?;
         }
-        let g = thread_clock::thread_ns() - t;
-        if i >= 200 {
-            host_times.push(h);
-            guest_times.push(g);
+        let mut g = thread_clock::thread_ns() - t;
+        // Nonblocking TCP setup may take several rounds. Once warm, keep
+        // the host fixed until all guests have verified this exact tick.
+        if i < 200 {
+            continue;
         }
-        for guest in &guests {
-            let (s, _) = guest.current().expect("verified guest");
-            assert_eq!(s.tick(), host.session().tick());
+        let tick = host.session().tick();
+        for guest in &mut guests {
+            let started = Instant::now();
+            while guest.current().is_none_or(|(s, _)| s.tick() != tick) {
+                if started.elapsed() >= Duration::from_secs(5) {
+                    return Err(io::Error::new(
+                        io::ErrorKind::TimedOut,
+                        format!("guest did not verify host tick {tick}"),
+                    ));
+                }
+                std::thread::yield_now();
+                let t = thread_clock::thread_ns();
+                guest.poll(now)?;
+                g += thread_clock::thread_ns() - t;
+                retries += 1;
+            }
         }
+        host_times.push(h);
+        guest_times.push(g);
+    }
+    if retries > 0 {
+        eprintln!("guests={n}, additional polls in measured rounds={retries}");
     }
     let h = stats(host_times);
     let g = stats(guest_times);
