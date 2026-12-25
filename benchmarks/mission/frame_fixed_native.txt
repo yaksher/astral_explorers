@@ -1,0 +1,24 @@
+93c162538cb6e678e4df967e8b74e405cd0814975637b62b9cca9fe6e3c99225  /tmp/astral-frame-fixed-probe10/native/stock-before.png
+93c162538cb6e678e4df967e8b74e405cd0814975637b62b9cca9fe6e3c99225  /tmp/astral-frame-fixed-probe10/native/stock-after.png
+e65553691dc1d6d9036f89dcfc3468b14e46d981f678428d36bfd233ed2f2425  /tmp/astral-frame-fixed-probe10/native/parcel-before.png
+e65553691dc1d6d9036f89dcfc3468b14e46d981f678428d36bfd233ed2f2425  /tmp/astral-frame-fixed-probe10/native/parcel-after.png
+6f16d6eec99f3359872298ed01636eaebab10b7f68dbbf7e69f3a1be4b4166c1  /tmp/astral-frame-fixed-probe10/native/lod4-base-flight-before.png
+6f16d6eec99f3359872298ed01636eaebab10b7f68dbbf7e69f3a1be4b4166c1  /tmp/astral-frame-fixed-probe10/native/lod4-base-flight-after.png
+632c67bb4227147303d5f324b61a0d3efd8564c5d9850d1c4a6ddff85c6481a7  /tmp/astral-frame-fixed-probe10/native/ae-editor4-baseline-struts-before.png
+632c67bb4227147303d5f324b61a0d3efd8564c5d9850d1c4a6ddff85c6481a7  /tmp/astral-frame-fixed-probe10/native/ae-editor4-baseline-struts-after.png
+version: Could not read frame (unknown frame version)
+Error: "Frame replay failed"
+header-nan: Could not read frame (non-finite frame header)
+Error: "Frame replay failed"
+count-overflow: Could not read frame (truncated frame batch)
+Error: "Frame replay failed"
+shape-nan: Could not read frame (non-finite shapes)
+Error: "Frame replay failed"
+short-count: Could not read frame (missing frame batch)
+Error: "Frame replay failed"
+short-payload: Could not read frame (truncated frame batch)
+Error: "Frame replay failed"
+trailing: Could not read frame (trailing frame data)
+Error: "Frame replay failed"
+wrong-crc: Could not read frame (frame checksum mismatch)
+Error: "Frame replay failed"

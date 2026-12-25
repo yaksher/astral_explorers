@@ -317,3 +317,39 @@ fn t08_static_pixel_byte_batches_are_exact_and_bounded() {
         "truncated frame batch"
     );
 }
+
+#[test]
+fn fixed_record_batches_match_scalar_reads_and_leave_the_next_batch() {
+    fn exact<T: Field>() {
+        for count in [0, 1, 2, 7, 31, 128] {
+            // Arbitrary bits include signed zero and non-finite float
+            // payloads. Both paths decode bits before frame validation.
+            let bytes: Vec<_> = (0..count * size_of::<T>() + 13)
+                .map(|i| (i.wrapping_mul(103) ^ (i >> 2) ^ 151) as u8)
+                .collect();
+            let mut src = &bytes[..];
+            let mut old = &bytes[..];
+            let mut result = Vec::with_capacity(count);
+            let mut scalar = Vec::new();
+            T::read_batch(&mut src, &mut result, count);
+            for _ in 0..count {
+                T::read(&mut old).write(&mut scalar);
+            }
+            let mut actual = Vec::new();
+            for v in result {
+                v.write(&mut actual);
+            }
+            assert_eq!(actual, scalar);
+            assert_eq!(actual, bytes[..count * size_of::<T>()]);
+            assert_eq!(src, old);
+            assert_eq!(src, &bytes[count * size_of::<T>()..]);
+        }
+    }
+    exact::<Shape>();
+    exact::<Glyph>();
+    exact::<HullVertex>();
+    exact::<GroundVertex>();
+    exact::<Tree>();
+    exact::<Thumbnail>();
+    exact::<Draw>();
+}
