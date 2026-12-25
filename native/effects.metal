@@ -8,7 +8,7 @@ struct Effect {
     uint kind, seed;
 };
 enum Burst { Explosion, Fragments, Sparks, Fire, Leak, HeatBeam, PlasmaSample, VaporBand, DustKick, HullStrike, Meteor, SurfaceBlast, RocketJet, GroundWash, HotPart };
-enum Particle { Puff, Flash, Shard, Streak, Mist, Spray, Ribbon, Ionized, Condensed, PlasmaWake, Powder, Incandescent, IonTrail, Fireball, EjectaFan, WashCloud, BlastFront, Bloom, Exhaust };
+enum Particle { Puff, Flash, Shard, Streak, Mist, Spray, Ribbon, Ionized, Condensed, PlasmaWake, Powder, Incandescent, IonTrail, Fireball, EjectaFan, WashCloud, BlastFront, Bloom, Refract, Exhaust };
 constant float2 burstCorners[6]={float2(-1,-1),float2(1,-1),float2(1,1),
                                  float2(-1,-1),float2(1,1),float2(-1,1)};
 struct EffectRaster {
@@ -17,7 +17,7 @@ struct EffectRaster {
     float4 tint;
     float2 variation [[flat]];
     uint shape [[flat]];
-    float4 eye [[flat]]; // camera in nozzle coordinates, free plume length
+    float4 eye [[flat]]; // camera in nozzle coordinates, free length or normalized focal length
 };
 
 // Three stable variates per quad, independent of the order of the bursts.
@@ -52,18 +52,21 @@ inline EffectRaster exhaustVertex(Effect e,uint face,float2 corner,constant floa
     uint family=e.seed&15u;
     // Put the outer envelope behind the flame. Keep separate integration
     // domains so a wide vacuum fan cannot undersample the narrow core.
-    bool shock=face<6u;
+    bool refract=face>=32u;
+    if(refract)face-=32u;
+    bool shock=!refract && face<6u;
     if(face>=12u || len<.0001f || (shock && (family==DryJet || family==Xenon)))
         return {float4(0,0,-1,1),float2(0),float4(0),float2(0),Puff,float4(0)};
     face%=6u;
     float3 axis=delta/len;
+    if(refract)len*=family==DryJet?2.35f:1.32f;
     float3 side=normalize(cross(axis,abs(axis.z)<.95f?float3(0,0,1):float3(1,0,0)));
     float3 other=cross(axis,side);
     float3 eye=-float3(dot(start,axis),dot(start,side),dot(start,other))/e.scale;
     // Stop at the local surface without compressing the mixing profile
     // into the small clearance between a bell and the launch deck.
     float span=(e.normal.y>0.f?min(len,e.normal.y):len)/e.scale;
-    float slope=exhaustSlope(family,e.air,shock);
+    float slope=refract?.145f:exhaustSlope(family,e.air,shock);
     float eyeWidth=2.5f+slope*eye.x;
     float signFace=(face&1u)==0u?-1.f:1.f;
     bool inside=eye.x>=0.f && eye.x<=span && max(abs(eye.y),abs(eye.z))<=eyeWidth;
@@ -84,7 +87,7 @@ inline EffectRaster exhaustVertex(Effect e,uint face,float2 corner,constant floa
     float4 clip=float4(pivot*depth+xy*(2.f*s[34])/screen,.1f,depth);
     float power=e.normal.x;
     return {clip,p.xy,float4(p.z,span,power,e.air),float2(e.age,particleRandom(e.seed,0u).x),
-            Exhaust+family+(shock?16u:0u),float4(eye,len/e.scale)};
+            refract?Refract:Exhaust+family+(shock?16u:0u),float4(eye,refract?s[34]/s[0]:len/e.scale)};
 }
 
 vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
@@ -92,6 +95,9 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
                                   constant float *s [[buffer(2)]]){
     Effect e=bursts[id];
     uint i=vid/6;
+    // Six extra faces per ordinary record in the distortion-only draw.
+    if(i>=32u && (e.kind!=RocketJet || e.air<=.28f || (e.seed&15u)==Xenon))
+        return {float4(0,0,-1,1),float2(0),float4(0),float2(0),Puff,float4(0)};
     // Several consecutive packets form a continuous leak or flame. Cull
     // the unused quads before doing any particle or projection math.
     if((e.kind==Fire && i>=5) || (e.kind==Leak && i>=8) || (e.kind==DustKick && i>=13))
@@ -538,6 +544,37 @@ inline float exhaustExit(float3 p,float3 d,float span,float slope){
     return max(0.f,t);
 }
 
+// Sample the moving mixing layer at the ray's closest approach to the
+// jet. In nearly axial views, weight the middle of the visible chord.
+constexpr sampler refractionSampler(coord::normalized,address::clamp_to_edge,filter::linear);
+inline float4 refracted(EffectRaster in,texture3d<float> noise,texture2d<float> background){
+    float3 p=float3(in.uv,in.tint.x),eye=in.eye.xyz;
+    float3 d=normalize(p-eye);
+    float span=in.tint.y,slope=.145f;
+    if(eye.x>=0.f && eye.x<=span && max(abs(eye.y),abs(eye.z))<=2.5f+slope*eye.x)p=eye;
+    float chord=exhaustExit(p,d,span,slope);
+    float crossRay=dot(d.yz,d.yz);
+    float u=clamp(-dot(p.yz,d.yz)/max(.0001f,crossRay),0.f,chord);
+    float3 q=p+d*mix(.5f*chord,u,smoothstep(.002f,.065f,crossRay));
+    float x=max(q.x,0.f),r=length(q.yz)/(1.5f+.094f*x);
+    float layer=smoothstep(0.f,1.9f,x)*(1.f-smoothstep(.41f,1.f,x/span));
+    layer*=smoothstep(.28f,.92f,in.tint.w)*in.tint.z*(1.f-smoothstep(.35f,1.48f,r));
+    if(layer<=.001f)return float4(0);
+    // Two scales of eddies advect downstream with the simulation clock.
+    // Displacements shrink with projected nozzle size and are bounded
+    // even when the viewer is inside the jet.
+    float age=in.variation.x;
+    float3 uv=float3(q.yz*.145f,x*.071f)+float3(.125f*age,in.variation.y,-.875f*age);
+    float2 roll=noise.sample(cloudSampler,uv,level(0.f)).rg-.5f;
+    float3 eddy=uv*3.f+float3(.16f*roll,.5f*age);
+    float2 fine=noise.sample(cloudSampler,eddy,level(0.f)).rg-.5f;
+    float2 size=float2(background.get_width(),background.get_height());
+    float radius=size.x*in.eye.w/max(1.f,length(q-eye));
+    float2 offset=min(10.f,radius*.78f)*(.94f*roll+.56f*fine);
+    float3 warped=background.sample(refractionSampler,(in.clip.xy+offset)/size,level(0.f)).rgb;
+    return float4(warped,1.f)*layer;
+}
+
 inline float4 exhaustLight(EffectRaster in,texture3d<float> noise){
     bool outer=in.shape>=Exhaust+16u;
     uint family=(in.shape-Exhaust)&15u;
@@ -667,7 +704,9 @@ inline float4 exhaustLight(EffectRaster in,texture3d<float> noise){
     return float4(1.f-exp2(-radiance*power*1.42f),alpha);
 }
 
-fragment float4 effectFragment(EffectRaster in [[stage_in]],texture3d<float> noise [[texture(2)]]){
+fragment float4 effectFragment(EffectRaster in [[stage_in]],texture3d<float> noise [[texture(2)]],
+                               texture2d<float> background [[texture(7)]]){
+    if(in.shape==Refract)return refracted(in,noise,background);
     float2 p=in.uv;
     if(in.shape==Bloom){
         float x=in.variation.x;

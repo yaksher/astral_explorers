@@ -213,6 +213,7 @@ impl Game {
         self.graphics = c.f.graphics;
         if c.f.scene[2] == 1. {
             c.f.scene[68] = f32::from(self.graphics.lighting);
+            c.f.scene[83] = f32::from(self.graphics.distortion);
         }
         if self.ui_scale != c.ui_scale {
             self.ui_scale = c.ui_scale;

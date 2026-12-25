@@ -473,9 +473,11 @@ The camera follows the center of mass and eases toward the remaining vehicle aft
 
 ## Read the instruments
 
-Open the flight menu with **Esc** and choose **Graphics** for clouds, terrain, exhaust and heat lighting, UI scale and frame statistics. **Flight** returns to mission actions. Press **Esc** to close either tab.
+Open the flight menu with **Esc** and choose **Graphics** for clouds, terrain, exhaust and heat lighting, heat distortion, UI scale and frame statistics. **Flight** returns to mission actions. Press **Esc** to close either tab.
 
 **Exhaust & heat lighting** lets flames and incandescent parts light the hull, pad and nearby ground. It defaults to on. Set `ASTRAL_EXPLORERS_LOCAL_LIGHTS=off` to start with it disabled, including for captures.
+
+**Heat distortion** bends the background around hot exhaust in air. It defaults to on and needs an extra scene-color texture and a second render pass when active. At high resolution or on bandwidth-limited GPUs, try switching this off first. Use `ASTRAL_EXPLORERS_HEAT_DISTORTION=off` to disable it at startup.
 
 **Terrain** sets the angular size at which terrain features gain detail. Smaller angles show finer detail farther away. Select 1.2°, 0.8°, **0.5°** (default) or 0.35°. Flight, map and test track use the same setting. For startup or captures use `ASTRAL_EXPLORERS_TERRAIN=0.35 cargo run --release`. Cloud quality is independent.
 

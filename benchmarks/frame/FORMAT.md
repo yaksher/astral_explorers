@@ -186,10 +186,13 @@ Each plasma center sits just upstream of the first visible surface along
 a ray through the [posed hull](../../src/entry_fx.rs). Scale gives the
 grid spacing in metres. The low and high 16 bits of the seed give column
 and row. Direction is the downstream wake displacement in metres at an
-edge and zero on the interior. Empty rays carry no sample. Ordinary
-effects, exhaust and wash use up to 32 quads each in the first draw.
-A second draw expands each plasma sample to a light spot and an optional
-wake strip. Both draws test against the scene depth and never write it.
+edge and zero on the interior. Empty rays carry no sample.
+
+When distortion is active, an initial draw projects the hot jets over a
+snapshot of the opaque world with six faces per jet, starting at vertex 192.
+Ordinary effects, exhaust and wash then use up to 32 quads each.
+A final draw expands each plasma sample to a light spot and an optional
+wake strip. All effects test against the scene depth and never write it.
 [Effects shader](../../native/effects.metal)
 
 The reader limits files to 128 MiB and checks sizes before reserving each

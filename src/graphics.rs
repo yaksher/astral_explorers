@@ -3,10 +3,14 @@
 #[derive(Clone, Copy)]
 pub(crate) struct Graphics {
     pub lighting: bool,
+    pub distortion: bool,
 }
 impl Default for Graphics {
     fn default() -> Self {
-        Self { lighting: true }
+        Self {
+            lighting: true,
+            distortion: true,
+        }
     }
 }
 
@@ -24,6 +28,7 @@ impl Graphics {
         let defaults = Self::default();
         Ok(Self {
             lighting: flag("ASTRAL_EXPLORERS_LOCAL_LIGHTS", defaults.lighting)?,
+            distortion: flag("ASTRAL_EXPLORERS_HEAT_DISTORTION", defaults.distortion)?,
         })
     }
 }
@@ -60,5 +65,6 @@ mod tests {
             }
         };
         toggle("EXHAUST & HEAT LIGHTING", 68);
+        toggle("HEAT DISTORTION", 83);
     }
 }

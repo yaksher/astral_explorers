@@ -109,7 +109,7 @@ typedef struct {
     SDL_Window *window;
     SDL_GPUGraphicsPipeline *pipelines[PIPE_COUNT];
     SDL_GPUComputePipeline *sky_compute;
-    SDL_GPUTexture *tex[TEX_COUNT],*color,*msaa,*depth;
+    SDL_GPUTexture *tex[TEX_COUNT],*color,*msaa,*depth,*opaque_color;
     SDL_GPUSampleCount samples;
     SDL_GPUSampler *clamp,*repeat;
     SDL_GPUBuffer *buf[BUF_COUNT];
@@ -420,7 +420,7 @@ static bool setup(Renderer *r){
        !pipeline(r,TREE,VS(treeVertex,1,1),FS(treeFragment,2,1))||
        !pipeline(r,BILLBOARD,VS(billboardVertex,1,1),FS(billboardFragment,3,1))||
        !pipeline(r,COURSE,VS(vehicleVertex,2,2),FS(courseFragment,0,1))||
-       !pipeline(r,EFFECT,VS(effectVertex,1,1),FS(effectFragment,1,0))||
+       !pipeline(r,EFFECT,VS(effectVertex,1,1),FS(effectFragment,2,0))||
        !pipeline(r,THUMBNAIL,VS(thumbnailVertex,0,2),FS(thumbnailFragment,1,0))||
        !pipeline(r,SHADOW,VS(vehicleVertex,2,2),FS(shadowFragment,0,0)))return false;
     r->tex[AIR]=field(r,SDL_GPU_TEXTURETYPE_2D,256,128,1,1);
@@ -488,6 +488,7 @@ static bool targets_for(Renderer *r,uint32_t w,uint32_t h,bool offscreen){
         return (!offscreen||r->color)||fail("frame targets");
     }
     release_texture(r,&r->color);release_texture(r,&r->msaa);release_texture(r,&r->depth);
+    release_texture(r,&r->opaque_color);
     if(offscreen)
         r->color=texture(r,SDL_GPU_TEXTURETYPE_2D,SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM,SDL_GPU_TEXTUREUSAGE_COLOR_TARGET|SDL_GPU_TEXTUREUSAGE_SAMPLER,w,h,1,1);
     SDL_GPUTextureCreateInfo desc={.type=SDL_GPU_TEXTURETYPE_2D,.format=SDL_GPU_TEXTUREFORMAT_D32_FLOAT,.usage=SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET,.width=w,.height=h,.layer_count_or_depth=1,.num_levels=1,.sample_count=r->samples};
@@ -506,9 +507,12 @@ static bool direct_present(SDL_GPUTextureFormat format,bool force_blit){
     // the acquired image exactly matches every existing color pipeline.
     return !force_blit&&format==SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM;
 }
-static void blit_present(Renderer *r,SDL_GPUCommandBuffer *cmd,SDL_GPUTexture *swap,uint32_t w,uint32_t h){
-    SDL_GPUBlitInfo blit={.source={.texture=r->color,.w=w,.h=h},.destination={.texture=swap,.w=w,.h=h},.load_op=SDL_GPU_LOADOP_DONT_CARE,.filter=SDL_GPU_FILTER_NEAREST};
+static void blit_color(SDL_GPUCommandBuffer *cmd,SDL_GPUTexture *source,SDL_GPUTexture *destination,uint32_t w,uint32_t h,bool cycle){
+    SDL_GPUBlitInfo blit={.source={.texture=source,.w=w,.h=h},.destination={.texture=destination,.w=w,.h=h},.load_op=SDL_GPU_LOADOP_DONT_CARE,.filter=SDL_GPU_FILTER_NEAREST,.cycle=cycle};
     SDL_BlitGPUTexture(cmd,&blit);
+}
+static void blit_present(Renderer *r,SDL_GPUCommandBuffer *cmd,SDL_GPUTexture *swap,uint32_t w,uint32_t h){
+    blit_color(cmd,r->color,swap,w,h,false);
 }
 #ifdef EMPTY_SKY_TEST_PATH
 static void release_empty_sky(Renderer *r){
@@ -837,13 +841,31 @@ static bool render_to(Renderer *r,SDL_GPUCommandBuffer *cmd,const Packet *p,cons
     bool cast_shadow=show&&p->scene[2]==1.f&&p->scene[42]>0.f;
     if(cast_shadow&&!draw_shadow(r,cmd,p))return false;
     SDL_GPUTexture *shadow=cast_shadow?r->tex[SHADOW_MASK]:r->tex[AIR];
-    // The acquired swapchain image is write-only, belongs solely to this
-    // command and must never cycle. At 4x resolve directly into it, keeping
-    // the ordinary cycled multisample and depth targets unchanged.
+    bool heat=p->lights[1]>0.f;
+    if(r->opaque_color&&p->scene[83]==0.f)release_texture(r,&r->opaque_color);
+    if(heat&&!r->opaque_color){
+        r->opaque_color=texture(r,SDL_GPU_TEXTURETYPE_2D,SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM,
+            SDL_GPU_TEXTUREUSAGE_COLOR_TARGET|SDL_GPU_TEXTUREUSAGE_SAMPLER,r->width,r->height,1,1);
+        if(!r->opaque_color)return fail("create opaque color snapshot");
+    }
+    // The acquired swapchain image belongs solely to this command and
+    // must never cycle. At 4x resolve the completed frame directly into it.
     SDL_GPUTexture *output=present?present:r->color;
     SDL_GPUColorTargetInfo color={.texture=r->msaa?r->msaa:output,.clear_color={0,0,0,1},.load_op=SDL_GPU_LOADOP_CLEAR,.store_op=r->msaa?SDL_GPU_STOREOP_RESOLVE:SDL_GPU_STOREOP_STORE,.resolve_texture=r->msaa?output:NULL,.cycle=r->msaa!=NULL||!present,.cycle_resolve_texture=r->msaa!=NULL&&!present};
     SDL_GPUDepthStencilTargetInfo depth={.texture=r->depth,.clear_depth=0,.load_op=SDL_GPU_LOADOP_CLEAR,.store_op=SDL_GPU_STOREOP_DONT_CARE,.stencil_load_op=SDL_GPU_LOADOP_DONT_CARE,.stencil_store_op=SDL_GPU_STOREOP_DONT_CARE,.cycle=true};
+    if(heat){
+        depth.store_op=SDL_GPU_STOREOP_STORE;
+        if(r->msaa){
+            color.store_op=SDL_GPU_STOREOP_RESOLVE_AND_STORE;
+            color.resolve_texture=r->opaque_color;
+            color.cycle_resolve_texture=true;
+        }else{
+            color.texture=r->opaque_color;
+            color.cycle=true;
+        }
+    }
     SDL_GPURenderPass *pass=SDL_BeginGPURenderPass(cmd,&color,1,&depth);
+    if(!pass)return fail("begin world pass");
     SDL_GPUViewport viewport={0,0,(float)r->width,(float)r->height,0,1};
     if(p->portrait){
         // Reversed depth places the portrait in front of any world sample.
@@ -897,11 +919,31 @@ static bool render_to(Renderer *r,SDL_GPUCommandBuffer *cmd,const Packet *p,cons
             draw_debris(r,cmd,pass,p,scene);
         }
     }
+    if(heat){
+        SDL_EndGPURenderPass(pass);
+        // Keep the opaque color snapshot read-only while effects and UI
+        // draw into the preserved world attachments.
+        if(!r->msaa)blit_color(cmd,r->opaque_color,output,r->width,r->height,!present);
+        color.texture=r->msaa?r->msaa:output;
+        color.load_op=SDL_GPU_LOADOP_LOAD;
+        color.store_op=r->msaa?SDL_GPU_STOREOP_RESOLVE:SDL_GPU_STOREOP_STORE;
+        color.resolve_texture=r->msaa?output:NULL;
+        color.cycle=false;
+        color.cycle_resolve_texture=r->msaa!=NULL&&!present;
+        depth.load_op=SDL_GPU_LOADOP_LOAD;
+        depth.store_op=SDL_GPU_STOREOP_DONT_CARE;
+        depth.cycle=false;
+        pass=SDL_BeginGPURenderPass(cmd,&color,1,&depth);
+        if(!pass)return fail("begin refraction pass");
+        if(p->portrait)SDL_SetGPUViewport(pass,&viewport);
+    }
     if(p->effectCount){
         size_t ordinary=0;
         while(ordinary<p->effectCount && p->effects[ordinary].kind!=6)ordinary++;
         PIPE(EFFECT);VERT_SCENE(p->scene);bindbuf(pass,r->buf[EFFECTS]);
-        SDL_GPUTexture *t[]={r->tex[NOISE]};bool rep[]={true};bindtex(r,pass,t,rep,1);
+        SDL_GPUTexture *t[]={r->tex[NOISE],heat?r->opaque_color:r->tex[AIR]};
+        bool rep[]={true,false};bindtex(r,pass,t,rep,2);
+        if(heat&&ordinary)DRAW(6*6,ordinary,32*6);
         if(ordinary)DRAW(32*6,ordinary,0);
         if(ordinary<p->effectCount)
             SDL_DrawGPUPrimitives(pass,12,(Uint32)(p->effectCount-ordinary),0,(Uint32)ordinary);
@@ -1209,6 +1251,7 @@ done:
 #endif
         for(int i=0;i<TEX_COUNT;i++)release_texture(&r,&r.tex[i]);
         release_texture(&r,&r.color);release_texture(&r,&r.msaa);release_texture(&r,&r.depth);
+        release_texture(&r,&r.opaque_color);
         for(int i=0;i<BUF_COUNT;i++)if(r.buf[i])SDL_ReleaseGPUBuffer(r.gpu,r.buf[i]);
         if(r.clamp)SDL_ReleaseGPUSampler(r.gpu,r.clamp);
         if(r.repeat)SDL_ReleaseGPUSampler(r.gpu,r.repeat);

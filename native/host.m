@@ -463,7 +463,7 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
     id<MTLCommandQueue> _queue;
     ShaderSet *_shaders;
     id<MTLBuffer> _grid;
-    id<MTLTexture> _skyView, _surfaceLight, _skyCloud, _shipShadow;
+    id<MTLTexture> _skyView, _surfaceLight, _skyCloud, _shipShadow, _opaqueColor;
     id<MTLCommandBuffer> _skyWriter;
     float _skyScene[92];
     BOOL _hasSky, _forceSky;
@@ -756,7 +756,31 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
         dispatch_semaphore_signal(available);return NO;
     }
     if(!outside && _skyWriter){_skyWriter=nil;_hasSky=NO;}
-    id<MTLRenderCommandEncoder> enc=[cmd renderCommandEncoderWithDescriptor:pass];
+    // Resolve the opaque scene only when a hot, visible jet needs it.
+    // Preserve multisample color and reverse depth for the effects pass.
+    BOOL heat=p.lights[1]>0.f;
+    MTLRenderPassDescriptor *world=heat?[pass copy]:pass;
+    if(heat){
+        MTLRenderPassColorAttachmentDescriptor *color=world.colorAttachments[0];
+        id<MTLTexture> target=color.texture;
+        if(_opaqueColor.width!=target.width||_opaqueColor.height!=target.height){
+            MTLTextureDescriptor *d=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:target.pixelFormat
+                         width:target.width height:target.height mipmapped:NO];
+            d.usage=MTLTextureUsageRenderTarget|MTLTextureUsageShaderRead;
+            d.storageMode=MTLStorageModePrivate;
+            _opaqueColor=[_device newTextureWithDescriptor:d];
+            if(!_opaqueColor){dispatch_semaphore_signal(available);return NO;}
+        }
+        world.depthAttachment.storeAction=MTLStoreActionStore;
+        if(_samples>1){
+            color.resolveTexture=_opaqueColor;
+            color.storeAction=MTLStoreActionStoreAndMultisampleResolve;
+        }else{
+            color.texture=_opaqueColor;
+            color.storeAction=MTLStoreActionStore;
+        }
+    }else if(p.scene[83]==0.f)_opaqueColor=nil;
+    id<MTLRenderCommandEncoder> enc=[cmd renderCommandEncoderWithDescriptor:world];
     if(!enc){dispatch_semaphore_signal(available);return NO;}
     const double width=pass.colorAttachments[0].texture.width;
     const double height=pass.colorAttachments[0].texture.height;
@@ -845,6 +869,22 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
         }
         [self drawSubmeshes:enc packet:&p buffer:buf flexOffset:flexOffset casting:NO];
     }
+    if(heat){
+        [enc endEncoding];
+        if(_samples==1){
+            id<MTLBlitCommandEncoder> blit=[cmd blitCommandEncoder];
+            [blit copyFromTexture:_opaqueColor toTexture:pass.colorAttachments[0].texture];
+            [blit endEncoding];
+        }
+        MTLRenderPassDescriptor *resume=[pass copy];
+        resume.colorAttachments[0].loadAction=MTLLoadActionLoad;
+        resume.depthAttachment.loadAction=MTLLoadActionLoad;
+        enc=[cmd renderCommandEncoderWithDescriptor:resume];
+        if(!enc){dispatch_semaphore_signal(available);return NO;}
+        [enc setViewport:viewport];
+        [enc setFragmentBytes:p.scene length:sizeof(p.scene) atIndex:0];
+        [enc setFragmentBytes:p.lights length:sizeof(p.lights) atIndex:1];
+    }
     if(p.effectCount){
         // Plasma samples follow ordinary bursts in the shared frame buffer.
         size_t ordinary=0;
@@ -854,6 +894,8 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
         [enc setVertexBuffer:buf offset:effectOffset atIndex:0];
         [enc setVertexBytes:p.scene length:sizeof(p.scene) atIndex:2];
         [enc setFragmentTexture:_shaders->_noise atIndex:2];
+        [enc setFragmentTexture:heat?_opaqueColor:_shaders->_air atIndex:7];
+        if(heat&&ordinary)[enc drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:32*6 vertexCount:6*6 instanceCount:ordinary];
         if(ordinary)[enc drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:32*6 instanceCount:ordinary];
         if(ordinary<p.effectCount)[enc drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:12
                                                instanceCount:p.effectCount-ordinary baseInstance:ordinary];
@@ -1200,6 +1242,8 @@ bool kl_run(void *ctx,Callback callback,const char *title,Surface *surface,uint3
             view.controls=&renderer->input;
             [view registerForDraggedTypes:@[NSPasteboardTypeFileURL]];
         }
+        if(samples==1)view.framebufferOnly=NO; // 1x distortion copies to the drawable.
+        if(@available(macOS 13.0,*))view.depthStencilStorageMode=MTLStorageModePrivate;
         view.clearDepth=0.;
         view.depthStencilPixelFormat=MTLPixelFormatDepth32Float;
         view.colorPixelFormat=MTLPixelFormatBGRA8Unorm;view.sampleCount=samples;

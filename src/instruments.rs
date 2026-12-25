@@ -30,7 +30,7 @@ use skin::{key, lamp, panel, screw, well};
 
 const MINT: Color = 0xa8ffd0ff;
 const TELEMETRY_NAME_SIZE: f32 = 11.;
-const GRAPHICS_MENU_BODY_HEIGHT: f32 = 272.;
+const GRAPHICS_MENU_BODY_HEIGHT: f32 = 324.;
 
 fn fitted_telemetry_name<'a>(title: &'a str, label: &'a str, width: f32) -> Cow<'a, str> {
     use crate::platform::measure;
@@ -922,18 +922,6 @@ impl Mission {
         let r = rect(g.w * 0.5 - 204., g.h * 0.5 - height * 0.5, 408., height);
         let x = r.x + 19.;
         let w = r.w - 38.;
-        g.fill(rect(0., 0., g.w, g.h), 0x040c1588);
-        panel(g, r);
-        g.txt(x, r.y + 21., 15., WHITE, BOLD, "FLIGHT MENU");
-        if key(
-            g,
-            rect(r.right() - 159., r.y + 14., 140., 30.),
-            "CLOSE MENU    ESC",
-            false,
-        ) {
-            self.set_menu(false);
-            return Action::Stay;
-        }
         let tab_width = (w - 6.) * 0.5;
         let tabs = [
             (
@@ -951,6 +939,24 @@ impl Mission {
             if g.clicked(button) {
                 self.menu_tab = tab;
             }
+        }
+        g.fill(rect(0., 0., g.w, g.h), 0x040c1588);
+        // Keep the tabs under the pointer as the selected page changes height.
+        let panel_height = if self.menu_tab == MenuTab::Graphics {
+            height
+        } else {
+            114. + 220. + network_height
+        };
+        panel(g, rect(r.x, r.y, r.w, panel_height));
+        g.txt(x, r.y + 21., 15., WHITE, BOLD, "FLIGHT MENU");
+        if key(
+            g,
+            rect(r.right() - 159., r.y + 14., 140., 30.),
+            "CLOSE MENU    ESC",
+            false,
+        ) {
+            self.set_menu(false);
+            return Action::Stay;
         }
         for (tab, label, button) in tabs {
             key(g, button, label, self.menu_tab == tab);
@@ -1075,9 +1081,15 @@ impl Mission {
             "EXHAUST & HEAT LIGHTING",
             g.f.graphics.lighting,
         );
-        crate::ui_scale::selector(g, row(176., 44.), false);
+        g.f.graphics.distortion = Self::graphics_toggle(
+            g,
+            row(176., 44.),
+            "HEAT DISTORTION",
+            g.f.graphics.distortion,
+        );
+        crate::ui_scale::selector(g, row(228., 44.), false);
         let on = frame_stats.is_some();
-        if Self::graphics_toggle(g, row(228., 44.), "DEBUG FRAME STATS   F", on) != on
+        if Self::graphics_toggle(g, row(280., 44.), "DEBUG FRAME STATS   F", on) != on
             && !g.hit(b'F')
         {
             *frame_stats = (!on).then(FrameStats::new);

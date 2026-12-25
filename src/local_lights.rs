@@ -8,7 +8,7 @@ const LIMIT: usize = 8;
 #[repr(C)]
 pub(super) struct Lighting {
     count: f32,
-    reserved: f32,
+    distortion: f32,
     nearest: f32,
     farthest: f32,
     // Three float4s per light. See localIrradiance in pipeline.metal.
@@ -111,7 +111,23 @@ impl Source {
 
 pub(super) fn collect(scene: &Scene, effects: &[Effect]) -> Lighting {
     let mut out = Lighting::default();
-    if scene[2] != 1. || scene[68] == 0. {
+    if scene[2] != 1. {
+        return out;
+    }
+    // Only split the opaque pass for a visible hot jet in appreciable
+    // atmosphere. Skip ion thrusters and subpixel sources at a distance.
+    if scene[83] > 0.
+        && effects.iter().any(|e| {
+            e.kind == Effect::EXHAUST
+                && e.seed & 15 != 9
+                && e.air > 0.28
+                && e.normal[0] > 0.
+                && e.scale * scene[34] > 0.15 * vector(e.center).len() as f32
+        })
+    {
+        out.distortion = 1.;
+    }
+    if scene[68] == 0. {
         return out;
     }
     let mut lights = [Source::default(); LIMIT];
@@ -188,6 +204,30 @@ mod tests {
         assert!(lights.nearest < 40. && lights.farthest > 40.);
         scene[2] = 3.;
         assert_eq!(collect(&scene, &jets).count, 0.);
+    }
+
+    #[test]
+    fn distortion_runs_only_for_resolved_hot_jets_in_air_even_without_lighting() {
+        let mut scene = [0.; 92];
+        scene[2] = 1.;
+        scene[34] = 400.;
+        assert_eq!(collect(&scene, &[jet(0.)]).distortion, 0.);
+        scene[83] = 1.;
+        let active = collect(&scene, &[jet(0.)]);
+        assert_eq!(active.count, 0.);
+        assert_eq!(active.distortion, 1.);
+        scene[68] = 1.;
+        let skipped = [
+            jet(1e5),
+            Effect { air: 0., ..jet(0.) },
+            Effect { seed: 9, ..jet(0.) },
+            Effect {
+                kind: Effect::GLOW,
+                ..jet(0.)
+            },
+        ];
+        assert_eq!(collect(&scene, &skipped).distortion, 0.);
+        assert_eq!(collect(&scene, &[]).distortion, 0.);
     }
 
     #[test]
