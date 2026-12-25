@@ -319,6 +319,11 @@ impl Grid {
             self.pitch - GAP,
         )
     }
+    fn scrollbar(&self) -> Rect {
+        let top = self.tile(0).y;
+        let bottom = self.tile(self.rows * COLUMNS - 1).bottom();
+        rect(LEFT - SCROLLBAR, top, SCROLLBAR - 1., bottom - top)
+    }
 }
 
 #[cfg(test)]
@@ -334,12 +339,34 @@ pub(crate) struct Scroll {
 }
 
 impl Scroll {
-    fn update(&mut self, g: &mut Canvas, count: usize, grid: &Grid) -> usize {
+    fn update(&mut self, g: &mut Canvas, count: usize, grid: &Grid, keyboard: bool) -> usize {
         let total = count.div_ceil(COLUMNS);
-        let top = grid.tile(0).y;
-        let bottom = grid.tile(grid.rows * COLUMNS - 1).bottom();
-        let track = rect(LEFT - SCROLLBAR, top, SCROLLBAR - 1., bottom - top);
-        self.scroll_rows(g, bounds(g.h), track, total, grid.rows) * COLUMNS
+        use crate::platform::{CONTROL, DOWN, LEFT as KEY_LEFT, RIGHT as KEY_RIGHT, SHIFT, UP};
+        // The caller excludes active edits and selected parts. Do not fight
+        // a scrollbar grab, mouse gesture or a simultaneous wheel movement.
+        if keyboard
+            && self.grab.is_none()
+            && !g.i.down
+            && !g.i.pressed
+            && !g.i.released
+            && !g.i.right_down
+            && !g.i.right_pressed
+            && g.i.scroll == 0.
+            && g.i.keys[CONTROL] != 0
+            && g.i.keys[SHIFT] != 0
+        {
+            if g.i.hits[KEY_LEFT] != 0 {
+                self.row = 0.;
+            } else if g.i.hits[KEY_RIGHT] != 0 {
+                self.row = total.saturating_sub(grid.rows) as f32;
+            } else {
+                let step = isize::from(g.i.hits[DOWN] != 0) - isize::from(g.i.hits[UP] != 0);
+                if step != 0 {
+                    self.move_rows(step * grid.rows as isize, total, grid.rows);
+                }
+            }
+        }
+        self.scroll_rows(g, bounds(g.h), grid.scrollbar(), total, grid.rows) * COLUMNS
     }
 
     pub(crate) fn first_row(&self, total: usize, visible: usize) -> usize {
@@ -844,7 +871,15 @@ impl Editor {
         let parts = self.catalogue_filter.select(parts, category, query);
         let count = parts.len();
         let grid = Grid::new(g.h, count);
-        let first = self.catalogue_scroll.update(g, count, &grid);
+        // Arrow keys remain assembly shortcuts while a part is selected or
+        // an edit is active. This affordance never selects a catalogue tile.
+        let keyboard = self.selected.is_none()
+            && !holding
+            && self.handle.is_none()
+            && self.stage_drag.is_none()
+            && self.part_window.is_none()
+            && self.dialog.is_none();
+        let first = self.catalogue_scroll.update(g, count, &grid, keyboard);
         let head = rect(0., TOP, LEFT, 43.);
         g.gradient(head, 0x47525aff, 0x343a40ff);
         g.fill(rect(0., head.bottom(), LEFT, 1.), BLACK);
@@ -940,8 +975,12 @@ impl Editor {
         } else {
             None
         };
+        let scroll_hint =
+            (keyboard && count.div_ceil(COLUMNS) > grid.rows && g.over(grid.scrollbar()))
+                .then_some("Ctrl+Shift+arrows: pages / ends");
         let filter = &self.part_query;
         let label = search_hint
+            .or(scroll_hint)
             .or(hint)
             .or_else(|| self.balance.hint(g, &self.report))
             .unwrap_or_else(|| match self.grip.as_ref().map(|g| g.source) {
@@ -2158,6 +2197,271 @@ mod search_index_tests {
         for hangar in [false, true] {
             for name in ["changed", "miss", "repeat", "category"] {
                 run(name, hangar, 5, 144, true);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod catalogue_keyboard_tests {
+    use super::*;
+    use crate::{
+        Game, Screen,
+        platform::{
+            CONTROL, DOWN, Frame, Input, LEFT as KEY_LEFT, RIGHT as KEY_RIGHT, SHIFT, UP,
+            test_input,
+        },
+        ui_scale::UiScale,
+    };
+
+    fn arrow(key: usize) -> Input {
+        let mut input = test_input();
+        input.keys[CONTROL] = 1;
+        input.keys[SHIFT] = 1;
+        input.hits[key] = 1;
+        input
+    }
+
+    fn list(e: &mut Editor, parts: &[Part], input: &Input) -> Frame {
+        let mut frame = Frame::default();
+        e.catalogue(&mut Canvas::new(&mut frame, input), parts, 0.);
+        frame
+    }
+
+    #[test]
+    fn idle_catalogue_keyboard_pages_ends_and_input_guards() {
+        let parts = [craft::Part::Cabin; 100];
+        for horizontal in [false, true] {
+            let mut e = Editor::with_design(Craft::default(), "Test", horizontal);
+            let before = e.craft.encode();
+            let undo = e.undo.len();
+            let grid = Grid::new(test_input().height, parts.len());
+            let end = parts.len().div_ceil(COLUMNS) - grid.rows;
+            list(&mut e, &parts, &arrow(DOWN));
+            assert_eq!(e.catalogue_scroll.row, grid.rows as f32);
+            list(&mut e, &parts, &arrow(UP));
+            assert_eq!(e.catalogue_scroll.row, 0.);
+            list(&mut e, &parts, &arrow(KEY_RIGHT));
+            assert_eq!(e.catalogue_scroll.row, end as f32);
+            list(&mut e, &parts, &arrow(DOWN));
+            assert_eq!(e.catalogue_scroll.row, end as f32);
+            list(&mut e, &parts, &arrow(KEY_LEFT));
+            assert_eq!(e.catalogue_scroll.row, 0.);
+
+            // Without both modifiers this is not a catalogue command.
+            let mut input = arrow(DOWN);
+            input.keys[SHIFT] = 0;
+            list(&mut e, &parts, &input);
+            assert_eq!(e.catalogue_scroll.row, 0.);
+            input = arrow(DOWN);
+            input.keys[CONTROL] = 0;
+            list(&mut e, &parts, &input);
+            assert_eq!(e.catalogue_scroll.row, 0.);
+
+            // A selected part, dialog or mouse gesture disables the
+            // catalogue shortcut without touching the existing edit path.
+            // Exercise this guard at the catalogue boundary only.
+            e.selected = Some(0);
+            list(&mut e, &parts, &arrow(DOWN));
+            assert_eq!(e.catalogue_scroll.row, 0.);
+            assert_eq!(e.selected, Some(0));
+            e.selected = None;
+            e.find_parts();
+            list(&mut e, &parts, &arrow(DOWN));
+            assert_eq!(e.catalogue_scroll.row, 0.);
+            e.dialog = None;
+            input = arrow(DOWN);
+            input.down = true;
+            list(&mut e, &parts, &input);
+            assert_eq!(e.catalogue_scroll.row, 0.);
+            input = arrow(DOWN);
+            input.right_down = true;
+            list(&mut e, &parts, &input);
+            assert_eq!(e.catalogue_scroll.row, 0.);
+
+            // Wheel input wins over a simultaneous shortcut.
+            input = arrow(DOWN);
+            input.mx = LEFT * 0.5;
+            input.my = bounds(input.height).bottom() - 5.;
+            input.scroll = -1.;
+            list(&mut e, &parts, &input);
+            assert_eq!(e.catalogue_scroll.row, 1.);
+            // A scrollbar grab remains owned by the pointer.
+            let bar = grid.scrollbar();
+            input = arrow(KEY_RIGHT);
+            input.mx = bar.cx();
+            input.my = bar.y + 2.;
+            input.pressed = true;
+            input.down = true;
+            list(&mut e, &parts, &input);
+            assert!(e.catalogue_scroll.grab.is_some());
+            input.pressed = false;
+            let row = e.catalogue_scroll.row;
+            list(&mut e, &parts, &input);
+            assert_eq!(e.catalogue_scroll.row, row);
+            input.down = false;
+            input.released = true;
+            list(&mut e, &parts, &input);
+            assert!(e.catalogue_scroll.grab.is_none());
+
+            // Hint exists only with a scrollable idle grid.
+            input = test_input();
+            input.mx = bar.cx();
+            input.my = bar.cy();
+            let frame = list(&mut e, &parts, &input);
+            assert!(
+                frame
+                    .texts
+                    .iter()
+                    .any(|t| t.text == "Ctrl+Shift+arrows: pages / ends")
+            );
+            list(&mut e, &[], &arrow(KEY_RIGHT));
+            assert_eq!(e.catalogue_scroll.row, 0.);
+            list(&mut e, &parts[..2], &arrow(DOWN));
+            assert_eq!(e.catalogue_scroll.row, 0.);
+            list(&mut e, &parts, &arrow(KEY_RIGHT));
+            input = test_input();
+            input.height = 1560.;
+            list(&mut e, &parts, &input);
+            let resized = Grid::new(input.height, parts.len());
+            assert_eq!(
+                e.catalogue_scroll
+                    .first_row(parts.len().div_ceil(COLUMNS), resized.rows),
+                parts.len().div_ceil(COLUMNS).saturating_sub(resized.rows)
+            );
+            assert_eq!(e.craft.encode(), before);
+            assert_eq!(e.undo.len(), undo);
+            assert!(e.grip.is_none() && e.selected.is_none());
+        }
+    }
+
+    fn render(g: &mut Game, f: &mut Frame, i: &Input) {
+        f.vertices.clear();
+        f.thumbnails.begin();
+        g.render(i, f);
+        f.thumbnails.finish();
+    }
+
+    fn exact(a: &Frame, b: &Frame) {
+        assert_eq!(a.scene.map(f32::to_bits), b.scene.map(f32::to_bits));
+        assert_eq!(a.vertices.len(), b.vertices.len());
+        for (x, y) in a.vertices.iter().zip(&b.vertices) {
+            assert_eq!(
+                [x.x.to_bits(), x.y.to_bits(), x.color],
+                [y.x.to_bits(), y.y.to_bits(), y.color]
+            );
+        }
+        assert_eq!(a.active_labels, b.active_labels);
+        for (x, y) in a.texts[..a.active_labels]
+            .iter()
+            .zip(&b.texts[..b.active_labels])
+        {
+            assert_eq!(
+                [
+                    x.x.to_bits(),
+                    x.y.to_bits(),
+                    x.size.to_bits(),
+                    x.color,
+                    x.font
+                ],
+                [
+                    y.x.to_bits(),
+                    y.y.to_bits(),
+                    y.size.to_bits(),
+                    y.color,
+                    y.font
+                ]
+            );
+            assert_eq!(x.text, y.text);
+        }
+        assert_eq!(a.thumbnails.draws.len(), b.thumbnails.draws.len());
+        for (x, y) in a.thumbnails.draws.iter().zip(&b.thumbnails.draws) {
+            assert_eq!(
+                [
+                    x.x.to_bits(),
+                    x.y.to_bits(),
+                    x.size.to_bits(),
+                    x.before,
+                    x.page
+                ],
+                [
+                    y.x.to_bits(),
+                    y.y.to_bits(),
+                    y.size.to_bits(),
+                    y.before,
+                    y.page
+                ]
+            );
+        }
+        assert_eq!(a.thumbnails.pixels, b.thumbnails.pixels);
+        assert_eq!(a.thumbnails.revision, b.thumbnails.revision);
+        assert_eq!(a.model.revision, b.model.revision);
+    }
+
+    #[test]
+    fn keyboard_catalogue_matches_wheel_in_actual_neutral_callbacks() {
+        // The existing synthetic local catalogue has interleaved cargo
+        // parcel metadata. With stock, this is also an empty-search control.
+        let query = "Cargo Container";
+        let needle = NameQuery::new(query);
+        let count = craft::parts()
+            .iter()
+            .filter(|&&p| matches_name(p, &needle))
+            .count();
+        for horizontal in [false, true] {
+            for ui in [UiScale::MIN, UiScale::MAX] {
+                let make = || {
+                    let mut g = Game {
+                        ui_scale: ui,
+                        ..Game::default()
+                    };
+                    if horizontal {
+                        g.open_bench(true);
+                    }
+                    g.editor.filter_parts(query).unwrap();
+                    g
+                };
+                let (mut a, mut b) = (make(), make());
+                let (mut fa, mut fb) = (Frame::default(), Frame::default());
+                let original = a.editor.craft.encode();
+                let undo = a.editor.undo.len();
+                let input = test_input();
+                let scale = Canvas::scaled(&mut Frame::default(), &input, ui).scale;
+                let h = input.height / scale;
+                let grid = Grid::new(h, count);
+                let limit = count.div_ceil(COLUMNS).saturating_sub(grid.rows);
+                // Pointer on the help strip, outside every tile. It supplies
+                // the wheel control only; the keyboard does not need it.
+                let (mx, my) = (LEFT * 0.5 * scale, (bounds(h).bottom() - 5.) * scale);
+                for (key, target) in [
+                    (DOWN, grid.rows.min(limit)),
+                    (KEY_RIGHT, limit),
+                    (DOWN, limit),
+                    (UP, limit.saturating_sub(grid.rows)),
+                    (KEY_LEFT, 0),
+                    (UP, 0),
+                ] {
+                    let mut key_input = arrow(key);
+                    (key_input.mx, key_input.my) = (mx, my);
+                    let mut wheel = Input {
+                        mx,
+                        my,
+                        ..test_input()
+                    };
+                    wheel.scroll = b.editor.catalogue_scroll.row - target as f32;
+                    render(&mut a, &mut fa, &key_input);
+                    render(&mut b, &mut fb, &wheel);
+                    assert_eq!(a.editor.catalogue_scroll.row, target as f32);
+                    assert_eq!(a.editor.catalogue_scroll.row, b.editor.catalogue_scroll.row);
+                    exact(&fa, &fb);
+                    assert!(matches!(a.screen, Screen::Bay));
+                    assert!(matches!(b.screen, Screen::Bay));
+                    assert_eq!(a.editor.craft.encode(), original);
+                    assert_eq!(b.editor.craft.encode(), original);
+                    assert_eq!(a.editor.undo.len(), undo);
+                    assert_eq!(b.editor.undo.len(), undo);
+                    assert!(a.editor.grip.is_none() && a.editor.selected.is_none());
+                }
             }
         }
     }
