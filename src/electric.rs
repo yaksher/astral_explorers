@@ -229,6 +229,71 @@ mod tests {
     }
 
     #[test]
+    fn marco_probe_example_maneuvers_and_recharges_in_orbit() {
+        use crate::pilot::{Command, Run, Sticks};
+
+        let design = include_str!("../examples/marco-probe.craft");
+        let craft = Craft::decode(design).unwrap();
+        assert_eq!(craft.encode().trim(), design.trim());
+        let mut flight = Flight::try_new(&craft).unwrap();
+        flight.orbit_test();
+        assert!(!flight.in_atmosphere() && flight.has_control() && flight.rcs());
+        let lit = flight.electricity();
+        assert_eq!(lit.probes, 1);
+        assert_eq!(lit.charge, 48.);
+        assert!((lit.generation - 1.635).abs() < 1e-9);
+        assert_eq!(flight.propellants(1), Some([9., 0., 0.]));
+
+        let mut run = Run::new(flight.clone());
+        run.command(Command::Priority);
+        run.command(Command::Sticks(Sticks {
+            translation: [1, 0, 0],
+            ..Sticks::default()
+        }));
+        for _ in 0..120 {
+            run.tick();
+        }
+        let allocation = run.sim.rcs_allocation().unwrap();
+        assert!((allocation.achieved.force.x - 2.2).abs() < 1e-6);
+        assert!(allocation.achieved.torque.len() > 0.1);
+        let [fuel, oxidizer, solid] = run.sim.propellants(1).unwrap();
+        let spent = 2. * 2.2 / (Part::GR1.spec().isp * G0);
+        assert!((9. - fuel - spent).abs() < 1e-8);
+        assert_eq!([oxidizer, solid], [0., 0.]);
+        assert!(run.sim.has_control());
+        run.command(Command::Sticks(Sticks::default()));
+        run.command(Command::Rcs);
+        run.tick();
+        assert_eq!(run.sim.propellants(1).unwrap()[0], fuel);
+
+        // Use a separate coast from the same starting orbit to cross both
+        // shadow boundaries without moving the spacecraft by hand.
+        for _ in 0..300 {
+            if !flight.sunlit() {
+                break;
+            }
+            flight.step(20.);
+        }
+        let shadow = flight.electricity();
+        assert_eq!(shadow.generation, 0.);
+        assert!(shadow.control && !shadow.sunlight);
+        flight.step(20.);
+        assert!((flight.electricity().charge - (shadow.charge - 0.24)).abs() < 1e-8);
+        for _ in 0..300 {
+            if flight.sunlit() {
+                break;
+            }
+            flight.step(20.);
+        }
+        let sunrise = flight.electricity();
+        assert!(sunrise.control && sunrise.sunlight);
+        assert!(sunrise.charge < lit.capacity - 3.246);
+        flight.step(2.);
+        assert!((flight.electricity().charge - sunrise.charge - 3.246).abs() < 1e-8);
+        assert_eq!(flight.propellants(1), Some([9., 0., 0.]));
+    }
+
+    #[test]
     fn aster_turns_boosterless_kestrel_at_a_tenth_degree_per_second_squared() {
         // First cut in orbit leaves the core full. Measure a manual
         // command with no engine, jet, SAS or aerodynamic contribution.
