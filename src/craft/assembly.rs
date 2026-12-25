@@ -206,6 +206,9 @@ impl Craft {
     }
 
     pub(super) fn validate_attachments(&self) -> Edit<()> {
+        if self.root >= self.stack.len().max(1) {
+            return Err("Invalid stack root");
+        }
         self.validate_floating()?;
         self.validate_sequence()?;
         let check_stack = |stack: &[Piece]| {
@@ -585,6 +588,7 @@ impl Craft {
                     r.anchor = remap(r.anchor);
                     self.first(b) + usize::from(r.rail.is_some())
                 } else {
+                    next.root = remap(next.root);
                     0
                 };
                 for r in &mut next.rings {
@@ -781,6 +785,8 @@ impl Craft {
         match location {
             Center(i) => {
                 next.stack.remove(i);
+                next.root -= usize::from(i < next.root);
+                next.root = next.root.min(next.stack.len().saturating_sub(1));
             }
             Rail(b) => {
                 next.rings.remove(b);
@@ -857,6 +863,26 @@ impl Craft {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn axial_root_follows_its_part_through_stack_edits() {
+        let mut craft = Craft::decode("KSP16 0 1 BaBbBc").unwrap();
+        craft.insert(Tank, 0).unwrap();
+        assert_eq!(craft.root(), 2);
+        assert_eq!(craft.degrees(craft.root()), 15);
+
+        let (moved, selected) = craft.nudge(craft.root(), true, true).unwrap();
+        assert_eq!(selected, 1);
+        assert_eq!(moved.root(), selected);
+        assert_eq!(moved.degrees(moved.root()), 15);
+
+        let removed = moved.removed(0).unwrap();
+        assert_eq!(removed.root(), 0);
+        assert_eq!(removed.degrees(removed.root()), 15);
+        let removed = removed.removed(0).unwrap();
+        assert_eq!(removed.root(), 0);
+        assert_eq!(removed.degrees(removed.root()), 0);
+    }
 
     #[test]
     fn saved_parent_metadata_errors_match_original_order() {
@@ -1360,8 +1386,8 @@ mod tests {
         assert_eq!(c.rings[4].host, outer + 3);
         let survivor = c.removed(rail + 1).unwrap();
         let mut expected = Craft::empty();
+        expected.insert(Core, 0).unwrap();
         expected.insert(Tank, 0).unwrap();
-        expected.insert(Core, 1).unwrap();
         let b = expected.attach(Tank, 1, 0, 0, 2).unwrap();
         expected.attach(Booster, b, 0, 0, 2).unwrap();
         assert_eq!(survivor, expected);

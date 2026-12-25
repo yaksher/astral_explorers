@@ -14,6 +14,7 @@
 //! `propellant,pressure_bar,throat,exit,length,contour`. Rebuild the curve on load.
 //! KSP15 follows an adjusted tank, dry adapter or booster turn with
 //! `[top_m:bottom_m:height_m:M|F|O]`. Read dimensions before validating sockets.
+//! KSP16 places the axial root index after the stage count.
 use super::*;
 use std::fmt::Write;
 use std::str::FromStr;
@@ -158,11 +159,13 @@ fn read_stack(field: Option<&str>, version: &str) -> Result<Vec<Piece>, &'static
         }
         bytes = rest;
         if piece.part == Part::Wing {
-            if !matches!(version, "KSP10" | "KSP11" | "KSP12" | "KSP15") || part != Part::Wing {
+            if !matches!(version, "KSP10" | "KSP11" | "KSP12" | "KSP15" | "KSP16")
+                || part != Part::Wing
+            {
                 return Err(INVALID);
             }
             piece.config.wing = Some(read_wing(&mut bytes)?);
-        } else if version == "KSP15" && bytes.first() == Some(&b'[') {
+        } else if matches!(version, "KSP15" | "KSP16") && bytes.first() == Some(&b'[') {
             piece.config.tank = Some(read_tank(&mut bytes, part)?);
         }
         stack.push(piece);
@@ -216,7 +219,9 @@ impl Craft {
     }
 
     pub(super) fn encode_attached(&self) -> String {
-        let version = if self.has_setting(|c| c.tank.is_some()) {
+        let version = if self.root != 0 {
+            "KSP16"
+        } else if self.has_setting(|c| c.tank.is_some()) {
             "KSP15"
         } else if self.has_setting(|c| c.engine.is_some()) {
             "KSP12"
@@ -232,6 +237,9 @@ impl Craft {
             "KSP7"
         };
         let mut text = format!("{version} {} ", self.stage_count);
+        if version == "KSP16" {
+            write!(text, "{} ", self.root).unwrap();
+        }
         write_stack(&mut text, &self.stack);
         for r in &self.rings {
             write!(
@@ -290,7 +298,7 @@ impl Craft {
                     }
                 )
                 .unwrap();
-                if matches!(version, "KSP11" | "KSP12" | "KSP15") {
+                if matches!(version, "KSP11" | "KSP12" | "KSP15" | "KSP16") {
                     write!(text, ",{}", c.gimbal_limit).unwrap();
                 }
                 if let Some(e) = c.engine {
@@ -357,7 +365,7 @@ impl Craft {
                 let (base, list) = data.split_once('@').ok_or(INVALID)?;
                 (base, Some(list))
             }
-            "KSP10" | "KSP11" | "KSP12" | "KSP15" => data
+            "KSP10" | "KSP11" | "KSP12" | "KSP15" | "KSP16" => data
                 .split_once('@')
                 .map_or((data, None), |(base, list)| (base, Some(list))),
             _ => return Err("Unknown design version"),
@@ -366,9 +374,16 @@ impl Craft {
             .split_once('|')
             .map_or((data, None), |(base, list)| (base, Some(list)));
         let (count, records) = data.split_once(' ').ok_or(INVALID)?;
+        let (root, records) = if version == "KSP16" {
+            let (root, records) = records.split_once(' ').ok_or(INVALID)?;
+            (number(Some(root))?, records)
+        } else {
+            (0, records)
+        };
         let mut records = records.split(';');
         let mut craft = Self::read_design(records.next().ok_or(INVALID)?, version)?;
         craft.stage_count = number(Some(count))?;
+        craft.root = root;
         let mut seen = vec![false; craft.logical_len()];
         for record in records {
             let mut fields = record.split(',');
@@ -402,13 +417,13 @@ impl Craft {
                             Some("B") => EngineRole::Shared,
                             _ => return Err(INVALID),
                         },
-                        gimbal_limit: if matches!(version, "KSP11" | "KSP12" | "KSP15") {
+                        gimbal_limit: if matches!(version, "KSP11" | "KSP12" | "KSP15" | "KSP16") {
                             number(fields.next())?
                         } else {
                             100
                         },
                         tank: craft.config(i).ok_or(INVALID)?.tank,
-                        engine: if matches!(version, "KSP12" | "KSP15") {
+                        engine: if matches!(version, "KSP12" | "KSP15" | "KSP16") {
                             read_engine(&mut fields)?
                         } else {
                             None
@@ -523,6 +538,20 @@ mod tests {
         let craft = Craft::decode(design).unwrap();
         assert_eq!(craft.encode(), design);
         assert_eq!(Craft::decode(&craft.encode()), Ok(craft));
+    }
+
+    #[test]
+    fn nonzero_stack_root_round_trips_with_existing_geometry_and_settings() {
+        let design = concat!(
+            "KSP16 0 1 BaBa[1.25:2.5:3.4:M]Da 1,90,0,m2,0,0,wa[e:377:173:0:-31:false]",
+            ";2,-1,0,0,0,0,0,0,false,false,100,100,100,0,M,75,methane,110,10,80,60,20",
+            ";3,-1,0,0,0,0,0,4@0,1,0,0,0,0,0,0"
+        );
+        let craft = Craft::decode(design).unwrap();
+        assert_eq!(craft.root(), 1);
+        assert_eq!(craft.encode(), design);
+        assert_eq!(Craft::decode("KSP16 0 3 AaBaDa"), Err("Invalid stack root"));
+        assert_eq!(Craft::decode("KSP16 0 1 -"), Err("Invalid stack root"));
     }
 
     #[test]

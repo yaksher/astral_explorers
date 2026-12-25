@@ -11,6 +11,13 @@ const MISSING: &str = "Missing floating part";
 // namespaces while keeping the selection ID exact in the renderer's f32.
 const FLOATING_BASE: usize = 1 << 23;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Extent {
+    Single,
+    Descendants,
+    LowerStack,
+}
+
 /// A detached column uses the same attachment rules and codec as a rocket.
 /// A detached branch keeps one copy of the path back to its central tank
 /// as a local frame. That path and any rail left on the rocket are hidden.
@@ -57,8 +64,7 @@ impl Floating {
             return Err(INVALID);
         }
         if !self.mounted() {
-            // A copied side column may extend upward from its root.
-            if self.root != 0 && self.root + 1 != self.local.stack.len() {
+            if self.local.root != self.root {
                 return Err(INVALID);
             }
         } else {
@@ -323,36 +329,39 @@ impl Craft {
         first
     }
 
-    fn copy_attachment(&self, index: usize, include_tail: bool) -> Edit<Floating> {
+    fn copy_attachment(&self, index: usize, extent: Extent) -> Edit<Floating> {
         let mut local = Self {
             stage_count: self.stage_count,
             ..Self::empty()
         };
         let root = match self.locate(index).ok_or(MISSING)? {
             Center(i) => {
-                let end = if include_tail {
-                    self.stack.len()
-                } else {
-                    i + 1
+                let span = match extent {
+                    Extent::Single => i..i + 1,
+                    Extent::Descendants if i < self.root => 0..i + 1,
+                    Extent::Descendants if i == self.root => 0..self.stack.len(),
+                    Extent::Descendants | Extent::LowerStack => i..self.stack.len(),
                 };
-                local.stack.extend_from_slice(&self.stack[i..end]);
-                0
+                local.root = i - span.start;
+                local.stack.extend_from_slice(&self.stack[span]);
+                local.root
             }
             Side(b, i) if i != self.rings[b].anchor => {
                 // Children run away from the wall joint in both directions.
                 let ring = &self.rings[b];
-                let start = if include_tail && i < ring.anchor {
+                let start = if extent == Extent::Descendants && i < ring.anchor {
                     0
                 } else {
                     i
                 };
-                let end = if include_tail && i > ring.anchor {
+                let end = if extent == Extent::Descendants && i > ring.anchor {
                     ring.stack.len()
                 } else {
                     i + 1
                 };
+                local.root = i - start;
                 local.stack.extend_from_slice(&ring.stack[start..end]);
-                i - start
+                local.root
             }
             Rail(b) | Side(b, _) => local.copy_mount(self, b) + (index - self.first(b)),
         };
@@ -395,7 +404,7 @@ impl Craft {
     pub fn duplicated(&self, index: usize, position: [i32; 3]) -> Edit<(Self, usize)> {
         let group = match self.floating_slot(index) {
             Ok(slot) => self.floating[slot].clone(),
-            Err(_) => self.copy_attachment(index, true)?,
+            Err(_) => self.copy_attachment(index, Extent::Descendants)?,
         };
         self.with_floating(Floating { position, ..group })
     }
@@ -408,21 +417,33 @@ impl Craft {
         Ok((next, id))
     }
 
-    /// Park just the selected piece and the hardware mounted to it. When
-    /// removing it would leave an invalid joint, take the lower column too.
+    /// Park the selected piece and its mounts. If removing it leaves an
+    /// invalid axial joint, detach the column on its side of the root.
     fn detach(&self, index: usize) -> Edit<(Self, Floating)> {
-        let mut remaining = self.removed(index);
-        let include_tail = remaining.is_err();
-        if include_tail && let Some(Center(i)) = self.locate(index) {
-            let mut upper = self.clone();
-            upper.begin_geometry_edit();
-            upper.trim_radial(i..self.stack.len());
-            upper.stack.truncate(i);
-            upper.validate()?;
-            upper.finish_geometry_edit();
-            remaining = Ok(upper);
-        }
-        Ok((remaining?, self.copy_attachment(index, include_tail)?))
+        let mut extent = Extent::Single;
+        let remaining = match (self.removed(index), self.locate(index)) {
+            (Err(_), Some(Center(i))) => {
+                let mut next = self.clone();
+                next.begin_geometry_edit();
+                if i < self.root {
+                    let end = i + 1;
+                    next.trim_radial(0..end);
+                    next.stack.drain(..end);
+                    next.root -= end;
+                    extent = Extent::Descendants;
+                } else {
+                    next.trim_radial(i..self.stack.len());
+                    next.stack.truncate(i);
+                    next.root = next.root.min(i.saturating_sub(1));
+                    extent = Extent::LowerStack;
+                }
+                next.validate()?;
+                next.finish_geometry_edit();
+                next
+            }
+            (result, _) => result?,
+        };
+        Ok((remaining, self.copy_attachment(index, extent)?))
     }
 
     /// A new drop or reposition uses centimetres from the center of the
@@ -520,6 +541,11 @@ impl Craft {
             match destination {
                 Center(i) => {
                     next.stack.splice(i..=i, stack);
+                    if matches!(target, Placement::First) {
+                        next.root = i + root;
+                    } else if next.root > i {
+                        next.root += extra;
+                    }
                 }
                 Side(b, i) => {
                     let r = &mut next.rings[b];
@@ -641,6 +667,43 @@ mod tests {
             let p = Craft::decode(&p.encode()).unwrap();
             assert_eq!(p.reattach(id, target, false, 0).unwrap(), (c.clone(), i));
         }
+    }
+
+    #[test]
+    fn parked_axial_root_keeps_both_sides_and_can_start_a_stack() {
+        let craft = Craft::decode("KSP16 0 1 AaBaDa").unwrap();
+        let (copied, id) = craft.duplicated(craft.root(), [0; 3]).unwrap();
+        assert_eq!(copied.floating_count(), 3);
+        assert_eq!(copied.floating_instances(0.)[0].part, Tank);
+        let loaded = Craft::decode(&copied.encode()).unwrap();
+        assert_eq!(loaded, copied);
+
+        let mut detached = Craft::empty();
+        detached.floating = loaded.floating;
+        assert_eq!(
+            detached.reattach(id, Placement::First, false, 0),
+            Ok((craft, 1))
+        );
+    }
+
+    #[test]
+    fn detaching_an_upper_column_keeps_the_original_axial_root() {
+        let mut craft = Craft::empty();
+        for part in [Tank, Engine, Split, Core, Main] {
+            craft.insert(part, craft.stack_len()).unwrap();
+        }
+        craft.root = 4;
+        assert!(craft.removed(2).is_err());
+        let (parked, id) = craft.parked(2, [0; 3], 0).unwrap();
+        assert_eq!(parked.root(), 1);
+        assert_eq!(parked.part(parked.root()), Some(Main));
+        assert_eq!(parked.floating[0].local.root(), 2);
+        let loaded = Craft::decode(&parked.encode()).unwrap();
+        let socket = Node {
+            index: 0,
+            top: true,
+        };
+        assert_eq!(loaded.reattach(id, socket, false, 0), Ok((craft, 2)));
     }
 
     #[test]

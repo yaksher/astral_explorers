@@ -108,6 +108,8 @@ impl Ring {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Craft {
+    // First assembled central part. Joints above it point down, those below up.
+    root: usize,
     stack: Vec<Piece>,
     rings: Vec<Ring>,
     stage_count: u8,
@@ -329,8 +331,13 @@ impl Craft {
         }
     }
 
+    pub fn root(&self) -> usize {
+        self.root
+    }
+
     pub const fn empty() -> Self {
         Self {
+            root: 0,
             stack: Vec::new(),
             rings: Vec::new(),
             stage_count: 0,
@@ -406,11 +413,8 @@ impl Craft {
             });
             depth += p.config.hardware(p.part).height;
         }
-        // The top of the central stack is its root. A transform travels
-        // through the lower joints before their side mounts are resolved.
-        for i in 1..out.len() {
-            let parent = out[i - 1];
-            out[i].follow(parent);
+        if !out.is_empty() {
+            transform::mount_column(&mut out, self.root);
         }
         Instance::fit_shrouds(&mut out);
         let mut column = 0;

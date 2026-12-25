@@ -81,7 +81,7 @@ impl Editor {
         pose
     }
     fn vehicle_shift(&self, index: usize, axis: usize, delta: i32) -> Option<BayView> {
-        if self.tools.tool != Tool::Translate || index != self.view.root {
+        if self.tools.tool != Tool::Translate || index != self.craft.root() {
             return None;
         }
         let mut local = [0.; 3];
@@ -204,7 +204,7 @@ impl Editor {
         let r = rect(g.w - RIGHT + 4., TOP + 14., RIGHT - 16., 194.);
         panel(g, r);
         let move_tool = self.tools.tool == Tool::Translate;
-        let whole = move_tool && index == view.root;
+        let whole = move_tool && index == self.craft.root();
         let (values, unit) = if whole {
             let part = self.report.instances()[index];
             let pos = view.tip + floating::vec3(part.center());

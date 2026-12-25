@@ -13,7 +13,6 @@ impl BayView {
         // designs still have clearance for inspecting the engine bells.
         let tip = Vec3::Y * (f64::from(size.axial) + 3.).max(20.);
         Self {
-            root: 0,
             tip,
             focus: tip,
             height: 0.,
@@ -312,7 +311,7 @@ fn over_hull(origin: Vec3, ray: Vec3, part: Instance) -> bool {
 
 impl Editor {
     pub(super) fn pick_up_vehicle(&mut self, g: &Canvas, camera: &Camera) {
-        let root = self.view.root;
+        let root = self.craft.root();
         let center = self.view.tip + vec3(self.report.instances()[root].center());
         let mut grip = Grip::new(Source::Existing(root), self.craft.clone(), root, self.view);
         // Use the point actually clicked so an off-centre pick never jumps.
@@ -340,7 +339,7 @@ impl Editor {
         let camera = view.draw_assembly(g, bay, &self.orbit, &self.craft, &self.report);
         self.balance
             .markers(g, &camera, self.estimates.report(&self.report));
-        spatial::preview(g, view.root);
+        spatial::preview(g, self.craft.root());
         if inside && g.i.pressed {
             self.commit_move(view);
         }

@@ -312,17 +312,16 @@ impl Editor {
         let mut view = grip.lifted.view;
         match target {
             First => {
-                view.root = index;
                 let point = camera.bay_point(g.mx, g.my, view.focus);
                 view.tip = point - floating::vec3(report.instances()[index].center());
             }
-            Node { index, top } if index + usize::from(!top) <= view.root => {
-                // The graft can include other parts above or below the part held.
+            Node {
+                index: 0,
+                top: true,
+            } => {
+                // Keep the original stack still when a graft extends the nose.
                 let added = next.stack_len() - craft.stack_len();
-                view.root += added;
-                if index == 0 && top {
-                    view.tip.y += f64::from(report.instances()[added].depth);
-                }
+                view.tip.y += f64::from(report.instances()[added].depth);
             }
             _ => {}
         }

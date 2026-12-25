@@ -351,14 +351,8 @@ impl Editor {
     fn nudge(&mut self, index: usize, up: bool, ctrl: bool) {
         match self.craft.nudge(index, up, ctrl) {
             Ok((craft, dest)) => {
-                let mut view = self.view;
-                if view.root == index {
-                    view.root = dest;
-                } else if view.root == dest {
-                    view.root = index;
-                }
                 let report = craft.check();
-                self.commit_at(craft, report, Some(dest), view);
+                self.commit(craft, report, Some(dest));
             }
             Err(reason) => self.notify(reason),
         }
@@ -379,10 +373,6 @@ impl Editor {
     }
     fn after_pickup(&self, index: usize, remaining: &Craft) -> BayView {
         let mut view = self.view;
-        if index < view.root {
-            view.root -= 1;
-        }
-        view.root = view.root.min(remaining.stack_len().saturating_sub(1));
         if index == 0 && !remaining.is_empty() {
             // Removing the nose leaves the next piece in the same place.
             view.tip.y -= f64::from(self.report.instances()[0].height());
@@ -697,7 +687,7 @@ impl Editor {
             self.copy = hover.map_or(0, |index| self.closest_copy(g, &camera, index));
             if !transforming && let Some(index) = hover {
                 let copying = g.i.hits[crate::platform::OPTION_CLICK] != 0;
-                if index == self.view.root && !copying && !control(g) {
+                if index == self.craft.root() && !copying && !control(g) {
                     self.pick_up_vehicle(g, &camera);
                 } else {
                     self.pick_up(index, copying);
@@ -2646,16 +2636,16 @@ mod tests {
         let center =
             |e: &Editor, i: usize| e.view.tip + floating::vec3(e.report.instances()[i].center());
         let root = center(&e, 1);
-        assert_eq!(e.view.root, 1);
+        assert_eq!(e.craft.root(), 1);
         e.history(true);
-        assert_eq!(e.view.root, 0);
+        assert_eq!(e.craft.root(), 0);
         assert_eq!(e.view.tip, origin);
         assert!((center(&e, 0) - root).len() < 1e-5);
         e.history(false);
         assert_eq!(center(&e, 1), root);
-        assert_eq!(e.view.root, 1);
+        assert_eq!(e.craft.root(), 1);
         e.remove(0);
-        assert_eq!(e.view.root, 0);
+        assert_eq!(e.craft.root(), 0);
         assert!((center(&e, 0) - root).len() < 1e-5);
 
         // The editor frame contributes no offsets to the pad vehicle.
@@ -2680,7 +2670,7 @@ mod tests {
         e.orbit.elevation = 0.33;
         grab(&mut e, Booster);
         place(&mut e, (938., 374.), false, true);
-        assert_eq!(e.view.root, 1);
+        assert_eq!(e.craft.root(), 1);
         let parked = |e: &Editor| e.view.tip + floating::vec3(e.view.parked(&e.craft)[0].center());
         let before = parked(&e);
         let origin = e.view.tip;
