@@ -405,9 +405,20 @@ fn nozzle_mark(g: &mut Canvas, b: Rect, part: Part, hot: bool) {
 }
 
 fn name_bytes(text: &str) -> impl Iterator<Item = u8> + Clone + '_ {
-    text.bytes()
-        .filter(u8::is_ascii_alphanumeric)
-        .map(|b| b.to_ascii_lowercase())
+    let bytes = text.as_bytes();
+    bytes.iter().enumerate().filter_map(move |(i, &b)| {
+        // An x between a count and a name is the ASCII form of ×. Keep x
+        // in names such as X200 and Phoenix.
+        if b.eq_ignore_ascii_case(&b'x') {
+            let before = bytes[..i].iter().rev().find(|c| !c.is_ascii_whitespace());
+            let after = bytes[i + 1..].iter().find(|c| !c.is_ascii_whitespace());
+            if before.is_some_and(u8::is_ascii_digit) && after.is_none_or(u8::is_ascii_alphanumeric)
+            {
+                return None;
+            }
+        }
+        b.is_ascii_alphanumeric().then(|| b.to_ascii_lowercase())
+    })
 }
 
 // Normalize once per filter rebuild. Names are scanned without allocating
@@ -509,8 +520,12 @@ impl FilterCache {
 impl Editor {
     pub(crate) fn filter_parts(&mut self, query: &str) -> Result<(), &'static str> {
         let query = query.trim();
-        if query.len() > files::MAX_NAME_CHARS || !query.bytes().all(|b| (32..=126).contains(&b)) {
-            return Err("Use at most 48 printable ASCII characters for the part search");
+        if query.chars().count() > files::MAX_NAME_CHARS
+            || !query
+                .chars()
+                .all(|c| (' '..='~').contains(&c) || matches!(c, '×' | '·'))
+        {
+            return Err("Use at most 48 printable ASCII characters, × or · for the part search");
         }
         self.part_query = query.to_owned();
         self.category = Category::All;
@@ -833,6 +848,39 @@ mod tests {
                 .map(|part| part.spec().name.as_ref())
                 .collect();
             assert_eq!(found, names);
+        }
+    }
+
+    #[test]
+    fn printed_multipliers_and_ascii_searches_agree() {
+        let full = craft::parts();
+        let mut cache = FilterCache::default();
+        let mut editor = Editor::default();
+        for part in [
+            Part::FiveF1,
+            Part::FiveJ2,
+            Part::NineRutherford,
+            Part::NineMerlin,
+            Part::TwinRL10,
+        ] {
+            let label = &part.spec().label;
+            assert!(label.contains('×'));
+            editor.filter_parts(label).unwrap();
+            let printed = cache.select(full, Category::All, label).to_vec();
+            assert!(printed.contains(&part), "{label}");
+            for query in [label.replace('×', "x"), label.replace('×', " ")] {
+                editor.filter_parts(&query).unwrap();
+                assert_eq!(cache.select(full, Category::All, &query), printed);
+            }
+        }
+        assert!(NameQuery::new("5xF1").in_name("5 × F-1"));
+        assert!(NameQuery::new("5 x").in_name("5 × F-1"));
+        assert!(NameQuery::new("F-1 x5").in_name("F-1 ×5"));
+        assert!(NameQuery::new("X200").in_name("X200"));
+        assert!(NameQuery::new("Dove · cabin").in_name("Dove · cabin"));
+        editor.filter_parts("Dove · cabin").unwrap();
+        for query in ["Fé", "F🚀", "F\n1", &"×".repeat(files::MAX_NAME_CHARS + 1)] {
+            assert!(editor.filter_parts(query).is_err(), "{query:?}");
         }
     }
 

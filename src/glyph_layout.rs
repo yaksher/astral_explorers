@@ -2,7 +2,7 @@
 //! A Host owns this cache and its glyph buffer. Keep exact label stamps
 //! so unchanged ranges can remain in place; rebuild the suffix if an
 //! edited label changes its number of triangles.
-use super::{Glyph, Text, glyph};
+use super::{Glyph, Text, atlas_bytes, glyph};
 
 #[derive(Default)]
 struct LabelStamp {
@@ -40,7 +40,7 @@ impl LabelStamp {
 fn quads(t: &Text, adv: &[f32; 384], mut emit: impl FnMut([Glyph; 6])) {
     let scale = t.size / 48.;
     let mut x = t.x;
-    for b in t.text.bytes() {
+    for b in atlas_bytes(&t.text) {
         let i = glyph(b, t.font);
         if b != b' ' {
             let uv = (i % 16, i / 16);
@@ -69,7 +69,7 @@ impl GlyphLayout {
         let mut prefix = 0;
         for (t, old) in labels.iter().zip(&mut self.labels) {
             if !old.matches(t) {
-                let count = t.text.bytes().filter(|&b| b != b' ').count() * 6;
+                let count = atlas_bytes(&t.text).filter(|&b| b != b' ').count() * 6;
                 if count != old.end - start {
                     break;
                 }
@@ -106,7 +106,7 @@ fn uncached(labels: &[Text], adv: &[f32; 384], out: &mut Vec<Glyph>) {
     for t in labels {
         let scale = t.size / 48.;
         let mut x = t.x;
-        for b in t.text.bytes() {
+        for b in atlas_bytes(&t.text) {
             let i = glyph(b, t.font);
             if b != b' ' {
                 let uv = (i % 16, i / 16);
@@ -207,6 +207,34 @@ mod tests {
             color: 0xabcdef01,
             font,
             text: text.into(),
+        }
+    }
+
+    #[test]
+    fn catalogue_glyph_fallback_matches_measured_ascii_text() {
+        use super::super::{measure, test_input};
+
+        let _ = test_input();
+        let adv = std::array::from_fn(|i| 2. + i as f32 * 0.125);
+        let mut expected = Vec::new();
+        let mut actual = Vec::new();
+        let mut cache = GlyphLayout::default();
+        for (printed, ascii) in [
+            ("5 × F-1", "5 x F-1"),
+            ("Rocketdyne F-1 ×5", "Rocketdyne F-1 x5"),
+            ("Saturn S-IC · sea level", "Saturn S-IC | sea level"),
+            ("MMH / NTO · one nozzle", "MMH / NTO | one nozzle"),
+            ("−2–3\u{a0}m 🪐", "-2-3 m ?"),
+        ] {
+            for font in 0..3 {
+                assert_eq!(measure(printed, 48., font), measure(ascii, 48., font));
+                let ascii = [label(ascii, font), label("Later label", font)];
+                let printed = [label(printed, font), label("Later label", font)];
+                uncached(&ascii, &adv, &mut expected);
+                cache.populate(&ascii, &adv, &mut actual);
+                cache.populate(&printed, &adv, &mut actual);
+                same(&expected, &actual);
+            }
         }
     }
 

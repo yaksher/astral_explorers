@@ -200,6 +200,25 @@ const _: () = {
     assert!(std::mem::offset_of!(Packet, scene) == 32);
 };
 static ADVANCE: OnceLock<[f32; 384]> = OnceLock::new();
+
+// Both native atlases hold ASCII. Decode other labels by scalar so the
+// fallback occupies the same glyphs in measurement, layout, and the cache.
+fn atlas_bytes(text: &str) -> impl Iterator<Item = u8> + '_ {
+    let (ascii, unicode) = if text.is_ascii() {
+        (text, "")
+    } else {
+        ("", text)
+    };
+    ascii.bytes().chain(unicode.chars().map(|c| match c {
+        ' '..='~' => c as u8,
+        '×' => b'x',
+        '·' => b'|',
+        '−' | '–' | '—' => b'-',
+        '\u{a0}' | '\u{202f}' => b' ',
+        _ => b'?',
+    }))
+}
+
 fn glyph(b: u8, font: u32) -> usize {
     (font * 128) as usize
         + if (32..127).contains(&b) {
@@ -210,7 +229,7 @@ fn glyph(b: u8, font: u32) -> usize {
 }
 pub fn measure(text: &str, size: f32, font: u32) -> f32 {
     let a = ADVANCE.get().expect("initialized font atlas");
-    text.bytes().map(|b| a[glyph(b, font)]).sum::<f32>() * size / 48.
+    atlas_bytes(text).map(|b| a[glyph(b, font)]).sum::<f32>() * size / 48.
 }
 #[repr(C)]
 #[derive(Clone, Copy)]
