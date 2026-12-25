@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "record": "centaur-twin",
+  "concept": "Silver study",
+  "kind": "decorative-reference",
+  "source": "generate_launch_spacecraft_art.py",
+  "reference": "../06-rl10/art.json",
+  "display": "two separate views of one source prop, not a physical assembly",
+  "azimuths": [
+    30,
+    220
+  ],
+  "functional": false
+}

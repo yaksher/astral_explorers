@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "record": "sii-five",
+  "concept": "Vase study",
+  "kind": "decorative-reference",
+  "source": "generate_launch_spacecraft_art.py",
+  "reference": "../08-j2/art.json",
+  "display": "two separate views of one source prop, not a physical assembly",
+  "azimuths": [
+    10,
+    175
+  ],
+  "functional": false
+}

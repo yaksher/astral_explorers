@@ -1,7 +1,7 @@
 {
   "source": "research/hardware/catalogue/{launch,spacecraft}.toml (IDs only)",
   "expected": 23,
-  "completed": 10,
+  "completed": 16,
   "entries": [
     {
       "record": "01-rutherford",
@@ -114,6 +114,60 @@
         "1.rgba": "3b6765a70e82794abc1755887879baca03e1bff2a580a2abe195cd45e0689e91",
         "seams.json": "039e189c2bbcde2d98c91a0ce45a487c3b3a58cb4277b65b883c8b85438527f0"
       }
+    },
+    {
+      "record": "electron-nine",
+      "kind": "decorative-reference",
+      "folder": "electron-nine",
+      "sha256": {
+        "art.json": "f8cb885d1cf06aca574c46d521237c8ae3633a1905626d0caa62e6a01ff4c38a",
+        "preview.png": "ebef1c083dd31c64da5205fa0ac4affd4b336d458472d6f73a6e7be3c5fdad90"
+      }
+    },
+    {
+      "record": "falcon-nine",
+      "kind": "decorative-reference",
+      "folder": "falcon-nine",
+      "sha256": {
+        "art.json": "8a693a3345fa2b3441c4ac983a895a741075dbfb45f15636671abccd6c15b99f",
+        "preview.png": "a13cce7b95765f0600369a888b44b81df50904b85605e7f9994e68f8ee83f4ec"
+      }
+    },
+    {
+      "record": "centaur-twin",
+      "kind": "decorative-reference",
+      "folder": "centaur-twin",
+      "sha256": {
+        "art.json": "2c45de3976135701fdd154b60c89b6f304f3a95623421f32bc69b43a17ca1e98",
+        "preview.png": "bfc7916bf5ccf87b1818f6eee2238ed040f77689780a794c17efe61e544af3b4"
+      }
+    },
+    {
+      "record": "sic-five",
+      "kind": "decorative-reference",
+      "folder": "sic-five",
+      "sha256": {
+        "art.json": "1cc8791da38a82a8e78848e7b657217f5afe3886b081d7159899b250c77526ed",
+        "preview.png": "a860a25ee5cf02212c3c71febe4ef1a9cf552cb57e2a45abe664ac26a2b2ca68"
+      }
+    },
+    {
+      "record": "sii-five",
+      "kind": "decorative-reference",
+      "folder": "sii-five",
+      "sha256": {
+        "art.json": "c405c4597a912a1231279d96c92a74507519f473ac7f89fd038ffd416fd16800",
+        "preview.png": "c2b648e38ecec03366952991970d21304439e1efeb1be1766c86edc93776828b"
+      }
+    },
+    {
+      "record": "sivb-single",
+      "kind": "decorative-reference",
+      "folder": "sivb-single",
+      "sha256": {
+        "art.json": "62dc10befc438679676fd832cbafcf9ab6be7e8bff5253d61a44b4cd44299dad",
+        "preview.png": "29b779342feb9694e09f365e574dc04b7ef12d6944de06f560be3648afa2e4f2"
+      }
     }
   ],
   "pending": [
@@ -123,13 +177,7 @@
     "14-mle",
     "15-aps",
     "16-dps",
-    "17-sps",
-    "electron-nine",
-    "falcon-nine",
-    "centaur-twin",
-    "sic-five",
-    "sii-five",
-    "sivb-single"
+    "17-sps"
   ],
   "note": "Decorative artwork only; no engineering dimensions or operational layout. Packs are display references."
 }
