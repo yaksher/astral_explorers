@@ -17,8 +17,13 @@ struct EffectRaster {
     float4 tint;
     float2 variation [[flat]];
     uint shape [[flat]];
+    float2 cells [[flat]];
     float4 eye [[flat]]; // camera in nozzle coordinates, free length or normalized focal length
 };
+
+inline EffectRaster hiddenEffect(){
+    return {float4(0,0,-1,1),float2(0),float4(0),float2(0),Puff,float2(0),float4(0)};
+}
 
 // Three stable variates per quad, independent of the order of the bursts.
 inline float3 particleRandom(uint seed,uint quad){
@@ -56,7 +61,7 @@ inline EffectRaster exhaustVertex(Effect e,uint face,float2 corner,constant floa
     if(refract)face-=32u;
     bool shock=!refract && face<6u;
     if(face>=12u || len<.0001f || (shock && (family==DryJet || family==Xenon)))
-        return {float4(0,0,-1,1),float2(0),float4(0),float2(0),Puff,float4(0)};
+        return hiddenEffect();
     face%=6u;
     float3 axis=delta/len;
     if(refract)len*=family==DryJet?2.35f:1.32f;
@@ -78,7 +83,7 @@ inline EffectRaster exhaustVertex(Effect e,uint face,float2 corner,constant floa
         p.yz=w*(face<4u?float2(signFace,corner.y):float2(corner.y,signFace));
         front=signFace*(face<4u?eye.y:eye.z)>eyeWidth;
     }
-    if(front==inside)return {float4(0,0,-1,1),float2(0),float4(0),float2(0),Puff,float4(0)};
+    if(front==inside)return hiddenEffect();
     float3 q=start+(axis*p.x+side*p.y+other*p.z)*e.scale;
     float depth=dot(q,readAxis(s,23));
     float2 xy=float2(dot(q,readAxis(s,26)),dot(q,readAxis(s,29)));
@@ -86,8 +91,15 @@ inline EffectRaster exhaustVertex(Effect e,uint face,float2 corner,constant floa
     float2 pivot=float2(s[32],s[33])/screen*float2(2,-2)+float2(-1,1);
     float4 clip=float4(pivot*depth+xy*(2.f*s[34])/screen,.1f,depth);
     float power=e.normal.x;
+    // Signed spatial frequency and contrast. Compression reaches the
+    // axis sooner in an overexpanded jet. Very thin air cannot sustain
+    // a repeating shock system, even with a large pressure mismatch.
+    float mismatch=e.normal.z;
+    float spacing=4.8f+1.65f*abs(mismatch)+3.8f*max(0.f,mismatch);
+    float strength=smoothstep(.02f,.21f,abs(mismatch))*smoothstep(.31f,.76f,e.air);
+    float2 cells=float2((mismatch>0.f?1.f:-1.f)/spacing,strength);
     return {clip,p.xy,float4(p.z,span,power,e.air),float2(e.age,particleRandom(e.seed,0u).x),
-            refract?Refract:Exhaust+family+(shock?16u:0u),float4(eye,refract?s[34]/s[0]:len/e.scale)};
+            refract?Refract:Exhaust+family+(shock?16u:0u),cells,float4(eye,refract?s[34]/s[0]:len/e.scale)};
 }
 
 vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
@@ -97,17 +109,17 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
     uint i=vid/6;
     // Six extra faces per ordinary record in the distortion-only draw.
     if(i>=32u && (e.kind!=RocketJet || e.air<=.28f || (e.seed&15u)==Xenon))
-        return {float4(0,0,-1,1),float2(0),float4(0),float2(0),Puff,float4(0)};
+        return hiddenEffect();
     // Several consecutive packets form a continuous leak or flame. Cull
     // the unused quads before doing any particle or projection math.
     if((e.kind==Fire && i>=5) || (e.kind==Leak && i>=8) || (e.kind==DustKick && i>=13))
-        return {float4(0,0,-1,1),float2(0),float4(0),float2(0),Puff,float4(0)};
+        return hiddenEffect();
     if(e.kind==HotPart){
-        if(i>0u)return {float4(0,0,-1,1),float2(0),float4(0),float2(0),Puff,float4(0)};
+        if(i>0u)return hiddenEffect();
         float3 right=readAxis(s,26),up=readAxis(s,29),forward=readAxis(s,23);
         float3 p=e.center;
         float depth=dot(p,forward);
-        if(depth<.1f)return {float4(0,0,-1,1),float2(0),float4(0),float2(0),Puff,float4(0)};
+        if(depth<.1f)return hiddenEffect();
         float2 axis=effectMotion(e.direction,p,depth,right,up,forward);
         float extent=length(axis);
         float2 along=extent>.0001f?axis/extent:float2(1,0);
@@ -118,7 +130,7 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
         float4 clip=float4(pivot*depth+xy*(2.f*s[34])/size,.1f,depth);
         float3 light=incandescentSurface(float3(0),e.air*11800.f,1.f);
         float aspect=extent/e.scale;
-        return {clip,corner,float4(light,0),float2(aspect,0),Bloom,float4(0)};
+        return {clip,corner,float4(light,0),float2(aspect,0),Bloom,float2(0),float4(0)};
     }
     if(e.kind==RocketJet)return exhaustVertex(e,i,burstCorners[vid%6],s);
     if(e.kind==GroundWash){
@@ -157,7 +169,7 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
         float alpha=(1.f-smoothstep(.45f,1.f,t))*(.27f+.52f*air);
         alpha*=smoothstep(0.f,.08f,t)*(1.f-smoothstep(.52f,1.f,e.direction.y));
         if(z<.1f || z<.22f*rad)clip=float4(0,0,-1,1);
-        return {clip,corner,float4(alpha,air,t,e.age),a.xy,WashCloud,float4(0)};
+        return {clip,corner,float4(alpha,air,t,e.age),a.xy,WashCloud,float2(0),float4(0)};
     }
     if(e.kind==Meteor){
         // The main ribbon uses endpoint depths. Sparks detach from its
@@ -177,7 +189,7 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
             float2 xy=float2(dot(start,right),dot(start,up))+radius*corner;
             float4 clip=float4(pivot*z+xy*(2.f*s[34])/size,.1f,z);
             if(z<=.1f)clip=float4(0,0,-1,1);
-            return {clip,corner,float4(e.air,float(i),0,0),float2(e.age,a.y),Incandescent,float4(0)};
+            return {clip,corner,float4(e.air,float(i),0,0),float2(e.age,a.y),Incandescent,float2(0),float4(0)};
         }
         bool plume=i==2u;
         float phase=fract(a.x+e.age*(1.25f+floor(a.z*6.f)*.25f));
@@ -203,13 +215,13 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
         if(!plume){
             float fade=e.air*(1.f-smoothstep(.02f,.97f,phase))*(.33f+.81f*a.x);
             return {clip,float2(-corner.x,corner.y),float4(2.f,1.25f-.9f*phase,.24f,0.f)*fade,
-                    float2(0),Streak,float4(0)};
+                    float2(0),Streak,float2(0),float4(0)};
         }
         return {clip,float2(u,corner.y),float4(e.air,height,length(delta),0),
-                float2(e.age,a.y),IonTrail,float4(0)};
+                float2(e.age,a.y),IonTrail,float2(0),float4(0)};
     }
     if(e.kind==HeatBeam){
-        if(i>0)return {float4(0,0,-1,1),float2(0),float4(0),float2(0),Puff,float4(0)};
+        if(i>0)return hiddenEffect();
         // A single strip with independent endpoint depths. Let the
         // hardware near plane clip the strip even when the camera passes it.
         float3 right=readAxis(s,26), up=readAxis(s,29), forward=readAxis(s,23);
@@ -226,7 +238,7 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
         float2 xy=a+b*t+side*(corner.y*width);
         float2 pivot=float2(s[32],s[33])/size*float2(2,-2)+float2(-1,1);
         return {float4(pivot*depth+xy*(2.f*s[34])/size,.1f,depth),
-                corner,float4(0),float2(0),Ribbon,float4(0)};
+                corner,float4(0),float2(0),Ribbon,float2(0),float4(0)};
     }
     if(e.kind==PlasmaSample){
         // Every occupied wind ray contributes a soft spot at its own
@@ -240,7 +252,7 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
         float depth=dot(center,forward);
         float2 xy=float2(dot(center,right),dot(center,up));
         if(i==0u){
-            if(dot(path,path)==0.f)return {float4(0,0,-1,1),float2(0),float4(0),float2(0),Puff,float4(0)};
+            if(dot(path,path)==0.f)return hiddenEffect();
             float3 axis=e.normal;
             float3 spread=path-axis*dot(path,axis);
             float3 offset=spread*(e.scale*1.38f/max(.00001f,length(spread)));
@@ -255,13 +267,13 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
             xy+=side*corner.y*(2.45f*e.scale+t*.038f*length(path));
             float z=.1f*depth/max(.05f,depth-.8f*e.scale);
             return {float4(pivot*depth+xy*(2.f*s[34])/screen,z,depth),
-                    float2(t,corner.y),float4(e.air,e.age,length(path)/e.scale,0),grid,PlasmaWake,float4(0)};
+                    float2(t,corner.y),float4(e.air,e.age,length(path)/e.scale,0),grid,PlasmaWake,float2(0),float4(0)};
         }
         xy+=corner*(2.65f*e.scale);
         // Test the near part of the luminous volume against the skin.
         float z=.1f*depth/max(.05f,depth-1.1f*e.scale);
         return {float4(pivot*depth+xy*(2.f*s[34])/screen,z,depth),
-                corner,float4(e.air,e.age,facing,0),grid,Ionized,float4(0)};
+                corner,float4(e.air,e.age,facing,0),grid,Ionized,float2(0),float4(0)};
     }
     if(e.kind==VaporBand){
         float2 q=burstCorners[vid%6]*.5f+.5f;
@@ -285,7 +297,7 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
         float2 pivot=float2(s[32],s[33])/screen*float2(2,-2)+float2(-1,1);
         return {float4(pivot*depth+xy*(2.f*s[34])/screen,.1f,depth),
                 float2(theta,t),float4(e.air,1.f-facing,0.f,0.f),
-                float2(e.age,0.f),Condensed,float4(0)};
+                float2(e.age,0.f),Condensed,float2(0),float4(0)};
     }
     bool ground=e.kind==SurfaceBlast, scrape=e.kind==Sparks || e.kind==HullStrike;
     bool fire=e.kind==Explosion || ground;
@@ -309,7 +321,7 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
         float end=mix(.073f,.125f,confined);
         float pulse=1.f-smoothstep(.014f,end,t);
         if(i<12u){
-            if(pulse<=0.f)return {float4(0,0,-1,1),float2(0),float4(0),float2(0),Puff,float4(0)};
+            if(pulse<=0.f)return hiddenEffect();
             float reach=r*mix(5.4f,8.f,confined)*mix(.32f,1.f,smoothstep(0.f,.03f,t));
             e.scale=.42f*r;
             e.direction=bore*reach;
@@ -528,7 +540,7 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
     // occludes behind remote terrain or a camera-facing obstruction.
     if(shape==BlastFront)clip.z*=depth/max(.1f,max(.35f*depth,depth-radius*.55f));
     if(depth<.1f || !any(tint.xy>0.f))clip=float4(0,0,-1,1);
-    return {clip,corner,tint,variation,shape,float4(0)};
+    return {clip,corner,tint,variation,shape,float2(0),float4(0)};
 }
 
 // Distance to the far wall. The near wall is the rasterized surface.
@@ -591,6 +603,10 @@ inline float4 exhaustLight(EffectRaster in,texture3d<float> noise){
     bool clean=family==Hydrolox || family==Methalox;
     float spread=1.f-air;
     float freeJet=spread*spread;
+    // Clean-burning jets reveal the wave fronts through the flame.
+    // Soot and incandescent solid particles veil most of that contrast.
+    float contrast=clean?1.f:(saturn?.19f:(solid?.12f:(merlin?.79f:.6f)));
+    float cells=contrast*in.cells.y*(1.f-smoothstep(.85f,.995f,abs(d.x)));
     float3 hot=float3(1.95f,1.38f,.70f);
     float3 fire=float3(1.30f,.32f,.035f);
     float3 shell=float3(.93f,.38f,.095f);
@@ -687,6 +703,21 @@ inline float4 exhaustLight(EffectRaster in,texture3d<float> noise){
         float opening=freeJet*(family==VacuumMerlin?.13f:.204f);
         float widening=opening*(x-2.f*(1.f-exp2(-.72f*x)));
         float coreWidth=.92f+x*((merlin?.016f:(saturn?.039f:.027f))+.024f*spread)+widening;
+        // Opposing oblique fronts reflect between the axis and shear
+        // layer. Spacing contracts as the jet mixes. Disturb the fronts
+        // with the same gas field, leaving the nozzle attachment steady.
+        float wave=0.f,focus=0.f,amplitude=0.f;
+        if(cells>0.f){
+            float cycle=x*abs(in.cells.x);
+            amplitude=cells*smoothstep(0.f,.18f,cycle)*(1.f-smoothstep(.65f,4.8f,cycle));
+            float phaseCell=cycle*(1.f+.035f*cycle)+(in.cells.x>0.f?.12f:.62f);
+            float cone=2.f*abs(fract(phaseCell+.5f+.052f*mixIn*curl)-.5f);
+            float radialRatio=r/coreWidth;
+            float front=abs(radialRatio-.90f*cone);
+            wave=1.f-smoothstep(.04f,.32f+.18f*t,front);
+            focus=1.f-smoothstep(.28f,.92f,1.32f*cone+1.44f*radialRatio);
+            coreWidth*=1.f+amplitude*(.42f*cone-.20f);
+        }
         float rho=r/coreWidth;
         float breakup=mixIn*(clean?.36f:.78f)*curl*(1.f-.83f*freeJet);
         float body=1.f-smoothstep(.44f,1.24f,rho+.42f*t-breakup);
@@ -695,6 +726,8 @@ inline float4 exhaustLight(EffectRaster in,texture3d<float> noise){
         core/=1.f+widening*(1.f+.047f*x);
         float white=(1.f-smoothstep(.02f,.78f,t+.29f*rho-.41f*breakup));
         float3 flame=mix(fire,hot,white);
+        core*=1.f+amplitude*(1.12f*wave+2.1f*focus-.61f);
+        flame+=amplitude*(wave*.28f+focus*.65f)*hot;
         // Soot from F-1 turbine exhaust veils the first few radii.
         if(saturn)flame*=.42f+.58f*smoothstep(0.f,3.4f,x);
         radiance+=flame*(intensity*core*ds);

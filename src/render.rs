@@ -423,7 +423,8 @@ impl RecordedFrame {
                     || (e.kind == Effect::EXHAUST
                         && (e.seed & 15 > 9
                             || !(0.0..=1.).contains(&e.normal[0])
-                            || e.normal[1] < 0.))
+                            || e.normal[1] < 0.
+                            || !(-1.0..=1.).contains(&e.normal[2])))
                     || (e.kind == Effect::VAPOR && e.seed > 5)
                     || e.age < 0.
                     || e.scale <= 0.

@@ -61,8 +61,9 @@ impl Flame {
 
     // Optical lengths in exit radii. Stock nozzles have thrust curves
     // but no exit pressure, so use representative pressure scales in atm.
-    // Custom bells supply their own isentropic exit pressure.
-    fn profile(self, exit_atm: Option<f64>, pressure: f64) -> (f64, f64) {
+    // Custom bells supply their own isentropic exit pressure. The signed
+    // mismatch distinguishes underexpansion (positive) from overexpansion.
+    fn profile(self, exit_atm: Option<f64>, pressure: f64) -> (f64, f64, f64) {
         let (reach, reference) = match self {
             Self::F1 => (52., 0.65),
             Self::Merlin => (62., 0.78),
@@ -72,12 +73,18 @@ impl Flame {
             Self::Methane => (38., 0.55),
             Self::Solid => (62., 0.8),
             Self::Storable => (20., 0.18),
-            Self::Turbine => return (12., 1.),
-            Self::Ion => return (12., 0.),
+            Self::Turbine => return (12., 1., 0.),
+            Self::Ion => return (12., 0., 0.),
         };
         let exit = exit_atm.unwrap_or(reference);
         let confinement = plume_confinement(pressure, exit);
-        (reach * (0.66 + 0.34 * confinement), confinement)
+        // Vacuum has no ambient gas to confine the shock cells.
+        let mismatch = if pressure > 0. {
+            ((exit - pressure) / (exit + pressure)).clamp(-1., 1.)
+        } else {
+            0.
+        };
+        (reach * (0.66 + 0.34 * confinement), confinement, mismatch)
     }
 }
 
@@ -148,7 +155,7 @@ impl Emitter<'_> {
         }
         let power = (force / rated).min(1.).sqrt();
         let family = Flame::of(part, nozzle.solid);
-        let (reach, confinement) = family.profile(nozzle.exit_atm, self.pressure);
+        let (reach, confinement, mismatch) = family.profile(nozzle.exit_atm, self.pressure);
         let count = if part.part.motor() && part.part.spec().model.is_empty() {
             part.bell_centers().len().max(1)
         } else {
@@ -196,7 +203,7 @@ impl Emitter<'_> {
             }
             self.out.push(Effect {
                 center: xyz(center),
-                normal: [power as f32, clearance as f32, 0.],
+                normal: [power as f32, clearance as f32, mismatch as f32],
                 direction: xyz(delta),
                 air: confinement as f32,
                 scale: radius,
@@ -376,12 +383,25 @@ mod tests {
     #[test]
     fn confinement_tracks_ambient_and_design_pressure() {
         let profile = |ambient| Flame::Merlin.profile(Some(0.8), ambient);
-        let (short, vacuum) = profile(0.);
-        let (middle, thin) = profile(0.05);
-        let (long, dense) = profile(1.);
+        let (short, vacuum, _) = profile(0.);
+        let (middle, thin, _) = profile(0.05);
+        let (long, dense, _) = profile(1.);
         assert!(short < middle && middle < long);
         assert_eq!((vacuum, thin, dense), (0., 0.5, 1.));
-        assert_eq!(Flame::Merlin.profile(Some(0.04), 0.05), (long, dense));
+        let (reach, confinement, _) = Flame::Merlin.profile(Some(0.04), 0.05);
+        assert_eq!((reach, confinement), (long, dense));
+    }
+
+    #[test]
+    fn rocket_pressure_mismatch_tracks_both_signs_and_vanishes_at_match_and_in_vacuum() {
+        let mismatch = |exit, ambient| Flame::Merlin.profile(exit, ambient).2;
+        assert_eq!(mismatch(Some(0.75), 0.25), 0.5);
+        assert_eq!(mismatch(Some(0.25), 0.75), -0.5);
+        assert_eq!(mismatch(Some(0.75), 0.75), 0.);
+        assert_eq!(mismatch(None, 0.78), 0.);
+        assert_eq!(mismatch(Some(0.75), 0.), 0.);
+        assert_eq!(Flame::Turbine.profile(Some(0.75), 0.25).2, 0.);
+        assert_eq!(Flame::Ion.profile(Some(0.75), 0.25).2, 0.);
     }
 
     #[test]
@@ -396,6 +416,7 @@ mod tests {
         assert_eq!(plumes.len(), 1);
         assert_eq!(plumes[0].seed & 15, Flame::Turbine as u32);
         assert_eq!(plumes[0].kind, Effect::EXHAUST);
+        assert_eq!(plumes[0].normal[2], 0.);
     }
 
     #[test]
@@ -459,6 +480,7 @@ mod tests {
             assert_eq!(p.kind, Effect::EXHAUST);
             assert_eq!(p.seed & 15, Flame::F1 as u32);
             assert!(p.air > 0.97);
+            assert!(p.normal[2] < 0.);
             assert!(
                 packets[..i]
                     .iter()
@@ -494,6 +516,7 @@ mod tests {
             assert_eq!(p.kind, Effect::EXHAUST);
             assert_eq!(p.seed & 15, family as u32);
             assert_eq!(p.air, 0.);
+            assert_eq!(p.normal[2], 0.);
             f.set_throttle(0.25);
             let reduced = capture(&f);
             assert_eq!(reduced[0].center, p.center);
@@ -515,6 +538,8 @@ mod tests {
         f.orbit_test();
         f.set_throttle(1.);
         assert!(f.under_thrust());
-        assert_eq!(capture(&f)[0].seed & 15, Flame::Ion as u32);
+        let p = capture(&f)[0];
+        assert_eq!(p.seed & 15, Flame::Ion as u32);
+        assert_eq!(p.normal[2], 0.);
     }
 }

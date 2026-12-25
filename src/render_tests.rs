@@ -189,6 +189,10 @@ fn t08_exhaust_has_its_own_expansion_limit_and_known_family() {
             normal: [1., -1., 0.],
             ..jet
         },
+        Effect {
+            normal: [1., 0., -1.1],
+            ..jet
+        },
     ] {
         *f.effects.last_mut().unwrap() = bad;
         assert!(f.encode().is_err());

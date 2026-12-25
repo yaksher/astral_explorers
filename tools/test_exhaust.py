@@ -1,12 +1,14 @@
 """Check a replayed exhaust gallery on Metal or Vulkan.
 
-Usage: python3 tools/test_exhaust.py ASTRAL_EXPLORERS [GALLERY.png] [MUZZLE.png]
+Usage: python3 tools/test_exhaust.py ASTRAL_EXPLORERS [GALLERY.png] [MUZZLE.png] [CELLS.png]
 
 Rows show F-1, Merlin, Merlin Vacuum, hydrolox, methalox, solid, dry turbine
 and xenon. The left column uses sea-level confinement and the right depicts
 vacuum. The fixture holds the nozzle diameter constant across all rows.
 The muzzle gallery shows one shot at 14, 33, 60, 100 and 155 ms. Columns
-run from sea level through thin air to vacuum.
+run from sea level through thin air to vacuum. The third image shows a
+methane bell at successively lower ambient pressures, including a matched
+jet in the second row and free expansion in the last.
 """
 import os
 from pathlib import Path
@@ -45,6 +47,10 @@ def effect_frame(streams):
     return record + struct.pack("<I", zlib.crc32(record))
 
 
+# Same representative exit pressures in atmospheres as Flame::profile.
+EXIT_ATM = {1: .65, 2: .78, 3: .06, 4: .16, 5: .55, 6: .8}
+
+
 def fixture():
     streams = []
     for y, family, span in ROWS:
@@ -53,9 +59,11 @@ def fixture():
                 continue
             length = span if in_air or family == XENON[1] else .66 * span
             air = float(in_air and family != XENON[1])
+            pressure = EXIT_ATM.get(family, 1.)
+            mismatch = (pressure - 1) / (pressure + 1) if in_air else 0.
             streams.append(struct.pack("<12fII", (x - WIDTH / 2) / PIXELS_PER_METRE,
                                        2000 / PIXELS_PER_METRE, (HEIGHT / 2 - y) / PIXELS_PER_METRE,
-                                       4.8, 1, 0, 0, 1, length, 0, 0, air, 12, 0xb0a61400 | family))
+                                       4.8, 1, 0, mismatch, 1, length, 0, 0, air, 12, 0xb0a61400 | family))
     return effect_frame(streams)
 
 
@@ -125,6 +133,55 @@ def check(binary, directory, gallery):
     print(f"Exhaust passed. RGB samples: {readings}")
 
 
+def check_cells(binary, directory, gallery):
+    # One methane bell at 22 pixels per exit radius. The second replay
+    # disables only pressure mismatch, leaving all noise and camera data
+    # the same. Include the low-pressure limit with mismatch near one.
+    y_rows = [96, 278, 464, 738, 1132]
+    pressure = (1., .55, .22, .001, 0.)
+    exit_atm = EXIT_ATM[METHALOX[1]]
+    pixels, x = 22, 48
+
+    def cells(enabled):
+        streams = []
+        for y, ambient in zip(y_rows, pressure):
+            mismatch = (exit_atm - ambient) / (exit_atm + ambient) if enabled and ambient else 0.
+            air = min(1., ambient / exit_atm) ** .25
+            length = METHALOX[2] * (.66 + .34 * air)
+            streams.append(struct.pack("<12fII", (x - WIDTH / 2) / pixels,
+                                       2000 / pixels, (HEIGHT / 2 - y) / pixels,
+                                       4.8, 1, 0, mismatch, 1, length, 0, 0, air,
+                                       12, 0xb0a61400 | METHALOX[1]))
+        return effect_frame(streams)
+
+    on = replay(binary, directory, gallery, cells(True))
+    off = replay(binary, directory, directory / "control.png", cells(False))
+
+    def lift(i, dx, dy=0):
+        # Red is the least saturated channel of this blue flame.
+        return (region(on, x + dx - 3, y_rows[i] + dy - 2, 6, 4)[0]
+                - region(off, x + dx - 3, y_rows[i] + dy - 2, 6, 4)[0])
+
+    # The front should move from the axis to the edge and back, rather
+    # than flashing the whole cross section at once. As ambient pressure
+    # drops, the first compression moves downstream and spacing grows.
+    for i, axis, edge, next_axis in [(0, 40, 100, 150), (2, 140, 200, 280)]:
+        for dx in (axis, next_axis):
+            if lift(i, dx) < 35 or lift(i, dx, 19) >= 0:
+                raise AssertionError(f"missing axial compression in row {i} at {dx}")
+        if lift(i, edge, 19) < 28 or lift(i, edge) >= 15:
+            raise AssertionError(f"missing oblique shock in row {i} at {edge}")
+    if lift(2, 40) > 0 or lift(0, 60, 19) >= 0:
+        raise AssertionError("pressure change did not move the first focus")
+    for i in (1, 3, 4):
+        a, b = ((y_rows[i] + dy) * WIDTH * 4 for dy in (-70, 70))
+        if on[a:b] != off[a:b]:
+            raise AssertionError(f"shock cells in matched or unconfined row {i}")
+    if any(lift(0, dx) != 0 for dx in range(600, 800, 5)):
+        raise AssertionError("shock pattern continues into the turbulent tail")
+    print("Shock cell geometry, pressure response and downstream fade passed.")
+
+
 def check_muzzle(binary, directory, gallery):
     # Same shot at 1 atm, 1/16 atm and in vacuum. Hold the seed and camera fixed.
     pixels = 165
@@ -167,3 +224,5 @@ if __name__ == "__main__":
         binary = Path(sys.argv[1]).resolve()
         check(binary, directory, gallery)
         check_muzzle(binary, directory, muzzle)
+        cells = Path(sys.argv[4]).resolve() if len(sys.argv) > 4 else directory / "cells.png"
+        check_cells(binary, directory, cells)
