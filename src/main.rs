@@ -378,6 +378,7 @@ fn main() -> Result<(), &'static str> {
             if mode == "hangar" {
                 game.open_bench(true);
             }
+            let mut assembly_craft_loaded = false;
             if matches!(mode.as_str(), "bay" | "hangar")
                 && let Some(option) = args.next()
             {
@@ -385,6 +386,7 @@ fn main() -> Result<(), &'static str> {
                     "--craft" => {
                         let path = args.next().ok_or("--craft requires a design file")?;
                         game.editor.replace(capture_craft(&path)?);
+                        assembly_craft_loaded = true;
                     }
                     "--hover-preview" => preview_hover = Some(hover_args(&mut args)?),
                     "--find" => game.editor.filter_parts(
@@ -455,10 +457,14 @@ fn main() -> Result<(), &'static str> {
             if matches!(mode.as_str(), "bay" | "hangar")
                 && let Some(flag) = args.next()
             {
-                if flag != "--hover-preview" || preview_hover.is_some() {
-                    return Err("Expected --hover-preview X Y SECONDS");
+                if flag == "--legs" && assembly_craft_loaded {
+                    game.editor.capture_legs(seconds(args.next(), 2.4)?)?;
+                } else {
+                    if flag != "--hover-preview" || preview_hover.is_some() {
+                        return Err("Expected --hover-preview X Y SECONDS or --legs SECONDS after --craft");
+                    }
+                    preview_hover = Some(hover_args(&mut args)?);
                 }
-                preview_hover = Some(hover_args(&mut args)?);
             }
             let mut custom_flight_craft = false;
             if matches!(mode.as_str(), "pad" | "orbit") {

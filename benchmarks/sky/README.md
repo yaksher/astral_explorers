@@ -231,3 +231,18 @@ exe=target/debug/astral-explorers
 ```
 
 An unreadable or invalid craft file stops the capture before rendering.
+
+
+### Capture custom landing legs
+
+Load a craft in the bay or hangar and preview its landing legs at an elapsed
+time in seconds. This example writes a disposable design under `target`.
+
+```sh
+RUSTC_WRAPPER= cargo build --frozen --bin astral-explorers
+mkdir -p target/overhaul
+printf '%s\n' 'KSP7 0 ~02F2a~02B5a~02F7a~01B7a' > target/overhaul/custom-legs.craft
+exe=target/debug/astral-explorers
+"$exe" --capture target/overhaul/custom-legs-12.png bay --craft target/overhaul/custom-legs.craft --legs 1.2
+"$exe" --capture target/overhaul/custom-legs-24.png hangar --craft target/overhaul/custom-legs.craft --legs 2.4
+```
