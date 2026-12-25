@@ -329,6 +329,55 @@ fn docking_panel(width: f32) -> Rect {
     rect(width * 0.5 + 172., 84., 179., 62.)
 }
 
+fn dock_status(g: &mut Canvas, info: flight::DockTelemetry) -> (bool, flight::DockState) {
+    use flight::DockState;
+    let card = docking_panel(g.w);
+    panel(g, card);
+    let (label, action) = if info.connected {
+        let status = if info.passenger {
+            "DOCKED / PASSIVE"
+        } else {
+            "DOCKED / PILOT"
+        };
+        g.txt(card.x + 9., card.y + 7., 10., MINT, MONO, status);
+        let ink = if info.load_ratio >= 0.8 { AMBER } else { MINT };
+        g.right(
+            card.right() - 9.,
+            card.y + 7.,
+            10.,
+            ink,
+            MONO,
+            format_args!("LOAD {:.0}%", info.load_ratio * 100.),
+        );
+        ("UNDOCK    H", DockState::Release)
+    } else {
+        let (status, ink, label, action) = if info.armed {
+            (
+                "ARMED  max 0.5 m/s",
+                SILVER,
+                "CLOSE PORT   H",
+                DockState::Closed,
+            )
+        } else {
+            let (status, ink) = if info.load_ratio > 1. {
+                ("PORT OVERLOAD", RED)
+            } else {
+                ("DOCKING PORT", SILVER)
+            };
+            (status, ink, "ARM PORT    H", DockState::Armed)
+        };
+        g.center(card.cx(), card.y + 6., 12., ink, MONO, status);
+        (label, action)
+    };
+    let push = key(
+        g,
+        rect(card.x + 8., card.y + 23., 163., 32.),
+        label,
+        info.armed || info.connected,
+    );
+    (push, action)
+}
+
 fn cannon_panel(width: f32, port: bool) -> Rect {
     rect(width * 0.5 + 172., if port { 150. } else { 84. }, 179., 45.)
 }
@@ -1114,38 +1163,7 @@ impl Mission {
             g.center(cx, 55., 14., MINT, MONO, format_args!("{value:.1}"));
         }
         if let Some(info) = f.dock_telemetry() {
-            use flight::DockState;
-            let card = docking_panel(g.w);
-            panel(g, card);
-            let (status, label, action) = if info.connected {
-                (
-                    if info.passenger {
-                        "DOCKED  /  PASSIVE"
-                    } else {
-                        "DOCKED  /  PILOT"
-                    },
-                    "UNDOCK    H",
-                    DockState::Release,
-                )
-            } else if info.armed {
-                ("ARMED  max 0.5 m/s", "CLOSE PORT   H", DockState::Closed)
-            } else {
-                ("DOCKING PORT", "ARM PORT    H", DockState::Armed)
-            };
-            g.center(
-                card.cx(),
-                card.y + 6.,
-                12.,
-                if info.connected { MINT } else { SILVER },
-                MONO,
-                status,
-            );
-            let push = key(
-                g,
-                rect(card.x + 8., card.y + 23., 163., 32.),
-                label,
-                info.armed || info.connected,
-            );
+            let (push, action) = dock_status(g, info);
             if enabled && (push || g.hit(b'H')) && !info.releasing {
                 self.command(Command::Dock(action));
             }
@@ -2769,6 +2787,102 @@ fn touchdown_keeps_the_dial_live_and_the_view_unobstructed() {
             assert!(press(-198., -114.).run.sim.autopilot);
             assert!(press(-125., -45.).run.sim.throttle > 0.5);
             assert_ne!(press(0., -115.).run.sim.reference, f.reference);
+        }
+    }
+}
+
+#[test]
+fn docking_card_fits_mated_load_and_keeps_port_actions() {
+    use crate::{
+        platform::{Frame, measure, test_input},
+        ui_scale::UiScale,
+    };
+    use flight::{DockState, DockTelemetry};
+
+    let port = flight::Flight::try_new(&astral_explorers::craft::Craft::docking_trainer())
+        .unwrap()
+        .dock_telemetry()
+        .unwrap();
+    for scale in [UiScale::MIN, UiScale::MAX] {
+        let mut input = test_input();
+        let card = docking_panel(input.width / scale.factor());
+        input.mx = card.cx() * scale.factor();
+        input.my = (card.y + 39.) * scale.factor();
+        input.pressed = true;
+        let draw = |info: DockTelemetry| {
+            let mut frame = Frame::default();
+            let mut g = Canvas::scaled(&mut frame, &input, scale);
+            let (push, action) = dock_status(&mut g, info);
+            assert!(push);
+            g.f.active_labels = g.text_count;
+            (frame, action)
+        };
+        for (passenger, load_ratio, percent, ink) in [
+            (false, 0.35, "LOAD 35%", MINT),
+            (false, 0.8, "LOAD 80%", AMBER),
+            (true, 1., "LOAD 100%", AMBER),
+        ] {
+            let (frame, action) = draw(DockTelemetry {
+                connected: true,
+                passenger,
+                load_ratio,
+                ..port
+            });
+            assert_eq!(action, DockState::Release);
+            let find = |text| {
+                frame.texts[..frame.active_labels]
+                    .iter()
+                    .find(|t| t.text == text)
+                    .unwrap()
+            };
+            let status = find(if passenger {
+                "DOCKED / PASSIVE"
+            } else {
+                "DOCKED / PILOT"
+            });
+            let load = find(percent);
+            let right = |t: &crate::platform::Text| t.x + measure(&t.text, t.size, t.font);
+            assert!(right(status) < load.x);
+            assert!(right(load) < card.right() * scale.factor());
+            assert_eq!(load.color, ink);
+            assert!(load.y + load.size < find("UNDOCK    H").y);
+        }
+        for (load_ratio, armed, status, ink, button, expected) in [
+            (
+                1.12,
+                false,
+                "PORT OVERLOAD",
+                RED,
+                "ARM PORT    H",
+                DockState::Armed,
+            ),
+            (
+                0.,
+                false,
+                "DOCKING PORT",
+                SILVER,
+                "ARM PORT    H",
+                DockState::Armed,
+            ),
+            (
+                0.,
+                true,
+                "ARMED  max 0.5 m/s",
+                SILVER,
+                "CLOSE PORT   H",
+                DockState::Closed,
+            ),
+        ] {
+            let (frame, action) = draw(DockTelemetry {
+                armed,
+                load_ratio,
+                ..port
+            });
+            assert_eq!(action, expected);
+            let labels = &frame.texts[..frame.active_labels];
+            assert!(labels.iter().any(|t| t.text == status && t.color == ink));
+            assert!(labels.iter().any(|t| t.text == button));
+            assert!(!labels.iter().any(|t| t.text.starts_with("LOAD")));
         }
     }
 }

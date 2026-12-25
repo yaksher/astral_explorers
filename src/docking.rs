@@ -21,6 +21,8 @@ pub struct DockTelemetry {
     pub releasing: bool,
     pub captures: u32,
     pub dissipated_j: f64,
+    /// Combined mated load, relative to the failure surface.
+    pub load_ratio: f64,
 }
 
 #[derive(Debug, Default, Clone, Copy, serde::Serialize, serde::Deserialize)]
@@ -31,6 +33,7 @@ pub(super) struct Docking {
     passenger: Option<usize>,
     captures: u32,
     dissipated_j: f64,
+    load_ratio: f64,
 }
 
 #[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
@@ -97,6 +100,24 @@ struct Solution {
     shifts: [Vec3; 2],
     velocities: [Vec3; 2],
     loss: f64,
+}
+
+impl Solution {
+    /// Resolve the impulse and couple at the common face. Subtract the
+    /// moment of a face force before measuring bending in the fitting.
+    fn load_ratio(&self, a: End, dt: f64) -> f64 {
+        let axis = self.axes[0].world(a.axis);
+        let arm = self.axes[0].world(a.arm);
+        let impulse = (self.velocities[0] - a.vel) * a.mass;
+        let couple = a.tensor(self.axes[0]).apply(self.spin) - a.momentum() - arm.cross(impulse);
+        // IDSS reference component loads from the docking survey, combined
+        // here with an estimated quadratic interaction for the game.
+        let axial = impulse.dot(axis) / 17_700.;
+        let shear = impulse.cross(axis).len() / 16_700.;
+        let bend = couple.cross(axis).len() / 68_700.;
+        let twist = couple.dot(axis) / 15_000.;
+        (axial * axial + shear * shear + bend * bend + twist * twist).sqrt() / dt
+    }
 }
 
 /// Resolve in an origin translating with the two centres of mass. This
@@ -200,6 +221,7 @@ impl Flight {
             releasing: d.release,
             captures: d.captures,
             dissipated_j: d.dissipated_j,
+            load_ratio: d.load_ratio,
         })
     }
 
@@ -218,6 +240,7 @@ impl Flight {
         {
             return false;
         }
+        self.docking.load_ratio = 0.;
         self.docking.armed = intent == DockState::Armed;
         true
     }
@@ -241,7 +264,9 @@ impl Flight {
     pub(super) fn valid_docks(&self) -> bool {
         self.ships().enumerate().all(|(id, s)| {
             let d = s.docking;
-            if !d.dissipated_j.is_finite()
+            if !d.load_ratio.is_finite()
+                || d.load_ratio < 0.
+                || !d.dissipated_j.is_finite()
                 || d.dissipated_j < 0.
                 || d.armed && s.docked()
                 || d.release && !s.docked()
@@ -387,6 +412,7 @@ impl Flight {
         for id in ids {
             if let Some(s) = self.ship_mut(id) {
                 s.docking.armed = false;
+                s.docking.load_ratio = 0.;
                 s.docking.captures += 1;
                 s.docking.dissipated_j += result.loss.max(0.);
                 s.topology += 1;
@@ -431,6 +457,9 @@ impl Flight {
         self.docking.joint = None;
         self.docking.passenger = None;
         self.docking.release = false;
+        if self.docking.load_ratio <= 1. {
+            self.docking.load_ratio = 0.;
+        }
         self.topology += 1;
     }
 
@@ -502,11 +531,20 @@ impl Flight {
                 continue;
             }
             let result = constrain(ends, joint, self.time);
-            let impulse = (result.velocities[0] - ends[0].vel).len() * ends[0].mass;
-            // The game coupling fails under excessive tension or shear.
-            if impulse > 450_000. * (self.time - joint.time)
-                || result.shifts[0].len().max(result.shifts[1].len()) > 0.05
-            {
+            // A step split at a command boundary can end in a few ulps
+            // of coast. At orbital speeds that velocity increment may round
+            // to zero. Preserve the gauge while still checking impulse spikes.
+            const RESOLUTION: f64 = 1e-6;
+            let dt = self.time - joint.time;
+            let ratio = result.load_ratio(ends[0], dt.max(RESOLUTION));
+            if dt >= RESOLUTION || ratio > 1. {
+                for id in ids {
+                    if let Some(s) = self.ship_mut(id) {
+                        s.docking.load_ratio = ratio;
+                    }
+                }
+            }
+            if ratio > 1. || result.shifts[0].len().max(result.shifts[1].len()) > 0.05 {
                 self.release_joint(ids, None);
                 continue;
             }
@@ -543,6 +581,82 @@ mod tests {
     fn face_gap(ship: &Flight) -> f64 {
         let [a, b] = [0, 1].map(|id| End::from_view(&ship.collider(id), 0).unwrap());
         ((b.pos - a.pos) + b.face() - a.face()).len()
+    }
+
+    #[test]
+    fn docking_joint_resolves_four_loads_at_the_mating_face() {
+        let f = approach();
+        let a = End::from_view(&f.collider(0), 0).unwrap();
+        let n = a.normal();
+        let side = n.cross(a.basis.right);
+        for (force, torque, ratio) in [
+            (n * 17_700., Vec3::ZERO, 1.),
+            (n * -17_700., Vec3::ZERO, 1.),
+            (side * 16_700., Vec3::ZERO, 1.),
+            (Vec3::ZERO, n * 15_000., 1.),
+            (Vec3::ZERO, side * 68_700., 1.),
+            (side * 8_350., n * -7_500., 0.5_f64.sqrt()),
+        ] {
+            let dt = CONTROL_DT;
+            let couple = (torque + a.face().cross(force)) * dt;
+            let projected = Solution {
+                velocities: [a.vel + force * (dt / a.mass); 2],
+                spin: a.spin + a.tensor(a.basis).inverse().apply(couple),
+                shifts: [Vec3::ZERO; 2],
+                axes: [a.basis; 2],
+                loss: 0.,
+            };
+            let actual = projected.load_ratio(a, dt);
+            assert!((actual - ratio).abs() < 1e-8, "{actual} != {ratio}");
+        }
+    }
+
+    #[test]
+    fn docking_station_port_shares_the_vehicle_seal_and_releases_under_excess_load() {
+        let capsule = Craft::station_visitor();
+        let station = Craft::solar_station();
+        let visitor = capsule.check().instances()[0].part;
+        let adapter = station.check().instances()[0].part;
+        assert_eq!(visitor, Part::DragonDockingPort);
+        assert_eq!(adapter, Part::StationDockingAdapter);
+        let face = &Part::DockingRing.spec().wall_profile[..3];
+        for port in [visitor, adapter] {
+            let spec = port.spec();
+            assert_eq!(face, &spec.wall_profile[..3]);
+            assert_eq!(spec.wall_profile[4], [spec.height, spec.width * 0.5]);
+        }
+        let mut f = Flight::try_new(&capsule).unwrap();
+        f.rendezvous_test(&station, Approach::Dock).unwrap();
+        let eta = f.port_alignment().unwrap().0 / 0.3;
+        fly(&mut f, eta + 2.);
+        assert!(
+            f.docked(),
+            "{:?} {:?}",
+            f.port_alignment(),
+            f.last_collision
+        );
+        assert!(face_gap(&f) < 1e-6);
+        f.set_throttle(0.5);
+        fly(&mut f, 0.5);
+        assert!(f.docked());
+        let load = f.dock_telemetry().unwrap().load_ratio;
+        let station_mass = f.target().unwrap().mass();
+        let expected =
+            0.5 * Part::LMAPS.spec().thrust * station_mass / (station_mass + f.mass()) / 17_700.;
+        assert!(
+            (load - expected).abs() < 1e-4,
+            "loaded at {load} vs {expected}"
+        );
+        f.step_to(f.time + 1e-12);
+        assert_eq!(f.dock_telemetry().unwrap().load_ratio, load);
+        // A sudden separating impulse exceeds the load at less than 1 cm gap.
+        let kick = f.direction() * 0.3;
+        f.debris[0].vel = f.debris[0].vel + kick;
+        f.time += CONTROL_DT;
+        f.sync_docks();
+        assert!(!f.docked() && f.dock_telemetry().unwrap().load_ratio > 1.);
+        assert!(f.dock_command(DockState::Armed));
+        assert_eq!(f.dock_telemetry().unwrap().load_ratio, 0.);
     }
 
     #[test]

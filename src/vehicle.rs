@@ -1260,28 +1260,36 @@ impl Builder<'_> {
         }
     }
 
-    fn docking_ring(&mut self, r: f32, h: f32) {
-        // Recessed pressure hatch, sealing lands, three alignment sectors
-        // and twelve external latch housings. The cap at d=0 is load-bearing.
+    fn docking_ring(&mut self, spec: &Spec) {
+        // Every vehicle carries the same sealing lands, hatch, and twelve
+        // latch positions. Only the carrier below the neck changes size.
+        let shell = &spec.wall_profile;
+        let [end, base] = shell[3];
+        let [h, _] = shell[4];
+        let r = Spec::PORT_NECK;
+        let seal = Spec::SEAL_RADIUS;
         self.lathe(&[
             (0.11, 0., IRON),
-            (0.11, 0.39 * r, PANEL),
-            (0.11, 0.48 * r, BLACK),
-            (0.115, 0.53 * r, INK),
-            (0.02, 0.61 * r, STEEL),
-            (0., 0.64 * r, PANEL),
-            (0., 0.72 * r, BLACK),
-            (0.011, 0.73 * r, STEEL),
-            (0., 0.76 * r, HULL),
-            (0., 0.83 * r, STEEL),
-            (0.041, 0.87 * r, IRON),
-            (0.065, 0.87 * r, INK),
-            (0.083, 0.75 * r, BLACK),
-            (0.17, 0.75 * r, STEEL),
-            (0.19, r, HULL),
-            (0.29, r, IRON),
-            (0.302, 0.95 * r, STEEL),
-            (h, 0.95 * r, INK),
+            (0.11, 0.35, PANEL),
+            (0.11, 0.40, BLACK),
+            (0.115, 0.45, INK),
+            (0.02, 0.52, STEEL),
+            (0., 0.59, PANEL),
+            (0., 0.63, BLACK),
+            (0.011, 0.65, STEEL),
+            (0., seal - 0.02, HULL),
+            (0., seal, BLACK),
+            (0., shell[0][1], STEEL),
+            (0.041, 0.738, IRON),
+            (0.065, 0.738, INK),
+            (0.083, 0.637, BLACK),
+            (0.17, 0.637, STEEL),
+            (shell[2][0], r, HULL),
+            (end, base, PANEL),
+            (end + 0.022, base, IRON),
+            (end + 0.04, base * 0.993, STEEL),
+            (h - 0.018, base, HULL),
+            (h, base, INK),
             (h, 0., 0),
         ]);
         for i in 0..12 {
@@ -1293,7 +1301,7 @@ impl Builder<'_> {
                 self.block(
                     a,
                     0.058,
-                    r * 0.989,
+                    r * 0.985,
                     [0.05, 0.085, 0.018],
                     if i == 0 { GOLD } else { INK },
                 );
@@ -2694,6 +2702,7 @@ fn generate(
                 b.shroud(r - fold.radial(), h);
                 b.pressed_skin(start, fold, h);
             }
+            Profile::Nose { .. } if part.docking_port() => b.docking_ring(&spec),
             Profile::Nose { .. } => {
                 let shell = &spec.wall_profile;
                 b.lathe(&[(0., 0., STEEL), (0., shell[0][1], HULL)]);
@@ -2757,7 +2766,6 @@ fn generate(
             Profile::Module { .. } if part == Part::Slew => b.slew_housing(r, h),
             Profile::Module { .. } if part == Part::Elbow => b.elbow_housing(r, h),
             Profile::Module { .. } if part == Part::Ram => b.ram_housing(r, h),
-            Profile::Module { .. } if instance.part.docking_port() => b.docking_ring(r, h),
             Profile::Module { .. } if instance.wing.is_some() => {
                 b.lifting_panel(instance.wing.unwrap())
             }

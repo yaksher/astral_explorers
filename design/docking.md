@@ -1,6 +1,6 @@
 # Docking physics
 
-The coupling tab offers a symmetric end ring. The [R5 station adapter references](../research/hardware/R5/report.md) inform its exterior. The 1.25 m envelope, 210 kg mass and all operating limits here are provisional game values. The exposed face sits on top of the stack. The craft check prevents hiding another stack part above it.
+The coupling tab offers three compatible ports. The 1.60 m NDS trainer, 1.75 m Dragon fitting and 2.3876 m IDA-2 adapter share a 1.42 m seal circle and the same contact surface. Their housings taper out to different stack diameters. The [hardware survey](../research/hardware/catalogue/fittings.toml) records which dimensions, masses and operating limits come from measured hardware. The segmented guide ring and the generous approach tolerances below are gameplay approximations. The exposed face sits on top of the stack. The craft check prevents hiding another stack part above it.
 
 ## Contact
 
@@ -20,6 +20,19 @@ The solver measures speed at the moving faces, including rotation. Side scrapes,
 
 A joint records both permanent member IDs and their current slots. At each common integration step, both craft contribute their current masses, inertia, forces and torques. The solver projects them back to the common motion about the barycentre using the parallel-axis theorem. Trial motion restores the joint with the rest of the world. Paired hulls stop colliding with each other while other contact pairs remain live.
 
-One pilot controls the joined pair. In a two-pilot encounter the first ship in solver order takes the controls. The other retains ownership and can release. Staging is inhibited and propellant stays in the original vehicle. Capture and release invalidate old control leases. A saved session keeps both hulls and the joint. Removing a port, touchdown, a failed vessel or a load above the 450 kN game limit breaks the constraint. A commanded release applies balanced impulses at the common face for 0.2 m/s separation.
+One pilot controls the joined pair. In a two-pilot encounter the first ship in solver order takes the controls. The other retains ownership and can release. Staging is inhibited and propellant stays in the original vehicle. Capture and release invalidate old control leases. A saved session keeps both hulls and the joint. Removing a port, touchdown, a failed vessel or an overload breaks the constraint. A commanded release applies balanced impulses at the common face for 0.2 m/s separation.
+
+### Port loads
+
+After capture, the solver recovers the impulse and couple transmitted through the mating face. It removes the moment of the face force about the spacecraft centre of mass before evaluating the couple. The indicators on both ships use the same demand relative to four [IDSS reference loads](../research/hardware/catalogue/fittings.toml).
+
+| Component | Reference |
+|---|---|
+| Axial force | 17.7 kN |
+| Shear force | 16.7 kN |
+| Bending moment | 68.7 kN m |
+| Torsional moment | 15 kN m |
+
+The root sum of squares of the four ratios is an estimated game rule. The card turns amber at 80% and the joint fails above 100%. A split step shorter than a microsecond can still cause a failure if it carries a large impulse. Otherwise it leaves the gauge at its last resolved reading. After a failure, arming the port clears the warning.
 
 The initial implementation supports one occupied connection per craft. Multi-port station trees, crew transfer and cross-vessel fuel transfer are outside this model.

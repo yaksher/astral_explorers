@@ -290,10 +290,22 @@ impl Craft {
         }
     }
 
-    /// Match the Mercury recovery socket to the larger docking ring.
     pub fn docking_trainer() -> Self {
+        Self::docking_capsule(Part::DockingRing)
+    }
+
+    pub fn station_visitor() -> Self {
+        Self::docking_capsule(Part::DragonDockingPort)
+    }
+
+    pub fn solar_station() -> Self {
+        Self::decode(include_str!("../examples/solar-station.craft")).expect("orbital laboratory")
+    }
+
+    /// Match the Mercury recovery socket to the selected docking ring.
+    fn docking_capsule(fitting: Part) -> Self {
         let mut craft = Self::rcs_trainer();
-        let port = Part::DockingRing.spec().width;
+        let port = fitting.spec().width;
         let shoulder = craft.check().instances()[0].hardware().top_width;
         craft.insert(Part::LunarTaper, 0).expect("port support");
         let mut collar = craft.config(0).unwrap();
@@ -304,7 +316,7 @@ impl Craft {
             contents: Contents::Mixture,
         });
         craft.set_config(0, collar).expect("fit port support");
-        craft.insert(Part::DockingRing, 0).expect("docking ring");
+        craft.insert(fitting, 0).expect("docking ring");
         craft
     }
 

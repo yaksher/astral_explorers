@@ -46,6 +46,21 @@ const fn resize<const N: usize>(
 impl Spec {
     /// Straight bands at the two ends of a procedural stack adapter.
     pub const ADAPTER_COLLAR: f32 = 0.12;
+    /// IDSS hard-capture reference circle. The flange and housing include
+    /// game allowances for an outer land and a ring of guide sectors.
+    pub const SEAL_RADIUS: f32 = 0.710;
+    pub const PORT_NECK: f32 = 0.8;
+
+    pub(super) fn port_shell(&self) -> Box<[[f32; 2]]> {
+        let (h, r) = (self.height, self.width * 0.5);
+        Box::new([
+            [0., Self::SEAL_RADIUS + 0.02],
+            [0.05, Self::PORT_NECK],
+            [0.19, Self::PORT_NECK],
+            [h - 0.08, r],
+            [h, r],
+        ])
+    }
 
     pub fn adapter_radius(&self, depth: f32) -> f32 {
         let Profile::Adapter { top_width } = self.profile else {

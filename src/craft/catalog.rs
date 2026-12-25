@@ -178,6 +178,8 @@ presets! {
     EagleLandingGear = 759,
     NSTAR = 765,
     J2Engine = 453,
+    DragonDockingPort = 700,
+    StationDockingAdapter = 701,
     #[cfg(test)] TestFinnedEngine = 0xFF02,
     #[cfg(test)] ReferenceTank = 0xFF03,
     #[cfg(test)] SpinTank = 0xFF01,

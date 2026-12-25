@@ -606,8 +606,13 @@ impl Spec {
         )?;
         require(!self.cabin || self.crew > 0, "a cabin requires crew seats")?;
         require(
-            !self.docking || matches!(self.profile, Module { radial: false }),
-            "a docking port requires an axial module",
+            !self.docking
+                || (matches!(self.profile, Nose { socket: false })
+                    && self.model.is_empty()
+                    && self.wall_profile.is_empty()
+                    && self.width >= 2. * Self::PORT_NECK
+                    && self.height >= 0.35),
+            "a docking port requires a closed nose, 1.6 m base and 0.35 m depth for the mating face",
         )?;
         require(
             self.chute_area == 0.
@@ -637,6 +642,9 @@ impl Spec {
                 self.profile,
                 Engine { .. } | Booster | Jet | Rail | Separator
             );
+        if self.docking {
+            self.wall_profile = self.port_shell();
+        }
         self.check_dimensions()
             .and_then(|_| self.prepare_wall())
             .map_err(|reason| format!("{}: {reason}", self.name))?;

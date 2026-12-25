@@ -90,7 +90,7 @@ These fittings are dry. **PSLV rail** and **PSLV spring** approximate the PSOM-X
 | S-II cone | Saturn S-II to S-IVB tapered transition (22-sii) | 3.86 × 6.61416 / 10.0584 |
 | SLA | Saturn spacecraft–LM adapter, game taper | 5.85 × 4.27 / 6.61416 |
 | LM ring | Direct-descent stack ring, game spring separator | 0.2 × 4.27 |
-| NDS port | NASA Docking System exterior analogue | 0.38 × 1.25 |
+| NDS port | NASA Docking System exterior analogue | 0.38 × 1.6 |
 | PSLV rail | PSLV-XL radial booster release rail | 1.6 × 0.58 × 0.34 |
 | PSLV spring | PSLV-XL spring-assisted release fitting | 1.6 × 0.58 × 0.34 |
 | Atlas nose | Atlas V large payload fairing (24-atlas-lpf), closed cover | 12.0137 × 4.191 |
