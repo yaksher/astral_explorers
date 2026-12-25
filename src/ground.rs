@@ -1554,7 +1554,7 @@ mod tests {
         }
         // Start resting on the bell, on level ground and on a gentle
         // lunar slope. Only a moving foot can supply upward momentum.
-        for (body, x) in [(Body::Earth, 0.), (Body::Moon, 8700.)] {
+        for (body, x) in [(Body::Earth, 0.), (Body::Moon, 1449.)] {
             let mut f = Flight::try_new(&craft).unwrap();
             f.launch();
             f.set_throttle(0.);
@@ -2712,11 +2712,11 @@ mod tests {
         // A slope sample on the west side crosses a crease at
         // about 3.6 ms, as in the one-booster crash. Both endpoints
         // are clear. The first two passes clip the ridge.
-        for (h, crosses) in [(0.00267, true), (0.00269, true), (0.00270, false)] {
+        for (h, crosses) in [(0.00078, true), (0.00080, true), (0.00082, false)] {
             let mut a = f.arc();
             let mut b = a;
             b.time = dt;
-            let xyz = Vec3::new(-1160.03445, EARTH_RADIUS, -1.73773);
+            let xyz = Vec3::new(-1125.4, EARTH_RADIUS, -1.73773);
             let v = Vec3::new(-137.955, 0., -2.32);
             for (arc, gap) in [(&mut a, 5.35e-6), (&mut b, h)] {
                 let point = xyz + v * (arc.time - 0.5 * dt);
@@ -2831,18 +2831,18 @@ mod tests {
 
     #[test]
     fn high_speed_graze_between_clear_endpoints() {
-        // A horizontal tank travels almost 20 m over the level spaceport
-        // in one step. Curvature raises both ends of the chord by ~80 µm.
+        // A horizontal tank travels 20 m over the level spaceport
+        // in one step. Curvature raises both ends of the chord by ~8 µm.
         let mut craft = Craft::empty();
         craft.insert(Part::Tank, 0).unwrap();
         let radius = f64::from(Part::Tank.spec().width) * 0.5;
-        for (offset, expected) in [(-0.000025, Status::Crashed), (0.000025, Status::Flying)] {
+        for (offset, expected) in [(-0.000003, Status::Crashed), (0.000003, Status::Flying)] {
             let mut f = Flight::try_new(&craft).unwrap();
             f.launch();
             f.attitude.basis = f.attitude.basis.turn(Vec3::X * (TAU * 0.25));
             f.pos = Vec3::new(-10., EARTH_RADIUS + radius + offset, 0.);
             f.vel = Vec3::X * 20_000.;
-            assert!(f.altitude() > 0.00005);
+            assert!(f.altitude() > 0.000001);
             if expected == Status::Flying {
                 // Stop near closest approach, inside the contact manifold's
                 // numerical margin. A margin cannot initiate an impact.
@@ -2853,7 +2853,7 @@ mod tests {
             if expected == Status::Crashed {
                 assert!(f.time < 0.0005 && f.altitude() < 1e-6);
             } else {
-                assert!(f.altitude() > 0.00005);
+                assert!(f.altitude() > 0.000001);
             }
         }
     }
@@ -2865,13 +2865,17 @@ mod tests {
         let mut craft = Craft::empty();
         craft.insert(Part::ReferenceTank, 0).unwrap();
         let radius = f64::from(Part::ReferenceTank.spec().width) * 0.5;
-        let h = crate::terrain::height(Body::Moon, Vec3::Y, 0.);
-        for (offset, expected) in [(0.49, Status::Crashed), (0.55, Status::Flying)] {
+        let h = crate::terrain::height(
+            Body::Moon,
+            Vec3::new(-936., MOON_RADIUS, 0.).normalized(),
+            0.,
+        );
+        for (offset, expected) in [(-0.06, Status::Crashed), (0.08, Status::Flying)] {
             let mut f = Flight::try_new(&craft).unwrap();
             f.launch();
             f.body = Body::Moon;
             f.attitude.basis = f.attitude.basis.turn(Vec3::X * (TAU * 0.25));
-            for x in [6., 2.] {
+            for x in [-934., -938.] {
                 f.pos = moon_pos(0.) + Vec3::new(x, MOON_RADIUS + h + radius + offset, 0.);
                 assert!(f.altitude() > 0.004);
             }
@@ -2946,7 +2950,7 @@ mod tests {
         f.ground.release();
         let body = Body::Moon;
         f.body = body;
-        let up = Vec3::Y;
+        let up = Vec3::new(1449., MOON_RADIUS, 0.).normalized();
         let site = f.terrain().survey(body, up, 0.);
         let n = site.normal;
         f.attitude.basis.nose = n;
@@ -3051,7 +3055,7 @@ mod tests {
         assert_eq!(f.status, Status::Flying);
         assert!(f.touchdown_speed > 0.9);
         assert_eq!(f.stress.part, Some(Part::Tank));
-        assert!((0.022..0.023).contains(&f.stress.utilization) && f.stress.damage == 0.);
+        assert!((0.017..0.019).contains(&f.stress.utilization) && f.stress.damage == 0.);
         assert!(f.peak_g > 1. && f.peak_g < 6.);
         f.step(2.);
         assert_eq!(f.status, Status::Landed);

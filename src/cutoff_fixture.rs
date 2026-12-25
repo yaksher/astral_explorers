@@ -13,7 +13,7 @@ const FLOW: f64 = 60_000. / EXHAUST;
 // to the tank center the dry engine sits 1.25 m aft. As propellant leaves,
 // the center shifts aft without imparting any velocity to a nonspinning hull.
 fn reference(mut s: State, duration: f64, flow: f64) -> State {
-    let gravity = |r: Vec3| r * (-3.5316e12 / r.len().powi(3));
+    let gravity = |r: Vec3| r * (-398600.435507e9 / r.len().powi(3));
     let h = duration / 2048.;
     let mass = |i: f64| WET - flow * h * i;
     let impulse = |a: f64, b: f64| Vec3::X * (EXHAUST * (a / b).ln());

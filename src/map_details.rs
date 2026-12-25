@@ -431,12 +431,12 @@ mod tests {
     fn flyby() -> (Flight, Chart) {
         let mut f = Flight::try_new(&Craft::default()).unwrap();
         f.orbit_test();
-        f.pos = Vec3::Y * 690_000.;
+        f.pos = Vec3::Y * (astral_explorers::flight::EARTH_RADIUS + 100_000.);
         f.vel = Vec3::X * (Body::Earth.mu() / f.pos.len()).sqrt();
         let mut chart = Chart::default();
         chart.add_node(Maneuver {
             time: 930.,
-            prograde: 850.,
+            prograde: 3170.,
             ..Default::default()
         });
         (f, chart)
@@ -446,7 +446,7 @@ mod tests {
     fn split_flyby_markers_share_one_event_on_both_sides_of_each_gap() {
         let (f, mut chart) = flyby();
         chart.focus_body(Body::Moon);
-        chart.camera.set_view(0., 0., 0.033);
+        chart.camera.set_view(0., 0., 0.01);
         let away = (0., 0.);
         let area = rect(210., 105., 925., 500.);
         for rotating in [false, true] {
@@ -482,7 +482,7 @@ mod tests {
                         texts.contains(&(title.into(), WHITE)),
                         "{title} at {p:?} ({a:?} and {b:?})"
                     );
-                    assert!(texts.contains(&("2229.559 km".into(), PLAN)));
+                    assert!(texts.contains(&("64445.523 km".into(), PLAN)));
                 }
                 draw(&mut chart, &f, a, true);
                 assert_eq!(chart.details.len(), 1);
@@ -532,7 +532,7 @@ mod tests {
                 "{title} at {point:?}"
             );
             assert!(texts.contains(&("MOON".into(), MUTED)));
-            assert!(texts.contains(&("2229.559 km".into(), color)));
+            assert!(texts.contains(&("64445.523 km".into(), color)));
         }
         (input.mx, input.my) = cursor;
         input.pressed = true;
@@ -543,12 +543,13 @@ mod tests {
 
     #[test]
     fn multiple_pins_follow_the_forecast_and_release_individually() {
-        let mut f = Flight::try_new(&Craft::default()).unwrap();
+        let mut f = Flight::try_new(&Craft::lunar()).unwrap();
         f.set_autopilot(true);
         f.launch();
-        f.step(540.);
+        f.step(660.);
         let mut chart = Chart::default();
         chart.focus_body(Body::Earth);
+        chart.camera.set_view(0., 0., 0.6);
         let away = (0., 0.);
         let row = |i| {
             let r = apsis_row(test_input().width, i);
@@ -589,6 +590,7 @@ mod tests {
         f.orbit_test();
         let mut chart = Chart::default();
         chart.focus_body(Body::Earth);
+        chart.camera.set_view(0., 0., 0.6);
         draw(&mut chart, &f, (0., 0.), false);
         let frame = Reference::new(&f, chart.focus);
         let area = rect(210., 105., 925., 500.);
@@ -613,6 +615,7 @@ mod tests {
         f.orbit_test();
         let mut chart = Chart::default();
         chart.focus_body(Body::Earth);
+        chart.camera.set_view(0., 0., 0.6);
         let away = (0., 0.);
         draw(&mut chart, &f, away, false);
         let frame = Reference::new(&f, chart.focus);

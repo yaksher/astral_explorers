@@ -3,7 +3,7 @@
 use super::*;
 use std::time::Instant;
 
-const R: f64 = 1_800_000.;
+const R: f64 = EARTH_RADIUS + 1_200_000.;
 
 fn fleet(n: usize, ring: bool, polar: bool) -> Flight {
     let craft = Craft::decode("KSP7 0 BaEa").unwrap();
@@ -594,7 +594,7 @@ fn t02_mixed_coast_preserves_spin_cooling_and_accepted_time() {
     // in the rest of the scene may sample the discarded suffix.
     let mut f = fleet(1, false, true);
     f.pos = Vec3::Y * (EARTH_RADIUS + 600_005.);
-    f.vel = Vec3::Z * 1700. - Vec3::Y * 10.;
+    f.vel = Vec3::Z * (EARTH_MU / f.pos.len()).sqrt() - Vec3::Y * 10.;
     let mut control = f.debris[0].clone();
     f.time_warp_to(100., 100_000.);
     eprintln!("early stop {} {:?}", f.time, f.encounters);

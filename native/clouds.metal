@@ -314,7 +314,7 @@ inline float cloudShadow(float3 ground,float3 sun,float footprint,
 
 // The Sun's angular radius at Earth (system.rs), projected onto the solar
 // axis at the local horizon. All distances, including 'along', are in km.
-constant float solarHalfWidth=valeRadius*(261600.f/13599840.f);
+constant float solarHalfWidth=valeRadius*(695700.f/149597870.7f);
 inline float3 iceSun(float h,float along,float spread,texture2d<float> table){
     float horizon=-sqrt(h*(2.f*valeRadius+h));
     float width=sqrt(solarHalfWidth*solarHalfWidth+spread*spread);

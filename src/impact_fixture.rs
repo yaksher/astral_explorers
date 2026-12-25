@@ -648,7 +648,6 @@ fn t05_split_rails_preserve_clearance_and_report_the_yaw_limit() {
             assert!(hit.normal.x * side > 0.9999);
             for yaw in [0., angle * 0.5] {
                 let width = 0.05 * yaw.cos() + 0.1 * yaw.sin();
-                let expected = (0.05 + gap - width) / 0.2;
                 for origin in [Vec3::ZERO, Vec3::X * MOON_ORBIT] {
                     let moving = Path {
                         piece: turning.piece.transform(|v| v.rotated(Vec3::Y, yaw)),
@@ -660,6 +659,8 @@ fn t05_split_rails_preserve_clearance_and_report_the_yaw_limit() {
                         center: origin + rail.center,
                         ..rail
                     };
+                    // Subtract represented centres before comparing a millimetre gap.
+                    let expected = ((wall.center - moving.center).x.abs() - 0.01 - width) / 0.2;
                     for (a, b, dir) in [(moving, wall, side), (wall, moving, -side)] {
                         let Cast::Hit(hit) = encounter::sweep(a, b, 0.2) else {
                             panic!("missed rail")

@@ -1,18 +1,23 @@
-//! Deterministic Kestrel scene. Run `make headless` for the offline check.
+//! Full-scale lunar flight. Run `make headless` for the offline check.
 use astral_explorers::{
     craft::Craft,
     flight::{Body, Flight, Status},
 };
 
 fn main() -> Result<(), &'static str> {
-    let mut flight = Flight::try_new(&Craft::default())?;
+    let mut flight = Flight::try_new(&Craft::lunar())?;
     flight.set_autopilot(true);
     flight.launch();
-    println!("scene=kestrel-v1 pilot=guided tick_hz=60 warp=1");
+    println!("scene=saturn-v pilot=guided tick_hz=60 warp=coasts");
     let mut previous = None;
-    for tick in 0..=60 * 60_000 {
+    for tick in 0..=180_000 {
         if tick != 0 {
-            flight.step(1. / 60.);
+            let rate = flight.time_warp_limit().0;
+            if rate > 1. {
+                flight.time_warp_to(flight.time + rate / 60., rate);
+            } else {
+                flight.step(1. / 60.);
+            }
         }
         let state = (flight.body, flight.stages().len(), flight.status);
         if previous != Some(state) {
@@ -33,13 +38,14 @@ fn main() -> Result<(), &'static str> {
             return if flight.body == Body::Moon
                 && flight.status == Status::Landed
                 && flight.touchdown_speed < 2.
+                && flight.tilt() < 12.
                 && flight.fuel_fraction() > 0.
             {
                 Ok(())
             } else {
-                Err("Kestrel did not land safely on the Moon with fuel remaining")
+                Err("The lander did not land upright on the Moon with fuel remaining")
             };
         }
     }
-    Err("Kestrel exceeded the mission tick budget")
+    Err("Saturn exceeded the mission tick budget")
 }

@@ -2754,7 +2754,9 @@ mod tests {
         let translation = p.dot(f.vel - v0) + q.dot(d.vel - v0);
         let rotation_lost = (l - intrinsic).dot(f.attitude.basis.world(spin));
         assert!((p + q).len() < 1e-7);
-        assert!((intrinsic + orbital - l).len() < 1e-6);
+        assert!(
+            (intrinsic + orbital - l).len() < 1e-6 + r0.len() * f64::EPSILON * (p.len() + q.len())
+        );
         assert!((translation - rotation_lost).abs() < 1e-7);
     }
 
@@ -2956,7 +2958,7 @@ mod tests {
                 } else {
                     let work = -f.attitude.aero_force.dot(velocity);
                     assert!(
-                        watts >= 0. && watts <= work * 0.400_000_1 + 1e-5,
+                        watts >= 0. && watts <= work.max(0.) * 0.400_000_1 + 1e-5,
                         "{watts} {work}"
                     );
                 }
@@ -2983,7 +2985,7 @@ mod tests {
         let (c, fine) = sample(240, 2200., 450.);
         let (_, fast) = sample(60, 2900., 800.);
         let (_, steep) = sample(60, 3600., 1250.);
-        assert!(slow > 700. && slow < fast && fast < steep && steep > 1450.);
+        assert!(slow > 600. && slow < fast && fast < steep && steep > 1200.);
         assert!((slow - fine).abs() < 0.05);
         let worst = |a: [f64; 6], b: [f64; 6]| {
             a.into_iter()
@@ -3264,7 +3266,7 @@ mod tests {
         assert_eq!(latch(&f), Actuator::Jammed);
         let fuel = f.propellants(0);
         f.ground.release();
-        f.pos = Vec3::Y * 700_000.;
+        f.pos = Vec3::Y * ORBIT_TEST_RADIUS;
         f.vel = Vec3::X * 2200.;
         // The unloaded reference has no centrifugal stress.
         f.attitude.momentum = Vec3::ZERO;
@@ -3400,7 +3402,7 @@ mod tests {
         let mut f = Flight::try_new(&craft).unwrap();
         f.launch();
         f.set_throttle(0.);
-        let radius = 1_210_000.;
+        let radius = EARTH_RADIUS + 610_000.;
         f.pos = Vec3::Y * radius;
         f.vel = Vec3::X * (EARTH_MU / radius).sqrt();
         f.steer(1., 0., 0.);
@@ -3493,11 +3495,12 @@ mod tests {
         for part in [Part::Tank, Part::Split, Part::Tank] {
             c.insert(part, c.stack_len()).unwrap();
         }
-        for speed in [1671., 1550.] {
+        let circular = (EARTH_MU / (EARTH_RADIUS + 665_000.)).sqrt();
+        for speed in [circular, 0.93 * circular] {
             let mut f = Flight::try_new(&c).unwrap();
             f.launch();
             f.set_throttle(0.);
-            f.pos = Vec3::Y * 1_265_000.;
+            f.pos = Vec3::Y * (EARTH_RADIUS + 665_000.);
             f.vel = Vec3::X * speed;
             assert!(f.stage());
             f.pos.z = 2000.;
@@ -3511,8 +3514,8 @@ mod tests {
                     break;
                 }
             }
-            assert_eq!(f.time == 1000., speed == 1671.);
-            if speed != 1671. {
+            assert_eq!(f.time == 1000., speed == circular);
+            if speed != circular {
                 assert!((f.center_altitude() - 600_000.).abs() < 0.0001);
             }
             let axis = f.body.rotation().carry(Vec3::Y, f.time);
@@ -3600,7 +3603,7 @@ mod tests {
     #[test]
     fn circular_coast_is_epoch_based() {
         let mut f = throttleable();
-        let r = 700_000.;
+        let r = ORBIT_TEST_RADIUS;
         let axis = Vec3::new(0.8, 0., 0.6);
         f.launch();
         f.set_throttle(0.);
@@ -3623,7 +3626,7 @@ mod tests {
         let mut f = throttleable();
         f.launch();
         f.set_throttle(0.);
-        let a: f64 = 700_000.;
+        let a: f64 = ORBIT_TEST_RADIUS;
         let e = 0.0004;
         let period = TAU * (a.powi(3) / EARTH_MU).sqrt();
         let peri = Vec3::Y * (a * (1. - e));
@@ -3681,13 +3684,13 @@ mod tests {
 
     #[test]
     fn guided_landing() {
-        let mut f = reference();
+        let mut f = Flight::try_new(&Craft::lunar()).unwrap();
         f.set_autopilot(true);
         f.launch();
         let mut coast = false;
         let mut entry = None;
         let mut preview = Vec::new();
-        while f.status == Status::Flying && f.time < 60_000. {
+        while f.status == Status::Flying && f.time < 600_000. {
             let coast_limit = f.time_warp_limit().0;
             if coast_limit > 1. {
                 f.time_warp_to(f.time + coast_limit / 60., coast_limit);
@@ -3717,6 +3720,7 @@ mod tests {
         assert_eq!(f.status, Status::Landed);
         assert!(f.altitude() < 1e-4);
         assert!(f.touchdown_speed < 2. && f.surface_velocity().len() < 1e-9);
+        assert!(f.tilt() < 12. && f.gear() == Gear::Deployed);
         assert_eq!(f.stages.len(), 1);
         assert!(f.fuel_fraction() > 0.);
 

@@ -707,7 +707,10 @@ mod tests {
         assert!((f.eva().unwrap().velocity - hatch.velocity).len() < 1e-9);
         let check = |a: (f64, Vec3, Vec3, Vec3), b: (f64, Vec3, Vec3, Vec3)| {
             assert_eq!(a.0, b.0);
-            assert!((a.1 - b.1).len() < 1e-6, "{a:?} {b:?}");
+            assert!(
+                (a.1 - b.1).len() < a.0 * origin.len() * f64::EPSILON,
+                "{a:?} {b:?}"
+            );
             assert!((a.2 - b.2).len() < 1e-7);
             assert!((a.3 - b.3).len() < 1e-6);
         };
@@ -758,7 +761,7 @@ mod tests {
 
     #[test]
     fn astronaut_launch_from_arm_and_walk_on_lune() {
-        let mut f = Flight::try_new(&Craft::default()).unwrap();
+        let mut f = Flight::try_new(&Craft::lunar()).unwrap();
         f.set_autopilot(true);
         let mass = f.mass();
         f.disembark(true);
@@ -769,7 +772,7 @@ mod tests {
         f.board();
         assert_eq!(f.mass(), mass);
         f.launch();
-        while f.status == Status::Flying && f.time < 60_000. {
+        while f.status == Status::Flying && f.time < 600_000. {
             let rate = f.time_warp_limit().0;
             if rate > 1. {
                 f.time_warp_to(f.time + rate / 60., rate);

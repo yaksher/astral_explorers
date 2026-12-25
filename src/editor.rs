@@ -169,6 +169,10 @@ impl Default for Editor {
     }
 }
 impl Editor {
+    pub fn lunar() -> Self {
+        Self::with_design(Craft::lunar(), "Saturn V", false)
+    }
+
     fn with_design(craft: Craft, title: &str, horizontal: bool) -> Self {
         let report = craft.check();
         let mut estimates = stages::Estimates::default();
@@ -889,8 +893,8 @@ impl Editor {
                         self.title = Title::new("Survey Plane");
                     }
                     1 => {
-                        self.replace(Craft::default());
-                        self.title = Title::new("Kestrel");
+                        self.replace(Craft::lunar());
+                        self.title = Title::new("Saturn V");
                     }
                     2 => self.load_jets(),
                     3 => self.persist(),

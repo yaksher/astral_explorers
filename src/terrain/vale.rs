@@ -11,9 +11,9 @@ const BANDS: usize = PLATEAU + 1;
 
 const fn band(i: usize) -> (f64, u32) {
     match i {
-        0 => (215000., 42),
-        1 => (87000., 38),
-        2 => (35000., 91),
+        0 => (Body::Earth.radius() * (215. / 600.), 42),
+        1 => (Body::Earth.radius() * (87. / 600.), 38),
+        2 => (Body::Earth.radius() * (35. / 600.), 91),
         RIDGE => (39000., 16),
         PLATEAU => (3400., 257),
         _ => {
@@ -91,8 +91,8 @@ pub(super) fn sample(p: Vec3, spacing: f64) -> Surface {
 const MESH_BANDS: usize = BANDS + 4;
 const fn mesh_band(i: usize) -> (f64, u32) {
     match i {
-        BANDS => (24000., 87),
-        n if n == BANDS + 1 => (74000., 59),
+        BANDS => (Body::Earth.radius() * (24. / 600.), 87),
+        n if n == BANDS + 1 => (Body::Earth.radius() * (74. / 600.), 59),
         n if n == BANDS + 2 => (84., 21),
         n if n == BANDS + 3 => (31., 137),
         _ => band(i),
@@ -228,7 +228,7 @@ impl Region {
     // Intersect the lattice cells of all bands. Leave one micrometre
     // on either side of each face for rounding in the multiply by the
     // reciprocal wavelength. On Earth the coordinates are at most
-    // 600,000 m, so even 16 machine epsilons amount to just over 2 nm.
+    // 6,372 km, so even 16 machine epsilons amount to less than 23 nm.
     fn update(&mut self, p: Vec3) {
         let radius = Body::Earth.radius() + 1.;
         self.high = Vec3::new(radius, radius, radius);

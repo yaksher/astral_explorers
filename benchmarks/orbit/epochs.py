@@ -1,25 +1,25 @@
-"""T01 split epoch scene v1, with a Earth orbiter and a moving Moon."""
+"""T01 split epoch scene v2, with an Earth orbiter and a moving Moon."""
 
 from decimal import Decimal as D, localcontext
 from math import sqrt
 
 from reference import checked_state, sin_cos, tau
 
-MU = 3_531_600_000_000
+MU = 398_600_435_507_000
 
 
 def lune(time, digits):
     with localcontext() as ctx:
         ctx.prec = digits
-        radius = D(12_000_000)
+        radius = D(384_400_000)
         rate = (MU / radius**3).sqrt()
-        s, c = sin_cos((D(5.2) + rate * time) % tau())
+        s, c = sin_cos((D(3.37) + rate * time) % tau())
         return tuple(map(float, (radius * s, radius * c, radius * rate * c, -radius * rate * s)))
 
 
 if __name__ == "__main__":
     print("seconds,nanos,x,y,vx,vy,lune_x,lune_y,lune_vx,lune_vy")
-    radius = 700_000
+    radius = 6371.0084 * 1000 + 100_000
     speed = sqrt(MU / radius)  # Both operations round to binary64 at launch.
     seconds = 10**12
     for nanos in (0, 1000):

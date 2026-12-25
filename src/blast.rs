@@ -696,7 +696,7 @@ mod tests {
         let time = 5200.;
         let body = Body::Moon;
         let mut terrain = crate::terrain::Terrain::default();
-        let up = Vec3::Y * -1.;
+        let up = Vec3::new(1449., body.radius(), 0.).normalized();
         let r = body.radius() + terrain.height(body, up, 0.) - 0.15;
         let site = |z| up * r + Vec3::Z * z;
         let world = |z| body.position(time) + body.rotation().carry(site(z), time);

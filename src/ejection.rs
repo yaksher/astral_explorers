@@ -50,7 +50,11 @@ impl Flight {
                 if base == id {
                     continue; // still connected through another seam
                 }
-                let [x, y, z] = member.direction([0., 0., 1.]);
+                let [x, y, z] = member.direction(if member.part.separator() {
+                    [0., -1., 0.]
+                } else {
+                    [0., 0., 1.]
+                });
                 let a = piece.collider();
                 let b = self.collider(base);
                 let axis = a
@@ -148,6 +152,26 @@ mod tests {
         let part = Part::from_code(b'K'.into()).unwrap();
         craft.attach(part, 1, 90, 0, copies).unwrap();
         craft
+    }
+
+    #[test]
+    fn axial_release_moves_apart_without_adding_linear_momentum() {
+        let mut craft = Craft::empty();
+        for part in [Part::Tank, Part::LunarCollar, Part::Tank] {
+            craft.insert(part, craft.stack_len()).unwrap();
+        }
+        let mut f = Flight::try_new(&craft).unwrap();
+        f.orbit_test();
+        let v = f.vel;
+        assert!(f.stage());
+        let d = &f.debris[0];
+        assert!((f.vel - d.vel).dot(f.direction()) > 1.);
+        assert!(((f.vel - v) * f.mass() + (d.vel - v) * d.mass()).len() < 1e-7);
+        // Resolve initial touching faces at control cadence, then coast.
+        f.step_to(0.5);
+        f.time_warp_to(1., 50.);
+        assert_eq!(f.time, 1., "{:?}", f.encounters);
+        assert!(!f.encounters.limited && f.last_collision.is_none());
     }
 
     #[test]

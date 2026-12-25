@@ -210,7 +210,8 @@ fn lunar_views() -> (super::Frame, [super::Scene; 3]) {
     let mid = (f64::from(low) + f64::from(low.next_up())) * 0.5;
     let (before, after) = (mid - 0.005, mid + 0.005);
     let rounded_step = after as f32 - before as f32;
-    assert_eq!(rounded_step, 1.);
+    assert_eq!(rounded_step, low.next_up() - low);
+    assert!(rounded_step >= 1.);
     let mut input = super::test_input();
     [input.width, input.height] = [1728., 1117.];
     input.dt = 0.;

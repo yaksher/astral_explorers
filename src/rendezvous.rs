@@ -174,7 +174,12 @@ mod tests {
         f.set_rcs(false);
         f.set_hold(Hold::Target);
         let start = f.relative_motion().unwrap();
-        assert!(start.closing.abs() < 1e-9 && start.drift > 0.05);
+        assert!(
+            start.closing.abs() < 1e-9
+                && (start.drift - start.range * (EARTH_MU / ORBIT_TEST_RADIUS.powi(3)).sqrt())
+                    .abs()
+                    < 1e-9
+        );
         assert!((start.drift - f.reference_velocity().len()).abs() < 1e-10);
         assert!((start.bearing + f.hold_direction(Hold::AntiTarget).unwrap()).len() < 1e-10);
         let mut direct = f.clone();
@@ -192,7 +197,8 @@ mod tests {
         );
         assert!((direct.time - 3.).abs() < 1e-12);
         assert!((start.range - end.range).abs() < 1e-6);
-        assert!((start.bearing - end.bearing).len() > 0.009);
+        let sweep = (EARTH_MU / ORBIT_TEST_RADIUS.powi(3)).sqrt() * direct.time;
+        assert!(((start.bearing - end.bearing).len() - 2. * (sweep / 2.).sin()).abs() < 1e-8);
         assert!((direct.direction() - f.direction()).len() < 1e-8);
         assert!((direct.angular_velocity() - f.angular_velocity()).len() < 1e-8);
         assert!(direct.direction().dot(end.bearing) > 0.9999);
@@ -239,8 +245,9 @@ mod tests {
         let target = Craft::decode("KSP7 0 AaBaDa").unwrap();
         let mut scene = Flight::try_new(&ship).unwrap();
         scene.rendezvous_test(&target, Approach::Closing).unwrap();
-        // Over the full approach the caps drift about 6 cm apart.
+        // Offset the caps instead of relying on accumulated tidal drift.
         // The resulting moment calls for wheel torque during compression.
+        scene.debris[0].pos.y += 0.075;
         scene.vel.x -= 0.35;
         scene.time_warp_to(100., 10.);
         assert!(scene.sas() && scene.compression.is_some());

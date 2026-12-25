@@ -109,13 +109,13 @@ fn t01_brief_lunar_patch_between_clear_endpoints() {
     let mut craft = Craft::empty();
     craft.insert(Part::Tank, 0).unwrap();
     for offset in [-0.001, 0., 0.001] {
-        // At t=1 the craft passes over the moving moon's pole at 2 km/s.
+        // At t=1 the craft passes over the moving moon's pole at 10.5 km/s.
         // The unpatched endpoints at 0 and 2 s are both outside the sphere.
         let flyby = Coast {
             epoch: 1.,
             initial: State {
                 r: moon_pos(1.) + Vec3::Z * (MOON_SOI + offset),
-                v: moon_vel(1.) + Vec3::X * 2000.,
+                v: moon_vel(1.) + Vec3::X * 10_500.,
             },
             mu: EARTH_MU,
         };
@@ -199,7 +199,8 @@ fn t01_coast_and_moving_primary_resolve_a_microsecond_after_a_trillion_seconds()
         assert_eq!(local.position, craft.position - moon.position);
         assert_eq!(local.velocity, craft.velocity - moon.velocity);
         let back = local.in_frame(Body::Earth).unwrap();
-        assert!((back.position - craft.position).len() < 1e-8);
+        let position_ulp = f64::EPSILON * MOON_ORBIT;
+        assert!((back.position - craft.position).len() < position_ulp);
         assert!((back.velocity - craft.velocity).len() < 1e-11);
         samples.push([craft, moon]);
     }
@@ -207,10 +208,11 @@ fn t01_coast_and_moving_primary_resolve_a_microsecond_after_a_trillion_seconds()
     assert_eq!(1e12_f64 + 1e-6, 1e12);
     for (first, second) in samples[0].into_iter().zip(samples[1]) {
         assert_eq!(second.epoch.nanos_since(first.epoch), 1000);
-        assert!((second.position - first.position - first.velocity * 1e-6).len() < 1e-8);
+        let precision = (2. * f64::EPSILON * first.position.len()).max(1e-8);
+        assert!((second.position - first.position - first.velocity * 1e-6).len() < precision);
         for (a, b) in [(first, second), (second, first)] {
             let nearby = a.coast_at(b.epoch).unwrap();
-            assert!((nearby.position - b.position).len() < 1e-8);
+            assert!((nearby.position - b.position).len() < precision);
             assert!((nearby.velocity - b.velocity).len() < 1e-10);
         }
     }

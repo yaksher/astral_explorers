@@ -778,6 +778,16 @@ impl Tags {
             (-110. - w, 80.),
             (145., -11.),
             (-145. - w, -11.),
+            // At real lunar distances both apsides can project onto the
+            // same maneuver handles. Leave a second row outside the gizmo.
+            (145., -41.),
+            (145., 19.),
+            (-145. - w, -41.),
+            (-145. - w, 19.),
+            (45., -138.),
+            (-45. - w, -138.),
+            (45., 116.),
+            (-45. - w, 116.),
         ] {
             let r = rect(x + dx, y + dy, w, 22.);
             if !area.has(r.x, r.y)

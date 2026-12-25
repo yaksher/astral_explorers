@@ -220,7 +220,11 @@ pub fn biome(unit: Vec3) -> f64 {
 }
 
 fn climate(p: Vec3) -> f64 {
-    climate_bands(p, noise(p, 24000., 87), noise(p, 74000., 59))
+    climate_bands(
+        p,
+        noise(p, Body::Earth.radius() * (24. / 600.), 87),
+        noise(p, Body::Earth.radius() * (74. / 600.), 59),
+    )
 }
 
 fn climate_bands(p: Vec3, local: f64, rain_noise: f64) -> f64 {
@@ -453,10 +457,14 @@ fn craters(p: Vec3, up: Vec3, scale: f64, seed: u32) -> (f64, f64) {
 fn lune<const LOCAL: bool>(p: Vec3, up: Vec3, spacing: f64) -> Surface {
     let rock = noise(p, 53000., 102) + 0.48 * noise(p, 21000., 9);
     let mut height = 670. + 430. * rock;
-    let mut material = 0.51 + 0.27 * rock;
+    // Broad basalt plains remain visible when the crater mesh is coarse.
+    let basalt = noise(p, 460_000., 115) + 0.34 * noise(p, 178_000., 39) + rock * 0.18;
+    let mut material = 0.67 + 0.15 * rock - 0.54 * smooth(0.02, 0.36, basalt);
     // Fixed octave order gives every seed its own neighborhood. The
     // renderer can sample distant vertices without disturbing the probes.
-    const BANDS: [(f64, u32); 5] = [
+    const BANDS: [(f64, u32); 7] = [
+        (520_000., 386),
+        (255_000., 543),
         (59000., 139),
         (14000., 43),
         (3150., 83),
@@ -475,7 +483,7 @@ fn lune<const LOCAL: bool>(p: Vec3, up: Vec3, spacing: f64) -> Surface {
                 for site in cell.at(q, seed) {
                     site.contribute(q, up, &mut depth, &mut shade);
                 }
-                height += depth * scale;
+                height += depth * scale * (59_000. / scale).min(1.);
                 material += shade;
             }
         });
@@ -486,7 +494,7 @@ fn lune<const LOCAL: bool>(p: Vec3, up: Vec3, spacing: f64) -> Surface {
             }
             let (h, shade) = craters(p, up, scale, seed);
             let weight = 1. - smooth(0.0625 * scale, 0.35 * scale, spacing);
-            height += weight * h;
+            height += weight * h * (59_000. / scale).min(1.);
             material += weight * shade;
         }
     }
@@ -533,7 +541,7 @@ mod tests {
         let body = Body::Moon;
         // Approach from either side of a lattice plane, just inside
         // and outside the reuse radius of each band.
-        for scale in [155., 675., 3150., 14000., 59000.] {
+        for scale in [155., 675., 3150., 14000., 59000., 255_000., 520_000.] {
             for i in 0..128 {
                 let (y, z) = (i as f64 * 2.39996323).sin_cos();
                 for step in [-0.03, 0.03, 0.04, -0.02, -0.04] {

@@ -331,7 +331,7 @@ mod tests {
     fn approach(speed: f64) -> Flight {
         let mut f = Flight::try_new(&tank()).unwrap();
         f.rendezvous_test(&tank(), Approach::Formation).unwrap();
-        f.pos = Vec3::Y * 1_265_000.;
+        f.pos = Vec3::Y * (EARTH_RADIUS + 665_000.);
         f.vel = Vec3::Y * speed;
         f.debris[0].pos = f.pos + Vec3::Y * (5. * speed + f64::from(Part::Tank.spec().width));
         f.debris[0].vel = Vec3::ZERO;

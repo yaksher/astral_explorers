@@ -55,7 +55,7 @@ impl Follow {
         let orbital = if orbit.apoapsis.is_some() {
             orbit.periapsis > 0. && f.body.pressure_at_altitude(orbit.periapsis) < 0.01
         } else {
-            f.center_altitude() > 0.5 * f.body.radius()
+            (f.pos - f.body.position(f.time)).len() > 1.5 * f.body.radius()
         };
         if orbital { Self::Orbital } else { Self::Free }
     }
@@ -740,7 +740,7 @@ mod tests {
         let mut f = Flight::try_new(craft).unwrap();
         f.launch();
         f.set_throttle(0.);
-        f.pos = Vec3::Y * 690_000.;
+        f.pos = Vec3::Y * (astral_explorers::flight::EARTH_RADIUS + 100_000.);
         f.vel = Vec3::X * (flight::EARTH_G * flight::EARTH_RADIUS.powi(2) / f.pos.len()).sqrt();
         f
     }
@@ -859,12 +859,12 @@ mod tests {
 
     #[test]
     fn reference_changes_preserve_bearing_then_follow_the_new_axes() {
-        let mut f = parking();
+        let mut f = park(&Craft::decode("KSP7 0 AaBaDa").unwrap());
         let mut camera = FlightCamera::default();
         let a = camera.follow(&f, 0.);
         assert_eq!(camera.active(), Follow::Orbital);
         assert!(a.right.z.abs() < 1e-12);
-        f.pos = Vec3::X * 690_000.;
+        f.pos = Vec3::X * (astral_explorers::flight::EARTH_RADIUS + 100_000.);
         f.vel = Vec3::Y * -f.vel.len();
         assert!((camera.follow(&f, 1.).back - a.back).len() < 1e-12);
         f.vel = f.body.surface_velocity(f.pos) + Vec3::Z * 25.;
@@ -898,9 +898,8 @@ mod tests {
             )
         };
         let (bearing, right) = (in_ship(locked.back, &f), in_ship(locked.right, &f));
-        f.vel = Vec3::Y * -2262.;
+        f.vel = Vec3::Y * -(f.body.mu() / f.pos.len()).sqrt();
         f.steer(0., 0., 1.);
-        // The lit solids have fixed nozzles. Give Aster time to roll the stack.
         f.step(12.);
         let rolled = camera.follow(&f, 1.);
         assert!((rolled.right - locked.right).len() > 0.01);
@@ -920,7 +919,7 @@ mod tests {
         }
         for (offset, mode) in [(0., Follow::Free), (1., Follow::Orbital)] {
             f.pos = Vec3::Y * (1.5 * radius + offset);
-            f.vel = Vec3::X * 5000.;
+            f.vel = Vec3::X * (2.1 * f.body.mu() / f.pos.len()).sqrt();
             assert_eq!(Follow::automatic(&f), mode);
         }
 

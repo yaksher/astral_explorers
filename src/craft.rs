@@ -243,7 +243,7 @@ impl Craft {
                 DescentTank,
                 Gear,
                 LMDE,
-                Split,
+                LunarCollar,
                 LunarTaper,
                 SIVB,
                 J2,

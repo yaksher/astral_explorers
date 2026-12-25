@@ -8,13 +8,12 @@ use std::f64::consts::{FRAC_PI_2, PI, TAU};
 mod curve;
 pub(super) use curve::CurvePoint;
 
-// KSP 1.12.5 flight map ranges in metres, extended for close craft
-// inspection and the fitted chart's outer Sun range rings.
-const START_DISTANCE: f64 = 3.6e6;
+// Start six Earth radii back. Keep close craft inspection in metres.
+const START_DISTANCE: f64 = 6. * Body::Earth.radius();
 const MIN_CRAFT_DISTANCE: f64 = 20e3;
 const MIN_DISTANCE: f64 = 60e3;
-const MAX_DISTANCE: f64 = 600e9;
-const OVERVIEW_DISTANCE: f64 = 20e12;
+const MAX_DISTANCE: f64 = 8e12;
+const OVERVIEW_DISTANCE: f64 = 320e12;
 const PITCH_LIMIT: f64 = 1.6;
 const MAX_ZOOM: f64 = START_DISTANCE / MIN_CRAFT_DISTANCE;
 const MAX_FIT_ZOOM: f64 = START_DISTANCE / MIN_DISTANCE;
@@ -898,7 +897,7 @@ mod tests {
             let dt = 1. / fps as f32;
             let start = live(&mut camera, dt);
             assert!((start.focal - 850. * 3_f64.sqrt() / 2.).abs() < 1e-9);
-            assert!((range(&start) - 3_600_000.).abs() < 1e-6);
+            assert!((range(&start) - START_DISTANCE).abs() < 1e-6);
             camera.navigate(&g, AREA, true);
             assert_eq!(camera.zoom, 1.);
             camera.navigate(&g, AREA, false);
@@ -917,7 +916,7 @@ mod tests {
             }
             assert!((progress(distance) - 0.9817).abs() < 0.0001);
             let settled = live(&mut camera, 0.);
-            assert!((range(&settled) - 3_168_000.).abs() < 1e-6);
+            assert!((range(&settled) - 0.88 * START_DISTANCE).abs() < 1e-6);
             camera.magnify(1e6);
             assert!((range(&live(&mut camera, 0.)) - 20_000.).abs() < 1e-6);
         }
@@ -938,11 +937,11 @@ mod tests {
         f.rendezvous_test(&Craft::default(), Approach::Closing)
             .unwrap();
         for (focus, limit) in [
-            (Focus::Craft, 180.),
-            (Focus::Target, 180.),
-            (Focus::Node(0), 60.),
-            (Focus::Path, 60.),
-            (Focus::System, 60.),
+            (Focus::Craft, MAX_ZOOM),
+            (Focus::Target, MAX_ZOOM),
+            (Focus::Node(0), MAX_FIT_ZOOM),
+            (Focus::Path, MAX_FIT_ZOOM),
+            (Focus::System, MAX_FIT_ZOOM),
         ] {
             let mut frame = Reference::new(&f, focus);
             frame.node = Some(f.sample());
@@ -972,8 +971,9 @@ mod tests {
         let focus = Focus::Body(Body::Moon);
         camera.track(focus, &f);
         let m = live(&mut camera, focus, &f, 0.1);
-        let pivot = m.eye + m.forward * 3_600_000.;
-        let expected = (f.pos - moon_pos(f.time)) * (3. * (-2_f64).exp());
+        let pivot = m.eye + m.forward * START_DISTANCE;
+        let t = 20. * f64::from(0.1_f32);
+        let expected = (f.pos - moon_pos(f.time)) * ((1. + t) * (-t).exp());
         assert!((pivot - expected).len() < 1.);
         for _ in 0..16 {
             live(&mut camera, focus, &f, 0.1);
@@ -1008,12 +1008,12 @@ mod tests {
             let fitted = matches!(focus, Focus::Path | Focus::System);
             assert_eq!(m.overview(), fitted);
             let distance = m.focal / m.scale;
-            assert!((distance - if fitted { 20e12 } else { 600e9 }).abs() < 0.01);
+            assert!((distance - if fitted { 320e12 } else { 8e12 }).abs() < 0.01);
             let step = scale_length(m.scale);
             assert!((54.0..=135.).contains(&(step * m.scale)));
             assert_eq!(
                 distance_units(step),
-                if fitted { (2., "Tm") } else { (100., "Gm") }
+                if fitted { (50., "Tm") } else { (1., "Tm") }
             );
             let p = m.project(frame.center(Body::Earth)).unwrap();
             assert!(area.has(p.0, p.1));
@@ -1032,7 +1032,7 @@ mod tests {
         let area = rect(210., 105., 925., 500.);
         let frame = Reference::new(&f, Focus::Path);
         let mut camera = MapCamera::default();
-        let path = [Vec3::X * 3e9];
+        let path = [Vec3::X * (MOON_ORBIT * 250.)];
         let m = camera.view(area, Focus::Path, frame, &f, &path, false);
         assert!(m.scale * MOON_ORBIT < 20.);
         assert!(!m.overview());
@@ -1058,9 +1058,13 @@ mod tests {
                 (m.view_point(frame.center(Body::Moon)), MOON_RADIUS),
             ];
             let hidden = |p| m.occluded(m.view_point(p), &disks);
-            assert!(hidden(Vec3::Z * (far * 690_000.)));
-            assert!(!hidden(Vec3::Z * (near * 690_000.)));
-            assert!(!hidden(Vec3::new(1_000_000., 0., far * 690_000.)));
+            assert!(hidden(Vec3::Z * (far * (EARTH_RADIUS + 90_000.))));
+            assert!(!hidden(Vec3::Z * (near * (EARTH_RADIUS + 90_000.))));
+            assert!(!hidden(Vec3::new(
+                1.6 * EARTH_RADIUS,
+                0.,
+                far * (EARTH_RADIUS + 90_000.)
+            )));
         }
     }
 
@@ -1075,9 +1079,10 @@ mod tests {
         f.launch();
         f.set_throttle(0.);
         f.body = Body::Moon;
-        f.pos = moon_pos(0.) + Vec3::Y * 300_000.;
+        f.pos = moon_pos(0.) + Vec3::Y * (MOON_RADIUS + 100_000.);
         f.vel = moon_vel(0.)
-            + Vec3::new(0.8, 0., 0.6) * (MOON_G * MOON_RADIUS.powi(2) * 1.13 / 300_000.).sqrt();
+            + Vec3::new(0.8, 0., 0.6)
+                * (MOON_G * MOON_RADIUS.powi(2) * 1.13 / (MOON_RADIUS + 100_000.)).sqrt();
         f.step(100.);
         let mut path = Vec::new();
         let pins = f.preview_into(&mut path);

@@ -156,7 +156,7 @@ pub struct Spec {
     pub side_cd: f64,
     #[serde(default)]
     pub chute_area: f64,
-    /// Single-use charge in joules. Only a staged rail can eject its own mass.
+    /// Single-use stored energy in joules, released on staging the fitting.
     #[serde(default)]
     pub ejection_energy: f64,
     /// Energy available to one staged pulse in joules.
@@ -492,8 +492,8 @@ impl Spec {
             "chute_area requires a module with positive deploy_altitude",
         )?;
         require(
-            self.ejection_energy == 0. || matches!(self.profile, Rail),
-            "ejection_energy requires a rail",
+            self.ejection_energy == 0. || matches!(self.profile, Rail | Separator),
+            "ejection_energy requires a rail or separator",
         )?;
         require(
             self.beam_energy == 0.

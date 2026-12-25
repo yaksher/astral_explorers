@@ -1233,7 +1233,7 @@ mod tests {
                     assert_eq!(scene[if map { 29 } else { 19 }], body.atmosphere() as f32);
                     assert_eq!(
                         scene[if map { 37 } else { 36 }].abs(),
-                        3. * body.radius() as f32
+                        (3. * body.radius()) as f32
                     );
                 }
                 let sun = scene[39..42].iter().map(|v| v * v).sum::<f32>();
@@ -1798,7 +1798,12 @@ mod tests {
             .fold(f64::INFINITY, f64::min);
         assert!(deepest < -700., "missing distant craters ({deepest} m)");
         mesh.begin();
-        mesh.draw(&Terrain::default(), body, Vec3::Y * 600000., &view);
+        mesh.draw(
+            &Terrain::default(),
+            body,
+            Vec3::Y * (body.radius() + 400_000.),
+            &view,
+        );
         assert!(
             mesh.vertices.len() > far,
             "lunar disc gains detail on approach"
@@ -1848,7 +1853,10 @@ mod tests {
                 }
                 // Solve for radial height at fixed horizontal coordinates
                 // every 50 m along this bearing, independently of the mesh.
-                let reference = (1..=4000)
+                // Include the geometric horizon plus distant peaks. At the
+                // largest pullback the Earth limb is over 400 km away.
+                let limit = ((eye.dot(eye) - r * r).sqrt() + 210_000.) / 50.;
+                let reference = (1..=limit.ceil() as usize)
                     .map(|j| {
                         let d = j as f64 * 50.;
                         let (x, z) = (slope * d, back - d);
@@ -1963,7 +1971,12 @@ mod tests {
         view.axes = [right, right.cross(up), up * -1.];
         view.size = [2800., 1500.];
         mesh.begin();
-        mesh.draw(&Terrain::default(), Body::Moon, up * 205000., &view);
+        mesh.draw(
+            &Terrain::default(),
+            Body::Moon,
+            up * (Body::Moon.radius() + 5000.),
+            &view,
+        );
         let mut edges = HashMap::new();
         for tile in mesh.vertices.chunks_exact(COUNT) {
             let mut edge = |i: usize, j: usize| {

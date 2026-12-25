@@ -187,7 +187,7 @@ impl Mission {
             worker: None,
             network: None,
             files: files::Files::new(format!(
-                "Flight/v16/model{}",
+                "Flight/v17/model{}",
                 astral_explorers::recording::STOCK_MODEL
             )),
             origin: None,
@@ -350,8 +350,20 @@ impl Mission {
         };
     }
 
-    /// Headless missions and screenshots advance the same fixed-rate state
-    /// machine from explicit durations instead of starting a wall clock.
+    /// Offline previews can span several days. Stop using time warp before
+    /// the requested frame and let the flight governor bracket all burns.
+    pub fn advance_preview(&mut self, stop: f64) {
+        let f = &mut self.run.sim;
+        let rate = f.time_warp_limit().0;
+        if f.autopilot && rate > 1. && stop - f.time > 1. {
+            f.time_warp_to(stop.min(f.time + rate / 60.), rate);
+            self.chart.record(f);
+        } else {
+            self.advance(0.125);
+        }
+    }
+
+    /// Advance the same fixed-rate controls from an explicit duration.
     pub fn advance(&mut self, dt: f64) {
         self.advance_with_stats(dt, None);
     }
@@ -805,11 +817,9 @@ fn press_warp(mission: &mut Mission, key: u8, option: bool) {
 
 #[cfg(test)]
 fn warp_fixture() -> Mission {
-    let mut mission = Mission::new(&Editor::default()).unwrap();
-    mission.run.sim.launch();
-    mission.run.sim.step(540.);
-    mission.run.sim.set_throttle(0.);
-    mission
+    let pod = astral_explorers::craft::Craft::decode("KSP7 0 AaBaDa").unwrap();
+    let start = Start::Orbit(astral_explorers::flight::Body::Earth);
+    Mission::from_run(start.run(&pod).unwrap())
 }
 
 #[test]
@@ -817,7 +827,10 @@ fn t30_pilot_and_chart_agree_at_the_same_instant_on_both_bodies() {
     use astral_explorers::flight::Body;
     let vector =
         |s: &platform::Scene, i: usize| Vec3::new(s[i] as f64, s[i + 1] as f64, s[i + 2] as f64);
-    let mut game = crate::Game::default();
+    let mut game = crate::Game {
+        editor: Editor::lunar(),
+        ..Default::default()
+    };
     game.launch();
     game.mission().run.sim.launch();
     let mut frame = platform::Frame::default();
@@ -827,8 +840,8 @@ fn t30_pilot_and_chart_agree_at_the_same_instant_on_both_bodies() {
     for (time, body) in [
         (45.25, Body::Earth),
         (540.375, Body::Earth),
-        (19_000.625, Body::Moon),
-        (22_800.75, Body::Moon),
+        (442_000.625, Body::Moon),
+        (460_000.75, Body::Moon),
     ] {
         let f = &mut game.mission().run.sim;
         f.step_to(time);
@@ -860,7 +873,8 @@ fn t30_pilot_and_chart_agree_at_the_same_instant_on_both_bodies() {
         // radius. Do not reuse the reference transform of either camera.
         let displayed = vector(&pilot, 46) * (pilot[8] as f64 + pilot[9] as f64);
         let error = (displayed - local).len();
-        assert!(error < 0.1, "T+{time} pilot error {error} m");
+        let ulp = f64::from(f32::EPSILON) * local.len();
+        assert!(error < 0.5 * ulp, "T+{time} pilot error {error} m");
         game.mission().chart.camera.set_view(71., 38., 12.);
         let map = draw(&mut game, b'M');
         assert_eq!(map[2], 2.);
@@ -1250,7 +1264,8 @@ fn warp_blocks_time_warp_for_lit_solids_with_throttle_cut() {
     let mut mission = Mission::new(&Editor::default()).unwrap();
     mission.run.sim.launch();
     mission.run.sim.set_throttle(0.);
-    mission.run.sim.pos = astral_explorers::flight::Vec3::Y * 700_000.;
+    mission.run.sim.pos =
+        astral_explorers::flight::Vec3::Y * (astral_explorers::flight::EARTH_RADIUS + 100_000.);
     assert!(mission.run.sim.under_thrust());
     press_warp(&mut mission, b'.', false);
     assert_eq!(mission.run.warp(), Warp::REALTIME);
@@ -1262,9 +1277,7 @@ fn warp_blocks_time_warp_for_lit_solids_with_throttle_cut() {
 
 #[test]
 fn node_warp_holds_exact_epoch_and_discards_unused_ticks() {
-    let mut mission = Mission::new(&Editor::default()).unwrap();
-    mission.run.sim.launch();
-    mission.run.sim.step(540.); // Demo parking orbit.
+    let mut mission = warp_fixture();
     let mass = mission.run.sim.mass();
     let stop = mission.run.sim.time + 75.123;
     mission.map_action(MapAction::Warp(stop));

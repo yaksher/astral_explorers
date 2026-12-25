@@ -7,7 +7,7 @@ use std::{collections::HashMap, fmt, sync::Arc};
 const CELL: f64 = 64.;
 const SHORE: f64 = 8.;
 const MAX_CUTS: usize = 16384;
-const HEADER: &[u8; 4] = b"TER\x03";
+const HEADER: &[u8; 4] = b"TER\x04";
 const RECORD: usize = 1 + 5 * size_of::<f64>();
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

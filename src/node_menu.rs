@@ -141,7 +141,7 @@ mod tests {
     use astral_explorers::{craft::Craft, flight::EARTH_G};
     use std::f64::consts::TAU;
 
-    const RADIUS: f64 = 690_000.;
+    const RADIUS: f64 = EARTH_RADIUS + 100_000.;
     const MU: f64 = EARTH_G * EARTH_RADIUS * EARTH_RADIUS;
 
     fn parking_orbit() -> Flight {
@@ -166,7 +166,7 @@ mod tests {
         let f = parking_orbit();
         let mut p = Planner::default();
         p.insert(node(100., 100.));
-        p.insert(node(400., 1000.));
+        p.insert(node(400., 3500.));
         p.refresh(&f, true);
         let a = 1. / (2. / RADIUS - (f.vel.len() + 100.).powi(2) / MU);
         let period = TAU * (a.powi(3) / MU).sqrt();
@@ -177,7 +177,7 @@ mod tests {
         assert!(p.orbit_menu(&f).unwrap().next.is_none());
         p.insert(node(500., 0.));
         p.refresh(&f, true);
-        // The 1000 m/s impulse sent the craft onto an escape trajectory.
+        // The 3500 m/s impulse sent the craft onto an escape trajectory.
         assert!(p.track.data.nodes[2].incoming_period.is_none());
         assert!(p.orbit_menu(&f).unwrap().next.is_none());
     }
@@ -186,7 +186,7 @@ mod tests {
     fn a_lunar_encounter_interrupts_the_next_revolution() {
         let f = parking_orbit();
         let mut p = Planner::default();
-        p.insert(node(930., 850.));
+        p.insert(node(930., 3170.));
         p.insert(node(1000., 0.));
         p.refresh(&f, true);
         assert!(p.track.data.nodes[1].incoming_period.is_some());

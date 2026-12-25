@@ -449,7 +449,7 @@ impl Track {
         let near_surface = height < reach + radius + 15_000.;
         let in_air = view.body.atmosphere() > 0. && height < view.body.atmosphere() + reach;
         let powered = view.thrust > 0.;
-        let accel = 12.
+        let accel = (view.body.mu() / view.body.radius().powi(2)).max(12.)
             + if powered {
                 4. * view.thrust / view.props.mass
             } else {
@@ -3406,6 +3406,18 @@ impl Workspace {
             }
             if local {
                 self.candidates(world, until - start);
+                // Under guidance a long inertial screen cannot promise a
+                // burn-free interval. Recheck a shorter bound before taking
+                // the costly contact path. At two seconds the two gravity
+                // margins alone can overlap across a 48 m separation.
+                if warp.is_some()
+                    && world.autopilot
+                    && until - start > 0.25
+                    && !self.pairs.is_empty()
+                {
+                    until = start + 0.25;
+                    self.candidates(world, until - start);
+                }
                 if self.pairs.first().is_some_and(|pair| pair[0] == 0) {
                     if self.reserved.is_some() {
                         return;
@@ -3907,7 +3919,7 @@ mod tests {
         // Parallel test targets have no inherited planetary spin.
         f.attitude.momentum = Vec3::ZERO;
         assert!(f.stage());
-        f.pos = Vec3::Y * 1_265_000.;
+        f.pos = Vec3::Y * (EARTH_RADIUS + 665_000.);
         f.vel = Vec3::X * 10_000.;
         f.debris[0].pos = f.pos + Vec3::new(100., 0.45, z);
         f.debris[0].vel = Vec3::X * (-10_000.);
@@ -3978,7 +3990,7 @@ mod tests {
         ship.set_sas(false);
         ship.ground.release();
         ship.attitude.momentum = Vec3::ZERO;
-        ship.pos = Vec3::Y * 1_265_000.;
+        ship.pos = Vec3::Y * (EARTH_RADIUS + 665_000.);
         ship
     }
 
@@ -3992,7 +4004,7 @@ mod tests {
         ship.set_sas(false);
         ship.ground.release();
         ship.attitude.momentum = Vec3::ZERO;
-        ship.pos = Vec3::Y * 1_265_000.;
+        ship.pos = Vec3::Y * (EARTH_RADIUS + 665_000.);
         let tip = ship
             .attitude
             .basis
@@ -4173,7 +4185,7 @@ mod tests {
         f.set_sas(false);
         f.ground.release();
         f.attitude.momentum = Vec3::ZERO;
-        f.pos = Vec3::Y * 1_265_000.;
+        f.pos = Vec3::Y * (EARTH_RADIUS + 665_000.);
         let axis = f.attitude.basis.nose;
         for d in [axis, axis * (-1.), f.attitude.basis.right] {
             let mut pair = f.clone();
@@ -4325,7 +4337,7 @@ mod tests {
         f.ground.release();
         f.attitude.momentum = Vec3::ZERO;
         assert!(f.stage());
-        let origin = Vec3::Y * 1_265_000.;
+        let origin = Vec3::Y * (EARTH_RADIUS + 665_000.);
         f.pos = origin;
         f.vel = Vec3::ZERO;
         f.debris[0].pos = origin + Vec3::X * (f64::from(Part::Tank.spec().width) - 0.00001);
@@ -4821,7 +4833,8 @@ mod tests {
             + free.angular_momentum()
             + carried(solo.pos, solo.vel, solo.mass())
             + carried(free.pos, free.vel, free.mass());
-        assert!((after - spin).len() < 1e-6);
+        let momentum = (solo.vel - vel).len() * solo.mass() + (free.vel - vel).len() * free.mass();
+        assert!((after - spin).len() < 1e-6 + origin.len() * f64::EPSILON * momentum);
         assert!((p - vel * f.mass()).len() < 1e-6);
         solo.combust(0.);
         assert_eq!(solo.debris[0].mass(), 0.5 * Part::Tank.spec().dry);
@@ -4929,6 +4942,8 @@ mod tests {
         // Two nearby but separated parallel coasters must not lock up the
         // worker even if the requested interval spans 100,000x warp.
         let mut close = crossing(2.);
+        // Stay short of the quarter orbit where inclined tracks converge.
+        close.pos = Vec3::Y * 20_000_000.;
         close.debris[0].pos = close.pos + Vec3::Z * 2.;
         close.debris[0].vel = close.vel;
         close.set_sas(false);

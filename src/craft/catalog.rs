@@ -53,6 +53,8 @@ pub(super) mod saved_spec {
 // order remains the order of the tiles, independent of these handles.
 macro_rules! presets {
     ($($(#[$attr:meta])* $name:ident = $code:expr),+ $(,)?) => {
+        // Preserve manifest identifiers such as LMDE and SIVB exactly.
+        #[allow(clippy::upper_case_acronyms)]
         #[repr(u16)]
         enum Slot { $($(#[$attr])* $name,)+ }
         const PRESETS: &[(u16, &str)] = &[
@@ -109,6 +111,7 @@ presets! {
     LunarTaper = 410,
     DescentTank = 411,
     LMDE = 412,
+    LunarCollar = 413,
     #[cfg(test)] TestFinnedEngine = 0xFF02,
     #[cfg(test)] ReferenceTank = 0xFF03,
     #[cfg(test)] SpinTank = 0xFF01,

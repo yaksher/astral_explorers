@@ -37,7 +37,7 @@ fn t09_flight_record_bounds_and_view_reject_invalid_fields() {
     let (mut saved, mut m) = pad();
     let plain = Display::capture(&m);
     let original = encode(&saved, &plain).unwrap();
-    assert_eq!(&original[..4], b"KFS\x10");
+    assert_eq!(&original[..4], b"KFS\x11");
     let snapshot = saved.snapshot().unwrap();
     let mut payload = &original[4..];
     assert_eq!(blob(&mut payload, MAX_SNAPSHOT_BYTES).unwrap(), snapshot);

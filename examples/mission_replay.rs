@@ -137,7 +137,7 @@ fn record(name: &str, start: Start, dir: &Path, cpu: bool) -> Case {
     let avoid = name == "avoid";
     let miss = avoid || matches!(start, Start::Rendezvous(_, Approach::Formation));
     let craft = if guided {
-        Craft::default()
+        Craft::lunar()
     } else {
         Craft::decode(VERNIER).unwrap()
     };
@@ -159,6 +159,11 @@ fn record(name: &str, start: Start, dir: &Path, cpu: bool) -> Case {
     let mut closest = (f64::INFINITY, 0.);
     for tick in 1..=2_000_000 {
         assert!(live.run().running());
+        // Use an ordinary recorded pilot command. The flight governor
+        // drops to control cadence at ignition and every proximity limit.
+        if guided && live.run().warp_selection().1 == 0 && live.run().sim.time_warp_limit().0 > 1. {
+            live.command(Command::Select(WarpMode::Time, 7));
+        }
         let start = Instant::now();
         let cpu_start = cpu.then(thread_ns);
         live.tick();
@@ -187,8 +192,17 @@ fn record(name: &str, start: Start, dir: &Path, cpu: bool) -> Case {
         let f = &r.sim;
         assert!(
             !f.encounters.limited,
-            "{name} unresolved encounter at {}",
-            f.time
+            "{name} unresolved encounter at {} {:?} {:?}",
+            f.time,
+            f.encounters,
+            f.debris()
+                .iter()
+                .map(|d| (
+                    (d.pos - f.pos).len(),
+                    d.radius(),
+                    d.angular_velocity().len()
+                ))
+                .collect::<Vec<_>>()
         );
         let phase = Phase::of(r);
         assert_eq!(
@@ -238,7 +252,13 @@ fn record(name: &str, start: Start, dir: &Path, cpu: bool) -> Case {
     let f = &live.run().sim;
     if guided {
         assert_eq!((f.status, f.body), (Status::Landed, Body::Moon));
-        assert!(f.touchdown_speed < 2. && f.fuel_fraction() > 0.);
+        assert!(
+            f.touchdown_speed < 2. && f.tilt() < 12. && f.fuel_fraction() > 0.,
+            "touchdown={} tilt={} fuel={}",
+            f.touchdown_speed,
+            f.tilt(),
+            f.fuel_fraction()
+        );
         println!(
             "{name} touchdown={} fuel={} peak={}",
             f.touchdown_speed,

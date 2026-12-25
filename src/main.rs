@@ -224,8 +224,8 @@ fn seconds(arg: Option<String>, default: f64) -> Result<f64, &'static str> {
     value
         .parse::<f64>()
         .ok()
-        .filter(|v| (0.0..=86_400.).contains(v))
-        .ok_or("Expected simulation seconds from 0 to 86400")
+        .filter(|v| (0.0..=864_000.).contains(v))
+        .ok_or("Expected simulation seconds from 0 to 864000")
 }
 
 fn main() -> Result<(), &'static str> {
@@ -238,7 +238,10 @@ fn main() -> Result<(), &'static str> {
         return platform::replay(&source, &out);
     }
     astral_explorers::craft::load_parts()?;
-    let mut game = Game::default();
+    let mut game = Game {
+        editor: Editor::lunar(),
+        ..Default::default()
+    };
     if matches!(mode.as_deref(), None | Some("--capture")) {
         game.ui_scale = ui_scale::UiScale::startup(mode.is_none())?;
         game.clouds = clouds::CloudQuality::startup()?;
@@ -260,13 +263,13 @@ fn main() -> Result<(), &'static str> {
             platform::civilian_cpu_profile::run(case.as_deref().unwrap_or("all"))?;
         }
         Some("--mission") => {
-            let seconds = seconds(args.next(), 60_000.)?;
+            let seconds = seconds(args.next(), 600_000.)?;
             game.launch();
             let m = game.mission();
             m.run.sim.launch();
             let mut last = (m.run.sim.body, m.run.sim.stages().len());
             while m.run.sim.time < seconds && m.run.sim.status == Status::Flying {
-                m.advance(0.125);
+                m.advance_preview(seconds);
                 if (m.run.sim.body, m.run.sim.stages().len()) != last {
                     println!(
                         "T+{:.1}   {:?}   {} stages   {:.0} m altitude",
@@ -475,7 +478,7 @@ fn main() -> Result<(), &'static str> {
                     game.start_flight(Departure::Orbit(Body::Earth));
                     game.mission().capture_menu(true);
                     game.return_to_center();
-                    game.editor = Editor::default();
+                    game.editor = Editor::lunar();
                     game.launch();
                     game.mission().capture_menu(true);
                     game.return_to_center();
@@ -629,7 +632,11 @@ fn main() -> Result<(), &'static str> {
                         && m.run.running()
                         && (drop_test || m.run.sim.status == Status::Flying)
                     {
-                        m.advance(if drop_test { 1. / 60. } else { 0.125 });
+                        if drop_test {
+                            m.advance(1. / 60.);
+                        } else {
+                            m.advance_preview(stop);
+                        }
                         if trace && stop - m.run.sim.time <= 12. {
                             m.record_capture_load();
                         }

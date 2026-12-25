@@ -678,7 +678,7 @@ mod tests {
             &f,
             &[Maneuver {
                 time: 930.,
-                prograde: 850.,
+                prograde: 3170.,
                 ..Default::default()
             }],
         );
@@ -728,7 +728,7 @@ mod tests {
             chart.camera.set_view(0., 0., zoom);
             let pair = &mut chart.coast.data.patches[0].apsides;
             pair.apo = Some(Sample {
-                pos: Vec3::X * 710_000.,
+                pos: Vec3::X * (EARTH_RADIUS + 110_000.),
                 ..sample
             });
             pair.peri = Some(Sample {
@@ -754,13 +754,13 @@ mod tests {
         let mut f = Flight::try_new(&Craft::default()).unwrap();
         f.launch();
         f.set_throttle(0.);
-        f.pos = Vec3::Y * 690_000.;
-        f.vel = Vec3::X * (EARTH_G * EARTH_RADIUS.powi(2) / 690_000.).sqrt();
+        f.pos = Vec3::Y * (EARTH_RADIUS + 100_000.);
+        f.vel = Vec3::X * (EARTH_G * EARTH_RADIUS.powi(2) / (EARTH_RADIUS + 100_000.)).sqrt();
         let initial = f.sample();
         let mut chart = Chart::default();
         chart.add_node(Maneuver {
             time: 930.,
-            prograde: 850.,
+            prograde: 3170.,
             ..Default::default()
         });
         chart.refresh(&f);
@@ -768,7 +768,7 @@ mod tests {
         assert_eq!(peri.body, Body::Moon);
         chart.add_node(Maneuver {
             time: peri.time,
-            prograde: -230.,
+            prograde: -500.,
             ..Default::default()
         });
 
@@ -794,7 +794,7 @@ mod tests {
                 Vec3::ZERO
             };
             assert!((velocity(entry - 1) - velocity(entry) - motion).len() < 1e-6);
-            assert!(((velocity(i) - velocity(i - 1)).len() - 230.).abs() < 1e-6);
+            assert!(((velocity(i) - velocity(i - 1)).len() - 500.).abs() < 1e-6);
             assert!(chart.pins.iter().any(|pair| {
                 matches!(pair.path, Path::Planned(_))
                     && pair.stationary == local
@@ -802,7 +802,7 @@ mod tests {
             }));
         }
         chart.focus_body(Body::Earth);
-        chart.camera.set_view(0., 0., 0.05);
+        chart.camera.set_view(0., 0., 0.032);
         for rotating in [false, true] {
             chart.set_rotating_frame(rotating);
             let mut g = Canvas::new(&mut output, &input);
@@ -814,12 +814,13 @@ mod tests {
                         .filter(|t| t.text == label && t.color == CHILD)
                         .count(),
                     1,
-                    "{label}"
+                    "{label} rotating={rotating}"
                 );
             }
         }
         chart.set_rotating_frame(false);
         chart.focus_body(Body::Moon);
+        chart.camera.set_view(0., 0., 0.3);
         chart.draw(&mut Canvas::new(&mut output, &input), &f, false);
         let pass = chart.projected_orbit().unwrap();
         assert_eq!(pass.sample.time, peri.time);
@@ -939,7 +940,7 @@ mod tests {
         let mut f = Flight::try_new(&Craft::default()).unwrap();
         f.launch();
         f.set_throttle(0.);
-        let radius: f64 = 690_000.;
+        let radius: f64 = EARTH_RADIUS + 100_000.;
         let omega = (EARTH_G * EARTH_RADIUS.powi(2) / radius.powi(3)).sqrt();
         let at = |t: f64| {
             let (s, c) = (omega * t).sin_cos();

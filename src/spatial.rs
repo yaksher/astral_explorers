@@ -1510,7 +1510,7 @@ mod tests {
         let mut f = Flight::try_new(&craft).unwrap();
         f.launch();
         f.set_throttle(0.4);
-        f.pos = Vec3::Y * 690_000.;
+        f.pos = Vec3::Y * (astral_explorers::flight::EARTH_RADIUS + 100_000.);
         f.vel = Vec3::X * 2260.;
         f.step(1. / 60.);
         assert!(!f.part_poses().is_empty());

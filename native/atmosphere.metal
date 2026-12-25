@@ -3,7 +3,7 @@ using namespace metal;
 
 // All optical lengths in km. Match Earth's density profile in flight.rs, relative
 // to sea level. The RGB cross sections approximate a wavelength^-4 spectrum.
-constant float valeRadius = 600.f;
+constant float valeRadius = 6371.0084f;
 constant float airHeight = 70.f;
 constant float airScaleHeight = 5.5f;
 constant float3 rayleigh = float3(.010f,.022f,.049f);

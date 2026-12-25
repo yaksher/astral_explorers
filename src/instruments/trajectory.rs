@@ -437,11 +437,11 @@ mod tests {
 
     #[test]
     fn flight_refreshes_apsides_and_node_without_visiting_map() {
-        let editor = Editor::default();
+        let editor = Editor::lunar();
         let mut m = Mission::new(&editor).unwrap();
         assert!(!render(&mut m).iter().any(|s| s.contains("IMPACT")));
         m.run.sim.launch();
-        m.run.sim.step(540.);
+        m.run.sim.step(660.);
         let node = Maneuver {
             time: m.run.sim.time + 20.28,
             prograde: 75.,
@@ -470,22 +470,43 @@ mod tests {
 
     #[test]
     fn countdowns_use_reachable_events_and_recompute_during_ascent() {
-        let editor = Editor::default();
+        let editor = Editor::lunar();
         let mut m = Mission::new(&editor).unwrap();
         m.run.sim.launch();
         m.advance(42.);
         let ascent = render(&mut m);
         assert!(ascent.contains(&"EARTH IMPACT".to_string()));
         assert!(ascent.contains(&"--:--:--".to_string()));
-        m.advance(498.);
+        while m.run.sim.time < 660. && m.run.running() {
+            m.advance(1.);
+        }
         let orbit = render(&mut m);
-        assert!(!orbit.iter().any(|s| s.contains("IMPACT")));
-        m.advance(960.);
+        assert!(
+            !orbit.iter().any(|s| s.contains("IMPACT")),
+            "{:?} t={} {} {orbit:?}",
+            m.run.sim.status,
+            m.run.sim.time,
+            m.run.sim.guidance()
+        );
+        while m.run.sim.time < 1800. && m.run.running() {
+            m.advance(1.);
+        }
         let transfer = render(&mut m);
         assert!(transfer.contains(&"MOON ENTRY".to_string()));
-        assert!(transfer.contains(&"MOON IMPACT".to_string()));
+        // The transfer would fly by the Moon without the approach correction.
+        assert!(m.chart.coast().impact.is_none());
+        while m.run.sim.body != flight::Body::Moon && m.run.sim.time < 420_000. {
+            m.advance_preview(420_000.);
+        }
+        m.advance(120.);
+        let arrival = render(&mut m);
+        assert!(
+            arrival.contains(&"MOON IMPACT".to_string()),
+            "{arrival:?} {}",
+            m.run.sim.guidance()
+        );
         let eta = m.chart.coast().impact.unwrap().time - m.run.sim.time;
-        assert!(transfer.contains(&format!("T- {}", Clock(eta))));
+        assert!(arrival.contains(&format!("T- {}", Clock(eta))));
         m.view = View::Map;
         let labels = render(&mut m);
         assert!(labels.contains(&Clock(eta).to_string()));
