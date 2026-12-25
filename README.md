@@ -62,7 +62,7 @@ Click a building or its label. Select **VAB** (**V**) to edit a rocket, **Plane 
 
 **Esc → Return to Space Center** saves the solo world, including other craft, released stages, terrain changes and elapsed time. The next launch joins that world. The whole fleet advances while you fly or run the tracking station clock. Time stops at the center and in the VAB. The game loads your last saved world on startup. Return to the center before quitting to keep the current flight. Board any astronaut and let an impact finish before returning. Rendezvous, sea drop and the rover track are separate practice runs.
 
-The solo world and manual flight saves each store a [snapshot of the fleet](benchmarks/mission/FLIGHT.md). Loading resumes at the saved instant without replaying physics. Normal solo play keeps no command history. This build uses new save directories for World v5 and Flight v19. Earlier worlds and flights stay in their old directories and won’t load in this build.
+The solo world and manual flight saves each store a [snapshot of the fleet](benchmarks/mission/FLIGHT.md). Loading resumes at the saved instant without replaying physics. Normal solo play keeps no command history. This build uses new save directories for World v8 and Flight v22. Earlier worlds and flights stay in their old directories and won’t load in this build.
 
 - **Revert to Launch** retries from this launch. On a resumed or loaded flight, **Revert to Start** returns to the point where you took control or loaded the save.
 - **Revert to VAB** discards the current flight's changes, including any new launch. The previous world and your design stay available.
@@ -319,7 +319,7 @@ These are full-power ratings. At sea level the Pico cannot lift the fueled lande
 - **Engine ratings.** Hover over a motor in the picker to compare specific impulse in seconds at one atmosphere and in vacuum. Flight samples each motor’s curve at the current static pressure. At the same throttle, propellant flow stays constant and thrust scales with specific impulse. Detached motors use the pressure at their own location.
 - **Engine role.** In the part settings of any liquid engine, choose **Main** for throttle alone, **RCS** for reaction control or **Shared** to use the same motor for both. The limiter applies to the total. RCS-only motors are excluded from the main-engine Δv calculation. Switching a side booster to solid restores Main.
 - **Symmetry.** A linked edit affects all copies. Splitting an outboard group also splits its supporting group and attached branches. Use **Split into pairs** or **Unlink symmetry** on the selection before changing a single feed or booster independently. Every physical copy carries its own propellant in flight.
-- **Fuel routing.** Stack and radial decouplers start with crossfeed off. An open decoupler shares liquid fuel and oxidizer in both directions until release. Liquid engines need both resources in a 45 to 55 mass ratio. Higher priorities drain first, then tanks on earlier drops. Equal tanks share the draw. A leftover resource still adds weight.
+- **Fuel routing.** Stack and radial decouplers start with crossfeed off. An open decoupler shares liquid fuel and oxidizer in both directions until release. Stock bipropellant rockets use 45% fuel and 55% oxidizer by mass. Fuel-only thrusters draw no oxidizer. [Custom engines](#design-a-liquid-rocket-engine) use the selected propellant’s ratio. Higher priorities drain first, then tanks on earlier drops. Equal tanks share the draw. A leftover resource still adds weight.
 - **Side boosters.** These start with a solid charge. An ignited solid motor burns through separation until its charge runs out. The throttle and crossfeed only affect liquid propulsion. A custom sequence preserves throttle across events. Automatic stack breaks cut the upper stage’s throttle.
 - **Δv.** Use **VAC** or **SEA** next to the total to compare vacuum and sea-level performance. The selection updates thrust, TWR, stage and total Δv, and placement previews. Each estimate holds pressure constant throughout the burn. Flight uses current pressure for the remaining Δv and burn-time estimates. The estimate burns at full power, accounting for individual cutoffs. It advances on exhaustion or when the next detachable supply empties. A release takes effect before ignition in the same row. Staging early leaves unspent propellant with that branch. Flight recalculates the remaining rows from the surviving tanks.
 - **Place (B).** While holding a part, **W/S** and **A/D** turn a part 90° on the other two axes. **Q/E** turn it 15° about the stack or around the tank. Hold **Shift** for 5° local rotations. **Space** clears the pending rotations.
@@ -332,7 +332,17 @@ These are full-power ratings. At sea level the Pico cannot lift the fueled lande
 
 ### Design a liquid rocket engine
 
-In either hangar, right-click an installed engine or its staging icon and choose **Design engine**. Try the bottom F-1 cluster on Saturn V, or place a Pico or Atlas from **Engines**. Choose kerosene, methane or hydrogen with liquid oxygen. All three use the usual fuel and oxidizer tanks and the game’s 45:55 mass split.
+In either hangar, right-click an installed engine or its staging icon and choose **Design engine**. Try the bottom F-1 cluster on Saturn V, or place a Pico or Atlas from **Engines**. Choose a fuel to see dry mass and both full-throttle flow rates. The oxygen-to-fuel ratio (O/F) is kilograms of liquid oxygen per kilogram of fuel.
+
+| Fuel | Oxygen per kg of fuel | Fuel share of total mass |
+|---|---:|---:|
+| Kerosene | 2.27 kg | 30.6% |
+| Methane | 3.40 kg | 22.7% |
+| Hydrogen | 5.50 kg | 15.4% |
+
+Mixed tanks automatically divide their mass capacity according to the full-throttle flow of connected main engines, including their limiters. A network with only reaction engines uses those engines. The fill sliders apply to each compartment independently. Single-resource tanks keep their selected contents. The game treats liquid fuel as one shared resource and keeps the same total tank capacity in kilograms for all fuels.
+
+Each engine draws its own mixture. Throttling engines separately or releasing a stage can leave excess fuel or oxygen. That excess still weighs something, and the engine stops as soon as either resource runs out.
 
 Drag the blue points on the cross-section to change throat and exit diameters. The sliders also set chamber pressure, bell length and curvature. At zero curvature the bell is a straight cone. A larger throat passes more propellant. A wider exit expands the exhaust farther, which can improve vacuum performance but cost thrust in air. Compare the solid lines with the dashed stock curves.
 
@@ -341,7 +351,7 @@ Drag the blue points on the cross-section to change throat and exit diameters. T
 
 **Apply** or **Enter** updates all linked copies together. **Esc** discards the draft. **Z** undoes an applied change. Reopen **Edit engine** and choose **Restore stock** to keep the limiter, role and gimbal settings while returning to the original ratings and geometry. Save the craft to keep its custom engines in KSP12.
 
-The [approximation](src/craft/engine.rs) uses choked flow, an ideal gas expansion and estimated losses from divergence and flow separation. The casing, dry mass and gimbal range stay fixed. The same pressure response drives stage estimates, fuel use, flight and released engines. Imported models, air-breathing engines, boosters and reaction jets keep their catalogue curves.
+The [approximation](src/craft/engine.rs) uses choked flow, an ideal gas expansion and estimated losses from divergence and flow separation. The [dry mass estimate](design/engine-model.md) includes the curved bell surface, chamber pressure, throat area, feed hardware and number of bells. The mount and gimbal range stay fixed. The same pressure response drives stage estimates, fuel use, flight and released engines. Imported models, air-breathing engines, boosters and reaction jets keep their catalogue curves.
 
 ### Check landing gear travel
 

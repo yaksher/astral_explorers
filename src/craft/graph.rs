@@ -148,7 +148,7 @@ impl Graph {
             .enumerate()
             .map(|(slot, v)| Member {
                 id: slot as u64,
-                mass: v.dry() + craft.config(v.index).unwrap().mass(v.part),
+                mass: v.dry() + report.routing.pad_amounts(slot).iter().sum::<f64>(),
                 damage: 0.,
             })
             .collect();

@@ -101,6 +101,11 @@ impl Readings {
                     format_args!("{} / LOX", design.propellant.name()),
                     MINT,
                 );
+                self.line(
+                    "O/F by mass",
+                    format_args!("{:.2} / 1", design.propellant.oxidizer_ratio()),
+                    WHITE,
+                );
             }
             self.line("Engine", role, SILVER);
             self.meter(
@@ -115,11 +120,14 @@ impl Readings {
                 WHITE,
             );
             self.line("Specific impulse", format_args!("{isp:.1} s"), WHITE);
-            self.line(
-                "Fuel flow",
-                format_args!("{:.2} kg/s", thrust / (isp * flight::G0).max(1e-9)),
-                WHITE,
-            );
+            let flow = thrust / (isp * flight::G0).max(1e-9);
+            if let Some(design) = v.engine {
+                let [fuel, oxygen] = design.propellant.mixture().map(|share| flow * share);
+                self.line("Fuel flow", format_args!("{fuel:.2} kg/s"), MINT);
+                self.line("Oxygen flow", format_args!("{oxygen:.2} kg/s"), BLUE);
+            } else {
+                self.line("Fuel flow", format_args!("{flow:.2} kg/s"), WHITE);
+            }
         }
         if s.fuel > 0. {
             let capacity = Config {
@@ -127,7 +135,7 @@ impl Readings {
                 tank: v.tank,
                 ..Config::default()
             }
-            .amounts(v.part);
+            .amounts_for(v.part, supply.tank_mix);
             for (j, (name, color)) in [
                 ("Liquid fuel", MINT),
                 ("Oxidizer", BLUE),

@@ -22,8 +22,8 @@ impl EngineRole {
     }
 }
 
-/// Percentages are integer control positions. Liquid mixtures use a
-/// 45:55 mass split at full capacity. Each side can be drained independently.
+/// Percentages are independent controls on the fuel and oxygen compartments.
+/// Routing sizes those compartments from the connected engine designs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Config {
     pub crossfeed: bool,
@@ -102,8 +102,14 @@ impl Config {
         part.spec().limited_gimbal_degrees(self.gimbal_limit)
     }
 
-    /// Kilograms of liquid fuel, oxidizer and solid charge, in that order.
+    /// Standalone part with the catalogue mixture. Use Report::loaded_amounts
+    /// for a tank installed on a craft.
     pub fn amounts(self, part: Part) -> [f64; 3] {
+        self.amounts_for(part, MIX)
+    }
+
+    /// Kilograms of liquid fuel, oxidizer and solid charge, in that order.
+    pub fn amounts_for(self, part: Part, mix: [f64; 2]) -> [f64; 3] {
         let s = self.hardware(part);
         let capacity = s.fuel;
         let fuel = capacity * f64::from(self.fuel) / 100.;
@@ -115,8 +121,8 @@ impl Config {
             [fuel, 0., 0.]
         } else {
             [
-                fuel * MIX[0],
-                capacity * f64::from(self.oxidizer) / 100. * MIX[1],
+                fuel * mix[0],
+                capacity * f64::from(self.oxidizer) / 100. * mix[1],
                 0.,
             ]
         }

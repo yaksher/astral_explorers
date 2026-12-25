@@ -731,6 +731,10 @@ impl Editor {
         let p = self.craft.part(j).unwrap();
         let config = self.craft.config(j).unwrap();
         let copies = self.craft.copies(j);
+        let amounts = self
+            .report
+            .loaded_amounts(j)
+            .unwrap_or_else(|| config.amounts(p));
         let split = copies > 1 && self.craft.ring_number(j).is_some();
         let r = rect(g.w - RIGHT + 4., TOP + 14., RIGHT - 16., 194.);
         panel(g, r);
@@ -769,7 +773,8 @@ impl Editor {
             MONO,
             format_args!(
                 "{:.0} kg",
-                (config.wing.map_or(config.hardware(p).dry, |w| w.dry()) + config.mass(p))
+                (config.wing.map_or(config.hardware(p).dry, |w| w.dry())
+                    + amounts.iter().sum::<f64>())
                     * f64::from(copies)
             ),
         );

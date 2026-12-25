@@ -7,8 +7,8 @@ use std::sync::Arc;
 const EMPTY: f64 = 1e-8;
 type Tanks = Vec<[f64; 3]>;
 
-pub(crate) fn combustible([liquid, oxidizer, solid]: [f64; 3]) -> f64 {
-    solid + (liquid / MIX[0]).min(oxidizer / MIX[1])
+pub(crate) fn combustible([liquid, oxidizer, solid]: [f64; 3], mix: [f64; 2]) -> f64 {
+    solid + (liquid / mix[0]).min(oxidizer / mix[1])
 }
 
 // Keep release state with the physical inventory. A collapsed vessel
@@ -28,8 +28,8 @@ enum Device {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Rupture {
-    Gradual([f64; 3]),
-    Sudden([f64; 3]),
+    Gradual([f64; 3], [f64; 2]),
+    Sudden([f64; 3], [f64; 2]),
     Countdown(f64),
     Discharge,
 }
@@ -56,6 +56,8 @@ struct Site {
     thrust: f64,
     rated: f64,
     curve: Option<Arc<EngineCurve>>,
+    // Fixed at assembly. A cut changes consumers, never tank compartments.
+    tank_mix: [f64; 2],
     #[serde(with = "super::catalog::saved_spec")]
     spec: &'static Spec,
     axis: Vec3,
@@ -150,8 +152,8 @@ impl Site {
 
     fn rupture(&self, slot: usize, tank: [f64; 3]) -> Option<(usize, Rupture)> {
         let event = match self.device {
-            Device::Gradual if tank != [0.; 3] => Rupture::Gradual(tank),
-            Device::Sudden if tank != [0.; 3] => Rupture::Sudden(tank),
+            Device::Gradual if tank != [0.; 3] => Rupture::Gradual(tank, self.tank_mix),
+            Device::Sudden if tank != [0.; 3] => Rupture::Sudden(tank, self.tank_mix),
             Device::Countdown(at) => Rupture::Countdown(at),
             Device::Discharging => Rupture::Discharge,
             _ => return None,
@@ -165,7 +167,7 @@ impl Site {
         } else if self.spec.fuel_only_motor() {
             circuit.pools[0].total
         } else {
-            circuit.usable()
+            circuit.usable(self.curve.as_ref().map_or(MIX, |c| c.mixture))
         }
     }
 
@@ -206,6 +208,8 @@ pub struct PartSupply {
     pub mass: f64,
     /// Liquid fuel, oxidizer and solid propellant in kg.
     pub amounts: [f64; 3],
+    /// Full-tank mass fractions for a mixed liquid tank.
+    pub tank_mix: [f64; 2],
     pub solid: bool,
     pub priority: i8,
     pub role: EngineRole,
@@ -263,17 +267,63 @@ impl Pool {
         }
     }
 }
+/// Keep the stock sum in the original order. Custom engines can share
+/// the same two pools while drawing different proportions at each valve.
+#[derive(Clone, Copy, Default)]
+struct LiquidFlow {
+    stock: f64,
+    custom: [f64; 2],
+}
+
+impl LiquidFlow {
+    fn add(&mut self, site: &Site, rate: f64) {
+        if let Some(curve) = &site.curve {
+            for (total, fraction) in self.custom.iter_mut().zip(curve.mixture) {
+                *total += rate * fraction;
+            }
+        } else {
+            self.stock += rate;
+        }
+    }
+
+    fn component(self, k: usize) -> f64 {
+        self.stock * MIX[k] + self.custom[k]
+    }
+
+    fn mixture(self) -> [f64; 2] {
+        if self.custom == [0.; 2] {
+            return MIX;
+        }
+        let fuel = self.component(0);
+        let ratio = fuel / (fuel + self.component(1));
+        [ratio, 1. - ratio]
+    }
+}
+
 #[derive(Clone, Copy, Default)]
 struct Circuit {
     pools: [Pool; 2],
     single_flow: f64,
-    rocket_flow: f64,
+    rocket_flow: LiquidFlow,
     single: bool,
     rocket: bool,
 }
+
 impl Circuit {
-    fn usable(self) -> f64 {
-        combustible([self.pools[0].total, self.pools[1].total, 0.])
+    fn usable(&self, mix: [f64; 2]) -> f64 {
+        combustible([self.pools[0].total, self.pools[1].total, 0.], mix)
+    }
+
+    // Count each pool once. A fuel-only motor can use fuel left over
+    // after the current rocket mixture runs out of oxygen.
+    fn usable_mass(&self) -> f64 {
+        let mix = self.rocket_flow.mixture();
+        let rocket = if self.rocket { self.usable(mix) } else { 0. };
+        if self.single {
+            self.pools[0].total + rocket * mix[1]
+        } else {
+            rocket
+        }
     }
 }
 
@@ -588,6 +638,7 @@ impl Routing {
                 thrust: rated * f64::from(config.limit) * 0.01,
                 rated,
                 curve,
+                tank_mix: MIX,
                 spec: s,
                 axis: Vec3::new(x.into(), y.into(), z.into()),
                 loss: 0,
@@ -595,7 +646,40 @@ impl Routing {
                 loaded: amounts.iter().any(|a| *a > 0.),
             });
         }
+        if routes.sites.iter().any(|p| p.curve.is_some()) {
+            routes.load_mixtures(c, geometry);
+        }
         routes
+    }
+
+    /// Choose compartments once, at launch, using full limited main-engine
+    /// mass flow. A circuit with only reaction valves uses those instead.
+    fn load_mixtures(&mut self, craft: &Craft, geometry: &[Instance]) {
+        let mut demand = vec![[LiquidFlow::default(); 2]; self.sites.len()];
+        for site in &self.sites {
+            if site.solid || site.spec.fuel_only_motor() || site.limit(0) == 0. {
+                continue;
+            }
+            let flow = site.thrust / (site.impulse(0.).0 * G0);
+            demand[site.network][usize::from(!site.role.main())].add(site, flow);
+        }
+        for (id, (site, v)) in self.sites.iter_mut().zip(geometry).enumerate() {
+            if site.solid || site.spec.fuel == 0. {
+                continue;
+            }
+            let [main, jets] = demand[site.network];
+            let required = if main.component(0) > 0. { main } else { jets };
+            site.tank_mix = required.mixture();
+            if site.tank_mix != MIX {
+                let config = craft.config(v.index).unwrap();
+                self.tanks[id] = config.amounts_for(v.part, site.tank_mix);
+                site.loaded = self.tanks[id].iter().any(|&a| a > 0.);
+            }
+        }
+    }
+
+    pub(super) fn pad_amounts(&self, id: usize) -> [f64; 3] {
+        self.tanks[id]
     }
 
     /// Leave inventories indexed by their original pad IDs. A severed
@@ -866,24 +950,8 @@ impl Routing {
             }
             // Throttle sets mass flow. Back pressure changes the force
             // per kilogram, never the duration of a tank or solid charge.
-            if !p.solid {
-                // Count the union once, also when one flight recipe joins a
-                // circuit already using the other. Vacuum leaves LF aboard.
-                if p.spec.fuel_only_motor() && !circuit.single {
-                    burn.usable += if circuit.rocket {
-                        (available - circuit.usable() * MIX[0]).max(0.)
-                    } else {
-                        available
-                    };
-                    circuit.single = true;
-                } else if !p.spec.fuel_only_motor() && !circuit.rocket {
-                    burn.usable += if circuit.single {
-                        available * MIX[1]
-                    } else {
-                        available
-                    };
-                    circuit.rocket = true;
-                }
+            if p.spec.fuel_only_motor() {
+                circuit.single = true;
             }
             let vacuum = vacuum * p.spec.intake_fraction(atm);
             if vacuum == 0. {
@@ -903,7 +971,8 @@ impl Routing {
                 if p.spec.fuel_only_motor() {
                     circuit.single_flow += rate;
                 } else {
-                    circuit.rocket_flow += rate;
+                    circuit.rocket = true;
+                    circuit.rocket_flow.add(p, rate);
                 }
             }
             burn.outputs[i] = force;
@@ -914,14 +983,17 @@ impl Routing {
         if burn.thrust > 0. {
             burn.axis = burn.axis * burn.thrust.recip();
         }
+        for circuit in &circuits {
+            burn.usable += circuit.usable_mass();
+        }
         for (id, p, tank) in connected {
             let circuit = &circuits[p.network];
             if !p.open() {
                 continue;
             }
             for (k, pool) in circuit.pools.iter().enumerate() {
-                let rate =
-                    circuit.rocket_flow * MIX[k] + if k == 0 { circuit.single_flow } else { 0. };
+                let rate = circuit.rocket_flow.component(k)
+                    + if k == 0 { circuit.single_flow } else { 0. };
                 if rate > 0. && pool.rank == Some(p.rank) && tank[k] > EMPTY {
                     burn.rates[id][k] = rate * (tank[k] / pool.amount);
                     burn.duration = burn.duration.min(pool.amount / rate);
@@ -951,6 +1023,7 @@ impl Routing {
         PartSupply {
             mass: p.dry + amounts.iter().sum::<f64>(),
             amounts,
+            tank_mix: p.tank_mix,
             solid: p.solid,
             priority: p.rank.0,
             role: p.role,
@@ -1330,6 +1403,201 @@ mod tests {
     }
 
     #[test]
+    fn custom_engine_load_draw_mass_and_partial_cutoff() {
+        for (propellant, ratio) in [
+            (Propellant::Kerosene, 2.27),
+            (Propellant::Methane, 3.4),
+            (Propellant::Hydrogen, 5.5),
+        ] {
+            let mut c = stack(&[Capsule, Tank, Engine]);
+            let d = EngineDesign {
+                propellant,
+                ..EngineDesign::for_part(Engine).unwrap()
+            };
+            set(&mut c, 2, |p| p.engine = Some(d));
+            let report = c.check();
+            let tank = Tank.spec().fuel;
+            let full = report.loaded_amounts(1).unwrap();
+            close(full[0], tank / (1. + ratio));
+            close(full[1], tank - full[0]);
+            let dry = Capsule.spec().dry + Tank.spec().dry + d.dry_mass(Engine);
+            close(report.mass, dry + tank);
+            close(report.groups[0].stage.dry, dry);
+            let mut f = vacuum(&c);
+            close(f.part_supply(2).unwrap().mass, d.dry_mass(Engine));
+            close(f.mass(), report.mass);
+            f.step(0.1);
+            let left = f.propellants(1).unwrap();
+            close((full[1] - left[1]) / (full[0] - left[0]), ratio);
+            close(f.mass(), report.mass - 0.1 * d.curve(Engine).flow);
+
+            for oxygen_first in [true, false] {
+                set(&mut c, 1, |p| {
+                    p.fuel = if oxygen_first { 100 } else { 25 };
+                    p.oxidizer = if oxygen_first { 25 } else { 100 };
+                });
+                let report = c.check();
+                let excess = usize::from(!oxygen_first);
+                let unused = 0.75 * full[excess];
+                close(report.mass, dry + unused + 0.25 * tank);
+                close(report.groups[0].stage.fuel, 0.25 * tank);
+                let graph = graph::Graph::from_craft(&c).unwrap().snapshot();
+                close(graph.members().iter().map(|m| m.mass).sum(), report.mass);
+                let mut routing = report.routing;
+                let burn = routing.pulse(0, 1.);
+                close(burn.flow * burn.duration, 0.25 * tank);
+                routing.consume(&burn, burn.duration);
+                close(routing.tanks[1][excess], unused);
+                assert_eq!(routing.tanks[1][1 - excess], 0.);
+                assert_eq!(routing.pulse(0, 1.).thrust, 0.);
+            }
+        }
+    }
+
+    #[test]
+    fn custom_engine_and_monopropellant_jet_share_only_fuel() {
+        let mut c = stack(&[Capsule, Tank, Engine]);
+        let d = EngineDesign {
+            propellant: Propellant::Methane,
+            ..EngineDesign::for_part(Engine).unwrap()
+        };
+        set(&mut c, 2, |s| s.engine = Some(d));
+        c.attach(Part::GR1, 1, 0, 0, 1).unwrap();
+        let routing = c.check().routing;
+        let [fuel, oxygen, _] = routing.tanks[1];
+        close(oxygen / fuel, 3.4);
+        let rocket = routing.pulse(0, 1.);
+        let both = routing.commanded(
+            0,
+            Valves {
+                main: 1.,
+                reaction: &[0., 0., 0., 1.],
+            },
+        );
+        close(both.rates[1][0] - rocket.rates[1][0], rated_flow(Part::GR1));
+        close(both.rates[1][1], rocket.rates[1][1]);
+        assert!(both.duration < rocket.duration);
+    }
+
+    #[test]
+    fn custom_engine_isolated_feeds_retain_their_split_for_reaction_and_rupture() {
+        let mut craft = Craft::default();
+        let design = EngineDesign {
+            propellant: Propellant::Hydrogen,
+            ..EngineDesign::for_part(Engine).unwrap()
+        };
+        set(&mut craft, 3, |p| {
+            p.engine = Some(design);
+            p.role = EngineRole::Reaction;
+        });
+        let report = craft.check();
+        let [fuel, oxygen, _] = report.loaded_amounts(1).unwrap();
+        close(oxygen / fuel, 5.5);
+        let stock = report.loaded_amounts(6).unwrap();
+        close(stock[0], Core.spec().fuel * MIX[0]);
+        let mut feed = report.routing;
+        let burn = feed.commanded(
+            0,
+            Valves {
+                main: 0.,
+                reaction: &[0., 0., 0., 0.5],
+            },
+        );
+        assert!(burn.flow > 0.);
+        close(burn.rates[1][1] / burn.rates[1][0], 5.5);
+        feed.consume(&burn, 1.);
+        feed.crush(Slots::one(1));
+        let Some((1, Rupture::Sudden(amounts, mix))) = feed.ruptures(0).next() else {
+            panic!("tank lost its rupture inventory");
+        };
+        close(combustible(amounts, mix), Tank.spec().fuel - burn.flow);
+    }
+
+    #[test]
+    fn custom_engine_mixed_network_follows_individual_valves_after_loading() {
+        // Two unequal motors on one circuit. Both side stacks use the
+        // central tank, and one can be closed by the reaction allocator.
+        let mut c = Craft::decode("KSP7 0 Fa 0,90,0,1,0,0,BaDa 0,270,0,1,0,0,BaDa").unwrap();
+        let mut nominal = [0.; 2];
+        let mut flows = [[0.; 2]; 2];
+        for (index, propellant, limit) in [
+            (2, Propellant::Kerosene, 100),
+            (4, Propellant::Hydrogen, 65),
+        ] {
+            let d = EngineDesign {
+                propellant,
+                ..EngineDesign::for_part(Engine).unwrap()
+            };
+            set(&mut c, index, |s| {
+                s.engine = Some(d);
+                s.role = EngineRole::Shared;
+                s.limit = limit;
+            });
+            let rate = d.curve(Engine).flow * f64::from(limit) / 100.;
+            let component = propellant.mixture().map(|v| v * rate);
+            flows[index / 2 - 1] = component;
+            for k in 0..2 {
+                nominal[k] += component[k];
+            }
+        }
+        let report = c.check();
+        let mut routing = report.routing;
+        for id in [0, 1, 3] {
+            let [fuel, oxygen, _] = routing.tanks[id];
+            close(oxygen / fuel, nominal[1] / nominal[0]);
+        }
+        let draw = routing.commanded(
+            0,
+            Valves {
+                main: 1.,
+                reaction: &[0., 0., 0.25, 0., 1.],
+            },
+        );
+        for k in 0..2 {
+            close(
+                draw.rates.iter().map(|rates| rates[k]).sum(),
+                0.25 * flows[0][k] + flows[1][k],
+            );
+        }
+        let full = routing.pulse(0, 1.);
+        close(full.usable, Core.spec().fuel + 2. * Tank.spec().fuel);
+        routing.consume(&full, full.duration);
+        assert_eq!(routing.pulse(0, 1.).flow, 0.);
+    }
+
+    #[test]
+    fn custom_engine_dedicated_tanks_and_released_mixture() {
+        let mut c = stack(&[Capsule, Tank, Tank, Engine]);
+        let d = EngineDesign {
+            propellant: Propellant::Hydrogen,
+            ..EngineDesign::for_part(Engine).unwrap()
+        };
+        set(&mut c, 3, |s| s.engine = Some(d));
+        for (slot, contents) in [(1, Contents::Fuel), (2, Contents::Oxidizer)] {
+            set(&mut c, slot, |s| {
+                s.tank = Some(TankShape {
+                    contents,
+                    ..TankShape::for_part(Tank).unwrap()
+                })
+            });
+        }
+        let r = c.check().routing;
+        let kg = Tank.spec().fuel;
+        close(r.tanks[1][0], kg);
+        close(r.tanks[2][1], kg);
+        assert_eq!(r.tanks[1][1], 0.);
+        assert_eq!(r.tanks[2][0], 0.);
+        let mut detached = r.release(0, &Slots::from(0b1110), Valves::direct(0.6));
+        detached.plan(&[0; 3]);
+        close(detached.duration * detached.flow, kg * (1. + 1. / 5.5));
+        assert!(detached.consume(0., detached.duration));
+        close(detached.amounts(0).unwrap()[0], kg * (1. - 1. / 5.5));
+        assert_eq!(detached.amounts(1).unwrap()[1], 0.);
+        detached.plan(&[0; 3]);
+        assert_eq!(detached.thrust, 0.);
+    }
+
+    #[test]
     fn custom_engine_reports_valves_cutoff_and_released_feed_agree() {
         let mut c = stack(&[Capsule, Tank, Engine]);
         let design = EngineDesign {
@@ -1442,9 +1710,9 @@ mod tests {
         assert_eq!(
             r.ruptures(0).collect::<Vec<_>>(),
             [
-                (1, Rupture::Sudden(fuel)),
-                (2, Rupture::Gradual(fuel)),
-                (3, Rupture::Gradual(fuel))
+                (1, Rupture::Sudden(fuel, MIX)),
+                (2, Rupture::Gradual(fuel, MIX)),
+                (3, Rupture::Gradual(fuel, MIX))
             ]
         );
         let released = r.release(0, &Slots::from(0b11110), Valves::direct(1.));
@@ -1456,7 +1724,7 @@ mod tests {
         assert_eq!(piece.drain(1, 1.).removed, [0.; 3]);
         assert_eq!(
             piece.ruptures().collect::<Vec<_>>(),
-            [(0, Rupture::Sudden(fuel))]
+            [(0, Rupture::Sudden(fuel, MIX))]
         );
     }
     #[test]

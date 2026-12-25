@@ -12,7 +12,7 @@ mod thread_clock;
 use thread_clock::thread_ns;
 
 const BATCHES: usize = 31;
-const MAGIC: &[u8; 4] = b"KMW\x05";
+const MAGIC: &[u8; 4] = b"KMW\x08";
 const LIMIT: usize = MAX_SNAPSHOT_BYTES + MAGIC.len();
 
 fn sample(name: &str, count: usize, mut run: impl FnMut()) {
