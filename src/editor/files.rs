@@ -83,7 +83,7 @@ impl Library {
                 names.push(name.to_owned());
             }
         }
-        names.sort_by_cached_key(|s| s.to_lowercase());
+        sort_names(&mut names);
         Ok(names)
     }
 
@@ -158,6 +158,18 @@ impl Library {
         publish_new(&from, &to)?;
         fs::remove_file(from).map_err(failed)
     }
+}
+
+// All listed names have already passed ASCII validation. Keep the
+// case-insensitive ordering, then compare exact spelling for ties rather
+// than relying on the filesystem's arbitrary directory iteration order.
+fn sort_names(names: &mut [String]) {
+    names.sort_unstable_by(|a, b| {
+        a.bytes()
+            .map(|c| c.to_ascii_lowercase())
+            .cmp(b.bytes().map(|c| c.to_ascii_lowercase()))
+            .then_with(|| a.cmp(b))
+    });
 }
 
 // Create the new directory entry atomically, even if another instance
@@ -307,6 +319,73 @@ mod tests {
             assert_eq!(reopened.load("Starlight").unwrap(), demo);
             assert_eq!(reopened.load("kestrel").unwrap(), blank);
             assert!(reopened.load("Aquila 2").is_err());
+        });
+    }
+
+    #[test]
+    fn saved_name_order_is_case_folded_with_exact_spelling_ties() {
+        let expected = [
+            "ALPHA", "Alpha", "alpha", "Aquila 2", "Beta", "beta", "Zulu",
+        ];
+        fn permutations(remaining: &mut [&str], i: usize, expected: &[&str]) {
+            if i == remaining.len() {
+                let mut names: Vec<_> = remaining.iter().map(|s| s.to_string()).collect();
+                sort_names(&mut names);
+                assert_eq!(names, expected);
+                return;
+            }
+            for j in i..remaining.len() {
+                remaining.swap(i, j);
+                permutations(remaining, i + 1, expected);
+                remaining.swap(i, j);
+            }
+        }
+        let mut order = expected;
+        permutations(&mut order, 0, &expected);
+    }
+
+    #[test]
+    fn library_lists_case_distinct_names_without_changing_spelling_or_files() {
+        check("case-order", |lib, dir| {
+            fs::create_dir(dir).unwrap();
+            let all = [
+                "beta", "Zulu", "alpha", "Aquila 2", "Beta", "Alpha", "ALPHA",
+            ];
+            let mut created = Vec::new();
+            for name in all {
+                let path = dir.join(format!("{name}.craft"));
+                match File::create_new(path) {
+                    Ok(mut file) => {
+                        file.write_all(name.as_bytes()).unwrap();
+                        created.push(name);
+                    }
+                    // Case-insensitive volumes need not permit distinct
+                    // case aliases. The pure permutation oracle still
+                    // covers every tie without relying on that feature.
+                    Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
+                        assert!(
+                            created
+                                .iter()
+                                .any(|old: &&str| old.eq_ignore_ascii_case(name))
+                        );
+                    }
+                    Err(e) => panic!("cannot create fixture: {e}"),
+                }
+            }
+            let expected: Vec<_> = [
+                "ALPHA", "Alpha", "alpha", "Aquila 2", "Beta", "beta", "Zulu",
+            ]
+            .into_iter()
+            .filter(|name| created.contains(name))
+            .collect();
+            assert_eq!(lib.names().unwrap(), expected);
+            assert_eq!(Library::at(dir.to_owned()).names().unwrap(), expected);
+            for name in created {
+                assert_eq!(
+                    fs::read(dir.join(format!("{name}.craft"))).unwrap(),
+                    name.as_bytes()
+                );
+            }
         });
     }
 
