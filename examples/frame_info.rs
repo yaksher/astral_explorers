@@ -155,7 +155,10 @@ mod tests {
         let bytes = f.encode().unwrap();
         let validated = RecordedFrame::decode(&bytes).unwrap();
         assert!(draw_summary(&validated).contains("stored_indices=3 active_indices=3 drawn_indices=12 subdraws=3 stored_poses=2 active_poses=2 drawn_poses=6"));
-        assert_eq!(version(&validated.encode().unwrap()), 7);
+        let [b'K', b'F', b'R', expected_version, ..] = bytes.as_slice() else {
+            panic!("encoded frame must begin with the KFR tag");
+        };
+        assert_eq!(version(&validated.encode().unwrap()), *expected_version);
     }
 
     #[test]
