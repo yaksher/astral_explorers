@@ -1,0 +1,71 @@
+"""Neutral desktop art-route capture gate: actual editor only, no simulation."""
+from pathlib import Path
+import argparse, os, shutil, struct, subprocess, tempfile, zlib
+
+STRIDES=(12,20,40,4,64,32,32,32,32,56,1,20,1,20,64)
+GEOMETRY=tuple(range(2,11))+(13,14)
+def parse(path):
+    data=path.read_bytes()
+    if data[:4]!=b"KFR\x07" or len(data)<404+4*16:
+        raise ValueError("unexpected KFR version/size")
+    if zlib.crc32(data[:-4])!=struct.unpack_from("<I",data,len(data)-4)[0]:
+        raise ValueError("bad KFR CRC")
+    p=404; batches=[]
+    for stride in STRIDES:
+        n=struct.unpack_from("<I",data,p)[0]; end=p+4+n*stride
+        if end>len(data)-4:raise ValueError("truncated batch")
+        batches.append(data[p:end]);p=end
+    if p!=len(data)-4:raise ValueError("unaccounted KFR bytes")
+    return data[:404],batches
+
+def run(args, env, log):
+    result=subprocess.run(args,env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=120)
+    log.write_bytes(result.stdout)
+    if result.returncode or b"Validation Error" in result.stdout or b"Assertion failure" in result.stdout:
+        raise RuntimeError(f"native capture failed, see {log}")
+
+def main():
+    p=argparse.ArgumentParser()
+    p.add_argument("binary",type=Path);p.add_argument("--stock",type=Path,default=Path("content/parts.toml"))
+    p.add_argument("--out",type=Path,required=True);p.add_argument("--query",default="NDS")
+    p.add_argument("--code",type=int,default=420)
+    p.add_argument("--hover",nargs=3,default=["80","145","0.65"])
+    a=p.parse_args()
+    binary=a.binary.resolve();stock=a.stock.resolve();out=a.out.resolve();out.mkdir(parents=True,exist_ok=True)
+    base=os.environ.copy();base.pop("ASTRAL_KSP_PARTS",None)
+    base.update(SDL_VIDEODRIVER="offscreen",SDL_AUDIODRIVER="dummy",ASTRAL_EXPLORERS_VULKAN_DEBUG="1",ASTRAL_EXPLORERS_VULKAN_MSAA="1",ASTRAL_EXPLORERS_VERIFY_CAPTURE="3")
+    def capture(name,manifest,hover=False):
+        png=out/(name+".png");kfr=out/(name+".kfr")
+        env={**base,"ASTRAL_STOCK_PARTS":str(manifest),"ASTRAL_EXPLORERS_RECORD_FRAME":str(kfr)}
+        cmd=[str(binary),"--capture",str(png),"bay","--find",a.query]
+        if hover:cmd+=["--hover-preview",*a.hover]
+        run(cmd,env,out/(name+".log"))
+        if not png.is_file() or not kfr.is_file():raise RuntimeError("missing capture outputs")
+        return parse(kfr)
+    with tempfile.TemporaryDirectory(dir=out) as t:
+        temp=Path(t); none=temp/"none";bad=temp/"bad";none.mkdir();(bad/"art").mkdir(parents=True)
+        shutil.copyfile(stock,none/"parts.toml");shutil.copyfile(stock,bad/"parts.toml")
+        (bad/"art/visuals.toml").write_text(f'[[parts]]\ncode={a.code}\nmodel="bad.aem"\n')
+        (bad/"art/bad.aem").write_bytes(b"AEM1")
+        absent=capture("absent",none/"parts.toml")
+        malformed=capture("malformed",bad/"parts.toml")
+        if (out/"absent.kfr").read_bytes()!=(out/"malformed.kfr").read_bytes() or (out/"absent.png").read_bytes()!=(out/"malformed.png").read_bytes():
+            raise ValueError("malformed art did not preserve complete no-art capture")
+        art=capture("art",stock)
+        hover=capture("hover",stock,True)
+        for other in (art,hover):
+            if any(other[1][i]!=absent[1][i] for i in GEOMETRY):
+                raise ValueError("non-thumbnail model geometry changed")
+        if art[1][12]==absent[1][12] or art[1][12]==hover[1][12]:
+            raise ValueError("art tile or hover texture did not change")
+        if (out/"art.png").read_bytes()==(out/"absent.png").read_bytes() or (out/"art.png").read_bytes()==(out/"hover.png").read_bytes():
+            raise ValueError("expected visible art/hover image differences")
+        # Actual independent native replay of both neutral editor captures.
+        env=base.copy();env.pop("ASTRAL_EXPLORERS_RECORD_FRAME",None);env.pop("ASTRAL_EXPLORERS_VERIFY_CAPTURE",None)
+        env.update(ASTRAL_EXPLORERS_VERIFY_REPLAY="3",ASTRAL_STOCK_PARTS=str(stock))
+        for name in ("art","hover"):
+            replay=out/(name+"-replay.png")
+            run([str(binary),"--replay-frame",str(out/(name+".kfr")),str(replay)],env,out/(name+"-replay.log"))
+            if replay.read_bytes()!=(out/(name+".png")).read_bytes():raise ValueError("capture/replay mismatch")
+    print("Neutral editor: absent/malformed complete KFR and PNG exact; stock geometry batches unchanged; art/hover PNG and thumbnail pixels changed; actual native replay exact")
+if __name__=="__main__":main()

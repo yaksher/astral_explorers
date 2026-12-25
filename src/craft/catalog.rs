@@ -13,7 +13,7 @@ pub use spec::{PartCategory, Profile, Spec};
 pub(crate) use wall::Wall;
 mod load;
 pub(crate) use load::catalogue_stamp;
-pub use load::{load_parts, parts};
+pub use load::{load_parts, parts, stock_content_dir};
 
 // A snapshot stores the same stable key for a handle and a cached spec.
 // The internal suit has no catalogue entry. Even its code (65535) is

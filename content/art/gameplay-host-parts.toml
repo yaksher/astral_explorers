@@ -1,0 +1,103 @@
+# Candidate stock rows for root integration; not loaded directly.
+# All numbers are copied from existing fictional generic stock modules;
+# they are not hardware specifications. Visual art lives in a sidecar.
+
+[[parts]]
+name = "RoverCellPair"
+code = 620
+label = "Rover cells"
+title = "Perseverance-inspired cell pair"
+kind = "Generic game battery"
+category = "electrical"
+profile = { shape = "module" }
+height = 0.33
+width = 1.25
+dry = 25
+impact = 54000
+charge = 500
+capacity = 500
+
+[[parts]]
+name = "SojournerSolarDeck"
+code = 621
+label = "Solar deck"
+title = "Sojourner-inspired solar deck"
+kind = "Generic game solar power"
+category = "electrical"
+profile = { shape = "module", radial = true }
+height = 1.85
+width = 0.82
+mount_depth = 0.12
+dry = 17.5
+impact = 11000
+solar = 1.6
+
+[[parts]]
+name = "HubbleSolarWing"
+code = 622
+label = "Solar wing"
+title = "Hubble-inspired solar wing"
+kind = "Generic fixed game solar power"
+category = "electrical"
+profile = { shape = "module", radial = true }
+height = 1.85
+width = 0.82
+mount_depth = 0.12
+dry = 17.5
+impact = 11000
+solar = 1.6
+
+[[parts]]
+name = "RoverPowerModule"
+code = 623
+label = "Power module"
+title = "Perseverance-inspired power module"
+kind = "Generic continuous game power"
+category = "electrical"
+profile = { shape = "module" }
+height = 0.74
+width = 1.25
+dry = 80
+impact = 96000
+generator = 0.75
+
+# Passive decorative shells: existing generic module envelope only.
+# No canopy deployment or actual wheel/control behavior is represented.
+[[parts]]
+name = "MercuryPackedShell"
+code = 624
+label = "Mercury pack"
+title = "Mercury-inspired packed canopy shell"
+kind = "Decorative pack / no deployment"
+category = "utility"
+profile = { shape = "module" }
+height = 0.33
+width = 1.25
+dry = 25
+impact = 54000
+
+[[parts]]
+name = "ApolloPackedShell"
+code = 625
+label = "Apollo pack"
+title = "Apollo-inspired packed canopy shell"
+kind = "Decorative pack / no deployment"
+category = "utility"
+profile = { shape = "module" }
+height = 0.33
+width = 1.25
+dry = 25
+impact = 54000
+
+[[parts]]
+name = "HubbleWheelShell"
+code = 626
+label = "Wheel shell"
+title = "Hubble-inspired wheel exterior"
+kind = "Decorative housing / no control"
+category = "utility"
+profile = { shape = "module" }
+height = 0.33
+width = 1.25
+dry = 25
+impact = 54000

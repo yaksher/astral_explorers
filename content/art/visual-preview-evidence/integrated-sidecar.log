@@ -1,0 +1,8 @@
+
+running 4 tests
+test part_preview::tests::sidecar_preview_owns_distinct_geometry_and_missing_art_keeps_stock_pixels ... ok
+test thumbnails::tests::sidecar_static_and_hover_use_the_independent_thumbnail_stream ... ok
+test vehicle::imported::tests::sidecar_visual_asset_requires_complete_regular_texture_pages ... ok
+test visual_art::tests::sidecar_rejects_escapes_duplicates_and_missing_files ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 398 filtered out; finished in 0.04s

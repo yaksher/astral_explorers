@@ -1,0 +1,135 @@
+# Append these independent benign generic gameplay variants to the stock parts list.
+# All balance fields are copied verbatim from existing fictional Battery/Cabin
+# stock templates, not from historical catalogue data. No command, electrical,
+# propulsion, reentry, aerodynamic or control functionality is supplied.
+
+[[parts]]
+name = "MarcoPassivePayload"
+code = 600
+label = "MarCO payload"
+title = "MarCO-inspired passive payload"
+kind = "Passive display payload / no command or relay"
+category = "utility"
+profile = { shape = "module" }
+height = 0.33
+width = 1.25
+dry = 25
+impact = 54000
+
+[[parts]]
+name = "VoyagerPassivePayload"
+code = 601
+label = "Voyager payload"
+title = "Voyager-inspired passive payload"
+kind = "Passive display payload / no command or relay"
+category = "utility"
+profile = { shape = "module" }
+height = 0.33
+width = 1.25
+dry = 25
+impact = 54000
+
+[[parts]]
+name = "MercuryPassengerCabin"
+code = 602
+label = "Mercury cabin"
+title = "Mercury-style passenger cabin"
+kind = "Generic passenger space / no command"
+category = "utility"
+profile = { shape = "module" }
+height = 2.3
+width = 2.5
+dry = 2250
+impact = 340000
+crew = 4
+cabin = true
+
+[[parts]]
+name = "ColumbiaPassengerCabin"
+code = 603
+label = "Columbia cabin"
+title = "Columbia-style passenger cabin"
+kind = "Generic passenger space / no command"
+category = "utility"
+profile = { shape = "module" }
+height = 2.3
+width = 2.5
+dry = 2250
+impact = 340000
+crew = 4
+cabin = true
+
+[[parts]]
+name = "EaglePassengerCabin"
+code = 604
+label = "Eagle cabin"
+title = "Eagle-style passenger cabin"
+kind = "Generic passenger space / no command"
+category = "utility"
+profile = { shape = "module" }
+height = 2.3
+width = 2.5
+dry = 2250
+impact = 340000
+crew = 4
+cabin = true
+
+[[parts]]
+name = "DoveFrontCabin"
+code = 605
+label = "Dove front"
+title = "Dove-style front passenger cabin"
+kind = "Cockpit appearance / no command"
+category = "utility"
+profile = { shape = "module" }
+height = 2.3
+width = 2.5
+dry = 2250
+impact = 340000
+crew = 4
+cabin = true
+
+[[parts]]
+name = "DovePassengerCabin"
+code = 606
+label = "Dove cabin"
+title = "Dove-style passenger cabin"
+kind = "Generic passenger space / no command"
+category = "utility"
+profile = { shape = "module" }
+height = 2.3
+width = 2.5
+dry = 2250
+impact = 340000
+crew = 4
+cabin = true
+
+[[parts]]
+name = "AtrFrontCabin"
+code = 607
+label = "ATR front"
+title = "ATR-style front passenger cabin"
+kind = "Cockpit appearance / no command"
+category = "utility"
+profile = { shape = "module" }
+height = 2.3
+width = 2.5
+dry = 2250
+impact = 340000
+crew = 4
+cabin = true
+
+[[parts]]
+name = "AtrPassengerCabin"
+code = 608
+label = "ATR cabin"
+title = "ATR-style passenger cabin"
+kind = "Generic passenger space / no command"
+category = "utility"
+profile = { shape = "module" }
+height = 2.3
+width = 2.5
+dry = 2250
+impact = 340000
+crew = 4
+cabin = true

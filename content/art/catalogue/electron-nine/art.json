@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "record": "electron-nine",
+  "concept": "Slate study",
+  "kind": "decorative-reference",
+  "source": "generate_launch_spacecraft_art.py",
+  "reference": "../01-rutherford/art.json",
+  "display": "two separate views of one source prop, not a physical assembly",
+  "azimuths": [
+    20,
+    145
+  ],
+  "functional": false
+}

@@ -22,6 +22,7 @@ mod thumbnails;
 mod ui_scale;
 mod vehicle;
 mod view_bytes;
+mod visual_art;
 
 use astral_explorers::flight::{Body, Status};
 use draw::Canvas;

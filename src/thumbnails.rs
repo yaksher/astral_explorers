@@ -42,7 +42,11 @@ fn read_icon(path: &Path) -> Option<Vec<u8>> {
 
 fn load(part: Part) -> Option<Vec<u8>> {
     let spec = part.spec();
-    let mut bytes = if !spec.thumbnail.is_empty()
+    let mut bytes = if let Some(bytes) =
+        crate::visual_art::model(part).and_then(crate::vehicle::render_visual_thumbnail)
+    {
+        bytes
+    } else if !spec.thumbnail.is_empty()
         && let Some(bytes) = read_icon(Path::new(&*spec.thumbnail))
     {
         bytes
@@ -216,6 +220,41 @@ mod tests {
         parts,
         stock::{Core, Tank},
     };
+
+    #[test]
+    fn sidecar_static_and_hover_use_the_independent_thumbnail_stream() {
+        let part = *parts().iter().find(|p| p.spec().code == 420).unwrap();
+        assert!(part.spec().model.is_empty());
+        let path = crate::visual_art::model(part).unwrap();
+        let straight = crate::vehicle::render_visual_thumbnail(path).unwrap();
+        let expected: Vec<_> = straight
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .flat_map(|[r, g, b, a]| {
+                [*r, *g, *b]
+                    .map(|v| ((u16::from(v) * u16::from(*a) + 127) / 255) as u8)
+                    .into_iter()
+                    .chain(std::iter::once(*a))
+            })
+            .collect();
+        let pixels = load(part).unwrap();
+        assert_eq!(pixels, expected);
+        let mut art = Thumbnails::default();
+        art.begin();
+        assert!(art.push(part, 0., 0., 24., 0));
+        assert!(art.push_preview(part, 40., 0., 42., 1, Some(0.)));
+        art.finish();
+        assert_eq!(art.pixels[..THUMBNAIL_BYTES], pixels);
+        let initial = art.pixels[THUMBNAIL_BYTES..].to_vec();
+        art.begin();
+        assert!(art.push_preview(part, 40., 0., 42., 1, Some(0.65)));
+        art.finish();
+        assert_ne!(art.pixels, initial);
+        art.begin();
+        art.finish();
+        assert!(art.previews.is_empty());
+    }
 
     #[test]
     fn unchanged_art_reuses_pages_even_when_moved_and_scrolling_replaces_them() {

@@ -1,0 +1,252 @@
+{
+  "source": "research/hardware/catalogue/{launch,spacecraft}.toml (IDs only)",
+  "expected": 23,
+  "completed": 23,
+  "entries": [
+    {
+      "record": "01-rutherford",
+      "kind": "decorative-exterior",
+      "folder": "01-rutherford",
+      "sha256": {
+        "art.json": "47ac35f7cb9977e1def433b14ab4c8bf5813d21d5f0089cac8b1395ac44c6b99",
+        "preview.png": "cd7fef96bf3b823b664bd76487235f95ec8239376e669ea1621c36d2115c183a",
+        "model.aem": "a15189b1b3f689d7fce94e998df8db4c1bb08c6f97df917d97b81a91310c60cd",
+        "1.rgba": "8a9e6006db15d7c7b9403189385f683f77fc0f49ee4740454bcc08ffba2ea364"
+      }
+    },
+    {
+      "record": "02-merlin",
+      "kind": "decorative-exterior",
+      "folder": "02-merlin",
+      "sha256": {
+        "art.json": "fe17343b799759047026e1b5d52eabf81b973b8843deedf337b802ad150040db",
+        "preview.png": "ae4818db15a7484721c01539cd078425fd9bccfe8ef514e1cfc7722d18c2a468",
+        "model.aem": "a24d8bc566a52df8f9aeaf1a5b6059a035fd8be71bf308c8c7b3537d3aa735e6",
+        "1.rgba": "31b61cd7e58eab9acedaf5eaccfbb92833c0b14ec8899b54bbaec975cfa91686"
+      }
+    },
+    {
+      "record": "03-rs25",
+      "kind": "decorative-exterior",
+      "folder": "03-rs25",
+      "sha256": {
+        "art.json": "46b3d7101a2ba917a82cbd3d890aae2aacf967eb2e204a7b945a6a68c3a5327d",
+        "preview.png": "a579c52dba06db98de38739cff9f75bd965077f2b527187563e552f9f6342bc0",
+        "model.aem": "7c1a7a32efdc487cb7a8a35d15602d8ed71146fbc70abc0d82cb81b92e2ac6a2",
+        "1.rgba": "97087dcc82519c2f62ecc997aa20bebe0cbb03d34713e86b2ba166e156d48104"
+      }
+    },
+    {
+      "record": "04-f1",
+      "kind": "decorative-exterior",
+      "folder": "04-f1",
+      "sha256": {
+        "art.json": "7bec4d9586aef5c8e7855ddd6895e9693bc47adf7d7e2d57def6fc54d52c72c0",
+        "preview.png": "8927ab7f619033dc95e2d405fb63321d8b714ba7a6f2d9174ffd7b5c55e8afe8",
+        "model.aem": "c359ff63f9fd9865f5d7579f7ea2c53236371f9c77c0bda3ef69ab88b1d292b8",
+        "1.rgba": "3907012133e7eb633137597d581b8ec8976f64faec7069815b0cd291ad2e474d"
+      }
+    },
+    {
+      "record": "05-rutherford-vac",
+      "kind": "decorative-exterior",
+      "folder": "05-rutherford-vac",
+      "sha256": {
+        "art.json": "f1804760feabd45435d5fde6311b7bdfc1086c9adf9170913323ca5c6684069b",
+        "preview.png": "ffe581befea7b038c33b8ff40ef56f02e91794ccd381cf0167f94b4a86de13f4",
+        "model.aem": "428619cb24df5373ebf7132268082823136480ed1cba850417a44fffd034a54f",
+        "1.rgba": "3d00a7ef5bdb7a033ab0baaf66affd0e801283436deef841926295a4a211f2b1"
+      }
+    },
+    {
+      "record": "06-rl10",
+      "kind": "decorative-exterior",
+      "folder": "06-rl10",
+      "sha256": {
+        "art.json": "4721b596c279438f27ba4e4cafa3aa6a3f6efb1960f1c82f6348a559c18874c7",
+        "preview.png": "d1d4a6ac85652c3c5897de54cf9fe64650c7351c122c6de3ef92dbf58a8efb55",
+        "model.aem": "ed679f86ad63de8f3989e13213f36793a98e89c37454b82e455af300c41f242b",
+        "1.rgba": "9b9412236588f04c983aef1ba4fa4650dc8d54724664778b9c1a3d9e164d23b6"
+      }
+    },
+    {
+      "record": "07-merlin-vac",
+      "kind": "decorative-exterior",
+      "folder": "07-merlin-vac",
+      "sha256": {
+        "art.json": "74f144d7ff23877073ec9977fcf18cc978924a1653bd755280e1f4f97e6c576d",
+        "preview.png": "db22296bd833a5f77a7c66c03b0bf18972809ce5e523efa8199b4e98d4af1161",
+        "model.aem": "8a62eb1a1a5a70f36c458175aeb503426b881e5b9f4996bf76392e0f71f0c0cc",
+        "1.rgba": "5da19b58c761f6b74fa57552c9fc83bbc1f99a81ccca79152aa69cddab1d04cb"
+      }
+    },
+    {
+      "record": "08-j2",
+      "kind": "decorative-exterior",
+      "folder": "08-j2",
+      "sha256": {
+        "art.json": "261654a0e3ce03682d894384ff69b0f999364be5ae442c4bbb74bcf958730d0a",
+        "preview.png": "eb2c8a88c3918c07e1097fefbb435abe05aa22be50d7ecb6726c994c28e0d09b",
+        "model.aem": "ae4fcc434b00f625b1c008b7e2c3d1847b054c53bc0ba550c6294a7289200a99",
+        "1.rgba": "a3535b29e255b264202d89cb3aee2ae385a5512a95d66e85fc7faab85d8d68d5"
+      }
+    },
+    {
+      "record": "09-psom-xl",
+      "kind": "decorative-exterior",
+      "folder": "09-psom-xl",
+      "sha256": {
+        "art.json": "656fecd5a2cafdc05e8e5cfd7678d6868ce5f4d615455eec0fb1855308af06aa",
+        "preview.png": "97567017cd01311082cc4c020fe035105adb26d48391a4349872a47e2b0ea8e3",
+        "model.aem": "f677d28520f3b6e0ad4fc2dfff3f2065129d6e7b7996c43420ed98989c1751d8",
+        "1.rgba": "7cf9be2684e09ce64ffa69d44f506a3868799a414ff7f492958220c118c1b586",
+        "seams.json": "6c6e1d691e53a0387f8847605013a6974b5dbe8109030537a298f5399d818daf"
+      }
+    },
+    {
+      "record": "10-p120c",
+      "kind": "decorative-exterior",
+      "folder": "10-p120c",
+      "sha256": {
+        "art.json": "53d1f20fc59e31c1235398e421e97ed4dace558afb27a779cef9611dd63046c1",
+        "preview.png": "d052f092ccacb2b2f8a74af0177dd9fc100be544fc929be3c855d74dc8a31c84",
+        "model.aem": "98658be8fc002e2d158a5d2a8965eb45bbd359441a429579ba08c639f840ea70",
+        "1.rgba": "3b6765a70e82794abc1755887879baca03e1bff2a580a2abe195cd45e0689e91",
+        "seams.json": "039e189c2bbcde2d98c91a0ce45a487c3b3a58cb4277b65b883c8b85438527f0"
+      }
+    },
+    {
+      "record": "11-gr1",
+      "kind": "decorative-exterior",
+      "folder": "11-gr1",
+      "sha256": {
+        "art.json": "f551f775faf62bed2edae3d34c872fbc570c746682bde20003f90f3dd489c8ad",
+        "preview.png": "1e62e2c29ae7721795c6032d9bfb3bce9c177e33e3455d66ecb869e469e2a789",
+        "model.aem": "bb697097df419f0a565b0fee5eb869a84c1187ba2d9ddbe045eb9040bd95dbff",
+        "1.rgba": "06b9d76af99b365925a47bc9b79bfb18d46df3ed8b841074baf552010db93570"
+      }
+    },
+    {
+      "record": "12-sm-quad",
+      "kind": "decorative-exterior",
+      "folder": "12-sm-quad",
+      "sha256": {
+        "art.json": "adaaab78850a542fc2deb91f6f8a82a18ac7e9a9c7d2715a840da9815f20be19",
+        "preview.png": "641b5031c530c48517fd7df8e2d469f2223135179ef9241570241e62bf56940c",
+        "model.aem": "97aaddb660b0848b9349e606bf28f35e378452098173403ad3375375ddaea5cf",
+        "1.rgba": "8b6dac7eb7d657b5e9948fe33352527a0ba6cb053ed0e69231bb78c6eeeb0d17"
+      }
+    },
+    {
+      "record": "13-surveyor",
+      "kind": "decorative-exterior",
+      "folder": "13-surveyor",
+      "sha256": {
+        "art.json": "f45487147c56024f3dc005f63f202b7717a2783168e50bd2cc3e4b0a42bf314b",
+        "preview.png": "79191dbef7ca98c76dcf55384427d808f6de2238398246b0937495d7498bdcb3",
+        "model.aem": "31415246b3a5a04767b97b45dc30ee3b6c5bba63cec412cab3564c2e0124d1b9",
+        "1.rgba": "0389c8f91071d1364f4b15cca23bdc738ce4a9d730e37d238bd532378dd9863e"
+      }
+    },
+    {
+      "record": "14-mle",
+      "kind": "decorative-exterior",
+      "folder": "14-mle",
+      "sha256": {
+        "art.json": "55bcf8a6788b84ec4164dbcbf1ecc6ff516cb989cce71f8f5deac9fd00c34032",
+        "preview.png": "791287fdecc33438d3a345f8b108d915f02602956191917914537a31fd3f5223",
+        "model.aem": "96a5286eac6cbfd72e78049159a69c82a9757525663210a9bf12638839a1fd5a",
+        "1.rgba": "a4c230edc40437a599e763ab620dd4eabb74ce4b5a67d3b66408c8bafb0e6cc8"
+      }
+    },
+    {
+      "record": "15-aps",
+      "kind": "decorative-exterior",
+      "folder": "15-aps",
+      "sha256": {
+        "art.json": "3036e9e77a8cd85586ddae67d1d1ad903d795ec94bbfec099f857e1973b4b25b",
+        "preview.png": "eeb6ff60466f99b4b211e611949843a6774b5f3215b0ce33b625a35ce15cca67",
+        "model.aem": "919db96c5c87035e6cdb3b706d054b9f9d46e077168fea5092608218d13cbe68",
+        "1.rgba": "da7fedafaf8878d6cc6703989b20e82fcbc83a9f1901520d6e93a0a9f64ecd9d"
+      }
+    },
+    {
+      "record": "16-dps",
+      "kind": "decorative-exterior",
+      "folder": "16-dps",
+      "sha256": {
+        "art.json": "c0a4f637649aeda9ca18e1083050b2e7ba3b18b5ed1f6c7c150ccba279a5d625",
+        "preview.png": "3e1e4ec7cdd5083df325d83e38093fffd459cb9f9c8d191cb0c9b1d7c128709a",
+        "model.aem": "844e695d02142d3187d1f2b87064bb95981bef86a509dbec602949c50ab19ef9",
+        "1.rgba": "763d402868bc44c3867bfacb09aca7c1821e021a1ee87d20755d7ff16e007eea"
+      }
+    },
+    {
+      "record": "17-sps",
+      "kind": "decorative-exterior",
+      "folder": "17-sps",
+      "sha256": {
+        "art.json": "4c72aaeb816f1ce7bc79f91c2c4955cbaf55ff19e6f85ae216d30cec64efb30a",
+        "preview.png": "807b8bd1b531b00b9936aba6c53060305e4a102539c8af8e83356c898d636472",
+        "model.aem": "1e9159ad4cae0f8766029b6fe702be2a9eef6f68ee2c57175348ffec5e832309",
+        "1.rgba": "c46ebc20846b73b97354cd399f918cd424d93b96f5182cbbc943b9f8475c6c81"
+      }
+    },
+    {
+      "record": "electron-nine",
+      "kind": "decorative-reference",
+      "folder": "electron-nine",
+      "sha256": {
+        "art.json": "f8cb885d1cf06aca574c46d521237c8ae3633a1905626d0caa62e6a01ff4c38a",
+        "preview.png": "ebef1c083dd31c64da5205fa0ac4affd4b336d458472d6f73a6e7be3c5fdad90"
+      }
+    },
+    {
+      "record": "falcon-nine",
+      "kind": "decorative-reference",
+      "folder": "falcon-nine",
+      "sha256": {
+        "art.json": "8a693a3345fa2b3441c4ac983a895a741075dbfb45f15636671abccd6c15b99f",
+        "preview.png": "a13cce7b95765f0600369a888b44b81df50904b85605e7f9994e68f8ee83f4ec"
+      }
+    },
+    {
+      "record": "centaur-twin",
+      "kind": "decorative-reference",
+      "folder": "centaur-twin",
+      "sha256": {
+        "art.json": "2c45de3976135701fdd154b60c89b6f304f3a95623421f32bc69b43a17ca1e98",
+        "preview.png": "bfc7916bf5ccf87b1818f6eee2238ed040f77689780a794c17efe61e544af3b4"
+      }
+    },
+    {
+      "record": "sic-five",
+      "kind": "decorative-reference",
+      "folder": "sic-five",
+      "sha256": {
+        "art.json": "1cc8791da38a82a8e78848e7b657217f5afe3886b081d7159899b250c77526ed",
+        "preview.png": "a860a25ee5cf02212c3c71febe4ef1a9cf552cb57e2a45abe664ac26a2b2ca68"
+      }
+    },
+    {
+      "record": "sii-five",
+      "kind": "decorative-reference",
+      "folder": "sii-five",
+      "sha256": {
+        "art.json": "c405c4597a912a1231279d96c92a74507519f473ac7f89fd038ffd416fd16800",
+        "preview.png": "c2b648e38ecec03366952991970d21304439e1efeb1be1766c86edc93776828b"
+      }
+    },
+    {
+      "record": "sivb-single",
+      "kind": "decorative-reference",
+      "folder": "sivb-single",
+      "sha256": {
+        "art.json": "62dc10befc438679676fd832cbafcf9ab6be7e8bff5253d61a44b4cd44299dad",
+        "preview.png": "29b779342feb9694e09f365e574dc04b7ef12d6944de06f560be3648afa2e4f2"
+      }
+    }
+  ],
+  "pending": [],
+  "note": "Decorative artwork only; no engineering dimensions or operational layout. Packs are display references."
+}

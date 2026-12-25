@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "record": "13-surveyor",
+  "concept": "Small graphite ribbon",
+  "kind": "decorative-exterior",
+  "source": "generate_launch_spacecraft_art.py",
+  "mesh": "model.aem",
+  "albedo": "1.rgba",
+  "vertices": 590,
+  "triangles": 960,
+  "page": "512x512 RGBA8",
+  "proportions": "invented normalized visual units",
+  "functional": false
+}

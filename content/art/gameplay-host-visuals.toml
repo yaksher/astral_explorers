@@ -1,0 +1,28 @@
+# Candidate renderer-side mapping rows. Paths are relative to content/art.
+[[parts]]
+code = 620
+model = "catalogue/32-perseverance-battery/model.aem"
+
+[[parts]]
+code = 621
+model = "catalogue/33-sojourner-deck/model.aem"
+
+[[parts]]
+code = 622
+model = "catalogue/34-hubble-sa3/model.aem"
+
+[[parts]]
+code = 623
+model = "catalogue/35-mmrtg/model.aem"
+
+[[parts]]
+code = 624
+model = "catalogue/31-mercury-ringsail/model.aem"
+
+[[parts]]
+code = 625
+model = "catalogue/31-apollo-ringsail/model.aem"
+
+[[parts]]
+code = 626
+model = "catalogue/36-hubble-wheels/model.aem"

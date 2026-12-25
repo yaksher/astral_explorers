@@ -1,0 +1,48 @@
+absent.log
+SDL GPU driver: vulkan
+Vulkan MSAA: 1
+3 identical Vulkan capture frames
+art-replay.log
+SDL GPU driver: vulkan
+Vulkan MSAA: 1
+3 identical Vulkan replay frames
+art.log
+SDL GPU driver: vulkan
+Vulkan MSAA: 1
+3 identical Vulkan capture frames
+hover-replay.log
+SDL GPU driver: vulkan
+Vulkan MSAA: 1
+3 identical Vulkan replay frames
+hover.log
+SDL GPU driver: vulkan
+Vulkan MSAA: 1
+3 identical Vulkan capture frames
+malformed.log
+SDL GPU driver: vulkan
+Vulkan MSAA: 1
+3 identical Vulkan capture frames
+cabin.log
+SDL GPU driver: vulkan
+Vulkan MSAA: 1
+3 identical Vulkan capture frames
+decorative.log
+SDL GPU driver: vulkan
+Vulkan MSAA: 1
+3 identical Vulkan capture frames
+electrical.log
+SDL GPU driver: vulkan
+Vulkan MSAA: 1
+3 identical Vulkan capture frames
+solar.log
+SDL GPU driver: vulkan
+Vulkan MSAA: 1
+3 identical Vulkan capture frames
+structural.log
+SDL GPU driver: vulkan
+Vulkan MSAA: 1
+3 identical Vulkan capture frames
+utility.log
+SDL GPU driver: vulkan
+Vulkan MSAA: 1
+3 identical Vulkan capture frames

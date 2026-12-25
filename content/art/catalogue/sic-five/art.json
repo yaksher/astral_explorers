@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "record": "sic-five",
+  "concept": "Ash study",
+  "kind": "decorative-reference",
+  "source": "generate_launch_spacecraft_art.py",
+  "reference": "../04-f1/art.json",
+  "display": "two separate views of one source prop, not a physical assembly",
+  "azimuths": [
+    60,
+    210
+  ],
+  "functional": false
+}

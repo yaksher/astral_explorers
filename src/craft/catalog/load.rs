@@ -50,6 +50,15 @@ fn stock_path() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("content/parts.toml")
 }
 
+/// Directory selected for stock content. The desktop may read optional
+/// artwork here without changing the loaded catalogue or its identity.
+pub fn stock_content_dir() -> PathBuf {
+    stock_path()
+        .parent()
+        .unwrap_or_else(|| Path::new("."))
+        .to_owned()
+}
+
 fn read(path: &Path) -> Result<(Manifest, u32), String> {
     let text = fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let file: Manifest = toml::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
