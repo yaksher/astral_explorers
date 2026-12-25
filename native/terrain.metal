@@ -44,7 +44,8 @@ inline float2 grainLayer(texture3d<float> noise,float3 uv,float lod){
     if(lod>=3.4f)return 0.f;
     return (noise.sample(ss,uv,level(lod)).rg-.5f)*(1.f-smoothstep(1.6f,3.4f,lod));
 }
-inline float3 detail(float3 soil,float3 p,float3 block,float aa,bool lunar,float scar,texture3d<float> noise){
+inline float3 detail(float3 soil,float3 p,float3 block,float aa,bool lunar,float scar,
+                     float3 normal,float3 ray,float3 sun,texture3d<float> noise){
     float lod=log2(max(.0001f,aa)*float(noise.get_width()));
     // Vary the color and shape of fields across blocks. These two scales
     // span 32 and 9 blocks, so their phases meet again only after 147 km.
@@ -82,16 +83,29 @@ inline float3 detail(float3 soil,float3 p,float3 block,float aa,bool lunar,float
         color+=float3(.92f,1.f,.67f)*speck;
     }
     if(scar>0.f){
-        // Fray the edge of the ejecta blanket in body-fixed coordinates.
-        // Coarse rubble catches the sun around the lip, with dark bedrock
-        // and scorched fines farther down the wall.
-        float band=scar+dot(patch,float2(.08f,.11f))+.06f*scrub.x+.035f*clump.y;
-        float lip=1.f-smoothstep(.015f,.145f,abs(band-1.f/3.f));
-        float bowl=smoothstep(.34f,.81f,band);
-        float3 rock=lunar?soil:float3(.415f,.317f,.227f);
-        float3 debris=rock*(.95f+.29f*lip-.53f*bowl)+.095f*lip;
-        debris+=(.50f*patch.y+.31f*scrub.x+1.88f*speck)*float3(1.f,.94f,.85f);
-        color=mix(color,max(debris,.025f),smoothstep(.02f,.245f,band)*smoothstep(0.f,.09f,scar));
+        // Scar is 1 at the origin, 1/3 on the crest and 0 at 1.5 radii.
+        // Break up the fine deposits beyond the lip in body-fixed space.
+        float scatter=dot(patch,float2(.19f,.23f))+.12f*scrub.x+.08f*clump.y;
+        float band=scar+scatter*(1.f-.68f*smoothstep(.11f,.34f,scar));
+        float lip=1.f-smoothstep(.012f,.12f,abs(band-1.f/3.f));
+        float wall=smoothstep(.38f,.69f,band);
+        float3 rock=lunar?soil:float3(.445f,.335f,.24f);
+        float3 dust=lunar?.70f*rock:float3(.33f,.24f,.16f);
+        float3 debris=mix(dust,rock,smoothstep(.14f,.31f,band))*(1.f-.68f*wall);
+        debris+=lip*(.38f*rock+.11f)+(.48f*patch.y+.29f*scrub.x+1.48f*speck)*float3(1.f,.94f,.85f);
+        float blanket=smoothstep(0.f,.09f,scar)*smoothstep(-.04f,.17f,band);
+        color=mix(color,max(debris,.025f),blanket);
+        // Fused material pools in the bowl. Chilled creases interrupt a
+        // dark smooth surface with view-dependent sky sheen and sun glints.
+        float glass=smoothstep(.575f,.76f,band+.075f*scrub.y);
+        float3 facet=normalize(normal+.28f*float3(scrub.x,clump.x,scrub.y)+.22f*clump.yxx);
+        float grazing=pow(1.f-saturate(-dot(ray,facet)),4.f);
+        float shine=pow(saturate(dot(reflect(ray,facet),sun)),164.f);
+        float vein=abs(clump.x+.34f*scrub.y+.21f*speck);
+        float cracks=(1.f-smoothstep(.002f,.017f,vein))*(1.f-smoothstep(.15f,1.5f,aa));
+        float3 fused=float3(.042f,.053f,.068f)+float3(.41f,.57f,.68f)*grazing;
+        fused+=float3(.94f,.84f,.68f)*shine+.14f*scrub.y;
+        color=mix(color,mix(fused,.43f*rock,.72f*cracks),glass);
     }
     return mix(soil,max(color,0.f),1.f-smoothstep(21.f,86.f,aa));
 }
@@ -395,7 +409,8 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
     // where the high-frequency rock texture is no longer resolved.
     if(scar>0.f && (!ocean || value>0.f)){
         float3 subsoil=home?float3(.415f,.317f,.227f):soil;
-        soil=mix(soil,subsoil*(1.12f-.65f*scar),smoothstep(.02f,.24f,scar));
+        float3 bed=mix(subsoil*(1.12f-.65f*scar),float3(.06f,.08f,.10f),smoothstep(.55f,.76f,scar));
+        soil=mix(soil,bed,smoothstep(.01f,.16f,scar));
     }
     float2 spin=home?float2(s[52],s[53]):float2(s[54],s[55]);
     float3 offset=bodyAxes(flightBasis(s)*delta,spin);
@@ -423,7 +438,7 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
         // position. Fine grain still uses the precise CPU-reduced origin.
         float3 eye=readAxis(s,20)+float3(0,s[8]+s[9],0);
         float3 block=round((bodyAxes(flightBasis(s)*eye,spin)-readAxis(s,84))/512.f);
-        soil=detail(soil,fixed,block,aa,!home,scar,ground);
+        soil=detail(soil,fixed,block,aa,!home,scar,normal,ray,sun,ground);
         if(site){
             // A missing launch deck leaves the other facilities in place.
             float3 siteEye=readAxis(s,84)+block*512.f-float3(0,s[9],0);
