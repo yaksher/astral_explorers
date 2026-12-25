@@ -8,6 +8,7 @@ standard library; optional neutral PNG preview requires numpy and Pillow.
 """
 import argparse
 import hashlib
+import json
 import math
 from pathlib import Path
 import struct
@@ -140,6 +141,40 @@ def visual_envelope():
     if not all(math.isfinite(v) and v > 0 for v in (width, height)):
         raise ValueError("invalid game visual envelope")
     return width, height
+
+
+def seam_metadata(envelope):
+    """Visual-only optional flush circles for the shared end morph.
+
+    The lower and upper nominal art circles differ. The unchanged AEM is
+    the only stored mesh; only the rounded collar rows and duplicate cap
+    perimeter may be affected when the renderer supplies a visual match.
+    """
+    width, _ = envelope
+    stride = SEGMENTS + 1
+    body_count = len(RINGS) * stride
+    def collar_rows(rows):
+        return [
+            {"first": RINGS.index(y)*stride, "count": stride,
+             "weight": weight, "normal": "radial"}
+            for y, weight in rows
+        ]
+
+    lower = collar_rows(((0.0, 1.0), (0.015, 1.0),
+                         (0.035, 0.65), (0.06, 0.25)))
+    upper = collar_rows(((0.94, 0.25), (0.965, 0.65),
+                         (0.985, 1.0), (1.0, 1.0)))
+    # Cap centers and non-collar body vertices are deliberately untouched.
+    # The separate end perimeters must follow their matching shell rim.
+    lower.append({"first": body_count + 1, "count": SEGMENTS,
+                  "weight": 1.0, "normal": "cap"})
+    upper.append({"first": body_count + stride + 1, "count": SEGMENTS,
+                  "weight": 1.0, "normal": "cap"})
+    return {
+        "version": 1,
+        "lower": {"radius": 0.5 * width, "runs": lower},
+        "upper": {"radius": 0.32 * width, "runs": upper},
+    }
 
 
 def fit_visual(vertices, envelope):
@@ -281,10 +316,11 @@ def main():
     exported_vertices, indices = validate(data, rgba, envelope)
     (args.out / "model.aem").write_bytes(data)
     (args.out / "1.rgba").write_bytes(rgba)
+    (args.out / "seams.json").write_text(json.dumps(seam_metadata(envelope), indent=2) + "\n")
     if args.preview:
         preview(exported_vertices, indices, rgba, envelope, args.out / "preview.png")
     print(f"{len(vertices)} vertices, {len(triangles)} triangles, {len(indices)} indices, one opaque {SIDE}x{SIDE} layer")
-    for name in ("model.aem", "1.rgba") + (("preview.png",) if args.preview else ()):
+    for name in ("model.aem", "1.rgba", "seams.json") + (("preview.png",) if args.preview else ()):
         p = args.out / name
         print(f"{name}: {p.stat().st_size} bytes, sha256={hashlib.sha256(p.read_bytes()).hexdigest()}")
 
