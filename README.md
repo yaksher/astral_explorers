@@ -197,9 +197,9 @@ For your own designs, install a joint from **Utility** immediately below the sta
 
 ## Try a design in orbit
 
-Click **Jets** in the bay to load an editable maneuvering vehicle. **Z** restores your previous design. Choose **Orbit** or press **I** on any assembled craft to start prograde in a circular orbit 180 km above Earth. The first staging row fires, including solid boosters and separators. Liquid throttle starts closed, SAS damps rotation and fitted reaction jets are armed.
+Click **Jets** in the bay to load the editable [Mercury RCS trainer](examples/rendezvous.craft). **Z** restores your previous design. Choose **Orbit** or press **I** on an assembled craft to start prograde in a circular orbit 180 km above Earth. The first staging row fires, including solid boosters and separators. Liquid throttle starts closed, SAS damps rotation and fitted reaction jets are armed.
 
-On the Vernier, hold **L** to translate right, watch **FIRING** and check the tank flow. Release it to resume coasting. Press **M** for the trajectory. For a reproducible view, run `cargo run -- --capture target/vernier-flight.png jets 1 --camera free 1.48`.
+On Mercury RCS, hold **L** to translate right. The control requests up to 1 m/s², so **JET LIMIT** appears while propellant still flows. Release **L** to end the translation command. Press **M** for the trajectory. For a reproducible view, run `cargo run -- --capture target/mercury-rcs.png jets 1 --camera free 1.48`.
 
 ## Fly together on a LAN
 
@@ -226,17 +226,17 @@ The [LAN experiment](design/multiplayer.md) uses unencrypted connections and in-
 
 ## Fly a rendezvous
 
-Choose **Jets**, then **K · Rendezvous**. The preview shows both designs facing each other 180 km above Earth. Drag to orbit the camera or scroll to zoom. Choose a starting condition and press **Enter**.
+Choose **Jets**, then **K · Rendezvous**. The preview shows both designs facing each other 180 km above Earth. Drag to orbit the camera or scroll to zoom. Choose a starting condition and press **Enter**. The default target is the same Mercury stack with its radial jets removed.
 
 | Key | Flight | Try it |
 |---|---|---|
-| **1** | Formation | Both start on the same circular orbit. Use **I** and **K** on the Vernier to approach and brake. |
-| **2** | Slow | Close at 1 m/s. Hold **U** for one second near the start to slide clear or coast into gentle contact after about 27 seconds. |
-| **3** | Fast | Close at 25 m/s from farther away. With Jets and the standard target, watch both capsules take damage after about six seconds. |
+| **1** | Formation | Both start on the same circular orbit. Use **I** and **K** on Mercury RCS to approach and brake. |
+| **2** | Slow | Close at 1 m/s. Coasting brings the hulls into contact at about 26.1 seconds. Hold **U** for one second at the start to slide clear. The closest centre separation in that run was about 9.19 m. |
+| **3** | Fast | Close at 25 m/s from farther away. With Jets and the standard target, the damage panel appears after contact at about six seconds. |
 
 In rendezvous, **TARGET** speed is your speed relative to the other craft. Purple brackets on the navball point toward its centre of mass. A cross inside the brackets points away. The matching SAS buttons track either direction. Green shows relative motion when **TARGET** is selected. The strip under the altimeter shows centre-to-centre range, closing or opening speed and sideways drift. Line up the green prograde mark with the open brackets to approach. Use short jet pulses to reduce drift and keep closing speed low.
 
-**Closest Approach** compares the coast with the path after the first planned burn. Hover either row to highlight both positions at the same instant. The distance is between mass centres. Hulls can touch earlier. **Steady** means constant range, **Now** means the minimum is at the current instant and **At limit** means the minimum falls at the forecast horizon. Search stops at atmosphere entry. For a worked example run `cargo run -- --capture target/pass.png map --rendezvous 0 --node 5 0 1 0`. The 1 m/s normal impulse at five seconds raises centre separation at closest approach from about 14 mm to 22 m.
+**Closest Approach** compares the coast with the path after the first planned burn. Hover either row to highlight both positions at the same instant. The distance is between mass centres. Hulls can touch earlier. **Steady** means constant range, **Now** means the minimum is at the current instant and **At limit** means the minimum falls at the forecast horizon. Search stops at atmosphere entry. For a worked example run `cargo run -- --capture target/pass.png map --rendezvous 0 --node 5 0 1 0`. The forecast shows a closest approach of 0.47 mm on the coast and 19.46 m after the planned 1 m/s normal burn at five seconds.
 
 For a gentle head-on approach, leave the controls neutral and coast. Time warp stops when the two capsules touch. Physics warp can continue while the frames compress and release over the next few hundredths of a simulated second. You can still steer or stage during contact. Angled and high-speed impacts use the general collision solver.
 
@@ -250,29 +250,31 @@ For offscreen captures use `cargo run -- --capture target/pair.png bay --rendezv
 
 ### Practice docking
 
-Open **Jets → K · Rendezvous**, press **4 · Dock**, then **Enter**. This selects the stock Vernier NDS pair if your designs lack ports. Both ports start armed; the practice target gives standing consent. Leave the controls neutral and coast toward the ring at 0.3 m/s. The port card offers **H** to close or arm your port. A clean capture changes it to **DOCKED / PILOT**.
+Open **Jets → K · Rendezvous**, press **4 · Dock**, then **Enter**. The default pair fits NDS ports to the Mercury capsules on tapered collars. Each design without a port is replaced by the fitted trainer. Both ports start armed and the practice target gives standing consent. Leave the controls neutral and coast toward the ring at 0.3 m/s. The port card offers **H** to close or arm your port. A clean capture changes it to **DOCKED / PILOT**.
 
 In a two-pilot flight, each pilot arms their port with **H** before contact. Keep the faces aligned and approach below 0.5 m/s with little sideways drift. The controlling view reads **DOCKED / PILOT**; the other reads **DOCKED / PASSIVE**. Only the controlling pilot flies the joined pair. Either pilot can press **H** or click **UNDOCK** to release, then fly independently. A missed or fast contact can damage the ships. See the [docking limits](design/docking.md) for the full envelope.
 
 ## Run the flight computer
 
-Choose **Jets → Orbit**, then press **1**. The [slide program](examples/vernier.pilot) waits five seconds, accelerates right for two seconds and brakes for two seconds. The flight computer shows time to wake, then work and reads per control tick. Try warp while it waits. The writer stops at the wake time and returns to 1× for continuous control.
+Choose **Jets → Orbit**, then press **1**. The [slide program](examples/rcs-slide.pilot) waits five seconds, accelerates right at 0.08 m/s² for two seconds and brakes for two seconds. Mercury RCS moves about 0.32 m relative to its unforced coast and uses about 0.50 kg of propellant. The flight computer shows time to wake, then work and reads per control tick. Try warp while it waits. Warp ends at the wake time and the program runs at 1×.
 
 **X** cuts the program and throttle. Steering, throttle, pilot, SAS and RCS commands also take over. Successful completion restores the earlier SAS and RCS switches. A failed program clears its controls and reports the fault. A staging cut or broken connection invalidates its control of the remaining craft. Engines already released keep their physical settings.
 
 Drag one `.pilot` file from Finder onto the game window to select it. In solo flight, release the controls and click **Run File** on the flight computer. After editing and saving the file, click **Run File** again to restart it with a fresh clock and memory. A rejected file leaves your current controller running. **X** also cancels a pending load.
 
-Try [Settle](examples/settle.pilot) on the Vernier. With SAS off, turn for a moment, let go and click **Run File** to brake the spin using jets. To test a file on a fresh orbital craft from the command line, run `cargo run -- --capture target/pilot.png program examples/vernier.pilot 6`.
+Try [Settle](examples/settle.pilot) on Mercury RCS. With SAS off, turn for a moment, let go and click **Run File** to brake the spin using jets. To test a file on a fresh orbital craft from the command line, run `cargo run -- --capture target/pilot.png program examples/rcs-slide.pilot 6`.
 
 See [Flight programs](design/pilot.md) for command meanings and limits. For a repeatable test run `cargo run -- --capture target/slide.png slide 6`.
 
 ## Fly with reaction control
 
-Place a **Vernier** on a tank or press `-` for automatic placement. Each 12 kN jet (vacuum rating) points its exhaust outward and defaults to RCS. Aim with **Rotate**. A local X rotation of +90° gives forward thrust and −90° reverse. Fit pairs fore and aft of the mass center to translate without turning. A radial decoupler must have crossfeed enabled for a jet on the rail to use the tank. The [Vernier example](examples/vernier.craft) has 16 jets around a T-22.
+The [Mercury RCS trainer](examples/rendezvous.craft) starts at 4,452.61 kg. Its Friendship 7 capsule sits above an Apollo service tank resized to 1.905 m in diameter and 2.7 m long, and an LM APS main engine. Sixteen Apollo **R-4D** jets provide translation and all attitude torque. Each delivers up to 445 N at 289 s specific impulse in vacuum.
 
-You can also right-click any liquid engine in assembly and set its role. Activate its stage and arm **RCS**. Translation commands up to 1 m/s² along each vehicle axis. **Attitude first** minimizes moment error before movement error. A single side jet may stay shut if firing it would cause a spin. **Move first** accepts that spin to reach the requested acceleration. SAS and the steering keys can also use the jets. The main throttle still controls **Shared** engines when RCS is off.
+To fit your own jets, place an **R-4D** on a tank. Its exhaust initially points outward and its engine role defaults to **RCS**. Aim with **Rotate**. A local X rotation of +90° gives forward thrust and −90° reverse. Fit pairs fore and aft of the mass centre to translate without turning. A radial decoupler needs crossfeed enabled for a jet on its rail to use the tank.
 
-**UNMET** shows the magnitudes of the remaining jet force and moment demands before wheel and fin assistance. **JET LIMIT** lights above 1 N or 1 N·m. Jets need both liquid resources, a clear feed and an active stage. Their display shows the last integration interval. A held key stays assigned to translation even after the last jet drops.
+You can also right-click any liquid engine in assembly and set its role. Activate its stage and arm **RCS**. Translation commands up to 1 m/s² along each vehicle axis. **Attitude first** minimizes moment error before movement error. A single side jet may stay shut if firing it would cause a spin. **Move first** prioritizes movement and may allow spin. SAS and the steering keys can also use the jets. The main throttle still controls **Shared** engines when RCS is off.
+
+**UNMET** shows the magnitudes of the remaining jet force and moment demands before wheel and fin assistance. **JET LIMIT** lights above 1 N or 1 N·m, and the adjacent flow can stay positive while the jets deliver part of the requested force. **FIRING** appears when fuel flows and neither error exceeds its threshold. Monopropellant jets draw liquid fuel. Bipropellant jets such as the R-4D draw liquid fuel and oxidizer. Both need a clear feed and an active stage. The display shows the last integration interval. A held key stays assigned to translation even after the last jet drops.
 
 ## Drop a design into the sea
 
