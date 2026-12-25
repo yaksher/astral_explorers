@@ -1219,6 +1219,7 @@ struct BodySweep {
     bend: Vec3,
     free: Option<swing::FreeTurn>,
     drift: Vec3,
+    burn: Vec3,
     projected: bool,
     folded: bool,
     unloads: bool,
@@ -1228,6 +1229,40 @@ struct BodySweep {
 }
 
 impl BodySweep {
+    // In vacuum a steady engine's acceleration rises as it loses fuel.
+    // Estimate jerk * dt² / 6 for the cubic sweep from the change in F/m.
+    // The ship records its delivered delta-v including gimbal deflection.
+    // Detached engines keep their release settings and neutral gimbals.
+    fn burn_curve(
+        id: usize,
+        start: &Flight,
+        end: &Flight,
+        old: &View<'_>,
+        new: &View<'_>,
+        dt: f64,
+    ) -> Vec3 {
+        let (m0, m1) = (old.props.mass, new.props.mass);
+        if m0 <= m1 || old.thrust <= 0. || old.body != new.body {
+            return Vec3::ZERO;
+        }
+        let surface = (old.body.radius() + old.body.atmosphere()).powi(2);
+        let outside = |p: Vec3, t: f64| {
+            let r = p - old.body.position(t);
+            r.dot(r) > surface
+        };
+        if !outside(old.pos, start.time) || !outside(new.pos, end.time) {
+            return Vec3::ZERO;
+        }
+        let dm = m0 - m1;
+        if let Some(ship) = start.ship(id) {
+            let dv = end.ship(id).unwrap().thrust_delta_v - ship.thrust_delta_v;
+            dv * (dm / (3. * (m0 + m1)))
+        } else {
+            let impulse = start.piece(id).thrust_force() * dt;
+            impulse * (dm / (6. * m0 * m1))
+        }
+    }
+
     // Combine the same start-centred intervals used by Proxy::overlaps.
     // Keep centres separate from offsets for precision far from the origin.
     #[inline]
@@ -1897,6 +1932,11 @@ impl Workspace {
             unloads: !old.hull.poses().is_empty()
                 && new.hull.poses().is_empty()
                 && new.coast.is_some_and(|c| c.epoch == start.time),
+            burn: if projected || dt == 0. {
+                Vec3::ZERO
+            } else {
+                BodySweep::burn_curve(id, start, end, &old, &new, dt)
+            },
             // The shape chord above carries all changes of local
             // origin. Only a fuel change moves the bulk reference
             // point. Counting a flex correction in the acceleration
@@ -1914,7 +1954,9 @@ impl Workspace {
         let sweep = &mut self.sweeps[id];
         // The individual drift bounds also enclose their difference.
         // Keep the full support band on each side for roundoff.
-        let pad = 0.25 * dt * sweep.drift.len() + encounter::SUPPORT_BAND + flex_jump;
+        let pad = 0.25 * dt * (sweep.drift.len() + sweep.burn.len())
+            + encounter::SUPPORT_BAND
+            + flex_jump;
         sweep.extent = extent + Vec3::new(pad, pad, pad);
     }
 
@@ -2101,12 +2143,12 @@ impl Workspace {
             }
             let excursion = self.sweeps[a].excursion + self.sweeps[b].excursion;
             let jump = self.sweeps[a].flex_jump + self.sweeps[b].flex_jump;
-            // For constant acceleration the departure from the chord
-            // is drift * t * (1 - t/dt), largest at the midpoint.
+            // With u = t/dt, both chord corrections contain t * (1-u).
+            // Its maximum dt/4 also bounds the extra u factor on burn.
             let drift = self.sweeps[b].drift - self.sweeps[a].drift;
             let turns = [&self.sweeps[a], &self.sweeps[b]];
             let precessing = turns.iter().any(|s| s.free.is_some());
-            let speed = drift.len();
+            let speed = drift.len() + (self.sweeps[b].burn - self.sweeps[a].burn).len();
             let sag = speed * dt * 0.25;
             let first = self.loaded.partition_point(|p| p.ids < ids);
             let rest = &self.loaded[first..];
@@ -2128,7 +2170,7 @@ impl Workspace {
                         }
                     }
                     // An earlier hit shortens the linear and uniform
-                    // rotation sweeps. The quadratic departure from
+                    // rotation sweeps. The curved departure from
                     // either chord can peak before that hit, so keep
                     // its full bound even on a prefix of the trial.
                     let turn = x.sag + y.sag;

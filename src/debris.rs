@@ -612,6 +612,10 @@ impl Debris {
             .unwrap_or_default()
     }
 
+    pub(super) fn thrust_force(&self) -> Vec3 {
+        self.attitude.basis.world(self.airframe.thrust_axis(0)) * self.feed.thrust
+    }
+
     pub(super) fn collider(&self) -> intercraft::View<'_> {
         intercraft::View {
             coast: self.coast(),

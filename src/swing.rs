@@ -162,6 +162,7 @@ impl<'a> Shape<'a> {
 pub(super) struct Pair<'a> {
     shapes: [Shape<'a>; 2],
     drift: Vec3,
+    burn: Vec3,
 }
 
 impl<'a> Pair<'a> {
@@ -191,7 +192,11 @@ impl<'a> Pair<'a> {
                 }
             }
         }
-        Self { shapes, drift }
+        Self {
+            shapes,
+            drift,
+            burn: v.burn - u.burn,
+        }
     }
 
     pub(super) fn at(&self, t: f64) -> [Path; 2] {
@@ -202,7 +207,9 @@ impl<'a> Pair<'a> {
         let d = b.proxy.path.center - a.proxy.path.center;
         let v = b.proxy.path.velocity - a.proxy.path.velocity;
         x.center = Vec3::ZERO;
-        y.center = d + (v + self.drift * (1. - t * a.inv_dt)) * t;
+        // The extra u²(u-1) term preserves both endpoints and the initial velocity.
+        let u = t * a.inv_dt;
+        y.center = d + (v + (self.drift - self.burn * u) * (1. - u)) * t;
         [x, y]
     }
 
@@ -377,8 +384,11 @@ impl<'a> Pair<'a> {
                 };
             }
         }
-        let speed = self.drift.len();
-        let accel = aa + ba + 2. * speed * a.inv_dt;
+        // On [0, 1] the burn term's first two derivatives in u are
+        // bounded by 1 and 4. The quadratic drift bounds are 1 and 2.
+        let change = self.burn.len();
+        let speed = self.drift.len() + change;
+        let accel = aa + ba + 2. * (speed + change) * a.inv_dt;
         let v = b.proxy.path.velocity - a.proxy.path.velocity;
         let mut t = 0.;
         // Resolve grazing precession at 1 mm/s to about 1 µs.
@@ -802,7 +812,6 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "known 3/4-tick response inconsistency; tracker 11-E1"]
     fn t02_off_center_three_quarter_hit() {
         off_center_thrust_reversal(0.75, 0.00004);
     }

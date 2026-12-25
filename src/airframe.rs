@@ -625,7 +625,6 @@ impl Airframe {
     }
 
     /// Neutral thrust direction after mount motion, before steering.
-    #[cfg(test)]
     pub fn thrust_axis(&self, row: usize) -> Vec3 {
         self.stacks[row].thrust_axis
     }

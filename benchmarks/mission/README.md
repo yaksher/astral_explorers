@@ -461,6 +461,10 @@ Models 197 and 198 allow the [tracking station](../../tracker/32.md#tracking-sta
 
 Models 199 and 200 reuse the structural response matrix over equally spaced substeps on branching vehicles. Each result must pass the original force and moment check. With fewer retries at shorter steps, Kestrel releases its core at tick 21,991, enters Lune at 1,077,816, starts descent braking at 1,361,423 and lands at 1,372,781. The commands are unchanged. The Lune recording has a new endpoint and the [capture windows](checkpoint_images.py) follow the new events.
 
+### Grazing encounters under steady thrust
+
+Models 201 and 202 include the first change in acceleration as a powered craft or fragment loses propellant during a vacuum sweep. The reference commands and contact order are unchanged. All 80 schedules and 84 pre-event restores agree.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through
@@ -582,7 +586,7 @@ time, coast epoch, orientation, momentum, gear, mass, throttle, translation,
 warp, stop reason, wear, inventories, heat, debris motion, impact records,
 cut energy, pending work, touchdown and peak load. The 60 Hz replays also
 restore a private playback copy immediately before each change and advance
-it across the boundary. All 80 runs and 84 restores matched for model 199.
+it across the boundary. All 80 runs and 84 restores matched for model 201.
 
 [Contact groups](contacts.txt) start with the index of the first accepted
 pair. Equal accepted times share one record. The two groups cover the slow and fast hits.
