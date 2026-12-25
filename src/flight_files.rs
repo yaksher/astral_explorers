@@ -1,4 +1,4 @@
-//! The simulation writer owns the launch history. The UI owns the view
+//! The simulation writer owns the current state. The UI owns the view
 //! and file requests. A load constructs a complete, parked replacement
 //! off the render thread before handing it back at a frame boundary.
 use super::{Mission, Session, Worker, Writer, save};
@@ -21,13 +21,13 @@ pub(super) type Files = crate::checkpoint_jobs::Files<Change>;
 pub(super) type Reply = SyncSender<io::Result<Arc<Session>>>;
 
 pub(super) enum Change {
-    Saved(u64, Arc<Session>),
+    Saved(u64),
     Replace(u64, Box<Mission>),
 }
 
 pub(super) fn snapshot(session: &Session, reply: Reply) {
     let result = if session.run().suspended {
-        session.checkpoint().map(Arc::new).map_err(io::Error::other)
+        Ok(Arc::new(session.checkpoint()))
     } else {
         Err(io::Error::other("save requested before flight suspension"))
     };
@@ -49,8 +49,7 @@ impl Mission {
             let saved = receive
                 .recv()
                 .map_err(|_| io::Error::other("flight retired"))??;
-            let generation = save::publish(dir, &saved, &display)?;
-            Ok(Change::Saved(generation, saved))
+            save::publish(dir, &saved, &display).map(Change::Saved)
         });
     }
 
@@ -59,16 +58,8 @@ impl Mission {
         if realtime {
             m.worker = Some(Worker::<Session>::try_start(&m.run, (*saved).clone())?);
         }
-        if saved.recording().is_ok_and(|t| {
-            !matches!(
-                t.start(),
-                super::Start::Rendezvous(..) | super::Start::Splash
-            )
-        }) {
-            m.origin = Some(saved.clone());
-            m.resumed = true;
-        }
-        m.cached = Some(saved);
+        m.resumed = saved.practice_craft().is_none();
+        m.origin = Some(saved);
         m.menu = true;
         m.view = display.view;
         m.camera = display.camera;
@@ -83,10 +74,9 @@ impl Mission {
         if !self.menu || self.tools.open || self.files.notice.busy() {
             return;
         }
-        let cached = self.cached.clone();
-        self.files.start(Notice::Loading, move |dir, progress| {
-            let (n, saved, view) = save::load(dir, cached, |i, count| progress.update(i, count))?;
-            if !progress.update(1, 1) {
+        self.files.start(Notice::Loading, move |dir, request| {
+            let (n, saved, view) = save::load(dir)?;
+            if !request.active() {
                 return Err(io::ErrorKind::Interrupted.into());
             }
             let next = Self::restored(saved, view, true)?;
@@ -99,8 +89,7 @@ impl Mission {
             return;
         };
         match result {
-            Ok(Change::Saved(generation, saved)) => {
-                self.cached = Some(saved);
+            Ok(Change::Saved(generation)) => {
                 self.files.notice = Notice::Saved(generation);
             }
             Ok(Change::Replace(generation, mut next)) => {

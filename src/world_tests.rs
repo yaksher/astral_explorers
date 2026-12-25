@@ -307,9 +307,9 @@ fn t10_center_routes_stay_online_across_vab_pad_and_tracking() {
 }
 
 #[test]
-fn t09_world_cache_preserves_continuation_and_recovers_the_selected_generation() {
+fn t09_world_slots_are_standalone_snapshots_and_recover_a_torn_generation() {
     use astral_explorers::{craft::Craft, flight::Vec3, terrain::Terrain};
-    let dir = std::env::temp_dir().join(format!("astral-world-cache-{}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!("astral-world-snapshot-{}", std::process::id()));
     fs::create_dir(&dir).unwrap();
     let mut live = Session::new(Craft::default(), Start::Pad).unwrap();
     live.command(Command::Stage);
@@ -329,13 +329,26 @@ fn t09_world_cache_preserves_continuation_and_recovers_the_selected_generation()
     })
     .unwrap();
     assert!(!live.run().sim.debris().is_empty());
+    let initial = live.snapshot().unwrap();
+    // A long edit history that leaves state unchanged cannot grow the save.
+    for _ in 0..1024 {
+        live.edit(Edit::Name("Surveyor".into())).unwrap();
+        live.edit(Edit::Name("Scout".into())).unwrap();
+    }
+    assert_eq!(live.recording(), Err(recording::Error::Unrecorded));
+    assert!(live.snapshot().unwrap() == initial);
     publish(&dir, Some(Arc::new(live.clone()))).unwrap();
-    let hit = || {
-        restore(&dir, |_, _| panic!("unexpected replay"))
-            .unwrap()
-            .unwrap()
-    };
-    let mut restored = Arc::unwrap_or_clone(hit());
+    assert!(!dir.join("1.kmc").exists());
+    CheckpointStore::open_existing(&dir)
+        .unwrap()
+        .restore(LIMIT, |bytes| {
+            assert_eq!(&bytes[..4], b"KMW\x02");
+            assert!(bytes[4..] == initial);
+            Ok(())
+        })
+        .unwrap();
+    let mut restored = Arc::unwrap_or_clone(restore(&dir).unwrap().unwrap());
+    assert_eq!(restored.recording(), Err(recording::Error::Unrecorded));
     assert_eq!(restored.vessels()[0].name, "Scout");
     let f = &restored.run().sim;
     assert_eq!(f.terrain().revision(), 1);
@@ -347,33 +360,36 @@ fn t09_world_cache_preserves_continuation_and_recovers_the_selected_generation()
         }
         s.command(Command::Suspend(true));
     }
-    // Compare the independent KFS boundary witness and the appended tape.
-    let witness = |s: &Session| super::super::save::encode(s, &[]).unwrap();
-    assert_eq!(witness(&live), witness(&restored));
-
-    let previous = hit();
-    publish(&dir, Some(Arc::new(live.clone()))).unwrap();
-    fs::write(dir.join("0.kmc"), b"torn").unwrap();
-    let mut replayed = false;
-    let recovered = restore(&dir, |_, _| {
-        replayed = true;
-        true
-    })
-    .unwrap()
-    .unwrap();
-    assert!(replayed);
-    assert_eq!(witness(&recovered), witness(&live));
-    assert_eq!(witness(&hit()), witness(&live));
-    // A valid cache for a torn save must not resurrect it.
+    let next = live.snapshot().unwrap();
+    assert!(next != initial);
+    assert!(restored.snapshot().unwrap() == next);
+    publish(&dir, Some(Arc::new(restored))).unwrap();
+    assert!(!dir.join("0.kmc").exists());
+    assert!(restore(&dir).unwrap().unwrap().snapshot().unwrap() == next);
     fs::write(dir.join("0.kms"), b"torn").unwrap();
-    assert_eq!(witness(&hit()), witness(&previous));
+    assert!(restore(&dir).unwrap().unwrap().snapshot().unwrap() == initial);
     publish(&dir, None).unwrap();
-    assert!(
-        restore(&dir, |_, _| panic!("reset replayed"))
-            .unwrap()
-            .is_none()
-    );
+    assert!(restore(&dir).unwrap().is_none());
     fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn world_rejects_other_versions_and_practice_snapshots() {
+    use astral_explorers::craft::Craft;
+    for bytes in [b"KMW\x01", b"KMW\x03"] {
+        assert_eq!(
+            decode(bytes).err().unwrap().kind(),
+            io::ErrorKind::InvalidData
+        );
+    }
+    let mut practice = Session::new(Craft::default(), Start::Splash).unwrap();
+    practice.command(Command::Suspend(true));
+    let mut bytes = MAGIC.to_vec();
+    bytes.extend(practice.snapshot().unwrap());
+    assert_eq!(
+        decode(&bytes).err().unwrap().kind(),
+        io::ErrorKind::InvalidData
+    );
 }
 
 #[test]
@@ -408,19 +424,13 @@ fn profile_world_restore() {
         }
         dir
     };
-    let mut replayed = false;
     let start = Instant::now();
-    let first = restore(&dir, |_, _| {
-        replayed = true;
-        true
-    })
-    .unwrap()
-    .unwrap();
+    let first = restore(&dir).unwrap().unwrap();
     let elapsed = start.elapsed();
+    assert_eq!(first.recording(), Err(recording::Error::Unrecorded));
     let f = &first.run().sim;
     eprintln!(
-        "first={elapsed:?} replayed={replayed} ticks={} ships={} debris={} epoch={}",
-        first.recording().unwrap().ticks(),
+        "first={elapsed:?} ships={} debris={} epoch={}",
         f.ships().count(),
         f.debris().len(),
         f.time
@@ -428,21 +438,22 @@ fn profile_world_restore() {
     let mut times = [Duration::ZERO; 15];
     for t in &mut times {
         let start = Instant::now();
-        let next = restore(&dir, |_, _| panic!("unexpected replay"))
-            .unwrap()
-            .unwrap();
+        let next = restore(&dir).unwrap().unwrap();
         *t = start.elapsed();
-        assert_eq!(first.recording(), next.recording());
+        assert_eq!(next.recording(), Err(recording::Error::Unrecorded));
         assert_eq!(first.vessels().len(), next.vessels().len());
         assert_eq!(f.sample(), next.run().sim.sample());
         assert_eq!(f.debris().len(), next.run().sim.debris().len());
     }
-    eprintln!("cached={times:?}");
+    eprintln!("restores={times:?}");
     times.sort_unstable();
     eprintln!("median={:?}", times[times.len() / 2]);
     if copy.is_none() {
         assert_eq!(first.vessels().len(), 3000);
-        assert!(!replayed);
+        eprintln!(
+            "bytes per slot={}",
+            fs::metadata(dir.join("0.kms")).unwrap().len()
+        );
         fs::remove_dir_all(dir).unwrap();
     }
 }

@@ -134,37 +134,6 @@ impl CheckpointStore {
         })
     }
 
-    /// A cache can be discarded independently of its slot. It is never
-    /// consulted by latest() or included in a save's durability guarantee.
-    pub(crate) fn read_cache(&self, generation: u64, limit: usize) -> Option<Vec<u8>> {
-        let file = File::open(self.slot(generation).with_extension("kmc")).ok()?;
-        let len = usize::try_from(file.metadata().ok()?.len()).ok()?;
-        if len > limit {
-            return None;
-        }
-        let mut bytes = Vec::with_capacity(len);
-        file.take(len as u64).read_to_end(&mut bytes).ok()?;
-        Some(bytes)
-    }
-
-    pub(crate) fn write_cache(&self, generation: u64, bytes: &[u8]) -> io::Result<()> {
-        let temp = self.dir.join("pending.kmc");
-        self.stage(&temp, bytes)?;
-        fs::rename(temp, self.slot(generation).with_extension("kmc"))
-    }
-
-    // Only the lock holder may stage a write. Never follow a stale
-    // temporary path left by an interrupted publication.
-    fn stage(&self, temp: &Path, bytes: &[u8]) -> io::Result<File> {
-        match fs::remove_file(temp) {
-            Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
-            _ => {}
-        }
-        let mut file = File::create_new(temp)?;
-        file.write_all(bytes)?;
-        Ok(file)
-    }
-
     // A short write or bad checksum can fall back. Propagate I/O errors
     // so a temporarily unreadable slot can never become the write target.
     fn latest(&self, limit: usize) -> io::Result<Option<(u64, Vec<u8>)>> {
@@ -250,8 +219,17 @@ impl CheckpointStore {
         bytes.extend_from_slice(payload);
         bytes.extend_from_slice(&checksum(&bytes).to_le_bytes());
 
+        // Only the lock holder may stage a write. Never follow a stale
+        // temporary path left by an interrupted publication.
         let temp = self.dir.join("pending.kms");
-        self.stage(&temp, &bytes)?.sync_all()?;
+        match fs::remove_file(&temp) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+            _ => {}
+        }
+        let mut file = File::create_new(&temp)?;
+        file.write_all(&bytes)?;
+        file.sync_all()?;
+        drop(file);
         let mut readback = Vec::new();
         File::open(&temp)?
             .take(bytes.len() as u64 + 1)

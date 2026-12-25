@@ -59,6 +59,8 @@ Click a building or its label. Select **VAB** (**V**) to edit a rocket, **Plane 
 
 **Esc → Return to Space Center** saves the solo world, including other craft, released stages, terrain changes and elapsed time. The next launch joins that world. The whole fleet advances while you fly or run the tracking station clock. Time stops at the center and in the VAB. The game loads your last saved world on startup. Return to the center before quitting to keep the current flight. Board any astronaut and let an impact finish before returning. Rendezvous, sea drop and the rover track are separate practice runs.
 
+The solo world and manual flight saves each store a [snapshot of the fleet](benchmarks/mission/FLIGHT.md). Loading resumes at the saved instant without replaying physics. Normal solo play keeps no command history. This build uses new save directories for World v2 and Flight v16. Earlier worlds and flights stay in their old directories and won’t load in this build.
+
 - **Revert to Launch** retries from this launch. On a resumed or loaded flight, **Revert to Start** returns to the point where you took control or loaded the save.
 - **Revert to VAB** discards the current flight's changes, including any new launch. The previous world and your design stay available.
 - **Reset World**, beside **Save Flight** and **Load Flight**, asks for confirmation before clearing the solo world. Saved designs and the manual flight save survive a reset. Loading a manual save replaces the whole fleet when you next return to the center.
@@ -504,7 +506,7 @@ Read `target/headless/manifest.txt` for the source revision, toolchain, input ch
 
 The [restart check](benchmarks/restart/README.md) also runs under `make headless`. It tests incompatible units and a worker capacity failure, then compares a fresh process with 20 uninterrupted steps of a rigid scene. See `target/headless/restart.txt` for the saved epoch, impact cursor and recovery time.
 
-The [mission replay](benchmarks/mission/README.md) checks a guided landing, formation flight, two impacts and an avoidance burn. Run `cargo run --frozen --release --no-default-features --example mission_replay -- target/mission` to record and replay all five cases across four display schedules and one to eight workers. Add `--cpu` on macOS, Linux or Windows to write per-tick elapsed and thread CPU times.
+The [mission replay](benchmarks/mission/README.md) checks a guided landing, formation flight, two impacts and an avoidance burn. Run `cargo run --frozen --release --no-default-features --example mission_replay -- target/mission` to record and replay all five cases across four display schedules and one to eight workers. Add `--cpu` on macOS, Linux or Windows to write per-tick elapsed and thread CPU times. To record a [KMR command stream](benchmarks/mission/FORMAT.md) for a test or debugging session, start with `Session::recorded`. Ordinary flights use `Session::new`.
 
 ## Edit Metal shaders during play
 

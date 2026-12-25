@@ -84,24 +84,27 @@ impl Session {
         &self.vessels
     }
 
-    /// Offscreen sessions can run a manually prepared scenario without
-    /// a tape. Keep its roster, but never persist an unrecorded state.
+    /// Keep the roster and retry design when forking a prepared state.
     pub fn preview(&self, run: Run) -> Self {
         Self {
+            run,
+            warp_budget: WarpBudget::default(),
+            log: Err(Error::Unrecorded),
             vessels: self.vessels.clone(),
-            ..Self::unrecorded(run)
+            practice_craft: self.practice_craft.clone(),
         }
     }
 
     pub fn edit(&mut self, edit: Edit) -> std::result::Result<(), &'static str> {
-        let mut edge = Vec::new();
-        edit.encode(&mut edge).map_err(|_| "Invalid fleet change")?;
+        edit.validate().map_err(|_| "Invalid fleet change")?;
         if matches!(self.log, Err(Error::Unrecorded)) {
             return edit.apply(&mut self.run, &mut self.vessels);
         }
         let Ok(log) = &mut self.log else {
             return Err("Flight recording unavailable");
         };
+        let mut edge = Vec::new();
+        edit.encode(&mut edge).map_err(|_| "Invalid fleet change")?;
         if log.edges.len() + 4 + edge.len() > MAX_EDGES {
             return Err("World recording is full");
         }
@@ -121,6 +124,18 @@ pub(super) fn name(s: &str) -> Result<()> {
 }
 
 impl Edit {
+    fn validate(&self) -> Result<()> {
+        match self {
+            Self::Launch {
+                orbit: Some(_),
+                boarding: true,
+                ..
+            } => Err(Error::Design),
+            Self::Name(s) | Self::Launch { name: s, .. } | Self::Runway { name: s, .. } => name(s),
+            _ => Ok(()),
+        }
+    }
+
     fn encode(&self, out: &mut Vec<u8>) -> Result<()> {
         let index = |out: &mut Vec<u8>, tag: u8, i: usize| -> Result<()> {
             out.push(tag);
@@ -129,7 +144,6 @@ impl Edit {
         };
         match self {
             Self::Name(s) => {
-                name(s)?;
                 out.push(FIRST_EDIT);
                 bytes(out, s.as_bytes());
             }
@@ -141,9 +155,8 @@ impl Edit {
                     Self::Runway { .. } => (254, false),
                     _ => unreachable!(),
                 };
-                name(s)?;
                 let design = craft.encode();
-                if design.len() > MAX_DESIGN || site != u8::MAX && boarding {
+                if design.len() > MAX_DESIGN {
                     return Err(Error::Design);
                 }
                 out.push(28);
@@ -312,7 +325,7 @@ mod tests {
 
     #[test]
     fn wreck_can_be_deleted_but_not_piloted() {
-        let mut s = Session::new(Craft::default(), Start::Orbit(Body::Vale)).unwrap();
+        let mut s = Session::recorded(Craft::default(), Start::Orbit(Body::Vale)).unwrap();
         s.command(Command::Suspend(true));
         launch(&mut s, "Replacement", None);
         s.run.sim.ship_mut(1).unwrap().status = Status::Crashed;
@@ -348,7 +361,7 @@ mod tests {
     #[test]
     fn survey_runway_start_and_fleet_edit_replay_a_rotating_rolling_aircraft() {
         let craft = Craft::decode(include_str!("../../examples/survey-plane.craft")).unwrap();
-        let mut s = Session::new(craft.clone(), Start::Runway).unwrap();
+        let mut s = Session::recorded(craft.clone(), Start::Runway).unwrap();
         let sim = &s.run.sim;
         assert_eq!(sim.throttle, 0.);
         assert!(sim.direction().dot(crate::flight::Vec3::X) > 0.999);
@@ -371,7 +384,7 @@ mod tests {
         assert_eq!(sim.propellants(2).unwrap()[1], 0.);
         assert_eq!(sim.propellants(3).unwrap()[1], 0.);
         reload(&s);
-        let mut world = Session::new(Craft::default(), Start::Pad).unwrap();
+        let mut world = Session::recorded(Craft::default(), Start::Pad).unwrap();
         world.command(Command::Suspend(true));
         let launch = || Edit::Runway {
             name: "Survey Plane".into(),
@@ -384,7 +397,7 @@ mod tests {
 
     #[test]
     fn t09_world_replays_launch_focus_removal_and_a_new_ship_after_emptying() {
-        let mut s = Session::new(Craft::default(), Start::Pad).unwrap();
+        let mut s = Session::recorded(Craft::default(), Start::Pad).unwrap();
         s.edit(Edit::Name("Original".into())).unwrap();
         assert!(s.edit(Edit::Delete(0)).is_err());
         s.command(Command::Stage);

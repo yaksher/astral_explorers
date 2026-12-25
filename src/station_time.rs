@@ -110,10 +110,6 @@ impl World {
             let stop = s.tick();
             s.account_step(tick.elapsed());
             clock.pending_ticks = (clock.pending_ticks - 1.).max(0.);
-            if self.persistent && matches!(s.recording(), Err(recording::Error::Limit)) {
-                self.parked = Some(self.tracking_clock.take().unwrap().original);
-                return Err("Recording full. Restored the last saved world.");
-            }
             if stop {
                 clock.pending_ticks = 0.;
                 break;

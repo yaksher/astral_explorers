@@ -1,7 +1,7 @@
 //! The root owns a flat fleet, a possible supported suit and one terrain
 //! journal. Keeping them outside the per-ship record prevents recursive
 //! decoding and preserves shared terrain without disturbing sleeping hulls.
-use super::{Flight, Terrain};
+use super::{Flight, Terrain, astronaut::Motion};
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de, ser};
 
 pub(crate) fn serialize<S: Serializer>(f: &Flight, out: S) -> Result<S::Ok, S::Error> {
@@ -52,8 +52,27 @@ pub(crate) fn deserialize<'de, D: Deserializer<'de>>(input: D) -> Result<Flight,
     }
     f.companions = companions;
     f.crew.supported = supported;
-    if f.eva().is_some() && f.suit().is_none() {
-        return Err(de::Error::custom("missing suit"));
+    match f.eva().map(|e| e.motion) {
+        None if f.crew.supported.is_none() => {}
+        Some(Motion::Jetpack) if f.crew.supported.is_none() && f.companions.len() == 1 => {}
+        Some(motion) if motion != Motion::Jetpack && f.crew.supported.is_some() => {}
+        _ => return Err(de::Error::custom("invalid suit slot")),
     }
     Ok(f)
+}
+
+impl Flight {
+    /// Include spent groups still present in the baked layout. They too
+    /// reference catalogue entries when the snapshot is read.
+    pub(crate) fn uses_imported_parts(&self) -> bool {
+        self.ships().any(|ship| {
+            ship.layout
+                .pad
+                .iter()
+                .chain(ship.layout.groups.iter())
+                .flat_map(|group| &group.instances)
+                .chain(ship.debris.iter().flat_map(|d| d.instances()))
+                .any(|p| p.part.spec().imported)
+        })
+    }
 }

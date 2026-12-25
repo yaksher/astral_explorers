@@ -839,7 +839,11 @@ impl Mission {
             ) {
                 return Action::Revert;
             }
-            if self.origin.is_none() {
+            if self
+                .origin
+                .as_ref()
+                .is_none_or(|s| s.practice_craft().is_some())
+            {
                 g.center(
                     r.cx(),
                     r.y + 553.,
@@ -872,7 +876,6 @@ impl Mission {
             if self.files.notice == Notice::Saving {
                 g.center(slot.cx(), slot.y + 14., 14., AMBER, BOLD, "SAVING FLIGHT");
             } else {
-                let percent = self.files.percent();
                 let cancel = rect(slot.right() - w, slot.y, w, slot.h);
                 g.center(
                     (slot.x + cancel.x) * 0.5,
@@ -880,7 +883,7 @@ impl Mission {
                     14.,
                     AMBER,
                     BOLD,
-                    format_args!("LOADING FLIGHT   {percent}%"),
+                    "LOADING FLIGHT",
                 );
                 if key(g, cancel, "CANCEL LOAD", false) {
                     self.files.cancel_load();

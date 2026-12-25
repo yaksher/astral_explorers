@@ -1,5 +1,11 @@
 # KMR v6 flight recordings
 
+Use `Session::recorded(craft, start)` to capture a flight from launch for
+debugging or testing. `Session::new` and `Session::from_snapshot` leave
+recording off. [World and flight saves](FLIGHT.md) store the suspended
+simulation directly, even when created during a recording. The limits
+below apply only to KMR files.
+
 A recording holds the initial designs and the command stream consumed
 by one 60 Hz [pilot](../../src/pilot.rs). It contains no camera, display
 cadence, worker timing, file paths or regenerated events. Use it with
@@ -71,7 +77,7 @@ With every ship clamped, an explicit time selection (tag 6) advances the
 world at the selected rate, including 1×. Cancel warp (tag 1) restores
 the idle pad clock. The tracking station uses these existing commands.
 
-The live writer records tag 33 at the completed tick. It can only lower a
+When recording, the writer emits tag 33 at the completed tick. It can only lower a
 manual physics selection. During playback the same edge sets the rate
 and shows the reason without measuring the replay machine's performance.
 
@@ -106,8 +112,8 @@ the final tick. A requested step while parked is an error. Read
 `Flight::collision_starts()` on the writer before advancing again.
 
 Clone a playback to restore a checkpoint in memory. Branching takes
-control with only the consumed prefix. A complete resume replays the
-file from launch and can be cancelled every 64 ticks. Reconstruction
+control with only the consumed prefix. Resuming a KMR recording replays
+the file from launch and can be cancelled every 64 ticks. Reconstruction
 time therefore depends on the recorded flight. The tests cover all tags,
 short and malformed inputs, a control program, fractional warp, terrain,
 cuts, rendezvous, boarding, EVA, cancellation and branching.

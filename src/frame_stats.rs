@@ -235,15 +235,7 @@ mod tests {
         stats.record_published(&run.run().timing, 100);
         stats.sample(start + Duration::from_millis(270));
         assert_eq!(stats.physics.readout, Some([0.125; 4]));
-        assert_eq!(
-            run.checkpoint()
-                .unwrap()
-                .run()
-                .timing
-                .steps_since(0)
-                .count(),
-            0
-        );
+        assert_eq!(run.checkpoint().run().timing.steps_since(0).count(), 0);
     }
 
     #[test]

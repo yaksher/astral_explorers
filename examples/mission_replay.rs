@@ -141,7 +141,7 @@ fn record(name: &str, start: Start, dir: &Path, cpu: bool) -> Case {
     } else {
         Craft::decode(VERNIER).unwrap()
     };
-    let mut live = Session::new(craft, start).unwrap();
+    let mut live = Session::recorded(craft, start).unwrap();
     if guided {
         live.command(Command::Stage);
     } else {

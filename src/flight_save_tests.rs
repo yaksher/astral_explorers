@@ -25,24 +25,24 @@ fn t09_moon_orbit_and_planet_focus_round_trip_independently() {
     flight.chart.focus_body(Body::Viridian);
     let display = Display::capture(&flight);
     let bytes = encode(&s, &display).unwrap();
-    let saved = decode(&bytes).unwrap();
-    let resumed = saved.tape.resume_while(|_| true).unwrap();
+    let (resumed, restored) = decode(&bytes).unwrap();
     assert_eq!(resumed.run().sim.body, Body::Azure);
-    assert_eq!(state::observed(resumed.run()), saved.expected);
-    flight.chart = saved.display.chart;
+    assert_eq!(resumed.run().sim.sample(), s.run().sim.sample());
+    flight.chart = restored.chart;
     assert_eq!(Display::capture(&flight), display);
 }
 
 #[test]
-fn t09_flight_record_bounds_and_view_reject_invalid_fields_before_replay() {
+fn t09_flight_record_bounds_and_view_reject_invalid_fields() {
     let (mut saved, mut m) = pad();
     let plain = Display::capture(&m);
     let original = encode(&saved, &plain).unwrap();
-    assert_eq!(&original[..4], b"KFS\x0f");
-    assert_eq!(&original[8..12], b"KMR\x06");
-    let decoded = decode(&original).unwrap();
-    assert_eq!(decoded.expected, state::observed(saved.run()));
-    assert_eq!(&decoded.tape, saved.recording().unwrap());
+    assert_eq!(&original[..4], b"KFS\x10");
+    let snapshot = saved.snapshot().unwrap();
+    let mut payload = &original[4..];
+    assert_eq!(blob(&mut payload, MAX_SNAPSHOT_BYTES).unwrap(), snapshot);
+    assert_eq!(blob(&mut payload, VIEW_LIMIT).unwrap(), plain);
+    assert!(payload.is_empty());
     for n in 0..original.len() {
         assert!(decode(&original[..n]).is_err(), "cut at {n}");
     }
@@ -54,9 +54,8 @@ fn t09_flight_record_bounds_and_view_reject_invalid_fields_before_replay() {
         bad[3] = version;
         assert!(decode(&bad).is_err());
     }
-    let at_state = 8 + decoded.tape.encode().unwrap().len();
-    let at_view = at_state + 4 + decoded.expected.len();
-    for offset in [4, at_state, at_view] {
+    let at_view = 8 + snapshot.len();
+    for offset in [4, at_view] {
         let mut bad = original.clone();
         bad[offset..offset + 4].copy_from_slice(&u32::MAX.to_le_bytes());
         assert!(decode(&bad).is_err());
@@ -80,46 +79,40 @@ fn t09_flight_record_bounds_and_view_reject_invalid_fields_before_replay() {
         radial: f64::INFINITY,
     });
     assert!(Display::read(&Display::capture(&m), 0.).is_none());
+    assert!(encode(&saved, &vec![0; VIEW_LIMIT + 1]).is_err());
     saved.command(Command::Suspend(false));
     assert!(encode(&saved, &plain).is_err());
-    assert!(
-        Session::unrecorded(saved.run().clone())
-            .checkpoint()
-            .is_err()
-    );
 }
 
 #[test]
-fn t09_warm_and_cold_flight_loads_reject_a_different_boundary_with_valid_outer_checksum() {
+fn t09_invalid_snapshot_with_valid_outer_checksum_cannot_replace_a_flight() {
     let dir = std::env::temp_dir().join(format!(
-        "astral-explorers-replay-check-{}",
+        "astral-explorers-invalid-flight-{}",
         std::process::id()
     ));
     fs::create_dir(&dir).unwrap();
     let (s, m) = pad();
-    let mut bytes = encode(&s, &Display::capture(&m)).unwrap();
-    let at = 8 + s.recording().unwrap().encode().unwrap().len() + 4;
-    bytes[at + 8] = 1; // witness now says Lune
-    assert_eq!(s.run().sim.body, Body::Vale);
+    let display = Display::capture(&m);
+    publish(&dir, &s, &display).unwrap();
+    let mut bytes = encode(&s, &display).unwrap();
+    bytes[8] ^= 0xff; // Damage the snapshot header and leave the display intact.
     CheckpointStore::open(&dir)
         .unwrap()
-        .publish(LIMIT, &bytes, |b| decode(b).map(drop))
+        .publish(LIMIT, &bytes, |_| Ok(()))
         .unwrap();
-    for cached in [None, Some(Arc::new(s))] {
-        let failure = load(&dir, cached, |_, _| true).err().unwrap();
-        assert_eq!(failure.kind(), io::ErrorKind::InvalidData);
-    }
+    assert_eq!(load(&dir).err().unwrap().kind(), io::ErrorKind::InvalidData);
+    assert!(publish(&dir, &s, &display).is_err());
     fs::remove_dir_all(dir).unwrap();
 }
 
 #[test]
-fn t09_cold_replay_can_stop_midway_and_warm_replay_requires_the_same_tape() {
+fn t09_manual_save_is_self_contained_even_from_a_debug_recording() {
     let dir = std::env::temp_dir().join(format!(
-        "astral-explorers-replay-progress-{}",
+        "astral-explorers-flight-snapshot-{}",
         std::process::id()
     ));
     fs::create_dir(&dir).unwrap();
-    let mut s = Session::new(Craft::default(), Start::Pad).unwrap();
+    let mut s = Session::recorded(Craft::default(), Start::Pad).unwrap();
     s.command(Command::Stage);
     for _ in 0..130 {
         s.tick();
@@ -127,32 +120,27 @@ fn t09_cold_replay_can_stop_midway_and_warm_replay_requires_the_same_tape() {
     s.command(Command::Suspend(true));
     s.account_step(Duration::from_millis(50));
     let m = Mission::from_run(s.run().clone());
-    publish(&dir, &s, &Display::capture(&m)).unwrap();
-    let (_, from_disk, _) = load(&dir, None, |_, _| panic!("unexpected replay")).unwrap();
-    assert_eq!(from_disk.run().timing.steps, 0);
-    assert_eq!(from_disk.recording(), s.recording());
-    assert_eq!(state::observed(from_disk.run()), state::observed(s.run()));
-    // Damage only the optional cache to exercise cancellation during recovery.
-    fs::write(dir.join("1.kmc"), b"short").unwrap();
-    let mut ticks = Vec::new();
-    let result = load(&dir, None, |i, n| {
-        ticks.push((i, n));
-        i < 64
-    });
-    assert_eq!(result.err().unwrap().kind(), io::ErrorKind::Interrupted);
-    assert_eq!(ticks, [(0, 130), (64, 130)]);
-    let mut steps = 0;
-    let (_, cold, _) = load(&dir, Some(Arc::new(pad().0)), |_, _| {
-        steps += 1;
-        true
-    })
-    .unwrap();
-    assert_eq!(steps, 4);
-    assert_eq!(cold.run().timing.steps, 0);
-    assert_eq!(cold.run().sim.sample(), s.run().sim.sample());
-    load(&dir, None, |_, _| panic!("recovery did not repair cache")).unwrap();
-    let (_, warm, _) = load(&dir, Some(cold.clone()), |_, _| panic!("unexpected replay")).unwrap();
-    assert!(Arc::ptr_eq(&warm, &cold));
+    let display = Display::capture(&m);
+    let bytes = encode(&s, &display).unwrap();
+    // Repeated suspension grows the debug log without changing the state.
+    let before = s.recording().unwrap().encode().unwrap().len();
+    for _ in 0..4096 {
+        s.command(Command::Suspend(true));
+    }
+    assert!(s.recording().unwrap().encode().unwrap().len() > before);
+    assert_eq!(encode(&s, &display).unwrap(), bytes);
+    publish(&dir, &s, &display).unwrap();
+    assert!(!dir.join("1.kmc").exists());
+    let copy = dir.join("copy");
+    fs::create_dir(&copy).unwrap();
+    fs::copy(dir.join("1.kms"), copy.join("1.kms")).unwrap();
+    let (generation, restored, _) = load(&copy).unwrap();
+    assert_eq!(generation, 1);
+    assert!(restored.recording().is_err());
+    assert_eq!(restored.run().timing.steps, 0);
+    assert_eq!(restored.run().sim.sample(), s.run().sim.sample());
+    assert_eq!(encode(&restored, &display).unwrap(), bytes);
+    assert!(!copy.join("1.kmc").exists());
     fs::remove_dir_all(dir).unwrap();
 }
 
@@ -178,19 +166,21 @@ fn astronaut_save_restores_both_flights_and_the_braking_controller() {
     s.command(Command::Suspend(true));
     let m = Mission::from_run(s.run().clone());
     let bytes = encode(&s, &Display::capture(&m)).unwrap();
-    let saved = decode(&bytes).unwrap();
-    let mut replay = saved.tape.resume().unwrap();
-    assert_eq!(replay.run().sim.body, Body::Niveus);
-    assert_eq!(replay.run().sim.suit().unwrap().body, Body::Niveus);
-    assert_eq!(saved.expected, state::observed(replay.run()));
-    for session in [&mut s, &mut replay] {
+    let (mut restored, _) = decode(&bytes).unwrap();
+    assert_eq!(restored.run().sim.body, Body::Niveus);
+    assert_eq!(restored.run().sim.suit().unwrap().body, Body::Niveus);
+    for session in [&mut s, &mut restored] {
         session.command(Command::Suspend(false));
         for _ in 0..70 {
             session.tick();
         }
     }
-    assert_eq!(state::observed(s.run()), state::observed(replay.run()));
-    assert_eq!(s.run().sim.eva(), replay.run().sim.eva());
+    assert_eq!(s.run().sim.sample(), restored.run().sim.sample());
+    assert_eq!(
+        s.run().sim.suit().unwrap().sample(),
+        restored.run().sim.suit().unwrap().sample()
+    );
+    assert_eq!(s.run().sim.eva(), restored.run().sim.eva());
     let f = &s.run().sim;
     assert!((f.eva().unwrap().velocity - f.hatch().unwrap().velocity).len() < 0.01);
 }

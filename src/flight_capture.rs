@@ -6,15 +6,7 @@ use std::{fs::File, io::Read, path::Path};
 
 impl Mission {
     pub(crate) fn protect_slots(dir: &Path, png: &str) -> Result<(), &'static str> {
-        for name in [
-            "0.kms",
-            "1.kms",
-            "pending.kms",
-            "0.kmc",
-            "1.kmc",
-            "pending.kmc",
-            "writer.lock",
-        ] {
+        for name in ["0.kms", "1.kms", "pending.kms", "writer.lock"] {
             crate::platform::protect_capture_input(&dir.join(name), png)?;
         }
         Ok(())
@@ -58,26 +50,26 @@ impl Mission {
         let mut session = player.branch();
         session.command(super::super::Command::Suspend(true));
         m.run.clone_from(session.run());
-        m.cached = Some(Arc::new(session));
+        m.resumed = session.practice_craft().is_none();
+        m.origin = Some(Arc::new(session.checkpoint()));
         m.menu = true;
         Ok(m)
     }
 
     pub(crate) fn capture_saved(dir: &Path) -> Result<Self, &'static str> {
-        let (generation, saved, view) =
-            save::load(dir, None, |_, _| true).map_err(|e| match e.kind() {
-                io::ErrorKind::NotFound => "No saved flight found",
-                io::ErrorKind::WouldBlock => "Save in use by another session",
-                io::ErrorKind::InvalidData => "Damaged or incompatible flight save",
-                _ => "Cannot restore flight",
-            })?;
+        let (generation, saved, view) = save::load(dir).map_err(|e| match e.kind() {
+            io::ErrorKind::NotFound => "No saved flight found",
+            io::ErrorKind::WouldBlock => "Save in use by another session",
+            io::ErrorKind::InvalidData => "Damaged or incompatible flight save",
+            _ => "Cannot restore flight",
+        })?;
         let mut m = Self::restored(saved, view, false).map_err(|_| "Cannot display flight")?;
         m.files.notice = Notice::Loaded(generation);
         Ok(m)
     }
 
     pub(crate) fn publish_capture(&self, dir: &Path) -> Result<(), &'static str> {
-        let saved = self.cached.as_ref().ok_or("Expected replayed flight")?;
+        let saved = self.origin.as_ref().ok_or("Expected replayed flight")?;
         save::publish(dir, saved, &save::Display::capture(self))
             .map_err(|_| "Cannot store flight")?;
         Ok(())

@@ -12,7 +12,7 @@ use astral_explorers::{
     flight::{Status, Vec3},
     recording::{Session, Start},
 };
-use std::time::Instant;
+use std::{sync::Arc, time::Instant};
 #[path = "ground_tools.rs"]
 mod ground_tools;
 #[path = "instruments.rs"]
@@ -97,8 +97,7 @@ pub struct Mission {
     worker: Option<Worker<Session>>,
     network: Option<Box<network_flight::Network>>,
     files: files::Files,
-    cached: Option<std::sync::Arc<Session>>,
-    origin: Option<std::sync::Arc<Session>>,
+    origin: Option<Arc<Session>>,
     resumed: bool,
     pub(crate) return_to_hangar: bool,
     confirm_reset: bool,
@@ -149,40 +148,34 @@ impl Mission {
                 Start::Rendezvous(other, approach)
             }
         };
-        Self::from_design(&editor.craft, start, realtime)
+        let session = Session::new(editor.craft.clone(), start)?;
+        if session.practice_craft().is_some() {
+            return Self::from_origin(Arc::new(session), realtime, false);
+        }
+        let mut mission = Self::from_run(session.run().clone());
+        if realtime {
+            mission.worker = Some(Worker::<Session>::start(&mission.run, session));
+        }
+        Ok(mission)
     }
 
     pub fn retry(&self, editor: &Editor) -> Result<Self, &'static str> {
-        if let Some(origin) = &self.origin {
-            let mut retry = Self::from_world(origin.clone(), self.worker.is_some(), self.resumed)?;
-            retry.files.dir.clone_from(&self.files.dir);
-            return Ok(retry);
-        }
-        // A restored practice flight can have a different design from the bay.
-        let craft = self
-            .cached
-            .as_ref()
-            .and_then(|s| s.recording().ok())
-            .map_or(&editor.craft, |tape| tape.craft());
-        let mut retry = Self::from_design(craft, Self::pad_start(editor), self.worker.is_some())?;
-        retry.cached = self.cached.clone();
+        let realtime = self.worker.is_some();
+        let mut retry = if let Some(origin) = &self.origin {
+            // Retain the original practice design across repeated retries
+            // and saves, even when the bay holds a different craft.
+            let start = if let Some(craft) = origin.practice_craft() {
+                let pad = Self::pad_start(editor).run(craft)?;
+                Arc::new(origin.preview(pad))
+            } else {
+                origin.clone()
+            };
+            Self::from_origin(start, realtime, self.resumed)?
+        } else {
+            Self::depart(editor, Departure::Pad, realtime)?
+        };
         retry.files.dir.clone_from(&self.files.dir);
         Ok(retry)
-    }
-
-    fn from_design(
-        craft: &astral_explorers::craft::Craft,
-        start: Start,
-        realtime: bool,
-    ) -> Result<Self, &'static str> {
-        if realtime {
-            let session = Session::new(craft.clone(), start)?;
-            let mut mission = Self::from_run(session.run().clone());
-            mission.worker = Some(Worker::<Session>::start(&mission.run, session));
-            Ok(mission)
-        } else {
-            Ok(Self::from_run(start.run(craft)?))
-        }
     }
 
     fn from_run(run: Run) -> Self {
@@ -192,10 +185,9 @@ impl Mission {
             worker: None,
             network: None,
             files: files::Files::new(format!(
-                "Flight/v15/model{}",
+                "Flight/v16/model{}",
                 astral_explorers::recording::STOCK_MODEL
             )),
-            cached: None,
             origin: None,
             resumed: false,
             return_to_hangar: false,
@@ -697,7 +689,7 @@ impl Mission {
                 {
                     (g.mx, g.my) = (-1., -1.);
                 }
-                let session = self.origin.as_deref().or(self.cached.as_deref());
+                let session = self.origin.as_deref();
                 let roster = self
                     .network
                     .as_deref()
@@ -1109,12 +1101,9 @@ fn warp_keys_follow_atmosphere_and_option_with_distinct_ladders() {
     use astral_explorers::flight::{ATMOSPHERE, VALE_G, VALE_RADIUS, Vec3};
 
     // Start with one ship so detached stages cannot interrupt the warp.
-    let mut mission = Mission::from_design(
-        &astral_explorers::craft::Craft::decode("KSP7 0 AaBaDa").unwrap(),
-        Start::Orbit(astral_explorers::flight::Body::Vale),
-        false,
-    )
-    .unwrap();
+    let pod = astral_explorers::craft::Craft::decode("KSP7 0 AaBaDa").unwrap();
+    let start = Start::Orbit(astral_explorers::flight::Body::Vale);
+    let mut mission = Mission::from_run(start.run(&pod).unwrap());
     // Invalidate the parking coast before prescribing a new orbit.
     mission.run.sim.set_throttle(1.);
     mission.run.sim.step(1. / 60.);

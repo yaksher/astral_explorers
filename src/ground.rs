@@ -828,7 +828,11 @@ impl Flight {
         };
         let before = parked(self);
         let old = std::mem::replace(&mut self.terrain, terrain);
-        for ship in &mut self.companions {
+        for ship in self
+            .companions
+            .iter_mut()
+            .chain(self.crew.supported.as_deref_mut())
+        {
             ship.set_terrain(self.terrain.clone());
         }
         let changes = self.terrain.changes_since(&old);

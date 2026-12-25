@@ -90,10 +90,41 @@ fn timed_tick(session: &mut Session, millis: u64) {
 }
 
 #[test]
+fn gameplay_and_checkpoints_are_independent_of_the_debug_recording() {
+    let mut live = Session::new(vernier(), Start::Orbit(Body::Vale)).unwrap();
+    let mut debug = Session::recorded(vernier(), Start::Orbit(Body::Vale)).unwrap();
+    for s in [&mut live, &mut debug] {
+        s.command(Command::Throttle(0.3));
+        timed_tick(s, 1);
+        s.command(Command::Suspend(true));
+        s.edit(Edit::Name("Scout".into())).unwrap();
+        assert!(s.edit(Edit::Name(" ".into())).is_err());
+        assert!(
+            s.edit(Edit::Launch {
+                name: "Invalid".into(),
+                craft: Box::new(target()),
+                orbit: Some(Body::Vale),
+                boarding: true,
+            })
+            .is_err()
+        );
+        let checkpoint = s.checkpoint();
+        assert_eq!(checkpoint.recording(), Err(Error::Unrecorded));
+        assert_eq!(checkpoint.vessels()[0].name, "Scout");
+        assert_eq!(checkpoint.run().timing.steps, 0);
+        assert!(checkpoint.practice_craft().is_none());
+        same(s.run(), checkpoint.run());
+    }
+    assert_eq!(live.recording(), Err(Error::Unrecorded));
+    assert_eq!(debug.recording().unwrap().ticks(), 1);
+    same(live.run(), restore(&debug).run());
+}
+
+#[test]
 fn physics_warp_ignores_two_hitches_and_replays_sustained_reductions() {
     use crate::pilot::WarpStop;
     for (millis, expected) in [(25, 8.), (50, 4.), (90, 2.), (150, 1.)] {
-        let mut live = Session::new(vernier(), Start::Orbit(Body::Vale)).unwrap();
+        let mut live = Session::recorded(vernier(), Start::Orbit(Body::Vale)).unwrap();
         live.command(Command::Select(WarpMode::Physics, 4));
         for _ in 0..11 {
             timed_tick(&mut live, millis);
@@ -119,7 +150,7 @@ fn physics_warp_ignores_two_hitches_and_replays_sustained_reductions() {
 
 #[test]
 fn physics_warp_uses_fresh_samples_after_pause_rate_changes_and_restore() {
-    let mut live = Session::new(vernier(), Start::Orbit(Body::Vale)).unwrap();
+    let mut live = Session::recorded(vernier(), Start::Orbit(Body::Vale)).unwrap();
     live.command(Command::Select(WarpMode::Time, 3));
     for _ in 0..15 {
         timed_tick(&mut live, 100);
@@ -135,7 +166,7 @@ fn physics_warp_uses_fresh_samples_after_pause_rate_changes_and_restore() {
         timed_tick(&mut live, 50);
     }
     assert_eq!(live.run().warp_rate(), 16.);
-    for mut session in [live.checkpoint().unwrap(), restore(&live)] {
+    for mut session in [live.checkpoint(), restore(&live)] {
         for _ in 0..10 {
             timed_tick(&mut session, 50);
         }
@@ -176,7 +207,7 @@ fn t06_charge_replay_keeps_a_running_deadline() {
     let mut craft = Craft::decode("KSP7 0 AaBa").unwrap();
     let x = crate::craft::Part::from_code(b'X'.into()).unwrap();
     craft.attach(x, 1, 90, 0, 1).unwrap();
-    let mut live = Session::new(craft, Start::Orbit(Body::Vale)).unwrap();
+    let mut live = Session::recorded(craft, Start::Orbit(Body::Vale)).unwrap();
     live.command(Command::Stage);
     for _ in 0..20 {
         live.tick();
@@ -202,7 +233,7 @@ fn t06_beam_replay_in_the_middle_of_a_pulse() {
     let slot = craft.attach(part, 1, 90, 0, 1).unwrap();
     // Turn it through the carrier so the recording also has an attached receiver.
     craft.tilt(slot, [0, 180, 0]).unwrap();
-    let mut live = Session::new(craft, Start::Orbit(Body::Vale)).unwrap();
+    let mut live = Session::recorded(craft, Start::Orbit(Body::Vale)).unwrap();
     live.command(Command::Stage);
     for _ in 0..20 {
         live.tick();
@@ -232,7 +263,7 @@ fn t06_impactor_round_trip_at_ignition_and_later_stage() {
         )
         .unwrap();
     for row in [0, 1] {
-        let mut live = Session::new(
+        let mut live = Session::recorded(
             craft.assign_stage(slot, row).unwrap(),
             Start::Orbit(Body::Vale),
         )
@@ -252,7 +283,7 @@ fn t06_impactor_round_trip_at_ignition_and_later_stage() {
 
 #[test]
 fn t09_record_at_the_control_boundary_and_continue_after_a_cut() {
-    let mut live = Session::new(Craft::default(), Start::Pad).unwrap();
+    let mut live = Session::recorded(Craft::default(), Start::Pad).unwrap();
     live.command(Command::Suspend(true));
     live.command(Command::Terrain(ground()));
     live.command(Command::Stage); // no launch while suspended
@@ -295,7 +326,7 @@ fn t09_record_at_the_control_boundary_and_continue_after_a_cut() {
 
 #[test]
 fn t09_program_state_and_fractional_warp_are_rebuilt_without_the_source_file() {
-    let mut session = Session::new(vernier(), Start::Orbit(Body::Vale)).unwrap();
+    let mut session = Session::recorded(vernier(), Start::Orbit(Body::Vale)).unwrap();
     let revision = session.run().sim.topology_revision();
     let text = include_str!("../../examples/vernier.pilot");
     let code = Program::compile(text).unwrap();
@@ -337,7 +368,7 @@ fn t09_program_state_and_fractional_warp_are_rebuilt_without_the_source_file() {
 fn t09_formation_and_impact_replay_each_control_tick() {
     for approach in [Approach::Formation, Approach::Closing, Approach::Impact] {
         let start = Start::Rendezvous(target(), approach);
-        let mut session = Session::new(vernier(), start.clone()).unwrap();
+        let mut session = Session::recorded(vernier(), start.clone()).unwrap();
         session.command(Command::Select(WarpMode::Time, 7));
         for _ in 0..180 {
             if session.tick() {
@@ -345,8 +376,13 @@ fn t09_formation_and_impact_replay_each_control_tick() {
             }
         }
         let restored = restore(&session);
+        assert_eq!(restored.practice_craft(), Some(&vernier()));
         let tape = restored.recording().unwrap();
         let mut player = tape.playback().unwrap();
+        assert_eq!(
+            player.branch().checkpoint().practice_craft(),
+            Some(&vernier())
+        );
         let mut direct = start.run(&vernier()).unwrap();
         direct.command(Command::Select(WarpMode::Time, 7));
         let mut steps = 0;
@@ -366,7 +402,7 @@ fn t09_formation_and_impact_replay_each_control_tick() {
             approach != Approach::Formation
         );
     }
-    let mut splash = Session::new(Craft::default(), Start::Splash).unwrap();
+    let mut splash = Session::recorded(Craft::default(), Start::Splash).unwrap();
     for _ in 0..60 {
         splash.tick();
     }
@@ -463,7 +499,7 @@ fn installed_catalogue_is_required_only_for_tapes_using_local_hardware() {
         ),
         (model, stamp)
     );
-    let session = Session::new(craft, Start::Orbit(Body::Vale)).unwrap();
+    let session = Session::recorded(craft, Start::Orbit(Body::Vale)).unwrap();
     let tape = session.recording().unwrap();
     let mut data = tape.encode().unwrap();
     assert_eq!(&Recording::decode(&data).unwrap(), tape);
@@ -482,7 +518,7 @@ fn recheck(mut bytes: Vec<u8>) -> Result<Recording> {
 
 #[test]
 fn t09_reject_stale_units_corrupt_order_oversized_and_parked_ticks() {
-    let mut session = Session::new(vernier(), Start::Orbit(Body::Vale)).unwrap();
+    let mut session = Session::recorded(vernier(), Start::Orbit(Body::Vale)).unwrap();
     session.tick();
     session.command(Command::Reference);
     session.tick();
@@ -522,6 +558,7 @@ fn t09_reject_stale_units_corrupt_order_oversized_and_parked_ticks() {
     let before = session.run().sim.time;
     session.tick();
     assert_eq!(session.recording(), Err(Error::Limit));
+    assert_eq!(session.checkpoint().recording(), Err(Error::Unrecorded));
     assert!(session.run().sim.time > before);
     session.command(Command::Hold(Hold::Prograde));
     assert_eq!(session.run().sim.hold(), Hold::Prograde);
@@ -529,7 +566,7 @@ fn t09_reject_stale_units_corrupt_order_oversized_and_parked_ticks() {
 
 #[test]
 fn cancelling_a_private_resume_keeps_the_original_recording() {
-    let mut live = Session::new(vernier(), Start::Orbit(Body::Vale)).unwrap();
+    let mut live = Session::recorded(vernier(), Start::Orbit(Body::Vale)).unwrap();
     for _ in 0..150 {
         live.tick();
     }
@@ -548,7 +585,7 @@ fn cancelling_a_private_resume_keeps_the_original_recording() {
 
 #[test]
 fn t09_restore_before_a_command_then_branch_at_the_same_boundary() {
-    let mut s = Session::new(vernier(), Start::Orbit(Body::Vale)).unwrap();
+    let mut s = Session::recorded(vernier(), Start::Orbit(Body::Vale)).unwrap();
     s.command(Command::Throttle(0.));
     for _ in 0..6 {
         s.tick();
@@ -601,7 +638,7 @@ fn move_pilot(s: &mut Session, pitch: i8, yaw: i8, throttle: i8, ticks: usize) {
 #[test]
 fn astronaut_access_arm_climb_walk_and_board_replay() {
     use crate::flight::astronaut::Motion;
-    let mut s = Session::new(Craft::default(), Start::Boarding).unwrap();
+    let mut s = Session::recorded(Craft::default(), Start::Boarding).unwrap();
     assert!(!s.run().sim.has_control());
     s.command(Command::Board);
     s.command(Command::Stage);
@@ -644,7 +681,7 @@ fn astronaut_access_arm_climb_walk_and_board_replay() {
 
 #[test]
 fn astronaut_orbit_jetpack_braking_pause_and_return() {
-    let mut s = Session::new(target(), Start::Orbit(Body::Vale)).unwrap();
+    let mut s = Session::recorded(target(), Start::Orbit(Body::Vale)).unwrap();
     s.command(Command::Select(WarpMode::Time, 4));
     s.command(Command::Eva);
     assert!(s.run().sim.can_board());

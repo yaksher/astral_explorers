@@ -4,7 +4,7 @@ use super::*;
 use crate::checkpoint_jobs::{Files, Notice};
 use astral_explorers::{
     checkpoint::CheckpointStore,
-    recording::{self, Edit, Recording},
+    recording::{self, Edit},
 };
 use std::{
     io,
@@ -16,67 +16,39 @@ type Parked = Option<Arc<Session>>;
 #[path = "station_time.rs"]
 mod station_time;
 
-const MAGIC: &[u8; 4] = b"KMW\x01";
-const LIMIT: usize = recording::MAX_BYTES + MAGIC.len();
+const MAGIC: &[u8; 4] = b"KMW\x02";
+const LIMIT: usize = recording::MAX_SNAPSHOT_BYTES + MAGIC.len();
 
 fn invalid() -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, "Invalid persistent world")
 }
 
 // Reset publishes an empty generation. The manual save stays independent.
-fn decode(bytes: &[u8]) -> io::Result<Option<Recording>> {
+fn decode(bytes: &[u8]) -> io::Result<Parked> {
     let data = bytes.strip_prefix(MAGIC).ok_or_else(invalid)?;
     if data.is_empty() {
         return Ok(None);
     }
-    Recording::decode(data).map(Some).map_err(|_| invalid())
+    let s = Session::from_snapshot(data).map_err(|_| invalid())?;
+    if s.practice_craft().is_some() || !s.run().sim.can_edit_fleet() {
+        return Err(invalid());
+    }
+    Ok(Some(Arc::new(s)))
 }
 fn publish(dir: &Path, session: Parked) -> io::Result<Parked> {
     let mut bytes = MAGIC.to_vec();
     if let Some(s) = &session {
-        if !s.run().suspended || !s.run().sim.can_edit_fleet() {
-            return Err(invalid());
-        }
-        bytes.extend(
-            s.recording()
-                .and_then(Recording::encode)
-                .map_err(|_| invalid())?,
-        );
+        bytes.extend(s.snapshot().map_err(|_| invalid())?);
     }
-    let mut store = CheckpointStore::open(dir)?;
-    let generation = store.publish(LIMIT, &bytes, |b| decode(b).map(drop))?;
-    if let Some(s) = &session {
-        store.cache_session(generation, s);
-    }
+    CheckpointStore::open(dir)?.publish(LIMIT, &bytes, |b| decode(b).map(drop))?;
     Ok(session)
 }
-fn restore(dir: &Path, mut progress: impl FnMut(u32, u32) -> bool) -> io::Result<Parked> {
-    let store = match CheckpointStore::open_existing(dir) {
-        Ok(store) => store,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(e),
-    };
-    let (generation, tape) = match store.restore(LIMIT, decode) {
-        Ok((generation, Some(tape))) => (generation, tape),
-        Ok((_, None)) => return Ok(None),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(e),
-    };
-    if let Some(s) = store.cached_session(generation, &tape)
-        && s.run().sim.can_edit_fleet()
-        && s.vessels().len().max(1) == s.run().sim.ships().count()
-    {
-        return Ok(Some(Arc::new(s)));
+fn restore(dir: &Path) -> io::Result<Parked> {
+    match CheckpointStore::open_existing(dir).and_then(|s| s.restore(LIMIT, decode)) {
+        Ok((_, world)) => Ok(world),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e),
     }
-    let total = tape.ticks();
-    let s = tape
-        .resume_while(|i| progress(i, total))
-        .map_err(|_| invalid())?;
-    if !s.run().suspended || !s.run().sim.can_edit_fleet() {
-        return Err(invalid());
-    }
-    store.cache_session(generation, &s);
-    Ok(Some(Arc::new(s)))
 }
 
 pub(crate) struct World {
@@ -91,7 +63,7 @@ impl Default for World {
             parked: None,
             tracking_clock: None,
             files: Files::new(format!(
-                "World/model{}",
+                "World/v2/model{}",
                 astral_explorers::recording::STOCK_MODEL
             )),
             persistent: false,
@@ -101,18 +73,16 @@ impl Default for World {
 impl World {
     pub fn open(&mut self) {
         self.persistent = true;
-        self.files.start(Notice::Loading, |dir, progress| {
-            restore(dir, |tick, total| progress.update(tick, total))
-        });
+        self.files.start(Notice::Loading, |dir, _| restore(dir));
     }
     pub fn busy(&self) -> bool {
         self.files.notice.busy()
     }
-    pub fn progress(&self) -> String {
+    pub fn progress(&self) -> &'static str {
         if self.files.notice == Notice::Loading {
-            format!("Loading world    {}%", self.files.percent())
+            "Loading world..."
         } else {
-            "Saving world...".into()
+            "Saving world..."
         }
     }
     pub fn poll(&mut self) -> Result<bool, &'static str> {
@@ -172,7 +142,7 @@ impl World {
             s.edit(Edit::Name(name))?;
             s
         };
-        Mission::from_world(Arc::new(next), realtime, false)
+        Mission::from_origin(Arc::new(next), realtime, false)
     }
     fn edited(&self, change: Edit) -> Result<Arc<Session>, &'static str> {
         let mut s = (**self.parked.as_ref().ok_or("Empty world")?).clone();
@@ -180,7 +150,7 @@ impl World {
         Ok(Arc::new(s))
     }
     pub fn pilot(&self, i: usize, realtime: bool) -> Result<Mission, &'static str> {
-        Mission::from_world(self.edited(Edit::Pilot(i))?, realtime, true)
+        Mission::from_origin(self.edited(Edit::Pilot(i))?, realtime, true)
     }
     pub fn edit(&mut self, change: Edit) -> Result<(), &'static str> {
         let next = self.edited(change)?;
@@ -217,7 +187,7 @@ impl World {
 }
 
 impl Mission {
-    pub(super) fn from_world(
+    pub(super) fn from_origin(
         origin: Arc<Session>,
         realtime: bool,
         resumed: bool,

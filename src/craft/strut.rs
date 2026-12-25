@@ -256,7 +256,7 @@ mod tests {
         let graph = Graph::from_craft(&craft).unwrap().snapshot();
         // Each booster has a pair of braces in parallel.
         assert_eq!(graph.links().len(), craft.count() - 1 + 2);
-        let mut session = Session::new(craft.clone(), Start::Pad).unwrap();
+        let mut session = Session::recorded(craft.clone(), Start::Pad).unwrap();
         session.command(Command::Autopilot);
         session.command(Command::Stage);
         for _ in 0..60 {

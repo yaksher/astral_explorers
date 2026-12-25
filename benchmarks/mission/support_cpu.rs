@@ -50,7 +50,7 @@ fn check_road(bytes: &[u8]) -> std::io::Result<()> {
 fn support_cpu_profile() {
     // Actual paired-track checkpoint and a regular parked stock craft.
     let road = Road::paired().checkpoint().unwrap();
-    let mut session = Session::new(Craft::default(), Start::Pad).unwrap();
+    let mut session = Session::recorded(Craft::default(), Start::Pad).unwrap();
     session.command(Command::Suspend(true));
     let mut view = session.run().clone();
     let small = session.recording().unwrap().encode().unwrap();

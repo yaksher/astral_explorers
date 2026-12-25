@@ -1,5 +1,4 @@
-//! KFS v15. The command tape reconstructs the solver and pilot. A second
-//! record checks the accepted boundary before a private worker takes over.
+//! KFS v16 stores the suspended session and the pilot's display together.
 //! KMS supplies the generation, checksum and atomic rotation.
 use super::{Mission, View, instruments::Instruments};
 use crate::{
@@ -10,19 +9,17 @@ use crate::{
 use astral_explorers::{
     checkpoint::CheckpointStore,
     flight::Vec3,
-    recording::{self, Recording, Session},
+    recording::{MAX_SNAPSHOT_BYTES, Session},
 };
 use std::{io, path::Path, sync::Arc};
 
-#[path = "flight_state.rs"]
-mod state;
 #[cfg(test)]
 #[path = "flight_save_tests.rs"]
 mod tests;
-const TAG: &[u8; 4] = b"KFS\x0f";
-const LIMIT: usize = recording::MAX_BYTES + 2 * 1024 * 1024;
+const TAG: &[u8; 4] = b"KFS\x10";
 const VIEW_LIMIT: usize = 256 * 1024;
-const STATE_LIMIT: usize = 1024 * 1024;
+const HEADER: usize = TAG.len() + 2 * size_of::<u32>();
+const LIMIT: usize = HEADER + MAX_SNAPSHOT_BYTES + VIEW_LIMIT;
 
 pub(super) struct Display {
     pub view: View,
@@ -79,31 +76,18 @@ fn invalid() -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, "incompatible flight checkpoint")
 }
 
-pub(super) fn encode(snapshot: &Session, display: &[u8]) -> io::Result<Vec<u8>> {
-    if !snapshot.run().suspended {
+pub(super) fn encode(session: &Session, display: &[u8]) -> io::Result<Vec<u8>> {
+    if display.len() > VIEW_LIMIT {
         return Err(invalid());
     }
-    let tape = snapshot
-        .recording()
-        .and_then(Recording::encode)
-        .map_err(|_| invalid())?;
-    let state = state::observed(snapshot.run());
-    if state.len() > STATE_LIMIT || display.len() > VIEW_LIMIT {
-        return Err(invalid());
-    }
-    let mut bytes = Vec::with_capacity(16 + tape.len() + state.len() + display.len());
+    let snapshot = session.snapshot().map_err(|_| invalid())?;
+    let mut bytes = Vec::with_capacity(HEADER + snapshot.len() + display.len());
     bytes.extend(TAG);
-    for blob in [&tape[..], &state, display] {
+    for blob in [snapshot.as_slice(), display] {
         bytes.extend((blob.len() as u32).to_le_bytes());
-        bytes.extend(blob);
+        bytes.extend_from_slice(blob);
     }
     Ok(bytes)
-}
-
-struct Saved<'a> {
-    tape: Recording,
-    expected: &'a [u8],
-    display: Display,
 }
 
 fn blob<'a>(data: &mut &'a [u8], limit: usize) -> io::Result<&'a [u8]> {
@@ -117,67 +101,25 @@ fn blob<'a>(data: &mut &'a [u8], limit: usize) -> io::Result<&'a [u8]> {
     Ok(field)
 }
 
-fn decode(bytes: &[u8]) -> io::Result<Saved<'_>> {
+fn decode(bytes: &[u8]) -> io::Result<(Session, Display)> {
     let mut data = bytes.strip_prefix(TAG).ok_or_else(invalid)?;
-    let tape = Recording::decode(blob(&mut data, recording::MAX_BYTES)?).map_err(|_| invalid())?;
-    let expected = blob(&mut data, STATE_LIMIT)?;
-    let time = f64::from_le_bytes(*expected.first_chunk::<8>().ok_or_else(invalid)?);
-    if !time.is_finite() || time < 0. {
-        return Err(invalid());
-    }
-    let display = Display::read(blob(&mut data, VIEW_LIMIT)?, time).ok_or_else(invalid)?;
+    let snapshot = blob(&mut data, MAX_SNAPSHOT_BYTES)?;
+    let view = blob(&mut data, VIEW_LIMIT)?;
     if !data.is_empty() {
         return Err(invalid());
     }
-    Ok(Saved {
-        tape,
-        expected,
-        display,
-    })
+    let session = Session::from_snapshot(snapshot).map_err(|_| invalid())?;
+    let display = Display::read(view, session.run().sim.time).ok_or_else(invalid)?;
+    Ok((session, display))
 }
 
-pub(super) fn publish(dir: &Path, snapshot: &Session, display: &[u8]) -> io::Result<u64> {
-    let bytes = encode(snapshot, display)?;
-    let mut store = CheckpointStore::open(dir)?;
-    let generation = store.publish(LIMIT, &bytes, |b| decode(b).map(drop))?;
-    store.cache_session(generation, snapshot);
-    Ok(generation)
+pub(super) fn publish(dir: &Path, session: &Session, display: &[u8]) -> io::Result<u64> {
+    let bytes = encode(session, display)?;
+    CheckpointStore::open(dir)?.publish(LIMIT, &bytes, |b| decode(b).map(drop))
 }
 
-// The cache holds only an immutable, validated end state. Even a warm
-// restore must read the latest generation, verify the entire input log,
-// compare the accepted state and rebuild the camera and map.
-pub(super) fn load(
-    dir: &Path,
-    cache: Option<Arc<Session>>,
-    mut progress: impl FnMut(u32, u32) -> bool,
-) -> io::Result<(u64, Arc<Session>, Display)> {
-    let store = CheckpointStore::open_existing(dir)?;
-    let (generation, bytes) = store.restore(LIMIT, |bytes| Ok(bytes.to_vec()))?;
-    let Saved {
-        tape,
-        expected,
-        display,
-    } = decode(&bytes)?;
-    let total = tape.ticks();
-    let cached = cache
-        .filter(|s| s.recording() == Ok(&tape))
-        .or_else(|| store.cached_session(generation, &tape).map(Arc::new));
-    if let Some(snapshot) = cached
-        && snapshot.run().suspended
-        && state::observed(snapshot.run()) == expected
-    {
-        return Ok((generation, snapshot, display));
-    }
-    let snapshot = tape
-        .resume_while(|tick| progress(tick, total))
-        .map_err(|e| match e {
-            recording::Error::Cancelled => io::Error::from(io::ErrorKind::Interrupted),
-            _ => invalid(),
-        })?;
-    if !snapshot.run().suspended || state::observed(snapshot.run()) != expected {
-        return Err(invalid());
-    }
-    store.cache_session(generation, &snapshot);
-    Ok((generation, Arc::new(snapshot), display))
+pub(super) fn load(dir: &Path) -> io::Result<(u64, Arc<Session>, Display)> {
+    let (generation, (session, display)) =
+        CheckpointStore::open_existing(dir)?.restore(LIMIT, decode)?;
+    Ok((generation, Arc::new(session), display))
 }

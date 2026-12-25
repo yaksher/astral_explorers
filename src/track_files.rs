@@ -40,9 +40,9 @@ impl Track {
             return;
         }
         let session = self.world + 1;
-        self.files.start(Notice::Loading, move |dir, progress| {
+        self.files.start(Notice::Loading, move |dir, request| {
             let (generation, run) = save::load(dir, session)?;
-            if !progress.update(1, 1) {
+            if !request.active() {
                 return Err(io::ErrorKind::Interrupted.into());
             }
             // Start in private so a failed thread creation cannot retire
@@ -325,9 +325,9 @@ mod tests {
         let (send, receive) = mpsc::sync_channel(1);
         let (done, stopped) = mpsc::sync_channel(1);
         let timeout = Duration::from_secs(5);
-        t.files.start(Notice::Loading, move |_, progress| {
+        t.files.start(Notice::Loading, move |_, request| {
             receive.recv_timeout(timeout).unwrap();
-            done.send(progress.update(0, 1)).unwrap();
+            done.send(request.active()).unwrap();
             Err(io::ErrorKind::NotFound.into())
         });
         t.open(false);

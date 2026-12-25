@@ -119,11 +119,9 @@ fn t09_flight_menu_restores_the_map_and_both_launch_designs_from_another_flight(
         let view = save::Display::capture(&m);
         assert_ne!(m.run.timing.steps, 0);
         assert_eq!(saved.run().timing.steps, 0);
-        assert_eq!(saved.recording().unwrap().craft(), &jet.craft);
-        assert!(matches!(
-            saved.recording().unwrap().start(),
-            astral_explorers::recording::Start::Rendezvous(_, Approach::Formation)
-        ));
+        assert_eq!(saved.practice_craft(), Some(&jet.craft));
+        assert!(saved.run().sim.target().is_some());
+        assert!(saved.recording().is_err());
         drop(m);
 
         let bay = Editor::default();
@@ -145,7 +143,7 @@ fn t09_flight_menu_restores_the_map_and_both_launch_designs_from_another_flight(
         assert_eq!(m.chart.selected_node().unwrap().1.time, 174.);
         assert_eq!(m.run.timing.steps, 0);
         assert_eq!(save::Display::capture(&m), view);
-        assert_eq!(writer(&m).recording(), saved.recording());
+        assert!(writer(&m).snapshot().unwrap() == saved.snapshot().unwrap());
         let mut resume = test_input();
         resume.hits[27] = 1;
         draw(&mut m, &resume);
@@ -172,7 +170,7 @@ fn t09_flight_menu_restores_the_map_and_both_launch_designs_from_another_flight(
                     .len()
             );
             m.set_menu(true);
-            assert_eq!(writer(&m).recording().unwrap().craft(), &jet.craft);
+            assert_eq!(writer(&m).practice_craft(), Some(&jet.craft));
         }
         assert_eq!(bay.craft, original);
     });
@@ -203,7 +201,6 @@ fn t09_save_follows_suspension_and_carries_terrain_debris_and_the_next_input() {
         let saved = writer(&m);
         assert!(!saved.run().sim.debris().is_empty());
         assert_eq!(saved.run().sim.terrain().encode(), ground.encode());
-        m.cached = None;
         m.load_run();
         complete(&mut m, Notice::Loaded(1));
         let mut again = (*writer(&m)).clone();
@@ -230,13 +227,13 @@ fn t09_save_follows_suspension_and_carries_terrain_debris_and_the_next_input() {
                 assert_eq!(a.basis(), b.basis());
             }
         }
-        assert_eq!(first.recording(), again.recording());
+        assert!(first.recording().is_err() && again.recording().is_err());
         m.set_menu(false);
         wait(&mut m, |m| m.run.sim.time > saved.run().sim.time);
         m.set_menu(true);
         m.save_run();
         complete(&mut m, Notice::Saved(2));
-        assert!(writer(&m).recording().unwrap().ticks() > saved.recording().unwrap().ticks());
+        assert!(writer(&m).run().sim.time > saved.run().sim.time);
     });
 }
 
@@ -257,7 +254,7 @@ fn t09_capture_reports_missing_busy_and_damaged_saves() {
 }
 
 #[test]
-fn t09_flight_cancel_errors_cache_keys_and_torn_generation() {
+fn t09_flight_cancel_errors_and_torn_generation() {
     store("failure", |dir| {
         let mut m = Mission::depart(&Editor::default(), Departure::Pad, true).unwrap();
         m.files.dir = Some(dir.into());
@@ -278,9 +275,9 @@ fn t09_flight_cancel_errors_cache_keys_and_torn_generation() {
         m.save_run();
         complete(&mut m, Notice::Saved(2));
         let current = writer(&m);
-        assert_ne!(current.recording(), original.recording());
+        assert_ne!(current.run().sim.sample(), original.run().sim.sample());
         fs::write(dir.join("0.kms"), b"KMS").unwrap();
-        // The cache still holds the torn generation. Resuming invalidates
+        // Resuming after starting a load invalidates
         // the receiver, even if another pause follows immediately.
         let menu = draw(&mut m, &test_input());
         m.load_run();
@@ -302,11 +299,11 @@ fn t09_flight_cancel_errors_cache_keys_and_torn_generation() {
         }
         assert_eq!(m.files.notice, Notice::Loaded(1));
         assert_eq!(m.run.sim.status, Status::Pad);
-        assert_eq!(writer(&m).recording(), original.recording());
+        assert!(writer(&m).snapshot().unwrap() == original.snapshot().unwrap());
         fs::write(dir.join("1.kms"), b"short").unwrap();
         m.load_run();
         complete(&mut m, Notice::Error("Damaged or incompatible save"));
-        assert_eq!(writer(&m).recording(), original.recording());
+        assert!(writer(&m).snapshot().unwrap() == original.snapshot().unwrap());
         m.set_menu(false);
         m.command(Command::Stage);
         wait(&mut m, |m| m.run.sim.time > 0.);
@@ -335,7 +332,7 @@ fn t09_cancel_load_stays_paused_and_discards_late_replacement() {
                 .iter()
                 .any(|t| t.text == "CANCEL LOAD")
         );
-        assert!(send.send(Ok(Change::Saved(1, writer(&m)))).is_ok());
+        assert!(send.send(Ok(Change::Saved(1))).is_ok());
         complete(&mut m, Notice::Saved(1));
 
         // The saved pad flight is now different from the paused live flight.
@@ -346,12 +343,12 @@ fn t09_cancel_load_stays_paused_and_discards_late_replacement() {
         wait(&mut m, |m| m.run.suspended);
         let live = writer(&m);
         let before = m.run.sim.sample();
-        let (generation, saved, _) = save::load(dir, None, |_, _| true).unwrap();
-        assert_ne!(live.recording(), saved.recording());
+        let (generation, saved, _) = save::load(dir).unwrap();
+        assert_ne!(live.run().sim.sample(), saved.run().sim.sample());
         // Exercise both orderings of completion and the click. In the
         // same frame the click must still reach the displayed Cancel button.
         for already_sent in [false, true] {
-            let (_, saved, display) = save::load(dir, None, |_, _| true).unwrap();
+            let (_, saved, display) = save::load(dir).unwrap();
             let replacement = Mission::restored(saved, display, false).unwrap();
             let result = Ok(Change::Replace(generation, Box::new(replacement)));
             let send = m.files.delayed_result(Notice::Loading);
@@ -367,13 +364,13 @@ fn t09_cancel_load_stays_paused_and_discards_late_replacement() {
             assert!(m.menu && m.run.suspended);
             assert_eq!(m.files.notice, Notice::Ready);
             assert_eq!(m.run.sim.sample(), before);
-            assert_eq!(writer(&m).recording(), live.recording());
+            assert!(writer(&m).snapshot().unwrap() == live.snapshot().unwrap());
         }
         let menu = draw(&mut m, &test_input());
         draw(&mut m, &click(&menu, "LOAD FLIGHT"));
         complete(&mut m, Notice::Loaded(1));
         assert!(m.menu && m.run.suspended);
-        assert_eq!(writer(&m).recording(), saved.recording());
+        assert!(writer(&m).snapshot().unwrap() == saved.snapshot().unwrap());
         assert_eq!(m.run.sim.status, Status::Pad);
     });
 }
@@ -398,7 +395,6 @@ fn t09_parked_flight_restores_the_fractional_warp_stop() {
         let menu = draw(&mut m, &test_input());
         draw(&mut m, &click(&menu, "SAVE FLIGHT"));
         complete(&mut m, Notice::Saved(1));
-        m.cached = None;
         draw(&mut m, &click(&menu, "LOAD FLIGHT"));
         complete(&mut m, Notice::Loaded(1));
         m.set_menu(false);
@@ -412,7 +408,7 @@ fn t09_parked_flight_restores_the_fractional_warp_stop() {
 }
 
 /// Exercise actual command queues and private workers. Count the time on
-/// the caller separately from file sync, reconstruction and scheduling.
+/// the caller separately from file sync, deserialization and scheduling.
 #[test]
 #[ignore = "release timing and resident memory, run in isolation"]
 fn t09_live_flight_reloads() {
@@ -444,19 +440,13 @@ fn t09_live_flight_reloads() {
         for (scene, source) in sources {
             let mut s = Recording::decode(source).unwrap().resume().unwrap();
             s.command(Command::Suspend(true));
+            let s = s.checkpoint();
             let view = Mission::from_run(s.run().clone());
             let displayed = save::Display::capture(&view);
             let bytes = save::encode(&s, &displayed).unwrap();
             let mut generation = save::publish(dir, &s, &displayed).unwrap();
             for i in 0..count {
-                for op in ["cold", "warm", "save"] {
-                    if op == "cold" {
-                        // Long lunar reconstructions get one sample per process.
-                        if scene == "lune" && i != 0 {
-                            continue;
-                        }
-                        m.cached = None;
-                    }
+                for op in ["load", "save"] {
                     let begin = Instant::now();
                     if op == "save" {
                         m.save_run();

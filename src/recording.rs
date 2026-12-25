@@ -1,6 +1,6 @@
-//! KMR v6. Reconstruct a flight from the two designs, launch conditions
-//! and the exact commands consumed by the 60 Hz writer. A tick can span a
-//! fractional stop or a long warp. There is no presentation clock here.
+//! Live flight sessions save their suspended state directly. Debugging and
+//! tests may opt into KMR v6 recording to reproduce a flight from launch
+//! and the exact commands consumed by the 60 Hz writer.
 //!
 //! This is an input recording. A replay never applies recorded impacts
 //! or topology changes on top of the regenerated physical events.
@@ -12,9 +12,10 @@ use crate::{
 };
 use std::{fmt, time::Duration};
 
-mod cache;
 mod command;
+mod snapshot;
 mod world;
+pub use snapshot::MAX_SNAPSHOT_BYTES;
 pub use world::{Edit, Vessel, cull_indices};
 #[cfg(test)]
 mod tests;
@@ -72,6 +73,10 @@ pub enum Start {
 }
 
 impl Start {
+    fn practice(&self) -> bool {
+        matches!(self, Self::Rendezvous(..) | Self::Splash)
+    }
+
     pub fn run(&self, craft: &Craft) -> std::result::Result<Run, &'static str> {
         let mut sim = if *self == Self::Runway {
             Flight::runway(craft)?
@@ -90,8 +95,7 @@ impl Start {
     }
 }
 
-/// Keep this on the writer. Only the Run is published to the UI. Copy
-/// the stream on an explicit save request, never at the display rate.
+/// Optional KMR command stream for replay tools and tests.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Recording {
     craft: Craft,
@@ -100,34 +104,47 @@ pub struct Recording {
     edges: Vec<u8>,
 }
 
-/// A writer with its own replay prefix. Cloning explicitly forks the
-/// physical state and the command stream. Publish only `run()` for display.
+/// The live writer. Ordinary flights retain only the current simulation,
+/// roster and any design needed to retry a practice scenario.
 #[derive(Clone)]
 pub struct Session {
     run: Run,
     warp_budget: WarpBudget,
     log: Result<Recording>,
     vessels: Vec<Vessel>,
+    practice_craft: Option<Craft>,
 }
 
 impl Session {
     pub fn new(craft: Craft, start: Start) -> std::result::Result<Self, &'static str> {
         let run = start.run(&craft)?;
         Ok(Self {
-            run,
-            warp_budget: WarpBudget::default(),
-            vessels: vec![Vessel::default()],
+            practice_craft: start.practice().then_some(craft),
+            ..Self::unrecorded(run)
+        })
+    }
+
+    /// Opt into KMR recording from launch. Checkpoints never include this log.
+    pub fn recorded(craft: Craft, start: Start) -> std::result::Result<Self, &'static str> {
+        let run = start.run(&craft)?;
+        Ok(Self {
+            practice_craft: start.practice().then(|| craft.clone()),
             log: Ok(Recording {
                 craft,
                 start,
                 ticks: 0,
                 edges: Vec::new(),
             }),
+            ..Self::unrecorded(run)
         })
     }
 
     pub fn run(&self) -> &Run {
         &self.run
+    }
+
+    pub fn practice_craft(&self) -> Option<&Craft> {
+        self.practice_craft.as_ref()
     }
 
     /// Profiling may start from a prepared state without a launch log.
@@ -137,17 +154,15 @@ impl Session {
             warp_budget: WarpBudget::default(),
             log: Err(Error::Unrecorded),
             vessels: vec![Vessel::default()],
+            practice_craft: None,
         }
     }
 
-    /// An explicit save copies the log. The new writer starts with clean
-    /// real-time counters and no host scheduling debt.
-    pub fn checkpoint(&self) -> Result<Self> {
-        self.recording()?;
-        let mut saved = self.clone();
-        saved.run.timing = Default::default();
-        saved.warp_budget = WarpBudget::default();
-        Ok(saved)
+    /// Start a new writer without a replay prefix or host scheduling debt.
+    pub fn checkpoint(&self) -> Self {
+        let mut run = self.run.clone();
+        run.timing = Default::default();
+        self.preview(run)
     }
 
     pub fn recording(&self) -> Result<&Recording> {
@@ -185,8 +200,7 @@ impl Session {
         self.run.tick()
     }
 
-    /// The live writer accounts for elapsed work outside the simulation.
-    /// Only rate decisions enter the log, never the timing samples.
+    /// In recorded sessions only rate decisions enter the log, never the timing samples.
     pub fn account_step(&mut self, elapsed: Duration) {
         self.run.timing.record(elapsed);
         if let Some(index) = self.warp_budget.observe(&self.run, elapsed) {
@@ -245,11 +259,14 @@ impl<'a> Reader<'a> {
     }
 }
 
+fn uses_imported_parts(c: &Craft) -> bool {
+    (0..c.logical_len()).any(|i| c.part(i).is_some_and(|p| p.spec().imported))
+}
+
 pub(crate) fn model_and_catalogue(craft: &Craft, start: &Start) -> (u32, u32) {
     // A local catalogue should not invalidate stock-only mission tapes.
-    let imported =
-        |c: &Craft| (0..c.logical_len()).any(|i| c.part(i).is_some_and(|p| p.spec().imported));
-    let local = imported(craft) || matches!(start, Start::Rendezvous(other, _) if imported(other));
+    let local = uses_imported_parts(craft)
+        || matches!(start, Start::Rendezvous(other, _) if uses_imported_parts(other));
     let model = if local { IMPORTED_MODEL } else { STOCK_MODEL };
     (model, crate::craft::catalogue_stamp(local))
 }
@@ -423,6 +440,7 @@ impl Recording {
             run: player.run,
             warp_budget: WarpBudget::default(),
             vessels: player.vessels,
+            practice_craft: self.start.practice().then(|| self.craft.clone()),
             log: Ok(self),
         })
     }
@@ -458,6 +476,7 @@ impl Playback<'_> {
             run: self.run.clone(),
             warp_budget: WarpBudget::default(),
             vessels: self.vessels.clone(),
+            practice_craft: self.tape.start.practice().then(|| self.tape.craft.clone()),
             log: Ok(Recording {
                 craft: self.tape.craft.clone(),
                 start: self.tape.start.clone(),

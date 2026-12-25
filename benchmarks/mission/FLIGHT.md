@@ -8,120 +8,129 @@ node, the ordinary pause or node controls still apply. Closing the menu
 before a load completes cancels that request.
 
 Loading restores the fleet and any walk or spacewalk in progress.
-**Revert to Start** retries from the loaded state. **Revert to VAB**
-leaves the current bay design and the previously parked world intact.
-The manual flight slot lives in `~/Library/Application Support/Astral Explorers/Flight/v15/model199`.
-
-KFS v15 adds the part of capsule shortening caused by a floor impact.
-It uses a new manual flight directory. Older flight saves remain in their
-original directories and cannot be loaded by this build. The solo world
-format is unchanged.
+**Revert to Start** retries from the loaded state. For a saved sea drop
+or rendezvous, **Revert to Launch** puts the original design on the pad.
+**Revert to VAB** leaves the current bay design and the previously
+parked world intact.
+The manual slot lives in `Flight/v16/model199` under the game’s data
+directory, which on macOS is `~/Library/Application Support/Astral Explorers`.
 
 ## Solo world
 
-**Return to Space Center** publishes the current suspended fleet in
-`~/Library/Application Support/Astral Explorers/World/model199`. The game restores
-this world on startup. A new launch or pilot change runs on a copy.
-Returning to the center commits the copy, including changes to other
-ships. A deletion or cull in the tracking station commits immediately
-after confirmation. The storage thread publishes before replacing the
-live world. Failure leaves the previous world and any active flight intact.
+**Return to Space Center** saves the suspended fleet in `World/v2/model199`.
+The game restores this world on startup. A new launch or pilot change
+runs on a copy. Returning to the center commits the copy, including changes
+to other ships. Confirming a deletion or cull in the tracking station
+commits it immediately. Pausing the tracking clock, leaving the station
+or taking control also saves the new world time. The storage thread
+publishes before replacing the live world. Failure leaves the previous
+world and any active flight intact.
 
-Each rotating KMS slot wraps `KMW`, version byte 1 and the KMR v6 input
-recording. **Reset World** publishes an empty generation containing only
-the four-byte header. The manual save, design files, ground exports and
-rover runs stay independent. The world uses the same recording limits
-and disk cache as a manual save. Only a manual save includes the
-cockpit and map display settings.
+**Reset World** writes an empty generation. The manual save, design files,
+ground exports and rover runs stay independent. Both World v2 and Flight
+v16 use new directories. Earlier saves remain in place and this build
+does not load them.
 
 ## Fast startup and recovery
 
-Each successful nonempty save also writes a disposable snapshot beside
-its slot (`0.kmc` or `1.kmc`). The game selects and validates the KMS
-slot first. It can then restore the fleet directly if the snapshot's
-version, generation, complete recording and checksum match. A reset
-always opens an empty world. A stale snapshot cannot select a slot or
-override a damaged save.
+Each `.kms` file contains a complete save. To copy a world or manual
+flight, copy `0.kms` and `1.kms` if present, keeping their names. They
+hold alternating generations. The [KMS v1 reader](../../src/checkpoint.rs)
+checks the generation and CRC-32 and decodes the newest intact payload.
+A short write or failed checksum allows fallback to the previous generation.
+A locked directory, unreadable file, oversized record or incompatible
+payload with a valid checksum reports an error.
 
-Keep the `.kms` files when copying a world. Including the matching
-`.kmc` files saves replay time. A missing or damaged cache triggers
-one replay from launch and a cache rebuild. Disk write failures and
-snapshots over 256 MiB leave the recording usable through replay.
-
-[KMC v1](../../src/recording/cache.rs) stores the accepted simulation
-and roster, including solver history and the controller clock. The
-terrain journal is shared across ships. Part codes resolve through the
-current catalogue and pilot code recompiles from source. Host timing,
-search buffers and transient workspaces start fresh. Bump the cache
-version for layout changes that do not already change the model.
+Restoring a snapshot advances no physics and runs no commands. Normal solo
+play uses `Session::new` and keeps no command history. Debugging and tests
+can opt into [KMR v6 recording](FORMAT.md) with `Session::recorded`.
+Saving a recorded session omits the log. Loading always leaves recording off.
 
 ## What a save contains
 
-A pause sends a suspension command to the single physics writer, which
-neutralizes held controls. Save requests travel through the same FIFO.
-The writer copies the session only on request. Neither command history
-nor performance counters have to be serialized for a normal display
-update. File I/O, validation, replay and starting a replacement writer
-run on the storage thread. The main thread polls one private receiver
-and replaces the entire mission together at a frame boundary.
+Opening the menu asks the physics writer to suspend the flight and
+neutralize held controls. A save request follows that command on the
+same FIFO. The writer copies the suspended session on request. The
+storage thread handles file I/O, validates the snapshot and starts the
+replacement flight writer on load. The main thread installs the new
+mission at a frame boundary.
 
-- The [KMR v6 recording](FORMAT.md) stores the initial designs, later fleet edits, the
-  departure (including the body for an orbit start), the complete prefix
-  of control ticks, commands, terrain edits and program source. Replay
-  also reconstructs the solver history and any sleeping pilot program.
-- The [boundary check](../../src/flight_state.rs) compares the replayed
-  craft and debris with the original writer. It includes SI samples,
-  attitude, angular momentum, coast epochs, topology, last collision
-  and collision count, control state, mass, per-part stores, damage,
-  gear, loads and terrain. KFS v15 checks axial shortening, both local components of each shell
-  offset, four fin strokes, the section byte and a floor byte per folded profile.
-  The floor byte counts 1/128 strokes at the base of a capsule. Other parts use zero.
-  The section byte is 0 for a whole part, 1 for a fore half and 2 for an aft half. A booster uses three of the four bytes. It also checks the dynamics, parts and
-  stores of other vessels and the release epoch of each debris body. While a pilot is outside, the check includes
-  the EVA motion, boot position and velocity, facing, stride, thrust,
-  suit mass and suit dynamics in an `EVA` block before the terrain.
-  Seated runs omit that block. The check never feeds those readings
-  back as forces or reissues impacts.
-- The [display](../../src/flight_save.rs) stores the view, both cameras,
-  sampled trail, focus, parent orbit display mode, maneuver nodes and selection, burn cue,
-  translation key layout and instrument switches. Forecasts and
-  instrument histories rebuild. Pointer drags, file requests and debug
-  timers do not carry over. Graphics preferences stay with the app.
+A [KSS v1 snapshot](../../src/recording/snapshot.rs) captures the fleet,
+debris, terrain edits, mission clock, warp setting, pilot and vessel roster.
+It preserves solver state, damage, stores, sleeping pilot programs and any
+EVA in progress. The terrain journal is shared across ships. Part codes
+resolve through the current catalogue and pilot code recompiles from
+source. Host timing, search buffers and transient workspaces start fresh.
 
-After a successful save or load, the current mission caches the latest
-manual save in addition to the state used for reverts. Even a cache hit rereads the
-current generation, checks the whole input log for equality, compares
-the boundary and decodes the display. If both caches miss, replay
-reports progress every 64 control ticks. Recovery time depends on
-flight duration and complexity.
+A manual save also stores the [display](../../src/flight_save.rs). This
+includes the view, both cameras, sampled trail, focus, parent orbit
+display mode, maneuver nodes and selection, burn cue, translation key
+layout and instrument switches. Forecasts and instrument histories
+rebuild. Pointer drags, file requests and debug timers do not carry over.
+Graphics preferences stay with the app.
 
-## KFS v15 layout and limits
+## Layout and limits
 
-A [KMS v1 slot](../../src/checkpoint.rs) wraps the three bytes `KFS` and
-version byte 15, followed by three length-prefixed blobs in the order
-above. The lengths are little-endian u32. KMR is bounded at 64 MiB and
-24 hours of 60 Hz control ticks. The checked state can occupy at most
-1 MiB. The display can occupy 256 KiB with up to 1,024 trail samples
-and 4,096 maneuver nodes. Integers use fixed widths and floating point
-values are little-endian f64. The state blob begins with mission seconds. It checks retained battery charges and parachute state against the replay.
+KMS v1 starts with the four bytes `KMS\x01` and a little-endian u64
+generation. The payload follows. A little-endian u32 CRC-32 over all
+preceding bytes ends the file.
+
+- [World v2 (KMW)](../../src/world.rs) contains `KMW\x02` followed directly by
+  a KSS snapshot. A reset contains only the four-byte tag. Deleting the
+  last craft retains the simulation, including terrain, time and debris.
+- [Manual flight (KFS v16)](../../src/flight_save.rs) contains `KFS\x10` followed
+  by two blobs in order, the KSS snapshot and the display. Each blob starts
+  with its own little-endian u32 byte count.
+
+### KSS v1
+
+The entire snapshot is limited to 256 MiB. Its fields appear in this order.
+
+| Field | Encoding |
+|---|---|
+| Magic and version | Four bytes `KSS\x01` |
+| Simulation model | Little-endian u32, stock or imported [model ID](FORMAT.md#layout) |
+| Catalogue stamp | Little-endian u32, stock manifest CRC-32 combined by XOR with the local manifest CRC-32 if imported parts are in use |
+| Practice design | Little-endian u32 byte count followed by UTF-8 craft text up to 512 KiB. Sea drop and rendezvous retain the launch design for retries. Other flights use zero bytes. |
+| Suspended state | `(Run, Vec<Vessel>)` encoded with bincode 1.3 `DefaultOptions::new()`, little-endian with variable-length integers |
+
+The loader checks the schema, simulation model, catalogue, suspension,
+warp and vessel roster. The world slot also requires a fleet that can be
+edited and rejects practice flights. Increment the KSS version when
+changing the snapshot layout independently of the model.
+
+### Manual display
+
+The display can occupy 256 KiB with up to 1,024 trail samples and 4,096
+maneuver nodes. Integers use fixed widths and floating point values are
+little-endian f64. Trail samples cannot extend past the saved mission time.
 The [map pose](../../src/chart_pose.rs) starts with one byte for parent orbits.
 Value 0 draws each parent orbit in its own frame. Value 1 uses the frame
 that rotates with the focused child's orbit. The loader rejects other values.
 
 The flight, camera and trail store one [body ID](../../src/system.rs) per primary. Map focus values 0–3 select Self, Trajectory, System and Node. Node includes a zero-based u32 index independent of the selected burn. Value 4 follows the current target vessel. Values 5 and up select a body by its ID plus five. The map camera stores the requested angles and zoom and starts settled. The external flight camera resumes a zoom or frame change in progress. The loader rejects unknown IDs.
-A recording limit stops further saves without stopping play.
-
-The files `0.kms` and `1.kms` alternate. A short write or failed
-checksum can fall back to the previous generation. A locked directory,
-unreadable file, incompatible schema or catalogue, impossible replay or
-different physical boundary reports an error and leaves the current
-mission in place. Checkpoints require the same simulation model.
-There is no conversion of earlier formats.
 
 ```sh
 RUSTC_WRAPPER= cargo test --frozen --bin astral-explorers mission::files::
 RUSTC_WRAPPER= cargo test --frozen --bin astral-explorers mission::save::
+RUSTC_WRAPPER= cargo test --frozen --bin astral-explorers mission::world::
+RUSTC_WRAPPER= cargo test --frozen --no-default-features --lib recording::snapshot::
 ```
+
+## World restore timing
+
+```sh
+RUSTC_WRAPPER= cargo test --frozen --release --bin astral-explorers \
+  profile_world_restore -- --ignored --nocapture
+```
+
+The [probe](../../src/world_tests.rs) creates 3,000 single-pod craft in
+orbit and saves the fleet to both slots in a temporary directory. It times
+the same restore function the game uses at startup and prints the first
+restore, 15 more samples and their median. The timings exclude fleet
+creation, saving, renderer startup and drawing. To profile an existing
+nonempty world, set
+`ASTRAL_WORLD_COPY` to a directory containing its World v2 slot files.
 
 ## Live flight timing
 
@@ -130,16 +139,20 @@ RUSTC_WRAPPER= ASTRAL_EXPLORERS_RELOADS=100 cargo test --frozen --release \
   --bin astral-explorers t09_live_flight_reloads -- --ignored --nocapture
 ```
 
-The [measurement rows](reloads.csv.gz) are from an M3 Max with 36 GiB
-on macOS 27.2.1 (26B131), Rust 1.95.0, release build. A live mission
-uses its own temporary directory. In each scene the probe checks the
-visible pose, requests a checkpoint back from the new writer and compares
-the entire record with the original. All 801 operations matched. These
-runs exclude rendering. The test polls for completion without waiting
-for a display refresh. A player sees the result on the next menu frame.
+The [live probe](../../src/flight_file_tests.rs) uses impact, avoidance
+and lunar recordings to prepare three starting snapshots outside the timed
+loop. It measures **load** and **save** in a temporary directory with a
+live writer. After each operation it checks the displayed pose and the
+checkpoint bytes returned by the writer. Request and publish measure
+caller work on opposite sides of the file job. Total time includes
+scheduling. The test polls without waiting for a display refresh and
+excludes rendering. A player sees the result on the next menu frame.
 
-Times are milliseconds. Request and publish measure caller work on
-opposite sides of the file job. Total elapsed time includes scheduling.
+### Historical KFS v2 timing
+
+The [archived measurements](reloads.csv.gz) used the earlier replay-based
+loader on an M3 Max with 36 GiB on macOS 27.2.1 (26B131), Rust 1.95.0,
+release build. All 801 operations matched. Times are milliseconds.
 
 | Operation | Count | Request p99 | Publish p99 | Total p50 | Total p95 | Max total |
 |---|---:|---:|---:|---:|---:|---:|
@@ -163,8 +176,8 @@ parked warp and a different craft in the editor.
 `recording` takes a KMR file and an optional `--tick N`. It plays through
 the commands on that boundary and keeps the trail flown so far. Omit the
 tick to use the end. The optional `--save-flight DIR` writes a paused KFS
-checkpoint into an explicit directory. `saved-flight DIR` reconstructs
-the latest checkpoint. Both normally close the menu to show the same
+checkpoint into an explicit directory. `saved-flight DIR` loads the
+latest snapshot. Both normally close the menu to show the same
 flight view. Use `--menu` to inspect the pause controls instead.
 
 Use the current recording rather than stale absolute landing ticks:

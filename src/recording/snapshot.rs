@@ -1,0 +1,188 @@
+//! Suspended simulation state shared by world and manual saves. The KMS
+//! envelope supplies the checksum and generation. No input log is needed.
+use super::{
+    Craft, Error, IMPORTED_MODEL, MAX_DESIGN, Reader, Result, Run, STOCK_MODEL, Session, Vessel,
+    WarpBudget, bytes, uses_imported_parts,
+};
+use crate::{craft::catalogue_stamp, flight::astronaut::Motion, pilot::Warp};
+use bincode::Options;
+
+// Increment when the layout changes independently of the physics model.
+const TAG: &[u8; 4] = b"KSS\x01";
+pub const MAX_SNAPSHOT_BYTES: usize = 256 * 1024 * 1024;
+
+impl Session {
+    fn imported(&self) -> bool {
+        self.run.sim.uses_imported_parts()
+            || self
+                .practice_craft
+                .as_ref()
+                .is_some_and(uses_imported_parts)
+    }
+
+    /// Serialize at a suspended writer boundary. A practice retry needs
+    /// the launch design even if the pilot has since shed stages.
+    pub fn snapshot(&self) -> Result<Vec<u8>> {
+        if !self.run.suspended {
+            return Err(Error::Stopped);
+        }
+        let local = self.imported();
+        let model = if local { IMPORTED_MODEL } else { STOCK_MODEL };
+        let mut out = TAG.to_vec();
+        out.extend(model.to_le_bytes());
+        out.extend(catalogue_stamp(local).to_le_bytes());
+        let design = self
+            .practice_craft
+            .as_ref()
+            .map_or_else(String::new, Craft::encode);
+        if design.len() > MAX_DESIGN {
+            return Err(Error::Limit);
+        }
+        bytes(&mut out, design.as_bytes());
+        bincode::DefaultOptions::new()
+            .with_limit((MAX_SNAPSHOT_BYTES - out.len()) as u64)
+            .serialize_into(&mut out, &(&self.run, &self.vessels))
+            .map_err(|_| Error::Format)?;
+        Ok(out)
+    }
+
+    /// Restore the current tick without executing a command or physics step.
+    pub fn from_snapshot(data: &[u8]) -> Result<Self> {
+        if data.len() > MAX_SNAPSHOT_BYTES {
+            return Err(Error::Limit);
+        }
+        let mut input = Reader(data.strip_prefix(TAG).ok_or(Error::Format)?);
+        let local = match input.count()? {
+            STOCK_MODEL => false,
+            IMPORTED_MODEL => true,
+            _ => return Err(Error::Model),
+        };
+        if input.count()? != catalogue_stamp(local) {
+            return Err(Error::Model);
+        }
+        let practice_craft = match input.text(MAX_DESIGN)? {
+            "" => None,
+            design => Some(Craft::decode(design).map_err(|_| Error::Design)?),
+        };
+        let (run, vessels): (Run, Vec<Vessel>) = bincode::DefaultOptions::new()
+            .with_limit(input.0.len() as u64)
+            .deserialize(input.0)
+            .map_err(|_| Error::Format)?;
+        // A free EVA suit occupies a companion slot but has no roster row.
+        // After the last deletion an inactive hull still owns the terrain.
+        let free_suit = run
+            .sim
+            .eva()
+            .is_some_and(|eva| eva.motion == Motion::Jetpack);
+        if !run.suspended
+            || vessels.len().max(1) + usize::from(free_suit) != run.sim.ships().count()
+            || matches!(run.warp(), Warp::Manual(Some((mode, i))) if i >= mode.rates().len())
+            || matches!(run.warp(), Warp::ToNode(t) if !t.is_finite())
+            || vessels.iter().any(|v| {
+                super::world::name(&v.name).is_err() || !(0.0..=run.sim.time).contains(&v.launched)
+            })
+        {
+            return Err(Error::Format);
+        }
+        let saved = Self {
+            run,
+            vessels,
+            practice_craft,
+            warp_budget: WarpBudget::default(),
+            log: Err(Error::Unrecorded),
+        };
+        if saved.imported() != local {
+            return Err(Error::Model);
+        }
+        Ok(saved)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{
+        control::program::Program, craft::Craft, flight::Body, pilot::Command, recording::Start,
+    };
+
+    #[test]
+    fn resume_program_and_suit_controllers_at_the_saved_tick() {
+        let craft = Craft::decode(include_str!("../../examples/vernier.craft")).unwrap();
+        let mut pilot = Session::recorded(craft, Start::Orbit(Body::Vale)).unwrap();
+        pilot.command(Command::Program {
+            revision: pilot.run.sim.topology_revision(),
+            code: Program::compile(include_str!("../../examples/vernier.pilot"))
+                .unwrap()
+                .into(),
+        });
+        pilot.tick();
+        assert!(pilot.run.computer().active());
+        let boarding = Session::recorded(Craft::default(), Start::Boarding).unwrap();
+        assert!(boarding.run.sim.suit().is_some());
+        for mut original in [pilot, boarding] {
+            original.command(Command::Suspend(true));
+            let tape = original.recording().unwrap();
+            let mut restored = Session::from_snapshot(&original.snapshot().unwrap()).unwrap();
+            assert_eq!(restored.recording(), Err(Error::Unrecorded));
+            let mut replayed = tape.clone().resume().unwrap();
+            for s in [&mut restored, &mut replayed] {
+                s.command(Command::Suspend(false));
+                for _ in 0..60 {
+                    s.tick();
+                }
+                s.command(Command::Suspend(true));
+            }
+            assert!(restored.snapshot().unwrap() == replayed.snapshot().unwrap());
+        }
+    }
+
+    #[test]
+    fn boarding_with_other_vessels_and_free_eva_preserve_the_roster() {
+        use crate::{flight::Vec3, recording::Edit, terrain::Terrain};
+        let orbiter = Craft::decode("KSP7 0 AaBaDa").unwrap();
+        let mut s = Session::new(orbiter, Start::Orbit(Body::Vale)).unwrap();
+        s.command(Command::Eva);
+        assert!(s.run.sim.can_board());
+        s.command(Command::Suspend(true));
+        let mut s = Session::from_snapshot(&s.snapshot().unwrap()).unwrap();
+        assert_eq!(s.run.sim.eva().unwrap().motion, Motion::Jetpack);
+        assert_eq!(s.vessels.len(), 1);
+        s.command(Command::Suspend(false));
+        s.command(Command::Board);
+        s.command(Command::Suspend(true));
+        s.edit(Edit::Launch {
+            name: "Boarding".into(),
+            craft: Box::default(),
+            orbit: None,
+            boarding: true,
+        })
+        .unwrap();
+        let mut terrain = Terrain::default();
+        terrain.excavate(Body::Lune, Vec3::X, 16., 2.).unwrap();
+        s.command(Command::Terrain(terrain));
+        let restored = Session::from_snapshot(&s.snapshot().unwrap()).unwrap();
+        assert_eq!(restored.vessels.len(), 2);
+        assert_eq!(restored.run.sim.eva().unwrap().motion, Motion::AccessArm);
+        let f = &restored.run.sim;
+        assert!(f.suit().unwrap().terrain().same_snapshot(f.terrain()));
+    }
+
+    #[test]
+    fn snapshot_requires_a_suspended_writer_and_matching_schema_model_and_catalogue() {
+        let mut s = Session::new(Craft::default(), Start::Pad).unwrap();
+        assert_eq!(s.snapshot(), Err(Error::Stopped));
+        s.command(Command::Suspend(true));
+        let bytes = s.snapshot().unwrap();
+        let load = |data: &[u8]| Session::from_snapshot(data).map(drop);
+        assert_eq!(load(&bytes), Ok(()));
+        for (offset, error) in [(3, Error::Format), (4, Error::Model), (8, Error::Model)] {
+            let mut bad = bytes.clone();
+            bad[offset] ^= 0x80;
+            assert_eq!(load(&bad), Err(error));
+        }
+        assert!(load(&bytes[..bytes.len() - 1]).is_err());
+        let mut trailing = bytes;
+        trailing.push(0);
+        assert!(load(&trailing).is_err());
+    }
+}
