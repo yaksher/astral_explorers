@@ -567,7 +567,28 @@ impl Airframe {
     }
 
     pub fn moments(&self, stack: usize, fuel: impl Iterator<Item = f64>) -> Properties {
-        self.moments_at(stack, fuel, |_, site| (site.mass_center, site.tensor))
+        self.moments_at(
+            stack,
+            fuel,
+            |_| true,
+            |_, site| (site.mass_center, site.tensor),
+        )
+    }
+
+    /// Resolve a moving branch or its complement about its own mass centre.
+    /// Use the current folded geometry and live tank and magazine loads.
+    pub fn branch_properties(
+        &self,
+        stages: &[Stage],
+        include: impl Fn(usize) -> bool,
+    ) -> Properties {
+        let row = stages.len() - 1;
+        self.moments_at(
+            row,
+            stages[row].loads.iter().copied(),
+            include,
+            |_, site| (site.mass_center, site.tensor),
+        )
     }
 
     // Evaluate a proposed collapse before committing a single site.
@@ -578,11 +599,16 @@ impl Airframe {
         pose: impl Fn(usize) -> (Vec3, Vec3, f64, f64),
     ) -> Inertia {
         let mut panels = self.stacks[props.stack].panels.iter().peekable();
-        self.moments_at(props.stack, fuel, |i, site| {
-            let (center, axis, width, height) = pose(i);
-            let panel = panels.next_if(|p| p.site == i);
-            site_tensor(center, axis.normalized(), width, height, site.taper, panel)
-        })
+        self.moments_at(
+            props.stack,
+            fuel,
+            |_| true,
+            |i, site| {
+                let (center, axis, width, height) = pose(i);
+                let panel = panels.next_if(|p| p.site == i);
+                site_tensor(center, axis.normalized(), width, height, site.taper, panel)
+            },
+        )
         .inertia
     }
 
@@ -591,12 +617,16 @@ impl Airframe {
         &self,
         stack: usize,
         fuel: impl Iterator<Item = f64>,
+        include: impl Fn(usize) -> bool,
         mut pose: impl FnMut(usize, &Site) -> (Vec3, Tensor),
     ) -> Properties {
         let mut mass = 0.;
         let mut first = Vec3::ZERO;
         let mut tensor = Tensor::default();
         for (i, (site, load)) in self.stacks[stack].sites.iter().zip(fuel).enumerate() {
+            if !include(i) {
+                continue;
+            }
             let kg = site.dry + load;
             let (center, at) = pose(i, site);
             mass += kg;

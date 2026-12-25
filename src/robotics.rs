@@ -17,6 +17,8 @@ pub enum DriveStatus {
 pub(super) struct Drive {
     id: usize,
     position: f64,
+    // Relative speed along the guide (m/s) or about the pin (rad/s).
+    rate: f64,
     target: f64,
     status: DriveStatus,
 }
@@ -31,6 +33,7 @@ impl Drive {
             .map(|(id, _)| Self {
                 id,
                 position: 0.,
+                rate: 0.,
                 target: 0.,
                 status: DriveStatus::Locked,
             })
@@ -113,6 +116,7 @@ impl Flight {
         };
         d.target = goal.map_or(d.position, |v| f64::from(v) / 100.);
         d.status = if d.target == d.position {
+            d.rate = 0.;
             DriveStatus::Locked
         } else {
             DriveStatus::Moving
@@ -223,7 +227,111 @@ impl Flight {
     }
 }
 
+struct Stroke {
+    distance: f64,
+    rate: f64,
+    turn: Vec3,
+    work: f64,
+}
+
 impl Flight {
+    /// Resolve the two sides of a cut in a co-moving, non-spinning frame.
+    /// Ordinary flight already integrates the common orbit and angular
+    /// momentum. Reconstruct only the relative motion and its reaction.
+    fn solve_motor(&self, step: &Step, d: &Drive, dt: f64) -> Option<Stroke> {
+        use mechanism::{JointKind, Mechanism, Rigid};
+        let part = self.display_group().instances[step.base].part;
+        let (seconds, rating) = match part {
+            Part::Slew => (4., 3500.), // N m
+            Part::Elbow => (3., 6000.),
+            _ => (2.5, 12000.), // N
+        };
+        let span = stroke(part);
+        let unit = step.change * span.recip();
+        let axis = unit.translation + unit.rotation;
+        let mounted = self.grounded();
+        let hull = &self.ground.hulls[self.stages.len() - 1];
+        let side = |moving| {
+            self.airframe
+                .branch_properties(&self.stages, |i| step.ids.contains(hull.id(i)) == moving)
+        };
+        let (base, output) = (side(false), side(true));
+        let whole = self.airframe.properties(&self.stages);
+        let motion = unit * d.rate;
+        let drift = motion.at(output.center - step.pivot);
+        let angular = output.inertia.body.apply(motion.rotation)
+            + (output.center - whole.center).cross(drift * output.mass);
+        let (common, counter, gravity) = if mounted {
+            let g = self.body.mu() / self.arc().local.r.dot(self.arc().local.r);
+            (
+                Vec3::ZERO,
+                Vec3::ZERO,
+                self.attitude.basis.local(self.up()) * -g,
+            )
+        } else {
+            (
+                drift * (-output.mass / whole.mass),
+                whole.inertia.inverse.apply(angular) * -1.,
+                Vec3::ZERO,
+            )
+        };
+        let body = |p: crate::airframe::Properties, v, w| {
+            Rigid::free(p.center, p.mass, p.inertia.body).moving(
+                common + counter.cross(p.center - whole.center) + v,
+                counter + w,
+            )
+        };
+        let mut rig = Mechanism::default();
+        let lower = rig.insert(if mounted {
+            Rigid::fixed(base.center)
+        } else {
+            body(base, Vec3::ZERO, Vec3::ZERO)
+        });
+        let upper = rig.insert(body(output, drift, motion.rotation));
+        let slider = part == Part::Ram;
+        let kind = if slider {
+            JointKind::Slider
+        } else {
+            JointKind::Hinge
+        };
+        let motor = rig.connect([lower, upper], kind, step.pivot, axis, rating);
+        let goal = d.target - d.position;
+        // Hard travel limits and a latching brake at the requested detent.
+        let limits = if goal > 0. {
+            [-d.position, goal]
+        } else {
+            [goal, 1. - d.position]
+        };
+        rig.limit(motor, limits[0] * span, limits[1] * span);
+        rig.command(
+            motor,
+            mechanism::Drive::Rate(goal.signum() * span / seconds),
+        );
+        rig.step(dt, gravity).ok()?;
+        let result = rig.reading(motor);
+        let (a, b) = (rig.body(lower), rig.body(upper));
+        let axis = a.direction(axis);
+        let rate = if slider {
+            let pin = a.point(step.pivot - base.center);
+            let at_pin = |body: &Rigid| body.velocity() + body.spin().cross(pin - body.center());
+            (at_pin(b) - at_pin(a)).dot(axis)
+        } else {
+            (b.spin() - a.spin()).dot(axis)
+        };
+        // Recover the short rotation vector of the base from its basis.
+        let sine = (Vec3::X.cross(a.direction(Vec3::X))
+            + Vec3::Y.cross(a.direction(Vec3::Y))
+            + Vec3::Z.cross(a.direction(Vec3::Z)))
+            * 0.5;
+        let angle = sine.len().min(1.).asin();
+        Some(Stroke {
+            distance: result.travel / span,
+            rate,
+            turn: self.attitude.basis.world(sine.normalized() * angle),
+            work: result.motor_work.max(0.),
+        })
+    }
+
     fn surface_clear(&self, step: &Step, turn: Vec3) -> bool {
         let props = self.airframe.properties(&self.stages);
         let hull = &self.ground.hulls[self.stages.len() - 1];
@@ -277,17 +385,32 @@ impl Flight {
         if !e.control || e.charge <= 1e-8 {
             return NoPower;
         }
-        // Rate drives with finite travel. The battery pays in proportion
-        // to distance, even on a final fractional tick or a reversal.
-        let part = self.display_group().instances[base].part;
-        let (seconds, cost) = match part {
-            Part::Slew => (4., 5.),
-            Part::Elbow => (3., 6.),
-            _ => (2.5, 8.),
+        let Some(plan) = self.joint_step(base, 1.) else {
+            return Blocked;
+        };
+        let Some(motion) = self.solve_motor(&plan, d, dt) else {
+            return Blocked;
         };
         let distance = d.target - d.position;
-        let limit = (dt / seconds).min(e.charge / cost);
-        let amount = distance.clamp(-limit, limit);
+        // The brake will not let gravity back-drive an overloaded actuator.
+        // On a commanded reversal the old speed takes time to arrest.
+        if motion.distance * distance <= 0. && d.rate * distance >= 0. {
+            return Blocked;
+        }
+        let cost = match self.display_group().instances[base].part {
+            Part::Slew => 5.,
+            Part::Elbow => 6.,
+            _ => 8.,
+        };
+        let debit = motion.distance.abs() * cost + motion.work / 15_000.;
+        let fraction = if debit > e.charge {
+            e.charge / debit
+        } else {
+            1.
+        };
+        let amount = (motion.distance * fraction).clamp(-d.position, 1. - d.position);
+        let arrived = (distance - amount) * distance.signum() <= 1e-9;
+        let amount = if arrived { distance } else { amount };
         let Some(step) = self.joint_step(base, amount) else {
             return Blocked;
         };
@@ -295,18 +418,7 @@ impl Flight {
             return Blocked;
         }
         let before = self.airframe.properties(&self.stages);
-        let angular = self.structure.stroke_momentum(
-            &self.stages,
-            &step.ids,
-            before.center,
-            step.pivot,
-            step.change,
-        );
-        let turn = self
-            .attitude
-            .basis
-            .world(before.inertia.inverse.apply(angular))
-            * -1.;
+        let turn = motion.turn * fraction;
         if !self.surface_clear(&step, turn) {
             return Blocked;
         }
@@ -326,12 +438,15 @@ impl Flight {
             // inertial angular momentum. Counter-rotate the free base.
             self.attitude.basis = self.attitude.basis.turn(turn);
         }
-        self.draw_drive(&e, amount.abs() * cost, dt);
+        self.draw_drive(&e, debit.min(e.charge), dt);
         self.coast = None;
         d.position += amount;
-        if distance.abs() <= limit {
+        d.rate = motion.rate;
+        if arrived {
             d.position = d.target;
             Locked
+        } else if fraction < 1. {
+            NoPower
         } else {
             Moving
         }
@@ -347,6 +462,9 @@ impl Flight {
                 continue;
             }
             d.status = self.position_joint(&mut d, dt);
+            if d.status != DriveStatus::Moving {
+                d.rate = 0.;
+            }
             self.drives[index] = d;
         }
     }
@@ -406,6 +524,73 @@ mod tests {
             assert!((f.collider(0).hull.member(0).1 - at).len() < 1e-6);
             assert!((f.attitude.basis.nose - orientation.nose).len() < 1e-4);
         }
+    }
+
+    fn with_payload(percent: u8, parked: bool) -> Flight {
+        let mut c = build(&[Part::Tank, Part::Ram, base()]);
+        let mut cfg = c.config(0).unwrap();
+        cfg.fuel = percent;
+        cfg.oxidizer = percent;
+        c.set_config(0, cfg).unwrap();
+        let mut f = if parked {
+            let mut f = Flight::try_new(&c).unwrap();
+            f.launch();
+            f.park_on_hardware();
+            f
+        } else {
+            fly(&c)
+        };
+        assert!(f.command_joint(1, Some(100)));
+        f
+    }
+
+    #[test]
+    fn a_loaded_ram_accelerates_slower_and_brakes_before_reversing() {
+        let mut light = with_payload(0, false);
+        let mut full = with_payload(100, false);
+        let h = 1. / 240.;
+        light.advance_drives(h);
+        full.advance_drives(h);
+        let d = full.drives[0];
+        let empty = light.drives[0];
+        assert!(
+            d.position > 0. && d.position < empty.position,
+            "{d:?} {empty:?}"
+        );
+        // F = reduced mass × relative acceleration in free fall.
+        let a = 2250.;
+        let b = full.mass() - a;
+        let expected = 12000. * (1. / a + 1. / b) * h;
+        assert!((d.rate - expected).abs() < 1e-9, "{d:?}");
+        full.advance_drives(h * 2.);
+        assert!(full.command_joint(1, Some(0)));
+        let before = full.drives[0];
+        full.advance_drives(h);
+        let after = full.drives[0];
+        assert!(after.position > before.position && after.rate < before.rate);
+        full.advance_drives(0.1);
+        assert_eq!(full.drives[0].status, DriveStatus::Locked);
+        assert_eq!(full.drives[0].rate, 0.);
+    }
+
+    #[test]
+    fn a_parked_ram_pays_for_lifting_and_cannot_raise_an_overweight_tank() {
+        let mut heavy = with_payload(100, true);
+        let mut light = with_payload(0, true);
+        let mut orbit = with_payload(0, false);
+        let budget = light.electricity().charge;
+        heavy.advance_drives(0.1);
+        assert_eq!(heavy.drives[0].status, DriveStatus::Blocked);
+        assert_eq!(heavy.drives[0].position, 0.);
+        for _ in 0..160 {
+            light.advance_drives(1. / 60.);
+            orbit.advance_drives(1. / 60.);
+        }
+        assert_eq!(light.drives[0].position, 1.);
+        assert_eq!(orbit.drives[0].position, 1.);
+        let extra = orbit.electricity().charge - light.electricity().charge;
+        assert!((extra - 250. * 9.81 / 15000.).abs() < 0.003, "{extra}");
+        assert!((budget - orbit.electricity().charge - 8.).abs() < 0.01);
     }
 
     #[test]

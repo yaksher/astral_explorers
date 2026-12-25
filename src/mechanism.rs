@@ -109,7 +109,7 @@ impl Rigid {
         }
     }
 
-    fn free(center: Vec3, kg: f64, tensor: Tensor) -> Self {
+    pub(super) fn free(center: Vec3, kg: f64, tensor: Tensor) -> Self {
         assert!(kg > 0. && kg.is_finite());
         Self {
             mass: Some(Mass {

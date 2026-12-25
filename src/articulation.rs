@@ -40,31 +40,6 @@ impl Structure {
         Some(ids)
     }
 
-    /// Time integral of the relative angular momentum over a small stroke
-    /// about the whole ship's mass centre. Include spin inertia, off-axis
-    /// masses and the live propellant in each physical tank.
-    pub(crate) fn stroke_momentum(
-        &self,
-        stages: &[Stage],
-        ids: &Slots,
-        center: Vec3,
-        pivot: Vec3,
-        delta: Deflection,
-    ) -> Vec3 {
-        let row = stages.len() - 1;
-        let stack = &self.stacks[row];
-        let mut angular = Vec3::ZERO;
-        for (i, m) in stack.members.iter().enumerate() {
-            if ids.contains(m.id) {
-                let mass = m.dry + stages[row].loads[i];
-                let drift = delta.at(m.center - pivot);
-                angular = angular
-                    + ((m.center - center).cross(drift) + m.own.apply(delta.rotation)) * mass;
-            }
-        }
-        angular
-    }
-
     /// Refit every remaining staging row. A later cut can then transfer
     /// each member with its deployed mass centre and elastic state.
     pub(crate) fn reposition_branch(&mut self, ids: &Slots, step: PartPose) {
