@@ -660,6 +660,17 @@ impl Arc {
     fn in_air(self) -> bool {
         self.body.gravity().in_air(self.local)
     }
+    /// Stock KSP navballSwitchRadiusMult and navballSwitchRadiusMultLow
+    /// measure altitude from the primary's reference radius, even in vacuum.
+    fn automatic_orbit(self, was_orbit: bool) -> bool {
+        let radius = self.body.radius();
+        let distance = self.local.r.len();
+        if was_orbit {
+            distance >= radius + 0.055 * radius
+        } else {
+            distance > radius + 0.06 * radius
+        }
+    }
     // Accept an absolute endpoint. Reconstructing it from a duration can
     // skip a maneuver timestamp by one floating-point increment.
     fn advance_to(
@@ -977,6 +988,8 @@ pub struct Flight {
     airframe: Airframe,
     pub autopilot: bool,
     pub reference: Reference,
+    // Keep Auto's history even while the pilot selects a manual reference.
+    auto_orbit: bool,
     hold: Hold,
     maneuver_direction: Option<Vec3>,
     pub peak_g: f64,
@@ -1056,6 +1069,7 @@ vehicle_fields!(
     airframe,
     autopilot,
     reference,
+    auto_orbit,
     hold,
     maneuver_direction,
     peak_g,
@@ -1150,6 +1164,7 @@ impl Flight {
             airframe,
             autopilot: false,
             reference: Reference::Auto,
+            auto_orbit: false,
             hold: Hold::Inertial,
             maneuver_direction: None,
             peak_g: 0.,
@@ -1477,13 +1492,7 @@ impl Flight {
     pub fn orbital_reference(&self) -> bool {
         match self.reference {
             Reference::Target if self.target_sample().is_some() => false,
-            Reference::Auto | Reference::Target => {
-                if self.body.atmosphere() > 0. {
-                    self.center_altitude() > self.body.atmosphere()
-                } else {
-                    self.altitude() > 10_000.
-                }
-            }
+            Reference::Auto | Reference::Target => self.arc().automatic_orbit(self.auto_orbit),
             Reference::Orbit => true,
             Reference::Surface => false,
         }
@@ -1755,6 +1764,7 @@ impl Flight {
         let center = self.body.center(self.time);
         self.pos = center.r + radial * radius;
         self.vel = center.v + tangent * (self.body.mu() / radius).sqrt();
+        self.auto_orbit = self.arc().automatic_orbit(self.auto_orbit);
         self.attitude.basis.nose = tangent;
         self.attitude.basis.right = radial * -1.;
         self.attitude.momentum = Vec3::ZERO;
@@ -2674,6 +2684,7 @@ impl Flight {
             self.vel = world.v;
             self.body = arc.body;
             self.coast = arc.coast;
+            self.auto_orbit = arc.automatic_orbit(self.auto_orbit);
             if !burned.is_empty() {
                 self.record_failures(&burned);
             }
@@ -3478,6 +3489,53 @@ mod tests {
         assert_eq!(f.mass(), 3750.);
         assert!(!f.stage());
     }
+    #[test]
+    fn automatic_speed_uses_earth_and_moon_radii_at_both_boundaries() {
+        let pod = Craft::decode("KSP7 0 Aa").unwrap();
+        for (body, low, high) in [
+            (Body::Earth, 350_405.462, 382_260.504),
+            (Body::Moon, 95_557., 104_244.),
+        ] {
+            let mut f = Flight::try_new(&pod).unwrap();
+            f.orbit_test_at(body);
+            let at = |time, h| body.position(time) + Vec3::Z * (body.radius() + h);
+            f.pos = at(f.time, high);
+            assert!(!f.orbital_reference());
+            f.pos = at(f.time, high + 0.01);
+            assert!(f.orbital_reference());
+            // Auto still tracks crossings while the pilot holds Surface.
+            f.reference = Reference::Surface;
+            f.step(CONTROL_DT);
+            assert!(!f.orbital_reference());
+            f.reference = Reference::Auto;
+            f.pos = at(f.time, low);
+            assert!(f.orbital_reference());
+            f.pos = at(f.time, low - 0.01);
+            assert!(!f.orbital_reference());
+        }
+    }
+
+    #[test]
+    fn automatic_speed_respects_manual_references_and_target_loss() {
+        let mut f = throttleable();
+        f.orbit_test();
+        assert!(!f.in_atmosphere());
+        assert_eq!(f.reference_velocity(), f.surface_velocity());
+        f.reference = Reference::Orbit;
+        assert_eq!(f.reference_velocity(), f.vel);
+        f.reference = Reference::Surface;
+        f.pos = Vec3::Y * (EARTH_RADIUS + 400_000.);
+        assert_eq!(f.reference_velocity(), f.surface_velocity());
+        f.reference = Reference::Target;
+        f.tracked_ship = Some(Sample {
+            vel: f.vel - Vec3::Z,
+            ..f.sample()
+        });
+        assert_eq!(f.reference_velocity(), Vec3::Z);
+        f.tracked_ship = None;
+        assert_eq!(f.reference_velocity(), f.vel);
+    }
+
     #[test]
     fn sas_axes_follow_the_primary_and_selected_velocity_reference() {
         let mut f = reference();

@@ -8,7 +8,7 @@ use crate::{craft::catalogue_stamp, flight::astronaut::Motion, pilot::Warp};
 use bincode::Options;
 
 // Increment when the layout changes independently of the physics model.
-const TAG: &[u8; 4] = b"KSS\x18";
+const TAG: &[u8; 4] = b"KSS\x19";
 pub const MAX_SNAPSHOT_BYTES: usize = 256 * 1024 * 1024;
 
 impl Session {
@@ -104,6 +104,35 @@ mod tests {
     use crate::{
         control::program::Program, craft::Craft, flight::Body, pilot::Command, recording::Start,
     };
+
+    #[test]
+    fn automatic_speed_remembers_the_last_crossing_through_coast_and_restore() {
+        use crate::flight::{Hold, Vec3};
+        let pod = Craft::decode("KSP7 0 Aa").unwrap();
+        let mut session = Session::new(pod, Start::Orbit(Body::Earth)).unwrap();
+        let f = &mut session.run.sim;
+        f.set_sas(false);
+        // Both quarter-orbit samples are inside the switching band. Only
+        // the second has passed the 400 km apoapsis since the last low pass.
+        let peri = f.body.radius() + 330_000.;
+        let axis = f.body.radius() + 365_000.;
+        f.pos = Vec3::Y * peri;
+        f.vel = Vec3::X * (f.body.mu() * (2. / peri - 1. / axis)).sqrt();
+        let period = f.orbit().period.unwrap();
+        f.step_to(period * 0.25);
+        assert!((360_000. ..370_000.).contains(&f.center_altitude()));
+        assert_eq!(f.reference_velocity(), f.surface_velocity());
+        f.step_to(period * 0.75);
+        assert!((360_000. ..370_000.).contains(&f.center_altitude()));
+        assert_eq!(f.reference_velocity(), f.vel);
+
+        session.command(Command::Suspend(true));
+        let mut saved = Session::from_snapshot(&session.snapshot().unwrap()).unwrap();
+        let f = &mut saved.run.sim;
+        assert_eq!(f.hold_direction(Hold::Prograde), Some(f.vel.normalized()));
+        f.step_to(period * 1.25);
+        assert_eq!(f.reference_velocity(), f.surface_velocity());
+    }
 
     #[test]
     fn turboprop_roll_replays_airspeed_fuel_and_partial_shaft_power() {
