@@ -44,6 +44,8 @@ fn run(name: &str, profile: bool) {
         let craft = Craft::decode(&format!("KSP7 0 Aa{}Ba", "BaEa".repeat(48))).unwrap();
         game.editor.replace(craft);
         assert!(game.editor.report.groups.len() >= 20);
+    } else if name == "vab-engine" {
+        game.editor.capture_engine().unwrap();
     } else if name == "vab-filtered" {
         game.editor.filter_parts("tank").unwrap();
     }
@@ -57,9 +59,16 @@ fn run(name: &str, profile: bool) {
     let mut digest = std::collections::hash_map::DefaultHasher::new();
     let mut count = 0;
     let samples = if profile { 6000 } else { SAMPLES };
+    let pressure =
+        (name == "vab-engine").then(|| engine::pressure_track(&Canvas::new(&mut frame, &input)));
     for i in 0..WARM + samples {
         input.scroll = 0.;
-        (input.mx, input.my) = if name == "vab-stages" {
+        (input.mx, input.my) = if let Some(bar) = pressure {
+            // Keep changing chamber pressure during the measured frames.
+            input.pressed = i == 0;
+            input.down = true;
+            (bar.cx() + bar.w * 0.48 * (i as f32 * 0.13).sin(), bar.cy())
+        } else if name == "vab-stages" {
             if i % 24 == 0 {
                 input.scroll = if (i / 240) % 2 == 0 { 1. } else { -1. };
             }
@@ -130,4 +139,10 @@ fn civilian_editor_ui_frames() {
             run(name, profile);
         }
     }
+}
+
+#[test]
+#[ignore = "release engine editor callback timing with a moving pressure slider"]
+fn engine_designer_frames() {
+    run("vab-engine", false);
 }

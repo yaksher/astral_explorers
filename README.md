@@ -324,6 +324,19 @@ These are full-power ratings. At sea level the Pico cannot lift the fueled lande
 - **Balance.** Toggle **M** for the wet center of mass and **J** for the thrust line at ignition. The yellow marker includes all attached fuel. The blue arrow starts at the thrust-weighted center of firing engines and follows their combined direction. An unpowered first row has no arrow. Both update during placement and transform previews.
 - **Clearance.** There is no fixed part count. Larger designs take more time to check and simulate. The bay checks hull overlap before accepting a group. Leave space for fins.
 
+### Design a liquid rocket engine
+
+In either hangar, right-click an installed engine or its staging icon and choose **Design engine**. Try the bottom F-1 cluster on Saturn V, or place a Pico or Atlas from **Engines**. Choose kerosene, methane or hydrogen with liquid oxygen. All three use the usual fuel and oxidizer tanks and the game’s 45:55 mass split.
+
+Drag the blue points on the cross-section to change throat and exit diameters. The sliders also set chamber pressure, bell length and curvature. At zero curvature the bell is a straight cone. A larger throat passes more propellant. A wider exit expands the exhaust farther, which can improve vacuum performance but cost thrust in air. Compare the solid lines with the dashed stock curves.
+
+- **Pressure** plots thrust in kN and specific impulse in seconds from vacuum to one atmosphere. Hover over either graph to read both values. **Vacuum** and **1 atm** select an endpoint.
+- **10 s burn** plots steady thrust and accumulated impulse in kN·s at the selected pressure. This test assumes full throttle and enough propellant for ten seconds. Both views show the whole engine, including every bell, before its thrust limiter.
+
+**Apply** or **Enter** updates all linked copies together. **Esc** discards the draft. **Z** undoes an applied change. Reopen **Edit engine** and choose **Restore stock** to keep the limiter, role and gimbal settings while returning to the original ratings and geometry. Save the craft to keep its custom engines in KSP12.
+
+The [approximation](src/craft/engine.rs) uses choked flow, an ideal gas expansion and estimated losses from divergence and flow separation. The casing, dry mass and gimbal range stay fixed. The same pressure response drives stage estimates, fuel use, flight and released engines. Imported models, air-breathing engines, boosters and reaction jets keep their catalogue curves.
+
 ### Check landing gear travel
 
 Press **H** or click **Legs** to unfold the gear on the current assembly. **[** and **]** switch between stage layouts. Drag the time slider, press **Space** to pause or play and **G** to reverse. **P** toggles the dotted paths of the feet facing you. Amber dots show the part of the path beyond the travel limit.

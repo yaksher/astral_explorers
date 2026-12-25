@@ -1,7 +1,7 @@
 //! The part window edits one logical part, including its symmetry copies.
 //! A slider previews the live report, but records only one undo on release.
 use super::*;
-use astral_explorers::craft::{Config, EngineRole, Wing};
+use astral_explorers::craft::{Config, EngineDesign, EngineRole, Wing};
 
 fn preset(part: Part, config: Config) -> Part {
     config.wing.map_or(part, |wing| wing.preset)
@@ -139,6 +139,8 @@ pub(super) struct Window {
     index: usize,
     at: (f32, f32),
     drag: Option<Drag>,
+    // Full rating at the two pressure settings offered in the bay.
+    thrust: [f64; 2],
 }
 
 impl Window {
@@ -147,7 +149,7 @@ impl Window {
         (left, (g.w - RIGHT - WIDTH - 8.).max(left))
     }
 
-    fn open(g: &Canvas, index: usize) -> Self {
+    fn open(g: &Canvas, index: usize, thrust: [f64; 2]) -> Self {
         let (left, right) = Self::x_limits(g);
         // Choose the outside of the stack once. Dragging across the
         // centre of the bay must not flip the window to the other side.
@@ -165,6 +167,7 @@ impl Window {
             index,
             at: (x, g.my - 45.),
             drag: None,
+            thrust,
         }
     }
 
@@ -208,6 +211,7 @@ fn rows_top(part: Part) -> f32 {
         Profile::Module { .. } if part.spec().wing_area > 0. => 118.,
         Profile::Booster if part.spec().booster_titles.is_some() => 118.,
         Profile::Separator | Profile::Rail => 114.,
+        Profile::Engine { .. } if EngineDesign::supports(part) => 118.,
         _ => 78.,
     }
 }
@@ -216,6 +220,9 @@ fn header(r: Rect) -> Rect {
 }
 fn close(r: Rect) -> Rect {
     rect(r.right() - 40., r.y + 7., 30., 27.)
+}
+fn design_key(r: Rect) -> Rect {
+    rect(r.x + 12., r.y + 76., r.w - 24., 32.)
 }
 fn reset(r: Rect) -> Rect {
     rect(r.right() - 79., r.bottom() - 39., 67., 28.)
@@ -231,7 +238,7 @@ fn track(r: Rect, part: Part, row: usize) -> Rect {
         28.,
     )
 }
-fn step_key(track: Rect, up: bool) -> Rect {
+pub(super) fn step_key(track: Rect, up: bool) -> Rect {
     rect(
         if up {
             track.right() + 11.
@@ -247,7 +254,20 @@ fn step_key(track: Rect, up: bool) -> Rect {
 impl Editor {
     pub(super) fn open_part(&mut self, g: &Canvas, index: usize) {
         self.selected = Some(index);
-        self.part_window = Some(Window::open(g, index));
+        let part = self.craft.part(index).unwrap();
+        let curve = self
+            .craft
+            .config(index)
+            .unwrap()
+            .engine
+            .map(|d| d.curve(part));
+        let thrust = [0., 1.].map(|atm| {
+            curve.as_ref().map_or_else(
+                || part.spec().thrust_at_pressure(atm),
+                |curve| curve.at_pressure(atm).thrust,
+            )
+        });
+        self.part_window = Some(Window::open(g, index, thrust));
     }
 
     pub(super) fn part_click(&mut self, g: &mut Canvas, camera: &spatial::Camera, inside: bool) {
@@ -306,6 +326,11 @@ impl Editor {
         };
         let mut next = current;
         if g.i.pressed && !window.dragging() {
+            if EngineDesign::supports(part) && g.clicked(design_key(r)) {
+                self.part_window = Some(window);
+                self.open_engine(i);
+                return true;
+            }
             if editable(part) && g.clicked(reset(r)) {
                 next = Config::for_part(preset(part, current));
             }
@@ -371,6 +396,9 @@ impl Editor {
             } else {
                 self.invalidate_preview();
                 self.report = self.craft.check();
+                if next.engine != current.engine {
+                    window.thrust = [0., 1.].map(|atm| part.spec().thrust_at_pressure(atm));
+                }
                 self.notice = None;
             }
         }
@@ -462,6 +490,18 @@ impl Editor {
             );
             return;
         }
+        if EngineDesign::supports(part) {
+            if let Some(engine) = config.engine {
+                key(
+                    g,
+                    design_key(r),
+                    format_args!("Edit engine    /    {} + LOX", engine.propellant.name()),
+                    true,
+                );
+            } else {
+                key(g, design_key(r), "Design engine", false);
+            }
+        }
         if let Some(wing) = config.wing {
             key(g, toggle(r, false), "Fixed", !wing.movable);
             key(g, toggle(r, true), "Movable", wing.movable);
@@ -480,7 +520,14 @@ impl Editor {
         for (row, &field) in Field::fields(part, config).iter().enumerate() {
             let bar = track(r, part, row);
             let live = window.sliding(field);
-            field.draw(g, bar, part, config, live, self.estimates.pressure_atm());
+            field.draw(
+                g,
+                bar,
+                part,
+                config,
+                live,
+                window.thrust[self.estimates.sea_level as usize],
+            );
         }
         if liquid_motor(part, config) {
             g.txt(x, r.bottom() - 75., 13., STEEL, BOLD, "Role");
@@ -518,7 +565,7 @@ impl Editor {
 }
 
 impl Field {
-    fn draw(self, g: &mut Canvas, bar: Rect, part: Part, c: Config, live: bool, atm: f64) {
+    fn draw(self, g: &mut Canvas, bar: Rect, part: Part, c: Config, live: bool, thrust: f64) {
         let [liquid, oxidizer, solid] = c.amounts(part);
         let value = self.value(c);
         let (name, color, amount) = match self {
@@ -528,7 +575,7 @@ impl Field {
             Limit => (
                 "Thrust limiter",
                 AMBER,
-                part.spec().thrust_at_pressure(atm) * f64::from(c.limit) / 100000.,
+                thrust * f64::from(c.limit) / 100000.,
             ),
             Gimbal => ("Gimbal limit", BLUE, c.gimbal_degrees(part)),
             Priority => ("Drain priority", STEEL, 0.),
@@ -573,25 +620,28 @@ impl Field {
             );
             g.right(right, y, 13., color, MONO, format_args!("{value}%"));
         }
-        key(g, step_key(bar, false), "-", false);
-        key(g, step_key(bar, true), "+", false);
         let (lo, hi) = self.range();
-        let t = (value - lo) as f32 / (hi - lo) as f32;
-        let x = bar.x + bar.w * t;
-        let y = bar.cy();
-        g.fill(rect(bar.x, y - 3., bar.w, 6.), BLACK);
-        g.fill(rect(bar.x, y - 3., bar.w * t, 6.), color);
-        let knob = rect(x - 6.5, y - 10., 13., 20.);
-        bevel(g, knob, 3., BLACK, BLACK);
-        bevel(
-            g,
-            knob.inset(1.),
-            2.,
-            if live || g.over(bar) { AMBER } else { WHITE },
-            STEEL,
-        );
-        g.line((x, y - 5.), (x, y + 5.), 1.5, BLACK);
+        slider(g, bar, (value - lo) as f32 / (hi - lo) as f32, color, live);
     }
+}
+
+pub(super) fn slider(g: &mut Canvas, bar: Rect, t: f32, color: Color, live: bool) {
+    key(g, step_key(bar, false), "-", false);
+    key(g, step_key(bar, true), "+", false);
+    let x = bar.x + bar.w * t;
+    let y = bar.cy();
+    g.fill(rect(bar.x, y - 3., bar.w, 6.), BLACK);
+    g.fill(rect(bar.x, y - 3., bar.w * t, 6.), color);
+    let knob = rect(x - 6.5, y - 10., 13., 20.);
+    bevel(g, knob, 3., BLACK, BLACK);
+    bevel(
+        g,
+        knob.inset(1.),
+        2.,
+        if live || g.over(bar) { AMBER } else { WHITE },
+        STEEL,
+    );
+    g.line((x, y - 5.), (x, y + 5.), 1.5, BLACK);
 }
 
 #[cfg(test)]
@@ -958,6 +1008,63 @@ mod tests {
         hit(&mut e, b'Z');
         assert_eq!(e.craft, initial);
         assert_eq!(e.craft.config(i), Some(Config::for_part(Part::Elevon)));
+    }
+
+    #[test]
+    fn custom_engine_apply_cancel_undo_and_restore_preserve_other_controls() {
+        let mut craft = Craft::decode("KSP7 0 FaHa").unwrap();
+        let mut config = craft.config(1).unwrap();
+        config.gimbal_limit = 50;
+        config.limit = 80;
+        craft.set_config(1, config).unwrap();
+        let mut e = Editor::with_design(craft.clone(), "Atlas", false);
+        let panel = open(&mut e, 1);
+        let f = click(&mut e, design_key(panel));
+        assert!(f.texts.iter().any(|t| t.text == "Design engine"));
+        assert!(e.engine.is_some());
+        let button = |e: &mut Editor, label: &str| {
+            let f = draw(e, test_input());
+            let t = f.texts.iter().find(|t| t.text == label).unwrap();
+            click(e, rect(t.x, t.y, 6., 8.));
+        };
+        button(&mut e, "Hydrogen");
+        hit(&mut e, 27);
+        assert!(e.engine.is_none() && e.undo.is_empty());
+        assert_eq!(e.craft, craft);
+        click(&mut e, design_key(panel));
+        button(&mut e, "Methane");
+        hit(&mut e, 13);
+        assert!(e.engine.is_none() && e.part_window.is_none());
+        let design = e.craft.config(1).unwrap().engine.unwrap();
+        assert_eq!(design.propellant, craft::Propellant::Methane);
+        assert_eq!(
+            e.craft.config(1).unwrap(),
+            Config {
+                engine: Some(design),
+                ..config
+            }
+        );
+        assert_eq!(e.undo.len(), 1);
+        let custom = e.craft.clone();
+        let thrust = design.curve(Part::Main).at_pressure(0.).thrust * 0.8;
+        assert!((e.report.groups[0].stage.thrust - thrust).abs() < 1e-7);
+        hit(&mut e, b'Z');
+        assert_eq!(e.craft, craft);
+        hit(&mut e, b'Y');
+        assert_eq!(e.craft, custom);
+        let panel = open(&mut e, 1);
+        let f = click(&mut e, design_key(panel));
+        assert!(
+            f.texts
+                .iter()
+                .any(|t| t.text == format!("{:.1} kN", thrust * 0.001))
+        );
+        button(&mut e, "Apply    Enter");
+        assert_eq!(e.undo.len(), 1);
+        click(&mut e, design_key(panel));
+        button(&mut e, "Restore stock");
+        assert_eq!(e.craft, craft);
+        assert_eq!(e.undo.len(), 2);
     }
 
     #[test]
