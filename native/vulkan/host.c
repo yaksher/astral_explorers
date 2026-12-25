@@ -88,11 +88,12 @@ uint64_t kl_resident_bytes(void) {
     return ok==2?(uint64_t)rss*(uint64_t)sysconf(_SC_PAGESIZE):0;
 #endif
 }
-enum { BG,SHAPE,FONT,VEHICLE,NAV,TERRAIN,TREE,BILLBOARD,COURSE,EFFECT,THUMBNAIL,PIPE_COUNT };
-enum { AIR,NOISE,GROUND,TREES,WEATHER,CIRRUS,SKY,SURFACE_LIGHT,SKY_CLOUD,ATLAS,ALBEDO,THUMBS,TEX_COUNT };
+enum { BG,SHAPE,FONT,VEHICLE,NAV,TERRAIN,TREE,BILLBOARD,COURSE,EFFECT,THUMBNAIL,SHADOW,PIPE_COUNT };
+enum { AIR,NOISE,GROUND,TREES,WEATHER,CIRRUS,SKY,SURFACE_LIGHT,SKY_CLOUD,ATLAS,ALBEDO,THUMBS,SHADOW_MASK,TEX_COUNT };
 enum { LAST_BAKE=WEATHER+SKY_HAS_CIRRUS, SKY_SAMPLERS=3+SKY_HAS_CIRRUS };
 enum { SHAPES,LETTERS,MODEL,INDEX,TERRAIN_BUF,TREE_BUF,SPRITES,EFFECTS,GRID,FLEX,STRAIGHT,BUF_COUNT };
 enum { THUMB_EDGE=128,THUMB_BYTES=THUMB_EDGE*THUMB_EDGE*4,THUMB_ANCHOR_MAX=32,THUMB_OVERRIDE_MAX=4 };
+enum { SHADOW_EDGE=1024 };
 typedef struct {
     SDL_GPUTexture *texture;
     uint8_t *pixels;
@@ -262,20 +263,23 @@ static SDL_GPUShader *shader(Renderer *r,const uint32_t *code,size_t size,SDL_GP
 static bool pipeline(Renderer *r,int id,SDL_GPUShader *v,SDL_GPUShader *f) {
     bool ok=false;
     if(v&&f){
-        bool blend=id==SHAPE||id==FONT||id==VEHICLE||id==NAV||id==BILLBOARD||id==EFFECT||id==THUMBNAIL;
-        bool premultiply=id==EFFECT||id==THUMBNAIL;
-        bool overlay=id==SHAPE||id==FONT||id==NAV||id==THUMBNAIL;
-        SDL_GPUColorTargetDescription color={.format=SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM,.blend_state={
+        bool shadow=id==SHADOW;
+        bool blend=id==SHAPE||id==FONT||id==VEHICLE||id==NAV||id==BILLBOARD||id==EFFECT||id==THUMBNAIL||shadow;
+        bool premultiply=id==EFFECT||id==THUMBNAIL||shadow;
+        bool overlay=id==SHAPE||id==FONT||id==NAV||id==THUMBNAIL||shadow;
+        SDL_GPUBlendOp blend_op=shadow?SDL_GPU_BLENDOP_MAX:SDL_GPU_BLENDOP_ADD;
+        SDL_GPUBlendFactor dst_blend=shadow?SDL_GPU_BLENDFACTOR_ONE:SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
+        SDL_GPUColorTargetDescription color={.format=shadow?SDL_GPU_TEXTUREFORMAT_R16G16_FLOAT:SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM,.blend_state={
             .src_color_blendfactor=premultiply?SDL_GPU_BLENDFACTOR_ONE:SDL_GPU_BLENDFACTOR_SRC_ALPHA,
-            .dst_color_blendfactor=SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA,.color_blend_op=SDL_GPU_BLENDOP_ADD,
-            .src_alpha_blendfactor=SDL_GPU_BLENDFACTOR_ONE,.dst_alpha_blendfactor=SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA,.alpha_blend_op=SDL_GPU_BLENDOP_ADD,.enable_blend=blend}};
+            .dst_color_blendfactor=dst_blend,.color_blend_op=blend_op,
+            .src_alpha_blendfactor=SDL_GPU_BLENDFACTOR_ONE,.dst_alpha_blendfactor=dst_blend,.alpha_blend_op=blend_op,.enable_blend=blend}};
         SDL_GPUGraphicsPipelineCreateInfo ci={.vertex_shader=v,.fragment_shader=f,
             .primitive_type=(id==NAV||id==THUMBNAIL)?SDL_GPU_PRIMITIVETYPE_TRIANGLESTRIP:SDL_GPU_PRIMITIVETYPE_TRIANGLELIST,
             .rasterizer_state={.fill_mode=SDL_GPU_FILLMODE_FILL,.cull_mode=SDL_GPU_CULLMODE_NONE,.enable_depth_clip=true},
-            .multisample_state={.sample_count=r->samples},
+            .multisample_state={.sample_count=shadow?SDL_GPU_SAMPLECOUNT_1:r->samples},
             .depth_stencil_state={.compare_op=id==BG?SDL_GPU_COMPAREOP_EQUAL:SDL_GPU_COMPAREOP_GREATER,
               .enable_depth_test=!overlay,.enable_depth_write=!overlay&&id!=BG&&id!=EFFECT},
-            .target_info={.color_target_descriptions=&color,.num_color_targets=1,.depth_stencil_format=SDL_GPU_TEXTUREFORMAT_D32_FLOAT,.has_depth_stencil_target=true}};
+            .target_info={.color_target_descriptions=&color,.num_color_targets=1,.depth_stencil_format=SDL_GPU_TEXTUREFORMAT_D32_FLOAT,.has_depth_stencil_target=!shadow}};
         ok=(r->pipelines[id]=SDL_CreateGPUGraphicsPipeline(r->gpu,&ci))!=NULL;
     }
     if(v)SDL_ReleaseGPUShader(r->gpu,v);
@@ -410,14 +414,15 @@ static bool setup(Renderer *r){
     if(!pipeline(r,BG,VS(bgVertex,0,0),FS(bgFragment,2,1))||
        !pipeline(r,SHAPE,VS(shapeVertex,1,1),FS(shapeFragment,0,0))||
        !pipeline(r,FONT,VS(fontVertex,1,1),FS(fontFragment,1,0))||
-       !pipeline(r,VEHICLE,VS(vehicleVertex,2,2),FS(vehicleFragment,1,1))||
+       !pipeline(r,VEHICLE,VS(vehicleVertex,2,2),FS(vehicleFragment,2,1))||
        !pipeline(r,NAV,VS(navVertex,0,1),FS(navFragment,0,1))||
-       !pipeline(r,TERRAIN,VS(terrainVertex,1,1),FS(terrainFragment,5,1))||
+       !pipeline(r,TERRAIN,VS(terrainVertex,1,1),FS(terrainFragment,6,1))||
        !pipeline(r,TREE,VS(treeVertex,1,1),FS(treeFragment,2,1))||
        !pipeline(r,BILLBOARD,VS(billboardVertex,1,1),FS(billboardFragment,3,1))||
        !pipeline(r,COURSE,VS(vehicleVertex,2,2),FS(courseFragment,0,1))||
        !pipeline(r,EFFECT,VS(effectVertex,1,1),FS(effectFragment,1,0))||
-       !pipeline(r,THUMBNAIL,VS(thumbnailVertex,0,2),FS(thumbnailFragment,1,0)))return false;
+       !pipeline(r,THUMBNAIL,VS(thumbnailVertex,0,2),FS(thumbnailFragment,1,0))||
+       !pipeline(r,SHADOW,VS(vehicleVertex,2,2),FS(shadowFragment,0,0)))return false;
     r->tex[AIR]=field(r,SDL_GPU_TEXTURETYPE_2D,256,128,1,1);
     r->tex[NOISE]=texture(r,VOLUME_TYPE,SDL_GPU_TEXTUREFORMAT_R32G32B32A32_FLOAT,SDL_GPU_TEXTUREUSAGE_SAMPLER,96,96,96,7);
     r->tex[GROUND]=texture(r,VOLUME_TYPE,SDL_GPU_TEXTUREFORMAT_R32G32B32A32_FLOAT,SDL_GPU_TEXTUREUSAGE_SAMPLER,96,96,96,7);
@@ -659,7 +664,7 @@ static SDL_GPUTexture *thumbnail_layer(Renderer *r,uint32_t *page){
     return r->tex[THUMBS];
 }
 static void bindtex(Renderer *r,SDL_GPURenderPass *pass,SDL_GPUTexture *const *t,const bool *repeat,int n){
-    SDL_GPUTextureSamplerBinding b[5];
+    SDL_GPUTextureSamplerBinding b[6];
     for(int i=0;i<n;i++){b[i].texture=t[i];b[i].sampler=repeat&&repeat[i]?r->repeat:r->clamp;}
     SDL_BindGPUFragmentSamplers(pass,0,b,n);
 }
@@ -734,6 +739,51 @@ static bool upload_scenery(Renderer *r,SDL_GPUCopyPass *copy,const Packet *p){
     if(ok)scenery_uploaded(&r->scenery,p->sceneryRevision,p->patchCount,p->treeCount,p->spriteCount);
     return ok;
 }
+static void bind_hull_pose(Renderer *r,SDL_GPUCommandBuffer *cmd,SDL_GPURenderPass *pass,bool flex,uint32_t first){
+    SDL_GPUBuffer *buffers[]={r->buf[MODEL],r->buf[flex?FLEX:STRAIGHT]};
+    SDL_BindGPUVertexStorageBuffers(pass,0,buffers,2);
+    uint32_t base[4]={flex?first:0};
+    SDL_PushGPUVertexUniformData(cmd,1,base,sizeof(base));
+}
+
+static void bind_hull_indices(Renderer *r,SDL_GPURenderPass *pass){
+    SDL_GPUBufferBinding index={.buffer=r->buf[INDEX]};
+    SDL_BindGPUIndexBuffer(pass,&index,SDL_GPU_INDEXELEMENTSIZE_32BIT);
+}
+
+static void draw_debris(Renderer *r,SDL_GPUCommandBuffer *cmd,SDL_GPURenderPass *pass,const Packet *p,float scene[92]){
+    scene[70]=-1;
+    for(size_t i=0;i<p->debrisCount;i++){
+        const DebrisDraw *d=&p->debris[i];
+        bind_hull_pose(r,cmd,pass,d->flexCount!=0,d->flexStart);
+        memcpy(scene+56,d->pose,sizeof(d->pose));
+        SDL_PushGPUVertexUniformData(cmd,0,scene,sizeof(p->scene));
+        SDL_DrawGPUIndexedPrimitives(pass,d->count,1,d->first,0,0);
+    }
+}
+
+static bool draw_shadow(Renderer *r,SDL_GPUCommandBuffer *cmd,const Packet *p){
+    SDL_GPUTexture **mask=&r->tex[SHADOW_MASK];
+    if(!*mask)*mask=texture(r,SDL_GPU_TEXTURETYPE_2D,SDL_GPU_TEXTUREFORMAT_R16G16_FLOAT,
+        SDL_GPU_TEXTUREUSAGE_COLOR_TARGET|SDL_GPU_TEXTUREUSAGE_SAMPLER,SHADOW_EDGE,SHADOW_EDGE,1,1);
+    if(!*mask)return fail("create craft shadow mask");
+    SDL_GPUColorTargetInfo target={.texture=*mask,.clear_color={0,0,0,0},.load_op=SDL_GPU_LOADOP_CLEAR,
+        .store_op=SDL_GPU_STOREOP_STORE,.cycle=true};
+    SDL_GPURenderPass *pass=SDL_BeginGPURenderPass(cmd,&target,1,NULL);
+    if(!pass)return fail("begin craft shadow pass");
+    SDL_BindGPUGraphicsPipeline(pass,r->pipelines[SHADOW]);
+    bind_hull_indices(r,pass);
+    bind_hull_pose(r,cmd,pass,p->flexCount!=0,0);
+    float scene[92];
+    memcpy(scene,p->scene,sizeof(scene));
+    scene[2]=-1.f;
+    SDL_PushGPUVertexUniformData(cmd,0,scene,sizeof(scene));
+    SDL_DrawGPUIndexedPrimitives(pass,(Uint32)p->activeCount,1,0,0,0);
+    draw_debris(r,cmd,pass,p,scene);
+    SDL_EndGPURenderPass(pass);
+    return true;
+}
+
 static bool render_to(Renderer *r,SDL_GPUCommandBuffer *cmd,const Packet *p,const Input *input,SDL_GPUTexture *present){
     bool outside=p->scene[2]!=0,show=p->scene[34]>0&&p->activeCount>0;
     bool show_mesh=show||p->portrait;
@@ -784,6 +834,9 @@ static bool render_to(Renderer *r,SDL_GPUCommandBuffer *cmd,const Packet *p,cons
 #else
     if(outside&&!sky(r,cmd,p))return false;
 #endif
+    bool cast_shadow=show&&p->scene[2]==1.f&&p->scene[42]>0.f;
+    if(cast_shadow&&!draw_shadow(r,cmd,p))return false;
+    SDL_GPUTexture *shadow=cast_shadow?r->tex[SHADOW_MASK]:r->tex[AIR];
     // The acquired swapchain image is write-only, belongs solely to this
     // command and must never cycle. At 4x resolve directly into it, keeping
     // the ordinary cycled multisample and depth targets unchanged.
@@ -806,8 +859,8 @@ static bool render_to(Renderer *r,SDL_GPUCommandBuffer *cmd,const Packet *p,cons
 #define DRAW(n,instances,first) SDL_DrawGPUPrimitives(pass,(Uint32)(n),(Uint32)(instances),(Uint32)(first),0)
     if(p->patchCount){
         PIPE(TERRAIN);FRAG_SCENE();VERT_SCENE(p->scene);
-        SDL_GPUTexture *t[]={sky_tex,light,r->tex[NOISE],r->tex[GROUND],cloud};bool rep[]={false,false,true,true,false};
-        bindtex(r,pass,t,rep,5);bindbuf(pass,r->buf[TERRAIN_BUF]);
+        SDL_GPUTexture *t[]={sky_tex,light,r->tex[NOISE],r->tex[GROUND],cloud,shadow};bool rep[]={false,false,true,true,false,false};
+        bindtex(r,pass,t,rep,6);bindbuf(pass,r->buf[TERRAIN_BUF]);
         SDL_GPUBufferBinding grid={.buffer=r->buf[GRID]};SDL_BindGPUIndexBuffer(pass,&grid,SDL_GPU_INDEXELEMENTSIZE_16BIT);
         SDL_DrawGPUIndexedPrimitives(pass,8*8*6,(Uint32)p->patchCount,0,0,0);
         if(p->treeCount){PIPE(TREE);FRAG_SCENE();VERT_SCENE(p->scene);bindtex(r,pass,t,NULL,2);bindbuf(pass,r->buf[TREE_BUF]);DRAW(144,p->treeCount,0);}
@@ -816,10 +869,9 @@ static bool render_to(Renderer *r,SDL_GPUCommandBuffer *cmd,const Packet *p,cons
     PIPE(BG);FRAG_SCENE();SDL_GPUTexture *bg[]={sky_tex,cloud};bindtex(r,pass,bg,NULL,2);DRAW(3,1,0);
     if(show){
         PIPE(VEHICLE);FRAG_SCENE();VERT_SCENE(p->scene);
-        SDL_GPUTexture *albedo[]={r->tex[ALBEDO]};bool repeat[]={true};bindtex(r,pass,albedo,repeat,1);
-        SDL_GPUBuffer *vbuf[]={r->buf[MODEL],r->buf[p->flexCount?FLEX:STRAIGHT]};SDL_BindGPUVertexStorageBuffers(pass,0,vbuf,2);
-        uint32_t base[4]={0};SDL_PushGPUVertexUniformData(cmd,1,base,sizeof(base));
-        SDL_GPUBufferBinding index={.buffer=r->buf[INDEX]};SDL_BindGPUIndexBuffer(pass,&index,SDL_GPU_INDEXELEMENTSIZE_32BIT);
+        SDL_GPUTexture *surfaces[]={r->tex[ALBEDO],shadow};bool repeat[]={true,false};bindtex(r,pass,surfaces,repeat,2);
+        bind_hull_pose(r,cmd,pass,p->flexCount!=0,0);
+        bind_hull_indices(r,pass);
         size_t hull=p->activeCount;
         while(hull>=3){
             const uint32_t *tri=p->indices+hull-3;
@@ -837,15 +889,11 @@ static bool render_to(Renderer *r,SDL_GPUCommandBuffer *cmd,const Packet *p,cons
             }
             if(end)SDL_DrawGPUIndexedPrimitives(pass,(Uint32)(end-first),13,(Uint32)first,0,1);
         }
-        if(hull<p->activeCount){PIPE(COURSE);FRAG_SCENE();VERT_SCENE(p->scene);SDL_BindGPUVertexStorageBuffers(pass,0,vbuf,2);SDL_PushGPUVertexUniformData(cmd,1,base,sizeof(base));SDL_DrawGPUIndexedPrimitives(pass,(Uint32)(p->activeCount-hull),1,(Uint32)hull,0,0);}
+        if(hull<p->activeCount){PIPE(COURSE);FRAG_SCENE();VERT_SCENE(p->scene);bind_hull_pose(r,cmd,pass,p->flexCount!=0,0);SDL_DrawGPUIndexedPrimitives(pass,(Uint32)(p->activeCount-hull),1,(Uint32)hull,0,0);}
         if(p->debrisCount){
-            PIPE(VEHICLE);FRAG_SCENE();bindtex(r,pass,albedo,repeat,1);float scene[92];memcpy(scene,p->scene,sizeof(scene));scene[70]=-1;
-            for(size_t i=0;i<p->debrisCount;i++){
-                const DebrisDraw *d=&p->debris[i];vbuf[1]=r->buf[d->flexCount?FLEX:STRAIGHT];SDL_BindGPUVertexStorageBuffers(pass,0,vbuf,2);
-                base[0]=d->flexCount?d->flexStart:0;SDL_PushGPUVertexUniformData(cmd,1,base,sizeof(base));
-                memcpy(scene+56,d->pose,sizeof(d->pose));VERT_SCENE(scene);
-                SDL_DrawGPUIndexedPrimitives(pass,d->count,1,d->first,0,0);
-            }
+            PIPE(VEHICLE);FRAG_SCENE();bindtex(r,pass,surfaces,repeat,2);
+            float scene[92];memcpy(scene,p->scene,sizeof(scene));
+            draw_debris(r,cmd,pass,p,scene);
         }
     }
     if(p->effectCount){
@@ -872,10 +920,9 @@ static bool render_to(Renderer *r,SDL_GPUCommandBuffer *cmd,const Packet *p,cons
             SDL_GPUViewport inset={b[0]*sx,b[1]*sy,b[2]*sx,b[3]*sy,.5f,1.f};
             SDL_SetGPUViewport(pass,&inset);
             PIPE(VEHICLE);
-            SDL_GPUTexture *albedo[]={r->tex[ALBEDO]};bool repeat[]={true};bindtex(r,pass,albedo,repeat,1);
-            SDL_GPUBuffer *vbuf[]={r->buf[MODEL],r->buf[STRAIGHT]};SDL_BindGPUVertexStorageBuffers(pass,0,vbuf,2);
-            SDL_GPUBufferBinding index={.buffer=r->buf[INDEX]};SDL_BindGPUIndexBuffer(pass,&index,SDL_GPU_INDEXELEMENTSIZE_32BIT);
-            uint32_t base[4]={0};SDL_PushGPUVertexUniformData(cmd,1,base,sizeof(base));
+            SDL_GPUTexture *surfaces[]={r->tex[ALBEDO],r->tex[AIR]};bool repeat[]={true,false};bindtex(r,pass,surfaces,repeat,2);
+            bind_hull_pose(r,cmd,pass,false,0);
+            bind_hull_indices(r,pass);
             float scene[92];portrait_scene(portrait,scene);
             SDL_PushGPUFragmentUniformData(cmd,0,scene,sizeof(scene));
             for(size_t j=0;j<p->portraitCount;j++){

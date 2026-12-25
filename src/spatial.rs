@@ -767,14 +767,24 @@ impl Model {
         local: impl Fn(Vec3) -> Vec3 + Copy,
         cam: &Camera,
         size: (f32, f32),
-    ) {
+    ) -> f64 {
+        // Fit the light's view around the same local origin as the camera.
+        // A distant speck mustn't consume the resolution of a close-up.
+        let range = 2. * cam.eye.len();
+        let mut reach = 0_f64;
         let hulls = pieces.iter().chain(&self.peers);
         for (cached, d) in self.debris.iter().zip(hulls) {
-            let delta = local(d.pos - origin) - cam.eye;
+            let center = local(d.pos - origin);
+            let delta = center - cam.eye;
             // The longest exhaust extends 8 exit radii past the bell, plus flicker.
-            let bound = d.radius() + if cached.exhaust.is_empty() { 0. } else { 7. };
+            let radius = d.radius();
+            let bound = radius + if cached.exhaust.is_empty() { 0. } else { 7. };
             if !cam.visible(delta, bound, size.0, size.1) {
                 continue;
+            }
+            let distance = center.len();
+            if distance < range + radius {
+                reach = reach.max(distance + radius);
             }
             let [x, y, z] = d.basis().map(local);
             let c = d.center_of_mass();
@@ -800,6 +810,7 @@ impl Model {
                 pose,
             });
         }
+        reach
     }
 
     fn hit(&mut self, o: Vec3, d: Vec3) -> Option<usize> {
@@ -1157,6 +1168,17 @@ impl Camera {
 fn put(s: &mut [f32], i: usize, v: Vec3) {
     s[i..i + 3].copy_from_slice(&[v.x as f32, v.y as f32, v.z as f32]);
 }
+
+// Slot 42 sizes the orthographic shadow map in metres, including a margin
+// for external fittings and the edge filter. Only the GPU's posed triangles
+// determine coverage. Zero skips the entire pass on both backends.
+fn shadow_radius(s: &mut crate::platform::Scene, reach: f64) {
+    s[42] = if s[40] > 0. && s[13] < 124. && reach > 0. {
+        (1.1 * reach + 0.1) as f32
+    } else {
+        0.
+    };
+}
 pub(crate) fn pilot_portrait(g: &mut Canvas, bounds: Rect, f: &Flight) {
     crew_scene::portrait(g, bounds, f);
 }
@@ -1370,7 +1392,6 @@ pub fn pilot_scene(
     group: &Group,
     f: &Flight,
 ) -> (Camera, Camera) {
-    let height = group.size.axial;
     let mut cam = camera.view(area, group.size, f, f64::from(g.i.dt.clamp(0., 0.1)));
     let up = f.up();
     let east = f.east();
@@ -1391,13 +1412,15 @@ pub fn pilot_scene(
     };
     let near = f.body == Body::Earth && (site - cam.eye).len() < spaceport::RANGE;
     let firing = g.f.model.flight(&group.instances, near, f);
-    if !f.pressure_loss() {
-        canopy::draw(&mut g.f.model, &mut cam, camera, group, f);
-    }
+    let canopy = if f.pressure_loss() {
+        0.
+    } else {
+        canopy::draw(&mut g.f.model, &mut cam, camera, group, f)
+    };
     camera.aim(g, &mut cam, group.size, area);
     let s = &mut g.f.scene;
     s[8] = altitude as f32;
-    s[13] = (altitude - f.terrain().height(f.body, up, f.time)) as f32;
+    s[13] = f.altitude() as f32;
     let inertial = |v: Vec3| east * v.x + up * v.y + south * v.z;
     let view = crate::landscape::View {
         axes: [cam.right, cam.up, cam.forward].map(inertial),
@@ -1424,7 +1447,10 @@ pub fn pilot_scene(
     // Above the limb the eye can be many radii from the craft's vertical.
     let radial = cam.eye + Vec3::Y * (f.body.radius() + altitude);
     let model = &mut g.f.model;
-    model.draw_hulls(f.debris(), f.pos, local, &cam, (g.w, g.h));
+    let mut reach = model.draw_hulls(f.debris(), f.pos, local, &cam, (g.w, g.h));
+    if !f.pressure_loss() && s[13] < 124. {
+        reach = reach.max(f.model_frame().1.len()).max(canopy);
+    }
     if near && cam.visible(site - cam.eye, 285., g.w, g.h) {
         let mut pose = [0.; 12];
         put(&mut pose, 0, site - cam.eye);
@@ -1445,7 +1471,6 @@ pub fn pilot_scene(
     s[12] = (radial.len() - f.body.radius()).max(0.1) as f32;
     s[10] = f32::from(crate::landscape::terrain_key(f.body));
     s[14..18].copy_from_slice(&f.fin_angles());
-    s[42] = height;
     put(s, 43, east);
     // The shader reconstructs the center as vertical times radius.
     // Pack against the radius it actually receives, so rounding the
@@ -1465,6 +1490,7 @@ pub fn pilot_scene(
     s[83] = f.throttle as f32;
     cam.submit(s, right, nose, pad);
     sky.submit_flight(s, local);
+    shadow_radius(s, reach);
     s[69] = (f.body.mu() / (f.body.radius() + altitude).max(1.).powi(2)) as f32;
     if f.body.has_ocean() && altitude < 2500. {
         s[87] = f.time.rem_euclid(256.) as f32;
@@ -1498,6 +1524,58 @@ mod tests {
     use super::*;
     use crate::draw::rect;
     use astral_explorers::craft::{Craft, Part, TankShape};
+
+    #[test]
+    fn daylight_shadow_map_contains_the_whole_hull_and_skips_high_flight() {
+        use crate::platform::{Frame, test_input};
+        let plane = Craft::decode(include_str!("../examples/survey-plane.craft")).unwrap();
+        let mut frame = Frame::default();
+        let input = test_input();
+        for mut f in [
+            Flight::runway(&plane).unwrap(),
+            Flight::try_new(&Craft::default()).unwrap(),
+        ] {
+            let mut previous = None;
+            for zoom in [0.5, 2.] {
+                let mut g = Canvas::new(&mut frame, &input);
+                let area = rect(0., 0., g.w, g.h);
+                let mut camera = FlightCamera::default();
+                camera.set_view("free", zoom).unwrap();
+                pilot(&mut g, area, &mut camera, f.display_group(), &f);
+                let radius = f64::from(g.f.scene[42]);
+                assert!(radius > 0.);
+                if let Some(last) = previous.replace(radius) {
+                    assert_eq!(last, radius);
+                }
+                let hull = g.f.model.posed_hull(None, f.fin_angles()).unwrap();
+                let axis = |i| vector(g.f.scene[i..i + 3].try_into().unwrap());
+                let tip = axis(20) + axis(56);
+                for &id in hull.indices {
+                    if hull.vertices[id as usize].part & 0xc000_0000 == 0 {
+                        let p = hull.point(id);
+                        let point = tip + axis(59) * p.x + axis(62) * p.y + axis(65) * p.z;
+                        assert!(point.len() < radius);
+                    }
+                }
+            }
+            shadow_radius(&mut frame.scene, 0.);
+            assert_eq!(frame.scene[42], 0.);
+            frame.scene[40] = -1.;
+            shadow_radius(&mut frame.scene, 20.);
+            assert_eq!(frame.scene[42], 0.);
+            f.pos = f.up() * (flight::EARTH_RADIUS + 1000.);
+            let mut g = Canvas::new(&mut frame, &input);
+            let area = rect(0., 0., g.w, g.h);
+            pilot(
+                &mut g,
+                area,
+                &mut FlightCamera::default(),
+                f.display_group(),
+                &f,
+            );
+            assert_eq!(g.f.scene[42], 0.);
+        }
+    }
 
     #[test]
     fn assembly_revision_observes_signed_zero_in_attachment_geometry() {

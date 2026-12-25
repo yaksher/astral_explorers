@@ -1,6 +1,6 @@
 # Vulkan desktop adapter
 
-The Rust presenter and KFR v14 contract are shared with Metal. The C adapter
+The Rust presenter and KFR v15 contract are shared with Metal. The C adapter
 uses SDL3's GPU API with the driver name `vulkan` and SPIR-V as the only
 accepted shader format. It does not create or modify simulation state.
 
@@ -24,8 +24,11 @@ The generator writes reviewable HLSL and SPIR-V in Cargo's OUT_DIR.
 
 The Vulkan host retains mesh/index and texture-page revisions, copies Rust
 packet slices before returning from each draw, and lets SDL retire cycled
-resources after their last GPU use. It follows the Metal scene order:
-terrain/trees, reverse-depth sky, craft and subdraws, effects, navball,
+resources after their last GPU use. Both hosts first project nearby sunlit
+craft into a single-sample RG16Float shadow map with MAX blending. The
+[shadow check](../../tools/test_craft_shadows.py) exercises the same frame
+on either backend. The main pass draws terrain and trees, reverse-depth
+sky, craft and subdraws, effects, navball,
 interleaved thumbnail/HUD shapes and glyphs. A window with an acquired
 BGRA8 UNORM swapchain renders or resolves directly into it. Other formats
 retain the same offscreen nearest blit; capture/replay retain their

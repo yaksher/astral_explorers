@@ -462,7 +462,7 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
     id<MTLCommandQueue> _queue;
     ShaderSet *_shaders;
     id<MTLBuffer> _grid;
-    id<MTLTexture> _skyView, _surfaceLight, _skyCloud;
+    id<MTLTexture> _skyView, _surfaceLight, _skyCloud, _shipShadow;
     id<MTLCommandBuffer> _skyWriter;
     float _skyScene[92];
     BOOL _hasSky, _forceSky;
@@ -507,6 +507,11 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
     _queue=[device newCommandQueue];
     _shaders=[ShaderSet new];
     if(!_queue || ![_shaders build:code device:device queue:_queue samples:samples])return NO;
+    MTLTextureDescriptor *shadow=[MTLTextureDescriptor texture2DDescriptorWithPixelFormat:MTLPixelFormatRG16Float
+        width:1024 height:1024 mipmapped:NO];
+    shadow.storageMode=MTLStorageModePrivate;
+    shadow.usage=MTLTextureUsageRenderTarget|MTLTextureUsageShaderRead;
+    _shipShadow=[device newTextureWithDescriptor:shadow];
     for(int j=0;j<3;j++)_slots[j]=dispatch_semaphore_create(1);
     // One 9 x 9 vertex grid per instance, shared by both bodies and every LOD.
     uint16_t grid[8*8*6];
@@ -528,7 +533,7 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
     depth.depthCompareFunction=MTLCompareFunctionAlways;
     _overlay=[device newDepthStencilStateWithDescriptor:depth];
     _atlas=buildFont(device,_adv);
-    return _atlas && _queue && _depth && _translucent && _background && _overlay;
+    return _atlas && _queue && _depth && _translucent && _background && _overlay && _shipShadow;
 }
 // Only the smooth atmospheric field is filtered. Planet silhouettes, surface
 // detail, stars, the vehicle and the UI still use the full drawable.
@@ -580,6 +585,54 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
     _skyWriter=_hasSky?cmd:nil;
     return YES;
 }
+// Secondary hulls use exactly the same poses in the sun and camera views.
+-(void)drawSubmeshes:(id<MTLRenderCommandEncoder>)enc packet:(const Packet*)p
+              buffer:(id<MTLBuffer>)buf flexOffset:(size_t)flexOffset casting:(BOOL)casting {
+    if(!p->debrisCount)return;
+    static const float straight[8]={0};
+    float scene[92];
+    memcpy(scene,p->scene,sizeof(scene));
+    if(casting)scene[2]=-1.f;
+    scene[70]=-1.f; // Only the active vessel owns the part selection.
+    bool bent=p->flexCount!=0;
+    for(size_t j=0;j<p->debrisCount;j++){
+        const DebrisDraw *d=&p->debris[j];
+        if(d->flexCount)[enc setVertexBuffer:buf offset:flexOffset+d->flexStart*sizeof(*p->flex) atIndex:3];
+        else if(bent)[enc setVertexBytes:straight length:sizeof(straight) atIndex:3];
+        bent=d->flexCount!=0;
+        memcpy(scene+56,d->pose,sizeof(d->pose));
+        [enc setVertexBytes:scene length:sizeof(scene) atIndex:2];
+        [enc drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:d->count indexType:MTLIndexTypeUInt32
+                       indexBuffer:_indices indexBufferOffset:sizeof(uint32_t)*d->first];
+    }
+}
+
+-(BOOL)encodeShipShadow:(id<MTLCommandBuffer>)cmd packet:(const Packet*)p
+                 buffer:(id<MTLBuffer>)buf flexOffset:(size_t)flexOffset {
+    MTLRenderPassDescriptor *pass=[MTLRenderPassDescriptor renderPassDescriptor];
+    pass.colorAttachments[0].texture=_shipShadow;
+    pass.colorAttachments[0].loadAction=MTLLoadActionClear;
+    pass.colorAttachments[0].storeAction=MTLStoreActionStore;
+    pass.colorAttachments[0].clearColor=MTLClearColorMake(0,0,0,0);
+    id<MTLRenderCommandEncoder> enc=[cmd renderCommandEncoderWithDescriptor:pass];
+    if(!enc)return NO;
+    [enc setRenderPipelineState:_shaders->_pipelines[11]];
+    [enc setVertexBuffer:_model offset:0 atIndex:0];
+    static const float straight[8]={0};
+    if(p->flexCount)[enc setVertexBuffer:buf offset:flexOffset atIndex:3];
+    else [enc setVertexBytes:straight length:sizeof(straight) atIndex:3];
+    float scene[92];
+    memcpy(scene,p->scene,sizeof(scene));
+    scene[2]=-1.f;
+    scene[70]=-1.f;
+    [enc setVertexBytes:scene length:sizeof(scene) atIndex:2];
+    [enc drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:p->activeCount
+                     indexType:MTLIndexTypeUInt32 indexBuffer:_indices indexBufferOffset:0];
+    [self drawSubmeshes:enc packet:p buffer:buf flexOffset:flexOffset casting:YES];
+    [enc endEncoding];
+    return YES;
+}
+
 // A caller submitting several offscreen frames can collect their completion
 // handles. Ordinary capture and recording always wait before reading pixels.
 -(BOOL)render:(MTLRenderPassDescriptor*)pass drawable:(id<CAMetalDrawable>)drawable
@@ -697,6 +750,10 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
     if(outside&&![self encodeSky:cmd target:pass.colorAttachments[0].texture packet:&p]){
         dispatch_semaphore_signal(available);return NO;
     }
+    BOOL shadowActive=showModel && p.scene[2]==1.f && p.scene[42]>0.f;
+    if(shadowActive && ![self encodeShipShadow:cmd packet:&p buffer:buf flexOffset:flexOffset]){
+        dispatch_semaphore_signal(available);return NO;
+    }
     if(!outside && _skyWriter){_skyWriter=nil;_hasSky=NO;}
     id<MTLRenderCommandEncoder> enc=[cmd renderCommandEncoderWithDescriptor:pass];
     if(!enc){dispatch_semaphore_signal(available);return NO;}
@@ -712,6 +769,7 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
     [enc setFragmentTexture:outside?_skyView:_shaders->_air atIndex:0];
     [enc setFragmentTexture:outside?_surfaceLight:_shaders->_air atIndex:1];
     [enc setFragmentTexture:outside?_skyCloud:_shaders->_air atIndex:4];
+    [enc setFragmentTexture:shadowActive?_shipShadow:_shaders->_air atIndex:6];
     if(p.patchCount){
         [enc setRenderPipelineState:_shaders->_pipelines[5]];
         [enc setFragmentTexture:_shaders->_noise atIndex:2];
@@ -783,26 +841,7 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
                            indexBuffer:_indices indexBufferOffset:sizeof(uint32_t)*hull];
             [enc setRenderPipelineState:_shaders->_pipelines[3]];
         }
-        // Keep the original camera uniforms intact for subsequent passes.
-        if(p.debrisCount){
-            bool bent=p.flexCount!=0;
-            float scene[92];
-            memcpy(scene,p.scene,sizeof(scene));
-            scene[70]=-1.f; // Only the active vessel owns the part selection.
-            for(size_t j=0;j<p.debrisCount;j++){
-                const DebrisDraw *d=&p.debris[j];
-                if(d->flexCount){
-                    [enc setVertexBuffer:buf offset:flexOffset+d->flexStart*sizeof(*p.flex) atIndex:3];
-                }else if(bent){
-                    [enc setVertexBytes:straight length:sizeof(straight) atIndex:3];
-                }
-                bent=d->flexCount!=0;
-                memcpy(scene+56,d->pose,sizeof(d->pose));
-                [enc setVertexBytes:scene length:sizeof(scene) atIndex:2];
-                [enc drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:d->count indexType:MTLIndexTypeUInt32
-                               indexBuffer:_indices indexBufferOffset:sizeof(uint32_t)*d->first];
-            }
-        }
+        [self drawSubmeshes:enc packet:&p buffer:buf flexOffset:flexOffset casting:NO];
     }
     if(p.effectCount){
         // Plasma samples follow ordinary bursts in the shared frame buffer.
@@ -846,6 +885,7 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
             [enc setDepthStencilState:_depth];
             [enc setRenderPipelineState:_shaders->_pipelines[3]];
             [enc setFragmentTexture:_albedo atIndex:5];
+            [enc setFragmentTexture:_shaders->_air atIndex:6];
             [enc setVertexBuffer:_model offset:0 atIndex:0];
             static const float straight[8]={0};
             [enc setVertexBytes:straight length:sizeof(straight) atIndex:3];

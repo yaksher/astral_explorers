@@ -105,6 +105,14 @@ struct MemberPose { float4 rotation, shift; };
 float3 memberRotate(float3 v,float4 q) {
     return v+2.f*cross(q.xyz,cross(q.xyz,v)+q.w*v);
 }
+// Rotate local up to the daylight direction, without a pole at noon.
+// The two transverse coordinates are constant along a ray to the sun.
+inline float3 shadowPoint(float3 p,float3 sun,float radius) {
+    float z=dot(p,sun);
+    float2 plane=p.xz-sun.xz*((p.y+z)/(1.f+sun.y));
+    return float3(plane,z)/radius;
+}
+
 vertex HullRaster vehicleVertex(uint vid [[vertex_id]], uint layer [[instance_id]],
                                 device const HullVertex *vertices [[buffer(0)]],
                                 constant float *s [[buffer(2)]],
@@ -116,6 +124,10 @@ vertex HullRaster vehicleVertex(uint vid [[vertex_id]], uint layer [[instance_id
     bool flame=(v.part & 0x80000000u)!=0u;
     bool track=v.part==0x40000001u;
     bool deck=v.part==0x40000000u || track;
+    bool facility=v.part==0x40000003u;
+    bool casting=s[2]<0.f;
+    if(casting && (flame || deck || facility))
+        return {float4(0,0,-1,1),float3(0),float3(0),float4(0),float4(0),0u};
     bool floating=(v.part & 0x10000000u)!=0u;
     // A mesh with moving fins starts with four unindexed hinge records,
     // already transformed with the engine's full editor pose.
@@ -136,7 +148,7 @@ vertex HullRaster vehicleVertex(uint vid [[vertex_id]], uint layer [[instance_id
     // physical slot still identifies the engine for heat and picking.
     uint bell=v.part & 0x1fffffu;
     uint poseSlot=((v.part & (1u<<21))!=0u && bell<count) ? bell : slot;
-    bool hasPose=!deck && slot<count;
+    bool hasPose=!deck && !facility && slot<count;
     // Rotate the leg about its bearing before flexing the whole mount.
     // The level foot follows the ankle's translation only.
     if((v.part & (1u<<22))!=0u && hasPose && members[slot+1u].shift.w>=1.f) {
@@ -173,6 +185,11 @@ vertex HullRaster vehicleVertex(uint vid [[vertex_id]], uint layer [[instance_id
     }
     float3x3 axes=float3x3(readAxis(s,59),readAxis(s,62),readAxis(s,65));
     float3 delta=deck ? readAxis(s,71)+p : readAxis(s,56)+axes*p;
+    if(casting){
+        float3 q=shadowPoint(delta+readAxis(s,20),readAxis(s,39),s[42]);
+        float4 clip=float4(q.x,-q.y,.5f+.5f*q.z,1.f);
+        return {clip,float3(0),float3(0),float4(clip.z,1,0,1),float4(0),0u};
+    }
     float3 normal=deck ? n : axes*n;
     float depth=dot(delta,readAxis(s,23));
     float2 xy=float2(dot(delta,readAxis(s,26)),dot(delta,readAxis(s,29)));
@@ -206,6 +223,7 @@ vertex HullRaster vehicleVertex(uint vid [[vertex_id]], uint layer [[instance_id
         selectAmount=-1.f;
     }
     float material=flame?1.f:(floating?-1.f:(track?-2.f:0.f));
+    if(facility || (deck && !track))material=-.25f;
     if(v.part==0x40000002u)material=.25f; // Yaktoron helmet lamps
     uint page=(v.part & (1u<<24))!=0u ? (v.part>>8)&255u : 0u;
     float4 color=decodeColor(v.color);
@@ -216,6 +234,37 @@ vertex HullRaster vehicleVertex(uint vid [[vertex_id]], uint layer [[instance_id
     }
     return {clip,normal,-delta,color,float4(material,selectAmount,heat),page};
 }
+
+// MAX blending retains the most sunward depth and a coverage channel.
+// A filtered texel at the silhouette contains depth times coverage, so
+// compare against the weighted receiver depth before accumulating shade.
+fragment float4 shadowFragment(HullRaster in [[stage_in]]){
+    return in.color;
+}
+inline float hullShadow(float3 delta,float aa,constant float *s,texture2d<float> casters){
+    float3 sun=readAxis(s,39);
+    float radius=s[42];
+    if(s[2]!=1.f || radius<=0.f || sun.y<=0.f)return 0.f;
+    float3 p=delta+readAxis(s,20);
+    float3 q=shadowPoint(p,sun,radius);
+    if(any(abs(q.xy)>=1.f) || q.z>=1.f)return 0.f;
+    float2 uv=.5f+.5f*q.xy;
+    float receiver=.5f+.5f*q.z+.00035f;
+    // Approximate the solar disc at the receiver. Limit the footprint
+    // of very oblique pixels so a narrow wing still casts a distinct line.
+    float texel=1.f/float(casters.get_width());
+    float spread=(.32f*aa+.00465f*max(0.f,-p.y)/max(.1f,sun.y))*(.5f/radius);
+    float stepSize=clamp(spread,.68f*texel,5.f*texel);
+    float total=0.f;
+    for(int j=-1;j<=1;j++){
+        for(int i=-1;i<=1;i++){
+            float2 tap=casters.sample(skyFilter,uv+float2(i,j)*stepSize,level(0.f)).rg;
+            total+=tap.y*step(receiver*tap.y,tap.x);
+        }
+    }
+    return total*(.58f/9.f)*smoothstep(0.f,.13f,sun.y)*(1.f-smoothstep(.7f,124.f,s[13]));
+}
+
 // All positions are relative to the camera. Reuse one projection for
 // the main deck and the additional retained chassis in a paired run.
 inline float roverShadow(float3 r, float2 heading, float2 slope, uint mask) {
@@ -310,7 +359,8 @@ fragment float4 courseFragment(HullRaster in [[stage_in]],constant float* s [[bu
 }
 
 fragment float4 vehicleFragment(HullRaster in [[stage_in]],constant float* s [[buffer(0)]],
-                                texture2d_array<float> albedo [[texture(5)]]) {
+                                texture2d_array<float> albedo [[texture(5)]],
+                                texture2d<float> casters [[texture(6)]]) {
     if(in.light.x>.5f){
         // An invisible plume tip must not write depth over later hardware.
         if(in.color.a<=0.f)discard_fragment();
@@ -321,7 +371,12 @@ fragment float4 vehicleFragment(HullRaster in [[stage_in]],constant float* s [[b
         float3 rgb=albedo.sample(tiles,in.color.xy,in.page-1u).rgb;
         in.color=float4(rgb*in.color.z,1.f);
     }
-    return shadeHull(in,s,false);
+    float4 shaded=shadeHull(in,s,false);
+    if(in.light.x<-.125f && in.light.x>-.375f){
+        float aa=max(length(dfdx(in.eye)),length(dfdy(in.eye)));
+        shaded.rgb*=1.f-hullShadow(-in.eye,aa,s,casters);
+    }
+    return shaded;
 }
 
 vertex Raster navVertex(uint id [[vertex_id]], constant float *s [[buffer(2)]]) {

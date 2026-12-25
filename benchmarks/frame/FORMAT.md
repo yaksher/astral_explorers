@@ -1,4 +1,4 @@
-# KFR v14
+# KFR v15
 
 A [recording](../../src/render.rs) describes one complete draw at the point
 where the client hands its geometry to the renderer. It has no pointers,
@@ -15,7 +15,7 @@ cargo run --frozen --release --no-default-features --example frame_info -- targe
 
 All scalars are little endian. Every floating-point value is IEEE binary32
 and must be finite. There is no padding. The first four bytes are ASCII
-`KFR` and a binary version byte (14). The last four bytes hold IEEE CRC-32
+`KFR` and a binary version byte (15). The last four bytes hold IEEE CRC-32
 of all preceding bytes. The fixed header begins at offset 4.
 
 | File offset | Field | Representation |
@@ -89,6 +89,20 @@ terrain key and slot 69 supplies gravity for effects. Map slots 43–49
 give the largest visible globe's camera-relative center in inertial axes,
 key, sine and cosine of its spin angle, and radius. The road course
 uses 88 and 89 for the second driver's heading.
+
+For flight and the Space Center (mode 1), slot 13 gives the craft's
+ground clearance in metres, or zero at the apron origin. Slot 42 gives
+the half-width in metres of the local shadow map. Zero disables the pass.
+Both hosts project the posed hulls along the sun vector about the local
+origin, adding the eye in slots 20–22 to camera-relative positions.
+The 1,024 × 1,024 RG16Float target stores the maximum sunward depth
+and coverage. Replays regenerate it from the recorded draws.
+
+The launch deck (`0x40000000`) and facility meshes (`0x40000003`,
+including runway paint) receive craft shadows without casting them.
+Facilities keep their picking IDs in the logical field and follow their
+own rigid draw transform. The deck uses its offset in slots 71–73.
+Exhaust (bit 31) is excluded from the shadow pass.
 
 Bit 24 of a hull vertex's flags word selects textured paint. Bits 8–15
 hold a one-based array layer and bits 25–26 give a soot level from 0 to 3.

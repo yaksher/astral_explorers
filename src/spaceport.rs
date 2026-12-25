@@ -69,7 +69,7 @@ impl SpaceportCamera {
         s[9] = flight::EARTH_RADIUS as f32;
         s[10] = f32::from(crate::landscape::terrain_key(Body::Earth));
         s[12] = (eye.len() - flight::EARTH_RADIUS) as f32;
-        s[13] = 200.; // No active cockpit casting a shadow at the camera pivot.
+        s[13] = 0.; // The origin is on the apron.
         put(s, 43, east);
         put(s, 46, up);
         put(s, 49, Vec3::Z);
@@ -104,21 +104,6 @@ impl SpaceportCamera {
             }
             peers.extend(f.debris().iter().filter(|d| nearby(d.pos)).cloned());
         }
-        // The seven apron sites use the otherwise idle navball slots to
-        // project each occupied clamp's shadow without a dummy pilot.
-        s[42] = -1.;
-        for ship in &peers {
-            let p = local(ship.pos - origin);
-            let index = (p.x / 80.).round();
-            if ship.parked()
-                && index.abs() <= 3.
-                && p.z.abs() < 2.
-                && (p.x - index * 80.).abs() < 2.
-            {
-                let slot = 74 + (index + 3.) as usize;
-                s[slot] = s[slot].max((p.y + ship.radius()) as f32);
-            }
-        }
         model.update(
             &[],
             [],
@@ -134,7 +119,8 @@ impl SpaceportCamera {
             &peers,
         );
         model.peers = peers;
-        model.draw_hulls(&[], origin, local, &cam, (g.w, g.h));
+        let reach = model.draw_hulls(&[], origin, local, &cam, (g.w, g.h));
+        shadow_radius(s, reach);
         cam
     }
 }
@@ -192,7 +178,7 @@ mod tests {
         let model = &g.f.model;
         assert_eq!(model.peers.len(), 2);
         assert_eq!(model.draws.len(), 2);
-        assert!(g.f.scene[77] > 0. && g.f.scene[78] > 0.);
+        assert!(g.f.scene[42] > 80.);
         for (draw, x) in model.draws.iter().zip([0., 80.]) {
             assert!((f64::from(draw.pose[0]) + cam.eye.x - x).abs() < 0.01);
             assert!((f64::from(draw.pose[2]) + cam.eye.z).abs() < 0.01);
@@ -223,5 +209,6 @@ mod tests {
         let mut g = Canvas::new(&mut frame, &input);
         view.draw(&mut g, Some(&f), false, true);
         assert!(g.f.model.draws.is_empty());
+        assert_eq!(g.f.scene[42], 0.);
     }
 }

@@ -1,20 +1,3 @@
-// Approximate the shadow by projecting the stack axis onto the tangent
-// plane. The soft edge broadens with distance from the receiving surface.
-inline float stackShadow(float2 point,float3 eye,float3 sun,float altitude,constant float* s){
-    float ambient=.61f*glow(point,float2(4.79f,3.5f))*(1.f-smoothstep(1.f,31.f,altitude));
-    if(sun.y<=0.f||altitude>=124.f)return ambient;
-    float3 tip=eye+float3(s[56],s[57],s[58]);
-    float3 base=tip-s[42]*float3(s[62],s[63],s[64]);
-    float2 slope=sun.xz/max(.099f,sun.y);
-    float2 start=base.xz-slope*(base.y+altitude);
-    float2 delta=tip.xz-slope*(tip.y+altitude)-start;
-    float along=saturate(dot(point-start,delta)/max(.001f,dot(delta,delta)));
-    float radius=1.38f-.91f*smoothstep(.79f,1.f,along);
-    float penumbra=.17f+.047f*abs(altitude+mix(base.y,tip.y,along));
-    float dark=band(length(point-start-along*delta),radius,penumbra);
-    return max(ambient,dark*.549f*smoothstep(0.f,.13f,sun.y)*(1.f-smoothstep(.7f,124.f,altitude)));
-}
-
 // Sparse convolution noise. Buckets locate the nearby points during
 // baking only. Every point contributes a smooth, radially symmetric
 // kernel with independent signed weights for color and distortion.
@@ -141,7 +124,7 @@ inline float3 centerShade(float2 p,float3 sun,float aa){
     return 1.f-(1.f-.35f*shade.x)*(1.f-float3(.53f,.49f,.42f)*direct);
 }
 
-inline float3 launchSite(float3 soil,float2 p,float2 width,float aa,float3 sun,bool buildings,constant float *s){
+inline float3 launchSite(float3 soil,float2 p,float2 width,float aa,float3 sun,bool buildings){
     float d=length(p);
     if(d>295.f||aa>=24.f)return soil;
     float fade=(1.f-smoothstep(253.f,295.f,d))*(1.f-smoothstep(3.f,12.f,aa));
@@ -150,13 +133,6 @@ inline float3 launchSite(float3 soil,float2 p,float2 width,float aa,float3 sun,b
     float site=clamp(round(p.x/80.f),-3.f,3.f);
     float2 q=p-float2(80.f*site,0);
     float r=length(q);
-    if(s[42]<0.f){
-        float height=s[74+int(site+3.f)];
-        if(height>0.f){
-            float2 shadow=buildingShade(q,float2(1.52f),height,sun.xz/max(.1f,sun.y),aa);
-            shade=max(shade,float3(.52f*max(shadow.x,shadow.y*smoothstep(.02f,.22f,sun.y))));
-        }
-    }
     // Access road south of the doors, with a wider approach for the
     // assembly bay and concrete around the fuel farm and tower.
     float road=stripe(p.x,3.88f,width.x)*span1(p.y,-25.f,260.f,width.y);
@@ -344,7 +320,8 @@ vertex GroundRaster terrainVertex(uint vid [[vertex_id]],uint tile [[instance_id
 fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [[buffer(0)]],
                                  texture2d<float> sky [[texture(0)]],texture2d<float> surface [[texture(1)]],
                                  texture3d<float> noise [[texture(2)]],texture3d<float> ground [[texture(3)]],
-                                 texture2d<float> skyCloud [[texture(4)]]){
+                                 texture2d<float> skyCloud [[texture(4)]],
+                                 texture2d<float> casters [[texture(6)]]){
     int body=in.key&127;
     bool home=body==WorldEarth;
     bool ocean=home||body==WorldTitan;
@@ -432,7 +409,7 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
             float3 pad=siteEye+offset;
             if(abs(pad.y)<100.f){
                 float3 fixedSun=bodyAxes(flightBasis(s)*sun,spin);
-                soil=launchSite(soil,pad.xz,width,aa,fixedSun,length(siteEye)<12000.f,s);
+                soil=launchSite(soil,pad.xz,width,aa,fixedSun,length(siteEye)<12000.f);
             }
         }
     }
@@ -449,7 +426,7 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
         }
         // Leave the deck and its recessed exhaust trench to the vehicle mesh.
         if(deck && length(delta-readAxis(s,71))<4.99f)discard_fragment();
-        if(flight && s[13]<124.f)soil*=1.f-stackShadow(eye.xz+delta.xz,eye,sun,s[13],s)*(ocean&&value<0.f?.55f:1.f);
+        if(flight)soil*=1.f-hullShadow(delta,aa,s,casters)*(ocean&&value<0.f?.55f:1.f);
     }
     if(body!=WorldSun && airless){
         // Soft fill keeps relief legible on the dark side during approach.

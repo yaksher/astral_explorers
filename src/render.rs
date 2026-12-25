@@ -1,4 +1,4 @@
-//! API-independent draw data and single-frame capture (KFR v14).
+//! API-independent draw data and single-frame capture (KFR v15).
 //! Coordinates and shader bindings are described in benchmarks/frame/FORMAT.md.
 //! No native handles, persistent buffer addresses, clocks or simulation state.
 use std::{
@@ -7,7 +7,7 @@ use std::{
     path::Path,
 };
 
-const TAG: &[u8; 4] = b"KFR\x0e";
+const TAG: &[u8; 4] = b"KFR\x0f";
 const LIMIT: usize = 128 << 20;
 pub const ALBEDO_BYTES: usize = 512 * 512 * 4;
 pub const THUMBNAIL_BYTES: usize = 128 * 128 * 4;

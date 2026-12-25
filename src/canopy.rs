@@ -37,13 +37,14 @@ impl Inflation {
     }
 }
 
+/// Return the maximum reach of the cloth and lines from the craft origin.
 pub(super) fn draw(
     model: &mut Model,
     cam: &mut Camera,
     camera: &mut FlightCamera,
     group: &Group,
     f: &Flight,
-) {
+) -> f64 {
     let open = group.instances.iter().enumerate().filter_map(|(slot, v)| {
         if !v.part.chute() {
             return None;
@@ -55,7 +56,7 @@ pub(super) fn draw(
         (n + 1, max.max(deployed.length))
     });
     if count == 0 {
-        return;
+        return 0.;
     }
     if model.canopy.is_empty() {
         model.canopy = vehicle::canopy(&mut model.mesh);
@@ -100,6 +101,7 @@ pub(super) fn draw(
         camera.distance = (cam.eye - target).len();
     }
 
+    let mut reach = 0_f64;
     for (i, (slot, v, shape)) in open.enumerate() {
         let offset = if v.part.radial_module() {
             v.part.spec().mount_depth * 0.5
@@ -109,7 +111,10 @@ pub(super) fn draw(
         let [x, y, z] = v.point([0., 0., offset]);
         let p = Vec3::new(x.into(), y.into(), z.into());
         let mount = f.part_poses().get(slot).map_or(p, |pose| pose.point(p));
-        let anchor = cam.tip - cam.eye + body(mount);
+        let point = cam.tip + body(mount);
+        // The scaled reference dome and lines fit within two lengths.
+        reach = reach.max(point.len() + 2. * shape.length);
+        let anchor = point - cam.eye;
         // Fan out a group of packs so their domes do not occupy one point.
         // Prefer each wall fitting's own azimuth around the relative wind.
         let mut spread = Vec3::ZERO;
@@ -138,6 +143,7 @@ pub(super) fn draw(
             flex_count: 0,
         });
     }
+    reach
 }
 
 #[cfg(test)]

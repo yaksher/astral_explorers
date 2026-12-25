@@ -7,7 +7,7 @@
 // independent lifetimes and stay with the renderer.
 @interface ShaderSet : NSObject {
 @public
-    id<MTLRenderPipelineState> _pipelines[11];
+    id<MTLRenderPipelineState> _pipelines[12];
     id<MTLComputePipelineState> _sky;
 #ifdef ASTRAL_EXPLORERS_DEV_SHADERS
     NSMutableDictionary *_layout;
@@ -129,10 +129,10 @@
     [mips generateMipmapsForTexture:_cirrus];
     [mips endEncoding];
     [init commit];
-    NSArray *prefix=@[@"bg",@"shape",@"font",@"vehicle",@"nav",@"terrain",@"tree",@"billboard",@"course",@"effect",@"thumbnail"];
+    NSArray *prefix=@[@"bg",@"shape",@"font",@"vehicle",@"nav",@"terrain",@"tree",@"billboard",@"course",@"effect",@"thumbnail",@"shadow"];
     for(NSUInteger j=0;j<prefix.count;j++){
         MTLRenderPipelineDescriptor *pd=[MTLRenderPipelineDescriptor new];
-        NSString *vertex=j==8?@"vehicle":prefix[j];
+        NSString *vertex=(j==8 || j==11)?@"vehicle":prefix[j];
         pd.vertexFunction=[library newFunctionWithName:[vertex stringByAppendingString:@"Vertex"]];
         pd.fragmentFunction=[library newFunctionWithName:[prefix[j] stringByAppendingString:@"Fragment"]];
         if(pd.vertexFunction.functionType!=MTLFunctionTypeVertex ||
@@ -140,10 +140,10 @@
             NSLog(@"Missing Metal pipeline function for %@",prefix[j]);
             return NO;
         }
-        pd.rasterSampleCount=samples;
-        pd.depthAttachmentPixelFormat=MTLPixelFormatDepth32Float;
+        pd.rasterSampleCount=j==11?1:samples;
+        pd.depthAttachmentPixelFormat=j==11?MTLPixelFormatInvalid:MTLPixelFormatDepth32Float;
         MTLRenderPipelineColorAttachmentDescriptor *color=pd.colorAttachments[0];
-        color.pixelFormat=MTLPixelFormatBGRA8Unorm;
+        color.pixelFormat=j==11?MTLPixelFormatRG16Float:MTLPixelFormatBGRA8Unorm;
         color.blendingEnabled=(j>0 && j<5) || (j==7 && samples==1) || j==9 || j==10;
         // Tree opacity controls sample coverage. Covered samples belong
         // to the opaque scene, including when resolving to a PNG.
@@ -154,6 +154,13 @@
         color.destinationRGBBlendFactor=MTLBlendFactorOneMinusSourceAlpha;
         color.sourceAlphaBlendFactor=MTLBlendFactorOne;
         color.destinationAlphaBlendFactor=MTLBlendFactorOneMinusSourceAlpha;
+        if(j==11){
+            color.blendingEnabled=YES;
+            color.rgbBlendOperation=MTLBlendOperationMax;
+            color.alphaBlendOperation=MTLBlendOperationMax;
+            color.sourceRGBBlendFactor=color.destinationRGBBlendFactor=MTLBlendFactorOne;
+            color.sourceAlphaBlendFactor=color.destinationAlphaBlendFactor=MTLBlendFactorOne;
+        }
 #ifdef ASTRAL_EXPLORERS_DEV_SHADERS
         MTLRenderPipelineReflection *reflection=nil;
         _pipelines[j]=[device newRenderPipelineStateWithDescriptor:pd options:Reflection

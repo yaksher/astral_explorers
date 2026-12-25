@@ -8,8 +8,10 @@ const GLASS: u32 = 0x235678ff;
 const SKY: u32 = 0x65b4dcff;
 const ORANGE: u32 = 0xef6126ff;
 const RED: u32 = 0xff4242ff;
+const SHADOW_RECEIVER: u32 = 0x4000_0003;
 
 pub(crate) fn append(mesh: &mut Mesh, strip: bool) {
+    let first = mesh.vertices.len();
     let mut b = Builder {
         out: mesh,
         part: 2,
@@ -35,6 +37,10 @@ pub(crate) fn append(mesh: &mut Mesh, strip: bool) {
     b.origin = [0.; 3];
     if strip {
         runway(&mut b);
+    }
+    // Keep Builder's facility IDs in logical for picking.
+    for v in &mut b.out.vertices[first..] {
+        v.part = SHADOW_RECEIVER;
     }
 }
 
@@ -440,8 +446,8 @@ fn site_has_four_pickable_facilities_and_keeps_launch_positions_clear() {
     append(&mut mesh, true);
     let mut heights = [0_f32; 5];
     for v in &mesh.vertices {
-        assert!(matches!(v.part, 1..=4));
-        heights[v.part as usize] = heights[v.part as usize].max(v.pos[1]);
+        assert!(matches!(v.logical, 1..=4));
+        heights[v.logical as usize] = heights[v.logical as usize].max(v.pos[1]);
         assert_eq!(v.color & 255, 255);
         assert!(v.pos.into_iter().all(f32::is_finite));
         assert!((v.normal.into_iter().map(|x| x * x).sum::<f32>() - 1.).abs() < 1e-4);
@@ -455,8 +461,37 @@ fn site_has_four_pickable_facilities_and_keeps_launch_positions_clear() {
     assert!(heights[1] > 45. && heights[2] > 30. && heights[3] > 30. && heights[4] > 10.);
     for &[a, b, c] in mesh.indices.as_chunks::<3>().0 {
         let [p, q, r] = [a, b, c].map(|i| &mesh.vertices[i as usize]);
-        assert!(p.part == q.part && p.part == r.part);
+        assert!(p.logical == q.logical && p.logical == r.logical);
         let n = cross(sub(q.pos, p.pos), sub(r.pos, p.pos));
         assert!(n.into_iter().map(|x| x * x).sum::<f32>() > 1e-12);
     }
+}
+
+#[test]
+fn spaceport_tags_only_appended_vertices_as_shadow_receivers() {
+    let mut without_runway = Mesh::default();
+    append(&mut without_runway, false);
+    let hull = [[0., 0., 0.], [1., 0., 0.], [0., 1., 0.]].map(|pos| Vertex {
+        pos,
+        normal: [0., 0., 1.],
+        color: HULL,
+        part: GIMBAL,
+        logical: 12,
+        slot: 2,
+    });
+    let mut mesh = Mesh {
+        vertices: hull.to_vec(),
+        indices: vec![0, 1, 2],
+        ..Default::default()
+    };
+    append(&mut mesh, true);
+
+    let (original, site) = mesh.vertices.split_at(hull.len());
+    assert_eq!(original, hull.as_slice());
+    assert_eq!(&mesh.indices[..3], &[0, 1, 2]);
+    assert!(site.iter().all(|v| v.part == SHADOW_RECEIVER));
+    let (buildings, runway) = site.split_at(without_runway.vertices.len());
+    assert_eq!(buildings, without_runway.vertices.as_slice());
+    assert!(!runway.is_empty());
+    assert!(runway.iter().all(|v| v.logical == 4));
 }
