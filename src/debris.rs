@@ -515,8 +515,12 @@ impl Debris {
         let r = self.pos - self.body.position(self.time);
         self.feed.pressure_atm = atmosphere::pressure_atm(self.body, r);
         if self.feed.needs_air() {
-            self.feed.oxygen_mach =
-                atmosphere::oxygen_mach(self.body, r, self.vel - self.body.velocity(self.time));
+            self.feed.inlet_air = atmosphere::inlet_air(
+                self.body,
+                r,
+                self.vel - self.body.velocity(self.time),
+                self.attitude.basis,
+            );
         }
         self.plan_engines();
     }
@@ -1124,22 +1128,19 @@ impl Debris {
             // A detached solid or open valve travels through its own air
             // column. Re-evaluate after the accepted step, never a trial.
             let needs_air = self.feed.needs_air();
-            let mach = if needs_air {
-                atmosphere::oxygen_mach(arc.body, arc.local.r, arc.local.v)
+            let air = if needs_air {
+                atmosphere::inlet_air(arc.body, arc.local.r, arc.local.v, self.attitude.basis)
             } else {
-                self.feed.oxygen_mach
+                self.feed.inlet_air
             };
             let atm = if force > 0. || replan || seized != 0 || needs_air {
                 atmosphere::pressure_atm(arc.body, arc.local.r)
             } else {
                 self.feed.pressure_atm
             };
-            if replan
-                || seized != 0
-                || self.feed.pressure_atm != atm
-                || self.feed.oxygen_mach != mach
+            if replan || seized != 0 || self.feed.pressure_atm != atm || self.feed.inlet_air != air
             {
-                self.feed.oxygen_mach = mach;
+                self.feed.inlet_air = air;
                 self.feed.pressure_atm = atm;
                 self.plan_engines();
                 if dt == 0. {

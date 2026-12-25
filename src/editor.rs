@@ -27,7 +27,7 @@ mod ui_performance;
 mod weld;
 mod wind;
 use astral_explorers::craft::{self, Craft, Part, PlacementError, Profile, Report, Source};
-use astral_explorers::flight::Body;
+use astral_explorers::flight::{Body, G0};
 use placement::{Candidate, Tools};
 use spatial::BayView;
 use std::collections::VecDeque;
@@ -1420,6 +1420,7 @@ impl std::fmt::Display for ThrustReading {
 
 fn info(g: &mut Canvas, p: Part, y: f32, atm: f64) {
     let spec = p.spec();
+    let shaft_power = spec.shaft_power_kw();
     let driven_wheel = spec.hub_nm > 0. && spec.hub_speed > 0.;
     let (probe_draw, probe_unit) = equipment_power(spec.drain);
     let (solar, solar_unit) = equipment_power(spec.solar);
@@ -1474,7 +1475,11 @@ fn info(g: &mut Canvas, p: Part, y: f32, atm: f64) {
     let y = y.min(g.h - FOOT - height - 6.);
     let name = config::title(p, astral_explorers::craft::Config::for_part(p));
     let measured = crate::platform::measure(name, 16., BOLD);
-    let width = (measured + 28.).min(g.w - LEFT - RIGHT - 16.).max(244.);
+    let prop_kind_width =
+        (shaft_power > 0.).then(|| crate::platform::measure(&spec.kind, 12., MONO));
+    let width = (measured.max(prop_kind_width.unwrap_or(0.)) + 28.)
+        .min(g.w - LEFT - RIGHT - 16.)
+        .max(244.);
     let r = rect(LEFT + 8., y, width, height);
     panel(g, r);
     let x = r.x + 14.;
@@ -1487,7 +1492,8 @@ fn info(g: &mut Canvas, p: Part, y: f32, atm: f64) {
     } else {
         &spec.kind
     };
-    g.txt(x, y + 33., 12., AMBER, MONO, kind);
+    let kind_size = prop_kind_width.map_or(12., |w| 12. * ((r.w - 28.) / w).min(1.));
+    g.txt(x, y + 33., kind_size, AMBER, MONO, kind);
     well(g, rect(r.x + 7., y + 56., r.w - 14., r.h - 63.));
     let mut line = |j: usize, name: &str, value: std::fmt::Arguments| {
         let yy = y + 68. + j as f32 * 27.;
@@ -1495,7 +1501,14 @@ fn info(g: &mut Canvas, p: Part, y: f32, atm: f64) {
         g.right(r.right() - 16., yy, 13., MINT, MONO, value);
     };
     line(0, "Dry mass", format_args!("{:.0} kg", spec.dry));
-    if spec.runway_wheel {
+    if shaft_power > 0. {
+        line(
+            1,
+            "Prop diameter",
+            format_args!("{:.4} m", spec.propeller_diameter_m()),
+        );
+        line(2, "Shaft power", format_args!("{shaft_power:.0} kW"));
+    } else if spec.runway_wheel {
         line(1, "Outer diameter", format_args!("{} m", spec.height));
         line(2, "Tread width", format_args!("{} m", spec.width));
     } else if spec.wing_area > 0. {
@@ -1513,7 +1526,23 @@ fn info(g: &mut Canvas, p: Part, y: f32, atm: f64) {
             format_args!("{:.2} m", spec.width),
         );
     }
-    if spec.thrust > 0. {
+    if shaft_power > 0. {
+        line(
+            3,
+            "Static thrust (sea)",
+            format_args!("{:.1} kN", spec.thrust_at_pressure(1.) / 1000.),
+        );
+        line(
+            4,
+            "Isp (1 atm)",
+            format_args!("{:.0} s", spec.isp_at_pressure(1.)),
+        );
+        line(
+            5,
+            "Full fuel flow",
+            format_args!("{:.3} kg/s", spec.thrust / (spec.isp * G0)),
+        );
+    } else if spec.thrust > 0. {
         let thrust_atm = if spec.ion_kw > 0. {
             0.
         } else if spec.airbreathing {
@@ -2021,6 +2050,45 @@ mod tests {
         assert!(frame.texts.iter().any(|t| t.text == "92 mN"));
         assert_eq!(ThrustReading(1.1).to_string(), "1.1 N");
         assert_eq!(ThrustReading(1200.).to_string(), "1 kN");
+    }
+
+    #[test]
+    fn caravan_hover_shows_shaft_power_prop_size_and_static_thrust() {
+        use crate::ui_scale::UiScale;
+        let spec = Part::CaravanTurboprop.spec();
+        let fuel_flow = format!("{:.3} kg/s", spec.thrust / (spec.isp * G0));
+        for horizontal in [false, true] {
+            let mut editor = Editor::with_design(Craft::empty(), "Caravan tooltip", horizontal);
+            editor.filter_parts("Caravan prop").unwrap();
+            for scale in [UiScale::MIN, UiScale::MAX] {
+                let mut frame = Frame::default();
+                let mut input = test_input();
+                let factor = scale.factor();
+                let tile = catalogue::tile(input.height / factor, 0);
+                (input.mx, input.my) = (tile.cx() * factor, tile.cy() * factor);
+                let mut g = Canvas::scaled(&mut frame, &input, scale);
+                editor.draw(&mut g, 0.);
+                let texts = &g.f.texts[..g.text_count];
+                let right =
+                    |t: &crate::platform::Text| t.x + platform::measure(&t.text, t.size, t.font);
+                for (label, value) in [
+                    ("Dry mass", "300 kg"),
+                    ("Prop diameter", "2.5908 m"),
+                    ("Shaft power", "647 kW"),
+                    ("Static thrust (sea)", "13.3 kN"),
+                    ("Full fuel flow", fuel_flow.as_str()),
+                ] {
+                    let row = texts.windows(2).find(|r| r[0].text == label).unwrap();
+                    assert_eq!(row[1].text, value);
+                    assert!(right(&row[0]) < row[1].x);
+                    assert!(row[1].y + row[1].size < input.height - FOOT * factor);
+                }
+                let kind = texts.iter().find(|t| t.text == *spec.kind).unwrap();
+                let edge = texts.iter().find(|t| t.text == "647 kW").unwrap();
+                assert!(right(kind) <= right(edge) + 2. * factor + 0.01);
+                assert!(!texts.iter().any(|t| t.text.starts_with("Thrust (")));
+            }
+        }
     }
 
     #[test]

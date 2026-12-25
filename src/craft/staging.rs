@@ -19,6 +19,9 @@ impl Report {
             return report;
         }
         report.routing.pressure_atm = atm;
+        if report.routing.turbines {
+            report.routing.inlet_air = Some(super::routing::InletAir::still(atm));
+        }
         let groups = std::sync::Arc::make_mut(&mut report.groups);
         let dvs = report.routing.forecast(groups.len(), atm);
         report.dv = dvs.iter().sum();

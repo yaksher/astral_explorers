@@ -2,8 +2,12 @@
 //! Sampling the environment is independent of vehicle shape and motion.
 #[cfg(test)]
 use super::EARTH_RADIUS;
+use super::rotation::Basis;
 use super::{ATMOSPHERE, Body, Flight, Vec3};
-use crate::airframe::{Loads, Readings};
+use crate::{
+    airframe::{Loads, Readings},
+    craft::routing::InletAir,
+};
 
 #[path = "earth_air.rs"]
 mod earth;
@@ -112,12 +116,17 @@ pub(super) fn pressure_atm(body: Body, position: Vec3) -> f64 {
 
 /// Only Earth's atmosphere supplies an oxidant. Use the velocity relative
 /// to its rotating air column, including for newly separated nacelles.
-pub(super) fn oxygen_mach(body: Body, r: Vec3, v: Vec3) -> Option<f64> {
+pub(super) fn inlet_air(body: Body, r: Vec3, v: Vec3, basis: Basis) -> Option<InletAir> {
     if body != Body::Earth {
         return None;
     }
     let layer = Layer::at(body, r.len() - body.radius())?;
-    Some((v - body.surface_velocity(r)).len() * layer.inverse_sound())
+    let velocity = v - body.surface_velocity(r);
+    Some(InletAir {
+        mach: velocity.len() * layer.inverse_sound(),
+        velocity: basis.local(velocity),
+        density: layer.density,
+    })
 }
 
 impl Flight {
@@ -133,16 +142,16 @@ impl Flight {
 
     pub(super) fn refresh_pressure(&mut self) {
         let atm = self.pressure_atm();
-        let mach = if self.layout.routing.turbines {
+        let air = if self.layout.routing.turbines {
             let s = self.arc().local;
-            oxygen_mach(self.body, s.r, s.v)
+            inlet_air(self.body, s.r, s.v, self.attitude.basis)
         } else {
-            self.layout.routing.oxygen_mach
+            self.layout.routing.inlet_air
         };
-        if atm == self.layout.routing.pressure_atm && mach == self.layout.routing.oxygen_mach {
+        if atm == self.layout.routing.pressure_atm && air == self.layout.routing.inlet_air {
             return;
         }
-        self.layout.routing.oxygen_mach = mach;
+        self.layout.routing.inlet_air = air;
         self.layout.routing.pressure_atm = atm;
         for (row, stage) in self.stages.iter_mut().enumerate() {
             self.layout.routing.update(row, stage);
@@ -229,9 +238,22 @@ mod tests {
     fn turbine_oxygen_is_local_to_earth_and_uses_rotating_air() {
         let r = Vec3::X * Body::Earth.radius();
         let air = Body::Earth.surface_velocity(r);
-        assert_eq!(oxygen_mach(Body::Earth, r, air), Some(0.));
+        let basis = Basis {
+            nose: Vec3::Y,
+            right: Vec3::X,
+        };
+        let static_air = inlet_air(Body::Earth, r, air, basis).unwrap();
+        assert_eq!(static_air.mach, 0.);
+        assert_eq!(static_air.velocity, Vec3::ZERO);
         let sound = Layer::at(Body::Earth, 0.).unwrap().sound;
-        assert!((oxygen_mach(Body::Earth, r, air + Vec3::X * sound).unwrap() - 1.).abs() < 1e-10);
+        assert!(
+            (inlet_air(Body::Earth, r, air + Vec3::X * sound, basis)
+                .unwrap()
+                .mach
+                - 1.)
+                .abs()
+                < 1e-10
+        );
         for body in [
             Body::Mars,
             Body::Venus,
@@ -239,7 +261,10 @@ mod tests {
             Body::Titan,
             Body::Moon,
         ] {
-            assert_eq!(oxygen_mach(body, Vec3::X * body.radius(), Vec3::ZERO), None);
+            assert_eq!(
+                inlet_air(body, Vec3::X * body.radius(), Vec3::ZERO, basis),
+                None
+            );
         }
     }
 

@@ -203,6 +203,11 @@ impl Flight {
         if !matches!(self.status, Status::Flying | Status::Crashed) {
             return 0.;
         }
+        if self.layout.routing.turbines
+            && let Some(out) = self.propeller_output(slot)
+        {
+            return out.thrust;
+        }
         let raw = self.reaction.outputs.get(slot).copied().unwrap_or_else(|| {
             self.stages
                 .last()

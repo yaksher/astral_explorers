@@ -887,8 +887,10 @@ impl Field {
             thrust,
         } = data;
         let value = self.value(c, part);
+        let spec = part.spec();
+        let shaft_power = spec.shaft_power_kw();
         let thrust = if part.booster() {
-            thrust * c.hardware(part).thrust / part.spec().thrust
+            thrust * c.hardware(part).thrust / spec.thrust
         } else {
             thrust
         };
@@ -897,14 +899,19 @@ impl Field {
             BottomDiameter => ("Bottom diameter", MINT, TankShape::metres(value)),
             CaseDiameter => ("Case diameter", MINT, TankShape::metres(value)),
             Height => ("Height", MINT, TankShape::metres(value)),
-            Fuel if part.spec().ion_kw > 0. => ("Xenon", MINT, solid),
+            Fuel if spec.ion_kw > 0. => ("Xenon", MINT, solid),
             Fuel if c.solid => ("Solid fuel", AMBER, solid),
             Fuel => ("Liquid fuel", MINT, liquid),
             Oxidizer => ("Oxidizer", BLUE, oxidizer),
-            Limit if part.spec().ion_kw > 0. => (
+            Limit if shaft_power > 0. => (
+                "Shaft power limit",
+                AMBER,
+                shaft_power * f64::from(c.limit) / 100.,
+            ),
+            Limit if spec.ion_kw > 0. => (
                 "Thrust limiter",
                 AMBER,
-                part.spec().thrust * f64::from(c.limit) * 10.,
+                spec.thrust * f64::from(c.limit) * 10.,
             ),
             Limit => (
                 "Thrust limiter",
@@ -973,7 +980,8 @@ impl Field {
             g.right(right, y, 13., color, MONO, format_args!("{sign}{value}"));
         } else {
             let (unit, precision) = match self {
-                Limit if part.spec().ion_kw > 0. => ("mN", 1),
+                Limit if shaft_power > 0. => ("kW", 1),
+                Limit if spec.ion_kw > 0. => ("mN", 1),
                 Limit => ("kN", 1),
                 Gimbal => ("deg", 2),
                 _ => ("kg", 1),
@@ -1418,6 +1426,41 @@ mod tests {
         assert_eq!(e.craft, original);
         hit(&mut e, b'Z');
         assert_eq!(e.craft, design);
+    }
+
+    #[test]
+    fn caravan_limiter_displays_the_selected_shaft_power() {
+        let part = Part::CaravanTurboprop;
+        let mut craft = Craft::empty();
+        craft.insert(Part::DoveLfFuselage, 0).unwrap();
+        craft.insert(part, 1).unwrap();
+        for hangar in [false, true] {
+            let mut e = Editor::with_design(craft.clone(), "Caravan controls", hangar);
+            let panel = open(&mut e, 1);
+            let frame = draw(&mut e, test_input());
+            for text in ["Shaft power limit", "647.0 kW", "100%"] {
+                assert!(frame.texts.iter().any(|t| t.text == text), "{text}");
+            }
+            let bar = track(panel, part, 0);
+            let frame = click(&mut e, bar);
+            for text in ["Shaft power limit", "323.5 kW", "50%"] {
+                assert!(frame.texts.iter().any(|t| t.text == text), "{text}");
+            }
+            assert!(!frame.texts.iter().any(|t| t.text == "Thrust limiter"));
+            assert_eq!(e.craft.config(1).unwrap().limit, 50);
+            let frame = click(&mut e, rect(bar.x - 1., bar.y, 2., bar.h));
+            assert!(frame.texts.iter().any(|t| t.text == "0.0 kW"));
+            assert_eq!(e.craft.config(1).unwrap().limit, 0);
+            let frame = click(&mut e, rect(bar.right() - 1., bar.y, 2., bar.h));
+            assert!(frame.texts.iter().any(|t| t.text == "647.0 kW"));
+            assert_eq!(e.craft, craft);
+            hit(&mut e, b'Z');
+            assert_eq!(e.craft.config(1).unwrap().limit, 0);
+            hit(&mut e, b'Z');
+            assert_eq!(e.craft.config(1).unwrap().limit, 50);
+            hit(&mut e, b'Z');
+            assert_eq!(e.craft, craft);
+        }
     }
 
     #[test]

@@ -4,6 +4,35 @@ use super::{config::MIX, *};
 use crate::{flight::Vec3, scratch::Scratch};
 use std::sync::Arc;
 
+/// Velocity through the inlet in craft axes. Mach uses total relative
+/// speed, and a propeller samples the component normal to its own disk.
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub(crate) struct InletAir {
+    pub mach: f64,
+    pub velocity: Vec3,
+    pub density: f64,
+}
+
+impl InletAir {
+    pub(super) fn still(atm: f64) -> Self {
+        Self {
+            mach: 0.,
+            velocity: Vec3::ZERO,
+            density: 1.225 * atm,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct PropellerOutput {
+    /// Power delivered by the shaft before propeller losses.
+    pub shaft_kw: f64,
+    pub thrust: f64,
+    pub fuel_kg_s: f64,
+    /// Useful axial power as a fraction of shaft power.
+    pub efficiency: f64,
+}
+
 const EMPTY: f64 = 1e-8;
 type Tanks = Vec<[f64; 3]>;
 
@@ -178,11 +207,24 @@ impl Site {
         }
     }
 
-    fn rating(&self, atm: f64, mach: Option<f64>) -> Rating {
+    fn performance(&self, atm: f64, air: Option<InletAir>, demand: f64) -> (f64, f64) {
+        if self.spec.shaft_power_kw() == 0. {
+            return self.spec.air_performance(atm, air);
+        }
+        let out = self.spec.propeller(atm, air, self.axis, demand);
+        let power = out.shaft_kw / self.spec.shaft_power_kw();
+        if power > 0. {
+            (power / demand, out.thrust / (self.rated * power))
+        } else {
+            (0., 0.)
+        }
+    }
+
+    fn rating(&self, atm: f64, air: Option<InletAir>) -> Rating {
         if let Some(curve) = &self.curve {
             curve.at_pressure(atm)
         } else if self.spec.airbreathing {
-            let (flow, efficiency) = self.spec.air_performance(atm, mach);
+            let (flow, efficiency) = self.performance(atm, air, 1.);
             Rating {
                 thrust: self.rated * flow * efficiency,
                 isp: self.spec.isp * efficiency,
@@ -240,7 +282,7 @@ pub struct PartSupply {
 pub(crate) struct Routing {
     sites: Vec<Site>,
     pub(crate) pressure_atm: f64,
-    pub(crate) oxygen_mach: Option<f64>,
+    pub(crate) inlet_air: Option<InletAir>,
     pub(crate) turbines: bool,
     tanks: Tanks,
 }
@@ -248,7 +290,7 @@ pub(crate) struct Routing {
 reuse_clone!(Routing {
     sites,
     pressure_atm,
-    oxygen_mach,
+    inlet_air,
     turbines,
     tanks
 });
@@ -258,7 +300,7 @@ impl Default for Routing {
         Self {
             sites: Vec::new(),
             pressure_atm: 0.,
-            oxygen_mach: Some(0.),
+            inlet_air: Some(InletAir::still(1.)),
             turbines: false,
             tanks: Vec::new(),
         }
@@ -420,7 +462,7 @@ struct Line {
 pub(crate) struct ReleasedFeed {
     lines: Vec<Line>,
     pub pressure_atm: f64,
-    pub oxygen_mach: Option<f64>,
+    pub inlet_air: Option<InletAir>,
     pub thrust: f64,
     pub flow: f64,
     pub duration: f64,
@@ -429,7 +471,7 @@ pub(crate) struct ReleasedFeed {
 reuse_clone!(ReleasedFeed {
     lines,
     pressure_atm,
-    oxygen_mach,
+    inlet_air,
     thrust,
     flow,
     duration,
@@ -482,7 +524,7 @@ impl ReleasedFeed {
         Self {
             lines,
             pressure_atm: self.pressure_atm,
-            oxygen_mach: self.oxygen_mach,
+            inlet_air: self.inlet_air,
             thrust: 0.,
             flow: 0.,
             duration: f64::INFINITY,
@@ -559,7 +601,7 @@ impl ReleasedFeed {
             0,
             Valves::direct(1.),
             self.pressure_atm,
-            self.oxygen_mach,
+            self.inlet_air,
             1.,
             connected,
         );
@@ -582,7 +624,7 @@ impl ReleasedFeed {
     pub fn rating(&self, slot: usize) -> Rating {
         self.lines[slot]
             .site
-            .rating(self.pressure_atm, self.oxygen_mach)
+            .rating(self.pressure_atm, self.inlet_air)
     }
     pub fn output(&self, slot: usize) -> f64 {
         self.lines.get(slot).map_or(0., |p| p.output)
@@ -927,7 +969,7 @@ impl Routing {
         ReleasedFeed {
             lines,
             pressure_atm: self.pressure_atm,
-            oxygen_mach: self.oxygen_mach,
+            inlet_air: self.inlet_air,
             thrust: 0.,
             flow: 0.,
             duration: f64::INFINITY,
@@ -940,7 +982,7 @@ impl Routing {
             row,
             Valves::direct(throttle),
             atm,
-            self.oxygen_mach,
+            self.inlet_air,
             1.,
             connected,
         )
@@ -995,9 +1037,8 @@ impl Routing {
                 continue;
             }
             let max = site.limit(row);
-            let (flow, efficiency) = site
-                .spec
-                .air_performance(self.pressure_atm, self.oxygen_mach);
+            let (flow, efficiency) =
+                site.performance(self.pressure_atm, self.inlet_air, max / site.rated);
             let delivery = flow * supplies[site.network].inlet(site);
             if max > 0.
                 && site.available(&self.tanks[id], &supplies[site.network]) > EMPTY
@@ -1027,7 +1068,7 @@ impl Routing {
             row,
             valves,
             self.pressure_atm,
-            self.oxygen_mach,
+            self.inlet_air,
             ion_scale,
             self.connected(row).map(|(i, p)| (i, p, &self.tanks[i])),
         )
@@ -1037,7 +1078,7 @@ impl Routing {
         row: usize,
         valves: Valves<'_>,
         atm: f64,
-        oxygen_mach: Option<f64>,
+        inlet_air: Option<InletAir>,
         ion_scale: f64,
         connected: impl Iterator<Item = (usize, &'a Site, &'a [f64; 3])> + Clone,
     ) -> Pulse {
@@ -1086,7 +1127,7 @@ impl Routing {
             } else if p.local_pack() {
                 burn.usable += available;
             }
-            let (flow, efficiency) = p.spec.air_performance(atm, oxygen_mach);
+            let (flow, efficiency) = p.performance(atm, inlet_air, command / p.rated);
             let vacuum = command * flow * circuit.inlet(p);
             if vacuum <= 0. {
                 continue;
@@ -1136,8 +1177,29 @@ impl Routing {
         }
         burn
     }
+    pub(crate) fn propeller_output(
+        &self,
+        id: usize,
+        slot: usize,
+        row: usize,
+        valves: Valves<'_>,
+    ) -> Option<PropellerOutput> {
+        let site = &self.sites[id];
+        if site.spec.shaft_power_kw() == 0. {
+            return None;
+        }
+        let request = site.limit(row) * valves.get(slot, site) / site.rated;
+        if request <= 0. || !self.part_supply(id, row).supplied {
+            return Some(PropellerOutput::default());
+        }
+        Some(
+            site.spec
+                .propeller(self.pressure_atm, self.inlet_air, site.axis, request),
+        )
+    }
+
     pub(crate) fn rating(&self, id: usize) -> Rating {
-        self.sites[id].rating(self.pressure_atm, self.oxygen_mach)
+        self.sites[id].rating(self.pressure_atm, self.inlet_air)
     }
 
     pub(crate) fn part_supply(&self, id: usize, row: usize) -> PartSupply {
@@ -1156,7 +1218,7 @@ impl Routing {
                         .map(|(i, part)| (i, part, &self.tanks[i])),
                 );
                 if p.spec.airbreathing {
-                    let (flow, _) = p.spec.air_performance(self.pressure_atm, self.oxygen_mach);
+                    let (flow, _) = p.spec.air_performance(self.pressure_atm, self.inlet_air);
                     intake = if flow == 0. {
                         0.
                     } else {
@@ -1537,12 +1599,76 @@ mod tests {
         let mut cut = branch.subset(&Slots::all(3));
         cut.plan(&[0; 3]);
         assert_eq!((cut.flow, cut.thrust), (0., 0.));
-        branch.oxygen_mach = None;
+        branch.inlet_air = None;
         branch.plan(&[0, 0, 0, 50, 100]);
         assert_eq!((branch.flow, branch.thrust), (0., 0.));
-        routing.oxygen_mach = None;
+        routing.inlet_air = None;
         assert_eq!(routing.pulse(0, 1.).flow, 0.);
         assert_eq!(routing.part_supply(2, 0).intake, 0.);
+    }
+
+    #[test]
+    fn turboprop_tracks_disk_power_through_airspeed_throttle_and_detachment() {
+        let engine = Part::CaravanTurboprop;
+        let mut c = stack(&[Capsule, Part::Fuselage, engine]);
+        let mut r = c.check().at_pressure(1.).routing;
+        let static_burn = r.pulse(0, 1.);
+        let flow = engine.spec().thrust / (G0 * engine.spec().isp);
+        close(static_burn.flow, flow);
+        assert!((static_burn.thrust - 13304.75).abs() < 0.01);
+        let half = r.pulse(0, 0.5);
+        close(half.flow, flow * 0.5);
+        close(half.thrust, static_burn.thrust * 0.25_f64.cbrt());
+        let input = |speed: f64| {
+            Some(InletAir {
+                mach: speed / 340.,
+                velocity: Vec3::Y * speed,
+                density: 1.225,
+            })
+        };
+        let mut last = static_burn.thrust;
+        for speed in 1..=220 {
+            r.inlet_air = input(speed as f64);
+            let load = r.pulse(0, 1.);
+            assert!(load.thrust <= last);
+            last = load.thrust;
+            let p = r.propeller_output(2, 2, 0, Valves::direct(1.)).unwrap();
+            assert!(p.shaft_kw <= 647. && (0. ..1.).contains(&p.efficiency));
+            close(p.thrust, load.thrust);
+            close(p.fuel_kg_s, load.flow);
+            close(r.rating(2).thrust, p.thrust);
+            assert!(p.thrust * speed as f64 <= p.shaft_kw * 1000.);
+        }
+        assert_eq!(last, 0.);
+        r.inlet_air = input(85.);
+        let cruise = r.pulse(0, 1.);
+        close(cruise.flow, flow);
+        assert!((cruise.thrust - 6100.).abs() < 10.);
+        close(cruise.thrust / (cruise.flow * G0), r.rating(2).isp);
+        let tanks = r.tanks[1];
+        r.consume(&cruise, 15.);
+        close(tanks[0] - r.tanks[1][0], 15. * flow);
+        assert_eq!(r.tanks[1][1..], tanks[1..]);
+        let mut released = r.release(0, &Slots::all(3), Valves::direct(0.5));
+        released.plan(&[0; 3]);
+        close(released.thrust, r.pulse(0, 0.5).thrust);
+        close(released.flow, half.flow);
+        released.inlet_air = input(0.);
+        released.plan(&[0; 3]);
+        close(released.thrust, half.thrust);
+        released.inlet_air = None;
+        released.plan(&[0; 3]);
+        assert_eq!((released.thrust, released.flow), (0., 0.));
+        r.inlet_air.as_mut().unwrap().velocity = Vec3::X * 85.;
+        close(r.pulse(0, 1.).thrust, static_burn.thrust);
+        r.inlet_air = Some(InletAir::still(0.4));
+        r.pressure_atm = 0.4;
+        close(r.pulse(0, 1.).thrust, static_burn.thrust * 0.4);
+        let mut cfg = c.config(2).unwrap();
+        cfg.limit = 50;
+        c.set_config(2, cfg).unwrap();
+        let limited = c.check().at_pressure(1.).routing;
+        close(limited.pulse(0, 1.).thrust, half.thrust);
     }
 
     #[test]
@@ -1566,7 +1692,10 @@ mod tests {
             close(sea.thrust, full);
             close(sea.flow, flow);
             r.pressure_atm = 0.4;
-            r.oxygen_mach = Some(mach);
+            r.inlet_air = Some(InletAir {
+                mach,
+                ..InletAir::still(0.4)
+            });
             let burn = r.pulse(0, 1.);
             close(burn.thrust, full * 0.4 * thrust_ratio);
             close(burn.flow, flow * 0.4 * fuel_ratio);
@@ -1577,7 +1706,7 @@ mod tests {
             r.consume(&burn, 20.);
             close(contents[0] - r.tanks[1][0], burn.flow * 20.);
             assert_eq!(r.tanks[1][1..], contents[1..]);
-            r.oxygen_mach = Some(2.);
+            r.inlet_air.as_mut().unwrap().mach = 2.;
             close(r.pulse(0, 1.).flow, 0.);
         }
     }

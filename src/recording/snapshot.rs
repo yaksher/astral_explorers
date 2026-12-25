@@ -8,7 +8,7 @@ use crate::{craft::catalogue_stamp, flight::astronaut::Motion, pilot::Warp};
 use bincode::Options;
 
 // Increment when the layout changes independently of the physics model.
-const TAG: &[u8; 4] = b"KSS\x16";
+const TAG: &[u8; 4] = b"KSS\x17";
 pub const MAX_SNAPSHOT_BYTES: usize = 256 * 1024 * 1024;
 
 impl Session {
@@ -104,6 +104,42 @@ mod tests {
     use crate::{
         control::program::Program, craft::Craft, flight::Body, pilot::Command, recording::Start,
     };
+
+    #[test]
+    fn turboprop_roll_replays_airspeed_fuel_and_partial_shaft_power() {
+        use crate::recording::Recording;
+        let c=Craft::decode("KSP15 0 ~025Da~02D1a[1.9:1.9:5:F]~02FEa 1,180,-180,1,0,0,~02D8a 1,160,120,m2,0,0,~02D8a;1,-1,0,0,0,0,0,0,false,false,8,100,100,0,M,100").unwrap();
+        let mut live = Session::recorded(c, Start::Runway).unwrap();
+        live.command(Command::Throttle(0.5));
+        let start = live.run.sim.propeller_output(2).unwrap();
+        assert!(start.thrust > 8300. && start.thrust < 8500.);
+        for _ in 0..120 {
+            live.tick();
+        }
+        live.command(Command::Suspend(true));
+        let mut resumed = Session::from_snapshot(&live.snapshot().unwrap()).unwrap();
+        for s in [&mut live, &mut resumed] {
+            s.command(Command::Suspend(false));
+            for _ in 0..120 {
+                s.tick();
+            }
+            let f = &s.run.sim;
+            let p = f.propeller_output(2).unwrap();
+            assert!(
+                p.efficiency > 0. && p.thrust < start.thrust && p.thrust > 1000.,
+                "{p:?}"
+            );
+            assert_eq!(p.thrust, f.engine_output(2));
+            s.command(Command::Suspend(true));
+        }
+        let replay = Recording::decode(&live.recording().unwrap().encode().unwrap())
+            .unwrap()
+            .resume()
+            .unwrap();
+        let expected = live.snapshot().unwrap();
+        assert!(resumed.snapshot().unwrap() == expected);
+        assert!(replay.snapshot().unwrap() == expected);
+    }
 
     #[test]
     fn station_pair_keeps_independent_buses_through_docking_save_and_replay() {

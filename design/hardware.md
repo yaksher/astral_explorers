@@ -82,10 +82,17 @@ The [Dove Jet](../examples/ducted-jet.craft) combines a Dove cockpit and two res
 | JT8D-17 low bypass | 727 S-duct | 71.2 kN | 1.15 kg/s |
 | HF120 light fan | Integral | 8.845 kN | 0.090 kg/s |
 | PW1524G geared fan | Integral | 105.284 kN | 0.7879 kg/s |
+| PT6A-140 turboprop | Integral | 13.305 kN | 0.1192 kg/s |
 
 [Palermo's Ghost section](https://museomotori.unipa.it/scheda.php?id=82&lang=en) informs the early turbojet's dimensions, mass and approximate thrust. [NASA's JT8D-17 table](https://ntrs.nasa.gov/api/citations/19780003124/downloads/19780003124.pdf#page=18) supplies bare dimensions, thrust and airflow. The installed JT8D uses a 1.25 m outer cowling. Static fuel rates for both engines and the Ghost's 38 kg/s demand are estimates. The [jet survey](../research/hardware/catalogue/jets.toml) gives the other two pods' installed thrust and fuel flows.
 
 The ducts are game approximations of wing-root and dorsal intakes. Their capacities add across open feed paths on the same stage. A damaged inlet loses capacity with its health. Requested flows share the remaining air proportionally. An idle engine takes none. Each [performance curve](../src/craft/catalog/intake.rs) interpolates separate thrust and fuel factors against Mach in rotating air. Static pressure scales both, and only Earth supplies oxygen. Cruise points and the high-speed cutoffs are estimates. This model omits spool lag, angle-dependent inlet losses, afterburning and altitude relight limits.
+
+### Propeller power
+
+The [Grand Caravan EX](https://cessna.txtav.com/en/turboprop/grand-caravan-ex) and [PT6A survey](../research/hardware/catalogue/reserve.toml) give the installed engine 647 kW at the shaft and a 2.5908 m propeller. The throttle, power limit and damage reduce shaft output and fuel use together. The [actuator disk calculation](https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/propeller-thrust/) uses local density and airspeed along the propeller axis. Airflow induced through the disk allows a stationary aircraft to develop thrust with zero useful forward power.
+
+Assume 66% of shaft power goes into the disk at rest, rising to 85% at 85 m/s. The resulting 6.095 kN at 85 m/s is about 80% efficient at sea level. Half power at rest gives 63% of full static thrust. Static thrust, fuel use, power losses and the high-speed cutout are estimates. Reverse flow uses the static model. The calculation omits windmilling, shaft torque reactions and detailed propeller wash.
 
 ## Electrical hardware
 

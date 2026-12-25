@@ -177,6 +177,7 @@ presets! {
     SurveyorLandingGear = 758,
     EagleLandingGear = 759,
     NSTAR = 765,
+    CaravanTurboprop = 766,
     J2Engine = 453,
     DragonDockingPort = 700,
     StationDockingAdapter = 701,

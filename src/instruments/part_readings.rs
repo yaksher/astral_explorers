@@ -45,6 +45,7 @@ impl Readings {
         let v = f.display_group().instances[i];
         let s = v.wing.map_or(v.part, |wing| wing.preset).spec();
         let ion = s.ion_kw > 0.;
+        let prop = f.propeller_output(i);
         let supply = f.part_supply(i).unwrap();
         let heat = f.part_heat(i).unwrap_or_default();
         let impact = f.impact_damage().get(i).copied().unwrap_or(0);
@@ -53,7 +54,9 @@ impl Readings {
         let jammed = !on_pad && f.jammed(i);
         let leak = f.leak_rate(0, i);
         let damage = f64::from(impact).max(heat.damage * 100.);
-        let thrust = f.engine_output(i);
+        let thrust = prop
+            .as_ref()
+            .map_or_else(|| f.engine_output(i), |p| p.thrust);
         let (state, ink) = if failed {
             ("FAILED", RED)
         } else if leak > 0. {
@@ -73,14 +76,16 @@ impl Readings {
             ("POWER LIMIT", AMBER)
         } else if thrust > 0. {
             ("FIRING", LAMP)
-        } else if s.thrust > 0. {
+        } else if s.thrust > 0. || prop.is_some() {
             if supply.limiter == 0. {
                 ("DISABLED", MUTED)
             } else if ion && f.pressure_atm() > 0. {
                 ("VACUUM ONLY", AMBER)
+            } else if prop.is_some() && f.pressure_atm() == 0. {
+                ("ATMOSPHERE ONLY", AMBER)
             } else if on_pad || !supply.enabled {
                 ("STAGED", SILVER)
-            } else if s.airbreathing && supply.intake == 0. {
+            } else if s.airbreathing && prop.is_none() && supply.intake == 0. {
                 ("NO INTAKE AIR", AMBER)
             } else if ion && supply.amounts[2] == 0. {
                 ("NO XENON", AMBER)
@@ -133,6 +138,27 @@ impl Readings {
             if leak > 0. {
                 self.line("Xenon leak", format_args!("{leak:.2} kg/s"), RED);
             }
+        } else if let Some(p) = prop {
+            let rated = s.shaft_power_kw();
+            self.meter(
+                "Shaft power",
+                format_args!("{:.1} / {rated:.0} kW", p.shaft_kw),
+                p.shaft_kw / rated.max(1e-9),
+                MINT,
+            );
+            self.line(
+                "Propeller",
+                format_args!("{:.4} m", s.propeller_diameter_m()),
+                SILVER,
+            );
+            self.line("Thrust", format_args!("{:.2} kN", p.thrust * 0.001), MINT);
+            self.line("Fuel flow", format_args!("{:.4} kg/s", p.fuel_kg_s), WHITE);
+            self.meter(
+                "Propulsive efficiency",
+                format_args!("{:.1}%", p.efficiency * 100.),
+                p.efficiency,
+                MINT,
+            );
         } else if s.thrust > 0. {
             let role = match supply.role {
                 EngineRole::Main => "Main",
@@ -458,4 +484,71 @@ fn part_readout_separates_shortening_from_dents_and_clears_on_selection() {
             .iter()
             .all(|r| !matches!(r.label, "Torn shell" | "Axial shortening" | "Width loss"))
     );
+}
+
+#[test]
+fn caravan_readout_tracks_shaft_power_thrust_and_fuel() {
+    use astral_explorers::craft::{Craft, Part};
+
+    let mut craft = Craft::empty();
+    for part in [Part::FriendshipCommand, Part::Tank, Part::CaravanTurboprop] {
+        craft.insert(part, craft.stack_len()).unwrap();
+    }
+    let mut f = Flight::try_new(&craft).unwrap();
+    let mut data = Readings::default();
+    data.refresh(&f, 2);
+    let value = |data: &Readings, label| {
+        data.rows
+            .iter()
+            .find(|r| r.label == label)
+            .unwrap()
+            .value
+            .clone()
+    };
+    assert_eq!(value(&data, "Shaft power"), "0.0 / 647 kW");
+    assert_eq!(value(&data, "Thrust"), "0.00 kN");
+    assert_eq!(value(&data, "Fuel flow"), "0.0000 kg/s");
+    assert_eq!(value(&data, "Propulsive efficiency"), "0.0%");
+    assert_eq!(value(&data, "Propeller"), "2.5908 m");
+    assert!(!data.rows.iter().any(|r| r.label == "Specific impulse"));
+
+    f.set_throttle(0.5);
+    f.launch();
+    f.step(1. / 60.);
+    let output = f.propeller_output(2).unwrap();
+    assert!(output.shaft_kw > 0. && output.shaft_kw < 647.);
+    assert!(output.thrust > 0. && output.fuel_kg_s > 0.);
+    data.refresh(&f, 2);
+    assert_eq!(
+        value(&data, "Shaft power"),
+        format!("{:.1} / 647 kW", output.shaft_kw)
+    );
+    assert_eq!(
+        value(&data, "Thrust"),
+        format!("{:.2} kN", output.thrust * 0.001)
+    );
+    assert_eq!(
+        value(&data, "Fuel flow"),
+        format!("{:.4} kg/s", output.fuel_kg_s)
+    );
+    assert_eq!(
+        value(&data, "Propulsive efficiency"),
+        format!("{:.1}%", output.efficiency * 100.)
+    );
+
+    f.set_throttle(1.);
+    f.step(1. / 60.);
+    let full = f.propeller_output(2).unwrap();
+    assert!((full.thrust - 13_305.).abs() < 30.);
+    assert!((full.fuel_kg_s - 0.11923).abs() < 0.0001);
+    data.refresh(&f, 2);
+    assert_eq!(value(&data, "Shaft power"), "647.0 / 647 kW");
+
+    let mut rocket = Craft::empty();
+    for part in [Part::FriendshipCommand, Part::Tank, Part::Engine] {
+        rocket.insert(part, rocket.stack_len()).unwrap();
+    }
+    data.refresh(&Flight::try_new(&rocket).unwrap(), 2);
+    assert!(data.rows.iter().any(|r| r.label == "Specific impulse"));
+    assert!(!data.rows.iter().any(|r| r.label == "Shaft power"));
 }

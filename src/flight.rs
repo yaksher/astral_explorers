@@ -14,7 +14,7 @@ pub mod astronaut;
 #[path = "atmosphere.rs"]
 mod atmosphere;
 pub use crate::airframe::{ControlSurface, FinCondition};
-pub use crate::craft::routing::PartSupply;
+pub use crate::craft::routing::{PartSupply, PropellerOutput};
 pub use crate::thermal::PartHeat;
 use atmosphere::air_density;
 pub use atmosphere::{AerodynamicLoad, AirData};
@@ -1200,6 +1200,21 @@ impl Flight {
         self.layout.routing.rating(self.hardware_id(slot))
     }
 
+    /// Live installed propeller output in display slot order.
+    pub fn propeller_output(&self, slot: usize) -> Option<PropellerOutput> {
+        let id = self.part_id(slot)?;
+        self.layout
+            .routing
+            .propeller_output(id, slot, self.physical_row(), self.valves())
+            .map(|out| {
+                if self.status == Status::Pad {
+                    PropellerOutput::default()
+                } else {
+                    out
+                }
+            })
+    }
+
     /// Display slots can include hardware discarded by the first staging
     /// event. Look up the original inventory even before that event.
     pub fn part_supply(&self, slot: usize) -> Option<PartSupply> {
@@ -2096,6 +2111,16 @@ impl Flight {
         }
     }
     fn main_thrust(&self) -> f64 {
+        if self.layout.routing.turbines && self.throttle > 0. && self.throttle < 1. {
+            // A disk's force and a shared inlet's delivered flow can both
+            // be nonlinear in throttle, even at fixed airspeed.
+            return self.delivered_thrust(
+                self.layout
+                    .routing
+                    .pulse(self.stages.len() - 1, self.throttle)
+                    .thrust,
+            );
+        }
         let s = self.stages.last().unwrap();
         self.delivered_thrust(s.solid_thrust + (s.thrust - s.solid_thrust) * self.throttle)
     }
