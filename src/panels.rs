@@ -188,6 +188,19 @@ impl Panel {
         self.pressure = root + self.line * self.mass.centroid;
     }
 
+    /// Estimate the per-axis torque per unit input in attached flow near trim.
+    /// One lever arm comes from the mixer below and one from applying
+    /// the lift at the pressure centroid. Spanwise flow produces no lift.
+    pub(super) fn authority(&self, member: Vec3, flow: Flow) -> Vec3 {
+        let middle = member + self.pressure;
+        let axis = middle.cross(self.normal);
+        let v = flow.velocity + flow.omega.cross(middle);
+        let speed2 = v.dot(self.chord).powi(2) + v.dot(self.normal).powi(2);
+        let lift = 0.5 * flow.density * speed2 * self.area * self.polar.slope;
+        Vec3::new(axis.x * axis.x, axis.y * axis.y, axis.z * axis.z)
+            * (lift * super::MAX_THROW / axis.len().max(0.25))
+    }
+
     /// Signed rotation around the outboard span (+Z). Positive incidence
     /// turns the chord (+Y) toward the normal (+X), a negative rotation.
     fn angle(&self, middle: Vec3, command: Vec3) -> f64 {
@@ -596,6 +609,35 @@ mod tests {
         eprintln!(
             "Survey pair dCL/deg={slope:.5} CL4={positive:.5} CD4={pd:.5} CL16={peak:.5} CL24={post:.5} CD90={broad_drag:.5}"
         );
+    }
+
+    #[test]
+    fn panel_authority_matches_small_steering_inputs_near_trim() {
+        let report = Craft::default().check();
+        let mut frame = Airframe::new(&report);
+        let props = frame.properties(&report.stages().unwrap());
+        let flow = Flow {
+            density: 1.2,
+            inverse_sound: 1. / 340.,
+            velocity: Vec3::Y * 100.,
+            omega: Vec3::ZERO,
+            fins: Vec3::ZERO,
+        };
+        let authority = frame.panel_authority(props, flow);
+        for axis in [Vec3::X, Vec3::Y, Vec3::Z] {
+            let moment = |fins| {
+                frame
+                    .loads(props, Gear::Stowed, Flow { fins, ..flow }, None)
+                    .torque
+                    .dot(axis)
+            };
+            let input = axis * 1e-4;
+            let slope = (moment(input) - moment(input * -1.)) / 2e-4;
+            assert!(slope > 0.);
+            assert!((authority.dot(axis) / slope - 1.).abs() < 0.01);
+        }
+        frame.lock_fins(props.stack, |_| true);
+        assert_eq!(frame.panel_authority(props, flow), Vec3::ZERO);
     }
 
     #[test]

@@ -1618,6 +1618,7 @@ impl Flight {
             self.wake();
         }
         self.attitude.sas = enabled;
+        self.attitude.fins = self.fin_command();
     }
     pub fn launch(&mut self) {
         if self.status != Status::Pad || !self.has_control() {
@@ -1791,6 +1792,8 @@ impl Flight {
             self.set_hold(Hold::Inertial);
         }
         self.attitude.axes = axes;
+        // Keep the force overlay and same-tick SAS changes in sync.
+        self.attitude.fins = self.fin_command();
     }
     fn separate(&mut self) -> bool {
         if self.status != Status::Flying || self.stages.len() < 2 {
@@ -2281,11 +2284,11 @@ impl Flight {
             let control = self.attitude.controls(props.inertia, gimbals, assisted);
             self.recovery
                 .sync(&self.ground.hulls[row], &mut self.airframe, row);
-            let air = self.attitude.air(&self.airframe, props, self.gear);
+            let mut air = self.attitude.air(&self.airframe, props, self.gear);
             let mut arc = self.arc();
             let old = arc;
             let (mut torque, max_air_step, axis) = self.attitude.torque(
-                air,
+                &mut air,
                 (&old, &self.ground.hulls[row], &self.terrain),
                 &self.thermal,
                 control,

@@ -385,10 +385,8 @@ impl Attitude {
                 assisted,
             };
         }
-        let demand = self.servo(i, capacity);
-        self.fins = clamp(fractions(demand, capacity));
         Control {
-            demand,
+            demand: self.servo(i, capacity),
             gimbals,
             assisted,
         }
@@ -443,7 +441,7 @@ impl Attitude {
     /// nozzles can partially cancel, so that vector can be shorter than one.
     pub fn torque(
         &mut self,
-        air: Air<'_>,
+        air: &mut Air<'_>,
         (arc, hull, terrain): (&Arc, &contact::Hull, &Terrain),
         heat: &crate::thermal::Thermal,
         control: Control,
@@ -453,35 +451,55 @@ impl Attitude {
         self.stalled = 0;
         let state = arc.local;
         let body = arc.body;
-        let (mut loads, max_step) =
-            if let Some(layer) = atmosphere::Layer::at(body, state.r.len() - body.radius()) {
-                self.density = layer.density;
-                self.absorbed.fill(0.);
-                let flow = air.flow(state, layer);
-                let loads = air.frame.loads(
-                    air.props,
-                    air.gear,
-                    flow,
-                    Some(Readings {
-                        entry: Some(crate::airframe::Entry::new(
-                            heat,
-                            air.props,
-                            layer.density,
-                            layer.temperature,
-                        )),
-                        sites: &mut self.parts,
-                        watts: &mut self.absorbed,
-                        stalled: &mut self.stalled,
-                    }),
-                );
-                let step = air
-                    .frame
-                    .panel_step(air.props, flow, air.omega, loads, CONTROL_DT);
-                (loads, step.max(arc.time.next_up() - arc.time))
-            } else {
-                self.density = 0.;
-                (Loads::default(), f64::INFINITY)
-            };
+        let cap = self.wheel_limit + control.gimbals.capacity;
+        let sample = atmosphere::Layer::at(body, state.r.len() - body.radius())
+            .map(|layer| (layer, air.flow(state, layer)));
+        if control.assisted {
+            // Direct rate damping has no pointing target. At speed, the
+            // fins alone can exceed the requested moment on a weak axis
+            // like single-engine roll. Limit that gain near trim. Wheels
+            // and nozzles only need to supply the residual torque below.
+            let mut scale = cap;
+            if self.aim.is_none()
+                && let Some((_, flow)) = sample
+                && control.demand != Vec3::ZERO
+            {
+                let panel = air.frame.panel_authority(air.props, flow);
+                scale.x = scale.x.max(panel.x);
+                scale.y = scale.y.max(panel.y);
+                scale.z = scale.z.max(panel.z);
+            }
+            self.fins = clamp(fractions(control.demand, scale));
+            air.fins = self.fins; // Keep every trajectory sample on this command.
+        }
+        let (mut loads, max_step) = if let Some((layer, mut flow)) = sample {
+            self.density = layer.density;
+            self.absorbed.fill(0.);
+            flow.fins = air.fins;
+            let loads = air.frame.loads(
+                air.props,
+                air.gear,
+                flow,
+                Some(Readings {
+                    entry: Some(crate::airframe::Entry::new(
+                        heat,
+                        air.props,
+                        layer.density,
+                        layer.temperature,
+                    )),
+                    sites: &mut self.parts,
+                    watts: &mut self.absorbed,
+                    stalled: &mut self.stalled,
+                }),
+            );
+            let step = air
+                .frame
+                .panel_step(air.props, flow, air.omega, loads, CONTROL_DT);
+            (loads, step.max(arc.time.next_up() - arc.time))
+        } else {
+            self.density = 0.;
+            (Loads::default(), f64::INFINITY)
+        };
         self.water = self.immerse(*arc, hull, terrain, air.props, air.omega, &mut loads);
         self.aero_force = self.basis.world(loads.force);
         let air_force = loads.force - self.water.map_or(Vec3::ZERO, |w| w.force);
@@ -493,7 +511,6 @@ impl Attitude {
                     .local((state.v - body.surface_velocity(state.r)).normalized()),
             )
         };
-        let cap = self.wheel_limit + control.gimbals.capacity;
         let demand = if control.assisted {
             // Counter air loads and the neutral thrust moment. A tilted
             // nozzle also loses axial force, so close the wheel loop on
@@ -678,6 +695,68 @@ mod tests {
     }
 
     #[test]
+    fn kestrel_release_and_sas_handoff_share_the_same_fin_command() {
+        for assisted in [false, true] {
+            let mut f = Flight::try_new(&Craft::default()).unwrap();
+            f.set_sas(assisted);
+            f.launch();
+            f.steer(1., 0., 0.);
+            f.step(CONTROL_DT);
+            assert!(f.control_surfaces().all(|c| c.angle.abs() > 0.1));
+            f.steer(0., 0., 0.);
+            if assisted {
+                f.set_sas(false);
+            }
+            // No tick between releasing the stick and enabling rate damping.
+            assert_eq!(f.attitude.fins, Vec3::ZERO);
+            f.set_sas(true);
+            assert!(f.control_surfaces().all(|c| c.angle == 0.));
+        }
+    }
+
+    #[test]
+    fn kestrel_rate_damping_settles_after_steering_release() {
+        let mut launch = Flight::try_new(&Craft::default()).unwrap();
+        launch.set_sas(true);
+        launch.launch();
+        // A short pitch tap and a sustained roll near peak dynamic pressure.
+        for (start, hold, pitch, roll) in [(1620, 45, 0., 1.), (1920, 10, 1., 0.)] {
+            let mut turn = launch.clone();
+            for _ in 1..start {
+                turn.step(CONTROL_DT);
+            }
+            turn.steer(pitch, 0., roll);
+            for _ in 0..hold {
+                turn.step(CONTROL_DT);
+            }
+            turn.steer(0., 0., 0.);
+            for throttle in [0., 1.] {
+                let mut f = turn.clone();
+                f.set_throttle(throttle);
+                let initial_rate = f.angular_velocity().len();
+                assert!(initial_rate > 0.1);
+                let mut last = [0.; 4];
+                for tick in 0..120 {
+                    f.step(CONTROL_DT);
+                    assert_eq!(f.control_surfaces().count(), 4);
+                    for (c, angle) in f.control_surfaces().zip(&mut last) {
+                        // The initial reversal brakes the commanded turn.
+                        // Subsequent ticks must not alternate full throws.
+                        if tick > 0 {
+                            assert!((c.angle - *angle).abs().to_degrees() < 2.);
+                        }
+                        *angle = c.angle;
+                    }
+                }
+                assert!(f.angular_velocity().len() < 0.1 * initial_rate);
+                if throttle > 0. {
+                    assert!(last.iter().all(|a| a.abs() < 1e-5));
+                }
+            }
+        }
+    }
+
+    #[test]
     fn atlas_gimbal_turns_the_actual_burn_within_one_cone() {
         for (limit, pitch, yaw, roll, degrees) in [
             (100, 1., 0., 0., 5_f64),
@@ -747,14 +826,14 @@ mod tests {
         let props = frame.properties(&report.stages().unwrap());
         let mut attitude = Attitude::new(craft.count());
         attitude.wheel_limit = electric::authority(Part::Capsule.spec());
-        let air = attitude.air(&frame, props, Gear::Missing);
+        let mut air = attitude.air(&frame, props, Gear::Missing);
         let thermal = crate::thermal::Thermal::new(&report, &Structure::new(&craft, &report));
         let arc = Arc::new(Body::Lune, 0., Vec3::ZERO, Vec3::ZERO, None);
         let hull = contact::Hull::new(report.instances());
         let mut torque = |force, assisted| {
             attitude
                 .torque(
-                    air,
+                    &mut air,
                     (&arc, &hull, &Terrain::default()),
                     &thermal,
                     Control {

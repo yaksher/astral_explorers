@@ -465,6 +465,10 @@ Models 199 and 200 reuse the structural response matrix over equally spaced subs
 
 Models 201 and 202 include the first change in acceleration as a powered craft or fragment loses propellant during a vacuum sweep. The reference commands and contact order are unchanged. All 80 schedules and 84 pre-event restores agree.
 
+### Control surface rate damping
+
+Models 203 and 204 account for [aerodynamic steering torque](../../tracker/32.md#fin-rate-damping) when damping body rates. The five mission recordings keep their input streams, event ticks and contact payloads. The Survey short hop also keeps its commands.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through
@@ -586,7 +590,7 @@ time, coast epoch, orientation, momentum, gear, mass, throttle, translation,
 warp, stop reason, wear, inventories, heat, debris motion, impact records,
 cut energy, pending work, touchdown and peak load. The 60 Hz replays also
 restore a private playback copy immediately before each change and advance
-it across the boundary. All 80 runs and 84 restores matched for model 201.
+it across the boundary. All 80 runs and 84 restores matched for model 203.
 
 [Contact groups](contacts.txt) start with the index of the first accepted
 pair. Equal accepted times share one record. The two groups cover the slow and fast hits.

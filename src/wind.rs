@@ -315,9 +315,9 @@ fn t07_frozen_wind_matches_live_sites_across_staging() {
                 f.gear = f.gear.after(3.);
             }
             let arc = f.arc();
-            let air = f.attitude.air(&f.airframe, props, f.gear);
+            let mut air = f.attitude.air(&f.airframe, props, f.gear);
             let (moment, _, _) = f.attitude.torque(
-                air,
+                &mut air,
                 (&arc, &f.ground.hulls[row], &f.terrain),
                 &f.thermal,
                 Default::default(),

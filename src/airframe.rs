@@ -708,6 +708,17 @@ impl Airframe {
         !self.stacks[row].panels.is_empty()
     }
 
+    pub fn panel_authority(&self, props: Properties, flow: Flow) -> Vec3 {
+        let stack = &self.stacks[props.stack];
+        let mut torque = Vec3::ZERO;
+        for p in &stack.panels {
+            if p.movable && !p.locked {
+                torque = torque + p.authority(stack.sites[p.site].center - props.center, flow);
+            }
+        }
+        torque
+    }
+
     pub fn panels_stalled(&self, row: usize, stalled: u8) -> bool {
         stalled & panels::PANEL_STALL != 0 && self.has_panels(row)
     }

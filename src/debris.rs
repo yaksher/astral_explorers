@@ -877,10 +877,10 @@ impl Debris {
         while arc.time < target {
             let start = arc.time;
             self.recovery.sync(&self.hull, &mut self.airframe, 0);
-            let air = self.attitude.air(&self.airframe, self.props, self.gear);
+            let mut air = self.attitude.air(&self.airframe, self.props, self.gear);
             let force = self.feed.thrust;
             let (mut torque, max_air_step, axis) = self.attitude.torque(
-                air,
+                &mut air,
                 (&arc, &self.hull, terrain),
                 &self.thermal,
                 Default::default(),
