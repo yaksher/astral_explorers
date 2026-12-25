@@ -25,6 +25,8 @@ Aim for **94 records** and a first playable shortlist of 4–6 per packet. Prior
 
 ### R1
 
+Provisional presets to cross-check here include `FiveF1`, `FiveJ2`, `J2`.
+
 **Which engines make sense at liftoff, in thin air and on a transfer stage?** Cover early liquid rockets, the first orbital launchers, lunar programs, the Shuttle era, expendable international launchers and modern reusable stages. Compare small and large, pressure-fed and pump-fed, sea-level and vacuum nozzles and an authentic multi-chamber example. Include kerosene, hydrogen, methane and storable pairs.
 
 - Search leads include Goddard, Redstone, RD-107/108, F-1, J-2, RL10, Viking, RD-170 family, RS-25, LE-7A, Vulcain, Vikas, YF-100, Merlin and Rutherford. Pin the exact version and year. Distinguish a single engine from a cluster, verniers and the whole stage.
@@ -33,6 +35,8 @@ Aim for **94 records** and a first playable shortlist of 4–6 per packet. Prior
 
 ### R2
 
+Provisional presets to cross-check here include `LMDE`.
+
 **How does propulsion change from a docking pulse to a fixed-duration booster?** Survey at least five solids from strap-ons to small kick stages, four monopropellant thrusters spanning fine control and translation, one cold-gas comparison, one bipropellant attitude set and representative service, ascent and throttleable descent engines.
 
 - Search leads include Scout and STAR stages, Shuttle and Ariane boosters, GEM, H-II and PSLV strap-ons, Soyuz and Apollo attitude systems, MR-series thrusters, ESA spacecraft thrusters, Apollo SPS and LM engines, Surveyor and modern lunar landers. Identify where a quad shares hardware. Separate thrust per nozzle and per pod.
@@ -40,6 +44,8 @@ Aim for **94 records** and a first playable shortlist of 4–6 per packet. Prior
 - Map `Jet` (reaction control), `Booster` and the descent role. Send fuel and oxidizer names to R3. Check R1 for mixed engine versions, chamber counts and pressure endpoints.
 
 ### R3
+
+Provisional presets to cross-check here include `SIC`, `SII`, `SIVB`, `SIITaper`, `LunarTaper`, `DescentTank`.
 
 **What should a tank preset look like, hold and weigh?** Cover cylindrical cores, upper stages, tapered transitions, external tanks, compact service or landing tanks and aircraft fuselage tanks. Search leads include Atlas, R-7, Saturn stages, Centaur, Shuttle external tank, Ariane, Long March, H-II, PSLV and reusable stages. Look for stage diagrams with component mass breakdowns and intertank sections.
 
@@ -56,6 +62,8 @@ Aim for **94 records** and a first playable shortlist of 4–6 per packet. Prior
 - Map `Capsule`, `Cabin`, `Gear`, `Parachute` and `SideChute`. Check R3 by reconstructing one stage mass and comparing one capacity with a drawing.
 
 ### R5
+
+Provisional presets to cross-check here include `SICCollar`, `SIICollar`.
 
 **What keeps a small probe or crew vehicle working and connected?** Cover a probe bus and avionics, batteries, body-mounted and unfolding solar arrays, fuel cells or radioisotope power, reaction wheels, communications, trusses, docking ports, inline and radial release fittings, spring separators, wheels, a motorized hinge, a telescoping section and a robotic arm or grapple.
 

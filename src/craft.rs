@@ -234,6 +234,33 @@ impl Report {
 }
 
 impl Craft {
+    /// A direct-descent lunar lander on three expendable Saturn stages.
+    pub fn lunar() -> Self {
+        use stock::*;
+        Self {
+            stack: [
+                Capsule,
+                DescentTank,
+                Gear,
+                LMDE,
+                Split,
+                LunarTaper,
+                SIVB,
+                J2,
+                SIICollar,
+                SIITaper,
+                SII,
+                FiveJ2,
+                SICCollar,
+                SIC,
+                FiveF1,
+            ]
+            .map(Piece::new)
+            .to_vec(),
+            ..Self::empty()
+        }
+    }
+
     pub(crate) fn suit() -> Self {
         Self {
             stack: vec![Piece::new(Part::suit())],

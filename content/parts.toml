@@ -576,6 +576,207 @@ title = "Fixed landing wheel"
 kind = "Rolling undercarriage / surface"
 impact = 100000
 
+# Provisional Saturn stage totals and vacuum performance. See design/hardware.md.
+[[parts]]
+name = "SIC"
+code = 401
+label = "S-IC"
+title = "Saturn S-IC"
+kind = "RP-1 / LOX · first stage"
+profile = { shape = "tank", banded = true }
+height = 36.4
+width = 10.06
+dry = 66860
+impact = 28000000
+fuel = 1_974_000
+heat_limit = 1050
+crush_depth = 5.8
+flex = 0.08
+
+[[parts]]
+name = "FiveF1"
+code = 402
+label = "5 × F-1"
+title = "Rocketdyne F-1 ×5"
+kind = "Saturn S-IC · sea level"
+profile = { shape = "engine", cluster = true }
+height = 5.66
+width = 10.06
+dry = 57700
+impact = 18000000
+alternator = 15
+thrust = 38_700_000
+gimbal_degrees = 5
+isp = 304
+isp_curve = [[0,304],[1,264],[7.5,4]]
+heat_limit = 1600
+crush_depth = 1.5
+flex = 0.08
+
+[[parts]]
+name = "SII"
+code = 403
+label = "S-II"
+title = "Saturn S-II"
+kind = "LH2 / LOX · second stage"
+profile = { shape = "tank" }
+height = 21.22
+width = 10.06
+dry = 23450
+impact = 18000000
+fuel = 447_300
+heat_limit = 950
+crush_depth = 4
+flex = 0.10
+
+[[parts]]
+name = "FiveJ2"
+code = 404
+label = "5 × J-2"
+title = "Rocketdyne J-2 ×5"
+kind = "Saturn S-II · vacuum"
+profile = { shape = "engine", cluster = true }
+height = 3.59
+width = 10.06
+dry = 11200
+impact = 9000000
+alternator = 8
+thrust = 5_150_000
+gimbal_degrees = 6
+isp = 423
+isp_curve = [[0,423],[1,210],[2,1]]
+heat_limit = 1550
+crush_depth = 1.0
+flex = 0.10
+
+[[parts]]
+name = "SIVB"
+code = 405
+label = "S-IVB"
+title = "Saturn S-IVB & IU"
+kind = "LH2 / LOX · restartable stage"
+profile = { shape = "tank", banded = true }
+height = 14.61
+width = 6.61
+dry = 9800
+impact = 12000000
+fuel = 107_400
+heat_limit = 1000
+crush_depth = 2.9
+flex = 0.12
+capacity = 3000
+charge = 3000
+torque = 36000
+roll_torque = 9200
+wheel_drain = 1.5
+
+[[parts]]
+name = "J2"
+code = 406
+label = "J-2"
+title = "Rocketdyne J-2"
+kind = "Saturn S-IVB · vacuum"
+profile = { shape = "engine" }
+height = 3.37
+width = 6.61
+dry = 2770
+impact = 4000000
+alternator = 4
+thrust = 1_030_000
+gimbal_degrees = 6
+isp = 426
+isp_curve = [[0,426],[1,210],[2,1]]
+heat_limit = 1550
+crush_depth = 1.0
+flex = 0.12
+
+[[parts]]
+name = "SICCollar"
+code = 407
+label = "S-IC ring"
+title = "S-IC interstage"
+kind = "10.06 m separation collar"
+profile = { shape = "separator" }
+height = 4.6
+width = 10.06
+dry = 4355
+impact = 3400000
+flex = 0.08
+
+[[parts]]
+name = "SIICollar"
+code = 408
+label = "S-II ring"
+title = "S-II interstage"
+kind = "6.61 m separation collar"
+profile = { shape = "separator" }
+height = 1.55
+width = 6.61
+dry = 1540
+impact = 2300000
+flex = 0.10
+
+[[parts]]
+name = "SIITaper"
+code = 409
+label = "S-II cone"
+title = "S-II transition"
+kind = "6.61 to 10.06 m"
+profile = { shape = "adapter", top_width = 6.61 }
+height = 3.86
+width = 10.06
+dry = 1950
+impact = 2200000
+flex = 0.10
+
+[[parts]]
+name = "LunarTaper"
+code = 410
+label = "SLA"
+title = "Spacecraft adapter"
+kind = "1.25 to 6.61 m"
+profile = { shape = "adapter", top_width = 1.25 }
+height = 5.85
+width = 6.61
+dry = 1820
+impact = 1600000
+flex = 0.16
+face_cd = 0.06
+
+[[parts]]
+name = "DescentTank"
+code = 411
+label = "LM tanks"
+title = "LM descent tanks"
+kind = "Storable pair · axial pack"
+profile = { shape = "tank" }
+height = 5.6
+width = 1.25
+dry = 390
+impact = 400000
+fuel = 6200
+heat_limit = 1200
+crush_depth = 0.95
+flex = 0.65
+
+[[parts]]
+name = "LMDE"
+code = 412
+label = "LMDE"
+title = "TRW descent engine"
+kind = "Lunar module · throttleable"
+profile = { shape = "engine" }
+height = 1.38
+width = 1.25
+dry = 180
+impact = 200000
+thrust = 45_040
+isp = 311
+isp_curve = [[0,311],[1,92],[1.5,1]]
+gimbal_degrees = 6
+heat_limit = 1500
+crush_depth = 0.38
+
 # Test-only fixtures exercise additional shapes and non-ASCII save codes.
 
 # Integrated short-fin strip, servo and crush fixture.

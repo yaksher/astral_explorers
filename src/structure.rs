@@ -414,7 +414,13 @@ fn fitting_ratio_squared(normal: Vec3, inv_force: f64, inv_moment: f64, load: Lo
 /// Axial yield in newtons for a small fitting and the full shell.
 /// A 3.75 m imported collar carries a 4 MN motor before inertial relief.
 fn yield_forces(radius: f64, imported: bool) -> (f64, f64) {
-    let strength = if imported { 4. } else { 1. };
+    // Wide heavy-lift shells gain both wall thickness and internal
+    // reinforcement. A small fitting on a wide host still uses its own bore.
+    let strength = if imported {
+        4.
+    } else {
+        (radius / 1.25).max(1.).powi(2)
+    };
     (600_000. * strength * radius, 1.45e6 * strength * radius)
 }
 

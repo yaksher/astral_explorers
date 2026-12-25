@@ -97,6 +97,18 @@ presets! {
     Turbofan = b'j' as u16,
     Fuselage = b'f' as u16,
     RunwayWheel = b'g' as u16,
+    SIC = 401,
+    FiveF1 = 402,
+    SII = 403,
+    FiveJ2 = 404,
+    SIVB = 405,
+    J2 = 406,
+    SICCollar = 407,
+    SIICollar = 408,
+    SIITaper = 409,
+    LunarTaper = 410,
+    DescentTank = 411,
+    LMDE = 412,
     #[cfg(test)] TestFinnedEngine = 0xFF02,
     #[cfg(test)] ReferenceTank = 0xFF03,
     #[cfg(test)] SpinTank = 0xFF01,
@@ -278,6 +290,28 @@ mod tests {
             .unwrap();
         let bytes = bincode::serialize(&Some(missing)).unwrap();
         assert!(bincode::deserialize::<Part>(&bytes).is_err());
+    }
+
+    #[test]
+    fn saturn_stage_pack_has_liftoff_and_direct_landing_reserves() {
+        let craft = Craft::lunar();
+        assert_eq!(Craft::decode(&craft.encode()), Ok(craft.clone()));
+        let report = craft.check();
+        let sea = report.at_pressure(1.);
+        assert_eq!(report.groups.len(), 4);
+        assert!(
+            (2_700_000. ..2_800_000.).contains(&report.mass),
+            "{}",
+            report.mass
+        );
+        assert!((1.2..1.3).contains(&sea.twr()), "{}", sea.twr());
+        assert!(report.groups[0].dv > 4300.);
+        assert!(report.dv - report.groups[0].dv > 14_500., "{}", report.dv);
+        let mut flight = crate::flight::Flight::try_new(&craft).unwrap();
+        flight.launch();
+        flight.step_to(2.);
+        assert!(flight.altitude() > 4.);
+        assert_eq!(flight.stages().len(), 4);
     }
 
     #[test]
