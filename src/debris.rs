@@ -1444,7 +1444,7 @@ fn t07_released_fin_spins_up_without_creating_energy() {
     let mut part = Debris::split(&f, f.airframe.properties(&f.stages), &mask, &Slots::new());
     let planet = part.body;
     let at = planet.center(part.time);
-    let high = Vec3::Y * (planet.radius() + 2500.);
+    let high = Vec3::Y * (planet.radius() + 65.748_695);
     part.pos = at.r + high;
     part.motion = Motion::Free(None);
     let basis = part.attitude.basis;
@@ -1455,6 +1455,24 @@ fn t07_released_fin_spins_up_without_creating_energy() {
     let wing = part.instances[0].wing.unwrap();
     let roll = part.mass() * (wing.span().powi(2) + wing.width().powi(2)) / 12.;
     assert!((part.props.inertia.body.diag.y - roll).abs() < 1e-9);
+    // At the recorded air density a 500 rad/s chordwise spin used
+    // to reverse and more than double in the first 60 Hz interval.
+    let free_spin = |steps| {
+        let mut p = part.clone();
+        p.vel = wind;
+        p.attitude.momentum = basis.world(Vec3::Y * (500. * roll));
+        for i in 1..=steps {
+            p.step_to(
+                part.time + CONTROL_DT * f64::from(i) / f64::from(steps),
+                &f.terrain,
+            );
+        }
+        p.angular_velocity().y
+    };
+    let coarse = free_spin(1);
+    assert!((0.0..500.).contains(&coarse));
+    assert!((coarse - free_spin(32)).abs() < 0.5);
+
     for (along, across) in [(200., 20.), (3000., 200.)] {
         let mut p = part.clone();
         let airspeed = Vec3::new(across, along, 0.);
