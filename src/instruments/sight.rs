@@ -34,7 +34,7 @@ fn value(
 }
 
 pub(super) fn draw(g: &mut Canvas, f: &flight::Flight, p: PortAlignment, left: f32, top: f32) {
-    if f.docked() || p.gap > 100. || left < 495. {
+    if f.docked() || p.gap > PortAlignment::SIGHT_RANGE || left < 495. {
         return;
     }
     let r = rect(left - 234., top, 229., 116.);
@@ -94,7 +94,12 @@ pub(super) fn draw(g: &mut Canvas, f: &flight::Flight, p: PortAlignment, left: f
         }
     } else {
         g.txt(r.x + 115., r.y + 11., 10., SILVER, BOLD, "PORT");
-        g.right(r.right() - 10., r.y + 10., 11., SILVER, MONO, "NO ETA");
+        let (status, ink) = if p.behind() {
+            ("BEHIND", AMBER)
+        } else {
+            ("NO ETA", SILVER)
+        };
+        g.right(r.right() - 10., r.y + 10., 11., ink, MONO, status);
         value(g, r, 32., "MISS", "--", MUTED);
     }
     g.line(

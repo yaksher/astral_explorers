@@ -105,11 +105,15 @@ pub struct PortAlignment {
     pub drift: f64,
     pub spin: f64,
     pub forward: bool,
+    /// Roster slot of a nearby solo ship. An explicit rendezvous or LAN
+    /// target keeps its own identity and never falls through to proximity.
+    pub nearby_ship: Option<usize>,
     depth: f64,
     facing: f64,
 }
 
 impl PortAlignment {
+    pub const SIGHT_RANGE: f64 = 100.;
     pub const GAP_LIMIT: f64 = 0.08;
     pub const DRIFT_LIMIT: f64 = 0.08;
     pub const SPIN_LIMIT: f64 = 0.08;
@@ -139,6 +143,7 @@ impl PortAlignment {
             drift: v.cross(n).len(),
             spin: (b.spin - a.spin).len(),
             forward: a.axis.y > 0.9999,
+            nearby_ship: None,
             depth: d.dot(n),
             facing: -n.dot(b.normal()),
         }
@@ -166,6 +171,10 @@ impl PortAlignment {
             && self.spin <= Self::SPIN_LIMIT
             && self.closing_in_range()
             && self.drift <= Self::DRIFT_LIMIT
+    }
+
+    pub fn behind(self) -> bool {
+        self.depth < 0.
     }
 
     /// Linear estimate at the pilot's face plane, with no future thrust
@@ -262,21 +271,60 @@ impl Flight {
             return None;
         }
         let a = self.collider(0);
-        let b = if let Some(target) = self.live_target() {
-            target.collider(0)
-        } else {
-            self.target()?.collider()
-        };
+        if let Some(t) = self.live_target() {
+            return Self::closest_ports(&a, &t.collider(0));
+        }
+        if let Some(t) = self.target() {
+            return Self::closest_ports(&a, &t.collider());
+        }
+        if self.target.is_some() || self.tracked_ship.is_some() || self.eva().is_some() {
+            return None;
+        }
+
+        // Advisory only. This never creates a steering reference or
+        // arms an unattended craft. Roster order breaks an exact tie.
+        let mut best = None;
+        let mut range = PortAlignment::SIGHT_RANGE;
+        let radius = a.hull.radius(a.props.center);
+        for (id, ship) in self.ships().enumerate().skip(1) {
+            // Occupied rings only report their own partner.
+            if (self.docked() || ship.docked()) && !self.joined_pair(0, id) {
+                continue;
+            }
+            if ship.body != self.body
+                || ship.status != Status::Flying
+                || ship.grounded()
+                || ship.eva().is_some()
+            {
+                continue;
+            }
+            let b = ship.collider(0);
+            if (b.pos - a.pos).len() > range + radius + b.hull.radius(b.props.center) {
+                continue;
+            }
+            if let Some(mut reading) = Self::closest_ports(&a, &b)
+                && (reading.gap < range || best.is_none() && reading.gap == range)
+                && ship.has_control()
+            {
+                reading.nearby_ship = Some(id);
+                range = reading.gap;
+                best = Some(reading);
+            }
+        }
+        best
+    }
+
+    fn closest_ports(a: &View<'_>, b: &View<'_>) -> Option<PortAlignment> {
         if a.body != b.body {
             return None;
         }
         let mut best = None;
         for i in 0..a.hull.damage.len() {
-            let Some(left) = End::from_view(&a, i) else {
+            let Some(left) = End::from_view(a, i) else {
                 continue;
             };
             for j in 0..b.hull.damage.len() {
-                let Some(right) = End::from_view(&b, j) else {
+                let Some(right) = End::from_view(b, j) else {
                     continue;
                 };
                 let reading = PortAlignment::between(left, right);
@@ -904,6 +952,30 @@ mod tests {
     }
 
     #[test]
+    fn nearby_port_prefers_closest_working_face_without_displacing_a_selected_target() {
+        let c = Craft::docking_trainer();
+        let mut f = Flight::formation(&c, Site::Orbit).unwrap();
+        f.add_ship(&c, Site::Orbit).unwrap();
+        f.add_ship(&c, Site::Orbit).unwrap();
+        f.docking_fixture();
+        f.dock_command(DockState::Armed);
+        let p = f.port_alignment().unwrap();
+        assert_eq!(p.nearby_ship, Some(1));
+        assert!(p.gap < 2. && !f.companions[0].docking.armed);
+        let right = f.attitude.basis.right;
+        f.companions[0].pos = f.pos + right * 98.;
+        assert_eq!(f.port_alignment().unwrap().nearby_ship, Some(2));
+        f.target = Some(TargetSlot::Station);
+        let explicit = f.port_alignment().unwrap();
+        assert!(explicit.gap >= 98. && explicit.nearby_ship.is_none());
+        f.target = None;
+        f.companions[1].body = Body::Moon;
+        assert_eq!(f.port_alignment().unwrap().nearby_ship, Some(1));
+        f.companions[0].pos = f.pos + right * 110.;
+        assert!(f.port_alignment().is_none());
+    }
+
+    #[test]
     fn docking_needs_both_pilots_and_remaps_across_a_handoff() {
         let c = Craft::docking_trainer();
         let mut f = Flight::formation(&c, Site::Orbit).unwrap();
@@ -918,6 +990,8 @@ mod tests {
         assert!(f.valid_docks() && f.docked());
         f.focus_ship(1).unwrap();
         assert!(f.valid_docks() && f.dock_passenger());
+        let p = f.port_alignment().unwrap();
+        assert!(p.gap < 1e-6 && p.nearby_ship == Some(1));
         fly(&mut f, 3.);
         assert!(face_gap(&f) < 1e-6);
         f.remove_ship(1).unwrap();

@@ -32,8 +32,9 @@ velocity. The estimate assumes no further thrust or rotation and is hidden
 while opening, below 0.001 m/s closing, behind the plane or more than 60 seconds
 from arrival.
 
-The time above **MISS** estimates arrival at the face plane. **NO ETA** means
-the projection is unavailable. The card also shows lateral **DRIFT**, face
+The time above **MISS** estimates arrival at the face plane. **BEHIND** means
+the other port is aft of that plane. **NO ETA** marks other cases without a
+projection. The card also shows lateral **DRIFT**, face
 **TILT** and relative **SPIN**. The green inner ring represents 8 cm of lateral
 offset. The projected miss turns amber outside that ring. On a forward mount
 with RCS, the sight labels **J/L** for left/right and **U/O** for up/down in
@@ -42,6 +43,32 @@ cancel lateral drift and keep the faces opposing with little relative spin.
 The ring alone cannot guarantee capture. The gap, facing, closing speed,
 drift and spin must all meet the contact limits above. Once mated, use the
 existing port-load card.
+
+The sight also works for solo ships launched separately into the same world.
+With no selected target, it looks for the nearest free, controllable ship
+with a working port on the same body, within 100 m of face-to-face gap.
+The other port may still be closed. The sight is advisory and does not select
+a steering reference or arm either ship.
+
+Use **Return to Space Center → Tracking Station** to pilot each ship in turn.
+Arm each port with **H**, then switch back to the approaching ship. Separate
+launches can have very different positions and velocities. Match the orbits
+and align the faces manually before relying on the sight for the final approach.
+
+### Reproduce the two-launch flight
+
+The [recording example](../examples/orbital_docking.rs) puts the laboratory
+and visitor in adjacent Earth orbit berths. Both start prograde. The
+visitor points retrograde, holds that attitude and uses short translation
+inputs to approach. It brakes to 15 cm/s for the last metre, remains docked
+for five seconds and releases. The recorder checks the final state against
+an independent replay. These inputs illustrate one approach to this pair.
+
+```sh
+cargo run --frozen --no-default-features --example orbital_docking
+cargo run --frozen -- --capture target/approach.png recording target/orbital-docking.kmr --tick 4080 --camera free 1.6
+cargo run --frozen -- --capture target/mated.png recording target/orbital-docking.kmr --tick 4520 --camera free 1.45
+```
 
 ## Flight
 

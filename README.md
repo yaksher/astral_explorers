@@ -263,6 +263,12 @@ projects the arrival point. For a forward port, use **J/L** and **U/O** to
 cancel sideways and vertical drift. Keep the projected miss inside the green
 8 cm ring and the faces aligned.
 
+For separately launched solo ships, the sight can find a nearby free ship
+without a selected target. Use **Return to Space Center → Tracking Station**
+to pilot each ship and arm its port with **H**, then resume the approaching
+ship. The sight can show a closed peer port and provides no automatic
+steering reference. Match the orbits and align the faces yourself.
+
 For a live powered target, choose **5 · Station** and press **Enter**. The
 Mercury visitor starts 1.5 m from the solar station’s port, closing at
 0.075 m/s. Coast for about 20 seconds. The target card shows station port

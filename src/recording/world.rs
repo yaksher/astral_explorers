@@ -365,6 +365,44 @@ mod tests {
     }
 
     #[test]
+    fn separate_orbit_launches_keep_own_port_consent_on_handoff_and_reload() {
+        use crate::flight::DockState;
+        let mut s = Session::recorded(Craft::solar_station(), Start::Orbit(Body::Earth)).unwrap();
+        s.command(Command::Dock(DockState::Armed));
+        s.command(Command::Suspend(true));
+        s.edit(Edit::Name("Solar lab".into())).unwrap();
+        s.edit(Edit::Launch {
+            name: "Visitor".into(),
+            craft: Box::new(Craft::station_visitor()),
+            orbit: Some(Body::Earth),
+            boarding: false,
+        })
+        .unwrap();
+        assert!(s.run.sim.port_alignment().is_none());
+        s.command(Command::Suspend(false));
+        s.command(Command::Dock(DockState::Armed));
+        s.tick();
+        s.command(Command::Suspend(true));
+        for expected in ["Solar lab", "Visitor"] {
+            for copy in [
+                reload(&s),
+                Session::from_snapshot(&s.snapshot().unwrap()).unwrap(),
+            ] {
+                let f = &copy.run.sim;
+                assert!(f.target_sample().is_none());
+                let p = f.port_alignment().unwrap();
+                let slot = p.nearby_ship.unwrap();
+                assert!((70.0..90.0).contains(&p.gap));
+                assert_eq!(copy.vessels()[slot].name, expected);
+                assert!(f.ships().nth(slot).unwrap().dock_telemetry().unwrap().armed);
+            }
+            s.edit(Edit::Pilot(1)).unwrap();
+        }
+        s.edit(Edit::Delete(1)).unwrap();
+        assert!(s.run.sim.port_alignment().is_none());
+    }
+
+    #[test]
     fn survey_runway_start_and_fleet_edit_replay_a_rotating_rolling_aircraft() {
         let craft = Craft::decode(include_str!("../../examples/survey-plane.craft")).unwrap();
         let mut s = Session::recorded(craft.clone(), Start::Runway).unwrap();
