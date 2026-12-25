@@ -125,6 +125,7 @@ pub struct Model {
     pick_count: usize,
     // Procedural hardware triangles remain authoritative when stock art is drawn.
     pick_indices: Vec<u32>,
+    detached_indices: Vec<u32>,
     configuration: Configuration,
     last_pick: Option<(Vec3, Vec3, Option<usize>)>,
     editor_pick: std::cell::RefCell<editor_pick::Index>,
@@ -192,6 +193,105 @@ fn assembly_art_eligible(instance: Instance) -> bool {
     }
 }
 
+// Resolve eligibility independently for each hull. A crushed stage
+// must not strip the pilot's skin or the undamaged craft beside it.
+#[derive(Clone, Copy)]
+struct HullArt<'a> {
+    instances: &'a [Instance],
+    damage: &'a [u8],
+    enabled: bool,
+}
+
+impl<'a> HullArt<'a> {
+    fn new(
+        instances: &'a [Instance],
+        damage: &'a [u8],
+        folds: &[PartCrush],
+        site: SiteView,
+    ) -> Self {
+        // Folded collars can press the adjacent member's skin as well.
+        Self {
+            instances,
+            damage,
+            enabled: !matches!(site, SiteView::Overview { .. })
+                && folds.iter().all(|fold| *fold == PartCrush::default()),
+        }
+    }
+
+    fn detached(d: &'a Debris, site: SiteView) -> Self {
+        Self::new(d.instances(), d.impact_damage(), d.part_crush(), site)
+    }
+
+    fn path(self, slot: usize, instance: Instance) -> Option<&'static std::path::Path> {
+        if self.enabled
+            && self.damage.get(slot).copied().unwrap_or(0) == 0
+            && assembly_art_eligible(instance)
+        {
+            crate::visual_art::assembly_model(instance.part)
+        } else {
+            None
+        }
+    }
+
+    fn paths(self) -> impl Iterator<Item = &'static std::path::Path> + 'a {
+        self.instances
+            .iter()
+            .enumerate()
+            .filter_map(move |(i, &instance)| self.path(i, instance))
+    }
+
+    // The links are already bound to the physical triangles. Substitute
+    // only the draw spans, charging all hulls to one vertex/index budget.
+    fn append(self, mesh: &mut Mesh, original: &[u32], added: &mut [usize; 2]) {
+        let mut start = 0;
+        while start < original.len() {
+            let slot = mesh.vertices[original[start] as usize].slot;
+            let mut end = start + 3;
+            while end < original.len() && mesh.vertices[original[end] as usize].slot == slot {
+                end += 3;
+            }
+            let first = mesh.indices.len();
+            let vertices = mesh.vertices.len();
+            let i = slot as usize;
+            let rendered = self.instances.get(i).and_then(|&instance| {
+                let model = self.path(i, instance)?;
+                mesh.imports
+                    .append_assembly_visual(
+                        model,
+                        &mut mesh.vertices,
+                        &mut mesh.indices,
+                        [instance.width(), instance.height()],
+                        *added,
+                    )
+                    .then_some(instance)
+            });
+            if let Some(instance) = rendered {
+                let fitted = instance.hardware();
+                if matches!(fitted.profile, Profile::Tank { .. }) && fitted.tapered() {
+                    vehicle::taper_tank(
+                        &mut mesh.vertices[vertices..],
+                        &fitted,
+                        PartCrush::default(),
+                    );
+                }
+                let transform = instance.transform();
+                for vertex in &mut mesh.vertices[vertices..] {
+                    vertex.pos = transform.point(vertex.pos);
+                    vertex.normal = transform.direction(vertex.normal);
+                    vertex.slot = slot;
+                    vertex.logical = instance.index as u32;
+                    vertex.part |= u32::from(instance.floating) << 28;
+                }
+                added[0] += mesh.vertices.len() - vertices;
+                added[1] += mesh.indices.len() - first;
+            } else {
+                mesh.indices.extend_from_slice(&original[start..end]);
+            }
+            start = end;
+        }
+    }
+}
+
 impl Model {
     fn update<'a>(
         &mut self,
@@ -256,28 +356,18 @@ impl Model {
         self.canopy = 0..0;
         self.rig = None;
         self.revision += 1;
-        // Folded collars can press the adjacent member's skin as well.
-        let neutral = folds.iter().all(|fold| *fold == PartCrush::default());
-        let art_path = |slot: usize, instance: Instance| {
-            if neutral
-                && !matches!(site, SiteView::Overview { .. })
-                && damage.get(slot).copied().unwrap_or(0) == 0
-                && assembly_art_eligible(instance)
-            {
-                crate::visual_art::assembly_model(instance.part)
-            } else {
-                None
-            }
-        };
+        let primary = HullArt::new(instances, damage, folds, site);
+        let mut added = [0; 2];
         self.mesh.imports.prepare_with_visuals(
             instances
                 .iter()
                 .chain(debris.clone().flat_map(|d| d.instances()))
                 .map(|i| i.part.spec().model.as_ref()),
-            instances
-                .iter()
-                .enumerate()
-                .filter_map(|(slot, &instance)| art_path(slot, instance)),
+            primary.paths().chain(
+                debris
+                    .clone()
+                    .flat_map(|d| HullArt::detached(d, site).paths()),
+            ),
         );
         let has_visuals = self.mesh.imports.has_assembly_visuals();
         if assembly
@@ -304,8 +394,17 @@ impl Model {
             ));
         }
         self.pick_indices.clear();
-        if has_visuals {
-            self.apply_assembly_art(instances, art_path);
+        if has_visuals && primary.paths().next().is_some() {
+            std::mem::swap(&mut self.mesh.indices, &mut self.pick_indices);
+            primary.append(
+                &mut self.mesh,
+                &self.pick_indices[..self.pick_count],
+                &mut added,
+            );
+            self.mesh
+                .indices
+                .extend_from_slice(&self.pick_indices[self.pick_count..]);
+            self.pick_indices.truncate(self.pick_count);
         }
         if !assembly {
             vehicle::append_drive_heads(&mut self.mesh, instances);
@@ -351,7 +450,7 @@ impl Model {
                 cached.exhaust.extend(DebrisMesh::plumes(d));
             }
             cached.first = self.mesh.indices.len() as u32;
-            vehicle::append_debris(
+            let end = vehicle::append_debris(
                 &mut self.mesh,
                 d.instances(),
                 d.impact_damage(),
@@ -359,73 +458,20 @@ impl Model {
                 &cached.exhaust,
                 &cached.struts,
             );
+            let art = HullArt::detached(d, site);
+            if has_visuals && art.paths().next().is_some() {
+                let first = cached.first as usize;
+                let hull_len = end - first;
+                self.detached_indices.clear();
+                self.detached_indices
+                    .extend(self.mesh.indices.drain(first..));
+                let (members, fittings) = self.detached_indices.split_at(hull_len);
+                art.append(&mut self.mesh, members, &mut added);
+                self.mesh.indices.extend_from_slice(fittings);
+            }
             cached.count = self.mesh.indices.len() as u32 - cached.first;
         }
     }
-    fn apply_assembly_art<'a>(
-        &mut self,
-        instances: &[Instance],
-        path: impl Fn(usize, Instance) -> Option<&'a std::path::Path>,
-    ) {
-        // The struts already used the original triangles. Keep their draw
-        // geometry in order while replacing only the member draw spans.
-        let base_vertices = self.mesh.vertices.len();
-        let mut added_indices = 0;
-        std::mem::swap(&mut self.mesh.indices, &mut self.pick_indices);
-        let mut start = 0;
-        let original = &self.pick_indices[..self.pick_count];
-        while start < original.len() {
-            let slot = self.mesh.vertices[original[start] as usize].slot;
-            let mut end = start + 3;
-            while end < original.len() && self.mesh.vertices[original[end] as usize].slot == slot {
-                end += 3;
-            }
-            let first = self.mesh.indices.len();
-            let vertices = self.mesh.vertices.len();
-            let added = [vertices - base_vertices, added_indices];
-            let i = slot as usize;
-            let rendered = instances.get(i).and_then(|&instance| {
-                let model = path(i, instance)?;
-                self.mesh
-                    .imports
-                    .append_assembly_visual(
-                        model,
-                        &mut self.mesh.vertices,
-                        &mut self.mesh.indices,
-                        [instance.width(), instance.height()],
-                        added,
-                    )
-                    .then_some(instance)
-            });
-            if let Some(instance) = rendered {
-                let fitted = instance.hardware();
-                if matches!(fitted.profile, Profile::Tank { .. }) && fitted.tapered() {
-                    vehicle::taper_tank(
-                        &mut self.mesh.vertices[vertices..],
-                        &fitted,
-                        PartCrush::default(),
-                    );
-                }
-                let transform = instance.transform();
-                for vertex in &mut self.mesh.vertices[vertices..] {
-                    vertex.pos = transform.point(vertex.pos);
-                    vertex.normal = transform.direction(vertex.normal);
-                    vertex.slot = slot;
-                    vertex.logical = instance.index as u32;
-                    vertex.part |= u32::from(instance.floating) << 28;
-                }
-                added_indices += self.mesh.indices.len() - first;
-            } else {
-                self.mesh.indices.extend_from_slice(&original[start..end]);
-            }
-            start = end;
-        }
-        self.mesh
-            .indices
-            .extend_from_slice(&self.pick_indices[self.pick_count..]);
-        self.pick_indices.truncate(self.pick_count);
-    }
-
     fn hardware_triangles(&self) -> &[u32] {
         if self.pick_indices.is_empty() {
             &self.mesh.indices[..self.pick_count]
@@ -1632,6 +1678,63 @@ mod tests {
             }
             slots == (1 << 2) | (1 << 4)
         }));
+    }
+
+    #[test]
+    fn dock_partners_keep_the_same_fitted_draw_mesh_with_independent_damage() {
+        let craft = Craft::docking_trainer();
+        let mut f = Flight::try_new(&craft).unwrap();
+        f.rendezvous_test(&craft, flight::Approach::Dock).unwrap();
+        let crew = 2;
+        let tank = 3;
+        let slots = &f.display_group().instances;
+        let mut model = Model::default();
+        let view = |model: &Model, indices: &[u32], slot: usize| {
+            indices
+                .iter()
+                .filter_map(|&i| {
+                    let v = &model.mesh.vertices[i as usize];
+                    (v.slot as usize == slot).then_some((v.pos, v.normal, v.color, v.part))
+                })
+                .collect::<Vec<_>>()
+        };
+        let compare = |model: &Model, damaged: bool| {
+            let target = &model.debris[0];
+            let remote =
+                &model.mesh.indices[target.first as usize..(target.first + target.count) as usize];
+            for i in [crew, tank] {
+                let physical = view(model, model.hardware_triangles(), i);
+                let local = view(model, &model.mesh.indices[..model.opaque_count], i);
+                let peer = view(model, remote, i);
+                assert!(!physical.is_empty() && !peer.is_empty());
+                if damaged && i == tank {
+                    assert!(local == physical && peer != local);
+                } else {
+                    assert!(
+                        local != physical && local == peer,
+                        "slot {i}, {} vs {} vertices",
+                        local.len(),
+                        peer.len()
+                    );
+                }
+            }
+        };
+        model.flight(slots, false, &f);
+        compare(&model, false);
+        let rev = model.revision;
+        model.flight(slots, false, &f);
+        assert_eq!(rev, model.revision);
+        let mut damage = vec![0; slots.len()];
+        damage[tank] = 2;
+        model.update(
+            slots,
+            [],
+            Configuration::default(),
+            (&damage, &[]),
+            &[],
+            f.debris(),
+        );
+        compare(&model, true);
     }
 
     #[test]

@@ -2065,6 +2065,7 @@ pub use strut::{Brace, append_strut};
 
 /// Detached hardware shares the main vertex buffer and its index space.
 /// Its control surfaces stay neutral, independent of the pilot's commands.
+/// Return the end of the member indices, before links and exhaust.
 pub fn append_debris(
     out: &mut Mesh,
     instances: &[Instance],
@@ -2072,7 +2073,7 @@ pub fn append_debris(
     folds: &[PartCrush],
     exhaust: &[Plume],
     struts: &[Brace],
-) {
+) -> usize {
     debug_assert!(!out.vertices.is_empty());
     let first = out.indices.len();
     generate(out, instances, false, None, (damage, folds), None, None);
@@ -2092,6 +2093,7 @@ pub fn append_debris(
             None,
         );
     }
+    hull.end
 }
 
 /// The moving output plate takes the attached member's pose, so it stays
