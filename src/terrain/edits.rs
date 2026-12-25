@@ -165,6 +165,33 @@ impl Changes<'_> {
     }
 }
 
+/// Retains only a fixed number of procedural Vale lattice cells for a
+/// single body's immutable visual draw. Other worlds use the original path.
+pub struct MeshSampler<'a> {
+    terrain: &'a Terrain,
+    body: Body,
+    noise: super::vale::MeshNoise,
+}
+
+impl MeshSampler<'_> {
+    /// Fine display tree cover on Vale, evaluated from the same exact
+    /// procedural field as `terrain::grove` without repeating hash corners.
+    pub fn grove(&mut self, unit: Vec3) -> f64 {
+        debug_assert_eq!(self.body, Body::Vale);
+        self.noise.grove(unit * Body::Vale.radius())
+    }
+
+    pub fn sample(&mut self, unit: Vec3, spacing: f64) -> Surface {
+        let body = self.body;
+        if body != Body::Vale {
+            return self.terrain.mesh_sample(body, unit, spacing);
+        }
+        let base = self.noise.sample(unit * body.radius(), spacing);
+        let s = self.terrain.edited(body, unit, spacing, base);
+        self.terrain.mesh_material(body, unit, spacing, s)
+    }
+}
+
 impl Terrain {
     pub const MAX_SAVE_BYTES: usize = 8 + MAX_CUTS * RECORD;
 
@@ -306,12 +333,26 @@ impl Terrain {
         self.0.as_ref().is_none_or(|j| !j.deck_removed)
     }
 
+    /// A bounded render-only sampler tied to this immutable terrain snapshot.
+    /// Neighboring samples share noise corners but not heights or edit state.
+    pub fn mesh_sampler(&self, body: Body) -> MeshSampler<'_> {
+        MeshSampler {
+            terrain: self,
+            body,
+            noise: Default::default(),
+        }
+    }
+
     /// The flat apron is at sea level, so its uncut color marker is
     /// discontinuous with the depth of a shallow pool. Interpolate a
     /// signed edge distance there to avoid revealing the mesh grid.
     /// This display material must never be used as physical bathymetry.
     pub fn mesh_sample(&self, body: Body, unit: Vec3, spacing: f64) -> Surface {
-        let mut s = self.sample(body, unit, spacing);
+        let s = self.sample(body, unit, spacing);
+        self.mesh_material(body, unit, spacing, s)
+    }
+
+    fn mesh_material(&self, body: Body, unit: Vec3, spacing: f64, mut s: Surface) -> Surface {
         if let Some(journal) = &self.0
             && body == Body::Vale
             && !journal.apron.is_empty()
@@ -390,6 +431,62 @@ impl Terrain {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn retained_mesh_noise_matches_original_bits_across_cells_and_snapshots() {
+        fn bits(s: Surface) -> [u64; 3] {
+            [s.height.to_bits(), s.material.to_bits(), s.biome.to_bits()]
+        }
+        let clean = Terrain::default();
+        let mut edited = clean.clone();
+        edited.excavate(Body::Vale, Vec3::Y, 32., 0.75).unwrap();
+        edited.excavate(Body::Lune, Vec3::X, 16., 0.5).unwrap();
+        let mut branch = clean.clone();
+        branch
+            .excavate(
+                Body::Vale,
+                Vec3::new(19., Body::Vale.radius(), -150.).normalized(),
+                32.,
+                0.5,
+            )
+            .unwrap();
+        for body in [Body::Vale, Body::Lune, Body::Azure] {
+            for terrain in [&clean, &edited, &branch, &clean] {
+                let mut reader = terrain.mesh_sampler(body);
+                for spacing in [0_f64, 1., 41., 160., 539., 540., 5200., 15000., 120000.] {
+                    for axis in [
+                        Vec3::X,
+                        Vec3::X * -1.,
+                        Vec3::Y,
+                        Vec3::Y * -1.,
+                        Vec3::Z,
+                        Vec3::Z * -1.,
+                        Vec3::new(1., 1., 1.).normalized(),
+                    ] {
+                        // Sweep back and forth across lattice planes and the
+                        // apron/cube seams. Revisit the same coordinate
+                        // after large camera cuts and changed grid spacing.
+                        for i in -16..=16 {
+                            let d = f64::from(i) * (spacing.max(1.) * 0.5);
+                            let unit = (axis * body.radius() + Vec3::new(d, -0.3 * d, 0.7 * d))
+                                .normalized();
+                            assert_eq!(
+                                bits(reader.sample(unit, spacing)),
+                                bits(terrain.mesh_sample(body, unit, spacing)),
+                                "{body:?}, {spacing}, {i}"
+                            );
+                            if body == Body::Vale {
+                                assert_eq!(
+                                    reader.grove(unit).to_bits(),
+                                    super::super::grove(unit).to_bits()
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     #[test]
     fn survey_runway_and_launch_deck_close_independently() {

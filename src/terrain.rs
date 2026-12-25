@@ -4,7 +4,7 @@ use crate::flight::{Body, TerrainStyle, Vec3};
 mod edits;
 mod vale;
 mod worlds;
-pub use edits::{Changes, EditError, Terrain};
+pub use edits::{Changes, EditError, MeshSampler, Terrain};
 
 pub const MAX_HEIGHT: f64 = 3000.;
 pub(crate) const APRON: f64 = 300.;
@@ -220,11 +220,14 @@ pub fn biome(unit: Vec3) -> f64 {
 }
 
 fn climate(p: Vec3) -> f64 {
+    climate_bands(p, noise(p, 24000., 87), noise(p, 74000., 59))
+}
+
+fn climate_bands(p: Vec3, local: f64, rain_noise: f64) -> f64 {
     let latitude = p.z.abs() / Body::Vale.radius();
     // A dry belt in each subtropical zone, broken up by regional rainfall.
-    let local = noise(p, 24000., 87);
     let dry = 1. - smooth(0., 0.37, (latitude - 0.39).abs());
-    let rain = noise(p, 74000., 59) + 0.34 * local + 0.14 - 0.26 * dry;
+    let rain = rain_noise + 0.34 * local + 0.14 - 0.26 * dry;
     let warm = 0.6 * smooth(-0.68, 0.68, rain);
     // Let the tree line and ice margins wander across the parallels.
     let cold = latitude + 0.07 * local;

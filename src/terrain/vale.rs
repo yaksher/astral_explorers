@@ -9,7 +9,7 @@ const RIDGE: usize = FIRST_HILL + HILLS.len();
 const PLATEAU: usize = RIDGE + 1;
 const BANDS: usize = PLATEAU + 1;
 
-fn band(i: usize) -> (f64, u32) {
+const fn band(i: usize) -> (f64, u32) {
     match i {
         0 => (215000., 42),
         1 => (87000., 38),
@@ -82,6 +82,113 @@ pub(super) fn sample(p: Vec3, spacing: f64) -> Surface {
         height,
         material: if floor < 0. { floor } else { height + 32. },
         biome: climate(p),
+    }
+}
+
+// The visual grid walks locally through the reference sphere. Each octave
+// repeats the same integer lattice corners for many adjacent samples.
+// Keep one cell per band in a draw-local cache. The complete integer
+// origin is checked before reusing its eight deterministic hash values.
+// None of this cache is retained by Terrain or used by contact queries.
+// Height, climate and fine tree cover use fixed reciprocal wavelengths.
+// Avoid a runtime divide/dispatch for each filtered sample of an octave.
+const MESH_BANDS: usize = BANDS + 4;
+const fn mesh_band(i: usize) -> (f64, u32) {
+    match i {
+        BANDS => (24000., 87),
+        n if n == BANDS + 1 => (74000., 59),
+        n if n == BANDS + 2 => (84., 21),
+        n if n == BANDS + 3 => (31., 137),
+        _ => band(i),
+    }
+}
+const MESH_WAVELENGTHS: [(f64, u32); MESH_BANDS] = {
+    let mut values = [(0., 0); MESH_BANDS];
+    let mut i = 0;
+    while i < MESH_BANDS {
+        let (scale, seed) = mesh_band(i);
+        values[i] = (1. / scale, seed);
+        i += 1;
+    }
+    values
+};
+#[derive(Default)]
+pub(super) struct MeshNoise {
+    cells: [Option<MeshCell>; MESH_BANDS],
+}
+
+#[derive(Clone, Copy)]
+struct MeshCell {
+    origin: Vec3,
+    rows: [[f64; 2]; 4],
+}
+
+impl MeshCell {
+    fn contains(&self, q: Vec3) -> bool {
+        q.x >= self.origin.x
+            && q.x < self.origin.x + 1.
+            && q.y >= self.origin.y
+            && q.y < self.origin.y + 1.
+            && q.z >= self.origin.z
+            && q.z < self.origin.z + 1.
+    }
+
+    fn new(q: Vec3, seed: u32) -> Self {
+        let [x, y, z] = [q.x.floor() as i32, q.y.floor() as i32, q.z.floor() as i32];
+        let row = |y, z| {
+            let a = hash(x, y, z, seed) as f64;
+            [a, hash(x + 1, y, z, seed) as f64 - a]
+        };
+        Self {
+            origin: Vec3::new(x as f64, y as f64, z as f64),
+            rows: [row(y, z), row(y + 1, z), row(y, z + 1), row(y + 1, z + 1)],
+        }
+    }
+
+    fn at(&self, q: Vec3) -> f64 {
+        // Same expressions and order as terrain::noise, including the
+        // two linear interpolations and normalization of the hash value.
+        let d = q - self.origin;
+        let (u, v, w) = (
+            smooth(0., 1., d.x),
+            smooth(0., 1., d.y),
+            smooth(0., 1., d.z),
+        );
+        let [[a, e], [b, f], [c, g], [j, h]] = self.rows;
+        let low = (a + e * u) * (1. - v) + (b + f * u) * v;
+        let high = (c + g * u) * (1. - v) + (j + h * u) * v;
+        (low * (1. - w) + high * w) * (2. / u32::MAX as f64) - 1.
+    }
+}
+
+impl MeshNoise {
+    fn read(&mut self, p: Vec3, i: usize) -> f64 {
+        let (inverse, seed) = MESH_WAVELENGTHS[i];
+        let q = p * inverse;
+        let cell = &mut self.cells[i];
+        if !cell.as_ref().is_some_and(|cell| cell.contains(q)) {
+            *cell = Some(MeshCell::new(q, seed));
+        }
+        cell.as_ref().unwrap().at(q)
+    }
+
+    pub(super) fn grove(&mut self, p: Vec3) -> f64 {
+        smooth(
+            -0.05,
+            0.52,
+            self.read(p, BANDS + 2) + 0.52 * self.read(p, BANDS + 3),
+        )
+    }
+
+    pub(super) fn sample(&mut self, p: Vec3, spacing: f64) -> Surface {
+        let [Levels { height, floor }] = field([p], spacing, |i| [self.read(p, i)]);
+        let local = self.read(p, BANDS);
+        let rain = self.read(p, BANDS + 1);
+        Surface {
+            height,
+            material: if floor < 0. { floor } else { height + 32. },
+            biome: super::climate_bands(p, local, rain),
+        }
     }
 }
 
@@ -230,4 +337,30 @@ pub(super) fn normal(up: Vec3, ground: Vec3, time: f64, east: Vec3, north: Vec3)
         }));
         normal
     })
+}
+
+#[test]
+fn mesh_noise_exact_at_lattice_faces_and_after_cell_replacement() {
+    let mut mesh = MeshNoise::default();
+    for (i, &(inverse, _)) in MESH_WAVELENGTHS.iter().enumerate() {
+        let (scale, seed) = mesh_band(i);
+        assert_eq!(inverse.to_bits(), scale.recip().to_bits());
+        for cell in -5..=5 {
+            let x = f64::from(cell) * scale;
+            for q in [
+                x.next_down(),
+                x,
+                x.next_up(),
+                x + 0.1 * scale,
+                x - 0.1 * scale,
+                x,
+            ] {
+                let p = Vec3::new(q, -q * 0.7, q * 0.3);
+                assert_eq!(mesh.read(p, i).to_bits(), noise(p, scale, seed).to_bits());
+            }
+        }
+    }
+    // Fifteen cells, constant regardless of visited terrain or edits.
+    assert_eq!(mesh.cells.len(), MESH_BANDS);
+    assert!(size_of::<MeshNoise>() <= 1536);
 }

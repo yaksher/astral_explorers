@@ -52,7 +52,7 @@ fn treeline(height: f64) -> f64 {
     1. - ramp(550., 1200., height)
 }
 
-fn patch(unit: Vec3, b: f64, spacing: f64) -> f64 {
+fn patch(unit: Vec3, b: f64, spacing: f64, grove: impl FnOnce(Vec3) -> f64) -> f64 {
     // Replace unresolved 31–84 m groves with their spatial mean. Forest
     // still has scattered trees between the denser clusters.
     let weight = 1. - ramp(12., 65., spacing);
@@ -66,13 +66,13 @@ fn patch(unit: Vec3, b: f64, spacing: f64) -> f64 {
 
 /// Expected occupancy of a tree cell, filtered for the mesh resolution.
 /// The material field handles water separately.
-pub(super) fn cover(pos: Vec3, biome: f64, spacing: f64) -> f64 {
+pub(super) fn cover(pos: Vec3, biome: f64, spacing: f64, grove: impl FnOnce(Vec3) -> f64) -> f64 {
     let density = density(biome);
     if density == 0. || developed(pos) {
         return 0.;
     }
     let r = pos.len();
-    density * treeline(r - Body::Vale.radius()) * patch(pos * r.recip(), biome, spacing)
+    density * treeline(r - Body::Vale.radius()) * patch(pos * r.recip(), biome, spacing, grove)
 }
 
 fn hash(mut n: u32) -> u32 {
@@ -110,7 +110,7 @@ impl Grove {
             if developed(p) {
                 continue;
             }
-            let chance = budget * patch(up, b, 0.);
+            let chance = budget * patch(up, b, 0., grove);
             if draw >= chance {
                 continue;
             }
@@ -181,6 +181,31 @@ mod tests {
     use super::*;
 
     #[test]
+    fn retained_grove_noise_matches_fine_mesh_cover() {
+        let terrain = Terrain::default();
+        let mut reader = terrain.mesh_sampler(Body::Vale);
+        for direction in [
+            Vec3::X,
+            Vec3::Y,
+            Vec3::Z,
+            Vec3::new(-1., 1., -1.).normalized(),
+        ] {
+            for i in -20..=20 {
+                let d = f64::from(i) * 13.;
+                let pos = (direction * Body::Vale.radius() + Vec3::new(d, 2. * d, -d)).normalized()
+                    * (Body::Vale.radius() + 17.);
+                for b in [0.15, 0.4, 0.6, 0.7, 0.9] {
+                    for spacing in [0., 11.9, 12., 12.1, 64.9, 65., 65.1, 300.] {
+                        let expected = cover(pos, b, spacing, grove);
+                        let actual = cover(pos, b, spacing, |u| reader.grove(u));
+                        assert_eq!(actual.to_bits(), expected.to_bits());
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn launch_groves_repeat_and_excavation_exposes_water() {
         let mut terrain = Terrain::default();
         let tile = Tile {
@@ -218,7 +243,10 @@ mod tests {
             (240., 77.),
             (-115., 30.),
         ] {
-            assert_eq!(cover(Vec3::new(x, Body::Vale.radius(), z), 0.4, 1.), 0.);
+            assert_eq!(
+                cover(Vec3::new(x, Body::Vale.radius(), z), 0.4, 1., grove),
+                0.
+            );
         }
         assert!(!developed(Vec3::new(3., Body::Vale.radius(), 400.)));
     }

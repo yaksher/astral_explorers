@@ -3,7 +3,7 @@
 use astral_explorers::{
     flight::{Body, TerrainStyle, Vec3},
     render::Scene,
-    terrain::{MAX_HEIGHT, Surface, Terrain},
+    terrain::{MAX_HEIGHT, MeshSampler, Surface, Terrain},
 };
 use std::{
     collections::HashMap,
@@ -145,14 +145,14 @@ const GRID_SCRATCH_LIMIT: usize = 256;
 type SampleGrid = [(Vec3, Surface); GRID_SIDE * GRID_SIDE];
 
 struct GridScratch<'a> {
-    terrain: &'a Terrain,
+    sampler: MeshSampler<'a>,
     body: Body,
     grids: TileCache<Box<SampleGrid>>,
 }
 impl<'a> GridScratch<'a> {
     fn new(terrain: &'a Terrain, body: Body) -> Self {
         Self {
-            terrain,
+            sampler: terrain.mesh_sampler(body),
             body,
             grids: Default::default(),
         }
@@ -205,7 +205,7 @@ impl<'a> GridScratch<'a> {
             let unit = tile
                 .cube((x as f64 - 1.) / N as f64, (y as f64 - 1.) / N as f64)
                 .normalized();
-            let s = self.terrain.mesh_sample(self.body, unit, width / N as f64);
+            let s = self.sampler.sample(unit, width / N as f64);
             (unit * (self.body.radius() + s.height), s)
         });
         if self.grids.len() >= GRID_SCRATCH_LIMIT {
@@ -244,7 +244,9 @@ impl Patch {
                 normal: if n.dot(pos) < 0. { n * -1. } else { n },
                 material: s.material,
                 cover: if body.style() == TerrainStyle::Vale && s.material > 0. {
-                    trees::cover(pos, s.biome, width / N as f64)
+                    trees::cover(pos, s.biome, width / N as f64, |unit| {
+                        samples.sampler.grove(unit)
+                    })
                 } else {
                     0.
                 },
