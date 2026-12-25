@@ -1123,7 +1123,16 @@ pub fn pilot_scene(
     s[14..18].copy_from_slice(&f.fin_angles());
     s[42] = height;
     put(s, 43, east);
-    put(s, 46, up);
+    // The shader reconstructs the center as vertical times radius.
+    // Pack against the radius it actually receives, so rounding the
+    // altitude and rounding the vertical cannot add two radial errors.
+    let radius = f64::from(s[8]) + f64::from(s[9]);
+    let vertical = if radius > 0. {
+        up * ((f.body.radius() + altitude) / radius)
+    } else {
+        up
+    };
+    put(s, 46, vertical);
     put(s, 49, south);
     s[52..56].copy_from_slice(&[sv as f32, cv as f32, sl as f32, cl as f32]);
     // The host skips the plume indices when 68 is zero. Metal applies
