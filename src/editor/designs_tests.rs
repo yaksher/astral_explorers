@@ -460,3 +460,54 @@ fn typing_a_saved_design_prefix_selects_without_loading() {
         assert!(e.craft.is_empty());
     });
 }
+
+#[test]
+fn full_saved_filename_fits_browser_and_replace_at_both_scales() {
+    use crate::ui_scale::UiScale;
+    in_library("filename-width", |e| {
+        let name = "W".repeat(48);
+        let original = e.craft.clone();
+        e.library.save(&name, &original, false).unwrap();
+        for scale in [UiScale::MIN, UiScale::MAX] {
+            let input = test_input();
+            e.browse();
+            let mut frame = Frame::default();
+            let (right, physical_scale) = {
+                let mut g = Canvas::scaled(&mut frame, &input, scale);
+                let right = (g.w - 560.) * 0.5 + 560. - 20. - 19.;
+                let physical_scale = g.scale;
+                assert!(e.draw(&mut g, 0.).is_none());
+                (right * physical_scale, physical_scale)
+            };
+            let row = frame.texts.iter().find(|t| t.text == name).unwrap();
+            assert!(row.x + measure(&row.text, row.size, row.font) <= right);
+            assert!(row.size <= 15. * physical_scale);
+            let Some(Dialog::Browse(list)) = &e.dialog else {
+                panic!("expected browser")
+            };
+            assert_eq!(list.names[list.selected], name);
+            e.write_design(&name, false);
+            assert!(matches!(&e.dialog, Some(Dialog::Replace(n)) if n == &name));
+            let mut frame = Frame::default();
+            let right = {
+                let mut g = Canvas::scaled(&mut frame, &input, scale);
+                let right = ((g.w - 560.) * 0.5 + 560. - 20.) * g.scale;
+                assert!(e.draw(&mut g, 0.).is_none());
+                right
+            };
+            let label = frame.texts.iter().find(|t| t.text == name).unwrap();
+            assert!(label.x + measure(&label.text, label.size, label.font) <= right);
+            assert_eq!(e.library.load(&name).unwrap(), original);
+            assert_eq!(e.craft, original);
+            // Force the measured-width branch with a narrow width rather
+            // than relying on the default font to overflow a real row.
+            let mut frame = Frame::default();
+            let mut g = Canvas::scaled(&mut frame, &input, scale);
+            filename(&mut g, 20., 10., 80., 15., WHITE, &name);
+            let label = &g.f.texts[0];
+            assert_eq!(label.text, name);
+            assert!(label.size < 15. * g.scale);
+            assert!(label.x + measure(&label.text, label.size, label.font) <= 80. * g.scale);
+        }
+    });
+}

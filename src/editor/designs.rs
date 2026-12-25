@@ -260,7 +260,7 @@ impl Editor {
             }
             Dialog::Replace(name) => {
                 let r = window(g, "Replace saved craft?", 210.);
-                g.txt(r.x + 20., r.y + 70., 16., WHITE, MONO, &name);
+                filename(g, r.x + 20., r.y + 70., r.right() - 20., 16., WHITE, &name);
                 g.txt(
                     r.x + 20.,
                     r.y + 105.,
@@ -321,6 +321,21 @@ fn window(g: &mut Canvas, heading: &str, height: f32) -> Rect {
     g.txt(r.x + 43., r.y + 15., 20., WHITE, BOLD, heading);
     g.fill(rect(r.x + 2., r.y + 53., r.w - 4., 1.), BLACK);
     r
+}
+
+/// Full saved names must fit even with a wide user-supplied font atlas.
+/// Keep the ordinary size if it fits; shrink the display only, not the
+/// filename or the row's hit box. Measure the actual scaled font size.
+fn filename(g: &mut Canvas, x: f32, y: f32, right: f32, size: f32, color: Color, name: &str) {
+    let available = (right - x) * g.scale;
+    let width = measure(name, size * g.scale, MONO);
+    let size = if width > available {
+        // Small rounding allowance for the subsequent scale and glyph sum.
+        size * (available / width) * 0.9999
+    } else {
+        size
+    };
+    g.txt(x, y, size, color, MONO, name);
 }
 
 fn button(r: Rect, index: usize) -> Rect {
@@ -529,7 +544,15 @@ impl List {
             }
             let color = if selected { MINT } else { WHITE };
             toolbar_icon(g, 0, slot.x + 19., slot.cy(), color);
-            g.txt(slot.x + 40., slot.y + 9., 15., color, MONO, &self.names[i]);
+            filename(
+                g,
+                slot.x + 40.,
+                slot.y + 9.,
+                slot.right() - 4.,
+                15.,
+                color,
+                &self.names[i],
+            );
         }
         g.right(
             list.right(),
