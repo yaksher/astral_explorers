@@ -76,7 +76,8 @@ type TileCache<V> = HashMap<Tile, V, BuildHasherDefault<TileHasher>>;
 
 impl Tile {
     fn size(self) -> f64 {
-        2. / (1u32 << self.level) as f64
+        // Exactly 2^(1-level) for the internally bounded dyadic quadtree.
+        f64::from_bits((1024 - u64::from(self.level)) << 52)
     }
     fn parent(self) -> Self {
         Self {
@@ -406,6 +407,59 @@ impl View {
     }
 }
 
+// Two independent vertex lanes. Plain fixed-size arrays allow the
+// compiler to vectorize square roots, divides and arithmetic without
+// changing the scalar expression order, using a portable scalar fallback.
+// Spell out both lanes even for simple arithmetic: iterator adapters
+// hid the parallel operations from non-LTO code generation.
+#[derive(Clone, Copy)]
+struct Pair([f64; 2]);
+impl Pair {
+    #[inline(always)]
+    fn splat(value: f64) -> Self {
+        Self([value; 2])
+    }
+    #[inline(always)]
+    fn sqrt(self) -> Self {
+        Self([self.0[0].sqrt(), self.0[1].sqrt()])
+    }
+    #[inline(always)]
+    fn min(self, value: f64) -> Self {
+        Self([self.0[0].min(value), self.0[1].min(value)])
+    }
+    #[inline(always)]
+    fn max(self, value: f64) -> Self {
+        Self([self.0[0].max(value), self.0[1].max(value)])
+    }
+    #[inline(always)]
+    fn clamp(self, low: f64, high: f64) -> Self {
+        Self([self.0[0].clamp(low, high), self.0[1].clamp(low, high)])
+    }
+    #[inline(always)]
+    fn min_pair(self, rhs: Self) -> Self {
+        Self([self.0[0].min(rhs.0[0]), self.0[1].min(rhs.0[1])])
+    }
+    #[inline(always)]
+    fn max_pair(self, rhs: Self) -> Self {
+        Self([self.0[0].max(rhs.0[0]), self.0[1].max(rhs.0[1])])
+    }
+}
+macro_rules! pair_op {
+    ($trait:ident, $method:ident, $op:tt) => {
+        impl std::ops::$trait for Pair {
+            type Output = Self;
+            #[inline(always)]
+            fn $method(self, rhs: Self) -> Self {
+                Self([self.0[0] $op rhs.0[0], self.0[1] $op rhs.0[1]])
+            }
+        }
+    };
+}
+pair_op!(Add, add, +);
+pair_op!(Sub, sub, -);
+pair_op!(Mul, mul, *);
+pair_op!(Div, div, /);
+
 struct Observer<'a> {
     samples: std::cell::RefCell<Option<Box<GridScratch<'a>>>>,
     terrain: &'a Terrain,
@@ -616,6 +670,47 @@ impl Observer<'_> {
         }
     }
 
+    // Keep the exact expressions from lod() and radial_lod() in the
+    // same order in both lanes. Tests compare the morph bits themselves
+    // against both independent scalar evaluations, not just the vertices.
+    #[inline(always)]
+    fn lod_pair(&self, a: Vec3, b: Vec3, inverse_size: f64) -> [f64; 2] {
+        let x = Pair([a.x, b.x]);
+        let y = Pair([a.y, b.y]);
+        let z = Pair([a.z, b.z]);
+        let dx = x - Pair::splat(self.lod_eye.x);
+        let dy = y - Pair::splat(self.lod_eye.y);
+        let dz = z - Pair::splat(self.lod_eye.z);
+        let distance = (dx * dx + dy * dy + dz * dz).sqrt();
+        let projection = Pair::splat(self.projection);
+        let area = (distance / Pair::splat(self.altitude)).clamp(1., 6.25);
+        let mut lod = distance * (projection * area.sqrt()).min(0.65);
+        if self.body.style() == TerrainStyle::Vale {
+            let ridge = Pair::splat(1.25) * distance * projection
+                + Pair::splat(SPLIT * N as f64 * 32. / self.body.radius());
+            lod = lod.min_pair(ridge);
+        }
+        if self.min_facing < 1. {
+            let facing = (x * Pair::splat(self.lod_eye.x)
+                + y * Pair::splat(self.lod_eye.y)
+                + z * Pair::splat(self.lod_eye.z)
+                - Pair::splat(1.))
+                / distance;
+            let projected = projection / facing.max(self.min_facing).sqrt();
+            lod = lod.max_pair(distance * projected.min(0.65));
+        }
+        if self.body.style() == TerrainStyle::Lune {
+            lod = lod.min(0.8);
+        }
+        let values = ((lod * Pair::splat(inverse_size) - Pair::splat(3.36)) / Pair::splat(0.52)).0;
+        #[cfg(test)]
+        for (value, direction) in values.into_iter().zip([a, b]) {
+            let scalar = (self.lod(direction) * inverse_size - 3.36) / 0.52;
+            assert_eq!(value.to_bits(), scalar.to_bits());
+        }
+        values
+    }
+
     fn radial_lod(&self, distance: f64) -> f64 {
         // The apparent area of a patch contracts at a shallow angle.
         // Use the square root for a linear span, keeping a lower bound
@@ -779,7 +874,10 @@ impl Observer<'_> {
         // The distance varies by at most sqrt(1/2) tile widths from
         // the centre. At a split the parent is still full resolution
         // (2.65 + .71), its children fully collapsed (2*(2.65 - .71)).
-        let morph = |lod: f64| (lod / size - 3.36) / 0.52;
+        // The tile size and its reciprocal are exactly representable
+        // powers of two, so multiplication has the same rounded result.
+        let inverse_size = f64::from_bits((1022 + u64::from(tile.level)) << 52);
+        let morph = |lod: f64| (lod * inverse_size - 3.36) / 0.52;
 
         let uniform = parent.and_then(|_| {
             let d = (patch.center - self.lod_eye).len();
@@ -849,11 +947,30 @@ impl Observer<'_> {
                 let dirs = patch
                     .directions
                     .get_or_init(|| Box::new(std::array::from_fn(direction)));
+                // Batch only the mixed leaf's expensive LOD evaluations.
+                // The following projection/emission pass remains in the
+                // original row-major order with its exact snapped cache.
+                let mut morphs = [0.; COUNT];
+                let (pairs, last) = dirs.as_chunks::<2>();
+                let (values, tail) = morphs.as_chunks_mut::<2>();
+                for (&[a, b], value) in pairs.iter().zip(values) {
+                    *value = self.lod_pair(a, b, inverse_size);
+                }
+                for (&dir, value) in last.iter().zip(tail) {
+                    *value = morph(self.lod(dir));
+                }
+                let mut snapped = [[None; N / 2 + 1]; N / 2 + 1];
                 out.extend(patch.points.iter().enumerate().map(|(i, &point)| {
-                    let t = morph(self.lod(dirs[i]));
+                    let t = morphs[i];
                     if t > 0. {
-                        let idx = offset + (i / ROW / 2) * ROW + i % ROW / 2;
-                        vertex(point.blend(parent.points[idx], t))
+                        let y = i / ROW / 2;
+                        let x = i % ROW / 2;
+                        let idx = offset + y * ROW + x;
+                        if t >= 1. {
+                            *snapped[y][x].get_or_insert_with(|| vertex(parent.points[idx]))
+                        } else {
+                            vertex(point.blend(parent.points[idx], t))
+                        }
                     } else {
                         vertex(point)
                     }
@@ -864,8 +981,12 @@ impl Observer<'_> {
         }
         #[cfg(test)]
         if let Some(parent) = parent {
+            let reference_size = 2. / (1u32 << tile.level) as f64;
+            assert_eq!(size.to_bits(), reference_size.to_bits());
             for (i, emitted) in out[out.len() - COUNT..].iter().enumerate() {
-                let t = morph(self.lod(direction(i)));
+                // Keep the original division and independent point-by-point
+                // projection as the reference for both exact shortcuts.
+                let t = (self.lod(direction(i)) / reference_size - 3.36) / 0.52;
                 if let Some(uniform) = uniform {
                     assert_eq!(uniform, t.clamp(0., 1.));
                 }
@@ -894,6 +1015,76 @@ mod tests {
             angle: 0.5_f64.to_radians(),
             map: false,
             time: 0.,
+        }
+    }
+
+    #[test]
+    fn paired_lod_preserves_each_scalar_morph_across_styles_and_limits() {
+        let terrain = Terrain::default();
+        for body in Body::ALL {
+            for altitude in [1e-20, 1e-9, 1e-5, 0.01, 0.15, 1., 1e3] {
+                for min_facing in [0.04, 0.47, 0.999, 1., 2.] {
+                    for angle in [0.1_f64, 0.5, 2.].map(f64::to_radians) {
+                        let observer = Observer {
+                            samples: Default::default(),
+                            terrain: &terrain,
+                            body,
+                            axes: [Vec3::X, Vec3::Z, Vec3::Y * -1.],
+                            eye: Vec3::Y * body.radius(),
+                            lod_eye: Vec3::Y * (1. + altitude),
+                            projection: SPLIT * N as f64 * angle.tan(),
+                            min_facing,
+                            altitude,
+                            horizon: 1e9,
+                            tan: [1.; 2],
+                            angle,
+                        };
+                        // Include the exact eye direction (distance can
+                        // round to zero), opposite/limb directions, and
+                        // points near the 6.25×-altitude radial cap.
+                        for a in [
+                            Vec3::Y,
+                            Vec3::Y * -1.,
+                            Vec3::X,
+                            Vec3::new(6.25 * altitude, 1., 0.).normalized(),
+                        ] {
+                            for b in [Vec3::Z, Vec3::new(1., 1., 1.).normalized(), a] {
+                                for level in [0_u8, 3, 10, 19, 26, 31] {
+                                    let size = 2. / f64::from(1u32 << level);
+                                    let pair = observer.lod_pair(a, b, size.recip());
+                                    let scalar = [a, b].map(|direction| {
+                                        (observer.lod(direction) / size - 3.36) / 0.52
+                                    });
+                                    assert_eq!(pair.map(f64::to_bits), scalar.map(f64::to_bits));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn dyadic_tile_size_and_inverse_are_bit_exact() {
+        for level in 0..32 {
+            let tile = Tile {
+                face: 0,
+                level,
+                x: 0,
+                y: 0,
+            };
+            let size = 2. / f64::from(1u32 << level);
+            assert_eq!(tile.size().to_bits(), size.to_bits());
+            let inverse = f64::from_bits((1022 + u64::from(level)) << 52);
+            for a in [0., -0., f64::MIN_POSITIVE, 1e-12, 0.8, 1., f64::MAX] {
+                assert_eq!((a / size).to_bits(), (a * inverse).to_bits());
+            }
+            for boundary in [3.36 * size, 3.88 * size] {
+                for a in [boundary.next_down(), boundary, boundary.next_up()] {
+                    assert_eq!((a / size).to_bits(), (a * inverse).to_bits());
+                }
+            }
         }
     }
 
