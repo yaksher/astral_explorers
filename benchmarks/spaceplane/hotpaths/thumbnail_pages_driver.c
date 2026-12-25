@@ -87,7 +87,7 @@ static bool load(const char *path,Record *r){
         }
         off+=count*stride[i];
     }
-    if(off!=limit||!p->thumbnailCount||!p->thumbnailPages||p->thumbnailPages>512||p->activeCount>p->indexCount||p->flexCount>poses)goto done;
+    if(off!=limit||(p->thumbnailCount&&!p->thumbnailPages)||p->thumbnailPages>512||p->activeCount>p->indexCount||p->flexCount>poses)goto done;
     for(size_t i=0;i<p->indexCount;i++)if(p->indices[i]>=p->modelCount)goto done;
     for(size_t i=0;i<p->debrisCount;i++){
         const DebrisDraw *d=&p->debris[i];

@@ -307,15 +307,123 @@ impl Handles {
         let mouse = (g.mx, g.my);
         let hit = active.then(|| self.pick(camera, mouse)).flatten();
         let hot = held.map(|d| d.axis).or_else(|| hit.and_then(|p| p.axis));
+        self.draw_pieces(camera, g, hot);
+        self.start_hit(camera, g, mouse, hit)
+    }
+    fn draw_pieces(&self, camera: &Camera, g: &mut Canvas, hot: Option<usize>) {
         for &piece in &self.pieces {
             piece.draw(g, camera, self.origin, self.unit * 99., hot);
         }
+    }
+    fn start_hit(
+        &self,
+        camera: &Camera,
+        g: &Canvas,
+        mouse: Point,
+        hit: Option<Piece>,
+    ) -> Option<Drag> {
         if !g.i.pressed {
             return None;
         }
         let piece = hit?;
         let axis = piece.axis?;
         Some(self.begin(camera, mouse, axis, piece.center()))
+    }
+}
+
+/// One neutral construction gizmo. The sorted piece geometry and the
+/// emitted vertices are immutable for an exact camera/member/tool key.
+/// Pointer picking stays live and chooses one of the four shading states;
+/// held drags always run the original path and retain no moving geometry.
+#[derive(Default)]
+pub(in crate::editor) struct Cache {
+    source: Option<([u64; 18], Instance, Tool)>,
+    handles: Option<Handles>,
+    canvas: Option<[u32; 5]>,
+    spans: [Vec<crate::platform::Vertex>; 4],
+    ready: [bool; 4],
+    #[cfg(test)]
+    builds: usize,
+    #[cfg(test)]
+    span_builds: usize,
+    #[cfg(test)]
+    pub(in crate::editor) force_fresh: bool,
+}
+
+impl Cache {
+    pub(in crate::editor) fn show(
+        &mut self,
+        camera: &Camera,
+        g: &mut Canvas,
+        part: Instance,
+        tool: Tool,
+        active: bool,
+        held: Option<Drag>,
+    ) -> Option<Drag> {
+        let fresh =
+            |g: &mut Canvas| Handles::new(camera, part, tool, held)?.show(camera, g, active, held);
+        #[cfg(test)]
+        if self.force_fresh {
+            return fresh(g);
+        }
+        // Held motion stays on the original construction path. The cache
+        // is scoped to neutral stock civilian assembly gizmos.
+        let spec = part.part.spec();
+        if held.is_some()
+            || !spec.model.is_empty()
+            || spec.ejection_energy != 0.
+            || spec.beam_energy != 0.
+            || spec.burst_energy != 0.
+        {
+            return fresh(g);
+        }
+        let projection = camera.projection_bits();
+        let same = self.source.as_ref().is_some_and(|(old, v, mode)| {
+            *old == projection && *mode == tool && v.same_assembly_geometry(part)
+        });
+        if !same {
+            self.source = Some((projection, part, tool));
+            self.handles = Handles::new(camera, part, tool, None);
+            self.ready.fill(false);
+            #[cfg(test)]
+            {
+                self.builds += 1;
+            }
+        }
+        let h = self.handles.as_ref()?;
+        let mouse = (g.mx, g.my);
+        // Preserve the original nearest-silhouette test and draw order,
+        // including its early return, every single frame.
+        let hit = active.then(|| h.pick(camera, mouse)).flatten();
+        let hot = hit.and_then(|p| p.axis);
+        let slot = hot.map_or(0, |axis| axis + 1);
+        let [x, y, c, s] = g.tr.bits();
+        let canvas = [x, y, c, s, g.scale.to_bits()];
+        if self.canvas != Some(canvas) {
+            self.canvas = Some(canvas);
+            self.ready.fill(false);
+        }
+        if self.ready[slot] {
+            g.f.vertices.extend_from_slice(&self.spans[slot]);
+        } else {
+            let begin = g.f.vertices.len();
+            h.draw_pieces(camera, g, hot);
+            // Do not copy/allocate a retained span during continuous
+            // camera motion. Warm only a repeated exact member key.
+            if same {
+                let span = &mut self.spans[slot];
+                span.clear();
+                let visible = &g.f.vertices[begin..];
+                span.reserve_exact(visible.len());
+                span.extend_from_slice(visible);
+                self.ready[slot] = true;
+                #[cfg(test)]
+                {
+                    self.span_builds += 1;
+                }
+            }
+        }
+        h.start_hit(camera, g, mouse, hit)
     }
 }
 
@@ -462,6 +570,333 @@ mod tests {
             (Some(i), Shape::Grip(ball)) => Some((i, ball)),
             _ => None,
         })
+    }
+
+    fn civilian_member(report: &Report) -> Instance {
+        report
+            .instances()
+            .iter()
+            .copied()
+            .find(|v| {
+                let spec = v.part.spec();
+                v.index > 0
+                    && spec.model.is_empty()
+                    && spec.ejection_energy == 0.
+                    && spec.beam_energy == 0.
+                    && spec.burst_energy == 0.
+            })
+            .expect("stock civilian member")
+    }
+
+    #[test]
+    fn exact_neutral_cache_preserves_gizmo_shading_pick_and_drag() {
+        use crate::platform::{Frame, test_input};
+        fn bits(v: &crate::platform::Vertex) -> [u32; 3] {
+            [v.x.to_bits(), v.y.to_bits(), v.color]
+        }
+        let report = Craft::default().check();
+        let mut part = civilian_member(&report);
+        let mut cache = Cache::default();
+        let mut a = Frame::default();
+        let mut b = Frame::default();
+        let mut input = test_input();
+        input.pressed = true;
+        input.down = true;
+        for tool in [Tool::Translate, Tool::Rotate] {
+            for (yaw, elevation, zoom, scale) in [
+                (0.95, 0.44, 1., 1.2),
+                (0., 0., 2., 1.),
+                (0.95, -0.1, 1., 1.2),
+            ] {
+                part.pose.rotation[0] += 1;
+                let cam = camera(&report, yaw, elevation, zoom);
+                let original = Handles::new(&cam, part, tool, None).unwrap();
+                let mut pointers = vec![((0., 0.), false), (cam.screen(original.origin), true)];
+                pointers.extend(grips(&original).map(|(_, ball)| (ball.p, true)));
+                let before = cache.builds;
+                let before_spans = cache.span_builds;
+                for _ in 0..3 {
+                    for &(mouse, active) in &pointers {
+                        a.vertices.clear();
+                        b.vertices.clear();
+                        let mut fresh = Canvas::new(&mut a, &input);
+                        let mut retained = Canvas::new(&mut b, &input);
+                        for g in [&mut fresh, &mut retained] {
+                            (g.mx, g.my) = mouse;
+                            g.scale = scale;
+                            g.tr = if scale == 1. {
+                                Transform::new(-0., 3., 0.15, 1.)
+                            } else {
+                                Transform::ID
+                            };
+                        }
+                        let expected = original.show(&cam, &mut fresh, active, None);
+                        let actual = cache.show(&cam, &mut retained, part, tool, active, None);
+                        assert!(
+                            fresh.f.vertices.iter().map(bits).eq(retained
+                                .f
+                                .vertices
+                                .iter()
+                                .map(bits))
+                        );
+                        assert_eq!(expected.map(|d| d.axis), actual.map(|d| d.axis));
+                        if let (Some(x), Some(y)) = (expected, actual) {
+                            for p in [
+                                mouse,
+                                (mouse.0 + 17.25, mouse.1 - 8.7),
+                                (mouse.0 - 3.5, mouse.1 + 25.),
+                            ] {
+                                assert_eq!(x.units(p).to_bits(), y.units(p).to_bits());
+                            }
+                            // An actual held state stays on the original
+                            // draw/pick path, even after neutral warming.
+                            fresh.f.vertices.clear();
+                            retained.f.vertices.clear();
+                            let held = Handles::new(&cam, part, tool, Some(x)).unwrap();
+                            let old = held.show(&cam, &mut fresh, active, Some(x));
+                            let new = cache.show(&cam, &mut retained, part, tool, active, Some(x));
+                            assert!(
+                                fresh.f.vertices.iter().map(bits).eq(retained
+                                    .f
+                                    .vertices
+                                    .iter()
+                                    .map(bits))
+                            );
+                            assert_eq!(old.map(|d| d.axis), new.map(|d| d.axis));
+                        }
+                    }
+                }
+                assert_eq!(cache.builds, before + 1);
+                assert!((2..=4).contains(&(cache.span_builds - before_spans)));
+                assert!(cache.ready.iter().filter(|&&v| v).count() > 1);
+            }
+        }
+    }
+
+    #[test]
+    #[ignore = "release actual construction gizmo callback diagnostic"]
+    fn civilian_gizmo_frames() {
+        use crate::{
+            Game,
+            platform::{Frame, test_input},
+            thread_clock::thread_ns,
+            ui_scale::UiScale,
+        };
+        use std::{
+            hash::{Hash, Hasher},
+            hint::black_box,
+            time::Instant,
+        };
+        let force_fresh = std::env::var_os("ASTRAL_EDITOR_GIZMO_FRESH").is_some();
+        let profile = std::env::var_os("ASTRAL_EDITOR_GIZMO_PROFILE").is_some();
+        let only = std::env::var("ASTRAL_EDITOR_GIZMO_CASE").ok();
+        let samples = if profile { 3000 } else { 360 };
+        for name in [
+            "stock-control",
+            "vab-rotate-idle",
+            "vab-rotate-hover",
+            "hangar-rotate-hover",
+            "vab-translate-hover",
+            "vab-rotate-orbit",
+        ] {
+            if only.as_deref().is_some_and(|v| v != name) {
+                continue;
+            }
+            let mut game = Game {
+                ui_scale: UiScale::MAX,
+                ..Game::default()
+            };
+            if name.starts_with("hangar") {
+                game.open_bench(true);
+            }
+            game.editor.handle_cache.force_fresh = force_fresh;
+            let v = civilian_member(&game.editor.report);
+            let original = game.editor.craft.encode();
+            let mut frame = Frame::default();
+            let mut input = test_input();
+            let tool = if name.contains("translate") {
+                Tool::Translate
+            } else {
+                Tool::Rotate
+            };
+            if name != "stock-control" {
+                // Set up the selected stock member, then activate the real
+                // editor tool through its normal keyboard path.
+                game.editor.selected = Some(v.index);
+                input.hits[if tool == Tool::Translate { b'T' } else { b'G' } as usize] = 1;
+                frame.thumbnails.begin();
+                game.render(&input, &mut frame);
+                frame.thumbnails.finish();
+                input.hits.fill(0);
+                assert!(game.editor.tools.tool == tool);
+            }
+            let (scale, bay) = {
+                let g = Canvas::new(&mut frame, &input);
+                (g.scale, rect(0., TOP, g.w, g.h - TOP - FOOT))
+            };
+            let cam = game.editor.view.camera(bay, &game.editor.orbit);
+            let handles = Handles::new(&cam, v, tool, None).unwrap();
+            let work = rect(LEFT, bay.y, bay.w - LEFT - RIGHT, bay.h);
+            let positions: Vec<_> = grips(&handles)
+                .map(|(_, ball)| ball.p)
+                .filter(|p| {
+                    work.has(p.0, p.1)
+                        && !Tools::bounds().has(p.0, p.1)
+                        && handles.pick(&cam, *p).and_then(|hit| hit.axis).is_some()
+                })
+                .collect();
+            if name.contains("hover") {
+                assert!(!positions.is_empty());
+            }
+            let initial_projection = cam.projection_bits();
+            let mut digest = std::hash::DefaultHasher::new();
+            let mut vertices = 0;
+            let mut mouse = 0;
+            for i in 0..24 + samples {
+                if name.contains("hover") {
+                    let p = positions[(i / 8) % positions.len()];
+                    (input.mx, input.my) = (p.0 * scale, p.1 * scale);
+                } else if name.contains("orbit") {
+                    input.right_down = true;
+                    input.right_pressed = i == 0;
+                    (input.mx, input.my) = (
+                        input.width * 0.5 + (i as f32 * 0.2).sin() * 55.,
+                        input.height * 0.5 + (i as f32 * 0.17).cos() * 23.,
+                    );
+                } else {
+                    (input.mx, input.my) = (0., 0.);
+                }
+                let wall = Instant::now();
+                let start = thread_ns();
+                frame.vertices.clear();
+                frame.thumbnails.begin();
+                game.render(&input, &mut frame);
+                frame.thumbnails.finish();
+                black_box(&frame);
+                let cpu = thread_ns() - start;
+                let elapsed = wall.elapsed().as_nanos();
+                if i >= 24 && !profile {
+                    frame.scene.map(f32::to_bits).hash(&mut digest);
+                    for v in &frame.vertices {
+                        [v.x.to_bits(), v.y.to_bits(), v.color].hash(&mut digest);
+                    }
+                    for t in &frame.texts[..frame.active_labels] {
+                        [
+                            t.x.to_bits(),
+                            t.y.to_bits(),
+                            t.size.to_bits(),
+                            t.color,
+                            t.font,
+                        ]
+                        .hash(&mut digest);
+                        t.text.hash(&mut digest);
+                    }
+                    for t in &frame.thumbnails.draws {
+                        [
+                            t.x.to_bits(),
+                            t.y.to_bits(),
+                            t.size.to_bits(),
+                            t.before,
+                            t.page,
+                        ]
+                        .hash(&mut digest);
+                    }
+                    frame.model.revision.hash(&mut digest);
+                    frame.thumbnails.revision.hash(&mut digest);
+                    vertices += frame.vertices.len();
+                    mouse += usize::from(input.mx != 0.);
+                    println!("gizmo,{name},{},{cpu},{elapsed}", i - 24);
+                }
+            }
+            assert_eq!(game.editor.craft.encode(), original);
+            assert!(game.editor.handle.is_none());
+            if !force_fresh && name.contains("hover") {
+                assert!(game.editor.handle_cache.ready[1..].iter().any(|&v| v));
+            }
+            if name.contains("orbit") {
+                assert!(
+                    game.editor
+                        .view
+                        .camera(bay, &game.editor.orbit)
+                        .projection_bits()
+                        != initial_projection
+                );
+            }
+            println!(
+                "gizmo-end,{name},{samples},{vertices},{mouse},{:016x}",
+                digest.finish()
+            );
+        }
+    }
+
+    #[test]
+    #[ignore = "native offscreen warmed construction gizmo capture"]
+    fn civilian_gizmo_native_capture() {
+        use crate::{Game, platform::Frame, ui_scale::UiScale};
+        let path = std::env::var("ASTRAL_EDITOR_GIZMO_CAPTURE").expect("PNG path");
+        let fresh = std::env::var_os("ASTRAL_EDITOR_GIZMO_FRESH").is_some();
+        let mut game = Game {
+            ui_scale: UiScale::MAX,
+            ..Game::default()
+        };
+        if std::env::var_os("ASTRAL_EDITOR_GIZMO_HANGAR").is_some() {
+            game.open_bench(true);
+        }
+        let v = civilian_member(&game.editor.report);
+        game.editor.selected = Some(v.index);
+        game.editor.handle_cache.force_fresh = fresh;
+        let mut warm = Frame::default();
+        let mut warmed = false;
+        assert!(crate::platform::screenshot(
+            &path,
+            1440,
+            900,
+            |input, frame| {
+                let mut input = input.clone();
+                input.dt = 1. / 60.;
+                input.hits[b'G' as usize] = 1;
+                let scale = (input.width / 1340.)
+                    .min(input.height / 850.)
+                    .clamp(0.25, 1.7)
+                    * UiScale::MAX.factor();
+                let bay = rect(
+                    0.,
+                    TOP,
+                    input.width / scale,
+                    input.height / scale - TOP - FOOT,
+                );
+                let camera = game.editor.view.camera(bay, &game.editor.orbit);
+                let handles = Handles::new(&camera, v, Tool::Rotate, None).unwrap();
+                let work = rect(LEFT, bay.y, bay.w - LEFT - RIGHT, bay.h);
+                let p = grips(&handles)
+                    .map(|(_, ball)| ball.p)
+                    .find(|p| {
+                        work.has(p.0, p.1)
+                            && !Tools::bounds().has(p.0, p.1)
+                            && handles
+                                .pick(&camera, *p)
+                                .and_then(|piece| piece.axis)
+                                .is_some()
+                    })
+                    .expect("visible rotation grip");
+                (input.mx, input.my) = (p.0 * scale, p.1 * scale);
+                if !warmed {
+                    for _ in 0..2 {
+                        warm.vertices.clear();
+                        warm.thumbnails.begin();
+                        game.render(&input, &mut warm);
+                        warm.thumbnails.finish();
+                        input.hits.fill(0);
+                    }
+                    warmed = true;
+                }
+                game.render(&input, frame);
+            }
+        ));
+        assert!(warmed);
+        if !fresh {
+            assert!(game.editor.handle_cache.ready[1..].iter().any(|&v| v));
+        }
     }
 
     #[test]

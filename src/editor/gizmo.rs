@@ -5,7 +5,7 @@ use astral_explorers::craft::{Instance, Pose};
 use spatial::Camera;
 #[path = "handles.rs"]
 mod handles;
-pub(super) use handles::Drag;
+pub(super) use handles::{Cache as HandleCache, Drag};
 
 const COLORS: [Color; 3] = [RED, MINT, BLUE];
 const AXES: [&str; 3] = ["X", "Y", "Z"];
@@ -188,10 +188,10 @@ impl Editor {
         v: Instance,
         active: bool,
     ) -> bool {
-        let Some(handles) = handles::Handles::new(camera, v, self.tools.tool, self.handle) else {
-            return false;
-        };
-        if let Some(drag) = handles.show(camera, g, active, self.handle) {
+        if let Some(drag) =
+            self.handle_cache
+                .show(camera, g, v, self.tools.tool, active, self.handle)
+        {
             if g.i.down {
                 self.handle = Some(drag);
             }

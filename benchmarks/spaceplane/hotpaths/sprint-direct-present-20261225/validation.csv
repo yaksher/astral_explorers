@@ -1,0 +1,7 @@
+case,block,pair,variant,width,height,blit_cpu_ns,encode_cpu_ns,wait_wall_ns,total_wall_ns
+ascent2.png,0,0,A,1440,900,37666,98776,758259,858380
+ascent2.png,0,0,B,1440,900,0,252333,364247,618859
+ascent2.png,1,0,A,1440,900,29043,58657,810578,870007
+ascent2.png,1,0,B,1440,900,0,56103,392490,449806
+ascent2.png,2,0,A,1440,900,27881,125086,637087,763026
+ascent2.png,2,0,B,1440,900,0,75122,312240,388865

@@ -1,0 +1,4 @@
+SDL GPU driver: vulkan
+Vulkan MSAA: 4
+exact full old/direct BGRA: target/perf/native-verify/ascent4-after.kfr (1440x900), pending color release
+exact full old/direct BGRA: target/perf8/msaa4/age-0.15.kfr (1440x900), pending color release

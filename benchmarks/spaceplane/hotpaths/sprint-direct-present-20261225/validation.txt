@@ -1,0 +1,1 @@
+exact actual source PNG after every blit/direct readback: target/perf/original/ascent2.png

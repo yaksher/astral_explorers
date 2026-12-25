@@ -440,10 +440,17 @@ static bool setup(Renderer *r){
     if(mip)SDL_ReleaseGPUComputePipeline(r->gpu,mip);
     return ok||fail("bake startup fields/font");
 }
-static bool targets(Renderer *r,uint32_t w,uint32_t h){
-    if(r->width==w&&r->height==h)return true;
+static bool targets_for(Renderer *r,uint32_t w,uint32_t h,bool offscreen){
+    if(r->width==w&&r->height==h){
+        // A format change can switch presentation paths without a resize.
+        if(offscreen&&!r->color)
+            r->color=texture(r,SDL_GPU_TEXTURETYPE_2D,SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM,SDL_GPU_TEXTUREUSAGE_COLOR_TARGET|SDL_GPU_TEXTUREUSAGE_SAMPLER,w,h,1,1);
+        if(!offscreen)release_texture(r,&r->color);
+        return (!offscreen||r->color)||fail("frame targets");
+    }
     release_texture(r,&r->color);release_texture(r,&r->msaa);release_texture(r,&r->depth);
-    r->color=texture(r,SDL_GPU_TEXTURETYPE_2D,SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM,SDL_GPU_TEXTUREUSAGE_COLOR_TARGET|SDL_GPU_TEXTUREUSAGE_SAMPLER,w,h,1,1);
+    if(offscreen)
+        r->color=texture(r,SDL_GPU_TEXTURETYPE_2D,SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM,SDL_GPU_TEXTUREUSAGE_COLOR_TARGET|SDL_GPU_TEXTUREUSAGE_SAMPLER,w,h,1,1);
     SDL_GPUTextureCreateInfo desc={.type=SDL_GPU_TEXTURETYPE_2D,.format=SDL_GPU_TEXTUREFORMAT_D32_FLOAT,.usage=SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET,.width=w,.height=h,.layer_count_or_depth=1,.num_levels=1,.sample_count=r->samples};
     r->depth=SDL_CreateGPUTexture(r->gpu,&desc);
     if(r->samples!=SDL_GPU_SAMPLECOUNT_1){
@@ -451,8 +458,18 @@ static bool targets(Renderer *r,uint32_t w,uint32_t h){
         r->msaa=SDL_CreateGPUTexture(r->gpu,&desc);
         if(!r->msaa)return fail("multisample target");
     }
-    if(!r->color||!r->depth)return fail("frame targets");
+    if((offscreen&&!r->color)||!r->depth)return fail("frame targets");
     r->width=w;r->height=h;return true;
+}
+static bool targets(Renderer *r,uint32_t w,uint32_t h){return targets_for(r,w,h,true);}
+static bool direct_present(SDL_GPUTextureFormat format,bool force_blit){
+    // Retain the original blit (including any format conversion) unless
+    // the acquired image exactly matches every existing color pipeline.
+    return !force_blit&&format==SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM;
+}
+static void blit_present(Renderer *r,SDL_GPUCommandBuffer *cmd,SDL_GPUTexture *swap,uint32_t w,uint32_t h){
+    SDL_GPUBlitInfo blit={.source={.texture=r->color,.w=w,.h=h},.destination={.texture=swap,.w=w,.h=h},.load_op=SDL_GPU_LOADOP_DONT_CARE,.filter=SDL_GPU_FILTER_NEAREST};
+    SDL_BlitGPUTexture(cmd,&blit);
 }
 static bool sky(Renderer *r,SDL_GPUCommandBuffer *cmd,const Packet *p) {
     float f=fminf(.5f,1152.f/fmaxf(r->width,r->height));uint32_t w=(uint32_t)ceilf(r->width*f),h=(uint32_t)ceilf(r->height*f);
@@ -640,7 +657,7 @@ static bool upload_scenery(Renderer *r,SDL_GPUCopyPass *copy,const Packet *p){
     if(ok)scenery_uploaded(&r->scenery,p->sceneryRevision,p->patchCount,p->treeCount,p->spriteCount);
     return ok;
 }
-static bool render(Renderer *r,SDL_GPUCommandBuffer *cmd,const Packet *p,const Input *input){
+static bool render_to(Renderer *r,SDL_GPUCommandBuffer *cmd,const Packet *p,const Input *input,SDL_GPUTexture *present){
     bool outside=p->scene[2]!=0,show=p->scene[34]>0&&p->activeCount>0;
     if(show&&(!r->albedo_ready||p->albedoRevision!=r->albedo_revision)){
         if(!pages(r,cmd,ALBEDO,p->albedo,p->albedoCount,512))return fail("albedo");
@@ -675,7 +692,11 @@ static bool render(Renderer *r,SDL_GPUCommandBuffer *cmd,const Packet *p,const I
     SDL_EndGPUCopyPass(copy);
     if(!ok)return false;
     if(outside&&!sky(r,cmd,p))return false;
-    SDL_GPUColorTargetInfo color={.texture=r->msaa?r->msaa:r->color,.clear_color={0,0,0,1},.load_op=SDL_GPU_LOADOP_CLEAR,.store_op=r->msaa?SDL_GPU_STOREOP_RESOLVE:SDL_GPU_STOREOP_STORE,.resolve_texture=r->msaa?r->color:NULL,.cycle=true,.cycle_resolve_texture=r->msaa!=NULL};
+    // The acquired swapchain image is write-only, belongs solely to this
+    // command and must never cycle. At 4x resolve directly into it, keeping
+    // the ordinary cycled multisample and depth targets unchanged.
+    SDL_GPUTexture *output=present?present:r->color;
+    SDL_GPUColorTargetInfo color={.texture=r->msaa?r->msaa:output,.clear_color={0,0,0,1},.load_op=SDL_GPU_LOADOP_CLEAR,.store_op=r->msaa?SDL_GPU_STOREOP_RESOLVE:SDL_GPU_STOREOP_STORE,.resolve_texture=r->msaa?output:NULL,.cycle=r->msaa!=NULL||!present,.cycle_resolve_texture=r->msaa!=NULL&&!present};
     SDL_GPUDepthStencilTargetInfo depth={.texture=r->depth,.clear_depth=0,.load_op=SDL_GPU_LOADOP_CLEAR,.store_op=SDL_GPU_STOREOP_DONT_CARE,.stencil_load_op=SDL_GPU_LOADOP_DONT_CARE,.stencil_store_op=SDL_GPU_STOREOP_DONT_CARE,.cycle=true};
     SDL_GPURenderPass *pass=SDL_BeginGPURenderPass(cmd,&color,1,&depth);
     SDL_GPUTexture *sky_tex=outside?r->tex[SKY]:r->tex[AIR],*light=outside?r->tex[SURFACE_LIGHT]:r->tex[AIR],*cloud=outside?r->tex[SKY_CLOUD]:r->tex[AIR];
@@ -743,6 +764,9 @@ static bool render(Renderer *r,SDL_GPUCommandBuffer *cmd,const Packet *p,const I
     if(p->letterCount){PIPE(FONT);SDL_PushGPUVertexUniformData(cmd,0,size,sizeof(size));bindbuf(pass,r->buf[LETTERS]);SDL_GPUTexture *t[]={r->tex[ATLAS]};bindtex(r,pass,t,NULL,1);DRAW(p->letterCount,1,0);}
     SDL_EndGPURenderPass(pass);
     return ok;
+}
+static bool render(Renderer *r,SDL_GPUCommandBuffer *cmd,const Packet *p,const Input *input){
+    return render_to(r,cmd,p,input,NULL);
 }
 
 // Use libpng's documented compressed-stream bound for ordinary captures.
@@ -869,6 +893,7 @@ static void reset_edges(Input *in){
 }
 static bool window_loop(Renderer *r,void *ctx,Callback cb,Surface *s){
     Input in={0};bool running=true,ok=true;uint64_t last=SDL_GetTicksNS();
+    const bool force_blit=getenv("ASTRAL_EXPLORERS_FORCE_PRESENT_BLIT")!=NULL;
     unsigned long frames=0,limit=0;const char *smoke=getenv("ASTRAL_EXPLORERS_VULKAN_SMOKE_FRAMES");
     if(smoke){char *end;limit=strtoul(smoke,&end,10);if(*end||!limit)return false;}
     // Optional, bounded host-wall trace. Do not synchronize the GPU or print
@@ -941,16 +966,14 @@ static bool window_loop(Renderer *r,void *ctx,Callback cb,Surface *s){
         if(!swap){SDL_SubmitGPUCommandBuffer(cmd);SDL_Delay(10);continue;}
         Packet p={0};
         uint64_t acquired=times?SDL_GetTicksNS():0;
-        ok=targets(r,pw,ph);
+        bool direct=direct_present(SDL_GetGPUSwapchainTextureFormat(r->gpu,r->window),force_blit);
+        ok=targets_for(r,pw,ph,!direct);
         uint64_t cb_start=times?SDL_GetTicksNS():0;
         ok=ok&&cb(ctx,&in,&p,r->adv);
         uint64_t cb_done=times?SDL_GetTicksNS():0;
-        ok=ok&&render(r,cmd,&p,&in);
+        ok=ok&&render_to(r,cmd,&p,&in,direct?swap:NULL);
         reset_edges(&in);
-        if(ok){
-            SDL_GPUBlitInfo blit={.source={.texture=r->color,.w=pw,.h=ph},.destination={.texture=swap,.w=pw,.h=ph},.load_op=SDL_GPU_LOADOP_DONT_CARE,.filter=SDL_GPU_FILTER_NEAREST};
-            SDL_BlitGPUTexture(cmd,&blit);
-        }
+        if(ok&&!direct)blit_present(r,cmd,swap,pw,ph);
         // Once acquired, the swapchain belongs to this command; submit even
         // on a failed callback so SDL can retire and release it correctly.
         uint64_t encoded=times?SDL_GetTicksNS():0;
