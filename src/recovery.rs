@@ -185,6 +185,61 @@ mod tests {
     }
 
     #[test]
+    fn friendship_example_deploys_and_splashes_down() {
+        let design = include_str!("../examples/friendship.craft");
+        let craft = Craft::decode(design).unwrap();
+        assert_eq!(craft.encode().trim(), design.trim());
+        assert_eq!(
+            craft.part(0).unwrap().spec().label.as_ref(),
+            "Single ringsail"
+        );
+        assert_eq!(craft.part(1).unwrap().spec().label.as_ref(), "Friendship 7");
+
+        let run = |dt| {
+            let mut flight = Flight::try_new(&craft).unwrap();
+            flight.drop_offshore();
+            let up = flight.up();
+            flight.pos = up * (EARTH_RADIUS + 480.);
+            flight.vel = flight.body.surface_velocity(flight.pos) - up * 90.;
+            assert!(!flight.parachute(0).unwrap().armed);
+            assert!(flight.stage());
+            assert!(flight.parachute(0).unwrap().armed);
+
+            let mut opened_at = None;
+            let mut splash = None;
+            while flight.time < 80. && flight.status == Status::Flying {
+                let before = flight.surface_velocity().len();
+                flight.step(dt);
+                if flight.chute_opening(0) == 1. {
+                    opened_at.get_or_insert(flight.time);
+                }
+                if flight.immersion().is_some() {
+                    splash.get_or_insert((flight.time, before));
+                }
+            }
+            let (splash_at, splash_speed) = splash.expect("water contact");
+            let opened_at = opened_at.expect("a fully open canopy");
+            assert!((6.0..6.1).contains(&opened_at) && opened_at < splash_at);
+            assert!((6.5..8.5).contains(&splash_speed));
+            assert_eq!(flight.status, Status::Landed);
+            assert_eq!(flight.guidance(), "Afloat");
+            assert!(flight.parachute(0).unwrap().spent);
+            assert!(flight.has_control() && flight.heat_damage() == 0.);
+            assert_eq!(flight.display_group().instances.len(), 2);
+            assert!(flight.ground.loss.iter().all(|&loss| loss == 0.));
+            eprintln!(
+                "{:.0} Hz: ringsail open at {opened_at:.3} s, water contact at {splash_at:.3} s and {splash_speed:.3} m/s, afloat at {:.3} s",
+                1. / dt,
+                flight.time,
+            );
+            (splash_at, splash_speed)
+        };
+        let (time, speed) = run(CONTROL_DT);
+        let (half_time, half_speed) = run(CONTROL_DT * 0.5);
+        assert!((time - half_time).abs() < 0.2 && (speed - half_speed).abs() < 0.1);
+    }
+
+    #[test]
     fn opening_slows_the_capsule_and_transmits_drag_at_the_canopy_mount() {
         for parts in ["RaAa", "Aa 0,90,0,2,0,0,Ua"] {
             let mut f = drop(parts, 480., 90.);
