@@ -8,7 +8,7 @@ use crate::{craft::catalogue_stamp, flight::astronaut::Motion, pilot::Warp};
 use bincode::Options;
 
 // Increment when the layout changes independently of the physics model.
-const TAG: &[u8; 4] = b"KSS\x17";
+const TAG: &[u8; 4] = b"KSS\x18";
 pub const MAX_SNAPSHOT_BYTES: usize = 256 * 1024 * 1024;
 
 impl Session {
@@ -130,6 +130,7 @@ mod tests {
                 "{p:?}"
             );
             assert_eq!(p.thrust, f.engine_output(2));
+            assert!((0.01..std::f64::consts::TAU).contains(&f.propeller_angle(2).unwrap()));
             s.command(Command::Suspend(true));
         }
         let replay = Recording::decode(&live.recording().unwrap().encode().unwrap())

@@ -523,7 +523,7 @@ impl Hull {
             let r = v.width() * 0.5;
             // Every point of the profile shares this transform and bell state.
             let pose = v.transform();
-            let exposed_bell = v.exposed && spec.thrust > 0.;
+            let exposed_bell = v.exposed && spec.thrust > 0. && spec.shaft_power_kw() == 0.;
             let nose = matches!(spec.profile, Profile::Pod)
                 && spec.crush_depth > 0.
                 && spec.model.is_empty();
@@ -649,6 +649,30 @@ impl Hull {
                         ring(depth, radius);
                     }
                     ring(h, shell[8][1]);
+                }
+                Profile::Engine { .. } if v.exposed && spec.shaft_power_kw() > 0. => {
+                    for &[depth, radius] in &spec.wall_profile {
+                        ring(depth, radius);
+                    }
+                    let radius = spec.propeller_diameter_m() * 0.5;
+                    for d in [
+                        Spec::PROP_DEPTH - Spec::PROP_HALF,
+                        Spec::PROP_DEPTH + Spec::PROP_HALF,
+                    ] {
+                        add([0., -d, 0.], radius as f32, None, None);
+                    }
+                    solid(
+                        Piece::tapered(
+                            at(0., Spec::PROP_DEPTH, 0.),
+                            axis,
+                            2. * f64::from(Spec::PROP_HALF),
+                            radius,
+                            radius,
+                        ),
+                        None,
+                        End::Fixed,
+                        None,
+                    );
                 }
                 Profile::Engine { cluster } if v.exposed && spec.model.is_empty() => {
                     ring(0., r);
@@ -2633,6 +2657,35 @@ mod tests {
             props,
             [0.; 3],
         )
+    }
+
+    #[test]
+    fn turboprop_swept_blades_can_strike_clear_of_the_case() {
+        let mut craft = Craft::empty();
+        craft.insert(Part::CaravanTurboprop, 0).unwrap();
+        let report = craft.check();
+        let parts = report.instances();
+        let hull = Hull::new(parts);
+        let radius = parts[0].part.spec().propeller_diameter_m() * 0.5;
+        assert!(hull.shape.features.iter().filter(|p| p.radius > 1.).count() == 2);
+        assert_eq!(hull.shape.cells.len(), Spec::PROP_CASING.len() - 1);
+        let basis = Basis {
+            nose: Vec3::X,
+            right: Vec3::Z,
+        };
+        let center = vec3(parts[0].center());
+        let gap = |height| {
+            hull.clearance(
+                GroundPatch::level(Body::Earth),
+                Vec3::Y * (Body::Earth.radius() + height),
+                basis,
+                center,
+                Gear::Missing,
+            )
+        };
+        assert!((gap(radius + 0.25) - 0.25).abs() < 1e-6);
+        assert!((gap(1.) + 0.2954).abs() < 1e-6);
+        assert!(parts[0].hardware().top_width < 1.);
     }
 
     #[test]

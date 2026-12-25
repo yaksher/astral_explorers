@@ -75,6 +75,24 @@ impl Turbine {
 }
 
 impl Spec {
+    /// Estimated aft-facing engine installation in the game stack.
+    /// The swept blades have their own contact volume, separate from
+    /// the sealed casing, and add no displaced water.
+    pub const PROP_MOUNT: f32 = 0.9;
+    pub const PROP_DEPTH: f32 = 1.72;
+    pub const PROP_HALF: f32 = 0.075;
+    pub const PROP_CASING: [[f32; 2]; 9] = [
+        [0., Self::PROP_MOUNT * 0.5],
+        [0.16, Self::PROP_MOUNT * 0.5],
+        [0.29, 0.417],
+        [1.18, 0.398],
+        [1.49, 0.335],
+        [1.61, 0.204],
+        [1.81, 0.204],
+        [1.95, 0.135],
+        [2.05, 0.025],
+    ];
+    pub const PROP_RPM: f64 = 1900.;
     pub fn shaft_power_kw(&self) -> f64 {
         if matches!(self.turbine, Some(Turbine::Turboprop)) {
             647.

@@ -94,6 +94,10 @@ The [Grand Caravan EX](https://cessna.txtav.com/en/turboprop/grand-caravan-ex) a
 
 Assume 66% of shaft power goes into the disk at rest, rising to 85% at 85 m/s. The resulting 6.095 kN at 85 m/s is about 80% efficient at sea level. Half power at rest gives 63% of full static thrust. Static thrust, fuel use, power losses and the high-speed cutout are estimates. Reverse flow uses the static model. The calculation omits windmilling, shaft torque reactions and detailed propeller wash.
 
+The game fits the engine as a pusher. The 0.90 m circular mount accepts a matching fuselage or adaptor. Air loads and displaced water use the sealed casing. A separate 2.5908 m swept disk catches contacts even when stopped, with no water displacement. The estimated 65 kg of blades and spinner sits 1.72 m aft of the mount. The other 235 kg follows the casing profile.
+
+The governor turns toward the [PT6A-140 reference speed of 1,900 rpm](https://www.easa.europa.eu/sites/default/files/dfu/EASA_IM.E.094_TCDS_Issue_3_20230327.pdf#page=9) with an estimated 0.2 s time constant and slows with a 0.7 s time constant when unpowered. Rotation follows the accepted burn intervals through separation and save/load. Disk thrust uses steady-state power throughout.
+
 ## Electrical hardware
 
 One EC represents one kilojoule. A watt-hour is 3.6 EC and one EC/s is one kilowatt. The [payload survey](../research/hardware/catalogue/payloads.toml) gives the electrical budgets for MarCO, the crew capsules and Perseverance. The [station ORU](../research/hardware/catalogue/reserve.toml) carries a 12 kWh cycling allowance. The rover pack and ORU use estimated usable capacities. Each Columbus lab draws an estimated 2 kW for circulation, control and lights. Its 13.5 kW payload allocation is a ceiling for experiments and is not drawn automatically. The crew seats have no continuous life-support load in this game. Wheel draw follows torque demand. A powered joint adds its idle travel cost to the positive mechanical work at an assumed 80% efficiency.

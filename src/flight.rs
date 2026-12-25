@@ -1200,6 +1200,13 @@ impl Flight {
         self.layout.routing.rating(self.hardware_id(slot))
     }
 
+    /// Propeller azimuth in radians, including the unpowered coast.
+    pub fn propeller_angle(&self, slot: usize) -> Option<f64> {
+        self.layout
+            .routing
+            .rotor_angle(self.part_id(slot)?, self.time)
+    }
+
     /// Live installed propeller output in display slot order.
     pub fn propeller_output(&self, slot: usize) -> Option<PropellerOutput> {
         let id = self.part_id(slot)?;
@@ -1409,6 +1416,9 @@ impl Flight {
         } else {
             elapsed
         };
+        self.layout
+            .routing
+            .rotate(self.stages.len() - 1, burn, self.time, dt);
         self.layout.routing.consume(burn, dt);
         for (row, stage) in self.stages.iter_mut().enumerate() {
             self.layout.routing.update(row, stage);

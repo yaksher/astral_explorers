@@ -220,7 +220,7 @@ impl Side {
             .iter()
             .zip(sites)
             .map(|(p, site)| Self {
-                radius: 0.5 * f64::from(p.width()),
+                radius: f64::from(site.radius),
                 half: 0.5 * f64::from(p.height()),
                 nearby: Slots::new(),
                 other_columns: Slots::new(),
@@ -353,6 +353,21 @@ mod tests {
         craft::{Craft, Part},
         flight::Gear,
     };
+
+    #[test]
+    fn turboprop_seals_the_casing_and_keeps_the_full_rotor_inertia() {
+        let c = Craft::decode("KSP15 0 ~02D1a[0.9:0.9:3:F]~02FEa").unwrap();
+        let a = Airframe::new(&c.check());
+        let sites = &a.stacks[0].sites;
+        let prop = &sites[1];
+        assert_eq!(prop.radius, 0.45);
+        assert_eq!((sites[0].aft, prop.fore), (0., 0.));
+        assert!((prop.aft - BASE_DRAG * PI * 0.45_f64.powi(2)).abs() < 1e-6);
+        let axial = prop.tensor.apply(Vec3::Y).y;
+        // 65 kg near the disk must turn more slowly under torque than
+        // a 300 kg solid casing or a point mass at the same centre.
+        assert!((0.20..0.3).contains(&axial), "{axial}");
+    }
 
     #[test]
     fn sealed_tapers_keep_the_projected_skirt_in_both_directions() {

@@ -334,6 +334,10 @@ impl Instance {
 
     pub fn hardware(self) -> Hardware {
         let mut fitted = Hardware::installed(self.part, self.tank, self.engine);
+        if self.exposed && fitted.shaft_power_kw() > 0. {
+            fitted.top_width = Spec::PROP_MOUNT;
+            fitted.bottom_width = Spec::PROP_MOUNT;
+        }
         if self.sleeved() {
             fitted.width = self.shroud_width;
             fitted.mount_depth = self.shroud_width;

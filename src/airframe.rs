@@ -1,7 +1,7 @@
 //! Baked part geometry with live per-instance mass and thrust.
 //! Positions are in body axes (+Y toward the nose), measured from the tip.
 use crate::{
-    craft::{Instance, Report, Slots},
+    craft::{Instance, Report, Slots, Spec},
     flight::{Gear, PartPose, Stage, Vec3},
     inertia::{Inertia, Tensor},
 };
@@ -167,6 +167,26 @@ fn site_tensor(
     part: crate::craft::Part,
     panel: Option<&Panel>,
 ) -> (Vec3, Tensor) {
+    if part.spec().shaft_power_kw() > 0. {
+        // 189 kg powerplant plus 46 kg of cowling, mount and exhaust.
+        // Keep the propeller and spinner's 65 kg at the disk station.
+        let spec = part.spec();
+        let rotor_share = 65. / spec.dry;
+        let (offset, casing) = Tensor::revolved(axis, &spec.wall_profile);
+        let hub = center + axis * (0.5 * height - f64::from(Spec::PROP_DEPTH));
+        let body = center + axis * offset;
+        let disk = Tensor::cylinder(
+            axis,
+            spec.propeller_diameter_m() * 0.5,
+            2. * f64::from(Spec::PROP_HALF),
+        );
+        let mut tensor = Tensor::default();
+        tensor.accumulate(casing, 1. - rotor_share);
+        tensor.accumulate(Tensor::shift(body), 1. - rotor_share);
+        tensor.accumulate(disk, rotor_share);
+        tensor.accumulate(Tensor::shift(hub), rotor_share);
+        return (body + (hub - body) * rotor_share, tensor);
+    }
     if taper != 0. {
         let a = width * 0.5 - f64::from(taper.max(0.));
         let b = width * 0.5 + f64::from(taper.min(0.));
@@ -381,7 +401,14 @@ impl Airframe {
                 if angle > 0. {
                     gimbals.push((i, angle.to_radians().sin()));
                 }
-                let radius = f64::from(instance.width()) * 0.5;
+                // The propeller disk transmits shaft power. Only the
+                // cowling obstructs the airflow and seals its stack face.
+                let diameter = if instance.exposed && spec.shaft_power_kw() > 0. {
+                    Spec::PROP_MOUNT
+                } else {
+                    instance.width()
+                };
+                let radius = f64::from(diameter) * 0.5;
                 let height = f64::from(instance.height());
                 let pose = instance.transform();
                 let p = vector(pose.center());
@@ -419,7 +446,9 @@ impl Airframe {
                     fore: PI * radius * radius * spec.face_cd,
                     aft: BASE_DRAG * (PI * radius * radius),
                     side: spec.side_cd
-                        * if matches!(spec.profile, crate::craft::Profile::Nose { .. }) {
+                        * if matches!(spec.profile, crate::craft::Profile::Nose { .. })
+                            || instance.exposed && spec.shaft_power_kw() > 0.
+                        {
                             spec.wall_profile
                                 .windows(2)
                                 .map(|s| {
@@ -430,7 +459,7 @@ impl Airframe {
                             height * (fore + aft)
                         },
                     transfer: 0.021 / radius.sqrt(),
-                    radius: instance.width() * 0.5,
+                    radius: diameter * 0.5,
                     gear_area: if gear {
                         crate::flight::gear::Linkage::for_part(part).drag_area()
                     } else {

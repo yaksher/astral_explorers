@@ -81,6 +81,7 @@ struct Site {
     cut: usize,
     device: Device,
     solid: bool,
+    rotor: Option<Box<Rotor>>,
     charge_kg: f64,
     role: EngineRole,
     thrust: f64,
@@ -129,7 +130,43 @@ impl Valves<'_> {
     }
 }
 
+/// Governor history follows the physical motor through a cut. Integrate
+/// the approach to rated speed analytically. Coasting between pulses
+/// needs no updates, including during long time warp or a frozen save.
+#[derive(Clone, Copy, Debug, Default, serde::Serialize, serde::Deserialize)]
+struct Rotor {
+    epoch: f64,
+    turns: f64,
+    hz: f64,
+}
+
+impl Rotor {
+    fn at(mut self, time: f64, powered: bool) -> Self {
+        let dt = (time - self.epoch).max(0.);
+        let (target, tau) = if powered {
+            (Spec::PROP_RPM / 60., 0.2)
+        } else {
+            (0., 0.7)
+        };
+        let change = (target - self.hz) * -(-dt / tau).exp_m1();
+        self.turns = (self.turns + target * dt - tau * change).rem_euclid(1.);
+        self.hz += change;
+        self.epoch = time;
+        self
+    }
+}
+
 impl Site {
+    fn drive_rotor(&mut self, start: f64, dt: f64) {
+        if let Some(rotor) = &mut self.rotor {
+            **rotor = rotor.at(start, false).at(start + dt, true);
+        }
+    }
+    fn rotor_angle(&self, t: f64) -> Option<f64> {
+        self.rotor
+            .as_ref()
+            .map(|r| r.at(t, false).turns * std::f64::consts::TAU)
+    }
     fn open(&self) -> bool {
         matches!(self.device, Device::Open | Device::Motor(_))
     }
@@ -626,6 +663,9 @@ impl ReleasedFeed {
             .site
             .rating(self.pressure_atm, self.inlet_air)
     }
+    pub fn rotor_angle(&self, slot: usize, t: f64) -> Option<f64> {
+        self.lines.get(slot)?.site.rotor_angle(t)
+    }
     pub fn output(&self, slot: usize) -> f64 {
         self.lines.get(slot).map_or(0., |p| p.output)
     }
@@ -636,6 +676,9 @@ impl ReleasedFeed {
         let change = end >= start + self.duration;
         let dt = if change { self.duration } else { end - start };
         for line in &mut self.lines {
+            if line.output > 0. {
+                line.site.drive_rotor(start, dt);
+            }
             draw(&mut line.tank, &line.rates, dt);
         }
         self.duration -= dt;
@@ -764,6 +807,7 @@ impl Routing {
                     ignition.map_or(Device::Open, Device::Motor)
                 },
                 solid: config.solid,
+                rotor: (s.shaft_power_kw() > 0.).then(Box::default),
                 charge_kg: amounts[2],
                 role: config.role,
                 thrust: rated * f64::from(config.limit) * 0.01,
@@ -1176,6 +1220,18 @@ impl Routing {
             }
         }
         burn
+    }
+    pub(crate) fn rotate(&mut self, row: usize, pulse: &Pulse, start: f64, dt: f64) {
+        if self.turbines {
+            for (slot, site) in self.sites.iter_mut().filter(|s| s.cut <= row).enumerate() {
+                if pulse.outputs[slot] > 0. {
+                    site.drive_rotor(start, dt);
+                }
+            }
+        }
+    }
+    pub fn rotor_angle(&self, id: usize, t: f64) -> Option<f64> {
+        self.sites.get(id)?.rotor_angle(t)
     }
     pub(crate) fn propeller_output(
         &self,
@@ -1605,6 +1661,39 @@ mod tests {
         routing.inlet_air = None;
         assert_eq!(routing.pulse(0, 1.).flow, 0.);
         assert_eq!(routing.part_supply(2, 0).intake, 0.);
+    }
+
+    #[test]
+    fn turboprop_rotation_survives_substeps_and_separation() {
+        let onset = Rotor::default().at(0.9, true);
+        let split = (1..=90).fold(Rotor::default(), |r, i| r.at(f64::from(i) * 0.01, true));
+        close(onset.turns, split.turns);
+        close(onset.hz, split.hz);
+        assert!(onset.hz > 31. && onset.hz < Spec::PROP_RPM / 60.);
+        assert!(onset.at(2., false).hz > 0.);
+        assert!(onset.at(100., false).hz < 1e-9);
+
+        let mut r = stack(&[Capsule, Part::Fuselage, Part::CaravanTurboprop])
+            .check()
+            .at_pressure(1.)
+            .routing;
+        let p = r.pulse(0, 0.25);
+        r.rotate(0, &p, 0., 0.9);
+        let mut released = r.release(0, &Slots::all(3), Valves::direct(0.25));
+        released.plan(&[0; 3]);
+        close(
+            released.rotor_angle(2, 0.9).unwrap(),
+            onset.turns * std::f64::consts::TAU,
+        );
+        assert!(released.rotor_angle(1, 0.9).is_none());
+        released.consume(0.9, 1.2);
+        r.rotate(0, &p, 0.9, 0.3);
+        close(
+            released.rotor_angle(2, 1.2).unwrap(),
+            r.rotor_angle(2, 1.2).unwrap(),
+        );
+        let coast = r.rotor_angle(2, 1.4);
+        assert_ne!(coast, r.rotor_angle(2, 1.2));
     }
 
     #[test]

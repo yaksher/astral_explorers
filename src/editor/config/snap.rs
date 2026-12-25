@@ -165,6 +165,16 @@ mod tests {
     }
 
     #[test]
+    fn turboprop_magnet_uses_the_mount_inside_the_rotor() {
+        let c = Craft::decode("KSP15 0 ~025Da~02D1a[1.9:1.1:5:F]~02FEa").unwrap();
+        let fits = Sockets::at(c.check().instances(), 1);
+        assert_eq!(fits.below, Some(900_000));
+        let t = BottomDiameter.position(870_000);
+        assert_eq!(BottomDiameter.drag(t, false, fits), 900_000);
+        assert_eq!(BottomDiameter.drag(t, true, fits), 870_000);
+    }
+
+    #[test]
     fn cylindrical_case_uses_nearest_round_touch() {
         let c = Craft::decode("KSP15 0 AaBa[1.25:3.03:2:M]~01A5a[3.1:3.1:2:M]Ia[3.2:1.25:2:M]Da")
             .unwrap();
