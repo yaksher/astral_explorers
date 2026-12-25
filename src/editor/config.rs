@@ -390,8 +390,12 @@ pub(super) fn step_key(track: Rect, up: bool) -> Rect {
 
 impl Editor {
     pub(crate) fn capture_tank(&mut self, booster: bool) -> Result<(), &'static str> {
-        let (craft, index, title) = if booster {
-            let mut craft = Craft::decode("KSP7 0 AaFa")?;
+        let mut craft = Craft::empty();
+        craft.insert(Part::FriendshipCommand, 0)?;
+        // Medium core for the full-length booster, small core for the taper.
+        let core = if booster { 685 } else { 684 };
+        craft.insert(Part::from_code(core).ok_or("Missing core tank")?, 1)?;
+        let (index, title) = if booster {
             let index = craft.attach(Part::PSOM, 1, 90, 0, 2)?;
             let mut config = craft.config(index).unwrap();
             config.tank = Some(TankShape {
@@ -401,11 +405,27 @@ impl Editor {
                 contents: Contents::Mixture,
             });
             craft.set_config(index, config)?;
-            (craft, index, "Scaled PSOM-XL")
+            (index, "Scaled PSOM-XL")
         } else {
-            let craft =
-                Craft::decode("KSP15 0 AaBa[1.25:2.5:3:M]FaHa 2,90,32,2,0,0,Ga[1.15:1.15:5.3:M]")?;
-            (craft, 1, "Tapered stage")
+            let mut config = craft.config(1).unwrap();
+            config.tank = Some(TankShape {
+                top_um: 1_905_000,
+                bottom_um: 2_500_000,
+                height_um: 3_000_000,
+                contents: Contents::Mixture,
+            });
+            craft.set_config(1, config)?;
+            craft.insert(Part::from_code(685).ok_or("Missing medium core tank")?, 2)?;
+            let index = craft.attach(Part::PSOM, 2, 90, 32, 2)?;
+            let mut config = craft.config(index).unwrap();
+            config.tank = Some(TankShape {
+                top_um: 1_150_000,
+                bottom_um: 1_150_000,
+                height_um: 5_300_000,
+                contents: Contents::Mixture,
+            });
+            craft.set_config(index, config)?;
+            (1, "Tapered stage")
         };
         self.replace(craft);
         self.title = Title::new(title);
@@ -1318,11 +1338,62 @@ mod tests {
     }
 
     #[test]
+    fn capture_tanks_use_visible_presets_and_match_the_mercury_socket() {
+        for hangar in [false, true] {
+            for booster in [false, true] {
+                let mut e = Editor::with_design(Craft::empty(), "Capture", hangar);
+                e.capture_tank(booster).unwrap();
+                assert_eq!(e.is_hangar(), hangar);
+                assert_eq!(e.craft.part(0), Some(Part::FriendshipCommand));
+                assert_eq!(
+                    e.craft.part(1),
+                    Part::from_code(if booster { 685 } else { 684 })
+                );
+                let selected = e.selected.unwrap();
+                if booster {
+                    assert_eq!(e.craft.part(selected), Some(Part::PSOM));
+                } else {
+                    assert_eq!(selected, 1);
+                    assert_eq!(e.craft.part(2), Part::from_code(685));
+                    let sockets = Sockets::at(e.report.instances(), selected);
+                    assert_eq!(sockets.target(TopDiameter), Some(1_905_000));
+                    assert_eq!(sockets.target(BottomDiameter), Some(2_500_000));
+                    assert_eq!(
+                        e.craft.config(selected).unwrap().tank.unwrap().top_um,
+                        1_905_000
+                    );
+                    let panel = e.part_window.unwrap().bounds(
+                        &Canvas::new(&mut Frame::default(), &test_input()),
+                        e.craft.part(selected).unwrap(),
+                        e.craft.config(selected).unwrap(),
+                    );
+                    let bar = track(panel, e.craft.part(selected).unwrap(), 3);
+                    click(&mut e, step_key(bar, true));
+                    assert_eq!(
+                        e.craft.config(selected).unwrap().tank.unwrap().top_um,
+                        1_915_000
+                    );
+                    let at = bar.x + bar.w * TopDiameter.position(1_890_000);
+                    let frame = click(&mut e, rect(at - 1., bar.y, 2., bar.h));
+                    assert_eq!(
+                        e.craft.config(selected).unwrap().tank.unwrap().top_um,
+                        1_905_000
+                    );
+                    assert!(frame.texts.iter().any(|t| t.text == "1.905 m"));
+                }
+            }
+        }
+    }
+
+    #[test]
     fn adjustable_booster_changes_each_copy_and_fits_at_both_scales() {
         use crate::ui_scale::UiScale;
         let mut e = Editor::default();
         e.capture_tank(false).unwrap();
-        let index = 4;
+        let part = Part::PSOM;
+        let index = (0..e.craft.count())
+            .find(|&i| e.craft.part(i) == Some(part))
+            .unwrap();
         e.open_part(&Canvas::new(&mut Frame::default(), &test_input()), index);
         let window = e.part_window.unwrap();
         let original = e.craft.config(index).unwrap();
@@ -1331,18 +1402,18 @@ mod tests {
             let input = test_input();
             let g = Canvas::scaled(&mut f, &input, scale);
             for solid in [true, false] {
-                let r = window.bounds(&g, Booster, Config { solid, ..original });
+                let r = window.bounds(&g, part, Config { solid, ..original });
                 assert!(r.x > LEFT && r.right() < g.w - RIGHT && r.bottom() <= g.h - FOOT);
             }
         }
         let panel = window.bounds(
             &Canvas::new(&mut Frame::default(), &test_input()),
-            Booster,
+            part,
             original,
         );
         let start = e.report.mass;
-        click(&mut e, step_key(track(panel, Booster, 2), true));
-        click(&mut e, step_key(track(panel, Booster, 3), true));
+        click(&mut e, step_key(track(panel, part, 2), true));
+        click(&mut e, step_key(track(panel, part, 3), true));
         assert!(e.report.mass > start);
         let copies = e.report.instances().iter().filter(|v| v.index == index);
         assert_eq!(copies.clone().count(), 2);
