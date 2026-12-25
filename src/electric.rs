@@ -242,6 +242,43 @@ mod tests {
     }
 
     #[test]
+    fn solar_station_example_crosses_eclipse() {
+        let design = include_str!("../examples/solar-station.craft");
+        let craft = Craft::decode(design).unwrap();
+        assert_eq!(craft.encode().trim(), design.trim());
+        let mut flight = Flight::try_new(&craft).unwrap();
+        flight.orbit_test();
+        flight.set_sas(false);
+        let lit = flight.electricity();
+        assert!(lit.control && lit.sunlight);
+        assert_eq!(lit.probes, 1);
+        assert_eq!(lit.capacity, 43200.);
+        assert!((lit.generation - 5.11).abs() < 0.001);
+        assert!((lit.demand - 0.12).abs() < 0.001);
+        for _ in 0..300 {
+            if !flight.sunlit() {
+                break;
+            }
+            flight.step(20.);
+        }
+        let shadow = flight.electricity();
+        assert!(!shadow.sunlight && shadow.control);
+        assert!((shadow.generation - 0.11).abs() < 0.001);
+        flight.step(20.);
+        assert!((flight.electricity().charge - (shadow.charge - 0.2)).abs() < 1e-6);
+        for _ in 0..300 {
+            if flight.sunlit() {
+                break;
+            }
+            flight.step(20.);
+        }
+        let sunrise = flight.electricity();
+        assert!(sunrise.sunlight && sunrise.control && sunrise.charge < lit.capacity);
+        flight.step(2.);
+        assert!(flight.electricity().charge > sunrise.charge);
+    }
+
+    #[test]
     fn marco_probe_example_maneuvers_and_recharges_in_orbit() {
         use crate::pilot::{Command, Run, Sticks};
 
