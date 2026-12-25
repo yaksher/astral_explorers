@@ -1451,24 +1451,50 @@ impl Builder<'_> {
         }
     }
 
-    // The back plate seats on the tank. Both latch faces point along local +Z.
-    fn radial_decoupler(&mut self, w: f32, h: f32) {
-        self.block(0., h * 0.5, -0.13, [w, h, 0.08], IRON);
-        for d in [0.24, h - 0.24] {
-            // Inset the catches where they overlap the sides of the back plate.
-            self.block(0., d, 0., [w * 0.94, 0.32, 0.20], GOLD);
-            self.block(0., d, 0.105, [0.44, 0.38, 0.09], STEEL);
-            self.block(0., d, 0.15, [0.33, 0.09, 0.04], INK);
+    // The back and release faces lie on the two mounting planes. Scale the
+    // catches to the rail so the same assembly fits compact and tall fittings.
+    fn radial_decoupler(&mut self, w: f32, h: f32, depth: f32) {
+        self.block(0., h * 0.5, -0.43 * depth, [w, h, 0.14 * depth], IRON);
+        let catch_height = (0.20 * h).min(0.70 * w);
+        for d in [0.16 * h, 0.84 * h] {
+            self.block(
+                0.,
+                d,
+                -0.055 * depth,
+                [0.94 * w, catch_height, 0.61 * depth],
+                GOLD,
+            );
+            self.block(
+                0.,
+                d,
+                0.365 * depth,
+                [0.74 * w, 0.76 * catch_height, 0.23 * depth],
+                STEEL,
+            );
+            self.block(
+                0.,
+                d,
+                0.49 * depth,
+                [0.54 * w, 0.24 * catch_height, 0.02 * depth],
+                INK,
+            );
         }
-        self.block(0., h * 0.5, -0.015, [0.42, 0.80, 0.17], INK);
+        self.block(
+            0.,
+            h * 0.5,
+            -0.06 * depth,
+            [0.72 * w, 0.44 * h, 0.60 * depth],
+            INK,
+        );
         for i in 0..3 {
-            let y = -0.46 - i as f32 * 0.20;
+            let d = h * (0.38 + i as f32 * 0.09);
+            let (x, z) = (0.24 * w, 0.245 * depth);
             self.face(
                 [
-                    [-0.21, y, 0.071],
-                    [-0.21, y - 0.12, 0.071],
-                    [0.21, y - 0.27, 0.071],
-                    [0.21, y - 0.15, 0.071],
+                    [-x, -d, z],
+                    [-x, -d - 0.035 * h, z],
+                    [x, -d - 0.070 * h, z],
+                    [x, -d - 0.035 * h, z],
                 ],
                 GOLD,
             );
@@ -2642,7 +2668,7 @@ fn generate(
                     b.block(0., h * y, 0., [spec.width, h * 0.09, d], HULL);
                 }
             }
-            Profile::Rail => b.radial_decoupler(spec.width, h),
+            Profile::Rail => b.radial_decoupler(spec.width, h, spec.mount_depth),
             Profile::Module { .. } if part.natural() => b.stone(r, h),
             Profile::Module { .. } if spec.intake_kg_s > 0. => b.intake(r, h, part == Part::SDuct),
             Profile::Module { .. } if part == Part::Slew => b.slew_housing(r, h),
@@ -3194,6 +3220,40 @@ mod tests {
     }
 
     #[test]
+    fn radial_decoupler_art_fits_mounting_planes() {
+        use astral_explorers::craft::Part;
+
+        for part in [
+            Radial,
+            Part::SpringRail,
+            Part::from_code(699).unwrap(),
+            Part::from_code(b'K'.into()).unwrap(),
+        ] {
+            let spec = part.spec();
+            let (w, h, depth) = (spec.width, spec.height, spec.mount_depth);
+            let mut mesh = Mesh::default();
+            Builder {
+                out: &mut mesh,
+                origin: [0.; 3],
+                part: 0,
+                sides: 48,
+            }
+            .radial_decoupler(w, h, depth);
+            let mut back = false;
+            let mut front = false;
+            for v in &mesh.vertices {
+                let [x, y, z] = v.pos;
+                assert!(x.abs() <= w * 0.5 + 1e-5, "{part:?}: {x}");
+                assert!(y >= -h - 1e-5 && y <= 1e-5, "{part:?}: {y}");
+                assert!(z.abs() <= depth * 0.5 + 1e-5, "{part:?}: {z}");
+                back |= (z + depth * 0.5).abs() < 1e-5;
+                front |= (z - depth * 0.5).abs() < 1e-5;
+            }
+            assert!(back && front, "{part:?} must reach both mounting planes");
+        }
+    }
+
+    #[test]
     fn radial_decouplers_have_no_overlapping_coplanar_faces() {
         use astral_explorers::craft::{Craft, Part};
 
@@ -3217,6 +3277,7 @@ mod tests {
         for part in [
             Radial,
             Part::SpringRail,
+            Part::from_code(699).unwrap(),
             Part::from_code(b'K'.into()).unwrap(),
         ] {
             let instance = Instance { part, ..template };
