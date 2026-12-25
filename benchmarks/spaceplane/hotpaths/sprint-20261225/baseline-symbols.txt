@@ -1,0 +1,65 @@
+ascent 1829
+863 astral_explorers::landscape::Observer::visit
+110 astral_explorers::terrain::noise
+103 astral_explorers::airframe::panels::Panel::resolve::{{closure}}
+98 <core::iter::sources::from_fn::FromFn<F> as core::iter::traits::iterator::Iterator>::next
+89 astral_explorers::landscape::Observer::visible_tile
+74 astral_explorers::flight::rotation::Air::force
+47 <external or no symbol>
+44 core::hash::BuildHasher::hash_one
+38 astral_explorers::airframe::exposure::shadow
+33 astral_explorers::encounter::Pair::interval
+32 astral_explorers::flight::Arc::advance_probed
+21 <std::hash::random::DefaultHasher as core::hash::Hasher>::write
+map 754
+113 <core::iter::sources::from_fn::FromFn<F> as core::iter::traits::iterator::Iterator>::next
+104 astral_explorers::airframe::panels::Panel::resolve::{{closure}}
+74 astral_explorers::flight::rotation::Air::force
+43 astral_explorers::airframe::exposure::shadow
+40 astral_explorers::flight::Arc::advance_probed
+39 astral_explorers::encounter::Pair::interval
+34 astral_explorers::landscape::Observer::visit
+34 <external or no symbol>
+23 astral_explorers::encounter::Piece::nearest
+22 astral_explorers::airframe::panels::Panel::resolve
+18 astral_explorers::encounter::Pair::gap_until
+16 astral_explorers::flight::ground::buildings::<impl astral_explorers::flight::contact::Hull>::site_piece
+ground-view 163
+85 astral_explorers::terrain::noise
+17 astral_explorers::terrain::sample
+14 <external or no symbol>
+8 floor
+5 astral_explorers::landscape::Patch::generate
+4 astral_explorers::landscape::Observer::visit
+4 astral_explorers::draw::Canvas::quad
+3 astral_explorers::mission::instruments::skin::bezel
+3 astral_explorers::mission::instruments::skin::bezel::{{closure}}
+3 astral_explorers::mission::instruments::crew::portrait
+3 astral_explorers::platform::civilian_cpu_profile::view_packet
+2 astral_explorers::landscape::trees::developed
+coast-view 85
+31 astral_explorers::terrain::noise
+12 <external or no symbol>
+12 astral_explorers::terrain::sample
+7 astral_explorers::mission::instruments::skin::bezel
+4 floor
+4 astral_explorers::draw::Canvas::quad
+4 astral_explorers::mission::instruments::<impl astral_explorers::mission::Mission>::draw_instruments
+3 astral_explorers::landscape::Observer::visit
+1 astral_explorers::craft::save::<impl astral_explorers::craft::Craft>::decode_attached
+1 astral_explorers::draw::Canvas::triangle
+1 astral_explorers::recording::Start::run
+1 astral_explorers::spatial::pilot_scene
+map-nav 923
+319 astral_explorers::landscape::Observer::visit
+245 astral_explorers::terrain::noise
+75 astral_explorers::landscape::Observer::visible_tile
+50 astral_explorers::terrain::sample
+48 <external or no symbol>
+27 astral_explorers::landscape::Landscape::draw_system
+25 floor
+19 astral_explorers::landscape::Patch::generate
+19 <std::hash::random::DefaultHasher as core::hash::Hasher>::write
+13 core::hash::BuildHasher::hash_one
+9 astral_explorers::terrain::edits::Terrain::edited
+9 astral_explorers::mission::instruments::skin::bezel

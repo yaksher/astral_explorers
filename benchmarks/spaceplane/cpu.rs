@@ -55,7 +55,14 @@ pub(crate) fn run(case: &str) -> Result<(), &'static str> {
         "ascent" => ascent(false, &input),
         "map" => ascent(true, &input),
         "rover" => rover(),
-        _ => return Err("Expected all, bay, ascent, map or rover"),
+        "ground-view" => view_packet(false, false, &input),
+        "coast-view" => view_packet(true, false, &input),
+        "map-nav" => view_packet(true, true, &input),
+        _ => {
+            return Err(
+                "Expected all, bay, ascent, map, rover, ground-view, coast-view or map-nav",
+            );
+        }
     }
     Ok(())
 }
@@ -142,4 +149,47 @@ fn ascent(map: bool, input: &Input) {
     physics.print(case, "physics");
     publish.print(case, "publish");
     packet.print(case, "packet");
+}
+
+// Fixed published flight snapshots isolate view/camera work from time
+// advancement. Use normal departure and key inputs; no forged positions.
+fn view_packet(orbit: bool, map: bool, input: &Input) {
+    let mut game = Game::default();
+    if orbit {
+        game.editor.load_jets();
+        game.start_flight(crate::editor::Departure::Orbit(
+            astral_explorers::flight::Body::Vale,
+        ));
+    } else {
+        game.launch();
+    }
+    let run = (*game.mission().run).clone();
+    if map {
+        game.mission().view = crate::mission::View::Map;
+    }
+    game.mission().publish_replay(&run);
+    let case = if map {
+        "map-nav"
+    } else if orbit {
+        "coast-view"
+    } else {
+        "ground-view"
+    };
+    let mut host = Host::new(Some(|i: &Input, f: &mut Frame| game.render(i, f)));
+    let mut rows = Series::default();
+    for i in 0..WARM + SAMPLES {
+        let mut input = input.clone();
+        if map {
+            // Ordinary camera keys, alternating yaw and zoom directions.
+            input.keys[if (i / 100) % 2 == 0 {
+                crate::platform::LEFT
+            } else {
+                crate::platform::RIGHT
+            }] = 1;
+            input.keys[if (i / 45) % 2 == 0 { b'=' } else { b'-' } as usize] = 1;
+        }
+        let p = rows.time(i, || black_box(host.draw(&input)));
+        assert!(p.count > 0 && p.letter_count > 0 && p.patch_count > 0);
+    }
+    rows.print(case, "packet");
 }

@@ -1,0 +1,9 @@
+variant,scene,create_count,create_thread_ns,map_count,map_thread_ns,release_count,release_thread_ns
+A,ascent,47,1332466,54,34801,47,41612
+B,ascent,26,1555292,54,61550,26,47803
+A,coast,39,2058303,46,38690,39,41333
+B,coast,18,1329269,46,61150,18,51268
+A,ground,39,2859076,46,36520,39,39536
+B,ground,25,1193346,46,52065,25,35524
+A,map,28,1961669,35,30588,28,26752
+B,map,14,1750422,35,80066,14,21907
