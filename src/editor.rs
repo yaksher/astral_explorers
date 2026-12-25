@@ -1339,6 +1339,7 @@ impl Editor {
         }
         // A floating control owns the pointer until release, even when a
         // slider is dragged across another panel or off the vehicle.
+        g.retain_editor_shapes();
         let mouse = (g.mx, g.my);
         if self.configure(g) {
             (g.mx, g.my) = (-1., -1.);

@@ -645,12 +645,41 @@ static bool render(Renderer *r,SDL_GPUCommandBuffer *cmd,const Packet *p,const I
     return ok;
 }
 
+// Use libpng's documented compressed-stream bound for ordinary captures.
+// A fixed allocation ceiling avoids a large speculative reservation
+// for high-resolution captures. malloc failure or a bound miss
+// falls back to the original exact-size, two-encode path.
+static png_alloc_size_t png_capture_capacity(png_image im){
+    if(!im.width||!im.height||im.width>8192||im.height>8192)return 0;
+#ifdef PNG_IMAGE_PNG_SIZE_MAX
+    png_alloc_size_t cap=PNG_IMAGE_PNG_SIZE_MAX(im);
+    if(cap<=16u*1024u*1024u)return cap;
+#endif
+    return 0;
+}
 static bool png_save(const char *path,const uint8_t *pixels,uint32_t w,uint32_t h){
     png_image im={0};im.version=PNG_IMAGE_VERSION;im.width=w;im.height=h;im.format=PNG_FORMAT_BGRA;
-    png_alloc_size_t size=0;
-    if(!png_image_write_to_memory(&im,NULL,&size,0,pixels,0,NULL)){fprintf(stderr,"PNG: %s\n",im.message);return false;}
-    void *bytes=malloc(size);if(!bytes)return false;
-    bool ok=png_image_write_to_memory(&im,bytes,&size,0,pixels,0,NULL)!=0;
+    png_alloc_size_t size=png_capture_capacity(im);
+    void *bytes=size?malloc(size):NULL;
+    bool ok=false;
+    if(bytes){
+        png_alloc_size_t cap=size;
+        ok=png_image_write_to_memory(&im,bytes,&size,0,pixels,0,NULL)!=0;
+        if(!ok){
+            free(bytes);bytes=NULL;
+            if(size<=cap){fprintf(stderr,"PNG: %s\n",im.message);return false;}
+            // A different zlib implementation may exceed the documented
+            // bound. Reset the image and retain the old exact sizing.
+            png_image_free(&im);
+            im=(png_image){.version=PNG_IMAGE_VERSION,.width=w,.height=h,.format=PNG_FORMAT_BGRA};
+        }
+    }
+    if(!bytes){
+        size=0;
+        if(!png_image_write_to_memory(&im,NULL,&size,0,pixels,0,NULL)){fprintf(stderr,"PNG: %s\n",im.message);return false;}
+        bytes=malloc(size);if(!bytes)return false;
+        ok=png_image_write_to_memory(&im,bytes,&size,0,pixels,0,NULL)!=0;
+    }
     if(ok){SDL_IOStream *file=SDL_IOFromFile(path,"wb");if(!file)ok=false;else{ok=SDL_WriteIO(file,bytes,size)==size;ok=SDL_CloseIO(file)&&ok;}}
     free(bytes);return ok;
 }
