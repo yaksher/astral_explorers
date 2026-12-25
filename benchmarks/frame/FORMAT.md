@@ -1,4 +1,4 @@
-# KFR v12
+# KFR v13
 
 A [recording](../../src/render.rs) describes one complete draw at the point
 where the client hands its geometry to the renderer. It has no pointers,
@@ -15,7 +15,7 @@ cargo run --frozen --release --no-default-features --example frame_info -- targe
 
 All scalars are little endian. Every floating-point value is IEEE binary32
 and must be finite. There is no padding. The first four bytes are ASCII
-`KFR` and a binary version byte (7). The last four bytes hold IEEE CRC-32
+`KFR` and a binary version byte (13). The last four bytes hold IEEE CRC-32
 of all preceding bytes. The fixed header begins at offset 4.
 
 | File offset | Field | Representation |
@@ -131,6 +131,14 @@ strength as air. Its animation clock wraps every 128 seconds.
 A surface explosion (11) has a stationary ground source, a local up
 normal and a plume size in metres. It throws ejecta into the visible
 hemisphere even in vacuum. Only air sustains the rising smoke.
+A rocket stream (12) starts on a steered exit plane. Direction gives the
+plume displacement in metres. Normal points downstream and carries the
+square root of delivered thrust as a fraction of the engine rating.
+Scale gives the exit radius. The seed's low two bits select kerosene,
+clean combustion, solid or storable colouring. A ground cloud (13) combines
+nearby jets on one hull into one thrust-weighted footprint. Scale gives
+the spread in metres, normal Y the initial expansion fraction and
+direction Y the relative nozzle height. Both clocks wrap at 128 seconds.
 For a plasma bow (6) or transonic cloud (7), the normal points along the
 air-relative velocity. Direction is a transverse semi-axis in metres,
 scale is the other radius and center is the axial origin. The air field

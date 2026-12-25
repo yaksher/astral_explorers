@@ -7,8 +7,8 @@ struct Effect {
     packed_float3 direction; float air;
     uint kind, seed;
 };
-enum Burst { Explosion, Fragments, Sparks, Fire, Leak, HeatBeam, PlasmaBand, VaporBand, DustKick, HullStrike, Meteor, SurfaceBlast };
-enum Particle { Puff, Flash, Shard, Streak, Mist, Spray, Ribbon, Ionized, Condensed, Corona, Powder, Incandescent, IonTrail, Fireball, EjectaFan };
+enum Burst { Explosion, Fragments, Sparks, Fire, Leak, HeatBeam, PlasmaBand, VaporBand, DustKick, HullStrike, Meteor, SurfaceBlast, RocketJet, GroundWash };
+enum Particle { Puff, Flash, Shard, Streak, Mist, Spray, Ribbon, Ionized, Condensed, Corona, Powder, Incandescent, IonTrail, Fireball, EjectaFan, JetCore, JetCell, WashCloud };
 constant float2 burstCorners[6]={float2(-1,-1),float2(1,-1),float2(1,1),
                                  float2(-1,-1),float2(1,1),float2(-1,1)};
 struct EffectRaster {
@@ -52,6 +52,93 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
     // the unused quads before doing any particle or projection math.
     if((e.kind==Fire && i>=5) || (e.kind==Leak && i>=8) || (e.kind==DustKick && i>=13))
         return {float4(0,0,-1,1),float2(0),float4(0),float2(0),Puff};
+    if(e.kind==RocketJet || e.kind==GroundWash){
+        float2 screen=float2(s[0],s[1]);
+        float2 pivot=float2(s[32],s[33])/screen*float2(2,-2)+float2(-1,1);
+        float2 corner=burstCorners[vid%6];
+        float3 right=readAxis(s,26), up=readAxis(s,29), forward=readAxis(s,23);
+        float3 a=particleRandom(e.seed,i);
+        float3 b=particleRandom(e.seed^0x7e849b57u,i);
+        float3 start=e.center;
+        float r=e.scale;
+        float air=sqrt(e.air);
+        float focal=s[34];
+        if(e.kind==GroundWash){
+            // Staggered billows rush away from the impact point. On
+            // airless terrain only a low, short-lived dust skirt remains.
+            float t=fract(a.z+(.25f+.0625f*floor(4.f*b.y))*e.age);
+            float angle=(float(i)+.71f*b.x)*(M_PI_F/16.f);
+            float3 wind=float3(sin(angle),0,cos(angle));
+            float speed=(2.8f+2.5f*a.x)*(.74f+.26f*air);
+            float spread=1.f-(1.f-t)*(1.f-t);
+            float launch=e.normal.y;
+            float reach=speed*spread*launch;
+            float h=t*t*b.z*air*1.4f;
+            float3 p=start+r*(wind*reach+float3(.12f*t,.025f+h,.23f*t)*launch);
+            float rad=r*(.41f+(1.43f+.61f*b.y)*spread)*(.16f+.84f*launch);
+            // Seat the near edge above the ground and roll away from
+            // the viewer. Flat screen sprites intersect the launch deck
+            // in a conspicuous straight line, especially during pitch.
+            float2 away=length(forward.xz)>.01f?normalize(forward.xz):float2(1,0);
+            float2 flank=float2(-away.y,away.x);
+            p.xz+=rad*(flank*corner.x+away*corner.y*(.38f+.56f*abs(forward.y)));
+            p.y+=rad*(1.f+corner.y)*(.15f+.53f*air);
+            float z=dot(p,forward);
+            float2 xy=float2(dot(p,right),dot(p,up));
+            float4 clip=float4(pivot*z+xy*(2.f*focal)/screen,.1f,z);
+            float alpha=(1.f-smoothstep(.45f,1.f,t))*(.27f+.52f*air);
+            alpha*=smoothstep(0.f,.08f,t)*(1.f-smoothstep(.52f,1.f,e.direction.y));
+            if(z<.1f || z<.22f*rad)clip=float4(0,0,-1,1);
+            return {clip,corner,float4(alpha,air,t,e.age),a.xy,WashCloud};
+        }
+        // A strip through the bell centres keeps each end at its true
+        // depth. Subdivision gives a continuous expanding jet at grazing
+        // views. The other quads restore volume along the line of sight.
+        uint family=e.seed&3u;
+        bool clean=family==1u, solid=family==2u;
+        float3 delta=e.direction;
+        float power=length(float3(e.normal));
+        float span=length(delta);
+        float expansion=.13f+.26f*(1.f-air);
+        float3 axis=delta/max(.0001f,span);
+        if(i<12u){
+            float t=(float(i)+.5f+.5f*corner.x)/12.f;
+            float z=dot(start,forward), dz=dot(delta,forward);
+            float2 xy=float2(dot(start,right),dot(start,up));
+            float2 projection=float2(dot(delta,right),dot(delta,up));
+            float2 path=projection*z-xy*dz;
+            float len=length(path);
+            float2 side=len>1.e-7f?float2(-path.y,path.x)/len:float2(1,0);
+            float depth=z+t*dz;
+            float width=max(r*2.2f+t*span*expansion,1.5f*depth/max(1.f,focal));
+            xy+=projection*t+side*width*corner.y;
+            float4 clip=float4(pivot*depth+xy*(2.f*focal)/screen,.1f,depth);
+            return {clip,float2(t,corner.y),float4(power,air,float(family),span/r),
+                float2(e.age,particleRandom(e.seed,0u).x),JetCore};
+        }
+        float t=fract(a.x+e.age*(1.f+.25f*floor(b.x*3.f)));
+        float3 tangent=normalize(cross(axis,abs(axis.y)<.75f?float3(0,1,0):float3(1,0,0)));
+        float3 across=tangent*cos(6.283185f*a.y)+cross(axis,tangent)*sin(6.283185f*a.y);
+        float spread=r+t*span*expansion;
+        float3 p=start+delta*t+across*spread*(.12f+.33f*a.z);
+        float rad=spread*(.46f+.57f*b.z);
+        bool glow=i==31u;
+        if(glow){
+            rad=r*4.8f;
+            p=start+axis*(1.25f*r);
+        }
+        float z=dot(p,forward);
+        float2 xy=float2(dot(p,right),dot(p,up))+rad*corner;
+        float4 clip=float4(pivot*z+xy*(2.f*focal)/screen,.1f,z);
+        if(z<.1f || z<.45f*rad)clip=float4(0,0,-1,1);
+        if(glow){
+            float4 tint=clean?float4(.11f,.17f,.45f,.015f):float4(.83f,.32f,.085f,.055f);
+            return {clip,corner,tint*power,float2(0),Flash};
+        }
+        float smoke=air*(solid?.7f:(clean?.04f:.23f));
+        float alpha=power*smoothstep(.01f,.14f,t)*(1.f-smoothstep(.35f,.97f,t));
+        return {clip,corner,float4(t,alpha,smoke,float(family)),float2(e.age,a.z),JetCell};
+    }
     if(e.kind==Meteor){
         // The main ribbon uses endpoint depths. Sparks detach from its
         // axis and brighten in proportion to the air-relative heat flux.
@@ -380,6 +467,68 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
 
 fragment float4 effectFragment(EffectRaster in [[stage_in]],texture3d<float> noise [[texture(2)]]){
     float2 p=in.uv;
+    if(in.shape==JetCore){
+        float t=p.x, power=in.tint.x, air=in.tint.y;
+        uint family=uint(in.tint.z+.5f);
+        bool clean=family==1u;
+        float age=in.variation.x;
+        float phase=in.variation.y;
+        float3 uv=float3(phase+p.y*(.21f+.26f*t),2.5f*t-3.75f*age,.25f*age);
+        float2 curl=noise.sample(cloudSampler,uv).rg-.5f;
+        float2 fine=noise.sample(cloudSampler,uv*float3(2.8f,1.5f,1.f)+float3(.16f*curl,-.5f*age)).rg-.5f;
+        float eddy=.62f*curl.x+1.2f*curl.y+.42f*fine.x+.61f*fine.y;
+        float w=abs(p.y+.12f*curl.x+.24f*t*curl.y);
+        float diamonds=.5f+.5f*cos((t*in.tint.w*1.94f-.125f*age+phase)*3.14159f);
+        float throat=exp2(-11.f*t);
+        float column=exp2(-w*w*(14.f-7.f*t));
+        float filament=exp2(-41.f*w*w);
+        float edge=1.f-smoothstep(.58f,1.f,abs(p.y));
+        float fade=(1.f-smoothstep(.24f,1.f,t-.23f*eddy))*power*edge;
+        float light=column*saturate(.64f+.82f*eddy-.57f*t);
+        float line=filament*(.65f+.86f*diamonds)*(.49f+.51f*air);
+        float3 core=float3(1.96f,1.69f,1.05f);
+        float3 flame=float3(1.85f,.38f,.035f);
+        if(clean){
+            core=float3(.57f,.88f,1.74f);
+            flame=float3(.17f,.36f,1.26f);
+            fade*=.59f;
+        }else if(family==2u){
+            core=float3(1.95f,1.75f,1.38f);
+            flame=float3(1.56f,.62f,.1f);
+        }else if(family==3u){
+            fade*=.6f;
+        }
+        float3 glow=core*(line+throat*column*.55f)+flame*(light+column*.2f);
+        float3 bloom=flame*exp2(-4.f*w*w)*(.072f+.044f*eddy);
+        float fog=(light+.24f*line)*fade;
+        return float4((glow+bloom)*fade,saturate(fog*.72f));
+    }
+    if(in.shape==JetCell || in.shape==WashCloud){
+        bool ground=in.shape==WashCloud;
+        float t=ground?in.tint.z:in.tint.x;
+        float age=ground?in.tint.w:in.variation.x;
+        float2 offset=ground?in.variation:float2(t,in.variation.y);
+        float3 uvw=float3(.25f*p+offset,age*.25f);
+        float2 roll=noise.sample(cloudSampler,uvw).rg-.5f;
+        float2 fine=noise.sample(cloudSampler,uvw*3.f+float3(.13f*roll,.5f*age)).rg-.5f;
+        float eddy=.66f*roll.x+1.06f*roll.y+.36f*fine.x+.53f*fine.y;
+        float rim=dot(p,p);
+        float body=saturate(.9f-rim+.96f*eddy)*(1.f-smoothstep(.65f,1.f,rim));
+        if(ground){
+            float lit=saturate(.62f+.41f*p.y+eddy);
+            float3 dust=mix(float3(.26f,.17f,.095f),float3(.75f,.64f,.5f),lit);
+            float3 steam=mix(float3(.16f,.16f,.18f),float3(.87f,.83f,.74f),lit);
+            float heat=1.f-smoothstep(0.f,.44f,t);
+            float3 wash=mix(dust,steam,in.tint.y)+float3(.97f,.32f,.047f)*heat;
+            return float4(wash,1.f)*(body*in.tint.x);
+        }
+        float hot=1.f-smoothstep(.05f,.66f,t-.13f*eddy);
+        float3 glow=in.tint.w==1.f?float3(.07f,.16f,.53f):float3(.82f,.23f,.02f);
+        float3 ash=mix(float3(.17f,.15f,.14f),float3(.82f,.79f,.76f),saturate(.58f+eddy+.23f*p.y));
+        float smoke=in.tint.z*(1.f-hot);
+        float fade=body*in.tint.y;
+        return float4(ash*smoke+glow*hot,smoke+.26f*hot)*fade;
+    }
     if(in.shape==Incandescent){
         float a=saturate(1.f-dot(p,p));
         float flare=.87f+.13f*sin(in.variation.x*47.f);

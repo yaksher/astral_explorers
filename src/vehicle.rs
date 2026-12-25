@@ -1,7 +1,7 @@
 //! Retained, local-space vehicle mesh. All dimensions are in metres.
 use astral_explorers::craft::{EngineDesign, Instance, Part, Profile, Spec};
 use astral_explorers::flight::gear::{HINGE_DEPTH, Linkage};
-use astral_explorers::flight::{Gear, PartCrush, ShellSection, Vec3};
+use astral_explorers::flight::{Gear, PartCrush, PartPose, ShellSection, Vec3};
 use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, PI, TAU};
 #[path = "assembly_mesh.rs"]
 mod assembly_mesh;
@@ -75,39 +75,77 @@ pub struct Bell {
     pub pivot: Vec3,
 }
 
-impl Mesh {
-    fn bell_tag(&mut self, slot: usize, part: Instance, fold: PartCrush, count: usize) -> u32 {
-        let spec = part.hardware();
-        let transform = part.transform();
-        let vector = |[x, y, z]: V| Vec3::new(x.into(), y.into(), z.into());
-        let axis = vector(transform.direction([0., 1., 0.])).normalized();
-        let start = count + self.gimbals.len();
-        let mut add = |pivot| {
-            self.gimbals.push(Bell {
+impl Bell {
+    pub(crate) fn aimed(&self, mount: PartPose, thrust: Vec3) -> PartPose {
+        let neutral = mount.direction(self.axis);
+        let turn = neutral.cross(thrust);
+        let angle = turn.len().atan2(neutral.dot(thrust));
+        mount.rotated_about(mount.point(self.pivot), turn.normalized(), angle)
+    }
+}
+
+/// Supply identical pivots and exit planes to the retained hardware and
+/// the camera-relative exhaust, including a crushed or steered cluster.
+pub(crate) fn each_bell(
+    slot: usize,
+    part: Instance,
+    fold: PartCrush,
+    mut visit: impl FnMut(Bell, Vec3, f32),
+) {
+    let spec = part.hardware();
+    let transform = part.transform();
+    let vector = |[x, y, z]: V| Vec3::new(x.into(), y.into(), z.into());
+    let axis = vector(transform.direction([0., 1., 0.])).normalized();
+    let rim = fold.axial - spec.height;
+    let mut add = |x, z, shoulder, radius| {
+        visit(
+            Bell {
                 slot,
                 axis,
-                pivot: vector(transform.point(pivot)),
-            })
-        };
-        if !spec.model.is_empty() || spec.airbreathing {
-            // Imported meshes and enclosed tailpipes have no separate bell.
-            // Aim just the exhaust at the centre of the exit plane.
-            add([0., fold.axial - spec.height, 0.]);
-        } else {
-            match spec.profile {
-                Profile::Engine { .. } => {
-                    for [x, z] in part.bell_centers() {
-                        add([x, -spec.nozzles().shoulder, z]);
-                    }
+                pivot: vector(transform.point([x, shoulder, z])),
+            },
+            vector(transform.point([x, rim, z])),
+            radius,
+        );
+    };
+    if !spec.model.is_empty() || spec.airbreathing {
+        add(
+            0.,
+            0.,
+            rim,
+            spec.width * if spec.airbreathing { 0.21 } else { 0.30 },
+        );
+    } else {
+        match spec.profile {
+            Profile::Engine { .. } => {
+                for [x, z] in part.bell_centers() {
+                    add(x, z, -spec.nozzles().shoulder, part.bell_radius());
                 }
-                Profile::Jet => add([0., -spec.jet_shoulder(), 0.]),
-                Profile::Booster => {
-                    add([fold.inset[0], -spec.booster_shell()[7][0], fold.inset[1]])
-                }
-                _ => return 0,
             }
+            Profile::Jet => add(0., 0., -spec.jet_shoulder(), spec.width * 0.315),
+            Profile::Booster => {
+                let shell = spec.booster_shell();
+                add(
+                    fold.inset[0],
+                    fold.inset[1],
+                    -shell[7][0],
+                    shell[8][1] - fold.radial(),
+                );
+            }
+            _ => {}
         }
-        GIMBAL | start as u32
+    }
+}
+
+impl Mesh {
+    fn bell_tag(&mut self, slot: usize, part: Instance, fold: PartCrush, count: usize) -> u32 {
+        let first = self.gimbals.len();
+        each_bell(slot, part, fold, |bell, _, _| self.gimbals.push(bell));
+        if first == self.gimbals.len() {
+            0
+        } else {
+            GIMBAL | (count + first) as u32
+        }
     }
 }
 
@@ -2103,13 +2141,19 @@ impl Builder<'_> {
         }
     }
 
-    fn plume(&mut self, r: f32, h: f32) {
+    fn plume(&mut self, r: f32, h: f32, flame: Flame) {
         // Layers drawn from inside out. Translucent fringe trails the core.
         for (w, l, c, t) in [
             (0.52, 0.52, 0xfffaf0ff, 0xffbe65a0),
             (0.79, 0.84, 0xffebadcf, 0xff973550),
             (0.94, 1., 0x65aeff99, 0xff692b36),
         ] {
+            let (c, t) = match flame {
+                Flame::Kerosene | Flame::Solid => (c, t),
+                Flame::Clean => (0xdceaffc7, 0x507dff36),
+                Flame::Storable => (0xffefc1d9, 0xfb985047),
+                Flame::Turbine => (0x93846e25, 0xa3b4bf0d),
+            };
             let mid = h * l * 0.34;
             self.strip((0., r * w, 0., TAU, c), (mid, r * w * 1.22, 0., TAU, t), 20);
             self.strip(
@@ -2120,16 +2164,47 @@ impl Builder<'_> {
         }
     }
 
-    fn nozzle(&mut self, offset: V, h: f32, r: f32, plume: bool, crush: f32) {
+    fn nozzle(&mut self, offset: V, h: f32, r: f32, plume: Option<Flame>, crush: f32) {
         let save = self.origin;
         self.origin = add(save, offset);
-        if plume {
-            self.plume(r, 8. * r);
+        if let Some(flame) = plume {
+            self.plume(r, 8. * r, flame);
         } else {
             self.origin[1] += h;
             self.bell(h, r, crush);
         }
         self.origin = save;
+    }
+}
+
+/// Optical families only. Propellant routing remains the generic game pair.
+#[derive(Clone, Copy, PartialEq)]
+#[repr(u32)]
+pub(crate) enum Flame {
+    Kerosene,
+    Clean,
+    Solid,
+    Storable,
+    Turbine,
+}
+
+impl Flame {
+    pub(crate) fn of(instance: Instance) -> Self {
+        use astral_explorers::craft::Propellant;
+        if let Some(engine) = instance.engine {
+            return match engine.propellant {
+                Propellant::Kerosene => Self::Kerosene,
+                Propellant::Hydrogen | Propellant::Methane => Self::Clean,
+            };
+        }
+        match instance.part {
+            Part::J2 | Part::FiveJ2 | Part::RS25 | Part::RL10 | Part::TwinRL10 => Self::Clean,
+            Part::LMDE | Part::LMDPS | Part::LMAPS | Part::AJ10 => Self::Storable,
+            part if part.spec().airbreathing => Self::Turbine,
+            part if part.jet() => Self::Storable,
+            part if part.booster() => Self::Solid,
+            _ => Self::Kerosene,
+        }
     }
 }
 
@@ -2501,6 +2576,7 @@ fn generate(
             sides: 48,
         };
         let spec = instance.hardware();
+        let flame = plume.then(|| Flame::of(*instance));
         let r = spec.width * 0.5;
         let h = spec.height;
         let crush = fold.axial;
@@ -2522,7 +2598,7 @@ fn generate(
             }
             _ if !spec.model.is_empty() && plume => {
                 b.part |= bell;
-                b.nozzle([0., -rim, 0.], 0., r * 0.6, true, crush);
+                b.nozzle([0., -rim, 0.], 0., r * 0.6, flame, crush);
             }
             Profile::Jet => {
                 b.sides = 16;
@@ -2540,7 +2616,7 @@ fn generate(
                     ]);
                 }
                 b.part |= bell;
-                b.nozzle([0., -rim, 0.], rim - shoulder, r * 0.63, plume, crush);
+                b.nozzle([0., -rim, 0.], rim - shoulder, r * 0.63, flame, crush);
             }
             Profile::Booster => {
                 b.sides = 32;
@@ -2554,7 +2630,7 @@ fn generate(
                         [0., -rim, 0.],
                         rim - spec.booster_shell()[7][0],
                         spec.booster_shell()[8][1] - fold.radial(),
-                        plume,
+                        flame,
                         crush,
                     );
                 }
@@ -2572,7 +2648,7 @@ fn generate(
                 if plume {
                     b.part |= bell;
                     b.origin = add(b.origin, [0., -rim, 0.]);
-                    b.plume(r * 0.42, 2.6 * r);
+                    b.plume(r * 0.42, 1.2 * r, Flame::Turbine);
                 } else {
                     b.turbine(r, rim, part);
                 }
@@ -2601,7 +2677,7 @@ fn generate(
                         b.origin = [x, -shoulder, z];
                         b.custom_bell(part, design, rim - shoulder, crush);
                     } else {
-                        b.nozzle([x, -rim, z], rim - shoulder, exit, plume, crush);
+                        b.nozzle([x, -rim, z], rim - shoulder, exit, flame, crush);
                     }
                 }
             }

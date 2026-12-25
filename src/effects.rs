@@ -3,6 +3,8 @@
 use super::*;
 #[path = "entry_fx.rs"]
 mod entry_fx;
+#[path = "exhaust_fx.rs"]
+mod exhaust_fx;
 use crate::sound::{Channel, Mix};
 use astral_explorers::{
     craft::Part,
@@ -260,6 +262,8 @@ impl Effects {
                 }
             }
         }
+        // Draw the engine stream behind contact and heating observations.
+        exhaust_fx::draw(output, cam, f, g.w, g.h);
         output.reverse();
         for beam in f
             .ships()

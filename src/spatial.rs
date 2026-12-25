@@ -594,10 +594,7 @@ impl Model {
                     .get(bell.slot)
                     .copied()
                     .unwrap_or(flight::PartPose::IDENTITY);
-                let neutral = mount.direction(bell.axis);
-                let turn = neutral.cross(thrust);
-                let angle = turn.len().atan2(neutral.dot(thrust));
-                let aimed = mount.rotated_about(mount.point(bell.pivot), turn.normalized(), angle);
+                let aimed = bell.aimed(mount, thrust);
                 pose[..7].copy_from_slice(&aimed.packed()[..7]);
             }
             self.flex.push(pose);
