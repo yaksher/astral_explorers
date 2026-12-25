@@ -272,6 +272,7 @@ impl<'a> HullArt<'a> {
     // The links are already bound to the physical triangles. Substitute
     // only the draw spans, charging all hulls to one vertex/index budget.
     fn append(self, mesh: &mut Mesh, original: &[u32], added: &mut [usize; 2]) {
+        let first = mesh.indices.len();
         let mut start = 0;
         let mut pending = None;
         let mut mounts = Vec::new();
@@ -309,6 +310,7 @@ impl<'a> HullArt<'a> {
         if let Some(last) = pending {
             last.append(None, &mut mesh.vertices, &mut mesh.indices);
         }
+        vehicle::append_jet_mounts(mesh, first..mesh.indices.len(), self.instances);
         for (slot, instance) in mounts {
             vehicle::append_rover_mount(mesh, slot, instance);
         }
@@ -428,6 +430,8 @@ impl Model {
                 .indices
                 .extend_from_slice(&self.pick_indices[self.pick_count..]);
             self.pick_indices.truncate(self.pick_count);
+        } else {
+            vehicle::append_jet_mounts(&mut self.mesh, 0..self.pick_count, instances);
         }
         if !assembly {
             vehicle::append_drive_heads(&mut self.mesh, instances);
@@ -491,6 +495,12 @@ impl Model {
                 let (members, fittings) = self.detached_indices.split_at(hull_len);
                 art.append(&mut self.mesh, members, &mut added);
                 self.mesh.indices.extend_from_slice(fittings);
+            } else {
+                vehicle::append_jet_mounts(
+                    &mut self.mesh,
+                    cached.first as usize..end,
+                    d.instances(),
+                );
             }
             cached.count = self.mesh.indices.len() as u32 - cached.first;
         }
@@ -1983,6 +1993,42 @@ mod tests {
     }
 
     #[test]
+    fn jet_mounts_bridge_body_and_jet_poses_and_leave_the_pick_hull_intact() {
+        for (craft, expected) in [
+            (
+                Craft::decode(include_str!("../examples/marco-probe.craft")).unwrap(),
+                4,
+            ),
+            (Craft::rcs_trainer(), 16),
+        ] {
+            let report = craft.check();
+            let slots = report.instances();
+            let mut model = Model::default();
+            let mut pick = Mesh::default();
+            vehicle::build(&mut pick, slots, false, &[], &[], None);
+            for wear in [0, 1] {
+                let damage = vec![wear; slots.len()];
+                model.update(slots, [], Configuration::default(), (&damage, &[]), &[], []);
+                assert_eq!(model.hardware_triangles(), pick.indices);
+                let mut linked = vec![false; slots.len()];
+                for face in model.mesh.indices.as_chunks::<3>().0 {
+                    let v = face.map(|i| model.mesh.vertices[i as usize]);
+                    let [a, b, c] = v.map(|v| v.slot as usize);
+                    let host = a.min(b).min(c);
+                    let jet = a.max(b).max(c);
+                    if host == jet {
+                        continue;
+                    }
+                    assert!(slots[host].jet_seat(slots[jet]).is_some());
+                    assert!(v.iter().all(|p| p.logical as usize == slots[jet].index));
+                    linked[jet] = true;
+                }
+                assert_eq!(linked.into_iter().filter(|&s| s).count(), expected);
+            }
+        }
+    }
+
+    #[test]
     fn dock_partners_keep_the_same_fitted_draw_mesh_with_independent_damage() {
         let craft = Craft::docking_trainer();
         let mut f = Flight::try_new(&craft).unwrap();
@@ -1996,7 +2042,10 @@ mod tests {
                 .iter()
                 .filter_map(|&i| {
                     let v = &model.mesh.vertices[i as usize];
-                    (v.slot as usize == slot).then_some((v.pos, v.normal, v.color, v.part))
+                    // A mounting tube shares the host's pose at one end
+                    // but belongs to the jet. Compare the host skin only.
+                    (v.slot as usize == slot && v.logical as usize == slots[slot].index)
+                        .then_some((v.pos, v.normal, v.color, v.part))
                 })
                 .collect::<Vec<_>>()
         };

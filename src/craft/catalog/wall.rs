@@ -10,6 +10,16 @@ pub(crate) struct Wall {
 }
 
 impl Wall {
+    /// Preserve the assembly gap on full-width barrels. A profiled
+    /// back plate pivots at the wall itself.
+    pub fn clearance(self, width: f32) -> f32 {
+        if self.slope == 0. && self.radius == width * 0.5 {
+            0.01
+        } else {
+            0.
+        }
+    }
+
     pub fn point(self, s: f32, c: f32) -> [f32; 3] {
         [self.radius * s, -self.depth, self.radius * c]
     }

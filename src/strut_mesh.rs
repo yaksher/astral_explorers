@@ -32,15 +32,15 @@ fn closest_weights(p: [Vec3; 3], normal: Vec3) -> [f64; 3] {
     weights
 }
 
-// Saved anchors are rounded to millimetres. Recover the smooth normal of
-// the nearest face on this physical copy, including trim and imported parts.
-fn surface_normal(vertices: &[Vertex], hull: &[[u32; 3]], slot: u32, point: Vec3) -> Option<Vec3> {
+// Recover the point and smooth normal of the nearest face on this copy,
+// including trim and imported parts. Saved anchors have mm precision.
+fn surface(vertices: &[Vertex], hull: &[[u32; 3]], slot: u32, point: Vec3) -> Option<(Vec3, Vec3)> {
     // generate() emits a contiguous run of triangles per slot. Each
     // detached body has its own numbering, starting again at zero.
     let host = |tri: &[u32; 3]| vertices[tri[0] as usize].slot;
     let start = hull.partition_point(|t| host(t) < slot);
     let mut best = f64::INFINITY;
-    let mut normal = None;
+    let mut hit = None;
     for tri in hull[start..].iter().take_while(|t| host(t) == slot) {
         let face = tri.map(|i| &vertices[i as usize]);
         if face[0].part & MOVING_FITTINGS != 0 {
@@ -63,10 +63,10 @@ fn surface_normal(vertices: &[Vertex], hull: &[[u32; 3]], slot: u32, point: Vec3
             } else {
                 n
             };
-            normal = Some(axis.normalized());
+            hit = Some((point + delta, axis.normalized()));
         }
     }
-    normal
+    hit
 }
 
 const SOCKET_HEIGHT: f32 = 0.125;
@@ -122,7 +122,8 @@ pub fn append_strut(
     let tags = slots.map(|slot| slot as u32);
     let [a, z] = [0, 1].map(|i| {
         let faces = b.out.indices[hull.clone()].as_chunks::<3>().0;
-        let axis = surface_normal(&b.out.vertices, faces, tags[i], points[i])
+        let axis = surface(&b.out.vertices, faces, tags[i], points[i])
+            .map(|(_, n)| n)
             .unwrap_or_else(|| (points[1 - i] - points[i]).normalized());
         let xyz = |p: Vec3| [p.x as f32, p.y as f32, p.z as f32];
         b.strut_foot(xyz(points[i]), xyz(axis), size, tags[i])
@@ -137,6 +138,55 @@ pub fn append_strut(
         vertex.logical = 1 << 30;
     }
     [vector(a), vector(z)]
+}
+
+/// Add a short structural stand-off to the visible skin. The jet's
+/// valve housing can turn sideways to fire axially or tangentially.
+/// Leave hand-translated hardware and detached nozzles alone.
+pub(crate) fn append_jet_mounts(out: &mut Mesh, hull: std::ops::Range<usize>, parts: &[Instance]) {
+    for (slot, &jet) in parts.iter().enumerate() {
+        if !jet.part.jet() || jet.floating || !jet.part.spec().model.is_empty() {
+            continue;
+        }
+        let Some((host, seat)) = parts[..slot]
+            .iter()
+            .enumerate()
+            .find_map(|(i, &p)| p.jet_seat(jet).map(|seat| (i, vector(seat))))
+        else {
+            continue;
+        };
+        let faces = out.indices[hull.clone()].as_chunks::<3>().0;
+        let Some((foot, _)) = surface(&out.vertices, faces, host as u32, seat) else {
+            continue;
+        };
+
+        let head = vector(jet.point([0., -0.34 * jet.part.spec().jet_shoulder(), 0.]));
+        let r = 0.5 * jet.width();
+        let shaft = head - foot;
+        let len = shaft.len() as f32;
+        if len < 0.005 * r || len > jet.height() + parts[host].width() * 0.5 {
+            continue;
+        }
+        let axis = shaft.normalized();
+        let foot = foot - axis * f64::from(0.22 * r);
+        let xyz = |p: Vec3| [p.x as f32, p.y as f32, p.z as f32];
+        let mut b = Builder {
+            out,
+            origin: [0.; 3],
+            part: 0,
+            sides: 10,
+        };
+        let start = b.out.vertices.len();
+        b.tube(xyz(foot), xyz(head), 0.48 * r, IRON);
+        // The two end rings ride their own copies under bending.
+        for ring in b.out.vertices[start..].chunks_exact_mut(2) {
+            ring[0].slot = host as u32;
+            ring[1].slot = slot as u32;
+            for v in ring {
+                v.logical = jet.index as u32;
+            }
+        }
+    }
 }
 
 #[cfg(test)]

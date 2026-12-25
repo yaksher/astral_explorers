@@ -2259,6 +2259,7 @@ pub fn build(
 
 #[path = "strut_mesh.rs"]
 mod strut;
+pub(crate) use strut::append_jet_mounts;
 pub use strut::{Brace, append_strut};
 
 /// Detached hardware shares the main vertex buffer and its index space.

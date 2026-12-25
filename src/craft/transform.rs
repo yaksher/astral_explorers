@@ -196,6 +196,44 @@ impl Instance {
         });
     }
 
+    /// Recover a nominal wall socket from a physical copy. Flight stages
+    /// and broken assemblies can renumber slots, so check both the original
+    /// mount and the transformed centre before attaching any draw fittings.
+    pub fn jet_seat(self, jet: Instance) -> Option<V> {
+        if !jet.part.jet()
+            || !self.part.radial_host()
+            || self.column == jet.column
+            || self.floating
+            || jet.floating
+            || jet.pose.offset != [0; 3]
+        {
+            return None;
+        }
+        let depth = jet.depth + 0.5 * jet.height() - self.depth;
+        let cm = ((depth - self.height() * 0.5) * 100.).round() as i16;
+        let station = self.height() * 0.5 + f32::from(cm) * 0.01;
+        if station <= 0. || station >= self.height() || (station - depth).abs() > 0.002 {
+            return None;
+        }
+        let spec = self.hardware();
+        let wall = spec.wall_at(cm);
+        let x = jet.x - self.x;
+        let z = jet.z - self.z;
+        let reach = x.hypot(z);
+        let half = 0.5 * jet.height();
+        let gap = wall.clearance(spec.width);
+        if reach == 0. || (reach - wall.radius - gap - half).abs() > 0.002 {
+            return None;
+        }
+        let [s, _, c] = yaw([x / reach, 0., z / reach], (-self.angle).sin_cos());
+        let seat = self.point(wall.point(s, c));
+        let outward = self.direction(wall.axes(s, c)[2]);
+        let center = jet.center();
+        (0..3)
+            .all(|i| (seat[i] + outward[i] * (half + gap) - center[i]).abs() < 0.002)
+            .then_some(seat)
+    }
+
     pub fn mount_direction(self, v: V) -> V {
         match self.mount {
             Some(m) => rotate(m.axes, v),
@@ -308,6 +346,46 @@ mod tests {
             a.iter().zip(b).all(|(x, y)| (x - y).abs() < 1e-5),
             "{a:?} vs {b:?}"
         );
+    }
+
+    #[test]
+    fn jet_seat_follows_a_tapered_rotated_tank_and_only_attached_jets() {
+        let mut craft = Craft::decode("KSP15 0 AaBa[1.25:2.5:3.4:M]Da").unwrap();
+        let index = craft.attach(Part::R4D, 1, 37, 30, 1).unwrap();
+        craft
+            .set_pose(
+                1,
+                Pose {
+                    offset: [17, -8, 27],
+                    rotation: [5, 21, -8],
+                },
+            )
+            .unwrap();
+        craft
+            .set_pose(
+                index,
+                Pose {
+                    rotation: [90, 0, 0],
+                    ..Pose::default()
+                },
+            )
+            .unwrap();
+
+        let parts = craft.layout();
+        let tank = parts[1];
+        let mut jet = parts[index];
+        let (s, c) = 37_f32.to_radians().sin_cos();
+        near(
+            tank.jet_seat(jet).unwrap(),
+            tank.point(tank.hardware().wall_at(30).point(s, c)),
+        );
+        assert_eq!(parts[0].jet_seat(jet), None);
+        assert_eq!(tank.jet_seat(parts[2]), None);
+        jet.pose.offset = [1, 0, 0];
+        assert_eq!(tank.jet_seat(jet), None);
+        jet.pose.offset = [0; 3];
+        jet.floating = true;
+        assert_eq!(tank.jet_seat(jet), None);
     }
 
     #[test]

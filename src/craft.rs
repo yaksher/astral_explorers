@@ -487,13 +487,7 @@ impl Craft {
                 }
                 column += 1;
                 let root = ring.stack[ring.anchor];
-                // Preserve the small assembly gap on full-width barrels.
-                // A profiled back plate pivots at the wall itself.
-                let clearance = if wall.slope == 0. && skin == spec.width * 0.5 {
-                    0.01
-                } else {
-                    0.
-                };
+                let clearance = wall.clearance(spec.width);
                 let gap = ring.rail.map_or(clearance, |part| part.spec().mount_depth);
                 let span = root.config.wing.map_or_else(
                     || {
