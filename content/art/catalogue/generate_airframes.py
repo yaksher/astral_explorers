@@ -155,12 +155,21 @@ def make_mesh(family,style):
         # actuators, suspension joints, axle specification or functional details.
         positions=[-.26,.26] if style=='twin' else [0.]
         for x in positions:loft(m,tube(.19,.32),offset=(x,-.15,0),axis='x',n=28)
+        if style=='twin':
+            # Blunt graphic connector closes the silhouette; not a joint,
+            # axle or suspension reconstruction.
+            loft(m,tube(.52,.09),offset=(0.,-.15,0),axis='x',n=20)
         loft(m,tube(.75,.075),offset=(0.,.20,0),n=20)
     elif family=='prop':
         loft(m,PROFILES[style]);
         # Original flat petal silhouette on a decorative exterior disc;
         # deliberately no twist, pitch, airfoil, hub internals or sizing.
-        for i in range(3):plate(m,[(-.07,.05),(.07,.05),(.13,.54),(-.10,.60)],.035,offset=(0.,.76,0.),angle=tau*i/3)
+        for i in range(3):
+            start=len(m.v)
+            plate(m,[(-.07,.05),(.07,.05),(.13,.54),(-.10,.60)],.035,angle=tau*i/3)
+            for j in range(start,len(m.v)):
+                x,y,z,nx,ny,nz,u,v,layer=m.v[j]
+                m.v[j]=(x,z+.76,-y,nx,nz,-ny,u,v,layer)
     return m,seams
 
 def texture(family,style):

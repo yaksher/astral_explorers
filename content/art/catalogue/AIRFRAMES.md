@@ -19,5 +19,13 @@ Regenerate / check with `python3 -B content/art/catalogue/generate_airframes.py 
 | `44-737-wing` | Swept-style decorative plate | 32 | 40 | [batch 2](airframes-batch-2.png) |
 | `45-cub-rudder` | Upright decorative tail plate | 38 | 48 | [batch 2](airframes-batch-2.png) |
 | `46-archer-stabilator` | Wide low decorative tail plate | 26 | 32 | [batch 2](airframes-batch-2.png) |
+| `47-shuttle-elevon` | Angular decorative panel | 26 | 32 | [batch 3](airframes-batch-3.png) |
+| `48-caravan-gear` | Single-wheel exterior art | 300 | 384 | [batch 3](airframes-batch-3.png) |
+| `48-dash8-gear` | Twin-wheel exterior art with graphic connector | 600 | 768 | [batch 3](airframes-batch-3.png) |
+| `41-hf120` | Compact opaque nacelle exterior with graphic face | 328 | 480 | [batch 3](airframes-batch-3.png) |
+| `42-pw1524g` | Broad opaque nacelle exterior with graphic face | 328 | 480 | [batch 3](airframes-batch-3.png) |
+| `later-pt6a-140` | Classical nose with flat decorative petal silhouette | 406 | 576 | [batch 3](airframes-batch-3.png) |
 
 ATR circular skin metadata passed the shared transient art seam tool for disabled, lower, upper and both-end flags. Noncircular and plate art deliberately has no seam metadata. No duplicate alternate models are saved.
+
+All 17 assigned catalogue IDs (14 airframes, two jets, one reserve) are present exactly once in the generator and table. All three contact sheets were visually inspected; `--check` passes the entire group. Nacelle face motifs are opaque textures; none depicts engine internals. Wing/tail panels and propeller petals are deliberately flat cosmetic bevelled slabs, not flight surfaces or operational blades. Wheel art contains only blunt exterior shapes, no mechanism. No real part dimensions, performance numbers, engineering parameters or compatible mechanical interfaces were authored.
