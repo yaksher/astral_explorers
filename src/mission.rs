@@ -769,8 +769,8 @@ fn t30_pilot_and_chart_agree_at_the_same_instant_on_both_bodies() {
     for (time, body) in [
         (45.25, Body::Vale),
         (540.375, Body::Vale),
-        (20_999.625, Body::Lune),
-        (21_460.75, Body::Lune),
+        (23_000.625, Body::Lune),
+        (26_800.75, Body::Lune),
     ] {
         let f = &mut game.mission().run.sim;
         f.step_to(time);

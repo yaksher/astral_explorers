@@ -217,6 +217,48 @@ mod tests {
     }
 
     #[test]
+    fn aster_turns_boosterless_kestrel_at_a_tenth_degree_per_second_squared() {
+        // First cut in orbit leaves the core full. Measure a manual
+        // command with no engine, jet, SAS or aerodynamic contribution.
+        let mut full = Flight::try_new(&Craft::default()).unwrap();
+        full.orbit_test();
+        assert!(full.stage());
+        full.set_sas(false);
+        full.set_rcs(false);
+        assert!(!full.under_thrust() && !full.in_atmosphere());
+        let initial = full.angular_velocity();
+        full.steer(1., -1., 0.);
+        full.step(CONTROL_DT);
+        let acceleration = (full.angular_velocity() - initial) * (1. / CONTROL_DT);
+        // On the normal ascent the core has already spent fuel when the
+        // boosters drop. Isolate the wheel term using that live inertia.
+        let mut ascent = Flight::try_new(&Craft::default()).unwrap();
+        ascent.set_autopilot(true);
+        ascent.launch();
+        for _ in 0..60 * 90 {
+            ascent.step(CONTROL_DT);
+            if ascent.stages().len() == 2 {
+                break;
+            }
+        }
+        assert_eq!(ascent.stages().len(), 2);
+        let bus = ascent.electricity();
+        let inertia = ascent.airframe.properties(&ascent.stages).inertia;
+        let after = inertia.inverse.apply(bus.wheels * bus.wheel_scale());
+        for (label, a) in [("full", acceleration), ("after boost", after)] {
+            eprintln!(
+                "{label} pitch {:.5} yaw {:.5} deg/s²",
+                a.x.to_degrees(),
+                a.z.to_degrees()
+            );
+            for value in [a.x, a.z] {
+                assert!((value.to_degrees() - 0.1).abs() < 0.012, "{label}: {a:?}");
+            }
+        }
+        assert!((after.y.to_degrees() - 0.1).abs() < 0.025);
+    }
+
+    #[test]
     fn manual_wheels_spend_only_delivered_torque_and_stop_at_empty() {
         let mut tank = orbit("Ba");
         tank.steer(1., 0., 0.);

@@ -247,10 +247,15 @@ mod tests {
         assert!((scene.debris[0].pos.y - scene.pos.y).abs() > 0.06);
         let run = |n| {
             let mut f = scene.clone();
+            // Count retries over the same 50 ms for both step sizes. With
+            // Aster's weaker wheel they cluster in the final coarse tick.
+            let mut refinements = 0;
             for i in 1..=3 * n {
                 f.step_to(scene.time + i as f64 * (CONTROL_DT / n as f64));
-                assert!(!f.encounters.limited && f.encounters.refinements < 8);
+                assert!(!f.encounters.limited);
+                refinements += f.encounters.refinements;
             }
+            assert!(refinements <= 8, "{refinements} refinements at n={n}");
             assert!(f.compression.is_none() && f.relative_motion().unwrap().closing < 0.);
             assert_eq!(f.collision_count, 1);
             let hit = f.last_collision.unwrap();

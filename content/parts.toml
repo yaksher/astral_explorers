@@ -14,8 +14,8 @@ crush_depth = 0.65
 crew = 3
 capacity = 250
 charge = 250
-torque = 35000
-roll_torque = 11000
+torque = 280
+roll_torque = 20
 wheel_drain = 0.35
 code = "A"
 profile = { shape = "pod" }

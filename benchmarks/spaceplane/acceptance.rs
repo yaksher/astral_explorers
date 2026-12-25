@@ -162,8 +162,8 @@ fn survey_plane_short_hop_touchdown_and_rollout() {
         }
         let target = if touch.is_some() {
             2.46
-        } else if cutoff.is_some() {
-            // Hold the nose just above level through touchdown.
+        } else if high >= 0.09 {
+            // Start lowering the nose while thrust can still help pitch down.
             2.
         } else {
             6.

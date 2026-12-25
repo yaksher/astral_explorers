@@ -665,8 +665,9 @@ mod tests {
                 )
                 .0
         };
-        assert!(torque(1000., false).z > 0.);
-        assert_eq!(torque(1000., true), Vec3::ZERO);
+        // Use a low thrust that Aster can still counter on its own.
+        assert!(torque(100., false).z > 0.);
+        assert_eq!(torque(100., true), Vec3::ZERO);
         // At full thrust the engine moment exceeds the steering budget.
         let force = Part::Booster.spec().thrust;
         let remaining = torque(force, true);

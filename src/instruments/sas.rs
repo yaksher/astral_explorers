@@ -168,6 +168,11 @@ fn maneuver_follows_the_selected_burn_and_falls_back_when_removed() {
     // Use throttleable side motors so orbit insertion starts a coast.
     let mut editor = Editor::default();
     editor.craft.set_config(9, Default::default()).unwrap();
+    // A fast 90° slew before the node needs a dedicated wheel.
+    editor
+        .craft
+        .insert(astral_explorers::craft::Part::Wheel, 1)
+        .unwrap();
     let mut m = Mission::new(&editor).unwrap();
     m.run.sim.orbit_test();
     m.chart.add_node(flight::Maneuver {

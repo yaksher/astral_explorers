@@ -3305,16 +3305,17 @@ mod tests {
         // Disturb all three axes with no angular velocity. Damping alone
         // would leave the craft at this displaced orientation.
         f.attitude.basis = original.turn(Vec3::new(0.5, -0.4, 0.2));
-        f.step(12.);
+        // The full stack needs time to slew on the capsule wheel alone.
+        f.step(130.);
         assert!((f.direction() - original.nose).len() < 1e-8);
         assert!((f.right() - original.right).len() < 1e-8);
         f.steer(0.6, 0., 0.4);
-        f.step(2.);
+        f.step(35.);
         let released = f.attitude.basis;
         assert!((released.nose - original.nose).len() > 0.1);
         assert!((released.right - original.right).len() > 0.1);
         f.steer(0., 0., 0.);
-        f.step(12.);
+        f.step(160.);
         assert_eq!(f.hold(), Hold::Stability);
         assert!((f.direction() - released.nose).len() < 1e-8);
         assert!((f.right() - released.right).len() < 1e-8);
@@ -3335,7 +3336,7 @@ mod tests {
             Hold::RadialOut,
         ] {
             f.set_hold(mode);
-            f.step(15.);
+            f.step(130.);
             assert!(
                 f.direction().dot(f.hold_direction(mode).unwrap()) > 0.999,
                 "{mode:?}"
@@ -3354,6 +3355,8 @@ mod tests {
         craft
             .set_config(8, crate::craft::Config::default())
             .unwrap();
+        // Fit a Gyro for this high-rate separation and rapid recovery.
+        craft.insert(Part::Wheel, 1).unwrap();
         let mut f = Flight::try_new(&craft).unwrap();
         f.launch();
         f.set_throttle(0.);
@@ -3365,7 +3368,7 @@ mod tests {
         assert_eq!(f.time_warp_limit().0, 1.);
         f.step(4.);
         let l = f.angular_momentum();
-        assert!(l.x > 0. && l.x <= 35_000. * 4. + 1e-7);
+        assert!(l.x > 0. && l.x <= f.electricity().wheels.x * 4. + 1e-7);
         f.steer(0., 0., 0.);
         assert!(f.angular_velocity().len() > 0.1);
         assert_eq!(f.time_warp_limit().0, 100_000.);

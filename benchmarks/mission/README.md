@@ -441,6 +441,10 @@ Models 187 and 188 finish a thermal step when the temperature reaches floating-p
 
 Models 189 and 190 use the tapered plate inertia of each wing about its mounting station, including sweep. Both piloted and released hardware sample air loads sooner when a light panel would turn through a large angle or overshoot its damping impulse. Kestrel now lands three ticks later with the original commands. The other five stock recordings change only in model stamp and checksum. Old flights remain in their own model directories.
 
+### Aster wheel authority
+
+Models 191 and 192 reduce [Aster’s built-in wheel torque](../../tracker/22.md#aster-wheel-authority). Kestrel drops the solids at tick 3,167, releases the core at 66,444, crosses to Lune at 1,313,465 and starts descent braking at 1,597,146. The two encounter contact records match model 189. All six recordings, including the [Survey short hop](../spaceplane/README.md), use the new stock catalogue stamp.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through
@@ -544,7 +548,7 @@ into the run. Check that case separately.
 
 | Recording | Tick count | What happens |
 |---|---:|---|
-| [Kestrel](lune.kmr) | 1,333,887 | Launch, release two stages, cross to Lune, brake and land at 1.511 m/s with 25.23% fuel. Peak 4.691 g |
+| [Kestrel](lune.kmr) | 1,609,031 | Launch, release two stages, cross to Lune, brake and land at 1.628 m/s with 24.21% fuel. Peak 5.098 g |
 | [Formation](formation.kmr) | 145 | A co-orbiting unlit target stays clear for over 120 s |
 | [Closing](closing.kmr) | 91 | Contact at 25.627265122 s, closing at 1.005 m/s |
 | [Impact](impact.kmr) | 68 | Contact at 6.067218008 s, closing at 25.005 m/s |
@@ -562,7 +566,7 @@ time, coast epoch, orientation, momentum, gear, mass, throttle, translation,
 warp, stop reason, wear, inventories, heat, debris motion, impact records,
 cut energy, pending work, touchdown and peak load. The 60 Hz replays also
 restore a private playback copy immediately before each change and advance
-it across the boundary. All 80 runs and 84 restores matched for model 177.
+it across the boundary. All 80 runs and 84 restores matched for model 191.
 
 [Contact groups](contacts.txt) start with the index of the first accepted
 pair. Equal accepted times share one record. The two groups cover the slow and fast hits.

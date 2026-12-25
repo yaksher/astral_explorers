@@ -188,7 +188,7 @@ fn dropped_file_needs_run_and_can_be_replaced_or_cancelled_in_flight() {
         roll: 1,
         ..Default::default()
     }));
-    m.advance(0.35);
+    m.advance(0.75);
     m.command(Command::Sticks(Sticks::default()));
     let draw = |m: &mut Mission, input: &Input| {
         let mut frame = Frame::default();
