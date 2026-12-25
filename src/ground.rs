@@ -324,6 +324,9 @@ impl Arc {
     }
 
     pub(super) fn contact_patch(self, radius: f64, terrain: &Terrain) -> Option<GroundPatch> {
+        if !self.body.is_solid() {
+            return None;
+        }
         let range = if buildings::nearby(self.body, self.local.r, self.time, radius) {
             // A roof is independent of the height of the edited terrain below it.
             f64::INFINITY
@@ -458,6 +461,30 @@ impl<'a> Sweep<'a> {
         position: impl Fn(f64) -> Result<Vec3, InvalidCoast>,
         endpoint: &mut Option<Endpoint>,
     ) -> Result<(Arc, Option<Boundary>), InvalidCoast> {
+        if let Some(limit) = start.body.pressure_limit_atm() {
+            // In vacuum the air edge will interrupt the arc first. Inside
+            // the atmosphere use the same pressure sample as the engines.
+            if !start.in_air() {
+                return Ok((end, None));
+            }
+            let gap = |arc: Arc| limit - atmosphere::pressure_atm(arc.body, arc.local.r);
+            if gap(start) <= 0. {
+                // A newly created vehicle can already be below the limit.
+                return Ok((end, Some(Boundary::Pressure)));
+            }
+            let hit = if gap(end) <= 0. {
+                end
+            } else if start.local.r.dot(start.local.v) < 0. && end.local.r.dot(end.local.v) > 0. {
+                let low = start.crossing(end, &sample, |a| -a.local.r.dot(a.local.v))?;
+                if gap(low) > 0. {
+                    return Ok((end, None));
+                }
+                low
+            } else {
+                return Ok((end, None));
+            };
+            return Ok((start.crossing(hit, sample, gap)?, Some(Boundary::Pressure)));
+        }
         let (end, boundary) = self.terrain_advance(start, end, &sample, position, endpoint)?;
         if let Some(event) = self.building_event(start, end, &sample)? {
             *endpoint = None;
@@ -944,12 +971,48 @@ impl Flight {
     /// Waking restores the solver at the existing position and surface
     /// velocity. Only real thrust or a contact impulse can start a climb.
     pub(super) fn wake(&mut self) {
+        if self.pressure_loss() {
+            return;
+        }
         if self.ground.stationary().is_some() {
             self.ground.release();
             if self.status != Status::Crashed {
                 self.status = Status::Flying;
             }
         }
+    }
+
+    /// Retain an inert loss marker for the pilot, undo and saved fleet.
+    /// It has no contact surface, available fuel or surviving hardware.
+    pub fn pressure_loss(&self) -> bool {
+        !self.body.is_solid()
+            && self.status == Status::Crashed
+            && self.ground.stationary().is_some()
+            && self.impact_damage().iter().all(|&v| v == 100)
+    }
+
+    pub(super) fn destroy_at_pressure(&mut self) {
+        self.feedback.push(Event {
+            id: 0,
+            time: self.time,
+            pos: self.pos,
+            vel: self.vel,
+            cockpit: true,
+            cue: Cue::Fracture,
+        });
+        self.lose_control();
+        self.throttle = 0.;
+        self.emitters.clear();
+        self.recovery.collapse();
+        self.layout.routing.destroy();
+        for (row, stage) in self.stages.iter_mut().enumerate() {
+            self.ground.hulls[row].damage.fill(100);
+            self.layout.routing.update(row, stage);
+            self.airframe
+                .apply_damage(row, stage, &self.ground.hulls[row].damage);
+        }
+        self.refresh_valves();
+        self.park_on_hardware();
     }
 
     pub(super) fn park_on_hardware(&mut self) {
@@ -1341,14 +1404,6 @@ impl Flight {
             self.check_rest(arc, props, dt, None);
             return;
         };
-        // The reference level of a gas giant or star is a loss boundary.
-        // Never report a successful touchdown, even under a parachute.
-        if !self.body.is_solid() {
-            self.lose_control();
-            self.throttle = 0.;
-            self.park_on_hardware();
-            return;
-        }
         if let Some(sample) = hit.feedback {
             self.feedback.contact(sample);
         }

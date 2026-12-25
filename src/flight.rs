@@ -568,6 +568,7 @@ struct Arc {
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Boundary {
     Ground,
+    Pressure,
     Radial(Shell),
 }
 /// Radius alone cannot locate a terrain crossing. Those queries go
@@ -2172,6 +2173,7 @@ impl Flight {
             }
         }
         self.collect_feedback();
+        self.retire_pressure_losses();
     }
 
     /// Reference motion without contacts between vehicles.
@@ -2511,6 +2513,13 @@ impl Flight {
             // then release the failed load path without firing a stage.
             if boundary == Some(Boundary::Ground) {
                 self.ground.hulls[self.stages.len() - 1].probed(old.time, self.time);
+            }
+            if boundary == Some(Boundary::Pressure) {
+                self.destroy_at_pressure();
+                if let Some(end) = sweep_end {
+                    *end = self.time;
+                }
+                return;
             }
             self.contact_step(elapsed, applied);
             self.refresh_pressure();

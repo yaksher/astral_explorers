@@ -355,6 +355,19 @@ impl Model {
         let mut peers = std::mem::take(&mut self.peers);
         peers.clear();
         peers.extend(f.companion_hulls());
+        if f.pressure_loss() {
+            self.update(
+                &[],
+                [],
+                Configuration::default(),
+                (&[], &[]),
+                &[],
+                f.debris().iter().chain(&peers),
+            );
+            self.pending_outputs = outputs;
+            self.peers = peers;
+            return false;
+        }
         self.update(
             instances,
             f.struts(),
@@ -1101,7 +1114,9 @@ pub fn pilot_scene(
     };
     let near = f.body == Body::Earth && (site - cam.eye).len() < spaceport::RANGE;
     let firing = g.f.model.flight(&group.instances, near, f);
-    canopy::draw(&mut g.f.model, &mut cam, camera, group, f);
+    if !f.pressure_loss() {
+        canopy::draw(&mut g.f.model, &mut cam, camera, group, f);
+    }
     camera.aim(g, &mut cam, group.size, area);
     let s = &mut g.f.scene;
     s[8] = altitude as f32;
@@ -1147,7 +1162,9 @@ pub fn pilot_scene(
             pose,
         });
     }
-    crew_scene::draw(&mut g.f.model, &cam, f);
+    if !f.pressure_loss() {
+        crew_scene::draw(&mut g.f.model, &cam, f);
+    }
     s[12] = (radial.len() - f.body.radius()).max(0.1) as f32;
     s[10] = f32::from(crate::landscape::terrain_key(f.body));
     s[14..18].copy_from_slice(&f.fin_angles());

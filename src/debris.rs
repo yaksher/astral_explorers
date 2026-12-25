@@ -509,6 +509,10 @@ impl Debris {
     pub fn angular_momentum(&self) -> Vec3 {
         self.attitude.momentum
     }
+    pub(super) fn pressure_loss(&self) -> bool {
+        !self.body.is_solid() && self.parked() && self.hull.damage.iter().all(|&v| v == 100)
+    }
+
     pub fn parked(&self) -> bool {
         matches!(self.motion, Motion::Rest(_))
     }
@@ -1085,6 +1089,13 @@ impl Debris {
                 }
             }
             debug_assert!(dt > 0.);
+            if boundary == Some(Boundary::Pressure) {
+                self.body = arc.body;
+                self.hull.damage.fill(100);
+                self.settle(arc);
+                self.follow_support(arc.time);
+                return;
+            }
             if boundary == Some(Boundary::Ground) {
                 self.hull.probed(start, arc.time);
             }
@@ -1267,7 +1278,9 @@ impl Flight {
     pub fn companion_hulls(&self) -> impl Iterator<Item = Debris> + '_ {
         self.companions
             .iter()
-            .filter(|ship| !std::ptr::eq(*ship, self.suit().unwrap_or(self)))
+            .filter(|ship| {
+                !ship.pressure_loss() && !std::ptr::eq(*ship, self.suit().unwrap_or(self))
+            })
             .map(Self::passive_image)
     }
 

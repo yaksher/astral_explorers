@@ -626,6 +626,17 @@ impl Routing {
         self.sites[id].discharge(now)
     }
 
+    /// A lost vehicle leaves no inventory, hot motor or pending charge.
+    pub(crate) fn destroy(&mut self) {
+        self.tanks.fill([0.; 3]);
+        for site in &mut self.sites {
+            site.device = Device::Closed;
+            site.loaded = false;
+            site.loss = 100;
+            site.incoming_leak = 0.;
+        }
+    }
+
     /// Use the hull's persistent pad ordinal even after a stack cut.
     pub(crate) fn incoming_leak(&mut self, id: usize) -> &mut f64 {
         &mut self.sites[id].incoming_leak

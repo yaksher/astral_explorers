@@ -379,6 +379,36 @@ impl Flight {
         self.exchange_primary(&mut next);
     }
 
+    /// Retire only at a published boundary. Dense collision IDs and a
+    /// rendezvous target must still refer to the same surviving pieces.
+    pub(super) fn retire_pressure_losses(&mut self) {
+        if self.compression.is_some() || !self.debris.iter().any(Debris::pressure_loss) {
+            return;
+        }
+        let first = 1 + self.companions.len();
+        let mut next = first;
+        let ids: Vec<_> = self
+            .debris
+            .iter()
+            .map(|d| {
+                if d.pressure_loss() {
+                    return None;
+                }
+                next += 1;
+                Some(next - 1)
+            })
+            .collect();
+        self.target = self.target.and_then(|i| ids[i].map(|id| id - first));
+        self.remap_bodies(|id| {
+            if id < first {
+                Some(id)
+            } else {
+                ids[id - first]
+            }
+        });
+        self.debris.retain(|d| !d.pressure_loss());
+    }
+
     /// Indices are relative to debris(), not to the shared collision list.
     /// Validate the complete batch before remapping any surviving bodies.
     pub fn remove_debris(&mut self, indices: &[usize]) -> Result<(), &'static str> {

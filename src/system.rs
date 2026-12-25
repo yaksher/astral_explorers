@@ -34,7 +34,7 @@ pub enum TerrainStyle {
 enum SurfaceKind {
     Rock,
     Ocean,
-    Gas,
+    Gas { limit_atm: f64 },
 }
 
 #[derive(Clone, Copy)]
@@ -122,7 +122,7 @@ system! {
     Sun {
         parent: None, orbit: orbit(0., f64::INFINITY, 0., 0.), spin: TAU / 432000.,
         radius_km: 261600., mu: 1.1723328e18, air: air(600.,0.16,48000.,5600.),
-        surface: Gas, style: TerrainStyle::Sun, seed: 1200, color: [255,210,115],
+        surface: Gas { limit_atm: 0.12 }, style: TerrainStyle::Sun, seed: 1200, color: [255,210,115],
         warp_km: [600.,600.,1000.,2000.,4000.,8000.,16000.],
     }
     Mercury {
@@ -170,7 +170,7 @@ system! {
     Jupiter {
         parent: Some(Sun), orbit: orbit(70_760., 4_350_000., 1.38, 0.023), spin: TAU / 36000.,
         radius_km: 6720., mu: 1.119e15, air: air(200.,15.,16000.,200.),
-        surface: Gas, style: TerrainStyle::Jupiter, seed: 2000, color: [221,174,133],
+        surface: Gas { limit_atm: 8. }, style: TerrainStyle::Jupiter, seed: 2000, color: [221,174,133],
         warp_km: [200.,200.,200.,200.,300.,600.,1200.],
     }
     Titan {
@@ -212,19 +212,19 @@ system! {
     Saturn {
         parent: Some(Sun), orbit: orbit(129_700., 4_860_000., 0.89, 0.043), spin: TAU / 38400.,
         radius_km: 5660., mu: 3.34e14, air: air(230.,16.,19500.,148.),
-        surface: Gas, style: TerrainStyle::Saturn, seed: 2700, color: [238,210,154],
+        surface: Gas { limit_atm: 8. }, style: TerrainStyle::Saturn, seed: 2700, color: [238,210,154],
         warp_km: [230.,230.,230.,230.,400.,600.,1200.],
     }
     Uranus {
         parent: Some(Sun), orbit: orbit(261_000., 4_780_000., 4.2, 0.013), spin: -TAU / 62000.,
         radius_km: 2400., mu: 5.00e13, air: air(180.,12.,13800.,90.),
-        surface: Gas, style: TerrainStyle::Uranus, seed: 2800, color: [147,223,227],
+        surface: Gas { limit_atm: 6. }, style: TerrainStyle::Uranus, seed: 2800, color: [147,223,227],
         warp_km: [180.,180.,180.,220.,320.,480.,960.],
     }
     Neptune {
         parent: Some(Sun), orbit: orbit(408_940., 7_840_000., 5.3, 0.031), spin: TAU / 58000.,
         radius_km: 2320., mu: 6.00e13, air: air(185.,14.,14800.,86.),
-        surface: Gas, style: TerrainStyle::Neptune, seed: 2900, color: [80,132,239],
+        surface: Gas { limit_atm: 7. }, style: TerrainStyle::Neptune, seed: 2900, color: [80,132,239],
         warp_km: [185.,185.,185.,220.,320.,480.,960.],
     }
     Vesta {
@@ -299,7 +299,15 @@ impl Body {
         matches!(self.data().surface, Ocean)
     }
     pub fn is_solid(self) -> bool {
-        !matches!(self.data().surface, Gas)
+        self.pressure_limit_atm().is_none()
+    }
+    /// Terminal static pressure for a vehicle in a bottomless atmosphere.
+    /// The reference radius sets the cloud deck, never a contact surface.
+    pub fn pressure_limit_atm(self) -> Option<f64> {
+        match self.data().surface {
+            Gas { limit_atm } => Some(limit_atm),
+            Rock | Ocean => None,
+        }
     }
     pub fn style(self) -> TerrainStyle {
         self.data().style
@@ -694,6 +702,74 @@ mod tests {
             assert!(f.in_atmosphere() && f.time < 0.21, "{body:?} {}", f.time);
             assert_eq!(f.time_warp_limit().0, 1.);
         }
+    }
+
+    fn inbound(body: Body, part: crate::craft::Part) -> Flight {
+        let limit = body.pressure_limit_atm().unwrap();
+        let mut craft = Craft::empty();
+        craft.insert(part, 0).unwrap();
+        let mut f = Flight::try_new(&craft).unwrap();
+        f.orbit_test_at(body);
+        let (mut low, mut high) = (0., body.atmosphere());
+        for _ in 0..60 {
+            let h = (low + high) / 2.;
+            if body.pressure_at_altitude(h) > limit {
+                low = h;
+            } else {
+                high = h;
+            }
+        }
+        let r = Vec3::Y * (body.radius() + high + 0.25);
+        f.pos = body.position(0.) + r;
+        f.vel = body.velocity(0.) + body.surface_velocity(r) - Vec3::Y * 50.;
+        f
+    }
+
+    #[test]
+    fn pressure_limit_matches_preview_and_leaves_no_live_hardware() {
+        use crate::craft::Part;
+        assert!(Venus.pressure_at_altitude(0.) > 8. && Venus.pressure_limit_atm().is_none());
+        for b in [Jupiter, Saturn, Uranus, Neptune, Sun] {
+            let mut f = inbound(b, Part::Capsule);
+            let limit = b.pressure_limit_atm().unwrap();
+            let mut forecast = Forecast::default();
+            f.forecast_into(&mut forecast, &[]);
+            let predicted = forecast.impact.unwrap();
+            assert!(f.pressure_atm() < limit && !f.pressure_loss());
+            f.step_to(0.25);
+            assert!(f.time > 0. && f.time < 0.01, "{b:?} {}", f.time);
+            assert!(f.pressure_loss() && f.center_altitude() > 1000.);
+            assert!((predicted.time - f.time).abs() < 1e-5, "{b:?}");
+            assert!((f.pressure_atm() - limit).abs() < 1e-6);
+            assert!(f.impact_damage().iter().all(|&d| d == 100));
+            assert!(f.immersion().is_none() && !f.stage());
+            let last = f.time;
+            f.step_to(1.);
+            assert!(f.time > last && f.pressure_loss());
+            assert_eq!(
+                f.events()
+                    .iter()
+                    .filter(|e| matches!(e.cue, super::super::Cue::Fracture))
+                    .count(),
+                1
+            );
+        }
+    }
+
+    #[test]
+    fn pressure_loss_retires_debris_remapping_the_surviving_target() {
+        use crate::{craft::Part, flight::debris::release_whole};
+        let mut f = vessel(Earth);
+        let mut tank = inbound(Saturn, Part::Tank);
+        f.debris.push(release_whole(&tank));
+        f.debris.push(release_whole(&vessel(Moon)));
+        f.target = Some(1);
+        f.step_to(0.05);
+        assert_eq!(f.debris.len(), 1);
+        assert_eq!(f.target().unwrap().body, Moon);
+        tank.step_to(0.05);
+        assert!(tank.pressure_loss());
+        assert_eq!(tank.propellants(0), Some([0.; 3]));
     }
 
     #[test]

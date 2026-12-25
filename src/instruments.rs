@@ -1407,7 +1407,9 @@ impl Mission {
             self.hud.data = !self.hud.data;
         }
         let f = &self.run.sim;
-        let mode = if f.status == Status::Crashed {
+        let mode = if f.pressure_loss() {
+            "CRUSHED BY PRESSURE"
+        } else if f.status == Status::Crashed {
             "OFFLINE"
         } else if f.autopilot {
             "PILOT ACTIVE"

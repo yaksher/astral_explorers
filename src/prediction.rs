@@ -385,7 +385,9 @@ impl Arc {
                 }
                 if matches!(
                     event,
-                    Some(Boundary::Ground | Boundary::Radial(Shell::Sphere(_)))
+                    Some(
+                        Boundary::Ground | Boundary::Pressure | Boundary::Radial(Shell::Sphere(_))
+                    )
                 ) {
                     break;
                 }
@@ -395,7 +397,7 @@ impl Arc {
                 apsides,
                 burns: out.nodes.len(),
             });
-            if event == Some(Boundary::Ground) {
+            if matches!(event, Some(Boundary::Ground | Boundary::Pressure)) {
                 out.impact = out.samples.last().copied();
                 break;
             }

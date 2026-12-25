@@ -1632,7 +1632,10 @@ impl Workspace {
         self.pairs.clear();
         for id in 0..world.body_count() {
             // Launch clamps own a waiting ship until its first ignition.
-            if world.ship(id).is_some_and(|s| s.status == Status::Pad) {
+            if world
+                .ship(id)
+                .is_some_and(|s| s.status == Status::Pad || s.pressure_loss())
+            {
                 continue;
             }
             let track = if id == 0

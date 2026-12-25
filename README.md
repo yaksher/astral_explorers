@@ -50,7 +50,7 @@ Press **M** for the map and choose **System** to see the planets around the Sun.
 | Neptune | Triton | Blue jets and a retrograde moon |
 | Pluto | Charon | Ice shelves and a large, close companion |
 
-Earth and Titan have liquid surfaces. Mercury, the main-belt bodies, Pluto and all moons except Titan use vacuum. The Sun and the four giant planets have no solid surface.
+Earth and Titan have liquid surfaces. Mercury, the main-belt bodies, Pluto and all moons except Titan use vacuum. The Sun and the four giant planets have no solid surface. Descending through 8 atm on Jupiter or Saturn, 6 atm on Uranus, 7 atm on Neptune or 0.12 atm near the Sun destroys the vehicle. The forecast ends at the same pressure limit. These are game cutoffs.
 
 ## Space center and persistent world
 
