@@ -1,9 +1,12 @@
 //! All platform pointers stay inside this module. AppKit drives the event loop on
 //! the main thread. Metal copies our slices synchronously before returning.
+#[path = "glyph_layout.rs"]
+mod glyph_layout;
 use astral_explorers::render::{
     Effect, Glyph, Header, MAX_EFFECTS, RecordedFrame, THUMBNAIL_BYTES, Thumbnail,
 };
 pub use astral_explorers::render::{Scene, Shape as Vertex};
+use glyph_layout::GlyphLayout;
 use std::{
     ffi::{CString, c_char, c_void},
     panic::{AssertUnwindSafe, catch_unwind},
@@ -224,6 +227,9 @@ struct Host<F> {
     draw: Option<F>,
     frame: Frame,
     glyphs: Vec<Glyph>,
+    glyph_layout: GlyphLayout,
+    #[cfg(feature = "civilian-profile")]
+    glyph_probe: Option<glyph_layout::GlyphProbe>,
     panic: Option<Box<dyn std::any::Any + Send>>,
 }
 impl<F: FnMut(&Input, &mut Frame)> Host<F> {
@@ -232,6 +238,9 @@ impl<F: FnMut(&Input, &mut Frame)> Host<F> {
             frame: Frame::default(),
             draw,
             glyphs: Vec::new(),
+            glyph_layout: GlyphLayout::default(),
+            #[cfg(feature = "civilian-profile")]
+            glyph_probe: glyph_layout::GlyphProbe::requested(),
             panic: None,
         }
     }
@@ -245,28 +254,15 @@ impl<F: FnMut(&Input, &mut Frame)> Host<F> {
         self.frame.effects.clear();
         draw(input, &mut self.frame);
         self.frame.thumbnails.finish();
-        self.glyphs.clear();
+        // The native atlas advances are initialized once for this process.
+        let labels = &self.frame.texts[..self.frame.active_labels];
         let adv = ADVANCE.get().unwrap();
-        for t in &self.frame.texts[..self.frame.active_labels] {
-            let scale = t.size / 48.;
-            let mut x = t.x;
-            for b in t.text.bytes() {
-                let i = glyph(b, t.font);
-                if b != b' ' {
-                    let uv = (i % 16, i / 16);
-                    let make = |u: f32, v: f32| Glyph {
-                        x: x + (u * 64. - 6.) * scale,
-                        y: t.y + (v * 72. - 6.) * scale,
-                        u: (uv.0 as f32 + u) / 16.,
-                        v: (uv.1 as f32 + v) / 24.,
-                        color: t.color,
-                    };
-                    let (a, b, c, d) = (make(0., 0.), make(1., 0.), make(1., 1.), make(0., 1.));
-                    self.glyphs.extend_from_slice(&[a, b, c, a, c, d]);
-                }
-                x += adv[i] * scale;
-            }
+        #[cfg(feature = "civilian-profile")]
+        if let Some(probe) = &mut self.glyph_probe {
+            probe.populate(&mut self.glyph_layout, labels, adv, &mut self.glyphs);
+            return self.packet();
         }
+        self.glyph_layout.populate(labels, adv, &mut self.glyphs);
         self.packet()
     }
 

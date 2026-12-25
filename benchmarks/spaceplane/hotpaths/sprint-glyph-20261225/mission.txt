@@ -1,0 +1,5 @@
+T+52.9   Vale   2 stages   23332 m altitude
+T+366.7   Vale   1 stages   90054 m altitude
+T+17965.2   Lune   1 stages   2228750 m altitude
+T+22880.5   Lune   Landed   altitude 0.0 m   fuel 16.6%   588 m/s remaining
+Surface contact 1.51 m/s   peak load 4.69 g
