@@ -84,6 +84,9 @@ impl Transform {
             s: s * scale,
         }
     }
+    pub(crate) fn bits(self) -> [u32; 4] {
+        [self.x, self.y, self.c, self.s].map(f32::to_bits)
+    }
     pub fn point(self, x: f32, y: f32) -> (f32, f32) {
         (
             self.x + self.c * x - self.s * y,

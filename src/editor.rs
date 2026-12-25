@@ -18,6 +18,7 @@ use gizmo::Tool;
 mod performance;
 mod placement;
 mod rendezvous;
+mod ruler;
 mod stages;
 mod strut;
 #[cfg(test)]
@@ -143,6 +144,7 @@ pub struct Editor {
     orbit: spatial::Orbit,
     view: BayView,
     parked_scene: floating::ParkedScene,
+    ruler: ruler::Ruler,
     tools: Tools,
     balance: balance::Balance,
     loads: Option<loads::Preview>,
@@ -176,6 +178,7 @@ impl Editor {
         Self {
             view: BayView::assembly(report.size),
             parked_scene: floating::ParkedScene::default(),
+            ruler: ruler::Ruler::default(),
             craft,
             report,
             connected: false,
@@ -706,47 +709,8 @@ impl Editor {
                 .get_or_insert_with(|| loads::Preview::new(&self.craft))
                 .draw(g, &camera, &self.report, work);
         } else if height > 0. && show_ruler && self.part_window.is_none() {
-            // Project each metre separately: the two ends are at different depths
-            // while looking down on the vehicle.
             let horizontal = self.is_hangar();
-            let project = |d| {
-                let (x, y) = camera.socket(d);
-                if horizontal { x } else { y }
-            };
-            let (lo, hi) = if horizontal {
-                (work.x + 16., work.right() - 16.)
-            } else {
-                (work.y + 16., work.bottom() - 16.)
-            };
-            let point = |along, across| {
-                if horizontal {
-                    (along, work.bottom() - 43. - across)
-                } else {
-                    (work.x + 68. + across, along)
-                }
-            };
-            let tip = project(-size.overhang);
-            let base = project(size.axial);
-            let mut mark = |a, b| {
-                g.line(a, b, 2.6, 0x10182188);
-                g.line(a, b, 1., 0xe0ebf6bb);
-            };
-            mark(point(tip.clamp(lo, hi), 0.), point(base.clamp(lo, hi), 0.));
-            for t in [tip, base] {
-                if (lo..=hi).contains(&t) {
-                    mark(point(t, -5.), point(t, 10.));
-                }
-            }
-            for metre in 1..height.ceil() as usize {
-                let t = project(metre as f32 - size.overhang);
-                if (lo..=hi).contains(&t) {
-                    let tick = if metre % 5 == 0 { 9. } else { 4. };
-                    mark(point(t, 0.), point(t, tick));
-                }
-            }
-            let (x, y) = point(project(height * 0.5 - size.overhang).clamp(lo, hi), 0.);
-            g.rounded(rect(x - 36., y - 13., 72., 26.), 5., 0x101821ef);
-            g.center(x, y - 8., 12., WHITE, MONO, format_args!("{height:.2} m"));
+            self.ruler.draw(g, &camera, work, size, horizontal);
         }
         None
     }

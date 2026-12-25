@@ -87,6 +87,17 @@ enum { BG,SHAPE,FONT,VEHICLE,NAV,TERRAIN,TREE,BILLBOARD,COURSE,EFFECT,THUMBNAIL,
 enum { AIR,NOISE,GROUND,TREES,WEATHER,CIRRUS,SKY,SURFACE_LIGHT,SKY_CLOUD,ATLAS,ALBEDO,THUMBS,TEX_COUNT };
 enum { LAST_BAKE=WEATHER+SKY_HAS_CIRRUS, SKY_SAMPLERS=3+SKY_HAS_CIRRUS };
 enum { SHAPES,LETTERS,MODEL,INDEX,TERRAIN_BUF,TREE_BUF,SPRITES,EFFECTS,GRID,FLEX,STRAIGHT,BUF_COUNT };
+enum { THUMB_EDGE=128,THUMB_BYTES=THUMB_EDGE*THUMB_EDGE*4,THUMB_ANCHOR_MAX=32,THUMB_OVERRIDE_MAX=4 };
+typedef struct {
+    SDL_GPUTexture *texture;
+    uint8_t *pixels;
+    uint32_t page;
+} ThumbnailOverride;
+typedef struct {
+    uint8_t *anchor;
+    size_t pages,overrides;
+    ThumbnailOverride entry[THUMB_OVERRIDE_MAX];
+} ThumbnailCache;
 typedef struct {
     SDL_GPUDevice *gpu;
     SDL_Window *window;
@@ -99,7 +110,8 @@ typedef struct {
     size_t capacity[BUF_COUNT];
     uint64_t model_revision,albedo_revision,thumbnail_revision;
     bool model_ready,albedo_ready,thumbnail_ready,sky_valid,force_sky;
-    bool force_scenery_uploads,force_fresh_scenery_staging;
+    bool force_scenery_uploads,force_fresh_scenery_staging,force_full_thumbnails;
+    ThumbnailCache thumbnails;
     SceneryResidency scenery;
     SDL_GPUTransferBuffer *scenery_stage;
     size_t scenery_stage_capacity;
@@ -458,18 +470,99 @@ static bool sky(Renderer *r,SDL_GPUCommandBuffer *cmd,const Packet *p) {
     SDL_DispatchGPUCompute(pass,(w+7)/8,(h+7)/8,1);SDL_EndGPUComputePass(pass);
     memcpy(r->last_sky_scene,p->scene,sizeof(p->scene));r->sky_valid=true;return true;
 }
+static SDL_GPUTexture *new_pages(Renderer *r,SDL_GPUCommandBuffer *cmd,const uint8_t *src,size_t count,uint32_t edge){
+    uint32_t n=(uint32_t)(count?count:1),mips=edge==512?10:8;
+    if(count>UINT32_MAX)return NULL;
+    SDL_GPUTexture *t=texture(r,SDL_GPU_TEXTURETYPE_2D_ARRAY,SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM,SDL_GPU_TEXTUREUSAGE_SAMPLER|SDL_GPU_TEXTUREUSAGE_COLOR_TARGET,edge,edge,n,mips);
+    if(!t)return NULL;
+    uint8_t *blank=NULL;
+    if(!count){blank=calloc((size_t)edge*edge,4);src=blank;if(!blank){release_texture(r,&t);return NULL;}}
+    bool ok=upload_texture(r,cmd,t,src,edge,edge,n,4);
+    free(blank);
+    if(!ok){release_texture(r,&t);return NULL;}
+    SDL_GenerateMipmapsForGPUTexture(cmd,t);
+    return t;
+}
 static bool pages(Renderer *r,SDL_GPUCommandBuffer *cmd,int slot,const uint8_t *src,size_t count,uint32_t edge){
     release_texture(r,&r->tex[slot]);
-    uint32_t n=(uint32_t)(count?count:1),mips=edge==512?10:8;
-    if(count>UINT32_MAX)return false;
-    r->tex[slot]=texture(r,SDL_GPU_TEXTURETYPE_2D_ARRAY,SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM,SDL_GPU_TEXTUREUSAGE_SAMPLER|SDL_GPU_TEXTUREUSAGE_COLOR_TARGET,edge,edge,n,mips);
-    if(!r->tex[slot])return false;
-    uint8_t *blank=NULL;
-    if(!count){blank=calloc((size_t)edge*edge,4);src=blank;if(!blank)return false;}
-    bool ok=upload_texture(r,cmd,r->tex[slot],src,edge,edge,n,4);
-    free(blank);
-    if(ok)SDL_GenerateMipmapsForGPUTexture(cmd,r->tex[slot]);
-    return ok;
+    r->tex[slot]=new_pages(r,cmd,src,count,edge);
+    return r->tex[slot]!=NULL;
+}
+static void thumbnail_override_release(Renderer *r,ThumbnailOverride *entry){
+    release_texture(r,&entry->texture);
+    free(entry->pixels);*entry=(ThumbnailOverride){0};
+}
+static void thumbnail_cache_clear(Renderer *r){
+    ThumbnailCache *c=&r->thumbnails;
+    for(size_t i=0;i<THUMB_OVERRIDE_MAX;i++)thumbnail_override_release(r,&c->entry[i]);
+    free(c->anchor);*c=(ThumbnailCache){0};
+}
+// Keep the original exact array as the anchor. A sparse revision uses at
+// most four one-layer array textures instead of regenerating every page's
+// mip chain. All textures are immutable after upload; released overrides
+// remain valid for queued readers under SDL's resource lifetime contract.
+static bool thumbnail_full(Renderer *r,SDL_GPUCommandBuffer *cmd,const uint8_t *src,size_t count,bool arm){
+    thumbnail_cache_clear(r);
+    if(!pages(r,cmd,THUMBS,src,count,THUMB_EDGE))return false;
+    if(!r->force_full_thumbnails&&count&&count<=THUMB_ANCHOR_MAX){
+        // The first array or a changed page count needs no extra allocation
+        // or copy. Arm only after a second same-sized revision, evidence
+        // that this visible array is changing rather than a static capture.
+        r->thumbnails.pages=count;
+        if(arm){
+            uint8_t *anchor=malloc(count*THUMB_BYTES);
+            if(anchor){memcpy(anchor,src,count*THUMB_BYTES);r->thumbnails.anchor=anchor;}
+        }
+    }
+    return true;
+}
+static bool thumbnail_pages(Renderer *r,SDL_GPUCommandBuffer *cmd,const uint8_t *src,size_t count){
+    ThumbnailCache *c=&r->thumbnails;
+    if(r->force_full_thumbnails||!c->anchor||c->pages!=count)
+        return thumbnail_full(r,cmd,src,count,c->pages==count);
+    uint32_t changed[THUMB_OVERRIDE_MAX];size_t n=0;
+    for(size_t i=0;i<count;i++)if(memcmp(c->anchor+i*THUMB_BYTES,src+i*THUMB_BYTES,THUMB_BYTES)){
+        if(n==THUMB_OVERRIDE_MAX)return thumbnail_full(r,cmd,src,count,false);
+        changed[n++]=(uint32_t)i;
+    }
+    // Retire overrides whose pages return to the anchor's bytes.
+    for(size_t i=0;i<THUMB_OVERRIDE_MAX;i++)if(c->entry[i].texture){
+        bool keep=false;
+        for(size_t j=0;j<n;j++)keep|=c->entry[i].page==changed[j];
+        if(!keep)thumbnail_override_release(r,&c->entry[i]);
+    }
+    for(size_t j=0;j<n;j++){
+        uint32_t page=changed[j];const uint8_t *pixels=src+(size_t)page*THUMB_BYTES;
+        ThumbnailOverride *entry=NULL,*empty=NULL;
+        for(size_t i=0;i<THUMB_OVERRIDE_MAX;i++){
+            ThumbnailOverride *e=&c->entry[i];
+            if(e->texture&&e->page==page){entry=e;break;}
+            if(!e->texture&&!empty)empty=e;
+        }
+        if(entry&&!memcmp(entry->pixels,pixels,THUMB_BYTES))continue;
+        if(!entry)entry=empty;
+        if(!entry)return thumbnail_full(r,cmd,src,count,false);
+        uint8_t *copy=entry->pixels?entry->pixels:malloc(THUMB_BYTES);
+        if(!copy)return thumbnail_full(r,cmd,src,count,false);
+        SDL_GPUTexture *t=new_pages(r,cmd,pixels,1,THUMB_EDGE);
+        if(!t){
+            if(!entry->pixels)free(copy);
+            return thumbnail_full(r,cmd,src,count,false);
+        }
+        release_texture(r,&entry->texture);
+        memcpy(copy,pixels,THUMB_BYTES);
+        *entry=(ThumbnailOverride){.texture=t,.pixels=copy,.page=page};
+    }
+    c->overrides=n;
+    return true;
+}
+static SDL_GPUTexture *thumbnail_layer(Renderer *r,uint32_t *page){
+    if(r->thumbnails.overrides)
+        for(size_t i=0;i<THUMB_OVERRIDE_MAX;i++){
+            const ThumbnailOverride *e=&r->thumbnails.entry[i];
+            if(e->texture&&e->page==*page){*page=0;return e->texture;}
+        }
+    return r->tex[THUMBS];
 }
 static void bindtex(Renderer *r,SDL_GPURenderPass *pass,SDL_GPUTexture *const *t,const bool *repeat,int n){
     SDL_GPUTextureSamplerBinding b[5];
@@ -553,8 +646,14 @@ static bool render(Renderer *r,SDL_GPUCommandBuffer *cmd,const Packet *p,const I
         if(!pages(r,cmd,ALBEDO,p->albedo,p->albedoCount,512))return fail("albedo");
         r->albedo_ready=true;r->albedo_revision=p->albedoRevision;
     }
+    if(!p->thumbnailCount&&r->thumbnails.pages){
+        // The base array may not represent the last revision once its
+        // temporary overrides are gone. The next visible draw rebuilds it.
+        if(r->thumbnails.overrides)r->thumbnail_ready=false;
+        thumbnail_cache_clear(r);
+    }
     if(p->thumbnailCount&&(!r->thumbnail_ready||p->thumbnailRevision!=r->thumbnail_revision)){
-        if(!pages(r,cmd,THUMBS,p->thumbnailPixels,p->thumbnailPages,128))return fail("thumbnails");
+        if(!thumbnail_pages(r,cmd,p->thumbnailPixels,p->thumbnailPages))return fail("thumbnails");
         r->thumbnail_ready=true;r->thumbnail_revision=p->thumbnailRevision;
     }
     // One contiguous pose upload covers the main model and all subdraws;
@@ -637,8 +736,9 @@ static bool render(Renderer *r,SDL_GPUCommandBuffer *cmd,const Packet *p,const I
         if(end>first){PIPE(SHAPE);SDL_PushGPUVertexUniformData(cmd,0,size,sizeof(size));bindbuf(pass,r->buf[SHAPES]);DRAW(end-first,1,first);}
         if(i==p->thumbnailCount)break;
         PIPE(THUMBNAIL);uint32_t icon[8]={0};memcpy(icon,&p->thumbnails[i],sizeof(Thumbnail));
+        SDL_GPUTexture *t[]={thumbnail_layer(r,&icon[4])};
         SDL_PushGPUVertexUniformData(cmd,0,icon,sizeof(icon));SDL_PushGPUVertexUniformData(cmd,1,size,sizeof(size));
-        SDL_GPUTexture *t[]={r->tex[THUMBS]};bindtex(r,pass,t,NULL,1);DRAW(4,1,0);first=end;
+        bindtex(r,pass,t,NULL,1);DRAW(4,1,0);first=end;
     }
     if(p->letterCount){PIPE(FONT);SDL_PushGPUVertexUniformData(cmd,0,size,sizeof(size));bindbuf(pass,r->buf[LETTERS]);SDL_GPUTexture *t[]={r->tex[ATLAS]};bindtex(r,pass,t,NULL,1);DRAW(p->letterCount,1,0);}
     SDL_EndGPURenderPass(pass);
@@ -880,6 +980,7 @@ bool kl_run(void *ctx,Callback cb,const char *title,Surface *s,uint32_t mode,con
     // The force flag is also a matched live-capture measurement control.
     r.force_scenery_uploads=mode==ReplayOutput||getenv("ASTRAL_EXPLORERS_FORCE_SCENERY_UPLOADS")!=NULL;
     r.force_fresh_scenery_staging=getenv("ASTRAL_EXPLORERS_FORCE_FRESH_SCENERY_STAGING")!=NULL;
+    r.force_full_thumbnails=getenv("ASTRAL_EXPLORERS_FORCE_FULL_THUMBNAILS")!=NULL;
     bool ok=false;
     if(mode==WindowOutput){
         r.window=SDL_CreateWindow(title,s->width,s->height,SDL_WINDOW_RESIZABLE|SDL_WINDOW_HIGH_PIXEL_DENSITY);
@@ -892,6 +993,7 @@ done:
     if(r.gpu){
         SDL_WaitForGPUIdle(r.gpu);
         release_scenery_stage(&r);
+        thumbnail_cache_clear(&r);
         for(int i=0;i<PIPE_COUNT;i++)if(r.pipelines[i])SDL_ReleaseGPUGraphicsPipeline(r.gpu,r.pipelines[i]);
         if(r.sky_compute)SDL_ReleaseGPUComputePipeline(r.gpu,r.sky_compute);
         for(int i=0;i<TEX_COUNT;i++)release_texture(&r,&r.tex[i]);

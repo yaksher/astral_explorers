@@ -1,0 +1,9 @@
+SDL GPU driver: vulkan
+Vulkan MSAA: 1
+2 identical Vulkan replay frames
+ASTRAL_EXPLORERS_FIRST_FRAME 207638528
+SDL GPU driver: vulkan
+Vulkan MSAA: 4
+2 identical Vulkan replay frames
+ASTRAL_EXPLORERS_FIRST_FRAME 207544320
+Vulkan depth/HUD and orientation fixture passed at 1x and 4x.
