@@ -107,20 +107,21 @@ struct Screen {
 }
 
 impl Screen {
-    // One sample on the centre ray per convex solid. This approximates
-    // partial coverage of a wide face or a sloping edge.
+    // One line of sight per receiver, ending at its nearest face.
     fn blocks(&self, target: &Receiver) -> bool {
-        if self.id == (target.body, target.hit.slot) {
+        if target.range <= 0. || self.id == (target.body, target.hit.slot) {
             return false;
         }
         let (center, radius) = self.shape.bounds();
-        let along = center.dot(target.ray);
-        if along <= 0. || along >= target.range {
-            return false;
-        }
-        let at = target.ray * along;
-        let delta = center - at;
-        delta.dot(delta) < radius * radius && self.shape.nearest(at).0 < 0.
+        let along = center.dot(target.ray).clamp(0., target.range);
+        let delta = center - target.ray * along;
+        // Use the sphere only for rejection. Tilted solids can intercept
+        // the segment far from this projection. Exclude grazing contact.
+        delta.dot(delta) < radius * radius
+            && self
+                .shape
+                .ray_entry(Vec3::ZERO, target.ray, target.range, -1e-7)
+                .is_some()
     }
 }
 
@@ -634,6 +635,49 @@ mod tests {
         assert_eq!(space.vel, Vec3::ZERO);
         assert!(space.debris[0].vel.y > 0.);
         assert!(space.debris[0].vel.y < before.y - f.vel.y);
+    }
+
+    #[test]
+    fn tilted_cover_blocks_only_the_segment_to_the_struck_face() {
+        let mut target = Receiver {
+            body: 2,
+            hit: Strike {
+                slot: 1,
+                arm: Vec3::ZERO,
+                impulse: Vec3::ZERO,
+                joules: 0.,
+                work: 0.,
+            },
+            ray: Vec3::X,
+            range: 4.,
+            share: 1.,
+        };
+        let blocks = |shape| Screen { id: (1, 1), shape }.blocks(&target);
+        // This taper crosses at x=3, even though its center is past the target.
+        let axis = Vec3::X + Vec3::Y;
+        let taper = Piece::tapered(Vec3::new(5., 2., 0.), axis, 6.5, 0.18, 0.08);
+        assert!(blocks(taper));
+        // A tilted panel crosses at x=2, a metre before its center projection.
+        let panel = |z| {
+            Piece::cuboid(
+                Vec3::new(3., 1., z),
+                axis,
+                Vec3::Z,
+                Vec3::new(2., 0.5, 0.06),
+            )
+        };
+        assert!(blocks(panel(0.)));
+        assert!(!blocks(panel(0.51)));
+        assert!(!blocks(Piece::sphere(Vec3::new(4.5, 0., 0.), 0.4)));
+        assert!(!blocks(Piece::sphere(Vec3::new(2., 0.5, 0.), 0.5)));
+        target.body = 1;
+        assert!(
+            !Screen {
+                id: (1, 1),
+                shape: taper
+            }
+            .blocks(&target)
+        );
     }
 
     #[test]
