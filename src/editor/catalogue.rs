@@ -404,17 +404,63 @@ fn nozzle_mark(g: &mut Canvas, b: Rect, part: Part, hot: bool) {
     g.center(mark.x + 22., mark.y + 3., 10., color, MONO, count);
 }
 
-fn matches_name(part: Part, query: &str) -> bool {
-    let matches = |name: &str| {
-        name.as_bytes()
-            .windows(query.len())
-            .any(|s| s.eq_ignore_ascii_case(query.as_bytes()))
-    };
+fn name_bytes(text: &str) -> impl Iterator<Item = u8> + Clone + '_ {
+    text.bytes()
+        .filter(u8::is_ascii_alphanumeric)
+        .map(|b| b.to_ascii_lowercase())
+}
+
+// Normalize once per filter rebuild. Names are scanned without allocating
+// strings for each tile. A punctuation-only query must not match everything.
+struct NameQuery {
+    bytes: [u8; files::MAX_NAME_CHARS],
+    len: usize,
+    empty: bool,
+}
+
+impl NameQuery {
+    fn new(query: &str) -> Self {
+        let mut result = Self {
+            bytes: [0; files::MAX_NAME_CHARS],
+            len: 0,
+            empty: query.is_empty(),
+        };
+        for byte in name_bytes(query) {
+            if result.len == result.bytes.len() {
+                result.len = 0;
+                return result;
+            }
+            result.bytes[result.len] = byte;
+            result.len += 1;
+        }
+        result
+    }
+
+    fn in_name(&self, name: &str) -> bool {
+        if self.len == 0 {
+            return self.empty;
+        }
+        let needle = &self.bytes[..self.len];
+        let mut bytes = name_bytes(name);
+        while let Some(first) = bytes.next() {
+            if first == needle[0]
+                && bytes
+                    .clone()
+                    .take(self.len - 1)
+                    .eq(needle[1..].iter().copied())
+            {
+                return true;
+            }
+        }
+        false
+    }
+}
+
+fn matches_name(part: Part, query: &NameQuery) -> bool {
     let spec = part.spec();
-    query.is_empty()
-        || matches(&spec.title)
-        || matches(&spec.label)
-        || matches!(spec.profile, craft::Profile::Engine { .. }) && matches(&spec.name)
+    query.in_name(&spec.title)
+        || query.in_name(&spec.label)
+        || matches!(spec.profile, craft::Profile::Engine { .. }) && query.in_name(&spec.name)
 }
 
 // A catalogue query is accepted once, but its result is drawn on every
@@ -439,12 +485,13 @@ impl FilterCache {
         }
         let canonical = std::ptr::eq(parts, craft::parts());
         if !canonical || !self.canonical || self.category != category || self.query != query {
+            let needle = NameQuery::new(query);
             self.matches.clear();
             self.matches.extend(
                 parts
                     .iter()
                     .copied()
-                    .filter(|&p| category.includes(p) && matches_name(p, query)),
+                    .filter(|&p| category.includes(p) && matches_name(p, &needle)),
             );
             self.query.clear();
             self.query.push_str(query);
@@ -779,14 +826,42 @@ mod tests {
             ),
             ("rl10", vec!["RL10", "TwinRL10"]),
         ] {
+            let query = NameQuery::new(query);
             let found: Vec<_> = craft::parts()
                 .iter()
                 .copied()
-                .filter(|&part| matches_name(part, query))
+                .filter(|&part| matches_name(part, &query))
                 .map(|part| part.spec().name.as_ref())
                 .collect();
             assert_eq!(found, names);
         }
+    }
+
+    #[test]
+    fn hardware_names_ignore_spacing_and_punctuation() {
+        let full = craft::parts();
+        let mut cache = FilterCache::default();
+        for (variants, expected) in [
+            (["F-1", "f 1", "F1"], "F1"),
+            (["R-4D", "r 4 d", "R4D"], "R4D"),
+            (["RL10", "rl-10", "RL 10"], "RL10"),
+            (["MarCO", "mar co", "MAR-CO"], "MarCOCore"),
+        ] {
+            let first = cache.select(full, Category::All, variants[0]).to_vec();
+            assert!(first.iter().any(|p| p.spec().name.as_ref() == expected));
+            for query in &variants[1..] {
+                assert_eq!(cache.select(full, Category::All, query), first);
+                let builds = cache.rebuilds;
+                assert_eq!(cache.select(full, Category::All, query), first);
+                assert_eq!(cache.rebuilds, builds);
+            }
+        }
+        for query in ["-", " / . ", "___"] {
+            assert!(cache.select(full, Category::All, query).is_empty());
+        }
+        assert_eq!(cache.select(full, Category::All, "").len(), full.len());
+        assert!(!matches_name(Part::F1, &NameQuery::new("kerosene")));
+        assert!(!NameQuery::new(&"a".repeat(files::MAX_NAME_CHARS + 1)).in_name("aaa"));
     }
 
     #[test]
@@ -1075,10 +1150,11 @@ mod filter_cache_tests {
     use astral_explorers::craft::stock::{Core, Tank};
 
     fn reference(parts: &[Part], category: Category, query: &str) -> Vec<Part> {
+        let query = NameQuery::new(query);
         parts
             .iter()
             .copied()
-            .filter(|&p| category.includes(p) && matches_name(p, query))
+            .filter(|&p| category.includes(p) && matches_name(p, &query))
             .collect()
     }
 
