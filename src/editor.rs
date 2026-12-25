@@ -1408,7 +1408,8 @@ fn info(g: &mut Canvas, p: Part, y: f32, atm: f64) {
         ("Wheel", spec.torque / 1000., "kN m"),
         ("Full draw", spec.wheel_drain, "EC/s"),
     ];
-    let extra = equipment.iter().filter(|v| v.1 > 0.).count();
+    let duct = spec.intake_kg_s > 0.;
+    let extra = equipment.iter().filter(|v| v.1 > 0.).count() + usize::from(duct);
     let stats = if spec.thrust > 0. { 6 } else { 3 };
     let h = 75. + (stats + extra) as f32 * 27.;
     let height = h + if config::editable(p) { 28. } else { 0. };
@@ -1421,7 +1422,8 @@ fn info(g: &mut Canvas, p: Part, y: f32, atm: f64) {
     let x = r.x + 14.;
     let size = 16. * ((r.w - 28.) / measured).min(1.);
     g.txt(x, y + 10., size, WHITE, BOLD, name);
-    g.txt(x, y + 33., 12., AMBER, MONO, &spec.kind);
+    let kind = if duct { "Air intake" } else { &spec.kind };
+    g.txt(x, y + 33., 12., AMBER, MONO, kind);
     well(g, rect(r.x + 7., y + 56., r.w - 14., r.h - 63.));
     let mut line = |j: usize, name: &str, value: std::fmt::Arguments| {
         let yy = y + 68. + j as f32 * 27.;
@@ -1441,25 +1443,47 @@ fn info(g: &mut Canvas, p: Part, y: f32, atm: f64) {
         );
     }
     if spec.thrust > 0. {
-        line(
-            3,
-            if atm == 0. {
-                "Thrust (vac)"
-            } else {
-                "Thrust (1 atm)"
-            },
-            format_args!("{:.0} kN", spec.thrust_at_pressure(atm) / 1000.),
-        );
+        let thrust_atm = if spec.airbreathing { 1. } else { atm };
+        let label = if thrust_atm == 0. {
+            "Thrust (vac)"
+        } else {
+            "Thrust (1 atm)"
+        };
+        let thrust = spec.thrust_at_pressure(thrust_atm);
+        if thrust >= 1000. {
+            line(3, label, format_args!("{:.0} kN", thrust / 1000.));
+        } else if thrust > 0. && thrust < 0.05 {
+            line(3, label, format_args!("<0.1 N"));
+        } else {
+            line(3, label, format_args!("{thrust:.1} N"));
+        }
         line(
             4,
             "Isp (1 atm)",
-            format_args!("{:.0} s", spec.isp_sea_level.unwrap_or(spec.isp)),
+            format_args!("{:.0} s", spec.isp_at_pressure(1.)),
         );
-        line(5, "Isp (vacuum)", format_args!("{:.0} s", spec.isp));
+        if spec.air_draw_kg_s > 0. {
+            line(5, "Air demand", format_args!("{} kg/s", spec.air_draw_kg_s));
+        } else if spec.airbreathing {
+            line(5, "Intake", format_args!("Integral"));
+        } else {
+            line(5, "Isp (vacuum)", format_args!("{:.0} s", spec.isp));
+        }
+    }
+    if duct {
+        line(
+            stats,
+            "Duct capacity",
+            format_args!("{} kg/s", spec.intake_kg_s),
+        );
     }
     for (i, (name, amount, unit)) in equipment.into_iter().filter(|v| v.1 > 0.).enumerate() {
         let decimals = if amount.fract() == 0. { 0 } else { 3 };
-        line(i + stats, name, format_args!("{amount:.decimals$} {unit}"));
+        line(
+            i + stats + usize::from(duct),
+            name,
+            format_args!("{amount:.decimals$} {unit}"),
+        );
     }
     if config::editable(p) {
         g.center(
@@ -1838,7 +1862,7 @@ mod tests {
     }
 
     #[test]
-    fn tooltips_show_both_isp_ratings_only_for_motors() {
+    fn tooltip_isp_ratings_match_the_motor_pressure_curves() {
         for &part in craft::parts() {
             let mut frame = Frame::default();
             info(&mut Canvas::new(&mut frame, &test_input()), part, TOP, 1.);
@@ -1852,15 +1876,74 @@ mod tests {
                 assert!(rows.is_empty());
                 continue;
             }
-            assert_eq!(rows.len(), 2);
+            assert_eq!(rows.len(), if spec.airbreathing { 1 } else { 2 });
             assert_eq!(rows[0][0].text, "Isp (1 atm)");
             assert_eq!(
                 rows[0][1].text,
-                format!("{:.0} s", spec.isp_sea_level.unwrap_or(spec.isp))
+                format!("{:.0} s", spec.isp_at_pressure(1.))
             );
-            assert_eq!(rows[1][0].text, "Isp (vacuum)");
-            assert_eq!(rows[1][1].text, format!("{:.0} s", spec.isp));
-            assert!(rows[1][0].y > rows[0][0].y);
+            if !spec.airbreathing {
+                assert_eq!(rows[1][0].text, "Isp (vacuum)");
+                assert_eq!(rows[1][1].text, format!("{:.0} s", spec.isp));
+                assert!(rows[1][0].y > rows[0][0].y);
+            }
+        }
+    }
+
+    #[test]
+    fn bay_and_hangar_hover_show_thruster_and_intake_ratings() {
+        use crate::ui_scale::UiScale;
+
+        for horizontal in [false, true] {
+            let mut editor = Editor::with_design(Craft::empty(), "Tooltip test", horizontal);
+            let (gr_label, gr_thrust) = if horizontal {
+                ("Thrust (1 atm)", "<0.1 N")
+            } else {
+                ("Thrust (vac)", "1.1 N")
+            };
+            for (query, label, value, static_thrust) in [
+                ("GPIM GR-1", gr_label, gr_thrust, None),
+                ("Ghost", "Air demand", "38 kg/s", Some("22 kN")),
+                ("JT8D-17", "Air demand", "148.3 kg/s", Some("71 kN")),
+                ("HF120", "Intake", "Integral", Some("9 kN")),
+                ("727 dorsal intake", "Duct capacity", "148.3 kg/s", None),
+            ] {
+                editor.filter_parts(query).unwrap();
+                for scale in [UiScale::MIN, UiScale::MAX] {
+                    let mut frame = Frame::default();
+                    let factor = scale.factor();
+                    let mut input = test_input();
+                    let tile = catalogue::tile(input.height / factor, 0);
+                    (input.mx, input.my) = (tile.cx() * factor, tile.cy() * factor);
+                    let mut g = Canvas::scaled(&mut frame, &input, scale);
+                    editor.draw(&mut g, 0.);
+                    let texts = &g.f.texts[..g.text_count];
+                    let row = |name: &str| {
+                        texts
+                            .windows(2)
+                            .find(|pair| pair[0].text == name)
+                            .unwrap_or_else(|| {
+                                panic!(
+                                    "{query}: {name} is missing at {scale:?}, hangar {horizontal}"
+                                )
+                            })
+                    };
+                    let [heading, reading] = row(label) else {
+                        unreachable!()
+                    };
+                    assert_eq!(reading.text, value);
+                    assert_eq!(heading.y, reading.y);
+                    let heading_right =
+                        heading.x + platform::measure(&heading.text, heading.size, heading.font);
+                    assert!(heading_right < reading.x);
+                    assert!(reading.y + reading.size < input.height - FOOT * factor);
+                    if let Some(thrust) = static_thrust {
+                        assert_eq!(row("Thrust (1 atm)")[1].text, thrust);
+                        assert!(!texts.iter().any(|t| t.text == "Isp (vacuum)"));
+                    }
+                }
+            }
+            assert!(editor.craft.is_empty() && editor.undo.is_empty());
         }
     }
 
