@@ -1,0 +1,7 @@
+SDL GPU driver: vulkan
+Vulkan MSAA: 4
+3 identical Vulkan capture frames
+neutral callback 0 320x240
+neutral callback 1 320x240
+neutral callback 2 320x240
+neutral capture: three readbacks, asymmetric pixel oracle pass

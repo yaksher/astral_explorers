@@ -1,0 +1,8 @@
+neutral resize submit 0 1080x720
+neutral resize submit 1 1280x800
+neutral resize submit 2 1080x720
+neutral resize submit 3 1080x720
+neutral volume tag=0 all mip words exact
+neutral volume tag=1 all mip words exact
+neutral volume tag=0 all mip words exact
+neutral volume tag=1 all mip words exact
