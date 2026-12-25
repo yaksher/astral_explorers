@@ -140,6 +140,7 @@ impl Readings {
             }
         } else if let Some(p) = prop {
             let rated = s.shaft_power_kw();
+            let rpm = f.propeller_hz(i).unwrap_or_default() * 60.;
             self.meter(
                 "Shaft power",
                 format_args!("{:.1} / {rated:.0} kW", p.shaft_kw),
@@ -148,7 +149,7 @@ impl Readings {
             );
             self.line(
                 "Propeller",
-                format_args!("{:.4} m", s.propeller_diameter_m()),
+                format_args!("{rpm:.0} rpm / {:.4} m", s.propeller_diameter_m()),
                 SILVER,
             );
             self.line("Thrust", format_args!("{:.2} kN", p.thrust * 0.001), MINT);
@@ -488,6 +489,10 @@ fn part_readout_separates_shortening_from_dents_and_clears_on_selection() {
 
 #[test]
 fn caravan_readout_tracks_shaft_power_thrust_and_fuel() {
+    use crate::{
+        platform::{Frame, Text, measure, test_input},
+        ui_scale::UiScale,
+    };
     use astral_explorers::craft::{Craft, Part};
 
     let mut craft = Craft::empty();
@@ -495,8 +500,12 @@ fn caravan_readout_tracks_shaft_power_thrust_and_fuel() {
         craft.insert(part, craft.stack_len()).unwrap();
     }
     let mut f = Flight::try_new(&craft).unwrap();
-    let mut data = Readings::default();
-    data.refresh(&f, 2);
+    let mut window = Window {
+        id: 2,
+        pinned: false,
+        bounds: rect(450., 120., WIDTH, 340.),
+        data: Readings::default(),
+    };
     let value = |data: &Readings, label| {
         data.rows
             .iter()
@@ -505,11 +514,13 @@ fn caravan_readout_tracks_shaft_power_thrust_and_fuel() {
             .value
             .clone()
     };
-    assert_eq!(value(&data, "Shaft power"), "0.0 / 647 kW");
-    assert_eq!(value(&data, "Thrust"), "0.00 kN");
-    assert_eq!(value(&data, "Fuel flow"), "0.0000 kg/s");
-    assert_eq!(value(&data, "Propulsive efficiency"), "0.0%");
-    assert_eq!(value(&data, "Propeller"), "2.5908 m");
+    window.data.refresh(&f, 2);
+    let data = &window.data;
+    assert_eq!(value(data, "Shaft power"), "0.0 / 647 kW");
+    assert_eq!(value(data, "Thrust"), "0.00 kN");
+    assert_eq!(value(data, "Fuel flow"), "0.0000 kg/s");
+    assert_eq!(value(data, "Propulsive efficiency"), "0.0%");
+    assert_eq!(value(data, "Propeller"), "0 rpm / 2.5908 m");
     assert!(!data.rows.iter().any(|r| r.label == "Specific impulse"));
 
     f.set_throttle(0.5);
@@ -518,21 +529,22 @@ fn caravan_readout_tracks_shaft_power_thrust_and_fuel() {
     let output = f.propeller_output(2).unwrap();
     assert!(output.shaft_kw > 0. && output.shaft_kw < 647.);
     assert!(output.thrust > 0. && output.fuel_kg_s > 0.);
-    data.refresh(&f, 2);
+    window.data.refresh(&f, 2);
+    let data = &window.data;
     assert_eq!(
-        value(&data, "Shaft power"),
+        value(data, "Shaft power"),
         format!("{:.1} / 647 kW", output.shaft_kw)
     );
     assert_eq!(
-        value(&data, "Thrust"),
+        value(data, "Thrust"),
         format!("{:.2} kN", output.thrust * 0.001)
     );
     assert_eq!(
-        value(&data, "Fuel flow"),
+        value(data, "Fuel flow"),
         format!("{:.4} kg/s", output.fuel_kg_s)
     );
     assert_eq!(
-        value(&data, "Propulsive efficiency"),
+        value(data, "Propulsive efficiency"),
         format!("{:.1}%", output.efficiency * 100.)
     );
 
@@ -541,14 +553,50 @@ fn caravan_readout_tracks_shaft_power_thrust_and_fuel() {
     let full = f.propeller_output(2).unwrap();
     assert!((full.thrust - 13_305.).abs() < 30.);
     assert!((full.fuel_kg_s - 0.11923).abs() < 0.0001);
-    data.refresh(&f, 2);
-    assert_eq!(value(&data, "Shaft power"), "647.0 / 647 kW");
+    window.data.refresh(&f, 2);
+    assert_eq!(value(&window.data, "Shaft power"), "647.0 / 647 kW");
+
+    let check_propeller = |window: &Window, rpm: f64| {
+        let expected = format!("{rpm:.0} rpm / 2.5908 m");
+        assert_eq!(value(&window.data, "Propeller"), expected);
+        let input = test_input();
+        for scale in [UiScale::MIN, UiScale::MAX] {
+            let mut frame = Frame::default();
+            let mut g = Canvas::scaled(&mut frame, &input, scale);
+            window.draw(&mut g, false);
+            let texts = &g.f.texts[..g.text_count];
+            let label = texts.iter().find(|t| t.text == "Propeller").unwrap();
+            let reading = texts.iter().find(|t| t.text == expected).unwrap();
+            let right = |t: &Text| t.x + measure(&t.text, t.size, t.font);
+            assert!((label.y - reading.y).abs() <= 2. * g.scale);
+            assert!(right(label) < reading.x);
+            assert!(right(reading) <= window.bounds.right() * g.scale);
+        }
+    };
+    for _ in 0..60 {
+        f.step(1. / 60.);
+    }
+    let powered_rpm = f.propeller_hz(2).unwrap() * 60.;
+    assert!(powered_rpm >= 1000.);
+    window.data.refresh(&f, 2);
+    let row_count = window.data.rows.len();
+    check_propeller(&window, powered_rpm);
+
+    f.set_throttle(0.);
+    f.step(0.1);
+    let coasting_rpm = f.propeller_hz(2).unwrap() * 60.;
+    assert!(coasting_rpm > 0. && coasting_rpm < powered_rpm);
+    window.data.refresh(&f, 2);
+    assert_eq!(value(&window.data, "Shaft power"), "0.0 / 647 kW");
+    assert_eq!(window.data.rows.len(), row_count);
+    check_propeller(&window, coasting_rpm);
 
     let mut rocket = Craft::empty();
     for part in [Part::FriendshipCommand, Part::Tank, Part::Engine] {
         rocket.insert(part, rocket.stack_len()).unwrap();
     }
-    data.refresh(&Flight::try_new(&rocket).unwrap(), 2);
+    window.data.refresh(&Flight::try_new(&rocket).unwrap(), 2);
+    let data = &window.data;
     assert!(data.rows.iter().any(|r| r.label == "Specific impulse"));
     assert!(!data.rows.iter().any(|r| r.label == "Shaft power"));
 }
