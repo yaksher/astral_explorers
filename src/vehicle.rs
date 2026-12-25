@@ -1117,7 +1117,8 @@ impl Builder<'_> {
     fn radial_decoupler(&mut self, w: f32, h: f32) {
         self.block(0., h * 0.5, -0.13, [w, h, 0.08], IRON);
         for d in [0.24, h - 0.24] {
-            self.block(0., d, 0., [w, 0.32, 0.20], GOLD);
+            // Inset the catches where they overlap the sides of the back plate.
+            self.block(0., d, 0., [w * 0.94, 0.32, 0.20], GOLD);
             self.block(0., d, 0.105, [0.44, 0.38, 0.09], STEEL);
             self.block(0., d, 0.15, [0.33, 0.09, 0.04], INK);
         }
@@ -1794,14 +1795,21 @@ fn generate(
             Profile::Separator => b.stack_decoupler(r, h),
             Profile::Adapter { .. } => b.adapter(spec, fold.section),
             Profile::Rail if spec.ejection_energy > 0. => {
-                // The red face points along the launch axis (+Z).
+                // Leave the white bands raised on all four sides, including
+                // the red launch face (+Z). They define the mounting depth.
                 let d = spec.mount_depth;
-                b.block(0., h * 0.5, -0.05 * d, [spec.width, h, d * 0.9], INK);
                 b.block(
                     0.,
                     h * 0.5,
-                    0.45 * d,
-                    [spec.width * 0.76, h * 0.86, 0.1 * d],
+                    -0.05 * d,
+                    [spec.width * 0.94, h, d * 0.84],
+                    INK,
+                );
+                b.block(
+                    0.,
+                    h * 0.5,
+                    0.41 * d,
+                    [spec.width * 0.76, h * 0.86, 0.12 * d],
                     0xe74b35ff,
                 );
                 for y in [0.18, 0.82] {
@@ -2119,6 +2127,49 @@ mod tests {
         let radius = Booster.spec().width * 0.5;
         for v in tail {
             assert!(v.pos[0].hypot(v.pos[2]) <= radius + 1e-5);
+        }
+    }
+
+    #[test]
+    fn radial_decouplers_have_no_overlapping_coplanar_faces() {
+        use astral_explorers::craft::{Craft, Part};
+
+        // Two coplanar convex faces are disjoint if either one has an
+        // edge that puts the entire other face outside it. Shared edges
+        // are OK, including the slanted edges of the painted stripes.
+        fn separated(a: &[Vertex], b: &[Vertex]) -> bool {
+            let dot = |a: V, b: V| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+            let n = a[0].normal;
+            dot(n, b[0].normal) < 0.999
+                || dot(n, sub(a[0].pos, b[0].pos)).abs() > 1e-6
+                || (0..4).any(|i| {
+                    let p = a[i].pos;
+                    let inward = cross(n, sub(a[(i + 1) % 4].pos, p));
+                    b.iter().all(|q| dot(inward, sub(q.pos, p)) <= 1e-6)
+                })
+        }
+
+        let template = Craft::default().check().instances()[0];
+        let mut mesh = Mesh::default();
+        for part in [
+            Radial,
+            Part::SpringRail,
+            Part::from_code(b'K'.into()).unwrap(),
+        ] {
+            let instance = Instance { part, ..template };
+            build(&mut mesh, &[instance], false, &[], &[], None);
+            assert!(!mesh.vertices.is_empty());
+            let faces = mesh.vertices.chunks_exact(4);
+            for (i, a) in faces.clone().enumerate() {
+                for b in faces.clone().skip(i + 1) {
+                    assert!(
+                        separated(a, b) || separated(b, a),
+                        "{part:?} overlapping colors {:08x} and {:08x}",
+                        a[0].color,
+                        b[0].color
+                    );
+                }
+            }
         }
     }
 
