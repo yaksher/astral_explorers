@@ -1,0 +1,21 @@
+Base 4e660edcfc1531e5226d099940eec57502ec855e
+Linux x86-64, Mesa 25.0.7-2+deb13u1 llvmpipe LLVM 19.1.7 (CPU device), Vulkan 1.4.309 loader
+SDL offscreen, LP_NUM_THREADS=1, taskset CPU1, VK_LAYER_KHRONOS_validation 1.4.309 enabled
+/tmp/astral-ring-probe-51/sceneryProbe.comp.hlsl
+32 identical neutral GPU probe passes, 32768 B output; 1 texture, 1 transfer, 1 pipeline; warmed thread CPU p50 0.036 ms, p95 0.230 ms (submit/readback only, not GPU timing)
+row 0: max channel error 3.6477282e-06 (limit 0.0015)
+row 1: max channel error 0 (limit 0)
+row 2: max channel error 2.5144261e-06 (limit 0.0015)
+row 3: max channel error 6.4919971e-06 (limit 0.002)
+row 4: max channel error 7.3147944e-06 (limit 0.002)
+row 5: max channel error 1.2512207e-06 (limit 2e-05)
+row 6: max channel error 0 (limit 0)
+row 7: max channel error 0 (limit 0)
+ring luminance shade/lit (reverse shade/lit): 0.050625/0.265076 (0.067430/0.394169)
+sphere ring shadow range 0.321064 to 1.000000; exposure 3.0 to 14.0
+2048 RGBA32F shader probes passed (no simulated movement or game state)
+
+SHA-256 (raw RGBA32F readback / SPIR-V / generated HLSL):
+816d37fa7be42f377c8f425f4327203523e6b9066000ebe4fa40946e7d8c2070  probe.f32
+b0c40a3a88335442da76e196a33e344ddaffc7e39c925335a219efe470b4d5a3  sceneryProbe.spv
+2f7eed48fee8552f52086e756d383345ee624ef62cf4b76da4c8c67201ebb8a6  sceneryProbe.comp.hlsl
