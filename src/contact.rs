@@ -150,12 +150,19 @@ struct Frame {
     axis: Vec3,
     right: Vec3,
     kind: Part,
+    tank_shape: Option<crate::craft::TankShape>,
     reach: f64,
     id: usize,
 }
 
 #[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
 struct Leg(u8);
+
+impl Frame {
+    fn hardware(self) -> crate::craft::Hardware {
+        crate::craft::Hardware::new(self.kind, self.tank_shape)
+    }
+}
 
 impl Leg {
     fn radial(self, frame: Frame) -> Vec3 {
@@ -515,7 +522,7 @@ impl Hull {
         let mut high = low;
         let mut capacity = 0;
         for (part, v) in instances.iter().enumerate() {
-            let spec = v.part.spec();
+            let spec = v.hardware();
             let h = v.height();
             let r = v.width() * 0.5;
             // Every point of the profile shares this transform and bell state.
@@ -530,6 +537,7 @@ impl Hull {
                 nose,
                 host: None,
                 kind: v.part,
+                tank_shape: v.tank,
                 reach: v
                     .wing
                     .map_or_else(
@@ -635,12 +643,11 @@ impl Hull {
                 }
                 Profile::Booster if spec.model.is_empty() => {
                     ring(0., 0.);
-                    ring(PartCrush::NOSE.0, PartCrush::NOSE.1);
-                    let [shoulder, radius] = Spec::BOOSTER_SHELL[3];
-                    ring(shoulder, radius);
-                    ring(Spec::BOOSTER_SHELL[4][0], r);
-                    ring(Spec::BOOSTER_SHELL[5][0], r);
-                    ring(h, PartCrush::BOOSTER_BELL);
+                    let shell = spec.booster_shell();
+                    for [depth, radius] in shell[2..=5].iter().copied() {
+                        ring(depth, radius);
+                    }
+                    ring(h, shell[8][1]);
                 }
                 Profile::Engine { cluster } if v.exposed && spec.model.is_empty() => {
                     ring(0., r);
@@ -850,10 +857,11 @@ impl Hull {
                     ring(h - Spec::ADAPTER_COLLAR, r);
                     ring(h, r);
                 }
-                Profile::Engine { .. }
-                | Profile::Tank { .. }
-                | Profile::Separator
-                | Profile::Module { radial: false } => {
+                Profile::Tank { .. } => {
+                    ring(0., spec.top_width * 0.5);
+                    ring(h, spec.bottom_width * 0.5);
+                }
+                Profile::Engine { .. } | Profile::Separator | Profile::Module { radial: false } => {
                     ring(0., r);
                     ring(h, r);
                 }
@@ -978,7 +986,7 @@ impl Hull {
     pub fn gear_frame(&self, solid: &Solid) -> Option<(Vec3, Vec3, Vec3)> {
         let (Link::Strut(leg) | Link::Sole(leg)) = solid.gear?;
         let f = self.shape.frames[solid.slot];
-        let half = f64::from(f.kind.spec().height) * 0.5;
+        let half = f64::from(f.hardware().height) * 0.5;
         Some((
             f.center + f.axis * (half - HINGE_DEPTH),
             f.axis,
@@ -1052,7 +1060,7 @@ impl Hull {
         let axis = pose.direction(f.axis);
         Some((
             f.id,
-            pose.point(f.center) + axis * (0.5 * f64::from(f.kind.spec().height)),
+            pose.point(f.center) + axis * (0.5 * f64::from(f.hardware().height)),
             axis,
         ))
     }
@@ -1109,7 +1117,7 @@ impl Hull {
                     || fold.section != ShellSection::Whole
                     || fold.fins != [0; 4] && f.kind.spec().fins
                 {
-                    air.reshape(row, i, f.kind, fold);
+                    air.reshape(row, i, f.hardware(), fold);
                     center = center + motion.direction(fold.center_offset(*f));
                 }
             }
@@ -1158,7 +1166,7 @@ impl Hull {
                     (
                         new.offset(frame) - old.offset(frame),
                         f64::from(new.radial()) - f64::from(old.radial()),
-                        f64::from(frame.kind.spec().width * 0.5 - new.radial()),
+                        f64::from(frame.hardware().width * 0.5 - new.radial()),
                     )
                 });
                 // Rebuilds start from the full shell. An existing section
@@ -1167,7 +1175,7 @@ impl Hull {
                     (0., depth)
                 } else {
                     debug_assert_eq!(old.section, ShellSection::Whole);
-                    let trim = new.cut_depth(frame.kind);
+                    let trim = new.cut_depth(frame);
                     if new.section == ShellSection::Fore {
                         (0., depth + trim)
                     } else {
@@ -1182,7 +1190,15 @@ impl Hull {
                 } else {
                     0.
                 };
-                (tip, base, side, growth)
+                let split = if old.section != new.section && frame.tank() {
+                    let s = frame.hardware();
+                    let t = s.split_station(new.radial());
+                    0.5 * f64::from(s.bottom_width - s.top_width)
+                        * if tip > 0. { t } else { 1. - t }
+                } else {
+                    0.
+                };
+                (tip, base, side, growth, split)
             };
             let retract = |slot: usize, fin: Fin| {
                 let old = shape.folds.get(slot).copied().unwrap_or_default();
@@ -1196,15 +1212,17 @@ impl Hull {
                 if let Some(fin) = solid.fin {
                     solid.piece.fold_fin(retract(solid.slot, fin));
                 } else if folded && (solid.end != End::Fixed || frame.wall()) {
-                    let (tip, amount, side, growth) = delta(solid.slot, frame);
+                    let (tip, amount, side, growth, split) = delta(solid.slot, frame);
                     if tip > 0. {
-                        solid.piece.crush_cap(tip, 0.);
+                        solid.piece.crush_cap(tip, split);
                     }
                     let shorten = amount > 0. && solid.end != End::Fixed;
                     if shorten {
                         match solid.end {
                             End::Nose => solid.piece.crush_cap(amount, growth),
-                            End::Shell | End::Bell => solid.piece.crush_base(amount, 0.),
+                            End::Shell | End::Bell => solid
+                                .piece
+                                .crush_base(amount, if tip == 0. { split } else { 0. }),
                             End::Fixed => unreachable!(),
                         }
                     }
@@ -1217,7 +1235,7 @@ impl Hull {
                             if !cluster {
                                 solid.piece.trim_throat(shrink * 2.);
                             }
-                        } else if frame.tank() {
+                        } else if frame.tank() && !frame.hardware().tapered() {
                             solid.piece.narrow(shift, radius);
                         } else {
                             solid.piece.inset_section(shift, shrink);
@@ -1250,13 +1268,14 @@ impl Hull {
                 if let Some(fin) = site.fin {
                     site.at = site.at - fin.axis(frame) * retract(site.part, fin);
                 } else if folded && (site.moving_end || frame.wall() || frame.kind.can_tear()) {
-                    let (tip, depth, side, growth) = delta(site.part, frame);
+                    let (tip, depth, side, growth, split) = delta(site.part, frame);
                     if tip > 0. && !site.moving_end {
                         site.at = site.at - frame.axis * tip;
+                        site.radius += split;
                     }
                     if site.moving_end {
                         site.at = site.at + frame.end_axis() * depth;
-                        site.radius += growth;
+                        site.radius += growth - if tip == 0. { split } else { 0. };
                     }
                     let outlet = site.moving_end
                         && frame.exposed
@@ -1265,12 +1284,12 @@ impl Hull {
                         && !outlet
                     {
                         site.at = site.at + shift;
-                        if frame.tank() {
+                        if frame.tank() && !frame.hardware().tapered() {
                             site.radius = radius;
                         } else if site.radius > 0. {
                             site.radius -= shrink;
                         } else {
-                            let (h, r) = PartCrush::NOSE;
+                            let [h, r] = frame.hardware().booster_shell()[2];
                             site.at = site.at - frame.axis * (shrink * f64::from(h) / f64::from(r));
                         }
                     }
@@ -2027,7 +2046,7 @@ impl Hull {
                             Some(crush),
                         ),
                     };
-                    *damage = (*damage + work * scale / frame.kind.spec().impact).min(1.);
+                    *damage = (*damage + work * scale / frame.hardware().impact).min(1.);
                     result.damaged |= percent(*damage) != self.damage[point.part];
                     if normal > 0.
                         && frame.yields_on_ground()
@@ -2494,6 +2513,34 @@ mod tests {
         assert!(changed && (work / capacity - 0.75).abs() < 1e-12);
         assert_eq!(cut.fold(&piece).fins, [0, 0, 0, 255]);
         assert_eq!(piece.bend_fin(cut, fin, capacity), (0., false));
+    }
+
+    #[test]
+    fn tank_shape_cut_retains_equal_volume_and_a_common_rim() {
+        for spec in ["100:300", "300:100"] {
+            let craft = Craft::decode(&format!("KSP13 0 Ba[{spec}:500:M]")).unwrap();
+            let mut volume = 0.;
+            let mut rim: Option<(Vec3, f64)> = None;
+            for fore in [true, false] {
+                let mut hull = Hull::new(craft.check().instances());
+                let mut crush = Crush::default();
+                crush.divide(0, fore);
+                hull.apply_wear(&[1.], &crush);
+                let f = &hull.shape.features;
+                let cap = f[usize::from(fore)];
+                let span = (f[0].at - f[1].at).len();
+                let (a, b) = (f[0].radius, f[1].radius);
+                let v = span * (a * a + a * b + b * b);
+                assert!((v - 5. * (0.25 + 0.75 + 2.25) * 0.5).abs() < 1e-5);
+                volume += v;
+                if let Some((at, r)) = rim {
+                    assert!((cap.at - at).len() < 1e-6);
+                    assert!((cap.radius - r).abs() < 1e-6);
+                }
+                rim = Some((cap.at, cap.radius));
+            }
+            assert!((volume - 16.25).abs() < 1e-6);
+        }
     }
 
     #[test]

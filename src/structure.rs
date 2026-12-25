@@ -222,25 +222,36 @@ struct Member {
 
 impl Member {
     fn bake(id: usize, v: Instance) -> Self {
-        let spec = v.part.spec();
+        let spec = v.hardware();
         let pose = v.transform();
         let radius = f64::from(v.width()) * 0.5;
         // The wall station lies between the end fittings. Bake its
         // section independently of any smaller neighbour or radial lug.
         let bore = match spec.profile {
             Profile::Adapter { top_width } => 0.5 * (f64::from(top_width) * 0.5 + radius),
+            _ if spec.tapered() => 0.25 * f64::from(spec.top_width + spec.bottom_width),
             _ => radius,
         };
         let inv_force = yield_forces(bore, spec.imported).1.recip();
         let axis = vector(pose.direction([0., 1., 0.])).normalized();
+        let taper = spec.tapered().then(|| {
+            Tensor::frustum(
+                axis,
+                0.5 * f64::from(spec.top_width),
+                0.5 * f64::from(spec.bottom_width),
+                v.height().into(),
+            )
+        });
         Self {
             id,
-            center: vector(pose.center()),
+            center: vector(pose.center()) + axis * taper.map_or(0., |t| t.0),
             dry: v.dry(),
             inv_force,
             inv_moment: inv_force / bore,
             pod: spec.crew > 0,
-            own: if let Some(wing) = v.wing {
+            own: if let Some((_, tensor)) = taper {
+                tensor
+            } else if let Some(wing) = v.wing {
                 let span = vector(pose.direction([1., 0., 0.]))
                     .cross(axis)
                     .normalized();
@@ -501,7 +512,7 @@ fn joints(craft: &Craft, report: &Report) -> Vec<Joint> {
     // extra bending arm when a child has been moved off center.
     let axial = |child: usize, parent: usize| {
         let p = parts[parent];
-        let spec = p.part.spec();
+        let spec = p.hardware();
         let (y, outward) = if child > parent {
             (-spec.height, -1.)
         } else {
@@ -514,11 +525,11 @@ fn joints(craft: &Craft, report: &Report) -> Vec<Joint> {
         } else {
             (child, parent)
         };
-        let bottom = parts[upper].part.spec().width;
-        let lower = parts[lower].part.spec();
+        let bottom = parts[upper].hardware().bottom_width;
+        let lower = parts[lower].hardware();
         let top = match lower.profile {
             Profile::Adapter { top_width } => top_width,
-            _ => lower.width,
+            _ => lower.top_width,
         };
         let radius = f64::from(bottom.min(top)) * 0.5;
         let pose = p.transform();
@@ -537,7 +548,7 @@ fn joints(craft: &Craft, report: &Report) -> Vec<Joint> {
             let first = base + usize::from(copy) * ring.len();
             let parent = craft.host_slot(ring, copy);
             let host = parts[parent].transform();
-            let spec = parts[parent].part.spec();
+            let spec = parts[parent].hardware();
             let surface = spec.wall_at(ring.offset);
             let start = first + usize::from(ring.rail.is_some());
             let end = first + ring.len();
@@ -1569,7 +1580,7 @@ impl Structure {
         if !shell.part.can_tear() || !whole(member.id) {
             return None;
         }
-        let spec = shell.part.spec();
+        let spec = shell.hardware();
         let axis = vector(shell.transform().direction([0., 1., 0.])).normalized();
         let toward = (j.socket - member.center).dot(axis);
         // A second attachment on this side would have to cross the

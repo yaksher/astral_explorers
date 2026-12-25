@@ -8,7 +8,7 @@ use crate::{craft::catalogue_stamp, flight::astronaut::Motion, pilot::Warp};
 use bincode::Options;
 
 // Increment when the layout changes independently of the physics model.
-const TAG: &[u8; 4] = b"KSS\x04";
+const TAG: &[u8; 4] = b"KSS\x05";
 pub const MAX_SNAPSHOT_BYTES: usize = 256 * 1024 * 1024;
 
 impl Session {
@@ -108,6 +108,21 @@ mod tests {
     #[test]
     fn docking_resume_and_command_recording_agree_through_undock() {
         dock_and_resume(Craft::docking_trainer());
+    }
+
+    #[test]
+    fn tank_shape_survives_docked_burn_release_and_replay() {
+        use crate::craft::TankShape;
+        let mut c = Craft::docking_trainer();
+        let slot = (0..c.logical_len())
+            .find(|&i| c.part(i).unwrap().tank())
+            .unwrap();
+        let mut cfg = c.config(slot).unwrap();
+        let mut t = TankShape::for_part(c.part(slot).unwrap()).unwrap();
+        t.height_cm += 40;
+        cfg.tank = Some(t);
+        c.set_config(slot, cfg).unwrap();
+        dock_and_resume(c);
     }
 
     #[test]

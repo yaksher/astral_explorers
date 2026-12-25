@@ -186,13 +186,24 @@ impl Network {
         }
         let mut stores = Vec::with_capacity(parts.len());
         for (i, v) in parts.iter().enumerate() {
-            let spec = v.part.spec();
+            let spec = v.hardware();
             let width = f64::from(v.width());
             let top = i == 0 || parts[i - 1].column != v.column;
             let ends = u8::from(top) + u8::from(v.exposed);
             let share = if whole(ids[i]) { 1. } else { 0.5 };
             let area = v.wing.map_or_else(
-                || PI * width * (share * f64::from(spec.height) + f64::from(ends) * width * 0.25),
+                || {
+                    if spec.tapered() {
+                        let a = f64::from(spec.top_width) * 0.5;
+                        let b = f64::from(spec.bottom_width) * 0.5;
+                        PI * (share * (a + b) * (a - b).hypot(f64::from(spec.height))
+                            + f64::from(u8::from(top)) * a * a
+                            + f64::from(u8::from(v.exposed)) * b * b)
+                    } else {
+                        PI * width
+                            * (share * f64::from(spec.height) + f64::from(ends) * width * 0.25)
+                    }
+                },
                 |w| 2. * w.area(),
             );
             stores.push(Store {

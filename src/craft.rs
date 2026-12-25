@@ -19,7 +19,9 @@ mod staging;
 #[path = "structure.rs"]
 pub(crate) mod structure;
 mod strut;
+mod tank;
 mod transform;
+pub use tank::{Contents, Hardware, TankShape};
 mod weld;
 mod wing;
 use floating::Floating;
@@ -153,6 +155,7 @@ pub struct Instance {
     pub index: usize,
     pub part: Part,
     pub wing: Option<Wing>,
+    pub tank: Option<TankShape>,
     pub engine: Option<EngineDesign>,
     pub gimbal_limit: u8,
     pub x: f32,
@@ -338,6 +341,7 @@ impl Craft {
                 index,
                 part: p.part,
                 wing: p.config.wing,
+                tank: p.config.tank,
                 engine: p.config.engine,
                 gimbal_limit: p.config.gimbal_limit,
                 x: 0.,
@@ -351,7 +355,7 @@ impl Craft {
                 mount: None,
                 floating: false,
             });
-            depth += p.part.spec().height;
+            depth += p.config.hardware(p.part).height;
         }
         // The top of the central stack is its root. A transform travels
         // through the lower joints before their side mounts are resolved.
@@ -363,7 +367,7 @@ impl Craft {
         let mut first = self.stack.len();
         for ring in &self.rings {
             let origin = out[self.host_slot(ring, 0)];
-            let spec = origin.part.spec();
+            let spec = origin.hardware();
             let wall = spec.wall_at(ring.offset);
             let center = origin.depth + wall.depth;
             let skin = wall.radius;
@@ -408,6 +412,7 @@ impl Craft {
                         index: first,
                         part,
                         wing: None,
+                        tank: None,
                         engine: None,
                         gimbal_limit: 100,
                         x: host.x + s * radius,
@@ -438,20 +443,24 @@ impl Craft {
                     0.
                 };
                 let gap = ring.rail.map_or(clearance, |part| part.spec().mount_depth);
-                let span = root
-                    .config
-                    .wing
-                    .map_or_else(|| root.part.wall_depth(), |w| w.span() as f32);
-                let height = root
-                    .config
-                    .wing
-                    .map_or_else(|| root.part.spec().height, |w| w.root() as f32);
+                let span = root.config.wing.map_or_else(
+                    || {
+                        root.config
+                            .tank
+                            .map_or_else(|| root.part.wall_depth(), TankShape::width)
+                    },
+                    |w| w.span() as f32,
+                );
+                let height = root.config.wing.map_or_else(
+                    || root.config.hardware(root.part).height,
+                    |w| w.root() as f32,
+                );
                 let radius = skin + gap + span * 0.5;
                 let mut top = center
                     - height * 0.5
                     - ring.stack[..ring.anchor]
                         .iter()
-                        .map(|p| p.part.spec().height)
+                        .map(|p| p.config.hardware(p.part).height)
                         .sum::<f32>();
                 let start = out.len();
                 for (i, p) in ring.stack.iter().enumerate() {
@@ -459,6 +468,7 @@ impl Craft {
                         index: first + usize::from(ring.rail.is_some()) + i,
                         part: p.part,
                         wing: p.config.wing,
+                        tank: p.config.tank,
                         engine: p.config.engine,
                         gimbal_limit: p.config.gimbal_limit,
                         x: host.x + s * radius,
@@ -472,7 +482,7 @@ impl Craft {
                         mount: None,
                         floating: false,
                     });
-                    top += p.part.spec().height;
+                    top += p.config.hardware(p.part).height;
                 }
                 let anchor = &mut out[start + ring.anchor];
                 if ring.rail.is_some() {

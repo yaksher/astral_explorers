@@ -69,7 +69,15 @@ impl Strut {
             let part = instance.part;
             // The editor picks the actual triangles. Bound imported/saved
             // feet by the part envelope, allowing for trim and collars.
-            let spec = part.spec();
+            let spec = instance.hardware();
+            if spec.tapered() {
+                let [x, y, z] = anchor.map(|v| f64::from(v) / 1000.);
+                let t = (0.5 - y / f64::from(spec.height)).clamp(0., 1.);
+                let width = f64::from(spec.top_width) * (1. - t) + f64::from(spec.bottom_width) * t;
+                if x.hypot(z) > width / 2. + 0.15 {
+                    return Err("Strut foot outside the tank");
+                }
+            }
             let width = match spec.profile {
                 Profile::Adapter { top_width } => top_width.max(spec.width),
                 _ => spec.width,

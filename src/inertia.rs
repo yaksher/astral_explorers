@@ -82,6 +82,24 @@ impl Tensor {
         tensor
     }
 
+    /// Centroid along +axis and centred inertia per kg for a uniform
+    /// frustum. Integrate circular slices with weight r(t)^2 from tip
+    /// to base. The axial inertia also needs the integral of r(t)^4.
+    pub fn frustum(axis: Vec3, a: f64, b: f64, height: f64) -> (f64, Self) {
+        let (aa, ab, bb) = (a * a, a * b, b * b);
+        let weight = (aa + ab + bb) / 3.;
+        let mean = (aa + 2. * ab + 3. * bb) / (12. * weight);
+        let second = (aa + 3. * ab + 6. * bb) / (30. * weight);
+        let axial = (aa * aa + aa * ab + aa * bb + ab * bb + bb * bb) / (10. * weight);
+        let transverse = 0.5 * axial + height * height * (second - mean * mean);
+        let mut tensor = Self {
+            diag: Vec3::new(axial, axial, axial),
+            off: Vec3::ZERO,
+        };
+        tensor.accumulate(Self::shift(axis), transverse - axial);
+        (height * (0.5 - mean), tensor)
+    }
+
     pub fn accumulate(&mut self, other: Self, scale: f64) {
         self.diag = self.diag + other.diag * scale;
         self.off = self.off + other.off * scale;

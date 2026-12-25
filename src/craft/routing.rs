@@ -53,6 +53,7 @@ struct Site {
     solid: bool,
     role: EngineRole,
     thrust: f64,
+    rated: f64,
     curve: Option<Arc<EngineCurve>>,
     #[serde(with = "super::catalog::saved_spec")]
     spec: &'static Spec,
@@ -171,7 +172,11 @@ impl Site {
         if let Some(curve) = &self.curve {
             curve.at_pressure(atm)
         } else {
-            self.spec.rating(atm)
+            let mut rating = self.spec.rating(atm);
+            if self.spec.thrust > 0. {
+                rating.thrust *= self.rated / self.spec.thrust;
+            }
+            rating
         }
     }
 
@@ -565,7 +570,7 @@ impl Routing {
             let curve = v.engine.map(|d| Arc::new(d.curve(v.part)));
             let rated = curve
                 .as_ref()
-                .map_or(s.thrust, |c| c.at_pressure(0.).thrust);
+                .map_or_else(|| v.hardware().thrust, |c| c.at_pressure(0.).thrust);
             routes.sites.push(Site {
                 dry: v.dry(),
                 network: networks[id],
@@ -579,6 +584,7 @@ impl Routing {
                 solid: config.solid,
                 role: config.role,
                 thrust: rated * f64::from(config.limit) * 0.01,
+                rated,
                 curve,
                 spec: s,
                 axis: Vec3::new(x.into(), y.into(), z.into()),

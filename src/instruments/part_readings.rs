@@ -124,6 +124,7 @@ impl Readings {
         if s.fuel > 0. {
             let capacity = Config {
                 solid: supply.solid,
+                tank: v.tank,
                 ..Config::default()
             }
             .amounts(v.part);
@@ -276,7 +277,7 @@ impl Readings {
             self.line("Steering fins", label, color);
         }
         if let Some(&crush) = f.part_crush().get(i) {
-            self.deformation(crush, s.height);
+            self.deformation(crush, v.height());
         }
         self.line("Mass", format_args!("{:.1} kg", supply.mass), WHITE);
         self.line(

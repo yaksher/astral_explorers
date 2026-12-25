@@ -14,8 +14,15 @@ pub(super) struct Face {
     cd: f64,
 }
 impl Face {
-    fn live(self, site: &Site) -> Self {
-        let radius = f64::from(site.radius);
+    fn live(self, site: &Site, front: bool) -> Self {
+        let radius = f64::from(
+            site.radius
+                - if front {
+                    site.taper.max(0.)
+                } else {
+                    (-site.taper).max(0.)
+                },
+        );
         if self.radius == radius {
             self
         } else {
@@ -96,8 +103,8 @@ impl Seam {
         let Self(a, b) = *self;
         let x = &sites[a.slot];
         let y = &sites[b.slot];
-        let a = a.live(x);
-        let b = b.live(y);
+        let a = a.live(x, false);
+        let b = b.live(y, true);
         let delta = (y.center - x.center) + x.axis * x.half + y.axis * y.half;
         let turn = y.axis - x.axis;
         let r = a.radius.min(b.radius);

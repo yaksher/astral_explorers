@@ -59,11 +59,11 @@ pub(super) struct Span {
 
 impl Panel {
     pub(super) fn tank(v: Instance) -> Option<Self> {
-        v.part.tank().then(|| Self::new(v, 0, None))
+        (v.part.tank() && !v.hardware().tapered()).then(|| Self::new(v, 0, None))
     }
 
     fn new(v: Instance, barrier: usize, direct_parent: Option<usize>) -> Self {
-        let spec = v.part.spec();
+        let spec = v.hardware();
         Self {
             center: vec(v.center()),
             axis: vec(v.direction([0., 1., 0.])).normalized(),
@@ -135,7 +135,7 @@ impl Panels {
         for (slot, v) in parts.iter().copied().take(craft.stack.len()).enumerate() {
             if v.part.separator() {
                 barrier = slot + 1;
-            } else if v.part.tank() {
+            } else if v.part.tank() && !v.hardware().tapered() {
                 panels.0[slot] = Some(Panel::new(v, barrier, None));
             }
             barriers[slot] = barrier;
@@ -153,7 +153,7 @@ impl Panels {
                 for i in 0..ring.stack.len() {
                     let v = parts[slot];
                     barriers[slot] = barrier;
-                    if v.part.tank() {
+                    if v.part.tank() && !v.hardware().tapered() {
                         let host = (i == ring.anchor && ring.rail.is_none()).then_some(parent);
                         panels.0[slot] = Some(Panel::new(v, barrier, host));
                     }

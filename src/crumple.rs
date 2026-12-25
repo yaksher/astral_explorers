@@ -134,22 +134,29 @@ impl PartCrush {
         self.axial + self.section.half(f64::from(height) - f64::from(self.axial)) as f32
     }
 
-    pub(super) fn cut_depth(self, kind: crate::craft::Part) -> f64 {
-        self.section
-            .half(f64::from(kind.spec().height) - f64::from(self.axial))
+    pub fn removed_length(self, s: crate::craft::Hardware) -> f64 {
+        let remaining = f64::from(s.height) - f64::from(self.axial);
+        match self.section {
+            ShellSection::Whole => 0.,
+            ShellSection::Fore => remaining * (1. - s.split_station(self.radial())),
+            ShellSection::Aft => remaining * s.split_station(self.radial()),
+        }
+    }
+    pub(super) fn cut_depth(self, frame: Frame) -> f64 {
+        self.removed_length(frame.hardware())
     }
     pub(super) fn center_offset(self, frame: Frame) -> Vec3 {
         // The thrust frame's outer web can cave in around a fixed block.
         // Leave the engine mass and nozzle on the original thrust line.
-        if matches!(frame.kind.spec().profile, Profile::Engine { .. }) {
+        if matches!(frame.hardware().profile, Profile::Engine { .. }) {
             return Vec3::ZERO;
         }
         let side = self.offset(frame);
         if self.section != ShellSection::Whole || frame.tank() || frame.nose {
             let cut = match self.section {
                 ShellSection::Whole => 0.,
-                ShellSection::Fore => self.cut_depth(frame.kind),
-                ShellSection::Aft => -self.cut_depth(frame.kind),
+                ShellSection::Fore => self.cut_depth(frame),
+                ShellSection::Aft => -self.cut_depth(frame),
             };
             side + frame.end_axis() * (0.5 * (f64::from(self.axial) + cut))
         } else {
@@ -301,7 +308,7 @@ impl Wall {
         let stroke = frame.wall_travel();
         // A light booster squeezed against the pad creases in roughly
         // centimetre bands. Keep the finer resolution of tank and pod rims.
-        let steps = if matches!(frame.kind.spec().profile, Profile::Booster) {
+        let steps = if matches!(frame.hardware().profile, Profile::Booster) {
             32.
         } else {
             128.
@@ -436,7 +443,7 @@ impl Crush {
                     let host = shape.frames[parent];
                     let along = (0.5
                         - (anchor.center - host.center).dot(host.axis)
-                            / f64::from(host.kind.spec().height))
+                            / f64::from(host.hardware().height))
                     .clamp(0., 1.);
                     let prior = shape.shifts.get(parent).copied().unwrap_or_default();
                     offset = self.shift(host.id) - prior;
@@ -455,7 +462,7 @@ impl Crush {
                 offset = offset + frame.axis * delta;
                 if delta > 0.
                     && self.used(frame.id) >= 1.
-                    && shape.depth(i) < f64::from(frame.kind.crush_depth())
+                    && shape.depth(i) < f64::from(frame.hardware().crush_depth)
                 {
                     ruptured.insert(frame.id);
                 }
@@ -516,7 +523,7 @@ impl Crush {
         if !self.whole(id) {
             return 0.;
         }
-        let length = f64::from(frame.kind.crush_depth());
+        let length = f64::from(frame.hardware().crush_depth);
         let capacity = frame.capacity();
         let fold = self.entry(id);
         let stroke = &mut fold.axial;
@@ -604,16 +611,16 @@ impl Frame {
     // One sheet yields over most of its span before the stiff stub
     // bears against the motor. Share one budget across its two corners.
     pub(super) fn fin_work(self) -> f64 {
-        self.kind.spec().impact * 0.5
+        self.hardware().impact * 0.5
     }
     pub(super) fn tank(self) -> bool {
-        matches!(self.kind.spec().profile, Profile::Tank { .. })
+        matches!(self.hardware().profile, Profile::Tank { .. })
     }
 
     // A side strike can dent the reinforced shoulder independently
     // of the travel used by an axial blow.
     fn casing(self) -> Option<Casing> {
-        let spec = self.kind.spec();
+        let spec = self.hardware();
         if !spec.model.is_empty() {
             return None;
         }
@@ -636,7 +643,7 @@ impl Frame {
                 })
             }
             Profile::Booster if spec.crush_depth > 0. => Some(Casing {
-                lip: PartCrush::BOOSTER_BELL,
+                lip: spec.booster_shell()[8][1],
                 // Keep the smallest nonzero nose ring inside the taper.
                 travel: (0.25 * spec.width).min(spec.crush_depth).min(0.4),
                 rating: 5.,
@@ -663,9 +670,9 @@ impl Frame {
     }
 
     fn wall_travel(self) -> f32 {
-        let spec = self.kind.spec();
+        let spec = self.hardware();
         self.casing().map_or_else(
-            || (0.5 * spec.crush_depth).min(0.2 * spec.width),
+            || (0.5 * spec.crush_depth).min(0.2 * spec.top_width.min(spec.bottom_width)),
             |s| s.travel,
         )
     }
@@ -675,7 +682,7 @@ impl Frame {
     }
 
     fn shell(self) -> bool {
-        let spec = self.kind.spec();
+        let spec = self.hardware();
         spec.crush_depth > 0.
             && spec.model.is_empty()
             && (self.wall() || (self.exposed && spec.thrust > 0.))
@@ -686,7 +693,7 @@ impl Frame {
     // resistance. Keep at least a quarter of the tank for the packed
     // material and the two collars. Units are nominal crush strokes.
     fn limit(self) -> f64 {
-        let spec = self.kind.spec();
+        let spec = self.hardware();
         if self.nose {
             // The window frame gives way after the first stroke. Leave
             // the reinforced shoulder and a packed band above the floor.
@@ -711,7 +718,7 @@ impl Frame {
     fn capacity(self) -> f64 {
         // The bell spends its normal impact rating over its travel.
         // A tank has a longer crush path and two stiff collars.
-        let spec = self.kind.spec();
+        let spec = self.hardware();
         spec.impact
             * match spec.profile {
                 Profile::Tank { .. } => 3.,
@@ -746,7 +753,7 @@ impl Frame {
         if travel <= 0. || !self.shell() {
             return 0.;
         }
-        self.kind.crush_depth() * ((travel * 128.).floor() as f32 / 128.)
+        self.hardware().crush_depth * ((travel * 128.).floor() as f32 / 128.)
     }
 }
 
@@ -812,7 +819,7 @@ impl EndLoad {
             floor,
             axis: if floor { axis * -1. } else { axis },
             min_cos: if frame.nose { SIDE_COS } else { 0.75 },
-            lip: recessed - 0.5 * f64::from(frame.kind.spec().height),
+            lip: recessed - 0.5 * f64::from(frame.hardware().height),
             amount: 0.,
             pulse: Impact::default(),
         }
@@ -847,7 +854,7 @@ impl EndLoad {
                     2. * hull.shape.fold(slot).radial()
                         - frame
                             .casing()
-                            .map_or(0.5 * frame.kind.spec().width, |s| s.lip),
+                            .map_or(0.5 * frame.hardware().width, |s| s.lip),
                 ),
                 amount: 0.,
                 pulse: Impact::default(),
@@ -910,14 +917,14 @@ impl EndLoad {
             // carried through the yielding wall by the crush force E/L over
             // this contact interval. At equal velocity the struck skin can
             // supply at most its share of the stack's kinetic energy.
-            let pressure = first.capacity() / f64::from(first.kind.crush_depth())
+            let pressure = first.capacity() / f64::from(first.hardware().crush_depth)
                 * if state.used(first.id) >= 1. {
                     first.residual_force()
                 } else {
                     1.
                 };
             let momentum = pressure * front.dt;
-            let spec = first.kind.spec();
+            let spec = first.hardware();
             let skin = spec.dry * f64::from(spec.crush_depth / spec.height);
             let share = (skin * front.inv_mass).min(0.25);
             let sent = (momentum * momentum / self.pulse.force.dot(self.pulse.force)).min(share);
@@ -955,7 +962,7 @@ impl EndLoad {
         mut front: Front,
     ) -> Option<Impact> {
         let casing = frame.casing();
-        let capacity = frame.kind.spec().impact * casing.as_ref().map_or(1., |s| s.rating);
+        let capacity = frame.hardware().impact * casing.as_ref().map_or(1., |s| s.rating);
         let length = f64::from(frame.wall_travel());
         let first = wall.stroke.paid == 0.;
         let spent = wall
@@ -1035,7 +1042,7 @@ impl Hull {
         let frame = self.shape.frames[slot];
         let yielding =
             frame.tank() && frame.loaded_end() && ground.is_some_and(|s| s.whole(frame.id));
-        let motor = frame.exposed && matches!(frame.kind.spec().profile, Profile::Booster);
+        let motor = frame.exposed && matches!(frame.hardware().profile, Profile::Booster);
         if compression > 0. && (yielding || motor) && frame.shell() {
             let end = EndLoad::new(self, slot, normal);
             let axial = compression * end.facing(site - end.origin, normal).min(1.).powi(2);
@@ -1153,11 +1160,11 @@ impl Hull {
                 0.
             } else {
                 let fraction = (stroke / travel).min(remaining);
-                let available = frame.kind.spec().impact * casing.rating * fraction;
+                let available = frame.hardware().impact * casing.rating * fraction;
                 -(speed * speed - 2. * available / point.normal_mass)
                     .max(0.)
                     .sqrt()
-                    .min(if matches!(frame.kind.spec().profile, Profile::Booster) {
+                    .min(if matches!(frame.hardware().profile, Profile::Booster) {
                         f64::INFINITY
                     } else {
                         wall_rate(travel)
@@ -1264,7 +1271,7 @@ impl Hull {
             let mut work = 0.;
             let mut distance = 0.;
             for f in self.column(slot) {
-                let length = f64::from(f.kind.crush_depth());
+                let length = f64::from(f.hardware().crush_depth);
                 if !state.whole(f.id) {
                     continue;
                 }
@@ -1408,7 +1415,7 @@ impl Hull {
             let end = load.absorbed(self, slot, scale, state, front);
             let dent = side.and_then(|(load, wall)| {
                 let mut front = Front::default();
-                if !matches!(frame.kind.spec().profile, Profile::Booster) {
+                if !matches!(frame.hardware().profile, Profile::Booster) {
                     front = Front::wall(&load, frame);
                     if wall.stroke.paid == 0. {
                         front.delay = (dt - 0.5 * super::super::CONTROL_DT).max(0.);
@@ -1520,7 +1527,7 @@ impl Hull {
                     })
                     .sum();
                 if work > 0. {
-                    *damage = (*damage + work / frame.kind.spec().impact).min(1.);
+                    *damage = (*damage + work / frame.hardware().impact).min(1.);
                     changed = true;
                 }
             }
@@ -1607,7 +1614,7 @@ impl Hull {
                 let axis = self.pose(i).direction(frame.axis);
                 let fold = frame.fold(folds);
                 let depth = if fold.section != ShellSection::Whole || frame.tank() || frame.nose {
-                    f64::from(fold.axial) + fold.cut_depth(frame.kind)
+                    f64::from(fold.axial) + fold.cut_depth(frame)
                 } else {
                     0.
                 };
@@ -1616,7 +1623,7 @@ impl Hull {
                 let center = self.pose(i).point(frame.center)
                     + shift
                     + self.pose(i).direction(fold.center_offset(frame));
-                let spec = frame.kind.spec();
+                let spec = frame.hardware();
                 (
                     center,
                     axis,
@@ -1707,7 +1714,7 @@ impl Shape {
             .get(slot)
             .map_or(frame.axis, |p| p.direction(frame.axis));
         let tip = f64::from(fin.tip(self.fold(slot))) - stroke;
-        let rim = f64::from(frame.kind.spec().width) * 0.5 * point.normal.cross(axis).len();
+        let rim = f64::from(frame.hardware().width) * 0.5 * point.normal.cross(axis).len();
         if travel * remaining <= stroke || -tip * point.normal.dot(radial) <= rim {
             point.rebound = 0.;
             return;

@@ -163,10 +163,16 @@ impl Spec {
                 slope: 0.,
             };
         }
+        Wall::on_profile(depth, &self.wall_profile)
+    }
+}
+
+impl Wall {
+    pub(crate) fn on_profile(depth: f32, profile: &[[f32; 2]]) -> Self {
         // Valid sockets are inset at least 5 cm from both end caps.
-        let i = self.wall_profile.partition_point(|v| v[0] <= depth) - 1;
-        let [top, r] = self.wall_profile[i];
-        let [bottom, end] = self.wall_profile[i + 1];
+        let i = profile.partition_point(|v| v[0] <= depth) - 1;
+        let [top, r] = profile[i];
+        let [bottom, end] = profile[i + 1];
         let slope = (end - r) / (bottom - top);
         Wall {
             depth,
