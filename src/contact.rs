@@ -1033,6 +1033,26 @@ impl Hull {
         )
     }
 
+    /// Width at the surviving section's midpoint. A stretched or reverse
+    /// taper and a dent must move the spray outlet with the mesh.
+    pub fn release_radius(&self, slot: usize) -> f32 {
+        let frame = self.shape.frames[slot];
+        let s = frame.hardware();
+        let fold = self.shape.fold(slot);
+        let cut = s.split_station(fold.radial()) as f32;
+        let t = match fold.section {
+            ShellSection::Whole => 0.5,
+            ShellSection::Fore => 0.5 * cut,
+            ShellSection::Aft => 0.5 * (1. + cut),
+        };
+        let r = if frame.kind.adapter() {
+            s.adapter_radius(t * s.height)
+        } else {
+            0.5 * (s.top_width + (s.bottom_width - s.top_width) * t)
+        };
+        (r - fold.radial()).max(0.01)
+    }
+
     /// A connector is addressed by permanent hull id, while a collision
     /// refers to its current physical slot. The mating face is the +Y cap.
     pub fn port(&self, slot: usize) -> Option<(usize, Vec3, Vec3)> {

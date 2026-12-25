@@ -1,4 +1,4 @@
-# KFR v7
+# KFR v9
 
 A [recording](../../src/render.rs) describes one complete draw at the point
 where the client hands its geometry to the renderer. It has no pointers,
@@ -115,7 +115,15 @@ along the puncture normal for up to 0.45 s. Both use tank radius in
 metres. A heat beam (5) uses the center for its start, direction for
 the displacement to its endpoint in metres and scale for its half width.
 It draws a single strip with independent endpoint depths.
-Air density ranges from zero to one relative to sea level.
+A contact patch carries its outward normal and a severity scale. Dust (8)
+throws fine grains. Metal (9) adds hot streaks along the contact plane.
+For a plasma bow (6) or transonic cloud (7), the normal points along the
+air-relative velocity. Direction is a transverse semi-axis in metres,
+scale is the other radius and center is the axial origin. The air field
+is optical strength from 0 to 1. Seeds 0 through 5 select successive
+bands. Plasma adds a diffuse halo at seed 6. Simulation age wraps every
+256 seconds, an integer number of noise periods. In the other effects
+air density ranges from zero to one relative to sea level.
 Each seed and age reconstructs up to 32 quads in one instanced draw for
 the entire batch. They test against the scene depth and never write it.
 

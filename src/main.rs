@@ -332,6 +332,7 @@ fn main() -> Result<(), &'static str> {
                     | "map"
                     | "chute"
                     | "entry"
+                    | "transonic"
                     | "crash"
                     | "crumple"
                     | "broadside"
@@ -456,7 +457,7 @@ fn main() -> Result<(), &'static str> {
                 mode.as_str(),
                 "crash" | "crumple" | "broadside" | "tear" | "nose" | "scrape"
             );
-            if drop_test || matches!(mode.as_str(), "chute" | "entry" | "splash") {
+            if drop_test || matches!(mode.as_str(), "chute" | "entry" | "transonic" | "splash") {
                 let craft = astral_explorers::craft::Craft::decode(
                     if matches!(mode.as_str(), "crumple" | "broadside" | "tear" | "nose") {
                         "KSP7 0 AaBaCaDaEaIaFaHa"
@@ -609,7 +610,8 @@ fn main() -> Result<(), &'static str> {
                     } else if mode == "broadside" {
                         m.run.sim.broadside_test();
                         m.camera.set_view("auto", 1.86)?;
-                    } else if matches!(mode.as_str(), "entry" | "chute") || drop_test {
+                    } else if matches!(mode.as_str(), "entry" | "transonic" | "chute") || drop_test
+                    {
                         use astral_explorers::flight::{EARTH_RADIUS, Vec3};
                         let f = &mut m.run.sim;
                         f.set_autopilot(false);
@@ -622,15 +624,20 @@ fn main() -> Result<(), &'static str> {
                             "scrape" => (f.pos.y + 0.07, 25., -1.2),
                             "crash" => (f.pos.y + 1.5, 3., -34.),
                             "crumple" => (f.pos.y + 0.002, 0., -20.),
-                            _ => (EARTH_RADIUS + 65_000., 3600., -1250.),
+                            "transonic" => (EARTH_RADIUS + 5500., 315., 0.),
+                            _ => (EARTH_RADIUS + 86_000., 7600., -660.),
                         };
                         f.pos = Vec3::Y * height;
                         f.vel = f.body.surface_velocity(f.pos) + Vec3::new(east, up, 0.);
+                        if mode == "entry" {
+                            f.set_hold(astral_explorers::flight::Hold::Retrograde);
+                        }
                     }
                     let stop = seconds(
                         args.next(),
                         match mode.as_str() {
-                            "entry" => 52.,
+                            "entry" => 25.,
+                            "transonic" => 0.01,
                             "chute" => 8.,
                             "crash" | "scrape" => 0.2,
                             "crumple" => 0.35,
@@ -674,6 +681,7 @@ fn main() -> Result<(), &'static str> {
                     "flight"
                         | "chute"
                         | "entry"
+                        | "transonic"
                         | "crash"
                         | "crumple"
                         | "broadside"

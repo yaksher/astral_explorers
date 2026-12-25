@@ -109,6 +109,7 @@ impl Flight {
                 pos: view.pos + arm,
                 vel: view.vel + view.spin.cross(arm),
                 cockpit: body == 0,
+                radius: view.hull.release_radius(slot),
                 cue: Cue::Fire { part },
             },
         )
@@ -118,7 +119,7 @@ impl Flight {
         let (part, mut e) = self.source(body, slot);
         let view = self.collider(body);
         let direction = view.basis.world(view.hull.member_right(slot));
-        let edge = direction * (0.5 * f64::from(part.spec().width));
+        let edge = direction * f64::from(e.radius);
         e.pos = e.pos + edge;
         e.vel = e.vel + view.spin.cross(edge);
         e.cue = Cue::Leak {

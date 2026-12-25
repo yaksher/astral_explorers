@@ -1,4 +1,4 @@
-//! API-independent draw data and single-frame capture (KFR v7).
+//! API-independent draw data and single-frame capture (KFR v9).
 //! Coordinates and shader bindings are described in benchmarks/frame/FORMAT.md.
 //! No native handles, persistent buffer addresses, clocks or simulation state.
 use std::{
@@ -7,7 +7,7 @@ use std::{
     path::Path,
 };
 
-const TAG: &[u8; 4] = b"KFR\x07";
+const TAG: &[u8; 4] = b"KFR\x09";
 const LIMIT: usize = 128 << 20;
 pub const ALBEDO_BYTES: usize = 512 * 512 * 4;
 pub const THUMBNAIL_BYTES: usize = 128 * 128 * 4;
@@ -212,6 +212,10 @@ impl Effect {
     pub const FIRE: u32 = 3;
     pub const LEAK: u32 = 4;
     pub const BEAM: u32 = 5;
+    pub const PLASMA: u32 = 6;
+    pub const VAPOR: u32 = 7;
+    pub const DUST: u32 = 8;
+    pub const METAL: u32 = 9;
 }
 // A subrange of the shared mesh, its local origin and three axes, and
 // a subrange of the pose array. The two ranges can differ across draws.
@@ -394,7 +398,12 @@ impl RecordedFrame {
         }
         if self.effects.len() > MAX_EFFECTS
             || self.effects.iter().any(|e| {
-                e.kind > Effect::BEAM || e.age < 0. || e.scale <= 0. || !(0.0..=1.).contains(&e.air)
+                e.kind > Effect::METAL
+                    || (e.kind == Effect::PLASMA && e.seed > 6)
+                    || (e.kind == Effect::VAPOR && e.seed > 5)
+                    || e.age < 0.
+                    || e.scale <= 0.
+                    || !(0.0..=1.).contains(&e.air)
             })
         {
             return Err(invalid("invalid effect batch"));

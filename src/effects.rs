@@ -1,6 +1,8 @@
 //! Presentation of committed flight observations. Keep the listener and
 //! rendering in the same camera frame. No mutable simulation access.
 use super::*;
+#[path = "entry_fx.rs"]
+mod entry_fx;
 use crate::sound::{Channel, Mix};
 use astral_explorers::{
     craft::Part,
@@ -195,17 +197,30 @@ impl Effects {
                 path.add(channel, level(slip.len(), 6.) * (1. - age / 0.085));
             }
             Cue::Leak { rate, .. } if age < 0.17 => {
-                path.add(&mut mix.jet, 0.48 * level(rate, 3.) * (1. - age / 0.17));
+                let fade = (1. - age / 0.17).powi(2);
+                let rush = level(rate, 4.);
+                path.add(
+                    &mut mix.leak,
+                    0.90 * level(rate, 0.15) * (1. - 0.55 * rush) * fade,
+                );
+                path.add(&mut mix.spray, 0.86 * rush * fade);
             }
             Cue::Fire { .. } if age < 0.2 => {
                 path.add(&mut mix.engine, 0.56 * (1. - age / 0.2));
             }
-            Cue::Impact { closing, impulse } if fresh => {
+            Cue::Impact {
+                closing,
+                impulse,
+                part,
+                other,
+                ..
+            } if fresh => {
                 // A gentle coupled impact starts before its impulse accrues.
-                path.add(
-                    &mut mix.impact,
-                    level(closing, 4.) * (0.45 + 0.55 * level(impulse, 400.)),
-                );
+                let weight = level(impulse, 400.);
+                path.add(&mut mix.impact, level(closing, 4.) * (0.35 + 0.65 * weight));
+                if metallic(f, e, part, other) {
+                    path.add(&mut mix.clang, level(closing, 1.8) * (1. - 0.35 * weight));
+                }
             }
             Cue::Failure { part } if fresh => {
                 path.add(&mut mix.fracture, level(part.spec().dry, 200.))
@@ -221,6 +236,9 @@ impl Effects {
         // selection for drawing so flashes land on top of older smoke.
         let output = &mut g.f.effects;
         for failure in [true, false] {
+            if !failure {
+                entry_fx::draw(output, cam, f, g.w, g.h);
+            }
             for e in f.events().iter().rev() {
                 if output.len() == MAX_EFFECTS {
                     break;
@@ -277,11 +295,32 @@ impl Effects {
         let south = east.cross(up);
         let local = |v: Vec3| Vec3::new(v.dot(east), v.dot(up), v.dot(south));
         let floats = |v: Vec3| [v.x as f32, v.y as f32, v.z as f32];
-        let radius = |part: Part| 0.5 * part.spec().width;
         let mut n = Vec3::Y;
         let mut travel = Vec3::ZERO;
         let (kind, scale) = match e.cue {
-            Cue::Impact { .. } => return None,
+            Cue::Impact {
+                normal,
+                closing,
+                impulse,
+                part,
+                other,
+            } => {
+                if closing < 1.5 || impulse < 1. || normal.len() < 0.5 {
+                    return None;
+                }
+                n = local(normal);
+                let kind = if metallic(f, e, part, other) {
+                    Effect::METAL
+                } else if other.is_none() {
+                    Effect::DUST
+                } else {
+                    return None;
+                };
+                (
+                    kind,
+                    (closing * impulse * 0.0001).sqrt().sqrt().clamp(0.22, 3.) as f32,
+                )
+            }
             Cue::Slide {
                 normal,
                 slip,
@@ -296,30 +335,31 @@ impl Effects {
                 travel = local(slip) * (-1. / speed);
                 (Effect::SPARKS, (speed as f32 / 10.).clamp(0.25, 2.))
             }
-            Cue::Fracture => (Effect::FRAGMENTS, 0.45),
-            Cue::Failure { part } => (Effect::FRAGMENTS, radius(part)),
-            Cue::Explosion { part, kg } => {
-                let fill = (kg / part.spec().fuel).cbrt().clamp(0.2, 1.);
-                (Effect::EXPLOSION, radius(part) * 1.35 * fill as f32)
+            Cue::Fracture => (Effect::FRAGMENTS, e.radius),
+            Cue::Failure { .. } => (Effect::FRAGMENTS, e.radius),
+            Cue::Explosion { kg, .. } => {
+                let fuel = kg.cbrt() as f32;
+                (
+                    Effect::EXPLOSION,
+                    (0.11 * fuel + 0.16 * e.radius).clamp(0.15, 28.),
+                )
             }
-            Cue::Fire { part } => (Effect::FIRE, radius(part)),
+            Cue::Fire { .. } => (Effect::FIRE, e.radius),
             Cue::Leak {
-                part,
-                direction,
-                rate,
+                direction, rate, ..
             } => {
                 n = local(direction);
-                (Effect::LEAK, radius(part) * level(rate, 1.) as f32)
+                (Effect::LEAK, e.radius * level(rate, 1.) as f32)
             }
         };
         // Preserve sub-metre detail in orbit. Use a short ballistic arc for
         // the fragments. Sparks start on the surface and fall in the shader.
         let mut center = local((e.pos - f.pos) + e.vel * elapsed) - cam.eye;
-        if kind != Effect::SPARKS {
+        if !matches!(kind, Effect::SPARKS | Effect::DUST | Effect::METAL) {
             let gravity = f.body.mu() / (f.body.radius() + f.center_altitude()).powi(2);
             center.y -= 0.5 * gravity * age * age;
         }
-        let bound = if kind == Effect::SPARKS {
+        let bound = if matches!(kind, Effect::SPARKS | Effect::DUST | Effect::METAL) {
             8.
         } else {
             16. * f64::from(scale)
@@ -330,7 +370,7 @@ impl Effects {
             normal: floats(n),
             scale,
             direction: floats(travel),
-            air: relative_density(f.body, e.time, e.pos) as f32,
+            air: relative_density(f.body, e.time, e.pos).min(1.) as f32,
             kind,
             seed: (e.id as u32).wrapping_mul(0x85eb_ca6b),
         })
@@ -355,6 +395,50 @@ mod tests {
             center: (720., 450.),
             focal: 860.,
         }
+    }
+
+    #[test]
+    fn entry_envelope_follows_rotating_air_and_pauses_without_history() {
+        let mut f = Flight::try_new(&Craft::decode("KSP7 0 Aa").unwrap()).unwrap();
+        f.launch();
+        let draw = |f: &Flight| {
+            let mut out = Vec::new();
+            entry_fx::draw(&mut out, &camera(14.), f, 1440., 900.);
+            out
+        };
+        f.pos = Vec3::Y * (EARTH_RADIUS + 5500.);
+        f.vel = f.body.surface_velocity(f.pos);
+        assert!(draw(&f).is_empty());
+        f.vel = f.vel + Vec3::X * 315.;
+        let cloud = draw(&f);
+        assert_eq!(cloud.len(), 6);
+        assert!(cloud.iter().all(|v| v.kind == Effect::VAPOR && v.air > 0.9));
+        f.vel = f.vel + Vec3::X * 180.;
+        assert!(draw(&f).is_empty());
+        f.pos = Vec3::Y * (EARTH_RADIUS + 70_000.);
+        f.vel = f.body.surface_velocity(f.pos) - Vec3::Y * 7600.;
+        let entry = draw(&f);
+        assert_eq!(entry.len(), 7);
+        assert_eq!(entry, draw(&f));
+        let p = entry[0];
+        assert!(
+            entry
+                .iter()
+                .enumerate()
+                .all(|(i, v)| v.kind == Effect::PLASMA && v.seed == i as u32)
+        );
+        assert_eq!(p.normal, [0., -1., 0.]);
+        assert!((p.scale - Part::Capsule.spec().width * 0.5).abs() < 1e-6);
+        assert!(p.center[1] < 0. && p.air > 0.7);
+        f.vel = f.body.surface_velocity(f.pos) + Vec3::X * 7600.;
+        let side = draw(&f);
+        assert!(side[0].center[0] > 0. && side[0].normal[0] > 0.99);
+        assert!((side[0].direction[1] - Part::Capsule.spec().height * 0.5).abs() < 1e-5);
+        let mut full = vec![p; MAX_EFFECTS - 6];
+        entry_fx::draw(&mut full, &camera(14.), &f, 1440., 900.);
+        assert_eq!(full.len(), MAX_EFFECTS - 6);
+        f.pos = Vec3::Y * (EARTH_RADIUS + ATMOSPHERE);
+        assert!(draw(&f).is_empty());
     }
 
     #[test]
@@ -407,6 +491,7 @@ mod tests {
             pos: f.pos - f.vel * 0.1 + f.east() * 0.25,
             vel: f.vel,
             cockpit: true,
+            radius: 0.625,
             cue: Cue::Explosion {
                 part: Part::Tank,
                 kg: 500.,
@@ -488,6 +573,63 @@ mod tests {
         muted.begin(&run, false, 0.016);
         muted.listen(&camera(10.), &run.sim);
         assert_eq!(muted.mix.unwrap().impact.gain(), 0.);
+    }
+
+    #[test]
+    fn leak_noise_follows_flow_and_a_hard_impact_rings_only_once() {
+        let f = Flight::try_new(&Craft::default()).unwrap();
+        let cam = camera(12.);
+        let path = Listener::new(&cam, &f).path(f.pos, true);
+        let make = |cue| Event {
+            id: 1,
+            time: f.time,
+            pos: f.pos,
+            vel: f.vel,
+            cockpit: true,
+            radius: 0.5,
+            cue,
+        };
+        let hear = |e: &Event, fresh| {
+            let mut mix = Mix::default();
+            Effects::sample(&mut mix, &f, e, path, 0., fresh);
+            mix
+        };
+        let leak = |rate| {
+            hear(
+                &make(Cue::Leak {
+                    part: Part::Tank,
+                    direction: Vec3::Y,
+                    rate,
+                }),
+                false,
+            )
+        };
+        let pinhole = leak(0.05);
+        let split = leak(32.);
+        assert_eq!(pinhole.jet.gain(), 0.);
+        assert!(pinhole.leak.gain() > pinhole.spray.gain());
+        assert!(
+            split.spray.gain() > split.leak.gain() && split.spray.gain() > pinhole.spray.gain()
+        );
+        let impact = |part| {
+            make(Cue::Impact {
+                part,
+                other: None,
+                normal: Vec3::Y,
+                closing: 12.,
+                impulse: 4200.,
+            })
+        };
+        let hard = impact(Part::Tank);
+        let soft = impact(Part::Capsule);
+        assert!(hear(&hard, true).clang.gain() > 0.);
+        assert_eq!(hear(&soft, true).clang.gain(), 0.);
+        assert_eq!(hear(&hard, false), Mix::default());
+        for (e, kind) in [(hard, Effect::METAL), (soft, Effect::DUST)] {
+            let visible = Effects::default().burst(&cam, &f, &e, 1440., 900.).unwrap();
+            assert_eq!(visible.kind, kind);
+            assert_eq!(visible.normal, [0., 1., 0.]);
+        }
     }
 
     #[test]
