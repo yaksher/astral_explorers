@@ -402,6 +402,8 @@ Choose **Aerodynamics** for stock parts such as the **Skyhawk wing**, **Cub rudd
 
 For planform experiments, open the hangar and choose **Demo** to load the [Dove Jet](examples/ducted-jet.craft). Right-click a wing or stabilator panel and change **Span** (0.25–12 m), **Root chord** at the base (0.20–6 m), **Tip chord** (0–6 m) or **Sweep** (−60° to +60°), or switch between **Fixed** and **Movable**. Positive sweep moves the tip aft. Equal chords with zero sweep give a rectangle. Set the tip chord to zero for a triangle.
 
+For a turboprop runway flight, follow the [Caravan pusher walkthrough](examples/caravan-pusher.md).
+
 Linked copies change together. Area and dry mass are shown per panel. Each preset keeps its original thickness and mass per square metre. **Reset** restores the starting preset. The craft file stores panel geometry and gimbal settings. See the [planform model](benchmarks/air/README.md#configurable-wing-planforms) for the effect on lift, drag and torque.
 
 Press **N** or click **Wind** beside the balance controls. The wind tunnel uses the current craft and the same cold-skin forces and heat input as flight. Switch stage layouts with **[** and **]**. Pick **Ascent**, **Sonic** or **Entry**, or drag a slider and scroll over it for fine changes. **G** tests the endpoints of the landing gear stroke.

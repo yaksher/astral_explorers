@@ -130,6 +130,59 @@ fn departure(design: Option<&str>, wing_type: Part, gear_type: Part) {
 }
 
 #[test]
+fn caravan_pusher_clears_its_disk_without_stick_input_and_replays_the_climb() {
+    use astral_explorers::{
+        pilot::Command,
+        recording::{Recording, Session, Start},
+    };
+    let mut game = Game::default();
+    let mut frame = Frame::default();
+    game.home();
+    input(&mut game, &mut frame, Some(b'H'), None);
+    let design = include_str!("../../examples/caravan-pusher.craft");
+    let c = Craft::decode(design).unwrap();
+    assert_eq!(c.encode(), design.trim());
+    assert_eq!(c.part(3), Some(Part::CaravanTurboprop));
+    let mut recorded = Session::recorded(c.clone(), Start::Runway).unwrap();
+    game.editor.replace(c.clone());
+    input(&mut game, &mut frame, Some(13), None);
+    input(&mut game, &mut frame, Some(b'Z'), None);
+    recorded.command(Command::Throttle(1.));
+    let mut distance = 0.;
+    let mut lift = None;
+    for _ in 0..19 * 60 {
+        game.mission().advance(1. / 60.);
+        recorded.tick();
+        let f = &game.mission().run.sim;
+        assert_eq!(f.status, recorded.run().sim.status);
+        assert_eq!(f.propeller_angle(3), recorded.run().sim.propeller_angle(3));
+        assert_eq!(f.display_group().instances.len(), c.count());
+        assert!(f.impact_damage().iter().all(|&d| d == 0));
+        distance += f.horizontal_speed() / 60.;
+        if f.altitude() > 1. {
+            lift.get_or_insert(distance);
+        }
+    }
+    let f = &game.mission().run.sim;
+    println!(
+        "First metre at {lift:?} m, then {:.2} m high at {:.2} m/s",
+        f.altitude(),
+        f.horizontal_speed()
+    );
+    assert!(lift.unwrap() < 410.);
+    assert!(f.altitude() > 22. && f.horizontal_speed() > 42.);
+    assert!(f.direction().dot(f.up()).asin().to_degrees() < 16.);
+    recorded.command(Command::Suspend(true));
+    let replay = Recording::decode(&recorded.recording().unwrap().encode().unwrap())
+        .unwrap()
+        .resume()
+        .unwrap();
+    assert_eq!(replay.run().sim.altitude(), f.altitude());
+    assert_eq!(replay.run().sim.fuel_fraction(), f.fuel_fraction());
+    assert!(replay.snapshot().unwrap() == recorded.snapshot().unwrap());
+}
+
+#[test]
 fn ducted_turbine_neutral_roll_and_rotation_leave_the_pavement_intact() {
     let mut game = Game::default();
     let mut frame = Frame::default();
