@@ -221,6 +221,21 @@ def art_record(row):
         "source":"generate_launch_spacecraft_art.py","mesh":"model.aem","albedo":"1.rgba",
         "vertices":len(v),"triangles":len(i),"page":"512x512 RGBA8",
         "proportions":"invented normalized visual units","functional":False}
+    # Only the symmetric abstract column silhouette has deliberately
+    # compatible circular decorative ends; no functional fit is inferred.
+    if profile == "column":
+        step=N+1
+        side=len(PROFILES[profile])*step
+        radius=float(abs(v[:,0]).max())
+        seams={"version":1,
+               "lower":{"radius":radius,"runs":[
+                   {"first":0,"count":3*step,"weight":1.,"normal":"radial"},
+                   {"first":side,"count":step,"weight":1.,"normal":"cap"}]},
+               "upper":{"radius":radius,"runs":[
+                   {"first":7*step,"count":3*step,"weight":1.,"normal":"radial"},
+                   {"first":side+step+1,"count":step,"weight":1.,"normal":"cap"}]}}
+        (d/"seams.json").write_text(json.dumps(seams,indent=2)+"\n")
+        md["optional_visual_seams"]="seams.json"
     (d/"art.json").write_text(json.dumps(md,indent=2)+"\n")
     print(f"{ident}: {len(v)} vertices, {len(i)} triangles; original 512² page, checked AEM")
 
@@ -262,6 +277,8 @@ def index():
         if ident in ART:
             for p in ("model.aem","1.rgba"):
                 files[p]=hashlib.sha256((d/p).read_bytes()).hexdigest()
+            if (d/"seams.json").is_file():
+                files["seams.json"]=hashlib.sha256((d/"seams.json").read_bytes()).hexdigest()
         entries.append({"record":ident,"kind":data["kind"],"folder":ident,"sha256":files})
     out={"source":"research/hardware/catalogue/{launch,spacecraft}.toml (IDs only)",
          "expected":len(all_ids),"completed":len(entries),"entries":entries,

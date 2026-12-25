@@ -1,7 +1,7 @@
 {
   "source": "research/hardware/catalogue/{launch,spacecraft}.toml (IDs only)",
   "expected": 23,
-  "completed": 5,
+  "completed": 10,
   "entries": [
     {
       "record": "01-rutherford",
@@ -57,14 +57,66 @@
         "model.aem": "428619cb24df5373ebf7132268082823136480ed1cba850417a44fffd034a54f",
         "1.rgba": "3d00a7ef5bdb7a033ab0baaf66affd0e801283436deef841926295a4a211f2b1"
       }
+    },
+    {
+      "record": "06-rl10",
+      "kind": "decorative-exterior",
+      "folder": "06-rl10",
+      "sha256": {
+        "art.json": "4721b596c279438f27ba4e4cafa3aa6a3f6efb1960f1c82f6348a559c18874c7",
+        "preview.png": "d1d4a6ac85652c3c5897de54cf9fe64650c7351c122c6de3ef92dbf58a8efb55",
+        "model.aem": "ed679f86ad63de8f3989e13213f36793a98e89c37454b82e455af300c41f242b",
+        "1.rgba": "9b9412236588f04c983aef1ba4fa4650dc8d54724664778b9c1a3d9e164d23b6"
+      }
+    },
+    {
+      "record": "07-merlin-vac",
+      "kind": "decorative-exterior",
+      "folder": "07-merlin-vac",
+      "sha256": {
+        "art.json": "74f144d7ff23877073ec9977fcf18cc978924a1653bd755280e1f4f97e6c576d",
+        "preview.png": "db22296bd833a5f77a7c66c03b0bf18972809ce5e523efa8199b4e98d4af1161",
+        "model.aem": "8a62eb1a1a5a70f36c458175aeb503426b881e5b9f4996bf76392e0f71f0c0cc",
+        "1.rgba": "5da19b58c761f6b74fa57552c9fc83bbc1f99a81ccca79152aa69cddab1d04cb"
+      }
+    },
+    {
+      "record": "08-j2",
+      "kind": "decorative-exterior",
+      "folder": "08-j2",
+      "sha256": {
+        "art.json": "261654a0e3ce03682d894384ff69b0f999364be5ae442c4bbb74bcf958730d0a",
+        "preview.png": "eb2c8a88c3918c07e1097fefbb435abe05aa22be50d7ecb6726c994c28e0d09b",
+        "model.aem": "ae4fcc434b00f625b1c008b7e2c3d1847b054c53bc0ba550c6294a7289200a99",
+        "1.rgba": "a3535b29e255b264202d89cb3aee2ae385a5512a95d66e85fc7faab85d8d68d5"
+      }
+    },
+    {
+      "record": "09-psom-xl",
+      "kind": "decorative-exterior",
+      "folder": "09-psom-xl",
+      "sha256": {
+        "art.json": "656fecd5a2cafdc05e8e5cfd7678d6868ce5f4d615455eec0fb1855308af06aa",
+        "preview.png": "97567017cd01311082cc4c020fe035105adb26d48391a4349872a47e2b0ea8e3",
+        "model.aem": "f677d28520f3b6e0ad4fc2dfff3f2065129d6e7b7996c43420ed98989c1751d8",
+        "1.rgba": "7cf9be2684e09ce64ffa69d44f506a3868799a414ff7f492958220c118c1b586",
+        "seams.json": "6c6e1d691e53a0387f8847605013a6974b5dbe8109030537a298f5399d818daf"
+      }
+    },
+    {
+      "record": "10-p120c",
+      "kind": "decorative-exterior",
+      "folder": "10-p120c",
+      "sha256": {
+        "art.json": "53d1f20fc59e31c1235398e421e97ed4dace558afb27a779cef9611dd63046c1",
+        "preview.png": "d052f092ccacb2b2f8a74af0177dd9fc100be544fc929be3c855d74dc8a31c84",
+        "model.aem": "98658be8fc002e2d158a5d2a8965eb45bbd359441a429579ba08c639f840ea70",
+        "1.rgba": "3b6765a70e82794abc1755887879baca03e1bff2a580a2abe195cd45e0689e91",
+        "seams.json": "039e189c2bbcde2d98c91a0ce45a487c3b3a58cb4277b65b883c8b85438527f0"
+      }
     }
   ],
   "pending": [
-    "06-rl10",
-    "07-merlin-vac",
-    "08-j2",
-    "09-psom-xl",
-    "10-p120c",
     "11-gr1",
     "12-sm-quad",
     "13-surveyor",
