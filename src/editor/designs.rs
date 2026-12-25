@@ -84,21 +84,7 @@ impl Editor {
 
     pub(super) fn browse(&mut self) {
         match self.library.names() {
-            Ok(names) => {
-                let selected = names
-                    .iter()
-                    .position(|n| *n == self.title.text)
-                    .unwrap_or(0);
-                let mut scroll = catalogue::Scroll::default();
-                scroll.show_row(selected, ROWS);
-                self.dialog = Some(Dialog::Browse(List {
-                    names,
-                    prefix: String::new(),
-                    scroll,
-                    selected,
-                    error: None,
-                }));
-            }
+            Ok(names) => self.dialog = Some(Dialog::Browse(List::new(names, &self.title.text))),
             Err(reason) => self.notify(reason),
         }
     }
@@ -435,9 +421,48 @@ impl Field {
 }
 
 impl List {
+    fn new(names: Vec<String>, title: &str) -> Self {
+        let selected = names.iter().position(|n| n == title).unwrap_or(0);
+        let mut scroll = catalogue::Scroll::default();
+        scroll.show_row(selected, ROWS);
+        Self {
+            names,
+            prefix: String::new(),
+            scroll,
+            selected,
+            error: None,
+        }
+    }
+
     fn matches(&self, name: &str) -> bool {
         name.get(..self.prefix.len())
             .is_some_and(|start| start.eq_ignore_ascii_case(&self.prefix))
+    }
+
+    // `browse` snapshots freshly listed, validated ASCII names in
+    // case-fold order; spelling ties are contiguous in either sort policy.
+    // A lower bound finds the same first matching row as the linear scan
+    // without a separate index or a cached directory listing.
+    fn first_prefix_match(&self) -> Option<usize> {
+        if self.names.len() < 64 {
+            return self.names.iter().position(|n| self.matches(n));
+        }
+        // Common broad prefixes match the very first row. Keep that
+        // path cheap even for a large library.
+        if self.names.first().is_some_and(|n| self.matches(n)) {
+            return Some(0);
+        }
+        let mut folded = [0_u8; files::MAX_NAME_CHARS];
+        let prefix = &mut folded[..self.prefix.len()];
+        prefix.copy_from_slice(self.prefix.as_bytes());
+        prefix.make_ascii_lowercase();
+        let i = self.names.partition_point(|name| {
+            name.bytes()
+                .map(|c| c.to_ascii_lowercase())
+                .cmp(prefix.iter().copied())
+                .is_lt()
+        });
+        self.names.get(i).filter(|n| self.matches(n)).map(|_| i)
     }
 
     fn type_prefix(&mut self, edits: &[u8]) {
@@ -456,7 +481,7 @@ impl List {
         if changed {
             self.error = None;
             if !self.prefix.is_empty()
-                && let Some(i) = self.names.iter().position(|n| self.matches(n))
+                && let Some(i) = self.first_prefix_match()
             {
                 self.selected = i;
                 self.scroll.show_row(i, ROWS);
@@ -580,3 +605,7 @@ impl List {
 #[cfg(test)]
 #[path = "designs_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "designs_prefix_tests.rs"]
+mod prefix_tests;
