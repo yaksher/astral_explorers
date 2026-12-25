@@ -4,8 +4,7 @@
 use super::{
     Attitude, Body, Deflection, Gear, LAND_HORIZONTAL, LAND_VERTICAL, PartPose, State, Vec3,
     gear::{
-        DEPLOYED_DEPTH, DEPLOYED_RADIUS, FOOT_DEPTH, HINGE_DEPTH, HINGE_RADIUS, LegPose, SOLE_DROP,
-        SOLE_HEIGHT, SOLE_RADIUS, SOLE_WIDTH,
+        DEPLOYED_DEPTH, DEPLOYED_RADIUS, HINGE_DEPTH, LegPose, Linkage, SOLE_DROP, SOLE_HEIGHT,
     },
     impulse::{Field, Motion, friction, normal_step},
     rotation::Basis,
@@ -164,6 +163,9 @@ impl Frame {
     }
 }
 
+#[cfg(test)]
+use super::gear::{FOOT_DEPTH, SOLE_RADIUS, SOLE_WIDTH};
+
 impl Leg {
     fn radial(self, frame: Frame) -> Vec3 {
         let right = frame.right;
@@ -177,18 +179,23 @@ impl Leg {
         (x + z) * std::f64::consts::FRAC_1_SQRT_2
     }
     fn shift(self, frame: Frame, pose: LegPose) -> Vec3 {
-        self.radial(frame) * (pose.radius - DEPLOYED_RADIUS)
-            - frame.axis * (pose.depth - DEPLOYED_DEPTH)
+        (self.radial(frame) * (pose.radius - DEPLOYED_RADIUS)
+            - frame.axis * (pose.depth - DEPLOYED_DEPTH))
+            * Linkage::for_part(frame.kind).scale
     }
     fn speed(self, frame: Frame, pose: LegPose) -> Vec3 {
-        self.radial(frame) * pose.radial_speed - frame.axis * pose.descent
+        (self.radial(frame) * pose.radial_speed - frame.axis * pose.descent)
+            * Linkage::for_part(frame.kind).scale
     }
 
     fn hinge(self, frame: Frame) -> Vec3 {
         let half = f64::from(frame.kind.spec().height) * 0.5;
-        frame.center + frame.axis * (half - HINGE_DEPTH) + self.radial(frame) * HINGE_RADIUS
+        frame.center
+            + frame.axis * (half - HINGE_DEPTH)
+            + self.radial(frame) * Linkage::for_part(frame.kind).hinge
     }
     fn pin(self, frame: Frame, pose: LegPose) -> Vec3 {
+        let pose = Linkage::for_part(frame.kind).place(pose);
         let half = f64::from(frame.kind.spec().height) * 0.5;
         frame.center + frame.axis * (half - pose.depth) + self.radial(frame) * pose.radius
     }
@@ -201,12 +208,13 @@ enum Link {
 }
 impl Link {
     fn piece(self, frame: Frame, pose: LegPose) -> Piece {
+        let dims = Linkage::for_part(frame.kind);
         match self {
             Self::Sole(leg) => Piece::cuboid(
                 leg.pin(frame, pose) - frame.axis * SOLE_DROP,
                 leg.radial(frame),
                 frame.axis,
-                Vec3::new(SOLE_RADIUS, SOLE_HEIGHT, SOLE_WIDTH),
+                Vec3::new(dims.sole_radius, SOLE_HEIGHT, dims.sole_width),
             ),
             Self::Strut(leg) => {
                 let root = leg.hinge(frame);
@@ -811,6 +819,9 @@ impl Hull {
                     }
                 }
                 Profile::Legs => {
+                    let dims = Linkage::for_part(v.part);
+                    let deployed = dims.place(Gear::Deployed.pose());
+                    let foot = dims.foot_depth();
                     ring(0., r);
                     ring(h, r);
                     for j in 0..4 {
@@ -818,19 +829,21 @@ impl Hull {
                         let (x, z) = (FRAC_PI_4 + j as f32 * FRAC_PI_2).sin_cos();
                         // The local sites are baked at full extension.
                         // Move them as one level foot, even on a tilted ring.
-                        for a in [-SOLE_WIDTH as f32, SOLE_WIDTH as f32] {
-                            for b in [DEPLOYED_RADIUS - SOLE_RADIUS, DEPLOYED_RADIUS + SOLE_RADIUS]
-                            {
+                        for a in [-dims.sole_width as f32, dims.sole_width as f32] {
+                            for b in [
+                                deployed.radius - dims.sole_radius,
+                                deployed.radius + dims.sole_radius,
+                            ] {
                                 let b = b as f32;
-                                for y in [-FOOT_DEPTH, -FOOT_DEPTH + 2. * SOLE_HEIGHT] {
+                                for y in [-foot, -foot + 2. * SOLE_HEIGHT] {
                                     let y = y as f32;
                                     add([x * b + z * a, y, z * b - x * a], 0., Some(leg), None);
                                 }
                             }
                         }
-                        let radius = DEPLOYED_RADIUS as f32;
+                        let radius = deployed.radius as f32;
                         add(
-                            [radius * x, 0.045 - DEPLOYED_DEPTH as f32, radius * z],
+                            [radius * x, 0.045 - deployed.depth as f32, radius * z],
                             0.,
                             Some(leg),
                             None,
@@ -887,7 +900,7 @@ impl Hull {
         let mut half = Vec3::ZERO;
         for solid in &solids {
             let (c, h) = if solid.leg() {
-                let r = super::gear::SWING_RADIUS;
+                let r = Linkage::for_part(frames[solid.slot].kind).swing_radius;
                 (frames[solid.slot].center, Vec3::new(r, r, r))
             } else {
                 (solid.piece.bounds().0, solid.piece.half_extents())
@@ -903,7 +916,9 @@ impl Hull {
         let mut extent = (high - low).len() * 0.5 + 0.4;
         for frame in &frames {
             if frame.kind.gear() {
-                extent = extent.max((frame.center - midpoint).len() + super::gear::SWING_RADIUS);
+                extent = extent.max(
+                    (frame.center - midpoint).len() + Linkage::for_part(frame.kind).swing_radius,
+                );
             }
         }
         // A single rigid part has no joints that can bend. Its convex
@@ -965,6 +980,21 @@ impl Hull {
 
     pub fn id(&self, slot: usize) -> usize {
         self.shape.frames[slot].id
+    }
+
+    pub(super) fn linkage(&self, slot: usize) -> Linkage {
+        Linkage::for_part(self.shape.frames[slot].kind)
+    }
+
+    /// One actuator phase per vehicle. A common speed limit must protect
+    /// the fastest shoe even on a vessel carrying several sizes of ring.
+    pub(super) fn link_scale(&self) -> f64 {
+        self.shape
+            .frames
+            .iter()
+            .filter(|f| f.kind.gear())
+            .map(|f| Linkage::for_part(f.kind).scale)
+            .fold(1., f64::max)
     }
 
     /// Only the rest geometry enters this limit. A cloned forecast
@@ -1815,6 +1845,7 @@ impl Hull {
         // Re-evaluate a stalled command at every accepted interval so
         // the motor can resume as soon as the load comes off.
         let gear = stroke.with_speed(1.);
+        let link_scale = if gear.moving() { self.link_scale() } else { 1. };
         *actuator = gear;
         let buildings = self.buildings(body, local.r, time, basis, props.center, gear);
         if buildings.is_empty() && gap > RESPONSE_GAP && !self.carrying_load(time - dt, gap) {
@@ -1824,7 +1855,7 @@ impl Hull {
                 *actuator = if gear.extending() {
                     stroke
                 } else {
-                    gear.loaded(body.mu() / local.r.dot(local.r))
+                    gear.loaded(body.mu() / local.r.dot(local.r), link_scale)
                 };
             }
             self.points.clear();
@@ -1866,7 +1897,7 @@ impl Hull {
             let g = (body.mu() / radius - spin.dot(spin)) / radius;
             let weight = props.mass * g - (applied + attitude.aero_force).dot(up);
             let pose = gear.pose();
-            weight * (pose.descent + FOOT_GRIP * pose.radial_speed.abs())
+            weight * link_scale * (pose.descent + FOOT_GRIP * pose.radial_speed.abs())
                 > super::gear::TORQUE * pose.rate
         } else {
             false
@@ -1878,7 +1909,7 @@ impl Hull {
             *actuator = stroke;
             stroke
         } else {
-            gear.loaded(body.mu() / local.r.dot(local.r))
+            gear.loaded(body.mu() / local.r.dot(local.r), link_scale)
         };
         let stamp = Stamp {
             time,
@@ -2857,6 +2888,75 @@ mod tests {
         let [d] = f.debris() else { panic!("one cut") };
         check(d.collider().hull, 0.22);
         assert!((f.mass() + d.mass() - mass).abs() < 1e-9);
+    }
+
+    #[test]
+    fn landing_gear_uses_the_same_pads_for_sweeps_ground_support_and_motor_work() {
+        use crate::flight::gear::{Clearance, SECONDS, Travel};
+        for (part, radius, outer, engine) in [
+            (Part::Gear, 1.475, 0.115, Part::Engine),
+            (Part::SurveyorLandingGear, 1.98, 0.15, Part::Engine),
+            (Part::EagleLandingGear, 4.2563, 0.4572, Part::LMDPS),
+        ] {
+            let wide = part == Part::EagleLandingGear;
+            let tank = if wide {
+                Part::from_code(693).unwrap()
+            } else {
+                Part::Tank
+            };
+            let mut craft = Craft::empty();
+            for item in [tank, part, engine] {
+                craft.insert(item, craft.stack_len()).unwrap();
+            }
+            let report = craft.check();
+            let group = &report.groups[0];
+            let hull = Hull::new(&group.instances);
+            let dims = hull.linkage(1);
+            let frame = hull.shape.frames[1];
+            let stroke = Clearance::check(group).unwrap();
+            assert!(
+                matches!(stroke.travel, Travel::Clear),
+                "{part:?} {stroke:?}"
+            );
+            assert!((dims.place(Gear::Deployed.pose()).radius - radius).abs() < 1e-10);
+            assert!((dims.sole_radius - outer).abs() < 1e-10);
+            assert!(dims.foot_depth() > f64::from(engine.spec().height + part.spec().height));
+            for step in 0..=48 {
+                let t = SECONDS * f64::from(step) / 48.;
+                let gear = Gear::preview(t);
+                let mut soles = 0;
+                let mut bottom = f64::INFINITY;
+                for (i, s) in hull.solids().iter().enumerate().filter(|(_, s)| s.leg()) {
+                    let solid = hull.member_piece(s, gear);
+                    let (center, half) = solid.bounds();
+                    assert!((center - frame.center).len() + half <= dims.swing_radius + 1e-6);
+                    let Some(Link::Sole(leg)) = s.gear else {
+                        continue;
+                    };
+                    soles += 1;
+                    let at = leg.pin(frame, gear.pose());
+                    assert!((center - at + frame.axis * SOLE_DROP).len() < 1e-9);
+                    bottom = bottom.min(solid.support(Vec3::Y * -1.).y);
+                    if step > 0 && step < 48 {
+                        let point = |t| leg.pin(frame, Gear::preview(t).pose());
+                        let speed = (point(t + 1e-5) - point(t - 1e-5)) * 5e4;
+                        assert!((speed - hull.drive(i, center, gear)).len() < 1e-7);
+                    }
+                }
+                assert_eq!(soles, 4);
+                let ground = hull
+                    .shape
+                    .features
+                    .iter()
+                    .filter(|s| s.gear.is_some())
+                    .map(|p| hull.shape.posed(p, &[], gear.pose()).0.at.y)
+                    .fold(f64::INFINITY, f64::min);
+                assert!(
+                    (bottom - ground).abs() < 2e-6,
+                    "{part:?}: {bottom} {ground}"
+                );
+            }
+        }
     }
 
     #[test]

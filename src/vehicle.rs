@@ -1,6 +1,6 @@
 //! Retained, local-space vehicle mesh. All dimensions are in metres.
 use astral_explorers::craft::{EngineDesign, Instance, Part, Profile, Spec};
-use astral_explorers::flight::gear::{HINGE_DEPTH, HINGE_RADIUS};
+use astral_explorers::flight::gear::{HINGE_DEPTH, Linkage};
 use astral_explorers::flight::{Gear, PartCrush, ShellSection, Vec3};
 use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, PI, TAU};
 #[path = "assembly_mesh.rs"]
@@ -1260,7 +1260,7 @@ impl Builder<'_> {
         self.block(0., 0.09, 0., [0.28, 0.04, 0.036], GOLD);
     }
 
-    fn legs(&mut self, r: f32, h: f32, deployed: bool, destroyed: bool) {
+    fn legs(&mut self, part: Part, r: f32, h: f32, deployed: bool, destroyed: bool) {
         self.lathe(&[
             (0., 0., INK),
             (0., r - 0.022, STEEL),
@@ -1274,20 +1274,30 @@ impl Builder<'_> {
         if destroyed {
             return;
         }
+        let dims = Linkage::for_part(part);
         let pose = if deployed {
             Gear::Deployed
         } else {
             Gear::Stowed
         }
         .pose();
+        let pose = dims.place(pose);
         let (d, reach) = (pose.depth as f32, pose.radius as f32);
+        let extent = dims.scale as f32;
         for j in 0..4 {
             let a = FRAC_PI_4 + j as f32 * FRAC_PI_2;
             let foot = at(a, d, reach);
-            let mount = at(a, HINGE_DEPTH as f32, HINGE_RADIUS as f32);
+            let mount = at(a, HINGE_DEPTH as f32, dims.hinge as f32);
             let bearing = |sign| add(mount, scale(at(a + FRAC_PI_2, 0., 0.207), sign));
             let brace = add(scale(foot, 0.64), scale(mount, 0.36));
-            self.block(a, 0.155, r + 0.06, [0.245, 0.27, 0.145], STEEL);
+            let offset = dims.hinge as f32 - r;
+            self.block(
+                a,
+                0.155,
+                r + offset * 0.5,
+                [0.245, 0.27, offset + 0.035],
+                STEEL,
+            );
             for dir in [-1., 1.] {
                 let b = a + dir * 0.275;
                 self.block(b, 0.165, r + 0.065, [0.095, 0.165, 0.15], INK);
@@ -1297,8 +1307,10 @@ impl Builder<'_> {
             // the editor transform. Relative addressing also works on a
             // released stage drawn from the middle of the shared mesh.
             let pivot = self.out.vertices.len();
-            self.vertex(mount, at(a, 0., 1.), 0);
-            self.vertex(mount, [0., 1., 0.], 0);
+            // The two direction lengths scale just the ankle translation.
+            // The rotation uses a normalized hinge axis.
+            self.vertex(mount, at(a, 0., extent), 0);
+            self.vertex(mount, [0., extent, 0.], 0);
             for dir in [-1., 1.] {
                 self.tube(bearing(dir), brace, 0.0275, IRON);
             }
@@ -1312,7 +1324,32 @@ impl Builder<'_> {
             );
             let sole = self.out.vertices.len() - pivot;
             self.block(a, d, reach, [0.135, 0.09, 0.135], IRON);
-            self.block(a, d + 0.04, reach, [0.28, 0.06, 0.23], INK);
+            if extent == 1. {
+                self.block(a, d + 0.04, reach, [0.28, 0.06, 0.23], INK);
+            } else {
+                let pad = dims.sole_radius as f32;
+                let origin = self.origin;
+                let sides = self.sides;
+                self.origin = add(origin, foot);
+                self.sides = 12;
+                self.lathe(&[
+                    (0., 0., IRON),
+                    (
+                        0.01,
+                        pad * 0.62,
+                        if part == Part::EagleLandingGear {
+                            GOLD
+                        } else {
+                            STEEL
+                        },
+                    ),
+                    (0.032, pad, IRON),
+                    (0.07, pad * 0.94, INK),
+                    (0.07, 0., 0),
+                ]);
+                self.sides = sides;
+                self.origin = origin;
+            }
             let leg = &mut self.out.vertices[pivot..];
             assert!(leg.len() <= 256 && self.part & 0xff00 == 0);
             for (offset, v) in leg.iter_mut().enumerate().skip(2) {
@@ -2403,7 +2440,7 @@ fn generate(
                 b.origin = [fold.inset[0], 0., fold.inset[1]];
                 b.pressed_skin(start, fold, h);
             }
-            Profile::Legs => b.legs(r, h, deployed, destroyed),
+            Profile::Legs => b.legs(part, r, h, deployed, destroyed),
             Profile::Tank { banded } => {
                 if fold.section != ShellSection::Whole {
                     b.origin = [fold.inset[0], 0., fold.inset[1]];

@@ -676,11 +676,12 @@ impl<'a> Sweep<'a> {
         };
         if self.gear.moving() && self.torque.is_some() {
             // Include the cross term between bulk attitude and the leg's own motion.
-            envelope.curvature += gear::LINK_ACCELERATION + 2. * gear::LINK_SPEED * spin;
+            let scale = self.hull.link_scale();
+            envelope.curvature += scale * (gear::LINK_ACCELERATION + 2. * gear::LINK_SPEED * spin);
             if self.gear.obstruction_time() < dt {
                 // The motor can stop against the airframe while it
                 // still has speed. A smooth chord alone cannot bound it.
-                envelope.rate += super::gear::LINK_SPEED;
+                envelope.rate += scale * gear::LINK_SPEED;
             }
         }
         let across = rate(start).max(rate(end));

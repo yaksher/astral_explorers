@@ -355,7 +355,7 @@ impl Sweep<'_> {
             .map_or(Vec3::ZERO, |_| self.attitude.omega(self.inertia));
         let spin = start.body.angular_speed() + (omega.len() + dt * alpha);
         let hinge = if self.gear.moving() && self.torque.is_some() {
-            gear::LINK_SPEED
+            gear::LINK_SPEED * self.hull.link_scale()
         } else {
             0.
         };

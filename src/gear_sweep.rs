@@ -1,9 +1,7 @@
 //! Assembly-time travel of all gear rings in one stage layout.
 //! Use the same convex members and relative hinge motion as flight.
 //! A symmetry copy has its own slot even when it shares an edit ID.
-use super::{
-    FOLDED_RADIUS, Gear, LINK_ACCELERATION, LINK_SPEED, SECONDS, SOLE_RADIUS, SWING_RADIUS,
-};
+use super::{Gear, LINK_ACCELERATION, LINK_SPEED, SECONDS};
 use crate::{
     craft::Group,
     encounter::{self, Sweep},
@@ -77,6 +75,7 @@ pub(super) fn trace(hull: &Hull) -> Travel {
         let Some((origin, axis, radial)) = hull.gear_frame(a) else {
             continue;
         };
+        let dims = hull.linkage(a.slot);
         for (j, b) in hull.solids().iter().enumerate() {
             // The strut, bearing and shoe are one mechanism. Other
             // moving rings need only one simultaneous pair query.
@@ -85,7 +84,8 @@ pub(super) fn trace(hull: &Hull) -> Travel {
             }
             if let Some((center, other, _)) = hull.gear_frame(b) {
                 let d = center - origin;
-                if d.dot(d) > (2. * SWING_RADIUS).powi(2) {
+                let peer = hull.linkage(b.slot);
+                if d.dot(d) > (dims.swing_radius + peer.swing_radius).powi(2) {
                     continue;
                 }
                 // All four links on each ring share one angle. At
@@ -93,20 +93,21 @@ pub(super) fn trace(hull: &Hull) -> Travel {
                 // pin heights, within the 0.195 m shoe radius. Even
                 // with 0.26 degrees of tilt the combined axial span
                 // is < 1.515 + 2 * 0.195 + 2.26 * 0.0046 < 1.92 m.
-                if axis.dot(other) > 0.99999 && d.dot(axis).abs() > 1.92 {
+                if dims.scale == 1.
+                    && peer.scale == 1.
+                    && axis.dot(other) > 0.99999
+                    && d.dot(axis).abs() > 1.92
+                {
                     continue;
                 }
             } else {
                 let (center, radius) = b.piece.bounds();
                 let d = center - origin;
-                if d.dot(d) > (radius + SWING_RADIUS).powi(2) {
+                if d.dot(d) > (radius + dims.swing_radius).powi(2) {
                     continue;
                 }
-                // The stowed shoe is the innermost moving feature.
-                // Its 0.115 m half-width leaves 45 mm to the tank.
-                if (b.piece.support(radial) - origin).dot(radial)
-                    < FOLDED_RADIUS - SOLE_RADIUS - 0.01
-                {
+                // Test both the inner shoe edge and the root of the strut.
+                if (b.piece.support(radial) - origin).dot(radial) < dims.inward_extent() - 0.01 {
                     continue;
                 }
             }
@@ -123,7 +124,12 @@ pub(super) fn trace(hull: &Hull) -> Travel {
 
 fn pair(hull: &Hull, a: &Solid, b: &Solid, until: f64) -> Option<Travel> {
     let slots = [a.slot, b.slot];
-    let count = if b.leg() { 2. } else { 1. };
+    let motion = hull.linkage(a.slot).scale
+        + if b.leg() {
+            hull.linkage(b.slot).scale
+        } else {
+            0.
+        };
     let mut start = 0.;
     // A full stroke spans 144 flight ticks. For a nearly parallel
     // face the first search can exhaust its plane budget. Continue
@@ -132,8 +138,8 @@ fn pair(hull: &Hull, a: &Solid, b: &Solid, until: f64) -> Option<Travel> {
         let hit = encounter::articulated(
             Vec3::ZERO,
             until - start,
-            count * LINK_SPEED,
-            count * LINK_ACCELERATION,
+            motion * LINK_SPEED,
+            motion * LINK_ACCELERATION,
             encounter::LINK_SKIN,
             |dt| {
                 let gear = Gear::preview(start + dt);
@@ -191,6 +197,35 @@ fn t02_tank_in_the_middle_of_the_swing_clears_after_staging() {
     assert!(matches!(read(&r.groups[0]), Travel::Clear));
     c.set_pose(5, moved(310)).unwrap();
     assert!(matches!(read(&c.check().groups[1]), Travel::Clear));
+}
+
+#[test]
+fn eagle_gear_can_hit_a_tank_outside_the_deployed_footprint() {
+    use crate::craft::{Craft, Part, Pose};
+    let mut craft = Craft::decode("KSP7 0 Aa~02F7aBaDa 2,45,30,1,1,0,Ba").unwrap();
+    // The inboard edge of this side tank is 5.165 m from the centre,
+    // beyond both end stops. A long limb reaches out to 6 m in transit.
+    craft
+        .set_pose(
+            5,
+            Pose {
+                offset: [0, 30, 420],
+                ..Pose::default()
+            },
+        )
+        .unwrap();
+    let report = craft.check();
+    let check = |index: usize| Clearance::check(&report.groups[index]).unwrap().travel;
+    let Travel::Contact { seconds, slots, .. } = check(1) else {
+        panic!("missed the outboard wall: {:?}", check(1))
+    };
+    assert_eq!(slots, [1, 5]);
+    let dims = super::Linkage::for_part(Part::EagleLandingGear);
+    for pose in [Gear::Stowed, Gear::Deployed] {
+        assert!(dims.place(pose.pose()).radius + dims.sole_radius < 5.165);
+    }
+    assert!((dims.place(Gear::preview(seconds).pose()).depth + 0.07 - 0.35).abs() < 1e-5);
+    assert!(matches!(check(0), Travel::Clear));
 }
 
 #[test]

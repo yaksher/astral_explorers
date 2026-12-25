@@ -1,4 +1,4 @@
-# KFR v11
+# KFR v12
 
 A [recording](../../src/render.rs) describes one complete draw at the point
 where the client hands its geometry to the renderer. It has no pointers,
@@ -67,6 +67,11 @@ bell. Hull flag bit 21 selects the zero-based pose index in bits 0–20 for
 the bell and its plume. When that index is outside the block, the shader
 uses the ordinary physical slot. The casing and inspector selection always
 use the physical slot.
+
+A moving leg locates its hinge and up direction using two preceding
+unindexed records. Their normal lengths carry the installed linkage scale.
+That scales the header’s ankle displacement for level feet. Normalize the
+cross product of these directions before rotating the strut.
 
 Terrain vertices keep their 32-byte stride. Nonnegative biome values
 encode Vale's climate on a 0–32767 scale, with tree cover in the final

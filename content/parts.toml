@@ -2519,7 +2519,7 @@ name = "SurveyorLandingGear"
 code = 758
 label = "Surveyor gear"
 title = "Surveyor light landing gear"
-kind = "Deployable landing gear / stack"
+kind = "3.96 m span / 1.25 m ring"
 category = "ground"
 profile = { shape = "legs" }
 height = 0.35
@@ -2533,11 +2533,11 @@ name = "EagleLandingGear"
 code = 759
 label = "Eagle gear"
 title = "Eagle crew lander gear"
-kind = "Deployable landing gear / stack"
+kind = "8.51 m span / 4.27 m ring"
 category = "ground"
 profile = { shape = "legs" }
 height = 0.35
-width = 1.25
+width = 4.27
 dry = 220.68
 impact = 114800
 mount_crush = 0.08

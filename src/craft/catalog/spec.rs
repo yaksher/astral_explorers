@@ -632,7 +632,9 @@ impl Spec {
         match self.profile {
             Module { .. } if h > 650. => Err("module height exceeds 650 m"),
             Pod if h != 1.60 || w != 1.25 => Err("pod requires height 1.60 m and width 1.25 m"),
-            Legs if h != 0.35 || w != 1.25 => Err("legs require height 0.35 m and width 1.25 m"),
+            Legs if h != 0.35 || w != if self.code == 759 { 4.27 } else { 1.25 } => {
+                Err("landing ring dimensions must match the installed linkage")
+            }
             Booster if !(0.25..=65.).contains(&h) || !(0.20..=15.).contains(&w) => {
                 Err("booster dimensions outside the adjustable case range")
             }

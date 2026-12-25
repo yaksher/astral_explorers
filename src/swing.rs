@@ -132,7 +132,8 @@ impl<'a> Shape<'a> {
         let p = self.proxy;
         let spin = p.path.spin.len();
         let (v, a) = if p.swinging {
-            (gear::LINK_SPEED, gear::LINK_ACCELERATION)
+            let scale = self.view.hull.linkage(p.slot).scale;
+            (gear::LINK_SPEED * scale, gear::LINK_ACCELERATION * scale)
         } else {
             (0., 0.)
         };

@@ -78,7 +78,7 @@ Turbines use generic LF and air in the game. The Ghost and JT8D-17 consume duct 
 
 ## Fittings, docking and landing
 
-All entries in this group are dry. The [fittings records][fittings] distinguish complete real structures from the game's rings, adapters and stowed stacks. **S-II ring** and **S-II cone** split one transition. **Surveyor gear** and **Eagle gear** show their packed game mounts. Docking variants share the game's capture and alignment rules. [Docking and berthing history][docking]
+All entries in this group are dry. The [fittings records][fittings] distinguish complete real structures from the game's rings, adapters and stowed stacks. **S-II ring** and **S-II cone** split one transition. **Surveyor gear** and **Eagle gear** show their packed game mounts. The [landing gear dimensions](hardware.md#landing-gear) give their deployed footprints. Docking variants share the game's capture and alignment rules. [Docking and berthing history][docking]
 
 | Selector label | Civilian reference | Game size (m) |
 |---|---|---|
@@ -96,7 +96,7 @@ All entries in this group are dry. The [fittings records][fittings] distinguish 
 | Dragon port | Crew Dragon IDSS vehicle face (25-dragon) | 0.5 × 1.75 |
 | IDA-2 port | International Docking Adapter IDA-2 (25-ida2) | 1.0668 × 2.3876 |
 | Surveyor gear | Surveyor light leg (37-surveyor) | 0.35 × 1.25 |
-| Eagle gear | Apollo Eagle deployable leg (38-eagle) | 0.35 × 1.25 |
+| Eagle gear | Apollo Eagle deployable leg (38-eagle) | 0.35 × 4.27 |
 
 ## Airframe panels and wheels
 

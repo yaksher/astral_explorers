@@ -161,6 +161,8 @@ presets! {
     Slew = 449,
     Elbow = 450,
     Ram = 451,
+    SurveyorLandingGear = 758,
+    EagleLandingGear = 759,
     #[cfg(test)] TestFinnedEngine = 0xFF02,
     #[cfg(test)] ReferenceTank = 0xFF03,
     #[cfg(test)] SpinTank = 0xFF01,

@@ -47,6 +47,17 @@ Stock nozzle dimensions set the visible exit plane, gimbal bearings, contact rim
 
 Rutherford and Merlin offer a single first-stage engine, nine-engine base and long vacuum version. RL10 offers single and twin mounts. RS-25, F-1, LM APS and AJ10-137 are independent engines. The shared fuel model allows the same liquids to feed each type, including the options flagged for later comparison in the design shortlist. Stock engines retain the common mixture. Custom engines use the selected fuel’s ratio. The game does not track chemical compatibility.
 
+## Landing gear
+
+Each deployable ring carries four linked legs. The [Surveyor and Eagle records](../research/hardware/catalogue/fittings.toml) supply the reference pad sizes and stance. The game uses four legs even on the light Surveyor assembly. Eagle fits the 4.27 m descent deck and clears the long LM DPS bell.
+
+| Ring | Mount diameter | Distance across opposite pad centres | Pad diameter |
+|---|---:|---:|---:|
+| Surveyor | 1.25 m | 3.96 m | 0.30 m |
+| Eagle | 4.27 m | 8.5126 m | 0.9144 m |
+
+The swing path reaches beyond the deployed stance. Inspect the whole stroke in the assembly room after changing a side stage. Each ring uses a common 2.4 s stroke and torque limit. The hinge location, strut clearance and aerodynamic area are game estimates. The rendered pads are round and the collision solver bounds each pad with a square.
+
 ## Jet engines and ducts
 
 The [JT8D demonstration](../examples/ducted-jet.craft) uses a liquid-only fuselage, a dorsal S-duct and one tail engine. Open the craft in the plane hangar. Throttle up with Z, then use S and W for small corrections towards 3–4° nose up above 62 m/s. The hangar estimates takeoff conditions at rest. In flight, right-click an engine to see how much of its inlet demand can be met at full load.

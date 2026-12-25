@@ -69,6 +69,82 @@ pub const SWING_RADIUS: f64 = 2.46;
 // more than this, and impact damage can still crush the hardware.
 pub(super) const TORQUE: f64 = 220_000.;
 
+/// One common actuator angle, with a separate reach and pad size for
+/// each landing assembly. The two large footprints are from catalogue
+/// records 37 and 38. Hinge position and the stowed geometry are estimates.
+#[derive(Clone, Copy, Debug)]
+pub struct Linkage {
+    pub hinge: f64,
+    pub scale: f64,
+    pub sole_radius: f64,
+    pub sole_width: f64,
+    pub swing_radius: f64,
+}
+
+impl Linkage {
+    pub fn for_part(part: crate::craft::Part) -> Self {
+        use crate::craft::Part;
+        let (hinge, radius, sole) = match part {
+            Part::SurveyorLandingGear => (0.765, 1.98, 0.15),
+            Part::EagleLandingGear => (2.515, 4.2563, 0.4572),
+            _ => {
+                return Self {
+                    hinge: HINGE_RADIUS,
+                    scale: 1.,
+                    sole_radius: SOLE_RADIUS,
+                    sole_width: SOLE_WIDTH,
+                    swing_radius: SWING_RADIUS,
+                };
+            }
+        };
+        let scale = (radius - hinge) / (DEPLOYED_RADIUS - HINGE_RADIUS);
+        // The sweep encloses the ring centre, the hinge plane offset,
+        // the full ankle arc and the most distant shoe corner.
+        let swing_radius =
+            hinge + 0.08 + 1.515 * scale + (2. * sole * sole + 0.07_f64.powi(2)).sqrt();
+        Self {
+            hinge,
+            scale,
+            sole_radius: sole,
+            sole_width: sole,
+            swing_radius,
+        }
+    }
+
+    pub fn place(self, pose: LegPose) -> LegPose {
+        if self.scale == 1. {
+            return pose;
+        }
+        LegPose {
+            radius: self.hinge + (pose.radius - HINGE_RADIUS) * self.scale,
+            depth: HINGE_DEPTH + (pose.depth - HINGE_DEPTH) * self.scale,
+            radial_speed: pose.radial_speed * self.scale,
+            descent: pose.descent * self.scale,
+            ..pose
+        }
+    }
+
+    /// Approximate Cd × projected area of four exposed struts and pads.
+    /// Preserve the measured-in-game reference for the trainer.
+    pub(crate) fn drag_area(self) -> f64 {
+        if self.scale == 1. {
+            return 1.25;
+        }
+        // Projected link width is fixed. Round pads grow in both axes.
+        self.scale + 4. * std::f64::consts::PI * self.sole_radius.powi(2)
+    }
+
+    pub fn foot_depth(self) -> f64 {
+        self.place(Gear::Deployed.pose()).depth + SOLE_DROP + SOLE_HEIGHT
+    }
+
+    pub(super) fn inward_extent(self) -> f64 {
+        // The outer strut has a 4 cm half thickness. Clearance pruning
+        // must cover it as well as the stowed inner edge of the shoe.
+        (self.hinge - 0.04).min(self.place(Gear::Stowed.pose()).radius - self.sole_radius)
+    }
+}
+
 /// Axial and radial motion of the ankle pin. All four feet on a ring
 /// have the same position and speed in their own hinge plane.
 #[derive(Clone, Copy, Debug)]
@@ -157,18 +233,18 @@ impl Gear {
     /// A foot cannot pull on the ground to start lowering the ship
     /// or to stop it at full extension. The last few microns engage
     /// the stop inside the contact skin.
-    pub(super) fn loaded(self, gravity: f64) -> Self {
+    pub(super) fn loaded(self, gravity: f64, scale: f64) -> Self {
         if !self.moving() {
             return self;
         }
         let p = self.pose();
-        let travel = (DEPLOYED_DEPTH - p.depth).max(0.);
+        let travel = (DEPLOYED_DEPTH - p.depth).max(0.) * scale;
         let limit = if self.extending() {
             1.25_f64.min((1.2 * gravity * travel).sqrt())
         } else {
             0.75_f64.min((gravity * travel).sqrt())
         };
-        self.with_speed((limit / p.descent.abs().max(1e-12)).clamp(0.01, 1.))
+        self.with_speed((limit / (p.descent.abs() * scale).max(1e-12)).clamp(0.01, 1.))
     }
 
     pub(super) fn under_load(self) -> bool {

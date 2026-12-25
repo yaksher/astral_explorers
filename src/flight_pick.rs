@@ -38,7 +38,7 @@ impl Camera {
                             + up * (FOLDED_DEPTH - leg.depth);
                     } else {
                         let pivot = vector(vertices[hinge].pos);
-                        let axis = up.cross(radial);
+                        let axis = up.cross(radial).normalized();
                         let delta = p - pivot;
                         p = pivot
                             + delta * leg.cos
@@ -169,33 +169,33 @@ mod tests {
 
     #[test]
     fn a_deployed_foot_moves_into_the_ray_without_remeshing() {
-        let mut craft = Craft::empty();
         for part in [
-            Part::Capsule,
-            Part::Tank,
-            Part::Engine,
-            Part::Split,
             Part::Gear,
+            Part::SurveyorLandingGear,
+            Part::EagleLandingGear,
         ] {
-            craft.insert(part, craft.stack_len()).unwrap();
+            let mut craft = Craft::empty();
+            for part in [Part::Capsule, Part::Tank, Part::Engine, Part::Split, part] {
+                craft.insert(part, craft.stack_len()).unwrap();
+            }
+            let mut f = Flight::try_new(&craft).unwrap();
+            let mut frame = Frame::default();
+            let input = test_input();
+            let mut g = Canvas::new(&mut frame, &input);
+            let camera = side_view();
+            let parts = &f.display_group().instances;
+            g.f.model.flight(parts, true, &f);
+            let revision = g.f.model.revision;
+            let pose = flight::gear::Linkage::for_part(part).place(Gear::Deployed.pose());
+            let d = pose.radius as f32 * std::f32::consts::FRAC_1_SQRT_2;
+            let p = vector(parts[4].point([d, -pose.depth as f32, d]));
+            (g.mx, g.my) = camera.screen(camera.view_point(p));
+            assert_eq!(camera.pick_flight(&g, &f), None);
+            f.toggle_gear();
+            f.step(2.4);
+            g.f.model.flight(&f.display_group().instances, true, &f);
+            assert_eq!(g.f.model.revision, revision);
+            assert_eq!(camera.pick_flight(&g, &f), Some(4));
         }
-        let mut f = Flight::try_new(&craft).unwrap();
-        let mut frame = Frame::default();
-        let input = test_input();
-        let mut g = Canvas::new(&mut frame, &input);
-        let camera = side_view();
-        let parts = &f.display_group().instances;
-        g.f.model.flight(parts, true, &f);
-        let revision = g.f.model.revision;
-        let pose = Gear::Deployed.pose();
-        let d = pose.radius as f32 * std::f32::consts::FRAC_1_SQRT_2;
-        let p = vector(parts[4].point([d, -pose.depth as f32, d]));
-        (g.mx, g.my) = camera.screen(camera.view_point(p));
-        assert_eq!(camera.pick_flight(&g, &f), None);
-        f.toggle_gear();
-        f.step(2.4);
-        g.f.model.flight(&f.display_group().instances, true, &f);
-        assert_eq!(g.f.model.revision, revision);
-        assert_eq!(camera.pick_flight(&g, &f), Some(4));
     }
 }

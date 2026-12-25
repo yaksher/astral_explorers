@@ -1378,7 +1378,12 @@ impl Proxy {
         }
         let spin = body.spin.len() + 2. * sweep.bend.len();
         let r = body.hull.radius(body.props.center);
-        let speed = spin * r + if self.swinging { gear::LINK_SPEED } else { 0. };
+        let speed = spin * r
+            + if self.swinging {
+                gear::LINK_SPEED * body.hull.linkage(self.slot).scale
+            } else {
+                0.
+            };
         (body.vel - sweep.drift, speed * dt + 2. * sweep.excursion)
     }
 
@@ -1831,7 +1836,11 @@ impl Workspace {
                 let (p, r) = shape.bounds();
                 let reach = (old_pose.point(p) - old.hull.member(s.slot).1).len()
                     + r
-                    + if s.leg() { gear::LINK_SPEED * dt } else { 0. };
+                    + if s.leg() {
+                        gear::LINK_SPEED * dt * old.hull.linkage(s.slot).scale
+                    } else {
+                        0.
+                    };
                 excursion = excursion.max(shift + reach * turn);
             }
             let initial = if static_flex {
@@ -1892,7 +1901,12 @@ impl Workspace {
             } else {
                 (path.spin.cross(offset).len(), path.spin.len())
             };
-            let speed = center_speed + if swinging { gear::LINK_SPEED } else { 0. };
+            let speed = center_speed
+                + if swinging {
+                    gear::LINK_SPEED * old.hull.linkage(s.slot).scale
+                } else {
+                    0.
+                };
             let radius = radius + speed * dt + 1e-7;
             // The endpoint chord of the rotation vector can miss the
             // interior by at most |bend| * dt / 4. Skip the curved

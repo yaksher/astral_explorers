@@ -146,7 +146,7 @@ vertex HullRaster vehicleVertex(uint vid [[vertex_id]], uint layer [[instance_id
         if((v.part & (1u<<23))!=0u) {
             p+=radial*leg.z+up*leg.w;
         } else {
-            float3 pivot=vertices[hinge].pos, axis=cross(up,radial);
+            float3 pivot=vertices[hinge].pos, axis=normalize(cross(up,radial));
             p=pivot+rotateFin(p-pivot,axis,leg.x,leg.y);
             n=rotateFin(n,axis,leg.x,leg.y);
         }

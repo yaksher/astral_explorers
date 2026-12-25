@@ -5,7 +5,7 @@ use astral_explorers::{
     craft::{Group, Instance, StackSize},
     flight::{
         Gear, Vec3,
-        gear::{Clearance, FOOT_DEPTH, SECONDS, SWING_RADIUS, Travel},
+        gear::{Clearance, Linkage, SECONDS, Travel},
     },
 };
 
@@ -53,8 +53,10 @@ impl Path {
         let vec = |[x, y, z]: [f32; 3]| Vec3::new(x.into(), y.into(), z.into());
         let top = vec(transform.point([0.; 3]));
         let down = vec(transform.direction([0., -1., 0.]));
-        let samples: [_; DOTS] =
-            std::array::from_fn(|k| Gear::preview(SECONDS * k as f64 / (DOTS - 1) as f64).pose());
+        let dims = Linkage::for_part(v.part);
+        let samples: [_; DOTS] = std::array::from_fn(|k| {
+            dims.place(Gear::preview(SECONDS * k as f64 / (DOTS - 1) as f64).pose())
+        });
         for (x, z) in [(1., 1.), (1., -1.), (-1., 1.), (-1., -1.)] {
             let radial = vec(transform.direction([x, 0., z])) * std::f64::consts::FRAC_1_SQRT_2;
             let points = samples.map(|p| top + radial * p.radius + down * p.depth);
@@ -183,11 +185,12 @@ impl Preview {
                 // camera height or refit the view as the feet move.
                 let axis = v.direction([0., 1., 0.]);
                 let tilt = axis[0].hypot(axis[2]);
-                let deployed = FOOT_DEPTH as f32 - 0.5 * v.part.spec().height;
+                let dims = Linkage::for_part(v.part);
+                let deployed = dims.foot_depth() as f32 - 0.5 * v.part.spec().height;
                 let below = if axis[1] < 0. {
-                    SWING_RADIUS as f32
+                    dims.swing_radius as f32
                 } else {
-                    deployed * axis[1] + SWING_RADIUS as f32 * tilt
+                    deployed * axis[1] + dims.swing_radius as f32 * tilt
                 };
                 self.size.axial = self.size.axial.max(-v.center()[1] + below);
             }

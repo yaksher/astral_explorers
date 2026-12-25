@@ -202,7 +202,7 @@ struct Site {
     side: f64,
     transfer: f64,
     radius: f32,
-    gear: bool,
+    gear_area: f64,
     canopy: f64,
     thrust_share: f64,
 }
@@ -423,7 +423,11 @@ impl Airframe {
                     side: spec.side_cd * height * (fore + aft),
                     transfer: 0.021 / radius.sqrt(),
                     radius: instance.width() * 0.5,
-                    gear,
+                    gear_area: if gear {
+                        crate::flight::gear::Linkage::for_part(part).drag_area()
+                    } else {
+                        0.
+                    },
                     canopy: 0.,
                     thrust_share: 0.,
                 });
@@ -437,7 +441,7 @@ impl Airframe {
             // below one. The four fins cover 3.2 m² at |Cn| + Cd < 1.4.
             let pressure_bound = sites
                 .iter()
-                .map(|s| s.fore.max(s.aft) + s.side + if s.gear { 1.25 } else { 0. })
+                .map(|s| s.fore.max(s.aft) + s.side + s.gear_area)
                 .sum::<f64>()
                 + if fins.is_some() { 4.5 } else { 0. }
                 + panel_bound;
@@ -675,8 +679,10 @@ impl Airframe {
         debug_assert_eq!(stack.sites.len(), damage.len());
         stack.has_gear = false;
         for (site, &loss) in stack.sites.iter_mut().zip(damage) {
-            site.gear &= loss < 100;
-            stack.has_gear |= site.gear;
+            if loss >= 100 {
+                site.gear_area = 0.;
+            }
+            stack.has_gear |= site.gear_area > 0.;
         }
         stack.has_gear
     }
@@ -915,8 +921,8 @@ impl Airframe {
             let wave = wave_drag(speed * inverse_sound);
             let cross_speed = cross.len();
             let mut pressure = site.axis * (axial * along * along.abs());
-            if site.gear && gear != Gear::Missing {
-                pressure = pressure + v * (1.25 * speed * gear.fraction());
+            if site.gear_area > 0. && gear != Gear::Missing {
+                pressure = pressure + v * (site.gear_area * speed * gear.fraction());
             }
             let (force, moment) = if !stack.sides.is_empty()
                 && let Some(shade) = exposure::shadow(stack, i, cross, cross_speed, along)
