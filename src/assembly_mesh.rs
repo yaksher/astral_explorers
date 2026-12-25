@@ -4,6 +4,11 @@
 use super::*;
 
 const LIMIT: usize = 32 << 20;
+// Unlike a second complete mesh, stable slot metadata is small even when
+// the resident render packet exceeds LIMIT. Bound the extra allocation
+// independently, and keep only a single stock member as patch scratch.
+const PATCH_MEMBERS: usize = 16_384;
+const PATCH_SCRATCH_LIMIT: usize = 2 << 20;
 
 #[derive(Clone, Copy)]
 struct Span {
@@ -21,8 +26,12 @@ pub(crate) struct AssemblyCache {
     deployed: bool,
     imports_revision: u64,
     valid: bool,
+    patch_valid: bool,
+    scratch: Mesh,
     #[cfg(test)]
     reused: usize,
+    #[cfg(test)]
+    patched: usize,
 }
 
 impl AssemblyCache {
@@ -31,7 +40,109 @@ impl AssemblyCache {
             + out.indices.capacity() * std::mem::size_of::<u32>()
     }
 
+    /// A loose, stock civilian member has independent neutral geometry:
+    /// no attached-member prefix, imported layers or live pose records.
+    /// Generate it through the ordinary builder, and patch only a stable
+    /// same-size span. The resident hardware order and all unchanged bytes
+    /// remain intact. Any topology/identity/configuration mismatch takes the
+    /// proven full-build path before modifying the old mesh.
+    fn patch(&mut self, out: &mut Mesh, instances: &[Instance], deployed: bool) -> bool {
+        if !self.patch_valid
+            || self.deployed != deployed
+            || self.imports_revision != out.imports.revision
+            || self.instances.len() != instances.len()
+            || self.spans.len() != instances.len()
+            || !out.gimbals.is_empty()
+        {
+            return false;
+        }
+        let mut changed = None;
+        for (slot, (before, after)) in self.instances.iter().zip(instances).enumerate() {
+            if !before.same_assembly_geometry(*after) {
+                if changed.is_some()
+                    || !before.floating
+                    || !after.floating
+                    || before.part != after.part
+                    || before.index != after.index
+                    || before.column != after.column
+                    || !after.part.spec().model.is_empty()
+                {
+                    return false;
+                }
+                changed = Some(slot);
+            }
+        }
+        let Some(slot) = changed else {
+            return false;
+        };
+        let span = self.spans[slot];
+        let last = self.spans.last().unwrap();
+        let (v0, v1) = (span.vertices[0], span.vertices[1]);
+        let (i0, i1) = (span.indices[0], span.indices[1]);
+        let (vend, iend) = (last.vertices[1], last.indices[1]);
+        if vend > out.vertices.len() || iend > out.indices.len() || v1 > vend || i1 > iend {
+            return false;
+        }
+        let (Ok(base), Ok(_), Ok(physical)) =
+            (u32::try_from(v0), u32::try_from(v1), u32::try_from(slot))
+        else {
+            return false;
+        };
+        super::build(
+            &mut self.scratch,
+            &instances[slot..slot + 1],
+            deployed,
+            &[],
+            &[],
+            None,
+        );
+        if Self::size(&self.scratch) > PATCH_SCRATCH_LIMIT {
+            self.scratch = Mesh::default();
+            return false;
+        }
+        if self.scratch.vertices.len() != v1 - v0
+            || self.scratch.indices.len() != i1 - i0
+            || !self.scratch.gimbals.is_empty()
+            || self.scratch.indices.iter().any(|&i| i as usize >= v1 - v0)
+        {
+            return false;
+        }
+        // The scratch build has local slot 0 and starts its indices at 0.
+        // Floating stock members have no other slot-dependent pose tag.
+        for (old, new) in out.vertices[v0..v1].iter_mut().zip(&self.scratch.vertices) {
+            *old = *new;
+            old.slot = physical;
+        }
+        for (old, &new) in out.indices[i0..i1].iter_mut().zip(&self.scratch.indices) {
+            *old = base + new;
+        }
+        // The caller appends its brace/deck/effects suffix after hardware.
+        // Do not keep the previous suffix across a neutral hardware edit.
+        out.vertices.truncate(vend);
+        out.indices.truncate(iend);
+        self.instances[slot] = instances[slot];
+        self.valid = Self::size(out) <= LIMIT;
+        if !self.valid {
+            self.old_vertices = Vec::new();
+            self.old_indices = Vec::new();
+        }
+        #[cfg(test)]
+        {
+            self.patched = 1;
+            self.reused = instances.len() - 1;
+        }
+        true
+    }
+
     pub(crate) fn build(&mut self, out: &mut Mesh, instances: &[Instance], deployed: bool) {
+        #[cfg(test)]
+        {
+            self.reused = 0;
+            self.patched = 0;
+        }
+        if self.patch(out, instances, deployed) {
+            return;
+        }
         if self.valid
             && self.deployed == deployed
             && self.imports_revision == out.imports.revision
@@ -51,10 +162,6 @@ impl AssemblyCache {
         out.vertices.clear();
         out.indices.clear();
         self.next.clear();
-        #[cfg(test)]
-        {
-            self.reused = 0;
-        }
         generate(out, instances, deployed, None, (&[], &[]), None, Some(self));
         // A large previous scene can leave oversized buffers even after
         // returning to a small assembly. Recover once it fits comfortably.
@@ -67,19 +174,43 @@ impl AssemblyCache {
             out.indices.shrink_to_fit();
         }
         self.valid = Self::size(out) <= LIMIT;
-        if self.valid {
+        // Preserve metadata for the sparse in-place path even if the full
+        // resident mesh is too large to retain a second copy. Leave mixed
+        // non-civilian assemblies on the existing rebuild path.
+        self.patch_valid = !instances.is_empty()
+            && instances.len() <= PATCH_MEMBERS
+            && instances
+                .iter()
+                .all(|i| crate::part_preview::civilian(i.part));
+        if self.valid || self.patch_valid {
             std::mem::swap(&mut self.spans, &mut self.next);
             self.instances.clear();
             self.instances.extend_from_slice(instances);
             self.deployed = deployed;
             self.imports_revision = out.imports.revision;
-        } else {
-            // Keep no second full-size allocation after an oversized edit.
+            if !self.valid {
+                self.spans.shrink_to_fit();
+                self.instances.shrink_to_fit();
+                self.next = Vec::new();
+                if self.spans.capacity() > PATCH_MEMBERS
+                    || self.instances.capacity() > PATCH_MEMBERS
+                {
+                    self.patch_valid = false;
+                }
+            }
+        }
+        if !self.valid {
+            // No second full-size allocation after an oversized edit.
             self.old_vertices = Vec::new();
             self.old_indices = Vec::new();
-            self.instances.clear();
-            self.spans.clear();
-            self.next.clear();
+            if !self.patch_valid {
+                self.instances = Vec::new();
+                self.spans = Vec::new();
+                self.next = Vec::new();
+            }
+        }
+        if !self.patch_valid {
+            self.scratch = Mesh::default();
         }
     }
 
@@ -136,6 +267,110 @@ mod tests {
             v.logical,
             v.slot,
         )
+    }
+
+    fn same_mesh(actual: &Mesh, fresh: &Mesh) {
+        assert_eq!(actual.indices, fresh.indices);
+        assert!(
+            actual
+                .vertices
+                .iter()
+                .map(bits)
+                .eq(fresh.vertices.iter().map(bits))
+        );
+        assert!(actual.gimbals.is_empty() && fresh.gimbals.is_empty());
+    }
+
+    #[test]
+    fn single_loose_stock_span_patches_at_its_physical_slot_and_discards_old_suffix() {
+        let mut cache = AssemblyCache::default();
+        let mut actual = Mesh::default();
+        let mut fresh = Mesh::default();
+        let mut visible: Vec<_> = Craft::default()
+            .check()
+            .instances()
+            .iter()
+            .copied()
+            .filter(|v| crate::part_preview::civilian(v.part))
+            .collect();
+        let floating = Instance {
+            index: 1 << 23,
+            part: astral_explorers::craft::Part::Tank,
+            floating: true,
+            x: 8.,
+            ..visible[0]
+        };
+        visible.insert(2, floating);
+        cache.build(&mut actual, &visible, false);
+        assert!(cache.patch_valid);
+        build(&mut fresh, &visible, false, &[], &[], None);
+        same_mesh(&actual, &fresh);
+        // Simulate the non-hardware suffix the renderer adds every frame.
+        actual.vertices.push(actual.vertices[0]);
+        actual.indices.extend_from_slice(&[0, 0, 0]);
+        let vertex_ptr = actual.vertices.as_ptr();
+        let index_ptr = actual.indices.as_ptr();
+        for i in 0..4 {
+            visible[2].x += 1.17;
+            visible[2].depth += 0.4;
+            visible[2].pose.rotation = [0, 15 * i, 0];
+            cache.build(&mut actual, &visible, false);
+            assert_eq!(cache.patched, 1);
+            assert_eq!(cache.reused, visible.len() - 1);
+            assert_eq!(vertex_ptr, actual.vertices.as_ptr());
+            assert_eq!(index_ptr, actual.indices.as_ptr());
+            build(&mut fresh, &visible, false, &[], &[], None);
+            same_mesh(&actual, &fresh);
+        }
+        // An actual attached-member edit or mixed changes must not take the
+        // single loose-member path.
+        visible[0].x += 1.;
+        visible[2].x += 1.;
+        cache.build(&mut actual, &visible, false);
+        assert_eq!(cache.patched, 0);
+        build(&mut fresh, &visible, false, &[], &[], None);
+        same_mesh(&actual, &fresh);
+        actual.imports.revision += 1;
+        visible[2].x += 1.;
+        cache.build(&mut actual, &visible, false);
+        assert_eq!(cache.patched, 0);
+        build(&mut fresh, &visible, false, &[], &[], None);
+        same_mesh(&actual, &fresh);
+    }
+
+    #[test]
+    fn large_neutral_mesh_patches_without_a_second_large_buffer() {
+        let mut cache = AssemblyCache::default();
+        let mut actual = Mesh::default();
+        let mut fresh = Mesh::default();
+        let craft = Craft::decode(&format!("KSP7 0 Aa{}Da", "Ba".repeat(512))).unwrap();
+        let mut visible = craft.check().instances().to_vec();
+        visible.insert(
+            0,
+            Instance {
+                index: 1 << 23,
+                floating: true,
+                x: 8.,
+                ..visible[1]
+            },
+        );
+        cache.build(&mut actual, &visible, false);
+        assert!(AssemblyCache::size(&actual) > LIMIT);
+        assert!(!cache.valid && cache.patch_valid);
+        let vertex_ptr = actual.vertices.as_ptr();
+        let index_ptr = actual.indices.as_ptr();
+        visible[0].x += 1.3;
+        cache.build(&mut actual, &visible, false);
+        assert_eq!(cache.patched, 1);
+        assert_eq!(vertex_ptr, actual.vertices.as_ptr());
+        assert_eq!(index_ptr, actual.indices.as_ptr());
+        assert_eq!(cache.old_vertices.capacity(), 0);
+        assert_eq!(cache.old_indices.capacity(), 0);
+        assert!(cache.spans.capacity() <= PATCH_MEMBERS);
+        assert!(cache.instances.capacity() <= PATCH_MEMBERS);
+        assert!(AssemblyCache::size(&cache.scratch) <= PATCH_SCRATCH_LIMIT);
+        build(&mut fresh, &visible, false, &[], &[], None);
+        same_mesh(&actual, &fresh);
     }
 
     #[test]

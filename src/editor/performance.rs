@@ -218,3 +218,22 @@ fn civilian_catalogue_frames() {
         );
     }
 }
+
+// Keep the original eight-case diagnostic stable. Larger held movement
+// stresses per-frame neutral mesh retention independently of picking.
+#[test]
+#[ignore = "release large held-member CPU diagnostic; run in isolation"]
+fn civilian_large_held_frames() {
+    let only = std::env::var("ASTRAL_EDITOR_PERF_CASE").ok();
+    for (name, horizontal, tanks) in [
+        ("vab-stock-held", false, 0),
+        ("vab-48-held", false, 48),
+        ("vab-192-held", false, 192),
+        ("hangar-192-held", true, 192),
+        ("vab-512-held", false, 512),
+    ] {
+        if only.as_deref().is_none_or(|s| s == name) {
+            run(name, horizontal, tanks, "held");
+        }
+    }
+}
