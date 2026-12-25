@@ -1446,6 +1446,10 @@ fn fitted_label(
 
 fn info(g: &mut Canvas, p: Part, y: f32, atm: f64) {
     let spec = p.spec();
+    let adapter_top = match spec.profile {
+        Profile::Adapter { top_width } if config::editable(p) => Some(top_width),
+        _ => None,
+    };
     let shaft_power = spec.shaft_power_kw();
     let driven_wheel = spec.hub_nm > 0. && spec.hub_speed > 0.;
     let gear = spec.undercarriage.filter(|_| !driven_wheel);
@@ -1544,6 +1548,8 @@ fn info(g: &mut Canvas, p: Part, y: f32, atm: f64) {
         }
     } else if spec.runway_wheel && !driven_wheel {
         "Passive runway wheel"
+    } else if adapter_top.is_some() {
+        "Auto-fits inline sockets"
     } else {
         &spec.kind
     };
@@ -1575,6 +1581,9 @@ fn info(g: &mut Canvas, p: Part, y: f32, atm: f64) {
     } else if spec.wing_area > 0. {
         line(1, "Panel area", format_args!("{:.2} m^2", spec.wing_area));
         line(2, "Span", format_args!("{:.2} m", spec.mount_depth));
+    } else if let Some(top) = adapter_top {
+        line(1, "Top diameter", format_args!("{top} m"));
+        line(2, "Bottom diameter", format_args!("{} m", spec.width));
     } else if p.separator() || p.rail() {
         line(1, "Axial height", format_args!("{} m", spec.height));
         line(
@@ -2055,6 +2064,39 @@ mod tests {
                 let right = g.f.vertices.iter().map(|v| v.x).fold(0., f32::max) - 14. * g.scale;
                 assert!(label.x + platform::measure(&label.text, label.size, label.font) <= right);
                 assert_eq!(label.size, 12. * g.scale);
+            }
+        }
+    }
+
+    #[test]
+    fn adjustable_adapter_tooltip_shows_inline_fit_and_preset_diameters() {
+        use crate::ui_scale::UiScale;
+
+        let input = test_input();
+        for scale in [UiScale::MIN, UiScale::MAX] {
+            for (part, top, bottom) in [
+                (Part::from_code(695).unwrap(), "5 m", "8.4 m"),
+                (Part::SIITaper, "6.61416 m", "10.0584 m"),
+            ] {
+                let mut frame = Frame::default();
+                let mut g = Canvas::scaled(&mut frame, &input, scale);
+                info(&mut g, part, TOP, 0.);
+                let text_right =
+                    |t: &platform::Text| t.x + platform::measure(&t.text, t.size, t.font);
+                let description = &g.f.texts[1];
+                let panel_right = g.f.vertices.iter().map(|v| v.x).fold(0., f32::max);
+                assert_eq!(description.text, "Auto-fits inline sockets");
+                assert!(text_right(description) <= panel_right - 14. * g.scale);
+                for (name, value) in [("Top diameter", top), ("Bottom diameter", bottom)] {
+                    let row =
+                        g.f.texts
+                            .windows(2)
+                            .find(|row| row[0].text == name)
+                            .unwrap();
+                    assert_eq!(row[1].text, value);
+                    assert!(text_right(&row[0]) < row[1].x);
+                    assert!(text_right(&row[1]) <= panel_right - 15. * g.scale);
+                }
             }
         }
     }
