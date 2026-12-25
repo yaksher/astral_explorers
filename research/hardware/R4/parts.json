@@ -1280,6 +1280,12 @@
         "url": "https://pioneersofflight.si.edu/content/auguste-piccard",
         "locator": "NASM Pioneers of Flight, Swiss physicist and scientific cabin history",
         "use": "ratings"
+      },
+      {
+        "key": "museum-measurements",
+        "url": "https://collection.sciencemuseumgroup.org.uk/objects/co29501/original-gondola-used-in-professor-piccards-second-ascent",
+        "locator": "Science Museum Group accession 1935-268, catalogue Measurements",
+        "use": "ratings"
       }
     ],
     "evidence": [
@@ -1332,12 +1338,27 @@
           "history"
         ],
         "note": "No direction-labelled isolated civilian cabin dimension adopted at this boundary. No scaling from images."
+      },
+      {
+        "fields": [
+          "museum_overall_extent_m"
+        ],
+        "basis": "published",
+        "refs": [
+          "museum-measurements"
+        ],
+        "note": "The accession record lists 2440 × 2170 × 2170 mm overall, divided by 1000. Axis order/stand boundary not defined; do not equate artifact extents with sphere diameter."
       }
     ],
-    "limits": "Historical exterior-art reference only. No operational layout, physical fit, mass, internal design, performance or functional parameters.",
+    "limits": "Historical exterior-art reference only. No operational layout, physical fit, mass, internal design, performance or functional parameters. Additional named historical room or exhibit measures are descriptive only; they are not functional fit or sizing inputs.",
     "game": {
       "notes": "Alternative original-art reference only; no simulation or physical tuning inferred."
-    }
+    },
+    "museum_overall_extent_m": [
+      2.44,
+      2.17,
+      2.17
+    ]
   },
   {
     "id": "R4-vostok-1",
@@ -1650,6 +1671,12 @@
         "url": "https://science.nasa.gov/image-article/apod-1996-march-10-mir-is-10/",
         "locator": "NASA Science historical context, original module 1986 and later modular station",
         "use": "ratings"
+      },
+      {
+        "key": "core-habitable",
+        "url": "https://www.nasa.gov/history/SP-4225/mir/mir.htm",
+        "locator": "NASA Shuttle–Mir history, Mir Base Block section",
+        "use": "ratings"
       }
     ],
     "evidence": [
@@ -1702,12 +1729,23 @@
           "history"
         ],
         "note": "No direction-labelled isolated civilian cabin dimension adopted at this boundary. No scaling from images."
+      },
+      {
+        "fields": [
+          "historical_habitable_volume_m3"
+        ],
+        "basis": "published",
+        "refs": [
+          "core-habitable"
+        ],
+        "note": "Habitable volume of historic core living/work areas only, not the full station after module additions or storage capacity."
       }
     ],
-    "limits": "Historical exterior-art reference only. No operational layout, physical fit, mass, internal design, performance or functional parameters.",
+    "limits": "Historical exterior-art reference only. No operational layout, physical fit, mass, internal design, performance or functional parameters. Additional named historical room or exhibit measures are descriptive only; they are not functional fit or sizing inputs.",
     "game": {
       "notes": "Alternative original-art reference only; no simulation or physical tuning inferred."
-    }
+    },
+    "historical_habitable_volume_m3": 90
   },
   {
     "id": "R4-skylab-workshop",
@@ -1744,6 +1782,18 @@
         "key": "context",
         "url": "https://www.nasa.gov/mission/skylab/",
         "locator": "NASA mission history, research and residential role",
+        "use": "ratings"
+      },
+      {
+        "key": "workshop-room",
+        "url": "https://www.nasa.gov/history/SP-4219/Chapter9.html",
+        "locator": "NASA history, The Human Touch: The History of the Skylab Program, caption of living area and laboratory",
+        "use": "ratings"
+      },
+      {
+        "key": "flown-history",
+        "url": "https://www.nasa.gov/wp-content/uploads/2023/03/sp-4541.pdf#page=31",
+        "locator": "NASA historical monograph (NASA SP-2008-4541), Skylab Overview, living/work arrangement on flown station",
         "use": "ratings"
       }
     ],
@@ -1797,12 +1847,24 @@
           "context"
         ],
         "note": "No direction-labelled isolated civilian cabin dimension adopted at this boundary. No scaling from images."
+      },
+      {
+        "fields": [
+          "historical_workroom_volume_approx_m3"
+        ],
+        "basis": "published",
+        "refs": [
+          "workshop-room",
+          "flown-history"
+        ],
+        "note": "Historical caption of a ground mockup gives approximately 10,000 ft³ for the living and lab areas; approximate conversion to m³. NASA historical monograph corroborates the flown room's use but not this exact volume; mockup volume is contextual, not verified as-flight measurement."
       }
     ],
-    "limits": "Historical exterior-art reference only. No operational layout, physical fit, mass, internal design, performance or functional parameters.",
+    "limits": "Historical exterior-art reference only. No operational layout, physical fit, mass, internal design, performance or functional parameters. Additional named historical room or exhibit measures are descriptive only; they are not functional fit or sizing inputs.",
     "game": {
       "notes": "Alternative original-art reference only; no simulation or physical tuning inferred."
-    }
+    },
+    "historical_workroom_volume_approx_m3": 283
   },
   {
     "id": "R4-iss-columbus",
@@ -1852,6 +1914,12 @@
         "url": "https://www.nasa.gov/international-space-station/international-space-station-assembly-elements/",
         "locator": "NASA station assembly elements, STS-122 close-up of Columbus at ISS; distinct flight-context view",
         "use": "visual"
+      },
+      {
+        "key": "room-context",
+        "url": "https://blogs.esa.int/exploration/columbus-at-100-000-orbits-a-qa-with-experts/",
+        "locator": "ESA Exploration 12 Sep 2025 expert Q&A, room volume",
+        "use": "ratings"
       }
     ],
     "evidence": [
@@ -1905,12 +1973,23 @@
           "dimensions"
         ],
         "note": "Total module length 6871 mm and largest diameter 4477 mm, converted by 1000. Axis in height_m is longitudinal, not gravity-vertical. Other ESA outreach pages give about 7 × 4.5 m or 6.7 × 4.5 m; no averaging or inference that each prose figure has identical boundary."
+      },
+      {
+        "fields": [
+          "historical_total_internal_volume_m3"
+        ],
+        "basis": "published",
+        "refs": [
+          "room-context"
+        ],
+        "note": "Whole room volume as reported by ESA; not free space or storage capacity. Corroborated by the existing dimensions reference."
       }
     ],
-    "limits": "Historical exterior-art reference only. No operational layout, physical fit, mass, internal design, performance or functional parameters.",
+    "limits": "Historical exterior-art reference only. No operational layout, physical fit, mass, internal design, performance or functional parameters. Additional named historical room or exhibit measures are descriptive only; they are not functional fit or sizing inputs.",
     "game": {
       "notes": "Alternative original-art reference only; no simulation or physical tuning inferred."
-    }
+    },
+    "historical_total_internal_volume_m3": 75
   },
   {
     "id": "R4-iss-kibo-pm",
@@ -2239,6 +2318,12 @@
         "url": "https://www.nasa.gov/mission/artemis-ii/",
         "locator": "NASA Artemis II mission history names four crewmembers",
         "use": "ratings"
+      },
+      {
+        "key": "cabin-space",
+        "url": "https://www.nasa.gov/humans-in-space/life-encapsulated-inside-nasas-orion-for-artemis-ii-moon-mission/",
+        "locator": "NASA public feature Life Encapsulated, Orion Artemis II cabin paragraph",
+        "use": "ratings"
       }
     ],
     "evidence": [
@@ -2291,12 +2376,23 @@
           "crew"
         ],
         "note": "No direction-labelled isolated civilian cabin dimension adopted at this boundary. No scaling from images."
+      },
+      {
+        "fields": [
+          "historical_habitable_volume_m3"
+        ],
+        "basis": "published",
+        "refs": [
+          "cabin-space"
+        ],
+        "note": "Published crew-cabin volume 330 cubic feet, rounded conversion to 9.34 m³. Crew cabin only, not vehicle envelope or resource capacity."
       }
     ],
-    "limits": "Historical exterior-art reference only. No operational layout, physical fit, mass, internal design, performance or functional parameters.",
+    "limits": "Historical exterior-art reference only. No operational layout, physical fit, mass, internal design, performance or functional parameters. Additional named historical room or exhibit measures are descriptive only; they are not functional fit or sizing inputs.",
     "game": {
       "notes": "Alternative original-art reference only; no simulation or physical tuning inferred."
-    }
+    },
+    "historical_habitable_volume_m3": 9.34
   },
   {
     "id": "R4-discovery-cabin-exterior",
@@ -2400,7 +2496,7 @@
     "width_m": null,
     "crew_observed_or_capacity": null,
     "crew_count_kind": "not-established",
-    "geometry": "Rounded, fabric-like exterior of an expanded station room, contrasting with conventional metallic modules. View depicts the module in orbit attached to Tranquility; no expansion implementation or deployed dimensions adopted.",
+    "geometry": "Rounded, fabric-like exterior of an expanded station room, contrasting with conventional metallic modules. View depicts the module in orbit attached to Tranquility; expanded room dimensions from the named public historical report; no expansion implementation.",
     "references": [
       {
         "key": "orbit",
@@ -2413,6 +2509,18 @@
         "url": "https://www.nasa.gov/international-space-station/bigelow-expandable-activity-module-beam/",
         "locator": "NASA station overview, additional orbital photographs, history and role; no procedures or dimensions adopted",
         "use": "visual"
+      },
+      {
+        "key": "habitat-history",
+        "url": "https://www.nasa.gov/blogs/stationreport/2016/10/24/iss-daily-summary-report-10-24-2016/",
+        "locator": "NASA ISS Daily Summary, 24 October 2016, BEAM Ingress and Sampling",
+        "use": "ratings"
+      },
+      {
+        "key": "habitable-volume",
+        "url": "https://www.nasa.gov/blogs/spacestation/2016/05/28/beam-fully-expanded-and-pressurized/",
+        "locator": "NASA station blog, 28 May 2016, paragraph describing habitable volume",
+        "use": "ratings"
       }
     ],
     "evidence": [
@@ -2461,11 +2569,35 @@
           "overview"
         ],
         "note": "No direction-labelled isolated civilian cabin dimension adopted at this boundary. No scaling from images."
+      },
+      {
+        "fields": [
+          "published_expanded_room_length_approx_m",
+          "published_expanded_room_diameter_approx_m"
+        ],
+        "basis": "published",
+        "refs": [
+          "habitat-history"
+        ],
+        "note": "NASA gives roughly 13 ft long and 10.5 ft wide. Rounded metre conversions using 0.3048 m/ft; denote historical expanded-room visual envelope, not interface or stowed geometry."
+      },
+      {
+        "fields": [
+          "historical_habitable_volume_m3"
+        ],
+        "basis": "published",
+        "refs": [
+          "habitable-volume"
+        ],
+        "note": "NASA reports 565 cubic feet of habitable volume (approx. 16.0 m³ at 0.028316846592 m³/ft³). Not capacity for fuel or other substances."
       }
     ],
-    "limits": "Historical exterior-art reference only. No operational layout, physical fit, mass, internal design, performance or functional parameters.",
+    "limits": "Historical exterior-art reference only. No operational layout, physical fit, mass, internal design, performance or functional parameters. Additional named historical room or exhibit measures are descriptive only; they are not functional fit or sizing inputs.",
     "game": {
       "notes": "Alternative original-art reference only; no simulation or physical tuning inferred."
-    }
+    },
+    "published_expanded_room_length_approx_m": 3.96,
+    "published_expanded_room_diameter_approx_m": 3.2,
+    "historical_habitable_volume_m3": 16.0
   }
 ]

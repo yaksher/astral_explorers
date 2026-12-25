@@ -196,9 +196,27 @@
         "url": "https://www.airbus.com/en/newsroom/news/2018-07-the-a220-a-fresh-livery-and-integrated-in-airbus-jetliner-family",
         "locator": "Airbus A220-300 2018 Toulouse arrival image; separate aircraft, comparison only",
         "use": "visual"
+      },
+      {
+        "key": "a220-airbus-facts",
+        "url": "https://www.airbus.com/sites/default/files/2021-11/EN-Airbus-A220-Facts-and-Figures-Nov2021.pdf#page=3",
+        "locator": "Airbus A220 facts & figures November 2021 p.3, A220-300 whole aircraft height/span",
+        "use": "ratings"
+      },
+      {
+        "key": "a220-airbus-annual",
+        "url": "https://www.airbus.com/sites/default/files/2023-04/Airbus%20Universal%20Registration%20Document%202022.pdf#page=39",
+        "locator": "Airbus 2022 universal registration p.39, A220-300 whole length/span",
+        "use": "ratings"
+      },
+      {
+        "key": "easa-2022-historical-rating",
+        "url": "https://www.easa.europa.eu/sites/default/files/dfu/EASA%20TCDS%20IM%20E%20090_PW1500G_Issue9_20221124.pdf#page=9",
+        "locator": "EASA IM.E.090 issue 09, 24 November 2022, p.9 §6 first sea-level static ratings table, PW1524G historical single published take-off rating only",
+        "use": "ratings"
       }
     ],
-    "limits": "Visual reference only; component mass, component dimensions, mounting specifications and performance not recorded. Family only; no specific subvariant or actual component dimensions stated. No air table, intake matching, fuel flow or start/cruise envelope.",
+    "limits": "Visual reference only; component mass, component dimensions, mounting specifications and performance not recorded. Family only; no specific subvariant or actual component dimensions stated. No air table, intake matching, fuel flow or start/cruise envelope. Separate historical context fields contain only public civilian whole-aircraft figures or an individual published nameplate rating; not operational performance, not an interface, and not a stock part measurement.",
     "game": {
       "notes": "Modern round nacelle skin with generic decorative fan face."
     },
@@ -239,12 +257,49 @@
         "basis": "unknown",
         "refs": [],
         "note": "No fuel identity or consumption parameters, operating-mode or engine performance data recorded."
+      },
+      {
+        "fields": [
+          "historical_whole_aircraft_context"
+        ],
+        "basis": "published",
+        "refs": [
+          "a220-airbus-facts",
+          "a220-airbus-annual",
+          "airline"
+        ],
+        "note": "2022 Airbus document gives length 38.7 m and span 35.1 m; Nov 2021 facts gives height 11.50 m and span 35.10 m. Air Austral delivery article identifies 132-seat operator-specific cabin, 12 business and 120 economy; no installed engine suffix proven. Whole civilian aircraft/context, no isolated part measurement or game parameter."
+      },
+      {
+        "fields": [
+          "historical_single_nameplate_rating"
+        ],
+        "basis": "published",
+        "refs": [
+          "easa-2022-historical-rating"
+        ],
+        "note": "Historical dated certification entry for one named commercial family model. Multiply daN by 10 to obtain N. This example is not claimed to be the installed suffix on the Air Austral photograph; do not generalize across PW1500G. Historical single rating only, no operating or game-performance data."
       }
     ],
     "propellants": [
       "not recorded (visual-reference scope)"
     ],
-    "air": []
+    "air": [],
+    "historical_whole_aircraft_context": {
+      "subject": "Airbus A220-300 whole civil passenger airliner",
+      "overall_length_m": 38.7,
+      "overall_span_m": 35.1,
+      "overall_height_m": 11.5,
+      "example_passenger_seats": 132,
+      "source_note": "2022 Airbus document gives length 38.7 m and span 35.1 m; Nov 2021 facts gives height 11.50 m and span 35.10 m. Air Austral delivery article identifies 132-seat operator-specific cabin, 12 business and 120 economy; no installed engine suffix proven."
+    },
+    "historical_single_nameplate_rating": {
+      "civil_engine_model": "PW1524G",
+      "published_rating": "10,854 daN (24,400 lbf)",
+      "si_rating": "108.54 kN",
+      "rating_basis": "Historical EASA sea-level static take-off rating entry, not an operational envelope.",
+      "source_note": "Historical dated certification entry for one named commercial family model. Multiply daN by 10 to obtain N. This example is not claimed to be the installed suffix on the Air Austral photograph; do not generalize across PW1500G."
+    }
   },
   {
     "id": "R6-pt6a140",
@@ -272,9 +327,15 @@
         "url": "https://cessna.txtav.com/en/turboprop/grand-caravan-ex",
         "locator": "Textron Aviation, Grand Caravan EX product page, exterior and engine-model identity; observation only.",
         "use": "both"
+      },
+      {
+        "key": "card-output",
+        "url": "https://cessna.txtav.com/-/media/cessna/files/product-cards/turboprop/grand_caravan_ex_product_card.ashx#page=2",
+        "locator": "Textron Grand Caravan EX card p.2 Power Output, civil PT6A-140 only",
+        "use": "ratings"
       }
     ],
-    "limits": "Visual reference only; component mass, component dimensions, mounting specifications and performance not recorded. Visible installed enclosure rather than standalone engine; no propeller geometry specified. No air table, intake matching, fuel flow or start/cruise envelope.",
+    "limits": "Visual reference only; component mass, component dimensions, mounting specifications and performance not recorded. Visible installed enclosure rather than standalone engine; no propeller geometry specified. No air table, intake matching, fuel flow or start/cruise envelope. Separate historical context fields contain only public civilian whole-aircraft figures or an individual published nameplate rating; not operational performance, not an interface, and not a stock part measurement.",
     "game": {
       "notes": "Optional turboprop cosmetic category; distinct from jet nacelle."
     },
@@ -313,12 +374,30 @@
         "basis": "unknown",
         "refs": [],
         "note": "No fuel identity or consumption parameters, operating-mode or engine performance data recorded."
+      },
+      {
+        "fields": [
+          "historical_single_nameplate_rating"
+        ],
+        "basis": "published",
+        "refs": [
+          "type",
+          "card-output"
+        ],
+        "note": "867 mechanical horsepower × 0.745699872 kW/hp = 646.52 kW, rounds to 647 kW as product page specifies. Conditions unspecified on cited rating line; not jet thrust. Historical single rating only, no operating or game-performance data."
       }
     ],
     "propellants": [
       "not recorded (visual-reference scope)"
     ],
-    "air": []
+    "air": [],
+    "historical_single_nameplate_rating": {
+      "civil_engine_model": "PT6A-140",
+      "published_rating": "867 shp",
+      "si_rating": "647 kW",
+      "rating_basis": "Manufacturer published shaft power rating.",
+      "source_note": "867 mechanical horsepower × 0.745699872 kW/hp = 646.52 kW, rounds to 647 kW as product page specifies. Conditions unspecified on cited rating line; not jet thrust."
+    }
   },
   {
     "id": "R6-hf120",
@@ -348,9 +427,15 @@
         "url": "https://www.hondajet.com/-/media/HondaJet/Documents/Ownership/Brochures/hondajet-elite-II-brochure.pdf#page=5",
         "locator": "Honda Aircraft, Elite II brochure, page 5, above-and-ahead exterior view.",
         "use": "visual"
+      },
+      {
+        "key": "elite-model",
+        "url": "https://www.hondajet.com/en/Products/HondaJet-Elite-II",
+        "locator": "Honda Aircraft Elite II product page exterior dimensions, typical configuration and uninstalled output",
+        "use": "ratings"
       }
     ],
-    "limits": "Visual reference only; component mass, component dimensions, mounting specifications and performance not recorded. No engine geometry transcribed. No air table, intake matching, fuel flow or start/cruise envelope.",
+    "limits": "Visual reference only; component mass, component dimensions, mounting specifications and performance not recorded. No engine geometry transcribed. No air table, intake matching, fuel flow or start/cruise envelope. Separate historical context fields contain only public civilian whole-aircraft figures or an individual published nameplate rating; not operational performance, not an interface, and not a stock part measurement.",
     "game": {
       "notes": "Small business-jet pod style."
     },
@@ -389,12 +474,50 @@
         "basis": "unknown",
         "refs": [],
         "note": "No fuel identity or consumption parameters, operating-mode or engine performance data recorded."
+      },
+      {
+        "fields": [
+          "historical_whole_aircraft_context"
+        ],
+        "basis": "published",
+        "refs": [
+          "elite-model",
+          "brochure"
+        ],
+        "note": "Honda manufacturer brochure p.12 gives 42.62 ft / 12.99 m, 39.76 ft / 12.12 m, 14.90 ft / 4.54 m; typical 1 crew + 6 passengers or 2 crew + 5 passengers. Whole civilian aircraft/context, no isolated part measurement or game parameter."
+      },
+      {
+        "fields": [
+          "historical_single_nameplate_rating"
+        ],
+        "basis": "published",
+        "refs": [
+          "elite-model",
+          "brochure"
+        ],
+        "note": "2,050 lbf × 4.448221615 N/lbf = 9,118.85 N, rounded 9.12 kN. Manufacturer labels uninstalled thrust; no static condition assumed, no installed performance derived. Historical single rating only, no operating or game-performance data."
       }
     ],
     "propellants": [
       "not recorded (visual-reference scope)"
     ],
-    "air": []
+    "air": [],
+    "historical_whole_aircraft_context": {
+      "subject": "HondaJet Elite II whole civil business aircraft",
+      "overall_length_m": 12.99,
+      "overall_span_m": 12.12,
+      "overall_height_m": 4.54,
+      "typical_passengers_one_crew": 6,
+      "typical_passengers_two_crew": 5,
+      "source_note": "Honda manufacturer brochure p.12 gives 42.62 ft / 12.99 m, 39.76 ft / 12.12 m, 14.90 ft / 4.54 m; typical 1 crew + 6 passengers or 2 crew + 5 passengers."
+    },
+    "historical_single_nameplate_rating": {
+      "civil_engine_model": "GE Honda HF120",
+      "published_rating": "2,050 lbf",
+      "si_rating": "9.12 kN",
+      "rating_basis": "Manufacturer published uninstalled thrust, product-specified derated figure.",
+      "source_note": "2,050 lbf × 4.448221615 N/lbf = 9,118.85 N, rounded 9.12 kN. Manufacturer labels uninstalled thrust; no static condition assumed, no installed performance derived."
+    }
   },
   {
     "id": "R6-skyhawk-wing",
@@ -430,9 +553,15 @@
         "url": "https://cessna.txtav.com/-/media/cessna/files/brochures/piston/skyhawk_brochure.pdf#page=1",
         "locator": "Textron Skyhawk brochure cover, separate exterior view; no serial shown",
         "use": "visual"
+      },
+      {
+        "key": "card-dimensions",
+        "url": "https://cessna.txtav.com/-/media/cessna/files/product-cards/piston/skyhawk_product_card.pdf#page=2",
+        "locator": "Textron Skyhawk card p.2 Dimensions; only overall dimensions",
+        "use": "ratings"
       }
     ],
-    "limits": "Visual reference only; component mass, component dimensions, mounting specifications and performance not recorded. Individual wing variant details unspecified.",
+    "limits": "Visual reference only; component mass, component dimensions, mounting specifications and performance not recorded. Individual wing variant details unspecified. Separate historical context fields contain only public civilian whole-aircraft figures or an individual published nameplate rating; not operational performance, not an interface, and not a stock part measurement.",
     "game": {
       "notes": "Straight general-aviation wing artwork."
     },
@@ -463,8 +592,27 @@
         "basis": "unknown",
         "refs": [],
         "note": "Not measured or recorded in the visual-reference scope; no whole-aircraft values substituted."
+      },
+      {
+        "fields": [
+          "historical_whole_aircraft_context"
+        ],
+        "basis": "published",
+        "refs": [
+          "card-dimensions",
+          "type"
+        ],
+        "note": "Textron product card lists 27 ft 2 in / 8.28 m, 36 ft 1 in / 11.00 m, 8 ft 11 in / 2.72 m. Product page rounds length/height, lists 4 maximum occupants (includes pilot; not four passengers). Whole civilian aircraft/context, no isolated part measurement or game parameter."
       }
-    ]
+    ],
+    "historical_whole_aircraft_context": {
+      "subject": "Cessna Skyhawk civil general aviation model",
+      "overall_length_m": 8.28,
+      "overall_span_m": 11,
+      "overall_height_m": 2.72,
+      "maximum_occupants": 4,
+      "source_note": "Textron product card lists 27 ft 2 in / 8.28 m, 36 ft 1 in / 11.00 m, 8 ft 11 in / 2.72 m. Product page rounds length/height, lists 4 maximum occupants (includes pilot; not four passengers)."
+    }
   },
   {
     "id": "R6-737-wing",
@@ -502,7 +650,7 @@
         "use": "visual"
       }
     ],
-    "limits": "Visual reference only; component mass, component dimensions, mounting specifications and performance not recorded. No outline measurements.",
+    "limits": "Visual reference only; component mass, component dimensions, mounting specifications and performance not recorded. No outline measurements. Separate historical context fields contain only public civilian whole-aircraft figures or an individual published nameplate rating; not operational performance, not an interface, and not a stock part measurement.",
     "game": {
       "notes": "Conventional swept-style wing art."
     },
@@ -533,8 +681,25 @@
         "basis": "unknown",
         "refs": [],
         "note": "Not measured or recorded in the visual-reference scope; no whole-aircraft values substituted."
+      },
+      {
+        "fields": [
+          "historical_whole_aircraft_context"
+        ],
+        "basis": "published",
+        "refs": [
+          "museum"
+        ],
+        "note": "Museum of Flight exhibit Specs lists length 94 ft, span 87 ft, height 37 ft; 1 ft = 0.3048 m; SI rounded to nearest 0.1 m, source precision limited. Whole civilian aircraft/context, no isolated part measurement or game parameter."
       }
-    ]
+    ],
+    "historical_whole_aircraft_context": {
+      "subject": "Boeing 737-130 NASA 515 civil transport research exhibit",
+      "overall_length_m": 28.7,
+      "overall_span_m": 26.5,
+      "overall_height_m": 11.3,
+      "source_note": "Museum of Flight exhibit Specs lists length 94 ft, span 87 ft, height 37 ft; 1 ft = 0.3048 m; SI rounded to nearest 0.1 m, source precision limited."
+    }
   },
   {
     "id": "R6-787-wing",
@@ -558,9 +723,15 @@
         "url": "https://www.museumofflight.org/Exhibits-and-Events/Aircraft/boeing-787-dreamliner",
         "locator": "Museum of Flight, Boeing 787 Dreamliner exhibit gallery, ZA003; display configuration, photographer/individual photo number not given.",
         "use": "visual"
+      },
+      {
+        "key": "boeing-whole",
+        "url": "https://www.boeing.com/commercial/787",
+        "locator": "Boeing 787 family Technical specifications table, 787-8 column, overall length/span/height and two-class seats only",
+        "use": "ratings"
       }
     ],
-    "limits": "Visual reference only; component mass, component dimensions, mounting specifications and performance not recorded. No contour coordinates or structural data.",
+    "limits": "Visual reference only; component mass, component dimensions, mounting specifications and performance not recorded. No contour coordinates or structural data. Separate historical context fields contain only public civilian whole-aircraft figures or an individual published nameplate rating; not operational performance, not an interface, and not a stock part measurement.",
     "game": {
       "notes": "Elegant slender swept styling; not a performance tier."
     },
@@ -589,8 +760,28 @@
         "basis": "unknown",
         "refs": [],
         "note": "Not measured or recorded in the visual-reference scope; no whole-aircraft values substituted."
+      },
+      {
+        "fields": [
+          "historical_whole_aircraft_context"
+        ],
+        "basis": "published",
+        "refs": [
+          "boeing-whole",
+          "museum"
+        ],
+        "note": "Boeing gives 56.7 m length, 60.1 m span, 16.9 m height; museum whole-aircraft dimensions rounded in feet broadly corroborate size. Boeing current 200–275 two-class seats; museum historical 210–250 marketing figure different, not assigned to ZA003 temporary exhibit cabin. Whole civilian aircraft/context, no isolated part measurement or game parameter."
       }
-    ]
+    ],
+    "historical_whole_aircraft_context": {
+      "subject": "Boeing 787-8 civil passenger model family",
+      "overall_length_m": 56.7,
+      "overall_span_m": 60.1,
+      "overall_height_m": 16.9,
+      "published_two_class_seats_min": 200,
+      "published_two_class_seats_max": 275,
+      "source_note": "Boeing gives 56.7 m length, 60.1 m span, 16.9 m height; museum whole-aircraft dimensions rounded in feet broadly corroborate size. Boeing current 200–275 two-class seats; museum historical 210–250 marketing figure different, not assigned to ZA003 temporary exhibit cabin."
+    }
   },
   {
     "id": "R6-av36-trailing-edge",
@@ -691,7 +882,7 @@
         "use": "visual"
       }
     ],
-    "limits": "Visual reference only; component mass, component dimensions, mounting specifications and performance not recorded. No control or movement data.",
+    "limits": "Visual reference only; component mass, component dimensions, mounting specifications and performance not recorded. No control or movement data. Separate historical context fields contain only public civilian whole-aircraft figures or an individual published nameplate rating; not operational performance, not an interface, and not a stock part measurement.",
     "game": {
       "notes": "Recognizable retro-futurist foreplane art."
     },
@@ -722,8 +913,25 @@
         "basis": "unknown",
         "refs": [],
         "note": "Not measured or recorded in the visual-reference scope; no whole-aircraft values substituted."
+      },
+      {
+        "fields": [
+          "historical_whole_aircraft_context"
+        ],
+        "basis": "published",
+        "refs": [
+          "museum"
+        ],
+        "note": "Museum of Flight exhibit Specs lists length 46 ft, span 54.42 ft, height 13 ft; 1 ft = 0.3048 m; SI rounded to nearest 0.1 m, source precision limited. Whole civilian aircraft/context, no isolated part measurement or game parameter."
       }
-    ]
+    ],
+    "historical_whole_aircraft_context": {
+      "subject": "Beech Starship 2000A N8158X civil business aircraft",
+      "overall_length_m": 14.0,
+      "overall_span_m": 16.6,
+      "overall_height_m": 4.0,
+      "source_note": "Museum of Flight exhibit Specs lists length 46 ft, span 54.42 ft, height 13 ft; 1 ft = 0.3048 m; SI rounded to nearest 0.1 m, source precision limited."
+    }
   },
   {
     "id": "R6-starship-wingtip-fin",
@@ -925,7 +1133,7 @@
         "use": "visual"
       }
     ],
-    "limits": "Visual reference only; component mass, component dimensions, mounting specifications and performance not recorded. No gear mechanism, loading or extension geometry. Civil airliner design; this particular airframe also had 1940–41 government/military service; no military-context art or technical information used.",
+    "limits": "Visual reference only; component mass, component dimensions, mounting specifications and performance not recorded. No gear mechanism, loading or extension geometry. Civil airliner design; this particular airframe also had 1940–41 government/military service; no military-context art or technical information used. Separate historical context fields contain only public civilian whole-aircraft figures or an individual published nameplate rating; not operational performance, not an interface, and not a stock part measurement.",
     "game": {
       "notes": "Vintage wheel option."
     },
@@ -954,8 +1162,25 @@
         "basis": "unknown",
         "refs": [],
         "note": "Not measured or recorded in the visual-reference scope; no whole-aircraft values substituted."
+      },
+      {
+        "fields": [
+          "historical_whole_aircraft_context"
+        ],
+        "basis": "published",
+        "refs": [
+          "museum"
+        ],
+        "note": "Museum of Flight exhibit Specs lists length 52 ft, span 74 ft, height 12 ft; 1 ft = 0.3048 m; SI rounded to nearest 0.1 m, source precision limited. Whole civilian aircraft/context, no isolated part measurement or game parameter."
       }
-    ]
+    ],
+    "historical_whole_aircraft_context": {
+      "subject": "Boeing 247D N13347 civil passenger aircraft exhibit",
+      "overall_length_m": 15.8,
+      "overall_span_m": 22.6,
+      "overall_height_m": 3.7,
+      "source_note": "Museum of Flight exhibit Specs lists length 52 ft, span 74 ft, height 12 ft; 1 ft = 0.3048 m; SI rounded to nearest 0.1 m, source precision limited."
+    }
   },
   {
     "id": "R6-caravan-gear",
@@ -993,7 +1218,7 @@
         "use": "visual"
       }
     ],
-    "limits": "Visual reference only; component mass, component dimensions, mounting specifications and performance not recorded. No physical loads or dimensions.",
+    "limits": "Visual reference only; component mass, component dimensions, mounting specifications and performance not recorded. No physical loads or dimensions. Separate historical context fields contain only public civilian whole-aircraft figures or an individual published nameplate rating; not operational performance, not an interface, and not a stock part measurement.",
     "game": {
       "notes": "Plain exposed service-aircraft wheel artwork."
     },
@@ -1024,8 +1249,27 @@
         "basis": "unknown",
         "refs": [],
         "note": "Not measured or recorded in the visual-reference scope; no whole-aircraft values substituted."
+      },
+      {
+        "fields": [
+          "historical_whole_aircraft_context"
+        ],
+        "basis": "published",
+        "refs": [
+          "type"
+        ],
+        "note": "Textron product page first Dimensions table, 41 ft 7 in (12.7 m), 52 ft 1 in (15.9 m), 15 ft 6 in (4.7 m); maximum occupants 10–14; separate amphibian table has another height, not used. Whole civilian aircraft/context, no isolated part measurement or game parameter."
       }
-    ]
+    ],
+    "historical_whole_aircraft_context": {
+      "subject": "Grand Caravan EX civil fixed-wheel landplane",
+      "overall_length_m": 12.7,
+      "overall_span_m": 15.9,
+      "overall_height_m": 4.7,
+      "published_maximum_occupants_min": 10,
+      "published_maximum_occupants_max": 14,
+      "source_note": "Textron product page first Dimensions table, 41 ft 7 in (12.7 m), 52 ft 1 in (15.9 m), 15 ft 6 in (4.7 m); maximum occupants 10–14; separate amphibian table has another height, not used."
+    }
   },
   {
     "id": "R6-727-intake",
@@ -1049,7 +1293,7 @@
         "use": "visual"
       }
     ],
-    "limits": "Visual reference only; component mass, component dimensions, mounting specifications and performance not recorded. Overlaps JT8D artwork; inlet geometry and compatibility not specified.",
+    "limits": "Visual reference only; component mass, component dimensions, mounting specifications and performance not recorded. Overlaps JT8D artwork; inlet geometry and compatibility not specified. Separate historical context fields contain only public civilian whole-aircraft figures or an individual published nameplate rating; not operational performance, not an interface, and not a stock part measurement.",
     "game": {
       "notes": "Alternative lip art detail only; do not count as another functional engine component."
     },
@@ -1078,8 +1322,25 @@
         "basis": "unknown",
         "refs": [],
         "note": "Not measured or recorded in the visual-reference scope; no whole-aircraft values substituted."
+      },
+      {
+        "fields": [
+          "historical_whole_aircraft_context"
+        ],
+        "basis": "published",
+        "refs": [
+          "museum"
+        ],
+        "note": "Museum of Flight exhibit Specs lists length 133 ft, span 108 ft, height 34 ft; 1 ft = 0.3048 m; SI rounded to nearest 0.1 m, source precision limited. Whole civilian aircraft/context, no isolated part measurement or game parameter."
       }
-    ]
+    ],
+    "historical_whole_aircraft_context": {
+      "subject": "Boeing 727-100 N7001U civil airliner exhibit",
+      "overall_length_m": 40.5,
+      "overall_span_m": 32.9,
+      "overall_height_m": 10.4,
+      "source_note": "Museum of Flight exhibit Specs lists length 133 ft, span 108 ft, height 34 ft; 1 ft = 0.3048 m; SI rounded to nearest 0.1 m, source precision limited."
+    }
   },
   {
     "id": "R6-c919-nose",
@@ -1107,9 +1368,15 @@
         "url": "https://www.comac.cc/cpyzr/c919/index_4981.shtml",
         "locator": "COMAC Chinese-language C919 product history, dates of certification and commercial debut.",
         "use": "visual"
+      },
+      {
+        "key": "comac-whole",
+        "url": "https://samc.comac.cc/xwzx/sfyxw/201705/11/t20170511_5199141.shtml",
+        "locator": "Shanghai Aircraft Manufacturing (COMAC), May 2017 civil C919 public overview, whole length and span only",
+        "use": "ratings"
       }
     ],
-    "limits": "Visual reference only; component mass, component dimensions, mounting specifications and performance not recorded. No nose profile stations, pressure vessel or fairing identity.",
+    "limits": "Visual reference only; component mass, component dimensions, mounting specifications and performance not recorded. No nose profile stations, pressure vessel or fairing identity. Separate historical context fields contain only public civilian whole-aircraft figures or an individual published nameplate rating; not operational performance, not an interface, and not a stock part measurement.",
     "game": {
       "notes": "Rounded civilian cosmetic nose; independent of any fairing function."
     },
@@ -1139,8 +1406,24 @@
         "basis": "unknown",
         "refs": [],
         "note": "Not measured or recorded in the visual-reference scope; no whole-aircraft values substituted."
+      },
+      {
+        "fields": [
+          "historical_whole_aircraft_context"
+        ],
+        "basis": "published",
+        "refs": [
+          "comac-whole"
+        ],
+        "note": "Manufacturer civil overview identifies whole length 38.90 m and wingspan 35.80 m; no dependable height from this scope. Whole civilian aircraft/context, no isolated part measurement or game parameter."
       }
-    ]
+    ],
+    "historical_whole_aircraft_context": {
+      "subject": "COMAC C919 civil passenger aircraft family",
+      "overall_length_m": 38.9,
+      "overall_span_m": 35.8,
+      "source_note": "Manufacturer civil overview identifies whole length 38.90 m and wingspan 35.80 m; no dependable height from this scope."
+    }
   },
   {
     "id": "R6-a350-tip",
@@ -1261,11 +1544,26 @@
         "basis": "unknown",
         "refs": [],
         "note": "No isolated component specifications; overall aircraft values not substituted."
+      },
+      {
+        "fields": [
+          "historical_whole_aircraft_context"
+        ],
+        "basis": "published",
+        "refs": [
+          "museum"
+        ],
+        "note": "Museum specifically says G-AREA became one of four 6-seat VIP Doves in management transport; no claim about separate passenger-vs-crew count. Whole civilian aircraft/context, no isolated part measurement or game parameter."
       }
     ],
-    "limits": "Civil exterior visual reference only; no component dimensions, performance or control details. ",
+    "limits": "Civil exterior visual reference only; no component dimensions, performance or control details.  Separate historical context fields contain only public civilian whole-aircraft figures or an individual published nameplate rating; not operational performance, not an interface, and not a stock part measurement.",
     "game": {
       "notes": "Independent exterior art vocabulary only; no physical preset."
+    },
+    "historical_whole_aircraft_context": {
+      "subject": "Dove Mk.8 G-AREA civil company transport",
+      "historical_vip_seat_count": 6,
+      "source_note": "Museum specifically says G-AREA became one of four 6-seat VIP Doves in management transport; no claim about separate passenger-vs-crew count."
     }
   },
   {
@@ -1324,11 +1622,26 @@
         "basis": "unknown",
         "refs": [],
         "note": "No isolated component specifications; overall aircraft values not substituted."
+      },
+      {
+        "fields": [
+          "historical_whole_aircraft_context"
+        ],
+        "basis": "published",
+        "refs": [
+          "museum"
+        ],
+        "note": "Museum identifies eight-passenger local airliner family; not applied to trainer-origin later-civil exhibit G-AKDW. Whole civilian aircraft/context, no isolated part measurement or game parameter."
       }
     ],
-    "limits": "Civil exterior visual reference only; no component dimensions, performance or control details. Historical type, not specimen serial; restoration means nacelle details may differ. Civil 1930s family appearance only; displayed G-AKDW has distinct trainer-built, subsequently civilianized provenance, not an original as-built 1930s passenger specimen. No noncivil detail considered.",
+    "limits": "Civil exterior visual reference only; no component dimensions, performance or control details. Historical type, not specimen serial; restoration means nacelle details may differ. Civil 1930s family appearance only; displayed G-AKDW has distinct trainer-built, subsequently civilianized provenance, not an original as-built 1930s passenger specimen. No noncivil detail considered. Separate historical context fields contain only public civilian whole-aircraft figures or an individual published nameplate rating; not operational performance, not an interface, and not a stock part measurement.",
     "game": {
       "notes": "Independent exterior art vocabulary only; no physical preset."
+    },
+    "historical_whole_aircraft_context": {
+      "subject": "DH89 Dragon Rapide civil passenger design family",
+      "historical_design_passenger_seats": 8,
+      "source_note": "Museum identifies eight-passenger local airliner family; not applied to trainer-origin later-civil exhibit G-AKDW."
     }
   },
   {
@@ -1387,11 +1700,27 @@
         "basis": "unknown",
         "refs": [],
         "note": "No isolated component specifications; overall aircraft values not substituted."
+      },
+      {
+        "fields": [
+          "historical_whole_aircraft_context"
+        ],
+        "basis": "published",
+        "refs": [
+          "museum"
+        ],
+        "note": "Museum civil type description gives 36 passengers and 4 flight crew, not present restored cabin or whole airframe dimensions. Whole civilian aircraft/context, no isolated part measurement or game parameter."
       }
     ],
-    "limits": "Civil exterior visual reference only; no component dimensions, performance or control details. Do not treat surviving cabin as complete aircraft or infer structural details.",
+    "limits": "Civil exterior visual reference only; no component dimensions, performance or control details. Do not treat surviving cabin as complete aircraft or infer structural details. Separate historical context fields contain only public civilian whole-aircraft figures or an individual published nameplate rating; not operational performance, not an interface, and not a stock part measurement.",
     "game": {
       "notes": "Independent exterior art vocabulary only; no physical preset."
+    },
+    "historical_whole_aircraft_context": {
+      "subject": "Comet 1A civil airliner design family",
+      "historical_design_passenger_seats": 36,
+      "historical_flight_crew_count": 4,
+      "source_note": "Museum civil type description gives 36 passengers and 4 flight crew, not present restored cabin or whole airframe dimensions."
     }
   },
   {
@@ -1504,11 +1833,28 @@
         "basis": "unknown",
         "refs": [],
         "note": "No isolated component specifications; overall aircraft values not substituted."
+      },
+      {
+        "fields": [
+          "historical_whole_aircraft_context"
+        ],
+        "basis": "published",
+        "refs": [
+          "museum"
+        ],
+        "note": "Museum of Flight exhibit Specs lists length 65 ft, span 95 ft, height 17 ft; 1 ft = 0.3048 m; SI rounded to nearest 0.1 m, source precision limited. Whole civilian aircraft/context, no isolated part measurement or game parameter."
       }
     ],
-    "limits": "Civil exterior visual reference only; no component dimensions, performance or control details. Use civil type appearance only, not any noncivil service history. 1930s design lineage; museum specimen delivered as NC15591 in 1940, later N138D, not a 1930s-built airframe.",
+    "limits": "Civil exterior visual reference only; no component dimensions, performance or control details. Use civil type appearance only, not any noncivil service history. 1930s design lineage; museum specimen delivered as NC15591 in 1940, later N138D, not a 1930s-built airframe. Separate historical context fields contain only public civilian whole-aircraft figures or an individual published nameplate rating; not operational performance, not an interface, and not a stock part measurement.",
     "game": {
       "notes": "Independent exterior art vocabulary only; no physical preset."
+    },
+    "historical_whole_aircraft_context": {
+      "subject": "Douglas DC-3 N138D civilian airliner exhibit",
+      "overall_length_m": 19.8,
+      "overall_span_m": 29.0,
+      "overall_height_m": 5.2,
+      "source_note": "Museum of Flight exhibit Specs lists length 65 ft, span 95 ft, height 17 ft; 1 ft = 0.3048 m; SI rounded to nearest 0.1 m, source precision limited."
     }
   },
   {
@@ -1545,6 +1891,12 @@
         "url": "https://www.pref.saga.lg.jp/airport/kiji00312959/index.html",
         "locator": "Saga Prefecture official airport exhibit page, preservation and public exhibition context only; not independent serial proof",
         "use": "visual"
+      },
+      {
+        "key": "jas-history",
+        "url": "https://www.jal.com/en-jp/about/aircraft/jas.html",
+        "locator": "JAL JAS archive 1960s YS-11 row, whole airliner dimensions and seating",
+        "use": "ratings"
       }
     ],
     "evidence": [
@@ -1574,11 +1926,30 @@
         "basis": "unknown",
         "refs": [],
         "note": "No isolated component specifications; overall aircraft values not substituted."
+      },
+      {
+        "fields": [
+          "historical_whole_aircraft_context"
+        ],
+        "basis": "published",
+        "refs": [
+          "jas-history",
+          "jal"
+        ],
+        "note": "JAL JAS fleet archive gives 26.3 / 32.0 / 9.0 m whole length/span/height and 64 seats. JAS example only, not a confirmed JA8733 cabin count. Whole civilian aircraft/context, no isolated part measurement or game parameter."
       }
     ],
-    "limits": "Civil exterior visual reference only; no component dimensions, performance or control details. Airline archive provides type context, not the same serial's photo. Indexed registration from ANA, direct article not replayed; Saga corroborates exhibit context only.",
+    "limits": "Civil exterior visual reference only; no component dimensions, performance or control details. Airline archive provides type context, not the same serial's photo. Indexed registration from ANA, direct article not replayed; Saga corroborates exhibit context only. Separate historical context fields contain only public civilian whole-aircraft figures or an individual published nameplate rating; not operational performance, not an interface, and not a stock part measurement.",
     "game": {
       "notes": "Independent exterior art vocabulary only; no physical preset."
+    },
+    "historical_whole_aircraft_context": {
+      "subject": "Japan Air System YS-11 civil passenger fleet type",
+      "overall_length_m": 26.3,
+      "overall_span_m": 32,
+      "overall_height_m": 9,
+      "example_passenger_seats": 64,
+      "source_note": "JAL JAS fleet archive gives 26.3 / 32.0 / 9.0 m whole length/span/height and 64 seats. JAS example only, not a confirmed JA8733 cabin count."
     }
   },
   {
@@ -1620,6 +1991,12 @@
         "key": "named-seat-example",
         "url": "https://www.atr-aircraft.com/wp-content/uploads/2020/07/301015_hop_air_france_met_en_service_l_atr_72_600_au_dy_part_de_toulouse_1362.pdf#page=1",
         "locator": "ATR French press release 30 Oct 2015, F-HOPL explicitly identified as 72-seat example; not asserted to be the photographed specimen",
+        "use": "ratings"
+      },
+      {
+        "key": "atr-overall",
+        "url": "https://www.atr-aircraft.com/wp-content/uploads/2020/07/2018_06_atr_72_marketing_booklet_153.pdf#page=15",
+        "locator": "ATR 72 marketing booklet p.15, whole overall height only",
         "use": "ratings"
       }
     ],
@@ -1663,13 +2040,33 @@
           "named-seat-example"
         ],
         "note": "Published passenger/cabin metadata or rounded entire civil aircraft size, not isolated component dimensions or integrated sizing. Configurations differ by operator."
+      },
+      {
+        "fields": [
+          "historical_whole_aircraft_context"
+        ],
+        "basis": "published",
+        "refs": [
+          "type",
+          "atr-overall",
+          "operator"
+        ],
+        "note": "ATR type page lists 27.17 m length, 27.05 m span; ATR 2018 booklet p.15 gives 7.65 m overall height; previous 72-seat HOP example remains operator-specific, manufacturer type page says up to 78. Whole civilian aircraft/context, no isolated part measurement or game parameter."
       }
     ],
-    "limits": "Civil exterior visual reference only; no component dimensions, performance or control details. 72-seat HOP example only, not universal maximum; no drawings or external part dimensions extracted.",
+    "limits": "Civil exterior visual reference only; no component dimensions, performance or control details. 72-seat HOP example only, not universal maximum; no drawings or external part dimensions extracted. Separate historical context fields contain only public civilian whole-aircraft figures or an individual published nameplate rating; not operational performance, not an interface, and not a stock part measurement.",
     "game": {
       "notes": "Independent exterior art vocabulary only; no physical preset."
     },
-    "example_passenger_seats": 72
+    "example_passenger_seats": 72,
+    "historical_whole_aircraft_context": {
+      "subject": "ATR 72-600 civil passenger model",
+      "overall_length_m": 27.17,
+      "overall_span_m": 27.05,
+      "overall_height_m": 7.65,
+      "published_maximum_passenger_seats": 78,
+      "source_note": "ATR type page lists 27.17 m length, 27.05 m span; ATR 2018 booklet p.15 gives 7.65 m overall height; previous 72-seat HOP example remains operator-specific, manufacturer type page says up to 78."
+    }
   },
   {
     "id": "R6-dash8-gear",
@@ -1699,6 +2096,12 @@
         "url": "https://dehavilland.com/wp-content/uploads/2025/01/DHC_Dash8_SpecSheet_v9_DIGITAL.pdf#page=1",
         "locator": "DHC brochure p.1, side-view aircraft photograph with gear visible",
         "use": "visual"
+      },
+      {
+        "key": "air-tanzania",
+        "url": "https://dehavilland.com/aircraft-sales/de-havilland-canada-books-its-first-firm-order-for-dash-8-400-aircraft-with-purchase-agreement-from-air-tanzania/",
+        "locator": "DHC 19 October 2019 announcement, Air Tanzania seat configuration",
+        "use": "ratings"
       }
     ],
     "evidence": [
@@ -1727,11 +2130,28 @@
         "basis": "unknown",
         "refs": [],
         "note": "No isolated component specifications; overall aircraft values not substituted."
+      },
+      {
+        "fields": [
+          "historical_whole_aircraft_context"
+        ],
+        "basis": "published",
+        "refs": [
+          "product",
+          "air-tanzania"
+        ],
+        "note": "DHC model page says up to 90 passengers; Air Tanzania 2019 order specifies 78 seats. Operator proposal, not verified as-built pictured cabin. No overall dimensions entered. Whole civilian aircraft/context, no isolated part measurement or game parameter."
       }
     ],
-    "limits": "Civil exterior visual reference only; no component dimensions, performance or control details. No gear assembly dimensions or movement data.",
+    "limits": "Civil exterior visual reference only; no component dimensions, performance or control details. No gear assembly dimensions or movement data. Separate historical context fields contain only public civilian whole-aircraft figures or an individual published nameplate rating; not operational performance, not an interface, and not a stock part measurement.",
     "game": {
       "notes": "Independent exterior art vocabulary only; no physical preset."
+    },
+    "historical_whole_aircraft_context": {
+      "subject": "Dash 8-400 civil passenger model",
+      "published_maximum_passenger_seats": 90,
+      "planned_operator_example_seats": 78,
+      "source_note": "DHC model page says up to 90 passengers; Air Tanzania 2019 order specifies 78 seats. Operator proposal, not verified as-built pictured cabin. No overall dimensions entered."
     }
   },
   {
@@ -1960,11 +2380,26 @@
         "basis": "unknown",
         "refs": [],
         "note": "No isolated component specifications; overall aircraft values not substituted."
+      },
+      {
+        "fields": [
+          "historical_whole_aircraft_context"
+        ],
+        "basis": "published",
+        "refs": [
+          "museum"
+        ],
+        "note": "Aviodrome family description gives up to 44 passengers; not a photographed specimen cabin count. Whole civilian aircraft/context, no isolated part measurement or game parameter."
       }
     ],
-    "limits": "Civil exterior visual reference only; no component dimensions, performance or control details. Aviodrome houses two examples; image serial not certified.",
+    "limits": "Civil exterior visual reference only; no component dimensions, performance or control details. Aviodrome houses two examples; image serial not certified. Separate historical context fields contain only public civilian whole-aircraft figures or an individual published nameplate rating; not operational performance, not an interface, and not a stock part measurement.",
     "game": {
       "notes": "Independent exterior art vocabulary only; no physical preset."
+    },
+    "historical_whole_aircraft_context": {
+      "subject": "Fokker F.27 Friendship civil passenger family",
+      "museum_type_passenger_count_up_to": 44,
+      "source_note": "Aviodrome family description gives up to 44 passengers; not a photographed specimen cabin count."
     }
   },
   {
@@ -2113,11 +2548,26 @@
         "basis": "unknown",
         "refs": [],
         "note": "No isolated component specifications; overall aircraft values not substituted."
+      },
+      {
+        "fields": [
+          "historical_whole_aircraft_context"
+        ],
+        "basis": "published",
+        "refs": [
+          "helvetic"
+        ],
+        "note": "Manufacturer case study expressly identifies Helvetic 134-seat cabin; no dimensions retained because available technical excerpts disagree on axis labels. Whole civilian aircraft/context, no isolated part measurement or game parameter."
       }
     ],
-    "limits": "Civil exterior visual reference only; no component dimensions, performance or control details. Different airlines use different layouts; independent image serial unresolved.",
+    "limits": "Civil exterior visual reference only; no component dimensions, performance or control details. Different airlines use different layouts; independent image serial unresolved. Separate historical context fields contain only public civilian whole-aircraft figures or an individual published nameplate rating; not operational performance, not an interface, and not a stock part measurement.",
     "game": {
       "notes": "Independent exterior art vocabulary only; no physical preset."
+    },
+    "historical_whole_aircraft_context": {
+      "subject": "Embraer E195-E2 Helvetic civil passenger example",
+      "example_passenger_seats": 134,
+      "source_note": "Manufacturer case study expressly identifies Helvetic 134-seat cabin; no dimensions retained because available technical excerpts disagree on axis labels."
     }
   },
   {

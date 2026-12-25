@@ -108,6 +108,18 @@
         "url": "https://www.jpl.nasa.gov/images/pia14111-model-of-voyager-artist-concept/",
         "locator": "NASA/JPL-Caltech PIA14111, artist rendering, identifies golden disk and dish",
         "use": "both"
+      },
+      {
+        "key": "powerhistory",
+        "url": "https://www.jpl.nasa.gov/news/two-voyager-spacecraft-still-going-strong-after-20-years/",
+        "locator": "NASA/JPL 1997 retrospective, spacecraft electrical generation at launch",
+        "use": "ratings"
+      },
+      {
+        "key": "powercatalog",
+        "url": "https://science.nasa.gov/mission/voyager/voyager-1/",
+        "locator": "NASA Science Voyager 1 Spacecraft Power row; number and approximate per-unit electrical output",
+        "use": "ratings"
       }
     ],
     "evidence": [
@@ -140,12 +152,28 @@
         "basis": "unknown",
         "refs": [],
         "note": "Assembly-specific mass or dimension not established by cited material; no estimate substituted."
+      },
+      {
+        "fields": [
+          "whole_spacecraft_launch_power_W",
+          "generator_units",
+          "generator_unit_launch_power_W"
+        ],
+        "basis": "published",
+        "refs": [
+          "powerhistory",
+          "powercatalog"
+        ],
+        "note": "Whole spacecraft total approximate 470 W per Voyager at launch; approximate 158 W per generator and three units for Voyager 1. Not bus-only consumption or generator internals."
       }
     ],
     "limits": "Bus-only height and mass not separated; complete spacecraft height and mass not interchangeable with bus.",
     "game": {
       "notes": "Faceted alternative probe exterior; no attitude control data."
-    }
+    },
+    "whole_spacecraft_launch_power_W": 470,
+    "generator_units": 3,
+    "generator_unit_launch_power_W": 158
   },
   {
     "id": "R5-voyager-hga",
@@ -258,6 +286,12 @@
         "url": "https://general-tools.cosmos.esa.int/iso/science/esa_pub/SP-1276.pdf#page=67",
         "locator": "ESA SP-1276 PDF page 67; Solar Arrays row, Rosetta PFM test photo",
         "use": "both"
+      },
+      {
+        "key": "orbiter",
+        "url": "https://www.esa.int/fr/articles/about-us/directorates/science/rosetta/the-rosetta-orbiter",
+        "locator": "ESA The Rosetta orbiter, Spacecraft vital statistics rows: diameter of solar arrays and solar array output",
+        "use": "ratings"
       }
     ],
     "evidence": [
@@ -314,6 +348,18 @@
           "photo"
         ],
         "note": "ESA image page identifies five panels per wing, two wings."
+      },
+      {
+        "fields": [
+          "pair_span_m",
+          "pair_power_at_3_4_AU_W",
+          "pair_power_at_5_25_AU_W"
+        ],
+        "basis": "published",
+        "refs": [
+          "orbiter"
+        ],
+        "note": "Complete two-wing assembly diameter/span, total array power at explicitly listed Sun distances; no BOL/EOL qualifier. 395 W at 5.25 AU is distinct from historical 400 W at 5.2 AU."
       }
     ],
     "limits": "Full pair active area is not a single wing dimension; no folded thickness, individual module mass, exact BOL/EOL conditions established.",
@@ -324,7 +370,10 @@
     "pair_area_m2": 64,
     "pair_power_W": 400,
     "power_distance_AU": 5.2,
-    "panels_per_wing": 5
+    "panels_per_wing": 5,
+    "pair_span_m": 32,
+    "pair_power_at_3_4_AU_W": 850,
+    "pair_power_at_5_25_AU_W": 395
   },
   {
     "id": "R5-juno-pva",
@@ -359,6 +408,24 @@
         "key": "power",
         "url": "https://assets.science.nasa.gov/content/dam/science/psd/solar/2023/09/6/633673main_Juno_Spacecraft_Paper_Model_FC.pdf#page=5",
         "locator": "NASA Juno Spacecraft Paper Model, PDF page 5",
+        "use": "ratings"
+      },
+      {
+        "key": "joikit",
+        "url": "https://www.jpl.nasa.gov/news/press_kits/juno/facts/",
+        "locator": "NASA/JPL Jupiter Orbit Insertion Press Kit Fast Facts; Earth and Jupiter approximate array power",
+        "use": "ratings"
+      },
+      {
+        "key": "launchkit",
+        "url": "https://www.jpl.nasa.gov/news/press_kits/juno/pdf/juno-hires.pdf#page=11",
+        "locator": "NASA/JPL Juno press kit p.11; earlier near-Jupiter approximate rating",
+        "use": "ratings"
+      },
+      {
+        "key": "jplreview",
+        "url": "https://science.nasa.gov/wp-content/uploads/2023/09/Solar_Power_Tech_Report_FINAL.pdf#page=33",
+        "locator": "JPL D-101316 Solar Power Technologies for Future Planetary Science Missions, p.33 Figure 3-4 array-area description",
         "use": "ratings"
       }
     ],
@@ -403,14 +470,43 @@
         "basis": "unknown",
         "refs": [],
         "note": "Assembly-specific mass or dimension not established by cited material; no estimate substituted."
+      },
+      {
+        "fields": [
+          "mission_power_at_earth_distance_W",
+          "mission_power_at_jupiter_joikit_W",
+          "mission_power_at_jupiter_launchkit_W",
+          "total_surface_area_lower_bound_m2"
+        ],
+        "basis": "published",
+        "refs": [
+          "joikit",
+          "launchkit"
+        ],
+        "note": "Both kits 14 kW at Earth distance; JOI kit ~400 W vs launch kit ~500 W near Jupiter; no common aging calibration. Both kits >650 ft² (rounded >60m²) total surface, not necessarily active PV area."
+      },
+      {
+        "fields": [
+          "total_array_area_alternate_m2"
+        ],
+        "basis": "published",
+        "refs": [
+          "jplreview"
+        ],
+        "note": "JPL technology survey Fig 3-4 reports ~43 m² total array area. Definition not reconciled with >60 m² press kit surface; no averaging or designation as active cell area without proof."
       }
     ],
-    "limits": "Single-wing envelope; 450 W refers to three arrays combined at Jupiter per early outreach estimate, not each. Exact date/aging reference absent.",
+    "limits": "One-wing overall external dimensions; reported estimates for all three arrays retained separately: 400/450/500 W near Jupiter; different publications/conditions. >60m² total surface vs ~43m² survey area definition unresolved. No active area inferred.",
     "game": {
       "notes": "Alternative broad rigid panel; no flight-control or deployment hardware specifications."
     },
     "mission_arrays": 3,
-    "mission_power_W": 450
+    "mission_power_W": 450,
+    "mission_power_at_earth_distance_W": 14000,
+    "mission_power_at_jupiter_joikit_W": 400,
+    "mission_power_at_jupiter_launchkit_W": 500,
+    "total_surface_area_lower_bound_m2": 60,
+    "total_array_area_alternate_m2": 43
   },
   {
     "id": "R5-irosa-1b",
@@ -481,13 +577,24 @@
         "basis": "unknown",
         "refs": [],
         "note": "Assembly-specific mass or dimension not established by cited material; no estimate substituted."
+      },
+      {
+        "fields": [
+          "deployed_rectangular_envelope_m2"
+        ],
+        "basis": "derived",
+        "refs": [
+          "photo"
+        ],
+        "note": "18.2×6 m rounded single wing exterior rectangle; no inactive strip correction."
       }
     ],
     "limits": "Single strip rated more than 20 kW, not net added station power; no exact engineering rating age or mass.",
     "game": {
       "notes": "Alternative flexible blanket skin; no roll mechanism reproduced."
     },
-    "power_lower_bound_W": 20000
+    "power_lower_bound_W": 20000,
+    "deployed_rectangular_envelope_m2": 109.2
   },
   {
     "id": "R5-hubble-sa3",
@@ -516,6 +623,24 @@
         "key": "photo",
         "url": "https://science.nasa.gov/asset/hubble/hubble-restored-the-telescopes-latest-look-2002/",
         "locator": "NASA Science, Hubble Restored, flight photo March 2002",
+        "use": "both"
+      },
+      {
+        "key": "numbers",
+        "url": "https://science.nasa.gov/mission/hubble/overview/hubble-by-the-numbers/",
+        "locator": "NASA Hubble by the Numbers, Power generated by Hubble solar arrays row",
+        "use": "ratings"
+      },
+      {
+        "key": "missionops",
+        "url": "https://science.nasa.gov/mission/hubble/observatory/mission-operations/",
+        "locator": "NASA mission operations, two solar arrays and approximate electricity generation",
+        "use": "ratings"
+      },
+      {
+        "key": "sm3bkit",
+        "url": "https://www.nasa.gov/wp-content/uploads/2023/05/sts-109-spk-press-kit.pdf#page=39",
+        "locator": "STS-109 2002 press kit, printed page 36 SA2/SA3 comparison table; page 37 wing test photo",
         "use": "both"
       }
     ],
@@ -551,14 +676,53 @@
         "basis": "unknown",
         "refs": [],
         "note": "Assembly-specific mass or dimension not established by cited material; no estimate substituted."
+      },
+      {
+        "fields": [
+          "pair_power_approx_W",
+          "pair_power_lower_bound_W"
+        ],
+        "basis": "published",
+        "refs": [
+          "facts",
+          "missionops",
+          "numbers"
+        ],
+        "note": "NASA public pages describe about 5,000 W for both wings; Hubble by the Numbers reports >5,200 W with statistics dated March 1, 2024 unless otherwise noted. Different publications/calibrations; strict inequality for latter, not exactly 5200."
+      },
+      {
+        "fields": [
+          "pair_power_predicted_at_6_years_W",
+          "single_wing_mass_kg"
+        ],
+        "basis": "derived",
+        "refs": [
+          "sm3bkit"
+        ],
+        "note": "Press kit SA3 prediction 5270 W at 6 years and 640 lb per wing; mass conversion 640×0.45359237≈290.3 kg. Prediction not flight measurement."
+      },
+      {
+        "fields": [
+          "single_wing_rectangular_envelope_m2"
+        ],
+        "basis": "derived",
+        "refs": [
+          "facts"
+        ],
+        "note": "7.1×2.6 m exterior rectangle, not active cell area."
       }
     ],
-    "limits": "Power output comparative only; 20% higher than prior set, no absolute rating established in cited facts. No mass or folded size.",
+    "limits": "Absolute public estimates now retained separately; only the press-kit prediction specifies age (6 years). Press-kit SA3 feet and metric dimensions are inconsistent (24.75 ft vs 7.1 m and 8.0 ft vs 2.6 m); prefer current NASA explicit 23.3×8.6 ft (7.1×2.6m). No packed geometry.",
     "game": {
       "notes": "Compact science telescope rigid solar-wing design."
     },
     "mission_panels": 8,
-    "mission_wings": 2
+    "mission_wings": 2,
+    "pair_power_approx_W": 5000,
+    "pair_power_lower_bound_W": 5200,
+    "pair_power_predicted_at_6_years_W": 5270,
+    "single_wing_mass_kg": 290.3,
+    "single_wing_rectangular_envelope_m2": 18.46
   },
   {
     "id": "R5-hubble-bmu",
@@ -684,9 +848,9 @@
     ],
     "shortlist": false,
     "dry_kg": null,
-    "height_m": null,
-    "width_m": null,
-    "geometry": "Box-shaped replaceable station exterior equipment unit, illustrated in spacewalk context; do not infer internal structure.",
+    "height_m": 0.5334,
+    "width_m": 0.9398,
+    "geometry": "Large rectangular light-colored enclosed ORU with broad flat upper face; right-hand photo in workshop slide separate from left adapter plate and exterior spacewalk context.",
     "references": [
       {
         "key": "photo",
@@ -699,6 +863,12 @@
         "url": "https://www.nasa.gov/wp-content/uploads/2024/01/international-space-station-lithium-ion-battery-thermal-runaway-propagation-test.pdf#page=4",
         "locator": "NASA 2017 battery workshop slide 4; energy label",
         "use": "ratings"
+      },
+      {
+        "key": "battoru",
+        "url": "https://www.nasa.gov/wp-content/uploads/2024/01/international-space-station-lithium-ion-battery-start-up-and-cycling.pdf#page=6",
+        "locator": "NASA 2017 ISS Li-ion battery start-up and cycling, page 6, right Li-Ion Battery ORU photograph/table; left is adapter plate",
+        "use": "both"
       }
     ],
     "evidence": [
@@ -724,20 +894,44 @@
       },
       {
         "fields": [
-          "dry_kg",
-          "height_m",
-          "width_m"
+          "dry_kg"
         ],
         "basis": "unknown",
         "refs": [],
         "note": "Assembly-specific mass or dimension not established by cited material; no estimate substituted."
+      },
+      {
+        "fields": [
+          "height_m",
+          "width_m",
+          "depth_m",
+          "complete_oru_mass_kg"
+        ],
+        "basis": "derived",
+        "refs": [
+          "battoru"
+        ],
+        "note": "Approx. 41×37×21 inches L×W×H, multiplied by 0.0254; complete ORU weight about 428 lb ×0.45359237 =194.138 kg. NOT 41×36×15 in adapter plate."
+      },
+      {
+        "fields": [
+          "charge_capacity_Ah"
+        ],
+        "basis": "published",
+        "refs": [
+          "battoru"
+        ],
+        "note": "Workshop slide lists 144 Ah conditioned on a specified end-of-charge endpoint. Historical conditional charge capacity, not universally usable capacity, unqualified nameplate, or Wh. No operating voltage or charge protocol transcribed."
       }
     ],
-    "limits": "No isolated ORU envelope or precise dry mass from cited photo; approximate energy per battery, not per cell; photo context rather than close dimensioned view.",
+    "limits": "Complete packaged battery ORU scale available; empty housing mass remains unknown. 15kWh approximate stored-energy nameplate, not power or delivered usable energy.",
     "game": {
       "notes": "Large modular exterior battery alternative."
     },
-    "energy_Wh": 15000
+    "energy_Wh": 15000,
+    "depth_m": 1.0414,
+    "complete_oru_mass_kg": 194.138,
+    "charge_capacity_Ah": 144
   },
   {
     "id": "R5-perseverance-battery",
@@ -767,6 +961,24 @@
         "url": "https://www.nasa.gov/wp-content/uploads/2024/01/battery-system-design-testing-and-operation-for-the-mars-perseverance-rover-and-ingenuity-helicopter.pdf#page=4",
         "locator": "NASA workshop, Mars Perseverance Rover Battery slide 4, cell photo; not whole pack",
         "use": "both"
+      },
+      {
+        "key": "req",
+        "url": "https://www.nasa.gov/wp-content/uploads/2024/01/battery-system-design-testing-and-operation-for-the-mars-perseverance-rover-and-ingenuity-helicopter.pdf#page=5",
+        "locator": "NASA 2021 workshop p.5 Mars Perseverance Rover Battery: Driving Requirements, energy target",
+        "use": "ratings"
+      },
+      {
+        "key": "landing",
+        "url": "https://www.jpl.nasa.gov/news/press_kits/mars_2020/landing/mission/spacecraft/power/",
+        "locator": "NASA/JPL landing press kit Power section, confirms mass and nameplate charge",
+        "use": "ratings"
+      },
+      {
+        "key": "assembly",
+        "url": "https://www.nasa.gov/wp-content/uploads/2024/01/battery-system-design-testing-and-operation-for-the-mars-perseverance-rover-and-ingenuity-helicopter.pdf#page=6",
+        "locator": "NASA 2021 workshop p.6, complete battery assembly unit mass (not individual pair)",
+        "use": "ratings"
       }
     ],
     "evidence": [
@@ -800,14 +1012,27 @@
         "basis": "unknown",
         "refs": [],
         "note": "Assembly-specific mass or dimension not established by cited material; no estimate substituted."
+      },
+      {
+        "fields": [
+          "rover_battery_energy_requirement_Wh",
+          "requirement_temperature_C"
+        ],
+        "basis": "published",
+        "refs": [
+          "req"
+        ],
+        "note": "Historical design requirement at 20°C; not measured usable capacity, nor per-string value. No assumption about battery bank circuit."
       }
     ],
-    "limits": "No verified full enclosure view or envelope; photo is a proxy only. 43 Ah per string is not 43 Wh; usable energy not established.",
+    "limits": "No verified complete enclosure dimensions or isolated individual pack mass. 43 Ah each per press kit; separate design energy requirement, not measured field capacity. The 2021 workshop p.6 reports a complete battery assembly unit of 29 kg; the launch/landing press kit gives 26.5 kg for two batteries. Distinct assembly boundaries, no averaging or addition. Neither is an empty housing mass.",
     "game": {
       "notes": "Small battery role; defer exterior preset until whole-unit shape source."
     },
     "capacity_per_battery_Ah": 43,
-    "batteries": 2
+    "batteries": 2,
+    "rover_battery_energy_requirement_Wh": 2408,
+    "requirement_temperature_C": 20
   },
   {
     "id": "R5-mmrtg",
@@ -901,7 +1126,7 @@
     "shortlist": true,
     "dry_kg": null,
     "height_m": 0.526,
-    "width_m": null,
+    "width_m": 0.3356,
     "geometry": "Metallic hollow wheel with curved raised cleats and central hub, one of six; tire-like appearance but no pneumatic tire. Wheel axis passes through hub.",
     "references": [
       {
@@ -921,6 +1146,18 @@
         "url": "https://www.jpl.nasa.gov/images/pia23822-gift-wrapped-mars-wheel/",
         "locator": "NASA/JPL PIA23822, March 30 2020 actual flight wheel, protective wrap",
         "use": "both"
+      },
+      {
+        "key": "roverpaper",
+        "url": "https://robotics.jpl.nasa.gov/media/documents/ro_final_v1.pdf#page=3",
+        "locator": "JPL First 210 solar days of Mars 2020 Perseverance Robotic Operations, PDF page 3 wheel exterior dimensions",
+        "use": "ratings"
+      },
+      {
+        "key": "components",
+        "url": "https://science.nasa.gov/mission/mars-2020-perseverance/rover-components/",
+        "locator": "NASA Science rover components Wheels size/grousers table",
+        "use": "ratings"
       }
     ],
     "evidence": [
@@ -960,15 +1197,24 @@
       },
       {
         "fields": [
-          "dry_kg",
-          "width_m"
+          "dry_kg"
         ],
         "basis": "unknown",
         "refs": [],
         "note": "Assembly-specific mass or dimension not established by cited material; no estimate substituted."
+      },
+      {
+        "fields": [
+          "width_m"
+        ],
+        "basis": "derived",
+        "refs": [
+          "roverpaper"
+        ],
+        "note": "33.56 cm published external wheel width; conversion divide by 100. Paper gives outer diameter 52.5 cm; primary image caption 52.6 cm retained as alternate rounding."
       }
     ],
-    "limits": "Use flight wheel photo PIA23822 diameter 52.6 cm; 2019 engineering-model article 52.5 cm is alternate rounding (20.7 in). Tire width, unit mass, rated loads and actuator performance unknown.",
+    "limits": "Actual flight wheel caption 52.6 cm versus 52.5 cm technical paper and rover components table (same nominal 20.7in); engineering-model 2019 image context only. Wheel width 33.56 cm. Isolated wheel mass, loads, actuator data not established.",
     "game": {
       "notes": "Rover drive-wheel appearance, distinguish from R4 landing pad."
     },
@@ -1001,6 +1247,12 @@
         "url": "https://www.nasa.gov/centers-and-facilities/jpl/nasas-perseverance-rover-will-look-at-mars-through-these-eyes/",
         "locator": "NASA/JPL May 2020; 3D printed model, distinguish model from flight hardware",
         "use": "both"
+      },
+      {
+        "key": "asu",
+        "url": "https://mastcamz.asu.edu/cameras/tech-specs/",
+        "locator": "ASU Mastcam-Z science team, Tech Specs Physical and Power rows; cites Bell et al. 2020",
+        "use": "ratings"
       }
     ],
     "evidence": [
@@ -1033,12 +1285,50 @@
         "basis": "unknown",
         "refs": [],
         "note": "Assembly-specific mass or dimension not established by cited material; no estimate substituted."
+      },
+      {
+        "fields": [
+          "camera_head_dimensions_m",
+          "camera_head_mass_kg",
+          "electronics_box_dimensions_m",
+          "electronics_box_mass_kg"
+        ],
+        "basis": "published",
+        "refs": [
+          "asu"
+        ],
+        "note": "Camera head 11×12×26 cm each; separate electronics box 22×12×5 cm. Dimensions converted cm to m; ordering not assigned axes, 1.38kg each head, separate 1.47kg electronics box."
+      },
+      {
+        "fields": [
+          "camera_standby_power_W",
+          "camera_imaging_power_W"
+        ],
+        "basis": "published",
+        "refs": [
+          "asu"
+        ],
+        "note": "Per camera published electrical use in standby and imaging modes, not whole mission system draw."
       }
     ],
-    "limits": "Mass table is system-level ~4 kg; no numeric scale extracted from knife. Lens optics, gimbal movement, targeting, pointing and control are not specified.",
+    "limits": "Earlier NASA approx 4 kg system-level value kept; ASU separately names head and electronics box mass. No axis-labelled combined exterior envelope or optical/pointing specifications retained.",
     "game": {
       "notes": "Optional science observation visual, no control guidance."
-    }
+    },
+    "camera_head_dimensions_m": [
+      0.11,
+      0.12,
+      0.26
+    ],
+    "camera_head_mass_kg": 1.38,
+    "electronics_box_dimensions_m": [
+      0.22,
+      0.12,
+      0.05
+    ],
+    "electronics_box_mass_kg": 1.47,
+    "camera_standby_power_W": 7.5,
+    "camera_imaging_power_W": 11.8
   },
   {
     "id": "R5-s1-truss",
@@ -1202,6 +1492,12 @@
         "url": "https://www.asc-csa.gc.ca/eng/multimedia/search/image/16446",
         "locator": "CSA image 16446, David Saint-Jacques, 20 Dec 2019, outstretched arm",
         "use": "both"
+      },
+      {
+        "key": "comparison",
+        "url": "https://www.asc-csa.gc.ca/eng/iss/canadarm2/canadarm-canadarm2-canadarm3-comparative-table.asp",
+        "locator": "CSA arm comparative table, Diameter row for Canadarm2 exterior composite boom",
+        "use": "ratings"
       }
     ],
     "evidence": [
@@ -1233,12 +1529,23 @@
         "basis": "unknown",
         "refs": [],
         "note": "Assembly-specific mass or dimension not established by cited material; no estimate substituted."
+      },
+      {
+        "fields": [
+          "boom_exterior_diameter_m"
+        ],
+        "basis": "published",
+        "refs": [
+          "comparison"
+        ],
+        "note": "35 cm exterior boom, converted to m. Not maximum whole robotic-arm width; no internal or joint geometry."
       }
     ],
     "limits": "Deployed overall length only; no rates, actuation, joint travel, load, control or grapple mechanism specifications.",
     "game": {
       "notes": "Future civilian station maintenance arm artwork; no mechanism implementation."
-    }
+    },
+    "boom_exterior_diameter_m": 0.35
   },
   {
     "id": "R5-dextre",
@@ -1304,12 +1611,25 @@
         "basis": "unknown",
         "refs": [],
         "note": "Assembly-specific mass or dimension not established by cited material; no estimate substituted."
+      },
+      {
+        "fields": [
+          "body_width_excluding_arms_m",
+          "each_arm_length_m"
+        ],
+        "basis": "published",
+        "refs": [
+          "facts"
+        ],
+        "note": "CSA Dextre datasheet width excludes arms; each arm length separately. No swept span or full overall width inferred."
       }
     ],
-    "limits": "No arm span, stowed envelope, actuation, load, travel or tooling engagement details.",
+    "limits": "Published body width excluding arms and individual arm length only; no stowed or swept envelope, actuation, loads, joint travel, tooling engagement.",
     "game": {
       "notes": "Alternative station manipulator decorative silhouette."
-    }
+    },
+    "body_width_excluding_arms_m": 2.37,
+    "each_arm_length_m": 3.51
   },
   {
     "id": "R5-nustar-mast",

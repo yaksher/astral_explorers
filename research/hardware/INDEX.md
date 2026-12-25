@@ -1,6 +1,6 @@
-# Hardware history and original-art reference index · second edition
+# Hardware history and original-art reference index · third edition
 
-25 December 2026. Expanded second edition, preserving all first-edition record IDs. Six independent civilian hardware-history and visual-reference packets. **This is not a functional engineering catalogue.** The records organize recognizable exterior motifs and public historical evidence for original fictional game art. They intentionally avoid real propulsion, vehicle construction, operational performance and control-system implementation. The pre-existing brief's requested engineering/calibration tasks are outside this survey scope and not completed.
+25 December 2026. Third edition, preserving all first- and second-edition record IDs; quantitative supplements are confined to separately scoped benign civilian facts. Six independent civilian hardware-history and visual-reference packets. **This is not a functional engineering catalogue.** The records organize recognizable exterior motifs and public historical evidence for original fictional game art. They intentionally avoid real rocket propulsion curves, operational vehicle sizing, vehicle construction and control-system implementation; limited published civilian commercial-aircraft nameplate facts are separately labelled. The pre-existing brief's requested engineering/calibration tasks are outside this survey scope and not completed.
 
 ## Deliverables
 
@@ -21,16 +21,29 @@
 
 The expanded packet adds 87 records to the first edition's 94, including international historical families and more deeply identified civil/scientific exterior examples. Counts below use exact source URLs as authored; URLs may redirect or share the same underlying source, so these are not counts of independent confirmations. Public source metadata and selected independent caption checks do not constitute comprehensive pixel inspection, technical validation, or licensing.
 
-| Packet | First edition | Second edition | New records | Distinct linked source URLs in packet |
+| Packet | First edition | Second/third record count | New records (second edition) | Distinct linked source URLs (third edition) |
 |---|---:|---:|---:|---:|
 | R1 | 16 | 29 | 13 | 60 |
 | R2 | 16 | 30 | 14 | 61 |
 | R3 | 12 | 26 | 14 | 47 |
-| R4 | 14 | 27 | 13 | 70 |
-| R5 | 18 | 37 | 19 | 96 |
-| R6 | 18 | 32 | 14 | 67 |
+| R4 | 14 | 27 | 13 | 77 |
+| R5 | 18 | 37 | 19 | 112 |
+| R6 | 18 | 32 | 14 | 78 |
 
 R1 and R2 extend the historical engine exterior timeline, with R2 adding five historical civilian electric-propulsion examples, no existing matching stock role. R3 expands named shell and body exterior families without actual storage-material data. R4 expands international crew, science-module and recovery visual leads; R5 adds historical science and electrical components, station hardware and civil docking concepts; R6 adds passenger aircraft types and provenance improvements, including limited whole-airliner dimensions and cabin-seat facts. Interpret published benign civil/scientific facts only within the expressly named source and assembly boundary; they are not general design values or prescriptions.
+
+## Third-edition quantitative supplements
+
+No hardware IDs or art shortlist decisions change. The quantitative additions are narrowly scoped public historical facts, distinct from model parameters, game mechanics or an operational engineering specification. The original gaps, photo rights limitations and ring checks remain visible. All new quantities carry their exact source and explicit assembly/room/type boundaries.
+
+| Packet | Added fact coverage | Independent quantitative review |
+|---|---|---|
+| R1, R2, R3 | Unchanged historical exterior/label scope. No real rocket or spacecraft propulsion curves, fuel specifications, actual tank or launch-system sizing, interfaces, or operational or integration models. | Earlier ring checks retained. |
+| R4 | Six new record-level historical occupied-room/exhibit observations; published room volumes and exterior museum extents with descriptive scope. No tank capacities, design tolerances or inferred cabin mass. | [R5 check](checks/R4-quantitative-by-R5.md); Skylab mockup-vs-flown room source caveat corrected by R4. |
+| R5 | New and strengthened civilian scientific electrical labels, equipment exterior scales, historical generation/charge versus energy distinctions, and scope-labelled whole-system versus component quantities. Conflicting publication dates/definitions retained separately; no power integration, control or vehicle sizing. | [R6 check](checks/R5-quantitative-by-R6.md); conditional charge label, Hubble timestamp and battery pair vs assembly distinctions retained. One newly cited rover wheel-width source could not be independently fully replayed in this endpoint. |
+| R6 | 19 public civilian whole-aircraft/cabin context annotations, plus three isolated public historic commercial engine nameplate facts. Full civil aircraft dimensions/occupancy are not part sizes. Shaft power and uninstalled or static thrust remain distinctly labelled historical quantities; no curves, fuel usage, operational envelope, build guidance or matching. | [R5 check](checks/R6-quantitative-by-R5.md); sampled source replay and unit checks support reported values with documented EASA direct-access limitation. |
+
+See [R4 third-edition supplement](R4/report.md#third-edition-quantitative-supplement-occupied-rooms-and-display-scale), [R5 supplement](R5/report.md#quantitative-supplement--revised-evidence-safe-component-facts-only), and [R6 supplement](R6/report.md#quantitative-supplement-ordinary-civil-aircraft-history-only-25-december-2026). Existing record photos, visual-role associations and component unknowns remain separate from these historical annotations. No quantities have been transferred into runtime catalogue values.
 
 ## Inventory counts
 
