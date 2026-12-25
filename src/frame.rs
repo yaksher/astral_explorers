@@ -114,6 +114,28 @@ impl PartPose {
         }
     }
 
+    /// Apply a second finite transform in vehicle coordinates. Normalize
+    /// the product so repeated incremental actuator steps stay orthogonal.
+    pub(crate) fn then(self, next: Self) -> Self {
+        let u =
+            self.vector * next.scalar + next.vector * self.scalar + next.vector.cross(self.vector);
+        let w = self.scalar * next.scalar - next.vector.dot(self.vector);
+        let norm = (w * w + u.dot(u)).sqrt().recip();
+        Self {
+            vector: u * norm,
+            scalar: w * norm,
+            offset: next.point(self.offset),
+        }
+    }
+
+    pub(crate) fn reach_change(self, radius: f64) -> f64 {
+        2. * radius * self.vector.len()
+    }
+
+    pub(crate) fn turn_tensor(self, t: Tensor) -> Tensor {
+        Tensor::symmetric(|v| self.direction(t.apply(self.inverse_direction(v))))
+    }
+
     pub fn point(self, p: Vec3) -> Vec3 {
         self.offset + self.direction(p)
     }
@@ -287,6 +309,14 @@ impl Compliance {
             translation: self.linear.apply(w.force) + w.torque.cross(self.coupling),
             rotation: self.angular.apply(w.torque) + self.coupling.cross(w.force),
         }
+    }
+}
+
+impl Compliance {
+    pub(super) fn reorient(&mut self, turn: PartPose) {
+        self.linear = turn.turn_tensor(self.linear);
+        self.angular = turn.turn_tensor(self.angular);
+        self.coupling = turn.direction(self.coupling);
     }
 }
 

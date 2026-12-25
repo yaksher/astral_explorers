@@ -636,6 +636,16 @@ impl Routing {
         self.sites[id].divide(&mut self.tanks[id]);
     }
 
+    pub(crate) fn redirect(&mut self, ids: &Slots, pose: super::structure::PartPose) {
+        for id in ids.iter() {
+            self.sites[id].axis = pose.direction(self.sites[id].axis);
+        }
+    }
+
+    pub(crate) fn dry_mass(&self, id: usize) -> f64 {
+        self.sites[id].dry
+    }
+
     pub(crate) fn set_dry_mass(&mut self, id: usize, kg: f64) {
         self.sites[id].dry = kg;
     }

@@ -1343,6 +1343,49 @@ dry = 240
 impact = 76_000
 burst_energy = 220_000_000
 
+# Electrically driven test joints. Output is the +Y face of each module.
+[[parts]]
+name = "Slew"
+code = 449
+label = "Slew"
+title = "Powered turntable"
+kind = "Robotics / rotary drive"
+category = "utility"
+profile = { shape = "module" }
+height = 0.34
+width = 1.25
+dry = 76
+impact = 52_000
+heat_limit = 820
+
+[[parts]]
+name = "Elbow"
+code = 450
+label = "Elbow"
+title = "Folding hinge"
+kind = "Robotics / quarter turn"
+category = "utility"
+profile = { shape = "module" }
+height = 0.48
+width = 1.25
+dry = 84
+impact = 68_000
+heat_limit = 820
+
+[[parts]]
+name = "Ram"
+code = 451
+label = "Reach"
+title = "Telescopic ram"
+kind = "Robotics / 1 m stroke"
+category = "utility"
+profile = { shape = "module" }
+height = 1.38
+width = 1.25
+dry = 96
+impact = 58_000
+heat_limit = 820
+
 # Test-only fixtures exercise additional shapes and non-ASCII save codes.
 
 # Integrated short-fin strip, servo and crush fixture.

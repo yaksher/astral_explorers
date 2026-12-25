@@ -1028,6 +1028,103 @@ impl Builder<'_> {
         }
     }
 
+    fn slew_housing(&mut self, r: f32, h: f32) {
+        self.lathe(&[
+            (0., 0., IRON),
+            (0., r, STEEL),
+            (0.10 * h, r, INK),
+            (0.22 * h, r, STEEL),
+            (0.27 * h, 0.83 * r, IRON),
+            (0.42 * h, 0.83 * r, COPPER),
+            (0.54 * h, 0.83 * r, BLACK),
+            (0.62 * h, 0.91 * r, PANEL),
+            (0.82 * h, 0.91 * r, STEEL),
+            (h, r, IRON),
+            (h, 0., 0),
+        ]);
+        for i in 0..16 {
+            let a = i as f32 * TAU / 16.;
+            self.block(a, 0.15 * h, 0.91 * r, [0.12 * r, 0.10 * h, 0.10 * r], STEEL);
+            self.block(a, 0.72 * h, 0.85 * r, [0.09 * r, 0.15 * h, 0.12 * r], IRON);
+        }
+        // The +Z face carries the rotary index and its fixed reference.
+        self.block(0., 0.49 * h, 0.86 * r, [0.38 * r, 0.24 * h, 0.08 * r], INK);
+        self.block(
+            0.,
+            0.49 * h,
+            0.91 * r,
+            [0.08 * r, 0.20 * h, 0.025 * r],
+            GOLD,
+        );
+    }
+
+    fn elbow_housing(&mut self, r: f32, h: f32) {
+        self.lathe(&[
+            (0., 0., IRON),
+            (0., r, STEEL),
+            (0.10 * h, r, INK),
+            (0.23 * h, r, STEEL),
+            (0.29 * h, 0.78 * r, IRON),
+            (0.70 * h, 0.78 * r, PANEL),
+            (0.77 * h, 0.88 * r, GOLD),
+            (0.84 * h, 0.88 * r, STEEL),
+            (h, r, IRON),
+            (h, 0., 0),
+        ]);
+        // Fork and transverse pin at the upper +X edge. The pin runs on Z.
+        self.block(
+            FRAC_PI_2,
+            0.37 * h,
+            0.64 * r,
+            [0.92 * r, 0.50 * h, 0.46 * r],
+            IRON,
+        );
+        let x = 0.69 * r;
+        let y = -0.29 * h;
+        let z = 0.52 * r;
+        self.tube([x, y, -z], [x, y, z], 0.18 * h, STEEL);
+        for sign in [-1., 1.] {
+            self.tube(
+                [x, y, sign * z],
+                [x, y, sign * (z + 0.04 * r)],
+                0.15 * h,
+                GOLD,
+            );
+        }
+        self.block(
+            0.,
+            0.54 * h,
+            0.76 * r,
+            [0.34 * r, 0.24 * h, 0.10 * r],
+            STEEL,
+        );
+    }
+
+    fn ram_housing(&mut self, r: f32, h: f32) {
+        self.lathe(&[
+            (0., 0., IRON),
+            (0., r, STEEL),
+            (0.015 * h, r, IRON),
+            (0.045 * h, 0.73 * r, INK),
+            (0.075 * h, 0.49 * r, STEEL),
+            (0.37 * h, 0.49 * r, IRON),
+            (0.39 * h, 0.71 * r, GOLD),
+            (0.43 * h, 0.71 * r, INK),
+            (0.46 * h, 0.78 * r, STEEL),
+            (0.80 * h, 0.78 * r, PANEL),
+            (0.83 * h, 0.86 * r, IRON),
+            (0.88 * h, 0.86 * r, GOLD),
+            (0.91 * h, r, STEEL),
+            (h, r, IRON),
+            (h, 0., 0),
+        ]);
+        for i in 0..8 {
+            let a = i as f32 * TAU / 8.;
+            self.paint(a, 0.786 * r, 0.49 * h, 0.76 * h, 0.026, IRON);
+            self.block(a, 0.95 * h, 0.92 * r, [0.14 * r, 0.06 * h, 0.10 * r], STEEL);
+        }
+    }
+
     fn docking_ring(&mut self, r: f32, h: f32) {
         // Recessed pressure hatch, sealing lands, three alignment sectors
         // and twelve external latch housings. The cap at d=0 is load-bearing.
@@ -1822,6 +1919,7 @@ pub fn append_debris(
     for &brace in struts {
         append_strut(out, hull.clone(), brace);
     }
+    append_drive_heads(out, instances);
     if !exhaust.is_empty() {
         generate(
             out,
@@ -1832,6 +1930,63 @@ pub fn append_debris(
             None,
             None,
         );
+    }
+}
+
+/// The moving output plate takes the attached member's pose, so it stays
+/// aligned on the published and detached hulls without replacing the skin.
+pub(crate) fn append_drive_heads(out: &mut Mesh, instances: &[Instance]) {
+    for (slot, pair) in instances.windows(2).enumerate() {
+        let base = pair[1];
+        if !base.part.robotic() || base.column != pair[0].column {
+            continue;
+        }
+        let start = out.vertices.len();
+        let mut b = Builder {
+            out,
+            origin: [0.; 3],
+            part: 0,
+            sides: 32,
+        };
+        match base.part {
+            Part::Ram => {
+                b.lathe(&[
+                    (0., 0., STEEL),
+                    (0., 0.57, IRON),
+                    (0.042, 0.57, GOLD),
+                    (0.052, 0.49, STEEL),
+                    (0.078, 0.19, IRON),
+                    (0.12, 0.18, STEEL),
+                    (1.1, 0.18, IRON),
+                    (1.1, 0., BLACK),
+                ]);
+                for i in 1..=9 {
+                    b.band(i as f32 * 0.1 + 0.035, i as f32 * 0.1 + 0.043, 0.181, IRON);
+                }
+            }
+            Part::Slew => {
+                for a in [0., PI] {
+                    b.block(a, 0.041, 0.623, [0.086, 0.075, 0.012], GOLD);
+                }
+            }
+            _ => {
+                b.lathe(&[
+                    (0., 0., STEEL),
+                    (0., 0.615, IRON),
+                    (0.037, 0.615, GOLD),
+                    (0.046, 0.47, STEEL),
+                    (0.046, 0., 0),
+                ]);
+                b.tube([0.613, -0.008, -0.22], [0.613, -0.008, 0.22], 0.046, STEEL);
+            }
+        }
+        let mount = base.transform();
+        for v in &mut b.out.vertices[start..] {
+            v.logical = base.index as u32;
+            v.slot = slot as u32;
+            v.normal = mount.direction(v.normal);
+            v.pos = mount.point(v.pos);
+        }
     }
 }
 
@@ -2165,6 +2320,9 @@ fn generate(
             }
             Profile::Rail => b.radial_decoupler(spec.width, h),
             Profile::Module { .. } if spec.intake_kg_s > 0. => b.intake(r, h, part == Part::SDuct),
+            Profile::Module { .. } if part == Part::Slew => b.slew_housing(r, h),
+            Profile::Module { .. } if part == Part::Elbow => b.elbow_housing(r, h),
+            Profile::Module { .. } if part == Part::Ram => b.ram_housing(r, h),
             Profile::Module { .. } if instance.part.docking_port() => b.docking_ring(r, h),
             Profile::Module { .. } if instance.wing.is_some() => {
                 b.lifting_panel(instance.wing.unwrap())
@@ -2443,6 +2601,9 @@ mod tests {
             Main,
             Booster,
             Part::Jet,
+            Part::Slew,
+            Part::Elbow,
+            Part::Ram,
         ] {
             let instance = Instance {
                 part,
@@ -2473,6 +2634,33 @@ mod tests {
                 "{part:?}"
             );
         }
+    }
+
+    #[test]
+    fn robotics_housings_stay_inside_their_socket_envelopes() {
+        use astral_explorers::craft::{Craft, Part};
+        let template = Craft::default().check().instances()[0];
+        let mut mesh = Mesh::default();
+        let mut counts = Vec::new();
+        for part in [Part::Slew, Part::Elbow, Part::Ram] {
+            let instance = Instance {
+                part,
+                exposed: true,
+                ..template
+            };
+            build(&mut mesh, &[instance], false, &[], &[], None);
+            let spec = part.spec();
+            assert!(
+                mesh.vertices.iter().all(|v| {
+                    let [x, y, z] = v.pos;
+                    x.hypot(z) <= spec.width * 0.5 + 1e-5 && y <= 1e-5 && y >= -spec.height - 1e-5
+                }),
+                "{part:?} exceeds its socket envelope"
+            );
+            counts.push(mesh.vertices.len());
+        }
+        assert_ne!(counts[0], counts[1]);
+        assert_ne!(counts[1], counts[2]);
     }
 
     #[test]

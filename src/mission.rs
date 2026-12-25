@@ -109,6 +109,7 @@ pub struct Mission {
     // Fixed at launch. Losing a jet while holding I must never turn
     // a translation command into main throttle.
     translation_keys: bool,
+    joint_selection: usize,
     pub view: View,
     menu: bool,
     tools: ground_tools::Tools,
@@ -183,11 +184,12 @@ impl Mission {
     fn from_run(run: Run) -> Self {
         Self {
             translation_keys: run.sim.has_rcs(),
+            joint_selection: 0,
             run: Visible::new(run),
             worker: None,
             network: None,
             files: files::Files::new(format!(
-                "Flight/v25/model{}",
+                "Flight/v26/model{}",
                 astral_explorers::recording::STOCK_MODEL
             )),
             origin: None,

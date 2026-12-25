@@ -27,6 +27,10 @@ pub(super) struct Bus {
 }
 
 impl Bus {
+    #[cfg(test)]
+    pub(super) fn drain_test(&mut self) {
+        self.charge.fill(0.);
+    }
     pub fn new(report: &Report) -> Self {
         Self {
             charge: report
@@ -164,6 +168,14 @@ impl Attitude {
     }
 }
 impl Flight {
+    pub(super) fn draw_drive(&mut self, e: &Electricity, cost: f64, dt: f64) {
+        let fraction = (cost / e.charge).min(1.);
+        for id in e.batteries.iter() {
+            self.bus.charge[id] *= 1. - fraction;
+        }
+        self.bus.last_draw += cost / dt;
+    }
+
     /// Only the accepted interval moves charge. Share discharge by remaining
     /// charge, and generation by headroom, so a full battery cannot overflow.
     pub(super) fn spend(&mut self, e: Electricity, wheel_fraction: f64, dt: f64) {

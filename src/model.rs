@@ -132,6 +132,45 @@ fn booster(g: &mut Canvas, y: f32) {
     shell(g, 0., y + 5.68, 1.43 * k, 1.12 * k, 0.36, STEEL);
     bell(g, 0., y + 6., 1.02 * k, 0.86);
 }
+fn robot_housing(g: &mut Canvas, spec: &Spec, w: f32, h: f32) {
+    if spec.code == Part::Slew.spec().code {
+        band(g, 0., 0., w, 0.22 * h, STEEL);
+        band(g, 0., 0.22 * h, 0.86 * w, 0.27 * h, DARK);
+        band(g, 0., 0.49 * h, 0.86 * w, 0.15 * h, PAINT);
+        band(g, 0., 0.64 * h, w, 0.36 * h, DARK);
+        for i in -3..=3 {
+            g.fill(
+                rect(
+                    i as f32 * w * 0.12 - 0.025 * w,
+                    0.08 * h,
+                    0.05 * w,
+                    0.10 * h,
+                ),
+                JOINT,
+            );
+        }
+        g.fill(rect(-0.14 * w, 0.32 * h, 0.28 * w, 0.45 * h), JOINT);
+        g.fill(rect(-0.035 * w, 0.35 * h, 0.07 * w, 0.36 * h), PAINT);
+    } else if spec.code == Part::Elbow.spec().code {
+        shell(g, -0.08 * w, 0., 0.75 * w, 0.84 * w, 0.29 * h, STEEL);
+        band(g, -0.08 * w, 0.29 * h, 0.84 * w, 0.51 * h, DARK);
+        band(g, 0., 0.80 * h, w, 0.20 * h, DARK);
+        g.circle(0.32 * w, 0.28 * h, 0.18 * h, JOINT);
+        g.circle(0.32 * w, 0.28 * h, 0.13 * h, STEEL);
+        g.circle(0.32 * w, 0.28 * h, 0.055 * h, PAINT);
+        g.fill(rect(-0.32 * w, 0.46 * h, 0.43 * w, 0.08 * h), PAINT);
+    } else {
+        band(g, 0., 0., 0.72 * w, 0.065 * h, STEEL);
+        band(g, 0., 0.065 * h, 0.48 * w, 0.34 * h, STEEL);
+        band(g, 0., 0.405 * h, 0.72 * w, 0.07 * h, PAINT);
+        band(g, 0., 0.475 * h, 0.78 * w, 0.39 * h, DARK);
+        band(g, 0., 0.865 * h, w, 0.135 * h, STEEL);
+        for t in [-0.24, 0., 0.24] {
+            g.fill(rect((t - 0.025) * w, 0.51 * h, 0.05 * w, 0.28 * h), STEEL);
+        }
+    }
+}
+
 fn part(g: &mut Canvas, spec: &Spec, w: f32, h: f32) {
     let y = 0.;
     match spec.profile {
@@ -157,7 +196,12 @@ fn part(g: &mut Canvas, spec: &Spec, w: f32, h: f32) {
             }
         }
         Profile::Module { .. } => {
-            if spec.code == Part::Cannon.spec().code {
+            if [Part::Slew, Part::Elbow, Part::Ram]
+                .iter()
+                .any(|p| p.spec().code == spec.code)
+            {
+                robot_housing(g, spec, w, h);
+            } else if spec.code == Part::Cannon.spec().code {
                 shell(g, 0., 0., 0.54 * w, 0.5 * w, 0.46 * h, STEEL);
                 band(g, 0., 0., 0.6 * w, 0.11 * h, JOINT);
                 g.fill(rect(-0.5 * w, 0.42 * h, w, 0.58 * h), DARK);
@@ -408,6 +452,8 @@ pub fn icon(g: &mut Canvas, p: Part, x: f32, y: f32, size: f32) {
     // silhouette and fit their fittings as well as the main shell.
     let (w, h) = (spec.width, spec.height);
     let (w, h) = match spec.profile {
+        Profile::Module { .. } if p == Part::Slew => (w, 0.70),
+        Profile::Module { .. } if p == Part::Elbow => (w, 0.85),
         Profile::Pod => (2.65, 3.25),
         Profile::Legs => (2.5, 0.70),
         Profile::Booster => (

@@ -1042,7 +1042,7 @@ impl Flight {
     pub(super) fn update_geometry(&mut self) {
         let row = self.stages.len() - 1;
         let hull = &mut self.ground.hulls[row];
-        if hull.deform(self.structure.poses()) {
+        if hull.articulate(self.structure.poses(), &self.structure.rig) {
             hull.update_sites(&mut self.airframe, row);
         }
     }
@@ -1220,7 +1220,17 @@ impl Flight {
             stage.loads.fill(0.);
             self.layout.routing.update(r, stage);
             let hull = &mut ground.hulls[r];
+            // Resampling geometry must not restore fired ammunition.
+            for i in 0..self.layout.groups[r].instances.len() {
+                self.airframe
+                    .set_dry_mass(r, i, self.layout.routing.dry_mass(hull.id(i)));
+            }
             hull.apply_wear(&ground.loss, &ground.crush);
+            if !self.structure.rig.is_empty()
+                && hull.articulate(self.structure.poses(), &self.structure.rig)
+            {
+                hull.update_sites(&mut self.airframe, r);
+            }
             self.airframe.apply_damage(r, stage, &hull.damage);
             self.airframe
                 .lock_fins(r, |i| self.thermal.failed().contains(hull.id(i)));

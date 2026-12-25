@@ -56,6 +56,9 @@ mod impulse;
 mod intercept;
 #[path = "mechanism.rs"]
 pub mod mechanism;
+#[path = "robotics.rs"]
+mod robotics;
+pub use robotics::{DriveStatus, JointReading};
 #[path = "road.rs"]
 pub mod road;
 pub use intercept::EncounterStats;
@@ -976,6 +979,7 @@ pub struct Flight {
     pack_force: Vec3,
     crew: Crew,
     bus: electric::Bus,
+    drives: Vec<robotics::Drive>,
     recovery: recovery::Recovery,
     emitters: Vec<beam::Emitter>,
     ground: Ground,
@@ -1050,6 +1054,7 @@ vehicle_fields!(
     pack_force,
     crew,
     bus,
+    drives,
     recovery,
     emitters,
     ground,
@@ -1111,6 +1116,7 @@ impl Flight {
             thermal: crate::thermal::Thermal::new(&report, &structure),
             structure,
             bus: electric::Bus::new(&report),
+            drives: robotics::Drive::install(&report),
             recovery: recovery::Recovery::new(report.instances()),
             emitters: Vec::new(),
             layout: report,
@@ -1919,6 +1925,9 @@ impl Flight {
         if let Some(reason) = self.release_reason() {
             return (1., reason);
         }
+        if self.driving() {
+            return (1., "Robotics");
+        }
         if self.gear.moving() || (self.gear.stalled() && !self.grounded()) {
             return (1., "Landing gear");
         }
@@ -1942,6 +1951,9 @@ impl Flight {
         }
         if self.compression.is_some() {
             return (1., "Vehicle contact");
+        }
+        if self.driving() {
+            return (1., "Robotics");
         }
         if self.gear.moving() || (self.gear.stalled() && !self.grounded()) {
             return (1., "Landing gear");
@@ -2237,8 +2249,17 @@ impl Flight {
         if self.ground.stationary().is_some() {
             while self.time < target {
                 let e = self.electricity();
-                let end = target.min(self.time + e.limit(target - self.time));
+                let dt = e.limit(target - self.time);
+                let end = target.min(
+                    self.time
+                        + if self.driving() {
+                            dt.min(CONTROL_DT)
+                        } else {
+                            dt
+                        },
+                );
                 self.spend(e, 0., end - self.time);
+                self.advance_drives(end - self.time);
                 self.crew.advance(self.load_g, end - self.time);
                 self.follow_support(end);
             }
@@ -2361,6 +2382,7 @@ impl Flight {
                 .map(|index| old.body.time_warp_altitudes()[index])
                 .filter(|&altitude| altitude > 0.);
             let cap = if transient
+                || self.driving()
                 || self.ground.crush.forming()
                 || self.gear.requested()
                 || torque != Vec3::ZERO
@@ -2538,6 +2560,9 @@ impl Flight {
                     *end = self.time;
                 }
                 return;
+            }
+            if self.driving() && self.stress.damage < 1. {
+                self.advance_drives(elapsed);
             }
             self.contact_step(elapsed, applied);
             self.refresh_pressure();

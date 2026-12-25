@@ -264,6 +264,17 @@ fn cannon_panel(width: f32, port: bool) -> Rect {
     rect(width * 0.5 + 172., if port { 150. } else { 84. }, 179., 45.)
 }
 
+fn joint_panel(width: f32, f: &flight::Flight) -> Rect {
+    let top = if f.ammunition().is_some() {
+        cannon_panel(width, f.dock_telemetry().is_some()).bottom() + 4.
+    } else if f.dock_telemetry().is_some() {
+        docking_panel(width).bottom() + 4.
+    } else {
+        84.
+    };
+    rect(width * 0.5 + 172., top, 179., 119.)
+}
+
 pub(crate) fn maneuver_panel(width: f32, height: f32) -> Rect {
     rect(width * 0.5 + 191., height - 201., 188., 159.)
 }
@@ -281,6 +292,7 @@ impl Mission {
             || self.run.sim.dock_telemetry().is_some() && g.over(docking_panel(g.w))
             || self.run.sim.ammunition().is_some()
                 && g.over(cannon_panel(g.w, self.run.sim.dock_telemetry().is_some()))
+            || self.run.sim.joints().next().is_some() && g.over(joint_panel(g.w, &self.run.sim))
             || g.over(rect(center - 237., g.h - 253., 395., 253.))
             || self.chart.selected_node().is_some()
                 && (g.over(maneuver_panel(g.w, g.h))
@@ -1053,8 +1065,100 @@ impl Mission {
                 self.command(Command::Fire);
             }
         }
+        self.robot_instruments(g, enabled);
         if enabled && toggle {
             self.command(Command::Gear);
+        }
+    }
+
+    fn robot_instruments(&mut self, g: &mut Canvas, enabled: bool) {
+        use flight::DriveStatus::*;
+        let f = &self.run.sim;
+        let count = f.joints().count();
+        if count == 0 {
+            return;
+        }
+        let r = joint_panel(g.w, f);
+        panel(g, r);
+        self.joint_selection %= count;
+        let (x, y) = (r.x + 8., r.y + 6.);
+        if key(g, rect(x, y, 27., 24.), "<", false) {
+            self.joint_selection = (self.joint_selection + count - 1) % count;
+        }
+        if key(g, rect(x + 136., y, 27., 24.), ">", false) {
+            self.joint_selection = (self.joint_selection + 1) % count;
+        }
+        let d = f.joints().nth(self.joint_selection).unwrap();
+        g.center(
+            r.cx(),
+            y + 4.,
+            12.,
+            SILVER,
+            BOLD,
+            format_args!(
+                "{} {}/{}",
+                d.part.spec().label,
+                self.joint_selection + 1,
+                count
+            ),
+        );
+        let (label, color) = match d.status {
+            Locked if f.status == Status::Pad => ("ON PAD", MUTED),
+            Locked => ("LOCKED", MINT),
+            Moving => ("MOVING", AMBER),
+            NoPower => ("NO EC", RED),
+            Blocked => ("BLOCKED", RED),
+            Disabled => ("OFFLINE", RED),
+        };
+        g.txt(x + 2., y + 30., 11., color, MONO, label);
+        if d.part == astral_explorers::craft::Part::Ram {
+            g.right(
+                x + 161.,
+                y + 28.,
+                13.,
+                MINT,
+                MONO,
+                format_args!("{:.2} m", d.travel()),
+            );
+        } else {
+            g.right(
+                x + 161.,
+                y + 28.,
+                13.,
+                MINT,
+                MONO,
+                format_args!("{:.1} deg", d.travel().to_degrees()),
+            );
+        }
+        let rail = rect(x, y + 45., 163., 22.);
+        well(g, rail);
+        g.fill(rect(x + 5., rail.y + 10., 153., 2.), MUTED);
+        g.fill(
+            rect(x + 5., rail.y + 10., 153. * d.position as f32, 2.),
+            MINT,
+        );
+        g.fill(
+            rect(x + 4. + 153. * d.target as f32, rail.y + 3., 2., 16.),
+            AMBER,
+        );
+        g.circle(x + 5. + 153. * d.position as f32, rail.y + 11., 4., MINT);
+        let home = key(g, rect(x, y + 73., 48., 31.), "0%", false);
+        let stop = key(g, rect(x + 52., y + 73., 58., 31.), "STOP", false);
+        let full = key(g, rect(x + 114., y + 73., 49., 31.), "100%", false);
+        if enabled && (home || stop || full || g.clicked(rail)) {
+            let goal = if home {
+                Some(0)
+            } else if full {
+                Some(100)
+            } else if stop {
+                None
+            } else {
+                Some((((g.mx - x - 5.) / 153.).clamp(0., 1.) * 100.).round() as u8)
+            };
+            self.command(Command::Joint {
+                id: d.id as u32,
+                goal,
+            });
         }
     }
 
@@ -2384,6 +2488,46 @@ fn touchdown_keeps_the_dial_live_and_the_view_unobstructed() {
             assert!(press(-125., -45.).run.sim.throttle > 0.5);
             assert_ne!(press(0., -115.).run.sim.reference, f.reference);
         }
+    }
+}
+
+#[test]
+fn robot_panel_selects_and_drives_the_requested_physical_mount_at_both_scales() {
+    use crate::{
+        platform::{Frame, test_input},
+        ui_scale::UiScale,
+    };
+    for scale in [UiScale::MIN, UiScale::MAX] {
+        let mut editor = Editor::default();
+        editor.replace(
+            astral_explorers::craft::Craft::decode(include_str!(
+                "../examples/inspection-arm.craft"
+            ))
+            .unwrap(),
+        );
+        let mut mission = Mission::new(&editor).unwrap();
+        mission.run.sim.orbit_test();
+        let mut frame = Frame::default();
+        for (x, y) in [(153., 16.), (141., 93.)] {
+            let mut input = test_input();
+            let r = joint_panel(input.width / scale.factor(), &mission.run.sim);
+            input.mx = (r.x + x) * scale.factor();
+            input.my = (r.y + y) * scale.factor();
+            input.pressed = true;
+            input.dt = 0.;
+            let mut g = Canvas::scaled(&mut frame, &input, scale);
+            assert!(mission.flight_control_pressed(&g));
+            mission.draw(&mut g, 0., &mut None, &mut Default::default());
+        }
+        assert_eq!(
+            mission
+                .run
+                .sim
+                .joints()
+                .map(|d| d.target)
+                .collect::<Vec<_>>(),
+            vec![0., 1., 0.]
+        );
     }
 }
 

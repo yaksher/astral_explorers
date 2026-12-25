@@ -334,6 +334,7 @@ fn main() -> Result<(), &'static str> {
                     | "entry"
                     | "transonic"
                     | "range"
+                    | "arm"
                     | "crash"
                     | "crumple"
                     | "broadside"
@@ -456,6 +457,12 @@ fn main() -> Result<(), &'static str> {
             }
             let mut range_air = false;
             let mut range_charge = false;
+            if mode == "arm" {
+                game.editor
+                    .replace(astral_explorers::craft::Craft::decode(include_str!(
+                        "../examples/inspection-arm.craft"
+                    ))?);
+            }
             if mode == "range" {
                 while let Some(flag) = args.as_slice().first().map(String::as_str) {
                     match flag {
@@ -596,6 +603,7 @@ fn main() -> Result<(), &'static str> {
                         Departure::Orbit(Body::Earth)
                     }
                     "range" if !range_air => Departure::Orbit(Body::Earth),
+                    "arm" => Departure::Orbit(Body::Earth),
                     "orbit" => {
                         game.editor.load_jets();
                         let name = args.next().ok_or("Missing orbit destination")?;
@@ -677,7 +685,17 @@ fn main() -> Result<(), &'static str> {
                             Command::Fire
                         });
                     }
-                    let duration = if mode == "range"
+                    if mode == "arm" {
+                        use astral_explorers::pilot::Command;
+                        m.camera.set_view("free", 3.)?;
+                        for (id, goal) in [(1, 100), (2, 100), (3, 12)] {
+                            m.run.command(Command::Joint {
+                                id,
+                                goal: Some(goal),
+                            });
+                        }
+                    }
+                    let duration = if matches!(mode.as_str(), "range" | "arm")
                         && args.as_slice().first().is_some_and(|s| s.starts_with("--"))
                     {
                         None
@@ -696,6 +714,7 @@ fn main() -> Result<(), &'static str> {
                                     0.05
                                 }
                             }
+                            "arm" => 4.,
                             "chute" => 8.,
                             "crash" | "scrape" => 0.2,
                             "crumple" => 0.35,
@@ -743,6 +762,7 @@ fn main() -> Result<(), &'static str> {
                         | "entry"
                         | "transonic"
                         | "range"
+                        | "arm"
                         | "crash"
                         | "crumple"
                         | "broadside"
@@ -935,7 +955,7 @@ fn main() -> Result<(), &'static str> {
         }
         _ => {
             eprintln!(
-                "Usage: astral-explorers [--mission | --replay-frame FRAME.kfr PATH | --capture PATH [center|center-fleet|tracking|bay|hangar [--craft DESIGN.craft|--category NAME|--find TEXT|--hover-preview X Y SECONDS|--orbits|--welds|--struts|--loads|--wind|--engine|--tank|--booster|--jets|--dock]|recording FILE [--tick N] [--map] [--save-flight DIR]|saved-flight DIR|timeline FILE TICK TRACE.csv [--map]|pad|boarding|eva|flight|entry|transonic|range [--air] [--charge]|crash|crumple|broadside|tear|nose|scrape|splash|orbit BODY|jets|slide|program FILE|rendezvous [--impact|--formation|--dock]|map [--rendezvous [--impact|--formation|--dock]]] [SECONDS] [MAP_AZIMUTH TILT ZOOM [X Y [--right-click]] | --camera MODE ZOOM] [--right-click X Y] [--menu] [--ground] [--loads] [--aero] [--node MET PROGRADE NORMAL RADIAL]... [--focus-node | --focus-body BODY|system]]"
+                "Usage: astral-explorers [--mission | --replay-frame FRAME.kfr PATH | --capture PATH [center|center-fleet|tracking|bay|hangar [--craft DESIGN.craft|--category NAME|--find TEXT|--hover-preview X Y SECONDS|--orbits|--welds|--struts|--loads|--wind|--engine|--tank|--booster|--jets|--dock]|recording FILE [--tick N] [--map] [--save-flight DIR]|saved-flight DIR|timeline FILE TICK TRACE.csv [--map]|pad|boarding|eva|flight|entry|transonic|range [--air] [--charge]|arm|crash|crumple|broadside|tear|nose|scrape|splash|orbit BODY|jets|slide|program FILE|rendezvous [--impact|--formation|--dock]|map [--rendezvous [--impact|--formation|--dock]]] [SECONDS] [MAP_AZIMUTH TILT ZOOM [X Y [--right-click]] | --camera MODE ZOOM] [--right-click X Y] [--menu] [--ground] [--loads] [--aero] [--node MET PROGRADE NORMAL RADIAL]... [--focus-node | --focus-body BODY|system]]"
             );
             std::process::exit(2)
         }

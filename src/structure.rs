@@ -1,5 +1,7 @@
 //! Free-body section loads for welded assemblies. One leaf sweep solves
 //! the statically determinate part. Redundant links close by compatibility.
+#[path = "articulation.rs"]
+mod articulation;
 #[path = "bracket.rs"]
 mod bracket;
 #[path = "closure.rs"]
@@ -456,7 +458,7 @@ fn joints(craft: &Craft, report: &Report) -> Vec<Joint> {
         // Separators and deploying gear still load their mechanisms.
         // A radial anchor, including one on a side stack, has a smaller
         // bearing area. The links within the side stack are full bore.
-        let full = |p: Part| !p.separator() && !p.gear();
+        let full = |p: Part| !p.separator() && !p.gear() && !p.robotic();
         let continuous = axial && full(part) && full(parts[parent].part);
         let inv_force = if continuous { wall } else { fitting }.recip();
         let mount_crush = f64::from(part.spec().mount_crush);
@@ -686,6 +688,10 @@ impl Stack {
             assert!(next > start, "disconnected structure after partition");
         }
         self.joints[..count].reverse();
+        self.refit();
+    }
+
+    fn refit(&mut self) {
         let (tree, extra) = self.links();
         self.closure = closure::Closure::new(tree, extra);
         self.springs = transient::springs(&self.members, &self.joints);
@@ -845,6 +851,8 @@ pub(crate) struct Structure {
     damage: Vec<f64>,
     scratch: Vec<f64>,
     pose: Vec<Deflection>,
+    // Finite, stress-free transforms by pad ordinal. Allocate only on motion.
+    pub(crate) rig: Vec<PartPose>,
     // Constant, stress-free twist at the design origin. A released
     // subassembly may already have a bulk tilt relative to the parent.
     reference: Deflection,
@@ -859,6 +867,7 @@ reuse_clone!(Structure {
     damage,
     scratch,
     pose,
+    rig,
     reference,
     rates,
     quiet,
@@ -1111,6 +1120,7 @@ impl Structure {
             damage: vec![0.; links],
             scratch: vec![0.; space],
             pose: vec![Deflection::default(); members],
+            rig: Vec::new(),
             reference: Deflection::default(),
             rates: Vec::new(),
             quiet: 0.,
@@ -1171,6 +1181,9 @@ impl Structure {
         };
         stack.reconnect();
         let mut new = Self::from_stacks(vec![stack], n, links);
+        if !self.rig.is_empty() {
+            new.rig = mask.iter().map(|i| self.rig[old.members[i].id]).collect();
+        }
         for (dest, source) in ids {
             new.damage[dest] = self.damage[source];
             new.history[dest] = self.history[source];
@@ -1690,6 +1703,7 @@ impl Structure {
             });
             stack.members.retain(|m| !lost.contains(m.id));
             stack.walls = Walls::from_parts(&group.instances);
+            stack.walls.reframe(&stack.members, &self.rig);
             stack.reconnect();
             stack.dry = Moments::default();
             for member in &stack.members {

@@ -222,6 +222,22 @@ mod tests {
     }
 
     #[test]
+    fn retained_magazine_does_not_refill_when_another_mount_breaks() {
+        let mut f = rig(2, false);
+        assert!(f.fire_cannons());
+        let total = f.mass();
+        let mut loads = [crate::airframe::Loads::default(); 4];
+        loads[3].force = Vec3::Z * 4_000_000.;
+        loads[1].force = loads[3].force * -1.;
+        f.stress = f.structure.update(&f.stages, Vec3::ZERO, &mut loads, 1.);
+        assert_eq!(f.stress.damage, 1.);
+        f.break_attachments();
+        assert_eq!(f.ammunition(), Some((5, false)));
+        assert!((total - f.mass() - f.debris[2].mass()).abs() < 1e-7);
+        assert!((f.collider(0).props.mass - f.mass()).abs() < 1e-7);
+    }
+
+    #[test]
     fn cannon_sweeps_into_a_moving_target_between_ticks() {
         let mut f = rig(1, false);
         assert!(f.fire_cannons());

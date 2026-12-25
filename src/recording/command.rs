@@ -49,6 +49,14 @@ pub(super) fn encode(out: &mut Vec<u8>, cmd: &Command) -> Result<()> {
     match *cmd {
         Stage => out.push(0),
         Fire => out.push(36),
+        Joint { id, goal } => {
+            if goal.is_some_and(|v| v > 100) {
+                return Err(Error::Command);
+            }
+            out.push(37);
+            out.extend(id.to_le_bytes());
+            out.push(goal.unwrap_or(255));
+        }
         Board => out.push(23),
         Eva => out.push(24),
         BrakeSuit => out.push(25),
@@ -118,6 +126,14 @@ pub(super) fn decode(r: &mut Reader<'_>) -> Result<Command> {
     let cmd = match r.byte()? {
         0 => Command::Stage,
         36 => Command::Fire,
+        37 => Command::Joint {
+            id: r.count()?,
+            goal: match r.byte()? {
+                p @ 0..=100 => Some(p),
+                255 => None,
+                _ => return Err(Error::Command),
+            },
+        },
         23 => Command::Board,
         24 => Command::Eva,
         25 => Command::BrakeSuit,

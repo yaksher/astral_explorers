@@ -1,4 +1,4 @@
-//! KFS v25 stores the suspended session and the pilot's display together.
+//! KFS v26 stores the suspended session and the pilot's display together.
 //! KMS supplies the generation, checksum and atomic rotation.
 use super::{Mission, View, instruments::Instruments};
 use crate::{
@@ -16,7 +16,7 @@ use std::{io, path::Path, sync::Arc};
 #[cfg(test)]
 #[path = "flight_save_tests.rs"]
 mod tests;
-const TAG: &[u8; 4] = b"KFS\x19";
+const TAG: &[u8; 4] = b"KFS\x1a";
 const VIEW_LIMIT: usize = 256 * 1024;
 const HEADER: usize = TAG.len() + 2 * size_of::<u32>();
 const LIMIT: usize = HEADER + MAX_SNAPSHOT_BYTES + VIEW_LIMIT;

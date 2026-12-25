@@ -58,6 +58,11 @@ pub(super) struct Span {
 }
 
 impl Panel {
+    pub(super) fn reframe(&mut self, pose: super::structure::PartPose) {
+        self.center = pose.point(self.center);
+        self.axis = pose.direction(self.axis);
+    }
+
     pub(super) fn tank(v: Instance) -> Option<Self> {
         (v.part.tank() && !v.hardware().tapered()).then(|| Self::new(v, 0, None))
     }

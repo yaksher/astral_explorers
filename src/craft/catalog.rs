@@ -141,6 +141,9 @@ presets! {
     Cannon = 446,
     Ballast = 447,
     Nova = 448,
+    Slew = 449,
+    Elbow = 450,
+    Ram = 451,
     #[cfg(test)] TestFinnedEngine = 0xFF02,
     #[cfg(test)] ReferenceTank = 0xFF03,
     #[cfg(test)] SpinTank = 0xFF01,
@@ -271,6 +274,9 @@ impl Part {
     }
     pub fn surface(self) -> bool {
         self.radial_module() || matches!(self.spec().profile, Tank { .. } | Booster | Jet | Rail)
+    }
+    pub fn robotic(self) -> bool {
+        matches!(self, Self::Slew | Self::Elbow | Self::Ram)
     }
     pub fn docking_port(self) -> bool {
         self.spec().docking

@@ -266,6 +266,7 @@ enum End {
     Bell,
     Shell,
     Nose,
+    Ram,
 }
 
 #[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
@@ -850,6 +851,26 @@ impl Hull {
                     ring(h, r);
                 }
             }
+            // The telescoping rod follows the output plate's transform.
+            // Its inner end stays inside the fixed housing through full travel.
+            if let Some(rail) = instances.get(part + 1)
+                && rail.part == Part::Ram
+                && rail.column == v.column
+            {
+                let shaft = rail.transform();
+                solid(
+                    Piece::tapered(
+                        vec3(shaft.point([0., -0.55, 0.])),
+                        vec3(shaft.direction([0., 1., 0.])),
+                        1.1,
+                        0.18,
+                        0.18,
+                    ),
+                    None,
+                    End::Ram,
+                    None,
+                );
+            }
         }
         let midpoint = (low + high) * 0.5;
         // A tall stack has a very large sweep sphere beside the launch tower.
@@ -945,6 +966,10 @@ impl Hull {
             .shape
             .gear_stop
             .get_or_init(|| super::gear::clear_phase(self))
+    }
+
+    pub fn shaft(&self, solid: &Solid) -> bool {
+        solid.end == End::Ram
     }
 
     pub fn solids(&self) -> &[Solid] {
@@ -1090,7 +1115,12 @@ impl Hull {
 
     /// Pose by permanent pad ordinal. Keep baked rings and convex pieces
     /// immutable across reader snapshots. Unloaded coasts need no poses.
+    #[cfg(test)]
     pub fn deform(&mut self, values: &[Deflection]) -> bool {
+        self.articulate(values, &[])
+    }
+
+    pub fn articulate(&mut self, values: &[Deflection], rig: &[PartPose]) -> bool {
         let flex = self
             .shape
             .frames
@@ -1098,12 +1128,12 @@ impl Hull {
             .any(|p| values[p.id] != Deflection::default());
         let dirty = std::mem::take(&mut self.dirty_sites);
         let old = std::mem::replace(&mut self.flexing, flex);
-        if !dirty && !old && !flex {
+        if !dirty && !old && !flex && rig.is_empty() {
             return false;
         }
         self.poses.clear();
         self.growth = 0.;
-        if self.shape.shifts.is_empty() && !flex {
+        if self.shape.shifts.is_empty() && !flex && rig.is_empty() {
             return true;
         }
         self.poses.reserve(self.shape.frames.len());
@@ -1112,7 +1142,20 @@ impl Hull {
             if let Some(offset) = self.shape.shifts.get(i) {
                 d.translation = d.translation + *offset;
             }
-            self.poses.push(PartPose::new(p.center, d));
+            if let Some(rest) = rig.get(p.id) {
+                let at = rest.point(p.center);
+                self.poses.push(rest.then(PartPose::new(at, d)));
+                // Translation of the member centre and rotation of the
+                // furthest tip are distinct contributions to the bound.
+                self.growth = self.growth.max(
+                    (at - p.center).len()
+                        + rest.reach_change(p.reach)
+                        + d.translation.len()
+                        + d.rotation.len() * p.reach,
+                );
+            } else {
+                self.poses.push(PartPose::new(p.center, d));
+            }
             self.growth = self
                 .growth
                 .max(d.translation.len() + d.rotation.len() * p.reach);
@@ -1227,6 +1270,9 @@ impl Hull {
             };
             let mut next_cell = 0;
             shape.solids.retain_mut(|solid| {
+                if solid.end == End::Ram {
+                    return true;
+                }
                 let frame = shape.frames[solid.slot];
                 if let Some(fin) = solid.fin {
                     solid.piece.fold_fin(retract(solid.slot, fin));
@@ -1242,7 +1288,7 @@ impl Hull {
                             End::Shell | End::Bell => solid
                                 .piece
                                 .crush_base(amount, if tip == 0. { split } else { 0. }),
-                            End::Fixed => unreachable!(),
+                            End::Fixed | End::Ram => unreachable!(),
                         }
                     }
                     if let Some((shift, shrink, radius)) = side {

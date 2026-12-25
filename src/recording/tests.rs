@@ -457,8 +457,12 @@ fn all_commands_have_bounded_unambiguous_records() {
         SuitSticks(Vec3::new(0.6, -0.2, 0.8)),
         Dock(crate::flight::DockState::Armed),
         Fire,
+        Joint {
+            id: 318,
+            goal: Some(70),
+        },
     ];
-    for (tag, cmd) in (0..=26).chain([33, 34, 35, 36]).zip(&commands) {
+    for (tag, cmd) in (0..=26).chain([33, 34, 35, 36, 37]).zip(&commands) {
         let mut raw = Vec::new();
         command::encode(&mut raw, cmd).unwrap();
         assert_eq!(raw[0], tag);
@@ -476,6 +480,11 @@ fn all_commands_have_bounded_unambiguous_records() {
     assert!(write_input(&mut Vec::new(), &ReducePhysics(1)).is_err());
     assert!(read_input(&[33, 1]).is_err());
     assert!(read_input(&[35, 3]).is_err());
+    assert!(read_input(&[37, 1, 0, 0, 0, 101]).is_err());
+    assert!(matches!(
+        read_input(&[37, 1, 0, 0, 0, 255]),
+        Ok(Joint { id: 1, goal: None })
+    ));
     assert!(matches!(read_input(&[36]), Ok(Command::Fire)));
     for intent in [
         crate::flight::DockState::Closed,

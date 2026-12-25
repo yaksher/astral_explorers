@@ -319,6 +319,9 @@ impl Model {
         if has_visuals {
             self.apply_assembly_art(instances, art_path);
         }
+        if !assembly {
+            vehicle::append_drive_heads(&mut self.mesh, instances);
+        }
         if deck {
             platform(&mut self.mesh);
         }

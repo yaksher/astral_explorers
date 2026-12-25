@@ -109,6 +109,10 @@ pub enum Command {
     /// Explicit intent makes retries harmless across a change of topology.
     Dock(crate::flight::DockState),
     Fire,
+    Joint {
+        id: u32,
+        goal: Option<u8>,
+    },
     Stage,
     CancelWarp,
     ResumeNode,
@@ -527,6 +531,11 @@ impl Run {
                 self.sim.dock_command(action);
             }
             _ if self.sim.dock_passenger() => return,
+            Joint { id, goal } => {
+                if self.sim.command_joint(id as usize, goal) {
+                    self.end_warp(WarpStop::Pilot);
+                }
+            }
             Fire => {
                 if self.sim.fire_cannons() {
                     self.end_warp(WarpStop::Pilot);

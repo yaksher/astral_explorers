@@ -8,7 +8,7 @@ use crate::{craft::catalogue_stamp, flight::astronaut::Motion, pilot::Warp};
 use bincode::Options;
 
 // Increment when the layout changes independently of the physics model.
-const TAG: &[u8; 4] = b"KSS\x0a";
+const TAG: &[u8; 4] = b"KSS\x0b";
 pub const MAX_SNAPSHOT_BYTES: usize = 256 * 1024 * 1024;
 
 impl Session {
@@ -108,6 +108,40 @@ mod tests {
     #[test]
     fn docking_resume_and_command_recording_agree_through_undock() {
         dock_and_resume(Craft::docking_trainer());
+    }
+
+    #[test]
+    fn robotic_arm_keeps_nested_goals_brakes_and_drain_through_resume() {
+        let c = Craft::decode(include_str!("../../examples/inspection-arm.craft")).unwrap();
+        let mut live = Session::recorded(c, Start::Orbit(Body::Earth)).unwrap();
+        for (id, p) in [(1, 100), (2, 100), (3, 48)] {
+            live.command(Command::Joint { id, goal: Some(p) });
+        }
+        for _ in 0..36 {
+            live.tick();
+        }
+        assert_eq!(live.run.sim.joints().count(), 3);
+        for d in live.run.sim.joints() {
+            assert!(d.position > 0. && d.position < d.target, "{d:?}");
+        }
+        live.command(Command::Suspend(true));
+        let mut resumed = Session::from_snapshot(&live.snapshot().unwrap()).unwrap();
+        for s in [&mut live, &mut resumed] {
+            s.command(Command::Suspend(false));
+            s.command(Command::Joint { id: 3, goal: None });
+            let turn = s.run.sim.joints().last().unwrap().position;
+            for _ in 0..220 {
+                s.tick();
+            }
+            let positions = s.run.sim.joints().map(|d| d.position).collect::<Vec<_>>();
+            assert_eq!(positions, vec![1., 1., turn]);
+            assert_eq!(s.run.sim.parts_lost, 0);
+            s.command(Command::Suspend(true));
+        }
+        let replay = live.recording().unwrap().clone().resume().unwrap();
+        let expected = live.snapshot().unwrap();
+        assert!(resumed.snapshot().unwrap() == expected);
+        assert!(replay.snapshot().unwrap() == expected);
     }
 
     #[test]

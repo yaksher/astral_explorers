@@ -7,6 +7,7 @@ pub const ARM_LENGTH: f64 = 6.5;
 pub const ARM_WIDTH: f64 = 1.8;
 pub const REACH: f64 = 0.78;
 pub const BOARD_SPEED: f64 = 2.5;
+const WALK_TURN_RATE: f64 = 1.5 * TAU;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Expression {
@@ -603,11 +604,25 @@ impl Eva {
         self.velocity =
             center.v + f.body.surface_velocity(self.feet - center.r) + travel * (1. / dt.max(1e-9));
         self.moving = travel.len() > 1e-6;
-        if self.motion == Motion::Climbing {
-            self.facing = out * -1.;
-        } else if step.len() > 0. {
-            self.facing = step.normalized();
-        }
+        self.facing = if self.motion == Motion::Climbing {
+            out * -1.
+        } else {
+            // Transport the old heading with the ground before measuring yaw.
+            let heading = f.body.rotation().carry(self.facing, elapsed);
+            let facing = (heading - up * heading.dot(up)).normalized();
+            if step == Vec3::ZERO {
+                facing
+            } else {
+                let target = step.normalized();
+                let yaw = up.dot(facing.cross(target)).atan2(facing.dot(target));
+                let turn = WALK_TURN_RATE * dt;
+                if yaw.abs() <= turn {
+                    target
+                } else {
+                    facing.rotated(up, yaw.clamp(-turn, turn))
+                }
+            }
+        };
         self.stride = (self.stride + travel.len() * TAU / 0.96).rem_euclid(TAU);
     }
 }
@@ -615,6 +630,31 @@ impl Eva {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn astronaut_access_arm_reverses_at_nine_degrees_per_control_tick() {
+        let mut f = Flight::try_new(&Craft::decode("KSP7 0 AaBaDa").unwrap()).unwrap();
+        f.disembark(true);
+        let start = *f.eva().unwrap();
+        let out = f.hatch().unwrap().surface_axes(f.up()).1;
+        let mut previous = start.facing;
+        for _ in 0..20 {
+            f.step_suit(Vec3::Z);
+            let eva = f.eva().unwrap();
+            let turn = previous
+                .cross(eva.facing)
+                .len()
+                .atan2(previous.dot(eva.facing));
+            assert!((turn.to_degrees() - 9.).abs() < 1e-9, "{turn}");
+            assert!((eva.facing.dot(f.up())).abs() < 1e-12);
+            assert!((eva.feet - start.feet).dot(out) > 0.);
+            previous = eva.facing;
+        }
+        assert!((previous - out).len() < 1e-12);
+        f.step_suit(Vec3::Z);
+        assert!((f.eva().unwrap().facing - previous).len() < 1e-12);
+        assert_eq!(f.time, 0.);
+    }
 
     #[test]
     fn astronaut_stops_at_the_vab_door_and_can_walk_away() {
@@ -656,6 +696,16 @@ mod tests {
         assert_eq!(f.eva().unwrap().motion, Motion::Walking);
         assert!((feet(&f).y - 45.125).abs() < 0.001, "{:?}", feet(&f));
         let ladder_z = feet(&f).z;
+        let start = f.time;
+        let previous = f.eva().unwrap().facing;
+        f.step_suit(Vec3::X);
+        let carried = f.body.rotation().carry(previous, f.time - start);
+        let turned = f.eva().unwrap().facing;
+        assert!((turned.dot(carried) - (WALK_TURN_RATE * (f.time - start)).cos()).abs() < 1e-12);
+        let start = f.time;
+        f.step_suit(Vec3::ZERO);
+        let carried = f.body.rotation().carry(turned, f.time - start);
+        assert!((f.eva().unwrap().facing - carried).len() < 1e-12);
         for _ in 0..650 {
             f.step_suit(Vec3::Z);
         }

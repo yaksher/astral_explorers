@@ -234,9 +234,16 @@ impl Debris {
         });
         hull.apply_wear(&loss, &crush);
         let changed = if let Some(f) = &frame {
-            hull.deform(f.structure.poses())
+            hull.articulate(f.structure.poses(), &f.structure.rig)
         } else {
-            hull.deform(&[p.structure.poses()[p.hull.id(mask.first().unwrap())]])
+            let id = p.hull.id(mask.first().unwrap());
+            hull.articulate(
+                &[p.structure.poses()[id]],
+                p.structure
+                    .rig
+                    .get(id)
+                    .map_or(&[][..], std::slice::from_ref),
+            )
         };
         if changed {
             hull.update_sites(&mut airframe, 0);
@@ -675,7 +682,7 @@ impl Debris {
         self.hull.apply_wear(&self.loss, &self.crush);
         if !self.hull.folds().is_empty() {
             if let Some(f) = &self.frame {
-                self.hull.deform(f.structure.poses());
+                self.hull.articulate(f.structure.poses(), &f.structure.rig);
             }
             self.hull.update_sites(&mut self.airframe, 0);
             self.props = self.airframe.moments(0, self.feed.masses());
@@ -1085,9 +1092,10 @@ impl Debris {
                 replan = true;
             }
             if changed
-                && self
-                    .hull
-                    .deform(self.frame.as_ref().unwrap().structure.poses())
+                && self.hull.articulate(
+                    self.frame.as_ref().unwrap().structure.poses(),
+                    &self.frame.as_ref().unwrap().structure.rig,
+                )
             {
                 self.hull.update_sites(&mut self.airframe, 0);
                 self.props = self.airframe.moments(0, self.feed.masses());

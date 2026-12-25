@@ -181,6 +181,14 @@ For a separate run, replace Jolt with **Nova** from **Utility**. Nova starts its
 
 For reproducible views, run `cargo run --locked -- --capture target/jolt.png range 0.05` and `cargo run --locked -- --capture target/nova.png range --charge 0.33`. Use `1.08` seconds to see Nova after the countdown, or add `--air` immediately after `range` to repeat either capture in the atmosphere.
 
+## Move a payload in flight
+
+Open the [inspection arm](examples/inspection-arm.craft) in the assembly bay and press **I** for orbit. The joint panel sits below the landing gear controls. Use the arrows to select **Elbow**, **Reach** or **Slew**, then click the travel bar to set a target. The amber mark is the target and the green dot tracks the mechanism. **STOP** brakes at the current pose.
+
+Try **100%** on Reach, **100%** on Elbow and **12%** on Slew. The ram slides out one metre, the plate folds through a quarter turn and the camera swings around the mounting axis. The controls draw battery charge. A cross-brace or another part in the way can block motion. Select the opposite end to back away.
+
+For your own designs, install a joint from **Utility** immediately below the stack you want it to move. The narrower end of the hinge assembly needs clearance on the side of its pin. Use the [capture scenario](tracker/51.md#inspection-arm-captures) to see the inspection arm in motion at any flight time.
+
 ## Try a design in orbit
 
 Click **Jets** in the bay to load an editable maneuvering vehicle. **Z** restores your previous design. Choose **Orbit** or press **I** on any assembled craft to start prograde in a circular orbit 180 km above Earth. The first staging row fires, including solid boosters and separators. Liquid throttle starts closed, SAS damps rotation and fitted reaction jets are armed.

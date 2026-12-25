@@ -72,6 +72,28 @@ pub(super) struct Walls {
 }
 
 impl Walls {
+    pub(super) fn move_branch(
+        &mut self,
+        parts: &[super::Member],
+        ids: &Slots,
+        pose: super::PartPose,
+    ) {
+        for (slot, panel) in &mut self.panels {
+            if ids.contains(parts[*slot].id) {
+                panel.reframe(pose);
+            }
+        }
+    }
+
+    pub(super) fn reframe(&mut self, parts: &[super::Member], poses: &[super::PartPose]) {
+        if poses.is_empty() {
+            return;
+        }
+        for (slot, panel) in &mut self.panels {
+            panel.reframe(poses[parts[*slot].id]);
+        }
+    }
+
     pub fn from_parts(parts: &[Instance]) -> Self {
         Self {
             panels: parts
