@@ -32,7 +32,7 @@ use placement::{Candidate, Tools};
 use spatial::BayView;
 use std::collections::VecDeque;
 
-const LEFT: f32 = 252.;
+const LEFT: f32 = 278.;
 const RIGHT: f32 = 248.;
 const TOP: f32 = 64.;
 const FOOT: f32 = 44.;
@@ -918,7 +918,8 @@ impl Editor {
                 }
             }
         }
-        let width = (g.w - 1184.).min(326.);
+        // Leave room for undo between the centred name and Rendezvous.
+        let width = (g.w - 2. * (rendezvous::button().right() + 54.)).min(326.);
         let plate = rect((g.w - width) * 0.5, 10., width, 42.);
         well(g, plate);
         let hot = idle && g.over(plate);
@@ -1127,8 +1128,9 @@ impl Editor {
 
     fn controls(&mut self, g: &mut Canvas) {
         let y = g.h - FOOT;
-        let left = LEFT + 526.;
-        let right = g.w - 437.;
+        // Four pixels of clearance on each side of the footer readout.
+        let left = LEFT + 512.;
+        let right = g.w - 431.;
         let (first, second) = self.tools.hint(g).unwrap_or(
             if self
                 .grip

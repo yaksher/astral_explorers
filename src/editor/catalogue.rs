@@ -277,23 +277,53 @@ fn bounds(h: f32) -> Rect {
 }
 
 const COLUMNS: usize = 3;
+const TAB_RAIL: f32 = 47.;
+const SCROLLBAR: f32 = 14.;
+const GAP: f32 = 4.;
+const ROW_PITCH: f32 = 80.;
 const TOP_INSET: f32 = 49.;
 const HELP: f32 = 30.;
 
-fn rows(h: f32) -> usize {
-    ((bounds(h).h - TOP_INSET - HELP) / 70.).floor().max(1.) as usize
+// Drawing, picking and dropping a held part share the same grid. Only
+// reserve a scrollbar gutter if the filtered list actually scrolls.
+struct Grid {
+    area: Rect,
+    rows: usize,
+    pitch: f32,
 }
 
+impl Grid {
+    fn new(h: f32, count: usize) -> Self {
+        let r = bounds(h);
+        let available = r.h - TOP_INSET - HELP;
+        let rows = (available / ROW_PITCH).floor().max(1.) as usize;
+        let margin = if count > rows * COLUMNS {
+            SCROLLBAR
+        } else {
+            2.
+        };
+        Self {
+            area: rect(TAB_RAIL, r.y, r.w - TAB_RAIL - margin, r.h),
+            rows,
+            pitch: (available / rows as f32).min(ROW_PITCH * 1.1),
+        }
+    }
+
+    fn tile(&self, j: usize) -> Rect {
+        let inset = self.area.inset(3.);
+        let column = (inset.w + GAP) / COLUMNS as f32;
+        rect(
+            inset.x + column * (j % COLUMNS) as f32,
+            self.area.y + TOP_INSET + self.pitch * (j / COLUMNS) as f32,
+            column - GAP,
+            self.pitch - GAP,
+        )
+    }
+}
+
+#[cfg(test)]
 pub(super) fn tile(h: f32, j: usize) -> Rect {
-    let available = bounds(h).h - TOP_INSET - HELP;
-    let pitch = (available / rows(h) as f32).min(77.);
-    let width = (LEFT - 61.) / COLUMNS as f32;
-    rect(
-        50. + width * (j % COLUMNS) as f32,
-        TOP + TOP_INSET + pitch * (j / COLUMNS) as f32,
-        width - 4.,
-        pitch - 4.,
-    )
+    Grid::new(h, craft::parts().len()).tile(j)
 }
 
 #[derive(Default)]
@@ -304,13 +334,12 @@ pub(crate) struct Scroll {
 }
 
 impl Scroll {
-    fn update(&mut self, g: &mut Canvas, count: usize) -> usize {
-        let visible = rows(g.h);
+    fn update(&mut self, g: &mut Canvas, count: usize, grid: &Grid) -> usize {
         let total = count.div_ceil(COLUMNS);
-        let top = tile(g.h, 0).y;
-        let bottom = tile(g.h, visible * COLUMNS - 1).bottom();
-        let track = rect(LEFT - 14., top, 13., bottom - top);
-        self.scroll_rows(g, bounds(g.h), track, total, visible) * COLUMNS
+        let top = grid.tile(0).y;
+        let bottom = grid.tile(grid.rows * COLUMNS - 1).bottom();
+        let track = rect(LEFT - SCROLLBAR, top, SCROLLBAR - 1., bottom - top);
+        self.scroll_rows(g, bounds(g.h), track, total, grid.rows) * COLUMNS
     }
 
     pub(crate) fn first_row(&self, total: usize, visible: usize) -> usize {
@@ -375,9 +404,10 @@ impl Scroll {
 
     #[cfg(test)]
     pub(super) fn reveal(&mut self, h: f32, index: usize) -> Rect {
-        let row = (index / COLUMNS + 1).saturating_sub(rows(h));
+        let grid = Grid::new(h, craft::parts().len());
+        let row = (index / COLUMNS + 1).saturating_sub(grid.rows);
         self.row = row as f32;
-        tile(h, index - row * COLUMNS)
+        grid.tile(index - row * COLUMNS)
     }
 }
 
@@ -408,9 +438,11 @@ fn part_icon(g: &mut Canvas, b: Rect, p: Part, color: Color, hot: bool, time: f3
     } else {
         space - 2.
     };
-    let size = size.min(b.w - 18.);
+    // Scale the picker artwork independently of stage and held-part icons.
+    // Keep the preview above the caption even when the label wraps.
+    let size = (size * 1.10).min(b.w * 0.77).min(space - 2.);
     let x = b.cx();
-    let y = b.y + space * 0.5 + 2.;
+    let y = b.y + space * 0.5 + 1.;
     if !g.f.thumbnails.push_preview(
         p,
         (x - size * 0.5) * g.scale,
@@ -772,7 +804,7 @@ impl Editor {
         let r = bounds(g.h);
         let holding = self.grip.is_some();
         g.gradient(r, 0x40484fff, 0x272e34ff);
-        g.fill(rect(0., r.y + 43., 47., r.h - 43.), 0x1c2126ff);
+        g.fill(rect(0., r.y + 43., TAB_RAIL, r.h - 43.), 0x1c2126ff);
         g.fill(rect(r.right() - 2., r.y, 2., r.h), BLACK);
         let mut hint = None;
         let tabs = Category::tabs(parts).enumerate();
@@ -811,7 +843,8 @@ impl Editor {
         let query = self.part_query.as_str();
         let parts = self.catalogue_filter.select(parts, category, query);
         let count = parts.len();
-        let first = self.catalogue_scroll.update(g, count);
+        let grid = Grid::new(g.h, count);
+        let first = self.catalogue_scroll.update(g, count, &grid);
         let head = rect(0., TOP, LEFT, 43.);
         g.gradient(head, 0x47525aff, 0x343a40ff);
         g.fill(rect(0., head.bottom(), LEFT, 1.), BLACK);
@@ -838,18 +871,17 @@ impl Editor {
 
         // The scrollbar is outside the drop-to-delete area, even on a quick
         // click that begins and ends in a single frame.
-        let picker = rect(47., r.y, r.w - 61., r.h);
         let discard =
-            holding && !g.over(find) && g.over(picker) && self.catalogue_scroll.grab.is_none();
+            holding && !g.over(find) && g.over(grid.area) && self.catalogue_scroll.grab.is_none();
         let mut picked = None;
         let mut tooltip = None;
         for (j, &p) in parts
             .iter()
             .skip(first)
-            .take(rows(g.h) * COLUMNS)
+            .take(grid.rows * COLUMNS)
             .enumerate()
         {
-            let b = tile(g.h, j);
+            let b = grid.tile(j);
             let hot = !holding && self.catalogue_scroll.grab.is_none() && g.over(b);
             let color = if hot { GOLD } else { WHITE };
             self.catalogue_chrome.draw(
@@ -1179,7 +1211,8 @@ mod tests {
         let mut parts = [Tank; 40];
         parts[39] = Core;
         let mut input = test_input();
-        let b = tile(input.height, (rows(input.height) - 1) * COLUMNS);
+        let grid = Grid::new(input.height, parts.len());
+        let b = grid.tile((grid.rows - 1) * COLUMNS);
         input.my = b.cy();
         input.mx = LEFT + 20.;
         input.scroll = -100.;
@@ -1217,7 +1250,7 @@ mod tests {
         assert!(e.catalogue_scroll.grab.is_none());
         assert_eq!(
             e.catalogue_scroll.row as usize,
-            parts.len().div_ceil(COLUMNS) - rows(input.height)
+            parts.len().div_ceil(COLUMNS) - Grid::new(input.height, parts.len()).rows
         );
         assert!(e.grip.is_some());
         assert_eq!(e.craft, craft);
@@ -1308,9 +1341,31 @@ mod tests {
     }
 
     #[test]
+    fn short_lists_use_the_scrollbar_gutter_for_drawing_and_picking() {
+        let mut editor = Editor::default();
+        let mut input = test_input();
+        let full = Grid::new(input.height, craft::parts().len());
+        let capacity = full.rows * COLUMNS;
+        let wide = Grid::new(input.height, capacity).tile(COLUMNS - 1);
+        let narrow = Grid::new(input.height, capacity + 1).tile(COLUMNS - 1);
+        assert!(narrow.right() < LEFT - SCROLLBAR);
+        assert_eq!(wide.right(), LEFT - 5.);
+        input.mx = wide.right() - 2.;
+        input.my = wide.cy();
+        let mut parts = vec![Tank; capacity + 1];
+        parts[COLUMNS - 1] = Core;
+        assert_eq!(draw_list(&mut editor, &parts, &input), None);
+        assert_eq!(
+            draw_list(&mut editor, &parts[..capacity], &input),
+            Some(Core)
+        );
+    }
+
+    #[test]
     fn the_last_full_row_clears_the_controls_and_each_part_has_one_category() {
         for h in [850., 1020., 1458.] {
-            let last = tile(h, rows(h) * COLUMNS - 1);
+            let grid = Grid::new(h, craft::parts().len());
+            let last = grid.tile(grid.rows * COLUMNS - 1);
             assert!(last.bottom() <= bounds(h).bottom() - 30.);
             assert!(last.right() < LEFT);
             assert!(tab(Category::TABS.len() - 1).bottom() <= bounds(h).bottom() - HELP);
@@ -1347,6 +1402,8 @@ mod tests {
             let bytes = first.page as usize * THUMBNAIL_BYTES;
             let b = tile(input.height, 0);
             assert!(first.x >= b.x && first.x + first.size <= b.right());
+            assert!(first.size >= b.w * 0.75);
+            assert!(first.y >= b.y && first.y + first.size <= b.bottom() - 17.);
             input.mx = b.cx();
             input.my = b.cy();
             preview_frame(&mut e, &mut frame, &input, 1.);
