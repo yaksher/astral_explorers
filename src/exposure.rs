@@ -131,7 +131,15 @@ impl Seam {
             )
         };
         let mut set = |f: Face, first: Vec3, cd: f64, front: bool| {
-            let area = f.disk - covered;
+            // Only the socket disc can be sealed. The surrounding projection
+            // of an expanding transition still meets the incoming flow.
+            let site = &sites[f.slot];
+            let projected = if site.taper != 0. {
+                PI * f64::from(site.radius).powi(2)
+            } else {
+                f.disk
+            };
+            let area = projected - covered;
             if area < 1e-12 {
                 return 0.;
             }
@@ -345,6 +353,18 @@ mod tests {
         craft::{Craft, Part},
         flight::Gear,
     };
+
+    #[test]
+    fn sealed_tapers_keep_the_projected_skirt_in_both_directions() {
+        let c = Craft::decode("KSP14 0 BaIa[125:250:150:M]Ia[250:125:150:M]Ba").unwrap();
+        let a = Airframe::new(&c.check());
+        let sites = &a.stacks[0].sites;
+        let annulus = PI * (1.25_f64.powi(2) - 0.625_f64.powi(2));
+        assert!((sites[1].fore - annulus * Part::Adapter.spec().face_cd).abs() < 1e-10);
+        assert!((sites[2].aft - annulus * BASE_DRAG).abs() < 1e-10);
+        assert_eq!(sites[1].aft, 0.);
+        assert_eq!(sites[2].fore, 0.);
+    }
 
     #[test]
     fn crossflow_swaps_the_sheltered_side_and_tracks_the_exposed_centroid() {

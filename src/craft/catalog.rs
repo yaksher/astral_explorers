@@ -201,6 +201,9 @@ impl Part {
     pub fn crush_depth(self) -> f32 {
         self.spec().crush_depth
     }
+    pub fn adapter(self) -> bool {
+        matches!(self.spec().profile, Adapter { .. })
+    }
     pub fn tank(self) -> bool {
         matches!(self.spec().profile, Tank { .. })
     }

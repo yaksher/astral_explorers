@@ -1,6 +1,6 @@
-//! Placed tank geometry is value data. Edits never change the catalogue or
+//! Placed shell geometry is value data. Edits never change the catalogue or
 //! intern new part IDs, even during a continuous drag.
-use super::{Config, EngineDesign, Instance, Part, Spec, catalog::Wall};
+use super::{Config, EngineDesign, Instance, Part, Profile, Spec, catalog::Wall};
 use std::{
     f64::consts::PI,
     ops::{Deref, RangeInclusive},
@@ -23,7 +23,7 @@ impl Contents {
     }
 }
 
-/// Solid motors have equal case diameters and include the nose and nozzle
+/// Dry adapters use only dimensions. Solid motors have equal case diameters and include the nose and nozzle
 /// in their overall length. Config::solid selects a solid charge.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct TankShape {
@@ -39,16 +39,18 @@ impl TankShape {
 
     pub fn for_part(part: Part) -> Option<Self> {
         let spec = part.spec();
-        if (!part.tank() && !part.booster())
-            || spec.imported
+        if spec.imported
             || !spec.model.is_empty()
-            || spec.fuel <= 0.
+            || !part.adapter() && ((!part.tank() && !part.booster()) || spec.fuel <= 0.)
         {
             return None;
         }
         let diameter = (spec.width * 100.).round() as u16;
         Some(Self {
-            top_cm: diameter,
+            top_cm: match spec.profile {
+                Profile::Adapter { top_width } => (top_width * 100.).round() as u16,
+                _ => diameter,
+            },
             bottom_cm: diameter,
             height_cm: (spec.height * 100.).round() as u16,
             contents: if spec.liquid_only {
@@ -63,6 +65,7 @@ impl TankShape {
             && Self::DIAMETER.contains(&i32::from(self.top_cm))
             && Self::DIAMETER.contains(&i32::from(self.bottom_cm))
             && Self::HEIGHT.contains(&i32::from(self.height_cm))
+            && (!part.adapter() || self.contents == Contents::Mixture)
             && (!part.booster()
                 || self.top_cm == self.bottom_cm && self.contents == Contents::Mixture)
     }
@@ -124,7 +127,10 @@ impl Hardware {
             base: s,
             height: s.height,
             width: s.width,
-            top_width: s.width,
+            top_width: match s.profile {
+                Profile::Adapter { top_width } => top_width,
+                _ => s.width,
+            },
             bottom_width: s.width,
             dry: s.dry,
             fuel: s.fuel,
@@ -151,7 +157,11 @@ impl Hardware {
             let skin = t.area() / stock.area();
             // Shell and fittings scale with area. Keep a structural
             // allowance proportional to the supported load at large scale.
-            let structure = 0.65 * skin + 0.35 * volume;
+            let structure = if part.adapter() {
+                skin
+            } else {
+                0.65 * skin + 0.35 * volume
+            };
             result.dry *= structure;
             result.impact *= structure;
             result.fuel *= volume;
@@ -176,7 +186,8 @@ impl Hardware {
     /// Longitudinal cut giving each fragment half the original volume.
     /// The integral of a linear radius squared is linear in its cube.
     pub fn split_station(&self, inset: f32) -> f64 {
-        if !self.tapered() {
+        // A dry adapter tears midway between its two reinforcement bands.
+        if !self.tapered() || matches!(self.profile, Profile::Adapter { .. }) {
             return 0.5;
         }
         let a = f64::from(0.5 * self.top_width - inset);
@@ -185,11 +196,31 @@ impl Hardware {
         (middle - a) / (b - a)
     }
 
+    pub fn adapter_shell(&self) -> [[f32; 2]; 4] {
+        let top = self.top_width * 0.5;
+        let base = self.bottom_width * 0.5;
+        [
+            [0., top],
+            [Spec::ADAPTER_COLLAR, top],
+            [self.height - Spec::ADAPTER_COLLAR, base],
+            [self.height, base],
+        ]
+    }
+
+    pub fn adapter_radius(&self, depth: f32) -> f32 {
+        let t = (depth - Spec::ADAPTER_COLLAR) / (self.height - 2. * Spec::ADAPTER_COLLAR);
+        0.5 * (self.top_width + (self.bottom_width - self.top_width) * t.clamp(0., 1.))
+    }
+
     pub fn booster_shell(&self) -> [[f32; 2]; 9] {
         Spec::BOOSTER_SHELL.map(|[d, r]| [d * (self.height / 5.), r * (self.width / 1.25)])
     }
 
     pub(crate) fn wall_at(&self, offset: i16) -> Wall {
+        if matches!(self.profile, Profile::Adapter { .. }) {
+            let depth = 0.5 * self.height + f32::from(offset) * 0.01;
+            return Wall::on_profile(depth, &self.adapter_shell());
+        }
         if self.tapered() || self.base.height != self.height || self.base.width != self.width {
             let depth = 0.5 * self.height + f32::from(offset) / 100.;
             if matches!(self.profile, super::Profile::Booster) {
@@ -238,6 +269,28 @@ mod tests {
         let mut config = c.config(i).unwrap();
         config.tank = Some(shape);
         c.set_config(i, config)
+    }
+
+    #[test]
+    fn reverse_adapter_keeps_collars_wall_and_separate_tank_settings() {
+        let c =
+            Craft::decode("KSP14 0 AaBa[125:307:200:M]Ia[307:99:320:M]Ba[99:125:170:F]Da").unwrap();
+        let cfg = c.config(2).unwrap();
+        let s = cfg.hardware(Adapter);
+        assert_eq!((s.top_width, s.bottom_width, s.width), (3.07, 0.99, 3.07));
+        assert!(s.dry > Adapter.spec().dry);
+        assert_eq!(cfg.amounts(Adapter), [0.; 3]);
+        assert_eq!(s.split_station(0.), 0.5);
+        assert_eq!(s.wall_at(-154).slope, 0.);
+        assert_eq!(s.wall_at(154).slope, 0.);
+        close(s.wall_at(0).radius.into(), 1.015);
+        close(s.wall_at(0).slope.into(), -1.04 / 2.96);
+        let layout = c.check();
+        let parts = layout.instances();
+        close((parts[3].depth - parts[2].depth).into(), 3.2);
+        assert_eq!(c, Craft::decode(&c.encode()).unwrap());
+        assert!(Craft::decode("KSP14 0 Ia[125:250:170:F]").is_err());
+        assert!(Craft::decode("KSP14 0 Ia[125:250:24:M]").is_err());
     }
 
     #[test]
@@ -331,7 +384,7 @@ mod tests {
         ox.oxidizer = 50;
         c.set_config(2, ox).unwrap();
         let code = c.encode();
-        assert!(code.starts_with("KSP13 "));
+        assert!(code.starts_with("KSP14 "));
         assert_eq!(Craft::decode(&code).unwrap(), c);
         let mut f = Flight::try_new(&c).unwrap();
         let kg = Tank.spec().fuel;
@@ -352,7 +405,7 @@ mod tests {
         ] {
             assert!(Craft::decode(&code.replacen("[125:125:170:F]", bad, 1)).is_err());
         }
-        assert!(Craft::decode("KSP13 0 Aa[125:125:170:F]").is_err());
+        assert!(Craft::decode("KSP14 0 Aa[125:125:170:F]").is_err());
     }
 
     #[test]

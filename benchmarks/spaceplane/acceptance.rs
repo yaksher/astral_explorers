@@ -192,7 +192,7 @@ fn survey_plane_short_hop_touchdown_and_rollout() {
         } else {
             None
         };
-        let cut = cutoff.is_none() && h >= 0.1;
+        let cut = cutoff.is_none() && h >= 0.15;
         if cut {
             cutoff = Some(s.fuel_fraction());
         }

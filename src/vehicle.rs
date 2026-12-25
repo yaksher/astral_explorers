@@ -1159,17 +1159,17 @@ impl Builder<'_> {
         }
     }
 
-    fn adapter(&mut self, spec: &Spec, section: ShellSection) {
+    fn adapter(&mut self, spec: &astral_explorers::craft::Hardware, section: ShellSection) {
         let h = spec.height;
-        let top = spec.adapter_radius(0.);
-        let r = spec.width * 0.5;
+        let top = spec.top_width * 0.5;
+        let r = spec.bottom_width * 0.5;
         let band = Spec::ADAPTER_COLLAR;
         if section != ShellSection::Whole {
             let fore = section == ShellSection::Fore;
             let mid = 0.5 * h;
             let sign = if fore { 1. } else { -1. };
             let (end, collar) = if fore { (0., top) } else { (h, r) };
-            let lip = mid - sign * 0.62 * mid;
+            let lip = mid - sign * 0.62 * (mid - band);
             let radius = spec.adapter_radius(lip);
             let shoulder = end + sign * band;
             if fore {
@@ -2424,7 +2424,7 @@ mod tests {
     #[test]
     fn tank_shape_keeps_trim_normals_and_two_distinct_end_radii() {
         use astral_explorers::craft::Craft;
-        let craft = Craft::decode("KSP13 0 Ba[100:300:500:M]").unwrap();
+        let craft = Craft::decode("KSP14 0 Ba[100:300:500:M]").unwrap();
         let mut mesh = Mesh::default();
         build(&mut mesh, craft.check().instances(), false, &[], &[], None);
         let mut caps = [0_f32; 2];

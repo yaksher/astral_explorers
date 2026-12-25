@@ -82,7 +82,11 @@ fn wall(
         [spec.height, spec.bottom_width * 0.5],
     ];
     let booster;
-    let profile = if host.part.booster() && host.tank.is_some() {
+    let adapter;
+    let profile = if host.part.adapter() {
+        adapter = spec.adapter_shell();
+        &adapter[..]
+    } else if host.part.booster() && host.tank.is_some() {
         booster = spec.booster_shell();
         &booster[..]
     } else if spec.wall_profile.is_empty() {
