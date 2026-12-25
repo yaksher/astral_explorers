@@ -13,9 +13,9 @@ HERE = Path(__file__).resolve().parent
 CASES = {
     "lune-start": ("lune", 0, []),
     "lune-stage1": ("lune", 3167, ["--camera", "chase", "1.4", "--aero"]),
-    "lune-stage2": ("lune", 22076, ["--loads"]),
-    "lune-map": ("lune", 1078204, ["--map", "77", "38", "4", "--node", "18000", "1", "2", "3", "--focus-node"]),
-    "lune-descent": ("lune", 1361812, []),
+    "lune-stage2": ("lune", 21991, ["--loads"]),
+    "lune-map": ("lune", 1077816, ["--map", "77", "38", "4", "--node", "18000", "1", "2", "3", "--focus-node"]),
+    "lune-descent": ("lune", 1361423, []),
     "lune-before-end": ("lune", -1, ["--camera", "locked", "0.8"]),
     "lune-end": ("lune", None, []),
     "formation": ("formation", None, ["--map"]),

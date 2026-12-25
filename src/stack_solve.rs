@@ -176,28 +176,7 @@ impl Step<'_> {
                     rotation,
                 };
         }
-        // Check the unmodified socket operator at the same mass-weighted
-        // tolerance as the iterative path. This also guards ill-conditioned
-        // mass ratios and very stiff or very short members.
-        let mut tmp = Scratch::new(n, MaybeUninit::uninit());
-        let actual = self.multiply::<true>(&a[..n], &mut tmp, half, &[]);
-        let mut norm = 0.;
-        let mut residual = 0.;
-        for i in 0..n {
-            let m = self.masses[i];
-            let e = Loads {
-                force: r[i].force - actual[i].force,
-                torque: r[i].torque - actual[i].torque,
-            };
-            residual += m.acceleration::<true>(e).work(e);
-            norm += m.acceleration::<true>(r[i]).work(r[i]);
-        }
-        let tolerance = super::tolerance(norm);
-        if norm <= tolerance {
-            a[..n].fill(Deflection::default());
-            return norm.is_finite();
-        }
-        norm.is_finite() && residual <= tolerance
+        self.check_solution::<true>(half, r, a)
     }
 }
 
@@ -206,10 +185,14 @@ impl Step<'_> {
 fn t04_recover_all_motion_on_straight_stacks() {
     use super::{DAMPING, Scratch, Structure};
     use crate::craft::Craft;
-    for n in [3, 8, 64, 257] {
-        let craft = Craft::decode(&format!("KSP7 0 Aa{}Da", "Ba".repeat(n - 2))).unwrap();
-        let frame = Structure::new(&craft, &craft.check());
+    let stacks = [3, 8, 64, 257]
+        .map(|n| Craft::decode(&format!("KSP7 0 Aa{}Da", "Ba".repeat(n - 2))).unwrap());
+    let plane = Craft::decode(include_str!("../examples/survey-plane.craft").trim()).unwrap();
+    for (index, craft) in stacks.iter().chain([&plane]).enumerate() {
+        let frame = Structure::new(craft, &craft.check());
         let stack = &frame.stacks[0];
+        let n = stack.members.len();
+        let straight = index < stacks.len();
         let masses: Vec<_> = stack
             .members
             .iter()
@@ -217,7 +200,7 @@ fn t04_recover_all_motion_on_straight_stacks() {
             .map(|(i, m)| {
                 Mass::new(
                     m,
-                    if i > 0 && i + 1 < n {
+                    if straight && i > 0 && i + 1 < n {
                         ((i * 491) % 2200) as f64
                     } else {
                         0.
@@ -247,7 +230,19 @@ fn t04_recover_all_motion_on_straight_stacks() {
         let mut solved = vec![Deflection::default(); n];
         for half in [5e-6, 0.5 / 960., 0.5 / 60.] {
             let load = step.multiply::<false>(&solution, &mut product, half, &[]);
-            assert!(step.direct(half, load, &mut solved));
+            let mut storage = Scratch::new(n, MaybeUninit::uninit());
+            let blocks =
+                super::tree_solve::prepare(&masses, &stack.springs, half, DAMPING, &mut storage)
+                    .unwrap();
+            assert!(step.tree(blocks, half, load, &mut solved));
+            if straight {
+                let mut axial = vec![Deflection::default(); n];
+                assert!(step.direct(half, load, &mut axial));
+                for (a, b) in axial.iter().zip(&solved) {
+                    let e = *a - *b;
+                    assert!(e.translation.len() < 1e-8 && e.rotation.len() < 1e-8);
+                }
+            }
             for (&actual, &expected) in solved.iter().zip(&solution) {
                 let error = actual - expected;
                 assert!(error.translation.len() < 1e-8 && error.rotation.len() < 1e-8);

@@ -15,6 +15,8 @@ use std::mem::MaybeUninit;
 pub(super) mod bridge;
 #[path = "stack_solve.rs"]
 mod stack_solve;
+#[path = "tree_solve.rs"]
+mod tree_solve;
 
 #[derive(Clone, Copy, Debug, Default)]
 pub(super) struct Mass {
@@ -178,6 +180,19 @@ impl Normal {
     }
 }
 
+#[derive(Clone, Copy)]
+struct Substep<'a> {
+    h: f64,
+    tree: Option<&'a [tree_solve::Block]>,
+}
+
+fn axial(springs: &[Spring], masses: &[Mass]) -> bool {
+    springs.iter().all(Spring::axial)
+        && masses
+            .iter()
+            .all(|m| m.inertia.axially_symmetric() && m.inverse.axially_symmetric())
+}
+
 pub(super) struct Step<'a> {
     pub masses: &'a [Mass],
     pub springs: &'a [Spring],
@@ -229,16 +244,42 @@ impl Step<'_> {
         out
     }
 
+    fn check_solution<const AXIAL: bool>(
+        &self,
+        half: f64,
+        r: &[Loads],
+        a: &mut [Deflection],
+    ) -> bool {
+        let n = r.len();
+        // Check the unmodified socket operator at the same mass-weighted
+        // tolerance as the iterative path. This also guards ill-conditioned
+        // mass ratios and very stiff or very short members.
+        let mut tmp = Scratch::new(n, MaybeUninit::uninit());
+        let actual = self.multiply::<AXIAL>(&a[..n], &mut tmp, half, &[]);
+        let mut norm = 0.;
+        let mut residual = 0.;
+        for i in 0..n {
+            let m = self.masses[i];
+            let e = Loads {
+                force: r[i].force - actual[i].force,
+                torque: r[i].torque - actual[i].torque,
+            };
+            residual += m.acceleration::<AXIAL>(e).work(e);
+            norm += m.acceleration::<AXIAL>(r[i]).work(r[i]);
+        }
+        let tolerance = tolerance(norm);
+        if norm <= tolerance {
+            a[..n].fill(Deflection::default());
+            return norm.is_finite();
+        }
+        norm.is_finite() && residual <= tolerance
+    }
+
     /// Mass-preconditioned conjugate gradients. Every input is immutable
     /// until the residual and the contact active set have passed. A failed
     /// trial can be discarded and split without applying any impulse.
     fn solve(&self, half: f64, tangent: &[f64], r: &mut [Loads], a: &mut [Deflection]) -> bool {
-        if self.springs.iter().all(Spring::axial)
-            && self
-                .masses
-                .iter()
-                .all(|m| m.inertia.axially_symmetric() && m.inverse.axially_symmetric())
-        {
+        if axial(self.springs, self.masses) {
             (tangent.is_empty() && self.direct(half, r, a)) || self.cg::<true>(half, tangent, r, a)
         } else {
             self.cg::<false>(half, tangent, r, a)
@@ -313,6 +354,18 @@ impl Step<'_> {
         a: &mut [Deflection],
         scratch: &mut [f64],
     ) -> bool {
+        self.accelerate(Substep { h, tree: None }, x, v, f, a, scratch)
+    }
+
+    fn accelerate(
+        &self,
+        Substep { h, tree }: Substep<'_>,
+        x: &[Deflection],
+        v: &[Deflection],
+        f: &[Loads],
+        a: &mut [Deflection],
+        scratch: &mut [f64],
+    ) -> bool {
         let n = self.masses.len();
         let half = 0.5 * h;
         let mut sample = Scratch::new(n, MaybeUninit::uninit());
@@ -340,7 +393,11 @@ impl Step<'_> {
             } else {
                 &[]
             };
-            if !self.solve(half, active, rhs, a) {
+            // Active wall pressure changes the matrix. If a factor or
+            // residual check fails, the original loads are still intact.
+            let direct =
+                active.is_empty() && tree.is_some_and(|blocks| self.tree(blocks, half, rhs, a));
+            if !direct && !self.solve(half, active, rhs, a) {
                 return false;
             }
             let mut matched = true;
@@ -602,8 +659,31 @@ impl Structure {
         let mut step_size = super::RESPONSE_STEP;
         let nominal = (dt / step_size).ceil().max(1.);
         step_size = dt / nominal;
+        let prepared_h = step_size;
+        let prepare = nominal >= 2.
+            && n >= 3
+            && stack.springs.len() + 1 == n
+            && !axial(&stack.springs, masses);
+        let mut storage = Scratch::new(if prepare { n } else { 0 }, MaybeUninit::uninit());
+        let tree = if prepare {
+            tree_solve::prepare(
+                masses,
+                &stack.springs,
+                0.5 * prepared_h,
+                DAMPING,
+                &mut storage,
+            )
+        } else {
+            None
+        };
         'substeps: while elapsed < dt {
             let h = step_size.min(dt - elapsed);
+            // Rounding can shorten the final substep by a few ulps.
+            // Check the exact operator at h even on that last solve.
+            let sub = Substep {
+                h,
+                tree: if step_size == prepared_h { tree } else { None },
+            };
             let decay = -(-h / PULSE_TIME).exp_m1();
             let fraction = (-elapsed / PULSE_TIME).exp() * decay;
             let rate = fraction / h;
@@ -629,7 +709,7 @@ impl Structure {
                 damping: DAMPING,
                 patch: &stack.walls.rows,
             };
-            if !step.acceleration(h, x, v, force, a, wall) {
+            if !step.accelerate(sub, x, v, force, a, wall) {
                 assert!(h > 1e-9, "non-finite or invalid transient response");
                 step_size = h * 0.5;
                 continue;
@@ -643,7 +723,7 @@ impl Structure {
                 force.copy_from_slice(&loads[..n]);
                 stack.balance(fuel, omega, force);
                 let mut base = Scratch::new(n, Deflection::default());
-                if !step.acceleration(h, x, v, force, &mut base, wall) {
+                if !step.accelerate(sub, x, v, force, &mut base, wall) {
                     assert!(h > 1e-9, "invalid unforced frame response");
                     step_size = h * 0.5;
                     continue;
@@ -670,7 +750,7 @@ impl Structure {
                             break;
                         }
                         drive(force, scale);
-                        if !step.acceleration(h, x, v, force, a, wall) {
+                        if !step.accelerate(sub, x, v, force, a, wall) {
                             assert!(h > 1e-9, "invalid partial contact response");
                             step_size = h * 0.5;
                             continue 'substeps;
