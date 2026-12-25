@@ -107,10 +107,14 @@ fn exchange(mut t: f64, source: f64, area: f64, convection: f64, mut h: f64) -> 
         };
         let at = t + change * (1. / 3.);
         let slope = area * (convection + 4. * EMISSIVITY_SIGMA * at * at * at);
-        t += change * relaxation(slope * dt);
-        if !partial {
-            return t;
+        let next = t + change * relaxation(slope * dt);
+        // Stiff exchange can reach floating-point equilibrium while the
+        // nominal 4% step still calls for subdivision. Finish before the
+        // loop repeats the same temperature or alternates between neighbors.
+        if !partial || (next - t).abs() <= f64::EPSILON * t.abs() {
+            return next;
         }
+        t = next;
         h -= dt;
     }
 }
@@ -494,6 +498,20 @@ impl Thermal {
 mod tests {
     use super::*;
     use crate::craft::{Craft, Part};
+
+    #[test]
+    fn t07_stiff_debris_heat_exchange_reaches_equilibrium() {
+        // Inputs from a 5 kg fragment spinning in Vale's atmosphere.
+        let source = 1.146_492_238_859_811_7e47;
+        let area = 0.962;
+        let convection = 17.892_716_338_676_642;
+        let h = 0.000_016_968_262_070_093_942 / 4_250.;
+        let kelvin = exchange(1_565_153_828_628.533_2, source, area, convection, h);
+        let loss = area
+            * (EMISSIVITY_SIGMA * (kelvin.powi(4) - EQUILIBRIUM.powi(4))
+                + convection * (kelvin - EQUILIBRIUM));
+        assert!((loss / source - 1.).abs() < 8. * f64::EPSILON, "{kelvin} K");
+    }
 
     #[test]
     fn t07_radiation_during_equal_energy_pulses_and_hot_coasts() {

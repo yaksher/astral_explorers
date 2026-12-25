@@ -433,6 +433,10 @@ Models 183 and 184 track the part of a capsule’s shortening that came from a f
 
 Models 185 and 186 solve a fin corner on a sloping wall and a fin edge on a circular rim using both support planes. The contact normal and lever arm can change in a grazing strike. An uncertain fit still goes through the general convex solver.
 
+### Stiff heat exchange
+
+Models 187 and 188 finish a thermal step when the temperature reaches floating-point equilibrium. The five mission tapes changed only in the model and checksum. The contact log and all five Kestrel event ticks matched.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through
