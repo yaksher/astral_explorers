@@ -340,6 +340,45 @@ mod tests {
     }
 
     #[test]
+    fn nova_charge_reaches_a_neighbor_at_the_fleet_orbit_spacing() {
+        let mut carrier = Craft::decode("KSP7 0 AaBa").unwrap();
+        let mut dry = carrier.config(1).unwrap();
+        dry.fuel = 0;
+        dry.oxidizer = 0;
+        carrier.set_config(1, dry).unwrap();
+        let target = carrier.clone();
+        carrier.attach(Part::Nova, 1, 90, 0, 1).unwrap();
+        let mut world = Flight::formation(&carrier, Site::Orbit).unwrap();
+        world.add_ship(&target, Site::Orbit).unwrap();
+        assert!(((world.pos - world.companions[0].pos).len() - 80.).abs() < 0.01);
+        let mut control = world.clone();
+        control.step_to(1.001);
+        let intact = &control.companions[0];
+        assert!(world.stage());
+        for receiver in [0, 1] {
+            let mut f = world.clone();
+            f.focus_ship(1 - receiver).unwrap();
+            f.step_to(1.001);
+            let ship = f.ship(receiver).unwrap();
+            assert!(ship.impact_damage().iter().any(|&d| d > 0));
+            assert!((ship.vel - intact.vel).dot(ship.pos - f.ship(1 - receiver).unwrap().pos) > 0.);
+            assert!(
+                (0..2).any(
+                    |i| ship.part_heat(i).unwrap().kelvin > intact.part_heat(i).unwrap().kelvin
+                )
+            );
+            assert_eq!(
+                f.encounters.release.released,
+                Part::Nova.spec().burst_energy
+            );
+            assert!(f.encounters.release.sink() >= -1e-6);
+            f.step_to(1.02);
+            assert_eq!(bursts(&f).count(), 1);
+            assert_eq!(f.encounters.release.released, 0.);
+        }
+    }
+
+    #[test]
     fn nova_charge_extends_the_visible_release_without_spending_twice() {
         for part in [Part::from_code(b'X'.into()).unwrap(), Part::Nova] {
             let mut c = Craft::decode("KSP7 0 AaBa").unwrap();

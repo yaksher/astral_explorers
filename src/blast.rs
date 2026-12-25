@@ -229,7 +229,7 @@ impl<'a> Cover<'a> {
                     if at >= length || gap >= fall * (length - at) {
                         return false;
                     }
-                    // A release spans at most 16 m. Skip provably clear
+                    // Large releases can span multiple terrain cells. Skip clear
                     // intervals and sample close relief every quarter metre.
                     at = (at + (gap / fall).max(0.25)).min(length);
                     let pos = p + n * at;
@@ -330,7 +330,12 @@ impl Flight {
         let density = air_density(primary, local.len() - primary.radius()) / 1.225;
         // Larger dedicated game charges cover a wider region. Keep the
         // same distance law, visibility, and one finite energy budget.
-        let extent = if part.natural() {
+        let extent = if part == Part::Nova {
+            // A nearby ship normally enters the fleet 80 m away. Let
+            // ejecta cross that gap even in vacuum, without increasing
+            // the energy available to a crowded formation.
+            16.
+        } else if part.natural() {
             (kg / 1000.).cbrt().clamp(1., 8.)
         } else {
             (part.spec().burst_energy / 2_200_000.).cbrt().clamp(1., 6.)
