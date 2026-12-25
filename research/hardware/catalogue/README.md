@@ -1,6 +1,8 @@
 # Implementation data for the real-hardware catalogue
 
-Start with the **[dimensions, masses and ratings](ratings.md)**. The [design list](../../../design/parts.md) still has 45 initial choices and three deferred choices. Its 48 numbers map to 77 records here, counting size settings, mechanism variants and the strut tool. Six engine packs replace individual placements. The nine [reserve candidates](reserve.toml) stay outside the picker.
+Start with the **[dimensions, masses and ratings](ratings.md)**. The historical [design list](../../../design/parts.md) has 45 initial choices and three deferred choices. Its 48 numbers map to 77 records here, counting size settings, mechanism variants and the strut tool. Six engine packs replace individual placements. The nine [reserve candidates](reserve.toml) were deferred in that proposal. Their hardware is now in the playable catalogue.
+
+For current behavior and assumptions, see [hardware models](../../../design/hardware.md), the [player hardware guide](../../../design/hardware-guide.md) and the [stock manifest](../../../content/parts.toml). The research records retain their original measurements and estimates. Implementation boundaries and ratings can differ from the survey.
 
 The strongest constraints found while assembling the data are in the [tank and propulsion checks](ratings.md#tank-and-propulsion-checks).
 
@@ -21,7 +23,7 @@ The strongest constraints found while assembling the data are in the [tank and p
 | [airframes.toml](airframes.toml) | 39–40, 43–48 | One panel, body section or gear unit per placement |
 | [jets.toml](jets.toml) | 41–42 | Certified engine, installed pod, fuel-flow points and cruise assumptions |
 
-Each `[[part]]` has an ID beginning with its design number. Read `boundary` before adding masses. Search the file for the ID to see its source URLs, locators, model rationale and exceptions. The original [survey](../INDEX.md) still supplies visual references. No changes to the live [game manifest](../../../content/parts.toml) follow from these inputs.
+Each `[[part]]` has an ID beginning with its design number or reserve name. Read `boundary` before adding masses. Search the file for the ID to see its source URLs, locators, model rationale and exceptions. The original [survey](../INDEX.md) supplies visual references. The live [game manifest](../../../content/parts.toml) records the implemented values.
 
 | Field | Interpretation |
 |---|---|
@@ -70,7 +72,9 @@ For jets rotate the axial pod dimension to the jet socket’s local Z. Both use 
 
 **Cabins and power.** Charge occupied crew mass separately. For MarCO count the 1.5 kg internal cold gas once. An initial fine-pointing proxy is a 0.1 N pair with a 0.20 m couple arm, giving 0.02 N m and consuming 0.0004 kg/s at the estimated 500 m/s exhaust speed. The full deployed shape needs more room than the stowed launch envelope. Use external pointing and power for the Voyager bus and external RCS for crew maneuvering.
 
-For a new SI calibration set one game charge unit (EC) to 1 Wh, so EC/s is W divided by 3600. This is a proposed conversion. Keep the existing game resource balance separate. Count stored energy once and clamp by usable capacity. For the Sojourner deck use the measured Mars reference at about 1.52 AU, for Hubble and MarCO use 1 AU. Scale by the squared reference-to-actual distance ratio, lit fraction and positive solar incidence cosine. MarCO’s separate Mars datum can override the distance approximation. At zero light the MMRTG still produces `110 × 0.975^years` W in this model. A 1440 Wh battery covers 12 hours at a steady 120 W before losses. Limit the Hubble wheel impulse per axis to the remaining momentum capacity, about 377 s at full torque from rest.
+The historical proposal used 1 Wh per EC. The playable game uses 1 kJ per EC, so 1 EC/s equals 1 kW and 1 Wh equals 3.6 EC. For the implemented power model, see [electrical hardware](../../../design/hardware.md#electrical-hardware).
+
+The survey used the Sojourner deck’s Mars reference at about 1.52 AU and 1 AU for Hubble and MarCO. Its proposed scaling included the squared reference-to-actual distance ratio, lit fraction and positive solar incidence cosine. MarCO’s separate Mars datum could override the distance approximation. The proposed MMRTG ageing model gave `110 × 0.975^years` W in darkness. A 1440 Wh battery covers 12 hours at a steady 120 W before losses. The surveyed Hubble wheel momentum allows about 377 s at full torque from rest.
 
 **Return and touchdown.** The Apollo trim table in [payloads.toml](payloads.toml) is for heat-shield-first entry at the tabulated attitude. Interpolate lift and drag independently in Mach using the circular base area. Bank rotates lift. At Mach 0.9 the printed lift and drag give a slightly different ratio from the report’s ratio column. Use the two coefficients. The separate `entry_cd` for Mercury is a blunt-body estimate. These are starting values for an entry model. Heating and stability still require testing.
 
