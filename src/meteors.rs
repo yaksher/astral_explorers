@@ -92,6 +92,27 @@ impl Debris {
 }
 
 impl Flight {
+    /// Physics sees the excavation at the contact epoch. Only the view
+    /// holds the old surface until the flash finishes expanding.
+    pub fn display_terrain(&self, previous: &Terrain) -> Terrain {
+        let sites = self.events().iter().rev().filter_map(|event| {
+            if let Cue::Explosion { part, .. } = event.cue
+                && part.natural()
+                && self.time >= event.time
+                && self.time < event.time + Self::IMPACT_FLASH_RISE
+            {
+                let r = event.pos - self.body.position(event.time);
+                Some(self.body.rotation().carry(r.normalized(), -event.time))
+            } else {
+                None
+            }
+        });
+        self.terrain.during_flashes(previous, self.body, sites)
+    }
+
+    // Seconds to full ground flash radius. See BlastFront in effects.metal.
+    const IMPACT_FLASH_RISE: f64 = 0.09;
+
     pub(crate) fn meteor_watch(&mut self) {
         self.set_autopilot(false);
         self.throttle = 0.;
@@ -366,6 +387,34 @@ mod tests {
             assert_eq!(f.terrain().revision(), 0);
             assert_eq!(f.encounters.release.released, 0.);
         }
+    }
+
+    #[test]
+    fn crater_reveal_waits_for_peak_flash_without_delaying_contact() {
+        let mut f = observer();
+        let old = Terrain::default();
+        f.meteor_watch();
+        f.step_to(10.41);
+        let impact = f
+            .events()
+            .iter()
+            .find(|e| matches!(e.cue, Cue::Explosion { part, .. } if part.natural()))
+            .unwrap();
+        let peak = impact.time + Flight::IMPACT_FLASH_RISE;
+        assert_eq!(f.terrain().revision(), 1);
+        assert!(f.display_terrain(&old).same_snapshot(&old));
+        f.step_to(peak - 0.0001);
+        assert_eq!(f.display_terrain(f.terrain()).revision(), 0);
+        assert!(f.display_terrain(&old).same_snapshot(&old));
+        f.step_to(peak);
+        assert!(f.display_terrain(&old).same_snapshot(f.terrain()));
+        let first = f.terrain().clone();
+        f.step_to(12.31);
+        assert_eq!(f.terrain().revision(), 2);
+        assert!(f.display_terrain(&first).same_snapshot(&first));
+        assert_eq!(f.display_terrain(&old).encode(), first.encode());
+        f.step_to(12.7);
+        assert_eq!(f.display_terrain(&old).revision(), 3);
     }
 
     #[test]

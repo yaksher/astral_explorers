@@ -232,6 +232,50 @@ impl Terrain {
         }
     }
 
+    /// Omit exactly the impact sites still covered by expanding flashes.
+    /// The previous frame normally already has that journal. A cold capture
+    /// or seek can reconstruct it without undoing later unrelated edits.
+    pub(crate) fn during_flashes(
+        &self,
+        previous: &Self,
+        body: Body,
+        sites: impl Iterator<Item = Vec3>,
+    ) -> Self {
+        let Some(journal) = &self.0 else {
+            return self.clone();
+        };
+        let mut hidden = Vec::new();
+        for site in sites {
+            let p = site.normalized() * body.radius();
+            if let Some(bucket) = journal.cells.get(&cell(body, p))
+                && let Some(&id) = bucket.ids.iter().rev().find(|&&id| {
+                    let cut = journal.cuts[id as usize];
+                    cut.impact && (cut.center - p).len() < 1e-5 && !hidden.contains(&id)
+                })
+            {
+                hidden.push(id);
+            }
+        }
+        if hidden.is_empty() {
+            return self.clone();
+        }
+        let visible = journal
+            .cuts
+            .iter()
+            .enumerate()
+            .filter_map(|(i, cut)| (!hidden.contains(&(i as u16))).then_some(cut));
+        if previous.revision() + hidden.len() == self.revision()
+            && previous.cuts().iter().eq(visible.clone())
+        {
+            return previous.clone();
+        }
+        let mut preview = Journal::default();
+        for &cut in visible {
+            preview.push(cut);
+        }
+        Self(Some(Arc::new(preview)))
+    }
+
     pub fn changes_since<'a>(&'a self, old: &'a Self) -> Changes<'a> {
         let (before, after) = (old.cuts(), self.cuts());
         let common = if self.same_snapshot(old) {
@@ -654,6 +698,33 @@ mod tests {
         assert!(terrain.excavate(body, Vec3::ZERO, 4., 0.1).is_err());
         assert!(terrain.excavate(body, seam, 4., f64::NAN).is_err());
         assert_eq!(terrain.revision(), 2);
+    }
+
+    #[test]
+    fn overlapping_flashes_leave_old_bowls_and_manual_cuts_visible() {
+        let body = Body::Earth;
+        let mut visible = Terrain::default();
+        let second = Vec3::new(50., body.radius(), 0.).normalized();
+        visible.crater(body, Vec3::Y, 20.).unwrap();
+        let mut all = visible.clone();
+        all.crater(body, Vec3::Y, 40.).unwrap();
+        all.crater(body, second, 36.).unwrap();
+        for terrain in [&mut visible, &mut all] {
+            terrain.excavate(body, Vec3::Y, 8., 0.5).unwrap();
+        }
+        let sites = [second, Vec3::Y];
+        let cold = all.during_flashes(&Terrain::default(), body, sites.into_iter());
+        assert_eq!(cold.encode(), visible.encode());
+        assert!(
+            all.during_flashes(&cold, body, sites.into_iter())
+                .same_snapshot(&cold)
+        );
+        assert_eq!(
+            all.during_flashes(&cold, body, [second].into_iter())
+                .revision(),
+            3
+        );
+        assert_eq!(all.revision(), 4);
     }
 
     #[test]

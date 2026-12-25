@@ -525,7 +525,8 @@ impl Projection {
         Vec3::new(d.dot(self.right), d.dot(self.up), d.dot(self.forward))
     }
     pub(super) fn submit(&self, g: &mut Canvas, frame: Reference, flight: &Flight) {
-        self.submit_terrain(g, frame, flight.terrain());
+        let terrain = flight.display_terrain(g.f.terrain.snapshot());
+        self.submit_terrain(g, frame, &terrain);
     }
 
     pub(super) fn submit_terrain(

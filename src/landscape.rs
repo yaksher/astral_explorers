@@ -554,6 +554,10 @@ fn trim_history<V>(cache: &mut TileCache<V>, frame: u64, used: impl Fn(&V) -> u6
 }
 
 impl Landscape {
+    pub fn snapshot(&self) -> &Terrain {
+        &self.terrain
+    }
+
     pub fn stream_flight(&mut self) {
         self.stream.remaining = Some(FLIGHT_GRIDS);
     }

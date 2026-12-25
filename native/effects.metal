@@ -439,7 +439,12 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
         // rapidly in the first few frames, independent of the smoke.
         shape=BlastFront;
         float air=sqrt(e.air);
-        float front=r*(.38f+(ground?5.8f:3.65f)*(1.f-exp2(-(32.f-9.f*air)*t)));
+        float rate=32.f-9.f*air;
+        float expansion=1.f-exp2(-rate*t);
+        // Finish expanding at Flight::IMPACT_FLASH_RISE, before revealing
+        // the excavated mesh. The shell then holds its radius as it fades.
+        if(ground)expansion=saturate(expansion/(1.f-exp2(-rate*.09f)));
+        float front=r*(.38f+(ground?5.8f:3.65f)*expansion);
         radius=width=front*1.65f;
         float shell=(.28f+.72f*air)*(1.f-smoothstep(.052f,.19f,t));
         tint=float4(1.f-smoothstep(.022f,.125f,t),shell,abs(dot(n,forward)),ground?1.f:0.f);

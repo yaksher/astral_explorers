@@ -550,7 +550,18 @@ impl Model {
         }
     }
 
+    #[cfg(test)]
     fn flight(&mut self, instances: &[Instance], near_site: bool, f: &Flight) {
+        self.flight_scene(instances, near_site, f, f.terrain())
+    }
+
+    fn flight_scene(
+        &mut self,
+        instances: &[Instance],
+        near_site: bool,
+        f: &Flight,
+        terrain: &astral_explorers::terrain::Terrain,
+    ) {
         let mut peers = std::mem::take(&mut self.peers);
         peers.clear();
         peers.extend(f.companion_hulls());
@@ -571,10 +582,10 @@ impl Model {
             Configuration {
                 assembly: false,
                 deployed: false,
-                deck: near_site && f.terrain().has_launch_deck(),
+                deck: near_site && terrain.has_launch_deck(),
                 site: if near_site {
                     SiteView::Flyby {
-                        runway: f.terrain().has_runway(),
+                        runway: terrain.has_runway(),
                     }
                 } else {
                     SiteView::None
@@ -1318,13 +1329,14 @@ pub fn pilot_scene(
     // The same remote position suppresses both the deck mesh and
     // the terrain shader's cutout for the recessed exhaust trench.
     let site = local(Vec3::new(sv, cv, 0.) * flight::EARTH_RADIUS - f.pos);
-    let pad = if f.body == Body::Earth && f.terrain().has_launch_deck() {
+    let terrain = f.display_terrain(g.f.terrain.snapshot());
+    let pad = if f.body == Body::Earth && terrain.has_launch_deck() {
         site
     } else {
         Vec3::Y * flight::EARTH_RADIUS
     };
     let near = f.body == Body::Earth && (site - cam.eye).len() < spaceport::RANGE;
-    g.f.model.flight(&group.instances, near, f);
+    g.f.model.flight_scene(&group.instances, near, f, &terrain);
     let canopy = if f.pressure_loss() {
         0.
     } else {
@@ -1354,7 +1366,7 @@ pub fn pilot_scene(
     if g.i.dt > 0. {
         g.f.terrain.stream_flight();
     }
-    let sky = g.f.terrain.draw_system(f.terrain(), eyes, &view);
+    let sky = g.f.terrain.draw_system(&terrain, eyes, &view);
     put(s, 84, ground_origin(eyes[f.body as usize], f.body, f.time));
     s[9] = f.body.radius() as f32;
     // Above the limb the eye can be many radii from the craft's vertical.

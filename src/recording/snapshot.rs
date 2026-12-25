@@ -375,6 +375,28 @@ mod tests {
     }
 
     #[test]
+    fn paused_impact_restores_the_expanding_flash_before_the_crater() {
+        let craft = Craft::decode("KSP7 0 AaBa").unwrap();
+        let mut live = Session::recorded(craft, Start::Meteors).unwrap();
+        for _ in 0..625 {
+            live.tick();
+        }
+        live.command(Command::Suspend(true));
+        let mut resumed = Session::from_snapshot(&live.snapshot().unwrap()).unwrap();
+        let old = crate::terrain::Terrain::default();
+        for session in [&mut live, &mut resumed] {
+            let f = &session.run.sim;
+            assert_eq!(f.terrain().revision(), 1);
+            assert_eq!(f.display_terrain(&old).revision(), 0);
+            session.command(Command::Suspend(false));
+            for _ in 0..6 {
+                session.tick();
+            }
+            assert_eq!(session.run.sim.display_terrain(&old).revision(), 1);
+        }
+    }
+
+    #[test]
     fn natural_bodies_replay_through_rotation_impact_and_excavation() {
         for start in [Start::Meteors, Start::Asteroids] {
             let craft = Craft::decode("KSP7 0 AaBa").unwrap();
