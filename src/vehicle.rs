@@ -279,6 +279,38 @@ impl Builder<'_> {
             .extend_from_slice(&[i, i + 1, i + 2, i, i + 2, i + 3]);
     }
 
+    // A bent sheet twists across each panel. Split along the shorter
+    // diagonal and light each facet with its own geometric normal. Shade
+    // valleys more deeply than ridges and expose metal at a hard fold.
+    fn crimp(&mut self, mut panel: [V; 4], color: u32, damage: f32) {
+        let squared = |v: V| v.into_iter().map(|a| a * a).sum::<f32>();
+        if squared(sub(panel[1], panel[3])) < squared(sub(panel[0], panel[2])) {
+            panel.rotate_left(1);
+        }
+        let [a, b, c, d] = panel;
+        let hinge = sub(c, a);
+        let first = cross(sub(b, a), hinge);
+        let second = cross(hinge, sub(d, a));
+        // The end of a pinched seam can converge to a single point.
+        let normal = |v: V| (squared(v) > 1e-24).then(|| unit(v));
+        let pair = [normal(first), normal(second)];
+        let bend = match pair {
+            [Some(p), Some(q)] => 0.5 * squared(sub(p, q)).sqrt(),
+            _ => 1.,
+        };
+        let strain = damage.min(1.) * (0.15 + 0.85 * bend);
+        let paint = crate::draw::mix(color, 0x41392fff, 0.64 * strain);
+        let edge = crate::draw::mix(paint, 0xc7c5baff, strain.min(0.85));
+        for (tri, n) in [[a, b, c], [c, d, a]].into_iter().zip(pair) {
+            let Some(n) = n else { continue };
+            let i = self.out.vertices.len() as u32;
+            for (vertex, tint) in tri.into_iter().zip([edge, paint, edge]) {
+                self.vertex(vertex, n, tint);
+            }
+            self.out.indices.extend_from_slice(&[i, i + 1, i + 2]);
+        }
+    }
+
     // Connect adjacent pairs in a strip. At the axis, emit a fan instead
     // of leaving degenerate triangles at engine throats and cap centers.
     fn join(&mut self, top: bool, bottom: bool) {
@@ -703,7 +735,7 @@ impl Builder<'_> {
         let skin = Buckle {
             start,
             end,
-            depth: (severity * 0.60).min(0.225),
+            depth: (severity * 0.72).min(0.31),
             phase,
         };
         let mut left = skin.column(0.);
@@ -714,7 +746,11 @@ impl Builder<'_> {
                     (right[j][1] - right[j + 1][1]) * Buckle::LAYERS as f32 / (end.0 - start.0);
                 let shadow = (1.2 - relief).clamp(0., 1.) * skin.depth;
                 let tint = crate::draw::mix(if j % 2 == 0 { shell } else { STEEL }, ridge, shadow);
-                self.face([left[j], left[j + 1], right[j + 1], right[j]], tint);
+                self.crimp(
+                    [left[j], left[j + 1], right[j + 1], right[j]],
+                    tint,
+                    skin.depth * 4.,
+                );
             }
             left = right;
         }
@@ -738,6 +774,7 @@ impl Builder<'_> {
         bands: [u32; 6],
     ) {
         let layers = bands.len() as u32;
+        let severity = (depth * 4. / r).min(1.);
         let sides = self.sides;
         let point = |i: u32, j: u32| {
             let angle = TAU * i as f32 / sides as f32;
@@ -753,8 +790,9 @@ impl Builder<'_> {
                 } else {
                     0.12 * (1. + l)
                 };
-                radius -= depth * pinch * facing * facing;
-                d += (bottom - top) * 0.045 * l * facing;
+                let ripple = (9. * angle + 3.3 * j as f32).sin();
+                radius -= depth * pinch * (1.13 + 0.21 * ripple) * facing * facing;
+                d += (bottom - top) * (0.052 * l + 0.014 * ripple) * facing * severity;
             }
             ([x * radius, -d, z * radius], facing)
         };
@@ -770,7 +808,17 @@ impl Builder<'_> {
                 } else {
                     paint
                 };
-                self.face([a, c, d, b], color);
+                let strain = severity * facing * facing;
+                if strain > 0.01 {
+                    let scar = crate::draw::mix(
+                        color,
+                        0x534b44ff,
+                        strain * if j % 2 == 1 { 0.48 } else { 0.08 },
+                    );
+                    self.crimp([a, c, d, b], scar, strain);
+                } else {
+                    self.face([a, c, d, b], color);
+                }
                 a = c;
                 b = d;
             }
@@ -869,8 +917,9 @@ impl Builder<'_> {
             let buckle = (a * 2. - 1.1).sin();
             // Both halves share the cut. Keep a visible jagged edge
             // even when the entire ribbed shell is less than a metre tall.
-            let d = mid + band * (0.2 * wave + 0.22 * tear + 0.13 * buckle);
-            let edge = r * (0.91 + 0.082 * side + 0.075 * kink);
+            let splinter = (17. * a - 1.3 * r).sin();
+            let d = mid + band * (0.19 * wave + 0.25 * tear + 0.15 * buckle + 0.15 * splinter);
+            let edge = r * (0.92 + 0.105 * side + 0.082 * kink + 0.045 * splinter);
             [
                 at(a, lip, lip_radius),
                 at(
@@ -879,7 +928,11 @@ impl Builder<'_> {
                     r * (0.94 - 0.07 * wave),
                 ),
                 at(a, d, edge),
-                at(a, d - sign * 0.02, edge - 0.055),
+                at(
+                    a,
+                    d - sign * 0.02_f32.min(0.12 * band),
+                    edge - 0.055_f32.min(0.14 * r),
+                ),
                 at(a, mid - sign * band * 1.07, r * 0.68),
                 at(a, mid - sign * band * 1.14, r * 0.60),
             ]
@@ -892,7 +945,45 @@ impl Builder<'_> {
                 if !fore {
                     panel.reverse();
                 }
-                self.face(panel, color);
+                if j == 2 {
+                    self.crimp(panel, 0xf3ddadff, 0.34);
+                } else {
+                    self.crimp(panel, color, 0.86);
+                }
+            }
+            // The severed longitudinal stringers fold back against the
+            // inner wall. Leave a dark void between them and a raw end
+            // on each tilted flange. Both halves keep their own ribs.
+            if i % 4 == 1 {
+                let a = TAU * (i as f32 - 0.7) / sides as f32;
+                let (bow, roll) = (11. * a + 0.93 * sign).sin_cos();
+                let w = (0.023 / r).clamp(0.01, 0.055);
+                let stem = |angle: f32, d: f32, radius: f32| {
+                    [at(angle - w, d, radius), at(angle + w, d, radius)]
+                };
+                let mut root = stem(a, mid - sign * band * 1.12, 0.65 * r);
+                for (j, tip) in [
+                    stem(a + roll * 0.036, mid - sign * band * 0.68, r * 0.79),
+                    stem(
+                        a + roll * 0.097,
+                        mid - sign * band * 0.31,
+                        r * (0.80 - 0.13 * bow),
+                    ),
+                    stem(
+                        a + roll * 0.16,
+                        mid - sign * band * (0.075 + 0.15 * bow),
+                        r * (0.74 - 0.16 * bow),
+                    ),
+                ]
+                .into_iter()
+                .enumerate()
+                {
+                    let face = [root[0], tip[0], tip[1], root[1]];
+                    let paint = [IRON, STEEL, 0xe4c291ff][j];
+                    self.face(face, paint);
+                    self.face([root[1], tip[1], tip[0], root[0]], paint);
+                    root = tip;
+                }
             }
             left = right;
         }
@@ -2752,6 +2843,68 @@ mod tests {
             (0.43..0.56).contains(&caps[0]) && (1.41..1.59).contains(&caps[1]),
             "{caps:?}"
         );
+    }
+
+    #[test]
+    fn dented_skin_tracks_the_struck_side_and_pins_both_collars() {
+        let mut mesh = Mesh::default();
+        Builder {
+            out: &mut mesh,
+            origin: [0.; 3],
+            part: 0,
+            sides: 48,
+        }
+        .dented_wall(0., 1.8, 0.95, [1., 0.], 0.24);
+        let mut dent = [0_f32; 2];
+        for v in &mesh.vertices {
+            let [x, y, z] = v.pos;
+            let displacement = 0.95 - x.hypot(z);
+            assert!((-1e-6..0.36).contains(&displacement));
+            if y == 0. || y == -1.8 {
+                assert!(displacement.abs() < 1e-6);
+            }
+            if x.abs() > 0.57 {
+                let i = usize::from(x > 0.);
+                dent[i] = dent[i].max(displacement);
+            }
+        }
+        assert!(dent[0] > 0.22 && dent[1] < 0.025, "{dent:?}");
+        for tri in mesh.indices.chunks_exact(3) {
+            let [a, b, c] = std::array::from_fn(|i| &mesh.vertices[tri[i] as usize]);
+            if a.pos[0] < -0.35 {
+                let n = unit(cross(sub(b.pos, a.pos), sub(c.pos, a.pos)));
+                assert!(sub(a.normal, n).iter().all(|d| d.abs() < 1e-5));
+            }
+        }
+    }
+
+    #[test]
+    fn both_torn_halves_keep_sharp_edges_and_terminate_their_ribs_inside_the_seam() {
+        for (radius, band) in [(0.1, 0.014), (0.625, 0.35), (5.03, 4.3)] {
+            for fore in [false, true] {
+                let mut mesh = Mesh::default();
+                let lip = if fore { 5. - band } else { 5. + band };
+                Builder {
+                    out: &mut mesh,
+                    origin: [0.; 3],
+                    part: 0,
+                    sides: 48,
+                }
+                .torn_edge([lip, radius], [5., radius], fore);
+                let mut metal = 0;
+                for v in &mesh.vertices {
+                    let [x, y, z] = v.pos;
+                    assert!(x.hypot(z) <= radius * 1.16);
+                    assert!((y + 5.).abs() <= 1.15 * band);
+                    assert!(v.normal.iter().all(|x| x.is_finite()));
+                    if v.color == 0xe4c291ff {
+                        metal += 1;
+                        assert!(x.hypot(z) < 0.97 * radius);
+                    }
+                }
+                assert_eq!(metal, 12 * 8);
+            }
+        }
     }
 
     #[test]
