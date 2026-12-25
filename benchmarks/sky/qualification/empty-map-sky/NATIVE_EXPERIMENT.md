@@ -1,5 +1,11 @@
 # Native empty-sky test-only integration
 
+**Receipt clarification:** the original fixture below omitted the background
+clip rectangle; [the corrected full-view qualification](FULL_VIEW_CORRECTION.md)
+passes exact full star/ring/terrain frame comparisons at both sample counts.
+The original timing is limited to its incomplete-background fixture, not
+a representative full-viewport result.
+
 Follow-up to the [field/sample qualification and proof](README.md). No ordinary
 release activation. `native/vulkan/host.c` includes the experiment only under
 `ASTRAL_EMPTY_SKY_EXPERIMENT` and not the development-shader macro. The ordinary
