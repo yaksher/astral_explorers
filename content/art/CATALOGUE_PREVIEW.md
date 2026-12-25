@@ -128,12 +128,11 @@ hashes preserve the neutral visual evidence.
 
 ## Playable catalogue and rigid hull art
 
-The editor has 153 stock parts. Find the new civilian hardware by name
-or category. The 106 stock artwork routes resolve to 87 different AEM
-meshes. The strut fitting tool loads the remaining mesh through its own
-icon. The six engine pack reference cards use existing playable
-multi-nozzle parts whose visible bells follow the installed socket
-pattern.
+The stock picker has 112 playable parts. Find hardware by name or
+category. Scenario and test fixtures stay outside the picker. The 88 stock
+artwork routes resolve to 87 distinct AEM meshes. The strut fitting tool
+loads one additional mesh through its own icon. Multi-nozzle parts show
+their installed bell pattern.
 
 The playable presets cover propulsion, tanks, adapters, stage releases,
 docking port variants, command modules, power and recovery hardware,
@@ -144,10 +143,11 @@ with ambient oxygen and the existing liquid fuel supply. It has no blade
 animation or pitch control.
 
 A visual row with code, model and assembly = true can provide the fitted
-exterior of an axial module, separation collar, tank or solar array. The renderer
-fits the height and radial envelope of the selected skin to the installed
-dimensions. Tapered tanks deform the scaled art with the same position and
-normal transform as the fallback shell. Crewed Mercury, Columbia and Eagle
+exterior of an axial module, separation collar, tank, tapered adapter or
+solar array. The renderer fits the selected skin to the installed
+dimensions. Tapered tanks and adapters follow their fitted faces, including
+reversed tapers. The tank art uses the same position and normal transform
+as the fallback shell. Crewed Mercury, Columbia and Eagle
 modules use the same exterior in assembly and flight. Radial solar arrays
 map the cell face to the broad side of the deployed plate. Their span,
 chord and thickness each have their own scale. Recovery canopies
@@ -156,13 +156,11 @@ procedural triangles. Missing or malformed art, damage, working
 nozzles, gear, ports, the open cockpit and controls use procedural geometry.
 The picker retains its independent art and memory limits.
 
-Atlas and Electron fairings are closed nose cones with shaped contact hulls. The rover wheels roll and brake.
-The camera, antenna, folded arm and NSTAR housing are fixed payloads.
-The Hubble solar wing produces power in its fixed pose. Fairing
-jettison, driven rover wheels, antenna or arm articulation, and
-power-limited ion thrust remain separate features. [Matching circular ends](SEAM_MORPH.md#fitted-reversible-joins-in-the-editor-and-flight) use optional bevel metadata.
-The new ratings reuse the existing game systems and are approximations
-where the hardware survey does not establish directly usable parameters.
+Atlas and Electron fairings use shaped contact hulls. The artwork supplies
+the exterior appearance while the installed part definition determines its
+behavior. [Matching circular ends](SEAM_MORPH.md#fitted-reversible-joins-in-the-editor-and-flight)
+use optional bevel metadata. Ratings are game approximations where the
+hardware survey does not establish directly usable parameters.
 
 The earlier capture results above apply to the preview-only route
 before the live hull option was added. See [task 13](../../tracker/13.md)
