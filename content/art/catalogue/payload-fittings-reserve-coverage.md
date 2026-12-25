@@ -16,12 +16,12 @@ Original decorative meshes only, normalized fictional visual ratios. No actual d
 | 34-hubble-sa3 | Hubble SA3 deployable solar wing | payloads | 630 | 800 |
 | 35-mmrtg | Perseverance MMRTG | payloads | 1320 | 1920 |
 | 36-hubble-wheels | Hubble four-wheel complement | payloads | 2238 | 3232 |
-| 25-dragon | Crew Dragon IDSS vehicle face | fittings | pending | pending |
-| 25-ida2 | IDA-2 station docking face and adapter | fittings | pending | pending |
-| 37-surveyor | Surveyor I light landing leg | fittings | pending | pending |
-| 38-eagle | Eagle deployable landing leg | fittings | pending | pending |
-| later-sojourner-wheel | Sojourner drive wheel | optional/nonpicker | pending | pending |
-| later-perseverance-wheel | Perseverance drive wheel | optional/nonpicker | pending | pending |
+| 25-dragon | Crew Dragon IDSS vehicle face | fittings | 1056 | 1536 |
+| 25-ida2 | IDA-2 station docking face and adapter | fittings | 1056 | 1536 |
+| 37-surveyor | Surveyor I light landing leg | fittings | 516 | 704 |
+| 38-eagle | Eagle deployable landing leg | fittings | 642 | 864 |
+| later-sojourner-wheel | Sojourner drive wheel | optional/nonpicker | 1056 | 1536 |
+| later-perseverance-wheel | Perseverance drive wheel | optional/nonpicker | 1056 | 1536 |
 | later-nstar | Deep Space 1 NSTAR and xenon pack | optional/nonpicker | pending | pending |
 | later-columbus | Columbus laboratory | optional/nonpicker | pending | pending |
 | later-iss-oru | ISS lithium-ion battery ORU | optional/nonpicker | pending | pending |

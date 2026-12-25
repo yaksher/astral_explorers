@@ -41,14 +41,17 @@ def texture(key):
     rgba = np.zeros((512,512,4),dtype=np.uint8)
     rgba[...,3] = 255
     v,u=np.indices((128,128))
-    for tile,base in enumerate(PALETTE):
+    palette=list(PALETTE)
+    if key=="later-perseverance-wheel":
+        palette[RUBBER]=(151,155,153)  # stylized pale metallic exterior
+    for tile,base in enumerate(palette):
         x,y=(tile%4)*128,(tile//4)*128
         tone=2*np.sin((u+seed%13)*.15)+1.8*np.cos((v+seed%17)*.11)+.7*np.sin((u+v)*.7)
         rgba[y:y+128,x:x+128,:3]=np.clip(np.array(base)+tone[...,None],0,255)
     im=Image.fromarray(rgba,"RGBA");d=ImageDraw.Draw(im)
     for tile in range(16):
         x,y=(tile%4)*128,(tile//4)*128
-        base=PALETTE[tile]
+        base=palette[tile]
         dark=tuple(max(0,c-24) for c in base)+(255,)
         light=tuple(min(255,c+14) for c in base)+(255,)
         if tile in (BLUE,):
@@ -237,10 +240,16 @@ def make(key):
         else:m.cylinder(.47,.055,GOLD,(0,-.08,0),IVORY)
     elif key in ("37-surveyor","38-eagle"):
         # Static decorative silhouettes, no hinge/actuation/contact model.
-        m.box(.30,.60,.20,SILVER,cap=IVORY)
-        m.box(.24,.18,.26,TRIM,(0,.25,0),GRAPHITE)
-        m.cylinder(.28,.11,(GOLD if key=="38-eagle" else IVORY),(0,-.34,0),SILVER)
-        if key=="38-eagle":m.box(.36,.24,.23,OCHRE,(0,-.08,0),GOLD)
+        wide=key=="38-eagle"
+        m.box(.20 if wide else .15,.70,.17,SILVER,cap=IVORY)
+        m.box(.26 if wide else .20,.15,.24,TRIM,(0,.28,0),GRAPHITE)
+        if wide:m.box(.29,.24,.22,OCHRE,(0,-.08,0),GOLD)
+        # Pose the closed decorative stem once for a readable silhouette;
+        # this is an arbitrary art rotation, not articulated or functional.
+        t=math.radians(18 if wide else 15);c,s=math.cos(t),math.sin(t)
+        matrix=np.array([[c,-s,0],[s,c,0],[0,0,1]])
+        m.v=[tuple(matrix@np.array(v[:3]))+tuple(matrix@np.array(v[3:6]))+v[6:] for v in m.v]
+        m.cylinder(.28 if wide else .24,.10,(GOLD if wide else IVORY),(.11,-.36,0),SILVER)
     elif key in ("later-sojourner-wheel","later-perseverance-wheel"):
         wide=key=="later-perseverance-wheel"
         m.cylinder(.47,.31 if wide else .23,RUBBER,cap=TRIM,axis="x")
