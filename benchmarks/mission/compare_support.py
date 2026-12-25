@@ -16,11 +16,11 @@ import subprocess
 import tempfile
 
 
-def run(binary, path, cpu):
+def run(binary, path, cpu, test):
     env = dict(os.environ, ASTRAL_SUPPORT_BENCH_OUT=str(path))
     command = [
         str(binary.resolve()),
-        "support_cpu_profile",
+        test,
         "--ignored",
         "--nocapture",
         "--test-threads=1",
@@ -38,8 +38,17 @@ def run(binary, path, cpu):
     return data
 
 
-def exact(left, right):
-    names = ["track.bin", "short.kmr", "long.kmr", "0.kms", "1.kms"]
+def exact(left, right, test):
+    if test == "support_cpu_profile":
+        names = ["track.bin", "short.kmr", "long.kmr", "0.kms", "1.kms"]
+    else:
+        names = ["track.bin", "long.kmr", "large.kmr"]
+        names += [f"{family}-{slot}.kms"
+                  for family in ["track", "long", "large", "large_io"]
+                  for slot in [0, 1]]
+    if sorted(names) != sorted(p.name for p in left.iterdir()) or (
+            sorted(names) != sorted(p.name for p in right.iterdir())):
+        raise RuntimeError("Serialized output file sets differ")
     for name in names:
         if (left / name).read_bytes() != (right / name).read_bytes():
             raise RuntimeError(f"Serialized bytes differ: {name}")
@@ -51,6 +60,8 @@ def main():
     p.add_argument("candidate", type=Path)
     p.add_argument("--pairs", type=int, default=5)
     p.add_argument("--cpu", type=int)
+    p.add_argument("--test", choices=["support_cpu_profile", "checkpoint_io_profile"],
+                   default="support_cpu_profile")
     p.add_argument("--csv", type=Path)
     args = p.parse_args()
     if args.pairs < 2:
@@ -65,10 +76,10 @@ def main():
                 order.reverse()
             for name, binary in order:
                 dest = root / f"{pair}-{name}"
-                outputs[name] = run(binary, dest, args.cpu)
+                outputs[name] = run(binary, dest, args.cpu, args.test)
                 for op, (count, *times) in outputs[name].items():
                     results.append((pair, name, op, count, *times))
-            exact(root / f"{pair}-baseline", root / f"{pair}-candidate")
+            exact(root / f"{pair}-baseline", root / f"{pair}-candidate", args.test)
             if outputs["baseline"].keys() != outputs["candidate"].keys():
                 raise RuntimeError("Support workloads differ")
     header = ["pair", "version", "operation", "batch_count", "cpu_p50_ns",

@@ -6,7 +6,7 @@ use crate::flight::{
 };
 use std::{
     fs::{self, File},
-    io::{self, Read, Write},
+    io::{self, IoSlice, Read, Write},
     path::{Path, PathBuf},
 };
 
@@ -58,7 +58,10 @@ const fn crc_table() -> [[u32; 256]; 8] {
 static CRC: [[u32; 256]; 8] = crc_table();
 
 pub(crate) fn checksum(bytes: &[u8]) -> u32 {
-    let mut crc = u32::MAX;
+    !checksum_update(u32::MAX, bytes)
+}
+
+fn checksum_update(mut crc: u32, bytes: &[u8]) -> u32 {
     let (words, tail) = bytes.as_chunks::<8>();
     #[cfg(all(target_arch = "aarch64", target_feature = "crc"))]
     {
@@ -92,7 +95,7 @@ pub(crate) fn checksum(bytes: &[u8]) -> u32 {
             crc = (crc >> 8) ^ CRC[0][((crc as u8) ^ b) as usize];
         }
     }
-    !crc
+    crc
 }
 
 fn invalid(e: MotionError) -> io::Error {
@@ -132,6 +135,22 @@ impl CheckpointStore {
         } else {
             "1.kms"
         })
+    }
+
+    // Only the lock holder may stage a write. Never follow a stale
+    // temporary path left by an interrupted publication.
+    fn create_stage(&self, temp: &Path) -> io::Result<File> {
+        match fs::remove_file(temp) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+            _ => {}
+        }
+        File::create_new(temp)
+    }
+
+    fn stage(&self, temp: &Path, bytes: &[u8]) -> io::Result<File> {
+        let mut file = self.create_stage(temp)?;
+        file.write_all(bytes)?;
+        Ok(file)
     }
 
     // A short write or bad checksum can fall back. Propagate I/O errors
@@ -213,33 +232,104 @@ impl CheckpointStore {
             None => 1,
         };
         validate(payload)?;
-        let mut bytes = Vec::with_capacity(HEADER + payload.len() + TRAILER);
-        bytes.extend_from_slice(TAG);
-        bytes.extend_from_slice(&generation.to_le_bytes());
-        bytes.extend_from_slice(payload);
-        bytes.extend_from_slice(&checksum(&bytes).to_le_bytes());
-
-        // Only the lock holder may stage a write. Never follow a stale
-        // temporary path left by an interrupted publication.
         let temp = self.dir.join("pending.kms");
-        match fs::remove_file(&temp) {
-            Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
-            _ => {}
-        }
-        let mut file = File::create_new(&temp)?;
-        file.write_all(&bytes)?;
-        file.sync_all()?;
-        drop(file);
-        let mut readback = Vec::new();
-        File::open(&temp)?
-            .take(bytes.len() as u64 + 1)
-            .read_to_end(&mut readback)?;
-        if readback != bytes {
-            return Err(invalid(MotionError::Format));
+        // Small saves were faster with the contiguous envelope. Reserve
+        // the bounded staging path for payloads large enough to benefit
+        // from avoiding two payload-sized copies.
+        if payload.len() < 256 * 1024 {
+            let mut bytes = Vec::with_capacity(HEADER + payload.len() + TRAILER);
+            bytes.extend_from_slice(TAG);
+            bytes.extend_from_slice(&generation.to_le_bytes());
+            bytes.extend_from_slice(payload);
+            bytes.extend_from_slice(&checksum(&bytes).to_le_bytes());
+            self.stage(&temp, &bytes)?.sync_all()?;
+            let mut readback = Vec::new();
+            File::open(&temp)?
+                .take(bytes.len() as u64 + 1)
+                .read_to_end(&mut readback)?;
+            if readback != bytes {
+                return Err(invalid(MotionError::Format));
+            }
+        } else {
+            let mut header = [0; HEADER];
+            header[..TAG.len()].copy_from_slice(TAG);
+            header[TAG.len()..].copy_from_slice(&generation.to_le_bytes());
+            let trailer =
+                (!checksum_update(checksum_update(u32::MAX, &header), payload)).to_le_bytes();
+            let segments = [&header[..], payload, &trailer[..]];
+            let mut file = self.create_stage(&temp)?;
+            write_segments(&mut file, segments)?;
+            file.sync_all()?;
+            drop(file);
+            // Still read back the full staged file before replacing its
+            // slot, including an extra-byte probe. Compare progressively
+            // instead of allocating a second payload-sized buffer.
+            verify_segments(&mut File::open(&temp)?, &segments)?;
         }
         fs::rename(temp, self.slot(generation))?;
         Ok(generation)
     }
+}
+
+// A file may accept less than a full writev (or only its first segment).
+// Keep the same whole-stream semantics as Write::write_all.
+fn write_segments(writer: &mut impl Write, segments: [&[u8]; 3]) -> io::Result<()> {
+    let mut buffers = segments.map(IoSlice::new);
+    let mut remaining = &mut buffers[..];
+    while !remaining.is_empty() {
+        match writer.write_vectored(remaining) {
+            Ok(0) => {
+                return Err(io::Error::new(
+                    io::ErrorKind::WriteZero,
+                    "failed to write whole buffer",
+                ));
+            }
+            Ok(n) => IoSlice::advance_slices(&mut remaining, n),
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(())
+}
+
+// Compare the entire expected stream and up to one trailing byte,
+// exactly as the old bounded read_to_end + equality check did. Even a
+// mismatch does not hide an I/O error in the remainder of the read.
+fn verify_segments(reader: &mut impl Read, segments: &[&[u8]]) -> io::Result<()> {
+    const BUFFER: usize = 64 * 1024;
+    let mut scratch = [0; BUFFER];
+    let mut left: usize = segments.iter().map(|s| s.len()).sum();
+    let mut pending = segments.iter().copied().filter(|s| !s.is_empty());
+    let mut expected = pending.next().unwrap_or(&[]);
+    let mut equal = true;
+    loop {
+        let limit = BUFFER.min(left.saturating_add(1));
+        let n = match reader.read(&mut scratch[..limit]) {
+            Ok(0) => break,
+            Ok(n) => n,
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(e),
+        };
+        if n > left {
+            equal = false;
+            break;
+        }
+        left -= n;
+        let mut actual = &scratch[..n];
+        while !actual.is_empty() {
+            if expected.is_empty() {
+                expected = pending.next().expect("remaining expected bytes");
+            }
+            let count = actual.len().min(expected.len());
+            equal &= actual[..count] == expected[..count];
+            actual = &actual[count..];
+            expected = &expected[count..];
+        }
+    }
+    if !equal || left != 0 {
+        return Err(invalid(MotionError::Format));
+    }
+    Ok(())
 }
 
 /// A rigid scene has one fixed record length and frame key.

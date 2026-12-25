@@ -119,3 +119,80 @@ fn support_cpu_profile() {
     drop(store);
     fs::remove_dir_all(dir).unwrap();
 }
+
+fn check_recording(bytes: &[u8]) -> std::io::Result<()> {
+    Recording::decode(bytes)
+        .map(drop)
+        .map_err(std::io::Error::other)
+}
+
+#[test]
+#[ignore = "paired release timings for rotating checkpoint I/O"]
+fn checkpoint_io_profile() {
+    let road = Road::paired().checkpoint().unwrap();
+    let mut session = Session::recorded(Craft::default(), Start::Pad).unwrap();
+    session.command(Command::Suspend(true));
+    for n in 0..8192 {
+        session.command(Command::Throttle(f64::from(n % 2)));
+    }
+    let long = session.recording().unwrap().encode().unwrap();
+    for n in 8192..131072 {
+        session.command(Command::Throttle(f64::from(n % 2)));
+    }
+    let large = session.recording().unwrap().encode().unwrap();
+    println!(
+        "checkpoint_io_sizes,track={},long={},large={}",
+        road.len(),
+        long.len(),
+        large.len()
+    );
+    let dir = std::env::temp_dir().join(format!("astral-checkpoint-io-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let out = std::env::var_os("ASTRAL_SUPPORT_BENCH_OUT").map(std::path::PathBuf::from);
+    if let Some(out) = &out {
+        fs::create_dir_all(out).unwrap();
+        for (name, bytes) in [
+            ("track.bin", &road),
+            ("long.kmr", &long),
+            ("large.kmr", &large),
+        ] {
+            fs::write(out.join(name), bytes).unwrap();
+        }
+    }
+    // Actual track and recording validators; large_io isolates the storage
+    // envelope with a complete byte comparison (same real KMR payload).
+    for (name, data) in [
+        ("track", &road),
+        ("long", &long),
+        ("large", &large),
+        ("large_io", &large),
+    ] {
+        let validate = |bytes: &[u8]| match name {
+            "track" => check_road(bytes),
+            "large_io" => {
+                if bytes == data {
+                    Ok(())
+                } else {
+                    Err(std::io::ErrorKind::InvalidData.into())
+                }
+            }
+            _ => check_recording(bytes),
+        };
+        let family = dir.join(name);
+        let mut store = CheckpointStore::open(&family).unwrap();
+        store.publish(data.len(), data, validate).unwrap();
+        store.publish(data.len(), data, validate).unwrap();
+        measure(&format!("{name}_publish"), 1, || {
+            store.publish(data.len(), data, validate).unwrap();
+        });
+        measure(&format!("{name}_restore"), 1, || {
+            store.restore(data.len(), validate).unwrap();
+        });
+        if let Some(out) = &out {
+            for slot in ["0.kms", "1.kms"] {
+                fs::copy(family.join(slot), out.join(format!("{name}-{slot}"))).unwrap();
+            }
+        }
+    }
+    fs::remove_dir_all(dir).unwrap();
+}

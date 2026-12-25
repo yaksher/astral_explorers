@@ -236,3 +236,132 @@ fn t09_variable_records_are_bounded_and_validate_both_generations() {
         assert_eq!(next.restore(8, read).unwrap(), (2, b"Again".to_vec()));
     });
 }
+
+#[test]
+fn t09_segmented_checkpoint_matches_contiguous_crc_and_record() {
+    use std::io::Cursor;
+    for len in [0, 1, 7, 8, 9, 16_383, 16_384, 16_385, 65_537] {
+        let payload: Vec<u8> = (0..len).map(|i| (i * 23 + 9) as u8).collect();
+        let mut header = [0; super::HEADER];
+        header[..super::TAG.len()].copy_from_slice(super::TAG);
+        header[super::TAG.len()..].copy_from_slice(&42u64.to_le_bytes());
+        let mut contiguous = header.to_vec();
+        contiguous.extend_from_slice(&payload);
+        let expected_crc = super::checksum(&contiguous);
+        let crc = !super::checksum_update(super::checksum_update(u32::MAX, &header), &payload);
+        assert_eq!(crc, expected_crc);
+        let trailer = crc.to_le_bytes();
+        contiguous.extend_from_slice(&trailer);
+        let segments = [&header[..], &payload[..], &trailer[..]];
+        let mut written = Vec::new();
+        super::write_segments(&mut written, segments).unwrap();
+        assert_eq!(written, contiguous);
+        super::verify_segments(&mut Cursor::new(&written), &segments).unwrap();
+
+        // Short, long and altered records are still format errors.
+        let short = &written[..written.len() - 1];
+        let failure = super::verify_segments(&mut Cursor::new(short), &segments).unwrap_err();
+        assert_eq!(failure.kind(), std::io::ErrorKind::InvalidData);
+        written.push(0);
+        let failure = super::verify_segments(&mut Cursor::new(&written), &segments).unwrap_err();
+        assert_eq!(failure.kind(), std::io::ErrorKind::InvalidData);
+        written.pop();
+        written[3] ^= 1;
+        let failure = super::verify_segments(&mut Cursor::new(&written), &segments).unwrap_err();
+        assert_eq!(failure.kind(), std::io::ErrorKind::InvalidData);
+    }
+}
+
+#[test]
+fn t09_segmented_io_retries_partial_operations_and_propagates_errors() {
+    use std::io::{self, Read, Write};
+    struct Partial {
+        bytes: Vec<u8>,
+        at: usize,
+        interrupted: bool,
+        fail_after: Option<usize>,
+    }
+    impl Write for Partial {
+        fn write(&mut self, data: &[u8]) -> io::Result<usize> {
+            if !self.interrupted {
+                self.interrupted = true;
+                return Err(io::ErrorKind::Interrupted.into());
+            }
+            if self.fail_after == Some(self.bytes.len()) {
+                return Err(io::ErrorKind::PermissionDenied.into());
+            }
+            let n = data.len().min(2);
+            self.bytes.extend_from_slice(&data[..n]);
+            Ok(n)
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+    impl Read for Partial {
+        fn read(&mut self, data: &mut [u8]) -> io::Result<usize> {
+            if !self.interrupted {
+                self.interrupted = true;
+                return Err(io::ErrorKind::Interrupted.into());
+            }
+            if self.fail_after == Some(self.at) {
+                return Err(io::ErrorKind::PermissionDenied.into());
+            }
+            let n = data.len().min(2).min(self.bytes.len() - self.at);
+            data[..n].copy_from_slice(&self.bytes[self.at..self.at + n]);
+            self.at += n;
+            Ok(n)
+        }
+    }
+    let segments = [&b"header"[..], &b"payload"[..], &b"crc"[..]];
+    let mut io = Partial {
+        bytes: Vec::new(),
+        at: 0,
+        interrupted: false,
+        fail_after: None,
+    };
+    super::write_segments(&mut io, segments).unwrap();
+    assert_eq!(io.bytes, b"headerpayloadcrc");
+    io.interrupted = false;
+    super::verify_segments(&mut io, &segments).unwrap();
+    // A mismatch in early data cannot hide a later read error.
+    io.at = 0;
+    io.bytes[0] ^= 1;
+    io.fail_after = Some(4);
+    assert_eq!(
+        super::verify_segments(&mut io, &segments)
+            .unwrap_err()
+            .kind(),
+        io::ErrorKind::PermissionDenied
+    );
+    io.bytes.clear();
+    io.fail_after = Some(4);
+    assert_eq!(
+        super::write_segments(&mut io, segments).unwrap_err().kind(),
+        io::ErrorKind::PermissionDenied
+    );
+}
+
+#[test]
+fn t09_checkpoint_publication_across_staging_threshold() {
+    const CUT: usize = 256 * 1024;
+    in_directory("staging-threshold", |dir| {
+        let mut store = super::CheckpointStore::open(dir).unwrap();
+        for (generation, len) in [(1u64, CUT - 1), (2, CUT), (3, CUT + 1)] {
+            let payload: Vec<_> = (0..len).map(|i| (i * 23 + len) as u8).collect();
+            let published = store.publish(CUT + 1, &payload, |_| Ok(())).unwrap();
+            assert_eq!(published, generation);
+
+            let mut reference = super::TAG.to_vec();
+            reference.extend_from_slice(&generation.to_le_bytes());
+            reference.extend_from_slice(&payload);
+            reference.extend_from_slice(&super::checksum(&reference).to_le_bytes());
+            assert_eq!(fs::read(store.slot(generation)).unwrap(), reference);
+            let restored = store.restore(CUT + 1, |b| Ok(b.to_vec())).unwrap();
+            assert_eq!(restored, (generation, payload));
+        }
+        // Damage the newest slot and fall back to the exact-cutoff record.
+        fs::write(store.slot(3), b"KMS").unwrap();
+        assert_eq!(store.restore(CUT + 1, |b| Ok(b.len())).unwrap(), (2, CUT));
+    });
+}
