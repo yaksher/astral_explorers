@@ -1,11 +1,16 @@
 //! Navigation and selection only. The writer validates all fleet changes.
+use crate::chart::{Kind, StationMap};
 use crate::{draw::*, editor::Scroll, platform::measure};
-use astral_explorers::flight::{Body, Flight, Status};
+use astral_explorers::{
+    flight::{Body, Flight, Sample, Status},
+    pilot::WarpMode,
+};
 
 mod campus;
+mod station;
+pub(crate) use station::Clock;
 
 const GREEN: Color = 0xa3f0b8ff;
-const SKY: Color = 0x101f31ff;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Id {
@@ -15,6 +20,8 @@ pub enum Id {
 
 pub struct Row {
     pub id: Id,
+    pub sample: Sample,
+    pub icon: Kind,
     pub name: String,
     pub status: Status,
     pub grounded: bool,
@@ -33,6 +40,8 @@ pub enum Action {
     Hangar,
     Launch,
     Leave,
+    CloseTracking,
+    Warp(Option<(WarpMode, usize)>),
     Pilot(usize),
     Delete(Id),
     Cull { keep: usize, smallest: bool },
@@ -85,44 +94,15 @@ impl Filters {
         };
         kind && self.situation.is_none_or(|s| s == row.situation())
     }
-
-    fn draw(&mut self, g: &mut Canvas, r: Rect) -> bool {
-        let y = r.y;
-        let mut changed = false;
-        g.txt(r.x, y + 9., 12., MUTED, BOLD, "SHOW");
-        if key(g, rect(r.x + 54., y, 82., 34.), "Craft", !self.hide_craft) {
-            self.hide_craft = !self.hide_craft;
-            changed = true;
-        }
-        if key(g, rect(r.x + 140., y, 82., 34.), "Debris", self.debris) {
-            self.debris = !self.debris;
-            changed = true;
-        }
-        g.right(r.right() - 364., y + 9., 12., MUTED, BOLD, "STATUS");
-        for (i, (text, value)) in [
-            ("All", None),
-            ("Landed", Some(Situation::Landed)),
-            ("In space", Some(Situation::Space)),
-            ("Active", Some(Situation::Active)),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let button = rect(r.right() - 348. + i as f32 * 88., y, 84., 34.);
-            if key(g, button, text, value == self.situation) {
-                self.situation = value;
-                changed = true;
-            }
-        }
-        changed
-    }
 }
 
 #[derive(Default)]
 pub struct Center {
     pub tracking: bool,
     camera: crate::spatial::SpaceportCamera,
+    map: Option<Box<StationMap>>,
     filters: Filters,
+    cleanup: bool,
     selected: Option<Id>,
     scroll: Scroll,
     keep: usize,
@@ -134,12 +114,15 @@ pub struct Center {
 impl Center {
     pub fn home(&mut self) {
         self.tracking = false;
+        self.map = None;
         self.clear_selection();
         self.notice = None;
     }
 
     pub fn open_tracking(&mut self) {
         self.tracking = true;
+        self.map = None;
+        self.cleanup = false;
         self.clear_selection();
     }
 
@@ -160,14 +143,10 @@ impl Center {
         rows: &[Row],
         lan: Option<usize>,
         world: Option<(&Flight, usize)>,
+        clock: Option<Clock>,
     ) -> Option<Action> {
-        let debris = rows
-            .iter()
-            .filter(|r| matches!(r.id, Id::Debris(_)))
-            .count();
         let action = if self.tracking {
-            g.gradient(rect(0., 0., g.w, g.h), SKY, INK);
-            self.station(g, rows, debris, lan)
+            self.station(g, rows, lan, world.map(|(f, _)| f), clock)
         } else {
             self.overview(g, design, world, lan)
         };
@@ -260,13 +239,17 @@ impl Center {
     }
 }
 
-fn header(g: &mut Canvas, title: &str, lan: Option<usize>) {
+fn title_bar(g: &mut Canvas, title: &str) {
     g.gradient(rect(0., 0., g.w, 74.), 0x293641ff, 0x151f29ff);
     g.fill(rect(0., 74., g.w, 1.), 0x617680ff);
     g.triangle((28., 53.), (47., 20.), (44., 43.), GOLD);
     g.triangle((47., 20.), (63., 53.), (49., 44.), GOLD);
     g.line((32., 47.), (58., 30.), 2., GOLD);
     g.txt(80., 23., 20., WHITE, BOLD, title);
+}
+
+fn header(g: &mut Canvas, title: &str, lan: Option<usize>) {
+    title_bar(g, title);
     if let Some(id) = lan {
         lamp(g, 347., 37., GREEN);
         g.txt(
@@ -296,190 +279,18 @@ fn fit(text: &str, width: f32, size: f32, font: u32) -> std::borrow::Cow<'_, str
 }
 
 impl Center {
-    fn station(
-        &mut self,
-        g: &mut Canvas,
-        rows: &[Row],
-        debris: usize,
-        lan: Option<usize>,
-    ) -> Option<Action> {
-        header(g, "TRACKING STATION", lan);
-        if key(
-            g,
-            rect(g.w - 212., 18., 184., 38.),
-            "Space Center    Esc",
-            false,
-        ) || g.hit(27) && self.confirm.is_none()
-        {
-            self.home();
-            return None;
-        }
-        if g.hit(27) {
-            self.confirm = None;
-        }
-
-        let w = (g.w - 72.).min(1590.);
-        let h = g.h - 164.;
-        let left = rect((g.w - w) * 0.5, 108., w - 400., h);
-        let right = rect(left.right() + 20., left.y, 380., h);
-        panel(g, left);
-        let content = left.inset(20.);
-        if self.filters.draw(g, content) {
-            self.clear_selection();
-        }
-        let visible = rows.iter().filter(|r| self.filters.matches(r));
-        let count = visible.clone().count();
-        let item = visible.clone().find(|r| Some(r.id) == self.selected);
-        if item.is_none() {
-            self.selected = None;
-            if matches!(self.confirm, Some(Action::Delete(_))) {
-                self.confirm = None;
-            }
-        }
-        let list = rect(
-            content.x,
-            content.y + 84.,
-            content.w - 16.,
-            content.h - 124.,
-        );
-        let capacity = (list.h / 52.).floor() as usize;
-        let top = self.scroll.scroll_rows(
-            g,
-            list,
-            rect(list.right() + 3., list.y, 13., list.h),
-            count,
-            capacity,
-        );
-        let status = list.right() - 445.;
-        let body = list.right() - 323.;
-        let altitude = list.right() - 110.;
-        let parts = list.right() - 16.;
-        for (x, align, label) in [
-            (list.x + 16., 0., "OBJECT"),
-            (status, 0., "STATUS"),
-            (body, 0., "BODY"),
-            (altitude, 1., "ALTITUDE"),
-            (parts, 1., "PARTS"),
-        ] {
-            g.label((x, list.y - 25.), 12., MUTED, BOLD, align, label);
-        }
-        for (i, row) in visible.skip(top).take(capacity).enumerate() {
-            let r = rect(list.x, list.y + i as f32 * 52., list.w, 48.);
-            if g.clicked(r) {
-                self.selected = Some(row.id);
-                self.confirm = None;
-            }
-            let picked = self.selected == Some(row.id);
-            let color = if picked {
-                0x304d62ff
-            } else if g.over(r) {
-                0x34424aff
-            } else {
-                0x181f26ff
-            };
-            bevel(g, r, 3., color, color);
-            if picked {
-                g.fill(rect(r.x, r.y, 3., r.h), GOLD);
-            }
-            let (state, color) = row.label();
-            let y = r.cy() - 9.;
-            let (kind, color_kind, id) = match row.id {
-                Id::Ship(id) => ("S", BLUE, id),
-                Id::Debris(id) => ("D", MUTED, id),
-            };
-            g.txt(
-                r.x + 16.,
-                y + 1.,
-                12.,
-                color_kind,
-                MONO,
-                format_args!("{kind}{:02}", id + 1),
-            );
-            g.txt(
-                r.x + 70.,
-                y - 1.,
-                15.,
-                WHITE,
-                BOLD,
-                fit(&row.name, status - r.x - 98., 15., BOLD),
-            );
-            lamp(g, status - 12., r.cy(), color);
-            g.txt(status, y, 14., color, NORMAL, state);
-            g.txt(body, y, 14., WHITE, NORMAL, row.body.name());
-            if row.altitude.abs() >= 1000. {
-                g.right(
-                    altitude,
-                    y,
-                    14.,
-                    WHITE,
-                    MONO,
-                    format_args!("{:.1} km", row.altitude / 1000.),
-                );
-            } else {
-                g.right(
-                    altitude,
-                    y,
-                    14.,
-                    WHITE,
-                    MONO,
-                    format_args!("{:.0} m", row.altitude),
-                );
-            }
-            g.right(parts, y, 14., WHITE, MONO, row.parts);
-        }
-        if count == 0 {
-            let msg = if rows.is_empty() {
-                "No flights yet. Launch a craft from the VAB or Launch Pad."
-            } else {
-                "No objects match these filters."
-            };
-            g.center(list.cx(), list.cy(), 16., MUTED, NORMAL, msg);
-        }
-        g.txt(
-            content.x,
-            content.bottom() - 18.,
-            13.,
-            MUTED,
-            MONO,
-            format_args!("SHOWING {count} / {}", rows.len()),
-        );
-        g.right(
-            content.right(),
-            content.bottom() - 18.,
-            13.,
-            MUTED,
-            NORMAL,
-            "Landed includes the pad. Active means flying in atmosphere.",
-        );
-
-        let selected = rows.iter().find(|r| Some(r.id) == self.selected);
-        let detail = rect(right.x, right.y, right.w, 274.);
-        if let Some(action) = self.details(g, detail, selected) {
-            return Some(action);
-        }
-        self.cull(
-            g,
-            rect(right.x, detail.bottom() + 20., right.w, 384.),
-            debris,
-            lan.is_none_or(|id| id == 0),
-        )
-    }
-
-    fn details(&mut self, g: &mut Canvas, area: Rect, row: Option<&Row>) -> Option<Action> {
+    fn details(&mut self, g: &mut Canvas, area: Rect, row: &Row) -> Option<Action> {
         panel(g, area);
         let r = area.inset(20.);
         g.txt(r.x, r.y, 13., BLUE, BOLD, "SELECTED OBJECT");
-        let Some(row) = row else {
-            g.center(
-                r.cx(),
-                r.cy(),
-                15.,
-                MUTED,
-                NORMAL,
-                "Select an object in the list.",
-            );
-            return None;
-        };
+        g.right(
+            r.right(),
+            r.y,
+            13.,
+            MUTED,
+            MONO,
+            format_args!("{} parts", row.parts),
+        );
         g.txt(
             r.x,
             r.y + 32.,
@@ -664,6 +475,18 @@ mod tests {
     fn fleet() -> [Row; 5] {
         let row = |id, status, altitude, name: &str| Row {
             id,
+            sample: Sample {
+                time: 210.,
+                body: Body::Vale,
+                pos: Body::Vale.position(210.)
+                    + astral_explorers::flight::Vec3::X * (Body::Vale.radius() + altitude),
+                vel: Body::Vale.velocity(210.),
+            },
+            icon: if matches!(id, Id::Ship(_)) {
+                Kind::Rocket
+            } else {
+                Kind::Debris
+            },
             status,
             grounded: matches!(status, Status::Pad | Status::Landed),
             altitude,
@@ -693,7 +516,7 @@ mod tests {
     ) -> (Option<Action>, Frame) {
         let mut frame = Frame::default();
         let mut g = Canvas::scaled(&mut frame, input, scale);
-        let action = center.draw(&mut g, "Kestrel", rows, lan, None);
+        let action = center.draw(&mut g, "Kestrel", rows, lan, None, None);
         (action, frame)
     }
 
@@ -719,6 +542,39 @@ mod tests {
         let (_, frame) = render(center, &fleet(), &test_input(), UiScale::MAX, None);
         let input = click_label(&frame, label);
         render(center, &fleet(), &input, UiScale::MAX, None).0
+    }
+
+    #[test]
+    fn tracking_bottom_row_opens_details_without_also_pressing_pilot_or_delete() {
+        let rows: Vec<_> = (0..10)
+            .map(|i| Row {
+                id: Id::Ship(i),
+                name: format!("Orbiter {i}"),
+                ..fleet().into_iter().nth(1).unwrap()
+            })
+            .collect();
+        for mx in [110., 250.] {
+            let mut center = Center::default();
+            center.open_tracking();
+            let press = Input {
+                mx,
+                my: 742.,
+                pressed: true,
+                ..test_input()
+            };
+            let (action, frame) = render(&mut center, &rows, &press, UiScale::MAX, None);
+            assert_eq!(action, None);
+            assert_eq!(center.selected, Some(Id::Ship(8)));
+            assert_eq!(center.confirm, None);
+            assert_eq!(
+                frame
+                    .texts
+                    .iter()
+                    .filter(|t| t.x < 380. && t.text == "Orbiter 8")
+                    .count(),
+                2
+            );
+        }
     }
 
     #[test]
@@ -790,6 +646,7 @@ mod tests {
             click(&mut center, "Confirm delete"),
             Some(Action::Delete(Id::Ship(0)))
         );
+        assert_eq!(click(&mut center, "Debris cleanup"), None);
         assert_eq!(click(&mut center, "Cull debris to 0"), None);
         assert_eq!(
             click(&mut center, "Confirm cull"),
@@ -865,7 +722,11 @@ mod tests {
                 assert_eq!(render(&mut center, &[], &input, scale, None).0, action);
             }
             assert!(center.tracking);
-            click(&mut center, "Space Center    Esc");
+            assert_eq!(
+                click(&mut center, "Space Center    Esc"),
+                Some(Action::CloseTracking)
+            );
+            center.home();
             assert!(!center.tracking);
             assert_eq!(editor.craft.encode(), craft);
         }

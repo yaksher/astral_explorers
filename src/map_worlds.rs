@@ -273,34 +273,37 @@ impl Chart {
             Focus::Body(body) => body,
             _ => primary,
         };
-        let x = g.w - 254.;
-        if key(
-            g,
-            rect(x, 59., 82., 30.),
-            "SYSTEM",
-            self.focus == Focus::System,
-        ) {
-            self.focus_system();
-        }
-        let name = rect(x + 122., 59., 94., 30.);
-        if key(
-            g,
-            name,
-            world_name(current),
-            self.focus == Focus::Body(current),
-        ) {
-            self.focus_body(current);
-        }
-        let order = Body::ORBIT_ORDER;
-        for (left, label, shortcut, step) in
-            [(86., "<", b'[', order.len() - 1), (220., ">", b']', 1)]
-        {
-            if key(g, rect(x + left, 59., 32., 30.), label, false) || g.hit(shortcut) {
-                let index = order.iter().position(|&b| b == current).unwrap();
-                self.focus_body(order[(index + step) % order.len()]);
-            }
+        match selector(g, (g.w - 254., 59.), self.focus, current) {
+            Some(Focus::System) => self.focus_system(),
+            Some(Focus::Body(body)) => self.focus_body(body),
+            _ => {}
         }
     }
+}
+
+/// Both maps share the same system button and order of planets and moons.
+pub(super) fn selector(
+    g: &mut Canvas,
+    (x, y): Point,
+    focus: Focus,
+    current: Body,
+) -> Option<Focus> {
+    let mut picked = None;
+    if key(g, rect(x, y, 82., 30.), "SYSTEM", focus == Focus::System) {
+        picked = Some(Focus::System);
+    }
+    let name = rect(x + 122., y, 94., 30.);
+    if key(g, name, world_name(current), focus == Focus::Body(current)) {
+        picked = Some(Focus::Body(current));
+    }
+    let order = Body::ORBIT_ORDER;
+    for (left, label, shortcut, step) in [(86., "<", b'[', order.len() - 1), (220., ">", b']', 1)] {
+        if key(g, rect(x + left, y, 32., 30.), label, false) || g.hit(shortcut) {
+            let index = order.iter().position(|&b| b == current).unwrap();
+            picked = Some(Focus::Body(order[(index + step) % order.len()]));
+        }
+    }
+    picked
 }
 
 #[cfg(test)]

@@ -244,16 +244,28 @@ impl Run {
             self.end_warp(reason);
         }
     }
-    fn default_warp_mode(&self) -> WarpMode {
-        // Keep the launch controls on the physics ladder while everyone
-        // is clamped. Waiting stacks don't constrain a flight elsewhere.
-        let waiting = self.sim.status == Status::Pad
+    fn time_selected(&self) -> bool {
+        matches!(self.warp, Warp::Manual(Some((WarpMode::Time, _))))
+    }
+    fn all_clamped(&self) -> bool {
+        self.sim.status == Status::Pad
             && self.sim.debris().is_empty()
-            && self.sim.companions.iter().all(|s| s.status == Status::Pad);
-        if waiting || self.sim.ships().any(Flight::atmosphere_limits_warp) {
+            && self.sim.companions.iter().all(|s| s.status == Status::Pad)
+    }
+    /// A station can run the world clock even before the first ignition.
+    pub fn tracking_mode(&self) -> WarpMode {
+        if self.sim.ships().any(Flight::atmosphere_limits_warp) {
             WarpMode::Physics
         } else {
             WarpMode::Time
+        }
+    }
+    fn default_warp_mode(&self) -> WarpMode {
+        // Keep the cockpit on the physics ladder while everyone is clamped.
+        if self.all_clamped() && !self.time_selected() {
+            WarpMode::Physics
+        } else {
+            self.tracking_mode()
         }
     }
     pub fn warp_selection(&self) -> (WarpMode, usize) {
@@ -272,7 +284,16 @@ impl Run {
         self.stop = None;
         let index = index.min(mode.rates().len() - 1);
         let (current_mode, current_index) = self.warp_selection();
-        if index == 0 {
+        // Explicit time selection (including 1×) advances a resting world.
+        // CancelWarp restores the usual parked launch clock.
+        if mode == WarpMode::Time
+            && (self.all_clamped()
+                || self.sim.status == Status::Crashed
+                    && self.sim.grounded()
+                    && self.sim.companions.is_empty())
+        {
+            self.warp = Warp::Manual(Some((mode, index)));
+        } else if index == 0 {
             self.warp = Warp::REALTIME;
         } else if mode == WarpMode::Physics
             || (mode == current_mode && index < current_index)
@@ -529,7 +550,7 @@ impl Run {
     }
 
     pub fn running(&self) -> bool {
-        if !self.sim.companions.is_empty() {
+        if !self.sim.companions.is_empty() || self.time_selected() {
             return !self.paused();
         }
         !self.paused()
@@ -600,7 +621,11 @@ impl Run {
             self.sample_sticks();
         }
         if self.sim.waiting_on_pad() {
-            self.sim.step(1. / 60.);
+            if self.time_selected() {
+                self.sim.advance_clamped(self.warp_rate() / 60.);
+            } else {
+                self.sim.step(1. / 60.);
+            }
             return false;
         }
         if self

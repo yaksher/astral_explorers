@@ -43,6 +43,7 @@ struct Game {
     editor: Editor,
     other_bench: Option<Box<Editor>>,
     center: center::Center,
+    after_tracking_save: Option<center::Action>,
     world: mission::World,
     lan: Option<Box<Mission>>,
     screen: Screen,
@@ -471,7 +472,7 @@ fn main() -> Result<(), &'static str> {
                     m.capture_menu(true);
                     game.return_to_center();
                     game.editor.load_jets();
-                    game.start_flight(Departure::Orbit(Body::Azure));
+                    game.start_flight(Departure::Orbit(Body::Vale));
                     game.mission().capture_menu(true);
                     game.return_to_center();
                     game.editor = Editor::default();

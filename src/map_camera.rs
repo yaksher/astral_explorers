@@ -325,12 +325,6 @@ impl MapCamera {
                 (center, base)
             }
         };
-        let distance = base / self.zoom;
-        let (a, b) = self.angle.sin_cos();
-        let (s, c) = self.tilt.sin_cos();
-        let right = Vec3::new(b, a, 0.);
-        let up = Vec3::new(-a * c, b * c, -s);
-        let forward = up.cross(right);
         // A fitted trajectory zooms into the craft while keeping its
         // plotting plane. Every object focus orbits its exact position.
         let lens = if focus == Focus::Path {
@@ -341,6 +335,75 @@ impl MapCamera {
         if lens > 1. {
             target = target + (frame.position(f.sample()) - target) * (1. - 1. / lens);
         }
+        let mut map = self.optics(area, frame, focus, target, (focal, base, lens), dt);
+        let scale = map.scale;
+        // Do not collapse the ship into a body marker if the trajectory
+        // itself remains resolved, even on an interplanetary escape.
+        let compact = |center: Vec3, limit: f64| {
+            std::iter::once(frame.position(f.sample()))
+                .chain(path.iter().copied())
+                .all(|p| {
+                    let v = p - center;
+                    v.dot(v) * scale * scale < limit * limit
+                })
+        };
+        map.overview = system_extent() * scale < 20. && compact(frame.center(Body::Solis), 20.);
+        map.show_paths =
+            !map.overview && (f.body.radius() * scale >= 8. || !compact(frame.center(f.body), 8.));
+        map
+    }
+
+    pub(super) fn refit(&mut self) {
+        self.release_focus();
+        self.motion = None;
+    }
+
+    /// The station has a larger plotting area and no active pilot. Fit to
+    /// the chosen world, or follow the selected object at its live position.
+    pub(super) fn station(
+        &mut self,
+        g: &Canvas,
+        area: Rect,
+        frame: Reference,
+        focus: Focus,
+        sample: Option<Sample>,
+    ) -> Projection {
+        let focal = f64::from(g.h) * 3_f64.sqrt() * 0.5;
+        let half = f64::from(area.w.min(area.h)) * 0.5;
+        let fit = |radius: f64, fraction: f64| radius * (focal / (half * fraction)).hypot(1.);
+        let (pivot, base, minimum) = match focus {
+            Focus::System => (Vec3::ZERO, fit(system_extent(), 0.86), MIN_DISTANCE),
+            Focus::Body(b) => (
+                Vec3::ZERO,
+                fit(b.radius(), 0.68),
+                MIN_DISTANCE.max(2. * b.radius()),
+            ),
+            Focus::Craft => (
+                frame.position(sample.unwrap()),
+                fit(frame.origin.body.radius(), 0.46),
+                MIN_CRAFT_DISTANCE,
+            ),
+            _ => unreachable!(),
+        };
+        self.zoom = self.zoom.clamp(base / MAX_DISTANCE, base / minimum);
+        self.optics(area, frame, focus, pivot, (focal, base, 1.), g.i.dt)
+    }
+
+    fn optics(
+        &mut self,
+        area: Rect,
+        frame: Reference,
+        focus: Focus,
+        mut target: Vec3,
+        (focal, base, lens): (f64, f64, f64),
+        dt: f32,
+    ) -> Projection {
+        let distance = base / self.zoom;
+        let (a, b) = self.angle.sin_cos();
+        let (s, c) = self.tilt.sin_cos();
+        let right = Vec3::new(b, a, 0.);
+        let up = Vec3::new(-a * c, b * c, -s);
+        let forward = up.cross(right);
         let mut depth = distance;
         if dt > 0. {
             let motion = self.motion.get_or_insert(Motion {
@@ -373,19 +436,6 @@ impl MapCamera {
         }
         let lens = eye_range / depth;
         let scale = focal / depth;
-        // Do not collapse the ship into a body marker if the trajectory
-        // itself remains resolved, even on an interplanetary escape.
-        let compact = |center: Vec3, limit: f64| {
-            std::iter::once(frame.position(f.sample()))
-                .chain(path.iter().copied())
-                .all(|p| {
-                    let v = p - center;
-                    v.dot(v) * scale * scale < limit * limit
-                })
-        };
-        let overview = system_extent() * scale < 20. && compact(frame.center(Body::Solis), 20.);
-        let show_paths =
-            !overview && (f.body.radius() * scale >= 8. || !compact(frame.center(f.body), 8.));
         Projection {
             origin: frame.origin,
             right,
@@ -397,8 +447,8 @@ impl MapCamera {
             lens,
             center: (area.cx(), area.cy()),
             scale,
-            overview,
-            show_paths,
+            overview: false,
+            show_paths: true,
         }
     }
 }
@@ -476,7 +526,16 @@ impl Projection {
         Vec3::new(d.dot(self.right), d.dot(self.up), d.dot(self.forward))
     }
     pub(super) fn submit(&self, g: &mut Canvas, frame: Reference, flight: &Flight) {
-        let time = flight.time;
+        self.submit_terrain(g, frame, flight.terrain());
+    }
+
+    pub(super) fn submit_terrain(
+        &self,
+        g: &mut Canvas,
+        frame: Reference,
+        terrain: &astral_explorers::terrain::Terrain,
+    ) {
+        let time = frame.origin.time;
         let view = crate::landscape::View {
             axes: [self.right, self.up, self.forward],
             // The chart pivot leaves room for the instruments. Include the
@@ -496,7 +555,7 @@ impl Projection {
         }
         g.f.terrain
             .draw_system(
-                flight.terrain(),
+                terrain,
                 Body::ALL.map(|body| self.eye - frame.center(body)),
                 &view,
             )

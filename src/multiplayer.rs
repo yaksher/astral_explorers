@@ -83,6 +83,8 @@ pub struct Order {
 pub struct Brief {
     pub seen: Stamp,
     pub pilot: usize,
+    /// Serial of the view's primary hull, even when its pilot is in the bay.
+    pub ship: usize,
     pub active: u8,
     pub piloting: u8,
     pub fragments: usize,
@@ -175,10 +177,16 @@ impl Session {
             return None;
         }
         let ship = self.world().ship(seat.ship)?;
-        let selection = self.run.warp_selection();
+        let piloting = self.piloting();
+        let selection = if piloting == 0 && self.run.warp == Warp::REALTIME {
+            (self.run.tracking_mode(), 0)
+        } else {
+            self.run.warp_selection()
+        };
         let (limit, reason, slot) = self.run.limiting_ship(selection.0);
         Some(Brief {
             pilot,
+            ship: self.vehicles[seat.ship].id,
             seen: Stamp {
                 tick: self.tick,
                 lease: seat.term,
@@ -186,7 +194,7 @@ impl Session {
                 round: self.round,
             },
             active: self.active,
-            piloting: self.piloting(),
+            piloting,
             fragments: self.world().debris().len(),
             translation_keys: self.vehicles[seat.ship].translation_keys,
             target: seat.target,
@@ -460,6 +468,17 @@ impl Session {
                 }
                 self.reset_clock();
             }
+            // With no active cockpit there is nobody to vote. Only the
+            // host can increase the tracking rate in the current round.
+            Input::Flight(Command::Select(mode, index))
+                if id == 0
+                    && now.piloting == 0
+                    && (same_round || index == 0)
+                    && index < mode.rates().len() =>
+            {
+                self.run.command(Command::Select(mode, index));
+                self.next_round();
+            }
             _ if seat.in_bay => return false,
             Input::NextTarget if self.seats.len() > 1 => {
                 let mut next = (self.seats[id].target.unwrap() + 1) % self.seats.len();
@@ -691,6 +710,45 @@ mod tests {
         let mut request = order(s, id, Command::Pause);
         request.input = input;
         s.submit(id, request)
+    }
+
+    #[test]
+    fn t10_tracking_warp_requires_an_empty_cockpit_and_a_current_host_order() {
+        let mut s = start(2);
+        let rate = || Command::Select(WarpMode::Time, 1);
+        assert!(issue(&mut s, 0, Input::Return));
+        assert!(!issue(&mut s, 0, Input::Flight(rate())));
+        let stale = order(&s, 0, rate());
+        assert!(issue(&mut s, 1, Input::Return));
+        assert!(!s.submit(0, stale));
+        assert!(!issue(&mut s, 1, Input::Flight(rate())));
+        assert!(!issue(&mut s, 0, Input::Flight(Command::Stage)));
+        assert!(!issue(&mut s, 0, Input::Flight(Command::Throttle(1.))));
+        assert_eq!(s.brief(0).unwrap().rate, 1.);
+        press(&mut s, 0, rate());
+        let before = s.world().time;
+        s.advance();
+        assert!((s.world().time - before - 5. / 60.).abs() < 1e-8);
+        assert_eq!(s.brief(1).unwrap().rate, 5.);
+        press(&mut s, 0, Command::Select(WarpMode::Time, 0));
+        assert_eq!(s.brief(1).unwrap().rate, 1.);
+        press(&mut s, 0, rate());
+        assert!(issue(&mut s, 1, Input::Pilot(1)));
+        assert_eq!(s.brief(1).unwrap().rate, 1.);
+        assert!(!issue(&mut s, 0, Input::Flight(rate())));
+    }
+
+    #[test]
+    fn t10_tracking_hosts_can_advance_a_clamped_ship_without_launching_it() {
+        let mut s = Session::new(&Craft::default(), Site::Apron).unwrap();
+        assert!(issue(&mut s, 0, Input::Return));
+        assert_eq!(s.brief(0).unwrap().selection, (WarpMode::Time, 0));
+        press(&mut s, 0, Command::Select(WarpMode::Time, 2));
+        s.advance();
+        assert_eq!(s.world().status, Status::Pad);
+        assert!((s.world().time - 10. / 60.).abs() < 1e-8);
+        assert!(issue(&mut s, 0, Input::Pilot(0)));
+        assert_eq!(s.brief(0).unwrap().selection, (WarpMode::Physics, 0));
     }
 
     #[test]

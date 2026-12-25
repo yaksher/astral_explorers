@@ -30,14 +30,15 @@ impl std::fmt::Display for Label<'_> {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Kind {
+pub(crate) enum Kind {
     Rocket,
     Plane,
     Probe,
+    Debris,
 }
 
 impl Kind {
-    fn of(parts: &[Instance]) -> Self {
+    pub(crate) fn of(parts: &[Instance]) -> Self {
         let mut probe = false;
         let mut crew = false;
         for part in parts {
@@ -60,11 +61,20 @@ impl Kind {
         }
     }
 
-    fn draw(self, g: &mut Canvas, (x, y): Point, ink: Color, grounded: bool) {
+    pub(crate) fn draw(self, g: &mut Canvas, (x, y): Point, ink: Color, grounded: bool) {
         // A dark backing keeps the silhouette legible over terrain and orbits.
         g.circle(x, y, 12., DARK);
         let y = if grounded { y - 1.5 } else { y };
         match self {
+            Self::Debris => {
+                for (dx, dy, size) in [(-4., -2., 4.), (4., -5., 2.5), (2., 4., 3.)] {
+                    let (u, v) = (x + dx, y + dy);
+                    g.quad(
+                        [(u - size, v), (u, v - size), (u + size, v), (u, v + size)],
+                        [ink; 4],
+                    );
+                }
+            }
             Self::Rocket => {
                 g.triangle((x, y - 10.), (x - 3.3, y - 4.), (x + 3.3, y - 4.), ink);
                 g.fill(rect(x - 3.3, y - 4., 6.6, 9.5), ink);
@@ -122,6 +132,42 @@ impl Marker {
     }
 }
 
+// Spread subpixel formations around the pilot, keeping a leader to the
+// true projection. A stable order prevents jitter as the camera moves.
+pub(super) fn place(
+    placed: impl Iterator<Item = Point> + Clone,
+    anchor: Point,
+    pilot: Option<Point>,
+    body: Option<Point>,
+    viewport: Rect,
+) -> Point {
+    let fits = |p: Point| {
+        pilot.is_none_or(|q| distance_sq(p, q) >= 32. * 32.)
+            && body.is_none_or(|q| distance_sq(p, q) >= 22. * 22.)
+            && placed.clone().all(|q| distance_sq(p, q) >= 27. * 27.)
+    };
+    if fits(anchor) {
+        return anchor;
+    }
+    for ring in 1..=4 {
+        let r = 34. * ring as f32;
+        for (dx, dy) in [
+            (1., -0.55),
+            (-1., -0.55),
+            (1., 0.55),
+            (-1., 0.55),
+            (0., -1.),
+            (0., 1.),
+        ] {
+            let p = (anchor.0 + r * dx, anchor.1 + r * dy);
+            if viewport.inset(13.).has(p.0, p.1) && fits(p) {
+                return p;
+            }
+        }
+    }
+    anchor
+}
+
 #[derive(Default)]
 pub(super) struct Markers {
     visible: Vec<Marker>,
@@ -133,45 +179,6 @@ impl Markers {
         self.visible
             .iter()
             .find(|m| distance_sq(m.point, cursor) <= 144.)
-    }
-
-    // Spread subpixel formations around the pilot, keeping a leader to the
-    // true projection. A stable order prevents jitter as the camera moves.
-    fn place(
-        &self,
-        anchor: Point,
-        pilot: Option<Point>,
-        body: Option<Point>,
-        viewport: Rect,
-    ) -> Point {
-        let fits = |p: Point| {
-            pilot.is_none_or(|q| distance_sq(p, q) >= 32. * 32.)
-                && body.is_none_or(|q| distance_sq(p, q) >= 22. * 22.)
-                && self
-                    .visible
-                    .iter()
-                    .all(|m| distance_sq(p, m.point) >= 27. * 27.)
-        };
-        if fits(anchor) {
-            return anchor;
-        }
-        for ring in 1..=4 {
-            let r = 34. * ring as f32;
-            for (dx, dy) in [
-                (1., -0.55),
-                (-1., -0.55),
-                (1., 0.55),
-                (-1., 0.55),
-                (0., -1.),
-                (0., 1.),
-            ] {
-                let p = (anchor.0 + r * dx, anchor.1 + r * dy);
-                if viewport.inset(13.).has(p.0, p.1) && fits(p) {
-                    return p;
-                }
-            }
-        }
-        anchor
     }
 
     pub fn layout(&mut self, g: &Canvas, map: &Projection, f: &Flight, roster: Roster<'_>) {
@@ -192,7 +199,13 @@ impl Markers {
             let body = (map.scale * sample.body.radius() < 12.)
                 .then(|| map.project(map.origin.center_at(sample.body, sample.time)))
                 .flatten();
-            let point = self.place(anchor, pilot, body, viewport);
+            let point = place(
+                self.visible.iter().map(|m| m.point),
+                anchor,
+                pilot,
+                body,
+                viewport,
+            );
             self.visible.push(Marker {
                 anchor,
                 point,

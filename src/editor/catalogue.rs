@@ -204,7 +204,11 @@ impl Scroll {
         self.scroll_rows(g, bounds(g.h), track, total, visible) * COLUMNS
     }
 
-    pub(super) fn show_row(&mut self, row: usize, visible: usize) {
+    pub(crate) fn first_row(&self, total: usize, visible: usize) -> usize {
+        (self.row.round() as usize).min(total.saturating_sub(visible))
+    }
+
+    pub(crate) fn show_row(&mut self, row: usize, visible: usize) {
         self.row = self
             .row
             .clamp((row + 1).saturating_sub(visible) as f32, row as f32);

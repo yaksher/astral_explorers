@@ -13,6 +13,9 @@ use std::{
 };
 
 type Parked = Option<Arc<Session>>;
+#[path = "station_time.rs"]
+mod station_time;
+
 const MAGIC: &[u8; 4] = b"KMW\x01";
 const LIMIT: usize = recording::MAX_BYTES + MAGIC.len();
 
@@ -78,6 +81,7 @@ fn restore(dir: &Path, mut progress: impl FnMut(u32, u32) -> bool) -> io::Result
 
 pub(crate) struct World {
     pub parked: Parked,
+    tracking_clock: Option<station_time::Clock>,
     files: Files<Parked>,
     pub persistent: bool,
 }
@@ -85,6 +89,7 @@ impl Default for World {
     fn default() -> Self {
         Self {
             parked: None,
+            tracking_clock: None,
             files: Files::new(format!(
                 "World/model{}",
                 astral_explorers::recording::STOCK_MODEL

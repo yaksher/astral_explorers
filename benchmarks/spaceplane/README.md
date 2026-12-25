@@ -113,7 +113,7 @@ cargo run --release --frozen -- --capture target/survey-hop.png recording benchm
 Two independent traces open the center's **H** hangar, press **Enter** for the
 runway, apply **Z** throttle, and rotate after 62 m/s with ordinary pitch keys.
 The Breeze nozzle stays fixed. Both traces target 3.4° nose up on takeoff.
-The linked mirror wing pair survives the design round trip. In model 195
+The linked mirror wing pair survives the design round trip. In model 197
 each fuselage holds 4,000 kg of liquid fuel. Survey carries 2,400 kg in the forward
 tank and leaves the aft tank empty to balance the 1,500 kg Breeze turbofan.
 The departure trace clears 1 m after 291.51 m of travel, then stays above it

@@ -27,6 +27,8 @@ mod node_geometry;
 mod planner;
 #[path = "chart_pose.rs"]
 mod pose;
+#[path = "station_map.rs"]
+mod station_map;
 use crate::{draw::*, mission::MapAction};
 use astral_explorers::flight::{Body, Flight, Maneuver, Sample, Status, Vec3};
 #[cfg(test)]
@@ -34,8 +36,9 @@ use astral_explorers::flight::{LUNE_ORBIT, LUNE_RADIUS, LUNE_SOI, VALE_RADIUS, l
 use map_camera::MapCamera;
 use map_frame::Origin;
 use map_track::{Path, Track};
-pub(crate) use map_vessels::Roster;
+pub(crate) use map_vessels::{Kind, Roster};
 use planner::Planner;
+pub(crate) use station_map::StationMap;
 
 const MAP_VERTICAL_INSET: f32 = 350.;
 const CROSSING_RADIUS: f32 = 11.5;
@@ -944,30 +947,32 @@ impl Chart {
         if key(g, rect(x, y + 319., 169., 29.), mode, self.rotate_parent) {
             self.rotate_parent = !self.rotate_parent;
         }
-        // The perspective ruler measures distance in the plane of the pivot.
-        let length = scale_length(scale);
-        let width = (length * scale) as f32;
-        let center = r.cx();
-        let y = r.bottom() - 12.;
-        for edge in [center - width * 0.5, center + width * 0.5] {
-            g.line((edge, y - 5.), (edge, y + 4.), 1.6, WHITE);
-        }
-        g.line(
-            (center - width * 0.5, y),
-            (center + width * 0.5, y),
-            1.6,
-            WHITE,
-        );
-        let (value, unit) = distance_units(length);
-        g.center(
-            center,
-            y - 21.,
-            13.,
-            WHITE,
-            MONO,
-            format_args!("{value:.0} {unit}"),
-        );
+        ruler(g, scale, (r.cx(), r.bottom() - 12.));
     }
+}
+
+// The perspective ruler measures distance in the plane of the pivot.
+fn ruler(g: &mut Canvas, scale: f64, (center, y): Point) {
+    let length = scale_length(scale);
+    let width = (length * scale) as f32;
+    for edge in [center - width * 0.5, center + width * 0.5] {
+        g.line((edge, y - 5.), (edge, y + 4.), 1.6, WHITE);
+    }
+    g.line(
+        (center - width * 0.5, y),
+        (center + width * 0.5, y),
+        1.6,
+        WHITE,
+    );
+    let (value, unit) = distance_units(length);
+    g.center(
+        center,
+        y - 21.,
+        13.,
+        WHITE,
+        MONO,
+        format_args!("{value:.0} {unit}"),
+    );
 }
 
 /// Major divisions of the map ruler and the distant range rings.

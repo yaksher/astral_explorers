@@ -21,7 +21,7 @@ padding. The whole file is limited to 64 MiB.
 |---|---|---|
 | Magic and version | 4 bytes | ASCII KMR followed by byte 6 |
 | Units | 12 bytes | ASCII `m \|kg\|s \|rad` |
-| Rate, model | 2 × u32 | 60 Hz. Model 195 for native parts only, model 196 when either vehicle uses imported hardware. Model 196 also accounts for the higher yield strengths of imported connections. |
+| Rate, model | 2 × u32 | 60 Hz. Model 197 for native parts only, model 198 when either vehicle uses imported hardware. Model 198 also accounts for the higher yield strengths of imported connections. |
 | Part catalogue | u32 | IEEE CRC-32 of the stock manifest bytes loaded at launch, XOR with the CRC-32 of the local manifest when either vehicle uses imported hardware |
 | Ticks | u32 | Number of running control ticks, at most 5,184,000 |
 | Pilot, target | 2 blobs | UTF-8 craft designs (KSP7 radial, KSP8 with mirror groups, KSP9 with struts, KSP10 with configurable wings, KSP11 with gimbal limits), each at most 512 KiB. Empty target for solo flight |
@@ -66,6 +66,10 @@ changes use the same inertial axes as the simulation.
 | 29–31 | Select craft, delete craft, delete debris | u32 index in the corresponding list |
 | 32 | Cull debris | u32 count to keep, oldest-first flag |
 | 33 | Reduce manual physics warp due to load | u8 index from 0 to 3 on the physics ladder |
+
+With every ship clamped, an explicit time selection (tag 6) advances the
+world at the selected rate, including 1×. Cancel warp (tag 1) restores
+the idle pad clock. The tracking station uses these existing commands.
 
 The live writer records tag 33 at the completed tick. It can only lower a
 manual physics selection. During playback the same edge sets the rate

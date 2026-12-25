@@ -3,8 +3,8 @@
 use super::*;
 use crate::editor::Connection;
 use astral_explorers::{
-    craft::Craft,
-    flight::{Debris, Flight},
+    craft::{Craft, Instance},
+    flight::{Debris, Flight, Sample},
     pilot::multiplayer::{
         Brief, Input, Order, PILOTS, Request, Ship, Stamp,
         lan::{Guest, Host},
@@ -197,6 +197,43 @@ impl Mission {
 
     pub(crate) fn lan_ships(&self) -> &[Ship] {
         self.network.as_ref().map_or(&[], |n| &n.ships)
+    }
+
+    pub(crate) fn lan_vessels(&self) -> impl Iterator<Item = (&Ship, Sample, &[Instance])> {
+        let sim = &self.run.sim;
+        self.brief().into_iter().flat_map(move |brief| {
+            // present_ship keeps the selected hull as the primary and
+            // appends every other hull after the real debris in roster order.
+            let mut peers = sim.debris()[brief.fragments..].iter();
+            self.lan_ships().iter().map(move |ship| {
+                if ship.id == brief.ship {
+                    (ship, sim.sample(), sim.display_group().instances.as_slice())
+                } else {
+                    let hull = peers.next().expect("missing LAN hull");
+                    (ship, hull.sample(), hull.instances())
+                }
+            })
+        })
+    }
+
+    pub(crate) fn tracking_rate(
+        &mut self,
+        mode: WarpMode,
+        index: usize,
+    ) -> Result<(), &'static str> {
+        let n = self.network.as_mut().ok_or("No LAN session")?;
+        if n.pending.is_some() {
+            return Err("Waiting for the host");
+        }
+        let brief = n.brief().ok_or("No connection to the host")?;
+        if brief.pilot != 0 || brief.piloting != 0 {
+            return Err("Only the host can set warp when all pilots are at the center");
+        }
+        if index >= mode.rates().len() {
+            return Err("Invalid warp rate");
+        }
+        n.send(Input::Flight(Command::Select(mode, index)));
+        Ok(())
     }
 
     pub(crate) fn lan_debris(&self) -> &[Debris] {
@@ -536,6 +573,10 @@ mod tests {
             .is_err()
         );
         assert_eq!(guest.brief().unwrap().piloting, 0);
+        wait(&mut host, |b| b.piloting == 0);
+        assert!(guest.tracking_rate(WarpMode::Time, 1).is_err());
+        host.tracking_rate(WarpMode::Time, 1).unwrap();
+        wait(&mut guest, |b| b.rate == 5.);
         for m in [&mut host, &mut guest] {
             assert_eq!(
                 request(m, Input::Launch(Box::default(), Site::Apron)),
@@ -550,6 +591,16 @@ mod tests {
         assert_eq!(host.lan_ships().iter().filter(|s| s.active).count(), 2);
         assert_eq!(host.lan_debris().len(), 0);
         assert_eq!(request(&mut guest, Input::Return), Ok(false));
+        assert_eq!(guest.brief().unwrap().ship, 3);
+        assert_eq!(guest.lan_vessels().count(), 4);
+        for (ship, sample, parts) in guest.lan_vessels() {
+            assert_eq!(parts.len(), ship.parts);
+            assert_eq!(sample == guest.run.sim.sample(), ship.id == 3);
+            assert_eq!(sample.body, ship.body);
+            let height =
+                (sample.pos - sample.body.position(sample.time)).len() - sample.body.radius();
+            assert_eq!(height < 1000., ship.grounded);
+        }
         assert_eq!(request(&mut guest, Input::Delete(3)), Ok(false));
         assert_eq!(request(&mut guest, Input::Pilot(1)), Ok(true));
         assert_eq!(guest.run.sim.status, Status::Flying);

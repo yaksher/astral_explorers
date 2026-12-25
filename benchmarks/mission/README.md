@@ -453,6 +453,10 @@ Models 193 and 194 let quiet stacks go to sleep on rotating ground and wake toge
 
 Models 195 and 196 apply [vectored thrust](../../tracker/22.md#engine-thrust-vectoring) at each motor mount. Kestrel drops the solids at tick 3,167 and releases the core during ascent at 22,076. Pico finishes the parking orbit and flies the transfer. Lune entry occurs at 1,078,204 and descent braking begins at 1,361,812. Both encounter records match model 193. The [Survey hop](../spaceplane/README.md) uses the elevons to pitch with a fixed Breeze nozzle.
 
+### Tracking station clock
+
+Models 197 and 198 allow the [tracking station](../../tracker/32.md#tracking-station-map-and-time-warp) to advance a fleet even while its last craft is held on the launch clamp. The five mission recordings and [Survey hop](../spaceplane/README.md) have the same inputs as model 195. Only the model number and trailing checksum changed.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through
@@ -574,7 +578,7 @@ time, coast epoch, orientation, momentum, gear, mass, throttle, translation,
 warp, stop reason, wear, inventories, heat, debris motion, impact records,
 cut energy, pending work, touchdown and peak load. The 60 Hz replays also
 restore a private playback copy immediately before each change and advance
-it across the boundary. All 80 runs and 84 restores matched for model 195.
+it across the boundary. All 80 runs and 84 restores matched for model 197.
 
 [Contact groups](contacts.txt) start with the index of the first accepted
 pair. Equal accepted times share one record. The two groups cover the slow and fast hits.

@@ -15,6 +15,7 @@ The tracking station permits deletion of an unpiloted ship by its owner. Each st
 ## Consent
 
 - A request names a physics or time warp rate, or an absolute maneuver epoch. The proposer votes once. Every pilot in flight has one vote, including the host. Anyone at the center, in the VAB or in tracking stays connected without blocking a vote.
+- When nobody is flying, only the host can set the rate from the tracking station. The host can return to 1× at any time. An increase requires the current round. Taking control of a ship restores 1× and the ordinary vote rules.
 - Period and Option-period acknowledge the displayed request regardless of its mode. A click on the same rate works too. Votes are idempotent within a round. A stale increase cannot approve a different proposal. At 1×, comma dismisses a proposal. At higher rates it steps below the effective rate immediately, even if the selected rate is above an altitude limit.
 - Membership changes, fleet edits, returning to the space center and switching ships cancel consent and restore 1×. A contact, safety stop or expired node discards pending consent. Manual physics warp keeps its selected rate through touchdown and collisions. A disconnect never supplies the last vote.
 - A moving flight in the atmosphere selects physics warp for the group. Waiting stacks, landed craft and settled wrecks allow the rest of the fleet to use time warp. Selecting or rejoining a parked ship wakes it at its current surface pose. Ignition from a clamp restores 1× and clears a pending request.

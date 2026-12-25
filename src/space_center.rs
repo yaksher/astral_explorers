@@ -1,7 +1,10 @@
 //! A local flight branches from a parked world. A LAN session keeps a
 //! live worker while the player uses assembly and the tracking station.
 use super::*;
-use crate::center::{Action as Choice, Id, Row};
+use crate::{
+    center::{Action as Choice, Clock, Id, Row},
+    chart::Kind,
+};
 use astral_explorers::{
     flight::{Debris, Site},
     pilot::multiplayer::Input as Order,
@@ -11,6 +14,8 @@ use astral_explorers::{
 fn fragments(rows: &mut Vec<Row>, pieces: &[Debris], delete: bool) {
     rows.extend(pieces.iter().enumerate().map(|(i, d)| Row {
         id: Id::Debris(i),
+        sample: d.sample(),
+        icon: Kind::Debris,
         name: format!("Debris {}", i + 1),
         status: if d.parked() {
             Status::Landed
@@ -38,10 +43,12 @@ impl Game {
                 .iter()
                 .filter(|v| v.owner == brief.pilot)
                 .count();
-            for v in m.lan_ships() {
+            for (v, sample, parts) in m.lan_vessels() {
                 let mine = v.owner == brief.pilot && !v.active && !m.lan_pending();
                 rows.push(Row {
                     id: Id::Ship(v.id),
+                    sample,
+                    icon: Kind::of(parts),
                     name: format!(
                         "P{}  /  Ship {}{}",
                         v.owner + 1,
@@ -69,6 +76,8 @@ impl Game {
             for (i, (v, ship)) in s.vessels().iter().zip(f.ships()).enumerate() {
                 rows.push(Row {
                     id: Id::Ship(i),
+                    sample: ship.sample(),
+                    icon: Kind::of(&ship.display_group().instances),
                     name: v.name.clone(),
                     status: ship.status,
                     grounded: ship.grounded(),
@@ -159,7 +168,17 @@ impl Game {
     pub(super) fn poll_world(&mut self) {
         match self.world.poll() {
             Ok(true) if matches!(self.screen, Screen::Flight(_)) => self.home(),
-            Err(e) => self.notify(e),
+            Ok(true) => {
+                if let Some(action) = self.after_tracking_save.take()
+                    && let Err(why) = self.choose(action)
+                {
+                    self.notify(why);
+                }
+            }
+            Err(e) => {
+                self.after_tracking_save = None;
+                self.notify(e);
+            }
             _ => {}
         }
         if let Some(m) = &mut self.lan {
@@ -183,7 +202,45 @@ impl Game {
         self.editor.connected = self.lan.is_some();
     }
 
+    fn tracking_clock(&self) -> Option<Clock> {
+        if let Some(m) = &self.lan {
+            let b = m.brief()?;
+            let locked = if m.lan_pending() {
+                Some("Waiting for the host")
+            } else if b.piloting != 0 {
+                Some("Pilots control warp")
+            } else if b.pilot != 0 {
+                Some("Host controls warp")
+            } else {
+                None
+            };
+            return Some(Clock {
+                mode: b.selection.0,
+                rate: Some(b.rate),
+                limit: (b.limit.0, b.limit.1),
+                locked,
+            });
+        }
+        if self.world.parked.as_ref()?.vessels().is_empty() {
+            return None;
+        }
+        let active = self.world.tracking_warp();
+        let mode = active.map_or_else(|| self.world.tracking_mode(), |(mode, _)| mode);
+        Some(Clock {
+            mode,
+            rate: active.map(|(mode, i)| mode.rates()[i]),
+            limit: self.world.tracking_limit(mode),
+            locked: None,
+        })
+    }
+
     pub(super) fn draw_center(&mut self, g: &mut Canvas) {
+        if self.center.tracking
+            && self.lan.is_none()
+            && let Err(why) = self.world.tracking_tick(g.i.dt)
+        {
+            self.center.notify(why);
+        }
         let rows = if self.center.tracking {
             self.rows()
         } else {
@@ -203,8 +260,16 @@ impl Game {
         } else {
             &self.editor
         };
-        let action = self.center.draw(g, pad.design_name(), &rows, pilot, world);
-        g.f.scene[18] = self.clouds as u8 as f32;
+        let clock = if self.center.tracking {
+            self.tracking_clock()
+        } else {
+            None
+        };
+        let action = self
+            .center
+            .draw(g, pad.design_name(), &rows, pilot, world, clock);
+        let slot = if g.f.scene[2] == 2. { 30 } else { 18 };
+        g.f.scene[slot] = self.clouds as u8 as f32;
         if let Some(action) = action
             && let Err(why) = self.choose(action)
         {
@@ -213,7 +278,42 @@ impl Game {
     }
 
     fn choose(&mut self, action: Choice) -> Result<(), &'static str> {
+        // Commit station time before branching a flight or editing the fleet.
+        // Only continue the requested action after a successful publication.
+        if self.lan.is_none()
+            && self.world.tracking_warp().is_some()
+            && matches!(
+                action,
+                Choice::CloseTracking | Choice::Pilot(_) | Choice::Delete(_) | Choice::Cull { .. }
+            )
+        {
+            self.world.set_tracking_warp(None)?;
+            if self.world.busy() {
+                self.after_tracking_save = Some(action);
+                return Ok(());
+            }
+        }
         match action {
+            Choice::CloseTracking => {
+                if let Some(m) = &mut self.lan
+                    && let Some(b) = m.brief()
+                    && b.pilot == 0
+                    && b.piloting == 0
+                    && !m.lan_pending()
+                {
+                    m.tracking_rate(b.selection.0, 0)?;
+                }
+                self.home();
+            }
+            Choice::Warp(rate) => {
+                if let Some(m) = &mut self.lan {
+                    if let Some((mode, index)) = rate {
+                        m.tracking_rate(mode, index)?;
+                    }
+                } else {
+                    self.world.set_tracking_warp(rate)?;
+                }
+            }
             Choice::Bay => self.open_bench(false),
             Choice::Hangar => self.open_bench(true),
             Choice::Launch => {
@@ -360,7 +460,14 @@ mod debris_mass_tests {
         assert_eq!(rows[1].debris_mass, Some(pieces[1].mass()));
         let draw = |c: &mut Center, rows: &[Row], input: Input, lan| {
             let mut f = Frame::default();
-            let action = c.draw(&mut Canvas::new(&mut f, &input), "Kestrel", rows, lan, None);
+            let action = c.draw(
+                &mut Canvas::new(&mut f, &input),
+                "Kestrel",
+                rows,
+                lan,
+                None,
+                None,
+            );
             (action, f)
         };
         let click = |c: &mut Center, rows: &[Row], label: &str, lan| {

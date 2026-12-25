@@ -2061,6 +2061,12 @@ impl Flight {
         self.status == Status::Pad && self.companions.is_empty() && self.debris.is_empty()
     }
 
+    /// Follow the same rotating clamp as an idle member of a larger fleet.
+    pub(crate) fn advance_clamped(&mut self, dt: f64) {
+        debug_assert!(self.waiting_on_pad());
+        self.advance_vehicle(self.time + dt, None);
+    }
+
     /// Until ignition the stack is restrained to the launch deck. Gear
     /// can move the supports without advancing the mission clock.
     pub fn step(&mut self, dt: f64) {

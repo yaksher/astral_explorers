@@ -51,6 +51,63 @@ fn click(g: &mut Game, label: &str) {
 }
 
 #[test]
+fn tracking_controls_advance_a_hidden_orbiter_and_save_before_piloting() {
+    let dir = std::env::temp_dir().join(format!("astral-tracking-ui-{}", std::process::id()));
+    fs::create_dir(&dir).unwrap();
+    let mut game = start(&dir);
+    game.editor.load_jets();
+    game.start_flight(Departure::Orbit(Body::Vale));
+    game.mission().set_menu(true);
+    click(&mut game, "RETURN TO SPACE CENTER");
+    click(&mut game, "Tracking Station");
+    let mut frame = Frame::default();
+    let key = |k: u8| {
+        let mut i = test_input();
+        i.hits[k as usize] = 1;
+        i
+    };
+    let sample = |g: &Game| g.world.parked.as_ref().unwrap().run().sim.sample();
+    let before = sample(&game);
+    click(&mut game, "Vernier");
+    click(&mut game, "Craft");
+    game.render(&test_input(), &mut frame);
+    assert_eq!(frame.scene[2], 2.);
+    let labels = &frame.texts[..frame.active_labels];
+    assert!(
+        labels
+            .iter()
+            .any(|t| t.text == "No objects match these filters.")
+    );
+    assert!(
+        !labels
+            .iter()
+            .any(|t| t.text == "Vernier" || t.text == "Pilot")
+    );
+    click(&mut game, "5x");
+    assert_eq!(sample(&game), before);
+    game.render(&key(b'.'), &mut frame);
+    assert_eq!(game.world.tracking_warp(), Some((WarpMode::Time, 2)));
+    game.render(&key(b','), &mut frame);
+    assert_eq!(game.world.tracking_warp(), Some((WarpMode::Time, 1)));
+    game.render(&key(b'P'), &mut frame);
+    wait(&mut game);
+    assert!(game.world.tracking_warp().is_none());
+    let after = sample(&game);
+    assert!((after.time - before.time - 20. / 60.).abs() < 1e-8);
+    assert_ne!(after.pos, before.pos);
+    click(&mut game, "Craft");
+    click(&mut game, "Vernier");
+    click(&mut game, "5x");
+    click(&mut game, "Pilot");
+    let resumed = game.mission().run.sim.sample();
+    assert!(resumed.time > after.time);
+    assert_eq!(resumed, sample(&game));
+    drop(game);
+    assert_eq!(sample(&start(&dir)), resumed);
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn persistent_world_cold_restart_reverts_resume_deletion_and_reset() {
     let dir = std::env::temp_dir().join(format!("astral-world-{}", std::process::id()));
     fs::create_dir(&dir).unwrap();
@@ -108,6 +165,7 @@ fn persistent_world_cold_restart_reverts_resume_deletion_and_reset() {
     click(&mut g, "Delete");
     click(&mut g, "Confirm delete");
     assert_eq!(g.world.parked.as_ref().unwrap().vessels().len(), 1);
+    click(&mut g, "Debris cleanup");
     click(&mut g, "Cull debris to 0");
     click(&mut g, "Confirm cull");
     drop(g);
