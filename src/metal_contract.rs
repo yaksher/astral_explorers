@@ -189,8 +189,8 @@ fn metal_helper(name: &str, extra_shader: &str) -> (Command, PathBuf) {
 
 // Co-translate the camera and the craft across a rounding boundary at
 // planetary distance. A premature conversion of the craft origin to f32
-// jumps by one metre here, even though the motion is only one centimetre.
-fn lunar_views() -> (super::Frame, [super::Scene; 3]) {
+// jumps by at least one metre for one centimetre of motion.
+fn lunar_views(time: f64) -> (super::Frame, [super::Scene; 3]) {
     use crate::{
         draw::{Canvas, rect},
         spatial::{FlightCamera, pilot},
@@ -204,7 +204,7 @@ fn lunar_views() -> (super::Frame, [super::Scene; 3]) {
     let mut f = Flight::try_new(&craft).unwrap();
     f.orbit_test();
     f.body = Body::Moon;
-    f.time = 24_000.;
+    f.time = time;
     let center = moon_pos(f.time) + Vec3::Y * (MOON_RADIUS + 67_000.);
     let low = center.y as f32;
     let mid = (f64::from(low) + f64::from(low.next_up())) * 0.5;
@@ -245,13 +245,29 @@ fn lunar_views() -> (super::Frame, [super::Scene; 3]) {
 
 #[test]
 fn t08_centimeter_motion_near_lune() {
-    lunar_views();
+    // Full-scale Y here has a 32 m f32 spacing.
+    lunar_views(24_000.);
+    lunar_views(lunar_readback_time());
+}
+
+fn lunar_readback_time() -> f64 {
+    use astral_explorers::flight::{Body, MOON_ORBIT, moon_pos};
+    use std::f64::consts::TAU;
+    // Keep the deliberately misrounded control inside the viewport.
+    // Select a point on the real orbit with Y = 12 Mm (1 m f32 spacing).
+    // The other axis still spans almost the full Earth–Moon distance.
+    let start = moon_pos(0.);
+    let phase = (12_000_000. / MOON_ORBIT).acos();
+    let time = (phase - start.x.atan2(start.y)).rem_euclid(TAU) / TAU * Body::Moon.period();
+    let y = moon_pos(time).y as f32;
+    assert_eq!(y.next_up() - y, 1.);
+    time
 }
 
 #[test]
 #[ignore = "needs a Metal device and the macOS SDK"]
 fn t08_metal_centimeter_motion_near_lune() {
-    let (frame, scenes) = lunar_views();
+    let (frame, scenes) = lunar_views(lunar_readback_time());
     let model = &frame.model;
     let hull = &model.mesh.vertices[..];
     let indices = &model.mesh.indices[..model.opaque_count];
