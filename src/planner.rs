@@ -11,11 +11,24 @@ use node_menu::OrbitMenu;
 
 pub(super) const FOCUS_BUTTON: Rect = rect(12., 494., 228., 29.);
 
+/// Lock the inertial goal on the first powered step. Neither the editable
+/// components nor the steering cue should shrink as thrust accumulates.
+#[derive(Clone, Copy)]
+struct BurnProgress {
+    selection: (usize, Maneuver),
+    baseline: Vec3,
+    goal: Vec3,
+}
+
 #[derive(Default)]
 pub(super) struct Planner {
     nodes: Vec<Maneuver>,
     selected: usize,
-    first: usize,
+    first: usize,    // start of the forecast slice, including a late impulse
+    upcoming: usize, // first node with an editable map hub
+    burn: Option<BurnProgress>,
+    remaining: Option<Vec3>,
+    duration: Option<f64>,
     dirty: bool,
     pub target: Option<(f64, Vec3)>,
     pub track: Track,
@@ -69,6 +82,10 @@ impl Planner {
 }
 
 impl Chart {
+    pub(crate) fn burn_estimate(&self) -> (Option<Vec3>, Option<f64>) {
+        (self.planner.remaining, self.planner.duration)
+    }
+
     pub(crate) fn remove_selected_node(&mut self, f: &Flight) {
         let before = self.planner.selection();
         self.planner.remove_selected();
@@ -106,29 +123,60 @@ impl Planner {
     }
 
     pub fn reachable(&self) -> std::ops::Range<usize> {
-        self.first..self.first + self.track.data.nodes.len()
+        self.upcoming..self.first + self.track.data.nodes.len()
     }
 
     pub fn focus(&self, index: usize) -> Option<Sample> {
-        let i = index.checked_sub(self.first)?;
-        Some(self.track.data.nodes.get(i)?.sample)
+        self.reachable()
+            .contains(&index)
+            .then(|| self.track.data.nodes[index - self.first].sample)
     }
     pub fn active(&self) -> bool {
         !self.nodes.is_empty()
     }
+    fn residual(&self) -> Option<(usize, Vec3)> {
+        // A late burn replaces the last expired slot in the slice. No other
+        // past nodes (including elapsed time markers) enter the forecast.
+        self.remaining
+            .map(|dv| (self.selected.saturating_sub(self.first), dv))
+    }
     pub fn preview_start(&self) -> Option<usize> {
+        let residual = self.residual();
         self.nodes[self.first..]
             .iter()
-            .position(|n| n.magnitude() > 0.)
+            .enumerate()
+            .position(|(i, n)| match residual {
+                Some((at, dv)) if i == at => dv != Vec3::ZERO,
+                _ => n.magnitude() > 0.,
+            })
             .map(|i| i + 1)
             .filter(|&i| i <= self.track.data.nodes.len())
     }
     pub fn refresh(&mut self, f: &Flight, refresh: bool) {
-        let first = self.nodes.partition_point(|n| n.time < f.time);
-        if first != self.first || refresh || self.dirty {
+        let selected = self.selected();
+        let active = self
+            .burn
+            .filter(|b| Some(b.selection) == selected && b.baseline != f.thrust_delta_v);
+        let remaining = active.map(|b| b.goal - (f.thrust_delta_v - b.baseline));
+        self.upcoming = self.nodes.partition_point(|n| n.time < f.time);
+        // Keep the current burn in the forecast through its scheduled time.
+        // Afterward the residual starts now, even on a cached unpowered coast.
+        let late = remaining.is_some() && self.selected < self.upcoming;
+        let first = self.upcoming - usize::from(late);
+        let moved = late
+            && self
+                .track
+                .data
+                .nodes
+                .first()
+                .is_none_or(|n| n.sample.time != f.time);
+        if first != self.first || refresh || self.dirty || remaining != self.remaining || moved {
             self.first = first;
+            self.remaining = remaining;
             if first < self.nodes.len() {
-                self.track.forecast(f, &self.nodes[first..]);
+                let residual = self.residual();
+                f.forecast_plan_into(&mut self.track.data, &self.nodes[first..], residual);
+                self.track.invalidate_projection();
             } else {
                 self.track.clear();
             }
@@ -137,9 +185,8 @@ impl Planner {
             }
             self.dirty = false;
         }
-        // Keep the last inertial cue through the burn, even after its
-        // epoch has passed and it no longer participates in predictions.
-        if self.selected >= first {
+        // Keep the last steering cue when the scheduled epoch passes.
+        if self.selected >= self.upcoming {
             self.target = self
                 .track
                 .data
@@ -149,6 +196,24 @@ impl Planner {
                     let node = self.nodes[self.selected];
                     (node.time, state.delta_v(node))
                 });
+        }
+        self.duration = selected.and_then(|(_, node)| {
+            f.burn_time(remaining.map_or_else(|| node.magnitude(), |v| v.len()))
+        });
+        if active.is_none() {
+            // Ignore unrelated thrust more than a minute before burn start.
+            self.burn = selected.and_then(|selection| {
+                let node = selection.1;
+                let lead = node.time - f.time - 0.5 * self.duration.unwrap_or_default();
+                if node.magnitude() < 1e-6 || lead > 60. {
+                    return None;
+                }
+                Some(BurnProgress {
+                    selection,
+                    goal: self.target?.1,
+                    baseline: f.thrust_delta_v,
+                })
+            });
         }
     }
     pub fn insert(&mut self, node: Maneuver) {
@@ -176,9 +241,9 @@ impl Planner {
         for component in [&mut node.prograde, &mut node.normal, &mut node.radial] {
             *component = component.clamp(-10_000., 10_000.);
         }
-        if self.selected < self.first && self.nodes[self.selected].time != node.time {
-            self.nodes[self.selected..self.first].rotate_left(1);
-            self.selected = self.first - 1;
+        if self.selected < self.upcoming && self.nodes[self.selected].time != node.time {
+            self.nodes[self.selected..self.upcoming].rotate_left(1);
+            self.selected = self.upcoming - 1;
         }
         let prev = self
             .selected
@@ -197,7 +262,7 @@ impl Planner {
     }
 
     fn marker<'a>(&self, i: usize, map: &'a Projection) -> Option<Marker<'a>> {
-        if !map.show_paths {
+        if !map.show_paths || i < self.upcoming {
             return None;
         }
         let index = i.checked_sub(self.first)?;
@@ -325,8 +390,7 @@ impl Planner {
                 }
             }
             let (on_menu, handles) = self.draw_nodes(g, area, map, f.time);
-            let reached = self.selected >= self.first
-                && self.selected - self.first < self.track.data.nodes.len();
+            let reached = self.reachable().contains(&self.selected);
             let panel =
                 self.controls
                     .panel(g, &self.nodes, self.selected, f.time, warping, reached);
@@ -364,15 +428,18 @@ impl Planner {
                 self.selected = i;
                 self.changed();
                 self.dragging = Some(cursor);
-                let before = &self.nodes[self.first..i];
+                let before = &self.nodes[self.upcoming..i];
                 self.drag_path.forecast(f, before);
                 result = MapAction::Cancel;
             }
             if let Some(start) = self.dragging {
                 captured = true;
-                if distance_sq(start, cursor) > 4. && self.selected >= self.first {
+                if distance_sq(start, cursor) > 4. && self.selected >= self.upcoming {
                     self.drag_path.layout(frame);
-                    if let Some(pick) = self.drag_path.pick(map, g, f, self.selected - self.first) {
+                    if let Some(pick) =
+                        self.drag_path
+                            .pick(map, g, f, self.selected - self.upcoming)
+                    {
                         let mut node = self.nodes[self.selected];
                         node.time = pick.time;
                         self.edit(node, f.time);
@@ -401,7 +468,8 @@ impl Planner {
             let snap = apsis_hover.filter(|(event, path)| {
                 event.time > f.time
                     && (matches!(path, Path::Planned(_))
-                        || burn.is_none_or(|n| event.time <= self.nodes[self.first + n - 1].time))
+                        || burn
+                            .is_none_or(|n| event.time <= self.track.data.nodes[n - 1].sample.time))
             });
             let candidate = if let Some((event, _)) = snap {
                 Some(map_track::Pick {
@@ -475,6 +543,136 @@ mod tests {
     use super::*;
     use crate::platform::{Frame, Input, test_input};
     use astral_explorers::craft::Craft;
+
+    fn impulse(planner: &Planner, index: usize) -> Vec3 {
+        let path = &planner.track.data;
+        let patch = path.patches.iter().find(|p| p.burns == index + 1).unwrap();
+        path.samples[patch.samples.start].vel - path.nodes[index].sample.vel
+    }
+
+    #[test]
+    fn planned_impulse_tracks_the_gauge_before_and_after_node_time() {
+        let mut craft = Craft::default();
+        craft.set_config(9, Default::default()).unwrap();
+        let mut f = Flight::try_new(&craft).unwrap();
+        f.orbit_test();
+        let mut chart = Chart::default();
+        let burn = Maneuver {
+            time: 2.,
+            prograde: 75.,
+            normal: 3.,
+            radial: -1.,
+        };
+        let later = Maneuver {
+            time: 125.,
+            prograde: 10.,
+            ..Default::default()
+        };
+        chart.add_node(later);
+        chart.add_node(burn);
+        chart.refresh(&f);
+        let goal = chart.target().unwrap().1;
+        let baseline = f.thrust_delta_v;
+        f.set_throttle(0.5);
+        for time in [0.5, 2., 2.5, 3., 4.] {
+            if time > 2.5 {
+                f.set_throttle(0.);
+            }
+            let previous = f.thrust_delta_v;
+            f.step_to(time);
+            if time > 2.5 {
+                assert_eq!(f.thrust_delta_v, previous);
+            }
+            let state = (f.sample(), f.mass(), f.thrust_delta_v);
+            chart.refresh(&f);
+            let p = &chart.planner;
+            let residual = goal - (f.thrust_delta_v - baseline);
+            assert!(residual.len() < burn.magnitude());
+            assert!(
+                (impulse(p, 0) - residual).len() < 1e-8,
+                "at {time}s: predicted {:?}, remaining {residual:?}",
+                impulse(p, 0)
+            );
+            assert_eq!(p.track.data.nodes[0].sample.time, time.max(burn.time));
+            assert_eq!(p.focus(0).is_some(), time <= burn.time);
+            assert_eq!(p.focus(1).unwrap().time, later.time);
+            assert!((impulse(p, 1) - p.track.data.nodes[1].delta_v(later)).len() < 1e-8);
+            assert_eq!(p.nodes, [burn, later]);
+            assert_eq!(state, (f.sample(), f.mass(), f.thrust_delta_v));
+        }
+    }
+
+    #[test]
+    fn planned_impulse_skips_expired_markers_and_vanishes_at_zero() {
+        let mut f = Flight::try_new(&Craft::default()).unwrap();
+        f.orbit_test();
+        let mut p = Planner::default();
+        let later = Maneuver {
+            time: 30.,
+            prograde: 10.,
+            ..Default::default()
+        };
+        p.insert(later);
+        p.insert(Maneuver {
+            time: 3.,
+            ..Default::default()
+        });
+        p.insert(Maneuver {
+            time: 2.,
+            prograde: 50.,
+            ..Default::default()
+        });
+        p.refresh(&f, true);
+        let goal = p.target.unwrap().1;
+        f.step_to(4.);
+        f.thrust_delta_v = goal * 0.5;
+        p.refresh(&f, true);
+        assert_eq!(p.reachable(), 2..3);
+        assert_eq!(p.preview_start(), Some(1));
+        assert!((impulse(&p, 0) - goal * 0.5).len() < 1e-8);
+        assert_eq!(p.focus(2).unwrap().time, later.time);
+        f.thrust_delta_v = goal;
+        p.refresh(&f, false);
+        assert_eq!(p.preview_start(), Some(2));
+        assert_eq!(impulse(&p, 0), Vec3::ZERO);
+        assert!((impulse(&p, 1) - p.track.data.nodes[1].delta_v(later)).len() < 1e-8);
+    }
+
+    #[test]
+    fn planned_impulse_accounts_for_overshoot_and_resets_on_edit() {
+        let mut f = Flight::try_new(&Craft::default()).unwrap();
+        f.orbit_test();
+        let mut p = Planner::default();
+        let mut node = Maneuver {
+            time: 300.,
+            prograde: 20.,
+            ..Default::default()
+        };
+        p.insert(node);
+        p.refresh(&f, true);
+        // Earlier unrelated thrust does not advance the gauge.
+        f.thrust_delta_v = Vec3::Y * 30.;
+        p.refresh(&f, false);
+        assert!(p.remaining.is_none());
+        assert!((impulse(&p, 0) - p.target.unwrap().1).len() < 1e-8);
+
+        node.time = 5.;
+        p.edit(node, f.time);
+        p.refresh(&f, false);
+        let goal = p.target.unwrap().1;
+        let baseline = f.thrust_delta_v;
+        let overshoot = goal * 0.25 + Vec3::Z * 4.;
+        f.thrust_delta_v = baseline + goal + overshoot;
+        p.refresh(&f, false);
+        assert!((impulse(&p, 0) + overshoot).len() < 1e-8);
+        assert_eq!(p.target.unwrap().1, goal);
+
+        node.normal = 7.;
+        p.edit(node, f.time);
+        p.refresh(&f, false);
+        assert!(p.remaining.is_none());
+        assert!((impulse(&p, 0) - p.track.data.nodes[0].delta_v(node)).len() < 1e-8);
+    }
 
     fn draw(chart: &mut Chart, f: &Flight, input: Input) -> Maneuver {
         let mut output = Frame::default();

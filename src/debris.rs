@@ -605,7 +605,7 @@ impl Debris {
             idle,
             terrain,
             !self.parked() && self.immersion().is_none(),
-            &[],
+            Default::default(),
         );
     }
 

@@ -10,6 +10,9 @@ pub(super) struct OrbitMenu {
 
 impl Planner {
     pub(super) fn orbit_menu(&mut self, f: &Flight) -> Option<OrbitMenu> {
+        if self.selected < self.upcoming {
+            return None;
+        }
         let i = self.selected.checked_sub(self.first)?;
         let path = &self.track.data;
         let state = path.nodes.get(i)?;

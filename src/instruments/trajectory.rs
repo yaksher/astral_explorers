@@ -1,7 +1,7 @@
 //! The same coast and selected maneuver as the map. Only an actual event
 //! on the current patch gets a time next to its osculating altitude.
 use super::*;
-use flight::{Maneuver, Sample, Vec3};
+use flight::Sample;
 use std::fmt;
 
 struct Clock(f64);
@@ -177,7 +177,6 @@ impl Mission {
 
     pub(super) fn maneuver(&mut self, g: &mut Canvas) {
         let Some((index, node)) = self.chart.selected_node() else {
-            self.hud.burn = None;
             return;
         };
         let f = &self.run.sim;
@@ -185,26 +184,9 @@ impl Mission {
         let planned = node.magnitude();
         let target = self.chart.target().map(|(_, v)| v);
         let marker = planned < 1e-6;
-        // Lock the inertial goal on the first powered step. The forecast
-        // itself continues to update under thrust, even across staging.
-        let active = self
-            .hud
-            .burn
-            .filter(|b| b.selection == (index, node) && b.baseline != f.thrust_delta_v);
-        let dv = active.map_or(planned, |b| b.residual(f.thrust_delta_v));
-        let duration = f.burn_time(dv);
+        let (active, duration) = self.chart.burn_estimate();
+        let dv = active.map_or(planned, |v| v.len());
         let lead = remaining - 0.5 * duration.unwrap_or_default();
-        if active.is_none() {
-            // Start sampling a minute before the suggested burn so that
-            // an earlier launch or transfer doesn't drain a future gauge.
-            self.hud.burn = target
-                .filter(|_| !marker && lead <= 60.)
-                .map(|goal| BurnProgress {
-                    selection: (index, node),
-                    baseline: f.thrust_delta_v,
-                    goal,
-                });
-        }
         let r = maneuver_panel(g.w, g.h);
         let (x, y, right) = (r.x + 12., r.y, r.right() - 12.);
         let unavailable = target.is_none() && remaining >= 0. && active.is_none();
@@ -317,24 +299,11 @@ impl Mission {
     }
 }
 
-/// HUD-only measurement. Never rewrite a plan or steer the spacecraft.
-#[derive(Clone, Copy)]
-pub(super) struct BurnProgress {
-    selection: (usize, Maneuver),
-    baseline: Vec3,
-    goal: Vec3,
-}
-
-impl BurnProgress {
-    fn residual(self, current: Vec3) -> f64 {
-        (self.goal - (current - self.baseline)).len()
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::platform::{Frame, test_input};
+    use flight::Maneuver;
 
     fn render(m: &mut Mission) -> Vec<String> {
         let mut frame = Frame::default();
@@ -371,7 +340,9 @@ mod tests {
         m.advance(0.5);
         m.view = View::Map;
         let map = render(&mut m);
-        let remaining = (goal - (m.run.sim.thrust_delta_v - before)).len();
+        let residual = goal - (m.run.sim.thrust_delta_v - before);
+        assert_eq!(m.chart.burn_estimate().0, Some(residual));
+        let remaining = residual.len();
         assert!(remaining > 0. && remaining < 74.);
         let expected = format!("{remaining:.1} m/s");
         assert!(map.contains(&expected) && map.contains(&"BURN LEFT".into()));
@@ -392,8 +363,7 @@ mod tests {
         m.run.sim.set_throttle(0.75);
         m.advance(0.5);
         render(&mut m);
-        let active = m.hud.burn.unwrap();
-        assert!(active.residual(m.run.sim.thrust_delta_v) > 12.);
+        assert!(m.chart.burn_estimate().0.unwrap().len() > 12.);
     }
 
     #[test]

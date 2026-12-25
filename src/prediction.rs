@@ -225,6 +225,32 @@ impl Maneuver {
     }
 }
 
+/// Keep the editable orbital-frame components intact. Once a burn starts,
+/// its remaining impulse is already expressed in inertial coordinates.
+#[derive(Default)]
+pub(super) struct Plan<'a> {
+    nodes: &'a [Maneuver],
+    remaining: Option<(usize, Vec3)>,
+}
+
+impl Plan<'_> {
+    fn impulse(&self, index: usize, now: f64) -> Option<(Maneuver, Option<Vec3>)> {
+        let mut node = *self.nodes.get(index)?;
+        if !node.time.is_finite() {
+            return None;
+        }
+        if let Some((at, dv)) = self.remaining
+            && at == index
+        {
+            // Once the scheduled epoch has passed, the earliest possible
+            // completion is from the current state. Never move later nodes.
+            node.time = node.time.max(now);
+            return dv.len().is_finite().then_some((node, Some(dv)));
+        }
+        node.magnitude().is_finite().then_some((node, None))
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct NodeState {
     pub sample: Sample,
@@ -353,7 +379,7 @@ impl Arc {
         idle: Burn<'_>,
         terrain: &Terrain,
         active: bool,
-        nodes: &[Maneuver],
+        plan: Plan<'_>,
     ) {
         let mut arc = self;
         out.samples.clear();
@@ -372,11 +398,10 @@ impl Arc {
             // Cap displayed time and work independently. Near escape speed
             // an initially fast coast may slow almost to rest at the sphere.
             let span = period.unwrap_or(300_000_000.).min(300_000_000.);
-            let node = nodes
-                .get(out.nodes.len())
-                .copied()
-                .filter(|m| m.time >= arc.time && m.time.is_finite() && m.magnitude().is_finite());
-            let end = node.map_or(arc.time + span, |m| m.time);
+            let node = plan
+                .impulse(out.nodes.len(), self.time)
+                .filter(|(m, _)| m.time >= arc.time);
+            let end = node.map_or(arc.time + span, |(m, _)| m.time);
             let mut event = None;
             while arc.time < end && steps > 0 {
                 steps -= 1;
@@ -444,7 +469,7 @@ impl Arc {
                 }
                 continue;
             }
-            let Some(m) = node else {
+            let Some((m, remaining)) = node else {
                 // The display can wrap the elapsed prefix only on a
                 // complete, single, unbroken vacuum revolution.
                 out.closed = first == 0 && clear && period == Some(span) && arc.time == end;
@@ -454,7 +479,7 @@ impl Arc {
                 break;
             }
             let state = NodeState::new(*out.samples.last().unwrap(), arc, sweep.radius);
-            let delta = state.delta_v(m);
+            let delta = remaining.unwrap_or_else(|| state.delta_v(m));
             if delta != Vec3::ZERO {
                 arc.local.v = arc.local.v + delta;
                 arc.coast = None;
@@ -495,7 +520,7 @@ impl Initial {
         attitude: &Attitude,
         airframe: &Airframe,
         out: &mut Forecast,
-        nodes: &[Maneuver],
+        plan: Plan<'_>,
     ) {
         let sweep = Sweep::new(
             hull,
@@ -515,7 +540,7 @@ impl Initial {
             flow: 0.,
         };
         self.arc
-            .forecast(out, sweep, idle, terrain, self.active, nodes);
+            .forecast(out, sweep, idle, terrain, self.active, plan);
     }
 }
 
@@ -559,7 +584,10 @@ impl ForecastInput {
             &self.attitude,
             &self.airframe,
             out,
-            nodes,
+            Plan {
+                nodes,
+                remaining: None,
+            },
         );
     }
 }
@@ -569,6 +597,16 @@ impl Flight {
     /// flight. Impulses modify only this local arc, never the ship or fuel.
     /// Supply future maneuvers in chronological order.
     pub fn forecast_into(&self, out: &mut Forecast, nodes: &[Maneuver]) {
+        self.forecast_plan_into(out, nodes, None);
+    }
+
+    /// Replace only the indicated node with its remaining inertial Δv.
+    pub fn forecast_plan_into(
+        &self,
+        out: &mut Forecast,
+        nodes: &[Maneuver],
+        remaining: Option<(usize, Vec3)>,
+    ) {
         let (initial, hull) = Initial::at(self);
         initial.forecast(
             hull,
@@ -576,7 +614,7 @@ impl Flight {
             &self.attitude,
             &self.airframe,
             out,
-            nodes,
+            Plan { nodes, remaining },
         );
     }
 

@@ -272,7 +272,6 @@ pub(super) struct Instruments {
     data: bool,
     forces: forces::Overlays,
     pub(super) parts: parts::Inspector,
-    burn: Option<trajectory::BurnProgress>,
 }
 impl Instruments {
     pub(super) fn flags(&self) -> u8 {
