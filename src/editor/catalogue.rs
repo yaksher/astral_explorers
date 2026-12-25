@@ -330,6 +330,24 @@ fn part_icon(g: &mut Canvas, b: Rect, p: Part, color: Color, hot: bool, time: f3
     if matches!(p.spec().profile, craft::Profile::Engine { .. }) && p.spec().model.is_empty() {
         nozzle_mark(g, b, p, hot);
     }
+    if let Some(kind) = crew_mark(p) {
+        let (label, tint) = match kind {
+            CrewMark::Command => ("CMD", MINT),
+            CrewMark::Probe => ("PROBE", BLUE),
+            CrewMark::Passenger => ("PAX", GOLD),
+        };
+        let width = if kind == CrewMark::Probe { 36. } else { 28. };
+        let mark = rect(b.right() - width - 3., b.y + 3., width, 16.);
+        g.rounded(mark, 3., 0x20272dff);
+        g.center(
+            mark.cx(),
+            mark.y + 2.,
+            10.,
+            if hot { WHITE } else { tint },
+            MONO,
+            label,
+        );
+    }
     let mut line = |s: &str, y| {
         let size = 11. * (width / measure(s)).min(1.);
         g.center(b.cx(), y - size * 0.6, size, color, BOLD, s);
@@ -339,6 +357,26 @@ fn part_icon(g: &mut Canvas, b: Rect, p: Part, color: Color, hot: bool, time: f3
         line(z, b.bottom() - 9.);
     } else {
         line(label, b.bottom() - 10.);
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CrewMark {
+    Command,
+    Probe,
+    Passenger,
+}
+
+fn crew_mark(part: Part) -> Option<CrewMark> {
+    let spec = part.spec();
+    if spec.probe {
+        Some(CrewMark::Probe)
+    } else if spec.cabin && spec.crew > 0 {
+        Some(CrewMark::Passenger)
+    } else if part.command() && spec.crew > 0 {
+        Some(CrewMark::Command)
+    } else {
+        None
     }
 }
 
@@ -638,6 +676,65 @@ mod tests {
         let mut frame = Frame::default();
         e.catalogue(&mut Canvas::new(&mut frame, input), parts, 0.)
             .map(|(part, _)| part)
+    }
+
+    #[test]
+    fn crew_badges_distinguish_eagle_entries_without_changing_selection() {
+        use crate::ui_scale::UiScale;
+        let named = |name: &str| {
+            craft::parts()
+                .iter()
+                .copied()
+                .find(|p| p.spec().name.as_ref() == name)
+                .unwrap()
+        };
+        let command = named("EagleCommand");
+        let passenger = named("EaglePassengerCabin");
+        let probe = named("Probe");
+        assert_eq!(crew_mark(command), Some(CrewMark::Command));
+        assert_eq!(crew_mark(passenger), Some(CrewMark::Passenger));
+        assert_eq!(crew_mark(probe), Some(CrewMark::Probe));
+        assert_eq!(crew_mark(Tank), None);
+        assert_eq!(command.spec().label, passenger.spec().label);
+
+        for scale in [UiScale::MIN, UiScale::MAX] {
+            for (part, badge) in [(command, "CMD"), (passenger, "PAX"), (probe, "PROBE")] {
+                let input = test_input();
+                let mut frame = Frame::default();
+                let mut g = Canvas::scaled(&mut frame, &input, scale);
+                let b = tile(g.h, 0);
+                let factor = g.scale;
+                part_icon(&mut g, b, part, WHITE, false, 0.);
+                let mark = frame.texts.iter().find(|t| t.text == badge).unwrap();
+                assert!(mark.x >= b.x * factor && mark.x + mark.size < b.right() * factor);
+                assert!(mark.y >= b.y * factor && mark.y + mark.size < b.bottom() * factor);
+            }
+            let mut editor = Editor::default();
+            editor.filter_parts("Eagle cabin").unwrap();
+            for (index, part) in [passenger, command].into_iter().enumerate() {
+                let mut frame = Frame::default();
+                let input = test_input();
+                let g = Canvas::scaled(&mut frame, &input, scale);
+                let b = tile(g.h, index);
+                let click = Input {
+                    mx: b.cx() * g.scale,
+                    my: b.cy() * g.scale,
+                    pressed: true,
+                    ..test_input()
+                };
+                let mut frame = Frame::default();
+                editor.catalogue(
+                    &mut Canvas::scaled(&mut frame, &click, scale),
+                    craft::parts(),
+                    0.,
+                );
+                assert_eq!(
+                    editor.grip.as_ref().map(|g| g.source),
+                    Some(Source::New(part))
+                );
+                editor.grip = None;
+            }
+        }
     }
 
     #[test]
