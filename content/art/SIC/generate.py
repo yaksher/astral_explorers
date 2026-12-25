@@ -4,6 +4,7 @@ from math import cos, sin, sqrt, tau
 import argparse
 import struct
 import tomllib
+import json
 
 ROOT = Path(__file__).resolve().parent
 N = 48
@@ -101,12 +102,28 @@ def exported_mesh():
     return out,indices
 
 
+def seams_metadata():
+    # End runs are visual metadata only. The side crease, bevel and
+    # coincident decorative cap rim may straighten together. Cap centre
+    # vertices retain their authored positions and normals.
+    w,_=visual_envelope()
+    radius=struct.unpack('<f',struct.pack('<f',w/2))[0]
+    side=3*(N+1)
+    cap_base=len(RINGS)*(N+1)
+    def run(first,count,normal):
+        return dict(first=first,count=count,weight=1.0,normal=normal)
+    return dict(version=1,
+        lower=dict(radius=radius,runs=[run(0,side,'radial'),run(cap_base+1,N,'cap')]),
+        upper=dict(radius=radius,runs=[run(side,side,'radial'),run(cap_base+N+2,N,'cap')]))
+
+
 def write_assets():
     vertices, indices=exported_mesh(); tex=texture()
     data=struct.pack('<4sIII',b'AEM1',len(vertices),len(indices),1)
     data+=b''.join(struct.pack('<8fI',*v) for v in vertices)
     data+=struct.pack(f'<{len(indices)}I',*indices)+struct.pack('<I',1)
     (ROOT/'model.aem').write_bytes(data);(ROOT/'1.rgba').write_bytes(tex)
+    (ROOT/'seams.json').write_text(json.dumps(seams_metadata(),indent=2)+'\n')
     validate(data,tex)
     print(f'{len(vertices)} vertices, {len(indices)//3} triangles, {len(data)} mesh bytes, {len(tex)} texture bytes')
 
@@ -137,5 +154,7 @@ if __name__=='__main__':
     if args.check:
         data=(ROOT/'model.aem').read_bytes();tex=(ROOT/'1.rgba').read_bytes();validate(data,tex)
         vs,ids=exported_mesh(); expected=struct.pack('<4sIII',b'AEM1',len(vs),len(ids),1)+b''.join(struct.pack('<8fI',*v) for v in vs)+struct.pack(f'<{len(ids)}I',*ids)+struct.pack('<I',1)
-        assert data==expected and tex==texture();print('Exact regeneration and AEM1 structural validation passed.')
+        assert data==expected and tex==texture()
+        assert json.loads((ROOT/'seams.json').read_text())==seams_metadata()
+        print('Exact regeneration and AEM1 structural validation passed.')
     else: write_assets()

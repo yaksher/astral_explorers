@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "lower": {
+    "radius": 5.03000020980835,
+    "runs": [
+      {
+        "first": 0,
+        "count": 147,
+        "weight": 1.0,
+        "normal": "radial"
+      },
+      {
+        "first": 295,
+        "count": 48,
+        "weight": 1.0,
+        "normal": "cap"
+      }
+    ]
+  },
+  "upper": {
+    "radius": 5.03000020980835,
+    "runs": [
+      {
+        "first": 147,
+        "count": 147,
+        "weight": 1.0,
+        "normal": "radial"
+      },
+      {
+        "first": 344,
+        "count": 48,
+        "weight": 1.0,
+        "normal": "cap"
+      }
+    ]
+  }
+}

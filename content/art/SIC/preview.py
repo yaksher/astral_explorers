@@ -13,24 +13,31 @@ W,H=1040*SS,900*SS
 def unit(x): return x/np.linalg.norm(x)
 
 
-def render(mesh,tex,yaw,center,canvas,depth):
+def mesh_data(mesh):
     magic,n,k,m=struct.unpack_from('<4sIII',mesh)
     assert magic==b'AEM1' and m==1
     data=np.array([v[:8] for v in struct.iter_unpack('<8fI',mesh[16:16+n*36])])
     ids=np.array(struct.unpack_from(f'<{k}I',mesh,16+n*36)).reshape(-1,3)
-    angle=radians(yaw);el=radians(12)
+    return data,ids
+
+def render_vertices(data,ids,tex,yaw,center,canvas,depth,*, y_center=465, span=700, scale=None, elevation=12, focus=(0.,0.,0.)):
+    angle=radians(yaw);el=radians(elevation)
     view=unit(np.array([sin(angle)*cos(el),sin(el),cos(angle)*cos(el)]))
     right=unit(np.cross([0.,1.,0.],view));up=unit(np.cross(view,right))
-    pos=data[:,:3];norm=data[:,3:6];uv=data[:,6:8]
+    pos=data[:,:3]-np.asarray(focus);norm=data[:,3:6];uv=data[:,6:8]
     projected=np.stack((pos@right,pos@up,pos@view),axis=1)
-    scale=700*SS/(projected[:,1].max()-projected[:,1].min())
-    xy=np.stack((center*SS+projected[:,0]*scale,465*SS-projected[:,1]*scale),axis=1)
+    if scale is None:
+        scale=span*SS/(projected[:,1].max()-projected[:,1].min())
+    else:
+        scale*=SS
+    xy=np.stack((center*SS+projected[:,0]*scale,y_center*SS-projected[:,1]*scale),axis=1)
+    height,width=depth.shape
     light=unit(-.60*right+.85*up+.65*view)
     z=projected[:,2]
     for tri in ids:
         p=xy[tri];a,b,c=p
-        xmin=max(0,int(np.floor(p[:,0].min())));xmax=min(W-1,int(np.ceil(p[:,0].max())))
-        ymin=max(0,int(np.floor(p[:,1].min())));ymax=min(H-1,int(np.ceil(p[:,1].max())))
+        xmin=max(0,int(np.floor(p[:,0].min())));xmax=min(width-1,int(np.ceil(p[:,0].max())))
+        ymin=max(0,int(np.floor(p[:,1].min())));ymax=min(height-1,int(np.ceil(p[:,1].max())))
         if xmin>xmax or ymin>ymax:continue
         xx,yy=np.meshgrid(np.arange(xmin,xmax+1)+.5,np.arange(ymin,ymax+1)+.5)
         den=(b[1]-c[1])*(a[0]-c[0])+(c[0]-b[0])*(a[1]-c[1])
@@ -53,6 +60,11 @@ def render(mesh,tex,yaw,center,canvas,depth):
         lit=np.clip(color*(.57+.47*diffuse[:,None])+.055*highlight[:,None],0,1)
         region[mask]=zz[mask]
         canvas[ymin:ymax+1,xmin:xmax+1][mask]=np.uint8(lit*255+.5)
+
+
+def render(mesh,tex,yaw,center,canvas,depth):
+    data,ids=mesh_data(mesh)
+    render_vertices(data,ids,tex,yaw,center,canvas,depth)
 
 
 if __name__=='__main__':
