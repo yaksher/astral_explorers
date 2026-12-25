@@ -10,6 +10,10 @@ pub(super) const MAX_NAME_CHARS: usize = 48;
 const FOLDER: &str = "Craft folder unavailable";
 
 pub(super) fn validate(name: &str) -> Result<(), &'static str> {
+    validate_for_platform(name, cfg!(windows))
+}
+
+fn validate_for_platform(name: &str, windows: bool) -> Result<(), &'static str> {
     if name.trim().is_empty() {
         return Err("Enter a craft name");
     }
@@ -25,6 +29,24 @@ pub(super) fn validate(name: &str) -> Result<(), &'static str> {
     }
     if name.contains(['/', '\\', ':']) || name.chars().any(char::is_control) {
         return Err("No slashes, colons or control characters");
+    }
+    if windows {
+        if name.contains(['<', '>', '"', '|', '?', '*']) {
+            return Err("Windows filenames cannot use < > \" | ? *");
+        }
+        // The application appends .craft. DOS device aliases remain
+        // reserved when followed by extensions, including multiple dots.
+        // A space immediately before that extension is not a safe escape.
+        let base = name.split('.').next().unwrap().trim_end_matches(' ');
+        let device = ["CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$"]
+            .iter()
+            .any(|reserved| base.eq_ignore_ascii_case(reserved));
+        let port = base.len() == 4
+            && base.as_bytes()[3].is_ascii_digit()
+            && (base[..3].eq_ignore_ascii_case("COM") || base[..3].eq_ignore_ascii_case("LPT"));
+        if device || port {
+            return Err("Choose a name other than a reserved Windows device");
+        }
     }
     Ok(())
 }
@@ -601,3 +623,7 @@ mod tests {
         });
     }
 }
+
+#[cfg(test)]
+#[path = "files_name_tests.rs"]
+mod name_tests;
