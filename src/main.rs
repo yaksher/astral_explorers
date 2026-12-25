@@ -334,6 +334,7 @@ fn main() -> Result<(), &'static str> {
                     | "recording"
                     | "saved-flight"
                     | "pad"
+                    | "runway"
                     | "boarding"
                     | "eva"
                     | "flight"
@@ -359,7 +360,7 @@ fn main() -> Result<(), &'static str> {
                     | "program"
             ) {
                 return Err(
-                    "Unknown view. Use center, center-fleet, tracking, bay, hangar, pad, boarding, eva, flight, chute, entry, crash, crumple, broadside, tear, nose, scrape, splash, orbit, jets, rendezvous, slide, program, track, map, recording, timeline or saved-flight",
+                    "Unknown view. Use center, center-fleet, tracking, bay, hangar, pad, runway, boarding, eva, flight, chute, entry, crash, crumple, broadside, tear, nose, scrape, splash, orbit, jets, rendezvous, slide, program, track, map, recording, timeline or saved-flight",
                 );
             }
             let mut preview_hover = None;
@@ -469,7 +470,10 @@ fn main() -> Result<(), &'static str> {
                 }
             }
             let mut custom_flight_craft = false;
-            if matches!(mode.as_str(), "pad" | "orbit" | "entry" | "chute") {
+            if mode == "runway" {
+                game.editor = Editor::plane_bench();
+            }
+            if matches!(mode.as_str(), "pad" | "runway" | "orbit" | "entry" | "chute") {
                 let mut remaining = Vec::new();
                 while let Some(arg) = args.next() {
                     if arg == "--craft" {
@@ -616,6 +620,7 @@ fn main() -> Result<(), &'static str> {
                     mode.as_str()
                 } {
                     "splash" => Departure::Splash,
+                    "runway" => Departure::Runway,
                     "boarding" => Departure::Boarding,
                     "eva" => {
                         game.editor.load_jets();
@@ -682,6 +687,7 @@ fn main() -> Result<(), &'static str> {
                     } else if !matches!(
                         mode.as_str(),
                         "splash"
+                            | "runway"
                             | "orbit"
                             | "broadside"
                             | "tear"
@@ -745,7 +751,7 @@ fn main() -> Result<(), &'static str> {
                         }
                     }
                     let duration =
-                        if matches!(mode.as_str(), "range" | "arm" | "meteors" | "asteroids")
+                        if matches!(mode.as_str(), "range" | "arm" | "meteors" | "asteroids" | "runway")
                             && args.as_slice().first().is_some_and(|s| s.starts_with("--"))
                         {
                             None
@@ -764,7 +770,7 @@ fn main() -> Result<(), &'static str> {
                                     0.05
                                 }
                             }
-                            "arm" => 4.,
+                            "arm" | "runway" => 4.,
                             "meteors" => 8.,
                             "asteroids" => 1.,
                             "chute" => 8.,
@@ -780,6 +786,9 @@ fn main() -> Result<(), &'static str> {
                             _ => 115.,
                         },
                     )?;
+                    if mode == "runway" && stop > 0. {
+                        m.run.command(astral_explorers::pilot::Command::Throttle(1.));
+                    }
                     // Headless flight has no intermediate draw calls. Sample
                     // at the same tick cadence for any requested load trace.
                     let trace = args.as_slice().iter().any(|arg| arg == "--loads");
@@ -1010,7 +1019,7 @@ fn main() -> Result<(), &'static str> {
         }
         _ => {
             eprintln!(
-                "Usage: astral-explorers [--mission | --replay-frame FRAME.kfr PATH | --capture PATH [center|center-fleet|tracking|bay|hangar [--craft DESIGN.craft|--category NAME|--find TEXT|--hover-preview X Y SECONDS|--orbits|--welds|--struts|--loads|--wind|--engine|--tank|--booster|--jets|--dock]|recording FILE [--tick N] [--map] [--save-flight DIR]|saved-flight DIR|timeline FILE TICK TRACE.csv [--map]|pad [--craft DESIGN.craft]|boarding|eva|flight|entry [--craft DESIGN.craft]|chute [--craft DESIGN.craft]|transonic|range [--air] [--charge]|arm|meteors|asteroids|crash|crumple|broadside|tear|nose|scrape|splash|orbit BODY [--craft DESIGN.craft]|jets|slide|program FILE|rendezvous [--impact|--formation|--dock]|map [--rendezvous [--impact|--formation|--dock]]] [SECONDS] [MAP_AZIMUTH TILT ZOOM [X Y [--right-click]] | --camera MODE ZOOM] [--right-click X Y] [--menu] [--ground] [--loads] [--aero] [--node MET PROGRADE NORMAL RADIAL]... [--focus-node | --focus-body BODY|system]]"
+                "Usage: astral-explorers [--mission | --replay-frame FRAME.kfr PATH | --capture PATH [center|center-fleet|tracking|bay|hangar [--craft DESIGN.craft|--category NAME|--find TEXT|--hover-preview X Y SECONDS|--orbits|--welds|--struts|--loads|--wind|--engine|--tank|--booster|--jets|--dock]|recording FILE [--tick N] [--map] [--save-flight DIR]|saved-flight DIR|timeline FILE TICK TRACE.csv [--map]|pad [--craft DESIGN.craft]|runway [--craft DESIGN.craft]|boarding|eva|flight|entry [--craft DESIGN.craft]|chute [--craft DESIGN.craft]|transonic|range [--air] [--charge]|arm|meteors|asteroids|crash|crumple|broadside|tear|nose|scrape|splash|orbit BODY [--craft DESIGN.craft]|jets|slide|program FILE|rendezvous [--impact|--formation|--dock]|map [--rendezvous [--impact|--formation|--dock]]] [SECONDS] [MAP_AZIMUTH TILT ZOOM [X Y [--right-click]] | --camera MODE ZOOM] [--right-click X Y] [--menu] [--ground] [--loads] [--aero] [--node MET PROGRADE NORMAL RADIAL]... [--focus-node | --focus-body BODY|system]]"
             );
             std::process::exit(2)
         }
