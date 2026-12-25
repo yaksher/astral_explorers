@@ -80,3 +80,77 @@ calling pick. The independently interleaved **held-only** control
 ([five pairs](held-pick-control.csv.gz)) yielded p50/p95 1.413/2.144 ms baseline
 versus 1.412/2.127 ms indexed, so no held regression was established. Treat
 the mixed held result as shared-VM/order-sensitive, not an improvement.
+
+## Exact neutral held-member reuse
+
+With the picking change already enabled, a separate short GNU gprofng
+profile of the 48-tank held-part interaction attributed 87.8% inclusive
+sampled CPU to `vehicle::generate`. The cache retains the prior neutral
+hardware mesh's contiguous per-slot spans. It swaps two retained buffers,
+copies only unchanged civilian members at the same physical slot, and
+rebases their indices, preserving logical/physical tags and order. Moving
+members and the global prefix are generated normally. Imported-model
+revision, deployment, attachment geometry (including signed zero), and
+slot identity are checked. Flight, flex, damaged meshes and excluded
+payload categories never use this cache. Alternate vertex/index buffer
+capacity is limited to 32 MiB. An oversized rebuild disables retention.
+When a smaller design fits within half that budget the editor releases
+excess capacity so later edits can reuse the smaller mesh.
+The complete visible render packet is still contiguous, including the
+ordinary workbench deck and brace reconstruction.
+
+An independent exact mesh test compares all f32 vertex bit patterns,
+colors, IDs, slots and triangle index arrays against a fresh generation
+through held movement, rotation, member reorder, deployed configuration,
+import revision and a changed plane panel. Both the direct test and the
+unchanged actual-frame diagnostic passed.
+
+The original Linux comparison used the picking-only build (`c4de07d`
+in the profiling checkout) on CPU 7. To repeat it locally, compare the
+mesh reuse commit with its parent, which already includes the picking
+index and the same diagnostic. The release toolchain and viewport were
+unchanged. Three mixed pairs and five held-only pairs alternated order.
+The separate desktop capture ran on CPU 6. Every end digest and workload
+count matched within its scenario.
+
+- [Mixed pairs](mesh-samples.csv.gz)
+- [Held-only pairs](mesh-held-samples.csv.gz)
+- [End states](mesh-end-states.csv)
+
+| Scenario | Pick only p50/p95 ms | Pick + mesh cache p50/p95 ms | p50 speedup |
+|---|---:|---:|---:|
+| VAB 50-part held motion, mixed runs | 2.074 / 2.593 | 0.395 / 0.662 | 5.25× |
+| VAB 50-part held motion, isolated controls | 2.101 / 2.492 | 0.415 / 0.568 | 5.06× |
+
+The mixed stock idle, catalogue and indexed pointer cases stayed within
+0.02 ms at median. No independent timing improvement is claimed for those
+cases. Held-only p95 improved 4.39×. The differing absolute controls in the
+two experiments are why each cache is compared against its own freshly
+interleaved baseline. These are CPU-only figures, not GPU or FPS results.
+
+### Native render packet and image checks
+
+Linux software Vulkan, SDL offscreen, 4× MSAA, 120% UI scale. The original
+main release CLI (with test-only opt-in diagnostic code, no capture-path
+changes) and final optimized CLI both ran the production capture entry
+point, then the optimized CLI replayed each recorded frame in a fresh
+process. All six PNGs and both corresponding KFR pairs equal byte-for-byte
+within their scene. Reproduce with the documented desktop CLI:
+
+```sh
+ASTRAL_EXPLORERS_UI_SCALE=120 ASTRAL_EXPLORERS_RECORD_FRAME=bay.kfr \
+  astral-explorers --capture bay.png bay --hover-preview 720 450 0
+astral-explorers --replay-frame bay.kfr bay-replay.png
+# Repeat with hangar instead of bay.
+cmp bay.png bay-replay.png
+```
+
+| Scene | KFR SHA-256 | PNG SHA-256 |
+|---|---|---|
+| VAB | f8c58c9013958ba83f99633bf389d1211e17802215f8b29557adaeab93f3bd2b | 1f2d2530d026175664d881e2edefde16d7ab72217cdd07da9773ccb7fc94da5b |
+| Hangar | 69accc23395e61718774ca202c3ec57a770e8c2f09c1de0106816c667966e7d1 | 9f41b07b5bb92402a2515e6a5a391ad0276c2bc07f32caf4bfb9093e72dea7c5 |
+
+Stock captures check the production rendering stack; held interaction is
+exercised and measured in the callback diagnostic, not captured via a
+native pointer driver. Native Mac/Windows, discrete GPU, physical displays,
+and real imported artwork were not tested.

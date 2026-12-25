@@ -78,6 +78,7 @@ enum SiteView {
 
 #[derive(Default, PartialEq)]
 struct Configuration {
+    assembly: bool,
     deployed: bool,
     deck: bool,
     site: SiteView,
@@ -87,6 +88,7 @@ struct Configuration {
 impl Configuration {
     fn bay(deployed: bool) -> Self {
         Self {
+            assembly: true,
             deployed,
             deck: true,
             site: SiteView::None,
@@ -124,6 +126,7 @@ pub struct Model {
     configuration: Configuration,
     last_pick: Option<(Vec3, Vec3, Option<usize>)>,
     editor_pick: std::cell::RefCell<editor_pick::Index>,
+    assembly_mesh: vehicle::AssemblyCache,
 }
 /// A pose block starts with the shared leg stroke and member count.
 /// The remaining records store a quaternion, translation and effects tag.
@@ -196,8 +199,17 @@ impl Model {
         self.active_flex = 0;
         if self.track.take().is_none()
             && self.revision != 0
-            && self.instances == instances
             && self.configuration == configuration
+            && if configuration.assembly {
+                self.instances.len() == instances.len()
+                    && self
+                        .instances
+                        .iter()
+                        .zip(instances)
+                        .all(|(a, b)| a.same_assembly_geometry(*b))
+            } else {
+                self.instances == instances
+            }
             && self.damage == damage
             && self.folds == folds
             && self.outputs == outputs
@@ -222,6 +234,7 @@ impl Model {
         self.outputs.clear();
         self.outputs.extend_from_slice(outputs);
         let Configuration {
+            assembly,
             deployed,
             deck,
             site,
@@ -238,7 +251,18 @@ impl Model {
                 .chain(debris.clone().flat_map(|d| d.instances()))
                 .map(|i| i.part.spec().model.as_ref()),
         );
-        vehicle::build(&mut self.mesh, instances, deployed, damage, folds, cockpit);
+        if assembly
+            && damage.is_empty()
+            && folds.is_empty()
+            && outputs.is_empty()
+            && cockpit.is_none()
+        {
+            self.assembly_mesh
+                .build(&mut self.mesh, instances, deployed);
+        } else {
+            self.assembly_mesh = vehicle::AssemblyCache::default();
+            vehicle::build(&mut self.mesh, instances, deployed, damage, folds, cockpit);
+        }
         // Pick only the hardware underneath links, deck and exhaust.
         self.pick_count = self.mesh.indices.len();
         self.strut_shafts.clear();
@@ -335,6 +359,7 @@ impl Model {
             instances,
             f.struts(),
             Configuration {
+                assembly: false,
                 deployed: false,
                 deck: near_site && f.terrain().has_launch_deck(),
                 site: if near_site {
@@ -1096,6 +1121,21 @@ mod tests {
     use super::*;
     use crate::draw::rect;
     use astral_explorers::craft::{Craft, Part};
+
+    #[test]
+    fn assembly_revision_observes_signed_zero_in_attachment_geometry() {
+        let mut model = Model::default();
+        let mut parts = Craft::default().check().instances().to_vec();
+        let mut update = |z| {
+            parts[0].z = z;
+            model.update(&parts, [], Configuration::bay(false), (&[], &[]), &[], []);
+            model.revision
+        };
+        let first = update(0.);
+        assert_eq!(update(0.), first);
+        assert_eq!(update(-0.), first + 1);
+        assert_eq!(update(-0.), first + 1);
+    }
 
     #[test]
     fn ground_grain_tracks_a_fixed_site_across_camera_wraps_on_all_bodies() {

@@ -136,6 +136,22 @@ pub(super) fn mount_column(parts: &mut [Instance], anchor: usize) {
 }
 
 impl Instance {
+    /// Equality of assembly geometry inputs, including signed zero in the
+    /// floating attachment coordinates. Ordinary Instance equality is
+    /// intentionally left unchanged for simulation and editor state.
+    pub fn same_assembly_geometry(self, other: Self) -> bool {
+        let bits = |v: Self| [v.x, v.z, v.depth, v.angle].map(f32::to_bits);
+        let mount_bits = |m: Mount| {
+            (
+                m.axes.map(|a| a.map(f32::to_bits)),
+                m.shift.map(f32::to_bits),
+            )
+        };
+        self == other
+            && bits(self) == bits(other)
+            && self.mount.map(mount_bits) == other.mount.map(mount_bits)
+    }
+
     /// Roll the mount onto the tangent plane about its back face. The nominal
     /// layout stays in socket coordinates for clearance and descendant offsets.
     pub(super) fn follow_wall(&mut self, parent: Instance, wall: super::catalog::Wall, angle: f32) {

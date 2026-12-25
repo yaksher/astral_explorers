@@ -3,6 +3,9 @@ use astral_explorers::craft::{Instance, Profile, Spec};
 use astral_explorers::flight::gear::{HINGE_DEPTH, HINGE_RADIUS};
 use astral_explorers::flight::{Gear, PartCrush, ShellSection, Vec3};
 use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, PI, TAU};
+#[path = "assembly_mesh.rs"]
+mod assembly_mesh;
+pub(crate) use assembly_mesh::AssemblyCache;
 #[path = "imported_mesh.rs"]
 mod imported;
 pub(crate) use imported::render_thumbnail;
@@ -1484,7 +1487,15 @@ pub fn build(
 ) {
     out.vertices.clear();
     out.indices.clear();
-    generate(out, instances, deployed, None, damage, folds, cockpit)
+    generate(
+        out,
+        instances,
+        deployed,
+        None,
+        (damage, folds),
+        cockpit,
+        None,
+    )
 }
 
 #[path = "strut_mesh.rs"]
@@ -1503,13 +1514,21 @@ pub fn append_debris(
 ) {
     debug_assert!(!out.vertices.is_empty());
     let first = out.indices.len();
-    generate(out, instances, false, None, damage, folds, None);
+    generate(out, instances, false, None, (damage, folds), None, None);
     let hull = first..out.indices.len();
     for &brace in struts {
         append_strut(out, hull.clone(), brace);
     }
     if !exhaust.is_empty() {
-        generate(out, instances, false, Some(exhaust), &[], folds, None);
+        generate(
+            out,
+            instances,
+            false,
+            Some(exhaust),
+            (&[], folds),
+            None,
+            None,
+        );
     }
 }
 
@@ -1517,7 +1536,15 @@ pub fn exhaust(out: &mut Mesh, instances: &[Instance], outputs: &[Plume], folds:
     debug_assert_eq!(instances.len(), outputs.len());
     out.vertices.clear();
     out.indices.clear();
-    generate(out, instances, false, Some(outputs), &[], folds, None)
+    generate(
+        out,
+        instances,
+        false,
+        Some(outputs),
+        (&[], folds),
+        None,
+        None,
+    )
 }
 
 /// One retained, unit-radius canopy for all open packs. Its local +Y axis
@@ -1608,9 +1635,9 @@ fn generate(
     instances: &[Instance],
     deployed: bool,
     outputs: Option<&[Plume]>,
-    damage: &[u8],
-    folds: &[PartCrush],
+    (damage, folds): (&[u8], &[PartCrush]),
     cockpit: Option<usize>,
+    mut assembly: Option<&mut AssemblyCache>,
 ) {
     let plume = outputs.is_some();
     let actuated = !plume && out.vertices.is_empty();
@@ -1652,6 +1679,13 @@ fn generate(
         }
         let part = instance.part;
         let start = out.vertices.len();
+        let first_index = out.indices.len();
+        if assembly
+            .as_deref_mut()
+            .is_some_and(|cache| cache.reuse(out, slot, instance))
+        {
+            continue;
+        }
         let mut b = Builder {
             out,
             origin: [0.; 3],
@@ -2008,6 +2042,9 @@ fn generate(
             }
             v.normal = transform.direction(v.normal);
             v.pos = transform.point(v.pos);
+        }
+        if let Some(cache) = assembly.as_deref_mut() {
+            cache.record(out, start, first_index);
         }
     }
 }
