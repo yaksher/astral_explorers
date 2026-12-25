@@ -13,6 +13,8 @@ use astral_explorers::{
     recording::{Session, Start},
 };
 use std::{sync::Arc, time::Instant};
+#[path = "flight_touch.rs"]
+mod flight_touch;
 #[path = "ground_tools.rs"]
 mod ground_tools;
 #[path = "instruments.rs"]
@@ -109,6 +111,7 @@ pub struct Mission {
     confirm_reset: bool,
     loader: pilot_file::Loader,
     sticks: Sticks,
+    touch: flight_touch::FlightTouch,
     suit_sticks: Vec3,
     suit_axes: Option<spatial::SuitAxes>,
     shift: Shift,
@@ -207,6 +210,7 @@ impl Mission {
             confirm_reset: false,
             loader: Default::default(),
             sticks: Sticks::default(),
+            touch: Default::default(),
             suit_sticks: Vec3::ZERO,
             suit_axes: None,
             shift: Shift::default(),
@@ -286,6 +290,8 @@ impl Mission {
     }
 
     pub fn release_controls(&mut self) {
+        self.touch = Default::default();
+        self.hud.dragging = false;
         self.shift = Shift::default();
         if self.suit_sticks != Vec3::ZERO {
             self.suit_sticks = Vec3::ZERO;
@@ -302,6 +308,7 @@ impl Mission {
     }
 
     fn set_menu(&mut self, open: bool) {
+        self.touch = Default::default();
         self.shift = Shift::default();
         self.menu = open;
         self.menu_tab = MenuTab::default();
@@ -326,6 +333,7 @@ impl Mission {
         self.menu || self.run.paused()
     }
     fn toggle_pause(&mut self) {
+        self.cancel_touch();
         self.shift = Shift::default();
         self.command(Command::Pause);
     }
@@ -354,6 +362,7 @@ impl Mission {
     }
 
     fn toggle_view(&mut self) {
+        self.cancel_touch();
         self.hud.parts.cancel_drag();
         self.view = match self.view {
             View::Map => {
@@ -583,6 +592,7 @@ impl Mission {
         let (throttle_up, throttle_down) = self.throttle_keys(g);
         let axis = |positive: bool, negative: bool| i8::from(positive) - i8::from(negative);
         let input = Sticks {
+            analog: self.touch.axes(),
             yaw: axis(g.held(b'D'), g.held(b'A')),
             pitch: axis(g.held(b'S'), g.held(b'W')),
             roll: axis(g.held(b'E'), g.held(b'Q')),
@@ -698,6 +708,7 @@ impl Mission {
             return action;
         }
         self.keys(g);
+        self.sync_touch();
         // A click on Close or Cancel must reach the menu the pilot
         // actually saw, even if the worker just finished a replacement.
         if !g.i.pressed || self.files.notice != crate::checkpoint_jobs::Notice::Loading {
@@ -823,6 +834,8 @@ impl Mission {
         }
         let action = self.draw_instruments(g);
         self.network_hud(g);
+        self.sync_touch();
+        self.touch.paint(g);
         (g.mx, g.my) = pointer;
         action
     }

@@ -43,7 +43,7 @@ payload with a valid checksum reports an error.
 
 Restoring a snapshot advances no physics and runs no commands. Normal solo
 play uses `Session::new` and keeps no command history. Debugging and tests
-can opt into [KMR v11 recording](FORMAT.md) with `Session::recorded`.
+can opt into [KMR v12 recording](FORMAT.md) with `Session::recorded`.
 Saving a recorded session omits the log. Loading always leaves recording off.
 
 ## What a save contains
@@ -194,7 +194,7 @@ python3 benchmarks/mission/checkpoint_images.py target/release/astral-explorers 
 ```
 
 Set `ASTRAL_EXPLORERS_PANEL=1` on the reference Mac to repeat at the
-full panel size. The runner verifies the KMR v11 CRC, rate and tick bound
+full panel size. The runner verifies the KMR v12 CRC, rate and tick bound
 before doing any capture, and selects the final two lunar ticks relative
 to the current recording endpoint. The saved-flight process and recording
 process must both produce the same complete KFR and PNG bytes. The older

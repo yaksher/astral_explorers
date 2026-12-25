@@ -79,6 +79,10 @@ pub struct Sticks {
     pub roll: i8,
     pub throttle: i8,
     pub translation: [i8; 3],
+    /// Proportional `[yaw, pitch]` in `-127..=127`. Suspension releases the
+    /// stick before a checkpoint. Recordings and LAN retain both axes.
+    #[serde(skip)]
+    pub analog: [i8; 2],
 }
 
 /// The map only supplies a requested epoch. The flight writer owns
@@ -619,8 +623,13 @@ impl Run {
             if input != Sticks::default() {
                 self.cancel_node(WarpStop::Pilot);
             }
-            self.sim
-                .steer(input.pitch.into(), input.yaw.into(), input.roll.into());
+            let [yaw, pitch] = input.analog.map(|axis| f64::from(axis) / 127.);
+            // Flight::steer clamps each combined demand to full deflection.
+            self.sim.steer(
+                f64::from(input.pitch) + pitch,
+                f64::from(input.yaw) + yaw,
+                input.roll.into(),
+            );
             if self.sim.rcs() {
                 let [x, y, z] = input.translation.map(f64::from);
                 let axes = Vec3::new(x, y, z);

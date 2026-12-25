@@ -1,4 +1,4 @@
-# KMR v11 flight recordings
+# KMR v12 flight recordings
 
 Use `Session::recorded(craft, start)` to capture a flight from launch for
 debugging or testing. `Session::new` and `Session::from_snapshot` leave
@@ -25,9 +25,9 @@ padding. The whole file is limited to 64 MiB.
 
 | Field | Type | Content |
 |---|---|---|
-| Magic and version | 4 bytes | ASCII KMR followed by byte 11 |
+| Magic and version | 4 bytes | ASCII KMR followed by byte 12 |
 | Units | 12 bytes | ASCII `m \|kg\|s \|rad` |
-| Rate, model | 2 × u32 | 60 Hz. Model 303 for native parts only, model 304 when either vehicle uses imported hardware. Model 304 includes the higher yield strengths of imported connections. |
+| Rate, model | 2 × u32 | 60 Hz. Model 305 for native parts only, model 306 when either vehicle uses imported hardware. Model 306 includes the higher yield strengths of imported connections. |
 | Part catalogue | u32 | IEEE CRC-32 of the stock manifest bytes loaded at launch, XOR with the CRC-32 of the local manifest when either vehicle uses imported hardware |
 | Ticks | u32 | Number of running control ticks, at most 5,184,000 |
 | Pilot, target | 2 blobs | UTF-8 craft designs (KSP7 radial, KSP8 with mirror groups, KSP9 with struts, KSP10 with configurable wings, KSP11 with gimbal limits, KSP12 with custom engines, KSP15 with adjustable tanks, adapters and boosters in decimal metres), each at most 512 KiB. Empty target for solo flight |
@@ -65,7 +65,7 @@ velocity changes use the same inertial axes as the simulation.
 | 16–17 | Clear, set maneuver target | Tag 17 takes a vector in m/s with finite squared length |
 | 18 | Cycle reference | None |
 | 19 | Throttle | f64 from 0 to 1 inclusive |
-| 20 | Sticks | Seven signed bytes in −1, 0, 1 for pitch, yaw, roll, throttle and translation X, Y, Z |
+| 20 | Sticks | Seven signed bytes in −1, 0, 1 for pitch, yaw, roll, throttle and translation X, Y, Z followed by two signed bytes in −127 to 127 for proportional yaw and pitch |
 | 21 | Terrain | Complete TER v6 blob with its ordered excavations |
 | 22 | Pilot program | u64 expected topology revision and UTF-8 source blob up to 8,192 bytes |
 | 23–26 | Board, exit for EVA, brake suit, grip or release rail | None |
@@ -78,6 +78,11 @@ velocity changes use the same inertial axes as the simulation.
 | 36 | Fire | One shot along the bore of each ready cannon |
 | 37 | Robotic joint | u32 permanent hardware ID (set bit 31 for Pivot pitch) then u8 goal, 0 to 100 percent or 255 to brake |
 | 34 | Camera-relative suit input | Vector of resolved hatch-local axes with squared length at most 3, plus rounding tolerance |
+
+On each flight tick, divide each proportional axis by 127, add it to the
+matching digital axis and clamp the result to [−1, 1]. Positive yaw turns
+right and positive pitch raises the nose. A release sends zero on both
+proportional axes. EVA uses only the digital axes of tag 20.
 
 With every ship clamped, an explicit time selection (tag 6) advances the
 world at the selected rate, including 1×. Cancel warp (tag 1) restores

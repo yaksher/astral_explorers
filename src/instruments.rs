@@ -269,7 +269,7 @@ pub(super) const HELP: Rect = rect(14., 118., 302., 532.);
 #[derive(Default)]
 pub(super) struct Instruments {
     pub(super) help: bool,
-    dragging: bool,
+    pub(super) dragging: bool,
     data: bool,
     forces: forces::Overlays,
     pub(super) parts: parts::Inspector,

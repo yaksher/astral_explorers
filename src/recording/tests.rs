@@ -420,6 +420,69 @@ fn t09_formation_and_impact_replay_each_control_tick() {
 }
 
 #[test]
+fn proportional_steering_matches_physical_axes_and_replays_release() {
+    let mut live = Session::recorded(vernier(), Start::Orbit(Body::Earth)).unwrap();
+    let mut reference = live.run().sim.clone();
+    for (sticks, pitch, yaw) in [
+        (
+            Sticks {
+                analog: [32, -64],
+                ..Default::default()
+            },
+            -64. / 127.,
+            32. / 127.,
+        ),
+        (
+            Sticks {
+                pitch: 1,
+                yaw: -1,
+                analog: [32, 64],
+                ..Default::default()
+            },
+            1.,
+            -1. + 32. / 127.,
+        ),
+        (Sticks::default(), 0., 0.),
+    ] {
+        live.command(Command::Sticks(sticks));
+        for _ in 0..4 {
+            live.tick();
+            reference.steer(pitch, yaw, 0.);
+            reference.step_to(live.run().sim.time);
+            assert_eq!(
+                reference.angular_momentum(),
+                live.run().sim.angular_momentum()
+            );
+            assert_eq!(reference.direction(), live.run().sim.direction());
+        }
+        restore(&live);
+    }
+}
+
+#[test]
+fn lan_sticks_keep_signed_proportional_axes_and_reject_invalid_ranges() {
+    let sticks = Sticks {
+        roll: -1,
+        analog: [-127, 127],
+        ..Default::default()
+    };
+    let mut raw = Vec::new();
+    write_input(&mut raw, &Command::Sticks(sticks)).unwrap();
+    assert_eq!(raw, [20, 0, 0, 255, 0, 0, 0, 0, 129, 127]);
+    assert!(matches!(read_input(&raw), Ok(Command::Sticks(s)) if s == sticks));
+    for (slot, invalid) in [(1, 2), (7, 254), (8, 128), (9, 128)] {
+        let mut bad = raw.clone();
+        bad[slot] = invalid;
+        assert!(read_input(&bad).is_err());
+    }
+    let invalid = Command::Sticks(Sticks {
+        analog: [i8::MIN, 0],
+        ..Default::default()
+    });
+    assert!(write_input(&mut Vec::new(), &invalid).is_err());
+}
+
+#[test]
 fn all_commands_have_bounded_unambiguous_records() {
     use Command::*;
     let commands = [

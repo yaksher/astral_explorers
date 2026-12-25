@@ -23,14 +23,16 @@ const HOLDS: [Hold; 12] = [
     Hold::Upright,
 ];
 
-fn axes(s: Sticks) -> [i8; 7] {
+fn digital_axes(s: Sticks) -> [i8; 7] {
     let [x, y, z] = s.translation;
     [s.pitch, s.yaw, s.roll, s.throttle, x, y, z]
 }
 
 fn valid(cmd: &Command) -> bool {
     match cmd {
-        Command::Sticks(s) => axes(*s).iter().all(|v| (-1..=1).contains(v)),
+        Command::Sticks(s) => {
+            digital_axes(*s).iter().all(|v| (-1..=1).contains(v)) && !s.analog.contains(&i8::MIN)
+        }
         Command::SuitSticks(v) => valid_suit_sticks(*v),
         Command::Select(mode, index) => *index < mode.rates().len(),
         Command::ReducePhysics(index) => *index < WarpMode::Physics.rates().len() - 1,
@@ -101,7 +103,8 @@ pub(super) fn encode(out: &mut Vec<u8>, cmd: &Command) -> Result<()> {
         }
         Sticks(s) => {
             out.push(20);
-            out.extend(axes(s).map(|x| x as u8));
+            out.extend(digital_axes(s).map(|x| x as u8));
+            out.extend(s.analog.map(|x| x as u8));
         }
         SuitSticks(v) => {
             out.push(34);
@@ -183,6 +186,7 @@ pub(super) fn decode(r: &mut Reader<'_>) -> Result<Command> {
                 roll,
                 throttle,
                 translation: [x, y, z],
+                analog: r.array::<2>()?.map(|v| v as i8),
             })
         }
         21 => Command::Terrain(

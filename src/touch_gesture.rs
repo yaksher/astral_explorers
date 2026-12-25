@@ -25,6 +25,9 @@ impl Point {
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Phase {
     Down,
+    /// Already taken by a flight control. Suppress its pointer through
+    /// release, including after a change of screen or geometry.
+    Captured,
     Move,
     Up,
     Cancel,
@@ -194,7 +197,7 @@ impl Gesture {
             }
 
             match phase {
-                Phase::Down => {
+                Phase::Down | Phase::Captured => {
                     if self.find(id).is_some() {
                         continue;
                     }
@@ -206,7 +209,7 @@ impl Gesture {
                         out.suppress_pointer |= primary.is_some();
                         continue;
                     };
-                    let owner = if !point.finite() {
+                    let owner = if matches!(phase, Phase::Captured) || !point.finite() {
                         Owner::Blocked
                     } else if enabled && scene(id, point) {
                         Owner::Camera
@@ -343,6 +346,17 @@ mod tests {
             false,
             |_, p| p.x >= 100.,
         )
+    }
+
+    #[test]
+    fn captured_control_never_turns_into_a_scene_click_or_drag() {
+        let mut g = Gesture::default();
+        for phase in [Phase::Captured, Phase::Move, Phase::Up] {
+            let out = route(&mut g, &[ev(1, phase, 220., 200.)], Some(1));
+            assert!(out.suppress_pointer && out.tap.is_none());
+            assert_eq!(out.delta, Delta::default());
+        }
+        assert!(g.is_idle());
     }
 
     #[test]

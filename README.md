@@ -841,10 +841,15 @@ camera. Move two fingers together vertically to zoom (up to zoom in, down
 to zoom out); a stationary scene tap remains a click on release. A touch
 that began on a UI control never counts toward camera zoom, even if it
 crosses into the scene. Existing dialogs and pointer-owned edits retain
-their input. These visual gestures have neutral desktop callback coverage;
-native device tests remain pending. The [generic joystick preview](design/touch-joystick.md)
-is a separate visual-only sample, not a flight control; live flight/cabin
-camera and vehicle-control routing are not part of this slice.
+their input.
+
+In **Flight**, drag the lower-left [joystick](design/touch-joystick.md)
+up to pitch the nose up, down to pitch down, and left or right to yaw.
+Small movements give fine control. Lift your finger to center the stick.
+With stability assist off, the ship can keep rotating after release.
+Use a second finger to drag **THR** next to the navball or tap **Ignite**
+or **Stage** while steering. Opening the map, help or menu, pausing, or
+leaving the app releases the stick. Touch down again to resume steering.
 
 Full small-screen layout, external keyboard/pointer support,
 device GPU execution, performance, audio interruptions, LAN permissions and

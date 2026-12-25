@@ -1,8 +1,23 @@
-# Generic touch joystick
+# Touch joystick
 
-This is an independent vector-input UI widget. It has no vehicle, control,
-physics, key, stage, throttle, or simulation bindings. The neutral preview
-constructs no game session; it consists only of shape primitives.
+The [flight adapter](../src/flight_touch.rs) places the stick between the
+stage stack and navball in the iOS pilot view. In narrow windows it uses
+space above the stages. The stick hides if the available space is too small,
+the pilot has no control, or a menu, help, pause, map, EVA or replay is active.
+
+Moving right commands positive yaw (D). Moving up commands positive pitch
+(S). The adapter quantizes these axes to signed bytes with 127 at full
+deflection. The normal 60 Hz flight writer adds keyboard input and clamps
+each demand. Roll, throttle and translation retain their existing bindings.
+[KMR v12](../benchmarks/mission/FORMAT.md) and [AEL v4](multiplayer.md)
+carry the same two axis values. The pilot takes back manual control through
+the same command as keyboard steering.
+
+The native pointer mirrors the first finger. The [touch router](../src/main.rs)
+suppresses that mirror for captured contacts through release. When the stick
+owns the first finger, a fresh touch outside it can operate the flight HUD,
+including the throttle and staging controls. A touch that starts on the HUD
+keeps its original role even when it crosses the stick.
 
 ## Touch ownership and coordinates
 
@@ -40,27 +55,8 @@ existing moves. Cancellation and release return exact zero axes.
 An invalid coordinate or phase on the owning touch produces neutral axes
 and retains the ID until a valid terminal event or global cancellation.
 
-The host may call the pure widget with pointer-like test data. For the
-current native touch boundary, the shape of the adapter is simply:
-
-```rust,ignore
-if touch_lifecycle_cancelled {
-    stick.cancel();
-    // Cancel the other recognizers; do not promote queued old touches.
-} else {
-    for event in ordered_touches {
-        if /* routing grants the initial Down, or already owned */ {
-            let consumed = stick.handle_raw(event.id, event.x, event.y, event.phase);
-            // Keep exact-ID ownership and suppress a corresponding mirrored
-            // pointer on consumed events, including terminal events.
-        }
-    }
-}
-```
-
-There is no per-frame event allocation or internal event queue. This is the
-widget contract only; a live iOS/iPadOS view still needs the routing and
-lifecycle adapter, and a caller decides when it is visible.
+The widget stores no event queue. Run the application callback tests with
+`cargo test --frozen --bin astral-explorers touch_flight`.
 
 ## Drawing
 
@@ -88,5 +84,4 @@ cargo run --locked --no-default-features --example touch_joystick_preview -- tar
 ```
 
 Open `target/touch-widget/joystick.svg` or, on a compatible native CLI,
-replay any of the `*.kfr` records. These are neutral shape-only previews,
-not active gameplay nor proof of an iPhone/iPad-native rendering path.
+replay any of the `*.kfr` records. The preview draws the widget in isolation.

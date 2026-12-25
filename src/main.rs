@@ -84,7 +84,7 @@ impl Game {
             Err(why) => self.notify(why),
         }
     }
-    /// Route neutral visual scene touches before a Canvas sees the native
+    /// Route flight controls and camera touches before a Canvas sees the native
     /// first-finger pointer mirror. A scene drag must never also press a
     /// widget or click a part. Stationary primary taps retain ordinary clicks.
     fn route_camera_touches(
@@ -96,7 +96,12 @@ impl Game {
         blocked: bool,
     ) -> Option<Input> {
         use touch_gesture::{Event, Phase, Point};
-        if events.is_empty() && primary.is_none() && !cancelled && self.camera_gesture.is_idle() {
+        if !cfg!(target_os = "ios")
+            && events.is_empty()
+            && primary.is_none()
+            && !cancelled
+            && self.camera_gesture.is_idle()
+        {
             return None;
         }
         let scale = Canvas::layout_scale(input, self.ui_scale);
@@ -124,8 +129,16 @@ impl Game {
             input.height.to_bits(),
             scale.to_bits(),
         ];
+        let mut flight = match &mut self.screen {
+            Screen::Flight(mission) => {
+                Some(mission.prepare_touch(input, scale, blocked || cancelled))
+            }
+            _ => None,
+        };
         let event = events.iter().filter_map(|e| {
+            let captured = flight.as_mut().is_some_and(|f| f.handle(e, primary));
             let phase = match e.phase {
+                platform::TOUCH_DOWN if captured => Phase::Captured,
                 platform::TOUCH_DOWN => Phase::Down,
                 platform::TOUCH_MOVE => Phase::Move,
                 platform::TOUCH_UP => Phase::Up,
@@ -170,7 +183,7 @@ impl Game {
                 _ => {}
             }
         }
-        if !routed.suppress_pointer {
+        if !routed.suppress_pointer && !flight.as_ref().is_some_and(|f| f.has_hud_finger()) {
             return None;
         }
         let mut routed_input = input.clone();
@@ -181,6 +194,9 @@ impl Game {
         routed_input.hits[platform::DOUBLE_CLICK] = 0;
         routed_input.mx = -1.;
         routed_input.my = -1.;
+        if let Some(flight) = flight {
+            flight.mirror_hud(&mut routed_input);
+        }
         if enabled && let Some(tap) = routed.tap {
             routed_input.mx = tap.x * scale;
             routed_input.my = tap.y * scale;
