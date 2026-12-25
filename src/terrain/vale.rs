@@ -29,10 +29,6 @@ fn value(p: Vec3, i: usize) -> f64 {
 fn coast(a: f64, b: f64, c: f64) -> f64 {
     a + 0.48 * b + 0.24 * c - 0.14
 }
-pub(super) fn coastline(p: Vec3) -> f64 {
-    coast(value(p, 0), value(p, 1), value(p, 2))
-}
-
 fn field<const N: usize>(
     p: [Vec3; N],
     spacing: f64,
@@ -264,22 +260,60 @@ impl Region {
     }
 }
 
-// Only unedited, unfiltered Vale physics enters these tables. A hash
-// collision can evict a result but cannot select a different surface.
-fn local<const N: usize>(p: [Vec3; N]) -> [Levels; N] {
-    thread_local! {static REGIONS:RefCell<[Region;4]>=RefCell::new(Default::default());}
+// A normal stencil can straddle a cell face. Keep both sides hot
+// for nearby debris, even when their positions have the same hash.
+// Only unedited, unfiltered Vale physics enters these tables.
+#[derive(Default)]
+struct Regions {
+    cells: [Region; 4],
+    last: usize,
+    next: usize,
+}
+
+impl Regions {
+    fn region(&mut self, at: Vec3) -> &Region {
+        if !self.cells[self.last].holds(at) {
+            self.last = self
+                .cells
+                .iter()
+                .position(|r| r.holds(at))
+                .unwrap_or_else(|| {
+                    let i = self.next;
+                    self.next = (i + 1) % self.cells.len();
+                    self.cells[i].update(at);
+                    i
+                });
+        }
+        &self.cells[self.last]
+    }
+}
+
+thread_local! {static REGIONS:RefCell<Regions>=RefCell::new(Default::default());}
+
+// The ground sweep also needs the unblended bands to bound corners
+// of the absolute-value hills. Reuse the identical lattice samples.
+pub(super) fn relief(p: Vec3) -> (f64, [f64; HILLS.len()], f64) {
     REGIONS.with_borrow_mut(|regions| {
-        let at = p[0];
-        let i = ((at.x as i32 >> 5) ^ (at.z as i32 >> 5)) as usize & 3;
-        let region = &mut regions[i];
-        if !region.holds(at) {
-            region.update(at);
+        let region = regions.region(p);
+        let read = |i: usize| region.cubes[i].at(p);
+        (
+            coast(read(0), read(1), read(2)),
+            std::array::from_fn(|i| read(FIRST_HILL + i)),
+            read(RIDGE),
+        )
+    })
+}
+
+fn local<const N: usize>(p: [Vec3; N]) -> [Levels; N] {
+    REGIONS.with_borrow_mut(|regions| {
+        let region = regions.region(p[0]);
+        if p[1..].iter().all(|&v| region.holds(v)) {
+            return field(p, 0., |i| p.map(|v| region.cubes[i].at(v)));
         }
-        if !p.iter().all(|&v| region.holds(v)) {
-            // The stencil can straddle a face, including a polar seam.
-            return field(p, 0., |i| p.map(|v| value(v, i)));
-        }
-        field(p, 0., |i| p.map(|v| region.cubes[i].at(v)))
+        p.map(|v| {
+            let region = regions.region(v);
+            field([v], 0., |i| [region.cubes[i].at(v)])[0]
+        })
     })
 }
 
@@ -363,4 +397,25 @@ fn mesh_noise_exact_at_lattice_faces_and_after_cell_replacement() {
     // Fifteen cells, constant regardless of visited terrain or edits.
     assert_eq!(mesh.cells.len(), MESH_BANDS);
     assert!(size_of::<MeshNoise>() <= 1536);
+}
+
+#[test]
+fn contact_stencil_and_corner_bounds_match_uncached_bands() {
+    for band_index in 0..BANDS {
+        let face = band(band_index).0;
+        for x in [face.next_down(), face, face.next_up(), -face, 0.] {
+            let site = Vec3::new(x, 510_000., 3100.);
+            let ps = [
+                site + Vec3::X,
+                site - Vec3::X,
+                site + Vec3::Z,
+                site - Vec3::Z,
+            ];
+            assert_eq!(local(ps), field(ps, 0., |i| ps.map(|p| value(p, i))));
+            let (shore, hills, ridge) = relief(site);
+            assert_eq!(shore, coast(value(site, 0), value(site, 1), value(site, 2)));
+            assert_eq!(hills, std::array::from_fn(|i| value(site, FIRST_HILL + i)));
+            assert_eq!(ridge, value(site, RIDGE));
+        }
+    }
 }

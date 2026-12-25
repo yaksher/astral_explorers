@@ -281,7 +281,7 @@ fn corner(p: Vec3, scale: f64, seed: u32, reach: f64, n: f64) -> f64 {
 pub(crate) fn vale_bounds(fixed: Vec3, reach: f64) -> (f64, f64) {
     let p = fixed * Body::Vale.radius();
     let site = (p - Vec3::Y * Body::Vale.radius()).len();
-    let coast = vale::coastline(p);
+    let (coast, values, ridge) = vale::relief(p);
     let plain = 0.42 - site / 68000.;
     // The two coast branches differ at a rate below 0.00011/m.
     let mut rate = if (coast - plain).abs() <= 0.00011 * reach {
@@ -291,13 +291,11 @@ pub(crate) fn vale_bounds(fixed: Vec3, reach: f64) -> (f64, f64) {
     };
     let mut coast = coast.max(plain);
     let mut hills = 0.;
-    for (scale, amplitude, seed) in HILLS {
-        let n = noise(p, scale, seed);
+    for ((scale, amplitude, seed), n) in HILLS.into_iter().zip(values) {
         coast += n * (scale / 120000.);
         hills += amplitude * (0.44 - n.abs());
         rate += 2.1 * amplitude * corner(p, scale, seed, reach, n);
     }
-    let ridge = noise(p, 39000., 16);
     rate += 1470. * 4. * corner(p, 39000., 16, reach, ridge);
     let ridge = ridge.abs();
     let relief = 440. + hills * 2.1 + 1470. * (1. - ridge).powi(4);
