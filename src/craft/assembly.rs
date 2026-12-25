@@ -59,7 +59,7 @@ fn joint(above: Part, below: Part) -> bool {
         && below.axial()
         && !below.docking_port()
         && (!below.pod() || above.chute() || above.docking_port())
-        && (!above.motor()
+        && (!(above.motor() || above.booster())
             || matches!(
                 below.spec().profile,
                 Profile::Separator | Profile::Adapter { .. }
@@ -270,7 +270,7 @@ impl Craft {
             {
                 continue;
             }
-            if !root.part.tank()
+            if !(root.part.tank() || root.part.booster())
                 || !check_stack(&r.stack)
                 || r.stack.iter().any(|p| p.part.separator())
             {
@@ -812,6 +812,41 @@ mod tests {
     use Source::*;
 
     #[test]
+    fn solid_cases_fit_above_a_shroud_and_accept_a_side_stack_cap() {
+        let craft = Craft::decode("KSP7 0 AaBaEaBa").unwrap();
+        let joint = Node {
+            index: 1,
+            top: false,
+        };
+        assert!(craft.placed(New(Part::PSOM), joint, false).is_err());
+        let (mut fitted, _) = craft.placed(New(Part::PSOM), joint, true).unwrap();
+        assert_eq!(fitted.part(2), Some(Part::PSOM));
+        assert!(fitted.insert(Tank, 3).is_err());
+        let mut branch = Craft::decode("KSP7 0 AaFa").unwrap();
+        let side = branch.attach(Part::PSOM, 1, 0, 0, 2).unwrap();
+        let (capped, _) = branch
+            .placed(
+                New(Tank),
+                Node {
+                    index: side,
+                    top: true,
+                },
+                false,
+            )
+            .unwrap();
+        let report = capped.check();
+        assert_eq!(
+            report
+                .instances()
+                .iter()
+                .filter(|v| v.part == Part::PSOM && v.exposed)
+                .count(),
+            2
+        );
+        assert_eq!(Craft::decode(&capped.encode()), Ok(capped));
+    }
+
+    #[test]
     fn both_sides_of_an_occupied_joint_require_ctrl_and_an_inline_piece() {
         let mut craft = Craft::empty();
         craft.insert(Tank, 0).unwrap();
@@ -829,7 +864,8 @@ mod tests {
             for &p in parts() {
                 assert!(craft.placed(New(p), target, false).is_err());
                 let edit = craft.placed(New(p), target, true);
-                assert_eq!(edit.is_ok(), p.inline(), "{p:?}");
+                // A solid case also needs an open end or shroud for its nozzle.
+                assert_eq!(edit.is_ok(), p.inline() && !p.booster(), "{p:?}");
             }
         }
         let seam = Node {

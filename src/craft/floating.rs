@@ -107,6 +107,7 @@ impl Floating {
                 depth: 0.,
                 angle: p.angle(),
                 column: 0,
+                capped: false,
                 exposed: true,
                 firing: false,
                 pose: p.pose,

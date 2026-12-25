@@ -1789,7 +1789,14 @@ impl Builder<'_> {
         }
     }
 
-    fn booster(&mut self, mut fold: PartCrush, width: f32, height: f32) {
+    fn booster(
+        &mut self,
+        mut fold: PartCrush,
+        width: f32,
+        height: f32,
+        capped: bool,
+        shrouded: bool,
+    ) {
         let start = self.out.vertices.len();
         let (sx, sy) = (
             Spec::BOOSTER_SCALE * (width / 1.25),
@@ -1803,20 +1810,33 @@ impl Builder<'_> {
         let r = shell[4][1] - inset;
         let [nose, neck] = shell[2];
         let tip = nose * (inset / neck);
-        self.lathe(&[
-            (tip, 0., INK),
-            (
-                tip + 0.09 * (1. - inset / neck),
-                shell[1][1] * (1. - inset / neck),
-                IRON,
-            ),
-            (nose, neck - inset, HULL),
-            (1.21, shell[3][1] - inset, PANEL),
-            (1.47, r, IRON),
-            (1.57, r, GOLD),
-            (2.09, r, INK),
-            (2.21, r, HULL),
-        ]);
+        if capped {
+            self.lathe(&[
+                (0., 0., INK),
+                (0., r, STEEL),
+                (0.12, r, HULL),
+                (1.21, r, PANEL),
+                (1.47, r, IRON),
+                (1.57, r, GOLD),
+                (2.09, r, INK),
+                (2.21, r, HULL),
+            ]);
+        } else {
+            self.lathe(&[
+                (tip, 0., INK),
+                (
+                    tip + 0.09 * (1. - inset / neck),
+                    shell[1][1] * (1. - inset / neck),
+                    IRON,
+                ),
+                (nose, neck - inset, HULL),
+                (1.21, shell[3][1] - inset, PANEL),
+                (1.47, r, IRON),
+                (1.57, r, GOLD),
+                (2.09, r, INK),
+                (2.21, r, HULL),
+            ]);
+        }
         if inset > 0. {
             self.dented_wall(2.21, 5.05, r, fold.inset.map(|x| x / inset), inset * 1.2);
         } else {
@@ -1826,14 +1846,26 @@ impl Builder<'_> {
             }
             self.band(3.98, 4.01, r + 0.004, STEEL);
         }
-        self.lathe(&[
-            (5.05, r, INK),
-            (5.41, r, PANEL),
-            (5.68, r, STEEL),
-            (5.94, shell[6][1] - inset, IRON),
-            (6., shell[7][1] - inset, INK),
-            (6., 0., 0),
-        ]);
+        if shrouded {
+            self.lathe(&[
+                (5.05, r, INK),
+                (5.41, r, PANEL),
+                (5.68, r, STEEL),
+                (5.83, r, INK),
+                (6.74, r, STEEL),
+                (6.86, r, INK),
+                (6.86, 0., 0),
+            ]);
+        } else {
+            self.lathe(&[
+                (5.05, r, INK),
+                (5.41, r, PANEL),
+                (5.68, r, STEEL),
+                (5.94, shell[6][1] - inset, IRON),
+                (6., shell[7][1] - inset, INK),
+                (6., 0., 0),
+            ]);
+        }
         self.block(PI, 3.43, r - 0.02, [0.42, 1.5, 0.08], IRON);
         self.resize(start, sx, sy);
         self.origin = origin;
@@ -2217,16 +2249,18 @@ fn generate(
                 b.sides = 32;
                 b.origin = [fold.inset[0], 0., fold.inset[1]];
                 if !plume {
-                    b.booster(fold, spec.width, h);
+                    b.booster(fold, spec.width, h, instance.capped, !instance.exposed);
                 }
-                b.part |= bell;
-                b.nozzle(
-                    [0., -rim, 0.],
-                    rim - spec.booster_shell()[7][0],
-                    spec.booster_shell()[8][1] - fold.radial(),
-                    plume,
-                    crush,
-                );
+                if instance.exposed {
+                    b.part |= bell;
+                    b.nozzle(
+                        [0., -rim, 0.],
+                        rim - spec.booster_shell()[7][0],
+                        spec.booster_shell()[8][1] - fold.radial(),
+                        plume,
+                        crush,
+                    );
+                }
             }
             Profile::Engine { .. } if spec.airbreathing && instance.exposed => {
                 if plume {
@@ -2586,6 +2620,37 @@ mod tests {
     };
 
     #[test]
+    fn inline_case_seats_on_both_faces_until_the_separator_drops() {
+        let c = astral_explorers::craft::Craft::decode(
+            "KSP14 0 AaBa[125:303:200:M]~01A5a[303:303:500:M]EaFa",
+        )
+        .unwrap();
+        let report = c.check();
+        let mut mesh = Mesh::default();
+        for row in [0, 1] {
+            let instance = report.groups[row].instances[2];
+            assert!(instance.capped);
+            assert_eq!(instance.exposed, row == 0);
+            build(&mut mesh, &[instance], false, &[0], &[], None);
+            let radius_at = |depth: f32| {
+                mesh.vertices
+                    .iter()
+                    .filter(|v| (-v.pos[1] - instance.depth - depth).abs() < 2e-5)
+                    .map(|v| v.pos[0].hypot(v.pos[2]))
+                    .fold(0_f32, f32::max)
+            };
+            let radius = instance.width() / 2.;
+            assert!((radius_at(0.) - radius).abs() < 1e-5);
+            let exit = radius_at(instance.height());
+            if row == 0 {
+                assert!(exit > radius * 0.5 && exit < radius * 0.9, "{exit}");
+            } else {
+                assert!((exit - radius).abs() < 1e-5);
+            }
+        }
+    }
+
+    #[test]
     fn stock_shells_reach_their_sockets_and_motor_rims() {
         use astral_explorers::craft::{Craft, Part};
         let template = Craft::default().check().instances()[0];
@@ -2735,7 +2800,7 @@ mod tests {
             part: 0,
             sides: 32,
         }
-        .booster(PartCrush::default(), 1.25, 5.);
+        .booster(PartCrush::default(), 1.25, 5., false, false);
         let tail = mesh
             .vertices
             .iter()
@@ -2803,6 +2868,7 @@ mod tests {
             z: 0.,
             depth: 4.,
             angle: FRAC_PI_2,
+            capped: false,
             exposed: true,
             firing: false,
             column: 1,
@@ -2951,6 +3017,7 @@ mod tests {
             x: 0.,
             z: 0.,
             angle: 0.,
+            capped: false,
             exposed: true,
             column: index,
             pose: Default::default(),
@@ -3036,6 +3103,7 @@ mod tests {
             x: 0.,
             z: 0.,
             angle: 0.,
+            capped: false,
             exposed: true,
             firing: true,
             column: 0,

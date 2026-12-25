@@ -155,6 +155,7 @@ impl Preview {
             depth: 0.,
             angle: 0.,
             column: 0,
+            capped: false,
             exposed: true,
             firing: false,
             pose: Default::default(),

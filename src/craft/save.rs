@@ -684,7 +684,7 @@ mod tests {
             "KSP6 0 Aa",
             "KSP7 0 Ay",
             "KSP7 0 AaF",
-            "KSP7 0 Ga",
+            "KSP7 0 GaBa",
             "KSP7 0 ~",
             "KSP7 0 ~A",
             "KSP7 0 ~Z0a",

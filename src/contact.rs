@@ -628,8 +628,8 @@ impl Hull {
                     ring(h, 0.082 * (spec.width / 0.26));
                 }
                 Profile::Booster if spec.model.is_empty() => {
-                    ring(0., 0.);
                     let shell = spec.booster_shell();
+                    ring(0., shell[0][1]);
                     for [depth, radius] in shell[2..=5].iter().copied() {
                         ring(depth, radius);
                     }

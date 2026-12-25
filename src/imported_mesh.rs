@@ -815,6 +815,7 @@ mod tests {
                 depth: 3.,
                 angle: 0.2,
                 column: 0,
+                capped: false,
                 exposed: true,
                 firing: false,
                 pose: Default::default(),

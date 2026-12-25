@@ -736,7 +736,7 @@ impl Editor {
                     part,
                     config,
                     amounts,
-                    target: sockets.target(field),
+                    targets: sockets.targets(field),
                     thrust: window.thrust[self.estimates.sea_level as usize],
                 },
                 live,
@@ -824,7 +824,7 @@ struct FieldReadout {
     part: Part,
     config: Config,
     amounts: [f64; 3],
-    target: Option<i32>,
+    targets: [Option<i32>; 2],
     thrust: f64,
 }
 
@@ -834,7 +834,7 @@ impl Field {
             part,
             config: c,
             amounts: [liquid, oxidizer, solid],
-            target,
+            targets,
             thrust,
         } = data;
         let value = self.value(c, part);
@@ -867,7 +867,11 @@ impl Field {
         let right = bar.right() + 39.;
         g.txt(bar.x - 38., y, 13., WHITE, BOLD, name);
         if self.length() {
-            if let Some(cm) = target {
+            if let Some(cm) = targets
+                .into_iter()
+                .flatten()
+                .min_by_key(|cm| (value - cm).abs())
+            {
                 if cm == value {
                     g.right(right - 73., y, 12., MINT, BOLD, "Matched");
                 } else {
@@ -914,7 +918,7 @@ impl Field {
             g.right(right, y, 13., color, MONO, format_args!("{value}%"));
         }
         slider(g, bar, self.position(value), color, live);
-        if let Some(cm) = target {
+        for cm in targets.into_iter().flatten() {
             let x = bar.x + bar.w * self.position(cm);
             g.line((x, bar.cy() - 13.), (x, bar.cy() - 8.), 2., AMBER);
             g.line((x, bar.cy() + 8.), (x, bar.cy() + 13.), 2., AMBER);
@@ -1178,6 +1182,47 @@ mod tests {
         );
         click(&mut e, reset(panel));
         assert_eq!(e.craft, original);
+    }
+
+    #[test]
+    fn inline_solid_case_snaps_to_either_face_in_both_rooms() {
+        for hangar in [false, true] {
+            let craft = Craft::decode(
+                "KSP14 0 AaBa[125:303:200:M]~01A5a[340:340:500:M]Ia[320:125:200:M]Da",
+            )
+            .unwrap();
+            let mut e = Editor::with_design(craft.clone(), "Solid fit", hangar);
+            let panel = open(&mut e, 2);
+            let bar = track(panel, Part::PSOM, 2);
+            assert_eq!(
+                Sockets::at(e.report.instances(), 2).targets(CaseDiameter),
+                [Some(303), Some(320)]
+            );
+            let drag = |e: &mut Editor, cm, pressed, shift, released: bool| {
+                let mut input = Input {
+                    mx: bar.x + bar.w * CaseDiameter.position(cm),
+                    my: bar.cy(),
+                    pressed,
+                    down: !released,
+                    released,
+                    ..test_input()
+                };
+                input.keys[crate::platform::SHIFT] = u8::from(shift);
+                let frame = draw(e, input);
+                let t = e.craft.config(2).unwrap().tank_shape(Part::PSOM).unwrap();
+                assert_eq!(t.top_cm, t.bottom_cm);
+                (t.top_cm, frame)
+            };
+            let (cm, frame) = drag(&mut e, 305, true, false, false);
+            assert_eq!(cm, 303);
+            assert!(frame.texts.iter().any(|t| t.text == "Matched"));
+            assert_eq!(drag(&mut e, 312, false, false, false).0, 320);
+            assert_eq!(drag(&mut e, 312, false, true, false).0, 312);
+            assert_eq!(drag(&mut e, 312, false, false, true).0, 320);
+            assert_eq!(e.undo.len(), 1);
+            hit(&mut e, b'Z');
+            assert_eq!(e.craft, craft);
+        }
     }
 
     #[test]

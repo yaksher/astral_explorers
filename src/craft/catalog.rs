@@ -285,11 +285,16 @@ impl Part {
         !self.docking_port()
             && matches!(
                 self.spec().profile,
-                Tank { .. } | Legs | Separator | Adapter { .. } | Module { radial: false }
+                Tank { .. }
+                    | Booster
+                    | Legs
+                    | Separator
+                    | Adapter { .. }
+                    | Module { radial: false }
             )
     }
     pub fn axial(self) -> bool {
-        !self.radial_module() && !matches!(self.spec().profile, Booster | Jet | Rail)
+        !self.radial_module() && !matches!(self.spec().profile, Jet | Rail)
     }
     pub fn stageable(self) -> bool {
         self.spec().stageable

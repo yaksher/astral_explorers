@@ -1344,6 +1344,34 @@ mod tests {
     }
 
     #[test]
+    fn inline_solid_waits_for_the_shroud_and_then_spends_only_its_own_charge() {
+        for part in [Part::PSOM, Part::P120C] {
+            let mut c = stack(&[Capsule, Tank, part, Split, Core]);
+            let mut shape = TankShape::for_part(part).unwrap();
+            shape.height_cm /= 2;
+            shape.top_cm = 125;
+            shape.bottom_cm = 125;
+            let mut cfg = c.config(2).unwrap();
+            cfg.tank = Some(shape);
+            c.set_config(2, cfg).unwrap();
+            let charge = c.check().loaded_amounts(2).unwrap();
+            assert!(charge[2] > 0.);
+            assert_eq!(Craft::decode(&c.encode()), Ok(c.clone()));
+            let mut f = vacuum(&c);
+            let liquids = f.propellants(1).unwrap();
+            f.step_to(0.3);
+            assert_eq!(f.engine_output(2), 0.);
+            assert_eq!(f.propellants(2), Some(charge));
+            assert!(f.stage());
+            f.set_throttle(0.);
+            f.step_to(0.7);
+            assert!(f.engine_output(2) > 0.);
+            assert!(f.propellants(2).unwrap()[2] < charge[2]);
+            assert_eq!(f.propellants(1), Some(liquids));
+        }
+    }
+
+    #[test]
     fn solid_trace_integrates_across_early_release_and_matches_forecast() {
         for (part, duration, peak) in [(Part::PSOM, 50., 718000.), (Part::P120C, 135., 4650000.)] {
             for length in [1, 2] {

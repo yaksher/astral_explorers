@@ -59,6 +59,14 @@ impl Sockets {
             _ => None,
         }
     }
+
+    pub(super) fn targets(self, field: Field) -> [Option<i32>; 2] {
+        if field == CaseDiameter {
+            [self.above, self.below.filter(|cm| Some(*cm) != self.above)]
+        } else {
+            [self.target(field), None]
+        }
+    }
 }
 
 impl Field {
@@ -81,7 +89,11 @@ impl Field {
         if free || !self.length() {
             return value;
         }
-        if let Some(cm) = sockets.target(self)
+        if let Some(cm) = sockets
+            .targets(self)
+            .into_iter()
+            .flatten()
+            .min_by_key(|cm| (value - cm).abs())
             && (value - cm).abs() <= STEP_CM / 2
         {
             return cm;
@@ -120,6 +132,31 @@ mod tests {
         )
         .unwrap();
         assert_eq!(fits(&c).above, None);
+    }
+
+    #[test]
+    fn cylindrical_case_uses_nearest_round_touch() {
+        let c =
+            Craft::decode("KSP14 0 AaBa[125:303:200:M]~01A5a[310:310:200:M]Ia[320:125:200:M]Da")
+                .unwrap();
+        let mut parts = c.check().instances().to_vec();
+        let sockets = Sockets::at(&parts, 2);
+        assert_eq!(sockets.targets(CaseDiameter), [Some(303), Some(320)]);
+        for (value, expected) in [(305, 303), (312, 320), (330, 320), (340, 350)] {
+            assert_eq!(
+                CaseDiameter.drag(CaseDiameter.position(value), false, sockets),
+                expected
+            );
+        }
+        assert_eq!(
+            CaseDiameter.drag(CaseDiameter.position(312), true, sockets),
+            312
+        );
+        // A radial-only part cannot supply a stack socket.
+        parts.iter_mut().find(|p| p.index == 3).unwrap().part = Part::Jet;
+        let sockets = Sockets::at(&parts, 2);
+        assert_eq!(sockets.targets(CaseDiameter), [Some(303), None]);
+        assert_eq!(sockets.target(BottomDiameter), None);
     }
 
     #[test]

@@ -100,6 +100,8 @@ impl TankShape {
 #[derive(Clone, Copy, Debug)]
 pub struct Hardware {
     base: &'static Spec,
+    capped: bool,
+    shrouded: bool,
     pub height: f32,
     pub width: f32,
     pub top_width: f32,
@@ -125,6 +127,8 @@ impl Hardware {
         let s = part.spec();
         let mut result = Self {
             base: s,
+            capped: false,
+            shrouded: false,
             height: s.height,
             width: s.width,
             top_width: match s.profile {
@@ -213,7 +217,20 @@ impl Hardware {
     }
 
     pub fn booster_shell(&self) -> [[f32; 2]; 9] {
-        Spec::BOOSTER_SHELL.map(|[d, r]| [d * (self.height / 5.), r * (self.width / 1.25)])
+        let mut shell =
+            Spec::BOOSTER_SHELL.map(|[d, r]| [d * (self.height / 5.), r * (self.width / 1.25)]);
+        let radius = self.width * 0.5;
+        if self.capped {
+            for p in &mut shell[..4] {
+                p[1] = radius;
+            }
+        }
+        if self.shrouded {
+            for p in &mut shell[6..] {
+                p[1] = radius;
+            }
+        }
+        shell
     }
 
     pub(crate) fn wall_at(&self, offset: i16) -> Wall {
@@ -221,7 +238,12 @@ impl Hardware {
             let depth = 0.5 * self.height + f32::from(offset) * 0.01;
             return Wall::on_profile(depth, &self.adapter_shell());
         }
-        if self.tapered() || self.base.height != self.height || self.base.width != self.width {
+        if self.capped
+            || self.shrouded
+            || self.tapered()
+            || self.base.height != self.height
+            || self.base.width != self.width
+        {
             let depth = 0.5 * self.height + f32::from(offset) / 100.;
             if matches!(self.profile, super::Profile::Booster) {
                 return Wall::on_profile(depth, &self.booster_shell());
@@ -249,7 +271,10 @@ impl Config {
 
 impl Instance {
     pub fn hardware(self) -> Hardware {
-        Hardware::installed(self.part, self.tank, self.engine)
+        let mut fitted = Hardware::installed(self.part, self.tank, self.engine);
+        fitted.capped = self.capped;
+        fitted.shrouded = self.part.booster() && !self.exposed;
+        fitted
     }
 }
 

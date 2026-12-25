@@ -86,7 +86,7 @@ fn wall(
     let profile = if host.part.adapter() {
         adapter = spec.adapter_shell();
         &adapter[..]
-    } else if host.part.booster() && host.tank.is_some() {
+    } else if host.part.booster() && (host.tank.is_some() || host.capped || !host.exposed) {
         booster = spec.booster_shell();
         &booster[..]
     } else if spec.wall_profile.is_empty() {

@@ -21,6 +21,8 @@ The game mission flies a lightweight direct-descent craft. Its axial tank pack, 
 
 Drag a size slider in either assembly room to use 0.25 m increments. The diameter at each end also snaps to the touching part's diameter within half a step. Amber ticks mark those fits, including nonstandard sizes. Hold **Shift** during a drag to release both snaps. Use **−/+** for 1 cm adjustments or **Ctrl** with those buttons for 10 cm on tanks, adaptors and motors. Only the edited part and its linked copies change.
 
+A solid case has one diameter slider. It takes the nearest matching size from either end. You can hang it under a stack, fit it over a separator or adaptor with **Ctrl**, or strap it to a side as before. Attaching a part above the case replaces its integral nose with a flat socket. A covered nozzle has a shroud and cannot fire until exposed. Allow a separation row below an upper-stage motor.
+
 Each stock shell supplies the starting dimensions, exterior finish and effective loading. The placed part stores its top diameter, bottom diameter and height on a centimetre grid. Different copies in one symmetry group keep the same settings. External volume is πh(a² + ab + b²)/12 for diameters a and b. Usable mass follows the volume ratio to the preset, so its nominal domes and unused space stay included. As a game approximation, 65% of the dry mass follows closed surface area and 35% follows the load volume. The impact budget uses the dry mass ratio.
 
 The dry stack adaptors use the same three dimensions. Their collars occupy 12 cm at each end, including on a reverse taper. Their mass follows the ratio of closed surface areas to the preset, with no propellant. A structural tear cuts the transition halfway between collars.
