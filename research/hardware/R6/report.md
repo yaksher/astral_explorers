@@ -1,6 +1,6 @@
 # R6 — Civil aircraft visual hardware history
 
-**18 unique component-scope visual records; 6 cosmetic shortlist selections.** This is an observation-only civil aviation packet. It is not an aircraft performance catalogue or a source of flight-model parameters. It intentionally leaves operating values, assembly sizing, propulsion and control engineering unavailable. No restricted images have been copied or downloaded.
+**32 distinct visual records; 6 incumbent cosmetic shortlist selections.** Second edition extends the original 18 with 14 independent civil aircraft families or exhibits. This is an observation-only civil aviation packet. It is not an aircraft performance catalogue or a source of flight-model parameters. It intentionally leaves operating values, assembly sizing, propulsion and control engineering unavailable. No restricted images have been copied or downloaded.
 
 ## First art shortlist
 
@@ -13,7 +13,7 @@
 | `R6-starship-canard` | Recognizable retro-futurist foreplane art. |
 | `R6-caravan-gear` | Plain exposed service-aircraft wheel artwork. |
 
-These are different recognizable silhouettes and finishes, not a physical ranking or aircraft engineering recommendation. Original assets should not reproduce airline liveries or logos. Use invented neutral paintwork; preserve no real-world engineered proportions or interfaces. No candidate has a traceable part-scale number, so none is eligible for a historical simulation preset.
+These are different recognizable silhouettes and finishes, not a physical ranking or aircraft engineering recommendation. Original assets should not reproduce airline liveries or logos. Use invented neutral paintwork; preserve no real-world engineered proportions or interfaces. No candidate has a traceable isolated part-scale number, so none is eligible for a historical simulation preset.
 
 ## Coverage decision
 
@@ -35,7 +35,7 @@ New cosmetic concepts (no functional parts proposed): early turbojet and turbopr
 
 ## Evidence and rights
 
-References were checked via public search results and accessible publisher/museum excerpts, on 25 December 2026 (survey workspace date). Photographs are linked as observation-only regardless of any possible licensing; individual image rights are not established. Copyright belongs to respective photographer/publisher; do not reproduce them without permission. Publisher/museum names and specific gallery/caption/page references are in each record; unnamed photographers are unknown, not presumed public domain. Some Airbus and Smithsonian publisher pages were indexed but failed full-page retrieval; no claim of direct image inspection is made for them. Photographs of restored exhibits may not show production configuration or original finish. Component boundaries are deliberately only visible parts; a complete aircraft's specifications are never substituted for component specifications. All widths/heights/masses are explicitly null. No scale inference from perspective photos is attempted.
+References were checked via public search results and accessible publisher/museum excerpts, on 25 December 2026 (survey workspace date). Photographs are linked as observation-only regardless of any possible licensing; individual image rights are not established. Copyright belongs to respective photographer/publisher; do not reproduce them without permission. Publisher/museum names and specific gallery/caption/page references are in each record; unnamed photographers are unknown, not presumed public domain. Some Airbus and Smithsonian publisher pages were indexed but failed full-page retrieval; no claim of direct image inspection is made for them. Photographs of restored exhibits may not show production configuration or original finish. Component boundaries are deliberately only visible parts; a complete aircraft's specifications are never substituted for component specifications. All common component width/height/mass fields remain explicitly null; only the second-edition A380 entry has rounded whole-aircraft size anchors. No scale inference from perspective photos is attempted.
 
 ### Records and source locators
 
@@ -182,5 +182,180 @@ Visual reference only; component mass, component dimensions, mounting specificat
 - Starship's two records are distinct visible surfaces from one exhibit. The museum describes an unusual wingtip configuration; do not infer its mechanism, motion or dimensions.
 - Civil aircraft family photographs do not establish interoperable aircraft hardware. No real intake/engine combinations, capture area, starting conditions, air demand, losses, fuel-only equivalent impulse, endurance, flight-control geometry, joint travel or structural quantities are supplied.
 - Peer R1 source replay identified Starship 2000A as a 1993 exhibit, documented the 727 JT8D-1 suffix separately from the hidden installed engine, and identified museum/press photo credits and the 247D service caveat. All reconciled; A220 direct visual verification and true elevon/stabilator/keel remain gaps. No performance calculations, sizing, mount fit check or physical simulation checks are performed. Art review can check visual variety, source identity, rights, no copied imagery, and that no values sneak into the runtime part catalogue. Existing fictional game mechanics and their tuning remain separate.
-- Remaining geography gaps: no India or Russia-specific civil aircraft source in this packet. Japanese-linked HF120 and Chinese C919 provide broader visual context; the region labels are program/manufacturer context and not a claim that every component was produced there.
+- Remaining geography gaps: no India or Russia-specific civil aircraft source in this packet. Japanese YS-11, Chinese C909/C919, Brazil's E195-E2 and additional European types now provide broader visual context; the region labels are program/manufacturer context and not a claim that every component was produced there.
 - Future visual-only follow-up: acquire licensed or original gallery references to specific civil tailplane and tailless-aircraft exterior examples, a clear civil keel-like silhouette, and historical standalone airliner engine exterior reference photos with specific suffix identities. Do not infer the missing technical fields.
+
+## Second edition: 14 additional civil exterior families
+
+The added records broaden early corrugated/fabric styles, early passenger-jet and modern commuter/double-deck cabin artwork. The incumbent six are retained. Whole passenger cabin artwork refers to Fuselage as an art association, not a functional equivalent. The named records are independent visual subjects, not physical hardware matches. Manufacturer, operator and museum pages provide captions and source identity; where only indexed excerpt/visual description was available, full-image inspection remains outstanding. All images remain linked only; credits belong to publisher or named photographer, rights not cleared. No interiors or engineering drawings are reproduced.
+
+### R6-dove-cabin — de Havilland DH104 Dove Mk.8 G-AREA, cabin exterior
+
+Dove civil executive transport; UK; 1960s. Low, rounded passenger cabin shell with small dark window rhythm and painted skin; museum exhibit, not an untouched original.
+
+- [Museum exhibit G-AREA c/n 04520, 1961 first flight; collection imagery and civil company history](https://www.dehavillandmuseum.co.uk/aircraft/de-havilland-dh104-dove-mk-8/)
+- [Museum corporate civil aircraft history, Dove entry](https://www.dehavillandmuseum.co.uk/de-havilland-history/)
+
+Civil exterior visual reference only; no component dimensions, performance or control details.
+
+### R6-rapide-wing — de Havilland DH89A Dragon Rapide, biplane exterior
+
+Dragon Rapide civil local passenger flights; UK; 1930s. Two-tier wing silhouette with visible interplane bracing and fabric-like surface finish; useful for original vintage art.
+
+- [DH89A exhibit page, aircraft history and gallery; G-AKDW trainer-built surplus specimen, never entered intended military service, later civilianized](https://www.dehavillandmuseum.co.uk/aircraft/de-havilland-dh89a-dragon-rapide/)
+- [Museum restoration update; current exhibit uses replacement engine appearance; exterior-context only](https://www.dehavillandmuseum.co.uk/dh-89a-dragon-rapide-engine-fitting/)
+
+Civil exterior visual reference only; no component dimensions, performance or control details. Civil 1930s family appearance only. Museum G-AKDW is trainer-built surplus and subsequently civilianized; it is not a verified as-built 1930s passenger specimen. No noncivil detail or construction inferred. Restoration may affect appearance.
+
+### R6-comet1a-cabin — de Havilland DH106 Comet 1A F-BGNX, surviving front fuselage
+
+Air France Comet early jet passenger service; UK / France; 1950s. Rounded early jet cabin surface with characteristic square window outlines; restored museum fuselage only.
+
+- [Museum exhibit F-BGNX, Air France history and restored original window appearance](https://www.dehavillandmuseum.co.uk/aircraft/de-havilland-dh106-comet-1a/)
+- [Civil transport collection overview, Comet 1A section](https://www.dehavillandmuseum.co.uk/aircraft/transport-aircraft/)
+
+Civil exterior visual reference only; no component dimensions, performance or control details. Do not treat surviving cabin as complete aircraft or infer structural details.
+
+### R6-trident-nose — de Havilland DH121 Trident Two G-AVFH, front cabin
+
+BEA Trident passenger service; UK; 1960s. Rounded blunt passenger jet nose and dark windshield grouping in preserved front-cabin exhibit.
+
+- [Trident Two G-AVFH front cabin exhibit, first flight July 1968; separate type image alt identifies G-AVFI, not G-AVFH; exhibit image generic alt JUN pic](https://www.dehavillandmuseum.co.uk/aircraft/de-havilland-dh121-trident/)
+- [Trident collection listing](https://www.dehavillandmuseum.co.uk/aircraft/transport-aircraft/)
+
+Civil exterior visual reference only; no component dimensions, performance or control details. Front cabin only; no rear assembly or intake details inferred. Type aircraft G-AVFI and named exhibit G-AVFH are distinct; generic display-image alt does not establish serial.
+
+### R6-dc3-cabin — Douglas DC-3, restored museum airliner exterior
+
+Douglas civil commercial passenger service; US; 1930s. Rounded-sided cabin pod, smoothly blended nose and vintage metal finish; museum Alaska Airlines livery is later representation.
+
+- [Museum of Flight DC-3 gallery; acquired 1987, Alaska Airlines commemorative livery](https://www.museumofflight.org/exhibits-and-events/aircraft/douglas-dc-3)
+
+Civil exterior visual reference only; no component dimensions, performance or control details. Use civil type appearance only, not any noncivil service history. 1930s design lineage; this museum specimen was delivered as NC15591 in 1940, later N138D.
+
+### R6-ys11-cabin — NAMC YS-11 JA8733, preserved civil passenger aircraft
+
+Japanese domestically developed postwar airliner; Japan; 1960s. Vintage compact turboprop passenger cabin; clean white and painted stripe vocabulary in preserved airport exhibit.
+
+- [ANA Group Japanese-language 18 Oct 2024 preservation article, identifies JA8733 and Saga Airport; exterior photographs](https://www.anahd.co.jp/ana_news/2024/10/18/20241018.html)
+- [Japan Airlines 1960s aircraft archive, first domestically developed postwar airliner, separate JAL examples](https://www.jal.com/en-jp/about/aircraft/index_1961s.html)
+
+Civil exterior visual reference only; no component dimensions, performance or control details. Airline archive provides type context, not the same serial's photo. ANA article indexed registration, but direct replay redirected to maintenance notice. [Official Saga Prefecture airport exhibit page](https://www.pref.saga.lg.jp/airport/kiji00312959/index.html) independently corroborates preservation and public exhibition context, not exact serial.
+
+### R6-atr72-cabin — ATR 72-600 civil passenger exterior
+
+ATR regional passenger aircraft; France / Italy; 2010s. Long cabin with regular dark window rhythm and broad painted bands; compact commuter visual language.
+
+- [ATR model page, exterior and passenger configurations](https://www.atr-aircraft.com/regional-mobility/regional-aircraft/atr-72-600/)
+- [ATR type factsheet p.1; passenger count only](https://www.atr-aircraft.com/wp-content/uploads/2020/07/Factsheets_-_ATR_72-600.pdf#page=1)
+- [ATR HOP delivery release, identifies 72 seats on that aircraft](https://www.atr-aircraft.com/presspost/hop-introduces-first-atr-72-600-to-air-france-group/)
+- Published civil cabin context: example passenger seats = 72.
+
+Civil exterior visual reference only; no component dimensions, performance or control details. 72-seat HOP example (also confirmed for F-HOPL in a French ATR press release) only, not universal maximum; no drawings or external part dimensions extracted.
+
+### R6-dash8-gear — de Havilland Canada Dash 8-400, visible landing wheel exterior
+
+Dash 8-400 regional passenger aircraft; Canada; 2000s. Dark wheel forms and contrasting pale landing-assembly finish in manufacturer apron/aircraft images, suitable for a regional-transport visual option.
+
+- [Manufacturer Dash 8-400 product page, passenger aircraft imagery](https://dehavilland.com/dash-8-400/)
+- [DHC brochure p.1, side-view aircraft photograph with gear visible](https://dehavilland.com/wp-content/uploads/2025/01/DHC_Dash8_SpecSheet_v9_DIGITAL.pdf#page=1)
+
+Civil exterior visual reference only; no component dimensions, performance or control details. No gear assembly dimensions or movement data.
+
+### R6-a380-cabin — Airbus A380-800, full passenger cabin exterior appearance
+
+A380 civil double-deck passenger aircraft; Europe; 2000s. Two full passenger-window tiers make a distinctive wide-bodied exterior silhouette; smooth white airliner finish.
+
+- [Airbus A380 passenger aircraft exterior imagery and overall size/cabin summary](https://www.airbus.com/en/products-services/commercial-aircraft/passenger-aircraft/a380)
+- [Airbus Sept 2021 facts and figures, overall aircraft length/span and seating only](https://www.airbus.com/sites/g/files/jlcbta136/files/2021-10/EN-Airbus-A380-Facts-and-Figures_0.pdf#page=3)
+- [Airbus passenger product overview, maximum certified seating](https://www.airbus.com/en/products-services/commercial-aircraft/passenger-aircraft)
+- Published civil cabin context: whole aircraft length approx m = 73.
+- Published civil cabin context: whole aircraft span approx m = 80.
+- Published civil cabin context: maximum certified passenger seats = 853.
+
+Civil exterior visual reference only; no component dimensions, performance or control details. Approximate overall entire civil aircraft scale and certified cabin-seat maximum; not separate component size, fit, or practical cabin configuration.
+
+### R6-f13-skin — Junkers F 13 historical civilian passenger aircraft, corrugated shell
+
+Early civil passenger aviation; Germany; 1910s. Corrugated metallic skin, box-like cabin and vintage exposed-cockpit appearance; striking contrast to modern smooth airliner skin.
+
+- [Deutsches Museum Historic Aviation exhibition, F13 gallery and four passenger airliner description; gallery photograph credited Deutsches Museum / Hubert Czech](https://www.deutsches-museum.de/en/museum-island/exhibitions/historic-aviation)
+- [Deutsches Museum archival photograph F 13 in Bad Reichenhall, museum credit; historical civil context](https://www.deutsches-museum.de/flugwerft-schleissheim/ausstellung/sonderausstellungen/uebersicht/junkers-f-13)
+- [Museum press image of dark corrugated F13 exterior](https://www.deutsches-museum.de/museum/pressemappe/museumsinsel/ausstellungen/historische-luftfahrt)
+- Published civil cabin context: historical passenger seats = 4.
+
+Civil exterior visual reference only; no component dimensions, performance or control details. 1919 civil design family; current museum exhibit provenance is complicated, so no specimen serial or service claims. Use civil exterior only.
+
+### R6-f27-cabin — Fokker F.27 Friendship Mk 100 civil example, Aviodrome
+
+Fokker regional passenger transport; Netherlands; 1950s. Simple early turboprop commuter cabin with upright window rhythm and rounded painted fuselage.
+
+- [Aviodrome collection, two F27 aircraft; model-family photo context](https://www.aviodrome.nl/en/discover/what-to-do/collection/fokker-f-27-friendship)
+- [Fokker historical museum index, Mk 100 Aer Lingus 1958 delivery; not guaranteed same photograph](https://www.fokker-history.com/en-gb/musea)
+
+Civil exterior visual reference only; no component dimensions, performance or control details. Aviodrome houses two examples; image serial not certified.
+
+### R6-c909-cabin — COMAC C909 (ARJ21) RDPL-34229, Lao Airlines passenger exterior
+
+C909 regional passenger jet; China / Laos; 2020s. Short regional jet cabin with compact passenger window rhythm; civil delivery imagery as a clean painted airliner alternative.
+
+- [COMAC 31 Mar 2025 delivery announcement identifies RDPL-34229 and 90 seats](https://english.comac.cc/news/latest/202503/31/t20250331_7404354.shtml)
+- [C909 manufacturer product overview, family exterior context](https://english.comac.cc/products/c909/)
+- [COMAC Nov 2024 ARJ21 to C909 name announcement, 90-seat all-economy option](https://english.comac.cc/news/latest/202411/20/t20241120_7396558.shtml)
+- Published civil cabin context: example passenger seats = 90.
+
+Civil exterior visual reference only; no component dimensions, performance or control details. Single delivered Lao Airlines configuration. The ARJ21 and C909 naming change does not create separate families.
+
+### R6-e195e2-cabin — Embraer E195-E2, civil passenger exterior
+
+E-Jet E2 regional passenger transport; Brazil; 2010s. Modern compact repeating cabin-window rhythm along smooth narrow-body cabin, dark rounded cockpit glazing and painted exterior; cabin styling rather than functional dimensions.
+
+- [Embraer brochure cover photograph, model identified](https://www.embraer.com/media/5kybbwea/e195-e2-spec-1.pdf#page=1)
+- [Embraer Helvetic case study, image E195-E2-Helvetic-03.jpg and operator seating](https://www.embraer.com/proud-performers-fly-e2/en/)
+- [Embraer product page, passenger cabin family context](https://embraer.com/e-jets-e2/e195e2/en/)
+
+Civil exterior visual reference only; no component dimensions, performance or control details. Different airlines use different layouts; independent image serial unresolved.
+
+### R6-viscount-cabin — Vickers Viscount G-APIM, Brooklands civilian example
+
+Vickers civil turboprop passenger transport; UK; 1950s. Rounded vintage passenger cabin and regular broad window rhythm, museum preservation interior/exterior visual lead.
+
+- [Brooklands Museum 360 exhibit G-APIM, first flown June 1958, BEA delivery; virtual exhibit reference, 360 photo credit Andy Lambert](https://www.brooklandsmuseum.com/discover/our-collection/collection-highlights/explore-the-vickers-viscount-in-360/)
+- [Brooklands history, Viscount civil aircraft context](https://www.brooklandsmuseum.com/discover/our-history/timeline/)
+
+Civil exterior visual reference only; no component dimensions, performance or control details. Museum condition and 360 view only, no pixel inspection or exact dimensions.
+
+## Second-edition shortlist provenance upgrades
+
+**R6-jt8d**
+- [Museum restoration story, N7001U identity and image caption '727 and 787 Nose to Nose2'; restored paint, not proof of hidden engine suffix](https://blog.museumofflight.org/the-long-journey-to-a-short-flight)
+
+**R6-pw1500g**
+- [Airbus French photo release p.2, side photograph of first Air Austral A220-300 at Mirabel; same delivery event; © publisher, photographer not established](https://www.airbus.com/sites/g/files/jlcbta136/files/12469b53668cc2052c266b49701791e8_FR-First-A220-Air-Austral-delivery.pdf#page=2)
+- [Airbus A220-300 2018 Toulouse arrival image; separate aircraft, comparison only](https://www.airbus.com/en/newsroom/news/2018-07-the-a220-a-fresh-livery-and-integrated-in-airbus-jetliner-family)
+
+**R6-skyhawk-wing**
+- [Textron Skyhawk product card cover, side photograph gear extended; manufacturer rights](https://cessna.txtav.com/-/media/cessna/files/product-cards/piston/skyhawk_product_card.pdf#page=1)
+- [Textron Skyhawk brochure cover, separate exterior view; no serial shown](https://cessna.txtav.com/-/media/cessna/files/brochures/piston/skyhawk_brochure.pdf#page=1)
+
+**R6-starship-canard**
+- [Smithsonian caption, Beech Starship in flight over forest, credit Raytheon Aircraft; subtype/serial not established](https://howthingsfly.si.edu/media/beech-starship)
+- [Smithsonian Beech Starship 1 Model 2000A photo collection locator; actual photographs may require reading room, not inspected](https://www.si.edu/object/archives/components/sova-nasm-xxxx-1183-a-ref4635)
+
+A380 rounded whole-airliner length and span are scale-of-subject context, not an art tracing or functional dimension. Only separately labelled published cabin example or maximum seat counts are retained, and a seat count is not a real-aircraft design rule. Remaining gaps: Caravan serial-specific photography, Skyhawk exact photo serial, actual Starship 2000A flight photo identification, precise isolated engine subtype, exact rights and true elevon/stabilator/keel visual matches. No real sizing or integration work is supplied.
+
+### Further incumbent photo corroboration
+
+**R6-737-wing**
+- [Boeing company product history, page 6, civil 737 early-type historical photographs/description; family context only](https://www.boeing.com/content/dam/boeing/v2/company/history/pdf/Boeing_Products.pdf#page=6)
+- [Supplementary enthusiast photo ID 108796, Tomas Milosch, N515NA preserved first 737-130; rights not cleared, primary identity remains museum](https://www.planespotters.net/photo/108796/n515na-nasa-boeing-737-130)
+
+**R6-caravan-gear**
+- [Textron Grand Caravan EX brochure p.3, separate three-quarter in-flight image with wheels visible; manufacturer rights, same serial not established](https://cessna.txtav.com/-/media/cessna/files/brochures/turboprop/grand_caravan_ex_brochure.ashx#page=3)
+
+**R6-atr72-cabin**
+- [ATR French press release 30 Oct 2015, F-HOPL explicitly identified as 72-seat example; not asserted to be the photographed specimen](https://www.atr-aircraft.com/wp-content/uploads/2020/07/301015_hop_air_france_met_en_service_l_atr_72_600_au_dy_part_de_toulouse_1362.pdf#page=1)
+
+## Second-edition peer reconciliation
+
+[R1 peer review](../checks/R6-by-R1.md) independently supported the four added passenger-context claims and identified four exhibit/source refinements plus new image credits. Corrected Trident G-AVFH exhibit versus G-AVFI type photograph; acknowledged Rapide G-AKDW distinct trainer-built/civilianized provenance and DC-3 museum airframe 1940 versus 1930s design family; retained ANA indexed-registration limitation and added the Saga Prefecture fallback; credited Hubert Czech / Deutsches Museum and Andy Lambert. These refinements do not change the record count or shortlist. All images remain observation only.

@@ -23,6 +23,12 @@
         "url": "https://www.nasa.gov/wp-content/uploads/static/history/ap11ann/kippsphotos/saturn5.html",
         "locator": "69-H-365 and 69-HC-307 (21 February 1969); 69-HC-617 (20 May 1969, assembled exterior).",
         "use": "visual"
+      },
+      {
+        "key": "additional-view",
+        "url": "https://www.nasa.gov/image-article/saturn-v-first-stage-apollo-11/",
+        "locator": "NASA archive standalone caption-identified Apollo 11 S-IC stacking photo, corroborates identity; not an independent photograph if source image is shared.",
+        "use": "visual"
       }
     ],
     "evidence": [
@@ -246,6 +252,12 @@
         "key": "context",
         "url": "https://www.nasa.gov/mission/sts-3/",
         "locator": "STS-3 mission overview, flight history; no technical details extracted.",
+        "use": "visual"
+      },
+      {
+        "key": "additional-view",
+        "url": "https://www.nasa.gov/history/40-years-ago-columbia-rolls-out-to-its-launch-pad-in-preparation-for-sts-3/",
+        "locator": "NASA History, February 1982 assembled Columbia rollout as further STS-3 external shell view.",
         "use": "visual"
       }
     ],
@@ -628,6 +640,12 @@
         "url": "https://www.esa.int/ESA_Multimedia/Images/2024/07/Ariane_6_first_liftoff",
         "locator": "9 July 2024 inaugural VA262 liftoff, exterior context.",
         "use": "visual"
+      },
+      {
+        "key": "additional-view",
+        "url": "https://www.esa.int/ESA_Multimedia/Videos/2024/02/Rocket_on_the_move_Ariane_6_upper_stage_transport_timelapse",
+        "locator": "ESA archive, first-flight upper-stage transport video 31 Jan 2024; ground transport context only, footage not pixel-sampled.",
+        "use": "visual"
       }
     ],
     "evidence": [
@@ -898,6 +916,1137 @@
     "limits": "Exterior-only, non-operational visual reference. No real engineering parameters, capacity or contents; no scaling or construction inference.",
     "game": {
       "notes": "Original fictional mesh and paint treatment only; no historical physical preset or resource recipe."
+    }
+  },
+  {
+    "id": "R3-vanguard1-core",
+    "variant": "Vanguard TV-4 / Vanguard I scientific mission launcher exterior",
+    "program": "Vanguard I science satellite",
+    "region": "United States",
+    "era": "1950s",
+    "status": "flown",
+    "role": "tank-visual",
+    "stock": [
+      "Core"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Early slender launch-vehicle visual family with contrasting monochrome bands; full-vehicle photograph, not isolated stage.",
+    "skin": "Archival monochrome graphic inspiration.",
+    "references": [
+      {
+        "key": "photo1",
+        "url": "https://www.nasa.gov/image-article/march-1958-vanguard-launched/",
+        "locator": "NASA retrospective image article March 1958 – Vanguard Launched; no photographer listed.",
+        "use": "visual"
+      },
+      {
+        "key": "photo2",
+        "url": "https://ntrs.nasa.gov/api/citations/19680020845/downloads/19680020845.pdf#page=39",
+        "locator": "Historical photograph caption The liftoff of Vanguard I on March 17, 1958, PDF page 39. Photo only; no engineering narrative.",
+        "use": "visual"
+      },
+      {
+        "key": "photo3",
+        "url": "https://www.nasa.gov/image-article/vanguard-satellite-1958/",
+        "locator": "Vanguard I civil science satellite mission context.",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "era",
+          "status"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo1",
+          "photo2",
+          "photo3"
+        ],
+        "note": "Named civilian scientific or crew/cargo flight identity from public caption/history metadata. Context photographs may not independently isolate this part."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "estimated",
+        "refs": [
+          "photo1"
+        ],
+        "note": "Qualitative art-reference interpretation of identified exterior; no pixels measured or orthogonal reconstruction. Only broad visible form."
+      },
+      {
+        "fields": [
+          "skin"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Art palette proposed or appearance unresolved; no exact paint/markings measured."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Not supplied; visual-only scope."
+      }
+    ],
+    "limits": "Exterior-only, non-operational visual reference. No real engineering parameters, capacity or contents, construction inference, interfaces or scaling. Use solely original fictional art.",
+    "game": {
+      "notes": "Visual inspiration only, not a calibrated physical preset."
+    }
+  },
+  {
+    "id": "R3-saturn1-sa5",
+    "variant": "Saturn I Block II SA-5 exterior body",
+    "program": "Saturn I development / SA-5 orbital flight",
+    "region": "United States",
+    "era": "1960s",
+    "status": "flown",
+    "role": "tank-visual",
+    "stock": [
+      "Core"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Early Saturn stacked exterior body, distinctly broad-looking lower silhouette in full launch photograph; no internal structure inferred.",
+    "skin": "Monochrome early-Saturn art family.",
+    "references": [
+      {
+        "key": "photo1",
+        "url": "https://www.nasa.gov/image-article/this-week-nasa-history-first-launch-of-saturn-i-block-ii-sa-5-jan-29-1964/",
+        "locator": "NASA image article, 29 Jan 2020; historical SA-5 launch on 29 Jan 1964. Credit NASA.",
+        "use": "visual"
+      },
+      {
+        "key": "photo2",
+        "url": "https://www3.nasa.gov/centers/kennedy/pdf/306246main_jan23color.pdf#page=6",
+        "locator": "NASA Spaceport News, 23 Jan 2009, p.7 / PDF page 7, historical SA-5 launch photograph, exterior only.",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "era",
+          "status"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo1",
+          "photo2"
+        ],
+        "note": "Named civilian scientific or crew/cargo flight identity from public caption/history metadata. Context photographs may not independently isolate this part."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "estimated",
+        "refs": [
+          "photo1"
+        ],
+        "note": "Qualitative art-reference interpretation of identified exterior; no pixels measured or orthogonal reconstruction. Only broad visible form."
+      },
+      {
+        "fields": [
+          "skin"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Art palette proposed or appearance unresolved; no exact paint/markings measured."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Not supplied; visual-only scope."
+      }
+    ],
+    "limits": "Exterior-only, non-operational visual reference. No real engineering parameters, capacity or contents, construction inference, interfaces or scaling. Use solely original fictional art.",
+    "game": {
+      "notes": "Visual inspiration only, not a calibrated physical preset."
+    }
+  },
+  {
+    "id": "R3-soyuz19-instrument",
+    "variant": "Soyuz 19 instrument assembly module outer body",
+    "program": "Apollo–Soyuz Test Project",
+    "region": "USSR",
+    "era": "1970s",
+    "status": "flown",
+    "role": "tank-visual",
+    "stock": [
+      "Fuselage",
+      "Core"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Cylindrical service-module exterior specifically identified by contemporary orbit photos; exclude other modules and external equipment.",
+    "skin": "Archival orbital contrast only; exact finish unresolved.",
+    "references": [
+      {
+        "key": "photo1",
+        "url": "https://eol.jsc.nasa.gov/SearchPhotos/photo.pl?frame=96&mission=AST&roll=2",
+        "locator": "NASA astronaut photograph AST-2-96, July 1975; caption identifies cylindrical Instrument Assembly Module in full spacecraft.",
+        "use": "visual"
+      },
+      {
+        "key": "photo2",
+        "url": "https://eol.jsc.nasa.gov/SearchPhotos/photo.pl?frame=56&mission=AST&roll=1",
+        "locator": "NASA astronaut photograph AST-1-56, July 1975, second oblique orbit view; caption names modules.",
+        "use": "visual"
+      },
+      {
+        "key": "photo3",
+        "url": "https://www.nasa.gov/history/the-apollo-soyuz-test-project-success-achieved-for-first-rendezvous-and-docking-of-two-nations-spacecraft-in-space/",
+        "locator": "NASA historical account confirms joint crewed 1975 mission.",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "era",
+          "status"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo1",
+          "photo2",
+          "photo3"
+        ],
+        "note": "Named civilian scientific or crew/cargo flight identity from public caption/history metadata. Context photographs may not independently isolate this part."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "estimated",
+        "refs": [
+          "photo1"
+        ],
+        "note": "Qualitative art-reference interpretation of identified exterior; no pixels measured or orthogonal reconstruction. Only broad visible form."
+      },
+      {
+        "fields": [
+          "skin"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Art palette proposed or appearance unresolved; no exact paint/markings measured."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Not supplied; visual-only scope."
+      }
+    ],
+    "limits": "Exterior-only, non-operational visual reference. No real engineering parameters, capacity or contents, construction inference, interfaces or scaling. Use solely original fictional art.",
+    "game": {
+      "notes": "Visual inspiration only, not a calibrated physical preset."
+    }
+  },
+  {
+    "id": "R3-soyuz-gaia-core",
+    "variant": "Soyuz VS06 central exterior, Gaia civilian observatory launch",
+    "program": "Gaia / Soyuz VS06",
+    "region": "Russia / Europe",
+    "era": "2010s",
+    "status": "flown",
+    "role": "tank-visual",
+    "stock": [
+      "Core"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Central body in the horizontal rollout and launch views; surrounding bodies are contextual. Shape of concealed stage not established.",
+    "skin": "Fictional neutral palette; historical paint not sampled.",
+    "references": [
+      {
+        "key": "photo1",
+        "url": "https://www.esa.int/media/soyuz-vs06-transfer-to-launch-zone-en-156800",
+        "locator": "ESA media item 156800, published 15 Dec 2013, rollout on 14 Dec; ESA–M. Pedoussaut; ESA Standard Licence.",
+        "use": "visual"
+      },
+      {
+        "key": "photo2",
+        "url": "https://www.esa.int/media/gaia-liftoff-en-157382",
+        "locator": "ESA media item 157382, launch 19 Dec 2013; observation only.",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "era",
+          "status"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo1",
+          "photo2"
+        ],
+        "note": "Named civilian scientific or crew/cargo flight identity from public caption/history metadata. Context photographs may not independently isolate this part."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "estimated",
+        "refs": [
+          "photo1"
+        ],
+        "note": "Qualitative art-reference interpretation of identified exterior; no pixels measured or orthogonal reconstruction. Only broad visible form."
+      },
+      {
+        "fields": [
+          "skin"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Art palette proposed or appearance unresolved; no exact paint/markings measured."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Not supplied; visual-only scope."
+      }
+    ],
+    "limits": "Exterior-only, non-operational visual reference. No real engineering parameters, capacity or contents, construction inference, interfaces or scaling. Use solely original fictional art.",
+    "game": {
+      "notes": "Visual inspiration only, not a calibrated physical preset."
+    }
+  },
+  {
+    "id": "R3-longmarch5-change6",
+    "variant": "Long March 5 Y8 central exterior, Chang’e-6",
+    "program": "Chang’e-6 lunar far-side science sample return",
+    "region": "China",
+    "era": "2020s",
+    "status": "flown",
+    "role": "tank-visual",
+    "stock": [
+      "Core"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Whole launch-vehicle silhouette shown from several exterior rollout perspectives; center-body art cue only, not an isolated stage.",
+    "skin": "Fictional exterior color family; no reconstructed historical markings.",
+    "references": [
+      {
+        "key": "photo1",
+        "url": "https://english.www.gov.cn/news/202404/27/content_WS662c74a1c6d0868f4e8e67e4.html",
+        "locator": "State Council news, multiple Xinhua rollout photographs 27 Apr 2024, specifically Y8.",
+        "use": "visual"
+      },
+      {
+        "key": "photo2",
+        "url": "https://english.www.gov.cn/news/202405/03/content_WS6634b7efc6d0868f4e8e6ae2.html",
+        "locator": "State Council/Xinhua 3 May 2024, launch exterior of named Chang’e-6 mission.",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "era",
+          "status"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo1",
+          "photo2"
+        ],
+        "note": "Named civilian scientific or crew/cargo flight identity from public caption/history metadata. Context photographs may not independently isolate this part."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "estimated",
+        "refs": [
+          "photo1"
+        ],
+        "note": "Qualitative art-reference interpretation of identified exterior; no pixels measured or orthogonal reconstruction. Only broad visible form."
+      },
+      {
+        "fields": [
+          "skin"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Art palette proposed or appearance unresolved; no exact paint/markings measured."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Not supplied; visual-only scope."
+      }
+    ],
+    "limits": "Exterior-only, non-operational visual reference. No real engineering parameters, capacity or contents, construction inference, interfaces or scaling. Use solely original fictional art.",
+    "game": {
+      "notes": "Visual inspiration only, not a calibrated physical preset."
+    }
+  },
+  {
+    "id": "R3-longmarch8-queqiao2",
+    "variant": "Long March 8 Y3 central exterior, Queqiao-2",
+    "program": "Queqiao-2 lunar-science relay satellite",
+    "region": "China",
+    "era": "2020s",
+    "status": "flown",
+    "role": "tank-visual",
+    "stock": [
+      "Core"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Separate modern Chinese launch-vehicle exterior family seen in full rollout and flight views; do not infer stage-only form.",
+    "skin": "Fictional neutral graphics, historical palette unverified.",
+    "references": [
+      {
+        "key": "photo1",
+        "url": "https://english.www.gov.cn/news/202403/17/content_WS65f6836bc6d0868f4e8e5294.html",
+        "locator": "State Council/Xinhua multi-photo rollout 17 March 2024; Y3 named in captions.",
+        "use": "visual"
+      },
+      {
+        "key": "photo2",
+        "url": "https://english.www.gov.cn/news/202403/20/content_WS65fa4758c6d0868f4e8e543e.html",
+        "locator": "State Council/Xinhua launch photographs 20 March 2024, Queqiao-2 mission.",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "era",
+          "status"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo1",
+          "photo2"
+        ],
+        "note": "Named civilian scientific or crew/cargo flight identity from public caption/history metadata. Context photographs may not independently isolate this part."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "estimated",
+        "refs": [
+          "photo1"
+        ],
+        "note": "Qualitative art-reference interpretation of identified exterior; no pixels measured or orthogonal reconstruction. Only broad visible form."
+      },
+      {
+        "fields": [
+          "skin"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Art palette proposed or appearance unresolved; no exact paint/markings measured."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Not supplied; visual-only scope."
+      }
+    ],
+    "limits": "Exterior-only, non-operational visual reference. No real engineering parameters, capacity or contents, construction inference, interfaces or scaling. Use solely original fictional art.",
+    "game": {
+      "notes": "Visual inspiration only, not a calibrated physical preset."
+    }
+  },
+  {
+    "id": "R3-apollo11-service",
+    "variant": "Apollo 11 Columbia service-module outer shell",
+    "program": "Apollo 11 civilian lunar landing",
+    "region": "United States",
+    "era": "1960s",
+    "status": "flown",
+    "role": "tank-visual",
+    "stock": [
+      "Core",
+      "Fuselage"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Service module outer body of combined spacecraft photographed in lunar orbit; cabin and other hardware excluded.",
+    "skin": "Apollo-era clean neutral graphic inspiration.",
+    "references": [
+      {
+        "key": "photo1",
+        "url": "https://science.nasa.gov/resource/apollo-11-command-and-service-modules/",
+        "locator": "NASA Science captioned in-flight photograph from LM, 20 July 1969.",
+        "use": "visual"
+      },
+      {
+        "key": "photo2",
+        "url": "https://www.nasa.gov/image-article/apollo-11-command-service-module/",
+        "locator": "NASA historical ground image of CSM assembly before launch; observation only.",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "era",
+          "status"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo1",
+          "photo2"
+        ],
+        "note": "Named civilian scientific or crew/cargo flight identity from public caption/history metadata. Context photographs may not independently isolate this part."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "estimated",
+        "refs": [
+          "photo1"
+        ],
+        "note": "Qualitative art-reference interpretation of identified exterior; no pixels measured or orthogonal reconstruction. Only broad visible form."
+      },
+      {
+        "fields": [
+          "skin"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Art palette proposed or appearance unresolved; no exact paint/markings measured."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Not supplied; visual-only scope."
+      }
+    ],
+    "limits": "Exterior-only, non-operational visual reference. No real engineering parameters, capacity or contents, construction inference, interfaces or scaling. Use solely original fictional art.",
+    "game": {
+      "notes": "Visual inspiration only, not a calibrated physical preset."
+    }
+  },
+  {
+    "id": "R3-artemis1-esm",
+    "variant": "Artemis I European Service Module 1 exterior",
+    "program": "Artemis I / Orion",
+    "region": "Europe / United States",
+    "era": "2020s",
+    "status": "flown",
+    "role": "tank-visual",
+    "stock": [
+      "Core",
+      "Fuselage"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Compact central spacecraft service-module exterior in ground and in-flight photography; exclude capsule, adapters and contextual equipment.",
+    "skin": "Neutral spacecraft exterior motif; exact surface finish unresolved.",
+    "references": [
+      {
+        "key": "photo1",
+        "url": "https://www.esa.int/ESA_Multimedia/Images/2022/02/Orion_for_Artemis_I",
+        "locator": "ESA media archive February 2022, middle body identified as ESM; NASA–Radislav Sinyak; ESA Standard Licence.",
+        "use": "visual"
+      },
+      {
+        "key": "photo2",
+        "url": "https://www.esa.int/ESA_Multimedia/Images/2022/12/European_Service_Module-1_in_flight",
+        "locator": "ESA flight image, caption-stated 9 Dec 2022, conflicting page publication metadata 5 Dec 2022; actual shutter date not independently resolved. NASA credit, ESA Standard Licence; observation only.",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "era",
+          "status"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo1",
+          "photo2"
+        ],
+        "note": "Named civilian scientific or crew/cargo flight identity from public caption/history metadata. Context photographs may not independently isolate this part."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "estimated",
+        "refs": [
+          "photo1"
+        ],
+        "note": "Qualitative art-reference interpretation of identified exterior; no pixels measured or orthogonal reconstruction. Only broad visible form."
+      },
+      {
+        "fields": [
+          "skin"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Art palette proposed or appearance unresolved; no exact paint/markings measured."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Not supplied; visual-only scope."
+      }
+    ],
+    "limits": "Exterior-only, non-operational visual reference. No real engineering parameters, capacity or contents, construction inference, interfaces or scaling. Use solely original fictional art.",
+    "game": {
+      "notes": "Visual inspiration only, not a calibrated physical preset."
+    }
+  },
+  {
+    "id": "R3-atv-julesverne",
+    "variant": "ATV-1 Jules Verne cargo-carrier exterior body",
+    "program": "Jules Verne ISS cargo mission",
+    "region": "Europe",
+    "era": "2000s",
+    "status": "flown",
+    "role": "tank-visual",
+    "stock": [
+      "Fuselage"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Cylindrical cargo-body appearance; photographs during first ISS mission and approach; exclude external equipment.",
+    "skin": "Light neutral fictional cargo shell.",
+    "references": [
+      {
+        "key": "photo1",
+        "url": "https://www.esa.int/ESA_Multimedia/Images/2008/04/Jules_Verne_ATV_as_seen_from_the_ISS_during_a_rendezvous_test_on_29_March_2008",
+        "locator": "ESA media archive, 29 Mar 2008 photograph by Yuri Malenchenko from ISS.",
+        "use": "visual"
+      },
+      {
+        "key": "photo2",
+        "url": "https://www.esa.int/ESA_Multimedia/Images/2008/04/Jules_Verne_ATV_docked_with_ISS_on_3_April_2008",
+        "locator": "ESA archive ID 214398, actual docked flight exterior 3 Apr 2008, published 5 Apr; NASA TV credit; no commercial-use clearance established.",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "era",
+          "status"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo1",
+          "photo2"
+        ],
+        "note": "Named civilian scientific or crew/cargo flight identity from public caption/history metadata. Context photographs may not independently isolate this part."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "estimated",
+        "refs": [
+          "photo1"
+        ],
+        "note": "Qualitative art-reference interpretation of identified exterior; no pixels measured or orthogonal reconstruction. Only broad visible form."
+      },
+      {
+        "fields": [
+          "skin"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Art palette proposed or appearance unresolved; no exact paint/markings measured."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Not supplied; visual-only scope."
+      }
+    ],
+    "limits": "Exterior-only, non-operational visual reference. No real engineering parameters, capacity or contents, construction inference, interfaces or scaling. Use solely original fictional art.",
+    "game": {
+      "notes": "Visual inspiration only, not a calibrated physical preset."
+    }
+  },
+  {
+    "id": "R3-htv1-cargo",
+    "variant": "HTV-1 Kounotori cargo-body shell exterior",
+    "program": "HTV-1 / Japanese ISS resupply demonstration",
+    "region": "Japan",
+    "era": "2000s",
+    "status": "flown",
+    "role": "tank-visual",
+    "stock": [
+      "Fuselage"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Rounded cargo spacecraft shell photographed in ground and orbital contexts; only abstract exterior motif; no assertion about internal tanks.",
+    "skin": "Warm neutral fictional cargo motif.",
+    "references": [
+      {
+        "key": "photo1",
+        "url": "https://www.nasa.gov/history/15-years-ago-japan-launches-htv-1-its-first-resupply-mission-to-the-space-station/",
+        "locator": "NASA HTV-1 retrospective; 2009 mission, two preflight assembly images specifically credited courtesy JAXA, subsequent actual orbital photos; exclude illustrative sketch. Other individual credits/rights unresolved.",
+        "use": "visual"
+      },
+      {
+        "key": "photo2",
+        "url": "https://global.jaxa.jp/activity/pr/jaxas/pdf/jaxatoday004_p.pdf#page=9",
+        "locator": "JAXA Today, PDF page 9 bottom photo strip left and center, HTV1 approaching and at ISS. Photo only.",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "era",
+          "status"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo1",
+          "photo2"
+        ],
+        "note": "Named civilian scientific or crew/cargo flight identity from public caption/history metadata. Context photographs may not independently isolate this part."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "estimated",
+        "refs": [
+          "photo1"
+        ],
+        "note": "Qualitative art-reference interpretation of identified exterior; no pixels measured or orthogonal reconstruction. Only broad visible form."
+      },
+      {
+        "fields": [
+          "skin"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Art palette proposed or appearance unresolved; no exact paint/markings measured."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Not supplied; visual-only scope."
+      }
+    ],
+    "limits": "Exterior-only, non-operational visual reference. No real engineering parameters, capacity or contents, construction inference, interfaces or scaling. Use solely original fictional art.",
+    "game": {
+      "notes": "Visual inspiration only, not a calibrated physical preset."
+    }
+  },
+  {
+    "id": "R3-lvm3-chandrayaan3",
+    "variant": "LVM3-M4 central exterior, Chandrayaan-3",
+    "program": "Chandrayaan-3 lunar science mission",
+    "region": "India",
+    "era": "2020s",
+    "status": "flown",
+    "role": "tank-visual",
+    "stock": [
+      "Core"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Modern Indian launcher central-body motif, whole vehicle pre/post-launch views; no isolated stage claim.",
+    "skin": "Distinct fictional paint accent; no historical palette sampled.",
+    "references": [
+      {
+        "key": "photo1",
+        "url": "https://www.isro.gov.in/ISRO_EN/chandrayaan3_gallery.html",
+        "locator": "ISRO LVM3-M4 Gallery, mission pre-launch/post-launch photos; no individual photographer listed.",
+        "use": "visual"
+      },
+      {
+        "key": "photo2",
+        "url": "https://www.isro.gov.in/Chandrayaan3.html",
+        "locator": "ISRO Chandrayaan-3 mission page confirms M4 flight, July 2023.",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "era",
+          "status"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo1",
+          "photo2"
+        ],
+        "note": "Named civilian scientific or crew/cargo flight identity from public caption/history metadata. Context photographs may not independently isolate this part."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "estimated",
+        "refs": [
+          "photo1"
+        ],
+        "note": "Qualitative art-reference interpretation of identified exterior; no pixels measured or orthogonal reconstruction. Only broad visible form."
+      },
+      {
+        "fields": [
+          "skin"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Art palette proposed or appearance unresolved; no exact paint/markings measured."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Not supplied; visual-only scope."
+      }
+    ],
+    "limits": "Exterior-only, non-operational visual reference. No real engineering parameters, capacity or contents, construction inference, interfaces or scaling. Use solely original fictional art.",
+    "game": {
+      "notes": "Visual inspiration only, not a calibrated physical preset."
+    }
+  },
+  {
+    "id": "R3-falcon9-crew1",
+    "variant": "Falcon 9 central exterior, Crew-1",
+    "program": "NASA Commercial Crew-1 ISS civilian flight",
+    "region": "United States",
+    "era": "2020s",
+    "status": "flown",
+    "role": "tank-visual",
+    "stock": [
+      "Core"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Modern commercial transport central exterior in ground rollout and launch photos; exterior motif only, no stage details used.",
+    "skin": "Fictional light-toned graphic motif.",
+    "references": [
+      {
+        "key": "photo1",
+        "url": "https://www.nasa.gov/image-article/spacex-crew-dragon-rolls-out-launch-pad-4/",
+        "locator": "NASA, Crew-1 horizontal rollout photo 9 Nov 2020.",
+        "use": "visual"
+      },
+      {
+        "key": "photo2",
+        "url": "https://www.nasa.gov/news-release/nasas-spacex-crew-1-astronauts-headed-to-international-space-station/",
+        "locator": "NASA mission release with exterior launch photo, 15 Nov 2020.",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "era",
+          "status"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo1",
+          "photo2"
+        ],
+        "note": "Named civilian scientific or crew/cargo flight identity from public caption/history metadata. Context photographs may not independently isolate this part."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "estimated",
+        "refs": [
+          "photo1"
+        ],
+        "note": "Qualitative art-reference interpretation of identified exterior; no pixels measured or orthogonal reconstruction. Only broad visible form."
+      },
+      {
+        "fields": [
+          "skin"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Art palette proposed or appearance unresolved; no exact paint/markings measured."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Not supplied; visual-only scope."
+      }
+    ],
+    "limits": "Exterior-only, non-operational visual reference. No real engineering parameters, capacity or contents, construction inference, interfaces or scaling. Use solely original fictional art.",
+    "game": {
+      "notes": "Visual inspiration only, not a calibrated physical preset."
+    }
+  },
+  {
+    "id": "R3-cygnus-ng13",
+    "variant": "NG-13 Cygnus cargo shell, S.S. Robert Henry Lawrence Jr.",
+    "program": "NG-13 commercial ISS resupply",
+    "region": "United States",
+    "era": "2020s",
+    "status": "flown",
+    "role": "tank-visual",
+    "stock": [
+      "Fuselage"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Compact cargo shell visible in ISS photograph; station equipment and externally carried payload are excluded.",
+    "skin": "Neutral fictional cargo-skinned exterior.",
+    "references": [
+      {
+        "key": "photo1",
+        "url": "https://www.nasa.gov/image-article/cygnus-space-freighter-grips-of-canadarm2-robotic-arm-11/",
+        "locator": "NASA astronaut image iss063e010583, 11 May 2020; Cygnus NG-13 named; surrounding arm and payload contextual.",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "era",
+          "status"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo1"
+        ],
+        "note": "Named civilian scientific or crew/cargo flight identity from public caption/history metadata. Context photographs may not independently isolate this part."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "estimated",
+        "refs": [
+          "photo1"
+        ],
+        "note": "Qualitative art-reference interpretation of identified exterior; no pixels measured or orthogonal reconstruction. Only broad visible form."
+      },
+      {
+        "fields": [
+          "skin"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Art palette proposed or appearance unresolved; no exact paint/markings measured."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Not supplied; visual-only scope."
+      }
+    ],
+    "limits": "Exterior-only, non-operational visual reference. No real engineering parameters, capacity or contents, construction inference, interfaces or scaling. Use solely original fictional art.",
+    "game": {
+      "notes": "Visual inspiration only, not a calibrated physical preset."
+    }
+  },
+  {
+    "id": "R3-ariane6-first-main",
+    "variant": "VA262 Ariane 6 inaugural main-stage exterior",
+    "program": "Ariane 6 inaugural civilian demonstration flight",
+    "region": "Europe",
+    "era": "2020s",
+    "status": "flown",
+    "role": "tank-visual",
+    "stock": [
+      "Core",
+      "Tank"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "First-flight central-stage body shown at assembly hall and launch; separate exterior boundary from previously catalogued upper stage.",
+    "skin": "Clean cylindrical artwork family; no paint sampling.",
+    "references": [
+      {
+        "key": "photo1",
+        "url": "https://www.esa.int/ESA_Multimedia/Images/2024/02/Ariane_6_main_stage2",
+        "locator": "ESA archive February 2024; main stage of first flight at Les Mureaux assembly hall.",
+        "use": "visual"
+      },
+      {
+        "key": "photo2",
+        "url": "https://www.esa.int/ESA_Multimedia/Images/2024/07/Ariane_6_first_liftoff",
+        "locator": "ESA archive 9 July 2024 inaugural VA262 flight, full exterior context.",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "era",
+          "status"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo1",
+          "photo2"
+        ],
+        "note": "Named civilian scientific or crew/cargo flight identity from public caption/history metadata. Context photographs may not independently isolate this part."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "estimated",
+        "refs": [
+          "photo1"
+        ],
+        "note": "Qualitative art-reference interpretation of identified exterior; no pixels measured or orthogonal reconstruction. Only broad visible form."
+      },
+      {
+        "fields": [
+          "skin"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Art palette proposed or appearance unresolved; no exact paint/markings measured."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Not supplied; visual-only scope."
+      }
+    ],
+    "limits": "Exterior-only, non-operational visual reference. No real engineering parameters, capacity or contents, construction inference, interfaces or scaling. Use solely original fictional art.",
+    "game": {
+      "notes": "Visual inspiration only, not a calibrated physical preset."
     }
   }
 ]

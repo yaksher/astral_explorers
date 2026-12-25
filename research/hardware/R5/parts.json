@@ -1375,5 +1375,1380 @@
     "game": {
       "notes": "Optional extending science boom silhouette, not a SpringRail or separation mechanism."
     }
+  },
+  {
+    "id": "R5-aryabhata",
+    "variant": "Aryabhata (आर्यभट्ट), 1975, body-cell satellite exterior",
+    "program": "Aryabhata",
+    "region": "India",
+    "era": "1970s",
+    "status": "flown",
+    "role": "probe-bus",
+    "stock": [
+      "Probe",
+      "Solar"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Faceted near-sphere with broad dark body-cell faces; compact non-winged silhouette.",
+    "references": [
+      {
+        "key": "mission",
+        "url": "https://new1.isro.gov.in/ISRO_EN/aryabhata_1.html?timeline=timeline",
+        "locator": "ISRO bilingual mission page, spacecraft image and Power row",
+        "use": "both"
+      },
+      {
+        "key": "history",
+        "url": "https://www.isro.gov.in/media_isro/pdf/ResourcesPdf/SpaceIndia/publication%2825%29.pdf#page=4",
+        "locator": "ISRO Remembering Aryabhata, p.4, electrical power description",
+        "use": "ratings"
+      },
+      {
+        "key": "hindi",
+        "url": "https://www.isro.gov.in/ISRO_HINDI/aryabhata_1.html",
+        "locator": "ISRO Hindi mission page, spacecraft image",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "mission",
+          "hindi"
+        ],
+        "note": "Qualitative appearance from primary contextual photographs or identified illustration; not scaled drawing."
+      },
+      {
+        "fields": [
+          "onboard_power_W"
+        ],
+        "basis": "published",
+        "refs": [
+          "mission",
+          "history"
+        ],
+        "note": "ISRO mission page labels 46 W onboard power. Historical publication p.4 search extract describes 46 W body-cell generation, but the full text was not independently replayed; retain onboard-power boundary, not independently confirmed solar output. Illumination/age condition unspecified."
+      },
+      {
+        "fields": [
+          "cell_surface_area_m2"
+        ],
+        "basis": "derived",
+        "refs": [
+          "history"
+        ],
+        "note": "36,800 cm² divided by 10,000; unit conversion; not projected illuminated area."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Isolated mass or dimension not established at the stated exterior boundary; no inferred value."
+      }
+    ],
+    "limits": "No bare housing dimensions/mass isolated. Onboard power not an independently established array output; historical publication search extract suggests body cells generated 46 W but full-text replay outstanding. No illumination curve.",
+    "game": {
+      "notes": "Alternative early faceted body-mounted panel skin."
+    },
+    "cell_surface_area_m2": 3.68,
+    "onboard_power_W": 46
+  },
+  {
+    "id": "R5-giotto-body",
+    "variant": "Giotto cylindrical scientific bus and body array, 1985",
+    "program": "Giotto",
+    "region": "Europe/UK",
+    "era": "1980s",
+    "status": "flown",
+    "role": "probe-bus",
+    "stock": [
+      "Probe",
+      "Solar"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": 1.867,
+    "geometry": "Cylinder skin clad in dark cells, with bright upper equipment and large dish distinct above body.",
+    "references": [
+      {
+        "key": "overview",
+        "url": "https://www.esa.int/sv/missions/about-us/directorates/science/giotto-overview",
+        "locator": "ESA mission overview, spacecraft/power paragraph",
+        "use": "ratings"
+      },
+      {
+        "key": "archive",
+        "url": "https://www.esa.int/esapub/achievements/Sc72s4.pdf#page=12",
+        "locator": "ESA scientific achievements publication p.12, spacecraft configuration and power system",
+        "use": "ratings"
+      },
+      {
+        "key": "photo",
+        "url": "https://www.esa.int/ESA_Multimedia/Images/2011/03/Giotto_spacecraft_during_the_solar_simulation_test",
+        "locator": "ESA, Giotto spacecraft during solar simulation test; archival whole spacecraft photo",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo"
+        ],
+        "note": "Qualitative appearance from primary contextual photographs or identified illustration; not scaled drawing."
+      },
+      {
+        "fields": [
+          "power_at_halley_W"
+        ],
+        "basis": "published",
+        "refs": [
+          "overview",
+          "archive"
+        ],
+        "note": "Published output at first comet encounter, not a per-panel or near-Earth rate."
+      },
+      {
+        "fields": [
+          "width_m"
+        ],
+        "basis": "published",
+        "refs": [
+          "archive"
+        ],
+        "note": "Published cylindrical configuration diameter; dish excluded from this scale convention."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Isolated mass or dimension not established at the stated exterior boundary; no inferred value."
+      }
+    ],
+    "limits": "No isolated bus mass or axial body height; total spacecraft height includes dish. No control/thermal test details carried over.",
+    "game": {
+      "notes": "Historical cylindrical solar-bus aesthetic."
+    },
+    "power_at_halley_W": 190
+  },
+  {
+    "id": "R5-akatsuki-body",
+    "variant": "Akatsuki (あかつき) Venus science orbiter body exterior, 2010",
+    "program": "Akatsuki",
+    "region": "Japan",
+    "era": "2010s",
+    "status": "flown",
+    "role": "probe-bus",
+    "stock": [
+      "Probe"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Gold-covered rectangular main body, silver radiator faces, opposing wings and visible flat antenna.",
+    "references": [
+      {
+        "key": "mission",
+        "url": "https://akatsuki.isas.jaxa.jp/en/mission/spacecraft/",
+        "locator": "ISAS/JAXA Akatsuki Spacecraft/Instruments body dimensions and imagery",
+        "use": "both"
+      },
+      {
+        "key": "jp",
+        "url": "https://akatsuki.isas.jaxa.jp/mission/spacecraft/",
+        "locator": "Japanese original mission/spacecraft page",
+        "use": "both"
+      },
+      {
+        "key": "gallery",
+        "url": "https://akatsuki.isas.jaxa.jp/en/gallery/spacecraft/",
+        "locator": "ISAS gallery includes Akihiro Ikeshita concept illustrations; not flight photography",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "mission",
+          "jp",
+          "gallery"
+        ],
+        "note": "Qualitative appearance from primary contextual photographs or identified illustration; not scaled drawing."
+      },
+      {
+        "fields": [
+          "body_dimensions_m"
+        ],
+        "basis": "published",
+        "refs": [
+          "mission",
+          "jp"
+        ],
+        "note": "Published three principal main-body dimensions, not labelled height/width in paragraph; no axis assignment or array span inferred."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Isolated mass or dimension not established at the stated exterior boundary; no inferred value."
+      }
+    ],
+    "limits": "No individual bus dry mass, power rating, axis-specific envelope or panel mass retained.",
+    "game": {
+      "notes": "Contrasting foil and silver radiator faces as art treatment."
+    },
+    "body_dimensions_m": [
+      1.04,
+      1.45,
+      1.4
+    ]
+  },
+  {
+    "id": "R5-sojourner-wheel",
+    "variant": "Sojourner individual rover wheel, 1997",
+    "program": "Mars Pathfinder",
+    "region": "US",
+    "era": "1990s",
+    "status": "flown",
+    "role": "wheel",
+    "stock": [
+      "Wheel"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": 0.13,
+    "width_m": null,
+    "geometry": "Small open metallic wheel with visible transverse traction edges; compares well against low rectangular rover silhouette.",
+    "references": [
+      {
+        "key": "photo",
+        "url": "https://www.jpl.nasa.gov/images/pia00608-rover-airbags-martian-terrain/",
+        "locator": "NASA/JPL PIA00608, surface image 4 July 1997, wheel height caption",
+        "use": "both"
+      },
+      {
+        "key": "photo2",
+        "url": "https://science.nasa.gov/photojournal/sojourner-doing-a-wheelie-on-wedge-right-eye/",
+        "locator": "NASA/JPL actual surface image on Sol 47, individual wheel context",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo",
+          "photo2"
+        ],
+        "note": "Qualitative appearance from primary contextual photographs or identified illustration; not scaled drawing."
+      },
+      {
+        "fields": [
+          "height_m"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo"
+        ],
+        "note": "Approximately 13 cm wheel height (diameter); not wheel width."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Isolated mass or dimension not established at the stated exterior boundary; no inferred value."
+      }
+    ],
+    "limits": "No axle dimensions, wheel mass or actuator/load data.",
+    "game": {
+      "notes": "Small reconnaissance rover wheel art alternative."
+    }
+  },
+  {
+    "id": "R5-sojourner-solar",
+    "variant": "Sojourner rover top-mounted solar array, 1997",
+    "program": "Mars Pathfinder",
+    "region": "US",
+    "era": "1990s",
+    "status": "flown",
+    "role": "solar-array",
+    "stock": [
+      "Solar"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Low broad dark rectangular solar-cell top covering over compact rover body.",
+    "references": [
+      {
+        "key": "photo",
+        "url": "https://www.jpl.nasa.gov/images/pia00608-rover-airbags-martian-terrain/",
+        "locator": "NASA/JPL PIA00608 surface photo; rover on lander panel, distinction needed",
+        "use": "visual"
+      },
+      {
+        "key": "kit",
+        "url": "https://www.jpl.nasa.gov/news/press_kits/mpfland.pdf#page=33",
+        "locator": "NASA/JPL landing press kit, rover solar array paragraph and labeled illustration",
+        "use": "both"
+      },
+      {
+        "key": "history",
+        "url": "https://www-robotics.jpl.nasa.gov/what-we-do/flight-projects/pathfinder/",
+        "locator": "JPL robotics mission description, solar and primary batteries",
+        "use": "ratings"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo",
+          "kit"
+        ],
+        "note": "Qualitative appearance from primary contextual photographs or identified illustration; not scaled drawing."
+      },
+      {
+        "fields": [
+          "array_area_m2"
+        ],
+        "basis": "published",
+        "refs": [
+          "kit"
+        ],
+        "note": "Published rounded rover array area; not one of lander solar panels."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Isolated mass or dimension not established at the stated exterior boundary; no inferred value."
+      }
+    ],
+    "limits": "No electrical watts rating in selected sources; rover topside array not lander panel beneath it.",
+    "game": {
+      "notes": "Small flat body-top solar artwork."
+    },
+    "array_area_m2": 0.2
+  },
+  {
+    "id": "R5-snap27-apollo14",
+    "variant": "Apollo 14 lunar science station SNAP-27 generator, 1971",
+    "program": "ALSEP",
+    "region": "US",
+    "era": "1970s",
+    "status": "flown",
+    "role": "generator",
+    "stock": [
+      "Generator"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Compact freestanding finned cylinder near scattered lunar science experiment boxes in historical Moon photograph.",
+    "references": [
+      {
+        "key": "photo",
+        "url": "https://science.nasa.gov/image-detail/1202px-alsep-apollo-14-rtg-12021/",
+        "locator": "NASA Science, A Radioisotope Thermoelectric Generator on the Moon, Apollo 14 exterior image",
+        "use": "visual"
+      },
+      {
+        "key": "history",
+        "url": "https://www.nasa.gov/history/50-years-ago-first-apollo-lunar-surface-experiment-package-accepted/",
+        "locator": "NASA history, ALSEP published electrical output",
+        "use": "ratings"
+      },
+      {
+        "key": "catalog",
+        "url": "https://science.nasa.gov/planetary-science/programs/radioisotope-power-systems/power-radioisotope-thermoelectric-generators/",
+        "locator": "NASA Science SNAP-27 mission heritage and beginning-of-mission output",
+        "use": "ratings"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo"
+        ],
+        "note": "Qualitative appearance from primary contextual photographs or identified illustration; not scaled drawing."
+      },
+      {
+        "fields": [
+          "beginning_of_mission_power_W"
+        ],
+        "basis": "published",
+        "refs": [
+          "catalog",
+          "history"
+        ],
+        "note": "Approximate beginning-of-mission electrical output per ALSEP unit; not thermal power."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Isolated mass or dimension not established at the stated exterior boundary; no inferred value."
+      }
+    ],
+    "limits": "No internal radioisotope information or dimensions, exact flight-specific output unknown.",
+    "game": {
+      "notes": "Historic surface power-station exterior art."
+    },
+    "beginning_of_mission_power_W": 70
+  },
+  {
+    "id": "R5-new-horizons-rtg",
+    "variant": "New Horizons single external generator, 2006",
+    "program": "New Horizons",
+    "region": "US",
+    "era": "2000s",
+    "status": "flown",
+    "role": "generator",
+    "stock": [
+      "Generator"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Long dark cylinder extending from gold-covered spacecraft body, clearly distinguishable from dish and avionics.",
+    "references": [
+      {
+        "key": "photo",
+        "url": "https://science.nasa.gov/image-detail/nh-1280/",
+        "locator": "NASA/JHUAPL New Horizons generator fit-check photograph, nh-1280",
+        "use": "visual"
+      },
+      {
+        "key": "photo2",
+        "url": "https://science.nasa.gov/resource/new-horizons-radioisotope-thermoelectric-generator/",
+        "locator": "NASA/JHUAPL fit-check context; same event, not independent image measurement",
+        "use": "visual"
+      },
+      {
+        "key": "mission",
+        "url": "https://science.nasa.gov/mission/new-horizons/",
+        "locator": "NASA Science mission overview, generator electrical-output paragraph",
+        "use": "ratings"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo",
+          "photo2"
+        ],
+        "note": "Qualitative appearance from primary contextual photographs or identified illustration; not scaled drawing."
+      },
+      {
+        "fields": [
+          "power_at_launch_W"
+        ],
+        "basis": "published",
+        "refs": [
+          "mission"
+        ],
+        "note": "Approximate NASA launch electrical power, not exact nameplate."
+      },
+      {
+        "fields": [
+          "power_at_pluto_encounter_W"
+        ],
+        "basis": "published",
+        "refs": [
+          "mission"
+        ],
+        "note": "Approximate NASA mission overview output at 2015 Pluto encounter; not independently calibrated."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Isolated mass or dimension not established at the stated exterior boundary; no inferred value."
+      }
+    ],
+    "limits": "No unit width/mass, internal construction, radioactive inventory or lifecycle model retained.",
+    "game": {
+      "notes": "Long-cylinder historical deep-space generator icon."
+    },
+    "power_at_launch_W": 250,
+    "power_at_pluto_encounter_W": 200
+  },
+  {
+    "id": "R5-kibo-ef",
+    "variant": "Kibo (きぼう) Exposed Facility, installed 2009",
+    "program": "ISS",
+    "region": "Japan",
+    "era": "2000s",
+    "status": "flown",
+    "role": "science-platform",
+    "stock": [],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "White platform carrying separate dark and light equipment boxes at end of Japanese lab; multiple equipment surfaces visible.",
+    "references": [
+      {
+        "key": "photo",
+        "url": "https://www.nasa.gov/image-article/kibo-distant-almost-full-moon/",
+        "locator": "NASA ISS023-E-015831, 31 Mar 2010 orbital photograph",
+        "use": "visual"
+      },
+      {
+        "key": "photo2",
+        "url": "https://www.nasa.gov/image-article/japanese-experiment-module-exposed-facility/",
+        "locator": "NASA image from inside Kibo, 2009",
+        "use": "visual"
+      },
+      {
+        "key": "facts",
+        "url": "https://global.jaxa.jp/projects/iss_human/kibo/index.html",
+        "locator": "JAXA Kibo description, PM versus EF",
+        "use": "ratings"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo",
+          "photo2"
+        ],
+        "note": "Qualitative appearance from primary contextual photographs or identified illustration; not scaled drawing."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Isolated mass or dimension not established at the stated exterior boundary; no inferred value."
+      }
+    ],
+    "limits": "No isolated platform envelope or mass verified; module, platform and payloads not one part.",
+    "game": {
+      "notes": "External experiment rack artwork, not a real mechanical interface."
+    }
+  },
+  {
+    "id": "R5-era",
+    "variant": "European Robotic Arm, 2021 installed/2022 in-space appearance",
+    "program": "ISS",
+    "region": "Europe/Russia",
+    "era": "2020s",
+    "status": "flown",
+    "role": "robotic-arm",
+    "stock": [],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Two extended pale limbs and central joint housing, end equipment visible, mounted in science-laboratory context.",
+    "references": [
+      {
+        "key": "ground",
+        "url": "https://www.esa.int/ESA_Multimedia/Images/2021/06/European_Robotic_Arm_installation_on_Nauka",
+        "locator": "ESA installation on Nauka, ground photograph May 2021",
+        "use": "visual"
+      },
+      {
+        "key": "orbit",
+        "url": "https://www.esa.int/ESA_Multimedia/Images/2022/05/European_Robotic_Arm_moves_for_first_time",
+        "locator": "ESA/NASA, 2022 orbital photograph",
+        "use": "visual"
+      },
+      {
+        "key": "facts",
+        "url": "https://www.esa.int/media/european-robotic-arm-specs",
+        "locator": "ESA public facts, arm length only",
+        "use": "ratings"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "ground",
+          "orbit"
+        ],
+        "note": "Qualitative appearance from primary contextual photographs or identified illustration; not scaled drawing."
+      },
+      {
+        "fields": [
+          "deployed_length_lower_bound_m"
+        ],
+        "basis": "published",
+        "refs": [
+          "facts"
+        ],
+        "note": "Published length over 11 m; lower bound not exact."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Isolated mass or dimension not established at the stated exterior boundary; no inferred value."
+      }
+    ],
+    "limits": "No operating envelope, axes, payload limits, rates or latch/control specifications.",
+    "game": {
+      "notes": "Station servicing-arm alternative."
+    },
+    "deployed_length_lower_bound_m": 11
+  },
+  {
+    "id": "R5-pragyan-solar",
+    "variant": "Pragyan rover (प्रज्ञान) solar exterior, Chandrayaan-3 2023",
+    "program": "Chandrayaan-3",
+    "region": "India",
+    "era": "2020s",
+    "status": "flown",
+    "role": "solar-array",
+    "stock": [
+      "Solar"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Upright dark rectangular solar-cell surface on gold rover chassis, contrasting with horizontally mounted Sojourner top panel.",
+    "references": [
+      {
+        "key": "photo",
+        "url": "https://new1.isro.gov.in/media_isro/pdf/Publications/Mann_ki_baat_August_2023_English.pdf#page=13",
+        "locator": "ISRO-hosted August 2023 publication p.13 rover image; illustration/photo provenance not independently verified",
+        "use": "visual"
+      },
+      {
+        "key": "facts",
+        "url": "https://new1.isro.gov.in/Chandrayaan3_Details.html",
+        "locator": "ISRO Chandrayaan-3 Details, Power generation row, rover value only",
+        "use": "ratings"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo"
+        ],
+        "note": "Qualitative appearance from primary contextual photographs or identified illustration; not scaled drawing."
+      },
+      {
+        "fields": [
+          "rover_power_W"
+        ],
+        "basis": "published",
+        "refs": [
+          "facts"
+        ],
+        "note": "Published rover generation figure; not lander or parent spacecraft, exact illumination condition unstated."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Isolated mass or dimension not established at the stated exterior boundary; no inferred value."
+      }
+    ],
+    "limits": "No isolated solar panel geometry or mass; image not verified as actual flight article.",
+    "game": {
+      "notes": "Vertical lunar rover solar exterior alternative."
+    },
+    "rover_power_W": 50
+  },
+  {
+    "id": "R5-opportunity-solar",
+    "variant": "Opportunity Mars Exploration Rover complete solar wing set, 2004",
+    "program": "MER",
+    "region": "US",
+    "era": "2000s",
+    "status": "flown",
+    "role": "solar-array",
+    "stock": [
+      "Solar"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Flat broad multi-panel wing silhouette around mast; actual self-portrait shows dark surfaces and changing dust patina.",
+    "references": [
+      {
+        "key": "photo",
+        "url": "https://www.jpl.nasa.gov/images/pia18079-self-portrait-by-freshly-cleaned-opportunity-mars-rover-in-march-2014/",
+        "locator": "PIA18079, 22–24 March 2014 self portrait and power caption; NASA/JPL-Caltech/Cornell Univ./Arizona State Univ.",
+        "use": "both"
+      },
+      {
+        "key": "dust",
+        "url": "https://science.nasa.gov/photojournal/dusty-mars-rovers-self-portrait/",
+        "locator": "NASA/JPL December 2011 dusty array self-portrait",
+        "use": "visual"
+      },
+      {
+        "key": "status",
+        "url": "https://www.jpl.nasa.gov/news/mars-exploration-rover-mission-status-12/",
+        "locator": "JPL October 2004 status, each rover solar area and daily output",
+        "use": "ratings"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo",
+          "dust"
+        ],
+        "note": "Qualitative appearance from primary contextual photographs or identified illustration; not scaled drawing."
+      },
+      {
+        "fields": [
+          "array_area_m2"
+        ],
+        "basis": "published",
+        "refs": [
+          "status"
+        ],
+        "note": "Each rover total cell area, not individual wing."
+      },
+      {
+        "fields": [
+          "energy_per_day_mid_april_2014_lower_bound_Wh"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo"
+        ],
+        "note": "More than 620 Wh per day in midst of cleaning and seasonal changes."
+      },
+      {
+        "fields": [
+          "energy_per_day_jan_2014_upper_bound_Wh"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo"
+        ],
+        "note": "Less than 375 Wh per day in January 2014; not instantaneous watts."
+      },
+      {
+        "fields": [
+          "energy_per_day_initial_Wh"
+        ],
+        "basis": "published",
+        "refs": [
+          "status"
+        ],
+        "note": "Approximate output per day just after January 2004 landings."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Isolated mass or dimension not established at the stated exterior boundary; no inferred value."
+      }
+    ],
+    "limits": "No direct peak watt rating or individual wing envelope established. Dust and duration of daily illumination co-vary.",
+    "game": {
+      "notes": "Dusty/clean solar cosmetic state; no flight performance extrapolation."
+    },
+    "array_area_m2": 1.3,
+    "energy_per_day_mid_april_2014_lower_bound_Wh": 620,
+    "energy_per_day_jan_2014_upper_bound_Wh": 375,
+    "energy_per_day_initial_Wh": 900
+  },
+  {
+    "id": "R5-smos-miras",
+    "variant": "SMOS MIRAS scientific receiver array, 2009",
+    "program": "SMOS",
+    "region": "Europe",
+    "era": "2000s",
+    "status": "flown",
+    "role": "science-antenna",
+    "stock": [],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Three-pointed star or Y-shaped receiver array, repeated circular equipment faces along its pale arms.",
+    "references": [
+      {
+        "key": "test",
+        "url": "https://www.esa.int/ESA_Multimedia/Images/2007/06/SMOS_payload_testing",
+        "locator": "ESA 2007 Maxwell Facility payload testing photograph, length caption; ESA-Anneke Le Floc’h, additional permissions may apply",
+        "use": "both"
+      },
+      {
+        "key": "folded",
+        "url": "https://www.esa.int/ESA_Multimedia/Images/2014/01/SMOS_during_testing",
+        "locator": "ESA 2007 folded test photograph, published 2014",
+        "use": "visual"
+      },
+      {
+        "key": "mission",
+        "url": "https://www.esa.int/ga/articles/about-us/directorates/earth-observation-programmes/futureeo/smos/smos-forms-three-pointed-star-in-the-sky",
+        "locator": "ESA SMOS flight history, scientific receiver array",
+        "use": "ratings"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "test",
+          "folded"
+        ],
+        "note": "Qualitative appearance from primary contextual photographs or identified illustration; not scaled drawing."
+      },
+      {
+        "fields": [
+          "arm_length_m"
+        ],
+        "basis": "published",
+        "refs": [
+          "test"
+        ],
+        "note": "Approximate length each of three arms, not overall Y span."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Isolated mass or dimension not established at the stated exterior boundary; no inferred value."
+      }
+    ],
+    "limits": "No radio operating parameters or array deployment hardware; receiver for environmental science, not communications or targeting.",
+    "game": {
+      "notes": "Distinct science antenna visual."
+    },
+    "arm_length_m": 3.5
+  },
+  {
+    "id": "R5-yutu2-wheel",
+    "variant": "Yutu-2 (玉兔二号) rover wheel visual reference, 2019",
+    "program": "Chang’e-4",
+    "region": "China",
+    "era": "2010s",
+    "status": "flown",
+    "role": "wheel",
+    "stock": [
+      "Wheel"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Repeated metallic rover wheels beneath rectangular equipment body, contrasted with bright panel surfaces; actual lunar imagery only.",
+    "references": [
+      {
+        "key": "gallery",
+        "url": "https://www.cnsa.gov.cn/n6758823/n6758844/n6760026/n6760035/index.html",
+        "locator": "CNSA Chinese gallery, lander monitoring-camera C images 01–04 of Yutu-2 on lunar surface",
+        "use": "visual"
+      },
+      {
+        "key": "context",
+        "url": "https://www.cnsa.gov.cn/english/n6465652/n6465653/c6805105/content.html",
+        "locator": "CNSA English naming and scientific payload description, Jan 4 2019",
+        "use": "ratings"
+      },
+      {
+        "key": "mission",
+        "url": "https://www.cnsa.gov.cn/english/n6465652/n6465653/c6807108/content.html",
+        "locator": "CNSA lunar rover 2019 mission article, lack of solar power during lunar night",
+        "use": "ratings"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "gallery"
+        ],
+        "note": "Qualitative appearance from primary contextual photographs or identified illustration; not scaled drawing."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Isolated mass or dimension not established at the stated exterior boundary; no inferred value."
+      }
+    ],
+    "limits": "No wheel diameter, mass or materials verified by selected sources; no wheel engineering inferred.",
+    "game": {
+      "notes": "Chinese lunar rover exterior aesthetic, wheels only."
+    }
+  },
+  {
+    "id": "R5-apollo-probe-drogue",
+    "variant": "Apollo CSM/LM civil docking family, lunar-era",
+    "program": "Apollo",
+    "region": "US",
+    "era": "1960s",
+    "status": "flown",
+    "role": "civil-docking-exterior",
+    "stock": [],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Contrasting central probe and receiving cone shapes, visible as distinct complementary exterior faces.",
+    "references": [
+      {
+        "key": "history",
+        "url": "https://www.nasa.gov/history/50-years-ago-preparing-the-final-saturn-rocket-for-flight/",
+        "locator": "NASA history, ASTP standard Apollo probe-and-drogue identification",
+        "use": "ratings"
+      },
+      {
+        "key": "photo",
+        "url": "https://www.nasa.gov/history/astp/images.html",
+        "locator": "NASA ASTP gallery, docking-module hardware historical views",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo"
+        ],
+        "note": "Qualitative historical exterior context, not mating profile or mechanism drawings."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Not retained at this art-only docking boundary; no dimensions or sizing."
+      }
+    ],
+    "limits": "Apollo family only; no compatibility with ordinary Soviet ports inferred.",
+    "game": {
+      "notes": "Civil docking or berthing historical appearance only; original game art socket, no compatibility, operation or mechanism inferred."
+    }
+  },
+  {
+    "id": "R5-soyuz-progress-port",
+    "variant": "Soyuz/Progress conventional Russian civil docking family, Progress 55 exterior",
+    "program": "ISS",
+    "region": "Russia",
+    "era": "2010s",
+    "status": "flown",
+    "role": "civil-docking-exterior",
+    "stock": [],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Centered projecting probe silhouette and circular surrounding face, historical close-up.",
+    "references": [
+      {
+        "key": "photo",
+        "url": "https://www.nasa.gov/image-article/progress-docking-mechanism/",
+        "locator": "NASA ISS040-E-070868, 21 July 2014 Progress 55 port image",
+        "use": "visual"
+      },
+      {
+        "key": "context",
+        "url": "https://outpost42.esa.int/blog/diario-di-bordo/single/l-344-docking-hardware/index.html",
+        "locator": "ESA astronaut historical account, conventional Soyuz/Progress probe-and-receiving-cone identity only",
+        "use": "ratings"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo"
+        ],
+        "note": "Qualitative historical exterior context, not mating profile or mechanism drawings."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Not retained at this art-only docking boundary; no dimensions or sizing."
+      }
+    ],
+    "limits": "Exact subtype compatibility unverified; ordinary family distinct from modified ASTP Soyuz.",
+    "game": {
+      "notes": "Civil docking or berthing historical appearance only; original game art socket, no compatibility, operation or mechanism inferred."
+    }
+  },
+  {
+    "id": "R5-astp-apas75",
+    "variant": "Apollo–Soyuz Test Project peripheral androgynous docking system, APAS-75",
+    "program": "ASTP",
+    "region": "US/USSR",
+    "era": "1970s",
+    "status": "flown",
+    "role": "civil-docking-exterior",
+    "stock": [],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Peripheral ring-like docking exterior and cylindrical transfer module linking two different vehicle forms.",
+    "references": [
+      {
+        "key": "photo",
+        "url": "https://www.nasa.gov/image-article/apollo-orbit/",
+        "locator": "NASA 1975 Apollo as seen by Soyuz, special docking module visible; photo credited U.S.S.R. Academy of Sciences",
+        "use": "visual"
+      },
+      {
+        "key": "gallery",
+        "url": "https://www.nasa.gov/history/astp/images.html",
+        "locator": "NASA ASTP image gallery, docking module photographs",
+        "use": "visual"
+      },
+      {
+        "key": "heritage",
+        "url": "https://www.nasa.gov/wp-content/uploads/static/history/SP-4225/documentation/mhh/mirheritage.pdf#page=50",
+        "locator": "NASA Mir Hardware Heritage, p.50 historical APAS-75 identification",
+        "use": "ratings"
+      },
+      {
+        "key": "history",
+        "url": "https://www.nasa.gov/history/the-apollo-soyuz-test-project-success-achieved-for-first-rendezvous-and-docking-of-two-nations-spacecraft-in-space/",
+        "locator": "NASA space history, 1975 international mission",
+        "use": "ratings"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo",
+          "gallery"
+        ],
+        "note": "Qualitative historical exterior context, not mating profile or mechanism drawings."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Not retained at this art-only docking boundary; no dimensions or sizing."
+      }
+    ],
+    "limits": "ASTP system identity only; adapter mediated incompatible original spacecraft; no later APAS interoperability asserted.",
+    "game": {
+      "notes": "Civil docking or berthing historical appearance only; original game art socket, no compatibility, operation or mechanism inferred."
+    }
+  },
+  {
+    "id": "R5-apas95-sts71",
+    "variant": "APAS-95 Orbiter Docking System, STS-71/Mir",
+    "program": "Shuttle–Mir",
+    "region": "US/Russia",
+    "era": "1990s",
+    "status": "flown",
+    "role": "civil-docking-exterior",
+    "stock": [],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Circular docking exterior visible in orbiter payload bay; historic joined Shuttle and Mir silhouettes.",
+    "references": [
+      {
+        "key": "gallery",
+        "url": "https://www.nasa.gov/history/SP-4225/sts71/photo/sts-71-photo.htm",
+        "locator": "NASA STS-71 gallery, View of orbiter docking system",
+        "use": "visual"
+      },
+      {
+        "key": "history",
+        "url": "https://www.nasa.gov/history/space-station-20th-sts-71-first-shuttle-mir-docking/",
+        "locator": "NASA history; APAS-95 historical label and later ISS heritage",
+        "use": "both"
+      },
+      {
+        "key": "photo",
+        "url": "https://www.nasa.gov/space-shuttle/shuttle-mir/",
+        "locator": "NASA Shuttle-Mir gallery STS071-S-072 and payload bay APAS photo",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "gallery",
+          "history",
+          "photo"
+        ],
+        "note": "Qualitative historical exterior context, not mating profile or mechanism drawings."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Not retained at this art-only docking boundary; no dimensions or sizing."
+      }
+    ],
+    "limits": "Historical APAS-95 demonstrated Shuttle–Mir and ISS role, not interoperability with APAS-75 or IDSS.",
+    "game": {
+      "notes": "Civil docking or berthing historical appearance only; original game art socket, no compatibility, operation or mechanism inferred."
+    }
+  },
+  {
+    "id": "R5-cbm-cygnus",
+    "variant": "ISS Common Berthing Mechanism, Cygnus carrier-side visual",
+    "program": "ISS",
+    "region": "US/international",
+    "era": "2010s",
+    "status": "flown",
+    "role": "civil-docking-exterior",
+    "stock": [],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Circular exterior region on cylindrical cargo craft; NASA contextual photograph shows CBM partly obscured by another item (Slingshot deployer). Not isolated bare ring.",
+    "references": [
+      {
+        "key": "photo",
+        "url": "https://www.nasa.gov/image-article/cygnus-cargo-craft-from-northrop-grumman/",
+        "locator": "NASA photo iss058e011401, Cygnus image article; CBM partly obstructed by other equipment.",
+        "use": "visual"
+      },
+      {
+        "key": "context",
+        "url": "https://www.nasa.gov/image-article/h-ii-transfer-vehicle-htv/",
+        "locator": "NASA Japanese HTV cargo craft photo, separate example of cargo context",
+        "use": "visual"
+      },
+      {
+        "key": "history",
+        "url": "https://ntrs.nasa.gov/citations/20250005232",
+        "locator": "NASA ISS familiarization resource, Common Berthing Mechanism section",
+        "use": "ratings"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo",
+          "context"
+        ],
+        "note": "Qualitative historical exterior context, not mating profile or mechanism drawings."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Not retained at this art-only docking boundary; no dimensions or sizing."
+      }
+    ],
+    "limits": "Berthing visual family, not IDSS docking. Context photo not an isolated CBM. No mechanism details or cross-family mating claim.",
+    "game": {
+      "notes": "Civil docking or berthing historical appearance only; original game art socket, no compatibility, operation or mechanism inferred."
+    }
+  },
+  {
+    "id": "R5-dragon-idss",
+    "variant": "Crew Dragon commercial civil IDSS-compatible vehicle-side exterior, Demo-1",
+    "program": "ISS",
+    "region": "US",
+    "era": "2010s",
+    "status": "flown",
+    "role": "civil-docking-exterior",
+    "stock": [],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Rounded nose area with port exposed in historical image; station-side IDA remains distinct record R5-ida2.",
+    "references": [
+      {
+        "key": "photo",
+        "url": "https://www.nasa.gov/image-article/uncrewed-spacex-crew-dragon-spacecraft-docked-international-space-station/",
+        "locator": "NASA Demo-1 orbital docked image, IDA on Harmony",
+        "use": "visual"
+      },
+      {
+        "key": "photo2",
+        "url": "https://www.nasa.gov/blogs/spacestation/2019/03/07/crew-dragon-set-for-friday-splashdown-amid-space-physics-research/",
+        "locator": "NASA 7 March 2019 report with exposed port photograph",
+        "use": "visual"
+      },
+      {
+        "key": "identity",
+        "url": "https://www.nasa.gov/humans-in-space/sealed-with-care-a-qa/",
+        "locator": "NASA 2020 Q&A, SpaceX unique compatible docking system and NASA NDS distinct implementation",
+        "use": "ratings"
+      },
+      {
+        "key": "standard",
+        "url": "https://www.nasa.gov/news-release/space-station-partners-release-international-docking-standard/",
+        "locator": "NASA ISS partners announcement, 2010 IDSS common standard",
+        "use": "ratings"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo",
+          "photo2"
+        ],
+        "note": "Qualitative historical exterior context, not mating profile or mechanism drawings."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Not retained at this art-only docking boundary; no dimensions or sizing."
+      }
+    ],
+    "limits": "SpaceX-specific compatible implementation is not called NASA Docking System hardware. Compatibility with IDA observed historically; no other vehicle pairing asserted.",
+    "game": {
+      "notes": "Civil docking or berthing historical appearance only; original game art socket, no compatibility, operation or mechanism inferred."
+    }
   }
 ]

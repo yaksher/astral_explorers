@@ -34,6 +34,12 @@
         "url": "https://www.si.edu/object/nasm_A19670209000",
         "locator": "Comparison image of Mercury and Gemini exhibits; usage conditions apply",
         "use": "visual"
+      },
+      {
+        "key": "flight-era",
+        "url": "https://images.nasa.gov/details/KSC-S63-01207",
+        "locator": "NASA KSC-S63-01207, 20 Feb 1962, Glenn at Friendship 7 hatch; flight-era photograph contrasted with later exhibit",
+        "use": "visual"
       }
     ],
     "evidence": [
@@ -45,7 +51,8 @@
         "refs": [
           "museum",
           "photo",
-          "pair"
+          "pair",
+          "flight-era"
         ],
         "note": "Qualitative exterior cues from the linked source captions, exhibit or historical image; no survey of interfaces."
       },
@@ -76,7 +83,8 @@
       },
       {
         "fields": [
-          "crew_observed_or_capacity"
+          "crew_observed_or_capacity",
+          "crew_count_kind"
         ],
         "basis": "published",
         "refs": [
@@ -90,7 +98,8 @@
     "limits": "Exterior art only; operational, internal and interface details, masses and performance are excluded. No game simulation values.",
     "game": {
       "notes": "Single-occupant return-capsule skin: restrained dark stripes and a small hatch/window silhouette."
-    }
+    },
+    "crew_count_kind": "observed-occupants"
   },
   {
     "id": "R4-gemini-iv",
@@ -151,7 +160,8 @@
       },
       {
         "fields": [
-          "crew_observed_or_capacity"
+          "crew_observed_or_capacity",
+          "crew_count_kind"
         ],
         "basis": "published",
         "refs": [
@@ -163,7 +173,8 @@
     "limits": "Exterior art only; operational, internal and interface details, masses and performance are excluded. No game simulation values.",
     "game": {
       "notes": "Appearance reference only; original mesh and fictional markings. No physical tuning inferred."
-    }
+    },
+    "crew_count_kind": "observed-occupants"
   },
   {
     "id": "R4-apollo-columbia",
@@ -194,6 +205,12 @@
         "url": "https://www.si.edu/collections/snapshot/apollo-11-command-module",
         "locator": "Museum historic account and snapshot; rights per item",
         "use": "visual"
+      },
+      {
+        "key": "recovered",
+        "url": "https://www.nasa.gov/image-article/apollo-11-aboard-uss-hornet/",
+        "locator": "NASA 24 July 1969 historical recovery-deck photograph; distinct from museum display",
+        "use": "visual"
       }
     ],
     "evidence": [
@@ -204,7 +221,8 @@
         "basis": "published",
         "refs": [
           "museum",
-          "photo"
+          "photo",
+          "recovered"
         ],
         "note": "Qualitative exterior cues from the linked source captions, exhibit or historical image; no survey of interfaces."
       },
@@ -232,7 +250,8 @@
       },
       {
         "fields": [
-          "crew_observed_or_capacity"
+          "crew_observed_or_capacity",
+          "crew_count_kind"
         ],
         "basis": "published",
         "refs": [
@@ -245,7 +264,8 @@
     "limits": "Exterior art only; operational, internal and interface details, masses and performance are excluded. No game simulation values.",
     "game": {
       "notes": "Three-occupant conical skin with subdued metallic finish and a clear hatch outline."
-    }
+    },
+    "crew_count_kind": "published-crew-room-occupancy"
   },
   {
     "id": "R4-soyuz-tma19m",
@@ -315,7 +335,8 @@
       },
       {
         "fields": [
-          "crew_observed_or_capacity"
+          "crew_observed_or_capacity",
+          "crew_count_kind"
         ],
         "basis": "published",
         "refs": [
@@ -328,7 +349,8 @@
     "limits": "Exterior art only; operational, internal and interface details, masses and performance are excluded. No game simulation values.",
     "game": {
       "notes": "Appearance reference only; original mesh and fictional markings. No physical tuning inferred."
-    }
+    },
+    "crew_count_kind": "observed-occupants"
   },
   {
     "id": "R4-soyuz-tma20-orbital",
@@ -398,7 +420,8 @@
       },
       {
         "fields": [
-          "crew_observed_or_capacity"
+          "crew_observed_or_capacity",
+          "crew_count_kind"
         ],
         "basis": "unknown",
         "refs": [
@@ -411,7 +434,8 @@
     "limits": "Exterior art only; operational, internal and interface details, masses and performance are excluded. No game simulation values.",
     "game": {
       "notes": "Appearance reference only; original mesh and fictional markings. No physical tuning inferred."
-    }
+    },
+    "crew_count_kind": "not-established"
   },
   {
     "id": "R4-iss-cupola",
@@ -448,6 +472,12 @@
         "url": "https://www.esa.int/media/artist-s-view-of-the-cupola-mounted-on-node-3-en-67224",
         "locator": "12 Feb 2010 D. Ducros artist view; ESA Standard Licence; caption identifies two-person workspace",
         "use": "both"
+      },
+      {
+        "key": "outside",
+        "url": "https://www.esa.int/media/node-3-and-cupola-seen-from-outside-the-iss",
+        "locator": "NASA image credited by ESA, STS-130 spacewalker exterior view of Node-3 and Cupola, Feb 2010; not artist impression",
+        "use": "visual"
       }
     ],
     "evidence": [
@@ -459,7 +489,8 @@
         "refs": [
           "fact",
           "photo",
-          "context"
+          "context",
+          "outside"
         ],
         "note": "Qualitative exterior cues from the linked source captions, exhibit or historical image; no survey of interfaces."
       },
@@ -488,7 +519,8 @@
       },
       {
         "fields": [
-          "crew_observed_or_capacity"
+          "crew_observed_or_capacity",
+          "crew_count_kind"
         ],
         "basis": "published",
         "refs": [
@@ -502,7 +534,8 @@
     "limits": "Exterior art only; operational, internal and interface details, masses and performance are excluded. No game simulation values.",
     "game": {
       "notes": "Observation cabin skin with panoramic glazing; separate from the spacecraft return silhouettes."
-    }
+    },
+    "crew_count_kind": "working-room-occupancy"
   },
   {
     "id": "R4-eagle-cabin",
@@ -539,6 +572,12 @@
         "url": "https://www.si.edu/object/command-module-apollo-11%3Anasm_A19700102000",
         "locator": "NASM mission summary identifies two lunar module crew",
         "use": "ratings"
+      },
+      {
+        "key": "archive-id",
+        "url": "https://nssdc.gsfc.nasa.gov/imgcat/html/object_page/a11_h_44_6642.html",
+        "locator": "NASA NSSDC image AS11-44-6642, Michael Collins photographed returned upper stage on 21 July 1969; duplicate archival locator for existing historical image",
+        "use": "visual"
       }
     ],
     "evidence": [
@@ -550,7 +589,8 @@
         "refs": [
           "upper",
           "pair",
-          "history"
+          "history",
+          "archive-id"
         ],
         "note": "Qualitative exterior cues from the linked source captions, exhibit or historical image; no survey of interfaces."
       },
@@ -581,7 +621,8 @@
       },
       {
         "fields": [
-          "crew_observed_or_capacity"
+          "crew_observed_or_capacity",
+          "crew_count_kind"
         ],
         "basis": "published",
         "refs": [
@@ -595,7 +636,8 @@
     "limits": "Exterior art only; operational, internal and interface details, masses and performance are excluded. No game simulation values.",
     "game": {
       "notes": "Faceted two-occupant surface cabin skin; avoid reproducing functional subsystems."
-    }
+    },
+    "crew_count_kind": "observed-occupants"
   },
   {
     "id": "R4-eagle-landing-feet",
@@ -626,6 +668,12 @@
         "url": "https://science.nasa.gov/resource/the-eagle-prepares-to-land/",
         "locator": "NASA in-orbit image of Eagle, visible feet; use for appearance only",
         "use": "visual"
+      },
+      {
+        "key": "close",
+        "url": "https://eol.jsc.nasa.gov/SearchPhotos/photo.pl?frame=5917&mission=AS11&roll=40",
+        "locator": "NASA AS11-40-5917, 20 July 1969 lunar surface close-up of actual footpad; observation only",
+        "use": "visual"
       }
     ],
     "evidence": [
@@ -636,7 +684,8 @@
         "basis": "published",
         "refs": [
           "surface",
-          "context"
+          "context",
+          "close"
         ],
         "note": "Qualitative exterior cues from the linked source captions, exhibit or historical image; no survey of interfaces."
       },
@@ -665,7 +714,8 @@
       },
       {
         "fields": [
-          "crew_observed_or_capacity"
+          "crew_observed_or_capacity",
+          "crew_count_kind"
         ],
         "basis": "unknown",
         "refs": [
@@ -678,7 +728,8 @@
     "limits": "Exterior art only; operational, internal and interface details, masses and performance are excluded. No game simulation values.",
     "game": {
       "notes": "Round-padded lunar gear art cue, no dimensions, structure, clearance, or load data."
-    }
+    },
+    "crew_count_kind": "not-established"
   },
   {
     "id": "R4-surveyor-3",
@@ -748,7 +799,8 @@
       },
       {
         "fields": [
-          "crew_observed_or_capacity"
+          "crew_observed_or_capacity",
+          "crew_count_kind"
         ],
         "basis": "published",
         "refs": [
@@ -761,7 +813,8 @@
     "limits": "Exterior art only; operational, internal and interface details, masses and performance are excluded. No game simulation values.",
     "game": {
       "notes": "Appearance reference only; original mesh and fictional markings. No physical tuning inferred."
-    }
+    },
+    "crew_count_kind": "uncrewed"
   },
   {
     "id": "R4-vikram-chandrayaan3",
@@ -831,7 +884,8 @@
       },
       {
         "fields": [
-          "crew_observed_or_capacity"
+          "crew_observed_or_capacity",
+          "crew_count_kind"
         ],
         "basis": "published",
         "refs": [
@@ -844,7 +898,8 @@
     "limits": "Exterior art only; operational, internal and interface details, masses and performance are excluded. No game simulation values.",
     "game": {
       "notes": "Appearance reference only; original mesh and fictional markings. No physical tuning inferred."
-    }
+    },
+    "crew_count_kind": "uncrewed"
   },
   {
     "id": "R4-hayabusa2-return",
@@ -921,7 +976,8 @@
       },
       {
         "fields": [
-          "crew_observed_or_capacity"
+          "crew_observed_or_capacity",
+          "crew_count_kind"
         ],
         "basis": "published",
         "refs": [
@@ -935,7 +991,8 @@
     "limits": "Exterior art only; operational, internal and interface details, masses and performance are excluded. No game simulation values.",
     "game": {
       "notes": "Appearance reference only; original mesh and fictional markings. No physical tuning inferred."
-    }
+    },
+    "crew_count_kind": "uncrewed"
   },
   {
     "id": "R4-orion-eft1-main",
@@ -966,6 +1023,12 @@
         "url": "https://science.nasa.gov/resource/orion-splashed-down/",
         "locator": "NASA Television splashdown image, 5 Dec 2014",
         "use": "visual"
+      },
+      {
+        "key": "airborne",
+        "url": "https://www.nasa.gov/image-article/orion-glides-through-clouds/",
+        "locator": "NASA 5 Dec 2014 flight test canopy photo against clouds, independent contextual view from splashdown scene",
+        "use": "visual"
       }
     ],
     "evidence": [
@@ -976,7 +1039,8 @@
         "basis": "published",
         "refs": [
           "photo",
-          "water"
+          "water",
+          "airborne"
         ],
         "note": "Qualitative exterior cues from the linked source captions, exhibit or historical image; no survey of interfaces."
       },
@@ -1005,7 +1069,8 @@
       },
       {
         "fields": [
-          "crew_observed_or_capacity"
+          "crew_observed_or_capacity",
+          "crew_count_kind"
         ],
         "basis": "unknown",
         "refs": [
@@ -1018,7 +1083,8 @@
     "limits": "Exterior art only; operational, internal and interface details, masses and performance are excluded. No game simulation values.",
     "game": {
       "notes": "Bright rounded canopy art for Parachute; no deployment behavior, area, size, forces, or physical configuration inferred."
-    }
+    },
+    "crew_count_kind": "not-established"
   },
   {
     "id": "R4-dragon-demo1-canopy",
@@ -1079,7 +1145,8 @@
       },
       {
         "fields": [
-          "crew_observed_or_capacity"
+          "crew_observed_or_capacity",
+          "crew_count_kind"
         ],
         "basis": "unknown",
         "refs": [
@@ -1091,7 +1158,8 @@
     "limits": "Exterior art only; operational, internal and interface details, masses and performance are excluded. No game simulation values.",
     "game": {
       "notes": "Second generic canopy palette reference for fictional SideChute; side mounting intentionally unsupported, no real recovery architecture replicated."
-    }
+    },
+    "crew_count_kind": "not-established"
   },
   {
     "id": "R4-dream-chaser-alt2",
@@ -1159,7 +1227,8 @@
       },
       {
         "fields": [
-          "crew_observed_or_capacity"
+          "crew_observed_or_capacity",
+          "crew_count_kind"
         ],
         "basis": "unknown",
         "refs": [
@@ -1172,6 +1241,1231 @@
     "limits": "Exterior art only; operational, internal and interface details, masses and performance are excluded. No game simulation values.",
     "game": {
       "notes": "Appearance reference only; original mesh and fictional markings. No physical tuning inferred."
+    },
+    "crew_count_kind": "not-established"
+  },
+  {
+    "id": "R4-piccard-1932-gondola",
+    "variant": "Auguste Piccard second-ascent gondola (1932), returned museum artifact",
+    "program": "Stratospheric research balloon",
+    "region": "Switzerland / Belgium",
+    "era": "1930s",
+    "status": "flown",
+    "role": "research-cabin",
+    "stock": [
+      "Cabin"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "crew_observed_or_capacity": 2,
+    "crew_count_kind": "observed-occupants",
+    "geometry": "Rounded enclosed research room with small glazed features, pre-spaceflight precedent. Actual returned gondola in museum; compare with photograph archive of its own 1932 use.",
+    "references": [
+      {
+        "key": "museum",
+        "url": "https://collection.sciencemuseumgroup.org.uk/objects/co29501/original-gondola-used-in-professor-piccards-second-ascent",
+        "locator": "Science Museum Group 1935-268; original artifact, donor Fonds Natl. de la Recherche Scientifique; gallery image © Board of Trustees, CC BY-NC-SA 4.0; commercial license separate",
+        "use": "both"
+      },
+      {
+        "key": "archive",
+        "url": "https://collection.sciencemuseumgroup.org.uk/objects/co29503/photographs-relating-to-piccards-balloon-ascent",
+        "locator": "SMG 1935-270, collection of photographs of 18 Aug 1932 ascent, rights not cleared",
+        "use": "visual"
+      },
+      {
+        "key": "history",
+        "url": "https://pioneersofflight.si.edu/content/auguste-piccard",
+        "locator": "NASM Pioneers of Flight, Swiss physicist and scientific cabin history",
+        "use": "ratings"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "museum",
+          "archive",
+          "history"
+        ],
+        "note": "Exterior appearance drawn from cited museum photographs or caption and associated historical descriptions. No measurements from imagery or interface detail."
+      },
+      {
+        "fields": [
+          "dry_kg"
+        ],
+        "basis": "unknown",
+        "refs": [
+          "museum",
+          "archive",
+          "history"
+        ],
+        "note": "Historical art boundary only; no mass imported."
+      },
+      {
+        "fields": [
+          "crew_observed_or_capacity",
+          "crew_count_kind"
+        ],
+        "basis": "published",
+        "refs": [
+          "museum",
+          "archive",
+          "history"
+        ],
+        "note": "The museum names Piccard and Max Cosyns; not the first ascent with Paul Kipfer. Museum gives an unlabeled exhibit bounding triplet; no directional measurements imported."
+      },
+      {
+        "fields": [
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [
+          "museum",
+          "archive",
+          "history"
+        ],
+        "note": "No direction-labelled isolated civilian cabin dimension adopted at this boundary. No scaling from images."
+      }
+    ],
+    "limits": "Historical exterior-art reference only. No operational layout, physical fit, mass, internal design, performance or functional parameters.",
+    "game": {
+      "notes": "Alternative original-art reference only; no simulation or physical tuning inferred."
+    }
+  },
+  {
+    "id": "R4-vostok-1",
+    "variant": "Vostok 1 (Восток-1), spherical returned cabin and museum model",
+    "program": "Vostok",
+    "region": "USSR",
+    "era": "1960s",
+    "status": "flown",
+    "role": "crew-capsule",
+    "stock": [
+      "Capsule"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "crew_observed_or_capacity": 1,
+    "crew_count_kind": "published-seat-count",
+    "geometry": "Nearly spherical cabin silhouette, distinct from Mercury bell. Public postflight archive image and a separate exhibit model; model is not the artifact.",
+    "references": [
+      {
+        "key": "postflight",
+        "url": "https://kids.esa.int/pl/have_you_come_from_outer_space/",
+        "locator": "ESA Kids retrospective, caption identifying Vostok 1 capsule after landing; archive rights unverified",
+        "use": "both"
+      },
+      {
+        "key": "model",
+        "url": "https://collection.sciencemuseumgroup.org.uk/objects/co39911/vostok-1-capsule-1961",
+        "locator": "SMG 1966-296, 1:6 model catalog image (not flown); rights check required",
+        "use": "visual"
+      },
+      {
+        "key": "history",
+        "url": "https://www.esa.int/articles/about-us/who-we-are/history/timeline-of-early-spaceflights",
+        "locator": "ESA historical timeline, Vostok one-seat craft; no flight procedure adopted",
+        "use": "ratings"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "postflight",
+          "model",
+          "history"
+        ],
+        "note": "Exterior appearance drawn from cited museum photographs or caption and associated historical descriptions. No measurements from imagery or interface detail."
+      },
+      {
+        "fields": [
+          "dry_kg"
+        ],
+        "basis": "unknown",
+        "refs": [
+          "postflight",
+          "model",
+          "history"
+        ],
+        "note": "Historical art boundary only; no mass imported."
+      },
+      {
+        "fields": [
+          "crew_observed_or_capacity",
+          "crew_count_kind"
+        ],
+        "basis": "published",
+        "refs": [
+          "postflight",
+          "model",
+          "history"
+        ],
+        "note": "ESA identifies Vostok as a one-seat craft; Vostok 1 flown by Yuri Gagarin alone."
+      },
+      {
+        "fields": [
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [
+          "postflight",
+          "model",
+          "history"
+        ],
+        "note": "No direction-labelled isolated civilian cabin dimension adopted at this boundary. No scaling from images."
+      }
+    ],
+    "limits": "Historical exterior-art reference only. No operational layout, physical fit, mass, internal design, performance or functional parameters.",
+    "game": {
+      "notes": "Alternative original-art reference only; no simulation or physical tuning inferred."
+    }
+  },
+  {
+    "id": "R4-shenzhou-16-return",
+    "variant": "Shenzhou-16 (神舟十六号), returned crew capsule, 2023",
+    "program": "Shenzhou / Chinese space station",
+    "region": "China",
+    "era": "2020s",
+    "status": "flown",
+    "role": "crew-capsule",
+    "stock": [
+      "Capsule"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "crew_observed_or_capacity": 3,
+    "crew_count_kind": "observed-occupants",
+    "geometry": "Dark returned capsule surface, curved body and hatch in postflight photographs; exterior finish is a recovered state, not a preflight paint reference.",
+    "references": [
+      {
+        "key": "postflight",
+        "url": "https://english.www.gov.cn/news/202310/31/content_WS65407376c6d0868f4e8e0d12.html",
+        "locator": "State Council portal / Xinhua, 31 Oct 2023; return article with capsule/astronaut photographs; commercial use not cleared",
+        "use": "both"
+      },
+      {
+        "key": "history",
+        "url": "https://english.www.gov.cn/news/202311/01/content_WS6541a3fac6d0868f4e8e0d74.html",
+        "locator": "State Council portal 1 Nov 2023, names crew including civilian scientist Gui Haichao; historic context",
+        "use": "ratings"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "postflight",
+          "history"
+        ],
+        "note": "Exterior appearance drawn from cited museum photographs or caption and associated historical descriptions. No measurements from imagery or interface detail."
+      },
+      {
+        "fields": [
+          "dry_kg"
+        ],
+        "basis": "unknown",
+        "refs": [
+          "postflight",
+          "history"
+        ],
+        "note": "Historical art boundary only; no mass imported."
+      },
+      {
+        "fields": [
+          "crew_observed_or_capacity",
+          "crew_count_kind"
+        ],
+        "basis": "published",
+        "refs": [
+          "postflight",
+          "history"
+        ],
+        "note": "Jing Haipeng, Zhu Yangzhu and Gui Haichao; three flown occupants, not independent seat certification."
+      },
+      {
+        "fields": [
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [
+          "postflight",
+          "history"
+        ],
+        "note": "No direction-labelled isolated civilian cabin dimension adopted at this boundary. No scaling from images."
+      }
+    ],
+    "limits": "Historical exterior-art reference only. No operational layout, physical fit, mass, internal design, performance or functional parameters.",
+    "game": {
+      "notes": "Alternative original-art reference only; no simulation or physical tuning inferred."
+    }
+  },
+  {
+    "id": "R4-tiangong-tianhe",
+    "variant": "Tianhe (天和), core habitable module of Tiangong (天宫), 2023 configuration context",
+    "program": "Chinese Space Station",
+    "region": "China",
+    "era": "2020s",
+    "status": "flown",
+    "role": "orbital-cabin",
+    "stock": [
+      "Cabin"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "crew_observed_or_capacity": null,
+    "crew_count_kind": "not-established",
+    "geometry": "Bright central cabin in imagery of the complete modular orbiting laboratory; no separate isolated-module shape or dimensions derived from the surrounding modules.",
+    "references": [
+      {
+        "key": "view-a",
+        "url": "https://www.cmse.gov.cn/dmt/tj/tkyxz/202311/t20231127_54719.html",
+        "locator": "CMSA/Shenzhou-16 crew panoramic photo released 27 Nov 2023; original-language source; explicit licensing restrictions",
+        "use": "both"
+      },
+      {
+        "key": "view-b",
+        "url": "https://www.cmse.gov.cn/dmt/tj/tkyxz/202311/t20231127_54721.html",
+        "locator": "CMSA second panorama page from same series, complete station context and same rights restrictions",
+        "use": "visual"
+      },
+      {
+        "key": "context",
+        "url": "https://english.www.gov.cn/news/202305/31/content_WS64769ed8c6d03ffcca6ed87d.html",
+        "locator": "State Council Chinese space station core module context, Tianhe named separately from Wentian and Mengtian labs",
+        "use": "ratings"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "view-a",
+          "view-b",
+          "context"
+        ],
+        "note": "Exterior appearance drawn from cited museum photographs or caption and associated historical descriptions. No measurements from imagery or interface detail."
+      },
+      {
+        "fields": [
+          "dry_kg"
+        ],
+        "basis": "unknown",
+        "refs": [
+          "view-a",
+          "view-b",
+          "context"
+        ],
+        "note": "Historical art boundary only; no mass imported."
+      },
+      {
+        "fields": [
+          "crew_observed_or_capacity",
+          "crew_count_kind"
+        ],
+        "basis": "unknown",
+        "refs": [
+          "view-a",
+          "view-b",
+          "context"
+        ],
+        "note": "No fixed occupant count or seat count adopted for this boundary."
+      },
+      {
+        "fields": [
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [
+          "view-a",
+          "view-b",
+          "context"
+        ],
+        "note": "No direction-labelled isolated civilian cabin dimension adopted at this boundary. No scaling from images."
+      }
+    ],
+    "limits": "Historical exterior-art reference only. No operational layout, physical fit, mass, internal design, performance or functional parameters.",
+    "game": {
+      "notes": "Alternative original-art reference only; no simulation or physical tuning inferred."
+    }
+  },
+  {
+    "id": "R4-mir-core",
+    "variant": "Mir (Мир), core living/work module within station, 1995 imagery",
+    "program": "Mir",
+    "region": "USSR / Russia",
+    "era": "1980s",
+    "status": "flown",
+    "role": "orbital-cabin",
+    "stock": [
+      "Cabin"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "crew_observed_or_capacity": null,
+    "crew_count_kind": "not-established",
+    "geometry": "Long modular metallic station appearance distinct from return capsule; photographs show the whole station, not an isolated core with measurable dimensions.",
+    "references": [
+      {
+        "key": "view-a",
+        "url": "https://eol.jsc.nasa.gov/SearchPhotos/photo.pl?frame=57&mission=STS063&roll=712",
+        "locator": "NASA astronaut photograph STS063-712-57, 1995, orbital exterior camera view",
+        "use": "both"
+      },
+      {
+        "key": "view-b",
+        "url": "https://images.nasa.gov/details/sts071-744-017",
+        "locator": "NASA STS071-744-017, 29 Jun 1995, Mir against dark sky",
+        "use": "visual"
+      },
+      {
+        "key": "history",
+        "url": "https://science.nasa.gov/image-article/apod-1996-march-10-mir-is-10/",
+        "locator": "NASA Science historical context, original module 1986 and later modular station",
+        "use": "ratings"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "view-a",
+          "view-b",
+          "history"
+        ],
+        "note": "Exterior appearance drawn from cited museum photographs or caption and associated historical descriptions. No measurements from imagery or interface detail."
+      },
+      {
+        "fields": [
+          "dry_kg"
+        ],
+        "basis": "unknown",
+        "refs": [
+          "view-a",
+          "view-b",
+          "history"
+        ],
+        "note": "Historical art boundary only; no mass imported."
+      },
+      {
+        "fields": [
+          "crew_observed_or_capacity",
+          "crew_count_kind"
+        ],
+        "basis": "unknown",
+        "refs": [
+          "view-a",
+          "view-b",
+          "history"
+        ],
+        "note": "No fixed occupant count or seat count adopted for this boundary."
+      },
+      {
+        "fields": [
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [
+          "view-a",
+          "view-b",
+          "history"
+        ],
+        "note": "No direction-labelled isolated civilian cabin dimension adopted at this boundary. No scaling from images."
+      }
+    ],
+    "limits": "Historical exterior-art reference only. No operational layout, physical fit, mass, internal design, performance or functional parameters.",
+    "game": {
+      "notes": "Alternative original-art reference only; no simulation or physical tuning inferred."
+    }
+  },
+  {
+    "id": "R4-skylab-workshop",
+    "variant": "Skylab Orbital Workshop, flown research cabin, 1973–74",
+    "program": "Skylab",
+    "region": "United States",
+    "era": "1970s",
+    "status": "flown",
+    "role": "orbital-cabin",
+    "stock": [
+      "Cabin"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "crew_observed_or_capacity": null,
+    "crew_count_kind": "not-established",
+    "geometry": "Broad cylindrical research/work room within the larger station. Late and early station views show conspicuous contrasting golden shade and bright station surfaces. Art reference only; retired launcher-derived history is not a functional stage template.",
+    "references": [
+      {
+        "key": "view-a",
+        "url": "https://www.nasa.gov/image-article/skylab-orbit/",
+        "locator": "NASA first crew departure photograph, 22 Jun 1973, flight hardware",
+        "use": "both"
+      },
+      {
+        "key": "view-b",
+        "url": "https://www.nasa.gov/image-article/overhead-view-of-skylab-from-orbit/",
+        "locator": "NASA Skylab 4 overhead final fly-around photograph, Feb 1974, different view/time",
+        "use": "visual"
+      },
+      {
+        "key": "context",
+        "url": "https://www.nasa.gov/mission/skylab/",
+        "locator": "NASA mission history, research and residential role",
+        "use": "ratings"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "view-a",
+          "view-b",
+          "context"
+        ],
+        "note": "Exterior appearance drawn from cited museum photographs or caption and associated historical descriptions. No measurements from imagery or interface detail."
+      },
+      {
+        "fields": [
+          "dry_kg"
+        ],
+        "basis": "unknown",
+        "refs": [
+          "view-a",
+          "view-b",
+          "context"
+        ],
+        "note": "Historical art boundary only; no mass imported."
+      },
+      {
+        "fields": [
+          "crew_observed_or_capacity",
+          "crew_count_kind"
+        ],
+        "basis": "unknown",
+        "refs": [
+          "view-a",
+          "view-b",
+          "context"
+        ],
+        "note": "No fixed occupant count or seat count adopted for this boundary."
+      },
+      {
+        "fields": [
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [
+          "view-a",
+          "view-b",
+          "context"
+        ],
+        "note": "No direction-labelled isolated civilian cabin dimension adopted at this boundary. No scaling from images."
+      }
+    ],
+    "limits": "Historical exterior-art reference only. No operational layout, physical fit, mass, internal design, performance or functional parameters.",
+    "game": {
+      "notes": "Alternative original-art reference only; no simulation or physical tuning inferred."
+    }
+  },
+  {
+    "id": "R4-iss-columbus",
+    "variant": "Columbus European laboratory module, ISS",
+    "program": "ISS / Columbus",
+    "region": "Europe",
+    "era": "2000s",
+    "status": "flown",
+    "role": "orbital-cabin",
+    "stock": [
+      "Cabin"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": 6.871,
+    "width_m": 4.477,
+    "crew_observed_or_capacity": null,
+    "crew_count_kind": "not-established",
+    "geometry": "Metallic cylindrical module with rounded/angled end appearance, contrasted against the windows of Cupola; archive includes in-orbit and construction appearance.",
+    "references": [
+      {
+        "key": "orbit",
+        "url": "https://www.esa.int/media/columbus-laboratory-en-291504",
+        "locator": "ESA photo page 12 Sep 2025; credit NASA, ESA Standard Licence; station exterior",
+        "use": "both"
+      },
+      {
+        "key": "build",
+        "url": "https://www.esa.int/ESA_Multimedia/Images/2018/01/Columbus_stripped",
+        "locator": "ESA construction-era interior image 2001, published 9 Jan 2018; credit ESA, ESA Standard Licence; not an exterior flight finish",
+        "use": "visual"
+      },
+      {
+        "key": "dimensions",
+        "url": "https://www.esa.int/Science_Exploration/Human_and_Robotic_Exploration/Columbus/European_Columbus_laboratory",
+        "locator": "ESA laboratory description and total module length/largest diameter; formal overall civilian room envelope",
+        "use": "ratings"
+      },
+      {
+        "key": "rounded",
+        "url": "https://www.esa.int/Science_Exploration/Human_and_Robotic_Exploration/International_Space_Station/Inside_the_Columbus_laboratory",
+        "locator": "ESA explanatory text gives alternative rounded length and width; boundary not independently specified",
+        "use": "ratings"
+      },
+      {
+        "key": "flight-context",
+        "url": "https://www.nasa.gov/international-space-station/international-space-station-assembly-elements/",
+        "locator": "NASA station assembly elements, STS-122 close-up of Columbus at ISS; distinct flight-context view",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "orbit",
+          "build",
+          "dimensions",
+          "rounded"
+        ],
+        "note": "Exterior appearance drawn from cited museum photographs or caption and associated historical descriptions. No measurements from imagery or interface detail."
+      },
+      {
+        "fields": [
+          "dry_kg"
+        ],
+        "basis": "unknown",
+        "refs": [
+          "orbit",
+          "build",
+          "dimensions",
+          "rounded"
+        ],
+        "note": "Historical art boundary only; no mass imported."
+      },
+      {
+        "fields": [
+          "crew_observed_or_capacity",
+          "crew_count_kind"
+        ],
+        "basis": "unknown",
+        "refs": [
+          "orbit",
+          "build",
+          "dimensions",
+          "rounded"
+        ],
+        "note": "No fixed occupant count or seat count adopted for this boundary."
+      },
+      {
+        "fields": [
+          "height_m",
+          "width_m"
+        ],
+        "basis": "published",
+        "refs": [
+          "dimensions"
+        ],
+        "note": "Total module length 6871 mm and largest diameter 4477 mm, converted by 1000. Axis in height_m is longitudinal, not gravity-vertical. Other ESA outreach pages give about 7 × 4.5 m or 6.7 × 4.5 m; no averaging or inference that each prose figure has identical boundary."
+      }
+    ],
+    "limits": "Historical exterior-art reference only. No operational layout, physical fit, mass, internal design, performance or functional parameters.",
+    "game": {
+      "notes": "Alternative original-art reference only; no simulation or physical tuning inferred."
+    }
+  },
+  {
+    "id": "R4-iss-kibo-pm",
+    "variant": "Kibo (きぼう) Pressurized Module (PM), civilian scientific laboratory",
+    "program": "ISS / Japanese Experiment Module",
+    "region": "Japan",
+    "era": "2000s",
+    "status": "flown",
+    "role": "orbital-cabin",
+    "stock": [
+      "Cabin"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": 11.2,
+    "width_m": 4.4,
+    "crew_observed_or_capacity": null,
+    "crew_count_kind": "not-established",
+    "geometry": "Elongated, pale metallic laboratory cabin in station imagery; this is the inhabited research room, distinct from the external facility, other modules and robotics.",
+    "references": [
+      {
+        "key": "module",
+        "url": "https://humans-in-space.jaxa.jp/en/kibo/structure/",
+        "locator": "JAXA Major Components, 01 Module / Pressurized Module image © NASA, photo archive and additional views; other images © JAXA unless stated",
+        "use": "both"
+      },
+      {
+        "key": "handbook",
+        "url": "https://humans-in-space.jaxa.jp/kibouser/library/item/kibo_handbook_en.pdf#page=14",
+        "locator": "JAXA Kibo Handbook PDF page 14, PM assembly-facility photo and overall lab body length/diameter; reference only",
+        "use": "both"
+      },
+      {
+        "key": "orbital",
+        "url": "https://www.nasa.gov/international-space-station/japanese-experiment-module-kibo/",
+        "locator": "NASA Kibo program page, actual orbit photograph showing PM and logistics room together; not isolated measurements",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "module",
+          "handbook"
+        ],
+        "note": "Exterior appearance drawn from cited museum photographs or caption and associated historical descriptions. No measurements from imagery or interface detail."
+      },
+      {
+        "fields": [
+          "dry_kg"
+        ],
+        "basis": "unknown",
+        "refs": [
+          "module",
+          "handbook"
+        ],
+        "note": "Historical art boundary only; no mass imported."
+      },
+      {
+        "fields": [
+          "crew_observed_or_capacity",
+          "crew_count_kind"
+        ],
+        "basis": "unknown",
+        "refs": [
+          "module",
+          "handbook"
+        ],
+        "note": "No fixed occupant count or seat count adopted for this boundary."
+      },
+      {
+        "fields": [
+          "height_m",
+          "width_m"
+        ],
+        "basis": "published",
+        "refs": [
+          "handbook"
+        ],
+        "note": "JAXA handbook overall length 11.2 m and width 4.4 m for PM; height_m longitudinal. No station total dimensions, other equipment or interface dimensions used."
+      }
+    ],
+    "limits": "Historical exterior-art reference only. No operational layout, physical fit, mass, internal design, performance or functional parameters.",
+    "game": {
+      "notes": "Alternative original-art reference only; no simulation or physical tuning inferred."
+    }
+  },
+  {
+    "id": "R4-iss-kibo-elmps",
+    "variant": "Kibo (きぼう) Experiment Logistics Module–Pressurized Section (ELM-PS)",
+    "program": "ISS / Japanese Experiment Module",
+    "region": "Japan",
+    "era": "2000s",
+    "status": "flown",
+    "role": "orbital-cabin",
+    "stock": [
+      "Cabin"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": 4.2,
+    "width_m": 4.4,
+    "crew_observed_or_capacity": null,
+    "crew_count_kind": "not-established",
+    "geometry": "Compact pale cylindrical storage room, visibly contrasting with the longer main laboratory. Human-accessible storage compartment, not a second laboratory cabin or crew seat assembly.",
+    "references": [
+      {
+        "key": "module",
+        "url": "https://humans-in-space.jaxa.jp/en/kibo/structure/",
+        "locator": "JAXA Major Components, 03 Module / ELM-PS photograph © NASA, linked gallery; other images © JAXA unless stated",
+        "use": "both"
+      },
+      {
+        "key": "jp",
+        "url": "https://humans-in-space.jaxa.jp/glossary/detail/000230.html",
+        "locator": "Japanese-language agency glossary 船内保管室, photo © NASA and explicitly outside diameter / length for storage room",
+        "use": "both"
+      },
+      {
+        "key": "handbook",
+        "url": "https://humans-in-space.jaxa.jp/kibouser/library/item/kibo_handbook_en.pdf#page=15",
+        "locator": "JAXA Handbook PDF page 15, assembly-facility image of cylindrical storage room",
+        "use": "visual"
+      },
+      {
+        "key": "orbital",
+        "url": "https://www.nasa.gov/international-space-station/japanese-experiment-module-kibo/",
+        "locator": "NASA Kibo program page, actual orbit photograph showing PM and logistics room together; not isolated measurements",
+        "use": "visual"
+      },
+      {
+        "key": "boundary",
+        "url": "https://astro-mission.jaxa.jp/hoshide/assets/images/common/hoshide_presskit.pdf#page=94",
+        "locator": "JAXA Hoshide astronaut press kit PDF page 94, Fig. 2-1, outer ELM-PS length label explicitly includes Common Berthing Mechanism; cited for accounting boundary of overall cabin dimension only",
+        "use": "ratings"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "module",
+          "jp",
+          "handbook"
+        ],
+        "note": "Exterior appearance drawn from cited museum photographs or caption and associated historical descriptions. No measurements from imagery or interface detail."
+      },
+      {
+        "fields": [
+          "dry_kg"
+        ],
+        "basis": "unknown",
+        "refs": [
+          "module",
+          "jp",
+          "handbook"
+        ],
+        "note": "Historical art boundary only; no mass imported."
+      },
+      {
+        "fields": [
+          "crew_observed_or_capacity",
+          "crew_count_kind"
+        ],
+        "basis": "unknown",
+        "refs": [
+          "module",
+          "jp",
+          "handbook"
+        ],
+        "note": "No fixed occupant count or seat count adopted for this boundary."
+      },
+      {
+        "fields": [
+          "height_m",
+          "width_m"
+        ],
+        "basis": "published",
+        "refs": [
+          "jp",
+          "boundary"
+        ],
+        "note": "JAXA Japanese glossary explicitly states exterior diameter 4.4 m and length 4.2 m for this room only; height_m longitudinal. JAXA Hoshide press kit Fig. 2-1 separately clarifies the listed overall length includes the exterior Common Berthing Mechanism assembly; it is not a bare room-shell length or component/interface measurement. No quantity inferred from its relationship to PM."
+      }
+    ],
+    "limits": "Historical exterior-art reference only. No operational layout, physical fit, mass, internal design, performance or functional parameters.",
+    "game": {
+      "notes": "Alternative original-art reference only; no simulation or physical tuning inferred."
+    }
+  },
+  {
+    "id": "R4-philae-exterior",
+    "variant": "Philae, Rosetta civilian comet research lander, flown body exterior",
+    "program": "Rosetta",
+    "region": "Europe",
+    "era": "2010s",
+    "status": "flown",
+    "role": "lander-exterior",
+    "stock": [
+      "Gear"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "crew_observed_or_capacity": 0,
+    "crew_count_kind": "uncrewed",
+    "geometry": "Compact angular lander silhouette contrasted with shadowed rock. Partial external body and deployed-foot appearance is visible; final photograph is an oblique, interpolated close-up, not orthographic or a complete gear view.",
+    "references": [
+      {
+        "key": "context",
+        "url": "https://www.esa.int/ESA_Multimedia/Images/2016/09/Philae_found",
+        "locator": "ESA published 5 Sep 2016, in-context composite locating actual Philae; mission consortium image, rights not cleared",
+        "use": "both"
+      },
+      {
+        "key": "close",
+        "url": "https://www.esa.int/ESA_Multimedia/Images/2016/09/Philae_close-up",
+        "locator": "ESA OSIRIS 2 Sep 2016 image, interpolated close-up from same observation (not independent viewpoint); mission consortium rights not cleared; ESA/Rosetta/MPS for OSIRIS Team MPS/UPD/LAM/IAA/SSO/INTA/UPM/DASP/IDA; ESA Standard Licence",
+        "use": "visual"
+      },
+      {
+        "key": "history",
+        "url": "https://www.esa.int/Science_Exploration/Space_Science/Rosetta/Philae_found",
+        "locator": "ESA confirms identification of flown research lander",
+        "use": "ratings"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "context",
+          "close",
+          "history"
+        ],
+        "note": "Exterior appearance drawn from cited museum photographs or caption and associated historical descriptions. No measurements from imagery or interface detail."
+      },
+      {
+        "fields": [
+          "dry_kg"
+        ],
+        "basis": "unknown",
+        "refs": [
+          "context",
+          "close",
+          "history"
+        ],
+        "note": "Historical art boundary only; no mass imported."
+      },
+      {
+        "fields": [
+          "crew_observed_or_capacity",
+          "crew_count_kind"
+        ],
+        "basis": "published",
+        "refs": [
+          "context",
+          "close",
+          "history"
+        ],
+        "note": "Uncrewed comet lander; no person was carried."
+      },
+      {
+        "fields": [
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [
+          "context",
+          "close",
+          "history"
+        ],
+        "note": "No direction-labelled isolated civilian cabin dimension adopted at this boundary. No scaling from images."
+      }
+    ],
+    "limits": "Historical exterior-art reference only. No operational layout, physical fit, mass, internal design, performance or functional parameters.",
+    "game": {
+      "notes": "Alternative original-art reference only; no simulation or physical tuning inferred."
+    }
+  },
+  {
+    "id": "R4-orion-artemis2-cabin",
+    "variant": "Orion Artemis II returned crew module, 2026",
+    "program": "Artemis II",
+    "region": "United States / Canada",
+    "era": "2020s",
+    "status": "flown",
+    "role": "crew-capsule",
+    "stock": [
+      "Capsule"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "crew_observed_or_capacity": 4,
+    "crew_count_kind": "observed-occupants",
+    "geometry": "Broad darkened conical return body; recovery and ship-deck photographs give different contextual views of the human-carrying capsule. Crew module alone, not service or launch hardware.",
+    "references": [
+      {
+        "key": "water",
+        "url": "https://images.nasa.gov/details/NHQ202604100018",
+        "locator": "NASA image NHQ202604100018, 10 Apr 2026, flown capsule water-return scene",
+        "use": "both"
+      },
+      {
+        "key": "deck",
+        "url": "https://www.nasa.gov/image-article/a-hug-for-home-away-from-home/",
+        "locator": "NASA ship-deck photograph, Christina Koch beside returned capsule, imagery rights/person likeness per NASA guidelines",
+        "use": "visual"
+      },
+      {
+        "key": "crew",
+        "url": "https://www.nasa.gov/mission/artemis-ii/",
+        "locator": "NASA Artemis II mission history names four crewmembers",
+        "use": "ratings"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "water",
+          "deck",
+          "crew"
+        ],
+        "note": "Exterior appearance drawn from cited museum photographs or caption and associated historical descriptions. No measurements from imagery or interface detail."
+      },
+      {
+        "fields": [
+          "dry_kg"
+        ],
+        "basis": "unknown",
+        "refs": [
+          "water",
+          "deck",
+          "crew"
+        ],
+        "note": "Historical art boundary only; no mass imported."
+      },
+      {
+        "fields": [
+          "crew_observed_or_capacity",
+          "crew_count_kind"
+        ],
+        "basis": "published",
+        "refs": [
+          "water",
+          "deck",
+          "crew"
+        ],
+        "note": "Wiseman, Glover, Koch and Hansen; observed mission crew rather than a separately asserted seat certification."
+      },
+      {
+        "fields": [
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [
+          "water",
+          "deck",
+          "crew"
+        ],
+        "note": "No direction-labelled isolated civilian cabin dimension adopted at this boundary. No scaling from images."
+      }
+    ],
+    "limits": "Historical exterior-art reference only. No operational layout, physical fit, mass, internal design, performance or functional parameters.",
+    "game": {
+      "notes": "Alternative original-art reference only; no simulation or physical tuning inferred."
+    }
+  },
+  {
+    "id": "R4-discovery-cabin-exterior",
+    "variant": "Space Shuttle Discovery OV-103, visible nose/cabin skin only, returned museum exhibit",
+    "program": "Space Shuttle",
+    "region": "United States",
+    "era": "1980s",
+    "status": "flown",
+    "role": "lifting-vehicle-exterior",
+    "stock": [
+      "Cabin"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "crew_observed_or_capacity": null,
+    "crew_count_kind": "not-established",
+    "geometry": "Aircraft-like front cabin, white upper body and dark glazing/tiles, museum exhibit of actual returned orbiter. Restrict art subject to forward cabin appearance; no integrated propulsion, wings or functional vehicle geometry.",
+    "references": [
+      {
+        "key": "museum",
+        "url": "https://www.si.edu/object/orbiter-space-shuttle-ov-103-discovery%3Anasm_A20120325000",
+        "locator": "Smithsonian NASM A20120325000, Discovery returned artifact and gallery, CC0 item terms apply only where designated",
+        "use": "both"
+      },
+      {
+        "key": "transfer",
+        "url": "https://www.si.edu/newsdesk/releases/photo-release-space-shuttle-discovery-acquired-smithsonian",
+        "locator": "Smithsonian photo release April 2012, transfer and exterior photographs; credit per image, reference only",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "museum",
+          "transfer"
+        ],
+        "note": "Exterior appearance drawn from cited museum photographs or caption and associated historical descriptions. No measurements from imagery or interface detail."
+      },
+      {
+        "fields": [
+          "dry_kg"
+        ],
+        "basis": "unknown",
+        "refs": [
+          "museum",
+          "transfer"
+        ],
+        "note": "Historical art boundary only; no mass imported."
+      },
+      {
+        "fields": [
+          "crew_observed_or_capacity",
+          "crew_count_kind"
+        ],
+        "basis": "unknown",
+        "refs": [
+          "museum",
+          "transfer"
+        ],
+        "note": "Museum cumulative mission crew counts are not a cabin seat count; no particular crew size inferred."
+      },
+      {
+        "fields": [
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [
+          "museum",
+          "transfer"
+        ],
+        "note": "No direction-labelled isolated civilian cabin dimension adopted at this boundary. No scaling from images."
+      }
+    ],
+    "limits": "Historical exterior-art reference only. No operational layout, physical fit, mass, internal design, performance or functional parameters.",
+    "game": {
+      "notes": "Alternative original-art reference only; no simulation or physical tuning inferred."
+    }
+  },
+  {
+    "id": "R4-iss-beam",
+    "variant": "Bigelow Expandable Activity Module (BEAM), expanded ISS research/storage room",
+    "program": "ISS / BEAM",
+    "region": "United States",
+    "era": "2010s",
+    "status": "flown",
+    "role": "orbital-cabin",
+    "stock": [
+      "Cabin"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "crew_observed_or_capacity": null,
+    "crew_count_kind": "not-established",
+    "geometry": "Rounded, fabric-like exterior of an expanded station room, contrasting with conventional metallic modules. View depicts the module in orbit attached to Tranquility; no expansion implementation or deployed dimensions adopted.",
+    "references": [
+      {
+        "key": "orbit",
+        "url": "https://www.nasa.gov/image-article/bigelow-expandable-aerospace-module-beam/",
+        "locator": "NASA iss051e010468, 16 Apr 2017, external HD camera image of expanded module",
+        "use": "both"
+      },
+      {
+        "key": "overview",
+        "url": "https://www.nasa.gov/international-space-station/bigelow-expandable-activity-module-beam/",
+        "locator": "NASA station overview, additional orbital photographs, history and role; no procedures or dimensions adopted",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "orbit",
+          "overview"
+        ],
+        "note": "Exterior appearance drawn from cited museum photographs or caption and associated historical descriptions. No measurements from imagery or interface detail."
+      },
+      {
+        "fields": [
+          "dry_kg"
+        ],
+        "basis": "unknown",
+        "refs": [
+          "orbit",
+          "overview"
+        ],
+        "note": "Historical art boundary only; no mass imported."
+      },
+      {
+        "fields": [
+          "crew_observed_or_capacity",
+          "crew_count_kind"
+        ],
+        "basis": "unknown",
+        "refs": [
+          "orbit",
+          "overview"
+        ],
+        "note": "No fixed occupant count or seat count adopted for this boundary."
+      },
+      {
+        "fields": [
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [
+          "orbit",
+          "overview"
+        ],
+        "note": "No direction-labelled isolated civilian cabin dimension adopted at this boundary. No scaling from images."
+      }
+    ],
+    "limits": "Historical exterior-art reference only. No operational layout, physical fit, mass, internal design, performance or functional parameters.",
+    "game": {
+      "notes": "Alternative original-art reference only; no simulation or physical tuning inferred."
     }
   }
 ]

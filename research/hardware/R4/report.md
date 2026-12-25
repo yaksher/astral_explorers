@@ -1,6 +1,6 @@
-# R4 — Civilian crew and return hardware: history and exterior-art references
+# R4 — Civilian crew and return hardware: history and exterior-art references · second edition
 
-**Scope and status (25 December 2026).** Fourteen distinct historical boundaries, six proposed appearance candidates. The purpose is recognition in an assembly-bay art catalogue, not reconstruction of functional spacecraft. Sources are public mission photographs, museum entries and agency captions; a catalogue entry or caption is not an independent engineering measurement. No original photograph is copied into this packet. No flight-ready dimensions, attachments, fitment, executable simulation, performance, loads, recovery sequences, or real-system sizing are provided. The only dimensions retained are explicitly labelled overall cabin/exhibit exterior scale.
+**Scope and status (25 December 2026).** Twenty-seven distinct historical boundaries (14 retained and 13 added), six proposed appearance candidates. Expanded era coverage from the 1930s to the 2020s, with particular attention to Chinese, Soviet, Japanese and European civilian habitats. The original 14 IDs and shortlist are preserved. The purpose is recognition in an assembly-bay art catalogue, not reconstruction of functional spacecraft. Sources are public mission photographs, museum entries and agency captions; a catalogue entry or caption is not an independent engineering measurement. No original photograph is copied into this packet. No flight-ready dimensions, attachments, fitment, executable simulation, performance, loads, recovery sequences, or real-system sizing are provided. The only dimensions retained are explicitly labelled overall cabin/exhibit exterior scale.
 
 ## Shortlist — six original-art candidates
 
@@ -34,22 +34,48 @@ These choices differentiate the artwork, not the operational merits of hardware.
 | R4-dragon-demo1-canopy | 2019 / US | Flown | SideChute appearance reference only | Not applicable; recovery artwork |
 | R4-dream-chaser-alt2 | 2017 / US | Tested | Addition: lifting research vehicle exterior; no stock role | Test article, no passenger seating established |
 
+| R4-piccard-1932-gondola | 1932 / Switzerland–Belgium | Flown | Cabin alternate | Two observed occupants |
+| R4-vostok-1 | 1961 / USSR | Flown | Capsule alternate | One-seat family; one flown occupant |
+| R4-shenzhou-16-return | 2023 / China | Flown | Capsule alternate | Three observed occupants |
+| R4-tiangong-tianhe | 2023 imagery / China | Flown | Cabin alternate | Station core working room; no cabin-specific seats established |
+| R4-mir-core | 1986 / USSR–Russia; 1995 images | Flown | Cabin alternate | Core habitat; no fixed seat capacity established |
+| R4-skylab-workshop | 1973–74 / US | Flown | Cabin alternate | Workshop, no fixed seat capacity established |
+| R4-iss-columbus | 2008 / Europe | Flown | Cabin alternate | Research room, no seat count established |
+| R4-iss-kibo-pm | 2008 / Japan | Flown | Cabin alternate | Research room, no seat count established |
+| R4-iss-kibo-elmps | 2008 / Japan | Flown | Cabin alternate | Human-accessible storage room, not seating |
+| R4-philae-exterior | 2014 / Europe | Flown | Gear alternate | Uncrewed, contextual exterior only |
+| R4-orion-artemis2-cabin | 2026 / US–Canada | Flown | Capsule alternate | Four observed occupants |
+| R4-discovery-cabin-exterior | 1984–2011 / US | Flown | Cabin alternate | No particular mission occupancy or seat count adopted |
+| R4-iss-beam | 2016 / US | Flown | Cabin alternate | Human-accessible station room, no seat count established |
+
 All five assigned stock roles have a disposition. **SideChute remains an explicit gap for historical radial attachment.** The Dragon photograph is a generic second fabric appearance source; it does not establish real side mounting, packing arrangements, an operating envelope, or a side-recovery architecture. The fictional stock role can use a generic original canopy appearance. No real side-mounted system is specified. Likewise Dream Chaser is explicitly a 2017 research test article, not a statement about any subsequent flight configuration.
 
 ## Historical scale and uncertainties
 
-Only these direction-labelled exterior dimensions are retained in JSON:
+Only the following direction-labelled, civilian habitable-module/exhibit exterior dimensions are retained in JSON. For station rooms, height_m denotes longitudinal end-to-end length, not a gravity-vertical direction. Crew_count_kind distinguishes observed occupants, published crew-room occupancy, one-seat family, working-room occupancy, uncrewed, and not established; it does not turn station occupancy into seat capacity.
 
 - **Columbia (NASM A19700102000)**: 271.8 cm × 391.2 cm overall displayed capsule = 2.718 m high × 3.912 m maximum width. Museum independently labels width at base; separate height on stand is not included. This is the recovered command module exhibit scale, not an assembled lunar spacecraft, and not an internal cabin or functional interface measurement. Conversion is centimetres divided by 100. The source is the exhibit catalogue, with the Smithsonian snapshot providing historical corroboration but not an independent dimension measurement.
 - **Cupola**: ESA fact sheet specifies overall height 1500 mm and maximum width 2955 mm, or 1.500 m × 2.955 m (divide by 1000). The latter includes the exterior covers (closed) and a fixture. ESA's artist-caption shorthand of roughly 2 m width is a separately stated approximate figure, but its scope is not precisely defined. It cannot be assigned to a measured dome-only envelope or used as the specified maximum outer width. Do not average the figures. Neither number is mating geometry.
-- Other museum objects may have overall exhibit rectangles without labelled axes or with mixed assemblies. The museum identifies Mercury's container as separately removed from the display; as-exhibited geometry can therefore be incomplete. Gemini's overall museum measurement includes other sections rather than isolating the cabin; the Soyuz record does not label its axis ordering. All such numeric body dimensions remain null in JSON. No scale is inferred from a visitor or astronaut in the photographs.
-- Every dry mass stays null. Display weights, on-orbit weights, and incomplete or integrated spacecraft weights are not interchangeable with a cabin-only mass. No arithmetic is made on larger assemblies, so double counting cannot be concealed by a nominal dry value. All occupant counts explicitly distinguish flown occupants, working-room occupancy, and unclear or inapplicable quantities. A zero in the crew column means a documented uncrewed mission, not zero physical mass or capacity.
+- **Columbus**: ESA lab description gives total length 6871 mm and largest diameter 4477 mm = 6.871 × 4.477 m. ESA outreach separately describes about 7 × 4.5 m, or 6.7 × 4.5 m; the prose figures are not identically scoped measurements. Use only the explicitly labelled overall module boundary.
+- **Kibo PM**: JAXA handbook p. 14, 11.2 m long and 4.4 m across, pressurized laboratory body only. **Kibo ELM-PS**: Japanese-language JAXA glossary labels exterior diameter 4.4 m and length 4.2 m for the distinct human-accessible storage room. JAXA Hoshide press kit Fig. 2-1 (PDF p. 94) clarifies that the listed overall length includes the exterior Common Berthing Mechanism assembly, so it is not a bare-room shell length. The values are historical whole-room exterior scale only, not compatibility or fitting evidence.
+- Other museum objects may have overall exhibit rectangles without labelled axes or with mixed assemblies. The Piccard catalogue lists a three-axis exhibit envelope without labels; no direction inferred. The museum identifies Mercury's container as separately removed from the display; as-exhibited geometry can therefore be incomplete. Gemini's overall museum measurement includes other sections rather than isolating the cabin; the Soyuz record does not label its axis ordering. All such numeric body dimensions remain null in JSON. No scale is inferred from a visitor or astronaut in the photographs.
+- Every dry mass stays null. None of the newly documented civilian room scales includes operating equipment dimensions. Display weights, on-orbit weights, and incomplete or integrated spacecraft weights are not interchangeable with a cabin-only mass. No arithmetic is made on larger assemblies, so double counting cannot be concealed by a nominal dry value. All occupant counts explicitly distinguish flown occupants, working-room occupancy, and unclear or inapplicable quantities. A zero in the crew column means a documented uncrewed mission, not zero physical mass or capacity.
 
 ## Historical module identities, not an engineered stack
 
 The Smithsonian account identifies Columbia as the three-person command module, the service module as a distinct section outside this survey, and Eagle as the two-person lunar module. For Eagle, upper cabin appearance and lower-stage feet are separately illustrated by the photographs; neither record is a complete stage or a quantitative component. They must not be added as a mass ledger or interpreted as an operational assembly. Soyuz TMA similarly has a living/orbital module, return module and distinct service section; the survey does not substitute a simulator image for flown hardware. The Hayabusa2 science capsule is likewise distinct from its parent probe; its recovered exterior and an exhibited sample container are not the same object.
 
-R2 and R5 ownership remains separate for propulsion and electrical or docking hardware respectively; R4 contains no subsystem values to import. R3 peer check is pending the review handoff; the requested reconstruction of real stage capacity and mass is outside this art-only scope.
+R4-iss-columbus is the canonical Columbus cabin record; other packets may alias this identity without treating it as a separate physical module. R2 and R5 ownership remains separate for propulsion and electrical or docking hardware respectively; R4 contains no subsystem values to import. R3 peer check is pending the review handoff; the requested reconstruction of real stage capacity and mass is outside this art-only scope.
+
+## Historical docking and room-family cross-references
+
+Names here identify historical families only, with **[R5](../R5/report.md)** owning the separate docking-technology discussion and records. No geometry, procedures, implementation or compatibility inferred.
+
+- Columbia and Eagle: NASA names the Apollo lunar program's **probe-and-drogue** history in its [Apollo Docking System abstract](https://ntrs.nasa.gov/citations/19720005743). This is not the same dedicated 1975 Apollo-Soyuz project arrangement.
+- Mir and Shuttle: NASA's [STS-71 history](https://www.nasa.gov/history/space-station-20th-sts-71-first-shuttle-mir-docking/) names **APAS-95** during the Atlantis–Mir program. The Discovery record is a cabin skin, not that Atlantis-era system.
+- ISS Columbus and Kibo: NASA's [Harmony description](https://www.nasa.gov/international-space-station/harmony-module/) names the labs and distinguishes commercial crew adapters; [ISS Familiarization](https://ntrs.nasa.gov/citations/20250005232) identifies the general **Common Berthing Mechanism** family for U.S.-segment pressurized modules. This is historical family context, not a component record of a particular cabin.
+- Commercial Crew Dragon: NASA's [International Docking Adapter account](https://www.nasa.gov/missions/station/meet-the-international-docking-adapter/) identifies **IDSS** context for later commercial crew vehicles. Demo-1 canopy is not hardware evidence for an IDSS unit; R5 handles the IDA record.
+- Shenzhou/Tiangong: CMSA imagery establishes historical crew-station context but this packet does not adopt a named mechanical subtype. Other cabin and lander entries do not assert a docking family.
 
 ## Source index and rights
 
@@ -64,6 +90,8 @@ Dark bell-like capsule, small forward face and broad base; exhibit photographs i
 - [museum](https://collections.si.edu/search/detail/edanmdm%3Anasm_A19670176000) — NASM A19670176000, collection summary and dimensions; actual flown capsule, not an assembled spacecraft.
 - [photo](https://postalmuseum.si.edu/exhibition/one-giant-leap-for-mankind-national-air-and-space-museum/capsule-mercury-ma-6-friendship) — Exhibit image; Eric Long/NASM; rights not cleared.
 - [pair](https://www.si.edu/object/nasm_A19670209000) — Comparison image of Mercury and Gemini exhibits; usage conditions apply.
+- [flight-era](https://images.nasa.gov/details/KSC-S63-01207) — NASA KSC-S63-01207, 20 Feb 1962, Glenn at Friendship 7 hatch; flight-era photograph contrasted with later exhibit.
+
 
 ### R4-gemini-iv — Gemini IV, returned capsule as exhibited
 
@@ -77,6 +105,8 @@ Broad conical metallic body, small forward windows and a large central hatch ope
 
 - [museum](https://www.si.edu/object/command-module-apollo-11%3Anasm_A19700102000) — NASM A19700102000, gallery image of open hatch, dimensions, summary and rights CC0.
 - [photo](https://www.si.edu/collections/snapshot/apollo-11-command-module) — Museum historic account and snapshot; rights per item.
+- [recovered](https://www.nasa.gov/image-article/apollo-11-aboard-uss-hornet/) — NASA 24 July 1969 historical recovery-deck photograph; distinct from museum display.
+
 
 ### R4-soyuz-tma19m — Soyuz TMA-19M descent module, 2015–16 returned exhibit
 
@@ -99,6 +129,8 @@ Shallow dome with central circular viewport and surrounding trapezoidal windows;
 - [fact](https://wsn.spaceflight.esa.int/docs/Factsheets/4%20Cupola%20HR%20web.pdf#page=3) — ESA-HSO-COU-004 rev 2.0, Cupola fact sheet p. 3, Specifications, exterior photograph and overall dimensions; ESA media rights.
 - [photo](https://www.esa.int/ESA_Multimedia/Images/2010/02/Cupola_with_shutter_of_window_no._5_opened) — Actual in-orbit exterior photograph, one window cover open; ESA archive rights, reference only.
 - [context](https://www.esa.int/media/artist-s-view-of-the-cupola-mounted-on-node-3-en-67224) — 12 Feb 2010 D. Ducros artist view; ESA Standard Licence; caption identifies two-person workspace.
+- [outside](https://www.esa.int/media/node-3-and-cupola-seen-from-outside-the-iss) — NASA image credited by ESA, STS-130 spacewalker exterior view of Node-3 and Cupola, Feb 2010; not artist impression.
+
 
 ### R4-eagle-cabin — Apollo 11 Eagle, upper cabin/ascent-stage visible skin
 
@@ -107,6 +139,8 @@ Faceted asymmetric cabin appearance, contrasting light and dark surface panels, 
 - [upper](https://science.nasa.gov/earth/earth-observatory/an-eagle-takes-off-for-home-145332/) — NASA/Michael Collins AS11-44-6642, 21 July 1969, upper stage in lunar orbit.
 - [pair](https://science.nasa.gov/resource/the-eagle-prepares-to-land/) — NASA photo 20 July 1969, full lunar module exterior.
 - [history](https://www.si.edu/object/command-module-apollo-11%3Anasm_A19700102000) — NASM mission summary identifies two lunar module crew.
+- [archive-id](https://nssdc.gsfc.nasa.gov/imgcat/html/object_page/a11_h_44_6642.html) — NASA NSSDC image AS11-44-6642, Michael Collins photographed returned upper stage on 21 July 1969; duplicate archival locator for existing historical image.
+
 
 ### R4-eagle-landing-feet — Apollo 11 Eagle, visible landing-foot artwork only
 
@@ -114,6 +148,8 @@ Disk-like feet and foil-bright coverings; historic surface photo shows an astron
 
 - [surface](https://science.nasa.gov/resource/apollo-11-buzz-aldrin/) — NASA Apollo 11 historical surface photo, astronaut adjacent to a landing leg.
 - [context](https://science.nasa.gov/resource/the-eagle-prepares-to-land/) — NASA in-orbit image of Eagle, visible feet; use for appearance only.
+- [close](https://eol.jsc.nasa.gov/SearchPhotos/photo.pl?frame=5917&mission=AS11&roll=40) — NASA AS11-40-5917, 20 July 1969 lunar surface close-up of actual footpad; observation only.
+
 
 ### R4-surveyor-3 — Surveyor 3, uncrewed lunar research lander, external silhouette
 
@@ -143,6 +179,8 @@ Large rounded red-and-white canopies photographed above the return capsule; brig
 
 - [photo](https://www.nasa.gov/image-article/orion-under-parachutes/) — NASA photo, 5 Dec 2014, view of Orion under main parachutes; NASA credit.
 - [water](https://science.nasa.gov/resource/orion-splashed-down/) — NASA Television splashdown image, 5 Dec 2014.
+- [airborne](https://www.nasa.gov/image-article/orion-glides-through-clouds/) — NASA 5 Dec 2014 flight test canopy photo against clouds, independent contextual view from splashdown scene.
+
 
 ### R4-dragon-demo1-canopy — Crew Dragon Demo-1 main canopy visual set, 2019
 
@@ -157,9 +195,129 @@ Winged aircraft-like research body with bright upper exterior and dark lower acc
 - [ground](https://www.nasa.gov/image-article/dream-chaser/) — NASA/Ken Ulbrich, 20 May 2017 runway photo; article June 2017.
 - [flight](https://www.nasa.gov/image-article/dream-chaser-alt-2-free-flight-28/) — NASA ALT-2 successful approach/landing free flight 11 Nov 2017; historical test image.
 
+## Second edition — source and art comparison notes
+
+Additional entries below distinguish original returned museum artifacts, contemporary flown photos, contextual station views, and models. For Philae the wide image and close crop are from the same observation, so there is no independent second angle. For Vostok the postflight archival photo and museum model are different objects; the model does not establish flight dimensions. For the China station panoramas the original-language CMSA gallery expressly restricts reuse without permission. In all cases reference links, not pixels or logos, are delivered.
+
+The six original shortlist candidates retain their original roles and now have additional targeted image locators. Mercury and Columbia specifically compare contemporary historic flight/recovery images with returned exhibits; look for differences in weathering rather than infer new physical design. Cupola has a documented in-orbit spacewalker photograph; Eagle cabin has a stable archive ID (the same upper-stage view, not an additional photographic angle). Eagle gear has a historical close-up of the foot only, not geometry or load evidence. Orion EFT-1 canopy now includes an additional cloud-background photograph. The second-edition Orion cabin is a different 2026 crewed mission, while the earlier canopies are 2014 recovery artwork. Do not merge the latter with the modern crew cabin as a functional package.
+
+| Appearance family | Contrasting examples | Useful conceptual distinction |
+|---|---|---|
+| Early spherical and bell rooms | Piccard, Vostok, Mercury, Gemini | Enclosed silhouettes with limited visible glazing; Piccard is atmospheric research, not spaceflight. |
+| Returned crew capsules | Columbia, Soyuz, Shenzhou, Orion | Compare museum display versus recovered, weathered or photographed state; occupant count labels are not universal seat capacities. |
+| Station laboratories | Mir, Skylab, Columbus, Kibo PM, Tianhe | Human rooms can look cylindrical without being stages or tanks; whole-station silhouette never establishes a standalone cabin's size. |
+| Companion room | Kibo ELM-PS versus PM | Human-accessible storage and research workspace have different identities; no functional interchangeability implied. |
+| Observation/expanded room | Cupola and BEAM | Glazed shallow dome and rounded soft-looking exterior respectively; art-only alternatives. |
+| Winged cabin and uncrewed lander | Discovery forward cabin, Dream Chaser test article, Surveyor/Vikram/Philae | Distinct art cues, flight versus ground-test status, no inferred propulsion, recovery or landing geometry. |
+
+### R4-piccard-1932-gondola — Auguste Piccard second-ascent gondola (1932), returned museum artifact
+
+Rounded enclosed research room with small glazed features, pre-spaceflight precedent. Actual returned gondola in museum; compare with photograph archive of its own 1932 use.
+
+- [museum](https://collection.sciencemuseumgroup.org.uk/objects/co29501/original-gondola-used-in-professor-piccards-second-ascent) — Science Museum Group 1935-268; original artifact, donor Fonds Natl. de la Recherche Scientifique; gallery image © Board of Trustees, CC BY-NC-SA 4.0; commercial license separate.
+- [archive](https://collection.sciencemuseumgroup.org.uk/objects/co29503/photographs-relating-to-piccards-balloon-ascent) — SMG 1935-270, collection of photographs of 18 Aug 1932 ascent, rights not cleared.
+- [history](https://pioneersofflight.si.edu/content/auguste-piccard) — NASM Pioneers of Flight, Swiss physicist and scientific cabin history.
+
+### R4-vostok-1 — Vostok 1 (Восток-1), spherical returned cabin and museum model
+
+Nearly spherical cabin silhouette, distinct from Mercury bell. Public postflight archive image and a separate exhibit model; model is not the artifact.
+
+- [postflight](https://kids.esa.int/pl/have_you_come_from_outer_space/) — ESA Kids retrospective, caption identifying Vostok 1 capsule after landing; archive rights unverified.
+- [model](https://collection.sciencemuseumgroup.org.uk/objects/co39911/vostok-1-capsule-1961) — SMG 1966-296, 1:6 model catalog image (not flown); rights check required.
+- [history](https://www.esa.int/articles/about-us/who-we-are/history/timeline-of-early-spaceflights) — ESA historical timeline, Vostok one-seat craft; no flight procedure adopted.
+
+### R4-shenzhou-16-return — Shenzhou-16 (神舟十六号), returned crew capsule, 2023
+
+Dark returned capsule surface, curved body and hatch in postflight photographs; exterior finish is a recovered state, not a preflight paint reference.
+
+- [postflight](https://english.www.gov.cn/news/202310/31/content_WS65407376c6d0868f4e8e0d12.html) — State Council portal / Xinhua, 31 Oct 2023; return article with capsule/astronaut photographs; commercial use not cleared.
+- [history](https://english.www.gov.cn/news/202311/01/content_WS6541a3fac6d0868f4e8e0d74.html) — State Council portal 1 Nov 2023, names crew including civilian scientist Gui Haichao; historic context.
+
+### R4-tiangong-tianhe — Tianhe (天和), core habitable module of Tiangong (天宫), 2023 configuration context
+
+Bright central cabin in imagery of the complete modular orbiting laboratory; no separate isolated-module shape or dimensions derived from the surrounding modules.
+
+- [view-a](https://www.cmse.gov.cn/dmt/tj/tkyxz/202311/t20231127_54719.html) — CMSA/Shenzhou-16 crew panoramic photo released 27 Nov 2023; original-language source; explicit licensing restrictions.
+- [view-b](https://www.cmse.gov.cn/dmt/tj/tkyxz/202311/t20231127_54721.html) — CMSA second panorama page from same series, complete station context and same rights restrictions.
+- [context](https://english.www.gov.cn/news/202305/31/content_WS64769ed8c6d03ffcca6ed87d.html) — State Council Chinese space station core module context, Tianhe named separately from Wentian and Mengtian labs.
+
+### R4-mir-core — Mir (Мир), core living/work module within station, 1995 imagery
+
+Long modular metallic station appearance distinct from return capsule; photographs show the whole station, not an isolated core with measurable dimensions.
+
+- [view-a](https://eol.jsc.nasa.gov/SearchPhotos/photo.pl?frame=57&mission=STS063&roll=712) — NASA astronaut photograph STS063-712-57, 1995, orbital exterior camera view.
+- [view-b](https://images.nasa.gov/details/sts071-744-017) — NASA STS071-744-017, 29 Jun 1995, Mir against dark sky.
+- [history](https://science.nasa.gov/image-article/apod-1996-march-10-mir-is-10/) — NASA Science historical context, original module 1986 and later modular station.
+
+### R4-skylab-workshop — Skylab Orbital Workshop, flown research cabin, 1973–74
+
+Broad cylindrical research/work room within the larger station. Late and early station views show conspicuous contrasting golden shade and bright station surfaces. Art reference only; retired launcher-derived history is not a functional stage template.
+
+- [view-a](https://www.nasa.gov/image-article/skylab-orbit/) — NASA first crew departure photograph, 22 Jun 1973, flight hardware.
+- [view-b](https://www.nasa.gov/image-article/overhead-view-of-skylab-from-orbit/) — NASA Skylab 4 overhead final fly-around photograph, Feb 1974, different view/time.
+- [context](https://www.nasa.gov/mission/skylab/) — NASA mission history, research and residential role.
+
+### R4-iss-columbus — Columbus European laboratory module, ISS
+
+Metallic cylindrical module with rounded/angled end appearance, contrasted against the windows of Cupola; archive includes in-orbit and construction appearance.
+
+- [orbit](https://www.esa.int/media/columbus-laboratory-en-291504) — ESA photo page 12 Sep 2025; credit NASA, ESA Standard Licence; station exterior.
+- [build](https://www.esa.int/ESA_Multimedia/Images/2018/01/Columbus_stripped) — ESA construction-era interior image 2001, published 9 Jan 2018; credit ESA, ESA Standard Licence; not an exterior flight finish.
+- [dimensions](https://www.esa.int/Science_Exploration/Human_and_Robotic_Exploration/Columbus/European_Columbus_laboratory) — ESA laboratory description and total module length/largest diameter; formal overall civilian room envelope.
+- [rounded](https://www.esa.int/Science_Exploration/Human_and_Robotic_Exploration/International_Space_Station/Inside_the_Columbus_laboratory) — ESA explanatory text gives alternative rounded length and width; boundary not independently specified.
+- [flight-context](https://www.nasa.gov/international-space-station/international-space-station-assembly-elements/) — NASA station assembly elements, STS-122 close-up of Columbus at ISS; distinct flight-context view.
+
+### R4-iss-kibo-pm — Kibo (きぼう) Pressurized Module (PM), civilian scientific laboratory
+
+Elongated, pale metallic laboratory cabin in station imagery; this is the inhabited research room, distinct from the external facility, other modules and robotics.
+
+- [module](https://humans-in-space.jaxa.jp/en/kibo/structure/) — JAXA Major Components, 01 Module / Pressurized Module image © NASA, photo archive and additional views; other images © JAXA unless stated.
+- [handbook](https://humans-in-space.jaxa.jp/kibouser/library/item/kibo_handbook_en.pdf#page=14) — JAXA Kibo Handbook PDF page 14, PM assembly-facility photo and overall lab body length/diameter; reference only.
+- [orbital](https://www.nasa.gov/international-space-station/japanese-experiment-module-kibo/) — NASA Kibo program page, actual orbit photograph showing PM and logistics room together; not isolated measurements.
+
+### R4-iss-kibo-elmps — Kibo (きぼう) Experiment Logistics Module–Pressurized Section (ELM-PS)
+
+Compact pale cylindrical storage room, visibly contrasting with the longer main laboratory. Human-accessible storage compartment, not a second laboratory cabin or crew seat assembly.
+
+- [module](https://humans-in-space.jaxa.jp/en/kibo/structure/) — JAXA Major Components, 03 Module / ELM-PS photograph © NASA, linked gallery; other images © JAXA unless stated.
+- [jp](https://humans-in-space.jaxa.jp/glossary/detail/000230.html) — Japanese-language agency glossary 船内保管室, photo © NASA and explicitly outside diameter / length for storage room.
+- [handbook](https://humans-in-space.jaxa.jp/kibouser/library/item/kibo_handbook_en.pdf#page=15) — JAXA Handbook PDF page 15, assembly-facility image of cylindrical storage room.
+- [orbital](https://www.nasa.gov/international-space-station/japanese-experiment-module-kibo/) — NASA Kibo program page, actual orbit photograph showing PM and logistics room together; not isolated measurements.
+- [boundary](https://astro-mission.jaxa.jp/hoshide/assets/images/common/hoshide_presskit.pdf#page=94) — JAXA Hoshide astronaut press kit PDF p. 94, Fig. 2-1; outer ELM-PS length annotation includes the Common Berthing Mechanism assembly, cited only to clarify the overall civilian room measurement boundary.
+
+### R4-philae-exterior — Philae, Rosetta civilian comet research lander, flown body exterior
+
+Compact angular lander silhouette contrasted with shadowed rock. Partial external body and deployed-foot appearance is visible; final photograph is an oblique, interpolated close-up, not orthographic or a complete gear view.
+
+- [context](https://www.esa.int/ESA_Multimedia/Images/2016/09/Philae_found) — ESA published 5 Sep 2016, in-context composite locating actual Philae; mission consortium image, rights not cleared.
+- [close](https://www.esa.int/ESA_Multimedia/Images/2016/09/Philae_close-up) — ESA OSIRIS 2 Sep 2016 image, interpolated close-up from same observation (not independent viewpoint); mission consortium rights not cleared; ESA/Rosetta/MPS for OSIRIS Team MPS/UPD/LAM/IAA/SSO/INTA/UPM/DASP/IDA; ESA Standard Licence.
+- [history](https://www.esa.int/Science_Exploration/Space_Science/Rosetta/Philae_found) — ESA confirms identification of flown research lander.
+
+### R4-orion-artemis2-cabin — Orion Artemis II returned crew module, 2026
+
+Broad darkened conical return body; recovery and ship-deck photographs give different contextual views of the human-carrying capsule. Crew module alone, not service or launch hardware.
+
+- [water](https://images.nasa.gov/details/NHQ202604100018) — NASA image NHQ202604100018, 10 Apr 2026, flown capsule water-return scene.
+- [deck](https://www.nasa.gov/image-article/a-hug-for-home-away-from-home/) — NASA ship-deck photograph, Christina Koch beside returned capsule, imagery rights/person likeness per NASA guidelines.
+- [crew](https://www.nasa.gov/mission/artemis-ii/) — NASA Artemis II mission history names four crewmembers.
+
+### R4-discovery-cabin-exterior — Space Shuttle Discovery OV-103, visible nose/cabin skin only, returned museum exhibit
+
+Aircraft-like front cabin, white upper body and dark glazing/tiles, museum exhibit of actual returned orbiter. Restrict art subject to forward cabin appearance; no integrated propulsion, wings or functional vehicle geometry.
+
+- [museum](https://www.si.edu/object/orbiter-space-shuttle-ov-103-discovery%3Anasm_A20120325000) — Smithsonian NASM A20120325000, Discovery returned artifact and gallery, CC0 item terms apply only where designated.
+- [transfer](https://www.si.edu/newsdesk/releases/photo-release-space-shuttle-discovery-acquired-smithsonian) — Smithsonian photo release April 2012, transfer and exterior photographs; credit per image, reference only.
+
+### R4-iss-beam — Bigelow Expandable Activity Module (BEAM), expanded ISS research/storage room
+
+Rounded, fabric-like exterior of an expanded station room, contrasting with conventional metallic modules. View depicts the module in orbit attached to Tranquility; no expansion implementation or deployed dimensions adopted.
+
+- [orbit](https://www.nasa.gov/image-article/bigelow-expandable-aerospace-module-beam/) — NASA iss051e010468, 16 Apr 2017, external HD camera image of expanded module.
+- [overview](https://www.nasa.gov/international-space-station/bigelow-expandable-activity-module-beam/) — NASA station overview, additional orbital photographs, history and role; no procedures or dimensions adopted.
+
 ## Unresolved gaps and exclusions
 
-- International coverage includes US, Russia, Europe/ISS, Japan and India; China and early Soviet Vostok are not yet separately represented, nor is the Shuttle. A museum Vostok model is a future history lead, but a scale model is not flight hardware.
+- Coverage now includes US/Canada, USSR/Russia, China, Switzerland/Belgium and Europe/ISS, Japan and India. India is represented by Vikram only; the pre-orbital Piccard record is the original atmospheric science cabin. Early Vostok and Shuttle are included with separate historical/returned-display boundaries. Additional Indian crew research, other Asian regional programs, and independently isolated photographs for Tianhe and Mir remain useful history-only gaps.
 - Most records have no adopted outer dimensions and none has dry mass. Stowed foot appearance and packed fabric/container appearance are not established within this bounded packet; deployed imagery is not evidence for them. No exact parachute-side architecture is inferred.
 - The only retained dimensions are scope-labelled historical exterior figures. No independent scale survey was made.
 - No technical drawing, cutaway, operational recovery figure, real propulsion or escape data, mount dimensions, internal structure or performance model is included.

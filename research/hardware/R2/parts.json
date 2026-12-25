@@ -263,6 +263,12 @@
         "url": "https://www.isro.gov.in/ISRO_EN/mission_PSLV_C11.html?timeline=timeline",
         "locator": "ISRO PSLV-C11 mission summary; public mission history and launch imagery, observation only",
         "use": "visual"
+      },
+      {
+        "key": "campaign",
+        "url": "https://www.isro.gov.in/media_isro/pdf/chandrayaan/PSLV_C11_PUBLICATION.pdf#page=7",
+        "locator": "ISRO PSLV-C11 launch campaign, page 7, photograph panel; independent campaign publication, vehicle context rather than isolated motor; rights unconfirmed; observation only",
+        "use": "visual"
       }
     ],
     "evidence": [
@@ -506,6 +512,18 @@
         "url": "https://nssdc.gsfc.nasa.gov/planetary/factsheet.html",
         "locator": "NASA NSSDC Magellan fact sheet, mission description and broad propulsion category only",
         "use": "ratings"
+      },
+      {
+        "key": "flight-context",
+        "url": "https://science.nasa.gov/resource/sts-30-magellan-spacecraft-deployment/",
+        "locator": "NASA deployment image, STS-30 Magellan, separate whole-spacecraft flight context; NASA, observation only",
+        "use": "visual"
+      },
+      {
+        "key": "mission-history",
+        "url": "https://science.nasa.gov/mission/magellan/",
+        "locator": "NASA Science Magellan mission, civilian Venus radar-mapping context; historical only",
+        "use": "ratings"
       }
     ],
     "evidence": [
@@ -552,7 +570,7 @@
       "not recorded (visual-reference scope)"
     ],
     "pressure": [],
-    "limits": "Visual reference only; no operational parameters, dimensions, mass, materials formulation, interfaces, control or scaling information recorded. No designation per individual nozzle given in packet; do not mistake pod for isolated engine.",
+    "limits": "Visual reference only; no operational parameters, dimensions, mass, materials formulation, interfaces, control or scaling information recorded. No designation per individual nozzle given in packet; do not mistake pod for isolated engine. Second photograph is a mission-context image, not another independently identified pod view. Fine pod appearance remains dependent on the primary photo caption.",
     "game": {
       "notes": "Visual inspiration only; use independently authored fictional artwork, not a calibrated physical preset."
     }
@@ -809,6 +827,12 @@
         "url": "https://www.esa.int/ESA_Multimedia/Images/2016/06/Cold_gas_in_deep_space",
         "locator": "Cold gas in deep space, photo ID 361699, published 8 Jun 2016; ground photo 31 Aug 2015; ESA–P. Sebirot, ESA Standard Licence; observation only",
         "use": "visual"
+      },
+      {
+        "key": "module",
+        "url": "https://www.esa.int/ESA_Multimedia/Images/2015/09/LISA_Pathfinder",
+        "locator": "ESA separate 2015 science-module photograph; caption identifies small exterior thruster appendages; ESA Standard Licence, observation only",
+        "use": "visual"
       }
     ],
     "evidence": [
@@ -854,7 +878,7 @@
       "not recorded (visual-reference scope)"
     ],
     "pressure": [],
-    "limits": "Visual reference only; no operational parameters, dimensions, mass, materials formulation, interfaces, control or scaling information recorded. The capped exterior alone does not show nozzle details; adjacent NASA payload excluded.",
+    "limits": "Visual reference only; no operational parameters, dimensions, mass, materials formulation, interfaces, control or scaling information recorded. The capped exterior alone does not show nozzle details; adjacent NASA payload excluded. The separate module photo establishes broader exterior context but not the hidden nozzle finish.",
     "game": {
       "notes": "Visual inspiration only; use independently authored fictional artwork, not a calibrated physical preset."
     }
@@ -1097,6 +1121,12 @@
         "url": "https://www.nasa.gov/wp-content/uploads/static/history/SP-350/ch-4-3.html",
         "locator": "Apollo Expeditions to the Moon, chapter 4, photo caption naming the service propulsion, LM descent and LM ascent engines; NASA SP-350; individual photographer unknown; NASA guidelines; observation only",
         "use": "visual"
+      },
+      {
+        "key": "museum",
+        "url": "https://www.si.edu/object/rocket-engine-liquid-fuel-apollo-lunar-module-descent-engine%3Anasm_A19751447000",
+        "locator": "NASM accession A19751447000, object title Lunar Module Descent Engine and NASA Marshall transfer 1975; title/photo-context only. Catalogue text conflicts with descent-engine duty; individual image rights unconfirmed; observation only",
+        "use": "visual"
       }
     ],
     "evidence": [
@@ -1142,7 +1172,7 @@
       "not recorded (visual-reference scope)"
     ],
     "pressure": [],
-    "limits": "Visual reference only; no operational parameters, dimensions, mass, materials formulation, interfaces, control or scaling information recorded. Descent-only visual candidate, not a rated or throttle-calibrated engine model.",
+    "limits": "Visual reference only; no operational parameters, dimensions, mass, materials formulation, interfaces, control or scaling information recorded. Descent-only visual candidate, not a rated or throttle-calibrated engine model. The museum object is a separate accession, not the serial shown by SP-350. Direct museum image retrieval remains unverified. The museum description confusingly attributes ascent duty to an object titled descent engine. Use the accession's title/visual context only and NASA SP-350 for historical identity; do not rely on the conflicting functional narrative.",
     "game": {
       "notes": "Visual inspiration only; use independently authored fictional artwork, not a calibrated physical preset."
     }
@@ -1168,6 +1198,12 @@
         "key": "photo",
         "url": "https://science.nasa.gov/photojournal/perseverance-from-below/",
         "locator": "Photojournal PIA23884, Perseverance from Below, photograph 29 Apr 2020; NASA/JPL-Caltech; source-specific permissions not established; observation only",
+        "use": "visual"
+      },
+      {
+        "key": "alternate",
+        "url": "https://www.jpl.nasa.gov/images/pia23886-perseverance-rover-gets-in-launch-shape/",
+        "locator": "JPL PIA23886, separate cleanroom exterior assembly photo, 29 Apr 2020; NASA/JPL-Caltech; observation only",
         "use": "visual"
       }
     ],
@@ -1214,9 +1250,1146 @@
       "not recorded (visual-reference scope)"
     ],
     "pressure": [],
-    "limits": "Visual reference only; no operational parameters, dimensions, mass, materials formulation, interfaces, control or scaling information recorded. Covers, not exposed nozzle finish. The engine record excludes rover, descent-stage structure and backshell.",
+    "limits": "Visual reference only; no operational parameters, dimensions, mass, materials formulation, interfaces, control or scaling information recorded. Covers, not exposed nozzle finish. The engine record excludes rover, descent-stage structure and backshell. Alternate photo provides a different whole-assembly view, not proof of exposed nozzle finish.",
     "game": {
       "notes": "Visual inspiration only; use independently authored fictional artwork, not a calibrated physical preset."
+    }
+  },
+  {
+    "id": "R2-mercury-retro",
+    "variant": "Project Mercury retro motor TE-316, museum object A19731458000",
+    "program": "Project Mercury, early orbital human exploration",
+    "region": "US",
+    "era": "1960s",
+    "status": "flown",
+    "role": "solid",
+    "stock": [
+      "Booster"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Museum object description notes weathered yellow-green painted exterior, visible peeling and white patches; these are artifact condition, not pristine paint.",
+    "references": [
+      {
+        "key": "photo",
+        "url": "https://avpreservation.si.edu/object/nasm_A19731458000",
+        "locator": "Smithsonian NASM accession A19731458000, c. 1963, museum object image and description; Thiokol manufacturer, transferred from NASA; usage conditions apply; photographer unknown, observation only",
+        "use": "visual"
+      },
+      {
+        "key": "history",
+        "url": "https://www.nasa.gov/mission/mercury-atlas-6-friendship-7/",
+        "locator": "NASA Friendship 7 mission history, orbital exploration context; NASA, no specific museum serial attribution",
+        "use": "ratings"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status",
+          "role"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo",
+          "history"
+        ],
+        "note": "Mercury employed dedicated spacecraft retro motors for crew return. NASM identifies the preserved artifact and approximate era."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo"
+        ],
+        "note": "Exterior caption or museum object description only, no image pixel measurement. Where an installed photo is contextual only, fine exterior details remain unknown."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m",
+          "propellants",
+          "pressure",
+          "burn"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Intentionally unrecorded in the visual-reference survey, irrespective of public technical data."
+      }
+    ],
+    "propellants": [
+      "not recorded (visual-reference scope)"
+    ],
+    "pressure": [],
+    "limits": "Exterior/historical reference only; no operation, dimensions, mass, composition, engineering interfaces, control, scaling or performance recorded. Museum object is described as used; individual flight provenance is not established. This fills a compact historical spacecraft solid-motor visual niche but is not a kick stage or an operational Booster substitute.",
+    "game": {
+      "notes": "Original fictional artwork only; no physical preset or operational parameters. "
+    },
+    "burn": []
+  },
+  {
+    "id": "R2-mercury-jet",
+    "variant": "Bell Mercury spacecraft jet, NASM A19721138000",
+    "program": "Project Mercury",
+    "region": "US",
+    "era": "1960s",
+    "status": "flown",
+    "role": "monopropellant",
+    "stock": [
+      "Jet"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Dark metallic, irregular silhouette described by the museum; detailed finish and image angle not verified.",
+    "references": [
+      {
+        "key": "photo",
+        "url": "https://www.si.edu/object/thruster-liquid-fuel-attitude-control-mercury-spacecraft%3Anasm_A19721138000",
+        "locator": "Smithsonian object A19721138000; exterior object record; Bell Aircraft Corporation, NASA transfer, usage conditions apply; image availability indexed, photographer unknown",
+        "use": "visual"
+      },
+      {
+        "key": "history",
+        "url": "https://collections.si.edu/search/detail/edanmdm%3Anasm_A19721138000?print=yes",
+        "locator": "Smithsonian Collections Search version, date circa 1959–1963, institutional catalog credit and broad historical category only",
+        "use": "ratings"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status",
+          "role"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo",
+          "history"
+        ],
+        "note": "NASM identifies this as a Mercury spacecraft article from the early crewed program. Family status flown, photographed serial not established."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo"
+        ],
+        "note": "Exterior caption or museum object description only, no image pixel measurement. Where an installed photo is contextual only, fine exterior details remain unknown."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m",
+          "propellants",
+          "pressure"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Intentionally unrecorded in the visual-reference survey, irrespective of public technical data."
+      }
+    ],
+    "propellants": [
+      "not recorded (visual-reference scope)"
+    ],
+    "pressure": [],
+    "limits": "Exterior/historical reference only; no operation, dimensions, mass, composition, engineering interfaces, control, scaling or performance recorded. Museum catalogue metadata reopened, direct image retrieval not established; no cutaway or engineering details used.",
+    "game": {
+      "notes": "Original fictional artwork only; no physical preset or operational parameters. "
+    }
+  },
+  {
+    "id": "R2-gemini-oams",
+    "variant": "Gemini OAMS thruster, NASM object A19730723000",
+    "program": "Gemini program, crewed rendezvous research",
+    "region": "US",
+    "era": "1960s",
+    "status": "flown",
+    "role": "bipropellant-rcs",
+    "stock": [
+      "Jet"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Standalone museum article; indexed object identity supports a compact historical industrial art concept, surface color and end details unverified.",
+    "references": [
+      {
+        "key": "photo",
+        "url": "https://www.si.edu/object/rocket-engine-liquid-fuel-orbital-attitude-maneuvering-system-oams-gemini%3Anasm_A19730723000",
+        "locator": "Smithsonian NASM accession A19730723000; exterior object entry, 1965; Rocketdyne donation in 1973; usage conditions apply, photographer unknown",
+        "use": "visual"
+      },
+      {
+        "key": "history",
+        "url": "https://collections.si.edu/search/detail/edanmdm%3Anasm_A19730723000?print=yes",
+        "locator": "Collections Search Center, date and provenance fields; broad spacecraft use only",
+        "use": "ratings"
+      },
+      {
+        "key": "mission",
+        "url": "https://www.nasa.gov/gallery/gemini/",
+        "locator": "NASA Gemini Gallery, mission history and flown crewed spacecraft exterior photos; NASA, observation only",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status",
+          "role"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo",
+          "history",
+          "mission"
+        ],
+        "note": "Gemini bridged Mercury and Apollo, demonstrating rendezvous and other crewed mission capabilities. The accession identifies one OAMS museum article."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo"
+        ],
+        "note": "Exterior caption or museum object description only, no image pixel measurement. Where an installed photo is contextual only, fine exterior details remain unknown."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m",
+          "propellants",
+          "pressure"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Intentionally unrecorded in the visual-reference survey, irrespective of public technical data."
+      }
+    ],
+    "propellants": [
+      "not recorded (visual-reference scope)"
+    ],
+    "pressure": [],
+    "limits": "Exterior/historical reference only; no operation, dimensions, mass, composition, engineering interfaces, control, scaling or performance recorded. Museum serial not independently identified with a particular flight. Direct image access unconfirmed; do not infer nozzle or component layout from catalog narrative.",
+    "game": {
+      "notes": "Original fictional artwork only; no physical preset or operational parameters. "
+    }
+  },
+  {
+    "id": "R2-soyuz19-service",
+    "variant": "Soyuz 19 propulsion module exterior, ASTP flight context",
+    "program": "Apollo–Soyuz Test Project (ASTP)",
+    "region": "USSR",
+    "era": "1970s",
+    "status": "flown",
+    "role": "spacecraft-propulsion-context",
+    "stock": [
+      "Engine"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Rear-facing photograph of the actual Soviet spacecraft against dark space; isolated engine surface and detailed openings are not established by the caption.",
+    "references": [
+      {
+        "key": "photo",
+        "url": "https://eol.jsc.nasa.gov/SearchPhotos/photo.pl?frame=53&mission=AST&roll=1",
+        "locator": "NASA image AST-1-53, July 1975, view from Apollo toward the aft of Soyuz; NASA/JSC, observation only",
+        "use": "visual"
+      },
+      {
+        "key": "history",
+        "url": "https://www.nasa.gov/history/the-apollo-soyuz-test-project-success-achieved-for-first-rendezvous-and-docking-of-two-nations-spacecraft-in-space/",
+        "locator": "NASA history, 1975 Soyuz 19 cooperative docking mission; NASA historical photographs, some exchanged by USSR; observation only",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status",
+          "role"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo",
+          "history"
+        ],
+        "note": "Soyuz 19 took part in the 1975 cooperative U.S.–Soviet crewed science and diplomacy mission."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo"
+        ],
+        "note": "Exterior caption or museum object description only, no image pixel measurement. Where an installed photo is contextual only, fine exterior details remain unknown."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m",
+          "propellants",
+          "pressure"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Intentionally unrecorded in the visual-reference survey, irrespective of public technical data."
+      }
+    ],
+    "propellants": [
+      "not recorded (visual-reference scope)"
+    ],
+    "pressure": [],
+    "limits": "Exterior/historical reference only; no operation, dimensions, mass, composition, engineering interfaces, control, scaling or performance recorded. This is a spacecraft propulsion-section exterior context record, not an isolated engine or a rating. Do not use unrelated Soyuz launcher hardware; no geometry extracted.",
+    "game": {
+      "notes": "Original fictional artwork only; no physical preset or operational parameters. "
+    }
+  },
+  {
+    "id": "R2-surveyor-vernier",
+    "variant": "Surveyor III vernier engine exterior (program article)",
+    "program": "Surveyor robotic lunar exploration",
+    "region": "US",
+    "era": "1960s",
+    "status": "flown",
+    "role": "liquid-rocket",
+    "stock": [
+      "Engine"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Provisional indexed description of a black-and-white installed metallic article; exact photograph locator not independently confirmed, finish unknown.",
+    "references": [
+      {
+        "key": "photo",
+        "url": "https://ntrs.nasa.gov/api/citations/19670028267/downloads/19670028267.pdf#page=86",
+        "locator": "Surveyor III mission report, indexed PDF page 86, photo adjacent to Fig. IV-34 passage; exact page/photo correspondence not independently confirmed; observation only, historical publication, photographer unknown",
+        "use": "visual"
+      },
+      {
+        "key": "history",
+        "url": "https://www.jpl.nasa.gov/blog/2016/5/surveyor-soft-lunar-landing-1966",
+        "locator": "JPL archival blog Surveyor Soft Lunar Landing, 1966, published 2016; mission history and historical image; NASA/JPL-Caltech",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status",
+          "role"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo",
+          "history"
+        ],
+        "note": "Surveyor robotic landers gathered surface information to support Apollo; Surveyor III successfully soft-landed in 1967."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "unknown",
+        "refs": [
+          "photo"
+        ],
+        "note": "Indexed description identifies installed article but exact historical page/photo not independently confirmed; no pixel inspection or fine appearance asserted."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m",
+          "propellants",
+          "pressure"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Intentionally unrecorded in the visual-reference survey, irrespective of public technical data."
+      }
+    ],
+    "propellants": [
+      "not recorded (visual-reference scope)"
+    ],
+    "pressure": [],
+    "limits": "Exterior/historical reference only; no operation, dimensions, mass, composition, engineering interfaces, control, scaling or performance recorded. Visual lead is an installed assembly, not a standalone specimen. No technical tables, diagrams or propulsion operation data extracted. The indexed photo locator at PDF page 86 was not independently confirmed by R3. Mission report identity is supported, but keep the photograph as a provisional exterior lead pending page-level verification.",
+    "game": {
+      "notes": "Original fictional artwork only; no physical preset or operational parameters. "
+    }
+  },
+  {
+    "id": "R2-sls-artemis1-srb",
+    "variant": "Space Launch System Artemis I booster exterior, one assembled article",
+    "program": "Artemis I uncrewed lunar flight test",
+    "region": "US",
+    "era": "2020s",
+    "status": "flown",
+    "role": "solid",
+    "stock": [
+      "Booster"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "White painted launch-booster shell in vertical ground assembly imagery; outer surface and ceremonial markings distinguish contemporary context.",
+    "references": [
+      {
+        "key": "photo",
+        "url": "https://www.nasa.gov/blogs/artemis/2021/03/09/mammoth-artemis-i-rocket-boosters-stacked-on-mobile-launcher/",
+        "locator": "NASA Artemis blog, 9 Mar 2021, main photograph of assembled boosters in Vehicle Assembly Building, taken 3 Mar 2021; NASA; observation only",
+        "use": "visual"
+      },
+      {
+        "key": "history",
+        "url": "https://www.nasa.gov/image-article/artemis-i-launch-4/",
+        "locator": "NASA flight photo, 16 Nov 2022, Artemis I launch; NASA media guidelines, photographer not independently confirmed",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status",
+          "role"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo",
+          "history"
+        ],
+        "note": "Artemis I was a modern uncrewed lunar-spaceflight test. The booster family is historically distinct from earlier Shuttle-era hardware."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo"
+        ],
+        "note": "Exterior caption or museum object description only, no image pixel measurement. Where an installed photo is contextual only, fine exterior details remain unknown."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m",
+          "propellants",
+          "pressure",
+          "burn"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Intentionally unrecorded in the visual-reference survey, irrespective of public technical data."
+      }
+    ],
+    "propellants": [
+      "not recorded (visual-reference scope)"
+    ],
+    "pressure": [],
+    "limits": "Exterior/historical reference only; no operation, dimensions, mass, composition, engineering interfaces, control, scaling or performance recorded. Assembly and launch photographs show a larger vehicle context. No differences in design or performance are quantified.",
+    "game": {
+      "notes": "Original fictional artwork only; no physical preset or operational parameters. "
+    },
+    "burn": []
+  },
+  {
+    "id": "R2-hs200-gaganyaan",
+    "variant": "Gaganyaan HS200 human-spaceflight booster, May 2022 ground article",
+    "program": "Gaganyaan civilian crewed-spaceflight development",
+    "region": "India",
+    "era": "2020s",
+    "status": "tested",
+    "role": "solid",
+    "stock": [
+      "Booster"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Large painted enclosed booster exterior in the ISRO gallery; exact finish not inferred from the ground-test context.",
+    "references": [
+      {
+        "key": "photo",
+        "url": "https://new1.isro.gov.in/ISRO_EN/ISRO_successfully_tests.html",
+        "locator": "ISRO 13 May 2022 public article; exterior photo gallery under captions gaganyaan solid booster; ISRO, photographer and reproduction terms unresolved; observation only",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status",
+          "role"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo"
+        ],
+        "note": "ISRO links the May 2022 test article to its Gaganyaan program. Named tested article is not a flight-verified specimen."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo"
+        ],
+        "note": "Exterior caption or museum object description only, no image pixel measurement. Where an installed photo is contextual only, fine exterior details remain unknown."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m",
+          "propellants",
+          "pressure",
+          "burn"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Intentionally unrecorded in the visual-reference survey, irrespective of public technical data."
+      }
+    ],
+    "propellants": [
+      "not recorded (visual-reference scope)"
+    ],
+    "pressure": [],
+    "limits": "Exterior/historical reference only; no operation, dimensions, mass, composition, engineering interfaces, control, scaling or performance recorded. No launch identity or exact test serial stated; not a claim that this article flew. No engineering material collected.",
+    "game": {
+      "notes": "Original fictional artwork only; no physical preset or operational parameters. "
+    },
+    "burn": []
+  },
+  {
+    "id": "R2-deep-space1-ion",
+    "variant": "Deep Space 1 NSTAR ion-engine exterior, installed spacecraft family",
+    "program": "NASA New Millennium Program / Deep Space 1",
+    "region": "US",
+    "era": "1990s",
+    "status": "flown",
+    "role": "electric-propulsion",
+    "stock": [],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Exterior close-up while spacecraft is moved from its work platform; a separate prototype photograph shows a blue luminous test appearance, not permanent hardware color.",
+    "references": [
+      {
+        "key": "photo",
+        "url": "https://science.nasa.gov/photojournal/deep-space-1s-ion-engine/",
+        "locator": "NASA Photojournal, Deep Space 1’s Ion Engine, Kennedy Space Center work-platform photo, added 21 Dec 2002; NASA/JPL; observation only",
+        "use": "visual"
+      },
+      {
+        "key": "prototype",
+        "url": "https://www.jpl.nasa.gov/images/pia04238-deep-space-1s-ion-engine/",
+        "locator": "JPL PIA04238, prototype test photograph, not the installed article; NASA/JPL, observation only",
+        "use": "visual"
+      },
+      {
+        "key": "history",
+        "url": "https://www.nasa.gov/history/nasa-history-deep-space-1-validated-the-promise-of-ion-thrusters/",
+        "locator": "NASA history, mission completed 2001 and NSTAR family identification; NASA, historical illustration, observation only",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status",
+          "role"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo",
+          "prototype",
+          "history"
+        ],
+        "note": "Deep Space 1 demonstrated electric propulsion in an interplanetary civilian science technology mission, launched in 1998."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo"
+        ],
+        "note": "Exterior caption or museum object description only, no image pixel measurement. Where an installed photo is contextual only, fine exterior details remain unknown."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m",
+          "propellants",
+          "pressure"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Intentionally unrecorded in the visual-reference survey, irrespective of public technical data."
+      }
+    ],
+    "propellants": [
+      "not recorded (visual-reference scope)"
+    ],
+    "pressure": [],
+    "limits": "Exterior/historical reference only; no operation, dimensions, mass, composition, engineering interfaces, control, scaling or performance recorded. Prototype and installed photos must not be conflated. No electric stock behavior or relative performance recommendation.",
+    "game": {
+      "notes": "Original fictional artwork only; no physical preset or operational parameters. No distinct electric-propulsion stock role established; retain as expansion context."
+    }
+  },
+  {
+    "id": "R2-hayabusa-ion",
+    "variant": "Hayabusa (MUSES-C) ion-engine exterior, photographed ground-test family",
+    "program": "Hayabusa, asteroid Itokawa sample return",
+    "region": "Japan",
+    "era": "2000s",
+    "status": "flown",
+    "role": "electric-propulsion",
+    "stock": [],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Ground-test photo and boxed spacecraft exterior identified by ISAS captions; exterior detail or finish not assumed beyond these captions.",
+    "references": [
+      {
+        "key": "photo",
+        "url": "https://edu.jaxa.jp/contents/other/spaceinf/hayabusa/photo/satellite07.html",
+        "locator": "JAXA educational photo archive, ion-engine page; caption explicitly calls it a ground-test image, copyright JAXA 2007; observation only",
+        "use": "visual"
+      },
+      {
+        "key": "installed",
+        "url": "https://www.isas.jaxa.jp/j/snews/2003/0917.shtml",
+        "locator": "ISAS 17 Sep 2003, photograph caption 「はやぶさ」に積まれたイオンエンジン (ion engine installed on Hayabusa); JAXA, observation only",
+        "use": "visual"
+      },
+      {
+        "key": "history",
+        "url": "https://global.jaxa.jp/article/2014/interview/vol88/",
+        "locator": "JAXA interview, historical distinction between Hayabusa and Hayabusa2; observation only",
+        "use": "ratings"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status",
+          "role"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo",
+          "installed",
+          "history"
+        ],
+        "note": "Hayabusa returned asteroid material to Earth in 2010 and used space electric propulsion. This record is the original spacecraft, not Hayabusa2."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo"
+        ],
+        "note": "Exterior caption or museum object description only, no image pixel measurement. Where an installed photo is contextual only, fine exterior details remain unknown."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m",
+          "propellants",
+          "pressure"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Intentionally unrecorded in the visual-reference survey, irrespective of public technical data."
+      }
+    ],
+    "propellants": [
+      "not recorded (visual-reference scope)"
+    ],
+    "pressure": [],
+    "limits": "Exterior/historical reference only; no operation, dimensions, mass, composition, engineering interfaces, control, scaling or performance recorded. The test image does not establish flight serial; the installed photo supports program identity. No internal details or performance conclusions.",
+    "game": {
+      "notes": "Original fictional artwork only; no physical preset or operational parameters. No distinct electric-propulsion stock role established; retain as expansion context."
+    }
+  },
+  {
+    "id": "R2-smart1-plasma",
+    "variant": "SMART-1 stationary plasma thruster, photographed family",
+    "program": "ESA SMART-1 lunar science technology mission",
+    "region": "Europe",
+    "era": "2000s",
+    "status": "flown",
+    "role": "electric-propulsion",
+    "stock": [],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Close-up photo of a plasma thruster and separate ground-test imagery; no exact finish inferred.",
+    "references": [
+      {
+        "key": "photo",
+        "url": "https://www.esa.int/ESA_Multimedia/Images/2003/04/Close-up_view_of_SMART-1_s_stationary_plasma_thruster2",
+        "locator": "ESA multimedia title Close-up view of SMART-1’s stationary plasma thruster; image metadata indexed, direct opening inconsistent; photograph creator and licence not confirmed; observation only",
+        "use": "visual"
+      },
+      {
+        "key": "test",
+        "url": "https://www.esa.int/ESA_Multimedia/Images/2003/07/The_SMART-1_ion_engine_being_test_fired",
+        "locator": "ESA multimedia July 2003, ground-test photo; ESA Standard Licence, credit to be verified; observation only",
+        "use": "visual"
+      },
+      {
+        "key": "history",
+        "url": "https://www.esa.int/articles/about-us/directorates/science/smart-1/smart-1-overview",
+        "locator": "ESA mission overview; Europe’s inaugural lunar mission, 2003 launch and 2004 lunar arrival; historical identity only",
+        "use": "ratings"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status",
+          "role"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo",
+          "test",
+          "history"
+        ],
+        "note": "SMART-1 demonstrated electric propulsion and scientific lunar observations."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo"
+        ],
+        "note": "Exterior caption or museum object description only, no image pixel measurement. Where an installed photo is contextual only, fine exterior details remain unknown."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m",
+          "propellants",
+          "pressure"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Intentionally unrecorded in the visual-reference survey, irrespective of public technical data."
+      }
+    ],
+    "propellants": [
+      "not recorded (visual-reference scope)"
+    ],
+    "pressure": [],
+    "limits": "Exterior/historical reference only; no operation, dimensions, mass, composition, engineering interfaces, control, scaling or performance recorded. Development-family close-up only; exact flight serial not established. No trajectory or propulsion comparison drawn.",
+    "game": {
+      "notes": "Original fictional artwork only; no physical preset or operational parameters. No distinct electric-propulsion stock role established; retain as expansion context."
+    }
+  },
+  {
+    "id": "R2-bepicolombo-t6",
+    "variant": "BepiColombo T6 electric thruster, Mercury Transfer Module family",
+    "program": "BepiColombo ESA/JAXA Mercury science mission",
+    "region": "Europe / Japan",
+    "era": "2010s",
+    "status": "flown",
+    "role": "electric-propulsion",
+    "stock": [],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Standalone test article photograph, separately documented installed spacecraft exterior; no dimensions, detailed shape or mounting information extracted.",
+    "references": [
+      {
+        "key": "photo",
+        "url": "https://www.esa.int/ESA_Multimedia/Images/2017/04/BepiColombo_ion_thruster",
+        "locator": "ESA 2017 photo BepiColombo ion thruster; QinetiQ, ESA Standard Licence; observation only",
+        "use": "visual"
+      },
+      {
+        "key": "installed",
+        "url": "https://www.esa.int/ESA_Multimedia/Images/2016/09/Mercury_Transfer_Module_with_integrated_ion_thrusters",
+        "locator": "ESA 2016 integration photograph; ESA–U. Reininghaus, ESA Standard Licence; observation only",
+        "use": "visual"
+      },
+      {
+        "key": "history",
+        "url": "https://www.esa.int/missions/about-us/directorates/science/bepicolombo",
+        "locator": "ESA BepiColombo mission overview, 2018 launch and international Mercury research; historical identity only",
+        "use": "ratings"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status",
+          "role"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo",
+          "installed",
+          "history"
+        ],
+        "note": "BepiColombo is an ESA/JAXA joint science mission. ESA identifies the T6 family in the installed Mercury Transfer Module image."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo"
+        ],
+        "note": "Exterior caption or museum object description only, no image pixel measurement. Where an installed photo is contextual only, fine exterior details remain unknown."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m",
+          "propellants",
+          "pressure"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Intentionally unrecorded in the visual-reference survey, irrespective of public technical data."
+      }
+    ],
+    "propellants": [
+      "not recorded (visual-reference scope)"
+    ],
+    "pressure": [],
+    "limits": "Exterior/historical reference only; no operation, dimensions, mass, composition, engineering interfaces, control, scaling or performance recorded. The separate QinetiQ photograph is a test article, not demonstrated to be the flown serial; installed image supplies mission context only.",
+    "game": {
+      "notes": "Original fictional artwork only; no physical preset or operational parameters. No distinct electric-propulsion stock role established; retain as expansion context."
+    }
+  },
+  {
+    "id": "R2-psyche-hall",
+    "variant": "Psyche Hall thruster, photographed family and flight integration",
+    "program": "Psyche asteroid science mission",
+    "region": "US",
+    "era": "2020s",
+    "status": "flown",
+    "role": "electric-propulsion",
+    "stock": [],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Blue luminous test appearance and a non-operating comparison article; spacecraft integration photo shows red protective cover, not exposed thruster finish.",
+    "references": [
+      {
+        "key": "photo",
+        "url": "https://science.nasa.gov/photojournal/psyches-hall-thruster/",
+        "locator": "NASA Photojournal PIA24030, paired ground-test and non-operating images, added 20 Sep 2021; NASA/JPL-Caltech, observation only",
+        "use": "visual"
+      },
+      {
+        "key": "installed",
+        "url": "https://www.jpl.nasa.gov/images/pia24789-psyches-thruster-integration-underway/",
+        "locator": "JPL PIA24789, July 2021 integration photo; NASA/JPL-Caltech, observation only",
+        "use": "visual"
+      },
+      {
+        "key": "history",
+        "url": "https://science.nasa.gov/mission/psyche/",
+        "locator": "NASA mission overview, actual launch 13 Oct 2023 and asteroid science objectives; historical identity only",
+        "use": "ratings"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status",
+          "role"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo",
+          "installed",
+          "history"
+        ],
+        "note": "Psyche extends civilian electric-propulsion history to a metal-rich asteroid mission launched in 2023."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo"
+        ],
+        "note": "Exterior caption or museum object description only, no image pixel measurement. Where an installed photo is contextual only, fine exterior details remain unknown."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m",
+          "propellants",
+          "pressure"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Intentionally unrecorded in the visual-reference survey, irrespective of public technical data."
+      }
+    ],
+    "propellants": [
+      "not recorded (visual-reference scope)"
+    ],
+    "pressure": [],
+    "limits": "Exterior/historical reference only; no operation, dimensions, mass, composition, engineering interfaces, control, scaling or performance recorded. Early photo captions anticipated a different launch year. Current NASA mission history controls the launch date; no test article claimed to be flight serial.",
+    "game": {
+      "notes": "Original fictional artwork only; no physical preset or operational parameters. No distinct electric-propulsion stock role established; retain as expansion context."
+    }
+  },
+  {
+    "id": "R2-orion-oms",
+    "variant": "Artemis I Orion European Service Module main engine exterior",
+    "program": "Artemis I / Orion uncrewed lunar flight test",
+    "region": "US / Europe",
+    "era": "2020s",
+    "status": "flown",
+    "role": "liquid-rocket",
+    "stock": [
+      "Engine"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Prominent bell appearance in actual in-flight imagery; neighboring hardware is exterior context and excluded from this one-engine record.",
+    "references": [
+      {
+        "key": "photo",
+        "url": "https://www.nasa.gov/gallery/artemis-i-in-flight/",
+        "locator": "NASA Artemis I In-Flight gallery, 7 Dec 2022 photo of service module engines; NASA, observation only",
+        "use": "visual"
+      },
+      {
+        "key": "history",
+        "url": "https://www.nasa.gov/reference/european-service-module/",
+        "locator": "NASA European Service Module reference, historical reuse lineage from Space Shuttle orbital-maneuvering engine; no operational values extracted",
+        "use": "ratings"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status",
+          "role"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo",
+          "history"
+        ],
+        "note": "Artemis I flew Orion on an uncrewed lunar mission in 2022. NASA confirms reuse heritage of its service engine family from Shuttle orbital-maneuvering hardware."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo"
+        ],
+        "note": "Exterior caption or museum object description only, no image pixel measurement. Where an installed photo is contextual only, fine exterior details remain unknown."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m",
+          "propellants",
+          "pressure"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Intentionally unrecorded in the visual-reference survey, irrespective of public technical data."
+      }
+    ],
+    "propellants": [
+      "not recorded (visual-reference scope)"
+    ],
+    "pressure": [],
+    "limits": "Exterior/historical reference only; no operation, dimensions, mass, composition, engineering interfaces, control, scaling or performance recorded. One engine family record; do not duplicate a separate Shuttle orbital-maneuvering entry or depict neighboring auxiliary devices as part of this engine. Flight image does not establish isolated rear housing.",
+    "game": {
+      "notes": "Original fictional artwork only; no physical preset or operational parameters. "
+    }
+  },
+  {
+    "id": "R2-change6-descent-context",
+    "variant": "Chang’e-6 (嫦娥六号) lander propulsion exterior context, flown combined lander-ascender",
+    "program": "Chang’e-6 lunar far-side sample-return mission",
+    "region": "China",
+    "era": "2020s",
+    "status": "flown",
+    "role": "spacecraft-propulsion-context",
+    "stock": [
+      "Engine"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Actual lunar-surface image of the combined lander/ascender; exterior spacecraft context, no isolated engine view proven.",
+    "references": [
+      {
+        "key": "photo",
+        "url": "https://english.www.gov.cn/news/202406/13/content_WS666a4a3fc6d0868f4e8e80c9.html",
+        "locator": "State Council English site, CNSA/Handout via Xinhua image of combination taken by released mini-rover 3 Jun 2024; published 13 Jun. Site expressly restricts reuse without written authorization; observation only",
+        "use": "visual"
+      },
+      {
+        "key": "history",
+        "url": "https://english.www.gov.cn/news/202406/25/content_WS667abca9c6d0868f4e8e88ba.html",
+        "locator": "Chinese government mission chronology, far-side lunar sampling and return, June 2024; historical context only",
+        "use": "ratings"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status",
+          "role"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo",
+          "history"
+        ],
+        "note": "Chang’e-6 collected and returned the first samples from the lunar far side. The actual mini-rover photo identifies the whole landed assembly."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo"
+        ],
+        "note": "Exterior caption or museum object description only, no image pixel measurement. Where an installed photo is contextual only, fine exterior details remain unknown."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m",
+          "propellants",
+          "pressure"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Intentionally unrecorded in the visual-reference survey, irrespective of public technical data."
+      }
+    ],
+    "propellants": [
+      "not recorded (visual-reference scope)"
+    ],
+    "pressure": [],
+    "limits": "Exterior/historical reference only; no operation, dimensions, mass, composition, engineering interfaces, control, scaling or performance recorded. Chinese propulsion-section contextual reference, not a separately visible engine, no family model or serial inferred. Related vehicle art belongs to R4; not a duplicate vehicle record, and no detailed nozzle premise established. Photo credit is China National Space Administration/Handout via Xinhua, and the site explicitly restricts reuse without written authorization.",
+    "game": {
+      "notes": "Original fictional artwork only; no physical preset or operational parameters. "
     }
   }
 ]

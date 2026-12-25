@@ -1,21 +1,36 @@
-# Hardware history and original-art reference index
+# Hardware history and original-art reference index · second edition
 
-25 December 2026. Six independent civilian hardware-history and visual-reference packets. **This is not a functional engineering catalogue.** The records organize recognizable exterior motifs and public historical evidence for original fictional game art. They intentionally avoid real propulsion, vehicle construction, operational performance and control-system implementation. The pre-existing brief's requested engineering/calibration tasks are outside this survey scope and not completed.
+25 December 2026. Expanded second edition, preserving all first-edition record IDs. Six independent civilian hardware-history and visual-reference packets. **This is not a functional engineering catalogue.** The records organize recognizable exterior motifs and public historical evidence for original fictional game art. They intentionally avoid real propulsion, vehicle construction, operational performance and control-system implementation. The pre-existing brief's requested engineering/calibration tasks are outside this survey scope and not completed.
 
 ## Deliverables
 
 | Packet | Scope | Records | Art shortlist | Report / data | Peer review |
 |---|---|---:|---:|---|---|
-| R1 | Civil launch-engine exterior history | 16 | 6 | [report](R1/report.md) · [records](R1/parts.json) | [R2 check](checks/R1-by-R2.md) |
-| R2 | Civil spacecraft-propulsion exterior history | 16 | 6 | [report](R2/report.md) · [records](R2/parts.json) | [R3 check](checks/R2-by-R3.md) |
-| R3 | Tank and stage skin history | 12 | 6 | [report](R3/report.md) · [records](R3/parts.json) | [R4 check](checks/R3-by-R4.md) |
-| R4 | Crew, lander and recovery appearance | 14 | 6 | [report](R4/report.md) · [records](R4/parts.json) | [R5 check](checks/R4-by-R5.md) |
-| R5 | Science spacecraft hardware and robotics | 18 | 5 | [report](R5/report.md) · [records](R5/parts.json) | [R6 check](checks/R5-by-R6.md) |
-| R6 | Civil aviation exterior parts | 18 | 6 | [report](R6/report.md) · [records](R6/parts.json) | [R1 check](checks/R6-by-R1.md) |
+| R1 | Civil launch-engine exterior history | 29 | 9 | [report](R1/report.md) · [records](R1/parts.json) | [R2 check](checks/R1-by-R2.md) |
+| R2 | Civil spacecraft-propulsion exterior history | 30 | 6 | [report](R2/report.md) · [records](R2/parts.json) | [R3 check](checks/R2-by-R3.md) |
+| R3 | Tank and stage skin history | 26 | 6 | [report](R3/report.md) · [records](R3/parts.json) | [R4 check](checks/R3-by-R4.md) |
+| R4 | Crew, lander and recovery appearance | 27 | 6 | [report](R4/report.md) · [records](R4/parts.json) | [R5 check](checks/R4-by-R5.md) |
+| R5 | Science spacecraft hardware and robotics | 37 | 5 | [report](R5/report.md) · [records](R5/parts.json) | [R6 check](checks/R5-by-R6.md) |
+| R6 | Civil aviation exterior parts | 32 | 6 | [report](R6/report.md) · [records](R6/parts.json) | [R1 check](checks/R6-by-R1.md) |
 
-**Total: 94 records, 35 shortlisted, 94 unique IDs.** A shortlist is an art recommendation, not permission to derive or change gameplay parameters. Some separate records describe overlapping exterior regions on one historical assembly. The number counts records, not independent hardware assemblies or individually verified serial-numbered objects.
+**Total: 181 records, 38 shortlisted, 181 unique IDs.** A shortlist is an art recommendation, not permission to derive or change gameplay parameters. Some separate records describe overlapping exterior regions on one historical assembly. The number counts records, not independent hardware assemblies or individually verified serial-numbered objects.
 
-[R3 storage-label table](R3/storage.csv) is provided in the expected schema but contains only fictional label placeholders, not real storage data. [Record guide](records.md), [survey brief](README.md), [structural checker](check.py) · [independent index audit](checks/INDEX-by-R1.md).
+[R3 storage-label table](R3/storage.csv) is provided in the expected schema but contains only fictional label placeholders, not real storage data. [Record guide](records.md), [survey brief](README.md), [structural checker](check.py).
+
+## Second-edition expansion and source coverage
+
+The expanded packet adds 87 records to the first edition's 94, including international historical families and more deeply identified civil/scientific exterior examples. Counts below use exact source URLs as authored; URLs may redirect or share the same underlying source, so these are not counts of independent confirmations. Public source metadata and selected independent caption checks do not constitute comprehensive pixel inspection, technical validation, or licensing.
+
+| Packet | First edition | Second edition | New records | Distinct linked source URLs in packet |
+|---|---:|---:|---:|---:|
+| R1 | 16 | 29 | 13 | 60 |
+| R2 | 16 | 30 | 14 | 61 |
+| R3 | 12 | 26 | 14 | 47 |
+| R4 | 14 | 27 | 13 | 70 |
+| R5 | 18 | 37 | 19 | 96 |
+| R6 | 18 | 32 | 14 | 67 |
+
+R1 and R2 extend the historical engine exterior timeline, with R2 adding five historical civilian electric-propulsion examples, no existing matching stock role. R3 expands named shell and body exterior families without actual storage-material data. R4 expands international crew, science-module and recovery visual leads; R5 adds historical science and electrical components, station hardware and civil docking concepts; R6 adds passenger aircraft types and provenance improvements, including limited whole-airliner dimensions and cabin-seat facts. Interpret published benign civil/scientific facts only within the expressly named source and assembly boundary; they are not general design values or prescriptions.
 
 ## Inventory counts
 
@@ -25,42 +40,65 @@ All category counts below use exact authored labels, including multinational lab
 
 | Era | Records |
 |---|---:|
+| 1910s | 1 |
 | 1920s | 1 |
-| 1930s | 2 |
-| 1950s | 3 |
-| 1960s | 18 |
-| 1970s | 3 |
+| 1930s | 5 |
+| 1950s | 7 |
+| 1960s | 29 |
+| 1960s–1970s | 1 |
+| 1970s | 9 |
 | 1970s–1980s | 1 |
-| 1980s | 1 |
+| 1980s | 5 |
+| 1980s–2000s | 1 |
 | 1980s–2010s | 1 |
-| 1990s | 4 |
-| 2000s | 11 |
+| 1990s | 9 |
+| 2000s | 24 |
 | 2000s–2010s | 1 |
-| 2010s | 24 |
-| 2010s–2020s | 2 |
-| 2020s | 22 |
+| 2010s | 37 |
+| 2010s–2020s | 5 |
+| 2020s | 44 |
 
 ### Region / program attribution
 
 | Region / program attribution | Records |
 |---|---:|
-| Canada | 2 |
+| Brazil | 1 |
+| Canada | 3 |
 | Canada / US | 1 |
 | Canada / multinational | 1 |
-| China | 1 |
-| Europe | 14 |
+| China | 9 |
+| China / Laos | 1 |
+| Europe | 24 |
 | Europe / ISS partnership | 1 |
+| Europe / Japan | 1 |
+| Europe / United States | 1 |
+| Europe/Russia | 1 |
+| Europe/UK | 1 |
 | France / Germany | 1 |
-| India | 4 |
-| Japan | 6 |
-| Russia | 2 |
+| France / Italy | 1 |
+| Germany | 1 |
+| India | 9 |
+| Japan | 15 |
+| Netherlands | 1 |
+| Russia | 3 |
+| Russia / Europe | 1 |
+| South Korea | 1 |
+| Spain | 1 |
 | Sweden / ESA | 1 |
-| UK | 1 |
-| US | 31 |
+| Switzerland / Belgium | 1 |
+| UK | 5 |
+| UK / France | 1 |
+| US | 46 |
+| US / Europe | 1 |
 | US / Japan | 1 |
+| US/Russia | 1 |
 | US/Russia/international | 1 |
-| US/international | 3 |
-| United States | 22 |
+| US/USSR | 1 |
+| US/international | 4 |
+| USSR | 3 |
+| USSR / Russia | 2 |
+| United States | 32 |
+| United States / Canada | 1 |
 | United States / New Zealand | 1 |
 
 ### Role label
@@ -70,45 +108,51 @@ All category counts below use exact authored labels, including multinational lab
 | airbreathing | 5 |
 | antenna | 1 |
 | battery | 3 |
-| bipropellant-rcs | 1 |
-| civil-docking-exterior | 1 |
+| bipropellant-rcs | 2 |
+| cabin-art | 11 |
+| civil-docking-exterior | 7 |
 | cold-gas | 1 |
 | control-surface-art | 4 |
-| crew-capsule | 4 |
+| crew-capsule | 7 |
 | deployable-science-structure | 1 |
+| electric-propulsion | 5 |
 | fin | 1 |
-| generator | 1 |
+| generator | 3 |
 | intake | 1 |
 | lander-cabin | 1 |
-| lander-exterior | 2 |
+| lander-exterior | 3 |
 | lander-gear | 1 |
-| landing-gear | 2 |
-| lifting-vehicle-exterior | 1 |
-| liquid-rocket | 20 |
-| monopropellant | 4 |
-| nose-art | 1 |
+| landing-gear | 3 |
+| lifting-vehicle-exterior | 2 |
+| liquid-rocket | 35 |
+| monopropellant | 5 |
+| nose-art | 2 |
 | observation-cabin | 1 |
-| orbital-cabin | 1 |
+| orbital-cabin | 8 |
 | parachute-art | 2 |
-| probe-bus | 2 |
-| robotic-arm | 1 |
+| probe-bus | 5 |
+| research-cabin | 1 |
+| robotic-arm | 2 |
 | robotic-manipulator | 1 |
 | sample-return-exterior | 1 |
+| science-antenna | 1 |
 | science-camera | 1 |
-| solar-array | 4 |
-| solid | 6 |
-| tank-visual | 12 |
+| science-platform | 1 |
+| solar-array | 7 |
+| solid | 9 |
+| spacecraft-propulsion-context | 2 |
+| tank-visual | 26 |
 | truss | 1 |
-| wheel | 1 |
-| wing | 3 |
+| wheel | 3 |
+| wing | 4 |
 | wingtip-art | 1 |
 
 ### Historical flight status
 
 | Historical flight status | Records |
 |---|---:|
-| flown | 92 |
-| tested | 2 |
+| flown | 174 |
+| tested | 7 |
 
 ## Stock coverage
 
@@ -116,32 +160,32 @@ Rows use the 35 stock manifest names only; test fixtures excluded. A mapped row 
 
 | Stock | Record IDs | Disposition |
 |---|---|---|
-| Capsule | `R4-mercury-friendship7`, `R4-gemini-iv`, `R4-apollo-columbia`, `R4-soyuz-tma19m` | Visual/history candidate(s); no real interoperability established. |
-| Tank | `R3-apollo11-s-ic`, `R3-apollo11-s-ii`, `R3-apollo11-s-ivb`, `R3-shuttle-sts3-external`, `R3-ariane5-juice-upper`, `R3-ariane6-first-upper` | R3 exterior-only stage skins; no measured capacity or mass. |
-| Gear | `R4-eagle-landing-feet`, `R4-surveyor-3`, `R4-vikram-chandrayaan3` | Visual/history candidate(s); no real interoperability established. |
-| Engine | `R1-goddard-1926`, `R1-j2`, `R1-rl10`, `R1-vinci`, `R1-aestus`, `R1-ce20`, `R1-le5b`, `R2-apollo-sps`, `R2-apollo-lm-ascent`, `R2-apollo-lm-descent`, `R2-perseverance-descent` | R1/R2 cross-packet exterior references; Goddard 1926 is a contextual historical vehicle image, not an isolated engine. Physical equivalence not established. |
+| Capsule | `R4-mercury-friendship7`, `R4-gemini-iv`, `R4-apollo-columbia`, `R4-soyuz-tma19m`, `R4-vostok-1`, `R4-shenzhou-16-return`, `R4-orion-artemis2-cabin` | Visual/history candidate(s); no real interoperability established. |
+| Tank | `R3-apollo11-s-ic`, `R3-apollo11-s-ii`, `R3-apollo11-s-ivb`, `R3-shuttle-sts3-external`, `R3-ariane5-juice-upper`, `R3-ariane6-first-upper`, `R3-ariane6-first-main` | R3 exterior-only stage skins; no measured capacity or mass. |
+| Gear | `R4-eagle-landing-feet`, `R4-surveyor-3`, `R4-vikram-chandrayaan3`, `R4-philae-exterior` | Visual/history candidate(s); no real interoperability established. |
+| Engine | `R1-goddard-1926`, `R1-j2`, `R1-rl10`, `R1-vinci`, `R1-aestus`, `R1-ce20`, `R1-le5b`, `R1-hm7b`, `R1-m10`, `R1-le5`, `R1-ce75`, `R1-tq15a`, `R2-apollo-sps`, `R2-apollo-lm-ascent`, `R2-apollo-lm-descent`, `R2-perseverance-descent`, `R2-soyuz19-service`, `R2-surveyor-vernier`, `R2-orion-oms`, `R2-change6-descent-context` | R1/R2 cross-packet exterior references; physical equivalence not established. |
 | Split | — | Unsupported historical inline release mechanism (R5); generic game-only design. |
-| Core | `R3-apollo11-s-ic`, `R3-apollo11-s-ii`, `R3-apollo11-s-ivb`, `R3-artemis1-core`, `R3-ariane6-first-upper`, `R3-hiia-hayabusa2`, `R3-pslv-aditya` | Visual/history candidate(s); no real interoperability established. |
-| Booster | `R2-shuttle-srb`, `R2-ariane5-webb-booster`, `R2-h2a-srba`, `R2-pslv-xl-chandrayaan`, `R2-vega-p120c`, `R2-vega-zefiro9` | Visual/history candidate(s); no real interoperability established. |
-| Main | `R1-f1`, `R1-rs25`, `R1-viking5`, `R1-vulcain`, `R1-vulcain2`, `R1-vulcain21`, `R1-le7a`, `R1-le9`, `R1-rutherford` | Visual/history candidate(s); no real interoperability established. |
+| Core | `R3-apollo11-s-ic`, `R3-apollo11-s-ii`, `R3-apollo11-s-ivb`, `R3-artemis1-core`, `R3-ariane6-first-upper`, `R3-hiia-hayabusa2`, `R3-pslv-aditya`, `R3-vanguard1-core`, `R3-saturn1-sa5`, `R3-soyuz19-instrument`, `R3-soyuz-gaia-core`, `R3-longmarch5-change6`, `R3-longmarch8-queqiao2`, `R3-apollo11-service`, `R3-artemis1-esm`, `R3-lvm3-chandrayaan3`, `R3-falcon9-crew1`, `R3-ariane6-first-main` | Visual/history candidate(s); no real interoperability established. |
+| Booster | `R2-shuttle-srb`, `R2-ariane5-webb-booster`, `R2-h2a-srba`, `R2-pslv-xl-chandrayaan`, `R2-vega-p120c`, `R2-vega-zefiro9`, `R2-mercury-retro`, `R2-sls-artemis1-srb`, `R2-hs200-gaganyaan` | Visual/history candidate(s); no real interoperability established. |
+| Main | `R1-f1`, `R1-rs25`, `R1-viking5`, `R1-vulcain`, `R1-vulcain2`, `R1-vulcain21`, `R1-le7a`, `R1-le9`, `R1-rutherford`, `R1-prometheus`, `R1-le7`, `R1-yf77`, `R1-nk33`, `R1-be3pm`, `R1-merlin`, `R1-kre075`, `R1-teprelb` | Visual/history candidate(s); no real interoperability established. |
 | Adapter | `R3-artemis1-lvsa`, `R3-artemis1-osa` | Visual/history candidate(s); no real interoperability established. |
 | Radial | — | Unsupported historical radial release mechanism (R5); generic game-only design. |
 | SpringRail | — | Unsupported historical separator/slide mechanism (R5); generic game-only design. |
-| Jet | `R2-magellan-thrusters`, `R2-gpim-gr1`, `R2-prisma-ecaps`, `R2-rubicon-demo`, `R2-lisa-pathfinder`, `R2-apollo-sm-quad` | Visual/history candidate(s); no real interoperability established. |
-| Probe | `R5-vanguard1`, `R5-voyager-bus` | Visual/history candidate(s); no real interoperability established. |
+| Jet | `R2-magellan-thrusters`, `R2-gpim-gr1`, `R2-prisma-ecaps`, `R2-rubicon-demo`, `R2-lisa-pathfinder`, `R2-apollo-sm-quad`, `R2-mercury-jet`, `R2-gemini-oams` | Visual/history candidate(s); no real interoperability established. |
+| Probe | `R5-vanguard1`, `R5-voyager-bus`, `R5-aryabhata`, `R5-giotto-body`, `R5-akatsuki-body` | Visual/history candidate(s); no real interoperability established. |
 | Battery | `R5-hubble-bmu`, `R5-iss-liion-oru`, `R5-perseverance-battery` | Visual/history candidate(s); no real interoperability established. |
-| Solar | `R5-vanguard1`, `R5-rosetta-wing`, `R5-juno-pva`, `R5-irosa-1b`, `R5-hubble-sa3` | Visual/history candidate(s); no real interoperability established. |
-| Wheel | `R5-perseverance-wheel` | Visual/history candidate(s); no real interoperability established. |
-| Cabin | `R4-soyuz-tma20-orbital`, `R4-iss-cupola`, `R4-eagle-cabin` | Visual/history candidate(s); no real interoperability established. |
-| Generator | `R5-mmrtg` | Visual/history candidate(s); no real interoperability established. |
+| Solar | `R5-vanguard1`, `R5-rosetta-wing`, `R5-juno-pva`, `R5-irosa-1b`, `R5-hubble-sa3`, `R5-aryabhata`, `R5-giotto-body`, `R5-sojourner-solar`, `R5-pragyan-solar`, `R5-opportunity-solar` | Visual/history candidate(s); no real interoperability established. |
+| Wheel | `R5-perseverance-wheel`, `R5-sojourner-wheel`, `R5-yutu2-wheel` | Visual/history candidate(s); no real interoperability established. |
+| Cabin | `R4-soyuz-tma20-orbital`, `R4-iss-cupola`, `R4-eagle-cabin`, `R4-piccard-1932-gondola`, `R4-tiangong-tianhe`, `R4-mir-core`, `R4-skylab-workshop`, `R4-iss-columbus`, `R4-iss-kibo-pm`, `R4-iss-kibo-elmps`, `R4-discovery-cabin-exterior`, `R4-iss-beam` | Visual/history candidate(s); no real interoperability established. |
+| Generator | `R5-mmrtg`, `R5-snap27-apollo14`, `R5-new-horizons-rtg` | Visual/history candidate(s); no real interoperability established. |
 | Parachute | `R4-orion-eft1-main` | Visual/history candidate(s); no real interoperability established. |
 | SideChute | `R4-dragon-demo1-canopy` | Generic canopy appearance only; true historical side attachment unsupported. |
 | Impactor | — | Gameplay-only effect; no real analogue researched. |
 | Radiant | — | Gameplay-only effect; no real analogue researched. |
 | Burst | — | Gameplay-only effect; no real analogue researched. |
-| Fuselage | `R3-stargazer-fuselage` | Visual/history candidate(s); no real interoperability established. |
+| Fuselage | `R3-stargazer-fuselage`, `R3-soyuz19-instrument`, `R3-apollo11-service`, `R3-artemis1-esm`, `R3-atv-julesverne`, `R3-htv1-cargo`, `R3-cygnus-ng13`, `R6-dove-cabin`, `R6-comet1a-cabin`, `R6-dc3-cabin`, `R6-ys11-cabin`, `R6-atr72-cabin`, `R6-a380-cabin`, `R6-f13-skin`, `R6-f27-cabin`, `R6-c909-cabin`, `R6-e195e2-cabin`, `R6-viscount-cabin` | Visual/history candidate(s); no real interoperability established. |
 | Turbofan | `R6-jt8d`, `R6-pw1500g`, `R6-hf120` | Visual/history candidate(s); no real interoperability established. |
-| SurveyWing | `R6-skyhawk-wing` | Visual/history candidate(s); no real interoperability established. |
+| SurveyWing | `R6-skyhawk-wing`, `R6-rapide-wing` | Visual/history candidate(s); no real interoperability established. |
 | ScoutWing | `R6-737-wing` | Visual/history candidate(s); no real interoperability established. |
 | SwiftWing | `R6-787-wing` | Visual/history candidate(s); no real interoperability established. |
 | Fin | `R6-starship-wingtip-fin`, `R6-a350-tip` | Upright/wingtip visual analogue, not a flight-control specification. |
@@ -150,9 +194,25 @@ Rows use the 35 stock manifest names only; test fixtures excluded. A mapped row 
 | Canard | `R6-starship-canard` | Visual/history candidate(s); no real interoperability established. |
 | Elevon | `R6-av36-trailing-edge` | Tailless trailing-edge visual analogy only; exact identity and mechanism missing. |
 | Stabilator | `R6-archer-tail` | Horizontal tail art analogue only; moving mechanism not verified. |
-| RunwayWheel | `R6-247-gear`, `R6-caravan-gear` | Visual/history candidate(s); no real interoperability established. |
+| RunwayWheel | `R6-247-gear`, `R6-caravan-gear`, `R6-dash8-gear` | Visual/history candidate(s); no real interoperability established. |
 
-Mapped stock entries: 29 of 35. Unmapped stock entries: Split, Radial, SpringRail, Impactor, Radiant, Burst. Struts are a visual concept rather than a separate stock name: R5-s1-truss is an equipped station section, not an empty structural member. Additional concepts with no stock role occur in packet reports.
+Mapped stock entries: 29 of 35. Unmapped stock entries: Split, Radial, SpringRail, Impactor, Radiant, Burst. Struts are a visual concept rather than a separate stock name: R5-s1-truss is an equipped station section, not an empty structural member. Additional concepts with no stock role occur in packet reports. **Electric propulsion:** five civil historical exterior records in R2 (Deep Space 1, Hayabusa, SMART-1, BepiColombo, Psyche); no corresponding stock electric-propulsion entry. These are distinct visual/history subjects; no performance, power, sizing or actual functionality proposal.
+
+## Dedicated civil docking and berthing history
+
+[R5 civil docking and berthing report section](R5/report.md#civil-docking-and-berthing-history-expanded) compares family history and actual civil mission pairings; [R6 review](checks/R5-by-R6.md#second-edition-review-25-december-2026) independently reopens the significant primary sources. The seven records (six additions plus existing IDA) have no current stock docking-port role. They do **not** map to Split, Radial or SpringRail. Historical compatibility below means a documented civil mission or standard distinction, not physically interchangeable stock parts.
+
+| Record | Historical family / mission | Evidence boundary |
+|---|---|---|
+| R5-apollo-probe-drogue | Apollo CSM/LM conventional family | Not equivalent to Soviet family merely by general appearance |
+| R5-soyuz-progress-port | Conventional Soyuz/Progress family | Not a universal assertion across all variants; not modified ASTP Soyuz |
+| R5-astp-apas75 | Apollo–Soyuz Test Project, APAS-75 and dedicated civil transfer module | Dedicated connection documented; not a claim of universal compatibility |
+| R5-apas95-sts71 | Shuttle–Mir, then Shuttle–ISS APAS-95 lineage | APAS-89 immediate predecessor; heritage is not full interoperability |
+| R5-cbm-cygnus | Common Berthing Mechanism (CBM), civil ISS cargo examples | Berthing is distinct from IDSS docking; photograph context includes other hardware |
+| R5-ida2 | Station-side International Docking Adapter | IDSS common standard, not proprietary product; exterior-only |
+| R5-dragon-idss | Commercial Crew Dragon vehicle-side compatible implementation | Demonstrated Demo-1 and Demo-2; not relabelled NASA NDS |
+
+Japanese HTV civil berthing, earlier/later cargo Dragon histories, European ATV docking and Chinese Shenzhou/Tiangong mission histories broaden the comparison. The sources do not establish universal national-family interoperability, joining procedure, mating/interface dimensions, operational control, loads or real vehicle fit. The only proposed future game concept is independent fictional non-engineered dock-themed artwork.
 
 ## Shortlists
 
@@ -164,6 +224,9 @@ Mapped stock entries: 29 of 35. Unmapped stock entries: Split, Radial, SpringRai
 - `R1-vulcain21`: Vulcain 2.1 (Ariane 6 M1 demonstration flight model reference)
 - `R1-ce20`: CE20 (original LVM3 generation, preflight reference)
 - `R1-rutherford`: Rutherford family (generic Electron product image; photographed subvariant unconfirmed)
+- `R1-hm7b`: SEP HM-7B (Ariane 4 historic archive)
+- `R1-le5`: LE-5 (original H-I family)
+- `R1-yf77`: YF-77 (Long March 5 lunar and Mars science family; exhibition)
 
 ### R2 — Civil spacecraft-propulsion exterior history
 
@@ -211,33 +274,34 @@ Mapped stock entries: 29 of 35. Unmapped stock entries: Split, Radial, SpringRai
 
 ## Duplicate and assembly-boundary ledger
 
+- R1 Goddard and TEPREL-B are historical contextual photo leads rather than verified standalone engine views. The LE-7 and LE-7A share an archive source; their historical identities are distinct but the source is not independent corroboration of both specimens.
 - Cross-packet Apollo and Shuttle stage/engine references concern named components of the same historical program, not independent whole-stage mass. R1/R2 propulsion art, R3 stage exteriors, R4 cabin/recovery art, R5 electrical and science hardware are separate descriptive boundaries. Neither a stage nor an entire capsule is a sum of fields in these packets.
 - P120C is one canonical record across launcher programs; do not duplicate it for each program. A grouped pod is one exterior subject, not an asserted count of standalone jets.
-- Mercury, Apollo, lunar descent cabin/gear and later landers have distinct descriptive boundaries. R4 cabin/gear visual references do not include an implied engine or electrical subsystem. R2 and R5 own those separate appearance references.
+- Mercury, Apollo, lunar descent cabin/gear and later landers have distinct descriptive boundaries. R4 cabin/gear visual references do not include an implied engine or electrical subsystem. R4-iss-columbus is the single canonical Columbus laboratory record; R5-columbus-module was a second-edition duplicate draft and was removed, with its source context cross-referenced in R5. It is not counted separately. R2 and R5 own those separate appearance references.
 - Vanguard solar cells already appear on the body; Voyager electronics housing excludes dish; Hubble and Rosetta power subsystem records are separate from the host. R5 installed/equipped system figures must not be counted as empty frames or added to whole spacecraft totals. The R5 Perseverance generator, batteries, wheels and scientific cameras are components of the installed rover, not extra rover totals. ISS truss, docking ring, arm and manipulator are separate appearance boundaries; do not add equipped-section or station totals twice.
-- R6 JT8D nacelle and 727 intake art are overlapping visible regions of the same illustrative nacelle, not separate engines. Starship canard and wingtip references are two visible surfaces of one aircraft; Caravan cowling and fixed wheel are distinct visible regions; the cowling is not a separately catalogued nose component. No complete aircraft mass is assigned to a component.
+- R6 JT8D nacelle and 727 intake art are overlapping visible regions of the same illustrative nacelle, not separate engines. Starship canard and wingtip references are two visible surfaces of one aircraft; Caravan installed engine/cowling context and fixed wheel are distinct visible regions, not separate nose hardware. No complete aircraft mass is assigned to a component.
 - No mass aggregation, socket match, operational fit, flow, sizing, calibration or real integrated spacecraft/aircraft model is established by this index.
 
 ## Unresolved evidence and owners
 
 | Owner | Outstanding scope gap |
 |---|---|
-| R1 | Real engine dimensions, recipes, operating values, installed boundaries, and Russian/Chinese civil sources unavailable in scope. |
+| R1 | Real engine dimensions, recipes, operating values and installed boundaries are outside scope. Second edition includes China and USSR/Russia civilian program histories; exact photo identity and further primary exterior views remain gaps. |
 | R2 | No real propulsion sizing, curves, propellants or mechanism details; early era/more regional coverage missing. |
 | R3 | No actual storage chemistry/conditions, capacities or tank dimensions. Abstract LF/OX/Solid labels only. |
 | R4 | SideChute exact radial historical match missing; overall exhibit dimensions only where scoped, no recovery operations or functional lunar stack. |
-| R5 | No Split/Radial/SpringRail analogues, actuator/control specifications, fuel cell, reaction wheel, or independently identified telescoping section. Hubble battery-module source mass and height discrepancies remain unresolved; retained as conflicting published values, not a settled dry mass. |
+| R5 | No Split/Radial/SpringRail analogues, actuator/control specifications, fuel cell, reaction wheel, or independently identified telescoping section. Some source conflicts unresolved. |
 | R6 | True elevon and stabilator mechanism, ventral keel, specific installed suffix and clear reference imagery remain incomplete; no engine curves, control geometry, or sizing. |
 | All | Source rights remain uncleared; no images copied. Some sites were available only by indexed captions; exact photo serials and exterior visual inspection remain incomplete. Every shortlisted item is a lead for original non-branded artwork, not a rights-cleared asset. |
 
-### Review findings retained
+### Review findings retained across editions
 
-- R1: Smithsonian direct-page access and photographed Rutherford suffix are unresolved; see [R2 check](checks/R1-by-R2.md).
-- R2: the initially cited 2008 rollout image lacked flight-specimen provenance for the later Hubble servicing mission; preserve the revised historical photo boundary and ground-development-vs-flight distinction from [R3 check](checks/R2-by-R3.md).
-- R3: [R4 check](checks/R3-by-R4.md) prompted clarification that the NASA educational text uses dry/wet terms colloquially in one passage; the author distinguished formal and colloquial definitions and corrected archive locators.
-- R4: the Demo-1 canopy source is a generic exterior example, not proof of side mounting; see [R5 check](checks/R4-by-R5.md).
-- R5: [R6 check](checks/R5-by-R6.md) identified wheel photo engineering-model versus flight-hardware provenance, corrected by the author. NASA archive and replacement-battery workshop disagree on module mass and envelope; both remain visibly unresolved, with no settled mass or height.
-- R6: [R1 check](checks/R6-by-R1.md) corrected Model 2000A era and documented JT8D-1 separately from hidden installed engine, plus source credits and the 247D civil-design/service-history distinction. A220 direct-image verification remains missing.
+- R1: earlier inaccessible Smithsonian direct source and photographed Rutherford suffix remain uncertain; see [R2 check](checks/R1-by-R2.md).
+- R2: first-edition launch image correction distinguishes preparation-era context from the actual named servicing mission photograph; see [R3 check](checks/R2-by-R3.md).
+- R3: [R4 check](checks/R3-by-R4.md) prompted clarification of historical mass-accounting terminology and archive locators; expanded source checks remain separate from physical reconstruction.
+- R4: generic exterior recovery appearance does not establish side mounting. Expanded BEAM module identification distinguishes the official Bigelow Expandable Activity Module name from the image page's alternate title; see [R5 check](checks/R4-by-R5.md).
+- R5: flight-vs-engineering-model rover wheel correction retained; battery envelope/mass conflicts unresolved. Expanded docking family/history boundary supported by selected public sources; NASA Cygnus CBM photograph includes other visible hardware, ISRO 46 W page labels onboard rather than expressly array generation, and specific photo credits identified. R5 reconciled these issues: CBM context caveat, specific photo credits and Aryabhata onboard-power boundary now retained; no standalone Columbus duplicate. See [R6 check](checks/R5-by-R6.md).
+- R6: first-edition Starship date, JT8D designation/source and civil-service/rights corrections retained; second edition supplements all six shortlists with additional publisher or disclosed auxiliary references. Second-edition independent peer source replay supported all four numeric civilian passenger-context claims, corrected Trident type photo vs exhibit serial, Rapide/DC-3 historical specimen context and ANA retrieval caveat, added Saga Prefecture alternate exhibit source and photo credits. True elevon, stabilator and keel identities remain limited visual analogues; no actual component ratings or dimensions derived.
 
 ## Paper-only visual concepts
 
@@ -249,4 +313,4 @@ These are separate moodboards, not hardware combinations, assemblies or recommen
 
 ## Handoff gate
 
-Run the packet checker and six ring reviews. A pass confirms required files and structural consistency only. Review the reports for amended evidence disputes, retain missing fields and clearly separate historical evidence from fictional art proposals. This survey does not authorize or support physical implementation or flight simulations, and no runtime or stock manifest changes have been made. The next art-only review can inspect linked photographs, clear licenses if any images are desired, create original stylized designs, and check that every stock slot and gap remains clearly labelled.
+Run the packet checker and six ring reviews; first-edition review evidence is retained alongside separate second-edition checks. The index audit is [R1 review](checks/INDEX-by-R1.md). A pass confirms required files and structural consistency only. Review the reports for amended evidence disputes, retain missing fields and clearly separate historical evidence from fictional art proposals. This survey does not authorize or support physical implementation or flight simulations, and no runtime or stock manifest changes have been made. The next art-only review can inspect linked photographs, clear licenses if any images are desired, create original stylized designs, and check that every stock slot and gap remains clearly labelled.
