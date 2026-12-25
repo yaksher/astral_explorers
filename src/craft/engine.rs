@@ -19,6 +19,20 @@ impl Propellant {
         }
     }
 
+    /// Nominal kilograms of liquid oxygen per kilogram of fuel.
+    pub fn oxidizer_ratio(self) -> f64 {
+        match self {
+            Self::Kerosene => 2.27,
+            Self::Methane => 3.4,
+            Self::Hydrogen => 5.5,
+        }
+    }
+
+    pub fn mixture(self) -> [f64; 2] {
+        let fuel = (1. + self.oxidizer_ratio()).recip();
+        [fuel, 1. - fuel]
+    }
+
     // Effective hot-gas properties for oxygen-fed engines. Gameplay presets
     // without a chemical equilibrium solver or changes to tank plumbing.
     fn gas(self) -> (f64, f64, f64) {
@@ -47,7 +61,7 @@ pub struct EngineDesign {
 impl EngineDesign {
     pub const PRESSURE: RangeInclusive<u16> = 30..=250;
     pub const THROAT: RangeInclusive<u8> = 5..=32;
-    pub const EXIT: RangeInclusive<u8> = 45..=100;
+    pub const EXIT: RangeInclusive<u8> = 40..=100;
     pub const LENGTH: RangeInclusive<u8> = 35..=85;
     pub const CONTOUR: RangeInclusive<u8> = 0..=100;
 
@@ -62,19 +76,26 @@ impl EngineDesign {
         if !Self::supports(part) {
             return None;
         }
-        let hydrogen = matches!(part, Part::FiveJ2 | Part::J2);
+        // Closest practical settings on the installed Saturn mounts.
+        // Only the starting dimensions are presets. All ratings use the solver.
+        let (propellant, pressure_bar, throat, exit, length) = match part {
+            Part::FiveF1 => (Propellant::Kerosene, 68, 28, 100, 76),
+            Part::FiveJ2 => (Propellant::Hydrogen, 54, 11, 60, 75),
+            Part::J2 => (Propellant::Hydrogen, 50, 7, 40, 77),
+            _ if cluster => (Propellant::Kerosene, 100, 0, 60, 78),
+            _ => (Propellant::Kerosene, 60, 0, 78, 78),
+        };
         let mut design = Self {
-            propellant: if hydrogen {
-                Propellant::Hydrogen
-            } else {
-                Propellant::Kerosene
-            },
-            pressure_bar: if cluster && !hydrogen { 100 } else { 60 },
-            throat: 0,
-            exit: if cluster && !hydrogen { 60 } else { 78 },
-            length: 78,
+            propellant,
+            pressure_bar,
+            throat,
+            exit,
+            length,
             contour: 75,
         };
+        if throat > 0 {
+            return Some(design);
+        }
         // Start near the installed vacuum thrust with a typical
         // thrust coefficient of 1.8.
         let area = spec.thrust / (1.8 * design.pressure_pa() * design.bells(part) as f64);
@@ -201,15 +222,69 @@ impl EngineCurve {
 }
 
 impl EngineDesign {
-    /// Choked mass flow and isentropic expansion following NASA Glenn's
-    /// Rocket Thrust Equation. Solve only the supersonic branch of A/A*.
+    fn nozzle(self, part: Part) -> Nozzle {
+        Nozzle {
+            propellant: self.propellant,
+            pressure: self.pressure_pa(),
+            throat: self.radius_at(part, 0.),
+            exit: self.exit_radius(part),
+            length: self.length(part),
+            curvature: self.curvature(),
+            bells: self.bells(part) as f64,
+        }
+    }
+
+    /// Whole engine, including all bells and their feed hardware, in kg.
+    pub fn dry_mass(self, part: Part) -> f64 {
+        self.nozzle(part).dry_mass()
+    }
+
     pub fn curve(self, part: Part) -> EngineCurve {
         assert!(self.valid(part));
+        self.nozzle(part).curve()
+    }
+}
+
+/// Physical inputs after resolving the mount size. Radii and length in m,
+/// chamber pressure in Pa. Reference cases can bypass the slider increments.
+#[derive(Clone, Copy)]
+struct Nozzle {
+    propellant: Propellant,
+    pressure: f64,
+    throat: f64,
+    exit: f64,
+    length: f64,
+    curvature: f64,
+    bells: f64,
+}
+
+impl Nozzle {
+    fn dry_mass(self) -> f64 {
+        // Two frusta meet at the midpoint of the same quadratic as the mesh.
+        let mid = self.throat + (self.exit - self.throat) * (0.5 + 0.25 * self.curvature);
+        let skin =
+            |a: f64, b: f64| PI * (a + b) * ((b - a).powi(2) + (0.5 * self.length).powi(2)).sqrt();
+        let area = skin(self.throat, mid) + skin(mid, self.exit);
+        // Empirical allowances for cooling jacket, chamber, pumps and
+        // fittings. Calibration and limitations in design/engine-model.md.
+        let jacket = area * (6. + 10. * self.exit);
+        let load_kn = self.pressure * PI * self.throat.powi(2) * 0.001;
+        let feed = match self.propellant {
+            Propellant::Kerosene => 1.,
+            Propellant::Methane => 1.15,
+            Propellant::Hydrogen => 1.4,
+        };
+        self.bells * (8. + jacket + 1.7 * feed * load_kn)
+    }
+
+    /// Choked mass flow and isentropic expansion following NASA Glenn's
+    /// Rocket Thrust Equation. Solve only the supersonic branch of A/A*.
+    fn curve(self) -> EngineCurve {
         let (gamma, gas, temp) = self.propellant.gas();
         let power = (gamma + 1.) / (2. * (gamma - 1.));
         let area =
             |mach: f64| ((2. + (gamma - 1.) * mach * mach) / (gamma + 1.)).powf(power) / mach;
-        let expansion = self.expansion();
+        let expansion = (self.exit / self.throat).powi(2);
         let (mut lo, mut hi) = (1., 12.);
         for _ in 0..36 {
             let m = 0.5 * (lo + hi);
@@ -220,15 +295,14 @@ impl EngineDesign {
             }
         }
         let mach = 0.5 * (lo + hi);
-        let pc = self.pressure_pa();
-        let rt = self.radius_at(part, 0.);
-        let throat = PI * rt * rt * self.bells(part) as f64;
+        let pc = self.pressure;
+        let throat = PI * self.throat * self.throat * self.bells;
         let flow = throat * pc * (gamma / (gas * temp)).sqrt() * (2. / (gamma + 1.)).powf(power);
         let exit = (1. + 0.5 * (gamma - 1.) * mach * mach).powf(-gamma / (gamma - 1.));
         // Cone divergence factor, using a blend of mean and lip slope
         // for curved bells. A small fixed velocity loss covers friction.
-        let slope = (self.exit_radius(part) - rt) / self.length(part);
-        let angle = (slope * (1. - 0.8 * self.curvature())).atan();
+        let slope = (self.exit - self.throat) / self.length;
+        let angle = (slope * (1. - 0.8 * self.curvature)).atan();
         let efficiency = 0.965 * 0.5 * (1. + angle.cos());
         // mdot * Ve = gamma * Pe * Me^2 * Ae. Add pressure thrust once.
         let force = |m: f64, ratio: f64, ambient: f64, expansion: f64| {
@@ -258,6 +332,9 @@ impl EngineDesign {
 }
 
 #[cfg(test)]
+mod reference;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -285,7 +362,7 @@ mod tests {
                 last_isp = vacuum.isp;
                 assert!((240.0..500.).contains(&vacuum.isp));
                 assert!((0.6..1.5).contains(&(vacuum.thrust / part.spec().thrust)));
-                for (throat, exit, length, contour) in [(5, 100, 35, 0), (32, 45, 85, 100)] {
+                for (throat, exit, length, contour) in [(5, 100, 35, 0), (32, 40, 85, 100)] {
                     let design = EngineDesign {
                         throat,
                         exit,
