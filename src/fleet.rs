@@ -90,13 +90,13 @@ impl Flight {
         let u = Vec3::new(x, EARTH_RADIUS, z).normalized();
         let up = turn(u);
         let east = turn((Vec3::X - u * u.x).normalized());
-        self.attitude.basis = rotation::Basis {
-            nose: east,
-            right: east.cross(up),
-        };
         self.set_autopilot(false);
         self.throttle = 0.;
         let props = self.airframe.properties(&self.stages);
+        let (hull, center) = self.geometry(props);
+        let pitch = hull.runway_pitch(center);
+        let right = east.cross(up);
+        self.attitude.basis = rotation::Basis { nose: east, right }.turn(right * pitch);
         self.attitude.match_surface_spin(Body::Earth, props.inertia);
         let (hull, center) = self.geometry(props);
         // Refuse to start in a runway excavation. Away from edits the whole
@@ -108,7 +108,8 @@ impl Flight {
             rotation::Basis {
                 right: Vec3::X,
                 nose: Vec3::Y,
-            },
+            }
+            .turn(Vec3::X * pitch),
             center,
         );
         if c.x.abs() + half.x > f64::from(crate::facilities::RUNWAY_HALF_WIDTH)

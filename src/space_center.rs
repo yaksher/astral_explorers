@@ -421,7 +421,10 @@ fn hangar_enter_and_runway_button_roll_out_in_new_and_parked_worlds() {
         assert_eq!(ship.ships().count(), if parked { 2 } else { 1 });
         assert_eq!(ship.throttle, 0.);
         assert!(ship.direction().dot(ship.east()) > 0.999);
-        assert!(ship.direction().dot(ship.up()).abs() < 0.001);
+        // The single nose wheel extends slightly below the splayed
+        // main gear. Both sit on the same runway when the jet is parked.
+        let pitch = ship.direction().dot(ship.up()).asin().to_degrees();
+        assert!((0.77..0.81).contains(&pitch), "{pitch}");
     }
 }
 

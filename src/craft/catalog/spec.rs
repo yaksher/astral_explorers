@@ -105,6 +105,41 @@ fn default_side_cd() -> f64 {
     0.45
 }
 
+/// Passive landing gear. Each tyre is measured across the loaded tread.
+/// Width of the whole axle and extended reach come from the module.
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Undercarriage {
+    pub radius: f32,
+    pub tread: f32,
+    pub twin: bool,
+    pub rolling: f64,
+    pub braking: f64,
+}
+
+impl Undercarriage {
+    pub(crate) const ROVER_RESISTANCE: f64 = 0.045;
+
+    /// The central strut must fit between the paired wheels.
+    pub fn strut_half(self, width: f32) -> f32 {
+        if self.twin {
+            (0.275 * width).min(0.45 * (width - 2. * self.tread))
+        } else {
+            0.275 * width
+        }
+    }
+
+    /// The two outer sidewalls of paired tyres lie at the ends of the axle.
+    pub fn centers(self, width: f32) -> impl Iterator<Item = f32> {
+        let half = if self.twin {
+            0.5 * (width - self.tread)
+        } else {
+            0.
+        };
+        std::iter::once(-half).chain(self.twin.then_some(half))
+    }
+}
+
 // Keep geometry, mass and attachment data together in the first 64 bytes.
 // Strings and load coefficients are primarily used by UI or at launch.
 #[derive(Debug, Deserialize)]
@@ -165,6 +200,7 @@ pub struct Spec {
     pub control_surface: bool,
     #[serde(default)]
     pub runway_wheel: bool,
+    pub undercarriage: Option<Undercarriage>,
     /// Peak axle torque (N m) and tread speed (m/s), zero on passive gear.
     #[serde(default)]
     pub hub_nm: f64,
@@ -261,6 +297,19 @@ pub struct Spec {
 }
 
 impl Spec {
+    /// On compact wheels the whole fitting is one tread wide and one
+    /// wheel diameter long. Aircraft have distinct axle and tyre sizes.
+    pub fn wheels(&self) -> Undercarriage {
+        debug_assert!(self.runway_wheel);
+        self.undercarriage.unwrap_or(Undercarriage {
+            radius: self.height * 0.5,
+            tread: self.width,
+            twin: false,
+            rolling: Undercarriage::ROVER_RESISTANCE,
+            braking: 0.58,
+        })
+    }
+
     /// Tip chord of a trapezoidal lifting panel, in metres. Its root chord
     /// is the part height and its outboard span is the mounting depth.
     pub fn wing_tip_chord(&self) -> f32 {
@@ -457,8 +506,29 @@ impl Spec {
             "control_surface needs wing_area",
         )?;
         require(
-            !self.runway_wheel || radial && self.wing_area == 0.,
+            !self.runway_wheel
+                || radial
+                    && self.wing_area == 0.
+                    && (self.undercarriage.is_some() || self.mount_depth > 0.5 * self.height),
             "wheel needs a separate radial fitting",
+        )?;
+        require(
+            self.undercarriage.is_none_or(|u| {
+                self.runway_wheel
+                    && self.hub_nm == 0.
+                    && u.radius > 0.
+                    && 2. * u.radius <= self.height.min(self.mount_depth)
+                    && u.tread > 0.
+                    && if u.twin {
+                        2. * u.tread < self.width
+                    } else {
+                        u.tread <= self.width
+                    }
+                    && u.rolling > 0.
+                    && u.rolling < u.braking
+                    && u.braking <= 1.
+            }),
+            "invalid aircraft wheel envelope or friction",
         )?;
         require(
             self.hub_nm == 0. && self.hub_speed == 0.
@@ -750,6 +820,24 @@ mod tests {
         toml::from_str::<Spec>(&input)
             .map_err(|e| e.to_string())?
             .checked()
+    }
+
+    #[test]
+    fn undercarriage_checks_each_tire_against_the_complete_mount() {
+        let mount = |paired, radius, width, friction| {
+            parse(
+                r#"shape = "module", radial = true"#,
+                &format!(
+                    "code = 1\nmount_depth = 1\nrunway_wheel = true\n\
+                    undercarriage = {{ radius = {radius}, tread = {width}, twin = {paired}, rolling = 0.022, braking = {friction} }}"
+                ),
+            )
+        };
+        assert!(mount(true, 0.39, 0.26, 0.42).is_ok());
+        assert!(mount(false, 0.45, 0.5, 0.6).is_ok());
+        assert!(mount(true, 0.39, 0.5, 0.42).is_err());
+        assert!(mount(false, 0.51, 0.27, 0.42).is_err());
+        assert!(mount(true, 0.39, 0.26, 0.01).is_err());
     }
 
     #[test]

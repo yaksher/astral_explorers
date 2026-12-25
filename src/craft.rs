@@ -35,7 +35,9 @@ pub use assembly::{Placement, PlacementError, Source};
 use std::f32::consts::TAU;
 
 pub(crate) use catalog::catalogue_stamp;
-pub use catalog::{Part, PartCategory, Profile, Spec, load_parts, parts, stock, stock_content_dir};
+pub use catalog::{
+    Part, PartCategory, Profile, Spec, Undercarriage, load_parts, parts, stock, stock_content_dir,
+};
 #[cfg(test)]
 use stock::Radial;
 use stock::{

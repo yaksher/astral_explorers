@@ -107,7 +107,9 @@ These fittings are dry. **PSLV rail** and **PSLV spring** approximate the PSOM-X
 
 ## Airframe panels and wheels
 
-These parts are dry. Panel depth denotes semispan where applicable. **Caravan gear** and **Dash 8 gear** are fixed aircraft undercarriage with passive rolling contact. The **Sojourner wheel** and **Perseverance wheel** have electric drives and brakes. Their dimensions give height × tread width × mounting depth. [Airframe records](../research/hardware/catalogue/airframes.toml) · [Rover wheel records](../research/hardware/catalogue/reserve.toml)
+These parts are dry. Panel depth denotes semispan where applicable. The
+**Sojourner wheel** and **Perseverance wheel** have electric drives and brakes.
+Their dimensions give height × tread width × mounting depth. [Airframe records](../research/hardware/catalogue/airframes.toml) · [Rover wheel records](../research/hardware/catalogue/reserve.toml)
 
 | Selector label | Reference | Game size (m) |
 |---|---|---|
@@ -117,12 +119,19 @@ These parts are dry. Panel depth denotes semispan where applicable. **Caravan ge
 | Cub rudder | Piper J-2 Cub rudder (45-cub-rudder) | 0.91 × 0.075 × 1.05 |
 | Archer stabilator | Piper Archer tailplane (46-archer-stabilator) | 0.92 × 0.105 × 1.53 |
 | Shuttle elevon | Space Shuttle orbiter elevon (47-shuttle-elevon) | 2.8 × 0.32 × 8.87 |
-| Caravan gear | Grand Caravan EX main gear (48-caravan-gear) | 1.15 × 0.32 × 0.64 |
-| Dash 8 gear | Dash 8-400 landing gear (48-dash8-gear) | 2.35 × 0.76 × 0.88 |
+| Caravan gear | Grand Caravan EX single-wheel main leg (48-caravan-gear) | 0.64 × 0.32 × 1.15 |
+| Dash 8 gear | Dash 8-400 twin-wheel main leg (48-dash8-gear) | 0.88 × 0.76 × 2.35 |
 | Sojourner wheel | Sojourner rover drive wheel | 0.13 × 0.065 × 0.23 |
 | Perseverance wheel | [Perseverance rover drive wheel](https://science.nasa.gov/mission/mars-2020-perseverance/rover-components/) | 0.525 × 0.3356 × 0.875 |
 
 The Sojourner wheel weighs 0.3 kg and provides 0.35 N m at a nominal tread speed of 1 cm/s. The Perseverance wheel weighs 12 kg and provides 130 N m at 4.22 cm/s. The latter speed follows NASA’s published 152 m/hour on flat, hard ground. Torque and mounting depth are game estimates. Each wheel mounts independently. See the [survey rover walkthrough](../examples/survey-rover.md) for driving controls.
+
+Aircraft gear dimensions give length along the fuselage × overall axle width ×
+deployed radial reach. Each Caravan leg has one tyre with a 0.295 m loaded
+radius. Each Dash 8 leg has two with 0.39 m loaded radius. The game applies
+rolling resistance and dry braking friction to the instantaneous normal load.
+Brakes engage at zero throttle. Tire rotation, steering and suspension travel
+are not simulated. The geometry and friction values are estimates.
 
 ## Command, recovery, power and payloads
 

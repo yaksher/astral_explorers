@@ -18,6 +18,8 @@ mod rock_mesh;
 pub mod rover;
 #[path = "spaceport_mesh.rs"]
 pub(crate) mod spaceport;
+#[path = "undercarriage_mesh.rs"]
+mod undercarriage;
 #[path = "yaktoron.rs"]
 pub mod yaktoron;
 
@@ -2789,24 +2791,7 @@ fn generate(
             Profile::Module { .. } if instance.wing.is_some() => {
                 b.lifting_panel(instance.wing.unwrap())
             }
-            Profile::Module { .. } if spec.runway_wheel => {
-                let d = spec.mount_depth;
-                let wheel = 0.5 * h;
-                let hub = d * 0.5 - wheel;
-                b.tube(
-                    [0., -h * 0.5, -d * 0.5],
-                    [0., -h * 0.5, hub],
-                    r * 0.55,
-                    STEEL,
-                );
-                b.tube([-r, -h * 0.5, hub], [r, -h * 0.5, hub], wheel, BLACK);
-                b.tube(
-                    [-r * 1.02, -h * 0.5, hub],
-                    [r * 1.02, -h * 0.5, hub],
-                    wheel * 0.42,
-                    IRON,
-                );
-            }
+            Profile::Module { .. } if spec.runway_wheel => b.undercarriage(&spec),
             Profile::Module { .. } if part == Part::Cannon => {
                 // Local +Y fires forward, independent of the radial station.
                 b.block(0., 0.65 * h, -0.11, [0.37, 0.68 * h, 0.26], STEEL);

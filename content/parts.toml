@@ -2188,9 +2188,10 @@ flex = 0.01
 code = 728
 category = "ground"
 profile = { shape = "module", radial = true }
-height = 1.15
+height = 0.64
 width = 0.32
-mount_depth = 0.64
+mount_depth = 1.15
+undercarriage = { radius = 0.295, tread = 0.216, twin = false, rolling = 0.028, braking = 0.48 }
 runway_wheel = true
 dry = 38
 label = "Caravan gear"
@@ -2205,14 +2206,15 @@ flex = 0.01
 code = 729
 category = "ground"
 profile = { shape = "module", radial = true }
-height = 2.35
+height = 0.88
 width = 0.76
-mount_depth = 0.88
+mount_depth = 2.35
+undercarriage = { radius = 0.39, tread = 0.27305, twin = true, rolling = 0.022, braking = 0.42 }
 runway_wheel = true
 dry = 480
 label = "Dash 8 gear"
 title = "Dash 8-style landing gear"
-kind = "Fixed rolling contact / twin-wheel artwork"
+kind = "Twin-wheel undercarriage"
 impact = 124110
 
 [[parts]]

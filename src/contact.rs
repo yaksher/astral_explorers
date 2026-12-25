@@ -11,7 +11,7 @@ use super::{
 };
 use crate::{
     airframe::{Loads, Properties},
-    craft::{Instance, Part, Profile, Spec},
+    craft::{Instance, Part, Profile, Spec, Undercarriage},
     encounter::{Piece, displacement::Cell},
 };
 use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, TAU};
@@ -26,8 +26,6 @@ pub use crumple::{PartCrush, ShellSection};
 pub(super) const SKIN: f64 = 0.00018;
 pub(super) const RESPONSE_GAP: f64 = 1e-7;
 const FOOT_GRIP: f64 = 0.9;
-// Rolling force as a fraction of the normal load on terrain.
-const WHEEL_RESISTANCE: f64 = 0.045;
 const HULL_RESISTANCE: f64 = 0.08;
 pub(super) const HULL_CUSHION: f64 = 2.;
 
@@ -781,48 +779,51 @@ impl Hull {
                 }
                 Profile::Module { .. } if spec.runway_wheel => {
                     let half = spec.mount_depth * 0.5;
-                    let radius = h * 0.5;
+                    let wheels = spec.wheels();
+                    let radius = wheels.radius;
                     let hub = half - radius;
-                    solid(
-                        Piece::tapered(
-                            at(0., radius, hub),
-                            frame.right,
-                            f64::from(2. * r),
-                            radius.into(),
-                            radius.into(),
-                        ),
-                        None,
-                        End::Fixed,
-                        None,
-                    );
+                    let mid = h * 0.5;
+                    for x in wheels.centers(spec.width) {
+                        solid(
+                            Piece::tapered(
+                                at(x, mid, hub),
+                                frame.right,
+                                wheels.tread.into(),
+                                radius.into(),
+                                radius.into(),
+                            ),
+                            None,
+                            End::Fixed,
+                            None,
+                        );
+                        // Both shoulders follow the tyre. Keep the gap
+                        // between the outer walls of a twin assembly clear.
+                        for side in [-0.5, 0.5] {
+                            for i in 0..16 {
+                                let (s, c) = (i as f32 * TAU / 16.).sin_cos();
+                                add(
+                                    [x + side * wheels.tread, -mid + radius * s, hub + radius * c],
+                                    0.,
+                                    None,
+                                    None,
+                                );
+                            }
+                        }
+                    }
+                    let strut = f64::from(wheels.strut_half(spec.width));
                     solid(
                         Piece::cuboid(
-                            at(0., radius, (hub - half) * 0.5),
+                            at(0., mid, (hub - half) * 0.5),
                             frame.right,
                             axis,
-                            Vec3::new(
-                                f64::from(r) * 0.55,
-                                f64::from(r) * 0.55,
-                                f64::from(half + hub) * 0.5,
-                            ),
+                            Vec3::new(strut, strut, f64::from(half + hub) * 0.5),
                         ),
                         None,
                         End::Fixed,
                         None,
                     );
-                    // Polygonal tread around the fixed axle, not a box with a
-                    // flat toe hanging ahead of the drawn wheel.
                     for side in [-r, r] {
-                        add([side, -radius, -half], 0., None, None);
-                        for i in 0..16 {
-                            let (s, c) = (i as f32 * TAU / 16.).sin_cos();
-                            add(
-                                [side, -radius + radius * s, hub + radius * c],
-                                0.,
-                                None,
-                                None,
-                            );
-                        }
+                        add([side, -mid, -half], 0., None, None);
                     }
                 }
                 Profile::Rail
@@ -1485,6 +1486,51 @@ impl Hull {
         self.extent + self.growth + (self.midpoint - center).len()
     }
 
+    /// Seat a passive undercarriage on the strip before releasing it.
+    /// With slope tan(pitch), the tread height divided by cos(pitch)
+    /// is z + slope*y. Forward and aft minima move in opposite directions.
+    /// Do not balance on one axle or tip a sideways design onto its tail.
+    pub(super) fn runway_pitch(&self, center: Vec3) -> f64 {
+        let mut ends = [Vec::new(), Vec::new()];
+        for f in &self.shape.features {
+            let frame = self.shape.frames[f.part];
+            if frame.kind.spec().undercarriage.is_none() || frame.right.cross(frame.axis).z > -0.55
+            {
+                continue;
+            }
+            let p = f.at - center;
+            let end = usize::from(frame.center.y > center.y);
+            if (p.y > 0.) == (end == 1) {
+                ends[end].push(p);
+            }
+        }
+        if ends.iter().any(Vec::is_empty) {
+            return 0.;
+        }
+        let gap = |slope: f64| {
+            let lowest = |ps: &[Vec3]| {
+                ps.iter()
+                    .map(|p| p.z + slope * p.y)
+                    .fold(f64::INFINITY, f64::min)
+            };
+            lowest(&ends[1]) - lowest(&ends[0])
+        };
+        // A steeper stance than 1 in 4 is outside the runway setup.
+        let (mut lo, mut hi) = (-0.25, 0.25);
+        if gap(lo) > 0. || gap(hi) < 0. || gap(0.) == 0. {
+            return 0.;
+        }
+        for _ in 0..32 {
+            let mid = (lo + hi) * 0.5;
+            if gap(mid) < 0. {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        ((lo + hi) * 0.5).atan()
+    }
+
     /// Offset from the current mass center and half extents in the query
     /// axes. Flex can move a point in any direction, so expand by its
     /// displacement bound after projecting the rest box.
@@ -1972,12 +2018,14 @@ impl Hull {
                     if outward.dot(normal) < -0.55 {
                         let forward = pose.direction(frame.axis);
                         next.roll = (forward - normal * forward.dot(normal)).normalized();
-                        next.grip = if wheel_brake || frame.kind.spec().hub_nm > 0. {
-                            0.58
-                        } else if building.is_some() {
+                        let spec = frame.kind.spec();
+                        let wheels = spec.wheels();
+                        next.grip = if wheel_brake || spec.hub_nm > 0. {
+                            wheels.braking
+                        } else if spec.undercarriage.is_none() && building.is_some() {
                             0.022
                         } else {
-                            WHEEL_RESISTANCE
+                            wheels.rolling
                         };
                         next.cushion = LAND_VERTICAL;
                     }
@@ -2127,7 +2175,8 @@ impl Hull {
             }
             result.touching = true;
             if let Some(hub) = point.motor {
-                let traction = point.friction.dot(point.roll) + WHEEL_RESISTANCE * point.push;
+                let traction =
+                    point.friction.dot(point.roll) + Undercarriage::ROVER_RESISTANCE * point.push;
                 result.wheel_work += traction.clamp(0., hub.impulse) * hub.speed;
             }
             let frame = &self.shape.frames[point.part];
@@ -2622,7 +2671,8 @@ impl Motion {
                 // Rolling resistance opposes positive travel. The motor
                 // can brake without charging the bus, but cannot tow an
                 // arbitrarily heavy load at its requested speed.
-                let effort = (hub.impulse - WHEEL_RESISTANCE * push).clamp(0., limit);
+                let effort =
+                    (hub.impulse - Undercarriage::ROVER_RESISTANCE * push).clamp(0., limit);
                 (free.dot(p.roll) + hub.speed * p.tangent_mass).clamp(-limit, effort)
             } else {
                 free.dot(p.roll).clamp(-limit, limit)
@@ -2657,6 +2707,68 @@ mod tests {
             props,
             [0.; 3],
         )
+    }
+
+    #[test]
+    fn aircraft_gear_supports_the_axle_and_contacts_on_each_tread() {
+        for (part, count, radius, reach) in [
+            (Part::CaravanGear, 1, 0.295, 1.15),
+            (Part::Dash8Gear, 2, 0.39, 2.35),
+        ] {
+            let mut craft = Craft::empty();
+            craft.insert(Part::DoveLfFuselage, 0).unwrap();
+            craft.attach(part, 0, 180, 0, 1).unwrap();
+            let report = craft.check();
+            let hull = Hull::new(report.instances());
+            let leg = report.instances()[1];
+            let mount = vec3(leg.point([0., -0.5 * leg.height(), -part.spec().mount_depth * 0.5]));
+            let out = vec3(leg.direction([0., 0., 1.]));
+            let tires: Vec<_> = hull.shape.solids.iter().filter(|s| s.slot == 1).collect();
+            assert_eq!(tires.len(), count + 1);
+            for tire in &tires[..count] {
+                let (hub, _) = tire.piece.bounds();
+                assert!(((hub - mount).dot(out) + radius - reach).abs() < 1e-6);
+                assert!((tire.piece.half_extents().y - radius).abs() < 1e-6);
+            }
+            let bottom: Vec<_> = hull
+                .shape
+                .features
+                .iter()
+                .filter(|p| p.part == 1 && ((p.at - mount).dot(out) - reach).abs() < 1e-6)
+                .collect();
+            assert_eq!(bottom.len(), 2 * count);
+            assert!(bottom.iter().all(|p| p.at.x.abs() > 0.1));
+            assert_eq!(hull.runway_pitch(Vec3::ZERO), 0.);
+        }
+    }
+
+    #[test]
+    fn runway_seats_fore_and_aft_wheels_on_the_same_tangent() {
+        for example in [
+            include_str!("../examples/caravan-pusher.craft"),
+            include_str!("../examples/ducted-jet.craft"),
+        ] {
+            let craft = Craft::decode(example).unwrap();
+            let f = super::super::Flight::runway(&craft).unwrap();
+            let (hull, center) = f.geometry(f.airframe.properties(&f.stages));
+            let origin = f.attitude.basis.local(f.pos) - center;
+            let mut wheels = 0;
+            for (i, frame) in hull.shape.frames.iter().enumerate() {
+                if frame.kind.spec().undercarriage.is_none() {
+                    continue;
+                }
+                let bottom = hull
+                    .shape
+                    .features
+                    .iter()
+                    .filter(|p| p.part == i)
+                    .map(|p| (origin + p.at).len() - Body::Earth.radius())
+                    .fold(f64::INFINITY, f64::min);
+                assert!((bottom - 0.002).abs() < 0.00001, "{bottom}");
+                wheels += 1;
+            }
+            assert_eq!(wheels, 3);
+        }
     }
 
     #[test]

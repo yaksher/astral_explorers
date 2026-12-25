@@ -9,7 +9,7 @@ pub struct Part(NonZeroU16);
 mod spec;
 mod wall;
 use Profile::*;
-pub use spec::{PartCategory, Profile, Spec};
+pub use spec::{PartCategory, Profile, Spec, Undercarriage};
 pub(crate) use wall::Wall;
 mod load;
 pub(crate) use load::catalogue_stamp;
@@ -171,6 +171,7 @@ presets! {
     CubRudder = 725,
     ArcherStabilator = 726,
     CaravanGear = 728,
+    Dash8Gear = 729,
     FriendshipCommand = 752,
     ColumbiaCommand = 753,
     EagleCommand = 754,

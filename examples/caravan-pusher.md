@@ -9,7 +9,7 @@ Choose **Runway** or press **Enter**, then press **Z** for full throttle.
 Leave the stick neutral until airborne. Listen to the engine and watch
 runway clearance as speed builds. Avoid pitching up sharply near the ground
 because the tail can strike the runway. At about 19 seconds the example
-reaches roughly 25 m altitude.
+reaches roughly 27 m altitude.
 
 For a repeatable view, run
 
