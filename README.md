@@ -183,6 +183,8 @@ In a disposable design, attach a **Pivot** robotic cannon from **Utility** to th
 
 Aim into clear space and press **B** or click **FIRE B**. Every ready cannon fires one of its six spikes point-first at Mach 3 relative to the muzzle. In vacuum the game uses Earth's sea-level rating of about 1,021 m/s. **Jolt** has the same speed and a fixed forward barrel. Watch **ROUNDS** drop and the craft drift and turn from recoil. **HOLD** lasts 0.4 seconds between shots. **EMPTY** appears after the sixth. Each spike enters the fleet and uses the normal contact rules.
 
+Watch the muzzle as you fire. Dense air keeps the jet narrow and leaves a brief trail of smoke. As pressure drops, the gas fans out. In vacuum the flash fades quickly and leaves no smoke.
+
 For a separate run, replace the cannon with **Nova** from **Utility**. Nova starts its one-second countdown when its row activates. With the default staging, press **I**, then **Space** to arm it. From the pad, the first **Space** launches and the next arms it. Move Nova to the first firing row to arm it on **I** or launch instead. Watch **BURST IN**, then the flash and the **VEHICLE DAMAGE** panel. Nova can damage, heat and push other craft, including an exposed ship in the next 80 m orbital slot. Intervening hulls and terrain provide cover. Ships on launch clamps stay protected until ignition. Nova can also destroy the test craft. Use **Menu → Revert to VAB** after either run.
 
 Run `cargo run --locked -- --capture target/pivot.png range --turret 1.05` to see Pivot fire after aiming. Use `range 0.05` for Jolt. For Nova, try `range --air --charge 1.033 --camera free 0.30` for the flash and change the time to `1.35` for the rising fireball. Omit `--air` for orbit.

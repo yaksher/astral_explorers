@@ -1,10 +1,12 @@
 """Check a replayed exhaust gallery on Metal or Vulkan.
 
-Usage: python3 tools/test_exhaust.py ASTRAL_EXPLORERS [GALLERY.png]
+Usage: python3 tools/test_exhaust.py ASTRAL_EXPLORERS [GALLERY.png] [MUZZLE.png]
 
 Rows show F-1, Merlin, Merlin Vacuum, hydrolox, methalox, solid, dry turbine
 and xenon. The left column uses sea-level confinement and the right depicts
 vacuum. The fixture holds the nozzle diameter constant across all rows.
+The muzzle gallery shows one shot at 14, 33, 60, 100 and 155 ms. Columns
+run from sea level through thin air to vacuum.
 """
 import os
 from pathlib import Path
@@ -30,7 +32,7 @@ XENON = (1325, 9, 12)
 ROWS = (F1, MERLIN, VAC_BELL, HYDROLOX, METHALOX, SOLID, DRY_JET, XENON)
 
 
-def fixture():
+def effect_frame(streams):
     scene = [0.] * 92
     scene[:7] = [WIDTH, HEIGHT, 1, 0, 0, WIDTH, HEIGHT]
     scene[9:13] = [1737400, 1, 1, 10]
@@ -39,6 +41,11 @@ def fixture():
     scene[43:52] = scene[59:68] = [1, 0, 0, 0, 1, 0, 0, 0, 1]
     scene[53] = scene[55] = 1
     header = b"KFR\x11" + struct.pack("<IIffQII92f", WIDTH, HEIGHT, WIDTH, HEIGHT, 1, 0, 0, *scene)
+    record = header + bytes(9 * 4) + struct.pack("<I", len(streams)) + b"".join(streams) + bytes(5 * 4)
+    return record + struct.pack("<I", zlib.crc32(record))
+
+
+def fixture():
     streams = []
     for y, family, span in ROWS:
         for x, in_air in zip(EXITS, (True, False)):
@@ -49,8 +56,7 @@ def fixture():
             streams.append(struct.pack("<12fII", (x - WIDTH / 2) / PIXELS_PER_METRE,
                                        2000 / PIXELS_PER_METRE, (HEIGHT / 2 - y) / PIXELS_PER_METRE,
                                        4.8, 1, 0, 0, 1, length, 0, 0, air, 12, 0xb0a61400 | family))
-    record = header + bytes(9 * 4) + struct.pack("<I", len(streams)) + b"".join(streams) + bytes(5 * 4)
-    return record + struct.pack("<I", zlib.crc32(record))
+    return effect_frame(streams)
 
 
 def region(raw, x, y, width, height):
@@ -60,13 +66,18 @@ def region(raw, x, y, width, height):
                  for channel in (2, 1, 0))
 
 
-def check(binary, directory, gallery):
+def replay(binary, directory, gallery, frame):
     path = directory / "exhaust.kfr"
-    path.write_bytes(fixture())
+    path.write_bytes(frame)
     env = dict(os.environ, ASTRAL_EXPLORERS_FIRST_FRAME="bgra", ASTRAL_EXPLORERS_VERIFY_REPLAY="2")
     raw = subprocess.check_output([binary, "--replay-frame", path, gallery], env=env)
     if len(raw) != WIDTH * HEIGHT * 4:
         raise AssertionError("missing BGRA readback")
+    return raw
+
+
+def check(binary, directory, gallery):
+    raw = replay(binary, directory, gallery, fixture())
 
     def sample(row, dx, dy, width, height, vacuum=False):
         return region(raw, EXITS[vacuum] + dx, row[0] + dy, width, height)
@@ -114,8 +125,45 @@ def check(binary, directory, gallery):
     print(f"Exhaust passed. RGB samples: {readings}")
 
 
+def check_muzzle(binary, directory, gallery):
+    # Same shot at 1 atm, 1/16 atm and in vacuum. Hold the seed and camera fixed.
+    pixels = 165
+    exits = (50, 370, 690)
+    streams = []
+    for y, age in [(128, .014), (390, .033), (660, .060), (920, .100), (1180, .155)]:
+        for x, confinement in zip(exits, (1., .5, 0.)):
+            streams.append(struct.pack("<12fII", (x - WIDTH / 2) / pixels, 2000 / pixels,
+                                       (HEIGHT / 2 - y) / pixels, age, 0, 1, 0, .18,
+                                       1, 0, 0, confinement, 0, 0x85ebca6b))
+    raw = replay(binary, directory, gallery, effect_frame(streams))
+
+    def red(y, dx, dy, w, h):
+        return [region(raw, x + dx, y + dy, w, h)[0] for x in exits]
+
+    flash = red(128, 6, -4, 18, 8)
+    axis = red(390, 105, -4, 20, 8)
+    edge = red(390, 60, 23, 20, 10)
+    fading = red(660, 10, -4, 24, 8)
+    smoke = red(1180, 60, -17, 60, 34)
+    readings = dict(flash=flash, axis=axis, edge=edge, fading=fading, smoke=smoke)
+    checks = [
+        ("initial flash at all pressures", min(flash) > 190),
+        ("shorter jet as pressure drops", axis[0] > axis[1] + 25 and axis[1] > axis[2] + 25),
+        ("wider gas fan in thin air and vacuum", min(edge[1:]) > edge[0] + 15),
+        ("earlier fade in vacuum", fading[0] > fading[2] + 35),
+        ("smoke only in air", smoke[0] > smoke[1] > smoke[2] and smoke[0] > 40 and smoke[2] < 20),
+    ]
+    failures = [label for label, passed in checks if not passed]
+    if failures:
+        raise AssertionError(f"{', '.join(failures)}\nMuzzle red samples: {readings}")
+    print(f"Muzzle passed. Red samples: {readings}")
+
+
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as temp:
         directory = Path(temp)
         gallery = Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else directory / "exhaust.png"
-        check(Path(sys.argv[1]).resolve(), directory, gallery)
+        muzzle = Path(sys.argv[3]).resolve() if len(sys.argv) > 3 else directory / "muzzle.png"
+        binary = Path(sys.argv[1]).resolve()
+        check(binary, directory, gallery)
+        check_muzzle(binary, directory, muzzle)

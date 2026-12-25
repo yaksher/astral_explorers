@@ -8,6 +8,15 @@ use astral_explorers::{
 };
 use flight::PartPose;
 
+// Map the pressure ratio to optical confinement. The fourth root keeps
+// intermediate expansion visible over several decades of pressure.
+pub(super) fn plume_confinement(ambient_atm: f64, reference_atm: f64) -> f64 {
+    (ambient_atm / reference_atm.max(1e-6))
+        .clamp(0., 1.)
+        .sqrt()
+        .sqrt()
+}
+
 // Low four seed bits, in the same order as ExhaustFamily in effects.metal.
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[repr(u32)]
@@ -67,7 +76,7 @@ impl Flame {
             Self::Ion => return (12., 0.),
         };
         let exit = exit_atm.unwrap_or(reference);
-        let confinement = (pressure / exit.max(1e-6)).clamp(0., 1.).sqrt().sqrt();
+        let confinement = plume_confinement(pressure, exit);
         (reach * (0.66 + 0.34 * confinement), confinement)
     }
 }

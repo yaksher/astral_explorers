@@ -132,7 +132,10 @@ The records use the hull's east, up and south axes.
 Explosions (kind 0) carry a characteristic plume size in
 metres based on the release and body radius. Fragment bursts (1)
 carry part radius in metres. An explosion with a unit direction is a short muzzle flash
-along the mounted axis. Ordinary explosions use zero direction.
+along the mounted axis. For a shot, air stores the fourth root of the
+static pressure in atmospheres, clamped to 0–1 at the muzzle at discharge.
+The shader uses this confinement for a brief solid motor exhaust pulse.
+Ordinary explosions use zero direction and relative air density.
 Sparks (2) carry scrape intensity, a surface normal and the
 direction of travel. A sustained fire (3) emits five puffs around the
 tank center for up to 0.6 s. A leak (4) emits a jet and seven puffs

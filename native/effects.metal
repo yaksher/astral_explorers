@@ -295,22 +295,38 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
     float width, radius;
     float4 tint;
     float2 variation=b.xy;
-    if(fire && dot(float3(e.direction),float3(e.direction))>.5f){
-        // Test-cannon discharge. The encoded direction is the mounted
-        // barrel axis at the shot, independent of subsequent ship motion.
+    if(e.kind==Explosion && dot(float3(e.direction),float3(e.direction))>.5f){
+        // A short pulse through the same core and expanding shock volumes
+        // as a solid motor. The bore stays in the frame of the shot.
         float3 bore=e.direction;
-        float u=t/.22f;
-        float3 plume=bore*(.4f+4.f*u)+ray*(.12f+.8f*u);
-        center+=r*plume*(1.f+b.z);
-        if(i<4){
+        float confined=e.air;
+        float end=mix(.073f,.125f,confined);
+        float pulse=1.f-smoothstep(.014f,end,t);
+        if(i<12u){
+            if(pulse<=0.f)return {float4(0,0,-1,1),float2(0),float4(0),float2(0),Puff,float4(0)};
+            float reach=r*mix(5.4f,8.f,confined)*mix(.32f,1.f,smoothstep(0.f,.03f,t));
+            e.scale=.42f*r;
+            e.direction=bore*reach;
+            e.normal=float3(pulse,0,0);
+            e.seed=(e.seed&~15u)|SolidMotor;
+            return exhaustVertex(e,i,burstCorners[vid%6],s);
+        }
+        if(i==12u){
             shape=Flash;
-            width=radius=r*(1.1f+2.f*u);
-            tint=float4(1.f,.81f,.41f,1.f)*(1.f-smoothstep(.01f,.095f,t))*.58f;
+            width=radius=r*mix(3.f,2.1f,confined);
+            tint=float4(1.7f,1.31f,.71f,.24f)*pulse*(1.f-smoothstep(.006f,.067f,t));
         }else{
+            // Let the hot jet give way to a trail of smoke in air.
             shape=Puff;
-            width=radius=r*(.36f+1.37f*u)*(.6f+b.z);
-            float heat=1.f-smoothstep(.015f,.12f,t);
-            tint=float4(heat,.32f*sqrt(e.air)*(1.f-u),b.z,t);
+            float u=t/.22f;
+            float3 lateral=ray-bore*dot(ray,bore);
+            float spread=mix(3.9f,1.2f,confined);
+            float travel=(.22f+6.f*u)*(.45f+.95f*b.z);
+            center+=r*(bore*travel+lateral*(.14f+spread*u));
+            width=radius=r*(.35f+(1.f+spread)*u)*(.72f+.62f*b.x);
+            float smoke=confined*(1.f-pulse);
+            smoke=.32f*smoke*smoke*(1.f-smoothstep(.45f,1.f,u));
+            tint=float4(0.f,smoke,b.z,t);
         }
     }else if(e.kind==DustKick || (e.kind==HullStrike && i<5)){
         // A short fan of fine ejecta at the actual contact, with the

@@ -506,7 +506,14 @@ impl Effects {
             normal: floats(n),
             scale,
             direction: floats(travel),
-            air: relative_density(f.body, e.time, e.pos).min(1.) as f32,
+            air: if matches!(e.cue, Cue::Shot { .. }) {
+                // Sample the muzzle at discharge. Recoil and the camera's
+                // present altitude must not change the expanding plume.
+                let height = (e.pos - f.body.position(e.time)).len() - f.body.radius();
+                exhaust_fx::plume_confinement(f.body.pressure_at_altitude(height), 1.) as f32
+            } else {
+                relative_density(f.body, e.time, e.pos).min(1.) as f32
+            },
             kind,
             seed: (e.id as u32).wrapping_mul(0x85eb_ca6b),
         })
@@ -785,6 +792,51 @@ mod tests {
         let shot = packet(event(Cue::Shot { axis: f.east() }, 0.05)).unwrap();
         assert_eq!(shot.kind, Effect::EXPLOSION);
         assert_eq!(shot.direction, [1., 0., 0.]);
+    }
+
+    #[test]
+    fn shot_confinement_samples_static_pressure_at_the_source() {
+        let mut f = Flight::try_new(&Craft::default()).unwrap();
+        f.orbit_test();
+        let fx = Effects::default();
+        let time = f.time - 0.1;
+        let up = f.up();
+        let east = f.east();
+        let south = east.cross(up);
+        for height in [0., 20_000., ATMOSPHERE + 100.] {
+            let pos = f.body.position(time) + Vec3::Y * (f.body.radius() + height);
+            let delta = pos - f.pos;
+            let mut cam = camera(25.);
+            cam.eye = cam.eye + Vec3::new(delta.dot(east), delta.dot(up), delta.dot(south));
+            let event = Event {
+                id: 12,
+                time,
+                pos,
+                vel: Vec3::ZERO,
+                cockpit: true,
+                radius: 0.625,
+                cue: Cue::Shot { axis: east },
+            };
+            let shot = fx.burst(&cam, &f, &event, 1440., 900.).unwrap();
+            let expected = f
+                .body
+                .pressure_at_altitude(height)
+                .clamp(0., 1.)
+                .sqrt()
+                .sqrt();
+            assert!((f64::from(shot.air) - expected).abs() < 1e-6);
+            let explosion = Event {
+                cue: Cue::Explosion {
+                    part: Part::Tank,
+                    kg: 1.,
+                },
+                ..event
+            };
+            let burst = fx.burst(&cam, &f, &explosion, 1440., 900.).unwrap();
+            assert!(
+                (f64::from(burst.air) - relative_density(f.body, time, pos).min(1.)).abs() < 1e-6
+            );
+        }
     }
 
     #[test]
