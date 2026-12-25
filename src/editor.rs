@@ -1391,8 +1391,27 @@ impl Editor {
         destination
     }
 }
+// One EC stores 1 kJ, so EC/s is numerically equivalent to kW.
+fn equipment_power(kw: f64) -> (f64, &'static str) {
+    if kw < 1. {
+        (kw * 1000., "W")
+    } else {
+        (kw, "kW")
+    }
+}
+
 fn info(g: &mut Canvas, p: Part, y: f32, atm: f64) {
     let spec = p.spec();
+    let (probe_draw, probe_unit) = equipment_power(spec.drain);
+    let (solar, solar_unit) = equipment_power(spec.solar);
+    let (generator, generator_unit) = equipment_power(spec.generator);
+    let (alternator, alternator_unit) = equipment_power(spec.alternator);
+    let (wheel_draw, wheel_unit) = equipment_power(spec.wheel_drain);
+    let (torque, torque_unit) = if spec.torque >= 1000. {
+        (spec.torque / 1000., "kN m")
+    } else {
+        (spec.torque, "N m")
+    };
     let equipment = [
         ("Ejection", spec.ejection_energy * 1e-6, "MJ"),
         ("Heat pulse", spec.beam_energy * 1e-6, "MJ"),
@@ -1402,12 +1421,12 @@ fn info(g: &mut Canvas, p: Part, y: f32, atm: f64) {
         ("Min. pressure", spec.min_pressure, "atm"),
         ("Seats", spec.crew as f64, ""),
         ("Storage", spec.capacity, "EC"),
-        ("Probe draw", spec.drain, "EC/s"),
-        ("Solar", spec.solar, "EC/s"),
-        ("Generator", spec.generator, "EC/s"),
-        ("Alternator", spec.alternator, "EC/s"),
-        ("Wheel", spec.torque / 1000., "kN m"),
-        ("Full draw", spec.wheel_drain, "EC/s"),
+        ("Probe draw", probe_draw, probe_unit),
+        ("Solar (1 AU)", solar, solar_unit),
+        ("Generator", generator, generator_unit),
+        ("Alternator", alternator, alternator_unit),
+        ("Wheel", torque, torque_unit),
+        ("Full draw", wheel_draw, wheel_unit),
     ];
     let duct = spec.intake_kg_s > 0.;
     let extra = equipment.iter().filter(|v| v.1 > 0.).count() + usize::from(duct);
@@ -1479,11 +1498,12 @@ fn info(g: &mut Canvas, p: Part, y: f32, atm: f64) {
         );
     }
     for (i, (name, amount, unit)) in equipment.into_iter().filter(|v| v.1 > 0.).enumerate() {
-        let decimals = if amount.fract() == 0. { 0 } else { 3 };
+        let value = format!("{amount:.3}");
+        let value = value.trim_end_matches('0').trim_end_matches('.');
         line(
             i + stats + usize::from(duct),
             name,
-            format_args!("{amount:.decimals$} {unit}"),
+            format_args!("{value} {unit}"),
         );
     }
     if config::editable(p) {
@@ -1863,6 +1883,30 @@ mod tests {
             let short = config::fitted_title(p, config, 191., 15., BOLD);
             assert!(platform::measure(short, 15., BOLD) <= 191.);
         }
+    }
+
+    #[test]
+    fn equipment_tooltips_preserve_small_power_and_torque_ratings() {
+        for (code, label, value) in [
+            (750, "Probe draw", "12 W"),
+            (750, "Solar (1 AU)", "35 W"),
+            (621, "Solar (1 AU)", "37.15 W"),
+            (757, "Wheel", "0.7 N m"),
+            (757, "Full draw", "1.1 kW"),
+        ] {
+            let part = Part::from_code(code).unwrap();
+            let mut frame = Frame::default();
+            info(&mut Canvas::new(&mut frame, &test_input()), part, TOP, 1.);
+            let row = frame
+                .texts
+                .windows(2)
+                .find(|row| row[0].text == label)
+                .unwrap();
+            assert_eq!(row[1].text, value);
+            let right = row[0].x + platform::measure(&row[0].text, row[0].size, row[0].font);
+            assert!(right < row[1].x);
+        }
+        assert_eq!(equipment_power(2.5), (2.5, "kW"));
     }
 
     #[test]
