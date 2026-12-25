@@ -35,31 +35,46 @@ impl BayView {
     }
 
     /// A narrow bus can carry broad arrays and a short ring can carry a
-    /// very wide tank. Measure both transverse axes relative to the stack
-    /// axis. Only committed layouts can change the camera scale.
+    /// very wide tank. Fit the actual extremities, including a single
+    /// offset panel. Only committed layouts can change the camera scale.
     fn framed(self, report: &Report) -> Self {
         let mut frame = self.centered(report.size);
+        let mut low = [0_f32; 3];
+        let mut high = [0_f32; 3];
         for v in report.instances() {
             let pose = v.transform();
             let center = pose.center();
             let x = pose.direction([v.width(), 0., 0.]);
             let y = pose.direction([0., 1., 0.]);
-            let z = pose.direction([0., 0., v.wall_depth()]);
+            let z = pose.direction([
+                0.,
+                0.,
+                if v.part.jet() {
+                    v.width()
+                } else {
+                    v.wall_depth()
+                },
+            ]);
             let (a, b) = v
                 .wing
                 .map_or((-0.5 * v.height(), 0.5 * v.height()), |wing| wing.limits());
             for k in [0, 2] {
-                let offset = (center[k] - a * y[k])
-                    .abs()
-                    .max((center[k] - b * y[k]).abs());
+                let top = center[k] - a * y[k];
+                let base = center[k] - b * y[k];
                 let transverse = if v.part.radial_module() || v.part.rail() {
                     x[k].abs() + z[k].abs()
                 } else {
                     x[k].hypot(z[k])
                 };
-                frame.height = frame.height.max(2. * offset + transverse);
+                low[k] = low[k].min(top.min(base) - 0.5 * transverse);
+                high[k] = high[k].max(top.max(base) + 0.5 * transverse);
             }
         }
+        for k in [0, 2] {
+            frame.height = frame.height.max(high[k] - low[k]);
+        }
+        frame.focus.x += 0.5 * f64::from(high[0] + low[0]);
+        frame.focus.z += 0.5 * f64::from(high[2] + low[2]);
         frame
     }
 

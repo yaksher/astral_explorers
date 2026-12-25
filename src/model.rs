@@ -47,18 +47,30 @@ fn band(g: &mut Canvas, x: f32, y: f32, w: f32, h: f32, c: Color) {
     shell(g, x, y, w, w, h, c)
 }
 fn clamp(g: &mut Canvas, y: f32, w: f32) {
-    band(g, 0., y, w + 0.05, 0.11, JOINT);
-    band(g, 0., y + 0.015, w + 0.09, 0.049, STEEL);
+    clamp_scaled(g, y, w, 1.);
+}
+fn clamp_scaled(g: &mut Canvas, y: f32, w: f32, sy: f32) {
+    band(g, 0., y, w + 0.05, 0.11 * sy, JOINT);
+    band(g, 0., y + 0.015 * sy, w + 0.09, 0.049 * sy, STEEL);
     for j in -4..=4 {
-        g.circle(w * j as f32 / 9.5, y + 0.061, 0.019, INK);
+        g.circle(w * j as f32 / 9.5, y + 0.061 * sy, 0.019 * sy, INK);
     }
 }
 fn pipe(g: &mut Canvas, x: f32, y: f32, h: f32, w: f32) {
-    g.fill(rect(x - w * 0.45, y + 0.03, w * 1.4, h), 0x131c284d);
+    let stripe = 0.05_f32.min(h * 0.2);
+    g.fill(
+        rect(x - w * 0.45, y + stripe * 0.6, w * 1.4, h - stripe * 0.6),
+        0x131c284d,
+    );
     band(g, x, y, w, h, STEEL);
     for j in 0..=3 {
         g.fill(
-            rect(x - w * 0.65, y + (h - 0.05) * j as f32 / 3., w * 1.3, 0.05),
+            rect(
+                x - w * 0.65,
+                y + (h - stripe) * j as f32 / 3.,
+                w * 1.3,
+                stripe,
+            ),
             DARK,
         );
     }
@@ -338,7 +350,7 @@ fn part(g: &mut Canvas, spec: &Spec, w: f32, h: f32) {
             };
             band(g, 0., y, w, h, SHELL);
             for a in [0.25 * sy, h * 0.39, h * 0.66, h - 0.32 * sy] {
-                band(g, 0., y + a, w, 0.027, STEEL);
+                band(g, 0., y + a, w, 0.027_f32.min(h * 0.06).min(h - a), STEEL);
             }
             if banded {
                 band(g, 0., y + 0.35 * sy, w, 0.81 * sy, PAINT);
@@ -360,13 +372,13 @@ fn part(g: &mut Canvas, spec: &Spec, w: f32, h: f32) {
                     0.09 * mark,
                     PAINT,
                 );
-                pipe(g, 1.28 * sx, y + 0.19, h - 0.38, 0.16 * sx);
-                pipe(g, -1.4 * sx, y + 0.23, h - 0.46, 0.08 * sx);
+                pipe(g, 1.28 * sx, y + 0.19 * sy, h - 0.38 * sy, 0.16 * sx);
+                pipe(g, -1.4 * sx, y + 0.23 * sy, h - 0.46 * sy, 0.08 * sx);
             } else {
                 band(g, 0., y + 0.3 * sy, w, 0.18 * sy, JOINT);
                 band(g, 0., y + 0.48 * sy, w, 0.12 * sy, PAINT);
                 for s in [-1., 1.] {
-                    pipe(g, s * 0.94 * sx, y + 0.16, h - 0.32, 0.095 * sx);
+                    pipe(g, s * 0.94 * sx, y + 0.16 * sy, h - 0.32 * sy, 0.095 * sx);
                     for j in 0..5 {
                         let d = (1.14 + 0.088 * j as f32) * sy;
                         g.fill(
@@ -381,8 +393,9 @@ fn part(g: &mut Canvas, spec: &Spec, w: f32, h: f32) {
                     g.fill(rect(x, y + 2.62 * sy, 0.05 * sx, 0.11 * sy), JOINT);
                 }
             }
-            clamp(g, y, w);
-            clamp(g, y + h - 0.11, w);
+            let cap = (h / 0.8).min(1.);
+            clamp_scaled(g, y, w, cap);
+            clamp_scaled(g, y + h - 0.11 * cap, w, cap);
         }
         Profile::Legs => {
             band(g, 0., y, w, h, JOINT);
@@ -391,13 +404,19 @@ fn part(g: &mut Canvas, spec: &Spec, w: f32, h: f32) {
         }
         Profile::Separator => {
             band(g, 0., y, w, h, STEEL);
-            band(g, 0., y + 0.065, w, h - 0.13, PAINT);
+            let sy = h / 0.40;
+            band(g, 0., y + 0.065 * sy, w, h - 0.13 * sy, PAINT);
             for i in -5..=5 {
                 let x = i as f32 * 0.23 * (w / 2.65);
-                g.line((x + 0.06, y + 0.07), (x - 0.06, y + h - 0.07), 0.11, JOINT);
+                g.line(
+                    (x + 0.06, y + 0.07 * sy),
+                    (x - 0.06, y + h - 0.07 * sy),
+                    0.11 * sy.min(1.),
+                    JOINT,
+                );
             }
-            g.ellipse(0., y, w * 0.5, 0.15, SHELL);
-            g.ellipse(0., y, w * 0.45, 0.10, DARK);
+            g.ellipse(0., y, w * 0.5, 0.15 * sy, SHELL);
+            g.ellipse(0., y, w * 0.45, 0.10 * sy, DARK);
         }
         Profile::Adapter { top_width: top } => {
             let collar = Spec::ADAPTER_COLLAR;
@@ -478,8 +497,11 @@ pub fn icon(g: &mut Canvas, p: Part, x: f32, y: f32, size: f32) {
         Profile::Engine { cluster: false } => (2.65, h * 2.65 / w),
         Profile::Jet => (w.max(0.52), h.max(0.52)),
         Profile::Rail => (w.max(0.44), h.max(1.2)),
-        Profile::Tank { .. } => (w, h.max(0.5)),
-        Profile::Separator => (2.5, 0.40),
+        Profile::Tank { banded } => {
+            let width = if banded { 3.4 } else { 2.65 };
+            (width, h / w.max(0.001) * width)
+        }
+        Profile::Separator => (2.5, (h / w.max(0.001) * 2.5).clamp(0.18, 1.2)),
         Profile::Module { .. } if spec.wing_area > 0. => (spec.mount_depth, h),
         Profile::Module { .. } => (w.max(h * 0.2), h.max(w * 0.2)),
         _ => (w, h),
@@ -536,5 +558,42 @@ fn catalogue_and_stage_icons_fit_their_tiles() {
                 p.spec().label
             );
         }
+    }
+}
+
+#[test]
+fn short_tank_and_separator_details_stay_within_their_height() {
+    use crate::platform::{Frame, test_input};
+    let input = test_input();
+    let mut frame = Frame::default();
+    let mut g = Canvas::new(&mut frame, &input);
+    for (part_type, width, height, top_margin) in [
+        (Part::Tank, 2.65, 0.25, 0.),
+        (Part::from_code(688).unwrap(), 2.65, 0.30, 0.),
+        (Part::Core, 3.4, 0.25, 0.),
+        (Part::from_code(696).unwrap(), 2.5, 0.0563372, 0.4),
+    ] {
+        g.f.vertices.clear();
+        part(&mut g, part_type.spec(), width, height);
+        assert!(!g.f.vertices.is_empty());
+        let scale = g.scale;
+        assert!(
+            g.f.vertices.iter().all(|v| {
+                v.x.is_finite()
+                    && v.y.is_finite()
+                    && v.y >= (-height * top_margin - 0.00001) * scale
+                    && v.y <= (height + 0.00001) * scale
+            }),
+            "{} at {height}: y {}..{}",
+            part_type.spec().label,
+            g.f.vertices
+                .iter()
+                .map(|v| v.y / scale)
+                .fold(f32::INFINITY, f32::min),
+            g.f.vertices
+                .iter()
+                .map(|v| v.y / scale)
+                .fold(f32::NEG_INFINITY, f32::max)
+        );
     }
 }

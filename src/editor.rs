@@ -1428,6 +1428,14 @@ fn info(g: &mut Canvas, p: Part, y: f32, atm: f64) {
     let (generator, generator_unit) = equipment_power(spec.generator);
     let (alternator, alternator_unit) = equipment_power(spec.alternator);
     let (wheel_draw, wheel_unit) = equipment_power(spec.wheel_drain);
+    let ejection = spec.ejection_energy;
+    let (ejection, ejection_unit) = if ejection >= 1e6 {
+        (ejection * 1e-6, "MJ")
+    } else if ejection >= 1e3 {
+        (ejection * 1e-3, "kJ")
+    } else {
+        (ejection, "J")
+    };
     let (torque, torque_unit) = if spec.torque >= 1000. {
         (spec.torque / 1000., "kN m")
     } else {
@@ -1458,7 +1466,7 @@ fn info(g: &mut Canvas, p: Part, y: f32, atm: f64) {
             },
             "mm/s",
         ),
-        ("Ejection", spec.ejection_energy * 1e-6, "MJ"),
+        ("Ejection", ejection, ejection_unit),
         ("Heat pulse", spec.beam_energy * 1e-6, "MJ"),
         ("Burst", spec.burst_energy * 1e-6, "MJ"),
         ("Canopy", spec.chute_area, "m2"),
@@ -1512,7 +1520,11 @@ fn info(g: &mut Canvas, p: Part, y: f32, atm: f64) {
         g.txt(x + 4., yy, 13., STEEL, BOLD, name);
         g.right(r.right() - 16., yy, 13., MINT, MONO, value);
     };
-    line(0, "Dry mass", format_args!("{:.0} kg", spec.dry));
+    if spec.dry < 10. {
+        line(0, "Dry mass", format_args!("{} kg", spec.dry));
+    } else {
+        line(0, "Dry mass", format_args!("{:.0} kg", spec.dry));
+    }
     if shaft_power > 0. {
         line(
             1,
@@ -1529,17 +1541,20 @@ fn info(g: &mut Canvas, p: Part, y: f32, atm: f64) {
     } else if spec.wing_area > 0. {
         line(1, "Panel area", format_args!("{:.2} m^2", spec.wing_area));
         line(2, "Span", format_args!("{:.2} m", spec.mount_depth));
+    } else if p.separator() || p.rail() {
+        line(1, "Axial height", format_args!("{} m", spec.height));
+        line(
+            2,
+            if p.rail() { "Width" } else { "Diameter" },
+            format_args!("{} m", spec.width),
+        );
     } else {
         if spec.ion_kw > 0. {
             line(1, "Xenon", format_args!("{} kg", spec.fuel));
         } else {
             line(1, "Fuel", format_args!("{:.0} kg", spec.fuel));
         }
-        line(
-            2,
-            if p.rail() { "Width" } else { "Diameter" },
-            format_args!("{:.2} m", spec.width),
-        );
+        line(2, "Diameter", format_args!("{:.2} m", spec.width));
     }
     if shaft_power > 0. {
         line(
@@ -2006,6 +2021,66 @@ mod tests {
             assert!(right <= input.width - RIGHT);
             let short = config::fitted_title(p, config, 191., 15., BOLD);
             assert!(platform::measure(short, 15., BOLD) <= 191.);
+        }
+    }
+
+    #[test]
+    fn small_parts_and_decouplers_use_readable_picker_units() {
+        use crate::ui_scale::UiScale;
+
+        let fixtures: [(_, &[_]); 4] = [
+            (Part::GR1, &[("Dry mass", "0.3 kg")]),
+            (
+                Part::from_code(696).unwrap(),
+                &[
+                    ("Dry mass", "2.6263 kg"),
+                    ("Axial height", "0.0563372 m"),
+                    ("Diameter", "0.432308 m"),
+                    ("Ejection", "6.1 J"),
+                ],
+            ),
+            (
+                Part::SpringRail,
+                &[
+                    ("Axial height", "1.6 m"),
+                    ("Width", "0.58 m"),
+                    ("Ejection", "2 kJ"),
+                ],
+            ),
+            (
+                Part::from_code(b'K' as u16).unwrap(),
+                &[("Ejection", "2 MJ")],
+            ),
+        ];
+        let input = test_input();
+        for (part, ratings) in fixtures {
+            for scale in [UiScale::MIN, UiScale::MAX] {
+                let mut frame = Frame::default();
+                info(
+                    &mut Canvas::scaled(&mut frame, &input, scale),
+                    part,
+                    TOP,
+                    0.,
+                );
+                let right = frame.vertices.iter().map(|v| v.x).fold(0., f32::max);
+                for &(label, value) in ratings {
+                    let row = frame
+                        .texts
+                        .windows(2)
+                        .find(|row| row[0].text == label)
+                        .unwrap();
+                    let text_right =
+                        |t: &platform::Text| t.x + platform::measure(&t.text, t.size, t.font);
+                    assert_eq!(row[1].text, value);
+                    assert_eq!(row[0].y, row[1].y);
+                    assert!(text_right(&row[0]) < row[1].x);
+                    assert!(text_right(&row[1]) < right);
+                    assert!(row[1].y + row[1].size < input.height - FOOT * scale.factor());
+                }
+                if part.separator() || part.rail() {
+                    assert!(!frame.texts.iter().any(|t| t.text == "Fuel"));
+                }
+            }
         }
     }
 

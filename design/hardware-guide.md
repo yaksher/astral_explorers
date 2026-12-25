@@ -55,7 +55,7 @@ Storage dimensions describe the fitted shell or bundle. Cylindrical tanks can be
 | 2.5 m core | Falcon-style core (18-game-medium) | 12 × 2.5 | RP-1 + LOX |
 | Centaur D-1A | Centaur D-1A (19-centaur) | 7.36 × 3.05 | LH₂ + LOX |
 | 2.5 m upper | Compact Centaur-style transfer stage (19-game-medium) | 5 × 2.5 | LH₂ + LOX |
-| ASCENT tank | GPIM single-fluid pack (20-gr1) | 0.5 × 0.22 | ASCENT → LF |
+| ASCENT tank | GPIM single-fluid pack (20-gr1) | 0.3 × 0.22 | ASCENT → LF |
 | Service RCS tank | Apollo service RCS pack (20-rcs) | 0.9 × 0.55 | MMH + NTO |
 | Surveyor tank | Surveyor vernier pack (20-surveyor) | 0.55 × 0.65 | Hydrazine-family storable pair (MMH + NTO survey proxy) |
 | Mars descent tank | Perseverance descent stage tank group (20-mars) | 0.75 × 1.65 | Hydrazine → LF |
@@ -96,7 +96,7 @@ These fittings are dry. **PSLV rail** and **PSLV spring** approximate the PSOM-X
 | Atlas nose | Atlas V large payload fairing (24-atlas-lpf), closed cover | 12.0137 × 4.191 |
 | Electron nose | Electron standard fairing (24-electron), closed cover | 2.5 × 1.2 |
 | LVSA | Artemis I launch vehicle stage adapter (21-lvsa) | 8.4 × 5 / 8.4 |
-| Lightband | Mk II Motorized Lightband (22-lightband) | 0.2 × 0.432308 |
+| Lightband | Mk II Motorized Lightband (22-lightband) | 0.0563372 × 0.432308 |
 | Falcon ring | Falcon 9 interstage (22-falcon) | 4.6 × 3.7 |
 | Electron ring | Electron pneumatic interstage (22-electron) | 1.25 × 1.2 |
 | Booster mounts | Space Shuttle booster attachment set (23-shuttle) | 31 × 1.6 × 2 |

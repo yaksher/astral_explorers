@@ -767,8 +767,8 @@ impl Spec {
             Booster if !(0.25..=65.).contains(&h) || !(0.20..=15.).contains(&w) => {
                 Err("booster dimensions outside the adjustable case range")
             }
-            Tank { .. } if !(0.5..=650.).contains(&h) || w <= 0.14 => {
-                Err("tank requires height 0.5–650 m and width above 0.14 m")
+            Tank { .. } if !(0.25..=650.).contains(&h) || w <= 0.14 => {
+                Err("tank requires height 0.25–650 m and width above 0.14 m")
             }
             Tank { .. } if f32::from(self.wall_offset_cm).abs() > h * 50. - 5. => {
                 Err("wall_offset_cm must leave 5 cm at both ends of the tank")
@@ -782,8 +782,8 @@ impl Spec {
             Engine { .. } if self.fins && (h < 1.50 || w != 2.5) => {
                 Err("fins require height at least 1.50 m and width 2.5 m")
             }
-            Separator if h < 0.20 || w <= 0.08 => {
-                Err("separator requires height at least 0.20 m and width above 0.08 m")
+            Separator if h < 0.05 || w <= 0.08 => {
+                Err("separator requires height at least 0.05 m and width above 0.08 m")
             }
             Adapter { .. } if h <= 2. * Self::ADAPTER_COLLAR => {
                 Err("adapter height must exceed 0.24 m")

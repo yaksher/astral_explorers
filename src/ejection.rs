@@ -175,6 +175,37 @@ mod tests {
     }
 
     #[test]
+    fn lightband_fits_both_sockets_and_releases_a_small_probe() {
+        // ASCENT tank, fitted adapter, mated Lightband and fitted service tank.
+        let design =
+            "KSP15 0 ~02EEa~02B0a~02B7a[0.22:0.432308:0.5:M]~02B8a~02B1a[0.432308:0.55:0.75:M]";
+        let craft = Craft::decode(design).unwrap();
+        assert_eq!(craft.encode(), design);
+        let report = craft.check();
+        let p = report.instances();
+        assert_eq!(p[1].height(), 0.3);
+        assert_eq!(p[3].height(), 0.0563372);
+        assert!((report.size.axial - 1.9723372).abs() < 1e-6);
+        assert_eq!(p[3].touching_diameter(p[2], true), Some(0.432308));
+        assert_eq!(p[3].touching_diameter(p[4], false), Some(0.432308));
+
+        let mut f = Flight::try_new(&craft).unwrap();
+        f.orbit_test();
+        let mass = f.mass();
+        let before = f.vel;
+        assert!(f.stage());
+        let d = &f.debris[0];
+        assert!((mass - f.mass() - d.mass()).abs() < 1e-9);
+        assert!(((f.vel - before) * f.mass() + (d.vel - before) * d.mass()).len() < 1e-8);
+        let speed = (f.vel - d.vel).dot(f.direction());
+        let work = 0.5 * f.mass() * d.mass() / mass * speed * speed;
+        assert!((work - 6.1 * 0.995).abs() < 1e-7);
+        assert!(speed > 0.);
+        f.step_to(0.5);
+        assert!(f.last_collision.is_none());
+    }
+
+    #[test]
     fn t06_impactor_crosses_the_whole_target_between_ticks() {
         for miss in [false, true] {
             let mut f = Flight::try_new(&launcher(1)).unwrap();

@@ -1742,7 +1742,6 @@ wall_profile = [[0,0.07],[0.052,0.159],[0.24,0.287],[0.5,0.432],[0.75,0.504],[1,
 # Civilian tank and fitting presets. Reference sizes and masses are in
 # research/hardware/catalogue/ratings.md. Impact work and crush travel are
 # gameplay estimates. Storage uses the existing LF and oxidizer pools.
-# The Lightband and small ASCENT pack heights use the profile minima.
 
 [[parts]]
 name = "ElectronCoreTank"
@@ -1863,7 +1862,7 @@ label = "ASCENT tank"
 title = "Small liquid propellant pack"
 kind = "Liquid fuel · surface or stack"
 profile = { shape = "tank" }
-height = 0.5
+height = 0.3
 width = 0.22
 dry = 1.8
 impact = 1450
@@ -1975,7 +1974,7 @@ label = "Lightband"
 title = "Motorized payload separation ring"
 kind = "0.43 m · staged release"
 profile = { shape = "separator" }
-height = 0.2
+height = 0.0563372
 width = 0.432308
 dry = 2.6263
 impact = 4500
