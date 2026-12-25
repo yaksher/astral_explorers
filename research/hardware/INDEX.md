@@ -45,6 +45,10 @@ No hardware IDs or art shortlist decisions change. The quantitative additions ar
 
 See [R4 third-edition supplement](R4/report.md#third-edition-quantitative-supplement-occupied-rooms-and-display-scale), [R5 supplement](R5/report.md#quantitative-supplement--revised-evidence-safe-component-facts-only), and [R6 supplement](R6/report.md#quantitative-supplement-ordinary-civil-aircraft-history-only-25-december-2026). Existing record photos, visual-role associations and component unknowns remain separate from these historical annotations. No quantities have been transferred into runtime catalogue values.
 
+## Comparative civilian launch-engine history
+
+[R1 comparative performance character](R1/report.md#comparative-performance-character-in-civilian-launch-history) adds the large civilian F-1, J-2, RS-25, Merlin and Raptor family context, qualitative historical launch/later-flight distinctions, documented reuse history and limitations. Raptor is a historical lead only, not an additional record or claim of part compatibility. [Independent R2 peer review](checks/R1-broad-performance-by-R2.md) confirms the broad scope; the author's original family-specific fuel-name sentence was omitted to keep the earlier data-field scope consistent. No curves, numerical propulsion or vehicle-sizing data.
+
 ## Inventory counts
 
 All category counts below use exact authored labels, including multinational labels as a single category. They are not country-by-country manufacturing totals. The date grouping is the named historical variant or mission/program context, not the date of photograph or restoration. Some era labels span multiple periods; no duplicate counting.
