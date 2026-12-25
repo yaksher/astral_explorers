@@ -81,6 +81,8 @@ fn save_code<'de, D: Deserializer<'de>>(input: D) -> Result<u16, D::Error> {
 mod burn;
 #[path = "isp.rs"]
 mod isp;
+#[path = "nozzles.rs"]
+mod nozzles;
 
 fn default_flex() -> f32 {
     1.
@@ -127,6 +129,7 @@ pub struct Spec {
     /// Uses only the shared liquid fuel pool, including in vacuum.
     #[serde(default)]
     pub monopropellant: bool,
+    nozzles: Option<nozzles::Nozzles>,
     #[serde(default)]
     pub fins: bool,
     /// A turbojet uses the LF pool and ambient air instead of onboard oxidizer.
@@ -445,6 +448,10 @@ impl Spec {
                 "isp_sea_level requires a motor and a finite positive value",
             )?;
         }
+        require(
+            self.nozzles.is_none_or(|n| n.valid(&self)),
+            "invalid nozzle count, spacing, diameter or thrust frame",
+        )?;
         if matches!(self.profile, Engine { .. } | Booster | Jet) {
             require(
                 self.thrust > 0. && self.isp > 0.,
@@ -456,7 +463,7 @@ impl Spec {
                 match self.profile {
                     Jet => self.jet_shoulder(),
                     Booster => self.height * (Self::BOOSTER_SHELL[7][0] / 5.),
-                    Engine { cluster } => Self::engine_shoulder(cluster),
+                    Engine { .. } => self.nozzles().shoulder,
                     _ => unreachable!(),
                 }
             };
@@ -603,8 +610,12 @@ impl Spec {
             Tank { .. } if f32::from(self.wall_offset_cm).abs() > h * 50. - 5. => {
                 Err("wall_offset_cm must leave 5 cm at both ends of the tank")
             }
-            Engine { cluster: true } if w < 2.5 => Err("cluster width must be at least 2.5 m"),
-            Engine { .. } if w < 1.25 => Err("engine width must be at least 1.25 m"),
+            Engine { cluster: true } if self.nozzles.is_none() && w < 2.5 => {
+                Err("cluster width must be at least 2.5 m")
+            }
+            Engine { .. } if self.nozzles.is_none() && w < 1.25 => {
+                Err("engine width must be at least 1.25 m")
+            }
             Engine { .. } if self.fins && (h < 1.50 || w != 2.5) => {
                 Err("fins require height at least 1.50 m and width 2.5 m")
             }
@@ -698,6 +709,24 @@ mod tests {
         .unwrap();
         assert_eq!(part.category, Some(PartCategory::Aerodynamics));
         assert!(parse(r#"shape = "module""#, "code = 1\ncategory = \"typo\"").is_err());
+    }
+
+    #[test]
+    fn nozzle_spacing_checks_centres_neighbours_and_skirt() {
+        let engine = |count, offset, diameter| {
+            parse(
+                r#"shape = "engine", cluster = true"#,
+                &format!(
+                    "code = 1\nthrust = 25000\nisp = 300\nnozzles = {{ count = {count}, offset = {offset}, diameter = {diameter}, shoulder = 0.125 }}"
+                ),
+            )
+        };
+        assert!(engine(9, 0.35, 0.25).is_ok());
+        assert!(engine(9, 0.35, 0.28).is_err());
+        assert!(engine(5, 0.25, 0.26).is_err());
+        assert!(engine(2, 0.4, 0.25).is_err());
+        assert!(engine(0, 0.35, 0.25).is_err());
+        assert!(engine(1, 0., 0.25).is_err());
     }
 
     #[test]

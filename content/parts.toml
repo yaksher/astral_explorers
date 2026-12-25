@@ -596,6 +596,7 @@ flex = 0.08
 [[parts]]
 name = "FiveF1"
 code = 402
+nozzles = { count = 5, offset = 3.345, diameter = 3.3, shoulder = 0.67 }
 label = "5 × F-1"
 title = "Rocketdyne F-1 ×5"
 kind = "Saturn S-IC · sea level"
@@ -632,6 +633,7 @@ flex = 0.10
 [[parts]]
 name = "FiveJ2"
 code = 404
+nozzles = { count = 5, offset = 3.08, diameter = 1.94, shoulder = 0.515 }
 label = "5 × J-2"
 title = "Rocketdyne J-2 ×5"
 kind = "Saturn S-II · vacuum"
@@ -673,6 +675,7 @@ wheel_drain = 1.5
 [[parts]]
 name = "J2"
 code = 406
+nozzles = { count = 1, offset = 0, diameter = 1.94, shoulder = 0.435 }
 label = "J-2"
 title = "Rocketdyne J-2"
 kind = "Saturn S-IVB · vacuum"
@@ -762,6 +765,7 @@ flex = 0.65
 [[parts]]
 name = "LMDE"
 code = 412
+nozzles = { count = 1, offset = 0, diameter = 1.16, shoulder = 0.152 }
 label = "LMDE"
 title = "TRW descent engine"
 kind = "Lunar module · throttleable"
@@ -924,6 +928,267 @@ isp_curve = [[0,275],[0.1,225],[1,15],[2,0.001]]
 crush_depth = 0.045
 impact = 3200
 heat_limit = 1250
+
+# Installed envelopes and estimated pressure losses. See design/hardware.md.
+[[parts]]
+name = "Rutherford"
+code = 427
+label = "Rutherford"
+title = "Electron Rutherford"
+kind = "Kerosene · booster"
+profile = { shape = "engine" }
+nozzles = { count = 1, offset = 0, diameter = 0.218, shoulder = 0.133 }
+height = 0.65
+width = 0.3
+dry = 35
+impact = 18900
+thrust = 24889
+gimbal_degrees = 5
+isp = 311
+isp_curve = [[0,311],[1,263.8],[6.6,0.001]]
+heat_limit = 1450
+crush_depth = 0.145
+flex = 1.00
+
+[[parts]]
+name = "NineRutherford"
+code = 428
+label = "9 × Ruth."
+title = "Electron first stage ×9"
+kind = "Kerosene · booster"
+profile = { shape = "engine", cluster = true }
+nozzles = { count = 9, offset = 0.434, diameter = 0.218, shoulder = 0.14 }
+height = 0.65
+width = 1.2
+dry = 385
+impact = 207900
+thrust = 224000
+gimbal_degrees = 5
+isp = 311
+isp_curve = [[0,311],[1,263.8],[6.6,0.001]]
+heat_limit = 1450
+crush_depth = 0.143
+flex = 0.58
+
+[[parts]]
+name = "RutherfordVac"
+code = 429
+label = "Ruth. Vac"
+title = "Rutherford Vacuum"
+kind = "Kerosene · vacuum"
+profile = { shape = "engine" }
+nozzles = { count = 1, offset = 0, diameter = 0.512, shoulder = 0.18 }
+height = 1.05
+width = 1.2
+dry = 38
+impact = 20520
+thrust = 25800
+gimbal_degrees = 5
+isp = 343
+isp_curve = [[0,343],[0.1,295],[0.5,188],[1,74],[1.3,0.001]]
+heat_limit = 1450
+crush_depth = 0.244
+flex = 0.58
+
+[[parts]]
+name = "Merlin"
+code = 430
+label = "Merlin 1D"
+title = "SpaceX Merlin 1D"
+kind = "Kerosene · booster"
+profile = { shape = "engine" }
+nozzles = { count = 1, offset = 0, diameter = 0.94, shoulder = 0.34 }
+height = 2.2
+width = 0.99
+dry = 470
+impact = 253800
+thrust = 931897
+gimbal_degrees = 5
+isp = 311
+isp_curve = [[0,311],[1,282],[10.7,0.001]]
+heat_limit = 1450
+crush_depth = 0.521
+flex = 0.71
+
+[[parts]]
+name = "NineMerlin"
+code = 431
+label = "9 × M1D"
+title = "Falcon 9 Octaweb"
+kind = "Kerosene · booster"
+profile = { shape = "engine", cluster = true }
+nozzles = { count = 9, offset = 1.347, diameter = 0.94, shoulder = 0.435 }
+height = 2.2
+width = 3.7
+dry = 5200
+impact = 2808000
+thrust = 8387073
+gimbal_degrees = 5
+isp = 311
+isp_curve = [[0,311],[1,282],[10.7,0.001]]
+heat_limit = 1450
+crush_depth = 0.494
+flex = 0.19
+
+[[parts]]
+name = "MerlinVac"
+code = 432
+label = "MVac"
+title = "Merlin Vacuum"
+kind = "Kerosene · vacuum"
+profile = { shape = "engine" }
+nozzles = { count = 1, offset = 0, diameter = 3.02, shoulder = 0.465 }
+height = 3.9
+width = 3.7
+dry = 530
+impact = 286200
+thrust = 981000
+gimbal_degrees = 4
+isp = 348
+isp_curve = [[0,348],[0.1,299],[0.5,192],[1,78],[1.3,0.001]]
+heat_limit = 1600
+crush_depth = 0.962
+flex = 0.19
+
+[[parts]]
+name = "RL10"
+code = 433
+label = "RL10"
+title = "Centaur RL10A-3-3"
+kind = "Hydrogen · vacuum"
+profile = { shape = "engine" }
+nozzles = { count = 1, offset = 0, diameter = 1.0076, shoulder = 0.29 }
+height = 1.78384
+width = 1.03
+dry = 131.54
+impact = 71032
+thrust = 66723
+gimbal_degrees = 4
+isp = 444
+isp_curve = [[0,444],[0.1,382],[0.5,223],[1,52],[1.3,0.001]]
+heat_limit = 1450
+crush_depth = 0.418
+flex = 0.68
+
+[[parts]]
+name = "TwinRL10"
+code = 434
+label = "2 × RL10"
+title = "Centaur D-1A ×2"
+kind = "Hydrogen · vacuum"
+profile = { shape = "engine", cluster = true }
+nozzles = { count = 2, offset = 0.705, diameter = 1.0076, shoulder = 0.29 }
+height = 1.78384
+width = 3.048
+dry = 323.08
+impact = 174463
+thrust = 133446
+gimbal_degrees = 4
+isp = 444
+isp_curve = [[0,444],[0.1,382],[0.5,223],[1,52],[1.3,0.001]]
+heat_limit = 1450
+crush_depth = 0.418
+flex = 0.23
+
+[[parts]]
+name = "RS25"
+code = 435
+label = "RS-25"
+title = "Shuttle main engine"
+kind = "Hydrogen · booster"
+profile = { shape = "engine" }
+nozzles = { count = 1, offset = 0, diameter = 2.29184, shoulder = 0.624 }
+height = 4.2672
+width = 2.292
+dry = 3165.62
+impact = 1709435
+thrust = 2086216
+gimbal_degrees = 10.5
+isp = 453.3
+isp_curve = [[0,453.3],[1,362.45],[5,0.001]]
+heat_limit = 1600
+crush_depth = 1.02
+flex = 0.31
+
+[[parts]]
+name = "F1"
+code = 436
+label = "F-1"
+title = "Rocketdyne F-1"
+kind = "Kerosene · booster"
+profile = { shape = "engine" }
+nozzles = { count = 1, offset = 0, diameter = 3.3, shoulder = 0.73 }
+height = 5.59816
+width = 3.6449
+dry = 8444.08
+impact = 4559803
+thrust = 7776381
+gimbal_degrees = 8.5
+isp = 304.1
+isp_curve = [[0,304.1],[1,265.4],[7.9,0.001]]
+heat_limit = 1600
+crush_depth = 1.363
+flex = 0.19
+
+[[parts]]
+name = "LMAPS"
+code = 437
+label = "LM APS"
+title = "Apollo ascent engine"
+kind = "Aerozine · vacuum"
+profile = { shape = "engine" }
+nozzles = { count = 1, offset = 0, diameter = 0.7874, shoulder = 0.174 }
+height = 1.1938
+width = 0.81
+dry = 90.72
+impact = 48989
+thrust = 15569
+gimbal_degrees = 0
+isp = 312.5
+isp_curve = [[0,312.5],[0.1,269],[0.5,150],[1,21],[1.3,0.001]]
+heat_limit = 1450
+crush_depth = 0.286
+flex = 0.86
+
+[[parts]]
+name = "AJ10"
+code = 438
+label = "AJ10-137"
+title = "Apollo service engine"
+kind = "Aerozine · vacuum"
+profile = { shape = "engine" }
+nozzles = { count = 1, offset = 0, diameter = 2.4003, shoulder = 0.396 }
+height = 3.9116
+width = 2.46
+dry = 294.84
+impact = 159214
+thrust = 91189
+gimbal_degrees = 4.5
+isp = 314
+isp_curve = [[0,314],[0.1,270],[0.5,148],[1,14],[1.3,0.001]]
+heat_limit = 1600
+crush_depth = 0.984
+flex = 0.28
+
+[[parts]]
+name = "LMDPS"
+code = 439
+label = "LM DPS"
+title = "TRW descent stage"
+kind = "Aerozine · vacuum"
+profile = { shape = "engine" }
+nozzles = { count = 1, offset = 0, diameter = 1.6002, shoulder = 0.31 }
+height = 2.413
+width = 1.65
+dry = 157.85
+impact = 85239
+thrust = 44037
+gimbal_degrees = 6
+isp = 305.8
+isp_curve = [[0,305.8],[0.1,263],[0.5,152],[1,32],[1.3,0.001]]
+heat_limit = 1450
+crush_depth = 0.589
+flex = 0.42
 
 # Test-only fixtures exercise additional shapes and non-ASCII save codes.
 

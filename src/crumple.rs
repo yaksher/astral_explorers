@@ -98,11 +98,8 @@ impl PartCrush {
     pub const CAP_SLOPE: f32 = (Spec::POD_SHELL[14][1] - Self::POD_TIP) / Self::POD_SHOULDER;
     /// Depth and radius in metres at the narrowest ring behind the booster tip.
     pub const NOSE: (f32, f32) = (Spec::BOOSTER_SHELL[2][0], Spec::BOOSTER_SHELL[2][1]);
-    /// Outer radii of the stock motor rims and Atlas nozzle spacing in metres.
+    /// Outer radius of the default booster rim in metres.
     pub const BOOSTER_BELL: f32 = Spec::BOOSTER_SHELL[8][1];
-    pub const PICO_BELL: f32 = 0.37;
-    pub const ATLAS_BELL: f32 = 0.35;
-    pub const ATLAS_OFFSET: f32 = 0.585;
     /// Integral fins pivot 5 cm outside the 2.5 m engine housing.
     pub const CONTROL_ROOT: f32 = Spec::FIN_ROOT as f32;
 

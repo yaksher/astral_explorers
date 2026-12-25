@@ -93,9 +93,9 @@ impl Mesh {
             add([0., fold.axial - spec.height, 0.]);
         } else {
             match spec.profile {
-                Profile::Engine { cluster } => {
+                Profile::Engine { .. } => {
                     for [x, z] in part.bell_centers() {
-                        add([x, -Spec::engine_shoulder(cluster), z]);
+                        add([x, -spec.nozzles().shoulder, z]);
                     }
                 }
                 Profile::Jet => add([0., -spec.jet_shoulder(), 0.]),
@@ -1968,8 +1968,8 @@ fn generate(
                     }
                 }
             }
-            Profile::Engine { cluster } if instance.exposed => {
-                let shoulder = Spec::engine_shoulder(cluster);
+            Profile::Engine { .. } if instance.exposed => {
+                let shoulder = spec.nozzles().shoulder;
                 if !plume {
                     b.origin = [fold.inset[0], 0., fold.inset[1]];
                     b.engine(r - fold.radial(), shoulder);
@@ -2523,7 +2523,14 @@ mod tests {
             .instances()[0];
         let mut mesh = Mesh::default();
         let mut plume = Mesh::default();
-        for (part, count) in [(Engine, 1), (Main, 3), (Part::FiveF1, 5)] {
+        for (part, count) in [
+            (Engine, 1),
+            (Main, 3),
+            (Part::FiveF1, 5),
+            (Part::TwinRL10, 2),
+            (Part::NineRutherford, 9),
+            (Part::NineMerlin, 9),
+        ] {
             let design = EngineDesign::for_part(part).unwrap();
             let motor = Instance {
                 part,

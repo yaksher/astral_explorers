@@ -1,0 +1,82 @@
+//! Neutral geometry shared by the hull, editor and installed engine mesh.
+use super::{Profile, Spec};
+use serde::Deserialize;
+use std::f32::consts::{PI, TAU};
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Nozzles {
+    pub count: u8,
+    /// Metres from the stack axis to each outboard chamber.
+    pub offset: f32,
+    /// Diameter of one nozzle at the exit plane.
+    pub diameter: f32,
+    /// Axial depth of the fixed engine frame in metres.
+    pub shoulder: f32,
+}
+
+impl Nozzles {
+    fn centered(self) -> bool {
+        matches!(self.count, 1 | 5 | 9)
+    }
+
+    pub fn centers(self) -> impl ExactSizeIterator<Item = [f32; 2]> {
+        let outer = self.count - u8::from(self.centered());
+        (0..self.count).map(move |i| {
+            if i == outer {
+                [0., 0.]
+            } else {
+                let (x, z) = (f32::from(i) * TAU / f32::from(outer)).sin_cos();
+                [x * self.offset, z * self.offset]
+            }
+        })
+    }
+
+    /// Maximum neutral exit radius before crossing the skirt, an adjacent
+    /// nozzle, or the central engine. All engines share one steering input.
+    pub fn clearance(self, width: f32) -> f32 {
+        let mut r = width * 0.5 - self.offset;
+        if self.count > 1 {
+            let outer = self.count - u8::from(self.centered());
+            r = r.min(self.offset * (PI / f32::from(outer)).sin());
+            if self.centered() {
+                r = r.min(0.5 * self.offset);
+            }
+        }
+        r
+    }
+
+    pub(super) fn valid(self, spec: &Spec) -> bool {
+        matches!(spec.profile, Profile::Engine { cluster } if cluster == (self.count > 1))
+            && !spec.airbreathing
+            && spec.model.is_empty()
+            && matches!(self.count, 1 | 2 | 3 | 5 | 9)
+            && self.offset.is_finite()
+            && self.offset >= 0.
+            && (self.count != 1 || self.offset == 0.)
+            && (0.025..spec.height).contains(&self.shoulder)
+            && (0.02..=2. * self.clearance(spec.width)).contains(&self.diameter)
+    }
+}
+
+impl Spec {
+    pub fn nozzles(&self) -> Nozzles {
+        self.nozzles.unwrap_or({
+            if matches!(self.profile, Profile::Engine { cluster: true }) {
+                Nozzles {
+                    count: 3,
+                    offset: 0.585,
+                    diameter: 0.70,
+                    shoulder: 0.375,
+                }
+            } else {
+                Nozzles {
+                    count: 1,
+                    offset: 0.,
+                    diameter: 0.74,
+                    shoulder: 0.25,
+                }
+            }
+        })
+    }
+}

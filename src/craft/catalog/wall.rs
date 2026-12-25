@@ -55,10 +55,6 @@ impl Spec {
         0.5 * (top_width + (self.width - top_width) * t.clamp(0., 1.))
     }
 
-    /// Depth of the fixed casing above each procedural engine bell.
-    pub const fn engine_shoulder(cluster: bool) -> f32 {
-        if cluster { 0.375 } else { 0.25 }
-    }
     pub const JET_SHOULDER: f32 = 0.10;
 
     /// Integral Atlas fin roots sit 5 cm outside the 2.5 m thrust frame.

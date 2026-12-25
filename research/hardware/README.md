@@ -25,7 +25,7 @@ Aim for **94 records** and a first playable shortlist of 4–6 per packet. Prior
 
 ### R1
 
-Provisional presets to cross-check here include `FiveF1`, `FiveJ2`, `J2`.
+Provisional presets to cross-check here include `FiveF1`, `FiveJ2`, `J2`, `Rutherford`, `NineRutherford`, `RutherfordVac`, `Merlin`, `NineMerlin`, `MerlinVac`, `RL10`, `TwinRL10`, `RS25`, `F1`.
 
 **Which engines make sense at liftoff, in thin air and on a transfer stage?** Cover early liquid rockets, the first orbital launchers, lunar programs, the Shuttle era, expendable international launchers and modern reusable stages. Compare small and large, pressure-fed and pump-fed, sea-level and vacuum nozzles and an authentic multi-chamber example. Include kerosene, hydrogen, methane and storable pairs.
 
@@ -35,7 +35,7 @@ Provisional presets to cross-check here include `FiveF1`, `FiveJ2`, `J2`.
 
 ### R2
 
-Provisional presets to cross-check here include `LMDE`, `PSOM`, `P120C`, `GR1`, `MR80`, `R4D`, `SurveyorJet`.
+Provisional presets to cross-check here include `LMDE`, `PSOM`, `P120C`, `GR1`, `MR80`, `R4D`, `SurveyorJet`, `LMAPS`, `AJ10`, `LMDPS`.
 
 **How does propulsion change from a docking pulse to a fixed-duration booster?** Survey at least five solids from strap-ons to small kick stages, four monopropellant thrusters spanning fine control and translation, one cold-gas comparison, one bipropellant attitude set and representative service, ascent and throttleable descent engines.
 

@@ -481,20 +481,7 @@ impl Solid {
 impl Instance {
     /// XZ offsets in nozzle order. A gimbal pivots above each rim.
     pub fn bell_centers(self) -> impl ExactSizeIterator<Item = [f32; 2]> {
-        let (count, offset) = if let Some(design) = self.engine {
-            (
-                design.bells(self.part),
-                design.cluster_offset(self.part) as f32,
-            )
-        } else if matches!(self.part.spec().profile, Profile::Engine { cluster: true }) {
-            (3, PartCrush::ATLAS_OFFSET)
-        } else {
-            (1, 0.)
-        };
-        (0..count).map(move |i| {
-            let (x, z) = (i as f32 * TAU / count as f32).sin_cos();
-            [x * offset, z * offset]
-        })
+        self.part.spec().nozzles().centers()
     }
 
     /// Radius of each exposed procedural rocket bell, shared by the
@@ -502,10 +489,8 @@ impl Instance {
     pub fn bell_radius(self) -> f32 {
         if let Some(design) = self.engine {
             design.exit_radius(self.part) as f32
-        } else if matches!(self.part.spec().profile, Profile::Engine { cluster: true }) {
-            PartCrush::ATLAS_BELL
         } else {
-            PartCrush::PICO_BELL
+            self.part.spec().nozzles().diameter * 0.5
         }
     }
 }
@@ -651,15 +636,15 @@ impl Hull {
                 }
                 Profile::Engine { cluster } if v.exposed && spec.model.is_empty() => {
                     ring(0., r);
-                    let shoulder = Spec::engine_shoulder(cluster);
+                    let shoulder = spec.nozzles().shoulder;
                     ring(shoulder, r);
                     let exit = v.bell_radius();
                     if !cluster {
                         ring(h, exit);
                     } else {
-                        let top = v
-                            .engine
-                            .map_or(0.19, |design| design.chamber_radius(v.part));
+                        let top = v.engine.map_or(f64::from(exit) * 0.54, |design| {
+                            design.chamber_radius(v.part)
+                        });
                         for [x, z] in v.bell_centers() {
                             add([x, -h, z], exit, None, None);
                             solid(
@@ -2462,8 +2447,47 @@ mod tests {
     }
 
     #[test]
+    fn installed_nozzle_packs_share_the_render_and_contact_envelope() {
+        for (part, count, dia) in [
+            (Part::J2, 1, 1.94),
+            (Part::TwinRL10, 2, 1.0076),
+            (Part::FiveF1, 5, 3.3),
+            (Part::FiveJ2, 5, 1.94),
+            (Part::NineMerlin, 9, 0.94),
+            (Part::NineRutherford, 9, 0.218),
+        ] {
+            let mut craft = Craft::empty();
+            craft.insert(part, 0).unwrap();
+            let report = craft.check();
+            let motor = report.instances()[0];
+            let centers: Vec<_> = motor.bell_centers().collect();
+            assert_eq!(centers.len(), count);
+            assert_eq!(centers.contains(&[0., 0.]), count != 2);
+            assert_eq!(motor.bell_radius(), dia / 2.);
+            let hull = Hull::new(report.instances());
+            let rims = hull.shape.features.iter().filter(|f| f.moving_end);
+            assert_eq!(rims.clone().count(), count);
+            for (i, f) in rims.enumerate() {
+                let [x, z] = centers[i];
+                assert_eq!([f.at.x as f32, f.at.z as f32], centers[i]);
+                assert_eq!(f.radius as f32, dia / 2.);
+                assert!(x.hypot(z) + dia / 2. <= motor.width() * 0.5);
+                for &[a, b] in &centers[..i] {
+                    assert!((x - a).hypot(z - b) >= dia);
+                }
+            }
+        }
+    }
+
+    #[test]
     fn custom_engine_contact_rims_follow_the_nozzles() {
-        for (part, count) in [(Part::Engine, 1), (Part::Main, 3), (Part::FiveF1, 5)] {
+        for (part, count) in [
+            (Part::Engine, 1),
+            (Part::Main, 3),
+            (Part::FiveF1, 5),
+            (Part::TwinRL10, 2),
+            (Part::NineMerlin, 9),
+        ] {
             let design = crate::craft::EngineDesign::for_part(part).unwrap();
             let mut craft = Craft::empty();
             craft.insert(part, 0).unwrap();
@@ -2477,7 +2501,12 @@ mod tests {
             assert_eq!(bells.clone().count(), count);
             for (rim, bell) in rims.zip(bells) {
                 assert!((rim.radius - design.exit_radius(part)).abs() < 1e-6);
-                assert!((rim.at.x.hypot(rim.at.z) - design.cluster_offset(part)).abs() < 1e-6);
+                let offset = if count >= 5 && rim.at.x == 0. && rim.at.z == 0. {
+                    0.
+                } else {
+                    design.cluster_offset(part)
+                };
+                assert!((rim.at.x.hypot(rim.at.z) - offset).abs() < 1e-6);
                 let corner = bell.piece.support(Vec3::new(0.001, -1., 0.).normalized());
                 assert!((corner - rim.at - Vec3::X * rim.radius).len() < 1e-6);
             }

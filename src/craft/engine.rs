@@ -1,5 +1,5 @@
 //! Shared dimensions for the editor, spun mesh, contact rim and thrust.
-use super::{Part, Profile, Spec};
+use super::{Part, Profile};
 use crate::flight::G0;
 use std::{f64::consts::PI, ops::RangeInclusive};
 
@@ -62,14 +62,23 @@ impl EngineDesign {
         if !Self::supports(part) {
             return None;
         }
-        let hydrogen = matches!(part, Part::FiveJ2 | Part::J2);
+        let hydrogen = matches!(
+            part,
+            Part::FiveJ2 | Part::J2 | Part::RL10 | Part::TwinRL10 | Part::RS25
+        );
         let mut design = Self {
             propellant: if hydrogen {
                 Propellant::Hydrogen
             } else {
                 Propellant::Kerosene
             },
-            pressure_bar: if cluster && !hydrogen { 100 } else { 60 },
+            pressure_bar: match part {
+                Part::RS25 => 207,
+                Part::Merlin | Part::NineMerlin | Part::MerlinVac => 108,
+                Part::F1 | Part::FiveF1 => 70,
+                _ if cluster && !hydrogen => 100,
+                _ => 60,
+            },
             throat: 0,
             exit: if cluster && !hydrogen { 60 } else { 78 },
             length: 78,
@@ -93,34 +102,18 @@ impl EngineDesign {
     }
 
     pub fn bells(self, part: Part) -> usize {
-        if matches!(part.spec().profile, Profile::Engine { cluster: true }) {
-            if matches!(part, Part::FiveF1 | Part::FiveJ2) {
-                5
-            } else {
-                3
-            }
-        } else {
-            1
-        }
+        part.spec().nozzles().count.into()
     }
 
     pub fn cluster_offset(self, part: Part) -> f64 {
-        f64::from(part.spec().width)
-            * match self.bells(part) {
-                1 => 0.,
-                5 => 0.30,
-                _ => 0.24,
-            }
+        f64::from(part.spec().nozzles().offset)
     }
 
     fn max_radius(self, part: Part) -> f64 {
-        let n = self.bells(part);
-        if n == 1 {
-            0.42 * f64::from(part.spec().width)
-        } else {
-            // Leave clearance to the adjacent bell and the shell edge.
-            0.92 * self.cluster_offset(part) * (PI / n as f64).sin()
-        }
+        let spec = part.spec();
+        let n = spec.nozzles();
+        // A big thrust adapter does not make an upper stage's chamber bigger.
+        f64::from((0.96 * n.clearance(spec.width)).min(n.diameter * 0.72))
     }
 
     /// The chamber sits inside the bell footprint at the thrust frame.
@@ -133,7 +126,7 @@ impl EngineDesign {
     }
 
     pub fn length(self, part: Part) -> f64 {
-        let shoulder = Spec::engine_shoulder(self.bells(part) > 1);
+        let shoulder = part.spec().nozzles().shoulder;
         f64::from(part.spec().height - shoulder) * f64::from(self.length) / 100.
     }
 
@@ -270,6 +263,19 @@ mod tests {
             Part::J2,
             Part::FiveF1,
             Part::FiveJ2,
+            Part::Rutherford,
+            Part::NineRutherford,
+            Part::RutherfordVac,
+            Part::Merlin,
+            Part::NineMerlin,
+            Part::MerlinVac,
+            Part::F1,
+            Part::RS25,
+            Part::RL10,
+            Part::TwinRL10,
+            Part::LMAPS,
+            Part::LMDPS,
+            Part::AJ10,
         ] {
             let mut d = EngineDesign::for_part(part).unwrap();
             let mut last_isp = 0.;
@@ -284,7 +290,10 @@ mod tests {
                 assert!(vacuum.isp > last_isp);
                 last_isp = vacuum.isp;
                 assert!((240.0..500.).contains(&vacuum.isp));
-                assert!((0.6..1.5).contains(&(vacuum.thrust / part.spec().thrust)));
+                assert!(
+                    (0.6..1.5).contains(&(vacuum.thrust / part.spec().thrust)),
+                    "{part:?} {d:?} {vacuum:?}"
+                );
                 for (throat, exit, length, contour) in [(5, 100, 35, 0), (32, 45, 85, 100)] {
                     let design = EngineDesign {
                         throat,
