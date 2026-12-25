@@ -856,35 +856,9 @@ fn main() -> Result<(), &'static str> {
             let mut args = args.peekable();
             let mut menu = false;
             let mut store = None;
-            if replay
-                || matches!(
-                    mode.as_str(),
-                    "flight"
-                        | "chute"
-                        | "entry"
-                        | "transonic"
-                        | "range"
-                        | "arm"
-                        | "meteors"
-                        | "asteroids"
-                        | "crash"
-                        | "crumple"
-                        | "broadside"
-                        | "tear"
-                        | "nose"
-                        | "scrape"
-                        | "map"
-                        | "pad"
-                        | "boarding"
-                        | "eva"
-                        | "splash"
-                        | "orbit"
-                        | "jets"
-                        | "rendezvous"
-                        | "slide"
-                        | "program"
-                )
-            {
+            // Include every live departure and restored flight. A second
+            // list of destinations silently lost runway camera/input flags.
+            if matches!(game.screen, Screen::Flight(_)) {
                 let number = |s: String| {
                     s.parse::<f64>()
                         .ok()
