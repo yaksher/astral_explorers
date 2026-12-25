@@ -7,13 +7,13 @@ Liquid rockets and tanks share the game's LF and Ox resources. Stock bipropellan
 
 ## Launch and spacecraft propulsion
 
-Multi-engine mounts use coupled throttle and steering. **J-2** is the bare engine, rated at 1,023 kN and 424.9 s in vacuum. **S-IVB J-2** includes the stage-width frame and a 4 kW alternator. The short LMDE is a game installation for smaller landers. Solid motor traces and some pressure curves are estimates. The **NSTAR unit** carries 81.5 kg of xenon and requires 2.5 kW at full thrust in vacuum. Its rated thrust is 92 mN. [Launch records](../research/hardware/catalogue/launch.toml) · [Spacecraft records](../research/hardware/catalogue/spacecraft.toml)
+Multi-engine mounts use coupled throttle and steering. The two Saturn five-engine mounts steer their four outboard chambers, with the centre chamber fixed. **J-2** is the bare engine, rated at 1,023 kN and 424.9 s in vacuum. **S-IVB J-2** includes the stage-width frame and a 4 kW alternator. The short LMDE is a game installation for smaller landers. Solid motor traces and some pressure curves are estimates. The **NSTAR unit** carries 81.5 kg of xenon and requires 2.5 kW at full thrust in vacuum. Its rated thrust is 92 mN. [Launch records](../research/hardware/catalogue/launch.toml) · [Spacecraft records](../research/hardware/catalogue/spacecraft.toml)
 
 | Selector label | Reference | Game size (m) | Propellant reference |
 |---|---|---|---|
-| 5 × F-1 | Saturn S-IC five F-1 mount (sic-five) | 5.66 × 10.06 | RP-1 + LOX |
-| 5 × J-2 | Saturn S-II five J-2 mount (sii-five) | 3.59 × 10.06 | LH₂ + LOX |
-| S-IVB J-2 | Saturn S-IVB J-2 and frame (sivb-single) | 3.37 × 6.61 | LH₂ + LOX |
+| 5 × F-1 | Saturn S-IC five F-1 mount (sic-five) | 5.59816 × 10.0584 | RP-1 + LOX |
+| 5 × J-2 | Saturn S-II five J-2 mount (sii-five) | 3.3782 × 10.0584 | LH₂ + LOX |
+| S-IVB J-2 | Saturn S-IVB J-2 and frame (sivb-single) | 3.3782 × 6.61416 | LH₂ + LOX |
 | J-2 | Rocketdyne J-2 engine (08-j2) | 3.3782 × 2.05105 | LH₂ + LOX |
 | LMDE | TRW lunar descent engine, short installation (16-dps) | 0.86 × 1.25 | Aerozine 50 + NTO |
 | PSOM-XL | PSLV-XL strap-on (09-psom-xl) | 12 × 1 | Solid |
@@ -43,9 +43,9 @@ Storage dimensions describe the fitted shell or bundle. Cylindrical tanks can be
 
 | Selector label | Reference | Game size (m) | Propellant reference |
 |---|---|---|---|
-| S-IC | Saturn V S-IC stage shell (18-sic) | 36.4 × 10.06 | RP-1 + LOX |
-| S-II | Saturn V S-II stage shell (19-sii) | 21.22 × 10.06 | LH₂ + LOX |
-| S-IVB | Saturn V S-IVB shell with instrument unit (19-sivb) | 14.61 × 6.61 | LH₂ + LOX |
+| S-IC | Saturn V S-IC stage shell (18-sic) | 36.46424 × 10.0584 | RP-1 + LOX |
+| S-II | Saturn V S-II stage shell (19-sii) | 21.43252 × 10.0584 | LH₂ + LOX |
+| S-IVB | Saturn V S-IVB shell with instrument unit (19-sivb) | 15.5194 × 6.61416 | LH₂ + LOX |
 | LM tanks | Apollo LM descent storage, axial game bundle | 5.6 × 1.25 | Aerozine 50 + NTO |
 | Electron core | Rocket Lab Electron first stage (18-electron) | 9.6 × 1.2 | RP-1 + LOX |
 | Electron upper | Rocket Lab Electron upper stage (18-electron-upper) | 2.2 × 1.2 | RP-1 + LOX |
@@ -85,10 +85,10 @@ These fittings are dry. **PSLV rail** and **PSLV spring** approximate the PSOM-X
 
 | Selector label | Reference | Game size (m) |
 |---|---|---|
-| S-IC ring | Saturn S-IC to S-II skirt (22-sic) | 4.6 × 10.06 |
-| S-II ring | Saturn S-II to S-IVB separation ring (22-sii) | 1.55 × 6.61 |
-| S-II cone | Saturn S-II to S-IVB tapered transition (22-sii) | 3.86 × 6.61 / 10.06 |
-| SLA | Saturn spacecraft–LM adapter, game taper | 5.85 × 4.27 / 6.61 |
+| S-IC ring | Saturn S-IC to S-II skirt (22-sic) | 4.6 × 10.0584 |
+| S-II ring | Saturn S-II to S-IVB separation ring (22-sii) | 1.55 × 6.61416 |
+| S-II cone | Saturn S-II to S-IVB tapered transition (22-sii) | 3.86 × 6.61416 / 10.0584 |
+| SLA | Saturn spacecraft–LM adapter, game taper | 5.85 × 4.27 / 6.61416 |
 | LM ring | Direct-descent stack ring, game spring separator | 0.2 × 4.27 |
 | NDS port | NASA Docking System exterior analogue | 0.38 × 1.25 |
 | PSLV rail | PSLV-XL radial booster release rail | 1.6 × 0.58 × 0.34 |
@@ -111,7 +111,7 @@ These parts are dry. Panel depth denotes semispan where applicable. **Caravan ge
 
 | Selector label | Reference | Game size (m) |
 |---|---|---|
-| S-IC fin | Saturn S-IC fixed fin (39-sic-fin) | 3.5 × 0.381 × 3.53 |
+| S-IC fin | Saturn S-IC fixed fin (39-sic-fin), 16° sweep | 3.5 × 0.381 × 3.53 |
 | Skyhawk wing | Cessna Skyhawk main wing (43-skyhawk-wing) | 1.62 × 0.195 × 4.93 |
 | 737 wing | Boeing 737-100 wing (44-737-wing) | 4.65 × 0.56 × 12 |
 | Cub rudder | Piper J-2 Cub rudder (45-cub-rudder) | 0.91 × 0.075 × 1.05 |

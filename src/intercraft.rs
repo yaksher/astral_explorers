@@ -3959,6 +3959,58 @@ mod tests {
     }
 
     #[test]
+    fn remote_fragment_rocking_limits_warp_until_clear_or_parked() {
+        let mut f = crossing(0.);
+        f.set_autopilot(false);
+        let normal = f.time_warp_limit();
+        assert!(normal.0 > 10.);
+        let p = Vec3::Y * (EARTH_RADIUS + 1.);
+        f.debris[0].pos = p;
+        f.debris.push(f.debris[0].clone());
+        f.debris[1].pos = p + Vec3::X;
+        let event = Collision {
+            time: f.time,
+            bodies: [1, 2],
+            parts: [Part::Tank; 2],
+            position: p,
+            closing_speed: 0.3,
+            impulse: Vec3::X,
+            dissipated: 1.,
+        };
+        f.last_collision = Some(event);
+        f.contacts.starts.push(event);
+        assert_eq!(f.time_warp_limit(), (10., "Debris contact"));
+        assert!(!f.remote_settling(None));
+        assert!(!f.remote_settling(Some([0, 1])));
+        assert!(f.remote_settling(Some([1, 2])));
+        f.contacts.starts[0].closing_speed = 1.;
+        assert!(!f.remote_settling(Some([1, 2])));
+        f.contacts.starts[0] = event;
+        f.contacts.starts.push(Collision {
+            bodies: [0, 1],
+            ..event
+        });
+        assert!(!f.remote_settling(Some([1, 2])));
+        f.contacts.starts.pop();
+        let pilot = f.pos;
+        f.pos = p;
+        assert!(!f.remote_settling(Some([1, 2])));
+        assert_eq!(f.time_warp_limit().0, 1.);
+        f.pos = pilot;
+        f.debris[1].pos = p + Vec3::X * 200.;
+        assert_eq!(f.time_warp_limit(), normal);
+        f.debris[0].pos = pilot;
+        f.debris[1].pos = pilot + Vec3::X;
+        assert_eq!(f.time_warp_limit(), normal);
+        f.debris[0].pos = p;
+        f.debris[1].pos = p + Vec3::X;
+        for d in &mut f.debris {
+            d.park_on_hardware();
+        }
+        assert_eq!(f.time_warp_limit(), normal);
+    }
+
+    #[test]
     fn sliding_hulls_report_the_loaded_patch_in_the_common_frame() {
         let mut f = crossing(0.);
         let width = f64::from(Part::Tank.spec().width);

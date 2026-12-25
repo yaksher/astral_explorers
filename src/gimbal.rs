@@ -21,7 +21,7 @@ impl Airframe {
         let stack = &self.stacks[props.stack];
         let mut mix = Gimbals::default();
         for &(i, sine) in &stack.gimbals {
-            let max = output(i) * sine;
+            let max = output(i) * sine * stack.sites[i].part.spec().nozzles().movable_fraction();
             if max > 0. {
                 let site = &stack.sites[i];
                 let r = (site.center - props.center) * max;
@@ -65,7 +65,9 @@ impl Airframe {
                 continue;
             }
             let arm = site.center - props.center;
-            let u = lateral(command.cross(arm), site.axis) * (force * site.thrust_share * sine);
+            let movable = site.part.spec().nozzles().movable_fraction();
+            let u = lateral(command.cross(arm), site.axis)
+                * (force * site.thrust_share * sine * movable);
             if u != Vec3::ZERO {
                 // Clamp a combined pitch/yaw command to one circular cone.
                 let side = u * (sine / u.len().max(1.));
@@ -83,6 +85,34 @@ mod tests {
         airframe::Loads,
         craft::{Craft, Part, Slots},
     };
+
+    #[test]
+    fn saturn_outer_ring_turns_without_deflecting_the_middle_engine() {
+        let report = Craft::lunar().check();
+        let mut frame = Airframe::new(&report);
+        let stages = report.stages().unwrap();
+        for (row, engine) in [(3, Part::FiveF1), (2, Part::FiveJ2)] {
+            let parts = &report.groups[row].instances;
+            let i = parts.iter().position(|p| p.part == engine).unwrap();
+            let p = frame.properties(&stages[..=row]);
+            let mut outputs = vec![0.; parts.len()];
+            outputs[i] = 5_000.;
+            frame.set_outputs(row, &outputs);
+            let mix = frame.gimbals(p, |slot| outputs[slot]);
+            let arm = frame.nozzle(row, i).0 - p.center;
+            let (sin, cos) = parts[i].gimbal_degrees().to_radians().sin_cos();
+            let expected = (4_000. * sin * arm.y).abs();
+            assert!((mix.capacity.x - expected).abs() < 1e-6);
+            let mut axes = Vec::new();
+            frame.vector_thrust(p, outputs[i], mix, Vec3::X * expected * 2., &mut axes);
+            let mut members = vec![Loads::default(); parts.len()];
+            let fired = frame.drive(p, &mut members, outputs[i], &axes);
+            assert!((fired.force.y - 1_000. - 4_000. * cos).abs() < 1e-6);
+            assert!((fired.force.z.abs() - 4_000. * sin).abs() < 1e-6);
+            assert!((fired.torque.x - expected).abs() < 1e-6);
+            assert_eq!(members[i].force, fired.force);
+        }
+    }
 
     #[test]
     fn paired_gimbals_roll_with_opposite_lateral_forces() {

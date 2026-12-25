@@ -84,6 +84,8 @@ Moving atmospheric flight uses physics warp, with **1×, 2×, 4×, 8× and 16×*
 
 If physics consistently takes longer than 1/60 second per tick, the game selects the highest rate it estimates it can sustain. **Warp reduced / Physics load** appears below the clock. One or two slow ticks won't lower the rate. You can select a higher rate again when the scene settles. In LAN flight the host measures physics load and applies any reduction to everyone.
 
+While two pieces of debris settle against each other on a surface, **Debris contact** caps time warp at 10×. The first collision stops time warp. Repeated knocks between the same two fragments let your selection resume on the next tick if they close at less than 1 m/s and every ship is more than 10 km away.
+
 If warp stops, look below the clock in flight or on the map. The reason stays there for four seconds of active play or until you select another rate. **Vehicle contact** means two bodies touched. **Encounter limit** means the simulation reached the end of the interval it could check safely. Hover over a rate to see whether you can select it now.
 
 In flight, time warp slows as the craft descends through the minimum altitudes below. Altitudes are measured from the current primary body's reference radius. On Earth the 150 km atmosphere boundary sets the lower warp bands. Other worlds have their own limits. [World catalog](src/system.rs)

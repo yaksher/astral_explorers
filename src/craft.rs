@@ -248,7 +248,7 @@ impl Craft {
     /// A direct-descent lunar lander on three expendable Saturn stages.
     pub fn lunar() -> Self {
         use stock::*;
-        Self {
+        let mut craft = Self {
             stack: [
                 EagleCommand,
                 LunarDescentPlatformTank,
@@ -269,7 +269,12 @@ impl Craft {
             .map(Piece::new)
             .to_vec(),
             ..Self::empty()
-        }
+        };
+        // Four fins on the S-IC shell just ahead of the thrust frame.
+        craft
+            .attach(SicFixedFin, 13, 45, 1648, 4)
+            .expect("S-IC fins");
+        craft
     }
 
     /// A crewed, wheel-free trainer with sixteen independently aimed R-4Ds.

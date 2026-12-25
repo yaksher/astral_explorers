@@ -7,6 +7,9 @@ use std::f32::consts::{PI, TAU};
 #[serde(deny_unknown_fields)]
 pub struct Nozzles {
     pub count: u8,
+    /// Steer the outer ring together with a stationary centre chamber.
+    #[serde(default)]
+    pub fixed_center: bool,
     /// Metres from the stack axis to each outboard chamber.
     pub offset: f32,
     /// Diameter of one nozzle at the exit plane.
@@ -18,6 +21,15 @@ pub struct Nozzles {
 impl Nozzles {
     fn centered(self) -> bool {
         matches!(self.count, 1 | 5 | 9)
+    }
+
+    /// Fraction of thrust that can turn under a common gimbal command.
+    pub fn movable_fraction(self) -> f64 {
+        if self.fixed_center {
+            1. - 1. / f64::from(self.count)
+        } else {
+            1.
+        }
     }
 
     pub fn centers(self) -> impl ExactSizeIterator<Item = [f32; 2]> {
@@ -33,7 +45,7 @@ impl Nozzles {
     }
 
     /// Maximum neutral exit radius before crossing the skirt, an adjacent
-    /// nozzle, or the central engine. All engines share one steering input.
+    /// nozzle, or the central engine. Outboard bells share one steering input.
     pub fn clearance(self, width: f32) -> f32 {
         let mut r = width * 0.5 - self.offset;
         if self.count > 1 {
@@ -51,6 +63,7 @@ impl Nozzles {
             && !spec.airbreathing
             && spec.model.is_empty()
             && matches!(self.count, 1 | 2 | 3 | 5 | 9)
+            && (!self.fixed_center || (self.centered() && self.count > 1))
             && self.offset.is_finite()
             && self.offset >= 0.
             && (self.count != 1 || self.offset == 0.)
@@ -64,6 +77,7 @@ impl Spec {
         self.nozzles.unwrap_or({
             if matches!(self.profile, Profile::Engine { cluster: true }) {
                 Nozzles {
+                    fixed_center: false,
                     count: 3,
                     offset: 0.585,
                     diameter: 0.70,
@@ -71,6 +85,7 @@ impl Spec {
                 }
             } else {
                 Nozzles {
+                    fixed_center: false,
                     count: 1,
                     offset: 0.,
                     diameter: 0.74,

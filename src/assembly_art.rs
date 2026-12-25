@@ -414,6 +414,6 @@ mod tests {
             .filter(|v| (v.pos[1] + entries[0].height()).abs() < 1e-4)
             .map(|v| v.pos[0].hypot(v.pos[2]))
             .fold(0., f32::max);
-        assert!((bottom - 4.6276).abs() < 1e-4);
+        assert!((bottom - 0.46 * entries[0].width()).abs() < 1e-4);
     }
 }

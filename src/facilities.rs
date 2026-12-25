@@ -10,7 +10,7 @@ type Point = [f32; 3];
 pub struct Block(pub Point, pub Point);
 
 pub const VAB: Point = [-85., 0., -56.];
-// The guided launch stack stands 109.53 m above the apron. Leave
+// The guided launch stack stands about 110 m above the apron. Leave
 // vertical clearance for transport through the door and a crane deck.
 pub const HALL_HEIGHT: f32 = 132.;
 pub const DOOR_HEIGHT: f32 = 116.;
@@ -61,7 +61,8 @@ pub fn side_dish(side: f32) -> Dish {
     }
 }
 
-pub const TOWER: Point = [-11., 0., -9.];
+// Leave a 9.5 m clear radius for the S-IC fins, including the rail ends.
+pub const TOWER: Point = [-13.5, 0., -11.5];
 pub const FOOTING: Block = Block([0., 0.6, 0.], [7.6, 1.2, 7.6]);
 pub const LEVELS: usize = 14;
 pub const DECK_STEP: f32 = 8.;
@@ -357,8 +358,8 @@ mod tests {
             [-118., 7., -55.],
             [-52., 7., -55.], // outer annex walls
             [104.5, 5., -56.],
-            [85., 4.825, -40.], // station wall and canopy
-            [-9., 112.24, -9.], // top platform
+            [85., 4.825, -40.],     // station wall and canopy
+            [-11.5, 112.24, -11.5], // top platform
             [15., 5., -9.],
             [22., 8.8, -9.],
             [29., 5., -9.], // tank sides and dome
@@ -371,8 +372,8 @@ mod tests {
         assert!(gap(Vec3::new(85., 2., -40.)) > 2.);
         assert!(gap(Vec3::new(19.5, 4., -9.)) > 0.49);
         for y in ARM_HEIGHTS {
-            assert!(gap(point([-5.4, y, -4.3])) < 0.);
-            assert!(gap(point([-5.4, y - 3., -4.3])) > 2.);
+            assert!(gap(point([-7.9, y, -6.8])) < 0.);
+            assert!(gap(point([-7.9, y - 3., -6.8])) > 2.);
         }
     }
 
@@ -398,17 +399,19 @@ mod tests {
 
     #[test]
     fn saturn_kestrel_and_all_apron_launch_corridors_are_clear() {
+        const CLEAR: f32 = 9.5;
         for craft in [Craft::default(), Craft::lunar()] {
             let ship = Flight::try_new(&craft).unwrap();
             assert!(craft.check().size.height() < DOOR_HEIGHT);
             for part in &ship.display_group().instances {
                 let [x, _, z] = part.center();
-                assert!(x.hypot(z) + part.width() * 0.5 < 6.);
+                let envelope = part.wall_depth().hypot(part.width());
+                assert!(x.hypot(z) + envelope * 0.5 < CLEAR);
             }
         }
         for slot in -3..=3 {
             let ascent = Path {
-                piece: Piece::sphere(Vec3::ZERO, 6.),
+                piece: Piece::sphere(Vec3::ZERO, f64::from(CLEAR)),
                 center: Vec3::X * (80. * f64::from(slot)),
                 velocity: Vec3::Y * SITE_HEIGHT,
                 spin: Vec3::ZERO,

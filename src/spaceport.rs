@@ -143,7 +143,7 @@ impl SpaceportCamera {
 mod tests {
     use super::*;
     use crate::platform::{Frame, test_input};
-    use astral_explorers::{craft::Craft, flight::Site};
+    use astral_explorers::{craft::Craft, facilities::TOWER, flight::Site};
 
     #[test]
     fn spaceport_camera_picks_the_visible_buildings_after_orbit_and_zoom() {
@@ -162,7 +162,7 @@ mod tests {
             assert_eq!(g.f.model.revision, 1);
             for (id, point) in [
                 (1, Vec3::new(-85., 16., -56.)),
-                (2, Vec3::new(-11., 14., -9.)),
+                (2, Vec3::new(TOWER[0].into(), 14., TOWER[2].into())),
                 (3, Vec3::new(85., 4., -56.)),
             ] {
                 (g.mx, g.my) = cam.screen(cam.view_point(point));

@@ -165,6 +165,7 @@ presets! {
     AtlasNose = 650,
     ElectronNose = 651,
     LunarDescentPlatformTank = 693,
+    SicFixedFin = 720,
     DoveLfFuselage = 721,
     SkyhawkWing = 723,
     CubRudder = 725,
@@ -417,6 +418,32 @@ mod tests {
         let report = craft.check();
         let sea = report.at_pressure(1.);
         assert_eq!(report.groups.len(), 4);
+        let fins = &report
+            .instances()
+            .iter()
+            .filter_map(|v| v.wing)
+            .collect::<Vec<_>>();
+        assert_eq!(fins.len(), 4);
+        assert!(
+            fins.iter()
+                .all(|w| w.preset == Part::SicFixedFin && w.sweep_deg == 16)
+        );
+        assert!(report.groups[2].instances.iter().all(|v| v.wing.is_none()));
+        let fin_mass = fins.iter().map(|w| w.dry()).sum::<f64>();
+        assert!((Part::SIC.spec().dry + fin_mass - 66_859.52).abs() < 1.);
+        for (shell, mount, motor, bells, height) in [
+            (Part::SIC, Part::FiveF1, Part::F1, 5., 42.0624),
+            (Part::SII, Part::FiveJ2, Part::J2Engine, 5., 24.81072),
+            (Part::SIVB, Part::J2, Part::J2Engine, 1., 17.9832 + 0.9144),
+        ] {
+            assert_eq!(shell.spec().width, mount.spec().width);
+            assert!((shell.spec().height + mount.spec().height - height).abs() < 1e-5);
+            assert_eq!(mount.spec().thrust, motor.spec().thrust * bells);
+            assert_eq!(
+                mount.spec().isp_at_pressure(1.),
+                motor.spec().isp_at_pressure(1.)
+            );
+        }
         assert!(
             (2_700_000. ..2_800_000.).contains(&report.mass),
             "{}",

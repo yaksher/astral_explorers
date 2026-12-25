@@ -832,6 +832,16 @@ mod tests {
         assert!(engine(2, 0.4, 0.25).is_err());
         assert!(engine(0, 0.35, 0.25).is_err());
         assert!(engine(1, 0., 0.25).is_err());
+        let fixed = |count| {
+            parse(
+                r#"shape = "engine", cluster = true"#,
+                &format!(
+                    "code = 1\nthrust = 25000\nisp = 300\nnozzles = {{ count = {count}, fixed_center = true, offset = 0.25, diameter = 0.2, shoulder = 0.125 }}"
+                ),
+            )
+        };
+        assert!(fixed(5).is_ok());
+        assert!(fixed(2).is_err());
     }
 
     #[test]

@@ -172,7 +172,7 @@ mod tests {
     }
 
     #[test]
-    fn five_moving_bells_share_one_footprint_and_go_cold_at_cutoff() {
+    fn fixed_and_moving_bells_share_one_footprint_and_go_cold_at_cutoff() {
         let mut f = Flight::try_new(&Craft::lunar()).unwrap();
         assert!(capture(&f).is_empty());
         f.set_autopilot(false);
@@ -193,11 +193,14 @@ mod tests {
         let n = f.direction();
         let r = f.right();
         let axis = r * thrust.x + n * thrust.y + r.cross(n) * thrust.z;
-        let local = Vec3::new(
-            axis.dot(f.east()),
-            axis.dot(f.up()),
-            axis.dot(f.east().cross(f.up())),
-        );
+        let local = |v: Vec3| {
+            Vec3::new(
+                v.dot(f.east()),
+                v.dot(f.up()),
+                v.dot(f.east().cross(f.up())),
+            )
+        };
+        assert!((axis - n).len() > 0.005);
         for (i, p) in packets[..5].iter().enumerate() {
             assert_eq!(p.kind, Effect::EXHAUST);
             assert_eq!(p.seed & 3, Flame::Kerosene as u32);
@@ -210,7 +213,8 @@ mod tests {
             let [x, y, z] = p.direction.map(f64::from);
             let trail = Vec3::new(x, y, z);
             assert!(trail.len() > 50.);
-            assert!(local.dot(trail.normalized()) < -0.99999);
+            let expected = local(if i == 4 { n } else { axis });
+            assert!(expected.dot(trail.normalized()) < -0.99999, "bell {i}");
         }
         f.set_throttle(0.);
         assert!(capture(&f).is_empty());

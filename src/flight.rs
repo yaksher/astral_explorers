@@ -1550,7 +1550,8 @@ impl Flight {
     pub fn angular_momentum(&self) -> Vec3 {
         self.attitude.momentum
     }
-    /// Physical slots and deflected unit thrust directions in craft axes.
+    /// Physical slots and movable nozzle directions in craft axes. A fixed
+    /// centre chamber retains its mount direction when the outer ring turns.
     pub fn gimbal_axes(&self) -> &[(usize, Vec3)] {
         &self.attitude.gimbals
     }
@@ -1950,7 +1951,57 @@ impl Flight {
         (16., "")
     }
 
+    // Terrain can rock two wrecks back into one another long after the first
+    // hit. Their support solve needs substeps even on a distant pilot's coast.
+    // Inspect only the most recent pair, without scanning a debris field.
+    fn settling_fragments(&self) -> bool {
+        let Some(hit) = self.last_collision else {
+            return false;
+        };
+        let first = self.companions.len() + 1;
+        let [Some(a), Some(b)] = hit
+            .bodies
+            .map(|id| id.checked_sub(first).and_then(|i| self.debris.get(i)))
+        else {
+            return false;
+        };
+        if a.body != b.body
+            || a.parked() && b.parked()
+            || (a.pos - b.pos).len() > a.radius() + b.radius()
+        {
+            return false;
+        }
+        [a, b].iter().any(|d| {
+            Arc::new(d.body, d.time, d.pos, d.vel, None)
+                .contact_patch(d.radius(), &self.terrain)
+                .is_some()
+        })
+    }
+
     pub fn time_warp_limit(&self) -> (f64, &'static str) {
+        let limit = self.vehicle_warp_limit();
+        if limit.0 > 10. && self.settling_fragments() {
+            (10., "Debris contact")
+        } else {
+            limit
+        }
+    }
+
+    // Never skip a contact. Once the pilot has seen the first strike,
+    // subsequent small knocks of that same distant pair can leave the
+    // selected rate armed for the following tick.
+    pub(crate) fn remote_settling(&self, previous: Option<[usize; 2]>) -> bool {
+        let hits = self.collision_starts();
+        !hits.is_empty()
+            && hits.iter().all(|hit| {
+                Some(hit.bodies) == previous
+                    && hit.closing_speed < 1.
+                    && self.ships().all(|s| (s.pos - hit.position).len() > 10_000.)
+            })
+            && self.settling_fragments()
+    }
+
+    fn vehicle_warp_limit(&self) -> (f64, &'static str) {
         if self.docking.armed || self.docked() && self.angular_velocity().len() > 0.01 {
             return (1., "Docking");
         }

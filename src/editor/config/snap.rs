@@ -143,7 +143,7 @@ mod tests {
         c.insert(Part::SIITaper, 3).unwrap();
         let fits = |c: &Craft| Sockets::at(c.check().instances(), 2);
         assert_eq!(fits(&c).above, Some(3_030_000));
-        assert_eq!(fits(&c).below, Some(6_610_000));
+        assert_eq!(fits(&c).below, Some(6_614_160));
         c.set_pose(
             3,
             Pose {

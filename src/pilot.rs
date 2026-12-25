@@ -690,6 +690,7 @@ impl Run {
         let f = &mut self.sim;
         let was_flying = f.status == Status::Flying;
         let impacts = f.collision_count;
+        let previous_pair = f.last_collision.map(|hit| hit.bodies);
         let target = self.computer.target(f.time + rate / 60.);
         let stop = match self.warp {
             Warp::ToNode(time) => target.min(time),
@@ -709,7 +710,9 @@ impl Run {
             Some(WarpStop::Crashed)
         } else if was_flying && f.status != Status::Flying {
             Some(WarpStop::Landed)
-        } else if impacts != f.collision_count {
+        } else if impacts != f.collision_count
+            && !(mode == WarpMode::Time && rate > 1. && f.remote_settling(previous_pair))
+        {
             Some(WarpStop::Contact)
         } else {
             None

@@ -70,6 +70,7 @@ fn at(a: f32, d: f32, r: f32) -> V {
 /// Each bell in a cluster turns about its own socket. The casing and
 /// bearing stay on the physical part's pose even when the frame flexes.
 pub struct Bell {
+    fixed: bool,
     pub slot: usize,
     pub axis: Vec3,
     pub pivot: Vec3,
@@ -77,6 +78,9 @@ pub struct Bell {
 
 impl Bell {
     pub(crate) fn aimed(&self, mount: PartPose, thrust: Vec3) -> PartPose {
+        if self.fixed {
+            return mount;
+        }
         let neutral = mount.direction(self.axis);
         let turn = neutral.cross(thrust);
         let angle = turn.len().atan2(neutral.dot(thrust));
@@ -100,6 +104,7 @@ pub(crate) fn each_bell(
     let mut add = |x, z, shoulder, radius| {
         visit(
             Bell {
+                fixed: spec.nozzles().fixed_center && x == 0. && z == 0.,
                 slot,
                 axis,
                 pivot: vector(transform.point([x, shoulder, z])),

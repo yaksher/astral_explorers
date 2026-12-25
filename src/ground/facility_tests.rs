@@ -190,7 +190,9 @@ fn t07_fast_capsule_clears_the_vab_doors() {
 
 #[test]
 fn t07_debris_strikes_the_tank_and_the_launch_tower() {
-    for (x, y) in [(22., 5.), (-11., 14.), (-11., 99.)] {
+    use crate::facilities::{TANK_BANK, TOWER};
+    for (target, y) in [(TANK_BANK, 5.), (TOWER, 14.), (TOWER, 99.)] {
+        let x = f64::from(target[0]);
         let mut f = Flight::try_new(&Craft::decode("KSP7 0 Aa").unwrap()).unwrap();
         let mut piece = Debris::unfired(&f, f.attitude.basis);
         piece.pos = Vec3::new(x, EARTH_RADIUS + y, 0.);
@@ -199,7 +201,11 @@ fn t07_debris_strikes_the_tank_and_the_launch_tower() {
         f.step(0.12);
         let piece = &f.debris[0];
         assert_eq!(piece.time, 0.12);
-        assert!(piece.pos.z > -9., "passed through x={x} to {:?}", piece.pos);
+        assert!(
+            piece.pos.z > f64::from(target[2]),
+            "passed through x={x} to {:?}",
+            piece.pos
+        );
         assert!(piece.vel.z > -60., "x={x}, velocity {:?}", piece.vel);
         assert_eq!(piece.impact_damage(), [100]);
     }
@@ -211,7 +217,7 @@ fn t07_wide_stack_gets_an_unobstructed_clamp_on_first_and_later_launches() {
     let mut design = Craft::decode("KSP7 0 AaBaBaBaBaBaCaDa").unwrap();
     // Two opposing lines of tanks, one pointing through the service arms.
     let mut host = design.attach(Tank, 3, 230, 0, 2).unwrap();
-    for _ in 0..7 {
+    for _ in 0..10 {
         host = design.attach(Tank, host, 0, 0, 1).unwrap();
     }
     let mut ship = Flight::try_new(&design).unwrap();

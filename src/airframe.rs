@@ -878,9 +878,15 @@ impl Airframe {
             let mut moving = axes.iter().peekable();
             for (i, (part, site)) in parts.iter_mut().zip(&stack.sites).enumerate() {
                 if site.thrust_share > 0. {
-                    let axis = moving
-                        .next_if(|(slot, _)| *slot == i)
-                        .map_or(site.axis, |&(_, axis)| axis);
+                    let axis =
+                        moving
+                            .next_if(|(slot, _)| *slot == i)
+                            .map_or(site.axis, |&(_, axis)| {
+                                // The symmetrical ring has no net lever arm about the mount.
+                                // Keep the stationary motor's forward thrust at full strength.
+                                let movable = site.part.spec().nozzles().movable_fraction();
+                                axis * movable + site.axis * (1. - movable)
+                            });
                     let thrust = axis * (force * site.thrust_share);
                     part.force = part.force + thrust;
                     loads.apply(site.center - props.center, thrust);

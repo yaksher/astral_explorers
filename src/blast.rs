@@ -678,18 +678,21 @@ mod tests {
             kick
         };
         for epoch in [0., 5200.] {
-            // Pass across the 1.3 m launch tower shaft, or to one
+            use crate::facilities::TOWER;
+            let x0 = f64::from(TOWER[0]);
+            let z0 = f64::from(TOWER[2]);
+            // Pass across the launch tower shaft, or to one
             // side at the same range. Leave room for both tanks.
             let beside = |x| {
                 let mut f = pair(5., 5.);
                 f.time = epoch;
                 f.debris[0].time = epoch;
-                f.pos = ground::site_world(Vec3::new(x, 5., -11.5), epoch);
-                f.debris[0].pos = ground::site_world(Vec3::new(x, 5., -6.5), epoch);
+                f.pos = ground::site_world(Vec3::new(x, 5., z0 - 2.5), epoch);
+                f.debris[0].pos = ground::site_world(Vec3::new(x, 5., z0 + 2.5), epoch);
                 strike(f)
             };
-            let open = beside(-6.);
-            let shade = beside(-11.);
+            let open = beside(x0 + 5.);
+            let shade = beside(x0);
             assert!(
                 shade > 0. && shade < 0.08 * open,
                 "{epoch}: {open}, {shade}"

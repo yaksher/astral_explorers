@@ -634,11 +634,11 @@ label = "S-IC"
 title = "Saturn S-IC"
 kind = "RP-1 / LOX · first stage"
 profile = { shape = "tank", banded = true }
-height = 36.4
-width = 10.06
-dry = 66860
+height = 36.46424
+width = 10.0584
+dry = 65936.37
 impact = 28000000
-fuel = 1_974_000
+fuel = 1_973_988.64
 heat_limit = 1050
 crush_depth = 5.8
 flex = 0.08
@@ -646,20 +646,20 @@ flex = 0.08
 [[parts]]
 name = "FiveF1"
 code = 402
-nozzles = { count = 5, offset = 3.345, diameter = 3.3, shoulder = 0.67 }
+nozzles = { count = 5, fixed_center = true, offset = 3.345, diameter = 3.3, shoulder = 0.67 }
 label = "5 × F-1"
 title = "Rocketdyne F-1 ×5"
 kind = "Saturn S-IC · sea level"
 profile = { shape = "engine", cluster = true }
-height = 5.66
-width = 10.06
-dry = 57700
+height = 5.59816
+width = 10.0584
+dry = 57696.95
 impact = 18000000
 alternator = 15
-thrust = 38_700_000
-gimbal_degrees = 5
-isp = 304
-isp_curve = [[0,304],[1,264],[7.5,4]]
+thrust = 38_881_905
+gimbal_degrees = 8.5
+isp = 304.1
+isp_curve = [[0,304.1],[1,265.4],[7.9,0.001]]
 heat_limit = 1600
 crush_depth = 1.5
 flex = 0.08
@@ -671,11 +671,11 @@ label = "S-II"
 title = "Saturn S-II"
 kind = "LH2 / LOX · second stage"
 profile = { shape = "tank" }
-height = 21.22
-width = 10.06
-dry = 23450
+height = 21.43252
+width = 10.0584
+dry = 23450.73
 impact = 18000000
-fuel = 447_300
+fuel = 447_287.44
 heat_limit = 950
 crush_depth = 4
 flex = 0.10
@@ -683,20 +683,20 @@ flex = 0.10
 [[parts]]
 name = "FiveJ2"
 code = 404
-nozzles = { count = 5, offset = 3.08, diameter = 1.94, shoulder = 0.515 }
+nozzles = { count = 5, fixed_center = true, offset = 3.08, diameter = 1.94, shoulder = 0.515 }
 label = "5 × J-2"
 title = "Rocketdyne J-2 ×5"
 kind = "Saturn S-II · vacuum"
 profile = { shape = "engine", cluster = true }
-height = 3.59
-width = 10.06
-dry = 11200
+height = 3.3782
+width = 10.0584
+dry = 11203.73
 impact = 9000000
 alternator = 8
-thrust = 5_150_000
+thrust = 5_115_455
 gimbal_degrees = 6
-isp = 423
-isp_curve = [[0,423],[1,210],[2,1]]
+isp = 424.9
+isp_curve = [[0,424.9],[1,298.44],[3.35,1]]
 heat_limit = 1550
 crush_depth = 1.0
 flex = 0.10
@@ -708,11 +708,11 @@ label = "S-IVB"
 title = "Saturn S-IVB & IU"
 kind = "LH2 / LOX · restartable stage"
 profile = { shape = "tank", banded = true }
-height = 14.61
-width = 6.61
-dry = 9800
+height = 15.5194
+width = 6.61416
+dry = 9693.27
 impact = 12000000
-fuel = 107_400
+fuel = 107_410.67
 heat_limit = 1000
 crush_depth = 2.9
 flex = 0.12
@@ -730,15 +730,15 @@ label = "S-IVB J-2"
 title = "Rocketdyne J-2 & frame"
 kind = "Saturn S-IVB · vacuum"
 profile = { shape = "engine" }
-height = 3.37
-width = 6.61
-dry = 2770
+height = 3.3782
+width = 6.61416
+dry = 2766.91
 impact = 4000000
 alternator = 4
-thrust = 1_030_000
+thrust = 1_023_091
 gimbal_degrees = 6
-isp = 426
-isp_curve = [[0,426],[1,210],[2,1]]
+isp = 424.9
+isp_curve = [[0,424.9],[1,298.44],[3.35,1]]
 heat_limit = 1550
 crush_depth = 1.0
 flex = 0.12
@@ -751,7 +751,7 @@ title = "S-IC interstage"
 kind = "10.06 m separation collar"
 profile = { shape = "separator" }
 height = 4.6
-width = 10.06
+width = 10.0584
 dry = 4355
 impact = 3400000
 flex = 0.08
@@ -764,7 +764,7 @@ title = "S-II interstage"
 kind = "6.61 m separation collar"
 profile = { shape = "separator" }
 height = 1.55
-width = 6.61
+width = 6.61416
 dry = 1540
 impact = 2300000
 flex = 0.10
@@ -775,9 +775,9 @@ code = 409
 label = "S-II cone"
 title = "S-II transition"
 kind = "6.61 to 10.06 m"
-profile = { shape = "adapter", top_width = 6.61 }
+profile = { shape = "adapter", top_width = 6.61416 }
 height = 3.86
-width = 10.06
+width = 10.0584
 dry = 1950
 impact = 2200000
 flex = 0.10
@@ -790,7 +790,7 @@ title = "Spacecraft adapter"
 kind = "4.27 to 6.61 m"
 profile = { shape = "adapter", top_width = 4.27 }
 height = 5.85
-width = 6.61
+width = 6.61416
 dry = 1820
 impact = 1600000
 flex = 0.16
@@ -2066,6 +2066,7 @@ label = "S-IC fin"
 title = "Saturn S-IC style fixed fin"
 kind = "Fixed fin / side mount"
 impact = 22000
+wing_sweep_deg = 16
 
 [[parts]]
 name = "DoveLfFuselage"
