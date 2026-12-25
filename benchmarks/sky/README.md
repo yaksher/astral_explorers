@@ -183,17 +183,25 @@ Leave panel capture and profiling environment options unset for standalone
 1440 × 900 stills. Linux offscreen Vulkan and Metal use the same command
 syntax. The Saturn recipe shows the ring divisions, occlusion and planet shadow. The ring view was verified on Metal.
 
-The Moon image is a globe/limb view, **not** a near-surface lunar horizon.
-The static world-focused map camera targets the center of the body and
-clamps its distance to at least twice the body's radius. This entry does
-not provide a surface scenic camera. A future visual-only capture command
-that places a camera above the lunar surface at a fixed epoch would cover
-the missing horizon shot without advancing the scene.
+For the near-surface lunar horizon, replay the local Kestrel mission to a
+fixed descent tick and render that state. This view shows the lunar skyline,
+cratered foreground and lander at 269 m indicated altitude. The capture
+freezes the state at the selected tick. The flight replay advances to that
+tick before rendering.
+
+```sh
+"$exe" --capture target/solar-gallery/moon-horizon.png recording benchmarks/mission/lune.kmr --tick 119000 --camera free 3
+```
+
+The tick is specific to the current recording. After regenerating the mission,
+choose a descent tick near the surface and inspect the altitude and skyline
+before updating this recipe. The camera follows the lander, which occupies
+the center of the frame. The static map camera remains useful for globe views.
 
 Check each output is nonempty and that its PNG header specifies 1440 × 900:
 
 ```sh
-for name in jupiter saturn-rings uranus moon-limb; do
+for name in jupiter saturn-rings uranus moon-limb moon-horizon; do
     file="target/solar-gallery/$name.png"
     test -s "$file" || exit 1
     file "$file"
@@ -205,4 +213,4 @@ ordinary release desktop CLI, Linux SDL offscreen Vulkan / Mesa llvmpipe,
 4× MSAA. All four files decoded as nonempty 1440 × 900 PNGs with nonconstant
 RGB pixels, and displayed the intended body at MET 00:00:00. The observed
 file sizes were Jupiter 623,410 B, Saturn globe 527,306 B, Uranus 602,734 B,
-Moon limb 664,904 B. That earlier Linux run used `map 0 30 45 0.7 --focus-body Saturn` for the Saturn globe. It predates the ring pass. The Moon limb image is still a fallback for the lunar horizon.
+Moon limb 664,904 B. That earlier Linux run used `map 0 30 45 0.7 --focus-body Saturn` for the Saturn globe. It predates the ring pass. The Moon limb image remains a separate globe view.
