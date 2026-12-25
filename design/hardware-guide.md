@@ -7,13 +7,14 @@ Liquid rockets and tanks share the game's LF and Ox resources. Stock bipropellan
 
 ## Launch and spacecraft propulsion
 
-Multi-engine mounts use coupled throttle and steering. The short LMDE is a game installation for smaller landers. Solid motor traces and some pressure curves are estimates. The **NSTAR unit** carries 81.5 kg of xenon and requires 2.5 kW at full thrust in vacuum. Its rated thrust is 92 mN. [Launch records](../research/hardware/catalogue/launch.toml) · [Spacecraft records](../research/hardware/catalogue/spacecraft.toml)
+Multi-engine mounts use coupled throttle and steering. **J-2** is the bare engine, rated at 1,023 kN and 424.9 s in vacuum. **S-IVB J-2** includes the stage-width frame and a 4 kW alternator. The short LMDE is a game installation for smaller landers. Solid motor traces and some pressure curves are estimates. The **NSTAR unit** carries 81.5 kg of xenon and requires 2.5 kW at full thrust in vacuum. Its rated thrust is 92 mN. [Launch records](../research/hardware/catalogue/launch.toml) · [Spacecraft records](../research/hardware/catalogue/spacecraft.toml)
 
 | Selector label | Reference | Game size (m) | Propellant reference |
 |---|---|---|---|
 | 5 × F-1 | Saturn S-IC five F-1 mount (sic-five) | 5.66 × 10.06 | RP-1 + LOX |
 | 5 × J-2 | Saturn S-II five J-2 mount (sii-five) | 3.59 × 10.06 | LH₂ + LOX |
-| J-2 | Saturn S-IVB J-2 mount (sivb-single) | 3.37 × 6.61 | LH₂ + LOX |
+| S-IVB J-2 | Saturn S-IVB J-2 and frame (sivb-single) | 3.37 × 6.61 | LH₂ + LOX |
+| J-2 | Rocketdyne J-2 engine (08-j2) | 3.3782 × 2.05105 | LH₂ + LOX |
 | LMDE | TRW lunar descent engine, short installation (16-dps) | 0.86 × 1.25 | Aerozine 50 + NTO |
 | PSOM-XL | PSLV-XL strap-on (09-psom-xl) | 12 × 1 | Solid |
 | P120C | Ariane 6 / Vega-C booster (10-p120c) | 13.5 × 3.4 | Solid |
@@ -23,10 +24,10 @@ Multi-engine mounts use coupled throttle and steering. The short LMDE is a game 
 | Surveyor | Surveyor vernier (13-surveyor) | 0.4 × 0.2 | Hydrazine-family storable pair (MMH + NTO survey proxy) |
 | Rutherford | Electron Rutherford (01-rutherford) | 0.65 × 0.3 | RP-1 + LOX |
 | 9 × Ruth. | Electron nine-engine mount (electron-nine) | 0.65 × 1.2 | RP-1 + LOX |
-| Ruth. Vac | Electron Rutherford Vacuum (05-rutherford-vac) | 1.05 × 1.2 | RP-1 + LOX |
+| Ruth. Vac | Electron Rutherford Vacuum (05-rutherford-vac) | 1.05 × 0.55 | RP-1 + LOX |
 | Merlin 1D | Falcon 9 Merlin 1D (02-merlin) | 2.2 × 0.99 | RP-1 + LOX |
 | 9 × M1D | Falcon 9 nine-engine mount (falcon-nine) | 2.2 × 3.7 | RP-1 + LOX |
-| MVac | Falcon 9 Merlin Vacuum (07-merlin-vac) | 3.9 × 3.7 | RP-1 + LOX |
+| MVac | Falcon 9 Merlin Vacuum (07-merlin-vac) | 3.9 × 3.1 | RP-1 + LOX |
 | RL10 | Centaur RL10A-3-3 (06-rl10) | 1.78384 × 1.03 | LH₂ + LOX |
 | 2 × RL10 | Centaur twin mount (centaur-twin) | 1.78384 × 3.048 | LH₂ + LOX |
 | RS-25 | Shuttle main engine (03-rs25) | 4.2672 × 2.292 | LH₂ + LOX |
@@ -165,7 +166,7 @@ One EC is one kJ and one EC/s is one kW. Battery capacities are usable game allo
 | 5 × F-1 | — | 15000 W at full thrust |
 | 5 × J-2 | — | 8000 W at full thrust |
 | S-IVB | 0.833333 kWh | — |
-| J-2 | — | 4000 W at full thrust |
+| S-IVB J-2 | — | 4000 W at full thrust |
 | Rover cells | 1.44 kWh | — |
 | Solar deck | — | 37.15 W solar at 1 AU |
 | Solar wing | — | 2500 W solar at 1 AU |

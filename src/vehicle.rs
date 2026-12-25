@@ -2198,7 +2198,9 @@ impl Flame {
             };
         }
         match instance.part {
-            Part::J2 | Part::FiveJ2 | Part::RS25 | Part::RL10 | Part::TwinRL10 => Self::Clean,
+            Part::J2 | Part::J2Engine | Part::FiveJ2 | Part::RS25 | Part::RL10 | Part::TwinRL10 => {
+                Self::Clean
+            }
             Part::LMDE | Part::LMDPS | Part::LMAPS | Part::AJ10 => Self::Storable,
             part if part.spec().airbreathing => Self::Turbine,
             part if part.jet() => Self::Storable,

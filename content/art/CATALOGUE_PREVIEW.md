@@ -38,6 +38,14 @@ the new sidecar is not part of stock catalogue identity. All 33 mapped
 entries have empty functional `model` paths and pass the existing
 preview eligibility checks.
 
+The current [sidecar](visuals.toml) contains 89 mappings. **S-IVB J-2**
+code 406 and the bare **J-2** code 453 both use
+`catalogue/08-j2/model.aem`. Their installed and bare dimensions remain
+separate in the stock manifest. **Ruth. Vac** code 429 and **MVac**
+code 432 retain their respective Rutherford Vacuum and Merlin Vacuum
+art routes with the smaller bare-engine envelopes. The historical counts
+and captures above describe the earlier integration.
+
 ## Verification
 
 The focused release-profile tests at `99df903` use the actual desktop
@@ -128,8 +136,8 @@ hashes preserve the neutral visual evidence.
 
 ## Playable catalogue and rigid hull art
 
-The stock picker has 112 playable parts. Find hardware by name or
-category. Scenario and test fixtures stay outside the picker. The 88 stock
+The stock picker has 113 playable parts. Find hardware by name or
+category. Scenario and test fixtures stay outside the picker. The 89 stock
 artwork routes resolve to 87 distinct AEM meshes. The strut fitting tool
 loads one additional mesh through its own icon. Multi-nozzle parts show
 their installed bell pattern.

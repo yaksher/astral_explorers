@@ -726,8 +726,8 @@ wheel_drain = 1.5
 name = "J2"
 code = 406
 nozzles = { count = 1, offset = 0, diameter = 1.94, shoulder = 0.435 }
-label = "J-2"
-title = "Rocketdyne J-2"
+label = "S-IVB J-2"
+title = "Rocketdyne J-2 & frame"
 kind = "Saturn S-IVB · vacuum"
 profile = { shape = "engine" }
 height = 3.37
@@ -1063,7 +1063,7 @@ kind = "Kerosene · vacuum"
 profile = { shape = "engine" }
 nozzles = { count = 1, offset = 0, diameter = 0.512, shoulder = 0.18 }
 height = 1.05
-width = 1.2
+width = 0.55
 dry = 38
 impact = 20520
 thrust = 25800
@@ -1123,7 +1123,7 @@ kind = "Kerosene · vacuum"
 profile = { shape = "engine" }
 nozzles = { count = 1, offset = 0, diameter = 3.02, shoulder = 0.465 }
 height = 3.9
-width = 3.7
+width = 3.1
 dry = 530
 impact = 286200
 thrust = 981000
@@ -1513,6 +1513,26 @@ width = 1.25
 dry = 96
 impact = 58_000
 heat_limit = 820
+
+[[parts]]
+name = "J2Engine"
+code = 453
+label = "J-2"
+title = "Rocketdyne J-2"
+kind = "Hydrogen · vacuum"
+profile = { shape = "engine" }
+nozzles = { count = 1, offset = 0, diameter = 1.94, shoulder = 0.435 }
+height = 3.3782
+width = 2.05105
+dry = 1583.94
+impact = 855328
+thrust = 1_023_091
+gimbal_degrees = 6
+isp = 424.9
+isp_curve = [[0,424.9],[1,298.44],[3.35,1]]
+heat_limit = 1550
+crush_depth = 0.84
+flex = 0.22
 
 # Test-only fixtures exercise additional shapes and non-ASCII save codes.
 

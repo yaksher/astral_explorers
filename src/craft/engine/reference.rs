@@ -83,7 +83,13 @@ fn custom_engine_published_operating_points() {
 
 #[test]
 fn custom_engine_saturn_editor_defaults_per_bell() {
-    for part in [Part::F1, Part::FiveF1, Part::FiveJ2, Part::J2] {
+    for part in [
+        Part::F1,
+        Part::FiveF1,
+        Part::FiveJ2,
+        Part::J2,
+        Part::J2Engine,
+    ] {
         println!("{part:?}");
         let (mass, lbf, isp) = if matches!(part, Part::F1 | Part::FiveF1) {
             (18616., 1743200., 304.1)

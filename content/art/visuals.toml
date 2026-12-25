@@ -365,6 +365,10 @@ code = 406
 model = "catalogue/08-j2/model.aem"
 
 [[parts]]
+code = 453
+model = "catalogue/08-j2/model.aem"
+
+[[parts]]
 code = 421
 model = "catalogue/09-psom-xl/model.aem"
 

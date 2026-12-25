@@ -892,6 +892,29 @@ mod tests {
     }
 
     #[test]
+    fn bare_upper_engines_fit_their_nozzles_without_a_stage_frame() {
+        use crate::craft::Part;
+        for (part, width, dry) in [
+            (Part::RutherfordVac, 0.55, 38.),
+            (Part::MerlinVac, 3.1, 530.),
+            (Part::J2Engine, 2.05105, 1583.94),
+        ] {
+            let engine = part.spec();
+            assert_eq!((engine.width, engine.dry), (width, dry));
+            let nozzle = engine.nozzles();
+            assert_eq!(nozzle.count, 1);
+            assert!((0.90..=1.).contains(&(nozzle.diameter / width)));
+        }
+        let bare = Part::J2Engine.spec();
+        let installed = Part::J2.spec();
+        assert!(installed.dry > bare.dry && installed.width > bare.width);
+        assert_eq!(bare.thrust_at_pressure(0.), 1_023_091.);
+        assert!((bare.thrust_at_pressure(1.) - 718_601.).abs() < 25.);
+        assert_eq!(bare.isp_at_pressure(1.), 298.44);
+        assert_eq!(bare.isp_at_pressure(0.), 424.9);
+    }
+
+    #[test]
     fn stock_propellant_loads_and_pressure_ratings() {
         use crate::craft::Part;
 

@@ -44,4 +44,5 @@ The editor uses integer percentages of usable mount dimensions. The F-1 cluster 
 | Single F-1 | −2.1% | −2.7% | −0.2% |
 | Five F-1s | −2.8% | −2.9% | −0.9% |
 | Five J-2s | −2.2% | +1.2% | −1.2% |
-| Single J-2 | −2.1% | +1.2% | −1.2% |
+| S-IVB J-2 | −2.1% | +1.2% | −1.2% |
+| Bare J-2 | −6.3% | −3.4% | −1.0% |

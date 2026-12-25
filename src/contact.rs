@@ -2639,6 +2639,7 @@ mod tests {
     fn installed_nozzle_packs_share_the_render_and_contact_envelope() {
         for (part, count, dia) in [
             (Part::J2, 1, 1.94),
+            (Part::J2Engine, 1, 1.94),
             (Part::TwinRL10, 2, 1.0076),
             (Part::FiveF1, 5, 3.3),
             (Part::FiveJ2, 5, 1.94),
