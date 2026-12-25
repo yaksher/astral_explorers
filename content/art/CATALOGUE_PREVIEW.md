@@ -159,8 +159,8 @@ The picker retains its independent art and memory limits.
 Atlas and Electron fairings are closed nose cones with shaped contact hulls. The rover wheels roll and brake.
 The camera, antenna, folded arm and NSTAR housing are fixed payloads.
 The Hubble solar wing produces power in its fixed pose. Fairing
-jettison, driven rover wheels, antenna or arm articulation, power-limited
-ion thrust and single-mesh seam deformation remain separate features.
+jettison, driven rover wheels, antenna or arm articulation, and
+power-limited ion thrust remain separate features. [Matching circular ends](SEAM_MORPH.md#fitted-reversible-joins-in-the-editor-and-flight) use optional bevel metadata.
 The new ratings reuse the existing game systems and are approximations
 where the hardware survey does not establish directly usable parameters.
 

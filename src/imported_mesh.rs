@@ -1,7 +1,10 @@
 //! The local converter emits one AEM1 mesh per part and shared RGBA8 maps.
 //! Keep only the models referenced by this assembly and its detached hardware.
 //! Moving a part or rebuilding its mesh after damage requires no file reads.
-use super::{Instance, Profile, Vertex};
+use super::Vertex;
+#[cfg(feature = "desktop")]
+#[path = "assembly_art.rs"]
+mod assembly;
 #[path = "thumbnail_mesh.rs"]
 mod thumbnail;
 use astral_explorers::render::ALBEDO_BYTES;
@@ -41,6 +44,8 @@ struct Model {
 
 struct AssemblyArt {
     model: Model,
+    #[cfg(feature = "desktop")]
+    seams: Option<assembly::Seams>,
     center: [f32; 3],
     upper: f32,
     width: f32,
@@ -73,6 +78,8 @@ impl AssemblyArt {
         }
         Some(Self {
             model,
+            #[cfg(feature = "desktop")]
+            seams: None,
             center,
             upper: hi[1],
             width,
@@ -390,6 +397,10 @@ impl Assets {
             }
             vertices += art.model.vertices.len();
             indices += art.model.indices.len();
+            #[cfg(feature = "desktop")]
+            {
+                art.seams = assembly::Seams::load(path, &art);
+            }
             self.assembly_models.insert(path.to_path_buf(), art);
         }
         self.revision += 1;
@@ -397,67 +408,6 @@ impl Assets {
 
     pub(crate) fn has_assembly_visuals(&self) -> bool {
         !self.assembly_models.is_empty()
-    }
-
-    pub(crate) fn append_assembly_visual(
-        &self,
-        path: &Path,
-        vertices: &mut Vec<Vertex>,
-        indices: &mut Vec<u32>,
-        instance: Instance,
-        added: [usize; 2],
-    ) -> bool {
-        let Some(art) = self.assembly_models.get(path) else {
-            return false;
-        };
-        let model = &art.model;
-        if added[0] + model.vertices.len() > MAX_ASSEMBLY_ART_VERTICES
-            || added[1] + model.indices.len() > MAX_ASSEMBLY_ART_INDICES
-        {
-            return false;
-        }
-        // The arrays are authored lying face-up on XZ. Mount them with
-        // their long side along the radial +Z and the cell face along +X.
-        // A cyclic permutation preserves triangle winding.
-        let hardware = instance.hardware();
-        let (axes, origin, scale) = if matches!(hardware.profile, Profile::Module { radial: true })
-        {
-            if art.size.iter().any(|v| *v < 1e-4) {
-                return false;
-            }
-            let [x, y, z] = art.center;
-            (
-                [1, 2, 0],
-                [y, z + 0.5 * art.size[2], x],
-                [
-                    hardware.width / art.size[1],
-                    hardware.height / art.size[2],
-                    hardware.mount_depth / art.size[0],
-                ],
-            )
-        } else {
-            let width = instance.width() / art.width;
-            (
-                [0, 1, 2],
-                [art.center[0], art.upper, art.center[2]],
-                [width, instance.height() / art.size[1], width],
-            )
-        };
-        let base = vertices.len() as u32;
-        vertices.extend(model.vertices.iter().map(|source| {
-            let mut vertex = *source;
-            vertex.pos = std::array::from_fn(|i| (source.pos[axes[i]] - origin[i]) * scale[i]);
-            let normal: [f32; 3] = std::array::from_fn(|i| source.normal[axes[i]] / scale[i]);
-            let length = normal.into_iter().map(|v| v * v).sum::<f32>().sqrt();
-            vertex.normal = normal.map(|v| v / length);
-            vertex.part = 0;
-            if source.part != 0 {
-                vertex.part |= TEXTURED | (model.layers[source.part as usize - 1] << 8);
-            }
-            vertex
-        }));
-        indices.extend(model.indices.iter().map(|index| base + index));
-        true
     }
 
     pub(super) fn append(

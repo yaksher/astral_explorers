@@ -3,8 +3,8 @@
 ![Neutral visual comparison](seam-preview.png)
 
 Each art asset retains **one authored AEM1 mesh** and, optionally, a small
-`seams.json` file. The generic morph is a standalone Rust implementation
-(`tools/art_seam.rs`) with a thin Python authoring/preview bridge. It changes
+`seams.json` file. The [profile transform](../../src/art_profile.rs) is shared by the desktop renderer
+and the standalone Rust tool (`tools/art_seam.rs`). It changes
 a fresh temporary **art-owned** draw buffer; it never changes the source
 asset, the triangle topology or texture page.
 
@@ -94,20 +94,34 @@ correct visual centering, material flags, exact page, valid indices
 and unit normals. Temporary test files were removed. No alternate
 AEM1 variants are stored in the asset tree.
 
-## Integration boundary and remaining work
+## Fitted, reversible joins in the editor and flight
 
-This feature is tested as a reusable **art-only transform and visual
-fixture**, not as live gameplay rendering. The existing assembled
-stock mesh is shared with selection and attachment geometry; directly
-morphing that buffer or setting the nonvisual stock `Spec.model`
-property would not be isolated. See [routing plan](ROUTING_PLAN.md)
-for a separate artwork route. A future renderer-only owned draw mesh
-can apply the transform at visual-state changes, restoring from the
-authored source when either flag changes, retaining the original
-logical geometry. A separate visible adjacency decision must supply
-the flags; do not derive them from or alter any functional hardware
-state. Retain compatibility with missing/malformed metadata and
-free artwork by using the unmodified source on failure. No production
-app, model property, attachment, selection, simulation, wall or
-control code is modified by this feature. Native live-renderer
-qualification remains open.
+The [exterior pass](../../src/assembly_art.rs) reads bounded, optional metadata
+beside the stock AEM. It checks the version, radii, sorted disjoint runs,
+face locations and transformed vertex data when loading each mesh. A client
+can still display the underlying art when a sidecar is missing or malformed.
+
+The renderer reserves both draws before connecting the visible rims. For
+a touching pair it compares the fitted diameter on the lower end of one
+piece with the upper diameter of the piece below. Both skins must be
+eligible. Parking, offsetting or separating the second part restores the
+first bevel. Changing one taper end leaves the opposite join independent.
+All changes start from immutable source vertices. The normal transform
+accounts for the current taper. Picking, struts and collision shapes keep
+the original geometry. Art can fall back per member when damaged or when
+the texture and draw budgets are full.
+
+To compare a tapered join, save this line to `target/fit.craft`.
+
+```text
+KSP15 0 ~0191a[2.5:3.7:2:M]~0195a[3.7:2.4:2:M]~0191a[2.4:4:2:M]
+```
+
+```sh
+cargo test --locked --bin astral-explorers bevel
+cargo run --locked -- --capture target/fit.png bay --craft target/fit.craft
+cargo run --locked -- --capture target/fit-orbit.png orbit Earth --craft target/fit.craft 1 --camera free 1.7
+```
+
+Change the middle tank's top diameter to 3.65 m and repeat. The upper
+pair regains its bevels and the lower pair stays flush.

@@ -245,50 +245,28 @@ impl<'a> HullArt<'a> {
     // only the draw spans, charging all hulls to one vertex/index budget.
     fn append(self, mesh: &mut Mesh, original: &[u32], added: &mut [usize; 2]) {
         let mut start = 0;
+        let mut pending = None;
         while start < original.len() {
             let slot = mesh.vertices[original[start] as usize].slot;
             let mut end = start + 3;
             while end < original.len() && mesh.vertices[original[end] as usize].slot == slot {
                 end += 3;
             }
-            let first = mesh.indices.len();
-            let vertices = mesh.vertices.len();
             let i = slot as usize;
-            let rendered = self.instances.get(i).and_then(|&instance| {
-                let model = self.path(i, instance)?;
+            let candidate = self.instances.get(i).and_then(|&instance| {
                 mesh.imports
-                    .append_assembly_visual(
-                        model,
-                        &mut mesh.vertices,
-                        &mut mesh.indices,
-                        instance,
-                        *added,
-                    )
-                    .then_some(instance)
+                    .exterior(self.path(i, instance)?, slot, instance, added)
             });
-            if let Some(instance) = rendered {
-                let fitted = instance.hardware();
-                if matches!(fitted.profile, Profile::Tank { .. }) && fitted.tapered() {
-                    vehicle::taper_tank(
-                        &mut mesh.vertices[vertices..],
-                        &fitted,
-                        PartCrush::default(),
-                    );
-                }
-                let transform = instance.transform();
-                for vertex in &mut mesh.vertices[vertices..] {
-                    vertex.pos = transform.point(vertex.pos);
-                    vertex.normal = transform.direction(vertex.normal);
-                    vertex.slot = slot;
-                    vertex.logical = instance.index as u32;
-                    vertex.part |= u32::from(instance.floating) << 28;
-                }
-                added[0] += mesh.vertices.len() - vertices;
-                added[1] += mesh.indices.len() - first;
-            } else {
+            if let Some(previous) = std::mem::replace(&mut pending, candidate) {
+                previous.append(pending.as_mut(), &mut mesh.vertices, &mut mesh.indices);
+            }
+            if pending.is_none() {
                 mesh.indices.extend_from_slice(&original[start..end]);
             }
             start = end;
+        }
+        if let Some(last) = pending {
+            last.append(None, &mut mesh.vertices, &mut mesh.indices);
         }
     }
 }
@@ -1506,6 +1484,56 @@ mod tests {
             model.surface_hit(ray.0, ray.1).map(|(v, t)| (v.logical, t)),
             expected
         );
+    }
+
+    #[test]
+    fn bevels_follow_only_matching_ends_in_the_bay_and_in_flight() {
+        let craft =
+            Craft::decode("KSP15 0 ~0191a[2.5:3.7:2:M]~0195a[3.7:2.4:2:M]~0191a[2.4:4:2:M]")
+                .unwrap();
+        let installed = craft.check().instances().to_vec();
+        let mut model = Model::default();
+        for assembly in [true, false] {
+            let mut render = |parts: &[Instance], damage: &[u8]| {
+                let mut plain = Mesh::default();
+                vehicle::build(&mut plain, parts, false, damage, &[], None);
+                let cfg = Configuration {
+                    assembly,
+                    ..Configuration::default()
+                };
+                model.update(parts, [], cfg, (damage, &[]), &[], []);
+                assert_eq!(model.hardware_triangles(), plain.indices);
+                let mut radii = [[0_f32; 2]; 3];
+                for &i in &model.mesh.indices {
+                    if (i as usize) < plain.vertices.len() {
+                        continue;
+                    }
+                    let v = model.mesh.vertices[i as usize];
+                    let slot = v.slot as usize;
+                    let part = parts[slot];
+                    let [x, y, z] = v.pos;
+                    let d = -y - part.depth;
+                    let end = usize::from(d > 1.);
+                    if (d - end as f32 * 2.).abs() < 1e-5 {
+                        let shape = part.hardware();
+                        let diameter = [shape.top_width, shape.bottom_width][end];
+                        radii[slot][end] = radii[slot][end].max(x.hypot(z) * 2. / diameter);
+                    }
+                }
+                radii.map(|r| r.map(|x| (x * 100.).round() as u32))
+            };
+            let joined = [[92, 100], [100, 100], [100, 92]];
+            assert_eq!(render(&installed, &[]), joined);
+            let mut mismatch = installed.clone();
+            mismatch[0].tank.as_mut().unwrap().bottom_um -= 1000;
+            assert_eq!(render(&mismatch, &[]), [[92, 92], [95, 100], [100, 92]]);
+            let mut gap = installed.clone();
+            gap[2].depth += 0.01;
+            assert_eq!(render(&gap, &[]), [[92, 100], [100, 95], [92, 92]]);
+            assert_eq!(render(&installed[1..2], &[])[0], [95, 95]);
+            assert_eq!(render(&installed, &[0, 1, 0]), [[92, 92], [0, 0], [92, 92]]);
+            assert_eq!(render(&installed, &[]), joined);
+        }
     }
 
     #[test]
