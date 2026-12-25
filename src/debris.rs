@@ -86,9 +86,9 @@ pub struct Debris {
     born_at: f64,
     pub body: Body,
     motion: Motion,
-    // Positive only between swept contact and the accepted-epoch release.
+    // Energy is positive only between swept contact and the accepted-epoch release.
     // Zero marks a spent natural body awaiting safe roster compaction.
-    impact_joules: Option<f64>,
+    strike: Option<meteors::Strike>,
     attitude: Attitude,
     instances: Vec<Instance>,
     props: Properties,
@@ -112,7 +112,7 @@ reuse_clone!(Debris {
     born_at,
     body,
     motion,
-    impact_joules,
+    strike,
     attitude,
     instances,
     props,
@@ -294,7 +294,7 @@ impl Debris {
             born_at: p.time,
             body: p.body,
             motion: Motion::Free(None),
-            impact_joules: None,
+            strike: None,
             attitude,
             instances,
             props,

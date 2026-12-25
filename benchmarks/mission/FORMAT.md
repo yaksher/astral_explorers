@@ -27,7 +27,7 @@ padding. The whole file is limited to 64 MiB.
 |---|---|---|
 | Magic and version | 4 bytes | ASCII KMR followed by byte 11 |
 | Units | 12 bytes | ASCII `m \|kg\|s \|rad` |
-| Rate, model | 2 × u32 | 60 Hz. Model 301 for native parts only, model 302 when either vehicle uses imported hardware. Model 302 includes the higher yield strengths of imported connections. |
+| Rate, model | 2 × u32 | 60 Hz. Model 303 for native parts only, model 304 when either vehicle uses imported hardware. Model 304 includes the higher yield strengths of imported connections. |
 | Part catalogue | u32 | IEEE CRC-32 of the stock manifest bytes loaded at launch, XOR with the CRC-32 of the local manifest when either vehicle uses imported hardware |
 | Ticks | u32 | Number of running control ticks, at most 5,184,000 |
 | Pilot, target | 2 blobs | UTF-8 craft designs (KSP7 radial, KSP8 with mirror groups, KSP9 with struts, KSP10 with configurable wings, KSP11 with gimbal limits, KSP12 with custom engines, KSP15 with adjustable tanks, adapters and boosters in decimal metres), each at most 512 KiB. Empty target for solo flight |
@@ -66,7 +66,7 @@ velocity changes use the same inertial axes as the simulation.
 | 18 | Cycle reference | None |
 | 19 | Throttle | f64 from 0 to 1 inclusive |
 | 20 | Sticks | Seven signed bytes in −1, 0, 1 for pitch, yaw, roll, throttle and translation X, Y, Z |
-| 21 | Terrain | Complete TER v2 blob with its ordered excavations |
+| 21 | Terrain | Complete TER v6 blob with its ordered excavations |
 | 22 | Pilot program | u64 expected topology revision and UTF-8 source blob up to 8,192 bytes |
 | 23–26 | Board, exit for EVA, brake suit, grip or release rail | None |
 | 27 | Name the initial vessel | Printable ASCII title blob, 1–48 bytes |

@@ -5,6 +5,38 @@ use super::*;
 // Effective energy to heat, melt and vaporize one kg of stone.
 pub(super) const ABLATION_J_PER_KG: f64 = 6_000_000.;
 
+#[derive(Clone, Copy, Debug, Default, serde::Serialize, serde::Deserialize)]
+pub(super) struct Strike {
+    joules: f64,
+    rim_radius: f64,
+}
+
+/// Holsapple–Housen simple craters. The terrain styles are proxies for
+/// homogeneous targets. See design/simulation.md for the calibration.
+fn rim_radius(body: Body, a: f64, density: f64, normal_speed: f64) -> f64 {
+    if normal_speed <= 0. {
+        return 0.;
+    }
+    use TerrainStyle::*;
+    // Target density (kg/m³), effective strength (Pa), K₁, μ, ν.
+    let (rho, strength, k, mu, nu) = match body.style() {
+        Earth | Mars => (1700., 200_000., 1.03, 0.41, 0.40),
+        Moon | Phobos | Deimos | Ceres => (1500., 10_000., 1.03, 0.41, 0.40),
+        Enceladus | Europa | Ganymede | Callisto | Pluto | Titan => {
+            (920., 15_000_000., 0.93, 0.55, 0.33)
+        }
+        _ => (2650., 15_000_000., 0.93, 0.55, 0.40),
+    };
+    // Both dimensionless groups include the same density correction
+    // before raising the strength term to (2 + μ) / 2.
+    let gravity = body.mu() / body.radius().powi(2);
+    let factor = (rho / density).powf(2. * nu / mu) / normal_speed.powi(2);
+    let pi2 = gravity * a * factor;
+    let pi3 = strength / rho * factor;
+    let transient = k * a * (pi2 + pi3.powf(1. + mu / 2.)).powf(-mu / (2. + mu));
+    1.3 * transient
+}
+
 impl Debris {
     /// Draw the original catalogue mesh about the surviving mass center.
     pub fn rock_scale(&self) -> f64 {
@@ -32,7 +64,7 @@ impl Debris {
         let kg = self.mass() - joules / ABLATION_J_PER_KG;
         if kg < 1. {
             // Entrained dust leaves the roster without a surface impact.
-            self.impact_joules = Some(0.);
+            self.strike = Some(Strike::default());
             return;
         }
         let ratio = (kg / self.mass()).cbrt();
@@ -50,14 +82,14 @@ impl Debris {
     }
 
     pub(in crate::flight) fn destroyed(&self) -> bool {
-        self.pressure_loss() || self.impact_joules == Some(0.)
+        self.pressure_loss() || self.strike.is_some_and(|s| s.joules == 0.)
     }
 
     /// A discarded trial must never touch shared terrain or the event stream.
     pub(super) fn strike_terrain(&mut self, arc: Arc, terrain: &Terrain) -> bool {
         let incoming = arc.local.v - arc.body.surface_velocity(arc.local.r);
         let speed2 = incoming.dot(incoming);
-        if speed2 < 80_f64.powi(2) || self.impact_joules.is_some() {
+        if speed2 < 80_f64.powi(2) || self.strike.is_some() {
             return false;
         }
         // Use the surviving mass and the uncut slope. A grazing strike
@@ -65,7 +97,16 @@ impl Debris {
         let up = arc.local.r.normalized();
         let normal = terrain.survey(arc.body, up, arc.time).normal;
         let into = (-incoming.dot(normal)).max(0.);
-        self.impact_joules = Some(0.5 * self.mass() * (0.25 * speed2 + 0.75 * into * into));
+        // Equal-volume sphere of the surviving spheroid. Ablation changes
+        // radius at fixed bulk density. Only normal motion excavates soil.
+        let part = &self.instances[0];
+        let diameter_cubed = f64::from(part.width()).powi(2) * f64::from(part.height());
+        let density = part.part.spec().dry * 6. / (std::f64::consts::PI * diameter_cubed);
+        let a = 0.5 * diameter_cubed.cbrt() * self.rock_scale();
+        self.strike = Some(Strike {
+            joules: 0.5 * self.mass() * (0.25 * speed2 + 0.75 * into * into),
+            rim_radius: rim_radius(arc.body, a, density, into),
+        });
         self.body = arc.body;
         self.settle(arc);
         self.follow_support(arc.time);
@@ -199,7 +240,7 @@ impl Flight {
     pub(in crate::flight) fn impact_pending(&self) -> bool {
         self.debris
             .iter()
-            .any(|d| d.impact_joules.is_some_and(|j| j > 0.))
+            .any(|d| d.strike.is_some_and(|s| s.joules > 0.))
     }
 
     pub(in crate::flight) fn resolve_impacts(&mut self) -> bool {
@@ -211,19 +252,18 @@ impl Flight {
         let mut edited = false;
         for i in 0..self.debris.len() {
             let d = &mut self.debris[i];
-            let Some(joules) = d.impact_joules.filter(|&j| j > 0.) else {
+            let Some(strike) = d.strike.filter(|s| s.joules > 0.) else {
                 continue;
             };
-            d.impact_joules = Some(0.);
+            d.strike = Some(Strike::default());
             let part = d.instances[0].part;
             let body = d.body;
             let r = d.pos - body.position(self.time);
             let fixed = body.rotation().carry(r.normalized(), -self.time);
-            // Game-scale cuts fit within a terrain edit. Most of the
-            // energy disappears into the substrate and pulverised rock.
-            let radius = (0.008 * joules.cbrt()).clamp(2., 64.);
-            edited |= terrain.crater(body, fixed, radius).is_ok();
-            let kg = (0.003 * joules / blast::BURST_J_PER_KG).min(12_000_000.);
+            if strike.rim_radius > 0. {
+                edited |= terrain.crater(body, fixed, strike.rim_radius).is_ok();
+            }
+            let kg = (0.003 * strike.joules / blast::BURST_J_PER_KG).min(12_000_000.);
             let index = 1 + self.companions.len() + i;
             self.feedback.share(
                 &mut self.companions,
@@ -353,7 +393,7 @@ mod tests {
                 None,
             );
             assert!(d.strike_terrain(arc, f.terrain()));
-            d.impact_joules.unwrap()
+            d.strike.unwrap().joules
         };
         let mass = f.debris[0].mass();
         let normal = release(Vec3::Y * -1000., 0.);
@@ -361,6 +401,46 @@ mod tests {
         assert!((normal - 0.5 * mass * 1e6).abs() < 0.01);
         assert!((oblique / normal - 0.52).abs() < 1e-10);
         assert!((release(Vec3::Y * -1000., mass * 0.5) / normal - 0.5).abs() < 1e-10);
+    }
+
+    #[test]
+    fn impact_scaling_uses_normal_speed_material_gravity_and_surviving_size() {
+        // Independent, expanded diameter equation with Meteor Watch's
+        // observed normal speeds and equivalent-sphere dimensions.
+        for (a, density, speed, diameter) in [
+            (2.12317, 2843., 5596.86, 72.00),
+            (0.75978, 2967., 1948.13, 19.58),
+            (0.76376, 2967., 2353.33, 21.15),
+        ] {
+            assert!((2. * rim_radius(Body::Earth, a, density, speed) - diameter).abs() < 0.02);
+        }
+        let on = |body| rim_radius(body, 2., 2800., 6000.);
+        assert!(on(Body::Mars) > on(Body::Earth));
+        assert!(on(Body::Moon) > on(Body::Mars));
+        assert!(on(Body::Mercury) < on(Body::Mars));
+        assert_eq!(rim_radius(Body::Earth, 2., 2800., 0.), 0.);
+        assert!(rim_radius(Body::Earth, 13., 2600., 8000.) > 128.);
+
+        let mut f = observer();
+        f.meteor_watch();
+        let strike = |tangent: f64, lost: f64| {
+            let mut d = f.debris[0].clone();
+            d.ablate(lost * d.mass() * ABLATION_J_PER_KG);
+            let r = Vec3::Y * (f.body.radius() + 2.);
+            let v = f.body.surface_velocity(r) + Vec3::X * tangent - Vec3::Y * 6000.;
+            let arc = Arc::new(
+                f.body,
+                0.,
+                f.body.position(0.) + r,
+                f.body.velocity(0.) + v,
+                None,
+            );
+            assert!(d.strike_terrain(arc, f.terrain()));
+            d.strike.unwrap().rim_radius
+        };
+        let r = strike(0., 0.);
+        assert!((strike(5000., 0.) - r).abs() < 1e-8);
+        assert!(strike(0., 0.875) < 0.6 * r);
     }
 
     #[test]

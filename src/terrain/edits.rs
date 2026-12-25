@@ -1,5 +1,5 @@
-//! Ordered local excavations on the reference sphere. One 3D grid in
-//! planet-fixed metres spans all render faces, including edges and poles.
+//! Ordered local excavations on the reference sphere. Sparse 3D grids in
+//! planet-fixed metres span all render faces, including edges and poles.
 //! The sparse index is derived and never written to the save.
 use super::{APRON, Body, MAX_HEIGHT, Surface, Vec3, smooth};
 use std::{collections::HashMap, fmt, sync::Arc};
@@ -7,7 +7,7 @@ use std::{collections::HashMap, fmt, sync::Arc};
 const CELL: f64 = 64.;
 const SHORE: f64 = 8.;
 const MAX_CUTS: usize = 16384;
-const HEADER: &[u8; 4] = b"TER\x05";
+const HEADER: &[u8; 4] = b"TER\x06";
 const RECORD: usize = 2 + 5 * size_of::<f64>();
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -24,7 +24,7 @@ impl fmt::Display for EditError {
         f.write_str(match self {
             Self::NoGround => "This body has no solid ground",
             Self::Position => "Expected a finite position on the reference sphere",
-            Self::Size => "Use a 2–64 m radius and positive depth up to one quarter of the radius",
+            Self::Size => "Use a positive radius (2–64 m for manual cuts) and positive depth up to one quarter of the radius",
             Self::Capacity => "Terrain edit log is full",
             Self::Format => "Unknown or incomplete terrain file",
         })
@@ -50,7 +50,8 @@ impl Cut {
         if !distance.is_finite() || (distance - self.body.radius()).abs() > 1e-6 {
             return Err(EditError::Position);
         }
-        let valid = (2.0..=CELL).contains(&self.radius)
+        let valid = (self.impact || (2.0..=CELL).contains(&self.radius))
+            && (2. * self.radius).is_finite()
             && self.depth > 0.
             && self.depth <= 0.25 * self.radius;
         if !valid {
@@ -88,8 +89,8 @@ impl Cut {
     }
 }
 
-fn cell(body: Body, p: Vec3) -> [i32; 4] {
-    let axis = |x: f64| (x / CELL).floor() as i32;
+fn cell(body: Body, p: Vec3, size: f64) -> [i32; 4] {
+    let axis = |x: f64| (x / size).floor() as i32;
     [body as i32, axis(p.x), axis(p.y), axis(p.z)]
 }
 
@@ -100,33 +101,61 @@ struct Bucket {
 }
 
 #[derive(Default, Debug, Clone)]
-struct Journal {
-    cuts: Vec<Cut>,
+struct Grid {
+    size: f64,
     cells: HashMap<[i32; 4], Bucket>,
     slope: [f64; Body::ALL.len()],
+}
+
+#[derive(Default, Debug, Clone)]
+struct Journal {
+    cuts: Vec<Cut>,
+    grids: Vec<Grid>,
     apron: Vec<u16>,
     deck_removed: bool,
     runway_removed: bool,
 }
 
 impl Journal {
+    fn nearby(&self, body: Body, p: Vec3) -> impl Iterator<Item = u16> + '_ {
+        self.grids
+            .iter()
+            .filter_map(move |g| g.cells.get(&cell(body, p, g.size)))
+            .flat_map(|bucket| bucket.ids.iter().copied())
+    }
+
     fn push(&mut self, cut: Cut) {
         debug_assert!(self.cuts.len() < MAX_CUTS && MAX_CUTS <= u16::MAX as usize);
+        // Allocate only occupied scales. Even kilometre-wide rims use
+        // at most four cells per axis, including on journal reload.
+        let mut size = CELL;
+        while size < cut.radius {
+            size *= 2.;
+        }
+        let grid = match self.grids.iter_mut().find(|g| g.size == size) {
+            Some(grid) => grid,
+            None => {
+                self.grids.push(Grid {
+                    size,
+                    ..Grid::default()
+                });
+                self.grids.last_mut().unwrap()
+            }
+        };
         let extent = cut.extent();
         let r = Vec3::new(extent, extent, extent);
-        let [body, x, y, z] = cell(cut.body, cut.center - r);
-        let [_, u, v, w] = cell(cut.body, cut.center + r);
-        // Even including the ejecta skirt, at most four cells per axis.
+        let [body, x, y, z] = cell(cut.body, cut.center - r, size);
+        let [_, u, v, w] = cell(cut.body, cut.center + r, size);
         // The list is always in application order, independent of hashing.
         for i in x..=u {
             for j in y..=v {
                 for k in z..=w {
-                    let cell = self.cells.entry([body, i, j, k]).or_default();
+                    let cell = grid.cells.entry([body, i, j, k]).or_default();
                     cell.ids.push(self.cuts.len() as u16);
                     // Manual: |smooth'| <= 1.5 / 0.75, |q'| <= 2 / radius.
                     // Impact: |bowl'| < 1.55 and |rim'| <= 0.28 * 1.5 / 0.32.
                     cell.slope += 4. * cut.depth / cut.radius;
-                    let bound = &mut self.slope[body as usize];
+                    let bound = &mut grid.slope[body as usize];
                     *bound = bound.max(cell.slope);
                 }
             }
@@ -247,11 +276,13 @@ impl Terrain {
         let mut hidden = Vec::new();
         for site in sites {
             let p = site.normalized() * body.radius();
-            if let Some(bucket) = journal.cells.get(&cell(body, p))
-                && let Some(&id) = bucket.ids.iter().rev().find(|&&id| {
+            if let Some(id) = journal
+                .nearby(body, p)
+                .filter(|&id| {
                     let cut = journal.cuts[id as usize];
                     cut.impact && (cut.center - p).len() < 1e-5 && !hidden.contains(&id)
                 })
+                .max()
             {
                 hidden.push(id);
             }
@@ -327,9 +358,12 @@ impl Terrain {
     }
 
     /// Extra slope over this body's natural relief. The global bound
-    /// is constant-time. Check only nearby cells for the fine sweep.
+    /// sums the maximum from each occupied grid scale. Check only
+    /// nearby cells for the fine sweep.
     pub(crate) fn slope(&self, body: Body) -> f64 {
-        self.0.as_ref().map_or(0., |j| j.slope[body as usize])
+        self.0
+            .as_ref()
+            .map_or(0., |j| j.grids.iter().map(|g| g.slope[body as usize]).sum())
     }
 
     pub(crate) fn local_slope(&self, body: Body, up: Vec3, reach: f64) -> f64 {
@@ -341,19 +375,25 @@ impl Terrain {
         }
         let p = up * body.radius();
         let r = Vec3::new(reach, reach, reach);
-        let [id, x, y, z] = cell(body, p - r);
-        let [_, u, v, w] = cell(body, p + r);
-        let mut slope = 0_f64;
-        for i in x..=u {
-            for j in y..=v {
-                for k in z..=w {
-                    if let Some(b) = journal.cells.get(&[id, i, j, k]) {
-                        slope = slope.max(b.slope);
+        journal
+            .grids
+            .iter()
+            .map(|g| {
+                let [id, x, y, z] = cell(body, p - r, g.size);
+                let [_, u, v, w] = cell(body, p + r, g.size);
+                let mut slope = 0_f64;
+                for i in x..=u {
+                    for j in y..=v {
+                        for k in z..=w {
+                            if let Some(b) = g.cells.get(&[id, i, j, k]) {
+                                slope = slope.max(b.slope);
+                            }
+                        }
                     }
                 }
-            }
-        }
-        slope
+                slope
+            })
+            .sum()
     }
 
     pub fn sample(&self, body: Body, unit: Vec3, spacing: f64) -> Surface {
@@ -370,12 +410,9 @@ impl Terrain {
             return base;
         };
         let p = unit * body.radius();
-        let Some(bucket) = journal.cells.get(&cell(body, p)) else {
-            return base;
-        };
         let mut depth = 0.;
         let mut scar = 0_f64;
-        for &i in &bucket.ids {
+        for i in journal.nearby(body, p) {
             let (cut, deposit) = journal.cuts[i as usize].sample(p, spacing);
             depth += cut;
             scar = scar.max(deposit);
@@ -728,6 +765,41 @@ mod tests {
     }
 
     #[test]
+    fn large_craters_use_sparse_scales_with_bounded_reload_and_local_slopes() {
+        let body = Body::Moon;
+        let mut terrain = Terrain::default();
+        let at = |run: f64| (Vec3::Y * body.radius() + Vec3::X * run).normalized();
+        assert_eq!(
+            terrain.excavate(body, Vec3::Y, 65., 1.),
+            Err(EditError::Size)
+        );
+        for bad in [0., -1., f64::INFINITY, f64::NAN] {
+            assert_eq!(terrain.crater(body, Vec3::Y, bad), Err(EditError::Size));
+        }
+        terrain.crater(body, Vec3::Y, 1600.).unwrap();
+        let large = terrain.clone();
+        terrain.crater(body, Vec3::Y, 16.).unwrap();
+        let restored = Terrain::decode(&terrain.encode()).unwrap();
+        let grids = &restored.0.as_ref().unwrap().grids;
+        assert_eq!(grids.len(), 2);
+        assert!(grids.iter().all(|g| g.cells.len() <= 64));
+        let rim = at(-1600.);
+        assert!(restored.sample(body, rim, 0.).height > super::super::sample(body, rim, 0.).height);
+        assert!(restored.sample(body, at(2300.), 0.).scar > 0.);
+        assert_eq!(restored.sample(body, at(2450.), 0.).scar, 0.);
+        assert!(restored.local_slope(body, rim, 1.) > 0.);
+        assert!(restored.local_slope(body, Vec3::Y, 1.) > large.slope(body));
+        assert_eq!(restored.local_slope(body, Vec3::X, 1.), 0.);
+        let first = restored.during_flashes(&large, body, [Vec3::Y].into_iter());
+        assert!(first.same_snapshot(&large));
+        assert!(
+            large
+                .changes_since(&Terrain::default())
+                .affects(body, rim, 0.)
+        );
+    }
+
+    #[test]
     fn impact_rim_crosses_index_cells_and_round_trips() {
         let body = Body::Moon;
         let clean = Terrain::default();
@@ -736,8 +808,8 @@ mod tests {
         let at = |run: f64| (Vec3::X * body.radius() + Vec3::Z * run).normalized();
         let rim = at(-44.);
         assert_ne!(
-            cell(body, rim * body.radius()),
-            cell(body, Vec3::X * body.radius())
+            cell(body, rim * body.radius(), CELL),
+            cell(body, Vec3::X * body.radius(), CELL)
         );
         let base = clean.sample(body, rim, 0.);
         let sample = terrain.sample(body, rim, 0.);
