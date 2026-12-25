@@ -1,0 +1,2270 @@
+[
+  {
+    "id": "R1-goddard-1926",
+    "variant": "Goddard March 1926 experimental rocket engine (vehicle-context photo)",
+    "program": "Goddard research; Auburn experiment",
+    "region": "United States",
+    "era": "1920s",
+    "status": "flown",
+    "role": "liquid-rocket",
+    "stock": [
+      "Engine"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Public exterior-reference lead; specific colours, finish and silhouette details are unverified. Contextual rather than a standalone engine portrait. Treat as pre-orbital historical context, not a usable engine model.",
+    "references": [
+      {
+        "key": "nasa",
+        "url": "https://www.nasa.gov/image-article/robert-h-goddard-his-rockets/",
+        "locator": "Robert H. Goddard and His Rockets; pre-flight photograph with researcher, 16 March 1926; NASA credit, rights check before reuse",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status"
+        ],
+        "basis": "published",
+        "refs": [
+          "nasa"
+        ],
+        "note": "Published historical identification and caption/object metadata; photographed units need not have flown. Contextual rather than a standalone engine portrait. Treat as pre-orbital historical context, not a usable engine model."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m",
+          "propellants",
+          "pressure"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Intentionally not recorded: exterior-art and historical reference only; no measurement, performance or operational assertions."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Caption/collection metadata establishes reference context only. Exact exterior colors, finish, silhouette and appearance are not pixel-verified."
+      }
+    ],
+    "propellants": [
+      "not recorded (visual-reference scope)"
+    ],
+    "pressure": [],
+    "limits": "Exterior-art scope only. Physical mass, dimensions, operating conditions, performance, propellant identities and internal construction are intentionally omitted. Contextual rather than a standalone engine portrait. Treat as pre-orbital historical context, not a usable engine model.",
+    "game": {
+      "notes": "Fictional artwork inspiration for existing Engine stock role only; no physical specification, balance change or real-hardware implementation inferred.",
+      "art_cues": "Historic black-and-white whole-apparatus photograph; slender open-frame visual language. The engine is not isolated in this reference; no reconstruction of the apparatus."
+    }
+  },
+  {
+    "id": "R1-f1",
+    "variant": "Rocketdyne F-1 (Apollo Saturn V)",
+    "program": "Apollo lunar program",
+    "region": "United States",
+    "era": "1960s",
+    "status": "flown",
+    "role": "liquid-rocket",
+    "stock": [
+      "Main"
+    ],
+    "shortlist": true,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Public exterior-reference lead; specific colours, finish and silhouette details are unverified. Artifact serial and restoration state not resolved; the group image is not a single-engine assembly.",
+    "references": [
+      {
+        "key": "smithsonian",
+        "url": "https://www.si.edu/object/nasm_A19760765000",
+        "locator": "NASM accession A19760765000; Rocket Engine, Liquid Fuel, F-1; exhibit/object page; institutional collection, image rights unverified",
+        "use": "visual"
+      },
+      {
+        "key": "nasa",
+        "url": "https://www.nasa.gov/centers-and-facilities/marshall/the-marshall-star-173/",
+        "locator": "Marshall Star historic photo of F-1 engines in engine preparation shop; group context, NASA credit",
+        "use": "visual"
+      },
+      {
+        "key": "nasa-exterior2",
+        "url": "https://www.nasa.gov/centers-and-facilities/johnson/building-on-a-mission-the-auditorium-and-external-relations-office-building/",
+        "locator": "NASA JSC history, caption Right: workers install an F-1 engine at Building 2 auditorium, June 1975; historic installation photo, previously exhibited at Osaka 1970; photographer/rights unconfirmed",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status"
+        ],
+        "basis": "published",
+        "refs": [
+          "smithsonian",
+          "nasa",
+          "nasa-exterior2"
+        ],
+        "note": "Published historical identification and caption/object metadata; photographed units need not have flown. Artifact serial and restoration state not resolved; the group image is not a single-engine assembly."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m",
+          "propellants",
+          "pressure"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Intentionally not recorded: exterior-art and historical reference only; no measurement, performance or operational assertions."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Caption/collection metadata establishes reference context only. Exact exterior colors, finish, silhouette and appearance are not pixel-verified."
+      }
+    ],
+    "propellants": [
+      "not recorded (visual-reference scope)"
+    ],
+    "pressure": [],
+    "limits": "Exterior-art scope only. Physical mass, dimensions, operating conditions, performance, propellant identities and internal construction are intentionally omitted. Artifact serial and restoration state not resolved; the group image is not a single-engine assembly. 1975 outdoor installation after international display contrasts with NASA historic workshop group view; exterior-only original art.",
+    "game": {
+      "notes": "Fictional artwork inspiration for existing Main stock role only; no physical specification, balance change or real-hardware implementation inferred.",
+      "art_cues": "Single bell-like exterior; visually dense upper silhouette, period metallic finish and coarse bands. Use the exhibit as reference for broad shape alone.",
+      "historical_art_context_ed2": "1975 outdoor installation after international display contrasts with NASA historic workshop group view; exterior-only original art."
+    }
+  },
+  {
+    "id": "R1-j2",
+    "variant": "Rocketdyne J-2 (Apollo era)",
+    "program": "Apollo and Skylab",
+    "region": "United States",
+    "era": "1960s",
+    "status": "flown",
+    "role": "liquid-rocket",
+    "stock": [
+      "Engine"
+    ],
+    "shortlist": true,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Public exterior-reference lead; specific colours, finish and silhouette details are unverified. Model family confirmed; production subvariant and individual flight serial not fixed.",
+    "references": [
+      {
+        "key": "smithsonian",
+        "url": "https://www.si.edu/object/nasm_A19760766000",
+        "locator": "NASM object A19760766000; Rocket Engine, Liquid Fuel, J-2; collection photograph and descriptive entry, rights unverified",
+        "use": "visual"
+      },
+      {
+        "key": "museum",
+        "url": "https://collection.sciencemuseumgroup.org.uk/objects/co40347",
+        "locator": "Science Museum Group co40347, accession 1977-402, photo gallery; NASM loan, Board of Trustees of the Science Museum; displayed image licence CC BY-NC-SA 4.0, separate commercial licensing required",
+        "use": "visual"
+      },
+      {
+        "key": "apollo-history",
+        "url": "https://www.nasa.gov/wp-content/uploads/static/history/SP-350/ch-3-3.html",
+        "locator": "NASA SP-350 Apollo Expeditions to the Moon, chapter 3, alt A photo of the J-2 engine; original Apollo-era historical context; separate from museum display, individual photographer and rights unconfirmed",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status"
+        ],
+        "basis": "published",
+        "refs": [
+          "smithsonian",
+          "museum",
+          "apollo-history"
+        ],
+        "note": "Published historical identification and caption/object metadata; photographed units need not have flown. Model family confirmed; production subvariant and individual flight serial not fixed."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m",
+          "propellants",
+          "pressure"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Intentionally not recorded: exterior-art and historical reference only; no measurement, performance or operational assertions."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Caption/collection metadata establishes reference context only. Exact exterior colors, finish, silhouette and appearance are not pixel-verified."
+      }
+    ],
+    "propellants": [
+      "not recorded (visual-reference scope)"
+    ],
+    "pressure": [],
+    "limits": "Exterior-art scope only. Physical mass, dimensions, operating conditions, performance, propellant identities and internal construction are intentionally omitted. Model family confirmed; production subvariant and individual flight serial not fixed. Museum gallery and NASA historic programme photo represent display versus period publication. No individual serial or actual finish inferred.",
+    "game": {
+      "notes": "Fictional artwork inspiration for existing Engine stock role only; no physical specification, balance change or real-hardware implementation inferred.",
+      "art_cues": "Bell outline, visible exterior banding and gray metallic finish; busy outline contrasts with comparatively clean lower bell. Limit artwork to nonfunctional surface motifs.",
+      "historical_art_context_ed2": "Museum gallery and NASA historic programme photo represent display versus period publication. No individual serial or actual finish inferred."
+    }
+  },
+  {
+    "id": "R1-rl10",
+    "variant": "Pratt & Whitney RL-10 (early exhibit, NASM A19940100000)",
+    "program": "NASA Centaur development and spaceflight",
+    "region": "United States",
+    "era": "1960s",
+    "status": "flown",
+    "role": "liquid-rocket",
+    "stock": [
+      "Engine"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Public exterior-reference lead; specific colours, finish and silhouette details are unverified. Early RL-10 family only; catalogue does not identify precise suffix, so this is not an RL10B/C record.",
+    "references": [
+      {
+        "key": "smithsonian",
+        "url": "https://www.si.edu/object/rocket-engine-liquid-fuel-rl-10%3Anasm_A19940100000",
+        "locator": "NASM accession A19940100000, Rocket Engine, Liquid Fuel, RL-10; full object record (not cutaway); collection rights unverified",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status"
+        ],
+        "basis": "published",
+        "refs": [
+          "smithsonian"
+        ],
+        "note": "Published historical identification and caption/object metadata; photographed units need not have flown. Early RL-10 family only; catalogue does not identify precise suffix, so this is not an RL10B/C record."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m",
+          "propellants",
+          "pressure"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Intentionally not recorded: exterior-art and historical reference only; no measurement, performance or operational assertions."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Caption/collection metadata establishes reference context only. Exact exterior colors, finish, silhouette and appearance are not pixel-verified."
+      }
+    ],
+    "propellants": [
+      "not recorded (visual-reference scope)"
+    ],
+    "pressure": [],
+    "limits": "Exterior-art scope only. Physical mass, dimensions, operating conditions, performance, propellant identities and internal construction are intentionally omitted. Early RL-10 family only; catalogue does not identify precise suffix, so this is not an RL10B/C record.",
+    "game": {
+      "notes": "Fictional artwork inspiration for existing Engine stock role only; no physical specification, balance change or real-hardware implementation inferred.",
+      "art_cues": "Single-bell historic hardware portrait; exposed industrial metallic look. Do not use cutaway material, and keep source variants separate."
+    }
+  },
+  {
+    "id": "R1-rs25",
+    "variant": "RS-25 Space Shuttle heritage flight engine (processing stock)",
+    "program": "Space Shuttle",
+    "region": "United States",
+    "era": "1980s–2010s",
+    "status": "flown",
+    "role": "liquid-rocket",
+    "stock": [
+      "Main"
+    ],
+    "shortlist": true,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Public exterior-reference lead; specific colours, finish and silhouette details are unverified. Source identifies heritage RS-25 engines, not the block or serial of each pictured unit; do not equate with later SLS production.",
+    "references": [
+      {
+        "key": "nasa",
+        "url": "https://www.nasa.gov/image-article/rs-25-engines-ksc-space-shuttle-main-engine-processing-facility/",
+        "locator": "1 May 2012 NASA/KSC photo; former Shuttle flight engines in processing facility; group portrait",
+        "use": "visual"
+      },
+      {
+        "key": "heritage-2045",
+        "url": "https://www.nasa.gov/image-article/second-rs-25-engine-attached-nasa-moon-rocket/",
+        "locator": "NASA photograph/article naming RS-25 engine 2045 and its 1998 John Glenn Shuttle mission; later Artemis installation, heritage reconfigured; NASA image credit check not independently resolved",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status"
+        ],
+        "basis": "published",
+        "refs": [
+          "nasa",
+          "heritage-2045"
+        ],
+        "note": "Published historical identification and caption/object metadata; photographed units need not have flown. Source identifies heritage RS-25 engines, not the block or serial of each pictured unit; do not equate with later SLS production."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m",
+          "propellants",
+          "pressure"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Intentionally not recorded: exterior-art and historical reference only; no measurement, performance or operational assertions."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Caption/collection metadata establishes reference context only. Exact exterior colors, finish, silhouette and appearance are not pixel-verified."
+      }
+    ],
+    "propellants": [
+      "not recorded (visual-reference scope)"
+    ],
+    "pressure": [],
+    "limits": "Exterior-art scope only. Physical mass, dimensions, operating conditions, performance, propellant identities and internal construction are intentionally omitted. Source identifies heritage RS-25 engines, not the block or serial of each pictured unit; do not equate with later SLS production. Serial-specific later Artemis context is historical continuity, not evidence that engine 2045 occurs in the 2012 group photograph or that the two configurations match.",
+    "game": {
+      "notes": "Fictional artwork inspiration for existing Main stock role only; no physical specification, balance change or real-hardware implementation inferred.",
+      "art_cues": "Dark metallic bell silhouette against lighter workshop surroundings; reference includes multiple stored units but artwork should depict a single stylized engine.",
+      "historical_art_context_ed2": "Serial-specific later Artemis context is historical continuity, not evidence that engine 2045 occurs in the 2012 group photograph or that the two configurations match."
+    }
+  },
+  {
+    "id": "R1-viking5",
+    "variant": "Viking 5 (Ariane historical hardware)",
+    "program": "Ariane",
+    "region": "Europe",
+    "era": "1970s–1980s",
+    "status": "flown",
+    "role": "liquid-rocket",
+    "stock": [
+      "Main"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Public exterior-reference lead; specific colours, finish and silhouette details are unverified. Installed group context only; no separate specimen or exposed solo exterior confirmed.",
+    "references": [
+      {
+        "key": "esa",
+        "url": "https://www.esa.int/esapub/achievements/Sc72s3.pdf#page=13",
+        "locator": "ESA special publication, PDF page 13; historical engine-bay photograph caption identifies Viking 5; photo credit/rights not extracted",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status"
+        ],
+        "basis": "published",
+        "refs": [
+          "esa"
+        ],
+        "note": "Published historical identification and caption/object metadata; photographed units need not have flown. Installed group context only; no separate specimen or exposed solo exterior confirmed."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m",
+          "propellants",
+          "pressure"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Intentionally not recorded: exterior-art and historical reference only; no measurement, performance or operational assertions."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Caption/collection metadata establishes reference context only. Exact exterior colors, finish, silhouette and appearance are not pixel-verified."
+      }
+    ],
+    "propellants": [
+      "not recorded (visual-reference scope)"
+    ],
+    "pressure": [],
+    "limits": "Exterior-art scope only. Physical mass, dimensions, operating conditions, performance, propellant identities and internal construction are intentionally omitted. Installed group context only; no separate specimen or exposed solo exterior confirmed.",
+    "game": {
+      "notes": "Fictional artwork inspiration for existing Main stock role only; no physical specification, balance change or real-hardware implementation inferred.",
+      "art_cues": "Period industrial engine-bay photograph; rounded openings and metal surfaces visible in group. Engine is not isolated, so silhouette and color are not secure."
+    }
+  },
+  {
+    "id": "R1-vulcain",
+    "variant": "Vulcain (original Ariane 5 generation)",
+    "program": "Ariane 5",
+    "region": "Europe",
+    "era": "1990s",
+    "status": "flown",
+    "role": "liquid-rocket",
+    "stock": [
+      "Main"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Public exterior-reference lead; specific colours, finish and silhouette details are unverified. Original-generation identification supported by ESA exhibit context; exact photographed test serial unknown.",
+    "references": [
+      {
+        "key": "esa",
+        "url": "https://www.esa.int/ESA_Multimedia/Images/2001/10/Vulcain_engine",
+        "locator": "ESA photo ID 197118; DLR test-run photograph, ESA Standard Licence, published 4 January 2002",
+        "use": "visual"
+      },
+      {
+        "key": "exhibit",
+        "url": "https://www.esa.int/About_Us/ESTEC/Ariane_5_s_Vulcain_rocket_engine_on_display",
+        "locator": "ESA Space Expo exhibit article; display context, photo credit not separately verified",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status"
+        ],
+        "basis": "published",
+        "refs": [
+          "esa",
+          "exhibit"
+        ],
+        "note": "Published historical identification and caption/object metadata; photographed units need not have flown. Original-generation identification supported by ESA exhibit context; exact photographed test serial unknown."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m",
+          "propellants",
+          "pressure"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Intentionally not recorded: exterior-art and historical reference only; no measurement, performance or operational assertions."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Caption/collection metadata establishes reference context only. Exact exterior colors, finish, silhouette and appearance are not pixel-verified."
+      }
+    ],
+    "propellants": [
+      "not recorded (visual-reference scope)"
+    ],
+    "pressure": [],
+    "limits": "Exterior-art scope only. Physical mass, dimensions, operating conditions, performance, propellant identities and internal construction are intentionally omitted. Original-generation identification supported by ESA exhibit context; exact photographed test serial unknown.",
+    "game": {
+      "notes": "Fictional artwork inspiration for existing Main stock role only; no physical specification, balance change or real-hardware implementation inferred.",
+      "art_cues": "Single-engine public test-run photo reference; industrial silhouette. Avoid interpreting test-fixture colors as hardware finishes."
+    }
+  },
+  {
+    "id": "R1-vulcain2",
+    "variant": "Vulcain 2 (Ariane ECA version)",
+    "program": "Ariane 5 ECA",
+    "region": "Europe",
+    "era": "2000s",
+    "status": "flown",
+    "role": "liquid-rocket",
+    "stock": [
+      "Main"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Public exterior-reference lead; specific colours, finish and silhouette details are unverified. Earlier development photo is not proof of production finish. Treat these as one visual family.",
+    "references": [
+      {
+        "key": "esa",
+        "url": "https://www.esa.int/ESA_Multimedia/Images/2012/01/Ariane_5_Vulcain_engine",
+        "locator": "ESA image ID 216905; V189 launch campaign, 25 January 2012; caption identifies Vulcain 2; rights unverified",
+        "use": "visual"
+      },
+      {
+        "key": "archive",
+        "url": "https://www.esa.int/ESA_Multimedia/Images/1998/01/Vulcain_Mk2_engine_for_Ariane_5E_1998",
+        "locator": "ESA image ID 193635; SEP/ESA, 1 January 1998; development-era photo, ESA Standard Licence",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status"
+        ],
+        "basis": "published",
+        "refs": [
+          "esa",
+          "archive"
+        ],
+        "note": "Published historical identification and caption/object metadata; photographed units need not have flown. Earlier development photo is not proof of production finish. Treat these as one visual family."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m",
+          "propellants",
+          "pressure"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Intentionally not recorded: exterior-art and historical reference only; no measurement, performance or operational assertions."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Caption/collection metadata establishes reference context only. Exact exterior colors, finish, silhouette and appearance are not pixel-verified."
+      }
+    ],
+    "propellants": [
+      "not recorded (visual-reference scope)"
+    ],
+    "pressure": [],
+    "limits": "Exterior-art scope only. Physical mass, dimensions, operating conditions, performance, propellant identities and internal construction are intentionally omitted. Earlier development photo is not proof of production finish. Treat these as one visual family.",
+    "game": {
+      "notes": "Fictional artwork inspiration for existing Main stock role only; no physical specification, balance change or real-hardware implementation inferred.",
+      "art_cues": "Exterior reference in launch-zone setting; close family resemblance to earlier Vulcain means color and minor styling should not be presented as definitive identifiers."
+    }
+  },
+  {
+    "id": "R1-vulcain21",
+    "variant": "Vulcain 2.1 (Ariane 6 M1 demonstration flight model reference)",
+    "program": "Ariane 6",
+    "region": "Europe",
+    "era": "2010s–2020s",
+    "status": "flown",
+    "role": "liquid-rocket",
+    "stock": [
+      "Main"
+    ],
+    "shortlist": true,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Public exterior-reference lead; specific colours, finish and silhouette details are unverified. Photo is a demonstration model, not verified flight article; status refers to the named variant.",
+    "references": [
+      {
+        "key": "photo",
+        "url": "https://www.esa.int/ESA_Multimedia/Images/2017/10/Vulcain_2.1",
+        "locator": "ESA image ID 385592; 24 October 2017, ArianeGroup Holding, M1 demonstration flight model, ESA Standard Licence; standalone hardware photograph",
+        "use": "visual"
+      },
+      {
+        "key": "flight",
+        "url": "https://www.esa.int/Space_in_Member_States/France/Ariane_6_Point_de_situation_conjoint_post_lancement",
+        "locator": "ESA French-language retrospective on inaugural 2024 flight; historical corroboration",
+        "use": "visual"
+      },
+      {
+        "key": "test-photo",
+        "url": "https://www.esa.int/ESA_Multimedia/Images/2019/09/Vulcain_2.1_static_firing_test",
+        "locator": "ESA 27 September 2019 qualification-era photo; ArianeGroup, ESA Standard Licence; migrated media page directly reopened; distinct context from 2017 M1 photo",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo",
+          "flight",
+          "test-photo"
+        ],
+        "note": "Published historical identification and caption/object metadata; photographed units need not have flown. Photo is a demonstration model, not verified flight article; status refers to the named variant."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m",
+          "propellants",
+          "pressure"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Intentionally not recorded: exterior-art and historical reference only; no measurement, performance or operational assertions."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Caption/collection metadata establishes reference context only. Exact exterior colors, finish, silhouette and appearance are not pixel-verified."
+      }
+    ],
+    "propellants": [
+      "not recorded (visual-reference scope)"
+    ],
+    "pressure": [],
+    "limits": "Exterior-art scope only. Physical mass, dimensions, operating conditions, performance, propellant identities and internal construction are intentionally omitted. Photo is a demonstration model, not verified flight article; status refers to the named variant. Programme chronology: 2017 model portrait, 2019 test photo, 2024 civil first flight. Treat test fixture, flame and model exterior as different contexts, never performance comparisons.",
+    "game": {
+      "notes": "Fictional artwork inspiration for existing Main stock role only; no physical specification, balance change or real-hardware implementation inferred.",
+      "art_cues": "Modern industrial single-engine photograph; prominent bell-like lower outline. Color not confirmed from available caption; use original stylized palette.",
+      "historical_art_context_ed2": "Programme chronology: 2017 model portrait, 2019 test photo, 2024 civil first flight. Treat test fixture, flame and model exterior as different contexts, never performance comparisons."
+    }
+  },
+  {
+    "id": "R1-vinci",
+    "variant": "Vinci (Ariane 6 qualification-era reference)",
+    "program": "Ariane 6",
+    "region": "Europe",
+    "era": "2010s–2020s",
+    "status": "flown",
+    "role": "liquid-rocket",
+    "stock": [
+      "Engine"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Public exterior-reference lead; specific colours, finish and silhouette details are unverified. Reference shows qualification hardware; no claim that the photographed unit was flown.",
+    "references": [
+      {
+        "key": "photo",
+        "url": "https://www.esa.int/ESA_Multimedia/Images/2018/12/Vinci_engine_qualified_in_tests",
+        "locator": "ESA image ID 412973; 6 December 2018, ArianeGroup, qualification-era photograph; ESA Standard Licence",
+        "use": "visual"
+      },
+      {
+        "key": "flight",
+        "url": "https://www.esa.int/Space_in_Member_States/France/Ariane_6_Point_de_situation_conjoint_post_lancement",
+        "locator": "ESA historical retrospective, inaugural 2024 flight",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo",
+          "flight"
+        ],
+        "note": "Published historical identification and caption/object metadata; photographed units need not have flown. Reference shows qualification hardware; no claim that the photographed unit was flown."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m",
+          "propellants",
+          "pressure"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Intentionally not recorded: exterior-art and historical reference only; no measurement, performance or operational assertions."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Caption/collection metadata establishes reference context only. Exact exterior colors, finish, silhouette and appearance are not pixel-verified."
+      }
+    ],
+    "propellants": [
+      "not recorded (visual-reference scope)"
+    ],
+    "pressure": [],
+    "limits": "Exterior-art scope only. Physical mass, dimensions, operating conditions, performance, propellant identities and internal construction are intentionally omitted. Reference shows qualification hardware; no claim that the photographed unit was flown.",
+    "game": {
+      "notes": "Fictional artwork inspiration for existing Engine stock role only; no physical specification, balance change or real-hardware implementation inferred.",
+      "art_cues": "Qualification hardware photo; broad bell-like outline is only a visual lead. Lighting, visible edges and color require human art review."
+    }
+  },
+  {
+    "id": "R1-aestus",
+    "variant": "Aestus (Ariane 5 ES ATV-3 context)",
+    "program": "Ariane 5 ES / ATV",
+    "region": "Europe",
+    "era": "2000s–2010s",
+    "status": "flown",
+    "role": "liquid-rocket",
+    "stock": [
+      "Engine"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Public exterior-reference lead; specific colours, finish and silhouette details are unverified. Caption identifies Aestus within the larger assembly; do not model adjacent structures as engine components.",
+    "references": [
+      {
+        "key": "esa",
+        "url": "https://www.esa.int/ESA_Multimedia/Images/2011/11/ATV-3_Booster_section_EPS_hoisted_into_position_in_the_BIL",
+        "locator": "ESA image ID 228437; 16 November 2011 integration photo; ESA, CNES, Arianespace, Photo Optique du CSG, S. Martin; ESA Standard Licence",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status"
+        ],
+        "basis": "published",
+        "refs": [
+          "esa"
+        ],
+        "note": "Published historical identification and caption/object metadata; photographed units need not have flown. Caption identifies Aestus within the larger assembly; do not model adjacent structures as engine components."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m",
+          "propellants",
+          "pressure"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Intentionally not recorded: exterior-art and historical reference only; no measurement, performance or operational assertions."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Caption/collection metadata establishes reference context only. Exact exterior colors, finish, silhouette and appearance are not pixel-verified."
+      }
+    ],
+    "propellants": [
+      "not recorded (visual-reference scope)"
+    ],
+    "pressure": [],
+    "limits": "Exterior-art scope only. Physical mass, dimensions, operating conditions, performance, propellant identities and internal construction are intentionally omitted. Caption identifies Aestus within the larger assembly; do not model adjacent structures as engine components.",
+    "game": {
+      "notes": "Fictional artwork inspiration for existing Engine stock role only; no physical specification, balance change or real-hardware implementation inferred.",
+      "art_cues": "Vehicle-integration photograph gives installed appearance, not standalone engine profile. Appearance and color remain unverified from this view alone."
+    }
+  },
+  {
+    "id": "R1-ce20",
+    "variant": "CE20 (original LVM3 generation, preflight reference)",
+    "program": "GSLV Mk III / LVM3 civilian lunar and satellite missions",
+    "region": "India",
+    "era": "2010s",
+    "status": "flown",
+    "role": "liquid-rocket",
+    "stock": [
+      "Engine"
+    ],
+    "shortlist": true,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Metallic engine assembly shown on a blue workshop display/support; distinguish the blue surroundings from the actual engine. Original bare-metal styling only.",
+    "references": [
+      {
+        "key": "isro",
+        "url": "https://www.isro.gov.in/CryogenicUpperStage.html",
+        "locator": "25 January 2017 article, photo caption 'CE20 flight engine'; ISRO rights unverified",
+        "use": "visual"
+      },
+      {
+        "key": "history",
+        "url": "https://www.isro.gov.in/CE20E13EngineHotTest.html",
+        "locator": "ISRO 2023 article distinguishes prior flown CE20 missions from subsequent development work; photo version not inferred",
+        "use": "visual"
+      },
+      {
+        "key": "publication",
+        "url": "https://www.isro.gov.in/media_isro/pdf/ResourcesPdf/SpaceIndia/publication%281%29.pdf#page=12",
+        "locator": "Space India publication, PDF page 12; photo caption CE20 Engine, workshop view, ISRO credit; rights unverified",
+        "use": "visual"
+      },
+      {
+        "key": "flight-context-e6",
+        "url": "https://www.isro.gov.in/CryogenicEngine.html",
+        "locator": "ISRO Chandrayaan-2 CE20 article identifies E6 hardware in 2018 preflight context; individual source image caption not checked beyond searchable metadata; rights unresolved",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status"
+        ],
+        "basis": "published",
+        "refs": [
+          "isro",
+          "history",
+          "publication",
+          "flight-context-e6"
+        ],
+        "note": "Published historical identification and caption/object metadata; photographed units need not have flown. Reference predates flight; individual serial not established. Later updated hardware is not treated as identical."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m",
+          "propellants",
+          "pressure"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Intentionally not recorded: exterior-art and historical reference only; no measurement, performance or operational assertions."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "publication"
+        ],
+        "note": "Indexed publication photo description identifies metallic assembly and blue workshop support. No independent inspection or scale inference."
+      }
+    ],
+    "propellants": [
+      "not recorded (visual-reference scope)"
+    ],
+    "pressure": [],
+    "limits": "Exterior-art scope only. Physical mass, dimensions, operating conditions, performance, propellant identities and internal construction are intentionally omitted. Reference predates flight; individual serial not established. Later updated hardware is not treated as identical. 2015 workshop photo, 2017 agency flight-engine image and 2018 E6 program history show different contexts, not proof that earlier photos depict E6.",
+    "game": {
+      "notes": "Fictional artwork inspiration for existing Engine stock role only; no physical specification, balance change or real-hardware implementation inferred.",
+      "historical_art_context_ed2": "2015 workshop photo, 2017 agency flight-engine image and 2018 E6 program history show different contexts, not proof that earlier photos depict E6."
+    }
+  },
+  {
+    "id": "R1-le7a",
+    "variant": "LE-7A (H-IIA/H-IIB exhibit)",
+    "program": "H-IIA and H-IIB",
+    "region": "Japan",
+    "era": "2000s",
+    "status": "flown",
+    "role": "liquid-rocket",
+    "stock": [
+      "Main"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Public exterior-reference lead; specific colours, finish and silhouette details are unverified. Exhibit serial and modification state not specified.",
+    "references": [
+      {
+        "key": "photo",
+        "url": "https://jda.jaxa.jp/result.php?id=203eea4ed85db77c3de692343734c795",
+        "locator": "JAXA archive P100009789; Space Dome exhibit, 6 March 2015; JAXA credit, archive lists commercial use possible subject to applicable conditions",
+        "use": "visual"
+      },
+      {
+        "key": "compare",
+        "url": "https://jda.jaxa.jp/result.php?id=deafc0b8def25a2284d9f8aab5235dcb",
+        "locator": "JAXA archive P-019-06052; LE-7A on left and LE-7 on right; JAXA, archive lists commercial use possible",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo",
+          "compare"
+        ],
+        "note": "Published historical identification and caption/object metadata; photographed units need not have flown. Exhibit serial and modification state not specified."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m",
+          "propellants",
+          "pressure"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Intentionally not recorded: exterior-art and historical reference only; no measurement, performance or operational assertions."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Caption/collection metadata establishes reference context only. Exact exterior colors, finish, silhouette and appearance are not pixel-verified."
+      }
+    ],
+    "propellants": [
+      "not recorded (visual-reference scope)"
+    ],
+    "pressure": [],
+    "limits": "Exterior-art scope only. Physical mass, dimensions, operating conditions, performance, propellant identities and internal construction are intentionally omitted. Exhibit serial and modification state not specified.",
+    "game": {
+      "notes": "Fictional artwork inspiration for existing Main stock role only; no physical specification, balance change or real-hardware implementation inferred.",
+      "art_cues": "Standalone Space Dome exhibit; public display silhouette suitable for visual observation. Finish/restoration not yet verified."
+    }
+  },
+  {
+    "id": "R1-le5b",
+    "variant": "LE-5B (H-IIA generic version)",
+    "program": "H-IIA",
+    "region": "Japan",
+    "era": "2000s",
+    "status": "flown",
+    "role": "liquid-rocket",
+    "stock": [
+      "Engine"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Public exterior-reference lead; specific colours, finish and silhouette details are unverified. Page discusses later LE-5B-2 separately; portrait is labelled only LE-5B, suffix not established.",
+    "references": [
+      {
+        "key": "jaxa",
+        "url": "https://www.jaxa.jp/projects/rockets/h2a/engine/index_j.html",
+        "locator": "Japanese H-IIA page; image alt LE-5Bエンジン写真 and heading 第2段エンジン LE-5B; JAXA © 2003",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status"
+        ],
+        "basis": "published",
+        "refs": [
+          "jaxa"
+        ],
+        "note": "Published historical identification and caption/object metadata; photographed units need not have flown. Page discusses later LE-5B-2 separately; portrait is labelled only LE-5B, suffix not established."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m",
+          "propellants",
+          "pressure"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Intentionally not recorded: exterior-art and historical reference only; no measurement, performance or operational assertions."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Caption/collection metadata establishes reference context only. Exact exterior colors, finish, silhouette and appearance are not pixel-verified."
+      }
+    ],
+    "propellants": [
+      "not recorded (visual-reference scope)"
+    ],
+    "pressure": [],
+    "limits": "Exterior-art scope only. Physical mass, dimensions, operating conditions, performance, propellant identities and internal construction are intentionally omitted. Page discusses later LE-5B-2 separately; portrait is labelled only LE-5B, suffix not established.",
+    "game": {
+      "notes": "Fictional artwork inspiration for existing Engine stock role only; no physical specification, balance change or real-hardware implementation inferred.",
+      "art_cues": "Public Japanese programme engine portrait. General industrial metallic appearance only, no dimensions or detailed geometry."
+    }
+  },
+  {
+    "id": "R1-le9",
+    "variant": "LE-9 (H3, MHI 2022 photo)",
+    "program": "H3",
+    "region": "Japan",
+    "era": "2020s",
+    "status": "flown",
+    "role": "liquid-rocket",
+    "stock": [
+      "Main"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Public exterior-reference lead; specific colours, finish and silhouette details are unverified. Photographed unit is not identified by serial; commercial image reuse explicitly unavailable.",
+    "references": [
+      {
+        "key": "jaxa",
+        "url": "https://jda.jaxa.jp/result.php?id=690081a6f83c1b4460080dcb10b31d07",
+        "locator": "JAXA digital archive P100014355, H3ロケット1段エンジンLE-9, 27 April 2022; MHI; news, education and academic only, commercial use prohibited",
+        "use": "visual"
+      },
+      {
+        "key": "flight",
+        "url": "https://global.jaxa.jp/projects/result.html",
+        "locator": "JAXA launch records, H3 civilian launches; visual source is not flight serial",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status"
+        ],
+        "basis": "published",
+        "refs": [
+          "jaxa",
+          "flight"
+        ],
+        "note": "Published historical identification and caption/object metadata; photographed units need not have flown. Photographed unit is not identified by serial; commercial image reuse explicitly unavailable."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m",
+          "propellants",
+          "pressure"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Intentionally not recorded: exterior-art and historical reference only; no measurement, performance or operational assertions."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Caption/collection metadata establishes reference context only. Exact exterior colors, finish, silhouette and appearance are not pixel-verified."
+      }
+    ],
+    "propellants": [
+      "not recorded (visual-reference scope)"
+    ],
+    "pressure": [],
+    "limits": "Exterior-art scope only. Physical mass, dimensions, operating conditions, performance, propellant identities and internal construction are intentionally omitted. Photographed unit is not identified by serial; commercial image reuse explicitly unavailable.",
+    "game": {
+      "notes": "Fictional artwork inspiration for existing Main stock role only; no physical specification, balance change or real-hardware implementation inferred.",
+      "art_cues": "Modern public standalone engine archive image; exact colors and silhouette details not extracted. Observe exterior only."
+    }
+  },
+  {
+    "id": "R1-rutherford",
+    "variant": "Rutherford family (generic Electron product image; photographed subvariant unconfirmed)",
+    "program": "Electron small-satellite launcher",
+    "region": "United States / New Zealand",
+    "era": "2010s",
+    "status": "flown",
+    "role": "liquid-rocket",
+    "stock": [
+      "Main"
+    ],
+    "shortlist": true,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Public exterior-reference lead; specific colours, finish and silhouette details are unverified. Product page labels two variants but does not tie its generic hero image to a precise one; no second Rutherford record from the same uncertain image.",
+    "references": [
+      {
+        "key": "maker",
+        "url": "https://rocketlabcorp.com/launch/electron/",
+        "locator": "Rocket Lab Electron product page, Rutherford Engine section, image 'Web Rutherford2'; manufacturer rights unverified",
+        "use": "visual"
+      },
+      {
+        "key": "history",
+        "url": "https://rocketlabcorp.com/updates/rocket-lab-reaches-500-rutherford-engine-test-fires/",
+        "locator": "Rocket Lab historical announcement, identifies May 2017 flight heritage; photo assignment to precise variant not established",
+        "use": "visual"
+      },
+      {
+        "key": "flight-press-photo",
+        "url": "https://rocketlabcorp.com/assets/Uploads/Its-a-Test-Press-Kit3.pdf#page=3",
+        "locator": "Rocket Lab It’s a Test press kit PDF page 3, indexed photo descriptions of group test context and upright engine exterior; manufacturer authorship, no individual credit or reuse licence established",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status"
+        ],
+        "basis": "published",
+        "refs": [
+          "maker",
+          "history",
+          "flight-press-photo"
+        ],
+        "note": "Published historical identification and caption/object metadata; photographed units need not have flown. Product page labels two variants but does not tie its generic hero image to a precise one; no second Rutherford record from the same uncertain image."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m",
+          "propellants",
+          "pressure"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Intentionally not recorded: exterior-art and historical reference only; no measurement, performance or operational assertions."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Caption/collection metadata establishes reference context only. Exact exterior colors, finish, silhouette and appearance are not pixel-verified."
+      }
+    ],
+    "propellants": [
+      "not recorded (visual-reference scope)"
+    ],
+    "pressure": [],
+    "limits": "Exterior-art scope only. Physical mass, dimensions, operating conditions, performance, propellant identities and internal construction are intentionally omitted. Product page labels two variants but does not tie its generic hero image to a precise one; no second Rutherford record from the same uncertain image. Contemporary promotional press kit provides another public appearance lead. Family label remains generic; grouped installation and upright portrait may depict different forms.",
+    "game": {
+      "notes": "Fictional artwork inspiration for existing Main stock role only; no physical specification, balance change or real-hardware implementation inferred.",
+      "art_cues": "Compact industrial engine styling in manufacturer imagery; black and metallic assembly context. Use fictional compact visual archetype without reproducing the real unit geometry.",
+      "historical_art_context_ed2": "Contemporary promotional press kit provides another public appearance lead. Family label remains generic; grouped installation and upright portrait may depict different forms."
+    }
+  },
+  {
+    "id": "R1-hm7b",
+    "variant": "SEP HM-7B (Ariane 4 historic archive)",
+    "program": "Ariane 4 civilian satellite-launch era",
+    "region": "Europe",
+    "era": "1980s–2000s",
+    "status": "flown",
+    "role": "liquid-rocket",
+    "stock": [
+      "Engine"
+    ],
+    "shortlist": true,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "ESA historic standalone engine photo; named caption identifies HM-7B. Exact contours, colors and finish not pixel-verified.",
+    "references": [
+      {
+        "key": "esa",
+        "url": "https://www.esa.int/ESA_Multimedia/Images/1998/01/HM-7B_Ariane-4_stage-3_engine",
+        "locator": "ESA archive ID 192851, original negative 88.03.007-004, image date 16 March 1988, SEP credit, ESA Standard Licence; directly reopened migrated page",
+        "use": "visual"
+      },
+      {
+        "key": "webb-history",
+        "url": "https://www.esa.int/ESA_Multimedia/Images/2021/09/Ariane_5_elements_for_Webb_launch_reach_Europe_s_Spaceport",
+        "locator": "ESA photograph of Webb-launch preparation shipment, 3 September 2021; caption identifies continued HM7B heritage in Ariane 5 era, not isolated engine; image rights not independently checked",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status"
+        ],
+        "basis": "published",
+        "refs": [
+          "esa",
+          "webb-history"
+        ],
+        "note": "Public historical/caption metadata read or indexed; historical family status does not assert the photographed unit flew. Photo dated 1988 but catalogue publication dates differ by one day between old and migrated page; individual serial unknown."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Caption establishes photo context only; no independent pixel assessment, measurement or reproduction."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m",
+          "propellants",
+          "pressure"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Intentionally not recorded: visual history only; no numerical or operational assertions."
+      }
+    ],
+    "propellants": [
+      "not recorded (visual-reference scope)"
+    ],
+    "pressure": [],
+    "limits": "Exterior-art only. No dimensions, mass, propellants, engineering or operating characteristics supplied. Photo dated 1988 but catalogue publication dates differ by one day between old and migrated page; individual serial unknown.",
+    "game": {
+      "notes": "Original fictional exterior-art vocabulary for Engine only; no balance or implementation proposal.",
+      "art_cues": "Vintage industrial silhouette; original metallic surface ornament, separated from later European art."
+    }
+  },
+  {
+    "id": "R1-m10",
+    "variant": "Avio M10 (Vega-E development test)",
+    "program": "ESA Vega-E demonstrator development",
+    "region": "Europe",
+    "era": "2020s",
+    "status": "tested",
+    "role": "liquid-rocket",
+    "stock": [
+      "Engine"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Named test-setting photo, not a free-standing or flight photograph. Exact contours, colors and finish not pixel-verified.",
+    "references": [
+      {
+        "key": "photo",
+        "url": "https://www.esa.int/ESA_Multimedia/Images/2022/05/M10_hot-firing_test_5_May_2022",
+        "locator": "ESA ID 466865, Avio credit, 6 May 2022 publication, 5 May 2022 image event, ESA Standard Licence",
+        "use": "visual"
+      },
+      {
+        "key": "story",
+        "url": "https://www.esa.int/articles/about-us/directorates/space-transportation/vega/m10-engine-test-success-marks-key-step-toward-vega-e",
+        "locator": "ESA report dated May 2022, same image and test milestone; not an independent viewpoint",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo",
+          "story"
+        ],
+        "note": "Public historical/caption metadata read or indexed; historical family status does not assert the photographed unit flew. 2022 test is historically verified; no later flight claimed."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Caption establishes photo context only; no independent pixel assessment, measurement or reproduction."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m",
+          "propellants",
+          "pressure"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Intentionally not recorded: visual history only; no numerical or operational assertions."
+      }
+    ],
+    "propellants": [
+      "not recorded (visual-reference scope)"
+    ],
+    "pressure": [],
+    "limits": "Exterior-art only. No dimensions, mass, propellants, engineering or operating characteristics supplied. 2022 test is historically verified; no later flight claimed.",
+    "game": {
+      "notes": "Original fictional exterior-art vocabulary for Engine only; no balance or implementation proposal.",
+      "art_cues": "Modern test-lab aesthetic; do not take test equipment or luminous effects for paintwork."
+    }
+  },
+  {
+    "id": "R1-prometheus",
+    "variant": "Prometheus (Themis development-era hardware)",
+    "program": "ESA Themis civil reusable demonstrator",
+    "region": "Europe",
+    "era": "2020s",
+    "status": "tested",
+    "role": "liquid-rocket",
+    "stock": [
+      "Main"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Installed-model assembly photo and separate development-test event; environment obscures standalone contours. Exact contours, colors and finish not pixel-verified.",
+    "references": [
+      {
+        "key": "assembly",
+        "url": "https://www.esa.int/ESA_Multimedia/Images/2024/11/Prometheus_engine_for_Themis_flight_model_during_assembly",
+        "locator": "ESA caption, October 2024 assembly at Les Mureaux; 6 November publication; ArianeGroup, ESA Standard Licence, directly reopened",
+        "use": "visual"
+      },
+      {
+        "key": "photo",
+        "url": "https://www.esa.int/ESA_Multimedia/Images/2023/06/Prometheus_full_ignition_ArianeGroup_test_centre_Vernon_France_22_June_2023",
+        "locator": "ESA photo page, 22 June 2023 test; distinct visual event; licence/individual photographer not rechecked",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status"
+        ],
+        "basis": "published",
+        "refs": [
+          "assembly",
+          "photo"
+        ],
+        "note": "Public historical/caption metadata read or indexed; historical family status does not assert the photographed unit flew. Tested status only on evidence of 2023 test and 2024 assembly. The 2024 model is specifically not established as flown."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Caption establishes photo context only; no independent pixel assessment, measurement or reproduction."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m",
+          "propellants",
+          "pressure"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Intentionally not recorded: visual history only; no numerical or operational assertions."
+      }
+    ],
+    "propellants": [
+      "not recorded (visual-reference scope)"
+    ],
+    "pressure": [],
+    "limits": "Exterior-art only. No dimensions, mass, propellants, engineering or operating characteristics supplied. Tested status only on evidence of 2023 test and 2024 assembly. The 2024 model is specifically not established as flown.",
+    "game": {
+      "notes": "Original fictional exterior-art vocabulary for Main only; no balance or implementation proposal.",
+      "art_cues": "Contemporary original workshop exterior motif; keep demonstrator styling separate from flown Ariane equipment."
+    }
+  },
+  {
+    "id": "R1-le7",
+    "variant": "LE-7 (original H-II family)",
+    "program": "H-II national civilian launch programme",
+    "region": "Japan",
+    "era": "1990s",
+    "status": "flown",
+    "role": "liquid-rocket",
+    "stock": [
+      "Main"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "JAXA comparative photograph labels original LE-7 on the right, LE-7A on the left. Exact contours, colors and finish not pixel-verified.",
+    "references": [
+      {
+        "key": "photo",
+        "url": "https://jda.jaxa.jp/result.php?id=deafc0b8def25a2284d9f8aab5235dcb",
+        "locator": "JAXA P-019-06052; LE-7Aエンジン(左)とLE-7エンジン(右); commercial-use category subject to terms; directly reopened",
+        "use": "visual"
+      },
+      {
+        "key": "history",
+        "url": "https://global.jaxa.jp/projects/rockets/h2/index.html",
+        "locator": "JAXA H-II programme history, 1990s mission record; context only",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo",
+          "history"
+        ],
+        "note": "Public historical/caption metadata read or indexed; historical family status does not assert the photographed unit flew. Comparison photo date and serial unspecified. LE-7 is a predecessor, not an alternative ID for LE-7A."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Caption establishes photo context only; no independent pixel assessment, measurement or reproduction."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m",
+          "propellants",
+          "pressure"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Intentionally not recorded: visual history only; no numerical or operational assertions."
+      }
+    ],
+    "propellants": [
+      "not recorded (visual-reference scope)"
+    ],
+    "pressure": [],
+    "limits": "Exterior-art only. No dimensions, mass, propellants, engineering or operating characteristics supplied. Comparison photo date and serial unspecified. LE-7 is a predecessor, not an alternative ID for LE-7A.",
+    "game": {
+      "notes": "Original fictional exterior-art vocabulary for Main only; no balance or implementation proposal.",
+      "art_cues": "1990s Japanese exhibit-era art; preserve visual-family relationship but do not reproduce engineering geometry."
+    }
+  },
+  {
+    "id": "R1-le5",
+    "variant": "LE-5 (original H-I family)",
+    "program": "H-I national civilian launch programme",
+    "region": "Japan",
+    "era": "1980s",
+    "status": "flown",
+    "role": "liquid-rocket",
+    "stock": [
+      "Engine"
+    ],
+    "shortlist": true,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "JAXA archive labels a general-view photograph of the original LE-5. Exact contours, colors and finish not pixel-verified.",
+    "references": [
+      {
+        "key": "photo",
+        "url": "https://jda.jaxa.jp/result.php?id=57aab67497973958caf8c71013aacdc1",
+        "locator": "JAXA P-019-06343, 第2段LE-5エンジン, general view; JAXA credit, commercial-use category subject to terms; directly reopened",
+        "use": "visual"
+      },
+      {
+        "key": "history",
+        "url": "https://global.jaxa.jp/activity/pr/brochure/files/rocket01.pdf#page=2",
+        "locator": "H-IIA programme brochure, history text connects LE-5 to H-I; historical prose only, no drawing or specifications used",
+        "use": "visual"
+      },
+      {
+        "key": "mission",
+        "url": "https://global.jaxa.jp/projects/sat/egs/index.html",
+        "locator": "JAXA AJISAI civil geodesy mission, maiden H-I flight 13 August 1986; mission image, context only",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo",
+          "history",
+          "mission"
+        ],
+        "note": "Public historical/caption metadata read or indexed; historical family status does not assert the photographed unit flew. Unspecified photo date and serial; not a later LE-5A/B photograph."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Caption establishes photo context only; no independent pixel assessment, measurement or reproduction."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m",
+          "propellants",
+          "pressure"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Intentionally not recorded: visual history only; no numerical or operational assertions."
+      }
+    ],
+    "propellants": [
+      "not recorded (visual-reference scope)"
+    ],
+    "pressure": [],
+    "limits": "Exterior-art only. No dimensions, mass, propellants, engineering or operating characteristics supplied. Unspecified photo date and serial; not a later LE-5A/B photograph.",
+    "game": {
+      "notes": "Original fictional exterior-art vocabulary for Engine only; no balance or implementation proposal.",
+      "art_cues": "Period exhibit-metal art; use this archive as a starting point distinct from modern LE-5B art."
+    }
+  },
+  {
+    "id": "R1-ce75",
+    "variant": "CE-7.5 (GSLV Mk II indigenous family)",
+    "program": "GSLV Mk II civil communications satellite programme",
+    "region": "India",
+    "era": "2010s",
+    "status": "flown",
+    "role": "liquid-rocket",
+    "stock": [
+      "Engine"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Agency image page for indigenous GSLV D5 hardware; generic alt label, isolated engine identity not independently verified. Exact contours, colors and finish not pixel-verified.",
+    "references": [
+      {
+        "key": "photo",
+        "url": "https://www.isro.gov.in/mission_GSLV_D5GSAT_14Indigenous.html",
+        "locator": "ISRO Indigenous Cryogenic Engine and Stage, two generic image cryogenic labels; directly reopened; photo authors and rights unresolved",
+        "use": "visual"
+      },
+      {
+        "key": "history",
+        "url": "https://new1.isro.gov.in/GSLV_CON.html",
+        "locator": "ISRO programme narrative names CE-7.5 and introduction to civil GSLV Mk II family; no numerical specifications drawn",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo",
+          "history"
+        ],
+        "note": "Public historical/caption metadata read or indexed; historical family status does not assert the photographed unit flew. CE-7.5 named by ISRO in programme history; photograph tags are generic, not standalone verified exact serial."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Caption establishes photo context only; no independent pixel assessment, measurement or reproduction."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m",
+          "propellants",
+          "pressure"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Intentionally not recorded: visual history only; no numerical or operational assertions."
+      }
+    ],
+    "propellants": [
+      "not recorded (visual-reference scope)"
+    ],
+    "pressure": [],
+    "limits": "Exterior-art only. No dimensions, mass, propellants, engineering or operating characteristics supplied. CE-7.5 named by ISRO in programme history; photograph tags are generic, not standalone verified exact serial.",
+    "game": {
+      "notes": "Original fictional exterior-art vocabulary for Engine only; no balance or implementation proposal.",
+      "art_cues": "Original metallic Indian launch-history art; no rendering of obscured components."
+    }
+  },
+  {
+    "id": "R1-yf77",
+    "variant": "YF-77 (Long March 5 lunar and Mars science family; exhibition)",
+    "program": "Long March 5 / Chang’e and Tianwen civilian exploration",
+    "region": "China",
+    "era": "2010s–2020s",
+    "status": "flown",
+    "role": "liquid-rocket",
+    "stock": [
+      "Main"
+    ],
+    "shortlist": true,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Captioned exhibition photograph; national museum event records verify exhibition context independently. Exact contours, colors and finish not pixel-verified.",
+    "references": [
+      {
+        "key": "photo",
+        "url": "https://www.ctnews.com.cn/wenhua/content/2025-04/02/content_172274.html",
+        "locator": "Chinese tourism-news report 2 April 2025; caption YF-77发动机, photo 康毅 张宇 (Kang Yi / Zhang Yu); reporter image rights unknown",
+        "use": "visual"
+      },
+      {
+        "key": "museum",
+        "url": "https://www.chnmuseum.cn/zl/lszl/zdzt/202503/t20250328_271353.shtml",
+        "locator": "National Museum of China, 九天揽月——中国探月工程20年 exhibition opened 1 April 2025; page did not name YF-77 in text search; context only",
+        "use": "visual"
+      },
+      {
+        "key": "exhibit2",
+        "url": "https://commons.wikimedia.org/wiki/File%3AYF-77_-_NMC.jpg",
+        "locator": "Visitor-taken photo of YF-77 exhibit at separate 2023 national museum event; first-hand uploader caption indexed; reuse licence not rechecked; no copying",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo",
+          "museum",
+          "exhibit2"
+        ],
+        "note": "Public historical/caption metadata read or indexed; historical family status does not assert the photographed unit flew. National Museum exhibition page establishes event, not item-specific identity; the photograph is separately captioned by an attendee/reporter. Exact display serial and flight history not established."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Caption establishes photo context only; no independent pixel assessment, measurement or reproduction."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m",
+          "propellants",
+          "pressure"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Intentionally not recorded: visual history only; no numerical or operational assertions."
+      }
+    ],
+    "propellants": [
+      "not recorded (visual-reference scope)"
+    ],
+    "pressure": [],
+    "limits": "Exterior-art only. No dimensions, mass, propellants, engineering or operating characteristics supplied. National Museum exhibition page establishes event, not item-specific identity; the photograph is separately captioned by an attendee/reporter. Exact display serial and flight history not established.",
+    "game": {
+      "notes": "Original fictional exterior-art vocabulary for Main only; no balance or implementation proposal.",
+      "art_cues": "Public-exhibition motif; original neutral metal styling; no copying of photograph or hardware design."
+    }
+  },
+  {
+    "id": "R1-tq15a",
+    "variant": "LandSpace Tianque TQ-15A (2022 assembled/test model)",
+    "program": "Zhuque civilian commercial launch development",
+    "region": "China",
+    "era": "2020s",
+    "status": "tested",
+    "role": "liquid-rocket",
+    "stock": [
+      "Engine"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Company assembly photograph explicitly identifies incompletely dressed TQ-15A on left; no inferred surrounding components. Exact contours, colors and finish not pixel-verified.",
+    "references": [
+      {
+        "key": "photo",
+        "url": "https://www.landspace.com/news-detail.html?itemid=20",
+        "locator": "LandSpace 蓝箭航天, 27 September 2022 article; first assembly photo caption identifies left TQ-15A incomplete; manufacturer rights unknown",
+        "use": "visual"
+      },
+      {
+        "key": "history",
+        "url": "https://www.landspace.com/news-detail.html?itemid=22",
+        "locator": "LandSpace 19 October 2022 announcement; development test milestone, separate media, manufacturer rights unconfirmed",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo",
+          "history"
+        ],
+        "note": "Public historical/caption metadata read or indexed; historical family status does not assert the photographed unit flew. Company states incomplete exterior in photo. Tested status only from dated company announcement; later flight specimen not established."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Caption establishes photo context only; no independent pixel assessment, measurement or reproduction."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m",
+          "propellants",
+          "pressure"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Intentionally not recorded: visual history only; no numerical or operational assertions."
+      }
+    ],
+    "propellants": [
+      "not recorded (visual-reference scope)"
+    ],
+    "pressure": [],
+    "limits": "Exterior-art only. No dimensions, mass, propellants, engineering or operating characteristics supplied. Company states incomplete exterior in photo. Tested status only from dated company announcement; later flight specimen not established.",
+    "game": {
+      "notes": "Original fictional exterior-art vocabulary for Engine only; no balance or implementation proposal.",
+      "art_cues": "Modern factory-floor fictional art, distinct from government museum exhibits."
+    }
+  },
+  {
+    "id": "R1-nk33",
+    "variant": "NK-33 (Soviet lunar-program historical design, commemorative model)",
+    "program": "Soviet human lunar programme",
+    "region": "USSR / Russia",
+    "era": "1960s–1970s",
+    "status": "tested",
+    "role": "liquid-rocket",
+    "stock": [
+      "Main"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "2026 monument photographed by the presenting university; the exhibit is a model, not original flight hardware. Exact contours, colors and finish not pixel-verified.",
+    "references": [
+      {
+        "key": "photo",
+        "url": "https://www.ssau.ru/english/news/26099-monument-to-the-legendary-nk-33-rocket-engine-unveiled-in-samara",
+        "locator": "Samara University announcement 14 September 2026; full-scale model monument opened 13 September, photo Olesya Orina; directly reopened",
+        "use": "visual"
+      },
+      {
+        "key": "museum",
+        "url": "https://staffordmuseum.org/wp-content/uploads/2025/10/Star-Guide-modified-for-online-viewing.pdf#page=6",
+        "locator": "Stafford museum public gallery guide, PDF page 6; identifies Soviet lunar-program NK-33 exhibit; text only, no unit-specific photo inferred",
+        "use": "visual"
+      },
+      {
+        "key": "tested-history",
+        "url": "https://ssau.ru/info/history/1942-2002/ocherki/contents/2_04",
+        "locator": "Samara University historical institutional essay by V.P. Danilchenko, corroborates 1971–72 testing of original design; Russian text, historical statement only",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo",
+          "museum",
+          "tested-history"
+        ],
+        "note": "Public historical/caption metadata read or indexed; historical family status does not assert the photographed unit flew. Original lunar programme historical identity, not later NK-33A or AJ26. No flight claim for original model; only developmental historical context. Reuse rights unconfirmed."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Caption establishes photo context only; no independent pixel assessment, measurement or reproduction."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m",
+          "propellants",
+          "pressure"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Intentionally not recorded: visual history only; no numerical or operational assertions."
+      }
+    ],
+    "propellants": [
+      "not recorded (visual-reference scope)"
+    ],
+    "pressure": [],
+    "limits": "Exterior-art only. No dimensions, mass, propellants, engineering or operating characteristics supplied. Original lunar programme historical identity, not later NK-33A or AJ26. No flight claim for original model; only developmental historical context. Reuse rights unconfirmed.",
+    "game": {
+      "notes": "Original fictional exterior-art vocabulary for Main only; no balance or implementation proposal.",
+      "art_cues": "Vintage space-race commemorative art; do not mistake a monument finish or base for historic engine appearance."
+    }
+  },
+  {
+    "id": "R1-be3pm",
+    "variant": "Blue Origin BE-3PM (New Shepard civilian suborbital family)",
+    "program": "New Shepard human-flight programme",
+    "region": "United States",
+    "era": "2010s–2020s",
+    "status": "flown",
+    "role": "liquid-rocket",
+    "stock": [
+      "Main"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Manufacturer section explicitly includes a BE-3PM image; qualification gallery shows distinct test context. Exact contours, colors and finish not pixel-verified.",
+    "references": [
+      {
+        "key": "maker",
+        "url": "https://www.blueorigin.com/engines",
+        "locator": "Blue Origin engines page, BE-3PM section image and historical 2015/2021 mission narrative; directly reopened; manufacturer rights not cleared",
+        "use": "visual"
+      },
+      {
+        "key": "gallery",
+        "url": "https://www.blueorigin.com/zh-HK/gallery/asset/6931c2d6b5fe7d829af49e71",
+        "locator": "Blue Origin multilingual gallery asset 6931c2d6b5fe7d829af49e71; BE-3PM qualification event, image alt describes test-stand scene; reference only",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status"
+        ],
+        "basis": "published",
+        "refs": [
+          "maker",
+          "gallery"
+        ],
+        "note": "Public historical/caption metadata read or indexed; historical family status does not assert the photographed unit flew. Product image not pinned to a serial; test gallery does not establish flown unit."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Caption establishes photo context only; no independent pixel assessment, measurement or reproduction."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m",
+          "propellants",
+          "pressure"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Intentionally not recorded: visual history only; no numerical or operational assertions."
+      }
+    ],
+    "propellants": [
+      "not recorded (visual-reference scope)"
+    ],
+    "pressure": [],
+    "limits": "Exterior-art only. No dimensions, mass, propellants, engineering or operating characteristics supplied. Product image not pinned to a serial; test gallery does not establish flown unit.",
+    "game": {
+      "notes": "Original fictional exterior-art vocabulary for Main only; no balance or implementation proposal.",
+      "art_cues": "Fictional unbranded visitor-spaceflight aesthetic; art contrasts with orbital-era galleries."
+    }
+  },
+  {
+    "id": "R1-merlin",
+    "variant": "SpaceX Merlin (Falcon 9 civilian cargo/crew family; generic photo)",
+    "program": "Falcon 9 Dragon civil ISS transport",
+    "region": "United States",
+    "era": "2010s",
+    "status": "flown",
+    "role": "liquid-rocket",
+    "stock": [
+      "Main"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Manufacturer gallery names a liftoff close-up of multiple Merlin engines, NASA mission image independently documents civilian ISS transport. Exact contours, colors and finish not pixel-verified.",
+    "references": [
+      {
+        "key": "maker",
+        "url": "https://new.spacex.com/vehicles/falcon-9",
+        "locator": "SpaceX gallery alt Close-up of Falcon 9’s Merlin engines during liftoff; image author and reuse licence unresolved",
+        "use": "visual"
+      },
+      {
+        "key": "nasa",
+        "url": "https://www.nasa.gov/image-article/spacex-2-way-space-station/",
+        "locator": "NASA photo, 1 March 2013, supplies for International Space Station; NASA/George Roberts; context only",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status"
+        ],
+        "basis": "published",
+        "refs": [
+          "maker",
+          "nasa"
+        ],
+        "note": "Public historical/caption metadata read or indexed; historical family status does not assert the photographed unit flew. No photographed variant or serial established; no arrangement or shape reconstruction from installed photo."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Caption establishes photo context only; no independent pixel assessment, measurement or reproduction."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m",
+          "propellants",
+          "pressure"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Intentionally not recorded: visual history only; no numerical or operational assertions."
+      }
+    ],
+    "propellants": [
+      "not recorded (visual-reference scope)"
+    ],
+    "pressure": [],
+    "limits": "Exterior-art only. No dimensions, mass, propellants, engineering or operating characteristics supplied. No photographed variant or serial established; no arrangement or shape reconstruction from installed photo.",
+    "game": {
+      "notes": "Original fictional exterior-art vocabulary for Main only; no balance or implementation proposal.",
+      "art_cues": "Fictional modern commercial transport art with neutral paint; group photo does not make standalone shape identifiable."
+    }
+  },
+  {
+    "id": "R1-kre075",
+    "variant": "KRE-075 Nuri family (KARI development reference)",
+    "program": "Nuri KSLV-II civil space programme",
+    "region": "South Korea",
+    "era": "2010s–2020s",
+    "status": "flown",
+    "role": "liquid-rocket",
+    "stock": [
+      "Main"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "KARI programme page identifies own engine image; museum announcement identifies a separately displayed development specimen. Exact contours, colors and finish not pixel-verified.",
+    "references": [
+      {
+        "key": "photo",
+        "url": "https://www.kari.re.kr/KOR/contents/52",
+        "locator": "KARI Nuri test launcher page, named engine image alt; 28 November 2018 historical flight event; directly reopened; rights unknown",
+        "use": "visual"
+      },
+      {
+        "key": "museum",
+        "url": "https://ksatdb.kari.re.kr/media/news/view.do?articleNo=145&page=1",
+        "locator": "KARI 2021 museum event announcement identifies KRE-075-6A exhibition specimen; no claim of separately pictured unit; rights unknown",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo",
+          "museum"
+        ],
+        "note": "Public historical/caption metadata read or indexed; historical family status does not assert the photographed unit flew. Museum specimen KRE-075-6A is development hardware; flight family independently identified by agency test history. Exact pictured production subvariant unknown."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Caption establishes photo context only; no independent pixel assessment, measurement or reproduction."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m",
+          "propellants",
+          "pressure"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Intentionally not recorded: visual history only; no numerical or operational assertions."
+      }
+    ],
+    "propellants": [
+      "not recorded (visual-reference scope)"
+    ],
+    "pressure": [],
+    "limits": "Exterior-art only. No dimensions, mass, propellants, engineering or operating characteristics supplied. Museum specimen KRE-075-6A is development hardware; flight family independently identified by agency test history. Exact pictured production subvariant unknown.",
+    "game": {
+      "notes": "Original fictional exterior-art vocabulary for Main only; no balance or implementation proposal.",
+      "art_cues": "Original South Korean science-museum visual motif; no reproduction of specimen or hidden components."
+    }
+  },
+  {
+    "id": "R1-teprelb",
+    "variant": "PLD Space TEPREL-B (MIURA 1 suborbital demonstration family)",
+    "program": "MIURA 1 civil research demonstrator",
+    "region": "Spain",
+    "era": "2020s",
+    "status": "flown",
+    "role": "liquid-rocket",
+    "stock": [
+      "Main"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Mission-gallery context, engine not isolated in verified accessible page. Exact contours, colors and finish not pixel-verified.",
+    "references": [
+      {
+        "key": "mission",
+        "url": "https://www.pldspace.com/en/miura-1.html",
+        "locator": "PLD Space mission gallery; indexed October 2023 flight and TEPREL-B name; direct page loaded only relive mission gallery shell; reuse rights unknown",
+        "use": "visual"
+      },
+      {
+        "key": "history",
+        "url": "https://www.pldspace.com/en/news/pld-space-accelerates-the-testing-phase-of-the-teprel-c-engines-for-its-miura-5-launcher.html",
+        "locator": "PLD Space retrospective explicitly identifies TEPREL-B in first mission; later TEPREL-C development excluded; indexed excerpt",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status"
+        ],
+        "basis": "published",
+        "refs": [
+          "mission",
+          "history"
+        ],
+        "note": "Public historical/caption metadata read or indexed; historical family status does not assert the photographed unit flew. Manufacturer records 7 October 2023 flight; indexed product page names TEPREL-B but direct page retrieval exposes only gallery shell, not named photo of engine. Separate development release indexed only."
+      },
+      {
+        "fields": [
+          "geometry"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Caption establishes photo context only; no independent pixel assessment, measurement or reproduction."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m",
+          "propellants",
+          "pressure"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Intentionally not recorded: visual history only; no numerical or operational assertions."
+      }
+    ],
+    "propellants": [
+      "not recorded (visual-reference scope)"
+    ],
+    "pressure": [],
+    "limits": "Exterior-art only. No dimensions, mass, propellants, engineering or operating characteristics supplied. Manufacturer records 7 October 2023 flight; indexed product page names TEPREL-B but direct page retrieval exposes only gallery shell, not named photo of engine. Separate development release indexed only.",
+    "game": {
+      "notes": "Original fictional exterior-art vocabulary for Main only; no balance or implementation proposal.",
+      "art_cues": "Fictional suborbital research decal/color language; context lead only, no standalone visual geometry."
+    }
+  }
+]

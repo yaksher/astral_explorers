@@ -1,0 +1,14 @@
+# R6 quantitative peer-check by R5 (third edition, 25 December 2026)
+
+Independent source replay only, with public civil-aircraft nameplate facts and whole-aircraft historical context; no further performance data, operation, sizing, or vehicle integration.
+
+| Record | Expected / source replay | Disposition |
+|---|---|---|
+| R6-pw1500g PW1524G | [EASA IM.E.090 Issue 09, p.9](https://www.easa.europa.eu/sites/default/files/dfu/EASA%20TCDS%20IM%20E%20090_PW1500G_Issue9_20221124.pdf#page=9) direct tool opening failed but indexed official PDF extract explicitly identifies PW1524G/PW1524G-3 row and 10854 daN (24400 lbf), sea-level static rating. EASA Issue 11 indexed [PDF p7](https://www.easa.europa.eu/en/downloads/20863/en#page=7) independently corroborates same row. 10854 daN ×10 N/daN =108540 N; /1000 =108.54 kN. | Supported as named historical civil family entry; exact issuing document retained, indexed extract limitation noted. Not evidence of installed suffix on Air Austral airframe, not a curve. |
+| R6-pt6a140 | [Textron Grand Caravan EX](https://cessna.txtav.com/en/turboprop/grand-caravan-ex), Powerplant table explicitly lists PT6A-140 and 867 shp (647 kW). Independent conversion 867×0.745699872 =646.521789 kW, rounds to 647 kW. | Supported, shaft power not thrust; no extrapolation. |
+| R6-hf120 | [HondaJet Elite II](https://www.hondajet.com/en/Products/HondaJet-Elite-II), Output (Uninstalled Thrust) explicitly states 2050 lbf each, derated. 2050×4.448221615=9118.8543 N, rounded 9.12 kN. | Supported only as per-engine published uninstalled derated value. No sum or operating envelope. |
+| R6-787-wing | [Boeing 787 type page](https://www.boeing.com/commercial/787), technical specifications 787-8 column: length 56.7m, span 60.1m, height 16.9m, two-class seats 200–275. | Supported full-model context, not wing dimension or confirmed seating of museum cabin. |
+| R6-caravan-gear | Same Textron first landplane Dimensions and Cabin Interior tables verify 41 ft 7 in, 52 ft 1 in, 15 ft 6 in (12.7, 15.9, 4.7m) and maximum occupants 10–14. Second amphibian height differs, correctly excluded. | Supported; maximum occupants not passengers and not universal seating plan. |
+| R6-hf120 whole Elite II | Manufacturer's page indicates typical 1 crew+6 passengers or 2 crew+5 passengers; separately described alternative passenger combinations not substituted for typical. | Supported typical occupancy scope, not certification maximum. |
+
+No discrepancies requiring numerical correction identified in checked sample. The historical names and scope labels correctly distinguish propulsion rating from practical operation. Remaining original unknown component data and excluded curves stay absent. Direct engine certificate opening through tool failed; accessible indexed EASA issue extracts support the specific value, but preserve this limitation instead of claiming full-page visual inspection.

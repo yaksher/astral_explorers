@@ -115,3 +115,53 @@ capture/replay, full panel captures, repeat checks, raw BGRA and
 first-frame RSS reporting work through their original CLI options.
 
 For per-frame CPU-side submit, fence wait and byte-verified readback wall times, see the [civilian profiling procedure](../../benchmarks/spaceplane/README.md). These are not GPU timestamps.
+
+### Neutral graphics-only qualification subset
+
+For the independent geometry/HUD replay oracle without game or flight
+scenes, run only:
+
+```sh
+cargo build --release --locked
+python3 tools/test_vulkan.py target/release/astral-explorers --fixture-only
+```
+
+The fixture is a synthetic 64 × 64 KFR with two colored triangles and
+asymmetric HUD marks. It requests both 1× and 4× MSAA, verifies repeated
+raw frame readbacks and checks depth, HUD and image orientation.
+Do not omit `--fixture-only` for this deliberately restricted subset.
+
+The separate [neutral native host driver](../../tools/vulkan_neutral_window.c)
+uses the actual `kl_run` adapter with a single HUD rectangle, no game
+or simulation callback. It supports repeated capture with an independent
+asymmetric pixel oracle and an SDL window lifecycle check. Its linker
+wrappers are for Linux GNU toolchains; it is not the Windows/MSVC
+qualification executable. Build it against the shader header generated
+by the same exact release build, using the installed SDL3, libpng and
+FreeType development headers/libraries. For example:
+
+```sh
+cc -std=gnu11 -O2 -ffunction-sections -fdata-sections \
+  -Wl,--gc-sections -Wl,--wrap=SDL_CreateWindow \
+  -Wl,--wrap=SDL_WaitAndAcquireGPUSwapchainTexture \
+  -Wl,--wrap=SDL_SubmitGPUCommandBuffer \
+  -I"$SHADER_DIR" -I"$DEPS/include" -I"$DEPS/include/freetype2" \
+  -I"$DEPS/include/libpng16" tools/vulkan_neutral_window.c \
+  -L"$DEPS_LIB" -lSDL3 -lfreetype -lpng16 -lz -lm -o target/vulkan-neutral-window
+SDL_VIDEODRIVER=offscreen ASTRAL_EXPLORERS_VULKAN_DEBUG=1 \
+  ASTRAL_EXPLORERS_VERIFY_CAPTURE=3 ASTRAL_EXPLORERS_VULKAN_MSAA=1 \
+  target/vulkan-neutral-window target/neutral.png
+SDL_VIDEODRIVER=offscreen ASTRAL_EXPLORERS_VULKAN_DEBUG=1 \
+  ASTRAL_EXPLORERS_VULKAN_SMOKE_FRAMES=4 ASTRAL_EXPLORERS_VULKAN_MSAA=1 \
+  target/vulkan-neutral-window
+```
+
+Repeat at requested 4×. Set the desired available Vulkan ICD and
+validation layer paths. Record the OS, compiler, GPU/device type, driver,
+display backend, requested/actual sample count, raw/capture/replay
+results and any validation messages. The Linux offscreen lifecycle
+check requests 1080 × 720 → 1280 × 800 → 1080 × 720 after submissions,
+and injects one synthetic SDL focus-loss event to check the neutral
+callback path. This is not an actual window-manager focus or physical
+display test. Offscreen success does not qualify real minimize/restore,
+physical input, a discrete GPU, or native Windows/MSVC.

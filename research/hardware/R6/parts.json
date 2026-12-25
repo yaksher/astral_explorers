@@ -1,0 +1,2636 @@
+[
+  {
+    "id": "R6-ghost",
+    "variant": "de Havilland Ghost turbojet, sectioned museum exhibit 1959-181/1",
+    "program": "D.H.106 Comet civil jet era",
+    "region": "UK",
+    "era": "1950s",
+    "status": "flown",
+    "role": "airbreathing",
+    "stock": [],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Early jet silhouette vocabulary: an exposed circular metal casing with a narrowed end; exhibit is sectioned rather than an installed cowling.",
+    "references": [
+      {
+        "key": "museum",
+        "url": "https://collection.sciencemuseumgroup.org.uk/objects/co30358",
+        "locator": "Science Museum Group, De Havilland Ghost Turbojet Engine (sectioned), object 1959-181/1, collection image © Board of Trustees of the Science Museum; viewing only.",
+        "use": "visual"
+      },
+      {
+        "key": "history",
+        "url": "https://www.rafmuseum.org.uk/our-collection/supporting-research/archive-exhibitions/comet-engines/",
+        "locator": "RAF Museum, Comet Engines, civil-airliner archive exhibit, identifies Ghost family.",
+        "use": "both"
+      }
+    ],
+    "limits": "Visual reference only; component mass, component dimensions, mounting specifications and performance not recorded. Museum item subtype and installed Comet nacelle are not equated. No air table, intake matching, fuel flow or start/cruise envelope.",
+    "game": {
+      "notes": "Optional historical turbojet visual concept, no functional preset."
+    },
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status",
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "museum",
+          "history"
+        ],
+        "note": "Identity/historical context from linked source(s); geometry is qualitative exterior art interpretation, never a measured profile."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Not measured or recorded in the visual-reference scope; no whole-aircraft values substituted."
+      },
+      {
+        "fields": [
+          "propellants",
+          "air"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "No fuel identity or consumption parameters, operating-mode or engine performance data recorded."
+      }
+    ],
+    "propellants": [
+      "not recorded (visual-reference scope)"
+    ],
+    "air": []
+  },
+  {
+    "id": "R6-jt8d",
+    "variant": "JT8D family, visible side nacelle on Boeing 727-100",
+    "program": "Boeing 727 civil passenger fleet",
+    "region": "US",
+    "era": "1960s",
+    "status": "flown",
+    "role": "airbreathing",
+    "stock": [
+      "Turbofan"
+    ],
+    "shortlist": true,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Slender early passenger-jet nacelle with tubular envelope, rounded ring and a narrowed trailing end; visible in the restored 727 context.",
+    "references": [
+      {
+        "key": "museum",
+        "url": "https://www.museumofflight.org/exhibits-and-events/aircraft/boeing-727-100",
+        "locator": "Museum of Flight, Boeing 727-100 exhibit page, restored United aircraft exterior gallery, delivery livery restored; photographer/individual photo number not given.",
+        "use": "visual"
+      },
+      {
+        "key": "history",
+        "url": "https://app.prattwhitney.com/2014-02-10-Pratt-Whitneys-JT8D-Engine-Turns-Half-a-Century-Old",
+        "locator": "Pratt & Whitney company history dated February 10, 2014; JT8D family entered service 1964, initial application 727.",
+        "use": "both"
+      },
+      {
+        "key": "restoration",
+        "url": "https://blog.museumofflight.org/the-long-journey-to-a-short-flight",
+        "locator": "Museum restoration story, N7001U identity and image caption '727 and 787 Nose to Nose2'; restored paint, not proof of hidden engine suffix",
+        "use": "visual"
+      }
+    ],
+    "limits": "Visual reference only; component mass, component dimensions, mounting specifications and performance not recorded. Museum specs identify JT8D-1 as the documented aircraft powerplant, but do not prove the suffix of the engine hidden in the photographed restored exterior; family illustration only. No air table, intake matching, fuel flow or start/cruise envelope.",
+    "game": {
+      "notes": "Slim cylindrical nacelle skin, distinct from large modern airliner style."
+    },
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status",
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "museum",
+          "history",
+          "restoration"
+        ],
+        "note": "Identity/historical context from linked source(s); geometry is qualitative exterior art interpretation, never a measured profile."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Not measured or recorded in the visual-reference scope; no whole-aircraft values substituted."
+      },
+      {
+        "fields": [
+          "propellants",
+          "air"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "No fuel identity or consumption parameters, operating-mode or engine performance data recorded."
+      }
+    ],
+    "propellants": [
+      "not recorded (visual-reference scope)"
+    ],
+    "air": []
+  },
+  {
+    "id": "R6-pw1500g",
+    "variant": "PW1500G family, visible nacelle of Air Austral A220-300",
+    "program": "A220-300 civil passenger transport",
+    "region": "Canada / multinational",
+    "era": "2010s",
+    "status": "flown",
+    "role": "airbreathing",
+    "stock": [
+      "Turbofan"
+    ],
+    "shortlist": true,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Modern broad round nacelle rim, dark fan-face appearance and painted exterior; underwing passenger aircraft visual example.",
+    "references": [
+      {
+        "key": "airline",
+        "url": "https://www.airbus.com/en/newsroom/press-releases/2021-07-indian-ocean-based-air-austral-becomes-first-french-a220-operator",
+        "locator": "Airbus newsroom July 2021, exterior of first Air Austral A220 taking off; PW1500G identified.",
+        "use": "visual"
+      },
+      {
+        "key": "type",
+        "url": "https://www.aircraft.airbus.com/en/aircraft/a220",
+        "locator": "Airbus A220 product page, A220-300 in-flight exterior imagery.",
+        "use": "visual"
+      },
+      {
+        "key": "delivery-pdf",
+        "url": "https://www.airbus.com/sites/g/files/jlcbta136/files/12469b53668cc2052c266b49701791e8_FR-First-A220-Air-Austral-delivery.pdf#page=2",
+        "locator": "Airbus French photo release p.2, side photograph of first Air Austral A220-300 at Mirabel; same delivery event; © publisher, photographer not established",
+        "use": "visual"
+      },
+      {
+        "key": "other-view",
+        "url": "https://www.airbus.com/en/newsroom/news/2018-07-the-a220-a-fresh-livery-and-integrated-in-airbus-jetliner-family",
+        "locator": "Airbus A220-300 2018 Toulouse arrival image; separate aircraft, comparison only",
+        "use": "visual"
+      },
+      {
+        "key": "a220-airbus-facts",
+        "url": "https://www.airbus.com/sites/default/files/2021-11/EN-Airbus-A220-Facts-and-Figures-Nov2021.pdf#page=3",
+        "locator": "Airbus A220 facts & figures November 2021 p.3, A220-300 whole aircraft height/span",
+        "use": "ratings"
+      },
+      {
+        "key": "a220-airbus-annual",
+        "url": "https://www.airbus.com/sites/default/files/2023-04/Airbus%20Universal%20Registration%20Document%202022.pdf#page=39",
+        "locator": "Airbus 2022 universal registration p.39, A220-300 whole length/span",
+        "use": "ratings"
+      },
+      {
+        "key": "easa-2022-historical-rating",
+        "url": "https://www.easa.europa.eu/sites/default/files/dfu/EASA%20TCDS%20IM%20E%20090_PW1500G_Issue9_20221124.pdf#page=9",
+        "locator": "EASA IM.E.090 issue 09, 24 November 2022, p.9 §6 first sea-level static ratings table, PW1524G historical single published take-off rating only",
+        "use": "ratings"
+      }
+    ],
+    "limits": "Visual reference only; component mass, component dimensions, mounting specifications and performance not recorded. Family only; no specific subvariant or actual component dimensions stated. No air table, intake matching, fuel flow or start/cruise envelope. Separate historical context fields contain only public civilian whole-aircraft figures or an individual published nameplate rating; not operational performance, not an interface, and not a stock part measurement.",
+    "game": {
+      "notes": "Modern round nacelle skin with generic decorative fan face."
+    },
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status",
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "airline",
+          "type",
+          "delivery-pdf",
+          "other-view"
+        ],
+        "note": "Identity/historical context from linked source(s); geometry is qualitative exterior art interpretation, never a measured profile."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Not measured or recorded in the visual-reference scope; no whole-aircraft values substituted."
+      },
+      {
+        "fields": [
+          "propellants",
+          "air"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "No fuel identity or consumption parameters, operating-mode or engine performance data recorded."
+      },
+      {
+        "fields": [
+          "historical_whole_aircraft_context"
+        ],
+        "basis": "published",
+        "refs": [
+          "a220-airbus-facts",
+          "a220-airbus-annual",
+          "airline"
+        ],
+        "note": "2022 Airbus document gives length 38.7 m and span 35.1 m; Nov 2021 facts gives height 11.50 m and span 35.10 m. Air Austral delivery article identifies 132-seat operator-specific cabin, 12 business and 120 economy; no installed engine suffix proven. Whole civilian aircraft/context, no isolated part measurement or game parameter."
+      },
+      {
+        "fields": [
+          "historical_single_nameplate_rating"
+        ],
+        "basis": "published",
+        "refs": [
+          "easa-2022-historical-rating"
+        ],
+        "note": "Historical dated certification entry for one named commercial family model. Multiply daN by 10 to obtain N. This example is not claimed to be the installed suffix on the Air Austral photograph; do not generalize across PW1500G. Historical single rating only, no operating or game-performance data."
+      }
+    ],
+    "propellants": [
+      "not recorded (visual-reference scope)"
+    ],
+    "air": [],
+    "historical_whole_aircraft_context": {
+      "subject": "Airbus A220-300 whole civil passenger airliner",
+      "overall_length_m": 38.7,
+      "overall_span_m": 35.1,
+      "overall_height_m": 11.5,
+      "example_passenger_seats": 132,
+      "source_note": "2022 Airbus document gives length 38.7 m and span 35.1 m; Nov 2021 facts gives height 11.50 m and span 35.10 m. Air Austral delivery article identifies 132-seat operator-specific cabin, 12 business and 120 economy; no installed engine suffix proven."
+    },
+    "historical_single_nameplate_rating": {
+      "civil_engine_model": "PW1524G",
+      "published_rating": "10,854 daN (24,400 lbf)",
+      "si_rating": "108.54 kN",
+      "rating_basis": "Historical EASA sea-level static take-off rating entry, not an operational envelope.",
+      "source_note": "Historical dated certification entry for one named commercial family model. Multiply daN by 10 to obtain N. This example is not claimed to be the installed suffix on the Air Austral photograph; do not generalize across PW1500G."
+    }
+  },
+  {
+    "id": "R6-pt6a140",
+    "variant": "PT6A-140, installed Grand Caravan EX exterior nose and propeller",
+    "program": "Cessna Grand Caravan EX",
+    "region": "Canada / US",
+    "era": "2010s",
+    "status": "flown",
+    "role": "airbreathing",
+    "stock": [],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Enclosed forward engine cowling, visible spinner and propeller silhouette in utility-aircraft photograph.",
+    "references": [
+      {
+        "key": "brochure",
+        "url": "https://cessna.txtav.com/-/media/cessna/files/brochures/turboprop/grand_caravan_ex_brochure.ashx#page=4",
+        "locator": "Textron Aviation, Grand Caravan EX brochure, page 4: apron front-left three-quarter image, manufacturer photograph; individual credit not stated.",
+        "use": "visual"
+      },
+      {
+        "key": "type",
+        "url": "https://cessna.txtav.com/en/turboprop/grand-caravan-ex",
+        "locator": "Textron Aviation, Grand Caravan EX product page, exterior and engine-model identity; observation only.",
+        "use": "both"
+      },
+      {
+        "key": "card-output",
+        "url": "https://cessna.txtav.com/-/media/cessna/files/product-cards/turboprop/grand_caravan_ex_product_card.ashx#page=2",
+        "locator": "Textron Grand Caravan EX card p.2 Power Output, civil PT6A-140 only",
+        "use": "ratings"
+      }
+    ],
+    "limits": "Visual reference only; component mass, component dimensions, mounting specifications and performance not recorded. Visible installed enclosure rather than standalone engine; no propeller geometry specified. No air table, intake matching, fuel flow or start/cruise envelope. Separate historical context fields contain only public civilian whole-aircraft figures or an individual published nameplate rating; not operational performance, not an interface, and not a stock part measurement.",
+    "game": {
+      "notes": "Optional turboprop cosmetic category; distinct from jet nacelle."
+    },
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status",
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "brochure",
+          "type"
+        ],
+        "note": "Identity/historical context from linked source(s); geometry is qualitative exterior art interpretation, never a measured profile."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Not measured or recorded in the visual-reference scope; no whole-aircraft values substituted."
+      },
+      {
+        "fields": [
+          "propellants",
+          "air"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "No fuel identity or consumption parameters, operating-mode or engine performance data recorded."
+      },
+      {
+        "fields": [
+          "historical_single_nameplate_rating"
+        ],
+        "basis": "published",
+        "refs": [
+          "type",
+          "card-output"
+        ],
+        "note": "867 mechanical horsepower × 0.745699872 kW/hp = 646.52 kW, rounds to 647 kW as product page specifies. Conditions unspecified on cited rating line; not jet thrust. Historical single rating only, no operating or game-performance data."
+      }
+    ],
+    "propellants": [
+      "not recorded (visual-reference scope)"
+    ],
+    "air": [],
+    "historical_single_nameplate_rating": {
+      "civil_engine_model": "PT6A-140",
+      "published_rating": "867 shp",
+      "si_rating": "647 kW",
+      "rating_basis": "Manufacturer published shaft power rating.",
+      "source_note": "867 mechanical horsepower × 0.745699872 kW/hp = 646.52 kW, rounds to 647 kW as product page specifies. Conditions unspecified on cited rating line; not jet thrust."
+    }
+  },
+  {
+    "id": "R6-hf120",
+    "variant": "GE Honda HF120 installed nacelle, HondaJet Elite II",
+    "program": "HondaJet Elite II",
+    "region": "US / Japan",
+    "era": "2020s",
+    "status": "flown",
+    "role": "airbreathing",
+    "stock": [
+      "Turbofan"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Compact pill-shaped nacelle in a civilian business jet exterior; distinct body-colored pod and red manufacturer lettering in brochure.",
+    "references": [
+      {
+        "key": "brochure",
+        "url": "https://www.hondajet.com/-/media/HondaJet/Documents/Ownership/Brochures/hondajet-elite-II-brochure.pdf#page=12",
+        "locator": "Honda Aircraft, Elite II brochure, page 12 exterior broadside photograph and engine manufacturer/model; observation only.",
+        "use": "both"
+      },
+      {
+        "key": "photo",
+        "url": "https://www.hondajet.com/-/media/HondaJet/Documents/Ownership/Brochures/hondajet-elite-II-brochure.pdf#page=5",
+        "locator": "Honda Aircraft, Elite II brochure, page 5, above-and-ahead exterior view.",
+        "use": "visual"
+      },
+      {
+        "key": "elite-model",
+        "url": "https://www.hondajet.com/en/Products/HondaJet-Elite-II",
+        "locator": "Honda Aircraft Elite II product page exterior dimensions, typical configuration and uninstalled output",
+        "use": "ratings"
+      }
+    ],
+    "limits": "Visual reference only; component mass, component dimensions, mounting specifications and performance not recorded. No engine geometry transcribed. No air table, intake matching, fuel flow or start/cruise envelope. Separate historical context fields contain only public civilian whole-aircraft figures or an individual published nameplate rating; not operational performance, not an interface, and not a stock part measurement.",
+    "game": {
+      "notes": "Small business-jet pod style."
+    },
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status",
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "brochure",
+          "photo"
+        ],
+        "note": "Identity/historical context from linked source(s); geometry is qualitative exterior art interpretation, never a measured profile."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Not measured or recorded in the visual-reference scope; no whole-aircraft values substituted."
+      },
+      {
+        "fields": [
+          "propellants",
+          "air"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "No fuel identity or consumption parameters, operating-mode or engine performance data recorded."
+      },
+      {
+        "fields": [
+          "historical_whole_aircraft_context"
+        ],
+        "basis": "published",
+        "refs": [
+          "elite-model",
+          "brochure"
+        ],
+        "note": "Honda manufacturer brochure p.12 gives 42.62 ft / 12.99 m, 39.76 ft / 12.12 m, 14.90 ft / 4.54 m; typical 1 crew + 6 passengers or 2 crew + 5 passengers. Whole civilian aircraft/context, no isolated part measurement or game parameter."
+      },
+      {
+        "fields": [
+          "historical_single_nameplate_rating"
+        ],
+        "basis": "published",
+        "refs": [
+          "elite-model",
+          "brochure"
+        ],
+        "note": "2,050 lbf × 4.448221615 N/lbf = 9,118.85 N, rounded 9.12 kN. Manufacturer labels uninstalled thrust; no static condition assumed, no installed performance derived. Historical single rating only, no operating or game-performance data."
+      }
+    ],
+    "propellants": [
+      "not recorded (visual-reference scope)"
+    ],
+    "air": [],
+    "historical_whole_aircraft_context": {
+      "subject": "HondaJet Elite II whole civil business aircraft",
+      "overall_length_m": 12.99,
+      "overall_span_m": 12.12,
+      "overall_height_m": 4.54,
+      "typical_passengers_one_crew": 6,
+      "typical_passengers_two_crew": 5,
+      "source_note": "Honda manufacturer brochure p.12 gives 42.62 ft / 12.99 m, 39.76 ft / 12.12 m, 14.90 ft / 4.54 m; typical 1 crew + 6 passengers or 2 crew + 5 passengers."
+    },
+    "historical_single_nameplate_rating": {
+      "civil_engine_model": "GE Honda HF120",
+      "published_rating": "2,050 lbf",
+      "si_rating": "9.12 kN",
+      "rating_basis": "Manufacturer published uninstalled thrust, product-specified derated figure.",
+      "source_note": "2,050 lbf × 4.448221615 N/lbf = 9,118.85 N, rounded 9.12 kN. Manufacturer labels uninstalled thrust; no static condition assumed, no installed performance derived."
+    }
+  },
+  {
+    "id": "R6-skyhawk-wing",
+    "variant": "Cessna Skyhawk, visible main-wing exterior",
+    "program": "Civil flight training",
+    "region": "US",
+    "era": "2020s",
+    "status": "flown",
+    "role": "wing",
+    "stock": [
+      "SurveyWing"
+    ],
+    "shortlist": true,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Simple approximately straight high-wing silhouette with a visible support strut and rounded outer tip; painted utility-aircraft finish.",
+    "references": [
+      {
+        "key": "type",
+        "url": "https://cessna.txtav.com/en/piston/cessna-skyhawk",
+        "locator": "Textron Aviation Skyhawk product page, exterior gallery; model-family visual, not a pinned aircraft serial.",
+        "use": "visual"
+      },
+      {
+        "key": "card",
+        "url": "https://cessna.txtav.com/-/media/cessna/files/product-cards/piston/skyhawk_product_card.pdf#page=1",
+        "locator": "Textron Skyhawk product card cover, side photograph gear extended; manufacturer rights",
+        "use": "visual"
+      },
+      {
+        "key": "brochure",
+        "url": "https://cessna.txtav.com/-/media/cessna/files/brochures/piston/skyhawk_brochure.pdf#page=1",
+        "locator": "Textron Skyhawk brochure cover, separate exterior view; no serial shown",
+        "use": "visual"
+      },
+      {
+        "key": "card-dimensions",
+        "url": "https://cessna.txtav.com/-/media/cessna/files/product-cards/piston/skyhawk_product_card.pdf#page=2",
+        "locator": "Textron Skyhawk card p.2 Dimensions; only overall dimensions",
+        "use": "ratings"
+      }
+    ],
+    "limits": "Visual reference only; component mass, component dimensions, mounting specifications and performance not recorded. Individual wing variant details unspecified. Separate historical context fields contain only public civilian whole-aircraft figures or an individual published nameplate rating; not operational performance, not an interface, and not a stock part measurement.",
+    "game": {
+      "notes": "Straight general-aviation wing artwork."
+    },
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status",
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "type",
+          "card",
+          "brochure"
+        ],
+        "note": "Identity/historical context from linked source(s); geometry is qualitative exterior art interpretation, never a measured profile."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Not measured or recorded in the visual-reference scope; no whole-aircraft values substituted."
+      },
+      {
+        "fields": [
+          "historical_whole_aircraft_context"
+        ],
+        "basis": "published",
+        "refs": [
+          "card-dimensions",
+          "type"
+        ],
+        "note": "Textron product card lists 27 ft 2 in / 8.28 m, 36 ft 1 in / 11.00 m, 8 ft 11 in / 2.72 m. Product page rounds length/height, lists 4 maximum occupants (includes pilot; not four passengers). Whole civilian aircraft/context, no isolated part measurement or game parameter."
+      }
+    ],
+    "historical_whole_aircraft_context": {
+      "subject": "Cessna Skyhawk civil general aviation model",
+      "overall_length_m": 8.28,
+      "overall_span_m": 11,
+      "overall_height_m": 2.72,
+      "maximum_occupants": 4,
+      "source_note": "Textron product card lists 27 ft 2 in / 8.28 m, 36 ft 1 in / 11.00 m, 8 ft 11 in / 2.72 m. Product page rounds length/height, lists 4 maximum occupants (includes pilot; not four passengers)."
+    }
+  },
+  {
+    "id": "R6-737-wing",
+    "variant": "Boeing 737-130, visible main-wing exterior",
+    "program": "Early Boeing 737",
+    "region": "US",
+    "era": "1960s",
+    "status": "flown",
+    "role": "wing",
+    "stock": [
+      "ScoutWing"
+    ],
+    "shortlist": true,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Swept passenger-airline silhouette with a narrowing outer profile and smooth metal/paint finish; early jet visual language.",
+    "references": [
+      {
+        "key": "museum",
+        "url": "https://www.museumofflight.org/Exhibits-and-Events/Aircraft/boeing-737-130",
+        "locator": "Museum of Flight, Boeing 737-130 exhibit gallery, first production aircraft later used for research; displayed aircraft, photographer/individual photo number not given.",
+        "use": "visual"
+      },
+      {
+        "key": "manufacturer-history",
+        "url": "https://www.boeing.com/content/dam/boeing/v2/company/history/pdf/Boeing_Products.pdf#page=6",
+        "locator": "Boeing company product history, page 6, civil 737 early-type historical photographs/description; family context only",
+        "use": "visual"
+      },
+      {
+        "key": "serial-photo",
+        "url": "https://www.planespotters.net/photo/108796/n515na-nasa-boeing-737-130",
+        "locator": "Supplementary enthusiast photo ID 108796, Tomas Milosch, N515NA preserved first 737-130; rights not cleared, primary identity remains museum",
+        "use": "visual"
+      }
+    ],
+    "limits": "Visual reference only; component mass, component dimensions, mounting specifications and performance not recorded. No outline measurements. Separate historical context fields contain only public civilian whole-aircraft figures or an individual published nameplate rating; not operational performance, not an interface, and not a stock part measurement.",
+    "game": {
+      "notes": "Conventional swept-style wing art."
+    },
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status",
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "museum",
+          "manufacturer-history",
+          "serial-photo"
+        ],
+        "note": "Identity/historical context from linked source(s); geometry is qualitative exterior art interpretation, never a measured profile."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Not measured or recorded in the visual-reference scope; no whole-aircraft values substituted."
+      },
+      {
+        "fields": [
+          "historical_whole_aircraft_context"
+        ],
+        "basis": "published",
+        "refs": [
+          "museum"
+        ],
+        "note": "Museum of Flight exhibit Specs lists length 94 ft, span 87 ft, height 37 ft; 1 ft = 0.3048 m; SI rounded to nearest 0.1 m, source precision limited. Whole civilian aircraft/context, no isolated part measurement or game parameter."
+      }
+    ],
+    "historical_whole_aircraft_context": {
+      "subject": "Boeing 737-130 NASA 515 civil transport research exhibit",
+      "overall_length_m": 28.7,
+      "overall_span_m": 26.5,
+      "overall_height_m": 11.3,
+      "source_note": "Museum of Flight exhibit Specs lists length 94 ft, span 87 ft, height 37 ft; 1 ft = 0.3048 m; SI rounded to nearest 0.1 m, source precision limited."
+    }
+  },
+  {
+    "id": "R6-787-wing",
+    "variant": "Boeing 787-8 ZA003, visible main-wing exterior",
+    "program": "Boeing 787",
+    "region": "US",
+    "era": "2010s",
+    "status": "flown",
+    "role": "wing",
+    "stock": [
+      "SwiftWing"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Long, smoothly tapering swept silhouette and swept outer tip; pale passenger-transport exterior.",
+    "references": [
+      {
+        "key": "museum",
+        "url": "https://www.museumofflight.org/Exhibits-and-Events/Aircraft/boeing-787-dreamliner",
+        "locator": "Museum of Flight, Boeing 787 Dreamliner exhibit gallery, ZA003; display configuration, photographer/individual photo number not given.",
+        "use": "visual"
+      },
+      {
+        "key": "boeing-whole",
+        "url": "https://www.boeing.com/commercial/787",
+        "locator": "Boeing 787 family Technical specifications table, 787-8 column, overall length/span/height and two-class seats only",
+        "use": "ratings"
+      }
+    ],
+    "limits": "Visual reference only; component mass, component dimensions, mounting specifications and performance not recorded. No contour coordinates or structural data. Separate historical context fields contain only public civilian whole-aircraft figures or an individual published nameplate rating; not operational performance, not an interface, and not a stock part measurement.",
+    "game": {
+      "notes": "Elegant slender swept styling; not a performance tier."
+    },
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status",
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "museum"
+        ],
+        "note": "Identity/historical context from linked source(s); geometry is qualitative exterior art interpretation, never a measured profile."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Not measured or recorded in the visual-reference scope; no whole-aircraft values substituted."
+      },
+      {
+        "fields": [
+          "historical_whole_aircraft_context"
+        ],
+        "basis": "published",
+        "refs": [
+          "boeing-whole",
+          "museum"
+        ],
+        "note": "Boeing gives 56.7 m length, 60.1 m span, 16.9 m height; museum whole-aircraft dimensions rounded in feet broadly corroborate size. Boeing current 200–275 two-class seats; museum historical 210–250 marketing figure different, not assigned to ZA003 temporary exhibit cabin. Whole civilian aircraft/context, no isolated part measurement or game parameter."
+      }
+    ],
+    "historical_whole_aircraft_context": {
+      "subject": "Boeing 787-8 civil passenger model family",
+      "overall_length_m": 56.7,
+      "overall_span_m": 60.1,
+      "overall_height_m": 16.9,
+      "published_two_class_seats_min": 200,
+      "published_two_class_seats_max": 275,
+      "source_note": "Boeing gives 56.7 m length, 60.1 m span, 16.9 m height; museum whole-aircraft dimensions rounded in feet broadly corroborate size. Boeing current 200–275 two-class seats; museum historical 210–250 marketing figure different, not assigned to ZA003 temporary exhibit cabin."
+    }
+  },
+  {
+    "id": "R6-av36-trailing-edge",
+    "variant": "Fauvel AV-36 CR, visible trailing wing surfaces",
+    "program": "Recreational glider",
+    "region": "France / Germany",
+    "era": "1950s",
+    "status": "flown",
+    "role": "control-surface-art",
+    "stock": [
+      "Elevon"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Broad tailless glider silhouette with short central body and upright fins; exterior trailing surface is an art analogue only.",
+    "references": [
+      {
+        "key": "museum",
+        "url": "https://www.deutsches-museum.de/en/flugwerft-schleissheim/exhibition/air-sports-and-civil-aviation/av-36",
+        "locator": "Deutsches Museum, AV-36 civil aviation exhibit, museum photo of 1957 AV-36 CR, credit Deutsches Museum; individual image ID unspecified.",
+        "use": "visual"
+      },
+      {
+        "key": "photo",
+        "url": "https://www.shuttleworth.org/discover/collection/aircraft/fauvel-av-36",
+        "locator": "Shuttleworth Collection, AV-36 exterior exhibit photos of a separate aircraft, French origin; comparison only.",
+        "use": "visual"
+      }
+    ],
+    "limits": "Visual reference only; component mass, component dimensions, mounting specifications and performance not recorded. Does not establish an elevon identity or control function; exact elevon reference remains missing.",
+    "game": {
+      "notes": "Trailing-edge styling analogue; gameplay function independent."
+    },
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status",
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "museum",
+          "photo"
+        ],
+        "note": "Identity/historical context from linked source(s); geometry is qualitative exterior art interpretation, never a measured profile."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Not measured or recorded in the visual-reference scope; no whole-aircraft values substituted."
+      }
+    ]
+  },
+  {
+    "id": "R6-starship-canard",
+    "variant": "Beech Starship 1 Model 2000A, forward surface exterior",
+    "program": "Beech Starship civil business transport",
+    "region": "US",
+    "era": "1990s",
+    "status": "flown",
+    "role": "control-surface-art",
+    "stock": [
+      "Canard"
+    ],
+    "shortlist": true,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Distinct forward wing-like silhouette in front of the cabin, pale surface and rounded finish in museum display.",
+    "references": [
+      {
+        "key": "museum",
+        "url": "https://www.museumofflight.org/exhibits-and-events/aircraft/beech-starship-1-model-2000a",
+        "locator": "Museum of Flight, Beech Starship 1 Model 2000A exhibit gallery and description; 1993 example, donated in 2004, photographer/individual photo number not given.",
+        "use": "visual"
+      },
+      {
+        "key": "flight-photo",
+        "url": "https://howthingsfly.si.edu/media/beech-starship",
+        "locator": "Smithsonian caption, Beech Starship in flight over forest, credit Raytheon Aircraft; subtype/serial not established",
+        "use": "visual"
+      },
+      {
+        "key": "photo-archive",
+        "url": "https://www.si.edu/object/archives/components/sova-nasm-xxxx-1183-a-ref4635",
+        "locator": "Smithsonian Beech Starship 1 Model 2000A photo collection locator; actual photographs may require reading room, not inspected",
+        "use": "visual"
+      }
+    ],
+    "limits": "Visual reference only; component mass, component dimensions, mounting specifications and performance not recorded. No control or movement data. Separate historical context fields contain only public civilian whole-aircraft figures or an individual published nameplate rating; not operational performance, not an interface, and not a stock part measurement.",
+    "game": {
+      "notes": "Recognizable retro-futurist foreplane art."
+    },
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status",
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "museum",
+          "flight-photo",
+          "photo-archive"
+        ],
+        "note": "Identity/historical context from linked source(s); geometry is qualitative exterior art interpretation, never a measured profile."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Not measured or recorded in the visual-reference scope; no whole-aircraft values substituted."
+      },
+      {
+        "fields": [
+          "historical_whole_aircraft_context"
+        ],
+        "basis": "published",
+        "refs": [
+          "museum"
+        ],
+        "note": "Museum of Flight exhibit Specs lists length 46 ft, span 54.42 ft, height 13 ft; 1 ft = 0.3048 m; SI rounded to nearest 0.1 m, source precision limited. Whole civilian aircraft/context, no isolated part measurement or game parameter."
+      }
+    ],
+    "historical_whole_aircraft_context": {
+      "subject": "Beech Starship 2000A N8158X civil business aircraft",
+      "overall_length_m": 14.0,
+      "overall_span_m": 16.6,
+      "overall_height_m": 4.0,
+      "source_note": "Museum of Flight exhibit Specs lists length 46 ft, span 54.42 ft, height 13 ft; 1 ft = 0.3048 m; SI rounded to nearest 0.1 m, source precision limited."
+    }
+  },
+  {
+    "id": "R6-starship-wingtip-fin",
+    "variant": "Beech Starship 1 Model 2000A, visible wingtip fin",
+    "program": "Beech Starship civil business transport",
+    "region": "US",
+    "era": "1990s",
+    "status": "flown",
+    "role": "fin",
+    "stock": [
+      "Fin",
+      "Keel"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Upright wingtip fin silhouette, narrow swept-looking outer edge; a decorative fixed-fin shape analogue.",
+    "references": [
+      {
+        "key": "museum",
+        "url": "https://www.museumofflight.org/exhibits-and-events/aircraft/beech-starship-1-model-2000a",
+        "locator": "Museum of Flight, Beech Starship 1 Model 2000A exhibit gallery and description; 1993 example, donated in 2004, photographer/individual photo number not given.",
+        "use": "visual"
+      }
+    ],
+    "limits": "Visual reference only; component mass, component dimensions, mounting specifications and performance not recorded. Not a ventral keel; no proof of fixed-only functionality; Keel is an art merge only.",
+    "game": {
+      "notes": "Use upright silhouette as a non-specific ornamental fin; keel-specific historical match is open."
+    },
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status",
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "museum"
+        ],
+        "note": "Identity/historical context from linked source(s); geometry is qualitative exterior art interpretation, never a measured profile."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Not measured or recorded in the visual-reference scope; no whole-aircraft values substituted."
+      }
+    ]
+  },
+  {
+    "id": "R6-cub-tail",
+    "variant": "Piper J-2 Cub, visible vertical tail and rudder exterior",
+    "program": "Civil personal/training aircraft",
+    "region": "US",
+    "era": "1930s",
+    "status": "flown",
+    "role": "control-surface-art",
+    "stock": [
+      "SteeringFin"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Curved vertical tail silhouette with rounded upper outline; vintage covered-airframe appearance.",
+    "references": [
+      {
+        "key": "museum",
+        "url": "https://www.si.edu/object/nasm_A19850059000",
+        "locator": "Smithsonian, Piper J-2 Cub, accession A19850059000, collection exterior imagery; individual image ID unspecified.",
+        "use": "visual"
+      }
+    ],
+    "limits": "Visual reference only; component mass, component dimensions, mounting specifications and performance not recorded. No control relationship or individual rudder dimensions.",
+    "game": {
+      "notes": "Rounded movable-fin art only."
+    },
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status",
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "museum"
+        ],
+        "note": "Identity/historical context from linked source(s); geometry is qualitative exterior art interpretation, never a measured profile."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Not measured or recorded in the visual-reference scope; no whole-aircraft values substituted."
+      }
+    ]
+  },
+  {
+    "id": "R6-archer-tail",
+    "variant": "Piper Archer LX, horizontal tail exterior",
+    "program": "Civil personal aircraft",
+    "region": "US",
+    "era": "2010s",
+    "status": "flown",
+    "role": "control-surface-art",
+    "stock": [
+      "Stabilator"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Low rear transverse surface silhouette with painted aircraft finish; use photographs only for visual language.",
+    "references": [
+      {
+        "key": "type",
+        "url": "https://www.piper.com/model/archer-lx/",
+        "locator": "Piper Aircraft Archer LX product page, exterior aircraft imagery.",
+        "use": "visual"
+      },
+      {
+        "key": "brochure",
+        "url": "https://www.piper.com/wp-content/uploads/2019/05/Archer-LX-Brochure-2019.pdf#page=2",
+        "locator": "Piper, Archer LX brochure 2019, page 2 AVIONICS exterior tail photo.",
+        "use": "visual"
+      }
+    ],
+    "limits": "Visual reference only; component mass, component dimensions, mounting specifications and performance not recorded. No motion, linkage or hinge information. Photo is not documentary proof of an all-moving tail mechanism.",
+    "game": {
+      "notes": "Tailplane silhouette candidate; exact mechanism remains outside this survey."
+    },
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status",
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "type",
+          "brochure"
+        ],
+        "note": "Identity/historical context from linked source(s); geometry is qualitative exterior art interpretation, never a measured profile."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Not measured or recorded in the visual-reference scope; no whole-aircraft values substituted."
+      }
+    ]
+  },
+  {
+    "id": "R6-247-gear",
+    "variant": "Boeing 247D, main-wheel exterior",
+    "program": "Boeing 247 civil passenger transport",
+    "region": "US",
+    "era": "1930s",
+    "status": "flown",
+    "role": "landing-gear",
+    "stock": [
+      "RunwayWheel"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Dark rubber wheel and metallic landing assembly under engine enclosure; historical retractable-gear appearance.",
+    "references": [
+      {
+        "key": "museum",
+        "url": "https://www.museumofflight.org/exhibits-and-events/aircraft/boeing-247d",
+        "locator": "Museum of Flight, Boeing 247D gallery and description; restored aircraft, final flight 2016, photographer unknown; civilian design and service, with a brief government/military service history of this exhibit.",
+        "use": "visual"
+      }
+    ],
+    "limits": "Visual reference only; component mass, component dimensions, mounting specifications and performance not recorded. No gear mechanism, loading or extension geometry. Civil airliner design; this particular airframe also had 1940–41 government/military service; no military-context art or technical information used. Separate historical context fields contain only public civilian whole-aircraft figures or an individual published nameplate rating; not operational performance, not an interface, and not a stock part measurement.",
+    "game": {
+      "notes": "Vintage wheel option."
+    },
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status",
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "museum"
+        ],
+        "note": "Identity/historical context from linked source(s); geometry is qualitative exterior art interpretation, never a measured profile."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Not measured or recorded in the visual-reference scope; no whole-aircraft values substituted."
+      },
+      {
+        "fields": [
+          "historical_whole_aircraft_context"
+        ],
+        "basis": "published",
+        "refs": [
+          "museum"
+        ],
+        "note": "Museum of Flight exhibit Specs lists length 52 ft, span 74 ft, height 12 ft; 1 ft = 0.3048 m; SI rounded to nearest 0.1 m, source precision limited. Whole civilian aircraft/context, no isolated part measurement or game parameter."
+      }
+    ],
+    "historical_whole_aircraft_context": {
+      "subject": "Boeing 247D N13347 civil passenger aircraft exhibit",
+      "overall_length_m": 15.8,
+      "overall_span_m": 22.6,
+      "overall_height_m": 3.7,
+      "source_note": "Museum of Flight exhibit Specs lists length 52 ft, span 74 ft, height 12 ft; 1 ft = 0.3048 m; SI rounded to nearest 0.1 m, source precision limited."
+    }
+  },
+  {
+    "id": "R6-caravan-gear",
+    "variant": "Cessna Grand Caravan EX, visible main wheel",
+    "program": "Civil regional/utility transport",
+    "region": "US",
+    "era": "2010s",
+    "status": "flown",
+    "role": "landing-gear",
+    "stock": [
+      "RunwayWheel"
+    ],
+    "shortlist": true,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Exposed dark tire on a simple visible fixed leg, contrasting rubber and metal/paint; apron photograph supports fixed-wheel visual appearance.",
+    "references": [
+      {
+        "key": "brochure",
+        "url": "https://cessna.txtav.com/-/media/cessna/files/brochures/turboprop/grand_caravan_ex_brochure.ashx#page=4",
+        "locator": "Textron Aviation, Grand Caravan EX brochure, page 4: apron front-left three-quarter image, manufacturer photograph; individual credit not stated.",
+        "use": "visual"
+      },
+      {
+        "key": "type",
+        "url": "https://cessna.txtav.com/en/turboprop/grand-caravan-ex",
+        "locator": "Textron Aviation, Grand Caravan EX product page, exterior and engine-model identity; observation only.",
+        "use": "both"
+      },
+      {
+        "key": "inflight",
+        "url": "https://cessna.txtav.com/-/media/cessna/files/brochures/turboprop/grand_caravan_ex_brochure.ashx#page=3",
+        "locator": "Textron Grand Caravan EX brochure p.3, separate three-quarter in-flight image with wheels visible; manufacturer rights, same serial not established",
+        "use": "visual"
+      }
+    ],
+    "limits": "Visual reference only; component mass, component dimensions, mounting specifications and performance not recorded. No physical loads or dimensions. Separate historical context fields contain only public civilian whole-aircraft figures or an individual published nameplate rating; not operational performance, not an interface, and not a stock part measurement.",
+    "game": {
+      "notes": "Plain exposed service-aircraft wheel artwork."
+    },
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status",
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "brochure",
+          "type",
+          "inflight"
+        ],
+        "note": "Identity/historical context from linked source(s); geometry is qualitative exterior art interpretation, never a measured profile."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Not measured or recorded in the visual-reference scope; no whole-aircraft values substituted."
+      },
+      {
+        "fields": [
+          "historical_whole_aircraft_context"
+        ],
+        "basis": "published",
+        "refs": [
+          "type"
+        ],
+        "note": "Textron product page first Dimensions table, 41 ft 7 in (12.7 m), 52 ft 1 in (15.9 m), 15 ft 6 in (4.7 m); maximum occupants 10–14; separate amphibian table has another height, not used. Whole civilian aircraft/context, no isolated part measurement or game parameter."
+      }
+    ],
+    "historical_whole_aircraft_context": {
+      "subject": "Grand Caravan EX civil fixed-wheel landplane",
+      "overall_length_m": 12.7,
+      "overall_span_m": 15.9,
+      "overall_height_m": 4.7,
+      "published_maximum_occupants_min": 10,
+      "published_maximum_occupants_max": 14,
+      "source_note": "Textron product page first Dimensions table, 41 ft 7 in (12.7 m), 52 ft 1 in (15.9 m), 15 ft 6 in (4.7 m); maximum occupants 10–14; separate amphibian table has another height, not used."
+    }
+  },
+  {
+    "id": "R6-727-intake",
+    "variant": "Boeing 727-100, outer side nacelle entrance",
+    "program": "Boeing 727 civil passenger fleet",
+    "region": "US",
+    "era": "1960s",
+    "status": "flown",
+    "role": "intake",
+    "stock": [],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Smooth circular opening and rounded painted outer lip of visible side nacelle; no interior or flow details.",
+    "references": [
+      {
+        "key": "museum",
+        "url": "https://www.museumofflight.org/exhibits-and-events/aircraft/boeing-727-100",
+        "locator": "Museum of Flight, Boeing 727-100 exhibit page, restored United aircraft exterior gallery, delivery livery restored; photographer/individual photo number not given.",
+        "use": "visual"
+      }
+    ],
+    "limits": "Visual reference only; component mass, component dimensions, mounting specifications and performance not recorded. Overlaps JT8D artwork; inlet geometry and compatibility not specified. Separate historical context fields contain only public civilian whole-aircraft figures or an individual published nameplate rating; not operational performance, not an interface, and not a stock part measurement.",
+    "game": {
+      "notes": "Alternative lip art detail only; do not count as another functional engine component."
+    },
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status",
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "museum"
+        ],
+        "note": "Identity/historical context from linked source(s); geometry is qualitative exterior art interpretation, never a measured profile."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Not measured or recorded in the visual-reference scope; no whole-aircraft values substituted."
+      },
+      {
+        "fields": [
+          "historical_whole_aircraft_context"
+        ],
+        "basis": "published",
+        "refs": [
+          "museum"
+        ],
+        "note": "Museum of Flight exhibit Specs lists length 133 ft, span 108 ft, height 34 ft; 1 ft = 0.3048 m; SI rounded to nearest 0.1 m, source precision limited. Whole civilian aircraft/context, no isolated part measurement or game parameter."
+      }
+    ],
+    "historical_whole_aircraft_context": {
+      "subject": "Boeing 727-100 N7001U civil airliner exhibit",
+      "overall_length_m": 40.5,
+      "overall_span_m": 32.9,
+      "overall_height_m": 10.4,
+      "source_note": "Museum of Flight exhibit Specs lists length 133 ft, span 108 ft, height 34 ft; 1 ft = 0.3048 m; SI rounded to nearest 0.1 m, source precision limited."
+    }
+  },
+  {
+    "id": "R6-c919-nose",
+    "variant": "COMAC C919 baseline, visible nose exterior",
+    "program": "C919 civil passenger transport",
+    "region": "China",
+    "era": "2020s",
+    "status": "flown",
+    "role": "nose-art",
+    "stock": [],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Rounded passenger-jet nose silhouette with dark cockpit glazing and pale painted fuselage in first commercial flight imagery.",
+    "references": [
+      {
+        "key": "photo",
+        "url": "https://english.comac.cc/news/latest/202305/28/t20230528_7363001.shtml",
+        "locator": "COMAC newsroom May 28, 2023, first commercial flight exterior pictures, captions identify C919, images by Xinhua including Ding Ting and Li He.",
+        "use": "visual"
+      },
+      {
+        "key": "history",
+        "url": "https://www.comac.cc/cpyzr/c919/index_4981.shtml",
+        "locator": "COMAC Chinese-language C919 product history, dates of certification and commercial debut.",
+        "use": "visual"
+      },
+      {
+        "key": "comac-whole",
+        "url": "https://samc.comac.cc/xwzx/sfyxw/201705/11/t20170511_5199141.shtml",
+        "locator": "Shanghai Aircraft Manufacturing (COMAC), May 2017 civil C919 public overview, whole length and span only",
+        "use": "ratings"
+      }
+    ],
+    "limits": "Visual reference only; component mass, component dimensions, mounting specifications and performance not recorded. No nose profile stations, pressure vessel or fairing identity. Separate historical context fields contain only public civilian whole-aircraft figures or an individual published nameplate rating; not operational performance, not an interface, and not a stock part measurement.",
+    "game": {
+      "notes": "Rounded civilian cosmetic nose; independent of any fairing function."
+    },
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status",
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "photo",
+          "history"
+        ],
+        "note": "Identity/historical context from linked source(s); geometry is qualitative exterior art interpretation, never a measured profile."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Not measured or recorded in the visual-reference scope; no whole-aircraft values substituted."
+      },
+      {
+        "fields": [
+          "historical_whole_aircraft_context"
+        ],
+        "basis": "published",
+        "refs": [
+          "comac-whole"
+        ],
+        "note": "Manufacturer civil overview identifies whole length 38.90 m and wingspan 35.80 m; no dependable height from this scope. Whole civilian aircraft/context, no isolated part measurement or game parameter."
+      }
+    ],
+    "historical_whole_aircraft_context": {
+      "subject": "COMAC C919 civil passenger aircraft family",
+      "overall_length_m": 38.9,
+      "overall_span_m": 35.8,
+      "source_note": "Manufacturer civil overview identifies whole length 38.90 m and wingspan 35.80 m; no dependable height from this scope."
+    }
+  },
+  {
+    "id": "R6-a350-tip",
+    "variant": "Airbus A350-900, visible turned-up wingtip exterior",
+    "program": "A350 XWB civil passenger transport",
+    "region": "Europe",
+    "era": "2010s",
+    "status": "flown",
+    "role": "wingtip-art",
+    "stock": [
+      "Fin"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Smooth upward-curving wingtip silhouette, distinct from separately mounted fin and straight raked tip art.",
+    "references": [
+      {
+        "key": "infographic",
+        "url": "https://mediaassets.airbus.com/pm_38_640_640527-ec16t6xas2.pdf#page=1",
+        "locator": "Airbus A350 infographic, page 1, image of white A350 in flight, outward curved wingtip, blue tail.",
+        "use": "visual"
+      },
+      {
+        "key": "photo",
+        "url": "https://www.airbus.com/en/newsroom/press-releases/2019-12-air-france-klm-orders-an-additional-10-a350-xwbs",
+        "locator": "Airbus newsroom December 2019, image caption Air France A350-900 wing.",
+        "use": "visual"
+      }
+    ],
+    "limits": "Visual reference only; component mass, component dimensions, mounting specifications and performance not recorded. Visual analogue only, not interchangeable real airframe hardware.",
+    "game": {
+      "notes": "Optional blended fin-like artwork."
+    },
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status",
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "infographic",
+          "photo"
+        ],
+        "note": "Identity/historical context from linked source(s); geometry is qualitative exterior art interpretation, never a measured profile."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "Not measured or recorded in the visual-reference scope; no whole-aircraft values substituted."
+      }
+    ]
+  },
+  {
+    "id": "R6-dove-cabin",
+    "variant": "de Havilland DH104 Dove Mk.8 G-AREA, cabin exterior",
+    "program": "Dove civil executive transport",
+    "region": "UK",
+    "era": "1960s",
+    "status": "flown",
+    "role": "cabin-art",
+    "stock": [
+      "Fuselage"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Low, rounded passenger cabin shell with small dark window rhythm and painted skin; museum exhibit, not an untouched original.",
+    "references": [
+      {
+        "key": "museum",
+        "url": "https://www.dehavillandmuseum.co.uk/aircraft/de-havilland-dh104-dove-mk-8/",
+        "locator": "Museum exhibit G-AREA c/n 04520, 1961 first flight; collection imagery and civil company history",
+        "use": "visual"
+      },
+      {
+        "key": "history",
+        "url": "https://www.dehavillandmuseum.co.uk/de-havilland-history/",
+        "locator": "Museum corporate civil aircraft history, Dove entry",
+        "use": "ratings"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status",
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "museum",
+          "history"
+        ],
+        "note": "Named civil design/exhibit from cited publisher context; qualitative art description, not digitized geometry."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "No isolated component specifications; overall aircraft values not substituted."
+      },
+      {
+        "fields": [
+          "historical_whole_aircraft_context"
+        ],
+        "basis": "published",
+        "refs": [
+          "museum"
+        ],
+        "note": "Museum specifically says G-AREA became one of four 6-seat VIP Doves in management transport; no claim about separate passenger-vs-crew count. Whole civilian aircraft/context, no isolated part measurement or game parameter."
+      }
+    ],
+    "limits": "Civil exterior visual reference only; no component dimensions, performance or control details.  Separate historical context fields contain only public civilian whole-aircraft figures or an individual published nameplate rating; not operational performance, not an interface, and not a stock part measurement.",
+    "game": {
+      "notes": "Independent exterior art vocabulary only; no physical preset."
+    },
+    "historical_whole_aircraft_context": {
+      "subject": "Dove Mk.8 G-AREA civil company transport",
+      "historical_vip_seat_count": 6,
+      "source_note": "Museum specifically says G-AREA became one of four 6-seat VIP Doves in management transport; no claim about separate passenger-vs-crew count."
+    }
+  },
+  {
+    "id": "R6-rapide-wing",
+    "variant": "de Havilland DH89A Dragon Rapide, biplane exterior",
+    "program": "Dragon Rapide civil local passenger flights",
+    "region": "UK",
+    "era": "1930s",
+    "status": "flown",
+    "role": "wing",
+    "stock": [
+      "SurveyWing"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Two-tier wing silhouette with visible interplane bracing and fabric-like surface finish; useful for original vintage art.",
+    "references": [
+      {
+        "key": "museum",
+        "url": "https://www.dehavillandmuseum.co.uk/aircraft/de-havilland-dh89a-dragon-rapide/",
+        "locator": "DH89A exhibit page, aircraft history and gallery; exhibit G-AKDW, constructed as trainer variant but surplus, never entered intended military service and later civilianized.",
+        "use": "visual"
+      },
+      {
+        "key": "update",
+        "url": "https://www.dehavillandmuseum.co.uk/dh-89a-dragon-rapide-engine-fitting/",
+        "locator": "Museum restoration update; current exhibit uses replacement engine appearance; exterior-context only",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status",
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "museum",
+          "update"
+        ],
+        "note": "Named civil design/exhibit from cited publisher context; qualitative art description, not digitized geometry."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "No isolated component specifications; overall aircraft values not substituted."
+      },
+      {
+        "fields": [
+          "historical_whole_aircraft_context"
+        ],
+        "basis": "published",
+        "refs": [
+          "museum"
+        ],
+        "note": "Museum identifies eight-passenger local airliner family; not applied to trainer-origin later-civil exhibit G-AKDW. Whole civilian aircraft/context, no isolated part measurement or game parameter."
+      }
+    ],
+    "limits": "Civil exterior visual reference only; no component dimensions, performance or control details. Historical type, not specimen serial; restoration means nacelle details may differ. Civil 1930s family appearance only; displayed G-AKDW has distinct trainer-built, subsequently civilianized provenance, not an original as-built 1930s passenger specimen. No noncivil detail considered. Separate historical context fields contain only public civilian whole-aircraft figures or an individual published nameplate rating; not operational performance, not an interface, and not a stock part measurement.",
+    "game": {
+      "notes": "Independent exterior art vocabulary only; no physical preset."
+    },
+    "historical_whole_aircraft_context": {
+      "subject": "DH89 Dragon Rapide civil passenger design family",
+      "historical_design_passenger_seats": 8,
+      "source_note": "Museum identifies eight-passenger local airliner family; not applied to trainer-origin later-civil exhibit G-AKDW."
+    }
+  },
+  {
+    "id": "R6-comet1a-cabin",
+    "variant": "de Havilland DH106 Comet 1A F-BGNX, surviving front fuselage",
+    "program": "Air France Comet early jet passenger service",
+    "region": "UK / France",
+    "era": "1950s",
+    "status": "flown",
+    "role": "cabin-art",
+    "stock": [
+      "Fuselage"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Rounded early jet cabin surface with characteristic square window outlines; restored museum fuselage only.",
+    "references": [
+      {
+        "key": "museum",
+        "url": "https://www.dehavillandmuseum.co.uk/aircraft/de-havilland-dh106-comet-1a/",
+        "locator": "Museum exhibit F-BGNX, Air France history and restored original window appearance",
+        "use": "visual"
+      },
+      {
+        "key": "overview",
+        "url": "https://www.dehavillandmuseum.co.uk/aircraft/transport-aircraft/",
+        "locator": "Civil transport collection overview, Comet 1A section",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status",
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "museum",
+          "overview"
+        ],
+        "note": "Named civil design/exhibit from cited publisher context; qualitative art description, not digitized geometry."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "No isolated component specifications; overall aircraft values not substituted."
+      },
+      {
+        "fields": [
+          "historical_whole_aircraft_context"
+        ],
+        "basis": "published",
+        "refs": [
+          "museum"
+        ],
+        "note": "Museum civil type description gives 36 passengers and 4 flight crew, not present restored cabin or whole airframe dimensions. Whole civilian aircraft/context, no isolated part measurement or game parameter."
+      }
+    ],
+    "limits": "Civil exterior visual reference only; no component dimensions, performance or control details. Do not treat surviving cabin as complete aircraft or infer structural details. Separate historical context fields contain only public civilian whole-aircraft figures or an individual published nameplate rating; not operational performance, not an interface, and not a stock part measurement.",
+    "game": {
+      "notes": "Independent exterior art vocabulary only; no physical preset."
+    },
+    "historical_whole_aircraft_context": {
+      "subject": "Comet 1A civil airliner design family",
+      "historical_design_passenger_seats": 36,
+      "historical_flight_crew_count": 4,
+      "source_note": "Museum civil type description gives 36 passengers and 4 flight crew, not present restored cabin or whole airframe dimensions."
+    }
+  },
+  {
+    "id": "R6-trident-nose",
+    "variant": "de Havilland DH121 Trident Two G-AVFH, front cabin",
+    "program": "BEA Trident passenger service",
+    "region": "UK",
+    "era": "1960s",
+    "status": "flown",
+    "role": "nose-art",
+    "stock": [],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Rounded blunt passenger jet nose and dark windshield grouping in preserved front-cabin exhibit.",
+    "references": [
+      {
+        "key": "museum",
+        "url": "https://www.dehavillandmuseum.co.uk/aircraft/de-havilland-dh121-trident/",
+        "locator": "Trident Two G-AVFH front cabin exhibit, first flight July 1968; separate type image alt identifies G-AVFI, not G-AVFH; exhibit image generic alt JUN pic.",
+        "use": "visual"
+      },
+      {
+        "key": "overview",
+        "url": "https://www.dehavillandmuseum.co.uk/aircraft/transport-aircraft/",
+        "locator": "Trident collection listing",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status",
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "museum",
+          "overview"
+        ],
+        "note": "Named civil design/exhibit from cited publisher context; qualitative art description, not digitized geometry."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "No isolated component specifications; overall aircraft values not substituted."
+      }
+    ],
+    "limits": "Civil exterior visual reference only; no component dimensions, performance or control details. Front cabin only; no rear assembly or intake details inferred. The museum records exhibit G-AVFH, but the type photograph is separately identified as G-AVFI; display image identity is not proven by generic alt.",
+    "game": {
+      "notes": "Independent exterior art vocabulary only; no physical preset."
+    }
+  },
+  {
+    "id": "R6-dc3-cabin",
+    "variant": "Douglas DC-3, restored museum airliner exterior",
+    "program": "Douglas civil commercial passenger service",
+    "region": "US",
+    "era": "1930s",
+    "status": "flown",
+    "role": "cabin-art",
+    "stock": [
+      "Fuselage"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Rounded-sided cabin pod, smoothly blended nose and vintage metal finish; museum Alaska Airlines livery is later representation.",
+    "references": [
+      {
+        "key": "museum",
+        "url": "https://www.museumofflight.org/exhibits-and-events/aircraft/douglas-dc-3",
+        "locator": "Museum of Flight DC-3 gallery; acquired 1987, Alaska Airlines commemorative livery",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status",
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "museum"
+        ],
+        "note": "Named civil design/exhibit from cited publisher context; qualitative art description, not digitized geometry."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "No isolated component specifications; overall aircraft values not substituted."
+      },
+      {
+        "fields": [
+          "historical_whole_aircraft_context"
+        ],
+        "basis": "published",
+        "refs": [
+          "museum"
+        ],
+        "note": "Museum of Flight exhibit Specs lists length 65 ft, span 95 ft, height 17 ft; 1 ft = 0.3048 m; SI rounded to nearest 0.1 m, source precision limited. Whole civilian aircraft/context, no isolated part measurement or game parameter."
+      }
+    ],
+    "limits": "Civil exterior visual reference only; no component dimensions, performance or control details. Use civil type appearance only, not any noncivil service history. 1930s design lineage; museum specimen delivered as NC15591 in 1940, later N138D, not a 1930s-built airframe. Separate historical context fields contain only public civilian whole-aircraft figures or an individual published nameplate rating; not operational performance, not an interface, and not a stock part measurement.",
+    "game": {
+      "notes": "Independent exterior art vocabulary only; no physical preset."
+    },
+    "historical_whole_aircraft_context": {
+      "subject": "Douglas DC-3 N138D civilian airliner exhibit",
+      "overall_length_m": 19.8,
+      "overall_span_m": 29.0,
+      "overall_height_m": 5.2,
+      "source_note": "Museum of Flight exhibit Specs lists length 65 ft, span 95 ft, height 17 ft; 1 ft = 0.3048 m; SI rounded to nearest 0.1 m, source precision limited."
+    }
+  },
+  {
+    "id": "R6-ys11-cabin",
+    "variant": "NAMC YS-11 JA8733, preserved civil passenger aircraft",
+    "program": "Japanese domestically developed postwar airliner",
+    "region": "Japan",
+    "era": "1960s",
+    "status": "flown",
+    "role": "cabin-art",
+    "stock": [
+      "Fuselage"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Vintage compact turboprop passenger cabin; clean white and painted stripe vocabulary in preserved airport exhibit.",
+    "references": [
+      {
+        "key": "ana",
+        "url": "https://www.anahd.co.jp/ana_news/2024/10/18/20241018.html",
+        "locator": "ANA Group Japanese-language 18 Oct 2024 preservation article, identifies JA8733 and Saga Airport; exterior photographs; indexed article identifies JA8733; direct access redirected to maintenance notice during peer replay.",
+        "use": "visual"
+      },
+      {
+        "key": "jal",
+        "url": "https://www.jal.com/en-jp/about/aircraft/index_1961s.html",
+        "locator": "Japan Airlines 1960s aircraft archive, first domestically developed postwar airliner, separate JAL examples",
+        "use": "visual"
+      },
+      {
+        "key": "saga",
+        "url": "https://www.pref.saga.lg.jp/airport/kiji00312959/index.html",
+        "locator": "Saga Prefecture official airport exhibit page, preservation and public exhibition context only; not independent serial proof",
+        "use": "visual"
+      },
+      {
+        "key": "jas-history",
+        "url": "https://www.jal.com/en-jp/about/aircraft/jas.html",
+        "locator": "JAL JAS archive 1960s YS-11 row, whole airliner dimensions and seating",
+        "use": "ratings"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status",
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "ana",
+          "jal",
+          "saga"
+        ],
+        "note": "Named civil design/exhibit from cited publisher context; qualitative art description, not digitized geometry."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "No isolated component specifications; overall aircraft values not substituted."
+      },
+      {
+        "fields": [
+          "historical_whole_aircraft_context"
+        ],
+        "basis": "published",
+        "refs": [
+          "jas-history",
+          "jal"
+        ],
+        "note": "JAL JAS fleet archive gives 26.3 / 32.0 / 9.0 m whole length/span/height and 64 seats. JAS example only, not a confirmed JA8733 cabin count. Whole civilian aircraft/context, no isolated part measurement or game parameter."
+      }
+    ],
+    "limits": "Civil exterior visual reference only; no component dimensions, performance or control details. Airline archive provides type context, not the same serial's photo. Indexed registration from ANA, direct article not replayed; Saga corroborates exhibit context only. Separate historical context fields contain only public civilian whole-aircraft figures or an individual published nameplate rating; not operational performance, not an interface, and not a stock part measurement.",
+    "game": {
+      "notes": "Independent exterior art vocabulary only; no physical preset."
+    },
+    "historical_whole_aircraft_context": {
+      "subject": "Japan Air System YS-11 civil passenger fleet type",
+      "overall_length_m": 26.3,
+      "overall_span_m": 32,
+      "overall_height_m": 9,
+      "example_passenger_seats": 64,
+      "source_note": "JAL JAS fleet archive gives 26.3 / 32.0 / 9.0 m whole length/span/height and 64 seats. JAS example only, not a confirmed JA8733 cabin count."
+    }
+  },
+  {
+    "id": "R6-atr72-cabin",
+    "variant": "ATR 72-600 civil passenger exterior",
+    "program": "ATR regional passenger aircraft",
+    "region": "France / Italy",
+    "era": "2010s",
+    "status": "flown",
+    "role": "cabin-art",
+    "stock": [
+      "Fuselage"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Long cabin with regular dark window rhythm and broad painted bands; compact commuter visual language.",
+    "references": [
+      {
+        "key": "type",
+        "url": "https://www.atr-aircraft.com/regional-mobility/regional-aircraft/atr-72-600/",
+        "locator": "ATR model page, exterior and passenger configurations",
+        "use": "both"
+      },
+      {
+        "key": "fact",
+        "url": "https://www.atr-aircraft.com/wp-content/uploads/2020/07/Factsheets_-_ATR_72-600.pdf#page=1",
+        "locator": "ATR type factsheet p.1; passenger count only",
+        "use": "ratings"
+      },
+      {
+        "key": "operator",
+        "url": "https://www.atr-aircraft.com/presspost/hop-introduces-first-atr-72-600-to-air-france-group/",
+        "locator": "ATR HOP delivery release, identifies 72 seats on that aircraft",
+        "use": "visual"
+      },
+      {
+        "key": "named-seat-example",
+        "url": "https://www.atr-aircraft.com/wp-content/uploads/2020/07/301015_hop_air_france_met_en_service_l_atr_72_600_au_dy_part_de_toulouse_1362.pdf#page=1",
+        "locator": "ATR French press release 30 Oct 2015, F-HOPL explicitly identified as 72-seat example; not asserted to be the photographed specimen",
+        "use": "ratings"
+      },
+      {
+        "key": "atr-overall",
+        "url": "https://www.atr-aircraft.com/wp-content/uploads/2020/07/2018_06_atr_72_marketing_booklet_153.pdf#page=15",
+        "locator": "ATR 72 marketing booklet p.15, whole overall height only",
+        "use": "ratings"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status",
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "type",
+          "fact",
+          "operator"
+        ],
+        "note": "Named civil design/exhibit from cited publisher context; qualitative art description, not digitized geometry."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "No isolated component specifications; overall aircraft values not substituted."
+      },
+      {
+        "fields": [
+          "example_passenger_seats"
+        ],
+        "basis": "published",
+        "refs": [
+          "type",
+          "fact",
+          "operator",
+          "named-seat-example"
+        ],
+        "note": "Published passenger/cabin metadata or rounded entire civil aircraft size, not isolated component dimensions or integrated sizing. Configurations differ by operator."
+      },
+      {
+        "fields": [
+          "historical_whole_aircraft_context"
+        ],
+        "basis": "published",
+        "refs": [
+          "type",
+          "atr-overall",
+          "operator"
+        ],
+        "note": "ATR type page lists 27.17 m length, 27.05 m span; ATR 2018 booklet p.15 gives 7.65 m overall height; previous 72-seat HOP example remains operator-specific, manufacturer type page says up to 78. Whole civilian aircraft/context, no isolated part measurement or game parameter."
+      }
+    ],
+    "limits": "Civil exterior visual reference only; no component dimensions, performance or control details. 72-seat HOP example only, not universal maximum; no drawings or external part dimensions extracted. Separate historical context fields contain only public civilian whole-aircraft figures or an individual published nameplate rating; not operational performance, not an interface, and not a stock part measurement.",
+    "game": {
+      "notes": "Independent exterior art vocabulary only; no physical preset."
+    },
+    "example_passenger_seats": 72,
+    "historical_whole_aircraft_context": {
+      "subject": "ATR 72-600 civil passenger model",
+      "overall_length_m": 27.17,
+      "overall_span_m": 27.05,
+      "overall_height_m": 7.65,
+      "published_maximum_passenger_seats": 78,
+      "source_note": "ATR type page lists 27.17 m length, 27.05 m span; ATR 2018 booklet p.15 gives 7.65 m overall height; previous 72-seat HOP example remains operator-specific, manufacturer type page says up to 78."
+    }
+  },
+  {
+    "id": "R6-dash8-gear",
+    "variant": "de Havilland Canada Dash 8-400, visible landing wheel exterior",
+    "program": "Dash 8-400 regional passenger aircraft",
+    "region": "Canada",
+    "era": "2000s",
+    "status": "flown",
+    "role": "landing-gear",
+    "stock": [
+      "RunwayWheel"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Dark wheel forms and contrasting pale landing-assembly finish in manufacturer apron/aircraft images, suitable for a regional-transport visual option.",
+    "references": [
+      {
+        "key": "product",
+        "url": "https://dehavilland.com/dash-8-400/",
+        "locator": "Manufacturer Dash 8-400 product page, passenger aircraft imagery",
+        "use": "visual"
+      },
+      {
+        "key": "image",
+        "url": "https://dehavilland.com/wp-content/uploads/2025/01/DHC_Dash8_SpecSheet_v9_DIGITAL.pdf#page=1",
+        "locator": "DHC brochure p.1, side-view aircraft photograph with gear visible",
+        "use": "visual"
+      },
+      {
+        "key": "air-tanzania",
+        "url": "https://dehavilland.com/aircraft-sales/de-havilland-canada-books-its-first-firm-order-for-dash-8-400-aircraft-with-purchase-agreement-from-air-tanzania/",
+        "locator": "DHC 19 October 2019 announcement, Air Tanzania seat configuration",
+        "use": "ratings"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status",
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "product",
+          "image"
+        ],
+        "note": "Named civil design/exhibit from cited publisher context; qualitative art description, not digitized geometry."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "No isolated component specifications; overall aircraft values not substituted."
+      },
+      {
+        "fields": [
+          "historical_whole_aircraft_context"
+        ],
+        "basis": "published",
+        "refs": [
+          "product",
+          "air-tanzania"
+        ],
+        "note": "DHC model page says up to 90 passengers; Air Tanzania 2019 order specifies 78 seats. Operator proposal, not verified as-built pictured cabin. No overall dimensions entered. Whole civilian aircraft/context, no isolated part measurement or game parameter."
+      }
+    ],
+    "limits": "Civil exterior visual reference only; no component dimensions, performance or control details. No gear assembly dimensions or movement data. Separate historical context fields contain only public civilian whole-aircraft figures or an individual published nameplate rating; not operational performance, not an interface, and not a stock part measurement.",
+    "game": {
+      "notes": "Independent exterior art vocabulary only; no physical preset."
+    },
+    "historical_whole_aircraft_context": {
+      "subject": "Dash 8-400 civil passenger model",
+      "published_maximum_passenger_seats": 90,
+      "planned_operator_example_seats": 78,
+      "source_note": "DHC model page says up to 90 passengers; Air Tanzania 2019 order specifies 78 seats. Operator proposal, not verified as-built pictured cabin. No overall dimensions entered."
+    }
+  },
+  {
+    "id": "R6-a380-cabin",
+    "variant": "Airbus A380-800, full passenger cabin exterior appearance",
+    "program": "A380 civil double-deck passenger aircraft",
+    "region": "Europe",
+    "era": "2000s",
+    "status": "flown",
+    "role": "cabin-art",
+    "stock": [
+      "Fuselage"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Two full passenger-window tiers make a distinctive wide-bodied exterior silhouette; smooth white airliner finish.",
+    "references": [
+      {
+        "key": "product",
+        "url": "https://www.airbus.com/en/products-services/commercial-aircraft/passenger-aircraft/a380",
+        "locator": "Airbus A380 passenger aircraft exterior imagery and overall size/cabin summary",
+        "use": "both"
+      },
+      {
+        "key": "facts",
+        "url": "https://www.airbus.com/sites/g/files/jlcbta136/files/2021-10/EN-Airbus-A380-Facts-and-Figures_0.pdf#page=3",
+        "locator": "Airbus Sept 2021 facts and figures, overall aircraft length/span and seating only",
+        "use": "ratings"
+      },
+      {
+        "key": "confirm",
+        "url": "https://www.airbus.com/en/products-services/commercial-aircraft/passenger-aircraft",
+        "locator": "Airbus passenger product overview, maximum certified seating",
+        "use": "ratings"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status",
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "product",
+          "facts",
+          "confirm"
+        ],
+        "note": "Named civil design/exhibit from cited publisher context; qualitative art description, not digitized geometry."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "No isolated component specifications; overall aircraft values not substituted."
+      },
+      {
+        "fields": [
+          "whole_aircraft_length_approx_m",
+          "whole_aircraft_span_approx_m",
+          "maximum_certified_passenger_seats"
+        ],
+        "basis": "published",
+        "refs": [
+          "product",
+          "facts",
+          "confirm"
+        ],
+        "note": "Published passenger/cabin metadata or rounded entire civil aircraft size, not isolated component dimensions or integrated sizing. Configurations differ by operator."
+      }
+    ],
+    "limits": "Civil exterior visual reference only; no component dimensions, performance or control details. Approximate overall entire civil aircraft scale and certified cabin-seat maximum; not separate component size, fit, or practical cabin configuration.",
+    "game": {
+      "notes": "Independent exterior art vocabulary only; no physical preset."
+    },
+    "whole_aircraft_length_approx_m": 73,
+    "whole_aircraft_span_approx_m": 80,
+    "maximum_certified_passenger_seats": 853
+  },
+  {
+    "id": "R6-f13-skin",
+    "variant": "Junkers F 13 historical civilian passenger aircraft, corrugated shell",
+    "program": "Early civil passenger aviation",
+    "region": "Germany",
+    "era": "1910s",
+    "status": "flown",
+    "role": "cabin-art",
+    "stock": [
+      "Fuselage"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Corrugated metallic skin, box-like cabin and vintage exposed-cockpit appearance; striking contrast to modern smooth airliner skin.",
+    "references": [
+      {
+        "key": "museum",
+        "url": "https://www.deutsches-museum.de/en/museum-island/exhibitions/historic-aviation",
+        "locator": "Deutsches Museum Historic Aviation exhibition, F13 gallery and four passenger airliner description; F13 gallery photograph credited Deutsches Museum / Hubert Czech.",
+        "use": "visual"
+      },
+      {
+        "key": "archive",
+        "url": "https://www.deutsches-museum.de/flugwerft-schleissheim/ausstellung/sonderausstellungen/uebersicht/junkers-f-13",
+        "locator": "Deutsches Museum archival photograph F 13 in Bad Reichenhall, museum credit; historical civil context",
+        "use": "visual"
+      },
+      {
+        "key": "press",
+        "url": "https://www.deutsches-museum.de/museum/pressemappe/museumsinsel/ausstellungen/historische-luftfahrt",
+        "locator": "Museum press image of dark corrugated F13 exterior",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status",
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "museum",
+          "archive",
+          "press"
+        ],
+        "note": "Named civil design/exhibit from cited publisher context; qualitative art description, not digitized geometry."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "No isolated component specifications; overall aircraft values not substituted."
+      },
+      {
+        "fields": [
+          "historical_passenger_seats"
+        ],
+        "basis": "published",
+        "refs": [
+          "museum",
+          "archive",
+          "press"
+        ],
+        "note": "Published passenger/cabin metadata or rounded entire civil aircraft size, not isolated component dimensions or integrated sizing. Configurations differ by operator."
+      }
+    ],
+    "limits": "Civil exterior visual reference only; no component dimensions, performance or control details. 1919 civil design family; current museum exhibit provenance is complicated, so no specimen serial or service claims. Use civil exterior only.",
+    "game": {
+      "notes": "Independent exterior art vocabulary only; no physical preset."
+    },
+    "historical_passenger_seats": 4
+  },
+  {
+    "id": "R6-f27-cabin",
+    "variant": "Fokker F.27 Friendship Mk 100 civil example, Aviodrome",
+    "program": "Fokker regional passenger transport",
+    "region": "Netherlands",
+    "era": "1950s",
+    "status": "flown",
+    "role": "cabin-art",
+    "stock": [
+      "Fuselage"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Simple early turboprop commuter cabin with upright window rhythm and rounded painted fuselage.",
+    "references": [
+      {
+        "key": "museum",
+        "url": "https://www.aviodrome.nl/en/discover/what-to-do/collection/fokker-f-27-friendship",
+        "locator": "Aviodrome collection, two F27 aircraft; model-family photo context",
+        "use": "visual"
+      },
+      {
+        "key": "identity",
+        "url": "https://www.fokker-history.com/en-gb/musea",
+        "locator": "Fokker historical museum index, Mk 100 Aer Lingus 1958 delivery; not guaranteed same photograph",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status",
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "museum",
+          "identity"
+        ],
+        "note": "Named civil design/exhibit from cited publisher context; qualitative art description, not digitized geometry."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "No isolated component specifications; overall aircraft values not substituted."
+      },
+      {
+        "fields": [
+          "historical_whole_aircraft_context"
+        ],
+        "basis": "published",
+        "refs": [
+          "museum"
+        ],
+        "note": "Aviodrome family description gives up to 44 passengers; not a photographed specimen cabin count. Whole civilian aircraft/context, no isolated part measurement or game parameter."
+      }
+    ],
+    "limits": "Civil exterior visual reference only; no component dimensions, performance or control details. Aviodrome houses two examples; image serial not certified. Separate historical context fields contain only public civilian whole-aircraft figures or an individual published nameplate rating; not operational performance, not an interface, and not a stock part measurement.",
+    "game": {
+      "notes": "Independent exterior art vocabulary only; no physical preset."
+    },
+    "historical_whole_aircraft_context": {
+      "subject": "Fokker F.27 Friendship civil passenger family",
+      "museum_type_passenger_count_up_to": 44,
+      "source_note": "Aviodrome family description gives up to 44 passengers; not a photographed specimen cabin count."
+    }
+  },
+  {
+    "id": "R6-c909-cabin",
+    "variant": "COMAC C909 (ARJ21) RDPL-34229, Lao Airlines passenger exterior",
+    "program": "C909 regional passenger jet",
+    "region": "China / Laos",
+    "era": "2020s",
+    "status": "flown",
+    "role": "cabin-art",
+    "stock": [
+      "Fuselage"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Short regional jet cabin with compact passenger window rhythm; civil delivery imagery as a clean painted airliner alternative.",
+    "references": [
+      {
+        "key": "delivery",
+        "url": "https://english.comac.cc/news/latest/202503/31/t20250331_7404354.shtml",
+        "locator": "COMAC 31 Mar 2025 delivery announcement identifies RDPL-34229 and 90 seats",
+        "use": "visual"
+      },
+      {
+        "key": "family",
+        "url": "https://english.comac.cc/products/c909/",
+        "locator": "C909 manufacturer product overview, family exterior context",
+        "use": "visual"
+      },
+      {
+        "key": "rename",
+        "url": "https://english.comac.cc/news/latest/202411/20/t20241120_7396558.shtml",
+        "locator": "COMAC Nov 2024 ARJ21 to C909 name announcement, 90-seat all-economy option",
+        "use": "ratings"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status",
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "delivery",
+          "family",
+          "rename"
+        ],
+        "note": "Named civil design/exhibit from cited publisher context; qualitative art description, not digitized geometry."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "No isolated component specifications; overall aircraft values not substituted."
+      },
+      {
+        "fields": [
+          "example_passenger_seats"
+        ],
+        "basis": "published",
+        "refs": [
+          "delivery",
+          "family",
+          "rename"
+        ],
+        "note": "Published passenger/cabin metadata or rounded entire civil aircraft size, not isolated component dimensions or integrated sizing. Configurations differ by operator."
+      }
+    ],
+    "limits": "Civil exterior visual reference only; no component dimensions, performance or control details. Single delivered Lao Airlines configuration. The ARJ21 and C909 naming change does not create separate families.",
+    "game": {
+      "notes": "Independent exterior art vocabulary only; no physical preset."
+    },
+    "example_passenger_seats": 90
+  },
+  {
+    "id": "R6-e195e2-cabin",
+    "variant": "Embraer E195-E2, civil passenger exterior",
+    "program": "E-Jet E2 regional passenger transport",
+    "region": "Brazil",
+    "era": "2010s",
+    "status": "flown",
+    "role": "cabin-art",
+    "stock": [
+      "Fuselage"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Modern compact repeating cabin-window rhythm along smooth narrow-body cabin, dark rounded cockpit glazing and painted exterior; cabin styling rather than functional dimensions.",
+    "references": [
+      {
+        "key": "brochure",
+        "url": "https://www.embraer.com/media/5kybbwea/e195-e2-spec-1.pdf#page=1",
+        "locator": "Embraer brochure cover photograph, model identified",
+        "use": "visual"
+      },
+      {
+        "key": "helvetic",
+        "url": "https://www.embraer.com/proud-performers-fly-e2/en/",
+        "locator": "Embraer Helvetic case study, image E195-E2-Helvetic-03.jpg and operator seating",
+        "use": "visual"
+      },
+      {
+        "key": "product",
+        "url": "https://embraer.com/e-jets-e2/e195e2/en/",
+        "locator": "Embraer product page, passenger cabin family context",
+        "use": "visual"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status",
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "brochure",
+          "helvetic",
+          "product"
+        ],
+        "note": "Named civil design/exhibit from cited publisher context; qualitative art description, not digitized geometry."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "No isolated component specifications; overall aircraft values not substituted."
+      },
+      {
+        "fields": [
+          "historical_whole_aircraft_context"
+        ],
+        "basis": "published",
+        "refs": [
+          "helvetic"
+        ],
+        "note": "Manufacturer case study expressly identifies Helvetic 134-seat cabin; no dimensions retained because available technical excerpts disagree on axis labels. Whole civilian aircraft/context, no isolated part measurement or game parameter."
+      }
+    ],
+    "limits": "Civil exterior visual reference only; no component dimensions, performance or control details. Different airlines use different layouts; independent image serial unresolved. Separate historical context fields contain only public civilian whole-aircraft figures or an individual published nameplate rating; not operational performance, not an interface, and not a stock part measurement.",
+    "game": {
+      "notes": "Independent exterior art vocabulary only; no physical preset."
+    },
+    "historical_whole_aircraft_context": {
+      "subject": "Embraer E195-E2 Helvetic civil passenger example",
+      "example_passenger_seats": 134,
+      "source_note": "Manufacturer case study expressly identifies Helvetic 134-seat cabin; no dimensions retained because available technical excerpts disagree on axis labels."
+    }
+  },
+  {
+    "id": "R6-viscount-cabin",
+    "variant": "Vickers Viscount G-APIM, Brooklands civilian example",
+    "program": "Vickers civil turboprop passenger transport",
+    "region": "UK",
+    "era": "1950s",
+    "status": "flown",
+    "role": "cabin-art",
+    "stock": [
+      "Fuselage"
+    ],
+    "shortlist": false,
+    "dry_kg": null,
+    "height_m": null,
+    "width_m": null,
+    "geometry": "Rounded vintage passenger cabin and regular broad window rhythm, museum preservation interior/exterior visual lead.",
+    "references": [
+      {
+        "key": "museum",
+        "url": "https://www.brooklandsmuseum.com/discover/our-collection/collection-highlights/explore-the-vickers-viscount-in-360/",
+        "locator": "Brooklands Museum 360 exhibit G-APIM, first flown June 1958, BEA delivery; virtual exhibit reference; 360 photograph credited Andy Lambert, licence not cleared.",
+        "use": "visual"
+      },
+      {
+        "key": "history",
+        "url": "https://www.brooklandsmuseum.com/discover/our-history/timeline/",
+        "locator": "Brooklands history, Viscount civil aircraft context",
+        "use": "ratings"
+      }
+    ],
+    "evidence": [
+      {
+        "fields": [
+          "variant",
+          "program",
+          "region",
+          "era",
+          "status",
+          "geometry"
+        ],
+        "basis": "published",
+        "refs": [
+          "museum",
+          "history"
+        ],
+        "note": "Named civil design/exhibit from cited publisher context; qualitative art description, not digitized geometry."
+      },
+      {
+        "fields": [
+          "dry_kg",
+          "height_m",
+          "width_m"
+        ],
+        "basis": "unknown",
+        "refs": [],
+        "note": "No isolated component specifications; overall aircraft values not substituted."
+      }
+    ],
+    "limits": "Civil exterior visual reference only; no component dimensions, performance or control details. Museum condition and 360 view only, no pixel inspection or exact dimensions.",
+    "game": {
+      "notes": "Independent exterior art vocabulary only; no physical preset."
+    }
+  }
+]

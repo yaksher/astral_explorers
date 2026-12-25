@@ -321,6 +321,76 @@ mod tests {
     const AREA: Rect = rect(210., 105., 925., 500.);
 
     #[test]
+    fn existing_body_card_labels_fit_and_show_moons_remains_clickable() {
+        use crate::{platform::measure, ui_scale::UiScale};
+
+        let text_right = |t: &crate::platform::Text| t.x + measure(&t.text, t.size, t.font);
+        for scale in [UiScale::MIN, UiScale::MAX] {
+            for (body, kind, moons) in [
+                (Body::Jupiter, "Gas giant", true),
+                (Body::Earth, "Planet", true),
+                (Body::Moon, "Moon", false),
+            ] {
+                let mut chart = Chart::default();
+                chart.focus = Focus::Body(body);
+                chart.camera.set_view(48., 35., 2.);
+                let mut frame = Frame::default();
+                let input = test_input();
+                let mut canvas = Canvas::scaled(&mut frame, &input, scale);
+                chart.world_info(&mut canvas, body);
+                let factor = canvas.scale;
+                let text = &canvas.f.texts[..canvas.text_count];
+                assert_eq!(text.len(), if moons { 11 } else { 10 });
+                let card = rect(14., 107., 185., if moons { 155. } else { 119. });
+                for t in text {
+                    assert!(t.x >= card.x * factor - 0.01, "{:?}: {}", body, t.text);
+                    assert!(text_right(t) <= card.right() * factor + 0.01);
+                    assert!(t.y >= card.y * factor && t.y + t.size <= card.bottom() * factor);
+                    assert!(text_right(t) <= input.width && t.y + t.size <= input.height);
+                }
+                let label = |name: &str| text.iter().find(|t| t.text == name).unwrap();
+                assert!(text_right(label(world_name(body))) < label(kind).x);
+                for name in ["Orbits", "Radius", "Gravity", "Atmosphere"] {
+                    let left = label(name);
+                    let right = text.iter().find(|t| t.y == left.y && t.x > left.x).unwrap();
+                    assert!(text_right(left) < right.x, "{body:?}: {name}");
+                }
+                if moons {
+                    assert!(!text.iter().any(|t| t.text == "Vacuum"));
+                } else {
+                    assert_eq!(label("Vacuum").y, label("Atmosphere").y);
+                }
+                let mut mouse = test_input();
+                if moons {
+                    let button = label("SHOW MOONS");
+                    let hit = rect(26., 224., 161., 28.);
+                    assert!(
+                        button.x >= hit.x * factor && text_right(button) <= hit.right() * factor
+                    );
+                    assert!(
+                        button.y >= hit.y * factor
+                            && button.y + button.size <= hit.bottom() * factor
+                    );
+                    mouse.mx = (button.x + text_right(button)) / 2.;
+                    mouse.my = button.y + button.size / 2.;
+                } else {
+                    assert!(!text.iter().any(|t| t.text == "SHOW MOONS"));
+                    mouse.mx = 106.5 * factor;
+                    mouse.my = 238. * factor;
+                }
+                mouse.pressed = true;
+                let mut before = Output::default();
+                chart.save_pose(&mut before);
+                chart.world_info(&mut Canvas::scaled(&mut frame, &mouse, scale), body);
+                let mut after = Output::default();
+                chart.save_pose(&mut after);
+                assert_eq!(before.0 != after.0, moons);
+                assert!(chart.focus == Focus::Body(body));
+            }
+        }
+    }
+
+    #[test]
     fn system_fits_planets_and_shows_moons_at_parent_scale() {
         let f = Flight::try_new(&Craft::default()).unwrap();
         let mut camera = MapCamera::default();

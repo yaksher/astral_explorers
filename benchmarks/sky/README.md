@@ -162,3 +162,47 @@ The [project atmosphere notes](../../research/reports/P6.md#p6b--atmosphere-view
 Use identical game code and replay the same capture with the old and new renderer. In a disposable release build set the screenshot size in `src/main.rs` to 3456 × 2234. In `Renderer.capture` reuse the offscreen render pass for 35 calls to `render:drawable:` before the PNG readback. The capture input has zero elapsed time. Record `1000 * (cmd.GPUEndTime - cmd.GPUStartTime)` after each offscreen completion in `native/host.m`, skip the first five frames and compare the remaining 30. Alternate renderer order between scenes. These times cover the whole submitted GPU frame, including MSAA and UI. They exclude simulation, startup bakes, presentation and PNG encoding. Other GPU workloads can affect both samples.
 
 To time the sky compute pass alone, commit the command buffer immediately after `encodeSky`, wait for completion and record its GPU timestamps. Use a fresh buffer for the remaining passes. This diagnostic adds a synchronization point and excludes the full-resolution composite.
+
+## Static Solar System gallery
+
+These are still map views at epoch zero, with fixed camera azimuth, tilt and
+zoom. They use the ordinary renderer, without starting a timed benchmark or
+advancing the scene. From the project root:
+
+```sh
+cargo build --release --frozen
+mkdir -p target/solar-gallery
+exe=target/release/astral-explorers
+"$exe" --capture target/solar-gallery/jupiter.png map 0 30 65 1.3 --focus-body Jupiter
+"$exe" --capture target/solar-gallery/saturn-rings.png map 0 24 28 0.7 --focus-body Saturn
+"$exe" --capture target/solar-gallery/uranus.png map 0 30 65 1.3 --focus-body Uranus
+"$exe" --capture target/solar-gallery/moon-limb.png map 0 30 65 1.8 --focus-body Moon
+```
+
+Leave panel capture and profiling environment options unset for standalone
+1440 × 900 stills. Linux offscreen Vulkan and Metal use the same command
+syntax. The Saturn recipe shows the ring divisions, occlusion and planet shadow. The ring view was verified on Metal.
+
+The Moon image is a globe/limb view, **not** a near-surface lunar horizon.
+The static world-focused map camera targets the center of the body and
+clamps its distance to at least twice the body's radius. This entry does
+not provide a surface scenic camera. A future visual-only capture command
+that places a camera above the lunar surface at a fixed epoch would cover
+the missing horizon shot without advancing the scene.
+
+Check each output is nonempty and that its PNG header specifies 1440 × 900:
+
+```sh
+for name in jupiter saturn-rings uranus moon-limb; do
+    file="target/solar-gallery/$name.png"
+    test -s "$file" || exit 1
+    file "$file"
+done
+```
+
+Verified at source revision `ea7852bbdcdee78aead43853814970c9fd14ae5e`:
+ordinary release desktop CLI, Linux SDL offscreen Vulkan / Mesa llvmpipe,
+4× MSAA. All four files decoded as nonempty 1440 × 900 PNGs with nonconstant
+RGB pixels, and displayed the intended body at MET 00:00:00. The observed
+file sizes were Jupiter 623,410 B, Saturn globe 527,306 B, Uranus 602,734 B,
+Moon limb 664,904 B. That earlier Linux run used `map 0 30 45 0.7 --focus-body Saturn` for the Saturn globe. It predates the ring pass. The Moon limb image is still a fallback for the lunar horizon.

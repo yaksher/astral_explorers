@@ -25,6 +25,32 @@ class Handoff(unittest.TestCase):
             name = part["name"]
             self.assertEqual(sum(f"`{name}`" in packet for packet in packets), 1, name)
 
+    def test_stock_visual_index(self):
+        stock = tomllib.loads((check.ROOT.parents[1] / "content/parts.toml").read_text())["parts"]
+        brief = (check.ROOT / "README.md").read_text()
+        provisional_lines = re.findall(r"^Provisional presets to cross-check here include (.+)\.$",
+                                       brief, flags=re.M)
+        provisional = set(re.findall(r"`([^`]+)`", " ".join(provisional_lines)))
+        self.assertTrue(provisional <= {part["name"] for part in stock})
+        names = [part["name"] for part in stock if part["name"] not in provisional]
+        section = (check.ROOT / "INDEX.md").read_text().split("## Stock coverage\n", 1)[1].split("\n## ", 1)[0]
+        records = [r for path in sorted(check.ROOT.glob("R*/parts.json"))
+                   for r in json.loads(path.read_text())]
+        rows = {}
+        for line in section.splitlines():
+            if not line.startswith("| ") or line.startswith("| Stock |"):
+                continue
+            name, ids, disposition, visual_gap = [cell.strip() for cell in line.strip("|").split("|")]
+            self.assertNotIn(name, rows)
+            self.assertTrue(disposition and visual_gap, name)
+            rows[name] = re.findall(r"`([^`]+)`", ids)
+        self.assertEqual(list(rows), names)
+        for name, ids in rows.items():
+            expected = [r["id"] for r in records if name in r["stock"]]
+            self.assertEqual(ids, expected, name)
+        self.assertEqual([name for name, ids in rows.items() if not ids],
+                         ["Split", "Radial", "SpringRail", "Impactor", "Radiant", "Burst"])
+
     def test_example_and_bad_records(self):
         check.validate(self.example, "R1")
         for field, value in (("id", "R3-other"), ("dry_kg", -2), ("width_m", True),
