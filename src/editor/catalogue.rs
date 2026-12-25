@@ -47,9 +47,24 @@ impl Category {
     }
 
     fn tabs(parts: &[Part]) -> impl Iterator<Item = Self> + Clone {
-        Self::TABS.into_iter().filter(move |&category| {
-            category == All || parts.iter().any(|&part| category.includes(part))
-        })
+        let available = || {
+            Self::TABS.map(|category| {
+                category == All || parts.iter().any(|&part| category.includes(part))
+            })
+        };
+        // craft::parts() is the immutable, process-local catalogue snapshot.
+        // A test or other caller may pass a different slice; never retain
+        // availability derived from an arbitrary (possibly mutable) slice.
+        static CANONICAL: std::sync::OnceLock<[bool; 11]> = std::sync::OnceLock::new();
+        let present = if std::ptr::eq(parts, craft::parts()) {
+            *CANONICAL.get_or_init(available)
+        } else {
+            available()
+        };
+        Self::TABS
+            .into_iter()
+            .zip(present)
+            .filter_map(|(category, visible)| visible.then_some(category))
     }
 
     fn icon(self, g: &mut Canvas, r: Rect, c: Color) {
@@ -325,6 +340,48 @@ fn matches_name(part: Part, query: &str) -> bool {
     query.is_empty() || matches(&part.spec().title) || matches(&part.spec().label)
 }
 
+// A catalogue query is accepted once, but its result is drawn on every
+// idle, pointer and scrolling frame. Retain only the last exact ordered
+// selection of the immutable process snapshot. Query/category changes
+// rebuild with the original predicate; arbitrary input slices are always
+// recomputed, even if their address or length happens to match.
+#[derive(Default)]
+pub(super) struct FilterCache {
+    canonical: bool,
+    category: Category,
+    query: String,
+    matches: Vec<Part>,
+    #[cfg(test)]
+    rebuilds: usize,
+}
+
+impl FilterCache {
+    fn select<'a>(&'a mut self, parts: &'a [Part], category: Category, query: &str) -> &'a [Part] {
+        if category == Category::All && query.is_empty() {
+            return parts;
+        }
+        let canonical = std::ptr::eq(parts, craft::parts());
+        if !canonical || !self.canonical || self.category != category || self.query != query {
+            self.matches.clear();
+            self.matches.extend(
+                parts
+                    .iter()
+                    .copied()
+                    .filter(|&p| category.includes(p) && matches_name(p, query)),
+            );
+            self.query.clear();
+            self.query.push_str(query);
+            self.category = category;
+            self.canonical = canonical;
+            #[cfg(test)]
+            {
+                self.rebuilds += 1;
+            }
+        }
+        &self.matches
+    }
+}
+
 impl Editor {
     pub(crate) fn filter_parts(&mut self, query: &str) -> Result<(), &'static str> {
         let query = query.trim();
@@ -390,11 +447,8 @@ impl Editor {
 
         let category = self.category;
         let query = self.part_query.as_str();
-        let parts = parts
-            .iter()
-            .copied()
-            .filter(move |&p| category.includes(p) && matches_name(p, query));
-        let count = parts.clone().count();
+        let parts = self.catalogue_filter.select(parts, category, query);
+        let count = parts.len();
         let first = self.catalogue_scroll.update(g, count);
         let head = rect(0., TOP, LEFT, 43.);
         g.gradient(head, 0x47525aff, 0x343a40ff);
@@ -427,7 +481,12 @@ impl Editor {
             holding && !g.over(find) && g.over(picker) && self.catalogue_scroll.grab.is_none();
         let mut picked = None;
         let mut tooltip = None;
-        for (j, p) in parts.skip(first).take(rows(g.h) * COLUMNS).enumerate() {
+        for (j, &p) in parts
+            .iter()
+            .skip(first)
+            .take(rows(g.h) * COLUMNS)
+            .enumerate()
+        {
             let b = tile(g.h, j);
             let hot = !holding && self.catalogue_scroll.grab.is_none() && g.over(b);
             let color = if hot { GOLD } else { WHITE };
@@ -825,6 +884,204 @@ mod tests {
             }
             times.sort_unstable();
             eprintln!("hover={hovered}: p50={}us p95={}us", times[30], times[56]);
+        }
+    }
+}
+
+#[cfg(test)]
+mod filter_cache_tests {
+    use super::*;
+    use astral_explorers::craft::stock::{Core, Tank};
+
+    fn reference(parts: &[Part], category: Category, query: &str) -> Vec<Part> {
+        parts
+            .iter()
+            .copied()
+            .filter(|&p| category.includes(p) && matches_name(p, query))
+            .collect()
+    }
+
+    #[test]
+    fn retained_queries_preserve_order_case_and_category_and_rebuild_only_when_needed() {
+        let full = craft::parts();
+        let mut cache = FilterCache::default();
+        for category in Category::TABS {
+            for query in ["", "TaNk", "SURVEY CELL", "not present", "a", "  "] {
+                let expected = reference(full, category, query);
+                assert_eq!(cache.select(full, category, query), expected);
+                let rebuilds = cache.rebuilds;
+                assert_eq!(cache.select(full, category, query), expected);
+                assert_eq!(cache.rebuilds, rebuilds);
+            }
+        }
+        let rebuilds = cache.rebuilds;
+        let all = cache.select(full, Category::All, "");
+        assert!(std::ptr::eq(all, full));
+        assert_eq!(cache.rebuilds, rebuilds);
+        // A noncanonical slice can be modified in place, retaining its same
+        // address and length. It must not use the immutable snapshot cache.
+        let mut subset = [Tank, Core, Tank];
+        for i in 0..3 {
+            let expected = reference(&subset, Category::Group(FuelTanks), "TANK");
+            assert_eq!(
+                cache.select(&subset, Category::Group(FuelTanks), "TANK"),
+                expected
+            );
+            subset[i] = Core;
+        }
+        let expected = reference(full, Category::All, "tank");
+        assert_eq!(cache.select(full, Category::All, "tank"), expected);
+    }
+
+    #[test]
+    fn tab_availability_matches_original_predicate_for_snapshot_and_changing_slices() {
+        let full = craft::parts();
+        let check = |parts: &[Part]| {
+            let expected: Vec<_> = Category::TABS
+                .into_iter()
+                .filter(|&c| c == Category::All || parts.iter().any(|&p| c.includes(p)))
+                .collect();
+            assert!(Category::tabs(parts).eq(expected));
+        };
+        check(full);
+        check(full);
+        check(&[]);
+        let mut subset = [Core, Tank];
+        check(&subset);
+        subset[1] = Core;
+        check(&subset);
+        check(full);
+    }
+}
+
+#[cfg(test)]
+mod filter_performance {
+    use super::*;
+    use crate::{
+        Game, Screen,
+        platform::{Frame, Input, test_input},
+        thread_clock::thread_ns,
+        ui_scale::UiScale,
+    };
+    use std::{
+        hash::{Hash, Hasher},
+        hint::black_box,
+        time::Instant,
+    };
+
+    fn render(game: &mut Game, frame: &mut Frame, input: &Input) {
+        frame.vertices.clear();
+        frame.thumbnails.begin();
+        game.render(input, frame);
+        frame.thumbnails.finish();
+    }
+
+    fn run(case: &str, profile: bool) {
+        let mut game = Game {
+            ui_scale: UiScale::MAX,
+            ..Game::default()
+        };
+        let mut frame = Frame::default();
+        let mut input = test_input();
+        input.dt = 1. / 60.;
+        if case == "category-deep" {
+            game.editor.capture_category("Fuel Tanks").unwrap();
+        } else if case == "tank-query" {
+            game.editor.filter_parts("TaNk").unwrap();
+        } else if case == "survey-deep" {
+            game.editor.filter_parts("SURVEY CELL").unwrap();
+        } else if case == "no-match" {
+            game.editor
+                .filter_parts("unmatched catalogue phrase")
+                .unwrap();
+        }
+        let original = game.editor.craft.encode();
+        render(&mut game, &mut frame, &input);
+        if matches!(case, "all-deep" | "category-deep" | "survey-deep") {
+            // A real wheel scroll over the catalogue area, to the last page.
+            input.mx = 5.;
+            input.my = TOP + 100.;
+            input.scroll = -10_000.;
+            render(&mut game, &mut frame, &input);
+            input.mx = 0.;
+            input.my = 0.;
+            input.scroll = 0.;
+        }
+        for _ in 0..24 {
+            render(&mut game, &mut frame, &input);
+        }
+        let n = if profile { 4000 } else { 360 };
+        let mut digest = std::collections::hash_map::DefaultHasher::new();
+        let mut changed = 0;
+        frame.thumbnails.pixels.hash(&mut digest);
+        for i in 0..n {
+            let rev = frame.thumbnails.revision;
+            let wall = Instant::now();
+            let start = thread_ns();
+            render(&mut game, &mut frame, &input);
+            black_box(&frame);
+            let c = thread_ns() - start;
+            let w = wall.elapsed().as_nanos() as u64;
+            if !profile {
+                frame.scene.map(f32::to_bits).hash(&mut digest);
+                for v in &frame.vertices {
+                    [v.x.to_bits(), v.y.to_bits(), v.color].hash(&mut digest);
+                }
+                for t in &frame.texts[..frame.active_labels] {
+                    [
+                        t.x.to_bits(),
+                        t.y.to_bits(),
+                        t.size.to_bits(),
+                        t.color,
+                        t.font,
+                    ]
+                    .hash(&mut digest);
+                    t.text.hash(&mut digest);
+                }
+                for t in &frame.thumbnails.draws {
+                    [
+                        t.x.to_bits(),
+                        t.y.to_bits(),
+                        t.size.to_bits(),
+                        t.before,
+                        t.page,
+                    ]
+                    .hash(&mut digest);
+                }
+                frame.thumbnails.revision.hash(&mut digest);
+                frame.model.revision.hash(&mut digest);
+                if frame.thumbnails.revision != rev {
+                    changed += 1;
+                    frame.thumbnails.pixels.hash(&mut digest);
+                }
+                println!("filter,{case},{i},{c},{w}");
+            }
+        }
+        assert_eq!(game.editor.craft.encode(), original);
+        assert!(matches!(game.screen, Screen::Bay));
+        println!(
+            "filter-end,{case},{},{n},{changed},{:016x}",
+            craft::parts().len(),
+            digest.finish()
+        );
+    }
+
+    #[test]
+    #[ignore = "release catalogue filtering CPU diagnostic; run in isolation"]
+    fn civilian_catalogue_filter_frames() {
+        let only = std::env::var("ASTRAL_EDITOR_FILTER_CASE").ok();
+        let profile = std::env::var_os("ASTRAL_EDITOR_FILTER_PROFILE").is_some();
+        for case in [
+            "all",
+            "all-deep",
+            "category-deep",
+            "tank-query",
+            "survey-deep",
+            "no-match",
+        ] {
+            if only.as_deref().is_none_or(|s| s == case) {
+                run(case, profile);
+            }
         }
     }
 }
