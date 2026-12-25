@@ -1,0 +1,5 @@
+case,mode,width,height,ok,png_bytes,thread_cpu_ns
+ascent2,size,1440,900,1,1009044,293669367
+ascent2,write,1440,900,1,1009044,341874501
+map2,size,1440,900,1,761820,159840066
+map2,write,1440,900,1,761820,175565636

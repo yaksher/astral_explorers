@@ -84,12 +84,36 @@ impl Transform {
             s: s * scale,
         }
     }
+    pub(crate) fn bits(self) -> [u32; 4] {
+        [self.x, self.y, self.c, self.s].map(f32::to_bits)
+    }
     pub fn point(self, x: f32, y: f32) -> (f32, f32) {
         (
             self.x + self.c * x - self.s * y,
             self.y + self.s * x + self.c * y,
         )
     }
+}
+// Editor panels redraw many identical circles and rings on every callback.
+// Keep only exact emitted geometry, keyed by every input bit. Direct mapping
+// bounds memory and work even during pointer motion or resizing; collisions
+// replace a slot, never reuse a different shape.
+const SHAPE_SLOTS: usize = 256;
+type ShapeKey = [u32; 11];
+#[derive(Default)]
+struct ShapeEntry {
+    key: Option<ShapeKey>,
+    vertices: Vec<Vertex>,
+}
+thread_local! {
+    static EDITOR_SHAPES: std::cell::RefCell<Box<[ShapeEntry]>> =
+        std::cell::RefCell::new((0..SHAPE_SLOTS).map(|_| ShapeEntry::default()).collect());
+}
+fn shape_slot(key: ShapeKey) -> usize {
+    let hash = key.into_iter().fold(0xcbf29ce484222325_u64, |h, word| {
+        (h ^ u64::from(word)).wrapping_mul(0x100000001b3)
+    });
+    ((hash ^ (hash >> 32)) as usize) & (SHAPE_SLOTS - 1)
 }
 pub struct Canvas<'a> {
     pub f: &'a mut Frame,
@@ -102,6 +126,7 @@ pub struct Canvas<'a> {
     pub scale: f32,
     pub ui_scale: crate::ui_scale::UiScale,
     pub text_count: usize,
+    retain_editor_shapes: bool,
 }
 impl<'a> Canvas<'a> {
     #[cfg(test)]
@@ -127,6 +152,7 @@ impl<'a> Canvas<'a> {
             scale,
             ui_scale,
             text_count: 0,
+            retain_editor_shapes: false,
         }
     }
     pub fn scene(&mut self, mode: u8, r: Rect, t: f32) {
@@ -206,7 +232,49 @@ impl<'a> Canvas<'a> {
             [c; 4],
         );
     }
+    pub(crate) fn retain_editor_shapes(&mut self) {
+        self.retain_editor_shapes = true;
+    }
+    fn shape(&mut self, kind: u32, args: [f32; 4], color: Color, fresh: impl FnOnce(&mut Self)) {
+        let tr = self.tr;
+        let [x, y, a, b] = args.map(f32::to_bits);
+        let key = [
+            kind,
+            x,
+            y,
+            a,
+            b,
+            color,
+            tr.x.to_bits(),
+            tr.y.to_bits(),
+            tr.c.to_bits(),
+            tr.s.to_bits(),
+            self.scale.to_bits(),
+        ];
+        EDITOR_SHAPES.with(|cache| {
+            let mut cache = cache.borrow_mut();
+            let slot = &mut cache[shape_slot(key)];
+            if slot.key == Some(key) {
+                self.f.vertices.extend_from_slice(&slot.vertices);
+            } else {
+                let begin = self.f.vertices.len();
+                fresh(self);
+                slot.vertices.clear();
+                let vertices = &self.f.vertices[begin..];
+                slot.vertices.reserve_exact(vertices.len());
+                slot.vertices.extend_from_slice(vertices);
+                slot.key = Some(key);
+            }
+        });
+    }
     pub fn ellipse(&mut self, x: f32, y: f32, w: f32, h: f32, c: Color) {
+        if self.retain_editor_shapes {
+            self.shape(0, [x, y, w, h], c, |g| g.fresh_ellipse(x, y, w, h, c));
+        } else {
+            self.fresh_ellipse(x, y, w, h, c);
+        }
+    }
+    fn fresh_ellipse(&mut self, x: f32, y: f32, w: f32, h: f32, c: Color) {
         let mut last = (x + w, y);
         static UNIT: std::sync::LazyLock<[(f32, f32); 24]> = std::sync::LazyLock::new(|| {
             std::array::from_fn(|i| ((i + 1) as f32 * std::f32::consts::TAU / 24.).sin_cos())
@@ -231,6 +299,15 @@ impl<'a> Canvas<'a> {
         }
     }
     pub fn ring(&mut self, x: f32, y: f32, r: f32, w: f32, c: Color) {
+        // The small panel rings are the common repeated UI primitives.
+        // Keep large moving instrument rings on the original path.
+        if self.retain_editor_shapes && r >= 0. && r <= 25. {
+            self.shape(1, [x, y, r, w], c, |g| g.fresh_ring(x, y, r, w, c));
+        } else {
+            self.fresh_ring(x, y, r, w, c);
+        }
+    }
+    fn fresh_ring(&mut self, x: f32, y: f32, r: f32, w: f32, c: Color) {
         // Full circles use only 195 segment counts. Retain each exact
         // sampled direction lazily; translation, radius and line geometry
         // still follow arc() in the original order.
@@ -427,6 +504,65 @@ mod primitive_batch_tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn retained_editor_shapes_match_fresh_vertices_after_key_changes_and_eviction() {
+        let mut frame = Frame::default();
+        let input = test_input();
+        let mut g = Canvas::new(&mut frame, &input);
+        // Enough distinct shapes to collide; every repeat and every changed
+        // transform, scale, dimension and color must emit the original bits.
+        for i in 0..(SHAPE_SLOTS * 3) {
+            let x = if i == 0 { -0. } else { i as f32 * 0.37 - 19. };
+            let y = if i == 1 { -0. } else { i as f32 * 0.21 + 4. };
+            let r = (i % 24) as f32 + 0.7;
+            let w = (i % 10) as f32 + 0.25;
+            let color = (0x12345678_u32).wrapping_add(i as u32 * 17);
+            g.tr = match i % 3 {
+                0 => Transform::ID,
+                1 => Transform::new(4.75, -7.125, 0.31, 0.95),
+                _ => Transform::new(-0., 0., -0., 1.),
+            };
+            g.scale = [0.37, 1., 1.2, 1.7][i % 4];
+            g.retain_editor_shapes = false;
+            g.f.vertices.clear();
+            g.ellipse(x, y, r, w, color);
+            g.ring(x, y, r, w, color);
+            let expected: Vec<_> = g.f.vertices.iter().map(bits).collect();
+            g.retain_editor_shapes();
+            for _ in 0..3 {
+                g.f.vertices.clear();
+                g.ellipse(x, y, r, w, color);
+                g.ring(x, y, r, w, color);
+                assert!(g.f.vertices.iter().map(bits).eq(expected.iter().copied()));
+            }
+        }
+        // A warmed exact key must not call the fresh generator.
+        g.f.vertices.clear();
+        g.shape(0, [13., 17., 3., 4.], GOLD, |canvas| {
+            canvas.fresh_ellipse(13., 17., 3., 4., GOLD)
+        });
+        let expected: Vec<_> = g.f.vertices.iter().map(bits).collect();
+        g.f.vertices.clear();
+        g.shape(0, [13., 17., 3., 4.], GOLD, |_| {
+            panic!("exact shape should hit the retained geometry")
+        });
+        assert!(g.f.vertices.iter().map(bits).eq(expected));
+        // Revisit coldest entry, including signed zeros, and large-ring
+        // bypass. Check exact order and that the canvas remains usable.
+        g.tr = Transform::ID;
+        g.scale = 1.2;
+        g.retain_editor_shapes = false;
+        g.f.vertices.clear();
+        g.ellipse(-0., 0., 0., -0., GOLD);
+        g.ring(0., -0., 30., 2., WHITE);
+        let expected: Vec<_> = g.f.vertices.iter().map(bits).collect();
+        g.retain_editor_shapes();
+        g.f.vertices.clear();
+        g.ellipse(-0., 0., 0., -0., GOLD);
+        g.ring(0., -0., 30., 2., WHITE);
+        assert!(g.f.vertices.iter().map(bits).eq(expected));
     }
 
     #[test]

@@ -1,0 +1,42 @@
+Functions Call Tree. Metric: Attributed Total CPU Time
+
+Attr. Total    Name
+CPU
+ sec.      %
+0.151 100.00   +-<Total>
+0.105  69.54     +-<static>@0x921ee (<libc.so.6>)
+0.105  69.54     |  +-<static>@0x53086 (<libgp-collector.so>)
+0.105  69.54     |    +-<std::sys::thread::unix::Thread>::new::thread_start
+0.105  69.54     |      +-<std::thread::lifecycle::spawn_unchecked<test::run_test::{closure#1}, ()>::{closure#1} as core::ops::function::FnOnce<()>>::call_once::{shim:vtable#0}
+0.105  69.54     |        +-std::sys::backtrace::__rust_begin_short_backtrace::<test::run_test::{closure#1}, ()>
+0.105  69.54     |          +-test::run_test::{closure#0}
+0.105  69.54     |            +-test::__rust_begin_short_backtrace::<core::result::Result<(), alloc::string::String>, fn() -> core::result::Result<(), alloc::string::String>>
+0.105  69.54     |              +-core::ops::function::FnOnce::call_once
+0.105  69.54     |                +-astral_explorers::editor::floating::static_scene_performance::civilian_static_assembly_frames
+0.104  68.87     |                  +-astral_explorers::Game::render
+0.104  68.87     |                  |  +-astral_explorers::editor::Editor::draw
+0.077  50.99     |                  |    +-astral_explorers::editor::Editor::in_bay
+0.033  21.85     |                  |    |  +-astral_explorers::draw::Canvas::quad
+0.020  13.25     |                  |    |  +-astral_explorers::editor::balance::Balance::markers
+0.019  12.58     |                  |    |  |  +-astral_explorers::editor::balance::mass_center
+0.009   5.96     |                  |    |  |  |  +-astral_explorers::craft::transform::<impl astral_explorers::craft::Instance>::transform
+0.001   0.66     |                  |    |  |  +-astral_explorers::editor::balance::mass_icon
+0.010   6.62     |                  |    |  +-astral_explorers::editor::floating::<impl astral_explorers::spatial::BayView>::draw_assembly
+0.010   6.62     |                  |    |    +-astral_explorers::spatial::BayView::draw
+0.007   4.64     |                  |    |      +-astral_explorers::craft::transform::<impl astral_explorers::craft::Instance>::same_assembly_geometry
+0.010   6.62     |                  |    +-astral_explorers::editor::placement::controls::<impl astral_explorers::editor::placement::Tools>::draw
+0.006   3.97     |                  |    |  +-astral_explorers::editor::placement::controls::socket
+0.005   3.31     |                  |    |  |  +-astral_explorers::draw::Canvas::arc
+0.004   2.65     |                  |    |  |    +-astral_explorers::draw::Canvas::quad
+0.002   1.32     |                  |    |  +-astral_explorers::draw::screw
+0.002   1.32     |                  |    |  |  +-astral_explorers::draw::Canvas::triangle
+0.001   0.66     |                  |    |  +-astral_explorers::draw::Canvas::label
+0.001   0.66     |                  |    |  |  +-core::fmt::write
+0.001   0.66     |                  |    |  |    +-core::fmt::write
+0.001   0.66     |                  |    |  |      +-<u8 as core::fmt::Display>::fmt
+0.001   0.66     |                  |    |  |        +-<core::fmt::Formatter>::pad_integral
+0.001   0.66     |                  |    |  +-astral_explorers::draw::key
+0.001   0.66     |                  |    |    +-astral_explorers::draw::bevel
+0.001   0.66     |                  |    |      +-astral_explorers::draw::Canvas::quad
+0.005   3.31     |                  |    +-astral_explorers::editor::catalogue::<impl astral_explorers::editor::Editor>::catalogue
+0.004   2.65     |                  |    |  +-astral_explorers::draw::bevel

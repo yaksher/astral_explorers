@@ -1,0 +1,48 @@
+Functions Call Tree. Metric: Attributed Total CPU Time
+
+Attr. Total    Name
+CPU
+ sec.      %
+0.210 100.00   +-<Total>
+0.200  95.24     +-core::ops::function::FnOnce::call_once
+0.198  94.29     |  +-astral_explorers::Game::render
+0.198  94.29     |  |  +-astral_explorers::editor::Editor::draw
+0.178  84.76     |  |    +-astral_explorers::editor::Editor::in_bay
+0.096  45.71     |  |    |  +-astral_explorers::editor::floating::<impl astral_explorers::spatial::BayView>::draw_assembly
+0.096  45.71     |  |    |  |  +-astral_explorers::spatial::BayView::draw
+0.081  38.57     |  |    |  |    +-astral_explorers::vehicle::assembly_mesh::AssemblyCache::build
+0.081  38.57     |  |    |  |    |  +-astral_explorers::vehicle::generate
+0.076  36.19     |  |    |  |    |    +-astral_explorers::vehicle::Builder::tank
+0.059  28.10     |  |    |  |    |      +-astral_explorers::vehicle::Builder::strip
+0.015   7.14     |  |    |  |    |      +-astral_explorers::vehicle::Builder::block
+0.015   7.14     |  |    |  |    |      |  +-astral_explorers::vehicle::Builder::face
+0.001   0.48     |  |    |  |    |      +-astral_explorers::vehicle::Builder::face
+0.001   0.48     |  |    |  |    |      +-astral_explorers::vehicle::Builder::tube
+0.007   3.33     |  |    |  |    +-astral_explorers::craft::transform::<impl astral_explorers::craft::Instance>::same_assembly_geometry
+0.036  17.14     |  |    |  +-astral_explorers::draw::Canvas::quad
+0.019   9.05     |  |    |  +-astral_explorers::editor::balance::Balance::markers
+0.019   9.05     |  |    |  |  +-astral_explorers::editor::balance::mass_center
+0.008   3.81     |  |    |  |    +-astral_explorers::craft::transform::<impl astral_explorers::craft::Instance>::transform
+0.002   0.95     |  |    |  |    +-astral_explorers::craft::wing::<impl astral_explorers::craft::Instance>::dry
+0.001   0.48     |  |    |  +-astral_explorers::draw::Canvas::rounded
+0.008   3.81     |  |    +-astral_explorers::editor::catalogue::<impl astral_explorers::editor::Editor>::catalogue
+0.003   1.43     |  |    |  +-astral_explorers::thumbnails::Thumbnails::push_preview
+0.003   1.43     |  |    |  |  +-astral_explorers::part_preview::Preview::new
+0.003   1.43     |  |    |  |    +-astral_explorers::part_preview::Preview::render
+0.002   0.95     |  |    |  +-astral_explorers::draw::bevel
+0.001   0.48     |  |    |  |  +-astral_explorers::draw::Canvas::quad
+0.001   0.48     |  |    |  +-<static>@0x75c93 (<libm.so.6>)
+0.001   0.48     |  |    |  +-astral_explorers::draw::Canvas::label
+0.001   0.48     |  |    |  |  +-core::fmt::write
+0.001   0.48     |  |    |  |    +-<alloc::string::String as core::fmt::Write>::write_str
+0.001   0.48     |  |    |  +-astral_explorers::draw::Canvas::ring
+0.001   0.48     |  |    |    +-<static>@0x161e27 (<libc.so.6>)
+0.005   2.38     |  |    +-astral_explorers::editor::Editor::controls
+0.001   0.48     |  |    |  +-astral_explorers::draw::Canvas::label
+0.001   0.48     |  |    |    +-core::fmt::write
+0.001   0.48     |  |    |      +-core::fmt::write
+0.001   0.48     |  |    |        +-core::fmt::float::float_to_decimal_common_exact::<f32>
+0.001   0.48     |  |    |          +-core::num::flt2dec::strategy::dragon::format_exact
+0.001   0.48     |  |    |            +-core::num::flt2dec::strategy::dragon::mul_pow10
+0.003   1.43     |  |    +-astral_explorers::editor::placement::controls::<impl astral_explorers::editor::placement::Tools>::draw
+0.001   0.48     |  |    |  +-astral_explorers::draw::Canvas::quad

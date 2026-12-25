@@ -760,6 +760,32 @@ impl Camera {
             tip,
         }
     }
+    /// Exact input bits for editor-only retained projected UI geometry.
+    pub(crate) fn projection_bits(&self) -> [u64; 18] {
+        let [eye, forward, right, up, tip] =
+            [self.eye, self.forward, self.right, self.up, self.tip]
+                .map(|v| [v.x.to_bits(), v.y.to_bits(), v.z.to_bits()]);
+        [
+            eye[0],
+            eye[1],
+            eye[2],
+            forward[0],
+            forward[1],
+            forward[2],
+            right[0],
+            right[1],
+            right[2],
+            up[0],
+            up[1],
+            up[2],
+            tip[0],
+            tip[1],
+            tip[2],
+            u64::from(self.center.0.to_bits()),
+            u64::from(self.center.1.to_bits()),
+            self.focal.to_bits(),
+        ]
+    }
     pub fn socket(&self, depth: f32) -> (f32, f32) {
         self.project(0., depth, 0.)
     }

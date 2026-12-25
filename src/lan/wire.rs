@@ -11,6 +11,14 @@ pub(super) const TAG: &[u8; 4] = b"AEL\x03";
 pub(super) const MAX_FRAME: usize = Craft::MAX_SAVE_BYTES + 64;
 const CHUNK: usize = 64 * 1024;
 
+// A host reuses one initialized receive scratch across its peers; a
+// guest owns one. Never send or append unwritten scratch bytes.
+pub(super) type ReceiveBuffer = Box<[u8; CHUNK]>;
+
+pub(super) fn receive_buffer() -> ReceiveBuffer {
+    vec![0; CHUNK].into_boxed_slice().try_into().unwrap()
+}
+
 pub(super) struct Link {
     socket: TcpStream,
     incoming: Vec<u8>,
@@ -36,15 +44,16 @@ impl Link {
         })
     }
 
-    pub fn receive(&mut self, now: Instant) -> io::Result<()> {
+    pub fn receive(&mut self, now: Instant, buf: &mut ReceiveBuffer) -> io::Result<()> {
         self.incoming.drain(..self.consumed);
         self.consumed = 0;
-        let mut buf = [0; CHUNK];
         if self.incoming.len() <= MAX_FRAME + 4 {
-            match self.socket.read(&mut buf) {
+            match self.socket.read(&mut buf[..]) {
                 Ok(0) => return Err(io::ErrorKind::UnexpectedEof.into()),
                 Ok(n) => {
                     self.incoming.extend_from_slice(&buf[..n]);
+                    // Do not retain an extra copy of the hello/ticket.
+                    buf[..n].fill(0);
                     self.last = now;
                 }
                 Err(e) if e.kind() == io::ErrorKind::WouldBlock => {}
@@ -329,4 +338,46 @@ fn t10_stalled_journal_does_not_accumulate_stale_clocks() {
     let mut received = vec![0; expected.len()];
     peer.read_exact(&mut received).unwrap();
     assert_eq!(received, expected);
+}
+
+#[test]
+#[ignore = "opens a loopback TCP socket"]
+fn t10_receive_scratch_preserves_fragments_and_never_reuses_bytes() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let socket = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+    let (mut peer, _) = listener.accept().unwrap();
+    peer.set_nodelay(true).unwrap();
+    let mut link = Link::new(socket).unwrap();
+    let mut scratch = receive_buffer();
+    let started = Instant::now();
+    let pump = |link: &mut Link, scratch: &mut ReceiveBuffer, count| {
+        while link.incoming.len() - link.consumed < count {
+            assert!(started.elapsed() < Duration::from_secs(2));
+            link.receive(Instant::now(), scratch).unwrap();
+        }
+        assert!(scratch.iter().all(|&byte| byte == 0));
+    };
+    let mut frame_bytes = Vec::new();
+    frame(&mut frame_bytes, &[0xA5; 64]);
+    frame(&mut frame_bytes, b"next");
+    peer.write_all(&frame_bytes[..2]).unwrap();
+    pump(&mut link, &mut scratch, 2);
+    assert_eq!(link.next().unwrap(), None);
+    peer.write_all(&frame_bytes[2..15]).unwrap();
+    pump(&mut link, &mut scratch, 15);
+    assert_eq!(link.next().unwrap(), None);
+    peer.write_all(&frame_bytes[15..]).unwrap();
+    pump(&mut link, &mut scratch, frame_bytes.len());
+    assert_eq!(link.next().unwrap(), Some(&[0xA5; 64][..]));
+    assert_eq!(link.next().unwrap(), Some(&b"next"[..]));
+    assert_eq!(link.next().unwrap(), None);
+    // A poll with no bytes must not append stale data. The next invalid
+    // length still fails with the same error, without allocating it.
+    link.receive(Instant::now(), &mut scratch).unwrap();
+    assert!(link.incoming.is_empty());
+    assert_eq!(link.next().unwrap(), None);
+    peer.write_all(&((MAX_FRAME + 1) as u32).to_le_bytes())
+        .unwrap();
+    pump(&mut link, &mut scratch, 4);
+    assert_eq!(link.next().unwrap_err().kind(), io::ErrorKind::InvalidData);
 }

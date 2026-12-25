@@ -1,0 +1,3 @@
+SDL GPU driver: vulkan
+Vulkan MSAA: 1
+14 actual stock phase render readbacks match original CLI PNG pixels; synthetic visibility gap also exact

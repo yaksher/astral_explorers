@@ -26,7 +26,11 @@ The Vulkan host retains mesh/index and texture-page revisions, copies Rust
 packet slices before returning from each draw, and lets SDL retire cycled
 resources after their last GPU use. It follows the Metal scene order:
 terrain/trees, reverse-depth sky, craft and subdraws, effects, navball,
-interleaved thumbnail/HUD shapes and glyphs. The sky is generated at a
+interleaved thumbnail/HUD shapes and glyphs. A window with an acquired
+BGRA8 UNORM swapchain renders or resolves directly into it. Other formats
+retain the same offscreen nearest blit; capture/replay retain their
+readable offscreen target. Set `ASTRAL_EXPLORERS_FORCE_PRESENT_BLIT=1`
+for the original window presentation path. The sky is generated at a
 reduced resolution and cached against the same scene words as Metal; replay
 forces fresh sky computation. Startup computes atmospheric/ground/cloud/
 tree/weather fields. SDL 3.2's 3D mip builder is avoided with separate

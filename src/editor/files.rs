@@ -286,6 +286,132 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "release-only saved design read benchmark"]
+    fn profile_saved_design_read() {
+        use crate::thread_clock::thread_ns;
+        use std::{fmt::Write as _, hint::black_box, time::Instant};
+        const BATCHES: usize = 31;
+        fn sample(label: &str, count: usize, mut run: impl FnMut()) {
+            for _ in 0..count {
+                run();
+            }
+            let mut cpu = [0_u64; BATCHES];
+            let mut wall = [0_u128; BATCHES];
+            for i in 0..BATCHES {
+                let start = thread_ns();
+                let elapsed = Instant::now();
+                for _ in 0..count {
+                    run();
+                }
+                wall[i] = elapsed.elapsed().as_nanos() / count as u128;
+                cpu[i] = (thread_ns() - start) / count as u64;
+            }
+            cpu.sort_unstable();
+            wall.sort_unstable();
+            let p95 = (95 * BATCHES).div_ceil(100) - 1;
+            println!(
+                "design_read,{label},{count},{},{},{},{}",
+                cpu[BATCHES / 2],
+                cpu[p95],
+                wall[BATCHES / 2],
+                wall[p95]
+            );
+        }
+        let dir = std::env::temp_dir().join(format!("astral-design-read-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        let library = Library::at(dir.clone());
+        let out = std::env::var_os("ASTRAL_DESIGN_READ_OUT").map(PathBuf::from);
+        if let Some(out) = &out {
+            fs::create_dir_all(out).unwrap();
+        }
+        let radial = |count: usize, nested: bool| {
+            let center = 2 * count + 1;
+            let mut design = format!("KSP7 0 Aa{}", "Ba".repeat(2 * count));
+            for i in 0..count {
+                write!(design, " {},90,0,1,0,0,Ba", 2 * i + 1).unwrap();
+                if nested {
+                    write!(design, " {},0,0,1,0,0,Ba", center + 2 * i).unwrap();
+                }
+            }
+            design
+        };
+        let cases = [
+            ("stock", Craft::default().encode()),
+            ("center514", format!("KSP7 0 Aa{}Da", "Ba".repeat(512))),
+            ("radial128", radial(128, false)),
+            ("radial512", radial(512, false)),
+            ("radial2048", radial(2048, false)),
+            ("nested512", radial(512, true)),
+        ];
+        for (name, design) in cases {
+            fs::write(dir.join(format!("{name}.craft")), &design).unwrap();
+            let reference = Craft::decode(&design).unwrap();
+            assert_eq!(reference.encode(), design);
+            assert_eq!(library.load(name).unwrap(), reference);
+            println!(
+                "design_read_size,{name},{},{}",
+                reference.logical_len(),
+                design.len()
+            );
+            let repeats = if name == "stock" {
+                32
+            } else if name == "radial2048" {
+                1
+            } else {
+                4
+            };
+            sample(&format!("{name}_decode"), repeats, || {
+                black_box(Craft::decode(black_box(&design)).unwrap());
+            });
+            sample(&format!("{name}_load"), repeats, || {
+                black_box(library.load(black_box(name)).unwrap());
+            });
+            let restored = library.load(name).unwrap();
+            assert_eq!(restored, reference);
+            assert_eq!(restored.encode(), design);
+            assert_eq!(
+                fs::read_to_string(dir.join(format!("{name}.craft"))).unwrap(),
+                design
+            );
+            if let Some(out) = &out {
+                fs::write(out.join(format!("{name}.craft")), restored.encode()).unwrap();
+            }
+        }
+        // Real file-loading error path, with messages from the exact
+        // prerequisite, including nested parent and symmetry checks.
+        let malformed = [
+            ("KSP7 0 Ba 1,90,0,1,0,0,Ba", "Missing radial parent"),
+            (
+                "KSP7 0 Ba 0,90,0,2,0,0,Ba 1,0,0,1,0,0,Ba",
+                "Invalid surface position",
+            ),
+            (
+                "KSP8 0 Ba 0,90,0,m2,0,0,Ba 1,0,0,2,0,0,Ba",
+                "Invalid surface position",
+            ),
+            ("KSP7 1 Ba;0,0,0,0,0,0,0,0", "Invalid stage assignment"),
+            (
+                "KSP7 0 Ba;0,-1,1001,0,0,0,0,0",
+                "Part transform out of range",
+            ),
+            (
+                "KSP7 0 Ba 0,90,0,1,1,0,Ba 1,0,0,1,0,0,Ba",
+                "Attach to a hull wall",
+            ),
+        ];
+        for (index, (design, expected)) in malformed.into_iter().enumerate() {
+            let name = format!("invalid{index}");
+            fs::write(dir.join(format!("{name}.craft")), design).unwrap();
+            assert_eq!(Craft::decode(design), Err(expected));
+            assert_eq!(library.load(&name), Err(expected));
+            if let Some(out) = &out {
+                fs::write(out.join(format!("{name}.error")), expected).unwrap();
+            }
+        }
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn saves_and_renames_keep_designs_independent() {
         check("designs", |lib, dir| {
             let demo = Craft::default();

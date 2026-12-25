@@ -221,15 +221,30 @@ impl Craft {
                 return Err("Missing radial parent");
             }
             first += r.len();
-            let parent = self.part(r.host).ok_or("Missing radial parent")?;
+            // The parent is known to be attached and earlier in the
+            // logical order. Resolve it once; never re-scan floating
+            // indices or repeat the lookup for group metadata.
+            let (parent, group) = match self.locate(r.host).ok_or("Missing radial parent")? {
+                Center(i) => (self.stack[i].part, None),
+                Rail(b) => {
+                    let host = &self.rings[b];
+                    (
+                        host.rail.ok_or("Missing radial parent")?,
+                        Some((host.copies, host.mirror)),
+                    )
+                }
+                Side(b, i) => {
+                    let host = &self.rings[b];
+                    (host.stack[i].part, Some((host.copies, host.mirror)))
+                }
+            };
             if !parent.radial_host() {
                 return Err("Attach to a hull wall");
             }
             if r.degrees >= 360
                 || !SYMMETRY.contains(&r.copies)
                 || (r.mirror && r.copies > 2)
-                || (r.host >= self.stack.len()
-                    && (self.copies(r.host) != r.copies || self.mirror_group(r.host) != r.mirror))
+                || group.is_some_and(|(copies, mirror)| copies != r.copies || mirror != r.mirror)
                 || f32::from(r.offset).abs() > parent.spec().height * 50. - 5.
             {
                 return Err("Invalid surface position");
@@ -758,6 +773,31 @@ impl Craft {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn saved_parent_metadata_errors_match_original_order() {
+        for (design, expected) in [
+            ("KSP7 0 Ba 1,90,0,1,0,0,Ba", "Missing radial parent"),
+            (
+                "KSP7 0 Ba 0,90,0,2,0,0,Ba 1,0,0,1,0,0,Ba",
+                "Invalid surface position",
+            ),
+            (
+                "KSP8 0 Ba 0,90,0,m2,0,0,Ba 1,0,0,2,0,0,Ba",
+                "Invalid surface position",
+            ),
+            (
+                "KSP7 0 Ba 0,90,0,1,1,0,Ba 1,0,0,1,0,0,Ba",
+                "Attach to a hull wall",
+            ),
+        ] {
+            assert_eq!(Craft::decode(design), Err(expected), "{design}");
+        }
+        let nested = "KSP7 0 Ba 0,90,0,1,0,0,Ba 1,0,0,1,0,0,Ba";
+        let craft = Craft::decode(nested).unwrap();
+        assert_eq!(craft.encode(), nested);
+    }
+
     use Placement::*;
     use Source::*;
 

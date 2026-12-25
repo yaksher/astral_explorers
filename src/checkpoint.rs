@@ -61,10 +61,11 @@ pub(crate) fn checksum(bytes: &[u8]) -> u32 {
     !checksum_update(u32::MAX, bytes)
 }
 
-fn checksum_update(mut crc: u32, bytes: &[u8]) -> u32 {
-    let (words, tail) = bytes.as_chunks::<8>();
+fn checksum_update(crc: u32, bytes: &[u8]) -> u32 {
     #[cfg(all(target_arch = "aarch64", target_feature = "crc"))]
     {
+        let mut crc = crc;
+        let (words, tail) = bytes.as_chunks::<8>();
         for &word in words {
             // SAFETY: CRC support is required by this compile target.
             // Use IEEE CRC-32 in stream order, including unaligned input.
@@ -76,26 +77,126 @@ fn checksum_update(mut crc: u32, bytes: &[u8]) -> u32 {
                 crc = (crc >> 1) ^ ((crc & 1).wrapping_neg() & 0xedb8_8320);
             }
         }
+        crc
     }
     #[cfg(not(all(target_arch = "aarch64", target_feature = "crc")))]
     {
-        for &word in words {
-            let [a, b, c, d, e, f, g, h] =
-                (u64::from_le_bytes(word) ^ u64::from(crc)).to_le_bytes();
-            crc = CRC[7][a as usize]
-                ^ CRC[6][b as usize]
-                ^ CRC[5][c as usize]
-                ^ CRC[4][d as usize]
-                ^ CRC[3][e as usize]
-                ^ CRC[2][f as usize]
-                ^ CRC[1][g as usize]
-                ^ CRC[0][h as usize];
-        }
-        for &b in tail {
-            crc = (crc >> 8) ^ CRC[0][((crc as u8) ^ b) as usize];
+        // Four independent dependency chains pay off above this measured
+        // range. Keep the original small-buffer path and ARM CRC path.
+        if bytes.len() >= 1024 {
+            crc_parallel(crc, bytes)
+        } else {
+            crc_scalar(crc, bytes)
         }
     }
+}
+
+#[cfg(not(all(target_arch = "aarch64", target_feature = "crc")))]
+#[inline(always)]
+fn crc_word(crc: u32, word: [u8; 8]) -> u32 {
+    let [a, b, c, d, e, f, g, h] = (u64::from_le_bytes(word) ^ u64::from(crc)).to_le_bytes();
+    CRC[7][a as usize]
+        ^ CRC[6][b as usize]
+        ^ CRC[5][c as usize]
+        ^ CRC[4][d as usize]
+        ^ CRC[3][e as usize]
+        ^ CRC[2][f as usize]
+        ^ CRC[1][g as usize]
+        ^ CRC[0][h as usize]
+}
+
+#[cfg(not(all(target_arch = "aarch64", target_feature = "crc")))]
+fn crc_scalar(mut crc: u32, bytes: &[u8]) -> u32 {
+    let (words, tail) = bytes.as_chunks::<8>();
+    for &word in words {
+        crc = crc_word(crc, word);
+    }
+    for &b in tail {
+        crc = (crc >> 8) ^ CRC[0][((crc as u8) ^ b) as usize];
+    }
     crc
+}
+
+// Columns of a binary matrix acting on the uncomplemented CRC state.
+#[cfg(not(all(target_arch = "aarch64", target_feature = "crc")))]
+const fn crc_matrix_times(matrix: &[u32; 32], mut value: u32) -> u32 {
+    let mut result = 0;
+    while value != 0 {
+        let bit = value.trailing_zeros() as usize;
+        result ^= matrix[bit];
+        value &= value - 1;
+    }
+    result
+}
+
+// Precompute the linear transforms for appending 1, 2, 4, ... zero
+// bytes. Start from the same reflected IEEE recurrence as the byte table.
+#[cfg(not(all(target_arch = "aarch64", target_feature = "crc")))]
+const fn crc_shift_powers() -> [[u32; 32]; usize::BITS as usize] {
+    let mut powers = [[0; 32]; usize::BITS as usize];
+    let mut i = 0;
+    while i < 32 {
+        let mut value = 1u32 << i;
+        let mut b = 0;
+        while b < 8 {
+            value = (value >> 1) ^ ((value & 1).wrapping_neg() & 0xedb8_8320);
+            b += 1;
+        }
+        powers[0][i] = value;
+        i += 1;
+    }
+    let mut k = 1;
+    while k < powers.len() {
+        i = 0;
+        while i < 32 {
+            powers[k][i] = crc_matrix_times(&powers[k - 1], powers[k - 1][i]);
+            i += 1;
+        }
+        k += 1;
+    }
+    powers
+}
+
+#[cfg(not(all(target_arch = "aarch64", target_feature = "crc")))]
+static CRC_SHIFT: [[u32; 32]; usize::BITS as usize] = crc_shift_powers();
+
+#[cfg(not(all(target_arch = "aarch64", target_feature = "crc")))]
+fn crc_advance(mut crc: u32, mut bytes: usize) -> u32 {
+    while bytes != 0 {
+        let bit = bytes.trailing_zeros() as usize;
+        crc = crc_matrix_times(&CRC_SHIFT[bit], crc);
+        bytes &= bytes - 1;
+    }
+    crc
+}
+
+// For uncomplemented CRC states, update(c, A || B) equals
+// advance(update(c, A), B.len()) XOR update(0, B).
+// Fold equal whole-word chunks independently, then combine in stream
+// order and finish the original tail. No unsafe loads or new CRC format.
+#[cfg(not(all(target_arch = "aarch64", target_feature = "crc")))]
+fn crc_parallel(crc: u32, bytes: &[u8]) -> u32 {
+    let n = bytes.len() / 32 * 8;
+    let (a, tail) = bytes.split_at(n);
+    let (b, tail) = tail.split_at(n);
+    let (c, tail) = tail.split_at(n);
+    let (d, tail) = tail.split_at(n);
+    let (mut r0, mut r1, mut r2, mut r3) = (crc, 0, 0, 0);
+    for (((&a, &b), &c), &d) in a
+        .as_chunks::<8>()
+        .0
+        .iter()
+        .zip(b.as_chunks::<8>().0)
+        .zip(c.as_chunks::<8>().0)
+        .zip(d.as_chunks::<8>().0)
+    {
+        r0 = crc_word(r0, a);
+        r1 = crc_word(r1, b);
+        r2 = crc_word(r2, c);
+        r3 = crc_word(r3, d);
+    }
+    let combined = crc_advance(crc_advance(crc_advance(r0, n) ^ r1, n) ^ r2, n) ^ r3;
+    crc_scalar(combined, tail)
 }
 
 fn invalid(e: MotionError) -> io::Error {
