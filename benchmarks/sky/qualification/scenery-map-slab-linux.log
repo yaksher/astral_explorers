@@ -1,0 +1,172 @@
+Exact baseline 4e660edcfc1531e5226d099940eec57502ec855e; source-only neutral static epoch-zero map extraction, no Game/flight or simulation CLI.
+Rust 1.95; matched direct rustc --edition 2024 -Copt-level=3 -Ccodegen-units=8 -Clto=off, shared exact-base desktop library (optional serde_json dependency enabled); CPU4.
+150dced6d5e59daa52a5e8a1b9f12ac8223ffe913c4bf342501df2de341695e3  libastral_explorers-40b9b146550c01e7.rlib
+Eight warmup and 32 measured draws per case; allocation counts separate instrumented builds; no allocator hooks in timed builds.
+Experiment orders: base slab chunks / chunks slab base / slab base chunks / base slab chunks / chunks slab base.
+
+base allocator-count + fingerprint
+earth-cold first_us=56109 p50_us=58783 p95_us=71280 vertices=5011308 digest=1c1d901bc76251a0 alloc=173091 realloc=352 free=77687 requested=1298643776
+saturn-cold first_us=53730 p50_us=50025 p95_us=59867 vertices=5247018 digest=200b48f16b7d6302 alloc=159964 realloc=352 free=72217 requested=1230721448
+earth-sweep first_us=3283 p50_us=7928 p95_us=9526 vertices=1432809 digest=73425320351db873 alloc=8243 realloc=3 free=3810 requested=47509944
+moon-sweep first_us=2944 p50_us=7746 p95_us=8519 vertices=1487322 digest=a293ce55eb07dbe1 alloc=8371 realloc=3 free=3810 requested=47758776
+earth-cuts first_us=4376 p50_us=2667 p95_us=3435 vertices=286740 digest=27b1c266a005832a alloc=7394 realloc=10 free=3810 requested=44351520
+paused first_us=3277 p50_us=1 p95_us=7893 vertices=3034260 digest=520a69accae35e51 alloc=3294 realloc=4 free=1454 requested=25303028
+base no-hook fingerprint
+earth-cold first_us=56283 p50_us=59642 p95_us=93632 vertices=5011308 digest=1c1d901bc76251a0 alloc=0 realloc=0 free=0 requested=0
+saturn-cold first_us=52030 p50_us=49401 p95_us=80181 vertices=5247018 digest=200b48f16b7d6302 alloc=0 realloc=0 free=0 requested=0
+earth-sweep first_us=3575 p50_us=8091 p95_us=35770 vertices=1432809 digest=73425320351db873 alloc=0 realloc=0 free=0 requested=0
+moon-sweep first_us=3274 p50_us=7758 p95_us=8705 vertices=1487322 digest=a293ce55eb07dbe1 alloc=0 realloc=0 free=0 requested=0
+earth-cuts first_us=2588 p50_us=2732 p95_us=3551 vertices=286740 digest=27b1c266a005832a alloc=0 realloc=0 free=0 requested=0
+paused first_us=3342 p50_us=1 p95_us=7432 vertices=3034260 digest=520a69accae35e51 alloc=0 realloc=0 free=0 requested=0
+
+base round 1 (process maxrss KiB 31956)
+earth-cold first_us=62996 p50_us=57646 p95_us=70780 vertices=5011308 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+saturn-cold first_us=54044 p50_us=51051 p95_us=58998 vertices=5247018 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+earth-sweep first_us=3242 p50_us=6506 p95_us=8681 vertices=1432809 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+moon-sweep first_us=2894 p50_us=7709 p95_us=8744 vertices=1487322 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+earth-cuts first_us=2499 p50_us=2833 p95_us=3474 vertices=286740 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+paused first_us=3217 p50_us=0 p95_us=8128 vertices=3034260 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+
+base round 2 (process maxrss KiB 31952)
+earth-cold first_us=54703 p50_us=57352 p95_us=80663 vertices=5011308 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+saturn-cold first_us=56004 p50_us=49656 p95_us=62053 vertices=5247018 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+earth-sweep first_us=3328 p50_us=6618 p95_us=12750 vertices=1432809 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+moon-sweep first_us=2895 p50_us=7907 p95_us=16957 vertices=1487322 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+earth-cuts first_us=2485 p50_us=2854 p95_us=3633 vertices=286740 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+paused first_us=3220 p50_us=0 p95_us=8403 vertices=3034260 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+
+base round 3 (process maxrss KiB 31956)
+earth-cold first_us=61080 p50_us=57982 p95_us=76682 vertices=5011308 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+saturn-cold first_us=58128 p50_us=51158 p95_us=87216 vertices=5247018 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+earth-sweep first_us=3282 p50_us=6632 p95_us=7717 vertices=1432809 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+moon-sweep first_us=2923 p50_us=8244 p95_us=10770 vertices=1487322 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+earth-cuts first_us=2503 p50_us=3471 p95_us=23426 vertices=286740 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+paused first_us=3394 p50_us=0 p95_us=7776 vertices=3034260 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+
+base round 4 (process maxrss KiB 31956)
+earth-cold first_us=58266 p50_us=58086 p95_us=68396 vertices=5011308 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+saturn-cold first_us=56936 p50_us=49205 p95_us=58684 vertices=5247018 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+earth-sweep first_us=3354 p50_us=7316 p95_us=18767 vertices=1432809 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+moon-sweep first_us=3044 p50_us=8212 p95_us=11024 vertices=1487322 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+earth-cuts first_us=2688 p50_us=2779 p95_us=3663 vertices=286740 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+paused first_us=3420 p50_us=0 p95_us=10654 vertices=3034260 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+
+base round 5 (process maxrss KiB 31956)
+earth-cold first_us=60425 p50_us=55926 p95_us=91394 vertices=5011308 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+saturn-cold first_us=50985 p50_us=49960 p95_us=61317 vertices=5247018 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+earth-sweep first_us=3324 p50_us=7259 p95_us=10394 vertices=1432809 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+moon-sweep first_us=2961 p50_us=8284 p95_us=21897 vertices=1487322 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+earth-cuts first_us=2452 p50_us=3039 p95_us=4137 vertices=286740 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+paused first_us=3905 p50_us=0 p95_us=7752 vertices=3034260 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+
+slab allocator-count + fingerprint
+earth-cold first_us=62522 p50_us=56943 p95_us=66640 vertices=5011308 digest=1c1d901bc76251a0 alloc=96044 realloc=608 free=640 requested=945942128
+saturn-cold first_us=47913 p50_us=49142 p95_us=62479 vertices=5247018 digest=200b48f16b7d6302 alloc=88387 realloc=608 free=640 requested=909789560
+earth-sweep first_us=3483 p50_us=6425 p95_us=8631 vertices=1432809 digest=73425320351db873 alloc=4691 realloc=227 free=258 requested=74088120
+moon-sweep first_us=2962 p50_us=7817 p95_us=9222 vertices=1487322 digest=a293ce55eb07dbe1 alloc=4819 realloc=227 free=258 requested=74336952
+earth-cuts first_us=2551 p50_us=2755 p95_us=3582 vertices=286740 digest=27b1c266a005832a alloc=3842 realloc=234 free=258 requested=70929696
+paused first_us=3165 p50_us=2 p95_us=10111 vertices=3034260 digest=520a69accae35e51 alloc=1943 realloc=93 free=103 requested=35519612
+slab no-hook fingerprint
+earth-cold first_us=53207 p50_us=52596 p95_us=72424 vertices=5011308 digest=1c1d901bc76251a0 alloc=0 realloc=0 free=0 requested=0
+saturn-cold first_us=45228 p50_us=44746 p95_us=55792 vertices=5247018 digest=200b48f16b7d6302 alloc=0 realloc=0 free=0 requested=0
+earth-sweep first_us=3190 p50_us=5043 p95_us=7570 vertices=1432809 digest=73425320351db873 alloc=0 realloc=0 free=0 requested=0
+moon-sweep first_us=3044 p50_us=6090 p95_us=11312 vertices=1487322 digest=a293ce55eb07dbe1 alloc=0 realloc=0 free=0 requested=0
+earth-cuts first_us=2530 p50_us=2625 p95_us=3236 vertices=286740 digest=27b1c266a005832a alloc=0 realloc=0 free=0 requested=0
+paused first_us=3228 p50_us=2 p95_us=5478 vertices=3034260 digest=520a69accae35e51 alloc=0 realloc=0 free=0 requested=0
+
+slab round 1 (process maxrss KiB 32344)
+earth-cold first_us=50886 p50_us=52237 p95_us=86097 vertices=5011308 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+saturn-cold first_us=44756 p50_us=45416 p95_us=53795 vertices=5247018 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+earth-sweep first_us=3251 p50_us=4740 p95_us=6268 vertices=1432809 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+moon-sweep first_us=2908 p50_us=6064 p95_us=6955 vertices=1487322 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+earth-cuts first_us=2491 p50_us=2545 p95_us=3121 vertices=286740 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+paused first_us=3262 p50_us=0 p95_us=5590 vertices=3034260 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+
+slab round 2 (process maxrss KiB 32332)
+earth-cold first_us=123298 p50_us=54685 p95_us=63225 vertices=5011308 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+saturn-cold first_us=48935 p50_us=45555 p95_us=55012 vertices=5247018 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+earth-sweep first_us=3161 p50_us=4749 p95_us=6235 vertices=1432809 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+moon-sweep first_us=2766 p50_us=6250 p95_us=8937 vertices=1487322 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+earth-cuts first_us=2451 p50_us=2542 p95_us=3126 vertices=286740 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+paused first_us=3043 p50_us=0 p95_us=5417 vertices=3034260 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+
+slab round 3 (process maxrss KiB 32344)
+earth-cold first_us=108600 p50_us=52305 p95_us=78702 vertices=5011308 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+saturn-cold first_us=46041 p50_us=45583 p95_us=57046 vertices=5247018 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+earth-sweep first_us=3218 p50_us=5543 p95_us=9586 vertices=1432809 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+moon-sweep first_us=3385 p50_us=7115 p95_us=10549 vertices=1487322 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+earth-cuts first_us=2717 p50_us=2808 p95_us=3417 vertices=286740 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+paused first_us=3786 p50_us=0 p95_us=7430 vertices=3034260 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+
+slab round 4 (process maxrss KiB 32352)
+earth-cold first_us=53671 p50_us=54894 p95_us=67763 vertices=5011308 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+saturn-cold first_us=47729 p50_us=46639 p95_us=56444 vertices=5247018 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+earth-sweep first_us=3277 p50_us=4770 p95_us=5708 vertices=1432809 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+moon-sweep first_us=2829 p50_us=6046 p95_us=6933 vertices=1487322 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+earth-cuts first_us=2470 p50_us=2530 p95_us=3126 vertices=286740 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+paused first_us=3106 p50_us=0 p95_us=5710 vertices=3034260 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+
+slab round 5 (process maxrss KiB 32276)
+earth-cold first_us=56912 p50_us=53376 p95_us=57371 vertices=5011308 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+saturn-cold first_us=45119 p50_us=47135 p95_us=59142 vertices=5247018 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+earth-sweep first_us=3201 p50_us=5077 p95_us=7460 vertices=1432809 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+moon-sweep first_us=3935 p50_us=6224 p95_us=7192 vertices=1487322 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+earth-cuts first_us=2596 p50_us=2910 p95_us=6100 vertices=286740 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+paused first_us=3114 p50_us=0 p95_us=8854 vertices=3034260 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+
+chunks allocator-count + fingerprint
+earth-cold first_us=55163 p50_us=57519 p95_us=74564 vertices=5011308 digest=1c1d901bc76251a0 alloc=96556 realloc=416 free=1152 requested=898570608
+saturn-cold first_us=51998 p50_us=47228 p95_us=56147 vertices=5247018 digest=200b48f16b7d6302 alloc=88899 realloc=416 free=1152 requested=862418040
+earth-sweep first_us=3230 p50_us=6382 p95_us=8557 vertices=1432809 digest=73425320351db873 alloc=4915 realloc=35 free=482 requested=47520184
+moon-sweep first_us=3004 p50_us=10062 p95_us=27553 vertices=1487322 digest=a293ce55eb07dbe1 alloc=5043 realloc=35 free=482 requested=47769016
+earth-cuts first_us=3098 p50_us=2835 p95_us=3439 vertices=286740 digest=27b1c266a005832a alloc=4066 realloc=42 free=482 requested=44361760
+paused first_us=3244 p50_us=1 p95_us=10386 vertices=3034260 digest=520a69accae35e51 alloc=2029 realloc=16 free=189 requested=25376692
+chunks no-hook fingerprint
+earth-cold first_us=57644 p50_us=55323 p95_us=70394 vertices=5011308 digest=1c1d901bc76251a0 alloc=0 realloc=0 free=0 requested=0
+saturn-cold first_us=50758 p50_us=50953 p95_us=63940 vertices=5247018 digest=200b48f16b7d6302 alloc=0 realloc=0 free=0 requested=0
+earth-sweep first_us=3522 p50_us=7116 p95_us=15471 vertices=1432809 digest=73425320351db873 alloc=0 realloc=0 free=0 requested=0
+moon-sweep first_us=2925 p50_us=7847 p95_us=11216 vertices=1487322 digest=a293ce55eb07dbe1 alloc=0 realloc=0 free=0 requested=0
+earth-cuts first_us=2580 p50_us=3171 p95_us=12594 vertices=286740 digest=27b1c266a005832a alloc=0 realloc=0 free=0 requested=0
+paused first_us=7646 p50_us=4 p95_us=12192 vertices=3034260 digest=520a69accae35e51 alloc=0 realloc=0 free=0 requested=0
+
+chunks round 1 (process maxrss KiB 32052)
+earth-cold first_us=58076 p50_us=55743 p95_us=65288 vertices=5011308 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+saturn-cold first_us=50849 p50_us=46992 p95_us=53852 vertices=5247018 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+earth-sweep first_us=3129 p50_us=6477 p95_us=8742 vertices=1432809 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+moon-sweep first_us=2920 p50_us=8183 p95_us=18063 vertices=1487322 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+earth-cuts first_us=2577 p50_us=2849 p95_us=4770 vertices=286740 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+paused first_us=3338 p50_us=0 p95_us=7702 vertices=3034260 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+
+chunks round 2 (process maxrss KiB 32180)
+earth-cold first_us=55532 p50_us=56581 p95_us=72519 vertices=5011308 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+saturn-cold first_us=50282 p50_us=50172 p95_us=91208 vertices=5247018 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+earth-sweep first_us=3158 p50_us=7242 p95_us=10845 vertices=1432809 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+moon-sweep first_us=3138 p50_us=8298 p95_us=10913 vertices=1487322 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+earth-cuts first_us=2573 p50_us=2978 p95_us=4380 vertices=286740 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+paused first_us=3648 p50_us=0 p95_us=8108 vertices=3034260 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+
+chunks round 3 (process maxrss KiB 32180)
+earth-cold first_us=55088 p50_us=56934 p95_us=65691 vertices=5011308 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+saturn-cold first_us=49095 p50_us=49012 p95_us=73401 vertices=5247018 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+earth-sweep first_us=3300 p50_us=6584 p95_us=13325 vertices=1432809 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+moon-sweep first_us=3011 p50_us=8295 p95_us=12234 vertices=1487322 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+earth-cuts first_us=2793 p50_us=2905 p95_us=4099 vertices=286740 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+paused first_us=3262 p50_us=0 p95_us=8739 vertices=3034260 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+
+chunks round 4 (process maxrss KiB 32180)
+earth-cold first_us=58338 p50_us=56692 p95_us=73150 vertices=5011308 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+saturn-cold first_us=52540 p50_us=54476 p95_us=63511 vertices=5247018 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+earth-sweep first_us=3356 p50_us=7669 p95_us=14795 vertices=1432809 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+moon-sweep first_us=2961 p50_us=9597 p95_us=12265 vertices=1487322 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+earth-cuts first_us=3709 p50_us=3031 p95_us=4451 vertices=286740 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+paused first_us=3786 p50_us=0 p95_us=14161 vertices=3034260 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+
+chunks round 5 (process maxrss KiB 32176)
+earth-cold first_us=76382 p50_us=61495 p95_us=72436 vertices=5011308 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+saturn-cold first_us=52911 p50_us=52695 p95_us=73664 vertices=5247018 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+earth-sweep first_us=3463 p50_us=7127 p95_us=10997 vertices=1432809 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+moon-sweep first_us=3342 p50_us=8724 p95_us=50754 vertices=1487322 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+earth-cuts first_us=2950 p50_us=3284 p95_us=4606 vertices=286740 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+paused first_us=3331 p50_us=0 p95_us=10864 vertices=3034260 digest=d1fba762150c532c alloc=0 realloc=0 free=0 requested=0
+
+Isolated optimized exact tests: t08_same_level_ghost_samples_match_direct_terrain PASS; system_views_select_visible_terrain_palettes_and_atmospheres PASS; rings_clear_on_turning_away_and_preserve_water_clock PASS; t08_same_snapshot_reuses_both_bodies_until_any_input_changes PASS; mixed_lod_and_cube_edges_are_watertight PASS.

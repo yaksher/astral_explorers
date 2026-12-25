@@ -148,7 +148,10 @@ type SampleGrid = [(Vec3, Surface); GRID_SIDE * GRID_SIDE];
 struct GridScratch<'a> {
     sampler: MeshSampler<'a>,
     body: Body,
-    grids: TileCache<Box<SampleGrid>>,
+    // A draw-local slab keeps sample payloads out of the hash table and
+    // avoids a separate allocation for every 121-sample ghost grid.
+    grids: TileCache<usize>,
+    payloads: Vec<SampleGrid>,
 }
 impl<'a> GridScratch<'a> {
     fn new(terrain: &'a Terrain, body: Body) -> Self {
@@ -156,6 +159,7 @@ impl<'a> GridScratch<'a> {
             sampler: terrain.mesh_sampler(body),
             body,
             grids: Default::default(),
+            payloads: Vec::new(),
         }
     }
 
@@ -164,19 +168,14 @@ impl<'a> GridScratch<'a> {
         // overlap by exactly three rows/columns. Dyadic coordinates,
         // normalization and spacing are identical. No cross-level or
         // cross-face reuse, and the table lives for one body/view only.
-        let left = tile
-            .x
-            .checked_sub(1)
-            .and_then(|x| self.grids.get(&Tile { x, ..tile }));
-        let right = self.grids.get(&Tile {
+        let get = |tile| self.grids.get(&tile).map(|&i| &self.payloads[i]);
+        let left = tile.x.checked_sub(1).and_then(|x| get(Tile { x, ..tile }));
+        let right = get(Tile {
             x: tile.x + 1,
             ..tile
         });
-        let below = tile
-            .y
-            .checked_sub(1)
-            .and_then(|y| self.grids.get(&Tile { y, ..tile }));
-        let above = self.grids.get(&Tile {
+        let below = tile.y.checked_sub(1).and_then(|y| get(Tile { y, ..tile }));
+        let above = get(Tile {
             y: tile.y + 1,
             ..tile
         });
@@ -211,8 +210,19 @@ impl<'a> GridScratch<'a> {
         });
         if self.grids.len() >= GRID_SCRATCH_LIMIT {
             self.grids.clear();
+            self.payloads.clear();
         }
-        self.grids.insert(tile, Box::new(grid));
+        // Each new key gets one slot. A duplicate request replaces its
+        // payload in place, keeping the original key-count admission rule.
+        match self.grids.entry(tile) {
+            std::collections::hash_map::Entry::Occupied(slot) => {
+                self.payloads[*slot.get()] = grid;
+            }
+            std::collections::hash_map::Entry::Vacant(slot) => {
+                slot.insert(self.payloads.len());
+                self.payloads.push(grid);
+            }
+        }
         grid
     }
 }
@@ -1556,14 +1566,22 @@ mod tests {
                 x: x as u32,
                 ..tile
             };
+            let retained = scratch.payloads.as_ptr();
             let grid = scratch.sample(last, body.radius() * last.size());
             if x == GRID_SCRATCH_LIMIT {
                 assert_direct(&base, body, last, &grid);
+                assert_eq!(scratch.payloads.as_ptr(), retained);
             }
             assert!(scratch.grids.len() <= GRID_SCRATCH_LIMIT);
+            assert_eq!(scratch.grids.len(), scratch.payloads.len());
         }
         assert_eq!(scratch.grids.len(), 1);
         assert!(scratch.grids.contains_key(&last));
+        let retained = scratch.payloads.as_ptr();
+        let repeated = scratch.sample(last, body.radius() * last.size());
+        assert_direct(&base, body, last, &repeated);
+        assert_eq!(scratch.payloads.as_ptr(), retained);
+        assert_eq!(scratch.payloads.len(), 1);
     }
 
     #[test]
