@@ -279,9 +279,16 @@ def make(key):
         m.cylinder(.18,.13,SILVER,(0,-.29,0),TRIM)
     elif key=="later-canadarm2":
         # Closed, static decorative segment silhouette. No joint model.
-        for y in (-.32,.30):m.cylinder(.12,.55,IVORY,(0,y,0),SILVER)
-        for y in (-.54,-.04,.55):m.cylinder(.18,.16,TRIM,(0,y,0),GRAPHITE)
-        m.box(.31,.13,.25,IVORY,(0,.60,0),SILVER)
+        m.cylinder(.12,.55,IVORY,(0,-.32,0),SILVER)
+        for y in (-.54,-.04):m.cylinder(.18,.16,TRIM,(0,y,0),GRAPHITE)
+        # A single fixed-angle artistic pose; no articulation or motion data.
+        start=len(m.v)
+        m.cylinder(.12,.55,IVORY,(0,.27,0),SILVER)
+        m.cylinder(.18,.16,TRIM,(0,.51,0),GRAPHITE)
+        m.box(.31,.13,.25,IVORY,(0,.58,0),SILVER)
+        t=math.radians(-47);c,s=math.cos(t),math.sin(t)
+        matrix=np.array([[c,-s,0],[s,c,0],[0,0,1]])
+        m.v[start:]=[tuple(matrix@np.array(v[:3])+np.array([0,-.04,0]))+tuple(matrix@np.array(v[3:6]))+v[6:] for v in m.v[start:]]
     else:raise KeyError(key)
     return m.normalized()
 
@@ -333,12 +340,20 @@ def sheet(batch, rows, catalogue):
 
 def coverage(catalogue):
     lines=["# Civilian payload, fitting and reserve exterior art coverage", "", "Original decorative meshes only, normalized fictional visual ratios. No actual dimensions, internal mechanisms, active hardware functions or runtime/manifest changes. Reserve entries are optional/nonpicker; uncertain/function-specific details are intentionally omitted. Docking faces are abstract fascia, landing-leg silhouettes static, MMRTG/NSTAR sealed generic outer housings. No seam metadata is inferred for these non-stock assets.", "", "| ID | Catalogue name | Scope | Vertices | Triangles |", "|---|---|---|---:|---:|"]
-    for key in sum(BATCHES,[]):
+    ids=sum(BATCHES,[])
+    assert len(ids)==len(set(ids))==24
+    notes={"35-mmrtg":"sealed abstract exterior only", "later-nstar":"generic sealed housing; propulsion details omitted",
+           "25-dragon":"blank decorative fascia; no mating design", "25-ida2":"blank decorative fascia; no mating design",
+           "37-surveyor":"static exterior silhouette", "38-eagle":"static exterior silhouette",
+           "later-canadarm2":"static posed art; no articulation"}
+    for key in ids:
         p=OUT/key/"model.aem";name,group=catalogue[key]
         if p.exists():
             _,n,ni,_=struct.unpack_from("<4sIII",p.read_bytes());a,b=str(n),str(ni//3)
         else:a=b="pending"
-        lines.append(f"| {key} | {name} | {'optional/nonpicker' if group=='reserve' else group} | {a} | {b} |")
+        scope='optional/nonpicker' if group=='reserve' else group
+        if key in notes:scope+='; '+notes[key]
+        lines.append(f"| {key} | {name} | {scope} | {a} | {b} |")
     lines += ["", "Reproduce one batch: `python3 tools/art_payloads.py --batch N` (Python 3.11+, Pillow, NumPy). Each output directory contains one centered Y-up AEM1 mesh, one opaque 512² texture, and a neutral rendered preview. Atlas and shapes are original; not exact reproductions of real hardware. The model validator reads exported bytes and checks bounds, winding, indices, material and normals. Shared runtime activation and native in-game capture are separate."]
     (OUT/"payload-fittings-reserve-coverage.md").write_text("\n".join(lines)+"\n")
 
