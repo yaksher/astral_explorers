@@ -246,3 +246,18 @@ exe=target/debug/astral-explorers
 "$exe" --capture target/overhaul/custom-legs-12.png bay --craft target/overhaul/custom-legs.craft --legs 1.2
 "$exe" --capture target/overhaul/custom-legs-24.png hangar --craft target/overhaul/custom-legs.craft --legs 2.4
 ```
+
+
+### Capture custom entry and recovery craft
+
+Use an installed crew and recovery assembly to inspect re-entry and parachute
+deployment with the same craft file. Entry defaults to 25 seconds and chute
+to 8 seconds. Omitting `--craft` retains the standard scenario for each mode.
+
+```sh
+RUSTC_WRAPPER= cargo build --frozen --bin astral-explorers
+mkdir -p target/overhaul
+exe=target/debug/astral-explorers
+"$exe" --capture target/overhaul/friendship-entry.png entry --craft examples/friendship.craft 25 --camera free 3
+"$exe" --capture target/overhaul/friendship-chute.png chute --craft examples/friendship.craft 8 --camera free 3
+```
