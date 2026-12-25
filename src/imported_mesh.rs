@@ -47,6 +47,68 @@ fn read(path: &Path, limit: usize) -> io::Result<Vec<u8>> {
     Ok(bytes)
 }
 
+// The texture array retains its allocation across assembly changes.
+// Read one bounded page directly into its unused tail instead of allocating
+// and then copying a second 1 MiB buffer for each unique map.
+fn append_page(path: &Path, pixels: &mut Vec<u8>) -> io::Result<bool> {
+    let mut file = File::open(path)?;
+    let start = pixels.len();
+    let result = (|| {
+        pixels.try_reserve(ALBEDO_BYTES).map_err(io::Error::other)?;
+        let count = (&mut file).take(ALBEDO_BYTES as u64).read_to_end(pixels)?;
+        if count != ALBEDO_BYTES {
+            return Ok(false);
+        }
+        // As in read(path, ALBEDO_BYTES), reject even one extra byte,
+        // but do not grow a full page array just to make this probe.
+        let mut extra = [0];
+        loop {
+            match file.read(&mut extra) {
+                Ok(0) => return Ok(true),
+                Ok(_) => return Err(invalid()),
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                Err(e) => return Err(e),
+            }
+        }
+    })();
+    if !matches!(result, Ok(true)) {
+        pixels.truncate(start);
+    }
+    result
+}
+
+// Small arrays benefit from reading directly into their final pages;
+// larger arrays were faster or comparable with the existing temporary
+// page path in paired release measurements. Count at most eight unique
+// names, ignoring shared pages and stopping immediately at the ninth.
+fn small_page_set<'a>(models: impl Iterator<Item = &'a Model>) -> bool {
+    let mut seen = [None; 8];
+    let mut count = 0;
+    for path in models.flat_map(|model| model.maps.iter().map(PathBuf::as_path)) {
+        if seen[..count].contains(&Some(path)) {
+            continue;
+        }
+        if count == seen.len() {
+            return false;
+        }
+        seen[count] = Some(path);
+        count += 1;
+    }
+    true
+}
+
+fn read_page(path: &Path, pixels: &mut Vec<u8>, direct: bool) -> io::Result<bool> {
+    if direct {
+        return append_page(path, pixels);
+    }
+    let bytes = read(path, ALBEDO_BYTES)?;
+    if bytes.len() != ALBEDO_BYTES {
+        return Ok(false);
+    }
+    pixels.extend(bytes);
+    Ok(true)
+}
+
 impl Model {
     fn decode(path: &Path, bytes: &[u8]) -> io::Result<Self> {
         let data = bytes.strip_prefix(b"AEM1").ok_or_else(invalid)?;
@@ -149,6 +211,7 @@ impl Assets {
         if self.models.is_empty() {
             self.pixels.shrink_to_fit();
         }
+        let direct = small_page_set(self.models.values().flatten());
         let mut pages = BTreeMap::new();
         for model in self.models.values_mut().flatten() {
             for (path, layer) in model.maps.iter().zip(&mut model.layers) {
@@ -157,16 +220,17 @@ impl Assets {
                         eprintln!("Local texture array full, skipping {}", path.display());
                         return 0;
                     }
-                    let Ok(bytes) = read(path, ALBEDO_BYTES) else {
-                        eprintln!("Cannot read local texture {}", path.display());
-                        return 0;
-                    };
-                    if bytes.len() != ALBEDO_BYTES {
-                        eprintln!("Invalid local texture size {}", path.display());
-                        return 0;
+                    match read_page(path, &mut self.pixels, direct) {
+                        Ok(true) => (self.pixels.len() / ALBEDO_BYTES) as u32,
+                        Ok(false) => {
+                            eprintln!("Invalid local texture size {}", path.display());
+                            0
+                        }
+                        Err(_) => {
+                            eprintln!("Cannot read local texture {}", path.display());
+                            0
+                        }
                     }
-                    self.pixels.extend(bytes);
-                    (self.pixels.len() / ALBEDO_BYTES) as u32
                 });
             }
         }
@@ -281,6 +345,190 @@ mod tests {
         assert_eq!(v[0].color >> 16, 512);
         assets.prepare(std::iter::empty());
         assert!(assets.pixels.is_empty());
+    }
+
+    #[test]
+    fn bounded_texture_append_keeps_prefix_and_error_classes() {
+        let dir = std::env::temp_dir().join(format!("astral-page-errors-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        let path = dir.join("test.rgba");
+        let prefix = vec![17; ALBEDO_BYTES];
+        let mut pixels = prefix.clone();
+        assert_eq!(
+            append_page(&path, &mut pixels).unwrap_err().kind(),
+            read(&path, ALBEDO_BYTES).unwrap_err().kind()
+        );
+        for size in [0, ALBEDO_BYTES - 1, ALBEDO_BYTES + 1] {
+            fs::write(&path, vec![93; size]).unwrap();
+            let reference = read(&path, ALBEDO_BYTES);
+            match reference {
+                Ok(bytes) => {
+                    assert!(bytes.len() < ALBEDO_BYTES);
+                    assert!(!append_page(&path, &mut pixels).unwrap());
+                }
+                Err(e) => assert_eq!(
+                    append_page(&path, &mut pixels).unwrap_err().kind(),
+                    e.kind()
+                ),
+            }
+            assert_eq!(pixels, prefix);
+        }
+        let page: Vec<_> = (0..ALBEDO_BYTES).map(|i| i as u8).collect();
+        fs::write(&path, &page).unwrap();
+        assert!(append_page(&path, &mut pixels).unwrap());
+        assert_eq!(&pixels[..ALBEDO_BYTES], &prefix);
+        assert_eq!(&pixels[ALBEDO_BYTES..], &page);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn texture_failures_do_not_take_a_layer_or_leak_partial_pages() {
+        let dir = std::env::temp_dir().join(format!("astral-page-roster-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        let names: Vec<_> = (0..4)
+            .map(|i| {
+                let file = dir.join(format!("model{i}.aem"));
+                let mut model = triangle();
+                let len = model.len();
+                model[len - 4..].copy_from_slice(&(i as u32).to_le_bytes());
+                fs::write(&file, model).unwrap();
+                file.to_str().unwrap().to_owned()
+            })
+            .collect();
+        // Short, oversized, missing, then valid.
+        fs::write(dir.join("0.rgba"), vec![11; ALBEDO_BYTES - 1]).unwrap();
+        fs::write(dir.join("1.rgba"), vec![22; ALBEDO_BYTES + 1]).unwrap();
+        fs::write(dir.join("3.rgba"), vec![33; ALBEDO_BYTES]).unwrap();
+        let mut assets = Assets::default();
+        assets.prepare(names.iter().map(String::as_str));
+        assert_eq!(assets.pixels, vec![33; ALBEDO_BYTES]);
+        for (name, expected) in names.iter().zip([0, 0, 0, 1]) {
+            assert_eq!(assets.models[name].as_ref().unwrap().layers, [expected]);
+        }
+        // Keep the same model but refresh its map on an actual roster change.
+        fs::write(dir.join("3.rgba"), vec![44; ALBEDO_BYTES]).unwrap();
+        assets.prepare(names[1..].iter().map(String::as_str));
+        assert_eq!(assets.pixels, vec![44; ALBEDO_BYTES]);
+        assert_eq!(assets.models[&names[3]].as_ref().unwrap().layers, [1]);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn direct_page_path_is_bounded_by_distinct_maps() {
+        let mut model = Model::decode(Path::new("part.aem"), &triangle()).unwrap();
+        model.maps = (0..8).map(|i| PathBuf::from(format!("{i}.rgba"))).collect();
+        assert!(small_page_set([&model, &model].into_iter()));
+        model.maps.push(PathBuf::from("8.rgba"));
+        assert!(!small_page_set([&model].into_iter()));
+    }
+
+    #[test]
+    #[ignore = "release-only imported asset I/O benchmark"]
+    fn profile_imported_page_io() {
+        use crate::thread_clock::thread_ns;
+        use std::{hint::black_box, time::Instant};
+        const BATCHES: usize = 31;
+        fn measure(label: &str, count: usize, mut run: impl FnMut()) {
+            for _ in 0..count {
+                run();
+            }
+            let mut cpu = [0_u64; BATCHES];
+            let mut wall = [0_u128; BATCHES];
+            for i in 0..BATCHES {
+                let start = thread_ns();
+                let elapsed = Instant::now();
+                for _ in 0..count {
+                    run();
+                }
+                wall[i] = elapsed.elapsed().as_nanos() / count as u128;
+                cpu[i] = (thread_ns() - start) / count as u64;
+            }
+            cpu.sort_unstable();
+            wall.sort_unstable();
+            let p95 = (95 * BATCHES).div_ceil(100) - 1;
+            println!(
+                "page_io,{label},{count},{},{},{},{}",
+                cpu[BATCHES / 2],
+                cpu[p95],
+                wall[BATCHES / 2],
+                wall[p95]
+            );
+        }
+        let dir =
+            std::env::temp_dir().join(format!("astral-texture-profile-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        let paths: Vec<_> = (0..32)
+            .map(|i| {
+                let path = dir.join(format!("model{i:02}.aem"));
+                let mut model = triangle();
+                let len = model.len();
+                model[len - 4..].copy_from_slice(&(100 + i as u32).to_le_bytes());
+                fs::write(&path, model).unwrap();
+                // Deterministic, distinct pages, including nonzero endpoints.
+                let page: Vec<_> = (0..ALBEDO_BYTES)
+                    .map(|j| (j.wrapping_mul(31).wrapping_add(i * 17 + 1)) as u8)
+                    .collect();
+                fs::write(dir.join(format!("{}.rgba", 100 + i)), page).unwrap();
+                path.to_str().unwrap().to_owned()
+            })
+            .collect();
+        let shared = dir.join("zz-shared.aem");
+        let mut model = triangle();
+        let len = model.len();
+        model[len - 4..].copy_from_slice(&100_u32.to_le_bytes());
+        fs::write(&shared, model).unwrap();
+        let shared = shared.to_str().unwrap();
+        for count in [1, 8, 32] {
+            let names = &paths[..count];
+            let check = |assets: &Assets| {
+                assert_eq!(assets.pixels.len(), count * ALBEDO_BYTES);
+                for (i, page) in assets.pixels.chunks_exact(ALBEDO_BYTES).enumerate() {
+                    assert!(page.iter().enumerate().all(|(j, &byte)| {
+                        byte == (j.wrapping_mul(31).wrapping_add(i * 17 + 1)) as u8
+                    }));
+                    let model = assets.models[&names[i]].as_ref().unwrap();
+                    assert_eq!(model.layers, [i as u32 + 1]);
+                }
+                if let Some(Some(model)) = assets.models.get(shared) {
+                    assert_eq!(model.layers, [1]);
+                }
+            };
+            let repeats = if count == 1 {
+                12
+            } else if count == 8 {
+                4
+            } else {
+                1
+            };
+            measure(&format!("{count}_cold"), repeats, || {
+                let mut assets = Assets::default();
+                assets.prepare(names.iter().map(String::as_str));
+                black_box(assets);
+            });
+            let mut warm = Assets::default();
+            warm.prepare(names.iter().map(String::as_str));
+            check(&warm);
+            let mut toggle = true;
+            measure(&format!("{count}_changed"), repeats, || {
+                if toggle {
+                    warm.prepare(names.iter().map(String::as_str).chain([shared]));
+                } else {
+                    warm.prepare(names.iter().map(String::as_str));
+                }
+                toggle = !toggle;
+                black_box(&warm.pixels);
+            });
+            check(&warm);
+            let revision = warm.revision;
+            if toggle {
+                warm.prepare(names.iter().map(String::as_str));
+            } else {
+                warm.prepare(names.iter().map(String::as_str).chain([shared]));
+            }
+            assert_eq!(warm.revision, revision);
+            check(&warm);
+        }
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
