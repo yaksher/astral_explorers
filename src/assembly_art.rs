@@ -248,8 +248,8 @@ impl Exterior<'_> {
         } else {
             shape.bottom_width
         };
-        !a.floating
-            && !other.floating
+        a.flush_face(upper)
+            && other.flush_face(!upper)
             && a.part.axial()
             && self.rim(upper)
             && a.touching_diameter(other, upper)
@@ -259,19 +259,7 @@ impl Exterior<'_> {
     /// Analytic motor faces are full-radius discs when stacked. A free
     /// nozzle or a turbine inlet cannot provide that surface.
     pub(crate) fn join_motor(&mut self, other: Instance, upper: bool) {
-        let spec = other.part.spec();
-        let flat = match spec.profile {
-            Profile::Booster => {
-                if upper {
-                    !other.exposed
-                } else {
-                    other.capped
-                }
-            }
-            Profile::Engine { .. } => !other.exposed || (!upper && !spec.airbreathing),
-            _ => false,
-        };
-        if flat && spec.model.is_empty() && self.matches(other, upper) {
+        if (other.part.motor() || other.part.booster()) && self.matches(other, upper) {
             if upper {
                 self.flush_upper = true;
             } else {
@@ -378,6 +366,33 @@ impl Exterior<'_> {
 mod tests {
     use super::*;
     use astral_explorers::craft::{Craft, Part};
+
+    #[test]
+    fn stock_flush_faces_agree_with_the_actual_joinable_rims() {
+        // Assembly decisions should not depend on optional asset loading or
+        // on how many other meshes used the draw budget in the current frame.
+        // Check the authored ends against each intact stock skin in isolation.
+        let mut assets = Assets::default();
+        for &part in astral_explorers::craft::parts() {
+            if !part.axial() || part.motor() || part.booster() {
+                continue;
+            }
+            let mut craft = Craft::empty();
+            craft.insert(part, 0).unwrap();
+            let instance = craft.check().instances()[0];
+            let path = crate::visual_art::assembly_model(part);
+            assets.prepare_with_visuals(std::iter::empty(), path.into_iter());
+            let skin = path.and_then(|p| assets.exterior(p, 0, instance, &mut [0; 2]));
+            for upper in [true, false] {
+                assert_eq!(
+                    instance.flush_face(upper),
+                    skin.as_ref().is_some_and(|s| s.rim(upper)),
+                    "{} upper={upper}",
+                    part.spec().label
+                );
+            }
+        }
+    }
 
     #[test]
     fn stale_or_missing_metadata_and_exhausted_art_budget_keep_the_free_bevel() {

@@ -19,6 +19,18 @@ pub enum PartCategory {
     Utility,
 }
 
+/// Circular rims available for a flush axial joint, independent of whether
+/// a particular client loads the optional artwork.
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum FlushEnds {
+    #[default]
+    None,
+    Top,
+    Bottom,
+    Both,
+}
+
 /// Reusable socket and geometry templates shared by contact and both renderers.
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(tag = "shape", rename_all = "snake_case", deny_unknown_fields)]
@@ -156,6 +168,8 @@ pub struct Spec {
     pub height: f32,
     pub width: f32,
     pub profile: Profile,
+    #[serde(default)]
+    flush_ends: FlushEnds,
     #[serde(default)]
     pub wall_offset_cm: i16,
     #[serde(deserialize_with = "save_code")]
@@ -300,6 +314,15 @@ pub struct Spec {
 }
 
 impl Spec {
+    pub(crate) fn flush_rim(&self, top: bool) -> bool {
+        match self.flush_ends {
+            FlushEnds::Both => true,
+            FlushEnds::Top => top,
+            FlushEnds::Bottom => !top,
+            FlushEnds::None => false,
+        }
+    }
+
     /// On compact wheels the whole fitting is one tread wide and one
     /// wheel diameter long. Aircraft have distinct axle and tyre sizes.
     pub fn wheels(&self) -> Undercarriage {

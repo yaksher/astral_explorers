@@ -2981,20 +2981,38 @@ mod tests {
 
     #[test]
     fn inline_sizing_previews_and_commits_both_diameters_in_one_edit() {
-        let original = Craft::decode("KSP7 0 ~02F0a~01AFa").unwrap();
         for hangar in [false, true] {
-            for part in [Part::SIC, Part::SIITaper] {
+            for (part, insert) in [
+                (Part::SIC, false),
+                (Part::SIC, true),
+                (Part::SIITaper, true),
+            ] {
+                let original = Craft::decode(if insert {
+                    "KSP7 0 ~02F0a~01AFa"
+                } else {
+                    "KSP7 0 ~02F0a"
+                })
+                .unwrap();
                 let mut e = Editor::with_design(original.clone(), "Fit", hangar);
-                let depth = e.report.instances()[1].depth;
+                let depth = e.report.instances()[0].bottom();
                 let joint = camera(&e).socket(depth);
                 click_stock_tile(&mut e, part);
-                let preview = place(&mut e, joint, true, false);
+                let preview = place(&mut e, joint, insert, false);
                 assert_eq!(preview.scene[11], 1.);
                 assert_eq!(e.craft, original);
                 assert!(e.undo.is_empty());
-                // The preview geometry reaches the real socket on both faces.
+                // The preview mesh already has the final end diameters,
+                // including the S-IC art's 8% bevel at its exposed end.
                 let mesh = &preview.model.mesh;
-                for (end, expected) in [(depth, 1.905), (depth + part.spec().height, 3.7)] {
+                let bottom = if insert { 3_700_000 } else { 1_905_000 };
+                let bevel = if insert { 1. } else { 0.92 };
+                for (end, expected) in [
+                    (depth, 1.905),
+                    (
+                        depth + part.spec().height,
+                        craft::TankShape::metres(bottom) as f32 * bevel,
+                    ),
+                ] {
                     let diameter = mesh
                         .indices
                         .iter()
@@ -3007,12 +3025,12 @@ mod tests {
                         "{part:?} {end}: {diameter}"
                     );
                 }
-                place(&mut e, joint, true, true);
+                place(&mut e, joint, insert, true);
                 assert_eq!(e.selected, Some(1));
                 assert_eq!(e.undo.len(), 1);
                 let fitted = e.craft.clone();
                 let shape = fitted.config(1).unwrap().tank.unwrap();
-                assert_eq!([shape.top_um, shape.bottom_um], [1_905_000, 3_700_000]);
+                assert_eq!([shape.top_um, shape.bottom_um], [1_905_000, bottom]);
                 assert_eq!(shape.height(), part.spec().height);
                 keypress(&mut e, b'Z', false);
                 assert_eq!(e.craft, original);

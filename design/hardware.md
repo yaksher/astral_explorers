@@ -27,9 +27,11 @@ Mercury and Columbia keep a 0.57 m and 1.15 m upper socket respectively for reco
 
 ## Adjustable tanks and booster cases
 
-Placing a tank or adjustable adaptor inline fits the touching diameter to
-the adjoining circular face. **Ctrl**-inserting at an occupied joint fits
-each end independently. Unattached ends and height retain their settings.
+Placement fits a diameter only when the adjoining circular face can join
+flush. At a free socket, a cylindrical tank matches both diameters to that
+face. A manually tapered tank or adjustable adaptor fits only its touching
+end and retains the free diameter. **Ctrl**-inserting at an occupied joint
+fits each eligible end independently. Height retains its setting.
 This fit happens on placement. Later slider edits, including **Shift** free
 adjustment, remain independent of neighboring parts.
 

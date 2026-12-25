@@ -283,6 +283,26 @@ impl Config {
 }
 
 impl Instance {
+    /// A stack node may carry a load without offering a circular joint.
+    /// Motors gain flat faces from their installed mounts and sleeves.
+    pub fn flush_face(self, top: bool) -> bool {
+        let spec = self.part.spec();
+        if self.floating || self.wing.is_some() || spec.imported || !spec.model.is_empty() {
+            return false;
+        }
+        match spec.profile {
+            Profile::Booster => {
+                if top {
+                    self.capped
+                } else {
+                    !self.exposed
+                }
+            }
+            Profile::Engine { .. } => !self.exposed || (top && !spec.airbreathing),
+            _ => spec.flush_rim(top),
+        }
+    }
+
     /// Diameter of the opposite face at a concentric joint. Both the
     /// editor magnets and installed engine sleeves use the flown geometry.
     pub fn touching_diameter(self, other: Self, above: bool) -> Option<f32> {

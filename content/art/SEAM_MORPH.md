@@ -104,6 +104,15 @@ face locations and transformed vertex data when loading each mesh. Straight barr
 malformed. An editable adapter needs both radii to fit the skin. It uses
 the procedural shell if either end is unavailable.
 
+The catalogue declares the eligible ends of each stock skin in
+[`flush_ends`](../parts.toml). Use `top`, `bottom`, or `both` for a
+circular rim that can join flush. Omit it for other shapes. This lets the
+editor size a new tank consistently even when a mesh fails to load or
+exceeds the draw budget. After changing a rim, run
+`cargo test --frozen --bin astral-explorers stock_flush_faces` to check
+the declarations against the actual artwork. Motor and booster ends use
+the installed geometry.
+
 The renderer reserves both draws before connecting the visible rims. For
 a touching pair it compares the fitted diameter on the lower end of one
 piece with the upper diameter of the piece below. A procedural rocket motor can also supply a full disc at an intact

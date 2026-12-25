@@ -1,6 +1,8 @@
 # Catalogue order determines the tiles in the assembly bay. Codes are permanent
 # save identifiers. Mass in kg, dimensions in m, thrust in N, Isp in s,
 # temperature in K, impact work in J and wall placement in cm.
+# flush_ends names circular sockets that can meet a matching rim without a bevel.
+# Motors and boosters determine this from the installed mount and shroud.
 # crush_depth is the available permanent travel in metres. Tanks buckle
 # along the stack. Engine bells shorten from the rim and rails fold inward.
 # Optional mount_crush adds folding travel to the installed fitting, in
@@ -508,6 +510,7 @@ impact = 100000
 [[parts]]
 name = "FriendshipCommand"
 code = 752
+flush_ends = "both"
 label = "Friendship 7"
 title = "Mercury Friendship 7 capsule"
 kind = "Crew command / 1 seat"
@@ -526,6 +529,7 @@ heat_limit = 1800
 [[parts]]
 name = "ColumbiaCommand"
 code = 753
+flush_ends = "both"
 label = "Columbia CM"
 title = "Columbia command module"
 kind = "Crew command / 3 seats"
@@ -630,6 +634,7 @@ cabin = false
 [[parts]]
 name = "SIC"
 code = 401
+flush_ends = "both"
 label = "S-IC"
 title = "Saturn S-IC"
 kind = "RP-1 / LOX · first stage"
@@ -669,6 +674,7 @@ oxidizer_ratio = 2.27
 [[parts]]
 name = "SII"
 code = 403
+flush_ends = "both"
 label = "S-II"
 title = "Saturn S-II"
 kind = "LH2 / LOX · second stage"
@@ -708,6 +714,7 @@ oxidizer_ratio = 5.5
 [[parts]]
 name = "SIVB"
 code = 405
+flush_ends = "both"
 label = "S-IVB"
 title = "Saturn S-IVB & IU"
 kind = "LH2 / LOX · restartable stage"
@@ -752,6 +759,7 @@ oxidizer_ratio = 5.5
 [[parts]]
 name = "SICCollar"
 code = 407
+flush_ends = "both"
 label = "S-IC ring"
 title = "S-IC interstage"
 kind = "10.06 m separation collar"
@@ -778,6 +786,7 @@ flex = 0.10
 [[parts]]
 name = "SIITaper"
 code = 409
+flush_ends = "both"
 label = "S-II cone"
 title = "S-II transition"
 kind = "6.61 to 10.06 m"
@@ -791,6 +800,7 @@ flex = 0.10
 [[parts]]
 name = "LunarTaper"
 code = 410
+flush_ends = "both"
 label = "SLA"
 title = "Spacecraft adapter"
 kind = "4.27 to 6.61 m"
@@ -1660,6 +1670,7 @@ cabin = true
 [[parts]]
 name = "AtrPassengerCabin"
 code = 608
+flush_ends = "both"
 label = "ATR cabin"
 title = "ATR-style passenger cabin"
 kind = "Passenger cabin / no command"
@@ -1738,6 +1749,7 @@ generator = 0.11
 # the tip. These game covers leave the attachment below the skirt.
 name = "AtlasNose"
 code = 650
+flush_ends = "bottom"
 profile = { shape = "nose" }
 width = 4.191
 height = 12.0137
@@ -1752,6 +1764,7 @@ wall_profile = [[0,0.2],[0.26,0.655],[1.2,1.0],[2.3,1.45],[3.5,1.76],[4.8,1.96],
 [[parts]]
 name = "ElectronNose"
 code = 651
+flush_ends = "bottom"
 profile = { shape = "nose" }
 width = 1.2
 height = 2.5
@@ -1770,6 +1783,7 @@ wall_profile = [[0,0.07],[0.052,0.159],[0.24,0.287],[0.5,0.432],[0.75,0.504],[1,
 [[parts]]
 name = "ElectronCoreTank"
 code = 680
+flush_ends = "both"
 label = "Electron core"
 title = "Electron first-stage tank"
 kind = "RP-1 / LOX · stack tank"
@@ -1785,6 +1799,7 @@ oxidizer_ratio = 2.5
 [[parts]]
 name = "ElectronUpperTank"
 code = 681
+flush_ends = "both"
 label = "Electron upper"
 title = "Electron upper-stage tank"
 kind = "RP-1 / LOX · stack tank"
@@ -1800,6 +1815,7 @@ oxidizer_ratio = 2.5
 [[parts]]
 name = "FalconCoreTank"
 code = 682
+flush_ends = "both"
 label = "Falcon core"
 title = "Falcon 9 first-stage tank"
 kind = "RP-1 / LOX · stack tank"
@@ -1815,6 +1831,7 @@ oxidizer_ratio = 2.35
 [[parts]]
 name = "FalconUpperTank"
 code = 683
+flush_ends = "both"
 label = "Falcon upper"
 title = "Falcon 9 upper-stage tank"
 kind = "RP-1 / LOX · stack tank"
@@ -1830,6 +1847,7 @@ oxidizer_ratio = 2.35
 [[parts]]
 name = "SmallCoreTank"
 code = 684
+flush_ends = "both"
 label = "1.25 m core"
 title = "Long 1.25 m core tank"
 kind = "1.25 m · stack tank"
@@ -1845,6 +1863,7 @@ oxidizer_ratio = 2.5
 [[parts]]
 name = "MediumCoreTank"
 code = 685
+flush_ends = "both"
 label = "2.5 m core"
 title = "Long 2.5 m core tank"
 kind = "2.5 m · stack tank"
@@ -1860,6 +1879,7 @@ oxidizer_ratio = 2.35
 [[parts]]
 name = "CentaurTank"
 code = 686
+flush_ends = "both"
 label = "Centaur D-1A"
 title = "Centaur D-1A upper-stage tank"
 kind = "LH2 / LOX · stack tank"
@@ -1875,6 +1895,7 @@ oxidizer_ratio = 5
 [[parts]]
 name = "MediumUpperTank"
 code = 687
+flush_ends = "both"
 label = "2.5 m upper"
 title = "Light 2.5 m upper-stage tank"
 kind = "LH2 / LOX · stack tank"
@@ -1995,6 +2016,7 @@ oxidizer_ratio = 1.6
 [[parts]]
 name = "LaunchVehicleStageAdapter"
 code = 695
+flush_ends = "both"
 label = "LVSA"
 title = "Artemis launch vehicle stage adapter"
 kind = "5 to 8.4 m · fixed"
@@ -2007,6 +2029,7 @@ impact = 2400000
 [[parts]]
 name = "MotorizedLightband"
 code = 696
+flush_ends = "both"
 label = "Lightband"
 title = "Motorized payload separation ring"
 kind = "0.43 m · staged release"
@@ -2020,6 +2043,7 @@ ejection_energy = 6.1
 [[parts]]
 name = "FalconInterstage"
 code = 697
+flush_ends = "both"
 label = "Falcon ring"
 title = "Falcon 9 inline interstage"
 kind = "3.7 m · staged release"
@@ -2033,6 +2057,7 @@ ejection_energy = 45000
 [[parts]]
 name = "ElectronInterstage"
 code = 698
+flush_ends = "both"
 label = "Electron ring"
 title = "Electron pneumatic interstage"
 kind = "1.2 m · staged release"
@@ -2121,6 +2146,7 @@ impact = 260000
 [[parts]]
 name = "AtrLfFuselage"
 code = 722
+flush_ends = "both"
 profile = { shape = "tank" }
 height = 1.9
 width = 2.95
@@ -2294,6 +2320,7 @@ impact = 54000
 [[parts]]
 name = "MercuryRingsail"
 code = 755
+flush_ends = "bottom"
 label = "Single ringsail"
 title = "Mercury single ringsail pack"
 kind = "Staged canopy / opens at 3 km"
@@ -2327,6 +2354,7 @@ deploy_altitude = 3048
 [[parts]]
 name = "ApolloRingsail"
 code = 756
+flush_ends = "bottom"
 label = "Triple ringsail"
 title = "Apollo triple ringsail pack"
 kind = "Staged canopy / opens at 3 km"

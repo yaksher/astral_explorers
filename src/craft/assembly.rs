@@ -468,8 +468,8 @@ impl Craft {
         Ok((next, selected))
     }
 
-    /// Only the two boundaries of a graft are new joints. Keep the lifted
-    /// branch's internal tapers, the fixed neighbors and all free ends.
+    /// Fit only new joints. An untapered tank also matches its free end to
+    /// the receiving socket so placement keeps it cylindrical.
     fn fit_node_ends(
         &mut self,
         layout: &[Instance],
@@ -478,52 +478,60 @@ impl Craft {
         slot: usize,
     ) -> bool {
         let mut changed = false;
-        for pair in layout.windows(2) {
-            let (a, b) = (pair[0], pair[1]);
-            if a.column != b.column {
-                continue;
-            }
-            let (here, mut other, above) = match (held.contains(a.index), held.contains(b.index)) {
-                (false, true) => (b, a, true),
-                (true, false) => (a, b, false),
-                _ => continue,
-            };
-            if !here.part.tank() && !here.part.adapter() {
+        for (i, &here) in layout.iter().enumerate() {
+            if !(held.contains(here.index) && (here.part.tank() || here.part.adapter())) {
                 continue;
             }
             let Some(stock) = TankShape::for_part(here.part) else {
                 continue;
             };
-            // A stock diameter can temporarily uncover a smaller motor
-            // between matched stages. Use the receiving sleeve as it was
-            // before insertion, but check alignment in the new layout.
-            if !above
-                && other.part.motor()
-                && original
-                    .stack
-                    .get(slot + 1)
-                    .is_some_and(|p| p.part.separator())
-            {
-                other.shroud_width = original.layout()[slot].shroud_width;
-            }
-            let Some(diameter) = here.socket_diameter_um(other, above) else {
+            let same_column = |v: &Instance| v.column == here.column;
+            let above = layout[..i].last().copied().filter(same_column);
+            let below = layout.get(i + 1).copied().filter(same_column);
+            let fit = |mut other: Instance, top: bool| {
+                if held.contains(other.index) || !here.flush_face(top) || !other.flush_face(!top) {
+                    return None;
+                }
+                // Inserting the stock diameter can temporarily uncover a
+                // motor. Keep its installed sleeve, but use the new pose.
+                if !top
+                    && other.part.motor()
+                    && original
+                        .stack
+                        .get(slot + 1)
+                        .is_some_and(|p| p.part.separator())
+                {
+                    other.shroud_width = original.layout()[slot].shroud_width;
+                }
+                here.socket_diameter_um(other, top)
+            };
+            // Resolve both ends before editing the shape. A nearby but
+            // nonconcentric part leaves the opposite end free.
+            let top = above.and_then(|v| fit(v, true));
+            let bottom = below.and_then(|v| fit(v, false));
+            let Some(diameter) = top.or(bottom) else {
                 continue;
             };
-            // All linked copies share one logical config. Apply both ends
-            // together before checking the new hull and its radial mounts.
             let config = match self.locate(here.index) {
                 Some(Center(i)) => &mut self.stack[i].config,
                 Some(Side(r, i)) => &mut self.rings[r].stack[i].config,
                 _ => unreachable!("axial tank or adapter"),
             };
-            let mut shape = config.tank.unwrap_or(stock);
-            let end = if above {
-                &mut shape.top_um
-            } else {
-                &mut shape.bottom_um
+            let previous = config.tank.unwrap_or(stock);
+            // Keep both manual tapers and internal joints in copied stacks.
+            let cylinder = here.part.tank()
+                && previous.top_um == previous.bottom_um
+                && ![above, below]
+                    .into_iter()
+                    .flatten()
+                    .any(|v| held.contains(v.index));
+            let free = cylinder.then_some(diameter);
+            let shape = TankShape {
+                top_um: top.or(free).unwrap_or(previous.top_um),
+                bottom_um: bottom.or(free).unwrap_or(previous.bottom_um),
+                ..previous
             };
-            if *end != diameter {
-                *end = diameter;
+            if shape != previous {
                 config.tank = (shape != stock).then_some(shape);
                 changed = true;
             }
@@ -947,7 +955,7 @@ mod tests {
     }
 
     #[test]
-    fn inline_sizing_matches_each_contact_and_preserves_the_open_end() {
+    fn inline_sizing_keeps_new_tanks_cylindrical_at_free_nodes() {
         for part in [Part::SIC, Part::SIITaper] {
             let stock = TankShape::for_part(part).unwrap();
             let capsule = Craft::decode("KSP7 0 ~02F0a").unwrap();
@@ -958,6 +966,11 @@ mod tests {
                     false,
                     TankShape {
                         top_um: 1_905_000,
+                        bottom_um: if part.tank() {
+                            1_905_000
+                        } else {
+                            stock.bottom_um
+                        },
                         ..stock
                     },
                 ),
@@ -966,6 +979,7 @@ mod tests {
                     true,
                     TankShape {
                         bottom_um: 3_700_000,
+                        top_um: if part.tank() { 3_700_000 } else { stock.top_um },
                         ..stock
                     },
                 ),
@@ -1002,6 +1016,50 @@ mod tests {
     }
 
     #[test]
+    fn inline_sizing_skips_faces_that_cannot_join_flush() {
+        let lower = Node {
+            index: 0,
+            top: false,
+        };
+        let upper = Node {
+            index: 0,
+            top: true,
+        };
+        for host in [
+            Part::EagleCommand,
+            Part::DoveFrontCabin,
+            Part::DoveLfFuselage,
+            Part::EagleLandingGear,
+            Part::from_code(750).unwrap(), // box-shaped probe
+            Part::from_code(763).unwrap(), // dish
+        ] {
+            let mut original = Craft::empty();
+            original.insert(host, 0).unwrap();
+            for part in [Part::SIC, Part::SIITaper] {
+                let (placed, i) = original.placed(New(part), lower, false).unwrap();
+                assert_eq!(placed.config(i), Some(Config::for_part(part)), "{host:?}");
+            }
+        }
+
+        let mut intake = Craft::empty();
+        intake.insert(Part::JT8D, 0).unwrap();
+        let (jet, i) = intake.placed(New(Part::SIC), upper, false).unwrap();
+        assert_eq!(jet.config(i).unwrap().tank, None);
+
+        // A noncircular tank retains its authored fuselage even when the
+        // receiving part is a round tank. Circular cabin ends still fit.
+        let mut round = Craft::empty();
+        round.insert(Part::from_code(608).unwrap(), 0).unwrap();
+        let (dove, i) = round
+            .placed(New(Part::DoveLfFuselage), lower, false)
+            .unwrap();
+        assert_eq!(dove.config(i).unwrap().tank, None);
+        let (tank, i) = round.placed(New(Part::SIC), lower, false).unwrap();
+        let shape = tank.config(i).unwrap().tank.unwrap();
+        assert_eq!([shape.top_um, shape.bottom_um], [2_950_000; 2]);
+    }
+
+    #[test]
     fn inline_sizing_uses_the_installed_engine_sleeve() {
         let craft = Craft::lunar();
         // Inserting the stock preset temporarily uncovers the smaller
@@ -1018,7 +1076,10 @@ mod tests {
                 )
                 .unwrap();
             let shape = placed.config(i).unwrap().tank.unwrap();
-            assert_eq!([shape.top_um, shape.bottom_um], [4_270_000; 2]);
+            // The gear above has no circular rim. The adapter retains
+            // its preset top, while a tank stays cylindrical at the sleeve.
+            let top = if part.tank() { 4_270_000 } else { 6_614_160 };
+            assert_eq!([shape.top_um, shape.bottom_um], [top, 4_270_000]);
             assert!(placed.layout()[i + 1].sleeved());
         }
     }
@@ -1081,6 +1142,32 @@ mod tests {
         let (gapped, id) = base.placed(Existing(i), node, true).unwrap();
         shape.bottom_um = 800_000;
         assert_eq!(gapped.config(id).unwrap().tank, Some(shape));
+
+        // When a previously resized cylinder moves to a free node, its
+        // shape stays cylindrical while its other settings follow it.
+        let mut cylinder = config;
+        cylinder.tank.as_mut().unwrap().top_um = 800_000;
+        base.set_config(i, cylinder).unwrap();
+        // Only the concentric upper socket fits, despite the second
+        // part being beside the other end in the stack.
+        let (gapped, id) = base.placed(Existing(i), node, true).unwrap();
+        let fitted = gapped.config(id).unwrap().tank.unwrap();
+        assert_eq!([fitted.top_um, fitted.bottom_um], [1_905_000; 2]);
+
+        let upper_socket = Node {
+            index: 0,
+            top: true,
+        };
+        let (fitted, id) = base.placed(Existing(i), upper_socket, false).unwrap();
+        shape.top_um = 3_000_000;
+        shape.bottom_um = 3_000_000;
+        assert_eq!(
+            fitted.config(id),
+            Some(Config {
+                tank: Some(shape),
+                ..config
+            })
+        );
     }
 
     #[test]
@@ -1093,10 +1180,25 @@ mod tests {
             index: side,
             top: false,
         };
-        // One free 10 m end would extend into the core. The red preview
-        // should still show the fitted upper end on both copies.
-        let error = craft
-            .preview_placement(New(Part::SIC), socket, false, 0, [0; 3])
+        // Both copies clear the core when the free end matches the socket.
+        let (extended, i) = craft.placed(New(Part::SIC), socket, false).unwrap();
+        assert_eq!(extended.copies(i), 2);
+        let shape = extended.config(i).unwrap().tank.unwrap();
+        assert_eq!([shape.top_um, shape.bottom_um], [1_250_000; 2]);
+        assert_eq!(extended.removed(i).unwrap(), craft);
+
+        // A deliberate taper still extends into the core. Both copies of
+        // the overlap preview should show the fitted upper end.
+        let (mut loose, i) = craft.loose_part(Part::SIC).unwrap();
+        let mut config = loose.config(i).unwrap();
+        let stock = TankShape::for_part(Part::SIC).unwrap();
+        config.tank = Some(TankShape {
+            top_um: 2_000_000,
+            ..stock
+        });
+        loose.set_config(i, config).unwrap();
+        let error = loose
+            .preview_placement(Existing(i), socket, false, 0, [0; 3])
             .unwrap_err();
         let PlacementError::Overlap(ghost) = error else {
             panic!("expected overlap")
@@ -1118,7 +1220,7 @@ mod tests {
 
     #[test]
     fn inline_sizing_only_changes_the_outer_connections_of_a_copy() {
-        let craft = Craft::decode("KSP15 0 ~02F0a~0193a[1.2:1.6:2:M]~0199a[1.7:2.75:2:M]").unwrap();
+        let craft = Craft::decode("KSP15 0 ~02F0a~0193a[1.6:1.6:2:M]~0199a[1.7:1.7:2:M]").unwrap();
         let (loose, copy) = craft.duplicated(1, [0; 3]).unwrap();
         let (fitted, i) = loose
             .placed(
@@ -1137,7 +1239,7 @@ mod tests {
             (shape.top_um, shape.bottom_um)
         };
         assert_eq!(ends(1), (1_905_000, 1_600_000));
-        assert_eq!(ends(2), (1_700_000, 1_200_000));
+        assert_eq!(ends(2), (1_700_000, 1_600_000));
         assert_eq!(fitted.config(3), craft.config(1));
         assert_eq!(fitted.config(4), craft.config(2));
     }
