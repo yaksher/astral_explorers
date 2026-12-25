@@ -1,0 +1,83 @@
+{
+  "source": "research/hardware/catalogue/{launch,spacecraft}.toml (IDs only)",
+  "expected": 23,
+  "completed": 5,
+  "entries": [
+    {
+      "record": "01-rutherford",
+      "kind": "decorative-exterior",
+      "folder": "01-rutherford",
+      "sha256": {
+        "art.json": "47ac35f7cb9977e1def433b14ab4c8bf5813d21d5f0089cac8b1395ac44c6b99",
+        "preview.png": "cd7fef96bf3b823b664bd76487235f95ec8239376e669ea1621c36d2115c183a",
+        "model.aem": "a15189b1b3f689d7fce94e998df8db4c1bb08c6f97df917d97b81a91310c60cd",
+        "1.rgba": "8a9e6006db15d7c7b9403189385f683f77fc0f49ee4740454bcc08ffba2ea364"
+      }
+    },
+    {
+      "record": "02-merlin",
+      "kind": "decorative-exterior",
+      "folder": "02-merlin",
+      "sha256": {
+        "art.json": "fe17343b799759047026e1b5d52eabf81b973b8843deedf337b802ad150040db",
+        "preview.png": "ae4818db15a7484721c01539cd078425fd9bccfe8ef514e1cfc7722d18c2a468",
+        "model.aem": "a24d8bc566a52df8f9aeaf1a5b6059a035fd8be71bf308c8c7b3537d3aa735e6",
+        "1.rgba": "31b61cd7e58eab9acedaf5eaccfbb92833c0b14ec8899b54bbaec975cfa91686"
+      }
+    },
+    {
+      "record": "03-rs25",
+      "kind": "decorative-exterior",
+      "folder": "03-rs25",
+      "sha256": {
+        "art.json": "46b3d7101a2ba917a82cbd3d890aae2aacf967eb2e204a7b945a6a68c3a5327d",
+        "preview.png": "a579c52dba06db98de38739cff9f75bd965077f2b527187563e552f9f6342bc0",
+        "model.aem": "7c1a7a32efdc487cb7a8a35d15602d8ed71146fbc70abc0d82cb81b92e2ac6a2",
+        "1.rgba": "97087dcc82519c2f62ecc997aa20bebe0cbb03d34713e86b2ba166e156d48104"
+      }
+    },
+    {
+      "record": "04-f1",
+      "kind": "decorative-exterior",
+      "folder": "04-f1",
+      "sha256": {
+        "art.json": "7bec4d9586aef5c8e7855ddd6895e9693bc47adf7d7e2d57def6fc54d52c72c0",
+        "preview.png": "8927ab7f619033dc95e2d405fb63321d8b714ba7a6f2d9174ffd7b5c55e8afe8",
+        "model.aem": "c359ff63f9fd9865f5d7579f7ea2c53236371f9c77c0bda3ef69ab88b1d292b8",
+        "1.rgba": "3907012133e7eb633137597d581b8ec8976f64faec7069815b0cd291ad2e474d"
+      }
+    },
+    {
+      "record": "05-rutherford-vac",
+      "kind": "decorative-exterior",
+      "folder": "05-rutherford-vac",
+      "sha256": {
+        "art.json": "f1804760feabd45435d5fde6311b7bdfc1086c9adf9170913323ca5c6684069b",
+        "preview.png": "ffe581befea7b038c33b8ff40ef56f02e91794ccd381cf0167f94b4a86de13f4",
+        "model.aem": "428619cb24df5373ebf7132268082823136480ed1cba850417a44fffd034a54f",
+        "1.rgba": "3d00a7ef5bdb7a033ab0baaf66affd0e801283436deef841926295a4a211f2b1"
+      }
+    }
+  ],
+  "pending": [
+    "06-rl10",
+    "07-merlin-vac",
+    "08-j2",
+    "09-psom-xl",
+    "10-p120c",
+    "11-gr1",
+    "12-sm-quad",
+    "13-surveyor",
+    "14-mle",
+    "15-aps",
+    "16-dps",
+    "17-sps",
+    "electron-nine",
+    "falcon-nine",
+    "centaur-twin",
+    "sic-five",
+    "sii-five",
+    "sivb-single"
+  ],
+  "note": "Decorative artwork only; no engineering dimensions or operational layout. Packs are display references."
+}
