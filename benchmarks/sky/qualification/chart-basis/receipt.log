@@ -1,0 +1,11 @@
+Exact base 7fc60da58b79fd9738d5936f333e719ac1de7570; actual production converter.
+Linux SDL offscreen CPU llvmpipe, pinned ICD, Vulkan validation enabled.
+Baseline: 32 identical neutral 32768-byte readbacks.
+Alternate: 32 identical neutral 32768-byte readbacks.
+Both: 4 bases x 256 vectors, max channel errors 0, 0, 0, 5.960464477539063e-08.
+Entire baseline and alternate RGBA32F readback cmp exact.
+Baseline readback e06906445c923f97cfd696c8e59e0ab1e0c30be25160db8a8cad254c84870580
+Alternate readback e06906445c923f97cfd696c8e59e0ab1e0c30be25160db8a8cad254c84870580
+Baseline shader 9ba036f9f78ce7e2dd923cb6e419d6a4bc0726ae3db587892cfbf23f2be5cc46
+Alternate shader fabaab943a9db8c4ea3e11616d53843db2dfa5a2a1e42023cdd3c0b933b7876a
+No production shader change or benchmark claim.

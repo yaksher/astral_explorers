@@ -8,7 +8,7 @@ mod assembly_mesh;
 pub(crate) use assembly_mesh::AssemblyCache;
 #[path = "imported_mesh.rs"]
 mod imported;
-pub(crate) use imported::{render_thumbnail, render_visual_thumbnail, visual_mesh};
+pub(crate) use imported::{open_regular, render_thumbnail, render_visual_thumbnail, visual_mesh};
 #[path = "propeller_mesh.rs"]
 mod propeller;
 pub(crate) use propeller::has_rotor;

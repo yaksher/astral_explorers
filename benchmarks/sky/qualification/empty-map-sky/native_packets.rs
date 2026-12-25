@@ -60,7 +60,8 @@ fn main() {
         let mut scene = [0.; 92];
         scene[0] = w as f32;
         scene[1] = h as f32;
-        scene[2] = 2.;
+        // Neutral full-view rectangle, as Canvas::scene sets in the game.
+        scene[2..7].copy_from_slice(&[2., 0., 0., w as f32, h as f32]);
         scene[16..19].copy_from_slice(&[pivot[0] as f32, pivot[1] as f32, focal as f32]);
         for (i, v) in [(19, right), (22, up), (25, forward)] {
             scene[i..i + 3].copy_from_slice(&[v.x as f32, v.y as f32, v.z as f32]);

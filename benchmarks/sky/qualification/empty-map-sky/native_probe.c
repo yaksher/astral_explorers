@@ -136,7 +136,7 @@ static bool timed_checks(Renderer *r,SDL_GPUTransferBuffer *read,const Fixture *
 }
 static void cleanup(Renderer *r){
     if(!r->gpu)return;
-    SDL_WaitForGPUIdle(r->gpu);release_scenery_stage(r);thumbnail_cache_clear(r);
+    SDL_WaitForGPUIdle(r->gpu);release_scenery_stage(r);thumbnail_cache_clear(r);clear_ui_ranges(r);
     for(int i=0;i<PIPE_COUNT;i++)if(r->pipelines[i])SDL_ReleaseGPUGraphicsPipeline(r->gpu,r->pipelines[i]);
     if(r->sky_compute)SDL_ReleaseGPUComputePipeline(r->gpu,r->sky_compute);
     release_empty_sky(r);

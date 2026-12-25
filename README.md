@@ -345,7 +345,7 @@ Press **Esc** to pause. Choose **Save run** (**S**) and wait for **Run saved**. 
 
 The grid tab shows **All parts**. Hover over a tab on the left to see its name. Empty categories are hidden. Choose **Find** or press **Ctrl+F** to search by a part or engine name. Look for probes in **Pods**, reaction wheels and RCS thrusters in **Command and Control**, landing legs in **Ground** and parachutes and passenger cabins in **Utility**. Some practice scenarios and example craft load additional parts. To capture a tab, run `cargo run --locked -- --capture target/electrical.png bay --category Electrical`.
 
-Scroll over the parts list or drag its scrollbar to browse longer categories. The top-left tools select placement, translation, rotation, welding and strut placement. Use the row above the symmetry wheel to check mass, thrust, loads, aerodynamics and landing gear. The bottom bar shows vehicle totals and previews changes while you place a part.
+Scroll over the parts list or drag its scrollbar to browse longer categories. When no part is selected or held, **Ctrl+Shift+Up/Down** pages through the catalogue, and **Ctrl+Shift+Left/Right** jumps to its first or last page. The top-left tools select placement, translation, rotation, welding and strut placement. Use the row above the symmetry wheel to check mass, thrust, loads, aerodynamics and landing gear. The bottom bar shows vehicle totals and previews changes while you place a part.
 
 Click the pencil beside the craft title and type a name. **Enter** applies it and **Esc** cancels. Names can contain up to 48 printable ASCII characters. Avoid slashes, colons and a leading dot.
 

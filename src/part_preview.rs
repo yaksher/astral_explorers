@@ -133,7 +133,7 @@ impl Preview {
         // Existing static art remains the fallback for such parts.
         if !s.model.is_empty() {
             let mut header = [0; 16];
-            std::fs::File::open(&*s.model)
+            vehicle::open_regular(std::path::Path::new(&*s.model))
                 .ok()?
                 .read_exact(&mut header)
                 .ok()?;

@@ -10,7 +10,7 @@ mod thumbnail;
 use astral_explorers::render::ALBEDO_BYTES;
 use std::{
     collections::BTreeMap,
-    fs::File,
+    fs::{self, File},
     io::{self, Read},
     path::{Path, PathBuf},
 };
@@ -92,8 +92,27 @@ fn invalid() -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, "invalid AEM1 mesh")
 }
 
-fn read(path: &Path, limit: usize) -> io::Result<Vec<u8>> {
+fn nonregular() -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidInput, "Not a regular local art file")
+}
+
+pub(crate) fn open_regular(path: &Path) -> io::Result<File> {
+    // Check before open: a stable FIFO or device can block in File::open
+    // itself. Follow symlinks, preserving existing regular-file aliases.
+    if !fs::metadata(path)?.is_file() {
+        return Err(nonregular());
+    }
     let file = File::open(path)?;
+    // Verify the opened handle as well before any read or allocation.
+    // This is not an adversarial directory-race or nonblocking-open guarantee.
+    if !file.metadata()?.is_file() {
+        return Err(nonregular());
+    }
+    Ok(file)
+}
+
+fn read(path: &Path, limit: usize) -> io::Result<Vec<u8>> {
+    let file = open_regular(path)?;
     let mut bytes = Vec::new();
     file.take(limit as u64 + 1).read_to_end(&mut bytes)?;
     if bytes.len() > limit {
@@ -106,7 +125,7 @@ fn read(path: &Path, limit: usize) -> io::Result<Vec<u8>> {
 // Read one bounded page directly into its unused tail instead of allocating
 // and then copying a second 1 MiB buffer for each unique map.
 fn append_page(path: &Path, pixels: &mut Vec<u8>) -> io::Result<bool> {
-    let mut file = File::open(path)?;
+    let mut file = open_regular(path)?;
     let start = pixels.len();
     let result = (|| {
         pixels.try_reserve(ALBEDO_BYTES).map_err(io::Error::other)?;
@@ -262,8 +281,10 @@ fn read_visual(path: &Path) -> Option<(Model, Vec<Option<Vec<u8>>>)> {
         if !meta.is_file() || meta.len() != ALBEDO_BYTES as u64 {
             return None;
         }
-        let bytes = read(page, ALBEDO_BYTES).ok()?;
-        if bytes.len() != ALBEDO_BYTES {
+        // Read exactly one page into its final allocation. The generic
+        // bounded reader may double capacity while probing for EOF.
+        let mut bytes = Vec::new();
+        if !append_page(page, &mut bytes).ok()? {
             return None;
         }
         maps.push(Some(bytes));
@@ -490,6 +511,8 @@ mod tests {
         let model = dir.join("art.aem");
         let texture = dir.join("42.rgba");
         fs::write(&model, triangle()).unwrap();
+        assert!(visual_mesh(&model).is_none());
+        fs::write(&texture, []).unwrap();
         assert!(visual_mesh(&model).is_none());
         fs::write(&texture, vec![72; ALBEDO_BYTES - 1]).unwrap();
         assert!(visual_mesh(&model).is_none());
@@ -926,3 +949,7 @@ mod tests {
         assert!(models > 0 && textured > 0);
     }
 }
+
+#[cfg(test)]
+#[path = "imported_mesh_file_tests.rs"]
+mod file_tests;
