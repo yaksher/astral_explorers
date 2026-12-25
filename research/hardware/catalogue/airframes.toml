@@ -1,0 +1,125 @@
+[[part]]
+id = "39-sic-fin"
+name = "Saturn S-IC fixed fin"
+boundary = "One passive fin with root fitting. Excludes the engine shroud and stage structure."
+p = { reference_fin_area_m2 = 6.9677, reference_root_chord_m = 3.5052, reference_tip_chord_m = 1.397, reference_span_m = 3.5306, width_m = 0.381, reference_fin_set_kg = 923.15, reference_le_sweep_deg = 30, reference_fin_dynamic_pressure_pa = 68947 }
+m = { height_m = 3.5, depth_m = 3.53, dry_kg = 231, tip_chord_m = 0.45, wing_area_m2 = 6.97175, sweep_deg = 16, aspect_ratio = 3.575, lift_slope_per_rad = 3.517, zero_lift_cd = 0.018, induced_drag_factor = 0.1187, cl_max = 0.85 }
+note = "Marshall lists four fins totaling 2,035.2 lb, so one installed fin is estimated at one quarter. The real outline is nontrapezoidal. Preserve root chord, span and planform area in the game by shortening the equivalent tip chord. Mid-chord sweep is inferred from the published leading-edge sweep and published chord taper. Use e = 0.75. Low-subsonic panel model with effective aspect ratio 2b²/S for a mirrored pair or body-root image, lift slope a₀/(1+a₀/(πeAR)) with a₀ = 2π cos(mid-chord sweep), and CD = CD0 + CL²/(πeAR). CD0 and CL limit are game estimates. These coefficients are for low speed only. The published dynamic pressure converts 1,440 lbf/ft² and is a historical design point."
+sources = ["NASA Marshall, A Historical Review of Launch Vehicle Aerodynamic Surfaces, Saturn V section and Fig. 42 — https://ntrs.nasa.gov/api/citations/19960024281/downloads/19960024281.pdf#page=52", "NASA Glenn, Induced Drag Coefficient — https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/induced-drag-coefficient/"]
+
+[[part]]
+id = "40-dove-cockpit"
+name = "Dove cockpit"
+boundary = "Tapered nose with two crew seats, glazing, avionics, shell and aft end ring. Excludes crew and fuel."
+p = { reference_aircraft_gross_kg = 4060, reference_vip_seats = 6 }
+m = { height_m = 3.15, width_m = 1.75, depth_m = 1.9, dry_kg = 320, seats = 2, fuel_kg = 0, length_adjustment_min_m = 2.3625, length_adjustment_max_m = 4.725 }
+note = "Dove external cross-section is a scale estimate from the museum exterior and a two-abreast cabin. The unpressurized alloy shell allowance is 16 kg/m² of wetted skin including frames and floor. Nose wetted area is 74% of the straight shell, with 39 kg for glazing and seats and about 67 kg for flight systems. Baseline cockpit length is assumed. Estimated mass is a baseline with roughly ±35% uncertainty. For an adjustable straight section, scale shell and tank mass and volume with length and recalculate whole seat rows."
+sources = ["De Havilland Aircraft Museum, DH104 Dove Mk.8, exhibit — https://www.dehavillandmuseum.co.uk/aircraft/de-havilland-dh104-dove-mk-8/"]
+
+[[part]]
+id = "40-dove-cabin"
+name = "Dove straight cabin"
+boundary = "Straight occupied shell, floor, seats and two end rings. Excludes occupants, baggage, cockpit and fuel."
+p = { reference_aircraft_gross_kg = 4060, reference_vip_seats = 6 }
+m = { height_m = 2.15, width_m = 1.75, depth_m = 1.9, dry_kg = 270, seats = 4, fuel_kg = 0, length_adjustment_min_m = 1.6125, length_adjustment_max_m = 3.225 }
+note = "Dove external cross-section is a scale estimate from the museum exterior and a two-abreast cabin. The unpressurized alloy shell allowance is 16 kg/m² of wetted skin including frames and floor. Seat count floors section length / 0.82 m pitch at 2 seats abreast. Dry mass adds 12 kg per seat and 24 kg of ring and furnishings allowance. Estimated mass is a baseline with roughly ±35% uncertainty. For an adjustable straight section, scale shell and tank mass and volume with length and recalculate whole seat rows."
+sources = ["De Havilland Aircraft Museum, DH104 Dove Mk.8, exhibit — https://www.dehavillandmuseum.co.uk/aircraft/de-havilland-dh104-dove-mk-8/"]
+
+[[part]]
+id = "40-dove-lf"
+name = "Dove straight liquid-fuel section"
+boundary = "Straight shell with an isolated tank, baffles, fittings and two end rings. Excludes liquid fuel and occupants."
+p = { reference_aircraft_gross_kg = 4060, reference_vip_seats = 6 }
+m = { height_m = 1.2, width_m = 1.75, depth_m = 1.9, dry_kg = 265, seats = 0, fuel_kg = 1400, length_adjustment_min_m = 0.9, length_adjustment_max_m = 1.8 }
+note = "Dove external cross-section is a scale estimate from the museum exterior and a two-abreast cabin. The unpressurized alloy shell allowance is 16 kg/m² of wetted skin including frames and floor. Capacity uses πwdL/4 × 0.56 wetted fuel-volume fraction × 800 kg/m³, rounded to 10 kg. The fraction allows for shell, systems, tank void and ullage. Dry mass adds 9.5% of fuel capacity for tank hardware and 22 kg for fittings. Estimated mass is a baseline with roughly ±35% uncertainty. For an adjustable straight section, scale shell and tank mass and volume with length and recalculate whole seat rows."
+sources = ["De Havilland Aircraft Museum, DH104 Dove Mk.8, exhibit — https://www.dehavillandmuseum.co.uk/aircraft/de-havilland-dh104-dove-mk-8/"]
+
+[[part]]
+id = "40-atr-cockpit"
+name = "ATR 72-600 cockpit"
+boundary = "Tapered nose with two crew seats, glazing, avionics, shell and aft end ring. Excludes crew and fuel."
+p = { reference_cabin_width_m = 2.57, reference_cabin_height_m = 1.91, reference_aircraft_length_m = 27.17 }
+m = { height_m = 4.2, width_m = 2.86, depth_m = 2.95, dry_kg = 885, seats = 2, fuel_kg = 0, length_adjustment_min_m = 3.15, length_adjustment_max_m = 6.3 }
+note = "The ATR interior dimensions anchor the estimated external width and depth. The modeled section includes the lower floor and crown. Use 25 kg/m² of wetted skin for a pressurized transport shell with frames and floor. Nose wetted area is 74% of the straight shell, with 78 kg for glazing and seats and about 96 kg for flight systems. Baseline cockpit length is assumed. Estimated mass is a baseline with roughly ±35% uncertainty. For an adjustable straight section, scale shell and tank mass and volume with length and recalculate whole seat rows."
+sources = ["ATR, HighLine brochure p. 19 — https://www.atr-aircraft.com/wp-content/uploads/2023/04/ATR-HighLine-Brochure2024.pdf#page=19", "ATR, 72-600 aircraft dimensions — https://www.atr-aircraft.com/regional-mobility/regional-aircraft/atr-72-600/"]
+
+[[part]]
+id = "40-atr-cabin"
+name = "ATR 72-600 straight cabin"
+boundary = "Straight occupied shell, floor, seats and two end rings. Excludes occupants, baggage, cockpit and fuel."
+p = { reference_cabin_width_m = 2.57, reference_cabin_height_m = 1.91, reference_aircraft_length_m = 27.17 }
+m = { height_m = 2.45, width_m = 2.86, depth_m = 2.95, dry_kg = 725, seats = 12, fuel_kg = 0, length_adjustment_min_m = 1.8375, length_adjustment_max_m = 3.675 }
+note = "The ATR interior dimensions anchor the estimated external width and depth. The modeled section includes the lower floor and crown. Use 25 kg/m² of wetted skin for a pressurized transport shell with frames and floor. Seat count floors section length / 0.76 m pitch at 4 seats abreast. Dry mass adds 12 kg per seat and 24 kg of ring and furnishings allowance. Estimated mass is a baseline with roughly ±35% uncertainty. For an adjustable straight section, scale shell and tank mass and volume with length and recalculate whole seat rows."
+sources = ["ATR, HighLine brochure p. 19 — https://www.atr-aircraft.com/wp-content/uploads/2023/04/ATR-HighLine-Brochure2024.pdf#page=19", "ATR, 72-600 aircraft dimensions — https://www.atr-aircraft.com/regional-mobility/regional-aircraft/atr-72-600/"]
+
+[[part]]
+id = "40-atr-lf"
+name = "ATR 72-600 straight liquid-fuel section"
+boundary = "Straight shell with an isolated tank, baffles, fittings and two end rings. Excludes liquid fuel and occupants."
+p = { reference_cabin_width_m = 2.57, reference_cabin_height_m = 1.91, reference_aircraft_length_m = 27.17 }
+m = { height_m = 1.9, width_m = 2.86, depth_m = 2.95, dry_kg = 980, seats = 0, fuel_kg = 5540, length_adjustment_min_m = 1.425, length_adjustment_max_m = 2.85 }
+note = "The ATR interior dimensions anchor the estimated external width and depth. The modeled section includes the lower floor and crown. Use 25 kg/m² of wetted skin for a pressurized transport shell with frames and floor. Capacity uses πwdL/4 × 0.55 wetted fuel-volume fraction × 800 kg/m³, rounded to 10 kg. The fraction allows for shell, systems, tank void and ullage. Dry mass adds 9.5% of fuel capacity for tank hardware and 22 kg for fittings. Estimated mass is a baseline with roughly ±35% uncertainty. For an adjustable straight section, scale shell and tank mass and volume with length and recalculate whole seat rows."
+sources = ["ATR, HighLine brochure p. 19 — https://www.atr-aircraft.com/wp-content/uploads/2023/04/ATR-HighLine-Brochure2024.pdf#page=19", "ATR, 72-600 aircraft dimensions — https://www.atr-aircraft.com/regional-mobility/regional-aircraft/atr-72-600/"]
+
+[[part]]
+id = "43-skyhawk-wing"
+name = "Cessna Skyhawk wing"
+boundary = "One exposed panel including spar, skin, root attachment and integrated neutral flap and aileron allowances. Excludes the center carry-through, fuel and fuselage."
+p = { reference_aircraft_span_m = 11, reference_wing_area_m2 = 16.17, reference_empty_aircraft_kg = 762, reference_max_landing_kg = 1157, reference_landing_stall_m_s = 24.69 }
+m = { height_m = 1.62, width_m = 0.195, depth_m = 4.93, dry_kg = 48, tip_chord_m = 1.26, wing_area_m2 = 7.0992, sweep_deg = 0, aspect_ratio = 6.847, lift_slope_per_rad = 4.603, zero_lift_cd = 0.013, induced_drag_factor = 0.0581, cl_max = 1.45 }
+note = "Subtract an assumed 1.14 m wide center section, approximately 1.85 m² from the gross published area. The trapezoid gives 7.10 m² exposed per side. Dry wing estimate assumes the pair weighs about 12.6% of published basic empty mass. Thickness is 12% of root chord. The published 48 KCAS stall corresponds to a whole-aircraft CL near 1.9 at sea-level density and maximum landing mass. Use 1.45 for the clean game panel. Use e = 0.80. Low-subsonic panel model with effective aspect ratio 2b²/S for a mirrored pair or body-root image, lift slope a₀/(1+a₀/(πeAR)) with a₀ = 2π cos(mid-chord sweep), and CD = CD0 + CL²/(πeAR). CD0 and CL limit are game estimates. If replacing an integrated control with a separate panel, subtract its area and mass from the host."
+sources = ["Textron Aviation, Cessna Skyhawk specifications, dimensions, weights and performance — https://cessna.txtav.com/en/piston/cessna-skyhawk", "NASA Glenn, Induced Drag Coefficient — https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/induced-drag-coefficient/"]
+
+[[part]]
+id = "44-737-wing"
+name = "Boeing 737-100 swept wing"
+boundary = "One outboard wing panel with root fittings and integral neutral flap and aileron allowances. Excludes fuel, carry-through, pylon, engine and landing gear."
+p = { reference_aircraft_span_m = 28.35, reference_wing_area_m2 = 91.0, reference_quarter_chord_sweep_deg = 25, reference_fuselage_width_m = 3.76 }
+m = { height_m = 4.65, width_m = 0.56, depth_m = 12, dry_kg = 1950, tip_chord_m = 1.35, wing_area_m2 = 36.0, sweep_deg = 22, aspect_ratio = 8.0, lift_slope_per_rad = 4.542, zero_lift_cd = 0.012, induced_drag_factor = 0.0485, cl_max = 1.25 }
+note = "Exclude the center strip using 3.76 m fuselage width and an assumed 5.0 m average center-section chord, leaving approximately 36 m² each side. Round the nominal 12.30 m exposed span down to the editor's current 12 m cap and retain area by chord selection. Convert quarter-chord sweep using the tapered panel to approximately 22° at mid-chord. Dry mass is about 54 kg/m² or 15% of the published 58,000 lb operating empty mass across both panels. Use e = 0.82. Low-subsonic panel model with effective aspect ratio 2b²/S for a mirrored pair or body-root image, lift slope a₀/(1+a₀/(πeAR)) with a₀ = 2π cos(mid-chord sweep), and CD = CD0 + CL²/(πeAR). CD0 and CL limit are game estimates. The model covers clean low-speed flight. If replacing an integrated control with a separate panel, subtract its area and mass from the host."
+sources = ["NASA, 737-100 simulated aircraft characteristics, Table I — https://ntrs.nasa.gov/api/citations/19820011351/downloads/19820011351.pdf#page=33", "Boeing, 737 airport planning, 737-100 general dimensions — https://www.boeing.com/content/dam/boeing/v2/airports/acaps/737_RevA.pdf#page=49", "NASA, SHA comparison with Boeing 737-100, Table IX — https://ntrs.nasa.gov/api/citations/19790017874/downloads/19790017874.pdf#page=38", "NASA Glenn, Induced Drag Coefficient — https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/induced-drag-coefficient/"]
+
+[[part]]
+id = "45-cub-rudder"
+name = "Piper J-2 Cub fin and rudder"
+boundary = "One combined vertical fin and hinged rudder with hinge and game actuator allowance. Excludes tail cone, tailwheel and horizontal tail."
+p = { reference_aircraft_length_m = 6.782, reference_aircraft_height_m = 2.032 }
+m = { height_m = 0.91, width_m = 0.075, depth_m = 1.05, dry_kg = 5.8, tip_chord_m = 0.31, wing_area_m2 = 0.6405, sweep_deg = 8, aspect_ratio = 3.443, lift_slope_per_rad = 3.459, zero_lift_cd = 0.018, induced_drag_factor = 0.1284, cl_max = 1.02, control_deflection_deg = 25, control_effectiveness = 0.62 }
+note = "Approximate the outline from the Smithsonian exterior against the whole-aircraft height. The estimated mass uses 6 kg/m² for fabric-covered frame plus 2 kg for fittings and actuation. Rudder throw is an assumed symmetric ±25° mechanical envelope with a net effectiveness of 0.62 multiplying commanded incidence. Use e = 0.72. Low-subsonic panel model with effective aspect ratio 2b²/S for a mirrored pair or body-root image, lift slope a₀/(1+a₀/(πeAR)) with a₀ = 2π cos(mid-chord sweep), and CD = CD0 + CL²/(πeAR). CD0 and CL limit are game estimates."
+sources = ["Smithsonian National Air and Space Museum, Piper J-2 Cub dimensions and collection photography — https://www.si.edu/object/nasm_A19850059000", "NASA Glenn, Induced Drag Coefficient — https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/induced-drag-coefficient/"]
+
+[[part]]
+id = "46-archer-stabilator"
+name = "Piper Archer horizontal tail panel"
+boundary = "One exposed half-stabilator with integral trim tab and pivot attachment allowance. Mirror for the conventional tail. Excludes the fuselage center bearing and trim system elsewhere."
+p = { reference_tail_span_m = 3.9238 }
+m = { height_m = 0.92, width_m = 0.105, depth_m = 1.53, dry_kg = 12.5, tip_chord_m = 0.55, wing_area_m2 = 1.12455, sweep_deg = 4, aspect_ratio = 4.163, lift_slope_per_rad = 3.92, zero_lift_cd = 0.015, induced_drag_factor = 0.0956, cl_max = 1.12, control_deflection_deg = 12, control_effectiveness = 1.0 }
+note = "Piper's Archer II three-view gives 12 ft 10.48 in across the entire stabilator. Deduct an estimated 0.86 m fuselage intersection and use drawing proportions to set the approximate trapezoid. Estimate mass as 9 kg/m² of built-up surface plus 2.4 kg of hinge and trim hardware. Use symmetric ±12° as a baseline game control, with full-incidence effectiveness because the surface moves as one piece. Use e = 0.80. Low-subsonic panel model with effective aspect ratio 2b²/S for a mirrored pair or body-root image, lift slope a₀/(1+a₀/(πeAR)) with a₀ = 2π cos(mid-chord sweep), and CD = CD0 + CL²/(πeAR). CD0 and CL limit are game estimates."
+sources = ["Piper Aircraft, PA-28-181 Archer II/III maintenance manual, Archer II three-view p. 44 — https://cdn.piperforum.com/attach/41/41396-PIPER-AIRCRAFT-CORPORATION-Airplane-Maintenance-Manual-PA-28-181-ARCHER-II-ARCHER-III---Tech...pdf#page=44", "NASA Glenn, Induced Drag Coefficient — https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/induced-drag-coefficient/"]
+
+[[part]]
+id = "47-shuttle-elevon"
+name = "Shuttle orbiter elevon"
+boundary = "One wing side's inboard and outboard elevons combined into one fitting. Includes skin, spar, tile and hinge/actuator mass allowances. Excludes fixed wing, body flap and remote hydraulics."
+p = { reference_elevon_area_m2 = 19.51, reference_elevon_mac_m = 2.3, reference_entry_throw_min_deg = -11.7, reference_entry_throw_max_deg = 22.5 }
+m = { height_m = 2.8, width_m = 0.32, depth_m = 8.87, dry_kg = 560, tip_chord_m = 1.6, wing_area_m2 = 19.514, sweep_deg = 7, aspect_ratio = 8.064, lift_slope_per_rad = 4.695, zero_lift_cd = 0.019, induced_drag_factor = 0.0526, cl_max = 1.0, control_deflection_deg = 11, control_effectiveness = 0.85 }
+note = "Use the published one-side reference area and mean chord to fit a single equivalent trapezoid. Its mean geometric chord is 2.20 m and its area is 19.514 m². Estimate 25 kg/m² for movable structure and thermal protection plus 72 kg for hinges and local actuation. Use symmetric ±11° within the narrower side of NASA's separate entry-control comparison. The 0.85 gain approximates hinge effectiveness. Use e = 0.75. Low-subsonic panel model with effective aspect ratio 2b²/S for a mirrored pair or body-root image, lift slope a₀/(1+a₀/(πeAR)) with a₀ = 2π cos(mid-chord sweep), and CD = CD0 + CL²/(πeAR). CD0 and CL limit are game estimates. Subtract area and mass from any host wing already accounting for this trailing-edge footprint. This low-speed game model represents neither entry heating nor the measured orbiter control derivatives."
+sources = ["NASA, Space Shuttle orbiter physical characteristics, Table I, combined elevon area per side — https://ntrs.nasa.gov/api/citations/19800023921/downloads/19800023921.pdf#page=10", "NASA, Space Shuttle orbiter during entry, Table I, deflection range — https://ntrs.nasa.gov/api/citations/19850007469/downloads/19850007469.pdf#page=21", "NASA Glenn, Induced Drag Coefficient — https://www1.grc.nasa.gov/beginners-guide-to-aeronautics/induced-drag-coefficient/"]
+
+[[part]]
+id = "48-caravan-gear"
+name = "Grand Caravan EX runway gear"
+boundary = "One mounted gear leg, with single wheel, tire and braking/steering allowance. Excludes airframe, bays and external retraction plumbing."
+p = { reference_aircraft_landing_kg = 3856 }
+m = { height_m = 1.15, width_m = 0.32, depth_m = 0.64, dry_kg = 38, wheel_count = 1, wheel_radius_m = 0.295, static_load_n = 17020, peak_load_n = 21280, brake_force_dry_n = 8170, brake_force_wet_n = 3910, dry_brake_mu = 0.48, wet_brake_mu = 0.23, rolling_resistance_coefficient = 0.028, steer_deg = 25, compression_travel_m = 0.17 }
+note = "Textron identifies one 8.50-10 tire per main leg. Approximate loaded radius using the comparable 24.5 in casing diameter less 6% deflection. Extended envelope follows the tire scale and aircraft exterior. Dry mass is an allocation of roughly 1% of landing mass per leg for strut, fittings, wheels and brakes. Allocate 90% of landing weight to two main legs at 9.80665 m/s² and apply a 1.25 game transient multiplier. Braking force caps use assumed dry and wet runway friction times static normal load. Model traction from instantaneous normal load in flight. Steering is an optional low-speed game feature and geometry, friction, dry mass and travel are estimates."
+sources = ["Textron Aviation, Grand Caravan EX weights, maximum landing weight — https://cessna.txtav.com/turboprop/grand-caravan-ex", "Textron Aviation, Grand Caravan EX specification and description, landing gear, p. 12 — https://africair.com/wp-content/uploads/2016/03/SD-Grand-Caravan-EX-Unit-5265-to-TBD-2016-Feb.pdf#page=12", "Goodyear, Aviation Databook, comparable 24.5 × 8.5 on 8.50-10 rim, p. 10 — https://www.goodyearaviation.com/resources/pdf/Aviation-Databook-2022.pdf#page=10"]
+
+[[part]]
+id = "48-dash8-gear"
+name = "Dash 8-400 runway gear"
+boundary = "One mounted gear leg, with twin wheels, tires and braking/steering allowance. Excludes airframe, bays and external retraction plumbing."
+p = { reference_aircraft_landing_kg = 28123, reference_tire_nominal_od_m = 0.8636, reference_tire_nominal_width_m = 0.27305 }
+m = { height_m = 2.35, width_m = 0.76, depth_m = 0.88, dry_kg = 480, wheel_count = 2, wheel_radius_m = 0.39, static_load_n = 124110, peak_load_n = 155140, brake_force_dry_n = 52130, brake_force_wet_n = 24820, dry_brake_mu = 0.42, wet_brake_mu = 0.2, rolling_resistance_coefficient = 0.022, steer_deg = 18, compression_travel_m = 0.32 }
+note = "Goodyear identifies the 34 in nominal main tire diameter. Approximate loaded radius from half that diameter less 10% deflection. Extended envelope follows the tire scale and aircraft exterior. Dry mass is an allocation of roughly 1.7% of landing mass per leg for strut, fittings, wheels and brakes. Allocate 90% of landing weight to two main legs at 9.80665 m/s² and apply a 1.25 game transient multiplier. Braking force caps use assumed dry and wet runway friction times static normal load. Model traction from instantaneous normal load in flight. Steering is an optional low-speed game feature and geometry, friction, dry mass and travel are estimates."
+sources = ["De Havilland Canada, Dash 8-400 specifications, baseline maximum landing weight and aircraft exterior — https://dehavilland.com/wp-content/uploads/2025/01/DHC_Dash8_SpecSheet_v9_DIGITAL.pdf#page=2", "Goodyear Aviation, Bombardier Q400 tire approval, main tire 34 × 10.75-16 — https://www.goodyearaviation.com/events/pdf/2017-01_bombardier_Q400.pdf#page=1"]

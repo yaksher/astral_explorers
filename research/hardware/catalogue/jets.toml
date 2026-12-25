@@ -1,0 +1,21 @@
+# One complete pod. Air is ambient. Only liquid fuel is consumed.
+# The operating-point order is idle, approach, climb, takeoff.
+[[part]]
+id = "41-hf120"
+name = "GE Honda HF120"
+feed = "jet"
+boundary = "One engine, inlet, nacelle and local mounts. Aircraft, pylon and fuel separate."
+p = { engine_length_m = 1.511, engine_width_m = 0.655, engine_height_m = 0.775, engine_dry_kg = 211.3, certified_takeoff_n = 9320, certified_continuous_n = 9150, takeoff_limit_s = 300, derated_n = 9119, preliminary_cruise_tsfc_upper_kg_ns = 0.00001983 }
+m = { height_m = 1.95, width_m = 0.91, depth_m = 0.91, dry_kg = 247, takeoff_n = 8845, continuous_n = 8684, idle_kg_s = 0.009, approach_kg_s = 0.026, climb_kg_s = 0.074, takeoff_kg_s = 0.090, cruise_tsfc_kg_ns = 0.000019, spool_s = 2 }
+note = "Use the HF120 base certificate and apply Honda’s 2050 lbf derate, preserving the continuous/takeoff ratio. Allow 3% installation losses. Add 0.44 m for inlet and exhaust, 68 mm minimum radial clearance and 36 kg for about 5.6 m² of casing and mounts at 6.4 kg/m². Takeoff fuel intensity assumed 35% above 42 for a smaller engine with lower bypass. Scale the other three points by 42’s fuel fractions. The 2007 development limit (<0.7 lb/h/lbf) only anchors the cruise estimate. Assume quicker spool response than 42."
+sources = ["EASA IM.E.054 issue 2, HF120 dimensions, dry weight and ratings — https://www.easa.europa.eu/sites/default/files/dfu/EASA%20TCDS%20IM.E.054_HF120_issue02_20220131.pdf#page=6", "HondaJet Elite II product rating — https://www.hondajet.com/en/Products/HondaJet-Elite-II", "GE Honda HF120 development sheet, performance specifications — https://www.ras.de/wp-content/uploads/2021/04/anlage_h2_hondajet_triebwerk.pdf#page=2"]
+
+[[part]]
+id = "42-pw1524g"
+name = "Pratt & Whitney PW1524G"
+feed = "jet"
+boundary = "One complete pod with inlet and nacelle, excluding pylon, aircraft and fuel."
+p = { engine_length_m = 3.184, fan_case_m = 2.006, max_radial_projection_m = 1.16, engine_dry_kg = 2177, certified_takeoff_n = 108540, certified_continuous_n = 102530, takeoff_limit_s = 300, icao_rated_n = 108530, idle_kg_s = 0.076, approach_kg_s = 0.2286, climb_kg_s = 0.6489, takeoff_kg_s = 0.7879 }
+m = { height_m = 4.15, width_m = 2.48, depth_m = 2.48, dry_kg = 2520, takeoff_n = 105284, continuous_n = 99454, cruise_tsfc_kg_ns = 0.0000155, spool_s = 4 }
+note = "Keep certificate thrust separate from ICAO Block C’s nearly identical datum. Apply 3% installation losses. Add 80 mm over the maximum radial projection, just under a metre of duct length and a 343 kg allowance for about 32 m² of cowl, reverser and mounts at 10.7 kg/m². Use Block C flows for static points only. At cruise assume roughly twice the static specific fuel consumption as ram drag reduces net thrust. Allow slower fan response than 41."
+sources = ["EASA IM.E.090 issue 9 pp. 8–9 — https://www.easa.europa.eu/sites/default/files/dfu/EASA%20TCDS%20IM%20E%20090_PW1500G_Issue9_20221124.pdf#page=8", "ICAO Aircraft Engine Emissions Databank, issue 32B, nvPM Emissions 04P20PW196 row 212 L–O, PW1524G Block C — https://www.easa.europa.eu/en/downloads/131424/en"]

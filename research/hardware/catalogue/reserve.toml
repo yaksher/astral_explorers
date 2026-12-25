@@ -1,0 +1,82 @@
+# Unnumbered design candidates. These entries are outside the 48 catalogue rows.
+
+[[part]]
+id = "later-sojourner-wheel"
+name = "Sojourner drive wheel"
+boundary = "One aluminum wheel and tread, driven hub and mount. Chassis, steering and rocker-bogie links are separate."
+p = { height_m = 0.13, rover_kg = 10.5, rover_speed_m_s = 0.01 }
+m = { width_m = 0.13, depth_m = 0.065, dry_kg = 0.30, torque_Nm = 0.35 }
+note = "Depth assumes an axial tread width near half the diameter. Estimate 0.12 kg for rim and treads and 0.18 kg for the motor, gearbox and bracket. Use 10.5 kg divided across six wheels, 3.71 m/s², 0.8 effective traction and 0.065 m radius for about 0.34 Nm of usable torque under static Mars loading."
+sources = ["NASA JPL, PIA00608, individual wheel diameter — https://www.jpl.nasa.gov/images/pia00608-rover-airbags-martian-terrain/", "NASA JPL Robotics, Mars Pathfinder Sojourner, rover mass and independent drive motors — https://www-robotics.jpl.nasa.gov/what-we-do/flight-projects/pathfinder/", "NASA JPL, Mars Pathfinder mission documentation, rover wheels and speed — https://mars.nasa.gov/internal_resources/815/#page=6"]
+
+[[part]]
+id = "later-perseverance-wheel"
+name = "Perseverance drive wheel"
+boundary = "One aluminum wheel, tread, driven hub and mount. Steering actuator, suspension and chassis are separate."
+p = { height_m = 0.525, depth_m = 0.3356, rover_kg = 1025 }
+m = { width_m = 0.525, dry_kg = 12, torque_Nm = 130 }
+note = "Depth is the tread's axial width. Estimate 5 kg for rim and spokes and 7 kg for drive hub and mounting. Use rover mass divided by six, 3.71 m/s², 0.8 effective traction and the 0.2625 m radius to estimate about 130 Nm usable torque under static Mars loading."
+sources = ["NASA Science, Perseverance Rover Components, wheels and rover specifications — https://science.nasa.gov/mission/mars-2020-perseverance/rover-components/", "NASA JPL, Perseverance Rover Mobility and Arm Onboard Planning, First 210 Solar Days, p. 3, wheel width — https://robotics.jpl.nasa.gov/media/documents/ro_final_v1.pdf#page=3"]
+
+[[part]]
+id = "later-nstar"
+name = "Deep Space 1 NSTAR and xenon pack"
+boundary = "One thruster, power processor, controller, cabling and xenon tanks and feed in a common game module. Dry mass excludes loaded xenon and separate arrays and spacecraft mount."
+p = { dry_kg = 48, propellant_kg = 81.5, thruster_diameter_m = 0.30, thrust_N = 0.092, isp_s = 3100, demand_W = 2500, thruster_input_W = 2300 }
+m = { height_m = 0.92, width_m = 0.60, depth_m = 0.60 }
+note = "The thrust and Isp pair applies at 2.3 kW thruster input, with a 2.5 kW processor reference for vehicle power sizing. Allow about 54 L for 81.5 kg xenon at an assumed mean stored density of 1500 kg/m³. A spherical vessel of that internal volume is about 0.47 m across. Place it and its fittings above a 0.3 m thruster, with lateral room for a processor and attachment frame. The source treats the hardware as a distributed subsystem."
+sources = ["NASA Glenn, Ion Thruster Used to Propel the Deep Space 1 Spacecraft, subsystem mass and processor rating — https://ntrs.nasa.gov/api/citations/20050192364/downloads/20050192364.pdf#page=1", "NASA JPL, Deep Space 1 spacecraft, xenon inventory — https://www.jpl.nasa.gov/nmp/ds1/gen/spacecraft.php", "NASA Glenn, TM-2004-212960 p. 2, full-power NSTAR performance — https://ntrs.nasa.gov/api/citations/20040033933/downloads/20040033933.pdf#page=6"]
+
+[[part]]
+id = "later-columbus"
+name = "Columbus laboratory"
+boundary = "Standard laboratory module with installed station interfaces, hatches and utility systems. Remove experiment racks charged as payload and exclude station-side interfaces and crew."
+p = { height_m = 6.871, width_m = 4.477, dry_kg = 10275, internal_volume_m3 = 75, internal_payload_kg = 9000, continuous_crew = 3, payload_power_limit_W = 13500 }
+m = { depth_m = 4.477, demand_W = 2000 }
+note = "Use the largest diameter on both transverse axes. Bare-module hotel demand is a 2 kW game baseline for circulation, control and lights. ESA's 13.5 kW covers the allocation for experiment payloads, depending on station supply."
+sources = ["ESA, European Columbus laboratory, dimensions and mass budget — https://www.esa.int/Science_Exploration/Human_and_Robotic_Exploration/Columbus/European_Columbus_laboratory", "ESA, Columbus fact sheet, specifications and environmental control — https://wsn.spaceflight.esa.int/docs/Factsheets/2%20Columbus%20LR.pdf#page=3", "ESA, Columbus Payload Resources, table 1 — https://www.esa.int/esapub/br/br144/br144.pdf#page=9"]
+
+[[part]]
+id = "later-iss-oru"
+name = "ISS lithium-ion battery ORU"
+boundary = "One complete lithium-ion orbital replacement unit with integral case and connectors. Station adapter plate, truss and power distribution hardware are separate."
+p = { height_m = 0.5334, width_m = 1.0414, depth_m = 0.9398, dry_kg = 194.1, rated_Wh = 15000, charge_Ah = 144 }
+m = { capacity_Wh = 12000 }
+note = "The right-hand slide photo/table describes the battery. Rated energy is the reported approximate 15 kWh. The 144 Ah figure applies at a 4.1 V-per-cell charging endpoint in the separate cycling presentation. Use 80% of nominal energy for a game cycling window."
+sources = ["NASA, International Space Station Lithium-ion Battery Start-up and Cycling, p. 6, ORU technical summary — https://www.nasa.gov/wp-content/uploads/2024/01/international-space-station-lithium-ion-battery-start-up-and-cycling.pdf#page=6", "NASA, International Space Station Lithium-Ion Battery Thermal Runaway Propagation Test, p. 4, ORU energy — https://www.nasa.gov/wp-content/uploads/2024/01/international-space-station-lithium-ion-battery-thermal-runaway-propagation-test.pdf#page=4"]
+
+[[part]]
+id = "later-mastcam-z"
+name = "Mastcam-Z stereo pair"
+boundary = "Two heads and the shared electronics box on a game rail with cable mounting. Rover mast and pointing actuators are separate."
+p = { head_kg = 1.38, electronics_kg = 1.47, head_height_m = 0.11, head_width_m = 0.12, head_depth_m = 0.26, head_standby_W = 7.5, head_imaging_W = 11.8, horizontal_wide_FOV_rad = 0.4451, horizontal_tele_FOV_rad = 0.1082 }
+m = { height_m = 0.19, width_m = 0.40, depth_m = 0.28, dry_kg = 4.6, demand_W = 15, imaging_demand_W = 23.6 }
+note = "Add 0.37 kg to two heads and a shared electronics box for rail and harness. Allow room to put the 22 × 12 × 5 cm box below the two heads. Pair demand doubles the published per-camera figures. Convert the reported horizontal fields of view from degrees."
+sources = ["ASU Mastcam-Z science team, Tech Specs, optics, physical and power tables — https://mastcamz.asu.edu/cameras/tech-specs/"]
+
+[[part]]
+id = "later-voyager-hga"
+name = "Voyager high-gain antenna"
+boundary = "Reflector, feed and supporting dish structure plus game attachment bracket. Bus radio and power hardware are separate."
+p = { width_m = 3.7, reflector_structure_kg = 50.9, antenna_subsystem_kg = 53.0, s_band_gain_dBi = 36, x_band_gain_dBi = 48 }
+m = { height_m = 1.35, depth_m = 3.7, dry_kg = 55 }
+note = "Use a 0.8 m approximate reflector sag plus 0.55 m for feed and mounting clearance. Add 2 kg mounting allowance to the reference 53 kg antenna subsystem. Pointing and transmitter power come from the host vehicle."
+sources = ["NASA Science, Voyager FAQ, diameter of high-gain antenna — https://science.nasa.gov/mission/voyager/frequently-asked-questions/", "NASA JPL DESCANSO 4, sec. 3.4.1 and table 3-3, gains and mass — https://descanso.jpl.nasa.gov/DPSummary/Descanso4--Voyager.pdf#page=31"]
+
+[[part]]
+id = "later-canadarm2"
+name = "Canadarm2"
+boundary = "Complete arm, joints and end effectors. Station grapple fixture, mobile base, external power and held objects are separate."
+p = { dry_kg = 1497, deployed_reach_m = 17, boom_diameter_m = 0.35, joints = 7, payload_kg = 116000, loaded_tip_speed_m_s = 0.06, unloaded_tip_speed_m_s = 0.37 }
+m = { height_m = 9.0, width_m = 1.5, depth_m = 1.2 }
+note = "Fold two roughly half-length booms alongside each other and add clearance for elbow, wrist joints and end effectors. This is an editor packing envelope. Published load and speed describe specific orbital operating modes."
+sources = ["Canadian Space Agency, Canadarm2 data sheet, mass, reach and joints — https://www.asc-csa.gc.ca/eng/iss/canadarm2/data-sheet.asp", "Canadian Space Agency, About Canadarm2, handling mass — https://www.asc-csa.gc.ca/eng/iss/canadarm2/about.asp", "Canadian Space Agency, arm comparison, boom diameter and tip speeds — https://www.asc-csa.gc.ca/eng/iss/canadarm2/canadarm-canadarm2-canadarm3-comparative-table.asp"]
+
+[[part]]
+id = "later-pt6a-140"
+name = "PT6A-140 turboprop with propeller"
+boundary = "Engine, propeller, spinner, mount and cowling as one nacelle. Excludes airframe structure and fuel."
+p = { shaft_power_W = 647000, engine_length_m = 1.629, engine_diameter_m = 0.727, engine_dry_kg = 189, reference_propeller_diameter_m = 2.5908 }
+m = { height_m = 2.05, width_m = 2.60, depth_m = 2.60, dry_kg = 300, cruise_speed_m_s = 85, cruise_thrust_N = 6100 }
+note = "The envelope includes the swept propeller disk. Use McCauley's approved 102 in EX alternative as the reference span. Add 65 kg for propeller and spinner and 46 kg for cowling, exhaust and mounts. At 85 m/s, 80% assumed propulsive efficiency times 647 kW divided by speed gives about 6.1 kN at rated shaft power. This point approximation applies in flight."
+sources = ["EASA, IM.E.094 type certificate data sheet, dimensional and dry weight table — https://www.easa.europa.eu/sites/default/files/dfu/EASA_IM.E.094_TCDS_Issue_3_20230327.pdf#page=6", "Textron, Grand Caravan EX product page, powerplant rating — https://cessna.txtav.com/en/turboprop/grand-caravan-ex", "McCauley, STC guide, Cessna 208B Caravan EX PL-603 kit — https://mccauley.txtav.com/-/media/mccauley/files/stc_guide.pdf#page=145"]
