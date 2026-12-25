@@ -653,6 +653,12 @@ impl Piece {
                     };
                 }
                 let t = (((rho - base) * dr + (y + half) * h) / (len * len)).clamp(0., 1.);
+                // On the sloping wall the unit normal is known directly.
+                // Normalizing the difference of two almost coincident
+                // points loses the direction at a near-tangent contact.
+                if side >= 0. && t > 0. && t < 1. {
+                    return (side, (radial * h - axis * dr) * len.recip());
+                }
                 let mut delta = radial * (rho - base - t * dr) + axis * (y + half - t * h);
                 for (height, radius) in [(-half, base), (half, top)] {
                     let disk = radial * (rho - radius).max(0.) + axis * (y - height);
@@ -1392,6 +1398,120 @@ impl Pair {
         })
     }
 
+    // A box corner and a round shell have a direct witness in the
+    // meridian plane. The tentative direction only chooses a corner.
+    // Check both support planes on the actual normal. For overlap, a
+    // ball about the corner with radius -gap fits inside the shell, so
+    // no shorter displacement can separate the two solids.
+    fn box_taper(self, hint: Option<Vec3>) -> Option<Gap> {
+        let center = self.a.offset - self.delta;
+        let axis = hint.unwrap_or_else(|| self.b.nearest(center).1 * -1.);
+        let point = self.a.support(axis);
+        let (gap, out) = self.b.nearest(point - self.delta);
+        let normal = out * -1.;
+        let lower = (self.b.offset - center).dot(normal)
+            - self.a.projection(normal)
+            - self.b.projection(out);
+        if (gap - lower).abs() > 1e-11 {
+            return self.edge_rim(axis);
+        }
+        Some(Gap {
+            lower: gap,
+            upper: gap,
+            normal,
+            point: point + normal * (0.5 * gap),
+        })
+    }
+
+    // The closest point can slide along an edge. Search for a normal
+    // in the plane perpendicular to that edge. This reduces the round
+    // rim to an ellipse. An unsuitable edge, an ambiguous cap or a
+    // poor Newton step leaves the ordinary convex query in charge.
+    fn edge_rim(self, seed: Vec3) -> Option<Gap> {
+        let Form::Box { axes, half: h } = self.a.form else {
+            return None;
+        };
+        let Form::Taper {
+            axis,
+            half,
+            base,
+            top,
+        } = self.b.form
+        else {
+            return None;
+        };
+        let h = [h.x, h.y, h.z];
+        let mut i = 0;
+        for j in 1..3 {
+            if axes[j].dot(seed).abs() < axes[i].dot(seed).abs() {
+                i = j;
+            }
+        }
+        let e = axes[i];
+        let w = axis.dot(e);
+        let arm = |j: usize| axes[j] * h[j].copysign(axes[j].dot(seed));
+        let c = self.a.offset + arm((i + 1) % 3) + arm((i + 2) % 3);
+        let mut n = (seed - e * seed.dot(e)).normalized();
+        let d = self.delta + self.b.offset;
+        for _ in 0..6 {
+            let axial = axis.dot(n);
+            let radial = n - axis * axial;
+            let rho = radial.len();
+            if rho < 1e-8 {
+                return None;
+            }
+            let (y, r) = if (top - base) * rho > 2. * half * axial {
+                (half, top)
+            } else {
+                (-half, base)
+            };
+            let reach = d - c + axis * y - radial * (r / rho);
+            let t = e.cross(n);
+            let gap = n.dot(reach);
+            let error = t.dot(reach);
+            if error.abs() <= 1e-11 {
+                let along = reach.dot(e);
+                let free = h[i] - along.abs();
+                if free < 0. {
+                    return None;
+                }
+                let point = c + e * along;
+                let depth = (-gap).max(0.);
+                // A negative plane gap alone cannot certify penetration.
+                // The projected cap has semiaxes r and r|w|. A disk of
+                // radius at most its minimum radius of curvature, r w²,
+                // fits against the inside of the ellipse. A ball of that
+                // radius fits in the cap swept along the edge if we have
+                // enough edge left. Moving across the ball changes the
+                // intersection with the cap plane by at most 2 depth/|w|
+                // along the edge. Either bound can veto this witness.
+                if depth > r * w * w || 2. * depth > free * w.abs() {
+                    return None;
+                }
+                let lower = (d - self.a.offset).dot(n)
+                    - self.a.projection(n)
+                    - self.b.projection(n * (-1.));
+                if (gap - lower).abs() > 1e-11 {
+                    return None;
+                }
+                return Some(Gap {
+                    lower: gap,
+                    upper: gap,
+                    normal: n,
+                    point: point + n * (0.5 * gap),
+                });
+            }
+            // With angle measured about e, the tangent error has
+            // derivative -(gap + projected radius of curvature).
+            let stiffness = gap + r * w * w / (rho * rho * rho);
+            if stiffness <= 0. || error.abs() > 0.5 * stiffness {
+                return None;
+            }
+            n = (n + t * (error / stiffness)).normalized();
+        }
+        None
+    }
+
     // GJK distance with an explicit interval. The best separating plane
     // supplies a lower bound. The current witnesses give an upper bound.
     // An iteration cap cannot turn an ambiguous overlap into a miss.
@@ -1850,7 +1970,11 @@ impl Pair {
                 }
             }
             (Form::Box { .. }, Form::Taper { .. }) => {
-                if let Some(gap) = self.face().or_else(|| self.flank()) {
+                if let Some(gap) = self
+                    .face()
+                    .or_else(|| self.flank())
+                    .or_else(|| self.box_taper(hint))
+                {
                     return gap;
                 }
             }
@@ -1860,7 +1984,11 @@ impl Pair {
                     b: self.a,
                     delta: self.delta * -1.,
                 };
-                if let Some(gap) = reverse.face().or_else(|| reverse.flank()) {
+                if let Some(gap) = reverse
+                    .face()
+                    .or_else(|| reverse.flank())
+                    .or_else(|| reverse.box_taper(hint.map(|n| n * -1.)))
+                {
                     return Gap {
                         normal: gap.normal * -1.,
                         point: gap.point + self.delta,
@@ -2487,6 +2615,45 @@ mod tests {
         // Back the rail off 2 µm. The minimum gap is now positive.
         rail.center.x += 2e-6;
         assert!(matches!(sweep(barrel, rail, dt), Sweep::Clear));
+    }
+
+    #[test]
+    fn fin_corner_on_a_taper_and_edge_on_a_rim_keep_their_witness() {
+        let h = Vec3::new(0.23, 0.06, 0.28);
+        let a = Piece::cuboid(Vec3::ZERO, Vec3::X, Vec3::Y, h);
+        // The mid-wall normal follows the slope of a 1.5 m cone.
+        let side = Vec3::new(0.6, 0., 0.8);
+        let wall = (side * 1.5 + Vec3::Y * 0.15).normalized();
+        // Place the small rim on an interior point of the Z edge.
+        let edge = Vec3::new(h.x, h.y, 0.081);
+        let rim = Vec3::new(0.8, 0.6, 0.);
+        let axis = (rim * -0.6 + Vec3::Z * 0.8).normalized();
+        let radial = (rim - axis * rim.dot(axis)).normalized();
+        for (point, normal, u, arm) in [
+            (h, wall, Vec3::Y * -1., side * 0.475),
+            (edge, rim, axis, radial * 0.4 - axis * 0.75),
+        ] {
+            let b = Piece::tapered(Vec3::ZERO, u, 1.5, 0.55, 0.4);
+            for gap in [0.002, 1e-6, 0., -1e-7, -0.001] {
+                let delta = point + arm + normal * gap;
+                let pair = Pair { a, b, delta };
+                let mid = point + normal * (gap * 0.5);
+                let front = pair.gap(None);
+                let back = Pair {
+                    a: b,
+                    b: a,
+                    delta: delta * -1.,
+                }
+                .gap(None);
+                assert!((front.lower - gap).abs() < 1e-10 && (back.upper - gap).abs() < 1e-10);
+                assert!(
+                    (front.normal - normal).len() < 1e-9 && (back.normal + normal).len() < 1e-9
+                );
+                assert!(
+                    (front.point - mid).len() < 1e-9 && (back.point + delta - mid).len() < 1e-9
+                );
+            }
+        }
     }
 
     #[test]

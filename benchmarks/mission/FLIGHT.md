@@ -10,7 +10,7 @@ before a load completes cancels that request.
 Loading restores the fleet and any walk or spacewalk in progress.
 **Revert to Start** retries from the loaded state. **Revert to VAB**
 leaves the current bay design and the previously parked world intact.
-The manual flight slot lives in `~/Library/Application Support/Astral Explorers/Flight/v15/model183`.
+The manual flight slot lives in `~/Library/Application Support/Astral Explorers/Flight/v15/model185`.
 
 KFS v15 adds the part of capsule shortening caused by a floor impact.
 It uses a new manual flight directory. Older flight saves remain in their
@@ -20,7 +20,7 @@ format is unchanged.
 ## Solo world
 
 **Return to Space Center** publishes the current suspended fleet in
-`~/Library/Application Support/Astral Explorers/World/model183`. The game restores
+`~/Library/Application Support/Astral Explorers/World/model185`. The game restores
 this world on startup. A new launch or pilot change runs on a copy.
 Returning to the center commits the copy, including changes to other
 ships. A deletion or cull in the tracking station commits immediately

@@ -429,6 +429,10 @@ Models 181 and 182 let impacted shells continue folding after the impulse. A pre
 
 Models 183 and 184 track the part of a capsule’s shortening that came from a floor strike. Both ends use the same crush limit. A floor strike shortens the cone while preserving the narrow top. Only the part of the stroke from a nose hit widens the cap, including when that pod hits another vehicle.
 
+### Fin contacts on tapered shells and rims
+
+Models 185 and 186 solve a fin corner on a sloping wall and a fin edge on a circular rim using both support planes. The contact normal and lever arm can change in a grazing strike. An uncertain fit still goes through the general convex solver.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through
