@@ -1,0 +1,13 @@
+
+running 9 tests
+test render::tests::fixed_record_batches_match_scalar_reads_and_leave_the_next_batch ... ok
+test render::tests::t08_bad_ranges_never_reach_a_draw_even_with_a_good_checksum ... ok
+test render::tests::t08_effect_expansion_is_bounded_even_with_a_good_checksum ... ok
+test render::tests::t08_encoder_checks_hidden_pivot_and_draw_ranges ... ok
+test render::tests::t08_record_matches_fixed_byte_offsets_and_retains_float_bits ... ok
+test render::tests::t08_static_pixel_byte_batches_are_exact_and_bounded ... ok
+test render::tests::t08_texture_layers_are_self_contained_and_checked ... ok
+test render::tests::t08_thumbnails_preserve_page_sharing_and_shape_order ... ok
+test render::tests::wide_part_ids_and_large_pose_blocks_survive_capture_and_replay ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s

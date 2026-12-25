@@ -9,6 +9,95 @@ const HEADER: f32 = 44.;
 const FOOTER: f32 = 29.;
 const COLUMNS: usize = 4;
 
+// Only fixed visible stage tiles use these spans. Imported thumbnails,
+// catalogue previews and the moving dragged icon still use model::icon.
+const ICON_SLOTS: usize = 64;
+const ICON_VERTEX_LIMIT: usize = 2048;
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct IconKey {
+    part: Part,
+    geometry: [u32; 4],
+    transform: [u32; 4],
+}
+#[derive(Default)]
+struct IconEntry {
+    key: Option<IconKey>,
+    vertices: Vec<crate::platform::Vertex>,
+}
+#[derive(Default)]
+pub(super) struct Icons {
+    slots: Vec<IconEntry>,
+    #[cfg(test)]
+    builds: usize,
+    #[cfg(test)]
+    hits: usize,
+    #[cfg(test)]
+    force_fresh: bool,
+}
+impl Icons {
+    fn draw(&mut self, g: &mut Canvas, part: Part, x: f32, y: f32, size: f32) {
+        #[cfg(test)]
+        if self.force_fresh {
+            model::icon(g, part, x, y, size);
+            return;
+        }
+        let spec = part.spec();
+        // Only conventional civilian fixed vector artwork. Never bypass
+        // the thumbnail stream or a dynamic-size icon.
+        if !spec.model.is_empty()
+            || spec.ejection_energy != 0.
+            || spec.beam_energy != 0.
+            || spec.burst_energy != 0.
+            || ![24., 29.].contains(&size)
+        {
+            model::icon(g, part, x, y, size);
+            return;
+        }
+        let geometry = [x, y, size, g.scale].map(f32::to_bits);
+        let transform = g.tr.bits();
+        let key = IconKey {
+            part,
+            geometry,
+            transform,
+        };
+        let hash = geometry
+            .into_iter()
+            .chain(transform)
+            .fold(u64::from(spec.code), |h, v| {
+                (h ^ u64::from(v)).wrapping_mul(0x100000001b3)
+            });
+        let slot = ((hash ^ (hash >> 32)) as usize) & (ICON_SLOTS - 1);
+        if self.slots.is_empty() {
+            self.slots.resize_with(ICON_SLOTS, IconEntry::default);
+        }
+        let entry = &mut self.slots[slot];
+        if entry.key == Some(key) {
+            g.f.vertices.extend_from_slice(&entry.vertices);
+            #[cfg(test)]
+            {
+                self.hits += 1;
+            }
+            // The stock vector icon always ends by restoring identity.
+            g.tr = Transform::ID;
+        } else {
+            let begin = g.f.vertices.len();
+            model::icon(g, part, x, y, size);
+            let visible = &g.f.vertices[begin..];
+            entry.vertices.clear();
+            entry.key = None;
+            if visible.len() <= ICON_VERTEX_LIMIT {
+                entry.vertices.reserve_exact(visible.len());
+                entry.vertices.extend_from_slice(visible);
+                entry.key = Some(key);
+                #[cfg(test)]
+                {
+                    self.builds += 1;
+                }
+            }
+        }
+    }
+}
+
 // Craft::check builds a fresh immutable group list after each edit.
 // Holding the source Arc also lets a free-moving preview reuse the same
 // prediction as its lifted assembly, without changing the launch report.
@@ -213,9 +302,9 @@ impl Editor {
                     bevel(g, tile, 3., 0x31393fff, 0x232b30ff);
                 }
                 if linked.is_some() {
-                    model::icon(g, p, tile.cx(), tile.y + 14., 24.);
+                    self.stage_icons.draw(g, p, tile.cx(), tile.y + 14., 24.);
                 } else {
-                    model::icon(g, p, tile.cx(), tile.cy(), 29.);
+                    self.stage_icons.draw(g, p, tile.cx(), tile.cy(), 29.);
                 }
                 if let Some(number) = linked {
                     let copies = craft.copies(i);
@@ -374,4 +463,141 @@ fn wrapped_stage_shows_one_total_and_keeps_draggable_icons() {
     e.stages(&mut Canvas::new(&mut frame, &click), None);
     assert_eq!(e.selected, Some(expected));
     assert_eq!(e.report.groups.len(), 1);
+}
+
+#[cfg(test)]
+mod stage_icon_tests {
+    use super::*;
+    use crate::platform::{Frame, test_input};
+    fn bits(v: &crate::platform::Vertex) -> [u32; 3] {
+        [v.x.to_bits(), v.y.to_bits(), v.color]
+    }
+
+    #[test]
+    fn exact_stage_icons_match_original_vertices_and_transform() {
+        let mut icons = Icons::default();
+        let input = test_input();
+        let mut a = Frame::default();
+        let mut b = Frame::default();
+        let mut hits = 0;
+        for (i, &part) in craft::parts().iter().enumerate() {
+            let spec = part.spec();
+            if !spec.model.is_empty()
+                || spec.ejection_energy != 0.
+                || spec.beam_energy != 0.
+                || spec.burst_energy != 0.
+            {
+                continue;
+            }
+            for (x, y, size, scale) in [
+                (-0., 0., 24., 1.2),
+                (61.25, -17.5, 29., 1.),
+                (1011.7, 726.25, 24., 1.7),
+                (i as f32 * 19. + 0.7, 74., 29., 0.37),
+            ] {
+                a.vertices.clear();
+                b.vertices.clear();
+                let mut fresh = Canvas::new(&mut a, &input);
+                let mut retained = Canvas::new(&mut b, &input);
+                for g in [&mut fresh, &mut retained] {
+                    g.scale = scale;
+                    g.tr = Transform::new(-0., 3., -0.25, 0.85);
+                }
+                model::icon(&mut fresh, part, x, y, size);
+                for pass in 0..3 {
+                    retained.f.vertices.clear();
+                    retained.tr = Transform::new(-0., 3., -0.25, 0.85);
+                    let old = icons.builds;
+                    icons.draw(&mut retained, part, x, y, size);
+                    assert!(
+                        fresh
+                            .f
+                            .vertices
+                            .iter()
+                            .map(bits)
+                            .eq(retained.f.vertices.iter().map(bits))
+                    );
+                    assert_eq!(retained.tr.bits(), fresh.tr.bits());
+                    assert_eq!(
+                        retained.f.thumbnails.draws.len(),
+                        fresh.f.thumbnails.draws.len()
+                    );
+                    if pass > 0 && fresh.f.vertices.len() <= ICON_VERTEX_LIMIT {
+                        assert_eq!(icons.builds, old);
+                        hits += 1;
+                    }
+                }
+            }
+        }
+        assert!(hits > ICON_SLOTS);
+        assert_eq!(icons.slots.len(), ICON_SLOTS);
+        assert!(
+            icons
+                .slots
+                .iter()
+                .all(|slot| slot.vertices.len() <= ICON_VERTEX_LIMIT)
+        );
+        // Moving-size drag icon remains exactly the original path.
+        a.vertices.clear();
+        b.vertices.clear();
+        let mut fresh = Canvas::new(&mut a, &input);
+        let mut retained = Canvas::new(&mut b, &input);
+        model::icon(&mut fresh, Part::Tank, 25., 37., 48.);
+        let old = icons.builds;
+        icons.draw(&mut retained, Part::Tank, 25., 37., 48.);
+        assert!(
+            fresh
+                .f
+                .vertices
+                .iter()
+                .map(bits)
+                .eq(retained.f.vertices.iter().map(bits))
+        );
+        assert_eq!(icons.builds, old);
+    }
+
+    #[test]
+    #[ignore = "native offscreen warmed stage icon capture"]
+    fn civilian_stage_icons_native_capture() {
+        use crate::{Game, ui_scale::UiScale};
+        let path = std::env::var("ASTRAL_EDITOR_STAGE_CAPTURE").expect("PNG path");
+        let fresh = std::env::var_os("ASTRAL_EDITOR_STAGE_FRESH").is_some();
+        let mut game = Game {
+            ui_scale: UiScale::MAX,
+            ..Game::default()
+        };
+        if std::env::var_os("ASTRAL_EDITOR_STAGE_HANGAR").is_some() {
+            game.open_bench(true);
+        }
+        game.editor.stage_icons.force_fresh = fresh;
+        let mut warm = Frame::default();
+        let mut warmed = false;
+        assert!(crate::platform::screenshot(
+            &path,
+            1440,
+            900,
+            |input, frame| {
+                let mut input = input.clone();
+                input.dt = 1. / 60.;
+                input.mx = 0.;
+                input.my = 0.;
+                if !warmed {
+                    for _ in 0..2 {
+                        warm.vertices.clear();
+                        warm.thumbnails.begin();
+                        game.render(&input, &mut warm);
+                        warm.thumbnails.finish();
+                    }
+                    warmed = true;
+                }
+                let before = game.editor.stage_icons.builds;
+                game.render(&input, frame);
+                if !fresh {
+                    assert!(before > 0);
+                    assert_eq!(game.editor.stage_icons.builds, before);
+                }
+            }
+        ));
+        assert!(warmed);
+    }
 }

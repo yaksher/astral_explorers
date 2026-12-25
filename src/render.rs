@@ -120,6 +120,17 @@ macro_rules! record {
             fn read(src: &mut &[u8]) -> Self {
                 Self { $($field: <$ty>::read(src)),+ }
             }
+            // The batch boundary is already checked. Keep a fixed-size
+            // source per record so field reads specialize to known offsets.
+            // No reinterpret casts, padding, or native-endian copies.
+            fn read_batch(src: &mut &[u8], data: &mut Vec<Self>, count: usize) {
+                let (bytes, rest) = src.split_at(count * size_of::<$name>());
+                *src = rest;
+                for record in bytes.as_chunks::<{size_of::<$name>()}>().0 {
+                    let mut input = &record[..];
+                    data.push(Self::read(&mut input));
+                }
+            }
             fn finite(&self) -> bool {
                 $(self.$field.finite())&&+
             }
