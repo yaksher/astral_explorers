@@ -211,7 +211,7 @@ fn over_hull(origin: Vec3, ray: Vec3, part: Instance) -> bool {
     let shape = part.transform();
     let axis = vec3(shape.direction([0., 1., 0.]));
     let p = origin - vec3(shape.center());
-    let spec = part.part.spec();
+    let spec = part.hardware();
     let half = f64::from(spec.height) * 0.5;
     let start = p.dot(axis);
     let rate = ray.dot(axis);
@@ -230,8 +230,16 @@ fn over_hull(origin: Vec3, ray: Vec3, part: Instance) -> bool {
     }
     let v = ray - axis * rate;
     let lateral = p - axis * start;
-    let t = (-lateral.dot(v) / v.dot(v).max(1e-16)).clamp(lo, hi);
-    (lateral + v * t).len() <= f64::from(spec.width) * 0.5
+    // Along the clipped ray the squared distance to the axis minus
+    // the squared local radius is quadratic. Test ends and any minimum.
+    let slope = f64::from(spec.top_width - spec.bottom_width) / (4. * half);
+    let r0 = 0.25 * f64::from(spec.top_width + spec.bottom_width) + slope * start;
+    let dr = slope * rate;
+    let inside = |t: f64| (lateral + v * t).len() <= r0 + dr * t;
+    let a = v.dot(v) - dr * dr;
+    inside(lo)
+        || hi.is_finite() && inside(hi)
+        || a > 0. && inside(((r0 * dr - lateral.dot(v)) / a).clamp(lo, hi))
 }
 
 impl Editor {
@@ -319,7 +327,13 @@ impl Grip {
     pub(super) fn beside_picker(&self, camera: &Camera, work: Rect, y: f32) -> (f32, f32) {
         use handle::Perspective;
         let view = self.lifted.view;
-        let spec = self.lifted.craft.part(self.lifted.index).unwrap().spec();
+        let part = self.lifted.craft.part(self.lifted.index).unwrap();
+        let spec = self
+            .lifted
+            .craft
+            .config(self.lifted.index)
+            .unwrap()
+            .hardware(part);
         let center = view.focus - view.tip;
         let scale = camera.view_scale(camera.view_point(center).z) as f32;
         let inset = (spec.width * scale * 0.65 + 12.).min(work.w * 0.3);

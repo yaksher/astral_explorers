@@ -1,7 +1,7 @@
 //! The part window edits one logical part, including its symmetry copies.
 //! A slider previews the live report, but records only one undo on release.
 use super::*;
-use astral_explorers::craft::{Config, EngineDesign, EngineRole, Wing};
+use astral_explorers::craft::{Config, Contents, EngineDesign, EngineRole, TankShape, Wing};
 
 fn preset(part: Part, config: Config) -> Part {
     config.wing.map_or(part, |wing| wing.preset)
@@ -46,6 +46,10 @@ enum Field {
     RootChord,
     TipChord,
     Sweep,
+    TopDiameter,
+    BottomDiameter,
+    CaseDiameter,
+    Height,
 }
 use Field::*;
 
@@ -55,6 +59,38 @@ impl Field {
             return &[Span, RootChord, TipChord, Sweep];
         }
         let spec = part.spec();
+        if let Some(t) = config.tank_shape(part) {
+            if part.tank() {
+                return match t.contents {
+                    Contents::Mixture => &[
+                        Fuel,
+                        Oxidizer,
+                        Priority,
+                        TopDiameter,
+                        BottomDiameter,
+                        Height,
+                    ],
+                    Contents::Fuel => &[Fuel, Priority, TopDiameter, BottomDiameter, Height],
+                    Contents::Oxidizer => {
+                        &[Oxidizer, Priority, TopDiameter, BottomDiameter, Height]
+                    }
+                };
+            }
+            let motor: &[Self] = if config.solid {
+                &[Fuel, Limit, CaseDiameter, Height, Gimbal]
+            } else {
+                &[
+                    Fuel,
+                    Oxidizer,
+                    Priority,
+                    Limit,
+                    CaseDiameter,
+                    Height,
+                    Gimbal,
+                ]
+            };
+            return &motor[..motor.len() - usize::from(spec.gimbal_degrees == 0.)];
+        }
         let motor: &[Self] = match spec.profile {
             Profile::Booster if spec.fuel > 0. && config.solid => &[Fuel, Limit, Gimbal],
             Profile::Booster if spec.fuel > 0. => &[Fuel, Oxidizer, Priority, Limit, Gimbal],
@@ -69,8 +105,14 @@ impl Field {
             &motor[..motor.len() - 1]
         }
     }
-    fn value(self, c: Config) -> i32 {
+    fn dimension(self) -> bool {
+        matches!(self, TopDiameter | BottomDiameter | CaseDiameter | Height)
+    }
+    fn value(self, c: Config, part: Part) -> i32 {
         match self {
+            TopDiameter | CaseDiameter => c.tank_shape(part).unwrap().top_cm.into(),
+            BottomDiameter => c.tank_shape(part).unwrap().bottom_cm.into(),
+            Height => c.tank_shape(part).unwrap().height_cm.into(),
             Fuel => c.fuel.into(),
             Oxidizer => c.oxidizer.into(),
             Priority => c.priority.into(),
@@ -85,6 +127,8 @@ impl Field {
     fn range(self) -> (i32, i32) {
         let bounds = match self {
             Priority => -10..=10,
+            TopDiameter | BottomDiameter | CaseDiameter => TankShape::DIAMETER,
+            Height => TankShape::HEIGHT,
             Span => Wing::SPAN_CM,
             RootChord => Wing::ROOT_CM,
             TipChord => Wing::TIP_CM,
@@ -93,10 +137,24 @@ impl Field {
         };
         (*bounds.start(), *bounds.end())
     }
-    fn set(self, c: &mut Config, value: i32) {
+    fn set(self, c: &mut Config, part: Part, value: i32) {
         let (lo, hi) = self.range();
         let value = value.clamp(lo, hi);
         match self {
+            TopDiameter | BottomDiameter | CaseDiameter | Height => {
+                let mut t = c.tank_shape(part).unwrap();
+                match self {
+                    TopDiameter => t.top_cm = value as u16,
+                    BottomDiameter => t.bottom_cm = value as u16,
+                    CaseDiameter => {
+                        t.top_cm = value as u16;
+                        t.bottom_cm = value as u16;
+                    }
+                    Height => t.height_cm = value as u16,
+                    _ => unreachable!(),
+                }
+                c.tank = (Some(t) != TankShape::for_part(part)).then_some(t);
+            }
             Fuel => c.fuel = value as u8,
             Oxidizer => c.oxidizer = value as u8,
             Priority => c.priority = value as i8,
@@ -189,7 +247,13 @@ impl Window {
                 0.
             };
         // Keep the mode switch in place as the liquid controls expand.
-        let reserve = if part.spec().booster_titles.is_some() && config.solid {
+        let reserve = if part.tank()
+            && config
+                .tank_shape(part)
+                .is_some_and(|t| t.contents != Contents::Mixture)
+        {
+            ROW
+        } else if part.spec().booster_titles.is_some() && config.solid {
             2. * ROW + ROLE_ROW
         } else {
             0.
@@ -208,6 +272,7 @@ impl Window {
 
 fn rows_top(part: Part) -> f32 {
     match part.spec().profile {
+        Profile::Tank { .. } if TankShape::for_part(part).is_some() => 118.,
         Profile::Module { .. } if part.spec().wing_area > 0. => 118.,
         Profile::Booster if part.spec().booster_titles.is_some() => 118.,
         Profile::Separator | Profile::Rail => 114.,
@@ -226,6 +291,14 @@ fn design_key(r: Rect) -> Rect {
 }
 fn reset(r: Rect) -> Rect {
     rect(r.right() - 79., r.bottom() - 39., 67., 28.)
+}
+const CONTENTS: [(Contents, &str); 3] = [
+    (Contents::Mixture, "LF + Ox"),
+    (Contents::Fuel, "Fuel"),
+    (Contents::Oxidizer, "Oxidizer"),
+];
+fn contents_key(r: Rect, i: usize) -> Rect {
+    rect(r.x + 12. + 94. * i as f32, r.y + 76., 90., 32.)
 }
 fn toggle(r: Rect, enabled: bool) -> Rect {
     rect(r.x + if enabled { 153. } else { 12. }, r.y + 76., 137., 32.)
@@ -252,6 +325,23 @@ pub(super) fn step_key(track: Rect, up: bool) -> Rect {
 }
 
 impl Editor {
+    pub(crate) fn capture_tank(&mut self, booster: bool) -> Result<(), &'static str> {
+        self.replace(Craft::decode(
+            "KSP13 0 AaBa[125:250:300:M]FaHa 2,90,32,2,0,0,Ga[115:115:530:M]",
+        )?);
+        self.title = Title::new("Tapered stage");
+        let index = if booster { 4 } else { 1 };
+        self.selected = Some(index);
+        let spec = self.craft.part(index).unwrap().spec();
+        self.part_window = Some(Window {
+            index,
+            at: (318., 176.),
+            drag: None,
+            thrust: [0., 1.].map(|atm| spec.thrust_at_pressure(atm)),
+        });
+        Ok(())
+    }
+
     pub(super) fn open_part(&mut self, g: &Canvas, index: usize) {
         self.selected = Some(index);
         let part = self.craft.part(index).unwrap();
@@ -341,6 +431,22 @@ impl Editor {
                     }
                 }
             }
+            if part.tank()
+                && let Some(mut t) = current.tank_shape(part)
+            {
+                for (slot, (contents, _)) in CONTENTS.into_iter().enumerate() {
+                    if g.clicked(contents_key(r, slot)) && contents != t.contents {
+                        t.contents = contents;
+                        next.tank = (Some(t) != TankShape::for_part(part)).then_some(t);
+                        if contents == Contents::Fuel {
+                            next.oxidizer = 100;
+                        }
+                        if contents == Contents::Oxidizer {
+                            next.fuel = 100;
+                        }
+                    }
+                }
+            }
             for enabled in [false, true] {
                 if g.clicked(toggle(r, enabled)) {
                     if let Some(wing) = &mut next.wing {
@@ -367,7 +473,16 @@ impl Editor {
             if g.i.pressed && !window.dragging() {
                 for up in [false, true] {
                     if g.clicked(step_key(bar, up)) {
-                        field.set(&mut next, field.value(current) + if up { 1 } else { -1 });
+                        let step = if g.i.press_control && field.dimension() {
+                            10
+                        } else {
+                            1
+                        };
+                        field.set(
+                            &mut next,
+                            part,
+                            field.value(current, part) + if up { step } else { -step },
+                        );
                     }
                 }
                 if g.clicked(rect(bar.x - 8., bar.y, bar.w + 16., bar.h)) {
@@ -377,7 +492,9 @@ impl Editor {
             if window.sliding(field) {
                 let (lo, hi) = field.range();
                 let t = ((g.mx - bar.x) / bar.w).clamp(0., 1.);
-                field.set(&mut next, lo + (t * (hi - lo) as f32).round() as i32);
+                // Quadratic scale gives small tanks extra precision.
+                let t = if field.dimension() { t * t } else { t };
+                field.set(&mut next, part, lo + (t * (hi - lo) as f32).round() as i32);
                 if g.i.released || !g.i.down {
                     window.drag = None;
                 }
@@ -408,7 +525,7 @@ impl Editor {
                 .set_config(i, start)
                 .expect("previous part configuration");
             self.remember(previous);
-            if next.wing != start.wing {
+            if next.wing != start.wing || next.tank != start.tank {
                 self.view = self.view.fit(self.report.size, self.is_hangar());
             }
         }
@@ -456,7 +573,7 @@ impl Editor {
         } else {
             "ATTACHED"
         };
-        let kg = config.wing.map_or(part.spec().dry, Wing::dry) + config.mass(part);
+        let kg = config.wing.map_or(config.hardware(part).dry, Wing::dry) + config.mass(part);
         let unit = if copies > 1 { "kg each" } else { "kg" };
         g.txt(
             x + 6.,
@@ -500,6 +617,13 @@ impl Editor {
                 );
             } else {
                 key(g, design_key(r), "Design engine", false);
+            }
+        }
+        if part.tank()
+            && let Some(t) = config.tank_shape(part)
+        {
+            for (slot, (contents, title)) in CONTENTS.into_iter().enumerate() {
+                key(g, contents_key(r, slot), title, contents == t.contents);
             }
         }
         if let Some(wing) = config.wing {
@@ -548,6 +672,23 @@ impl Editor {
             );
             return;
         }
+        if part.tank()
+            && let Some(t) = config.tank_shape(part)
+        {
+            g.txt(
+                x,
+                r.bottom() - 33.,
+                12.,
+                STEEL,
+                MONO,
+                format_args!(
+                    "{:.2} m^3  /  {:.0} kg dry",
+                    t.volume(),
+                    config.hardware(part).dry
+                ),
+            );
+            return;
+        }
         let note = match part.spec().profile {
             Profile::Booster if config.solid => "Fixed burn until empty",
             Profile::Booster | Profile::Jet | Profile::Engine { .. } => match config.role {
@@ -567,8 +708,17 @@ impl Editor {
 impl Field {
     fn draw(self, g: &mut Canvas, bar: Rect, part: Part, c: Config, live: bool, thrust: f64) {
         let [liquid, oxidizer, solid] = c.amounts(part);
-        let value = self.value(c);
+        let value = self.value(c, part);
+        let thrust = if part.booster() {
+            thrust * c.hardware(part).thrust / part.spec().thrust
+        } else {
+            thrust
+        };
         let (name, color, amount) = match self {
+            TopDiameter => ("Top diameter", MINT, f64::from(value) / 100.),
+            BottomDiameter => ("Bottom diameter", MINT, f64::from(value) / 100.),
+            CaseDiameter => ("Case diameter", MINT, f64::from(value) / 100.),
+            Height => ("Height", MINT, f64::from(value) / 100.),
             Fuel if c.solid => ("Solid fuel", AMBER, solid),
             Fuel => ("Liquid fuel", MINT, liquid),
             Oxidizer => ("Oxidizer", BLUE, oxidizer),
@@ -587,7 +737,7 @@ impl Field {
         let y = bar.y - 20.;
         let right = bar.right() + 39.;
         g.txt(bar.x - 38., y, 13., WHITE, BOLD, name);
-        if matches!(self, Span | RootChord | TipChord) {
+        if self.dimension() || matches!(self, Span | RootChord | TipChord) {
             g.right(right, y, 13., color, MONO, format_args!("{amount:.2} m"));
         } else if matches!(self, Sweep) {
             let direction = if value < 0 { "Forward" } else { "Aft" };
@@ -621,7 +771,14 @@ impl Field {
             g.right(right, y, 13., color, MONO, format_args!("{value}%"));
         }
         let (lo, hi) = self.range();
-        slider(g, bar, (value - lo) as f32 / (hi - lo) as f32, color, live);
+        let t = (value - lo) as f32 / (hi - lo) as f32;
+        slider(
+            g,
+            bar,
+            if self.dimension() { t.sqrt() } else { t },
+            color,
+            live,
+        );
     }
 }
 
@@ -811,6 +968,77 @@ mod tests {
             click(&mut e, close(moved));
             assert!(e.part_window.is_none());
         }
+    }
+
+    #[test]
+    fn adjustable_tank_contents_geometry_and_reset_follow_undo() {
+        let mut e = Editor::with_design(Craft::decode("KSP7 0 AaBaDa").unwrap(), "Test", false);
+        let panel = open(&mut e, 1);
+        let original = e.craft.clone();
+        click(&mut e, step_key(track(panel, Tank, 3), false));
+        click(&mut e, step_key(track(panel, Tank, 4), true));
+        click(&mut e, step_key(track(panel, Tank, 5), true));
+        let shape = e.craft.config(1).unwrap().tank.unwrap();
+        assert_eq!(
+            (shape.top_cm, shape.bottom_cm, shape.height_cm),
+            (124, 126, 171)
+        );
+        assert_eq!(e.undo.len(), 3);
+        click(&mut e, contents_key(panel, 1));
+        let lf = e.craft.config(1).unwrap().amounts(Tank);
+        assert!(lf[0] > 0. && lf[1] == 0.);
+        assert_eq!(e.report.dv, 0.);
+        click(&mut e, contents_key(panel, 2));
+        let ox = e.craft.config(1).unwrap().amounts(Tank);
+        assert_eq!(ox, [0., lf[0], 0.]);
+        click(&mut e, contents_key(panel, 0));
+        assert!(e.report.dv > 0.);
+        let design = e.craft.clone();
+        let flight =
+            astral_explorers::flight::Flight::try_new(&Craft::decode(&design.encode()).unwrap())
+                .unwrap();
+        assert_eq!(flight.display_group().instances[1].tank, Some(shape));
+        click(&mut e, reset(panel));
+        assert_eq!(e.craft, original);
+        hit(&mut e, b'Z');
+        assert_eq!(e.craft, design);
+    }
+
+    #[test]
+    fn adjustable_booster_changes_each_copy_and_fits_at_both_scales() {
+        use crate::ui_scale::UiScale;
+        let mut e = Editor::default();
+        e.capture_tank(true).unwrap();
+        let index = e.selected.unwrap();
+        let window = e.part_window.unwrap();
+        let original = e.craft.config(index).unwrap();
+        for scale in [UiScale::MIN, UiScale::MAX] {
+            let mut f = Frame::default();
+            let input = test_input();
+            let g = Canvas::scaled(&mut f, &input, scale);
+            for solid in [true, false] {
+                let r = window.bounds(&g, Booster, Config { solid, ..original });
+                assert!(r.x > LEFT && r.right() < g.w - RIGHT && r.bottom() <= g.h - FOOT);
+            }
+        }
+        let panel = window.bounds(
+            &Canvas::new(&mut Frame::default(), &test_input()),
+            Booster,
+            original,
+        );
+        let start = e.report.mass;
+        click(&mut e, step_key(track(panel, Booster, 2), true));
+        click(&mut e, step_key(track(panel, Booster, 3), true));
+        assert!(e.report.mass > start);
+        let copies = e.report.instances().iter().filter(|v| v.index == index);
+        assert_eq!(copies.clone().count(), 2);
+        for p in copies {
+            assert_eq!(p.width(), 1.16);
+            assert_eq!(p.height(), 5.31);
+        }
+        hit(&mut e, b'Z');
+        hit(&mut e, b'Z');
+        assert_eq!(e.craft.config(index).unwrap(), original);
     }
 
     #[test]
