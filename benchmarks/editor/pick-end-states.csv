@@ -1,0 +1,9 @@
+case,parts,triangles,model_revisions,hit_frames,frame_digest
+vab-stock-idle,18,19528,1,0,f9a53d16b076b94b
+vab-stock-pick,18,19528,1,150,1c96d495e2cf1504
+hangar-stock-pick,13,8184,1,155,4ec923d21d1bc616
+vab-catalogue-hover,18,19528,1,0,66dce87e38e0a050
+vab-192-pick,194,339996,1,120,62eb656ded152206
+hangar-192-pick,194,338268,1,120,715a29dc4ef60722
+vab-512-pick,514,896796,1,120,f98f774a188ddf85
+vab-48-held,50,91176,201,180,7c5f519d4b524676

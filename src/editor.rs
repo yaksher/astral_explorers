@@ -14,6 +14,8 @@ mod orbits;
 pub(crate) use network::Connection;
 mod loads;
 use gizmo::Tool;
+#[cfg(test)]
+mod performance;
 mod placement;
 mod rendezvous;
 mod stages;

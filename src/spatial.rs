@@ -17,6 +17,8 @@ mod crew_scene;
 #[path = "effects.rs"]
 mod effects;
 pub(crate) use effects::Effects;
+#[path = "editor_pick.rs"]
+mod editor_pick;
 #[path = "flight_camera.rs"]
 mod flight_camera;
 #[path = "flight_pick.rs"]
@@ -121,6 +123,7 @@ pub struct Model {
     pick_count: usize,
     configuration: Configuration,
     last_pick: Option<(Vec3, Vec3, Option<usize>)>,
+    editor_pick: std::cell::RefCell<editor_pick::Index>,
 }
 /// A pose block starts with the shared leg stroke and member count.
 /// The remaining records store a quaternion, translation and effects tag.
@@ -464,6 +467,15 @@ impl Model {
     }
 
     fn surface_hit(&self, o: Vec3, d: Vec3) -> Option<(&Vertex, f64)> {
+        if self.active_flex == 0 {
+            let vertices = &self.mesh.vertices;
+            let indices = &self.mesh.indices[..self.pick_count];
+            let mut index = self.editor_pick.borrow_mut();
+            index.prepare(self.revision, vertices, indices);
+            return index
+                .hit(vertices, indices, o, d)
+                .map(|(i, t)| (&vertices[i], t));
+        }
         self.nearest_tag(o, d, |i| {
             let v = &self.mesh.vertices[i as usize];
             let [x, y, z] = v.pos;
