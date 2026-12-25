@@ -240,7 +240,14 @@ impl Member {
             inv_force,
             inv_moment: inv_force / bore,
             pod: spec.crew > 0,
-            own: Tensor::cylinder(axis, radius, v.height().into()),
+            own: if let Some(wing) = v.wing {
+                let span = vector(pose.direction([1., 0., 0.]))
+                    .cross(axis)
+                    .normalized();
+                crate::inertia::PanelMass::new(wing).tensor(axis, span)
+            } else {
+                Tensor::cylinder(axis, radius, v.height().into())
+            },
         }
     }
 }

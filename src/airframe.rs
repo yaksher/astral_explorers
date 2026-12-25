@@ -152,8 +152,11 @@ reuse_clone!(Stack {
     panels,
 });
 
-fn site_tensor(center: Vec3, axis: Vec3, width: f64, height: f64) -> Tensor {
-    let mut tensor = Tensor::cylinder(axis, width * 0.5, height);
+fn site_tensor(center: Vec3, axis: Vec3, width: f64, height: f64, panel: Option<&Panel>) -> Tensor {
+    let mut tensor = match panel {
+        Some(p) => p.inertia(),
+        None => Tensor::cylinder(axis, width * 0.5, height),
+    };
     tensor.accumulate(Tensor::shift(center), 1.);
     tensor
 }
@@ -346,8 +349,16 @@ impl Airframe {
                 let pose = instance.transform();
                 let p = vector(pose.center());
                 let axis = vector(pose.direction([0., 1., 0.])).normalized();
-                let mut tensor = Tensor::cylinder(axis, radius, height);
-                tensor.accumulate(Tensor::shift(p), 1.);
+                let panel = instance.wing.map(|wing| {
+                    // sqrt(Cl² + Cd²) < 2.5 for this bounded game polar.
+                    // At Vale sea level rho/2 < 1; other bodies rescale this bound.
+                    panel_bound += panels::MAX_COEFFICIENT * wing.area();
+                    Panel::new(i, wing, axis, vector(pose.direction([1., 0., 0.])))
+                });
+                let tensor = site_tensor(p, axis, 2. * radius, height, panel.as_ref());
+                if let Some(panel) = panel {
+                    panels.push(panel);
+                }
 
                 let disk = PI * radius * radius;
                 let face = Face::new(i, radius, spec.face_cd);
@@ -371,17 +382,6 @@ impl Airframe {
                     canopy: 0.,
                     thrust_share: 0.,
                 });
-                if let Some(wing) = instance.wing {
-                    panels.push(Panel::new(
-                        i,
-                        wing,
-                        axis,
-                        vector(pose.direction([1., 0., 0.])),
-                    ));
-                    // sqrt(Cl² + Cd²) < 2.5 for this bounded game polar.
-                    // At Vale sea level rho/2 < 1; other bodies rescale this bound.
-                    panel_bound += panels::MAX_COEFFICIENT * wing.area();
-                }
                 if spec.fins && instance.column == 0 && instance.exposed {
                     let right = vector(pose.direction([1., 0., 0.]));
                     fins = Some(Fins::at(i, p, axis, right, height));
@@ -467,12 +467,18 @@ impl Airframe {
         let site = &mut stack.sites[i];
         let height = 2. * site.half;
         let axis = axis.normalized();
-        site.tensor = site_tensor(center, axis, 2. * f64::from(site.radius), height);
+        let panel = stack
+            .panels
+            .binary_search_by_key(&i, |p| p.site)
+            .ok()
+            .map(|index| {
+                let panel = &mut stack.panels[index];
+                panel.reorient(axis, right);
+                &*panel
+            });
+        site.tensor = site_tensor(center, axis, 2. * f64::from(site.radius), height, panel);
         site.center = center;
         site.axis = axis;
-        if let Ok(index) = stack.panels.binary_search_by_key(&i, |p| p.site) {
-            stack.panels[index].reorient(axis, right);
-        }
         if let Some(side) = stack.sides.get(i) {
             if side.current(site) {
                 stack.unbounded.remove(i);
@@ -515,11 +521,13 @@ impl Airframe {
         fuel: impl Iterator<Item = f64>,
         pose: impl Fn(usize) -> (Vec3, Vec3, f64, f64),
     ) -> Inertia {
+        let mut panels = self.stacks[props.stack].panels.iter().peekable();
         self.moments_at(props.stack, fuel, |i, _| {
             let (center, axis, width, height) = pose(i);
+            let panel = panels.next_if(|p| p.site == i);
             (
                 center,
-                site_tensor(center, axis.normalized(), width, height),
+                site_tensor(center, axis.normalized(), width, height, panel),
             )
         })
         .inertia
@@ -530,7 +538,7 @@ impl Airframe {
         &self,
         stack: usize,
         fuel: impl Iterator<Item = f64>,
-        pose: impl Fn(usize, &Site) -> (Vec3, Tensor),
+        mut pose: impl FnMut(usize, &Site) -> (Vec3, Tensor),
     ) -> Properties {
         let mut mass = 0.;
         let mut first = Vec3::ZERO;
@@ -643,6 +651,56 @@ impl Airframe {
         if let Some(f) = &mut stack.fins {
             f.locked = disabled(f.site);
         }
+    }
+
+    /// Re-sample the wind before a light panel can spin through its
+    /// own damping impulse. This is an integration step, no rate clamp.
+    pub fn panel_step(
+        &self,
+        p: Properties,
+        flow: Flow,
+        spin: Vec3,
+        loads: Loads,
+        limit: f64,
+    ) -> f64 {
+        if !self.has_panels(p.stack) {
+            return limit;
+        }
+        let Loads { force, torque } = loads;
+        let loss = -force.dot(flow.velocity) - torque.dot(flow.omega);
+        if loss <= 0. {
+            return limit;
+        }
+
+        // With the current mass and orientation held fixed, kinetic
+        // energy changes by -loss*h + response*h²/2. Stop at the
+        // minimum. Include the magnitude of the gyroscopic correction
+        // to angular acceleration as the body turns under a world torque.
+        let inv = p.inertia.inverse;
+        let alpha = inv.apply(torque);
+        let gyro = alpha.dot(spin.cross(p.inertia.body.apply(spin)));
+        let response = gyro.abs() + force.dot(force) / p.mass + torque.dot(alpha);
+        let mut h = limit.min(loss / response);
+
+        // Limit extrapolation to about 20 degrees. A small turn can also
+        // project a large transverse torque onto the weak axis of a very
+        // slender panel. That extra impulse scales with h², so limit its
+        // energy (order h⁴) against the work lost to drag (order h).
+        const TURN: f64 = 0.35;
+        let w2 = flow.omega.dot(flow.omega);
+        let a2 = alpha.dot(alpha);
+        if w2 * h * h > TURN * TURN {
+            h = TURN / w2.sqrt();
+        }
+        if a2 * h.powi(4) > TURN * TURN {
+            h = (TURN / a2.sqrt()).sqrt();
+        }
+        let change = spin.cross(torque);
+        let drive = change.dot(inv.apply(change));
+        if drive * h.powi(3) > loss {
+            h = (loss / drive).cbrt();
+        }
+        h
     }
 
     pub fn has_panels(&self, row: usize) -> bool {

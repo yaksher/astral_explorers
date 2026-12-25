@@ -9,6 +9,46 @@ pub(crate) struct Tensor {
     off: Vec3,
 }
 
+/// Second moments of a tapered plate about the part's authored mass
+/// station (half span, root chord center). Use the same mass station as
+/// the structural node, even on a swept or tapered blade.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct PanelMass {
+    chord: f64,
+    thickness: f64,
+    pub span: f64,
+    pub sweep: f64,
+    pub centroid: f64,
+    variance: f64,
+}
+
+impl PanelMass {
+    pub fn new(wing: crate::craft::Wing) -> Self {
+        let (a, b) = (wing.root(), wing.tip());
+        // A strip at u in [0,1] has mass proportional to the linear
+        // chord c(u). E[c²]/12 = (a²+b²)/24, and strip centers
+        // follow a straight swept line with variance Var[u].
+        Self {
+            chord: (a * a + b * b) / 24.,
+            thickness: wing.width().powi(2) / 12.,
+            span: wing.span(),
+            sweep: wing.sweep_offset(),
+            centroid: (a + 2. * b) / (3. * (a + b)),
+            variance: (a * a + 4. * a * b + b * b) / (18. * (a + b).powi(2)),
+        }
+    }
+
+    pub fn tensor(self, chord: Vec3, span: Vec3) -> Tensor {
+        let normal = chord.cross(span);
+        let line = span * self.span - chord * self.sweep;
+        let mut tensor = Tensor::shift(line * self.centroid - span * (0.5 * self.span));
+        tensor.accumulate(Tensor::shift(chord), self.chord);
+        tensor.accumulate(Tensor::shift(normal), self.thickness);
+        tensor.accumulate(Tensor::shift(line), self.variance);
+        tensor
+    }
+}
+
 impl Tensor {
     /// Sample a known symmetric linear map on an orthonormal basis.
     pub fn symmetric(apply: impl Fn(Vec3) -> Vec3) -> Self {

@@ -2273,7 +2273,7 @@ impl Flight {
             let air = self.attitude.air(&self.airframe, props, self.gear);
             let mut arc = self.arc();
             let old = arc;
-            let mut torque = self.attitude.torque(
+            let (mut torque, max_air_step) = self.attitude.torque(
                 air,
                 (&old, &self.ground.hulls[row], &self.terrain),
                 &self.thermal,
@@ -2329,8 +2329,13 @@ impl Flight {
             } else {
                 2.
             };
-            let until =
-                target.min(self.time + self.attitude.limit_water(until_empty.min(e.limit(cap))));
+            let until = target.min(
+                self.time
+                    + self
+                        .attitude
+                        .limit_water(until_empty.min(e.limit(cap)))
+                        .min(max_air_step),
+            );
             let exposure = crate::thermal::Exposure {
                 density: self.attitude.density,
                 watts: if self.attitude.density > 0. {

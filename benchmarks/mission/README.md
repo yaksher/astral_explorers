@@ -437,6 +437,10 @@ Models 185 and 186 solve a fin corner on a sloping wall and a fin edge on a circ
 
 Models 187 and 188 finish a thermal step when the temperature reaches floating-point equilibrium. The five mission tapes changed only in the model and checksum. The contact log and all five Kestrel event ticks matched.
 
+### Stable flight for a released wing
+
+Models 189 and 190 use the tapered plate inertia of each wing about its mounting station, including sweep. Both piloted and released hardware sample air loads sooner when a light panel would turn through a large angle or overshoot its damping impulse. Kestrel now lands three ticks later with the original commands. The other five stock recordings change only in model stamp and checksum. Old flights remain in their own model directories.
+
 ## Tank release timing
 
 The reference includes the tank damage and release timing changes through
@@ -540,7 +544,7 @@ into the run. Check that case separately.
 
 | Recording | Tick count | What happens |
 |---|---:|---|
-| [Kestrel](lune.kmr) | 1,333,884 | Launch, release two stages, cross to Lune, brake and land at 1.511 m/s with 25.23% fuel. Peak 4.691 g |
+| [Kestrel](lune.kmr) | 1,333,887 | Launch, release two stages, cross to Lune, brake and land at 1.511 m/s with 25.23% fuel. Peak 4.691 g |
 | [Formation](formation.kmr) | 145 | A co-orbiting unlit target stays clear for over 120 s |
 | [Closing](closing.kmr) | 91 | Contact at 25.627265122 s, closing at 1.005 m/s |
 | [Impact](impact.kmr) | 68 | Contact at 6.067218008 s, closing at 25.005 m/s |

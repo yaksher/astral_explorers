@@ -130,13 +130,12 @@ pub(super) struct Panel {
     pub locked: bool,
     area: f64,
     polar: Polar,
+    mass: crate::inertia::PanelMass,
     chord: Vec3,
     normal: Vec3,
     span_axis: Vec3,
-    span: f64,
     hinge: f64,
     setback: f64,
-    centroid: f64,
     strips: [Strip; 2],
     /// Neutral pressure centroid and root-to-tip quarter-chord vector.
     pressure: Vec3,
@@ -148,10 +147,10 @@ impl Panel {
         let (root, tip, span) = (wing.root(), wing.tip(), wing.span());
         // For a linear chord, two-point Gauss integration is exact for
         // area and its first two moments. Each station gets its own chord.
-        let centroid = (root + 2. * tip) / (3. * (root + tip));
+        let mass = crate::inertia::PanelMass::new(wing);
         let half_step = 0.5 / 3f64.sqrt();
         let strips = [0.5 - half_step, 0.5 + half_step].map(|u| Strip {
-            offset: u - centroid,
+            offset: u - mass.centroid,
             area: 0.5 * span * (root + (tip - root) * u),
         });
         let mut panel = Self {
@@ -160,10 +159,9 @@ impl Panel {
             movable: wing.movable,
             locked: false,
             polar: Polar::new(wing),
-            span,
+            mass,
             hinge: 0.25 * root,
-            setback: wing.sweep_offset() + 0.25 * (root - tip),
-            centroid,
+            setback: mass.sweep + 0.25 * (root - tip),
             strips,
             chord: Vec3::ZERO,
             normal: Vec3::ZERO,
@@ -175,15 +173,19 @@ impl Panel {
         panel
     }
 
+    pub fn inertia(&self) -> crate::inertia::Tensor {
+        self.mass.tensor(self.chord, self.span_axis)
+    }
+
     pub fn reorient(&mut self, chord: Vec3, normal: Vec3) {
         // Fresh authored transforms and live flex use the same basis.
         let span = normal.cross(chord).normalized();
         self.span_axis = span;
         self.chord = chord;
         self.normal = chord.cross(span);
-        self.line = span * self.span - chord * self.setback;
-        let root = chord * self.hinge - span * (0.5 * self.span);
-        self.pressure = root + self.line * self.centroid;
+        self.line = span * self.mass.span - chord * self.setback;
+        let root = chord * self.hinge - span * (0.5 * self.mass.span);
+        self.pressure = root + self.line * self.mass.centroid;
     }
 
     /// Signed rotation around the outboard span (+Z). Positive incidence
@@ -228,7 +230,7 @@ impl Panel {
             (
                 chord,
                 self.normal * c + self.chord * s,
-                middle + delta * self.centroid,
+                middle + delta * self.mass.centroid,
                 self.line + delta,
             )
         } else {

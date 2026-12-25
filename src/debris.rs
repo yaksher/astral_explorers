@@ -872,7 +872,7 @@ impl Debris {
             self.recovery.sync(&self.hull, &mut self.airframe, 0);
             let air = self.attitude.air(&self.airframe, self.props, self.gear);
             let force = self.feed.thrust;
-            let mut torque = self.attitude.torque(
+            let (mut torque, max_air_step) = self.attitude.torque(
                 air,
                 (&arc, &self.hull, terrain),
                 &self.thermal,
@@ -922,7 +922,13 @@ impl Debris {
             } else {
                 2.
             };
-            let until = target.min(start + self.attitude.limit_water(self.feed.duration.min(cap)));
+            let until = target.min(
+                start
+                    + self
+                        .attitude
+                        .limit_water(self.feed.duration.min(cap))
+                        .min(max_air_step),
+            );
             let exposure = crate::thermal::Exposure {
                 density: self.attitude.density,
                 watts: if self.attitude.density > 0. {
@@ -1416,6 +1422,54 @@ fn t02_cutoff_inside_an_encounter() {
                 0.5 => assert!((cutoff..=cutoff + 1e-6).contains(&hit.time)),
                 _ => assert!(hit.time > cutoff + 1e-6),
             }
+        }
+    }
+}
+
+#[test]
+fn t07_released_fin_spins_up_without_creating_energy() {
+    use crate::craft::Part;
+    let mut craft = Craft::empty();
+    craft.insert(Part::Core, 0).unwrap();
+    craft.attach(Part::Fin, 0, 0, 0, 1).unwrap();
+    let f = Flight::try_new(&craft).unwrap();
+    let mut mask = Slots::new();
+    let index = f
+        .layout
+        .instances()
+        .iter()
+        .position(|p| p.wing.is_some())
+        .unwrap();
+    mask.insert(index);
+    let mut part = Debris::split(&f, f.airframe.properties(&f.stages), &mask, &Slots::new());
+    let planet = part.body;
+    let at = planet.center(part.time);
+    let high = Vec3::Y * (planet.radius() + 2500.);
+    part.pos = at.r + high;
+    part.motion = Motion::Free(None);
+    let basis = part.attitude.basis;
+    let wind = at.v + planet.surface_velocity(high);
+
+    // About the half-span mounting station, a linear taper has
+    // the same second spanwise moment as a rectangular strip.
+    let wing = part.instances[0].wing.unwrap();
+    let roll = part.mass() * (wing.span().powi(2) + wing.width().powi(2)) / 12.;
+    assert!((part.props.inertia.body.diag.y - roll).abs() < 1e-9);
+    for (along, across) in [(200., 20.), (3000., 200.)] {
+        let mut p = part.clone();
+        let airspeed = Vec3::new(across, along, 0.);
+        p.vel = wind + basis.world(airspeed);
+        let initial = p.mass() * airspeed.dot(airspeed);
+        for tick in 1..=12 {
+            let target = part.time + f64::from(tick) * CONTROL_DT;
+            p.step_to(target, &f.terrain);
+            assert_eq!(p.time, target);
+            let frame = planet.center(p.time);
+            let v = p.vel - frame.v - planet.surface_velocity(p.pos - frame.r);
+            let spin = p
+                .angular_velocity()
+                .dot(p.attitude.basis.local(p.attitude.momentum));
+            assert!(spin > 0. && p.mass() * v.dot(v) + spin < initial);
         }
     }
 }

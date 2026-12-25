@@ -287,21 +287,20 @@ impl Air<'_> {
         layer: atmosphere::Layer,
         parts: Option<Readings<'_>>,
     ) -> Loads {
-        let v = self.basis.local(s.v - layer.body.surface_velocity(s.r));
-        let omega = self.omega - self.basis.local(layer.body.rotation().spin());
-        self.frame.loads(
-            self.props,
-            self.gear,
-            Flow {
-                density: layer.density,
-                inverse_sound: layer.inverse_sound(),
-                velocity: v,
-                omega,
-                fins: self.fins,
-            },
-            parts,
-        )
+        self.frame
+            .loads(self.props, self.gear, self.flow(s, layer), parts)
     }
+
+    fn flow(self, s: State, layer: atmosphere::Layer) -> Flow {
+        Flow {
+            density: layer.density,
+            inverse_sound: layer.inverse_sound(),
+            velocity: self.basis.local(s.v - layer.body.surface_velocity(s.r)),
+            omega: self.omega - self.basis.local(layer.body.rotation().spin()),
+            fins: self.fins,
+        }
+    }
+
     pub fn force(self, body: Body, s: State) -> Vec3 {
         let Some(layer) = atmosphere::Layer::at(body, s.r.len() - body.radius()) else {
             return Vec3::ZERO;
@@ -429,18 +428,20 @@ impl Attitude {
         control: Vec3,
         force: f64,
         assisted: bool,
-    ) -> Vec3 {
+    ) -> (Vec3, f64) {
         self.parts.fill(Loads::default());
         self.stalled = 0;
         let state = arc.local;
         let body = arc.body;
-        let mut loads =
+        let (mut loads, max_step) =
             if let Some(layer) = atmosphere::Layer::at(body, state.r.len() - body.radius()) {
                 self.density = layer.density;
                 self.absorbed.fill(0.);
-                air.loads(
-                    state,
-                    layer,
+                let flow = air.flow(state, layer);
+                let loads = air.frame.loads(
+                    air.props,
+                    air.gear,
+                    flow,
                     Some(Readings {
                         entry: Some(crate::airframe::Entry::new(
                             heat,
@@ -452,10 +453,14 @@ impl Attitude {
                         watts: &mut self.absorbed,
                         stalled: &mut self.stalled,
                     }),
-                )
+                );
+                let step = air
+                    .frame
+                    .panel_step(air.props, flow, air.omega, loads, CONTROL_DT);
+                (loads, step.max(arc.time.next_up() - arc.time))
             } else {
                 self.density = 0.;
-                Loads::default()
+                (Loads::default(), f64::INFINITY)
             };
         self.water = self.immerse(*arc, hull, terrain, air.props, air.omega, &mut loads);
         self.aero_force = self.basis.world(loads.force);
@@ -486,7 +491,7 @@ impl Attitude {
         self.wheel_fraction = fraction.x.abs().max(fraction.y.abs()).max(fraction.z.abs());
         air.frame
             .drive(air.props, &mut self.parts, force, motors - wheel);
-        self.basis.world(motors + external)
+        (self.basis.world(motors + external), max_step)
     }
     /// Trial and committed poses use the same rotation law, including
     /// when a contact search bisects the accepted time step.
@@ -649,14 +654,16 @@ mod tests {
         let arc = Arc::new(Body::Lune, 0., Vec3::ZERO, Vec3::ZERO, None);
         let hull = contact::Hull::new(report.instances());
         let mut torque = |force, assisted| {
-            attitude.torque(
-                air,
-                (&arc, &hull, &Terrain::default()),
-                &thermal,
-                Vec3::ZERO,
-                force,
-                assisted,
-            )
+            attitude
+                .torque(
+                    air,
+                    (&arc, &hull, &Terrain::default()),
+                    &thermal,
+                    Vec3::ZERO,
+                    force,
+                    assisted,
+                )
+                .0
         };
         assert!(torque(1000., false).z > 0.);
         assert_eq!(torque(1000., true), Vec3::ZERO);
