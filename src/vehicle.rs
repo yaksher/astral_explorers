@@ -2434,6 +2434,16 @@ fn generate(
                 b.shroud(r - fold.radial(), h);
                 b.pressed_skin(start, fold, h);
             }
+            Profile::Nose { .. } => {
+                let shell = &spec.wall_profile;
+                b.lathe(&[(0., 0., STEEL), (0., shell[0][1], HULL)]);
+                for edge in shell.windows(2) {
+                    let [[d, a], [end, r]] = [edge[0], edge[1]];
+                    let color = if a == r { PANEL } else { HULL };
+                    b.lathe(&[(d, a, color), (end, r, 0)]);
+                }
+                b.lathe(&[(h, r, IRON), (h, 0., 0)]);
+            }
             Profile::Pod => {
                 b.capsule(cockpit == Some(slot), fold, spec.crush_depth);
                 b.origin = [fold.inset[0], 0., fold.inset[1]];

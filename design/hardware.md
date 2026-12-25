@@ -19,6 +19,12 @@ The game flies a 12.03 t direct-descent lander with the Eagle command cabin, des
 
 A buried rocket engine between a larger circular support and a matching separation ring gets a cylindrical shroud. The end faces must meet concentrically and match to the nearest centimetre. On release the sleeve leaves with the ring and the exposed bell uses its own diameter. The extra reinforcement on large shells increases axial capacity with the cube of the bore above 2.5 m diameter. Small fittings on large hosts retain the smaller rating.
 
+## Nose cones and recovery sockets
+
+**Atlas nose** and **Electron nose** in Aerodynamics close the front of a stack. They use the [fairing survey](../research/hardware/catalogue/fittings.toml) envelopes, including the estimate of 2,100 kg for the Atlas cover. Each remains a single closed part. Payloads stack below its base. There is no payload cavity or automatic separation of fairing halves.
+
+Mercury and Columbia keep a 0.57 m and 1.15 m upper socket respectively for recovery packs. The [capsule dimensions](../research/hardware/catalogue/payloads.toml) set the outer envelope. Each cross-section between the ends is estimated. The fixed nose profiles specify a list of depth and radius pairs, in metres, from the upper end to the base. One set of frusta drives surface mounts, ground rims, vehicle contact, exposed areas and the uniform-density mass and inertia calculation.
+
 ## Adjustable tanks and booster cases
 
 Drag a size slider in either assembly room to use 0.25 m increments. The diameter at each end also snaps to the touching part's diameter within half a step. Amber ticks mark those fits, including nonstandard sizes. Hold **Shift** during a drag to release both snaps. Use **−/+** for 1 cm adjustments or **Ctrl** with those buttons for 10 cm on tanks, adaptors and motors. Only the edited part and its linked copies change.

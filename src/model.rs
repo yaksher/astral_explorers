@@ -284,6 +284,20 @@ fn part(g: &mut Canvas, spec: &Spec, w: f32, h: f32) {
                 }
             }
         }
+        Profile::Nose { .. } => {
+            for edge in spec.wall_profile.windows(2) {
+                let [[d, a], [end, b]] = [edge[0], edge[1]];
+                shell(
+                    g,
+                    0.,
+                    d,
+                    2. * a,
+                    2. * b,
+                    end - d,
+                    if a == b { STEEL } else { SHELL },
+                );
+            }
+        }
         Profile::Pod => {
             band(g, 0., y, 0.62, 0.13, DARK);
             band(g, 0., y + 0.13, 0.78, 0.18, STEEL);

@@ -161,7 +161,11 @@ presets! {
     Slew = 449,
     Elbow = 450,
     Ram = 451,
+    AtlasNose = 650,
+    ElectronNose = 651,
     LunarDescentPlatformTank = 693,
+    FriendshipCommand = 752,
+    ColumbiaCommand = 753,
     EagleCommand = 754,
     SurveyorLandingGear = 758,
     EagleLandingGear = 759,
@@ -218,6 +222,8 @@ impl Part {
         }
         match s.profile {
             Pod => Pods,
+            Nose { .. } if self.command() => Pods,
+            Nose { .. } => Aerodynamics,
             Tank { .. } => FuelTanks,
             Engine { .. } | Booster => Engines,
             Jet => Control,
@@ -300,7 +306,12 @@ impl Part {
         spec.height >= 0.1
             && matches!(
                 spec.profile,
-                Tank { .. } | Booster | Pod | Adapter { .. } | Module { radial: false }
+                Tank { .. }
+                    | Booster
+                    | Pod
+                    | Nose { .. }
+                    | Adapter { .. }
+                    | Module { radial: false }
             )
     }
     pub fn surface(self) -> bool {
@@ -320,6 +331,7 @@ impl Part {
                     | Booster
                     | Legs
                     | Separator
+                    | Nose { socket: true }
                     | Adapter { .. }
                     | Module { radial: false }
             )

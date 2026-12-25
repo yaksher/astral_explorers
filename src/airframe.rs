@@ -164,20 +164,25 @@ fn site_tensor(
     width: f64,
     height: f64,
     taper: f32,
-    spheroid: bool,
+    part: crate::craft::Part,
     panel: Option<&Panel>,
 ) -> (Vec3, Tensor) {
     if taper != 0. {
         let a = width * 0.5 - f64::from(taper.max(0.));
         let b = width * 0.5 + f64::from(taper.min(0.));
-        let (shift, mut tensor) = Tensor::frustum(axis, a, b, height);
+        let (shift, mut tensor) =
+            if matches!(part.spec().profile, crate::craft::Profile::Nose { .. }) {
+                Tensor::revolved(axis, &part.spec().wall_profile)
+            } else {
+                Tensor::frustum(axis, a, b, height)
+            };
         let mass_center = center + axis * shift;
         tensor.accumulate(Tensor::shift(mass_center), 1.);
         return (mass_center, tensor);
     }
     let mut tensor = match panel {
         Some(p) => p.inertia(),
-        None if spheroid => Tensor::spheroid(axis, width * 0.5, height * 0.5),
+        None if part.natural() => Tensor::spheroid(axis, width * 0.5, height * 0.5),
         None => Tensor::cylinder(axis, width * 0.5, height),
     };
     tensor.accumulate(Tensor::shift(center), 1.);
@@ -189,7 +194,7 @@ struct Site {
     mass_center: Vec3,
     // Bottom radius minus top radius. The envelope uses the larger end.
     taper: f32,
-    spheroid: bool,
+    part: crate::craft::Part,
     center: Vec3,
     axis: Vec3,
     dry: f64,
@@ -388,15 +393,8 @@ impl Airframe {
                     Panel::new(i, wing, axis, vector(pose.direction([1., 0., 0.])))
                 });
                 let taper = 0.5 * (spec.bottom_width - spec.top_width);
-                let (mass_center, tensor) = site_tensor(
-                    p,
-                    axis,
-                    2. * radius,
-                    height,
-                    taper,
-                    part.natural(),
-                    panel.as_ref(),
-                );
+                let (mass_center, tensor) =
+                    site_tensor(p, axis, 2. * radius, height, taper, part, panel.as_ref());
                 if let Some(panel) = panel {
                     panels.push(panel);
                 }
@@ -413,14 +411,24 @@ impl Airframe {
                     center: p,
                     mass_center,
                     taper,
-                    spheroid: part.natural(),
+                    part,
                     axis,
                     dry: instance.dry(),
                     half: 0.5 * height,
                     tensor,
                     fore: PI * radius * radius * spec.face_cd,
                     aft: BASE_DRAG * (PI * radius * radius),
-                    side: spec.side_cd * height * (fore + aft),
+                    side: spec.side_cd
+                        * if matches!(spec.profile, crate::craft::Profile::Nose { .. }) {
+                            spec.wall_profile
+                                .windows(2)
+                                .map(|s| {
+                                    f64::from(s[1][0] - s[0][0]) * f64::from(s[1][1] + s[0][1])
+                                })
+                                .sum::<f64>()
+                        } else {
+                            height * (fore + aft)
+                        },
                     transfer: 0.021 / radius.sqrt(),
                     radius: instance.width() * 0.5,
                     gear_area: if gear {
@@ -508,7 +516,10 @@ impl Airframe {
             site.aft = BASE_DRAG * PI * r * r;
             site.transfer = 0.021 / r.sqrt();
         }
-        site.side = spec.side_cd * length * (f64::from(a) + f64::from(b));
+        // A rigid nose retains its integrated silhouette through a mount failure.
+        if !matches!(spec.profile, crate::craft::Profile::Nose { .. }) {
+            site.side = spec.side_cd * length * (f64::from(a) + f64::from(b));
+        }
     }
 
     /// Update the full moving pose before refreshing either side of a
@@ -540,7 +551,7 @@ impl Airframe {
             2. * f64::from(site.radius),
             height,
             site.taper,
-            site.spheroid,
+            site.part,
             panel,
         );
         site.center = center;
@@ -628,7 +639,7 @@ impl Airframe {
                     width,
                     height,
                     site.taper,
-                    site.spheroid,
+                    site.part,
                     panel,
                 )
             },

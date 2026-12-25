@@ -111,6 +111,33 @@ impl Tensor {
         (height * (0.5 - mean), tensor)
     }
 
+    /// Mass properties of an uncrushable, uniform body of revolution.
+    /// Combine the frusta about the profile mid-plane, then translate
+    /// the result back to the actual centre of mass. Pi cancels.
+    pub fn revolved(axis: Vec3, stations: &[[f32; 2]]) -> (f64, Self) {
+        let half = f64::from(stations.last().unwrap()[0]) * 0.5;
+        let mut mass = 0.;
+        let mut first = 0.;
+        let mut total = Self::default();
+        for edge in stations.windows(2) {
+            let [top, a] = edge[0].map(f64::from);
+            let [bottom, b] = edge[1].map(f64::from);
+            let length = bottom - top;
+            let weight = length * (a * a + a * b + b * b);
+            let (local, inner) = Self::frustum(axis, a, b, length);
+            let shift = half - 0.5 * (top + bottom) + local;
+            mass += weight;
+            first += weight * shift;
+            total.accumulate(inner, weight);
+            total.accumulate(Self::shift(axis * shift), weight);
+        }
+        let shift = first / mass;
+        let mut own = Self::default();
+        own.accumulate(total, 1. / mass);
+        own.accumulate(Self::shift(axis * shift), -1.);
+        (shift, own)
+    }
+
     pub fn accumulate(&mut self, other: Self, scale: f64) {
         self.diag = self.diag + other.diag * scale;
         self.off = self.off + other.off * scale;
@@ -175,5 +202,19 @@ impl Inertia {
             body,
             inverse: body.inverse(),
         }
+    }
+}
+
+#[test]
+fn revolved_mass_is_invariant_under_extra_collinear_stations() {
+    for axis in [Vec3::Y, Vec3::new(0.6, 0.8, 0.)] {
+        let (shift, expected) = Tensor::frustum(axis, 0.125, 1.125, 2.);
+        let (actual, split) = Tensor::revolved(
+            axis,
+            &[[0., 0.125], [0.5, 0.375], [1.5, 0.875], [2., 1.125]],
+        );
+        assert!((actual - shift).abs() < 1e-12);
+        assert!((split.diag - expected.diag).len() < 1e-12);
+        assert!((split.off - expected.off).len() < 1e-12);
     }
 }

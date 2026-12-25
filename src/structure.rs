@@ -237,6 +237,9 @@ impl Member {
         let inv_force = yield_forces(bore, spec.imported).1.recip();
         let axis = vector(pose.direction([0., 1., 0.])).normalized();
         let taper = spec.tapered().then(|| {
+            if matches!(spec.profile, crate::craft::Profile::Nose { .. }) {
+                return Tensor::revolved(axis, &spec.wall_profile);
+            }
             Tensor::frustum(
                 axis,
                 0.5 * f64::from(spec.top_width),

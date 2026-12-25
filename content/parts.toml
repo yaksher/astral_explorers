@@ -1851,30 +1851,34 @@ title = "Decorative ivory ring cover"
 kind = "Decorative shell / inert"
 
 [[parts]]
-name = "DecorIvoryDome"
+# Closed fairing envelopes. Physical contours use metres measured from
+# the tip. These game covers leave the attachment below the skirt.
+name = "AtlasNose"
 code = 650
-category = "structural"
-profile = { shape = "module" }
-width = 1
-height = 1
-dry = 1
-impact = 1000
-label = "Ivory dome"
-title = "Decorative ivory dome cover"
-kind = "Decorative shell / inert"
+profile = { shape = "nose" }
+width = 4.191
+height = 12.0137
+dry = 2100
+impact = 720000
+label = "Atlas nose"
+title = "Atlas V large payload fairing"
+kind = "4 m class / closed nose cone"
+face_cd = 0.12
+wall_profile = [[0,0.2],[0.26,0.655],[1.2,1.0],[2.3,1.45],[3.5,1.76],[4.8,1.96],[5.98,2.0955],[12.0137,2.0955]]
 
 [[parts]]
-name = "DecorCharcoalDome"
+name = "ElectronNose"
 code = 651
-category = "structural"
-profile = { shape = "module" }
-width = 1
-height = 1
-dry = 1
-impact = 1000
-label = "Charcoal dome"
-title = "Decorative charcoal dome cover"
-kind = "Decorative shell / inert"
+profile = { shape = "nose" }
+width = 1.2
+height = 2.5
+dry = 44
+impact = 17000
+label = "Electron nose"
+title = "Electron standard fairing"
+kind = "Composite / closed nose cone"
+face_cd = 0.14
+wall_profile = [[0,0.07],[0.052,0.159],[0.24,0.287],[0.5,0.432],[0.75,0.504],[1,0.57],[1.25,0.6],[2.5,0.6]]
 
 # Civilian tank and fitting presets. Reference sizes and masses are in
 # research/hardware/catalogue/ratings.md. Impact work and crush travel are
@@ -2425,7 +2429,8 @@ label = "Friendship 7"
 title = "Mercury Friendship 7 capsule"
 kind = "Crew command / 1 seat"
 category = "pods"
-profile = { shape = "module" }
+profile = { shape = "nose", socket = true }
+wall_profile = [[0,0.285],[0.235,0.285],[0.366,0.424],[0.53,0.424],[0.71,0.551],[1.82,0.90],[2.025,0.9525],[2.261,0.9525]]
 height = 2.261
 width = 1.905
 dry = 950
@@ -2442,7 +2447,8 @@ label = "Columbia CM"
 title = "Columbia command module"
 kind = "Crew command / 3 seats"
 category = "pods"
-profile = { shape = "module" }
+profile = { shape = "nose", socket = true }
+wall_profile = [[0,0.575],[0.17,0.588],[2.11,1.816],[2.39,1.956],[2.718,1.956]]
 height = 2.718
 width = 3.912
 dry = 4900

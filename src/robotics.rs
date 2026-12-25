@@ -682,15 +682,22 @@ mod tests {
 
     #[test]
     fn oversized_fold_stalls_when_the_payload_reaches_the_lower_stage() {
-        let wide = Part::from_code(753).unwrap();
-        let mut f = fly(&build(&[wide, Part::Elbow, wide]));
-        assert!(f.command_joint(1, Some(100)));
-        f.step_to(3.5);
-        let d = f.joints().next().unwrap();
-        assert_eq!(d.status, DriveStatus::Blocked, "{d:?}");
-        assert!(d.position > 0. && d.position < 0.5);
-        assert!(f.command_joint(1, Some(0)));
-        f.step_to(7.);
-        assert_eq!(f.joints().next().unwrap().position, 0.);
+        // A flat upper deck stops the moving heat shield as soon as
+        // the rim drops below the hinge. A tapered cabin underneath
+        // gives that same rim room to pass the recovery-pack socket.
+        for (base, stop) in [
+            (Part::EagleCommand, 0.22..0.25),
+            (Part::ColumbiaCommand, 0.79..0.86),
+        ] {
+            let mut f = fly(&build(&[Part::ColumbiaCommand, Part::Elbow, base]));
+            assert!(f.command_joint(1, Some(100)));
+            f.step_to(3.5);
+            let d = f.joints().next().unwrap();
+            assert_eq!(d.status, DriveStatus::Blocked, "{base:?} {d:?}");
+            assert!(stop.contains(&d.position), "{base:?} {d:?}");
+            assert!(f.command_joint(1, Some(0)));
+            f.step_to(7.);
+            assert_eq!(f.joints().next().unwrap().position, 0.);
+        }
     }
 }

@@ -625,6 +625,11 @@ impl Hull {
                 )
             };
             match spec.profile {
+                Profile::Nose { .. } => {
+                    for &[depth, radius] in &spec.wall_profile {
+                        ring(depth, radius);
+                    }
+                }
                 Profile::Pod => {
                     ring(0., PartCrush::POD_TIP);
                     ring(PartCrush::POD_SHOULDER, r);
@@ -2594,6 +2599,44 @@ mod tests {
                 for &[a, b] in &centers[..i] {
                     assert!((x - a).hypot(z - b) >= dia);
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn nose_stations_carry_mass_and_contact_and_only_accept_real_sockets() {
+        for (part, socket) in [
+            (Part::FriendshipCommand, Some(0.57)),
+            (Part::ColumbiaCommand, Some(1.15)),
+            (Part::ElectronNose, None),
+            (Part::AtlasNose, None),
+        ] {
+            let mut craft = Craft::empty();
+            craft.insert(part, 0).unwrap();
+            let report = craft.check();
+            let slots = report.instances();
+            let shell = &part.spec().wall_profile;
+            let hull = Hull::new(slots);
+            assert_eq!(hull.solids().len() + 1, shell.len());
+            assert_eq!(hull.shape.features.len(), shell.len());
+            for (rim, &[depth, radius]) in hull.shape.features.iter().zip(shell) {
+                assert!((rim.radius - f64::from(radius)).abs() < 1e-6);
+                assert!((rim.at.y + f64::from(depth)).abs() < 1e-6);
+            }
+            let props = Airframe::fragment(slots).moments(0, std::iter::once(0.));
+            assert!(-props.center.y > 0.5 * f64::from(part.spec().height));
+            assert!(props.inertia.body.axially_symmetric());
+            assert!(props.inertia.body.trace() > 0.);
+            if let Some(diameter) = socket {
+                assert_eq!(slots[0].hardware().top_width, diameter);
+                craft.insert(Part::Tank, 0).unwrap();
+                let parts = craft.check();
+                let parts = parts.instances();
+                assert_eq!(parts[0].touching_diameter(parts[1], false), Some(diameter));
+            } else {
+                assert!(craft.insert(Part::Tank, 0).is_err());
+                craft.insert(Part::Tank, 1).unwrap();
+                assert_eq!(Craft::decode(&craft.encode()), Ok(craft));
             }
         }
     }

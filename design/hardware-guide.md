@@ -97,6 +97,8 @@ All entries in this group are dry. The [fittings records][fittings] distinguish 
 | IDA-2 port | International Docking Adapter IDA-2 (25-ida2) | 1.0668 × 2.3876 |
 | Surveyor gear | Surveyor light leg (37-surveyor) | 0.35 × 1.25 |
 | Eagle gear | Apollo Eagle deployable leg (38-eagle) | 0.35 × 4.27 |
+| Atlas nose | Atlas V large payload fairing (24-atlas-lpf), closed cover | 12.0137 × 4.191 |
+| Electron nose | Electron standard fairing (24-electron), closed cover | 2.5 × 1.2 |
 
 ## Airframe panels and wheels
 

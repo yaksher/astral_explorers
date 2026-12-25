@@ -133,6 +133,7 @@ impl Hardware {
             width: s.width,
             top_width: match s.profile {
                 Profile::Adapter { top_width } => top_width,
+                Profile::Nose { .. } => 2. * s.wall_profile[0][1],
                 _ => s.width,
             },
             bottom_width: s.width,
@@ -234,6 +235,9 @@ impl Hardware {
     }
 
     pub(crate) fn wall_at(&self, offset: i16) -> Wall {
+        if matches!(self.profile, Profile::Nose { .. }) {
+            return self.base.wall_at(offset);
+        }
         if matches!(self.profile, Profile::Adapter { .. }) {
             let depth = 0.5 * self.height + f32::from(offset) * 0.01;
             return Wall::on_profile(depth, &self.adapter_shell());

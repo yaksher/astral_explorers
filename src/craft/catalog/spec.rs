@@ -29,6 +29,12 @@ pub enum Profile {
     },
     #[serde(deserialize_with = "no_parameters")]
     Pod,
+    /// A fixed body of revolution. Only a truncated tip with a
+    /// dedicated fitting, such as a recovery pack seat, takes a part.
+    Nose {
+        #[serde(default)]
+        socket: bool,
+    },
     Tank {
         #[serde(default)]
         banded: bool,
@@ -630,6 +636,17 @@ impl Spec {
         }
 
         match self.profile {
+            Nose { .. }
+                if !self.model.is_empty()
+                    || !(2..=24).contains(&self.wall_profile.len())
+                    || self.wall_profile[0][1] <= 0.
+                    || self.wall_profile.last().unwrap()[1] != 0.5 * w
+                    || self.wall_profile.windows(2).any(|p| p[1][1] < p[0][1]) =>
+            {
+                Err(
+                    "nose requires 2–24 increasing wall_profile stations from a positive tip to the full base radius",
+                )
+            }
             Module { .. } if h > 650. => Err("module height exceeds 650 m"),
             Pod if h != 1.60 || w != 1.25 => Err("pod requires height 1.60 m and width 1.25 m"),
             Legs if h != 0.35 || w != if self.code == 759 { 4.27 } else { 1.25 } => {
@@ -691,6 +708,26 @@ mod tests {
         toml::from_str::<Spec>(&input)
             .map_err(|e| e.to_string())?
             .checked()
+    }
+
+    #[test]
+    fn nose_contour_reaches_its_mount_and_never_folds_back() {
+        let nose = |profile: &str| {
+            parse(
+                "shape = \"nose\"",
+                &format!("code = 1\nwall_profile = [{profile}]"),
+            )
+        };
+        assert!(nose("[0,0.05],[0.3,0.4],[1,0.5]").is_ok());
+        for profile in [
+            "",
+            "[0,0],[1,0.5]",
+            "[0,0.1],[1,0.35]",
+            "[0,0.2],[0.7,0.15],[1,0.5]",
+            "[0,0.2],[0,0.5],[1,0.5]",
+        ] {
+            assert!(nose(profile).is_err(), "{profile}");
+        }
     }
 
     #[test]

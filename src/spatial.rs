@@ -187,7 +187,7 @@ fn assembly_art_eligible(instance: Instance) -> bool {
     let part = instance.part;
     match part.spec().profile {
         Profile::Module { radial: false } => !part.docking_port(),
-        Profile::Tank { .. } | Profile::Separator => true,
+        Profile::Tank { .. } | Profile::Separator | Profile::Nose { .. } => true,
         _ => false,
     }
 }

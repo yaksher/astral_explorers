@@ -153,7 +153,7 @@ procedural triangles. Missing or malformed art, damage, debris, working
 nozzles, gear, ports, the open cockpit and controls use procedural geometry.
 The picker retains its independent art and memory limits.
 
-The fairings are placeable covers. The rover wheels roll and brake.
+Atlas and Electron fairings are closed nose cones with shaped contact hulls. The rover wheels roll and brake.
 The camera, antenna, folded arm and NSTAR housing are fixed payloads.
 The Hubble solar wing produces power in its fixed pose. Fairing
 jettison, driven rover wheels, antenna or arm articulation, power-limited

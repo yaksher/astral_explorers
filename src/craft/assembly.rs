@@ -58,6 +58,7 @@ fn joint(above: Part, below: Part) -> bool {
     above.axial()
         && below.axial()
         && !below.docking_port()
+        && !matches!(below.spec().profile, Profile::Nose { socket: false })
         && (!below.pod() || above.chute() || above.docking_port())
         && (!(above.motor() || above.booster())
             || matches!(
