@@ -848,7 +848,15 @@ static bool render_to(Renderer *r,SDL_GPUCommandBuffer *cmd,const Packet *p,cons
             }
         }
     }
-    if(p->effectCount){PIPE(EFFECT);VERT_SCENE(p->scene);bindbuf(pass,r->buf[EFFECTS]);SDL_GPUTexture *t[]={r->tex[NOISE]};bool rep[]={true};bindtex(r,pass,t,rep,1);DRAW(32*6,p->effectCount,0);}
+    if(p->effectCount){
+        size_t ordinary=0;
+        while(ordinary<p->effectCount && p->effects[ordinary].kind!=6)ordinary++;
+        PIPE(EFFECT);VERT_SCENE(p->scene);bindbuf(pass,r->buf[EFFECTS]);
+        SDL_GPUTexture *t[]={r->tex[NOISE]};bool rep[]={true};bindtex(r,pass,t,rep,1);
+        if(ordinary)DRAW(32*6,ordinary,0);
+        if(ordinary<p->effectCount)
+            SDL_DrawGPUPrimitives(pass,12,(Uint32)(p->effectCount-ordinary),0,(Uint32)ordinary);
+    }
     if(p->scene[82]>0){PIPE(NAV);VERT_SCENE(p->scene);FRAG_SCENE();DRAW(4,1,0);}
     float size[4]={input->w,input->h,0,0};
     size_t first=0;

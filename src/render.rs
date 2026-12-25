@@ -1,4 +1,4 @@
-//! API-independent draw data and single-frame capture (KFR v13).
+//! API-independent draw data and single-frame capture (KFR v14).
 //! Coordinates and shader bindings are described in benchmarks/frame/FORMAT.md.
 //! No native handles, persistent buffer addresses, clocks or simulation state.
 use std::{
@@ -7,7 +7,7 @@ use std::{
     path::Path,
 };
 
-const TAG: &[u8; 4] = b"KFR\x0d";
+const TAG: &[u8; 4] = b"KFR\x0e";
 const LIMIT: usize = 128 << 20;
 pub const ALBEDO_BYTES: usize = 512 * 512 * 4;
 pub const THUMBNAIL_BYTES: usize = 128 * 128 * 4;
@@ -192,9 +192,10 @@ record!(Tree {
     height: f32,
     style: u32
 });
-// At most 3.5 KiB per frame. Each burst expands to a bounded set of
-// camera-facing quads on the GPU from its seed and simulation age.
+// Ordinary effects expand to up to 32 quads each. A contiguous suffix of
+// plasma samples expands to two quads per sample.
 pub const MAX_EFFECTS: usize = 64;
+pub const MAX_PLASMA: usize = 4096;
 record!(Effect {
     center: [f32; 3], // camera-relative metres, east/up/south
     age: f32,         // seconds
@@ -400,10 +401,17 @@ impl RecordedFrame {
         {
             return Err(invalid("invalid hull texture layer"));
         }
-        if self.effects.len() > MAX_EFFECTS
+        let bursts = self
+            .effects
+            .iter()
+            .position(|e| e.kind == Effect::PLASMA)
+            .unwrap_or(self.effects.len());
+        let plasma = &self.effects[bursts..];
+        if bursts > MAX_EFFECTS
+            || plasma.len() > MAX_PLASMA
+            || plasma.iter().any(|e| e.kind != Effect::PLASMA)
             || self.effects.iter().any(|e| {
                 e.kind > Effect::WASH
-                    || (e.kind == Effect::PLASMA && e.seed > 6)
                     || (e.kind == Effect::VAPOR && e.seed > 5)
                     || e.age < 0.
                     || e.scale <= 0.

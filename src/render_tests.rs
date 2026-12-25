@@ -103,7 +103,7 @@ fn t08_record_matches_fixed_byte_offsets_and_retains_float_bits() {
     let original = frame();
     let bytes = original.encode().unwrap();
     assert_eq!(bytes.len(), 3648);
-    assert_eq!(&bytes[..4], b"KFR\x0d");
+    assert_eq!(&bytes[..4], b"KFR\x0e");
     assert_eq!(&bytes[4..8], &2880_u32.to_le_bytes());
     assert_eq!(&bytes[20..28], &[16, 50, 84, 118, 152, 186, 220, 254]);
     assert_eq!(&bytes[404..408], &[3, 0, 0, 0]);
@@ -154,8 +154,6 @@ fn t08_effect_expansion_is_bounded_even_with_a_good_checksum() {
     f.effects[5].kind = Effect::EJECTA;
     f.effects[6].kind = Effect::EXHAUST;
     f.effects[7].kind = Effect::WASH;
-    f.effects[4].kind = Effect::PLASMA;
-    f.effects[4].seed = 6;
     let mut bytes = f.encode().unwrap();
     assert_eq!(RecordedFrame::decode(&bytes).unwrap(), f);
     f.effects.push(f.effects[0]);
@@ -164,6 +162,67 @@ fn t08_effect_expansion_is_bounded_even_with_a_good_checksum() {
     bytes[3564..3568].copy_from_slice(&(MAX_EFFECTS as u32 + 1).to_le_bytes());
     bytes.splice(3624..3624, bytes[3568..3624].to_vec());
     assert!(RecordedFrame::decode(&seal(bytes)).is_err());
+}
+
+#[test]
+fn t08_plasma_samples_round_trip_with_independent_expansion_limit() {
+    let mut f = frame();
+    let burst = f.effects[0];
+    let sample = Effect {
+        kind: Effect::PLASMA,
+        seed: u32::MAX,
+        ..burst
+    };
+    f.effects.resize(MAX_EFFECTS, burst);
+    f.effects.resize(MAX_EFFECTS + MAX_PLASMA, sample);
+    let mut bytes = f.encode().unwrap();
+    assert_eq!(RecordedFrame::decode(&bytes).unwrap(), f);
+    f.effects.push(sample);
+    assert!(f.encode().is_err());
+    bytes.truncate(bytes.len() - 4);
+    bytes[3564..3568].copy_from_slice(&((MAX_EFFECTS + MAX_PLASMA + 1) as u32).to_le_bytes());
+    let last_sample = 3568 + (MAX_EFFECTS + MAX_PLASMA - 1) * 56;
+    bytes.splice(
+        last_sample..last_sample,
+        bytes[last_sample..last_sample + 56].to_vec(),
+    );
+    assert!(RecordedFrame::decode(&seal(bytes)).is_err());
+}
+
+#[test]
+fn t08_plasma_samples_form_a_suffix_and_obey_effect_field_limits() {
+    let mut f = frame();
+    let burst = f.effects[0];
+    let sample = Effect {
+        kind: Effect::PLASMA,
+        seed: 256,
+        ..burst
+    };
+    f.effects = vec![sample];
+    assert_eq!(RecordedFrame::decode(&f.encode().unwrap()).unwrap(), f);
+    f.effects.push(burst);
+    assert!(f.encode().is_err());
+    f.effects.swap(0, 1);
+    let mut bytes = f.encode().unwrap();
+    bytes.truncate(bytes.len() - 4);
+    bytes[3616..3620].copy_from_slice(&Effect::PLASMA.to_le_bytes());
+    bytes[3672..3676].copy_from_slice(&Effect::SPARKS.to_le_bytes());
+    assert!(RecordedFrame::decode(&seal(bytes)).is_err());
+    for invalid in [
+        Effect {
+            scale: 0.,
+            ..sample
+        },
+        Effect { age: -1., ..sample },
+        Effect { air: 1.1, ..sample },
+        Effect {
+            direction: [f32::NAN; 3],
+            ..sample
+        },
+    ] {
+        f.effects[1] = invalid;
+        assert!(f.encode().is_err());
+    }
 }
 
 #[test]
@@ -230,6 +289,7 @@ fn t08_bad_ranges_never_reach_a_draw_even_with_a_good_checksum() {
     body.truncate(body.len() - 4);
     for (offset, word) in [
         (0, u32::from_le_bytes(*b"KFR\0")),
+        (0, u32::from_le_bytes(*b"KFR\x0d")),
         (4, u32::MAX),
         (12, f32::NAN.to_bits()),
         (28, 12),

@@ -1,4 +1,4 @@
-# KFR v13
+# KFR v14
 
 A [recording](../../src/render.rs) describes one complete draw at the point
 where the client hands its geometry to the renderer. It has no pointers,
@@ -15,7 +15,7 @@ cargo run --frozen --release --no-default-features --example frame_info -- targe
 
 All scalars are little endian. Every floating-point value is IEEE binary32
 and must be finite. There is no padding. The first four bytes are ASCII
-`KFR` and a binary version byte (13). The last four bytes hold IEEE CRC-32
+`KFR` and a binary version byte (14). The last four bytes hold IEEE CRC-32
 of all preceding bytes. The fixed header begins at offset 4.
 
 | File offset | Field | Representation |
@@ -111,8 +111,9 @@ draws reuse the hull index and vertex batches. Their transforms are relative
 to the portrait camera. The renderer clips the model to the inset viewport
 and reserves the upper half of the reversed depth range for its geometry.
 
-Up to 64 [effects](../../native/effects.metal) use the hull's east, up and
-south axes. Explosions (kind 0) carry a characteristic plume size in
+The [effects](../../native/effects.metal) batch holds up to 64 ordinary
+bursts followed by up to 4,096 plasma samples. Both use the hull's east,
+up and south axes. Explosions (kind 0) carry a characteristic plume size in
 metres based on the release and body radius. Fragment bursts (1)
 carry part radius in metres. An explosion with a unit direction is a short muzzle flash
 along the mounted axis. Ordinary explosions use zero direction.
@@ -139,15 +140,21 @@ clean combustion, solid or storable colouring. A ground cloud (13) combines
 nearby jets on one hull into one thrust-weighted footprint. Scale gives
 the spread in metres, normal Y the initial expansion fraction and
 direction Y the relative nozzle height. Both clocks wrap at 128 seconds.
-For a plasma bow (6) or transonic cloud (7), the normal points along the
-air-relative velocity. Direction is a transverse semi-axis in metres,
-scale is the other radius and center is the axial origin. The air field
-is optical strength from 0 to 1. Seeds 0 through 5 select successive
-bands. Plasma adds a diffuse halo at seed 6. Simulation age wraps every
-256 seconds, an integer number of noise periods. In the other effects
-air density ranges from zero to one relative to sea level.
-Each seed and age reconstructs up to 32 quads in one instanced draw for
-the entire batch. They test against the scene depth and never write it.
+
+For a transonic cloud (7) or plasma sample (6), the normal points along
+the air-relative velocity. The air field is optical strength from 0 to 1
+and simulation age wraps every 256 seconds. In a cloud, direction is a
+transverse semi-axis in metres, scale is the other radius and center is
+the axial origin. Seeds 0 through 5 select successive bands.
+
+Each plasma center sits just upstream of the first visible surface along
+a ray through the [posed hull](../../src/entry_fx.rs). Scale gives the
+grid spacing in metres. The low and high 16 bits of the seed give column
+and row. Direction is the downstream wake displacement in metres at an
+edge and zero on the interior. Empty rays carry no sample. Ordinary
+bursts expand to 32 quads each in the first draw. A second draw expands
+each plasma sample to a light spot and an optional wake strip. Both
+draws test against the scene depth and never write it.
 
 The reader limits files to 128 MiB and checks sizes before reserving each
 batch. It verifies indices, draw and pose spans, extra shader reads for fins

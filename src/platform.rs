@@ -3,7 +3,7 @@
 #[path = "glyph_layout.rs"]
 mod glyph_layout;
 use astral_explorers::render::{
-    Draw, Effect, Glyph, Header, MAX_EFFECTS, Portrait, RecordedFrame, THUMBNAIL_BYTES, Thumbnail,
+    Draw, Effect, Glyph, Header, Portrait, RecordedFrame, THUMBNAIL_BYTES, Thumbnail,
 };
 pub use astral_explorers::render::{Scene, Shape as Vertex};
 use glyph_layout::GlyphLayout;
@@ -173,7 +173,6 @@ const _: () = {
     assert!(astral_explorers::render::ALBEDO_BYTES == 512 * 512 * 4);
     assert!(std::mem::offset_of!(Packet, effects) == 528);
     assert!(size_of::<Effect>() == 56);
-    assert!(MAX_EFFECTS * size_of::<Effect>() < 4096);
     assert!(std::mem::offset_of!(Packet, trees) == 496);
     assert!(size_of::<crate::landscape::Tree>() == 32);
     assert!(std::mem::offset_of!(Packet, flex) == 480);
@@ -329,7 +328,7 @@ impl<F: FnMut(&Input, &mut Frame)> Host<F> {
             tree_count: self.frame.terrain.trees.models.len(),
             sprite_count: self.frame.terrain.trees.sprites.len(),
             effects: self.frame.effects.as_ptr(),
-            effect_count: self.frame.effects.len().min(MAX_EFFECTS),
+            effect_count: self.frame.effects.len(),
             albedo: self.frame.model.mesh.imports.pixels.as_ptr(),
             albedo_count: self.frame.model.mesh.imports.pixels.len()
                 / astral_explorers::render::ALBEDO_BYTES,

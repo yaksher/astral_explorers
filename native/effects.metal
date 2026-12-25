@@ -7,8 +7,8 @@ struct Effect {
     packed_float3 direction; float air;
     uint kind, seed;
 };
-enum Burst { Explosion, Fragments, Sparks, Fire, Leak, HeatBeam, PlasmaBand, VaporBand, DustKick, HullStrike, Meteor, SurfaceBlast, RocketJet, GroundWash };
-enum Particle { Puff, Flash, Shard, Streak, Mist, Spray, Ribbon, Ionized, Condensed, Corona, Powder, Incandescent, IonTrail, Fireball, EjectaFan, JetCore, JetCell, WashCloud };
+enum Burst { Explosion, Fragments, Sparks, Fire, Leak, HeatBeam, PlasmaSample, VaporBand, DustKick, HullStrike, Meteor, SurfaceBlast, RocketJet, GroundWash };
+enum Particle { Puff, Flash, Shard, Streak, Mist, Spray, Ribbon, Ionized, Condensed, PlasmaWake, Powder, Incandescent, IonTrail, Fireball, EjectaFan, JetCore, JetCell, WashCloud };
 constant float2 burstCorners[6]={float2(-1,-1),float2(1,-1),float2(1,1),
                                  float2(-1,-1),float2(1,1),float2(-1,1)};
 struct EffectRaster {
@@ -17,15 +17,6 @@ struct EffectRaster {
     float4 tint;
     float2 variation [[flat]];
     uint shape [[flat]];
-};
-
-// Radius and distance behind the forward support plane, in hull radii.
-// Bands share entire boundary rings, including the sixteen-sector wrap.
-constant float2 entryProfile[13]={
-    float2(.001f,-.34f), float2(.39f,-.315f), float2(.67f,-.256f),
-    float2(.88f,-.174f), float2(1.02f,-.051f), float2(1.115f,.145f),
-    float2(1.18f,.44f), float2(1.24f,.84f), float2(1.31f,1.45f),
-    float2(1.39f,2.36f), float2(1.46f,3.68f), float2(1.56f,5.6f), float2(1.72f,8.5f)
 };
 
 // Three stable variates per quad, independent of the order of the bursts.
@@ -44,7 +35,7 @@ inline float2 effectMotion(float3 v,float3 center,float depth,float3 right,float
 }
 
 vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
-                                  constant Effect *bursts [[buffer(0)]],
+                                  device const Effect *bursts [[buffer(0)]],
                                   constant float *s [[buffer(2)]]){
     Effect e=bursts[id];
     uint i=vid/6;
@@ -208,7 +199,42 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
         return {float4(pivot*depth+xy*(2.f*s[34])/size,.1f,depth),
                 corner,float4(0),float2(0),Ribbon};
     }
-    if(e.kind==PlasmaBand || e.kind==VaporBand){
+    if(e.kind==PlasmaSample){
+        // Every occupied wind ray contributes a soft spot at its own
+        // depth. Only the edges of exposed surfaces shed a trailing strip.
+        float3 center=e.center, path=e.direction;
+        float3 right=readAxis(s,26), up=readAxis(s,29), forward=readAxis(s,23);
+        float2 corner=burstCorners[vid%6], screen=float2(s[0],s[1]);
+        float2 pivot=float2(s[32],s[33])/screen*float2(2,-2)+float2(-1,1);
+        float2 grid=float2(e.seed&65535u,e.seed>>16);
+        float facing=abs(dot(float3(e.normal),center))*rsqrt(max(1.e-6f,dot(center,center)));
+        float depth=dot(center,forward);
+        float2 xy=float2(dot(center,right),dot(center,up));
+        if(i==0u){
+            if(dot(path,path)==0.f)return {float4(0,0,-1,1),float2(0),float4(0),float2(0),Puff};
+            float3 axis=e.normal;
+            float3 spread=path-axis*dot(path,axis);
+            float3 offset=spread*(e.scale*1.38f/max(.00001f,length(spread)));
+            center+=offset;
+            xy+=float2(dot(offset,right),dot(offset,up));
+            depth+=dot(offset,forward);
+            float2 flow=effectMotion(path,center,max(.1f,depth),right,up,forward);
+            float2 side=float2(-flow.y,flow.x)/max(1.e-6f,length(flow));
+            float t=.5f+.5f*corner.x;
+            depth+=t*dot(path,forward);
+            xy+=t*float2(dot(path,right),dot(path,up));
+            xy+=side*corner.y*(2.45f*e.scale+t*.038f*length(path));
+            float z=.1f*depth/max(.05f,depth-.8f*e.scale);
+            return {float4(pivot*depth+xy*(2.f*s[34])/screen,z,depth),
+                    float2(t,corner.y),float4(e.air,e.age,length(path)/e.scale,0),grid,PlasmaWake};
+        }
+        xy+=corner*(2.65f*e.scale);
+        // Test the near part of the luminous volume against the skin.
+        float z=.1f*depth/max(.05f,depth-1.1f*e.scale);
+        return {float4(pivot*depth+xy*(2.f*s[34])/screen,z,depth),
+                corner,float4(e.air,e.age,facing,0),grid,Ionized};
+    }
+    if(e.kind==VaporBand){
         float2 q=burstCorners[vid%6]*.5f+.5f;
         uint k=min(12u,2u*e.seed+i/16u+uint(q.y));
         float t=float(k)/12.f;
@@ -218,28 +244,19 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
         float3 minor=cross(axis,major)/rx;
         float ry=e.scale, size=sqrt(rx*ry);
         float3 rim=major*cos(theta)+minor*(ry*sin(theta));
-        bool vapor=e.kind==VaporBand;
-        float2 ring=vapor?float2(.32f+t*2.1f,3.6f*t):entryProfile[k];
-        bool halo=e.seed==6u;
-        if(halo){
-            theta=float(i%16u)*(M_PI_F/8.f);
-            rim=major*cos(theta)+minor*(ry*sin(theta));
-            ring=i<16?float2(.92f,-.06f):float2(.59f,-.26f);
-        }
+        float2 ring=float2(.32f+t*2.1f,3.6f*t);
         float3 center=float3(e.center)+rim*ring.x-axis*(size*ring.y);
         float3 side=major*(cos(theta)/rx)+minor*sin(theta);
-        float blend=vapor?.66f:smoothstep(.06f,.56f,t);
-        float3 n=normalize(mix(axis,side,blend));
+        float3 n=normalize(mix(axis,side,.66f));
         float facing=abs(dot(n,center))*rsqrt(max(1e-6f,dot(center,center)));
         float3 right=readAxis(s,26), up=readAxis(s,29), forward=readAxis(s,23);
         float depth=dot(center,forward);
         float2 xy=float2(dot(center,right),dot(center,up));
-        if(halo)xy+=burstCorners[vid%6]*size*.93f;
         float2 screen=float2(s[0],s[1]);
         float2 pivot=float2(s[32],s[33])/screen*float2(2,-2)+float2(-1,1);
         return {float4(pivot*depth+xy*(2.f*s[34])/screen,.1f,depth),
-                halo?burstCorners[vid%6]:float2(theta,t),float4(e.air,1.f-facing,0.f,0.f),
-                float2(e.age,0.f),halo?Corona:(vapor?Condensed:Ionized)};
+                float2(theta,t),float4(e.air,1.f-facing,0.f,0.f),
+                float2(e.age,0.f),Condensed};
     }
     bool ground=e.kind==SurfaceBlast, scrape=e.kind==Sparks || e.kind==HullStrike;
     bool fire=e.kind==Explosion || ground;
@@ -553,11 +570,26 @@ fragment float4 effectFragment(EffectRaster in [[stage_in]],texture3d<float> noi
         float3 color=mix(float3(.52f,.49f,.46f)*ash,glow+.06f*ash,exp(-u*8.f));
         return float4(color*opacity,saturate((ash*.56f+flame*.25f)*opacity));
     }
-    if(in.shape==Corona){
-        float a=saturate(1.f-dot(p,p));
-        return float4(.094f,.032f,.005f,.008f)*in.tint.x*(a*a*a);
+    if(in.shape==Ionized){
+        float d=dot(p,p);
+        float falloff=saturate(1.f-d);
+        float light=(.21f+.15f*in.tint.z)*in.tint.x*falloff*falloff*falloff;
+        float hot=exp2(-5.f*d);
+        return float4(1.27f,.26f+.74f*hot,.05f+.58f*hot,.43f)*light;
     }
-    if(in.shape==Ionized || in.shape==Condensed){
+    if(in.shape==PlasmaWake){
+        float t=p.x, age=in.tint.y;
+        float3 uvw=float3(in.variation*.039f,1.6f*t-1.25f*age);
+        float2 flow=noise.sample(cloudSampler,uvw).rg-.5f;
+        float2 eddy=noise.sample(cloudSampler,uvw*float3(2.6f,2.6f,.5f)).rg-.5f;
+        float drift=p.y+t*(.63f*flow.x+.42f*eddy.y);
+        float body=exp2(-6.f*drift*drift)*saturate(1.f-p.y*p.y);
+        float fade=smoothstep(0.f,5.f,t*in.tint.z)*(1.f-smoothstep(.14f,.97f,t-.26f*flow.y));
+        float hot=exp2(-5.f*t);
+        float light=body*fade*in.tint.x*(.27f+.17f*hot)*saturate(.6f+1.62f*flow.y+1.05f*eddy.x);
+        return float4(1.f,.1f+.54f*hot,.012f+.17f*hot,.32f)*light;
+    }
+    if(in.shape==Condensed){
         float theta=p.x, t=p.y;
         float2 radial=float2(cos(theta),sin(theta));
         float intensity=in.tint.x;
@@ -568,26 +600,10 @@ fragment float4 effectFragment(EffectRaster in [[stage_in]],texture3d<float> noi
         float3 uvw=float3(radial*.47f,1.6f*t-1.25f*age);
         float2 flow=noise.sample(cloudSampler,uvw).rg-.5f;
         float2 eddy=noise.sample(cloudSampler,uvw*float3(2.6f,2.6f,.5f)).rg-.5f;
-        if(in.shape==Condensed){
-            float billow=.62f*flow.x+1.1f*flow.y+.32f*eddy.x;
-            float body=smoothstep(.03f,.44f,t)*(1.f-smoothstep(.45f,.98f,t-.16f*billow));
-            float alpha=intensity*body*saturate(.25f+billow+.64f*grazing);
-            return float4(.85f,.94f,1.f,1.f)*alpha;
-        }
-        float phase=theta*21.f+5.f*flow.x+3.f*eddy.y-3.f*t;
-        float streak=pow(.5f+.5f*cos(phase),4.f);
-        float noiseMix=.44f*flow.x+.28f*flow.y+.36f*eddy.x;
-        float cap=(1.f-smoothstep(.24f,.63f,t+noiseMix*.08f));
-        float edge=exp2(-75.f*(t-.4f)*(t-.4f));
-        float wake=smoothstep(.35f,.55f,t)*(1.f-smoothstep(.55f,1.f,t));
-        float heat=saturate(.73f*cap+.7f*edge+noiseMix+.32f*streak);
-        float3 color=mix(float3(1.f,.085f,.008f),float3(1.f,.46f,.045f),heat);
-        color=mix(color,float3(1.f,.95f,.71f),heat*heat*heat);
-        float bow=(cap+.55f*edge)*(.19f+.61f*grazing)*(.78f+noiseMix);
-        float trail=wake*(.12f+.65f*streak+.42f*grazing)*saturate(.56f+2.6f*noiseMix);
-        float light=intensity*(bow+trail);
-        float3 fringe=float3(.18f,.45f,1.f)*grazing*cap*.4f*intensity;
-        return float4(color*light+fringe,saturate(.48f*light));
+        float billow=.62f*flow.x+1.1f*flow.y+.32f*eddy.x;
+        float body=smoothstep(.03f,.44f,t)*(1.f-smoothstep(.45f,.98f,t-.16f*billow));
+        float alpha=intensity*body*saturate(.25f+billow+.64f*grazing);
+        return float4(.85f,.94f,1.f,1.f)*alpha;
     }
     if(in.shape==Ribbon){
         float inner=1.f-smoothstep(0.f,.4f,abs(p.y));

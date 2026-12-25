@@ -673,7 +673,8 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
         const DebrisDraw *d=&p.debris[j];
         if(d->flexCount)flexCount=MAX(flexCount,(size_t)d->flexStart+d->flexCount);
     }
-    total=flexOffset+flexCount*sizeof(*p.flex);
+    size_t effectOffset=(flexOffset+flexCount*sizeof(*p.flex)+255)&~(size_t)255;
+    total=effectOffset+p.effectCount*sizeof(*p.effects);
     int idx=_next;_next=(idx+1)%3;
     dispatch_semaphore_t available=_slots[idx];
     // The CPU may replace or write only a buffer whose prior reader has retired.
@@ -691,6 +692,7 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
     if(p.treeCount)memcpy((char*)buf.contents+treeOffset,p.trees,p.treeCount*32);
     if(p.spriteCount)memcpy((char*)buf.contents+spriteOffset,p.sprites,p.spriteCount*32);
     if(flexCount)memcpy((char*)buf.contents+flexOffset,p.flex,flexCount*sizeof(*p.flex));
+    if(p.effectCount)memcpy((char*)buf.contents+effectOffset,p.effects,p.effectCount*sizeof(*p.effects));
     BOOL outside=p.scene[2]!=0;
     if(outside&&![self encodeSky:cmd target:pass.colorAttachments[0].texture packet:&p]){
         dispatch_semaphore_signal(available);return NO;
@@ -803,14 +805,17 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
         }
     }
     if(p.effectCount){
-        // One immediate copy (<=3584 bytes), independent of the mesh and
-        // sky caches. Expand each burst into 32 quads behind the HUD.
+        // Plasma samples follow ordinary bursts in the shared frame buffer.
+        size_t ordinary=0;
+        while(ordinary<p.effectCount && p.effects[ordinary].kind!=6)ordinary++;
         [enc setDepthStencilState:_translucent];
         [enc setRenderPipelineState:_shaders->_pipelines[9]];
-        [enc setVertexBytes:p.effects length:p.effectCount*sizeof(Effect) atIndex:0];
+        [enc setVertexBuffer:buf offset:effectOffset atIndex:0];
         [enc setVertexBytes:p.scene length:sizeof(p.scene) atIndex:2];
         [enc setFragmentTexture:_shaders->_noise atIndex:2];
-        [enc drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:32*6 instanceCount:p.effectCount];
+        if(ordinary)[enc drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:32*6 instanceCount:ordinary];
+        if(ordinary<p.effectCount)[enc drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:12
+                                               instanceCount:p.effectCount-ordinary baseInstance:ordinary];
     }
     // Draw the navball and HUD over the world without changing its depth.
     [enc setDepthStencilState:_overlay];

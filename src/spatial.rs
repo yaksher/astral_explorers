@@ -131,6 +131,79 @@ pub struct Model {
     editor_pick: std::cell::RefCell<editor_pick::Index>,
     assembly_mesh: vehicle::AssemblyCache,
 }
+
+struct PosedHull<'a> {
+    vertices: &'a [Vertex],
+    indices: &'a [u32],
+    flex: &'a [[f32; 8]],
+    fins: [f32; 4],
+}
+
+fn vector([x, y, z]: [f32; 3]) -> Vec3 {
+    Vec3::new(x.into(), y.into(), z.into())
+}
+
+impl PosedHull<'_> {
+    // Apply the hinge motion and member pose in the order of vehicleVertex.
+    fn point(&self, index: u32) -> Vec3 {
+        let i = index as usize;
+        let v = &self.vertices[i];
+        let mut p = vector(v.pos);
+        if v.part & (1 << 27) != 0 {
+            let station = ((v.part >> 25) & 3) as usize;
+            let hinge = &self.vertices[station];
+            let pivot = vector(hinge.pos);
+            p = pivot + (p - pivot).rotated(vector(hinge.normal), self.fins[station].into());
+        }
+        if v.part & (1 << 22) != 0
+            && self
+                .flex
+                .get(1 + v.slot as usize)
+                .is_some_and(|pose| pose[7] >= 1.)
+        {
+            let hinge = i - ((v.part >> 8) & 255) as usize;
+            let radial = vector(self.vertices[hinge].normal);
+            let up = vector(self.vertices[hinge + 1].normal);
+            let [sin, cos, radius, depth, ..] = self.flex[0].map(f64::from);
+            if v.part & (1 << 23) != 0 {
+                // The sole translates without rotating with its strut.
+                p = p + radial * radius + up * depth;
+            } else {
+                let pivot = vector(self.vertices[hinge].pos);
+                let axis = up.cross(radial).normalized();
+                let delta = p - pivot;
+                p = pivot
+                    + delta * cos
+                    + axis.cross(delta) * sin
+                    + axis * (axis.dot(delta) * (1. - cos));
+            }
+        }
+        self.vertex_point(v, p)
+    }
+
+    fn vertex_point(&self, v: &Vertex, p: Vec3) -> Vec3 {
+        if matches!(v.part, 0x40000000 | 0x40000001) {
+            return p;
+        }
+        let bell = (v.part & (vehicle::GIMBAL - 1)) as usize;
+        let slot = if v.part & vehicle::GIMBAL != 0 && bell + 1 < self.flex.len() {
+            bell
+        } else {
+            v.slot as usize
+        };
+        self.member_point(slot, p)
+    }
+
+    fn member_point(&self, slot: usize, p: Vec3) -> Vec3 {
+        let Some(&[x, y, z, w, dx, dy, dz, _]) = self.flex.get(1 + slot) else {
+            return p;
+        };
+        let u = vector([x, y, z]);
+        let offset = vector([dx, dy, dz]);
+        p + u.cross(u.cross(p) + p * f64::from(w)) * 2. + offset
+    }
+}
+
 /// A pose block starts with the shared leg stroke and member count.
 /// The remaining records store a quaternion, translation and effects tag.
 /// The integer tag is zero for normal power, 1..256 for jet length or 1 for
@@ -660,25 +733,31 @@ impl Model {
         }
     }
 
-    // Match memberRotate and shift in vehicleVertex, including panel motion.
-    fn vertex_point(&self, v: &Vertex, p: Vec3) -> Vec3 {
-        let bell = (v.part & (vehicle::GIMBAL - 1)) as usize;
-        let slot = if v.part & vehicle::GIMBAL != 0 && bell + 1 < self.active_flex {
-            bell
+    fn posed_hull(&self, peer: Option<usize>, fins: [f32; 4]) -> Option<PosedHull<'_>> {
+        let (indices, flex) = if let Some(peer) = peer {
+            // The cached peers follow the actual debris in the mesh.
+            let start = self.debris.len().checked_sub(self.peers.len())?;
+            let first = self.debris.get(start..)?.get(peer)?.first;
+            let draw = self.draws.iter().rfind(|draw| draw.first == first)?;
+            let first = first as usize;
+            let flex_start = draw.flex_start as usize;
+            (
+                self.mesh.indices.get(first..first + draw.count as usize)?,
+                self.flex
+                    .get(flex_start..flex_start + draw.flex_count as usize)?,
+            )
         } else {
-            v.slot as usize
+            (
+                self.mesh.indices.get(..self.opaque_count)?,
+                self.flex.get(..self.active_flex)?,
+            )
         };
-        self.member_point(slot, p)
-    }
-
-    fn member_point(&self, slot: usize, p: Vec3) -> Vec3 {
-        if 1 + slot >= self.active_flex {
-            return p;
-        }
-        let [x, y, z, w, dx, dy, dz, _] = self.flex[1 + slot];
-        let u = Vec3::new(x.into(), y.into(), z.into());
-        let offset = Vec3::new(dx.into(), dy.into(), dz.into());
-        p + u.cross(u.cross(p) + p * f64::from(w)) * 2. + offset
+        Some(PosedHull {
+            vertices: &self.mesh.vertices,
+            indices,
+            flex,
+            fins,
+        })
     }
 
     fn draw_hulls(
@@ -747,10 +826,10 @@ impl Model {
                 .hit(vertices, indices, o, d)
                 .map(|(i, t)| (&vertices[i], t));
         }
+        let hull = self.posed_hull(None, [0.; 4])?;
         self.nearest_tag(o, d, |i| {
-            let v = &self.mesh.vertices[i as usize];
-            let [x, y, z] = v.pos;
-            self.vertex_point(v, Vec3::new(x.into(), y.into(), z.into()))
+            let v = &hull.vertices[i as usize];
+            hull.vertex_point(v, vector(v.pos))
         })
     }
 
@@ -2509,7 +2588,8 @@ mod tests {
                 raw.y,
                 c * raw.z - s * raw.x,
             ));
-            let here = model.vertex_point(v, raw);
+            let hull = model.posed_hull(None, [0.; 4]).unwrap();
+            let here = hull.vertex_point(v, raw);
             assert!((target - here).len() < 2e-6);
             let fixed = model
                 .mesh
@@ -2517,7 +2597,7 @@ mod tests {
                 .iter()
                 .find(|v| v.slot == 2 && v.part == 0)
                 .unwrap();
-            assert!((model.vertex_point(fixed, raw) - mount.point(raw)).len() < 2e-6);
+            assert!((hull.vertex_point(fixed, raw) - mount.point(raw)).len() < 2e-6);
             here
         };
         session.tick();
@@ -2623,6 +2703,7 @@ mod tests {
             };
             assert_eq!(model.instances[slot].part, Part::Main);
             assert!(thrust.z * pitch < -0.08);
+            let hull = model.posed_hull(None, [0.; 4]).unwrap();
             let mut seen = 0;
             for (i, bell) in model.mesh.gimbals.iter().enumerate() {
                 if bell.slot != slot {
@@ -2630,7 +2711,7 @@ mod tests {
                 }
                 seen += 1;
                 let tag = vehicle::GIMBAL | (model.instances.len() + i) as u32;
-                let pivot = model.member_point(slot, bell.pivot);
+                let pivot = hull.member_point(slot, bell.pivot);
                 for plume in [false, true] {
                     let flags = tag | (u32::from(plume) << 31);
                     let v = model
@@ -2640,8 +2721,8 @@ mod tests {
                         .find(|v| v.part == flags)
                         .unwrap();
                     assert_eq!(v.slot as usize, slot);
-                    let base = model.vertex_point(v, bell.pivot);
-                    let direction = model.vertex_point(v, bell.pivot + bell.axis) - base;
+                    let base = hull.vertex_point(v, bell.pivot);
+                    let direction = hull.vertex_point(v, bell.pivot + bell.axis) - base;
                     assert!((base - pivot).len() < 2e-6);
                     assert!((direction - thrust).len() < 2e-6);
                 }

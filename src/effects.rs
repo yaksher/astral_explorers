@@ -17,6 +17,7 @@ use astral_explorers::{
 pub(crate) struct Effects {
     pub mix: Option<Mix>,
     heard: u64,
+    entry: entry_fx::Entry,
     // The writer sleeps once the last wreck parks. Finish the last short
     // burst in place without advancing the mission clock or orbit.
     tail: f64,
@@ -290,13 +291,13 @@ impl Effects {
         }
     }
 
-    pub fn draw(&self, g: &mut Canvas, cam: &Camera, f: &Flight) {
+    pub fn draw(&mut self, g: &mut Canvas, cam: &Camera, f: &Flight) {
         // Give failures priority over repeated spray packets. Reverse the
         // selection for drawing so flashes land on top of older smoke.
         let output = &mut g.f.effects;
         for failure in [true, false] {
             if !failure {
-                entry_fx::draw(output, cam, f, g.w, g.h);
+                self.entry.draw(output, &g.f.model, cam, f, (g.w, g.h));
             }
             for e in f.events().iter().rev() {
                 if output.len() == MAX_EFFECTS {
@@ -343,6 +344,8 @@ impl Effects {
                 });
             }
         }
+        // The hosts expand the plasma suffix in a separate, two-quad draw.
+        output.append(&mut self.entry.plasma);
     }
 
     fn burst(&self, cam: &Camera, f: &Flight, e: &Event, w: f32, h: f32) -> Option<Effect> {
@@ -490,7 +493,7 @@ mod tests {
         cam.eye = cam.eye + local(delta);
         let draw = |f: &Flight| {
             let mut out = vec![];
-            entry_fx::draw(&mut out, &cam, f, 1440., 900.);
+            entry_fx::Entry::default().draw(&mut out, &Model::default(), &cam, f, (1440., 900.));
             out
         };
         let out = draw(&flight);
@@ -510,9 +513,13 @@ mod tests {
     fn entry_envelope_follows_rotating_air_and_pauses_without_history() {
         let mut f = Flight::try_new(&Craft::decode("KSP7 0 Aa").unwrap()).unwrap();
         f.launch();
-        let draw = |f: &Flight| {
+        let mut model = Model::default();
+        let mut fx = entry_fx::Entry::default();
+        let mut draw = |f: &Flight| {
+            model.flight(&f.display_group().instances, false, f);
             let mut out = Vec::new();
-            entry_fx::draw(&mut out, &camera(14.), f, 1440., 900.);
+            fx.draw(&mut out, &model, &camera(14.), f, (1440., 900.));
+            out.append(&mut fx.plasma);
             out
         };
         f.pos = Vec3::Y * (EARTH_RADIUS + 5500.);
@@ -527,27 +534,63 @@ mod tests {
         f.pos = Vec3::Y * (EARTH_RADIUS + 70_000.);
         f.vel = f.body.surface_velocity(f.pos) - Vec3::Y * 7600.;
         let entry = draw(&f);
-        assert_eq!(entry.len(), 7);
+        assert!(!entry.is_empty());
         assert_eq!(entry, draw(&f));
-        let p = entry[0];
-        assert!(
-            entry
-                .iter()
-                .enumerate()
-                .all(|(i, v)| v.kind == Effect::PLASMA && v.seed == i as u32)
-        );
-        assert_eq!(p.normal, [0., -1., 0.]);
-        assert!((p.scale - Part::Capsule.spec().width * 0.5).abs() < 1e-6);
-        assert!(p.center[1] < 0. && p.air > 0.7);
+        assert!(entry.iter().all(|p| p.kind == Effect::PLASMA
+            && p.normal == [0., -1., 0.]
+            && p.center[1] < 0.
+            && p.air > 0.7
+            && p.direction[1] >= 0.));
+        assert!(entry.iter().any(|p| p.direction[1] > 0.));
+        let radius = entry.iter().map(|p| p.center[0].abs()).fold(0., f32::max);
+        assert!((radius - Part::Capsule.spec().width * 0.5).abs() < 0.08);
         f.vel = f.body.surface_velocity(f.pos) + Vec3::X * 7600.;
         let side = draw(&f);
-        assert!(side[0].center[0] > 0. && side[0].normal[0] > 0.99);
-        assert!((side[0].direction[1] - Part::Capsule.spec().height * 0.5).abs() < 1e-5);
-        let mut full = vec![p; MAX_EFFECTS - 6];
-        entry_fx::draw(&mut full, &camera(14.), &f, 1440., 900.);
-        assert_eq!(full.len(), MAX_EFFECTS - 6);
+        assert!(
+            side.iter()
+                .all(|p| p.normal[0] > 0.99 && p.direction[0] <= 0.)
+        );
+        // The narrow nose and the broad base have different forward depths.
+        let extent = |axis: usize| {
+            let values = side.iter().map(|p| p.center[axis]);
+            values.clone().fold(f32::NEG_INFINITY, f32::max) - values.fold(f32::INFINITY, f32::min)
+        };
+        assert!(extent(0) > 0.22);
+        assert!((extent(1) - Part::Capsule.spec().height).abs() < 0.08);
         f.pos = Vec3::Y * (EARTH_RADIUS + ATMOSPHERE);
         assert!(draw(&f).is_empty());
+    }
+
+    #[test]
+    fn broadside_plasma_tracks_the_upstream_wing_and_recessed_fuselage() {
+        use crate::platform::{Frame, test_input};
+        let craft = Craft::decode(include_str!("../examples/survey-plane.craft")).unwrap();
+        let mut f = Flight::try_new(&craft).unwrap();
+        f.launch();
+        f.set_throttle(0.);
+        f.pos = Vec3::Y * (EARTH_RADIUS + 70_000.);
+        let mut frame = Frame::default();
+        let mut effects = Effects::default();
+        let cam = camera(20.);
+        for sign in [1., -1.] {
+            f.vel = f.body.surface_velocity(f.pos) + Vec3::X * (7600. * sign);
+            frame.effects.clear();
+            frame.model.flight(&f.display_group().instances, false, &f);
+            effects.draw(&mut Canvas::new(&mut frame, &test_input()), &cam, &f);
+            let front = frame.effects.iter().filter(|p| p.kind == Effect::PLASMA);
+            let x = |p: &Effect| p.center[0] * sign as f32;
+            // Using the leading wingtip for the entire bow would put
+            // the shock over two metres ahead of the exposed cabin.
+            let cabin = f.model_tip_offset().y as f32 - Part::Capsule.spec().height;
+            assert!(front.clone().any(|p| x(p) > 2.5));
+            assert!(
+                front
+                    .clone()
+                    .any(|p| p.center[1] > cabin && (0.2..0.9).contains(&x(p)))
+            );
+            assert!(front.clone().all(|p| x(p) > -2.5));
+            assert!(front.filter(|p| p.center[1] > cabin).all(|p| x(p) < 1.));
+        }
     }
 
     #[test]

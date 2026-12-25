@@ -1,53 +1,16 @@
 //! Flight picking resolves physical slots on the visible assembly. The VAB
 //! caches logical IDs, but a flight mesh can move under a stationary ray.
 use super::*;
-use flight::gear::{FOLDED_DEPTH, FOLDED_RADIUS};
-
-fn vector([x, y, z]: [f32; 3]) -> Vec3 {
-    Vec3::new(x.into(), y.into(), z.into())
-}
 
 impl Camera {
     /// Use the model-space projection from pilot_scene. Apply the same
     /// hinge motion and structural flex as vehicleVertex in pipeline.metal.
     pub fn pick_flight(&self, g: &Canvas, f: &Flight) -> Option<usize> {
         let model = &g.f.model;
-        let vertices = &model.mesh.vertices;
         let (origin, ray) = self.ray(g.mx, g.my);
-        let fins = f.fin_angles();
-        let leg = f.gear().pose();
+        let hull = model.posed_hull(None, f.fin_angles())?;
         model
-            .nearest_tag(origin, ray, |id| {
-                let i = id as usize;
-                let v = &vertices[i];
-                let mut p = vector(v.pos);
-                if v.part & (1 << 27) != 0 {
-                    let station = ((v.part >> 25) & 3) as usize;
-                    let hinge = &vertices[station];
-                    let pivot = vector(hinge.pos);
-                    p = pivot + (p - pivot).rotated(vector(hinge.normal), fins[station].into());
-                }
-                if v.part & (1 << 22) != 0 {
-                    let hinge = i - ((v.part >> 8) & 255) as usize;
-                    let radial = vector(vertices[hinge].normal);
-                    let up = vector(vertices[hinge + 1].normal);
-                    if v.part & (1 << 23) != 0 {
-                        // A sole translates without rotating with its strut.
-                        p = p
-                            + radial * (leg.radius - FOLDED_RADIUS)
-                            + up * (FOLDED_DEPTH - leg.depth);
-                    } else {
-                        let pivot = vector(vertices[hinge].pos);
-                        let axis = up.cross(radial).normalized();
-                        let delta = p - pivot;
-                        p = pivot
-                            + delta * leg.cos
-                            + axis.cross(delta) * leg.sin
-                            + axis * (axis.dot(delta) * (1. - leg.cos));
-                    }
-                }
-                model.vertex_point(v, p)
-            })
+            .nearest_tag(origin, ray, |id| hull.point(id))
             .map(|(v, _)| v.slot as usize)
     }
 
