@@ -214,3 +214,20 @@ ordinary release desktop CLI, Linux SDL offscreen Vulkan / Mesa llvmpipe,
 RGB pixels, and displayed the intended body at MET 00:00:00. The observed
 file sizes were Jupiter 623,410 B, Saturn globe 527,306 B, Uranus 602,734 B,
 Moon limb 664,904 B. That earlier Linux run used `map 0 30 45 0.7 --focus-body Saturn` for the Saturn globe. It predates the ring pass. The Moon limb image remains a separate globe view.
+
+### Capture a custom craft in flight
+
+Use the same local design file for the assembly, pad and orbit views. The
+orbit command takes the destination name before its optional elapsed time.
+The camera option can be combined with the craft path.
+
+```sh
+RUSTC_WRAPPER= cargo build --frozen --bin astral-explorers
+mkdir -p target/solar-gallery
+exe=target/debug/astral-explorers
+"$exe" --capture target/solar-gallery/arm-bay.png bay --craft examples/inspection-arm.craft
+"$exe" --capture target/solar-gallery/arm-pad.png pad --craft examples/inspection-arm.craft --camera free 3
+"$exe" --capture target/solar-gallery/arm-orbit.png orbit Earth --craft examples/inspection-arm.craft 1 --camera free 3
+```
+
+An unreadable or invalid craft file stops the capture before rendering.

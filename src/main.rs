@@ -229,6 +229,14 @@ fn seconds(arg: Option<String>, default: f64) -> Result<f64, &'static str> {
         .ok_or("Expected simulation seconds from 0 to 864000")
 }
 
+fn capture_craft(path: &str) -> Result<astral_explorers::craft::Craft, &'static str> {
+    let text = std::fs::read_to_string(path).map_err(|error| {
+        eprintln!("Could not read {path}: {error}");
+        "Could not read craft file"
+    })?;
+    astral_explorers::craft::Craft::decode(&text)
+}
+
 fn main() -> Result<(), &'static str> {
     let mut args = std::env::args().skip(1);
     let mode = args.next();
@@ -376,12 +384,7 @@ fn main() -> Result<(), &'static str> {
                 match option.as_str() {
                     "--craft" => {
                         let path = args.next().ok_or("--craft requires a design file")?;
-                        let text = std::fs::read_to_string(&path).map_err(|error| {
-                            eprintln!("Could not read {path}: {error}");
-                            "Could not read craft file"
-                        })?;
-                        game.editor
-                            .replace(astral_explorers::craft::Craft::decode(&text)?);
+                        game.editor.replace(capture_craft(&path)?);
                     }
                     "--hover-preview" => preview_hover = Some(hover_args(&mut args)?),
                     "--find" => game.editor.filter_parts(
@@ -456,6 +459,23 @@ fn main() -> Result<(), &'static str> {
                     return Err("Expected --hover-preview X Y SECONDS");
                 }
                 preview_hover = Some(hover_args(&mut args)?);
+            }
+            let mut custom_flight_craft = false;
+            if matches!(mode.as_str(), "pad" | "orbit") {
+                let mut remaining = Vec::new();
+                while let Some(arg) = args.next() {
+                    if arg == "--craft" {
+                        if custom_flight_craft {
+                            return Err("Duplicate --craft option");
+                        }
+                        let path = args.next().ok_or("--craft requires a design file")?;
+                        game.editor.replace(capture_craft(&path)?);
+                        custom_flight_craft = true;
+                    } else {
+                        remaining.push(arg);
+                    }
+                }
+                args = remaining.into_iter();
             }
             let mut range_air = false;
             let mut range_charge = false;
@@ -615,7 +635,9 @@ fn main() -> Result<(), &'static str> {
                     "meteors" => Departure::Meteors,
                     "asteroids" => Departure::Asteroids,
                     "orbit" => {
-                        game.editor.load_jets();
+                        if !custom_flight_craft {
+                            game.editor.load_jets();
+                        }
                         let name = args.next().ok_or("Missing orbit destination")?;
                         Departure::Orbit(Body::named(&name).ok_or("Unknown orbit destination")?)
                     }
@@ -977,7 +999,7 @@ fn main() -> Result<(), &'static str> {
         }
         _ => {
             eprintln!(
-                "Usage: astral-explorers [--mission | --replay-frame FRAME.kfr PATH | --capture PATH [center|center-fleet|tracking|bay|hangar [--craft DESIGN.craft|--category NAME|--find TEXT|--hover-preview X Y SECONDS|--orbits|--welds|--struts|--loads|--wind|--engine|--tank|--booster|--jets|--dock]|recording FILE [--tick N] [--map] [--save-flight DIR]|saved-flight DIR|timeline FILE TICK TRACE.csv [--map]|pad|boarding|eva|flight|entry|transonic|range [--air] [--charge]|arm|meteors|asteroids|crash|crumple|broadside|tear|nose|scrape|splash|orbit BODY|jets|slide|program FILE|rendezvous [--impact|--formation|--dock]|map [--rendezvous [--impact|--formation|--dock]]] [SECONDS] [MAP_AZIMUTH TILT ZOOM [X Y [--right-click]] | --camera MODE ZOOM] [--right-click X Y] [--menu] [--ground] [--loads] [--aero] [--node MET PROGRADE NORMAL RADIAL]... [--focus-node | --focus-body BODY|system]]"
+                "Usage: astral-explorers [--mission | --replay-frame FRAME.kfr PATH | --capture PATH [center|center-fleet|tracking|bay|hangar [--craft DESIGN.craft|--category NAME|--find TEXT|--hover-preview X Y SECONDS|--orbits|--welds|--struts|--loads|--wind|--engine|--tank|--booster|--jets|--dock]|recording FILE [--tick N] [--map] [--save-flight DIR]|saved-flight DIR|timeline FILE TICK TRACE.csv [--map]|pad [--craft DESIGN.craft]|boarding|eva|flight|entry|transonic|range [--air] [--charge]|arm|meteors|asteroids|crash|crumple|broadside|tear|nose|scrape|splash|orbit BODY [--craft DESIGN.craft]|jets|slide|program FILE|rendezvous [--impact|--formation|--dock]|map [--rendezvous [--impact|--formation|--dock]]] [SECONDS] [MAP_AZIMUTH TILT ZOOM [X Y [--right-click]] | --camera MODE ZOOM] [--right-click X Y] [--menu] [--ground] [--loads] [--aero] [--node MET PROGRADE NORMAL RADIAL]... [--focus-node | --focus-body BODY|system]]"
             );
             std::process::exit(2)
         }
