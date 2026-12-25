@@ -715,6 +715,10 @@ mod tests {
         wait(&mut host, |b| b.rate == 2.);
         guest.set_menu(true);
         shows(&mut guest, "Flight continues");
+        shows(&mut guest, "LEAVE FLIGHT");
+        guest.capture_graphics();
+        shows(&mut guest, "CLOUDS");
+        shows(&mut guest, "Flight continues");
         press_warp(&mut guest, b',', false);
         wait(&mut host, |b| b.vote.is_none() && b.rate == 1.);
         press_warp(&mut host, b'.', true);

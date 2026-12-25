@@ -471,7 +471,9 @@ The camera follows the center of mass and eases toward the remaining vehicle aft
 
 ## Read the instruments
 
-In the flight menu, **Terrain** sets the angular size at which terrain features gain detail. Smaller angles show finer detail farther away. Select 1.2°, 0.8°, **0.5°** (default) or 0.35°. Flight, map and test track use the same setting. For startup or captures use `ASTRAL_EXPLORERS_TERRAIN=0.35 cargo run --release`. Cloud quality is independent.
+Open the flight menu with **Esc** and choose **Graphics** for clouds, terrain, UI scale and frame statistics. **Flight** returns to mission actions. Press **Esc** to close either tab.
+
+**Terrain** sets the angular size at which terrain features gain detail. Smaller angles show finer detail farther away. Select 1.2°, 0.8°, **0.5°** (default) or 0.35°. Flight, map and test track use the same setting. For startup or captures use `ASTRAL_EXPLORERS_TERRAIN=0.35 cargo run --release`. Cloud quality is independent.
 
 To set the starting cloud quality, use `ASTRAL_EXPLORERS_CLOUDS=fast cargo run --release`. The values `off`, `fast`, `balanced` and `high` also work with [captures and frame profiling](benchmarks/frame/README.md).
 

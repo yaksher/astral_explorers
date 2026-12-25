@@ -83,17 +83,21 @@ mod tests {
         assert_eq!(frame.terrain_quality.radians(), 0.5_f64.to_radians());
         let clouds = game.clouds;
         let time = game.mission().run.sim.time;
-        for value in ["1.2", "0.8", "0.5", "0.35"] {
-            let label = format!("{value} deg");
+        let click = |frame: &Frame, label: &str| {
             let button = frame.texts[..frame.active_labels]
                 .iter()
                 .find(|t| t.text == label)
                 .unwrap();
             let mut click = test_input();
-            click.mx = button.x + measure(&label, button.size, button.font) * 0.5;
+            click.mx = button.x + measure(label, button.size, button.font) * 0.5;
             click.my = button.y + button.size * 0.5;
             click.pressed = true;
-            game.render(&click, &mut frame);
+            click
+        };
+        game.render(&click(&frame, "GRAPHICS"), &mut frame);
+        for value in ["1.2", "0.8", "0.5", "0.35"] {
+            let label = format!("{value} deg");
+            game.render(&click(&frame, &label), &mut frame);
             assert_eq!(TerrainQuality::parse(value), Some(frame.terrain_quality));
             assert_eq!(game.clouds, clouds);
             assert_eq!(game.mission().run.sim.time, time);

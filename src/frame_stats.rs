@@ -146,7 +146,7 @@ mod tests {
     use super::*;
     use crate::{
         Game,
-        platform::{Frame, test_input},
+        platform::{Frame, measure, test_input},
     };
     use std::time::Duration;
 
@@ -244,23 +244,28 @@ mod tests {
         game.launch();
         let mut escape = test_input();
         escape.hits[27] = 1;
-        let mut toggle = test_input();
-        toggle.pressed = true;
-        toggle.mx = toggle.width * 0.5 + 87.;
         let mut frame = Frame::default();
         let has = |frame: &Frame, label: &str| {
             frame.texts[..frame.active_labels]
                 .iter()
                 .any(|t| t.text == label)
         };
+        let click = |frame: &Frame, label| {
+            let button = frame.texts[..frame.active_labels]
+                .iter()
+                .find(|text| text.text == label)
+                .unwrap();
+            let mut input = test_input();
+            input.pressed = true;
+            input.mx = button.x + measure(label, button.size, button.font) * 0.5;
+            input.my = button.y + button.size * 0.5;
+            input
+        };
         game.render(&escape, &mut frame);
+        assert!(!has(&frame, "DEBUG FRAME STATS   F"));
+        game.render(&click(&frame, "GRAPHICS"), &mut frame);
         assert!(has(&frame, "OFF") && !has(&frame, "FPS"));
-        let button = frame.texts[..frame.active_labels]
-            .iter()
-            .find(|label| label.text == "DEBUG FRAME STATS   F")
-            .unwrap();
-        toggle.my = button.y + button.size * 0.5;
-        game.render(&toggle, &mut frame);
+        game.render(&click(&frame, "OFF"), &mut frame);
         assert!(has(&frame, "ON") && has(&frame, "FLIGHT MENU"));
         assert!(has(&frame, "FPS") && has(&frame, "P99"));
         game.render(&escape, &mut frame);
@@ -283,6 +288,8 @@ mod tests {
         let mut shortcut = test_input();
         shortcut.hits[b'F' as usize] = 1;
         game.render(&shortcut, &mut frame);
+        assert!(!has(&frame, "FPS"));
+        game.render(&click(&frame, "GRAPHICS"), &mut frame);
         assert!(has(&frame, "OFF") && !has(&frame, "FPS"));
         game.render(&escape, &mut frame);
         assert!(has(&frame, "ORBITAL MAP") && !has(&frame, "P99"));

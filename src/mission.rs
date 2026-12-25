@@ -25,6 +25,12 @@ pub enum View {
     Pilot,
     Map,
 }
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum MenuTab {
+    #[default]
+    Flight,
+    Graphics,
+}
 pub enum Action {
     Stay,
     Revert,
@@ -112,6 +118,7 @@ pub struct Mission {
     joint_selection: usize,
     pub view: View,
     menu: bool,
+    menu_tab: MenuTab,
     tools: ground_tools::Tools,
     pub(crate) camera: FlightCamera,
     pub(crate) effects: spatial::Effects,
@@ -205,6 +212,7 @@ impl Mission {
             shift: Shift::default(),
             view: View::Pilot,
             menu: false,
+            menu_tab: MenuTab::default(),
             tools: Default::default(),
             camera: FlightCamera::default(),
             effects: Default::default(),
@@ -295,6 +303,7 @@ impl Mission {
     fn set_menu(&mut self, open: bool) {
         self.shift = Shift::default();
         self.menu = open;
+        self.menu_tab = MenuTab::default();
         self.confirm_reset = false;
         if !open {
             self.files.cancel_load();
@@ -307,6 +316,10 @@ impl Mission {
         self.chart.camera.cancel_drag();
         self.chart.dismiss_node_controls();
         self.hud.parts.cancel_drag();
+    }
+    pub(crate) fn capture_graphics(&mut self) {
+        self.capture_menu(true);
+        self.menu_tab = MenuTab::Graphics;
     }
     fn paused(&self) -> bool {
         self.menu || self.run.paused()

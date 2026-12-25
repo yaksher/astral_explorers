@@ -295,6 +295,7 @@ mod tests {
         let mut esc = test_input();
         esc.hits[27] = 1;
         game.render(&esc, &mut frame);
+        click(&mut game, &mut frame, "GRAPHICS");
         for expected in [80, 90, 100, 110, 120, 120] {
             click(&mut game, &mut frame, "+");
             assert_eq!(game.ui_scale, UiScale(expected));
@@ -302,6 +303,7 @@ mod tests {
         click(&mut game, &mut frame, "Default");
         assert_eq!(game.ui_scale, UiScale(100));
         click(&mut game, &mut frame, "-");
+        click(&mut game, &mut frame, "FLIGHT");
         click(&mut game, &mut frame, "REVERT TO LAUNCH");
         assert!(game.mission().run.sim.eva().is_none());
         let i = test_input();

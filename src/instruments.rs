@@ -1,6 +1,6 @@
 //! Compact flight deck. The ball and all steering cues share one attitude basis.
 use super::pilot::WarpStop;
-use super::{Action, CloudQuality, Command, FrameStats, Mission, View, Warp, WarpMode};
+use super::{Action, CloudQuality, Command, FrameStats, MenuTab, Mission, View, Warp, WarpMode};
 use crate::draw::*;
 #[cfg(test)]
 use crate::editor::Editor;
@@ -30,6 +30,7 @@ use skin::{key, lamp, panel, screw, well};
 
 const MINT: Color = 0xa8ffd0ff;
 const TELEMETRY_NAME_SIZE: f32 = 11.;
+const GRAPHICS_MENU_BODY_HEIGHT: f32 = 220.;
 
 fn fitted_telemetry_name<'a>(title: &'a str, label: &'a str, width: f32) -> Cow<'a, str> {
     use crate::platform::measure;
@@ -915,30 +916,162 @@ impl Mission {
             }
             return Action::Stay;
         }
-        let r = rect(g.w * 0.5 - 194., g.h * 0.5 - 306., 388., 612.);
+        let network = self.brief();
+        let network_height = if network.is_some() { 80. } else { 0. };
+        let height = 114. + GRAPHICS_MENU_BODY_HEIGHT + network_height;
+        let r = rect(g.w * 0.5 - 204., g.h * 0.5 - height * 0.5, 408., height);
+        let x = r.x + 19.;
+        let w = r.w - 38.;
         g.fill(rect(0., 0., g.w, g.h), 0x040c1588);
         panel(g, r);
-        screw(g, r.x + 15., r.y + 16.);
-        screw(g, r.right() - 15., r.y + 16.);
-        g.center(r.cx(), r.y + 14., 15., WHITE, BOLD, "FLIGHT MENU");
-        let row = |y| rect(r.x + 19., r.y + y, r.w - 38., 44.);
-        let slot = row(101.);
-        if self.network.is_some() {
-            self.network_menu(g, Rect { h: 72., ..slot });
-        } else {
-            self.save_menu(g, slot);
-        }
-        clouds.selector(g, row(183.));
-        crate::terrain_quality::selector(
+        g.txt(x, r.y + 21., 15., WHITE, BOLD, "FLIGHT MENU");
+        if key(
             g,
-            Rect {
-                h: 64.,
-                ..row(237.)
-            },
-        );
-        crate::ui_scale::selector(g, row(311.), false);
-        let debug = row(365.);
-        if g.clicked(debug) || g.hit(b'F') {
+            rect(r.right() - 159., r.y + 14., 140., 30.),
+            "CLOSE MENU    ESC",
+            false,
+        ) {
+            self.set_menu(false);
+            return Action::Stay;
+        }
+        let tab_width = (w - 6.) * 0.5;
+        let tabs = [
+            (
+                MenuTab::Flight,
+                "FLIGHT",
+                rect(x, r.y + 53., tab_width, 33.),
+            ),
+            (
+                MenuTab::Graphics,
+                "GRAPHICS",
+                rect(r.right() - 19. - tab_width, r.y + 53., tab_width, 33.),
+            ),
+        ];
+        for (tab, _, button) in tabs {
+            if g.clicked(button) {
+                self.menu_tab = tab;
+            }
+        }
+        for (tab, label, button) in tabs {
+            key(g, button, label, self.menu_tab == tab);
+        }
+        if g.hit(b'F') {
+            *frame_stats = frame_stats.is_none().then(FrameStats::new);
+        }
+        let body = r.y + 96. + network_height;
+        let row = |y| rect(x, body + y, w, 44.);
+        if network.is_some() {
+            self.network_menu(g, rect(x, r.y + 96., w, 72.));
+        }
+        if self.menu_tab == MenuTab::Graphics {
+            let body = rect(x, body, w, GRAPHICS_MENU_BODY_HEIGHT);
+            Self::graphics_menu(g, body, frame_stats, clouds);
+        } else if let Some(b) = network {
+            let host = b.pilot == 0;
+            g.center(
+                r.cx(),
+                body,
+                13.,
+                SILVER,
+                NORMAL,
+                "Period to agree to warp    /    Comma to decline",
+            );
+            if key(g, row(26.), "RETURN TO SPACE CENTER", true) {
+                return Action::Return;
+            }
+            g.center(
+                r.cx(),
+                body + 114.,
+                13.,
+                AMBER,
+                NORMAL,
+                if host {
+                    "Ending the session disconnects all pilots."
+                } else {
+                    "Leave and rejoin to reclaim your ship."
+                },
+            );
+            if key(
+                g,
+                row(138.),
+                if host {
+                    "END HOSTED FLIGHT"
+                } else {
+                    "LEAVE FLIGHT"
+                },
+                false,
+            ) {
+                return Action::LeaveNetwork;
+            }
+        } else {
+            self.save_menu(g, row(0.));
+            if key(g, row(73.), "GROUND TEST", false) {
+                self.files.cancel_load();
+                self.tools.open = true;
+                return Action::Stay;
+            }
+            let half = (w - 8.) * 0.5;
+            let retry = if self.resumed {
+                "REVERT TO START"
+            } else {
+                "REVERT TO LAUNCH"
+            };
+            if key(g, rect(x, body + 125., half, 44.), retry, false) {
+                return Action::Retry;
+            }
+            if key(
+                g,
+                rect(x + w - half, body + 125., half, 44.),
+                if self.return_to_hangar {
+                    "REVERT TO HANGAR"
+                } else {
+                    "REVERT TO VAB"
+                },
+                false,
+            ) {
+                return Action::Revert;
+            }
+            if self
+                .origin
+                .as_ref()
+                .is_none_or(|s| s.practice_craft().is_some())
+            {
+                g.center(
+                    r.cx(),
+                    body + 190.,
+                    13.,
+                    SILVER,
+                    NORMAL,
+                    "Practice flight   /   Solo world unchanged",
+                );
+            } else if self.run.sim.can_edit_fleet() {
+                if key(g, row(177.), "RETURN TO SPACE CENTER", true) && !self.files.notice.busy() {
+                    return Action::Return;
+                }
+            } else {
+                let hint = if self.run.sim.eva().is_some() {
+                    "Board before returning to the space center"
+                } else {
+                    "Finish contact before returning to the center"
+                };
+                g.center(r.cx(), body + 190., 13., AMBER, NORMAL, hint);
+            }
+        }
+        Action::Stay
+    }
+
+    fn graphics_menu(
+        g: &mut Canvas,
+        body: Rect,
+        frame_stats: &mut Option<FrameStats>,
+        clouds: &mut CloudQuality,
+    ) {
+        let row = |y, height| rect(body.x, body.y + y, body.w, height);
+        clouds.selector(g, row(0., 44.));
+        crate::terrain_quality::selector(g, row(52., 64.));
+        crate::ui_scale::selector(g, row(124., 44.), false);
+        let debug = row(176., 44.);
+        if g.clicked(debug) && !g.hit(b'F') {
             *frame_stats = frame_stats.is_none().then(FrameStats::new);
         }
         let on = frame_stats.is_some();
@@ -958,97 +1091,6 @@ impl Mission {
             if on { "ON" } else { "OFF" },
             on,
         );
-        if key(g, row(47.), "CLOSE MENU    ESC", true) {
-            self.set_menu(false);
-        } else if let Some(b) = self.brief() {
-            let host = b.pilot == 0;
-            g.center(
-                r.cx(),
-                r.y + 426.,
-                13.,
-                SILVER,
-                NORMAL,
-                "Period to agree to warp    /    Comma to decline",
-            );
-            if key(g, row(454.), "RETURN TO SPACE CENTER", true) {
-                return Action::Return;
-            }
-            g.center(
-                r.cx(),
-                r.y + 512.,
-                13.,
-                AMBER,
-                NORMAL,
-                if host {
-                    "Ending the session disconnects all pilots."
-                } else {
-                    "Leave and rejoin to reclaim your ship."
-                },
-            );
-            if key(
-                g,
-                row(541.),
-                if host {
-                    "END HOSTED FLIGHT"
-                } else {
-                    "LEAVE FLIGHT"
-                },
-                false,
-            ) {
-                return Action::LeaveNetwork;
-            }
-        } else if key(g, row(419.), "GROUND TEST", false) {
-            self.files.cancel_load();
-            self.tools.open = true;
-        } else {
-            let half = (slot.w - 8.) * 0.5;
-            let retry = if self.resumed {
-                "REVERT TO START"
-            } else {
-                "REVERT TO LAUNCH"
-            };
-            if key(g, rect(slot.x, r.y + 475., half, 44.), retry, false) {
-                return Action::Retry;
-            }
-            if key(
-                g,
-                rect(slot.right() - half, r.y + 475., half, 44.),
-                if self.return_to_hangar {
-                    "REVERT TO HANGAR"
-                } else {
-                    "REVERT TO VAB"
-                },
-                false,
-            ) {
-                return Action::Revert;
-            }
-            if self
-                .origin
-                .as_ref()
-                .is_none_or(|s| s.practice_craft().is_some())
-            {
-                g.center(
-                    r.cx(),
-                    r.y + 553.,
-                    13.,
-                    SILVER,
-                    NORMAL,
-                    "Practice flight   /   Solo world unchanged",
-                );
-            } else if self.run.sim.can_edit_fleet() {
-                if key(g, row(541.), "RETURN TO SPACE CENTER", true) && !self.files.notice.busy() {
-                    return Action::Return;
-                }
-            } else {
-                let hint = if self.run.sim.eva().is_some() {
-                    "Board before returning to the space center"
-                } else {
-                    "Finish contact before returning to the center"
-                };
-                g.center(r.cx(), r.y + 553., 13., AMBER, NORMAL, hint);
-            }
-        }
-        Action::Stay
     }
 
     fn save_menu(&mut self, g: &mut Canvas, slot: Rect) {

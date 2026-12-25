@@ -91,6 +91,14 @@ mod tests {
         assert_eq!(frame.scene[18], 2.);
         let time = game.mission().run.sim.time;
         game.render(&press(27), &mut frame);
+        let shows = |frame: &Frame, label| {
+            frame.texts[..frame.active_labels]
+                .iter()
+                .any(|text| text.text == label)
+        };
+        assert!(shows(&frame, "REVERT TO VAB") && !shows(&frame, "CLOUDS"));
+        game.render(&click(&frame, "GRAPHICS"), &mut frame);
+        assert!(shows(&frame, "CLOUDS") && !shows(&frame, "REVERT TO VAB"));
         for (number, label) in ["Off", "Fast", "Balanced", "High"].into_iter().enumerate() {
             game.render(&click(&frame, label), &mut frame);
             assert_eq!(game.mission().run.sim.time, time);
@@ -107,6 +115,8 @@ mod tests {
         assert_eq!(frame.scene[30], 3.);
         assert!(frame.scene[18] > 3.); // Map focal length.
         game.render(&press(27), &mut frame);
+        assert!(shows(&frame, "REVERT TO VAB") && !shows(&frame, "CLOUDS"));
+        game.render(&click(&frame, "GRAPHICS"), &mut frame);
         game.render(&click(&frame, "Fast"), &mut frame);
         assert_eq!(frame.scene[2], 1.);
         assert_eq!(frame.scene[18], 1.);
@@ -120,7 +130,9 @@ mod tests {
         game.launch();
         let mut frame = Frame::default();
         game.render(&press(27), &mut frame);
+        game.render(&click(&frame, "GRAPHICS"), &mut frame);
         game.render(&click(&frame, "High"), &mut frame);
+        game.render(&click(&frame, "FLIGHT"), &mut frame);
         game.render(&click(&frame, "REVERT TO LAUNCH"), &mut frame);
         game.render(&test_input(), &mut frame);
         assert_eq!(frame.scene[18], 3.);
