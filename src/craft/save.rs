@@ -10,6 +10,8 @@
 //! KSP10 stores every wing as w, its turn, then
 //! `[preset:span_cm:root_cm:tip_cm:sweep_deg:movable]`.
 //! KSP11 adds a gimbal percentage after the role in custom settings.
+//! KSP12 optionally follows the gimbal with
+//! `propellant,pressure_bar,throat,exit,length,contour`. Rebuild the curve on load.
 use super::*;
 use std::fmt::Write;
 use std::str::FromStr;
@@ -123,6 +125,26 @@ fn number<T: FromStr>(field: Option<&str>) -> Result<T, &'static str> {
     field.and_then(|s| s.parse().ok()).ok_or(INVALID)
 }
 
+fn read_engine(
+    fields: &mut std::str::Split<'_, char>,
+) -> Result<Option<EngineDesign>, &'static str> {
+    let propellant = match fields.next() {
+        None => return Ok(None),
+        Some("kerosene") => Propellant::Kerosene,
+        Some("methane") => Propellant::Methane,
+        Some("hydrogen") => Propellant::Hydrogen,
+        _ => return Err(INVALID),
+    };
+    Ok(Some(EngineDesign {
+        propellant,
+        pressure_bar: number(fields.next())?,
+        throat: number(fields.next())?,
+        exit: number(fields.next())?,
+        length: number(fields.next())?,
+        contour: number(fields.next())?,
+    }))
+}
+
 impl Craft {
     /// Bound untrusted files and network messages by their serialized size.
     /// Symmetry and detached groups do not have a separate part budget.
@@ -145,7 +167,9 @@ impl Craft {
     }
 
     pub(super) fn encode_attached(&self) -> String {
-        let version = if self.has_setting(|c| c.gimbal_limit != 100) {
+        let version = if self.has_setting(|c| c.engine.is_some()) {
+            "KSP12"
+        } else if self.has_setting(|c| c.gimbal_limit != 100) {
             "KSP11"
         } else if self.has_setting(|c| c.wing.is_some()) {
             "KSP10"
@@ -211,8 +235,21 @@ impl Craft {
                     }
                 )
                 .unwrap();
-                if version == "KSP11" {
+                if matches!(version, "KSP11" | "KSP12") {
                     write!(text, ",{}", c.gimbal_limit).unwrap();
+                }
+                if let Some(e) = c.engine {
+                    let fuel = match e.propellant {
+                        Propellant::Kerosene => "kerosene",
+                        Propellant::Methane => "methane",
+                        Propellant::Hydrogen => "hydrogen",
+                    };
+                    write!(
+                        text,
+                        ",{fuel},{},{},{},{},{}",
+                        e.pressure_bar, e.throat, e.exit, e.length, e.contour
+                    )
+                    .unwrap();
                 }
             }
         };
@@ -265,7 +302,7 @@ impl Craft {
                 let (base, list) = data.split_once('@').ok_or(INVALID)?;
                 (base, Some(list))
             }
-            "KSP10" | "KSP11" => data
+            "KSP10" | "KSP11" | "KSP12" => data
                 .split_once('@')
                 .map_or((data, None), |(base, list)| (base, Some(list))),
             _ => return Err("Unknown design version"),
@@ -310,10 +347,15 @@ impl Craft {
                             Some("B") => EngineRole::Shared,
                             _ => return Err(INVALID),
                         },
-                        gimbal_limit: if version == "KSP11" {
+                        gimbal_limit: if matches!(version, "KSP11" | "KSP12") {
                             number(fields.next())?
                         } else {
                             100
+                        },
+                        engine: if version == "KSP12" {
+                            read_engine(&mut fields)?
+                        } else {
+                            None
                         },
                     },
                 )?;
@@ -354,7 +396,7 @@ impl Craft {
 
     fn read_design(data: &str, version: &str) -> Result<Self, &'static str> {
         let mut records = data.split(' ');
-        let allow_wings = matches!(version, "KSP10" | "KSP11");
+        let allow_wings = matches!(version, "KSP10" | "KSP11" | "KSP12");
         let mut craft = Self {
             stack: read_stack(records.next(), allow_wings)?,
             ..Self::empty()
@@ -458,6 +500,70 @@ mod tests {
         assert!(Craft::decode(&design.replace(",M,65", ",M,101")).is_err());
         assert!(Craft::decode(&design.replace(",M,65", ",M")).is_err());
         assert!(Craft::decode(&design.replace(",M,100", ",M,25")).is_err());
+    }
+
+    #[test]
+    fn custom_engines_round_trip_with_gimbals_staging_and_wings() {
+        let mut craft = Craft::default();
+        for (i, part, propellant) in [
+            (3, Engine, Propellant::Hydrogen),
+            (7, Main, Propellant::Kerosene),
+        ] {
+            let mut config = craft.config(i).unwrap();
+            config.gimbal_limit = 45;
+            config.engine = Some(EngineDesign {
+                propellant,
+                ..EngineDesign::for_part(part).unwrap()
+            });
+            craft.set_config(i, config).unwrap();
+        }
+        let design = craft.encode();
+        assert!(design.starts_with("KSP12 "));
+        assert!(design.contains(",M,45,hydrogen,"));
+        assert!(design.contains(",M,45,kerosene,"));
+        let loaded = Craft::decode(&design).unwrap();
+        assert_eq!(loaded, craft);
+        assert_eq!(loaded.layout(), craft.layout());
+    }
+
+    #[test]
+    fn parked_custom_engine_keeps_its_design_after_reattachment() {
+        let mut craft = Craft::decode("KSP7 0 BaDa").unwrap();
+        let mut config = craft.config(1).unwrap();
+        config.engine = Some(EngineDesign {
+            propellant: Propellant::Methane,
+            ..EngineDesign::for_part(Engine).unwrap()
+        });
+        craft.set_config(1, config).unwrap();
+        let (parked, id) = craft.parked(1, [100, 300, 0], 0).unwrap();
+        let design = parked.encode();
+        assert!(design.starts_with("KSP12 "));
+        assert!(design.contains(",M,100,methane,"));
+        let loaded = Craft::decode(&design).unwrap();
+        assert_eq!(loaded.floating_instances(0.)[0].engine, config.engine);
+        let socket = Placement::Node {
+            index: 0,
+            top: false,
+        };
+        assert_eq!(loaded.reattach(id, socket, false, 0).unwrap(), (craft, 1));
+    }
+
+    #[test]
+    fn reject_invalid_or_misplaced_custom_engine_settings() {
+        let design =
+            "KSP12 0 BaDa;1,-1,0,0,0,0,0,0,false,false,100,100,100,0,M,100,methane,110,10,80,60,20";
+        assert_eq!(Craft::decode(design).unwrap().encode(), design);
+        for bad in [
+            design.replace("KSP12", "KSP11"),
+            design.replace(";1,", ";0,"),
+            design.replace("methane", "unknown"),
+            design.replace(",110,", ",0,"),
+            design.replace(",20", ",255"),
+            design.replace(",20", ""),
+            format!("{design},1"),
+        ] {
+            assert!(Craft::decode(&bad).is_err(), "{bad}");
+        }
     }
 
     #[test]

@@ -62,7 +62,7 @@ Click a building or its label. Select **VAB** (**V**) to edit a rocket, **Plane 
 
 **Esc → Return to Space Center** saves the solo world, including other craft, released stages, terrain changes and elapsed time. The next launch joins that world. The whole fleet advances while you fly or run the tracking station clock. Time stops at the center and in the VAB. The game loads your last saved world on startup. Return to the center before quitting to keep the current flight. Board any astronaut and let an impact finish before returning. Rendezvous, sea drop and the rover track are separate practice runs.
 
-The solo world and manual flight saves each store a [snapshot of the fleet](benchmarks/mission/FLIGHT.md). Loading resumes at the saved instant without replaying physics. Normal solo play keeps no command history. This build uses new save directories for World v2 and Flight v16. Earlier worlds and flights stay in their old directories and won’t load in this build.
+The solo world and manual flight saves each store a [snapshot of the fleet](benchmarks/mission/FLIGHT.md). Loading resumes at the saved instant without replaying physics. Normal solo play keeps no command history. This build uses new save directories for World v4 and Flight v18. Earlier worlds and flights stay in their old directories and won’t load in this build.
 
 - **Revert to Launch** retries from this launch. On a resumed or loaded flight, **Revert to Start** returns to the point where you took control or loaded the save.
 - **Revert to VAB** discards the current flight's changes, including any new launch. The previous world and your design stay available.

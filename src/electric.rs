@@ -101,7 +101,7 @@ impl Flight {
             if s.alternator > 0. && self.status != Status::Pad {
                 let thrust = outputs.map_or_else(|| self.engine_output(slot), |f| f[slot]);
                 // Alternator output follows the valve setting, like mass flow.
-                let full = s.thrust_at_pressure(self.layout.routing.pressure_atm);
+                let full = self.layout.routing.rating(id).thrust;
                 if full > 0. {
                     e.generation += s.alternator * (thrust / full).clamp(0., 1.);
                 }

@@ -471,6 +471,38 @@ impl Solid {
     }
 }
 
+impl Instance {
+    /// XZ offsets in nozzle order. A gimbal pivots above each rim.
+    pub fn bell_centers(self) -> impl ExactSizeIterator<Item = [f32; 2]> {
+        let (count, offset) = if let Some(design) = self.engine {
+            (
+                design.bells(self.part),
+                design.cluster_offset(self.part) as f32,
+            )
+        } else if matches!(self.part.spec().profile, Profile::Engine { cluster: true }) {
+            (3, PartCrush::ATLAS_OFFSET)
+        } else {
+            (1, 0.)
+        };
+        (0..count).map(move |i| {
+            let (x, z) = (i as f32 * TAU / count as f32).sin_cos();
+            [x * offset, z * offset]
+        })
+    }
+
+    /// Radius of each exposed procedural rocket bell, shared by the
+    /// contact profile, visible rim and exhaust.
+    pub fn bell_radius(self) -> f32 {
+        if let Some(design) = self.engine {
+            design.exit_radius(self.part) as f32
+        } else if matches!(self.part.spec().profile, Profile::Engine { cluster: true }) {
+            PartCrush::ATLAS_BELL
+        } else {
+            PartCrush::PICO_BELL
+        }
+    }
+}
+
 impl Hull {
     pub fn new(instances: &[Instance]) -> Self {
         let mut frames = Vec::with_capacity(instances.len());
@@ -614,21 +646,22 @@ impl Hull {
                     ring(0., r);
                     let shoulder = Spec::engine_shoulder(cluster);
                     ring(shoulder, r);
+                    let exit = v.bell_radius();
                     if !cluster {
-                        ring(h, PartCrush::PICO_BELL);
+                        ring(h, exit);
                     } else {
-                        for i in 0..3 {
-                            let (x, z) = (i as f32 * TAU / 3.).sin_cos();
-                            let x = x * PartCrush::ATLAS_OFFSET;
-                            let z = z * PartCrush::ATLAS_OFFSET;
-                            add([x, -h, z], PartCrush::ATLAS_BELL, None, None);
+                        let top = v
+                            .engine
+                            .map_or(0.19, |design| design.chamber_radius(v.part));
+                        for [x, z] in v.bell_centers() {
+                            add([x, -h, z], exit, None, None);
                             solid(
                                 Piece::tapered(
                                     at(x, (shoulder + h) * 0.5, z),
                                     axis,
                                     f64::from(h - shoulder),
-                                    PartCrush::ATLAS_BELL.into(),
-                                    0.19,
+                                    exit.into(),
+                                    top,
                                 ),
                                 None,
                                 End::Bell,
@@ -2391,6 +2424,29 @@ mod tests {
             props,
             [0.; 3],
         )
+    }
+
+    #[test]
+    fn custom_engine_contact_rims_follow_the_nozzles() {
+        for (part, count) in [(Part::Engine, 1), (Part::Main, 3), (Part::FiveF1, 5)] {
+            let design = crate::craft::EngineDesign::for_part(part).unwrap();
+            let mut craft = Craft::empty();
+            craft.insert(part, 0).unwrap();
+            let mut config = craft.config(0).unwrap();
+            config.engine = Some(design);
+            craft.set_config(0, config).unwrap();
+            let hull = Hull::new(craft.check().instances());
+            let rims = hull.shape.features.iter().filter(|f| f.moving_end);
+            let bells = hull.solids().iter().filter(|s| s.end == End::Bell);
+            assert_eq!(rims.clone().count(), count);
+            assert_eq!(bells.clone().count(), count);
+            for (rim, bell) in rims.zip(bells) {
+                assert!((rim.radius - design.exit_radius(part)).abs() < 1e-6);
+                assert!((rim.at.x.hypot(rim.at.z) - design.cluster_offset(part)).abs() < 1e-6);
+                let corner = bell.piece.support(Vec3::new(0.001, -1., 0.).normalized());
+                assert!((corner - rim.at - Vec3::X * rim.radius).len() < 1e-6);
+            }
+        }
     }
 
     #[test]

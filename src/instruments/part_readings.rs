@@ -92,8 +92,16 @@ impl Readings {
                 EngineRole::Reaction => "RCS",
                 EngineRole::Shared => "Main + RCS",
             };
-            let isp = s.isp_at_pressure(f.pressure_atm());
-            let rated = s.thrust_at_pressure(f.pressure_atm());
+            let rating = f.engine_rating(i);
+            let isp = rating.isp;
+            let rated = rating.thrust;
+            if let Some(design) = v.engine {
+                self.line(
+                    "Propellant",
+                    format_args!("{} / LOX", design.propellant.name()),
+                    MINT,
+                );
+            }
             self.line("Engine", role, SILVER);
             self.meter(
                 "Thrust",
@@ -218,8 +226,7 @@ impl Readings {
             } else {
                 solar
                     + s.generator
-                    + s.alternator
-                        * (thrust / s.thrust_at_pressure(f.pressure_atm()).max(1e-9)).clamp(0., 1.)
+                    + s.alternator * (thrust / f.engine_rating(i).thrust.max(1e-9)).clamp(0., 1.)
             };
             self.line("Generation", format_args!("{power:.2} EC/s"), MINT);
         }

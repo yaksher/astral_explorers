@@ -8,7 +8,7 @@ use crate::{craft::catalogue_stamp, flight::astronaut::Motion, pilot::Warp};
 use bincode::Options;
 
 // Increment when the layout changes independently of the physics model.
-const TAG: &[u8; 4] = b"KSS\x02";
+const TAG: &[u8; 4] = b"KSS\x03";
 pub const MAX_SNAPSHOT_BYTES: usize = 256 * 1024 * 1024;
 
 impl Session {
@@ -104,6 +104,33 @@ mod tests {
     use crate::{
         control::program::Program, craft::Craft, flight::Body, pilot::Command, recording::Start,
     };
+
+    #[test]
+    fn custom_engine_resumes_with_the_same_thrust_and_inventory_as_replay() {
+        use crate::craft::{EngineDesign, Part};
+        let mut craft = Craft::decode("KSP7 0 AaBaDa").unwrap();
+        let mut config = craft.config(2).unwrap();
+        config.engine = EngineDesign::for_part(Part::Engine);
+        craft.set_config(2, config).unwrap();
+        let mut run = Session::recorded(craft, Start::Orbit(Body::Earth)).unwrap();
+        run.command(Command::Suspend(true));
+        let mut saved = Session::from_snapshot(&run.snapshot().unwrap()).unwrap();
+        let mut replay = run.recording().unwrap().clone().resume().unwrap();
+        for session in [&mut saved, &mut replay] {
+            assert_eq!(
+                session.run.sim.display_group().instances[2].engine,
+                config.engine
+            );
+            session.command(Command::Suspend(false));
+            session.command(Command::Throttle(0.6));
+            for _ in 0..30 {
+                session.tick();
+            }
+            assert!(session.run.sim.engine_output(2) > 0.);
+            session.command(Command::Suspend(true));
+        }
+        assert!(saved.snapshot().unwrap() == replay.snapshot().unwrap());
+    }
 
     #[test]
     fn resume_program_and_suit_controllers_at_the_saved_tick() {

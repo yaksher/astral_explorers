@@ -1,5 +1,5 @@
 //! Pressure keys use atmospheres, seconds, and slopes in seconds per atmosphere.
-//! TODO: Derive these curves dynamically from engine and nozzle properties.
+//! Player-designed engines instead use the gas model in craft::engine.
 use serde::Deserialize;
 
 #[derive(Clone, Copy, Debug, Deserialize)]
