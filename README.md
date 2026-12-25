@@ -226,6 +226,12 @@ Press **M** to compare orbits. Violet dashes show the target’s own coast. **Tg
 
 For offscreen captures use `cargo run -- --capture target/pair.png bay --rendezvous`, `cargo run -- --capture target/approach.png rendezvous 25.5` or `cargo run -- --capture target/contact.png rendezvous --impact 6.8`.
 
+### Practice docking
+
+Open **Jets → K · Rendezvous**, press **4 · Dock**, then **Enter**. This selects the stock Vernier NDS pair if your designs lack ports. Both ports start armed; the practice target gives standing consent. Leave the controls neutral and coast toward the ring at 0.3 m/s. The port card offers **H** to close or arm your port. A clean capture changes it to **DOCKED / PILOT**.
+
+In a two-pilot flight, each pilot arms their port with **H** before contact. Keep the faces aligned and approach below 0.5 m/s with little sideways drift. The controlling view reads **DOCKED / PILOT**; the other reads **DOCKED / PASSIVE**. Only the controlling pilot flies the joined pair. Either pilot can press **H** or click **UNDOCK** to release, then fly independently. A missed or fast contact can damage the ships. See the [docking limits](design/docking.md) for the full envelope.
+
 ## Run the flight computer
 
 Choose **Jets → Orbit**, then press **1**. The [slide program](examples/vernier.pilot) waits five seconds, accelerates right for two seconds and brakes for two seconds. The flight computer shows time to wake, then work and reads per control tick. Try warp while it waits. The writer stops at the wake time and returns to 1× for continuous control.
