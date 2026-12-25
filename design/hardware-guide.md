@@ -2,7 +2,23 @@
 
 Find each preset by its tile label in the bay or hangar. Sizes below are game envelopes in metres. The first two values are axial height and width. A third value gives the radial mounting depth or deployed span where specified. Tapers list their top and bottom widths. These are fitted game articles, often simplified from a complete vehicle. The [stock manifest](../content/parts.toml) supplies the dimensions and ratings. The [hardware survey](../research/hardware/INDEX.md) and [rating tables](../research/hardware/catalogue/ratings.md) document the reference boundaries and estimates.
 
-Liquid rockets and tanks share the game's LF and Ox resources. Stock bipropellant engines use 45% LF and 55% Ox by mass. The custom engine editor selects kerosene, methane or hydrogen and changes the draw ratio to 2.27, 3.4 or 5.5 kg of Ox per kg of LF respectively. Tank capacity remains a mass allowance. Fuel-only thrusters and turbines draw LF, turbines also require ambient air, and solid motors carry an isolated charge. The model does not enforce chemical compatibility. See the [propellant reference](propellants.md).
+Liquid rockets and tanks share the game's LF and Ox resources. Stock
+bipropellant engines use family-specific O/F ratios. The custom engine editor
+selects kerosene, methane or hydrogen and changes the draw ratio to 2.27, 3.4
+or 5.5 kg of Ox per kg of LF respectively. Mixed tanks retain their mass
+capacity and load according to connected engine flow, or their surveyed
+ratio when no dual-resource engine is connected. Fuel-only thrusters and
+turbines draw LF, turbines also require ambient air, and solid motors carry
+an isolated charge. The model does not enforce chemical compatibility.
+See the [propellant reference](propellants.md).
+
+The [launch](../research/hardware/catalogue/launch.toml),
+[spacecraft](../research/hardware/catalogue/spacecraft.toml) and
+[tank](../research/hardware/catalogue/tanks.toml) records give reference
+ratios and estimates. For example, F-1 uses 2.27, J-2 uses 5.5 and RS-25
+uses 6 kg of Ox per kg of LF. The manifest records this as
+`oxidizer_ratio`. Unspecified tank ratios fall back to 45% LF and 55% Ox
+when no dual-resource engine sets the loading.
 
 
 ## Launch and spacecraft propulsion

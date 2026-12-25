@@ -595,7 +595,7 @@ lands on the Moon. The other four tapes exercise orbital encounters.
 
 | Recording | Tick count | What happens |
 |---|---:|---|
-| [Saturn](lune.kmr) | 124,850 | Launch, release three stages, cross to the Moon, brake and land at 0.350403 m/s with 8.5153% fuel. Peak 4.6875 g |
+| [Saturn](lune.kmr) | 126,947 | Launch, release three stages, cross to the Moon, brake and land at 0.350358 m/s with 8.5370% fuel. Peak 4.6875 g |
 | [Formation](formation.kmr) | 145 | A co-orbiting unlit target stays clear for over 120 s |
 | [Closing](closing.kmr) | 91 | Contact at 25.690330805 s, closing at 1.001 m/s |
 | [Impact](impact.kmr) | 68 | Contact at 6.067908777 s, closing at 25.001 m/s |
@@ -613,12 +613,12 @@ time, coast epoch, orientation, momentum, gear, mass, throttle, translation,
 warp, stop reason, wear, inventories, heat, debris motion, impact records,
 cut energy, pending work, touchdown and peak load. The 60 Hz replays also
 restore a private playback copy immediately before each change and advance
-it across the boundary. The [current verification](../../tracker/23.md#saturn-verification-at-command-boundaries-23-l4)
-matched all 80 runs and 1,940 restores.
+it across the boundary. The [current verification](../../tracker/23.md#surveyed-mixture-replay-23-l5)
+matched all 80 runs and 2,348 restores.
 
 [Contact groups](contacts.txt) start with the index of the first accepted
-pair. Equal accepted times share one record. The Saturn flight has 473
-fragment contacts in 470 groups. The closing and impact flights each have one group.
+pair. Equal accepted times share one record. The Saturn flight has 575
+fragment contacts in 572 groups. The closing and impact flights each have one group.
 A finite contact begins with zero impulse. Later compression can update
 its impulse without a new onset. This log observes the solver and never
 re-applies its impulses.

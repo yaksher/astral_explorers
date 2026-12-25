@@ -169,17 +169,23 @@ impl Readings {
             let rating = f.engine_rating(i);
             let isp = rating.isp;
             let rated = rating.thrust;
+            let ratio = v
+                .engine
+                .map(|design| design.propellant.oxidizer_ratio())
+                .or(s.oxidizer_ratio);
+            let mixture = v
+                .engine
+                .map(|design| design.propellant.mixture())
+                .or_else(|| s.liquid_mixture());
             if let Some(design) = v.engine {
                 self.line(
                     "Propellant",
                     format_args!("{} / LOX", design.propellant.name()),
                     MINT,
                 );
-                self.line(
-                    "O/F by mass",
-                    format_args!("{:.2} / 1", design.propellant.oxidizer_ratio()),
-                    WHITE,
-                );
+            }
+            if let Some(ratio) = ratio {
+                self.line("O/F by mass", format_args!("{ratio:.2} / 1"), WHITE);
             }
             self.line("Engine", role, SILVER);
             if s.airbreathing {
@@ -203,10 +209,18 @@ impl Readings {
             );
             self.line("Specific impulse", format_args!("{isp:.1} s"), WHITE);
             let flow = thrust / (isp * flight::G0).max(1e-9);
-            if let Some(design) = v.engine {
-                let [fuel, oxygen] = design.propellant.mixture().map(|share| flow * share);
+            if let Some(mixture) = mixture {
+                let [fuel, oxidizer] = mixture.map(|share| flow * share);
                 self.line("Fuel flow", format_args!("{fuel:.2} kg/s"), MINT);
-                self.line("Oxygen flow", format_args!("{oxygen:.2} kg/s"), BLUE);
+                self.line(
+                    if v.engine.is_some() {
+                        "Oxygen flow"
+                    } else {
+                        "Oxidizer flow"
+                    },
+                    format_args!("{oxidizer:.2} kg/s"),
+                    BLUE,
+                );
             } else {
                 self.line("Fuel flow", format_args!("{flow:.2} kg/s"), WHITE);
             }
@@ -485,6 +499,68 @@ fn part_readout_separates_shortening_from_dents_and_clears_on_selection() {
             .iter()
             .all(|r| !matches!(r.label, "Torn shell" | "Axial shortening" | "Width loss"))
     );
+}
+
+#[test]
+fn liquid_engine_readout_tracks_stock_and_custom_mixtures() {
+    use astral_explorers::craft::{Craft, EngineDesign, Part, Propellant};
+
+    for (part, custom, ratio) in [
+        (Part::F1, false, 2.27),
+        (Part::J2Engine, false, 5.5),
+        (Part::LMDE, false, 1.6),
+        (Part::J2Engine, true, 3.4),
+    ] {
+        let mut craft = Craft::empty();
+        for p in [Part::FriendshipCommand, Part::Tank, part] {
+            craft.insert(p, craft.stack_len()).unwrap();
+        }
+        if custom {
+            let design = EngineDesign {
+                propellant: Propellant::Methane,
+                ..EngineDesign::for_part(part).unwrap()
+            };
+            let mut config = craft.config(2).unwrap();
+            config.engine = Some(design);
+            craft.set_config(2, config).unwrap();
+        }
+        let mut f = Flight::try_new(&craft).unwrap();
+        f.orbit_test();
+        let mut data = Readings::default();
+        let value = |data: &Readings, label| {
+            data.rows[..data.used]
+                .iter()
+                .find(|r| r.label == label)
+                .unwrap()
+                .value
+                .clone()
+        };
+        data.refresh(&f, 2);
+        assert_eq!(value(&data, "O/F by mass"), format!("{ratio:.2} / 1"));
+        assert_eq!(value(&data, "Fuel flow"), "0.00 kg/s");
+        let oxidizer_label = if custom {
+            "Oxygen flow"
+        } else {
+            "Oxidizer flow"
+        };
+        assert_eq!(value(&data, oxidizer_label), "0.00 kg/s");
+        let before = f.propellants(1).unwrap();
+        f.set_throttle(0.5);
+        f.step(0.1);
+        let after = f.propellants(1).unwrap();
+        assert!(before[0] > after[0] && before[1] > after[1], "{part:?}");
+        assert!(((before[1] - after[1]) / (before[0] - after[0]) - ratio).abs() < 1e-7);
+        let flow = f.engine_output(2) / (f.engine_rating(2).isp * flight::G0);
+        data.refresh(&f, 2);
+        assert_eq!(
+            value(&data, "Fuel flow"),
+            format!("{:.2} kg/s", flow / (1. + ratio))
+        );
+        assert_eq!(
+            value(&data, oxidizer_label),
+            format!("{:.2} kg/s", flow * ratio / (1. + ratio))
+        );
+    }
 }
 
 #[test]

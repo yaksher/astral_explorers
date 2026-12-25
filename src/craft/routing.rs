@@ -237,13 +237,21 @@ impl Site {
         self.solid || self.spec.ion_kw > 0.
     }
 
+    // A custom design replaces the nameplate pressure curve and mixture.
+    fn valve_mix(&self) -> [f64; 2] {
+        self.curve.as_ref().map_or_else(
+            || self.spec.liquid_mixture().unwrap_or(MIX),
+            |curve| curve.mixture,
+        )
+    }
+
     fn available(&self, tank: &[f64; 3], circuit: &Circuit) -> f64 {
         if self.local_pack() {
             tank[2]
         } else if self.spec.fuel_only_motor() {
             circuit.pools[0].total
         } else {
-            circuit.usable(self.curve.as_ref().map_or(MIX, |c| c.mixture))
+            circuit.usable(self.valve_mix())
         }
     }
 
@@ -370,36 +378,29 @@ impl Pool {
         }
     }
 }
-/// Keep the stock sum in the original order. Custom engines can share
-/// the same two pools while drawing different proportions at each valve.
+/// Sum component mass flow at the individual valves. The same circuit can
+/// feed engines with different mixture ratios and throttle settings.
 #[derive(Clone, Copy, Default)]
-struct LiquidFlow {
-    stock: f64,
-    custom: [f64; 2],
-}
+struct LiquidFlow([f64; 2]);
 
 impl LiquidFlow {
     fn add(&mut self, site: &Site, rate: f64) {
-        if let Some(curve) = &site.curve {
-            for (total, fraction) in self.custom.iter_mut().zip(curve.mixture) {
-                *total += rate * fraction;
-            }
-        } else {
-            self.stock += rate;
+        for (total, fraction) in self.0.iter_mut().zip(site.valve_mix()) {
+            *total += rate * fraction;
         }
     }
 
     fn component(self, k: usize) -> f64 {
-        self.stock * MIX[k] + self.custom[k]
+        self.0[k]
     }
 
     fn mixture(self) -> [f64; 2] {
-        if self.custom == [0.; 2] {
+        let [fuel, oxidizer] = self.0;
+        if fuel == 0. {
             return MIX;
         }
-        let fuel = self.component(0);
-        let ratio = fuel / (fuel + self.component(1));
-        [ratio, 1. - ratio]
+        let share = fuel / (fuel + oxidizer);
+        [share, 1. - share]
     }
 }
 
@@ -819,7 +820,7 @@ impl Routing {
                 thrust: rated * f64::from(config.limit) * 0.01,
                 rated,
                 curve,
-                tank_mix: MIX,
+                tank_mix: s.liquid_mixture().unwrap_or(MIX),
                 spec: s,
                 axis: Vec3::new(x.into(), y.into(), z.into()),
                 loss: 0,
@@ -827,7 +828,11 @@ impl Routing {
                 loaded: amounts.iter().any(|a| *a > 0.),
             });
         }
-        if routes.sites.iter().any(|p| p.curve.is_some()) {
+        if routes
+            .sites
+            .iter()
+            .any(|p| p.curve.is_some() || p.spec.oxidizer_ratio.is_some())
+        {
             routes.load_mixtures(c, geometry);
         }
         routes
@@ -850,8 +855,12 @@ impl Routing {
             }
             let [main, jets] = demand[site.network];
             let required = if main.component(0) > 0. { main } else { jets };
-            site.tank_mix = required.mixture();
-            if site.tank_mix != MIX {
+            if required.component(0) == 0. {
+                continue;
+            }
+            let mix = required.mixture();
+            if site.tank_mix != mix {
+                site.tank_mix = mix;
                 let config = craft.config(v.index).unwrap();
                 self.tanks[id] = config.amounts_for(v.part, site.tank_mix);
                 site.loaded = self.tanks[id].iter().any(|&a| a > 0.);
@@ -1917,6 +1926,99 @@ mod tests {
             assert_eq!(f.propellants(i), Some(f.part_supply(i).unwrap().amounts));
         }
         close(mass(&f), f.mass());
+    }
+
+    #[test]
+    fn surveyed_stages_load_both_components_and_use_them_to_cutoff() {
+        let moon = Craft::lunar().check();
+        for (tank, ratio) in [
+            (Part::SIC, 2.27),
+            (Part::SII, 5.5),
+            (Part::SIVB, 5.5),
+            (Part::LunarDescentPlatformTank, 1.6),
+        ] {
+            let index = moon
+                .instances()
+                .iter()
+                .find(|v| v.part == tank)
+                .unwrap()
+                .index;
+            let [fuel, ox, _] = moon.loaded_amounts(index).unwrap();
+            close(ox / fuel, ratio);
+            close(ox + fuel, tank.spec().fuel);
+        }
+        for (motor, ratio) in [
+            (Part::RutherfordVac, 2.5),
+            (Part::Merlin, 2.35),
+            (Part::F1, 2.27),
+            (Part::J2Engine, 5.5),
+            (Part::RS25, 6.),
+            (Part::RL10, 5.),
+            (Part::LMAPS, 1.6),
+        ] {
+            let mut c = stack(&[Capsule, Part::SIVB, motor]);
+            set(&mut c, 1, |p| p.oxidizer = 36);
+            let mut feed = c.check().routing;
+            let [fuel, ox, _] = feed.tanks[1];
+            close(ox / fuel, ratio * 0.36);
+            let first = feed.pulse(0, 0.65);
+            let [lf_rate, ox_rate, _] = first.rates[1];
+            close(ox_rate / lf_rate, ratio);
+            close(lf_rate + ox_rate, rated_flow(motor) * 0.65);
+            close(first.duration * first.flow, Part::SIVB.spec().fuel * 0.36);
+            feed.consume(&first, first.duration);
+            close(feed.tanks[1][0], 0.64 * fuel);
+            assert_eq!(feed.tanks[1][1], 0.);
+            assert_eq!(feed.pulse(0, 1.).flow, 0.);
+        }
+    }
+
+    #[test]
+    fn surveyed_rcs_yields_tank_sizing_to_a_main_and_keeps_its_own_draw() {
+        let tank = Part::SIVB;
+        let mut c = stack(&[Capsule, tank, Part::Merlin]);
+        c.attach(Part::R4D, 1, 45, 0, 1).unwrap();
+        let [f, o, _] = Config::for_part(tank).amounts(tank);
+        close(o / f, 5.5);
+        let jet = Valves {
+            main: 0.,
+            reaction: &[0., 0., 0., 0.7],
+        };
+        for (limit, expected) in [(100, 2.35), (0, 1.6)] {
+            set(&mut c, 2, |p| p.limit = limit);
+            let feed = c.check().routing;
+            let [fuel, ox, _] = feed.tanks[1];
+            close(ox / fuel, expected);
+            let burn = feed.commanded(0, jet);
+            close(burn.flow, 0.7 * rated_flow(Part::R4D));
+            close(burn.rates[1][1] / burn.rates[1][0], 1.6);
+            close(burn.usable, fuel * 2.6);
+        }
+    }
+
+    #[test]
+    fn surveyed_core_and_redesigned_engine_share_the_same_two_resources() {
+        let mut c =
+            Craft::decode("KSP15 0 Fa 0,90,0,1,0,0,Ba~01AEa 0,270,0,1,0,0,Ba~01AEa").unwrap();
+        let d = EngineDesign {
+            propellant: Propellant::Methane,
+            ..EngineDesign::for_part(Part::Merlin).unwrap()
+        };
+        set(&mut c, 4, |p| {
+            p.engine = Some(d);
+            p.limit = 50;
+        });
+        let feed = c.check().routing;
+        let stock = rated_flow(Part::Merlin);
+        let custom = d.curve(Part::Merlin).flow * 0.5;
+        let fuel = stock / 3.35 + custom / 4.4;
+        let ox = stock + custom - fuel;
+        for slot in [0, 1, 3] {
+            close(feed.tanks[slot][1] / feed.tanks[slot][0], ox / fuel);
+        }
+        let draw = feed.pulse(0, 1.);
+        close(draw.rates.iter().map(|r| r[0]).sum(), fuel);
+        close(draw.rates.iter().map(|r| r[1]).sum(), ox);
     }
 
     #[test]

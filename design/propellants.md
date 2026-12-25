@@ -20,6 +20,18 @@ This reference connects the game's propellant labels to the hardware that inspir
 
 ## What Astral Explorers models
 
-**LF** and **Ox** are shared gameplay resources. Most stock liquid rockets use a fixed fuel-to-oxidizer split. The custom engine fuel preset changes the mixture and engine ratings while keeping the same tank capacity by mass. Fuel-only spacecraft thrusters draw LF, turbines draw LF and use breathable air, and solid motors have separate charges. Tank chemistry, fluid compatibility, freezing and passive boil-off are outside the current model. [Fuel routing and the engine editor](../README.md#design-a-liquid-rocket-engine) · [Tank and motor rules](hardware.md#adjustable-tanks-and-booster-cases)
+**LF** and **Ox** are shared gameplay resources. Stock bipropellant engines use
+family-specific O/F ratios. The manifest's `oxidizer_ratio` is kilograms of
+oxidizer per kilogram of liquid fuel. A custom engine's selected fuel overrides
+that ratio and changes its ratings. Mixed tanks retain the same total capacity
+by mass. At build time, connected dual-resource main engines set the split by
+their summed full-limited component mass flows. With only dual-resource RCS
+motors, those set the split. With neither, the tank uses its surveyed ratio
+or defaults to 45% LF and 55% Ox. Separate LF and Ox tanks remain available.
+
+Fuel-only spacecraft thrusters draw LF, turbines draw LF and use breathable
+air, and solid motors have separate charges. Tank chemistry, fluid
+compatibility, freezing and passive boil-off are outside the current model.
+[Fuel routing and the engine editor](../README.md#design-a-liquid-rocket-engine) · [Tank and motor rules](hardware.md#adjustable-tanks-and-booster-cases)
 
 For future design, a long-coast mission could make cryogenic tank volume, insulation mass and cooling power visible choices. A tank's preflight readout could identify compatible engines and flag the need for temperature control. The solid motor's fixed burn and the turbine's dependence on air already give their propulsion families distinct roles in play.

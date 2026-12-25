@@ -106,7 +106,7 @@ impl Config {
     /// Standalone part with the catalogue mixture. Use Report::loaded_amounts
     /// for a tank installed on a craft.
     pub fn amounts(self, part: Part) -> [f64; 3] {
-        self.amounts_for(part, MIX)
+        self.amounts_for(part, part.spec().liquid_mixture().unwrap_or(MIX))
     }
 
     /// Kilograms of liquid fuel, oxidizer and local propellant (solid or xenon).

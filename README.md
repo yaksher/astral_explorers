@@ -354,7 +354,7 @@ In the VAB, choose **Load → Examples → Adapter Fit** to try the four-part st
 - **Engine ratings.** Hover over a motor in the picker to compare specific impulse in seconds at one atmosphere and in vacuum. Flight samples each motor’s curve at the current static pressure. At the same throttle, propellant flow stays constant and thrust scales with specific impulse. Detached motors use the pressure at their own location.
 - **Engine role.** When the part settings offer **Role**, choose **Main** for throttle alone, **RCS** for reaction control or **Shared** to use the same motor for both. The limiter applies to the total. RCS-only motors are excluded from the main-engine Δv calculation.
 - **Symmetry.** A linked edit affects all copies. Splitting an outboard group also splits its supporting group and attached branches. Use **Split into pairs** or **Unlink symmetry** on the selection before changing a single feed or booster independently. Every physical copy carries its own propellant in flight.
-- **Fuel routing.** Stack and radial decouplers start with crossfeed off. An open decoupler shares liquid fuel and oxidizer in both directions until release. Stock bipropellant rockets use 45% fuel and 55% oxidizer by mass. Fuel-only thrusters draw no oxidizer. [Custom engines](#design-a-liquid-rocket-engine) use the selected propellant’s ratio. Higher priorities drain first, then tanks on earlier drops. Equal tanks share the draw. A leftover resource still adds weight.
+- **Fuel routing.** Stack and radial decouplers start with crossfeed off. An open decoupler shares liquid fuel and oxidizer in both directions until release. Stock bipropellant engines use family-specific oxidizer-to-fuel ratios. Fuel-only thrusters draw no oxidizer. [Custom engines](#design-a-liquid-rocket-engine) use the selected propellant’s ratio. Higher priorities drain first, then tanks on earlier drops. Equal tanks share the draw. A leftover resource still adds weight.
 - **Side boosters.** **PSOM-XL** and **P120C** carry their own solid charge. After ignition they keep burning through separation until that charge runs out. To make a liquid booster, mount a liquid tank on a side rail and attach a liquid engine to its bottom node. Each branch carries its own supply. A custom sequence preserves throttle across events. Automatic stack breaks cut the upper stage’s throttle.
 - **Δv.** Use **VAC** or **SEA** next to the total to compare vacuum and sea-level performance. The selection updates thrust, TWR, stage and total Δv, and placement previews. Each estimate holds pressure constant throughout the burn. Flight uses current pressure for the remaining Δv and burn-time estimates. The estimate burns at full power, accounting for individual cutoffs. It advances on exhaustion or when the next detachable supply empties. A release takes effect before ignition in the same row. Staging early leaves unspent propellant with that branch. Flight recalculates the remaining rows from the surviving tanks.
 - **Place (B).** While holding a part, **W/S** and **A/D** turn a part 90° on the other two axes. **Q/E** turn it 15° about the stack or around the tank. Hold **Shift** for 5° local rotations. **Space** clears the pending rotations.
@@ -375,7 +375,15 @@ In either hangar, right-click an installed engine or its staging icon and choose
 | Methane | 3.40 kg | 22.7% |
 | Hydrogen | 5.50 kg | 15.4% |
 
-Mixed tanks automatically divide their mass capacity according to the full-throttle flow of connected main engines, including their limiters. A network with only reaction engines uses those engines. The fill sliders apply to each compartment independently. Single-resource tanks keep their selected contents. The game treats liquid fuel as one shared resource and keeps the same total tank capacity in kilograms for all fuels.
+Mixed tanks automatically divide their mass capacity according to the summed
+fuel and oxidizer mass flows of connected main engines at build time, including
+their limiters. A network with only dual-resource reaction engines uses those
+engines.
+Without connected dual-resource engines, a tank uses its surveyed ratio when
+available, then the default 45% LF and 55% Ox by mass. The fill sliders apply
+to each compartment independently. Single-resource tanks keep their selected
+contents. The game treats liquid fuel as one shared resource and keeps the same
+total tank capacity in kilograms for all fuels.
 
 Each engine draws its own mixture. Throttling engines separately or releasing a stage can leave excess fuel or oxygen. That excess still weighs something, and the engine stops as soon as either resource runs out.
 

@@ -13,7 +13,7 @@ The [stock manifest](../content/parts.toml) contains game presets. Dimensions ar
 | S-IVB | 6.61 m | Liquid hydrogen and oxygen | 107.4 t | One J-2 | 1.023 MN, 424.9 s |
 | Descent | 4.27 m | Storable pair | 8.82 t | One TRW LM DPS | 44.037 kN, 305.8 s |
 
-The [F-1 and J-2 records](../research/hardware/catalogue/launch.toml) supply the installed ratings, with 265.4 s sea-level impulse for the F-1. Off-design pressure knots are estimates. The lander follows the [Apollo descent propulsion description](https://www.nasa.gov/wp-content/uploads/static/history/alsj/LM09_Main_Propulsion_ppMP1-22.pdf). During a burn pressure changes thrust at constant mass flow. Stock liquid pairs share the generic game mixture. [Custom engines](engine-model.md) replace the catalogue mass with the bell and feed hardware estimate. Stock Saturn parts include stage support structure in their masses, so these values can differ even at a similar thrust. Throttle limits, restart counts, residuals and boil-off are simplified. The instrument unit represents attitude control with the game's electric torque model.
+The [F-1 and J-2 records](../research/hardware/catalogue/launch.toml) supply the installed ratings, with 265.4 s sea-level impulse for the F-1. Off-design pressure knots are estimates. The lander follows the [Apollo descent propulsion description](https://www.nasa.gov/wp-content/uploads/static/history/alsj/LM09_Main_Propulsion_ppMP1-22.pdf). During a burn pressure changes thrust at constant mass flow. Stock liquid pairs use family-specific mixture ratios. [Custom engines](engine-model.md) replace the catalogue mass with the bell and feed hardware estimate. Stock Saturn parts include stage support structure in their masses, so these values can differ even at a similar thrust. Throttle limits, restart counts, residuals and boil-off are simplified. The instrument unit represents attitude control with the game's electric torque model.
 
 The game flies a 12.03 t direct-descent lander with the Eagle command cabin, descent deck, folding gear and full-length LM DPS. Its single axial stack omits a separate ascent vehicle and return trip. The cabin's electric torque control approximates the attitude jets. The release ring includes the engine shroud and uses an estimated 5.2 kJ spring to clear the S-IVB at about 1 m/s. The pilot checks terrain across the deployed footprint before choosing its landing site.
 
@@ -35,7 +35,18 @@ Each stock shell supplies the starting dimensions, exterior finish and effective
 
 The dry stack adaptors use the same three dimensions. Their collars occupy 12 cm at each end, including on a reverse taper. Their mass follows the ratio of closed surface areas to the preset, with no propellant. A structural tear cuts the transition halfway between collars.
 
-The contents selector allocates the full mass budget to liquid fuel, oxidizer or a mixture. The default split is 45% fuel and 55% oxidizer. On circuits with custom engines, [tank loading](../README.md#design-a-liquid-rocket-engine) follows the selected propellants. The two liquids drain independently across open feed paths. A solid booster keeps a cylindrical case and carries a private charge. A wider case increases nominal thrust in proportion to cross-sectional area. Length increases burn duration through the additional inventory. These are gameplay scaling rules. The catalogue's propellant labels describe the reference hardware.
+The contents selector allocates the full mass budget to liquid fuel, oxidizer
+or a mixture. At build time, mixed tanks use the summed full-limited component
+mass flows of connected dual-resource main engines. If none are connected,
+dual-resource RCS motors set the split. Without either, the tank uses its
+surveyed O/F ratio, or the 45% LF and 55% Ox default. The manifest's
+`oxidizer_ratio` is kg of Ox per kg of LF. [Custom engines](../README.md#design-a-liquid-rocket-engine)
+override the stock ratio with the selected propellant's ratio. The two liquids
+drain independently across open feed paths. A solid booster keeps a cylindrical
+case and carries a private charge. A wider case increases nominal thrust in
+proportion to cross-sectional area. Length increases burn duration through the
+additional inventory. These are gameplay scaling rules. The catalogue's
+propellant labels describe the reference hardware.
 
 The attachment and collision hulls use the same end radii as the mesh. A tapered tank uses a uniform frustum to approximate distributed dry and wet mass. Centre of mass, inertia and end-face shielding use that shape. A transverse rupture divides at the half-volume plane so both halves keep equal inventories. A half-damaged shell leaks one fitted liquid capacity per minute. Progressive fires consume one fitted capacity in 1.2 seconds. Torn halves each release their own share. Wall welds need parallel cylindrical surfaces. Invalid resizes roll back when they would strand a mounted part, weld or strut.
 
@@ -53,7 +64,7 @@ Use [launch ratings](../research/hardware/catalogue/launch.toml) and [spacecraft
 
 Stock nozzle dimensions set the visible exit plane, gimbal bearings, contact rims and exhaust origins. The geometry check rejects overlapping exits or exits outside the skirt at neutral steering. The custom editor keeps the same sockets and bounds the editable radius using the nearest neighbour and the edge of the mount. Real hardware dimensions are rounded where known. Spacing, frame thickness, pipework, some exit diameters, off-design thrust, impact resistance and heating limits are estimates. LMDE is a recessed installation for smaller craft. The demo uses the full-size LM DPS.
 
-Rutherford and Merlin offer a single first-stage engine, nine-engine base and long vacuum version. The vacuum engines use the estimated 0.55 and 3.1 m engine envelopes. **J-2** gives a 2.05105 m individual engine with thrust vector control. **S-IVB J-2** includes the wider thrust frame and stage power generation. The [Rocketdyne record](../research/hardware/catalogue/launch.toml) supplies the J-2’s theoretical sea-level and rated vacuum impulse. Their ratio scales thrust at constant mass flow. RL10 offers single and twin mounts. RS-25, F-1, LM APS and AJ10-137 are independent engines. The shared fuel model allows the same liquids to feed each type, including the options flagged for later comparison in the design shortlist. Stock engines retain the common mixture. Custom engines use the selected fuel’s ratio. The game does not track chemical compatibility.
+Rutherford and Merlin offer a single first-stage engine, nine-engine base and long vacuum version. The vacuum engines use the estimated 0.55 and 3.1 m engine envelopes. **J-2** gives a 2.05105 m individual engine with thrust vector control. **S-IVB J-2** includes the wider thrust frame and stage power generation. The [Rocketdyne record](../research/hardware/catalogue/launch.toml) supplies the J-2’s theoretical sea-level and rated vacuum impulse. Their ratio scales thrust at constant mass flow. RL10 offers single and twin mounts. RS-25, F-1, LM APS and AJ10-137 are independent engines. The shared fuel model allows the same liquids to feed each type, including the options flagged for later comparison in the design shortlist. Stock engines use their surveyed family ratios. Custom engines use the selected fuel’s ratio. The game does not track chemical compatibility.
 
 ## Landing gear
 

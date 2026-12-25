@@ -172,6 +172,9 @@ pub struct Spec {
     /// Uses only the shared liquid fuel pool, including in vacuum.
     #[serde(default)]
     pub monopropellant: bool,
+    /// Kilograms of oxidizer per kilogram of liquid fuel. On tanks this
+    /// is the nominal partition before a connected engine sets demand.
+    pub oxidizer_ratio: Option<f64>,
     /// Input at rated thrust for a vacuum-only engine with its own xenon pack.
     #[serde(default)]
     pub ion_kw: f64,
@@ -340,6 +343,14 @@ impl Spec {
     pub fn fuel_only_motor(&self) -> bool {
         self.airbreathing || self.monopropellant
     }
+    /// Mass fractions of the two shared liquid resources, when specified.
+    pub fn liquid_mixture(&self) -> Option<[f64; 2]> {
+        self.oxidizer_ratio.map(|ratio| {
+            let fuel = (1. + ratio).recip();
+            [fuel, 1. - fuel]
+        })
+    }
+
     /// Elapsed-time and thrust fractions. No knots means a constant rate.
     pub fn burn_profile(&self) -> &[[f64; 2]] {
         &self.burn_curve.knots
@@ -466,6 +477,16 @@ impl Spec {
                     && self.gimbal_degrees == 0.,
             "ion_kw requires a fixed single ion engine with no alternator",
         )?;
+        if let Some(ratio) = self.oxidizer_ratio {
+            require(
+                (0.1..=20.).contains(&ratio)
+                    && !self.solid
+                    && !self.fuel_only_motor()
+                    && self.ion_kw == 0.
+                    && matches!(self.profile, Tank { .. } | Engine { .. } | Jet | Booster),
+                "oxidizer_ratio requires a two-liquid motor or tank and a mass ratio in 0.1..=20",
+            )?;
+        }
         let radial = matches!(self.profile, Module { radial: true });
         require(
             !self.monopropellant
@@ -820,6 +841,37 @@ mod tests {
         toml::from_str::<Spec>(&input)
             .map_err(|e| e.to_string())?
             .checked()
+    }
+
+    #[test]
+    fn oxidizer_ratio_belongs_to_two_liquid_parts() {
+        let tank = |r: &str| {
+            parse(
+                r#"shape = "tank""#,
+                &format!("code = 1\nfuel = 50\noxidizer_ratio = {r}"),
+            )
+        };
+        assert_eq!(tank("5").unwrap().oxidizer_ratio, Some(5.));
+        for bad in ["0", "-1", "inf", "nan", "22"] {
+            assert!(tank(bad).unwrap_err().contains("oxidizer_ratio"));
+        }
+        for note in ["monopropellant", "airbreathing"] {
+            let fields =
+                format!("code = 1\nthrust = 1000\nisp = 250\noxidizer_ratio = 1.6\n{note} = true");
+            assert!(
+                parse(r#"shape = "engine""#, &fields)
+                    .unwrap_err()
+                    .contains("oxidizer_ratio")
+            );
+        }
+        assert!(
+            parse(
+                r#"shape = "booster""#,
+                "code = 1\nfuel = 2\nsolid = true\noxidizer_ratio = 3"
+            )
+            .unwrap_err()
+            .contains("oxidizer_ratio")
+        );
     }
 
     #[test]

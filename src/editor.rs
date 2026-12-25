@@ -1466,6 +1466,15 @@ fn info(g: &mut Canvas, p: Part, y: f32, atm: f64) {
             },
             "mm/s",
         ),
+        (
+            "O/F by mass",
+            if spec.thrust > 0. {
+                spec.oxidizer_ratio.unwrap_or_default()
+            } else {
+                0.
+            },
+            "/ 1",
+        ),
         ("Ejection", ejection, ejection_unit),
         ("Heat pulse", spec.beam_energy * 1e-6, "MJ"),
         ("Burst", spec.burst_energy * 1e-6, "MJ"),
@@ -2021,6 +2030,48 @@ mod tests {
             assert!(right <= input.width - RIGHT);
             let short = config::fitted_title(p, config, 191., 15., BOLD);
             assert!(platform::measure(short, 15., BOLD) <= 191.);
+        }
+    }
+
+    #[test]
+    fn surveyed_stock_motor_ratios_fit_picker_at_both_ui_scales() {
+        use crate::ui_scale::UiScale;
+
+        let input = test_input();
+        for (part, expected) in [
+            (Part::F1, Some("2.27 / 1")),
+            (Part::J2Engine, Some("5.5 / 1")),
+            (Part::R4D, Some("1.6 / 1")),
+            (Part::SIC, None),
+            (Part::GR1, None),
+            (Part::PSOM, None),
+            (Part::HF120, None),
+            (Part::NSTAR, None),
+        ] {
+            for atm in [0., 1.] {
+                for scale in [UiScale::MIN, UiScale::MAX] {
+                    let mut frame = Frame::default();
+                    info(
+                        &mut Canvas::scaled(&mut frame, &input, scale),
+                        part,
+                        TOP,
+                        atm,
+                    );
+                    let row = frame
+                        .texts
+                        .windows(2)
+                        .find(|row| row[0].text == "O/F by mass");
+                    assert_eq!(row.map(|row| row[1].text.as_str()), expected, "{part:?}");
+                    if let Some(row) = row {
+                        let text_right =
+                            |t: &platform::Text| t.x + platform::measure(&t.text, t.size, t.font);
+                        let panel_right = frame.vertices.iter().map(|v| v.x).fold(0., f32::max);
+                        assert!(text_right(&row[0]) < row[1].x);
+                        assert!(text_right(&row[1]) <= panel_right);
+                        assert!(row[1].y + row[1].size < input.height - FOOT * scale.factor());
+                    }
+                }
+            }
         }
     }
 
