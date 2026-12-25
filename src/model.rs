@@ -371,7 +371,7 @@ fn part(g: &mut Canvas, spec: &Spec, w: f32, h: f32) {
 }
 pub fn icon(g: &mut Canvas, p: Part, x: f32, y: f32, size: f32) {
     let spec = p.spec();
-    if !spec.model.is_empty()
+    if (!spec.model.is_empty() || crate::visual_art::model(p).is_some())
         && g.f.thumbnails.push(
             p,
             (x - size * 0.5) * g.scale,

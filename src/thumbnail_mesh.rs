@@ -54,7 +54,7 @@ fn frame(vertices: &mut [Vertex]) -> Option<()> {
     Some(())
 }
 
-fn rasterize(mut model: Model, maps: &[Option<Vec<u8>>]) -> Option<Vec<u8>> {
+pub(super) fn rasterize(mut model: Model, maps: &[Option<Vec<u8>>]) -> Option<Vec<u8>> {
     frame(&mut model.vertices)?;
     let mut depth = vec![f32::NEG_INFINITY; N * N];
     let mut pixels = vec![[0_u8; 4]; N * N];

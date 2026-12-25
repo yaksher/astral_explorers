@@ -104,9 +104,24 @@ struct Projected {
 
 impl Preview {
     pub(crate) fn new(part: Part, scratch: &mut Scratch) -> Option<Self> {
+        Self::with_art(part, crate::visual_art::model(part), scratch)
+    }
+
+    fn with_art(part: Part, art: Option<&std::path::Path>, scratch: &mut Scratch) -> Option<Self> {
         if !civilian(part) {
             return None;
         }
+        if let Some(path) = art
+            && let Some(art) = vehicle::visual_mesh(path)
+            && let Some(preview) =
+                Self::from_geometry(art.vertices, art.indices, art.pixels, scratch)
+        {
+            return Some(preview);
+        }
+        Self::legacy(part, scratch)
+    }
+
+    fn legacy(part: Part, scratch: &mut Scratch) -> Option<Self> {
         let s = part.spec();
         // Reject pathological local art before loading its texture array.
         // Existing static art remains the fallback for such parts.
@@ -145,13 +160,24 @@ impl Preview {
             floating: false,
         };
         vehicle::build(&mut mesh, &[instance], false, &[], &[], None);
-        if mesh.indices.is_empty() {
+        Self::from_geometry(mesh.vertices, mesh.indices, mesh.imports.pixels, scratch)
+    }
+
+    // Independent art owned only by the catalogue preview. This function
+    // has no connection to the assembled spatial/picking geometry.
+    fn from_geometry(
+        vertices: Vec<Vertex>,
+        indices: Vec<u32>,
+        pixels: Vec<u8>,
+        scratch: &mut Scratch,
+    ) -> Option<Self> {
+        if indices.is_empty() {
             return None;
         }
         let mut lo = [f32::INFINITY; 3];
         let mut hi = [f32::NEG_INFINITY; 3];
-        for &i in &mesh.indices {
-            let p = mesh.vertices.get(i as usize)?.pos;
+        for &i in &indices {
+            let p = vertices.get(i as usize)?.pos;
             if !p.iter().all(|x| x.is_finite()) {
                 return None;
             }
@@ -161,11 +187,10 @@ impl Preview {
             }
         }
         let center = std::array::from_fn(|j| 0.5 * (lo[j] + hi[j]));
-        let radius = mesh
-            .indices
+        let radius = indices
             .iter()
             .map(|&i| {
-                mesh.vertices[i as usize]
+                vertices[i as usize]
                     .pos
                     .into_iter()
                     .zip(center)
@@ -180,7 +205,7 @@ impl Preview {
         // Same scale and center for every yaw: no pulsing or clipped tips.
         let scale = 58. / radius;
         let mut maps = Vec::new();
-        for page in mesh.imports.pixels.chunks_exact(512 * 512 * 4) {
+        for page in pixels.chunks_exact(512 * 512 * 4) {
             // Downsample texture maps once: preview tiles never exceed 128 px.
             for y in 0..TEXTURE {
                 for x in 0..TEXTURE {
@@ -198,8 +223,8 @@ impl Preview {
             }
         }
         let mut out = Self {
-            vertices: mesh.vertices,
-            indices: mesh.indices,
+            vertices,
+            indices,
             maps,
             center,
             scale,
@@ -348,6 +373,28 @@ impl Preview {
 mod tests {
     use super::*;
     use astral_explorers::craft::parts;
+
+    #[test]
+    fn sidecar_preview_owns_distinct_geometry_and_missing_art_keeps_stock_pixels() {
+        let part = *parts().iter().find(|p| p.spec().code == 420).unwrap();
+        assert!(part.spec().model.is_empty());
+        let path = crate::visual_art::model(part).expect("decorative DockingRing sidecar");
+        let mut scratch = Scratch::default();
+        let art = Preview::new(part, &mut scratch).unwrap();
+        let stock = Preview::legacy(part, &mut scratch).unwrap();
+        let invalid = path.with_file_name("missing.aem");
+        let fallback = Preview::with_art(part, Some(&invalid), &mut scratch).unwrap();
+        let absent = Preview::with_art(part, None, &mut scratch).unwrap();
+        assert_eq!(fallback.vertices, stock.vertices);
+        assert_eq!(fallback.indices, stock.indices);
+        assert_eq!(fallback.default, stock.default);
+        assert_eq!(absent.default, stock.default);
+        assert_ne!(art.default, stock.default);
+        assert_ne!(art.vertices.len(), stock.vertices.len());
+        assert!(art.maps.len() > 0);
+        let excluded = parts().iter().copied().find(|p| !civilian(*p)).unwrap();
+        assert!(Preview::with_art(excluded, Some(path), &mut scratch).is_none());
+    }
 
     #[test]
     fn civilian_stock_previews_fit_and_have_image_coverage_at_every_quarter_turn() {

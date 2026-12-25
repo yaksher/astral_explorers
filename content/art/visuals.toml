@@ -1,0 +1,17 @@
+# Optional desktop artwork by permanent part code. Relative to this art
+# directory; never sets Spec.model or changes catalogue identity.
+[[parts]]
+code = 401
+model = "SIC/model.aem"
+
+[[parts]]
+code = 405
+model = "SIVB/model.aem"
+
+[[parts]]
+code = 410
+model = "LunarTaper/model.aem"
+
+[[parts]]
+code = 420
+model = "DockingRing/model.aem"

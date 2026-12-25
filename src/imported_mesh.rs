@@ -181,6 +181,69 @@ impl Model {
     }
 }
 
+/// A bounded independent stock-art model, never installed into Assets or
+/// assembled selection geometry. Require complete regular texture pages
+/// rather than substituting the imported-model missing-page fallback.
+fn read_visual(path: &Path) -> Option<(Model, Vec<Option<Vec<u8>>>)> {
+    if !path.symlink_metadata().ok()?.is_file() {
+        return None;
+    }
+    let bytes = read(path, MAX_BYTES).ok()?;
+    if bytes.get(..4) != Some(b"AEM1") {
+        return None;
+    }
+    let word = |at: usize| -> Option<u32> {
+        Some(u32::from_le_bytes(bytes.get(at..at + 4)?.try_into().ok()?))
+    };
+    if word(4)? > 100_000 || word(8)? > 300_000 || word(12)? > 16 {
+        return None;
+    }
+    let model = Model::decode(path, &bytes).ok()?;
+    let mut maps = Vec::with_capacity(model.maps.len());
+    for page in &model.maps {
+        // Paths are numeric sibling files from the validated AEM decoder.
+        // Reject indirect files here even if a symlink has the right size.
+        let meta = page.symlink_metadata().ok()?;
+        if !meta.is_file() || meta.len() != ALBEDO_BYTES as u64 {
+            return None;
+        }
+        let bytes = read(page, ALBEDO_BYTES).ok()?;
+        if bytes.len() != ALBEDO_BYTES {
+            return None;
+        }
+        maps.push(Some(bytes));
+    }
+    Some((model, maps))
+}
+
+pub(crate) struct VisualMesh {
+    pub vertices: Vec<Vertex>,
+    pub indices: Vec<u32>,
+    pub pixels: Vec<u8>,
+}
+
+pub(crate) fn visual_mesh(path: &Path) -> Option<VisualMesh> {
+    let (mut model, maps) = read_visual(path)?;
+    // The preview frames independent artwork from its own bounds; no
+    // fictional stock dimensions or assembly transforms are used here.
+    for v in &mut model.vertices {
+        if v.part != 0 {
+            v.part = TEXTURED | (v.part << 8);
+        }
+    }
+    let pixels = maps.into_iter().flatten().flatten().collect();
+    Some(VisualMesh {
+        vertices: model.vertices,
+        indices: model.indices,
+        pixels,
+    })
+}
+
+pub(crate) fn render_visual_thumbnail(path: &Path) -> Option<Vec<u8>> {
+    let (model, maps) = read_visual(path)?;
+    thumbnail::rasterize(model, &maps)
+}
+
 impl Assets {
     pub fn prepare<'a>(&mut self, paths: impl Iterator<Item = &'a str>) {
         let mut wanted: Vec<_> = paths.filter(|p| !p.is_empty()).collect();
@@ -290,6 +353,36 @@ mod tests {
             bytes.extend(n.to_le_bytes());
         }
         bytes
+    }
+
+    #[test]
+    fn sidecar_visual_asset_requires_complete_regular_texture_pages() {
+        let dir = std::env::temp_dir().join(format!("astral-visual-mesh-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        let model = dir.join("art.aem");
+        let texture = dir.join("42.rgba");
+        fs::write(&model, triangle()).unwrap();
+        assert!(visual_mesh(&model).is_none());
+        fs::write(&texture, vec![72; ALBEDO_BYTES - 1]).unwrap();
+        assert!(visual_mesh(&model).is_none());
+        fs::write(&texture, vec![72; ALBEDO_BYTES]).unwrap();
+        let owned = visual_mesh(&model).unwrap();
+        assert_eq!(owned.vertices.len(), 3);
+        assert_eq!(owned.indices, [0, 1, 2]);
+        assert_eq!(owned.pixels, vec![72; ALBEDO_BYTES]);
+        assert!(owned.vertices.iter().all(|v| v.part == TEXTURED | (1 << 8)));
+        assert!(render_visual_thumbnail(&model).unwrap().len() == 128 * 128 * 4);
+        fs::write(&texture, vec![72; ALBEDO_BYTES + 1]).unwrap();
+        assert!(visual_mesh(&model).is_none());
+        #[cfg(unix)]
+        {
+            fs::remove_file(&texture).unwrap();
+            let other = dir.join("outside.rgba");
+            fs::write(&other, vec![72; ALBEDO_BYTES]).unwrap();
+            std::os::unix::fs::symlink(other, &texture).unwrap();
+            assert!(visual_mesh(&model).is_none());
+        }
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
