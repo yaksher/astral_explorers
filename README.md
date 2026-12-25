@@ -142,18 +142,17 @@ Manual boarding starts off. Your choice applies to solo pad launches until you c
 
 ## Power a spacecraft
 
-In the assembly bay, pick **Relay** from **Pods**. Add a **Cell 500** battery from **Electrical**, a **Gyro** wheel from **Command and Control** and a T-22 from **Fuel Tanks**. Go back to **Electrical** and attach **Helio** panels to the tank wall. Click **Orbit**, switch off SAS with **T** and hold **S** for a brief pulse. The lower right shows stored electric charge (EC), capacity and net EC/s. Hover over a tile in the bay for part ratings.
+Load the MarCO example in the VAB and press **I** to start in Earth orbit. The lower-right **BAT** readout starts at **172.8/172.8 kJ**. **NET** shows generation minus demand in watts or kilowatts. One EC represents one kilojoule, so 1 EC/s is 1 kW. Hover over part tiles in the bay to see their ratings. [MarCO probe walkthrough](examples/marco-probe.md)
 
-- **Relay** uses 0.1 EC/s continuously. If the bus goes dead, probe command, steering and liquid throttle shut off. Sunlight can bring control back. A crewed pod keeps command without power. Aster has three nominal seats and the Vista cabin adds four. Jedidiah occupies one command seat. Bare test rigs without any command part retain direct controls.
-- Wheels provide torque on all three axes without propellant or momentum saturation. Power use follows the largest commanded axis fraction. Aster supplies 280 N·m in pitch and yaw and 20 N·m in roll. Just after Kestrel sheds its boosters, the wheel alone gives about 0.1°/s² in pitch and yaw. Add a dedicated **Gyro** for faster turns in a coast. A tank alone cannot turn in a vacuum.
-- Helio provides 1.6 EC/s in sunlight. Panels assume perfect tracking and check every planet and moon for eclipses at intervals of at most two simulated seconds. Ember supplies 0.75 EC/s continuously. Pico and Atlas alternators follow delivered thrust.
-- Attached hardware shares charge even across a closed fuel valve. Released or destroyed hardware stops supplying the retained vehicle. Stored energy follows each battery through stage changes.
+- The **MarCO core** in **Pods** draws 12 W for command. Its built-in panel and the **Solar deck** from **Electrical** together produce 72.15 W in full sunlight at Earth's distance from the Sun. Coast into Earth's shadow to see the charge fall. If the bus runs flat, the probe loses control and can recover when power returns. Crewed pods retain direct command on an empty bus.
+- Solar output follows an inverse-square law with distance from the Sun, assumes perfect tracking and drops to zero during eclipse. The Hubble-inspired **Solar wing** is rated for 2.5 kW at Earth's distance. The Perseverance-inspired **Power module** supplies 110 W continuously.
+- **Hubble wheels** use electricity to turn the craft about all three axes. Power use follows the largest fraction of rated torque delivered on any axis. Attached hardware shares charge even across a closed fuel valve. Stored energy follows each battery through stage changes.
 
 ## Recover a capsule
 
-Open **Utility** and add **Cirrus** above Aster or attach a pair of **Nimbus** packs to its sides. The bay puts parachutes on the last staging row by default. Press **Space** on their row to arm them. A pack waits for descent in an atmosphere, at least 0.04 atm of pressure and dynamic pressure at or below 12 kPa. The canopy opens partway above 1,000 m over the surface and spreads to full diameter over six seconds below it. Opening too low can still end in a crash. Above 24 kPa an open pack tears. Touchdown releases open canopies.
+Fit the **Single ringsail** from **Utility** above the **Friendship 7** capsule from **Pods**. The bay puts parachutes on the last staging row by default. Press **Space** when that row is next and look for **PARACHUTE ARMED**. The pack waits for descent, at least 0.65 atm of pressure and dynamic pressure at or below 12 kPa. Below about 3 km above the surface it takes six seconds to spread from packed to full diameter. An open canopy tears above 24 kPa, so allow time and altitude for a safe opening. Touchdown releases the canopy. After the capsule settles in water, the flight status reads **Afloat**. [Friendship 7 recovery walkthrough](examples/friendship.md)
 
-Run `cargo run --locked -- --capture target/cirrus.png chute 8` for an eight-second view of the 480 m drop test. The trajectory preview holds the current opening fixed.
+Run `cargo run --locked -- --capture target/friendship-chute.png chute --craft examples/friendship.craft 8` to see **PARACHUTE 100% OPEN** eight seconds into a drop from 480 m. The test starts with the parachute armed. The trajectory preview holds the current opening fixed.
 
 ## Fire an impactor
 
