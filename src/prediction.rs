@@ -18,6 +18,47 @@ impl Sample {
         Elements::from_local(self.body, local)
     }
 
+    /// Next periapsis of the instantaneous two-body orbit. A planning aid
+    /// only: atmospheric drag or contact can prevent reaching this point.
+    pub fn conic_periapsis(self) -> Option<Self> {
+        let state = Arc::new(self.body, self.time, self.pos, self.vel, None).local;
+        let mu = self.body.mu();
+        let h = state.r.cross(state.v);
+        let e = state.eccentricity(mu);
+        let eccentricity = e.len();
+        let rp = h.dot(h) / (mu * (1. + eccentricity));
+        if eccentricity < 1e-9 || rp <= 0. {
+            return None;
+        }
+        // Universal anomaly to periapsis. Evaluate the time equation from
+        // periapsis so that near escape we don't subtract two large times.
+        let alpha = state.inverse_axis(mu);
+        let q = -state.r.dot(state.v) / mu.sqrt();
+        let root = alpha.abs().sqrt();
+        let x = if alpha > 0. {
+            (q * root).atan2(1. - alpha * state.r.len()).rem_euclid(TAU) / root
+        } else if q < 0. {
+            return None; // An outbound open orbit has already passed it.
+        } else if alpha < 0. {
+            (q * root / eccentricity).asinh() / root
+        } else {
+            q
+        };
+        let (_, s) = stumpff(alpha * x * x);
+        let time = self.time + (rp * x + eccentricity * x.powi(3) * s) / mu.sqrt();
+        if !time.is_finite() {
+            return None;
+        }
+        let center = self.body.center(time);
+        let axis = e * eccentricity.recip();
+        Some(Self {
+            pos: center.r + axis * rp,
+            vel: center.v + h.cross(axis) * rp.recip(),
+            time,
+            body: self.body,
+        })
+    }
+
     fn from_arc(arc: Arc, body: Body) -> Self {
         // The last sample before an SOI change still belongs to the old
         // primary, even though advance_to has already switched frames.
@@ -90,10 +131,10 @@ impl Apsides {
         };
         let left = radial(start.local);
         let right = radial(last);
-        let (apo, slot, other) = if left >= 0. && right <= 0. {
-            (true, &mut self.apo, self.peri)
+        let (apo, slot) = if left >= 0. && right <= 0. {
+            (true, &mut self.apo)
         } else if left <= 0. && right >= 0. {
-            (false, &mut self.peri, self.apo)
+            (false, &mut self.peri)
         } else {
             return None;
         };
@@ -158,14 +199,6 @@ impl Apsides {
         };
         if local.len() <= body.radius() + terrain.height(body, local.normalized(), time) {
             return None;
-        }
-        // Drag may create a new conic before a second extremum. Do not
-        // pair two unrelated turning points as an axis of the same ellipse.
-        if let Some(first) = other {
-            let a = first.pos - body.center(first.time).r;
-            if (a.normalized() + local.normalized()).len() > 1e-9 {
-                return None;
-            }
         }
         let point = Sample {
             pos: body.center(time).r + local,
@@ -563,6 +596,50 @@ impl Flight {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn conic_periapsis_recovers_inbound_and_returning_passes() {
+        let body = Body::Earth;
+        let mu = body.mu();
+        let rp = body.radius() + 30_000.;
+        for e in [0.02, 0.95, 1. - 1e-9, 1., 1. + 1e-9, 1.5] {
+            let peri = State {
+                r: Vec3::Y * rp,
+                v: Vec3::new(0.8, 0., 0.6) * ((1. + e) * mu / rp).sqrt(),
+            };
+            let orbit = Coast {
+                epoch: 500.,
+                initial: peri,
+                mu,
+            };
+            for time in [0., 1000.] {
+                if time > orbit.epoch && (e - 1.).abs() < 1e-6 {
+                    continue; // The next revolution is undefined or arbitrarily far away.
+                }
+                let state = orbit.at(time).unwrap();
+                let sample = Sample {
+                    body,
+                    time,
+                    pos: state.r,
+                    vel: state.v,
+                };
+                let point = sample.conic_periapsis();
+                if e > 1. && time > orbit.epoch {
+                    assert!(point.is_none());
+                    continue;
+                }
+                let point = point.unwrap();
+                let next = if time > orbit.epoch {
+                    sample.orbit().period.unwrap()
+                } else {
+                    0.
+                };
+                assert!((point.time - orbit.epoch - next).abs() < 1e-6);
+                assert!((point.pos - peri.r).len() < 1e-5);
+                assert!((point.vel - peri.v).len() < 1e-7);
+            }
+        }
+    }
 
     #[test]
     fn forecast_input_keeps_one_instant_through_staging_and_terrain_edits() {

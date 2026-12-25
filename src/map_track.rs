@@ -299,7 +299,7 @@ impl Track {
                 let progress = ((b.t - start) / span) as f32;
                 view.stroke(g, [a.p, b.p], path, color, progress, &mut phase);
             });
-            let peri = apsis_ui::periapsis(patch.apsides);
+            let peri = self.periapsis(index);
             let points = [patch.apsides.apo, peri].map(|pin| {
                 pin.filter(|s| s.time >= view.ship.time)
                     .and_then(|s| map.project(map.origin.position(s)).map(|p| (p, s)))
@@ -702,6 +702,65 @@ mod tests {
         frame.origin = fixed;
         track.layout(frame);
         assert!((track.points[index - 1] - arrival.pos + moon_pos(30.)).len() < 1e-6);
+    }
+
+    #[test]
+    fn planned_earth_periapsis_survives_atmosphere_entry() {
+        let mut f = Flight::try_new(&Craft::default()).unwrap();
+        f.orbit_test();
+        let initial = f.sample();
+        let apo = initial.local_radius();
+        let mut input = test_input();
+        input.dt = 0.;
+        for height in [151_000., 149_000., 100_000., 25_000., 1., 0., -1.] {
+            let mut chart = Chart::default();
+            chart.focus_body(Body::Earth);
+            chart.camera.set_view(0., 0., 1.);
+            let peri = EARTH_RADIUS + height;
+            let speed = (Body::Earth.mu() * (2. / apo - 2. / (apo + peri))).sqrt();
+            chart.add_node(Maneuver {
+                time: f.time,
+                prograde: speed - (initial.vel - Body::Earth.velocity(f.time)).len(),
+                ..Default::default()
+            });
+            let mut frame = Frame::default();
+            chart.draw(&mut Canvas::new(&mut frame, &input), &f, false);
+            let path = &chart.planner.track.data;
+            let patch = &path.patches[1];
+            let event = chart
+                .pins
+                .iter()
+                .find(|p| p.path == Path::Planned(1))
+                .and_then(|p| p.points[1]);
+            assert!((path.samples[patch.samples.start].orbit().periapsis - height).abs() < 1e-5);
+            assert_eq!(event.is_some(), height >= 0., "planned height {height}");
+            if height >= 100_000. {
+                let (_, point) = event.unwrap();
+                assert_eq!(patch.apsides.peri, Some(point));
+                assert!(path.samples[patch.samples.clone()].contains(&point));
+                assert!(path.impact.is_none());
+            } else if let Some((point, pe)) = event {
+                assert!(patch.apsides.peri.is_none());
+                assert!(path.impact.is_some_and(|s| s.time < pe.time));
+                assert!((pe.local_radius() - peri).abs() < 1e-5);
+                assert!((pe.local() + Vec3::Y * peri).len() < 1e-5);
+                let half_period =
+                    std::f64::consts::PI * (((apo + peri) * 0.5).powi(3) / Body::Earth.mu()).sqrt();
+                assert!((pe.time - half_period).abs() < 1e-6);
+                let mut click = input.clone();
+                (click.mx, click.my) = point;
+                click.right_pressed = true;
+                chart.draw(&mut Canvas::new(&mut Frame::default(), &click), &f, false);
+                let mut pinned = Frame::default();
+                chart.draw(&mut Canvas::new(&mut pinned, &input), &f, false);
+                assert!(pinned.texts.iter().any(|t| t.text == "CONIC ONLY"));
+                click.right_pressed = false;
+                click.pressed = true;
+                chart.draw(&mut Canvas::new(&mut Frame::default(), &click), &f, false);
+                assert_eq!(chart.planner.selection().0, 1);
+            }
+            assert_eq!(f.sample(), initial);
+        }
     }
 
     #[test]

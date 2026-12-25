@@ -1,9 +1,23 @@
 //! The marker, its label and the matching instrument row share a hit target.
 use super::*;
 
-/// Apply the same altitude cutoff to markers and previously pinned cards.
-pub(super) fn periapsis(apsides: astral_explorers::flight::Apsides) -> Option<Sample> {
-    apsides.peri.filter(|s| s.local_radius() >= s.body.radius())
+impl Track {
+    /// A deep atmospheric pass can hit the surface before turning back up.
+    /// Preserve the maneuver's geometric Pe as a map reference in that case.
+    /// Never extend a path past an intervening burn or change of primary.
+    pub(super) fn periapsis(&self, index: usize) -> Option<Sample> {
+        let patch = &self.data.patches[index];
+        if let Some(s) = patch.apsides.peri {
+            return (s.local_radius() >= s.body.radius()).then_some(s);
+        }
+        if patch.burns == 0 || index + 1 != self.data.patches.len() || self.data.impact.is_none() {
+            return None;
+        }
+        let start = self.data.samples[patch.samples.start];
+        let peri = start.conic_periapsis()?;
+        // Allow roundoff in the conic of an exactly surface-tangent burn.
+        (peri.local_radius() + 1e-7 >= start.body.radius()).then_some(peri)
+    }
 }
 
 pub(super) struct Pair {
@@ -102,8 +116,11 @@ pub(super) fn markers(
         }
     }
     let (i, event, pair) = hover?;
+    // Drag can move the next turning point off the original apsidal line.
+    // Both events are still valid, but only opposing radii form one axis.
     if pair.stationary
-        && let [Some((a, _)), Some((b, _))] = pair.points
+        && let [Some((a, apo)), Some((b, peri))] = pair.points
+        && (apo.local().normalized() + peri.local().normalized()).len() <= 1e-9
     {
         apsidal_line(g, tags, a, b);
     }

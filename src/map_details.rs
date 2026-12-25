@@ -101,7 +101,7 @@ impl Id {
         let patch = data.patches.get(self.patch)?;
         let s = match self.kind {
             Kind::Apsis(0) => patch.apsides.apo?,
-            Kind::Apsis(_) => apsis_ui::periapsis(patch.apsides)?,
+            Kind::Apsis(_) => track.periapsis(self.patch)?,
             Kind::Impact if self.patch + 1 == data.patches.len() => data.impact?,
             Kind::Crossing { from }
                 if data.samples[patch.samples.start.checked_sub(1)?].body == from =>
@@ -230,6 +230,12 @@ impl Chart {
         let ship = map.project(map.origin.position(f.sample()));
         let mut draw = |id: Id, pin: Option<&mut Pin>| -> Option<Rect> {
             let s = id.sample(self, f)?;
+            let conic_only = id.kind == Kind::Apsis(1)
+                && matches!(id.path, Path::Planned(_))
+                && self.planner.track.data.patches[id.patch]
+                    .apsides
+                    .peri
+                    .is_none();
             let hot = Some(id) == hover;
             let points = id.marker_points(map, s, |_, p| match id.kind {
                 Kind::Crossing { .. } => area.has(p.0, p.1),
@@ -246,7 +252,10 @@ impl Chart {
                         pin.incoming = incoming;
                     }
                 }
-                snap = Some((s, id.path));
+                // No physical event to schedule a maneuver at after impact.
+                if !conic_only {
+                    snap = Some((s, id.path));
+                }
             }
             let [first, other] = points;
             let p = if incoming {
@@ -276,7 +285,8 @@ impl Chart {
             }
             let r = place(&self.tags, area, p, row, matches!(id.kind, Kind::Point(_)));
             self.tags.reserve(r.inset(-4.));
-            id.card(g, r, s, f.time, pinned, map.origin.body);
+            let eta = (!conic_only).then_some(s.time - f.time);
+            id.card(g, r, s, eta, pinned, map.origin.body);
             Some(r)
         };
         for pin in &mut pins {
@@ -330,7 +340,15 @@ fn place(tags: &Tags, area: Rect, p: Point, row: Option<Rect>, small: bool) -> R
 }
 
 impl Id {
-    fn card(self, g: &mut Canvas, r: Rect, event: Sample, now: f64, muted: bool, origin: Body) {
+    fn card(
+        self,
+        g: &mut Canvas,
+        r: Rect,
+        event: Sample,
+        eta: Option<f64>,
+        muted: bool,
+        origin: Body,
+    ) {
         let tint = |color| {
             if muted {
                 mix(color, 0x8c969ffa, 0.48)
@@ -338,8 +356,8 @@ impl Id {
                 color
             }
         };
-        let eta = (event.time - now).max(0.).ceil() as u64;
-        let (h, m, s) = (eta / 3600, eta / 60 % 60, eta % 60);
+        let seconds = eta.unwrap_or_default().max(0.).ceil() as u64;
+        let (h, m, s) = (seconds / 3600, seconds / 60 % 60, seconds % 60);
         let (title, primary) = match self.kind {
             Kind::Apsis(0) => ("APOAPSIS", self.body),
             Kind::Apsis(_) => ("PERIAPSIS", self.body),
@@ -397,6 +415,10 @@ impl Id {
             MONO,
             format_args!("{value:.precision$} {unit}"),
         );
+        if eta.is_none() {
+            g.right(right, r.y + 50., 13., tint(GOLD), MONO, "CONIC ONLY");
+            return;
+        }
         g.right(
             right,
             r.y + 50.,
