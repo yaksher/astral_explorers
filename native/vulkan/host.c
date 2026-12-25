@@ -16,6 +16,7 @@
 #include "packed_upload.h"
 #include "scenery_residency.h"
 #include "ui_residency.h"
+#include "font_bitmap.h"
 #include "scenery_stage.h"
 #include "shader_bytes.h"
 #if defined(ASTRAL_EMPTY_SKY_EXPERIMENT) && !defined(ASTRAL_EXPLORERS_DEV_SHADERS)
@@ -365,36 +366,65 @@ static const char *font_path(int i,char *buffer,size_t n) {
     return i==0?"/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf":i==1?"/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf":"/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf";
 #endif
 }
-static bool font(Renderer *r,SDL_GPUCommandBuffer *cmd) {
-    enum { W=1024,H=1728 };
-    uint8_t *pixels=calloc(W,H);
+static bool raster_font(Renderer *r,uint8_t *pixels){
     FT_Library lib;FT_Face face;bool ok=false;
-    if(!pixels)return false;
-    if(FT_Init_FreeType(&lib))goto done;
+    memset(pixels,0,(size_t)FONT_ATLAS_W*FONT_ATLAS_H);
+    if(FT_Init_FreeType(&lib))return false;
     for(int f=0;f<3;f++){
         char path[1024];const char *name=font_path(f,path,sizeof(path));
         if(FT_New_Face(lib,name,0,&face)){fprintf(stderr,"Could not open font %s; set ASTRAL_FONT_*\n",name);goto finish;}
         FT_Set_Pixel_Sizes(face,0,48);
+        bool warned=false;
         for(int c=32;c<127;c++){
             unsigned i=f*128+c;
             if(FT_Load_Char(face,c,FT_LOAD_RENDER))continue;
             FT_GlyphSlot g=face->glyph;
             r->adv[i]=g->advance.x/64.f;
-            int x0=(i%16)*64+6+g->bitmap_left;
-            int y0=(i/16)*72+6+(face->size->metrics.ascender>>6)-g->bitmap_top;
-            for(unsigned y=0;y<g->bitmap.rows;y++)
-                for(unsigned x=0;x<g->bitmap.width;x++){
-                    int X=x0+(int)x,Y=y0+(int)y;
-                    if(X>=(int)(i%16)*64&&X<(int)(i%16+1)*64&&Y>=(int)(i/16)*72&&Y<(int)(i/16+1)*72)
-                        pixels[Y*W+X]=g->bitmap.buffer[g->bitmap.pitch*(int)y+x];
-                }
+            int64_t x0=(i%16)*FONT_CELL_W+6+(int64_t)g->bitmap_left;
+            int64_t y0=(i/16)*FONT_CELL_H+6+(int64_t)(face->size->metrics.ascender>>6)-g->bitmap_top;
+            if(!font_bitmap_copy(pixels,i,x0,y0,&g->bitmap)&&!warned){
+                fprintf(stderr,"Unsupported or invalid glyph bitmap in %s; coverage skipped\n",name);warned=true;
+            }
         }
         FT_Done_Face(face);
     }
-    r->tex[ATLAS]=texture(r,SDL_GPU_TEXTURETYPE_2D,SDL_GPU_TEXTUREFORMAT_R8_UNORM,SDL_GPU_TEXTUREUSAGE_SAMPLER,W,H,1,1);
-    ok=r->tex[ATLAS]&&upload_texture(r,cmd,r->tex[ATLAS],pixels,W,H,1,1);
-finish:FT_Done_FreeType(lib);
-done:free(pixels);return ok;
+    ok=true;
+finish:FT_Done_FreeType(lib);return ok;
+}
+static SDL_GPUTexture *font_texture(Renderer *r){
+    return texture(r,SDL_GPU_TEXTURETYPE_2D,SDL_GPU_TEXTUREFORMAT_R8_UNORM,SDL_GPU_TEXTUREUSAGE_SAMPLER,FONT_ATLAS_W,FONT_ATLAS_H,1,1);
+}
+static bool font_heap(Renderer *r,SDL_GPUCommandBuffer *cmd){
+    uint8_t *pixels=malloc((size_t)FONT_ATLAS_W*FONT_ATLAS_H);
+    if(!pixels)return false;
+    bool ok=raster_font(r,pixels);
+    if(ok){
+        r->tex[ATLAS]=font_texture(r);
+        ok=r->tex[ATLAS]&&upload_texture(r,cmd,r->tex[ATLAS],pixels,FONT_ATLAS_W,FONT_ATLAS_H,1,1);
+    }
+    free(pixels);return ok;
+}
+static bool font(Renderer *r,SDL_GPUCommandBuffer *cmd){
+    // Fresh, single-use upload staging can own the entire atlas from the
+    // start. No second full-size CPU bitmap or gather copy is needed.
+    SDL_GPUTransferBuffer *stage=transfer(r,SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD,(size_t)FONT_ATLAS_W*FONT_ATLAS_H);
+    uint8_t *pixels=stage?SDL_MapGPUTransferBuffer(r->gpu,stage,false):NULL;
+    if(!pixels){
+        if(stage)SDL_ReleaseGPUTransferBuffer(r->gpu,stage);
+        return font_heap(r,cmd);
+    }
+    bool ok=raster_font(r,pixels);
+    SDL_UnmapGPUTransferBuffer(r->gpu,stage);
+    if(ok){
+        r->tex[ATLAS]=font_texture(r);ok=r->tex[ATLAS]!=NULL;
+        if(ok){
+            SDL_GPUTextureTransferInfo from={.transfer_buffer=stage,.pixels_per_row=FONT_ATLAS_W,.rows_per_layer=FONT_ATLAS_H};
+            SDL_GPUTextureRegion to={.texture=r->tex[ATLAS],.w=FONT_ATLAS_W,.h=FONT_ATLAS_H,.d=1};
+            SDL_GPUCopyPass *pass=SDL_BeginGPUCopyPass(cmd);
+            SDL_UploadToGPUTexture(pass,&from,&to,false);SDL_EndGPUCopyPass(pass);
+        }
+    }
+    SDL_ReleaseGPUTransferBuffer(r->gpu,stage);return ok;
 }
 static bool setup(Renderer *r){
     r->gpu=SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_SPIRV,getenv("ASTRAL_EXPLORERS_VULKAN_DEBUG")!=NULL,"vulkan");

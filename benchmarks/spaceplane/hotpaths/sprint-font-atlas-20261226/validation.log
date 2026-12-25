@@ -1,0 +1,5 @@
+Could not open font /nonexistent/neutral-font-does-not-exist.ttf; set ASTRAL_FONT_*
+Exact injected transfer/map fallback and missing-font resource cleanup passed
+Actual neutral BDF glyph: pixel_mode=1, width=13, rows=8, packed pitch=2
+Actual packed BDF glyph: every explicit bit expands to correct atlas coverage, heap/direct exact
+15 exact retained regular font atlas/advance observations across 3 arms (plus warmups)
