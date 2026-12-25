@@ -34,6 +34,79 @@ impl Series {
         }
     }
 }
+// Optional correctness probe, separate from callback timings. Compare
+// every scalar bit of a repeated producer revision, including signed zeros
+// and both tree batches. Retain the last nonempty batch across an empty draw.
+#[derive(Default)]
+struct SceneryTrace {
+    revision: Option<u64>,
+    ground: Vec<crate::landscape::Vertex>,
+    trees: Vec<crate::landscape::Tree>,
+    sprites: Vec<crate::landscape::Tree>,
+}
+
+impl SceneryTrace {
+    fn requested() -> Option<Self> {
+        std::env::var_os("ASTRAL_EXPLORERS_VERIFY_SCENERY_REVISION").map(|_| Self::default())
+    }
+
+    fn observe(&mut self, case: &str, i: usize, scenery: &crate::landscape::Landscape) -> bool {
+        let rev = scenery.output_revision();
+        let vertices = &scenery.vertices;
+        let trees = &scenery.trees.models;
+        let sprites = &scenery.trees.sprites;
+        let nonempty = !vertices.is_empty() || !trees.is_empty() || !sprites.is_empty();
+        let reused = nonempty && self.revision == Some(rev);
+        if reused {
+            let ground_bits = |v: &crate::landscape::Vertex| {
+                (
+                    v.view.map(f32::to_bits),
+                    v.normal.map(f32::to_bits),
+                    v.material.to_bits(),
+                    v.biome,
+                    v.cover,
+                )
+            };
+            let tree_bits = |v: &crate::landscape::Tree| {
+                (
+                    v.view.map(f32::to_bits),
+                    v.up.map(f32::to_bits),
+                    v.height.to_bits(),
+                    v.style,
+                )
+            };
+            assert_eq!(vertices.len(), self.ground.len());
+            assert!(
+                vertices
+                    .iter()
+                    .zip(&self.ground)
+                    .all(|(a, b)| ground_bits(a) == ground_bits(b)),
+                "changed terrain in an unchanged output revision"
+            );
+            for (a, b) in [(trees, &self.trees), (sprites, &self.sprites)] {
+                assert_eq!(a.len(), b.len());
+                assert!(
+                    a.iter().zip(b).all(|(a, b)| tree_bits(a) == tree_bits(b)),
+                    "changed instances in an unchanged output revision"
+                );
+            }
+        } else if nonempty {
+            self.revision = Some(rev);
+            self.ground.clone_from(vertices);
+            self.trees.clone_from(trees);
+            self.sprites.clone_from(sprites);
+        }
+        println!(
+            "scenery,{case},{i},{rev},{},{},{},{}",
+            vertices.len(),
+            trees.len(),
+            sprites.len(),
+            u8::from(reused)
+        );
+        reused
+    }
+}
+
 #[test]
 #[ignore = "release diagnostic; writes per-sample thread and wall nanoseconds"]
 fn civilian_workloads() {
@@ -127,6 +200,7 @@ fn ascent(map: bool, input: &Input) {
     }));
     let (mut physics, mut publish, mut packet) =
         (Series::default(), Series::default(), Series::default());
+    let mut scenery = SceneryTrace::requested();
     for i in 0..WARM + SAMPLES {
         physics.time(i, || session.tick());
         publish.time(i, || {
@@ -137,6 +211,9 @@ fn ascent(map: bool, input: &Input) {
             assert!(p.count > 0 && p.letter_count > 0);
         } else {
             assert!(p.active_count > 0 && p.patch_count > 0);
+        }
+        if let Some(trace) = &mut scenery {
+            trace.observe(case, i, &host.frame.terrain);
         }
     }
     let f = &session.run().sim;
@@ -180,6 +257,7 @@ fn view_packet(orbit: bool, map: bool, hover: bool, input: &Input) {
     };
     let mut host = Host::new(Some(|i: &Input, f: &mut Frame| game.render(i, f)));
     let mut rows = Series::default();
+    let mut scenery = SceneryTrace::requested();
     for i in 0..WARM + SAMPLES {
         let mut input = input.clone();
         if map {
@@ -199,6 +277,30 @@ fn view_packet(orbit: bool, map: bool, hover: bool, input: &Input) {
         }
         let p = rows.time(i, || black_box(host.draw(&input)));
         assert!(p.count > 0 && p.letter_count > 0 && p.patch_count > 0);
+        if let Some(trace) = &mut scenery {
+            trace.observe(case, i, &host.frame.terrain);
+        }
+    }
+    // Exercise the producer's empty gap (for example a non-scenery UI
+    // draw), returning to the fixed snapshot, and a changed viewport.
+    // These extra draws are correctness-only, not part of the timing.
+    if !map && let Some(trace) = &mut scenery {
+        let old = host.frame.terrain.output_revision();
+        host.frame.terrain.begin();
+        assert!(host.frame.terrain.vertices.is_empty());
+        trace.observe(case, WARM + SAMPLES, &host.frame.terrain);
+        host.draw(input);
+        assert_eq!(host.frame.terrain.output_revision(), old);
+        assert!(trace.observe(case, WARM + SAMPLES + 1, &host.frame.terrain));
+        let mut resized = input.clone();
+        resized.width *= 0.8;
+        host.draw(&resized);
+        let changed = host.frame.terrain.output_revision();
+        assert_ne!(changed, old);
+        trace.observe(case, WARM + SAMPLES + 2, &host.frame.terrain);
+        host.draw(input);
+        assert_ne!(host.frame.terrain.output_revision(), changed);
+        trace.observe(case, WARM + SAMPLES + 3, &host.frame.terrain);
     }
     rows.print(case, "packet");
     let bytes = host

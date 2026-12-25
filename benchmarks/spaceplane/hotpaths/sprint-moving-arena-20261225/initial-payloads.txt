@@ -1,0 +1,5 @@
+payload,0,642816,642816,0,0
+payload,1,2247264,2247264,0,0
+payload,2,4011552,3978720,0,32832
+payload,3,4029760,3996864,0,32896
+all changed scenery GPU destination bytes exact

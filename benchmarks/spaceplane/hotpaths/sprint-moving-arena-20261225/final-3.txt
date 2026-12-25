@@ -1,0 +1,9 @@
+queue-depth,3
+payload,0,4029760,3996864,0,32896
+payload,1,4219360,4186080,0,33280
+payload,2,4395744,4362336,0,33408
+payload,3,1254528,1254528,0,0
+payload,4,1231200,1231200,0,0
+retained-capacity,0,0
+retained-capacity,1,8388608
+all changed scenery GPU destination bytes exact

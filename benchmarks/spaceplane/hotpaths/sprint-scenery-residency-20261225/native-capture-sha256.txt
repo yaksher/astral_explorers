@@ -1,0 +1,6 @@
+7256610c5543b6ecb1525faaed5141b4a068b0b6852d36c731449d1c1a55bcb1  target/perf/native/ascent.kfr
+9dff702b1f0d6d7c64947882854a003305e9a5a91b2f74e557e9ce35ee14380a  target/perf/native/ascent.png
+2e64d9e7eba30b9133ad7fa948a9411bfc0e1fdb5a319af13e8183fbe46e3a3c  target/perf/native/map.kfr
+b8d7c42d2199ef723b71d87a23d9f65f0c2f1e02f4e4d3570156ec9214228459  target/perf/native/map.png
+94fac88c7019d91f4f59964e4946bc9d3b56214109222cabe73bb7d4e182773c  target/perf/native/coast4.kfr
+42b2012bc801360bdb406ba6f9d40adaf46438b8932b13493fcfd408a1047a13  target/perf/native/coast4.png

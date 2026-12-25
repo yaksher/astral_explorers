@@ -1,0 +1,20 @@
+timed 0 ascent2 A
+timed 0 ascent2 B
+timed 0 map2 A
+timed 0 map2 B
+timed 1 ascent2 B
+timed 1 ascent2 A
+timed 1 map2 B
+timed 1 map2 A
+timed 2 ascent2 A
+timed 2 ascent2 B
+timed 2 map2 A
+timed 2 map2 B
+ascent2 A 6 4415.23 5848.03 5410.64 6522.84
+ascent2 B 6 708.52 962.84 947.34 1245.31
+map2 A 6 672.74 786.64 859.63 1484.59
+map2 B 6 302.23 344.36 474.78 611.87
+counts ascent2 A 13 581292 14 9105 13 13221
+counts ascent2 B 10 815175 12 11558 10 211664
+counts map2 A 8 1159446 9 8202 8 12328
+counts map2 B 7 721418 9 10556 7 11709

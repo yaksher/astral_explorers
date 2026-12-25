@@ -1,0 +1,6 @@
+SDL GPU driver: vulkan
+Vulkan MSAA: 1
+copy_pass,0,3,914904,360924,361213,9550147,17437477
+copy_pass,1,2,272088,3160389,3160443,8819827,15876900
+copy_pass,2,2,272088,245613,245770,835488,5785762
+3 identical Vulkan capture frames

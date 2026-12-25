@@ -1,0 +1,16 @@
+timed 0 pad A
+timed 0 pad B
+timed 0 coast A
+timed 0 coast B
+timed 1 pad B
+timed 1 pad A
+timed 1 coast B
+timed 1 coast A
+timed 2 pad A
+timed 2 pad B
+timed 2 coast A
+timed 2 coast B
+pad A 9 1845.78 2427.91 2270.19 3061.78
+pad B 9 138.96 305.04 308.07 582.22
+coast A 9 1177.88 1815.23 1593.87 2275.52
+coast B 9 140.21 273.38 309.97 1078.75

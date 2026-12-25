@@ -143,6 +143,7 @@ struct Packet {
     thumbnail_pixels: *const u8,
     thumbnail_pages: usize,
     thumbnail_revision: u64,
+    scenery_revision: u64,
 }
 // Keep the packet, vertex strides and event layout checked at build time.
 const _: () = {
@@ -152,7 +153,8 @@ const _: () = {
     assert!(std::mem::offset_of!(Input, text_edits) == 1584);
     assert!(std::mem::offset_of!(Input, address_edits) == 1568);
     assert!(std::mem::offset_of!(Input, pilot_path) == 544);
-    assert!(size_of::<Packet>() == 608);
+    assert!(size_of::<Packet>() == 616);
+    assert!(std::mem::offset_of!(Packet, scenery_revision) == 608);
     assert!(std::mem::offset_of!(Packet, thumbnails) == 568);
     assert!(size_of::<Thumbnail>() == 20);
     assert!(std::mem::offset_of!(Thumbnail, before) == 12);
@@ -308,6 +310,7 @@ impl<F: FnMut(&Input, &mut Frame)> Host<F> {
             thumbnail_pixels: self.frame.thumbnails.pixels.as_ptr(),
             thumbnail_pages: self.frame.thumbnails.pixels.len() / THUMBNAIL_BYTES,
             thumbnail_revision: self.frame.thumbnails.revision,
+            scenery_revision: self.frame.terrain.output_revision(),
         }
     }
 

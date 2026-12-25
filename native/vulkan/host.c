@@ -14,6 +14,8 @@
 #include "bridge.h"
 #include "address_input.h"
 #include "packed_upload.h"
+#include "scenery_residency.h"
+#include "scenery_stage.h"
 #include "shader_bytes.h"
 
 #ifdef _WIN32
@@ -97,6 +99,11 @@ typedef struct {
     size_t capacity[BUF_COUNT];
     uint64_t model_revision,albedo_revision,thumbnail_revision;
     bool model_ready,albedo_ready,thumbnail_ready,sky_valid,force_sky;
+    bool force_scenery_uploads,force_fresh_scenery_staging;
+    SceneryResidency scenery;
+    SDL_GPUTransferBuffer *scenery_stage;
+    size_t scenery_stage_capacity;
+    unsigned scenery_stage_idle;
     float last_sky_scene[92];
     uint32_t width,height,sky_w,sky_h;
     float adv[384];
@@ -470,6 +477,76 @@ static void bindtex(Renderer *r,SDL_GPURenderPass *pass,SDL_GPUTexture *const *t
     SDL_BindGPUFragmentSamplers(pass,0,b,n);
 }
 static void bindbuf(SDL_GPURenderPass *pass,SDL_GPUBuffer *buf){SDL_BindGPUVertexStorageBuffers(pass,0,&buf,1);}
+// SDL owns backing storage until queued readers retire, including a
+// released old arena when the capacity grows.
+static void release_scenery_stage(Renderer *r){
+    if(r->scenery_stage)SDL_ReleaseGPUTransferBuffer(r->gpu,r->scenery_stage);
+    r->scenery_stage=NULL;r->scenery_stage_capacity=0;r->scenery_stage_idle=0;
+}
+static bool reserve_scenery_stage(Renderer *r,size_t bytes){
+    if(r->scenery_stage&&r->scenery_stage_capacity>=bytes)return true;
+    size_t cap=scenery_stage_size(bytes);
+    if(!cap)return false;
+    SDL_GPUTransferBuffer *stage=transfer(r,SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD,cap);
+    if(!stage)return false;
+    release_scenery_stage(r);r->scenery_stage=stage;r->scenery_stage_capacity=cap;
+    return true;
+}
+static bool upload_scenery_fresh(Renderer *r,SDL_GPUCopyPass *copy,const Packet *p){
+    bool ok=true;
+    if(p->patchCount&&!upload(r,copy,&r->buf[TERRAIN_BUF],&r->capacity[TERRAIN_BUF],
+                             p->terrain,p->patchCount*81*32,SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ))ok=false;
+    if(p->treeCount&&!upload(r,copy,&r->buf[TREE_BUF],&r->capacity[TREE_BUF],
+                            p->trees,p->treeCount*32,SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ))ok=false;
+    if(p->spriteCount&&!upload(r,copy,&r->buf[SPRITES],&r->capacity[SPRITES],
+                              p->sprites,p->spriteCount*32,SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ))ok=false;
+    return ok;
+}
+static bool upload_scenery_staged(Renderer *r,SDL_GPUCopyPass *copy,const Packet *p){
+    const int slot[SCENERY_STAGE_RANGES]={TERRAIN_BUF,TREE_BUF,SPRITES};
+    const void *src[SCENERY_STAGE_RANGES]={p->terrain,p->trees,p->sprites};
+    const size_t bytes[SCENERY_STAGE_RANGES]={p->patchCount*81*32,p->treeCount*32,p->spriteCount*32};
+    uint32_t offsets[SCENERY_STAGE_RANGES],total;
+    if(!scenery_stage_layout(bytes,offsets,&total))return false;
+    for(size_t i=0;i<SCENERY_STAGE_RANGES;i++)
+        if(bytes[i]&&!reserve_upload(r,&r->buf[slot[i]],&r->capacity[slot[i]],bytes[i],
+                                    SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ))return false;
+    if(!reserve_scenery_stage(r,total))return false;
+    // A changed view must write every referenced byte. Cycling maps a new
+    // backing allocation when an earlier submission still uses the arena.
+    unsigned char *mapped=SDL_MapGPUTransferBuffer(r->gpu,r->scenery_stage,true);
+    if(!mapped)return false;
+    for(size_t i=0;i<SCENERY_STAGE_RANGES;i++)if(bytes[i])memcpy(mapped+offsets[i],src[i],bytes[i]);
+    SDL_UnmapGPUTransferBuffer(r->gpu,r->scenery_stage);
+    for(size_t i=0;i<SCENERY_STAGE_RANGES;i++)if(bytes[i]){
+        SDL_GPUTransferBufferLocation from={.transfer_buffer=r->scenery_stage,.offset=offsets[i]};
+        SDL_GPUBufferRegion to={.buffer=r->buf[slot[i]],.size=(Uint32)bytes[i]};
+        SDL_UploadToGPUBuffer(copy,&from,&to,true);
+    }
+    return true;
+}
+// A completed producer batch is immutable until its revision changes.
+// Destination cycling and exact reuse retain their previous semantics.
+static bool upload_scenery(Renderer *r,SDL_GPUCopyPass *copy,const Packet *p){
+    if(!p->patchCount&&!p->treeCount&&!p->spriteCount){
+        release_scenery_stage(r);return true;
+    }
+    if(!scenery_needs_upload(&r->scenery,r->force_scenery_uploads,p->sceneryRevision,
+                             p->patchCount,p->treeCount,p->spriteCount)){
+        // Do not retain a large CPU staging allocation on a long pause.
+        if(r->scenery_stage&&++r->scenery_stage_idle>=SCENERY_STAGE_IDLE_LIMIT)
+            release_scenery_stage(r);
+        return true;
+    }
+    r->scenery_stage_idle=0;
+    bool ok=!r->force_fresh_scenery_staging&&upload_scenery_staged(r,copy,p);
+    if(!ok){
+        // No packed upload has been encoded if preparation/mapping failed.
+        release_scenery_stage(r);ok=upload_scenery_fresh(r,copy,p);
+    }
+    if(ok)scenery_uploaded(&r->scenery,p->sceneryRevision,p->patchCount,p->treeCount,p->spriteCount);
+    return ok;
+}
 static bool render(Renderer *r,SDL_GPUCommandBuffer *cmd,const Packet *p,const Input *input){
     bool outside=p->scene[2]!=0,show=p->scene[34]>0&&p->activeCount>0;
     if(show&&(!r->albedo_ready||p->albedoRevision!=r->albedo_revision)){
@@ -491,8 +568,7 @@ static bool render(Renderer *r,SDL_GPUCommandBuffer *cmd,const Packet *p,const I
     bool ok=upload_dynamic(r,copy,p,flex);
 #define UP(slot,data,n,elem,use) do{if((n)&&!upload(r,copy,&r->buf[slot],&r->capacity[slot],data,(size_t)(n)*(elem),use))ok=false;}while(0)
 #define STORE SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ
-    UP(TERRAIN_BUF,p->terrain,p->patchCount,81*32,STORE);UP(TREE_BUF,p->trees,p->treeCount,32,STORE);
-    UP(SPRITES,p->sprites,p->spriteCount,32,STORE);
+    if(!upload_scenery(r,copy,p))ok=false;
     if(show&&(!r->model_ready||r->model_revision!=p->revision)){
         UP(MODEL,p->model,p->modelCount,sizeof(HullVertex),STORE);UP(INDEX,p->indices,p->indexCount,4,SDL_GPU_BUFFERUSAGE_INDEX);
         r->model_ready=ok;r->model_revision=p->revision;
@@ -579,11 +655,18 @@ static bool png_save(const char *path,const uint8_t *pixels,uint32_t w,uint32_t 
     free(bytes);return ok;
 }
 static bool capture(Renderer *r,void *ctx,Callback cb,const char *path,Surface *s,uint32_t mode){
-    const char *repeat=getenv("ASTRAL_EXPLORERS_VERIFY_REPLAY");long n=1;
-    if(repeat){char *tail;n=strtol(repeat,&tail,10);if(mode!=ReplayOutput||*tail||n<2||n>36000){fprintf(stderr,"Invalid replay repetition count\n");return false;}}
-    // Diagnostic wall time for *serial verified readbacks*, not GPU timestamp queries.
+    const char *replay_repeat=getenv("ASTRAL_EXPLORERS_VERIFY_REPLAY");
+    const char *capture_repeat=getenv("ASTRAL_EXPLORERS_VERIFY_CAPTURE");
+    const char *repeat=replay_repeat?replay_repeat:capture_repeat;long n=1;
+    if(repeat){
+        char *tail;n=strtol(repeat,&tail,10);
+        if((replay_repeat&&capture_repeat)||
+           (replay_repeat&&mode!=ReplayOutput)||(capture_repeat&&mode!=CaptureOutput)||
+           *tail||n<2||n>36000){fprintf(stderr,"Invalid %s repetition count\n",replay_repeat?"replay":"capture");return false;}
+    }
+    // Diagnostic wall time for *serial verified replay readbacks*, not GPU timestamp queries.
     const char *timings=getenv("ASTRAL_EXPLORERS_REPLAY_TIMINGS");
-    if(timings&&(!repeat||strcmp(timings,"1"))){fprintf(stderr,"Replay timings need verified replay and value 1\n");return false;}
+    if(timings&&(!replay_repeat||strcmp(timings,"1"))){fprintf(stderr,"Replay timings need verified replay and value 1\n");return false;}
     const char *panel=getenv("ASTRAL_EXPLORERS_PANEL");
     if(mode==CaptureOutput&&panel&&!strcmp(panel,"1"))*s=(Surface){3456,2234,1728,1117};
     if(!s->width||!s->height||s->width>8192||s->height>8192||!targets(r,s->width,s->height))return false;
@@ -614,12 +697,12 @@ static bool capture(Renderer *r,void *ctx,Callback cb,const char *path,Surface *
         const void *pixels=SDL_MapGPUTransferBuffer(r->gpu,read,false);
         if(!pixels){ok=false;break;}
         if(i==0)memcpy(first,pixels,bytes);
-        else if(memcmp(first,pixels,bytes)){fprintf(stderr,"Vulkan replay differs at repetition %ld\n",i);ok=false;}
+        else if(memcmp(first,pixels,bytes)){fprintf(stderr,"Vulkan %s differs at repetition %ld\n",mode==ReplayOutput?"replay":"capture",i);ok=false;}
         SDL_UnmapGPUTransferBuffer(r->gpu,read);
         if(times)times[i]=(struct ReplayTime){submitted-begin,ready-submitted,SDL_GetTicksNS()-begin};
     }
     if(ok){
-        if(n>1)fprintf(stderr,"%ld identical Vulkan replay frames\n",n);
+        if(n>1)fprintf(stderr,"%ld identical Vulkan %s frames\n",n,mode==ReplayOutput?"replay":"capture");
         const char *report=getenv("ASTRAL_EXPLORERS_FIRST_FRAME");
         if(report){fprintf(stderr,"ASTRAL_EXPLORERS_FIRST_FRAME %llu\n",(unsigned long long)kl_resident_bytes());if(!strcmp(report,"bgra"))ok=fwrite(first,1,bytes,stdout)==bytes&&!fflush(stdout);}
         if(ok)ok=png_save(path,first,s->width,s->height);
@@ -763,7 +846,12 @@ bool kl_run(void *ctx,Callback cb,const char *title,Surface *s,uint32_t mode,con
     if(getenv("ASTRAL_EXPLORERS_PROFILE")){fprintf(stderr,"Metal frame profiler is not supported by the Vulkan backend yet\n");return false;}
     SDL_SetMainReady();
     if(!SDL_Init(SDL_INIT_VIDEO))return fail("SDL video");
-    Renderer r={0};r.force_sky=mode==ReplayOutput;bool ok=false;
+    Renderer r={0};r.force_sky=mode==ReplayOutput;
+    // Replay deliberately stresses uploads of the full immutable recording.
+    // The force flag is also a matched live-capture measurement control.
+    r.force_scenery_uploads=mode==ReplayOutput||getenv("ASTRAL_EXPLORERS_FORCE_SCENERY_UPLOADS")!=NULL;
+    r.force_fresh_scenery_staging=getenv("ASTRAL_EXPLORERS_FORCE_FRESH_SCENERY_STAGING")!=NULL;
+    bool ok=false;
     if(mode==WindowOutput){
         r.window=SDL_CreateWindow(title,s->width,s->height,SDL_WINDOW_RESIZABLE|SDL_WINDOW_HIGH_PIXEL_DENSITY);
         if(!r.window){fail("window");goto done;}
@@ -774,6 +862,7 @@ bool kl_run(void *ctx,Callback cb,const char *title,Surface *s,uint32_t mode,con
 done:
     if(r.gpu){
         SDL_WaitForGPUIdle(r.gpu);
+        release_scenery_stage(&r);
         for(int i=0;i<PIPE_COUNT;i++)if(r.pipelines[i])SDL_ReleaseGPUGraphicsPipeline(r.gpu,r.pipelines[i]);
         if(r.sky_compute)SDL_ReleaseGPUComputePipeline(r.gpu,r.sky_compute);
         for(int i=0;i<TEX_COUNT;i++)release_texture(&r,&r.tex[i]);

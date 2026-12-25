@@ -283,6 +283,10 @@ pub struct Landscape {
     // the public draw list so the bay cannot submit a stale landscape.
     previous: Option<(Vec<Vertex>, Instances)>,
     complete: Option<([Vec3; BODIES], View)>,
+    // Local native draw-packet generation, independent of the terrain
+    // cache aging clock and the simulation. Only exact completed reuse
+    // preserves it.
+    output_revision: u64,
 }
 
 // All visible bodies share the allowance for newly sampled grids.
@@ -506,6 +510,12 @@ impl Landscape {
         self.map.remaining = None;
     }
 
+    /// Revision of the exact published terrain/tree/sprite draw arrays.
+    /// The arrays may be temporarily absent in a non-scenery frame.
+    pub(crate) fn output_revision(&self) -> u64 {
+        self.output_revision
+    }
+
     /// Geometry depends on camera-relative body origins, the view
     /// and the physical terrain snapshot. A frame can repeat while paused
     /// or when several draws consume one physics publication.
@@ -519,6 +529,9 @@ impl Landscape {
             (self.vertices, self.trees) = previous;
             return sky;
         }
+        // Any newly populated output (including a partial streamed map
+        // level) conservatively invalidates native residency.
+        self.output_revision = self.output_revision.wrapping_add(1);
         for (body, eye) in Body::ALL.into_iter().zip(eyes) {
             self.draw(terrain, body, eye, view);
         }

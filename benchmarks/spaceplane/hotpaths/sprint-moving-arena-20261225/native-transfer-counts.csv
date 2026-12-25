@@ -1,0 +1,5 @@
+case,variant,create_count,create_cpu_ns,map_count,map_cpu_ns,release_count,release_cpu_ns
+ascent2,A,13,581292,14,9105,13,13221
+ascent2,B,10,815175,12,11558,10,211664
+map2,A,8,1159446,9,8202,8,12328
+map2,B,7,721418,9,10556,7,11709
