@@ -28,7 +28,7 @@ impl Wing {
             span_cm: (100. * s.mount_depth).round() as u16,
             root_cm: (100. * s.height).round() as u16,
             tip_cm: (100. * s.wing_tip_chord()).round() as u16,
-            sweep_deg: 0,
+            sweep_deg: s.wing_sweep_deg,
             movable: s.control_surface,
         })
     }

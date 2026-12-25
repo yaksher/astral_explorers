@@ -18,10 +18,16 @@ pub(crate) use thumbnail::render as render_thumbnail;
 pub(super) const TEXTURED: u32 = 1 << 24;
 const MAX_BYTES: usize = 16 << 20;
 const MAX_LAYERS: usize = u8::MAX as usize;
+const MAX_ASSEMBLY_ART_LAYERS: usize = 32;
+const MAX_ASSEMBLY_ART_MODELS: usize = 32;
+const MAX_ASSEMBLY_ART_VERTICES: usize = 300_000;
+const MAX_ASSEMBLY_ART_INDICES: usize = 900_000;
 
 #[derive(Default)]
 pub struct Assets {
     models: BTreeMap<String, Option<Model>>,
+    assembly_paths: Vec<PathBuf>,
+    assembly_models: BTreeMap<PathBuf, AssemblyArt>,
     pub pixels: Vec<u8>,
     pub revision: u64,
 }
@@ -31,6 +37,48 @@ struct Model {
     indices: Vec<u32>,
     maps: Vec<PathBuf>,
     layers: Vec<u32>,
+}
+
+struct AssemblyArt {
+    model: Model,
+    center: [f32; 3],
+    upper: f32,
+    width: f32,
+    height: f32,
+}
+
+impl AssemblyArt {
+    fn new(model: Model) -> Option<Self> {
+        let mut lo = [f32::INFINITY; 3];
+        let mut hi = [f32::NEG_INFINITY; 3];
+        for &index in &model.indices {
+            let position = model.vertices[index as usize].pos;
+            for axis in 0..3 {
+                lo[axis] = lo[axis].min(position[axis]);
+                hi[axis] = hi[axis].max(position[axis]);
+            }
+        }
+        let center: [f32; 3] = std::array::from_fn(|i| (lo[i] + hi[i]) * 0.5);
+        let height = hi[1] - lo[1];
+        let width = model
+            .indices
+            .iter()
+            .map(|&i| {
+                let [x, _, z] = model.vertices[i as usize].pos;
+                2. * (x - center[0]).hypot(z - center[2])
+            })
+            .fold(0., f32::max);
+        if width < 1e-4 || height < 1e-4 {
+            return None;
+        }
+        Some(Self {
+            model,
+            center,
+            upper: hi[1],
+            width,
+            height,
+        })
+    }
 }
 
 fn invalid() -> io::Error {
@@ -181,8 +229,8 @@ impl Model {
     }
 }
 
-/// A bounded independent stock-art model, never installed into Assets or
-/// assembled selection geometry. Require complete regular texture pages
+/// A bounded independent stock-art model. The optional assembly renderer
+/// uses the same strict loader as the preview. Require complete regular texture pages
 /// rather than substituting the imported-model missing-page fallback.
 fn read_visual(path: &Path) -> Option<(Model, Vec<Option<Vec<u8>>>)> {
     if !path.symlink_metadata().ok()?.is_file() {
@@ -246,6 +294,18 @@ pub(crate) fn render_visual_thumbnail(path: &Path) -> Option<Vec<u8>> {
 
 impl Assets {
     pub fn prepare<'a>(&mut self, paths: impl Iterator<Item = &'a str>) {
+        self.prepare_with_visuals(paths, std::iter::empty());
+    }
+
+    pub(crate) fn prepare_with_visuals<'a>(
+        &mut self,
+        paths: impl Iterator<Item = &'a str>,
+        artwork: impl Iterator<Item = &'a Path>,
+    ) {
+        let mut visual: Vec<_> = artwork.collect();
+        visual.sort_unstable();
+        visual.dedup();
+        visual.truncate(MAX_ASSEMBLY_ART_MODELS);
         let mut wanted: Vec<_> = paths.filter(|p| !p.is_empty()).collect();
         wanted.sort_unstable();
         wanted.dedup();
@@ -254,6 +314,11 @@ impl Assets {
             .keys()
             .map(String::as_str)
             .eq(wanted.iter().copied())
+            && self
+                .assembly_paths
+                .iter()
+                .map(PathBuf::as_path)
+                .eq(visual.iter().copied())
         {
             return;
         }
@@ -297,7 +362,83 @@ impl Assets {
                 });
             }
         }
+        self.assembly_paths.clear();
+        self.assembly_paths
+            .extend(visual.iter().map(|path| path.to_path_buf()));
+        self.assembly_models.clear();
+        let first_art_layer = self.pixels.len() / ALBEDO_BYTES;
+        let mut vertices = 0;
+        let mut indices = 0;
+        for path in visual {
+            let Some((model, maps)) = read_visual(path) else {
+                continue;
+            };
+            let Some(mut art) = AssemblyArt::new(model) else {
+                continue;
+            };
+            let layers = self.pixels.len() / ALBEDO_BYTES;
+            if layers + maps.len() > MAX_LAYERS.min(first_art_layer + MAX_ASSEMBLY_ART_LAYERS)
+                || vertices + art.model.vertices.len() > MAX_ASSEMBLY_ART_VERTICES
+                || indices + art.model.indices.len() > MAX_ASSEMBLY_ART_INDICES
+            {
+                continue;
+            }
+            for (index, (layer, page)) in art.model.layers.iter_mut().zip(maps).enumerate() {
+                *layer = (layers + index + 1) as u32;
+                self.pixels
+                    .extend(page.expect("strict visual pages are complete"));
+            }
+            vertices += art.model.vertices.len();
+            indices += art.model.indices.len();
+            self.assembly_models.insert(path.to_path_buf(), art);
+        }
         self.revision += 1;
+    }
+
+    pub(crate) fn has_assembly_visuals(&self) -> bool {
+        !self.assembly_models.is_empty()
+    }
+
+    pub(crate) fn append_assembly_visual(
+        &self,
+        path: &Path,
+        vertices: &mut Vec<Vertex>,
+        indices: &mut Vec<u32>,
+        dimensions: [f32; 2],
+        added: [usize; 2],
+    ) -> bool {
+        let Some(art) = self.assembly_models.get(path) else {
+            return false;
+        };
+        let model = &art.model;
+        if added[0] + model.vertices.len() > MAX_ASSEMBLY_ART_VERTICES
+            || added[1] + model.indices.len() > MAX_ASSEMBLY_ART_INDICES
+        {
+            return false;
+        }
+        let width = dimensions[0] / art.width;
+        let height = dimensions[1] / art.height;
+        let base = vertices.len() as u32;
+        vertices.extend(model.vertices.iter().map(|source| {
+            let [x, y, z] = source.pos;
+            let [nx, ny, nz] = source.normal;
+            let mut vertex = *source;
+            vertex.pos = [
+                (x - art.center[0]) * width,
+                (y - art.upper) * height,
+                (z - art.center[2]) * width,
+            ];
+            let normal = [nx / width, ny / height, nz / width];
+            let length = normal.into_iter().map(|v| v * v).sum::<f32>().sqrt();
+            vertex.normal = normal.map(|v| v / length);
+            vertex.part = 0;
+            if source.part != 0 {
+                vertex.part |= TEXTURED | (model.layers[source.part as usize - 1] << 8);
+            }
+            vertex
+        }));
+        indices.extend(model.indices.iter().map(|index| base + index));
+        true
     }
 
     pub(super) fn append(
@@ -382,6 +523,34 @@ mod tests {
             std::os::unix::fs::symlink(other, &texture).unwrap();
             assert!(visual_mesh(&model).is_none());
         }
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn assembly_stock_art_shares_and_reuses_texture_array() {
+        let dir = std::env::temp_dir().join(format!("astral-assembly-art-{}", std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        let stock = dir.join("stock.aem");
+        let local = dir.join("local.aem");
+        let texture = dir.join("42.rgba");
+        fs::write(&stock, triangle()).unwrap();
+        fs::write(&local, triangle()).unwrap();
+        fs::write(&texture, vec![72; ALBEDO_BYTES]).unwrap();
+
+        let mut assets = Assets::default();
+        assets.prepare_with_visuals(local.to_str().into_iter(), [stock.as_path()].into_iter());
+        assert_eq!(assets.pixels.len(), 2 * ALBEDO_BYTES);
+        assert_eq!(assets.assembly_models[stock.as_path()].model.layers, [2]);
+        let revision = assets.revision;
+        fs::remove_file(texture).unwrap();
+        assets.prepare_with_visuals(local.to_str().into_iter(), [stock.as_path()].into_iter());
+        assert_eq!(assets.revision, revision);
+        assert!(assets.has_assembly_visuals());
+
+        assets.prepare(std::iter::empty());
+        assets.prepare_with_visuals(std::iter::empty(), [stock.as_path()].into_iter());
+        assert!(assets.pixels.is_empty());
+        assert!(!assets.has_assembly_visuals());
         fs::remove_dir_all(dir).unwrap();
     }
 

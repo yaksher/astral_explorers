@@ -125,18 +125,40 @@ The full unmodified screenshots and KFRs are local test outputs, not
 repository artwork or gameplay data. The small montage and exact
 hashes preserve the neutral visual evidence.
 
-## Deliberate scope boundary
+## Playable catalogue and rigid hull art
 
-The new entries are selectable in the ordinary editor catalogue and
-show their independent original art in the actual static/rotating
-preview and icon pathways. The assembled 3D view still uses the
-previous generic stock representation. There is not presently a
-separate primary display-only hull buffer: the stock model mesh also
-feeds `surface_hit` selection and strut attachment and supplies native
-draw/record ranges. Replacing or morphing it here would change the
-geometry used for those unrelated operations. The [routing
-plan](ROUTING_PLAN.md) describes the later separate display geometry
-needed before live body artwork and [visual seam morphing](SEAM_MORPH.md)
-can be enabled without altering stock semantics. No flight, vehicle
-dynamics, propulsion, control or functional attachment tests or changes
-were made in this appearance work.
+The editor has 153 stock parts. Find the new civilian hardware by name
+or category. The 106 stock artwork routes resolve to 87 different AEM
+meshes. The strut fitting tool loads the remaining mesh through its own
+icon. The six engine pack reference cards use existing playable
+multi-nozzle parts whose visible bells follow the installed socket
+pattern.
+
+The playable presets cover propulsion, tanks, adapters, stage releases,
+docking port variants, command modules, power and recovery hardware,
+landing gear and aircraft parts. Wing spans, chords and sweep use the
+same editable panel geometry and flight model as the original stock
+wings. The PT6A-140 style turboprop uses a low-speed thrust approximation
+with ambient oxygen and the existing liquid fuel supply. It has no blade
+animation or pitch control.
+
+A visual row with code, model and assembly = true can provide the fitted
+exterior for an opted-in rigid axial module or a nominal cylindrical
+tank. The renderer fits its height and radial envelope to the resolved
+part size. Picking and strut attachments use the original procedural
+triangles. Missing or malformed art, resized or tapered shells, damage,
+debris, and moving hardware use the procedural geometry. This keeps
+working nozzles, gear, controls and cockpit features visible. The art used
+in the picker remains independent of its flight geometry.
+
+The fairings are placeable covers. The rover wheels roll and brake.
+The camera, antenna, folded arm and NSTAR housing are fixed payloads.
+The Hubble solar wing produces power in its fixed pose. Fairing
+jettison, driven rover wheels, antenna or arm articulation, power-limited
+ion thrust and single-mesh seam deformation remain separate features.
+The new ratings reuse the existing game systems and are approximations
+where the hardware survey does not establish directly usable parameters.
+
+The earlier capture results above apply to the preview-only route
+before the live hull option was added. See [task 13](../../tracker/13.md)
+for gameplay checks and [task 30](../../tracker/30.md) for renderer checks.

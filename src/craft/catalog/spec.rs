@@ -151,10 +151,15 @@ pub struct Spec {
     #[serde(default)]
     pub wing_area: f64,
     #[serde(default)]
+    pub wing_sweep_deg: i16,
+    #[serde(default)]
     pub control_surface: bool,
     #[serde(default)]
     pub runway_wheel: bool,
     pub category: Option<PartCategory>,
+    /// Mate the forward cap using the existing androgynous docking rules.
+    #[serde(default)]
+    pub docking: bool,
     /// Metres lost at failure. A motor folds up from the skirt.
     /// A rail folds across the mounting gap about its mass center.
     /// A tank can buckle axially toward its upper collar.
@@ -417,6 +422,11 @@ impl Spec {
             "invalid radial wing area",
         )?;
         require(
+            self.wing_sweep_deg == 0
+                || self.wing_area > 0. && Wing::SWEEP_DEG.contains(&i32::from(self.wing_sweep_deg)),
+            "wing sweep needs a lifting panel and an angle between -60 and 60 degrees",
+        )?;
+        require(
             !self.control_surface || self.wing_area > 0.,
             "control_surface needs wing_area",
         )?;
@@ -555,6 +565,10 @@ impl Spec {
             "a probe cannot have crew seats",
         )?;
         require(!self.cabin || self.crew > 0, "a cabin requires crew seats")?;
+        require(
+            !self.docking || matches!(self.profile, Module { radial: false }),
+            "a docking port requires an axial module",
+        )?;
         require(
             self.chute_area == 0.
                 || self.deploy_altitude > 0. && matches!(self.profile, Module { .. }),

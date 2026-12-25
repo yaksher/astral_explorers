@@ -2,10 +2,12 @@
 # directory; never sets Spec.model or changes catalogue identity.
 [[parts]]
 code = 401
+assembly = true
 model = "SIC/model.aem"
 
 [[parts]]
 code = 405
+assembly = true
 model = "SIVB/model.aem"
 
 [[parts]]
@@ -58,6 +60,7 @@ model = "catalogue/40-atr-cabin/model.aem"
 # Candidate renderer-side mapping rows. Paths are relative to content/art.
 [[parts]]
 code = 620
+assembly = true
 model = "catalogue/32-perseverance-battery/model.aem"
 
 [[parts]]
@@ -70,6 +73,7 @@ model = "catalogue/34-hubble-sa3/model.aem"
 
 [[parts]]
 code = 623
+assembly = true
 model = "catalogue/35-mmrtg/model.aem"
 
 [[parts]]
@@ -82,6 +86,7 @@ model = "catalogue/31-apollo-ringsail/model.aem"
 
 [[parts]]
 code = 626
+assembly = true
 model = "catalogue/36-hubble-wheels/model.aem"
 
 # Renderer-only appearance fragment; merge into content/art/visuals.toml.
@@ -89,52 +94,380 @@ model = "catalogue/36-hubble-wheels/model.aem"
 
 [[parts]]
 code = 640
+assembly = true
 model = "catalogue/18-electron/model.aem"
 
 [[parts]]
 code = 641
+assembly = true
 model = "catalogue/18-falcon/model.aem"
 
 [[parts]]
 code = 642
+assembly = true
 model = "catalogue/18-game-small/model.aem"
 
 [[parts]]
 code = 643
+assembly = true
 model = "catalogue/18-game-medium/model.aem"
 
 [[parts]]
 code = 644
+assembly = true
 model = "catalogue/19-centaur/model.aem"
 
 [[parts]]
 code = 645
+assembly = true
 model = "catalogue/20-gr1/model.aem"
 
 [[parts]]
 code = 646
+assembly = true
 model = "catalogue/20-mars/model.aem"
 
 [[parts]]
 code = 647
+assembly = true
 model = "catalogue/20-lm-descent/model.aem"
 
 [[parts]]
 code = 648
+assembly = true
 model = "catalogue/21-lvsa/model.aem"
 
 [[parts]]
 code = 649
+assembly = true
 model = "catalogue/22-sic/model.aem"
 
 [[parts]]
 code = 650
+assembly = true
 model = "catalogue/24-atlas-lpf/model.aem"
 
 [[parts]]
 code = 651
+assembly = true
 model = "catalogue/24-electron/model.aem"
 # Existing stock SII: appearance mapping only. Its stock record is unchanged.
 [[parts]]
 code = 403
+assembly = true
 model = "catalogue/19-sii/model.aem"
+
+# Civilian tank and fitting artwork.
+
+[[parts]]
+code = 680
+assembly = true
+model = "catalogue/18-electron/model.aem"
+
+[[parts]]
+code = 681
+assembly = true
+model = "catalogue/18-electron-upper/model.aem"
+
+[[parts]]
+code = 682
+assembly = true
+model = "catalogue/18-falcon/model.aem"
+
+[[parts]]
+code = 683
+assembly = true
+model = "catalogue/18-falcon-upper/model.aem"
+
+[[parts]]
+code = 684
+assembly = true
+model = "catalogue/18-game-small/model.aem"
+
+[[parts]]
+code = 685
+assembly = true
+model = "catalogue/18-game-medium/model.aem"
+
+[[parts]]
+code = 686
+assembly = true
+model = "catalogue/19-centaur/model.aem"
+
+[[parts]]
+code = 687
+assembly = true
+model = "catalogue/19-game-medium/model.aem"
+
+[[parts]]
+code = 688
+assembly = true
+model = "catalogue/20-gr1/model.aem"
+
+[[parts]]
+code = 689
+assembly = true
+model = "catalogue/20-rcs/model.aem"
+
+[[parts]]
+code = 690
+assembly = true
+model = "catalogue/20-surveyor/model.aem"
+
+[[parts]]
+code = 691
+assembly = true
+model = "catalogue/20-mars/model.aem"
+
+[[parts]]
+code = 692
+assembly = true
+model = "catalogue/20-lm-ascent/model.aem"
+
+[[parts]]
+code = 693
+assembly = true
+model = "catalogue/20-lm-descent/model.aem"
+
+[[parts]]
+code = 694
+assembly = true
+model = "catalogue/20-service/model.aem"
+
+[[parts]]
+code = 695
+model = "catalogue/21-lvsa/model.aem"
+
+[[parts]]
+code = 696
+model = "catalogue/22-lightband/model.aem"
+
+[[parts]]
+code = 697
+model = "catalogue/22-falcon/model.aem"
+
+[[parts]]
+code = 698
+model = "catalogue/22-electron/model.aem"
+
+[[parts]]
+code = 699
+model = "catalogue/23-shuttle/model.aem"
+
+[[parts]]
+code = 700
+model = "catalogue/25-dragon/model.aem"
+
+[[parts]]
+code = 701
+model = "catalogue/25-ida2/model.aem"
+
+[[parts]]
+code = 407
+model = "catalogue/22-sic/model.aem"
+
+[[parts]]
+code = 409
+model = "catalogue/22-sii/model.aem"
+
+# Airframe and wheel artwork. Existing turbine parts retain their specs.
+
+[[parts]]
+code = 442
+model = "catalogue/41-hf120/model.aem"
+
+[[parts]]
+code = 443
+model = "catalogue/42-pw1524g/model.aem"
+
+[[parts]]
+code = 720
+model = "catalogue/39-sic-fin/model.aem"
+
+[[parts]]
+code = 721
+model = "catalogue/40-dove-lf/model.aem"
+
+[[parts]]
+code = 722
+model = "catalogue/40-atr-lf/model.aem"
+
+[[parts]]
+code = 723
+model = "catalogue/43-skyhawk-wing/model.aem"
+
+[[parts]]
+code = 724
+model = "catalogue/44-737-wing/model.aem"
+
+[[parts]]
+code = 725
+model = "catalogue/45-cub-rudder/model.aem"
+
+[[parts]]
+code = 726
+model = "catalogue/46-archer-stabilator/model.aem"
+
+[[parts]]
+code = 727
+model = "catalogue/47-shuttle-elevon/model.aem"
+
+[[parts]]
+code = 728
+model = "catalogue/48-caravan-gear/model.aem"
+
+[[parts]]
+code = 729
+model = "catalogue/48-dash8-gear/model.aem"
+
+[[parts]]
+code = 730
+model = "catalogue/later-sojourner-wheel/model.aem"
+
+[[parts]]
+code = 731
+model = "catalogue/later-perseverance-wheel/model.aem"
+
+[[parts]]
+code = 750
+model = "catalogue/26-marco/model.aem"
+
+[[parts]]
+code = 751
+model = "catalogue/27-voyager-bus/model.aem"
+
+[[parts]]
+code = 752
+model = "catalogue/28-friendship7/model.aem"
+
+[[parts]]
+code = 753
+model = "catalogue/29-columbia/model.aem"
+
+[[parts]]
+code = 754
+model = "catalogue/30-eagle-cabin/model.aem"
+
+[[parts]]
+code = 755
+model = "catalogue/31-mercury-ringsail/model.aem"
+
+[[parts]]
+code = 756
+model = "catalogue/31-apollo-ringsail/model.aem"
+
+[[parts]]
+code = 757
+assembly = true
+model = "catalogue/36-hubble-wheels/model.aem"
+
+[[parts]]
+code = 758
+model = "catalogue/37-surveyor/model.aem"
+
+[[parts]]
+code = 759
+model = "catalogue/38-eagle/model.aem"
+
+[[parts]]
+code = 760
+model = "catalogue/later-columbus/model.aem"
+
+[[parts]]
+code = 761
+assembly = true
+model = "catalogue/later-iss-oru/model.aem"
+
+[[parts]]
+code = 762
+model = "catalogue/later-mastcam-z/model.aem"
+
+[[parts]]
+code = 763
+assembly = true
+model = "catalogue/later-voyager-hga/model.aem"
+
+[[parts]]
+code = 764
+model = "catalogue/later-canadarm2/model.aem"
+
+[[parts]]
+code = 765
+assembly = true
+model = "catalogue/later-nstar/model.aem"
+
+[[parts]]
+code = 427
+model = "catalogue/01-rutherford/model.aem"
+
+[[parts]]
+code = 430
+model = "catalogue/02-merlin/model.aem"
+
+[[parts]]
+code = 435
+model = "catalogue/03-rs25/model.aem"
+
+[[parts]]
+code = 436
+model = "catalogue/04-f1/model.aem"
+
+[[parts]]
+code = 429
+model = "catalogue/05-rutherford-vac/model.aem"
+
+[[parts]]
+code = 433
+model = "catalogue/06-rl10/model.aem"
+
+[[parts]]
+code = 432
+model = "catalogue/07-merlin-vac/model.aem"
+
+[[parts]]
+code = 406
+model = "catalogue/08-j2/model.aem"
+
+[[parts]]
+code = 421
+model = "catalogue/09-psom-xl/model.aem"
+
+[[parts]]
+code = 422
+model = "catalogue/10-p120c/model.aem"
+
+[[parts]]
+code = 423
+model = "catalogue/11-gr1/model.aem"
+
+[[parts]]
+code = 425
+model = "catalogue/12-sm-quad/model.aem"
+
+[[parts]]
+code = 426
+model = "catalogue/13-surveyor/model.aem"
+
+[[parts]]
+code = 424
+model = "catalogue/14-mle/model.aem"
+
+[[parts]]
+code = 437
+model = "catalogue/15-aps/model.aem"
+
+[[parts]]
+code = 439
+model = "catalogue/16-dps/model.aem"
+
+[[parts]]
+code = 412
+model = "catalogue/16-dps/model.aem"
+
+[[parts]]
+code = 438
+model = "catalogue/17-sps/model.aem"
+
+[[parts]]
+code = 766
+model = "catalogue/later-pt6a-140/model.aem"

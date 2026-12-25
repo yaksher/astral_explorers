@@ -11,11 +11,13 @@ use std::{collections::HashMap, fs::File, io::Read, path::Path};
 enum Page {
     Static(Part),
     Mesh(Part, u16),
+    Strut,
 }
 
 #[derive(Default)]
 pub(crate) struct Thumbnails {
     cache: HashMap<Part, Option<Vec<u8>>>,
+    strut: Option<Option<Vec<u8>>>,
     pages: Vec<Page>,
     visible: Vec<Page>,
     previews: HashMap<Part, Option<Preview>>,
@@ -42,7 +44,7 @@ fn read_icon(path: &Path) -> Option<Vec<u8>> {
 
 fn load(part: Part) -> Option<Vec<u8>> {
     let spec = part.spec();
-    let mut bytes = if let Some(bytes) =
+    let bytes = if let Some(bytes) =
         crate::visual_art::model(part).and_then(crate::vehicle::render_visual_thumbnail)
     {
         bytes
@@ -53,6 +55,10 @@ fn load(part: Part) -> Option<Vec<u8>> {
     } else {
         crate::vehicle::render_thumbnail(Path::new(&*spec.model))?
     };
+    Some(premultiply(bytes))
+}
+
+fn premultiply(mut bytes: Vec<u8>) -> Vec<u8> {
     // Premultiply before filtering and generating mipmaps so transparent
     // texels don't leave a dark fringe around a small silhouette.
     for [r, g, b, a] in bytes.as_chunks_mut::<4>().0 {
@@ -60,7 +66,7 @@ fn load(part: Part) -> Option<Vec<u8>> {
             *channel = ((u16::from(*channel) * u16::from(*a) + 127) / 255) as u8;
         }
     }
-    Some(bytes)
+    bytes
 }
 
 impl Thumbnails {
@@ -88,6 +94,22 @@ impl Thumbnails {
             return false;
         }
         self.draw_page(Page::Static(part), x, y, size, before);
+        true
+    }
+
+    pub(crate) fn push_strut(&mut self, x: f32, y: f32, size: f32, before: usize) -> bool {
+        if self.draws.len() >= MAX_THUMBNAILS
+            || self
+                .strut
+                .get_or_insert_with(|| {
+                    let path = crate::visual_art::strut_model()?;
+                    crate::vehicle::render_visual_thumbnail(&path).map(premultiply)
+                })
+                .is_none()
+        {
+            return false;
+        }
+        self.draw_page(Page::Strut, x, y, size, before);
         true
     }
 
@@ -200,6 +222,7 @@ impl Thumbnails {
             }
             let pixels = match page {
                 Page::Static(part) => self.cache[part].as_ref().unwrap(),
+                Page::Strut => self.strut.as_ref().unwrap().as_ref().unwrap(),
                 Page::Mesh(part, phase) => {
                     let p = self.previews[part].as_ref().unwrap();
                     if *phase == 0 { &p.default } else { &p.moving }

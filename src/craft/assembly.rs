@@ -1097,3 +1097,70 @@ mod tests {
         }
     }
 }
+#[cfg(test)]
+mod hardware_catalogue_tests {
+    use super::*;
+    use crate::flight::Flight;
+
+    #[test]
+    fn hardware_presets_keep_their_attachments_and_save_codes() {
+        let mut craft = Craft::empty();
+        for (slot, (code, name)) in [
+            (700, "DragonDockingPort"),
+            (750, "MarCOCore"),
+            (680, "ElectronCoreTank"),
+            (758, "SurveyorLandingGear"),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let part = Part::from_code(code).unwrap();
+            assert_eq!(part.spec().name.as_ref(), name);
+            craft.insert(part, slot).unwrap();
+        }
+        let wing = Part::from_code(723).unwrap();
+        assert_eq!(wing.spec().name.as_ref(), "SkyhawkWing");
+        let pair = craft.attach(wing, 2, 90, 0, 2).unwrap();
+
+        let saved = Craft::decode(&craft.encode()).unwrap();
+        assert_eq!(saved, craft);
+        let report = saved.check();
+        let parts = report.instances();
+        assert_eq!(parts.len(), 6);
+        for adjacent in parts[..4].windows(2) {
+            assert!((adjacent[0].bottom() - adjacent[1].depth).abs() < 0.00001);
+        }
+        let wings = &parts[4..];
+        assert!(
+            wings
+                .iter()
+                .all(|p| p.index == pair && p.wing.is_some_and(|panel| panel.preset == wing))
+        );
+        assert!((wings[0].x - wings[1].x).abs() > parts[2].part.spec().width);
+        assert!((wings[0].x + wings[1].x).abs() < 0.00001);
+        assert!(report.loaded_amounts(2).unwrap()[0] > 0.);
+        assert!(parts[0].part.docking_port());
+        assert!(parts[1].part.command());
+        assert!(parts[3].part.gear());
+    }
+
+    #[test]
+    fn historic_ringsail_packs_arm_on_the_recovery_stage() {
+        for (pack_code, pod_code) in [(755, 752), (756, 753)] {
+            let mut craft = Craft::empty();
+            let pack = Part::from_code(pack_code).unwrap();
+            let pod = Part::from_code(pod_code).unwrap();
+            craft.insert(pod, 0).unwrap();
+            craft.insert(pack, 0).unwrap();
+            let restored = Craft::decode(&craft.encode()).unwrap();
+            assert_eq!(restored.part(0), Some(pack));
+            assert_eq!(restored.part(1), Some(pod));
+            assert!(pod.command());
+            let mut flight = Flight::try_new(&restored).unwrap();
+            flight.launch();
+            assert!(!flight.parachute(0).unwrap().armed);
+            assert!(flight.stage());
+            assert!(flight.parachute(0).unwrap().armed);
+        }
+    }
+}

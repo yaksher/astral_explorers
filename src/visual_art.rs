@@ -24,6 +24,13 @@ struct Manifest {
 struct Entry {
     code: u16,
     model: PathBuf,
+    #[serde(default)]
+    assembly: bool,
+}
+
+struct Art {
+    path: PathBuf,
+    assembly: bool,
 }
 
 fn resolve(root: &Path, name: &Path) -> Option<PathBuf> {
@@ -43,7 +50,7 @@ fn resolve(root: &Path, name: &Path) -> Option<PathBuf> {
     path.starts_with(root).then_some(path)
 }
 
-fn load(root: &Path) -> Option<BTreeMap<u16, PathBuf>> {
+fn load(root: &Path) -> Option<BTreeMap<u16, Art>> {
     let root = root.canonicalize().ok()?;
     let manifest = root.join("visuals.toml");
     if !manifest.symlink_metadata().ok()?.is_file() {
@@ -69,23 +76,44 @@ fn load(root: &Path) -> Option<BTreeMap<u16, PathBuf>> {
             return None;
         }
         if let Some(model) = resolve(&root, &row.model) {
-            result.insert(row.code, model);
+            result.insert(
+                row.code,
+                Art {
+                    path: model,
+                    assembly: row.assembly,
+                },
+            );
         }
     }
     Some(result)
 }
 
-static ART: LazyLock<BTreeMap<u16, PathBuf>> =
+static ART: LazyLock<BTreeMap<u16, Art>> =
     LazyLock::new(|| load(&stock_content_dir().join("art")).unwrap_or_default());
 
-pub(crate) fn model(part: Part) -> Option<&'static Path> {
+fn art(part: Part) -> Option<&'static Art> {
     let spec = part.spec();
     // Never route external imported parts or excluded previews through this
     // optional stock-art mapping. Keep the existing preview gate unchanged.
     if !spec.model.is_empty() || !crate::part_preview::civilian(part) {
         return None;
     }
-    ART.get(&spec.code).map(PathBuf::as_path)
+    ART.get(&spec.code)
+}
+
+pub(crate) fn model(part: Part) -> Option<&'static Path> {
+    art(part).map(|entry| entry.path.as_path())
+}
+
+pub(crate) fn assembly_model(part: Part) -> Option<&'static Path> {
+    art(part)
+        .filter(|entry| entry.assembly)
+        .map(|entry| entry.path.as_path())
+}
+
+pub(crate) fn strut_model() -> Option<PathBuf> {
+    let root = stock_content_dir().join("art").canonicalize().ok()?;
+    resolve(&root, Path::new("catalogue/21-strut/model.aem"))
 }
 
 #[cfg(test)]
@@ -124,7 +152,10 @@ model="missing.aem"
         .unwrap();
         let map = load(&d).unwrap();
         assert_eq!(map.len(), 1);
-        assert_eq!(map[&7], d.join("ok.aem").canonicalize().unwrap());
+        assert_eq!(map[&7].path, d.join("ok.aem").canonicalize().unwrap());
+        assert!(!map[&7].assembly);
+        fs::write(&path, " [[parts]]\ncode=7\nmodel='ok.aem'\nassembly=true\n").unwrap();
+        assert!(load(&d).unwrap()[&7].assembly);
         fs::write(
             &path,
             r#"

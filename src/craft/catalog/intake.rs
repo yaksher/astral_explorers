@@ -10,6 +10,7 @@ pub enum Turbine {
     LowBypass,
     LightFan,
     GearedFan,
+    Turboprop,
 }
 
 impl Turbine {
@@ -37,6 +38,15 @@ impl Turbine {
                 [0.7, 0.53, 0.99],
                 [0.88, 0.36, 0.91],
                 [1.05, 0., 0.],
+            ],
+            // Approximate installed propeller thrust. The source catalogue
+            // gives shaft power. The thrust knots are gameplay estimates.
+            Self::Turboprop => [
+                [0., 1., 1.],
+                [0.15, 0.77, 1.],
+                [0.3, 0.48, 0.96],
+                [0.45, 0.24, 0.85],
+                [0.62, 0., 0.],
             ],
             Self::GearedFan => [
                 [0., 1., 1.],

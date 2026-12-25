@@ -6,7 +6,7 @@ use crate::{
     vehicle::{self, Brace, Mesh, Plume, Vertex},
 };
 use astral_explorers::{
-    craft::{Craft, Group, Instance, Report, StackSize},
+    craft::{Craft, Group, Instance, Profile, Report, StackSize, TankShape},
     flight::{self, Body, Debris, Flight, Gear, PartCrush, Status, Vec3},
 };
 use std::f32::consts::TAU;
@@ -123,6 +123,8 @@ pub struct Model {
     outputs: Vec<Plume>,
     pending_outputs: Vec<Plume>,
     pick_count: usize,
+    // Procedural hardware triangles remain authoritative when stock art is drawn.
+    pick_indices: Vec<u32>,
     configuration: Configuration,
     last_pick: Option<(Vec3, Vec3, Option<usize>)>,
     editor_pick: std::cell::RefCell<editor_pick::Index>,
@@ -179,6 +181,26 @@ fn append_poses(
         floats
     }));
     (first as u32, (buffer.len() - first) as u32)
+}
+
+fn assembly_art_eligible(instance: Instance) -> bool {
+    let part = instance.part;
+    match part.spec().profile {
+        Profile::Module { radial: false } => {
+            !part.command() && !part.chute() && !part.docking_port()
+        }
+        Profile::Tank { .. } => {
+            !instance.hardware().tapered()
+                && instance.tank.is_none_or(|actual| {
+                    TankShape::for_part(part).is_some_and(|nominal| {
+                        actual.top_cm == nominal.top_cm
+                            && actual.bottom_cm == nominal.bottom_cm
+                            && actual.height_cm == nominal.height_cm
+                    })
+                })
+        }
+        _ => false,
+    }
 }
 
 impl Model {
@@ -245,17 +267,37 @@ impl Model {
         self.canopy = 0..0;
         self.rig = None;
         self.revision += 1;
-        self.mesh.imports.prepare(
+        // Folded collars can press the adjacent member's skin as well.
+        let neutral = folds.iter().all(|fold| *fold == PartCrush::default());
+        let art_path = |slot: usize, instance: Instance| {
+            if neutral
+                && !matches!(site, SiteView::Overview { .. })
+                && cockpit != Some(slot)
+                && damage.get(slot).copied().unwrap_or(0) == 0
+                && assembly_art_eligible(instance)
+            {
+                crate::visual_art::assembly_model(instance.part)
+            } else {
+                None
+            }
+        };
+        self.mesh.imports.prepare_with_visuals(
             instances
                 .iter()
                 .chain(debris.clone().flat_map(|d| d.instances()))
                 .map(|i| i.part.spec().model.as_ref()),
+            instances
+                .iter()
+                .enumerate()
+                .filter_map(|(slot, &instance)| art_path(slot, instance)),
         );
+        let has_visuals = self.mesh.imports.has_assembly_visuals();
         if assembly
             && damage.is_empty()
             && folds.is_empty()
             && outputs.is_empty()
             && cockpit.is_none()
+            && !has_visuals
         {
             self.assembly_mesh
                 .build(&mut self.mesh, instances, deployed);
@@ -272,6 +314,10 @@ impl Model {
                 0..self.pick_count,
                 brace,
             ));
+        }
+        self.pick_indices.clear();
+        if has_visuals {
+            self.apply_assembly_art(instances, art_path);
         }
         if deck {
             platform(&mut self.mesh);
@@ -325,6 +371,70 @@ impl Model {
             cached.count = self.mesh.indices.len() as u32 - cached.first;
         }
     }
+    fn apply_assembly_art<'a>(
+        &mut self,
+        instances: &[Instance],
+        path: impl Fn(usize, Instance) -> Option<&'a std::path::Path>,
+    ) {
+        // The struts already used the original triangles. Keep their draw
+        // geometry in order while replacing only the member draw spans.
+        let base_vertices = self.mesh.vertices.len();
+        let mut added_indices = 0;
+        std::mem::swap(&mut self.mesh.indices, &mut self.pick_indices);
+        let mut start = 0;
+        let original = &self.pick_indices[..self.pick_count];
+        while start < original.len() {
+            let slot = self.mesh.vertices[original[start] as usize].slot;
+            let mut end = start + 3;
+            while end < original.len() && self.mesh.vertices[original[end] as usize].slot == slot {
+                end += 3;
+            }
+            let first = self.mesh.indices.len();
+            let vertices = self.mesh.vertices.len();
+            let added = [vertices - base_vertices, added_indices];
+            let i = slot as usize;
+            let rendered = instances.get(i).and_then(|&instance| {
+                let model = path(i, instance)?;
+                self.mesh
+                    .imports
+                    .append_assembly_visual(
+                        model,
+                        &mut self.mesh.vertices,
+                        &mut self.mesh.indices,
+                        [instance.width(), instance.height()],
+                        added,
+                    )
+                    .then_some(instance)
+            });
+            if let Some(instance) = rendered {
+                let transform = instance.transform();
+                for vertex in &mut self.mesh.vertices[vertices..] {
+                    vertex.pos = transform.point(vertex.pos);
+                    vertex.normal = transform.direction(vertex.normal);
+                    vertex.slot = slot;
+                    vertex.logical = instance.index as u32;
+                    vertex.part |= u32::from(instance.floating) << 28;
+                }
+                added_indices += self.mesh.indices.len() - first;
+            } else {
+                self.mesh.indices.extend_from_slice(&original[start..end]);
+            }
+            start = end;
+        }
+        self.mesh
+            .indices
+            .extend_from_slice(&self.pick_indices[self.pick_count..]);
+        self.pick_indices.truncate(self.pick_count);
+    }
+
+    fn hardware_triangles(&self) -> &[u32] {
+        if self.pick_indices.is_empty() {
+            &self.mesh.indices[..self.pick_count]
+        } else {
+            &self.pick_indices
+        }
+    }
+
     /// Scale each physical nozzle to its available power. A throttle change
     /// alone only changes the frame uniforms, never the retained mesh.
     fn flight(&mut self, instances: &[Instance], near_site: bool, f: &Flight) -> bool {
@@ -548,7 +658,7 @@ impl Model {
     fn surface_hit(&self, o: Vec3, d: Vec3) -> Option<(&Vertex, f64)> {
         if self.active_flex == 0 {
             let vertices = &self.mesh.vertices;
-            let indices = &self.mesh.indices[..self.pick_count];
+            let indices = self.hardware_triangles();
             let mut index = self.editor_pick.borrow_mut();
             index.prepare(self.revision, vertices, indices);
             return index
@@ -566,7 +676,7 @@ impl Model {
         let mut best = f64::INFINITY;
         let mut hit = None;
         // Two-sided Möller–Trumbore. Keep the nearest positive intersection.
-        for tri in self.mesh.indices[..self.pick_count].chunks_exact(3) {
+        for tri in self.hardware_triangles().chunks_exact(3) {
             let a = point(tri[0]);
             let b = point(tri[1]) - a;
             let c = point(tri[2]) - a;
@@ -1278,6 +1388,75 @@ mod tests {
         let target = Vec3::new(2.17, -11.5, -1.2);
         let hit = origin + direction * (target - origin).dot(camera.forward);
         assert!((hit - target).len() < 1e-5);
+    }
+
+    #[test]
+    fn neutral_stock_art_keeps_procedural_picking_and_damage_fallback() {
+        use astral_explorers::craft::Part;
+
+        let template = Craft::default().check().instances()[0];
+        let instance = Instance {
+            part: Part::SIC,
+            ..template
+        };
+        assert!(assembly_art_eligible(instance));
+        assert!(!assembly_art_eligible(template));
+        let mut resized = TankShape::for_part(instance.part).unwrap();
+        resized.height_cm += 1;
+        assert!(!assembly_art_eligible(Instance {
+            tank: Some(resized),
+            ..instance
+        }));
+
+        let mut procedural = Mesh::default();
+        vehicle::build(&mut procedural, &[instance], false, &[0], &[], None);
+        let mut model = Model::default();
+        model.update(
+            &[instance],
+            [],
+            Configuration::default(),
+            (&[0], &[]),
+            &[],
+            [],
+        );
+        assert_eq!(model.hardware_triangles(), procedural.indices);
+        assert_ne!(model.mesh.indices, procedural.indices);
+        assert!(
+            model
+                .mesh
+                .indices
+                .iter()
+                .all(|&i| i as usize >= procedural.vertices.len())
+        );
+        let ray = (Vec3::new(30., -12., 0.), Vec3::new(-1., 0., 0.));
+        let expected = model.surface_hit(ray.0, ray.1).map(|(v, t)| (v.logical, t));
+        assert!(expected.is_some());
+        let array_revision = model.mesh.imports.revision;
+        model.update(
+            &[instance],
+            [],
+            Configuration::default(),
+            (&[0], &[]),
+            &[],
+            [],
+        );
+        assert_eq!(model.mesh.imports.revision, array_revision);
+
+        model.update(
+            &[instance],
+            [],
+            Configuration::default(),
+            (&[1], &[]),
+            &[],
+            [],
+        );
+        assert!(model.pick_indices.is_empty());
+        assert_eq!(model.hardware_triangles(), procedural.indices);
+        assert_eq!(model.mesh.indices, procedural.indices);
+        assert_eq!(
+            model.surface_hit(ray.0, ray.1).map(|(v, t)| (v.logical, t)),
+            expected
+        );
     }
 
     #[test]

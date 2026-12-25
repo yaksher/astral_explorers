@@ -798,6 +798,7 @@ impact = 90_000
 [[parts]]
 name = "DockingRing"
 code = 420
+docking = true
 label = "NDS port"
 title = "NASA docking system"
 kind = "Androgynous docking port"
@@ -1463,15 +1464,15 @@ name = "DoveFrontCabin"
 code = 605
 label = "Dove front"
 title = "Dove-style front passenger cabin"
-kind = "Cockpit appearance / no command"
-category = "utility"
+kind = "Crew command / 2 seats"
+category = "pods"
 profile = { shape = "module" }
-height = 2.3
-width = 2.5
-dry = 2250
+height = 3.15
+width = 1.9
+dry = 320
 impact = 340000
-crew = 4
-cabin = true
+crew = 2
+cabin = false
 
 [[parts]]
 name = "DovePassengerCabin"
@@ -1481,9 +1482,9 @@ title = "Dove-style passenger cabin"
 kind = "Generic passenger space / no command"
 category = "utility"
 profile = { shape = "module" }
-height = 2.3
-width = 2.5
-dry = 2250
+height = 2.15
+width = 1.9
+dry = 270
 impact = 340000
 crew = 4
 cabin = true
@@ -1493,15 +1494,15 @@ name = "AtrFrontCabin"
 code = 607
 label = "ATR front"
 title = "ATR-style front passenger cabin"
-kind = "Cockpit appearance / no command"
-category = "utility"
+kind = "Crew command / 2 seats"
+category = "pods"
 profile = { shape = "module" }
-height = 2.3
-width = 2.5
-dry = 2250
+height = 4.2
+width = 2.95
+dry = 885
 impact = 340000
-crew = 4
-cabin = true
+crew = 2
+cabin = false
 
 [[parts]]
 name = "AtrPassengerCabin"
@@ -1511,11 +1512,11 @@ title = "ATR-style passenger cabin"
 kind = "Generic passenger space / no command"
 category = "utility"
 profile = { shape = "module" }
-height = 2.3
-width = 2.5
-dry = 2250
+height = 2.45
+width = 2.95
+dry = 725
 impact = 340000
-crew = 4
+crew = 12
 cabin = true
 
 # Candidate stock rows for root integration; not loaded directly.
@@ -1784,3 +1785,772 @@ impact = 1000
 label = "Charcoal dome"
 title = "Decorative charcoal dome cover"
 kind = "Decorative shell / inert"
+
+# Civilian tank and fitting presets. Reference sizes and masses are in
+# research/hardware/catalogue/ratings.md. Impact work and crush travel are
+# gameplay estimates. Storage uses the existing LF and oxidizer pools.
+# The Lightband and small ASCENT pack heights use the profile minima.
+
+[[parts]]
+name = "ElectronCoreTank"
+code = 680
+label = "Electron core"
+title = "Electron first-stage tank"
+kind = "RP-1 / LOX · stack tank"
+profile = { shape = "tank", banded = true }
+height = 9.6
+width = 1.2
+dry = 570
+impact = 420000
+fuel = 9200
+crush_depth = 1.7
+
+[[parts]]
+name = "ElectronUpperTank"
+code = 681
+label = "Electron upper"
+title = "Electron upper-stage tank"
+kind = "RP-1 / LOX · stack tank"
+profile = { shape = "tank" }
+height = 2.2
+width = 1.2
+dry = 205
+impact = 180000
+fuel = 2000
+crush_depth = 0.48
+
+[[parts]]
+name = "FalconCoreTank"
+code = 682
+label = "Falcon core"
+title = "Falcon 9 first-stage tank"
+kind = "RP-1 / LOX · stack tank"
+profile = { shape = "tank", banded = true }
+height = 40
+width = 3.7
+dry = 19800
+impact = 9400000
+fuel = 407247
+crush_depth = 6.4
+
+[[parts]]
+name = "FalconUpperTank"
+code = 683
+label = "Falcon upper"
+title = "Falcon 9 upper-stage tank"
+kind = "RP-1 / LOX · stack tank"
+profile = { shape = "tank" }
+height = 11.2
+width = 3.7
+dry = 3470
+impact = 2600000
+fuel = 108000
+crush_depth = 2.0
+
+[[parts]]
+name = "SmallCoreTank"
+code = 684
+label = "1.25 m core"
+title = "Long 1.25 m core tank"
+kind = "1.25 m · stack tank"
+profile = { shape = "tank", banded = true }
+height = 9.6
+width = 1.25
+dry = 603
+impact = 435000
+fuel = 9983
+crush_depth = 1.7
+
+[[parts]]
+name = "MediumCoreTank"
+code = 685
+label = "2.5 m core"
+title = "Long 2.5 m core tank"
+kind = "2.5 m · stack tank"
+profile = { shape = "tank", banded = true }
+height = 12
+width = 2.5
+dry = 3702
+impact = 2100000
+fuel = 55777
+crush_depth = 2.2
+
+[[parts]]
+name = "CentaurTank"
+code = 686
+label = "Centaur D-1A"
+title = "Centaur D-1A upper-stage tank"
+kind = "LH2 / LOX · stack tank"
+profile = { shape = "tank" }
+height = 7.36
+width = 3.05
+dry = 1600.15
+impact = 1200000
+fuel = 13600
+crush_depth = 1.38
+
+[[parts]]
+name = "MediumUpperTank"
+code = 687
+label = "2.5 m upper"
+title = "Light 2.5 m upper-stage tank"
+kind = "LH2 / LOX · stack tank"
+profile = { shape = "tank" }
+height = 5
+width = 2.5
+dry = 886
+impact = 610000
+fuel = 6215
+crush_depth = 0.9
+
+[[parts]]
+name = "AscentPropellantTank"
+code = 688
+label = "ASCENT tank"
+title = "Small liquid propellant pack"
+kind = "Liquid fuel · surface or stack"
+profile = { shape = "tank" }
+height = 0.5
+width = 0.22
+dry = 1.8
+impact = 1450
+fuel = 9
+crush_depth = 0.08
+liquid_only = true
+
+[[parts]]
+name = "ServiceRCSTank"
+code = 689
+label = "Service RCS tank"
+title = "Apollo service RCS propellant pack"
+kind = "Storable pair · surface or stack"
+profile = { shape = "tank" }
+height = 0.9
+width = 0.55
+dry = 18
+impact = 14000
+fuel = 120
+crush_depth = 0.17
+
+[[parts]]
+name = "SurveyorVernierTank"
+code = 690
+label = "Surveyor tank"
+title = "Surveyor vernier propellant pack"
+kind = "Storable pair · axial pack"
+profile = { shape = "tank" }
+height = 0.55
+width = 0.65
+dry = 12
+impact = 10500
+fuel = 80.88
+crush_depth = 0.1
+
+[[parts]]
+name = "MarsDescentTank"
+code = 691
+label = "Mars descent tank"
+title = "Mars 2020 descent propellant group"
+kind = "Liquid fuel · axial pack"
+profile = { shape = "tank" }
+height = 0.75
+width = 1.65
+dry = 48
+impact = 47000
+fuel = 401
+crush_depth = 0.13
+liquid_only = true
+
+[[parts]]
+name = "LunarAscentTank"
+code = 692
+label = "LM ascent tank"
+title = "Lunar module ascent propellant pack"
+kind = "Storable pair · compact pack"
+profile = { shape = "tank" }
+height = 1.4
+width = 3.9
+dry = 187
+impact = 150000
+fuel = 2354.6
+crush_depth = 0.25
+
+[[parts]]
+name = "LunarDescentPlatformTank"
+code = 693
+label = "LM descent deck"
+title = "Lunar module descent platform tank"
+kind = "Storable pair · axial platform"
+profile = { shape = "tank" }
+height = 2.1
+width = 4.27
+dry = 1080
+impact = 610000
+fuel = 8820.1
+crush_depth = 0.38
+
+[[parts]]
+name = "ApolloServiceTank"
+code = 694
+label = "Service tank"
+title = "Apollo service propellant section"
+kind = "Storable pair · axial section"
+profile = { shape = "tank" }
+height = 4
+width = 3.91
+dry = 1850
+impact = 1050000
+fuel = 18164
+crush_depth = 0.73
+
+[[parts]]
+name = "LaunchVehicleStageAdapter"
+code = 695
+label = "LVSA"
+title = "Artemis launch vehicle stage adapter"
+kind = "5 to 8.4 m · fixed"
+profile = { shape = "adapter", top_width = 5 }
+height = 8.4
+width = 8.4
+dry = 4300
+impact = 2400000
+
+[[parts]]
+name = "MotorizedLightband"
+code = 696
+label = "Lightband"
+title = "Motorized payload separation ring"
+kind = "0.43 m · staged release"
+profile = { shape = "separator" }
+height = 0.2
+width = 0.432308
+dry = 2.6263
+impact = 4500
+ejection_energy = 6.1
+
+[[parts]]
+name = "FalconInterstage"
+code = 697
+label = "Falcon ring"
+title = "Falcon 9 inline interstage"
+kind = "3.7 m · staged release"
+profile = { shape = "separator" }
+height = 4.6
+width = 3.7
+dry = 850
+impact = 620000
+ejection_energy = 45000
+
+[[parts]]
+name = "ElectronInterstage"
+code = 698
+label = "Electron ring"
+title = "Electron pneumatic interstage"
+kind = "1.2 m · staged release"
+profile = { shape = "separator" }
+height = 1.25
+width = 1.2
+dry = 47
+impact = 66000
+ejection_energy = 1400
+
+[[parts]]
+name = "ShuttleBoosterFitting"
+code = 699
+label = "Booster mounts"
+title = "Shuttle booster radial attachment"
+kind = "Radial staging · 2 m standoff"
+profile = { shape = "rail" }
+height = 31
+width = 1.6
+dry = 480
+impact = 1650000
+mount_depth = 2
+
+[[parts]]
+name = "DragonDockingPort"
+code = 700
+label = "Dragon port"
+title = "Crew Dragon IDSS docking port"
+kind = "Androgynous docking port"
+profile = { shape = "module" }
+height = 0.5
+width = 1.75
+dry = 230
+impact = 110000
+category = "coupling"
+docking = true
+
+[[parts]]
+name = "StationDockingAdapter"
+code = 701
+label = "IDA-2 port"
+title = "IDA-2 station docking adapter"
+kind = "Androgynous docking port"
+profile = { shape = "module" }
+height = 1.0668
+width = 2.3876
+dry = 467
+impact = 170000
+category = "coupling"
+docking = true
+
+# Civilian airframe and rolling-contact presets use the catalogue size
+# estimates with the shared flight and ground-contact models.
+
+[[parts]]
+name = "SicFixedFin"
+flex = 0.01
+code = 720
+category = "aerodynamics"
+profile = { shape = "module", radial = true }
+height = 3.5
+width = 0.381
+mount_depth = 3.53
+wing_area = 6.97175
+dry = 231
+label = "S-IC fin"
+title = "Saturn S-IC style fixed fin"
+kind = "Fixed fin / side mount"
+impact = 22000
+
+[[parts]]
+name = "DoveLfFuselage"
+code = 721
+profile = { shape = "tank" }
+height = 1.2
+width = 1.9
+dry = 265
+fuel = 1400
+liquid_only = true
+label = "Dove LF fuselage"
+title = "Dove-style LF fuselage"
+kind = "Liquid fuel only / stack"
+impact = 260000
+
+[[parts]]
+name = "AtrLfFuselage"
+code = 722
+profile = { shape = "tank" }
+height = 1.9
+width = 2.95
+dry = 980
+fuel = 5540
+liquid_only = true
+label = "ATR LF fuselage"
+title = "ATR-style LF fuselage"
+kind = "Liquid fuel only / stack"
+impact = 260000
+
+[[parts]]
+name = "SkyhawkWing"
+flex = 0.01
+code = 723
+category = "aerodynamics"
+profile = { shape = "module", radial = true }
+height = 1.62
+width = 0.195
+mount_depth = 4.93
+wing_area = 7.0992
+dry = 48
+label = "Skyhawk wing"
+title = "Skyhawk-style wing panel"
+kind = "Fixed wing / side mount"
+impact = 48000
+
+[[parts]]
+name = "AirlinerWing"
+flex = 0.01
+code = 724
+wing_sweep_deg = 25
+category = "aerodynamics"
+profile = { shape = "module", radial = true }
+height = 4.65
+width = 0.56
+mount_depth = 12
+wing_area = 36
+dry = 1950
+label = "737 wing"
+title = "737-style tapered wing panel"
+kind = "Fixed wing / side mount"
+impact = 72000
+
+[[parts]]
+name = "CubRudder"
+flex = 0.01
+code = 725
+category = "aerodynamics"
+profile = { shape = "module", radial = true }
+height = 0.91
+width = 0.075
+mount_depth = 1.05
+wing_area = 0.6405
+control_surface = true
+dry = 5.8
+label = "Cub rudder"
+title = "Cub-style rudder"
+kind = "All-moving fin / side mount"
+impact = 30000
+
+[[parts]]
+name = "ArcherStabilator"
+flex = 0.01
+code = 726
+category = "aerodynamics"
+profile = { shape = "module", radial = true }
+height = 0.92
+width = 0.105
+mount_depth = 1.53
+wing_area = 1.12455
+control_surface = true
+dry = 12.5
+label = "Archer stabilator"
+title = "Archer-style stabilator"
+kind = "All-moving tailplane / side mount"
+impact = 51000
+
+[[parts]]
+name = "ShuttleElevon"
+flex = 0.01
+code = 727
+wing_sweep_deg = 23
+category = "aerodynamics"
+profile = { shape = "module", radial = true }
+height = 2.8
+width = 0.32
+mount_depth = 8.87
+wing_area = 19.514
+control_surface = true
+dry = 560
+label = "Shuttle elevon"
+title = "Shuttle-style elevon"
+kind = "All-moving elevon / side mount"
+impact = 36000
+
+[[parts]]
+name = "CaravanGear"
+# The undercarriage has a load-bearing strut behind the narrow tyre.
+flex = 0.01
+code = 728
+category = "ground"
+profile = { shape = "module", radial = true }
+height = 1.15
+width = 0.32
+mount_depth = 0.64
+runway_wheel = true
+dry = 38
+label = "Caravan gear"
+title = "Caravan-style landing wheel"
+kind = "Fixed rolling undercarriage"
+impact = 100000
+
+[[parts]]
+name = "Dash8Gear"
+# The undercarriage has a load-bearing strut behind the narrow tyre.
+flex = 0.01
+code = 729
+category = "ground"
+profile = { shape = "module", radial = true }
+height = 2.35
+width = 0.76
+mount_depth = 0.88
+runway_wheel = true
+dry = 480
+label = "Dash 8 gear"
+title = "Dash 8-style landing gear"
+kind = "Fixed rolling contact / twin-wheel artwork"
+impact = 124110
+
+[[parts]]
+name = "SojournerRollingWheel"
+# The undercarriage has a load-bearing strut behind the narrow tyre.
+flex = 0.01
+code = 730
+category = "ground"
+profile = { shape = "module", radial = true }
+height = 0.65
+width = 0.24
+mount_depth = 1.05
+runway_wheel = true
+dry = 22
+label = "Sojourner wheel"
+title = "Sojourner-style rolling wheel"
+kind = "Passive rolling wheel with brake"
+impact = 100000
+
+[[parts]]
+name = "PerseveranceRollingWheel"
+# The undercarriage has a load-bearing strut behind the narrow tyre.
+flex = 0.01
+code = 731
+category = "ground"
+profile = { shape = "module", radial = true }
+height = 0.65
+width = 0.24
+mount_depth = 1.05
+runway_wheel = true
+dry = 22
+label = "Perseverance wheel"
+title = "Perseverance-style rolling wheel"
+kind = "Passive rolling wheel with brake"
+impact = 100000
+
+[[parts]]
+name = "MarCOCore"
+code = 750
+label = "MarCO core"
+title = "MarCO small probe core"
+kind = "Probe command / fixed solar deck"
+category = "pods"
+profile = { shape = "module" }
+height = 0.366
+width = 0.243
+dry = 12.0
+impact = 5400
+probe = true
+charge = 48
+capacity = 48
+drain = 0.012
+solar = 0.035
+
+[[parts]]
+name = "VoyagerBusCore"
+code = 751
+label = "Voyager bus"
+title = "Voyager electronics bus"
+kind = "Probe command / external power"
+category = "pods"
+profile = { shape = "module" }
+height = 0.8
+width = 1.8
+dry = 210
+impact = 94500
+probe = true
+drain = 0.12
+
+[[parts]]
+name = "FriendshipCommand"
+code = 752
+label = "Friendship 7"
+title = "Mercury Friendship 7 capsule"
+kind = "Crew command / 1 seat"
+category = "pods"
+profile = { shape = "module" }
+height = 2.261
+width = 1.905
+dry = 950
+impact = 427500
+crew = 1
+capacity = 900
+charge = 900
+heat_limit = 1800
+
+[[parts]]
+name = "ColumbiaCommand"
+code = 753
+label = "Columbia CM"
+title = "Columbia command module"
+kind = "Crew command / 3 seats"
+category = "pods"
+profile = { shape = "module" }
+height = 2.718
+width = 3.912
+dry = 4900
+impact = 2205000
+crew = 3
+capacity = 336
+charge = 336
+heat_limit = 1800
+
+[[parts]]
+name = "EagleCommand"
+code = 754
+label = "Eagle cabin"
+title = "Eagle lunar command cabin"
+kind = "Crew command / 2 seats"
+category = "pods"
+profile = { shape = "module" }
+height = 3.7592
+width = 4.2926
+dry = 1750
+impact = 787500
+crew = 2
+capacity = 1657.6
+charge = 1657.6
+heat_limit = 850
+
+[[parts]]
+name = "MercuryRingsail"
+code = 755
+label = "Single ringsail"
+title = "Mercury single ringsail pack"
+kind = "Staged canopy / opens at 3 km"
+category = "utility"
+profile = { shape = "module" }
+height = 0.33
+width = 0.57
+dry = 40
+impact = 18000
+chute_area = 289.6
+min_pressure = 0.65
+deploy_altitude = 3048
+
+[[parts]]
+name = "ApolloRingsail"
+code = 756
+label = "Triple ringsail"
+title = "Apollo triple ringsail pack"
+kind = "Staged canopy / opens at 3 km"
+category = "utility"
+profile = { shape = "module" }
+height = 0.46
+width = 1.15
+dry = 195
+impact = 87750
+chute_area = 1526.2
+min_pressure = 0.65
+deploy_altitude = 3048
+
+[[parts]]
+name = "HubbleWheelSet"
+code = 757
+label = "Hubble wheels"
+title = "Hubble reaction wheel set"
+kind = "Electric attitude control / 0.7 N m"
+category = "control"
+profile = { shape = "module" }
+height = 0.55
+width = 1.45
+dry = 190
+impact = 85500
+torque = 0.7
+wheel_drain = 1.1
+
+[[parts]]
+name = "SurveyorLandingGear"
+code = 758
+label = "Surveyor gear"
+title = "Surveyor light landing gear"
+kind = "Deployable landing gear / stack"
+category = "ground"
+profile = { shape = "legs" }
+height = 0.35
+width = 1.25
+dry = 32
+impact = 2400
+mount_crush = 0.08
+
+[[parts]]
+name = "EagleLandingGear"
+code = 759
+label = "Eagle gear"
+title = "Eagle crew lander gear"
+kind = "Deployable landing gear / stack"
+category = "ground"
+profile = { shape = "legs" }
+height = 0.35
+width = 1.25
+dry = 220.68
+impact = 114800
+mount_crush = 0.08
+
+[[parts]]
+name = "ColumbusLaboratory"
+code = 760
+label = "Columbus lab"
+title = "Columbus laboratory module"
+kind = "Station cabin / 3 seats"
+category = "utility"
+profile = { shape = "module" }
+height = 6.871
+width = 4.477
+dry = 10275
+impact = 4623750
+crew = 3
+cabin = true
+
+[[parts]]
+name = "StationBatteryORU"
+code = 761
+label = "Station ORU"
+title = "ISS battery orbital replacement unit"
+kind = "Station battery / 1200 EC"
+category = "electrical"
+profile = { shape = "module" }
+height = 0.5334
+width = 1.0414
+dry = 194.1
+impact = 87345
+charge = 1200
+capacity = 1200
+
+[[parts]]
+name = "MastcamPayload"
+code = 762
+label = "Mastcam-Z"
+title = "Mastcam-Z camera payload"
+kind = "Fixed camera payload / surface mount"
+category = "utility"
+profile = { shape = "module", radial = true }
+height = 0.19
+width = 0.4
+dry = 4.6
+impact = 2070
+mount_depth = 0.28
+
+[[parts]]
+name = "VoyagerDish"
+code = 763
+label = "Voyager dish"
+title = "Voyager high-gain antenna"
+kind = "Fixed reflector payload / stack"
+category = "utility"
+profile = { shape = "module" }
+height = 1.35
+width = 3.7
+dry = 55
+impact = 24750
+
+[[parts]]
+name = "CanadarmPayload"
+code = 764
+label = "Canadarm2"
+title = "Canadarm2 folded arm"
+kind = "Stowed arm payload / surface mount"
+category = "utility"
+profile = { shape = "module", radial = true }
+height = 9.0
+width = 1.5
+dry = 1497
+impact = 673650
+mount_depth = 1.2
+
+[[parts]]
+name = "NSTARPayload"
+code = 765
+label = "NSTAR unit"
+title = "NSTAR propulsion hardware payload"
+kind = "Dry thruster payload / stack"
+category = "utility"
+profile = { shape = "module" }
+height = 0.92
+width = 0.6
+dry = 48
+impact = 21600
+
+[[parts]]
+name = "CaravanTurboprop"
+code = 766
+profile = { shape = "engine" }
+height = 2.05
+width = 2.6
+dry = 300
+airbreathing = true
+turbine = "turboprop"
+thrust = 7600
+isp = 6500
+label = "Caravan prop"
+title = "PT6A-140 style turboprop"
+kind = "Low-speed propeller / integral intake"
+impact = 69000
+heat_limit = 1150

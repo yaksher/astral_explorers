@@ -1,8 +1,8 @@
 # Catalogue exterior art coverage
 
-Original mildly stylized, normalized decorative game artwork for all catalogue IDs. These are art assets and visual references only, not functional or physically calibrated hardware models. The original authored mesh is retained for each item; circular seam metadata is optional. In-game visual activation and deformation are queued separately in [task 30-P1](../../../tracker/30.md#queue).
+Original mildly stylized, normalized decorative game artwork for all catalogue IDs. These are art assets and visual references only, not functional or physically calibrated hardware models. The original authored mesh is retained for each item. The [playable catalogue guide](../CATALOGUE_PREVIEW.md#playable-catalogue-and-rigid-hull-art) explains the stock mappings, and [task 30-P1](../../../tracker/30.md#queue) tracks circular seam deformation.
 
-**92 records covered:** 84 new unique mesh/texture pairs, 2 existing stage-shell assets reused, and 6 pack records referencing existing artwork without a functional arrangement. Nine reserve records are optional and not in the picker.
+**92 records covered:** 84 new unique mesh/texture pairs, 2 existing stage-shell assets reused, and 6 pack records referencing existing artwork without a functional arrangement. The nine original reserve records now have picker entries.
 
 ## Group reports
 
@@ -108,4 +108,4 @@ Original mildly stylized, normalized decorative game artwork for all catalogue I
 | `20-lm-descent` | LM descent platform | [Mesh](20-lm-descent/model.aem) | 2,688 |
 | `20-service` | Apollo service tank section | [Mesh](20-service/model.aem) | 2,592 |
 
-Validation: 92 exact source IDs, 86 distinct authored AEM meshes, 6 resolved art-reference-only records, 76,512 vertices and 126,368 triangles across authored catalogue meshes, 94,450,104 raw mesh/texture bytes. All AEM headers, indexed triangle bounds, finite unit normals, one opaque 512×512 texture and single source mesh verified. Group generators separately checked deterministic byte regeneration. No functional catalogue, simulation or live render activation claimed.
+Validation: 92 exact source IDs, 86 distinct authored AEM meshes, 6 resolved art-reference-only records, 76,512 vertices and 126,368 triangles across authored catalogue meshes, 94,450,104 raw mesh/texture bytes. All AEM headers, indexed triangle bounds, finite unit normals, one opaque 512×512 texture and single source mesh verified. Group generators separately checked deterministic byte regeneration. This describes the source artwork audit. See the [playable catalogue guide](../CATALOGUE_PREVIEW.md#playable-catalogue-and-rigid-hull-art) for runtime coverage.

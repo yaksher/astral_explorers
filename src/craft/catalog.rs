@@ -270,7 +270,7 @@ impl Part {
         self.radial_module() || matches!(self.spec().profile, Tank { .. } | Booster | Jet | Rail)
     }
     pub fn docking_port(self) -> bool {
-        self == Self::DockingRing
+        self.spec().docking
     }
     pub fn inline(self) -> bool {
         !self.docking_port()

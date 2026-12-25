@@ -13,7 +13,9 @@ pub(crate) const PHASES: u16 = 120;
 
 pub(crate) fn civilian(part: Part) -> bool {
     let s = part.spec();
-    s.ejection_energy == 0. && s.beam_energy == 0. && s.burst_energy == 0.
+    // The three stock inline springs release ordinary launch stages or payloads.
+    let launch_spring = s.model.is_empty() && part.separator() && matches!(s.code, 696..=698);
+    (s.ejection_energy == 0. || launch_spring) && s.beam_energy == 0. && s.burst_energy == 0.
 }
 
 pub(crate) struct Preview {
@@ -391,7 +393,7 @@ mod tests {
         assert_eq!(absent.default, stock.default);
         assert_ne!(art.default, stock.default);
         assert_ne!(art.vertices.len(), stock.vertices.len());
-        assert!(art.maps.len() > 0);
+        assert!(!art.maps.is_empty());
         let excluded = parts().iter().copied().find(|p| !civilian(*p)).unwrap();
         assert!(Preview::with_art(excluded, Some(path), &mut scratch).is_none());
     }

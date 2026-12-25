@@ -9,6 +9,15 @@ pub(super) struct Preview {
 }
 
 pub(super) fn icon(g: &mut Canvas, x: f32, y: f32, color: Color) {
+    let size = 23.;
+    if g.f.thumbnails.push_strut(
+        (x - size * 0.5) * g.scale,
+        (y - size * 0.5) * g.scale,
+        size * g.scale,
+        g.f.vertices.len(),
+    ) {
+        return;
+    }
     let ends = [(x - 8., y + 7.), (x + 8., y - 7.)];
     g.line(ends[0], ends[1], 3.5, color);
     for (x, y) in ends {

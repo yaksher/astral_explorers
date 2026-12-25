@@ -45,7 +45,7 @@ Provisional presets to cross-check here include `LMDE`, `PSOM`, `P120C`, `GR1`, 
 
 ### R3
 
-Provisional presets to cross-check here include `SIC`, `SII`, `SIVB`, `SIITaper`, `LunarTaper`, `DescentTank`.
+Provisional presets to cross-check here include `SIC`, `SII`, `SIVB`, `SIITaper`, `LunarTaper`, `DescentTank`, `ElectronCoreTank`, `ElectronUpperTank`, `FalconCoreTank`, `FalconUpperTank`, `SmallCoreTank`, `MediumCoreTank`, `CentaurTank`, `MediumUpperTank`, `AscentPropellantTank`, `ServiceRCSTank`, `SurveyorVernierTank`, `MarsDescentTank`, `LunarAscentTank`, `LunarDescentPlatformTank`, `ApolloServiceTank`, `DecorCharcoalColumn`, `DecorIvoryColumn`, `DecorSmallIvory`, `DecorBroadIvory`, `DecorSatinDrum`, `DecorSilverPod`, `DecorBronzePod`, `DecorBronzeCover`.
 
 **What should a tank preset look like, hold and weigh?** Cover cylindrical cores, upper stages, tapered transitions, external tanks, compact service or landing tanks and aircraft fuselage tanks. Search leads include Atlas, R-7, Saturn stages, Centaur, Shuttle external tank, Ariane, Long March, H-II, PSLV and reusable stages. Look for stage diagrams with component mass breakdowns and intertank sections.
 
@@ -55,6 +55,8 @@ Provisional presets to cross-check here include `SIC`, `SII`, `SIVB`, `SIITaper`
 
 ### R4
 
+Provisional presets to cross-check here include `MercuryPassengerCabin`, `ColumbiaPassengerCabin`, `EaglePassengerCabin`, `MercuryPackedShell`, `ApolloPackedShell`, `FriendshipCommand`, `ColumbiaCommand`, `EagleCommand`, `MercuryRingsail`, `ApolloRingsail`, `SurveyorLandingGear`, `EagleLandingGear`.
+
 **What must survive launch, lunar landing and return?** Compare one-person through multi-crew capsules, a lifting entry vehicle, crew or cargo cabins, an uncrewed lander and a crewed descent and ascent pair. Search leads include Vostok, Mercury, Gemini, Soyuz, Apollo, Shenzhou, Orion, Dragon, Luna, Surveyor, Chandrayaan and Hayabusa. Separate command, orbital, service and return modules.
 
 - Include heat shields, escape towers, drogues, main and radial recovery packages, flotation, inflatable or crushable landing hardware and deployable legs. Document seat count, hatch direction, ladder and sightlines, packed versus deployed geometry, feet and ground clearance, parachute area and deployment envelope. Attribute capacities to the correct assembly.
@@ -63,7 +65,7 @@ Provisional presets to cross-check here include `SIC`, `SII`, `SIVB`, `SIITaper`
 
 ### R5
 
-Provisional presets to cross-check here include `SICCollar`, `SIICollar`, `LunarCollar`, `DockingRing`.
+Provisional presets to cross-check here include `SICCollar`, `SIICollar`, `LunarCollar`, `DockingRing`, `MarcoPassivePayload`, `VoyagerPassivePayload`, `RoverCellPair`, `SojournerSolarDeck`, `HubbleSolarWing`, `RoverPowerModule`, `HubbleWheelShell`, `DecorIvoryTaper`, `DecorIvoryRing`, `DecorIvoryDome`, `DecorCharcoalDome`, `LaunchVehicleStageAdapter`, `MotorizedLightband`, `FalconInterstage`, `ElectronInterstage`, `ShuttleBoosterFitting`, `DragonDockingPort`, `StationDockingAdapter`, `MarCOCore`, `VoyagerBusCore`, `HubbleWheelSet`, `ColumbusLaboratory`, `StationBatteryORU`, `MastcamPayload`, `VoyagerDish`, `CanadarmPayload`, `NSTARPayload`, `SojournerRollingWheel`, `PerseveranceRollingWheel`.
 
 **What keeps a small probe or crew vehicle working and connected?** Cover a probe bus and avionics, batteries, body-mounted and unfolding solar arrays, fuel cells or radioisotope power, reaction wheels, communications, trusses, docking ports, inline and radial release fittings, spring separators, wheels, a motorized hinge, a telescoping section and a robotic arm or grapple.
 
@@ -73,7 +75,7 @@ Provisional presets to cross-check here include `SICCollar`, `SIICollar`, `Lunar
 
 ### R6
 
-Provisional presets to cross-check here include `Ghost`, `JT8D`, `HF120`, `PW1524G`, `RootInlet`, `SDuct`.
+Provisional presets to cross-check here include `Ghost`, `JT8D`, `HF120`, `PW1524G`, `RootInlet`, `SDuct`, `DoveFrontCabin`, `DovePassengerCabin`, `AtrFrontCabin`, `AtrPassengerCabin`, `SicFixedFin`, `DoveLfFuselage`, `AtrLfFuselage`, `SkyhawkWing`, `AirlinerWing`, `CubRudder`, `ArcherStabilator`, `ShuttleElevon`, `CaravanGear`, `Dash8Gear`, `CaravanTurboprop`.
 
 **Which propulsion and inlet combinations give aircraft different operating envelopes?** Include turbojets, low- and high-bypass turbofans, an afterburning example, a turboprop or turboshaft and a ramjet. Compare fixed pitot, side, ramp and centerbody or cone intakes. Search leads include early centrifugal jets, J79, J58, Olympus, JT8D, CFM56, GE90, modern geared fans, PT6, Soviet and European civil engines and high-speed research aircraft.
 
