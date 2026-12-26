@@ -349,28 +349,40 @@ inline CloudLight marchClouds(AirPath path,float3 ray,float3 sun,float pixel,
     return cloud;
 }
 
-// Project a soft shadow onto the reference surface. The same coverage and
-// height profile determine the shadow and visible cloud, including at dusk.
+// Positive exit distance from a receiver inside a shell. Rationalize
+// the difference of nearly equal roots for short paths near noon.
+inline float cloudSunDistance(float b,float radius,float shell){
+    float delta=max(0.f,shell-radius)*(shell+radius);
+    return delta/(sqrt(b*b+delta)+b);
+}
+
+// Trace from the actual body-fixed receiver towards the Sun, in km.
 inline float cloudShadow(float3 ground,float3 sun,float footprint,
                           texture3d<float> noise,texturecube<float> weather,float2 shear){
     float b=dot(ground,sun);
-    if(b<=0.f)return 1.f;
+    float radius=length(ground);
+    if(b<=0.f||radius>=cloudTop)return 1.f;
     float lod=max(0.f,log2(max(.01f,footprint)*float(noise.get_width())/cloudPeriod));
     // Locate the bank once near mid-shell. Space the three probes
     // through its local profile so a thin or raised bank still casts shade.
-    float mid=.5f*(cloudBase+cloudTop);
-    float along=sqrt(b*b+(mid-valeRadius)*(mid+valeRadius))-b;
+    float mid=max(radius,.5f*(cloudBase+cloudTop));
+    float along=cloudSunDistance(b,radius,mid);
     float4 coverage=cloudWeather(ground+along*sun,lod,weather,shear);
     float2 column=cloudColumn(coverage);
+    // A high ridge may enter the bank. Only the part above it blocks light.
+    float base=max(column.x,(radius-cloudBase)/(cloudTop-cloudBase));
+    float span=column.x+column.y-base;
+    if(span<=0.f)return 1.f;
     float depth=0.f;
     for(int j=0;j<3;++j){
-        float h=column.x+column.y*((float(j)+.5f)/3.f);
+        float h=base+span*((float(j)+.5f)/3.f);
         float r=mix(cloudBase,cloudTop,h);
-        float t=sqrt(b*b+(r-valeRadius)*(r+valeRadius))-b;
+        float t=cloudSunDistance(b,radius,r);
         float3 q=ground+t*sun;
         depth+=cloudDensity(q,h,lod,noise,coverage,false);
     }
-    return 1.f-.53f*smoothstep(0.f,.3f*valeRadius,b)*(1.f-exp(-2.f*depth));
+    depth*=span/column.y;
+    return 1.f-.53f*smoothstep(0.f,.3f*radius,b)*(1.f-exp(-2.f*depth));
 }
 
 // The Sun's angular radius at Earth (system.rs), projected onto the solar

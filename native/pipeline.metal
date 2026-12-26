@@ -32,7 +32,7 @@ inline SkyLight surfaceAir(float mass,float4 light,float distance,float eye,floa
         float clipped=mix(mass,min(mass,surfaceMass(.001f*distance,eye,hit)),near);
         float3 front=exp(-rayleigh*clipped);
         // Shorten the clear-air contribution, preserving the light from
-        // foreground clouds. Below cloud base the alpha is shadow alone.
+        // foreground clouds. Below cloud base the near crossing is clear.
         float clear=mix(1.f,light.a,smoothstep(cloudBase-valeRadius,cloudTop-valeRadius,eye));
         float3 share=(1.f-front)/max(1.e-6f,1.f-transmission)*(surfaceExposure(clipped)/surfaceExposure(mass));
         haze*=mix(float3(1),share,clear);

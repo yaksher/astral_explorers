@@ -491,9 +491,9 @@ static bool setup(Renderer *r){
        !pipeline(r,FONT,VS(fontVertex,1,1),FS(fontFragment,1,0))||
        !pipeline(r,VEHICLE,VS(vehicleVertex,2,2),FS(vehicleFragment,2,2))||
        !pipeline(r,NAV,VS(navVertex,0,1),FS(navFragment,0,1))||
-       !pipeline(r,TERRAIN,VS(terrainVertex,1,1),FS(terrainFragment,7,2))||
-       !pipeline(r,TREE,VS(treeVertex,1,1),FS(treeFragment,2,1))||
-       !pipeline(r,BILLBOARD,VS(billboardVertex,1,1),FS(billboardFragment,3,1))||
+       !pipeline(r,TERRAIN,VS(terrainVertex,1,1),FS(terrainFragment,8,2))||
+       !pipeline(r,TREE,VS(treeVertex,1,1),FS(treeFragment,4,1))||
+       !pipeline(r,BILLBOARD,VS(billboardVertex,1,1),FS(billboardFragment,5,1))||
        !pipeline(r,COURSE,VS(vehicleVertex,2,2),FS(courseFragment,0,1))||
        !pipeline(r,EFFECT,VS(effectVertex,1,1),FS(effectFragment,2,0))||
        !pipeline(r,THUMBNAIL,VS(thumbnailVertex,0,2),FS(thumbnailFragment,1,0))||
@@ -959,12 +959,14 @@ static bool render_to(Renderer *r,SDL_GPUCommandBuffer *cmd,const Packet *p,cons
         SDL_GPUTexture *t[]={sky_tex,light,r->tex[NOISE],r->tex[GROUND],cloud,shadow};bool rep[]={false,false,true,true,false,false};
         bindtex(r,pass,t,rep,6);bindbuf(pass,r->buf[TERRAIN_BUF]);
         SDL_GPUTexture *map=r->terrain_maps[terrain_slot(p->scene)];
-        SDL_GPUTextureSamplerBinding material={.texture=map?map:r->tex[UNMAPPED],.sampler=r->globe};
-        SDL_BindGPUFragmentSamplers(pass,6,&material,1);
+        SDL_GPUTextureSamplerBinding material[]={{map?map:r->tex[UNMAPPED],r->globe},{r->tex[WEATHER],r->clamp}};
+        SDL_BindGPUFragmentSamplers(pass,6,material,2);
         SDL_GPUBufferBinding grid={.buffer=r->buf[GRID]};SDL_BindGPUIndexBuffer(pass,&grid,SDL_GPU_INDEXELEMENTSIZE_16BIT);
         SDL_DrawGPUIndexedPrimitives(pass,8*8*6,(Uint32)p->patchCount,0,0,0);
-        if(p->treeCount){PIPE(TREE);FRAG_SCENE();VERT_SCENE(p->scene);bindtex(r,pass,t,NULL,2);bindbuf(pass,r->buf[TREE_BUF]);DRAW(144,p->treeCount,0);}
-        if(p->spriteCount){PIPE(BILLBOARD);FRAG_SCENE();VERT_SCENE(p->scene);SDL_GPUTexture *tt[]={sky_tex,light,r->tex[TREES]};bindtex(r,pass,tt,NULL,3);bindbuf(pass,r->buf[SPRITES]);DRAW(6,p->spriteCount,0);}
+        SDL_GPUTexture *trees[]={sky_tex,light,r->tex[NOISE],r->tex[WEATHER],r->tex[TREES]};
+        bool treeRepeat[]={false,false,true,false,false};
+        if(p->treeCount){PIPE(TREE);FRAG_SCENE();VERT_SCENE(p->scene);bindtex(r,pass,trees,treeRepeat,4);bindbuf(pass,r->buf[TREE_BUF]);DRAW(144,p->treeCount,0);}
+        if(p->spriteCount){PIPE(BILLBOARD);FRAG_SCENE();VERT_SCENE(p->scene);bindtex(r,pass,trees,treeRepeat,5);bindbuf(pass,r->buf[SPRITES]);DRAW(6,p->spriteCount,0);}
     }
     PIPE(BG);FRAG_SCENE();SDL_GPUTexture *bg[]={sky_tex,cloud};bindtex(r,pass,bg,NULL,2);DRAW(3,1,0);
     if(show){
