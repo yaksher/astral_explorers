@@ -661,6 +661,10 @@ Models 375 and 376 [transfer local motion using the mass centre and inertia of a
 
 Models 377 and 378 [divide a tapered adapter at mid-length and conserve mass and heat on both sides](../../tracker/21.md#mass-and-heat-at-an-adapter-tear). All six KMR v12 streams keep their model 375 commands. The lunar event ticks and the contact log match. The flight and world save layouts are unchanged.
 
+### Beam power through a fracture
+
+Models 379 and 380 [recast a thermal beam at a fracture](../../tracker/21.md#beam-power-through-a-fracture). All six KMR v12 streams keep their model 377 commands. The lunar event ticks and the contact log match. The flight and world save layouts are unchanged.
+
 ## Coverage
 
 The current [surveyed Saturn stack](../../tracker/13.md#surveyed-saturn-stack-13-l3)

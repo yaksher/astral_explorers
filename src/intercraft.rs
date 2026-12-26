@@ -3835,7 +3835,14 @@ impl Workspace {
         let count = self.starts.len();
         let stats = self.stats;
         self.trial = self.spare.take();
-        self.propagate(&mut next, target, None, 0, false);
+        self.propagate(
+            &mut next,
+            target,
+            None,
+            0,
+            false,
+            !world.emitters.is_empty(),
+        );
         self.reserved = None;
         self.spare = self.trial.take();
         let complete = next.time == target && !self.stats.limited;
@@ -3860,6 +3867,7 @@ impl Workspace {
         target: f64,
         warp: Option<usize>,
         burning: usize,
+        firing: bool,
     ) {
         // Several tank pulses can divide one requested interval. Preserve
         // the accepted contacts and charge them to the same warp budget.
@@ -3868,7 +3876,7 @@ impl Workspace {
         {
             self.first_push = None;
         }
-        self.propagate(world, target, warp, burning, true);
+        self.propagate(world, target, warp, burning, true, firing);
         world.encounters = self.stats;
     }
 
@@ -3879,9 +3887,11 @@ impl Workspace {
         warp: Option<usize>,
         burning: usize,
         mut allow_apart: bool,
+        firing: bool,
     ) {
         use intercept::Screen;
         let began = world.time;
+        let pieces = world.debris.len();
         let initial_hits = world.collision_count;
         let long = target - world.time > CONTROL_DT + 1e-9;
         self.loaded.clear();
@@ -3913,6 +3923,11 @@ impl Workspace {
         };
         let mut passive = 0;
         while world.time < target {
+            // The old ray ends at a fracture, including cuts accepted
+            // by a compression step or a private sweep of just the pieces.
+            if firing && world.debris.len() != pieces {
+                break;
+            }
             // A retry, topology change or pressure step ends the run.
             let previous = std::mem::take(&mut passive);
             // Only accepted common epochs reach this point. Return before
@@ -6186,7 +6201,7 @@ mod tests {
                 assert_eq!(f.fuel_fraction(), alone.fuel_fraction());
             } else {
                 let mut ordinary = Workspace::default();
-                ordinary.propagate(&mut shared, CONTROL_DT, None, 0, false);
+                ordinary.propagate(&mut shared, CONTROL_DT, None, 0, false, false);
                 // The piloted tank ruptures at the second contact.
                 // Apply the same post-contact pulse as Flight::step.
                 if shared.rupturing() {
