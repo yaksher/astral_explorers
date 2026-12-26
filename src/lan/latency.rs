@@ -363,6 +363,90 @@ fn lan_latency_matrix() {
 
 #[test]
 #[ignore = "requires loopback sockets"]
+fn t10_headless_authority_handles_four_changing_links() {
+    // Resume an empty dedicated server. P1 has the slowest link, so
+    // another station starts the clock before the original pilot returns.
+    let craft = Craft::decode("KSP7 0 AaBaDa").unwrap();
+    let mut writer = Writer::new(&craft, Site::Orbit).unwrap();
+    writer.tickets[0] = Some(Ticket([0; 16]));
+    writer.leave(0);
+    let listener = host::Listener::bind("127.0.0.1:0".parse().unwrap()).unwrap();
+    let host = Host::start(listener, writer, None);
+    let epoch = Instant::now();
+    let clients = [500, 20, 80, 180]
+        .into_iter()
+        .enumerate()
+        .map(|(id, ms)| {
+            let path = Path { ms, jitter: true };
+            Client::new(&host, &craft, Ticket([id as u8; 16]), path, epoch)
+        })
+        .collect();
+    let mut lab = Lab {
+        host,
+        clients,
+        epoch,
+        wall: 0,
+        direct: true,
+        stats: Stats::default(),
+    };
+    lab.until(|l| {
+        l.clients
+            .iter()
+            .all(|c| c.guest.current().is_some_and(|(s, _)| s.active == 0b1111))
+    });
+    assert_eq!(lab.clients[0].guest.pilot, Some(0));
+    for frame in 0..360 {
+        if frame == 180 {
+            lab.clients[0].path.ms = 20;
+            lab.clients[1].path.ms = 500;
+        }
+        let now = lab.now();
+        for c in &mut lab.clients {
+            let id = c.guest.pilot.unwrap();
+            if frame % 4 == 0 {
+                c.send(
+                    Command::Sticks(Sticks {
+                        analog: [((frame + id) % 95) as i8 - 47, 0],
+                        ..Sticks::default()
+                    }),
+                    now,
+                    lab.wall,
+                );
+            }
+        }
+        lab.tick(true);
+    }
+    let now = lab.now();
+    for c in &mut lab.clients {
+        let id = c.guest.pilot.unwrap();
+        c.send(Command::Sticks(Sticks::default()), now, lab.wall);
+        c.send(Command::Throttle((id + 1) as f64 / 8.), now, lab.wall);
+    }
+    for _ in 0..120 {
+        lab.tick(true);
+    }
+    lab.finish();
+    let game = lab.host.session();
+    assert_eq!(lab.stats.server.steps, game.tick(), "server predicted");
+    assert_eq!(lab.stats.repairs, 0);
+    for c in &lab.clients {
+        let id = c.guest.pilot.unwrap();
+        assert_eq!(game.seats[id].sequence, c.sequence);
+        assert_eq!(game.seats[id].sticks, Sticks::default());
+        assert_eq!(
+            game.world().ship(id).unwrap().throttle,
+            (id + 1) as f64 / 8.
+        );
+    }
+    eprintln!(
+        "DEDICATED,{},{}",
+        lab.stats.server.summary(),
+        lab.stats.pilots.summary()
+    );
+}
+
+#[test]
+#[ignore = "requires loopback sockets"]
 fn t10_a_late_join_receives_the_uncommitted_controls_after_its_checkpoint() {
     let craft = Craft::decode("KSP7 0 AaBaDa").unwrap();
     let mut lab = Lab::new(

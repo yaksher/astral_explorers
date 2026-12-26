@@ -108,6 +108,24 @@ input. Each run must match its own host's checkpoint bytes and cursor.
 End checksums can differ between runs. Use the matched replay for
 comparisons that require identical forecasts.
 
+## Four remote pilots
+
+```sh
+RUSTC_WRAPPER= cargo test --frozen --release --no-default-features --lib t10_headless_authority -- --ignored --nocapture --test-threads=1
+```
+
+The authority starts with the first station reserved and nobody connected.
+Four guests join at 500, 20, 80 and 180 ms with the same jitter and
+datagram impairments as the matrix. Halfway through six seconds of
+continuous stick inputs the first two paths swap delays. All pilots
+release their sticks and select different throttle values. Every guest
+must reach the host's exact bytes and cursor without a second checkpoint.
+The server must execute exactly one fleet advance per committed tick.
+`DEDICATED` reports the same six host and six guest work columns as
+`LAN`, including startup and drain. This test runs the dedicated host
+inside the relay harness. The [process tests](../../tests/headless_server.rs)
+cover startup and connection to the actual executable.
+
 ## Reusing predictions
 
 [Raw blocks](reuse.csv) from an Apple M3 Max, macOS 27.2.1, arm64,

@@ -181,7 +181,11 @@ impl Host {
         ))
     }
 
-    fn start(listener: Listener, writer: Writer, prediction: Option<Prediction>) -> Self {
+    pub(super) fn start(
+        listener: Listener,
+        writer: Writer,
+        prediction: Option<Prediction>,
+    ) -> Self {
         Self {
             listener,
             writer,
