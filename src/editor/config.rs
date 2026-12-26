@@ -2,7 +2,9 @@
 //! A slider previews the live report, but records only one undo on release.
 mod snap;
 use super::*;
-use astral_explorers::craft::{Config, Contents, EngineDesign, EngineRole, TankShape, Wing};
+use astral_explorers::craft::{
+    Config, Contents, EngineDesign, EngineRole, TankShape, Wing, WingControl,
+};
 use astral_explorers::flight::G0;
 use snap::Sockets;
 
@@ -378,6 +380,11 @@ const CONTENTS: [(Contents, &str); 3] = [
     (Contents::Fuel, "Fuel"),
     (Contents::Oxidizer, "Oxidizer"),
 ];
+const WING_CONTROLS: [(WingControl, &str); 3] = [
+    (WingControl::Fixed, "Fixed"),
+    (WingControl::Movable, "Movable"),
+    (WingControl::Aileron, "Aileron"),
+];
 fn contents_key(r: Rect, i: usize) -> Rect {
     rect(r.x + 12. + 94. * i as f32, r.y + 76., 90., 32.)
 }
@@ -582,10 +589,16 @@ impl Editor {
                     }
                 }
             }
+            if let Some(wing) = &mut next.wing {
+                for (slot, (control, _)) in WING_CONTROLS.into_iter().enumerate() {
+                    if g.clicked(contents_key(r, slot)) {
+                        wing.control = control;
+                    }
+                }
+            }
             for enabled in [false, true] {
                 if g.clicked(toggle(r, enabled)) {
-                    if let Some(wing) = &mut next.wing {
-                        wing.movable = enabled;
+                    if next.wing.is_some() {
                         continue;
                     }
                     match part.spec().profile {
@@ -782,8 +795,9 @@ impl Editor {
             }
         }
         if let Some(wing) = config.wing {
-            key(g, toggle(r, false), "Fixed", !wing.movable);
-            key(g, toggle(r, true), "Movable", wing.movable);
+            for (slot, (control, title)) in WING_CONTROLS.into_iter().enumerate() {
+                key(g, contents_key(r, slot), title, wing.control == control);
+            }
             let custom = wing.airfoil.is_some();
             key(
                 g,
@@ -867,6 +881,16 @@ impl Editor {
         }
         if let Some(wing) = config.wing {
             let unit = if copies > 1 { "m^2 each" } else { "m^2" };
+            if g.over(contents_key(r, 2)) {
+                g.txt(
+                    x,
+                    r.bottom() - 18.,
+                    11.,
+                    STEEL,
+                    NORMAL,
+                    "Trailing edge / Roll",
+                );
+            }
             g.txt(
                 x,
                 r.bottom() - 33.,
@@ -1923,13 +1947,13 @@ mod tests {
         click(&mut e, step_key(row(1), false));
         click(&mut e, rect(row(2).x - 1., row(2).y, 2., row(2).h));
         click(&mut e, step_key(row(3), false));
-        let f = click(&mut e, toggle(panel, false));
+        let f = click(&mut e, contents_key(panel, 0));
         let wing = Wing {
             span_cm: preset.span_cm + 1,
             root_cm: preset.root_cm - 1,
             tip_cm: 0,
             sweep_deg: -1,
-            movable: false,
+            control: WingControl::Fixed,
             ..preset
         };
         let mut copies = e.report.instances().iter().filter(|v| v.index == i);
@@ -1943,12 +1967,47 @@ mod tests {
         ] {
             assert!(f.texts.iter().any(|t| t.text == text), "{text}");
         }
-        click(&mut e, toggle(panel, true));
-        assert!(e.craft.config(i).unwrap().wing.unwrap().movable);
+        click(&mut e, contents_key(panel, 1));
+        assert_eq!(
+            e.craft.config(i).unwrap().wing.unwrap().control,
+            WingControl::Movable
+        );
         click(&mut e, reset(panel));
         assert_eq!(e.craft, initial);
         hit(&mut e, b'Z');
         assert_eq!(e.craft.config(i).unwrap().wing.unwrap().tip_cm, 0);
+    }
+
+    #[test]
+    fn wing_control_picker_updates_copies_and_supports_undo_and_reset() {
+        let (mut e, i, panel) = linked_wings();
+        let original = e.craft.clone();
+        let frame = click(&mut e, contents_key(panel, 2));
+        assert!(frame.texts.iter().any(|t| t.text == "Aileron"));
+        let control = |e: &Editor| e.craft.config(i).unwrap().wing.unwrap().control;
+        assert_eq!(control(&e), WingControl::Aileron);
+        let copies: Vec<_> = e
+            .report
+            .instances()
+            .iter()
+            .filter(|v| v.index == i)
+            .collect();
+        assert_eq!(copies.len(), 2);
+        assert!(
+            copies
+                .iter()
+                .all(|v| v.wing.unwrap().control == WingControl::Aileron)
+        );
+        assert_eq!(e.undo.len(), 1);
+        hit(&mut e, b'Z');
+        assert_eq!(e.craft, original);
+        hit(&mut e, b'Y');
+        assert_eq!(control(&e), WingControl::Aileron);
+        let panel = open(&mut e, i);
+        click(&mut e, reset(panel));
+        assert_eq!(e.craft, original);
+        hit(&mut e, b'Z');
+        assert_eq!(control(&e), WingControl::Aileron);
     }
 
     #[test]

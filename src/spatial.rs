@@ -244,7 +244,7 @@ fn append_poses(
         floats[7] = encoded(i);
         floats
     }));
-    // Rotors precede steering bells in each hull's independent pose
+    // Rotors precede ailerons and bells in each hull's independent pose
     // block. Inherit heat even when a blade is displaced by frame flex.
     for (i, v) in instances
         .iter()
@@ -647,20 +647,28 @@ impl Model {
         self.flex[0][7] = (self.active_flex - 1) as f32;
     }
 
-    /// A control panel is a separate member. Override just its transform,
-    /// preserving the heat and gear codes in the same frame packet.
+    /// A whole-panel hinge overrides the member pose. Ailerons instead
+    /// append one fitting pose per physical wing, in mesh slot order.
     pub fn deflect(
         &mut self,
         mounts: &[flight::PartPose],
         controls: impl Iterator<Item = flight::ControlSurface>,
     ) {
-        for control in controls.filter(|c| c.angle != 0.) {
+        for control in controls.filter(|c| c.aileron || c.angle != 0.) {
             self.ensure_poses();
             let base = mounts
                 .get(control.slot)
                 .copied()
                 .unwrap_or(flight::PartPose::IDENTITY);
-            self.flex[1 + control.slot][..7].copy_from_slice(&control.pose(base).packed()[..7]);
+            let mut pose = control.pose(base).packed();
+            pose[7] = self.flex[1 + control.slot][7];
+            if control.aileron {
+                self.flex.push(pose);
+                self.active_flex = self.flex.len();
+                self.flex[0][7] = (self.active_flex - 1) as f32;
+            } else {
+                self.flex[1 + control.slot] = pose;
+            }
         }
     }
 
@@ -2704,6 +2712,70 @@ mod tests {
             .resume()
             .unwrap();
         assert_eq!(view(&mut Model::default(), &replay.run().sim), coasting);
+    }
+
+    #[test]
+    fn flight_aileron_pose_sits_between_rotors_and_bells_and_moves_the_pick_hull() {
+        use flight::wind::{Tunnel, Wind};
+        let report = Craft::decode(include_str!("../examples/aileron-jet.craft"))
+            .unwrap()
+            .check();
+        let mut tunnel = Tunnel::new(&report).unwrap();
+        tunnel
+            .sample(
+                0,
+                Wind {
+                    roll_control: 1.,
+                    ..Wind::default()
+                },
+            )
+            .unwrap();
+        let mut control = tunnel.control_surfaces().find(|c| c.aileron).unwrap();
+        let base = Craft::default().check().instances()[0];
+        let parts = [
+            Instance {
+                part: Part::CaravanTurboprop,
+                exposed: true,
+                ..base
+            },
+            report.instances()[control.slot],
+            Instance {
+                part: Part::Main,
+                exposed: true,
+                ..base
+            },
+        ];
+        control.slot = 1;
+        let mut model = Model::default();
+        model.update(&parts, [], Configuration::default(), (&[0; 3], &[]), []);
+        let mounts = [flight::PartPose::IDENTITY; 3];
+        let (_, n) = append_poses(
+            &mut model.flex,
+            &mounts,
+            &parts,
+            Gear::Missing,
+            |_| Some(flight::PartHeat::default()),
+            |_| Some(0.2),
+        );
+        model.active_flex = n as usize;
+        model.deflect(&mounts, std::iter::once(control));
+        model.vector_nozzles(&mounts, &[(2, Vec3::Y)]);
+        let hull = model.posed_hull(None, [0.; 4]).unwrap();
+        for slot in 0..3 {
+            let v = model
+                .mesh
+                .vertices
+                .iter()
+                .find(|v| v.slot == slot && v.part == vehicle::GIMBAL | (3 + slot))
+                .unwrap();
+            if slot == 1 {
+                let raw = vector(v.pos);
+                let moved = hull.vertex_point(v, raw);
+                assert!((moved - raw).len() > 0.001);
+                assert!((moved - control.pose(mounts[1]).point(raw)).len() < 2e-6);
+                assert_eq!(model.flex[2], mounts[1].packed());
+            }
+        }
     }
 
     #[test]

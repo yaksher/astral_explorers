@@ -2,7 +2,7 @@
 //! +Z points outboard and +X is the local normal. Integral engine fins
 //! use the independently calibrated short-fin law in strips.rs.
 use super::{ControlSurface, Flow, Hinges, Loads, Readings, Vec3};
-use crate::craft::Wing;
+use crate::craft::{Wing, WingControl};
 use std::f64::consts::PI;
 
 /// One aggregate bit. The low nibble is reserved for integral engine fins.
@@ -181,6 +181,9 @@ struct Strip {
 pub(super) struct Panel {
     pub site: usize,
     pub movable: bool,
+    // Zero for fixed and all-moving panels. Otherwise this is the
+    // equivalent incidence per radian of trailing-edge motion.
+    aileron_gain: f64,
     pub locked: bool,
     pub(super) deflection: f64,
     area: f64,
@@ -197,6 +200,23 @@ pub(super) struct Panel {
     line: Vec3,
 }
 
+/// The hinge follows the swept 75% chord line to the outboard end.
+/// Any point on the axis works, including the extrapolated root.
+pub(super) fn aileron_axis(
+    site: Vec3,
+    chord: Vec3,
+    span: Vec3,
+    root: f64,
+    length: f64,
+    sweep: f64,
+    taper: f64,
+) -> (Vec3, Vec3) {
+    let offset = 0.5 - Wing::AILERON_HINGE;
+    let pivot = site + chord * (root * offset) - span * (0.5 * length);
+    let direction = span * length - chord * (sweep + offset * taper);
+    (pivot, direction.normalized())
+}
+
 impl Panel {
     pub fn new(site: usize, wing: Wing, chord: Vec3, normal: Vec3) -> Self {
         let (root, tip, span) = (wing.root(), wing.tip(), wing.span());
@@ -208,10 +228,22 @@ impl Panel {
             offset: u - mass.centroid,
             area: 0.5 * span * (root + (tip - root) * u),
         });
+        // The outer Gauss station lies on the hinged span. Weight its
+        // incidence change by the actual tapered area under the aileron.
+        let aileron_gain = if wing.control == WingControl::Aileron {
+            let (a, b) = (Wing::AILERON_START, Wing::AILERON_END);
+            let area = span * (b - a) * (root + 0.5 * (a + b) * (tip - root));
+            let hinge = span.hypot(mass.sweep + (0.5 - Wing::AILERON_HINGE) * (root - tip));
+            // Gameplay effectiveness of a quarter-chord flap before sweep.
+            0.60 * (span / hinge) * area / strips[1].area
+        } else {
+            0.
+        };
         let mut panel = Self {
             site,
             area: wing.area(),
-            movable: wing.movable,
+            movable: wing.movable(),
+            aileron_gain,
             locked: false,
             deflection: 0.,
             polar: Polar::new(wing),
@@ -248,7 +280,10 @@ impl Panel {
     /// One lever arm comes from the mixer below and one from applying
     /// the lift at the pressure centroid. Spanwise flow produces no lift.
     pub(super) fn authority(&self, member: Vec3, flow: Flow) -> Vec3 {
-        let middle = member + self.pressure;
+        let mut middle = member + self.pressure;
+        if self.aileron_gain > 0. {
+            middle = middle + self.line * self.strips[1].offset;
+        }
         let axis = middle.cross(self.normal);
         let v = flow.velocity + flow.omega.cross(middle);
         let speed2 = v.dot(self.chord).powi(2) + v.dot(self.normal).powi(2);
@@ -262,6 +297,11 @@ impl Panel {
         } else {
             self.polar.slope
         };
+        if self.aileron_gain > 0. {
+            let lift =
+                0.5 * flow.density * speed2 * self.strips[1].area * slope * self.aileron_gain;
+            return Vec3::Y * (axis.y * axis.y * lift * super::MAX_THROW / axis.y.abs().max(0.25));
+        }
         let lift = 0.5 * flow.density * speed2 * self.area * slope;
         Vec3::new(axis.x * axis.x, axis.y * axis.y, axis.z * axis.z)
             * (lift * super::MAX_THROW / axis.len().max(0.25))
@@ -272,6 +312,15 @@ impl Panel {
     fn angle(&self, middle: Vec3, hinges: Hinges) -> f64 {
         if !self.movable || self.locked {
             return 0.;
+        }
+        if self.aileron_gain > 0. {
+            // Roll about the nose only. Mirrored panels have opposite
+            // local normals, so the same signed hinge rotation banks the pair.
+            let lever = (middle + self.line * self.strips[1].offset)
+                .cross(self.normal)
+                .y;
+            let request = (hinges.command.y * lever / lever.abs().max(0.25)).clamp(-1., 1.);
+            return hinges.approach(self.deflection, -request * super::MAX_THROW);
         }
         // Mix by the actual moment in the assembly frame. Opposite sides
         // pitch together and roll against each other. An ineffective axis
@@ -286,12 +335,27 @@ impl Panel {
     }
 
     pub fn control(&self, site: Vec3, center: Vec3, command: Hinges) -> ControlSurface {
+        let aileron = self.aileron_gain > 0.;
+        let (pivot, span) = if aileron {
+            aileron_axis(
+                site,
+                self.chord,
+                self.span_axis,
+                self.hinge * 4.,
+                self.mass.span,
+                self.mass.sweep,
+                (self.setback - self.mass.sweep) * 4.,
+            )
+        } else {
+            (site + self.chord * self.hinge, self.span_axis)
+        };
         ControlSurface {
             slot: self.site,
+            aileron,
             angle: self.angle(site - center + self.pressure, command),
             locked: self.locked,
-            pivot: site + self.chord * self.hinge,
-            span: self.span_axis,
+            pivot,
+            span,
         }
     }
 
@@ -304,7 +368,8 @@ impl Panel {
     ) {
         let middle = member + self.pressure;
         let angle = self.angle(middle, flow.fins);
-        let (chord, normal, middle, line) = if angle != 0. {
+        let flap = self.aileron_gain > 0. && angle != 0.;
+        let (chord, normal, middle, line) = if angle != 0. && !flap {
             let (s, c) = angle.sin_cos();
             let chord = self.chord * c - self.normal * s;
             // Rotate every pressure point with the blade about the fixed
@@ -319,7 +384,7 @@ impl Panel {
         } else {
             (self.chord, self.normal, middle, self.line)
         };
-        let mut sample = |arm: Vec3, velocity: Vec3, area: f64| {
+        let mut sample = |arm: Vec3, velocity: Vec3, area: f64, chord: Vec3, normal: Vec3| {
             let u = velocity.dot(chord);
             let w = velocity.dot(normal);
             let v2 = u * u + w * w;
@@ -349,9 +414,31 @@ impl Panel {
                 }
             }
         };
-        if flow.omega == Vec3::ZERO {
+        if flap {
+            // Keep the pressure line fixed. Only the outer strip sees
+            // the incidence change. The projection plane is unchanged,
+            // so drag always opposes the local flow.
+            let (s, c) = (angle * self.aileron_gain).sin_cos();
+            let [inner, outer] = self.strips;
+            let arm = middle + line * inner.offset;
+            sample(
+                arm,
+                flow.velocity + flow.omega.cross(arm),
+                inner.area,
+                chord,
+                normal,
+            );
+            let arm = middle + line * outer.offset;
+            sample(
+                arm,
+                flow.velocity + flow.omega.cross(arm),
+                outer.area,
+                chord * c - normal * s,
+                normal * c + chord * s,
+            );
+        } else if flow.omega == Vec3::ZERO {
             // Uniform pressure integrates to one force at the weighted centroid.
-            sample(middle, flow.velocity, self.area);
+            sample(middle, flow.velocity, self.area, chord, normal);
         } else {
             let v = flow.velocity + flow.omega.cross(middle);
             let delta = flow.omega.cross(line);
@@ -360,6 +447,8 @@ impl Panel {
                     middle + line * strip.offset,
                     v + delta * strip.offset,
                     strip.area,
+                    chord,
+                    normal,
                 );
             }
         }
@@ -386,7 +475,7 @@ mod tests {
         root_cm: 200,
         tip_cm: 200,
         sweep_deg: 0,
-        movable: false,
+        control: WingControl::Fixed,
         airfoil: None,
     };
     const TRIANGLE: Wing = Wing {
@@ -394,6 +483,99 @@ mod tests {
         tip_cm: 0,
         ..RECTANGLE
     };
+
+    #[test]
+    fn paired_ailerons_bank_without_pitch_or_net_lift() {
+        let tunnel = |control: &str| {
+            let design = format!("KSP18 0 0 Ba 0,90,0,m2,0,0,wa[w:500:240:160:0:{control}]");
+            Tunnel::new(&Craft::decode(&design).unwrap().check()).unwrap()
+        };
+        let mut pair = tunnel("aileron");
+        let mut fins = tunnel("true");
+        let mut fixed = tunnel("false");
+        for mach in [0.3, 2.] {
+            let w = Wind {
+                mach,
+                roll: PI / 2.,
+                control: 1.,
+                ..Wind::default()
+            };
+            let trim = fixed.sample(0, w).unwrap();
+            let pitch = pair.sample(0, w).unwrap();
+            assert_eq!(pitch.force, trim.force);
+            assert_eq!(pitch.moment, trim.moment);
+            assert!(pair.control_surfaces().all(|c| c.aileron && c.angle == 0.));
+            let mut roll = 0.;
+            for roll_control in [1., -1.] {
+                let w = Wind {
+                    roll_control,
+                    control: 0.,
+                    ..w
+                };
+                let sample = pair.sample(0, w).unwrap();
+                let moment = sample.moment.y * roll_control;
+                assert!(moment > 1. && moment < fins.sample(0, w).unwrap().moment.y * roll_control);
+                assert!(sample.drag > trim.drag && sample.drag.is_finite());
+                assert!((sample.lift - trim.lift).abs() < 1e-8);
+                assert!((sample.pitch - trim.pitch).abs() < 1e-8);
+                let mut wings = pair.control_surfaces().map(|c| {
+                    assert!((c.angle.abs().to_degrees() - 15.).abs() < 1e-10);
+                    pair.sites().nth(c.slot).unwrap().force.z
+                });
+                let a = wings.next().unwrap();
+                let b = wings.next().unwrap();
+                assert!(a.abs() > 1. && (a + b).abs() < 1e-8);
+                if roll_control > 0. {
+                    roll = moment;
+                } else {
+                    assert!((moment - roll).abs() < 1e-8);
+                }
+            }
+        }
+        for roll_control in [1.1, f64::NAN] {
+            assert!(
+                pair.sample(
+                    0,
+                    Wind {
+                        roll_control,
+                        ..Wind::default()
+                    }
+                )
+                .is_err()
+            );
+        }
+    }
+
+    #[test]
+    fn swept_aileron_turns_about_both_ends_of_the_trailing_hinge() {
+        let wing = Wing {
+            control: WingControl::Aileron,
+            sweep_deg: 30,
+            ..TRIANGLE
+        };
+        let mut panel = Panel::new(0, wing, Vec3::Y, Vec3::X);
+        let site = Vec3::Z * 3.;
+        let flow = Flow {
+            density: 1.,
+            velocity: Vec3::Y * 80.,
+            inverse_sound: 1. / 340.,
+            omega: Vec3::ZERO,
+            fins: Vec3::Y.into(),
+        };
+        let authority = panel.authority(site, flow);
+        assert!(authority.y > 0. && authority.x == 0. && authority.z == 0.);
+        let control = panel.control(site, Vec3::ZERO, flow.fins);
+        let pose = control.pose(PartPose::IDENTITY);
+        for t in [Wing::AILERON_START, Wing::AILERON_END] {
+            let chord = wing.root() * (1. - t);
+            let pivot = Vec3::new(0., -t * wing.sweep_offset() - 0.25 * chord, t * wing.span());
+            assert!((pose.point(pivot) - pivot).len() < 1e-12);
+            let edge = pivot - Vec3::Y * (0.25 * chord);
+            assert!((pose.point(edge) - edge).len() > 0.001);
+        }
+        panel.locked = true;
+        assert_eq!(panel.control(site, Vec3::ZERO, flow.fins).angle, 0.);
+    }
 
     #[test]
     fn t07_equal_area_planforms_change_lift_drag_and_pressure_center() {
@@ -445,7 +627,7 @@ mod tests {
         let mut config = craft.config(slot).unwrap();
         let wing = Wing {
             preset: Part::Fin,
-            movable: true,
+            control: WingControl::Movable,
             sweep_deg: 45,
             ..TRIANGLE
         };

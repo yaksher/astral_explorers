@@ -455,7 +455,9 @@ For a repeatable example use [this lander with a side tank](examples/gear-fit.cr
 
 Choose **Aerodynamics** for stock parts such as the **Skyhawk wing**, **Cub rudder**, **Archer stabilator** and **S-IC fin**. Their sizes and initial control settings follow their stock presets.
 
-For planform experiments, open the hangar and choose **Demo** to load the [Dove Jet](examples/ducted-jet.craft). Right-click a wing or stabilator panel and change **Span** (0.25–12 m), **Root chord** at the base (0.20–6 m), **Tip chord** (0–6 m) or **Sweep** (−60° to +60°), or switch between **Fixed** and **Movable**. Positive sweep moves the tip aft. Equal chords with zero sweep give a rectangle. Set the tip chord to zero for a triangle.
+For planform experiments, open the hangar and choose **Demo** to load the [Dove Jet](examples/ducted-jet.craft). Right-click a wing or stabilator panel and change **Span** (0.25–12 m), **Root chord** at the base (0.20–6 m), **Tip chord** (0–6 m) or **Sweep** (−60° to +60°). Positive sweep moves the tip aft. Equal chords with zero sweep give a rectangle. Set the tip chord to zero for a triangle.
+
+Choose **Fixed** for a rigid wing, **Movable** to rotate the whole panel, or **Aileron** to hinge the outer trailing edge for roll. Ailerons work with stock and custom sections. Use **Q/E** in flight. A mirrored pair moves in opposite directions while the main wings stay put.
 
 For a turboprop runway flight, follow the [Caravan pusher walkthrough](examples/caravan-pusher.md).
 
@@ -470,7 +472,7 @@ Right-click a placed wing or control surface and choose **Design airfoil**. Star
 
 The [lift model](benchmarks/air/README.md#custom-wing-sections) changes automatically with the airflow across the leading edge. Sweep can keep that flow subsonic even above Mach 1. The plots estimate one panel in straight flow. Use **Wind** after applying to check the complete aircraft.
 
-**Apply** or **Enter** updates all linked copies in one edit. **Esc** cancels. **Z** undoes an applied edit. **Edit airfoil → Restore stock** keeps the planform and the fixed or movable setting. Save the design to keep your section.
+**Apply** or **Enter** updates all linked copies in one edit. **Esc** cancels. **Z** undoes an applied edit. **Edit airfoil → Restore stock** keeps the planform and control setting. Save the design to keep your section.
 
 ### Optimize a Mach range
 
@@ -487,6 +489,8 @@ Choose **Apply + Wind** to install the section and compare the complete aircraft
 Press **N** or click **Wind** beside the balance controls. The wind tunnel uses the current craft and the same cold-skin forces and heat input as flight. Switch stage layouts with **[** and **]**. Pick **Ascent**, **Sonic** or **Entry**, or drag a slider and scroll over it for fine changes. **G** tests the endpoints of the landing gear stroke.
 
 Open **Wind** on the Dove Jet in the hangar and drag **Pitch command** through zero. The **Archer stabilator** panels pivot with the command while the **Skyhawk wing** panels keep their incidence.
+
+To try both kinds of control together, choose **Load → Examples → [Dove Jet Roll](examples/aileron-jet.craft)**. Press **N**, set **Angle of attack** to zero and select **Roll moment**. Drag **Roll command** from −100% to +100% and watch the bank torque reverse. Pin a **Skyhawk wing** to see its aileron angle. **Roll angle** changes the plane of the airflow test.
 
 In flight, engine gimbals turn at up to 120°/s and control surfaces at up to 360°/s. A 5° gimbal and a 15° fin each take about 42 milliseconds to reach full travel from neutral. Releasing the controls returns them at the same speed. With SAS on, the controller can steer them through neutral to brake a turn. The wind tunnel shows the settled angle.
 

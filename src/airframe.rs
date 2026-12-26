@@ -284,12 +284,13 @@ struct Site {
     thrust_share: f64,
 }
 
-/// One all-moving panel in the current assembly frame. Its hinge runs
-/// outboard from the root quarter-chord, including after the spar flexes.
+/// One hinge in the current assembly frame, including structural flex.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ControlSurface {
     pub slot: usize,
-    /// Radians about the panel's local outboard axis (+Z).
+    /// Only the trailing-edge fitting moves on an aileron wing.
+    pub aileron: bool,
+    /// Radians about the outboard hinge axis.
     pub angle: f64,
     pub locked: bool,
     pivot: Vec3,
@@ -299,14 +300,31 @@ pub struct ControlSurface {
 impl ControlSurface {
     pub(crate) fn on_pad(slot: usize, part: &Instance) -> Self {
         let pose = part.transform();
+        let wing = part.wing.expect("control surface has a wing");
+        let chord = vector(pose.direction([0., 1., 0.])).normalized();
+        let span = vector(pose.direction([0., 0., 1.])).normalized();
+        let site = vector(pose.center());
+        let aileron = wing.control == crate::craft::WingControl::Aileron;
+        let (pivot, span) = if aileron {
+            panels::aileron_axis(
+                site,
+                chord,
+                span,
+                wing.root(),
+                wing.span(),
+                wing.sweep_offset(),
+                wing.root() - wing.tip(),
+            )
+        } else {
+            (site + chord * (0.25 * wing.root()), span)
+        };
         Self {
             slot,
             angle: 0.,
             locked: false,
-            pivot: vector(pose.center())
-                + vector(pose.direction([0., 1., 0.])).normalized()
-                    * (0.25 * part.wing.expect("control surface has a wing").root()),
-            span: vector(pose.direction([0., 0., 1.])).normalized(),
+            aileron,
+            pivot,
+            span,
         }
     }
 

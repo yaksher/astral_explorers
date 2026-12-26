@@ -8,7 +8,7 @@ use crate::{craft::catalogue_stamp, flight::astronaut::Motion, pilot::Warp};
 use bincode::Options;
 
 // Increment when the layout changes independently of the physics model.
-const TAG: &[u8; 4] = b"KSS\x1d";
+const TAG: &[u8; 4] = b"KSS\x1e";
 pub const MAX_SNAPSHOT_BYTES: usize = 256 * 1024 * 1024;
 
 impl Session {
@@ -165,6 +165,58 @@ mod tests {
             for _ in 0..3 {
                 s.tick();
             }
+            s.command(Command::Suspend(true));
+        }
+        let expected = live.snapshot().unwrap();
+        assert!(restored.snapshot().unwrap() == expected);
+        let replay = Recording::decode(&live.recording().unwrap().encode().unwrap())
+            .unwrap()
+            .resume()
+            .unwrap();
+        assert!(replay.snapshot().unwrap() == expected);
+    }
+
+    #[test]
+    fn aileron_reversal_resumes_and_replays_mid_throw() {
+        use crate::{pilot::Sticks, recording::Recording};
+        let craft = Craft::decode(include_str!("../../examples/aileron-jet.craft")).unwrap();
+        let mut live = Session::recorded(craft, Start::Runway).unwrap();
+        if live.run.sim.sas() {
+            live.command(Command::Sas);
+        }
+        let roll = |roll| {
+            Command::Sticks(Sticks {
+                roll,
+                ..Default::default()
+            })
+        };
+        let angles = |session: &Session| {
+            session
+                .run
+                .sim
+                .control_surfaces()
+                .filter(|c| c.aileron)
+                .map(|c| c.angle.to_degrees())
+                .collect::<Vec<_>>()
+        };
+        live.command(roll(1));
+        live.tick();
+        let start = angles(&live);
+        assert_eq!(start.len(), 2);
+        assert!(
+            start.iter().all(|angle| (angle.abs() - 6.).abs() < 1e-9),
+            "{start:?}"
+        );
+        live.command(Command::Suspend(true));
+        let mut restored = Session::from_snapshot(&live.snapshot().unwrap()).unwrap();
+        for s in [&mut live, &mut restored] {
+            s.command(Command::Suspend(false));
+            s.command(roll(-1));
+            assert_eq!(angles(s), start);
+            for _ in 0..3 {
+                s.tick();
+            }
+            assert!(angles(s).iter().zip(&start).all(|(a, b)| a * b < 0.));
             s.command(Command::Suspend(true));
         }
         let expected = live.snapshot().unwrap();
@@ -670,7 +722,7 @@ mod tests {
                 craft
                     .config(i)
                     .and_then(|c| c.wing)
-                    .is_some_and(|w| !w.movable)
+                    .is_some_and(|w| !w.movable())
             })
             .unwrap();
         let mut config = craft.config(wing).unwrap();

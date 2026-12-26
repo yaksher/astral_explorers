@@ -189,10 +189,11 @@ mod tests {
         let points = [1, 3].map(|i| vector(layout[i].center()));
         craft = craft.with_strut([1, 3], points).unwrap();
         let before = craft.clone();
-        for (sweep_deg, movable) in [(45, false), (0, true)] {
+        use crate::craft::WingControl::{Aileron, Fixed, Movable};
+        for (sweep_deg, control) in [(45, Fixed), (0, Movable), (0, Aileron)] {
             let mut config = craft.config(3).unwrap();
             let w = config.wing.as_mut().unwrap();
-            w.movable = movable;
+            w.control = control;
             w.sweep_deg = sweep_deg;
             assert!(craft.set_config(3, config).is_err());
             assert_eq!(craft, before);

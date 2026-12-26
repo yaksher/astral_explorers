@@ -30,7 +30,7 @@ use floating::Floating;
 pub use strut::Strut;
 pub use transform::{Mount, Pose};
 pub use weld::WeldSite;
-pub use wing::Wing;
+pub use wing::{Wing, WingControl};
 
 /// Outlet properties already resolved by the feed system at assembly.
 #[derive(Clone, Copy, Debug)]

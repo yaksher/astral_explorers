@@ -3,6 +3,14 @@
 use super::{Airfoil, Instance, Part, TankShape};
 use std::ops::RangeInclusive;
 
+/// The control configuration of a wing panel.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum WingControl {
+    Fixed,
+    Movable,
+    Aileron,
+}
+
 /// Chords and span in centimetres. Positive sweep moves the tip mid-chord
 /// aft. The root stays at the original wall socket through every edit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -12,7 +20,7 @@ pub struct Wing {
     pub root_cm: u16,
     pub tip_cm: u16,
     pub sweep_deg: i16,
-    pub movable: bool,
+    pub control: WingControl,
     pub airfoil: Option<Airfoil>,
 }
 
@@ -21,6 +29,9 @@ impl Wing {
     pub const ROOT_CM: RangeInclusive<i32> = 20..=600;
     pub const TIP_CM: RangeInclusive<i32> = 0..=600;
     pub const SWEEP_DEG: RangeInclusive<i32> = -60..=60;
+    pub const AILERON_START: f64 = 0.5;
+    pub const AILERON_END: f64 = 0.93;
+    pub const AILERON_HINGE: f64 = 0.75;
 
     pub fn for_preset(preset: Part) -> Option<Self> {
         let s = preset.spec();
@@ -30,9 +41,17 @@ impl Wing {
             root_cm: (100. * s.height).round() as u16,
             tip_cm: (100. * s.wing_tip_chord()).round() as u16,
             sweep_deg: s.wing_sweep_deg,
-            movable: s.control_surface,
+            control: if s.control_surface {
+                WingControl::Movable
+            } else {
+                WingControl::Fixed
+            },
             airfoil: None,
         })
+    }
+
+    pub fn movable(self) -> bool {
+        matches!(self.control, WingControl::Movable | WingControl::Aileron)
     }
 
     pub fn valid(self) -> bool {
@@ -124,6 +143,6 @@ impl Instance {
         self.wing.map_or_else(|| self.hardware().dry, Wing::dry)
     }
     pub fn movable_panel(self) -> bool {
-        self.wing.is_some_and(|w| w.movable)
+        self.wing.is_some_and(Wing::movable)
     }
 }

@@ -33,7 +33,9 @@ impl Camera {
             .get(slot)
             .copied()
             .unwrap_or(flight::PartPose::IDENTITY);
-        if part.movable_panel()
+        if part
+            .wing
+            .is_some_and(|w| w.control == astral_explorers::craft::WingControl::Movable)
             && let Some(c) = f.control_surfaces().find(|c| c.slot == slot)
         {
             pose = c.pose(pose);

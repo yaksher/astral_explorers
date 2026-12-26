@@ -453,7 +453,7 @@ mod tests {
             .display_group()
             .instances
             .iter()
-            .position(|v| v.wing.is_some_and(|w| !w.movable))
+            .position(|v| v.wing.is_some_and(|w| !w.movable()))
             .unwrap();
         data.refresh(&f, fixed);
         assert!(data.rows.iter().any(|r| r.label == "Panel area"));

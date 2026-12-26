@@ -106,16 +106,21 @@ impl Preview {
                 self.wind.incidence = alpha.to_radians();
             }
         }
-        let actuators = group
-            .instances
-            .iter()
-            .any(|v| v.movable_panel() || (v.exposed && v.column == 0 && v.part.spec().fins));
+        let pitch = group.instances.iter().any(|v| {
+            v.wing
+                .is_some_and(|w| w.control == craft::WingControl::Movable)
+                || (v.exposed && v.column == 0 && v.part.spec().fins)
+        });
+        let roll = pitch || group.instances.iter().any(|v| v.movable_panel());
         let gear = group.instances.iter().any(|v| v.part.gear());
         if !gear {
             self.wind.gear_down = false;
         }
-        if !actuators {
+        if !pitch {
             self.wind.control = 0.;
+        }
+        if !roll {
+            self.wind.roll_control = 0.;
         }
         for (i, (dial, label, min, max, step, unit, decimals)) in [
             (Dial::Mach, "Mach", 0., 10., 0.05, "", 2),
@@ -131,15 +136,20 @@ impl Preview {
             ),
             (Dial::Roll, "Roll angle", -180., 180., 5., " deg", 0),
             (Dial::Control, "Pitch command", -100., 100., 1., "%", 0),
+            (Dial::RollControl, "Roll command", -100., 100., 1., "%", 0),
             (Dial::Fuel, "Fuel load", 0., 100., 1., "%", 0),
         ]
         .into_iter()
         .enumerate()
         {
-            let y = r.y + 102. + i as f32 * 60.;
-            let enabled = dial != Dial::Control || actuators;
-            let area = rect(x, y - 4., w, 52.);
-            let rail = rect(x + 6., y + 32., w - 12., 6.);
+            let y = r.y + 100. + i as f32 * 52.;
+            let enabled = match dial {
+                Dial::Control => pitch,
+                Dial::RollControl => roll,
+                _ => true,
+            };
+            let area = rect(x, y - 4., w, 51.);
+            let rail = rect(x + 6., y + 28., w - 12., 6.);
             let hot = enabled && g.over(area);
             if enabled && g.clicked(area) {
                 self.drag = Some(dial);
@@ -281,6 +291,7 @@ impl Dial {
             Self::Incidence | Self::Plot => w.incidence.to_degrees(),
             Self::Roll => w.roll.to_degrees(),
             Self::Control => w.control * 100.,
+            Self::RollControl => w.roll_control * 100.,
             Self::Fuel => w.fuel * 100.,
         }
     }
@@ -291,6 +302,7 @@ impl Dial {
             Self::Incidence | Self::Plot => w.incidence = v.to_radians(),
             Self::Roll => w.roll = v.to_radians(),
             Self::Control => w.control = v * 0.01,
+            Self::RollControl => w.roll_control = v * 0.01,
             Self::Fuel => w.fuel = v * 0.01,
         }
     }

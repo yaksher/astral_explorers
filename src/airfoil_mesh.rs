@@ -1,8 +1,203 @@
 //! Smooth, closed airfoil surfaces for custom lifting panels.
-use super::{Builder, GOLD, HULL, INK, IRON, PANEL, STEEL, V, cross, scale, unit};
+use super::{Builder, GOLD, HULL, INK, IRON, PANEL, STEEL, V, cross, scale, sub, unit};
 use astral_explorers::craft::Wing;
 
 impl Builder<'_> {
+    pub(super) fn aileron_panel(&mut self, wing: Wing, tag: u32) {
+        // Each piece has its own closed boundary. The narrow clearance at
+        // the hinge and span ends remains visible when the flap is neutral.
+        let root = wing.root() as f32;
+        let tip = wing.tip() as f32;
+        let span = wing.span() as f32;
+        let sweep = wing.sweep_offset() as f32;
+        let hinge = Wing::AILERON_HINGE as f32;
+        let start = Wing::AILERON_START as f32;
+        let end = Wing::AILERON_END as f32;
+        // Sample each section ordinate once per rebuild. The cosine grid
+        // meets 75% chord at station 16. Stock skins need only the corners.
+        let gap = 0.0015;
+        let mut stations = [(0., [0.; 2]); 26];
+        let (split, len) = if let Some(foil) = wing.airfoil {
+            for (i, station) in stations.iter_mut().enumerate() {
+                let x = match i {
+                    16 => hinge,
+                    17 => hinge + gap,
+                    _ => {
+                        let j = i - usize::from(i > 17);
+                        0.5 * (1. - (std::f32::consts::PI * j as f32 / 24.).cos())
+                    }
+                };
+                *station = (x, foil.surfaces(f64::from(x)).map(|y| y as f32));
+            }
+            (16, 26)
+        } else {
+            let half = wing.width() as f32 * 0.5;
+            for (station, (x, h)) in stations.iter_mut().zip([
+                (0., 0.22),
+                (0.12, 1.),
+                (hinge, 1.),
+                (hinge + gap, 1.),
+                (0.8, 1.),
+                (1., 0.12),
+            ]) {
+                *station = (x, [half * h, -half * h]);
+            }
+            (2, 6)
+        };
+        let point = |t: f32, (x, heights): (f32, [f32; 2]), side: usize| -> V {
+            let chord = root * (1. - t) + tip * t;
+            let scale = if wing.airfoil.is_some() {
+                chord
+            } else {
+                (chord / root).min(1.)
+            };
+            [
+                heights[side] * scale,
+                -0.5 * root - t * sweep + (0.5 - x) * chord,
+                (t - 0.5) * span,
+            ]
+        };
+        // A pointed tip or closed section edge collapses one side.
+        fn quad(b: &mut Builder<'_>, p: [V; 4], color: u32) {
+            let mut tri = [p[0], p[1], p[2]];
+            if p[0] == p[1] || p[1] == p[2] {
+                tri = [p[0], p[2], p[3]];
+            } else if p[2] != p[3] && p[3] != p[0] {
+                b.face(p, color);
+                return;
+            }
+            let n = cross(sub(tri[1], tri[0]), sub(tri[2], tri[0]));
+            if n != [0.; 3] {
+                let n = unit(n);
+                let i = b.out.vertices.len() as u32;
+                for v in tri {
+                    b.vertex(v, n, color);
+                }
+                b.out.indices.extend_from_slice(&[i, i + 1, i + 2]);
+            }
+        }
+        let mut aft = [(0., [0.; 2]); 9];
+        let aft = &mut aft[..len - split - 1];
+        aft.copy_from_slice(&stations[split + 1..len]);
+        aft[0] = stations[split];
+        let fixed = self.part;
+        for (spans, stations, moving) in [
+            (
+                &[0., 0.09, start, 0.82, end, 1.][..],
+                &stations[..=split],
+                false,
+            ),
+            (&[0., 0.09, start][..], &aft[..], false),
+            (&[end, 1.][..], &aft[..], false),
+            (
+                &[start + gap, end - gap][..],
+                &stations[split + 1..len],
+                true,
+            ),
+        ] {
+            let (ta, tb) = (spans[0], spans[spans.len() - 1]);
+            let (xa, xb) = (stations[0], stations[stations.len() - 1]);
+            if moving {
+                self.part |= tag;
+            }
+            for pair in spans.windows(2) {
+                let [a, b] = [pair[0], pair[1]];
+                for x in stations.windows(2) {
+                    let [u, v] = [x[0], x[1]];
+                    let color = if moving {
+                        PANEL
+                    } else if a >= end {
+                        INK
+                    } else if a >= 0.82 {
+                        GOLD
+                    } else if a < 0.09 {
+                        IRON
+                    } else if u.0 == 0. {
+                        STEEL
+                    } else {
+                        HULL
+                    };
+                    quad(
+                        self,
+                        [
+                            point(a, u, 0),
+                            point(b, u, 0),
+                            point(b, v, 0),
+                            point(a, v, 0),
+                        ],
+                        color,
+                    );
+                    quad(
+                        self,
+                        [
+                            point(a, u, 1),
+                            point(a, v, 1),
+                            point(b, v, 1),
+                            point(b, u, 1),
+                        ],
+                        color,
+                    );
+                }
+                quad(
+                    self,
+                    [
+                        point(a, xa, 0),
+                        point(a, xa, 1),
+                        point(b, xa, 1),
+                        point(b, xa, 0),
+                    ],
+                    IRON,
+                );
+                quad(
+                    self,
+                    [
+                        point(a, xb, 0),
+                        point(b, xb, 0),
+                        point(b, xb, 1),
+                        point(a, xb, 1),
+                    ],
+                    INK,
+                );
+            }
+            for x in stations.windows(2) {
+                let [u, v] = [x[0], x[1]];
+                quad(
+                    self,
+                    [
+                        point(ta, u, 0),
+                        point(ta, v, 0),
+                        point(ta, v, 1),
+                        point(ta, u, 1),
+                    ],
+                    IRON,
+                );
+                quad(
+                    self,
+                    [
+                        point(tb, u, 0),
+                        point(tb, u, 1),
+                        point(tb, v, 1),
+                        point(tb, v, 0),
+                    ],
+                    INK,
+                );
+            }
+            self.part = fixed;
+        }
+        let hinge_at = |t: f32| {
+            let chord = root * (1. - t) + tip * t;
+            [
+                0.,
+                -0.5 * root - t * sweep + (0.5 - hinge) * chord,
+                (t - 0.5) * span,
+            ]
+        };
+        let radius = (root * 0.015).min(span * 0.01);
+        for t in [start, end - 0.025] {
+            self.tube(hinge_at(t), hinge_at(t + 0.025), radius, GOLD);
+        }
+    }
+
     pub(super) fn airfoil_panel(&mut self, wing: Wing) {
         let foil = wing.airfoil.unwrap();
         let root = wing.root() as f32;
@@ -47,7 +242,7 @@ impl Builder<'_> {
         });
         for (ta, tb, paint) in [
             (0., 0.09, IRON),
-            (0.09, 0.82, if wing.movable { PANEL } else { HULL }),
+            (0.09, 0.82, if wing.movable() { PANEL } else { HULL }),
             (0.82, 0.93, GOLD),
             (0.93, 1., INK),
         ] {
@@ -114,9 +309,48 @@ impl Builder<'_> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::sub;
+    use super::super::{GIMBAL, sub};
     use super::*;
     use astral_explorers::craft::{Airfoil, Part};
+
+    #[test]
+    fn aileron_marks_only_the_trailing_span() {
+        for airfoil in [None, Some(Airfoil::CAMBERED)] {
+            for tip_cm in [0, 120] {
+                let wing = Wing {
+                    airfoil,
+                    tip_cm,
+                    control: astral_explorers::craft::WingControl::Aileron,
+                    ..Wing::for_preset(Part::Wing).unwrap()
+                };
+                let mut mesh = super::super::Mesh::default();
+                Builder {
+                    out: &mut mesh,
+                    origin: [0.; 3],
+                    part: 0,
+                    sides: 48,
+                }
+                .aileron_panel(wing, GIMBAL);
+                let mut moving = 0;
+                let mut fixed = 0;
+                for v in &mesh.vertices {
+                    if v.part & GIMBAL != 0 {
+                        moving += 1;
+                        let t = v.pos[2] / wing.span() as f32 + 0.5;
+                        assert!(t > Wing::AILERON_START as f32 && t < Wing::AILERON_END as f32);
+                    } else {
+                        fixed += 1;
+                    }
+                    assert!(v.normal.iter().all(|n| n.is_finite()));
+                }
+                assert!(moving > 0 && fixed > moving);
+                for tri in mesh.indices.chunks_exact(3) {
+                    let [a, b, c] = [tri[0], tri[1], tri[2]].map(|i| mesh.vertices[i as usize].pos);
+                    assert_ne!(cross(sub(b, a), sub(c, a)), [0.; 3]);
+                }
+            }
+        }
+    }
 
     #[test]
     fn custom_sections_are_closed_and_have_valid_triangles() {
@@ -129,7 +363,7 @@ mod tests {
                     root_cm,
                     tip_cm,
                     sweep_deg,
-                    movable: false,
+                    control: astral_explorers::craft::WingControl::Fixed,
                     ..Wing::for_preset(Part::Wing).unwrap()
                 };
                 let mut mesh = super::super::Mesh::default();
@@ -139,7 +373,7 @@ mod tests {
                     part: 0,
                     sides: 48,
                 }
-                .lifting_panel(wing);
+                .lifting_panel(wing, 0);
                 assert!(!mesh.indices.is_empty());
                 let surface_indices = 2 * 24 * (3 * 6 + if tip_cm == 0 { 3 } else { 6 });
                 for tri in mesh.indices[..surface_indices].chunks_exact(3) {

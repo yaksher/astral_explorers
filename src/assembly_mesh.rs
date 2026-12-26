@@ -214,7 +214,13 @@ impl AssemblyCache {
         }
     }
 
-    pub(super) fn reuse(&mut self, out: &mut Mesh, slot: usize, instance: &Instance) -> bool {
+    pub(super) fn reuse(
+        &mut self,
+        out: &mut Mesh,
+        slot: usize,
+        instance: &Instance,
+        flap_tag: u32,
+    ) -> bool {
         if !self
             .instances
             .get(slot)
@@ -230,6 +236,15 @@ impl AssemblyCache {
         let first_index = out.indices.len();
         out.vertices
             .extend_from_slice(&self.old_vertices[span.vertices[0]..span.vertices[1]]);
+        // A change to another panel or to the member count may shift the
+        // secondary pose index even when this wing's mesh stays identical.
+        if flap_tag != 0 {
+            for v in &mut out.vertices[first_vertex..] {
+                if v.part & GIMBAL != 0 {
+                    v.part = flap_tag;
+                }
+            }
+        }
         let base = span.vertices[0] as u32;
         let start = first_vertex as u32;
         out.indices.extend(
@@ -371,6 +386,31 @@ mod tests {
         assert!(AssemblyCache::size(&cache.scratch) <= PATCH_SCRATCH_LIMIT);
         build(&mut fresh, &visible, false, &[], &[], None);
         same_mesh(&actual, &fresh);
+    }
+
+    #[test]
+    fn cached_ailerons_follow_changes_in_the_number_of_members_and_hinges() {
+        let mut parts = Craft::decode(include_str!("../examples/aileron-jet.craft"))
+            .unwrap()
+            .check()
+            .instances()
+            .to_vec();
+        let mut cache = AssemblyCache::default();
+        let mut mesh = Mesh::default();
+        let mut fresh = Mesh::default();
+        cache.build(&mut mesh, &parts, false);
+        let first = parts
+            .iter()
+            .position(|v| v.wing.is_some_and(|w| w.control == WingControl::Aileron))
+            .unwrap();
+        parts[first].wing.as_mut().unwrap().control = WingControl::Fixed;
+        for _ in 0..2 {
+            cache.build(&mut mesh, &parts, false);
+            assert!(cache.reused > 0);
+            build(&mut fresh, &parts, false, &[], &[], None);
+            same_mesh(&mesh, &fresh);
+            parts.pop();
+        }
     }
 
     #[test]

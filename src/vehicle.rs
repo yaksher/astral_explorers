@@ -1,5 +1,5 @@
 //! Retained, local-space vehicle mesh. All dimensions are in metres.
-use astral_explorers::craft::{EngineDesign, Instance, Part, Profile, Spec};
+use astral_explorers::craft::{EngineDesign, Instance, Part, Profile, Spec, WingControl};
 use astral_explorers::flight::gear::{HINGE_DEPTH, Linkage};
 use astral_explorers::flight::{Gear, PartCrush, PartPose, ShellSection, Vec3};
 use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, PI, TAU};
@@ -42,7 +42,7 @@ const HULL: u32 = 0xebece6ff;
 const STRUT: u32 = 1 << 22;
 const SOLE: u32 = 1 << 23;
 const ENGINE_FIN: u32 = 1 << 27;
-// Bits 0..20 select a secondary pose for a rotor or bell.
+// Bits 0..20 select a secondary pose for a rotor, aileron or bell.
 pub const GIMBAL: u32 = 1 << 21;
 pub const MOVING_FITTINGS: u32 = STRUT | ENGINE_FIN | GIMBAL;
 const PANEL: u32 = 0xcbd1d2ff;
@@ -1864,8 +1864,10 @@ impl Builder<'_> {
         }
     }
 
-    fn lifting_panel(&mut self, wing: astral_explorers::craft::Wing) {
-        if wing.airfoil.is_some() {
+    fn lifting_panel(&mut self, wing: astral_explorers::craft::Wing, flap_tag: u32) {
+        if wing.control == WingControl::Aileron {
+            self.aileron_panel(wing, flap_tag);
+        } else if wing.airfoil.is_some() {
             self.airfoil_panel(wing);
         } else {
             self.stock_panel(wing);
@@ -1874,7 +1876,7 @@ impl Builder<'_> {
         let span = wing.span() as f32;
         let sweep = wing.sweep_offset() as f32;
         let r = wing.width() as f32 * 0.5;
-        if wing.movable {
+        if wing.control == WingControl::Movable {
             // Keep the quarter-chord bearing inside even a highly swept root.
             let hinge = -0.25 * h;
             let hub = r.min(0.14 * h);
@@ -1910,7 +1912,11 @@ impl Builder<'_> {
                 p(0.22, 0.5),
             ]
         };
-        let skin = if wing.movable { PANEL } else { HULL };
+        let skin = if wing.control == WingControl::Movable {
+            PANEL
+        } else {
+            HULL
+        };
         let root = section(0.);
         let mut a = root;
         for (t, paint) in [(0.09, IRON), (0.82, skin), (0.93, GOLD), (1., INK)] {
@@ -1919,7 +1925,7 @@ impl Builder<'_> {
                 let k = (j + 1) % 8;
                 let color = match j {
                     0 | 6 => STEEL,
-                    2 | 4 if wing.movable => IRON,
+                    2 | 4 if wing.control == WingControl::Movable => IRON,
                     3 | 7 => INK,
                     _ => paint,
                 };
@@ -2391,11 +2397,19 @@ fn generate(
     // Symmetry copies share a pick ID, but damage follows the physical slot.
     debug_assert!(folds.is_empty() || folds.len() == instances.len());
     debug_assert!(damage.is_empty() || damage.len() == instances.len());
-    // Secondary poses follow all the physical slots. Reserve space for
-    // rotors even when every steering bell is at its neutral position.
-    let bells_start = instances.len() + instances.iter().filter(|v| has_rotor(v)).count();
-    let mut rotor = instances.len();
+    // Flight appends rotors, ailerons and bells in that order. The tunnel
+    // only needs ailerons. Detached hulls keep their trailing edges neutral.
     let live = !damage.is_empty();
+    let mut rotor = instances.len();
+    let mut flap = rotor;
+    let mut flaps = 0;
+    if live && primary {
+        for v in instances {
+            flap += usize::from(has_rotor(v));
+            flaps += usize::from(v.wing.is_some_and(|w| w.control == WingControl::Aileron));
+        }
+    }
+    let bells_start = flap + flaps;
     for (slot, instance) in instances.iter().enumerate() {
         let wear = damage.get(slot).copied().unwrap_or(0);
         let destroyed = wear == 100;
@@ -2411,12 +2425,23 @@ fn generate(
         } else {
             0
         };
+        let flap_tag = if instance
+            .wing
+            .is_some_and(|w| w.control == WingControl::Aileron)
+            && !instance.floating
+        {
+            let pose = if primary { flap } else { slot };
+            flap += 1;
+            GIMBAL | pose as u32
+        } else {
+            0
+        };
         let part = instance.part;
         let start = out.vertices.len();
         let first_index = out.indices.len();
         if assembly
             .as_deref_mut()
-            .is_some_and(|cache| cache.reuse(out, slot, instance))
+            .is_some_and(|cache| cache.reuse(out, slot, instance, flap_tag))
         {
             continue;
         }
@@ -2582,7 +2607,8 @@ fn generate(
             Profile::Module { .. } if part == Part::Elbow => b.elbow_housing(r, h),
             Profile::Module { .. } if part == Part::Ram => b.ram_housing(r, h),
             Profile::Module { .. } if instance.wing.is_some() => {
-                b.lifting_panel(instance.wing.unwrap())
+                let wing = instance.wing.unwrap();
+                b.lifting_panel(wing, flap_tag);
             }
             Profile::Module { .. } if spec.runway_wheel => b.undercarriage(&spec),
             Profile::Module { .. } if part == Part::Turret => {
@@ -3283,7 +3309,11 @@ mod tests {
                 root_cm,
                 tip_cm,
                 sweep_deg,
-                movable,
+                control: if movable {
+                    WingControl::Movable
+                } else {
+                    WingControl::Fixed
+                },
                 ..Wing::for_preset(Part::Wing).unwrap()
             };
             let mut mesh = Mesh::default();
@@ -3293,7 +3323,7 @@ mod tests {
                 part: 0,
                 sides: 48,
             }
-            .lifting_panel(wing);
+            .lifting_panel(wing, 0);
             let mut fore = f32::NEG_INFINITY;
             let mut aft = f32::INFINITY;
             let (min, max) = wing.limits();

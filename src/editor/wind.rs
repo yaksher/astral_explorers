@@ -40,6 +40,7 @@ enum Dial {
     Incidence,
     Roll,
     Control,
+    RollControl,
     Fuel,
     Plot,
     Comparison,
@@ -50,15 +51,17 @@ enum Metric {
     Lift,
     Drag,
     Pitch,
+    Roll,
     Heat,
 }
 impl Metric {
-    const ALL: [Self; 4] = [Self::Lift, Self::Drag, Self::Pitch, Self::Heat];
+    const ALL: [Self; 5] = [Self::Lift, Self::Drag, Self::Pitch, Self::Roll, Self::Heat];
     fn color(self) -> Color {
         match self {
             Self::Lift => LIFT,
             Self::Drag => CYAN,
             Self::Pitch => GOLD,
+            Self::Roll => 0xd1adffff,
             Self::Heat => HEAT,
         }
     }
@@ -67,6 +70,7 @@ impl Metric {
             Self::Lift => "Lift",
             Self::Drag => "Drag",
             Self::Pitch => "Pitch moment",
+            Self::Roll => "Roll moment",
             Self::Heat => "Heat input",
         }
     }
@@ -75,13 +79,14 @@ impl Metric {
             Self::Lift => r.lift,
             Self::Drag => r.drag,
             Self::Pitch => r.pitch,
+            Self::Roll => r.moment.y,
             Self::Heat => r.watts,
         }
     }
     fn unit(self) -> &'static str {
         match self {
             Self::Lift | Self::Drag => "N",
-            Self::Pitch => "Nm",
+            Self::Pitch | Self::Roll => "Nm",
             Self::Heat => "W",
         }
     }
@@ -89,7 +94,7 @@ impl Metric {
 
 #[derive(Clone, Copy, Default)]
 struct Sample {
-    values: [f64; 4],
+    values: [f64; Metric::ALL.len()],
     stalled: bool,
 }
 
@@ -146,6 +151,26 @@ impl Editor {
         self.part_window = None;
         self.right_click = None;
         self.wind = Some(p);
+        Ok(())
+    }
+
+    pub(crate) fn capture_wind_roll(&mut self) -> Result<(), &'static str> {
+        self.open_wind()?;
+        let p = self.wind.as_mut().unwrap();
+        p.wind.roll_control = 1.;
+        p.wind.incidence = 0.;
+        if p.orbit.horizontal {
+            // Look down both trailing edges from behind the aircraft.
+            p.orbit.yaw = -0.48;
+            p.orbit.elevation = 0.74;
+        }
+        p.metric = Metric::Roll;
+        p.overlay = Overlay::Parts;
+        p.pinned = p
+            .tunnel
+            .control_surfaces()
+            .find(|c| c.aileron)
+            .map(|c| c.slot);
         Ok(())
     }
 
@@ -333,7 +358,7 @@ fn assembly_wind_controls_keep_the_edited_craft_and_sample_the_visible_stage() {
     let y = TOP + (test_input().height - TOP - FOOT - HEIGHT) * 0.5;
     run(&mut editor, &mut frame, &click(245., y + 66.));
     assert!(editor.wind.as_ref().unwrap().current.watts > 0.);
-    run(&mut editor, &mut frame, &click(258., y + 366.));
+    run(&mut editor, &mut frame, &click(258., y + 334.));
     check_controls(editor.wind.as_ref().unwrap(), &frame);
     let (slot, initial) = {
         let p = editor.wind.as_mut().unwrap();
@@ -351,7 +376,7 @@ fn assembly_wind_controls_keep_the_edited_craft_and_sample_the_visible_stage() {
     };
     run(&mut editor, &mut frame, &test_input());
     check_angle(&frame, initial);
-    run(&mut editor, &mut frame, &click(38., y + 366.));
+    run(&mut editor, &mut frame, &click(38., y + 334.));
     let p = editor.wind.as_ref().unwrap();
     let reversed = p
         .tunnel
@@ -364,7 +389,7 @@ fn assembly_wind_controls_keep_the_edited_craft_and_sample_the_visible_stage() {
     let fixed = p
         .instances
         .iter()
-        .position(|v| v.wing.is_some_and(|w| !w.movable))
+        .position(|v| v.wing.is_some_and(|w| !w.movable()))
         .expect("a fixed wing on the fixture");
     editor.wind.as_mut().unwrap().pinned = Some(fixed);
     run(&mut editor, &mut frame, &test_input());
@@ -377,7 +402,7 @@ fn assembly_wind_controls_keep_the_edited_craft_and_sample_the_visible_stage() {
             .any(|t| t.text == format!("{:+.1} deg", reversed.to_degrees()))
     );
     editor.wind.as_mut().unwrap().pinned = Some(slot);
-    run(&mut editor, &mut frame, &click(258., y + 366.));
+    run(&mut editor, &mut frame, &click(258., y + 334.));
     check_angle(&frame, initial);
     let plot_x = test_input().width - PAD - WIDTH + 64.;
     run(&mut editor, &mut frame, &click(plot_x, y + 278.));
@@ -412,6 +437,65 @@ fn assembly_wind_controls_keep_the_edited_craft_and_sample_the_visible_stage() {
 #[cfg(test)]
 mod plane_tests {
     use super::*;
+    #[test]
+    fn wind_roll_reverses_only_the_aileron_fittings_on_the_main_wings() {
+        use crate::platform::{Frame, Input, test_input};
+        use astral_explorers::flight::PartPose;
+        let mut e = Editor::plane_bench();
+        e.replace(Craft::decode(include_str!("../../examples/aileron-jet.craft")).unwrap());
+        e.capture_wind_roll().unwrap();
+        let mut p = e.wind.take().unwrap();
+        let mut f = Frame::default();
+        let mut revision = None;
+        let y = TOP + (test_input().height - TOP - FOOT - HEIGHT) * 0.5;
+        for input in [
+            test_input(),
+            Input {
+                mx: 34.,
+                my: y + 390.,
+                pressed: true,
+                down: true,
+                ..test_input()
+            },
+        ] {
+            f.texts.clear();
+            p.draw(
+                &mut Canvas::new(&mut f, &input),
+                0.,
+                &e.craft,
+                &e.report,
+                false,
+            );
+            assert!(f.texts.iter().any(|t| t.text == "Aileron angle"));
+            assert!(f.texts.iter().any(|t| t.text == "Roll moment"));
+            assert!(p.current.moment.y * if input.pressed { -1. } else { 1. } > 1.);
+            assert_eq!(*revision.get_or_insert(f.model.revision), f.model.revision);
+            let mut count = 0;
+            for c in p.tunnel.control_surfaces().filter(|c| c.aileron) {
+                let index = p.instances.len() + count;
+                let neutral = PartPose::IDENTITY;
+                assert_eq!(f.model.flex[1 + c.slot], neutral.packed());
+                assert_eq!(f.model.flex[1 + index], c.pose(neutral).packed());
+                let mut moving = 0;
+                for v in f
+                    .model
+                    .mesh
+                    .vertices
+                    .iter()
+                    .filter(|v| v.slot as usize == c.slot)
+                {
+                    if v.part & crate::vehicle::GIMBAL != 0 {
+                        assert_eq!(v.part & (crate::vehicle::GIMBAL - 1), index as u32);
+                        moving += 1;
+                    }
+                }
+                assert!(moving > 0);
+                count += 1;
+            }
+            assert_eq!(count, 2);
+        }
+    }
+
     #[test]
     fn hangar_tunnel_sweeps_dorsal_incidence_without_fake_fin_gauges() {
         let mut e = Editor::plane_bench();

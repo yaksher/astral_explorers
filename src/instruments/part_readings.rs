@@ -357,11 +357,16 @@ impl Readings {
         if v.movable_panel()
             && let Some(panel) = f.control_surfaces().find(|c| c.slot == i)
         {
+            let label = if panel.aileron {
+                "Aileron"
+            } else {
+                "Deflection"
+            };
             if panel.locked {
-                self.line("Deflection", "Locked", RED);
+                self.line(label, "Locked", RED);
             } else {
                 self.line(
-                    "Deflection",
+                    label,
                     format_args!("{:+.1} deg", panel.angle.to_degrees()),
                     MINT,
                 );

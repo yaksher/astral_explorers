@@ -4,7 +4,7 @@ fn graph(r: Rect) -> Rect {
     rect(r.x + 62., r.y + 232., r.w - 83., 123.)
 }
 fn cell(r: Rect, i: usize) -> Rect {
-    rect(r.x + 12., r.y + 44. + i as f32 * 37., r.w - 24., 34.)
+    rect(r.x + 12., r.y + 42. + i as f32 * 31., r.w - 24., 29.)
 }
 
 impl Preview {
@@ -141,7 +141,21 @@ impl Preview {
         }
         if instance.wing.is_some() {
             let line = y + 151.;
-            g.txt(x, line, 13., STEEL, NORMAL, "Hinge angle");
+            let aileron = instance
+                .wing
+                .is_some_and(|w| w.control == craft::WingControl::Aileron);
+            g.txt(
+                x,
+                line,
+                13.,
+                STEEL,
+                NORMAL,
+                if aileron {
+                    "Aileron angle"
+                } else {
+                    "Hinge angle"
+                },
+            );
             if let Some(control) = self.tunnel.control_surfaces().find(|c| c.slot == slot) {
                 g.right(
                     end,

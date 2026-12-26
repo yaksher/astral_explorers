@@ -47,7 +47,9 @@ impl Kind {
             // stock main wing as the cutoff for a glider without jet engines.
             if spec.airbreathing
                 || spec.runway_wheel
-                || part.wing.is_some_and(|w| !w.movable && w.area() >= 4.)
+                || part.wing.is_some_and(|w| {
+                    w.control != astral_explorers::craft::WingControl::Movable && w.area() >= 4.
+                })
             {
                 return Self::Plane;
             }

@@ -81,7 +81,7 @@ impl Editor {
     pub(crate) fn capture_airfoil(&mut self) -> Result<(), &'static str> {
         let (i, wing) = (0..self.craft.logical_len())
             .filter_map(|i| Some((i, self.craft.config(i)?.wing?)))
-            .min_by_key(|(_, w)| (w.airfoil.is_none(), w.movable))
+            .min_by_key(|(_, w)| (w.airfoil.is_none(), w.movable()))
             .ok_or("No wing on this craft")?;
         self.open_airfoil(i, wing);
         Ok(())

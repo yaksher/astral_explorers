@@ -15,6 +15,8 @@ pub struct Wind {
     pub roll: f64,
     /// Pitch actuator demand from −1 to +1.
     pub control: f64,
+    /// Roll demand about the nose (+Y), independent of test roll angle.
+    pub roll_control: f64,
     pub gear_down: bool,
     /// Uniform fraction of the propellant carried by this stage layout.
     pub fuel: f64,
@@ -27,6 +29,7 @@ impl Default for Wind {
             incidence: 0.,
             roll: 0.,
             control: 0.,
+            roll_control: 0.,
             gear_down: false,
             fuel: 1.,
         }
@@ -127,6 +130,7 @@ impl Tunnel {
             || !w.incidence.is_finite()
             || !w.roll.is_finite()
             || !(-1.0..=1.).contains(&w.control)
+            || !(-1.0..=1.).contains(&w.roll_control)
             || !(0.0..=1.).contains(&w.fuel)
         {
             return Err("Invalid wind test");
@@ -134,7 +138,7 @@ impl Tunnel {
         let layer = Layer::at(super::Body::Earth, w.altitude).ok_or("Outside the atmosphere")?;
         let speed = w.mach / layer.inverse_sound();
         let [along, normal, axis] = w.axes();
-        let command = axis * w.control;
+        let command = axis * w.control + Vec3::Y * w.roll_control;
         let props = self
             .frame
             .moments(row, group.stage.loads.iter().map(|kg| kg * w.fuel));
