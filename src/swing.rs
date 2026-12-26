@@ -649,6 +649,78 @@ mod tests {
     }
 
     #[test]
+    fn t02_reversal_with_linearly_increasing_acceleration() {
+        // With u = t / dt, prescribe a gap g = m + L (u - 1/2)² (1 + u).
+        // Its acceleration grows linearly from 0 to 6L / dt². The minimum
+        // is m, and the chord and the initial-velocity parabola both miss.
+        let dt = CONTROL_DT;
+        let length = 1. / 16.;
+        let speed = length / dt;
+        let craft = Craft::decode("KSP7 0 ~FF03a").unwrap();
+        let mut f = Flight::try_new(&craft).unwrap();
+        f.rendezvous_test(&craft, Approach::Formation).unwrap();
+        let views = [f.collider(0), f.collider(1)];
+        let mut w = Workspace::default();
+        w.reset_proxies(&f);
+        for (id, fraction) in [(0, -0.5), (1, 0.5)] {
+            w.proxy(id, &f, &f, 0.);
+            // Split the relative motion equally between the two bodies.
+            let rate = Vec3::X * (fraction * speed);
+            w.sweeps[id].drift = rate * -1.;
+            w.sweeps[id].burn = rate;
+        }
+        // The initial separations are exact at the large offset.
+        // The near miss leaves one ULP at 2^38 m.
+        for (origin, boost) in [(0., 0.), (2_f64.powi(38), 7500.)] {
+            for m in [-11. / 8192., 0., 1. / 16384.] {
+                for (id, x) in [(0, origin), (1, origin + 1. + length / 4. + m)] {
+                    w.solids[id].path = Path {
+                        piece: encounter::Piece::sphere(Vec3::ZERO, 0.5),
+                        center: Vec3::X * x,
+                        velocity: Vec3::X * boost + w.sweeps[id].burn * 0.25,
+                        spin: Vec3::ZERO,
+                    };
+                }
+                for ids in [[0, 1], [1, 0]] {
+                    let pair = Pair::new(
+                        ids.map(|i| &w.solids[i]),
+                        ids.map(|i| &views[i]),
+                        &f,
+                        ids,
+                        dt,
+                        ids.map(|i| &w.sweeps[i]),
+                    );
+                    let axis = Vec3::X * if ids[0] == 0 { 1. } else { -1. };
+                    let gap = |t| pair.at(t)[1].center.dot(axis) - 1.;
+                    assert!(gap(0.) > 0. && gap(dt) > 0.);
+                    assert!((gap(dt * 0.5) - m).abs() < 1e-12);
+                    let cast = |end| {
+                        pair.first(
+                            [dt, end],
+                            || None,
+                            |_| axis * (-0.75 * speed),
+                            |_| axis * (2.25 * speed),
+                        )
+                    };
+                    assert!(matches!(cast(dt / 4.), Cast::Clear));
+                    let result = cast(dt);
+                    if m >= 0. {
+                        assert!(matches!(result, Cast::Clear), "{result:?}");
+                    } else {
+                        let Cast::Hit(hit) = result else {
+                            panic!("{result:?}")
+                        };
+                        // g(3/8) = 0 on the approaching branch.
+                        assert!((hit.time - 0.375 * dt).abs() < 5e-8, "{hit:?}");
+                        assert!(gap(hit.time).abs() <= encounter::TOL);
+                        assert!(hit.normal.dot(axis) > 0.999999);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn t02_thrust_reverses_a_rocket_between_clear_endpoints() {
         let target = Craft::decode("KSP7 0 Ba").unwrap();
         let rocket = Craft::decode("KSP7 0 BaDa").unwrap();
