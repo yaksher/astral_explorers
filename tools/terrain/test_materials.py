@@ -1,15 +1,37 @@
 """Offline checks of material filtering and registration on the terrain globes."""
 
+from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
 import numpy as np
 
+import facets
 import materials as m
 
 
 class MaterialTests(unittest.TestCase):
+    def test_read_albedo_separately_from_slope_and_ignore_unavailable_fits(self):
+        header = b"X,Y,Z,Latitude,Longitude,Radius,Slope,Albedo\nkm,km,km,deg,deg,km,degrees,\n"
+        rows = b"1,0,0,0,0,1,25,.065\n0,2,0,0,90,2,0,NaN\n"
+        samples = facets.read_facets(BytesIO(header + rows))
+        np.testing.assert_equal(samples, [[1, 0, 0, .065], [0, 2, 0, np.nan]])
+        with self.assertRaises(ValueError):
+            facets.read_facets(BytesIO(header.replace(b"Albedo", b"Tilt") + rows))
+
+    def test_facet_filter_crosses_seam_and_masks_unobserved_regions(self):
+        directions = facets.globe_rays(64).reshape(-1, 3)
+        tones = np.where(directions[:, 0] < 0, .068, np.nan)
+        samples = np.column_stack((directions, tones))
+        image = facets.project(samples, 64)
+        np.testing.assert_allclose(image[:, :, 0], .5 * image[:, :, 1])
+        np.testing.assert_allclose(image[16, (0, -1)], [[.5, 1], [.5, 1]])
+        np.testing.assert_array_equal(image[16, 32], [0, 0])
+        samples[:, 3] = np.nan
+        with self.assertRaises(ValueError):
+            facets.project(samples, 64)
+
     def test_merged_color_uses_one_mask_and_wraps_to_east_positive(self):
         # One observed red post and three missing posts. A green or blue
         # value of zero alone must never erase an otherwise valid pixel.
@@ -54,6 +76,8 @@ class MaterialTests(unittest.TestCase):
         for world, width in m.WIDTH.items():
             data = (m.TERRAIN / f"{world}.alb").read_bytes()
             channels = 4 if world == "earth" or world in m.COLOR_MOSAICS else 1
+            if world == "deimos":
+                channels = 2
             self.assertEqual(m.HEADER.unpack_from(data), (b"ALB\x01", width, channels))
             offset = m.HEADER.size
             while width >= 8:
@@ -61,8 +85,8 @@ class MaterialTests(unittest.TestCase):
                 grid = np.frombuffer(data, "u1", count, offset).reshape(width // 2, width, channels)
                 for pole in (grid[0], grid[-1]):
                     self.assertTrue(np.all(pole == pole[0]), world)
-                if channels == 4:
-                    self.assertTrue(np.all(grid[:, :, :3] <= grid[:, :, 3:]))
+                if channels > 1:
+                    self.assertTrue(np.all(grid[:, :, :-1] <= grid[:, :, -1:]), world)
                 offset += count
                 width //= 2
             self.assertEqual(offset, len(data))
@@ -82,6 +106,8 @@ class MaterialTests(unittest.TestCase):
             ("enceladus", (45, -20), (-81, -30), 70),
             ("ceres", (19.7, -120.4), (0, 0), 120),    # Cerealia Facula
             ("vesta", (-33.62, 84.52), (13.38, -48.45), 45),
+            ("phobos", (0, 30), (0, 60), 75),
+            ("deimos", (0, -30), (0, -90), 95),
             ("iapetus", (80, 0), (10, -90), 45),
             ("io", (-18.71, 94), (-18.71, 104.72), 65),  # Pele
             ("europa", (-25.20, 85), (-25.20, 88.60), 22),  # Pwyll

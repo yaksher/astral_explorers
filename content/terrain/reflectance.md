@@ -1,6 +1,6 @@
 # Surface reflectance sources
 
-These twelve inputs supply terrain color or relative albedo. Elevation comes from the [height maps](README.md). All output grids run north to south and −180° to 180° east. Each uses the elevation grid's pixel registration and body-fixed axes.
+These data supply terrain color or relative albedo. Elevation comes from the [height maps](README.md). All output grids run north to south and −180° to 180° east. Each uses the elevation grid's pixel registration and body-fixed axes.
 
 ## Rendering and replay
 
@@ -33,7 +33,7 @@ The four closer Galilean views (`--case io-lit`, `europa-lit`, `ganymede-lit`, `
 
 ## Rebuild
 
-Use Python 3.11+ with NumPy and Pillow, and curl for the first download. The [source decoders](../../tools/terrain/reflectance.py) and [material writer](../../tools/terrain/materials.py) pin the SHA-256 of each input. `--fetch` retrieves missing sources. Omit it to use the local cache. The writer stages outputs under `target/terrain-materials` by default. Review them before replacing the checked-in versions.
+Use Python 3.11+ with NumPy and Pillow, SciPy for the Mars moons, and curl for the first download. The [source decoders](../../tools/terrain/reflectance.py) and [material writer](../../tools/terrain/materials.py) pin the SHA-256 of each input. `--fetch` retrieves missing sources. Omit it to use the local cache. The writer stages outputs under `target/terrain-materials` by default. Review them before replacing the checked-in versions.
 
 ```sh
 python3 -B tools/terrain/materials.py --fetch
@@ -42,7 +42,7 @@ python3 -B tools/terrain/test_materials.py
 for f in content/terrain/*.alb; do cmp "$f" "target/terrain-materials/${f##*/}" || exit 1; done
 ```
 
-An ALB file starts with the three ASCII letters, version byte 1, then little-endian unsigned 16-bit width and channel count. Levels use the [same spherical filtering and offsets as DEM](README.md#dem-file-version-1), from full resolution to 8 × 4, with one unsigned byte per channel. Earth stores interleaved RGB multiplied by the land fraction, then that fraction. Io and Ganymede use the same layout with photographic support in place of land. The other files have one channel. Where a single-channel mosaic has gaps, the filter fades to the nearest available latitude mean. No fill is a new observation.
+An ALB file starts with the three ASCII letters, version byte 1, then little-endian unsigned 16-bit width and channel count. Levels use the [same spherical filtering and offsets as DEM](README.md#dem-file-version-1), from full resolution to 8 × 4, with one unsigned byte per channel. Earth stores interleaved RGB multiplied by the land fraction, then that fraction. Io and Ganymede use the same layout with photographic support in place of land. Deimos stores two channels. The first is brightness multiplied by coverage and the second is coverage. The other files have one channel. Where a single-channel mosaic has gaps, the filter fades to the nearest available latitude mean. No fill is a new observation.
 
 ## Earth
 
@@ -65,6 +65,12 @@ The [USGS global MDIS mosaic](https://astrogeology.usgs.gov/search/map/mercury_m
 ## Enceladus
 
 [Ntinos and Rodriguez (2026)](https://doi.org/10.5281/zenodo.23669861) describe the [processing method](https://planetary-research.org/article/view/349) and release the dataset under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Credit NASA/Caltech-JPL/University of Arizona/Osuna-CNRS-Nantes Université, [Brown et al.](https://doi.org/10.1007/s11214-004-1453-x) and [Le Mouélic et al.](https://doi.org/10.1016/j.icarus.2018.09.017). The VIMS file `vims_sr_mosaics/data_enceladus/enc_vims_sr_1_80401.img` contains 1440 × 720 near-infrared I/F at 1.80401 μm, normalized to 0° incidence, emission and phase. NaN denotes missing data. Adaptations under CC BY include resampling, filtering, contrast adjustments and colorization.
+
+## Phobos and Deimos
+
+[Ernst et al. (2023)](https://doi.org/10.1186/s40623-023-01814-7), Johns Hopkins APL, [Small Body Mapping Tool](https://sbmt.jhuapl.edu/shared-files/). The [Phobos v004 73 m](https://sbmt.jhuapl.edu/shared-files/files/phobos_g_073m_spc_obj_0000n00000_v004.csv.zip) and [Deimos v002 41 m](https://sbmt.jhuapl.edu/shared-files/files/deimos_g_041m_spc_obj_0000n00000_v002.csv.zip) files give position, slope, albedo and other values at 786,432 plate centres each. These are coarser solutions of the [same shapes](shapes.md#martian-moons) near the stored equatorial sample spacing. Confirm SBMT redistribution rights before shipping.
+
+The [facet sampler](../../tools/terrain/facets.py) normalizes each centre to a direction, then searches for the eight closest directions within two equatorial texels. Gaussian weights have a half-texel standard deviation. The signal runs from 0.055 to 0.081 for display. This stretch preserves local markings and has no physical units in the game. Phobos has complete coverage. Deimos has 490,010 finite albedos. Missing plates contribute to the coverage denominator. Brightness fades to the procedural material near the edge. See the [registration and area checks](../../tracker/51.md#martian-moon-albedo).
 
 ## Ceres and Vesta
 
