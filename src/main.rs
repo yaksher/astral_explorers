@@ -19,6 +19,7 @@ mod platform;
 mod sound;
 mod space_center;
 mod spatial;
+mod terrain_capture;
 mod terrain_quality;
 #[path = "../examples/common/thread_clock.rs"]
 mod thread_clock;
@@ -389,6 +390,9 @@ fn main() -> Result<(), &'static str> {
             if mode == "timeline" {
                 return mission_profile::capture(game, &path, args);
             }
+            if mode == "terrain" {
+                return terrain_capture::capture(&path, args.as_slice(), game.terrain_quality);
+            }
             if mode == "track" {
                 return drive::capture(
                     &path,
@@ -442,7 +446,7 @@ fn main() -> Result<(), &'static str> {
                     "Unknown view. Use main-menu, multiplayer, scenarios, settings, center, center-menu, center-fleet, tracking, bay, hangar, pad, runway, ",
                     "boarding, eva, flight, chute, entry, transonic, splash, range, arm, meteors, ",
                     "asteroids, crash, crumple, broadside, tear, nose, scrape, orbit, jets, ",
-                    "rendezvous, slide, program, track, map, recording, timeline or saved-flight",
+                    "rendezvous, slide, program, track, terrain, map, recording, timeline or saved-flight",
                 ));
             }
             let mut preview_hover = None;
@@ -1194,7 +1198,7 @@ fn main() -> Result<(), &'static str> {
         }
         _ => {
             eprintln!(
-                "Usage: astral-explorers [--mission | --replay-frame FRAME.kfr PATH | --capture PATH [main-menu|multiplayer|scenarios [--sea|--meteors|--asteroids|--orbit|--rendezvous|--dock|--station]|settings|center|center-menu|center-fleet|tracking|bay|hangar [--craft DESIGN.craft [--configure INDEX|--welds|--struts]|--category NAME|--examples|--find TEXT|--hover-preview X Y SECONDS|--orbits|--debug|--welds|--struts|--loads|--wind|--wind-frame|--wind-mach|--wind-roll|--airfoil|--optimize|--optimize-aircraft|--wind-compare|--tank|--booster|--jets]|recording FILE [--tick N] [--map] [--save-flight DIR]|saved-flight DIR|timeline FILE TICK TRACE.csv [--map]|pad [--craft DESIGN.craft]|runway [--craft DESIGN.craft]|boarding|eva|flight [--craft DESIGN.craft]|entry [--craft DESIGN.craft]|chute [--craft DESIGN.craft]|transonic [--craft DESIGN.craft]|range [--air] [--charge|--turret]|arm|meteors|asteroids|crash|crumple|broadside|tear|nose|scrape|splash|orbit BODY [--craft DESIGN.craft]|jets|slide|program FILE|rendezvous [--impact|--formation|--dock|--station]|map [--rendezvous [--impact|--formation|--dock|--station]]] [SECONDS] [MAP_AZIMUTH TILT ZOOM [X Y [--right-click]] | --camera MODE ZOOM] [--right-click X Y] [--menu | --graphics | --debug] [--loads] [--aero] [--node MET PROGRADE NORMAL RADIAL]... [--focus-node | --focus-body BODY|system]]"
+                "Usage: astral-explorers [--mission | --replay-frame FRAME.kfr PATH | --capture PATH [terrain BODY [LAT EAST [LIGHT [ZOOM]]]|main-menu|multiplayer|scenarios [--sea|--meteors|--asteroids|--orbit|--rendezvous|--dock|--station]|settings|center|center-menu|center-fleet|tracking|bay|hangar [--craft DESIGN.craft [--configure INDEX|--welds|--struts]|--category NAME|--examples|--find TEXT|--hover-preview X Y SECONDS|--orbits|--debug|--welds|--struts|--loads|--wind|--wind-frame|--wind-mach|--wind-roll|--airfoil|--optimize|--optimize-aircraft|--wind-compare|--tank|--booster|--jets]|recording FILE [--tick N] [--map] [--save-flight DIR]|saved-flight DIR|timeline FILE TICK TRACE.csv [--map]|pad [--craft DESIGN.craft]|runway [--craft DESIGN.craft]|boarding|eva|flight [--craft DESIGN.craft]|entry [--craft DESIGN.craft]|chute [--craft DESIGN.craft]|transonic [--craft DESIGN.craft]|range [--air] [--charge|--turret]|arm|meteors|asteroids|crash|crumple|broadside|tear|nose|scrape|splash|orbit BODY [--craft DESIGN.craft]|jets|slide|program FILE|rendezvous [--impact|--formation|--dock|--station]|map [--rendezvous [--impact|--formation|--dock|--station]]] [SECONDS] [MAP_AZIMUTH TILT ZOOM [X Y [--right-click]] | --camera MODE ZOOM] [--right-click X Y] [--menu | --graphics | --debug] [--loads] [--aero] [--node MET PROGRADE NORMAL RADIAL]... [--focus-node | --focus-body BODY|system]]"
             );
             std::process::exit(2)
         }

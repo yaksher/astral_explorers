@@ -298,6 +298,7 @@ float3 flightSky(float3 dir,constant float* s,SkyLight air){
 }
 
 inline float3 chartSky(float2 p,constant float* s,SkyLight air){
+    if(airKey(s)<0)return float3(.024f,.035f,.055f); // isolated terrain capture
     float3 view=float3(p.x-s[16],s[17]-p.y,s[18]);
     float3 sky=chartBasis(s)*normalize(float3(view.xy,min(view.z,.9f*s[1])));
     float2 dome=sky.xy*rsqrt(1.f+abs(sky.z));

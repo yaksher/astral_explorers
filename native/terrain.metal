@@ -398,7 +398,11 @@ vertex GroundRaster terrainVertex(uint vid [[vertex_id]],uint tile [[instance_id
     float3 lens=readAxis(s,chartView(s)?16:32);
     float2 size=float2(s[0],s[1]);
     float2 center=lens.xy/size*float2(2,-2)+float2(-1,1);
-    float4 clip=float4(center*v.z+v.xy*(2*lens.z)/size,.1f,v.z);
+    // Isolated globe stills have no overlay offset. Predivided scales
+    // avoid compiler-dependent reciprocal rounding at the silhouette.
+    float2 projected=chartView(s)&&airKey(s)<0 ? v.xy*float2(s[31],s[32])
+                                               : center*v.z+v.xy*(2*lens.z)/size;
+    float4 clip=float4(projected,.1f,v.z);
     // Earth uses nonnegative biome values and has terrain key zero.
     int key=max(0,-int(src.biome));
     float4 land=float4(src.material,float(src.biome)/32767.f,float(src.cover>>8)/255.f,float(src.cover&255)/255.f);
