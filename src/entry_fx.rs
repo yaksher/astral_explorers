@@ -159,6 +159,7 @@ impl Entry {
                 let tip = eye + local(offset);
                 self.front(
                     &hull,
+                    &ship.display_group().instances,
                     axes,
                     WindPlane {
                         flow,
@@ -199,6 +200,7 @@ impl Entry {
             let [px, py, pz, ..] = draw.pose;
             self.front(
                 &hull,
+                &[],
                 axes,
                 WindPlane {
                     flow: Flow::Plasma,
@@ -241,7 +243,7 @@ impl Entry {
         f64::from(pitch) * (8. + 0.8 * f64::from(chord))
     }
 
-    fn front(&mut self, hull: &PosedHull, axes: [Vec3; 3], plane: WindPlane) {
+    fn front(&mut self, hull: &PosedHull, parts: &[Instance], axes: [Vec3; 3], plane: WindPlane) {
         let budget = (MAX_SURFACE_SAMPLES - self.samples.len()).min(56 * 56);
         if budget < 64 || hull.indices.is_empty() {
             return;
@@ -254,11 +256,13 @@ impl Entry {
         self.projected.resize(last + 1 - first, [f32::NAN; 3]);
         let mut lo = [f32::INFINITY; 2];
         let mut hi = [f32::NEG_INFINITY; 2];
+        let mut leading = f32::NEG_INFINITY;
         for &id in hull.indices {
             let slot = &mut self.projected[id as usize - first];
             if slot[0].is_nan() && hull.vertices[id as usize].part & 0x4000_0000 == 0 {
                 let point = hull.point(id);
                 *slot = axes.map(|a| point.dot(a) as f32);
+                leading = leading.max(slot[2]);
                 for k in 0..2 {
                     lo[k] = lo[k].min(slot[k]);
                     hi[k] = hi[k].max(slot[k]);
@@ -339,6 +343,96 @@ impl Entry {
                     scale: pitch,
                     kind,
                     seed: ((y as u32) << 16) | x as u32,
+                });
+            }
+        }
+        if !matches!(plane.flow, Flow::Vapor { .. }) {
+            return;
+        }
+        // The tip must reach the front of the windward silhouette. Apply
+        // the same mount and member deflection as the rendered nose.
+        for (slot, part) in parts.iter().enumerate() {
+            if !matches!(part.part.spec().profile, Profile::Nose { .. }) || part.part.docking_port()
+            {
+                continue;
+            }
+            let mount = part.transform();
+            let posed = |p| hull.member_point(slot, vector(mount.point(p)));
+            let tip = posed([0.; 3]);
+            if tip.dot(axes[2]) + f64::from(pitch) < f64::from(leading) {
+                continue;
+            }
+            let world = |v: Vec3| {
+                plane.axes[0] * axes[0].dot(v)
+                    + plane.axes[1] * axes[1].dot(v)
+                    + plane.axes[2] * axes[2].dot(v)
+            };
+            let basis = [[1., 0., 0.], [0., 1., 0.], [0., 0., 1.]].map(|p| world(posed(p) - tip));
+            let mut scratch = [[0.; 2]; 9];
+            self.nose_mist(
+                part.hardware().contour(&mut scratch),
+                plane.tip + world(tip),
+                basis,
+                &plane,
+            );
+        }
+    }
+
+    // The head-on depth grid compresses a long taper into a few cells.
+    // Sample the same rings as the skin and carry vapor along each tangent.
+    fn nose_mist(
+        &mut self,
+        shell: &[[f32; 2]],
+        tip: Vec3,
+        [x, nose, z]: [Vec3; 3],
+        plane: &WindPlane,
+    ) {
+        const STATIONS: usize = 12;
+        const SIDES: usize = 32;
+        let alignment = smooth(0.85, 0.99, nose.dot(plane.axes[2]));
+        if self.samples.len() + STATIONS * SIDES > MAX_SURFACE_SAMPLES || alignment == 0. {
+            return;
+        }
+        let Some(last) = shell.windows(2).rfind(|p| p[1][1] > p[0][1]) else {
+            return;
+        };
+        let [length, base] = last[1].map(f64::from);
+        if length <= 0. || base <= 0. {
+            return;
+        }
+        // Limit the thickness on very long, narrow custom noses. Stagger
+        // adjacent rings by half a sample so they merge without striping.
+        let length = length.min(6. * base);
+        let span = 0.14 * length;
+        let spokes: [_; 2 * SIDES] = std::array::from_fn(|k| {
+            let (s, c) = (std::f64::consts::PI * k as f64 / SIDES as f64).sin_cos();
+            x * s + z * c
+        });
+        for j in 1..=STATIONS {
+            let t = (j as f64 - 0.25) * 0.8 / STATIONS as f64;
+            let depth = t * length;
+            let Some(pair) = shell.windows(2).find(|p| f64::from(p[1][0]) >= depth) else {
+                break;
+            };
+            let [d0, r0] = pair[0].map(f64::from);
+            let [d1, r1] = pair[1].map(f64::from);
+            let slope = (r1 - r0) / (d1 - d0);
+            let radius = r0 + slope * (depth - d0);
+            // Leave the stagnation point clear, then let the veil evaporate
+            // before the taper runs into the cylindrical fuselage.
+            let fade = smooth(0.0, 0.09, t) * (1. - smooth(0.28, 0.81, t));
+            let density = alignment * fade * 0.56 * (radius / base).cbrt();
+            for k in 0..SIDES {
+                let radial = spokes[2 * k + j % 2];
+                self.samples.push(Effect {
+                    center: packed(tip - nose * depth + radial * radius),
+                    normal: packed((nose - radial * slope).normalized()),
+                    direction: packed((radial + nose * slope).normalized() * span),
+                    age: plane.age,
+                    air: plane.intensity * density as f32,
+                    scale: span as f32,
+                    kind: Effect::VAPOR,
+                    seed: ((j as u32) << 16) | k as u32,
                 });
             }
         }
@@ -440,6 +534,45 @@ mod tests {
     use astral_explorers::flight::PartPose;
 
     #[test]
+    fn nose_mist_tracks_the_taper_and_thins_out_at_both_ends() {
+        // Turn the nose toward +X. The taper changes slope at 1 m and
+        // ends at 3 m, followed by a straight skirt.
+        let shell = [[0., 0.02], [1., 0.42], [3., 0.82], [5., 0.82]];
+        let plane = WindPlane {
+            flow: Flow::Vapor { mach: 1. },
+            tip: Vec3::new(9., 2., -7.),
+            axes: wind_axes(Vec3::X),
+            age: 4.,
+            intensity: 1.,
+        };
+        let mut entry = Entry::default();
+        let basis = [Vec3::Z, Vec3::X, Vec3::Y];
+        entry.nose_mist(&shell, plane.tip, basis, &plane);
+        let mut peak = 0_f32;
+        for p in &entry.samples {
+            let q = vector(p.center) - plane.tip;
+            let d = -q.x;
+            let (radius, slope) = if d < 1. {
+                (0.02 + 0.4 * d, 0.4)
+            } else {
+                (0.42 + 0.2 * (d - 1.), 0.2)
+            };
+            assert!(d > 0. && d < 3.);
+            assert!((q.y.hypot(q.z) - radius).abs() < 1e-5);
+            let tangent = Vec3::X - Vec3::new(0., q.y, q.z).normalized() * slope;
+            assert!(vector(p.normal).dot(tangent.normalized()) > 0.99999);
+            assert!(vector(p.direction).dot(tangent).abs() < 1e-5);
+            peak = peak.max(p.air);
+        }
+        assert!(peak > 0.);
+        assert!(entry.samples.first().unwrap().air < 0.5 * peak);
+        assert!(entry.samples.last().unwrap().air < 0.05 * peak);
+        entry.samples.clear();
+        entry.nose_mist(&shell, plane.tip, [Vec3::X, Vec3::Y, Vec3::Z], &plane);
+        assert!(entry.samples.is_empty(), "no nose layer in broadside flow");
+    }
+
+    #[test]
     fn vapor_requires_a_distinct_lip_and_stops_at_the_next_surface() {
         // One row of the windward depth map, looking inward from cell 2.
         let span = |row: &[f32]| {
@@ -525,6 +658,7 @@ mod tests {
             };
             entry.front(
                 &hull,
+                &[],
                 axes,
                 WindPlane {
                     flow,
