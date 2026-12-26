@@ -1,5 +1,7 @@
 # Part catalogue performance
 
+For the cost of using the loaded parts, see [assembly checks, weld previews and fuel scheduling](assembly.md).
+
 **Decision.** Load the manifests once at startup. On this arm64 Mac the stock catalogue added 0.18 ms before the first assembly report. With 218 local parts added it cost 1.80 ms. The largest median increase for a guided tick was 35 ns. The same executable can now read edits on its next launch.
 
 ## Results

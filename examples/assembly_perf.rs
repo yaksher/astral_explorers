@@ -1,6 +1,9 @@
 //! Time the complete staging and launch report for independent craft designs.
 //! Run with cargo run --frozen --release --no-default-features --example assembly_perf.
 //! Append -- --welds for the complete weld preview, including geometry and marks.
+#[path = "common/series.rs"]
+mod series;
+
 use astral_explorers::craft::{Craft, EngineDesign, Part};
 use std::{
     fmt::Write,
@@ -30,7 +33,7 @@ fn radial(rings: usize, copies: usize, custom: bool) -> Craft {
     craft
 }
 
-fn measure<T>(mut run: impl FnMut() -> T) -> (u128, u128) {
+fn measure<T>(mut run: impl FnMut() -> T) -> [u64; 401] {
     const N: usize = 401;
     for _ in 0..24 {
         black_box(run());
@@ -39,10 +42,9 @@ fn measure<T>(mut run: impl FnMut() -> T) -> (u128, u128) {
     for ns in &mut times {
         let start = Instant::now();
         black_box(run());
-        *ns = start.elapsed().as_nanos();
+        *ns = start.elapsed().as_nanos() as u64;
     }
-    times.sort_unstable();
-    (times[N / 2], times[N * 95 / 100])
+    times
 }
 
 fn sample(name: &str, craft: Craft) {
@@ -55,13 +57,13 @@ fn sample(name: &str, craft: Craft) {
             .unwrap()
             .hash(&mut hash);
     }
-    let (rows, rows95) = measure(|| black_box(&craft).stage_rows());
-    let (check, check95) = measure(|| black_box(&craft).check());
-    println!(
-        "{name},{},{:016x},{rows},{rows95},{check},{check95}",
-        craft.count(),
-        hash.finish()
-    );
+    let n = craft.count();
+    let id = hash.finish();
+    let mut row_ns = measure(|| black_box(&craft).stage_rows());
+    let mut check_ns = measure(|| black_box(&craft).check());
+    let [rows, rows95, rows99] = series::summarize(name, "rows", n, id, 1, &mut row_ns);
+    let [check, check95, check99] = series::summarize(name, "check", n, id, 1, &mut check_ns);
+    println!("{name},{n},{id:016x},{rows},{rows95},{rows99},{check},{check95},{check99}");
 }
 
 fn weld_sample(name: &str, craft: Craft) {
@@ -74,18 +76,16 @@ fn weld_sample(name: &str, craft: Craft) {
             [v.x, v.y, v.z].map(f64::to_bits).hash(&mut hash);
         }
     }
-    let (p50, p95) = measure(|| black_box(&craft).weld_sites());
-    println!(
-        "{name},{},{:016x},{},{p50},{p95}",
-        craft.count(),
-        hash.finish(),
-        sites.len()
-    );
+    let n = craft.count();
+    let id = hash.finish();
+    let mut ns = measure(|| black_box(&craft).weld_sites());
+    let [p50, p95, p99] = series::summarize(name, "weld", n, id, 1, &mut ns);
+    println!("{name},{n},{id:016x},{},{p50},{p95},{p99}", sites.len());
 }
 
 fn main() {
     if std::env::args().nth(1).as_deref() == Some("--welds") {
-        println!("case,parts,site_hash,sites,p50_ns,p95_ns");
+        println!("case,parts,site_hash,sites,p50_ns,p95_ns,p99_ns");
         weld_sample("kestrel", Craft::default());
         weld_sample(
             "yard",
@@ -99,7 +99,9 @@ fn main() {
         }
         return;
     }
-    println!("case,parts,report_hash,rows_p50_ns,rows_p95_ns,check_p50_ns,check_p95_ns");
+    println!(
+        "case,parts,report_hash,rows_p50_ns,rows_p95_ns,rows_p99_ns,check_p50_ns,check_p95_ns,check_p99_ns"
+    );
     sample("kestrel", Craft::default());
     sample("saturn", Craft::lunar());
     sample("single", radial(1, 1, true));
