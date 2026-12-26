@@ -1,0 +1,197 @@
+use super::{Body, Terrain, Vec3};
+
+fn fixed(body: Body, x: f64, z: f64) -> Vec3 {
+    Vec3::new(x, body.radius(), z).normalized()
+}
+
+#[test]
+fn sweep_bend_requires_a_consistent_bed_and_water_surface() {
+    let body = Body::Earth;
+    let at = |x, z| fixed(body, 25. + x, 8. + z);
+    let mut left = Terrain::default();
+    let mut right = Terrain::default();
+    let mut both = Terrain::default();
+    for (single, z) in [(&mut left, -0.15), (&mut right, 0.15)] {
+        for terrain in [single, &mut both] {
+            terrain
+                .trough(body, at(-3., z), at(3., z), 0.5, 0.08)
+                .unwrap();
+        }
+    }
+    let travel = 0.001;
+    let floor = |t: &Terrain, z| t.fixed_levels(body, at(0., z)).floor;
+    let bend = |t: &Terrain, z, solid| {
+        let p = at(0., z);
+        t.sweep_bend(body, p, travel, 10. + t.sweep_slope(body, p, travel), solid)
+    };
+    // Each bed is smooth alone. Their maximum depth changes owners
+    // inside the same two-millimetre interval.
+    for (single, z) in [(&left, -travel), (&right, travel)] {
+        assert!(bend(single, 0., true).is_some_and(|k| k.is_finite() && k > 0.));
+        assert_eq!(floor(&both, z), floor(single, z));
+        assert!(floor(&both, z) < floor(&both, 0.));
+    }
+    assert_eq!(bend(&both, 0., true), None);
+    assert!(bend(&both, 0.01, true).is_some());
+
+    // The smooth shoulder rises through sea level on the apron.
+    // Only a submerged hull can follow the bed through that crossing.
+    let lip = 0.15 + 0.305;
+    assert!(floor(&right, lip - travel) < 0. && floor(&right, lip + travel) > 0.);
+    assert!(bend(&right, lip, true).is_some());
+    assert_eq!(bend(&right, lip, false), None);
+}
+
+#[test]
+fn sweep_bend_rejects_a_crater_crossing_the_floor_clamp() {
+    let body = Body::Earth;
+    let (low, _) = body.terrain_bounds();
+    let radius = 60_000.;
+    // Solve the bowl profile for the chord distance to the lower clamp.
+    let d = radius * (1. - (-low / (0.22 * radius)).sqrt()).sqrt();
+    let center = Vec3::Y.rotated(Vec3::Z, 2. * (d / (2. * body.radius())).asin());
+    let mut terrain = Terrain::default();
+    terrain.crater(body, center, radius).unwrap();
+    let travel = 0.001;
+    let floor = |x| terrain.fixed_levels(body, fixed(body, x, 0.)).floor;
+    assert_eq!(floor(-travel), low);
+    assert!(floor(travel) > low);
+    let slope = 10. + terrain.sweep_slope(body, Vec3::Y, travel);
+    assert_eq!(terrain.sweep_bend(body, Vec3::Y, travel, slope, true), None);
+}
+
+#[test]
+fn sweep_keeps_each_normal_sample_but_skips_a_steeper_cut_between_samples() {
+    let body = Body::Earth;
+    let at = |x, z| fixed(body, 30. + x, 8. + z);
+    let p = at(0., 0.);
+    let mut terrain = Terrain::default();
+    terrain
+        .trough(body, at(0.4, 0.5), at(0.6, 0.5), 0.25, 0.04)
+        .unwrap();
+    assert_eq!(terrain.sweep_slope(body, p, 0.1), 0.);
+    assert!(terrain.sweep_slope(body, p, 0.5) > 0.);
+
+    for (x, z) in [(1., 0.), (-1., 0.), (0., 1.), (0., -1.)] {
+        let mut edited = terrain.clone();
+        edited
+            .trough(body, at(x - 0.1, z), at(x + 0.1, z), 0.25, 0.02)
+            .unwrap();
+        assert_eq!(edited.sample(body, p, 0.).scar, 0.);
+        assert!(edited.sample(body, at(x, z), 0.).scar > 0.);
+        assert_eq!(edited.local_slope(body, p, 2.), 0.64);
+        assert_eq!(edited.sweep_slope(body, p, 0.1), 0.32);
+    }
+}
+
+#[test]
+fn sweep_reaches_an_outer_rim_across_a_cell_boundary() {
+    let body = Body::Earth;
+    let at = |x| fixed(body, x, 5.);
+    let mut terrain = Terrain::default();
+    terrain.crater(body, at(77.), 8.).unwrap();
+
+    // The rim starts at x = 65, in the next cell. Its outer flank
+    // at x = 66 is three metres beyond the nominal crater radius.
+    assert!(terrain.sample(body, at(66.), 0.).height > 0.);
+    assert!(terrain.sweep_slope(body, at(66.), 0.) > 0.);
+    assert!(terrain.sweep_slope(body, at(61.), 5.1) > 0.);
+
+    // Same cell as the impact, but outside its entire raised rim.
+    assert!(terrain.local_slope(body, at(100.), 3.) > 0.);
+    assert_eq!(terrain.sweep_slope(body, at(100.), 1.), 0.);
+}
+
+#[test]
+fn sweep_keeps_the_rotated_polar_probe_but_excludes_a_distant_large_rim() {
+    let body = Body::Pluto;
+    let radius = body.radius();
+    let at = |z: f64| {
+        let x = ((1. - z * z) * 0.5).sqrt();
+        Vec3::new(x, x, z)
+    };
+    let start = at(0.9 - 1e-8);
+    let end = at(0.9 + 1e-8);
+    let travel = (end - start).len() * radius;
+    assert!(travel < 0.06);
+
+    // The normal's east axis switches from clockwise to up × X.
+    // Put a small impact under just the new probe in the rotating frame.
+    let mut terrain = Terrain::default();
+    let time = 300.;
+    let up = body.rotation().carry(end, time);
+    let before = terrain.survey(body, up, time);
+    let ground = up * (radius + before.surface.floor(body));
+    let probe = (ground + up.cross(Vec3::X).normalized()).normalized();
+    let site = body.rotation().carry(probe, -time);
+    terrain.crater(body, site, 0.1).unwrap();
+    let after = terrain.survey(body, up, time);
+    assert_eq!(before.surface.height, after.surface.height);
+    assert_ne!(before.normal, after.normal);
+
+    // The coarse grid includes this impact diagonally across the same
+    // cell, but its 1536 m outer rim cannot reach either sample.
+    let far = start * radius + start.clockwise().normalized() * 1800.;
+    terrain.crater(body, far, 1024.).unwrap();
+    assert!(terrain.local_slope(body, start, travel + 2.) > 1.);
+    assert!((terrain.sweep_slope(body, start, travel) - 0.88).abs() < 1e-12);
+}
+
+#[test]
+fn sweep_covers_the_curved_middle_and_caps_of_a_long_trough() {
+    let body = Body::Deimos;
+    let at = |x, z| fixed(body, x, z);
+    let mut terrain = Terrain::default();
+    terrain
+        .trough(body, at(-32., 0.), at(32., 0.), 0.25, 0.04)
+        .unwrap();
+    // The chord dips 8 cm. This middle sample is within 25 cm of
+    // the surface arc but more than 25 cm from the straight chord.
+    for p in [at(0., 0.244), at(-32.15, 0.), at(32.15, 0.)] {
+        assert!(terrain.sample(body, p, 0.).scar > 0.);
+        assert!(terrain.sweep_slope(body, p, 0.) > 0.);
+    }
+}
+
+#[test]
+fn sweep_follows_a_merged_trough_into_the_next_cell_and_after_reload() {
+    let body = Body::Earth;
+    let at = |x| fixed(body, x, 8.);
+    let mut terrain = Terrain::default();
+    terrain.trough(body, at(56.), at(60.), 0.5, 0.08).unwrap();
+    let old = terrain.clone();
+    terrain.trough(body, at(60.), at(78.), 0.5, 0.08).unwrap();
+    assert_eq!(terrain.revision(), old.revision());
+
+    // The original index reserved space for the extension. Only the
+    // new snapshot actually reaches the far endpoint.
+    assert!(old.local_slope(body, at(78.), 2.) > 0.);
+    assert_eq!(old.sweep_slope(body, at(78.), 0.), 0.);
+    let loaded = Terrain::decode(&terrain.encode()).unwrap();
+    for t in [&terrain, &loaded] {
+        assert!(t.sweep_slope(body, at(78.), 0.) > 0.);
+    }
+}
+
+#[test]
+fn sweep_combines_overlapping_edits_once_across_cells_and_grid_scales() {
+    let body = Body::Earth;
+    let at = |x, z| fixed(body, x, z);
+    let p = at(64., 64.);
+    let mut terrain = Terrain::default();
+    terrain.excavate(body, p, 4., 0.25).unwrap();
+    terrain.crater(body, p, 3.).unwrap();
+    terrain.crater(body, p, 96.).unwrap();
+    terrain
+        .trough(body, at(60., 64.), at(68., 64.), 1., 0.1)
+        .unwrap();
+    terrain
+        .trough(body, at(64., 60.), at(64., 68.), 1., 0.15)
+        .unwrap();
+
+    // The two craters and the manual cut add. The two intersecting
+    // troughs contribute only the larger of their slope bounds.
+    let expected = 4. * (0.25 / 4. + 0.22 + 0.22 + 0.15);
+    assert!((terrain.sweep_slope(body, p, 1.) - expected).abs() < 1e-12);
+    assert_eq!(terrain.sweep_slope(Body::Moon, p, 1.), 0.);
+}

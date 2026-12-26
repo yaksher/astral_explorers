@@ -1484,6 +1484,26 @@ fn warp_keys_follow_atmosphere_and_option_with_distinct_ladders() {
 
 #[test]
 fn saturn_v_manual_burn_survives_booster_impact_on_the_map() {
+    // The original failure was at tick 3410, without any new commands.
+    assert!(saturn_v_map_burn(151..160, 1140, 1581, 3300..3420) > 0);
+}
+
+#[test]
+fn saturn_v_manual_burn_survives_dense_skid_troughs_on_the_map() {
+    // A later pitch and staging send debris across its own grooves.
+    // Require more new cuts than control ticks over this part of the burn.
+    let window = 3440..3533;
+    let ticks = window.len();
+    assert!(saturn_v_map_burn(166..176, 1163, 1655, window) > ticks);
+}
+
+#[cfg(test)]
+fn saturn_v_map_burn(
+    pitch: std::ops::Range<usize>,
+    stage: usize,
+    stability: usize,
+    window: std::ops::Range<usize>,
+) -> usize {
     use astral_explorers::flight::Hold;
 
     let mut mission = Mission::new(&Editor::lunar()).unwrap();
@@ -1493,26 +1513,24 @@ fn saturn_v_manual_burn_survives_booster_impact_on_the_map() {
     mission.select_warp(WarpMode::Physics, 3);
     // Pitch down (W) so the S-IC comes down on land during the S-II burn.
     // Commands are indexed by the number of completed control ticks.
-    for tick in 0..3300 {
-        match tick {
-            151 => mission.command(Command::Sticks(Sticks {
+    for tick in 0..window.start {
+        if tick == pitch.start {
+            mission.command(Command::Sticks(Sticks {
                 pitch: -1,
                 ..Default::default()
-            })),
-            160 => {
-                mission.command(Command::Sticks(Sticks::default()));
-                mission.command(Command::Hold(Hold::Prograde));
-            }
-            1140 => {
-                mission.space();
-                mission.command(Command::Throttle(1.));
-            }
-            1581 => mission.command(Command::Hold(Hold::Stability)),
-            _ => {}
+            }));
+        } else if tick == pitch.end {
+            mission.command(Command::Sticks(Sticks::default()));
+            mission.command(Command::Hold(Hold::Prograde));
+        } else if tick == stage {
+            mission.space();
+            mission.command(Command::Throttle(1.));
+        } else if tick == stability {
+            mission.command(Command::Hold(Hold::Stability));
         }
         mission.advance(1. / 60.);
     }
-    let before_impact = mission.run.sim.terrain().revision();
+    let initial_revision = mission.run.sim.terrain().revision();
     mission.toggle_view();
     let mut game = crate::Game {
         screen: crate::Screen::Flight(Box::new(mission)),
@@ -1520,22 +1538,32 @@ fn saturn_v_manual_burn_survives_booster_impact_on_the_map() {
     };
     let mut frame = platform::Frame::default();
     let input = platform::test_input();
-    // The original failure was at tick 3410, without any new commands.
-    for _ in 3300..3420 {
+    let mut slowest = (std::time::Duration::ZERO, 0);
+    for tick in window.start + 1..=window.end {
         frame.vertices.clear();
+        let start = Instant::now();
         game.render(&input, &mut frame);
+        slowest = slowest.max((start.elapsed(), tick));
         assert_eq!(frame.scene[2], 2.);
         let m = game.mission();
         let f = &m.run.sim;
         assert!(m.view == View::Map && m.warp_rate() == 8.);
         assert!(!f.autopilot && f.status == Status::Flying && f.under_thrust());
         assert_eq!(f.stages().len(), 3);
+        assert!(
+            (f.time - tick as f64 * 8. / 60.).abs() < 1e-8,
+            "tick {tick}"
+        );
         assert!(f.debris().iter().all(|d| d.time == f.time));
     }
     let f = &game.mission().run.sim;
-    assert!((f.time - 456.).abs() < 1e-8);
     assert!(!f.debris().is_empty());
-    assert!(f.terrain().revision() > before_impact);
+    let edits = f.terrain().revision() - initial_revision;
+    eprintln!(
+        "{edits} new cuts, slowest map tick {} took {:?}",
+        slowest.1, slowest.0
+    );
+    edits
 }
 
 #[test]

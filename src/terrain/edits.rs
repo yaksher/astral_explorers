@@ -4,6 +4,10 @@
 use super::{APRON, Body, Surface, Vec3, smooth};
 use std::{collections::HashMap, fmt, sync::Arc};
 
+mod sweep;
+#[cfg(test)]
+mod sweep_tests;
+
 const CELL: f64 = 64.;
 const SHORE: f64 = 8.;
 const MAX_CUTS: usize = 16384;
@@ -97,6 +101,25 @@ impl Cut {
         } else {
             self.radius
         }
+    }
+
+    fn slope(self) -> f64 {
+        4. * self.depth / self.radius
+    }
+
+    // Reject remote strokes before computing the great-circle distance.
+    // Both p and the arc lie on the reference sphere. Even on Deimos,
+    // a 64 m chord bows away from the arc by less than 0.083 m.
+    fn may_reach(self, p: Vec3, travel: f64) -> bool {
+        let Profile::Trough(end) = self.profile else {
+            return true;
+        };
+        // Double the chord box to compare against its midpoint without division.
+        let pad = 2. * (self.radius + travel + 0.1);
+        let inside = |x: f64, a: f64, b: f64| (2. * x - (a + b)).abs() <= (a - b).abs() + pad;
+        inside(p.x, self.center.x, end.x)
+            && inside(p.z, self.center.z, end.z)
+            && inside(p.y, self.center.y, end.y)
     }
 
     fn distance2(self, p: Vec3) -> f64 {
@@ -197,7 +220,7 @@ impl Cut {
     // Signed excavation depth and radial material coordinate. Collision,
     // bathymetry, the mesh and the deposit all use the same footprint.
     fn sample(self, p: Vec3, spacing: f64, out: &mut Relief) {
-        if spacing >= 2. * self.radius {
+        if spacing >= 2. * self.radius || !self.may_reach(p, 0.) {
             return;
         }
         let d2 = self.distance2(p);
@@ -317,7 +340,7 @@ impl Journal {
                     // Impact: |bowl'| < 1.55 and |rim'| <= 0.28 * 1.5 / 0.32.
                     // Trough: maxima preserve the slope bound for each
                     // profile, 1.1 * 1.5 / 0.75 + 0.1 * 1.5 / 0.4 < 4.
-                    let slope = 4. * cut.depth / cut.radius;
+                    let slope = cut.slope();
                     if matches!(cut.profile, Profile::Trough(_)) {
                         cell.trough_slope = cell.trough_slope.max(slope);
                         cell.trough_depth = cell.trough_depth.max(cut.depth);
@@ -590,6 +613,18 @@ impl Terrain {
     }
 
     pub(crate) fn local_slope(&self, body: Body, up: Vec3, reach: f64) -> f64 {
+        self.grid_slope(body, up, reach, |bucket, _| {
+            bucket.slope + bucket.trough_slope
+        })
+    }
+
+    fn grid_slope(
+        &self,
+        body: Body,
+        up: Vec3,
+        reach: f64,
+        bound: impl Fn(&Bucket, &[Cut]) -> f64,
+    ) -> f64 {
         let Some(journal) = &self.0 else {
             return 0.;
         };
@@ -609,7 +644,7 @@ impl Terrain {
                     for j in y..=v {
                         for k in z..=w {
                             if let Some(b) = g.cells.get(&[id, i, j, k]) {
-                                slope = slope.max(b.slope + b.trough_slope);
+                                slope = slope.max(bound(b, &journal.cuts));
                             }
                         }
                     }

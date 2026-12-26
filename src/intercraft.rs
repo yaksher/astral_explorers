@@ -5063,6 +5063,67 @@ mod tests {
     }
 
     #[test]
+    fn grazing_debris_ignores_unreachable_troughs_and_craters_in_the_same_cell() {
+        // Recreate the first chord of benchmarks/terrain/skid-stall.md
+        // with a dry tank. The height and normal samples miss both edits.
+        let mut start = dry_tank_above_apron(0.38);
+        let body = start.body;
+        let p = Vec3::new(2105.7690, 6371008.0351, -464.5581);
+        let up = p.normalized();
+        let normal = start.terrain.survey(body, up, 0.).normal;
+        let chord = Vec3::new(1.2577, 0., -0.2535);
+        let tangent = (chord - normal * chord.dot(normal)).normalized();
+        let gap = |piece: &Debris| {
+            let v = piece.collider();
+            let arc = Arc::new(body, 0., v.pos, v.vel, None);
+            let center = v.props.center;
+            let patch = arc
+                .contact_patch(v.hull.radius(center), &start.terrain)
+                .unwrap();
+            v.hull
+                .clearance(patch, arc.local.r, v.basis, center, v.gear)
+        };
+        let piece = &mut start.debris[0];
+        let radius = 0.5 * f64::from(Part::ReferenceTank.spec().width);
+        piece.pos = up * (body.radius() + start.terrain.height(body, up, 0.) + radius + 14e-9);
+        for _ in 0..4 {
+            piece.pos = piece.pos + up * (14e-9 - gap(piece));
+        }
+        assert!((12e-9..16e-9).contains(&gap(piece)));
+        piece.vel = body.surface_velocity(piece.pos) + tangent * 209.45 - normal * 0.38;
+
+        let skim = |terrain| {
+            let mut f = start.clone();
+            f.set_terrain(terrain);
+            let end = 0.006125508;
+            let mut probe = f.clone();
+            probe.time = end;
+            let touch = probe.probe_floor(&f, &Slots::all(2)).unwrap_err();
+            assert!((1e-8..1e-7).contains(&touch), "{touch}");
+            f.step_to(end);
+            assert_eq!(f.time, end);
+            assert_eq!(f.debris[0].time, end);
+            assert!(!f.earthworks_pending() && !f.encounters.limited);
+            (touch, f.debris[0].sample())
+        };
+        let clean = skim(start.terrain.clone());
+        let mut trough = start.terrain.clone();
+        trough
+            .trough(
+                body,
+                Vec3::new(2113.8112, 6371008.0323, -466.4690),
+                Vec3::new(2115.4627, 6371008.0317, -466.8149),
+                2.,
+                0.32,
+            )
+            .unwrap();
+        assert_eq!(skim(trough), clean);
+        let mut crater = start.terrain.clone();
+        crater.crater(body, Vec3::new(2096., p.y, p.z), 2.).unwrap();
+        assert_eq!(skim(crater), clean);
+    }
+
+    #[test]
     fn t05_floor_strike_precedes_a_rebound_into_a_second_tank() {
         let mut f = dry_tank_above_apron(20.);
         // Two horizontal tanks above the apron start 2 mm apart

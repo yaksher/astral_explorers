@@ -175,7 +175,14 @@ impl Envelope {
         // budget. Resuming from an empty prefix would retry forever.
         if *budget == 0 {
             if a.t > first {
-                return Ok(Reach::Prefix(a.t));
+                // A retry starting within the contact resolution assumes
+                // an existing manifold. Report the arrival now or a rim
+                // that clears again before the next endpoint can be lost.
+                return Ok(if a.gap <= RESOLUTION {
+                    Reach::Touch(a.t)
+                } else {
+                    Reach::Prefix(a.t)
+                });
             }
         } else {
             *budget -= 1;

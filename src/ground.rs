@@ -407,6 +407,13 @@ pub(super) struct Sweep<'a> {
 struct Stencil {
     speed: f64,
     other_rate: f64,
+    edits: Option<EditMotion>,
+}
+
+struct EditMotion {
+    slope: f64,
+    speed2: f64,
+    accel: f64,
 }
 
 impl<'a> Sweep<'a> {
@@ -630,13 +637,7 @@ impl<'a> Sweep<'a> {
             if let Some(s) = &stencil
                 && bound.rate > s.other_rate
             {
-                let up = arc.r.normalized();
-                let fixed = arc.body.rotation().carry(up, -time);
-                let floor = self.terrain.levels(arc.body, up, time).floor;
-                let travel = s.speed * half;
-                if crate::terrain::smooth_stencil(fixed, travel, Some(floor)) {
-                    bound.rate = s.other_rate;
-                }
+                self.tighten(s, arc, half, bound);
             }
             Ok::<_, InvalidCoast>(gap)
         })?;
@@ -647,6 +648,38 @@ impl<'a> Sweep<'a> {
                 let at = if t == end.time { end } else { sample(t)? };
                 Ok((at, Some(Boundary::Ground)))
             }
+        }
+    }
+
+    // Enclose this interval about its measured midpoint. A shorter arc
+    // can clear the edits altogether or stay on one smooth profile.
+    fn tighten(&self, s: &Stencil, arc: Location, half: f64, bound: &mut Envelope) {
+        let up = arc.r.normalized();
+        let fixed = arc.body.rotation().carry(up, -arc.time);
+        let travel = s.speed * half;
+        let Some(edit) = &s.edits else {
+            let floor = self.terrain.levels(arc.body, up, arc.time).floor;
+            if crate::terrain::smooth_stencil(fixed, travel, Some(floor)) {
+                bound.rate = s.other_rate;
+            }
+            return;
+        };
+        let grade = terrain_slope(arc.body) + edit.slope;
+        let bed = self.torque.is_some() && self.attitude.water.is_some();
+        if let Some(bend) = self.terrain.sweep_bend(arc.body, fixed, travel, grade, bed) {
+            if bend > 0. {
+                // Differentiating the normalized stencil normal adds
+                // products of first derivatives. Include cross terms
+                // with the natural grade, the rotating site's speed
+                // and the acceleration along the slope.
+                let scale = 1. + 1.5 * self.radius;
+                bound.curvature += scale
+                    * ((4. * bend + 16. * grade * edit.slope) * edit.speed2
+                        + 4. * edit.slope * edit.accel);
+            }
+            bound.rate = s.other_rate;
+        } else if self.terrain.sweep_slope(arc.body, fixed, travel) == 0. {
+            bound.rate = s.other_rate;
         }
     }
 
@@ -689,25 +722,43 @@ impl<'a> Sweep<'a> {
         let run = across * dt;
         let fixed = body.rotation().carry(up, -start.time);
         let scale = 1. + 1.5 * self.radius;
-        let extra = self.terrain.local_slope(body, fixed, run + 2.);
-        envelope.rate += extra * scale * across;
+        let turn = body.angular_speed().abs();
+        let accel = ((end.local.v - start.local.v).cross(up)).len() / dt
+            + 2. * travel * turn
+            + body.radius() * turn * turn
+            + 2. * travel * travel / body.radius();
+        // Enclose the curved path in the rotating frame, including
+        // projection from below the reference sphere onto the edit grid.
+        let edit_speed =
+            (across + accel * dt) * body.radius() / (body.radius() + body.terrain_bounds().0);
+        let extra = self.terrain.sweep_slope(body, fixed, edit_speed * dt);
+        let edit_rate = extra * scale * edit_speed;
+        let edited = |mut envelope: Envelope| {
+            let stencil = (edit_rate > 0.).then_some(Stencil {
+                speed: edit_speed,
+                other_rate: envelope.rate,
+                edits: Some(EditMotion {
+                    slope: extra,
+                    speed2: (edit_speed + spin).powi(2),
+                    accel,
+                }),
+            });
+            envelope.rate += edit_rate;
+            (envelope, stencil)
+        };
         if body == Body::Earth {
             let site = fixed - Vec3::Y;
             if site.len() * body.radius() + run + 2. < crate::terrain::APRON {
-                return (envelope, None);
+                return edited(envelope);
             }
             let solid = self.torque.is_some() && self.attitude.water.is_some();
-            if !solid && self.terrain.surface(body, up, start.time).material < -(run + 2.) {
-                return (envelope, None);
+            if !solid
+                && extra == 0.
+                && self.terrain.surface(body, up, start.time).material < -(run + 2.)
+            {
+                return edited(envelope);
             }
             let (corners, bend) = crate::terrain::vale_bounds(fixed, run + 2.);
-            // Curve of the terrain itself plus acceleration along
-            // the slope, in rotating body coordinates.
-            let turn = body.angular_speed();
-            let accel = ((end.local.v - start.local.v).cross(up)).len() / dt
-                + 2. * travel * turn
-                + body.radius() * turn * turn
-                + 2. * travel * travel / body.radius();
             // The wide stencil bound includes creases that none of
             // the five sampled points can reach. Cover each point
             // about the middle of its chord, allowing for curvature.
@@ -722,16 +773,21 @@ impl<'a> Sweep<'a> {
             // A long search near an actual crease can spend its
             // entire budget on a smooth stretch before the crease.
             // At each split enclose the subarc about its sampled
-            // midpoint. Preserve motor stops and leave edited terrain
-            // on the original bound.
+            // midpoint. Preserve motor stops and natural creases when
+            // tightening the separate contribution from terrain edits.
             let stencil = (near && rate > 0. && run < 4. && extra == 0.).then_some(Stencil {
                 speed: across + accel * dt,
                 other_rate: envelope.rate,
+                edits: None,
             });
             envelope.rate += rate * scale * across;
             envelope.curvature +=
                 scale * (bend * (across + spin).powi(2) + terrain_slope(body) * accel);
-            return (envelope, stencil);
+            return if extra > 0. {
+                edited(envelope)
+            } else {
+                (envelope, stencil)
+            };
         }
 
         // Cover both ends of the asymmetric height clamp.
@@ -742,7 +798,7 @@ impl<'a> Sweep<'a> {
         } else {
             envelope.rate += terrain_slope(body) * scale * across;
         }
-        (envelope, None)
+        edited(envelope)
     }
 
     pub fn gap(&self, arc: Arc, dt: f64) -> f64 {
@@ -2792,6 +2848,141 @@ mod tests {
         let applied = f.ground.transmit(&mut loads, dt);
         assert!((applied * dt - Vec3::Y * 60.).len() < 1e-9);
         assert!((loads[slot(0)].torque * dt - Vec3::Z * 4.).len() < 1e-9);
+    }
+
+    #[test]
+    fn t07_grazing_a_nearby_edit_finishes_in_one_search() {
+        let p = Vec3::new(2105.7690, 6371008.0351, -464.5581);
+        let body = Body::Earth;
+        let mut f = Flight::try_new(&Craft::decode("KSP7 0 ~FF03a").unwrap()).unwrap();
+        f.launch();
+        let mut edited = Terrain::default();
+        edited.crater(body, Vec3::new(2096., p.y, p.z), 2.).unwrap();
+        edited
+            .trough(
+                body,
+                Vec3::new(2113.8112, 6371008.0323, -466.4690),
+                Vec3::new(2115.4627, 6371008.0317, -466.8149),
+                2.,
+                0.32,
+            )
+            .unwrap();
+        f.set_terrain(edited);
+        let sweep = f.sweep(f.airframe.properties(&f.stages), None);
+        let up = p.normalized();
+        let normal = f.terrain.survey(body, up, 0.).normal;
+        let path = Vec3::new(1.2577, 0., -0.2535);
+        let along = (path - normal * path.dot(normal)).normalized();
+        let mut a = f.arc();
+        a.local.r = p;
+        for _ in 0..4 {
+            a.local.r = a.local.r + up * (14e-9 - sweep.gap(a, 0.));
+        }
+        assert!((12e-9..16e-9).contains(&sweep.gap(a, 0.)));
+        for speed in [-0.38, 0.38] {
+            a.local.v = body.surface_velocity(a.local.r) + along * 209.45 + normal * speed;
+            let sample = |t| {
+                let mut b = a;
+                b.time = t;
+                b.local.r = a.local.r + a.local.v * t;
+                b
+            };
+            let b = sample(0.006125508);
+            let (at, hit) = sweep.advance(a, b, |t| Ok(sample(t)), &mut None).unwrap();
+            if speed < 0. {
+                assert_eq!(hit, Some(Boundary::Ground));
+                assert!((1e-8..1e-7).contains(&at.time));
+            } else {
+                assert_eq!(hit, None);
+                assert_eq!(at.time, b.time);
+            }
+        }
+    }
+
+    #[test]
+    fn t07_first_contact_when_only_one_normal_sample_crosses_an_edit() {
+        let body = Body::Earth;
+        let site = |x, z| Vec3::new(x, EARTH_RADIUS, z);
+        for trough in [true, false] {
+            let mut f = Flight::try_new(&Craft::decode("KSP7 0 ~FF03a").unwrap()).unwrap();
+            f.launch();
+            let mut terrain = Terrain::default();
+            if trough {
+                terrain
+                    .trough(body, site(100., 21.), site(100., 22.), 0.32, 0.05)
+                    .unwrap();
+            } else {
+                terrain.crater(body, site(100., 21.), 0.24).unwrap();
+            }
+            f.set_terrain(terrain);
+            let sweep = f.sweep(f.airframe.properties(&f.stages), None);
+            let dt = 0.006;
+            let mut a = f.arc();
+            a.local.r = site(99.4, 20.);
+            a.local.r = a.local.r + Vec3::Y * (0.012 - sweep.gap(a, 0.));
+            let sample = |t| {
+                let mut b = a;
+                b.time = t;
+                b.local.r = body.rotation().carry(a.local.r + Vec3::X * (200. * t), t);
+                b.local.v =
+                    body.surface_velocity(b.local.r) + body.rotation().carry(Vec3::X * 200., t);
+                b
+            };
+            // The central height stays flat. The changing normal alone
+            // brings one edge of the tank into contact then clears it.
+            let gap = |t| sweep.gap(sample(t), t);
+            assert!(gap(0.) > 0. && gap(dt) > 0. && gap(dt * 0.5) < 0.);
+            let (mut lo, mut hi) = (0., dt * 0.5);
+            for _ in 0..32 {
+                let mid = 0.5 * (lo + hi);
+                if gap(mid) > 0. {
+                    lo = mid;
+                } else {
+                    hi = mid;
+                }
+            }
+            let (at, hit) = sweep
+                .advance(sample(0.), sample(dt), |t| Ok(sample(t)), &mut None)
+                .unwrap();
+            assert_eq!(hit, Some(Boundary::Ground));
+            assert!((at.time - hi).abs() < 1e-8, "{hi} vs {}", at.time);
+        }
+    }
+
+    #[test]
+    fn t07_forecast_keeps_the_first_rim_across_search_retries() {
+        let site = Vec3::new(100., EARTH_RADIUS, 21.);
+        for (x, gap, speed, first) in [
+            (105.25, 0.024, 1050., 0.001226664),
+            (102.775, 0.008, 555., 0.004236670),
+        ] {
+            let mut f = Flight::try_new(&Craft::decode("KSP7 0 AaBa").unwrap()).unwrap();
+            f.launch();
+            f.pos = Vec3::new(x, EARTH_RADIUS + 100., 20.);
+            f.pos = f.pos + Vec3::Y * (gap - f.altitude());
+            f.vel = f.body.surface_velocity(f.pos) - Vec3::X * speed;
+            let mut edits = Terrain::default();
+            if speed == 1050. {
+                edits.crater(f.body, site, 2.5).unwrap();
+            } else {
+                edits
+                    .trough(f.body, site, site + Vec3::Z, 0.85, 0.136)
+                    .unwrap();
+            }
+            f.set_terrain(edits);
+            let mut path = Forecast::default();
+            // A zero-delta-v node changes the trial length. Both searches
+            // must see the same first hit before the craft clears the rim.
+            let node = Maneuver {
+                time: 0.006,
+                ..Default::default()
+            };
+            for plan in [&[][..], &[node][..]] {
+                f.forecast_into(&mut path, plan);
+                let hit = path.impact.unwrap().time;
+                assert!((hit - first).abs() < 1e-8, "{speed} m/s, hit at {hit}");
+            }
+        }
     }
 
     #[test]
