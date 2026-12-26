@@ -294,6 +294,40 @@ fn reverse_last(f: &mut Flight) {
     }
 }
 
+#[test]
+fn t02_reversed_companion_can_lead_one_clear_warp() {
+    let mut f = reversing_target(9);
+    live_background(&mut f);
+    for tick in 1..=3 {
+        f.time_warp_to(tick as f64 / 3., 1.);
+    }
+    reverse_last(&mut f);
+    let end = f.time + 1. / 3.;
+    let mut index = Index::default();
+    let mut stats = EncounterStats::default();
+    let mut budget = usize::MAX;
+    assert!(matches!(
+        index.screen(&f, end, &mut stats, &mut budget),
+        Screen::ClearTo(t) if t == end
+    ));
+    let mut reference = f.clone();
+    for ship in &mut reference.companions {
+        ship.advance_vehicle(end, Some(0));
+    }
+    reference.advance_vehicle(end, Some(0));
+    reference.finish_pieces();
+    // Two ships that need a full solve must leave the published fleet
+    // untouched, regardless of the order of the checks.
+    let mut two = f.clone();
+    two.companions[0].attitude.momentum = Vec3::Z;
+    let before = bincode::serialize(&two).unwrap();
+    assert!(!two.coast_fleet(end, 0));
+    assert!(before == bincode::serialize(&two).unwrap());
+    assert!(index.advance_clear(&mut f, end, Some(0), &mut stats));
+    assert!(f.ships().all(|s| s.time == end));
+    assert!(bincode::serialize(&reference).unwrap() == bincode::serialize(&f).unwrap());
+}
+
 fn warp_trace(n: usize, stride: usize, reference: Option<(f64, f64)>, live: bool) {
     let mut f = if reference.is_some() {
         reversing_target(n)
