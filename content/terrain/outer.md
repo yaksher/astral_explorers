@@ -197,8 +197,9 @@ spacing. The two full elevation atlases also have width 1,024.
 ## Coverage gaps and other products
 
 * The [Uranian satellite mosaics and DEMs](https://repository.hou.usra.edu/handle/20.500.11753/1687)
-  by Schenk (2020), his [Triton stereo and shading cube](https://repository.hou.usra.edu/handle/20.500.11753/1786)
-  and [Triton shading-only cube](https://repository.hou.usra.edu/handle/20.500.11753/1787)
+  by Schenk (2020), his [Triton stereo and shading cube](https://repository.hou.usra.edu/items/17ae1e3f-d071-4b9c-b024-851e07b2d9b4)
+  (`tndem-Thr-cyl-ZT151-101.cub`) and [Triton shading-only cube](https://repository.hou.usra.edu/items/10b4fdee-b852-45c4-95bc-c6e852e62e89)
+  (`tndem-Thr-cyl_TA_Tds91.cub`)
   are known alternatives. The repository returned HTTP 403 on file access.
   These cubes are absent from this bake. The shading-only product suppresses
   long wavelengths.
@@ -208,7 +209,11 @@ spacing. The two full elevation atlases also have width 1,024.
   No corresponding Iapetus model was in that archive at review.
 * Other published work includes [Iapetus leading-side topography](https://doi.org/10.1016/j.icarus.2007.06.005)
   and [Juno/Galileo Ganymede DEMs](https://www.sciencedirect.com/science/article/pii/S0032063324001454).
-  No registered grid from those studies was included. For Callisto,
+  No registered grid from those studies was included. For a worked example
+  of reconstructing Ganymede relief from JunoCam images, see the
+  [Ames Stereo Pipeline guide](https://stereopipeline.readthedocs.io/en/stable/examples/junocam.html).
+  Its camera refinement and residual distortions matter for registration.
+  For Callisto,
   the cited Parekh study reports no stereo for its sites. See also the
   [USGS Jupiter inventory](https://fdp.astrogeology.usgs.gov/fdp/jupiter/).
 * [Earlier Titan GTDR models](https://astrogeology.usgs.gov/search/map/titan_cassini_gtdr_data)

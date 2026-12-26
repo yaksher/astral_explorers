@@ -7,6 +7,7 @@ from urllib.parse import urlsplit
 
 import catalog
 import damit
+import spacecraft
 import surveys
 
 
@@ -122,9 +123,53 @@ class CatalogTests(unittest.TestCase):
         for label in labels:
             self.assertTrue(label.endswith((".CAT", ".lbl", ".xml")))
 
+    def test_rosetta_matches_format_siblings_and_rejects_incomplete_manifests(self):
+        stem = "data/spice_dsk/team/shap2/cg"
+        extra = "extras/cshp_dv_047_02_hires_stl"
+        index = f'"SBNRO_0001","{stem.upper()}.LBL  ","RO-C-MULTI-5-67P-SHAPE-V2.0","CG_DSK ","2016"'
+
+        def collect(paths):
+            manifest = "\n".join("a" * 32 + "  " + name + "   " for name in paths)
+            return list(spacecraft.rosetta(lambda name, _: index if name == "rosetta-tab" else manifest))
+
+        files = [stem + ".bds", extra + ".stl", extra + ".lbl", stem + ".lbl"]
+        rows = collect(files)
+        self.assertEqual([(r[2], r[5]) for r in rows], [("shape", "DSK"), ("derived shape", "STL")])
+        self.assertEqual(rows[0][4], spacecraft.ROSETTA + stem + ".lbl")
+        for bad in (files[1:], files[:-1], files + [stem + ".obj"], files + ["data/other.lbl"]):
+            with self.assertRaises(ValueError):
+                collect(bad)
+
+    def test_spacecraft_downloads_keep_projections_and_alternative_formats(self):
+        with (catalog.ROOT / "content/terrain/catalog.csv").open(encoding="utf-8", newline="") as f:
+            rows = list(csv.DictReader(f))
+        links = [r["download"] for r in rows]
+        self.assertFalse(any(url.startswith(spacecraft.ROSETTA_ALIAS) for url in links))
+        rosetta = [r for r in rows if r["download"].startswith(spacecraft.ROSETTA)]
+        self.assertEqual(len(rosetta), 81)
+        self.assertEqual(sum(r["format"] == "DSK" for r in rosetta), 36)
+        for r in rosetta:
+            self.assertEqual(r["source"], r["download"].rsplit(".", 1)[0] + ".lbl")
+        self.assertEqual(sum(u.startswith(spacecraft.DAWN) and "_LAMO_L_" in u for u in links), 7)
+        self.assertEqual(sum(u.startswith(spacecraft.DAWN) and "_STE_DTM" in u for u in links), 4)
+        phobos = [r for r in rows if r["download"].startswith(spacecraft.PHOBOS)]
+        self.assertEqual(len(phobos), 10)
+        self.assertEqual(len({r["source"] for r in phobos}), 5)
+        self.assertEqual({r["body"] for r in rows if r["format"] == "STL.GZ"}, {"Nix", "Hydra"})
+
+    def test_phobos_needs_both_encodings_and_label(self):
+        def listing(formats):
+            return "".join(f'<a href="hrsc_dtm_dt5_{i}.{ext}">' for i in range(5) for ext in formats)
+
+        items = list(spacecraft.phobos(lambda *_: listing(["img", "lbl", "jp2"])))
+        self.assertEqual(len(items), 10)
+        self.assertEqual(items[0][4], items[1][4])
+        with self.assertRaisesRegex(ValueError, "Incomplete Phobos"):
+            list(spacecraft.phobos(lambda *_: listing(["img", "lbl"])))
+
     def test_alternate_surveys_keep_distinct_scales_and_data_types(self):
         rows = list(catalog.alternate_rows())
-        self.assertEqual(len({row[-1] for row in rows}), 14)
+        self.assertEqual(len({row[-1] for row in rows}), 16)
         titan = [r for r in rows if r[-1].startswith(catalog.ECOMMONS)]
         self.assertEqual(len(titan), 5)
         self.assertEqual(sum("32PPD" in r[3] for r in titan), 3)
@@ -152,7 +197,8 @@ class CatalogTests(unittest.TestCase):
             url = row["download"]
             ext = Path(urlsplit(url).path).suffix[1:].upper()
             if url.startswith(catalog.FIGSHARE):
-                ext = "ZIP" if url == catalog.FIGSHARE + "44494754" else "TIF"
+                ext = {"44494754": "ZIP", "24176543": "STL.GZ", "24176603": "STL.GZ"}.get(
+                    url.rsplit("/", 1)[1], "TIF")
             elif url.startswith(catalog.ECOMMONS):
                 ext = "CUB"
             elif url == catalog.MENEC:
