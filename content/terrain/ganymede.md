@@ -58,3 +58,34 @@ The reference build uses Python 3.13, NumPy 2.4.2, SciPy 1.17.0, Pillow 12.1.0 a
 | Horizontal offset from the older mosaic | 2,110 | 23,116 m | 837 m | 2,036 m |
 
 These residuals measure geometric consistency. They do not establish absolute vertical accuracy. The older mosaic itself has registration and lighting errors. Closely spaced patches, repeated views and colour bands can share systematics.
+
+## Recover relative relief
+
+Run the [stereo reconstruction](../../tools/terrain/ganymede.py) with the supplied calibration. It needs the four observations and SPICE kernels only. Omit `--fetch` if they are in `target/terrain-juno`.
+
+```sh
+python3 -B tools/terrain/ganymede.py --fetch --out target/ganymede-stereo.npz
+cmp target/ganymede-stereo.npz content/terrain/ganymede-stereo.npz
+python3 -B tools/terrain/test_ganymede.py
+```
+
+Start with a 3 × 3 lattice per candidate atlas cell. In each scan pair, match like colours and triangulate with the corrected optical model. Require a correlation above 0.795, a sine of the convergence angle above 0.22 and a ray separation below 0.18 times the root sum of squared range-to-focal-length ratios. Discard heights beyond ±4.5 km above the equilibrium figure. Remove a robust quadratic trend in detector column and scan position per pair and filter, omitting the reserved areas. This reduces long-wave calibration drift and can also attenuate broad real structures. Heights here are **local relative elevations**.
+
+Accept a site in a pair only with two or three bands spanning at most 500 m. When several pairs cover a site, retain only estimates within 600 m of at least one other pair. Weight by inverse squared geometric sensitivity, computed as the above combined pixel scale divided by the sine of convergence. The last two scans have an especially weak baseline. Reserve their result for comparison. The table uses the original scan numbers and all shared sites before cross-pair rejection. A common scan or adjacent overlapping patches can share errors.
+
+| Pairs | Common sites | Median absolute difference | 90th percentile |
+|---|---:|---:|---:|
+| 1+2 and 1+3 | 2,837 | 93 m | 263 m |
+| 1+2 and 2+3 | 3,435 | 221 m | 580 m |
+| 1+3 and 2+3 | 2,308 | 159 m | 417 m |
+| 2+3 and 2+4 | 11,375 | 171 m | 466 m |
+| 2+3 and 3+4 | 7,856 | 349 m | 863 m |
+| 2+4 and 3+4 | 8,269 | 260 m | 621 m |
+
+Bin the registered ray midpoints in the 1,024 × 512 grid. Each accepted cell needs four sites, median absolute deviation at most 350 m, four populated cells in a 3 × 3 window including itself and a deviation from the neighbourhood median under 950 m. [The result](ganymede-stereo.npz) stores signed metre medians in `heights_m` and the number of contributing sites in `support`. Support zero means missing. Of 154,720 combined sites, 144,133 contributed to **18,792 cells covering 4.786% of the surface** before overlap with older terrain maps.
+
+### Checks on landforms
+
+The [offline tests](../../tools/terrain/test_ganymede.py) evaluate two features withheld from registration and trend fitting. At Tros, median relative heights measured in annuli 40–55 km and 18–30 km from the centre are +480.5 and −484 m. The single cell within 12 km is −1,286 m. The resulting 965 m rim-to-floor depth and additional 802 m pit depth are close to the roughly 1 km and 750 m in [Ravine et al., section 4.2](https://pmc.ncbi.nlm.nih.gov/articles/PMC10078141/). At 16 km per equatorial cell, the pit profile is poorly resolved.
+
+The dome has a median elevation of 2,544 m within 150 km of its centre, compared with 83.5 m at 350–500 km. Its inner 75 km reach 2,993 m at the 90th percentile. The same paper reports a roughly 3 km high dome. These checks establish plausibility at two locations with the same input imagery. In the 146 overlapping cells where [existing local models](outer.md) supply over 80% of the blend, the median absolute difference is 328 m. The median signed offset is +315 m and the correlation is only 0.30. Retain the published models wherever present.
