@@ -11,7 +11,7 @@ use super::{
 };
 use crate::{
     airframe::{Loads, Properties},
-    craft::{Instance, Part, Profile, Spec, Undercarriage},
+    craft::{Instance, Part, Profile, Spec, Undercarriage, structure::Structure},
     encounter::{Piece, displacement::Cell},
 };
 use std::f32::consts::{FRAC_PI_2, FRAC_PI_4, TAU};
@@ -327,6 +327,12 @@ pub(super) struct Solid {
     gear: Option<Link>,
     end: End,
     pub fin: Option<Fin>,
+}
+
+pub(super) struct WheelBay {
+    pub host: Option<usize>,
+    pub mouth: Vec3,
+    pub out: Vec3,
 }
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -1126,6 +1132,14 @@ impl Hull {
         }
     }
 
+    pub fn linked(instances: &[Instance], structure: &Structure, row: usize) -> Self {
+        let mut hull = Self::new(instances);
+        for (slot, parent, id) in structure.attachments(row) {
+            hull.set_link(slot, parent, id);
+        }
+        hull
+    }
+
     pub fn set_link(&mut self, slot: usize, parent: usize, id: usize) {
         let shape = std::sync::Arc::get_mut(&mut self.shape).unwrap();
         if shape.frames[slot].column != shape.frames[parent].column
@@ -1138,6 +1152,22 @@ impl Hull {
 
     pub fn id(&self, slot: usize) -> usize {
         self.shape.frames[slot].id
+    }
+
+    /// A recessed strut and its tyre share one physical bay. Only the
+    /// actual host of this copy may contain the retracted cartridge.
+    pub fn wheel_bay(&self, solid: &Solid) -> Option<WheelBay> {
+        let Link::Wheel = solid.gear? else {
+            return None;
+        };
+        let frame = self.shape.frames[solid.slot];
+        let out = frame.right.cross(frame.axis).normalized();
+        let mouth = frame.center - out * (0.5 * f64::from(frame.kind.spec().mount_depth));
+        Some(WheelBay {
+            host: frame.host,
+            mouth,
+            out,
+        })
     }
 
     pub(super) fn linkage(&self, slot: usize) -> Linkage {
@@ -3392,7 +3422,7 @@ mod tests {
             let hull = Hull::new(&group.instances);
             let dims = hull.linkage(1);
             let frame = hull.shape.frames[1];
-            let stroke = Clearance::check(group).unwrap();
+            let stroke = Clearance::check(&craft, &report, 0).unwrap();
             assert!(
                 matches!(stroke.travel, Travel::Clear),
                 "{part:?} {stroke:?}"
