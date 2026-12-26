@@ -15,10 +15,11 @@ def rows(cases=paired.EXPECTED, *, samples_per_series=None):
     for pair, first in enumerate((0, 1)):
         for build in (first, 1 - first):
             for case, metric in sorted(cases):
-                long_series = ("rows", "check", "weld", "joint", "joint_cpu", "motor", "bus", "coast")
+                long_series = ("rows", "check", "weld", "joint", "joint_cpu", "motor", "gear", "bus", "coast")
                 n = samples_per_series or (401 if metric in long_series else 101)
                 samples = " ".join(str(10 * i + build) for i in range(n, 0, -1))
-                yield [str(pair), str(first), str(build), case, metric, "8", "cafebabef00dfeed", "4", samples]
+                batch = "1" if metric == "gear" else "4"
+                yield [str(pair), str(first), str(build), case, metric, "8", "cafebabef00dfeed", batch, samples]
 
 
 class TimingSeries(unittest.TestCase):
@@ -78,6 +79,22 @@ class TimingSeries(unittest.TestCase):
             paired.read_blocks(rows(paired.MOTORS, samples_per_series=101), expected=paired.MOTORS)
         with self.assertRaisesRegex(ValueError, "invalid workload"):
             paired.read_blocks(rows(paired.JOINTS), expected=paired.MOTORS)
+
+    def test_gear_requires_five_401_sample_workloads_and_unit_batch(self):
+        cases = {(case, "gear") for case in ("extend", "retract", "clear", "long", "wheels")}
+        data = list(rows(cases))
+        a, b = paired.read_blocks(iter(data), expected=paired.GEAR)
+        self.assertEqual(a, b)
+        self.assertEqual(set(a), cases)
+        self.assertEqual(paired.read_blocks(iter(data)), [a, b])
+        with self.assertRaisesRegex(ValueError, "incomplete"):
+            paired.read_blocks(iter(data[:-1]), expected=paired.GEAR)
+        with self.assertRaisesRegex(ValueError, "invalid timing series"):
+            paired.read_blocks(rows(cases, samples_per_series=101), expected=paired.GEAR)
+        for row in data[1:]:
+            row[7] = "2"
+        with self.assertRaisesRegex(ValueError, "invalid gear batch"):
+            paired.read_blocks(iter(data), expected=paired.GEAR)
 
     def test_joint_scale_requires_all_ten_401_sample_workloads(self):
         data = list(rows(paired.JOINT_SCALE))
@@ -179,6 +196,7 @@ class TimingSeries(unittest.TestCase):
     def test_collect_runs_one_filtered_process_per_build_and_pair(self):
         for mode, test_filter in (("pressure", "craft::routing::performance::"),
                                   ("motors", "flight_motor_timing"),
+                                  ("gear", "gear_drive_timing"),
                                   ("exposure", "flight_exposure_refresh_timing")):
             with self.subTest(mode=mode), tempfile.TemporaryDirectory() as temp:
                 a, b, out = (Path(temp) / name for name in ("a", "b", "out"))

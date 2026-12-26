@@ -1,4 +1,4 @@
-"""Collect and compare assembly, weld, joint, motor, cut, feed, solar, water and exposure timings."""
+"""Collect and compare assembly, weld, joint, motor, gear, cut, feed, solar, water and exposure timings."""
 import argparse
 import csv
 import filecmp
@@ -36,13 +36,14 @@ SCALED = JOINTS | {(case, "joint") for case in
 JOINT_SCALE = SCALED | {(case, "joint_cpu") for case, _ in SCALED}
 MOTORS = {(case, "motor") for case in
           ("arm", "obstruction", "slew_32", "ram_128", "elbow_128", "slew_500")}
+GEAR = {(case, "gear") for case in ("extend", "retract", "clear", "long", "wheels")}
 PRESCRIBED = {(case, metric) for case in ("arm", "kestrel", "wings", "columns")
               for metric in ("held", "sparse", "half", "dense")}
 EXPOSURE = PRESCRIBED | {("arm", "drive"), ("arm", "braked"), ("kestrel", "launch")}
 SUITES = {"assembly": EXPECTED, "cuts": CUTS, "solar": SOLAR,
           "pressure": PRESSURE, "water": WATER, "exposure": EXPOSURE,
           "prescribed": PRESCRIBED, "joints": JOINTS, "joint-scale": JOINT_SCALE,
-          "motors": MOTORS}
+          "motors": MOTORS, "gear": GEAR}
 WORKLOADS = set().union(*SUITES.values())
 PERCENTILES = (50, 95, 99)
 
@@ -58,6 +59,7 @@ DRIVERS = {
     "joints": ("--joints",),
     "joint-scale": ("--joint-scale",),
     "motors": ("flight_motor_timing", *TEST_ARGS),
+    "gear": ("gear_drive_timing", *TEST_ARGS),
 }
 
 
@@ -114,11 +116,14 @@ def read_blocks(rows, *, expected=None, pair_count=None):
             raise ValueError(f"duplicate or out-of-order build for pair {pair} {key}")
         values = sorted(int(t) for t in series.split())
         size = 101 if key in PRESSURE or key in EXPOSURE else 401
-        if len(values) != size or values[0] < 0 or int(batch) < 1 or int(parts) < 1:
+        batch = int(batch)
+        if len(values) != size or values[0] < 0 or batch < 1 or int(parts) < 1:
             raise ValueError(f"invalid timing series for pair {pair} {key}")
+        if key in GEAR and batch != 1:
+            raise ValueError(f"invalid gear batch for pair {pair} {key}")
         if len(digest) != 16 or any(c not in "0123456789abcdef" for c in digest):
             raise ValueError(f"invalid output hash for pair {pair} {key}")
-        signature = (int(parts), digest, int(batch))
+        signature = (int(parts), digest, batch)
         if identity.setdefault(key, signature) != signature:
             raise ValueError(f"output or batch mismatch for pair {pair} {key}")
         data.append([values[math.ceil(p * size / 100) - 1] for p in PERCENTILES])
