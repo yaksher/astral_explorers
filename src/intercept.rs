@@ -428,7 +428,7 @@ impl Index {
                 return false;
             }
             f.advance_vehicle(target, None);
-            assert!(f.advance_pieces(None, false).is_none());
+            assert!(f.advance_pieces(None).is_none());
             return true;
         }
         debug_assert_eq!(f.debris.len() + 1, self.certified.len());

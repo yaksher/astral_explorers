@@ -213,6 +213,7 @@ fn diag(a: Vec3, b: Vec3) -> Vec3 {
 
 #[derive(Default, Clone, Copy)]
 pub(super) struct Control {
+    pub(super) sweep_nozzles: bool,
     jet_braking: Vec3,
     gimbals: Gimbals,
     assisted: bool,
@@ -502,6 +503,7 @@ impl Attitude {
             }
         }
         Control {
+            sweep_nozzles: false,
             jet_braking,
             gimbals,
             assisted,
@@ -597,7 +599,7 @@ impl Attitude {
             (self.axes, diag(self.axes, cap))
         };
         air.fins = Hinges::after(command, control.interval);
-        let (mut loads, max_step) = if let Some((layer, mut flow)) = sample {
+        let (mut loads, mut max_step) = if let Some((layer, mut flow)) = sample {
             self.density = layer.density;
             self.absorbed.fill(0.);
             self.incident.clear();
@@ -661,11 +663,25 @@ impl Attitude {
             diag(control.gimbals.capacity, fraction),
             &mut self.gimbal_targets,
         );
+        // An end-of-tick nozzle angle held for the whole sweep can
+        // rotate the rim into a clear pass. Sample force and moment at
+        // mid-turn, keeping the accepted bearing on its full travel.
+        let sample_at = if control.sweep_nozzles && self.turning_nozzles() {
+            const STEP: f64 = CONTROL_DT / 32.;
+            let next = ((arc.time / STEP + 1e-7).floor() + 1.) * STEP;
+            let span = next.max(arc.time.next_up()) - arc.time;
+            if span + 1e-9 < control.interval {
+                max_step = max_step.min(span);
+            }
+            0.5 * control.interval.min(max_step)
+        } else {
+            control.interval
+        };
         air.frame.slew_gimbals(
             air.props,
             &self.gimbals,
             &self.gimbal_targets,
-            control.interval,
+            sample_at,
             &mut self.gimbal_sample,
         );
         let drive = air
@@ -687,6 +703,21 @@ impl Attitude {
         };
         (self.basis.world(wheel + external), max_step, axis)
     }
+
+    fn turning_nozzles(&self) -> bool {
+        // Both lists omit neutral slots. Ignore changes at the angular
+        // tolerance used by slew_gimbals when flex rotates a settled axis.
+        self.gimbals.len() != self.gimbal_targets.len()
+            || self
+                .gimbals
+                .iter()
+                .zip(&self.gimbal_targets)
+                .any(|(&(i, a), &(j, b))| {
+                    let delta = a - b;
+                    i != j || delta.dot(delta) > 1e-26
+                })
+    }
+
     /// A contact, fracture or fuel boundary may truncate the trial.
     /// Charge travel only for the interval the integrator accepted.
     pub fn commit_steering(
