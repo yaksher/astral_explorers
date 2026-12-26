@@ -896,8 +896,9 @@ impl Mechanism {
         }
         for _ in 0..40 {
             let mut peak: f64 = 0.;
-            for row in rows.iter_mut() {
-                peak = peak.max(row.solve(motion));
+            for joint in &self.joints {
+                let [start, end] = joint.span;
+                peak = peak.max(Row::solve_joint(&mut rows[start..end], motion));
             }
             if contacts.project(motion) && peak < 1e-10 {
                 return;
