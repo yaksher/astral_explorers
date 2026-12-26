@@ -204,6 +204,18 @@ impl Readings {
                 self.line("O/F by mass", format_args!("{ratio:.2} / 1"), WHITE);
             }
             self.line("Engine", role, SILVER);
+            if let Some(gimbal) = f.gimbal_reading(i) {
+                self.line(
+                    "Tilt / target",
+                    format_args!(
+                        "{:.1} / {:.1} deg",
+                        gimbal.angle.to_degrees(),
+                        gimbal.target.to_degrees()
+                    ),
+                    WHITE,
+                );
+                self.travel("Gimbal", gimbal.remaining);
+            }
             if s.airbreathing {
                 self.meter(
                     "Air at full load",
@@ -456,6 +468,17 @@ impl Readings {
             }
         }
         self.rows.truncate(self.used);
+    }
+
+    fn travel(&mut self, label: &'static str, radians: f64) {
+        let degrees = radians.to_degrees();
+        if degrees < 1e-6 {
+            self.line(label, "At target", MINT);
+        } else if degrees < 0.1 {
+            self.line(label, "<0.1 deg left", AMBER);
+        } else {
+            self.line(label, format_args!("{degrees:.1} deg left"), AMBER);
+        }
     }
 
     fn deformation(&mut self, crush: flight::PartCrush, height: f32) {

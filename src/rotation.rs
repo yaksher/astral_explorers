@@ -5,6 +5,49 @@ use super::*;
 use crate::airframe::{Airframe, Flow, Gimbals, Hinges, Loads, Properties, Readings};
 use crate::inertia::Inertia;
 
+/// Nozzle angles in radians at the last accepted steering step.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct GimbalReading {
+    /// Current angle from the mount's neutral axis.
+    pub angle: f64,
+    /// Requested angle from the same axis, after cone limiting.
+    pub target: f64,
+    /// Shortest arc between directions, including a change in azimuth.
+    pub remaining: f64,
+}
+
+impl Flight {
+    /// Read a live movable nozzle. A stage change or a restored snapshot
+    /// has no command sample until the next accepted steering step.
+    pub fn gimbal_reading(&self, slot: usize) -> Option<GimbalReading> {
+        if !self.attitude.targets_committed
+            || self.status == Status::Pad
+            || self.display_group().instances.get(slot)?.gimbal_degrees() <= 0.
+            || self.jammed(slot)
+            || self.overheated(slot)
+            || self
+                .impact_damage()
+                .get(slot)
+                .is_some_and(|&loss| loss >= 100)
+        {
+            return None;
+        }
+        let (_, neutral) = self.airframe.nozzle(self.stages.len() - 1, slot);
+        let direction = |axes: &[(usize, Vec3)]| {
+            axes.binary_search_by_key(&slot, |&(i, _)| i)
+                .map_or(neutral, |i| axes[i].1)
+        };
+        let axis = direction(&self.attitude.gimbals);
+        let goal = direction(&self.attitude.gimbal_targets);
+        let turn = |a: Vec3, b: Vec3| a.cross(b).len().atan2(a.dot(b));
+        Some(GimbalReading {
+            angle: turn(neutral, axis),
+            target: turn(neutral, goal),
+            remaining: turn(axis, goal),
+        })
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(super) struct Basis {
     pub right: Vec3,
@@ -213,7 +256,10 @@ pub(super) struct Attitude {
     // Live control tick only. Forecasts and intermediate RK stages cannot
     // overwrite these part-local loads or advance structural damage.
     pub gimbals: Vec<(usize, Vec3)>,
-    // Scratch for one trial. Only the accepted steering pose is persistent.
+    // Trial targets double as live instruments after commit. Only the
+    // physical pose persists across saves and topology changes.
+    #[serde(skip)]
+    targets_committed: bool,
     #[serde(skip)]
     gimbal_targets: Vec<(usize, Vec3)>,
     #[serde(skip)]
@@ -240,6 +286,7 @@ reuse_clone!(Attitude {
     aero_force,
     water,
     gimbals,
+    targets_committed,
     gimbal_targets,
     gimbal_sample,
     parts,
@@ -278,6 +325,7 @@ impl Attitude {
             aero_force: Vec3::ZERO,
             water: None,
             gimbals: Vec::new(),
+            targets_committed: false,
             gimbal_targets: Vec::new(),
             gimbal_sample: Vec::new(),
             parts: vec![Loads::default(); count],
@@ -432,7 +480,7 @@ impl Attitude {
         }
     }
     pub fn park_steering(&mut self, frame: &mut Airframe, props: Properties, elapsed: f64) {
-        self.gimbal_targets.clear();
+        self.forget_targets();
         self.commit_steering(frame, props, self.axes, elapsed);
     }
 
@@ -605,6 +653,7 @@ impl Attitude {
             requested
         };
         let fraction = fractions(demand, cap);
+        self.targets_committed = false;
         air.frame.vector_thrust(
             air.props,
             force,
@@ -659,6 +708,23 @@ impl Attitude {
             &mut self.gimbal_sample,
         );
         std::mem::swap(&mut self.gimbals, &mut self.gimbal_sample);
+        self.targets_committed = true;
+    }
+
+    pub(super) fn forget_targets(&mut self) {
+        self.targets_committed = false;
+        self.gimbal_targets.clear();
+    }
+
+    // Flex carries the committed goal and the nozzle together. A target
+    // still being evaluated belongs solely to the steering solver.
+    pub(super) fn nozzle_bearings(&mut self) -> impl Iterator<Item = &mut (usize, Vec3)> {
+        let targets = if self.targets_committed {
+            &mut self.gimbal_targets[..]
+        } else {
+            &mut []
+        };
+        self.gimbals.iter_mut().chain(targets)
     }
 
     /// Trial and committed poses use the same rotation law, including
@@ -943,6 +1009,53 @@ mod tests {
     }
 
     #[test]
+    fn gimbal_readings_follow_the_accepted_arc_through_reversal_and_restore() {
+        let mut craft = Craft::empty();
+        craft.insert(Part::Core, 0).unwrap();
+        craft.insert(Part::Main, 1).unwrap();
+        let mut f = Flight::try_new(&craft).unwrap();
+        f.orbit_test();
+        f.set_sas(false);
+        f.set_throttle(1.);
+        let check = |f: &Flight, angle: f64, target: f64, left: f64| {
+            let reading = f.gimbal_reading(1).unwrap();
+            for (value, expected) in [
+                (reading.angle, angle),
+                (reading.target, target),
+                (reading.remaining, left),
+            ] {
+                assert!((value.to_degrees() - expected).abs() < 1e-5, "{reading:?}");
+            }
+        };
+        assert_eq!(f.gimbal_reading(1), None);
+        f.steer(1., 0., 0.);
+        f.step(CONTROL_DT / 4.);
+        check(&f, 0.5, 5., 4.5);
+        assert!(f.gimbal_reading(0).is_none());
+        assert!(f.gimbal_reading(usize::MAX).is_none());
+        f.step(3. * CONTROL_DT);
+        check(&f, 5., 5., 0.);
+        f.steer(-1., 0., 0.);
+        check(&f, 5., 5., 0.);
+        f.step(CONTROL_DT);
+        check(&f, 3., 5., 8.);
+        let saved = bincode::serialize(&f).unwrap();
+        let mut restored: Flight = bincode::deserialize(&saved).unwrap();
+        assert!(restored.gimbal_reading(1).is_none());
+        assert_eq!(restored.gimbal_axes(), f.gimbal_axes());
+        for ship in [&mut f, &mut restored] {
+            ship.step(CONTROL_DT);
+            check(ship, 1., 5., 6.);
+            ship.set_throttle(0.);
+            ship.step(CONTROL_DT / 4.);
+            check(ship, 0.5, 0., 0.5);
+            ship.step(CONTROL_DT);
+            check(ship, 0., 0., 0.);
+        }
+        assert!(bincode::serialize(&restored).unwrap() == bincode::serialize(&f).unwrap());
+    }
+
+    #[test]
     fn dropping_boosters_preserves_the_retained_steering_pose() {
         let mut f = Flight::try_new(&Craft::default()).unwrap();
         f.orbit_test();
@@ -961,8 +1074,10 @@ mod tests {
         };
         let start = (angles(&f), axis(&f));
         assert_eq!(start.0.len(), 4);
+        assert!(f.gimbal_reading(f.gimbal_axes()[0].0).is_some());
         assert!(f.stage());
         assert_eq!(angles(&f), start.0);
+        assert!(f.gimbal_reading(f.gimbal_axes()[0].0).is_none());
         assert!((axis(&f) - start.1).len() < 1e-12);
         assert!(f.stage());
         assert!(f.gimbal_axes().is_empty());

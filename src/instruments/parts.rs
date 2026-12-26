@@ -461,6 +461,76 @@ mod tests {
     }
 
     #[test]
+    fn gimbal_readout_follows_target_reversal_selection_and_stage() {
+        let mut f = Flight::try_new(&astral_explorers::craft::Craft::default()).unwrap();
+        f.orbit_test();
+        f.set_sas(false);
+        f.set_throttle(1.);
+        f.steer(1., 0., 0.);
+        for _ in 0..12 {
+            f.step(1. / 60.);
+        }
+        let slot = (0..f.display_group().instances.len())
+            .find(|&i| f.gimbal_reading(i).is_some_and(|r| r.target > 0.01))
+            .unwrap();
+        let tank = f
+            .display_group()
+            .instances
+            .iter()
+            .position(|v| v.part.tank())
+            .unwrap();
+        let mut window = Window {
+            id: slot,
+            pinned: false,
+            bounds: rect(300., 110., WIDTH, 530.),
+            data: Readings::default(),
+        };
+        let check = |window: &mut Window, f: &Flight, left: &str, tilt: &str, ink| {
+            use crate::{platform::measure, ui_scale::UiScale};
+            window.data.refresh(f, slot);
+            let rows = &window.data.rows;
+            let state = rows.iter().find(|row| row.label == "Gimbal").unwrap();
+            assert_eq!(state.color, ink);
+            assert_eq!(state.value, left);
+            let input = test_input();
+            for scale in [UiScale::MIN, UiScale::MAX] {
+                let mut frame = Frame::default();
+                let mut g = Canvas::scaled(&mut frame, &input, scale);
+                window.draw(&mut g, true);
+                let texts = &g.f.texts[..g.text_count];
+                for (label, value) in [("Gimbal", left), ("Tilt / target", tilt)] {
+                    let key = texts.iter().find(|t| t.text == label).unwrap();
+                    let text = texts.iter().find(|t| t.text == value).unwrap();
+                    assert!((key.y - text.y).abs() <= 2. * g.scale);
+                    assert!(key.x + measure(&key.text, key.size, key.font) < text.x);
+                    assert!(
+                        text.x + measure(&text.text, text.size, text.font)
+                            <= window.bounds.right() * g.scale
+                    );
+                }
+            }
+        };
+        check(&mut window, &f, "At target", "5.0 / 5.0 deg", MINT);
+        f.steer(-1., 0., 0.);
+        f.step(1. / 60.);
+        check(&mut window, &f, "8.0 deg left", "3.0 / 5.0 deg", AMBER);
+        let absent = |data: &mut Readings, f: &Flight, slot| {
+            data.refresh(f, slot);
+            assert!(
+                data.rows
+                    .iter()
+                    .all(|r| !matches!(r.label, "Gimbal" | "Tilt / target"))
+            );
+        };
+        absent(&mut window.data, &f, tank);
+        check(&mut window, &f, "8.0 deg left", "3.0 / 5.0 deg", AMBER);
+        assert!(f.stage());
+        for i in 0..f.display_group().instances.len() {
+            absent(&mut window.data, &f, i);
+        }
+    }
+
+    #[test]
     fn click_opens_on_release_and_updates_during_burn_but_drag_orbits() {
         let mut m = Mission::new(&Editor::default()).unwrap();
         let click = inspect(&m, 9);
