@@ -532,28 +532,7 @@ impl Preview {
             return;
         };
         spatial::highlight(g, Some(slots[1]), Some(slots[0]));
-        let (x, y) = camera.project(point.x as f32, -point.y as f32, point.z as f32);
-        if camera.view_point(point).z < 0.1 || !bay.inset(18.).has(x, y) || r.has(x, y) {
-            return;
-        }
-        let side = if x + 180. < bay.right() { 1. } else { -1. };
-        let end = (x + side * 48., (y - 40.).max(bay.y + 22.));
-        let tag = rect(
-            if side > 0. { end.0 } else { end.0 - 125. },
-            end.1 - 13.,
-            125.,
-            26.,
-        );
-        if !r.has(tag.x, tag.cy()) {
-            let p = (x + side * 9., y - 7.);
-            g.line(p, end, 3.5, BLACK);
-            g.line(p, end, 1.5, GOLD);
-            g.rounded(tag, 4., 0x111921f5);
-            g.center(tag.cx(), tag.cy() - 7., 12., GOLD, BOLD, "First contact");
-        }
-        g.ring(x, y, 11., 4., BLACK);
-        g.ring(x, y, 11., 2., GOLD);
-        g.circle(x, y, 3., GOLD);
+        contact_marker(g, camera, bay, r, point);
     }
 
     fn draw(

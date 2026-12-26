@@ -24,6 +24,9 @@ pub use closest::{ClosestPass, PassError};
 #[path = "contact.rs"]
 mod contact;
 pub use contact::{PartCrush, ShellSection};
+#[path = "panel_sweep.rs"]
+mod panel_sweep;
+pub use panel_sweep::{HingeLimit, PanelClearance};
 #[cfg(test)]
 #[path = "cutoff_fixture.rs"]
 mod cutoff_fixture;

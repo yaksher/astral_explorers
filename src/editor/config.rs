@@ -1,5 +1,6 @@
 //! The part window edits one logical part, including its symmetry copies.
 //! A slider previews the live report, but records only one undo on release.
+mod hinge;
 mod snap;
 use super::*;
 use astral_explorers::craft::{
@@ -245,6 +246,7 @@ pub(super) struct Window {
     drag: Option<Drag>,
     // Full rating at the two pressure settings offered in the bay.
     thrust: [f64; 2],
+    hinge: Option<hinge::Preview>,
 }
 
 impl Window {
@@ -253,7 +255,7 @@ impl Window {
         (left, (width - RIGHT - WIDTH - 8.).max(left))
     }
 
-    fn open(g: &Canvas, index: usize, thrust: [f64; 2]) -> Self {
+    fn open(g: &Canvas, index: usize, thrust: [f64; 2], hinge: Option<hinge::Preview>) -> Self {
         let (left, right) = Self::x_limits(g.w);
         // Choose the outside of the stack once. Dragging across the
         // centre of the bay must not flip the window to the other side.
@@ -272,6 +274,7 @@ impl Window {
             at: (x, g.my - 45.),
             drag: None,
             thrust,
+            hinge,
         }
     }
 
@@ -302,6 +305,8 @@ impl Window {
                 ROLE_ROW
             } else if solid_motor(part, config) {
                 BURN_ROW
+            } else if config.wing.is_some_and(Wing::movable) {
+                hinge::HEIGHT
             } else {
                 0.
             };
@@ -314,6 +319,9 @@ impl Window {
             row_height(part)
         } else if part.spec().booster_titles.is_some() && config.solid {
             2. * row_height(part) + ROLE_ROW - BURN_ROW
+        } else if config.wing.is_some_and(|w| !w.movable()) {
+            // Toggling a hinge should leave the sliders under the pointer.
+            hinge::HEIGHT
         } else {
             0.
         };
@@ -508,6 +516,12 @@ impl Editor {
             },
             drag: None,
             thrust: [0., 1.].map(|atm| spec.thrust_at_pressure(atm)),
+            hinge: hinge::Preview::new(
+                &self.report,
+                index,
+                self.craft.config(index).unwrap().wing,
+                None,
+            ),
         });
         Ok(())
     }
@@ -515,19 +529,16 @@ impl Editor {
     pub(super) fn open_part(&mut self, g: &Canvas, index: usize) {
         self.selected = Some(index);
         let part = self.craft.part(index).unwrap();
-        let curve = self
-            .craft
-            .config(index)
-            .unwrap()
-            .engine
-            .map(|d| d.curve(part));
+        let config = self.craft.config(index).unwrap();
+        let curve = config.engine.map(|d| d.curve(part));
         let thrust = [0., 1.].map(|atm| {
             curve.as_ref().map_or_else(
                 || part.spec().thrust_at_pressure(atm),
                 |curve| curve.at_pressure(atm).thrust,
             )
         });
-        self.part_window = Some(Window::open(g, index, thrust));
+        let hinge = hinge::Preview::new(&self.report, index, config.wing, None);
+        self.part_window = Some(Window::open(g, index, thrust, hinge));
     }
 
     pub(super) fn part_click(&mut self, g: &mut Canvas, camera: &spatial::Camera, inside: bool) {
@@ -596,6 +607,9 @@ impl Editor {
         };
         let mut next = current;
         if g.i.pressed && !window.dragging() {
+            if let Some(hinge) = &mut window.hinge {
+                hinge.select(g, r, &self.report, i);
+            }
             if let Some(wing) = current.wing
                 && g.clicked(airfoil_key(r))
             {
@@ -713,6 +727,10 @@ impl Editor {
             } else {
                 self.invalidate_preview();
                 self.report = self.craft.check();
+                if next.wing != current.wing {
+                    let row = window.hinge.map(hinge::Preview::row);
+                    window.hinge = hinge::Preview::new(&self.report, i, next.wing, row);
+                }
                 if next.engine != current.engine {
                     window.thrust = [0., 1.].map(|atm| part.spec().thrust_at_pressure(atm));
                 }
@@ -925,6 +943,9 @@ impl Editor {
             return;
         }
         if let Some(wing) = config.wing {
+            if let Some(hinge) = window.hinge {
+                hinge.draw(g, r, self, self.craft.is_floating(i));
+            }
             let unit = if copies > 1 { "m^2 each" } else { "m^2" };
             if g.over(contents_key(r, 2)) {
                 g.txt(
@@ -1271,6 +1292,7 @@ mod tests {
                 at: (300., 100.),
                 drag: None,
                 thrust: [0.; 2],
+                hinge: None,
             };
             editor.part_window = Some(window);
             let right = (window
@@ -1939,6 +1961,7 @@ mod tests {
                 at: (318., 176.),
                 drag: None,
                 thrust: [0.; 2],
+                hinge: None,
             };
             for scale in [UiScale::MIN, UiScale::MAX] {
                 let mut frame = Frame::default();
@@ -2094,6 +2117,83 @@ mod tests {
             .find(|v| v.part == Booster && v.index != booster)
             .unwrap();
         assert_eq!(e.craft.config(other.index).unwrap(), liquid);
+    }
+
+    fn hinge_example() -> (Editor, Rect) {
+        let c = Craft::decode(include_str!("../../examples/hinge-fit.craft")).unwrap();
+        let mut e = Editor::with_design(c, "Hinge fit", false);
+        e.capture_config(3).unwrap();
+        let input = test_input();
+        let mut f = Frame::default();
+        let panel = e.part_window.unwrap().bounds(
+            &Canvas::new(&mut f, &input),
+            Part::Wing,
+            e.craft.config(3).unwrap(),
+        );
+        (e, panel)
+    }
+
+    #[test]
+    fn hinge_preview_follows_stage_selection_edits_and_undo() {
+        let (mut e, panel) = hinge_example();
+        let initial = e.craft.clone();
+        let has = |f: &Frame, s: &str| f.texts.iter().any(|t| t.text == s);
+        let blocked = |f: &Frame| has(f, "Copy 2 hits PSLV rail");
+        let first = draw(&mut e, test_input());
+        assert!(blocked(&first) && has(&first, "-6.55 deg") && has(&first, "+15.00 deg"));
+        assert!(has(&first, "First contact"));
+        let positive = draw(
+            &mut e,
+            Input {
+                mx: panel.cx(),
+                my: hinge::button(panel, false).y + 55.,
+                ..test_input()
+            },
+        );
+        assert!(!has(&positive, "First contact"));
+        let released = click(&mut e, hinge::button(panel, false));
+        assert!(!blocked(&released) && has(&released, "-15.00 deg"));
+        assert!(!has(&released, "First contact"));
+        assert!(has(&released, "STAGE 00"));
+        let pad = click(&mut e, hinge::button(panel, true));
+        assert!(has(&pad, "PAD") && blocked(&pad));
+        assert_eq!(e.craft, initial);
+        assert!(e.undo.is_empty());
+        let aileron = click(&mut e, contents_key(panel, 2));
+        assert!(!blocked(&aileron) && has(&aileron, "-15.00 deg"));
+        assert_eq!(e.undo.len(), 1);
+        hit(&mut e, b'Z');
+        assert_eq!(e.craft, initial);
+        e.capture_config(3).unwrap();
+        assert!(blocked(&draw(&mut e, test_input())));
+        let fixed = click(&mut e, contents_key(panel, 0));
+        assert!(!has(&fixed, "Hinge travel") && !blocked(&fixed));
+    }
+
+    #[test]
+    fn hinge_preview_fits_at_both_ui_scales() {
+        use crate::{platform::measure, ui_scale::UiScale};
+        let (e, _) = hinge_example();
+        let input = test_input();
+        for scale in [UiScale::MIN, UiScale::MAX] {
+            let mut f = Frame::default();
+            let mut g = Canvas::scaled(&mut f, &input, scale);
+            let r = e
+                .part_window
+                .unwrap()
+                .bounds(&g, Part::Wing, e.craft.config(3).unwrap());
+            let stage = hinge::button(r, false);
+            assert!(r.bottom() <= g.h - FOOT);
+            assert!(track(r, Part::Wing, 3).bottom() < stage.y);
+            e.draw_part_window(&mut g);
+            let label = |text: &str| g.f.texts.iter().find(|t| t.text == text).unwrap();
+            let end = |t: &crate::platform::Text| t.x + measure(&t.text, t.size, t.font);
+            let hit = label("Copy 2 hits PSLV rail");
+            assert!(end(label("Hinge travel")) < stage.x * g.scale);
+            assert!(end(label("-6.55 deg")) < hit.x);
+            assert!(end(hit) <= (r.right() - 14.) * g.scale);
+            assert!(label("+15.00 deg").y + 12. * g.scale < reset(r).y * g.scale);
+        }
     }
 
     fn linked_wings() -> (Editor, usize, Rect) {

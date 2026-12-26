@@ -48,6 +48,40 @@ const AMBER: Color = 0xffb440ff;
 const MINT: Color = 0x9df4adff;
 const BLACK: Color = 0x0c1116ff;
 
+fn contact_marker(
+    g: &mut Canvas,
+    camera: &spatial::Camera,
+    bay: Rect,
+    r: Rect,
+    point: astral_explorers::flight::Vec3,
+) {
+    let (x, y) = camera.project(point.x as f32, -point.y as f32, point.z as f32);
+    if camera.view_point(point).z < 0.1 || !bay.inset(18.).has(x, y) || r.has(x, y) {
+        return;
+    }
+    let side = if x + 180. < bay.right() { 1. } else { -1. };
+    let end = (x + side * 48., (y - 40.).max(bay.y + 22.));
+    let tag = rect(
+        if side > 0. { end.0 } else { end.0 - 125. },
+        end.1 - 13.,
+        125.,
+        26.,
+    );
+    if (tag.right() <= r.x || tag.x >= r.right() || tag.bottom() <= r.y || tag.y >= r.bottom())
+        && tag.x >= bay.x
+        && tag.right() <= bay.right()
+    {
+        let p = (x + side * 9., y - 7.);
+        g.line(p, end, 3.5, BLACK);
+        g.line(p, end, 1.5, GOLD);
+        g.rounded(tag, 4., 0x111921f5);
+        g.center(tag.cx(), tag.cy() - 7., 12., GOLD, BOLD, "First contact");
+    }
+    g.ring(x, y, 11., 4., BLACK);
+    g.ring(x, y, 11., 2., GOLD);
+    g.circle(x, y, 3., GOLD);
+}
+
 // Keep the top and bottom rails consistent in assembly and weld preview.
 fn rails(g: &mut Canvas) {
     g.gradient(rect(0., 0., g.w, TOP), 0x363c42ff, 0x252a30ff);
