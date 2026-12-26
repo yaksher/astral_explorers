@@ -85,6 +85,35 @@ def check_moon_focus(frame, args):
         raise ValueError(f"{frame.stem}: unexpected camera range {distance} radii")
 
 
+def grain_contrast(image, box):
+    # Compare fine contrast at a common angular separation. The panel
+    # captures have the same vertical field of view at a different aspect.
+    scale = image.shape[0] / 900
+    x, y, w, h = box
+    left = round(image.shape[1] / 2 + (x - 720) * scale)
+    top = round(y * scale)
+    patch = image[top:top + round(h * scale), left:left + round(w * scale)].mean(axis=2)
+    d = round(3 * scale)
+    center = patch[d:-d, d:-d]
+    nearby = (patch[:-2*d, d:-d] + patch[2*d:, d:-d]
+              + patch[d:-d, :-2*d] + patch[d:-d, 2*d:]) * .25
+    return (center - nearby).std()
+
+
+def check_grain(name, image):
+    # Two patches straddling the observation limit, outside the HUD.
+    # Neither a blank fill nor a sudden burst of noise should pass.
+    if name == "deimos-lit":
+        boxes = (365, 205, 140, 150), (617, 205, 140, 150)
+    elif name in ("pluto-lit", "charon-lit"):
+        boxes = (607, 466, 230, 61), (607, 551, 230, 58)
+    else:
+        return
+    measured, fill = (grain_contrast(image, box) for box in boxes)
+    if measured < .3 or not .45 * measured < fill < 1.8 * measured:
+        raise ValueError(f"{name}: contrast across survey edge {measured:.2f} to {fill:.2f}")
+
+
 def compare_sample(other, frame, reference, sample, env):
     cross = frame.with_suffix(".other.png")
     run(other, ["--replay-frame", frame, cross], env)
@@ -136,6 +165,7 @@ def check(binary, other, names, panel=False):
                 raise ValueError(f"{name}: capture and replay RGB differ")
             if np.ptp(a[sample].reshape(-1, 3), axis=0).max() < 8:
                 raise ValueError(f"{name}: blank terrain sample")
+            check_grain(name, a)
             if name in CHECK_HIGHLIGHTS and np.mean(a[sample].max(axis=1) == 255) > .005:
                 raise ValueError(f"{name}: over 0.5% of the sample clipped in at least one channel")
             if name == "titania-lit":
