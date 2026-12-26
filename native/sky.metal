@@ -144,12 +144,6 @@ inline float3 rollOff(float3 color){
     return color-excess*excess/(.32f+excess);
 }
 
-// The footprint is the distance across a sky texel at the tangent point.
-// Transition before the bright part of the atmosphere becomes subtexel.
-inline float limbFilter(float along,float radius,float depth,float footprint){
-    return smoothstep(.09f*depth,.32f*depth,footprint)*smoothstep(.07f*radius,.16f*radius,along);
-}
-
 // Sample the view at texel centres in the same logical coordinates as
 // bgFragment, independent of Retina scale. No history to reset on camera cuts.
 kernel void skyView(constant float* s [[buffer(0)]],texture2d<float> table [[texture(0)]],
@@ -190,25 +184,6 @@ kernel void skyView(constant float* s [[buffer(0)]],texture2d<float> table [[tex
     float eyeHeight=primary?s[12]*.001f:0.f;
     float radius=.001f*airRadius(s),depth=.001f*airDepth(s);
     AirPath path=airPath(eye,ray,pixel,eyeHeight,radius,depth);
-    // Extend tangent radiance and extinction into the filter's outer
-    // taps. The full-resolution fragment computes the atmospheric edge.
-    // Keep the original ground chord and near-camera integrals intact.
-    float origin=dot(eye,ray);
-    float footprint=min(-origin*pixel,.1f*radius);
-    if(depth>0.f && footprint>.09f*depth){
-        float side=length(path.closest);
-        float h=side-radius;
-        // Bring in the coverage mask before fully extending the tangent.
-        float thin=limbFilter(-origin,radius,depth,footprint);
-        float pad=2.f*footprint*thin*thin;
-        if(h>0.f && h<depth+pad && pad>0.f){
-            float impact=side-min(h,pad);
-            float extent=sqrt(max(0.f,(radius+depth-impact)*(radius+depth+impact)));
-            path.closest*=impact/side;
-            path.start=max(origin,-extent);
-            path.end=extent;
-        }
-    }
     // In airless replays the two roots can round apart. Never pass a
     // zero shell depth to the haze integral.
     if(depth<=0.f||path.start>=path.end){
@@ -243,6 +218,7 @@ kernel void skyView(constant float* s [[buffer(0)]],texture2d<float> table [[tex
     fixedPath.closest=bodyAxes(basis*path.closest,spin);
     float3 fixedRay=bodyAxes(basis*ray,spin);
     float3 fixedSun=bodyAxes(basis*sun,spin);
+    float origin=dot(eye,ray);
     int quality=cloudQuality(s);
     CloudLight cloud=marchClouds(fixedPath,fixedRay,fixedSun,pixel,origin,noise,weather,wind.shear,quality);
     float3 terrain=surfaceExposure(air.a)*air.rgb;
