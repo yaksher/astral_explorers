@@ -202,7 +202,7 @@ spacing. The two full elevation atlases also have width 1,024.
   contains [Weirich et al. products](https://doi.org/10.5194/epsc-dps2025-115)
   for Dione, Mimas, Phoebe, Rhea and Tethys. None of those is in this game.
   No corresponding Iapetus model was in that archive at review.
-* Other published work includes [Iapetus leading-side topography](https://doi.org/10.1016/j.icarus.2007.02.018)
+* Other published work includes [Iapetus leading-side topography](https://doi.org/10.1016/j.icarus.2007.06.005)
   and [Juno/Galileo Ganymede DEMs](https://www.sciencedirect.com/science/article/pii/S0032063324001454).
   No registered grid from those studies was included. For Callisto,
   the cited Parekh study reports no stereo for its sites. See also the
