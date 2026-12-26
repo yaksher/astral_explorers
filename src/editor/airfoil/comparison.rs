@@ -11,6 +11,8 @@ pub(in crate::editor) struct Sweep {
 }
 
 impl Sweep {
+    pub const CAPACITY: usize = LAST;
+
     pub fn new(target: Target) -> Self {
         // Leave at least one Mach number above the design band. At the
         // low end avoid the undefined L/D of an aircraft at rest.
@@ -23,11 +25,11 @@ impl Sweep {
         }
     }
 
-    pub fn sample(&mut self, mut read: impl FnMut(f64) -> [f64; 2]) {
+    pub fn sample(&mut self, mut read: impl FnMut(usize, f64) -> [f64; 2]) {
         let mut lo = f64::INFINITY;
         let mut hi = f64::NEG_INFINITY;
         for (i, pair) in self.values[..self.last].iter_mut().enumerate() {
-            *pair = read(Target::mach(i as i32 + 1));
+            *pair = read(i, Target::mach(i as i32 + 1));
             for &v in pair.iter() {
                 lo = lo.min(v);
                 hi = hi.max(v);
@@ -56,10 +58,10 @@ impl Sweep {
         self.values[step as usize - 1]
     }
 
-    pub fn before(&self, mach: f64) -> Option<f64> {
+    pub fn grid_index(&self, mach: f64) -> Option<usize> {
         let step = (mach * 20.).round() as i32;
         ((1..=self.last as i32).contains(&step) && (mach - Target::mach(step)).abs() < 1e-9)
-            .then(|| self.at(step)[0])
+            .then(|| step as usize - 1)
     }
 
     pub fn draw(&self, g: &mut Canvas, r: Rect, mach: f64) {
@@ -105,14 +107,10 @@ impl Sweep {
                 g.line((u, y(pair[0][0])), (v, y(pair[1][0])), 1.8, STEEL);
             }
         }
-        if (0.05..=max).contains(&mach) {
+        if let Some(i) = self.grid_index(mach) {
             let u = x(mach);
             g.line((u, r.y), (u, r.bottom()), 1., GOLD);
-            for (v, tint) in self
-                .at((mach * 20.).round() as i32)
-                .into_iter()
-                .zip([STEEL, MINT])
-            {
+            for (v, tint) in self.values[i].into_iter().zip([STEEL, MINT]) {
                 g.circle(u, y(v), 4., BLACK);
                 g.circle(u, y(v), 3., tint);
             }
@@ -132,7 +130,8 @@ impl Target {
     }
 
     pub fn readout(self, g: &mut Canvas, r: Rect, mach: f64, pair: Option<[f64; 2]>) {
-        let in_range = (self.low..=self.high).contains(&((mach * 20.).round() as i32));
+        // The slider multiplies by 0.05 while the graph divides by 20.
+        let in_range = mach >= Self::mach(self.low) - 1e-9 && mach <= Self::mach(self.high) + 1e-9;
         let status = if in_range { "Target" } else { "Off-design" };
         g.txt(
             r.x,
@@ -183,7 +182,7 @@ fn airfoil_mean_change_separates_design_range_and_handles_empty_lower_band() {
             high: 10,
             angle: 8,
         });
-        chart.sample(|mach| {
+        chart.sample(|_, mach| {
             let delta = if mach < Target::mach(low) {
                 -1.
             } else if mach > 0.5 {
@@ -197,8 +196,10 @@ fn airfoil_mean_change_separates_design_range_and_handles_empty_lower_band() {
             chart.changes(),
             [(low > 1).then_some(-1.), Some(3.), Some(-2.)]
         );
-        assert_eq!(chart.before(0.), None);
-        assert_eq!(chart.before(2.05), None);
-        assert_eq!(chart.before(2.), Some(5.));
+        assert_eq!(chart.grid_index(0.), None);
+        assert_eq!(chart.grid_index(0.05), Some(0));
+        assert_eq!(chart.grid_index(0.06), None);
+        assert_eq!(chart.grid_index(2.05), None);
+        assert_eq!(chart.grid_index(2.), Some(39));
     }
 }

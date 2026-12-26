@@ -153,7 +153,7 @@ impl Optimizer {
             cl / cd
         };
         self.chart = Sweep::new(self.target);
-        self.chart.sample(|mach| {
+        self.chart.sample(|_, mach| {
             let value = efficiency(now, mach);
             [before.map_or(value, |p| efficiency(p, mach)), value]
         });

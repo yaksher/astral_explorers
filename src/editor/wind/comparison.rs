@@ -8,15 +8,23 @@ pub(super) struct Comparison {
     index: usize,
     target: Target,
     sweep: Sweep,
-    previous_ld: f64,
+    // Reuse the old aircraft's solve for the force and trim comparison.
+    reference: [[f64; 3]; Sweep::CAPACITY],
+    before: [f64; 3],
     changes: [Option<f64>; 3],
     dirty: bool,
     visible: bool,
     collapsed: bool,
 }
 
-fn ratio(r: Reading) -> f64 {
-    if r.drag > 0. { r.lift / r.drag } else { 0. }
+const LOADS: [Metric; 3] = [Metric::Lift, Metric::Drag, Metric::Pitch];
+
+fn loads(r: Reading) -> [f64; 3] {
+    LOADS.map(|m| m.read(&r))
+}
+
+fn ratio([lift, drag, _]: [f64; 3]) -> f64 {
+    if drag > 0. { lift / drag } else { 0. }
 }
 
 impl Comparison {
@@ -28,7 +36,8 @@ impl Comparison {
             index: b.index,
             target: b.target,
             sweep: Sweep::new(b.target),
-            previous_ld: 0.,
+            reference: [[0.; 3]; Sweep::CAPACITY],
+            before: [0.; 3],
             changes: [None; 3],
             dirty: true,
             visible: false,
@@ -65,22 +74,24 @@ impl Comparison {
             })
         {
             self.dirty = false;
-            self.sweep.sample(|mach| {
+            self.sweep.sample(|i, mach| {
                 let at = Wind { mach, ..wind };
                 let a = self.previous.sample(row, at).expect("before installation");
                 let b = now.sample(row, at).expect("after installation");
-                [ratio(a), ratio(b)]
+                self.reference[i] = loads(a);
+                [ratio(self.reference[i]), ratio(loads(b))]
             });
             self.changes = self.sweep.changes();
         }
-        self.previous_ld = self
+        self.before = self
             .sweep
-            .before(wind.mach)
-            .unwrap_or_else(|| ratio(self.previous.sample(row, wind).expect("matched controls")));
+            .grid_index(wind.mach)
+            .map(|i| self.reference[i])
+            .unwrap_or_else(|| loads(self.previous.sample(row, wind).expect("matched controls")));
     }
 
     fn bounds(&self, work: Rect) -> Rect {
-        let h = if self.collapsed { 42. } else { 230. };
+        let h = if self.collapsed { 42. } else { 258. };
         rect(work.cx() - 280., work.bottom() - 70. - h, 560., h)
     }
 
@@ -136,14 +147,31 @@ impl Comparison {
         );
         if !self.collapsed {
             self.sweep.draw(g, self.plot(work), wind.mach);
-            let pair = (now.drag > 0.).then(|| [self.previous_ld, ratio(now)]);
+            let pair = (now.drag > 0.).then(|| [ratio(self.before), ratio(loads(now))]);
             t.readout(
                 g,
                 rect(r.x + 18., r.y + 166., r.w - 36., 20.),
                 wind.mach,
                 pair,
             );
-            let y = r.y + 202.;
+            let y = r.y + 192.;
+            g.txt(r.x + 18., y, 13., WHITE, BOLD, "Change");
+            for (i, label) in ["Lift", "Drag", "Pitch"].into_iter().enumerate() {
+                let m = LOADS[i];
+                let delta = m.read(&now) - self.before[i];
+                let (scale, prefix) = units(delta);
+                let x = r.x + 91. + i as f32 * 157.;
+                g.txt(x, y, 13., STEEL, NORMAL, label);
+                g.right(
+                    x + 137.,
+                    y,
+                    13.,
+                    m.color(),
+                    MONO,
+                    format_args!("{:+.2} {prefix}{}", delta * scale, m.unit()),
+                );
+            }
+            let y = r.y + 230.;
             g.fill(rect(r.x + 16., y - 10., r.w - 32., 1.), 0x47565fff);
             g.txt(r.x + 18., y, 13., WHITE, BOLD, "Mean L/D change");
             for (i, label) in ["Below", "In range", "Above"].into_iter().enumerate() {
@@ -221,6 +249,14 @@ mod tests {
                     .any(|t| t.text.starts_with(&format!("{label}   Mach")))
             );
             assert!(p.pinned.is_none());
+            let reference = original.sample(row, p.wind).unwrap();
+            assert_eq!(p.comparison.as_ref().unwrap().before, loads(reference));
+            for m in LOADS {
+                let delta = m.read(&p.current) - m.read(&reference);
+                let (scale, prefix) = units(delta);
+                let text = format!("{:+.2} {prefix}{}", delta * scale, m.unit());
+                assert!(frame.texts.iter().any(|t| t.text == text), "{text}");
+            }
         }
         for deg in [4_f64, -3., 12.] {
             p.wind.incidence = deg.to_radians();
@@ -234,6 +270,7 @@ mod tests {
                 };
                 let before = original.sample(row, w).unwrap();
                 let now = installed.sample(row, w).unwrap();
+                assert_eq!(c.reference[step as usize - 1], loads(before));
                 assert_eq!(
                     c.sweep.at(step),
                     [before.lift / before.drag, now.lift / now.drag]
@@ -254,13 +291,15 @@ mod tests {
         p.sample(&e.report);
         let c = p.comparison.as_ref().unwrap();
         assert!(!c.dirty);
-        assert_eq!(c.previous_ld, ratio(original.sample(row, p.wind).unwrap()));
-        p.wind.mach = 6.;
-        p.sample(&e.report);
-        assert_eq!(
-            p.comparison.as_ref().unwrap().previous_ld,
-            ratio(original.sample(row, p.wind).unwrap())
-        );
+        assert_eq!(c.before, loads(original.sample(row, p.wind).unwrap()));
+        for mach in [0.27, 6.] {
+            p.wind.mach = mach;
+            p.sample(&e.report);
+            assert_eq!(
+                p.comparison.as_ref().unwrap().before,
+                loads(original.sample(row, p.wind).unwrap())
+            );
+        }
         p.wind.mach = 0.;
         run(p, &mut frame, &test_input());
         assert!(
