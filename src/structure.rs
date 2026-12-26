@@ -1457,6 +1457,7 @@ pub(crate) struct Momentum {
 /// each component. These are already in the deformed vehicle frame.
 pub(crate) struct TornSection {
     pub slot: usize,
+    pub dry: f64,
     pub center: Vec3,
     pub own: Tensor,
 }
@@ -1479,19 +1480,21 @@ impl Structure {
         // field at the departing section's own centre.
         for slot in mask.iter() {
             let m = &self.stacks[row].members[slot];
-            let kg = m.dry + fuel[slot];
             let v = self.rates[m.id];
-            let (at, velocity, spin) = if let Some(t) = torn.as_ref().filter(|t| t.slot == slot) {
-                (
-                    t.center,
-                    self.rate_at(row, slot, t.center),
-                    t.own.apply(v.rotation),
-                )
-            } else {
-                let pose = PartPose::new(m.center, self.pose[m.id]);
-                let spin = pose.direction(m.own.apply(pose.inverse_direction(v.rotation)));
-                (pose.point(m.center), v.translation, spin)
-            };
+            let (dry, at, velocity, spin) =
+                if let Some(t) = torn.as_ref().filter(|t| t.slot == slot) {
+                    (
+                        t.dry,
+                        t.center,
+                        self.rate_at(row, slot, t.center),
+                        t.own.apply(v.rotation),
+                    )
+                } else {
+                    let pose = PartPose::new(m.center, self.pose[m.id]);
+                    let spin = pose.direction(m.own.apply(pose.inverse_direction(v.rotation)));
+                    (m.dry, pose.point(m.center), v.translation, spin)
+                };
+            let kg = dry + fuel[slot];
             let dp = velocity * kg;
             part.linear = part.linear + dp;
             part.angular = part.angular + (at - center).cross(dp) + spin * kg;
@@ -1504,6 +1507,7 @@ pub(crate) struct Tear {
     pub slot: usize,
     pub id: usize,
     pub fore: bool,
+    pub share: f64,
 }
 
 impl Impact {
@@ -1751,11 +1755,18 @@ impl Structure {
                 seam.reseated = true;
             }
         }
-        self.set_dry_mass(member.id, 0.5 * member.dry);
+        let section = if fore {
+            ShellSection::Fore
+        } else {
+            ShellSection::Aft
+        };
+        let share = section.dry_share(spec);
+        self.set_dry_mass(member.id, share * member.dry);
         Some(Tear {
             slot,
             id: member.id,
             fore,
+            share,
         })
     }
 

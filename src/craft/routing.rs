@@ -210,8 +210,8 @@ impl Site {
 
     // Each half retains exactly half the fuel until the ordinary
     // rupture pass consumes or vents it. Never feed another engine.
-    fn divide(&mut self, tank: &mut [f64; 3]) {
-        self.dry *= 0.5;
+    fn divide(&mut self, tank: &mut [f64; 3], dry_share: f64) {
+        self.dry *= dry_share;
         for kg in tank {
             *kg *= 0.5;
         }
@@ -588,9 +588,13 @@ impl ReleasedFeed {
         &mut self.lines[slot].site.incoming_leak
     }
 
-    pub fn divide(&mut self, slot: usize) {
+    pub fn divide(&mut self, slot: usize, dry_share: f64) {
         let line = &mut self.lines[slot];
-        line.site.divide(&mut line.tank);
+        line.site.divide(&mut line.tank, dry_share);
+    }
+
+    pub(crate) fn set_section_mass(&mut self, slot: usize, dry: f64) {
+        self.lines[slot].site.dry = dry;
     }
 
     pub fn subset(&self, slots: &Slots) -> Self {
@@ -776,8 +780,8 @@ impl Routing {
         Some(self.sites[id].dry - Part::Spike.spec().dry)
     }
 
-    pub(crate) fn divide(&mut self, id: usize) {
-        self.sites[id].divide(&mut self.tanks[id]);
+    pub(crate) fn divide(&mut self, id: usize, dry_share: f64) {
+        self.sites[id].divide(&mut self.tanks[id], dry_share);
     }
 
     pub(crate) fn redirect(&mut self, ids: &Slots, pose: super::structure::PartPose) {

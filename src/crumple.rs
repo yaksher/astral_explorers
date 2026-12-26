@@ -17,6 +17,23 @@ pub enum ShellSection {
 }
 
 impl ShellSection {
+    /// Tanks split at equal volume. Two dry adapter collars constrain
+    /// the cut to mid-length, so integrate the same linear taper as
+    /// the rigid mass model on each side of that plane.
+    pub(crate) fn dry_share(self, spec: crate::craft::Hardware) -> f64 {
+        if self == Self::Whole {
+            return 1.;
+        }
+        if !matches!(spec.profile, Profile::Adapter { .. }) || !spec.tapered() {
+            return 0.5;
+        }
+        let a = f64::from(spec.top_width);
+        let b = f64::from(spec.bottom_width);
+        let mid = 0.5 * (a + b);
+        let fore = 0.5 * (a * a + a * mid + mid * mid) / (a * a + a * b + b * b);
+        if self == Self::Fore { fore } else { 1. - fore }
+    }
+
     pub(super) fn half(self, height: f64) -> f64 {
         if self == Self::Whole {
             0.
@@ -403,10 +420,14 @@ impl Crush {
         (used, before != fin_depth(*depth))
     }
 
-    pub(in crate::flight) fn whole(&self, id: usize) -> bool {
+    pub(in crate::flight) fn section(&self, id: usize) -> ShellSection {
         self.travel
             .get(id)
-            .is_none_or(|f| f.section == ShellSection::Whole)
+            .map_or(ShellSection::Whole, |f| f.section)
+    }
+
+    fn whole(&self, id: usize) -> bool {
+        self.section(id) == ShellSection::Whole
     }
 
     pub(in crate::flight) fn divide(&mut self, id: usize, fore: bool) {

@@ -1,8 +1,9 @@
 //! Heat follows eight equal-capacity volumes fixed in each part. A cut
-//! changes the exchange network, never the temperatures of a survivor.
+//! rebuilds the exchange network. Remap temperatures only when an
+//! individual shell is itself split between the two bodies.
 use crate::{
     craft::{Instance, Report, Slots, structure::Structure},
-    flight::Stage,
+    flight::{ShellSection, Stage},
 };
 use std::f64::consts::PI;
 
@@ -152,7 +153,7 @@ impl Network {
         parts: &[Instance],
         structure: Option<&Structure>,
         row: usize,
-        whole: impl Fn(usize) -> bool,
+        section: impl Fn(usize) -> ShellSection,
     ) -> Self {
         // The central root always has ordinal zero. After a cut into
         // debris the new structure numbers its members in compact order.
@@ -175,7 +176,8 @@ impl Network {
             let width = f64::from(v.width());
             let top = i == 0 || parts[i - 1].column != v.column;
             let ends = u8::from(top) + u8::from(v.exposed);
-            let share = if whole(ids[i]) { 1. } else { 0.5 };
+            let cut = section(ids[i]);
+            let share = if cut == ShellSection::Whole { 1. } else { 0.5 };
             let area = v.wing.map_or_else(
                 || {
                     if spec.tapered() {
@@ -193,7 +195,7 @@ impl Network {
             );
             stores.push(Store {
                 id: ids[i],
-                dry_capacity: share * v.dry() * 850.,
+                dry_capacity: cut.dry_share(spec) * v.dry() * 850.,
                 area,
                 limit: spec.heat_limit,
                 conductance: grid::conductances(*v, share),
@@ -214,21 +216,21 @@ impl Thermal {
     fn networks(
         report: &Report,
         structure: &Structure,
-        whole: impl Fn(usize) -> bool,
+        section: impl Fn(usize) -> ShellSection,
     ) -> std::sync::Arc<Vec<Network>> {
         std::sync::Arc::new(
             report
                 .groups
                 .iter()
                 .enumerate()
-                .map(|(r, g)| Network::bake(&g.instances, Some(structure), r, &whole))
+                .map(|(r, g)| Network::bake(&g.instances, Some(structure), r, &section))
                 .collect(),
         )
     }
 
     pub fn new(report: &Report, structure: &Structure) -> Self {
         Self {
-            stacks: Self::networks(report, structure, |_| true),
+            stacks: Self::networks(report, structure, |_| ShellSection::Whole),
             cells: vec![PartHeat::default(); report.instances().len()],
             failed: Slots::new(),
             quiet: true,
@@ -240,9 +242,9 @@ impl Thermal {
         &mut self,
         report: &Report,
         structure: &Structure,
-        whole: impl Fn(usize) -> bool,
+        section: impl Fn(usize) -> ShellSection,
     ) {
-        self.stacks = Self::networks(report, structure, whole);
+        self.stacks = Self::networks(report, structure, section);
     }
 
     pub fn remove_stage(&mut self, row: usize) {
@@ -257,7 +259,7 @@ impl Thermal {
         structure: Option<&Structure>,
         mask: &Slots,
         ordinal: impl Fn(usize) -> usize,
-        whole: impl Fn(usize) -> bool,
+        section: impl Fn(usize) -> ShellSection,
     ) -> Self {
         let mut cells = Vec::with_capacity(parts.len());
         let mut light = Vec::new();
@@ -278,7 +280,7 @@ impl Thermal {
         debug_assert_eq!(cells.len(), parts.len());
         let quiet = cells.iter().all(|p| (p.kelvin - EQUILIBRIUM).abs() < 0.001);
         Self {
-            stacks: std::sync::Arc::new(vec![Network::bake(parts, structure, 0, whole)]),
+            stacks: std::sync::Arc::new(vec![Network::bake(parts, structure, 0, section)]),
             cells,
             failed,
             quiet,
@@ -286,12 +288,29 @@ impl Thermal {
         }
     }
 
-    /// Subdivide the four volumes in the retained half again in Y.
-    /// Damage already suffered by the hardware stays irreversible.
-    pub fn retain_half(&mut self, id: usize, fore: bool) {
+    /// Split each transverse quadrant into two equal-capacity cells.
+    /// A section containing more than half the mass spans the old
+    /// temperature boundary. Only the cell at the cut mixes material.
+    pub fn retain_section(
+        &mut self,
+        id: usize,
+        section: ShellSection,
+        spec: crate::craft::Hardware,
+    ) {
+        debug_assert_ne!(section, ShellSection::Whole);
         let cell = &mut self.cells[id];
-        let half = usize::from(fore) << 1;
-        cell.zones = std::array::from_fn(|i| cell.zones[(i & !2) | half]);
+        let half = usize::from(section == ShellSection::Fore) << 1;
+        let share = section.dry_share(spec);
+        let overlap = (2. * share - 1.).max(0.) / share;
+        cell.zones = std::array::from_fn(|i| {
+            let at = (i & !2) | half;
+            let own = cell.zones[at];
+            if i == at || overlap == 0. {
+                own
+            } else {
+                own + (cell.zones[at ^ 2] - own) * overlap
+            }
+        });
         cell.kelvin = peak(&cell.zones);
     }
 
@@ -590,6 +609,77 @@ mod tests {
     use super::exchange::EMISSIVITY_SIGMA;
     use super::*;
     use crate::craft::{Craft, Part};
+
+    #[test]
+    fn torn_tapered_adapter_conserves_quadrant_enthalpy() {
+        for code in ["KSP15 0 BaIa[1.25:0.2:1.7:M]", "KSP15 0 Ia[0.2:1.25:1.7:M]"] {
+            let craft = Craft::decode(code).unwrap();
+            let report = craft.check();
+            let id = report.instances().len() - 1;
+            let spec = report.instances()[id].hardware();
+            let old = [310., 370., 490., 550., 330., 390., 510., 570.];
+            let frame = Structure::new(&craft, &report);
+            let mut fore = Thermal::new(&report, &frame);
+            let mut aft = Thermal::new(&report, &frame);
+            for heat in [&mut fore, &mut aft] {
+                heat.cells[id] = PartHeat {
+                    zones: old,
+                    kelvin: peak(&old),
+                    damage: 0.3,
+                };
+            }
+            let f = ShellSection::Fore.dry_share(spec);
+            let a = ShellSection::Aft.dry_share(spec);
+            assert!((f + a - 1.).abs() < 1e-12 && (f - 0.5).abs() > 0.01);
+            fore.retain_section(id, ShellSection::Fore, spec);
+            aft.retain_section(id, ShellSection::Aft, spec);
+            for (heat, section, share) in [
+                (&mut fore, ShellSection::Fore, f),
+                (&mut aft, ShellSection::Aft, a),
+            ] {
+                heat.rebuild(&report, &frame, |i| {
+                    if i == id {
+                        section
+                    } else {
+                        ShellSection::Whole
+                    }
+                });
+                let capacity = heat.stacks[0].stores[id].dry_capacity;
+                assert!((capacity / (spec.dry * 850.) - share).abs() < 1e-12);
+            }
+            let (fore, aft) = (fore.cells[id], aft.cells[id]);
+            assert_eq!((fore.damage, aft.damage), (0.3, 0.3));
+            for q in [0, 1, 4, 5] {
+                let before = (old[q] + old[q | 2]) * 0.5;
+                let after = f * (fore.zones[q] + fore.zones[q | 2]) * 0.5
+                    + a * (aft.zones[q] + aft.zones[q | 2]) * 0.5;
+                assert!((before - after).abs() < 1e-10);
+            }
+            assert!(
+                fore.zones
+                    .iter()
+                    .chain(&aft.zones)
+                    .all(|t| (310.0..=570.0).contains(t))
+            );
+
+            let mut equal = spec;
+            equal.top_width = equal.bottom_width;
+            for section in [ShellSection::Fore, ShellSection::Aft] {
+                let mut heat = Thermal::new(&report, &frame);
+                heat.cells[id] = PartHeat {
+                    zones: old,
+                    kelvin: peak(&old),
+                    damage: 0.3,
+                };
+                heat.retain_section(id, section, equal);
+                let bit = if section == ShellSection::Fore { 2 } else { 0 };
+                assert_eq!(
+                    heat.cells[id].zones,
+                    std::array::from_fn(|i| old[(i & !2) | bit])
+                );
+            }
+        }
+    }
 
     #[test]
     fn t07_material_diffusion_matches_an_insulated_block() {

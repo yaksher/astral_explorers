@@ -657,6 +657,10 @@ Models 373 and 374 [register Mercury ground heights](../../tracker/51.md#mercury
 
 Models 375 and 376 [transfer local motion using the mass centre and inertia of a detached tank or adapter section](../../tracker/21.md#velocity-of-a-detached-shell-section). All six KMR v12 streams keep their model 373 commands. The lunar event ticks and the contact log match. The flight and world save layouts are unchanged.
 
+### Mass and heat at an adapter tear
+
+Models 377 and 378 [divide a tapered adapter at mid-length and conserve mass and heat on both sides](../../tracker/21.md#mass-and-heat-at-an-adapter-tear). All six KMR v12 streams keep their model 375 commands. The lunar event ticks and the contact log match. The flight and world save layouts are unchanged.
+
 ## Coverage
 
 The current [surveyed Saturn stack](../../tracker/13.md#surveyed-saturn-stack-13-l3)
