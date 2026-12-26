@@ -104,6 +104,9 @@ impl Editor {
     fn open_library(&mut self, show_examples: bool) {
         let preferred = &self.title.text;
         let saved = List::new(self.library.names(), preferred);
+        // First-time players can load a craft immediately. Keep any folder
+        // error visible when opening the personal library.
+        let show_examples = show_examples || (saved.names.is_empty() && saved.error.is_none());
         let examples = List::new(
             Ok(EXAMPLES.iter().map(|e| e.name.to_owned()).collect()),
             preferred,
