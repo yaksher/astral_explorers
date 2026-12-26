@@ -135,6 +135,14 @@ def grain_contrast(image, box):
 
 
 def check_grain(name, image):
+    # Compare the same unobstructed ground to the right of the lander
+    # as it approaches and brakes. Catch blur and excessive sharpening.
+    if name in ("approach", "braking"):
+        value = grain_contrast(image, (1092, 517, 205, 129))
+        low, high = (6, 16) if name == "approach" else (2, 9)
+        if not low < value < high:
+            raise ValueError(f"{name}: lunar ground contrast {value:.2f}, expected {low}–{high}")
+        return
     # Two patches straddling the observation limit, outside the HUD.
     # Neither a blank fill nor a sudden burst of noise should pass.
     if name == "deimos-lit":

@@ -327,6 +327,83 @@ inline float2 terrainUV(float3 up){
     return .5f+float2(.5f*east,asin(clamp(up.z,-1.f,1.f)))/M_PI_F;
 }
 
+// Reconstruct the two central taps of a cubic in hardware. The four
+// corner products are small, so renormalize the remaining five
+// bilinear samples. Coordinates wrap in longitude and clamp at the poles.
+inline float lunarCubic(texture2d<float> albedo,float2 uv){
+    constexpr sampler globe(s_address::repeat,t_address::clamp_to_edge,
+                            filter::linear,mip_filter::linear);
+    float2 size=float2(float(albedo.get_width()),float(albedo.get_height()));
+    float2 p=uv*size-.5f,f=fract(p),c=floor(p)+.5f;
+    float2 a=-.5f*f*(1.f-f)*(1.f-f),b=-.5f*f*f*(1.f-f);
+    float2 w=1.f-a-b;
+    float2 m=(c+(f+a-2.f*b)/w)/size;
+    float2 lo=(c-1.f)/size,hi=(c+2.f)/size;
+    float body=albedo.sample(globe,m,level(0.f)).r*w.x*w.y;
+    float x=albedo.sample(globe,float2(lo.x,m.y),level(0.f)).r*a.x
+           +albedo.sample(globe,float2(hi.x,m.y),level(0.f)).r*b.x;
+    float y=albedo.sample(globe,float2(m.x,lo.y),level(0.f)).r*a.y
+           +albedo.sample(globe,float2(m.x,hi.y),level(0.f)).r*b.y;
+    return saturate((body+x*w.y+y*w.x)/(w.x+w.y-w.x*w.y));
+}
+
+// Boost a narrow band around the pixel footprint. Larger jumps often
+// represent albedo boundaries. Limit the adjustment there to avoid rings.
+inline float sharperTone(float fine,float coarse){
+    float d=fine-coarse;
+    return saturate(fine+.78f*d/(1.f+10.f*abs(d)));
+}
+
+// One impact per three-dimensional cell. A finite slab around the local
+// tangent plane picks the visible centres. The complete bowl and rim fit
+// inside the cell so neighbouring cells need no lookups. The same site
+// stays on the surface as the camera moves, including at poles and seams.
+inline float lunarPit(float3 p,float3 up,float3 sun,float pixel,float weathering){
+    if(pixel>=.18f)return 0.f;
+    uint3 cell=uint3(int3(floor(p)));
+    uint seed=cell.x*1597334677u^cell.y*3812015801u^cell.z*2798796415u;
+    seed=(seed^(seed>>16))*2246822519u;
+    seed=(seed^(seed>>13))*3266489917u;
+    seed^=seed>>16;
+    float3 rnd=float3(uint3(seed,seed>>8,seed>>16)&255u)/255.f-.5f;
+    float r=.11f+.18f*float(seed>>24)/255.f;
+    float3 d=(fract(p)-.5f-rnd*(1.f-3.22f*r))/r;
+    float depth=dot(d,up);
+    float3 tangent=d-depth*up;
+    float t=length(tangent)*(1.f+.06f*clamp(4.f*weathering,-1.f,1.f));
+    float strength=(1.f-smoothstep(.16f,.72f,abs(depth)))*(1.f-smoothstep(.22f,.62f,pixel/r));
+    float bowl=1.f-smoothstep(.36f,1.f,t);
+    float lip=1.f-smoothstep(0.f,.38f,abs(t-.96f));
+    float wall=dot(tangent,sun)*(1.f-smoothstep(0.f,.41f,abs(t-.73f)));
+    float fresh=.69f+.31f*clamp(rnd.z+3.f*weathering,-1.f,1.f);
+    return strength*fresh*(.14f*lip-.16f*bowl-.54f*wall);
+}
+
+// Bridge the scale between the global camera mosaic and the close-up
+// regolith. Each octave retires according to its own physical footprint.
+inline float lunarRubble(texture3d<float> ground,float3 up,float3 sun,float radius,float aa){
+    float3 p=up*(radius/128000.f);
+    float lod=log2(aa*float(ground.get_width())/128000.f);
+    float2 a=grainLayer(ground,p,lod);
+    p=turnGrain(p.yzx);
+    float2 b=grainLayer(ground,p+.21f,lod+1.585f);
+    p=turnGrain(p.zxy);
+    float2 c=grainLayer(ground,p+.78f,lod+3.17f);
+    p=turnGrain(p);
+    float2 d=grainLayer(ground,p-.12f,lod+4.755f);
+    p=turnGrain(p.yzx);
+    float2 e=grainLayer(ground,p+.39f,lod+6.34f);
+    float field=dot(a,float2(.24f,.18f))+dot(b,float2(.25f,.22f))
+               +dot(c,float2(.22f,.25f))+dot(d,float2(.24f,.21f))+dot(e,float2(.20f,.19f));
+    float grain=abs(c.x+.57f*d.y)-.72f*abs(b.y+.65f*c.y);
+    float3 axis=turnGrain(up)/3.f;
+    float3 light=turnGrain(sun)/3.f;
+    float pits=lunarPit(up*(radius/8500.f)+.33f,up,sun,aa/8500.f,c.x)
+              +lunarPit(axis*(radius/2500.f)-.23f,axis,light,aa/2500.f,d.x)
+              +lunarPit(up*(radius/690.f)-.41f,up,sun,aa/690.f,e.x);
+    return (.83f*field+.15f*grain+pits)*smoothstep(3.f,50.f,aa);
+}
+
 inline float2 decodeSlope(float2 pair){
     float2 code=pair*255.f-128.f;
     return .25f*code/max(1.f,127.f-abs(code));
@@ -535,7 +612,15 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
             constexpr sampler globe(s_address::repeat,t_address::clamp_to_edge,
                                     filter::linear,mip_filter::linear);
             float lod=log2(max(.000001f,footprint)*float(albedo.get_width())/(2.f*M_PI_F));
-            paint=albedo.sample(globe,uv,level(lod));
+            if(body==WorldMoon){
+                float level0=max(0.f,lod-.32f);
+                float fine=albedo.sample(globe,uv,level(level0)).r;
+                if(lod<0.f)fine=mix(fine,lunarCubic(albedo,uv),smoothstep(0.f,1.f,-lod));
+                float coarse=albedo.sample(globe,uv,level(level0+1.2f)).r;
+                paint.r=sharperTone(fine,coarse);
+            }else{
+                paint=albedo.sample(globe,uv,level(lod));
+            }
             // Carry the nearby hue a little beyond a camera footprint.
             // Normalize the 32-wide global level by its valid area. Below
             // a tenth coverage, taper out rather than magnify byte error.
@@ -575,6 +660,11 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
     if(body==WorldMoon){
         float tone=mapped?.20f+1.48f*paint.r+.20f*(value-.45f):.45f+value;
         soil=float3(.464f,.472f,.498f)*tone;
+        if(mapped && aa<6000.f && aa>3.f){
+            float3 localSun=bodyAxes(map?sun:flightBasis(s)*sun,rotation);
+            float grain=lunarRubble(ground,up,localSun,radius,aa);
+            soil*=1.f+grain*(1.f-smoothstep(.01f,.18f,scar))*(1.f-smoothstep(3000.f,6000.f,aa));
+        }
     }else if(body==WorldSun){
         // Emissive granules, cooler sunspots and a darkened orange limb.
         float center=sqrt(saturate(-dot(ray,normal)));
@@ -769,7 +859,7 @@ fragment float4 terrainFragment(GroundRaster in [[stage_in]],constant float *s [
             if(visible<1.f)light=sqrt(mix(ambient*ambient,light*light,visible));
         }
         soil*=light;
-        if(mapped && (slot==ioSlot || slot==europaSlot || outerColor || voyagerGray)){
+        if(mapped && (body==WorldMoon || slot==ioSlot || slot==europaSlot || outerColor || voyagerGray)){
             // Preserve the color ratios and fine detail of sunlit frost
             // and sulfur deposits as the brightest channel approaches 1.
             float peak=max(soil.r,max(soil.g,soil.b));
