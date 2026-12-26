@@ -2126,7 +2126,14 @@ pub fn build(
 ) {
     out.vertices.clear();
     out.indices.clear();
-    generate(out, instances, deployed, (damage, folds), cockpit, None)
+    generate(
+        out,
+        instances,
+        deployed,
+        (damage, folds),
+        Hull::Primary(cockpit),
+        None,
+    )
 }
 
 #[path = "strut_mesh.rs"]
@@ -2144,9 +2151,8 @@ pub fn append_debris(
     folds: &[PartCrush],
     struts: &[Brace],
 ) -> usize {
-    debug_assert!(!out.vertices.is_empty());
     let first = out.indices.len();
-    generate(out, instances, false, (damage, folds), None, None);
+    generate(out, instances, false, (damage, folds), Hull::Detached, None);
     let hull = first..out.indices.len();
     for &brace in struts {
         append_strut(out, hull.clone(), brace);
@@ -2358,15 +2364,25 @@ pub fn canopy(out: &mut Mesh) -> std::ops::Range<u32> {
     first..b.out.indices.len() as u32
 }
 
+// When the observer sees only detached hardware, the first mesh still
+// uses the passive pose layout. No cockpit, fin hinges or bell controls.
+enum Hull {
+    Primary(Option<usize>),
+    Detached,
+}
+
 fn generate(
     out: &mut Mesh,
     instances: &[Instance],
     deployed: bool,
     (damage, folds): (&[u8], &[PartCrush]),
-    cockpit: Option<usize>,
+    hull: Hull,
     mut assembly: Option<&mut AssemblyCache>,
 ) {
-    let primary = out.vertices.is_empty();
+    let (primary, cockpit) = match hull {
+        Hull::Primary(slot) => (true, slot),
+        Hull::Detached => (false, None),
+    };
     if primary {
         out.gimbals.clear();
     }
@@ -2912,6 +2928,24 @@ fn generate(
 mod tests {
     use super::*;
     use astral_explorers::craft::stock::{Booster, Engine, Main, Radial};
+
+    #[test]
+    fn detached_hull_can_be_first_in_an_empty_scene() {
+        let mut mesh = Mesh::default();
+        let instance = Instance {
+            part: Engine,
+            exposed: true,
+            ..astral_explorers::craft::Craft::default()
+                .check()
+                .instances()[0]
+        };
+        let append = |mesh: &mut Mesh| append_debris(mesh, &[instance], &[0], &[], &[]);
+        let first = append(&mut mesh);
+        let count = mesh.vertices.len();
+        assert!(first > 0 && mesh.gimbals.is_empty());
+        assert_eq!(append(&mut mesh), 2 * first);
+        assert_eq!(mesh.vertices[..count], mesh.vertices[count..]);
+    }
 
     #[test]
     fn inline_case_seats_on_both_faces_until_the_separator_drops() {

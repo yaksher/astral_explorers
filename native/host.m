@@ -768,8 +768,10 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
     scene[2]=-1.f;
     scene[70]=-1.f;
     [enc setVertexBytes:scene length:sizeof(scene) atIndex:2];
-    [enc drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:p->activeCount
-                     indexType:MTLIndexTypeUInt32 indexBuffer:_indices indexBufferOffset:0];
+    if(p->activeCount){
+        [enc drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:p->activeCount
+                         indexType:MTLIndexTypeUInt32 indexBuffer:_indices indexBufferOffset:0];
+    }
     [self drawSubmeshes:enc packet:p buffer:buf flexOffset:flexOffset casting:YES];
     [enc endEncoding];
     return YES;
@@ -829,7 +831,7 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
     input.pressed=false; input.released=false; input.rightPressed=false;input.scroll=0;
     // Commands retain these immutable buffers, so a new craft can replace both
     // without waiting for previous frames to leave the GPU.
-    BOOL showModel=p.scene[34]>0 && p.activeCount>0;
+    BOOL showModel=p.scene[34]>0 && (p.activeCount || p.debrisCount);
     if(p.patchCount && ![self useTerrain:terrain_slot(p.scene)])return NO;
     BOOL showMesh=showModel || p.portrait;
     if(showMesh && (!_albedo || p.albedoRevision!=_albedoRevision)){

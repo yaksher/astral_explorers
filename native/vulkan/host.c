@@ -893,14 +893,14 @@ static bool draw_shadow(Renderer *r,SDL_GPUCommandBuffer *cmd,const Packet *p){
     memcpy(scene,p->scene,sizeof(scene));
     scene[2]=-1.f;
     SDL_PushGPUVertexUniformData(cmd,0,scene,sizeof(scene));
-    SDL_DrawGPUIndexedPrimitives(pass,(Uint32)p->activeCount,1,0,0,0);
+    if(p->activeCount)SDL_DrawGPUIndexedPrimitives(pass,(Uint32)p->activeCount,1,0,0,0);
     draw_debris(r,cmd,pass,p,scene);
     SDL_EndGPURenderPass(pass);
     return true;
 }
 
 static bool render_to(Renderer *r,SDL_GPUCommandBuffer *cmd,const Packet *p,const Input *input,SDL_GPUTexture *present){
-    bool outside=p->scene[2]!=0,show=p->scene[34]>0&&p->activeCount>0;
+    bool outside=p->scene[2]!=0,show=p->scene[34]>0&&(p->activeCount||p->debrisCount);
     bool show_mesh=show||p->portrait;
     if(p->patchCount&&!use_terrain(r,cmd,terrain_slot(p->scene)))return fail("terrain textures");
     if(show_mesh&&(!r->albedo_ready||p->albedoRevision!=r->albedo_revision)){
