@@ -185,6 +185,23 @@ impl Prediction {
         // Every older accepted control is already in the ordered journal
         // or its replacement checkpoint. Keep space for future controls.
         let expired = self.inputs.partition_point(|s| s.tick < tick);
+        // Replay can receive a clock before the next prediction poll.
+        // A pass that already missed an input can no longer verify this
+        // suffix. Apply its retiring setpoints before losing their order.
+        if expired != 0 {
+            let pass = if let Some(pass) = &mut self.finishing {
+                Some(&mut pass.frame)
+            } else if self.deferred.is_some_and(|from| from < tick) {
+                self.frames.back_mut()
+            } else {
+                None
+            };
+            if let Some(frame) = pass
+                && frame.tick() > tick
+            {
+                Self::refresh_controls(frame, &self.inputs[..expired]);
+            }
+        }
         // The hint and its clock can share a read. If the display never
         // saw this input, it cannot safely advance after we retire it.
         if self.extra_until != 0
@@ -1383,6 +1400,50 @@ mod tests {
     }
 
     #[test]
+    fn t10_a_clock_must_not_erase_controls_before_a_display_pass_can_see_them() {
+        let (mut game, mut branch) = unfinished_pass();
+        let burn = hint(&game, 3, 3, Command::Throttle(0.4));
+        let turn = hint(
+            &game,
+            3,
+            4,
+            Command::Sticks(Sticks {
+                yaw: -1,
+                ..Sticks::default()
+            }),
+        );
+        // Newer peer steering overtakes the throttle hint. The same read
+        // delivers the clock for both before prediction can run again.
+        branch.hint(turn.clone());
+        branch.relay(burn.clone());
+        assert!(game.submit(1, burn.order));
+        assert!(game.submit(1, turn.order));
+        game.advance();
+        branch.seal_inputs(game.tick());
+        assert!(
+            branch
+                .confirm(game.tick(), checkpoint::digest(&game))
+                .is_none()
+        );
+        branch.advance_while(&game, 26, |_| true);
+        let shown = branch.displayed(&game);
+        assert_eq!(shown.tick(), 26);
+        assert_eq!(shown.world().ship(1).unwrap().throttle, 0.4);
+        assert_eq!(shown.seats[1].sticks.yaw, -1);
+        assert_eq!(shown.seats[1].sequence, 4);
+        let provisional = checkpoint::digest(shown);
+        assert_eq!(branch.view(&game).tick(), game.tick());
+
+        reach(&mut branch, &game, 26);
+        while game.tick() < 26 {
+            game.advance();
+        }
+        assert_ne!(checkpoint::digest(&game), provisional);
+        let exact = branch.confirm(26, checkpoint::digest(&game)).unwrap();
+        assert!(checkpoint::encode(&exact).unwrap() == checkpoint::encode(&game).unwrap());
+    }
+
+    #[test]
     fn t10_steering_in_a_display_pass_checks_the_pilot_lease() {
         let (game, mut branch) = unfinished_pass();
         let steer = |yaw| {
@@ -1467,8 +1528,9 @@ mod tests {
         let picture = branch.displayed(&game);
         assert_eq!(picture.tick(), 25);
         assert_eq!(picture.seats[0].sequence, 1);
-        assert_eq!(picture.seats[1].sequence, 1);
         assert_eq!(game.seats[1].sequence, 2);
+        assert_eq!(picture.seats[1].sequence, 2);
+        assert_eq!(picture.world().ship(1).unwrap().throttle, 0.6);
         // Even its exact digest cannot promote this image.
         let digest = checkpoint::digest(picture);
         assert!(branch.confirm(25, digest).is_none());
@@ -1500,10 +1562,10 @@ mod tests {
             shown.world().ship(1).unwrap().sas(),
             game.world().ship(1).unwrap().sas()
         );
-        assert_eq!(shown.world().ship(1).unwrap().throttle, 0.3);
+        assert_eq!(shown.world().ship(1).unwrap().throttle, 0.6);
         assert_eq!(game.world().ship(1).unwrap().throttle, 0.6);
         // Even the exact display digest cannot promote a pass that
-        // omitted an already committed control.
+        // applied the new throttle several ticks late.
         let digest = checkpoint::digest(shown);
         assert!(branch.finishing.is_none());
         assert_eq!(branch.view(&game).tick(), game.tick());
