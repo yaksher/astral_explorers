@@ -631,6 +631,8 @@ Models 355 and 356 measure [pressure between unequal tilted caps](../../tracker/
 
 Models 357 and 358 [resolve nozzle motion during close encounters](../../tracker/11.md#contact-while-a-nozzle-turns). Compared with model 355 the six command streams and contact log are unchanged. The Saturn recording now reaches the Moon at tick 61,118, starts its descent burn at 83,352 and lands at 123,354. The three stage cuts keep their original ticks.
 
+Models 359 and 360 keep the [rim of a releasing disk](../../tracker/21.md#following-a-rim-across-updates-21-s7) attached to the same collision report between simulation advances. KSS v39 and ALC v3 store the active contact time, body slots and features. All six recordings change only in model and checksum. Contact groups and lunar events match model 357.
+
 ## Coverage
 
 The current [surveyed Saturn stack](../../tracker/13.md#surveyed-saturn-stack-13-l3)

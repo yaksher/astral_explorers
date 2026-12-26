@@ -1754,7 +1754,6 @@ pub(super) struct Workspace {
     frames: Vec<manifold::Frame>,
     rest_nodes: Vec<rest::Node>,
     motors: gear_load::Motors,
-    interrupted: Option<(f64, [usize; 2], [ContactFeature; 2])>,
 }
 
 impl std::fmt::Debug for Workspace {
@@ -3033,7 +3032,7 @@ impl Workspace {
             );
         }
         if analytical {
-            world.manifold.clear();
+            world.manifold.clear_points();
         } else {
             world
                 .manifold
@@ -3064,7 +3063,10 @@ impl Workspace {
                 // as the face unloads and tilts. Keep the event only while
                 // this very same pair of features carries the load on
                 // consecutive trials, even below the impact threshold.
-                if self.interrupted == Some((world.time - dt, c.ids, c.features))
+                if let Some(h) = &mut world.manifold.handoff
+                    && h.time == world.time - dt
+                    && h.bodies == c.ids
+                    && h.features == c.features
                     && (dt == 0. || c.hit.penetration > 0.)
                     && let Some(old) = &mut world.last_collision
                     && old.bodies == c.ids
@@ -3073,9 +3075,20 @@ impl Workspace {
                         old.dissipated += p.loss;
                         old.impulse = old.impulse + p.impulse();
                     }
-                    self.interrupted = Some((world.time, c.ids, c.features));
+                    h.time = world.time;
                     continue;
                 }
+            } else if let Some(h) = &mut world.manifold.handoff
+                && h.time == world.time - dt
+                && h.bodies == patch[0].ids
+                && patch
+                    .iter()
+                    .any(|p| p.features == h.features && p.hit.penetration > SLOP)
+            {
+                // An unloading rim can still need a position correction
+                // without a velocity impulse. The same overlap can push
+                // again at the corrected pose, even at this very epoch.
+                h.time = world.time;
             }
             let Some(c) = patch
                 .iter()
@@ -3687,7 +3700,6 @@ impl Workspace {
             self.stats = stats;
             self.loaded.clear();
             self.pressures.clear();
-            self.interrupted = None;
             self.candidates(world, target - world.time);
         }
         self.trial = Some(next);
@@ -3724,7 +3736,6 @@ impl Workspace {
         let began = world.time;
         let initial_hits = world.collision_count;
         let long = target - world.time > CONTROL_DT + 1e-9;
-        self.interrupted = None;
         self.loaded.clear();
         self.pressures.clear();
         let mut budget = if warp.is_some() {
@@ -3772,10 +3783,14 @@ impl Workspace {
                 // Releasing the mode at t=0 can still close a new rim
                 // before the end of a whole tick.
                 limit = compression::STEP;
-                self.interrupted = Some((world.time, pulse.bodies, pulse.features));
+                world.manifold.handoff = Some(manifold::Handoff {
+                    time: world.time,
+                    bodies: pulse.bodies,
+                    features: pulse.features,
+                });
                 local_through = world.time + CONTROL_DT;
-            } else if self.interrupted.is_some_and(|(t, ..)| t != world.time) {
-                self.interrupted = None;
+            } else if world.manifold.handoff.is_some_and(|h| h.time != world.time) {
+                world.manifold.handoff = None;
             }
             if !world.supports.is_empty() {
                 world.wake_dependents();
@@ -4137,7 +4152,7 @@ impl Workspace {
             short = tiny;
             phase = next_phase;
             if phase == Phase::Free || count != world.debris.len() {
-                self.interrupted = None;
+                world.manifold.handoff = None;
                 self.loaded.clear();
             }
             if count != world.debris.len() {

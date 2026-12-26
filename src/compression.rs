@@ -346,7 +346,7 @@ impl Workspace {
         }
         let c = &self.contacts[0];
         let closing = -c.before.dot(c.hit.normal);
-        if self.interrupted.is_some()
+        if world.manifold.handoff.is_some()
             || (self.reserved.is_some() && c.ids[0] == 0)
             || !(CLOSING..=HARDWARE.cushion).contains(&closing)
             || self
