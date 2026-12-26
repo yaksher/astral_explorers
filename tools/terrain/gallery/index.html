@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Terrain atlas · Astral Explorers</title>
+<style>{{STYLE}}</style>
+</head>
+<body>
+<header>
+  <a class="brand" href="#Mars" aria-label="Astral Explorers, show Mars">
+    <svg aria-hidden="true" viewBox="0 0 44 44"><circle cx="22" cy="22" r="13.7"/><ellipse cx="22" cy="22" rx="22" ry="6.2" transform="rotate(-34 22 22)"/><circle cx="37" cy="11" r="2.5" class="dot"/></svg>
+    <span>Astral Explorers</span>
+  </a>
+  <span class="section">Terrain atlas</span>
+  <button class="archive" id="allRecords">Source archive <span aria-hidden="true">↗</span></button>
+</header>
+<main>
+  <nav aria-label="Worlds">
+    <div class="rail-head">Worlds <span id="count"></span></div>
+    <div id="worlds"></div>
+    <label class="small" for="selectWorld">Choose world</label>
+    <select class="small" id="selectWorld"></select>
+  </nav>
+  <article>
+    <div class="heading">
+      <div><p id="location" class="eyebrow"></p><h1 id="title"></h1></div>
+      <div class="paging">
+        <button id="prev" aria-label="Previous world">←</button>
+        <button id="next" aria-label="Next world">→</button>
+      </div>
+    </div>
+    <section class="stage" aria-label="Terrain view">
+      <div class="switch" role="group" aria-label="View">
+        <button id="globe" aria-pressed="true">Globe</button>
+        <button id="height" aria-pressed="false">Elevation</button>
+        <button id="mask" aria-pressed="false">Support</button>
+      </div>
+      <figure id="photo">
+        <a id="full" target="_blank" rel="noopener" title="Open the full-resolution game capture"><img id="frame" alt=""></a>
+        <figcaption><span id="framing"></span><a id="original" target="_blank" rel="noopener">Full image ↗</a></figcaption>
+      </figure>
+      <figure id="grid" hidden>
+        <div id="plane" tabindex="0" aria-label="Map. Click or use arrow keys to inspect samples.">
+          <canvas id="map"></canvas><span id="cross"></span>
+        </div>
+        <div class="legend"><span id="low"></span><i></i><span id="high"></span></div>
+        <figcaption id="sample" aria-live="polite"></figcaption>
+        <label for="lod"><span>Level of detail</span><output for="lod" id="level"></output></label>
+        <input id="lod" type="range" min="0" step="1" value="0" max="7">
+        <div class="endpoints"><span>Finest grid</span><span>Coarsest</span></div>
+      </figure>
+      <p role="status" id="message" hidden></p>
+    </section>
+    <aside aria-label="Survey details">
+      <h2>Terrain source</h2>
+      <p id="method"></p>
+      <dl>
+        <div><dt>Mean radius</dt><dd id="radius"></dd></div>
+        <div><dt>Finest grid</dt><dd id="size"></dd></div>
+        <div><dt>Equator spacing</dt><dd id="spacing"></dd></div>
+        <div><dt>Stored range</dt><dd id="range"></dd></div>
+        <div><dt>Grid support</dt><dd id="coverage"></dd></div>
+      </dl>
+      <p class="note" id="help"></p>
+      <div class="sources">
+        <a id="notes" target="_blank" rel="noopener">Survey notes and credits ↗</a>
+        <a id="landing" target="_blank" rel="noopener" href="landing.md.txt" hidden>Landing site surveys ↗</a>
+        <button id="localRecords"></button>
+      </div>
+    </aside>
+  </article>
+</main>
+<footer>
+  <span>Game terrain · Bodies shown at independent scales</span>
+  <a href="README.md.txt" target="_blank" rel="noopener">Data guide ↗</a>
+  <a href="reflectance.md.txt" target="_blank" rel="noopener">Surface colors ↗</a>
+  <a href="photos.md.txt" target="_blank" rel="noopener">Height from photos ↗</a>
+</footer>
+<dialog id="archive" aria-labelledby="archiveTitle">
+  <div class="dialog-head"><h2 id="archiveTitle">Source archive</h2><button id="close" aria-label="Close archive">×</button></div>
+  <p>Direct survey and model links open online. Review the product label for units, coverage and reuse terms.</p>
+  <div class="filters">
+    <input type="search" id="search" aria-label="Search archive" placeholder="Body, dataset or file format">
+    <select id="scope" aria-label="Filter by world"><option value="">All bodies</option></select>
+  </div>
+  <p id="results" role="status"></p>
+  <div id="records"></div>
+  <a href="archives.md.txt" target="_blank" rel="noopener">Archive notes, asteroid shapes and coordinate search ↗</a>
+</dialog>
+<noscript>Enable JavaScript to switch worlds and read the packed maps from this folder.</noscript>
+<script type="application/json" id="inventory">{{INVENTORY}}</script>
+<script>{{SCRIPT}}</script>
+</body>
+</html>
