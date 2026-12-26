@@ -1052,9 +1052,12 @@ impl Flight {
         for (slot, axis) in &mut self.attitude.gimbals {
             *axis = hull.pose(*slot).inverse_direction(*axis);
         }
-        if hull.articulate(self.structure.poses(), &self.structure.rig) {
-            hull.update_sites(&mut self.airframe, row);
-        }
+        hull.update_geometry(
+            self.structure.poses(),
+            &self.structure.rig,
+            &mut self.airframe,
+            row,
+        );
         for (slot, axis) in &mut self.attitude.gimbals {
             *axis = hull.pose(*slot).direction(*axis).normalized();
         }

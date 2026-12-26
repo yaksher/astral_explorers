@@ -67,6 +67,23 @@ pub struct PartPose {
 }
 
 impl PartPose {
+    // Even the sign of zero can propagate to a force component in a replay.
+    pub(crate) fn same_bits(self, other: Self) -> bool {
+        let bits = |pose: Self| {
+            [
+                pose.vector.x,
+                pose.vector.y,
+                pose.vector.z,
+                pose.scalar,
+                pose.offset.x,
+                pose.offset.y,
+                pose.offset.z,
+            ]
+            .map(f64::to_bits)
+        };
+        bits(self) == bits(other)
+    }
+
     pub const IDENTITY: Self = Self {
         vector: Vec3::ZERO,
         scalar: 1.,
@@ -405,6 +422,19 @@ impl Set {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn t07_exposure_reuse_preserves_signed_zero() {
+        let a = PartPose::IDENTITY;
+        let mut b = a;
+        b.offset.z = -0.;
+        assert_eq!(a, b);
+        assert!(a.same_bits(a));
+        assert!(!a.same_bits(b));
+        b = a;
+        b.vector.x = -0.;
+        assert!(!a.same_bits(b));
+    }
 
     #[test]
     fn cantilever_displacement_slope_energy_and_reciprocity() {

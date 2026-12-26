@@ -1360,31 +1360,80 @@ impl Hull {
     }
 
     pub fn articulate(&mut self, values: &[Deflection], rig: &[PartPose]) -> bool {
-        let transient = !rig.is_empty()
-            || self
-                .shape
-                .frames
-                .iter()
-                .any(|p| values[p.id] != Deflection::default());
+        self.set_poses(values, rig).is_some()
+    }
+
+    /// Advance an already paired hull and airframe. A new stage or fragment
+    /// still installs its whole geometry with update_sites.
+    pub fn update_geometry(
+        &mut self,
+        values: &[Deflection],
+        rig: &[PartPose],
+        air: &mut crate::airframe::Airframe,
+        row: usize,
+    ) -> bool {
+        let Some(changed) = self.set_poses(values, rig) else {
+            return false;
+        };
+        if !changed.is_empty() {
+            self.update_range(air, row, changed);
+        }
+        true
+    }
+
+    // Compare in physical slot order while overwriting the previous poses.
+    // Keep the entire span between the first and last changes. Widely
+    // separated changes fall back to the same dense walk as a full rebuild.
+    fn set_poses(
+        &mut self,
+        values: &[Deflection],
+        rig: &[PartPose],
+    ) -> Option<std::ops::Range<usize>> {
+        let frames = &self.shape.frames;
+        let bent = |p: &Frame| values[p.id] != Deflection::default();
+        let active = if rig.is_empty() {
+            frames.iter().position(bent)
+        } else {
+            None
+        };
+        let transient = !rig.is_empty() || active.is_some();
         let dirty = std::mem::take(&mut self.dirty_sites);
         let old = std::mem::replace(&mut self.transient_pose, transient);
         if !dirty && !old && !transient {
-            return false;
+            return None;
         }
-        self.poses.clear();
+        let n = self.shape.frames.len();
         self.growth = 0.;
         if self.shape.shifts.is_empty() && !transient {
-            return true;
+            self.poses.clear();
+            return Some(0..n);
         }
-        self.poses.reserve(self.shape.frames.len());
-        for (i, p) in self.shape.frames.iter().enumerate() {
+        // In a loaded airframe both ends usually move on every step.
+        // Guessing dense is always safe. Skip comparisons and the search
+        // for joint and crush offsets when the entire span is flexing.
+        if active == Some(0) && self.shape.shifts.is_empty() && bent(&frames[n - 1]) {
+            self.poses.clear();
+            self.poses.extend(frames.iter().map(|p| {
+                let d = values[p.id];
+                self.growth = self
+                    .growth
+                    .max(d.translation.len() + d.rotation.len() * p.reach);
+                PartPose::new(p.center, d)
+            }));
+            return Some(0..n);
+        }
+        // Folds change radii and mass distribution independently of pose.
+        let reuse = !dirty && self.shape.folds.is_empty() && self.poses.len() == n;
+        self.poses.resize(n, PartPose::IDENTITY);
+        let mut first = n;
+        let mut end = 0;
+        for (i, (p, previous)) in frames.iter().zip(&mut self.poses).enumerate() {
             let mut d = values[p.id];
             if let Some(offset) = self.shape.shifts.get(i) {
                 d.translation = d.translation + *offset;
             }
-            if let Some(rest) = rig.get(p.id) {
+            let next = if let Some(rest) = rig.get(p.id) {
                 let at = rest.point(p.center);
-                self.poses.push(rest.then(PartPose::new(at, d)));
                 // Translation of the member centre and rotation of the
                 // furthest tip are distinct contributions to the bound.
                 self.growth = self.growth.max(
@@ -1393,18 +1442,34 @@ impl Hull {
                         + d.translation.len()
                         + d.rotation.len() * p.reach,
                 );
+                rest.then(PartPose::new(at, d))
             } else {
-                self.poses.push(PartPose::new(p.center, d));
-            }
+                PartPose::new(p.center, d)
+            };
             self.growth = self
                 .growth
                 .max(d.translation.len() + d.rotation.len() * p.reach);
+            if !reuse || !previous.same_bits(next) {
+                first = first.min(i);
+                end = i + 1;
+                *previous = next;
+            }
         }
-        true
+        Some(first.min(end)..end)
     }
 
     pub fn update_sites(&self, air: &mut crate::airframe::Airframe, row: usize) {
-        for (i, f) in self.shape.frames.iter().enumerate() {
+        self.update_range(air, row, 0..self.shape.frames.len());
+    }
+
+    fn update_range(
+        &self,
+        air: &mut crate::airframe::Airframe,
+        row: usize,
+        changed: std::ops::Range<usize>,
+    ) {
+        for i in changed.clone() {
+            let f = &self.shape.frames[i];
             let motion = self.pose(i);
             let axis = motion.direction(f.axis);
             let mut center = motion.point(f.center);
@@ -1425,7 +1490,7 @@ impl Hull {
             }
             air.reposition(row, i, center, axis, motion.direction(f.right));
         }
-        air.refresh_exposure(row);
+        air.refresh_changed_exposure(row, changed);
     }
 
     #[cfg(test)]
@@ -3514,6 +3579,29 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn t07_exposure_span_tracks_rig_recovery_and_unchanged_folds() {
+        let (mut hull, ..) = lander();
+        let rest = [Deflection::default(); 3];
+        let mut rig = [PartPose::IDENTITY; 3];
+        assert_eq!(hull.set_poses(&rest, &[]), None);
+        assert_eq!(hull.set_poses(&rest, &rig), Some(0..3));
+        assert_eq!(hull.set_poses(&rest, &rig), Some(0..0));
+        rig[1] = rig[1].translated(Vec3::Y * 0.04);
+        assert_eq!(hull.set_poses(&rest, &rig), Some(1..2));
+        rig[0] = rig[0].translated(Vec3::Z * 0.001);
+        rig[2] = rig[2].translated(Vec3::Z * -0.001);
+        assert_eq!(hull.set_poses(&rest, &rig), Some(0..3));
+        let mut restored: Hull = bincode::deserialize(&bincode::serialize(&hull).unwrap()).unwrap();
+        assert_eq!(restored.set_poses(&rest, &rig), Some(0..0));
+        restored.dirty_sites = true;
+        assert_eq!(restored.set_poses(&rest, &rig), Some(0..3));
+        std::sync::Arc::make_mut(&mut restored.shape).folds = vec![PartCrush::default(); 3];
+        assert_eq!(restored.set_poses(&rest, &rig), Some(0..3));
+        assert_eq!(restored.set_poses(&rest, &[]), Some(0..3));
+        assert_eq!(restored.set_poses(&rest, &[]), None);
     }
 
     #[test]

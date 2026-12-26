@@ -505,8 +505,12 @@ impl Flight {
         self.layout.routing.redirect(&step.ids, step.pose);
         for (row, stage) in self.stages.iter_mut().enumerate() {
             let hull = &mut self.ground.hulls[row];
-            hull.articulate(self.structure.poses(), &self.structure.rig);
-            hull.update_sites(&mut self.airframe, row);
+            hull.update_geometry(
+                self.structure.poses(),
+                &self.structure.rig,
+                &mut self.airframe,
+                row,
+            );
             self.layout.routing.update(row, stage);
         }
         if self.ground.stationary().is_some() {

@@ -838,6 +838,22 @@ impl Airframe {
         }
     }
 
+    pub(crate) fn refresh_changed_exposure(&mut self, row: usize, changed: std::ops::Range<usize>) {
+        let stack = &mut self.stacks[row];
+        // A changed face affects its neighbour too. Previously exposed
+        // shoulders have their own ordered load sites. Rebuild those in
+        // full so closing one seam cannot hide or reorder another.
+        if !stack.shoulders.is_empty() || changed.len() * 2 >= stack.sites.len() {
+            self.refresh_exposure(row);
+            return;
+        }
+        for seam in stack.seams.iter() {
+            if seam.touches(&changed) {
+                seam.update(&mut stack.sites, &mut stack.shoulders);
+            }
+        }
+    }
+
     pub(crate) fn refresh_exposure(&mut self, row: usize) {
         let stack = &mut self.stacks[row];
         stack.shoulders.clear();

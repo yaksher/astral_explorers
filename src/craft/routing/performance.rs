@@ -1,9 +1,6 @@
 //! Opt-in release diagnostic for the flight and forecast feed schedules.
-#[path = "../../../examples/common/series.rs"]
-mod series;
-
 use super::*;
-use crate::thread_clock::thread_ns;
+use crate::{series, thread_clock::thread_ns};
 use std::{
     fmt::Write,
     hash::{DefaultHasher, Hash, Hasher},
