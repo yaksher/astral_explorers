@@ -9,6 +9,11 @@ const HISTORY_BYTES: usize = 32 * 1024 * 1024;
 // At most 200 ms of committed stick changes may be absent from a
 // display-only pass. Give up sooner if the host reaches its tip.
 const FINISH_WINDOW: u64 = 12;
+// Late steering samples tend to correct the same part of a long
+// forecast in quick succession. Keep the next eight boundaries dense,
+// then retain one in four until we catch the old tip.
+const DENSE_TICKS: u64 = 8;
+const CHECKPOINT_STRIDE: u64 = 4;
 
 #[derive(Clone)]
 pub(super) struct Scheduled {
@@ -96,6 +101,8 @@ pub(super) struct Prediction {
     // Allow one extra restart per held picture for a late engine
     // start or cutoff. Noisy throttle axes can cross zero every poll.
     restarted_for_throttle: Option<u64>,
+    last_late_sample: Option<u64>,
+    sparse: std::ops::Range<u64>,
     inputs: Vec<Scheduled>,
     // TCP decisions can precede a duplicate on the unordered peer path.
     rejected: VecDeque<(usize, u64, u64)>,
@@ -133,6 +140,8 @@ impl Prediction {
         self.interrupted = false;
         self.deferred = None;
         self.restarted_for_throttle = None;
+        self.last_late_sample = None;
+        self.sparse = 0..0;
         self.capacity = 0;
     }
 
@@ -306,6 +315,18 @@ impl Prediction {
             // from the earliest changed tick. Confirmation takes priority.
             self.deferred = Some(self.deferred.map_or(input.tick, |t| t.min(input.tick)));
         } else if !continuous || self.finishing.is_none() {
+            if continuous
+                && let Some(tip) = self.frames.back()
+                && tip.tick().saturating_sub(input.tick) > DENSE_TICKS + 1
+            {
+                // A single isolated change should keep every boundary.
+                let previous = self.last_late_sample.replace(input.tick);
+                self.sparse = if previous.is_some_and(|t| t.abs_diff(input.tick) <= DENSE_TICKS) {
+                    input.tick + DENSE_TICKS + 1..tip.tick()
+                } else {
+                    0..0
+                };
+            }
             self.invalidate_after(input.tick);
         }
         self.inputs.insert(index, input);
@@ -415,6 +436,9 @@ impl Prediction {
             }
             self.spare.push(candidate);
         }
+        // A missing checkpoint is a miss, never proof of agreement.
+        // Refill ordinary history when the stream of corrections stops.
+        self.sparse = 0..0;
         self.invalidate_after(tick);
         None
     }
@@ -500,6 +524,16 @@ impl Prediction {
             }
             if self.held.as_ref().is_some_and(|s| s.tick() <= tick + 1) {
                 self.spare.push(self.held.take().unwrap());
+            }
+            // A suffix past a deferred sample cannot verify a clock.
+            // Run that part in place too. Every step still uses the
+            // ordinary solver and the exact inputs for its tick.
+            if (self.deferred.is_some_and(|from| tick > from)
+                || (self.sparse.contains(&tick) && !tick.is_multiple_of(CHECKPOINT_STRIDE)))
+                && let Some(game) = self.frames.back_mut()
+            {
+                Self::step(game, &self.inputs[first..last]);
+                continue;
             }
             let mut game = if self.frames.len() == self.slots() {
                 // At capacity one the evicted image is already the tip.
@@ -683,7 +717,9 @@ mod tests {
         branch.hint(inputs[0].clone());
         assert_eq!(branch.deferred, Some(1));
         assert_eq!(branch.view(&game).tick(), 4);
+        let retained = branch.frames.len();
         branch.advance(&game, 5, Instant::now());
+        assert_eq!(branch.frames.len(), retained);
         assert!(branch.held.is_none());
         assert_eq!(branch.view(&game).tick(), 5);
         branch.hint(inputs[3].clone());
@@ -1179,6 +1215,66 @@ mod tests {
         assert_eq!(branch.displayed(&game).tick(), 0);
         branch.rebase();
         assert!(branch.held.is_none());
+    }
+
+    #[test]
+    fn t10_a_long_correction_can_recover_every_skipped_checkpoint() {
+        let craft = Craft::docking_trainer();
+        let mut game = Session::new(&craft, Site::Orbit).unwrap();
+        game.join(&craft, Site::Orbit).unwrap();
+        let mut branch = Prediction::default();
+        branch.confirm(0, checkpoint::digest(&game));
+        branch.advance_while(&game, 62, |_| true);
+        assert_eq!(branch.frames.len(), 62);
+
+        let burn = hint(&game, 2, 1, Command::Throttle(0.5));
+        branch.relay(burn.clone());
+        branch.advance_while(&game, 63, |_| true);
+        // A one-off input should still be able to promote every tick.
+        assert_eq!(branch.frames.len(), 63);
+        let trim = hint(&game, 6, 2, Command::Throttle(0.4));
+        branch.relay(trim.clone());
+        branch.advance_while(&game, 64, |_| true);
+        assert_eq!(branch.view(&game).tick(), 64);
+        assert!(
+            branch.frames.len() < 32,
+            "copied {} images",
+            branch.frames.len()
+        );
+        assert!(branch.hashes.is_empty());
+        // An input inside a gap must start at the preceding retained
+        // checkpoint. Keep the last complete picture until it catches up.
+        let control = hint(&game, 30, 3, Command::Sas);
+        branch.hint(control.clone());
+        assert_eq!(branch.displayed(&game).tick(), 64);
+        assert_eq!(branch.view(&game).tick(), 28);
+        branch.advance_while(&game, 65, |_| true);
+        let expected = checkpoint::encode(branch.view(&game)).unwrap();
+        let mut misses = Vec::new();
+        while game.tick() < 65 {
+            for s in [&burn, &trim, &control] {
+                if game.tick() == s.tick {
+                    assert!(game.submit(1, s.order.clone()));
+                }
+            }
+            game.advance();
+            let (digest, size) = checkpoint::fingerprint(&game);
+            if let Some(image) = branch.confirm(game.tick(), digest) {
+                assert!(checkpoint::encode(&image).unwrap() == checkpoint::encode(&game).unwrap());
+                branch.recycle(image);
+            } else {
+                // A missing image cannot be promoted. Verify as usual
+                // and fill the remaining quiet trajectory exactly once.
+                misses.push(game.tick());
+                branch.verified(&game, size);
+                assert!(checkpoint::encode(branch.displayed(&game)).unwrap() == expected);
+                branch.advance_while(&game, 65, |_| true);
+                assert!(checkpoint::encode(branch.view(&game)).unwrap() == expected);
+            }
+        }
+        assert_eq!(misses.len(), 1);
+        assert!(misses[0] > trim.tick + DENSE_TICKS);
+        assert!(checkpoint::encode(&game).unwrap() == expected);
     }
 
     #[test]

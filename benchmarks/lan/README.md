@@ -208,6 +208,42 @@ and a percentile 95% interval from 10,000 resamples of whole pairs.
 Positive gain means less time. CPU tails help identify scheduling noise.
 The socket matrix separately tests live poll budgets and lost packets.
 
+### Fewer copies during repeated corrections
+
+The [30 paired blocks](corrections.csv) compare 0fd3adba with that
+revision plus the `src/lan/prediction.rs` change in this commit.
+Both used the release profile without default features on an Apple
+M3 Max with rustc 1.95.0. Run
+`python3 benchmarks/lan/compare.py benchmarks/lan/corrections.csv`
+to reproduce the intervals. The builds matched on all 12 forecast
+checksums, 129,600 measured ticks and 933,120 simulation advances per
+build. Verification also compared each committed session byte for byte
+with its writer at the same event cursor.
+
+After repeated late samples, the client keeps the next eight ticks of
+history and then saves every fourth image until it reaches the old tip.
+It still runs the intervening physics in place. A late action inside a
+gap can cost up to three extra steps from the preceding image. When
+input stops, the first host clock that lands in a gap needs ordinary
+replay and a full rebuild of the rest of the forecast. A single isolated
+correction keeps every image.
+
+The following four-pilot cases simulate 500 ms each way. Times are
+medians across blocks. The paired gain is the median of the per-pair
+changes in mean guest thread CPU per measured tick.
+
+| Route | Before | After | Paired CPU gain and 95% interval |
+|---|---:|---:|---:|
+| Server relay | 756 µs | 617 µs | 21.0% [17.7, 22.3] |
+| Direct hints and relay | 408 µs | 349 µs | 14.2% [12.2, 18.2] |
+
+The relay's paired elapsed p95 gain was 13.6% [9.5, 23.9]. Shared
+machine load made the elapsed p99 intervals wide. With direct hints
+the median p99 rose from 6.97 to 11.24 ms and the paired change
+interval spanned −52.1% to +19.9%. These runs support a CPU saving on
+long corrections. They do not establish a general tail latency or
+short-link improvement.
+
 ### Replay queue storage
 
 `cargo test --frozen --no-default-features --lib t10_replay_storage`
