@@ -647,7 +647,13 @@ impl Mission {
             self.hud.fine = !self.hud.fine;
         }
         let steering = input.pitch != 0 || input.yaw != 0 || input.analog != [0; 2];
-        if input != self.sticks || toggle && steering {
+        if input != self.sticks
+            || toggle && steering
+            || self
+                .network
+                .as_deref()
+                .is_some_and(network_flight::Network::resample_axes)
+        {
             self.sticks = input;
             self.command(Command::Sticks(input));
         }
