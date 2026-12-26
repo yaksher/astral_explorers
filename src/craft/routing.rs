@@ -108,6 +108,10 @@ pub(crate) struct Valves<'a> {
 }
 
 impl Valves<'_> {
+    fn idle(self) -> bool {
+        self.main == 0. && self.reaction.is_empty()
+    }
+
     fn direct(main: f64) -> Self {
         Self {
             main,
@@ -459,6 +463,19 @@ pub(crate) struct Pulse {
     usable: f64,
 }
 impl Pulse {
+    #[inline(always)]
+    fn idle(inventory: usize, count: usize) -> Self {
+        Self {
+            rates: Scratch::new(inventory, [0.; 3]),
+            outputs: Scratch::new(count, 0.),
+            thrust: 0.,
+            flow: 0.,
+            axis: Vec3::ZERO,
+            duration: f64::INFINITY,
+            usable: 0.,
+        }
+    }
+
     fn debit(&self, tanks: &mut Tanks, dt: f64) {
         for (tank, rates) in tanks.iter_mut().zip(self.rates.iter()) {
             draw(tank, rates, dt);
@@ -1073,16 +1090,22 @@ impl Routing {
         }
     }
 
-    fn calculate(&self, row: usize, tanks: &Tanks, throttle: f64, atm: f64) -> Pulse {
+    fn calculate(
+        &self,
+        row: usize,
+        tanks: &Tanks,
+        valves: Valves<'_>,
+        atm: f64,
+        ion_scale: f64,
+    ) -> Pulse {
+        // An intact coasting craft needs no network lookup or compaction.
+        // Walk from the outboard end so dropped hardware and boosters
+        // usually send us straight to the general schedule.
+        if valves.idle() && self.sites.iter().rev().all(|p| p.cut <= row && !p.solid) {
+            return Pulse::idle(self.sites.len(), self.sites.len());
+        }
         let connected = self.connected(row).map(|(id, site)| (id, site, &tanks[id]));
-        Self::schedule(
-            row,
-            Valves::direct(throttle),
-            atm,
-            self.inlet_air,
-            1.,
-            connected,
-        )
+        Self::schedule(row, valves, atm, self.inlet_air, ion_scale, connected)
     }
 
     fn supply(&self, row: usize) -> Scratch<Circuit> {
@@ -1113,7 +1136,9 @@ impl Routing {
                 continue;
             }
             let circuit = &mut circuits[p.network];
-            circuit.air_supply += p.spec.intake_kg_s * (1. - 0.01 * f64::from(p.loss));
+            if p.spec.intake_kg_s > 0. {
+                circuit.air_supply += p.spec.intake_kg_s * (1. - 0.01 * f64::from(p.loss));
+            }
             if p.spec.air_draw_kg_s > 0. {
                 let request = valves.map_or(1., |v| v.get(slot, p));
                 circuit.air_request += p.spec.air_draw_kg_s * request * p.limit(row) / p.rated;
@@ -1169,14 +1194,7 @@ impl Routing {
     }
 
     pub(crate) fn powered(&self, row: usize, valves: Valves<'_>, ion_scale: f64) -> Pulse {
-        Self::schedule(
-            row,
-            valves,
-            self.pressure_atm,
-            self.inlet_air,
-            ion_scale,
-            self.connected(row).map(|(i, p)| (i, p, &self.tanks[i])),
-        )
+        self.calculate(row, &self.tanks, valves, self.pressure_atm, ion_scale)
     }
 
     fn schedule<'a>(
@@ -1188,26 +1206,20 @@ impl Routing {
         connected: impl Iterator<Item = (usize, &'a Site, &'a [f64; 3])> + Clone,
     ) -> Pulse {
         // Size all three buffers together. Both pad inventory and network
-        // IDs can be sparse after separation. Outputs use compact order.
+        // IDs can be sparse after separation. Both connected sites and
+        // released lines arrive in inventory order. Outputs are compact.
         let mut inventory = 0;
         let mut count = 0;
         let mut networks = 0;
-        let mut commanded = valves.main != 0. || !valves.reaction.is_empty();
+        let mut commanded = !valves.idle();
         for (id, p, _) in connected.clone() {
-            inventory = inventory.max(id + 1);
+            debug_assert!(id >= inventory);
+            inventory = id + 1;
             networks = networks.max(p.network + 1);
             commanded |= p.solid;
             count += 1;
         }
-        let mut burn = Pulse {
-            rates: Scratch::new(inventory, [0.; 3]),
-            outputs: Scratch::new(count, 0.),
-            thrust: 0.,
-            flow: 0.,
-            axis: Vec3::ZERO,
-            duration: f64::INFINITY,
-            usable: 0.,
-        };
+        let mut burn = Pulse::idle(inventory, count);
         // Only solids bypass the throttle and reaction commands.
         if !commanded {
             return burn;
@@ -1223,6 +1235,10 @@ impl Routing {
             &mut separate[..]
         };
         Self::collect_supply(row, Some(valves), circuits, connected.clone());
+        // Ambient pressure is fixed for one schedule. Reuse the last
+        // catalogue sample across identical motors, including after a
+        // restore. A designed nozzle has its own pressure curve.
+        let mut last_spec: Option<(&Spec, f64)> = None;
         for (i, (id, p, tank)) in connected.clone().enumerate() {
             let limit = p.limit(row);
             if limit <= 0. {
@@ -1251,12 +1267,30 @@ impl Routing {
             } else if p.local_pack() {
                 burn.usable += available;
             }
-            let (flow, efficiency) = p.performance(atm, inlet_air, command / p.rated);
-            let vacuum = command * flow * circuit.inlet(p);
+            // Catalogue validation reserves turbines and inlet demand for
+            // airbreathers. A vacuum-only motor still cuts out in air.
+            let (vacuum, efficiency) = if p.spec.airbreathing {
+                let (flow, efficiency) = p.performance(atm, inlet_air, command / p.rated);
+                (command * flow * circuit.inlet(p), efficiency)
+            } else {
+                (command * p.spec.intake_fraction(atm), 1.)
+            };
             if vacuum <= 0. {
                 continue;
             }
-            let (rated, isp) = p.impulse(atm);
+            let (rated, isp) = if p.curve.is_some() {
+                p.impulse(atm)
+            } else {
+                let isp = match last_spec {
+                    Some((spec, value)) if std::ptr::eq(p.spec, spec) => value,
+                    _ => {
+                        let value = p.spec.isp_at_pressure(atm);
+                        last_spec = Some((p.spec, value));
+                        value
+                    }
+                };
+                (p.spec.isp, isp)
+            };
             let isp = isp * efficiency;
             if isp == 0. {
                 continue;
@@ -1386,7 +1420,7 @@ impl Routing {
         self.connected(row).nth(slot).map(|(id, _)| self.tanks[id])
     }
     pub(crate) fn pulse(&self, row: usize, throttle: f64) -> Pulse {
-        self.calculate(row, &self.tanks, throttle, self.pressure_atm)
+        self.commanded(row, Valves::direct(throttle))
     }
     pub(crate) fn consume(&mut self, burn: &Pulse, elapsed: f64) {
         burn.debit(&mut self.tanks, elapsed);
@@ -1452,7 +1486,7 @@ impl Routing {
     }
 
     fn next_interval(&self, row: usize, tanks: &mut Tanks, atm: f64) -> Option<Interval> {
-        let burn = self.calculate(row, tanks, 1., atm);
+        let burn = self.calculate(row, tanks, Valves::direct(1.), atm, 1.);
         if burn.flow <= 0. {
             return None;
         }
@@ -1646,6 +1680,69 @@ mod tests {
             }
             let next = feed.commanded(0, valves);
             close(next.flow, if first == 1 { jet } else { 0. });
+        }
+    }
+
+    #[test]
+    fn linked_and_restored_rockets_keep_their_own_pressure_and_mixture() {
+        // Four pairs with the same mount. Stock, two distinct nozzles,
+        // then stock again. Every copy has a private tank and its own valve.
+        let mut craft = Craft::decode(concat!(
+            "KSP7 0 Fa 0,0,0,2,1,0,BaDa 0,45,0,2,1,0,BaDa",
+            " 0,90,0,2,1,0,BaDa 0,135,0,2,1,0,BaDa"
+        ))
+        .unwrap();
+        for (id, propellant) in [
+            (3, None),
+            (6, Some(Propellant::Hydrogen)),
+            (9, Some(Propellant::Methane)),
+            (12, None),
+        ] {
+            set(&mut craft, id, |config| {
+                config.role = EngineRole::Shared;
+                config.engine = propellant.map(|propellant| EngineDesign {
+                    propellant,
+                    ..EngineDesign::for_part(Engine).unwrap()
+                });
+            });
+        }
+        let report = craft.check();
+        let row = report.groups.len() + usize::from(report.pad.is_some()) - 1;
+        let mut feed = report.routing;
+        let mut commands = [0.; 25];
+        for index in 1..=8 {
+            let id = index * 3;
+            commands[id] = index as f64 / 8.;
+            feed.sites[id].damage(3 * index as u8);
+        }
+        let valves = Valves {
+            main: 0.,
+            reaction: &commands,
+        };
+        // A snapshot reproduces the numbers without retaining shared Arcs.
+        let mut restored: Routing =
+            bincode::deserialize(&bincode::serialize(&feed).unwrap()).unwrap();
+        let left = restored.sites[9].curve.as_ref().unwrap();
+        let right = restored.sites[12].curve.as_ref().unwrap();
+        assert!(!Arc::ptr_eq(left, right));
+        for atm in [0., 0.5, 1., 5., 300., 0.12] {
+            feed.pressure_atm = atm;
+            restored.pressure_atm = atm;
+            let burn = feed.commanded(row, valves);
+            let cold = restored.commanded(row, valves);
+            assert_eq!(&*burn.rates, &*cold.rates);
+            assert_eq!(&*burn.outputs, &*cold.outputs);
+            assert_eq!(burn.duration, cold.duration);
+            assert_eq!(burn.axis, cold.axis);
+            for id in (3..=24).step_by(3) {
+                let site = &feed.sites[id];
+                let vacuum = site.limit(row) * commands[id];
+                let (rated, isp) = site.impulse(atm);
+                assert_eq!(burn.outputs[id], vacuum * (isp / rated));
+                let flow = if isp == 0. { 0. } else { vacuum / (rated * G0) };
+                let [fuel, oxygen] = site.valve_mix().map(|v| v * flow);
+                assert_eq!(burn.rates[id - 1], [fuel, oxygen, 0.]);
+            }
         }
     }
 
