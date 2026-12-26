@@ -336,6 +336,77 @@ fn fleet_writer_recovery() {
     }
 }
 
+// Compare the eleven atmospheric ships numerically across models.
+// Keep the live writer and the two fixed integration schedules separate.
+#[test]
+#[ignore]
+fn fleet_air_motion() {
+    println!(concat!(
+        "sample,steps,scene,frame,ship,hits,debris,x,y,z,vx,vy,vz,nx,ny,nz,",
+        "lx,ly,lz,damage,stress,mass_kg,contact_s,jx,jy,jz,loss_j"
+    ));
+    for steps in [1, 2, 4] {
+        for scene in [Scene::Launch, Scene::Low] {
+            let mut fixed = fleet(0, scene, [500, 50]);
+            let mut session = crate::recording::Session::unrecorded(Run::new(fixed.clone()));
+            for frame in 1..=FRAMES {
+                let stage = scene == Scene::Launch && frame == SEPARATE;
+                let f = if steps == 1 {
+                    if stage {
+                        session.command(crate::pilot::Command::Stage);
+                    }
+                    session.tick();
+                    &session.run().sim
+                } else {
+                    if stage {
+                        assert!(fixed.stage());
+                    }
+                    for tick in (frame - 1) * steps + 1..=frame * steps {
+                        fixed.step_to(tick as f64 / (60 * steps) as f64);
+                    }
+                    &fixed
+                };
+                assert!(!f.encounters.limited);
+                check_frame(f, 0, scene == Scene::Launch && frame >= SEPARATE);
+                let hit = f.last_collision;
+                let j = hit.map_or(Vec3::ZERO, |h| h.impulse);
+                for (i, s) in f.ships().enumerate() {
+                    let n = s.attitude.basis.nose;
+                    let l = s.angular_momentum();
+                    let data = [
+                        s.pos.x,
+                        s.pos.y,
+                        s.pos.z,
+                        s.vel.x,
+                        s.vel.y,
+                        s.vel.z,
+                        n.x,
+                        n.y,
+                        n.z,
+                        l.x,
+                        l.y,
+                        l.z,
+                        s.stress.damage,
+                        s.stress.utilization,
+                        s.mass(),
+                        hit.map_or(0., |h| h.time),
+                        j.x,
+                        j.y,
+                        j.z,
+                        hit.map_or(0., |h| h.dissipated),
+                    ];
+                    println!(
+                        "air,{steps},{scene:?},{frame},{i},{},{},{}",
+                        f.collision_count,
+                        f.debris.len(),
+                        data.map(|v| v.to_string()).join(",")
+                    );
+                }
+            }
+        }
+    }
+}
+
 fn closing_pair(parts: [usize; 2], speed: f64) -> Flight {
     let mut f = fleet(0, Scene::Approach, parts);
     f.companions.truncate(1);
