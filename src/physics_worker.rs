@@ -186,6 +186,22 @@ fn after_tick(
     }
 }
 
+// macOS can coalesce a timed channel wait by half its duration.
+// Leave that margin until the final millisecond. Every wait still
+// blocks on the command queue, including a disconnect on mission reset.
+fn wait_for_tick<T>(input: &Receiver<T>, due: Instant) -> Result<T, mpsc::RecvTimeoutError> {
+    loop {
+        let left = due.saturating_duration_since(Instant::now());
+        if !cfg!(target_os = "macos") || left <= Duration::from_millis(1) {
+            return input.recv_timeout(left);
+        }
+        match input.recv_timeout(left * 2 / 3) {
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
+            result => return result,
+        }
+    }
+}
+
 fn simulate<S: Simulation>(
     world: &mut S,
     input: Receiver<S::Command>,
@@ -201,7 +217,7 @@ fn simulate<S: Simulation>(
         let active = world.running();
         let due = deadline(epoch, tick);
         let first = if active {
-            match input.recv_timeout(due.saturating_duration_since(Instant::now())) {
+            match wait_for_tick(&input, due) {
                 Ok(command) => Some(command),
                 Err(mpsc::RecvTimeoutError::Disconnected) => return,
                 Err(mpsc::RecvTimeoutError::Timeout) => None,
@@ -258,6 +274,26 @@ mod tests {
     };
     use astral_explorers::flight::Status;
     use std::hint::black_box;
+
+    #[test]
+    fn waiting_for_a_tick_keeps_ordered_commands_and_disconnects() {
+        let (send, receive) = mpsc::sync_channel(2);
+        send.send(17).unwrap();
+        send.send(42).unwrap();
+        drop(send);
+        let future = Instant::now() + Duration::from_secs(2);
+        assert_eq!(wait_for_tick(&receive, future), Ok(17));
+        assert_eq!(wait_for_tick(&receive, Instant::now()), Ok(42));
+        assert_eq!(
+            wait_for_tick(&receive, future),
+            Err(mpsc::RecvTimeoutError::Disconnected)
+        );
+        let (_send, empty) = mpsc::sync_channel::<()>(1);
+        assert_eq!(
+            wait_for_tick(&empty, Instant::now()),
+            Err(mpsc::RecvTimeoutError::Timeout)
+        );
+    }
 
     #[test]
     fn timely_contacts_keep_cadence_and_late_stops_end_catch_up() {
