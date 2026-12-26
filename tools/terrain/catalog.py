@@ -229,6 +229,7 @@ def collect(read, include_damit):
     yield from rows.values()
     yield from cassini_rows(read)
     yield from surveys.planetary(read)
+    yield from surveys.landing_strips()
     yield from surveys.mosaics()
     yield from surveys.etopo(read)
     yield from alternate_rows()
