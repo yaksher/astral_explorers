@@ -1,0 +1,87 @@
+diff --git a/examples/mission_replay.rs b/examples/mission_replay.rs
+index 33e834e9..9daae43e 100644
+--- a/examples/mission_replay.rs
++++ b/examples/mission_replay.rs
+@@ -153,2 +153,10 @@ fn record(name: &str, start: Start, dir: &Path, cpu: bool) -> Case {
+     let mut work = Vec::new();
++    let file = fs::File::create(dir.join(format!("{name}-work.csv"))).unwrap();
++    let mut counts = BufWriter::new(file);
++    writeln!(
++        counts,
++        "tick,snapshots,copied_pieces,searches,one_debris_pair,piece_steps,air_singletons"
++    )
++    .unwrap();
++    astral_explorers::COAST_WORK.with(|c| c.take());
+     // Store 60 times the outstanding nanoseconds to keep the fractional
+@@ -192,2 +200,14 @@ fn record(name: &str, start: Start, dir: &Path, cpu: bool) -> Case {
+         times.push(ns);
++        let w = astral_explorers::COAST_WORK.with(|c| c.take());
++        writeln!(
++            counts,
++            "{tick},{},{},{},{},{},{}",
++            w.snapshots,
++            w.copied_pieces,
++            w.searches,
++            w.one_debris_pair,
++            w.piece_steps,
++            w.air_singletons
++        )
++        .unwrap();
+         debt = (debt + ns * 60 - 1_000_000_000).max(0);
+diff --git a/src/debris.rs b/src/debris.rs
+index f5c0835c..69a6ac84 100644
+--- a/src/debris.rs
++++ b/src/debris.rs
+@@ -1015,2 +1015,8 @@ impl Debris {
+             let start = arc.time;
++            crate::COAST_WORK.with_borrow_mut(|w| {
++                w.piece_steps += 1;
++                if self.instances.len() == 1 && arc.in_air() {
++                    w.air_singletons += 1;
++                }
++            });
+             self.recovery.sync(&self.hull, &mut self.airframe, 0);
+diff --git a/src/intercraft.rs b/src/intercraft.rs
+index 2dfb1f3a..64311964 100644
+--- a/src/intercraft.rs
++++ b/src/intercraft.rs
+@@ -3585,2 +3585,6 @@ impl Workspace {
+     fn snapshot(&mut self, world: &Flight) -> Box<Flight> {
++        crate::COAST_WORK.with_borrow_mut(|w| {
++            w.snapshots += 1;
++            w.copied_pieces += world.debris.len();
++        });
+         if let Some(mut trial) = self.trial.take() {
+@@ -4209,2 +4213,11 @@ impl Workspace {
+                 let check = self.stats.refinements > 0;
++                crate::COAST_WORK.with_borrow_mut(|w| {
++                    w.searches += 1;
++                    if let &[[a, b]] = self.pairs.as_slice()
++                        && a > world.companions.len()
++                        && b > world.companions.len()
++                    {
++                        w.one_debris_pair += 1;
++                    }
++                });
+                 let mut probe = self.advance_trial(world, &mut trial, step, warp, check);
+diff --git a/src/lib.rs b/src/lib.rs
+index 08e4b324..f88d5c46 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -40 +40,16 @@ mod thread_clock;
+ pub mod touch_joystick;
++
++// Diagnostic build only. Count attempted work, including discarded trials.
++#[derive(Default)]
++pub struct CoastWork {
++    pub snapshots: usize,
++    pub copied_pieces: usize,
++    pub searches: usize,
++    pub one_debris_pair: usize,
++    pub piece_steps: usize,
++    pub air_singletons: usize,
++}
++
++thread_local! {
++    pub static COAST_WORK: std::cell::RefCell<CoastWork> = std::cell::RefCell::default();
++}
