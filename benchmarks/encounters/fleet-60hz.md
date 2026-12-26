@@ -6,10 +6,14 @@ remain in the simulation. The collision pair stays in the foreground
 through compression and separation. All four scenes include publication.
 
 **All four scenes and both recovery clocks met the physics targets.**
-With two 120 Hz steps per frame, Launch had the highest wall p95 at
-3.11 ms and recovery after a rendezvous collision had the highest p99 at
-4.60 ms. No frame on either unpaced clock took longer than 1/60 s in
-the optimized 1,011-ship runs, including the first frame of each window.
+In the [model 393 measurements](#fleet-after-grouping-vibration),
+Launch had the highest wall p95 at 2.31 ms and recovery after a
+rendezvous collision had the highest p99 at 5.06 ms. The targets
+are 5 and 7 ms. Four of 40,936 warm frames in the four standard
+scenes exceeded 1/60 s. Recovery also had occasional wall overruns.
+
+In the initial model 371 comparison, the highest wall p95 and p99 were
+3.11 and 4.60 ms. No optimized unpaced frame took longer than 1/60 s.
 On the [paced worker](#paced-worker), 22 of 50,654 warm publications
 missed the next tick (0.043%), down from 10,672 (21.07%). All 86
 rendezvous impacts finished on time.
@@ -235,6 +239,44 @@ python3 -B benchmarks/encounters/staging_pairs.py grouped.csv.gz \
     --compare "$BEFORE" "$AFTER" --pairs 40 --seed 235012
 ```
 
+## Fleet after grouping vibration
+
+Repeat the [fixed and writer comparisons](#reproduction) with
+`8b748ee9` (391) and `5e0b7f35` (393), using the same seeds and 86
+pairs for each window. Both revisions include the publication probes,
+so skip the patch. Each build contributed 10,234 warm frames per row
+with 1,011 ships. The [four scenes](fleet-scenes-5e0b7f35.csv.gz),
+[two-step recovery](fleet-recovery-5e0b7f35.csv.gz) and
+[60 Hz writer](fleet-writer-5e0b7f35.csv.gz) also include the 11-ship
+controls. The one-minute load averages at start and finish were 6.11
+and 8.56 for the scenes, 8.56 and 13.28 for recovery, 12.77 and 11.70
+for the writer.
+
+Times and counts are for the new build. The maximum includes the first
+frame. Only Launch used grouped vibration in this comparison. Its wall
+p95/p99 fell from 2.651/3.130 to 2.308/2.886 ms. The paired intervals
+for the other windows span zero. The Transfer p99 interval extends to
++5.07%, so this run cannot exclude a 5% change there.
+
+| Window | Wall p95 / p99 | CPU p95 / p99 | Paired wall p95 | Paired wall p99 | Wall over 1/60 s | Wall over 1/30 s | Wall max |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Transfer | 0.250 / 0.874 | 0.247 / 0.872 | +0.5% [−1.2, +3.1] | +1.7% [−2.8, +5.1] | 0 | 0 | 3.422 |
+| Launch | 2.308 / 2.886 | 2.285 / 2.801 | −15.6% [−16.9, −14.6] | −15.6% [−16.4, −14.0] | 0 | 0 | 7.682 |
+| Low | 1.871 / 2.382 | 1.850 / 2.316 | +0.6% [−1.1, +2.8] | +0.6% [−1.2, +2.4] | 4 | 1 | 52.401 |
+| Approach | 1.284 / 3.366 | 1.284 / 3.359 | −0.6% [−2.4, +0.9] | −0.5% [−1.9, +1.0] | 0 | 0 | 4.496 |
+| Recovery | 1.792 / 5.055 | 1.606 / 3.696 | −0.3% [−2.8, +2.1] | −0.3% [−2.0, +1.9] | 23 | 5 | 58.356 |
+| Writer | 1.369 / 3.685 | 1.310 / 3.487 | +0.01% [−2.1, +2.2] | +0.01% [−1.8, +1.8] | 0 | 0 | 15.465 |
+
+Across the four scenes, four of 40,936 warm frames exceeded 1/60 s.
+All four occurred in Low in pair 82 at frames 17, 35, 36 and 55. None
+used more than 3.98 ms of thread CPU. Frame 36 took 52.40 ms on the
+wall clock. Recovery had 23 overruns (0.22%). The five over 1/30 s were
+pair 24 frame 127, pair 25 frame 215, pair 28 frame 225 and pair 61
+frames 150 and 212. The slowest was pair 61 frame 150, at 58.356 ms of wall
+time and 1.376 ms of CPU. No CPU sample exceeded 1/60 s, including
+first frames. None of the 86 initial impacts in either recovery test
+missed that deadline on the wall clock.
+
 ## Accuracy
 
 [The momentum check](../../src/fleet_fixture.rs) integrates the external
@@ -318,4 +360,7 @@ python3 -B worker_pairs.py fleet-worker-5320487e.csv.gz
 python3 -B worker_pairs.py fleet-worker-5320487e.csv.gz --paired
 python3 -B staging_pairs.py fleet-staging-e5d5619d.csv.gz
 python3 -B staging_pairs.py fleet-staging-5e0b7f35.csv.gz
+python3 -B fleet_compare.py fleet-scenes-5e0b7f35.csv.gz --budget
+python3 -B fleet_compare.py fleet-recovery-5e0b7f35.csv.gz --recovery --budget
+python3 -B fleet_compare.py fleet-writer-5e0b7f35.csv.gz --writer --budget
 ```
