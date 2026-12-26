@@ -10,7 +10,7 @@ def rows(cases=paired.EXPECTED):
     for pair, first in enumerate((0, 1)):
         for build in (first, 1 - first):
             for case, metric in sorted(cases):
-                n = 401 if metric in ("rows", "check", "weld") else 101
+                n = 401 if metric in ("rows", "check", "weld", "bus", "coast") else 101
                 samples = " ".join(str(10 * i + build) for i in range(n, 0, -1))
                 yield [str(pair), str(first), str(build), case, metric, "8", "cafebabef00dfeed", "4", samples]
 
@@ -48,6 +48,14 @@ class TimingSeries(unittest.TestCase):
                 data = list(rows())
                 data[-1][field] = value
                 paired.read_blocks(iter(data))
+
+    def test_solar_recording_requires_both_bus_and_flight(self):
+        data = list(rows(paired.SOLAR))
+        a, b = paired.read_blocks(iter(data))
+        self.assertEqual(a, b)
+        self.assertEqual(a["earth", "coast"], [[2010, 3810, 3970], [2011, 3811, 3971]])
+        with self.assertRaisesRegex(ValueError, "incomplete"):
+            paired.read_blocks(row for row in data if row[4] != "coast")
 
     def test_missing_duplicate_or_unpaired(self):
         data = list(rows())

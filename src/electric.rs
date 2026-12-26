@@ -1,6 +1,8 @@
 //! A connected vehicle shares one electric bus independent of fuel crossfeed.
 //! Each battery keeps its original physical ID through cuts and fractures.
 use super::*;
+#[path = "electric/sun.rs"]
+mod sun;
 
 /// Charge and capacity in EC (kJ), power in EC/s (kW).
 #[derive(Debug, Clone, Default)]
@@ -81,22 +83,7 @@ impl Flight {
     /// Irradiance relative to a perfectly tracking collector at Earth’s
     /// orbital radius. Zero in eclipse and capped at the solar surface.
     pub fn solar_flux(&self) -> f64 {
-        let delta = Body::Sun.position(self.time) - self.pos;
-        let distance = delta.len().max(Body::Sun.radius());
-        let sun = delta * (1. / distance);
-        let visible = Body::ALL
-            .into_iter()
-            .filter(|&body| body != Body::Sun)
-            .all(|body| {
-                let r = body.position(self.time) - self.pos;
-                let along = r.dot(sun);
-                along <= 0. || along >= distance || r.cross(sun).len() >= body.radius()
-            });
-        if visible {
-            (Body::Earth.orbit_radius() / distance).powi(2)
-        } else {
-            0.
-        }
+        sun::flux(self.pos, self.time)
     }
 
     pub(super) fn circuit(&self, outputs: Option<&[f64]>) -> Electricity {

@@ -1,4 +1,4 @@
-"""Collect and compare warm assembly, weld and feed timings in fresh processes."""
+"""Collect and compare assembly, weld, feed and solar timings in fresh processes."""
 import argparse
 import csv
 import filecmp
@@ -21,13 +21,17 @@ METHODS = (
 EXPECTED = {(case, metric) for metrics, cases in METHODS for case in cases for metric in metrics}
 CUTS = {(case, metric) for case in ("kestrel", "saturn", "shared", "private", "isolated")
         for metric in ("craft_cut", "fragment_cut")}
+SOLAR = {(case, "bus") for case in ("umbra", "earth", "moon", "io", "titan", "charon")}
+SOLAR.add(("earth", "coast"))
 PERCENTILES = (50, 95, 99)
 
 
-def collect(path, binaries, pairs):
+def collect(path, binaries, pairs, *, solar=False):
     programs = [p.resolve(strict=True) for p in binaries]
     test_args = ("--ignored", "--nocapture", "--test-threads=1")
-    if len(programs) == 2:
+    if solar:
+        jobs = ((programs, ()),)
+    elif len(programs) == 2:
         jobs = ((programs, ("routing_cut_timing", *test_args)),)
     else:
         assembly, candidate, routing, revised = programs
@@ -69,7 +73,7 @@ def read_blocks(rows):
         pair, first, build = int(pair), int(first), int(build)
         key = (case, metric)
         if expected is None:
-            expected = CUTS if key in CUTS else EXPECTED
+            expected = next((suite for suite in (EXPECTED, CUTS, SOLAR) if key in suite), set())
         if key not in expected or first not in (0, 1) or build not in (0, 1):
             raise ValueError(f"invalid workload or build for {key}")
         if orders.setdefault(pair, first) != first:
@@ -122,11 +126,14 @@ if __name__ == "__main__":
                          metavar=("ASSEMBLY_BEFORE", "ASSEMBLY_AFTER", "ROUTING_BEFORE", "ROUTING_AFTER"))
     capture.add_argument("--collect-cuts", nargs=2, type=Path,
                          metavar=("ROUTING_BEFORE", "ROUTING_AFTER"))
+    capture.add_argument("--collect-solar", nargs=2, type=Path,
+                         metavar=("SOLAR_BEFORE", "SOLAR_AFTER"))
     parser.add_argument("--pairs", type=int, default=30)
     args = parser.parse_args()
-    if args.collect or args.collect_cuts:
+    programs = args.collect or args.collect_cuts or args.collect_solar
+    if programs:
         if args.pairs < 2:
             parser.error("at least two paired processes required")
-        collect(args.series, args.collect or args.collect_cuts, args.pairs)
+        collect(args.series, programs, args.pairs, solar=bool(args.collect_solar))
     with gzip.open(args.series, "rt", newline="") as stream:
         report(read_blocks(csv.reader(stream)))
