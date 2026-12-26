@@ -204,18 +204,25 @@ impl Compression {
                 return None;
             }
             let axis = if i == 0 { n } else { n * -1. };
+            // Project a bounding sphere onto the contact normal in body
+            // coordinates. Only fittings near the clearance plane need
+            // their full orientation and exact support in world axes.
+            let local = body.basis.local(axis);
+            let plane = arms[i].dot(axis) + body.props.center.dot(local);
             for (index, solid) in body.hull.solids().iter().enumerate() {
                 if index == self.features[i].index() || (solid.leg() && body.gear == Gear::Missing)
                 {
                     continue;
                 }
-                let piece = placed(
-                    body.hull.member_piece(solid, body.gear),
-                    body.hull.pose(solid.slot),
-                    body.props.center,
-                    body.basis,
-                );
-                if (arms[i] - piece.support(axis)).dot(axis) < CLEARANCE {
+                let shape = body.hull.member_piece(solid, body.gear);
+                let pose = body.hull.pose(solid.slot);
+                let (center, radius) = shape.bounds();
+                let piece = || placed(shape, pose, body.props.center, body.basis);
+                if plane - pose.point(center).dot(local) > radius + CLEARANCE + 1e-9 {
+                    debug_assert!((arms[i] - piece().support(axis)).dot(axis) >= CLEARANCE);
+                    continue;
+                }
+                if (arms[i] - piece().support(axis)).dot(axis) < CLEARANCE {
                     return None;
                 }
             }

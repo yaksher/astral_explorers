@@ -82,6 +82,22 @@ impl Step<'_> {
             return None;
         }
         let free = ports.map(|p| h * (p.read(v) + half * p.read(&a)));
+        // For ports on the root, the pressure calculation only needs
+        // the root's acceleration per unit load. Free motion and the
+        // accepted loaded step still solve and check the whole frame.
+        if let Some(blocks) = tree
+            && ports.iter().all(|p| p.slot == 0)
+        {
+            let units = ports.map(|p| blocks[0].root_response(p.load(1.)));
+            let per_newton = ports.map(|p| units.map(|u| half * h * p.project(u)));
+            if per_newton
+                .iter()
+                .enumerate()
+                .all(|(i, row)| row[i] > 0. && row.iter().all(|v| v.is_finite()))
+            {
+                return Some(Mobility { free, per_newton });
+            }
+        }
         let mut per_newton = [[0.; N]; N];
         let mut rhs = Scratch::new(n, Loads::default());
         for (j, p) in ports.iter().enumerate() {
@@ -319,6 +335,68 @@ fn t04_reuse_pressure_factor_only_for_an_unchanged_operator() {
         modified,
         solve(&frame, &fuel, h, &mut PressureFactor::default())
     );
+}
+
+#[cfg(test)]
+#[test]
+fn t04_root_ports_match_full_tree_mobility() {
+    use super::{DAMPING, PressureFactor, Structure};
+    use crate::craft::{Craft, Part};
+
+    let mut craft = Craft::decode("KSP7 0 Ba").unwrap();
+    for row in [-30, -10, 10, 30] {
+        craft.attach(Part::GR1, 0, 0, row, 8).unwrap();
+    }
+    let frame = Structure::new(&craft, &craft.check());
+    let stack = &frame.stacks[0];
+    let n = stack.members.len();
+    assert_eq!(n, 33);
+
+    let fuel = vec![0.; n];
+    let masses: Vec<_> = stack.members.iter().map(|m| Mass::new(m, 0.)).collect();
+    let h = 0.001;
+    let half = 0.5 * h;
+    let mut factor = PressureFactor::default();
+    let step = Step {
+        masses: &masses,
+        springs: &stack.springs,
+        history: &frame.history,
+        damping: DAMPING,
+        patch: &[],
+    };
+    // Both forces act at the same off-center point. The shear load
+    // also applies a free couple about the contact normal.
+    let normal = Port {
+        slot: 0,
+        arm: Vec3::new(0.31, -0.18, 0.27),
+        axis: Vec3::X,
+        couple: Vec3::ZERO,
+    };
+    let shear = Port {
+        axis: Vec3::Y,
+        couple: Vec3::X * 0.22,
+        ..normal
+    };
+    let ports = [normal, shear];
+    let mobility = frame
+        .surface_response(0, &fuel, ports, h, Vec3::ZERO, &mut factor)
+        .unwrap();
+    assert!(mobility.per_newton[0][1].abs() > 1e-14);
+
+    let blocks = factor.get(&frame.stacks, 0, &fuel, h).unwrap();
+    let mut load = vec![Loads::default(); n];
+    let mut acceleration = vec![Deflection::default(); n];
+    for (j, port) in ports.into_iter().enumerate() {
+        load[0] = port.load(1.);
+        assert!(step.tree(blocks, half, &load, &mut acceleration));
+        for (i, read) in ports.into_iter().enumerate() {
+            let full = half * h * read.read(&acceleration);
+            assert_eq!(
+                mobility.per_newton[i][j], full,
+                "mobility row {i}, unit load {j}"
+            );
+        }
+    }
 }
 
 #[cfg(test)]
