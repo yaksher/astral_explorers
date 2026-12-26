@@ -8,7 +8,7 @@ import unittest
 from fleet import HEADER, difference, first_frame, groups, load, percentile, read, summarize
 
 
-def fixture(recovery=False):
+def fixture(recovery=False, approach=114):
     out = io.StringIO()
     out.write("running 1 test\n")
     writer = csv.writer(out, lineterminator="\n")
@@ -18,9 +18,10 @@ def fixture(recovery=False):
         for frame in range(first, first + 120):
             released = 4 if scene == "Launch" and frame >= 110 else 0
             contact = scene in ("Launch", "Approach")
+            touch = approach if scene == "Approach" else 114
             writer.writerow((scene, distant, frame, frame, frame + .5,
                              1000 + distant - released, released,
-                             int(contact and frame == 114), int(contact and frame >= 114), 0, 0,
+                             int(contact and frame == touch), int(contact and frame >= touch), 0, 0,
                              "0123456789abcdef"))
     out.write("\ntest fleet_workload ... ok\ntest result: ok. 1 passed\n")
     return out.getvalue()
