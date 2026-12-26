@@ -179,7 +179,7 @@ impl Host {
     pub fn predicted(&self) -> &Session {
         self.prediction
             .as_ref()
-            .map_or(self.session(), |p| p.view(self.session()))
+            .map_or(self.session(), |p| p.displayed(self.session()))
     }
 
     pub fn send(&mut self, order: Order) -> io::Result<()> {

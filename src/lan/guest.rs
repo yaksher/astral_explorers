@@ -65,7 +65,7 @@ impl Guest {
 
     pub fn predicted(&self) -> Option<(&Session, usize)> {
         let (session, pilot) = self.current()?;
-        Some((self.replay.prediction.view(session), pilot))
+        Some((self.replay.prediction.displayed(session), pilot))
     }
 
     pub fn receipt(&self) -> (u64, bool) {

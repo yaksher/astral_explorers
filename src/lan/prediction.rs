@@ -59,6 +59,9 @@ pub(super) struct Prediction {
     frames: VecDeque<Session>,
     spare: Vec<Session>,
     capacity: usize,
+    // Display only. A repair may take multiple polls. Never feed this
+    // invalidated tip to the solver or promote it on a host clock.
+    held: Option<Session>,
     inputs: Vec<Scheduled>,
     anchor: Option<(u64, u32)>,
 }
@@ -71,6 +74,7 @@ impl Prediction {
         self.hashes.clear();
         self.frames.clear();
         self.spare.clear();
+        self.held = None;
         self.capacity = 0;
     }
 
@@ -78,12 +82,37 @@ impl Prediction {
         self.frames.back().unwrap_or(base)
     }
 
+    pub fn displayed<'a>(&'a self, base: &'a Session) -> &'a Session {
+        let tip = self.view(base);
+        // A changed roster, lease or vote must be visible immediately.
+        self.held
+            .as_ref()
+            .filter(|s| {
+                s.tick() > tip.tick()
+                    && s.active == base.active
+                    && s.round == base.round
+                    && s.seats.len() == base.seats.len()
+                    && s.seats
+                        .iter()
+                        .zip(&base.seats)
+                        .all(|(a, b)| a.term == b.term)
+            })
+            .unwrap_or(tip)
+    }
+
+    fn slots(&self) -> usize {
+        self.capacity - usize::from(self.held.is_some())
+    }
+
     pub fn size_history(&mut self, bytes: usize) {
         self.capacity = (HISTORY_BYTES / bytes).clamp(1, MAX_LEAD as usize);
-        while self.frames.len() > self.capacity {
+        if self.capacity == 1 {
+            self.held = None;
+        }
+        while self.frames.len() > self.slots() {
             self.evict();
         }
-        self.spare.truncate(self.capacity - self.frames.len());
+        self.spare.truncate(self.slots() - self.frames.len());
     }
 
     fn evict(&mut self) -> Session {
@@ -94,7 +123,7 @@ impl Prediction {
     }
 
     pub fn recycle(&mut self, frame: Session) {
-        if self.frames.len() + self.spare.len() < self.capacity {
+        if self.frames.len() + self.spare.len() < self.slots() {
             self.spare.push(frame);
         }
     }
@@ -126,6 +155,12 @@ impl Prediction {
     }
 
     fn invalidate_after(&mut self, tick: u64) {
+        if self.capacity > 1
+            && self.held.is_none()
+            && self.frames.back().is_some_and(|s| s.tick() > tick)
+        {
+            self.held = self.frames.pop_back();
+        }
         while self.frames.back().is_some_and(|s| s.tick() > tick) {
             self.spare.push(self.frames.pop_back().unwrap());
         }
@@ -163,7 +198,7 @@ impl Prediction {
             }
             self.spare.push(candidate);
         }
-        self.spare.extend(self.frames.drain(..));
+        self.invalidate_after(tick);
         None
     }
 
@@ -172,7 +207,9 @@ impl Prediction {
             self.size_history(checkpoint::fingerprint(base).1);
         }
         let target = target.min(base.tick().saturating_add(MAX_LEAD));
-        for step in 0..30 {
+        // One relayed input can invalidate two full legs of the trip.
+        // Allow that correction to finish if it fits the time budget.
+        for step in 0..MAX_LEAD {
             let tick = self.view(base).tick();
             if tick >= target {
                 break;
@@ -184,7 +221,10 @@ impl Prediction {
             if step != 0 && started.elapsed() >= Duration::from_millis(budget_ms) {
                 break;
             }
-            let mut game = if self.frames.len() == self.capacity {
+            if self.held.as_ref().is_some_and(|s| s.tick() <= tick + 1) {
+                self.spare.push(self.held.take().unwrap());
+            }
+            let mut game = if self.frames.len() == self.slots() {
                 // At capacity one the evicted image is already the tip.
                 let mut slot = self.evict();
                 if let Some(tip) = self.frames.back() {
@@ -267,6 +307,40 @@ mod tests {
     }
 
     #[test]
+    fn t10_an_unfinished_correction_never_displays_a_partial_rewind() {
+        let craft = Craft::decode("KSP7 0 AaBaDa").unwrap();
+        let mut game = Session::new(&craft, Site::Orbit).unwrap();
+        game.join(&craft, Site::Orbit).unwrap();
+        let mut branch = Prediction::default();
+        branch.confirm(0, checkpoint::digest(&game));
+        reach(&mut branch, &game, 62);
+        let old = checkpoint::encode(branch.displayed(&game)).unwrap();
+        branch.hint(hint(&game, 2, 1, Command::Throttle(0.6)));
+        let spent = Instant::now() - Duration::from_millis(10);
+        branch.advance(&game, 63, spent);
+        assert_eq!(branch.view(&game).tick(), 3);
+        assert_eq!(checkpoint::encode(branch.displayed(&game)).unwrap(), old);
+        branch.hint(hint(&game, 2, 2, Command::Throttle(0.7)));
+        branch.advance(&game, 64, spent);
+        assert_eq!(checkpoint::encode(branch.displayed(&game)).unwrap(), old);
+        reach(&mut branch, &game, 64);
+        assert!(branch.held.is_none());
+        assert_eq!(branch.displayed(&game).tick(), 64);
+        assert_eq!(branch.displayed(&game).seats[1].sequence, 2);
+        assert_eq!(
+            branch.displayed(&game).world().ship(1).unwrap().throttle,
+            0.7
+        );
+
+        // No old cockpit may survive a replacement checkpoint or lease.
+        branch.hint(hint(&game, 0, 3, Command::Sas));
+        assert!(game.leave(1) && game.rejoin(1));
+        assert_eq!(branch.displayed(&game).tick(), 0);
+        branch.rebase();
+        assert!(branch.held.is_none());
+    }
+
+    #[test]
     fn t10_eviction_preserves_confirmation_and_recycled_images_are_independent() {
         let craft = Craft::decode("KSP7 0 AaBaDa").unwrap();
         let mut game = Session::new(&craft, Site::Orbit).unwrap();
@@ -280,7 +354,8 @@ mod tests {
         let burn = hint(&game, 8, 1, Command::Throttle(0.8));
         branch.hint(burn.clone());
         assert_eq!(branch.view(&game).tick(), 8);
-        assert_eq!(branch.spare.len(), 2);
+        assert_eq!(branch.spare.len(), 1);
+        assert_eq!(branch.displayed(&game).tick(), 10);
         reach(&mut branch, &game, 10);
         assert!(initial != checkpoint::encode(branch.view(&game)).unwrap());
         for tick in 1..=10 {
