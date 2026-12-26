@@ -63,6 +63,13 @@ repeat its own warmup recording and physical event log. The optional
 each build's checked-in results. Every CSV must have one thread timing per
 recorded tick. Use a fresh output filename.
 
+Add `--window 36710 38000 --window 58892 61133` to the capture command to
+measure two stretches of the same flight. Each window includes both tick
+numbers. The driver appends windows in tick order after the standard cases.
+The report reads these bounds from the CSV. Choose windows that fit both
+recordings and check the event log before comparing different trajectories.
+Events can move across a fixed tick boundary.
+
 The report gives median thread nanoseconds per tick and median within-run
 percentiles. The first 12,000 lunar ticks cover the same number of steps
 even when touchdown moves. Each percentage compares a build with its

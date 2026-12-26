@@ -8,6 +8,17 @@ HEADER = ("pair", "build", "case", "ticks", "total_ns", "p50_ns", "p95_ns", "p99
 BUILDS = ("base", "candidate")
 CASES = ("lune", "first_12000", "formation", "closing", "impact", "avoid")
 METRICS = ("ns_per_tick", "p50_ns", "p95_ns", "p99_ns")
+MAX_TICKS = 5_184_000
+
+
+def window_bounds(name):
+    """Return inclusive bounds for a canonical lunar window name."""
+    match = re.fullmatch(r"lune_([1-9][0-9]{0,6})_([1-9][0-9]{0,6})", name)
+    if match:
+        start, end = map(int, match.groups())
+        if 1 <= start <= end <= MAX_TICKS:
+            return start, end
+    raise ValueError(f"invalid lunar window name: {name!r}")
 
 
 def count(text, context):
@@ -21,7 +32,25 @@ def read(source):
     if tuple(next(reader, ())) != HEADER:
         raise ValueError("unexpected replay CSV header")
     rows = list(reader)
-    block = len(BUILDS) * len(CASES)
+    if not rows or len(rows[0]) != len(HEADER) or rows[0][1] not in BUILDS:
+        raise ValueError("invalid first replay row")
+    # Windows follow the standard cases in the first build's first run.
+    first = rows[0][1]
+    end = 0
+    while end < len(rows) and len(rows[end]) >= 2 and rows[end][:2] == ["1", first]:
+        end += 1
+    windows = []
+    previous = (0, 0)
+    for row in rows[len(CASES):end]:
+        if len(row) != len(HEADER):
+            raise ValueError("invalid lunar window row")
+        bounds = window_bounds(row[2])
+        if bounds <= previous:
+            raise ValueError("lunar windows must be distinct and ordered by bounds")
+        previous = bounds
+        windows.append(row[2])
+    cases = (*CASES, *windows)
+    block = len(BUILDS) * len(cases)
     if len(rows) < 2 * block or len(rows) % block:
         raise ValueError("need at least two complete paired blocks")
     runs, firsts, lengths = {}, [], {}
@@ -32,13 +61,13 @@ def read(source):
         first = rows[offset][1]
         firsts.append(first)
         order = (first, BUILDS[1 - BUILDS.index(first)])
-        for i, (build, case) in enumerate((b, c) for b in order for c in CASES):
+        for i, (build, case) in enumerate((b, c) for b in order for c in cases):
             row = rows[offset + i]
             context = f"pair {pair}/{build}/{case}"
             if len(row) != len(HEADER) or row[:3] != [str(pair), build, case]:
                 raise ValueError(f"{context}: unexpected row {row[:3]}")
             ticks, total, p50, p95, p99 = (count(v, context) for v in row[3:])
-            if not 1 <= ticks <= 5_184_000:
+            if not 1 <= ticks <= MAX_TICKS:
                 raise ValueError(f"{context}: ticks outside the KMR limits")
             if (case == "first_12000" and ticks != 12000) or (case == "lune" and ticks < 12000):
                 raise ValueError(f"{context}: invalid 12000-tick prefix length")
@@ -56,6 +85,10 @@ def read(source):
                 whole = total
             elif case == "first_12000" and total > whole:
                 raise ValueError(f"{context}: prefix longer than full flight in CPU time")
+            elif case in windows:
+                start, end = window_bounds(case)
+                if end > lengths[build, "lune"] or ticks != end - start + 1 or total > whole:
+                    raise ValueError(f"{context}: invalid lunar window length or CPU total")
             runs[pair, build, case] = (total / ticks, p50, p95, p99)
     if len(firsts) % 2 or any(firsts.count(b) != len(firsts) // 2 for b in BUILDS):
         raise ValueError("expected a positive even number of balanced pairs")
@@ -68,7 +101,7 @@ def summarize(source, output):
     draws = [rng.choices(range(pairs), k=pairs) for _ in range(10_000)]
     writer = csv.writer(output, lineterminator="\n")
     writer.writerow(("case", "metric", "pairs", "base", "candidate", "change_pct", "low95_pct", "high95_pct"))
-    for case in CASES:
+    for case in dict.fromkeys(case for _, _, case in runs):
         for i, metric in enumerate(METRICS):
             base, candidate = ([runs[pair, build, case][i] for pair in range(1, pairs + 1)]
                                for build in BUILDS)
