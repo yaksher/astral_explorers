@@ -261,6 +261,16 @@ impl Writer {
     }
 }
 
+/// A checkpoint can match its own clock while every subsequent simulation
+/// step diverges. Only a verified later tick proves replay works again.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Recovery {
+    #[default]
+    Healthy,
+    AwaitingProgress,
+    RetryingFull,
+}
+
 #[derive(Default)]
 struct Replay {
     // Tests can reproduce a fixed replay rate regardless of machine load.
@@ -277,7 +287,8 @@ struct Replay {
     queued_clocks: usize,
     publish_next_clock: bool,
     verified: bool,
-    verifying_repair: bool,
+    recovery: Recovery,
+    restored_at: u64,
     receipt: (u64, bool),
 }
 
@@ -310,7 +321,9 @@ impl Replay {
         self.queued_clocks -= 1;
         self.receipt = clock.receipt;
         self.verified = true;
-        self.verifying_repair = false;
+        if clock.tick > self.restored_at {
+            self.recovery = Recovery::Healthy;
+        }
     }
 
     fn catch_up(&mut self, elapsed: impl Fn(usize) -> Duration) -> io::Result<usize> {
