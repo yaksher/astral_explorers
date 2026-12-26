@@ -15,9 +15,11 @@ STRESS = ("pair,first,build,players,ms,jitter,join_polls,end_crc,up,down,udp,bac
 CAPACITY = ("pair,first,build,players,ms,limit,up,down,age95,other_age95,recovery,accepted,repairs,"
             "host_n,host_steps,host_cpu,host_p50,host_p95,host_p99,"
             "guest_n,guest_steps,guest_cpu,guest_p50,guest_p95,guest_p99")
+DEADLINES = "pair,first,build,players,ms,jitter,sent,missed,delay50,delay95"
 CASES = {(str(p), str(t), d) for p, d in [(2, "false"), (4, "false"), (4, "true")]
          for t in (20, 80, 180, 500)}
 LIMITS = {("4", "80", limit) for limit in ("0", "256")}
+PATHS = {("2", str(ms), jitter) for ms in (20, 80, 180, 500) for jitter in ("false", "true")}
 SEED = 5073
 
 
@@ -29,6 +31,8 @@ def run(binary, ticks, header):
         env.update(ASTRAL_LAN_CRAFT="trainer", ASTRAL_LAN_PERIOD="1")
     elif header == CAPACITY:
         case, tag = "lan_control_capacity", "CAPACITY,"
+    elif header == DEADLINES:
+        case, tag = "lan_discrete_deadlines", "DEADLINES,"
     result = subprocess.run(
         [str(binary.resolve()), case, "--ignored", "--nocapture", "--test-threads=1"],
         env=env, capture_output=True, text=True,
@@ -38,12 +42,15 @@ def run(binary, ticks, header):
     rows = [line.split(",")[1:] for line in result.stderr.splitlines() if line.startswith(tag)]
     if header == STRESS and "21 parts per craft, one stick sample every 1 poll" not in result.stderr:
         raise ValueError("Both executables must include the trainer stress workload")
-    cases = CASES
+    cases, size = CASES, "n" if header == HEADER else "host_n"
     if header == CAPACITY:
         cases = LIMITS
         rows = [["4", "80", *row] for row in rows]
+    elif header == DEADLINES:
+        cases, size = PATHS, "sent"
+        rows = [["2", *row] for row in rows]
     fields = header.split(",")[3:]
-    count = fields.index("n" if header == HEADER else "host_n")
+    count = fields.index(size)
     if (len(rows) != len(cases) or {tuple(row[:3]) for row in rows} != cases
             or any(len(row) != len(fields) or int(row[count]) != ticks for row in rows)):
         raise ValueError(f"Incomplete benchmark in {binary}: {result.stderr}")
@@ -51,7 +58,7 @@ def run(binary, ticks, header):
 
 
 def collect(args):
-    header = CAPACITY if args.capacity else STRESS if args.stress else HEADER
+    header = args.header
     rng = random.Random(SEED)
     order = ["before", "after"] * (args.pairs // 2)
     if args.pairs % 2:
@@ -77,25 +84,29 @@ def collect(args):
 def summarize(path):
     with path.open(newline="") as source:
         rows = list(csv.DictReader(source))
-    capacity = bool(rows and "limit" in rows[0])
-    cases = LIMITS if capacity else CASES
+    fields = rows[0] if rows else {}
+    cases = LIMITS if "limit" in fields else PATHS if "missed" in fields else CASES
     n = len(rows) // (2 * len(cases))
     if n < 2 or len(rows) != n * 2 * len(cases):
         raise ValueError("Need at least two complete process pairs")
     rng = random.Random(SEED)
     draws = [rng.choices(range(n), k=n) for _ in range(10_000)]
-    stress = "jitter" in rows[0]
-    mode = "jitter" if stress else "direct"
-    identity = ("host_n", "guest_n") if stress else ("forecast_crc", "n")
-    metrics = (("lag95", "guest_steps", "guest_cpu", "guest_p95", "guest_p99") if stress else
-               ("cpu_ns", "cpu95_ns", "cpu99_ns", "p50_ns", "p95_ns", "p99_ns"))
-    if capacity:
+    if "limit" in fields:
         mode = "limit"
         identity = ("host_n", "guest_n", "accepted")
         metrics = ("up", "down", "age95", "other_age95", "recovery", "guest_steps", "guest_cpu",
                    "guest_p95", "guest_p99")
         if any(r["accepted"] != "1440" or r["repairs"] != "0" for r in rows):
             raise ValueError("Capacity comparison requires all orders and no repairs")
+    elif "missed" in fields:
+        mode, identity = "jitter", ("sent",)
+        metrics = ("missed", "delay50", "delay95")
+    elif "jitter" in fields:
+        mode, identity = "jitter", ("host_n", "guest_n")
+        metrics = ("lag95", "guest_steps", "guest_cpu", "guest_p95", "guest_p99")
+    else:
+        mode, identity = "direct", ("forecast_crc", "n")
+        metrics = ("cpu_ns", "cpu95_ns", "cpu99_ns", "p50_ns", "p95_ns", "p99_ns")
     print(f"players,ms,{mode},metric,before,after,gain_pct,low95,high95")
     for key in sorted(cases, key=lambda k: (k[0], k[2], int(k[1]))):
         group = [r for r in rows if (r["players"], r["ms"], r[mode]) == key]
@@ -120,14 +131,22 @@ if __name__ == "__main__":
     parser.add_argument("--before", type=Path)
     parser.add_argument("--after", type=Path)
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--stress", action="store_true", help="collect 60 Hz trainer runs over sockets")
-    mode.add_argument("--capacity", action="store_true", help="collect control bandwidth runs over sockets")
-    parser.add_argument("--ticks", type=int, default=360)
+    parser.set_defaults(header=HEADER)
+    mode.add_argument("--stress", action="store_const", dest="header", const=STRESS,
+                      help="collect 60 Hz trainer runs over sockets")
+    mode.add_argument("--capacity", action="store_const", dest="header", const=CAPACITY,
+                      help="collect control bandwidth runs over sockets")
+    mode.add_argument("--deadlines", action="store_const", dest="header", const=DEADLINES,
+                      help="measure discrete input deadlines on steady and jittery paths")
+    parser.add_argument("--ticks", type=int)
     parser.add_argument("--pairs", type=int, default=30)
     args = parser.parse_args()
     if args.before or args.after:
-        if args.capacity and args.ticks != 360:
-            parser.error("Capacity runs use exactly 360 ticks")
+        fixed = {DEADLINES: 808, CAPACITY: 360}.get(args.header)
+        if args.ticks is None:
+            args.ticks = fixed or 360
+        if fixed and args.ticks != fixed:
+            parser.error("Deadline runs use 808 ticks and capacity runs use 360")
         if not (args.before and args.after and args.ticks > 0 and args.pairs >= 2):
             parser.error("Supply both builds, at least one tick and at least two pairs")
         collect(args)

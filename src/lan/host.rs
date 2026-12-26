@@ -67,6 +67,7 @@ impl Peer {
     fn receive(
         &mut self,
         now: Instant,
+        present: u64,
         scratch: &mut wire::ReceiveBuffer,
         batch: &mut Vec<Scheduled>,
     ) -> io::Result<()> {
@@ -84,6 +85,7 @@ impl Peer {
                     let mut bytes = bytes;
                     let tick = wire::number(&mut bytes)?;
                     let order = wire::decode(bytes)?;
+                    self.rtt.input(present, tick, now);
                     batch.push(Scheduled {
                         tick,
                         pilot: self.pilot,
@@ -453,10 +455,11 @@ impl Host {
     pub(super) fn service(&mut self, now: Instant) -> io::Result<()> {
         let mut batch = Vec::new();
         let mut lost = Vec::new();
+        let present = self.present();
         self.peers.retain_mut(|peer| {
             let before = batch.len();
             if peer
-                .receive(now, &mut self.listener.scratch, &mut batch)
+                .receive(now, present, &mut self.listener.scratch, &mut batch)
                 .is_ok()
             {
                 return true;
@@ -517,7 +520,7 @@ impl Host {
         let requested = self
             .peers
             .iter()
-            .map(|p| p.rtt.delay())
+            .map(|p| p.rtt.delay(now))
             .max()
             .unwrap_or_default();
         let steps = self.delay.steps(requested);

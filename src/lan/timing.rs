@@ -6,6 +6,10 @@ pub(super) const MIN_DELAY: u8 = 3;
 pub(super) const MAX_DELAY: u8 = 36;
 const SAMPLES: usize = 32;
 const MAX_EXTRAPOLATION: u8 = 6;
+// A brief burst may block inputs even when no clock was available to
+// echo. Keep at most another 50 ms of slack for a repeat of that burst.
+const INPUT_MARGIN: u8 = 3;
+const INPUT_WINDOW: Duration = Duration::from_secs(2);
 
 fn control_ticks(elapsed: Duration) -> u8 {
     let ticks = (elapsed.as_nanos() * 60 + 500_000_000) / 1_000_000_000;
@@ -24,6 +28,7 @@ pub(super) struct Rtt {
     count: usize,
     median: u8,
     p95: u8,
+    peak_input: Option<(Instant, u8)>,
 }
 
 impl Rtt {
@@ -59,14 +64,37 @@ impl Rtt {
         self.median.max(u8::from(self.count != 0))
     }
 
+    /// The difference between our input clock at receipt and the target
+    /// is the minimum buffer that would have kept this tick open. Only
+    /// future deadlines change. Ancient orders cannot train the buffer.
+    pub(super) fn input(&mut self, present: u64, target: u64, now: Instant) {
+        let needed = present.saturating_sub(target);
+        if needed > u64::from(MAX_DELAY) {
+            return;
+        }
+        let needed = needed as u8;
+        if self.peak_input.is_none_or(|(when, peak)| {
+            needed >= peak || now.saturating_duration_since(when) >= INPUT_WINDOW
+        }) {
+            self.peak_input = Some((now, needed));
+        }
+    }
+
     /// Budget half the tail RTT plus two ticks for polling and jitter.
-    pub(super) fn delay(&self) -> u8 {
+    /// A recent input can raise the floor without moving guest timestamps.
+    pub(super) fn delay(&self, now: Instant) -> u8 {
         if self.count == 0 {
             // During the first round trip, growing on alternate polls
             // banks one tick for each tick of estimated one-way transit.
             return MAX_DELAY;
         }
-        (self.p95.div_ceil(2) + 2).clamp(MIN_DELAY, MAX_DELAY)
+        let nominal = (self.p95.div_ceil(2) + 2).clamp(MIN_DELAY, MAX_DELAY);
+        if let Some((when, peak)) = self.peak_input
+            && now.saturating_duration_since(when) < INPUT_WINDOW
+        {
+            return peak.clamp(nominal, nominal + INPUT_MARGIN);
+        }
+        nominal
     }
 }
 
@@ -174,7 +202,7 @@ mod tests {
             rtt.echo(probe, now);
             rtt.echo(probe, now + Duration::from_millis(500));
             rtt.echo(probe + 1, now);
-            (rtt.ticks(), rtt.delay())
+            (rtt.ticks(), rtt.delay(now))
         };
         for n in 0..32 {
             assert_eq!(sample(n, 100), (6, 5));
@@ -187,6 +215,66 @@ mod tests {
         assert_eq!(sample(66, 1), (1, MIN_DELAY));
         assert_eq!(sample(67, 1000), (1, MIN_DELAY));
         assert_eq!(sample(68, 1000), (1, 32));
+    }
+
+    #[test]
+    fn t10_actual_input_age_can_cover_an_unobserved_burst_then_expires() {
+        let mut rtt = Rtt::default();
+        let start = Instant::now();
+        let probe = rtt.probe(start);
+        let now = start + Duration::from_millis(100);
+        rtt.echo(probe, now);
+        assert_eq!((rtt.ticks(), rtt.delay(now)), (6, 5));
+        rtt.input(100, 101, now);
+        rtt.input(100, 95, now);
+        assert_eq!(rtt.delay(now), 5);
+        // A control arrived two ticks after its deadline. Steady probes
+        // and on-time controls must not erase the peak or move the guest.
+        rtt.input(100, 93, now);
+        rtt.input(100, 96, now);
+        let burst = now + Duration::from_millis(1700);
+        assert_eq!((rtt.ticks(), rtt.delay(burst)), (6, 7));
+        rtt.input(202, 195, burst);
+        assert_eq!(rtt.delay(now + INPUT_WINDOW), 7);
+        assert_eq!(rtt.delay(burst + INPUT_WINDOW), 5);
+
+        let later = burst + INPUT_WINDOW;
+        rtt.input(322, 1, later);
+        assert_eq!(rtt.delay(later), 5, "a stale order raised the delay");
+        rtt.input(322, 300, later);
+        assert_eq!(rtt.delay(later), 5 + INPUT_MARGIN);
+        assert_eq!(rtt.delay(later + INPUT_WINDOW), 5);
+    }
+
+    #[test]
+    fn t10_steady_inputs_and_repeated_uplink_bursts_meet_learned_deadlines() {
+        for (ms, nominal, peak) in [(67, 4, 6), (167, 7, 10), (367, 13, 16), (1017, 33, 36)] {
+            let mut rtt = Rtt::default();
+            let start = Instant::now();
+            let probe = rtt.probe(start);
+            let now = start + Duration::from_millis(ms);
+            rtt.echo(probe, now);
+            let mut delay = Delay::default();
+            for _ in 0..120 {
+                delay.steps(rtt.delay(now));
+            }
+            assert_eq!(delay.ticks(), nominal);
+            let mut tick = 200;
+            for frame in 0..=505 {
+                let now = now + Duration::from_secs_f64(frame as f64 / 60.);
+                let present = tick + u64::from(delay.ticks());
+                let burst = frame >= 202 && frame % 101 == 0;
+                let age = if burst { peak } else { nominal - 1 };
+                let target = present - u64::from(age);
+                rtt.input(present, target, now);
+                assert_eq!(target < tick, frame == 202, "RTT {ms} ms at {frame}");
+                tick += delay.steps(rtt.delay(now)) as u64;
+                assert!((nominal..=peak).contains(&delay.ticks()));
+                if frame < 202 {
+                    assert_eq!(delay.ticks(), nominal);
+                }
+            }
+        }
     }
 
     #[test]

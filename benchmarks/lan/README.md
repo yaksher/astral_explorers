@@ -55,6 +55,46 @@ LAN,players,ms,jitter,join_polls,end_crc,up,down,udp,backwards,behind,lag95,max_
   input generation, rendering and sleeping. The game still enforces replay
   budgets with the real clock, so host load affects results.
 
+## Discrete control deadlines
+
+```sh
+RUSTC_WRAPPER= cargo test --frozen --release --no-default-features --lib lan_discrete_deadlines -- --ignored --nocapture --test-threads=1
+python3 benchmarks/lan/compare.py deadlines.csv --deadlines --before /path/to/old-test-binary --after /path/to/new-test-binary
+```
+
+One guest on a player host sends an SAS toggle at every phase of eight
+101-poll cycles after 240 warmup polls. This probes whether an edge would
+arrive on time at any instant. Sticks and throttle would hide misses
+because the server can retime them. Each `DEADLINES` row gives one-way
+delay in ms, jitter on/off, toggles sent, missed deadlines, and median
+and p95 host delay in ticks. The host's input clock advances one tick
+per poll. Subtract the committed tick from that clock to obtain its delay.
+
+The real sockets can stall even with constant simulated latency. An early
+trial missed a toggle at 180 ms on a steady path. The benchmark counts
+all misses, checks that the guest sees a rejection when any occur, and
+requires byte-identical final checkpoints and no repairs. The deterministic
+clock tests require zero misses at constant delay and on repeats of a
+burst that fits the reserve. The host cannot anticipate the first burst.
+
+The [30 paired release runs](deadlines.csv) use the 9e6b9f40 simulation,
+the same AEL v8 adapter and probe, and either the 7f1635de timing rule
+or the two-second input reserve. Summarize them with
+`python3 benchmarks/lan/compare.py benchmarks/lan/deadlines.csv`.
+
+| One-way delay with jitter | Median missed toggles per 808, before → after | Median paired decrease (95% interval) | Median host delay in ticks, before → after |
+| --- | ---: | ---: | ---: |
+| 20 ms | 8 → 1 | 87.5% (87.5–87.5%) | 5 → 6 |
+| 80 ms | 16 → 2 | 87.5% (87.1–87.5%) | 9 → 10 |
+| 180 ms | 18 → 5 | 73.0% (63.3–78.3%) | 15 → 16 |
+| 500 ms | 24 → 3 | 87.5% (87.5–87.5%) | 33 → 36 |
+
+Across the jitter trials 1,973 of 96,960 toggles missed before and 379
+after. The steady routes missed 12 and 9 of 96,960 respectively. Their
+median host delays stayed at 5, 8, 14 and 33 ticks. A slower peer can
+increase commitment delay for the whole flight. The extra reserve is
+limited to three ticks and the previous 36-tick ceiling still applies.
+
 ## Control channel capacity
 
 ```sh

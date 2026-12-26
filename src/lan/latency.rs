@@ -446,6 +446,50 @@ fn lan_control_capacity() {
 }
 
 #[test]
+#[ignore = "release deadline probe with loopback sockets"]
+fn lan_discrete_deadlines() {
+    let craft = Craft::decode("KSP7 0 AaBaDa").unwrap();
+    for ms in [20, 80, 180, 500] {
+        for jitter in [false, true] {
+            let mut lab = Lab::new(&craft, 2, Path { ms, jitter }, false);
+            lab.until(Lab::ready);
+            while lab.wall < 240 {
+                lab.tick(true);
+            }
+            // Probe every phase of the relay's 101-poll jitter pattern.
+            // Each toggle is an edge. Unlike a stick or throttle sample
+            // it cannot be retimed when its target tick has closed.
+            let cursor = lab.host.writer.cursor;
+            let mut delays = Vec::new();
+            for _ in 0..8 * 101 {
+                let now = lab.now();
+                lab.clients[0].send(Command::Sas, now, lab.wall);
+                lab.tick(true);
+                let present = lab.wall + u64::from(timing::MIN_DELAY);
+                delays.push(present - lab.host.session().tick());
+            }
+            for _ in 0..120 {
+                lab.tick(true);
+            }
+            lab.finish();
+            let sent = lab.clients[0].sequence;
+            let accepted = lab.host.writer.cursor - cursor;
+            delays.sort_unstable();
+            let median = delays[delays.len() / 2];
+            let p95 = delays[(delays.len() * 95).div_ceil(100) - 1];
+            let missed = sent - accepted;
+            eprintln!("DEADLINES,{ms},{jitter},{sent},{missed},{median},{p95}");
+            assert_eq!(lab.stats.repairs, 0);
+            // Real TCP scheduling can delay a poll even on the steady
+            // route. Record those misses too, and verify the refusal
+            // reached the pilot instead of silently losing an order.
+            assert_eq!(missed != 0, lab.clients[0].guest.last_rejection() != 0);
+            assert!(accepted > 0);
+        }
+    }
+}
+
+#[test]
 #[ignore = "requires loopback sockets"]
 fn t10_headless_authority_handles_four_changing_links() {
     // Resume an empty dedicated server. P1 has the slowest link, so
