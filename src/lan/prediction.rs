@@ -126,21 +126,23 @@ impl Prediction {
 
     pub fn displayed<'a>(&'a self, base: &'a Session) -> &'a Session {
         let tip = self.view(base);
-        // A peer can drop out or return while another cockpit is rebuilding.
-        // Keep that cockpit's whole previous frame and its old input stamp
-        // across the gap. A new ship, ballot or change of pilot authority on
-        // an occupied station still supersedes the previous frame.
+        // A peer can leave or return during a correction. A forecast can
+        // also cross an impact before the confirmed fleet does. Both
+        // change the round without necessarily changing pilot authority.
+        // Compare actual votes and rates even when round numbers coincide.
         self.held
             .as_ref()
             .filter(|s| {
                 let changed = s.active ^ base.active;
                 s.tick() > tip.tick()
                     && (s.round == base.round
-                        || (changed != 0
-                            && s.vote == base.vote
-                            && s.run.warp() == base.run.warp()
-                            && s.next_id == base.next_id
-                            && s.vehicles.len() == base.vehicles.len()))
+                        || changed != 0
+                        || (s.round > base.round
+                            && s.world().collision_count > base.world().collision_count))
+                    && s.vote == base.vote
+                    && s.run.warp() == base.run.warp()
+                    && s.next_id == base.next_id
+                    && s.vehicles.len() == base.vehicles.len()
                     && s.seats.len() == base.seats.len()
                     && s.seats
                         .iter()
@@ -769,6 +771,59 @@ mod tests {
         assert_eq!(
             checkpoint::encode(branch.view(&game)).unwrap(),
             checkpoint::encode(&game).unwrap()
+        );
+    }
+
+    #[test]
+    fn t10_an_anticipated_collision_holds_the_complete_view_but_not_over_a_vote() {
+        let craft = Craft::docking_trainer();
+        let mut base = Session::new(&craft, Site::Orbit).unwrap();
+        base.join(&craft, Site::Orbit).unwrap();
+        // Leave the ports disarmed so the approach ends in a real impact.
+        base.run.sim.docking_fixture();
+        let mut contact = base.clone();
+        while contact.world().collision_count == 0 {
+            assert!(contact.tick() < 750);
+            contact.advance();
+        }
+        while base.tick() + 12 < contact.tick() {
+            base.advance();
+        }
+        let target = contact.tick();
+        let mut branch = Prediction::default();
+        branch.confirm(base.tick(), checkpoint::digest(&base));
+        reach(&mut branch, &base, target);
+        let old = checkpoint::encode(branch.displayed(&base)).unwrap();
+        assert!(old == checkpoint::encode(&contact).unwrap());
+        assert!(contact.round > base.round);
+        let late = hint(&base, base.tick() + 1, 1, Command::Sas);
+        branch.relay(late.clone());
+        branch.advance_while(&base, target, |step| step < 1);
+        assert!(branch.view(&base).tick() < target);
+        assert_eq!(branch.view(&base).world().collision_count, 0);
+        assert_eq!(branch.displayed(&base).tick(), target);
+        assert!(checkpoint::encode(branch.displayed(&base)).unwrap() == old);
+
+        // A real proposal and the forecast impact can independently
+        // advance to the same round. The ballot still takes priority.
+        let mut voted = base.clone();
+        let proposal = hint(&base, base.tick(), 1, Command::Select(WarpMode::Time, 3));
+        assert!(voted.submit(1, proposal.order));
+        assert!(voted.vote.is_some());
+        assert_eq!(voted.round, contact.round);
+        assert!(branch.displayed(&voted).tick() < target);
+
+        reach(&mut branch, &base, target);
+        while base.tick() < target {
+            if base.tick() == late.tick {
+                assert!(base.submit(1, late.order.clone()));
+            }
+            base.advance();
+        }
+        assert!(branch.held.is_none());
+        assert!(
+            checkpoint::encode(branch.displayed(&base)).unwrap()
+                == checkpoint::encode(&base).unwrap()
         );
     }
 
