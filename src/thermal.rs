@@ -3,7 +3,7 @@
 //! individual shell is itself split between the two bodies.
 use crate::{
     craft::{Instance, Report, Slots, structure::Structure},
-    flight::{ShellSection, Stage},
+    flight::{PartCrush, ShellSection, Stage},
 };
 use std::f64::consts::PI;
 
@@ -173,32 +173,46 @@ impl Network {
         let mut stores = Vec::with_capacity(parts.len());
         for (i, v) in parts.iter().enumerate() {
             let spec = v.hardware();
-            let width = f64::from(v.width());
             let top = i == 0 || parts[i - 1].column != v.column;
-            let ends = u8::from(top) + u8::from(v.exposed);
             let cut = section(ids[i]);
-            let share = if cut == ShellSection::Whole { 1. } else { 0.5 };
-            let area = v.wing.map_or_else(
-                || {
-                    if spec.tapered() {
-                        let a = f64::from(spec.top_width) * 0.5;
-                        let b = f64::from(spec.bottom_width) * 0.5;
-                        PI * (share * (a + b) * (a - b).hypot(f64::from(spec.height))
-                            + f64::from(u8::from(top)) * a * a
-                            + f64::from(u8::from(v.exposed)) * b * b)
+            let mut size = grid::dimensions(*v);
+            let area = if let Some(w) = v.wing {
+                2. * w.area()
+            } else if cut != ShellSection::Whole || spec.tapered() {
+                // Use the rest shape on each side of the tear. The
+                // thermal grid does not follow individual local dents.
+                let shell = PartCrush {
+                    section: cut,
+                    ..PartCrush::default()
+                };
+                let [a, b] = shell.tank_radii(spec);
+                let length = f64::from(spec.height) - shell.removed_length(spec);
+                if cut != ShellSection::Whole {
+                    let diameter = 2. * a.max(b);
+                    size = [diameter, length, diameter];
+                }
+                PI * ((a + b) * (a - b).hypot(length)
+                    + if top || cut == ShellSection::Aft {
+                        a * a
                     } else {
-                        PI * width
-                            * (share * f64::from(spec.height) + f64::from(ends) * width * 0.25)
+                        0.
                     }
-                },
-                |w| 2. * w.area(),
-            );
+                    + if v.exposed || cut == ShellSection::Fore {
+                        b * b
+                    } else {
+                        0.
+                    })
+            } else {
+                let ends = u8::from(top) + u8::from(v.exposed);
+                let width = size[0];
+                PI * width * (f64::from(spec.height) + f64::from(ends) * width * 0.25)
+            };
             stores.push(Store {
                 id: ids[i],
                 dry_capacity: cut.dry_share(spec) * v.dry() * 850.,
                 area,
                 limit: spec.heat_limit,
-                conductance: grid::conductances(*v, share),
+                conductance: grid::conductances(*v, size),
             });
         }
         Self { stores, links }
@@ -610,6 +624,154 @@ mod tests {
     use super::*;
     use crate::craft::{Craft, Part};
 
+    // F'(T) = 1/(T^4 - A^4). Invert the exact time integral on the
+    // initial side of equilibrium A, independently of the stepper.
+    fn exact_radiation(t: f64, flux: f64, dt: f64, capacity_per_area: f64) -> f64 {
+        let a = (EQUILIBRIUM.powi(4) + flux / EMISSIVITY_SIGMA)
+            .sqrt()
+            .sqrt();
+        let f = |t: f64| (((t - a) / (t + a)).abs().ln() - 2. * (t / a).atan()) / (4. * a.powi(3));
+        let target = f(t) - dt * EMISSIVITY_SIGMA / capacity_per_area;
+        let (mut before, mut after) = (t, a);
+        for _ in 0..52 {
+            let mid = 0.5 * (before + after);
+            if f(mid) > target {
+                before = mid;
+            } else {
+                after = mid;
+            }
+        }
+        (before + after) * 0.5
+    }
+
+    #[test]
+    fn torn_taper_cooling_geometry() {
+        for (code, adapter) in [
+            ("KSP15 0 Ia[1.25:0.2:1.7:M]", true),
+            ("KSP15 0 Ia[0.2:1.25:1.7:M]", true),
+            ("KSP15 0 Ba[1.25:0.2:1.7:M]", false),
+            ("KSP15 0 Ba[0.2:1.25:1.7:M]", false),
+        ] {
+            let craft = Craft::decode(code).unwrap();
+            let report = craft.check();
+            let parts = report.instances();
+            assert_eq!(parts.len(), 1);
+            assert!(parts[0].exposed);
+            let spec = parts[0].hardware();
+            let (a, b, h) = (
+                f64::from(spec.top_width) * 0.5,
+                f64::from(spec.bottom_width) * 0.5,
+                f64::from(spec.height),
+            );
+            // Equal axial length for the adapter, equal volume for a tank.
+            let m = if adapter {
+                (a + b) * 0.5
+            } else {
+                (0.5 * (a.powi(3) + b.powi(3))).cbrt()
+            };
+            let station = (m - a) / (b - a);
+            let k = spec.conductivity();
+            let close = |actual: f64, expected: f64| {
+                assert!(
+                    (actual - expected).abs() < 1e-9 * expected.abs().max(1.),
+                    "{code}: {actual} != {expected}"
+                );
+            };
+            let mut total_area = 0.;
+            let frame = Structure::new(&craft, &report);
+            for (section, r, s, length, cap) in [
+                (ShellSection::Fore, a, m, h * station, a),
+                (ShellSection::Aft, m, b, h * (1. - station), b),
+            ] {
+                let mut heat = Thermal::new(&report, &frame);
+                heat.rebuild(&report, &frame, |_| section);
+                let store = heat.stacks[0].stores[0];
+                let lateral = PI * (r + s) * length.hypot(r - s);
+                let area = lateral + PI * (cap * cap + m * m);
+                close(store.area, area);
+                total_area += store.area;
+                let diameter = 2. * r.max(s);
+                close(
+                    store.conductance[1],
+                    k * diameter * diameter / (2. * length),
+                );
+                close(
+                    store.conductance[2],
+                    k * diameter * length / (2. * diameter),
+                );
+                // Empty the tank and heat the section uniformly so that
+                // only vacuum radiation can change its temperature.
+                heat.deposit(
+                    0,
+                    0,
+                    0.,
+                    [(500. - EQUILIBRIUM) * store.dry_capacity / 8.; 8],
+                );
+                for _ in 0..60 {
+                    heat.evolve(0, [0.].into_iter(), 0., &[], 1.);
+                }
+                let reference = exact_radiation(500., 0., 60., store.dry_capacity / area);
+                let error = (heat.cells[0].mean_kelvin() - reference).abs();
+                println!(
+                    "{code} {section:?} area {area:.6} m², axial {:.6} W/K, cooling error {error:e} K",
+                    store.conductance[1]
+                );
+                assert!(error < 1e-5);
+            }
+            let whole = Network::bake(parts, None, 0, |_| ShellSection::Whole).stores[0];
+            // Lateral surfaces partition exactly, and the cut adds two disks.
+            close(total_area - whole.area, 2. * PI * m * m);
+        }
+    }
+
+    #[test]
+    fn torn_cylinder_exposes_the_cut_but_keeps_the_outer_socket_covered() {
+        // Keep the old neighbours in the layout to isolate the cut
+        // itself from the column-end flags recomputed after detachment.
+        let craft = Craft::decode("KSP7 0 BaBaBa").unwrap();
+        let report = craft.check();
+        let frame = Structure::new(&craft, &report);
+        let parts = report.instances();
+        let spec = parts[1].hardware();
+        let r = 0.5 * f64::from(spec.width);
+        let lateral = PI * r * f64::from(spec.height);
+        for cut in [ShellSection::Fore, ShellSection::Aft] {
+            let stack = Network::bake(parts, Some(&frame), 0, |_| cut);
+            assert!((stack.stores[1].area - lateral - PI * r * r).abs() < 1e-10);
+        }
+    }
+
+    #[test]
+    fn torn_fragment_uses_new_slots_for_geometry_and_old_ids_for_heat() {
+        let craft = Craft::decode("KSP7 0 BaBaDa 0,90,0,1,0,0,BaBa").unwrap();
+        let report = craft.check();
+        let frame = Structure::new(&craft, &report);
+        let parts = report.instances();
+        let mut parent = Thermal::new(&report, &frame);
+        for (id, cell) in parent.cells.iter_mut().enumerate() {
+            *cell = PartHeat::uniform(310. + id as f64, 0.);
+        }
+        // Keep the root and the two tanks in the parallel column.
+        let mut mask = Slots::all(parts.len());
+        mask.remove(1);
+        mask.remove(2);
+        let component = frame.component(0, &mask);
+        let mut kept: Vec<_> = mask.iter().map(|i| parts[i]).collect();
+        kept[0].exposed = true;
+        let sections = [ShellSection::Whole, ShellSection::Aft, ShellSection::Fore];
+        let heat = parent.fragment(&kept, Some(&component), &mask, |i| i, |id| sections[id]);
+        let spec = kept[0].hardware();
+        let r = 0.5 * f64::from(spec.width);
+        let half = PI * r * (f64::from(spec.height) + r);
+        for (i, original) in [0, 3, 4].into_iter().enumerate() {
+            let store = heat.stacks[0].stores[i];
+            assert_eq!(store.id, i);
+            assert_eq!(heat.cells[i], parent.cells[original]);
+            let expected = if i == 0 { 2. * half } else { half };
+            assert!((store.area - expected).abs() < 1e-10);
+        }
+    }
+
     #[test]
     fn torn_tapered_adapter_conserves_quadrant_enthalpy() {
         for code in ["KSP15 0 BaIa[1.25:0.2:1.7:M]", "KSP15 0 Ia[0.2:1.25:1.7:M]"] {
@@ -793,27 +955,7 @@ mod tests {
     fn t07_radiation_during_equal_energy_pulses_and_hot_coasts() {
         // P4b. A 1 m² store without seams or air. For constant absorbed
         // power P, fold P into the fourth power of the equilibrium A.
-        // F'(T) = 1/(T^4 - A^4). Invert the exact time integral on the
-        // initial side of A. This oracle never uses the stepper's flow.
         const C: f64 = 10_000.;
-        fn exact(t: f64, power: f64, dt: f64) -> f64 {
-            let a = (EQUILIBRIUM.powi(4) + power / EMISSIVITY_SIGMA)
-                .sqrt()
-                .sqrt();
-            let f =
-                |t: f64| (((t - a) / (t + a)).abs().ln() - 2. * (t / a).atan()) / (4. * a.powi(3));
-            let target = f(t) - dt * EMISSIVITY_SIGMA / C;
-            let (mut before, mut after) = (t, a);
-            for _ in 0..52 {
-                let mid = 0.5 * (before + after);
-                if f(mid) > target {
-                    before = mid;
-                } else {
-                    after = mid;
-                }
-            }
-            (before + after) * 0.5
-        }
         for (name, initial, segments) in [
             (
                 "shallow",
@@ -850,7 +992,7 @@ mod tests {
                         heat.evolve(0, [0.].into_iter(), 0., &[power], dt);
                         time += dt;
                         input += power * dt;
-                        reference = exact(start, power, time);
+                        reference = exact_radiation(start, power, time, C);
                         worst = worst.max((heat.cells[0].kelvin - reference).abs());
                     }
                 }
