@@ -386,12 +386,12 @@ impl Replay {
                     LEAVE if data.is_empty() => s.leave(id),
                     ORDER => {
                         let order = wire::decode(data)?;
-                        // The journal only contains accepted orders. Mirror
-                        // the host's cut at a fleet edit, keeping later inputs.
-                        if !relayed(&order) {
-                            self.prediction.rebase();
+                        let decision = prediction::Decision::for_order(s, &order);
+                        let accepted = s.submit(id, order);
+                        if accepted {
+                            decision.accepted(&mut self.prediction, s);
                         }
-                        s.submit(id, order)
+                        accepted
                     }
                     WARP_REDUCTION if id == 0 && data.len() == 1 => {
                         s.reduce_physics_warp(usize::from(data[0]))

@@ -75,7 +75,7 @@ When a host clock passes a queued sample, the affected prediction can no longer 
 
 When at least two images fit, the cockpit keeps its last whole forecast during a partial correction. A peer leaving or reconnecting can hold that view while the new trajectory catches up. An anticipated collision can advance the forecast's voting round before the host reaches the impact. The cockpit can keep displaying that forecast too. Changes to a continuously occupied station's lease, the fleet or the effective warp decision supersede the hold even when round numbers match. The cockpit also drops an image if a confirmed assembly revision has passed it. The held image counts against the history budget. It cannot be promoted or used as the starting point for replay. A replacement checkpoint clears it.
 
-At 1× a pending warp proposal and additional votes leave the trajectory unchanged. The cockpit can show the verified ballot and its round on the held picture while preserving the original tick, physics and input sequences. A different collision count, a membership change or a node already past in the picture prevents this update. A completed vote still changes the view immediately.
+At 1× a pending warp proposal and additional votes leave the trajectory unchanged. The cockpit can show the verified ballot and its round on the held picture while preserving the original tick, physics and input sequences. A different collision count, a membership change or a node already past in the picture prevents this update. An explicit brake can dismiss the ballot, even in the same tick as the proposal. A program start or landing that clears consent requires an updated view. A completed vote still changes the view immediately.
 
 ### Checkpoints and recovery
 
