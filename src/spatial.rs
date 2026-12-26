@@ -32,6 +32,8 @@ pub(crate) use spaceport::SpaceportCamera;
 #[path = "track_view.rs"]
 mod track_view;
 pub(crate) use track_view::TrackCamera;
+#[path = "visibility.rs"]
+mod visibility;
 
 pub use astral_explorers::render::Draw as DebrisDraw;
 
@@ -1176,21 +1178,16 @@ impl Camera {
         let parked = model.instances.iter().take_while(|v| v.floating).count();
         Some((slot.checked_sub(parked)?, origin + ray * distance))
     }
-    /// Bound by the far corners of a camera-aligned box. Use the whole
-    /// drawable because the flight camera's principal point is off center.
     fn visible(&self, delta: Vec3, radius: f64, width: f32, height: f32) -> bool {
-        let depth = self.forward.dot(delta);
-        // Reject behind the near plane or below 1/8 pixel in diameter.
-        if depth + radius < 0.1 || depth > radius * self.focal * 16. {
-            return false;
+        visibility::Frustum {
+            forward: self.forward,
+            right: self.right,
+            up: self.up,
+            center: self.center,
+            focal: self.focal,
+            viewport: [width, height],
         }
-        let k = (depth + radius) / self.focal;
-        let x = self.right.dot(delta);
-        let y = self.up.dot(delta);
-        x + radius >= -f64::from(self.center.0) * k
-            && x - radius <= f64::from(width - self.center.0) * k
-            && y + radius >= -f64::from(height - self.center.1) * k
-            && y - radius <= f64::from(self.center.1) * k
+        .visible(delta, radius)
     }
     fn submit(&self, s: &mut crate::platform::Scene, right: Vec3, nose: Vec3, deck: Vec3) {
         put(s, 20, self.eye);
