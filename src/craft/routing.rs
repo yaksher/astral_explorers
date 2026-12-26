@@ -1544,6 +1544,77 @@ mod tests {
     }
 
     #[test]
+    fn ignition_readout_and_draw_agree_at_each_tank_cutoff() {
+        // Two individually exhausted stores must not be pooled into a
+        // fresh ignition, even if their sum exceeds the cutoff.
+        for propellant in [
+            Propellant::Kerosene,
+            Propellant::Methane,
+            Propellant::Hydrogen,
+        ] {
+            let mut craft = stack(&[Capsule, Tank, Tank, Engine]);
+            set(&mut craft, 3, |config| {
+                config.engine = Some(EngineDesign {
+                    propellant,
+                    ..EngineDesign::for_part(Engine).unwrap()
+                });
+            });
+            let full = craft.check().routing;
+            for k in 0..2 {
+                for kg in [0., EMPTY.next_down(), EMPTY, EMPTY.next_up()] {
+                    let mut feed = full.clone();
+                    feed.tanks[1][k] = EMPTY;
+                    feed.tanks[2][k] = kg;
+                    let supplied = kg > EMPTY;
+                    assert_eq!(feed.can_ignite(0), supplied);
+                    assert_eq!(feed.part_supply(3, 0).supplied, supplied);
+                    let burn = feed.pulse(0, 1.);
+                    assert_eq!(burn.thrust > 0., supplied);
+                    assert_eq!(burn.rates[1][k], 0.);
+                    assert_eq!(burn.rates[2][k] > 0., supplied);
+                    if supplied {
+                        assert!(burn.duration > 0. && burn.duration.is_finite());
+                        feed.consume(&burn, burn.duration);
+                        assert_eq!(feed.tanks[2][k], 0.);
+                        assert!(!feed.can_ignite(0));
+                        assert_eq!(feed.pulse(0, 1.).flow, 0.);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn local_charges_and_fuel_only_jets_use_the_same_empty_threshold() {
+        let mut jets = stack(&[Capsule, Part::Fuselage]);
+        jets.attach(Part::GR1, 1, 0, 0, 1).unwrap();
+        for (craft, source, component) in [
+            (jets, 1, 0),
+            (stack(&[Capsule, Tank, Part::NSTAR]), 2, 2),
+            (stack(&[Capsule, Tank, Part::P120C]), 2, 2),
+        ] {
+            let mut feed = craft.check().routing;
+            for kg in [0., EMPTY.next_down(), EMPTY, EMPTY.next_up()] {
+                feed.tanks[source][component] = kg;
+                let supplied = kg > EMPTY;
+                assert_eq!(feed.part_supply(2, 0).supplied, supplied);
+                let command = Valves {
+                    main: 1.,
+                    reaction: &[0., 0., 1.],
+                };
+                let burn = feed.commanded(0, command);
+                assert_eq!(burn.thrust > 0., supplied);
+                assert_eq!(burn.rates[source][component] > 0., supplied);
+                if source == 1 {
+                    let mut armed = false;
+                    feed.reaction_sites(0, |_, _, _, _| armed = true);
+                    assert_eq!(armed, supplied);
+                }
+            }
+        }
+    }
+
+    #[test]
     fn nstar_has_an_exact_local_cutoff_and_separation_disconnects_power() {
         use crate::craft::stock::*;
         let mut c = stack(&[FriendshipCommand, Tank, NSTAR]);
