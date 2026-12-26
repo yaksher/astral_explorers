@@ -113,9 +113,9 @@ impl Tunnel {
 
     /// Evaluate hinge poses only when displaying a sample, outside sweeps.
     pub fn control_surfaces(&self) -> impl Iterator<Item = ControlSurface> + '_ {
-        self.sampled
-            .into_iter()
-            .flat_map(|(row, center, command)| self.frame.control_surfaces(row, center, command))
+        self.sampled.into_iter().flat_map(|(row, center, command)| {
+            self.frame.control_surfaces(row, center, command.into())
+        })
     }
 
     /// No flight step, engine plume, spin or evolving temperature. Row
@@ -148,7 +148,7 @@ impl Tunnel {
             inverse_sound: layer.inverse_sound(),
             velocity: along * speed,
             omega: Vec3::ZERO,
-            fins: command,
+            fins: command.into(),
         };
         self.loads.clear();
         self.watts.clear();
@@ -182,7 +182,7 @@ impl Tunnel {
             stalled,
             has_panels: self.frame.has_panels(row),
             has_fins: self.frame.fin_condition(row).is_some_and(|f| f.can_steer()),
-            fins: self.frame.fin_angles(row, command),
+            fins: self.frame.fin_angles(row, command.into()),
         })
     }
 }
@@ -310,7 +310,8 @@ fn t07_frozen_wind_matches_live_sites_across_staging() {
             f.pos = Vec3::Y * (EARTH_RADIUS + w.altitude);
             f.vel = Body::Earth.surface_velocity(f.pos) + f.attitude.basis.world(v);
             f.attitude.match_surface_spin(f.body, props.inertia);
-            f.attitude.fins = Vec3::Z * -w.control;
+            f.airframe
+                .advance_surfaces(props, (Vec3::Z * -w.control).into());
             if gear_down {
                 f.toggle_gear();
                 f.gear = f.gear.after(3.);

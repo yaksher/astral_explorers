@@ -1043,8 +1043,16 @@ impl Flight {
     pub(super) fn update_geometry(&mut self) {
         let row = self.stages.len() - 1;
         let hull = &mut self.ground.hulls[row];
+        // Structural flex and joint motion carry the gimbal bearing with
+        // the motor. Only motion relative to the bearing costs servo travel.
+        for (slot, axis) in &mut self.attitude.gimbals {
+            *axis = hull.pose(*slot).inverse_direction(*axis);
+        }
         if hull.articulate(self.structure.poses(), &self.structure.rig) {
             hull.update_sites(&mut self.airframe, row);
+        }
+        for (slot, axis) in &mut self.attitude.gimbals {
+            *axis = hull.pose(*slot).direction(*axis).normalized();
         }
     }
 
@@ -1223,6 +1231,7 @@ impl Flight {
             self.prune_stages();
             return;
         }
+        let steering = self.steering_before_cut();
         self.airframe = crate::airframe::Airframe::new(&self.layout);
         let mut ground = Ground::new(&self.layout, &self.structure);
         ground.support = Support::Free;
@@ -1265,7 +1274,7 @@ impl Flight {
         }
         self.autopilot = false;
         self.coast = None;
-        self.after_cut(before, false, retained);
+        self.after_cut(before, false, retained, &steering);
         self.prune_stages();
     }
 
@@ -2163,7 +2172,7 @@ mod tests {
                             density: 1.,
                             velocity: Vec3::Y * 100.,
                             omega: Vec3::ZERO,
-                            fins: Vec3::Y,
+                            fins: Vec3::Y.into(),
                         },
                         None,
                     )
@@ -2224,7 +2233,7 @@ mod tests {
                 }
                 assert!(f.parts_lost > 0 && !f.debris().is_empty());
             } else {
-                let angles = f.airframe.fin_angles(f.stages.len() - 1, Vec3::Y);
+                let angles = f.airframe.fin_angles(f.stages.len() - 1, Vec3::Y.into());
                 assert!(angles[..3].iter().all(|a| *a != 0.) && angles[3] == 0.);
             }
         }

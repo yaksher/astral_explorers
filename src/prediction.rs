@@ -717,7 +717,10 @@ mod tests {
         let mut f = Flight::try_new(&Craft::default()).unwrap();
         f.launch();
         f.set_throttle(0.);
-        f.attitude.fins = Vec3::new(0.2, -0.3, 0.1);
+        f.airframe.advance_surfaces(
+            f.airframe.properties(&f.stages),
+            Vec3::new(0.2, -0.3, 0.1).into(),
+        );
         let mut path = Forecast::default();
         for (height, velocity, time) in [
             (ATMOSPHERE + 300., Vec3::new(1400., -175., 13.), 31.125),

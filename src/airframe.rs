@@ -124,7 +124,53 @@ pub struct Flow {
     pub inverse_sound: f64,
     pub velocity: Vec3,
     pub omega: Vec3,
-    pub fins: Vec3,
+    pub fins: Hinges,
+}
+
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Steering {
+    axis: Option<Vec3>,
+    angles: [f64; 4],
+}
+
+/// Travel about each physical hinge after mixing pitch, yaw and roll.
+/// Zero travel samples the committed pose, including during forecasts.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Hinges {
+    pub command: Vec3,
+    travel: f64,
+}
+
+impl Hinges {
+    pub fn after(command: Vec3, dt: f64) -> Self {
+        Self {
+            command,
+            travel: 360_f64.to_radians() * dt,
+        }
+    }
+
+    fn approach(self, current: f64, target: f64) -> f64 {
+        let change = target - current;
+        if self.travel == 0. {
+            return current;
+        }
+        if change.abs() <= self.travel + 1e-13 {
+            target
+        } else {
+            current + self.travel.copysign(change)
+        }
+    }
+}
+
+// Static experiments (wind tunnel and reference polars) specify the
+// settled command directly, without advancing a vehicle clock.
+impl From<Vec3> for Hinges {
+    fn from(command: Vec3) -> Self {
+        Self {
+            command,
+            travel: 2. * MAX_THROW,
+        }
+    }
 }
 
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
@@ -287,6 +333,7 @@ impl FinCondition {
 
 #[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
 struct Fins {
+    angles: [f64; 4],
     locked: bool,
     lost: [u8; 4],
     site: usize,
@@ -305,6 +352,7 @@ impl Fins {
         Self {
             locked: false,
             lost: [0; 4],
+            angles: [0.; 4],
             site,
             center: center + axis * (1.05 * crate::craft::Spec::FIN_HEIGHT_SCALE - 0.5 * height),
             axis,
@@ -315,11 +363,11 @@ impl Fins {
     // A crushed bell can disable thrust while the controls still work.
     // Only a fin folded down to its hinge loses all travel. The remaining
     // stub still carries passive aerodynamic and thermal loads.
-    fn deflection(&self, i: usize, command: Vec3) -> f64 {
-        if self.lost[i] == u8::MAX {
+    fn deflection(&self, i: usize, hinges: Hinges) -> f64 {
+        if self.locked || self.lost[i] == u8::MAX {
             0.
         } else {
-            Self::angle(self.radial[i], command)
+            hinges.approach(self.angles[i], Self::angle(self.radial[i], hinges.command))
         }
     }
 
@@ -633,6 +681,7 @@ impl Airframe {
             *fins = Fins {
                 locked: fins.locked,
                 lost: fins.lost,
+                angles: fins.angles,
                 ..Fins::at(i, center, axis, right, height)
             };
         }
@@ -883,11 +932,72 @@ impl Airframe {
         stalled & panels::PANEL_STALL != 0 && self.has_panels(row)
     }
 
+    // A cut can rearrange physical slots. Carry over only the surviving
+    // hinges and nozzles using the same persistent IDs as contact damage.
+    pub fn steering(
+        &self,
+        row: usize,
+        id: impl Fn(usize) -> usize,
+        count: usize,
+        axes: impl Iterator<Item = (usize, Vec3)>,
+    ) -> crate::scratch::Scratch<Steering> {
+        let stack = &self.stacks[row];
+        let mut saved = crate::scratch::Scratch::new(count, Steering::default());
+        for p in &stack.panels {
+            if p.movable {
+                saved[id(p.site)].angles[0] = p.deflection;
+            }
+        }
+        if let Some(f) = stack.fins {
+            saved[id(f.site)].angles = f.angles;
+        }
+        for (slot, axis) in axes {
+            saved[id(slot)].axis = Some(axis);
+        }
+        saved
+    }
+
+    pub fn restore_steering(
+        &mut self,
+        row: usize,
+        id: impl Fn(usize) -> usize,
+        saved: &[Steering],
+        axes: &mut Vec<(usize, Vec3)>,
+    ) {
+        let stack = &mut self.stacks[row];
+        for p in &mut stack.panels {
+            if p.movable {
+                p.deflection = saved[id(p.site)].angles[0];
+            }
+        }
+        if let Some(f) = &mut stack.fins {
+            f.angles = saved[id(f.site)].angles;
+        }
+        axes.clear();
+        for &(slot, _) in &stack.gimbals {
+            if let Some(axis) = saved[id(slot)].axis {
+                axes.push((slot, axis));
+            }
+        }
+    }
+
+    pub fn advance_surfaces(&mut self, props: Properties, hinges: Hinges) {
+        let stack = &mut self.stacks[props.stack];
+        for panel in &mut stack.panels {
+            if panel.movable {
+                panel.advance(stack.sites[panel.site].center - props.center, hinges);
+            }
+        }
+        if let Some(fins) = &mut stack.fins {
+            fins.angles = std::array::from_fn(|i| fins.deflection(i, hinges));
+        }
+    }
+
     pub fn control_surfaces(
         &self,
         row: usize,
         center: Vec3,
-        command: Vec3,
+        command: Hinges,
     ) -> impl Iterator<Item = ControlSurface> + '_ {
         let stack = &self.stacks[row];
         stack
@@ -920,11 +1030,8 @@ impl Airframe {
     pub fn pressure_bound(&self, props: Properties) -> f64 {
         self.stacks[props.stack].pressure_bound
     }
-    pub fn fin_angles(&self, row: usize, command: Vec3) -> [f32; 4] {
+    pub fn fin_angles(&self, row: usize, command: Hinges) -> [f32; 4] {
         self.stacks[row].fins.as_ref().map_or([0.; 4], |f| {
-            if f.locked {
-                return [0.; 4];
-            }
             std::array::from_fn(|i| f.deflection(i, command) as f32)
         })
     }
@@ -943,16 +1050,15 @@ impl Airframe {
             let stack = &self.stacks[props.stack];
             let mut moving = axes.iter().peekable();
             for (i, (part, site)) in parts.iter_mut().zip(&stack.sites).enumerate() {
+                // A coasting engine may still be returning to neutral.
+                let steered = moving.next_if(|(slot, _)| *slot == i);
                 if site.thrust_share > 0. {
-                    let axis =
-                        moving
-                            .next_if(|(slot, _)| *slot == i)
-                            .map_or(site.axis, |&(_, axis)| {
-                                // The symmetrical ring has no net lever arm about the mount.
-                                // Keep the stationary motor's forward thrust at full strength.
-                                let movable = site.part.spec().nozzles().movable_fraction();
-                                axis * movable + site.axis * (1. - movable)
-                            });
+                    let axis = steered.map_or(site.axis, |&(_, axis)| {
+                        // The symmetrical ring has no net lever arm about the mount.
+                        // Keep the stationary motor's forward thrust at full strength.
+                        let movable = site.part.spec().nozzles().movable_fraction();
+                        axis * movable + site.axis * (1. - movable)
+                    });
                     let thrust = axis * (force * site.thrust_share);
                     part.force = part.force + thrust;
                     loads.apply(site.center - props.center, thrust);
@@ -1070,16 +1176,8 @@ impl Airframe {
             );
         }
         if let Some(tail) = &stack.fins {
-            let applied = if tail.locked {
-                Flow {
-                    fins: Vec3::ZERO,
-                    ..flow
-                }
-            } else {
-                flow
-            };
             tail.resolve(
-                applied,
+                flow,
                 props.center,
                 stack.sites[tail.site].center - props.center,
                 &mut result,
@@ -1195,7 +1293,7 @@ mod tests {
                     density: 2.,
                     velocity: Vec3::Y,
                     omega: Vec3::ZERO,
-                    fins: Vec3::ZERO,
+                    fins: Default::default(),
                 },
                 None,
             )
@@ -1263,7 +1361,7 @@ mod tests {
                     density: 2.,
                     velocity: direction,
                     omega: Vec3::ZERO,
-                    fins: Vec3::ZERO,
+                    fins: Default::default(),
                 },
                 None,
             )
@@ -1298,7 +1396,7 @@ mod tests {
             omega,
             density: 1.,
             inverse_sound: 1. / 340.,
-            fins: Vec3::ZERO,
+            fins: Default::default(),
         };
         let mut base = 0.;
         for mach in [0.3, 0.8, 1., 1.05, 1.2, 2., 5., 20.] {
@@ -1390,7 +1488,7 @@ mod tests {
         let report = c.check();
         let mut stages = report.stages().unwrap();
         let a = Airframe::new(&report);
-        let torque = |p, rho, command| {
+        let torque = |p, rho, command: Vec3| {
             a.loads(
                 p,
                 Gear::Stowed,
@@ -1399,7 +1497,7 @@ mod tests {
                     density: rho,
                     velocity: Vec3::Y * 100.,
                     omega: Vec3::ZERO,
-                    fins: command,
+                    fins: command.into(),
                 },
                 None,
             )

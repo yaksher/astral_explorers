@@ -2,7 +2,7 @@
 //! X points right, Y through the nose, Z out of the vehicle's front.
 //! Controller outputs are torques, never direct changes of attitude.
 use super::*;
-use crate::airframe::{Airframe, Flow, Gimbals, Loads, Properties, Readings};
+use crate::airframe::{Airframe, Flow, Gimbals, Hinges, Loads, Properties, Readings};
 use crate::inertia::Inertia;
 
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -173,6 +173,7 @@ pub(super) struct Control {
     demand: Vec3,
     gimbals: Gimbals,
     assisted: bool,
+    interval: f64,
 }
 
 fn fractions(demand: Vec3, cap: Vec3) -> Vec3 {
@@ -205,7 +206,6 @@ pub(super) struct Attitude {
     pub stability: Option<Basis>,
     pub axes: Vec3,
     pub sas: bool,
-    pub fins: Vec3,
     pub stalled: u8,
     pub drag: f64,
     pub aero_force: Vec3,
@@ -213,6 +213,11 @@ pub(super) struct Attitude {
     // Live control tick only. Forecasts and intermediate RK stages cannot
     // overwrite these part-local loads or advance structural damage.
     pub gimbals: Vec<(usize, Vec3)>,
+    // Scratch for one trial. Only the accepted steering pose is persistent.
+    #[serde(skip)]
+    gimbal_targets: Vec<(usize, Vec3)>,
+    #[serde(skip)]
+    gimbal_sample: Vec<(usize, Vec3)>,
     pub parts: Vec<Loads>,
     pub absorbed: Vec<f64>,
     pub density: f64,
@@ -228,12 +233,13 @@ reuse_clone!(Attitude {
     stability,
     axes,
     sas,
-    fins,
     stalled,
     drag,
     aero_force,
     water,
     gimbals,
+    gimbal_targets,
+    gimbal_sample,
     parts,
     absorbed,
     density,
@@ -253,12 +259,13 @@ impl Attitude {
             stability: None,
             axes: Vec3::ZERO,
             sas: false,
-            fins: Vec3::ZERO,
             stalled: 0,
             drag: 0.,
             aero_force: Vec3::ZERO,
             water: None,
             gimbals: Vec::new(),
+            gimbal_targets: Vec::new(),
+            gimbal_sample: Vec::new(),
             parts: vec![Loads::default(); count],
             absorbed: vec![0.; count],
             density: 0.,
@@ -273,7 +280,7 @@ pub(super) struct Air<'a> {
     gear: Gear,
     basis: Basis,
     omega: Vec3,
-    fins: Vec3,
+    pub fins: Hinges,
 }
 impl Air<'_> {
     /// Force ≤ k (|inertial velocity| + offset)². Allow for the
@@ -376,7 +383,7 @@ impl Attitude {
             gear,
             basis: self.basis,
             omega: self.omega(props.inertia),
-            fins: self.fins,
+            fins: Hinges::default(),
         }
     }
     /// Dropped stages and consumed propellant carry away their own spin.
@@ -409,6 +416,11 @@ impl Attitude {
             self.aim = Some(target.nose);
         }
     }
+    pub fn park_steering(&mut self, frame: &mut Airframe, props: Properties, elapsed: f64) {
+        self.gimbal_targets.clear();
+        self.commit_steering(frame, props, self.axes, elapsed);
+    }
+
     /// A rate-limited pointing servo brakes before reaching its target.
     /// Compute the steering envelope from the current fuel, mounts and valves.
     pub fn controls(
@@ -417,14 +429,15 @@ impl Attitude {
         gimbals: Gimbals,
         jet_braking: Vec3,
         assisted: bool,
+        interval: f64,
     ) -> Control {
         let capacity = self.wheel_limit + gimbals.capacity;
         if !assisted {
-            self.fins = self.axes;
             return Control {
                 demand: diag(self.axes, capacity),
                 gimbals,
                 assisted,
+                interval,
             };
         }
         let omega = self.omega(i);
@@ -432,17 +445,18 @@ impl Attitude {
         // damping torque during the next long warp interval.
         if self.aim.is_none() && self.axes == Vec3::ZERO && omega.dot(omega) < 1e-24 {
             self.momentum = Vec3::ZERO;
-            self.fins = Vec3::ZERO;
             return Control {
                 demand: Vec3::ZERO,
                 gimbals,
                 assisted,
+                interval,
             };
         }
         Control {
             demand: self.servo(i, capacity + jet_braking),
             gimbals,
             assisted,
+            interval,
         }
     }
     pub fn servo(&self, i: Inertia, capacity: Vec3) -> Vec3 {
@@ -510,7 +524,7 @@ impl Attitude {
         let cap = self.wheel_limit + control.gimbals.capacity;
         let sample = atmosphere::Layer::at(body, state.r.len() - body.radius())
             .map(|layer| (layer, air.flow(state, layer)));
-        if control.assisted {
+        let command = if control.assisted {
             // Direct rate damping has no pointing target. At speed, the
             // fins alone can exceed the requested moment on a weak axis
             // like single-engine roll. Limit that gain near trim. Wheels
@@ -525,9 +539,11 @@ impl Attitude {
                 scale.y = scale.y.max(panel.y);
                 scale.z = scale.z.max(panel.z);
             }
-            self.fins = clamp(fractions(control.demand, scale));
-            air.fins = self.fins; // Keep every trajectory sample on this command.
-        }
+            clamp(fractions(control.demand, scale))
+        } else {
+            self.axes
+        };
+        air.fins = Hinges::after(command, control.interval);
         let (mut loads, max_step) = if let Some((layer, mut flow)) = sample {
             self.density = layer.density;
             self.absorbed.fill(0.);
@@ -584,11 +600,18 @@ impl Attitude {
             force,
             control.gimbals,
             diag(control.gimbals.capacity, fraction),
-            &mut self.gimbals,
+            &mut self.gimbal_targets,
+        );
+        air.frame.slew_gimbals(
+            air.props,
+            &self.gimbals,
+            &self.gimbal_targets,
+            control.interval,
+            &mut self.gimbal_sample,
         );
         let drive = air
             .frame
-            .drive(air.props, &mut self.parts, force, &self.gimbals);
+            .drive(air.props, &mut self.parts, force, &self.gimbal_sample);
         let external = loads.torque + drive.torque;
         let wheel = if control.assisted {
             limited(control.demand - external, self.wheel_limit)
@@ -605,6 +628,29 @@ impl Attitude {
         };
         (self.basis.world(wheel + external), max_step, axis)
     }
+    /// A contact, fracture or fuel boundary may truncate the trial.
+    /// Charge travel only for the interval the integrator accepted.
+    pub fn commit_steering(
+        &mut self,
+        frame: &mut Airframe,
+        props: Properties,
+        command: Vec3,
+        elapsed: f64,
+    ) {
+        if elapsed <= 0. {
+            return;
+        }
+        frame.advance_surfaces(props, Hinges::after(command, elapsed));
+        frame.slew_gimbals(
+            props,
+            &self.gimbals,
+            &self.gimbal_targets,
+            elapsed,
+            &mut self.gimbal_sample,
+        );
+        std::mem::swap(&mut self.gimbals, &mut self.gimbal_sample);
+    }
+
     /// Trial and committed poses use the same rotation law, including
     /// when a contact search bisects the accepted time step.
     pub fn pose_at(&self, torque: Vec3, i: Inertia, dt: f64) -> Basis {
@@ -764,8 +810,12 @@ mod tests {
                 f.set_sas(false);
             }
             // No tick between releasing the stick and enabling rate damping.
-            assert_eq!(f.attitude.fins, Vec3::ZERO);
+            let angles = |f: &Flight| f.control_surfaces().map(|c| c.angle).collect::<Vec<_>>();
+            let before = angles(&f);
             f.set_sas(true);
+            assert_eq!(angles(&f), before);
+            f.set_sas(false);
+            f.step(2. * CONTROL_DT);
             assert!(f.control_surfaces().all(|c| c.angle == 0.));
         }
     }
@@ -791,15 +841,18 @@ mod tests {
                 f.set_throttle(throttle);
                 let initial_rate = f.angular_velocity().len();
                 assert!(initial_rate > 0.1);
-                let mut last = [0.; 4];
+                let mut last: Vec<_> = f.control_surfaces().map(|c| c.angle).collect();
                 for tick in 0..120 {
                     f.step(CONTROL_DT);
                     assert_eq!(f.control_surfaces().count(), 4);
                     for (c, angle) in f.control_surfaces().zip(&mut last) {
-                        // The initial reversal brakes the commanded turn.
-                        // Subsequent ticks must not alternate full throws.
-                        if tick > 0 {
-                            assert!((c.angle - *angle).abs().to_degrees() < 2.);
+                        // Even full travel from stop to stop takes five ticks.
+                        // Once the braking reversal settles, retain the
+                        // tighter damping bound against alternating throws.
+                        let delta = (c.angle - *angle).abs().to_degrees();
+                        assert!(delta <= 6. + 1e-8);
+                        if tick >= 5 {
+                            assert!(delta < 2., "{start} {throttle} {tick} {delta}");
                         }
                         *angle = c.angle;
                     }
@@ -810,6 +863,104 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn partial_steps_and_reversals_respect_each_hinge_and_the_combined_gimbal_rate() {
+        let mut f = Flight::try_new(&Craft::default()).unwrap();
+        f.orbit_test();
+        f.set_sas(false);
+        f.set_throttle(1.);
+        let direction = |f: &Flight| {
+            f.gimbal_axes().first().map_or(Vec3::Y, |&(slot, axis)| {
+                f.ground.hulls[f.stages.len() - 1]
+                    .pose(slot)
+                    .inverse_direction(axis)
+            })
+        };
+        let angles = |f: &Flight| f.control_surfaces().map(|p| p.angle).collect::<Vec<_>>();
+        for sign in [1., -1., 0.] {
+            let start = (direction(&f), angles(&f));
+            f.steer(sign, sign, sign);
+            assert_eq!(start, (direction(&f), angles(&f)));
+            for _ in 0..24 {
+                let prev = direction(&f);
+                let surfaces = angles(&f);
+                let dt = CONTROL_DT / 4.;
+                f.step(dt);
+                let next = direction(&f);
+                let turn = prev.cross(next).len().atan2(prev.dot(next));
+                assert!(turn.to_degrees() <= 0.5 + 1e-8, "{turn}");
+                assert!((next.len() - 1.).abs() < 1e-10);
+                for (now, before) in angles(&f).into_iter().zip(surfaces) {
+                    assert!((now - before).abs().to_degrees() <= 1.5 + 1e-8);
+                }
+            }
+            if sign != 0. {
+                assert!((direction(&f).y.acos().to_degrees() - 5.).abs() < 1e-4);
+                assert!(angles(&f).into_iter().any(|a| a.abs().to_degrees() > 14.9));
+            } else {
+                assert!(f.gimbal_axes().is_empty());
+                assert!(angles(&f).into_iter().all(|a| a == 0.));
+            }
+        }
+    }
+
+    #[test]
+    fn dropping_boosters_preserves_the_retained_steering_pose() {
+        let mut f = Flight::try_new(&Craft::default()).unwrap();
+        f.orbit_test();
+        f.set_sas(false);
+        f.set_throttle(1.);
+        f.steer(1., 0., 0.);
+        f.step(CONTROL_DT);
+        let angles = |f: &Flight| f.control_surfaces().map(|c| c.angle).collect::<Vec<_>>();
+        let axis = |f: &Flight| {
+            let &[(slot, axis)] = f.gimbal_axes() else {
+                panic!("one live Atlas")
+            };
+            f.ground.hulls[f.stages.len() - 1]
+                .pose(slot)
+                .inverse_direction(axis)
+        };
+        let start = (angles(&f), axis(&f));
+        assert_eq!(start.0.len(), 4);
+        assert!(f.stage());
+        assert_eq!(angles(&f), start.0);
+        assert!((axis(&f) - start.1).len() < 1e-12);
+        assert!(f.stage());
+        assert!(f.gimbal_axes().is_empty());
+        assert_eq!(f.control_surfaces().count(), 0);
+    }
+
+    #[test]
+    fn integral_engine_fins_slew_to_neutral() {
+        let mut craft = Craft::empty();
+        craft.insert(Part::Core, 0).unwrap();
+        craft.insert(Part::TestFinnedEngine, 1).unwrap();
+        let mut f = Flight::try_new(&craft).unwrap();
+        f.orbit_test();
+        f.set_sas(false);
+        f.set_throttle(1.);
+        f.steer(1., 0., 1.);
+        assert_eq!(f.fin_angles(), [0.; 4]);
+        f.step(CONTROL_DT);
+        let max = |f: &Flight| {
+            f.fin_angles()
+                .into_iter()
+                .map(|a| a.abs().to_degrees())
+                .fold(0_f32, f32::max)
+        };
+        assert!((max(&f) - 6.).abs() < 1e-4);
+        f.step(2. * CONTROL_DT);
+        assert!((max(&f) - 15.).abs() < 1e-4);
+        f.set_throttle(0.);
+        f.steer(0., 0., 0.);
+        f.step(CONTROL_DT);
+        assert!((max(&f) - 9.).abs() < 1e-4);
+        f.step(2. * CONTROL_DT);
+        assert!(f.gimbal_axes().is_empty());
+        assert_eq!(f.fin_angles(), [0.; 4]);
     }
 
     #[test]
@@ -837,7 +988,7 @@ mod tests {
             let props = f.airframe.properties(&f.stages);
             let frame = f.airframe.clone();
             let arm = frame.nozzle(0, 1).0 - props.center;
-            let (s, c) = degrees.to_radians().sin_cos();
+            let (s, c) = degrees.min(2.).to_radians().sin_cos();
             let expected = Vec3::Y * c + Vec3::new(-yaw, 0., -pitch).normalized() * s;
             f.step(CONTROL_DT);
             let delivered = basis.local(f.thrust_delta_v);
@@ -863,7 +1014,8 @@ mod tests {
                 let [(1, axis)] = f.gimbal_axes() else {
                     panic!("expected one moving nozzle")
                 };
-                assert!((*axis - expected).len() < 1e-10);
+                let local = f.ground.hulls[0].pose(1).inverse_direction(*axis);
+                assert!((local - expected).len() < 1e-10);
             }
             f.set_throttle(0.);
             f.step(CONTROL_DT);

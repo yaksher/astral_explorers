@@ -318,7 +318,10 @@ mod tests {
         f.step(32.);
         assert!(f.under_thrust());
         f.vel = f.vel + f.right() * 16.;
-        f.attitude.fins = Vec3::new(0.1, -0.2, 0.6);
+        f.airframe.advance_surfaces(
+            f.airframe.properties(&f.stages),
+            Vec3::new(0.1, -0.2, 0.6).into(),
+        );
         let check = |f: &Flight| {
             let props = f.airframe.properties(&f.stages);
             let air = f.attitude.air(&f.airframe, props, f.gear);

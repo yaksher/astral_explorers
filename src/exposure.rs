@@ -401,7 +401,7 @@ mod tests {
                 inverse_sound: 1. / 340.,
                 velocity,
                 omega: Vec3::ZERO,
-                fins: Vec3::ZERO,
+                fins: Default::default(),
             };
             frame.loads(
                 p,
@@ -466,7 +466,7 @@ mod tests {
                 inverse_sound: 1. / 340.,
                 velocity: Vec3::new(s, c, 0.4 * s * (3. * angle).cos()) * 404.,
                 omega: Vec3::new(0.4, 0.03, 0.06),
-                fins: Vec3::ZERO,
+                fins: Default::default(),
             };
             let a = fast.loads(p, Gear::Stowed, flow, None);
             let b = direct.loads(p, Gear::Stowed, flow, None);
@@ -506,7 +506,7 @@ mod tests {
                     inverse_sound: 1. / 310.,
                     velocity: Vec3::new(c, s, 0.) * 2200.,
                     omega: Vec3::Z * 4.,
-                    fins: Vec3::ZERO,
+                    fins: Default::default(),
                 };
                 let sample = |frame: &Airframe| {
                     let p = frame.moments(0, [0.; 2].into_iter());
@@ -593,7 +593,7 @@ mod tests {
                         inverse_sound: 1. / 310.,
                         velocity: Vec3::new(0.8 * s, c, -0.6 * s) * (mach * 310.),
                         omega: Vec3::new(0.3, 0.5, 0.7),
-                        fins: Vec3::new(0.75, 0.45, -0.25),
+                        fins: Vec3::new(0.75, 0.45, -0.25).into(),
                     };
                     for gear in [Gear::Stowed, Gear::Deployed] {
                         let sample = |frame: &Airframe| {
@@ -676,7 +676,7 @@ mod tests {
                     inverse_sound: 1. / 340.,
                     velocity: Vec3::Y * sign,
                     omega: Vec3::ZERO,
-                    fins: Vec3::ZERO,
+                    fins: Default::default(),
                 };
                 loads.fill(Loads::default());
                 watts.fill(0.);

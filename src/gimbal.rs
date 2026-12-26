@@ -13,7 +13,56 @@ fn lateral(v: Vec3, axis: Vec3) -> Vec3 {
     v - axis * axis.dot(v)
 }
 
+// Use the shortest arc on the unit sphere. Pitch and yaw share a single
+// angular budget. At opposite cone edges a 90° mount turns via neutral.
+fn approach(from: Vec3, target: Vec3, neutral: Vec3, travel: f64) -> Vec3 {
+    let cross = from.cross(target);
+    let length = cross.len();
+    if length.atan2(from.dot(target)) <= travel + 1e-13 {
+        target
+    } else {
+        let axis = if length < 1e-12 && from.dot(target) < 0. {
+            from.cross(neutral).normalized()
+        } else {
+            cross.normalized()
+        };
+        from.rotated(axis, travel).normalized()
+    }
+}
+
 impl Airframe {
+    /// Sparse lists are in physical slot order. Unpowered mounts and
+    /// released controls travel back to neutral at the same speed.
+    pub fn slew_gimbals(
+        &self,
+        props: Properties,
+        previous: &[(usize, Vec3)],
+        targets: &[(usize, Vec3)],
+        dt: f64,
+        out: &mut Vec<(usize, Vec3)>,
+    ) {
+        out.clear();
+        if previous.is_empty() && targets.is_empty() {
+            return;
+        }
+        let stack = &self.stacks[props.stack];
+        let mut previous = previous.iter().peekable();
+        let mut targets = targets.iter().peekable();
+        let travel = 120_f64.to_radians() * dt;
+        for &(slot, _) in &stack.gimbals {
+            let neutral = stack.sites[slot].axis;
+            let from = previous.next_if(|a| a.0 == slot).map_or(neutral, |a| a.1);
+            let target = targets.next_if(|a| a.0 == slot).map_or(neutral, |a| a.1);
+            if from == neutral && target == neutral {
+                continue;
+            }
+            let axis = approach(from, target, neutral, travel);
+            if axis != neutral {
+                out.push((slot, axis));
+            }
+        }
+    }
+
     /// Per-axis torque bounds and the 3x3 normal matrix for minimum
     /// squared fractional throw. Each engine supplies a disk of lateral
     /// force of radius F sin(limit), with its own live axis and lever arm.

@@ -441,7 +441,7 @@ mod tests {
         let mut data = Readings::default();
         for pitch in [-1., 1.] {
             f.steer(pitch, 0., 0.);
-            f.step(1. / 60.);
+            f.step(3. / 60.);
             for c in f.control_surfaces() {
                 assert!(c.angle.abs() > 0.01);
                 data.refresh(&f, c.slot);

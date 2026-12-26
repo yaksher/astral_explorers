@@ -183,7 +183,7 @@ mod tests {
                         inverse_sound: 1. / 340.,
                         velocity,
                         omega: Vec3::ZERO,
-                        fins: Vec3::ZERO,
+                        fins: Default::default(),
                     };
                     let mut parts = vec![Loads::default(); stack.sites.len()];
                     let mut watts = vec![0.; stack.sites.len()];

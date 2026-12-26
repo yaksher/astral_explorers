@@ -111,7 +111,7 @@ mod tests {
         let slot = f.control_surfaces().next().unwrap().slot;
         let trailing = vector(parts[slot].point([0., -0.84, 0.]));
         f.steer(0., 1., 0.);
-        f.step(1. / 60.);
+        f.step(3. / 60.);
         g.f.model.flight(&f.display_group().instances, false, &f);
         let c = f.control_surfaces().next().unwrap();
         assert!(c.angle.abs() > 0.1);
@@ -123,7 +123,7 @@ mod tests {
         (g.mx, g.my) = camera.screen(camera.view_point(c.pose(mount).point(trailing)));
         assert_eq!(camera.pick_flight(&g, &f), Some(slot));
         f.steer(0., 0., 0.);
-        f.step(1. / 60.);
+        f.step(3. / 60.);
         g.f.model.flight(&f.display_group().instances, false, &f);
         assert_eq!(f.control_surfaces().next().unwrap().angle, 0.);
         assert_ne!(camera.pick_flight(&g, &f), Some(slot));

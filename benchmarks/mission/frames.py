@@ -31,7 +31,7 @@ WINDOWS = {
     **{name: (name, 0, recording_ticks(Path(__file__).with_name(name + ".kmr")))
        for name in ("formation", "closing", "impact", "avoid")},
 }
-# The two published timing archives used earlier recordings.
+# Published timing and occlusion archives used different lunar recordings.
 # Choose one schedule for the entire input, including both display modes.
 ARCHIVE_STARTS = {
     "atmosphere": 17670,
@@ -39,6 +39,7 @@ ARCHIVE_STARTS = {
     "descent": 1287352, "landing": 1288876, "map": 994124,
 }
 ARCHIVE_COUNTS = {"formation": 145, "closing": 92, "impact": 68, "avoid": 234}
+OCCLUSION_STARTS = {"descent": 86794, "landing": 126587, "map": 64512}
 PERIOD = 1000 / 60
 CLOCK = ["tick", "seconds", "body", "status", "stages", "parts", "debris",
          "revision", "contacts", "starts", "patches"]
@@ -147,6 +148,8 @@ def validate(path):
         # The published archives predate the host and presentation measurements.
         # Accept an older complete schema, never a partial set of clocks.
         columns = set(reader.fieldnames)
+        starts = OCCLUSION_STARTS if "visible" in columns else ARCHIVE_STARTS
+        counts = {} if "visible" in columns else ARCHIVE_COUNTS
         timing = TIMING
         if columns.intersection((*DELAYS, "visible")):
             missing = {*HOST, *DELAYS, "visible"} - columns
@@ -166,12 +169,12 @@ def validate(path):
             def bad(field, reason):
                 raise ValueError(f"{case} {mode} frame {index} {field}: {reason}")
             _, start, count = WINDOWS[case]
-            if case in ARCHIVE_STARTS and start != ARCHIVE_STARTS[case]:
+            if case in starts and start != starts[case]:
                 if archived is None:
-                    archived = row["tick"] == str(ARCHIVE_STARTS[case] + 1)
+                    archived = row["tick"] == str(starts[case] + 1)
                 if archived:
-                    start = ARCHIVE_STARTS[case]
-            if row["frame"] != str(index) or index >= max(count, ARCHIVE_COUNTS.get(case, 0)):
+                    start = starts[case]
+            if row["frame"] != str(index) or index >= max(count, counts.get(case, 0)):
                 bad("frame", f"expected contiguous frame {index}, got {row['frame']}")
             if row["tick"] != str(start + index + 1):
                 bad("tick", f"expected {start + index + 1}, got {row['tick']}")
@@ -208,7 +211,7 @@ def validate(path):
     for case in dict.fromkeys(c for c, _ in scenes):
         _, _, count = WINDOWS[case]
         if archived:
-            count = ARCHIVE_COUNTS.get(case, count)
+            count = counts.get(case, count)
         for mode in ("serial", "paced"):
             if len(scenes.get((case, mode), [])) != count:
                 n = len(scenes.get((case, mode), []))

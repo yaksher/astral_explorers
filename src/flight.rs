@@ -1599,25 +1599,9 @@ impl Flight {
     pub fn gimbal_axes(&self) -> &[(usize, Vec3)] {
         &self.attitude.gimbals
     }
-    // The writer publishes command edges even between control ticks. In
-    // manual flight the sticks already describe the exact hinge command,
-    // while the last completed step may still contain the previous throw.
-    fn fin_command(&self) -> Vec3 {
-        if self.sas() {
-            self.attitude.fins
-        } else {
-            self.attitude.axes
-        }
-    }
     /// Physical slots and live hinge angles of the attached control panels.
     pub fn control_surfaces(&self) -> impl Iterator<Item = ControlSurface> + '_ {
         let row = self.stages.len() - 1;
-        let command = self.fin_command();
-        let center = if command != Vec3::ZERO && self.airframe.has_panels(row) {
-            self.airframe.properties(&self.stages).center
-        } else {
-            Vec3::ZERO
-        };
         // A first-activation cut can change every physical slot. On the
         // pad those parts are still present with the controls at rest.
         let pad = self
@@ -1626,7 +1610,7 @@ impl Flight {
             .as_ref()
             .filter(|_| self.status == Status::Pad);
         self.airframe
-            .control_surfaces(row, center, command)
+            .control_surfaces(row, Vec3::ZERO, Default::default())
             .take_while(move |_| pad.is_none())
             .chain(pad.into_iter().flat_map(|g| {
                 g.instances
@@ -1642,7 +1626,7 @@ impl Flight {
     }
     pub fn fin_angles(&self) -> [f32; 4] {
         self.airframe
-            .fin_angles(self.stages.len() - 1, self.fin_command())
+            .fin_angles(self.stages.len() - 1, Default::default())
     }
     /// One bit per fin in fin_angles order. At least one spanwise
     /// station exceeded its pressure peak during the last active tick.
@@ -1691,7 +1675,6 @@ impl Flight {
             self.wake();
         }
         self.attitude.sas = enabled;
-        self.attitude.fins = self.fin_command();
     }
     pub fn launch(&mut self) {
         if self.status != Status::Pad || !self.has_control() {
@@ -1866,8 +1849,19 @@ impl Flight {
             self.set_hold(Hold::Inertial);
         }
         self.attitude.axes = axes;
-        // Keep the force overlay and same-tick SAS changes in sync.
-        self.attitude.fins = self.fin_command();
+    }
+    fn steering_before_cut(&self) -> crate::scratch::Scratch<crate::airframe::Steering> {
+        let row = self.stages.len() - 1;
+        let hull = &self.ground.hulls[row];
+        self.airframe.steering(
+            row,
+            |slot| hull.id(slot),
+            self.ground.loss.len(),
+            self.attitude
+                .gimbals
+                .iter()
+                .map(|&(slot, axis)| (slot, hull.pose(slot).inverse_direction(axis))),
+        )
     }
     fn separate(&mut self) -> bool {
         if self.status != Status::Flying || self.stages.len() < 2 {
@@ -1879,10 +1873,11 @@ impl Flight {
         self.arm_charges(self.stages.len() - 2);
         let cuts = self.structure.stage_release(self.stages.len() - 1);
         let retained = self.release_debris(&cuts, before);
+        let steering = self.steering_before_cut();
         let released = self.stages.pop().unwrap();
         self.topology += 1;
         self.ground.cut(&self.structure, self.stages.len());
-        self.after_cut(before, seated, retained);
+        self.after_cut(before, seated, retained, &steering);
         self.eject(&cuts);
         self.arm_beams();
         self.check_control();
@@ -1891,9 +1886,24 @@ impl Flight {
         }
         true
     }
-    fn after_cut(&mut self, before: crate::airframe::Properties, seated: bool, carry: Momentum) {
+    fn after_cut(
+        &mut self,
+        before: crate::airframe::Properties,
+        seated: bool,
+        carry: Momentum,
+        steering: &[crate::airframe::Steering],
+    ) {
         self.attitude.water = None;
-        self.attitude.gimbals.clear();
+        let row = self.stages.len() - 1;
+        self.airframe.restore_steering(
+            row,
+            |slot| self.ground.hulls[row].id(slot),
+            steering,
+            &mut self.attitude.gimbals,
+        );
+        for (slot, axis) in &mut self.attitude.gimbals {
+            *axis = self.ground.hulls[row].pose(*slot).direction(*axis);
+        }
         self.reaction.release();
         self.rover = [0; 2];
         if !self.has_rcs() {
@@ -1941,7 +1951,6 @@ impl Flight {
                 self.coast = None;
             }
         }
-        self.attitude.fins = Vec3::ZERO;
         self.stress = self.structure.retained(&self.stages);
         self.refresh_pressure();
     }
@@ -2175,7 +2184,7 @@ impl Flight {
             Status::Crashed => self.ground.stationary().is_some(),
         }
     }
-    fn rest_on_pad(&mut self, target: f64, pulse: &Pulse) -> bool {
+    fn rest_on_pad(&mut self, target: f64, pulse: &Pulse, command: Vec3) -> bool {
         let until = if pulse.flow > 0. {
             target.min(self.time + CONTROL_DT.min(pulse.duration))
         } else {
@@ -2202,6 +2211,9 @@ impl Flight {
         } else {
             (until, Slots::new())
         };
+        let props = self.airframe.properties(&self.stages);
+        self.attitude
+            .commit_steering(&mut self.airframe, props, command, until - self.time);
         self.spend(e, 0., until - self.time);
         self.crew.advance(EARTH_G / G0, until - self.time);
         self.consume(pulse, until - self.time);
@@ -2352,7 +2364,6 @@ impl Flight {
         self.attitude.axes = Vec3::ZERO;
         self.attitude.aim = None;
         self.attitude.sas = false;
-        self.attitude.fins = Vec3::ZERO;
     }
 
     fn advance_vehicle(&mut self, target: f64, warp_band: Option<usize>) {
@@ -2388,6 +2399,9 @@ impl Flight {
                             dt
                         },
                 );
+                let props = self.airframe.properties(&self.stages);
+                self.attitude
+                    .park_steering(&mut self.airframe, props, end - self.time);
                 self.spend(e, 0., end - self.time);
                 self.advance_drives(end - self.time);
                 self.crew.advance(self.load_g, end - self.time);
@@ -2460,9 +2474,15 @@ impl Flight {
                     pulse.outputs[i]
                 }
             });
-            let control = self
-                .attitude
-                .controls(props.inertia, gimbals, jet_braking, assisted);
+            let control = self.attitude.controls(
+                props.inertia,
+                gimbals,
+                jet_braking,
+                assisted,
+                (target - self.time)
+                    .min(pulse.duration)
+                    .min(e.limit(CONTROL_DT)),
+            );
             self.recovery
                 .sync(&self.ground.hulls[row], &mut self.airframe, row);
             let mut air = self.attitude.air(&self.airframe, props, self.gear);
@@ -2483,7 +2503,7 @@ impl Flight {
                 && force * axis.y
                     <= mass * (EARTH_G - Body::Earth.angular_speed().powi(2) * EARTH_RADIUS)
             {
-                if self.rest_on_pad(target, &pulse)
+                if self.rest_on_pad(target, &pulse, air.fins.command)
                     && ((!lost && self.status == Status::Crashed) || self.open_releases() > burning)
                 {
                     break;
@@ -2632,6 +2652,9 @@ impl Flight {
                 self.crew.advance(self.stress.cabin_g, elapsed);
             }
             let (applied, flow) = (burn.direction * burn.force, burn.flow);
+            let command = air.fins.command;
+            self.attitude
+                .commit_steering(&mut self.airframe, props, command, elapsed);
             self.recovery.advance(
                 &self.ground.hulls[row],
                 self.thermal.failed(),

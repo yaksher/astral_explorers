@@ -2593,7 +2593,7 @@ mod tests {
     }
 
     #[test]
-    fn kestrel_manual_fins_center_on_release_before_the_next_tick() {
+    fn kestrel_manual_fins_hold_between_ticks_and_return_with_the_physics() {
         use astral_explorers::{
             pilot::{Command, Sticks},
             recording::Start,
@@ -2620,14 +2620,16 @@ mod tests {
             assert!(f.control_surfaces().all(|c| c.angle.abs() > 0.1));
 
             // The writer can publish the release between physics steps.
+            let angles: Vec<_> = f.control_surfaces().map(|c| c.angle).collect();
             run.command(Command::Sticks(Sticks::default()));
-            for _ in 0..60 {
+            for tick in 0..60 {
                 let f = &run.sim;
                 assert!(!f.sas());
                 model.flight(&f.display_group().instances, true, f);
-                for c in f.control_surfaces() {
-                    assert_eq!(c.angle, 0.);
-                    let mount = f.part_poses()[c.slot].packed();
+                for (c, &start) in f.control_surfaces().zip(&angles) {
+                    let expected = (start.abs() - (6. * f64::from(tick)).to_radians()).max(0.);
+                    assert!((c.angle - expected.copysign(start)).abs() < 1e-10);
+                    let mount = c.pose(f.part_poses()[c.slot]).packed();
                     assert_eq!(&model.flex[1 + c.slot][..7], &mount[..7]);
                 }
                 run.tick();
@@ -2768,7 +2770,7 @@ mod tests {
         let revision = model.revision;
         for pitch in [1., -1.] {
             f.steer(pitch, 0., 0.);
-            f.step(1. / 60.);
+            f.step(5. / 60.);
             draw(&mut model, &f);
             assert_eq!(revision, model.revision);
             let &[(slot, thrust)] = f.gimbal_axes() else {
@@ -2797,6 +2799,9 @@ mod tests {
         }
         f.set_throttle(0.);
         f.step(1. / 60.);
+        draw(&mut model, &f);
+        assert!(!f.gimbal_axes().is_empty());
+        f.step(2. / 60.);
         draw(&mut model, &f);
         assert!(f.gimbal_axes().is_empty());
         assert_eq!(model.revision, revision);

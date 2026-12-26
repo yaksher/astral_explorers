@@ -1,7 +1,7 @@
 //! Physically mounted game wing panels. +Y follows the chord,
 //! +Z points outboard and +X is the local normal. Integral engine fins
 //! use the independently calibrated short-fin law in strips.rs.
-use super::{ControlSurface, Flow, Loads, Readings, Vec3};
+use super::{ControlSurface, Flow, Hinges, Loads, Readings, Vec3};
 use crate::craft::Wing;
 use std::f64::consts::PI;
 
@@ -182,6 +182,7 @@ pub(super) struct Panel {
     pub site: usize,
     pub movable: bool,
     pub locked: bool,
+    pub(super) deflection: f64,
     area: f64,
     polar: Polar,
     mass: crate::inertia::PanelMass,
@@ -212,6 +213,7 @@ impl Panel {
             area: wing.area(),
             movable: wing.movable,
             locked: false,
+            deflection: 0.,
             polar: Polar::new(wing),
             mass,
             hinge: 0.25 * root,
@@ -267,19 +269,23 @@ impl Panel {
 
     /// Signed rotation around the outboard span (+Z). Positive incidence
     /// turns the chord (+Y) toward the normal (+X), a negative rotation.
-    fn angle(&self, middle: Vec3, command: Vec3) -> f64 {
-        if !self.movable || self.locked || command == Vec3::ZERO {
+    fn angle(&self, middle: Vec3, hinges: Hinges) -> f64 {
+        if !self.movable || self.locked {
             return 0.;
         }
         // Mix by the actual moment in the assembly frame. Opposite sides
         // pitch together and roll against each other. An ineffective axis
         // fades out near the center of mass.
         let axis = middle.cross(self.normal);
-        let request = (command.dot(axis) / axis.len().max(0.25)).clamp(-1., 1.);
-        -request * super::MAX_THROW
+        let request = (hinges.command.dot(axis) / axis.len().max(0.25)).clamp(-1., 1.);
+        hinges.approach(self.deflection, -request * super::MAX_THROW)
     }
 
-    pub fn control(&self, site: Vec3, center: Vec3, command: Vec3) -> ControlSurface {
+    pub(super) fn advance(&mut self, member: Vec3, hinges: Hinges) {
+        self.deflection = self.angle(member + self.pressure, hinges);
+    }
+
+    pub fn control(&self, site: Vec3, center: Vec3, command: Hinges) -> ControlSurface {
         ControlSurface {
             slot: self.site,
             angle: self.angle(site - center + self.pressure, command),
@@ -404,7 +410,7 @@ mod tests {
                     velocity: along * 80.,
                     inverse_sound: 1. / 340.,
                     omega: Vec3::ZERO,
-                    fins: Vec3::ZERO,
+                    fins: Default::default(),
                 },
                 Vec3::ZERO,
                 &mut load,
@@ -493,7 +499,7 @@ mod tests {
                 velocity: Vec3::Y * 60.,
                 inverse_sound: 1. / 340.,
                 omega: Vec3::X * 2.,
-                fins: Vec3::ZERO,
+                fins: Default::default(),
             },
             Vec3::ZERO,
             &mut load,
@@ -633,7 +639,7 @@ mod tests {
                     inverse_sound: w.mach / r.speed,
                     velocity: along * r.speed,
                     omega: Vec3::ZERO,
-                    fins: Vec3::ZERO,
+                    fins: Default::default(),
                 },
                 Some(Readings {
                     entry: None,
@@ -686,13 +692,21 @@ mod tests {
             inverse_sound: 1. / 340.,
             velocity: Vec3::Y * 100.,
             omega: Vec3::ZERO,
-            fins: Vec3::ZERO,
+            fins: Default::default(),
         };
         let authority = frame.panel_authority(props, flow);
         for axis in [Vec3::X, Vec3::Y, Vec3::Z] {
-            let moment = |fins| {
+            let moment = |fins: Vec3| {
                 frame
-                    .loads(props, Gear::Stowed, Flow { fins, ..flow }, None)
+                    .loads(
+                        props,
+                        Gear::Stowed,
+                        Flow {
+                            fins: fins.into(),
+                            ..flow
+                        },
+                        None,
+                    )
                     .torque
                     .dot(axis)
             };
@@ -715,7 +729,7 @@ mod tests {
             inverse_sound: 1. / 340.,
             velocity: Vec3::Y * 75.,
             omega: Vec3::ZERO,
-            fins: Vec3::ZERO,
+            fins: Default::default(),
         };
         let read = |frame: &Airframe, flow: Flow| {
             let mut sites = vec![Loads::default(); report.instances().len()];
@@ -750,14 +764,14 @@ mod tests {
         let (pitch, pitched, _) = read(
             &frame,
             Flow {
-                fins: Vec3::X,
+                fins: Vec3::X.into(),
                 ..flow
             },
         );
         let (roll, rolled, _) = read(
             &frame,
             Flow {
-                fins: Vec3::Y,
+                fins: Vec3::Y.into(),
                 ..flow
             },
         );
@@ -776,7 +790,7 @@ mod tests {
             &frame,
             Flow {
                 density: 0.,
-                fins: Vec3::Y,
+                fins: Vec3::Y.into(),
                 ..flow
             },
         )
@@ -787,7 +801,7 @@ mod tests {
         let (_, failed, _) = read(
             &frame,
             Flow {
-                fins: Vec3::X,
+                fins: Vec3::X.into(),
                 ..flow
             },
         );
@@ -795,7 +809,7 @@ mod tests {
         assert_eq!(failed[tails[1]].force, pitched[tails[1]].force);
         assert!(failed[tails[0]].force.y < 0.);
         let controls = frame
-            .control_surfaces(props.stack, props.center, Vec3::X)
+            .control_surfaces(props.stack, props.center, Vec3::X.into())
             .collect::<Vec<_>>();
         assert_eq!(controls.len(), 2);
         assert!(controls[0].locked && controls[0].angle == 0.);
@@ -839,7 +853,7 @@ mod tests {
         );
         let command = Vec3::new(0.8, -0.2, 0.);
         let surface = frame
-            .control_surfaces(row, props.center, command)
+            .control_surfaces(row, props.center, command.into())
             .next()
             .unwrap();
         let moving = surface.pose(mount);
@@ -874,7 +888,9 @@ mod tests {
                         // Spin about the actual deflected quarter-chord line.
                         // Both stations then see identical velocity, providing
                         // an independent input to the two-station solve.
-                        let pose = p.control(member, Vec3::ZERO, fins).pose(PartPose::IDENTITY);
+                        let pose = p
+                            .control(member, Vec3::ZERO, fins.into())
+                            .pose(PartPose::IDENTITY);
                         let middle = pose.point(member + p.pressure);
                         let spin = pose.direction(p.line).normalized() * 0.75;
                         let run = |velocity, omega| {
@@ -885,7 +901,7 @@ mod tests {
                             let flow = Flow {
                                 velocity,
                                 omega,
-                                fins,
+                                fins: fins.into(),
                                 density: 1.2,
                                 inverse_sound: 1. / 340.,
                             };
@@ -944,7 +960,7 @@ mod tests {
                 inverse_sound: 1. / 340.,
                 velocity: v,
                 omega,
-                fins: Vec3::X * 0.4,
+                fins: (Vec3::X * 0.4).into(),
             };
             let mut sites = vec![Loads::default(); report.instances().len()];
             let mut watts = vec![0.; report.instances().len()];

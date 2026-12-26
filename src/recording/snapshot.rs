@@ -8,7 +8,7 @@ use crate::{craft::catalogue_stamp, flight::astronaut::Motion, pilot::Warp};
 use bincode::Options;
 
 // Increment when the layout changes independently of the physics model.
-const TAG: &[u8; 4] = b"KSS\x1c";
+const TAG: &[u8; 4] = b"KSS\x1d";
 pub const MAX_SNAPSHOT_BYTES: usize = 256 * 1024 * 1024;
 
 impl Session {
@@ -137,6 +137,43 @@ mod tests {
         assert_eq!(f.hold_direction(Hold::Prograde), Some(orbital.normalized()));
         f.step_to(period * 1.25);
         assert_eq!(f.reference_velocity(), f.surface_velocity());
+    }
+
+    #[test]
+    fn steering_resumes_mid_throw_without_moving_on_command_edges() {
+        use crate::{pilot::Sticks, recording::Recording};
+        let mut live = Session::recorded(Craft::default(), Start::Orbit(Body::Earth)).unwrap();
+        if live.run.sim.sas() {
+            live.command(Command::Sas);
+        }
+        live.command(Command::Throttle(1.));
+        live.command(Command::Sticks(Sticks {
+            pitch: 1,
+            ..Default::default()
+        }));
+        live.tick();
+        assert!(!live.run.sim.gimbal_axes().is_empty());
+        assert!(live.run.sim.control_surfaces().any(|c| c.angle.abs() > 0.));
+        live.command(Command::Suspend(true));
+        let mut restored = Session::from_snapshot(&live.snapshot().unwrap()).unwrap();
+        for s in [&mut live, &mut restored] {
+            s.command(Command::Suspend(false));
+            s.command(Command::Sticks(Sticks {
+                pitch: -1,
+                ..Default::default()
+            }));
+            for _ in 0..3 {
+                s.tick();
+            }
+            s.command(Command::Suspend(true));
+        }
+        let expected = live.snapshot().unwrap();
+        assert!(restored.snapshot().unwrap() == expected);
+        let replay = Recording::decode(&live.recording().unwrap().encode().unwrap())
+            .unwrap()
+            .resume()
+            .unwrap();
+        assert!(replay.snapshot().unwrap() == expected);
     }
 
     #[test]

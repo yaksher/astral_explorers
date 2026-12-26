@@ -473,7 +473,9 @@ Press **N** or click **Wind** beside the balance controls. The wind tunnel uses 
 
 Open **Wind** on the Dove Jet in the hangar and drag **Pitch command** through zero. The **Archer stabilator** panels pivot with the command while the **Skyhawk wing** panels keep their incidence.
 
-In flight, right-click a control surface to see its signed deflection. **DATA** shows the first four control angles and the largest deflection across all working controls. **STALL** appears automatically when a wing or fin stalls.
+In flight, engine gimbals turn at up to 120°/s and control surfaces at up to 360°/s. A 5° gimbal and a 15° fin each take about 42 milliseconds to reach full travel from neutral. Releasing the controls returns them at the same speed. With SAS on, the controller can steer them through neutral to brake a turn. The wind tunnel shows the settled angle.
+
+Right-click a control surface in flight to see its signed deflection. **DATA** shows the first four control angles and the largest deflection across all working controls. **STALL** appears automatically when a wing or fin stalls.
 
 Select a measurement in **Air Loads** to plot it for angles from −30° to +30°. Drag the graph to sample an angle. Red shading marks predicted fin stall. **Part forces** draws a vector at each physical part. **Heating** scales the markers by heat input. Click a copy to pin it, use the arrows to cycle through all parts, and click **x** to clear the pin. Right-drag to orbit. **N** or **Esc** returns to assembly without changing the craft.
 
