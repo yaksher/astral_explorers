@@ -1,10 +1,14 @@
 //! Time the complete staging and launch report for independent craft designs.
 //! Run with cargo run --frozen --release --no-default-features --example assembly_perf.
 //! Append -- --welds for the complete weld preview, including geometry and marks.
+//! Append -- --joints for axial travel checks on the elbow and inspection arm.
 #[path = "common/series.rs"]
 mod series;
 
-use astral_explorers::craft::{Craft, EngineDesign, Part};
+use astral_explorers::{
+    craft::{Craft, EngineDesign, Part},
+    flight::JointTravel,
+};
 use std::{
     fmt::Write,
     hash::{DefaultHasher, Hash, Hasher},
@@ -83,7 +87,44 @@ fn weld_sample(name: &str, craft: Craft) {
     println!("{name},{n},{id:016x},{},{p50},{p95},{p99}", sites.len());
 }
 
+fn joint_sample(name: &str, craft: &Craft, index: usize, limited: bool) {
+    let report = craft.check();
+    let result = JointTravel::check(craft, &report, 0, index);
+    if limited {
+        let Some(JointTravel::Limited {
+            fraction,
+            slots,
+            contact,
+        }) = result
+        else {
+            panic!("{name}: {result:?}");
+        };
+        assert_eq!(slots, [0, 2]);
+        assert!(contact.is_some());
+        assert!((fraction - 0.23488).abs() < 1e-5);
+    } else {
+        assert_eq!(result, Some(JointTravel::Clear), "{name}");
+    }
+    let mut hash = DefaultHasher::new();
+    format!("{result:?}").hash(&mut hash);
+    let id = hash.finish();
+    let n = craft.count();
+    let mut ns = measure(|| JointTravel::check(black_box(craft), black_box(&report), 0, index));
+    let [p50, p95, p99] = series::summarize(name, "joint", n, id, 1, &mut ns);
+    println!("{name},{n},{id:016x},{p50},{p95},{p99}");
+}
+
 fn main() {
+    if std::env::args().nth(1).as_deref() == Some("--joints") {
+        println!("case,parts,travel_hash,p50_ns,p95_ns,p99_ns");
+        let elbow = Craft::decode(include_str!("elbow-fit.craft")).unwrap();
+        joint_sample("elbow_1", &elbow, 1, true);
+        let arm = Craft::decode(include_str!("inspection-arm.craft")).unwrap();
+        for index in 1..=3 {
+            joint_sample(&format!("inspection_{index}"), &arm, index, false);
+        }
+        return;
+    }
     if std::env::args().nth(1).as_deref() == Some("--welds") {
         println!("case,parts,site_hash,sites,p50_ns,p95_ns,p99_ns");
         weld_sample("kestrel", Craft::default());

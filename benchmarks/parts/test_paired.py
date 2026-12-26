@@ -15,7 +15,7 @@ def rows(cases=paired.EXPECTED, *, samples_per_series=None):
     for pair, first in enumerate((0, 1)):
         for build in (first, 1 - first):
             for case, metric in sorted(cases):
-                n = samples_per_series or (401 if metric in ("rows", "check", "weld", "bus", "coast") else 101)
+                n = samples_per_series or (401 if metric in ("rows", "check", "weld", "joint", "bus", "coast") else 101)
                 samples = " ".join(str(10 * i + build) for i in range(n, 0, -1))
                 yield [str(pair), str(first), str(build), case, metric, "8", "cafebabef00dfeed", "4", samples]
 
@@ -46,6 +46,42 @@ class TimingSeries(unittest.TestCase):
         data[-1][4] = "forecast"
         with self.assertRaisesRegex(ValueError, "invalid workload"):
             paired.read_blocks(iter(data), expected=paired.CUTS)
+
+    def test_joints_require_all_four_valid_401_sample_workloads(self):
+        data = list(rows(paired.JOINTS))
+        a, b = paired.read_blocks(iter(data), expected=paired.JOINTS)
+        self.assertEqual(a, b)
+        self.assertEqual(set(a), paired.JOINTS)
+        self.assertEqual(len(a), 4)
+        with self.assertRaisesRegex(ValueError, "incomplete"):
+            paired.read_blocks(iter(data[:-1]), expected=paired.JOINTS)
+        with self.assertRaisesRegex(ValueError, "invalid timing series"):
+            paired.read_blocks(rows(paired.JOINTS, samples_per_series=101), expected=paired.JOINTS)
+        for field, value, error in ((3, "unknown", "invalid workload"),
+                                    (4, "weld", "invalid workload"),
+                                    (6, "bad", "invalid output hash"),
+                                    (7, "0", "invalid timing series")):
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, error):
+                broken = data[:-1] + [data[-1].copy()]
+                broken[-1][field] = value
+                paired.read_blocks(iter(broken), expected=paired.JOINTS)
+
+    def test_collect_joints_runs_both_programs_with_joints(self):
+        with tempfile.TemporaryDirectory() as temp:
+            a, b, out = (Path(temp) / name for name in ("a", "b", "out"))
+            a.write_bytes(b"baseline")
+            b.write_bytes(b"candidate")
+            fixture = list(rows(paired.JOINTS))[1:1 + len(paired.JOINTS)]
+            stderr = "\n".join(",".join(["timing", *row[3:]]) for row in fixture)
+            with patch.object(paired.subprocess, "run", return_value=subprocess.CompletedProcess(
+                    args=[], returncode=0, stdout="", stderr=stderr)) as run, patch("builtins.print"):
+                paired.collect(out, [a, b], 2, joints=True)
+            commands = [tuple(call.args[0]) for call in run.call_args_list]
+            self.assertEqual(len(commands), 4)
+            self.assertEqual(set(commands[:2]), {(a.resolve(), "--joints"), (b.resolve(), "--joints")})
+            self.assertEqual(set(commands[2:]), set(commands[:2]))
+            with gzip.open(out, "rt", newline="") as stream:
+                self.assertEqual(len(paired.read_blocks(csv.reader(stream), expected=paired.JOINTS)), 2)
 
     def test_pressure_archive_accepts_shared_or_pressure_only_first_workload(self):
         self.assertEqual(len(paired.PRESSURE), 36)
