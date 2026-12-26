@@ -1608,6 +1608,48 @@ mod tests {
     }
 
     #[test]
+    fn shared_propellant_and_reaction_draw_have_one_cutoff_per_component() {
+        let mut craft = stack(&[Capsule, Tank, Tank, Engine]);
+        craft.attach(Part::GR1, 1, 0, 0, 1).unwrap();
+        let valves = Valves {
+            main: 0.8,
+            reaction: &[0., 0., 0., 0.8, 0.375],
+        };
+        let main = rated_flow(Engine) * valves.main;
+        let jet = rated_flow(Part::GR1) * valves.reaction[4];
+        let mix = Engine.spec().liquid_mixture().unwrap_or(MIX);
+        let rates = [main * mix[0] + jet, main * mix[1]];
+
+        // The two tanks supply opposite proportions of the two chemicals.
+        // In the second trial only the reaction motor can keep running.
+        for (amounts, first) in [([4., 80.], 0), ([80., 4.], 1)] {
+            let mut feed = craft.check().routing;
+            let [fuel, oxygen] = amounts;
+            feed.tanks[1] = [0.25 * fuel, 0.75 * oxygen, 0.];
+            feed.tanks[2] = [0.75 * fuel, 0.25 * oxygen, 0.];
+            let burn = feed.commanded(0, valves);
+            close(burn.duration, amounts[first] / rates[first]);
+            close(burn.flow, main + jet);
+            let mut fragment = feed.release(0, &Slots::all(5), valves);
+            fragment.plan(&[0; 5]);
+            assert_eq!(burn.duration, fragment.duration);
+            for id in [1, 2] {
+                assert_eq!(burn.rates[id], fragment.lines[id].rates);
+                for k in 0..2 {
+                    close(burn.rates[id][k], rates[k] * feed.tanks[id][k] / amounts[k]);
+                }
+            }
+            feed.consume(&burn, burn.duration);
+            for id in [1, 2] {
+                assert_eq!(feed.tanks[id][first], 0.);
+                assert!(feed.tanks[id][1 - first] > 0.);
+            }
+            let next = feed.commanded(0, valves);
+            close(next.flow, if first == 1 { jet } else { 0. });
+        }
+    }
+
+    #[test]
     fn negative_priorities_select_each_component_and_fall_back_after_cutoff() {
         let mut craft = stack(&[Capsule, Tank, Tank, Tank, Engine]);
         set(&mut craft, 1, |config| config.priority = -10);
