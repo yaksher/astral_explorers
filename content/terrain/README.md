@@ -16,6 +16,8 @@ The game uses compact elevation pyramids built offline. These notes list product
 
 For more bodies and alternate models, search the [download list](catalog.csv) by name, format or product. The [archive guide](archives.md) explains coverage, duplicate solutions and how to refresh the list or include light-curve candidates.
 
+For a landing site on the Moon or Mars, [search the regional index](regional.md) by latitude and east longitude. It includes 4,846 LROC and HiRISE records. An optional download adds CTX and Kaguya stereo coverage.
+
 ## DEM file version 1
 
 The [writer](../../tools/terrain/atlas.py) expects a north-up grid covering an entire sphere. Longitudes run east from −180° to +180°, latitudes from +90° to −90°. The bounds describe the **edges** of the raster. The first sample center is half a cell east and south of the upper left corner. Values are signed metres relative to the datum specified in each product's notes.
