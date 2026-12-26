@@ -536,21 +536,28 @@ fn t10_lan_four_pilots_rejoin_and_brake() {
     );
 }
 
-#[test]
-#[ignore = "opens a loopback listener"]
-fn t10_host_validates_predicted_docking_lease_when_the_input_executes() {
+fn docking_approach() -> (Host, Craft, Ticket) {
     use crate::flight::DockState;
     let craft = Craft::docking_trainer();
     let mut host = Host::bind("127.0.0.1:0".parse().unwrap(), &craft, Site::Orbit).unwrap();
+    let ticket = Ticket([7; 16]);
     let mut hello = TAG.to_vec();
-    hello.extend([7; 16]);
+    hello.extend(ticket.0);
     wire::craft(&mut hello, &craft, Site::Orbit);
-    host.writer.join(&hello).unwrap();
+    assert_eq!(host.writer.join(&hello).unwrap(), 1);
     host.writer.game.run.sim.docking_fixture();
     for pilot in 0..2 {
         let arm = edge(host.session(), pilot, Command::Dock(DockState::Armed));
         assert!(host.writer.submit(pilot, arm).unwrap());
     }
+    (host, craft, ticket)
+}
+
+#[test]
+#[ignore = "opens a loopback listener"]
+fn t10_host_validates_predicted_docking_lease_when_the_input_executes() {
+    use crate::flight::DockState;
+    let (mut host, _, _) = docking_approach();
     while !host.predicted().world().docked() {
         assert!(host.session().tick() < 420);
         host.poll(Instant::now()).unwrap();
@@ -567,6 +574,81 @@ fn t10_host_validates_predicted_docking_lease_when_the_input_executes() {
     host.poll(Instant::now()).unwrap();
     assert!(!host.session().world().docked());
     assert_eq!(host.last_rejection(), 0);
+}
+
+#[test]
+#[ignore = "opens loopback TCP sockets"]
+fn t10_passenger_can_order_thrust_under_its_predicted_separation_lease() {
+    use crate::flight::DockState;
+    let (mut host, craft, ticket) = docking_approach();
+    while !host.session().world().docked() {
+        assert!(host.session().tick() < 420);
+        host.writer.game.advance();
+    }
+    // Start the TCP connection from a genuinely docked checkpoint.
+    host.writer.leave(1);
+    let mut peers = [Guest::connect(host.address().unwrap(), ticket, &craft, Site::Orbit).unwrap()];
+    sync(&mut host, &mut peers, |s| s.active == 0b11);
+    let passenger = |s: &Session| s.world().ship(1).unwrap().dock_passenger();
+    assert!(passenger(host.session()));
+    let boundary = host.session().tick();
+    let docked_stamp = host.session().brief(1).unwrap().seen;
+    let primary_impulse = host.session().world().thrust_delta_v;
+    let passenger_impulse = host.session().world().ship(1).unwrap().thrust_delta_v;
+    let release = edge(host.session(), 0, Command::Dock(DockState::Release));
+    host.send(release).unwrap();
+
+    let now = Instant::now() + Duration::from_millis(100);
+    let deadline = Instant::now() + Duration::from_secs(3);
+    let guest = &mut peers[0];
+    let burn = loop {
+        assert!(
+            Instant::now() < deadline,
+            "guest did not predict separation"
+        );
+        guest.poll(now).unwrap();
+        if let Some((s, id)) = guest.predicted()
+            && !s.world().docked()
+        {
+            assert_eq!(id, 1);
+            break edge(s, id, Command::Throttle(0.6));
+        }
+        std::thread::yield_now();
+    };
+    assert_eq!(burn.seen.lease, docked_stamp.lease + 1);
+    assert!(burn.seen.tick > boundary);
+    assert!(passenger(host.session()));
+    let sequence = burn.sequence;
+    guest.send(burn).unwrap();
+    // A stale order on the same stream proves the host read the burn
+    // before advancing either ship. It must reject only this old lease.
+    let mut stale = edge(host.session(), 1, Command::Sas);
+    stale.seen.lease -= 1;
+    stale.sequence = sequence + 1;
+    guest.send(stale).unwrap();
+    while guest.last_rejection() != sequence + 1 {
+        assert!(Instant::now() < deadline, "host did not read the orders");
+        host.service(Instant::now()).unwrap();
+        guest.poll(now).unwrap();
+        std::thread::yield_now();
+    }
+    assert_eq!(host.session().tick(), boundary);
+    assert!(passenger(host.session()));
+    assert_eq!(host.session().world().ship(1).unwrap().throttle, 0.);
+
+    sync(&mut host, &mut peers, |s| {
+        s.seats[1].sequence == sequence
+            && s.world().ship(1).unwrap().thrust_delta_v != passenger_impulse
+    });
+    let world = host.session().world();
+    assert!(!world.docked() && !world.ship(1).unwrap().docked());
+    assert_eq!(world.throttle, 0.);
+    assert_eq!(world.thrust_delta_v, primary_impulse);
+    assert_eq!(world.ship(1).unwrap().throttle, 0.6);
+    assert!(
+        checkpoint::encode(peers[0].current().unwrap().0).unwrap()
+            == checkpoint::encode(host.session()).unwrap()
+    );
 }
 
 #[test]

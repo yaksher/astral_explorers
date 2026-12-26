@@ -320,6 +320,35 @@ share the same serialized allocation. Each still writes a complete
 payload to its own socket. These numbers cover host startup work
 only. No clear change was measured on the clock-only path.
 
+### Encoding in one pass
+
+Two candidate encoders skipped bincode's size pass on transfers. Both
+checked the 256 MiB limit on each write, counting the header and
+reserving space for the checksum. One buffered writes into the clock
+checksum sink and optionally recorded the bytes. The other wrote
+straight to a bounded byte vector and checksummed it afterward. The
+first comparison used 7899c551 as its baseline and the other two used
+1d355f26. Each paired run changed only the encoder on the same physics
+build. The table gives median paired decreases in elapsed time with
+95% intervals. Each row has 30 process pairs for each recipient count.
+
+| Writer | Ticks per run | One recipient p95 | Three recipients p95 | Three recipients p99 |
+| --- | ---: | ---: | ---: | ---: |
+| [Buffered](buffered.csv) | 360 | 17.6% (8.9 to 23.1) | 11.0% (2.5 to 18.5) | 9.9% (−5.9 to 23.3) |
+| [Bounded vector](bounded.csv) | 360 | 20.9% (13.5 to 24.9) | 15.1% (9.7 to 20.0) | 4.3% (−30.5 to 36.6) |
+| [Bounded vector, longer run](bounded-long.csv) | 1,200 | 19.0% (6.2 to 34.0) | 14.8% (5.1 to 26.8) | −4.7% (−33.0 to 26.1) |
+
+All checkpoints matched. Each 360-tick case covered 69,052,620 bytes
+with running CRC 3333572718. At 1,200 ticks the totals were 230,176,380
+bytes and CRC 1420121904. The short runs shared the machine with other
+tests. The longer run had no concurrent netcode jobs. Even after
+36,000 measured publications per case and build, the three-recipient
+intervals still allow a p99 regression greater than 5%. The
+[performance criteria](../../design/validation.md) favor keeping the
+current encoder. To recalculate any row, run
+`python3 benchmarks/lan/compare.py benchmarks/lan/bounded-long.csv`
+with the corresponding file.
+
 ## Matched replay comparison
 
 Build both revisions with the same toolchain and test harness. Use
