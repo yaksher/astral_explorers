@@ -250,6 +250,105 @@ python3 -B benchmarks/encounters/fleet_compare.py target/assembly.csv.gz --assem
 python3 -B benchmarks/encounters/fleet_compare.py target/assembly.csv.gz --assembly-warp
 ```
 
+### Reusing quiet assemblies at warp
+
+An eight-part companion used to take a full vehicle step every time the
+pilot requested warp. Now the [companion](../../src/companion.rs) can
+retain a hull after a complete advance along an established coast.
+Active controls, changing electrical loads, moving parts, contact or a
+pending impulse prevent that shortcut. A cast participant still reports
+its first force change. An unchanged hull remembers whether it can coast
+at warp and whether its tanks and timers are quiet. Mutating the ship
+clears both answers. Each request still checks the orbital clearance and
+the selected warp band's minimum altitude.
+
+**Reproduce the paired comparison**
+
+Build the release library tests at `04d14d0a` (model 365), save a copy
+of the executable and repeat with the [candidate](assembly-warp-365.patch).
+Use `cargo test --frozen --release --no-default-features --lib --no-run`.
+Use the [assembly instructions](#multi-part-bystanders-at-warp) and
+[one-part instructions](#comparing-live-ships-at-warp) to verify the
+work and saved states first. In the commands below `$BEFORE` and `$AFTER`
+are independent copies. Keep the reference workload from the same fixture.
+
+```sh
+python3 -B benchmarks/encounters/fleet_compare.py target/assembly-pairs.csv.gz   --assembly-warp --compare "$BEFORE" "$AFTER" --pairs 344 --seed 231309   --reference target/before.log
+python3 -B benchmarks/encounters/fleet_compare.py benchmarks/encounters/assembly-warp-365.csv.gz --assembly-warp
+python3 -B benchmarks/encounters/fleet_compare.py benchmarks/encounters/assembly-controls-365.csv.gz --warp
+```
+
+On the M3 Max with Rust 1.95.0 the 1,440 full-state digest rows per
+fixture matched exactly. The SHA-256 of the assembly rows was
+`64f315d4871491e713547fdbc7a0b3b4a2ce15e9d2613d2cebf90d7d38b5c5fa`.
+The one-part control gave
+`6aa11af6800166fce42d0e7f2c71adcb069976a61d0a62ab504aacd9f9b9ecb2`.
+Every timed run also matched the work counters and state at every request.
+
+**[Eight-part assemblies](assembly-warp-365.csv.gz)**
+
+Each executable ran first in 172 of the 344 process pairs. The absolute
+times pool the 40,936 warm requests per build, scene and population.
+Percentage changes use the median of paired percentile changes with
+95% intervals from 10,000 whole-pair resamples. Lower is faster.
+Builds and a GPU readback benchmark shared the machine. Treat wall time
+as elapsed time under that load.
+
+| Scene | Distant | CPU p95, µs | CPU paired p95 [95% CI] | CPU paired p99 [95% CI] | Wall p95, µs | Wall paired p95 [95% CI] | Wall paired p99 [95% CI] |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| StackStep | 9 | 5.375 → 3.917 | −23.67% [−25.30, −21.43] | −9.16% [−15.39, −4.99] | 5.083 → 3.667 | −25.88% [−27.43, −23.32] | −11.44% [−16.65, −5.71] |
+| StackCruise | 9 | 34.875 → 4.125 | −89.06% [−89.53, −88.62] | −80.51% [−85.78, −75.71] | 34.542 → 3.833 | −89.82% [−90.34, −89.57] | −82.95% [−87.22, −79.01] |
+| StackReverse | 9 | 41.875 → 9.458 | −76.23% [−79.39, −69.45] | −14.98% [−17.44, −11.01] | 41.875 → 9.750 | −76.93% [−81.44, −70.12] | −15.48% [−17.68, −11.21] |
+| StackSeek | 9 | 41.208 → 13.667 | −68.43% [−69.52, −67.03] | −51.09% [−53.67, −46.73] | 40.917 → 13.375 | −69.18% [−70.71, −67.71] | −50.43% [−53.45, −45.47] |
+| StackStep | 500 | 196.792 → 96.375 | −53.03% [−53.72, −52.24] | −55.52% [−57.58, −53.40] | 203.500 → 96.292 | −53.14% [−54.05, −52.14] | −54.06% [−56.47, −52.37] |
+| StackCruise | 500 | 2504.125 → 95.917 | −97.44% [−97.55, −97.31] | −97.21% [−97.48, −96.94] | 2693.208 → 95.750 | −97.48% [−97.65, −97.39] | −97.22% [−97.53, −96.87] |
+| StackReverse | 500 | 2980.083 → 102.084 | −96.97% [−97.09, −96.82] | −55.02% [−57.75, −52.27] | 3915.750 → 102.292 | −97.11% [−97.44, −96.89] | −59.47% [−63.34, −56.99] |
+| StackSeek | 500 | 3456.250 → 588.042 | −82.47% [−84.19, −81.49] | −80.38% [−81.61, −79.49] | 4884.875 → 595.250 | −85.38% [−87.12, −83.63] | −85.54% [−89.10, −82.39] |
+| StackStep | 1000 | 548.666 → 173.875 | −61.27% [−64.82, −59.15] | −66.38% [−69.89, −64.01] | 620.417 → 180.666 | −62.04% [−65.38, −59.15] | −68.57% [−72.46, −64.25] |
+| StackCruise | 1000 | 6795.292 → 154.791 | −98.11% [−98.25, −97.94] | −97.65% [−97.96, −97.35] | 11861.041 → 159.000 | −98.38% [−98.63, −98.23] | −98.00% [−98.34, −97.68] |
+| StackReverse | 1000 | 7051.959 → 220.375 | −97.21% [−97.49, −97.06] | −56.54% [−58.00, −54.74] | 12244.792 → 226.000 | −97.92% [−98.14, −97.62] | −65.29% [−69.13, −61.78] |
+| StackSeek | 1000 | 7629.458 → 1452.042 | −81.24% [−81.82, −80.20] | −76.79% [−78.14, −75.72] | 13398.292 → 1647.583 | −83.06% [−84.43, −81.84] | −78.48% [−79.83, −77.18] |
+
+With 1,000 companions the assembly cruise fell from 6.795 to 0.155 ms
+of pooled p95 thread CPU. The change also reached the one-cast collision
+on request 120. Its median CPU time went from 11.521 to 3.256 ms, a
+paired change of −70.59% [−71.16, −69.94]. The cold first request in
+that scene fell from 5.877 to 4.999 ms, −11.86% [−14.10, −9.62].
+The clearance shortcut still has limits. In StackSeek, 123 warm requests
+exceeded 5 ms of CPU, 108 exceeded 1/60 s of wall time, and the slowest
+elapsed request took 131.859 ms.
+
+Earlier trials still scanned the tanks for every request. With 500
+bystanders the upper bound for StackStep wall p99 was +13.04% in the
+first trial. Remembering only the warp controls left the upper bound at
++14.92%. The final candidate skips unchanged closed tanks as well.
+All 24 assembly p99 intervals now favour the candidate.
+
+**[Single-part controls](assembly-controls-365.csv.gz)**
+
+Use `--warp` with the single-part reference. The first 344 pairs
+(seed 231310) gave a wide wall p99 interval for 9-ship Step,
++3.15% [−3.57, +10.50]. We repeated every scene with 1,032 additional
+pairs (seed 231311) and the same executables. The archive keeps both
+blocks in order, renumbering the second block from 345. Each cell
+contains 163,744 warm requests per build. The widest upper bound for
+p99 was +3.55%, again on 9-ship Step.
+
+| Scene | Distant | CPU p95, µs | CPU paired p95 [95% CI] | CPU paired p99 [95% CI] | Wall p95, µs | Wall paired p95 [95% CI] | Wall paired p99 [95% CI] |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Step | 9 | 4.375 → 4.083 | −7.84% [−8.91, −6.66] | −0.53% [−3.45, +2.66] | 4.084 → 3.791 | −8.33% [−9.46, −7.08] | +0.00% [−4.05, +3.55] |
+| Cruise | 9 | 7.708 → 4.250 | −46.20% [−46.70, −45.84] | −39.03% [−41.84, −35.98] | 7.417 → 3.959 | −47.97% [−48.30, −47.44] | −42.81% [−45.13, −38.98] |
+| Reverse | 9 | 11.625 → 8.792 | −30.17% [−33.81, −27.44] | −2.35% [−2.74, −1.81] | 11.375 → 8.500 | −32.97% [−36.69, −29.25] | −2.54% [−3.14, −2.08] |
+| Seek | 9 | 13.750 → 13.333 | −3.35% [−3.92, −2.74] | −2.19% [−3.38, −0.56] | 13.500 → 13.042 | −3.40% [−3.99, −2.80] | −1.94% [−3.32, +0.78] |
+| Step | 500 | 135.791 → 98.292 | −21.29% [−22.55, −20.86] | −22.13% [−23.69, −20.68] | 136.291 → 98.084 | −21.17% [−22.05, −20.78] | −20.70% [−23.04, −19.11] |
+| Cruise | 500 | 268.291 → 96.708 | −71.75% [−71.99, −71.39] | −71.32% [−71.68, −70.91] | 272.167 → 96.500 | −71.78% [−72.09, −71.42] | −71.17% [−71.57, −70.80] |
+| Reverse | 500 | 341.667 → 104.208 | −70.63% [−70.93, −70.14] | −35.08% [−35.69, −34.39] | 354.500 → 104.750 | −70.52% [−70.93, −69.97] | −35.00% [−35.66, −34.12] |
+| Seek | 500 | 596.166 → 549.250 | −6.10% [−6.62, −5.84] | −5.96% [−6.83, −5.51] | 615.708 → 559.791 | −6.25% [−6.75, −5.83] | −5.99% [−7.02, −5.45] |
+| Step | 1000 | 276.125 → 200.250 | −24.14% [−24.87, −23.03] | −25.37% [−26.94, −24.08] | 289.041 → 201.000 | −23.79% [−24.83, −22.84] | −25.23% [−26.80, −23.46] |
+| Cruise | 1000 | 618.209 → 209.250 | −73.08% [−73.48, −72.70] | −75.51% [−76.26, −74.71] | 661.125 → 210.167 | −73.23% [−73.71, −72.87] | −75.56% [−76.52, −74.67] |
+| Reverse | 1000 | 1045.500 → 229.834 | −77.44% [−78.85, −75.71] | −56.92% [−60.31, −54.04] | 1297.625 → 238.875 | −77.47% [−79.32, −75.54] | −61.83% [−66.87, −56.31] |
+| Seek | 1000 | 1884.750 → 1529.250 | −14.73% [−16.62, −12.59] | −16.43% [−17.81, −14.76] | 2713.458 → 1888.417 | −24.72% [−29.83, −20.44] | −28.85% [−35.07, −23.96] |
+
 ## Close formation
 
 The formation row of `warp_population` places the same bodies 10 m apart along one prograde circular track. At `95954f5`, 64 bodies or more exhausted the search budget before advancing. With 1,001 bodies an ordinary tick took 20.72 ms median over five runs, including 610,773 curved intervals. After bounding relative acceleration it took 0.308 ms median over seven runs. The 64 s seek took 0.512 ms. The chosen axis admitted 1,478 pairs. All passed the simultaneous gap check without a curved subdivision.

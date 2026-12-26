@@ -14,6 +14,11 @@ use std::{
 struct InertHull {
     bounds: TrackBounds,
     coast_radius: f64,
+    // An unchanged hull may still have docking armed. Every change
+    // to controls, equipment or topology drops the identity.
+    warp_idle: bool,
+    // A quiet tank can still be leaking after an earlier impact.
+    sealed: bool,
 }
 
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
@@ -74,6 +79,17 @@ impl Clone for Companion {
 }
 
 impl Flight {
+    /// Only the bystander's stores can be skipped. The pilot and
+    /// every released body still need their own event queries.
+    pub(in crate::flight) fn sealed_companion(&self, body: usize) -> bool {
+        body > 0
+            && body <= self.companions.len()
+            && self.companions[body - 1]
+                .coast_copy
+                .as_ref()
+                .is_some_and(|h| h.sealed)
+    }
+
     // An assembled ship can carry batteries, engines and crew without
     // changing any of them. Only establish this after a full vehicle
     // step on the same conic. Charge and demand must stay constant
@@ -149,16 +165,13 @@ impl Companion {
     }
 
     pub(super) fn inert_at_warp(&self, dt: f64, band: usize) -> bool {
-        // An ordinary inert step does not certify a warp rate. Check
-        // the extra stop conditions even when the hull is unchanged.
-        if !self.warp_controls_idle() {
-            return false;
-        }
+        // Remembering the controls does not certify a warp rate. Always
+        // check the current epoch against this band's clearance.
         let floor = self.body.time_warp_altitudes()[band];
-        if self.coast_copy.is_some() {
-            dt > 0. && self.ship.clear_of_switches(dt, floor)
+        if let Some(hull) = &self.coast_copy {
+            hull.warp_idle && dt > 0. && self.ship.clear_of_switches(dt, floor)
         } else {
-            self.ship.inert_coast(dt, floor)
+            self.warp_controls_idle() && self.ship.inert_coast(dt, floor)
         }
     }
 
@@ -181,9 +194,14 @@ impl Companion {
             let coast_radius = view.hull.coast_radius(view.props.center);
             // clear_of_switches uses this much terrain clearance.
             if coast_radius <= 2_000. {
+                // The warp check excludes open stores and timed charges.
+                // An elapsed orbit alone cannot start a new leak.
+                let warp_idle = self.warp_controls_idle();
                 self.coast_copy = Some(Shared::new(InertHull {
                     bounds: TrackBounds::new(&view),
                     coast_radius,
+                    warp_idle,
+                    sealed: warp_idle && !self.leaking(),
                 }));
             }
         }
@@ -198,13 +216,14 @@ impl Companion {
     ) {
         let start = self.ship.time;
         let dt = end - start;
+        let participant = boundary.is_some();
         let inert = match warp {
             None => self.can_sample(dt),
             // A bystander can keep its unchanged hull through a
             // speculative sweep. The ships being cast must still report
             // their first force change to the common endpoint.
             Some(band) => {
-                boundary.is_none()
+                !participant
                     && self.inert_at_warp(dt, band)
                     && self.coast_radius_through(dt).is_some()
             }
@@ -225,7 +244,15 @@ impl Companion {
         } else {
             self.advance_vehicle(end, warp);
         }
-        if warp.is_some() || end <= start || self.time != end || !self.idle_after_step(start) {
+        // A fresh or restored assembly can settle entirely at warp.
+        // Require a complete accepted interval on a pre-existing orbit.
+        // A cast participant may still have a force change to report.
+        if end <= start
+            || self.time != end
+            || (warp.is_some() && participant)
+            || !self.idle_after_step(start)
+            || (warp.is_some() && !self.warp_controls_idle())
+        {
             return;
         }
         self.remember_coast();
@@ -262,6 +289,24 @@ mod tests {
         for (a, b) in view.ships().zip(f.ships()) {
             assert!(bincode::serialize(a).unwrap() == bincode::serialize(b).unwrap());
         }
+    }
+
+    fn reload(f: &Flight) -> Flight {
+        // Plain Flight serialization is per ship. Use the same flat
+        // fleet and shared terrain envelope as a saved pilot session.
+        use crate::pilot::Run;
+        let bytes = bincode::serialize(&Run::new(f.clone())).unwrap();
+        let restored: Run = bincode::deserialize(&bytes).unwrap();
+        assert_eq!(restored.sim.companions.len(), f.companions.len());
+        assert!(
+            restored
+                .sim
+                .companions
+                .iter()
+                .all(|s| s.coast_copy.is_none())
+        );
+        assert!(bincode::serialize(&restored).unwrap() == bytes);
+        restored.sim
     }
 
     #[test]
@@ -438,6 +483,99 @@ mod tests {
     }
 
     #[test]
+    fn t04_idle_assembly_warms_directly_at_warp_and_after_restore() {
+        let craft = Craft::decode("KSP7 0 AaLaBaDaEaIaFaHa").unwrap();
+        let mut full = Flight::formation(&craft, Site::Orbit).unwrap();
+        full.set_sas(false);
+        full.set_rcs(false);
+        full.pos = Vec3::Y * (EARTH_RADIUS + 1_200_000.);
+        full.vel = Vec3::Z * (EARTH_MU / full.pos.len()).sqrt();
+        full.displace(Vec3::ZERO);
+        let mut guest = Companion::from(full.clone());
+        let mut view = guest.clone();
+        for i in 1..=12 {
+            if i == 5 {
+                guest = bincode::deserialize(&bincode::serialize(&guest).unwrap()).unwrap();
+                assert!(guest.coast_copy.is_none());
+            }
+            if i == 10 {
+                full.steer(1., 0., 0.);
+                guest.steer(1., 0., 0.);
+                assert!(guest.coast_copy.is_none());
+            }
+            let end = full.time
+                + if i == 10 {
+                    CONTROL_DT
+                } else {
+                    20. * CONTROL_DT
+                };
+            guest.advance_companion(end, Some(0), false, None);
+            full.advance_vehicle(end, Some(0));
+            assert_eq!(
+                guest.coast_copy.is_some(),
+                (2..10).contains(&i),
+                "request {i}"
+            );
+            view.clone_from(&guest);
+            let expected = bincode::serialize(&full).unwrap();
+            assert!(bincode::serialize(&guest).unwrap() == expected, "ship {i}");
+            assert!(bincode::serialize(&view).unwrap() == expected, "view {i}");
+        }
+    }
+
+    #[test]
+    fn t04_idle_assembly_can_finish_warming_as_the_only_warp_leader() {
+        let mut f = fleet();
+        let craft = Craft::decode("KSP7 0 AaLaBaDaEaIaFaHa").unwrap();
+        let mut full = Flight::formation(&craft, Site::Orbit).unwrap();
+        full.set_sas(false);
+        full.set_rcs(false);
+        full.displace(Vec3::Z * 900.);
+        full.terrain = f.terrain.clone();
+        full.advance_vehicle(f.time, None);
+        f.companions.push(full.clone().into());
+        for i in 1..=4 {
+            if i == 3 {
+                f = reload(&f);
+            }
+            let before = f.companions[2].coast_copy.clone();
+            let end = f.time + 20. * CONTROL_DT;
+            assert!(f.coast_fleet(end, 0));
+            full.advance_vehicle(end, Some(0));
+            let guest = &f.companions[2];
+            assert!(bincode::serialize(guest).unwrap() == bincode::serialize(&full).unwrap());
+            let identity = guest.coast_copy.as_ref().unwrap();
+            if let Some(before) = before {
+                assert!(Shared::ptr_eq(identity, &before));
+            }
+        }
+        let guest = &mut f.companions[2];
+        let end = guest.time + CONTROL_DT;
+        let mut until = end;
+        guest.advance_companion(end, Some(0), true, Some(&mut until));
+        assert!(guest.coast_copy.is_none());
+        assert_eq!(until, end);
+    }
+
+    #[test]
+    fn t04_idle_assembly_checks_electrical_parts_at_warp() {
+        for code in ["KSP7 0 AaLaBa 2,90,0,1,0,0,Sa", "KSP7 0 AaLaNaBa"] {
+            let craft = Craft::decode(code).unwrap();
+            let mut full = Flight::formation(&craft, Site::Orbit).unwrap();
+            full.set_sas(false);
+            full.set_rcs(false);
+            let mut guest = Companion::from(full.clone());
+            for i in 1..=5 {
+                let end = i as f64 / 3.;
+                guest.advance_companion(end, Some(0), false, None);
+                full.advance_vehicle(end, Some(0));
+                assert!(guest.coast_copy.is_none());
+                assert!(bincode::serialize(&guest).unwrap() == bincode::serialize(&full).unwrap());
+            }
+        }
+    }
+
+    #[test]
     fn t04_only_a_bystander_keeps_its_inert_hull_during_a_warp_sweep() {
         let mut f = fleet();
         let ship = &mut f.companions[0];
@@ -455,17 +593,89 @@ mod tests {
     }
 
     #[test]
+    fn t04_coasting_tank_reports_new_damage_and_debits_its_own_leak() {
+        let mut f = fleet();
+        assert!(!f.sealed_companion(0));
+        assert!(f.sealed_companion(1) && f.sealed_companion(2));
+        assert!(!f.leaking());
+        f.companions[1]
+            .thermal
+            .seed(0, PartHeat::uniform(288., 0.5));
+        assert!(f.sealed_companion(1) && !f.sealed_companion(2));
+        let rate = f.leak_rate(2, 0);
+        assert!(f.leaking() && rate > 0.);
+        let intact = f.companions[0].mass();
+        let before = f.companions[1].mass();
+        f.step(CONTROL_DT);
+        assert_eq!(f.companions[0].mass(), intact);
+        assert!((before - f.companions[1].mass() - rate * CONTROL_DT).abs() < 1e-9);
+        assert!(f.leaking() && !f.sealed_companion(2));
+
+        // With the temperature back at equilibrium a damaged hull can
+        // coast. Rebuilding its identity must still notice the leak.
+        let mut guest = f.companions[1].clone();
+        guest.advance_quiet(guest.time + CONTROL_DT, false);
+        assert!(guest.leaking());
+        assert!(!guest.coast_copy.as_ref().unwrap().sealed);
+    }
+
+    #[test]
+    fn t04_cached_coasting_hull_still_obeys_docking_and_autopilot() {
+        let mut f = Flight::formation(&Craft::decode("KSP7 0 Ba").unwrap(), Site::Orbit).unwrap();
+        f.set_sas(false);
+        f.add_ship(&Craft::docking_trainer(), Site::Orbit).unwrap();
+        f.companions[0].set_sas(false);
+        f.companions[0].set_rcs(false);
+        assert!(f.companions[0].dock_command(DockState::Armed));
+        for _ in 0..3 {
+            f.step(CONTROL_DT);
+        }
+        let guest = &f.companions[0];
+        assert!(!guest.coast_copy.as_ref().unwrap().warp_idle);
+        assert_eq!(guest.time_warp_limit(), (1., "Docking"));
+        for fleet in [&f, &reload(&f)] {
+            for (band, &rate) in TIME_WARP_RATES.iter().enumerate() {
+                assert_eq!(
+                    fleet.below_warp_band(band),
+                    fleet.ships().any(|s| rate > s.time_warp_limit().0)
+                );
+            }
+            assert!(!fleet.companions[0].inert_at_warp(CONTROL_DT, 0));
+        }
+        // A command invalidates the cached controls as well as the hull.
+        assert!(f.companions[0].dock_command(DockState::Closed));
+        f.step(CONTROL_DT);
+        assert!(f.companions[0].coast_copy.as_ref().unwrap().warp_idle);
+        f.companions[0].autopilot = true;
+        assert!(f.companions[0].coast_copy.is_none());
+        let mut index = intercept::Index::default();
+        let mut budget = usize::MAX;
+        assert!(matches!(
+            index.screen(
+                &f,
+                f.time + CONTROL_DT,
+                &mut EncounterStats::default(),
+                &mut budget
+            ),
+            intercept::Screen::Local
+        ));
+    }
+
+    #[test]
     fn t04_inert_warp_renews_clearance_and_publishes_across_reload() {
         let mut f = fleet();
         let mut view = f.clone();
         let identity = view.companions[0].coast_copy.clone().unwrap();
-        let mut cold: Flight = bincode::deserialize(&bincode::serialize(&f).unwrap()).unwrap();
+        let mut cold = reload(&f);
         for dt in [CONTROL_DT, 20. * CONTROL_DT, 1., CONTROL_DT] {
             let end = f.time + dt;
             assert!(f.coast_fleet(end, 0));
             assert!(cold.coast_fleet(end, 0));
             publish(&mut view, &f);
-            assert!(bincode::serialize(&view).unwrap() == bincode::serialize(&cold).unwrap());
+            assert_eq!(view.companions.len(), cold.companions.len());
+            for (a, b) in view.ships().zip(cold.ships()) {
+                assert!(bincode::serialize(a).unwrap() == bincode::serialize(b).unwrap());
+            }
             assert!(Shared::ptr_eq(
                 &identity,
                 f.companions[0].coast_copy.as_ref().unwrap()

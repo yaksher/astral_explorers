@@ -32,6 +32,7 @@ impl Flight {
         self.ships()
             .enumerate()
             .skip(first)
+            .filter(|&(id, _)| !self.sealed_companion(id))
             .flat_map(|(id, ship)| {
                 ship.layout
                     .routing
@@ -411,6 +412,33 @@ mod tests {
             f.step_to(1.01);
             assert_eq!(bursts(&f).count(), 1);
         }
+    }
+
+    #[test]
+    fn t06_charge_countdown_survives_other_coasting_hulls() {
+        let tank = Craft::decode("KSP7 0 Ba").unwrap();
+        let mut f = Flight::formation(&tank, Site::Orbit).unwrap();
+        for craft in [&tank, &charge(false, 1), &tank] {
+            let id = f.add_ship(craft, Site::Orbit).unwrap();
+            f.ship_mut(id).unwrap().set_sas(false);
+        }
+        f.set_sas(false);
+        for _ in 0..4 {
+            f.step(CONTROL_DT);
+        }
+        assert!(f.sealed_companion(1) && f.sealed_companion(3));
+        assert!(f.companions[1].stage());
+        let deadline = f.time + 1.;
+        for _ in 0..4 {
+            f.step(CONTROL_DT);
+            assert_eq!(f.release_window(), (0, deadline));
+            assert_eq!(f.ruptures_from(2).next().unwrap().0, 2);
+            assert!(f.ruptures_from(3).next().is_none());
+        }
+        f.step_to(deadline);
+        assert_eq!(f.time, deadline);
+        assert_eq!(f.charge_remaining(), None);
+        assert_eq!(bursts(&f.companions[1]).next().unwrap().time, deadline);
     }
 
     #[test]

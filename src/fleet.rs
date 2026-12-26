@@ -53,6 +53,11 @@ impl Flight {
     }
 
     pub(super) fn below_warp_band(&self, band: usize) -> bool {
+        // Even docking, active controls and contact permit the base
+        // rate. A seek at 1× still observes all events in advance_to.
+        if band == 0 {
+            return false;
+        }
         self.ships()
             .any(|s| TIME_WARP_RATES[band] > s.time_warp_limit().0)
     }
