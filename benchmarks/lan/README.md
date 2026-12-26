@@ -595,6 +595,40 @@ poll budgets under variable CPU contention, so neither elapsed tail
 establishes a speedup. The intervals resample whole pairs and can
 differ from the change between the two column medians.
 
+### Sustained input after the relay and delay changes
+
+The [next 30 pairs](trainer.csv) compare 0ec7ad97 with 6bd6e7a9
+on the same simulation. The baseline includes the `HEALTH` measurements
+from 5436fecf. Use `--stress --ticks 1800 --pairs 30` to collect the
+traces and `python3 benchmarks/lan/compare.py benchmarks/lan/trainer.csv`
+to summarize them. Both executables predate the quiet-tail correction
+in e9517e82 and the steering change in f874d17e.
+
+Each build accepted all 1,537,200 orders in 360 flights without a
+repair. Every guest matched the host's final checkpoint and cursor.
+The baseline had 12 backward steps across three four-pilot 500 ms
+relay flights. The candidate had none. The largest p95 local lag
+fell from 30 polls to 12. Only one candidate flight showed a picture
+behind the committed host. It trailed by up to 21 ticks with p99
+guest polls of 29.08 ms. The baseline maximum deficit was 26 ticks.
+
+| Four pilots, 500 ms each way | Before | After | Median paired decrease (95% interval) |
+| --- | ---: | ---: | ---: |
+| Relay p95 local input lag in polls | 4 | 3 | 25% (0–61.8%) |
+| Relay mean guest CPU | 1.611 ms | 1.552 ms | 5.1% (3–7.5%) |
+| Relay guest elapsed p99 | 2.31 ms | 2.41 ms | 0.1% (−13.3–11.1%) |
+| Jitter and direct hints p95 local input lag in polls | 6 | 5 | 5.6% (0–33.3%) |
+| Jitter and direct hints mean guest CPU | 1.711 ms | 1.603 ms | 4.6% (3.3–6.7%) |
+| Jitter and direct hints guest elapsed p99 | 2.30 ms | 2.38 ms | −1.9% (−170.8–3%) |
+
+The median per-flight peak position error fell from 0.672 to 0.548 m
+on the relay and from 0.485 to 0.430 m with jitter and direct hints.
+The largest individual error rose from 2.192 to 2.734 m on the relay
+and fell from 0.514 to 0.444 m with jitter and direct hints. The two
+builds compared 1,219,636 and 1,231,142 forecasts respectively. Real
+time budgets can expose different ticks on each flight. Concurrent
+work varied during these runs and the elapsed tails remain uncertain.
+
 ## Four remote pilots
 
 ```sh
