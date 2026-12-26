@@ -1199,3 +1199,38 @@ These are M3 Max results with Rust 1.95.0 and the same content in both builds.
 
 Use the original `wreck_perf` for [work, energy and pressure](#work-damage-and-pressure)
 and CPU timing. Fewer allocator calls alone do not establish a faster tick.
+
+## Inlining the transient matrix product
+
+The [conjugate gradient loop](../../src/transient.rs) repeatedly multiplies
+the trial displacement by the mass, spring and active contact operator.
+Inlining this product keeps the innermost loop in one function even for
+short two-member boosters. The solver still uses the same operator,
+residual threshold and iteration bound.
+
+Repeat the [paired floor timings](#paired-floor-timings) and the
+[work, energy and pressure checks](#work-damage-and-pressure) against
+`0b4d6094` (stock model 319). To isolate the code-generation change on
+another revision, build the same sources with and without
+`#[inline(always)]` on `Step::multiply`. Use the release profile without
+default features. [These 240 pairs](multiply.csv) were collected on the
+M3 Max with Rust 1.95.0. Each percentage is the median of the changes
+within pairs. Intervals use the same 10,000 paired resamples as above.
+
+| Case | Total thread CPU change [95% interval] | Peak thread CPU change |
+|---|---:|---:|
+| `69 8 cut straight` | −1.21% [−1.44, −0.84] | −1.25% |
+| `98 8 cut straight` | −1.65% [−2.33, −1.34] | −1.70% |
+| `98 1 powered turn` | −0.28% [−0.74, +2.05] | −0.96% |
+| `105 1 powered turn` | −0.68% [−0.87, −0.44] | +0.03% |
+| `105 8 cut straight` | −1.61% [−1.79, −1.46] | −0.59% |
+| `144 1 powered turn` | −1.06% [−1.36, −0.74] | −0.77% |
+| `144 8 powered straight` | −1.51% [−1.79, −1.42] | −0.87% |
+| `60 2 powered turn` | −0.90% [−1.14, −0.46] | −0.52% |
+
+Total thread CPU across all histories fell from 46.252 s to 45.767 s.
+Runs exceeding 5 ms on at least one tick changed from 104 to 105 for
+thread CPU and 107 to 106 for elapsed time. The largest CPU peak rose
+from 8.961 to 12.114 ms. Elapsed outliers reached 88.269 ms before and
+45.526 ms after. These runs support a throughput improvement in the
+dense scenes. They do not establish an improvement in worst-case latency.

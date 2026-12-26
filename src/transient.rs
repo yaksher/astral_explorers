@@ -223,6 +223,9 @@ fn tolerance(norm: f64) -> f64 {
 }
 
 impl Step<'_> {
+    // Keep the mass and spring product inside the CG iteration. Most
+    // released boosters have only two members per product.
+    #[inline(always)]
     fn multiply<'o, const AXIAL: bool>(
         &self,
         p: &[Deflection],
