@@ -305,15 +305,31 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
                 corner,float4(0),float2(0),Ribbon,float2(0),float4(0)};
     }
     if(e.kind==PlasmaSample || e.kind==VaporSample){
-        bool cloud=e.kind==VaporSample;
-        if(cloud && i!=0u)return hiddenEffect();
-        // Plasma fills the front with soft spots. Both effects shed
-        // strips from exposed edges at their own depth.
         float3 center=e.center, path=e.direction;
         float3 right=readAxis(s,26), up=readAxis(s,29), forward=readAxis(s,23);
         float2 corner=burstCorners[vid%6], screen=float2(s[0],s[1]);
         float2 pivot=float2(s[32],s[33])/screen*float2(2,-2)+float2(-1,1);
         float2 grid=float2(e.seed&65535u,e.seed>>16);
+        if(e.kind==VaporSample){
+            // Two overlapping lobes along the Mach surface. Stretch each
+            // downstream with the air and keep a round profile end-on.
+            float span=length(path), outer=float(i);
+            float3 aft=-float3(e.normal);
+            center+=path*(.06f+.26f*outer)+aft*(span*(.7f+.42f*outer));
+            float depth=dot(center,forward);
+            if(depth<.1f)return hiddenEffect();
+            float2 motion=effectMotion(aft,center,depth,right,up,forward);
+            float stretch=length(motion);
+            float2 along=stretch>.0001f?motion/stretch:float2(1,0);
+            float2 across=float2(-along.y,along.x);
+            float radius=span*(.23f+.19f*outer);
+            float2 xy=float2(dot(center,right),dot(center,up));
+            xy+=along*corner.x*(radius+1.1f*span*stretch)+across*corner.y*radius;
+            float z=.1f*depth/max(.05f,depth-.5f*radius);
+            return {float4(pivot*depth+xy*(2.f*s[34])/screen,z,depth),
+                    corner,float4(e.air,e.age,outer,0),grid,Condensed,float2(0),float4(0)};
+        }
+        // Plasma fills the front with soft spots and sheds edge strips.
         float facing=abs(dot(float3(e.normal),center))*rsqrt(max(1.e-6f,dot(center,center)));
         float depth=dot(center,forward);
         float2 xy=float2(dot(center,right),dot(center,up));
@@ -321,7 +337,7 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
             if(dot(path,path)==0.f)return hiddenEffect();
             float3 axis=e.normal;
             float3 spread=path-axis*dot(path,axis);
-            float3 offset=cloud?float3(0):spread*(e.scale*1.38f/max(.00001f,length(spread)));
+            float3 offset=spread*(e.scale*1.38f/max(.00001f,length(spread)));
             center+=offset;
             xy+=float2(dot(offset,right),dot(offset,up));
             depth+=dot(offset,forward);
@@ -330,11 +346,11 @@ vertex EffectRaster effectVertex(uint vid [[vertex_id]],uint id [[instance_id]],
             float t=.5f+.5f*corner.x;
             depth+=t*dot(path,forward);
             xy+=t*float2(dot(path,right),dot(path,up));
-            float width=cloud?2.5f*e.scale+t*.39f*length(path):2.55f*e.scale+t*.047f*length(path);
+            float width=2.55f*e.scale+t*.047f*length(path);
             xy+=side*corner.y*width;
             float z=.1f*depth/max(.05f,depth-.8f*e.scale);
             return {float4(pivot*depth+xy*(2.f*s[34])/screen,z,depth),
-                    float2(t,corner.y),float4(e.air,e.age,length(path)/e.scale,0),grid,cloud?Condensed:PlasmaWake,float2(0),float4(0)};
+                    float2(t,corner.y),float4(e.air,e.age,length(path)/e.scale,0),grid,PlasmaWake,float2(0),float4(0)};
         }
         xy+=corner*(2.65f*e.scale);
         // Test the near part of the luminous volume against the skin.
@@ -964,17 +980,14 @@ fragment float4 effectFragment(EffectRaster in [[stage_in]],texture3d<float> noi
         return float4(1.f,.1f+.54f*hot,.012f+.17f*hot,.32f)*light;
     }
     if(in.shape==Condensed){
-        // Neighbouring windward rays sample the same advecting field.
-        // Broaden and thin the sheet as it mixes with the free stream.
-        float t=p.x;
-        float3 uvw=float3(in.variation*.024f,.72f*t-.75f*in.tint.y);
+        // Vary density smoothly across the lip and carry it downstream.
+        float3 uvw=float3(in.variation*.024f+float2(.047f*p.y,.019f*p.x),.17f*p.x-.57f*in.tint.y);
         float2 field=noise.sample(cloudSampler,uvw).rg-.5f;
         float2 eddy=noise.sample(cloudSampler,uvw*2.6f).rg-.5f;
-        float billow=.78f*field.x+field.y+.41f*eddy.x;
-        float y=p.y+t*(field.y+.53f*eddy.y);
-        float body=exp2(-5.7f*y*y)*saturate(1.f-p.y*p.y);
-        float fade=smoothstep(0.f,.24f,t)*(1.f-smoothstep(.32f,1.f,t-.27f*billow));
-        float alpha=in.tint.x*body*fade*saturate(.64f+billow)*.39f/(1.f+.044f*t*in.tint.z);
+        float density=saturate(.7f+.81f*field.x+.54f*field.y+.67f*eddy.y);
+        float y=p.y+.24f*field.y;
+        float body=exp2(-3.f*p.x*p.x-4.3f*y*y)*saturate(1.f-dot(p,p));
+        float alpha=in.tint.x*body*density*(.17f-.09f*in.tint.z);
         return float4(.88f,.945f,1.f,1.f)*alpha;
     }
     if(in.shape==Ribbon){

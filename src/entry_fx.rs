@@ -211,24 +211,34 @@ impl Entry {
         }
     }
 
-    // Trace into the connected silhouette. A rounded shoulder can have
-    // a very short flat patch. A steep, receding flank is already covered
-    // by the upstream lip and would otherwise shed a row of parallel lines.
+    // A steep continuous slope (e.g. Spear's nose) can cross the depth
+    // threshold at every pixel. Only shed vapor from a distinct shoulder.
     fn vapor_span(&self, i: usize, stride: usize, pitch: f32, step: [f64; 2]) -> f64 {
+        let depth = |j: i32| {
+            let [a, b] = step.map(|q| (q * f64::from(j)).round() as isize);
+            self.depth[i.wrapping_add_signed(a + b * stride as isize)]
+        };
+        let (near, far) = (depth(-1), depth(-2));
+        let drop = self.depth[i] - near;
+        if far.is_finite() && near - far > 0.5 * drop.max(4. * pitch) {
+            return 0.;
+        }
+        // A small fitting must not borrow the full width of the fuselage
+        // behind it. Stop at the first gap or jump in either direction.
+        let mut previous = self.depth[i];
         let mut chord = 1;
-        for j in 1..40 {
-            let [a, b] = step.map(|q| (q * j as f64).round() as isize);
-            let next = self.depth[i.wrapping_add_signed(a + b * stride as isize)];
-            if !next.is_finite() {
+        for j in 1..16 {
+            let next = depth(j);
+            if (next - previous).abs() > 4. * pitch {
                 break;
             }
-            if j == 1 && next - self.depth[i] > 4. * pitch {
-                return 0.;
-            }
+            previous = next;
             chord += 1;
         }
-        // Keep a short visible sheet even on thin wing leading edges.
-        f64::from(pitch) * (9. + 1.25 * chord as f64)
+        if chord == 1 {
+            return 0.;
+        }
+        f64::from(pitch) * (8. + 0.8 * f64::from(chord))
     }
 
     fn front(&mut self, hull: &PosedHull, axes: [Vec3; 3], plane: WindPlane) {
@@ -428,6 +438,27 @@ fn raster(
 mod tests {
     use super::*;
     use astral_explorers::flight::PartPose;
+
+    #[test]
+    fn vapor_requires_a_distinct_lip_and_stops_at_the_next_surface() {
+        // One row of the windward depth map, looking inward from cell 2.
+        let span = |row: &[f32]| {
+            let entry = Entry {
+                depth: row.to_vec(),
+                ..Default::default()
+            };
+            entry.vapor_span(2, row.len(), 1., [1., 0.])
+        };
+        let gap = f32::NEG_INFINITY;
+        // A tapered nose, including the slightly flattened tip.
+        assert_eq!(span(&[0., 5., 10., 12., gap]), 0.);
+        assert_eq!(span(&[gap, gap, 10., 2., 2., gap]), 0.);
+        let lip = span(&[0., 0., 10., 10., gap]);
+        assert!(lip > 0.);
+        assert_eq!(span(&[0., 0., 10., 10., 1., 1., gap]), lip);
+        assert_eq!(span(&[0., 0., 10., 10., 19., 19., gap]), lip);
+        assert!(span(&[gap, gap, 10., 10., 10., 10., gap]) > lip);
+    }
 
     #[test]
     fn shock_and_ablation_control_distinct_parts_of_the_wake() {
