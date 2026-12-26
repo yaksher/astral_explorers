@@ -9,6 +9,7 @@ import numpy as np
 from PIL import Image
 
 import atlas
+import facets
 from grid import reduce_grid, source_path, taper
 from outer import PHOTOS, USGS, mosaic_pixels
 import reflectance
@@ -18,7 +19,8 @@ ROOT = Path(__file__).resolve().parents[2]
 TERRAIN = ROOT / "content/terrain"
 WIDTH = {"earth": 2048, "moon": 2048, "mars": 2048, "mercury": 1024,
          "enceladus": 1024, "iapetus": 1024, "ceres": 1024, "vesta": 1024,
-         "io": 1024, "europa": 1024, "ganymede": 1024, "callisto": 1024}
+         "io": 1024, "europa": 1024, "ganymede": 1024, "callisto": 1024,
+         "phobos": 1024, "deimos": 1024}
 COLOR_MOSAICS = {
     "io": (USGS + "Io_GalileoSSI-Voyager_Global_Mosaic_ClrMerge_1km.tif",
            "135f88cb645bfdb4e045b380971ab2ba14e230590c96c9c86cfe7310fda881ac"),
@@ -72,6 +74,8 @@ def reduce_color(rgb, center, width):
 
 def bake(world, cache, fetch):
     width = WIDTH[world]
+    if world in facets.SOURCES:
+        return facets.read(world, width, cache, fetch)
     if world in COLOR_MOSAICS:
         path = source_path(cache, *COLOR_MOSAICS[world], fetch)
         return reduce_color(mosaic_pixels(path, color=True), PHOTOS[world].center_east, width)
@@ -107,14 +111,14 @@ def bake(world, cache, fetch):
 
 
 def write(path, values):
-    """R8 or interleaved RGBA8, one north-up 2:1 pyramid per material."""
+    """R8, RG8 or RGBA8, one north-up 2:1 pyramid per material."""
     values = np.asarray(values, dtype=np.float64)
     if values.ndim == 2:
         values = values[:, :, None]
     if values.ndim != 3:
         raise ValueError("Expected scalar or RGBA data")
     rows, width, channels = values.shape
-    if (rows * 2 != width or channels not in (1, 4) or width & (width - 1)
+    if (rows * 2 != width or channels not in (1, 2, 4) or width & (width - 1)
             or not atlas.MIN_WIDTH <= width <= 8192):
         raise ValueError("Expected a 2:1, power-of-two R8 or RGBA8 globe")
     if not np.all((values >= 0) & (values <= 1)):
