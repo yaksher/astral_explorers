@@ -4,12 +4,14 @@ use crate::{flight::Vec3, thread_clock::thread_ns};
 
 #[path = "impairment.rs"]
 mod impairment;
+#[path = "replay_bench.rs"]
+mod replay_bench;
 use impairment::{Path, Relay};
 
 #[derive(Default)]
 struct Work {
     ns: Vec<u64>,
-    cpu: u64,
+    cpu: Vec<u64>,
     steps: u64,
 }
 
@@ -19,8 +21,10 @@ impl Work {
         let cpu = thread_ns();
         let started = Instant::now();
         poll();
-        self.ns.push(started.elapsed().as_nanos() as u64);
-        self.cpu += thread_ns() - cpu;
+        let elapsed = started.elapsed().as_nanos() as u64;
+        let cpu = thread_ns() - cpu;
+        self.ns.push(elapsed);
+        self.cpu.push(cpu);
         self.steps += STEPS.get() - steps;
     }
 
@@ -32,7 +36,7 @@ impl Work {
             "{},{},{},{},{},{}",
             n,
             self.steps,
-            self.cpu / n as u64,
+            self.cpu.iter().sum::<u64>() / n as u64,
             percentile(50),
             percentile(95),
             percentile(99)

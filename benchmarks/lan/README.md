@@ -48,3 +48,36 @@ LAN,players,ms,jitter,join_polls,end_crc,up,down,udp,backwards,behind,lag95,max_
   correction and prediction. They exclude the relay, test observations,
   input generation, rendering and sleeping. The game still enforces replay
   budgets with the real clock, so host load affects results.
+
+## Matched replay comparison
+
+Build both revisions with the same toolchain and test harness. Keep the
+working directories separate. Cargo prints the lib-test executable on its
+last line.
+
+```sh
+RUSTC_WRAPPER= cargo test --frozen --release --no-default-features --lib --no-run
+python3 benchmarks/lan/compare.py /tmp/paired.csv --before /path/to/baseline --after /path/to/candidate
+python3 benchmarks/lan/compare.py /tmp/paired.csv
+```
+
+The [replay workload](../../src/lan/replay_bench.rs) gives one guest the
+same controls and ordered journal at fixed tick offsets. All guests fly
+with sticks and throttle. The measured guest sees its own input immediately
+and other inputs after a round trip, with an optional extra copy after one
+leg. Each sample must handle all hints, process and verify the committed
+journal and reach the same visible forecast tick. A sample that needs
+multiple polls includes their combined work. This isolates the flight and
+replay cost from OS socket scheduling. Every committed checkpoint must
+match the writer byte for byte at the same cursor. Outside the timer, the
+test accumulates a CRC over each successive forecast checksum. The comparison
+rejects unmatched predictions, incomplete workloads or a failed test.
+
+The script randomizes which executable starts each pair with a fixed seed
+and balanced order. Defaults are 30 independent process pairs, 120 warmup
+ticks and 360 measured ticks per case per process. The CSV stores per-block
+step counts, mean thread CPU, elapsed p50/p95/p99 and CPU p95/p99 in ns.
+The summary reports the two column medians, median paired percentage gain
+and a percentile 95% interval from 10,000 resamples of whole pairs.
+Positive gain means less time. CPU tails help identify scheduling noise.
+The socket matrix separately tests live poll budgets and lost packets.
