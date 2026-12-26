@@ -447,9 +447,57 @@ struct Caption {
     label: std::borrow::Cow<'static, str>,
     split: Option<usize>,
     sizes: [f32; 2],
+    diameter: Option<(String, f32)>,
+}
+
+// Nominal diameters from the preset, before any fitting to a neighbour.
+// A nozzle exit or the swept area of a propeller is not the stack size.
+fn diameter_label(part: Part) -> Option<String> {
+    let spec = part.spec();
+    if !part.axial() || part.gear() {
+        return None;
+    }
+    // Generic probe buses, electrical boxes and arbitrary imported modules
+    // may have only a bounding width. A measured radial profile is sufficient
+    // to identify a round body even in those categories.
+    if matches!(spec.profile, Profile::Module { .. })
+        && spec.wall_profile.is_empty()
+        && (spec.probe
+            || part == Part::EagleCommand
+            || part.category() == Electrical
+            || (!spec.model.is_empty() && spec.crew == 0))
+    {
+        return None;
+    }
+    let width = if spec.shaft_power_kw() > 0. {
+        craft::Spec::PROP_MOUNT
+    } else {
+        spec.width
+    };
+    let metres = |v: f32| {
+        let scale = if v >= 10. { 100. } else { 1000. };
+        (v * scale).round() / scale
+    };
+    let base = metres(width);
+    if let Profile::Adapter { top_width } = spec.profile
+        && metres(top_width) != base
+    {
+        return Some(format!("{}/{base}m", metres(top_width)));
+    }
+    Some(format!("{base}m"))
 }
 
 impl Caption {
+    fn for_part(part: Part, width: f32) -> Self {
+        Self {
+            diameter: diameter_label(part).map(|label| {
+                let width = crate::platform::measure(&label, 10., BOLD);
+                (label, width)
+            }),
+            ..Self::new(&part.spec().label, width)
+        }
+    }
+
     fn new(label: &'static str, width: f32) -> Self {
         // The tile font uses ASCII. Render the multiplication sign as x
         // so it does not become two replacement glyphs.
@@ -474,6 +522,7 @@ impl Caption {
             label,
             split,
             sizes,
+            diameter: None,
         }
     }
 
@@ -527,7 +576,7 @@ impl Captions {
         #[cfg(test)]
         let retain = retain && !self.force_fresh;
         if !retain {
-            let layout = Caption::new(label, width);
+            let layout = Caption::for_part(part, width);
             #[cfg(test)]
             {
                 self.builds += 1;
@@ -543,7 +592,7 @@ impl Captions {
         let key = (part, width.to_bits(), scale.to_bits());
         let entry = &mut self.slots[slot];
         if entry.key != Some(key) {
-            let layout = Caption::new(label, width);
+            let layout = Caption::for_part(part, width);
             #[cfg(test)]
             {
                 self.builds += 1;
@@ -595,17 +644,15 @@ fn part_icon(
     ) {
         model::icon(g, p, x, y, size);
     }
-    if matches!(p.spec().profile, craft::Profile::Engine { .. }) && p.spec().model.is_empty() {
-        nozzle_mark(g, b, p, hot);
-    }
-    if let Some(kind) = crew_mark(p) {
+    // Pack both marks against opposite corners without shrinking the model.
+    let right = if let Some(kind) = crew_mark(p) {
         let (label, tint) = match kind {
             CrewMark::Command => ("CMD", MINT),
             CrewMark::Probe => ("PROBE", BLUE),
             CrewMark::Passenger => ("PAX", GOLD),
         };
-        let width = if kind == CrewMark::Probe { 36. } else { 28. };
-        let mark = rect(b.right() - width - 3., b.y + 3., width, 16.);
+        let width = crate::platform::measure(label, 10., MONO) + 5.;
+        let mark = rect(b.right() - width - 3., b.y + 3., width, 15.);
         g.rounded(mark, 3., 0x20272dff);
         g.center(
             mark.cx(),
@@ -614,6 +661,27 @@ fn part_icon(
             if hot { WHITE } else { tint },
             MONO,
             label,
+        );
+        mark.x
+    } else if matches!(p.spec().profile, Profile::Engine { .. }) && p.spec().model.is_empty() {
+        let mark = rect(b.right() - 27., b.y + 3., 24., 15.);
+        nozzle_mark(g, mark, p, hot);
+        mark.x
+    } else {
+        b.right() - 1.
+    };
+    if let Some((text, natural)) = &caption.diameter {
+        let width = natural.min(right - b.x - 9.);
+        let size = 10. * width / natural;
+        let mark = rect(b.x + 3., b.y + 3., width + 4., 15.);
+        g.rounded(mark, 3., 0x101820db);
+        g.txt(
+            mark.x + 2.,
+            mark.cy() - size * 0.6,
+            size,
+            if hot { GOLD } else { 0xc4d9eaff },
+            BOLD,
+            text,
         );
     }
     caption.draw(g, b, color);
@@ -651,8 +719,7 @@ fn nozzle_points(part: Part) -> impl ExactSizeIterator<Item = (f32, f32)> {
     nozzles.centers().map(move |[x, z]| (x * scale, z * scale))
 }
 
-fn nozzle_mark(g: &mut Canvas, b: Rect, part: Part, hot: bool) {
-    let mark = rect(b.right() - 34., b.y + 3., 30., 17.);
+fn nozzle_mark(g: &mut Canvas, mark: Rect, part: Part, hot: bool) {
     g.rounded(mark, 3., 0x20272dff);
     let color = if hot { GOLD } else { STEEL };
     let points = nozzle_points(part);
@@ -660,7 +727,7 @@ fn nozzle_mark(g: &mut Canvas, b: Rect, part: Part, hot: bool) {
     for (x, z) in points {
         g.circle(mark.x + 8. + x, mark.cy() + z, 1.35, color);
     }
-    g.center(mark.x + 22., mark.y + 3., 10., color, MONO, count);
+    g.center(mark.x + 19., mark.y + 2., 10., color, MONO, count);
 }
 
 fn name_bytes(text: &str) -> impl Iterator<Item = u8> + Clone + '_ {
@@ -1166,6 +1233,77 @@ mod tests {
     }
 
     #[test]
+    fn diameter_uses_the_body_or_mount_and_both_adapter_ends() {
+        for (part, label) in [
+            (Part::FriendshipCommand, "1.905m"),
+            (Tank, "1.25m"),
+            (Part::SIC, "10.06m"),
+            (Part::FiveF1, "10.06m"),
+            (Part::Rutherford, "0.3m"),
+            (Part::CaravanTurboprop, "0.9m"),
+            (Part::SICCollar, "10.06m"),
+            (Part::SIITaper, "6.614/10.06m"),
+            (Part::P120C, "3.4m"),
+            (Part::DoveFrontCabin, "1.9m"),
+            (Part::DockingRing, "1.6m"),
+        ] {
+            assert_eq!(diameter_label(part).as_deref(), Some(label), "{part:?}");
+        }
+        for part in [
+            Part::Radial,
+            Part::R4D,
+            Part::Solar,
+            Part::Fin,
+            Part::EagleLandingGear,
+            Part::from_code(750).unwrap(),
+        ] {
+            assert_eq!(diameter_label(part), None, "{part:?}");
+        }
+    }
+
+    #[test]
+    fn diameter_fits_the_upper_left_corner_beside_the_other_badges() {
+        use crate::ui_scale::UiScale;
+        let input = test_input();
+        for scale in [UiScale::MIN, UiScale::MAX] {
+            for &p in craft::parts() {
+                let Some(label) = diameter_label(p) else {
+                    continue;
+                };
+                for hot in [false, true] {
+                    let mut f = Frame::default();
+                    let mut g = Canvas::scaled(&mut f, &input, scale);
+                    let b = tile(g.h, 0);
+                    let factor = g.scale;
+                    let caption = Caption::for_part(p, b.w - 5.);
+                    part_icon(&mut g, b, p, WHITE, hot, 0.75, &caption);
+                    let badge = f.texts.iter().find(|t| t.text == label).unwrap();
+                    let left = badge.x / factor;
+                    let top = badge.y / factor;
+                    assert!((b.x..b.x + 7.).contains(&left) && (b.y..b.y + 9.).contains(&top));
+                    let end = left
+                        + crate::platform::measure(&badge.text, badge.size, badge.font) / factor;
+                    let right = if matches!(p.spec().profile, Profile::Engine { .. })
+                        && p.spec().model.is_empty()
+                    {
+                        b.right() - 27.
+                    } else {
+                        f.texts
+                            .iter()
+                            .filter(|t| t.text != label && t.y / factor < b.y + 16.)
+                            .map(|t| t.x / factor)
+                            .fold(b.right(), f32::min)
+                    };
+                    assert!(
+                        end + 1. < right,
+                        "{p:?} ends at {end}, next item starts at {right}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
     fn crew_badges_distinguish_command_and_passengers_without_changing_selection() {
         use crate::ui_scale::UiScale;
         let named = |name: &str| {
@@ -1190,7 +1328,7 @@ mod tests {
                 let mut g = Canvas::scaled(&mut frame, &input, scale);
                 let b = tile(g.h, 0);
                 let factor = g.scale;
-                let caption = Caption::new(&part.spec().label, b.w - 5.);
+                let caption = Caption::for_part(part, b.w - 5.);
                 part_icon(&mut g, b, part, WHITE, false, 0., &caption);
                 let mark = frame.texts.iter().find(|t| t.text == badge).unwrap();
                 assert!(mark.x >= b.x * factor && mark.x + mark.size < b.right() * factor);
