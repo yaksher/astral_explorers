@@ -29,6 +29,7 @@ BRIGHT["triton-lit"] = ["map", "0", "-115", "100", "1.55", "--focus-body", "Trit
 BRIGHT["titan-lit"] = ["map", "0", "60", "75", "1.7", "--focus-body", "Titan"]
 BRIGHT["phobos-lit"] = ["map", "0", "60", "75", "2.1", "--focus-body", "Phobos"]
 BRIGHT["deimos-lit"] = ["map", "0", "-55", "88", "2.15", "--focus-body", "Deimos"]
+BRIGHT["mercury-lit"] = ["map", "0", "-162.7", "120.5", "2.1", "--focus-body", "Mercury"]
 CHECK_HIGHLIGHTS = ("io-lit", "europa-lit", "miranda-lit", "titania-lit",
                     "triton-lit", "pluto-lit", "charon-lit")
 CASES.update(BRIGHT)

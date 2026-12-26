@@ -22,7 +22,7 @@ The [ground shader](../../native/terrain.metal) bakes two repeatable noise chann
 
 ### Image checks
 
-Run the [image check](../../benchmarks/frame/terrain_images.py) with Python, NumPy and Pillow. With one executable the check compares 45 fresh captures with three replays each. It also replays two lunar frames with a test Sun 23° above the horizon. Pass a second executable from the same revision to compare a 140-pixel-radius sample on each globe and a 430 × 230 terrain sample in flight. The cross-backend threshold is two RGB counts per channel on every world. The test uses the 1440 × 900 layout. Use `--case mars-seam` or `--case mars-pole` to isolate a view. Use `--case rim --case regional --case landed` to check the [lunar approach](landing.md).
+Run the [image check](../../benchmarks/frame/terrain_images.py) with Python, NumPy and Pillow. With one executable the check compares 46 fresh captures with three replays each. It also replays two lunar frames with a test Sun 23° above the horizon. Pass a second executable from the same revision to compare a 140-pixel-radius sample on each globe and a 430 × 230 terrain sample in flight. The cross-backend threshold is two RGB counts per channel on every world. The test uses the 1440 × 900 layout. Use `--case mercury-lit` for Caloris, `--case mars-seam` for the longitude wrap or `--case mars-pole` for the pole. Use `--case rim --case regional --case landed` to check the [lunar approach](landing.md).
 
 ```sh
 python3 -B benchmarks/frame/terrain_images.py target/metal/release/astral-explorers --compare target/vulkan/release/astral-explorers

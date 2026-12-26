@@ -41,17 +41,19 @@ done
 
 Only `--fetch` enables downloads. [The importer](../../tools/terrain/inner.py) pins the five SHA-256 hashes and exact GMT server paths. The approximately 40 MB of original grids stay in `target/terrain-inner/` or the directory given by `--cache`. GMT occasionally replaces products in place. If a hash changes, use a cached copy or review the new product, its terms, registration and elevation range before updating the pin.
 
-Each 3600 × 1800 grid starts at 179.95°W, 89.95°S. The importer checks every coordinate and rejects fill values. It reverses the latitude rows and decodes the NetCDF scale and offset before checking the metre range. Earth uses 1 m per source count. The four other grids use 0.5 m per count with offsets of +4000 m on Venus, +6000 m on Mars and zero elsewhere. Latitude and longitude map directly onto each spherical game body. The top edge is 90°N, the left edge is 180°W and longitude increases eastward.
+Each 3600 × 1800 grid labels its first sample 179.95°W, 89.95°S. The importer checks every coordinate and rejects fill values. It reverses the latitude rows and decodes the NetCDF scale and offset before checking the metre range. Earth uses 1 m per source count. The four other grids use 0.5 m per count with offsets of +4000 m on Venus, +6000 m on Mars and zero elsewhere. The output top edge is 90°N, the left edge is 180°W and longitude increases eastward.
+
+**Mercury registration.** The pinned 6′ GMT file places the floor of [Rachmaninoff](https://planetarynames.wr.usgs.gov/Feature/14653) near 123°W. The [USGS map](https://pubs.usgs.gov/sim/3404/sim3404_sheet2.pdf) gives the crater center as 302.63°W, or 57.37°E. Both [MDIS and laser models](archives.md#spherical-harmonic-models) locate the basin there. Shift the GMT raster by 1,800 columns before filtering. The [MDIS material](reflectance.md#mercury) already spans 180°W to 180°E. Repeat the [registration checks](../../tracker/51.md#mercury-longitude-registration) if the pinned file changes.
 
 Each output cell averages overlapping source cells by spherical area, including fractions at the edges. [The atlas writer](../../tools/terrain/atlas.py) filters near the poles, builds the lower resolutions and then quantizes heights. GMT's own Gaussian filter and this averaging soften narrow crests, trenches and small islands. Interpolation and procedural detail cannot restore measured detail at those scales.
 
 ## Validation
 
-A fresh download and an offline rebake produced byte-identical files. Three tests passed, covering spherical area weights, rejection of changed input and ten signed elevation samples in the shipped files. These are cell averages, so compare the landscape and the vertical scale rather than exact summit heights.
+A fresh download and an offline rebake produced byte-identical files. The tests cover spherical area weights, registration, rejection of changed input and ten signed elevation samples in the shipped files. Compare the landscape and vertical scale at the cell-average resolution.
 
 | World | Finest level min to max in m | Quantization in m | Example cell in m |
 |---|---:|---:|---|
-| Mercury | −5330.25 to 4079.25 | 0.25 | 27.65°N, 122.95°W · −5330.25 |
+| Mercury | −5330.25 to 4079.25 | 0.25 | Rachmaninoff basin, 27.65°N, 57.05°E · −5330.25 |
 | Venus | −2792.5 to 10039.5 | 0.5 | Maxwell Montes, 64.75°N, 3.25°E · 10014.5 |
 | Earth | −9921 to 6112.5 | 0.5 | Mariana Trench, 11.35°N, 142.2°E · −9470 |
 | Moon | −8508.5 to 10437.5 | 0.5 | Apollo 11 region, 0.67°N, 23.47°E · −1903.5 |

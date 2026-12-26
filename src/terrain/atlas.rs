@@ -264,6 +264,7 @@ mod tests {
             (Iapetus, 0., -130., 12000., 14500.),   // fallback ridge
             (Titan, 79., 112., -1200., -1000.),
             (Vesta, 0., 0., 26000., 29000.),
+            (Mercury, 27.66, 57.37, -5500., -4600.), // Rachmaninoff
         ] {
             let here = sample(body, site(lat, lon), 0.);
             assert!((low..high).contains(&here.metres), "{body:?} {here:?}");

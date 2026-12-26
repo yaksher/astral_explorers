@@ -13,6 +13,19 @@ import new_horizons
 
 
 class MaterialTests(unittest.TestCase):
+    def test_mercury_bright_rays_are_already_registered(self):
+        # The MDIS mosaic, unlike the GMT elevations, starts at 180°W.
+        raw = (m.TERRAIN / "mercury.alb").read_bytes()
+        _, width, _ = m.HEADER.unpack_from(raw)
+        surface = np.frombuffer(raw, "u1", width * width // 2, m.HEADER.size).reshape(-1, width)
+        lat = 90 - (np.arange(width // 2)[:, None] + .5) * 360 / width
+        lon = (np.arange(width)[None, :] + .5) * 360 / width - 180
+        for name, north, east in (("Kuiper", -11.30, -31.10), ("Hokusai", 57.84, 16.65),
+                                  ("Debussy", -33.95, 12.54)):
+            nearby = (lat - north)**2 + ((lon - east) * np.cos(np.deg2rad(north)))**2 < 1
+            shifted = np.roll(nearby, width // 2, axis=1)
+            self.assertGreater(surface[nearby].mean(), surface[shifted].mean() + 60, name)
+
     def test_fresnel_grid_removes_padding_and_averages_linear_power(self):
         source = np.full((16, 32), 12, dtype=np.uint8)
         source[:, 0] = 34

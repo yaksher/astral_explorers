@@ -87,6 +87,16 @@ def resample(metres, width):
     return average_rows(rows.T, width, latitude=False).T
 
 
+def registered_grid(world, path):
+    metres = load_grid(path)
+    if world == "mercury":
+        # The pinned 6' GMT grid has 0°E at the left edge despite its
+        # longitude labels. Both MDIS stereo and GTMES put Rachmaninoff
+        # at 57.37°E. Other grids and the separate MDIS color have 180°W.
+        metres = np.roll(metres, metres.shape[1] // 2, axis=1)
+    return metres
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--fetch", action="store_true", help="download missing grids")
@@ -95,7 +105,7 @@ def main():
     args = parser.parse_args()
     for world, (width, _) in GRIDS.items():
         path = source_path(world, args.cache, args.fetch)
-        heights = resample(load_grid(path), width)
+        heights = resample(registered_grid(world, path), width)
         output = args.out / f"{world}.dem"
         write_atlas(output, heights)
         print(f"{output}  {hashlib.sha256(output.read_bytes()).hexdigest()}")

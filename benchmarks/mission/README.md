@@ -649,6 +649,10 @@ Models 369 and 370 [shorten the load-bearing wall](../../tracker/21.md#bearing-a
 
 Models 371 and 372 [interpolate drag during short trials](../../tracker/20.md#drag-during-short-contact-trials) on large, slow bare hulls. All six KMR v12 recordings retain their model 369 commands. The lunar event ticks, six contact groups and short hop replay matched.
 
+### Mercury longitude
+
+Models 373 and 374 [register Mercury ground heights](../../tracker/51.md#mercury-longitude-registration) with the camera mosaic. All six KMR v12 files differ from model 371 only in the model ID and checksum. The event ticks and contact groups are unchanged.
+
 ## Coverage
 
 The current [surveyed Saturn stack](../../tracker/13.md#surveyed-saturn-stack-13-l3)

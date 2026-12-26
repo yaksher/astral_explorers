@@ -2,12 +2,13 @@
 
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 import numpy as np
 
 from atlas import HEADER
-from inner import GRIDS, ROOT, resample, source_path
+from inner import GRIDS, ROOT, registered_grid, resample, source_path
 
 
 class InnerTerrain(unittest.TestCase):
@@ -25,10 +26,18 @@ class InnerTerrain(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "SHA-256"):
                 source_path("mars", Path(root), False)
 
+    def test_half_turn_applies_only_to_mercury_relief(self):
+        grid = np.arange(32).reshape(4, 8)
+        with patch("inner.load_grid", return_value=grid):
+            for world in GRIDS:
+                result = registered_grid(world, Path("fixture"))
+                expected = np.hstack((grid[:, 4:], grid[:, :4])) if world == "mercury" else grid
+                np.testing.assert_array_equal(result, expected)
+
     def test_landmarks(self):
         # Latitude, east longitude, lower and upper expected metres.
         sites = {
-            "mercury": [(27.65, -122.95, -5500, -4600), (-8.75, -118.75, 3000, 4600)],
+            "mercury": [(27.66, 57.37, -5500, -4600), (-8.96, 61.35, 3600, 4600)],
             "venus": [(64.75, 3.25, 9400, 11000), (46, 69, -3500, -1000)],
             "earth": [(28, 87, 5000, 7000), (11.35, 142.2, -11000, -8700)],
             "moon": [(0.67, 23.47, -2200, -1600), (5.4, -158.65, 9600, 11000)],
