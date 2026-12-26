@@ -117,9 +117,8 @@ typedef struct {
     SDL_GPUTexture *tex[TEX_COUNT],*color,*msaa,*depth,*opaque_color;
     SDL_GPUSampleCount samples;
     SDL_GPUSampler *clamp,*repeat,*globe;
-    const RenderAssets *assets;
-    SDL_GPUTexture *terrain_maps[TerrainSlots],*slopes[2];
-    TerrainSlopeCache slope_cache;
+    TerrainCache terrain;
+    SDL_GPUTexture *terrain_maps[TerrainResident],*slopes[TerrainResident];
     SDL_GPUBuffer *buf[BUF_COUNT];
     size_t capacity[BUF_COUNT];
     uint64_t model_revision,albedo_revision,thumbnail_revision;
@@ -278,7 +277,7 @@ static bool upload_globe(Renderer *r,SDL_GPUCommandBuffer *cmd,const TerrainImag
     bool ok=true;
     if(image->pixels)memcpy(p,image->pixels,image->bytes);
     else {
-        SlopeLayout actual=r->assets->slopes(image->body,p,image->bytes);
+        SlopeLayout actual=r->terrain.write(image->body,p,image->bytes);
         ok=actual.width==w && actual.channels==image->channels;
     }
     SDL_UnmapGPUTransferBuffer(r->gpu,st);
@@ -295,31 +294,31 @@ static bool upload_globe(Renderer *r,SDL_GPUCommandBuffer *cmd,const TerrainImag
     SDL_ReleaseGPUTransferBuffer(r->gpu,st);
     return true;
 }
-static bool upload_terrain_maps(Renderer *r,SDL_GPUCommandBuffer *cmd){
-    r->tex[UNMAPPED]=texture(r,SDL_GPU_TEXTURETYPE_2D,SDL_GPU_TEXTUREFORMAT_R8_UNORM,
-                             SDL_GPU_TEXTUREUSAGE_SAMPLER,1,1,1,1);
-    if(!r->tex[UNMAPPED])return false;
-    if(!r->assets)return true;
-    for(size_t i=0;i<r->assets->count;i++){
-        const TerrainImage *image=&r->assets->images[i];
-        if(!terrain_levels(image) || r->terrain_maps[image->body])return false;
-        if(!upload_globe(r,cmd,image,&r->terrain_maps[image->body]))return false;
-    }
-    return true;
-}
-static SDL_GPUTexture *terrain_slopes(Renderer *r,SDL_GPUCommandBuffer *cmd,unsigned body){
-    if(!r->assets||!r->assets->slopes)return r->tex[UNMAPPED];
-    unsigned slot=slope_slot(&r->slope_cache,body);
-    if(r->slope_cache.tag[slot]!=body+1){
-        SlopeLayout grid=r->assets->slopes(body,NULL,0);
-        release_texture(r,&r->slopes[slot]);
+static bool use_terrain(Renderer *r,SDL_GPUCommandBuffer *cmd,unsigned body){
+    TerrainCache *cache=&r->terrain;
+    unsigned slot=terrain_candidate(cache,body);
+    SDL_GPUTexture *map=NULL,*slopes=NULL;
+    if(cache->tag[slot]!=body+1){
+        const TerrainImage *source=cache->images[body];
+        if(source&&!upload_globe(r,cmd,source,&map))goto failed;
+        SlopeLayout grid=cache->write?cache->write(body,NULL,0):(SlopeLayout){0};
         if(grid.width){
             TerrainImage image={NULL,body,grid.width,grid.channels,terrain_slope_bytes(grid)};
-            if(!image.bytes||!upload_globe(r,cmd,&image,&r->slopes[slot]))return NULL;
+            if(!image.bytes||!upload_globe(r,cmd,&image,&slopes))goto failed;
         }
-        r->slope_cache.tag[slot]=body+1;
+        // SDL defers destruction while previous frames still use the old pair.
+        release_texture(r,&r->terrain_maps[slot]);
+        release_texture(r,&r->slopes[slot]);
+        r->terrain_maps[slot]=map;
+        r->slopes[slot]=slopes;
+        cache->tag[slot]=body+1;
     }
-    return r->slopes[slot]?r->slopes[slot]:r->tex[UNMAPPED];
+    cache->current=slot;
+    return true;
+failed:
+    release_texture(r,&map);
+    release_texture(r,&slopes);
+    return false;
 }
 static SDL_GPUShader *shader(Renderer *r,const uint32_t *code,size_t size,SDL_GPUShaderStage stage,uint32_t samplers,uint32_t buffers,uint32_t uniforms) {
     SDL_GPUShaderCreateInfo ci={.code_size=size,.code=(const Uint8*)code,.entrypoint="main",.format=SDL_GPU_SHADERFORMAT_SPIRV,.stage=stage,.num_samplers=samplers,.num_storage_buffers=buffers,.num_uniform_buffers=uniforms};
@@ -523,6 +522,9 @@ static bool setup(Renderer *r){
        !pipeline(r,THUMBNAIL,VS(thumbnailVertex,0,2),FS(thumbnailFragment,1,0))||
        !pipeline(r,SHADOW,VS(vehicleVertex,2,2),FS(shadowFragment,0,0)))return false;
     r->tex[AIR]=field(r,SDL_GPU_TEXTURETYPE_2D,256,128,1,1);
+    r->tex[UNMAPPED]=texture(r,SDL_GPU_TEXTURETYPE_2D,SDL_GPU_TEXTUREFORMAT_R8_UNORM,
+                             SDL_GPU_TEXTUREUSAGE_SAMPLER,1,1,1,1);
+    if(!r->tex[UNMAPPED])return fail("terrain fallback");
     r->tex[NOISE]=texture(r,VOLUME_TYPE,SDL_GPU_TEXTUREFORMAT_R32G32B32A32_FLOAT,SDL_GPU_TEXTUREUSAGE_SAMPLER,96,96,96,7);
     // Ground grain uses two UNORM channels. Match the sampled texture,
     // temporary storage views and both compute image declarations exactly.
@@ -568,7 +570,7 @@ static bool setup(Renderer *r){
             }
             bake(cmd,bakes[TREES],r->tex[TREES],0,64,48,1);
             for(int i=TREES;i<=LAST_BAKE;i++)SDL_GenerateMipmapsForGPUTexture(cmd,r->tex[i]);
-            ok=ok&&font(r,cmd)&&upload_terrain_maps(r,cmd);
+            ok=ok&&font(r,cmd);
             uint16_t grid[8*8*6];
             for(int y=0;y<8;y++)for(int x=0;x<8;x++){
                 int i=(y*8+x)*6,a=y*9+x;
@@ -900,8 +902,7 @@ static bool draw_shadow(Renderer *r,SDL_GPUCommandBuffer *cmd,const Packet *p){
 static bool render_to(Renderer *r,SDL_GPUCommandBuffer *cmd,const Packet *p,const Input *input,SDL_GPUTexture *present){
     bool outside=p->scene[2]!=0,show=p->scene[34]>0&&p->activeCount>0;
     bool show_mesh=show||p->portrait;
-    SDL_GPUTexture *slopes=p->patchCount?terrain_slopes(r,cmd,terrain_slot(p->scene)):NULL;
-    if(p->patchCount&&!slopes)return fail("terrain slopes");
+    if(p->patchCount&&!use_terrain(r,cmd,terrain_slot(p->scene)))return fail("terrain textures");
     if(show_mesh&&(!r->albedo_ready||p->albedoRevision!=r->albedo_revision)){
         if(!pages(r,cmd,ALBEDO,p->albedo,p->albedoCount,512))return fail("albedo");
         r->albedo_ready=true;r->albedo_revision=p->albedoRevision;
@@ -995,9 +996,9 @@ static bool render_to(Renderer *r,SDL_GPUCommandBuffer *cmd,const Packet *p,cons
         PIPE(TERRAIN);FRAG_SCENE();FRAG_LIGHTS();VERT_SCENE(p->scene);
         SDL_GPUTexture *t[]={sky_tex,light,r->tex[NOISE],r->tex[GROUND],cloud,shadow};bool rep[]={false,false,true,true,false,false};
         bindtex(r,pass,t,rep,6);bindbuf(pass,r->buf[TERRAIN_BUF]);
-        SDL_GPUTexture *map=r->terrain_maps[terrain_slot(p->scene)];
+        SDL_GPUTexture *map=r->terrain_maps[r->terrain.current],*slopes=r->slopes[r->terrain.current];
         SDL_GPUTextureSamplerBinding material[]={{map?map:r->tex[UNMAPPED],r->globe},
-            {r->tex[WEATHER],r->clamp},{slopes,r->globe}};
+            {r->tex[WEATHER],r->clamp},{slopes?slopes:r->tex[UNMAPPED],r->globe}};
         SDL_BindGPUFragmentSamplers(pass,6,material,3);
         SDL_GPUBufferBinding grid={.buffer=r->buf[GRID]};SDL_BindGPUIndexBuffer(pass,&grid,SDL_GPU_INDEXELEMENTSIZE_16BIT);
         SDL_DrawGPUIndexedPrimitives(pass,8*8*6,(Uint32)p->patchCount,0,0,0);
@@ -1384,7 +1385,7 @@ bool kl_run_with_assets(void *ctx,Callback cb,const char *title,Surface *s,uint3
     if(getenv("ASTRAL_EXPLORERS_PROFILE")){fprintf(stderr,"Metal frame profiler is not supported by the Vulkan backend yet\n");return false;}
     SDL_SetMainReady();
     if(!SDL_Init(SDL_INIT_VIDEO))return fail("SDL video");
-    Renderer r={0};r.force_sky=mode==ReplayOutput;r.assets=assets;
+    Renderer r={0};r.force_sky=mode==ReplayOutput;
     // Replay deliberately stresses uploads of the full immutable recording.
     // The force flag is also a matched live-capture measurement control.
     r.force_scenery_uploads=mode==ReplayOutput||getenv("ASTRAL_EXPLORERS_FORCE_SCENERY_UPLOADS")!=NULL;
@@ -1392,6 +1393,7 @@ bool kl_run_with_assets(void *ctx,Callback cb,const char *title,Surface *s,uint3
     r.force_full_thumbnails=getenv("ASTRAL_EXPLORERS_FORCE_FULL_THUMBNAILS")!=NULL;
     r.force_full_ui_uploads=mode==ReplayOutput||getenv("ASTRAL_EXPLORERS_FORCE_FULL_UI_UPLOADS")!=NULL;
     bool ok=false;
+    if(!terrain_index(&r.terrain,assets)){fail("terrain assets");goto done;}
     if(mode==WindowOutput){
         r.window=SDL_CreateWindow(title,s->width,s->height,SDL_WINDOW_RESIZABLE|SDL_WINDOW_HIGH_PIXEL_DENSITY);
         if(!r.window){fail("window");goto done;}
@@ -1411,8 +1413,10 @@ done:
         release_empty_sky(&r);
 #endif
         for(int i=0;i<TEX_COUNT;i++)release_texture(&r,&r.tex[i]);
-        for(int i=0;i<TerrainSlots;i++)release_texture(&r,&r.terrain_maps[i]);
-        for(int i=0;i<2;i++)release_texture(&r,&r.slopes[i]);
+        for(int i=0;i<TerrainResident;i++){
+            release_texture(&r,&r.terrain_maps[i]);
+            release_texture(&r,&r.slopes[i]);
+        }
         release_texture(&r,&r.color);release_texture(&r,&r.msaa);release_texture(&r,&r.depth);
         release_texture(&r,&r.opaque_color);
         for(int i=0;i<BUF_COUNT;i++)if(r.buf[i])SDL_ReleaseGPUBuffer(r.gpu,r.buf[i]);

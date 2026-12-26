@@ -1,4 +1,5 @@
 #pragma once
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -21,18 +22,10 @@ _Static_assert(sizeof(RenderAssets)==4*sizeof(size_t),"RenderAssets layout misma
 
 // The high eight bits of a nonnegative terrain key are the body ID.
 // Keep palette sharing independent of image selection.
-enum { TerrainSlots=256 };
+enum { TerrainSlots=256, TerrainResident=2 };
 static inline unsigned terrain_slot(const float *scene){
     float key=scene[scene[2]==2.f?46:10];
     return key>=0.f && key<32768.f ? ((unsigned)key>>7) : 0;
-}
-
-// Two recently drawn globes let the pilot alternate between a flight
-// primary and a map target. A zero tag denotes a never-used slot.
-typedef struct { unsigned tag[2],current; } TerrainSlopeCache;
-static inline unsigned slope_slot(TerrainSlopeCache *cache,unsigned body){
-    if(cache->tag[cache->current]!=body+1)cache->current^=1;
-    return cache->current;
 }
 
 static inline unsigned terrain_mips(unsigned w){
@@ -49,4 +42,32 @@ static inline unsigned terrain_levels(const TerrainImage *image){
     if(!image->pixels || image->body>=TerrainSlots || w<8 || w>8192 || (w&(w-1)) ||
        (c!=1 && c!=4) || image->bytes!=2*(w*w-16)/3*c)return 0;
     return terrain_mips(w);
+}
+
+// Borrow the immutable image table for the lifetime of kl_run_with_assets.
+// Each resident slot owns both textures for one globe. A zero tag is empty.
+typedef struct {
+    const TerrainImage *images[TerrainSlots];
+    TerrainSlopes write;
+    unsigned tag[TerrainResident],current;
+} TerrainCache;
+static inline bool terrain_index(TerrainCache *cache,const RenderAssets *assets){
+    TerrainCache next={0};
+    if(assets){
+        if(assets->count>TerrainSlots || (assets->count && !assets->images))return false;
+        next.write=assets->slopes;
+        for(size_t i=0;i<assets->count;i++){
+            const TerrainImage *image=&assets->images[i];
+            if(!terrain_levels(image) || next.images[image->body])return false;
+            next.images[image->body]=image;
+        }
+    }
+    *cache=next;
+    return true;
+}
+// Keep the flight primary and a chart target hot. On a miss replace the
+// older pair, changing neither the tag nor recency until both uploads succeed.
+static inline unsigned terrain_candidate(const TerrainCache *cache,unsigned body){
+    unsigned slot=cache->current;
+    return cache->tag[slot]==body+1 ? slot : slot^1;
 }

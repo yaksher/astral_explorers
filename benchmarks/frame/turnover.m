@@ -325,32 +325,74 @@ static SlopeLayout testSlopes(uint32_t body,uint8_t *out,size_t size){
     return (SlopeLayout){16,channels};
 }
 
-static void terrainSlopes(Renderer *r){
-    RenderAssets assets={.slopes=testSlopes};
+static id<MTLTexture> selectSlopes(Renderer *r,unsigned body){
+    require([r useTerrain:body],"select terrain pair");
+    return r->_slopes[r->_terrain.current];
+}
+
+static void terrainTextures(Renderer *r){
+    uint8_t rgba[160*4],gray[160];
+    memset(rgba,45,sizeof(rgba));memset(gray,15,sizeof(gray));memset(gray+128,28,32);
+    TerrainImage images[]={{rgba,0,16,4,sizeof(rgba)},{gray,1,16,1,sizeof(gray)},{gray,2,16,1,sizeof(gray)}};
+    RenderAssets assets={.images=images,.count=3,.slopes=testSlopes};
     fills=0;
-    require([r loadTerrain:&assets],"slope writer");
-    id<MTLTexture> primary=[r slopesForBody:0];
-    id<MTLTexture> target=[r slopesForBody:1];
+    images[2].body=0;
+    require(![r loadTerrain:&assets],"reject duplicate terrain before drawing");
+    images[2].body=TerrainSlots;
+    require(![r loadTerrain:&assets],"reject invalid terrain ID");
+    images[2].body=2;images[2].bytes--;
+    require(![r loadTerrain:&assets],"reject a truncated pyramid");
+    images[2].bytes++;
+    require([r loadTerrain:&assets],"terrain source table");
+    for(unsigned i=0;i<TerrainResident;i++)
+        require(!r->_terrainMaps[i] && !r->_slopes[i] && !fills,"no eager globe textures");
+    id<MTLTexture> primary=selectSlopes(r,0),land=r->_terrainMaps[r->_terrain.current];
+    id<MTLTexture> target=selectSlopes(r,1),grayMap=r->_terrainMaps[r->_terrain.current];
+    unsigned older=r->_terrain.current;
     require(primary && target && primary!=target && fills==2,"first two slope uploads");
-    require([r slopesForBody:0]==primary && [r slopesForBody:0]==primary && fills==2,
+    require(land.pixelFormat==MTLPixelFormatRGBA8Unorm && grayMap.pixelFormat==MTLPixelFormatR8Unorm,
+            "independent surface formats");
+    require(selectSlopes(r,0)==primary && selectSlopes(r,0)==primary && fills==2 &&
+            r->_terrainMaps[r->_terrain.current]==land,
             "return to flight without upload");
-    id<MTLTexture> survey=[r slopesForBody:2];
-    require(survey && [r slopesForBody:0]==primary && fills==3,"replace map only");
+    AllocationFailure *bad=[AllocationFailure new];
+    bad->device=r->_device;r->_device=(id<MTLDevice>)bad;
+    for(int i=1;i<=2;i++){
+        bad->failTexture=i;
+        require(![r useTerrain:2],"terrain allocation rejection");
+        require(r->_terrain.current!=older && r->_terrain.tag[older]==2 &&
+                r->_terrainMaps[older]==grayMap && r->_slopes[older]==target,"preserve older pair on failure");
+    }
+    r->_device=bad->device;
+    require(selectSlopes(r,1)==target && selectSlopes(r,0)==primary && fills==3,"failed miss retains both");
+    id<MTLTexture> survey=selectSlopes(r,2);
+    require(survey && selectSlopes(r,0)==primary && fills==4,"replace map only");
     require(survey.pixelFormat==MTLPixelFormatRGBA8Unorm,"global and local slope pairs");
     uint8_t local[8*4*4];
     [survey getBytes:local bytesPerRow:8*4 fromRegion:MTLRegionMake2D(0,0,8,4) mipmapLevel:1];
     for(unsigned i=0;i<sizeof(local);i++)require(local[i]==10,"second survey level");
-    require([r slopesForBody:1]!=target && fills==4,"evicted globe uploads again");
-    require([r slopesForBody:3]==r->_unmapped && fills==4,"unmapped body");
+    require(selectSlopes(r,1)!=target && r->_terrainMaps[r->_terrain.current]!=grayMap &&
+            fills==5,"evicted pair uploads again");
+    require(selectSlopes(r,3)==r->_unmapped && r->_terrainMaps[r->_terrain.current]==r->_unmapped &&
+            fills==5,"unmapped body clears both textures");
     // Still-held command resources remain readable after eviction.
     uint8_t pixels[16*8*2];
     require(target.pixelFormat==MTLPixelFormatRG8Unorm && target.mipmapLevelCount==2,"RG slope levels");
     for(unsigned level=0;level<2;level++){
         unsigned w=16>>level;
+        [grayMap getBytes:pixels bytesPerRow:w fromRegion:MTLRegionMake2D(0,0,w,w/2) mipmapLevel:level];
+        require(!memcmp(pixels,gray+(level?128:0),w*w/2),"retained albedo pixels");
         [target getBytes:pixels bytesPerRow:w*2 fromRegion:MTLRegionMake2D(0,0,w,w/2)
              mipmapLevel:level];
         for(unsigned i=0;i<w*w;i++)require(pixels[i]==(level?9:2),"retained slope pixels");
     }
+    assets.count=0;
+    require([r loadTerrain:&assets] && selectSlopes(r,0)!=r->_unmapped &&
+            r->_terrainMaps[r->_terrain.current]==r->_unmapped,"slopes alone");
+    assets.count=1;assets.slopes=NULL;
+    require([r loadTerrain:&assets] && selectSlopes(r,0)==r->_unmapped &&
+            r->_terrainMaps[r->_terrain.current].width==16,"image alone");
+    require([r loadTerrain:NULL],"release borrowed fixture data");
 }
 
 static void exercise(id<MTLDevice> dev,NSString *code,NSUInteger samples){
@@ -400,7 +442,7 @@ static void exercise(id<MTLDevice> dev,NSString *code,NSUInteger samples){
     largePoseTable(r,&frame,c);
     diffuseLayers(r,&frame,c);
     thumbnailLayers(r,&frame,c);
-    terrainSlopes(r);
+    terrainTextures(r);
     fprintf(stderr,"%lux MSAA: 5 then 1 in flight, 6 allocation failures, 6 ring reuses, sky, effect and texture checks passed\n",samples);
 }
 

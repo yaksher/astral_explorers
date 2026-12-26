@@ -529,10 +529,8 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
     id<MTLBuffer> _model, _indices;
     uint64_t _revision;
     id<MTLTexture> _albedo;
-    id<MTLTexture> _terrainMaps[TerrainSlots], _unmapped;
-    TerrainSlopes _writeSlopes;
-    TerrainSlopeCache _slopeCache;
-    id<MTLTexture> _slopes[2];
+    TerrainCache _terrain;
+    id<MTLTexture> _terrainMaps[TerrainResident], _slopes[TerrainResident], _unmapped;
     uint64_t _albedoRevision;
     id<MTLTexture> _thumbnails;
     uint64_t _thumbnailRevision;
@@ -592,38 +590,39 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
 }
 
 -(BOOL)loadTerrain:(const RenderAssets*)assets{
-    _writeSlopes=assets->slopes;
-    for(size_t i=0;i<assets->count;i++){
-        const TerrainImage *image=&assets->images[i];
-        if(!terrain_levels(image) || _terrainMaps[image->body])return NO;
-        id<MTLTexture> map=[self globe:image->pixels width:image->width channels:image->channels];
-        if(!map)return NO;
-        _terrainMaps[image->body]=map;
-    }
+    if(!terrain_index(&_terrain,assets))return NO;
+    for(unsigned i=0;i<TerrainResident;i++)_terrainMaps[i]=_slopes[i]=nil;
     return YES;
 }
 
--(id<MTLTexture>)slopesForBody:(unsigned)body{
-    if(!_writeSlopes)return _unmapped;
-    unsigned slot=slope_slot(&_slopeCache,body);
-    if(_slopeCache.tag[slot]!=body+1){
-        SlopeLayout grid=_writeSlopes(body,NULL,0);
-        id<MTLTexture> map=_unmapped;
+-(BOOL)useTerrain:(unsigned)body{
+    unsigned slot=terrain_candidate(&_terrain,body);
+    if(_terrain.tag[slot]!=body+1){
+        const TerrainImage *image=_terrain.images[body];
+        id<MTLTexture> map=_unmapped, slopes=_unmapped;
+        if(image){
+            map=[self globe:image->pixels width:image->width channels:image->channels];
+            if(!map)return NO;
+        }
+        SlopeLayout grid=_terrain.write?_terrain.write(body,NULL,0):(SlopeLayout){0};
         if(grid.width){
             unsigned bytes=terrain_slope_bytes(grid);
-            if(!bytes)return nil;
+            if(!bytes)return NO;
             uint8_t *src=malloc(bytes);
-            if(!src)return nil;
-            SlopeLayout actual=_writeSlopes(body,src,bytes);
-            map=actual.width==grid.width && actual.channels==grid.channels ?
+            if(!src)return NO;
+            SlopeLayout actual=_terrain.write(body,src,bytes);
+            slopes=actual.width==grid.width && actual.channels==grid.channels ?
                 [self globe:src width:grid.width channels:grid.channels]:nil;
             free(src);
-            if(!map)return nil;
+            if(!slopes)return NO;
         }
-        _slopes[slot]=map;
-        _slopeCache.tag[slot]=body+1;
+        // Older command buffers retain their immutable textures.
+        _terrainMaps[slot]=map;
+        _slopes[slot]=slopes;
+        _terrain.tag[slot]=body+1;
     }
-    return _slopes[slot];
+    _terrain.current=slot;
+    return YES;
 }
 
 -(BOOL)setup:(id<MTLDevice>)device shader:(NSString*)code cb:(Callback)cb host:(void*)host samples:(NSUInteger)samples{
@@ -831,8 +830,7 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
     // Commands retain these immutable buffers, so a new craft can replace both
     // without waiting for previous frames to leave the GPU.
     BOOL showModel=p.scene[34]>0 && p.activeCount>0;
-    id<MTLTexture> slopes=p.patchCount?[self slopesForBody:terrain_slot(p.scene)]:nil;
-    if(p.patchCount && !slopes)return NO;
+    if(p.patchCount && ![self useTerrain:terrain_slot(p.scene)])return NO;
     BOOL showMesh=showModel || p.portrait;
     if(showMesh && (!_albedo || p.albedoRevision!=_albedoRevision)){
 #if TARGET_OS_IOS
@@ -962,8 +960,8 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
         [enc setFragmentTexture:_shaders->_noise atIndex:2];
         [enc setFragmentTexture:_shaders->_ground atIndex:3];
         [enc setFragmentTexture:_shaders->_weather atIndex:7];
-        [enc setFragmentTexture:_terrainMaps[terrain_slot(p.scene)]?:_unmapped atIndex:5];
-        [enc setFragmentTexture:slopes atIndex:8];
+        [enc setFragmentTexture:_terrainMaps[_terrain.current] atIndex:5];
+        [enc setFragmentTexture:_slopes[_terrain.current] atIndex:8];
         [enc setDepthStencilState:_depth];
         [enc setVertexBuffer:buf offset:terrainOffset atIndex:0];
         [enc setVertexBytes:p.scene length:sizeof(p.scene) atIndex:2];
