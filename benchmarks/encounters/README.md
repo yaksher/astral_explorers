@@ -230,6 +230,10 @@ The two counts at tick 5,400 include the pilot or wreck and all detached bodies.
 
 See [the model 207 results](../../tracker/23.md#measure-rest-after-staging-and-impact).
 
+## Sliding across unequal caps
+
+[Compare pressure, energy and CPU time](tilted_caps.md) as a full T-22 slips across an end cap. The seven approaches start at offsets from 0 to 400 mm. The pressure check covers the first 4 ms. The timed step covers 50 ms including release.
+
 ## Head-on contact convergence
 
 Run `cargo run --locked --release --example compression_perf -- --cpu` for calling-thread times on macOS. Omit `--cpu` for elapsed times. The [probe](../../examples/compression_perf.rs) pairs three-part capsule stacks, 19-part Verniers, 16-part stacks and two assemblies at the current 64-part limit. The straight columns have an engine, one capsule and tanks between them.
