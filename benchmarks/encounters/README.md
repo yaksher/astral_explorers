@@ -1324,6 +1324,39 @@ It describes that median, which can differ from the ratio of pooled
 percentiles. If a baseline clock reads zero at the selected percentile
 in any process, the report leaves that change and interval blank.
 
+### FLEET recovery after contact
+
+The ordinary Approach window includes the impact and six more frames.
+At that point the solver is still making several short
+sweeps per control tick. To follow the rebound, replay the same Approach
+from time zero. Keep both rosters and record frames 114–233 inclusive
+(ticks 227–466). Check for the first and only contact in frame 114.
+Frames 114–120 must agree with the ordinary window outside the clocks.
+
+```sh
+cargo test --frozen --release --no-default-features --lib fleet_recovery_workload -- --ignored --nocapture > recovery.log
+python3 -B benchmarks/encounters/fleet.py --recovery recovery.log
+python3 -B benchmarks/encounters/fleet_compare.py recovery-pairs.csv.gz --recovery \
+  --compare "$BEFORE" "$AFTER" --pairs 86 --seed 235001 --reference recovery.log
+python3 -B benchmarks/encounters/fleet_compare.py recovery-pairs.csv.gz --recovery
+```
+
+Use the [same build and pairing procedure](#comparing-two-fleet-builds)
+for both executables. Each paired report excludes the first recorded
+frame of each roster (114), leaving 10,234 frames per side and roster.
+The archive retains that frame, including the impact. For full state
+comparisons run both executables with `--ignored --nocapture --exact
+flight::fleet::workload::fleet_recovery_saved_states` and compare
+all 480 `complete,` lines, including the search counters. The original
+FLEET test, frame numbers and report format remain unchanged.
+
+The [model 333 reference](recovery-333.csv.gz) uses `a58bbb9c` plus
+this fixture on the M3 Max. Compare it with an unchanged model using
+`fleet.py --recovery benchmarks/encounters/recovery-333.csv.gz recovery.log`.
+For each roster, frames 119–135 had 16 trials apiece. The complete
+window had 489 trials and two part casts. The trial count dropped
+to two per frame at frame 138. Timings here are from a single run.
+
 ### Wake search in dense assemblies
 
 The live wake cuts off at the sum of the two half lengths plus 3.2

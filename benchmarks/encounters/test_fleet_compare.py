@@ -11,15 +11,16 @@ import fleet_compare as compare
 from test_fleet import fixture
 
 
-def archive():
+def archive(recovery=False):
     stream = io.StringIO()
     writer = csv.writer(stream, lineterminator="\n")
     writer.writerow(compare.HEADER)
     for pair, first in ((1, "before"), (2, "after")):
         for side in (first, "after" if first == "before" else "before"):
-            for scene, distant in fleet.GROUPS:
-                for frame in range(1, 121):
-                    value = 100000 if frame == 1 else frame * (1 if side == "before" else 2)
+            for scene, distant in fleet.groups(recovery):
+                first_frame = fleet.first_frame(recovery)
+                for frame in range(first_frame, first_frame + 120):
+                    value = 100000 if frame == first_frame else frame * (1 if side == "before" else 2)
                     writer.writerow((pair, first, side, scene, distant, frame, value, value))
     return stream.getvalue()
 
@@ -48,6 +49,20 @@ class FleetCompareTest(unittest.TestCase):
         self.assertEqual(p95["before_us"], "115.000")
         self.assertEqual(rows[5]["paired_change_pct"], "")
         self.assertEqual(rows[5]["after_us"], "230.000")
+
+    def test_recovery_archive_and_mode(self):
+        text = archive(recovery=True)
+        runs, pairs = compare.load(io.StringIO(text), recovery=True)
+        samples = runs[1, "before", "Approach", 1000]["cpu_us"]
+        self.assertEqual((len(samples), samples[0], samples[-1]), (119, 115, 233))
+        out = io.StringIO()
+        compare.report(runs, pairs, out, recovery=True)
+        rows = list(csv.DictReader(io.StringIO(out.getvalue())))
+        self.assertEqual(len(rows), 2 * 2 * 4)
+        with self.assertRaises(ValueError):
+            compare.load(io.StringIO(text))
+        with self.assertRaises(ValueError):
+            compare.load(io.StringIO(archive()), recovery=True)
 
     def test_bad_archives(self):
         good = archive()
@@ -79,6 +94,20 @@ class FleetCompareTest(unittest.TestCase):
                 self.assertEqual(compare.load(stream)[1], 2)
             with self.assertRaises(FileExistsError):
                 compare.capture(path, ("before", "after"), 2, 123)
+
+    def test_recovery_capture_and_reference(self):
+        result = subprocess.CompletedProcess([], 0, stdout=fixture(recovery=True))
+        with tempfile.TemporaryDirectory() as tmp, patch.object(
+                compare.subprocess, "run", return_value=result) as run:
+            path = Path(tmp) / "pairs.csv"
+            ref = Path(tmp) / "reference.csv"
+            ref.write_text(result.stdout)
+            compare.capture(path, ("before", "after"), 2, 123, ref, recovery=True)
+            self.assertEqual(run.call_args.args[0][1:], list(compare.RECOVERY_COMMAND))
+            with compare.series(path, "rt") as stream:
+                self.assertEqual(compare.load(stream, recovery=True)[1], 2)
+            with self.assertRaises(ValueError):
+                compare.capture(Path(tmp) / "wrong.csv", ("before", "after"), 2, 123, ref)
 
     def test_capture_rejects_digest_and_work(self):
         good = fixture()

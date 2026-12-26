@@ -485,12 +485,54 @@ impl Panel {
             (self.chord, self.normal, middle, self.line)
         };
         let (middle, line) = self.pressure_line(flow, chord, normal, middle, line);
-        let mut sample = |arm: Vec3, velocity: Vec3, strip: Strip, chord: Vec3, normal: Vec3| {
+        // One station suffices at uniform incidence and velocity. Integrate
+        // both halves in spin or with a trailing-edge deflection. Keep the
+        // strip loop together so force-only callers drop all work on heat
+        // and moments, even when both stations participate.
+        let uniform = !flap && flow.omega == Vec3::ZERO;
+        let (v, delta) = if uniform || flap {
+            (flow.velocity, Vec3::ZERO)
+        } else {
+            (
+                flow.velocity + flow.omega.cross(middle),
+                flow.omega.cross(line),
+            )
+        };
+        let strips = [Strip {
+            area: self.area,
+            offset: 0.,
+        }];
+        let stations = if uniform {
+            &strips[..]
+        } else {
+            &self.strips[..]
+        };
+        for (i, &strip) in stations.iter().enumerate() {
+            let arm = if uniform {
+                middle
+            } else {
+                middle + line * strip.offset
+            };
+            let velocity = if uniform {
+                v
+            } else if flap {
+                flow.velocity + flow.omega.cross(arm)
+            } else {
+                v + delta * strip.offset
+            };
+            // Only the outer strip sees the aileron. Its pressure point
+            // remains on the fixed wing's line.
+            let (chord, normal) = if flap && i == 1 {
+                let (s, c) = (angle * self.aileron_gain).sin_cos();
+                (chord * c - normal * s, normal * c + chord * s)
+            } else {
+                (chord, normal)
+            };
             let u = velocity.dot(chord);
             let w = velocity.dot(normal);
             let v2 = u * u + w * w;
             if v2 < 1e-16 {
-                return;
+                continue;
             }
             let speed = v2.sqrt();
             let inv_speed = speed.recip();
@@ -552,53 +594,6 @@ impl Panel {
                 if stalled {
                     *out.stalled |= PANEL_STALL;
                 }
-            }
-        };
-        if flap {
-            // The flap leaves the pressure line of its wing intact. Only
-            // the outer strip sees the incidence change. The plane is unchanged,
-            // so drag always opposes the local flow.
-            let (s, c) = (angle * self.aileron_gain).sin_cos();
-            let [inner, outer] = self.strips;
-            let arm = middle + line * inner.offset;
-            sample(
-                arm,
-                flow.velocity + flow.omega.cross(arm),
-                inner,
-                chord,
-                normal,
-            );
-            let arm = middle + line * outer.offset;
-            sample(
-                arm,
-                flow.velocity + flow.omega.cross(arm),
-                outer,
-                chord * c - normal * s,
-                normal * c + chord * s,
-            );
-        } else if flow.omega == Vec3::ZERO {
-            // Uniform pressure integrates to one force at the weighted centroid.
-            sample(
-                middle,
-                flow.velocity,
-                Strip {
-                    area: self.area,
-                    offset: 0.,
-                },
-                chord,
-                normal,
-            );
-        } else {
-            let v = flow.velocity + flow.omega.cross(middle);
-            let delta = flow.omega.cross(line);
-            for strip in self.strips {
-                sample(
-                    middle + line * strip.offset,
-                    v + delta * strip.offset,
-                    strip,
-                    chord,
-                    normal,
-                );
             }
         }
     }

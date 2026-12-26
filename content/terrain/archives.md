@@ -1,15 +1,19 @@
 # Terrain archives beyond the playable worlds
 
-Search [catalog.csv](catalog.csv) by body, product or file format. The December 2026 snapshot lists **238 distinct downloads** for additional bodies and some [playable worlds](README.md). It includes alternate resolutions, regional surveys, different spin solutions and duplicate coverage in different formats. No single index covers every release. The game never downloads these files.
+Search [catalog.csv](catalog.csv) by body, product or file format. The December 2026 snapshot lists **257 distinct downloads** for additional bodies and some [playable worlds](README.md). It includes alternate resolutions, regional surveys, different spin solutions and duplicate coverage in different formats. No single index covers every release. The game never downloads these files.
 
 | Product | Files | Interpretation |
 |---|---:|---|
-| `elevation` | 37 | DEM or DTM heights. Check the label for the vertical datum, units, missing pixels and any interpolation. |
-| `radius` | 18 | Distance from the body's center. Subtract the local reference radius to obtain relief. |
-| `shape` | 125 | Original model, including estimates from radar and imagery, laser data and SPICE digital shape kernels. Inspect coverage and uncertainty before treating a mesh as resolved terrain. |
+| `elevation` | 53 | DEM or DTM heights. Check the label for the vertical datum, units, missing pixels and any interpolation. |
+| `radius` | 19 | Distance from the body's center. Subtract the local reference radius to obtain relief. |
+| `shape` | 127 | Original model, including estimates from radar and imagery, laser data and SPICE digital shape kernels. Inspect coverage and uncertainty before treating a mesh as resolved terrain. |
 | `derived shape` | 58 | Secondary representation from the PDS browser. Check the original dataset for resolution and provenance. |
 
 The `source` column leads to the dataset, directory or product label. The `download` column identifies a file. For example, [Dione's equatorial product](https://sbnarchive.psi.edu/pds4/cassini/satellite-dione.cassini.shape-models-maps/data/global/dione_eqradius_g.xml) stores radius in metres while its [leading equator tile](https://sbnarchive.psi.edu/pds4/cassini/satellite-dione.cassini.shape-models-maps/data/regionalleadingequator/topographyplus/leqs00294_topo_g.xml) stores elevation relative to 561.4 km.
+
+The catalog also includes the primary [Dawn Vesta and Ceres grids](shapes.md#dawn), [New Horizons Pluto and Charon grids](shapes.md#pluto-and-charon), and [Phobos and Deimos meshes](shapes.md#martian-moons) used by the game. The mesh downloads are ZIP archives containing OBJ files. The [Ceres SPC V2 global radius](https://sbnarchive.psi.edu/pds4/dawn/dwarf_planet-ceres.dawn.shape-models-maps_v2.0/data/global/ceres_radius_g.xml) is an alternate model with absolute radii. Display reflectance inputs are documented separately in [reflectance.md](reflectance.md).
+
+The catalog covers all 24 numerical inputs used by the terrain importers. Six are Dawn and New Horizons grids or Mars moon meshes. Another five are [GMT NetCDF grids](inner.md). The remaining 13 [outer moon survey downloads](outer.md#surveyed-elevations) include six from the automatic USGS scans. The GMT files use the `.grd` extension. The Io ZIP contains `IoDEM.cub` and the Titan ZIP contains `topo_4PPD_interp.cub`. The shared `GalileanArcMapFiles.zip` entry covers Ganymede and Callisto. Four Parekh stereo downloads are GeoTIFFs with numeric Figshare URLs. The [Voyager figure plates](uranian.md) and [image-only estimates](photos.md) are described in the reconstruction notes and excluded from this numeric catalog.
 
 ## Additional moons
 
@@ -41,9 +45,9 @@ python3 -B tools/terrain/catalog.py --fetch --damit --out target/terrain-archive
 grep -i 'Pallas' target/terrain-archives/expanded.csv
 ```
 
-`--fetch` fills missing metadata under `target/terrain-archives`. Omit it to rebuild offline. Use `--cache` with an empty directory to refresh and review differences before replacing the snapshot. The scan also covers selected NAIF mission directories, five Cassini satellite bundles, selected [USGS Astropedia folders](https://asc-astropedia.s3.us-west-2.amazonaws.com/?list-type=2&delimiter=/) and [Europa regional DTMs](https://stac.astrogeology.usgs.gov/api/collections/galileo_usgs_photogrammetrically_controlled_dtms/items).
+`--fetch` fills missing metadata under `target/terrain-archives`. Omit it to rebuild offline. Use `--cache` with an empty directory to refresh and review differences before replacing the snapshot. The scan also covers selected NAIF mission directories, five Cassini satellite bundles, selected [USGS Astropedia folders](https://asc-astropedia.s3.us-west-2.amazonaws.com/?list-type=2&delimiter=/) and [Europa regional DTMs](https://stac.astrogeology.usgs.gov/api/collections/galileo_usgs_photogrammetrically_controlled_dtms/items). The builder lists 19 additional products explicitly. With the [offline test dependencies](README.md#offline-verification), run `python3 -B tools/terrain/test_sources.py` to check the importer URLs against the snapshot.
 
-All 238 file URLs returned HTTP 200 to HEAD requests in the December check, including retries after rate limiting. This verifies reachability only. Check the files and their labels before importing.
+In December, 252 downloads returned HTTP 200 to HEAD requests, including retries after rate limiting. For the other five, Figshare redirected to the expected filenames but its storage host rejected HEAD with HTTP 403. The cached files matched the pinned SHA-256 hashes and formats. Reachability alone does not establish suitability. Check the files and their labels before importing.
 
 `--damit` adds **23,795 candidate records** from the [asteroid table](https://damit.cuni.cz/projects/damit/exports) in the December check. Each points to the object's page by internal ID, with empty format and download fields. Some records lack a shape solution. Check [DAMIT's model fields](https://damit.cuni.cz/pages/documentation) before using a light-curve fit for a silhouette. A `calibrated_size` of 1 means kilometres and 0 means unit volume. Such fits alone cannot establish crater depths.
 
