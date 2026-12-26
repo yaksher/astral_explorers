@@ -143,11 +143,6 @@ assembly = true
 model = "catalogue/20-lm-ascent/model.aem"
 
 [[parts]]
-code = 693
-assembly = true
-model = "catalogue/20-lm-descent/model.aem"
-
-[[parts]]
 code = 694
 assembly = true
 model = "catalogue/20-service/model.aem"
@@ -275,11 +270,6 @@ model = "catalogue/28-friendship7/model.aem"
 code = 753
 assembly = true
 model = "catalogue/29-columbia/model.aem"
-
-[[parts]]
-code = 754
-assembly = true
-model = "catalogue/30-eagle-cabin/model.aem"
 
 [[parts]]
 code = 755

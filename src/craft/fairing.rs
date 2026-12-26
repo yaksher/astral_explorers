@@ -1,6 +1,6 @@
 //! A payload shell grows along +Y from the top socket of its permanent ring.
 use super::{Instance, Report, Slots};
-use crate::flight::Vec3;
+use crate::flight::{Gear, Vec3, gear::Linkage};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Fairing {
@@ -36,6 +36,12 @@ impl Fairing {
     }
     pub fn radius(self) -> f32 {
         f32::from(self.diameter_cm) * 0.005
+    }
+    /// Wide shells keep the stock 2:3 base-to-barrel ratio, rounded to the
+    /// editor's centimetre grid. Small shells keep the standard 2.5 m base.
+    pub(super) fn ring_width(self) -> f32 {
+        let cm = (2 * self.diameter_cm + 1) / 3;
+        (f32::from(cm) / 100.).max(super::Part::Fairing.spec().width)
     }
     pub fn barrel(self) -> f32 {
         f32::from(self.barrel_cm) * 0.01
@@ -93,7 +99,7 @@ impl Fairing {
     }
     pub(crate) fn mass_shape(self) -> [f64; 3] {
         let ring = super::Part::Fairing.spec();
-        let r = f64::from(ring.width) * 0.5;
+        let r = f64::from(self.ring_width()) * 0.5;
         let h = f64::from(ring.height);
         let mut moments = [0.; 4];
         for (area, y, yy, rr) in self.bands() {
@@ -118,7 +124,8 @@ impl Fairing {
         let blend = self.collar();
         let r = self.radius();
         if y < blend {
-            1.25 + (r - 1.25) * (y / blend).max(0.)
+            let base = 0.5 * self.ring_width();
+            base + (r - base) * (y / blend).max(0.)
         } else {
             let t = ((y - self.barrel()) / self.nose()).clamp(0., 1.);
             r * (1. - t * t)
@@ -144,16 +151,24 @@ impl Fairing {
             if v.fairing.is_some() {
                 return Err("Fit one payload fairing per craft");
             }
-            let center = vec(v.center()) - origin;
-            let along = center.dot(axis);
-            let radius = (center - axis * along).len();
-            let cos = axis
-                .dot(vec(v.direction([0., 1., 0.])).normalized())
-                .abs()
-                .min(1.);
-            let sin = (1. - cos * cos).sqrt();
+            let mut center = vec(v.center()) - origin;
+            let up = vec(v.direction([0., 1., 0.])).normalized();
             let mut half = 0.5 * f64::from(v.height());
             let mut width = 0.5 * f64::from(v.width());
+            if v.part.gear() {
+                // Stowed legs fold forward. Include the outer pad corners
+                // and the top of the ankle, keeping the aft rim in place.
+                let dims = Linkage::for_part(v.part);
+                let ankle = dims.place(Gear::Stowed.pose());
+                let shift = 0.5 * (0.045 - ankle.depth);
+                center = center + up * shift;
+                half += shift;
+                width = width.max((ankle.radius + dims.sole_radius).hypot(dims.sole_width));
+            }
+            let along = center.dot(axis);
+            let radius = (center - axis * along).len();
+            let cos = axis.dot(up).abs().min(1.);
+            let sin = (1. - cos * cos).sqrt();
             if v.part.wall_box() || v.wing.is_some() {
                 width = width.hypot(0.5 * f64::from(v.wall_depth()));
             }
@@ -163,7 +178,10 @@ impl Fairing {
             let extent = half * cos + width * sin;
             let (lo, hi) = ((along - extent) as f32, (along + extent) as f32);
             let reach = (width + half * sin) as f32;
-            if hi < 0.001 || lo >= f.height() || radius as f32 - reach > f.radius().max(1.25) {
+            if hi < 0.001
+                || lo >= f.height()
+                || radius as f32 - reach > f.radius().max(0.5 * ring.width())
+            {
                 if v.column == 0 && i < base {
                     return Err("Extend the fairing over the full payload");
                 }

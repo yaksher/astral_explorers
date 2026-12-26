@@ -115,7 +115,7 @@ impl Floating {
                 angle: p.angle(),
                 column: 0,
                 capped: false,
-                shroud_width: 0.,
+                shroud_width: p.config.fairing.map_or(0., Fairing::ring_width),
                 exposed: true,
                 firing: false,
                 pose: p.pose,

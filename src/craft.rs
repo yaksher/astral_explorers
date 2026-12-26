@@ -186,6 +186,8 @@ pub struct Instance {
     pub capped: bool,
     /// Outer sleeve fitted between matching support and release rings.
     /// It belongs to the discarded interstage once the engine is exposed.
+    /// For a payload fairing this is the permanent ring diameter, retained
+    /// after the petals are released.
     pub shroud_width: f32,
     pub exposed: bool,
     pub firing: bool,
@@ -267,34 +269,7 @@ impl Report {
 impl Craft {
     /// A direct-descent lunar lander on three expendable Saturn stages.
     pub fn lunar() -> Self {
-        use stock::*;
-        let mut craft = Self {
-            stack: [
-                EagleCommand,
-                LunarDescentPlatformTank,
-                EagleLandingGear,
-                LMDPS,
-                LunarCollar,
-                LunarTaper,
-                SIVB,
-                J2,
-                SIICollar,
-                SIITaper,
-                SII,
-                FiveJ2,
-                SICCollar,
-                SIC,
-                FiveF1,
-            ]
-            .map(Piece::new)
-            .to_vec(),
-            ..Self::empty()
-        };
-        // Four fins on the S-IC shell just ahead of the thrust frame.
-        craft
-            .attach(SicFixedFin, 13, 45, 1648, 4)
-            .expect("S-IC fins");
-        craft
+        Self::decode(include_str!("../examples/saturn-v.craft")).expect("Saturn V")
     }
 
     /// A crewed, wheel-free trainer with sixteen independently aimed R-4Ds.
@@ -413,7 +388,7 @@ impl Craft {
                 angle: p.angle(),
                 column: 0,
                 capped: index > 0 && p.part.booster(),
-                shroud_width: 0.,
+                shroud_width: p.config.fairing.map_or(0., Fairing::ring_width),
                 exposed: index + 1 == self.stack.len(),
                 firing: false,
                 pose: p.pose,
@@ -546,7 +521,7 @@ impl Craft {
                         angle: angle + sign as f32 * p.angle(),
                         column,
                         capped: i > 0 && p.part.booster(),
-                        shroud_width: 0.,
+                        shroud_width: p.config.fairing.map_or(0., Fairing::ring_width),
                         exposed: i + 1 == ring.stack.len(),
                         firing: false,
                         pose: p.pose.for_copy(reflected),

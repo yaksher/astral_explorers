@@ -2281,7 +2281,10 @@ mod tests {
 
     #[test]
     fn fitted_tank_skin_keeps_the_socket_radii_and_pick_hull() {
-        let template = Craft::lunar().check().instances()[1];
+        let template = Instance {
+            part: Part::from_code(694).unwrap(), // Service tank with a fitted skin.
+            ..Craft::lunar().check().instances()[1]
+        };
         let mut model = Model::default();
         for (top, bottom) in [(391, 128), (128, 391), (205, 205)] {
             let mut shape = TankShape::for_part(template.part).unwrap();
@@ -2329,8 +2332,11 @@ mod tests {
                 ..Configuration::default()
             };
             model.update(&[instance], [], configuration, (&[0], &[]), []);
-            assert!(!model.pick_indices.is_empty());
-            assert_ne!(model.hardware_triangles(), model.mesh.indices);
+            // Eagle uses its own geometry in both the pick and draw passes.
+            let native = instance.part == Part::EagleCommand;
+            assert_eq!(model.pick_indices.is_empty(), native);
+            assert_eq!(model.hardware_triangles() == model.mesh.indices, native);
+            assert!(!model.mesh.indices.is_empty());
             assert!(
                 model
                     .mesh

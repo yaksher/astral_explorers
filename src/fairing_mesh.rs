@@ -7,30 +7,31 @@ const SKIN: u32 = 0xe1e5e1ff;
 const SEAL: u32 = 0x364352ff;
 
 impl Builder<'_> {
-    pub(super) fn fairing_ring(&mut self) {
+    pub(super) fn fairing_ring(&mut self, radius: f32) {
         // The annular socket remains attached after the petals are released.
+        let inner = radius - 0.09;
         self.lathe(&[
-            (0., 1.16, STEEL),
-            (0., 1.25, STEEL),
-            (0.035, 1.25, GOLD),
-            (0.065, 1.25, IRON),
-            (0.18, 1.25, STEEL),
-            (0.24, 1.25, STEEL),
-            (0.24, 1.16, EDGE),
-            (0., 1.16, 0),
+            (0., inner, STEEL),
+            (0., radius, STEEL),
+            (0.035, radius, GOLD),
+            (0.065, radius, IRON),
+            (0.18, radius, STEEL),
+            (0.24, radius, STEEL),
+            (0.24, inner, EDGE),
+            (0., inner, 0),
         ]);
         for i in 0..16 {
             self.block(
                 i as f32 * TAU / 16.,
                 0.125,
-                1.248,
+                radius - 0.002,
                 [0.10, 0.082, 0.018],
                 EDGE,
             );
             self.block(
                 i as f32 * TAU / 16.,
                 0.125,
-                1.263,
+                radius + 0.013,
                 [0.048, 0.036, 0.009],
                 STEEL,
             );
@@ -70,14 +71,13 @@ impl Builder<'_> {
         if band != Some(1) {
             let blend = f.collar();
             // Narrow paint rings are part of the skin, avoiding overlapping faces.
-            let transition = |t: f32| radius + (1.25 - radius) * t;
             rows.extend([
                 (-barrel + (barrel - blend) * 0.012, radius),
                 (-barrel + (barrel - blend) * 0.025, radius),
                 (-blend, radius),
-                (-blend * 0.55, transition(0.45)),
-                (-blend * 0.25, transition(0.75)),
-                (0., 1.25),
+                (-blend * 0.55, f.radius_at(blend * 0.55)),
+                (-blend * 0.25, f.radius_at(blend * 0.25)),
+                (0., f.radius_at(0.)),
             ]);
         }
         let angular = (48 / count).max(8);

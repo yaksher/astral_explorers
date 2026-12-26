@@ -234,6 +234,80 @@ mod tests {
     }
 
     #[test]
+    fn saturn_fairing_shields_eagle_until_the_s_ic_cut() {
+        let craft = Craft::lunar();
+        let report = craft.check();
+        let parts = report.instances();
+        let base = parts.iter().position(|p| p.part == Part::Fairing).unwrap();
+        let shell = parts[base].fairing.unwrap();
+        assert_eq!(parts[base - 1].part, Part::LunarCollar);
+        let diameter = parts[base - 1].width();
+        assert_eq!(2. * shell.radius_at(0.), diameter);
+        assert_eq!(parts[base].hardware().top_width, diameter);
+        assert_eq!(parts[base + 1].hardware().top_width, diameter);
+        let mut wind = Tunnel::new(&report).unwrap();
+        let flow = Wind {
+            mach: 2.,
+            incidence: 5_f64.to_radians(),
+            ..Wind::default()
+        };
+        wind.sample(3, flow).unwrap();
+        for site in wind.sites().take(base) {
+            assert_eq!((site.force, site.watts), (Vec3::ZERO, 0.));
+        }
+        assert!(wind.sites().nth(base).unwrap().force.len() > 0.);
+        wind.sample(2, flow).unwrap();
+        assert!(wind.sites().next().unwrap().force.len() > 0.);
+
+        let mut flight = Flight::try_new(&craft).unwrap();
+        flight.orbit_test();
+        assert!(flight.has_fairing());
+        let mass = flight.part_supply(base).unwrap().mass;
+        assert!(flight.stage());
+        assert_eq!(flight.stages().len(), 3);
+        assert!(
+            flight.debris()[0]
+                .instances()
+                .iter()
+                .any(|p| p.part == Part::SIC)
+        );
+        assert_eq!(flight.fairing_release().unwrap().pieces(), 4);
+        assert!(!flight.has_fairing());
+        let ring = flight.display_group().instances[base];
+        assert_eq!(ring.width(), diameter);
+        assert_eq!(flight.part_supply(base).unwrap().mass, ring.dry());
+        assert!((mass - ring.dry() - shell.shell_mass()).abs() < 1e-8);
+        assert!(flight.stage() && flight.stage());
+        assert_eq!(
+            flight.display_group().instances.last().unwrap().part,
+            Part::LMDPS
+        );
+        assert!(
+            flight.debris().iter().flat_map(|d| d.instances()).any(|p| {
+                p.part == Part::Fairing && p.fairing.is_none() && p.width() == diameter
+            })
+        );
+    }
+
+    #[test]
+    fn fairing_clearance_includes_folded_footpads_above_the_gear_ring() {
+        let mut craft = Craft::empty();
+        for part in [Part::EagleLandingGear, Part::Core, Part::Fairing] {
+            craft.insert(part, craft.stack_len()).unwrap();
+        }
+        let mut config = craft.config(2).unwrap();
+        // A 6 m barrel covers both the 4.27 m ring and its bearings, but
+        // the folded shoes project farther out. They also need headroom.
+        for (diameter, barrel, fits) in [(600, 900, false), (640, 600, false), (640, 900, true)] {
+            let f = config.fairing.as_mut().unwrap();
+            f.diameter_cm = diameter;
+            f.barrel_cm = barrel;
+            craft.set_config(2, config).unwrap();
+            assert_eq!(craft.check().fairing_clearance().is_ok(), fits);
+        }
+    }
+
+    #[test]
     fn fairing_activation_keeps_the_ring_and_live_upper_stage() {
         let c = craft();
         let r = c.check();

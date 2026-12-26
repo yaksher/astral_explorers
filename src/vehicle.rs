@@ -9,6 +9,8 @@ mod aircraft_mesh;
 mod airfoil_mesh;
 #[path = "assembly_mesh.rs"]
 mod assembly_mesh;
+#[path = "eagle_mesh.rs"]
+mod eagle_mesh;
 #[path = "engine_mesh.rs"]
 mod engine_mesh;
 #[path = "fairing_mesh.rs"]
@@ -489,6 +491,13 @@ impl Builder<'_> {
             let j = (i + 1) % 4;
             self.face([front[i], back[i], back[j], front[j]], color);
         }
+    }
+
+    fn box_at(&mut self, pos: V, size: V, color: u32) {
+        let origin = self.origin;
+        self.origin = add(origin, pos);
+        self.block(0., 0., 0., size, color);
+        self.origin = origin;
     }
 
     // Two asymmetrical swept sails and a gold horizon line.
@@ -1352,7 +1361,13 @@ impl Builder<'_> {
             let a = FRAC_PI_4 + j as f32 * FRAC_PI_2;
             let foot = at(a, d, reach);
             let mount = at(a, HINGE_DEPTH as f32, dims.hinge as f32);
-            let bearing = |sign| add(mount, scale(at(a + FRAC_PI_2, 0., 0.207), sign));
+            // Eagle's larger stance leaves room for a wider pair of drag braces.
+            let half_span = if part == Part::EagleLandingGear {
+                0.63
+            } else {
+                0.207
+            };
+            let bearing = |sign| add(mount, scale(at(a + FRAC_PI_2, 0., half_span), sign));
             let brace = add(scale(foot, 0.64), scale(mount, 0.36));
             let offset = dims.hinge as f32 - r;
             self.block(
@@ -1365,6 +1380,9 @@ impl Builder<'_> {
             for dir in [-1., 1.] {
                 let b = a + dir * 0.275;
                 self.block(b, 0.165, r + 0.065, [0.095, 0.165, 0.15], INK);
+                if part == Part::EagleLandingGear {
+                    self.tube(at(b, 0.165, r + 0.065), bearing(dir), 0.048, GOLD);
+                }
             }
             self.tube(bearing(-1.), bearing(1.), 0.038, IRON);
             // Two unindexed records locate the hinge and its plane after
@@ -2479,7 +2497,7 @@ fn generate(
         let rim = h - crush;
         match spec.profile {
             _ if part == Part::Fairing => {
-                b.fairing_ring();
+                b.fairing_ring(r);
                 if let Some(fairing) = instance.fairing {
                     for panel in 0..fairing.sides {
                         b.fairing_leaf(fairing, panel, None);
@@ -2604,6 +2622,11 @@ fn generate(
                     );
                 } else if part == Part::SparFuselage && fold.axial == 0. && fold.radial() == 0. {
                     b.spar_fuselage(r, rim);
+                } else if part == Part::LunarDescentPlatformTank
+                    && fold.axial == 0.
+                    && fold.radial() == 0.
+                {
+                    b.eagle_deck(r, rim);
                 } else {
                     b.tank(r, rim, banded, fold, 2.399963 * instance.index as f32);
                 }
@@ -2636,6 +2659,7 @@ fn generate(
                 }
             }
             Profile::Rail => b.radial_decoupler(spec.width, h, spec.mount_depth),
+            Profile::Module { .. } if part == Part::EagleCommand => b.eagle_cabin(h),
             Profile::Module { .. } if part.natural() => b.stone(r, h),
             Profile::Module { .. } if spec.intake_kg_s > 0. => b.intake(r, h, part == Part::SDuct),
             Profile::Module { .. } if part == Part::Slew => b.slew_housing(r, h),

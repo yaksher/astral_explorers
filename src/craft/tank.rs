@@ -250,6 +250,13 @@ impl Hardware {
         hardware
     }
 
+    fn fit_shroud(&mut self, width: f32) {
+        self.width = width;
+        self.mount_depth = width;
+        self.top_width = width;
+        self.bottom_width = width;
+    }
+
     pub fn tapered(&self) -> bool {
         self.top_width != self.bottom_width
     }
@@ -359,7 +366,11 @@ impl Hardware {
 
 impl Config {
     pub fn hardware(self, part: Part) -> Hardware {
-        Hardware::installed(part, self.tank, self.engine)
+        let mut fitted = Hardware::installed(part, self.tank, self.engine);
+        if let Some(fairing) = self.fairing {
+            fitted.fit_shroud(fairing.ring_width());
+        }
+        fitted
     }
     pub fn tank_shape(self, part: Part) -> Option<TankShape> {
         self.tank.or_else(|| TankShape::for_part(part))
@@ -444,7 +455,7 @@ impl Instance {
     }
 
     pub(super) fn sleeved(self) -> bool {
-        !self.exposed && self.shroud_width > 0.
+        self.shroud_width > 0. && (!self.exposed || self.part == Part::Fairing)
     }
 
     pub fn hardware(self) -> Hardware {
@@ -454,10 +465,7 @@ impl Instance {
             fitted.bottom_width = Spec::PROP_MOUNT;
         }
         if self.sleeved() {
-            fitted.width = self.shroud_width;
-            fitted.mount_depth = self.shroud_width;
-            fitted.top_width = self.shroud_width;
-            fitted.bottom_width = self.shroud_width;
+            fitted.fit_shroud(self.shroud_width);
         }
         fitted.capped = self.capped;
         fitted.shrouded = self.part.booster() && !self.exposed;

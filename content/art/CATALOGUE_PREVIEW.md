@@ -38,7 +38,12 @@ the new sidecar is not part of stock catalogue identity. All 33 mapped
 entries have empty functional `model` paths and pass the existing
 preview eligibility checks.
 
-The current [sidecar](visuals.toml) contains 89 mappings. **S-IVB J-2**
+The current [sidecar](visuals.toml) contains 87 mappings. Eagle's command
+cabin (754) and descent deck (693) use the [native Eagle mesh](../../src/eagle_mesh.rs)
+for their catalogue previews, assembly, picking and flight. The earlier
+catalogue meshes remain in the art library.
+
+**S-IVB J-2**
 code 406 and the bare **J-2** code 453 both use
 `catalogue/08-j2/model.aem`. Their installed and bare dimensions remain
 separate in the stock manifest. **Ruth. Vac** code 429 and **MVac**

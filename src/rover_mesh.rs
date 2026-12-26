@@ -64,13 +64,6 @@ pub fn build(mesh: &mut Mesh) -> Parts {
 }
 
 impl Builder<'_> {
-    fn box_at(&mut self, pos: V, size: V, color: u32) {
-        let origin = self.origin;
-        self.origin = add(origin, pos);
-        self.block(0., 0., 0., size, color);
-        self.origin = origin;
-    }
-
     fn ground(&mut self) {
         for slab in COURSE {
             let start = self.out.vertices.len();
