@@ -1615,3 +1615,48 @@ Other work ran on this machine. In particular, Low's pooled wall p99
 rose from 24.86 to 33.80 ms despite a paired change of +0.25%
 [−1.46, +2.71]. Publication and rendering were outside the timed
 region. These results leave the full physics and display budgets open.
+
+### Passive ships during compression
+
+The [pressure reservation](#quiet-bystanders-during-contact) first proves
+the entire tick clear for bystanders. A passive ship on an existing
+vacuum coast can then run its ordinary systems once at the accepted
+end of compression. A rejected interval never advances its clock.
+Keep every intermediate update for ships with power, propulsion,
+moving control surfaces, residual impulses, crew recovery, or a
+possible change in navigation reference. All ships retain their
+original slots, including when the interacting guest is in the middle.
+
+Run `cargo test --frozen --lib t04_quiet_ships` for the three partner
+slots, a probe losing power, a 10⁻¹² N m s impulse, a recovering
+crew meter and a reset conic. The test compares each ship's serialized
+state against advancing the entire roster at every pressure step.
+Run `cargo test --frozen --lib t04_a_remote_pair` for a remote impact
+which must veto this reservation.
+
+For the [paired fleet run](passive-fleet.csv.gz) use the
+[comparison procedure](#comparing-two-fleet-builds) with model 331
+at `73fa2622` and the solver change from `a4c1c828` on both sides.
+Add the passive ship change to the second build. All 165,120 frames
+matched the non-timing reference, and the [full-state check](#shorter-encounter-trials)
+matched all 1,920 hashes and search counts. Regenerate the report with
+`python3 -B benchmarks/encounters/fleet_compare.py benchmarks/encounters/passive-fleet.csv.gz`.
+The M3 Max ran Rust 1.95.0 release builds with 86 randomized pairs,
+seed 235000 and 10,234 warm frames per population, scene and build.
+Times are pooled milliseconds for the 1,011 ships. Percentage changes
+are paired medians with 95% bootstrap intervals.
+
+| Scene | p95 before → after | Paired p95 | p99 before → after | Paired p99 |
+|---|---:|---:|---:|---:|
+| Transfer CPU | 1.839 → 1.701 | −0.79% [−3.25, +0.54] | 4.380 → 4.000 | −1.33% [−3.87, +0.82] |
+| Launch CPU | 6.984 → 6.803 | +0.13% [−2.65, +1.84] | 8.996 → 8.701 | −0.95% [−2.54, +0.93] |
+| Low CPU | 6.518 → 5.950 | −1.09% [−1.94, +0.14] | 9.607 → 9.276 | −0.08% [−1.34, +0.69] |
+| Approach CPU | 16.881 → 7.392 | −56.72% [−57.14, −56.47] | 32.859 → 28.200 | −13.32% [−14.20, −12.74] |
+| Approach wall | 17.406 → 7.721 | −56.74% [−57.18, −56.41] | 35.061 → 31.366 | −13.27% [−14.24, −12.91] |
+
+The first pressure frame (115) fell from a median of 33.11 to 13.29 ms
+of CPU time. The post-rebound frame (119) stayed near 31.85 ms.
+With just 11 ships, the paired p99 CPU change for Approach was +0.28%
+[−0.57, +0.92]. Other development work shared the machine. The
+headless measurements exclude publication and rendering, and Approach
+still exceeds 5 ms at p95 and 7 ms at p99.

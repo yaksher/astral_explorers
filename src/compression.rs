@@ -284,6 +284,34 @@ impl Compression {
     }
 }
 
+impl Flight {
+    /// reserve_coasts has already checked quiet_in_vacuum, the orbit
+    /// and every possible neighbour. Only defer passive assemblies with
+    /// no timers, stored charge or moving controls. Keep a margin above
+    /// terrain and both navigation switches to preserve hysteresis.
+    fn passive_coast(&self, dt: f64) -> bool {
+        self.coast.is_some()
+            && self.pack_force == Vec3::ZERO
+            && self.crew.strain == 0.
+            && self.stress.cabin_g == 0.
+            && self.stress.flex == 0.
+            && self.drives.is_empty()
+            // Residual loads still decay below the transmission threshold.
+            && self.ground.pending.iter().all(|p| p.force == Vec3::ZERO && p.torque == Vec3::ZERO)
+            && self.display_group().instances.iter().all(|p| {
+                let s = p.part.spec();
+                s.thrust == 0.
+                    && s.capacity == 0.
+                    && s.drain == 0.
+                    && s.solar == 0.
+                    && s.generator == 0.
+                    && !s.fins
+                    && !s.control_surface
+            })
+            && self.arc().horizon(2_000., self.body.navball_altitudes().1) >= dt
+    }
+}
+
 impl Workspace {
     pub(super) fn start_compression(&mut self, world: &mut Flight) -> bool {
         if self.contacts.len() != 4 {
@@ -827,6 +855,10 @@ impl Workspace {
             let count = world.body_count();
             std::mem::swap(&mut self.trial, &mut self.spare);
             let start = world.time;
+            let mut live: Vec<_> = ships
+                .iter_mut()
+                .filter(|ship| !ship.passive_coast(target - start))
+                .collect();
             let mut current = Compression {
                 count,
                 bodies: [count - 2, count - 1],
@@ -842,7 +874,7 @@ impl Workspace {
                 }
                 // Run ordinary systems and power at precisely the accepted
                 // epochs, without including bystanders in rejected trials.
-                for ship in &mut ships {
+                for ship in &mut live {
                     ship.advance_quiet(world.time, true);
                 }
                 if world.time == target || world.body_count() != count || world.rupture_count() > 0
@@ -860,6 +892,13 @@ impl Workspace {
             }
             std::mem::swap(&mut self.trial, &mut self.spare);
             if world.time > start {
+                // Rejoin at the accepted epoch even on early release or
+                // a rejected interval. Keep the original conic epoch.
+                for ship in &mut ships {
+                    if ship.time < world.time {
+                        ship.advance_quiet(world.time, true);
+                    }
+                }
                 let origin = pulse.primary.center(world.time);
                 for d in &mut distant {
                     self.stats.direct +=
@@ -1057,11 +1096,25 @@ mod tests {
     }
 
     #[test]
-    fn t04_quiet_ships_keep_every_accepted_epoch_and_slot() {
+    fn t04_quiet_ships_keep_live_system_epochs_and_slots() {
         for slot in [0, 2, 3] {
             let mut f = fleet(slot);
             // The probe loses power halfway through the control tick.
             let probe = if slot == 3 { 0 } else { 3 };
+            assert!(!f.companions[probe].passive_coast(CONTROL_DT));
+            assert!(f.companions[1].passive_coast(CONTROL_DT));
+            // Keep one tank passive. The other carries a small impulse
+            // below the transmission threshold, a recovering crew meter
+            // or an interrupted conic. Match every substep in those cases.
+            let other = if slot == 2 { 0 } else { 2 };
+            let tank = &mut f.companions[other];
+            assert!(tank.passive_coast(CONTROL_DT));
+            match slot {
+                0 => tank.ground.pending[0].torque = Vec3::Y * 1e-12,
+                2 => tank.crew.strain = 0.1,
+                _ => tank.coast = None,
+            }
+            assert!(tank.quiet_in_vacuum() && !tank.passive_coast(CONTROL_DT));
             let e = f.companions[probe].electricity();
             let drain = e.charge / e.demand - 0.5 * CONTROL_DT;
             f.companions[probe].spend(e, 0., drain);
