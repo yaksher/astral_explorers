@@ -394,6 +394,22 @@ fn close_pair_rebound() {
     println!(
         "pilot,target,speed,tick,side,motion,flex_m,vibration_j,elastic_j,damping_j,load_ratio"
     );
+    record_rebound::<false>();
+}
+
+// Compare trajectories across integrator changes, when the motion hashes
+// are expected to differ. Impulse and loss are totals for the pair.
+#[test]
+#[ignore]
+fn close_pair_motion() {
+    println!(concat!(
+        "pilot,target,speed,tick,side,touch_s,mass_kg,x_m,y_m,z_m,vx_m_s,vy_m_s,vz_m_s,",
+        "jx_ns,jy_ns,jz_ns,lx_nms,ly_nms,lz_nms,loss_j,damage,plastic_j"
+    ));
+    record_rebound::<true>();
+}
+
+fn record_rebound<const MOTION: bool>() {
     for parts @ [pilot, target] in [[50, 50], [64, 64], [100, 100], [500, 50], [500, 500]] {
         for speed in [0.5, 1., 1.8] {
             let mut f = closing_pair(parts, speed);
@@ -407,6 +423,34 @@ fn close_pair_rebound() {
                 };
                 for (side, s) in f.ships().enumerate() {
                     let r = &s.stress;
+                    if MOTION {
+                        let j = hit.impulse;
+                        let l = s.angular_momentum();
+                        let values = [
+                            hit.time,
+                            s.mass(),
+                            s.pos.x,
+                            s.pos.y,
+                            s.pos.z,
+                            s.vel.x,
+                            s.vel.y,
+                            s.vel.z,
+                            j.x,
+                            j.y,
+                            j.z,
+                            l.x,
+                            l.y,
+                            l.z,
+                            hit.dissipated,
+                            r.damage,
+                            r.plastic_energy,
+                        ];
+                        println!(
+                            "{pilot},{target},{speed},{tick},{side},{}",
+                            values.map(|v| v.to_string()).join(",")
+                        );
+                        continue;
+                    }
                     let state = (
                         hit,
                         s.pos,

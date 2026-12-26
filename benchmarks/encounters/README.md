@@ -1336,6 +1336,15 @@ It describes that median, which can differ from the ratio of pooled
 percentiles. If a baseline clock reads zero at the selected percentile
 in any process, the report leaves that change and interval blank.
 
+For a numerical comparison across models, run each binary with
+`--ignored --nocapture --exact flight::fleet::workload::close_pair_motion`.
+Match the CSV rows on pilot and target part counts, speed, tick and side.
+Compare time of first touch and mass exactly. Take the Euclidean distance
+between the two position, velocity, impulse and angular momentum vectors
+at each sample. Impulse and dissipated energy are pair totals repeated
+on both sides. Use the last row per case to compare their final values.
+Each of the 15 cases must keep both ships intact and register one contact.
+
 ### FLEET recovery after contact
 
 The ordinary Approach window includes the impact and six more frames.
