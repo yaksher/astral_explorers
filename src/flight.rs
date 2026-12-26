@@ -2515,6 +2515,9 @@ impl Flight {
         self.ground.hulls[self.stages.len() - 1].begin_motion();
         let bodies = self.debris.len();
         let burning = self.open_releases();
+        if self.ground.on_pad() && contact.is_none() {
+            self.try_park_on_deck();
+        }
         if self.ground.stationary().is_some() {
             while self.time < target {
                 let e = self.electricity();
@@ -2650,7 +2653,7 @@ impl Flight {
                 **end = target;
             }
             // A firing engine may burn down to liftoff mass on the stand.
-            // Once unpowered, use the same rest test as a returning hull.
+            // Unbalanced stacks release into the moving contact solver.
             if self.grounded()
                 && !self.gear.moving()
                 && force > 0.

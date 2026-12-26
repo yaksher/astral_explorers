@@ -811,6 +811,10 @@ Models 401 and 402 [reinforce the S-IC fins and both interstage rings](../../tra
 
 Models 403 and 404 [fit the fairing ring to the shell](../../tracker/13.md#eagle-and-the-saturn-v-fairing). Saturn V releases four panels with the S-IC at tick 9,111. The second and third stages separate at ticks 42,024 and 59,320. Eagle enters the Moon's sphere of influence at tick 61,529 and begins powered descent at 83,736. The other five recordings keep their inputs and tick counts.
 
+### Rest on the launch deck
+
+Models 405 and 406 [check the support polygon at clamp release](../../tracker/15.md#rest-on-the-launch-deck). An idle, balanced stack follows the rotating surface immediately. The five mission recordings and the short hop retain their controls and event ticks from model 403. Only the model number and recording checksum change.
+
 ## Coverage
 
 The current [surveyed Saturn stack](../../tracker/13.md#surveyed-saturn-stack-13-l3)

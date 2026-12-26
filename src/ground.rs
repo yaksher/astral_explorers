@@ -1174,6 +1174,42 @@ impl Flight {
         self.vel = Body::Earth.surface_velocity(self.pos);
     }
 
+    /// The clamp already established rest in the rotating frame. Hand that
+    /// state to the deck before gravity can start a new impact on each bell.
+    pub(super) fn try_park_on_deck(&mut self) {
+        if self.status != Status::Flying
+            || !self.grounded()
+            || !self.terrain.has_launch_deck()
+            || self.autopilot
+            || self.hold != Hold::Inertial
+            || !self.controls_idle()
+            // A previous jet mix can still be cached when the pilot
+            // changes throttle before the first free interval.
+            || self.reaction.delivered().is_some() && self.main_thrust() > 0.
+            || self.gear.requested()
+            || self.driving()
+            || self.ground.transmitting
+            || self.ground.crush.forming()
+            || self.structure.vibrating()
+        {
+            return;
+        }
+        let props = self.airframe.properties(&self.stages);
+        let (hull, center) = self.geometry(props);
+        let basis = self.attitude.basis;
+        let spin = self.attitude.omega(props.inertia) - basis.local(self.body.rotation().spin());
+        if spin.len() > 1e-12
+            || !hull.balanced_on_deck(self.pos, basis, center, self.gear)
+            || !hull
+                .buildings(self.body, self.pos, self.time, basis, center, self.gear)
+                .is_empty()
+        {
+            return;
+        }
+        self.park_on_hardware();
+        self.load_g = self.body.mu() / (self.pos.dot(self.pos) * G0);
+    }
+
     /// A staging event can remove the lowest hardware. Preserve the model
     /// origin and the surface velocity field instead of snapping to terrain.
     pub(super) fn retain_support(&mut self, props: Properties) {
@@ -1985,6 +2021,70 @@ mod tests {
         assert_eq!(run.sim.status, Status::Pad);
         assert!(run.sim.debris[0].parked());
         assert_eq!(run.sim.time, run.sim.debris[0].time);
+    }
+
+    #[test]
+    fn t07_saturn_v_rests_on_the_deck_until_throttle_up() {
+        use crate::{
+            pilot::Command,
+            recording::{Session, Start},
+        };
+        let craft = Craft::decode(include_str!("../examples/saturn-v.craft")).unwrap();
+        let mut session = Session::new(craft, Start::Pad).unwrap();
+        session.command(Command::Stage);
+        session.command(Command::Throttle(0.));
+        let start = session.run().sim.pos;
+        for _ in 0..20 * 60 {
+            session.tick();
+            let f = &session.run().sim;
+            assert_eq!(f.status, Status::Landed);
+            assert!(f.surface_velocity().len() < 1e-9);
+            assert!((f.direction() - f.up()).len() < 1e-10);
+            assert!((f.pos - Body::Earth.rotation().carry(start, f.time)).len() < 1e-7);
+            assert!(
+                !f.events()
+                    .iter()
+                    .any(|e| matches!(e.cue, Cue::Impact { .. } | Cue::Explosion { .. }))
+            );
+        }
+        assert!((session.run().sim.time - 20.).abs() < 1e-9);
+        session.command(Command::Throttle(1.));
+        for _ in 0..30 {
+            session.tick();
+        }
+        let f = &session.run().sim;
+        assert!(f.under_thrust() && f.altitude() > 0.1);
+        assert_eq!(f.parts_lost, 0);
+    }
+
+    #[test]
+    fn t07_pad_release_keeps_unbalanced_and_steered_stacks_live() {
+        let mut craft = Craft::decode("KSP7 0 AaFaHa").unwrap();
+        let activate = |craft: &Craft| {
+            let mut f = Flight::try_new(craft).unwrap();
+            f.launch();
+            f.set_throttle(0.);
+            f
+        };
+        let mut steered = activate(&craft);
+        steered.steer(1., 0., 0.);
+        steered.step(1. / 60.);
+        assert!(!steered.grounded());
+
+        let mut hovering = activate(&craft);
+        hovering.pos = hovering.pos + hovering.up() * 0.01;
+        hovering.vel = hovering.body.surface_velocity(hovering.pos);
+        hovering.step(1. / 60.);
+        assert!(hovering.surface_velocity().dot(hovering.up()) < -0.1);
+
+        // The displaced bell has a flat rim, but all of it is on one
+        // side of the gravity line. It cannot carry the stack upright.
+        let mut mount = craft.pose(2).unwrap();
+        mount.offset[0] = 150;
+        craft.set_pose(2, mount).unwrap();
+        let mut leaning = activate(&craft);
+        leaning.step(0.1);
+        assert!(!leaning.grounded() && leaning.tilt() > 0.01);
     }
 
     #[test]

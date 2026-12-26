@@ -15,7 +15,7 @@ in the flight directory. Formation, slow and fast approaches share the
 rendezvous slot. Docking and station docking have their own slots.
 **Revert to VAB** leaves the current bay design and the previously
 parked world intact.
-The **Home** manual slot lives in `Flight/v42/model403` under the game’s data
+The **Home** manual slot lives in `Flight/v42/model405` under the game’s data
 directory. On macOS this is `~/Library/Application Support/Astral Explorers`.
 On iOS the game uses the app container’s Application Support directory
 under `Astral Explorers`. Both flight and world slots use the current
@@ -26,7 +26,7 @@ disk. Use **New World** to create a slot for the current model.
 
 **New World** publishes an empty world before opening the space center.
 **Load World** lists worlds with a checkpoint for the current model.
-**Home** uses `World/v26/model403`. Other worlds use a `world-<name>`
+**Home** uses `World/v26/model405`. Other worlds use a `world-<name>`
 subdirectory in each of the world and manual flight directories. For
 example, the world **Horizon** keeps its fleet and its manual save in
 separate `world-Horizon` folders. A failed load keeps the active

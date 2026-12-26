@@ -2101,6 +2101,33 @@ impl Hull {
         shift
     }
 
+    /// A stand can transfer its load directly to the deck only when the
+    /// current footprint surrounds the mass centre. Use the same rim samples
+    /// and contact band as the moving surface solve, without applying a kick.
+    pub(super) fn balanced_on_deck(
+        &self,
+        pos: Vec3,
+        basis: Basis,
+        center: Vec3,
+        gear: Gear,
+    ) -> bool {
+        let deck = GroundPatch::level(Body::Earth);
+        if self.clearance(deck, pos, basis, center, gear).abs() > RESPONSE_GAP {
+            return false;
+        }
+        let origin = basis.local(pos) - center;
+        let mut arms = Vec::new();
+        self.shape.visit(
+            Body::Earth,
+            origin,
+            center,
+            gear,
+            &self.poses,
+            |arm, _, _, _| arms.push(arm),
+        );
+        supported(arms.iter().copied(), basis.local(pos.normalized()))
+    }
+
     pub fn clearance(
         &self,
         patch: GroundPatch,
@@ -2684,7 +2711,7 @@ impl Hull {
         // A separating graze must retain the original conic. Publish the
         // projection only when the impulse also invalidates the coast.
         if result.touching {
-            result.supported = supported(&self.points, basis.local(up));
+            result.supported = supported(self.points.iter().map(|p| p.arm), basis.local(up));
             if slow && !result.supported {
                 self.resist_rolling(motion, &mut attitude.parts, &mut total);
             }
@@ -2863,18 +2890,18 @@ impl Point {
 
 // A support polygon contains the gravity line strictly inside it iff
 // no closed half-plane through the mass center contains all its vertices.
-fn supported(points: &[Point], up: Vec3) -> bool {
-    if points.len() < 3 {
+fn supported(arms: impl ExactSizeIterator<Item = Vec3> + Clone, up: Vec3) -> bool {
+    if arms.len() < 3 {
         return false;
     }
     let mut nonzero = false;
-    for p in points {
-        let side = up.cross(p.arm);
+    for arm in arms.clone() {
+        let side = up.cross(arm);
         if side.dot(side) < 1e-14 {
             continue;
         }
         nonzero = true;
-        if !points.iter().any(|q| side.dot(q.arm) < -1e-8) {
+        if !arms.clone().any(|other| side.dot(other) < -1e-8) {
             return false;
         }
     }
