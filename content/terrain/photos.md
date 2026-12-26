@@ -6,6 +6,25 @@ Choose a method according to the observations. A single picture with unknown lig
 
 Prefer published stereo terrain tied to a control network. To build a new one, start with the calibrated images, camera models and acquisition geometry. [USGS ISIS](https://isis.astrogeology.usgs.gov/) supports planetary image calibration. Register tie points and bundle-adjust cameras, choose pairs with adequate convergence, match pixels in stereo, triangulate and project onto the body's datum. The [Ames Stereo Pipeline lunar example](https://stereopipeline.readthedocs.io/en/stable/examples/kaguya.html) walks through these steps. Mask occlusions, high intersection error, moving shadows and areas with little parallax. Align with altimetry, limb or other control heights before merging tiles. [Shape from shading](https://stereopipeline.readthedocs.io/en/stable/sfs_usage.html) can refine the small scales of a controlled DEM.
 
+For a small area with two known cameras, [stereo.py](../../tools/terrain/stereo.py) searches along the local vertical at each map grid point. It accepts a NumPy archive with these fields.
+
+| Field | Meaning |
+|---|---|
+| `left`, `right` | Two 2D grayscale arrays with useful contrast in [0, 1]. Mask invalid pixels, cast shadows, saturation and unobserved areas with NaN |
+| `cameras` | Two 3 × 4 projection matrices in the same Cartesian frame as the terrain, left first. Multiply by [x, y, z, 1] and divide the first two results by the third to get column and row. Depth must be positive. The center of the upper left pixel is (0, 0) |
+| `xyz_m` | Rows × columns × 3 positions on a reference surface in metres. Use a tangent plane, a reference ellipsoid or a prior DEM. Choose ground spacing comparable to the camera resolution |
+| `up` | A unit vector or one unit vector per cell. Positive height moves in this direction |
+| `levels_m` | At least seven equally spaced trial offsets in metres, increasing and spanning the relief. Choose a step that shifts the two views relative to each other by roughly half a pixel |
+
+```sh
+python3 -B tools/terrain/stereo.py pair.npz stereo-patch.npz --window 7
+python3 -B tools/terrain/test_stereo.py
+```
+
+The matcher projects the patch into both views at each offset. A local mean and contrast normalization allows different exposures. It requires at least 80% common support in a window, a correlation of 0.80 and a distinct peak away from the search boundaries. A quadratic fit refines the best offset. The output has `heights_m` relative to the supplied reference, boolean `coverage` and peak `correlation`. Excluded heights are NaN. Correlation alone is not a height uncertainty.
+
+Use undistorted frame images or affine projections. A single projection matrix cannot describe a moving line scanner. Check visibility on curved surfaces and exclude the hidden side. The matching window smooths small features and will struggle across cliffs or occlusions. Apply the [pair selection guidance](https://stereopipeline.readthedocs.io/en/latest/examples/stereo_pairs.html) and compare independent measurements before accepting elevations. Neither a published anaglyph nor a pixel scale alone supplies a camera model.
+
 ## Same patch under several Sun directions
 
 [photometry.py](../../tools/terrain/photometry.py) implements photometric stereo for a **small, map-projected patch** on a uniform square grid. Register the images to subpixel precision and correct for exposure. Use a NumPy archive with these arrays.

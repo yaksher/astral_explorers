@@ -2,6 +2,18 @@
 
 These eight inputs supply terrain color or relative albedo. Elevation comes from the [height maps](README.md). All output grids run north to south and −180° to 180° east. Each uses the elevation grid's pixel registration and body-fixed axes.
 
+## Rendering and replay
+
+At startup the [native hosts](../../native/terrain_maps.h) upload 19.33 MiB of filtered levels once. The terrain draw binds one surface image for the primary flight body or the largest resolved globe on the map. Smaller bodies and those without an image retain their vertex palettes. The body identifier selects the texture independently of the palette, so Vesta and Callisto can share colors without sharing features. The image bytes stay out of frame recordings. Replay with the same set of embedded maps.
+
+The [terrain shader](../../native/terrain.metal) computes the angular width of a pixel before the longitude wrap and blends the adjacent levels. Longitude repeats and latitude clamps. The measured field replaces the orbital grain once a pixel spans a texel. The local rock, edit and launch-site treatments remain. On Earth the land map fades in between 250 and 1,800 metres per pixel, outside the launch island. On Mars the bright part of the polar belts supplies an estimated ice mask. These display choices have no effect on contact.
+
+Run the [image check](../../benchmarks/frame/terrain_images.py) with Python, NumPy and Pillow. With one executable the check compares 16 fresh captures with three replays each. Pass a second executable from the same revision to compare the central 140-pixel radius of each globe within two RGB counts. The test uses the 1440 × 900 capture layout. Use `--case mars-seam` or `--case mars-pole` to isolate a view.
+
+```sh
+python3 -B benchmarks/frame/terrain_images.py target/metal/release/astral-explorers --compare target/vulkan/release/astral-explorers
+```
+
 ## Rebuild
 
 Use Python 3.11+ with NumPy and Pillow, and curl for the first download. The [source decoders](../../tools/terrain/reflectance.py) and [material writer](../../tools/terrain/materials.py) pin the SHA-256 of each input. `--fetch` retrieves missing sources. Omit it to use the local cache. The writer stages outputs under `target/terrain-materials` by default. Review them before replacing the checked-in versions.

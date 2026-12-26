@@ -33,7 +33,7 @@ struct Response {
 
 /// Baked panel response shared by flight, wind tests and the section editor.
 /// Work in sine space to avoid an inverse trig function at each strip.
-#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Polar {
     section: Option<Section>,
     inv_section: f64,
@@ -126,18 +126,27 @@ impl Polar {
             moment: 0.,
         };
         if normal_sq > 0.65 * 0.65 {
-            let normal = normal_sq.sqrt();
-            r.shock = smooth((normal - 0.65) * 2.5);
+            // At the upper edge both blends are exactly one. The same
+            // denominator gives inverse lift slope and induced drag.
+            if normal_sq >= section::SUPERSONIC_SQ {
+                let (inv_supersonic, _) = section::inverse_supersonic(self.inv_section, normal_sq);
+                r.induced += inv_supersonic;
+                r.slope = r.induced.recip();
+                r.shock = 1.;
+            } else {
+                let normal = normal_sq.sqrt();
+                r.shock = smooth((normal - 0.65) * 2.5);
+                r.slope = self.slope / (1. + 0.12 * (normal - 0.7).clamp(0., 0.5));
+                if normal > 0.8 {
+                    let mix = section::supersonic_fraction(normal);
+                    let (inverse, _) = section::inverse_supersonic(self.inv_section, normal_sq);
+                    r.slope = (1. - mix) * r.slope + mix / (inverse + self.induced);
+                    r.induced += mix * inverse;
+                }
+            }
             let wave = r.shock / (1. + (mach - 1.05).max(0.).powi(2));
             r.wave_drag = self.wave_peak * wave;
             r.stall -= 0.0576 * wave;
-            r.slope = self.slope / (1. + 0.12 * (normal - 0.7).clamp(0., 0.5));
-            if normal > 0.8 {
-                let mix = section::supersonic_fraction(normal);
-                let (inv_supersonic, _) = section::inverse_supersonic(self.inv_section, normal_sq);
-                r.slope = (1. - mix) * r.slope + mix / (inv_supersonic + self.induced);
-                r.induced += mix * inv_supersonic;
-            }
         }
         r
     }
@@ -167,7 +176,17 @@ impl Polar {
         let stalled = x > stall;
         let (attached_or_plate, separation) = if !stalled {
             let z = x / stall;
-            (slope * x * (1. - z * z / 3.), 0.)
+            let lift = slope * x * (1. - z * z / 3.);
+            // Separation and vortex terms vanish on this branch, including
+            // in attached reverse flow. Still enforce the force bound.
+            if vortex == 0. {
+                let drag = response.profile
+                    + response.wave_drag * cosine * cosine
+                    + response.induced * lift * lift;
+                let moment = response.moment.clamp(-0.25, 0.25) * cosine.max(0.).powi(2);
+                return Self::bounded(lift.copysign(effective * cosine), drag, moment, false);
+            }
+            (lift, 0.)
         } else {
             let mix = smooth((x - stall) / 0.15);
             let peak = (2. / 3.) * slope * stall;
@@ -191,6 +210,11 @@ impl Polar {
         // Only forward attached flow carries a camber moment. Limit
         // extreme hand-drawn slopes outside the linear theory's range.
         let cm = response.moment.clamp(-0.25, 0.25) * (1. - separation) * cosine.max(0.).powi(2);
+        Self::bounded(cl, cd, cm, stalled)
+    }
+
+    #[inline(always)]
+    fn bounded(cl: f64, cd: f64, cm: f64, stalled: bool) -> (f64, f64, f64, bool) {
         let magnitude_sq = cl * cl + cd * cd;
         if magnitude_sq > MAX_COEFFICIENT * MAX_COEFFICIENT {
             let scale = MAX_COEFFICIENT / magnitude_sq.sqrt();
@@ -434,6 +458,17 @@ impl Panel {
         }
     }
 
+    // At zero spin with neutral hinges the entire wing is one station.
+    // Its arm affects the moment only. These are all the inputs to force
+    // and stall at a fixed wind, including spanwise flow at a swept edge.
+    pub(super) fn same_neutral_force(&self, other: &Self) -> bool {
+        self.area == other.area
+            && self.chord == other.chord
+            && self.normal == other.normal
+            && self.span_axis == other.span_axis
+            && self.polar == other.polar
+    }
+
     #[inline(always)]
     pub fn resolve(
         &self,
@@ -441,7 +476,8 @@ impl Panel {
         member: Vec3,
         total: &mut Loads,
         mut parts: Option<&mut Readings<'_>>,
-    ) {
+    ) -> bool {
+        let mut any_stall = false;
         let middle = member + self.pressure;
         let angle = self.angle(middle, flow.fins);
         let flap = self.aileron_gain > 0. && angle != 0.;
@@ -461,12 +497,54 @@ impl Panel {
             (self.chord, self.normal, middle, self.line)
         };
         let (middle, line) = self.pressure_line(flow, chord, normal, middle, line);
-        let mut sample = |arm: Vec3, velocity: Vec3, strip: Strip, chord: Vec3, normal: Vec3| {
+        // One station suffices at uniform incidence and velocity. Integrate
+        // both halves in spin or with a trailing-edge deflection. Keep the
+        // strip loop together so force-only callers drop all work on heat
+        // and moments, even when both stations participate.
+        let uniform = !flap && flow.omega == Vec3::ZERO;
+        let (v, delta) = if uniform || flap {
+            (flow.velocity, Vec3::ZERO)
+        } else {
+            (
+                flow.velocity + flow.omega.cross(middle),
+                flow.omega.cross(line),
+            )
+        };
+        let strips = [Strip {
+            area: self.area,
+            offset: 0.,
+        }];
+        let stations = if uniform {
+            &strips[..]
+        } else {
+            &self.strips[..]
+        };
+        for (i, &strip) in stations.iter().enumerate() {
+            let arm = if uniform {
+                middle
+            } else {
+                middle + line * strip.offset
+            };
+            let velocity = if uniform {
+                v
+            } else if flap {
+                flow.velocity + flow.omega.cross(arm)
+            } else {
+                v + delta * strip.offset
+            };
+            // Only the outer strip sees the aileron. Its pressure point
+            // remains on the fixed wing's line.
+            let (chord, normal) = if flap && i == 1 {
+                let (s, c) = (angle * self.aileron_gain).sin_cos();
+                (chord * c - normal * s, normal * c + chord * s)
+            } else {
+                (chord, normal)
+            };
             let u = velocity.dot(chord);
             let w = velocity.dot(normal);
             let v2 = u * u + w * w;
             if v2 < 1e-16 {
-                return;
+                continue;
             }
             let speed = v2.sqrt();
             let inv_speed = speed.recip();
@@ -476,6 +554,7 @@ impl Panel {
                 speed * flow.inverse_sound,
                 velocity.dot(self.span_axis) * flow.inverse_sound,
             );
+            any_stall |= stalled;
             // Lift direction (-w,u) is orthogonal to the local projected flow;
             // drag (-u,-w) is antiparallel. Neither adds mechanical power.
             let q_over_v = 0.5 * flow.density * strip.area * speed;
@@ -508,61 +587,29 @@ impl Panel {
                 out.sites[self.site].apply(arm - member, force);
                 out.absorb(self.site, v2, loss, 0.032, || {
                     // Chord and normal follow the moving panel. In the
-                    // material frame these are still +Y and +X.
-                    super::windward(Vec3::new(w * w.abs(), u * u.abs(), 0.))
+                    // material frame these are still +Y and +X. Each
+                    // Gauss station heats its own half of the span (+Z
+                    // outboard). The uniform-flow shortcut represents
+                    // both stations with their original area weights.
+                    let outer = if strip.offset == 0. {
+                        self.strips[1].area / self.area
+                    } else {
+                        f64::from(strip.offset > 0.)
+                    };
+                    let mut q = super::windward(Vec3::new(w * w.abs(), u * u.abs(), 0.));
+                    for i in 0..4 {
+                        let pair = q[i] + q[i + 4];
+                        q[i + 4] = pair * outer;
+                        q[i] = pair - q[i + 4];
+                    }
+                    q
                 });
-                if stalled {
-                    *out.stalled |= PANEL_STALL;
-                }
-            }
-        };
-        if flap {
-            // The flap leaves the pressure line of its wing intact. Only
-            // the outer strip sees the incidence change. The plane is unchanged,
-            // so drag always opposes the local flow.
-            let (s, c) = (angle * self.aileron_gain).sin_cos();
-            let [inner, outer] = self.strips;
-            let arm = middle + line * inner.offset;
-            sample(
-                arm,
-                flow.velocity + flow.omega.cross(arm),
-                inner,
-                chord,
-                normal,
-            );
-            let arm = middle + line * outer.offset;
-            sample(
-                arm,
-                flow.velocity + flow.omega.cross(arm),
-                outer,
-                chord * c - normal * s,
-                normal * c + chord * s,
-            );
-        } else if flow.omega == Vec3::ZERO {
-            // Uniform pressure integrates to one force at the weighted centroid.
-            sample(
-                middle,
-                flow.velocity,
-                Strip {
-                    area: self.area,
-                    offset: 0.,
-                },
-                chord,
-                normal,
-            );
-        } else {
-            let v = flow.velocity + flow.omega.cross(middle);
-            let delta = flow.omega.cross(line);
-            for strip in self.strips {
-                sample(
-                    middle + line * strip.offset,
-                    v + delta * strip.offset,
-                    strip,
-                    chord,
-                    normal,
-                );
             }
         }
+        if any_stall && let Some(out) = parts {
+            *out.stalled |= PANEL_STALL;
+        }
+        any_stall
     }
 }
 
@@ -839,6 +886,63 @@ mod tests {
     }
 
     #[test]
+    fn t07_panel_heating_follows_the_moving_half_span() {
+        use crate::{airframe::Entry, craft::structure::Structure, thermal::Thermal};
+        let craft = Craft::decode("KSP18 0 0 Ba 0,90,0,1,0,0,wa[w:600:200:200:0:false]").unwrap();
+        let report = craft.check();
+        let props = Airframe::new(&report).properties(&report.stages().unwrap());
+        let heat = Thermal::new(&report, &Structure::new(&craft, &report));
+        let sample = |wing: Wing, spin: f64| {
+            let panel = Panel::new(1, wing, Vec3::Y, Vec3::X);
+            let flow = Flow {
+                velocity: Vec3::Y * 450.,
+                omega: Vec3::X * spin,
+                density: 0.1,
+                inverse_sound: 1. / 300.,
+                fins: Default::default(),
+            };
+            let mut watts = [0.; 2];
+            let mut zones = [[0.; 8]; 2];
+            let mut load = Loads::default();
+            panel.resolve(
+                flow,
+                Vec3::ZERO,
+                &mut load,
+                Some(&mut Readings {
+                    sites: &mut [Loads::default(); 2],
+                    watts: &mut watts,
+                    entry: Some(Entry::new(&heat, props, flow.density, 288.).resolve(&mut zones)),
+                    stalled: &mut 0,
+                }),
+            );
+            let loss = -load.force.dot(flow.velocity) - load.torque.dot(flow.omega);
+            assert!(watts[1] > 0. && watts[1] <= 0.4 * loss);
+            assert!((zones[1].iter().sum::<f64>() - watts[1]).abs() < 1e-8);
+            zones[1]
+        };
+        // Cancel the forward velocity at exactly one Gauss station.
+        // Flip the spin and the moving station must switch sides.
+        let rate = 450. * 2. * 3_f64.sqrt() / RECTANGLE.span();
+        for (spin, moving) in [(rate, 0), (-rate, 4)] {
+            let zones = sample(RECTANGLE, spin);
+            for (i, q) in zones.into_iter().enumerate() {
+                assert_eq!(q > 0., (i & 6) == (moving | 2), "{zones:?}");
+            }
+        }
+        // The single uniform-flow sample must converge to the two
+        // station result as spin vanishes, even with a pointed tip.
+        for wing in [RECTANGLE, TRIANGLE] {
+            let still = sample(wing, 0.);
+            for (a, b) in still.into_iter().zip(sample(wing, 1e-10)) {
+                assert!((a - b).abs() < 1e-6);
+            }
+            if wing == TRIANGLE {
+                assert!(still[2] > still[6]);
+            }
+        }
+    }
+
+    #[test]
     fn t07_tapered_spin_integrates_the_chord_weighted_drag() {
         // A spin about X gives V_y = 60 - 2z = 66 - 12u at span fraction u.
         // The area weighting of the triangle is 2(1-u). Its first two
@@ -991,6 +1095,30 @@ mod tests {
         }
         assert!(sample(delta, 42., 0.3).0 < lift);
         eprintln!("M0.3 24 deg delta CL={lift:.5} CD={drag:.5} without vortices CL={baseline:.5}");
+    }
+
+    #[test]
+    fn t07_full_supersonic_slope_and_drag_share_the_same_denominator() {
+        use crate::craft::Airfoil;
+        for airfoil in [None, Some(Airfoil::CAMBERED), Some(Airfoil::THIN)] {
+            let polar = Polar::new(Wing {
+                sweep_deg: 45,
+                airfoil,
+                ..TRIANGLE
+            });
+            let edge = section::SUPERSONIC_SQ;
+            for normal_sq in [edge.next_down(), edge, edge.next_up(), 4., 25.] {
+                // Normal Mach governs the blend even in strong sideslip.
+                let response = polar.response(normal_sq, 3.);
+                let beta = (normal_sq - 1.).max(0.44).sqrt();
+                let expected = polar.induced + polar.inv_section * (PI / 2.) * beta;
+                assert_eq!(response.shock, 1.);
+                assert_eq!(response.bias, 0.);
+                assert_eq!(response.induced, expected);
+                assert_eq!(response.slope, expected.recip());
+            }
+            assert_ne!(polar.response(1., 3.).slope, polar.response(edge, 3.).slope);
+        }
     }
 
     #[test]

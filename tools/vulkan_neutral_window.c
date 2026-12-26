@@ -105,7 +105,7 @@ int main(int argc,char **argv){
         if(!repeat||strcmp(repeat,"3"))return 1;
         trial.capturing=true;
         Surface s={320,240,320.f,240.f};
-        bool ok=kl_run(&trial,neutral,argv[1],&s,CaptureOutput,NULL);
+        bool ok=kl_run_with_assets(&trial,neutral,argv[1],&s,CaptureOutput,NULL);
         ok=ok&&trial.draws==3&&capture_oracle(argv[1]);
         printf("neutral capture: three readbacks, asymmetric pixel oracle %s\n",ok?"pass":"fail");
         return ok?0:1;
@@ -117,7 +117,7 @@ int main(int argc,char **argv){
         return 1;
     }
     Surface s={1080,720,1080.f,720.f};
-    bool ok=kl_run(&trial,neutral,"Neutral Vulkan lifecycle",&s,WindowOutput,NULL);
+    bool ok=kl_run_with_assets(&trial,neutral,"Neutral Vulkan lifecycle",&s,WindowOutput,NULL);
     ok=ok&&!trial.failed&&trial.draws==4&&trial.submits==4&&trial.acquires==4&&trial.injected&&trial.focus>=1&&
         s.pointsWide==1080.f&&s.pointsHigh==720.f;
     printf("neutral lifecycle: draws=%u submits=%u acquires=%u synthetic_focus_callbacks=%u final=%ux%u status=%s\n",

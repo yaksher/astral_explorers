@@ -180,10 +180,10 @@ pub(super) struct Side {
     half: f64,
     nearby: Slots,
     other_columns: Slots,
-    clear_slope2: f64,
-    // Nominal, near-axial candidate sets for the first 64 slots. The
-    // unrestricted set remains authoritative for moved parts and large
-    // craft. Slopes are |crossflow| / |axial speed|.
+    // Min squared ratio of transverse to axial speed required for
+    // any overlap. The first entry is for nose-first travel.
+    clear_slope2: [f64; 2],
+    // Blockers for forward and reverse flow within the shallow cone.
     shallow: [u64; 2],
     center: Vec3,
     axis: Vec3,
@@ -195,8 +195,7 @@ impl Side {
     // other column at every wind sample. These are search allowances,
     // never corrections to the current geometry used for pressure.
     const REACH_MARGIN: f64 = 0.6;
-    // Conservative upper bounds for cross/axial ratios of 0.14 and 0.40.
-    const LIMITS: [f64; 2] = [0.14 * 0.14, 0.4 * 0.4];
+    const SLOPE_SQ: f64 = 0.4 * 0.4;
     const SHIFT: f64 = 0.015;
     const TURN: f64 = 0.002;
 
@@ -219,22 +218,30 @@ impl Side {
         )
     }
 
-    /// A blocker must overlap in both projections. At lateral distance
-    /// r, the minimum possible upstream depth is sqrt(r²-width²).
-    /// At that depth, too little crossflow sweeps the projected face
-    /// past the axial extent. Reserve motion on both centers and the
-    /// receiving axis. Revert to direct queries outside those bounds.
+    /// d points from the receiver to its potential blocker. At transverse
+    /// radius r, lateral overlap requires upstream depth q ≥ √(r² − width²).
+    /// The wake stops at q = 3 widths and also has a finite 3-D reach.
     fn include(&mut self, j: usize, d: Vec3, half: f64, width: f64) {
         self.nearby.insert(j);
-        let margin = 2. * Self::SHIFT + d.len() * Self::TURN + 1e-6;
+        let distance = d.len();
+        let motion = 2. * Self::SHIFT + 1e-6;
+        let margin = motion + distance * Self::TURN;
         let r = (self.axis.cross(d).len() - margin).max(0.);
-        let height = self.axis.dot(d).abs() + half + margin;
-        let threshold = (r * r - width * width).max(0.) / (height * height);
-        self.clear_slope2 = self.clear_slope2.min(threshold);
-        if j < 64 {
-            for (bits, limit) in self.shallow.iter_mut().zip(Self::LIMITS) {
-                if threshold <= limit {
-                    *bits |= 1 << j;
+        let depth_sq = (r * r - width * width).max(0.);
+        if depth_sq > 9. * width * width || distance - motion > half + 3.2 * width {
+            return;
+        }
+        let z = self.axis.dot(d);
+        let height = half + margin;
+        // At slope s = |cross| / |along| axial overlap needs
+        // q / s < height + sign(along) * z. A blocker aft of one cone
+        // may still lie directly upstream in the other.
+        for (i, limit) in [height + z, height - z].into_iter().enumerate() {
+            if limit > 0. {
+                let slope2 = depth_sq / (limit * limit);
+                self.clear_slope2[i] = self.clear_slope2[i].min(slope2);
+                if j < 64 && slope2 <= Self::SLOPE_SQ {
+                    self.shallow[i] |= 1 << j;
                 }
             }
         }
@@ -252,7 +259,7 @@ impl Side {
                 half: 0.5 * f64::from(p.height()),
                 nearby: Slots::new(),
                 other_columns: Slots::new(),
-                clear_slope2: f64::MAX,
+                clear_slope2: [f64::MAX; 2],
                 shallow: [0; 2],
                 center: site.center,
                 axis: site.axis,
@@ -277,7 +284,7 @@ impl Side {
                     half + 3.2 * width + sides[i].reach_margin() + sides[j].reach_margin() + 1e-9;
                 let d = a.center - b.center;
                 if d.dot(d) < reach * reach {
-                    sides[i].include(j, d, half, width);
+                    sides[i].include(j, b.center - a.center, half, width);
                     sides[j].include(i, d, half, width);
                 }
             }
@@ -318,34 +325,50 @@ pub(super) fn shadow(
     if speed <= 1e-8 * along.abs() {
         return None;
     }
+    let dir = usize::from(along < 0.);
+    let lateral = speed * speed;
+    let axial = along * along;
+    let shifted = &stack.shifted;
     let moved = &stack.unbounded;
-    let eligible = if stack.shifted.is_empty() && moved.is_empty() && sites.len() <= 64 {
-        let lateral = speed * speed;
-        if lateral < target.clear_slope2 * along * along {
+    let clear = lateral < target.clear_slope2[dir] * axial;
+    if clear && shifted.is_empty() && moved.is_empty() {
+        return None;
+    }
+    if sites.len() <= 64 {
+        let nearby = target.nearby.word(0);
+        let mut mask = if clear {
+            0
+        } else if lateral <= Side::SLOPE_SQ * axial {
+            target.shallow[dir]
+        } else {
+            nearby
+        };
+        // A loose endpoint invalidates only the angular test. Moving
+        // farther also invalidates the precomputed distance test.
+        let loose = shifted.word(0);
+        let far = moved.word(0);
+        if loose | far != 0 {
+            let bit = 1_u64 << i;
+            let other = target.other_columns.word(0);
+            if far & bit != 0 {
+                mask = other;
+            } else if loose & bit != 0 {
+                mask = nearby | (far & other);
+            } else {
+                mask |= (nearby & loose) | (far & other);
+            }
+        }
+        if mask == 0 {
             return None;
         }
-        let axial = along * along;
-        if lateral <= Side::LIMITS[1] * axial {
-            let mask = target.shallow[usize::from(lateral > Side::LIMITS[0] * axial)];
-            if mask == 0 {
-                return None;
-            }
-            // With no displaced endpoints the baked word already excludes
-            // the target column. Visit blockers directly in slot order.
-            let blockers = Slots::in_word(mask);
-            return integrate(sites, i, cross, speed, along, blockers);
-        } else {
-            &target.nearby
-        }
-    } else if moved.contains(i) {
+        return integrate(sites, i, cross, speed, along, Slots::in_word(mask));
+    }
+    let eligible = if moved.contains(i) {
         &target.other_columns
-    } else if stack.shifted.contains(i) || speed * speed >= target.clear_slope2 * along * along {
+    } else if shifted.contains(i) || !clear {
         &target.nearby
     } else {
-        if stack.shifted.is_empty() {
-            return None;
-        }
-        &stack.shifted
+        shifted
     };
     let blockers = target.other_columns.in_either(eligible, moved);
     integrate(sites, i, cross, speed, along, blockers)
@@ -675,7 +698,59 @@ mod tests {
     }
 
     #[test]
-    fn t07_wake_masks_match_all_columns_at_both_angle_limits() {
+    fn t07_directional_wakes_survive_motion_and_multiple_slot_words() {
+        let mut craft = Craft::empty();
+        craft.insert(Part::TestTank, 0).unwrap();
+        let tank = craft.check().instances()[0];
+        // Two tanks lie exactly upwind at opposite axial speeds. Repeat
+        // with the three interacting sites in different words of the set.
+        for (n, receiver, fore, aft) in [(3, 0, 1, 2), (130, 64, 0, 129)] {
+            let mut parts = vec![tank; n];
+            for (i, part) in parts.iter_mut().enumerate() {
+                part.column = i;
+                part.x = 20. * (i + 1) as f32;
+            }
+            parts[receiver].x = 0.;
+            parts[receiver].depth = 6.;
+            parts[fore].x = 1.;
+            parts[fore].depth = 2.;
+            parts[aft].x = 1.;
+            parts[aft].depth = 10.;
+            let mut frame = Airframe::fragment(&parts);
+            let stack = &frame.stacks[0];
+            let side = &stack.sides[receiver];
+            if n <= 64 {
+                assert_eq!(side.shallow, [1 << fore, 1 << aft]);
+            }
+            let origin = stack.sites[aft].center;
+            for dy in [0., 0.0149, 0.0151, 0.61, 8., 0.] {
+                frame.reposition(0, aft, origin + Vec3::Y * dy, Vec3::Y, Vec3::X);
+                let stack = &frame.stacks[0];
+                for i in [receiver, fore, aft] {
+                    for sign in [-1., 1.] {
+                        for slope in [0.01, 0.25, 0.4, 0.41, 1.] {
+                            let v = Vec3::X * slope;
+                            let actual = shadow(stack, i, v, slope, sign);
+                            let all = stack.sides[i].other_columns.iter();
+                            let expected = integrate(&stack.sites, i, v, slope, sign, all);
+                            let load = |s: Shadow| (s.fraction, s.centroid);
+                            if dy == 0. && i == receiver && slope == 0.25 {
+                                assert!(expected.is_some());
+                            }
+                            assert_eq!(
+                                actual.map(load),
+                                expected.map(load),
+                                "{n} {dy} {i} {sign} {slope}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn t07_wake_masks_match_all_columns_at_the_angle_limit() {
         use crate::airframe::vector;
         let craft = Craft::decode(include_str!("../benchmarks/air/panel-stress.craft")).unwrap();
         let report = craft.check();

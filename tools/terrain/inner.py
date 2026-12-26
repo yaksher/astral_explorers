@@ -22,13 +22,17 @@ GRIDS = {
 }
 
 
-def source_path(world, cache, fetch):
+def source_url(world):
     product = "earth_gebco" if world == "earth" else f"{world}_relief"
-    path = cache / f"{product}_06m_p.grd"
+    return f"{SERVER}/{world}/{product}/{product}_06m_p.grd"
+
+
+def source_path(world, cache, fetch):
+    url = source_url(world)
+    path = cache / url.rsplit("/", 1)[1]
     if path.exists():
         data = path.read_bytes()
     elif fetch:
-        url = f"{SERVER}/{world}/{product}/{path.name}"
         with urlopen(url, timeout=90) as source:
             data = source.read(10_000_000)
     else:

@@ -108,6 +108,68 @@ fn t10_queued_clocks_survive_split_headers_wrapped_payloads_and_partial_replay()
 }
 
 #[test]
+fn t10_slow_replay_closes_a_gap_while_the_host_keeps_advancing() {
+    // A 24-tick stall, followed by one new clock per poll. Charge
+    // exactly 3 ms per real solver step regardless of machine load.
+    for batched in [false, true] {
+        let mut host = Session::new(&Craft::default(), Site::Apron).unwrap();
+        let mut replay = Replay {
+            game: Some(host.clone()),
+            ..Replay::default()
+        };
+        for frame in 1..=48 {
+            host.advance();
+            if !batched || frame >= 24 {
+                let clock = wire::Clock {
+                    tick: host.tick(),
+                    digest: checkpoint::digest(&host),
+                    ..Default::default()
+                };
+                assert!(replay.queue(&clock.encode()));
+            }
+            if frame > 24 {
+                let steps = replay
+                    .catch_up(|n| Duration::from_millis(3 * n as u64))
+                    .unwrap();
+                assert!(steps <= 2);
+            }
+        }
+        assert_eq!(replay.game.as_ref().unwrap().tick(), host.tick());
+        assert!(replay.pending.is_empty() && replay.verified);
+        assert!(
+            checkpoint::encode(replay.game.as_ref().unwrap()).unwrap()
+                == checkpoint::encode(&host).unwrap()
+        );
+    }
+}
+
+#[test]
+fn t10_replay_step_allowance_is_bounded_for_cheap_and_expensive_frames() {
+    let base = Session::new(&Craft::default(), Site::Apron).unwrap();
+    let mut host = base.clone();
+    for _ in 0..60 {
+        host.advance();
+    }
+    let clock = wire::Clock {
+        tick: host.tick(),
+        digest: checkpoint::digest(&host),
+        ..Default::default()
+    };
+    for (micros, expected) in [(0, 30), (250, 8), (2000, 2), (5999, 2), (6000, 1)] {
+        let mut replay = Replay {
+            game: Some(base.clone()),
+            ..Replay::default()
+        };
+        assert!(replay.queue(&clock.encode()));
+        let steps = replay
+            .catch_up(|n| Duration::from_micros(micros * n as u64))
+            .unwrap();
+        assert_eq!(steps, expected);
+        assert!(!replay.verified && !replay.pending.is_empty());
+    }
+}
+
+#[test]
 fn t10_replay_storage_counts_whole_frames_and_releases_an_abandoned_suffix() {
     let mut replay = Replay::default();
     let frame = wire::Clock::default().encode();

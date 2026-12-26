@@ -80,7 +80,8 @@ impl Fins {
         member: Vec3,
         total: &mut Loads,
         mut parts: Option<&mut Readings<'_>>,
-    ) {
+    ) -> u8 {
+        let mut stalled = 0;
         let hinge = self.center - center;
         for (i, r) in self.radial.into_iter().enumerate() {
             let (s, c) = self.deflection(i, flow.fins).sin_cos();
@@ -117,12 +118,16 @@ impl Fins {
                         share
                     });
                     out.sites[self.site].apply(arm - member, force);
-                    if separated > 0. {
-                        *out.stalled |= 1 << i;
-                    }
+                }
+                if separated > 0. {
+                    stalled |= 1 << i;
                 }
             }
         }
+        if let Some(out) = parts {
+            *out.stalled |= stalled;
+        }
+        stalled
     }
 }
 

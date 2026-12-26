@@ -4,7 +4,7 @@ use super::{PI, Response, smooth};
 use crate::craft::Airfoil;
 use std::sync::LazyLock;
 
-#[derive(Clone, Copy, Debug, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(super) struct Section {
     bias: f64,
     profile: f64,
@@ -43,6 +43,8 @@ static GRID: LazyLock<[Interval; N]> = LazyLock::new(|| {
     })
 });
 
+pub(super) const SUPERSONIC_SQ: f64 = 1.2 * 1.2;
+
 pub(super) fn supersonic_fraction(normal: f64) -> f64 {
     smooth((normal - 0.8) * 2.5)
 }
@@ -63,8 +65,9 @@ impl Section {
         let mut slope_sq = 0.;
         let (mut quarter, mut area) = (0., 0.);
         let (mut upper, mut lower) = (0., 0.);
+        let surface = foil.interpolator();
         for cell in GRID.iter() {
-            let [u, l] = foil.surfaces(cell.x);
+            let [u, l] = surface(cell.x);
             let dx = cell.dx;
             let du = (u - upper) / dx;
             let dl = (l - lower) / dx;
@@ -109,15 +112,18 @@ impl Section {
                 moment: self.quarter_moment,
             };
         }
-        let normal = normal_sq.sqrt();
-        let supersonic = supersonic_fraction(normal);
-        let shock = smooth((normal - 0.65) * 2.5);
-        let mut slope = 0.;
-        if normal < 1.2 {
+        let (shock, supersonic, mut slope) = if normal_sq >= SUPERSONIC_SQ {
+            // No subsonic component or interpolation above the blend.
+            (1., 1., 0.)
+        } else {
+            let normal = normal_sq.sqrt();
+            let supersonic = supersonic_fraction(normal);
+            let shock = smooth((normal - 0.65) * 2.5);
             // Compressible thin-airfoil slope 2 pi / sqrt(1 - M²).
             let beta = (1. - normal_sq).max(0.36).sqrt();
-            slope = (1. - supersonic) / (inv_section * beta + induced);
-        }
+            let subsonic = (1. - supersonic) / (inv_section * beta + induced);
+            (shock, supersonic, subsonic)
+        };
         // A closed section has no net camber lift in this limit.
         let (inv_supersonic, beta) = inverse_supersonic(inv_section, normal_sq);
         slope += supersonic / (inv_supersonic + induced);

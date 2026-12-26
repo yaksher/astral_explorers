@@ -42,18 +42,35 @@ LAN,players,ms,jitter,join_polls,end_crc,up,down,udp,backwards,behind,lag95,max_
 - Backwards counts guest polls where the visible prediction tick decreased.
   Behind sums tick deficits against each guest's estimated present. Lag is
   the 95th percentile poll count until a guest sees its own sequence or a
-  later one. Count every input sent during the sample, even if it first
-  appears during the quiet tail. The test fails if any remain outstanding.
+  later one. A later sample may supersede an earlier input. This measure
+  includes inputs that first appear during the quiet tail. The test fails
+  if any sequences remain outstanding.
 - Position error compares the first displayed forecast with the eventual
   committed ship positions at the same control tick and simulation time.
   The comparison count reports how often such a forecast was available.
-  Repairs count transitions into checkpoint recovery.
+  Repairs count all guest checkpoint requests from connection through
+  the final drain, including retries. Earlier archived runs counted
+  transitions into recovery during the sample.
 - Host and pooled guest columns report poll count, total Session advances
   including discarded work, mean thread CPU ns per poll and the nearest-rank
   p50/p95/p99 elapsed ns. Timers include the game network poll, verification,
   correction and prediction. They exclude the relay, test observations,
   input generation, rendering and sleeping. The game still enforces replay
   budgets with the real clock, so host load affects results.
+
+Each matrix flight also prints a matching row for checking the decisions
+and the accuracy of the guest's estimate during a stall.
+
+```text
+HEALTH,players,ms,jitter,sent,accepted,rejected,max_view_age,max_verified_age
+```
+
+Sent counts the sampled stick and throttle orders. Each must either
+commit on the host or receive an explicit rejection before the flight
+ends. Both ages are maximum deficits in control ticks against the actual
+committed host tick during the sample. The view can predict ahead, in
+which case its age is zero. A partial replay or download keeps aging
+the last displayed and verified ticks until replacements are ready.
 
 ## Discrete control deadlines
 

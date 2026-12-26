@@ -8,6 +8,8 @@ use std::io::{Read, Write};
 pub(super) const TAG: &[u8; 4] = b"AEL\x09";
 pub(super) const MAX_FRAME: usize = Craft::MAX_SAVE_BYTES + 96;
 const CHUNK: usize = 64 * 1024;
+// A maximum framed order plus a chunk of pending control traffic.
+const MAX_QUEUED: usize = 4 + MAX_FRAME + CHUNK;
 
 // A host reuses one initialized receive scratch across its peers; a
 // guest owns one. Never send or append unwritten scratch bytes.
@@ -15,6 +17,17 @@ pub(super) type ReceiveBuffer = Box<[u8; CHUNK]>;
 
 pub(super) fn receive_buffer() -> ReceiveBuffer {
     vec![0; CHUNK].into_boxed_slice().try_into().unwrap()
+}
+
+// Both TCP channels retry on a later poll. An interrupt transfers no
+// bytes and does not reset the inactivity timer. A zero byte count is
+// still EOF on read or a failed write.
+pub(super) fn poll_io(result: io::Result<usize>) -> io::Result<Option<usize>> {
+    use io::ErrorKind::{Interrupted, WouldBlock};
+    match result {
+        Err(e) if matches!(e.kind(), WouldBlock | Interrupted) => Ok(None),
+        other => other.map(Some),
+    }
 }
 
 pub(super) struct Link {
@@ -50,16 +63,15 @@ impl Link {
         self.incoming.drain(..self.consumed);
         self.consumed = 0;
         if self.incoming.len() <= MAX_FRAME + 4 {
-            match self.socket.read(&mut buf[..]) {
-                Ok(0) => return Err(io::ErrorKind::UnexpectedEof.into()),
-                Ok(n) => {
+            match poll_io(self.socket.read(&mut buf[..]))? {
+                Some(0) => return Err(io::ErrorKind::UnexpectedEof.into()),
+                Some(n) => {
                     self.incoming.extend_from_slice(&buf[..n]);
                     // Do not retain an extra copy of the hello/ticket.
                     buf[..n].fill(0);
                     self.last = Some(now);
                 }
-                Err(e) if e.kind() == io::ErrorKind::WouldBlock => {}
-                Err(e) => return Err(e),
+                None => {}
             }
         }
         // Use the caller's poll clock for the entire inactivity interval,
@@ -87,15 +99,26 @@ impl Link {
     }
 
     pub fn queue(&mut self, bytes: &[u8]) -> io::Result<()> {
-        if bytes.len() > MAX_FRAME || self.outgoing.len() + bytes.len() > MAX_FRAME + CHUNK {
+        if bytes.len() > MAX_FRAME {
             return Err(io::ErrorKind::OutOfMemory.into());
+        }
+        let end = self.outgoing.len() + 4 + bytes.len();
+        if end > MAX_QUEUED {
+            if end - self.sent > MAX_QUEUED {
+                return Err(io::ErrorKind::OutOfMemory.into());
+            }
+            // A partial write can leave a short suffix behind a large
+            // launch. Compact only under pressure. The queued journal
+            // stays pending until that suffix has actually been sent.
+            self.outgoing.drain(..self.sent);
+            self.sent = 0;
         }
         frame(&mut self.outgoing, bytes);
         Ok(())
     }
 
     pub fn checkpoint_hint(&mut self, bytes: &[u8]) -> io::Result<bool> {
-        if self.outgoing.len() + 4 + bytes.len() >= CHUNK {
+        if self.outgoing.len() - self.sent + 4 + bytes.len() >= CHUNK {
             return Ok(false);
         }
         self.queue(bytes)?;
@@ -143,11 +166,10 @@ impl Link {
         if self.outgoing.is_empty() {
             return Ok(());
         }
-        match self.socket.write(&self.outgoing[self.sent..]) {
-            Ok(0) => return Err(io::ErrorKind::WriteZero.into()),
-            Ok(n) => self.sent += n,
-            Err(e) if e.kind() == io::ErrorKind::WouldBlock => return Ok(()),
-            Err(e) => return Err(e),
+        match poll_io(self.socket.write(&self.outgoing[self.sent..]))? {
+            Some(0) => return Err(io::ErrorKind::WriteZero.into()),
+            Some(n) => self.sent += n,
+            None => return Ok(()),
         }
         if self.sent == self.outgoing.len() {
             self.sent = 0;
@@ -384,6 +406,19 @@ impl Clock {
 pub(super) use super::checkpoint::digest;
 
 #[test]
+fn t10_interrupted_tcp_defers_progress_without_masking_closed_links() {
+    use io::ErrorKind::*;
+    for kind in [WouldBlock, Interrupted] {
+        assert_eq!(poll_io(Err(kind.into())).unwrap(), None);
+    }
+    for kind in [BrokenPipe, ConnectionReset, TimedOut] {
+        assert_eq!(poll_io(Err(kind.into())).unwrap_err().kind(), kind);
+    }
+    assert_eq!(poll_io(Ok(0)).unwrap(), Some(0));
+    assert_eq!(poll_io(Ok(7)).unwrap(), Some(7));
+}
+
+#[test]
 fn t10_counters_are_canonical_bounded_and_independent() {
     for n in [
         0,
@@ -514,6 +549,58 @@ fn t10_stalled_journal_does_not_accumulate_stale_clocks() {
     let mut received = vec![0; expected.len()];
     peer.read_exact(&mut received).unwrap();
     assert_eq!(received, expected);
+}
+
+#[test]
+#[ignore = "opens a loopback TCP socket"]
+fn t10_control_queue_reclaims_the_sent_journal_prefix() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let socket = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+    let (_peer, _) = listener.accept().unwrap();
+    let mut link = Link::new(socket).unwrap();
+    let mut log = Vec::new();
+    frame(&mut log, &vec![0xA5; MAX_FRAME]);
+    let mut cursor = 0;
+    let pulse = Clock {
+        probe: 0x0102_0304_0506_0708,
+        ..Clock::default()
+    };
+    link.stage_journal(&log, &mut cursor, pulse).unwrap();
+    let staged = cursor;
+
+    // The socket has sent all but the last three bytes of the clock.
+    link.sent = link.outgoing.len() - 3;
+    let control = vec![0x5A; CHUNK - 12];
+    assert!(link.outgoing.len() + control.len() > MAX_FRAME + CHUNK);
+    let mut pending = link.outgoing[link.sent..].to_vec();
+    frame(&mut pending, &control);
+    link.queue(&control).unwrap();
+    assert_eq!(link.sent, 0);
+    assert_eq!(link.outgoing, pending);
+    assert!(link.journal_pending);
+
+    // Resetting sent makes this buffer eligible for another chunk by size.
+    // The old journal still owns the buffer until its suffix has been sent.
+    assert!(pending.len() < CHUNK);
+    frame(&mut log, b"next journal entry");
+    link.stage_journal(&log, &mut cursor, pulse).unwrap();
+    assert_eq!(cursor, staged);
+    assert_eq!(link.outgoing, pending);
+
+    link.queue(b"another control").unwrap();
+    frame(&mut pending, b"another control");
+    assert!(pending.len() > CHUNK);
+    let error = link.queue(&vec![0x6B; MAX_FRAME]).unwrap_err();
+    assert_eq!(error.kind(), io::ErrorKind::OutOfMemory);
+    assert_eq!(link.outgoing, pending);
+    assert_eq!(link.sent, 0);
+    assert!(link.journal_pending);
+
+    // Once the socket is almost drained, a checkpoint hint fits again.
+    link.sent = pending.len() - 1;
+    assert!(link.checkpoint_hint(b"pending burn").unwrap());
+    frame(&mut pending, b"pending burn");
+    assert_eq!(link.outgoing, pending);
 }
 
 #[test]

@@ -609,6 +609,8 @@ Models 333 and 334 use [mapped terrain](../../content/terrain/README.md). All si
 
 Models 335 and 336 resolve [temperature within parts](../../tracker/42.md#temperature-within-a-part). KSS v37 stores eight temperatures per member, material conductances and connections between facing regions. The six command streams and lunar event ticks are unchanged. The discarded stage reaches its heat limits earlier. Its contact payloads change, with the same six contacts in four groups. Both rendezvous groups match.
 
+Models 337 and 338 preserve the [inboard and outboard heat loads on wings](../../tracker/42.md#heating-along-a-wing). The six command streams, lunar event ticks and two encounter payloads are unchanged. The four contact groups on the discarded stage have new measurements. KSS remains at v37.
+
 ## Coverage
 
 The current [surveyed Saturn stack](../../tracker/13.md#surveyed-saturn-stack-13-l3)

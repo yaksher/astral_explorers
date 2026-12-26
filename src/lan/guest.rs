@@ -2,7 +2,13 @@
 use super::*;
 
 const MAX_BACKLOG: u64 = 60;
-const JOURNAL_FRAMES_PER_POLL: usize = 128;
+
+#[cfg(test)]
+#[derive(Default)]
+struct GuestCounts {
+    repair_requests: usize,
+    rejections: u64,
+}
 
 pub struct Guest {
     link: Link,
@@ -18,9 +24,10 @@ pub struct Guest {
     download: Option<bulk::Download>,
     baseline: Vec<u8>,
     waiting: bool,
-    verifying_repair: bool,
     last_ping: Instant,
     token: u64,
+    #[cfg(test)]
+    counts: GuestCounts,
 }
 
 impl Guest {
@@ -45,9 +52,10 @@ impl Guest {
             download: None,
             baseline: Vec::new(),
             waiting: true,
-            verifying_repair: false,
             last_ping: Instant::now(),
             token: 0,
+            #[cfg(test)]
+            counts: GuestCounts::default(),
         })
     }
 
@@ -100,16 +108,20 @@ impl Guest {
         // A patch can decode correctly yet fail the host's first clock.
         // In that case ask for an independent image, without the old base.
         if partial
-            && !self.verifying_repair
+            && !self.replay.verifying_repair
             && let Some(game) = &self.replay.game
         {
             self.baseline = checkpoint::encode(game)?;
         }
         self.link
             .queue(&bulk::request(self.checkpoints, &self.baseline))?;
+        #[cfg(test)]
+        {
+            self.counts.repair_requests += 1;
+        }
         self.link.flush()?;
         self.waiting = true;
-        self.verifying_repair = true;
+        self.replay.verifying_repair = true;
         self.lag = None;
         self.replay.abandon_suffix();
         Ok(())
@@ -161,6 +173,10 @@ impl Guest {
                     self.replay.prediction.reject(*id as usize, lease, sequence);
                     if *id as usize == me {
                         self.rejected = sequence;
+                        #[cfg(test)]
+                        {
+                            self.counts.rejections += 1;
+                        }
                     }
                     continue;
                 }
@@ -255,21 +271,11 @@ impl Guest {
             return Ok(());
         }
         let started = Instant::now();
-        let mut budget = 30;
-        for _ in 0..JOURNAL_FRAMES_PER_POLL {
-            match self.replay.apply(&mut budget, started) {
-                Err(e) if e.kind() == io::ErrorKind::InvalidData => return self.repair(true),
-                Err(e) => return Err(e),
-                Ok(false) => break,
-                Ok(true) => {}
-            }
-            if self.replay.verified {
-                self.verifying_repair = false;
-                if started.elapsed() >= Duration::from_millis(2) {
-                    break;
-                }
-            }
-        }
+        let replayed = match self.replay.catch_up(|_| started.elapsed()) {
+            Err(e) if e.kind() == io::ErrorKind::InvalidData => return self.repair(true),
+            Err(e) => return Err(e),
+            Ok(steps) => steps,
+        };
         if let Some(base) = &self.replay.game {
             let behind = self.replay.prediction.latest().saturating_sub(base.tick());
             if behind > MAX_BACKLOG {
@@ -288,7 +294,12 @@ impl Guest {
             // A later received clock can retire previews before its
             // commands have been replayed. Do not extend a forecast
             // through that known suffix using the old controls.
-            if self.replay.verified && self.replay.pending.is_empty() {
+            // If replay used the extra step, don't also force a third
+            // expensive step for prediction on the same poll.
+            if self.replay.verified
+                && self.replay.pending.is_empty()
+                && (replayed < 2 || started.elapsed() < step_budget(replayed))
+            {
                 self.replay
                     .prediction
                     .advance(base, self.sync.present(now), started);
@@ -624,7 +635,8 @@ mod tests {
             host.poll(Instant::now()).unwrap();
             guest.poll(Instant::now()).unwrap();
         }
-        assert!(!guest.verifying_repair);
+        assert!(!guest.replay.verifying_repair);
+        assert_eq!(guest.counts.repair_requests, 2);
         assert_eq!(guest.current().unwrap().0.world().throttle, 0.);
     }
 

@@ -302,11 +302,7 @@ impl Prediction {
 
     pub fn advance(&mut self, base: &Session, target: u64, started: Instant) {
         self.advance_while(base, target, |step| {
-            // At one step per poll a correction would leave the cockpit
-            // permanently behind. Admit one extra step if the first fit
-            // comfortably within a 16.7 ms worker tick.
-            let budget_ms = if step == 1 { 6 } else { 2 };
-            step == 0 || started.elapsed() < Duration::from_millis(budget_ms)
+            step == 0 || started.elapsed() < step_budget(step as usize)
         });
     }
 

@@ -1,7 +1,7 @@
 //! Score installed sections with the production wind tunnel. Layout checks,
 //! area-rule bakes and sweeps run on a private copy and only on request.
 use super::*;
-use astral_explorers::flight::wind::{Reading, Tunnel, Wind};
+use astral_explorers::flight::wind::{LiftSweep, Reading, Tunnel, Wind};
 use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
@@ -89,47 +89,36 @@ fn search_aircraft(
     // Airfoil edits preserve staging. Evaluate the same launch layout
     // and incidence plane that Apply + Wind will open.
     let row = report.groups.len() - 1;
+    let reference = Wind {
+        incidence: target.radians(),
+        ..crate::editor::wind::reference_flow(horizontal)
+    };
+    let mut sweep = LiftSweep::new(
+        reference.altitude,
+        reference.incidence,
+        reference.roll,
+        (target.low..=target.high).map(Target::mach),
+    )?;
     let sample = |tunnel: &mut Tunnel, mach| {
-        let wind = Wind {
-            mach,
-            incidence: target.radians(),
-            ..crate::editor::wind::reference_flow(horizontal)
-        };
+        let wind = Wind { mach, ..reference };
         tunnel
             .sample(row, wind)
             .expect("valid launch layout and wind")
     };
     let ratio = |r: Reading| if r.drag > 0. { r.lift / r.drag } else { 0. };
-    let mean = |tunnel: &mut Tunnel| {
-        let mut sum = 0.;
-        for step in target.low..=target.high {
-            let point = sample(tunnel, Target::mach(step));
-            if point.stalled != 0 || point.lift <= 0. || point.drag <= 0. {
+    let installed = sweep.mean_lift_drag(&report).unwrap_or(f64::NEG_INFINITY);
+    let (best, score) = {
+        let mut trial = sweep.section_scores(craft, index)?;
+        refine(draft, |section| {
+            if stop.load(Ordering::Relaxed) || !feasible(section) {
                 return f64::NEG_INFINITY;
             }
-            sum += ratio(point);
-        }
-        sum / f64::from(target.high - target.low + 1)
+            if Some(section) == wing.airfoil {
+                return installed;
+            }
+            trial(section).unwrap_or(f64::NEG_INFINITY)
+        })
     };
-    let installed = mean(&mut previous);
-    let mut trial = |section| {
-        config.wing = Some(Wing {
-            airfoil: Some(section),
-            ..wing
-        });
-        // Recheck clearance, mirroring and attachments for each thickness.
-        craft.set_config(index, config)?;
-        Tunnel::new(&craft.check())
-    };
-    let (best, score) = refine(draft, |section| {
-        if stop.load(Ordering::Relaxed) || !feasible(section) {
-            return f64::NEG_INFINITY;
-        }
-        if Some(section) == wing.airfoil {
-            return installed;
-        }
-        trial(section).map_or(f64::NEG_INFINITY, |mut tunnel| mean(&mut tunnel))
-    });
     if stop.load(Ordering::Relaxed) {
         return Err("Search cancelled");
     }
@@ -139,7 +128,12 @@ fn search_aircraft(
     if score <= installed + 1e-9 {
         return Err("No gain over the installed aircraft");
     }
-    let mut next = trial(best)?;
+    config.wing = Some(Wing {
+        airfoil: Some(best),
+        ..wing
+    });
+    craft.set_config(index, config)?;
+    let mut next = Tunnel::new(&craft.check())?;
     let mut chart = Sweep::new(target);
     chart.sample(|_, mach| {
         [

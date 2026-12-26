@@ -8,6 +8,7 @@ fn main() {
     if env::var_os("CARGO_FEATURE_DESKTOP").is_none() {
         return;
     }
+    println!("cargo:rerun-if-changed=native/terrain_maps.h");
     let ios = env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("ios");
     if ios && env::var_os("CARGO_FEATURE_VULKAN").is_some() {
         panic!("iOS/iPadOS requires the native Metal host");
