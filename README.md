@@ -458,9 +458,11 @@ The [approximation](src/craft/engine.rs) uses choked flow, an ideal gas expansio
 
 Press **H** or click **Legs** to unfold the gear on the current assembly. **[** and **]** switch between stage layouts. Drag the time slider, press **Space** to pause or play and **G** to reverse. **P** toggles the dotted paths of the feet and wheels facing you. Amber dots show the part of the path beyond the travel limit.
 
-The preview pauses at first contact. **Show limit** returns to that position. **Edit part** selects the obstruction with the Translate tool. **Esc** returns to the bay. This check uses the unloaded shape, leaves the design alone and never blocks a launch. Flight uses the same limit and checks it again after staging, breakage or a change of contact geometry. Flexing in flight can change the actual gap.
+The preview pauses at first contact. **Show limit** returns to that position. **Edit part** selects the obstructing copy with the Translate tool. **Esc** returns to the bay. This check uses the unloaded shape and leaves the design alone. Flight uses the same limit and checks it again after staging, breakage or a change of contact geometry. Flexing in flight can change the actual gap.
 
-Fit **Swift gear** to a fuselage for retractable runway wheels. The gear starts down on the runway. Each wheel slides 1.19 m along its mount. The preview assumes room for the bay inside the parent part. Try **G** in the wind tunnel to compare drag and heating with the wheels up and down. Fixed runway wheels stay extended.
+Fit **Swift gear** to a fuselage for retractable runway wheels. Each wheel slides 1.19 m along its mount. The check assumes room for the bay inside its parent part and follows the tyre and strut past neighbouring parts and moving gear. A runway start requires full extension. A launch from the pad starts with the gear stowed. Try **G** in the wind tunnel to compare drag and heating with the wheels up and down. Fixed runway wheels stay extended.
+
+In the [wheel clearance example](examples/wheel-fit.craft) both end positions look clear. The tyre catches the top of the small tank at 0.862 s. Choose **Edit part** and move the tank farther out, then press **H** to check again. To see the first contact, run `cargo run -- --capture target/wheel.png bay --craft examples/wheel-fit.craft --legs 2.4`.
 
 For a repeatable example use [this lander with a side tank](examples/gear-fit.craft). The feet stop 1.42 s into a 2.4 s stroke. Switch to stage 00 to see them clear the tank after separation. To render the contact, run `cargo run -- --capture target/legs.png bay --blocked-legs 2.4`.
 

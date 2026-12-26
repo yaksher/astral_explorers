@@ -12,7 +12,7 @@ Loading restores the fleet and any walk or spacewalk in progress.
 or rendezvous, **Revert to Launch** puts the original design on the pad.
 **Revert to VAB** leaves the current bay design and the previously
 parked world intact.
-The manual slot lives in `Flight/v42/model339` under the game’s data
+The manual slot lives in `Flight/v42/model341` under the game’s data
 directory. On macOS this is `~/Library/Application Support/Astral Explorers`.
 On iOS the game uses the app container’s Application Support directory
 under `Astral Explorers`. Both flight and world slots use the current
@@ -21,7 +21,7 @@ disk and the game starts a fresh world when the new slot is empty.
 
 ## Solo world
 
-**Return to Space Center** saves the suspended fleet in `World/v26/model339`.
+**Return to Space Center** saves the suspended fleet in `World/v26/model341`.
 The game restores this world on startup. A new launch or pilot change
 runs on a copy. Returning to the center commits the copy, including changes
 to other ships. Confirming a deletion or cull in the tracking station
