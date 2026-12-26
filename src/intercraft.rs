@@ -467,7 +467,7 @@ impl Flight {
         }
         if let Some(i) = active {
             let ship = &mut self.companions[i];
-            ship.advance_vehicle(target, Some(band));
+            ship.advance_companion(target, Some(band), false, None);
             let end = ship.time;
             if self.time < end {
                 self.advance_vehicle(end, Some(band));

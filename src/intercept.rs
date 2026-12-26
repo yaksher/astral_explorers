@@ -527,8 +527,14 @@ impl Index {
         if start >= self.through && target - start <= CONTROL_DT + 1e-9 && f.recovering_pair() {
             return Screen::Local;
         }
-        if f.ships()
-            .any(|s| s.autopilot || s.under_thrust() || s.status == Status::Pad)
+        // An inert companion is already flying with zero thrust.
+        // Autopilot can still be armed on an ordinary coast.
+        let driven = |s: &Flight| s.under_thrust() || s.status == Status::Pad;
+        if f.autopilot
+            || driven(f)
+            || f.companions
+                .iter()
+                .any(|s| s.autopilot || s.inert_radius().is_none() && driven(s))
         {
             return Screen::Local;
         }

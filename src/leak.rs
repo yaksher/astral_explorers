@@ -53,7 +53,8 @@ impl Flight {
 
     pub fn leaking(&self) -> bool {
         (0..self.body_count()).any(|body| {
-            (0..self.slot_count(body)).any(|slot| self.partial_leak(body, slot).is_some())
+            !self.sealed_companion(body)
+                && (0..self.slot_count(body)).any(|slot| self.partial_leak(body, slot).is_some())
         })
     }
 
@@ -72,6 +73,9 @@ impl Flight {
     pub(super) fn begin_leaks(&mut self) -> bool {
         let mut any = false;
         for body in 0..self.body_count() {
+            if self.sealed_companion(body) {
+                continue;
+            }
             for slot in 0..self.slot_count(body) {
                 if let Some(rate) = self.partial_leak(body, slot) {
                     *self.incoming_leak(body, slot) = rate;
