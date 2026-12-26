@@ -13,6 +13,8 @@ from tempfile import TemporaryDirectory
 
 TIMES = ["callback_ms", "submit_ms", "gpu_ms", "end_to_end_ms"]
 CPU = ["callback_cpu_ms", "submit_cpu_ms"]
+PAIRED_TIMES = ("callback_ms", "end_to_end_ms")
+PAIRED_PERCENTILES = (95, 99)
 
 
 def collect(args, work):
@@ -68,40 +70,125 @@ def collect(args, work):
     return mismatches
 
 
+def percentile_rank(count, p):
+    return math.ceil(count * p / 100)
+
+
 def percentile(ordered, p):
-    return ordered[math.ceil(len(ordered) * p / 100) - 1]
+    return ordered[percentile_rank(len(ordered), p) - 1]
 
 
-def report(series):
+def read_pairs(series):
     scenes = {}
     with gzip.open(series, "rt", newline="") as f:
         rows = csv.DictReader(f)
         fields = rows.fieldnames or []
+        if not fields:
+            raise ValueError("empty frame timing data")
+        required = {"scene", "pair", "first", "build", "frame", "patches", *TIMES}
+        missing = required.difference(fields)
+        if missing:
+            raise ValueError(f"missing frame columns: {', '.join(sorted(missing))}")
+        if len(set(fields)) != len(fields):
+            raise ValueError("duplicate frame columns")
         if any(k in fields for k in CPU) and not all(k in fields for k in CPU):
             raise ValueError("incomplete thread CPU columns")
         times = TIMES + [k for k in CPU if k in fields]
+        current_pair = None
         for row in rows:
-            pairs = scenes.setdefault(row["scene"], {})
-            samples = pairs.setdefault(int(row["pair"]), [[], []])[int(row["build"])]
-            if int(row["frame"]) != len(samples):
-                raise ValueError("missing or repeated frame")
-            values = [float(row[name] or "nan") for name in times]
-            if any(not math.isfinite(t) or t < 0 for t in values):
-                raise ValueError("invalid frame time")
+            scene = row["scene"]
+            context = f"line {rows.line_num}, scene {scene!r}, pair {row['pair']}, frame {row['frame']}"
+            if None in row or None in row.values():
+                raise ValueError(f"{context}: wrong number of fields")
+            if not scene.strip():
+                raise ValueError(f"{context}: blank scene")
+            try:
+                pair, first, build, frame, count = (
+                    int(row[name]) for name in ("pair", "first", "build", "frame", "patches")
+                )
+            except ValueError as error:
+                raise ValueError(f"{context}: {error}") from error
+            if pair < 0:
+                raise ValueError(f"{context}: invalid pair number")
+            if first not in (0, 1):
+                raise ValueError(f"{context}: invalid first build {first}")
+            if build not in (0, 1):
+                raise ValueError(f"{context}: invalid build {build}")
+            if count < 0:
+                raise ValueError(f"{context}: negative patch count")
+
+            if (scene, pair) != current_pair:
+                pairs = scenes.setdefault(scene, {})
+                if pair in pairs:
+                    raise ValueError(f"{context}: repeated pair block")
+                if build != first:
+                    raise ValueError(f"{context}: expected build {first} first, got build {build}")
+                current_pair = (scene, pair)
+                first_build = first
+                runs = pairs[pair] = [[], []]
+                patches = []
+            if first != first_build:
+                raise ValueError(f"{context}: first build changed from {first_build} to {first}")
+            if build == first_build and runs[1 - first_build]:
+                raise ValueError(f"{context}: build {build} resumed after the second build")
+
+            samples = runs[build]
+            if frame != len(samples):
+                raise ValueError(f"{context}: expected frame {len(samples)} for build {build}")
+            if build == first_build:
+                patches.append(count)
+            elif frame >= len(patches):
+                raise ValueError(f"{context}: missing matching frame for build {first_build}")
+            elif count != patches[frame]:
+                raise ValueError(f"{context}: patch counts differ ({patches[frame]} vs {count})")
+
+            values = []
+            for name in times:
+                try:
+                    value = float(row[name])
+                except ValueError as error:
+                    raise ValueError(f"{context}: invalid frame time in {name}") from error
+                if not math.isfinite(value) or value < 0:
+                    raise ValueError(f"{context}: invalid frame time in {name}")
+                values.append(value)
             samples.append(values)
+
+    if not scenes:
+        raise ValueError("empty frame timing data")
+    paired_columns = [(times.index(name), name) for name in PAIRED_TIMES]
+    lowest_p = PAIRED_PERCENTILES[0]
+    for scene, pairs in scenes.items():
+        frame_count = max(map(len, next(iter(pairs.values()))))
+        rank = percentile_rank(frame_count, lowest_p)
+        for pair in range(len(pairs)):
+            if pair not in pairs:
+                raise ValueError(f"scene {scene!r}: missing pair {pair}")
+            before, after = pairs[pair]
+            if len(before) != frame_count or len(after) != frame_count:
+                raise ValueError(
+                    f"scene {scene!r}, pair {pair}: expected {frame_count} frames per build, "
+                    f"got {len(before)} for build 0 and {len(after)} for build 1"
+                )
+            for index, name in paired_columns:
+                # All timings are nonnegative, so zeros precede every positive reading.
+                if sum(frame[index] == 0 for frame in before) >= rank:
+                    raise ValueError(f"scene {scene!r}, pair {pair}: zero baseline {name} p{lowest_p}")
+    return scenes, times
+
+
+def report(series):
+    scenes, times = read_pairs(series)
     for scene, pairs in sorted(scenes.items()):
-        sizes = {len(run) for pair in pairs.values() for run in pair}
-        if len(sizes) != 1 or 0 in sizes:
-            raise ValueError("unpaired or incomplete data")
-        print(scene, len(pairs), "pairs of", sizes.pop(), "frames per build")
+        frame_count = len(next(iter(pairs.values()))[0])
+        print(scene, len(pairs), "pairs of", frame_count, "frames per build")
         for i, name in enumerate(times):
             blocks = [[sorted(frame[i] for frame in run) for run in pair] for pair in pairs.values()]
             for build in (0, 1):
                 pooled = sorted(t for pair in blocks for t in pair[build])
                 print(name, build, "p50/p95/p99/max",
                       *(f"{percentile(pooled, p):.3f}" for p in (50, 95, 99, 100)))
-            if name in ("callback_ms", "end_to_end_ms"):
-                for p in (95, 99):
+            if name in PAIRED_TIMES:
+                for p in PAIRED_PERCENTILES:
                     # Resample whole paired processes. Adjacent frames are correlated.
                     ratios = [100 * (percentile(b, p) / percentile(a, p) - 1) for a, b in blocks]
                     rng = random.Random(733)
@@ -122,8 +209,9 @@ if __name__ == "__main__":
     args = parser.parse_args()
     mismatches = []
     if args.compare:
-        if not args.scene or len(args.scene) != len(set(args.scene)) or args.pairs < 1:
-            parser.error("specify distinct scenes and a positive number of pairs")
+        if (not args.scene or any(not scene.strip() for scene in args.scene)
+                or len(args.scene) != len(set(args.scene)) or args.pairs < 1):
+            parser.error("specify distinct nonblank scenes and a positive number of pairs")
         if not 1 <= args.frames <= 36_000:
             parser.error("specify 1 to 36000 frames")
         with TemporaryDirectory(dir=args.series.parent) as directory:
