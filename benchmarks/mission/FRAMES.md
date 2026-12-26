@@ -128,3 +128,54 @@ and 6.270 ms executing on the GPU, yet reached GPU completion after
 1,037.755 ms with no presentation timestamp. The offscreen timings alone
 cannot predict the display result. These short fixed-input runs leave
 live worker scheduling, long sessions and larger fleets unmeasured.
+
+## Presentation and landing diagnostic
+
+The [delay report](frame_delays.py) checks the archive before reporting
+each gap and the first missed deadline of each slow serial frame.
+Reproduce the [visible pass](visible.csv.gz) and the
+[covered landing](covered.csv.gz) with the same release build.
+
+```sh
+python3 -B benchmarks/mission/frames.py target/visible.csv.gz --run "$bin" \
+  --case landing --case launch --case ascent --case descent --case map
+python3 -B benchmarks/mission/frames.py target/covered.csv.gz --run "$bin" --case landing --cover
+for name in frames confirm visible covered; do
+  python3 -B benchmarks/mission/frame_delays.py "benchmarks/mission/$name.csv.gz"
+done
+```
+
+The control opens an opaque window in front of the benchmark after
+1.5 seconds and removes it two seconds later. On the reference Mac
+above, both runs used the model 307 flight at `8b2e106a` with the
+[additional profile fields](../frame/README.md#render-thread-cpu-time),
+thermal state 0 and low power mode off. All six serial and paced pairs
+matched on the simulation clocks and final KFR bytes.
+
+- **Visible.** All 1,800 drawables were presented. The GPU finished
+  at least 6.56 ms before every requested presentation time. The 22
+  intervals over 25 ms peaked at 25.004 ms. Landing had a serial
+  maximum of 3.599 ms. No serial window missed budget.
+- **Covered.** Landing frames 65–177 went undisplayed. The gap to the
+  next presentation was 1,933.324 ms. Of the 113 missing frames, 106
+  reported occlusion at draw entry. Visibility can change before
+  presentation. Only frame 86 missed its requested time. It spent
+  41.049 ms acquiring the drawable and 0.328 ms in the GPU queue.
+  The other 112 finished on the GPU within one period.
+
+In each of the seven original gaps of at least three frames, the third
+frame took longest to reach GPU completion. Subtracting callback,
+submission and GPU execution from ready time leaves at least 186.594
+to 1,185.289 ms in acquisition and queueing. This is a lower bound
+because submission can overlap GPU work. Occlusion can reproduce
+missing presentations with the same flight. The older traces lack
+visibility, drawable and target clocks, so their exact trigger is unknown.
+
+The 21 serial overruns on the original landing repeat have a different
+breakdown. At 16.67 ms, three were in the callback, one in submission,
+nine still awaited GPU completion and eight had finished both submission
+and GPU work. The longest wait after both finished took 22.648 ms at
+tick 1,289,072. These stalls include time off the render thread and
+after the GPU has finished. The new completion-handler clock helps
+separate handler delivery from a late return to the waiting thread if
+they recur. These short windows leave sustained live cadence open.

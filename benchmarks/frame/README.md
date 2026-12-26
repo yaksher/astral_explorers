@@ -18,7 +18,7 @@ Use presentation intervals for cadence. CPU and GPU work overlap, so adding stag
 ### Render thread CPU time
 
 Set `ASTRAL_EXPLORERS_PROFILE_CPU=1` alongside `ASTRAL_EXPLORERS_PROFILE` to append
-`callback_cpu_ms`, `submit_cpu_ms` and four elapsed times. For a paired comparison, add
+`callback_cpu_ms`, `submit_cpu_ms` and the diagnostic fields below. For a paired comparison, add
 `--cpu` to `compare.py`. Both executables must support these readings.
 The two CPU columns use the current thread's CPU clock at callback entry, after
 Rust returns and just after commit. This includes the simulation in
@@ -31,6 +31,16 @@ cannot identify its cause. Keep elapsed times for the acceptance criteria.
 - `acquire_ms` measures draw entry through callback start, including drawable acquisition. It is zero offscreen.
 - `idle_ms` measures the previous submission's return to this draw's entry. It can include scheduling, throttling or a serial GPU wait.
 - `queue_ms` measures commit start to GPU start. This can overlap the end of submission.
+- `target_ms` measures draw entry to the requested presentation time. Zero means there was no explicit target.
+- `visible` records the macOS window visibility bit at draw entry. It can lag a transition and is always zero offscreen.
+- `drawable_ms` measures the render pass and drawable requests within `acquire_ms`.
+- `slot_wait_ms` measures the wait for the upload buffer's previous reader within `submit_ms`.
+- `completion_ms` measures GPU end to entry into the command buffer's completion handler. This can overlap the serial wait.
+
+For an example of how to separate these clocks, see the [recorded flight
+diagnostic](../mission/FRAMES.md#presentation-and-landing-diagnostic). Its
+optional `--cover` sets `ASTRAL_EXPLORERS_PROFILE_COVER=1` on the paced
+process to cover the game with its own window for two seconds.
 
 ```sh
 ASTRAL_EXPLORERS_PROFILE=360 ASTRAL_EXPLORERS_PROFILE_CPU=1 target/release/astral-explorers --capture target/load.png flight 295 >target/load.csv

@@ -59,7 +59,7 @@ def check_event(case, rows):
         raise ValueError(f"{case}: expected event at tick {rows[i]['tick']}")
 
 
-def collect(binary, folder, case, mode):
+def collect(binary, folder, case, mode, cover=False):
     name, start, count = WINDOWS[case]
     tape = Path(__file__).with_name(name + ".kmr")
     output = folder / (mode + ".png")
@@ -70,6 +70,8 @@ def collect(binary, folder, case, mode):
                ASTRAL_EXPLORERS_RECORD_FRAME=str(record))
     if mode == "paced":
         env["ASTRAL_EXPLORERS_PRESENT"] = "1"
+        if cover:
+            env["ASTRAL_EXPLORERS_PROFILE_COVER"] = "1"
     command = [binary, "--capture", output, "timeline", tape, str(start), steps]
     if case == "map":
         command.append("--map")
@@ -97,7 +99,7 @@ def run(args):
             with TemporaryDirectory() as name:
                 folder = Path(name)
                 serial, record = collect(args.run, folder, case, "serial")
-                paced, presented = collect(args.run, folder, case, "paced")
+                paced, presented = collect(args.run, folder, case, "paced", args.cover)
                 for a, b in zip(serial, paced, strict=True):
                     for field in (*CLOCK, "thrust"):
                         if a[field] != b[field]:
@@ -127,6 +129,8 @@ def debt(costs):
 TIMING = ("step_ns", "step_cpu_ns", "callback_ms", "submit_ms", "gpu_ms",
           "ready_ms", "end_to_end_ms", "gpu_end_ms", "presented_ms", "interval_ms",
           "callback_cpu_ms", "submit_cpu_ms")
+HOST = ("frame_ms", "acquire_ms", "idle_ms", "queue_ms")
+DELAYS = ("target_ms", "drawable_ms", "slot_wait_ms", "completion_ms")
 DISCRETE = ("stages", "parts", "debris", "revision", "contacts", "starts",
             "patches", "in_flight", "hitch")
 
@@ -140,6 +144,19 @@ def validate(path):
         required = {"case", "mode", "frame", *CLOCK, *TIMING, *DISCRETE}
         if not required <= set(reader.fieldnames or ()):
             raise ValueError(f"Missing frame fields: {required - set(reader.fieldnames or ())}")
+        # The published archives predate the host and presentation measurements.
+        # Accept an older complete schema, never a partial set of clocks.
+        columns = set(reader.fieldnames)
+        timing = TIMING
+        if columns.intersection((*DELAYS, "visible")):
+            missing = {*HOST, *DELAYS, "visible"} - columns
+            if missing:
+                raise ValueError(f"Missing delay fields: {sorted(missing)}")
+            timing += DELAYS
+        if columns.intersection(HOST):
+            if not set(HOST) <= columns:
+                raise ValueError(f"Missing host fields: {sorted(set(HOST) - columns)}")
+            timing += HOST
         for row in reader:
             case, mode = row["case"], row["mode"]
             if case not in WINDOWS or mode not in ("serial", "paced"):
@@ -158,13 +175,21 @@ def validate(path):
                 bad("frame", f"expected contiguous frame {index}, got {row['frame']}")
             if row["tick"] != str(start + index + 1):
                 bad("tick", f"expected {start + index + 1}, got {row['tick']}")
-            for field in (*TIMING, "seconds"):
+            for field in (*timing, "seconds"):
                 try:
                     value = float(row[field])
                 except (TypeError, ValueError):
                     bad(field, "invalid number")
                 if not math.isfinite(value) or value < 0:
                     bad(field, "expected finite nonnegative value")
+            if "visible" in columns:
+                if row["visible"] not in ("0", "1"):
+                    bad("visible", "expected a visibility bit")
+                for part, whole in (("drawable_ms", "acquire_ms"), ("slot_wait_ms", "submit_ms")):
+                    if float(row[part]) > float(row[whole]) + 1e-6:
+                        bad(part, f"exceeds {whole}")
+                if mode == "serial" and (float(row["target_ms"]) or row["visible"] != "0"):
+                    bad("target_ms", "offscreen frame has a display target or visible window")
             for field in DISCRETE:
                 try:
                     value = int(row[field])
@@ -238,7 +263,11 @@ if __name__ == "__main__":
     parser.add_argument("series", type=Path)
     parser.add_argument("--run", type=Path)
     parser.add_argument("--case", choices=WINDOWS, action="append")
+    parser.add_argument("--cover", action="store_true",
+                        help="cover the paced benchmark window for two seconds")
     args = parser.parse_args()
+    if args.cover and not args.run:
+        parser.error("--cover requires --run")
     if args.run:
         run(args)
     report(args.series)

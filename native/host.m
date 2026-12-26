@@ -146,8 +146,10 @@ typedef bool (*Callback)(void*,Input const*,Packet*,const float*);
 enum { PanelWidth=3456, PanelHeight=2234, Warmup=30 };
 typedef struct {
     double begin,callback,encoded,commit,submitted,gpuStart,gpuEnd,finished,presented;
+    double target,drawable,slotWait,completion;
     uint64_t callbackCPU,encodedCPU,submittedCPU;
     size_t patches;
+    BOOL visible;
 } FrameSample;
 
 @interface FrameProfile : NSObject {
@@ -198,7 +200,8 @@ typedef struct {
     NSUInteger retired=0,missed=0;
     double last=0.;
     printf("frame,callback_ms,submit_ms,gpu_ms,ready_ms,end_to_end_ms,in_flight,gpu_end_ms,presented_ms,interval_ms,hitch,patches%s\n",
-           threadCPU?",callback_cpu_ms,submit_cpu_ms,frame_ms,acquire_ms,idle_ms,queue_ms":"");
+           threadCPU?",callback_cpu_ms,submit_cpu_ms,frame_ms,acquire_ms,idle_ms,queue_ms,"
+                      "target_ms,visible,drawable_ms,slot_wait_ms,completion_ms":"");
     for(NSUInteger i=0;i<count;i++){
         FrameSample f=rows[i];
         if(f.gpuStart<=0.||f.gpuEnd<f.gpuStart)return NO;
@@ -217,10 +220,12 @@ typedef struct {
                period,(present?period:elapsed)>33.33,f.patches);
         if(threadCPU){
             FrameSample prior=rows[i-1];
-            printf(",%.6f,%.6f,%.6f,%.6f,%.6f,%.6f",
+            printf(",%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%d,%.6f,%.6f,%.6f",
                    (f.encodedCPU-f.callbackCPU)*1.e-6,(f.submittedCPU-f.encodedCPU)*1.e-6,
                    1000.*(f.callback-prior.callback),1000.*(f.callback-f.begin),
-                   1000.*(f.begin-prior.submitted),1000.*(f.gpuStart-f.commit));
+                   1000.*(f.begin-prior.submitted),1000.*(f.gpuStart-f.commit),
+                   f.target?1000.*(f.target-f.begin):0.,f.visible,
+                   1000.*f.drawable,1000.*f.slotWait,1000.*(f.completion-f.gpuEnd));
         }
         putchar('\n');
     }
@@ -803,7 +808,9 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
     int idx=_next;_next=(idx+1)%3;
     dispatch_semaphore_t available=_slots[idx];
     // The CPU may replace or write only a buffer whose prior reader has retired.
+    double waiting=sample && profile->threadCPU ? CACurrentMediaTime() : 0.;
     dispatch_semaphore_wait(available,DISPATCH_TIME_FOREVER);
+    if(waiting)sample->slotWait=CACurrentMediaTime()-waiting;
     id<MTLBuffer> buf=_buffers[idx];
     if(!buf||buf.length<total){
         buf=[_device newBufferWithLength:MAX(262144,total+total/2) options:MTLResourceStorageModeShared];
@@ -1039,6 +1046,7 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
     if(sample){
         dispatch_group_enter(profile->pending);
         [cmd addCompletedHandler:^(id<MTLCommandBuffer> done){
+            if(profile->threadCPU)sample->completion=CACurrentMediaTime();
             sample->gpuStart=done.GPUStartTime;
             sample->gpuEnd=done.error ? 0. : done.GPUEndTime;
             dispatch_group_leave(profile->pending);
@@ -1116,9 +1124,18 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
             if(fabs(_presentAt-target)>.5*period)_presentAt=target;
         }else _presentAt=0.;
 #endif
+        FrameSample *sample=_profile && _profile->threadCPU ? &_profile->rows[_profile->next] : NULL;
+#if !TARGET_OS_IOS
+        if(sample){
+            sample->target=_presentAt;
+            sample->visible=(view.window.occlusionState & NSWindowOcclusionStateVisible)!=0;
+        }
+#endif
+        double acquiring=sample ? CACurrentMediaTime() : 0.;
         MTLRenderPassDescriptor *pass=view.currentRenderPassDescriptor;
         id<CAMetalDrawable> drawable=view.currentDrawable;
         CFTimeInterval now=CACurrentMediaTime();
+        if(sample)sample->drawable=now-acquiring;
         input.dt=_last?MIN(now-_last,0.1):0.;
         _last=now;
         if(pass && drawable && view.bounds.size.width>0 && view.bounds.size.height>0){
@@ -1282,6 +1299,31 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
 #if TARGET_OS_IOS
 #import "ios_app.h"
 #else
+// Optional control for paced profiles. Leave drawing and the presentation
+// schedule unchanged while a second window covers the benchmark.
+static void profileOcclusion(NSWindow *window) {
+    const char *arg=getenv("ASTRAL_EXPLORERS_PROFILE_COVER");
+    if(!arg || strcmp(arg,"1"))return;
+    NSRect rect=window.frame;
+    NSWindow *cover=[[NSWindow alloc]initWithContentRect:rect styleMask:NSWindowStyleMaskBorderless
+        backing:NSBackingStoreBuffered defer:NO];
+    cover.releasedWhenClosed=NO;
+    cover.backgroundColor=NSColor.darkGrayColor;
+    NSTextField *label=[NSTextField labelWithString:@"Astral Explorers   ·   Testing window occlusion"];
+    label.font=[NSFont systemFontOfSize:24. weight:NSFontWeightMedium];
+    label.textColor=NSColor.whiteColor;
+    [label sizeToFit];
+    label.frameOrigin=NSMakePoint((rect.size.width-label.frame.size.width)*.5,rect.size.height*.5);
+    [cover.contentView addSubview:label];
+    [NSTimer scheduledTimerWithTimeInterval:1.5 repeats:NO block:^(NSTimer *timer){
+        if(!window.visible)return;
+        [cover orderFront:nil];
+        [NSTimer scheduledTimerWithTimeInterval:2.0 repeats:NO block:^(NSTimer *timer){
+            [cover orderOut:nil];
+        }];
+    }];
+}
+
 bool kl_run(void *ctx,Callback callback,const char *title,Surface *surface,uint32_t mode,const char *shader){
     @autoreleasepool {
         if(![NSThread isMainThread])return false;
@@ -1409,6 +1451,7 @@ bool kl_run(void *ctx,Callback callback,const char *title,Surface *surface,uint3
         }else [window center];
         [window makeKeyAndOrderFront:nil];[window makeFirstResponder:view];
         [app activateIgnoringOtherApps:YES];
+        if(profile && !profile->uncapped)profileOcclusion(window);
         if(renderer->_continuousView){
             view.continuous=YES;
             [view requestFrame];
