@@ -790,17 +790,9 @@ impl Hull {
             match spec.profile {
                 _ if v.fairing.is_some() => {
                     let shell = v.fairing.unwrap();
-                    // Six frusta bound the rounded tip to within 0.7% of
-                    // the barrel radius. The collar and barrel are exact.
-                    for i in (0..=6).rev() {
-                        let t = i as f32 / 6.;
-                        ring(
-                            -(shell.barrel() + t * shell.nose()),
-                            shell.radius() * (1. - t * t),
-                        );
+                    for (y, radius) in shell.profile().rev() {
+                        ring(-y, radius);
                     }
-                    ring(-shell.collar(), shell.radius());
-                    ring(0., r);
                     ring(h, r);
                 }
                 Profile::Nose { .. } => {

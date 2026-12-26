@@ -51,34 +51,21 @@ impl Builder<'_> {
         if radius <= 0. || barrel <= 0. || nose <= 0. {
             return;
         }
-        // Profiles run from tip to base in depth coordinates. The first
-        // quarter-metre blends the adapter into the selected barrel diameter.
+        // Draw from tip to socket. Both split pieces share the seam at
+        // the top of the barrel. Only subdivide straight skin for paint.
+        let blend = f.collar();
         let mut rows = Vec::new();
-        const NOSE_ROWS: u32 = 12;
-        if band != Some(0) {
-            for i in 0..=NOSE_ROWS {
-                let t = 1. - i as f32 / NOSE_ROWS as f32;
-                let r = if i == 0 {
-                    0.
-                } else {
-                    f.radius_at(barrel + nose * t)
-                };
-                rows.push((-(barrel + nose * t), r));
+        for (y, r) in f.profile().rev() {
+            if (band == Some(0) && y > barrel) || (band == Some(1) && y < barrel) {
+                continue;
             }
-        } else {
-            rows.push((-barrel, radius));
-        }
-        if band != Some(1) {
-            let blend = f.collar();
-            // Narrow paint rings are part of the skin, avoiding overlapping faces.
-            rows.extend([
-                (-barrel + (barrel - blend) * 0.012, radius),
-                (-barrel + (barrel - blend) * 0.025, radius),
-                (-blend, radius),
-                (-blend * 0.55, f.radius_at(blend * 0.55)),
-                (-blend * 0.25, f.radius_at(blend * 0.25)),
-                (0., f.radius_at(0.)),
-            ]);
+            rows.push((-y, r));
+            if y == barrel && band != Some(1) {
+                rows.extend([
+                    (-barrel + (barrel - blend) * 0.012, radius),
+                    (-barrel + (barrel - blend) * 0.025, radius),
+                ]);
+            }
         }
         let angular = (48 / count).max(8);
         let gap = if f.clamshell { 0.003 } else { 0.004 };
@@ -90,14 +77,14 @@ impl Builder<'_> {
                 continue;
             }
             let middle = 0.5 * (d + e);
-            let blend = f.collar();
-            let paint = if middle > -blend * 0.55 && middle < -blend * 0.25 {
+            let paint = if middle > -blend / 12. {
                 GOLD
             } else if middle > -barrel && middle < -barrel + (barrel - blend) * 0.025 {
                 PANEL
             } else {
                 SKIN
             };
+            let normals = [d, e].map(|depth| unit([0., -f.slope_at(-depth), 1.]));
             // Separate longitudinal seals, with a painted exterior between them.
             for (start, w, color, n) in [
                 (a + gap, seam, SEAL, 1),
@@ -109,16 +96,17 @@ impl Builder<'_> {
                 ),
                 (a + span - gap - seam, seam, SEAL, 1),
             ] {
-                self.strip((d, r, start, w, color), (e, s, start, w, color), n);
+                self.strip_normals((d, r, start, w, color), (e, s, start, w, color), n, normals);
             }
             // Reverse the interior surface so its normal faces the payload.
             let thickness = 0.025_f32.min(0.12 * radius);
             let inner_r = (r - thickness).max(0.);
             let inner_s = (s - thickness).max(0.);
-            self.strip(
+            self.strip_normals(
                 (e, inner_s, a + gap, width, LINER),
                 (d, inner_r, a + gap, width, LINER),
                 angular,
+                [scale(normals[1], -1.), scale(normals[0], -1.)],
             );
             for (side, angle) in [a + gap, a + span - gap].into_iter().enumerate() {
                 let mut points = [

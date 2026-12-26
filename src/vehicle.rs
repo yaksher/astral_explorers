@@ -417,12 +417,24 @@ impl Builder<'_> {
     // Depth, radius, starting angle, span and paint at each end. Shared
     // by revolved surfaces and curved markings.
     fn strip(&mut self, top: (f32, f32, f32, f32, u32), bottom: (f32, f32, f32, f32, u32), n: u32) {
-        let (d, r, a, w, c) = top;
-        let (e, t, b, v, h) = bottom;
+        let (d, r, ..) = top;
+        let (e, t, ..) = bottom;
         if r == t && e == d {
             return;
         }
-        let [_, ny, nr] = unit([0., t - r, e - d]);
+        self.strip_normals(top, bottom, n, [unit([0., t - r, e - d]); 2]);
+    }
+
+    // Normals in the YZ profile plane, rotated around the axis below.
+    fn strip_normals(
+        &mut self,
+        top: (f32, f32, f32, f32, u32),
+        bottom: (f32, f32, f32, f32, u32),
+        n: u32,
+        [[_, ny, nr], [_, my, mr]]: [V; 2],
+    ) {
+        let (d, r, a, w, c) = top;
+        let (e, t, b, v, h) = bottom;
         for k in 0..=n {
             let u = k as f32 / n as f32;
             let (x, z) = (a + w * u).sin_cos();
@@ -432,7 +444,7 @@ impl Builder<'_> {
             } else {
                 (b + v * u).sin_cos()
             };
-            self.vertex([t * x, -e, t * z], [nr * x, ny, nr * z], h);
+            self.vertex([t * x, -e, t * z], [mr * x, my, mr * z], h);
             if k != 0 {
                 self.join(r * w != 0., t * v != 0.);
             }

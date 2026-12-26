@@ -819,6 +819,10 @@ Models 405 and 406 [check the support polygon at clamp release](../../tracker/15
 
 Models 407 and 408 [retune the Saturn V fin roots and interstage rings](../../tracker/14.md#saturn-v-tumble-at-400-ms). All six recordings retain the controls and tick counts from model 405. Only the model number, catalogue stamp and checksum change. The guided flight reaches all six lunar checkpoints on the same ticks. The discarded S-IC first makes contact with its detached fins at 399.43 s, down from 403.52 s.
 
+### Smooth fairing shoulder
+
+Models 409 and 410 [smooth the transition from the fairing ring to the barrel](../../tracker/13.md#smooth-fairing-shoulder). The Saturn V recording adds a 1 m support under Eagle. The first stage and fairing still release at tick 9,111. The second and third stages separate at ticks 41,719 and 59,128. Moon entry moves to tick 61,302 and descent ignition to 83,577. The other five recordings change only in model number and checksum.
+
 ## Coverage
 
 The current [surveyed Saturn stack](../../tracker/13.md#surveyed-saturn-stack-13-l3)
@@ -826,7 +830,7 @@ lands on the Moon. The other four tapes exercise orbital encounters.
 
 | Recording | Tick count | What happens |
 |---|---:|---|
-| [Saturn](lune.kmr) | 123,682 | Launch, jettison the fairing, release three stages, cross to the Moon, brake and land at 0.789459 m/s with 8.5406% fuel. Peak 4.6870 g |
+| [Saturn](lune.kmr) | 123,469 | Launch, jettison the fairing, release three stages, cross to the Moon, brake and land at 0.349581 m/s with 8.5398% fuel. Peak 4.6869 g |
 | [Formation](formation.kmr) | 145 | A co-orbiting unlit target stays clear for over 120 s |
 | [Closing](closing.kmr) | 91 | Contact at 25.690330805 s, closing at 1.001 m/s |
 | [Impact](impact.kmr) | 68 | Contact at 6.067908777 s, closing at 25.001 m/s |
@@ -844,12 +848,12 @@ time, coast epoch, orientation, momentum, gear, mass, throttle, translation,
 warp, stop reason, wear, inventories, heat, debris motion, impact records,
 cut energy, pending work, touchdown and peak load. The 60 Hz replays also
 restore a private playback copy immediately before each change and advance
-it across the boundary. The [Saturn V crossflow check](../../tracker/14.md#saturn-v-tumble-at-400-ms)
-matched all 80 runs and 124 restores.
+it across the boundary. The [fairing shoulder check](../../tracker/13.md#smooth-fairing-shoulder)
+matched all 80 runs and 128 restores.
 
 [Contact groups](contacts.txt) start with the index of the first accepted
-pair. Equal accepted times share one record. The Saturn flight has 21
-fragment contacts in 19 groups. The closing and impact flights each have one group.
+pair. Equal accepted times share one record. The Saturn flight has 22
+fragment contacts in 20 groups. The closing and impact flights each have one group.
 A finite contact begins with zero impulse. Later compression can update
 its impulse without a new onset. This log observes the solver and never
 re-applies its impulses.

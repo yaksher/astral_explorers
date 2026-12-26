@@ -32,9 +32,18 @@ impl Shell {
         // drag. A long fairing pays for its wetted surface in skin drag.
         let axial = disk * (0.055 + 0.46 * r * r / (n * n + r * r)) + 0.004 * shell.skin_area();
         let reverse = (disk - PI * f64::from(base.radius).powi(2)).max(0.) * BASE_DRAG;
-        let side =
-            0.8 * (2. * r * (b + 2. * n / 3.) + 2. * base.half * f64::from(base.radius) * 2.);
-        let arm = base.half + (b * b * 0.5 + (b + 0.375 * n) * n * 2. / 3.) / (b + 2. * n / 3.);
+        // Integrate the projected width about the ring. The cubic
+        // shoulder removes a strip with centroid 3/10 of its height
+        // above the socket. A narrower barrel adds that strip instead.
+        let shoulder = f64::from(shell.collar());
+        let base_radius = f64::from(base.radius);
+        let strip = shoulder * (r - base_radius);
+        let barrel_area = 2. * r * b;
+        let nose_area = 4. * r * n / 3.;
+        let area = barrel_area + nose_area - strip;
+        let side = 0.8 * (area + 4. * base.half * base_radius);
+        let moment = barrel_area * b * 0.5 + nose_area * (b + 0.375 * n) - strip * 0.3 * shoulder;
+        let arm = base.half + moment / area;
         let bay = Box::new(Self {
             slot,
             shape: shell.mass_shape(),

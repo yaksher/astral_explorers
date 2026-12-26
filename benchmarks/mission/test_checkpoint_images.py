@@ -13,8 +13,8 @@ class Checkpoints(unittest.TestCase):
         tape, last, _ = case_settings("lune-end")
         self.assertEqual(last, recording_ticks(tape))
         self.assertEqual(case_settings("lune-before-end")[1], last - 1)
-        for event, tick in [("stage1", 9111), ("stage2", 42024), ("stage3", 59320),
-                            ("map", 61529), ("descent", 83736), ("end", 123682)]:
+        for event, tick in [("stage1", 9111), ("stage2", 41719), ("stage3", 59128),
+                            ("map", 61302), ("descent", 83577), ("end", 123469)]:
             self.assertEqual(case_settings("lune-" + event)[1], tick)
 
     def test_changed_and_missing_file(self):

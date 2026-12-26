@@ -234,13 +234,41 @@ mod tests {
     }
 
     #[test]
+    fn saturn_spacer_clears_the_curved_shoulder() {
+        let craft = Craft::lunar();
+        let report = craft.check();
+        let base = report
+            .instances()
+            .iter()
+            .position(|p| p.part == Part::Fairing)
+            .unwrap();
+        let shell = report.instances()[base].fairing.unwrap();
+        let shoulder = shell.collar();
+        assert!(shoulder > 3. && shoulder < shell.barrel());
+        assert_eq!(shell.slope_at(0.), 0.);
+        assert_eq!(shell.slope_at(shoulder), 0.);
+        assert_eq!(shell.slope_at(shell.barrel()), 0.);
+        let mut previous = (0., shell.radius_at(0.));
+        for (y, r) in shell.profile().skip(1).take_while(|&(y, _)| y <= shoulder) {
+            let slope = (r - previous.1) / (y - previous.0);
+            assert!((0.0..0.5).contains(&slope));
+            previous = (y, r);
+        }
+        assert_eq!(previous, (shoulder, shell.radius()));
+        assert!(report.fairing_clearance().is_ok());
+        let short = craft.removed(report.instances()[base - 1].index).unwrap();
+        assert!(short.check().fairing_clearance().is_err());
+    }
+
+    #[test]
     fn saturn_fairing_shields_eagle_until_the_s_ic_cut() {
         let craft = Craft::lunar();
         let report = craft.check();
         let parts = report.instances();
         let base = parts.iter().position(|p| p.part == Part::Fairing).unwrap();
         let shell = parts[base].fairing.unwrap();
-        assert_eq!(parts[base - 1].part, Part::LunarCollar);
+        assert_eq!(parts[base - 2].part, Part::LunarCollar);
+        assert_eq!(parts[base - 1].part, Part::LunarTaper);
         let diameter = parts[base - 1].width();
         assert_eq!(2. * shell.radius_at(0.), diameter);
         assert_eq!(parts[base].hardware().top_width, diameter);
@@ -365,7 +393,10 @@ mod tests {
             assert!(flight.jettison_fairing());
             assert!(!flight.jettison_fairing());
             assert_eq!(flight.stages.len(), 2);
-            assert_eq!(closed - solids(&flight), 8);
+            assert_eq!(
+                closed - solids(&flight),
+                config.fairing.unwrap().profile().count() - 1
+            );
             assert!((center - ring_center(&flight)).len() > 1.);
             assert_eq!(ring_center(&flight), flight.airframe.load_center(1, 4));
             assert_eq!(flight.fairing_release().unwrap().pieces(), 10);

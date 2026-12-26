@@ -444,7 +444,7 @@ In the VAB, choose **Load → Examples → [Payload Fairing](examples/payload-fa
 - **Staged** adds a release row after ignition in automatic staging. On the sample rocket, press **Space** to launch, again to shed the shell and once more to separate the upper stage. Drag the fairing icon to change the order.
 - **Manual only** leaves release off the staging list. Click **JETTISON** or press **Shift+J** in flight. This also works as an early override in staged mode. Open the shell before separating the payload.
 
-On [Saturn V](examples/saturn-v.craft), open **Payload cutaway** to see Eagle and its folded legs. The saved sequence releases all four panels at first-stage separation and retains throttle across manual stage changes. Resetting to automatic staging gives the fairing its own release step.
+On [Saturn V](examples/saturn-v.craft), open **Payload cutaway** to see Eagle and its folded legs. The 1 m spacer between the fairing base and the lander separator lifts the folded feet clear of the curved shoulder. The saved sequence releases all four panels at first-stage separation and retains throttle across manual stage changes. Resetting to automatic staging gives the fairing its own release step.
 
 The 90 kg base stays with its stage. In **Wind**, compare stage 02 with 01 on the sample to see the load and heating shift from the shell to the payload. The cutaway changes only the editor view.
 

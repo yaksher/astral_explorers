@@ -53,22 +53,34 @@ impl Fairing {
         self.barrel() + self.nose()
     }
 
+    /// Stations from the top socket to the tip. The skin, the hull and
+    /// the mass calculation all use these same short conical sections.
+    pub fn profile(self) -> impl DoubleEndedIterator<Item = (f32, f32)> {
+        const STEPS: u32 = 12;
+        let shoulder = self.collar();
+        (0..=STEPS)
+            .map(move |i| {
+                let y = shoulder * (i as f32 / STEPS as f32);
+                (y, self.radius_at(y))
+            })
+            .chain((0..=STEPS).map(move |i| {
+                let t = i as f32 / STEPS as f32;
+                (
+                    self.barrel() + self.nose() * t,
+                    self.radius() * (1. - t * t),
+                )
+            }))
+    }
+
     /// Integrate a thin skin over the same conical bands as the renderer.
     /// The resulting equivalent cylinder preserves all three moments.
     fn bands(self) -> impl Iterator<Item = (f64, f64, f64, f64)> {
-        let blend = self.collar();
         let half_base = 0.5 * f64::from(super::Part::Fairing.spec().height);
-        let ring = move |i: usize| {
-            let y = match i {
-                0 => 0.,
-                1 => blend,
-                _ => self.barrel() + self.nose() * ((i - 2) as f32 / 12.),
-            };
-            (f64::from(y), f64::from(self.radius_at(y)))
-        };
-        (0..14).map(move |i| {
-            let (y, a) = ring(i);
-            let (end, b) = ring(i + 1);
+        let mut rings = self.profile().map(|(y, r)| (f64::from(y), f64::from(r)));
+        let mut previous = rings.next().unwrap();
+        rings.map(move |(end, b)| {
+            let (y, a) = previous;
+            previous = (end, b);
             let h = end - y;
             let area = std::f64::consts::PI * (a + b) * h.hypot(b - a);
             // The strip density is linear in its radius along the slant.
@@ -117,7 +129,10 @@ impl Fairing {
     }
 
     pub fn collar(self) -> f32 {
-        (0.35 * self.barrel()).min(0.25)
+        // Spread a large diameter change over several metres while
+        // leaving at least half the barrel straight on short shells.
+        let rise = (self.radius() - 0.5 * self.ring_width()).abs();
+        (3.5 * rise).max(0.25).min(0.5 * self.barrel())
     }
 
     pub fn radius_at(self, y: f32) -> f32 {
@@ -125,10 +140,25 @@ impl Fairing {
         let r = self.radius();
         if y < blend {
             let base = 0.5 * self.ring_width();
-            base + (r - base) * (y / blend).max(0.)
+            // Zero slope where the shoulder meets the ring and barrel.
+            let t = (y / blend).max(0.);
+            base + (r - base) * (t * t * (3. - 2. * t))
         } else {
             let t = ((y - self.barrel()) / self.nose()).clamp(0., 1.);
             r * (1. - t * t)
+        }
+    }
+
+    /// Radial change per metre above the socket, for continuous shading
+    /// across skin bands and the seam between the two release pieces.
+    pub fn slope_at(self, y: f32) -> f32 {
+        let blend = self.collar();
+        if y < blend {
+            let t = (y / blend).max(0.);
+            let rise = self.radius() - 0.5 * self.ring_width();
+            6. * rise * t * (1. - t) / blend
+        } else {
+            -2. * self.radius() * (y - self.barrel()).max(0.) / self.nose().powi(2)
         }
     }
 
