@@ -34,10 +34,14 @@ fn mask_size(size: usize) -> usize {
     size.div_ceil(BLOCK * 8)
 }
 
+pub(super) fn valid_manifest(hashes: &[u8]) -> bool {
+    hashes.len() <= MAX_MANIFEST && hashes.len().is_multiple_of(4)
+}
+
 /// A shorter payload starts with one bit per destination block, low bit
 /// first. Set bits carry replacement bytes in ascending block order.
 fn pack(bytes: Vec<u8>, hashes: &[u8]) -> io::Result<Vec<u8>> {
-    if hashes.len() > MAX_MANIFEST || !hashes.len().is_multiple_of(4) {
+    if !valid_manifest(hashes) {
         return Err(invalid());
     }
     if hashes.is_empty() {
@@ -155,6 +159,8 @@ pub(super) struct Download {
     pub cursor: u64,
     pub size: usize,
     pub payload: usize,
+    // Older payload bytes still in flight on the ordered bulk stream.
+    discard: usize,
     bytes: Vec<u8>,
     last: Instant,
 }
@@ -176,9 +182,25 @@ impl Download {
             cursor,
             size,
             payload,
+            discard: 0,
             bytes: Vec::new(),
             last: now,
         })
+    }
+
+    /// A new marker can overtake the previous payload on the other
+    /// connection. Drop its storage now, but consume exactly its unread
+    /// suffix before decoding the new image. Markers alone are no progress.
+    pub fn supersede(&mut self, previous: Self) -> io::Result<()> {
+        if self.tick < previous.tick || self.cursor < previous.cursor {
+            return Err(invalid());
+        }
+        self.discard = previous
+            .discard
+            .checked_add(previous.payload - previous.bytes.len())
+            .ok_or_else(invalid)?;
+        self.last = previous.last;
+        Ok(())
     }
 
     pub fn poll(
@@ -187,13 +209,23 @@ impl Download {
         scratch: &mut wire::ReceiveBuffer,
         now: Instant,
     ) -> io::Result<bool> {
-        let end = self.payload.min(self.bytes.len() + IO_BUDGET);
-        while self.bytes.len() < end {
-            let limit = scratch.len().min(end - self.bytes.len());
+        let mut budget = IO_BUDGET;
+        while self.bytes.len() < self.payload && budget > 0 {
+            let remaining = if self.discard != 0 {
+                self.discard
+            } else {
+                self.payload - self.bytes.len()
+            };
+            let limit = scratch.len().min(budget).min(remaining);
             match socket.read(&mut scratch[..limit]) {
                 Ok(0) => return Err(io::ErrorKind::UnexpectedEof.into()),
                 Ok(n) => {
-                    self.bytes.extend_from_slice(&scratch[..n]);
+                    if self.discard != 0 {
+                        self.discard -= n;
+                    } else {
+                        self.bytes.extend_from_slice(&scratch[..n]);
+                    }
+                    budget -= n;
                     scratch[..n].fill(0);
                     self.last = now;
                 }
@@ -312,6 +344,33 @@ mod tests {
     }
 
     #[test]
+    fn t10_bulk_replacements_keep_only_unread_bytes_and_never_regress() {
+        let now = Instant::now();
+        let previous = || {
+            let mut partial = Download::start(&marker(5, 8192, 4097), now).unwrap();
+            partial.bytes.resize(4000, 9);
+            partial
+        };
+        for mut bad in [
+            Download::start(&marker(4, 512, 512), now).unwrap(),
+            Download {
+                cursor: 41,
+                ..Download::start(&marker(6, 512, 512), now).unwrap()
+            },
+        ] {
+            assert!(bad.supersede(previous()).is_err());
+        }
+        let mut next = Download::start(&marker(6, 512, 512), now).unwrap();
+        next.supersede(previous()).unwrap();
+        assert_eq!(next.discard, 97);
+        let mut last = Download::start(&marker(7, 8192, 4097), now + TIMEOUT).unwrap();
+        last.supersede(next).unwrap();
+        assert_eq!(last.discard, 97 + 512);
+        assert!(last.bytes.is_empty());
+        assert_eq!(last.last, now);
+    }
+
+    #[test]
     #[ignore = "opens loopback TCP sockets"]
     fn t10_bulk_polls_bound_work_and_spare_the_next_transfer() {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -323,38 +382,48 @@ mod tests {
         let mut scratch = wire::receive_buffer();
         let start = Instant::now();
         let header = marker(0, size, size);
-        let mut stalled = Download::start(&header, start).unwrap();
+        let mut stalled = Download::start(&header, start + TIMEOUT).unwrap();
+        stalled
+            .supersede(Download::start(&header, start).unwrap())
+            .unwrap();
         let error = stalled
             .poll(&mut client, &mut scratch, start + TIMEOUT)
             .unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::TimedOut);
         let mut down = Download::start(&header, start).unwrap();
+        let mut previous = Download::start(&header, start).unwrap();
+        previous.bytes.resize(17, 17);
+        down.supersede(previous).unwrap();
+        let prefix = size - 17;
         let mut up = Upload {
-            bytes: vec![95; size + 1],
+            bytes: vec![95; prefix + size + 1],
             sent: 0,
             last: start,
         };
+        up.bytes[..prefix].fill(17);
+        up.bytes[prefix + size] = 13;
         loop {
             let now = Instant::now();
             let sent = up.sent;
             let received = down.bytes.len();
+            let discard = down.discard;
             let uploaded = up.poll(&mut server, now).unwrap();
             let downloaded = down.poll(&mut client, &mut scratch, now).unwrap();
             assert!(up.sent - sent <= IO_BUDGET);
-            assert!(down.bytes.len() - received <= IO_BUDGET);
+            assert!(down.bytes.len() - received + (discard - down.discard) <= IO_BUDGET);
             if uploaded && downloaded {
                 break;
             }
             assert!(start.elapsed() < Duration::from_secs(3));
             std::thread::yield_now();
         }
-        assert_eq!(down.bytes, &up.bytes[..size]);
+        assert_eq!(down.bytes, &up.bytes[prefix..prefix + size]);
         client.set_nonblocking(false).unwrap();
         client
             .set_read_timeout(Some(Duration::from_secs(1)))
             .unwrap();
         let mut next = [0];
         client.read_exact(&mut next).unwrap();
-        assert_eq!(next, [95]);
+        assert_eq!(next, [13]);
     }
 }

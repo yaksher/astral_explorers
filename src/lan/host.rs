@@ -23,46 +23,6 @@ struct Peer {
     upload: Option<bulk::Upload>,
 }
 
-#[test]
-fn t10_four_pilots_at_one_hour_fit_a_15_kib_per_second_control_link() {
-    let tick = 60 * 60 * 60;
-    let craft = Craft::decode("KSP7 0 AaBaDa").unwrap();
-    let mut writer = Writer::new(&craft, Site::Orbit).unwrap();
-    for _ in 1..4 {
-        writer.game.join(&craft, Site::Orbit).unwrap();
-    }
-    writer.game.tick = tick;
-    writer.cursor = 4 * tick;
-    writer.history.clear();
-    let mut stream = Vec::new();
-    for pilot in 0..4 {
-        let order = Order {
-            seen: writer.game.brief(pilot).unwrap().seen,
-            sequence: tick,
-            input: Input::Flight(Command::Sticks(Sticks {
-                analog: [17, -3],
-                ..Default::default()
-            })),
-        };
-        let input = Scheduled { tick, pilot, order };
-        wire::frame(&mut stream, &hint(&input).unwrap().unwrap());
-        assert!(writer.submit(pilot, input.order).unwrap());
-    }
-    stream.extend(&writer.history);
-    wire::Clock {
-        tick,
-        cursor: writer.cursor,
-        receipt: (tick, true),
-        ..Default::default()
-    }
-    .frame(&mut stream);
-    assert!(
-        stream.len() * 60 <= 15 * 1024,
-        "{} bytes per tick",
-        stream.len()
-    );
-}
-
 impl Peer {
     fn receive(
         &mut self,
@@ -92,8 +52,13 @@ impl Peer {
                         order,
                     });
                 }
-                [REPAIR, hashes @ ..] if hashes.len() % 4 == 0 && self.upload.is_none() => {
-                    self.repair = Some(hashes.to_vec());
+                [REPAIR, hashes @ ..] if bulk::valid_manifest(hashes) => {
+                    // A guest can request repair just before it sees a
+                    // forced snapshot. The in-flight image already covers
+                    // that request. Keep receiving the following controls.
+                    if self.upload.is_none() {
+                        self.repair = Some(hashes.to_vec());
+                    }
                 }
                 _ => return Err(invalid()),
             }
@@ -537,4 +502,121 @@ impl Host {
         }
         Ok(())
     }
+}
+
+#[test]
+#[ignore = "opens loopback TCP sockets"]
+fn t10_crossing_repair_does_not_cancel_an_upload_or_the_next_control() {
+    let craft = Craft::decode("KSP7 0 AaBaDa").unwrap();
+    let mut host = Host::bind("127.0.0.1:0".parse().unwrap(), &craft, Site::Orbit).unwrap();
+    let mut guest = Guest::connect(
+        host.address().unwrap(),
+        Ticket([1; 16]),
+        &craft,
+        Site::Orbit,
+    )
+    .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while guest.current().is_none() {
+        assert!(Instant::now() < deadline);
+        host.poll(Instant::now()).unwrap();
+        guest.poll(Instant::now()).unwrap();
+    }
+    let seen = guest.current().unwrap().0.brief(1).unwrap().seen;
+    let game = &host.writer.game;
+    let peer = &mut host.peers[0];
+    let damaged = wire::Clock {
+        tick: game.tick(),
+        cursor: host.writer.cursor,
+        digest: !checkpoint::digest(game),
+        ..Default::default()
+    };
+    peer.link.queue(&damaged.encode()).unwrap();
+    peer.link.flush().unwrap();
+    // The host starts an independent transfer before the guest asks for
+    // repair. Do not flush the new marker until the request has crossed.
+    peer.upload = Some(
+        bulk::Upload::start(
+            &mut peer.link,
+            game,
+            host.writer.cursor,
+            &[],
+            Instant::now(),
+        )
+        .unwrap(),
+    );
+    while guest.current().is_some() {
+        assert!(Instant::now() < deadline);
+        guest.poll(Instant::now()).unwrap();
+    }
+    guest
+        .send(Order {
+            seen,
+            sequence: 1,
+            input: Input::Flight(Command::Throttle(0.6)),
+        })
+        .unwrap();
+    while host.pending.is_empty() {
+        assert!(Instant::now() < deadline);
+        host.service(Instant::now()).unwrap();
+        assert_eq!(host.peers.len(), 1);
+    }
+    assert!(host.peers[0].upload.is_some() && host.peers[0].repair.is_none());
+    while host.session().seats[1].sequence != 1 {
+        assert!(Instant::now() < deadline);
+        host.poll(Instant::now()).unwrap();
+        guest.poll(Instant::now()).unwrap();
+    }
+    while guest
+        .current()
+        .is_none_or(|(s, _)| s.tick() != host.session().tick())
+    {
+        assert!(Instant::now() < deadline);
+        guest.poll(Instant::now()).unwrap();
+    }
+    assert_eq!(host.session().world().ship(1).unwrap().throttle, 0.6);
+    assert!(
+        checkpoint::encode(guest.current().unwrap().0).unwrap()
+            == checkpoint::encode(host.session()).unwrap()
+    );
+}
+
+#[test]
+fn t10_four_pilots_at_one_hour_fit_a_15_kib_per_second_control_link() {
+    let tick = 60 * 60 * 60;
+    let craft = Craft::decode("KSP7 0 AaBaDa").unwrap();
+    let mut writer = Writer::new(&craft, Site::Orbit).unwrap();
+    for _ in 1..4 {
+        writer.game.join(&craft, Site::Orbit).unwrap();
+    }
+    writer.game.tick = tick;
+    writer.cursor = 4 * tick;
+    writer.history.clear();
+    let mut stream = Vec::new();
+    for pilot in 0..4 {
+        let order = Order {
+            seen: writer.game.brief(pilot).unwrap().seen,
+            sequence: tick,
+            input: Input::Flight(Command::Sticks(Sticks {
+                analog: [17, -3],
+                ..Default::default()
+            })),
+        };
+        let input = Scheduled { tick, pilot, order };
+        wire::frame(&mut stream, &hint(&input).unwrap().unwrap());
+        assert!(writer.submit(pilot, input.order).unwrap());
+    }
+    stream.extend(&writer.history);
+    wire::Clock {
+        tick,
+        cursor: writer.cursor,
+        receipt: (tick, true),
+        ..Default::default()
+    }
+    .frame(&mut stream);
+    assert!(
+        stream.len() * 60 <= 15 * 1024,
+        "{} bytes per tick",
+        stream.len()
+    );
 }

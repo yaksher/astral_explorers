@@ -167,8 +167,13 @@ impl Guest {
                     }
                 }
 
-                [SNAPSHOT, marker @ ..] if self.download.is_none() => {
-                    let download = bulk::Download::start(marker, now)?;
+                [SNAPSHOT, marker @ ..] => {
+                    let mut download = bulk::Download::start(marker, now)?;
+                    if let Some(previous) = self.download.take() {
+                        download.supersede(previous)?;
+                    }
+                    // Keep the requested baseline until restore. A reply
+                    // to our manifest can follow a server-initiated image.
                     self.replay.prediction.seal_inputs(download.tick);
                     self.download = Some(download);
                     self.waiting = false;

@@ -668,6 +668,66 @@ fn t10_a_stalled_uplink_still_delivers_engine_cutoff() {
 
 #[test]
 #[ignore = "requires loopback sockets"]
+fn t10_new_checkpoint_overtakes_a_stalled_payload_and_preserves_later_controls() {
+    let mut lab = Lab::new(
+        &Craft::decode("KSP7 0 AaBaDa").unwrap(),
+        2,
+        Path {
+            ms: 80,
+            jitter: false,
+        },
+        false,
+    );
+    lab.until(Lab::ready);
+    let release = lab.wall + 120;
+    let client = &mut lab.clients[0];
+    client.relay.hold_checkpoint_until(release);
+    client.guest.repair(true).unwrap();
+    lab.until(|l| l.clients[0].guest.download.is_some());
+    let first = lab.clients[0].guest.download.as_ref().unwrap().tick;
+    lab.host
+        .send(Order {
+            seen: lab.host.predicted().brief(0).unwrap().seen,
+            sequence: 1,
+            input: Input::Flight(Command::Throttle(0.2)),
+        })
+        .unwrap();
+    lab.until(|l| l.host.session().seats[0].sequence == 1);
+
+    // Model an exhausted delivery history. The server must supersede
+    // this entire prefix with a full image, never parse or forward it.
+    // Its first upload is already in the relay, unread by the guest.
+    assert!(lab.host.writer.history.is_empty());
+    lab.host.writer.history.resize(MAX_HISTORY + 1, 0);
+    lab.until(|l| {
+        l.clients[0]
+            .guest
+            .download
+            .as_ref()
+            .is_some_and(|d| d.tick > first)
+    });
+    assert!(lab.wall < release);
+    assert!(lab.clients[0].guest.current().is_none());
+    lab.host
+        .send(Order {
+            seen: lab.host.predicted().brief(0).unwrap().seen,
+            sequence: 2,
+            input: Input::Flight(Command::Throttle(0.65)),
+        })
+        .unwrap();
+    lab.until(|l| {
+        l.clients[0]
+            .guest
+            .current()
+            .is_some_and(|(s, _)| s.seats[0].sequence == 2)
+    });
+    lab.finish();
+    assert_eq!(lab.host.session().world().throttle, 0.65);
+    assert_eq!(lab.stats.repairs, 0, "unexpected additional repair");
+}
+
+#[test]
+#[ignore = "requires loopback sockets"]
 fn t10_live_controls_survive_a_slow_checkpoint_on_the_other_socket() {
     let mut lab = Lab::new(
         &Craft::decode("KSP7 0 AaBaDa").unwrap(),
