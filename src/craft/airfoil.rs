@@ -8,6 +8,40 @@ pub struct Airfoil {
     pub lower: [i8; 5],
 }
 
+/// Location on the fixed handle grid. The polar and the area rule
+/// sample the same chord coordinates for every candidate section.
+#[derive(Clone, Copy)]
+pub(crate) struct ChordPoint {
+    index: usize,
+    t: f64,
+}
+
+impl ChordPoint {
+    fn station(i: usize) -> f64 {
+        match i {
+            0 => 0.,
+            6 => 1.,
+            _ => Airfoil::STATIONS[i - 1],
+        }
+    }
+
+    fn step(i: usize) -> f64 {
+        Self::station(i + 1) - Self::station(i)
+    }
+
+    pub(crate) fn new(x: f64) -> Self {
+        if !(0.0..1.0).contains(&x) || x == 0. {
+            // The closing knot represents either endpoint.
+            return Self { index: 6, t: 0. };
+        }
+        let index = Airfoil::STATIONS.partition_point(|&p| p < x);
+        Self {
+            index,
+            t: (x - Self::station(index)) / Self::step(index),
+        }
+    }
+}
+
 impl Airfoil {
     pub const STATIONS: [f64; 5] = [0.08, 0.25, 0.5, 0.75, 0.9];
     pub const MIN: i8 = 3;
@@ -57,12 +91,12 @@ impl Airfoil {
     /// Prepare both Hermite curves once for a whole sampling grid. Adjacent
     /// intervals share the harmonic mean tangent at each interior knot.
     pub fn interpolator(self) -> impl Fn(f64) -> [f64; 2] {
-        let station = |j: usize| match j {
-            0 => 0.,
-            6 => 1.,
-            _ => Self::STATIONS[j - 1],
-        };
-        let dx: [_; 6] = std::array::from_fn(|i| station(i + 1) - station(i));
+        let sample = self.grid_sampler();
+        move |x| sample(ChordPoint::new(x))
+    }
+
+    pub(crate) fn grid_sampler(self) -> impl Fn(ChordPoint) -> [f64; 2] {
+        let dx: [_; 6] = std::array::from_fn(ChordPoint::step);
         let curves = [self.upper, self.lower].map(|side| {
             let mut y = [0.; 7];
             for (knot, height) in y[1..6].iter_mut().zip(side) {
@@ -82,12 +116,10 @@ impl Airfoil {
         });
         let thickness = |j: usize| f64::from(self.upper[j]) - f64::from(self.lower[j]);
         let round = (2.5 * (thickness(0) / thickness(1) - 0.36)).clamp(0., 1.);
-        move |x| {
-            if !(0.0..1.0).contains(&x) || x == 0. {
+        move |ChordPoint { index: i, mut t }| {
+            if i >= 6 {
                 return [0.; 2];
             }
-            let i = Self::STATIONS.partition_point(|&p| p < x);
-            let mut t = (x - station(i)) / dx[i];
             if i == 0 {
                 // Approach a vertical tangent on a full nose while keeping
                 // a thin wedge sharp. Match the derivative at 8% chord.
@@ -106,6 +138,22 @@ impl Airfoil {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn airfoil_grid_brackets_both_sides_of_each_handle() {
+        for (i, x) in Airfoil::STATIONS.into_iter().enumerate() {
+            let at = ChordPoint::new(x);
+            assert_eq!((at.index, at.t), (i, 1.));
+            let before = ChordPoint::new(x.next_down());
+            let after = ChordPoint::new(x.next_up());
+            assert_eq!((before.index, after.index), (i, i + 1));
+            assert!(before.t > 1. - 1e-14 && after.t < 1e-14);
+        }
+        let sample = Airfoil::CAMBERED.grid_sampler();
+        for x in [-1., 0., 1., 2., f64::NAN] {
+            assert_eq!(sample(ChordPoint::new(x)), [0.; 2]);
+        }
+    }
 
     #[test]
     fn airfoil_tangents_agree_on_both_sides_of_each_handle() {
