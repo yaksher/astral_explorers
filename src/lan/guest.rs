@@ -699,6 +699,102 @@ mod tests {
 
     #[test]
     #[ignore = "opens loopback TCP sockets"]
+    fn t10_simultaneous_guest_controls_relay_before_authority_advances() {
+        let (mut host, mut guests) = connect(3);
+        let boundary = host.session().tick();
+        let cursor = host.writer.cursor;
+        let target = boundary + 3;
+        let sent = Instant::now();
+        let received = sent + Duration::from_millis(100);
+        let deadline = sent + Duration::from_secs(3);
+        let demands = guests
+            .iter()
+            .zip([0.25, 0.5, 0.75])
+            .map(|(guest, throttle)| (guest.pilot.unwrap(), throttle))
+            .collect::<Vec<_>>();
+        let demand =
+            |s: &Session, pilot: usize| s.world().ship(s.seats[pilot].ship).unwrap().throttle;
+        let all_applied = |s: &Session| {
+            demands
+                .iter()
+                .all(|&(pilot, value)| demand(s, pilot) == value)
+        };
+
+        for (guest, &(_, value)) in guests.iter_mut().zip(&demands) {
+            guest.direct = None;
+            guest.sync = timing::Sync::default();
+            guest.sync.observe(boundary, 3, 0, sent);
+            let mut order = throttle(guest);
+            order.input = Input::Flight(Command::Throttle(value));
+            assert_eq!(guest.sync.present(sent).max(order.seen.tick), target);
+            guest.send_at(order, sent).unwrap();
+        }
+
+        for (guest, &(pilot, value)) in guests.iter_mut().zip(&demands) {
+            while guest
+                .predicted()
+                .is_none_or(|(s, _)| demand(s, pilot) != value)
+            {
+                assert!(Instant::now() < deadline, "missing local preview");
+                guest.poll(received).unwrap();
+                std::thread::yield_now();
+            }
+            let (s, _) = guest.predicted().unwrap();
+            assert!(
+                demands
+                    .iter()
+                    .all(|&(other, _)| other == pilot || demand(s, other) == 0.)
+            );
+        }
+
+        // All orders target the same tick. Drain TCP without advancing the
+        // host, since a nonblocking read can return just part of a frame.
+        while guests
+            .iter()
+            .any(|guest| guest.predicted().is_none_or(|(s, _)| !all_applied(s)))
+        {
+            assert!(Instant::now() < deadline, "missing remote TCP preview");
+            host.service(sent).unwrap();
+            for guest in &mut guests {
+                guest.poll(received).unwrap();
+            }
+            std::thread::yield_now();
+        }
+        assert_eq!(host.session().tick(), boundary);
+        assert_eq!(host.writer.cursor, cursor);
+        assert!(
+            demands
+                .iter()
+                .all(|&(pilot, _)| demand(host.session(), pilot) == 0.)
+        );
+
+        while !all_applied(host.session()) {
+            assert!(
+                Instant::now() < deadline,
+                "host did not commit the controls"
+            );
+            host.poll(Instant::now().max(received)).unwrap();
+            if host.session().tick() <= target {
+                assert_eq!(host.writer.cursor, cursor);
+            }
+        }
+        assert_eq!(host.writer.cursor, cursor + 3);
+        let expected = checkpoint::encode(host.session()).unwrap();
+        for guest in &mut guests {
+            while guest
+                .current()
+                .is_none_or(|(s, _)| s.tick() != host.session().tick())
+            {
+                assert!(Instant::now() < deadline, "guest did not verify the commit");
+                guest.poll(Instant::now().max(received)).unwrap();
+                std::thread::yield_now();
+            }
+            assert!(checkpoint::encode(guest.current().unwrap().0).unwrap() == expected);
+        }
+    }
+
+    #[test]
+    #[ignore = "opens loopback TCP sockets"]
     fn t10_immediate_host_relay_predicts_before_the_control_deadline_without_udp() {
         let (mut host, mut guests) = connect(2);
         let id = guests[0].pilot.unwrap();
