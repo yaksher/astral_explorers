@@ -121,6 +121,7 @@ struct TreeRaster {
     float2 atlas;
     float3 air;
     float fade;
+    float4 daylight [[flat]]; // root relative to Earth, unshadowed light
 };
 inline TreeRaster treeProject(Tree tree,float3 p,float3 paint,float2 atlas,constant float* s){
     float3 v=float3(tree.view)+tree.height*p;
@@ -130,8 +131,11 @@ inline TreeRaster treeProject(Tree tree,float3 p,float3 paint,float2 atlas,const
     float3 sun=readAxis(s,39)*float3x3(readAxis(s,26),readAxis(s,29),readAxis(s,23));
     float day=.28f+.82f*smoothstep(-.13f,.82f,dot(sun,float3(tree.up)));
     float tint=float((tree.style>>10)&255u)/255.f-.5f;
-    paint*=day*(1.f+float3(.53f,.27f,-.21f)*tint);
-    return {clip,paint,atlas,float3(clip.xy*float2(.5f,-.5f)+.5f*v.z,v.z),float(tree.style>>18)/255.f};
+    paint*=1.f+float3(.53f,.27f,-.21f)*tint;
+    // Use the same root for the mesh and its rotating billboard.
+    float3 root=tree.view.x*readAxis(s,26)+tree.view.y*readAxis(s,29)+tree.view.z*readAxis(s,23);
+    return {clip,paint,atlas,float3(clip.xy*float2(.5f,-.5f)+.5f*v.z,v.z),float(tree.style>>18)/255.f,
+            float4(root-airCenter(s),day)};
 }
 inline float3 treeRight(float3 up,float3 ray){
     float3 side=cross(up,ray);
@@ -161,18 +165,27 @@ vertex TreeRaster billboardVertex(uint vid [[vertex_id]],uint index [[instance_i
     float2 tex=(float2(azimuth,tree.style&3u)+uv)/float2(8,4);
     return treeProject(tree,p,1.f,tex,s);
 }
-fragment float4 treeFragment(TreeRaster in [[stage_in]],constant float *s [[buffer(0)]],texture2d<float> sky [[texture(0)]],
-                             texture2d<float> surface [[texture(1)]]){
+inline float3 treeColor(TreeRaster in,float3 paint,constant float *s,texture2d<float> sky,
+                        texture2d<float> surface,texture3d<float> noise,texturecube<float> weather){
     float height=s[12]*.001f;
     SkyLight air=sampleSurface(in.air.xy/in.air.z,sky,surface,in.air.z,height,height);
-    return float4(throughAir(in.paint,air),1);
+    float day=in.daylight.w;
+    if(airStyle(s)==WorldEarth&&day>.28f){
+        float visible=surfaceCloudShadow(in.daylight.xyz,0.f,s,noise,weather);
+        day=sqrt(mix(.28f*.28f,day*day,visible));
+    }
+    return throughAir(paint*day,air);
+}
+fragment float4 treeFragment(TreeRaster in [[stage_in]],constant float *s [[buffer(0)]],texture2d<float> sky [[texture(0)]],
+                             texture2d<float> surface [[texture(1)]],texture3d<float> noise [[texture(2)]],
+                             texturecube<float> weather [[texture(7)]]){
+    return float4(treeColor(in,in.paint,s,sky,surface,noise,weather),1);
 }
 fragment float4 billboardFragment(TreeRaster in [[stage_in]],constant float *s [[buffer(0)]],texture2d<float> sky [[texture(0)]],
-                                  texture2d<float> surface [[texture(1)]],texture2d<float> atlas [[texture(3)]]){
+                                  texture2d<float> surface [[texture(1)]],texture3d<float> noise [[texture(2)]],
+                                  texturecube<float> weather [[texture(7)]],texture2d<float> atlas [[texture(3)]]){
     constexpr sampler linear(coord::normalized,filter::linear,mip_filter::linear,address::clamp_to_edge);
     float4 tile=atlas.sample(linear,in.atlas);
     if(tile.a<.12f)discard_fragment();
-    float height=s[12]*.001f;
-    SkyLight air=sampleSurface(in.air.xy/in.air.z,sky,surface,in.air.z,height,height);
-    return float4(throughAir(in.paint*tile.rgb/tile.a,air),tile.a*in.fade);
+    return float4(treeColor(in,in.paint*tile.rgb/tile.a,s,sky,surface,noise,weather),tile.a*in.fade);
 }

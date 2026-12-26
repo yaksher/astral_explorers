@@ -15,8 +15,6 @@ use astral_explorers::{
 use std::{sync::Arc, time::Instant};
 #[path = "flight_touch.rs"]
 mod flight_touch;
-#[path = "ground_tools.rs"]
-mod ground_tools;
 #[path = "instruments.rs"]
 mod instruments;
 use crate::chart::{Chart, Roster};
@@ -32,6 +30,7 @@ enum MenuTab {
     #[default]
     Flight,
     Graphics,
+    Debug,
 }
 pub enum Action {
     Stay,
@@ -122,7 +121,6 @@ pub struct Mission {
     pub view: View,
     menu: bool,
     menu_tab: MenuTab,
-    tools: ground_tools::Tools,
     pub(crate) camera: FlightCamera,
     pub(crate) effects: spatial::Effects,
     pub(crate) chart: Chart,
@@ -217,7 +215,6 @@ impl Mission {
             view: View::Pilot,
             menu: false,
             menu_tab: MenuTab::default(),
-            tools: Default::default(),
             camera: FlightCamera::default(),
             effects: Default::default(),
             chart: Chart::default(),
@@ -322,7 +319,6 @@ impl Mission {
         self.confirm_reset = false;
         if !open {
             self.files.cancel_load();
-            self.tools.close();
         }
         self.sticks = Default::default();
         self.suit_sticks = Vec3::ZERO;
@@ -335,6 +331,10 @@ impl Mission {
     pub(crate) fn capture_graphics(&mut self) {
         self.capture_menu(true);
         self.menu_tab = MenuTab::Graphics;
+    }
+    pub(crate) fn capture_debug(&mut self) {
+        self.capture_menu(true);
+        self.menu_tab = MenuTab::Debug;
     }
     fn paused(&self) -> bool {
         self.menu || self.run.paused()
@@ -545,11 +545,7 @@ impl Mission {
             return;
         }
         if g.hit(27) || !self.translation_keys && g.hit(b'R') {
-            if self.tools.open {
-                self.tools.close();
-            } else {
-                self.set_menu(!self.menu);
-            }
+            self.set_menu(!self.menu);
             return;
         }
         if self.menu {

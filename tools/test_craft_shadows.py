@@ -10,10 +10,11 @@ import zlib
 
 def fixture(radius):
     # Look down from 10 m. One metre on the ground spans ten pixels.
+    moon = (1 << 7) | 1  # landscape::terrain_key packs body ID and style.
     axes = [1, 0, 0, 0, 1, 0, 0, 0, 1]
     s = [0.] * 92
     s[:7] = [128, 128, 1, 0, 0, 128, 128]
-    s[9:13] = [1737400, 1, 1, 10]
+    s[9:13] = [1737400, moon, moon, 10]
     s[20:35] = [0, 10, 0, 0, -1, 0, 1, 0, 0, 0, 0, -1, 64, 64, 100]
     s[39:43] = [.6, .8, 0, radius]
     s[43:52] = s[59:68] = axes
@@ -37,7 +38,7 @@ def fixture(radius):
     plate(0, 0, 0, .8, .6)  # Separate draw moves this to (2,4,2).
     draw = struct.pack("<2I12f2I", active, 6, 2, -6, 2, *axes, 0, 0)
     poses = struct.pack("<16f", *([0]*7), 1, 0, 0, 0, 1, 0, 0, -2, 0)
-    terrain = b"".join(struct.pack("<7fhH", x, -z, 10, 0, 0, -1, .4, -1, 0)
+    terrain = b"".join(struct.pack("<7fhH", x, -z, 10, 0, 0, -1, .4, -moon, 0)
                        for z in range(-8, 9, 2) for x in range(-8, 9, 2))
     header = b"KFR\x19" + struct.pack("<IIffQII92f", 128, 128, 128, 128, 1, active, 2, *s)
 

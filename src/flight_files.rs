@@ -36,7 +36,7 @@ pub(super) fn snapshot(session: &Session, reply: Reply) {
 
 impl Mission {
     pub(super) fn save_run(&mut self) {
-        if !self.menu || self.tools.open || self.files.notice.busy() {
+        if !self.menu || self.files.notice.busy() {
             return;
         }
         let Some(worker) = &self.worker else { return };
@@ -72,7 +72,7 @@ impl Mission {
     }
 
     pub(super) fn load_run(&mut self) {
-        if !self.menu || self.tools.open || self.files.notice.busy() {
+        if !self.menu || self.files.notice.busy() {
             return;
         }
         self.files.start(Notice::Loading, move |dir, request| {

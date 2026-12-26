@@ -1425,15 +1425,18 @@ impl Flight {
         }
     }
 
-    /// Other ships use the same rendering path as detached assemblies.
-    /// The astronaut has separate geometry and never appears as a ship.
-    pub fn companion_hulls(&self) -> impl Iterator<Item = Debris> + '_ {
+    /// Ship geometry and entry effects share this order. The astronaut
+    /// has separate geometry and never appears as a ship.
+    pub fn render_companions(&self) -> impl Iterator<Item = &Self> {
+        let suit = self.suit().unwrap_or(self);
         self.companions
             .iter()
-            .filter(|ship| {
-                !ship.pressure_loss() && !std::ptr::eq(*ship, self.suit().unwrap_or(self))
-            })
-            .map(Self::passive_image)
+            .filter(move |ship| !ship.pressure_loss() && !std::ptr::eq(*ship, suit))
+    }
+
+    /// Other ships use the same rendering path as detached assemblies.
+    pub fn companion_hulls(&self) -> impl Iterator<Item = Debris> + '_ {
+        self.render_companions().map(Self::passive_image)
     }
 
     /// Read-only rendering proxy, also used by the surface camera.
