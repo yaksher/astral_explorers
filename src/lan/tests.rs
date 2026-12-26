@@ -601,6 +601,60 @@ fn t10_host_validates_predicted_docking_lease_when_the_input_executes() {
 
 #[test]
 #[ignore = "opens loopback TCP sockets"]
+fn t10_a_canceled_latch_exposes_the_still_held_control_for_release() {
+    use crate::flight::DockState;
+    let (mut host, _, _) = docking_approach();
+    while !host.predicted().world().docked() {
+        assert!(host.session().tick() < 420);
+        host.poll(Instant::now()).unwrap();
+    }
+    let b = host.session().brief(0).unwrap();
+    let latched = host.predicted().brief(0).unwrap();
+    assert_eq!(latched.seen.lease, b.seen.lease + 1);
+    // A late close changes the authoritative approach. P1 releases
+    // steering against the still visible picture of the dock.
+    let turn = edge(
+        host.session(),
+        0,
+        Command::Sticks(Sticks {
+            yaw: 1,
+            ..Sticks::default()
+        }),
+    );
+    let close = edge(host.session(), 1, Command::Dock(DockState::Closed));
+    let sequence = turn.sequence + 1;
+    assert!(host.writer.submit(0, turn).unwrap());
+    assert!(host.writer.submit(1, close).unwrap());
+    let mut connection = Connection::Host(Box::new(host));
+    let mut release = Order {
+        sequence,
+        seen: latched.seen,
+        input: Input::Flight(Command::Sticks(Sticks::default())),
+    };
+    connection.send(release.clone()).unwrap();
+    for _ in 0..10 {
+        connection.poll(Instant::now()).unwrap();
+    }
+    assert_eq!(connection.refused_axes(), sequence);
+    assert_eq!(connection.held_axes(), Some((b.ship, b.seen.lease)));
+    let Connection::Host(host) = &connection else {
+        unreachable!()
+    };
+    assert!(!host.predicted().world().docked());
+    assert_eq!(host.session().seats[0].sticks.yaw, 1);
+    release.seen = host.predicted().brief(0).unwrap().seen;
+    release.sequence += 1;
+    connection.send(release).unwrap();
+    for _ in 0..10 {
+        connection.poll(Instant::now()).unwrap();
+    }
+    assert_eq!(connection.refused_axes(), 0);
+    assert_eq!(connection.held_axes(), None);
+    assert_eq!(connection.last_rejection(), sequence);
+}
+
+#[test]
+#[ignore = "opens loopback TCP sockets"]
 fn t10_passenger_can_order_thrust_under_its_predicted_separation_lease() {
     use crate::flight::DockState;
     let (mut host, craft, ticket) = docking_approach();

@@ -60,6 +60,17 @@ impl Connection {
         }
     }
 
+    /// Ship and control lease still holding non-neutral axes at the last
+    /// verified boundary. Never take this information from the forecast.
+    pub fn held_axes(&self) -> Option<(usize, u64)> {
+        let (game, pilot) = match self {
+            Self::Host(s) => (s.session(), 0),
+            Self::Guest(c) => c.current()?,
+        };
+        let seat = game.seats.get(pilot)?;
+        (seat.sticks != Sticks::default()).then(|| (game.vehicles[seat.ship].id, seat.term))
+    }
+
     pub fn publish(&self, run: &mut Run, ships: &mut Vec<Ship>) -> Option<Brief> {
         let (base, view, pilot) = match self {
             Self::Host(s) => (s.session(), s.predicted(), 0),
