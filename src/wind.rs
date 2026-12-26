@@ -5,6 +5,10 @@ use crate::airframe::{Airframe, ControlSurface, Entry, Flow, Loads, Properties, 
 pub use crate::airframe::{AreaRule, WingPolar};
 use std::sync::Arc;
 
+#[path = "wind_frame.rs"]
+mod frame;
+pub use frame::FrameTest;
+
 /// Angles in radians. Positive incidence pitches the nose from +Y
 /// toward +X. Roll selects the incidence plane, +π/2 points it at +Z.
 #[derive(Clone, Copy, Debug, PartialEq)]

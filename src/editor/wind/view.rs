@@ -100,18 +100,33 @@ impl Preview {
         }
         let [along, up, _] = self.wind.axes();
         stream(g, area, cam.view_vector(along * -1.), time, self.wind.mach);
+        if self.page == Page::Mach {
+            mach_guide(g, cam, area, self.wind);
+        }
         panel(g, buttons);
-        for (i, (mode, title)) in [
-            (Overlay::Total, "Lift + drag"),
-            (Overlay::Parts, "Part forces"),
-            (Overlay::Heat, "Heating"),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let b = rect(buttons.x + 7. + i as f32 * 125., buttons.y + 7., 123., 32.);
-            if key(g, b, title, mode == self.overlay) {
-                self.overlay = mode;
+        let frame = self.page == Page::Frame;
+        if frame {
+            g.center(
+                buttons.cx(),
+                buttons.y + 14.,
+                14.,
+                WHITE,
+                BOLD,
+                "Frame deflection   /   Enlarged arrows",
+            );
+        } else {
+            for (i, (mode, title)) in [
+                (Overlay::Total, "Lift + drag"),
+                (Overlay::Parts, "Part forces"),
+                (Overlay::Heat, "Heating"),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let b = rect(buttons.x + 7. + i as f32 * 125., buttons.y + 7., 123., 32.);
+                if key(g, b, title, mode == self.overlay) {
+                    self.overlay = mode;
+                }
             }
         }
         // Normalize only the display. Signed values always use the
@@ -122,7 +137,11 @@ impl Preview {
         };
         let (mut best, mut peak) = (0, 0.);
         for (i, site) in self.tunnel.sites().enumerate() {
-            let size = weight(site);
+            let size = if frame {
+                self.displacement(i).len()
+            } else {
+                weight(site)
+            };
             if size > peak {
                 best = i;
                 peak = size;
@@ -135,7 +154,23 @@ impl Preview {
             let [x, y, z] = self.instances[i].center();
             position(cam, Vec3::new(x.into(), y.into(), z.into()), area)
         };
-        if self.overlay == Overlay::Total {
+        if frame {
+            let scale = 116. / peak.max(1e-9);
+            for i in 0..self.instances.len() {
+                if let Some(p) = at(i) {
+                    let tint = if i == selected { GOLD } else { CYAN };
+                    arrow(
+                        g,
+                        p,
+                        cam.view_vector(self.displacement(i)) * scale,
+                        area,
+                        tint,
+                    );
+                    g.circle(p.0, p.1, 4., BLACK);
+                    g.circle(p.0, p.1, 2.5, tint);
+                }
+            }
+        } else if self.overlay == Overlay::Total {
             if let Some(p) = position(cam, v.center, area) {
                 let scale = f64::from((area.h * 0.29).min(area.w * 0.25))
                     / v.drag.abs().max(v.lift.abs()).max(1e-6);
@@ -166,7 +201,7 @@ impl Preview {
             }
         }
         if let Some((x, y)) = at(selected)
-            && (hover.is_some() || self.pinned.is_some() || self.overlay != Overlay::Total)
+            && (frame || hover.is_some() || self.pinned.is_some() || self.overlay != Overlay::Total)
         {
             let d = if x < area.cx() { -1. } else { 1. };
             let tag_x = (x + 90. * d).clamp(area.x + 27., area.right() - 27.);
@@ -190,7 +225,20 @@ impl Preview {
             Overlay::Parts => "Arrows scale with force on each part",
             Overlay::Heat => "Larger markers mean higher heat input",
         };
-        if self.overlay == Overlay::Total {
+        if frame {
+            g.center(
+                strip.cx(),
+                y - 9.,
+                14.,
+                GOLD,
+                BOLD,
+                format_args!(
+                    "Selected   #{:02}    /    {:.3} mm at part center",
+                    selected + 1,
+                    self.displacement(selected).len() * 1000.
+                ),
+            );
+        } else if self.overlay == Overlay::Total {
             balance::mass_icon(g, (strip.x + 57., y), 7.);
             g.txt(strip.x + 72., y - 9., 14., WHITE, BOLD, "Mass center");
             for (dx, label, color) in [(201., "Lift", LIFT), (301., "Drag", CYAN)] {
@@ -201,5 +249,88 @@ impl Preview {
             g.center(work.cx(), y - 9., 14., WHITE, NORMAL, legend);
         }
         selected
+    }
+}
+
+// Two generators of the small-disturbance Mach cone. Show the slice
+// through the test flow and the pitch axis (spanwise in the hangar).
+// These are geometric references. Actual shocks depend on the vehicle.
+fn rays(w: Wind) -> Option<[Vec3; 2]> {
+    if w.mach <= 1. {
+        return None;
+    }
+    let [along, _, span] = w.axes();
+    let sin = w.mach.recip();
+    let down = along * -(1. - sin * sin).sqrt();
+    Some([down + span * sin, down - span * sin])
+}
+
+fn mach_guide(g: &mut Canvas, cam: &spatial::Camera, area: Rect, w: Wind) {
+    let Some(rays) = rays(w) else { return };
+    let origin = cam.view_point(Vec3::ZERO);
+    let (x, y) = cam.screen(origin);
+    if origin.z <= 0.2 || !area.has(x, y) {
+        return;
+    }
+    for ray in rays {
+        let d = cam.view_vector(ray);
+        // Terminate rays at the near plane or their perspective limit.
+        // Projected straight lines have a constant screen direction.
+        let t = (origin.z - 0.1) / (-d.z).max(0.001);
+        let (u, v) = cam.screen(origin + d * t);
+        let len = (u - x).hypot(v - y);
+        if len < 1. {
+            continue;
+        }
+        let point = |s: f32| (x + (u - x) / len * s, y + (v - y) / len * s);
+        let mut s = 4.;
+        while s + 10. < len {
+            let b = point(s + 10.);
+            if !area.has(b.0, b.1) {
+                break;
+            }
+            g.line(point(s), b, 3., alpha(BLACK, 145));
+            g.line(point(s), b, 1.5, GOLD);
+            s += 17.;
+        }
+    }
+    g.circle(x, y, 3., GOLD);
+    let box_area = rect(area.cx() - 122., area.y, 244., 27.);
+    g.rounded(box_area, 4., 0x0a161ff1);
+    g.center(
+        box_area.cx(),
+        area.y + 5.,
+        13.,
+        GOLD,
+        MONO,
+        format_args!(
+            "Mach angle guide   {:.1} deg",
+            w.mach.recip().asin().to_degrees()
+        ),
+    );
+}
+
+#[test]
+fn guide_tracks_mach_and_the_test_plane() {
+    for mach in [0., 0.99, 1., 1.0001, 2., 10.] {
+        let w = Wind {
+            mach,
+            incidence: 0.24,
+            roll: 1.2,
+            ..Wind::default()
+        };
+        let [along, lift, span] = w.axes();
+        if mach <= 1. {
+            assert!(rays(w).is_none());
+        } else {
+            let [a, b] = rays(w).unwrap();
+            for ray in [a, b] {
+                assert!(ray.dot(along) < 0.);
+                assert!(ray.dot(lift).abs() < 1e-12);
+                assert!((ray.len() - 1.).abs() < 1e-12);
+                assert!((ray.dot(span).abs() * mach - 1.).abs() < 1e-12);
+            }
+            assert!(a.dot(span) * b.dot(span) < 0.);
+        }
     }
 }

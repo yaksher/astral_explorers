@@ -502,6 +502,8 @@ fn main() -> Result<(), &'static str> {
                         game.editor.open_rendezvous()?;
                     }
                     "--wind" => game.editor.open_wind()?,
+                    "--wind-frame" => game.editor.capture_wind_frame()?,
+                    "--wind-mach" => game.editor.capture_wind_mach()?,
                     "--wind-roll" => game.editor.capture_wind_roll()?,
                     "--engine" => game.editor.capture_engine()?,
                     "--airfoil" => game.editor.capture_airfoil()?,
@@ -537,7 +539,7 @@ fn main() -> Result<(), &'static str> {
                     }
                     _ => {
                         return Err(
-                            "Expected --craft, --category, --examples, --find, --hover-preview, --orbits, --welds, --struts, --loads, --wind, --wind-roll, --engine, --airfoil, --optimize, --wind-compare, --tank, --booster, --jets, --legs, --blocked-legs, --dock, --station or --rendezvous",
+                            "Expected --craft, --category, --examples, --find, --hover-preview, --orbits, --welds, --struts, --loads, --wind, --wind-frame, --wind-mach, --wind-roll, --engine, --airfoil, --optimize, --wind-compare, --tank, --booster, --jets, --legs, --blocked-legs, --dock, --station or --rendezvous",
                         );
                     }
                 }
@@ -551,6 +553,10 @@ fn main() -> Result<(), &'static str> {
                         .and_then(|s| s.parse().ok())
                         .ok_or("Expected part index")?;
                     game.editor.capture_config(slot)?;
+                } else if flag == "--wind-frame" && assembly_craft_loaded {
+                    game.editor.capture_wind_frame()?;
+                } else if flag == "--wind-mach" && assembly_craft_loaded {
+                    game.editor.capture_wind_mach()?;
                 } else if flag == "--wind-roll" && assembly_craft_loaded {
                     game.editor.capture_wind_roll()?;
                 } else if flag == "--wind" && assembly_craft_loaded {
@@ -566,7 +572,7 @@ fn main() -> Result<(), &'static str> {
                 } else {
                     if flag != "--hover-preview" || preview_hover.is_some() {
                         return Err(
-                            "Expected --hover-preview X Y SECONDS, --configure INDEX, --wind, --wind-roll, --airfoil, --optimize, --wind-compare or --legs SECONDS after --craft",
+                            "Expected --hover-preview X Y SECONDS, --configure INDEX, --wind, --wind-frame, --wind-mach, --wind-roll, --airfoil, --optimize, --wind-compare or --legs SECONDS after --craft",
                         );
                     }
                     preview_hover = Some(hover_args(&mut args)?);
@@ -1158,7 +1164,7 @@ fn main() -> Result<(), &'static str> {
         }
         _ => {
             eprintln!(
-                "Usage: astral-explorers [--mission | --replay-frame FRAME.kfr PATH | --capture PATH [center|center-fleet|tracking|bay|hangar [--craft DESIGN.craft [--configure INDEX]|--category NAME|--examples|--find TEXT|--hover-preview X Y SECONDS|--orbits|--welds|--struts|--loads|--wind|--wind-roll|--airfoil|--optimize|--wind-compare|--tank|--booster|--jets|--dock|--station]|recording FILE [--tick N] [--map] [--save-flight DIR]|saved-flight DIR|timeline FILE TICK TRACE.csv [--map]|pad [--craft DESIGN.craft]|runway [--craft DESIGN.craft]|boarding|eva|flight [--craft DESIGN.craft]|entry [--craft DESIGN.craft]|chute [--craft DESIGN.craft]|transonic [--craft DESIGN.craft]|range [--air] [--charge|--turret]|arm|meteors|asteroids|crash|crumple|broadside|tear|nose|scrape|splash|orbit BODY [--craft DESIGN.craft]|jets|slide|program FILE|rendezvous [--impact|--formation|--dock|--station]|map [--rendezvous [--impact|--formation|--dock|--station]]] [SECONDS] [MAP_AZIMUTH TILT ZOOM [X Y [--right-click]] | --camera MODE ZOOM] [--right-click X Y] [--menu | --graphics] [--ground] [--loads] [--aero] [--node MET PROGRADE NORMAL RADIAL]... [--focus-node | --focus-body BODY|system]]"
+                "Usage: astral-explorers [--mission | --replay-frame FRAME.kfr PATH | --capture PATH [center|center-fleet|tracking|bay|hangar [--craft DESIGN.craft [--configure INDEX]|--category NAME|--examples|--find TEXT|--hover-preview X Y SECONDS|--orbits|--welds|--struts|--loads|--wind|--wind-frame|--wind-mach|--wind-roll|--airfoil|--optimize|--wind-compare|--tank|--booster|--jets|--dock|--station]|recording FILE [--tick N] [--map] [--save-flight DIR]|saved-flight DIR|timeline FILE TICK TRACE.csv [--map]|pad [--craft DESIGN.craft]|runway [--craft DESIGN.craft]|boarding|eva|flight [--craft DESIGN.craft]|entry [--craft DESIGN.craft]|chute [--craft DESIGN.craft]|transonic [--craft DESIGN.craft]|range [--air] [--charge|--turret]|arm|meteors|asteroids|crash|crumple|broadside|tear|nose|scrape|splash|orbit BODY [--craft DESIGN.craft]|jets|slide|program FILE|rendezvous [--impact|--formation|--dock|--station]|map [--rendezvous [--impact|--formation|--dock|--station]]] [SECONDS] [MAP_AZIMUTH TILT ZOOM [X Y [--right-click]] | --camera MODE ZOOM] [--right-click X Y] [--menu | --graphics] [--ground] [--loads] [--aero] [--node MET PROGRADE NORMAL RADIAL]... [--focus-node | --focus-body BODY|system]]"
             );
             std::process::exit(2)
         }

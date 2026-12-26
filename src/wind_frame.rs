@@ -1,0 +1,165 @@
+//! Optional frozen, free-flight structural check. One solve for a selected
+//! tunnel sample, independent of any lift, speed or optimization sweep.
+use super::{Group, Loads, Report, Tunnel, Vec3};
+use crate::{
+    craft::{Craft, structure::Structure},
+    flight::{AttachmentLoad, Deflection, Stress},
+};
+use std::sync::Arc;
+
+pub struct FrameTest {
+    frame: Structure,
+    groups: Arc<Vec<Group>>,
+    fuel: Vec<f64>,
+    loads: Vec<Loads>,
+    row: Option<usize>,
+    stress: Stress,
+    worst: Option<AttachmentLoad>,
+}
+
+impl FrameTest {
+    /// Use the craft and checked report that were used to open the tunnel.
+    pub fn new(craft: &Craft, report: &Report) -> Result<Self, &'static str> {
+        let n = report
+            .groups
+            .last()
+            .ok_or("The bay is empty")?
+            .instances
+            .len();
+        Ok(Self {
+            frame: Structure::new(craft, report),
+            groups: Arc::clone(&report.groups),
+            fuel: Vec::with_capacity(n),
+            loads: Vec::with_capacity(n),
+            row: None,
+            stress: Stress::default(),
+            worst: None,
+        })
+    }
+
+    /// Solve reactions at the selected fuel fraction. No thrust, spin,
+    /// ground support, vibration or elapsed time. Thus a subsequent test
+    /// inherits neither damage nor permanent deformation from this one.
+    pub fn sample(&mut self, tunnel: &Tunnel) -> Result<&Stress, &'static str> {
+        if !Arc::ptr_eq(&self.groups, &tunnel.groups) {
+            return Err("The wind test belongs to a different assembly");
+        }
+        let s = tunnel.sampled.as_ref().ok_or("Set a wind speed first")?;
+        self.fuel.clear();
+        self.fuel
+            .extend(self.groups[s.row].stage.loads.iter().map(|kg| kg * s.fuel));
+        // The flight solver replaces its input with the tree reactions.
+        self.loads.clone_from(&tunnel.loads);
+        self.stress = self
+            .frame
+            .update_row((s.row, &self.fuel), Vec3::ZERO, &mut self.loads, 0.);
+        self.row = Some(s.row);
+        self.worst = self
+            .frame
+            .reactions(s.row)
+            .max_by(|a, b| a.utilization().total_cmp(&b.utilization()));
+        Ok(&self.stress)
+    }
+
+    pub fn stress(&self) -> &Stress {
+        &self.stress
+    }
+
+    pub fn worst(&self) -> Option<AttachmentLoad> {
+        self.worst
+    }
+
+    /// Physical slot indices match Tunnel::sites() for this sample.
+    pub fn deflection(&self, slot: usize) -> Option<Deflection> {
+        self.frame.deflection(self.row?, slot)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::Wind;
+    use super::*;
+
+    #[test]
+    fn t07_static_frame_reuses_air_loads_without_consuming_or_damaging_them() {
+        let craft = Craft::default();
+        let report = craft.check();
+        let mut t = Tunnel::new(&report).unwrap();
+        let mut frame = FrameTest::new(&craft, &report).unwrap();
+        assert!(frame.sample(&t).is_err());
+        assert!(frame.deflection(0).is_none());
+        let row = report.groups.len() - 1;
+        let w = Wind {
+            mach: 10.,
+            altitude: 0.,
+            incidence: 0.35,
+            fuel: 0.4,
+            ..Wind::default()
+        };
+        t.sample(row, w).unwrap();
+        let sites = |t: &Tunnel| {
+            t.sites()
+                .map(|s| (s.force, s.couple, s.watts))
+                .collect::<Vec<_>>()
+        };
+        let before = sites(&t);
+        let first = frame.sample(&t).unwrap().clone();
+        let peak = frame.worst().unwrap();
+        assert!(first.utilization > 1. && first.flex > 0., "{first:?}");
+        assert!((first.utilization - peak.utilization()).abs() < 1e-7 * first.utilization);
+        assert_eq!(first.damage, 0.);
+        assert_eq!(before, sites(&t));
+        let at_tip = frame.deflection(0).unwrap();
+        for r in (0..=row).rev() {
+            t.sample(
+                r,
+                Wind {
+                    mach: 0.,
+                    fuel: 0.,
+                    ..w
+                },
+            )
+            .unwrap();
+            let stress = frame.sample(&t).unwrap();
+            assert_eq!(
+                (stress.utilization, stress.flex, stress.permanent),
+                (0., 0., 0.)
+            );
+            assert_eq!(frame.deflection(0), Some(Deflection::default()));
+            assert!(frame.deflection(t.sites().len()).is_none());
+        }
+        t.sample(row, w).unwrap();
+        assert_eq!(frame.sample(&t).unwrap().flex, first.flex);
+        assert_eq!(frame.deflection(0), Some(at_tip));
+        let other = Tunnel::new(&craft.check()).unwrap();
+        assert!(frame.sample(&other).is_err());
+    }
+
+    #[test]
+    fn t07_tunnel_frame_responds_to_gauge_at_same_dynamic_pressure() {
+        let mut results = vec![];
+        for gauge in [50, 200] {
+            let craft = Craft::decode(&format!(
+                "KSP19 0 0 ~0300a[0.04:1.9:5:M:{gauge}:75]~0301a[1.9:1.25:5:F:{gauge}:0]~01B9a"
+            ))
+            .unwrap();
+            let report = craft.check();
+            let mut t = Tunnel::new(&report).unwrap();
+            let mut frame = FrameTest::new(&craft, &report).unwrap();
+            let w = Wind {
+                mach: 1.2,
+                incidence: 0.14,
+                ..Wind::default()
+            };
+            let r = t.sample(0, w).unwrap();
+            let s = frame.sample(&t).unwrap();
+            results.push((r, s.flex, s.utilization));
+        }
+        let [(thin, a, x), (thick, b, y)] = results[..] else {
+            unreachable!()
+        };
+        assert_eq!(thin.pressure, thick.pressure);
+        assert_eq!(thin.force, thick.force);
+        assert!(thin.mass < thick.mass && a > b && x > y, "{results:?}");
+    }
+}

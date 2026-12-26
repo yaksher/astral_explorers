@@ -6,12 +6,14 @@ use astral_explorers::{
     craft::{Group, Instance},
     flight::{
         Vec3,
-        wind::{Reading, Site, Tunnel, Wind},
+        wind::{FrameTest, Reading, Site, Tunnel, Wind},
     },
 };
 
 mod comparison;
 mod controls;
+mod frame;
+mod mach;
 mod plot;
 mod view;
 
@@ -25,6 +27,13 @@ const LIMIT: f64 = 30.;
 const SAMPLES: usize = 31;
 const SPACING: f64 = LIMIT * 2. / (SAMPLES - 1) as f64;
 const ANGLES: [&str; 3] = ["-30", "0", "+30"];
+
+#[derive(Clone, Copy, PartialEq)]
+enum Page {
+    Loads,
+    Mach,
+    Frame,
+}
 
 #[derive(Clone, Copy, PartialEq)]
 enum Overlay {
@@ -104,6 +113,10 @@ pub(super) struct Preview {
     row: usize,
     wind: Wind,
     applied: Option<(usize, Wind)>,
+    page: Page,
+    displayed: Page,
+    speed: Box<mach::Sweep>,
+    frame: Option<Box<FrameTest>>,
     current: Reading,
     curve: [Sample; SAMPLES],
     // The editor normally picks an entire symmetry group. Give the
@@ -135,6 +148,10 @@ impl Editor {
                 ..Wind::default()
             },
             applied: None,
+            page: Page::Loads,
+            displayed: Page::Loads,
+            speed: Box::default(),
+            frame: None,
             current: Reading::default(),
             curve: [Sample::default(); SAMPLES],
             instances: Vec::new(),
@@ -151,6 +168,25 @@ impl Editor {
         self.part_window = None;
         self.right_click = None;
         self.wind = Some(p);
+        Ok(())
+    }
+
+    pub(crate) fn capture_wind_mach(&mut self) -> Result<(), &'static str> {
+        self.open_wind()?;
+        let p = self.wind.as_mut().unwrap();
+        p.wind.mach = 1.05;
+        p.wind.incidence = 3_f64.to_radians();
+        p.page = Page::Mach;
+        if p.orbit.horizontal {
+            p.orbit.yaw = -0.98;
+            p.orbit.elevation = 0.72;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn capture_wind_frame(&mut self) -> Result<(), &'static str> {
+        self.capture_wind_mach()?;
+        self.wind.as_mut().unwrap().page = Page::Frame;
         Ok(())
     }
 
@@ -183,11 +219,12 @@ impl Editor {
 }
 
 impl Preview {
-    // Only an incidence scrub can keep the existing polar. Finish on
-    // the displayed angle so the per-part buffers describe that pose.
+    // Sweep only the visible plot. Always finish on the selected point
+    // so the force arrows and per-part buffers describe that pose.
     fn sample(&mut self, report: &Report) {
         let refresh = self.comparison.as_ref().is_some_and(|c| c.needs_refresh());
-        if !refresh && self.applied == Some((self.row, self.wind)) {
+        let changed_page = self.displayed != self.page;
+        if !changed_page && !refresh && self.applied == Some((self.row, self.wind)) {
             return;
         }
         let changed_stage = self.applied.is_none_or(|(row, _)| row != self.row);
@@ -199,13 +236,15 @@ impl Preview {
             }
             self.pinned = None;
         }
-        if changed_stage
-            || self.applied.is_none_or(|(_, old)| {
-                Wind {
-                    incidence: self.wind.incidence,
-                    ..old
-                } != self.wind
-            })
+        if self.page == Page::Loads
+            && (changed_page
+                || changed_stage
+                || self.applied.is_none_or(|(_, old)| {
+                    Wind {
+                        incidence: self.wind.incidence,
+                        ..old
+                    } != self.wind
+                }))
         {
             for (i, p) in self.curve.iter_mut().enumerate() {
                 let incidence = (SPACING * i as f64 - LIMIT).to_radians();
@@ -225,6 +264,9 @@ impl Preview {
                 };
             }
         }
+        if self.page == Page::Mach {
+            self.speed.refresh(&mut self.tunnel, self.row, self.wind);
+        }
         if let Some(comparison) = &mut self.comparison {
             comparison.sample(
                 &mut self.tunnel,
@@ -238,6 +280,7 @@ impl Preview {
             .tunnel
             .sample(self.row, self.wind)
             .expect("bounded controls");
+        self.displayed = self.page;
         self.applied = Some((self.row, self.wind));
     }
 
@@ -265,7 +308,17 @@ impl Preview {
         if g.i.released {
             self.drag = None;
         }
+        let solve = self.page == Page::Frame
+            && (self.page != self.displayed || self.applied != Some((self.row, self.wind)));
         self.sample(report);
+        if solve {
+            self.frame
+                .get_or_insert_with(|| {
+                    Box::new(FrameTest::new(craft, report).expect("checked wind assembly"))
+                })
+                .sample(&self.tunnel)
+                .expect("sampled assembly");
+        }
         if g.hit(b'C') {
             self.orbit = spatial::Orbit::assembly(self.orbit.horizontal);
         }

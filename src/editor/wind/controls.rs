@@ -53,7 +53,11 @@ impl Preview {
             12.,
             STEEL,
             MONO,
-            if self.comparison.is_some() {
+            if self.page == Page::Frame {
+                "Click part   Pin     < >   Inspect next part     [ ]   Stage"
+            } else if self.page == Page::Mach {
+                "Drag plot   Set Mach     Hover section   Inspect     [ ]   Stage"
+            } else if self.comparison.is_some() {
                 "Drag L/D   Set Mach     Drag loads   Set angle     [ ]   Stage"
             } else {
                 "Drag plot   Set angle     [ ]   Stage     Click part   Pin"

@@ -7,8 +7,32 @@ fn cell(r: Rect, i: usize) -> Rect {
     rect(r.x + 12., r.y + 42. + i as f32 * 31., r.w - 24., 29.)
 }
 
+const PAGES: [(Page, &str); 3] = [
+    (Page::Loads, "Loads"),
+    (Page::Mach, "Mach"),
+    (Page::Frame, "Frame"),
+];
+
+fn tab(r: Rect, i: usize) -> Rect {
+    let step = (r.w - 18.) / PAGES.len() as f32;
+    rect(r.x + 11. + step * i as f32, r.y + 8., step - 4., 27.)
+}
+
 impl Preview {
     pub(super) fn plot_input(&mut self, g: &Canvas, r: Rect) {
+        for (i, (page, _)) in PAGES.into_iter().enumerate() {
+            if g.clicked(tab(r, i)) {
+                self.page = page;
+                self.drag = None;
+            }
+        }
+        if self.page == Page::Mach {
+            self.speed.input(g, r, &mut self.drag, &mut self.wind);
+            return;
+        }
+        if self.page == Page::Frame {
+            return;
+        }
         for (i, m) in Metric::ALL.into_iter().enumerate() {
             if g.clicked(cell(r, i)) {
                 self.metric = m;
@@ -26,53 +50,18 @@ impl Preview {
 
     pub(super) fn results(&mut self, g: &mut Canvas, r: Rect, slot: usize) {
         panel(g, r);
-        let x = r.x + PAD;
-        let end = r.right() - PAD;
-        let v = &self.current;
-        g.txt(x, r.y + 14., 15., WHITE, BOLD, "AIR LOADS");
-        let (label, tint) = if !v.has_fins && !v.has_panels {
-            ("NO FINS", DIM)
-        } else if v.stalled != 0 {
-            ("STALL", RED)
-        } else if v.has_panels {
-            ("PANELS", MINT)
+        for (i, (page, title)) in PAGES.into_iter().enumerate() {
+            key(g, tab(r, i), title, self.page == page);
+        }
+        if self.page == Page::Mach {
+            self.speed.draw(g, r, self.wind, &self.current);
+            return;
+        }
+        if self.page == Page::Frame {
+            self.frame_plot(g, r);
         } else {
-            ("FINS", MINT)
-        };
-        if v.has_fins {
-            for i in 0..4 {
-                let c = if v.stalled & (1 << i) != 0 { RED } else { MINT };
-                lamp(g, end - 96. + 14. * i as f32, r.y + 23., c);
-            }
+            self.air_plot(g, r);
         }
-        g.right(end, r.y + 15., 12., tint, BOLD, label);
-        for (i, m) in Metric::ALL.into_iter().enumerate() {
-            let b = cell(r, i);
-            let selected = self.metric == m;
-            if selected || g.over(b) {
-                g.rounded(b, 3., if selected { 0x0d1c25ff } else { 0x485259ff });
-            }
-            if selected {
-                g.rounded(rect(b.x, b.y + 2., 3., b.h - 4.), 1., m.color());
-            }
-            g.txt(
-                b.x + 11.,
-                b.cy() - 8.,
-                14.,
-                if selected { WHITE } else { STEEL },
-                NORMAL,
-                m.label(),
-            );
-            quantity(
-                g,
-                b.right() - 9.,
-                b.cy() - 9.,
-                m.read(v),
-                m.unit(),
-                m.color(),
-            );
-        }
-        self.plot(g, r);
         let block = rect(r.x + 11., r.y + 410., r.w - 22., r.h - 421.);
         well(g, block);
         let y = block.y + 14.;
@@ -120,6 +109,10 @@ impl Preview {
             MONO,
             format_args!("#{:02}", slot + 1),
         );
+        if self.page == Page::Frame {
+            self.part_flex(g, block, slot);
+            return;
+        }
         let site = self
             .tunnel
             .sites()
@@ -178,6 +171,54 @@ impl Preview {
             NORMAL,
             "Heat input at 288 K skin temperature",
         );
+    }
+
+    fn air_plot(&self, g: &mut Canvas, r: Rect) {
+        let end = r.right() - PAD;
+        let v = &self.current;
+        let (label, tint) = if !v.has_fins && !v.has_panels {
+            ("NO FINS", DIM)
+        } else if v.stalled != 0 {
+            ("STALL", RED)
+        } else if v.has_panels {
+            ("PANELS", MINT)
+        } else {
+            ("FINS", MINT)
+        };
+        if v.has_fins {
+            for i in 0..4 {
+                let c = if v.stalled & (1 << i) != 0 { RED } else { MINT };
+                lamp(g, end - 102. + 13. * i as f32, r.y + 392., c);
+            }
+        }
+        g.right(end, r.y + 385., 12., tint, BOLD, label);
+        for (i, m) in Metric::ALL.into_iter().enumerate() {
+            let b = cell(r, i);
+            let selected = self.metric == m;
+            if selected || g.over(b) {
+                g.rounded(b, 3., if selected { 0x0d1c25ff } else { 0x485259ff });
+            }
+            if selected {
+                g.rounded(rect(b.x, b.y + 2., 3., b.h - 4.), 1., m.color());
+            }
+            g.txt(
+                b.x + 11.,
+                b.cy() - 8.,
+                14.,
+                if selected { WHITE } else { STEEL },
+                NORMAL,
+                m.label(),
+            );
+            quantity(
+                g,
+                b.right() - 9.,
+                b.cy() - 9.,
+                m.read(v),
+                m.unit(),
+                m.color(),
+            );
+        }
+        self.plot(g, r);
     }
 
     fn plot(&self, g: &mut Canvas, panel: Rect) {
@@ -266,9 +307,12 @@ impl Preview {
             );
         }
         if self.curve.iter().any(|p| p.stalled) {
-            g.fill(rect(r.x + 12., r.bottom() + 33., 11., 9.), alpha(RED, 138));
+            g.fill(
+                rect(panel.x + PAD, r.bottom() + 33., 11., 9.),
+                alpha(RED, 138),
+            );
             g.txt(
-                r.x + 30.,
+                panel.x + PAD + 18.,
                 r.bottom() + 30.,
                 12.,
                 STEEL,
