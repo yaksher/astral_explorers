@@ -683,20 +683,38 @@ static id<MTLTexture> texturePages(id<MTLDevice> device,id<MTLCommandQueue> queu
               buffer:(id<MTLBuffer>)buf flexOffset:(size_t)flexOffset casting:(BOOL)casting {
     if(!p->debrisCount)return;
     static const float straight[8]={0};
-    float scene[92];
-    memcpy(scene,p->scene,sizeof(scene));
+    // Keep the scene and up to 77 additional poses under Metal's
+    // 4 KiB inline limit. Instances 1 through 13 belong to stage hover.
+    enum { MaxRigid=77, FirstRigid=14 };
+    float scene[92+MaxRigid*12];
+    _Static_assert(sizeof(scene)<4096,"Inline hull poses exceed the vertex byte limit");
+    memcpy(scene,p->scene,sizeof(p->scene));
     if(casting)scene[2]=-1.f;
     scene[70]=-1.f; // Only the active vessel owns the part selection.
     bool bent=p->flexCount!=0;
-    for(size_t j=0;j<p->debrisCount;j++){
+    for(size_t j=0;j<p->debrisCount;){
         const DebrisDraw *d=&p->debris[j];
         if(d->flexCount)[enc setVertexBuffer:buf offset:flexOffset+d->flexStart*sizeof(*p->flex) atIndex:3];
         else if(bent)[enc setVertexBytes:straight length:sizeof(straight) atIndex:3];
         bent=d->flexCount!=0;
-        memcpy(scene+56,d->pose,sizeof(d->pose));
-        [enc setVertexBytes:scene length:sizeof(scene) atIndex:2];
+        // Preserve draw order. A different mesh or a private pose
+        // block ends the run, even if the next hull is rigid again.
+        size_t run=1, bytes=sizeof(p->scene);
+        if(!bent){
+            while(run<MaxRigid && j+run<p->debrisCount && !d[run].flexCount
+                  && d[run].first==d->first && d[run].count==d->count)run++;
+        }
+        if(run==1){
+            memcpy(scene+56,d->pose,sizeof(d->pose));
+        }else{
+            for(size_t i=0;i<run;i++)memcpy(scene+92+i*12,d[i].pose,sizeof(d->pose));
+            bytes+=run*sizeof(d->pose);
+        }
+        [enc setVertexBytes:scene length:bytes atIndex:2];
         [enc drawIndexedPrimitives:MTLPrimitiveTypeTriangle indexCount:d->count indexType:MTLIndexTypeUInt32
-                       indexBuffer:_indices indexBufferOffset:sizeof(uint32_t)*d->first];
+                       indexBuffer:_indices indexBufferOffset:sizeof(uint32_t)*d->first
+                     instanceCount:run baseVertex:0 baseInstance:run==1?0:FirstRigid];
+        j+=run;
     }
 }
 
