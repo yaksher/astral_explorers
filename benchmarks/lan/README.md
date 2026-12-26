@@ -232,20 +232,30 @@ in station order, including both connections for the returning visitor.
 
 ### Clock limits during warp
 
-In a [release run](rendezvous.csv) on the same M3 Max, all 12 flights
+The following release runs use simulation revision 2b38121b with the
+multiplayer adapter and tests from 04000d0d on the same M3 Max.
+In the [rendezvous run](rendezvous.csv), all 12 flights
 captured within one control tick of 1,080 s and stopped at 1,060 s before
 the approach. The private coast missed the burn by 0.549 m. At four pilots
 and 500 ms the vote took 100 polls (1.67 s). The visitor used 26,213 bytes
-up and 483,308 down including rejoin. The other guests each received
-302,037 TCP bytes and 177 UDP bytes. Guest polls took 174 µs at p95 and
-512 µs at p99. The guest group ran 9,684 simulation advances in 8,330 polls.
+up and 483,740 down including rejoin. The other guests each received
+302,253 TCP bytes and 177 UDP bytes. Guest polls took 169 µs at p95 and
+510 µs at p99. The guest group ran 9,687 simulation advances in 8,330 polls.
 At equal epochs the largest positional error was 0.094 m.
 
 At that load, the first prediction's epoch error fell from 45.42 s to
 0.50 s when predictions stopped at clock commands. With the physical
 horizon limit the largest displayed lead fell from 43.85 s to 1.20 s.
 The largest forward step was 5.83 simulated seconds when several 50×
-ticks arrived together. One transition moved back 0.05 s. These are
-observations from individual loopback runs. The separate [stick and
-throttle matrix](socket.csv) saw no backward control ticks in 10,080
-guest polls, with up to 2.19 m position error at equal epochs.
+ticks arrived together. An earlier run at e8bea4f7 moved back 0.05 s
+on a peer transition. After the display hold fix, no displayed epoch
+moved backward in 60,812 guest polls. These observations come from
+individual loopback runs.
+
+The [three-part craft](socket.csv) and [lunar stacks](lunar.csv)
+each ran another 10,080 guest polls without a backward control tick or
+checkpoint repair. Peak equal-epoch position errors were 2.19 m and
+1.86 m respectively. With four pilots at 500 ms each way, p95 local input
+lag was one poll for small craft and two for lunar stacks on both paths.
+To reproduce the lunar workload, use the continuous control command
+above with `ASTRAL_LAN_CRAFT=lunar` and `ASTRAL_LAN_PERIOD=1`.
