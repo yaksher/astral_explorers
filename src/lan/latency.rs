@@ -55,6 +55,7 @@ struct Client {
     views: VecDeque<(u64, f64, Vec<Vec3>)>,
     sent: VecDeque<(u64, u64)>,
     last: u64,
+    verified: u64,
     last_time: Option<f64>,
     displayed: Option<Stamp>,
 }
@@ -71,6 +72,7 @@ impl Client {
             views: VecDeque::new(),
             sent: VecDeque::new(),
             last: 0,
+            verified: 0,
             last_time: None,
             displayed: None,
         }
@@ -97,6 +99,9 @@ struct Stats {
     pilots: Work,
     backward: u64,
     lost_ticks: u64,
+    max_view_age: u64,
+    max_verified_age: u64,
+    rejections: u64,
     input_lag: Vec<u64>,
     max_error: f64,
     time_error: f64,
@@ -109,6 +114,9 @@ struct Stats {
 
 impl Stats {
     fn observe(&mut self, c: &mut Client, game: &Session, wall: u64, now: Instant) {
+        let counts = std::mem::take(&mut c.guest.counts);
+        self.repairs += counts.repair_requests;
+        self.rejections += counts.rejections;
         while let Some((tick, time, positions)) = c.views.front() {
             if *tick > game.tick() {
                 break;
@@ -125,10 +133,20 @@ impl Stats {
             }
             c.views.pop_front();
         }
-        let Some((s, id)) = c.guest.predicted() else {
+        // A cockpit holds its previous view while recovery is in progress.
+        // Compare it to the host even when the guest clock stops advancing.
+        let prediction = c.guest.predicted();
+        if let Some((s, id)) = prediction {
+            c.displayed = Some(s.brief(id).unwrap().seen);
+            c.verified = c.guest.current().unwrap().0.tick();
+        }
+        if let Some(view) = c.displayed {
+            self.max_view_age = self.max_view_age.max(game.tick().saturating_sub(view.tick));
+            self.max_verified_age = self.max_verified_age.max(game.tick() - c.verified);
+        }
+        let Some((s, id)) = prediction else {
             return;
         };
-        c.displayed = Some(s.brief(id).unwrap().seen);
         if c.last > s.tick() {
             self.backward += 1;
         }
@@ -208,11 +226,7 @@ impl Lab {
             self.stats.server.measure(|| self.host.poll(now).unwrap());
         }
         for c in &mut self.clients {
-            let repairing = c.guest.verifying_repair;
             self.stats.pilots.measure(|| c.guest.poll(now))?;
-            if !repairing && c.guest.verifying_repair {
-                self.stats.repairs += 1;
-            }
             self.stats.observe(c, self.host.session(), self.wall, now);
         }
         // Override advertised endpoints so no datagram can take a shortcut
@@ -240,6 +254,14 @@ impl Lab {
                 .current()
                 .is_some_and(|(s, _)| s.seats.len() == self.clients.len() + 1)
         })
+    }
+
+    fn begin_sample(&mut self) {
+        // Keep every request, even if recovery straddles the warmup.
+        self.stats = Stats {
+            repairs: self.stats.repairs,
+            ..Stats::default()
+        };
     }
 
     #[track_caller]
@@ -315,7 +337,8 @@ fn lan_latency_matrix() {
                 c.last_time = None;
             }
             let start = lab.clients[0].relay.bytes();
-            lab.stats = Stats::default();
+            let cursor = lab.host.writer.cursor;
+            lab.begin_sample();
             for frame in 0..n {
                 let now = lab.now();
                 for (i, c) in lab.clients.iter_mut().enumerate() {
@@ -353,13 +376,21 @@ fn lan_latency_matrix() {
             measured.input_lag.sort_unstable();
             let lag95 = measured.input_lag[(measured.input_lag.len() * 95).div_ceil(100) - 1];
             let digest = checkpoint::digest(lab.host.session());
+            let sent = measured.input_lag.len() as u64;
+            let accepted = lab.host.writer.cursor - cursor;
+            let rejected = measured.rejections + lab.stats.rejections;
+            assert_eq!(accepted + rejected, sent, "missing control decision");
+            eprintln!(
+                "HEALTH,{players},{ms},{jitter},{sent},{accepted},{rejected},{},{}",
+                measured.max_view_age, measured.max_verified_age
+            );
             eprintln!(
                 "LAN,{players},{ms},{jitter},{join},{digest},{up},{down},{udp},{},{},{lag95},{:.6},{},{},{},{}",
                 measured.backward,
                 measured.lost_ticks,
                 measured.max_error,
                 measured.comparisons,
-                measured.repairs,
+                measured.repairs + lab.stats.repairs,
                 measured.server.summary(),
                 measured.pilots.summary()
             );
@@ -393,7 +424,7 @@ fn lan_control_capacity() {
         let (up, down, _) = lab.clients[0].relay.bytes();
         let cursor = lab.host.writer.cursor;
         let mut age = [Vec::new(), Vec::new()];
-        lab.stats = Stats::default();
+        lab.begin_sample();
         for frame in 0..360 {
             let now = lab.now();
             let sticks = |pilot| {
@@ -489,7 +520,7 @@ fn lan_discrete_deadlines() {
             // Real TCP scheduling can delay a poll even on the steady
             // route. Record those misses too, and verify the refusal
             // reached the pilot instead of silently losing an order.
-            assert_eq!(missed != 0, lab.clients[0].guest.last_rejection() != 0);
+            assert_eq!(missed, lab.stats.rejections);
             assert!(accepted > 0);
         }
     }
@@ -681,6 +712,8 @@ fn one_way_timeout(uplink: bool) {
         }
     } else {
         assert!(guest_tick <= old.tick);
+        assert!(lab.stats.max_view_age > 120);
+        assert!(lab.stats.max_verified_age > 120);
         assert_eq!(lab.host.session().world().ship(ship).unwrap().throttle, 1.);
         loop {
             assert!(lab.wall < start + 340, "the guest kept a frozen cockpit");
@@ -816,6 +849,7 @@ fn t10_full_replay_queue_during_download_resumes_from_a_fresh_checkpoint() {
     }
     lab.until(Lab::ready);
     lab.finish();
+    assert_eq!(lab.stats.repairs, 2, "overflow requires a second request");
     assert_eq!(
         lab.clients[0].guest.current().unwrap().0.world().throttle,
         0.4
@@ -879,7 +913,7 @@ fn t10_new_checkpoint_overtakes_a_stalled_payload_and_preserves_later_controls()
     });
     lab.finish();
     assert_eq!(lab.host.session().world().throttle, 0.65);
-    assert_eq!(lab.stats.repairs, 0, "unexpected additional repair");
+    assert_eq!(lab.stats.repairs, 1, "unexpected additional repair");
 }
 
 #[test]
@@ -940,7 +974,7 @@ fn t10_live_controls_survive_a_slow_checkpoint_on_the_other_socket() {
     }
     lab.finish();
     assert_eq!(lab.host.session().seats[0].sequence, 1);
-    assert_eq!(lab.stats.repairs, 0, "a second recovery was needed");
+    assert_eq!(lab.stats.repairs, 1, "a second recovery was needed");
 }
 
 #[test]
