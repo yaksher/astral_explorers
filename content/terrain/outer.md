@@ -27,10 +27,9 @@ external inputs, including the requested range of the Io archive, before
 decoding each file. It also reads the checked-in [stereo grid](iapetus-stereo.npz).
 Allow 1.35 GB for sources. The ten pyramids occupy about 16 MB.
 The game needs only the pyramids. Retain the credits below with derivatives.
-The ASU and Cornell downloads supply numerical science data. Their archive
-pages do not specify a separate open license for those files. This project
-includes resampled elevations and excludes the source archives, figures
-and articles.
+The ASU Io archive page does not specify a separate open license for the
+numerical data. Cornell's Titan grids are CC0. This project includes
+resampled elevations and excludes the source archives, figures and articles.
 
 ## Surveyed elevations
 
@@ -129,6 +128,9 @@ relative to that surface and uses spherical gravity.
 **Titan.** [Corlies et al. (2017)](https://doi.org/10.1002/2017GL075518),
 [Cornell Cassini RADAR products](https://data.astro.cornell.edu/titan_topo_corlies/)
 distributed by the [Hayes group](https://hayesresearchgroup.com/data-products/).
+Both 4 pixels/degree files in that ZIP match the
+[Cornell eCommons CC0 release](https://ecommons.cornell.edu/entities/publication/88de3ac0-b77b-46fa-bb30-ba02f17cf12c)
+byte for byte.
 Use `topo_4PPD_interp.cub`, their global merger of altimetry, SARtopo and
 stereophotogrammetry. The companion `topo_4PPD.cub` has measurements in
 15.6% of grid cells, or 13.7% of surface area. Most of the result comes
