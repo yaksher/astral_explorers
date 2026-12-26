@@ -1314,7 +1314,15 @@ each run and shuffles an equal number of pairs in each order. It checks
 all 960 frames against the reference, including digest, counts and order.
 Omit `--reference` to use the first run when testing a newer model.
 The output file must be new. It stores both clocks and the order of
-every run. Only compare builds expected to produce the same simulation.
+every run.
+
+When a physics revision intentionally changes state or search counts,
+capture one log from each binary before timing. Pass both
+`--reference before.log --after-reference after.log`. Each process
+must match its own log on every non-clock field. Both logs must agree
+on roster, active and released parts, and contact counts at every frame.
+Check momentum and the size of the motion change separately. Without
+`--after-reference`, all runs must still match one common reference.
 
 The report excludes frame 1 of each scene and population in every
 process. With 86 pairs this leaves 10,234 warm frames per build in
