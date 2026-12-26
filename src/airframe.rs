@@ -436,6 +436,8 @@ impl FinCondition {
 #[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
 struct Fins {
     angles: [f64; 4],
+    #[serde(skip)]
+    targets: Option<[f64; 4]>,
     locked: bool,
     lost: [u8; 4],
     site: usize,
@@ -455,6 +457,7 @@ impl Fins {
             locked: false,
             lost: [0; 4],
             angles: [0.; 4],
+            targets: None,
             site,
             center: center + axis * (1.05 * crate::craft::Spec::FIN_HEIGHT_SCALE - 0.5 * height),
             axis,
@@ -466,10 +469,15 @@ impl Fins {
     // Only a fin folded down to its hinge loses all travel. The remaining
     // stub still carries passive aerodynamic and thermal loads.
     fn deflection(&self, i: usize, hinges: Hinges) -> f64 {
+        self.motion(i, hinges).0
+    }
+
+    fn motion(&self, i: usize, hinges: Hinges) -> (f64, f64) {
         if self.locked || self.lost[i] == u8::MAX {
-            0.
+            (0., 0.)
         } else {
-            hinges.approach(self.angles[i], Self::angle(self.radial[i], hinges.command))
+            let target = Self::angle(self.radial[i], hinges.command);
+            (hinges.approach(self.angles[i], target), target)
         }
     }
 
@@ -833,6 +841,7 @@ impl Airframe {
                 locked: fins.locked,
                 lost: fins.lost,
                 angles: fins.angles,
+                targets: fins.targets,
                 ..Fins::at(i, center, axis, right, height)
             };
         }
@@ -1023,10 +1032,16 @@ impl Airframe {
         for p in &mut stack.panels {
             if p.movable {
                 p.locked = disabled(p.site);
+                if p.locked {
+                    p.target = None;
+                }
             }
         }
         if let Some(f) = &mut stack.fins {
             f.locked = disabled(f.site);
+            if f.locked {
+                f.targets = None;
+            }
         }
     }
 
@@ -1135,10 +1150,12 @@ impl Airframe {
         for p in &mut stack.panels {
             if p.movable {
                 p.deflection = saved[id(p.site)].angles[0];
+                p.target = None;
             }
         }
         if let Some(f) = &mut stack.fins {
             f.angles = saved[id(f.site)].angles;
+            f.targets = None;
         }
         axes.clear();
         for &(slot, _) in &stack.gimbals {
@@ -1156,8 +1173,30 @@ impl Airframe {
             }
         }
         if let Some(fins) = &mut stack.fins {
-            fins.angles = std::array::from_fn(|i| fins.deflection(i, hinges));
+            let mut targets = [0.; 4];
+            for (i, target) in targets.iter_mut().enumerate() {
+                (fins.angles[i], *target) = fins.motion(i, hinges);
+            }
+            fins.targets = (!fins.locked).then_some(targets);
         }
+    }
+
+    pub(crate) fn panel_target(&self, row: usize, slot: usize) -> Option<f64> {
+        self.stacks[row]
+            .panels
+            .iter()
+            .find(|p| p.site == slot)?
+            .target
+    }
+
+    pub(crate) fn fin_travel(&self, row: usize) -> Option<f64> {
+        let f = self.stacks[row].fins.as_ref()?;
+        f.targets?
+            .iter()
+            .enumerate()
+            .filter(|&(i, _)| f.lost[i] != u8::MAX)
+            .map(|(i, target)| (target - f.angles[i]).abs())
+            .reduce(f64::max)
     }
 
     pub fn control_surfaces(
@@ -1856,6 +1895,37 @@ mod tests {
         assert_eq!((w.force, w.torque), (force, torque));
         let power = force.dot(flow.velocity) + torque.dot(flow.omega);
         assert!((power + watts.iter().sum::<f64>()).abs() < power.abs() * 1e-12);
+    }
+
+    #[test]
+    fn steering_fins_report_only_travel_left_on_surviving_hinges() {
+        use crate::flight::PartCrush;
+        let mut c = Craft::empty();
+        c.insert(Part::Core, 0).unwrap();
+        c.insert(Part::TestFinnedEngine, 1).unwrap();
+        let report = c.check();
+        let mut frame = Airframe::new(&report);
+        let props = frame.properties(&report.stages().unwrap());
+        let row = props.stack;
+        frame.advance_surfaces(props, Hinges::after((Vec3::X + Vec3::Y) * 0.5, 1. / 60.));
+        let fins = frame.stacks[row].fins.unwrap();
+        let spec = report.instances()[fins.site].hardware();
+        let left = frame.fin_travel(row).unwrap();
+        assert!(left > 0.);
+        // Two fins still have travel. Losing the last part of those
+        // spans leaves two working fins already at their targets.
+        let mut fold = PartCrush::default();
+        let moving = fins.targets.unwrap().map(|t| t.abs().to_degrees() > 6.);
+        assert_eq!(moving.iter().filter(|&&on| on).count(), 2);
+        fold.fins = moving.map(|on| if on { 254 } else { 0 });
+        frame.reshape(row, fins.site, spec, fold);
+        assert_eq!(frame.fin_travel(row), Some(left));
+        fold.fins = moving.map(|on| if on { 255 } else { 0 });
+        frame.reshape(row, fins.site, spec, fold);
+        assert_eq!(frame.fin_travel(row), Some(0.));
+        fold.fins = [255; 4];
+        frame.reshape(row, fins.site, spec, fold);
+        assert!(frame.fin_travel(row).is_none());
     }
 
     #[test]

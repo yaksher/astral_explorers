@@ -1648,6 +1648,20 @@ impl Flight {
                     .map(|(slot, p)| ControlSurface::on_pad(slot, p))
             }))
     }
+    /// Signed hinge demand in radians on the last accepted steering step.
+    pub fn panel_target(&self, slot: usize) -> Option<f64> {
+        if self.status == Status::Pad {
+            return None;
+        }
+        self.airframe.panel_target(self.stages.len() - 1, slot)
+    }
+    /// Largest remaining angle in radians among the working engine fins.
+    pub fn fin_travel(&self) -> Option<f64> {
+        if self.status == Status::Pad {
+            return None;
+        }
+        self.airframe.fin_travel(self.stages.len() - 1)
+    }
     /// The active thrust frame only.
     pub fn fin_condition(&self) -> Option<FinCondition> {
         self.airframe.fin_condition(self.stages.len() - 1)
