@@ -1006,6 +1006,12 @@ impl EndLoad {
 }
 
 impl Hull {
+    /// A break may be decided before the collision shape is refitted.
+    /// Read the same quantised shell dimensions the refit will use.
+    pub(in crate::flight) fn current_fold(&self, slot: usize, state: &Crush) -> PartCrush {
+        self.shape.frames[slot].fold(state)
+    }
+
     pub(in crate::flight) fn folds(&self) -> &[PartCrush] {
         &self.shape.folds
     }
@@ -1621,12 +1627,7 @@ impl Hull {
                     + shift
                     + self.pose(i).direction(fold.center_offset(frame));
                 let spec = frame.hardware();
-                (
-                    center,
-                    axis,
-                    f64::from(spec.width - 2. * fold.radial()),
-                    f64::from(spec.height) - depth,
-                )
+                (center, axis, spec, fold, f64::from(spec.height) - depth)
             });
             0.5 * momentum
                 .dot(inertia.inverse.apply(momentum) - props.inertia.inverse.apply(momentum))

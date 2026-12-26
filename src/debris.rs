@@ -385,7 +385,9 @@ impl Debris {
         );
         if let Some(t) = frame
             .structure
-            .split_wall(0, &mut cuts, &self.instances, |id| self.crush.whole(id))
+            .split_wall(0, &mut cuts, &self.instances, |slot| {
+                self.hull.current_fold(slot, &self.crush)
+            })
         {
             self.crush.divide(t.id, t.fore);
             self.loss[t.id] = 1.;
@@ -1625,6 +1627,99 @@ impl Flight {
 pub(super) fn release_whole(f: &Flight) -> Debris {
     let mask = Slots::all(f.layout.instances().len());
     Debris::split(f, f.airframe.properties(&f.stages), &mask, &Slots::new())
+}
+
+#[test]
+fn t04_tapered_tear_on_a_spinning_ship_and_released_stack() {
+    for (code, slot) in [
+        ("KSP15 0 Ba[0.2:1.25:1.7:M]Ba 0,90,43,1,0,0,Ja", 0),
+        ("KSP15 0 BaBa[1.25:0.2:1.7:M] 1,90,-43,1,0,0,Ja", 1),
+    ] {
+        let craft = Craft::decode(code).unwrap();
+        let mut live = Flight::try_new(&craft).unwrap();
+        live.orbit_test();
+        live.set_sas(false);
+        live.attitude.momentum = Vec3::Z * 1_000.;
+        let jet = live.layout.instances()[2].part;
+        let fuel = live.propellants(slot).unwrap();
+        assert!(fuel.iter().sum::<f64>() > 0.);
+        let mass = live.mass();
+        let impulse = Vec3::Z * 75_000.;
+        let strike = || intercraft::Strike {
+            slot,
+            arm: Vec3::ZERO,
+            impulse,
+            joules: 0.5 * impulse.dot(impulse) / mass,
+            work: 0.,
+        };
+        let check =
+            |[origin, vel, spin]: [Vec3; 3], [pos, v, h]: [Vec3; 3], kg: f64, free: &Debris| {
+                assert_eq!(free.part_crush()[0].section, ShellSection::Aft);
+                assert_eq!(free.propellants(0).unwrap(), fuel.map(|v| v * 0.5));
+                assert_eq!(free.instances().iter().any(|v| v.part == jet), slot == 1);
+                let a = (v - vel) * kg;
+                let b = (free.vel - vel) * free.mass();
+                let angular = h
+                    + free.angular_momentum()
+                    + (pos - origin).cross(a)
+                    + (free.pos - origin).cross(b);
+                let dm = (kg + free.mass() - mass).abs();
+                let dp = (a + b).len();
+                let dh = (angular - spin).len();
+                let tolerance = 1e-6 + origin.len() * f64::EPSILON * (a.len() + b.len());
+                println!("{code} residuals {dm:e} kg, {dp:e} N s, {dh:e} N m s");
+                assert!(dm < 1e-8 && dp < 1e-6 && dh < tolerance);
+            };
+
+        let mut loose = release_whole(&live);
+        live.strike(strike());
+        let mut restored: Flight =
+            bincode::deserialize(&bincode::serialize(&live).unwrap()).unwrap();
+        let advance = |ship: &mut Flight| {
+            let mut end = CONTROL_DT;
+            ship.advance_loaded(VehicleStep::Sweep(&mut end), None);
+            assert!(end > 0. && end < CONTROL_DT && ship.stress.damage >= 1.);
+            end
+        };
+        let end = advance(&mut live);
+        assert_eq!(advance(&mut restored), end);
+        assert!((end - 5. / 960.).abs() < 1e-12);
+        let prior = [live.pos, live.vel, live.angular_momentum()];
+        live.break_attachments();
+        restored.break_attachments();
+        assert!(bincode::serialize(&live).unwrap() == bincode::serialize(&restored).unwrap());
+        assert_eq!(live.debris.len(), 1);
+        assert_eq!(live.part_crush()[slot].section, ShellSection::Fore);
+        assert_eq!(live.propellants(slot).unwrap(), fuel.map(|v| v * 0.5));
+        assert_eq!(
+            live.layout.instances().iter().any(|v| v.part == jet),
+            slot == 0
+        );
+        check(
+            prior,
+            [live.pos, live.vel, live.angular_momentum()],
+            live.mass(),
+            &live.debris[0],
+        );
+
+        loose.strike(strike());
+        loose.step_to(CONTROL_DT, &live.terrain);
+        assert_eq!(loose.time, end);
+        assert!(loose.failed());
+        let prior = [loose.pos, loose.vel, loose.angular_momentum()];
+        let mut more = Vec::new();
+        loose.fracture(&mut more);
+        assert_eq!(more.len(), 1);
+        assert_eq!(loose.part_crush()[slot].section, ShellSection::Fore);
+        assert_eq!(loose.propellants(slot).unwrap(), fuel.map(|v| v * 0.5));
+        assert_eq!(loose.instances().iter().any(|v| v.part == jet), slot == 0);
+        check(
+            prior,
+            [loose.pos, loose.vel, loose.angular_momentum()],
+            loose.mass(),
+            &more[0],
+        );
+    }
 }
 
 #[test]
